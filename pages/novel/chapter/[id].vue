@@ -42,7 +42,7 @@
 		/>
 
 		<v-dialog v-model="isChangeTheme" max-width="600">
-			<ThemeSetting />
+			<ThemeSetting closable @close="isChangeTheme = false" />
 		</v-dialog>
 
 		<WorkShareDialog
