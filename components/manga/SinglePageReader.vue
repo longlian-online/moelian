@@ -64,7 +64,7 @@
 				:show-chapter-nav="true"
 				:show-mobile-bar="true"
 				content-width="40%"
-				content-width-mobile="45vh"
+				content-width-mobile="100%"
 			>
 				<template #pageSlider>
 					<v-btn icon="mdi-chevron-left" @click="handleManualPrev" />

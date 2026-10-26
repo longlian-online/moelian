@@ -68,6 +68,12 @@ export function useMangaReaderControls(
 		const y = Math.max(0, window.scrollY);
 		const delta = y - lastY;
 		lastY = y;
+		if (sheet.value) {
+			// 弹层及章节列表操作期间，不让滚动事件收起菜单。
+			distance = 0;
+			direction = 0;
+			return;
+		}
 		if (!vertical.value || Math.abs(delta) < 1) return;
 		const nextDirection = delta > 0 ? 1 : -1;
 		distance =

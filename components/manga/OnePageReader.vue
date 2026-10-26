@@ -57,7 +57,7 @@
 			:show-chapter-nav="true"
 			:show-mobile-bar="true"
 			content-width="80%"
-			content-width-mobile="45vh"
+			content-width-mobile="100%"
 		>
 			<template #pageSlider>
 				<v-slider
