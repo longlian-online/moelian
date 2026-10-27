@@ -27,8 +27,11 @@ watch(
 				</div>
 				<v-btn
 					icon="mdi-close"
-					aria-label="关闭分享"
-					variant="text"
+					color="#5a463d"
+					size="44"
+					title="关闭分享海报"
+					aria-label="关闭分享海报"
+					variant="tonal"
 					@click="visible = false"
 				/>
 			</div>

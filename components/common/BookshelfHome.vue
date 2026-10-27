@@ -189,10 +189,15 @@ const { refresh } = await useAsyncData(
 	justify-content: center;
 	min-width: 74px;
 	padding: 0 16px;
-	color: #a48b70;
-	font-size: 14px;
-	font-family: 'Songti SC', 'STSong', serif;
-	font-weight: 500;
+	color: #705039;
+	font-size: 16px;
+	font-family:
+		system-ui,
+		-apple-system,
+		'PingFang SC',
+		'Microsoft YaHei',
+		sans-serif;
+	font-weight: 600;
 	letter-spacing: 2px;
 	text-decoration: none;
 	-webkit-tap-highlight-color: transparent;

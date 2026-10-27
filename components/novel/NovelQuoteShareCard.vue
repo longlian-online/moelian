@@ -4,9 +4,11 @@
 			<strong>分享阅读片段</strong
 			><v-btn
 				icon="mdi-close"
-				variant="text"
-				size="small"
-				aria-label="关闭分享"
+				color="#5a463d"
+				size="44"
+				title="关闭分享海报"
+				variant="tonal"
+				aria-label="关闭分享海报"
 				@click="emit('close')"
 			/>
 		</div>

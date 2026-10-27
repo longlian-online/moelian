@@ -3,6 +3,14 @@
 		<v-card-title class="text-h5 font-weight-black mb-4 d-flex align-center">
 			<v-icon icon="mdi-theme-light-dark" color="primary" class="mr-3"></v-icon>
 			主题设置
+			<v-spacer />
+			<v-btn
+				v-if="closable"
+				icon="mdi-close"
+				variant="text"
+				aria-label="关闭主题设置"
+				@click="emit('close')"
+			/>
 		</v-card-title>
 
 		<!-- 主题选择区 -->
@@ -47,6 +55,9 @@
 
 <script setup lang="ts">
 import { useReaderTheme } from '~/composables/useReaderTheme';
+
+withDefaults(defineProps<{ closable?: boolean }>(), { closable: false });
+const emit = defineEmits<{ close: [] }>();
 
 const { themeChoice, applyReaderTheme, READER_THEME_PRESETS } =
 	useReaderTheme();
