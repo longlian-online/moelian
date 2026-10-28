@@ -1,7 +1,11 @@
 <template>
 	<div :key="String($route.params.id)">
+		<NotFoundState
+			v-if="chapterResponseStatus === 404"
+			@home="navigateTo('/novel')"
+		/>
 		<MobileNovelReader
-			v-if="isMobile"
+			v-else-if="isMobile"
 			:work-title="chapterData?.work?.title"
 			:work-id="chapterData?.work?.id"
 			@open-theme-setting="isChangeTheme = true"
@@ -64,6 +68,8 @@
 
 <script setup lang="ts">
 import { formatChapterTitle } from '~/utils/chapterSeo';
+import { getWorkDetailStatus } from '~/utils/workDetailStatus';
+import type { ApiResponse } from '~/shared/types/api';
 import { useCurrentTime } from '@/composables/useCurrentTime';
 import mammoth from 'mammoth';
 import type {
@@ -262,21 +268,32 @@ function processMammothOutput(markdown: string) {
 	return result;
 }
 
-const { data: chapterData, refresh: refreshChapter } = await useAsyncData(
-	() => `chapter-content-${chapterId.value}`,
-	async () => {
-		const res = await useApiFetch<WorkContentRes>(
-			`/api/web/work/chapter/${chapterId.value}/content`,
-			{ method: 'GET' },
-		);
-
-		return res.data.value?.data || null;
-	},
-	{
-		watch: [chapterId],
-		default: () => null,
-	},
+const {
+	data: chapterResponse,
+	error: chapterError,
+	pending: chapterPending,
+	status: chapterRequestStatus,
+	refresh: refreshChapter,
+} = await useFetch<ApiResponse<WorkContentRes>>(
+	() => `/api/web/work/chapter/${chapterId.value}/content`,
 );
+// 保留业务错误码，才能区分章节不存在与临时请求失败。
+const chapterResponseStatus = computed(() =>
+	getWorkDetailStatus(
+		chapterResponse.value,
+		chapterError.value,
+		chapterPending.value || chapterRequestStatus.value === 'idle',
+	),
+);
+const chapterData = computed(() =>
+	chapterResponse.value?.code === 0 ? chapterResponse.value.data : null,
+);
+const requestEvent = useRequestEvent();
+if (import.meta.server && requestEvent) {
+	watch(chapterResponseStatus, (code) => setResponseStatus(requestEvent, code), {
+		immediate: true,
+	});
+}
 
 watch(
 	chapterData,
@@ -547,6 +564,7 @@ const items = computed(() => {
 });
 
 const chapterSeoTitle = computed(() => {
+	if (chapterResponseStatus.value === 404) return '章节不存在 - moelian';
 	const chapter = currentChapter.value;
 	const work = chapterData.value?.work;
 	if (!work || chapter.id === 0) return 'moelian';
@@ -557,6 +575,10 @@ const chapterSeoDescription = computed(() => {
 	return work ? `${chapterSeoTitle.value}。作者：${work.author}。` : 'moelian';
 });
 useSeoMeta({
+	robots: () =>
+		chapterResponseStatus.value === 200
+			? 'index, follow, max-image-preview:large'
+			: 'noindex, follow',
 	title: () => chapterSeoTitle.value,
 	description: () => chapterSeoDescription.value,
 	ogTitle: () => chapterSeoTitle.value,
