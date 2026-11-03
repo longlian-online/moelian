@@ -87,3 +87,98 @@ describe('首页作品排序', () => {
 		expect(db.work.findMany).not.toHaveBeenCalled();
 	});
 });
+
+describe('作品标签匹配', () => {
+	test('PUBLISH 未传 tagMatchMode 时默认匹配全部标签', async () => {
+		db.tag.findMany.mockResolvedValue([
+			{ content: '百合' },
+			{ content: '校园' },
+		]);
+
+		await listForWeb({
+			type: ContentType.Manga,
+			page: { page: 1, limit: 24 },
+			sortType: 'PUBLISH',
+			tags: ['百合', '校园'],
+		});
+
+		const options = db.work.findMany.mock.calls[0][0];
+		const tagGroup = options.where.AND[0];
+
+		expect(tagGroup.AND).toHaveLength(2);
+		expect(
+			tagGroup.AND.map(
+				(condition: any) => condition.workTags.some.tag.content,
+			),
+		).toEqual(['百合', '校园']);
+	});
+
+	test('PUBLISH 使用 ANY 时匹配任意一个标签', async () => {
+		db.tag.findMany.mockResolvedValue([
+			{ content: '百合' },
+			{ content: '校园' },
+		]);
+
+		await listForWeb({
+			type: ContentType.Manga,
+			page: { page: 1, limit: 24 },
+			sortType: 'PUBLISH',
+			key: '测试',
+			tags: ['百合', '校园'],
+			tagMatchMode: 'ANY',
+		});
+
+		const options = db.work.findMany.mock.calls[0][0];
+		const tagGroup = options.where.AND[0];
+
+		expect(tagGroup.OR).toHaveLength(2);
+		expect(options.where.OR).toEqual([
+			{ title: { contains: '测试' } },
+			{ author: { contains: '测试' } },
+		]);
+	});
+
+	test('UPDATE 使用 ANY 时原始 SQL 用 OR 连接标签条件', async () => {
+		db.tag.findMany.mockResolvedValue([
+			{ content: '百合' },
+			{ content: '校园' },
+		]);
+
+		await listForWeb({
+			type: ContentType.Manga,
+			page: { page: 1, limit: 24 },
+			tags: ['百合', '校园'],
+			tagMatchMode: 'ANY',
+		});
+
+		const query: Prisma.Sql = db.$queryRaw.mock.calls[0][0];
+
+		expect(query.text.match(/EXISTS/g)).toHaveLength(2);
+		expect(query.text).toMatch(/\)\s*OR\s*EXISTS/);
+		expect(query.values).toEqual(
+			expect.arrayContaining(['百合', '校园']),
+		);
+	});
+
+	test('UPDATE 使用 ALL 时原始 SQL 保持全部标签条件', async () => {
+		db.tag.findMany.mockResolvedValue([
+			{ content: '百合' },
+			{ content: '校园' },
+		]);
+
+		await listForWeb({
+			type: ContentType.Manga,
+			page: { page: 1, limit: 24 },
+			tags: ['百合', '校园'],
+			tagMatchMode: 'ALL',
+		});
+
+		const query: Prisma.Sql = db.$queryRaw.mock.calls[0][0];
+
+		expect(query.text.match(/EXISTS/g)).toHaveLength(2);
+		expect(query.text).not.toMatch(/\)\s*OR\s*EXISTS/);
+		expect(query.values).toEqual(
+			expect.arrayContaining(['百合', '校园']),
+		);
+	});
+});
