@@ -37,6 +37,15 @@
 					>
 				</template>
 			</v-select>
+			<v-select
+				v-model="tagMatchMode"
+				:items="matchModeOptions"
+				label="标签匹配"
+				variant="outlined"
+				density="compact"
+				hide-details
+				class="category-mode-select"
+			/>
 		</div>
 		<div v-if="pending || tagPending" class="category-empty" role="status">
 			<v-progress-circular indeterminate :size="28" :width="2" />
@@ -71,14 +80,23 @@
 import { publicAssets } from '~/utils/assets';
 import { useWorkPagination } from '~/composables/useWorkPagination';
 import { fetchWorkPage } from '~/utils/workList';
-import type { WorkListRes } from '~/shared/dto/web/work';
+import type {
+	TagMatchMode,
+	WorkListRes,
+} from '~/shared/dto/web/work';
 import type { TagWebItem } from '~/shared/dto/web';
 const route = useRoute();
 const router = useRouter();
 const clearFilters = () =>
 	router.push({
 		path: route.path,
-		query: { ...route.query, tags: '', key: undefined, type: undefined },
+		query: {
+			...route.query,
+			tags: '',
+			key: undefined,
+			type: undefined,
+			tagMatchMode: undefined,
+		 },
 	});
 const { isMobile } = useDevice();
 const {
@@ -128,13 +146,34 @@ const tagSelection = computed({
 		});
 	},
 });
+const matchModeOptions = [
+	{ title: '符合任一标签', value: 'ANY' as const },
+	{ title: '符合全部标签', value: 'ALL' as const },
+];
+
+const tagMatchMode = computed<TagMatchMode>({
+	get: () => (route.query.tagMatchMode === 'ANY' ? 'ANY' : 'ALL'),
+	set: (value) => {
+		router.push({
+			path: route.path,
+			query: { ...route.query, tagMatchMode: value },
+		});
+	},
+});
+
 const filterKey = computed(() =>
-	JSON.stringify([selectedTags.value, route.query.key, selectedType.value]),
+	JSON.stringify([
+		selectedTags.value,
+		route.query.key,
+		selectedType.value,
+		tagMatchMode.value,
+	]),
 );
 const query = computed(() => ({
 	page: 1,
 	tags: selectedTags.value,
 	key: String(route.query.key ?? ''),
+	tagMatchMode: tagMatchMode.value,
 	sortType: 'UPDATE',
 }));
 async function requestPage(
@@ -249,6 +288,9 @@ useSeoMeta({
 .category-type-select {
 	flex: 0 0 190px;
 }
+.category-mode-select {
+	flex: 0 0 180px;
+}
 .category-tags-select {
 	flex: 1;
 	min-width: 0;
@@ -274,6 +316,9 @@ useSeoMeta({
 	}
 	.category-type-select {
 		flex-basis: 140px;
+	}
+	.category-mode-select {
+		flex-basis: 130px;
 	}
 	.selected-tag {
 		max-width: 80px;

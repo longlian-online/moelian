@@ -79,11 +79,11 @@ export default defineNuxtConfig({
 				process.env.NUXT_PUBLIC_SITE_URL ||
 				'https://moelian.neo.longlian.online',
 			logoUrl:
-				'https://loc-1308050490.cos.ap-guangzhou.myqcloud.com/Public/logo.png',
+				'https://storage.moelian.longlian.online/Public/logo.png',
 			defaultAvatar:
-				'https://loc-1308050490.cos.ap-guangzhou.myqcloud.com/Default/Avatar',
+				'https://storage.moelian.longlian.online/Default/Avatar',
 			defaultCover:
-				'https://loc-1308050490.cos.ap-guangzhou.myqcloud.com/Default/Cover',
+				'https://storage.moelian.longlian.online/Default/Cover',
 		},
 		storage: {
 			cos: {
@@ -117,8 +117,8 @@ export default defineNuxtConfig({
 			link: [
 				{
 					rel: 'icon',
-					type: 'image/png',
-					href: '/favicon.png?v=orange',
+					type: 'image/x-icon',
+					href: '/favicon.ico',
 				},
 			],
 		},

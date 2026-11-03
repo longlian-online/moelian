@@ -3,7 +3,7 @@ import type { Resource, Work, ContentType } from '_db';
 import { Prisma, Status } from '_db';
 import dayjs from 'dayjs';
 import { pagination } from '~/server/utils/db';
-import type { SortType } from '#shared/dto/web/work';
+import type { SortType, TagMatchMode } from '#shared/dto/web/work';
 
 export type CreateWorkInput = Omit<
 	Work,
@@ -203,9 +203,11 @@ export type ListForWebInput = {
 	page: PageRequestSchema;
 	key?: string;
 	tags?: string[];
+	tagMatchMode?: TagMatchMode;
 	sortType?: SortType;
 };
 export const listForWeb = async (params: ListForWebInput) => {
+	const tagMatchMode = params.tagMatchMode ?? 'ALL';
 	const where: Prisma.WorkWhereInput = {
 		content_type: params.type,
 		deleted_at: { equals: null },
@@ -228,13 +230,19 @@ export const listForWeb = async (params: ListForWebInput) => {
 		if (existingTags.length !== params.tags.length) {
 			return { list: [], total: 0 };
 		}
-		where.AND = params.tags.map((tagContent) => ({
+		const tagFilters = params.tags.map((tagContent) => ({
 			workTags: {
 				some: {
 					tag: { content: tagContent, deleted_at: null },
 				},
 			},
 		}));
+
+		const existingAnd = where.AND ? Array.isArray(where.AND) ? where.AND : [where.AND] : [];
+		where.AND = [
+			...existingAnd,
+			tagMatchMode === 'ANY' ? { OR: tagFilters } : { AND: tagFilters },
+		];
 	}
 	const sortType = params.sortType || 'UPDATE';
 	const include = {
@@ -256,11 +264,23 @@ export const listForWeb = async (params: ListForWebInput) => {
 				Prisma.sql`(w."title" LIKE ${pattern} OR w."author" LIKE ${pattern})`,
 			);
 		}
-		for (const tag of params.tags ?? []) {
-			filters.push(Prisma.sql`EXISTS (
-				SELECT 1 FROM "WorkTags" wt JOIN "Tag" t ON t."id" = wt."tag_id"
-				WHERE wt."work_id" = w."id" AND t."content" = ${tag} AND t."deleted_at" IS NULL
-			)`);
+		if (params.tags?.length) {
+			const tagFilters = params.tags.map(
+				(tag) => Prisma.sql`EXISTS (
+					SELECT 1
+					FROM "WorkTags" wt
+					JOIN "Tag" t ON t."id" = wt."tag_id"
+					WHERE wt."work_id" = w."id"
+						AND t."content" = ${tag}
+						AND t."deleted_at" IS NULL
+				)`,
+			);
+
+			if (tagMatchMode === 'ANY') {
+				filters.push(Prisma.sql`(${Prisma.join(tagFilters, ' OR ')})`);
+			} else {
+				filters.push(...tagFilters);
+			}
 		}
 		const { skip, take } = pagination(params.page);
 		// 与 listLastChapterByWorkIDs 一致，取 ID 最新的可见章节；先排序再分页。

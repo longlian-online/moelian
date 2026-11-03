@@ -367,14 +367,22 @@ const bookUrl = (work: ShelfWork) =>
 	padding: 0 20px;
 }
 .shelf-page--mobile .shelf-board {
-	height: 44px;
+	height: 54px;
 }
 .shelf-page--mobile .shelf-title-label {
 	width: 100%;
 	max-width: 100%;
 	padding: 1px 4px;
+	font-family:
+		system-ui,
+		-apple-system,
+		'PingFang SC',
+		'Microsoft YaHei',
+		sans-serif;
 	font-size: 13px;
-	line-height: 14px;
+	font-weight: 600;
+	color: #5a402e;
+	line-height: 17px;
 	letter-spacing: 0.5px;
 }
 .shelf-page--mobile .shelf-book-title {
@@ -386,8 +394,10 @@ const bookUrl = (work: ShelfWork) =>
 	overflow-wrap: anywhere;
 }
 .shelf-page--mobile .shelf-book-author {
-	font-size: 11px;
-	line-height: 12px;
+	font-size: 12px;
+	font-weight: 500;
+	color: #705039;
+	line-height: 16px;
 	margin-top: 1px;
 }
 .shelf-page--mobile .shelf-bracket {
