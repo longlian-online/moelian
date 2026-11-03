@@ -17,6 +17,7 @@ export default defineWrappedResponseHandler(
 			},
 			key: data.key,
 			tags: data.tags,
+			tagMatchMode: data.tagMatchMode,
 			sortType: data.sortType,
 		});
 

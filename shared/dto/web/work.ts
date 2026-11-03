@@ -11,6 +11,14 @@ export const WorkDetailParams = z.object({
 });
 export type WorkDetailParams = z.infer<typeof WorkDetailParams>;
 
+/**
+ * 多标签筛选
+ * ANY 表示命中任意一个标签，ALL 表示命中全部标签
+ * 未传时由仓储层按 ALL 处理。
+ */
+export const TagMatchMode = z.enum(['ANY', 'ALL']);
+export type TagMatchMode = z.infer<typeof TagMatchMode>;
+
 export const WorkListReq = z.object({
 	page: WebPage,
 	type: z.enum(ContentType),
@@ -19,6 +27,7 @@ export const WorkListReq = z.object({
 		if (!val) return undefined;
 		return Array.isArray(val) ? val : [val];
 	}, z.array(z.string()).optional()),
+	tagMatchMode: TagMatchMode.optional(),
 	sortType: z.enum(['UPDATE', 'PUBLISH']).optional().default('UPDATE'),
 });
 export type SortType = 'UPDATE' | 'PUBLISH';
