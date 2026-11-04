@@ -1,0 +1,41 @@
+name: moelian
+
+services:
+  migrate:
+    image: ${MOELIAN_IMAGE:-docker.cnb.cool/longlian.online/moelian}:${MOELIAN_VERSION:?Set an exact release version}-migration
+    restart: 'no'
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+
+  app:
+    image: ${MOELIAN_IMAGE:-docker.cnb.cool/longlian.online/moelian}:${MOELIAN_VERSION:?Set an exact release version}
+    restart: unless-stopped
+    env_file:
+      - ${MOELIAN_ENV_FILE:?Use script/deploy-prod.sh}
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+    ports:
+      - '${MOELIAN_BIND_ADDRESS:-127.0.0.1}:${MOELIAN_PORT:-3000}:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/health', {signal: AbortSignal.timeout(4000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+# 数据库与 NATS 由外部提供；明确选择它们所在的现有网络。
+networks:
+  default:
+    external: true
+    name: ${MOELIAN_NETWORK:?Set the existing Docker network}

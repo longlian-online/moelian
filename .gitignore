@@ -1,4 +1,6 @@
 # Nuxt dev/build outputs
+.worktrees/
+.deploy-prod.lock/
 .output
 .data
 .nuxt
