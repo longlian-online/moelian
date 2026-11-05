@@ -14,14 +14,6 @@ FROM base AS dependencies
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
-# 独立锁定 CLI 依赖，避免迁移镜像携带整套前端/测试工具；CI 校验版本一致。
-FROM base AS migration
-COPY devops/migration/package.json devops/migration/pnpm-lock.yaml devops/migration/pnpm-workspace.yaml ./
-RUN pnpm install --prod --frozen-lockfile && pnpm store prune && rm -rf /pnpm/store /root/.cache
-COPY prisma ./prisma
-COPY script/migrate.sh script/migration-preflight.sql ./script/
-ENTRYPOINT ["sh", "/app/script/migrate.sh"]
-
 FROM dependencies AS builder
 
 # 2. 复制源码和构建

@@ -11,8 +11,7 @@ cat > "$TEST_DIR/bin/docker" <<'SH'
 #!/bin/sh
 printf '%s\n' "$*" >> "$DEPLOY_TEST_CALLS"
 case "$*" in
-  *'pull migrate app') [ "${DEPLOY_TEST_FAIL:-}" != pull ] ;;
-  *'run --rm --no-deps migrate') [ "${DEPLOY_TEST_FAIL:-}" != migrate ] ;;
+  *'pull app') [ "${DEPLOY_TEST_FAIL:-}" != pull ] ;;
   *'up -d --no-deps --wait --wait-timeout 120 app') [ "${DEPLOY_TEST_FAIL:-}" != health ] ;;
   *) exit 1 ;;
 esac
@@ -23,19 +22,21 @@ export PATH
 deploy() { sh "$TEST_DIR/script/deploy-prod.sh" "$1" "$TEST_DIR/production.env"; }
 
 deploy 1.2.9
-test "$(wc -l < "$DEPLOY_TEST_CALLS" | tr -d ' ')" = 3
-sed -n '1p' "$DEPLOY_TEST_CALLS" | grep -q 'pull migrate app$'
-sed -n '2p' "$DEPLOY_TEST_CALLS" | grep -q 'run --rm --no-deps migrate$'
-sed -n '3p' "$DEPLOY_TEST_CALLS" | grep -q 'up -d --no-deps --wait --wait-timeout 120 app$'
+test "$(wc -l < "$DEPLOY_TEST_CALLS" | tr -d ' ')" = 2
+sed -n '1p' "$DEPLOY_TEST_CALLS" | grep -q 'pull app$'
+sed -n '2p' "$DEPLOY_TEST_CALLS" | grep -q 'up -d --no-deps --wait --wait-timeout 120 app$'
 
-# 同版本再发也必须重跑迁移。
+# 重复部署只更新应用，不执行迁移。
 deploy 1.2.9
-test "$(grep -c 'run --rm --no-deps migrate$' "$DEPLOY_TEST_CALLS")" = 2
-for failure in pull migrate health; do
+test "$(grep -c 'pull app$' "$DEPLOY_TEST_CALLS")" = 2
+if grep -Eq 'migrate|prisma|db:|run --rm' "$DEPLOY_TEST_CALLS"; then
+    echo 'Deployment must not migrate the database' >&2; exit 1
+fi
+for failure in pull health; do
     : > "$DEPLOY_TEST_CALLS"
     export DEPLOY_TEST_FAIL="$failure"
     if deploy 1.2.9; then echo "Expected $failure failure" >&2; exit 1; fi
-    if [ "$failure" != health ]; then
+    if [ "$failure" = pull ]; then
         if grep -q 'up -d' "$DEPLOY_TEST_CALLS"; then echo 'Application updated after failure' >&2; exit 1; fi
     fi
     test ! -d "$TEST_DIR/.deploy-prod.lock"
@@ -49,4 +50,4 @@ test ! -s "$DEPLOY_TEST_CALLS"
 mkdir "$TEST_DIR/.deploy-prod.lock"
 if deploy 1.2.9; then echo 'Expected concurrent deployment rejection' >&2; exit 1; fi
 test ! -s "$DEPLOY_TEST_CALLS"
-echo 'Deployment ordering, retries, failure handling, versions and lock tests passed.'
+echo 'Application-only deployment, failure handling, versions and lock tests passed.'

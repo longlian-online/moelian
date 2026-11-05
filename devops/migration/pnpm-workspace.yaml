@@ -1,4 +1,0 @@
-autoInstallPeers: false
-allowBuilds:
-  '@prisma/engines': true
-  prisma: true

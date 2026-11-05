@@ -1,41 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { PrismaClient } from '../../node_modules/_db/index.js';
 
-const require = createRequire(import.meta.url);
-const migrationPackage = JSON.parse(
-	readFileSync(new URL('../../devops/migration/package.json', import.meta.url)),
-);
-assert.equal(
-	migrationPackage.dependencies.prisma,
-	require('prisma/package.json').version,
-	'Update the migration package and its lockfile when upgrading the application Prisma CLI',
-);
-
+const testDirectory = mkdtempSync(join(tmpdir(), 'moelian-manual-migration-'));
+let fileNumber = 0;
 const baseUrl = new URL(process.env.MIGRATION_TEST_DATABASE_URL || '');
 assert.equal(
 	baseUrl.pathname,
 	'/moelian_migration_test',
 	'Use only the dedicated disposable test database',
-);
-assert.ok(
-	process.env.MIGRATION_TEST_IMAGE,
-	'Build and select a migration test image',
-);
-assert.ok(
-	process.env.MIGRATION_TEST_RUNTIME_IMAGE,
-	'Build and select a runtime test image',
-);
-assert.ok(
-	process.env.MIGRATION_TEST_NETWORK,
-	'Select the disposable Docker network',
-);
-assert.ok(
-	process.env.MIGRATION_TEST_CONTAINER_HOST,
-	'Select the disposable database container',
 );
 const legacyMigration = '20260309170938_v1_1_0';
 const admin = new PrismaClient({ datasources: { db: { url: baseUrl.href } } });
@@ -54,29 +31,31 @@ function cli(url, ...args) {
 	return result;
 }
 
-function migrate(url, success = true) {
-	const containerUrl = new URL(url);
-	containerUrl.host = process.env.MIGRATION_TEST_CONTAINER_HOST;
+function manual(url, action, success = true) {
+	const envFile = join(testDirectory, 'database-' + fileNumber++ + '.env');
+	writeFileSync(
+		envFile,
+		['MIGRATION_ENV=sit', 'DATABASE_URL=' + JSON.stringify(url), ''].join(
+			String.fromCharCode(10),
+		),
+	);
 	const result = spawnSync(
-		'docker',
-		[
-			'run',
-			'--rm',
-			'--network',
-			process.env.MIGRATION_TEST_NETWORK,
-			'-e',
-			`DATABASE_URL=${containerUrl.href}`,
-			process.env.MIGRATION_TEST_IMAGE,
-		],
+		process.execPath,
+		['script/db-migrate.mjs', action, '--env', 'sit', '--config-file', envFile],
 		{
+			env: {
+				...process.env,
+				DATABASE_URL: 'postgresql://wrong:wrong@127.0.0.1:1/wrong_database',
+			},
 			encoding: 'utf8',
 			timeout: 120000,
 		},
 	);
 	if (success) assert.equal(result.status, 0, result.stdout + result.stderr);
-	else assert.notEqual(result.status, 0, 'Expected migration to stop');
+	else assert.notEqual(result.status, 0, 'Expected the manual command to stop');
 	return result;
 }
+const migrate = (url, success = true) => manual(url, 'migrate', success);
 
 async function database(name, run) {
 	const dbName = `moelian_migration_test_${name}_${process.pid}`;
@@ -126,60 +105,15 @@ async function matchesSchema(url) {
 
 test('database migrations', async (t) => {
 	try {
-		await t.test('runtime image serves healthy API after migration', () =>
-			database('runtime', async (db, url) => {
-				migrate(url);
-				const containerUrl = new URL(url);
-				containerUrl.host = process.env.MIGRATION_TEST_CONTAINER_HOST;
-				const name = `moelian-runtime-test-${process.pid}`;
-				const started = spawnSync(
-					'docker',
-					[
-						'run',
-						'-d',
-						'--name',
-						name,
-						'--network',
-						process.env.MIGRATION_TEST_NETWORK,
-						'-e',
-						`DATABASE_URL=${containerUrl.href}`,
-						'-e',
-						'NODE_ENV=production',
-						process.env.MIGRATION_TEST_RUNTIME_IMAGE,
-					],
-					{ encoding: 'utf8' },
-				);
-				assert.equal(started.status, 0, started.stdout + started.stderr);
-				try {
-					let lastResult;
-					for (let attempt = 0; attempt < 30; attempt++) {
-						lastResult = spawnSync(
-							'docker',
-							[
-								'exec',
-								name,
-								'node',
-								'-e',
-								"fetch('http://127.0.0.1:3000/api/health', {signal: AbortSignal.timeout(4000)}).then(async r => {if (r.status !== 200 || (await r.json()).status !== 'ok') process.exit(1)}).catch(() => process.exit(1))",
-							],
-							{ encoding: 'utf8', timeout: 10000 },
-						);
-						if (lastResult.status === 0) return;
-						await new Promise((resolve) => setTimeout(resolve, 1000));
-					}
-					const logs = spawnSync('docker', ['logs', '--tail', '40', name], {
-						encoding: 'utf8',
-					});
-					assert.fail(
-						`Runtime health check failed: ${lastResult?.stderr}\n${logs.stdout}\n${logs.stderr}`,
-					);
-				} finally {
-					spawnSync('docker', ['rm', '-f', name]);
-				}
-			}),
-		);
 		await t.test('fresh database and repeat deployment', () =>
 			database('fresh', async (db, url) => {
+				manual(url, 'status', false);
+				assert.equal(
+					(
+						await db.$queryRaw`SELECT to_regclass('"_prisma_migrations"')::text AS name`
+					)[0].name,
+					null,
+				);
 				migrate(url);
 				migrate(url);
 				assert.equal(await db.tag.count(), 0);
@@ -190,6 +124,7 @@ test('database migrations', async (t) => {
 					3,
 				);
 				await matchesSchema(url);
+				manual(url, 'status');
 			}),
 		);
 
@@ -332,5 +267,6 @@ test('database migrations', async (t) => {
 		);
 	} finally {
 		await admin.$disconnect();
+		rmSync(testDirectory, { recursive: true, force: true });
 	}
 });

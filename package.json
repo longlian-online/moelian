@@ -9,6 +9,8 @@
 		"pnpm": ">=8.0.0"
 	},
 	"scripts": {
+		"db:status": "node script/db-migrate.mjs status",
+		"db:migrate": "node script/db-migrate.mjs migrate",
 		"build": "prisma generate && nuxt build",
 		"dev": "prisma generate && nuxi prepare && pnpm static-check && nuxt dev",
 		"dev:mobile": "prisma generate && nuxi prepare && pnpm static-check && nuxt dev --host 0.0.0.0",

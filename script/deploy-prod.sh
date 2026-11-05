@@ -5,7 +5,7 @@ if [ "$#" -ne 2 ]; then
     echo "Usage: sh script/deploy-prod.sh X.Y.Z /absolute/path/production.env" >&2
     exit 1
 fi
-# 禁用浮动标签和任意参数，应用与迁移始终锁定同一正式版本。
+# 禁用浮动标签和任意参数，固定应用发布版本。
 if ! printf '%s\n' "$1" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
     echo "Version must be an exact X.Y.Z release (without v)." >&2
     exit 1
@@ -30,12 +30,10 @@ compose() {
     docker compose --project-name moelian --env-file "$MOELIAN_ENV_FILE" -f "$REPO_DIR/devops/compose.prod.yml" "$@"
 }
 
-# 拉取失败、迁移失败均在更新应用之前退出；每次部署创建新的迁移容器。
-compose pull migrate app
-compose run --rm --no-deps migrate
-# 已由上一行确认迁移成功，不复用 depends_on 中可能属于旧版本的退出状态。
+# 数据库迁移由管理员另行执行，此入口仅更新应用。
+compose pull app
 if ! compose up -d --no-deps --wait --wait-timeout 120 app; then
-    echo "Application health check failed. Inspect app logs; database changes are not automatically rolled back." >&2
+    echo "应用健康检查失败，请检查应用日志和数据库结构是否已完成手动迁移。" >&2
     exit 1
 fi
 echo "Moelian $MOELIAN_VERSION deployed and healthy."

@@ -51,6 +51,19 @@ jobs:
 
   migrations:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: moelian_migration_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=2s
+          --health-timeout=5s
+          --health-retries=30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -64,32 +77,7 @@ jobs:
       - run: pnpm exec prisma generate
       - name: Test deployment ordering and failure handling
         run: sh tests/deployment/deploy-prod.sh
-      - name: Build migration image
-        run: docker build --target migration -t moelian-migration:test .
-      - name: Build runtime image
-        run: docker build --target runtime -t moelian-runtime:test .
-      - name: Start disposable PostgreSQL
-        run: |
-          docker network create moelian-migration-test
-          docker run -d --name moelian-migration-test-db --network moelian-migration-test \
-            -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=test-only-password \
-            -e POSTGRES_DB=moelian_migration_test \
-            --health-cmd='pg_isready -U postgres' --health-interval=2s --health-retries=30 postgres:16-alpine
-          for i in $(seq 1 60); do
-            if docker exec moelian-migration-test-db pg_isready -U postgres; then exit 0; fi
-            sleep 1
-          done
-          exit 1
-      - name: Test fresh and legacy database migrations
+      - name: Test manual database migrations
         env:
           MIGRATION_TEST_DATABASE_URL: postgresql://postgres:test-only-password@127.0.0.1:55432/moelian_migration_test?schema=public
-          MIGRATION_TEST_CONTAINER_HOST: moelian-migration-test-db:5432
-          MIGRATION_TEST_NETWORK: moelian-migration-test
-          MIGRATION_TEST_IMAGE: moelian-migration:test
-          MIGRATION_TEST_RUNTIME_IMAGE: moelian-runtime:test
         run: node --test tests/migrations/verify-migrations.mjs
-      - name: Clean up disposable database
-        if: always()
-        run: |
-          docker rm -f moelian-migration-test-db || true
-          docker network rm moelian-migration-test || true

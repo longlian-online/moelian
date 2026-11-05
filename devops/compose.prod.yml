@@ -1,12 +1,6 @@
 name: moelian
 
 services:
-  migrate:
-    image: ${MOELIAN_IMAGE:-docker.cnb.cool/longlian.online/moelian}:${MOELIAN_VERSION:?Set an exact release version}-migration
-    restart: 'no'
-    environment:
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
-
   app:
     image: ${MOELIAN_IMAGE:-docker.cnb.cool/longlian.online/moelian}:${MOELIAN_VERSION:?Set an exact release version}
     restart: unless-stopped
@@ -18,9 +12,6 @@ services:
       PORT: 3000
     ports:
       - '${MOELIAN_BIND_ADDRESS:-127.0.0.1}:${MOELIAN_PORT:-3000}:3000'
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
     healthcheck:
       test:
         [
