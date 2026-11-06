@@ -14,6 +14,11 @@
 					value="option-2"
 				></v-tab>
 				<v-tab prepend-icon="mdi-book" text="小说设置" value="option-3"></v-tab>
+				<v-tab 
+					prepend-icon="mdi-eye-outline"
+					text="显示设置"
+					value="option-4"
+				></v-tab>
 			</v-tabs>
 			<v-divider vertical></v-divider>
 			<v-tabs-window v-model="tab">
@@ -44,6 +49,20 @@
 				<v-tabs-window-item value="option-3">
 					<ThemeSetting> </ThemeSetting>
 				</v-tabs-window-item>
+				<v-tabs-window-item value="option-4">
+                    <v-card flat>
+                        <v-card-text>
+                            <v-card-title class="pa-0">结局标签</v-card-title>
+                            <v-switch
+                                v-model="showEndingTags"
+                                :label="` ${showEndingTags ? '显示 HE / BE 标签' : '隐藏 HE / BE 标签'}`"
+                                color="primary"
+                                hide-details
+                                inset
+                            ></v-switch>
+                        </v-card-text>
+                    </v-card>
+                </v-tabs-window-item>
 			</v-tabs-window>
 		</div>
 	</v-card>
@@ -51,7 +70,7 @@
 
 <script setup lang="ts">
 const settingsStore = useSettingsStore();
-const { scrollDirection, readingMode } = storeToRefs(settingsStore);
+const { scrollDirection, readingMode, showEndingTags } = storeToRefs(settingsStore);
 const tab = ref('option-2');
 
 definePageMeta({

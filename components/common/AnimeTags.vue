@@ -3,7 +3,7 @@
 		<!-- 标签容器 -->
 		<div class="book-tags-container" :style="containerStyle">
 			<div
-				v-for="(tag, index) in tags"
+				v-for="(tag, index) in visibleTags"
 				:key="index"
 				class="book-tag"
 				:class="sizeClass"
@@ -19,6 +19,7 @@
 </template>
 
 <script setup lang="ts">
+import { filterEndingTags } from '~/utils/endingTags';
 type TagSize = 'small' | 'medium' | 'large';
 type TagPosition =
 	| 'top-left'
@@ -37,6 +38,13 @@ const props = withDefaults(defineProps<Props>(), {
 	size: 'medium',
 	position: 'top-left',
 });
+
+const settingStore = useSettingsStore();
+
+// 开关关闭时（默认）过滤掉结局标签
+const visibleTags = computed(() =>
+	filterEndingTags(props.tags, settingStore.showEndingTags),
+);
 
 // 根据位置生成类名
 const positionClass = computed(() => `tags-position-${props.position}`);

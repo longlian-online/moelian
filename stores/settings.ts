@@ -15,6 +15,7 @@ export const useSettingsStore = defineStore('settings', () => {
 	const pageLayout = boolCookie('pageLayout', false);
 	const scrollDirection = boolCookie('scrollDirection', false);
 	const readingMode = boolCookie('readingMode', false);
+	const showEndingTags = boolCookie('showEndingTags', false);
 
 	const setSetting = (key: string, value: boolean) => {
 		switch (key) {
@@ -27,6 +28,9 @@ export const useSettingsStore = defineStore('settings', () => {
 			case 'readingMode':
 				readingMode.value = value;
 				break;
+			case 'showEndingTags':
+				showEndingTags.value = value;
+				break;
 		}
 	};
 
@@ -34,6 +38,7 @@ export const useSettingsStore = defineStore('settings', () => {
 		pageLayout,
 		scrollDirection,
 		readingMode,
+		showEndingTags,
 		setSetting,
 	};
 });
