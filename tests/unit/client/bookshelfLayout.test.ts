@@ -70,3 +70,53 @@ describe('书架封面尺寸', () => {
 		expect(getComputedStyle(wrapper).maxWidth).toBe('100%');
 	});
 });
+
+describe('Safari 书体补丁的主页作用域', () => {
+	const homeStyles = componentStyles('BookshelfHome.vue', 'data-v-home');
+	const bookStyles = componentStyles('Book3D.vue', 'data-v-book');
+
+	it.each([
+		['主页样式后加载', [bookStyles, homeStyles], true],
+		['书体样式后加载', [homeStyles, bookStyles], true],
+		['未启用补丁且主页样式后加载', [bookStyles, homeStyles], false],
+		['未启用补丁且书体样式后加载', [homeStyles, bookStyles], false],
+	] as const)('%s时仅对命中的主页书体覆盖 transform', (_, styles, enabled) => {
+		for (const css of styles) {
+			const style = document.createElement('style');
+			style.textContent = css;
+			document.head.append(style);
+		}
+		document.body.innerHTML = `<div class="shelf-page ${enabled ? 'safari-book3d-workaround' : ''}" data-v-home>
+			<div class="book-3d-container book-3d-home" data-v-book>
+				<div id="home-book" class="book-body" data-v-book></div>
+			</div>
+			<div class="book-3d-container" data-v-book>
+				<div id="other-mode-book" class="book-body" data-v-book></div>
+			</div>
+		</div>
+		<div class="book-3d-container book-3d-home" data-v-book>
+			<div id="detail-book" class="book-body" data-v-book></div>
+		</div>
+		<div class="safari-book3d-workaround">
+			<div class="book-3d-container book-3d-home" data-v-book>
+				<div id="outside-home" class="book-body" data-v-book></div>
+			</div>
+		</div>`;
+		const home = document.getElementById('home-book');
+		const detail = document.getElementById('detail-book');
+		const otherMode = document.getElementById('other-mode-book');
+		const outside = document.getElementById('outside-home');
+		if (!home || !detail || !otherMode || !outside) {
+			throw new Error('缺少书体样式测试元素');
+		}
+
+		expect(getComputedStyle(home).transform).toBe(enabled ? 'translateZ(0)' : 'none');
+		expect(getComputedStyle(detail).transform).toBe('none');
+		expect(getComputedStyle(outside).transform).toBe('none');
+		expect(getComputedStyle(otherMode).transform).toBe('rotateY(35deg)');
+		expect(getComputedStyle(home).filter).toContain('drop-shadow(');
+		expect(getComputedStyle(home).filter).toBe(getComputedStyle(detail).filter);
+		expect(getComputedStyle(home).willChange).toBe('auto');
+		expect(getComputedStyle(home).transformStyle).toBe('flat');
+	});
+});
