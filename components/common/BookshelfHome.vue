@@ -2,7 +2,10 @@
 	<v-container
 		fluid
 		class="shelf-page"
-		:class="{ 'shelf-page--mobile': props.mobile }"
+		:class="{
+			'shelf-page--mobile': props.mobile,
+			'safari-book3d-workaround': safariBook3dWorkaround,
+		}"
 	>
 		<v-row justify="center" class="content-row">
 			<v-col>
@@ -96,6 +99,7 @@
 </template>
 
 <script setup lang="ts">
+import { useSafariBook3dWorkaround } from '~/composables/useSafariBook3dWorkaround';
 import { useWorkPagination } from '~/composables/useWorkPagination';
 import { fetchWorkPage } from '~/utils/workList';
 
@@ -103,6 +107,7 @@ const props = withDefaults(
 	defineProps<{ contentType: 'manga' | 'novel'; mobile?: boolean }>(),
 	{ mobile: false },
 );
+const safariBook3dWorkaround = useSafariBook3dWorkaround();
 // 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
@@ -155,6 +160,10 @@ const { refresh } = await useAsyncData(
 <style scoped>
 .shelf-page {
 	padding: 0;
+}
+/* MOE-11：兼容规则留在书架主页，避免影响详情、推荐等复用书体。 */
+.safari-book3d-workaround :deep(.book-3d-home .book-body) {
+	transform: translateZ(0);
 }
 .shelf-page > .content-row {
 	margin: 0;
