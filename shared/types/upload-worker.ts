@@ -9,6 +9,8 @@ export interface ProcessedImportFile {
 	hash: string;
 	sourceHash: string;
 	error?: string;
+	original?: boolean;
+	originalSize?: number;
 }
 export interface PreparedImportChapter {
 	clientId: string;
@@ -22,7 +24,7 @@ export interface PreparedImportChapter {
 	chapterId?: number;
 }
 export type WorkerRequest =
-	| { type: 'manga'; sources: ImportSource[] }
+	| { type: 'manga'; sources: ImportSource[]; originalSources?: string[] }
 	| { type: 'novel'; sources: ImportSource[] };
 export type WorkerResponse =
 	| { type: 'progress'; message: string; done: number; total: number }

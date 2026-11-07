@@ -62,7 +62,9 @@ export const UploadBatchCreateReq = z
 				stems.add(stem);
 				if (
 					data.contentType === 'Manga' &&
-					file.name !== `${String(i + 1).padStart(6, '0')}.webp`
+					!['webp', 'png', 'jpg', 'jpeg', 'bmp', 'avif'].some(
+						(ext) => file.name === `${String(i + 1).padStart(6, '0')}.${ext}`,
+					)
 				)
 					error('漫画文件必须按页序连续命名');
 				if (

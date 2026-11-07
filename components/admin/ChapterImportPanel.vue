@@ -49,16 +49,22 @@ const selected = ref<ImportSource[]>([]),
 	folderInput = ref<HTMLInputElement | null>(null);
 const dragging = ref(false),
 	readingDrop = ref(false),
-	page = ref(1),
+	pages = ref<Record<string, number>>({}),
 	preview = ref<number | null>(null);
+const expandedMangaChapters = ref<string[]>([]);
 const novelPreview = ref<PreparedImportChapter | null>(null);
 const novelContent = ref<NovelIndexItem[]>([]);
 const zoom = ref(1),
 	rotation = ref(0);
 const draggedIndex = ref<number | null>(null),
 	dropIndex = ref<number | null>(null);
+const draggedChapterId = ref<string>();
+const previewChapterId = ref<string>();
+const previewChapter = computed(() =>
+	chapters.value.find((chapter) => chapter.clientId === previewChapterId.value),
+);
 const activeImage = computed(() =>
-	preview.value === null ? null : chapters.value[0]?.files[preview.value],
+	preview.value === null ? null : previewChapter.value?.files[preview.value],
 );
 const previewArea = ref<HTMLElement | null>(null);
 const imageSize = ref({ width: 1, height: 1 });
@@ -97,29 +103,33 @@ function imageLoaded(event: Event) {
 			height: event.target.naturalHeight,
 		};
 }
-function openImage(index: number) {
+function openImage(index: number, chapterId = previewChapterId.value) {
+	previewChapterId.value = chapterId;
 	preview.value = index;
 	zoom.value = 1;
 	rotation.value = 0;
 }
-function startDrag(event: DragEvent, index: number) {
+function startDrag(event: DragEvent, index: number, chapterId?: string) {
 	if (busy.value || locked.value || !event.dataTransfer) {
 		event.preventDefault();
 		return;
 	}
 	draggedIndex.value = index;
+	draggedChapterId.value = chapterId;
 	event.dataTransfer.effectAllowed = 'move';
 	event.dataTransfer.setData('text/plain', String(index));
 }
 function endDrag() {
 	draggedIndex.value = null;
+	draggedChapterId.value = undefined;
 	dropIndex.value = null;
 }
-function reorder(index: number) {
+function reorder(index: number, chapter?: PreparedImportChapter) {
 	if (!busy.value && !locked.value && draggedIndex.value !== null) {
-		if (isManga.value && chapters.value[0])
-			moveUploadItem(chapters.value[0].files, draggedIndex.value, index);
-		else moveUploadItem(chapters.value, draggedIndex.value, index);
+		if (chapter) {
+			if (draggedChapterId.value === chapter.clientId)
+				moveUploadItem(chapter.files, draggedIndex.value, index);
+		} else moveUploadItem(chapters.value, draggedIndex.value, index);
 	}
 	endDrag();
 }
@@ -148,18 +158,37 @@ const accept = computed(() =>
 const processingFailed = computed(() =>
 	chapters.value.some((c) => c.error || c.files.some((f) => f.error)),
 );
-const visibleImages = computed(
-	() =>
-		chapters.value[0]?.files.slice((page.value - 1) * 24, page.value * 24) ??
-		[],
-);
-const imagePages = computed(() =>
-	Math.ceil((chapters.value[0]?.files.length ?? 0) / 24),
-);
+const imagePages = (chapter: PreparedImportChapter) =>
+	Math.ceil(chapter.files.length / 24);
+const pageFor = (chapter: PreparedImportChapter) =>
+	Math.min(
+		pages.value[chapter.clientId] ?? 1,
+		Math.max(1, imagePages(chapter)),
+	);
+const visibleImages = (chapter: PreparedImportChapter) =>
+	chapter.files.slice((pageFor(chapter) - 1) * 24, pageFor(chapter) * 24);
 const bytes = (n: number) =>
 	n < 1024 * 1024
 		? `${(n / 1024).toFixed(1)} KB`
 		: `${(n / 1024 / 1024).toFixed(2)} MB`;
+const compressionByChapter = computed(() => {
+	const summaries: Record<string, { before: number; after: number }> = {};
+	for (const chapter of chapters.value) {
+		if (!chapter.files.length || chapter.files.some((file) => file.error))
+			continue;
+		let before = 0;
+		let after = 0;
+		for (const file of chapter.files) {
+			before += file.originalSize ?? file.blob.size;
+			after += file.blob.size;
+		}
+		summaries[chapter.clientId] = { before, after };
+	}
+	return summaries;
+});
+const megabytes = (size: number) => `${(size / 1024 ** 2).toFixed(2)} MB`;
+const reduction = (before: number, after: number) =>
+	before > 0 ? ((1 - after / before) * 100).toFixed(1) : '0.0';
 function imageUrl(file: ProcessedImportFile) {
 	if (file.error) return '';
 	let url = previews.get(file.blob);
@@ -217,10 +246,14 @@ function panelDragLeave(event: DragEvent) {
 	)
 		dragging.value = false;
 }
-function rowDrop(event: DragEvent, index: number) {
+function rowDrop(
+	event: DragEvent,
+	index: number,
+	chapter?: PreparedImportChapter,
+) {
 	if (draggedIndex.value !== null) {
 		event.stopPropagation();
-		reorder(index);
+		reorder(index, chapter);
 	}
 }
 async function drop(event: DragEvent) {
@@ -253,7 +286,8 @@ async function process() {
 		return;
 	}
 	revokePreviews();
-	page.value = 1;
+	pages.value = {};
+	expandedMangaChapters.value = [];
 	await importer.prepare(selected.value);
 }
 async function discard() {
@@ -273,10 +307,48 @@ function removeImage(chapter: PreparedImportChapter, index: number) {
 		if (url) URL.revokeObjectURL(url);
 		previews.delete(removed.blob);
 	}
+	if (!chapter.files.length && chapters.value.length > 1) {
+		removeChapter(chapters.value.indexOf(chapter));
+	}
 }
 function fileState(chapter: PreparedImportChapter, index: number) {
+	if (chapter.files[index]?.error)
+		return {
+			state: 'Failed',
+			error: chapter.files[index].error,
+			progress: undefined,
+		};
 	const name = importer.filesFor(chapter)[index]?.name;
 	return fileStates[`${chapter.clientId}:${name}`];
+}
+const replacementInput = ref<HTMLInputElement | null>(null);
+const replacementTarget = ref<{ chapterId: string; index?: number } | null>(
+	null,
+);
+function chooseReplacement(chapter: PreparedImportChapter, index?: number) {
+	replacementTarget.value = { chapterId: chapter.clientId, index };
+	replacementInput.value?.click();
+}
+async function replaceSelected(event: Event) {
+	if (!(event.target instanceof HTMLInputElement)) return;
+	const file = event.target.files?.[0];
+	event.target.value = '';
+	const target = replacementTarget.value;
+	replacementTarget.value = null;
+	const chapter = chapters.value.find(
+		(item) => item.clientId === target?.chapterId,
+	);
+	if (file && chapter)
+		await importer.replaceSource(chapter, target?.index, file, isManga.value);
+}
+function retryFile(chapter: PreparedImportChapter, index: number) {
+	const file = chapter.files[index];
+	if (file?.error) return importer.retryProcessing(file.sourceName);
+	return importer.retryUploadFile(chapter, index);
+}
+function retryChapter(chapter: PreparedImportChapter) {
+	if (chapter.error) return importer.retryProcessing(chapter.sourceName);
+	return importer.retryUploadFile(chapter);
 }
 const expandedChapters = ref<string[]>([]);
 function toggleChapterFiles(id: string) {
@@ -308,9 +380,18 @@ watch(
 		const completed =
 			completedCount.value > 0 &&
 			completedCount.value === chapters.value.length;
+		const failed =
+			processingFailed.value ||
+			chapters.value.some((chapter) => !!chapter.uploadError) ||
+			Object.values(fileStates).some((file) => file.state === 'Failed');
+		const succeeded =
+			!failed &&
+			(completed ||
+				message.startsWith('处理完成') ||
+				message.startsWith('文件已替换'));
 		$tip(message, {
-			color: completed ? 'success' : 'warning',
-			icon: completed ? 'mdi-check' : 'mdi-alert-circle',
+			color: failed ? 'error' : succeeded ? 'success' : 'warning',
+			icon: succeeded ? 'mdi-check' : 'mdi-alert-circle',
 		});
 	},
 	{ flush: 'post' },
@@ -329,12 +410,6 @@ watch(
 	},
 	{ flush: 'post' },
 );
-watch(
-	() => chapters.value[0]?.files.length,
-	() => {
-		page.value = Math.min(page.value, Math.max(1, imagePages.value));
-	},
-);
 </script>
 
 <template>
@@ -344,6 +419,14 @@ watch(
 		@dragleave="panelDragLeave"
 		@drop.prevent="drop"
 	>
+		<input
+			ref="replacementInput"
+			type="file"
+			:accept="accept"
+			hidden
+			aria-label="选择替换文件"
+			@change="replaceSelected"
+		/>
 		<div class="d-flex align-center justify-space-between mb-4 ga-3 flex-wrap">
 			<div>
 				<h2 class="text-h6">上传{{ isManga ? '漫画' : '小说' }}</h2>
@@ -453,19 +536,8 @@ watch(
 			</v-list-item>
 		</v-list>
 
-		<div class="d-flex flex-wrap ga-3 mt-4">
-			<v-btn
-				v-if="processingFailed"
-				:disabled="busy"
-				variant="outlined"
-				@click="importer.retryProcessing"
-				>重试处理失败项</v-btn
-			>
-			<v-btn
-				v-if="busy"
-				color="warning"
-				variant="outlined"
-				@click="importer.cancel"
+		<div v-if="busy" class="d-flex flex-wrap ga-3 mt-4">
+			<v-btn color="warning" variant="outlined" @click="importer.cancel"
 				>取消</v-btn
 			>
 		</div>
@@ -489,154 +561,323 @@ watch(
 				>支持拖拽文件或文件夹上传，拖动列表行可调整顺序。</v-card-subtitle
 			>
 			<v-card-text>
-				<template v-if="isManga && chapters[0]">
-					<v-text-field
-						v-model="chapters[0].title"
-						label="章节标题"
-						maxlength="128"
-						counter
-						:disabled="
-							busy || locked || chapters[0].completed || !!targetChapter
-						"
-					/>
-					<p v-if="chapters[0].uploadError" class="text-error text-body-2 mb-3">
-						{{ chapters[0].uploadError }}
-					</p>
-					<TransitionGroup name="upload-order" tag="div" class="upload-list">
-						<div
-							v-for="(file, offset) in visibleImages"
-							:key="`${file.sourceName}:${file.hash}`"
-							class="upload-row"
-							:draggable="!busy && !locked"
-							@dragstart="startDrag($event, (page - 1) * 24 + offset)"
-							@dragend="endDrag"
-							:class="{
-								'upload-row--target': dropIndex === (page - 1) * 24 + offset,
-								'upload-row--moving': draggedIndex === (page - 1) * 24 + offset,
-							}"
-							@dragover.prevent="
-								draggedIndex !== null && (dropIndex = (page - 1) * 24 + offset)
-							"
-							@drop.prevent="rowDrop($event, (page - 1) * 24 + offset)"
-						>
-							<span
-								class="drag-handle"
-								:draggable="!busy && !locked"
-								:aria-disabled="busy || locked"
-								title="拖动调整顺序"
-								><v-icon>mdi-drag</v-icon></span
-							>
-							<span class="text-caption text-medium-emphasis row-number">{{
-								(page - 1) * 24 + offset + 1
-							}}</span>
-							<button
-								class="thumbnail"
-								:disabled="!!file.error"
-								:aria-label="`预览 ${uploadFileName(file.sourceName)}`"
-								@click="openImage((page - 1) * 24 + offset)"
-							>
-								<v-img
-									v-if="!file.error"
-									:src="imageUrl(file)"
-									:draggable="false"
-									width="44"
-									height="52"
-									cover
-								/><v-icon v-else color="error">mdi-image-broken</v-icon>
-							</button>
-							<div class="row-content">
-								<button
-									class="file-name text-body-2"
-									:title="file.sourceName"
-									:disabled="!!file.error"
-									@click="openImage((page - 1) * 24 + offset)"
+				<v-expansion-panels v-if="isManga" v-model="expandedMangaChapters" multiple>
+					<v-expansion-panel
+						v-for="chapter in chapters"
+						:key="chapter.clientId"
+						:value="chapter.clientId"
+					>
+						<v-expansion-panel-title>
+							<div class="d-flex flex-wrap align-center ga-2">
+								<span class="text-subtitle-2">
+									{{
+										chapter.title.trim() || chapter.sourceName || '未命名章节'
+									}}
+								</span>
+								<span
+									v-if="compressionByChapter[chapter.clientId]"
+									class="d-inline-flex align-center ga-1 text-caption"
 								>
-									{{ uploadFileName(file.sourceName) }}
-								</button>
-								<p class="text-caption text-medium-emphasis">
-									{{ bytes(file.blob.size) }}
-								</p>
-								<UploadFileStatus
-									:state="
-										fileState(chapters[0], (page - 1) * 24 + offset)?.state
+									<span class="text-error" title="原始大小">
+										{{
+											megabytes(compressionByChapter[chapter.clientId].before)
+										}}
+									</span>
+									<v-icon icon="mdi-arrow-right" size="small" />
+									<span class="text-blue" title="上传大小">
+										{{
+											megabytes(compressionByChapter[chapter.clientId].after)
+										}}
+									</span>
+									<span
+										class="d-inline-flex align-center text-success ml-1"
+										title="压缩后减少"
+									>
+										<v-icon icon="mdi-arrow-bottom-right" size="small" />
+										<span class="d-sr-only">减少</span>
+										{{
+											reduction(
+												compressionByChapter[chapter.clientId].before,
+												compressionByChapter[chapter.clientId].after,
+											)
+										}}%
+									</span>
+								</span>
+								<span
+									v-if="
+										chapter.uploadError ||
+										chapter.files.some((file) => file.error)
 									"
-									:progress="
-										fileState(chapters[0], (page - 1) * 24 + offset)?.progress
-									"
-									:error="
-										fileState(chapters[0], (page - 1) * 24 + offset)?.error
-									"
-								/>
-								<p v-if="file.error" class="text-caption text-error">
-									{{ file.error }}
-								</p>
+									class="text-error text-caption"
+								>
+									有失败项
+								</span>
 							</div>
-							<div class="row-actions">
-								<v-btn
-									size="small"
-									variant="text"
-									aria-label="向前移动图片"
-									:disabled="busy || locked || (page - 1) * 24 + offset === 0"
-									@click="
-										importer.moveFile(chapters[0], (page - 1) * 24 + offset, -1)
+						</v-expansion-panel-title>
+						<v-expansion-panel-text>
+							<v-text-field
+								v-model="chapter.title"
+								label="章节标题"
+								maxlength="128"
+								counter
+								:disabled="
+									busy || locked || chapter.completed || !!targetChapter
+								"
+							/>
+							<p v-if="chapter.uploadError" class="text-error text-body-2 mb-3">
+								{{ chapter.uploadError }}
+							</p>
+							<TransitionGroup
+								name="upload-order"
+								tag="div"
+								class="upload-list"
+							>
+								<div
+									v-for="(file, offset) in visibleImages(chapter)"
+									:key="`${file.sourceName}:${file.hash}`"
+									class="upload-row"
+									:draggable="!busy && !locked"
+									:class="{
+										'upload-row--target':
+											draggedChapterId === chapter.clientId &&
+											dropIndex === (pageFor(chapter) - 1) * 24 + offset,
+										'upload-row--error':
+											fileState(chapter, (pageFor(chapter) - 1) * 24 + offset)
+												?.state === 'Failed',
+										'upload-row--moving':
+											draggedChapterId === chapter.clientId &&
+											draggedIndex === (pageFor(chapter) - 1) * 24 + offset,
+									}"
+									@dragstart="
+										startDrag(
+											$event,
+											(pageFor(chapter) - 1) * 24 + offset,
+											chapter.clientId,
+										)
 									"
-									stacked
-									class="upload-action"
-									><v-icon size="20">mdi-arrow-up</v-icon
-									><span class="text-caption">上移</span></v-btn
-								>
-								<v-btn
-									size="small"
-									variant="text"
-									aria-label="向后移动图片"
-									:disabled="
-										busy ||
-										locked ||
-										(page - 1) * 24 + offset === chapters[0].files.length - 1
+									@dragend="endDrag"
+									@dragover.prevent="
+										draggedChapterId === chapter.clientId &&
+										(dropIndex = (pageFor(chapter) - 1) * 24 + offset)
 									"
-									@click="
-										importer.moveFile(chapters[0], (page - 1) * 24 + offset, 1)
+									@drop.prevent="
+										rowDrop(
+											$event,
+											(pageFor(chapter) - 1) * 24 + offset,
+											chapter,
+										)
 									"
-									stacked
-									class="upload-action"
-									><v-icon size="20">mdi-arrow-down</v-icon
-									><span class="text-caption">下移</span></v-btn
 								>
-								<v-btn
-									size="small"
-									variant="text"
-									aria-label="移除图片"
-									:disabled="busy || locked"
-									@click="removeImage(chapters[0], (page - 1) * 24 + offset)"
-									color="error"
-									stacked
-									class="upload-action"
-									><v-icon size="20">mdi-delete-outline</v-icon
-									><span class="text-caption">删除</span></v-btn
-								>
-							</div>
-						</div>
-					</TransitionGroup>
-					<v-pagination
-						v-if="imagePages > 1"
-						v-model="page"
-						:length="imagePages"
-						:total-visible="5"
-						class="my-3"
-					/>
-				</template>
+									<span
+										class="drag-handle"
+										:draggable="!busy && !locked"
+										:aria-disabled="busy || locked"
+										title="拖动调整顺序"
+										><v-icon>mdi-drag</v-icon></span
+									>
+									<span class="text-caption text-medium-emphasis row-number">{{
+										(pageFor(chapter) - 1) * 24 + offset + 1
+									}}</span>
+									<button
+										class="thumbnail"
+										:disabled="!!file.error"
+										:aria-label="`预览 ${uploadFileName(file.sourceName)}`"
+										@click="
+											openImage(
+												(pageFor(chapter) - 1) * 24 + offset,
+												chapter.clientId,
+											)
+										"
+									>
+										<v-img
+											v-if="!file.error"
+											:src="imageUrl(file)"
+											:draggable="false"
+											width="44"
+											height="52"
+											cover
+										/><v-icon v-else color="error">mdi-image-broken</v-icon>
+									</button>
+									<div class="row-content">
+										<button
+											class="file-name text-body-2"
+											:title="file.sourceName"
+											:disabled="!!file.error"
+											@click="
+												openImage(
+													(pageFor(chapter) - 1) * 24 + offset,
+													chapter.clientId,
+												)
+											"
+										>
+											{{ uploadFileName(file.sourceName) }}
+										</button>
+										<p class="text-caption text-medium-emphasis">
+											{{ bytes(file.blob.size) }}
+											<template v-if="file.originalSize && !file.error">
+												<template v-if="file.original">
+													· 未缩小，保留原图</template
+												>
+												<span
+													v-else
+													class="d-inline-flex align-center text-success ml-1"
+													title="压缩后减少"
+												>
+													<v-icon icon="mdi-arrow-bottom-right" size="small" />
+													<span class="d-sr-only">减少</span>
+													{{
+														(
+															(1 - file.blob.size / file.originalSize) *
+															100
+														).toFixed(1)
+													}}%
+												</span>
+											</template>
+											<template v-else-if="file.original"> · 原图</template>
+										</p>
+										<UploadFileStatus
+											:state="
+												fileState(chapter, (pageFor(chapter) - 1) * 24 + offset)
+													?.state
+											"
+											:progress="
+												fileState(chapter, (pageFor(chapter) - 1) * 24 + offset)
+													?.progress
+											"
+											:error="
+												fileState(chapter, (pageFor(chapter) - 1) * 24 + offset)
+													?.error
+											"
+										/>
+									</div>
+									<div class="row-actions">
+										<v-btn
+											v-if="
+												fileState(chapter, (pageFor(chapter) - 1) * 24 + offset)
+													?.state === 'Failed'
+											"
+											stacked
+											class="upload-action"
+											variant="text"
+											color="primary"
+											size="small"
+											:disabled="busy"
+											@click="
+												chooseReplacement(
+													chapter,
+													(pageFor(chapter) - 1) * 24 + offset,
+												)
+											"
+											><v-icon size="20">mdi-file-replace-outline</v-icon
+											><span class="text-caption">原图</span></v-btn
+										>
+										<v-btn
+											v-if="
+												fileState(chapter, (pageFor(chapter) - 1) * 24 + offset)
+													?.state === 'Failed'
+											"
+											stacked
+											class="upload-action"
+											variant="text"
+											color="error"
+											size="small"
+											:disabled="busy"
+											@click="
+												retryFile(chapter, (pageFor(chapter) - 1) * 24 + offset)
+											"
+											><v-icon size="20">mdi-refresh</v-icon
+											><span class="text-caption">重试</span></v-btn
+										>
+										<v-btn
+											size="small"
+											variant="text"
+											aria-label="向前移动图片"
+											:disabled="
+												busy ||
+												locked ||
+												(pageFor(chapter) - 1) * 24 + offset === 0
+											"
+											stacked
+											class="upload-action"
+											@click="
+												importer.moveFile(
+													chapter,
+													(pageFor(chapter) - 1) * 24 + offset,
+													-1,
+												)
+											"
+											><v-icon size="20">mdi-arrow-up</v-icon
+											><span class="text-caption">上移</span></v-btn
+										>
+										<v-btn
+											size="small"
+											variant="text"
+											aria-label="向后移动图片"
+											:disabled="
+												busy ||
+												locked ||
+												(pageFor(chapter) - 1) * 24 + offset ===
+													chapter.files.length - 1
+											"
+											stacked
+											class="upload-action"
+											@click="
+												importer.moveFile(
+													chapter,
+													(pageFor(chapter) - 1) * 24 + offset,
+													1,
+												)
+											"
+											><v-icon size="20">mdi-arrow-down</v-icon
+											><span class="text-caption">下移</span></v-btn
+										>
+										<v-btn
+											size="small"
+											variant="text"
+											aria-label="移除图片"
+											:disabled="busy || locked"
+											color="error"
+											stacked
+											class="upload-action"
+											@click="
+												removeImage(
+													chapter,
+													(pageFor(chapter) - 1) * 24 + offset,
+												)
+											"
+											><v-icon size="20">mdi-delete-outline</v-icon
+											><span class="text-caption">删除</span></v-btn
+										>
+									</div>
+								</div>
+							</TransitionGroup>
+							<v-pagination
+								v-if="imagePages(chapter) > 1"
+								:model-value="pageFor(chapter)"
+								:length="imagePages(chapter)"
+								:total-visible="5"
+								class="my-3"
+								@update:model-value="pages[chapter.clientId] = $event"
+							/>
+						</v-expansion-panel-text>
+					</v-expansion-panel>
+				</v-expansion-panels>
 				<TransitionGroup v-else name="upload-order" tag="div">
 					<div
 						v-for="(chapter, index) in chapters"
 						:key="chapter.clientId"
 						class="novel-upload-row"
 						:draggable="!busy && !locked"
-						@dragstart="startDrag($event, index)"
-						@dragend="endDrag"
 						:class="{
 							'upload-row--target': dropIndex === index,
+							'upload-row--error':
+								!!chapter.error ||
+								!!chapter.uploadError ||
+								chapterStatus(chapter).state === 'Failed',
 							'upload-row--moving': draggedIndex === index,
 						}"
+						@dragstart="startDrag($event, index)"
+						@dragend="endDrag"
 						@dragover.prevent="draggedIndex !== null && (dropIndex = index)"
 						@drop.prevent="rowDrop($event, index)"
 					>
@@ -685,14 +926,46 @@ watch(
 							</div>
 							<div class="row-actions">
 								<v-btn
+									v-if="
+										chapter.error ||
+										chapter.uploadError ||
+										chapterStatus(chapter).state === 'Failed'
+									"
+									stacked
+									class="upload-action"
+									variant="text"
+									color="primary"
+									size="small"
+									:disabled="busy"
+									@click="chooseReplacement(chapter)"
+									><v-icon size="20">mdi-file-replace-outline</v-icon
+									><span class="text-caption">替换</span></v-btn
+								>
+								<v-btn
+									v-if="
+										chapter.error ||
+										chapter.uploadError ||
+										chapterStatus(chapter).state === 'Failed'
+									"
+									stacked
+									class="upload-action"
+									variant="text"
+									color="error"
+									size="small"
+									:disabled="busy"
+									@click="retryChapter(chapter)"
+									><v-icon size="20">mdi-refresh</v-icon
+									><span class="text-caption">重试</span></v-btn
+								>
+								<v-btn
 									v-if="chapter.files.length > 1"
 									variant="text"
 									size="small"
 									aria-label="展开或收起文件明细"
 									:aria-expanded="expandedChapters.includes(chapter.clientId)"
-									@click="toggleChapterFiles(chapter.clientId)"
 									stacked
 									class="upload-action"
+									@click="toggleChapterFiles(chapter.clientId)"
 									><v-icon
 										:icon="
 											expandedChapters.includes(chapter.clientId)
@@ -711,9 +984,9 @@ watch(
 									size="small"
 									aria-label="预览正文"
 									:disabled="!!chapter.error || !chapter.files.length"
-									@click="openNovel(chapter)"
 									stacked
 									class="upload-action"
+									@click="openNovel(chapter)"
 									><v-icon size="20">mdi-eye-outline</v-icon
 									><span class="text-caption">预览</span></v-btn
 								>
@@ -722,9 +995,9 @@ watch(
 									size="small"
 									aria-label="上移章节"
 									:disabled="busy || locked || index === 0"
-									@click="importer.moveChapter(index, -1)"
 									stacked
 									class="upload-action"
+									@click="importer.moveChapter(index, -1)"
 									><v-icon size="20">mdi-arrow-up</v-icon
 									><span class="text-caption">上移</span></v-btn
 								>
@@ -733,9 +1006,9 @@ watch(
 									size="small"
 									aria-label="下移章节"
 									:disabled="busy || locked || index === chapters.length - 1"
-									@click="importer.moveChapter(index, 1)"
 									stacked
 									class="upload-action"
+									@click="importer.moveChapter(index, 1)"
 									><v-icon size="20">mdi-arrow-down</v-icon
 									><span class="text-caption">下移</span></v-btn
 								>
@@ -744,10 +1017,10 @@ watch(
 									size="small"
 									aria-label="移除章节"
 									:disabled="busy || locked"
-									@click="removeChapter(index)"
 									color="error"
 									stacked
 									class="upload-action"
+									@click="removeChapter(index)"
 									><v-icon size="20">mdi-delete-outline</v-icon
 									><span class="text-caption">删除</span></v-btn
 								>
@@ -774,6 +1047,16 @@ watch(
 										}}
 										· {{ bytes(file.blob.size) }}
 									</p>
+									<v-btn
+										v-if="fileState(chapter, fileIndex)?.state === 'Failed'"
+										size="small"
+										variant="text"
+										color="error"
+										prepend-icon="mdi-refresh"
+										:disabled="busy"
+										@click="retryFile(chapter, fileIndex)"
+										>重试此文件</v-btn
+									>
 									<UploadFileStatus
 										:state="fileState(chapter, fileIndex)?.state"
 										:progress="fileState(chapter, fileIndex)?.progress"
@@ -807,7 +1090,13 @@ watch(
 					size="large"
 					:disabled="busy || !canUpload || completedCount === chapters.length"
 					@click="importer.upload"
-					>{{ recovery ? '重试上传 / 继续确认' : '确认顺序并上传' }}</v-btn
+					>{{
+						recovery
+							? '重试上传 / 继续确认'
+							: isManga && chapters.length > 1
+								? `确认并上传 ${chapters.length} 个章节`
+								: '确认顺序并上传'
+					}}</v-btn
 				>
 			</v-card-actions>
 			<v-card-text class="pt-0 text-caption text-medium-emphasis"
@@ -825,7 +1114,7 @@ watch(
 				>
 					<span class="text-body-2 row-content text-truncate px-2"
 						>{{ uploadFileName(activeImage?.sourceName ?? '') }} ·
-						{{ (preview ?? 0) + 1 }} / {{ chapters[0]?.files.length }}</span
+						{{ (preview ?? 0) + 1 }} / {{ previewChapter?.files.length }}</span
 					>
 					<v-btn
 						icon="mdi-minus"
@@ -892,7 +1181,7 @@ watch(
 						icon="mdi-chevron-right"
 						variant="text"
 						aria-label="下一张"
-						:disabled="preview === (chapters[0]?.files.length ?? 0) - 1"
+						:disabled="preview === (previewChapter?.files.length ?? 0) - 1"
 						@click="openImage((preview ?? 0) + 1)"
 					/>
 				</div>
@@ -925,6 +1214,10 @@ watch(
 	</section>
 </template>
 <style scoped>
+.upload-row--error {
+	background: rgba(var(--v-theme-error), 0.12);
+}
+
 .novel-upload-row {
 	padding: 12px 0;
 }
@@ -1051,7 +1344,8 @@ watch(
 	cursor: grabbing;
 }
 :is(.upload-row, .novel-upload-row)[draggable='true']:hover:not(
-		.upload-row--target
+		.upload-row--target,
+		.upload-row--error
 	) {
 	background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity, 0.04));
 }

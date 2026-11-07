@@ -75,3 +75,17 @@ describe('直传清单边界校验', () => {
 		expect(UploadBatchCreateReq.safeParse(data).success).toBe(false);
 	});
 });
+
+it('接受WebP与原图混合页序，并拒绝错序和非图片格式', () => {
+	const data = manga();
+	data.chapters[0].files = [
+		{ name: '000001.webp', size: 10 },
+		{ name: '000002.png', size: 20 },
+		{ name: '000003.jpg', size: 30 },
+	];
+	expect(UploadBatchCreateReq.safeParse(data).success).toBe(true);
+	data.chapters[0].files[1].name = '000004.png';
+	expect(UploadBatchCreateReq.safeParse(data).success).toBe(false);
+	data.chapters[0].files[1].name = '000002.json';
+	expect(UploadBatchCreateReq.safeParse(data).success).toBe(false);
+});

@@ -1,3 +1,4 @@
+import { acceptsUploadFile } from '~/utils/upload/drop';
 import { uploadWithProgress } from '~/utils/upload/transfer';
 import {
 	computed,
@@ -13,7 +14,6 @@ import type {
 	ImportContentType,
 	ImportSource,
 	PreparedImportChapter,
-	ProcessedImportFile,
 	WorkerResponse,
 } from '~/shared/types/upload-worker';
 import { NovelIndexSchema } from '~/shared/dto/admin/upload';
@@ -35,6 +35,7 @@ const fileRecord = z.object({
 	hash: z.string(),
 	sourceName: z.string(),
 	sourceHash: z.string(),
+	original: z.boolean().optional(),
 });
 const recoverySchema = z.object({
 	requestId: z.string(),
@@ -83,10 +84,16 @@ export function useChapterImport(
 	let resolveProcessing: (() => void) | null = null;
 	const locked = computed(() => recovery.value !== null);
 	const filesFor = (chapter: PreparedImportChapter) =>
-		chapter.files.map((file, index) => ({
-			...file,
-			name: contentType === 'Manga' ? mangaTargetName(index) : file.sourceName,
-		}));
+		chapter.files.map((file, index) => {
+			if (contentType === 'Novel') return { ...file, name: file.sourceName };
+			const extension = file.original
+				? file.sourceName.split('.').pop()?.toLowerCase() || 'webp'
+				: 'webp';
+			return {
+				...file,
+				name: mangaTargetName(index).replace(/\.webp$/, `.${extension}`),
+			};
+		});
 	const canUpload = computed(
 		() =>
 			prepared.value &&
@@ -121,7 +128,9 @@ export function useChapterImport(
 			error.value = '本地恢复记录无法读取，可放弃恢复后重新导入。';
 			try {
 				localStorage.removeItem(storageKey);
-			} catch {}
+			} catch {
+				// 浏览器禁止访问本地存储时，仍可继续使用当前页面。
+			}
 		}
 	});
 	function cancel() {
@@ -162,7 +171,7 @@ export function useChapterImport(
 		chapters.value = [];
 		sources.value = [];
 		prepared.value = false;
-		Object.keys(fileStates).forEach((key) => delete fileStates[key]);
+		Object.keys(fileStates).forEach((key) => Reflect.deleteProperty(fileStates, key));
 		phase.value = '等待选择文件';
 		error.value = '';
 	}
@@ -185,21 +194,12 @@ export function useChapterImport(
 	function restoreOrder() {
 		const saved = recovery.value;
 		if (!saved) return;
-		if (
-			contentType === 'Manga' &&
-			saved.chapters.length !== chapters.value.length
-		)
-			throw Error('章节数量与原批次不匹配，请重新选择原文件');
 		const pool = [...chapters.value];
 		const ordered = saved.chapters.map((old) => {
-			const current =
-				contentType === 'Manga'
-					? pool[0]
-					: pool.find(
-							(c) =>
-								c.sourceName === old.sourceName &&
-								c.sourceHash === old.sourceHash,
-						);
+			const current = pool.find(
+				(c) =>
+					c.sourceName === old.sourceName && c.sourceHash === old.sourceHash,
+			);
 			if (!current) throw Error('重新选择的文档与原批次不匹配');
 			const files = old.files.map((f) => {
 				const actual = current.files.find(
@@ -223,7 +223,12 @@ export function useChapterImport(
 		});
 		chapters.value = ordered;
 	}
-	async function prepare(selected: ImportSource[], restore = true) {
+	async function prepare(
+		selected: ImportSource[],
+		restore = true,
+		preserveList = false,
+		originalSources: string[] = [],
+	) {
 		if (busy.value) return;
 		if (target && contentType === 'Novel' && selected.length !== 1) {
 			error.value = '替换已有小说章节时请选择一个DOCX';
@@ -242,22 +247,41 @@ export function useChapterImport(
 			return;
 		}
 		const operationId = ++operation;
-		sources.value = [...selected].sort((a, b) =>
+		const processingSources = [...selected].sort((a, b) =>
 			naturalFileOrder(a.name, b.name),
 		);
-		chapters.value =
-			contentType === 'Manga'
-				? [
-						{
-							clientId: crypto.randomUUID(),
-							title: recovery.value?.chapters[0]?.title || target?.title || '',
-							sourceName: '',
-							sourceHash: '',
-							files: [],
-						},
-					]
-				: [];
-		Object.keys(fileStates).forEach((key) => delete fileStates[key]);
+		if (!preserveList) sources.value = processingSources;
+		const output = preserveList ? ref<PreparedImportChapter[]>([]) : chapters;
+		const chapterBySource = new Map<string, string>();
+		output.value = [];
+		if (contentType === 'Manga') {
+			const roots = new Set(
+				processingSources.map(({ name }) => name.split('/')[0]),
+			);
+			const singleFolder = roots.size === 1;
+			const groups = new Set<string>();
+			for (const { name } of processingSources) {
+				const folders = name.split('/').slice(0, -1);
+				const group =
+					preserveList ||
+					target ||
+					recovery.value?.chapters.every((chapter) => !chapter.sourceName)
+						? ''
+						: folders.slice(0, singleFolder ? 2 : 1).join('/');
+				chapterBySource.set(name, group);
+				groups.add(group);
+			}
+			output.value = [...groups].sort(naturalFileOrder).map((sourceName) => ({
+				clientId: crypto.randomUUID(),
+				title:
+					target?.title || sourceName.split('/').pop()?.slice(0, 128) || '',
+				sourceName,
+				sourceHash: '',
+				files: [],
+			}));
+		}
+		if (!preserveList)
+			Object.keys(fileStates).forEach((key) => Reflect.deleteProperty(fileStates, key));
 		busy.value = true;
 		prepared.value = false;
 		error.value = '';
@@ -296,7 +320,14 @@ export function useChapterImport(
 						progress.value = data.done;
 						total.value = data.total;
 					} else if (data.type === 'manga-item') {
-						chapters.value[0]?.files.push(data.file);
+						const group =
+							chapterBySource.get(data.file.sourceName) ??
+							chapterBySource.get(
+								data.file.sourceName.split(/(?<=\.zip)\//i)[0],
+							);
+						output.value
+							.find((chapter) => chapter.sourceName === group)
+							?.files.push(data.file);
 					} else if (data.type === 'novel-item') {
 						const chapter: PreparedImportChapter = {
 							clientId: crypto.randomUUID(),
@@ -342,7 +373,7 @@ export function useChapterImport(
 							} catch (err) {
 								chapter.error = messageOf(err);
 							}
-						if (operationId === operation) chapters.value.push(chapter);
+						if (operationId === operation) output.value.push(chapter);
 					} else if (data.type === 'error') {
 						error.value = data.message;
 						worker?.terminate();
@@ -353,12 +384,14 @@ export function useChapterImport(
 					} else if (data.type === 'done') {
 						worker?.terminate();
 						worker = null;
-						busy.value = false;
 						progress.value = total.value;
+						if (preserveList) {
+							processingDone();
+							return;
+						}
+						busy.value = false;
 						if (
-							chapters.value.some(
-								(c) => c.error || c.files.some((f) => f.error),
-							)
+							output.value.some((c) => c.error || c.files.some((f) => f.error))
 						) {
 							phase.value = '部分文件处理失败，请重试失败项';
 							processingDone();
@@ -384,7 +417,15 @@ export function useChapterImport(
 			// 选择列表来自 Vue ref；只把普通对象和原生 File 传入 Worker。
 			worker.postMessage({
 				type: contentType === 'Manga' ? 'manga' : 'novel',
-				sources: sources.value.map((source) => ({
+				originalSources: [
+					...originalSources,
+					...(recovery.value?.chapters.flatMap((chapter) =>
+						chapter.files
+							.filter((file) => file.original)
+							.map((file) => file.sourceName),
+					) ?? []),
+				],
+				sources: processingSources.map((source) => ({
 					name: source.name,
 					file: source.file,
 				})),
@@ -395,33 +436,47 @@ export function useChapterImport(
 		}
 
 		await finished;
+		if (preserveList) return output.value;
 	}
-	async function retryProcessing() {
+	async function retryProcessing(sourceName?: string) {
 		if (busy.value) return;
 		const input = sources.value;
 		const processingId = operation + 1;
 		if (contentType === 'Novel') {
 			const failed = new Set(
-				chapters.value.filter((c) => c.error).map((c) => c.sourceName),
+				chapters.value
+					.filter(
+						(c) => c.error && (!sourceName || c.sourceName === sourceName),
+					)
+					.map((c) => c.sourceName),
 			);
 			if (!failed.size) return;
-			const successful = chapters.value.filter((c) => !c.error);
-			await prepare(
-				input.filter((s) => failed.has(s.name)),
+			const original = [...chapters.value];
+			const outputs = await prepare(
+				input.filter((source) => failed.has(source.name)),
 				false,
+				true,
 			);
 			if (disposed || operation !== processingId) return;
-			chapters.value = [...successful, ...chapters.value].sort((a, b) =>
-				naturalFileOrder(a.sourceName, b.sourceName),
+
+			chapters.value = original.map((chapter) =>
+				failed.has(chapter.sourceName)
+					? {
+							...(outputs?.find(
+								(result) => result.sourceName === chapter.sourceName,
+							) ?? chapter),
+							title: chapter.title,
+							clientId: chapter.clientId,
+						}
+					: chapter,
 			);
 			sources.value = input;
 		} else {
-			const chapter = chapters.value[0];
-			if (!chapter) return;
-			const failed = chapter.files.filter((f) => f.error);
+			const failed = chapters.value
+				.flatMap((chapter) => chapter.files)
+				.filter((f) => f.error && (!sourceName || f.sourceName === sourceName));
 			if (!failed.length) return;
-			const old = [...chapter.files];
-			await prepare(
+			const processed = await prepare(
 				failed.map((f) => ({
 					name: f.sourceName,
 					file: new File(
@@ -431,19 +486,19 @@ export function useChapterImport(
 					),
 				})),
 				false,
+				true,
+				failed.filter((file) => file.original).map((file) => file.sourceName),
 			);
 			if (disposed || operation !== processingId) return;
-			const outputs = chapters.value[0]?.files ?? [];
-			chapters.value = [
-				{
-					...chapter,
-					files: old.map((f) =>
-						f.error
-							? (outputs.find((n) => n.sourceName === f.sourceName) ?? f)
-							: f,
-					),
-				},
-			];
+			const outputs = processed?.[0]?.files ?? [];
+			chapters.value = chapters.value.map((chapter) => ({
+				...chapter,
+				files: chapter.files.map((f) =>
+					f.error
+						? (outputs?.find((n) => n.sourceName === f.sourceName) ?? f)
+						: f,
+				),
+			}));
 			sources.value = input;
 		}
 		prepared.value = chapters.value.every(
@@ -457,8 +512,156 @@ export function useChapterImport(
 				prepared.value = false;
 				error.value = messageOf(err);
 			}
+		} else {
+			phase.value = '部分文件处理失败，请重试失败项';
 		}
+		busy.value = false;
 	}
+	async function replaceSource(
+		chapter: PreparedImportChapter,
+		index: number | undefined,
+		file: File,
+		originalUpload = false,
+	) {
+		if (busy.value || chapter.completed || !chapters.value.includes(chapter))
+			return;
+		if (file.size > (originalUpload ? 50 : 512) * 1024 * 1024) {
+			error.value = originalUpload
+				? '原图不能超过50MB'
+				: '单个输入文件不能超过512MB';
+			return;
+		}
+		if (!acceptsUploadFile(file.name, contentType)) {
+			error.value = '请选择支持的图片或DOCX文件';
+			return;
+		}
+		const oldName =
+			contentType === 'Manga'
+				? chapter.files[index ?? -1]?.sourceName
+				: chapter.sourceName;
+		if (!oldName) return;
+		const parent = oldName.includes('/')
+			? oldName.slice(0, oldName.lastIndexOf('/') + 1)
+			: '';
+		const name = parent + file.name;
+		if (
+			sources.value.some(
+				(source) => source.name === name && source.name !== oldName,
+			)
+		) {
+			error.value = '替换文件与现有文件重名，请先修改文件名';
+			return;
+		}
+		const original = [...chapters.value];
+		const originalSources = sources.value;
+		const oldStates = { ...fileStates };
+		const saved = recovery.value;
+		error.value = '';
+		if (saved) {
+			busy.value = true;
+			try {
+				if (saved.batchId) {
+					const remote = await api<UploadBatchView>(
+						`/api/admin/upload-batches/${saved.batchId}`,
+					);
+					if (
+						remote.chapters.some(
+							(item) =>
+								item.clientId === chapter.clientId && item.chapterId !== null,
+						)
+					)
+						throw new Error('该章节已确认成功，请从章节列表替换内容');
+					for (const entry of remote.chapters) {
+						const local = original.find(
+							(item) => item.clientId === entry.clientId,
+						);
+						if (local && entry.chapterId !== null) {
+							local.completed = true;
+							local.chapterId = entry.chapterId;
+						}
+					}
+				}
+				await api('/api/admin/upload-batches/cancel', 'POST', {
+					workId,
+					requestId: saved.requestId,
+				});
+			} catch (err) {
+				error.value = messageOf(err);
+				return;
+			} finally {
+				busy.value = false;
+			}
+			if (disposed) return;
+			clearRecovery();
+		}
+		const processingId = operation + 1;
+		const processed = await prepare(
+			[{ name, file }],
+			false,
+			true,
+			originalUpload && contentType === 'Manga' ? [name] : [],
+		);
+		if (disposed || operation !== processingId) return;
+		const output = processed?.[0];
+		if (contentType === 'Manga') {
+			const replacement = output?.files[0];
+			chapters.value = original.map((item) =>
+				item.clientId === chapter.clientId
+					? {
+							...chapter,
+							uploadError: undefined,
+							files: chapter.files.map((old, offset) =>
+								offset === index
+									? (replacement ?? {
+											...old,
+											error: error.value || '替换文件处理失败，请重新选择',
+										})
+									: old,
+							),
+						}
+					: item,
+			);
+		} else {
+			chapters.value = original.map((item) =>
+				item.clientId === chapter.clientId
+					? {
+							...(output ?? chapter),
+							title: chapter.title,
+							clientId: chapter.clientId,
+							uploadError: undefined,
+							error:
+								output?.error ||
+								(!output
+									? error.value || '替换文档处理失败，请重新选择'
+									: undefined),
+						}
+					: item,
+			);
+		}
+		const updated = originalSources.map((source) =>
+			source.name === oldName ? { name, file } : source,
+		);
+		if (!originalSources.some((source) => source.name === oldName))
+			updated.push({ name, file });
+		sources.value = updated;
+		// 旧批次临时签名对应旧清单；未确认章节在新批次中重新上传。
+		Object.keys(fileStates).forEach((key) => Reflect.deleteProperty(fileStates, key));
+		for (const item of original.filter((item) => item.completed)) {
+			for (const [key, state] of Object.entries(oldStates))
+				if (key.startsWith(`${item.clientId}:`)) fileStates[key] = state;
+		}
+		prepared.value = chapters.value.every(
+			(item) =>
+				!item.error &&
+				item.files.length > 0 &&
+				item.files.every((output) => !output.error),
+		);
+		phase.value = prepared.value
+			? '文件已替换，请检查后确认上传'
+			: '部分文件处理失败，请重新选择文件';
+		busy.value = false;
+	}
+
 	function moveChapter(index: number, delta: number) {
 		if (busy.value || locked.value) return;
 		const other = index + delta;
@@ -481,7 +684,10 @@ export function useChapterImport(
 			chapter.files[index],
 		];
 	}
-	async function upload() {
+	async function runUpload(selection?: {
+		chapterId: string;
+		fileName?: string;
+	}) {
 		if (busy.value || !canUpload.value) return;
 		const operationId = ++operation;
 		try {
@@ -507,20 +713,23 @@ export function useChapterImport(
 					requestId: crypto.randomUUID(),
 					batchId: null,
 					contentType,
-					chapters: chapters.value.map((chapter) => ({
-						clientId: chapter.clientId,
-						title: chapter.title.trim(),
-						chapterId: target?.id,
-						sourceName: chapter.sourceName,
-						sourceHash: chapter.sourceHash,
-						files: filesFor(chapter).map((f) => ({
-							name: f.name,
-							size: f.blob.size,
-							hash: f.hash,
-							sourceName: f.sourceName,
-							sourceHash: f.sourceHash,
+					chapters: chapters.value
+						.filter((chapter) => !chapter.completed)
+						.map((chapter) => ({
+							clientId: chapter.clientId,
+							title: chapter.title.trim(),
+							chapterId: target?.id,
+							sourceName: chapter.sourceName,
+							sourceHash: chapter.sourceHash,
+							files: filesFor(chapter).map((f) => ({
+								name: f.name,
+								size: f.blob.size,
+								hash: f.hash,
+								sourceName: f.sourceName,
+								sourceHash: f.sourceHash,
+								original: f.original,
+							})),
 						})),
-					})),
 				};
 				persist(saved);
 			}
@@ -554,6 +763,8 @@ export function useChapterImport(
 			if (batch.status === 'Expired')
 				throw Error('上传批次已过期，请放弃恢复后重新导入');
 			for (const chapter of chapters.value) {
+				if (chapter.completed) continue;
+				if (selection && selection.chapterId !== chapter.clientId) continue;
 				signal.throwIfAborted();
 				const remote = batch.chapters.find(
 					(c) => c.clientId === chapter.clientId,
@@ -572,70 +783,82 @@ export function useChapterImport(
 				chapter.uploadError = undefined;
 				phase.value = `正在上传：${chapter.title}`;
 				const local = filesFor(chapter);
-				await runConcurrent(remote.files, 3, async (file) => {
-					signal.throwIfAborted();
-					const key = `${chapter.clientId}:${file.name}`;
-					if (file.uploaded) {
-						fileStates[key] = { state: 'Uploaded', progress: 100 };
-						progress.value = uploadedCount.value;
-						return;
-					}
-					const input = local.find(
-						(f) => f.name === file.name && f.blob.size === file.size,
-					);
-					if (!input || !file.url) {
-						fileStates[key] = {
-							state: 'Failed',
-							error: '文件或上传地址不匹配',
-						};
-						return;
-					}
-					fileStates[key] = { state: 'Uploading' };
-					try {
-						let attempt = 0;
-						let target = file;
-						let issuedAt = Date.now();
-						await retryUpload(async () => {
-							if (attempt++ > 0 || Date.now() - issuedAt > 60_000) {
-								const refreshed = await api<UploadBatchView>(
-									`/api/admin/upload-batches/${batchId}`,
-									'GET',
-									undefined,
-									signal,
-								);
-								const found = refreshed.chapters
-									.find((c) => c.clientId === chapter.clientId)
-									?.files.find(
-										(f) => f.name === file.name && f.size === file.size,
+				await runConcurrent(
+					remote.files.filter(
+						(file) =>
+							!selection?.fileName ||
+							selection.fileName === file.name ||
+							file.uploaded,
+					),
+					3,
+					async (file) => {
+						signal.throwIfAborted();
+						const key = `${chapter.clientId}:${file.name}`;
+						if (file.uploaded) {
+							fileStates[key] = { state: 'Uploaded', progress: 100 };
+							progress.value = uploadedCount.value;
+							return;
+						}
+						const input = local.find(
+							(f) => f.name === file.name && f.blob.size === file.size,
+						);
+						if (!input || !file.url) {
+							fileStates[key] = {
+								state: 'Failed',
+								error: '文件或上传地址不匹配',
+							};
+							return;
+						}
+						fileStates[key] = { state: 'Uploading' };
+						try {
+							let attempt = 0;
+							let target = file;
+							let issuedAt = Date.now();
+							await retryUpload(async () => {
+								if (attempt++ > 0 || Date.now() - issuedAt > 60_000) {
+									const refreshed = await api<UploadBatchView>(
+										`/api/admin/upload-batches/${batchId}`,
+										'GET',
+										undefined,
+										signal,
 									);
-								if (!found) throw Error('批次文件不匹配');
-								target = found;
-								issuedAt = Date.now();
-							}
-							if (target.uploaded) return;
-							if (!target.url) throw Error('上传地址已失效，请恢复批次');
-							fileStates[key] = { state: 'Uploading', progress: 0 };
-							await uploadWithProgress(
-								target.url,
-								input.blob,
-								signal,
-								(percent) => {
-									if (!signal.aborted)
-										fileStates[key] = { state: 'Uploading', progress: percent };
-								},
-							);
-							signal.throwIfAborted();
-						}, signal);
-						fileStates[key] = { state: 'Uploaded', progress: 100 };
-						progress.value = uploadedCount.value;
-					} catch (err) {
-						if (signal.aborted) throw err;
-						fileStates[key] = {
-							state: 'Failed',
-							error: '文件上传失败，请重试',
-						};
-					}
-				});
+									const found = refreshed.chapters
+										.find((c) => c.clientId === chapter.clientId)
+										?.files.find(
+											(f) => f.name === file.name && f.size === file.size,
+										);
+									if (!found) throw Error('批次文件不匹配');
+									target = found;
+									issuedAt = Date.now();
+								}
+								if (target.uploaded) return;
+								if (!target.url) throw Error('上传地址已失效，请恢复批次');
+								fileStates[key] = { state: 'Uploading', progress: 0 };
+								await uploadWithProgress(
+									target.url,
+									input.blob,
+									signal,
+									(percent) => {
+										if (!signal.aborted)
+											fileStates[key] = {
+												state: 'Uploading',
+												progress: percent,
+											};
+									},
+								);
+								signal.throwIfAborted();
+							}, signal);
+							fileStates[key] = { state: 'Uploaded', progress: 100 };
+							progress.value = uploadedCount.value;
+						} catch (err) {
+							if (signal.aborted) throw err;
+							fileStates[key] = {
+								state: 'Failed',
+								error: '文件上传失败，请重试',
+							};
+						}
+					},
+				);
 				if (
 					remote.files.some(
 						(f) =>
@@ -645,6 +868,11 @@ export function useChapterImport(
 					chapter.uploadError = '存在上传失败文件，点击重试上传';
 					continue;
 				}
+				if (
+					contentType === 'Manga' &&
+					chapters.value.find((item) => !item.completed) !== chapter
+				)
+					break;
 				phase.value = `正在校验：${chapter.title}`;
 				try {
 					const result = await api<{ chapterId: number }>(
@@ -680,6 +908,22 @@ export function useChapterImport(
 			}
 		}
 	}
+	function upload() {
+		return runUpload();
+	}
+	function retryUploadFile(chapter: PreparedImportChapter, index?: number) {
+		if (
+			index !== undefined &&
+			(!Number.isInteger(index) || index < 0 || index >= chapter.files.length)
+		)
+			return;
+		return runUpload({
+			chapterId: chapter.clientId,
+			fileName:
+				index === undefined ? undefined : filesFor(chapter)[index]?.name,
+		});
+	}
+
 	return {
 		chapters,
 		sources,
@@ -699,6 +943,8 @@ export function useChapterImport(
 		filesFor,
 		prepare,
 		retryProcessing,
+		replaceSource,
+		retryUploadFile,
 		upload,
 		cancel,
 		discard,

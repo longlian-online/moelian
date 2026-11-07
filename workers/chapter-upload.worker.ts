@@ -16,7 +16,8 @@ const messageOf = (error: unknown) =>
 	error instanceof Error ? error.message : '文件处理失败';
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 
-async function manga(sources: ImportSource[]) {
+async function manga(sources: ImportSource[], originalSources: string[] = []) {
+	const originals = new Set(originalSources);
 	const images: Array<{ name: string; read: () => Promise<Blob> }> = [];
 	for (const source of sources) {
 		if (/\.zip$/i.test(source.name)) {
@@ -58,6 +59,21 @@ async function manga(sources: ImportSource[]) {
 			if (totalBytes > MAX_TOTAL_BYTES)
 				throw Error('解压后的图片总大小超过1GB，请拆分章节');
 			const sourceHash = await digestBlob(source);
+			if (originals.has(image.name)) {
+				if (source.size > 50 * 1024 * 1024)
+					throw Error('原图不能超过50MB，请选择更小的文件');
+				send({
+					type: 'manga-item',
+					file: {
+						sourceName: image.name,
+						blob: source,
+						hash: sourceHash,
+						sourceHash,
+						original: true,
+					},
+				});
+				continue;
+			}
 			if (!self.OffscreenCanvas || !self.createImageBitmap)
 				throw Error('当前浏览器不支持后台图片转换，请使用新版 Chrome / Edge');
 			bitmap = await createImageBitmap(source);
@@ -79,12 +95,18 @@ async function manga(sources: ImportSource[]) {
 			});
 			if (blob.type !== 'image/webp')
 				throw Error('浏览器无法生成 WebP，请更换浏览器');
+			const useOriginal = blob.size >= source.size;
+			const output = useOriginal ? source : blob;
+			if (output.size > 50 * 1024 * 1024)
+				throw Error('上传图片不能超过50MB，请选择更小的文件');
 			send({
 				type: 'manga-item',
 				file: {
 					sourceName: image.name,
-					blob,
-					hash: await digestBlob(blob),
+					blob: output,
+					hash: useOriginal ? sourceHash : await digestBlob(output),
+					original: useOriginal,
+					originalSize: source.size,
 					sourceHash,
 				},
 			});
@@ -97,6 +119,7 @@ async function manga(sources: ImportSource[]) {
 					hash: '',
 					sourceHash: source ? await digestBlob(source) : '',
 					error: messageOf(error),
+					original: originals.has(image.name),
 				},
 			});
 			if (totalBytes > MAX_TOTAL_BYTES)
@@ -170,7 +193,7 @@ async function novel(sources: ImportSource[]) {
 }
 self.onmessage = async ({ data }: { data: WorkerRequest }) => {
 	try {
-		if (data.type === 'manga') await manga(data.sources);
+		if (data.type === 'manga') await manga(data.sources, data.originalSources);
 		else await novel(data.sources);
 		send({ type: 'done' });
 	} catch (error) {
