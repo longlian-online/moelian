@@ -4,7 +4,7 @@
 			<v-card-title> {{ workTitle }} </v-card-title>
 			<v-card elevation="0">
 				<template #text>
-					<div class="d-flex justify-center align-center ga-4">
+					<div class="d-flex flex-wrap justify-center align-center ga-4">
 						<v-text-field
 							v-model="search"
 							label="搜索"
@@ -24,6 +24,18 @@
 							}"
 							height="56"
 							>上传章节</v-btn
+						>
+						<v-btn
+							prepend-icon="mdi-publish"
+							color="success"
+							variant="outlined"
+							height="56"
+							:loading="publishingAll"
+							:disabled="
+								publishingAll || !Number.isSafeInteger(workId) || workId < 1
+							"
+							@click="handlePublishAll"
+							>全部发布</v-btn
 						>
 						<v-btn
 							prepend-icon="mdi-refresh"
@@ -84,26 +96,6 @@
 								>
 								<span>未发布</span>
 							</template>
-						</div>
-					</template>
-					<template #[`item.productReady`]="{ item }">
-						<div class="d-flex align-center">
-							<v-tooltip interactive>
-								<template #activator="{ props: activatorProps }">
-									<!-- 用一个 span/div 包裹所有内容，并绑定 activatorProps -->
-									<span v-bind="activatorProps" class="d-flex align-center">
-										<v-icon
-											:color="item.productReady ? 'success' : 'blue'"
-											icon="mdi-information-outline"
-											v-bind="activatorProps"
-										></v-icon>
-										<span>{{
-											item.productReady ? '可发布' : '资源准备中'
-										}}</span>
-									</span>
-								</template>
-								<div>如果资源长时间（5分钟以上）没有准备好，请联系开发排查</div>
-							</v-tooltip>
 						</div>
 					</template>
 
@@ -259,6 +251,42 @@ async function handleStatusAction(id: number, status: 'Enable' | 'Disable') {
 	});
 }
 
+const publishingAll = ref(false);
+
+function handlePublishAll() {
+	if (publishingAll.value) return;
+	showConfirm({
+		title: '确认全部发布',
+		message: '发布当前作品全部已就绪的未发布章节？未就绪章节会跳过。',
+		icon: 'mdi-publish',
+		confirmText: '全部发布',
+		onConfirm: async () => {
+			if (publishingAll.value) return;
+			publishingAll.value = true;
+			try {
+				const result = await $fetch<{
+					code: number;
+					message: string;
+					data?: { published: number; skipped: number };
+				}>(`/api/admin/work/${workId}/publish-all`, { method: 'POST' });
+				if (result.code !== 0 || !result.data) {
+					$tip(result.message || '全部发布失败', { color: 'error' });
+					return;
+				}
+				$tip(
+					`发布 ${result.data.published} 章，跳过 ${result.data.skipped} 章（已发布或未就绪）`,
+					{ color: 'success' },
+				);
+				await adminChapterStore.refreshList();
+			} catch {
+				$tip('全部发布失败，请稍后重试。', { color: 'error' });
+			} finally {
+				publishingAll.value = false;
+			}
+		},
+	});
+}
+
 const search = ref('');
 const headers = ref([
 	{ title: 'id', value: 'id' },
@@ -281,10 +309,6 @@ const headers = ref([
 	{
 		title: '状态',
 		value: 'status',
-	},
-	{
-		title: '资源状态',
-		value: 'productReady',
 	},
 	{
 		title: '顺序',
