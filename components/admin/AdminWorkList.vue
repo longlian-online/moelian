@@ -1,27 +1,7 @@
 <template>
 	<v-container>
 		<!-- 弹窗显示大图 -->
-		<v-dialog v-model="imageDialog" max-width="600px">
-			<v-card>
-				<v-img
-					:src="currentImage || publicAssets.imageError"
-					min-height="400px"
-					max-height="80vh"
-					width="100%"
-					contain
-					class="bg-grey-lighten-2"
-				>
-					<template #error>
-						<v-img :src="publicAssets.imageError" cover height="100%" width="100%" />
-					</template>
-					<template #placeholder>
-						<div class="d-flex fill-height align-center justify-center">
-							<v-progress-circular indeterminate color="primary" />
-						</div>
-					</template>
-				</v-img>
-			</v-card>
-		</v-dialog>
+		<AdminCoverPreview v-model="imageDialog" :src="currentImage" />
 
 		<!-- 加载遮罩 -->
 		<v-overlay v-model="overlay" class="align-center justify-center" persistent>
@@ -215,7 +195,7 @@
 						width="70"
 						height="100"
 						cover
-						class="rounded cursor-pointer"
+						class="rounded cursor-pointer my-1"
 						gradient="to bottom, rgba(0,0,0,.0), rgba(0,0,0,.3)"
 						@click="openImage(item.cover)"
 					>

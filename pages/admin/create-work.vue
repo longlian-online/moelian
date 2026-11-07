@@ -134,16 +134,16 @@
 				</v-stepper>
 			</v-card>
 		</v-container>
+		<ImageCropperDialog
+			v-if="cropDialogOpen"
+			v-model="cropDialogOpen"
+			:src="cropSourceUrl"
+			:file-name="selectedCoverFile?.name || 'cover'"
+			:aspect-ratio="278 / 400"
+			@confirm="confirmCrop"
+			@cancel="cancelCrop"
+		/>
 	</div>
-	<ImageCropperDialog
-		v-if="cropDialogOpen"
-		v-model="cropDialogOpen"
-		:src="cropSourceUrl"
-		:file-name="selectedCoverFile?.name || 'cover'"
-		:aspect-ratio="278 / 400"
-		@confirm="confirmCrop"
-		@cancel="cancelCrop"
-	/>
 </template>
 
 <script setup lang="ts">
