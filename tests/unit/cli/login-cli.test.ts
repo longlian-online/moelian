@@ -124,3 +124,41 @@ test('命令通过真实本地 API 使用 Cookie 读取章节，JSON 查询保�
 		);
 	}
 });
+
+test('CLI 追加标签使用独立的 POST 接口，并合并重复标签 ID', async () => {
+	const config = join(await temp(), 'credentials.json');
+	await writeFile(
+		config,
+		JSON.stringify({
+			server: 'https://example.com',
+			cookie: 'nuxt-session=private',
+		}),
+	);
+	const fetchImpl = async (url: string, options: RequestInit) => {
+		expect(url).toBe('https://example.com/api/admin/work/9/tags');
+		expect(options.method).toBe('POST');
+		expect(JSON.parse(String(options.body))).toEqual({ tag_ids: [2, 5] });
+		return Response.json({
+			code: 0,
+			data: { workId: 9, tagIds: [2, 5], added: 1 },
+		});
+	};
+	expect(
+		await run(
+			[
+				'work-tags-add',
+				'--work-id',
+				'9',
+				'--tag-id',
+				'2',
+				'--tag-id',
+				'5',
+				'--tag-id',
+				'2',
+				'--config',
+				config,
+			],
+			{ fetchImpl },
+		),
+	).toEqual({ workId: 9, tagIds: [2, 5], added: 1 });
+});

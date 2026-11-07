@@ -213,12 +213,17 @@ export const deleteWorkFromConsumer = async (
 /**
  * 逻辑：1.校验作品是否存在 2.清空旧标签 3.绑定新标签
  */
-export const updateWorkTags = async (workId: number, tagIds: number[]) => {
+export const updateWorkTags = async (
+	workId: number,
+	tagIds: number[],
+	mode: 'replace' | 'append' = 'replace',
+) => {
 	const work = await dao.getWorkByID(workId);
 	if (!work) throw new TAG_NOT_EXISTS();
 	//校验 tagIds 是否存在且未删除
 	const validCount = await tagDao.countValidTagsByIds(tagIds);
 	if (validCount !== tagIds.length) throw new PARAMS_ERROR();
+	if (mode === 'append') return dao.batchBindWorkTags(workId, tagIds);
 	await useDB().$transaction(async (tx) => {
 		await dao.clearWorkTags(workId, tx);
 		await dao.batchBindWorkTags(workId, tagIds, tx);

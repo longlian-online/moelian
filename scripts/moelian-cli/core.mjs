@@ -28,6 +28,8 @@ const valueOptions = new Set([
 	'manifest',
 	'page',
 	'limit',
+	'tag-id',
+	'name',
 ]);
 const flagOptions = new Set(['password-stdin', 'help']);
 export function parseArgs(args) {
@@ -49,7 +51,8 @@ export function parseArgs(args) {
 		const value = rest[++i];
 		if (!value || value.startsWith('--'))
 			throw new CliError(`--${key} 缺少值`, 2);
-		if (key === 'input') options.input = [...(options.input ?? []), value];
+		if (key === 'input' || key === 'tag-id')
+			options[key] = [...(options[key] ?? []), value];
 		else {
 			if (Object.hasOwn(options, key))
 				throw new CliError(`重复选项：--${key}`, 2);

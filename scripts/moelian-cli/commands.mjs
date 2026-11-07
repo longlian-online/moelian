@@ -100,6 +100,9 @@ export async function run(
 				'logout',
 				'status',
 				'works',
+				'tags',
+				'tag-create',
+				'work-tags-add',
 				'chapters',
 				'preview',
 				'upload',
@@ -111,6 +114,10 @@ export async function run(
 				'preview --type manga|novel --work-id ID --input 路径 [--input 路径] --output 新目录 [--title 漫画标题]',
 				'upload --manifest 准备目录/manifest.json（同一命令恢复）',
 				'publish-all --work-id ID（仅当前作品已就绪章节）',
+				'works --title 作品标题',
+				'tags（列出标签名称和 ID）',
+				'tag-create --name 标签名称',
+				'work-tags-add --work-id ID --tag-id ID [--tag-id ID]（保留已有标签）',
 			],
 			exitCodes: {
 				0: '成功',
@@ -156,6 +163,9 @@ export async function run(
 			'logout',
 			'status',
 			'works',
+			'tags',
+			'tag-create',
+			'work-tags-add',
 			'chapters',
 			'upload',
 			'publish-all',
@@ -187,6 +197,29 @@ export async function run(
 		await api('/api/admin/work?page=1&limit=1');
 		return { loggedIn: true, server: credentials.server };
 	}
+	if (command === 'tags') return api('/api/admin/tag/all');
+	if (command === 'tag-create') {
+		const content = options.name?.trim();
+		if (!content) throw new CliError('tag-create 需要 --name', 2);
+		await api('/api/admin/tag', { method: 'POST', body: { content } });
+		return { content };
+	}
+	if (command === 'work-tags-add') {
+		const workId = numberOption(options, 'work-id');
+		if (!options['tag-id']?.length)
+			throw new CliError('work-tags-add 需要至少一个 --tag-id', 2);
+		const tagIds = [
+			...new Set(
+				options['tag-id'].map((value) =>
+					numberOption({ 'tag-id': value }, 'tag-id'),
+				),
+			),
+		];
+		return api(`/api/admin/work/${workId}/tags`, {
+			method: 'POST',
+			body: { tag_ids: tagIds },
+		});
+	}
 	if (command === 'works' || command === 'chapters') {
 		const page = numberOption(options, 'page', 1),
 			limit = numberOption(options, 'limit', 100);
@@ -197,6 +230,7 @@ export async function run(
 		});
 		if (command === 'chapters')
 			params.set('workId', String(numberOption(options, 'work-id')));
+		else if (options.title?.trim()) params.set('title', options.title.trim());
 		return api(
 			`/api/admin/${command === 'works' ? 'work' : 'chapter'}?${params}`,
 		);
