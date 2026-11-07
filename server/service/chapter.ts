@@ -354,3 +354,9 @@ export const chapterUpdate = async (data: {
 }) => {
 	return await dao.chapterUpdate(data);
 };
+
+export const publishAll = async (workId: number) => {
+	const result = await dao.publishAllReady(workId);
+	if (!result) throw new DATA_NOT_EXISTS();
+	return result;
+};

@@ -332,3 +332,43 @@ export const chapterUpdate = async (data: {
 		},
 	});
 };
+
+export type PublishAllResult = { published: number; skipped: number };
+
+export const publishAllReady = async (
+	workId: Work['id'],
+): Promise<PublishAllResult | null> => {
+	return useDB().$transaction(async (tx) => {
+		// 与上传确认共用作品锁，避免章节刚入库时被并行发布操作漏计。
+		const works = await tx.$queryRaw<Array<{ id: number }>>`
+			SELECT id FROM "Work"
+			WHERE id = ${workId} AND deleted_at IS NULL
+			FOR UPDATE
+		`;
+		if (!works.length) return null;
+
+		const where: Prisma.ChapterWhereInput = {
+			work_id: workId,
+			deleted_at: null,
+		};
+		const result = await tx.chapter.updateMany({
+			where: {
+				...where,
+				status: Status.Disable,
+				OR: [
+					{ content_type: 'Manga', product_id: { not: null } },
+					{
+						content_type: 'Novel',
+						OR: [
+							{ product_id: { not: null } },
+							{ content_id: { not: null } },
+						],
+					},
+				],
+			},
+			data: { status: Status.Enable },
+		});
+		const total = await tx.chapter.count({ where });
+		return { published: result.count, skipped: total - result.count };
+	});
+};
