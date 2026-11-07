@@ -11,7 +11,7 @@
 			v-model="cropDialogOpen"
 			:src="cropSourceUrl || ''"
 			:file-name="selectedCoverFile?.name || 'tag-cover'"
-			:mime-type="selectedCoverFile?.type || 'image/jpeg'"
+			title="裁剪标签封面"
 			@confirm="handleCropConfirm"
 			@cancel="handleCropCancel"
 		/>

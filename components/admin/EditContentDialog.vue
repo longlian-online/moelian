@@ -152,7 +152,7 @@
 			<v-card-text>
 				<v-sheet class="pa-0">
 					<v-file-input
-						v-model="coverFile"
+						v-model="selectedCoverFile"
 						label="选择封面文件"
 						accept="image/*"
 						variant="outlined"
@@ -185,6 +185,15 @@
 			</v-card-actions>
 		</v-card>
 	</v-dialog>
+	<ImageCropperDialog
+		v-if="cropDialogOpen"
+		v-model="cropDialogOpen"
+		:src="cropSourceUrl"
+		:file-name="selectedCoverFile?.name || 'cover'"
+		:aspect-ratio="278 / 400"
+		@confirm="confirmCrop"
+		@cancel="cancelCrop"
+	/>
 </template>
 
 <script lang="ts" setup>
@@ -213,7 +222,17 @@ const form = ref<VForm | null>(null);
 const uploadCoverDialog = ref(false);
 const dialog = ref(false);
 const formData = ref({ ...props.itemData });
-const coverFile = ref<File | null>(null);
+const {
+	selectedCoverFile,
+	coverFile,
+	cropDialogOpen,
+	cropSourceUrl,
+	confirmCrop,
+	cancelCrop,
+} = useCoverCrop();
+watch(uploadCoverDialog, (open) => {
+	if (!open) cancelCrop();
+});
 const workId = ref(props.itemData.id);
 const rules = {
 	// 使用 unknown 类型代替 any
