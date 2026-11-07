@@ -70,7 +70,7 @@
 					></v-text-field>
 				</v-col>
 
-				<v-col cols="3">
+				<v-col cols="6" md="2">
 					<v-select
 						v-model="searchForm.status"
 						label="状态"
@@ -90,7 +90,7 @@
 						clearable
 					></v-select>
 				</v-col>
-				<v-col cols="3">
+				<v-col cols="6" md="2">
 					<v-select
 						v-model="searchForm.lengthType"
 						label="篇幅"
@@ -115,7 +115,7 @@
 					></v-select>
 				</v-col>
 
-				<v-col cols="3">
+				<v-col cols="6" md="2">
 					<v-select
 						v-model="searchForm.contentType"
 						label="类型"
@@ -136,7 +136,22 @@
 					></v-select>
 				</v-col>
 
-				<v-col cols="3">
+				<v-col cols="6" md="3">
+					<v-autocomplete
+						v-model="searchForm.tags"
+						label="标签"
+						:items="tagStore.allTagNames"
+						:loading="tagStore.fetching"
+						variant="outlined"
+						density="compact"
+						hide-details
+						multiple
+						clearable
+						@update:model-value="searchForm.page = 1"
+					/>
+				</v-col>
+
+				<v-col cols="12" md="3">
 					<div class="d-flex ga-2 justify-end">
 						<v-btn
 							prepend-icon="mdi-broom"
@@ -308,6 +323,7 @@
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
 import { useAdminWorkStore } from '~/stores/admin-work';
+import { useTagStore } from '~/stores/tags';
 import dayjs from 'dayjs';
 import { useClipboard } from '~/utils/useClipboard';
 
@@ -319,6 +335,8 @@ const currentImage = ref<string | null>(null);
 const adminWorkStore = useAdminWorkStore();
 //保持响应式
 const { searchForm } = storeToRefs(adminWorkStore);
+const tagStore = useTagStore();
+onMounted(() => tagStore.ensureLoaded());
 
 function openImage(url: string) {
 	currentImage.value = url;
