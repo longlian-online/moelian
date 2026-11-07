@@ -4,20 +4,50 @@ import { pick } from 'radash';
 import type { PageRequestSchema } from '#shared/dto';
 import type { ResourceType, Work } from '../lib/prisma';
 import dayjs from 'dayjs';
+import { BusinessException, DATA_NOT_EXISTS, TITLE_REPEAT } from '~/server/types/business_exception';
 
 export type CreateChapterInput = Pick<
 	Chapter,
 	'content_type' | 'title' | 'no' | 'work_id' | 'biz_no'
 >;
-export const create = async (data: CreateChapterInput) => {
-	return useDB().chapter.create({
-		data: {
-			...data,
-			status: Status.Disable,
-			priority: data.no * 10,
-		},
+export const create = async (data: CreateChapterInput) =>
+	useDB().$transaction(async (tx) => {
+		await tx.$queryRaw`SELECT id FROM "Work" WHERE id=${data.work_id} FOR UPDATE`;
+		const work = await tx.work.findFirst({
+			where: {
+				id: data.work_id,
+				deleted_at: null,
+				content_type: data.content_type,
+			},
+		});
+		if (!work) throw new DATA_NOT_EXISTS();
+		if (
+			await tx.chapter.count({
+				where: { work_id: data.work_id, title: data.title, deleted_at: null },
+			})
+		)
+			throw new TITLE_REPEAT();
+		const reserved = await tx.uploadBatchChapter.findMany({
+			where: {
+				chapter_id: null,
+				Batch: {
+					work_id: data.work_id,
+					status: 'Pending',
+					expires_at: { gt: new Date() },
+				},
+			},
+		});
+		if (reserved.some((c) => c.title === data.title))
+			throw new BusinessException(40012, '章节正在上传中');
+		const latest = await tx.chapter.aggregate({
+			where: { work_id: data.work_id },
+			_max: { no: true },
+		});
+		const no = Math.max(latest._max.no ?? 0, ...reserved.map((c) => c.no)) + 1;
+		return tx.chapter.create({
+			data: { ...data, no, priority: no * 10, status: Status.Disable },
+		});
 	});
-};
 
 export type UpdateChapterInput = Partial<
 	Pick<

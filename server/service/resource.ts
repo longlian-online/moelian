@@ -98,6 +98,7 @@ export const deleteExpiredResource = async () => {
 	}
 	for (const item of resources) {
 		try {
+			if (!(await dao.claimExpiredResource(item.id))) continue;
 			await deleteObjectByKey(item.key);
 
 			await deleteResourceByID(item.id);

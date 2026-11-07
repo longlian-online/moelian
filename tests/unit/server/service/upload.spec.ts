@@ -1,0 +1,196 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+	getUploadBatch,
+	completeUploadChapter,
+	cleanExpiredUploads,
+} from '~/server/service/upload';
+import * as repo from '~/server/repository/upload';
+import * as cos from '~/server/service/cos';
+vi.mock('~/server/repository/upload');
+vi.mock('~/server/service/cos');
+const batch = (): repo.UploadBatchRecord => ({
+	id: 'batch-1',
+	request_id: 'req',
+	owner_id: 1,
+	work_id: 2,
+	content_type: 'Manga' as const,
+	status: 'Pending' as const,
+	expires_at: new Date(Date.now() + 3600000),
+	created_at: new Date(),
+	cleaned_at: null,
+	chapters: [
+		{
+			id: 1,
+			batch_id: 'batch-1',
+			client_id: 'c1',
+			title: '第一话',
+			no: 1,
+			chapter_id: null,
+			target_chapter_id: null,
+			original_product_id: null,
+			original_content_id: null,
+			prefix: 'ExtractManga/batch-1/c1/',
+			files: [{ name: '000001.webp', size: 123 }],
+		},
+	],
+});
+beforeEach(() => {
+	vi.resetAllMocks();
+	vi.mocked(repo.createProductCandidate).mockResolvedValue(100);
+	vi.mocked(cos.promoteDirectoryObjects).mockImplementation(
+		async (_source, destination, files) =>
+			files.map((file) => ({ key: destination + file.name, size: file.size })),
+	);
+	vi.mocked(repo.getBatch).mockResolvedValue(batch());
+	vi.mocked(repo.touchBatch).mockResolvedValue(true);
+});
+describe('上传完整性与访问边界', () => {
+	it('禁止其他用户访问批次', async () => {
+		await expect(getUploadBatch('batch-1', 9)).rejects.toThrow();
+		expect(cos.listDirectoryObjects).not.toHaveBeenCalled();
+	});
+	it('过期批次不再签发地址', async () => {
+		vi.mocked(repo.getBatch).mockResolvedValue({
+			...batch(),
+			expires_at: new Date(0),
+		});
+		await expect(getUploadBatch('batch-1', 1)).rejects.toThrow();
+		expect(cos.getPresignedUploadUrl).not.toHaveBeenCalled();
+	});
+	it('按COS实际大小判断已上传，只给缺失文件签发地址', async () => {
+		vi.mocked(cos.listDirectoryObjects).mockResolvedValue([
+			{ key: 'ExtractManga/batch-1/c1/000001.webp', size: 122 },
+		]);
+		vi.mocked(cos.getPresignedUploadUrl).mockReturnValue('signed-put');
+		const result = await getUploadBatch('batch-1', 1);
+		expect(result.chapters[0].files[0]).toMatchObject({
+			uploaded: false,
+			url: 'signed-put',
+		});
+	});
+	it('任一文件缺失则不提交章节', async () => {
+		vi.mocked(cos.listDirectoryObjects).mockResolvedValue([]);
+		await expect(completeUploadChapter('batch-1', 'c1', 1)).rejects.toThrow();
+		expect(repo.completeChapter).not.toHaveBeenCalled();
+	});
+	it('全部文件大小匹配才提交，并返回章节id', async () => {
+		vi.mocked(cos.listDirectoryObjects).mockResolvedValue([
+			{ key: 'ExtractManga/batch-1/c1/000001.webp', size: 123 },
+		]);
+		vi.mocked(repo.completeChapter).mockResolvedValue(7);
+		await expect(completeUploadChapter('batch-1', 'c1', 1)).resolves.toEqual({
+			chapterId: 7,
+		});
+	});
+	it('重复完成直接返回原章节，不再访问COS', async () => {
+		const b = batch();
+		b.chapters[0].chapter_id = 7;
+		vi.mocked(repo.getBatch).mockResolvedValue(b);
+		await expect(completeUploadChapter('batch-1', 'c1', 1)).resolves.toEqual({
+			chapterId: 7,
+		});
+		expect(cos.listDirectoryObjects).not.toHaveBeenCalled();
+	});
+	it('拒绝多余的漫画文件，避免未确认内容出现在阅读器', async () => {
+		vi.mocked(cos.listDirectoryObjects).mockResolvedValue([
+			{ key: 'ExtractManga/batch-1/c1/000001.webp', size: 123 },
+			{ key: 'ExtractManga/batch-1/c1/extra.webp', size: 3 },
+		]);
+		await expect(completeUploadChapter('batch-1', 'c1', 1)).rejects.toThrow();
+	});
+});
+
+describe('小说索引与批次清理', () => {
+	it('拒绝索引引用未上传的插图', async () => {
+		const b = batch();
+		b.content_type = 'Novel';
+		b.chapters[0].prefix = 'ExtractNovel/b/c/';
+		b.chapters[0].files = [{ name: 'index.json', size: 12 }];
+		vi.mocked(repo.getBatch).mockResolvedValue(b);
+		vi.mocked(cos.listDirectoryObjects).mockResolvedValue([
+			{ key: 'ExtractNovel/b/c/index.json', size: 12 },
+		]);
+		vi.mocked(cos.readTextObject).mockResolvedValue(
+			JSON.stringify([{ type: 'img', url: 'missing' }]),
+		);
+		await expect(completeUploadChapter('batch-1', 'c1', 1)).rejects.toThrow(
+			'插图',
+		);
+		expect(repo.completeChapter).not.toHaveBeenCalled();
+	});
+	it('索引与插图都有效才提交小说章节', async () => {
+		const b = batch();
+		b.content_type = 'Novel';
+		b.chapters[0].prefix = 'ExtractNovel/b/c/';
+		b.chapters[0].files = [
+			{ name: 'index.json', size: 12 },
+			{ name: 'placeholder_1.png', size: 3 },
+		];
+		vi.mocked(repo.getBatch).mockResolvedValue(b);
+		vi.mocked(cos.listDirectoryObjects).mockResolvedValue([
+			{ key: 'ExtractNovel/b/c/index.json', size: 12 },
+			{ key: 'ExtractNovel/b/c/placeholder_1.png', size: 3 },
+		]);
+		vi.mocked(cos.readTextObject).mockResolvedValue(
+			JSON.stringify([
+				{ type: 'text', content: '正文' },
+				{ type: 'img', url: 'placeholder_1' },
+			]),
+		);
+		vi.mocked(repo.completeChapter).mockResolvedValue(8);
+		await expect(completeUploadChapter('batch-1', 'c1', 1)).resolves.toEqual({
+			chapterId: 8,
+		});
+	});
+	it('过期批次清理临时目录，不删除正式章节产物', async () => {
+		const b = batch();
+		b.status = 'Expired';
+		b.chapters[0].prefix = 'UploadStaging/b/c1/';
+		const done = {
+			...b.chapters[0],
+			id: 2,
+			client_id: 'c2',
+			chapter_id: 9,
+			prefix: 'UploadStaging/b/c2/',
+		};
+		vi.mocked(repo.expireBatches).mockResolvedValue([
+			{ ...b, Chapters: [...b.chapters, done] },
+		]);
+		await cleanExpiredUploads();
+		expect(cos.deleteObjectByKey).toHaveBeenCalledTimes(2);
+		expect(cos.deleteObjectByKey).toHaveBeenCalledWith('UploadStaging/b/c1/');
+		expect(repo.markBatchCleaned).toHaveBeenCalledWith('batch-1');
+	});
+});
+
+it('确认时隔离上传目录与正式资源目录，旧PUT不作用于正式产物', async () => {
+	vi.mocked(cos.listDirectoryObjects).mockResolvedValue([
+		{ key: 'ExtractManga/batch-1/c1/000001.webp', size: 123 },
+	]);
+	vi.mocked(repo.completeChapter).mockResolvedValue(7);
+	await completeUploadChapter('batch-1', 'c1', 1);
+	expect(cos.promoteDirectoryObjects).toHaveBeenCalled();
+	const [source, destination] = vi.mocked(cos.promoteDirectoryObjects).mock
+		.calls[0];
+	expect(destination).not.toBe(source);
+	expect(destination).toMatch(/^ExtractManga\//);
+});
+
+it('复制后再次校验索引，复制期间变化的非法正文不能入库', async () => {
+	const b = batch();
+	b.content_type = 'Novel';
+	b.chapters[0].files = [{ name: 'index.json', size: 12 }];
+	vi.mocked(repo.getBatch).mockResolvedValue(b);
+	vi.mocked(cos.listDirectoryObjects).mockResolvedValue([
+		{ key: b.chapters[0].prefix + 'index.json', size: 12 },
+	]);
+	vi.mocked(cos.readTextObject)
+		.mockResolvedValueOnce(
+			JSON.stringify([{ type: 'text', content: '有效正文' }]),
+		)
+		.mockResolvedValueOnce('invalid');
+	await expect(completeUploadChapter('batch-1', 'c1', 1)).rejects.toThrow(
+		'索引格式',
+	);
+	expect(repo.completeChapter).not.toHaveBeenCalled();
+});

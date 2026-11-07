@@ -36,6 +36,7 @@ describe("session service", () => {
         key: "123",
         ext: "jpg",
         size: 1,
+        cleanup_claimed_at: null,
       }
     };
 
