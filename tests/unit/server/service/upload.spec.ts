@@ -8,6 +8,7 @@ import * as repo from '~/server/repository/upload';
 import * as cos from '~/server/service/cos';
 vi.mock('~/server/repository/upload');
 vi.mock('~/server/service/cos');
+vi.mock('~/server/lib/winston');
 const batch = (): repo.UploadBatchRecord => ({
 	id: 'batch-1',
 	request_id: 'req',
@@ -193,4 +194,21 @@ it('复制后再次校验索引，复制期间变化的非法正文不能入库'
 		'索引格式',
 	);
 	expect(repo.completeChapter).not.toHaveBeenCalled();
+});
+
+it('暂存目录删除失败时保留批次待重试，并继续清理其他批次', async () => {
+	const failed = 'UploadStaging/batch-1/c1/';
+	const next = 'UploadStaging/batch-2/c1/';
+	const chapter = batch().chapters[0];
+	vi.mocked(repo.expireBatches).mockResolvedValue([
+		{ ...batch(), Chapters: [{ ...chapter, prefix: failed }] },
+		{ ...batch(), id: 'batch-2', Chapters: [{ ...chapter, prefix: next }] },
+	]);
+	vi.mocked(cos.deleteObjectByKey).mockRejectedValueOnce(Error('COS 超时'));
+
+	await cleanExpiredUploads();
+
+	expect(cos.deleteObjectByKey).toHaveBeenCalledWith(next);
+	expect(repo.markBatchCleaned).toHaveBeenCalledTimes(1);
+	expect(repo.markBatchCleaned).toHaveBeenCalledWith('batch-2');
 });

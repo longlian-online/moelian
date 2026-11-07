@@ -1,13 +1,14 @@
+import logger from '~/server/lib/winston';
 import type {
 	UploadBatchCreateReq,
 	UploadBatchView,
+	UploadManifestFile,
 } from '~/shared/dto/admin/upload';
 import {
 	NovelIndexSchema,
 	UploadManifestFiles,
 } from '~/shared/dto/admin/upload';
 import { uuidv7 } from 'uuidv7';
-import type { UploadManifestFile } from '~/shared/dto/admin/upload';
 import * as repo from '~/server/repository/upload';
 import {
 	getPresignedUploadUrl,
@@ -153,12 +154,16 @@ async function validateProduct(
 export const cleanExpiredUploads = async () => {
 	const batches = await repo.expireBatches();
 	for (const batch of batches) {
-		for (const chapter of batch.Chapters) {
-			// 这里只处理临时目录；正式目录由 Resource 的生命周期管理。
-			if (!chapter.prefix.startsWith('UploadStaging/')) continue;
-			await deleteObjectByKey(chapter.prefix);
+		try {
+			for (const chapter of batch.Chapters) {
+				// 这里只处理临时目录；正式目录由 Resource 的生命周期管理。
+				if (!chapter.prefix.startsWith('UploadStaging/')) continue;
+				await deleteObjectByKey(chapter.prefix);
+			}
+			await repo.markBatchCleaned(batch.id);
+		} catch (error) {
+			logger.warn(`上传批次 ${batch.id} 清理失败，将在下次重试`, error);
 		}
-		await repo.markBatchCleaned(batch.id);
 	}
 };
 
