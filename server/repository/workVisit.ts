@@ -1,35 +1,44 @@
-import type { WorkVisitRequest } from '#shared/dto/web/workVisit';
+import type {
+	CustomAnalyticsEventRequest,
+	WorkVisitRequest,
+} from '#shared/dto/web/workVisit';
 
-export async function insertWorkVisit(visit: WorkVisitRequest, day: string) {
+export async function insertWorkVisit(
+	visit: WorkVisitRequest,
+	receivedAt: Date,
+) {
 	const isDetail = visit.kind === 'detail';
-	// 只有首次收到的访问才参与累加，避免并发或跨日重试重复计数。
+	const eventType = {
+		detail: 'work_detail_view',
+		chapter: 'chapter_view',
+		chapter_complete: 'chapter_complete',
+	}[visit.kind];
+	const chapterId = isDetail ? null : visit.id;
+	const properties = JSON.stringify(visit.properties ?? {});
+
 	await useDB().$executeRaw`
-		WITH target AS (
-			SELECT w.id
-			FROM "Work" w
-			WHERE w.status = 'Enable' AND w.deleted_at IS NULL
-				AND w.id = CASE WHEN ${isDetail} THEN ${visit.id} ELSE (
-					SELECT c.work_id FROM "Chapter" c
-					WHERE c.id = ${visit.id} AND c.status = 'Enable' AND c.deleted_at IS NULL
-				) END
-		), receipt AS (
-			INSERT INTO "WorkVisitReceipt" ("visit_id")
-			SELECT ${visit.visitId}::uuid FROM target
-			ON CONFLICT ("visit_id") DO NOTHING
-			RETURNING "visit_id"
-		)
-		INSERT INTO "WorkVisitDaily" ("work_id", "day", "detail_count", "chapter_count")
-		SELECT target.id, ${day}::date, ${isDetail ? 1 : 0}, ${isDetail ? 0 : 1}
-		FROM target CROSS JOIN receipt
-		ON CONFLICT ("work_id", "day") DO UPDATE SET
-			"detail_count" = "WorkVisitDaily"."detail_count" + EXCLUDED."detail_count",
-			"chapter_count" = "WorkVisitDaily"."chapter_count" + EXCLUDED."chapter_count"
+		INSERT INTO "AnalyticsEvent" ("event_id", "event_type", "work_id", "chapter_id", "reading_attempt_id", "reading_session_id", "received_at", "properties")
+		SELECT ${visit.visitId}::uuid, ${eventType}, w.id, ${chapterId}::integer,
+			${visit.readingAttemptId ?? null}::uuid, ${visit.readingSessionId ?? null}::uuid, ${receivedAt}, ${properties}::jsonb
+		FROM "Work" w
+		WHERE w.status = 'Enable' AND w.deleted_at IS NULL
+			AND w.id = CASE WHEN ${isDetail} THEN ${visit.id} ELSE (
+				SELECT c.work_id FROM "Chapter" c
+				WHERE c.id = ${visit.id} AND c.status = 'Enable' AND c.deleted_at IS NULL
+			) END
 	`;
 }
 
-export async function deleteWorkVisitReceiptsBefore(cutoff: Date) {
-	const { count } = await useDB().workVisitReceipt.deleteMany({
-		where: { received_at: { lt: cutoff } },
+export async function insertCustomEvent(
+	event: CustomAnalyticsEventRequest,
+	receivedAt: Date,
+) {
+	await useDB().analyticsEvent.create({
+		data: {
+			event_id: event.eventId,
+			event_type: event.eventCode,
+			received_at: receivedAt,
+			properties: event.properties ?? {},
+		},
 	});
-	return count;
 }

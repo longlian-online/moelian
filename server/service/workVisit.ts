@@ -1,27 +1,16 @@
-import type { WorkVisitRequest } from '#shared/dto/web/workVisit';
+import type { AnalyticsEventRequest } from '#shared/dto/web/workVisit';
 import {
-	deleteWorkVisitReceiptsBefore,
+	insertCustomEvent,
 	insertWorkVisit,
 } from '~/server/repository/workVisit';
 
-const beijingDate = new Intl.DateTimeFormat('sv-SE', {
-	timeZone: 'Asia/Shanghai',
-	year: 'numeric',
-	month: '2-digit',
-	day: '2-digit',
-});
-
-export async function recordWorkVisit(
-	visit: WorkVisitRequest,
+export async function recordAnalyticsEvent(
+	event: AnalyticsEventRequest,
 	receivedAt = new Date(),
 ) {
-	await insertWorkVisit(visit, beijingDate.format(receivedAt));
-}
-
-const receiptRetentionMs = 7 * 24 * 60 * 60 * 1000;
-
-export async function cleanupWorkVisitReceipts(now = new Date()) {
-	return deleteWorkVisitReceiptsBefore(
-		new Date(now.getTime() - receiptRetentionMs),
-	);
+	if (event.kind === 'custom') {
+		await insertCustomEvent(event, receivedAt);
+		return;
+	}
+	await insertWorkVisit(event, receivedAt);
 }

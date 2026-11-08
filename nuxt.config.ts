@@ -50,7 +50,6 @@ export default defineNuxtConfig({
 		},
 		scheduledTasks: {
 			'0 0 1 * * ?': ['resource_clean'],
-			'0 2 * * *': ['work_visit_receipt_clean'],
 		},
 	},
 	serverDir: 'server',

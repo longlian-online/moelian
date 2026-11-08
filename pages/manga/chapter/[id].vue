@@ -44,6 +44,8 @@
 </template>
 
 <script setup lang="ts">
+import { useChapterAnalytics } from '~/composables/useAnalytics';
+import { isMangaChapterEnd } from '~/utils/readingAnalytics';
 import { formatChapterTitle } from '~/utils/chapterSeo';
 import type {
 	WorkContentRes,
@@ -98,10 +100,11 @@ if (data.value && data.value.data) {
 	});
 }
 
-//排序章节
-useWorkVisit('chapter', () =>
-	chapterList.value?.length ? data.value?.data?.chapterId : undefined,
-);
+const { recordProgress } = useChapterAnalytics(() => {
+	const chapter = data.value?.data;
+	if (!chapter || !chapterList.value?.length) return;
+	return { chapterId: chapter.chapterId, workId: chapter.work.id };
+});
 
 const chapters = computed(() => {
 	// 1. 检查列表是否存在或为空
@@ -217,13 +220,21 @@ const persistPageProgress = () => {
 
 const savePageProgress = (pageIndex: number) => {
 	pendingPageIndex = pageIndex;
+	recordProgress(
+		isMangaChapterEnd(pageIndex, sortedUrls.value.length, pageLayout.value),
+	);
 	if (saveTimer) clearTimeout(saveTimer);
 	saveTimer = setTimeout(persistPageProgress, 400);
 };
 
 const handlePageHide = () => persistPageProgress();
 
-onMounted(() => window.addEventListener('pagehide', handlePageHide));
+onMounted(() => {
+	window.addEventListener('pagehide', handlePageHide);
+	if (isMangaChapterEnd(0, sortedUrls.value.length, pageLayout.value)) {
+		recordProgress(true);
+	}
+});
 onBeforeUnmount(() => {
 	window.removeEventListener('pagehide', handlePageHide);
 	if (saveTimer) clearTimeout(saveTimer);

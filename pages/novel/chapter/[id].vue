@@ -67,6 +67,11 @@
 </template>
 
 <script setup lang="ts">
+import {
+	trackNovelQuoteShare,
+	trackWorkShare,
+	useChapterAnalytics,
+} from '~/composables/useAnalytics';
 import { formatChapterTitle } from '~/utils/chapterSeo';
 import { getWorkDetailStatus } from '~/utils/workDetailStatus';
 import type { ApiResponse } from '~/shared/types/api';
@@ -114,6 +119,7 @@ let loadingWorkShare = false;
 async function openWorkShare() {
 	const work = chapterData.value?.work;
 	if (!work || loadingWorkShare) return;
+	trackWorkShare(work.id, chapterId.value);
 	loadingWorkShare = true;
 	try {
 		const response = await $fetch<{ code: number; data?: WorkDetailRes }>(
@@ -327,12 +333,17 @@ watch(
 	{ immediate: true },
 );
 
-useWorkVisit('chapter', () =>
-	chapterResponseStatus.value === 200 && !isLoading.value && !loadFailed.value &&
-	loadedContent.value.length
-		? chapterData.value?.chapterId
-		: undefined,
-);
+const { recordProgress } = useChapterAnalytics(() => {
+	const chapter = chapterData.value;
+	if (
+		!chapter ||
+		chapterResponseStatus.value !== 200 ||
+		isLoading.value ||
+		loadFailed.value ||
+		!loadedContent.value.length
+	) return;
+	return { chapterId: chapter.chapterId, workId: chapter.work.id };
+});
 
 async function retryContent() {
 	if (isLoading.value) return;
@@ -418,8 +429,19 @@ const persistNovelProgress = () => {
 	});
 };
 
+const recordNovelEnd = () => {
+	const lastBlock = document.querySelector<HTMLElement>(
+		`[data-reading-block="${loadedContent.value.length - 1}"]`,
+	);
+	if (lastBlock) {
+		const end = lastBlock.getBoundingClientRect().bottom;
+		recordProgress(end <= window.innerHeight);
+	}
+};
+
 const handleNovelScroll = () => {
 	if (isRestoringProgress.value) return;
+	recordNovelEnd();
 	measureNovelPosition();
 	if (progressSaveTimer) clearTimeout(progressSaveTimer);
 	progressSaveTimer = setTimeout(persistNovelProgress, 400);
@@ -481,6 +503,13 @@ const handleNovelPageHide = () => {
 
 onMounted(() => {
 	window.addEventListener('scroll', handleNovelScroll, { passive: true });
+	watch(
+		() => !isLoading.value && !loadFailed.value && loadedContent.value.length > 0,
+		(ready) => {
+			if (ready && !initialNovelPosition) recordNovelEnd();
+		},
+		{ immediate: true, flush: 'post' },
+	);
 	window.addEventListener('pagehide', handleNovelPageHide);
 });
 
@@ -530,6 +559,7 @@ function openSharePoster(quote: string) {
 		shareUrl: `${window.location.origin}${route.fullPath}`,
 	});
 	isShareDialog.value = true;
+	trackNovelQuoteShare(work.id, chapter.id);
 }
 
 watch(isShareDialog, async (visible) => {
