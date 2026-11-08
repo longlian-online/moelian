@@ -20,7 +20,6 @@ import { ContentType, ResourceType } from '../lib/prisma';
 import { getDirAllObjectURLMap, getDirAllObjectURLs } from './cos';
 import { getResourceById, getResourceByKey } from '../repository/resource';
 import type { WorkContentRes } from '~/shared/dto/web/work';
-import { assign, objectify } from 'radash';
 
 export type ListForAdminInput = dao.ListForAdminInput;
 export const listForAdmin = async (params: ListForAdminInput) => {

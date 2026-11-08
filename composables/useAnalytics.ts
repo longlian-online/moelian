@@ -1,5 +1,6 @@
 // 前端埋点统一入口。新增事件在这里定义编码和字段，页面只在操作发生时调用。
 import { uuidv7 } from 'uuidv7';
+import { createSiteStayTimer } from '~/utils/siteStayAnalytics';
 import {
 	getReadingSession,
 	type ReadingSession,
@@ -144,4 +145,61 @@ export function trackNovelQuoteShare(workId: number, chapterId: number) {
 		eventCode: 'moelian.novel_quote_share_click',
 		properties: { workId, chapterId },
 	});
+}
+
+/** 一次页面加载共用一个访问 ID，站内路由跳转继续累加可见停留。 */
+export function useSiteStayAnalytics() {
+	const route = useRoute();
+	let cleanup: (() => void) | undefined;
+
+	onMounted(() => {
+		const siteVisitId = uuidv7();
+		const timer = createSiteStayTimer(
+			(durationMs) => {
+				void reportAnalyticsEvent({
+					kind: 'custom',
+					eventCode: 'moelian.site_stay',
+					properties: { siteVisitId, durationMs },
+				});
+			},
+			() => performance.now(),
+		);
+		let pageActive = true;
+
+		function syncVisibility() {
+			const admin = route.path === '/admin' || route.path.startsWith('/admin/');
+			if (pageActive && !admin && document.visibilityState === 'visible')
+				timer.resume();
+			else timer.pause();
+		}
+
+		function onPageHide() {
+			pageActive = false;
+			timer.pause();
+		}
+
+		function onPageShow() {
+			pageActive = true;
+			syncVisibility();
+		}
+
+		const stopWatch = watch(() => route.path, syncVisibility);
+		document.addEventListener('visibilitychange', syncVisibility);
+		window.addEventListener('pagehide', onPageHide);
+		window.addEventListener('pageshow', onPageShow);
+		// 长时间阅读也会定期保存，避免只依赖离开页面时的请求。
+		const interval = window.setInterval(timer.checkpoint, 30_000);
+		syncVisibility();
+
+		cleanup = () => {
+			timer.pause();
+			window.clearInterval(interval);
+			stopWatch();
+			document.removeEventListener('visibilitychange', syncVisibility);
+			window.removeEventListener('pagehide', onPageHide);
+			window.removeEventListener('pageshow', onPageShow);
+		};
+	});
+
+	onBeforeUnmount(() => cleanup?.());
 }

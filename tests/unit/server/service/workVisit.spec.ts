@@ -94,3 +94,20 @@ test('章节完成事件必须携带可与进入事件关联的尝试和会话 I
 		WorkVisitRequest.safeParse({ ...visit, kind: 'chapter_complete' }).success,
 	).toBe(false);
 });
+
+test('网站停留只接收访问 UUID 和正数毫秒时长', () => {
+	const event = {
+		kind: 'custom',
+		eventId: visit.visitId,
+		eventCode: 'moelian.site_stay',
+		properties: {
+			siteVisitId: '29a4d639-cc53-44ab-9ebc-ef813629d627',
+			durationMs: 3200,
+		},
+	};
+	expect(AnalyticsEventRequest.parse(event)).toEqual(event);
+	expect(
+		AnalyticsEventRequest.safeParse({ ...event, properties: { durationMs: 0 } })
+			.success,
+	).toBe(false);
+});

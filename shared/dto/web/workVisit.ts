@@ -29,15 +29,28 @@ export const WorkVisitRequest = z
 
 export type WorkVisitRequest = z.infer<typeof WorkVisitRequest>;
 
-const CustomAnalyticsEventRequest = z.object({
+const CustomAnalyticsEventBase = z.object({
 	kind: z.literal('custom'),
 	eventId: z.uuid(),
-	eventCode: z
-		.string()
-		.max(120)
-		.regex(/^moelian\.[a-z0-9_]+$/),
-	properties: WorkVisitProperties.optional(),
 });
+
+const CustomAnalyticsEventRequest = z.union([
+	CustomAnalyticsEventBase.extend({
+		eventCode: z
+			.string()
+			.max(120)
+			.regex(/^moelian\.[a-z0-9_]+$/)
+			.refine((code) => code !== 'moelian.site_stay'),
+		properties: WorkVisitProperties.optional(),
+	}),
+	CustomAnalyticsEventBase.extend({
+		eventCode: z.literal('moelian.site_stay'),
+		properties: z.strictObject({
+			siteVisitId: z.uuid(),
+			durationMs: z.number().int().positive(),
+		}),
+	}),
+]);
 
 export const AnalyticsEventRequest = z.union([
 	WorkVisitRequest,

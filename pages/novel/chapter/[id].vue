@@ -6,15 +6,12 @@
 		/>
 		<MobileNovelReader
 			v-else-if="isMobile"
+			v-model:selected-chapter-id="selectedChapterId"
 			:work-title="chapterData?.work?.title"
 			:work-id="chapterData?.work?.id"
-			@open-theme-setting="isChangeTheme = true"
-			@share-work="openWorkShare"
-			v-model:selected-chapter-id="selectedChapterId"
 			:loaded-content="loadedContent"
 			:loading="isLoading"
 			:load-failed="loadFailed"
-			@retry="retryContent"
 			:chapters="chapters"
 			:is-first-chapter="isFirstChapter"
 			:is-last-chapter="isLastChapter"
@@ -23,6 +20,9 @@
 			:current-chapter="currentChapter"
 			:formatted-time="formattedTime"
 			:navigate-to-chapter="navigateToChapter"
+			@open-theme-setting="isChangeTheme = true"
+			@share-work="openWorkShare"
+			@retry="retryContent"
 			@share-selection="openSharePoster"
 		/>
 
@@ -32,7 +32,6 @@
 			:loaded-content="loadedContent"
 			:loading="isLoading"
 			:load-failed="loadFailed"
-			@retry="retryContent"
 			:chapters="chapters"
 			:is-first-chapter="isFirstChapter"
 			:is-last-chapter="isLastChapter"
@@ -41,6 +40,7 @@
 			:current-chapter="currentChapter"
 			:breadcrumb-items="items"
 			:navigate-to-chapter="navigateToChapter"
+			@retry="retryContent"
 			@open-theme-setting="isChangeTheme = true"
 			@share-selection="openSharePoster"
 		/>
@@ -57,10 +57,10 @@
 
 		<v-dialog v-model="isShareDialog" max-width="560" scrollable>
 			<NovelQuoteShareCard
-				@close="isShareDialog = false"
 				v-if="shareData"
 				ref="quoteShareCardRef"
 				v-bind="shareData"
+				@close="isShareDialog = false"
 			/>
 		</v-dialog>
 	</div>

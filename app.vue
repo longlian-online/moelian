@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useSiteStayAnalytics } from '~/composables/useAnalytics';
+
+useSiteStayAnalytics();
 const route = useRoute();
 const requestUrl = useRequestURL();
 const config = useRuntimeConfig();
