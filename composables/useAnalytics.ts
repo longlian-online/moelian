@@ -147,7 +147,7 @@ export function trackNovelQuoteShare(workId: number, chapterId: number) {
 	});
 }
 
-/** 一次页面加载共用一个访问 ID，站内路由跳转继续累加可见停留。 */
+/** 一次页面加载共用一个访问 ID，站内路由跳转继续累加前台活跃时间。 */
 export function useSiteStayAnalytics() {
 	const route = useRoute();
 	let cleanup: (() => void) | undefined;
@@ -166,11 +166,19 @@ export function useSiteStayAnalytics() {
 		);
 		let pageActive = true;
 
-		function syncVisibility() {
+		const activityEvents = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
+
+		function canTrack() {
 			const admin = route.path === '/admin' || route.path.startsWith('/admin/');
-			if (pageActive && !admin && document.visibilityState === 'visible')
-				timer.resume();
-			else timer.pause();
+			return pageActive && !admin && document.visibilityState === 'visible';
+		}
+
+		function syncVisibility() {
+			if (!canTrack()) timer.pause();
+		}
+
+		function onActivity(event: Event) {
+			if (event.isTrusted && canTrack()) timer.recordActivity();
 		}
 
 		function onPageHide() {
@@ -187,6 +195,9 @@ export function useSiteStayAnalytics() {
 		document.addEventListener('visibilitychange', syncVisibility);
 		window.addEventListener('pagehide', onPageHide);
 		window.addEventListener('pageshow', onPageShow);
+		for (const event of activityEvents) {
+			window.addEventListener(event, onActivity, { capture: true, passive: true });
+		}
 		// 长时间阅读也会定期保存，避免只依赖离开页面时的请求。
 		const interval = window.setInterval(timer.checkpoint, 30_000);
 		syncVisibility();
@@ -198,6 +209,9 @@ export function useSiteStayAnalytics() {
 			document.removeEventListener('visibilitychange', syncVisibility);
 			window.removeEventListener('pagehide', onPageHide);
 			window.removeEventListener('pageshow', onPageShow);
+			for (const event of activityEvents) {
+				window.removeEventListener(event, onActivity, true);
+			}
 		};
 	});
 
