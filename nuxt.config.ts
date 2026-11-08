@@ -50,6 +50,7 @@ export default defineNuxtConfig({
 		},
 		scheduledTasks: {
 			'0 0 1 * * ?': ['resource_clean'],
+			'0 2 * * *': ['work_visit_receipt_clean'],
 		},
 	},
 	serverDir: 'server',
@@ -111,6 +112,14 @@ export default defineNuxtConfig({
 
 	app: {
 		head: {
+			script: [
+				{
+					defer: true,
+					src: 'https://umami.longlian.online/script.js',
+					'data-website-id': '2cfbcad3-7e43-47a7-b0c9-1e1601cd91b1',
+					'data-domains': 'moelian.longlian.online,moelian.neo.longlian.online',
+				},
+			],
 			htmlAttrs: {
 				lang: 'zh-CN',
 			},

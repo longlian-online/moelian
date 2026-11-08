@@ -414,6 +414,9 @@ const responseStatus = computed(() =>
 		pending.value || status.value === 'idle',
 	),
 );
+useWorkVisit('detail', () =>
+	responseStatus.value === 200 ? workDetail.value?.id : undefined,
+);
 const requestEvent = useRequestEvent();
 if (import.meta.server && requestEvent) {
 	watch(responseStatus, (code) => setResponseStatus(requestEvent, code), {

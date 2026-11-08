@@ -80,6 +80,7 @@ import type {
 import { createNovelShareData, type NovelShareData } from '~/utils/novelShare';
 
 definePageMeta({
+	key: (route) => route.path,
 	readerTheme: 'novel',
 	baseNav: true,
 	hideFooter: true,
@@ -324,6 +325,13 @@ watch(
 		}
 	},
 	{ immediate: true },
+);
+
+useWorkVisit('chapter', () =>
+	chapterResponseStatus.value === 200 && !isLoading.value && !loadFailed.value &&
+	loadedContent.value.length
+		? chapterData.value?.chapterId
+		: undefined,
 );
 
 async function retryContent() {

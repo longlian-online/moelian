@@ -51,6 +51,7 @@ import type {
 } from '~/shared/dto/web/work';
 
 definePageMeta({
+	key: (route) => route.path,
 	hideFooter: true, // 告诉路由隐藏页脚
 	readerTheme: 'manga', //漫画阅读器
 });
@@ -98,6 +99,10 @@ if (data.value && data.value.data) {
 }
 
 //排序章节
+useWorkVisit('chapter', () =>
+	chapterList.value?.length ? data.value?.data?.chapterId : undefined,
+);
+
 const chapters = computed(() => {
 	// 1. 检查列表是否存在或为空
 	if (!rawChapters.value || rawChapters.value.length === 0) {
