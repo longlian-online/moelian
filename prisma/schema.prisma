@@ -60,7 +60,6 @@ model Work {
   Cover         Resource?    @relation(fields: [cover_id], references: [id])
   cover_id      Int?         @unique
   workTags      WorkTags[]
-  dailyVisits   WorkVisitDaily[]
 }
 
 enum SerialStatus {
@@ -166,23 +165,6 @@ model DeadMessage {
   subject    String
   created_at DateTime @default(now())
   data       String
-}
-
-model WorkVisitReceipt {
-  visit_id    String   @id @db.Uuid
-  received_at DateTime @default(now())
-
-  @@index([received_at])
-}
-
-model WorkVisitDaily {
-  work_id       Int
-  day           DateTime @db.Date
-  detail_count  BigInt   @default(0)
-  chapter_count BigInt   @default(0)
-  Work          Work     @relation(fields: [work_id], references: [id], onDelete: Restrict)
-
-  @@id([work_id, day])
 }
 
 model AnalyticsEvent {

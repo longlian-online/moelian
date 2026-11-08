@@ -6,25 +6,22 @@ import {
 	type ReadingSession,
 } from '~/utils/readingAnalytics';
 import type {
-	CustomAnalyticsEventRequest,
-	WorkVisitRequest,
-} from '#shared/dto/web/workVisit';
+	CustomEventRequest,
+	WorkEventRequest,
+} from '#shared/dto/web/analyticsEvent';
 
 type AnalyticsEventInput =
-	| Omit<WorkVisitRequest, 'visitId'>
-	| Omit<CustomAnalyticsEventRequest, 'eventId'>;
+	| Omit<WorkEventRequest, 'eventId'>
+	| Omit<CustomEventRequest, 'eventId'>;
 
 /** 为每次上报生成事件 ID，便于日后查询时识别同一条上报。 */
 async function reportAnalyticsEvent(input: AnalyticsEventInput) {
 	if (import.meta.server) return;
 
 	const id = uuidv7();
-	const body =
-		input.kind === 'custom'
-			? { ...input, eventId: id }
-			: { ...input, visitId: id };
+	const body = { ...input, eventId: id };
 	try {
-		await $fetch('/api/web/work/visit', {
+		await $fetch('/api/web/analytics', {
 			method: 'POST',
 			body,
 			keepalive: true,
@@ -38,7 +35,7 @@ async function reportAnalyticsEvent(input: AnalyticsEventInput) {
 /** 详情加载成功且数据匹配当前路由时记录一次访问，刷新或重新进入会另记一次。 */
 export function useWorkDetailAnalytics(
 	getLoadedId: () => number | undefined,
-	getProperties?: () => WorkVisitRequest['properties'],
+	getProperties?: () => WorkEventRequest['properties'],
 ) {
 	const route = useRoute();
 

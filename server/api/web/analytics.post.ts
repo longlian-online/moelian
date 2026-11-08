@@ -1,5 +1,5 @@
-import { AnalyticsEventRequest } from '#shared/dto/web/workVisit';
-import { recordAnalyticsEvent } from '~/server/service/workVisit';
+import { AnalyticsEventRequest } from '#shared/dto/web/analyticsEvent';
+import { recordAnalyticsEvent } from '~/server/service/analyticsEvent';
 
 export default defineWrappedResponseHandler(async (event) => {
 	const receivedAt = new Date();
