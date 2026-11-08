@@ -77,14 +77,10 @@ export default defineNuxtConfig({
 			appName: 'moelian',
 			umamiWebsiteId: '',
 			siteUrl:
-				process.env.NUXT_PUBLIC_SITE_URL ||
-				'https://moelian.neo.longlian.online',
-			logoUrl:
-				'https://storage.moelian.longlian.online/Public/logo.png',
-			defaultAvatar:
-				'https://storage.moelian.longlian.online/Default/Avatar',
-			defaultCover:
-				'https://storage.moelian.longlian.online/Default/Cover',
+				process.env.NUXT_PUBLIC_SITE_URL || 'https://moelian.longlian.online',
+			logoUrl: 'https://storage.moelian.longlian.online/Public/logo.png',
+			defaultAvatar: 'https://storage.moelian.longlian.online/Default/Avatar',
+			defaultCover: 'https://storage.moelian.longlian.online/Default/Cover',
 		},
 		storage: {
 			cos: {
