@@ -116,15 +116,15 @@ onBeforeUnmount(() => motion?.cancel());
 								:class="{
 									'bookmark-image-hidden': artworkPending || artworkFailed,
 								}"
+								:src="artworkSrc"
+								alt=""
+								width="600"
+								height="600"
 								@load="artworkPending = false"
 								@error="
 									artworkPending = false;
 									artworkFailed = true;
 								"
-								:src="artworkSrc"
-								alt=""
-								width="600"
-								height="600"
 							/>
 						</span>
 					</span>

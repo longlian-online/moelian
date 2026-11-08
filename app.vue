@@ -1,7 +1,25 @@
 <script setup lang="ts">
+import { useSiteStayAnalytics } from '~/composables/useAnalytics';
+
+useSiteStayAnalytics();
 const route = useRoute();
 const requestUrl = useRequestURL();
 const config = useRuntimeConfig();
+
+const umamiWebsiteId = config.public.umamiWebsiteId.trim();
+
+if (umamiWebsiteId) {
+	useHead({
+		script: [
+			{
+				key: 'umami',
+				defer: true,
+				src: 'https://umami.longlian.online/script.js',
+				'data-website-id': umamiWebsiteId,
+			},
+		],
+	});
+}
 
 const siteOrigin = computed(() => {
 	const configuredUrl = config.public.siteUrl?.trim();

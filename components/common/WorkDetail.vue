@@ -132,7 +132,7 @@
 									variant="text"
 									size="small"
 									class="share-btn"
-									@click="showShareDialog = true"
+									@click="openWorkShare"
 								>
 									分享
 								</v-btn>
@@ -335,6 +335,7 @@
 
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
+import { trackWorkShare, useWorkDetailAnalytics } from '~/composables/useAnalytics';
 import type { WorkDetailRes, WorkListRes } from '~/shared/dto/web/work';
 import type { ReadingProgress } from '~/shared/types/reading-progress';
 import dayjs from 'dayjs';
@@ -407,12 +408,23 @@ const { data, pending, status, error, refresh } = await useFetch<
 const workDetail = computed(() =>
 	data.value?.code === 0 ? data.value.data : undefined,
 );
+function openWorkShare() {
+	const work = workDetail.value;
+	if (!work) return;
+
+	showShareDialog.value = true;
+	trackWorkShare(work.id);
+}
+
 const responseStatus = computed(() =>
 	getWorkDetailStatus(
 		data.value,
 		error.value,
 		pending.value || status.value === 'idle',
 	),
+);
+useWorkDetailAnalytics(() =>
+	responseStatus.value === 200 ? workDetail.value?.id : undefined,
 );
 const requestEvent = useRequestEvent();
 if (import.meta.server && requestEvent) {

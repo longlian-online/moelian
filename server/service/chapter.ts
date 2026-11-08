@@ -20,7 +20,6 @@ import { ContentType, ResourceType } from '../lib/prisma';
 import { getDirAllObjectURLMap, getDirAllObjectURLs } from './cos';
 import { getResourceById, getResourceByKey } from '../repository/resource';
 import type { WorkContentRes } from '~/shared/dto/web/work';
-import { assign, objectify } from 'radash';
 
 export type ListForAdminInput = dao.ListForAdminInput;
 export const listForAdmin = async (params: ListForAdminInput) => {
@@ -220,6 +219,7 @@ export const getContentByID = async (id: Chapter['id'], baseURL: string) => {
 	}
 
 	let res: WorkContentRes = {
+		chapterId: chapter.id,
 		type: 'Manga',
 		work: {
 			id: chapter.Work.id,
@@ -231,24 +231,22 @@ export const getContentByID = async (id: Chapter['id'], baseURL: string) => {
 	switch (chapter.content_type) {
 		case 'Manga': {
 			res = {
+				...res,
 				type: ResourceType.Manga,
 				manga: {
 					urls: await getMangaContent(chapter.product_id),
 				},
-				work: res.work,
-				chapters: [],
 			};
 			break;
 		}
 		case 'Novel': {
 			const content = await getNovelContent(chapter, baseURL);
 			res = {
+				...res,
 				type: ResourceType.Novel,
 				novel: {
 					...content,
 				},
-				work: res.work,
-				chapters: [],
 			};
 		}
 	}

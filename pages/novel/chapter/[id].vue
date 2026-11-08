@@ -6,15 +6,12 @@
 		/>
 		<MobileNovelReader
 			v-else-if="isMobile"
+			v-model:selected-chapter-id="selectedChapterId"
 			:work-title="chapterData?.work?.title"
 			:work-id="chapterData?.work?.id"
-			@open-theme-setting="isChangeTheme = true"
-			@share-work="openWorkShare"
-			v-model:selected-chapter-id="selectedChapterId"
 			:loaded-content="loadedContent"
 			:loading="isLoading"
 			:load-failed="loadFailed"
-			@retry="retryContent"
 			:chapters="chapters"
 			:is-first-chapter="isFirstChapter"
 			:is-last-chapter="isLastChapter"
@@ -23,6 +20,9 @@
 			:current-chapter="currentChapter"
 			:formatted-time="formattedTime"
 			:navigate-to-chapter="navigateToChapter"
+			@open-theme-setting="isChangeTheme = true"
+			@share-work="openWorkShare"
+			@retry="retryContent"
 			@share-selection="openSharePoster"
 		/>
 
@@ -32,7 +32,6 @@
 			:loaded-content="loadedContent"
 			:loading="isLoading"
 			:load-failed="loadFailed"
-			@retry="retryContent"
 			:chapters="chapters"
 			:is-first-chapter="isFirstChapter"
 			:is-last-chapter="isLastChapter"
@@ -41,6 +40,7 @@
 			:current-chapter="currentChapter"
 			:breadcrumb-items="items"
 			:navigate-to-chapter="navigateToChapter"
+			@retry="retryContent"
 			@open-theme-setting="isChangeTheme = true"
 			@share-selection="openSharePoster"
 		/>
@@ -57,16 +57,21 @@
 
 		<v-dialog v-model="isShareDialog" max-width="560" scrollable>
 			<NovelQuoteShareCard
-				@close="isShareDialog = false"
 				v-if="shareData"
 				ref="quoteShareCardRef"
 				v-bind="shareData"
+				@close="isShareDialog = false"
 			/>
 		</v-dialog>
 	</div>
 </template>
 
 <script setup lang="ts">
+import {
+	trackNovelQuoteShare,
+	trackWorkShare,
+	useChapterAnalytics,
+} from '~/composables/useAnalytics';
 import { formatChapterTitle } from '~/utils/chapterSeo';
 import { getWorkDetailStatus } from '~/utils/workDetailStatus';
 import type { ApiResponse } from '~/shared/types/api';
@@ -80,6 +85,7 @@ import type {
 import { createNovelShareData, type NovelShareData } from '~/utils/novelShare';
 
 definePageMeta({
+	key: (route) => route.path,
 	readerTheme: 'novel',
 	baseNav: true,
 	hideFooter: true,
@@ -113,6 +119,7 @@ let loadingWorkShare = false;
 async function openWorkShare() {
 	const work = chapterData.value?.work;
 	if (!work || loadingWorkShare) return;
+	trackWorkShare(work.id, chapterId.value);
 	loadingWorkShare = true;
 	try {
 		const response = await $fetch<{ code: number; data?: WorkDetailRes }>(
@@ -326,6 +333,18 @@ watch(
 	{ immediate: true },
 );
 
+const { recordProgress } = useChapterAnalytics(() => {
+	const chapter = chapterData.value;
+	if (
+		!chapter ||
+		chapterResponseStatus.value !== 200 ||
+		isLoading.value ||
+		loadFailed.value ||
+		!loadedContent.value.length
+	) return;
+	return { chapterId: chapter.chapterId, workId: chapter.work.id };
+});
+
 async function retryContent() {
 	if (isLoading.value) return;
 	if (urlMap.value) await parseUrlMap(urlMap.value);
@@ -410,8 +429,19 @@ const persistNovelProgress = () => {
 	});
 };
 
+const recordNovelEnd = () => {
+	const lastBlock = document.querySelector<HTMLElement>(
+		`[data-reading-block="${loadedContent.value.length - 1}"]`,
+	);
+	if (lastBlock) {
+		const end = lastBlock.getBoundingClientRect().bottom;
+		recordProgress(end <= window.innerHeight);
+	}
+};
+
 const handleNovelScroll = () => {
 	if (isRestoringProgress.value) return;
+	recordNovelEnd();
 	measureNovelPosition();
 	if (progressSaveTimer) clearTimeout(progressSaveTimer);
 	progressSaveTimer = setTimeout(persistNovelProgress, 400);
@@ -473,6 +503,13 @@ const handleNovelPageHide = () => {
 
 onMounted(() => {
 	window.addEventListener('scroll', handleNovelScroll, { passive: true });
+	watch(
+		() => !isLoading.value && !loadFailed.value && loadedContent.value.length > 0,
+		(ready) => {
+			if (ready && !initialNovelPosition) recordNovelEnd();
+		},
+		{ immediate: true, flush: 'post' },
+	);
 	window.addEventListener('pagehide', handleNovelPageHide);
 });
 
@@ -522,6 +559,7 @@ function openSharePoster(quote: string) {
 		shareUrl: `${window.location.origin}${route.fullPath}`,
 	});
 	isShareDialog.value = true;
+	trackNovelQuoteShare(work.id, chapter.id);
 }
 
 watch(isShareDialog, async (visible) => {

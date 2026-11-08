@@ -44,6 +44,8 @@
 </template>
 
 <script setup lang="ts">
+import { useChapterAnalytics } from '~/composables/useAnalytics';
+import { isMangaChapterEnd } from '~/utils/readingAnalytics';
 import { formatChapterTitle } from '~/utils/chapterSeo';
 import type {
 	WorkContentRes,
@@ -51,6 +53,7 @@ import type {
 } from '~/shared/dto/web/work';
 
 definePageMeta({
+	key: (route) => route.path,
 	hideFooter: true, // 告诉路由隐藏页脚
 	readerTheme: 'manga', //漫画阅读器
 });
@@ -97,7 +100,12 @@ if (data.value && data.value.data) {
 	});
 }
 
-//排序章节
+const { recordProgress } = useChapterAnalytics(() => {
+	const chapter = data.value?.data;
+	if (!chapter || !chapterList.value?.length) return;
+	return { chapterId: chapter.chapterId, workId: chapter.work.id };
+});
+
 const chapters = computed(() => {
 	// 1. 检查列表是否存在或为空
 	if (!rawChapters.value || rawChapters.value.length === 0) {
@@ -212,13 +220,21 @@ const persistPageProgress = () => {
 
 const savePageProgress = (pageIndex: number) => {
 	pendingPageIndex = pageIndex;
+	recordProgress(
+		isMangaChapterEnd(pageIndex, sortedUrls.value.length, pageLayout.value),
+	);
 	if (saveTimer) clearTimeout(saveTimer);
 	saveTimer = setTimeout(persistPageProgress, 400);
 };
 
 const handlePageHide = () => persistPageProgress();
 
-onMounted(() => window.addEventListener('pagehide', handlePageHide));
+onMounted(() => {
+	window.addEventListener('pagehide', handlePageHide);
+	if (isMangaChapterEnd(0, sortedUrls.value.length, pageLayout.value)) {
+		recordProgress(true);
+	}
+});
 onBeforeUnmount(() => {
 	window.removeEventListener('pagehide', handlePageHide);
 	if (saveTimer) clearTimeout(saveTimer);

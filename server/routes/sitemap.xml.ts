@@ -1,7 +1,7 @@
 import { Status } from '_db';
 
 const escapeXml = (value: string) =>
-	value.replace(/[<>&'\"]/g, (character) => {
+	value.replace(/[<>&'"]/g, (character) => {
 		const entities: Record<string, string> = {
 			'<': '&lt;',
 			'>': '&gt;',

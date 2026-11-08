@@ -106,11 +106,10 @@ describe('作品标签匹配', () => {
 		const tagGroup = options.where.AND[0];
 
 		expect(tagGroup.AND).toHaveLength(2);
-		expect(
-			tagGroup.AND.map(
-				(condition: any) => condition.workTags.some.tag.content,
-			),
-		).toEqual(['百合', '校园']);
+		expect(tagGroup.AND).toMatchObject([
+			{ workTags: { some: { tag: { content: '百合' } } } },
+			{ workTags: { some: { tag: { content: '校园' } } } },
+		]);
 	});
 
 	test('PUBLISH 使用 ANY 时匹配任意一个标签', async () => {

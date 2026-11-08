@@ -80,6 +80,7 @@ export type WorkDetailChapterItem = {
  *
  */
 export type WorkContentRes = {
+	chapterId: number;
 	type: ContentType;
 	work: {
 		id: number;
