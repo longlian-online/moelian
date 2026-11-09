@@ -206,10 +206,11 @@ describe('章节服务', () => {
 				biz_no: 'test',
 				title: 'title',
 				content_type: 1,
-				work_biz_no: '',
+				work_biz_no: 'work-biz',
 			});
 
-			await expect(p).rejects.toThrowError();
+			// 死信排查需要看到的是缺失的作品编号，而不是章节编号。
+			await expect(p).rejects.toThrowError('work work-biz not exist');
 		});
 
 		test('标题重复，警告并返回', async () => {

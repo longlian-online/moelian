@@ -115,8 +115,11 @@ export const createChapterFormConsumer = async (
 ) => {
 	// 检查 work 是否存在并获取ID
 	const work = await getWorkByBizNo(data.work_biz_no);
+	// 作品创建消息可能晚于章节消息到达，这里保留抛错以触发重投。
 	if (!work) {
-		throw new Error(`${data.biz_no} not exist!`);
+		throw new Error(
+			`work ${data.work_biz_no} not exist! (chapter ${data.biz_no})`,
+		);
 	}
 
 	try {
