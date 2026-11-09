@@ -6,6 +6,7 @@ import {
 } from '~/server/service/upload';
 import * as repo from '~/server/repository/upload';
 import * as cos from '~/server/service/cos';
+import { RepositoryConflict } from '~/server/types/repository_error';
 vi.mock('~/server/repository/upload');
 vi.mock('~/server/service/cos');
 vi.mock('~/server/lib/winston');
@@ -211,4 +212,57 @@ it('暂存目录删除失败时保留批次待重试，并继续清理其他批�
 	expect(cos.deleteObjectByKey).toHaveBeenCalledWith(next);
 	expect(repo.markBatchCleaned).toHaveBeenCalledTimes(1);
 	expect(repo.markBatchCleaned).toHaveBeenCalledWith('batch-2');
+});
+
+describe('单章刷新与冲突翻译', () => {
+	const twoChapters = (): repo.UploadBatchRecord => {
+		const b = batch();
+		b.chapters.push({
+			...b.chapters[0],
+			id: 2,
+			client_id: 'c2',
+			prefix: 'UploadStaging/batch-1/c2/',
+		});
+		b.chapters[0].prefix = 'UploadStaging/batch-1/c1/';
+		return b;
+	};
+	it('指定章节时只列出并签名该章节', async () => {
+		vi.mocked(repo.getBatch).mockResolvedValue(twoChapters());
+		vi.mocked(cos.listDirectoryObjects).mockResolvedValue([]);
+		vi.mocked(cos.getPresignedUploadUrl).mockReturnValue('signed');
+		const view = await getUploadBatch('batch-1', 1, 'c2');
+		expect(cos.listDirectoryObjects).toHaveBeenCalledWith(
+			'UploadStaging/batch-1/c2/',
+		);
+		expect(cos.getPresignedUploadUrl).toHaveBeenCalledTimes(1);
+		expect(view.chapters.map((c) => c.clientId)).toEqual(['c2']);
+	});
+	it('完整视图一次列出整个暂存目录', async () => {
+		vi.mocked(repo.getBatch).mockResolvedValue(twoChapters());
+		vi.mocked(cos.listDirectoryObjects).mockResolvedValue([]);
+		const view = await getUploadBatch('batch-1', 1);
+		expect(cos.listDirectoryObjects).toHaveBeenCalledTimes(1);
+		expect(cos.listDirectoryObjects).toHaveBeenCalledWith(
+			'UploadStaging/batch-1/',
+		);
+		expect(view.chapters).toHaveLength(2);
+	});
+	it('指定不存在的章节时拒绝且不签发地址', async () => {
+		await expect(getUploadBatch('batch-1', 1, 'missing')).rejects.toThrow();
+		expect(cos.getPresignedUploadUrl).not.toHaveBeenCalled();
+	});
+	it('仓储冲突原因翻译成面向用户的业务异常', async () => {
+		vi.mocked(cos.listDirectoryObjects).mockResolvedValue([
+			{ key: 'ExtractManga/batch-1/c1/000001.webp', size: 123 },
+		]);
+		vi.mocked(repo.completeChapter).mockRejectedValue(
+			new RepositoryConflict('CONTENT_CHANGED'),
+		);
+		await expect(
+			completeUploadChapter('batch-1', 'c1', 1),
+		).rejects.toMatchObject({
+			code: 40012,
+			message: '章节内容已变更，请重新创建上传批次',
+		});
+	});
 });

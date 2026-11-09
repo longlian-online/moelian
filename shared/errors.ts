@@ -60,6 +60,10 @@ export const ErrorMap = {
 		code: 40011,
 		message: '标签不存在',
 	},
+	CHAPTER_UPLOADING: {
+		code: 40012,
+		message: '章节正在上传中',
+	},
 } as const satisfies Record<string, BusinessErrorDefinition>;
 
 export type KeyOfErrorMap = keyof typeof ErrorMap;

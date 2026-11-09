@@ -647,3 +647,67 @@ it('漫画按章节文件夹自然排序，深层图片归入对应章节', asyn
 		['合集/10/1.png'],
 	]);
 });
+
+it('签名按签发时间判断过期，而不是按文件开始上传时间', async () => {
+	const importer = setup();
+	importer.prepared.value = true;
+	importer.chapters.value = [
+		{
+			clientId: 'c',
+			title: '一',
+			sourceName: '',
+			sourceHash: '',
+			files: [
+				{
+					sourceName: '1.png',
+					sourceHash: 'h',
+					hash: 'h',
+					blob: new Blob(['a'], { type: 'image/webp' }),
+				},
+			],
+		},
+	];
+	let now = 1_000_000;
+	const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+	const view = (url: string) => ({
+		code: 0,
+		data: {
+			id: 'batch',
+			status: 'Pending',
+			chapters: [
+				{
+					clientId: 'c',
+					title: '一',
+					chapterId: null,
+					files: [{ name: '000001.webp', size: 1, uploaded: false, url }],
+				},
+			],
+		},
+	});
+	const api = vi.fn(async (path: string, _options?: unknown) => {
+		if (path === '/api/admin/upload-batches')
+			return { code: 0, data: { id: 'batch' } };
+		if (path.endsWith('/complete')) return { code: 0, data: { chapterId: 1 } };
+		if (path.includes('?chapter=')) return view('https://cos.test/new');
+		// 模拟前面的文件占用了大量时间：签名签发后、本文件开始上传前已过去 61 秒。
+		now += 61_000;
+		return view('https://cos.test/old');
+	});
+	vi.stubGlobal('$fetch', api);
+	const uploaded: string[] = [];
+	vi.mocked(uploadWithProgress)
+		.mockReset()
+		.mockImplementation(async (url) => {
+			uploaded.push(url);
+		});
+	try {
+		await importer.upload();
+	} finally {
+		clock.mockRestore();
+	}
+	expect(uploaded).toEqual(['https://cos.test/new']);
+	expect(api.mock.calls.map(([url]) => url)).toContain(
+		'/api/admin/upload-batches/batch?chapter=c',
+	);
+	expect(importer.chapters.value[0].completed).toBe(true);
+});

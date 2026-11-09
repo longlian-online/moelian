@@ -111,7 +111,6 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
 			work_id: workId,
 			content_type: 'Manga',
 			title: '旧入口',
-			no: 1,
 			biz_no: crypto.randomUUID(),
 		});
 		expect(legacy.no).toBe(3);
@@ -169,7 +168,7 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
 		});
 		await expect(
 			completeChapter(replacing.id, 'c0', ownerId, candidate),
-		).rejects.toThrow('已变更');
+		).rejects.toThrow('CONTENT_CHANGED');
 		expect(
 			(await db.chapter.findUnique({ where: { id: chapterId } }))?.product_id,
 		).toBe(newer.id);
@@ -196,7 +195,7 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
 			),
 		).toEqual(['c1']);
 		await expect(completeChapter(batch.id, 'c1', ownerId, 0)).rejects.toThrow(
-			'过期',
+			'EXPIRED',
 		);
 		expect(await db.chapter.count()).toBe(1);
 	});

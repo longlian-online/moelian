@@ -754,6 +754,9 @@ export function useChapterImport(
 				persist(saved);
 			}
 			const batchId = saved.batchId;
+			// 签名有效期 300 秒；记录签发（请求发出）时间而不是文件开始上传的时间，
+			// 大章节排在后面的文件才能在签名过期前主动换新地址。
+			let signedAt = Date.now();
 			let batch = await api<UploadBatchView>(
 				`/api/admin/upload-batches/${batchId}`,
 				'GET',
@@ -813,11 +816,12 @@ export function useChapterImport(
 						try {
 							let attempt = 0;
 							let target = file;
-							let issuedAt = Date.now();
+							let issuedAt = signedAt;
 							await retryUpload(async () => {
 								if (attempt++ > 0 || Date.now() - issuedAt > 60_000) {
+									const requestedAt = Date.now();
 									const refreshed = await api<UploadBatchView>(
-										`/api/admin/upload-batches/${batchId}`,
+										`/api/admin/upload-batches/${batchId}?chapter=${encodeURIComponent(chapter.clientId)}`,
 										'GET',
 										undefined,
 										signal,
@@ -829,7 +833,7 @@ export function useChapterImport(
 										);
 									if (!found) throw Error('批次文件不匹配');
 									target = found;
-									issuedAt = Date.now();
+									issuedAt = requestedAt;
 								}
 								if (target.uploaded) return;
 								if (!target.url) throw Error('上传地址已失效，请恢复批次');
@@ -888,12 +892,14 @@ export function useChapterImport(
 					chapter.uploadError = messageOf(err);
 				}
 				// Refresh signatures for later chapters so long imports do not use expired URLs.
+				const requestedAt = Date.now();
 				batch = await api<UploadBatchView>(
 					`/api/admin/upload-batches/${batchId}`,
 					'GET',
 					undefined,
 					signal,
 				);
+				signedAt = requestedAt;
 			}
 			if (chapters.value.every((c) => c.completed)) {
 				clearRecovery();

@@ -20,6 +20,11 @@ import type { Chapter, Resource, Work } from '_db';
 import { ContentType, ResourceType } from '~/server/lib/prisma';
 import { Status } from '_db';
 import { uuidv7 } from 'uuidv7';
+import { RepositoryConflict } from '~/server/types/repository_error';
+import {
+	CHAPTER_UPLOADING,
+	TITLE_REPEAT,
+} from '~/server/types/business_exception';
 
 vi.mock('~/server/repository/chapter');
 vi.mock('~/server/repository/work');
@@ -45,9 +50,9 @@ describe('章节服务', () => {
 		});
 
 		test('标题重复，创建失败', async () => {
-			vi.mocked(dao.count).mockResolvedValue(1);
-			vi.mocked(dao.getWorkChapterByTitle).mockResolvedValue({} as Chapter);
-			vi.mocked(dao.create).mockResolvedValue({} as Chapter);
+			vi.mocked(dao.create).mockRejectedValueOnce(
+				new RepositoryConflict('TITLE_REPEAT'),
+			);
 
 			const p = create({
 				biz_no: uuidv7(),
@@ -56,7 +61,26 @@ describe('章节服务', () => {
 				work_id: 1,
 			});
 
-			await expect(p).rejects.toThrowError();
+			await expect(p).rejects.toBeInstanceOf(TITLE_REPEAT);
+		});
+
+		test('标题被上传批次预留时翻译为业务异常', async () => {
+			vi.mocked(dao.create).mockRejectedValueOnce(
+				new RepositoryConflict('UPLOADING'),
+			);
+
+			await expect(
+				create({ title: '上传中', content_type: 'Manga', work_id: 1 }),
+			).rejects.toBeInstanceOf(CHAPTER_UPLOADING);
+		});
+
+		test('非仓储冲突的错误原样抛出', async () => {
+			const error = new Error('db down');
+			vi.mocked(dao.create).mockRejectedValueOnce(error);
+
+			await expect(
+				create({ title: '章节', content_type: 'Manga', work_id: 1 }),
+			).rejects.toBe(error);
 		});
 	});
 
@@ -190,14 +214,54 @@ describe('章节服务', () => {
 
 		test('标题重复，警告并返回', async () => {
 			vi.mocked(workRepo.getWorkByBizNo).mockResolvedValue({ id: 1 } as Work);
-			vi.mocked(dao.count).mockResolvedValue(1);
+			vi.mocked(dao.create).mockRejectedValueOnce(
+				new RepositoryConflict('TITLE_REPEAT'),
+			);
 
-			await createChapterFormConsumer({
-				biz_no: 'test',
-				title: 'title',
-				content_type: 1,
-				work_biz_no: '',
-			});
+			await expect(
+				createChapterFormConsumer({
+					biz_no: 'test',
+					title: 'title',
+					content_type: 1,
+					work_biz_no: '',
+				}),
+			).resolves.toBeUndefined();
+		});
+
+		// 这些都是永久失败：抛出只会让 JetStream 重投后进入死信。
+		test.each(['UPLOADING', 'WORK_NOT_FOUND'])(
+			'%s 冲突直接确认消息，不触发重投',
+			async (reason) => {
+				vi.mocked(workRepo.getWorkByBizNo).mockResolvedValue({
+					id: 1,
+				} as Work);
+				vi.mocked(dao.create).mockRejectedValueOnce(
+					new RepositoryConflict(reason),
+				);
+
+				await expect(
+					createChapterFormConsumer({
+						biz_no: 'test',
+						title: 'title',
+						content_type: 1,
+						work_biz_no: 'work',
+					}),
+				).resolves.toBeUndefined();
+			},
+		);
+
+		test('未知错误继续抛出，交给重投机制', async () => {
+			vi.mocked(workRepo.getWorkByBizNo).mockResolvedValue({ id: 1 } as Work);
+			vi.mocked(dao.create).mockRejectedValueOnce(new Error('db down'));
+
+			await expect(
+				createChapterFormConsumer({
+					biz_no: 'test',
+					title: 'title',
+					content_type: 1,
+					work_biz_no: 'work',
+				}),
+			).rejects.toThrow('db down');
 		});
 	});
 

@@ -29,7 +29,6 @@ it('旧创建入口也跳过上传批次已预留的编号', async () => {
 		title: '新章节',
 		content_type: 'Manga',
 		biz_no: 'b',
-		no: 4,
 	});
 	expect(created).toMatchObject({ no: 9, priority: 90, status: 'Disable' });
 });

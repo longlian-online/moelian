@@ -1,15 +1,24 @@
 import { uuidv7 } from 'uuidv7';
 import type { UploadBatchCreateReq } from '~/shared/dto/admin/upload';
 import { UploadManifestFiles } from '~/shared/dto/admin/upload';
-import {
-	BusinessException,
-	DATA_NOT_EXISTS,
-	TITLE_REPEAT,
-	UNAUTHORIZED_OPERATION,
-} from '~/server/types/business_exception';
+import { RepositoryConflict } from '~/server/types/repository_error';
+
+/** 事务内检测到的冲突原因，由 service 层翻译成业务异常。 */
+export type UploadConflict =
+	| 'WORK_NOT_FOUND'
+	| 'REQUEST_MISMATCH'
+	| 'TITLE_REPEAT'
+	| 'TARGET_NOT_FOUND'
+	| 'RESERVED'
+	| 'NOT_OWNER'
+	| 'ENTRY_NOT_FOUND'
+	| 'EXPIRED'
+	| 'CONTENT_CHANGED'
+	| 'FOREIGN_PRODUCT'
+	| 'CANDIDATE_CLAIMED';
 
 const include = { Chapters: { orderBy: { id: 'asc' as const } } };
-const conflict = (message: string) => new BusinessException(40012, message);
+const conflict = (reason: UploadConflict) => new RepositoryConflict(reason);
 export const getBatch = async (id: string) => {
 	const batch = await useDB().uploadBatch.findUnique({
 		where: { id },
@@ -49,7 +58,7 @@ export const createBatch = async (
 				content_type: data.contentType,
 			},
 		});
-		if (!work) throw new DATA_NOT_EXISTS();
+		if (!work) throw conflict('WORK_NOT_FOUND');
 		const existing = await tx.uploadBatch.findUnique({
 			where: {
 				owner_id_request_id: { owner_id: ownerId, request_id: data.requestId },
@@ -68,31 +77,39 @@ export const createBatch = async (
 						files: c.files,
 					})),
 				) === JSON.stringify(data.chapters);
-			if (!same) throw conflict('同一请求标识对应的上传清单不同');
+			if (!same) throw conflict('REQUEST_MISMATCH');
 			return { id: existing.id };
 		}
 		const titles = data.chapters.map((c) => c.title);
 		const current = await tx.chapter.findMany({
 			where: { work_id: work.id, deleted_at: null, title: { in: titles } },
 		});
+		// 一次取回全部替换目标，校验和预留编号复用同一份结果，缩短作品锁持有时间。
+		const targetIds = data.chapters.flatMap((c) =>
+			c.chapterId ? [c.chapterId] : [],
+		);
+		const targets = new Map(
+			(targetIds.length
+				? await tx.chapter.findMany({
+						where: {
+							id: { in: targetIds },
+							work_id: work.id,
+							content_type: data.contentType,
+							deleted_at: null,
+						},
+					})
+				: []
+			).map((c) => [c.id, c]),
+		);
 		for (const chapter of data.chapters) {
 			if (
 				current.some(
 					(c) => c.title === chapter.title && c.id !== chapter.chapterId,
 				)
 			)
-				throw new TITLE_REPEAT();
-			if (chapter.chapterId) {
-				const target = await tx.chapter.findFirst({
-					where: {
-						id: chapter.chapterId,
-						work_id: work.id,
-						content_type: data.contentType,
-						deleted_at: null,
-					},
-				});
-				if (!target) throw new DATA_NOT_EXISTS();
-			}
+				throw conflict('TITLE_REPEAT');
+			if (chapter.chapterId && !targets.has(chapter.chapterId))
+				throw conflict('TARGET_NOT_FOUND');
 		}
 		const reservations = await tx.uploadBatchChapter.findMany({
 			where: {
@@ -112,7 +129,7 @@ export const createBatch = async (
 						data.chapters.some((d) => d.chapterId === c.target_chapter_id)),
 			)
 		)
-			throw conflict('章节已在另一个上传批次中');
+			throw conflict('RESERVED');
 		const aggregate = await tx.chapter.aggregate({
 			where: { work_id: work.id },
 			_max: { no: true },
@@ -128,25 +145,21 @@ export const createBatch = async (
 				content_type: data.contentType,
 				expires_at: lease(),
 				Chapters: {
-					create: await Promise.all(
-						data.chapters.map(async (chapter) => {
-							const target = chapter.chapterId
-								? await tx.chapter.findUnique({
-										where: { id: chapter.chapterId },
-									})
-								: null;
-							return {
-								client_id: chapter.clientId,
-								title: chapter.title,
-								no: target?.no ?? ++no,
-								target_chapter_id: chapter.chapterId ?? null,
-								original_product_id: target?.product_id ?? null,
-								original_content_id: target?.content_id ?? null,
-								prefix: `UploadStaging/${id}/${chapter.clientId}/`,
-								files: chapter.files,
-							};
-						}),
-					),
+					create: data.chapters.map((chapter) => {
+						const target = chapter.chapterId
+							? targets.get(chapter.chapterId)
+							: undefined;
+						return {
+							client_id: chapter.clientId,
+							title: chapter.title,
+							no: target?.no ?? ++no,
+							target_chapter_id: chapter.chapterId ?? null,
+							original_product_id: target?.product_id ?? null,
+							original_content_id: target?.content_id ?? null,
+							prefix: `UploadStaging/${id}/${chapter.clientId}/`,
+							files: chapter.files,
+						};
+					}),
 				},
 			},
 		});
@@ -161,16 +174,15 @@ export const completeChapter = async (
 ) =>
 	useDB().$transaction(async (tx) => {
 		const before = await tx.uploadBatch.findUnique({ where: { id } });
-		if (!before || before.owner_id !== ownerId)
-			throw new UNAUTHORIZED_OPERATION();
+		if (!before || before.owner_id !== ownerId) throw conflict('NOT_OWNER');
 		await tx.$queryRaw`SELECT id FROM "Work" WHERE id=${before.work_id} FOR UPDATE`;
 		await tx.$queryRaw`SELECT id FROM "UploadBatch" WHERE id=${id} FOR UPDATE`;
 		const batch = await tx.uploadBatch.findUnique({ where: { id }, include });
 		const entry = batch?.Chapters.find((c) => c.client_id === clientId);
-		if (!batch || !entry) throw new DATA_NOT_EXISTS();
+		if (!batch || !entry) throw conflict('ENTRY_NOT_FOUND');
 		if (entry.chapter_id !== null) return entry.chapter_id;
 		if (batch.status !== 'Pending' || batch.expires_at <= new Date())
-			throw conflict('上传批次已过期');
+			throw conflict('EXPIRED');
 		const work = await tx.work.findFirst({
 			where: {
 				id: batch.work_id,
@@ -178,7 +190,7 @@ export const completeChapter = async (
 				content_type: batch.content_type,
 			},
 		});
-		if (!work) throw new DATA_NOT_EXISTS();
+		if (!work) throw conflict('WORK_NOT_FOUND');
 		if (entry.target_chapter_id)
 			await tx.$queryRaw`SELECT id FROM "Chapter" WHERE id=${entry.target_chapter_id} FOR UPDATE`;
 		const target = entry.target_chapter_id
@@ -197,7 +209,7 @@ export const completeChapter = async (
 				target.product_id !== entry.original_product_id ||
 				target.content_id !== entry.original_content_id)
 		)
-			throw conflict('章节内容已变更，请重新创建上传批次');
+			throw conflict('CONTENT_CHANGED');
 		if (
 			!target &&
 			(await tx.chapter.count({
@@ -208,7 +220,7 @@ export const completeChapter = async (
 				},
 			}))
 		)
-			throw new TITLE_REPEAT();
+			throw conflict('TITLE_REPEAT');
 		const files = UploadManifestFiles.parse(entry.files);
 		const candidate = await tx.resource.findFirst({
 			where: { id: candidateId, status: 'Disable', cleanup_claimed_at: null },
@@ -219,13 +231,12 @@ export const completeChapter = async (
 			!candidate.key.startsWith(expectedPrefix) ||
 			candidate.size !== files.reduce((sum, f) => sum + f.size, 0)
 		)
-			throw conflict('上传产物不属于当前批次');
+			throw conflict('FOREIGN_PRODUCT');
 		const activated = await tx.resource.updateMany({
 			where: { id: candidateId, status: 'Disable', cleanup_claimed_at: null },
 			data: { status: 'Enable' },
 		});
-		if (activated.count !== 1)
-			throw conflict('产物已被清理任务接管，请重新确认');
+		if (activated.count !== 1) throw conflict('CANDIDATE_CLAIMED');
 		const product = { id: candidateId };
 		const content = {
 			title: target?.title ?? entry.title,
@@ -312,7 +323,7 @@ export const touchProductCandidate = async (id: number) => {
 		where: { id, status: 'Disable', cleanup_claimed_at: null },
 		data: { updated_at: new Date() },
 	});
-	if (result.count !== 1) throw conflict('产物已被清理任务接管，请重新确认');
+	if (result.count !== 1) throw conflict('CANDIDATE_CLAIMED');
 };
 
 export const cancelBatch = async (
@@ -327,7 +338,7 @@ export const cancelBatch = async (
 				owner_id_request_id: { owner_id: ownerId, request_id: requestId },
 			},
 		});
-		if (batch && batch.work_id !== workId) throw new UNAUTHORIZED_OPERATION();
+		if (batch && batch.work_id !== workId) throw conflict('NOT_OWNER');
 		if (batch?.status === 'Pending')
 			await tx.uploadBatch.update({
 				where: { id: batch.id },

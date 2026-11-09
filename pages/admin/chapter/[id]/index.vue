@@ -99,6 +99,27 @@
 						</div>
 					</template>
 
+					<template #[`item.productReady`]="{ item }">
+						<v-tooltip location="top">
+							<template #activator="{ props: activatorProps }">
+								<span v-bind="activatorProps" class="d-flex align-center">
+									<v-icon
+										:color="item.productReady ? 'success' : 'blue'"
+										class="mr-1"
+										size="small"
+										icon="mdi-information-outline"
+									></v-icon>
+									<span>{{ item.productReady ? '可发布' : '资源准备中' }}</span>
+								</span>
+							</template>
+							<span>{{
+								item.productReady
+									? '资源已就绪，「全部发布」会包含该章节'
+									: '资源未就绪，「全部发布」会跳过该章节；超过 5 分钟仍未就绪请联系开发排查'
+							}}</span>
+						</v-tooltip>
+					</template>
+
 					<template #[`item.actions`]="{ item }">
 						<div class="d-flex justify-center align-center">
 							<EditChapterMetaDialog
@@ -309,6 +330,10 @@ const headers = ref([
 	{
 		title: '状态',
 		value: 'status',
+	},
+	{
+		title: '资源状态',
+		value: 'productReady',
 	},
 	{
 		title: '顺序',

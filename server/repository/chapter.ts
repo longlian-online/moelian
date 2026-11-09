@@ -4,14 +4,22 @@ import { pick } from 'radash';
 import type { PageRequestSchema } from '#shared/dto';
 import type { ResourceType, Work } from '../lib/prisma';
 import dayjs from 'dayjs';
-import { BusinessException, DATA_NOT_EXISTS, TITLE_REPEAT } from '~/server/types/business_exception';
+import { RepositoryConflict } from '~/server/types/repository_error';
 
+/** create 的冲突原因，由 service 层翻译成业务异常。 */
+export type ChapterCreateConflict =
+	| 'WORK_NOT_FOUND'
+	| 'TITLE_REPEAT'
+	| 'UPLOADING';
 export type CreateChapterInput = Pick<
 	Chapter,
-	'content_type' | 'title' | 'no' | 'work_id' | 'biz_no'
+	'content_type' | 'title' | 'work_id' | 'biz_no'
 >;
+// 编号与标题校验必须在作品锁内完成，才能和上传批次的预留互斥。
 export const create = async (data: CreateChapterInput) =>
 	useDB().$transaction(async (tx) => {
+		const conflict = (reason: ChapterCreateConflict) =>
+			new RepositoryConflict(reason);
 		await tx.$queryRaw`SELECT id FROM "Work" WHERE id=${data.work_id} FOR UPDATE`;
 		const work = await tx.work.findFirst({
 			where: {
@@ -20,13 +28,13 @@ export const create = async (data: CreateChapterInput) =>
 				content_type: data.content_type,
 			},
 		});
-		if (!work) throw new DATA_NOT_EXISTS();
+		if (!work) throw conflict('WORK_NOT_FOUND');
 		if (
 			await tx.chapter.count({
 				where: { work_id: data.work_id, title: data.title, deleted_at: null },
 			})
 		)
-			throw new TITLE_REPEAT();
+			throw conflict('TITLE_REPEAT');
 		const reserved = await tx.uploadBatchChapter.findMany({
 			where: {
 				chapter_id: null,
@@ -38,7 +46,7 @@ export const create = async (data: CreateChapterInput) =>
 			},
 		});
 		if (reserved.some((c) => c.title === data.title))
-			throw new BusinessException(40012, '章节正在上传中');
+			throw conflict('UPLOADING');
 		const latest = await tx.chapter.aggregate({
 			where: { work_id: data.work_id },
 			_max: { no: true },

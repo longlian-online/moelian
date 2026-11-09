@@ -20,10 +20,27 @@ import {
 import {
 	BusinessException,
 	DATA_NOT_EXISTS,
+	TITLE_REPEAT,
 	UNAUTHORIZED_OPERATION,
 } from '~/server/types/business_exception';
+import { translateConflict } from '~/server/types/repository_error';
 
 const failure = (message: string) => new BusinessException(40012, message);
+const conflictErrors: Record<repo.UploadConflict, () => Error> = {
+	WORK_NOT_FOUND: () => new DATA_NOT_EXISTS(),
+	REQUEST_MISMATCH: () => failure('同一请求标识对应的上传清单不同'),
+	TITLE_REPEAT: () => new TITLE_REPEAT(),
+	TARGET_NOT_FOUND: () => new DATA_NOT_EXISTS(),
+	RESERVED: () => failure('章节已在另一个上传批次中'),
+	NOT_OWNER: () => new UNAUTHORIZED_OPERATION(),
+	ENTRY_NOT_FOUND: () => new DATA_NOT_EXISTS(),
+	EXPIRED: () => failure('上传批次已过期'),
+	CONTENT_CHANGED: () => failure('章节内容已变更，请重新创建上传批次'),
+	FOREIGN_PRODUCT: () => failure('上传产物不属于当前批次'),
+	CANDIDATE_CLAIMED: () => failure('产物已被清理任务接管，请重新确认'),
+};
+const guarded = <T>(work: Promise<T>) =>
+	translateConflict(work, conflictErrors);
 const ownedBatch = async (id: string, ownerId: number) => {
 	const batch = await repo.getBatch(id);
 	if (!batch) throw new DATA_NOT_EXISTS();
@@ -37,25 +54,39 @@ const ensurePending = (batch: repo.UploadBatchRecord) => {
 export const createUploadBatch = (
 	data: UploadBatchCreateReq,
 	ownerId: number,
-) => repo.createBatch(data, ownerId);
+) => guarded(repo.createBatch(data, ownerId));
 
+/**
+ * 返回批次视图并为未上传文件签发地址。
+ * 传入 clientId 时只返回该章节：上传中刷新签名只需要当前章节，避免每次都列出并签名整个批次。
+ */
 export const getUploadBatch = async (
 	id: string,
 	ownerId: number,
+	clientId?: string,
 ): Promise<UploadBatchView> => {
 	const batch = await ownedBatch(id, ownerId);
+	const entries = clientId
+		? batch.chapters.filter((c) => c.client_id === clientId)
+		: batch.chapters;
+	if (!entries.length) throw new DATA_NOT_EXISTS();
 	if (batch.status === 'Pending') {
 		ensurePending(batch);
 		if (!(await repo.touchBatch(id, ownerId))) throw failure('上传批次已过期');
 	}
 	const chapters = [];
-	const objects =
-		batch.status === 'Pending' &&
-		batch.chapters.some((c) => c.chapter_id === null)
-			? await listDirectoryObjects(`UploadStaging/${batch.id}/`)
+	const pending =
+		batch.status === 'Pending'
+			? entries.filter((c) => c.chapter_id === null)
 			: [];
+	// 完整视图一次分页列出整个暂存目录，比逐章列目录的请求更少；单章视图只列本章目录。
+	const objects = !pending.length
+		? []
+		: await listDirectoryObjects(
+				clientId ? pending[0].prefix : `UploadStaging/${batch.id}/`,
+			);
 	const sizes = new Map(objects.map((o) => [o.key, o.size]));
-	for (const entry of batch.chapters) {
+	for (const entry of entries) {
 		const files = UploadManifestFiles.parse(entry.files).map((file) => {
 			const uploaded =
 				entry.chapter_id !== null ||
@@ -106,14 +137,16 @@ export const completeUploadChapter = async (
 		files,
 		async () => {
 			if (Date.now() - refreshedAt > 60_000) {
-				await repo.touchProductCandidate(candidateId);
+				await guarded(repo.touchProductCandidate(candidateId));
 				refreshedAt = Date.now();
 			}
 		},
 	);
 	await validateProduct(finalPrefix, files, batch.content_type, copied);
 	return {
-		chapterId: await repo.completeChapter(id, clientId, ownerId, candidateId),
+		chapterId: await guarded(
+			repo.completeChapter(id, clientId, ownerId, candidateId),
+		),
 	};
 };
 
@@ -171,4 +204,4 @@ export const cancelUploadBatch = (
 	workId: number,
 	requestId: string,
 	ownerId: number,
-) => repo.cancelBatch(workId, requestId, ownerId);
+) => guarded(repo.cancelBatch(workId, requestId, ownerId));

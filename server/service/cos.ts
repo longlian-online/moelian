@@ -162,18 +162,25 @@ export const promoteDirectoryObjects = async (
 ) => {
 	const config = useRuntimeConfig().storage.cos;
 	let index = 0;
-	// 等待所有在途复制退出后才返回错误，避免清理与剩余复制互相覆盖。
+	let failed = false;
+	// 任一复制失败后其余 worker 不再领取新文件，避免继续向即将废弃的目录复制；
+	// 仍等在途复制退出后才返回错误，避免清理与剩余复制互相覆盖。
 	const results = await Promise.allSettled(
 		Array.from({ length: Math.min(3, files.length) }, async () => {
-			while (index < files.length) {
-				const file = files[index++];
-				await useCOS().putObjectCopy({
-					Bucket: config.bucket,
-					Region: config.region,
-					Key: destination + file.name,
-					CopySource: `${config.bucket}.cos.${config.region}.myqcloud.com/${source + file.name}`,
-				});
-				await onProgress();
+			try {
+				while (!failed && index < files.length) {
+					const file = files[index++];
+					await useCOS().putObjectCopy({
+						Bucket: config.bucket,
+						Region: config.region,
+						Key: destination + file.name,
+						CopySource: `${config.bucket}.cos.${config.region}.myqcloud.com/${source + file.name}`,
+					});
+					await onProgress();
+				}
+			} catch (error) {
+				failed = true;
+				throw error;
 			}
 		}),
 	);
