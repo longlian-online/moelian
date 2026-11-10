@@ -329,17 +329,39 @@ export const chapterUpdate = async (data: {
 	id: number;
 	priority: number;
 	title: string;
-}) => {
-	return await useDB().chapter.update({
-		where: {
-			id: data.id,
-		},
-		data: {
-			priority: data.priority,
-			title: data.title,
-		},
+}) =>
+	useDB().$transaction(async (tx) => {
+		const chapter = await tx.chapter.findUnique({
+			where: { id: data.id, deleted_at: null },
+			select: { work_id: true },
+		});
+		if (!chapter) throw new RepositoryConflict('WORK_NOT_FOUND');
+		await tx.$queryRaw`SELECT id FROM "Work" WHERE id=${chapter.work_id} FOR UPDATE`;
+		const current = await tx.chapter.findFirst({
+			where: { id: data.id, deleted_at: null },
+			select: { title: true },
+		});
+		if (!current) throw new RepositoryConflict('WORK_NOT_FOUND');
+		if (current.title !== data.title) {
+			const reserved = await tx.uploadBatchChapter.findFirst({
+				where: {
+					title: data.title,
+					chapter_id: null,
+					Batch: {
+						work_id: chapter.work_id,
+						status: 'Pending',
+						expires_at: { gt: new Date() },
+					},
+				},
+				select: { id: true },
+			});
+			if (reserved) throw new RepositoryConflict('UPLOADING');
+		}
+		return tx.chapter.update({
+			where: { id: data.id, deleted_at: null },
+			data: { priority: data.priority, title: data.title },
+		});
 	});
-};
 
 export type PublishAllResult = { published: number; skipped: number };
 

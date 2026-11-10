@@ -17,7 +17,10 @@ import {
 	cancelBatch,
 	createProductCandidate,
 } from '~/server/repository/upload';
-import { create as createLegacyChapter } from '~/server/repository/chapter';
+import {
+	chapterUpdate,
+	create as createLegacyChapter,
+} from '~/server/repository/chapter';
 import { UploadBatchCreateReq } from '~/shared/dto/admin/upload';
 
 // 只允许显式配置的独立本机测试库，绝不使用 DATABASE_URL。
@@ -114,6 +117,26 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
 			biz_no: crypto.randomUUID(),
 		});
 		expect(legacy.no).toBe(3);
+	});
+	it('章节改名不能占用上传批次预留的标题，取消后可以改名', async () => {
+		const chapter = await createLegacyChapter({
+			work_id: workId,
+			content_type: 'Manga',
+			title: '旧标题',
+			biz_no: crypto.randomUUID(),
+		});
+		await createBatch(request('rename', ['预留标题']), ownerId);
+		const change = { id: chapter.id, priority: 20, title: '预留标题' };
+		await expect(chapterUpdate(change)).rejects.toMatchObject({
+			reason: 'UPLOADING',
+		});
+		await expect(
+			chapterUpdate({ ...change, title: chapter.title }),
+		).resolves.toMatchObject({ priority: 20 });
+		await cancelBatch(workId, 'rename', ownerId);
+		await expect(chapterUpdate(change)).resolves.toMatchObject({
+			title: '预留标题',
+		});
 	});
 	it('同一章节并发重复确认只创建一个正式资源', async () => {
 		const batch = await createBatch(request('complete', ['一']), ownerId);

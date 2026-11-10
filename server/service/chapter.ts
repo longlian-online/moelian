@@ -366,7 +366,7 @@ export const chapterUpdate = async (data: {
 	priority: number;
 	title: string;
 }) => {
-	return await dao.chapterUpdate(data);
+	return translateConflict(dao.chapterUpdate(data), createConflictErrors);
 };
 
 export const publishAll = async (workId: number) => {
