@@ -3,17 +3,14 @@ defineProps<{ state?: string; progress?: number; error?: string }>();
 </script>
 <template>
 	<div class="d-flex align-center ga-2 mt-1" aria-live="polite">
-		<template v-if="state === 'Uploaded'">
-			<v-progress-linear
-				:model-value="100"
-				color="success"
-				rounded
-				height="4"
-			/>
-			<v-icon color="success" size="20" aria-label="上传完成"
-				>mdi-check-circle</v-icon
-			>
-		</template>
+		<v-chip
+			v-if="state === 'Uploaded'"
+			color="success"
+			variant="tonal"
+			size="x-small"
+			prepend-icon="mdi-check"
+			>上传成功</v-chip
+		>
 		<template v-else-if="state === 'Uploading'">
 			<v-progress-linear
 				:model-value="progress ?? 0"
@@ -33,6 +30,14 @@ defineProps<{ state?: string; progress?: number; error?: string }>();
 				error || '上传失败，请重试'
 			}}</span>
 		</template>
-		<span v-else class="text-caption text-medium-emphasis">待上传</span>
+		<v-chip
+			v-else-if="state === 'Verifying'"
+			color="warning"
+			variant="tonal"
+			size="x-small"
+		>
+			待校验
+		</v-chip>
+		<v-chip v-else color="grey" variant="tonal" size="x-small">待上传</v-chip>
 	</div>
 </template>

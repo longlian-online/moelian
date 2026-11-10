@@ -16,8 +16,10 @@ import {
 	uploadFileName,
 	acceptsUploadFile,
 } from '~/utils/upload/drop';
+import { useConfirm } from '~/composables/useConfirm';
 import { useChapterImport } from '~/composables/useChapterImport';
 const { $tip } = useNuxtApp();
+const { showConfirm } = useConfirm();
 const emit = defineEmits<{ completed: [] }>();
 const props = defineProps<{
 	workId: number;
@@ -341,14 +343,33 @@ async function replaceSelected(event: Event) {
 	if (file && chapter)
 		await importer.replaceSource(chapter, target?.index, file, isManga.value);
 }
+const uploading = ref(false);
+async function showUploadProgress(action: () => Promise<void>) {
+	if (uploading.value || busy.value) return;
+	uploading.value = true;
+	try {
+		await action();
+	} finally {
+		uploading.value = false;
+	}
+}
+function confirmUpload() {
+	showConfirm({
+		title: recovery.value ? '继续上传章节' : '确认上传章节',
+		message: `本次有 ${chapters.value.length} 个章节、${outputCount.value} 个文件，请确认标题和顺序。`,
+		icon: 'mdi-cloud-upload-outline',
+		confirmText: '确认上传',
+		onConfirm: () => void showUploadProgress(importer.upload),
+	});
+}
 function retryFile(chapter: PreparedImportChapter, index: number) {
 	const file = chapter.files[index];
 	if (file?.error) return importer.retryProcessing(file.sourceName);
-	return importer.retryUploadFile(chapter, index);
+	return showUploadProgress(() => importer.retryUploadFile(chapter, index));
 }
 function retryChapter(chapter: PreparedImportChapter) {
 	if (chapter.error) return importer.retryProcessing(chapter.sourceName);
-	return importer.retryUploadFile(chapter);
+	return showUploadProgress(() => importer.retryUploadFile(chapter));
 }
 const expandedChapters = ref<string[]>([]);
 function toggleChapterFiles(id: string) {
@@ -366,6 +387,17 @@ function chapterStatus(chapter: PreparedImportChapter) {
 }
 watch(error, (message) => {
 	if (message) $tip(message, { color: 'error', icon: 'mdi-alert-circle' });
+});
+watch(recovery, (saved) => {
+	if (saved && !busy.value && !chapters.value.length) {
+		$tip(
+			'有未完成的上传批次。重新选择原文件即可继续，已上传的文件会自动跳过。',
+			{
+				color: 'warning',
+				icon: 'mdi-information-outline',
+			},
+		);
+	}
 });
 let lastResult = '';
 watch(
@@ -439,19 +471,15 @@ watch(
 				</p>
 			</div>
 		</div>
-		<v-alert v-if="recovery" type="warning" variant="tonal" class="mb-4">
-			已保存{{
-				recovery.batchId ? '上传批次' : '待确认批次'
-			}}。重新选择原文件并处理后可继续；已成功文件会自动跳过。恢复期间标题与顺序保持原确认结果。
-			<v-btn
-				class="ml-2"
-				size="small"
-				variant="text"
-				:disabled="busy"
-				@click="discard"
-				>放弃恢复</v-btn
-			>
-		</v-alert>
+		<v-btn
+			v-if="recovery"
+			class="mb-4"
+			size="small"
+			variant="outlined"
+			:disabled="busy"
+			@click="discard"
+			>放弃恢复</v-btn
+		>
 		<v-card
 			variant="tonal"
 			:color="dragging ? 'primary' : undefined"
@@ -561,69 +589,71 @@ watch(
 				>支持拖拽文件或文件夹上传，拖动列表行可调整顺序。</v-card-subtitle
 			>
 			<v-card-text>
-				<v-expansion-panels v-if="isManga" v-model="expandedMangaChapters" multiple>
+				<v-expansion-panels
+					v-if="isManga"
+					v-model="expandedMangaChapters"
+					multiple
+				>
 					<v-expansion-panel
 						v-for="chapter in chapters"
 						:key="chapter.clientId"
 						:value="chapter.clientId"
 					>
-						<v-expansion-panel-title>
-							<div class="d-flex flex-wrap align-center ga-2">
-								<span class="text-subtitle-2">
-									{{
-										chapter.title.trim() || chapter.sourceName || '未命名章节'
-									}}
-								</span>
-								<span
-									v-if="compressionByChapter[chapter.clientId]"
-									class="d-inline-flex align-center ga-1 text-caption"
-								>
-									<span class="text-error" title="原始大小">
-										{{
-											megabytes(compressionByChapter[chapter.clientId].before)
-										}}
-									</span>
-									<v-icon icon="mdi-arrow-right" size="small" />
-									<span class="text-blue" title="上传大小">
-										{{
-											megabytes(compressionByChapter[chapter.clientId].after)
-										}}
-									</span>
-									<span
-										class="d-inline-flex align-center text-success ml-1"
-										title="压缩后减少"
-									>
-										<v-icon icon="mdi-arrow-bottom-right" size="small" />
-										<span class="d-sr-only">减少</span>
-										{{
-											reduction(
-												compressionByChapter[chapter.clientId].before,
-												compressionByChapter[chapter.clientId].after,
-											)
-										}}%
-									</span>
-								</span>
-								<span
-									v-if="
-										chapter.uploadError ||
-										chapter.files.some((file) => file.error)
-									"
-									class="text-error text-caption"
-								>
-									有失败项
-								</span>
-							</div>
-						</v-expansion-panel-title>
-						<v-expansion-panel-text>
+						<div class="d-flex flex-column align-stretch ga-1 px-6 py-3">
 							<v-text-field
 								v-model="chapter.title"
 								label="章节标题"
+								class="chapter-title-input"
+								variant="outlined"
+								hide-details
+								density="compact"
 								maxlength="128"
-								counter
 								:disabled="
 									busy || locked || chapter.completed || !!targetChapter
 								"
 							/>
+							<v-expansion-panel-title class="chapter-subtitle px-0 py-1">
+								<div class="d-flex flex-column align-start ga-1">
+									<span
+										v-if="compressionByChapter[chapter.clientId]"
+										class="d-inline-flex align-center ga-2 text-caption text-medium-emphasis"
+										:title="`原始大小 ${megabytes(compressionByChapter[chapter.clientId].before)}`"
+									>
+										{{
+											megabytes(compressionByChapter[chapter.clientId].after)
+										}}
+										<v-chip
+											v-if="
+												compressionByChapter[chapter.clientId].after <
+												compressionByChapter[chapter.clientId].before
+											"
+											color="success"
+											variant="tonal"
+											size="x-small"
+											prepend-icon="mdi-arrow-bottom-right"
+										>
+											<span class="d-sr-only">减少</span>
+											{{
+												reduction(
+													compressionByChapter[chapter.clientId].before,
+													compressionByChapter[chapter.clientId].after,
+												)
+											}}%
+										</v-chip>
+									</span>
+									<span
+										v-if="
+											chapter.uploadError ||
+											chapter.files.some((file) => file.error)
+										"
+										class="text-error text-caption"
+									>
+										有失败项
+									</span>
+								</div>
+							</v-expansion-panel-title>
+						</div>
+						<v-expansion-panel-text>
 							<p v-if="chapter.uploadError" class="text-error text-body-2 mb-3">
 								{{ chapter.uploadError }}
 							</p>
@@ -1080,8 +1110,7 @@ watch(
 			<v-divider />
 			<v-card-actions class="upload-footer pa-4 ga-3">
 				<p class="text-body-2 text-medium-emphasis">
-					{{ chapters.length }} 个章节 · {{ outputCount }} 个输出文件 · 已上传
-					{{ uploadedCount }} 个 · 已确认 {{ completedCount }} 个章节
+					{{ chapters.length }} 个章节 · {{ outputCount }} 个输出文件
 				</p>
 				<v-spacer />
 				<v-btn
@@ -1089,7 +1118,7 @@ watch(
 					variant="flat"
 					size="large"
 					:disabled="busy || !canUpload || completedCount === chapters.length"
-					@click="importer.upload"
+					@click="confirmUpload"
 					>{{
 						recovery
 							? '重试上传 / 继续确认'
@@ -1103,6 +1132,41 @@ watch(
 				>只有全部文件通过服务端校验，章节才可发布。关闭或刷新页面后，需要重新选择原文件恢复。单章节最多1000个输出文件。</v-card-text
 			>
 		</v-card>
+		<UploadProgressOverlay
+			:model-value="uploading && busy"
+			:progress="
+				outputCount ? Math.floor((uploadedCount / outputCount) * 100) : 0
+			"
+			:message="phase"
+			speed=""
+			@cancel="importer.cancel"
+		>
+			<v-list
+				class="w-100 mt-3 overflow-y-auto bg-transparent text-white"
+				max-height="40dvh"
+				rounded
+			>
+				<v-list-item
+					v-for="chapter in chapters"
+					:key="chapter.clientId"
+					:title="chapter.title"
+				>
+					<UploadFileStatus
+						:state="
+							chapter.completed
+								? 'Uploaded'
+								: chapter.uploadError
+									? 'Failed'
+									: chapterStatus(chapter).state === 'Uploaded'
+										? 'Verifying'
+										: chapterStatus(chapter).state
+						"
+						:progress="chapterStatus(chapter).progress"
+						:error="chapter.uploadError"
+					/>
+				</v-list-item>
+			</v-list>
+		</UploadProgressOverlay>
 		<v-dialog
 			:model-value="preview !== null"
 			max-width="1200"
@@ -1214,6 +1278,15 @@ watch(
 	</section>
 </template>
 <style scoped>
+.chapter-title-input {
+	width: 100%;
+	max-width: 20rem;
+}
+
+.chapter-subtitle {
+	min-height: 28px;
+}
+
 .upload-row--error {
 	background: rgba(var(--v-theme-error), 0.12);
 }
