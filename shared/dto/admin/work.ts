@@ -77,9 +77,6 @@ export const WorkUpdateTagsReq = z.object({
 	tag_ids: z
 		.array(z.coerce.number().positive('标签ID必须为正整数'))
 });
-export const WorkAppendTagsReq = z.strictObject({
-	tag_ids: z.array(z.number().int().positive()).min(1),
-});
 export type WorkCreateReq = z.infer<typeof WorkCreateReq>;
 export type WorkPutReq = z.infer<typeof WorkPutReq>;
 export type WorkCoverPatchReq = z.infer<typeof WorkCoverPatchReq>;

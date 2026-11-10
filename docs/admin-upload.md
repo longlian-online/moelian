@@ -56,5 +56,3 @@ pnpm build
 ```bash
 UPLOAD_TEST_DATABASE_URL=postgresql://测试用户@127.0.0.1:测试端口/moelian_upload_test pnpm vitest run tests/integration/upload-batches.spec.ts
 ```
-
-CLI 用法见 [admin-upload-cli.md](./admin-upload-cli.md)。

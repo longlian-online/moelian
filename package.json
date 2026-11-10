@@ -16,8 +16,7 @@
 		"preview": "nuxt preview",
 		"test": "vitest run",
 		"dev-generate": "prisma generate",
-		"static-check": "vue-tsc --noEmit",
-		"cli": "node scripts/moelian-cli/index.mjs"
+		"static-check": "vue-tsc --noEmit"
 	},
 	"dependencies": {
 		"@mdi/font": "^7.4.47",
@@ -27,7 +26,6 @@
 		"@pinia/nuxt": "^0.11.1",
 		"@prisma/client": "^6.14.0",
 		"@types/bcrypt": "^5.0.2",
-		"@types/jszip": "^3.4.1",
 		"@vitest/ui": "^3.2.4",
 		"axios": "^1.12.2",
 		"bcrypt": "^6.0.0",
@@ -35,7 +33,6 @@
 		"dayjs": "^1.11.18",
 		"eslint": "^9.31.0",
 		"fast-xml-parser": "^5.2.5",
-		"jszip": "^3.10.1",
 		"mammoth": "^1.11.0",
 		"nuxt": "^4.1.1",
 		"nuxt-auth-utils": "^0.5.20",
@@ -44,7 +41,6 @@
 		"pinia": "^3.0.3",
 		"qrcode": "^1.5.4",
 		"radash": "^12.1.1",
-		"sharp": "^0.34.5",
 		"uuidv7": "^1.0.2",
 		"vue": "^3.5.17",
 		"vue-advanced-cropper": "2.8.9",

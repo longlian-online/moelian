@@ -320,11 +320,7 @@ export function useChapterImport(
 						progress.value = data.done;
 						total.value = data.total;
 					} else if (data.type === 'manga-item') {
-						const group =
-							chapterBySource.get(data.file.sourceName) ??
-							chapterBySource.get(
-								data.file.sourceName.split(/(?<=\.zip)\//i)[0],
-							);
+						const group = chapterBySource.get(data.file.sourceName);
 						output.value
 							.find((chapter) => chapter.sourceName === group)
 							?.files.push(data.file);

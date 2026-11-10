@@ -1,4 +1,3 @@
-import JSZip from 'jszip';
 import mammoth from 'mammoth';
 import type {
 	ImportSource,
@@ -18,28 +17,13 @@ const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 
 async function manga(sources: ImportSource[], originalSources: string[] = []) {
 	const originals = new Set(originalSources);
-	const images: Array<{ name: string; read: () => Promise<Blob> }> = [];
-	for (const source of sources) {
-		if (/\.zip$/i.test(source.name)) {
-			const zip = await JSZip.loadAsync(source.file);
-			const entries = Object.values(zip.files).filter(
-				(entry) =>
-					!entry.dir &&
-					!entry.name.startsWith('__MACOSX/') &&
-					isMangaImage(entry.name),
-			);
-			for (const entry of entries)
-				images.push({
-					name: `${source.name}/${entry.name}`,
-					read: () => entry.async('blob'),
-				});
-		} else if (isMangaImage(source.name))
-			images.push({ name: source.name, read: async () => source.file });
-		else throw Error(`不支持的漫画文件：${source.name}，请选择 ZIP 或图片`);
+	for (const { name } of sources) {
+		if (!isMangaImage(name))
+			throw Error(`不支持的漫画文件：${name}，请选择图片`);
 	}
+	const images = [...sources].sort((a, b) => naturalFileOrder(a.name, b.name));
 	if (!images.length) throw Error('没有找到支持的图片');
 	if (images.length > 1000) throw Error('单次最多处理1000张图片，请拆分章节');
-	images.sort((a, b) => naturalFileOrder(a.name, b.name));
 	if (new Set(images.map((image) => image.name)).size !== images.length)
 		throw Error('存在重名图片，请检查文件');
 	let totalBytes = 0;
@@ -54,10 +38,10 @@ async function manga(sources: ImportSource[], originalSources: string[] = []) {
 			total: images.length,
 		});
 		try {
-			source = await image.read();
+			source = image.file;
 			totalBytes += source.size;
 			if (totalBytes > MAX_TOTAL_BYTES)
-				throw Error('解压后的图片总大小超过1GB，请拆分章节');
+				throw Error('图片总大小超过1GB，请拆分章节');
 			const sourceHash = await digestBlob(source);
 			if (originals.has(image.name)) {
 				if (source.size > 50 * 1024 * 1024)
@@ -123,7 +107,7 @@ async function manga(sources: ImportSource[], originalSources: string[] = []) {
 				},
 			});
 			if (totalBytes > MAX_TOTAL_BYTES)
-				throw Error('解压后总大小超过1GB，已停止处理，请拆分章节');
+				throw Error('图片总大小超过1GB，已停止处理，请拆分章节');
 		} finally {
 			bitmap?.close();
 		}

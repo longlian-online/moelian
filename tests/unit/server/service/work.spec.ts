@@ -4,14 +4,11 @@ import {
 	updateByID,
 	listForWeb,
 	detailForWeb,
-	updateWorkTags,
 } from '~/server/service/work';
 import * as dao from '~/server/repository/work';
-import * as tagDao from '~/server/repository/tag';
 import type { Work } from '_db';
 
 vi.mock('~/server/repository/work');
-vi.mock('~/server/repository/tag');
 vi.mock('~/server/repository/chapter');
 
 describe('作品', () => {
@@ -170,18 +167,4 @@ describe('前台作品详情最新章节', () => {
 			expect(result.chapters).toEqual(hasPublished ? [published] : []);
 		},
 	);
-});
-
-test('追加作品标签时保留已有绑定', async () => {
-	vi.mocked(dao.getWorkByID).mockResolvedValue(
-		{} as Awaited<ReturnType<typeof dao.getWorkByID>>,
-	);
-	vi.mocked(tagDao.countValidTagsByIds).mockResolvedValue(2);
-	vi.mocked(dao.batchBindWorkTags).mockResolvedValue({ count: 1 });
-
-	await expect(updateWorkTags(9, [2, 5], 'append')).resolves.toEqual({
-		count: 1,
-	});
-	expect(dao.batchBindWorkTags).toHaveBeenCalledWith(9, [2, 5]);
-	expect(dao.clearWorkTags).not.toHaveBeenCalled();
 });

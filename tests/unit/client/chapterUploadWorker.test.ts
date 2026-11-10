@@ -4,7 +4,6 @@ import type {
 	WorkerResponse,
 } from '~/shared/types/upload-worker';
 
-vi.mock('jszip', () => ({ default: {} }));
 vi.mock('mammoth', () => ({ default: {} }));
 
 afterEach(() => vi.unstubAllGlobals());
