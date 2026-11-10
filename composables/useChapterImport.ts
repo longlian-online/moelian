@@ -61,6 +61,7 @@ interface FileStatus {
 const messageOf = (error: unknown) =>
 	error instanceof Error ? error.message : '操作失败，请重试';
 
+/** 管理章节预处理、COS 直传、确认与断点恢复。 */
 export function useChapterImport(
 	workId: number,
 	contentType: ImportContentType,
@@ -133,6 +134,7 @@ export function useChapterImport(
 			}
 		}
 	});
+	/** 停止本地任务并使旧回调失效，保留服务端批次供继续上传。 */
 	function cancel() {
 		operation++;
 		worker?.terminate();
@@ -150,6 +152,7 @@ export function useChapterImport(
 		disposed = true;
 		cancel();
 	});
+	/** 放弃恢复时先取消服务端批次，释放未确认章节的标题预留。 */
 	async function discard() {
 		cancel();
 		const saved = recovery.value;
@@ -191,6 +194,7 @@ export function useChapterImport(
 			throw Error(response.message || '请求失败');
 		return response.data;
 	}
+	/** 用重新选择的文件重建已确认的清单，沿用原章节标题和页序。 */
 	function restoreOrder() {
 		const saved = recovery.value;
 		if (!saved) return;
@@ -434,6 +438,7 @@ export function useChapterImport(
 		await finished;
 		if (preserveList) return output.value;
 	}
+	/** 只重跑失败项，按原位置合并结果以保留手动页序。 */
 	async function retryProcessing(sourceName?: string) {
 		if (busy.value) return;
 		const input = sources.value;
@@ -513,6 +518,7 @@ export function useChapterImport(
 		}
 		busy.value = false;
 	}
+	/** 替换失败项时重建未完成清单，已确认章节保留原结果。 */
 	async function replaceSource(
 		chapter: PreparedImportChapter,
 		index: number | undefined,
@@ -680,6 +686,7 @@ export function useChapterImport(
 			chapter.files[index],
 		];
 	}
+	/** 按章传输清单文件，传输完整后请求服务端确认。 */
 	async function runUpload(selection?: {
 		chapterId: string;
 		fileName?: string;

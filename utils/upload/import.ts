@@ -47,6 +47,7 @@ export function validateImportChapters(
 			throw Error('章节文件名重复');
 	}
 }
+/** 核对恢复文件的名称、大小和指纹，避免续传混入不同版本。 */
 export function matchResumeFiles(
 	expected: Array<{ name: string; size: number; hash: string }>,
 	actual: Array<{ name: string; size: number; hash: string }>,

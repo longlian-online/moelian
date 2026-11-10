@@ -69,6 +69,7 @@ export const useAdminWorkStore = defineStore('admin', () => {
 	};
 
 	//重置所有状态
+	/** 替换整个查询表单，让分页和所有筛选项一起重置。 */
 	function resetSearch() {
 		searchForm.value = {
 			page: 1,

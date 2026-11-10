@@ -45,6 +45,7 @@ export const touchBatch = async (id: string, ownerId: number) => {
 	return result.count === 1;
 };
 
+/** 在作品锁内预留章节标题和编号，同一请求 ID 可幂等重试。 */
 export const createBatch = async (
 	data: UploadBatchCreateReq,
 	ownerId: number,
@@ -166,6 +167,7 @@ export const createBatch = async (
 		return { id };
 	});
 
+/** 原子启用正式产物并创建或替换章节。 */
 export const completeChapter = async (
 	id: string,
 	clientId: string,
@@ -281,6 +283,7 @@ export const completeChapter = async (
 		return chapter.id;
 	});
 
+/** 标记超时批次，并找出已度过旧签名缓冲期的暂存目录。 */
 export const expireBatches = async () => {
 	await useDB().uploadBatch.updateMany({
 		where: { status: 'Pending', expires_at: { lt: new Date() } },

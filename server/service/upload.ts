@@ -109,6 +109,7 @@ export const getUploadBatch = async (
 	}
 	return { id: batch.id, status: batch.status, chapters };
 };
+/** 复核暂存清单，在 COS 内复制到独立正式目录，再提交章节。 */
 export const completeUploadChapter = async (
 	id: string,
 	clientId: string,
@@ -184,6 +185,7 @@ async function validateProduct(
 	}
 }
 
+/** 按批次回收暂存目录，失败的批次保留给下一次任务。 */
 export const cleanExpiredUploads = async () => {
 	const batches = await repo.expireBatches();
 	for (const batch of batches) {

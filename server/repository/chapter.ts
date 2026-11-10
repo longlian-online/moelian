@@ -325,6 +325,7 @@ export const contentExtractCompleted = async (
 	});
 };
 
+/** 更新章节标题和排序，并保护待确认上传批次的标题预留。 */
 export const chapterUpdate = async (data: {
 	id: number;
 	priority: number;
@@ -336,12 +337,15 @@ export const chapterUpdate = async (data: {
 			select: { work_id: true },
 		});
 		if (!chapter) throw new RepositoryConflict('WORK_NOT_FOUND');
+		// 与上传批次创建共用作品锁，避免标题检查与写入之间出现新的预留。
 		await tx.$queryRaw`SELECT id FROM "Work" WHERE id=${chapter.work_id} FOR UPDATE`;
+		// 等锁期间章节可能已改名或删除，以加锁后的状态判断本次是否改名。
 		const current = await tx.chapter.findFirst({
 			where: { id: data.id, deleted_at: null },
 			select: { title: true },
 		});
 		if (!current) throw new RepositoryConflict('WORK_NOT_FOUND');
+		// 仅调整排序时，允许已有章节保留它在替换批次中预留的标题。
 		if (current.title !== data.title) {
 			const reserved = await tx.uploadBatchChapter.findFirst({
 				where: {
@@ -365,6 +369,7 @@ export const chapterUpdate = async (data: {
 
 export type PublishAllResult = { published: number; skipped: number };
 
+/** 发布当前作品中已有可读内容的待发布章节，兼容旧小说正文资源。 */
 export const publishAllReady = async (
 	workId: Work['id'],
 ): Promise<PublishAllResult | null> => {

@@ -15,6 +15,7 @@ const messageOf = (error: unknown) =>
 	error instanceof Error ? error.message : '文件处理失败';
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 
+/** 顺序处理漫画图片以限制解码内存，逐张返回最终上传文件。 */
 async function manga(sources: ImportSource[], originalSources: string[] = []) {
 	const originals = new Set(originalSources);
 	for (const { name } of sources) {
@@ -113,6 +114,7 @@ async function manga(sources: ImportSource[], originalSources: string[] = []) {
 		}
 	}
 }
+/** 提取 DOCX 正文与原格式插图，用占位符保持插图位置。 */
 async function novel(sources: ImportSource[]) {
 	if (sources.length > 100) throw Error('单次最多100个DOCX章节');
 	for (let i = 0; i < sources.length; i++) {

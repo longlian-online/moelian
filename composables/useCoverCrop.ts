@@ -16,6 +16,7 @@ export function useCoverCrop() {
 		coverFile.value = null;
 		release();
 	}
+	/** 将确认结果同步到文件选择框，监听器会跳过这份已裁剪文件。 */
 	function confirmCrop(file: File) {
 		coverFile.value = file;
 		selectedCoverFile.value = file;

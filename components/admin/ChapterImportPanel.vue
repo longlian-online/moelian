@@ -313,6 +313,7 @@ function removeImage(chapter: PreparedImportChapter, index: number) {
 		removeChapter(chapters.value.indexOf(chapter));
 	}
 }
+/** 使用最终文件名定位上传进度，预处理错误直接显示在对应文件行。 */
 function fileState(chapter: PreparedImportChapter, index: number) {
 	if (chapter.files[index]?.error)
 		return {
@@ -344,6 +345,7 @@ async function replaceSelected(event: Event) {
 		await importer.replaceSource(chapter, target?.index, file, isManga.value);
 }
 const uploading = ref(false);
+/** 上传和补传共用进度弹窗，预处理进度在页面内显示。 */
 async function showUploadProgress(action: () => Promise<void>) {
 	if (uploading.value || busy.value) return;
 	uploading.value = true;
