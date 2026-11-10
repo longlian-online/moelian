@@ -11,31 +11,11 @@
 			v-model="cropDialogOpen"
 			:src="cropSourceUrl || ''"
 			:file-name="selectedCoverFile?.name || 'tag-cover'"
-			:mime-type="selectedCoverFile?.type || 'image/jpeg'"
+			title="裁剪标签封面"
 			@confirm="handleCropConfirm"
 			@cancel="handleCropCancel"
 		/>
-		<v-dialog v-model="imagePreviewDialog" max-width="960">
-			<v-card class="overflow-hidden" rounded="xl">
-				<v-toolbar density="compact" color="surface">
-					<v-toolbar-title class="text-subtitle-1">封面原图</v-toolbar-title>
-					<v-spacer />
-					<v-btn
-						icon="mdi-close"
-						variant="text"
-						@click="imagePreviewDialog = false"
-					/>
-				</v-toolbar>
-				<div class="image-preview-stage">
-					<v-img
-						:src="previewImageUrl || publicAssets.imageError"
-						max-height="80vh"
-						width="100%"
-						contain
-					/>
-				</div>
-			</v-card>
-		</v-dialog>
+		<AdminCoverPreview v-model="imagePreviewDialog" :src="previewImageUrl" />
 
 		<v-container>
 			<!-- 搜索与操作栏 -->
@@ -379,7 +359,6 @@
 </template>
 
 <script setup lang="ts">
-import { publicAssets } from '~/utils/assets';
 import { showConfirm } from '~/composables/useConfirm';
 import { useNuxtApp } from '#app';
 import { uploadToCos } from '~/composables/useCosUpload';
@@ -923,12 +902,4 @@ useHead({
 	box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
 }
 
-.image-preview-stage {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	min-height: 320px;
-	padding: 20px;
-	background: #171717;
-}
 </style>

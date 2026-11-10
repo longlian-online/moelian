@@ -52,4 +52,5 @@ export const {
 	TAG_HAS_WORK,
 	TAG_REPEAT,
 	TAG_NOT_EXISTS,
+	CHAPTER_UPLOADING,
 } = exceptions;

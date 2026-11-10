@@ -83,7 +83,7 @@
 						<div v-if="currentStep === 2" key="step-2">
 							<v-sheet class="mt-4">
 								<v-file-input
-									v-model="coverFile"
+									v-model="selectedCoverFile"
 									label="选择封面文件"
 									accept="image/*"
 									prepend-icon="mdi-camera"
@@ -134,6 +134,15 @@
 				</v-stepper>
 			</v-card>
 		</v-container>
+		<ImageCropperDialog
+			v-if="cropDialogOpen"
+			v-model="cropDialogOpen"
+			:src="cropSourceUrl"
+			:file-name="selectedCoverFile?.name || 'cover'"
+			:aspect-ratio="278 / 400"
+			@confirm="confirmCrop"
+			@cancel="cancelCrop"
+		/>
 	</div>
 </template>
 
@@ -154,7 +163,14 @@ const overlay = ref(false);
 const currentStep = ref(1);
 const router = useRouter();
 const form = ref<VForm | null>(null);
-const coverFile = ref<File | null>(null);
+const {
+	selectedCoverFile,
+	coverFile,
+	cropDialogOpen,
+	cropSourceUrl,
+	confirmCrop,
+	cancelCrop,
+} = useCoverCrop();
 //进度条和速度
 const progress = ref(0);
 const speed = ref('O MB/s');

@@ -1,12 +1,12 @@
 <template>
-	<v-overlay
+	<v-dialog
 		:model-value="modelValue"
-		class="align-center justify-center pa-8"
+		max-width="450"
+		aria-label="上传进度"
 		persistent
 	>
 		<v-sheet
 			class="pa-6 d-flex flex-column align-center"
-			width="450"
 			color="grey-darken-1"
 			elevation="8"
 			rounded="xl"
@@ -34,11 +34,12 @@
 				</template>
 			</v-progress-linear>
 
+			<slot />
 			<div
 				class="mt-2 text-caption d-flex align-center justify-end w-100"
 				style="color: orange"
 			>
-				<div style="font-size: 16px">当前速度：{{ speed }}</div>
+				<div v-if="speed" style="font-size: 16px">当前速度：{{ speed }}</div>
 				<v-spacer></v-spacer>
 				<v-btn
 					color="error"
@@ -50,7 +51,7 @@
 				</v-btn>
 			</div>
 		</v-sheet>
-	</v-overlay>
+	</v-dialog>
 </template>
 
 <script setup lang="ts">

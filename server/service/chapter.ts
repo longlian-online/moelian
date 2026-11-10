@@ -2,10 +2,13 @@ import type { Chapter } from '_db';
 import { Status } from '_db';
 import * as dao from '~/server/repository/chapter';
 import {
+	type BusinessException,
+	CHAPTER_UPLOADING,
 	DATA_NOT_EXISTS,
 	RESOURCE_NOT_READY,
 	TITLE_REPEAT,
 } from '~/server/types/business_exception';
+import { translateConflict } from '~/server/types/repository_error';
 import logger from '../lib/winston';
 import { getWorkByBizNo } from '../repository/work';
 import type {
@@ -88,27 +91,23 @@ export const uploadContent = async (
 	});
 };
 
-export type CreateChapterInput = Omit<dao.CreateChapterInput, 'no'>;
-export const create = async (data: CreateChapterInput) => {
-	// 标题是否重复
-	if ((await dao.count({ title: data.title, work_id: data.work_id })) > 0) {
-		throw new TITLE_REPEAT();
-	}
-
-	// 获取编号
-	const lastChapter = await dao.getLastChapterByWorkID(data.work_id);
-	let no = 1;
-	if (lastChapter) {
-		no = lastChapter.no + 1;
-	}
-
-	const work = await dao.create({
-		...data,
-		no,
-		biz_no: uuidv7(),
-	});
-	return work;
+const createConflictErrors: Record<
+	dao.ChapterCreateConflict,
+	() => BusinessException
+> = {
+	WORK_NOT_FOUND: () => new DATA_NOT_EXISTS(),
+	TITLE_REPEAT: () => new TITLE_REPEAT(),
+	UPLOADING: () => new CHAPTER_UPLOADING(),
 };
+
+export type CreateChapterInput = Omit<dao.CreateChapterInput, 'biz_no'> &
+	Partial<Pick<dao.CreateChapterInput, 'biz_no'>>;
+// 标题校验和编号分配都在仓储层的作品锁内完成，这里只负责翻译冲突原因。
+export const create = (data: CreateChapterInput) =>
+	translateConflict(
+		dao.create({ ...data, biz_no: data.biz_no ?? uuidv7() }),
+		createConflictErrors,
+	);
 
 // 根据异步消息创建章节
 export const createChapterFormConsumer = async (
@@ -116,8 +115,11 @@ export const createChapterFormConsumer = async (
 ) => {
 	// 检查 work 是否存在并获取ID
 	const work = await getWorkByBizNo(data.work_biz_no);
+	// 作品创建消息可能晚于章节消息到达，这里保留抛错以触发重投。
 	if (!work) {
-		throw new Error(`${data.biz_no} not exist!`);
+		throw new Error(
+			`work ${data.work_biz_no} not exist! (chapter ${data.biz_no})`,
+		);
 	}
 
 	try {
@@ -130,6 +132,18 @@ export const createChapterFormConsumer = async (
 	} catch (e) {
 		if (e instanceof TITLE_REPEAT) {
 			logger.warn(`chapter title(${data.title}) already exist!`);
+			return;
+		}
+		// 标题已被上传批次预留：批次确认后同名章节会存在，重投只会进入死信。
+		if (e instanceof CHAPTER_UPLOADING) {
+			logger.warn(`chapter title(${data.title}) is reserved by upload batch`);
+			return;
+		}
+		// 作品已删除或内容类型不一致，属于永久失败，重投无法恢复。
+		if (e instanceof DATA_NOT_EXISTS) {
+			logger.error(
+				`chapter ${data.biz_no} skipped: work ${data.work_biz_no} unavailable or content type mismatch`,
+			);
 			return;
 		}
 		throw e;
@@ -352,5 +366,11 @@ export const chapterUpdate = async (data: {
 	priority: number;
 	title: string;
 }) => {
-	return await dao.chapterUpdate(data);
+	return translateConflict(dao.chapterUpdate(data), createConflictErrors);
+};
+
+export const publishAll = async (workId: number) => {
+	const result = await dao.publishAllReady(workId);
+	if (!result) throw new DATA_NOT_EXISTS();
+	return result;
 };

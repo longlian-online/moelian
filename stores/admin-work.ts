@@ -10,18 +10,18 @@ import type {
 } from '~/shared/dto/admin/work';
 
 export const useAdminWorkStore = defineStore('admin', () => {
-	let searchForm = reactive<WorkAdminListReq>({
+	const searchForm = ref<WorkAdminListReq>({
 		page: 1,
 		limit: 10,
 	});
 	const { $tip } = useNuxtApp();
 	// 这个 ref 保存防抖后的参数
-	const debouncedQuery = ref(searchForm);
+	const debouncedQuery = ref({ ...searchForm.value });
 	// Actions
 
 	// watch searchForm，添加调试日志
 	watch(
-		() => ({ ...searchForm }),
+		() => ({ ...searchForm.value }),
 		debounce({ delay: 500 }, (val) => {
 			debouncedQuery.value = val;
 		}),
@@ -36,7 +36,7 @@ export const useAdminWorkStore = defineStore('admin', () => {
 		query: computed(() => {
 			return Object.fromEntries(
 				Object.entries(debouncedQuery.value).filter(([_, value]) => {
-					return value != null && value !== '';
+					return value != null && value !== '' && (!Array.isArray(value) || value.length > 0);
 				}),
 			);
 		}),
@@ -69,12 +69,12 @@ export const useAdminWorkStore = defineStore('admin', () => {
 	};
 
 	//重置所有状态
+	/** 替换整个查询表单，让分页和所有筛选项一起重置。 */
 	function resetSearch() {
-		searchForm = reactive<WorkAdminListReq>({
+		searchForm.value = {
 			page: 1,
 			limit: 10,
-		});
-		refreshList();
+		};
 	}
 
 	// 修改作品
@@ -104,7 +104,7 @@ export const useAdminWorkStore = defineStore('admin', () => {
 	const workList = computed(() => work.value?.data?.list || []);
 	const totalItems = computed(() => work.value?.data?.total || 0);
 	const pageCount = computed(() =>
-		Math.ceil(totalItems.value / searchForm.limit),
+		Math.ceil(totalItems.value / searchForm.value.limit),
 	);
 
 	// 根据 id 从 workList 中获取作品
@@ -112,8 +112,8 @@ export const useAdminWorkStore = defineStore('admin', () => {
 		return workList.value.find((work) => work.id === id) || null;
 	};
 	return {
-		page: searchForm.page,
-		limit: searchForm.limit,
+		page: searchForm.value.page,
+		limit: searchForm.value.limit,
 		isPending,
 		workList,
 		totalItems,

@@ -1,27 +1,7 @@
 <template>
 	<v-container>
 		<!-- 弹窗显示大图 -->
-		<v-dialog v-model="imageDialog" max-width="600px">
-			<v-card>
-				<v-img
-					:src="currentImage || publicAssets.imageError"
-					min-height="400px"
-					max-height="80vh"
-					width="100%"
-					contain
-					class="bg-grey-lighten-2"
-				>
-					<template #error>
-						<v-img :src="publicAssets.imageError" cover height="100%" width="100%" />
-					</template>
-					<template #placeholder>
-						<div class="d-flex fill-height align-center justify-center">
-							<v-progress-circular indeterminate color="primary" />
-						</div>
-					</template>
-				</v-img>
-			</v-card>
-		</v-dialog>
+		<AdminCoverPreview v-model="imageDialog" :src="currentImage" />
 
 		<!-- 加载遮罩 -->
 		<v-overlay v-model="overlay" class="align-center justify-center" persistent>
@@ -70,7 +50,7 @@
 					></v-text-field>
 				</v-col>
 
-				<v-col cols="3">
+				<v-col cols="6" md="2">
 					<v-select
 						v-model="searchForm.status"
 						label="状态"
@@ -90,7 +70,7 @@
 						clearable
 					></v-select>
 				</v-col>
-				<v-col cols="3">
+				<v-col cols="6" md="2">
 					<v-select
 						v-model="searchForm.lengthType"
 						label="篇幅"
@@ -115,7 +95,7 @@
 					></v-select>
 				</v-col>
 
-				<v-col cols="3">
+				<v-col cols="6" md="2">
 					<v-select
 						v-model="searchForm.contentType"
 						label="类型"
@@ -136,7 +116,22 @@
 					></v-select>
 				</v-col>
 
-				<v-col cols="3">
+				<v-col cols="6" md="3">
+					<v-autocomplete
+						v-model="searchForm.tags"
+						label="标签"
+						:items="tagStore.allTagNames"
+						:loading="tagStore.fetching"
+						variant="outlined"
+						density="compact"
+						hide-details
+						multiple
+						clearable
+						@update:model-value="searchForm.page = 1"
+					/>
+				</v-col>
+
+				<v-col cols="12" md="3">
 					<div class="d-flex ga-2 justify-end">
 						<v-btn
 							prepend-icon="mdi-broom"
@@ -200,7 +195,7 @@
 						width="70"
 						height="100"
 						cover
-						class="rounded cursor-pointer"
+						class="rounded cursor-pointer my-1"
 						gradient="to bottom, rgba(0,0,0,.0), rgba(0,0,0,.3)"
 						@click="openImage(item.cover)"
 					>
@@ -308,6 +303,7 @@
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
 import { useAdminWorkStore } from '~/stores/admin-work';
+import { useTagStore } from '~/stores/tags';
 import dayjs from 'dayjs';
 import { useClipboard } from '~/utils/useClipboard';
 
@@ -319,6 +315,8 @@ const currentImage = ref<string | null>(null);
 const adminWorkStore = useAdminWorkStore();
 //保持响应式
 const { searchForm } = storeToRefs(adminWorkStore);
+const tagStore = useTagStore();
+onMounted(() => tagStore.ensureLoaded());
 
 function openImage(url: string) {
 	currentImage.value = url;

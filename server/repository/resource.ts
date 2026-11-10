@@ -53,3 +53,17 @@ export const getResourceByKey = async (key: string)=>{
 		}
 	})
 }
+
+
+/** 抢占与候选产物的续租/启用互斥；更新租期也防止并行清理重复处理。 */
+export const claimExpiredResource = async (id: number) => {
+	const result = await useDB().resource.updateMany({
+		where: {
+			id,
+			status: Status.Disable,
+			updated_at: { lt: dayjs().subtract(30, 'minutes').toDate() },
+		},
+		data: { cleanup_claimed_at: new Date(), updated_at: new Date() },
+	});
+	return result.count === 1;
+};

@@ -3,19 +3,16 @@
 		<v-card rounded="xl">
 			<v-card-title class="d-flex align-center pa-5">
 				<v-icon icon="mdi-crop" class="mr-2" />
-				裁剪标签封面
+				{{ title }}
 			</v-card-title>
 
 			<v-card-text class="px-5">
-				<p class="text-body-2 text-medium-emphasis mb-3">
-					拖动图片或裁剪框调整范围，也可以自由缩放和旋转。
-				</p>
 				<div class="cropper-shell">
 					<Cropper
 						ref="cropperRef"
 						class="cover-cropper"
 						:src="src"
-						:stencil-props="{ aspectRatio: 4 / 3 }"
+						:stencil-props="{ aspectRatio }"
 						:resize-image="{ adjustStencil: false }"
 						image-restriction="stencil"
 					/>
@@ -80,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { croppedCoverFile } from '~/utils/upload/cover';
 import { Cropper } from 'vue-advanced-cropper';
 import 'vue-advanced-cropper/dist/style.css';
 
@@ -90,12 +88,17 @@ type CropperInstance = {
 	zoom: (factor: number) => void;
 };
 
-const props = defineProps<{
-	modelValue: boolean;
-	src: string;
-	fileName: string;
-	mimeType: string;
-}>();
+const { $tip } = useNuxtApp();
+const props = withDefaults(
+	defineProps<{
+		modelValue: boolean;
+		src: string;
+		fileName: string;
+		title?: string;
+		aspectRatio?: number;
+	}>(),
+	{ title: '裁剪封面', aspectRatio: 4 / 3 },
+);
 
 const emit = defineEmits<{
 	'update:modelValue': [value: boolean];
@@ -105,15 +108,6 @@ const emit = defineEmits<{
 
 const cropperRef = ref<CropperInstance | null>(null);
 const isProcessing = ref(false);
-
-const canvasToBlob = (canvas: HTMLCanvasElement, mimeType: string) =>
-	new Promise<Blob>((resolve, reject) => {
-		canvas.toBlob(
-			(blob) => (blob ? resolve(blob) : reject(new Error('无法生成裁剪图片'))),
-			mimeType,
-			0.92,
-		);
-	});
 
 const cancel = () => {
 	emit('update:modelValue', false);
@@ -126,19 +120,12 @@ const confirmCrop = async () => {
 
 	isProcessing.value = true;
 	try {
-		const mimeType =
-			props.mimeType === 'image/png' ? 'image/png' : 'image/jpeg';
-		const blob = await canvasToBlob(canvas, mimeType);
-		const baseName = props.fileName.replace(/\.[^.]+$/, '') || 'tag-cover';
-		const extension = mimeType === 'image/png' ? 'png' : 'jpg';
-		emit(
-			'confirm',
-			new File([blob], `${baseName}-cropped.${extension}`, {
-				type: mimeType,
-				lastModified: Date.now(),
-			}),
-		);
+		emit('confirm', await croppedCoverFile(canvas, props.fileName));
 		emit('update:modelValue', false);
+	} catch (error) {
+		$tip(error instanceof Error ? error.message : '封面裁剪失败', {
+			color: 'error',
+		});
 	} finally {
 		isProcessing.value = false;
 	}

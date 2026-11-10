@@ -153,6 +153,7 @@ model Resource {
   created_at DateTime     @default(now())
   updated_at DateTime     @updatedAt
   status     Status       @default(Disable)
+  cleanup_claimed_at DateTime?
   User       User?
   Work       Work?
   Chapter    Chapter?     @relation("content")
@@ -184,4 +185,45 @@ model AnalyticsEvent {
   @@index([received_at])
   @@index([event_type, received_at])
   @@index([work_id, received_at])
+}
+
+// 短期上传清单独立于正式章节，避免未完整上传的资源被发布。
+model UploadBatch {
+  id           String @id
+  request_id   String
+  owner_id     Int
+  work_id      Int
+  content_type ContentType
+  status       UploadBatchStatus @default(Pending)
+  created_at   DateTime @default(now())
+  expires_at   DateTime
+  cleaned_at   DateTime?
+  Chapters     UploadBatchChapter[]
+
+  @@unique([owner_id, request_id])
+  @@index([status, expires_at])
+  @@index([work_id])
+}
+
+model UploadBatchChapter {
+  id                  Int @id @default(autoincrement())
+  batch_id            String
+  Batch               UploadBatch @relation(fields: [batch_id], references: [id], onDelete: Cascade)
+  client_id           String
+  title               String
+  no                  Int
+  target_chapter_id   Int?
+  original_product_id Int?
+  original_content_id Int?
+  chapter_id          Int?
+  prefix              String @unique
+  files               Json
+
+  @@unique([batch_id, client_id])
+}
+
+enum UploadBatchStatus {
+  Pending
+  Completed
+  Expired
 }

@@ -6,7 +6,8 @@
 				background-color="transparent"
 				color="#333"
 				slider-color="#333"
-				class="flex-grow-0"
+				class="flex-grow-1"
+				style="min-width: 0"
 			>
 				<v-tab value="home" to="/">
 					<v-img :src="logoUrl" class="mx-2" width="100" height="64"></v-img>

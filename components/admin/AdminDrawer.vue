@@ -1,5 +1,5 @@
 <template>
-	<v-navigation-drawer permanent>
+	<v-navigation-drawer permanent :rail="smAndDown">
 		<v-list-item
 			title="梦怜龙华管理端"
 			prepend-icon="mdi-desktop-classic"
@@ -34,6 +34,9 @@
 	</v-navigation-drawer>
 </template>
 
-<script setup lang="ts"></script>
+<script setup lang="ts">
+import { useDisplay } from 'vuetify';
+const { smAndDown } = useDisplay();
+</script>
 
 <style scoped></style>

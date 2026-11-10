@@ -84,31 +84,107 @@ export const getDirAllObjectURLMap = async (prefix: string) => {
 	});
 };
 
+/** 新上传的清单校验与清理必须遍历所有分页，目录边界固定为 /。 */
+export const listDirectoryObjects = async (
+	prefix: string,
+): Promise<Array<{ key: string; size: number }>> => {
+	const config = useRuntimeConfig().storage.cos;
+	const directory = prefix.endsWith('/') ? prefix : prefix + '/';
+	const objects: Array<{ key: string; size: number }> = [];
+	let marker = '';
+	for (;;) {
+		const result = await useCOS().getBucket({
+			Bucket: config.bucket,
+			Region: config.region,
+			Prefix: directory,
+			Marker: marker,
+			MaxKeys: 1000,
+		});
+		for (const object of result.Contents ?? []) {
+			if (object.Key !== directory)
+				objects.push({ key: object.Key, size: Number(object.Size) });
+		}
+		if (String(result.IsTruncated) !== 'true') break;
+		const next = result.NextMarker;
+		if (!next || next === marker) throw new Error('COS 分页游标无效');
+		marker = next;
+	}
+	return objects;
+};
+
+export const readTextObject = async (key: string) => {
+	const config = useRuntimeConfig().storage.cos;
+	const result = await useCOS().getObject({
+		Bucket: config.bucket,
+		Region: config.region,
+		Key: key,
+		Range: 'bytes=0-10485759',
+	});
+	return typeof result.Body === 'string'
+		? result.Body
+		: Buffer.from(result.Body).toString('utf8');
+};
+
 export const deleteObjectByKey = async (key: string) => {
-	const cosConfig = useRuntimeConfig().storage.cos;
-	// 是否为文件夹
-	if (key.startsWith('ExtractManga')) {
-		const res = await useCOS().getBucket({
-			Bucket: cosConfig.bucket,
-			Region: cosConfig.region,
-			Prefix: key,
-		})
-		const result = await useCOS().deleteMultipleObject({
-			Bucket: cosConfig.bucket,
-			Region: cosConfig.region,
-			Objects: res.Contents.map(item=>({Key:item.Key}))
-		})
-		if (result.Error.length > 0) {
-			throw new Error(`删除对象失败:${result.Error[0].Message}`);
+	const config = useRuntimeConfig().storage.cos;
+	if (
+		key.startsWith('ExtractManga/') ||
+		key.startsWith('ExtractNovel/') ||
+		key.startsWith('UploadStaging/')
+	) {
+		const objects = await listDirectoryObjects(key);
+		for (let offset = 0; offset < objects.length; offset += 1000) {
+			const result = await useCOS().deleteMultipleObject({
+				Bucket: config.bucket,
+				Region: config.region,
+				Objects: objects
+					.slice(offset, offset + 1000)
+					.map((o) => ({ Key: o.key })),
+			});
+			if (result.Error?.length) throw new Error('COS 目录清理失败');
 		}
 	} else {
 		const result = await useCOS().deleteObject({
-			Bucket: cosConfig.bucket,
-			Region: cosConfig.region,
+			Bucket: config.bucket,
+			Region: config.region,
 			Key: key,
 		});
-		if (result.statusCode !== 204) {
-			throw new Error(`删除对象失败`);
-		}
+		if (result.statusCode !== 204) throw new Error('COS 文件清理失败');
 	}
+};
+
+/** COS 内部复制，不下载图片到应用服务器；每次确认使用独立正式目录。 */
+export const promoteDirectoryObjects = async (
+	source: string,
+	destination: string,
+	files: Array<{ name: string; size: number }>,
+	onProgress: () => Promise<void> = async () => {},
+) => {
+	const config = useRuntimeConfig().storage.cos;
+	let index = 0;
+	let failed = false;
+	// 任一复制失败后其余 worker 不再领取新文件，避免继续向即将废弃的目录复制；
+	// 仍等在途复制退出后才返回错误，避免清理与剩余复制互相覆盖。
+	const results = await Promise.allSettled(
+		Array.from({ length: Math.min(3, files.length) }, async () => {
+			try {
+				while (!failed && index < files.length) {
+					const file = files[index++];
+					await useCOS().putObjectCopy({
+						Bucket: config.bucket,
+						Region: config.region,
+						Key: destination + file.name,
+						CopySource: `${config.bucket}.cos.${config.region}.myqcloud.com/${source + file.name}`,
+					});
+					await onProgress();
+				}
+			} catch (error) {
+				failed = true;
+				throw error;
+			}
+		}),
+	);
+	if (results.some((result) => result.status === 'rejected'))
+		throw new Error('正式资源复制失败，请重试确认');
+	return listDirectoryObjects(destination);
 };
