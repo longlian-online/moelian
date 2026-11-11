@@ -89,6 +89,25 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
 				files: [{ name: '000001.webp', size: 123 }],
 			})),
 		});
+	it.each([0, 19])('删除尾部章节后两个创建入口都从剩余最大编号 %i 继续', async (remainingNo) => {
+		await db.chapter.createMany({
+			data: [
+				{ no: 20, deleted_at: new Date() },
+				...(remainingNo ? [{ no: remainingNo, deleted_at: null }] : []),
+			].map((chapter) => ({
+				...chapter, work_id: workId, content_type: 'Manga',
+				biz_no: crypto.randomUUID(), title: `旧章节${chapter.no}`,
+			})),
+		});
+		const legacy = await createLegacyChapter({
+			work_id: workId, content_type: 'Manga', title: '重新上传', biz_no: crypto.randomUUID(),
+		});
+		expect(legacy.no).toBe(remainingNo + 1);
+		await db.chapter.update({ where: { id: legacy.id }, data: { deleted_at: new Date() } });
+		const batch = await createBatch(request('reupload'), ownerId);
+		expect((await getBatch(batch.id))?.chapters.map((chapter) => chapter.no))
+			.toEqual([remainingNo + 1, remainingNo + 2]);
+	});
 	it('重复创建返回同一批次且保留原章节顺序', async () => {
 		const input = request('same');
 		const first = await createBatch(input, ownerId);

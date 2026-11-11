@@ -340,6 +340,7 @@ import type { ReadingProgress } from '~/shared/types/reading-progress';
 import dayjs from 'dayjs';
 import type { ApiResponse } from '~/shared/types/api';
 import { getWorkDetailStatus } from '~/utils/workDetailStatus';
+import { formatReadingProgressLabel } from '~/utils/readingProgressLabel';
 
 const props = withDefaults(
 	defineProps<{
@@ -447,14 +448,9 @@ onMounted(() => {
 	);
 });
 
-const continueProgressLabel = computed(() => {
-	const progress = continueProgress.value;
-	if (!progress) return '';
-	if (progress.position.kind === 'manga') {
-		return `第 ${progress.chapterNo} 章 · ${progress.position.pageIndex + 1}/${progress.position.totalPages} 页`;
-	}
-	return `第 ${progress.chapterNo} 章 · ${Math.round(progress.position.percentage * 100)}%`;
-});
+const continueProgressLabel = computed(() =>
+	formatReadingProgressLabel(continueProgress.value, sortedChapterList.value),
+);
 
 const primaryReadTo = computed(() => {
 	const chapterId =

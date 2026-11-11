@@ -132,7 +132,7 @@ export const createBatch = async (
 		)
 			throw conflict('RESERVED');
 		const aggregate = await tx.chapter.aggregate({
-			where: { work_id: work.id },
+			where: { work_id: work.id, deleted_at: null },
 			_max: { no: true },
 		});
 		let no = Math.max(aggregate._max.no ?? 0, ...reservations.map((c) => c.no));

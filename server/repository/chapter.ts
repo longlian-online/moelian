@@ -48,7 +48,7 @@ export const create = async (data: CreateChapterInput) =>
 		if (reserved.some((c) => c.title === data.title))
 			throw conflict('UPLOADING');
 		const latest = await tx.chapter.aggregate({
-			where: { work_id: data.work_id },
+			where: { work_id: data.work_id, deleted_at: null },
 			_max: { no: true },
 		});
 		const no = Math.max(latest._max.no ?? 0, ...reserved.map((c) => c.no)) + 1;
