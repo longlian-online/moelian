@@ -4,9 +4,12 @@
 		@pointerdown="recordPointer"
 		@click="handleReadingTap"
 	>
-		<div class="mobile-reader-header">
+		<div
+			class="mobile-reader-header"
+			:class="{ 'mobile-reader-header--expanded': controlsVisible }"
+		>
 			<div v-if="!controlsVisible" class="mobile-reader-status">
-				<span class="mobile-reader-status-title">{{ statusTitle }}</span>
+				<span class="mobile-reader-status-title">{{ chapterTitle }}</span>
 				<v-icon icon="mdi-battery" size="18" />
 				<ClientOnly><span>{{ formattedTime }}</span></ClientOnly>
 			</div>
@@ -122,9 +125,6 @@ defineEmits<{
 	shareSelection: [quote: string];
 }>();
 
-const statusTitle = computed(() =>
-	[props.chapterTitle, props.workTitle].filter(Boolean).join(' - '),
-);
 const { formattedTime } = useCurrentTime();
 const scrollElement = ref<HTMLElement | null>(null);
 const bottomControlsVisible = ref(true);
@@ -201,8 +201,11 @@ function handleReadingTap(event: MouseEvent) {
 	--reader-text-start: calc(8px + 2rem);
 	--reader-button-size: 40px;
 	position: relative;
-	flex: 0 0 calc(56px + env(safe-area-inset-top));
+	flex: 0 0 calc(24px + env(safe-area-inset-top));
 	overflow: hidden;
+}
+.mobile-reader-header--expanded {
+	flex-basis: calc(56px + env(safe-area-inset-top));
 }
 .mobile-reader-status,
 .mobile-reader-top {
@@ -242,6 +245,8 @@ function handleReadingTap(event: MouseEvent) {
 	box-shadow: 0 0 20px rgba(0, 0, 0, 0.12);
 }
 .mobile-reader-top {
+	inset-block-end: auto;
+	min-height: calc(56px + env(safe-area-inset-top));
 	display: grid;
 	grid-template-columns: 88px minmax(0, 1fr) 88px;
 	align-items: center;
@@ -270,6 +275,9 @@ function handleReadingTap(event: MouseEvent) {
 	padding-bottom: env(safe-area-inset-bottom);
 }
 @media (prefers-reduced-motion: no-preference) {
+	.mobile-reader-header {
+		transition: flex-basis 0.2s ease;
+	}
 	.mobile-reader-bottom--animated {
 		animation: reader-bottom-enter 0.2s ease-out;
 	}
