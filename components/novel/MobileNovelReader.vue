@@ -4,10 +4,7 @@
 		@pointerdown="recordPointer"
 		@click="handleReadingTap"
 	>
-		<div
-			class="mobile-reader-header"
-			:class="{ 'mobile-reader-header--expanded': controlsVisible }"
-		>
+		<div class="mobile-reader-header">
 			<div v-if="!controlsVisible" class="mobile-reader-status">
 				<span class="mobile-reader-status-title">{{ chapterTitle }}</span>
 				<v-icon icon="mdi-battery" size="18" />
@@ -57,7 +54,7 @@
 					@share="$emit('shareSelection', $event)"
 				/>
 				<MobileNovelChapterNav
-					v-if="!bottomControlsVisible"
+					:class="{ 'mobile-reader-inline-nav--hidden': bottomControlsVisible }"
 					v-bind="chapterNavigationProps"
 					@update:selected-chapter-id="$emit('update:selectedChapterId', $event)"
 				/>
@@ -66,6 +63,7 @@
 		<footer
 			v-if="bottomControlsVisible"
 			class="mobile-reader-bottom"
+			data-novel-bottom-bar
 			:class="{ 'mobile-reader-bottom--animated': controlsVisible }"
 			@click.stop
 			@pointerdown.stop
@@ -193,6 +191,7 @@ function handleReadingTap(event: MouseEvent) {
 }
 
 .mobile-reader {
+	position: relative;
 	height: 100dvh;
 	display: flex;
 	flex-direction: column;
@@ -202,10 +201,6 @@ function handleReadingTap(event: MouseEvent) {
 	--reader-button-size: 40px;
 	position: relative;
 	flex: 0 0 calc(24px + env(safe-area-inset-top));
-	overflow: hidden;
-}
-.mobile-reader-header--expanded {
-	flex-basis: calc(56px + env(safe-area-inset-top));
 }
 .mobile-reader-status,
 .mobile-reader-top {
@@ -235,6 +230,11 @@ function handleReadingTap(event: MouseEvent) {
 	overflow-y: auto;
 	overscroll-behavior-y: contain;
 	overflow-anchor: none;
+	padding-bottom: env(safe-area-inset-bottom);
+}
+.mobile-reader-inline-nav--hidden {
+	/* 保留原位，避免浮动导航切换时改变滚动范围。 */
+	visibility: hidden;
 }
 .mobile-reader-top,
 .mobile-reader-bottom {
@@ -272,12 +272,11 @@ function handleReadingTap(event: MouseEvent) {
 	height: var(--reader-button-size);
 }
 .mobile-reader-bottom {
+	position: absolute;
+	inset: auto 0 0;
 	padding-bottom: env(safe-area-inset-bottom);
 }
 @media (prefers-reduced-motion: no-preference) {
-	.mobile-reader-header {
-		transition: flex-basis 0.2s ease;
-	}
 	.mobile-reader-bottom--animated {
 		animation: reader-bottom-enter 0.2s ease-out;
 	}

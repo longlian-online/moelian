@@ -5,6 +5,7 @@
 			'site-page-layout': route.meta.readerTheme !== 'manga' && route.meta.readerTheme !== 'novel',
 			'bookshelf-layout': ['manga', 'novel'].includes(String(route.name)),
 			'classify-layout': route.path.startsWith('/classify'),
+			'mobile-novel-reader-layout': isMobile && route.meta.readerTheme === 'novel',
 			'manga-reader-layout': route.meta.readerTheme === 'manga',
 		}"
 	>
@@ -32,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-// const { isMobile } = useDevice();
+const { isMobile } = useDevice();
 const { dialogState } = useConfirm();
 // 控制导航抽屉的显示/隐藏状态
 const drawer = ref(false);
@@ -83,6 +84,7 @@ watch(
 	margin-inline: auto;
 }
 
+.mobile-novel-reader-layout .v-main,
 .manga-reader-layout .v-main {
 	padding: 0 !important;
 }

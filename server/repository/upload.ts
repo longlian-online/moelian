@@ -1,6 +1,7 @@
 import { uuidv7 } from 'uuidv7';
 import type { UploadBatchCreateReq } from '~/shared/dto/admin/upload';
 import { UploadManifestFiles } from '~/shared/dto/admin/upload';
+import { getReservedChapterPriority } from './uploadChapterPriority';
 import { RepositoryConflict } from '~/server/types/repository_error';
 
 /** 事务内检测到的冲突原因，由 service 层翻译成业务异常。 */
@@ -75,7 +76,7 @@ export const createBatch = async (
 						clientId: c.client_id,
 						title: c.title,
 						chapterId: c.target_chapter_id ?? undefined,
-						files: c.files,
+						files: UploadManifestFiles.parse(c.files),
 					})),
 				) === JSON.stringify(data.chapters);
 			if (!same) throw conflict('REQUEST_MISMATCH');
@@ -133,9 +134,13 @@ export const createBatch = async (
 			throw conflict('RESERVED');
 		const aggregate = await tx.chapter.aggregate({
 			where: { work_id: work.id, deleted_at: null },
-			_max: { no: true },
+			_max: { no: true, priority: true },
 		});
 		let no = Math.max(aggregate._max.no ?? 0, ...reservations.map((c) => c.no));
+		let priority = Math.max(
+			aggregate._max.priority ?? 0,
+			...reservations.map(getReservedChapterPriority),
+		);
 		const id = uuidv7();
 		await tx.uploadBatch.create({
 			data: {
@@ -150,15 +155,20 @@ export const createBatch = async (
 						const target = chapter.chapterId
 							? targets.get(chapter.chapterId)
 							: undefined;
+						const chapterPriority = target ? target.priority : (priority += 10);
 						return {
 							client_id: chapter.clientId,
 							title: chapter.title,
 							no: target?.no ?? ++no,
-							target_chapter_id: chapter.chapterId ?? null,
+								target_chapter_id: chapter.chapterId ?? null,
 							original_product_id: target?.product_id ?? null,
 							original_content_id: target?.content_id ?? null,
 							prefix: `UploadStaging/${id}/${chapter.clientId}/`,
-							files: chapter.files,
+							files: target
+								? chapter.files
+								: chapter.files.map((file, index) =>
+										index === 0 ? { ...file, chapterPriority } : file,
+									),
 						};
 					}),
 				},
@@ -256,7 +266,7 @@ export const completeChapter = async (
 						work_id: work.id,
 						content_type: batch.content_type,
 						no: entry.no,
-						priority: entry.no * 10,
+						priority: getReservedChapterPriority(entry),
 						status: 'Disable',
 					},
 				});

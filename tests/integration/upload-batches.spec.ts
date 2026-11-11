@@ -108,6 +108,39 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
 		expect((await getBatch(batch.id))?.chapters.map((chapter) => chapter.no))
 			.toEqual([remainingNo + 1, remainingNo + 2]);
 	});
+	it('重传时按自定义目录顺序追加，批次内顺序与完成先后无关', async () => {
+		await db.chapter.createMany({
+			data: [
+				{ no: 3, priority: 42, deleted_at: null },
+				{ no: 4, priority: 45, deleted_at: new Date() },
+			].map((chapter) => ({
+				...chapter, work_id: workId, content_type: 'Manga',
+				biz_no: crypto.randomUUID(), title: `旧章节${chapter.no}`,
+			})),
+		});
+		const batch = await createBatch(request('reupload-order'), ownerId);
+		const entries = (await getBatch(batch.id))!.chapters;
+		const legacy = await createLegacyChapter({
+			work_id: workId,
+			content_type: 'Manga',
+			title: '旧入口',
+			biz_no: crypto.randomUUID(),
+		});
+		expect(legacy.no).toBe(6);
+		for (const entry of [...entries].reverse()) {
+			const candidate = await createProductCandidate(
+				'Manga',
+				`ExtractManga/${batch.id}/${entry.client_id}-final/`,
+				123,
+			);
+			await completeChapter(batch.id, entry.client_id, ownerId, candidate);
+		}
+		const chapters = await db.chapter.findMany({
+			where: { work_id: workId, deleted_at: null },
+			orderBy: { priority: 'asc' },
+		});
+		expect(chapters.map(({ no }) => no)).toEqual([3, 4, 5, 6]);
+	});
 	it('重复创建返回同一批次且保留原章节顺序', async () => {
 		const input = request('same');
 		const first = await createBatch(input, ownerId);

@@ -4,6 +4,7 @@ import { pick } from 'radash';
 import type { PageRequestSchema } from '#shared/dto';
 import type { ResourceType, Work } from '../lib/prisma';
 import dayjs from 'dayjs';
+import { getReservedChapterPriority } from './uploadChapterPriority';
 import { RepositoryConflict } from '~/server/types/repository_error';
 
 /** create 的冲突原因，由 service 层翻译成业务异常。 */
@@ -49,11 +50,15 @@ export const create = async (data: CreateChapterInput) =>
 			throw conflict('UPLOADING');
 		const latest = await tx.chapter.aggregate({
 			where: { work_id: data.work_id, deleted_at: null },
-			_max: { no: true },
+			_max: { no: true, priority: true },
 		});
 		const no = Math.max(latest._max.no ?? 0, ...reserved.map((c) => c.no)) + 1;
+		const priority = Math.max(
+			latest._max.priority ?? 0,
+			...reserved.map(getReservedChapterPriority),
+		) + 10;
 		return tx.chapter.create({
-			data: { ...data, no, priority: no * 10, status: Status.Disable },
+			data: { ...data, no, priority, status: Status.Disable },
 		});
 	});
 

@@ -3,9 +3,13 @@
 		<MangaPageSkeleton />
 	</div>
 	<NotFoundState v-else-if="chapterStatus === 404" @home="navigateTo('/manga')" />
-	<v-alert v-else-if="chapterStatus !== 200" type="error" title="获取章节内容失败">
-		<v-btn variant="text" @click="refresh()">重试</v-btn>
-	</v-alert>
+	<NetworkErrorState
+		v-else-if="chapterStatus !== 200"
+		message="获取章节内容失败，请稍后重试。"
+		home-label="返回漫画书架"
+		@retry="refresh()"
+		@home="navigateTo('/manga')"
+	/>
 	<ClientOnly v-else>
 		<template #fallback>
 			<div class="manga-chapter-loading"><MangaPageSkeleton /></div>
@@ -90,14 +94,21 @@ definePageMeta({
 });
 const route = useRoute();
 const chapterId = computed(() => Number(route.params.id));
+const validChapterId =
+	/^\d+$/.test(String(route.params.id)) &&
+	chapterId.value > 0 &&
+	chapterId.value <= 2_147_483_647;
 const { data, error, status, refresh } = await useFetch<ApiResponse<WorkContentRes>>(
 	`/api/web/work/chapter/${chapterId.value}/content`,
-	{ lazy: true },
+	{ lazy: true, immediate: validChapterId },
 );
 const chapter = computed(() => data.value?.code === 0 ? data.value.data : undefined);
 const chapterList = computed(() => chapter.value?.manga?.urls ?? []);
-const loading = computed(() => status.value === 'idle' || status.value === 'pending');
+const loading = computed(
+	() => validChapterId && (status.value === 'idle' || status.value === 'pending'),
+);
 const chapterStatus = computed(() => {
+	if (!validChapterId) return 404;
 	const responseStatus = getWorkDetailStatus(data.value, error.value, loading.value);
 	return responseStatus === 200 && !loading.value && !chapterList.value.length
 		? 404
@@ -205,13 +216,16 @@ const seenReadingGuides = useCookie<ReadingGuideMode[]>('manga-reading-guides', 
 	default: () => [],
 	maxAge: 60 * 60 * 24 * 365,
 });
+const hasSeenReadingGuide = computed(() =>
+	seenReadingGuides.value.includes(readingGuideMode.value),
+);
 const showReadingGuide = computed({
 	get: () =>
 		!settingsOpen.value &&
 		!shareOpen.value &&
-		!seenReadingGuides.value.includes(readingGuideMode.value),
+		!hasSeenReadingGuide.value,
 	set: (visible) => {
-		if (!visible && !seenReadingGuides.value.includes(readingGuideMode.value)) {
+		if (!visible && !hasSeenReadingGuide.value) {
 			seenReadingGuides.value = [...seenReadingGuides.value, readingGuideMode.value];
 		}
 	},
@@ -244,23 +258,20 @@ const initialPageIndex = ref(
 		: 0,
 );
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingPageIndex = initialPageIndex.value;
+const currentPageIndex = ref(initialPageIndex.value);
 
 const persistPageProgress = () => {
 	if (!currentChapter.value || !sortedUrls.value.length) return;
 	saveMangaProgress({
 		chapterId: chapterId.value,
 		chapterNo: currentChapter.value.no,
-		pageIndex: pendingPageIndex,
+		pageIndex: currentPageIndex.value,
 		totalPages: sortedUrls.value.length,
 	});
 };
 
 const savePageProgress = (pageIndex: number) => {
-	pendingPageIndex = pageIndex;
-	recordProgress(
-		isMangaChapterEnd(pageIndex, sortedUrls.value.length, pageLayout.value),
-	);
+	currentPageIndex.value = pageIndex;
 	if (saveTimer) clearTimeout(saveTimer);
 	saveTimer = setTimeout(persistPageProgress, 400);
 };
@@ -270,10 +281,10 @@ const handlePageHide = () => persistPageProgress();
 onMounted(() => {
 	window.addEventListener('pagehide', handlePageHide);
 	watch(
-		sortedUrls,
-		(urls) => {
-			if (urls.length && isMangaChapterEnd(0, urls.length, pageLayout.value)) {
-				recordProgress(true);
+		[currentPageIndex, sortedUrls, pageLayout, hasSeenReadingGuide],
+		([pageIndex, urls, doublePage, guideSeen]) => {
+			if (guideSeen && urls.length) {
+				recordProgress(isMangaChapterEnd(pageIndex, urls.length, doublePage));
 			}
 		},
 		{ immediate: true, flush: 'post' },

@@ -450,7 +450,14 @@ const recordNovelEnd = () => {
 	);
 	if (lastBlock) {
 		const end = lastBlock.getBoundingClientRect().bottom;
-		recordProgress(end <= (getMobileScroll()?.getBoundingClientRect().bottom ?? window.innerHeight));
+		const viewportBottom =
+			getMobileScroll()?.getBoundingClientRect().bottom ?? window.innerHeight;
+		const bottomBar = document.querySelector<HTMLElement>('[data-novel-bottom-bar]');
+		const visibleBottom = Math.min(
+			viewportBottom,
+			bottomBar?.getBoundingClientRect().top ?? viewportBottom,
+		);
+		recordProgress(end <= visibleBottom);
 	}
 };
 
