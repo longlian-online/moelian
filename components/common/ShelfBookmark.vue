@@ -235,6 +235,7 @@ onBeforeUnmount(() => motion?.cancel());
 	text-overflow: ellipsis;
 }
 .bookmark-author {
+	text-orientation: mixed;
 	position: absolute;
 	top: 54%;
 	left: 73%;
