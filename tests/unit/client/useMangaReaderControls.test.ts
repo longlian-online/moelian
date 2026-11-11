@@ -11,6 +11,59 @@ afterEach(() => {
 });
 
 describe('漫画菜单与滚动导航', () => {
+	it.each(['click', 'keyboard'] as const)('%s 到首尾页时触发与滑动相同的边界提示', (input) => {
+		const index = ref(0);
+		const count = ref(2);
+		const rtl = ref(false);
+		const boundary = vi.fn();
+		const host = document.createElement('div');
+		document.body.append(host);
+		const app = createApp({
+			setup() {
+				const { handleClick } = useMangaPageNavigation(index, count, rtl, boundary);
+				return () => h('div', { onClick: handleClick });
+			},
+		});
+		app.mount(host);
+		dispose = () => {
+			app.unmount();
+			host.remove();
+		};
+		const page = host.firstElementChild!;
+		vi.spyOn(page, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 300, 500));
+		const turn = (side: 'left' | 'right') => {
+			page.dispatchEvent(input === 'click'
+				? new MouseEvent('click', { bubbles: true, clientX: side === 'left' ? 120 : 380 })
+				: new KeyboardEvent('keydown', { bubbles: true, key: side === 'left' ? 'ArrowLeft' : 'ArrowRight' }));
+		};
+
+		turn('left');
+		expect(boundary).toHaveBeenLastCalledWith('start');
+		expect(index.value).toBe(0);
+		boundary.mockClear();
+		turn('right');
+		expect(index.value).toBe(1);
+		expect(boundary).not.toHaveBeenCalled();
+		turn('right');
+		expect(boundary).toHaveBeenLastCalledWith('end');
+		expect(index.value).toBe(1);
+
+		rtl.value = true;
+		boundary.mockClear();
+		turn('left');
+		expect(boundary).toHaveBeenLastCalledWith('end');
+		turn('right');
+		expect(index.value).toBe(0);
+		turn('right');
+		expect(boundary).toHaveBeenLastCalledWith('start');
+
+		count.value = 0;
+		boundary.mockClear();
+		turn('left');
+		turn('right');
+		expect(boundary).not.toHaveBeenCalled();
+	});
+
 	it('中间打开菜单，两侧按当前点击位置翻页，章首章末停住', () => {
 		const sheet = ref(false);
 		const vertical = ref(false);

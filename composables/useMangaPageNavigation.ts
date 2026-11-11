@@ -4,17 +4,17 @@ export function useMangaPageNavigation(
 	pageIndex: Ref<number>,
 	pageCount: Readonly<Ref<number>>,
 	readingMode: Readonly<Ref<boolean>>,
-	onSwipeBoundary?: (edge: 'start' | 'end') => void,
+	onBoundary?: (edge: 'start' | 'end') => void,
 ) {
 	const tapZone = ref<ReturnType<typeof getMangaTapZone>>('center');
 
-	function turnPage(side: 'left' | 'right', fromSwipe = false) {
+	function turnPage(side: 'left' | 'right') {
 		const forward = readingMode.value ? side === 'left' : side === 'right';
 		const target = pageIndex.value + (forward ? 1 : -1);
 		if (target >= 0 && target < pageCount.value) {
 			pageIndex.value = target;
-		} else if (fromSwipe && pageCount.value > 0) {
-			onSwipeBoundary?.(forward ? 'end' : 'start');
+		} else if (pageCount.value > 0) {
+			onBoundary?.(forward ? 'end' : 'start');
 		}
 	}
 
@@ -49,8 +49,8 @@ export function useMangaPageNavigation(
 	onBeforeUnmount(() => document.removeEventListener('keydown', handleKeyDown));
 
 	const touchOptions = {
-		left: () => turnPage('right', true),
-		right: () => turnPage('left', true),
+		left: () => turnPage('right'),
+		right: () => turnPage('left'),
 	};
 
 	return { tapZone, handleClick, handleMouseMove, touchOptions };

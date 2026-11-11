@@ -119,6 +119,10 @@ watch(readerMenu, (open) => {
 });
 const settingsOpen = ref(false);
 const shareOpen = ref(false);
+watch([settingsOpen, shareOpen], ([settings, share]) => {
+	// 切换阅读模式会重建底部菜单；先收起，避免新菜单遮罩盖住当前弹窗。
+	if (settings || share) readerMenu.value = false;
+}, { flush: 'sync' });
 const shareWork = ref<WorkDetailRes | null>(null);
 const shareUrl = ref('');
 const chapterWork = computed(() => chapter.value?.work);
