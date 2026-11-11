@@ -12,10 +12,10 @@
 		</template>
 		<Transition name="reader-top">
 			<v-container
-				v-if="topVisible || readerMenu"
+				v-if="topVisible || readerMenu || showReadingGuide"
 				tag="header"
 				class="manga-reader-top"
-				:class="{ 'manga-reader-top--behind-dialog': settingsOpen || shareOpen }"
+				:class="{ 'manga-reader-top--behind-dialog': settingsOpen || shareOpen || showReadingGuide }"
 				:fluid="isMobile"
 				:width="readerWidth"
 			>
@@ -31,6 +31,12 @@
 			<ReaderSettings closable @close="settingsOpen = false" />
 		</v-dialog>
 		<WorkShareDialog v-model="shareOpen" :work="shareWork" :share-url="shareUrl" />
+		<MangaReadingGuide
+			v-model="showReadingGuide"
+			:vertical="verticalReader"
+			:right-to-left="readingMode"
+			:width="readerWidth"
+		/>
 		<div :key="String($route.params.id)" class="manga-reader-surface">
 			<!-- 双页模式 -->
 			<TwoPageReader
@@ -40,6 +46,7 @@
 				:sorted-urls="sortedUrls"
 				:initial-page-index="initialPageIndex"
 				@progress-change="savePageProgress"
+				@page-boundary="showPageBoundary"
 			/>
 			<!-- 单页 上下滚动 -->
 			<OnePageReader
@@ -58,6 +65,7 @@
 				:sorted-urls="sortedUrls"
 				:initial-page-index="initialPageIndex"
 				@progress-change="savePageProgress"
+				@page-boundary="showPageBoundary"
 			/>
 		</div>
 	</ClientOnly>
@@ -103,6 +111,12 @@ if (import.meta.server && requestEvent) {
 const { isMobile } = useDevice();
 const topVisible = ref(false);
 const readerMenu = ref(false);
+const boundaryMessage = ref('');
+watch(readerMenu, (open) => {
+	if (open) return;
+	topVisible.value = false;
+	boundaryMessage.value = '';
+});
 const settingsOpen = ref(false);
 const shareOpen = ref(false);
 const shareWork = ref<WorkDetailRes | null>(null);
@@ -130,6 +144,7 @@ async function openShare() {
 	}
 }
 provide('mangaReaderMenu', readerMenu);
+provide('mangaReaderBoundaryMessage', boundaryMessage);
 provide('mangaReaderFullscreen', toggleFullscreen);
 provide('mangaReaderTopVisible', topVisible);
 provide('mangaReaderChapterId', chapterId);
@@ -152,6 +167,17 @@ const currentChapterIndex = computed(() =>
 	chapters.value.findIndex((c) => c.id === chapterId.value),
 );
 
+function showPageBoundary(edge: 'start' | 'end') {
+	const index = currentChapterIndex.value;
+	if (edge === 'start') {
+		boundaryMessage.value = index === 0 ? '已经是第一章的第一页了' : '已经是本章的第一页了';
+	} else {
+		const isLastChapter = index >= 0 && index === chapters.value.length - 1;
+		boundaryMessage.value = isLastChapter ? '已经是最后一章的最后一页了' : '已经是本章的最后一页了';
+	}
+	readerMenu.value = true;
+}
+
 /** 切换全屏（公共逻辑） */
 function toggleFullscreen() {
 	if (!document.fullscreenElement) {
@@ -164,6 +190,15 @@ function toggleFullscreen() {
 const settingsStore = useSettingsStore();
 // 使用 storeToRefs 来解构 state 属性，同时保持响应式
 const { pageLayout, scrollDirection, readingMode } = storeToRefs(settingsStore);
+
+const verticalReader = computed(() => !pageLayout.value && !scrollDirection.value);
+const readingGuideDismissed = ref(false);
+const showReadingGuide = computed({
+	get: () => !readingGuideDismissed.value && !settingsOpen.value && !shareOpen.value,
+	set: (visible) => {
+		readingGuideDismissed.value = !visible;
+	},
+});
 
 const readerWidth = computed(() => isMobile ? '100%' : pageLayout.value ? '80%' : '50%');
 provide('mangaReaderWidth', readerWidth);

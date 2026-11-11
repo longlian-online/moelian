@@ -9,6 +9,7 @@
 		content-class="manga-reader-overlay-content"
 	>
 		<v-container class="manga-reader-bottom-sheet bg-surface" :fluid="isMobile" :width="readerWidth">
+			<p v-if="boundaryMessage" class="manga-page-boundary" role="status">{{ boundaryMessage }}</p>
 			<div v-if="$slots.pageSlider" class="manga-page-controls">
 				<slot name="pageSlider" />
 			</div>
@@ -76,6 +77,7 @@ const pageLayout = inject('pageLayout') as Ref<boolean>;
 const scrollDirection = inject('scrollDirection') as Ref<boolean>;
 
 const isSelectActive = ref(false);
+const boundaryMessage = inject<Ref<string>>('mangaReaderBoundaryMessage');
 const toggleFullscreen = inject<() => void>('mangaReaderFullscreen');
 const chapterIndex = computed(() =>
 	props.chapters.findIndex((chapter) => chapter.id === currentChapterId?.value),
@@ -119,6 +121,11 @@ watch(
 }
 .manga-reader-bottom-sheet {
 	padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+}
+.manga-page-boundary {
+	padding: 6px 8px 2px;
+	text-align: center;
+	font-size: 14px;
 }
 .manga-page-controls {
 	display: flex;
