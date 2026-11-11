@@ -93,7 +93,7 @@ const channels = [
 		id: 'chat',
 		label: '聊天水群',
 		name: '夢怜龍華水群区域',
-		url: 'https://qm.qq.com/q/W9R7IrAdwY',
+		url: 'https://qm.qq.com/q/7vqfusomsw',
 		qr: publicAssets.qqChatQr,
 	},
 	{

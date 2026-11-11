@@ -13,7 +13,7 @@ export const publicAssets = {
 	orangeLogo: '/moelian-orange.png',
 	bilibiliQr: '/community/bilibili.svg',
 	yamiboQr: '/community/yamibo.svg',
-	qqChatQr: '/community/qq-chat.svg',
+	qqChatQr: '/community/qq-chat.png',
 	qqJoinQr: '/community/qq-join.svg',
 	artworks: Array.from({ length: 13 }, (_, index) =>
 		`/bookmarks/art-${String(index + 1).padStart(2, '0')}.webp`,
