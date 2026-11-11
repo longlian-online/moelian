@@ -2,8 +2,10 @@
 	<v-app
 		id="app"
 		:class="{
+			'site-page-layout': route.meta.readerTheme !== 'manga' && route.meta.readerTheme !== 'novel',
 			'bookshelf-layout': ['manga', 'novel'].includes(String(route.name)),
 			'classify-layout': route.path.startsWith('/classify'),
+			'mobile-novel-reader-layout': isMobile && route.meta.readerTheme === 'novel',
 			'manga-reader-layout': route.meta.readerTheme === 'manga',
 		}"
 	>
@@ -31,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-// const { isMobile } = useDevice();
+const { isMobile } = useDevice();
 const { dialogState } = useConfirm();
 // 控制导航抽屉的显示/隐藏状态
 const drawer = ref(false);
@@ -65,6 +67,24 @@ watch(
 </script>
 
 <style>
+.site-page-layout {
+	--site-page-max-width: 1600px;
+	background: #f4eee4;
+}
+.site-page-layout > .v-application__wrap {
+	width: 100%;
+	max-width: var(--site-page-max-width);
+	margin-inline: auto;
+	background: rgb(var(--v-theme-background));
+}
+/* 固定导航脱离页面容器，宽度仍需与页面外框一致。 */
+.site-page-layout .journal-bar {
+	inset-inline: 0;
+	max-width: var(--site-page-max-width);
+	margin-inline: auto;
+}
+
+.mobile-novel-reader-layout .v-main,
 .manga-reader-layout .v-main {
 	padding: 0 !important;
 }

@@ -1,17 +1,16 @@
 <template>
 	<div class="center-container">
 		<v-container
-			:width="isMobile ? '100vh' : '50%'"
-			:height="isMobile ? '80vh' : '100vh'"
-			class="pa-0 single-page-container"
+			:width="isMobile ? '100%' : '50%'"
+			:fluid="isMobile"
+			class="pa-0 h-100 single-page-container"
 		>
 			<v-window
-				ref="windowRef"
 				v-model="onboarding"
-				class="h-100"
-				:reverse="isReversed"
-				:class="{ 'cursor-prev': isLeft, 'cursor-next': isRight }"
-				touch
+				class="h-100 manga-page-window"
+				:reverse="readingMode"
+				:class="{ 'cursor-prev': tapZone === 'left', 'cursor-next': tapZone === 'right' }"
+				:touch="touchOptions"
 				@contextmenu.prevent="sheet = !sheet"
 				@click="handleClick"
 				@mousemove="handleMouseMove"
@@ -27,7 +26,6 @@
 						<v-img
 							max-width="100%"
 							transition="fade-transition"
-							contain
 							class="pa-0 h-100 w-100"
 							:src="getPageImage(i) || publicAssets.imageError"
 						>
@@ -56,38 +54,23 @@
 			<MangaReaderBottomSheet
 				v-model="sheet"
 				:chapters="propsList.chapters"
-				:is-first-chapter="propsList.isFirstChapter"
-				:is-last-chapter="propsList.isLastChapter"
-				:go-to-prev-chapter="propsList.goToPrevChapter"
-				:go-to-next-chapter="propsList.goToNextChapter"
-				:toggle-fullscreen="propsList.toggleFullscreen"
-				:show-chapter-nav="true"
-				:show-mobile-bar="true"
-				content-width="40%"
-				content-width-mobile="100%"
 			>
 				<template #pageSlider>
-					<v-btn icon="mdi-chevron-left" @click="handleManualPrev" />
 					<v-slider
 						v-model="displayIndex"
-						class="mt-6"
+						hide-details
 						:max="totalPages"
 						:min="1"
 						:step="1"
 						thumb-label
 						show-ticks
 					>
-						<template #prepend>
-							<div class="me-2 text-h6">
+						<template #append>
+							<div class="ms-2 text-body-2">
 								{{ displayIndex }}/{{ totalPages }}
 							</div>
 						</template>
 					</v-slider>
-					<v-btn
-						icon="mdi-chevron-right"
-						variant="plain"
-						@click="handleManualNext"
-					/>
 				</template>
 			</MangaReaderBottomSheet>
 		</v-container>
@@ -97,7 +80,6 @@
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
 import type { PropType } from 'vue';
-import type { VWindow } from 'vuetify/components';
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
 
 /**
@@ -105,11 +87,6 @@ import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
  * @prop data - 当前章节的图片 URL 列表
  * @prop chapters - 章节列表
  * @prop sortedUrls - 按文件名自然排序后的图片 URL 列表（由父组件提供）
- * @prop isFirstChapter - 是否为第一章（由父组件提供）
- * @prop isLastChapter - 是否为最后一章（由父组件提供）
- * @prop goToPrevChapter - 跳转到上一章的方法（由父组件提供）
- * @prop goToNextChapter - 跳转到下一章的方法（由父组件提供）
- * @prop toggleFullscreen - 切换全屏的方法（由父组件提供）
  */
 const propsList = defineProps({
 	data: {
@@ -124,26 +101,10 @@ const propsList = defineProps({
 		type: Array as () => string[],
 		default: () => [],
 	},
-	isFirstChapter: {
-		type: Boolean,
-		default: true,
-	},
-	isLastChapter: {
-		type: Boolean,
-		default: false,
-	},
-	goToPrevChapter: {
-		type: Function as PropType<() => void>,
-		default: undefined,
-	},
-	goToNextChapter: {
-		type: Function as PropType<() => void>,
-		default: undefined,
-	},
-	toggleFullscreen: {
-		type: Function as PropType<() => void>,
-		default: undefined,
-	},
+
+
+
+
 	initialPageIndex: {
 		type: Number,
 		default: 0,
@@ -152,23 +113,19 @@ const propsList = defineProps({
 
 const emit = defineEmits<{
 	progressChange: [pageIndex: number];
+	pageBoundary: [edge: 'start' | 'end'];
 }>();
 /** 此组件不对外暴露 slot */
 
 const { isMobile } = useDevice();
 // 声明一个响应式变量来存放当前章节数据
 
-const windowRef = ref<VWindow | null>(null);
-const isLeft = ref(false);
-const isRight = ref(false);
-const sheet = ref(false);
+const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
 const onboarding = ref(0);
 const displayIndex = ref(1);
 
 const readingMode = inject('readingMode') as Ref<boolean>;
 
-const windowReverse = ref(false);
-const isReversed = computed(() => readingMode.value);
 
 /** 使用父组件传入的 sortedUrls，若无则回退到本地计算 */
 const sortedUrls = computed(() =>
@@ -192,84 +149,14 @@ onMounted(() => {
 	);
 	onboarding.value = initialIndex;
 	displayIndex.value = initialIndex + 1;
-	// 在组件挂载时，调用异步函数来加载数据
-	document.addEventListener('keydown', handleKeyDown);
 });
 
-onBeforeUnmount(() => {
-	document.removeEventListener('keydown', handleKeyDown);
-});
-
-function prev() {
-	windowReverse.value = true;
-	onboarding.value =
-		(onboarding.value - 1 + totalPages.value) % totalPages.value;
-}
-
-function next() {
-	windowReverse.value = false;
-	onboarding.value = (onboarding.value + 1) % totalPages.value;
-}
-
-function handleManualPrev() {
-	if (readingMode.value) {
-		next();
-	} else {
-		prev();
-	}
-}
-
-function handleManualNext() {
-	if (readingMode.value) {
-		prev();
-	} else {
-		next();
-	}
-}
-
-// 全屏逻辑：使用父组件传入的 toggleFullscreen
-
-function handleMouseMove(event: MouseEvent) {
-	if (!windowRef.value) return;
-	const element = windowRef.value.$el;
-	if (!element) return;
-	const rect = element.getBoundingClientRect();
-	const halfWidth = rect.width / 2;
-	const mouseX = event.clientX - rect.left;
-	isLeft.value = mouseX < halfWidth;
-	isRight.value = mouseX >= halfWidth;
-}
-
-function handleClick() {
-	const shouldGoNext = readingMode.value ? isLeft.value : isRight.value;
-	if (shouldGoNext) {
-		next();
-	} else {
-		prev();
-	}
-}
-
-function handleKeyDown(event: KeyboardEvent) {
-	switch (event.key) {
-		case 'ArrowLeft':
-			if (readingMode.value) {
-				next();
-			} else {
-				prev();
-			}
-			break;
-		case 'ArrowRight':
-			if (readingMode.value) {
-				prev();
-			} else {
-				next();
-			}
-			break;
-		case 'Escape':
-			sheet.value = false;
-			break;
-	}
-}
+const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavigation(
+	onboarding,
+	totalPages,
+	readingMode,
+	(edge) => emit('pageBoundary', edge),
+);
 
 watch(onboarding, (newVal) => {
 	displayIndex.value = newVal + 1;
@@ -287,6 +174,7 @@ watch(displayIndex, (newVal) => {
 	justify-content: center;
 	align-items: center;
 	height: 100vh;
+	height: 100dvh;
 }
 
 .single-page-container {

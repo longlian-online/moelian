@@ -15,24 +15,13 @@
 					@retry="refresh()"
 					@home="navigateTo('/')"
 				/>
-				<template v-else-if="workState.isLoading || !workState.data">
-					<div class="d-flex align-center flex-wrap" style="flex-wrap: wrap">
-						<v-col
-							v-for="n in 8"
-							:key="n"
-							class="mb-4 px-2"
-							:cols="props.mobile ? 6 : 12"
-							sm="6"
-							md="3"
-						>
-							<v-skeleton-loader
-								type="image"
-								:height="400"
-								class="skeleton-book"
-							/>
-						</v-col>
-					</div>
-				</template>
+				<BookshelfDisplay
+					v-else-if="workState.isLoading || listStatus === 'idle' || !workState.data"
+					:works="[]"
+					:mobile="props.mobile"
+					:content-type="props.contentType"
+					loading
+				/>
 
 				<template v-else-if="totalItems === 0">
 					<v-alert
@@ -139,7 +128,7 @@ const {
 			signal,
 		),
 });
-const { refresh } = await useAsyncData(
+const { refresh, status: listStatus } = await useAsyncData(
 	computed(
 		() => `${props.contentType}-list-data-${JSON.stringify(route.query)}`,
 	),
@@ -154,6 +143,7 @@ const { refresh } = await useAsyncData(
 		await webWorkStore.fetchWorkList(workState.value);
 		return cards.value;
 	},
+	{ lazy: true },
 );
 </script>
 
@@ -170,13 +160,6 @@ const { refresh } = await useAsyncData(
 }
 .shelf-page > .content-row > .v-col {
 	padding: 0;
-}
-
-/* 骨架屏样式 - 强制覆盖 */
-.skeleton-book :deep(.v-skeleton-loader__bone.v-skeleton-loader__image) {
-	height: 400px !important;
-	min-height: 400px !important;
-	max-height: 400px !important;
 }
 
 .mobile-bookshelf-tabs {

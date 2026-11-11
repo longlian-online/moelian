@@ -94,13 +94,20 @@ async function systemShare() {
 		$tip('系统分享失败，可以复制分享链接', { color: 'error' });
 	}
 }
-const POSTER_WIDTH = 760;
-const POSTER_HEIGHT = 1110;
-const DESIGN_WIDTH = 900;
 const COVER_X = 218;
 const COVER_Y = 182;
 const COVER_WIDTH = 500;
-const COVER_HEIGHT = 750;
+const COVER_HEIGHT = 690;
+const CARD_PADDING = 32;
+const CARD_LEFT = COVER_X - CARD_PADDING;
+const CARD_TOP = 80;
+const POSTER_WIDTH = COVER_WIDTH + CARD_PADDING * 2;
+const COVER_RIGHT = COVER_X + COVER_WIDTH;
+const DETAILS_TOP = COVER_Y + COVER_HEIGHT + 44;
+const QR_SIZE = 140;
+const QR_LEFT = COVER_RIGHT - QR_SIZE;
+const DETAILS_WIDTH = QR_LEFT - COVER_X - 24;
+const POSTER_HEIGHT = DETAILS_TOP + QR_SIZE + 54 - CARD_TOP;
 
 function drawBookCoverFront(
 	ctx: CanvasRenderingContext2D,
@@ -170,65 +177,6 @@ function truncateText(
 	return `${result}…`;
 }
 
-function drawLilyAccent(ctx: CanvasRenderingContext2D) {
-	ctx.save();
-	ctx.translate(748, 968);
-	ctx.rotate(-0.48);
-	ctx.strokeStyle = 'rgba(223, 135, 68, 0.78)';
-	ctx.lineWidth = 3;
-	ctx.lineCap = 'round';
-	ctx.lineJoin = 'round';
-
-	// 六瓣百合花头，朝向二维码。
-	ctx.beginPath();
-	ctx.moveTo(0, 12);
-	ctx.bezierCurveTo(-12, -10, -14, -37, 0, -64);
-	ctx.bezierCurveTo(17, -37, 16, -10, 0, 12);
-	ctx.bezierCurveTo(-17, -7, -40, -22, -65, -18);
-	ctx.bezierCurveTo(-50, 8, -26, 18, 0, 12);
-	ctx.bezierCurveTo(-24, 23, -39, 42, -39, 65);
-	ctx.bezierCurveTo(-12, 57, 1, 37, 0, 12);
-	ctx.bezierCurveTo(13, 35, 32, 48, 56, 47);
-	ctx.bezierCurveTo(51, 21, 29, 10, 0, 12);
-	ctx.bezierCurveTo(25, 4, 45, -10, 54, -34);
-	ctx.bezierCurveTo(29, -36, 12, -18, 0, 12);
-	ctx.stroke();
-
-	// 花蕊与花药。
-	ctx.lineWidth = 2;
-	ctx.beginPath();
-	ctx.moveTo(0, 12);
-	ctx.quadraticCurveTo(-18, -3, -28, -28);
-	ctx.moveTo(0, 12);
-	ctx.quadraticCurveTo(2, -8, -4, -35);
-	ctx.moveTo(0, 12);
-	ctx.quadraticCurveTo(19, -4, 28, -25);
-	ctx.stroke();
-	ctx.fillStyle = '#df8744';
-	for (const [x, y, angle] of [
-		[-29, -30, -0.5],
-		[-4, -37, -0.1],
-		[29, -27, 0.45],
-	] as const) {
-		ctx.beginPath();
-		ctx.ellipse(x, y, 6, 3, angle, 0, Math.PI * 2);
-		ctx.fill();
-	}
-
-	// 斜向枝干与两片叶子。
-	ctx.beginPath();
-	ctx.moveTo(2, 14);
-	ctx.bezierCurveTo(18, 72, 28, 126, 18, 196);
-	ctx.moveTo(20, 104);
-	ctx.bezierCurveTo(-12, 86, -34, 92, -50, 112);
-	ctx.bezierCurveTo(-19, 118, 2, 115, 20, 104);
-	ctx.moveTo(24, 142);
-	ctx.bezierCurveTo(48, 122, 69, 126, 82, 144);
-	ctx.bezierCurveTo(58, 151, 41, 151, 24, 142);
-	ctx.stroke();
-	ctx.restore();
-}
-
 function drawFallbackCover(ctx: CanvasRenderingContext2D) {
 	const gradient = ctx.createLinearGradient(
 		COVER_X,
@@ -244,9 +192,9 @@ function drawFallbackCover(ctx: CanvasRenderingContext2D) {
 	ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
 	ctx.font = '700 42px sans-serif';
 	ctx.textAlign = 'center';
-	ctx.fillText('夢怜龍華', DESIGN_WIDTH / 2, 505);
+	ctx.fillText('夢怜龍華', COVER_X + COVER_WIDTH / 2, 505);
 	ctx.font = '500 24px sans-serif';
-	ctx.fillText('发现值得阅读的故事', DESIGN_WIDTH / 2, 555);
+	ctx.fillText('发现值得阅读的故事', COVER_X + COVER_WIDTH / 2, 555);
 }
 
 // 与新版 Book3D 一致：封面正放，右后方叠两层薄纸页。
@@ -283,43 +231,52 @@ async function generateCard() {
 		const ctx = canvas.getContext('2d');
 		if (!ctx) throw new Error('浏览器不支持生成分享海报');
 
-		ctx.fillStyle = '#f7f4fa';
-		ctx.fillRect(0, 0, POSTER_WIDTH, POSTER_HEIGHT);
-		ctx.translate(-70, -80);
+		ctx.translate(-CARD_LEFT, -CARD_TOP);
+		roundedRect(ctx, CARD_LEFT, CARD_TOP, POSTER_WIDTH, POSTER_HEIGHT, 24);
+		ctx.clip();
+		ctx.fillStyle = '#fff8f5';
+		ctx.fillRect(CARD_LEFT, CARD_TOP, POSTER_WIDTH, POSTER_HEIGHT);
+		const headerCenterY = 131;
 		try {
 			const headerLogo = await loadImage(publicAssets.logo, 'anonymous');
 			ctx.save();
 			ctx.globalCompositeOperation = 'multiply';
-			drawImageContain(ctx, headerLogo, COVER_X, 96, 220, 70);
+			// Account for the transparent padding around the wordmark.
+			drawImageContain(ctx, headerLogo, COVER_X - 14, headerCenterY - 41, 246, 82);
 			ctx.restore();
 		} catch {
 			ctx.fillStyle = '#a77ac4';
 			ctx.font = '900 30px serif';
 			ctx.textAlign = 'left';
-			ctx.fillText('moelian', COVER_X, 145);
+			ctx.textBaseline = 'middle';
+			ctx.fillText('moelian', COVER_X, headerCenterY);
 		}
 		const searchWidth = 230;
+		const searchHeight = 48;
+		const searchY = headerCenterY - searchHeight / 2;
 		const searchX = COVER_X + COVER_WIDTH - searchWidth;
 		ctx.fillStyle = '#fffafa';
-		roundedRect(ctx, searchX, 111, searchWidth, 40, 20);
+		roundedRect(ctx, searchX, searchY, searchWidth, searchHeight, searchHeight / 2);
 		ctx.fill();
 		ctx.strokeStyle = '#efd9dc';
 		ctx.lineWidth = 2;
-		roundedRect(ctx, searchX, 111, searchWidth, 40, 20);
+		roundedRect(ctx, searchX, searchY, searchWidth, searchHeight, searchHeight / 2);
 		ctx.stroke();
 		ctx.strokeStyle = '#b4878d';
 		ctx.lineWidth = 2.5;
 		ctx.beginPath();
-		ctx.arc(searchX + searchWidth - 22, 130, 7, 0, Math.PI * 2);
+		ctx.arc(searchX + searchWidth - 23, headerCenterY - 2, 7, 0, Math.PI * 2);
 		ctx.stroke();
 		ctx.beginPath();
-		ctx.moveTo(searchX + searchWidth - 17, 135);
-		ctx.lineTo(searchX + searchWidth - 11, 141);
+		ctx.moveTo(searchX + searchWidth - 18, headerCenterY + 3);
+		ctx.lineTo(searchX + searchWidth - 12, headerCenterY + 9);
 		ctx.stroke();
 		ctx.fillStyle = '#76595b';
-		ctx.font = '700 17px sans-serif';
+		ctx.font = '700 20px sans-serif';
+		ctx.textBaseline = 'middle';
 		ctx.textAlign = 'center';
-		ctx.fillText('夢怜龍華汉化组', searchX + (searchWidth - 28) / 2, 137);
+		ctx.fillText('夢怜龍華汉化组', searchX + (searchWidth - 40) / 2, headerCenterY);
+		ctx.textBaseline = 'alphabetic';
 		let coverImage: HTMLImageElement | undefined;
 		if (props.coverUrl) {
 			try {
@@ -339,53 +296,47 @@ async function generateCard() {
 		}
 		ctx.restore();
 
-		const titleAccent = ctx.createLinearGradient(180, 0, 180, 1040);
-		titleAccent.addColorStop(0, '#ff7898');
-		titleAccent.addColorStop(1, '#d68ac5');
-		ctx.fillStyle = titleAccent;
-		roundedRect(ctx, 180, 978, 5, 32, 2.5);
+		const accentColor = '#ef83a3';
+		const accentFade = 'rgba(239, 131, 163, 0)';
+		ctx.fillStyle = accentColor;
+		roundedRect(ctx, COVER_X, DETAILS_TOP, 5, 32, 2.5);
 		ctx.fill();
+
+		const titleInset = 18;
 		ctx.fillStyle = '#604e4b';
 		ctx.font = '800 30px "Noto Serif SC", "Songti SC", serif';
 		ctx.textAlign = 'left';
-		const titleLineCount = drawWrappedText(
+		ctx.textBaseline = 'top';
+		drawWrappedText(
 			ctx,
 			props.title || '发现一部好作品',
-			198,
-			1002,
-			352,
-			40,
+			COVER_X + titleInset,
+			DETAILS_TOP,
+			DETAILS_WIDTH - titleInset,
+			38,
 			3,
 		);
-		const authorY = 1002 + (titleLineCount - 1) * 40 + 56;
-		ctx.font = '800 26px sans-serif';
-		const author = truncateText(ctx, props.author || '夢怜龍華汉化组', 330);
+
+		const authorInset = 32;
+		const authorY = DETAILS_TOP + QR_SIZE + 10;
+		ctx.save();
+		ctx.textBaseline = 'alphabetic';
 		ctx.fillStyle = '#ff8fa3';
 		ctx.font = '900 17px sans-serif';
-		ctx.fillText('BY', 180, authorY);
+		ctx.fillText('BY', COVER_X, authorY);
 		ctx.fillStyle = '#8f7774';
 		ctx.font = '800 26px sans-serif';
-		ctx.fillText(author, 212, authorY);
-		const authorWidth = Math.min(ctx.measureText(author).width, 330);
-		const authorUnderline = ctx.createLinearGradient(
-			180,
-			0,
-			Math.max(298, 212 + authorWidth),
-			0,
-		);
-		authorUnderline.addColorStop(0, '#ff8fa3');
-		authorUnderline.addColorStop(0.55, '#e8a6d8');
-		authorUnderline.addColorStop(1, 'rgba(184, 156, 244, 0.12)');
-		ctx.fillStyle = authorUnderline;
-		roundedRect(
-			ctx,
-			180,
-			authorY + 14,
-			Math.max(118, authorWidth + 32),
-			5,
-			2.5,
-		);
+		const author = truncateText(ctx, props.author || '夢怜龍華汉化组', DETAILS_WIDTH - authorInset);
+		ctx.fillText(author, COVER_X + authorInset, authorY);
+
+		const underlineWidth = Math.max(118, authorInset + ctx.measureText(author).width);
+		const underline = ctx.createLinearGradient(COVER_X, 0, COVER_X + underlineWidth, 0);
+		underline.addColorStop(0, accentColor);
+		underline.addColorStop(1, accentFade);
+		ctx.fillStyle = underline;
+		roundedRect(ctx, COVER_X, authorY + 14, underlineWidth, 5, 2.5);
 		ctx.fill();
+		ctx.restore();
 
 		const qrDataUrl = await QRCode.toDataURL(props.shareUrl, {
 			width: 210,
@@ -393,12 +344,11 @@ async function generateCard() {
 			color: { dark: '#5a463d', light: '#ffffff' },
 		});
 		const qrImage = await loadImage(qrDataUrl, 'anonymous');
-		drawLilyAccent(ctx);
-		ctx.drawImage(qrImage, 570, 972, 150, 150);
+		ctx.drawImage(qrImage, QR_LEFT, DETAILS_TOP, QR_SIZE, QR_SIZE);
 		ctx.fillStyle = '#9b7f7f';
-		ctx.font = '700 16px sans-serif';
+		ctx.font = '700 14px sans-serif';
 		ctx.textAlign = 'center';
-		ctx.fillText('想推荐给喜欢百合的你', 645, 1150);
+		ctx.fillText('想推荐给喜欢百合的你', QR_LEFT + QR_SIZE / 2, DETAILS_TOP + QR_SIZE + 10);
 
 		posterImage.value = canvas.toDataURL('image/png');
 	} catch (error: unknown) {
@@ -445,9 +395,8 @@ defineExpose({ generateCard, downloadPoster });
 }
 .share-poster-preview {
 	display: flex;
-	align-items: flex-start;
-	justify-content: center;
-	overflow: auto;
+	flex-direction: column;
+	align-items: center;
 	min-height: 0;
 	flex: 1 1 auto;
 }
@@ -461,6 +410,9 @@ defineExpose({ generateCard, downloadPoster });
 }
 .share-poster-image {
 	display: block;
+	width: auto;
+	max-width: 100%;
+	min-height: 0;
 	object-fit: contain;
 }
 .share-poster-canvas {

@@ -19,7 +19,7 @@ watch(
 );
 </script>
 <template>
-	<v-dialog v-model="visible" max-width="520">
+	<v-dialog v-model="visible" max-width="420">
 		<div class="share-dialog-content">
 			<div class="share-dialog-header">
 				<div>

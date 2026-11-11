@@ -3,12 +3,13 @@
 </template>
 
 <script setup lang="ts">
+import { siteMeta } from '~/utils/siteMeta';
 useHead({
-	title: '夢怜龍華汉化组 - 漫画列表',
+	title: `${siteMeta.name} - 漫画列表`,
 	meta: [
 		{
 			name: 'description',
-			content: '浏览和搜索漫画，发现新的漫画系列，并查看最新更新的章节。',
+			content: siteMeta.description,
 		},
 		{
 			name: 'keywords',
@@ -18,8 +19,10 @@ useHead({
 	],
 });
 useSeoMeta({
-	ogTitle: '夢怜龍華汉化组 - 漫画列表',
-	ogDescription: '浏览和搜索漫画，发现新的漫画系列，并查看最新更新的章节。',
+	ogTitle: `${siteMeta.name} - 漫画列表`,
+	ogDescription: siteMeta.description,
+	twitterTitle: `${siteMeta.name} - 漫画列表`,
+	twitterDescription: siteMeta.description,
 });
 const { isMobile } = useDevice();
 </script>

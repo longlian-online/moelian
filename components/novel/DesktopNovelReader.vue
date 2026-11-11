@@ -162,6 +162,14 @@
 			class="novel-action-button"
 			stacked
 			variant="text"
+			@click="$emit('openThemeSetting')"
+		>
+			<v-icon icon="mdi-cog-outline" /><span>设置</span>
+		</v-btn>
+		<v-btn
+			class="novel-action-button"
+			stacked
+			variant="text"
 			to="/novel"
 			title="返回主页"
 			aria-label="返回小说主页"

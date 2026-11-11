@@ -1,179 +1,133 @@
-# 📚 在线阅读平台 (Online Reading Platform)
+<p align="center">
+  <img src="public/moelian-logo.png" alt="moelian" width="480" />
+</p>
 
-> 基于 Nuxt 4 构建的现代化漫画/小说在线阅读服务，提供沉浸式阅读体验和完善的内容管理系统
+<h1 align="center">moelian</h1>
 
-## 🎯 项目概述
+<p align="center">
+  moelian，专注百合漫画与小说阅读，陪你在一页页故事里研究一辈子女女关系。
+</p>
 
-这是一个功能完善的在线阅读平台，支持漫画和小说两种内容类型。项目采用现代化的全栈技术架构，实现了从内容上传、管理到用户阅读的完整业务流程。
+<p align="center">
+  <a href="https://moelian.longlian.online">在线阅读</a> ·
+  <a href="CONTRIBUTING.md">贡献指南</a>
+</p>
 
-## ✨ 核心功能
+## 阅读体验
 
-### 📱 前端功能特性
+- **漫画阅读**：纵向单页、横向单页、桌面双页，支持日漫方向、触摸滑动、点击和键盘方向键翻页。
+- **小说阅读**：适配桌面与手机，可调整阅读主题、字体和排版。
+- **继续阅读**：在当前浏览器保存阅读进度，从作品详情返回上次阅读的位置。
+- **阅读菜单**：章节选择、页码定位、全屏，以及首尾页提示。
+- **发现与分享**：漫画与小说书架、作品搜索、分类筛选、作品分享海报和小说摘录卡。
+- **内容管理**：作品与章节管理、批量上传、内容替换、发布和资源清理。
 
-#### 🎨 响应式阅读界面
+## 添加到主屏幕
 
-- **多设备适配**: 完美支持桌面端和移动端，提供针对性优化的阅读体验
-- **智能阅读器**:
-  - 漫画支持单页/双页切换、上下滚动/左右翻页模式
-  - 小说提供舒适的文字阅读界面
-  - 日漫模式支持（从右到左阅读）
-- **沉浸式体验**: 全屏阅读、进度条控制、章节快速跳转
+网站提供 PWA 基础安装配置，安装名称为 **moelian**，从漫画首页启动，以独立窗口阅读。
 
-#### 🎯 用户交互优化
+- **iPhone / iPad**：在 Safari 打开网站，选择「分享 → 添加到主屏幕」；若出现「作为网页 App 打开」，保持开启。
+- **Android / 桌面浏览器**：在浏览器菜单中选择「安装应用」或「添加到主屏幕」，具体入口以浏览器显示为准。
 
-- **手势控制**: 支持触摸滑动翻页、双击缩放
-- **键盘快捷键**: 方向键翻页、ESC退出等
-- **个性化设置**: 阅读模式、主题切换、布局偏好保存
-- **智能预加载**: 图片懒加载和预加载优化，减少等待时间
+配置位于 `public/manifest.json`，图标位于 `public/icons/`，iOS 主屏幕元信息位于 `nuxt.config.ts`。正式环境使用 HTTPS；手机访问局域网 HTTP 开发地址时，安装效果可能不同。
 
-#### 💡 核心技术亮点
+当前需要联网阅读，未接入 Service Worker 或离线章节缓存。已有安装的名称或图标未更新时，可移除后重新添加。
 
-- **智能文件排序算法**: 自研 COS URL 解析和自然排序算法，支持 "1-2.jpg", "10.jpg" 等复杂文件名的正确排序
-- **Canvas 动态封面生成**: 基于 Canvas API 的封面生成器，支持多色渐变文字、智能换行、圆角背景等高级绘制效果
-- **复杂阅读器架构**:
-  - 单页/双页自适应切换
-  - 基于 IntersectionObserver 的精确进度跟踪
-  - 支持日漫模式（RTL）的智能布局算法
-- **全局状态管理模式**: 基于 Composition API 的全局确认对话框系统，实现组件间解耦通信
-- **主题系统设计**: 8种预设主题的动态切换系统，支持实时颜色计算和持久化存储
-- **云存储直传架构**: 预签名 URL + 客户端直传，减轻服务器压力，支持上传进度和取消控制
+## 技术栈
 
-### 🔧 管理后台
+| 层级 | 技术 |
+| --- | --- |
+| 页面与交互 | Nuxt 4、Vue 3、TypeScript |
+| 界面与状态 | Vuetify 3、Pinia |
+| 服务端 | Nitro / H3 |
+| 数据库 | PostgreSQL、Prisma |
+| 文件存储 | 腾讯云 COS |
+| 消息处理与日志 | NATS JetStream、Winston |
+| 检查与测试 | vue-tsc、Vitest |
+| 构建与交付 | pnpm、Docker、GitHub Actions |
 
-- **内容管理**: 作品创建、章节上传、状态控制
-- **用户管理**: 用户权限控制、账户状态管理
-- **资源管理**: 文件上传、存储管理、资源清理
+## 本地开发
 
-### 🌐 后端服务架构
-
-- **RESTful API**: 标准化接口设计，支持前后端分离
-- **身份认证**: JWT + Session 混合认证机制
-- **文件处理**: 支持漫画压缩包解压、小说文档解析
-- **云存储集成**: 腾讯云 COS 直传，减轻服务器压力
-- **消息队列**: NATS 异步任务处理
-- **定时任务**: 资源清理、数据同步等后台任务
-
-## 🚀 技术栈
-
-### 前端技术
-
-- **框架**: Nuxt 4 (Vue 3 + Server-Side Rendering)
-- **开发语言**: TypeScript
-- **UI 框架**: Vuetify 3 (Material Design)
-- **状态管理**: Pinia
-- **构建工具**: Vite + ESBuild
-- **代码规范**: ESLint + Prettier
-- **测试框架**: Vitest + @nuxt/test-utils
-
-### 后端技术
-
-- **运行时**: Node.js 20.19.5
-- **服务端**: Nitro (Nuxt Server Engine)
-- **数据库**: PostgreSQL + Prisma ORM
-- **身份认证**: nuxt-auth-utils
-- **云存储**: 腾讯云 COS
-- **消息队列**: NATS JetStream
-- **日志系统**: Winston
-
-### 开发工具
-
-- **包管理**: pnpm
-- **版本控制**: Git
-- **部署**: Docker + 云服务器
-- **CI/CD**: GitHub Actions
-
-## 📦 项目架构
-
-```
-项目根目录/
-├── components/          # Vue 组件
-│   ├── OnePageReader.vue    # 单页阅读器
-│   ├── TwoPageReader.vue    # 双页阅读器
-│   ├── MobileHomePage.vue   # 移动端首页
-│   └── ...
-├── pages/              # 页面路由
-│   ├── manga/          # 漫画相关页面
-│   ├── novel/          # 小说相关页面
-│   └── admin/          # 管理后台页面
-├── server/             # 服务端代码
-│   ├── api/            # API 路由
-│   ├── lib/            # 工具库
-│   ├── service/        # 业务服务
-│   └── repository/     # 数据访问层
-├── shared/             # 前后端共享代码
-│   ├── dto/            # 数据传输对象
-│   └── types/          # 类型定义
-├── stores/             # Pinia 状态管理
-├── prisma/             # 数据库 Schema
-└── composables/        # Vue 组合式函数
-```
-
-## 🎯 核心业务流程
-
-### 📖 阅读流程
-
-1. 用户浏览作品列表，选择感兴趣的内容
-2. 进入作品详情页，查看简介和章节列表
-3. 选择章节开始阅读，系统自动适配设备类型
-4. 阅读过程中支持实时设置调整和进度保存
-5. 章节间无缝切换，提供连续阅读体验
-
-### 📁 内容管理流程
-
-1. 管理员上传作品资源（压缩包/文档）
-2. 系统自动解析和处理内容文件
-3. 资源上传至云存储，生成访问链接
-4. 内容审核通过后发布给用户
-5. 定时任务清理过期和无效资源
-
-## 🔧 安装与运行
+使用 **Node.js 20.19.5** 和 **pnpm 10.33.0**，版本要求见 `package.json`。
 
 ```bash
-# 克隆项目
-git clone [项目地址]
-
-# 安装依赖
 pnpm install
-
-# 生成数据库类型定义
-npx prisma generate
-
-# 启动开发服务器
-pnpm dev
-
-# 构建生产版本
-pnpm build
+cp .env.example .env
 ```
 
-## 🤝 贡献与分支保护
+按 `.env.example` 填写本地 PostgreSQL、会话密钥、腾讯云 COS 和 NATS 配置。数据库需事先可用，并应用仓库中的 Prisma 迁移。
 
-贡献代码前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。提交 Pull Request 到 `main` 时，GitHub Actions 会自动执行静态检查、测试和构建。
+```bash
+pnpm exec prisma migrate deploy
+pnpm dev
+```
 
-请在 GitHub 仓库设置中启用以下分支规则：
+`pnpm dev` 会生成 Prisma Client、准备 Nuxt 类型并执行类型检查，随后启动开发服务。手机联调可使用 `pnpm dev:mobile`。
 
-- `main`：禁止直接 push，只能通过 Pull Request 合并；要求 `Pull Request Validation / validate` 检查通过，并将允许合并者限制为仓库管理员或指定维护者团队。
-- `sit`：不要求 Pull Request 验证，但禁止非管理员直接 push，仅允许管理员维护该分支。
+| 命令 | 用途 |
+| --- | --- |
+| `pnpm static-check` | TypeScript / Vue 类型检查 |
+| `pnpm test` | 执行测试 |
+| `pnpm vitest run <测试文件>` | 执行指定测试 |
+| `pnpm build` | 生成生产构建 |
+| `pnpm preview` | 预览生产构建 |
 
-## 📊 项目特色
+上传批次数据库集成测试只在显式配置独立本机测试库 `UPLOAD_TEST_DATABASE_URL` 时执行，未配置时跳过。该测试会清理测试库数据，请先阅读 `tests/integration/upload-batches.spec.ts` 中的限制。
 
-### 💻 前端开发亮点
+## 部署
 
-- **组件化设计**: 高度可复用的 Vue 组件，支持主题定制
-- **性能优化**: 图片懒加载、虚拟滚动、代码分割等优化策略
-- **用户体验**: 流畅的动画过渡、智能的交互反馈
-- **无障碍访问**: 支持键盘导航、屏幕阅读器等辅助功能
+构建后启动 Nuxt 服务：
 
-### 🛠 工程化实践
+```bash
+pnpm build
+node .output/server/index.mjs
+```
 
-- **类型安全**: 端到端 TypeScript 类型检查
-- **代码质量**: ESLint + Prettier 代码规范，Husky Git Hooks
-- **测试覆盖**: 单元测试 + 集成测试，保证代码质量
-- **自动化部署**: Docker 容器化部署，支持 CI/CD 流水线
+生产环境需注入环境变量并提供 PostgreSQL、COS 和 NATS 服务；直接启动构建产物时，应由部署平台注入配置。仓库也提供 `Dockerfile`，镜像默认监听 3000 端口。数据库迁移作为部署步骤单独执行。
 
-## 🌟 技术亮点
+部署时将 `NUXT_PUBLIC_SITE_URL` 设置为站点的正式 HTTPS 地址。可选的 `NUXT_PUBLIC_UMAMI_WEBSITE_ID` 留空时关闭 Umami 统计。
 
-- **现代化前端架构**: 采用 Vue 3 + Nuxt 4 最新技术栈
-- **微服务设计**: 前后端分离，API 标准化，易于扩展
-- **云原生部署**: 容器化部署，支持弹性伸缩
-- **用户体验优先**: 响应式设计，多端适配，流畅交互
-- **性能优化**: SSR + 静态生成，CDN 加速，首屏加载优化
+## SEO 与站点信息
+
+网站默认名称为 **moelian**，默认简介为：
+
+> moelian，专注百合漫画与小说阅读，陪你在一页页故事里研究一辈子女女关系。
+
+- **默认元信息**：`utils/siteMeta.ts` 统一名称和简介，`app.vue` 输出默认描述、Open Graph、Twitter Card 和 `WebSite` 结构化数据。漫画、小说首页复用同一简介。
+- **页面元信息**：作品详情和章节页提供对应的标题与简介；这些页面保留自己的内容描述。
+- **规范地址**：页面 canonical 地址由 `NUXT_PUBLIC_SITE_URL` 与当前路径生成，不带查询参数。
+- **站点地图**：`/sitemap.xml` 包含漫画、小说、分类入口，以及已发布且未删除的作品和未删除的标签分类页；当前不包含章节阅读页。
+- **抓取规则**：`/robots.txt` 声明站点地图，并禁止抓取 `/admin/`、`/login` 和 `/api/`。
+- **渲染方式**：普通内容页面使用现有 SSR 策略，管理后台与登录页为客户端渲染。
+
+更换域名后，应检查 canonical、`/robots.txt` 和 `/sitemap.xml` 中的地址是否一致。SEO 元信息、PWA 安装信息与 README 简介应在修改品牌文案时同步维护。
+
+## 目录结构
+
+```text
+components/       阅读器、书架、作品详情等组件
+pages/            漫画、小说、分类及后台路由
+composables/      阅读进度、上传、交互等组合式逻辑
+stores/           Pinia 状态
+layouts/          页面布局
+server/
+  api/            请求入口与校验
+  service/        业务规则与流程
+  repository/     数据查询与持久化
+  routes/         robots.txt、sitemap.xml 等站点路由
+shared/           前后端共享 DTO、校验与类型
+prisma/           数据模型与迁移
+public/           Logo、图标、manifest 等静态资源
+utils/            通用辅助逻辑
+tests/            单元测试与集成测试
+```
+
+## 参与贡献
+
+请先阅读 [贡献指南](CONTRIBUTING.md) 和 [开发约定](AGENTS.md)。提交前执行类型检查与相关测试；涉及构建、配置、依赖或服务端运行时的改动还需执行生产构建。
+
+提交信息和 PR 标题、描述使用中文。`main` 通过 PR 合并，`sit` 仅允许管理员直接推送。首次提交前启用提交检查：
+
+```bash
+git config core.hooksPath .githooks
+```

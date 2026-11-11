@@ -49,20 +49,11 @@
 		<MangaReaderBottomSheet
 			v-model="sheet"
 			:chapters="propsList.chapters"
-			:is-first-chapter="propsList.isFirstChapter"
-			:is-last-chapter="propsList.isLastChapter"
-			:go-to-prev-chapter="propsList.goToPrevChapter"
-			:go-to-next-chapter="propsList.goToNextChapter"
-			:toggle-fullscreen="propsList.toggleFullscreen"
-			:show-chapter-nav="true"
-			:show-mobile-bar="true"
-			content-width="80%"
-			content-width-mobile="100%"
 		>
 			<template #pageSlider>
 				<v-slider
 					v-model="currentIndex"
-					class="mt-6 w-100"
+					hide-details
 					:max="chapterLength! - 1"
 					:min="0"
 					:step="1"
@@ -71,8 +62,8 @@
 					@start="onSliderStart"
 					@end="onSliderEnd"
 				>
-					<template #prepend>
-						<div class="me-2 text-h6">
+					<template #append>
+						<div class="ms-2 text-body-2">
 							{{ currentIndex + 1 }}/{{ chapterLength }}
 						</div>
 					</template>
@@ -95,11 +86,6 @@ import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
  * @prop data - 当前章节的图片 URL 列表
  * @prop chapters - 章节列表
  * @prop sortedUrls - 按文件名自然排序后的图片 URL 列表（由父组件提供）
- * @prop isFirstChapter - 是否为第一章（由父组件提供）
- * @prop isLastChapter - 是否为最后一章（由父组件提供）
- * @prop goToPrevChapter - 跳转到上一章的方法（由父组件提供）
- * @prop goToNextChapter - 跳转到下一章的方法（由父组件提供）
- * @prop toggleFullscreen - 切换全屏的方法（由父组件提供）
  */
 const propsList = defineProps({
 	data: {
@@ -114,26 +100,10 @@ const propsList = defineProps({
 		type: Array as () => string[],
 		default: () => [],
 	},
-	isFirstChapter: {
-		type: Boolean,
-		default: true,
-	},
-	isLastChapter: {
-		type: Boolean,
-		default: false,
-	},
-	goToPrevChapter: {
-		type: Function as PropType<() => void>,
-		default: undefined,
-	},
-	goToNextChapter: {
-		type: Function as PropType<() => void>,
-		default: undefined,
-	},
-	toggleFullscreen: {
-		type: Function as PropType<() => void>,
-		default: undefined,
-	},
+
+
+
+
 	initialPageIndex: {
 		type: Number,
 		default: 0,
@@ -149,7 +119,7 @@ const { isMobile } = useDevice();
 
 const chapterLength = computed(() => propsList.data?.length || 0);
 
-const sheet = ref(false);
+const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
 const loadedPages = ref<Record<string, boolean>>({});
 const currentIndex = ref(0);
 const sheetRefs = ref<Element[]>([]);
@@ -163,7 +133,6 @@ const sortedUrls = computed(() =>
 		: sortUrlArrayByFilenameNaturalOrder(propsList.data),
 );
 
-// isFirst、isLast、goToPrevChapter、goToNextChapter、toggleFullscreen 由父组件通过 props 提供
 
 // 初始化交叉观察器
 let observer: IntersectionObserver | null = null;
@@ -281,7 +250,6 @@ watch(currentIndex, (newIndex) => {
 });
 
 // 双页模式锁定逻辑已移至父组件
-// sheet 与 isNavbarVisible 的同步已移至 MangaReaderBottomSheet
 </script>
 
 <style scoped>

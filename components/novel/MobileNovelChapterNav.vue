@@ -18,6 +18,7 @@
 				density="compact"
 				hide-details
 				class="chapter-picker"
+				:list-props="{ class: 'py-0' }"
 				@update:model-value="$emit('update:selectedChapterId', $event)"
 			/>
 			<v-btn

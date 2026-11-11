@@ -2,8 +2,7 @@
 	<div
 		class="category-results"
 		:class="{
-			'category-results--empty':
-				pending || tagPending || error || tagError || !works.length,
+			'category-results--empty': loading || error || tagError || !works.length,
 		}"
 	>
 		<div class="category-filters">
@@ -15,6 +14,7 @@
 				density="compact"
 				hide-details
 				class="category-type-select"
+				:list-props="filterListProps"
 			/>
 			<v-select
 				v-model="tagSelection"
@@ -29,6 +29,7 @@
 				density="compact"
 				hide-details
 				class="category-tags-select"
+				:list-props="filterListProps"
 			>
 				<template #selection="{ item, index }">
 					<span v-if="index === 0" class="selected-tag">{{ item.title }}</span>
@@ -45,15 +46,16 @@
 				density="compact"
 				hide-details
 				class="category-mode-select"
+				:list-props="filterListProps"
 			/>
 		</div>
-		<div v-if="pending || tagPending" class="category-empty" role="status">
+		<div v-if="loading" class="category-empty" role="status">
 			<v-progress-circular indeterminate :size="28" :width="2" />
 			<p>正在寻找相关作品…</p>
 		</div>
 		<NetworkErrorState
 			v-else-if="error || tagError"
-			:retrying="pending || tagPending"
+			:retrying="loading"
 			@retry="retryResults"
 			@home="navigateTo('/')"
 		/>
@@ -101,10 +103,16 @@ const clearFilters = () =>
 const { isMobile } = useDevice();
 const {
 	data: tagData,
-	pending: tagPending,
+	status: tagStatus,
 	error: tagError,
 	refresh: refreshTags,
-} = await useApiFetch<TagWebItem[]>('/api/web/tag/all');
+} = await useApiFetch<TagWebItem[]>('/api/web/tag/all', { lazy: true });
+const tagPending = computed(
+	() => tagStatus.value === 'idle' || tagStatus.value === 'pending',
+);
+const waitingForRouteTag = computed(
+	() => route.query.tags === undefined && !tagData.value?.data,
+);
 const selectedTags = computed(() => {
 	if (route.query.tags !== undefined) {
 		const raw = route.query.tags;
@@ -117,6 +125,7 @@ const selectedTags = computed(() => {
 	);
 	return tag ? [tag.content] : [];
 });
+const filterListProps = { class: 'category-filter-list py-0', bgColor: '#fcf5e8' };
 const typeOptions = [
 	{ title: '漫画&小说', value: 'all' },
 	{ title: '漫画', value: 'Manga' },
@@ -163,7 +172,7 @@ const tagMatchMode = computed<TagMatchMode>({
 
 const filterKey = computed(() =>
 	JSON.stringify([
-		selectedTags.value,
+		waitingForRouteTag.value ? null : selectedTags.value,
 		route.query.key,
 		selectedType.value,
 		tagMatchMode.value,
@@ -201,11 +210,19 @@ async function requestPage(
 const {
 	data: firstPage,
 	pending,
+	status,
 	error,
 	refresh,
 } = await useAsyncData(
 	() => `category-works:${filterKey.value}`,
-	(_, { signal }) => requestPage(1, signal),
+	(_, { signal }) =>
+		waitingForRouteTag.value
+			? Promise.resolve({ total: 0, list: [] })
+			: requestPage(1, signal),
+	{ lazy: true },
+);
+const loading = computed(
+	() => tagPending.value || pending.value || status.value === 'idle',
 );
 const {
 	works: loadedWorks,
@@ -363,6 +380,13 @@ useSeoMeta({
 			transparent 6px 11px
 		),
 		linear-gradient(95deg, #eedec0, #f6e9cc 35%, #e9d8b7 75%, #f3e5c6);
+}
+:global(.category-filter-list.v-list) {
+	color: #705039;
+}
+:global(.category-filter-list .v-list-item--active) {
+	background-color: #f0e1c7;
+	color: #60402d;
 }
 .category-filters :deep(.v-field) {
 	color: #705039;

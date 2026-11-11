@@ -12,26 +12,25 @@
 				v-if="isMenuVisible"
 				ref="menu"
 				class="novel-selection-share__menu"
+				:class="{
+					'novel-selection-share__menu--above': menuPosition.above,
+					'novel-selection-share__menu--dark': isDark,
+				}"
 				:style="menuStyle"
 				@pointerdown.prevent
 			>
-				<v-btn
-					color="#a77770"
-					prepend-icon="mdi-share-variant-outline"
-					height="44"
-					width="136"
-					rounded="pill"
-					aria-label="分享选中文本"
-					@click="shareSelection"
-				>
-					分享选段
-				</v-btn>
+				<button type="button" class="quote-card-action" @click="shareSelection">
+					<v-icon icon="mdi-card-text-outline" size="18" />
+					<span>安利选段</span>
+					<v-icon class="quote-card-action__arrow" icon="mdi-arrow-right" size="16" />
+				</button>
 			</div>
 		</v-fade-transition>
 	</Teleport>
 </template>
 
 <script setup lang="ts">
+import { useTheme } from 'vuetify';
 import {
 	normalizeNovelQuote,
 	getNovelSelectionMenuPosition,
@@ -45,7 +44,9 @@ const container = ref<HTMLElement | null>(null);
 const menu = ref<HTMLElement | null>(null);
 const selectedQuote = ref('');
 const isMenuVisible = ref(false);
-const menuPosition = ref({ left: 0, top: 0 });
+const menuPosition = ref({ left: 0, top: 0, above: false });
+const theme = useTheme();
+const isDark = computed(() => theme.current.value.dark);
 
 const menuStyle = computed(() => ({
 	left: `${menuPosition.value.left}px`,
@@ -69,7 +70,7 @@ function getSelectionQuote() {
 	return normalizeNovelQuote(selection.toString());
 }
 
-function showMenu(position?: { left: number; top: number }) {
+function showMenu(position?: ReturnType<typeof getNovelSelectionMenuPosition>) {
 	const quote = getSelectionQuote();
 	if (!quote) {
 		hideMenu();
@@ -161,6 +162,59 @@ onBeforeUnmount(() => {
 .novel-selection-share__menu {
 	position: fixed;
 	z-index: 3000;
-	box-shadow: 0 8px 22px rgba(104, 69, 121, 0.24);
+	--quote-action-surface: #fffaf3;
+	--quote-action-text: #593b29;
+	--quote-action-border: #e4d4c3;
+	--quote-action-hover: #f7ecdf;
+	isolation: isolate;
+}
+.novel-selection-share__menu--dark {
+	--quote-action-surface: #38312b;
+	--quote-action-text: #fff0df;
+	--quote-action-border: #625044;
+	--quote-action-hover: #493d33;
+}
+.novel-selection-share__menu::before {
+	position: absolute;
+	top: -4px;
+	left: calc(50% - 4px);
+	z-index: -1;
+	width: 8px;
+	height: 8px;
+	transform: rotate(45deg);
+	border: 1px solid var(--quote-action-border);
+	background: var(--quote-action-surface);
+	content: '';
+}
+.novel-selection-share__menu--above::before {
+	top: auto;
+	bottom: -4px;
+}
+.quote-card-action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 136px;
+	height: 44px;
+	border: 1px solid var(--quote-action-border);
+	border-radius: 12px;
+	background: var(--quote-action-surface);
+	color: var(--quote-action-text);
+	box-shadow: 0 4px 14px rgba(46, 29, 16, 0.16);
+	font-size: 14px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.quote-card-action:hover,
+.quote-card-action:active {
+	background: var(--quote-action-hover);
+}
+.quote-card-action:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+.quote-card-action__arrow {
+	opacity: 0.7;
 }
 </style>

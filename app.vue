@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useSiteStayAnalytics } from '~/composables/useAnalytics';
+import { siteMeta } from '~/utils/siteMeta';
 
 useSiteStayAnalytics();
 const route = useRoute();
@@ -31,7 +32,7 @@ const canonicalUrl = computed(
 );
 
 useHead({
-	titleTemplate: (title) => title || '夢怜龍華汉化组',
+	titleTemplate: (title) => title || siteMeta.name,
 	link: [{ rel: 'canonical', href: canonicalUrl }],
 	script: [
 		{
@@ -40,7 +41,8 @@ useHead({
 				JSON.stringify({
 					'@context': 'https://schema.org',
 					'@type': 'WebSite',
-					name: '夢怜龍華汉化组',
+					name: siteMeta.name,
+					description: siteMeta.description,
 					url: `${siteOrigin.value}/`,
 					inLanguage: 'zh-CN',
 				}),
@@ -50,14 +52,17 @@ useHead({
 });
 
 useSeoMeta({
-	description:
-		'夢怜龍華汉化组在线阅读平台，提供百合漫画、百合小说及其最新章节。',
+	description: siteMeta.description,
 	robots: 'index, follow, max-image-preview:large',
-	ogSiteName: '夢怜龍華汉化组',
+	ogSiteName: siteMeta.name,
+	ogTitle: siteMeta.name,
+	ogDescription: siteMeta.description,
 	ogType: 'website',
 	ogLocale: 'zh_CN',
 	ogUrl: canonicalUrl,
 	twitterCard: 'summary_large_image',
+	twitterTitle: siteMeta.name,
+	twitterDescription: siteMeta.description,
 });
 </script>
 

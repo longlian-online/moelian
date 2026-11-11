@@ -1,5 +1,5 @@
 <template>
-	<div class="shelf-display" :class="{ 'shelf-page--mobile': props.mobile }">
+	<div class="shelf-display" :aria-busy="props.loading" :class="{ 'shelf-page--mobile': props.mobile }">
 		<v-card class="mx-auto my-card-container bookshelf" flat>
 			<slot />
 
@@ -7,8 +7,8 @@
 				<v-row dense class="cards-grid" no-gutters>
 					<div class="shelf-books-grid">
 						<v-col
-							v-for="card in shelf"
-							:key="card.id"
+							v-for="(card, cardIndex) in shelf"
+							:key="card?.id ?? `placeholder-${cardIndex}`"
 							class="mb-4 book-col"
 							cols="12"
 							sm="6"
@@ -21,20 +21,20 @@
 								<div class="book-preview">
 									<Book3D
 										homepage
-										:cover-url="card.coverUrl"
-										:title="card.title"
-										:author="card.author"
+										:cover-url="card?.coverUrl ?? ''"
+										:title="card?.title ?? ''"
+										:author="card?.author"
 										:spine-width="50"
 										:width="260"
 										:height="400"
 										:show-title="false"
-										:to="bookUrl(card)"
+										:to="card ? bookUrl(card) : undefined"
 									>
 									</Book3D>
 								</div>
 
 								<v-tooltip
-									v-if="!props.mobile"
+									v-if="card && !props.mobile"
 									activator="parent"
 									location="bottom"
 									:open-delay="0"
@@ -56,19 +56,19 @@
 							<ShelfBookmark
 								v-if="!props.mobile"
 								class="shelf-bookmark"
-								:to="bookUrl(card)"
-								:title="card.title"
-								:author="card.author"
+								:to="card ? bookUrl(card) : undefined"
+								:title="card?.title ?? ''"
+								:author="card?.author"
 							/>
 						</v-col>
 					</div>
 				</v-row>
 				<div class="shelf-board">
-					<div class="shelf-labels">
+					<div v-if="!props.loading" class="shelf-labels">
 						<NuxtLink
-							v-for="card in shelf"
-							:key="card.id"
-							:to="bookUrl(card)"
+							v-for="(card, cardIndex) in shelf"
+							:key="card?.id ?? `placeholder-${cardIndex}`"
+							:to="card ? bookUrl(card) : undefined"
 							class="shelf-title-label"
 							:title="`${card.title} · ${card.author || '未知作者'}`"
 						>
@@ -104,6 +104,7 @@ type ShelfWork = WorkListRes['list'][number] & { type?: string };
 const props = withDefaults(
 	defineProps<{
 		works: ShelfWork[];
+		loading?: boolean;
 		mobile?: boolean;
 		contentType?: 'manga' | 'novel';
 	}>(),
@@ -111,6 +112,7 @@ const props = withDefaults(
 );
 const shelves = computed(() => {
 	const columns = props.mobile ? 2 : 4;
+	if (props.loading) return Array.from({ length: 2 }, () => Array<null>(columns).fill(null));
 	const rows: ShelfWork[][] = [];
 	for (let i = 0; i < props.works.length; i += columns)
 		rows.push(props.works.slice(i, i + columns));

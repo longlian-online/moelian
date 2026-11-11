@@ -111,7 +111,15 @@ export default defineNuxtConfig({
 			htmlAttrs: {
 				lang: 'zh-CN',
 			},
+			meta: [
+				{ name: 'theme-color', content: '#ffffff' },
+				{ name: 'apple-mobile-web-app-capable', content: 'yes' },
+				{ name: 'apple-mobile-web-app-title', content: 'moelian' },
+				{ name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
+			],
 			link: [
+				{ rel: 'manifest', href: '/manifest.json' },
+				{ rel: 'apple-touch-icon', sizes: '180x180', href: '/icons/apple-touch-icon.png' },
 				{
 					rel: 'icon',
 					type: 'image/x-icon',

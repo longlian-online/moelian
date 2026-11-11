@@ -4,67 +4,42 @@
 			<div class="footer-main">
 				<section class="footer-brand" aria-label="关于 moelian">
 					<NavBrand compact />
-					<h2>这一页读完了，下一页一起写。</h2>
-					<div class="footer-illustrations" aria-hidden="true">
-						<img
-							v-for="(artwork, index) in footerArtwork"
-							:key="index"
-							:src="artwork"
-							alt=""
-							width="128"
-							height="112"
-						/>
+					<h2><BrandTagline /></h2>
+					<div class="footer-submission">
+						<p>
+							<a :href="`mailto:${submissionEmail}`">{{ submissionEmail }}</a>
+							<v-btn
+								icon
+								variant="text"
+								size="small"
+								class="footer-copy-email"
+								title="复制投稿邮箱"
+								aria-label="复制投稿邮箱"
+								@click="copySubmissionEmail"
+							>
+								<v-icon icon="mdi-content-copy" size="14" />
+							</v-btn>
+						</p>
+						<p>接受原创小说、原创漫画，以及个人或汉化组汉化的漫画、小说。</p>
+						<p>作品须为百合相关题材，不收 TS、扶她题材。请避免露骨成人描写。</p>
 					</div>
 				</section>
-				<nav class="footer-explore" aria-label="探索更多">
-					<h3>探索更多</h3>
+				<nav class="footer-channels" aria-label="社区链接">
 					<a
-						v-for="channel in channels.slice(0, 2)"
+						v-for="channel in channels"
 						:key="channel.id"
-						class="footer-social"
+						class="footer-channel"
 						:href="channel.url"
 						target="_blank"
 						rel="noopener noreferrer"
-						:aria-label="`${channel.name}，扫码或点击访问`"
+						:aria-label="channel.name"
 					>
-						<span
-							>{{ channel.label
-							}}<span class="footer-arrow" aria-hidden="true">↗</span></span
-						>
-						<img
-							:src="channel.qr"
-							:alt="`${channel.name}二维码`"
-							width="64"
-							height="64"
-						/>
-					</a>
-				</nav>
-				<nav class="footer-participate" aria-label="一起参与">
-					<h3>一起参与</h3>
-					<a
-						v-for="channel in channels.slice(2)"
-						:key="channel.id"
-						class="footer-invite"
-						:href="channel.url"
-						target="_blank"
-						rel="noopener noreferrer"
-						:aria-label="`${channel.name}，扫码或点击加入`"
-					>
-						<p v-if="channel.id === 'chat'">
-							来聊聊喜欢的作品，<br />也欢迎投稿你的故事。
-						</p>
-						<p v-else>
-							也欢迎和我们一起，<br /><strong>研究一辈子女女关系。</strong>
-						</p>
-						<img
-							:src="channel.qr"
-							:alt="`${channel.name}二维码`"
-							width="72"
-							height="72"
-						/>
+						<img :src="channel.qr" alt="" width="64" height="64" />
+						<span>{{ channel.label }}</span>
 					</a>
 				</nav>
 			</div>
+
 			<div class="footer-colophon">
 				<span>© {{ year }} <strong>moelian</strong></span>
 				<a
@@ -86,17 +61,18 @@
 
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
-const pickArtwork = useRandomArtwork();
-const firstArtwork = pickArtwork('footer-first');
-const secondArtwork = pickArtwork('footer-second');
-// 两张抽到同一原画时，顺取下一张，仍保持 SSR 与水合结果一致。
-const nextArtwork = publicAssets.artworks[
-	(publicAssets.artworks.indexOf(firstArtwork) + 1) % publicAssets.artworks.length
-];
-const footerArtwork = [
-	firstArtwork,
-	secondArtwork === firstArtwork ? nextArtwork : secondArtwork,
-];
+
+const submissionEmail = 'moelian@mail.longlian.online';
+const { $tip } = useNuxtApp();
+async function copySubmissionEmail() {
+	try {
+		await navigator.clipboard.writeText(submissionEmail);
+		$tip('投稿邮箱已复制', { color: 'success' });
+	} catch {
+		$tip('复制失败，请手动复制邮箱地址', { color: 'error' });
+	}
+}
+
 const year = useState('footer-year', () => new Date().getFullYear());
 const channels = [
 	{
@@ -115,14 +91,14 @@ const channels = [
 	},
 	{
 		id: 'chat',
-		label: '同好水群',
+		label: '聊天水群',
 		name: '夢怜龍華水群区域',
-		url: 'https://qm.qq.com/q/W9R7IrAdwY',
+		url: 'https://qm.qq.com/q/7vqfusomsw',
 		qr: publicAssets.qqChatQr,
 	},
 	{
 		id: 'join',
-		label: '加入汉化组',
+		label: '加入我们',
 		name: '夢怜龍華组审核群',
 		url: 'https://qm.qq.com/q/VruI3cSc0w',
 		qr: publicAssets.qqJoinQr,
@@ -131,6 +107,7 @@ const channels = [
 </script>
 
 <style scoped>
+
 .site-footer {
 	width: 100%;
 	padding: 0;
@@ -156,91 +133,54 @@ const channels = [
 	align-items: start;
 	padding-bottom: 18px;
 }
+.footer-brand {
+	--footer-title-size: clamp(17px, 1.8vw, 23px);
+}
 .footer-brand h2 {
 	margin: 14px 0 0;
-	font-family: 'Noto Serif SC', 'Songti SC', serif;
-	font-size: clamp(17px, 1.8vw, 23px);
+	font-size: var(--footer-title-size);
 	white-space: nowrap;
 	line-height: 1.6;
-	font-weight: 500;
+	font-weight: 400;
 	color: #503e35;
-}
-.footer-illustrations {
-	display: flex;
-	align-items: flex-end;
-	gap: 24px;
-	margin-top: 8px;
-	pointer-events: none;
-}
-.footer-illustrations img {
-	display: block;
-	width: 104px;
-	height: 88px;
-	object-fit: contain;
-	mix-blend-mode: multiply;
-	opacity: 0.82;
-}
-.footer-illustrations img:first-child {
-	transform: rotate(-3deg);
-}
-.footer-illustrations img:last-child {
-	transform: rotate(3deg);
-}
-.footer-main h3 {
-	font-size: 14px;
-	font-weight: 600;
-	letter-spacing: 0.1em;
-	color: #94765f;
-	margin: 2px 0 10px;
-	line-height: 1.8;
 }
 .site-footer a {
 	color: inherit;
 	text-decoration: none;
 }
-.footer-social,
-.footer-invite {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
-	min-height: 64px;
+.footer-channels {
+	grid-column: 2 / -1;
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 8px;
+	text-align: center;
 }
-.footer-social > span {
+.footer-channel {
 	display: flex;
+	flex-direction: column;
 	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	flex: 1;
-	font-size: 16px;
-}
-.footer-arrow {
-	color: #a58b76;
+	gap: 8px;
 	font-size: 14px;
 }
-.footer-social img {
-	width: 64px;
-	height: 64px;
-}
-.footer-invite {
-	min-height: 64px;
-}
-.footer-invite p {
-	margin: 0;
-	font-size: 14px;
-	line-height: 1.85;
-}
-.footer-invite strong {
-	font-weight: 600;
-}
-.footer-invite img {
-	width: 64px;
-	height: 64px;
-}
-.footer-social img,
-.footer-invite img {
+.footer-channel img {
 	display: block;
-	flex-shrink: 0;
+	width: min(64px, 100%);
+	height: auto;
+}
+.footer-submission {
+	margin-top: 8px;
+	font-size: 13px;
+	line-height: 1.7;
+}
+.footer-submission a {
+	font-size: var(--footer-title-size);
+	color: #945431;
+	text-decoration: underline;
+	overflow-wrap: anywhere;
+}
+.footer-copy-email {
+	margin-inline-start: -4px;
+	vertical-align: middle;
 }
 .site-footer a:hover {
 	color: #a56843;
@@ -265,6 +205,41 @@ const channels = [
 .footer-colophon strong {
 	font-weight: 500;
 }
+@media (min-width: 1001px) {
+	.footer-brand :deep(.brand-moelian) {
+		width: 112px;
+		height: 38px;
+	}
+	.footer-brand :deep(.brand-chinese) {
+		width: 100px;
+		height: 48px;
+	}
+	.footer-brand :deep(.brand-cross) {
+		width: 16px;
+		height: 16px;
+	}
+
+	.footer-content {
+		padding-inline: max(36px, calc((100% - 1240px) / 2));
+	}
+	.footer-main {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 32px;
+		align-items: center;
+	}
+	.footer-channels {
+		width: min(100%, 440px);
+		justify-self: end;
+	}
+	.footer-channel img {
+		width: min(72px, 100%);
+	}
+}
+@media (max-width: 1000px) {
+	.footer-channels {
+		grid-column: 1 / -1;
+	}
+}
 @media (max-width: 1000px) and (min-width: 701px) {
 	.footer-content {
 		padding-inline: 26px;
@@ -281,14 +256,6 @@ const channels = [
 	}
 }
 @media (max-width: 700px) {
-	.footer-illustrations {
-		gap: 20px;
-		margin-top: 8px;
-	}
-	.footer-illustrations img {
-		width: 88px;
-		height: 72px;
-	}
 	.site-footer {
 		padding: 0;
 	}
@@ -302,30 +269,11 @@ const channels = [
 		padding-bottom: 16px;
 	}
 	.footer-brand h2 {
-		font-size: clamp(17px, 5vw, 21px);
 		margin: 12px 0 0;
 	}
-	.footer-main h3 {
-		margin: 0 0 8px;
-		font-size: 13px;
-	}
-	.footer-social,
-	.footer-invite {
-		min-height: 64px;
-	}
-	.footer-social > span {
-		font-size: 15px;
-	}
-	.footer-social img {
-		width: 60px;
-		height: 60px;
-	}
-	.footer-invite img {
-		width: 60px;
-		height: 60px;
-	}
-	.footer-invite p {
-		font-size: 14px;
+	.footer-brand {
+		--footer-title-size: clamp(17px, 5vw, 21px);
+		text-align: center;
 	}
 	.footer-colophon {
 		flex-direction: column;
@@ -338,76 +286,6 @@ const channels = [
 	}
 	.footer-colophon > a {
 		order: 0;
-		width: 100%;
-	}
-}
-
-@media (max-width: 700px) {
-	.footer-explore,
-	.footer-participate {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		column-gap: 20px;
-	}
-	.footer-explore h3,
-	.footer-participate h3 {
-		grid-column: 1 / -1;
-	}
-	.footer-social {
-		gap: 8px;
-	}
-	.footer-social > span {
-		font-size: 14px;
-		gap: 4px;
-	}
-	.footer-social img {
-		width: 56px;
-		height: 56px;
-	}
-	.footer-invite {
-		flex-direction: column;
-		align-items: center;
-		justify-content: flex-start;
-		gap: 8px;
-	}
-	.footer-invite p {
-		font-size: 13px;
-		line-height: 1.8;
-	}
-	.footer-invite img {
-		align-self: center;
-	}
-}
-@media (max-width: 350px) {
-	.footer-explore,
-	.footer-participate {
-		column-gap: 12px;
-	}
-	.footer-social > span {
-		font-size: 13px;
-	}
-	.footer-invite p {
-		font-size: 12px;
-	}
-}
-
-@media (max-width: 700px) {
-	.footer-brand,
-	.footer-main h3,
-	.footer-invite p {
-		text-align: center;
-	}
-	.footer-illustrations {
-		justify-content: center;
-	}
-	.footer-social {
-		justify-content: center;
-	}
-	.footer-social > span {
-		flex: 0 1 auto;
-		justify-content: center;
-	}
-	.footer-colophon > * {
 		width: 100%;
 	}
 }

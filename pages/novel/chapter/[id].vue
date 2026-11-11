@@ -8,7 +8,10 @@
 			v-else-if="isMobile"
 			v-model:selected-chapter-id="selectedChapterId"
 			:work-title="chapterData?.work?.title"
+			:chapter-title="currentChapter.title"
 			:work-id="chapterData?.work?.id"
+			:restoring-progress="isRestoringProgress"
+			@reading-scroll="handleNovelScroll"
 			:loaded-content="loadedContent"
 			:loading="isLoading"
 			:load-failed="loadFailed"
@@ -17,8 +20,6 @@
 			:is-last-chapter="isLastChapter"
 			:prev-chapter="prevChapter"
 			:next-chapter="nextChapter"
-			:current-chapter="currentChapter"
-			:formatted-time="formattedTime"
 			:navigate-to-chapter="navigateToChapter"
 			@open-theme-setting="isChangeTheme = true"
 			@share-work="openWorkShare"
@@ -45,8 +46,13 @@
 			@share-selection="openSharePoster"
 		/>
 
-		<v-dialog v-model="isChangeTheme" max-width="600">
-			<ThemeSetting closable @close="isChangeTheme = false" />
+		<v-dialog v-model="isChangeTheme" max-width="600" content-class="reader-settings-dialog">
+			<ReaderSettings
+				v-if="isChangeTheme"
+				initial-tab="novel"
+				closable
+				@close="isChangeTheme = false"
+			/>
 		</v-dialog>
 
 		<WorkShareDialog
@@ -75,7 +81,6 @@ import {
 import { formatChapterTitle } from '~/utils/chapterSeo';
 import { getWorkDetailStatus } from '~/utils/workDetailStatus';
 import type { ApiResponse } from '~/shared/types/api';
-import { useCurrentTime } from '@/composables/useCurrentTime';
 import mammoth from 'mammoth';
 import type {
 	WorkContentRes,
@@ -283,6 +288,7 @@ const {
 	refresh: refreshChapter,
 } = await useFetch<ApiResponse<WorkContentRes>>(
 	() => `/api/web/work/chapter/${chapterId.value}/content`,
+	{ lazy: true },
 );
 // 保留业务错误码，才能区分章节不存在与临时请求失败。
 const chapterResponseStatus = computed(() =>
@@ -303,8 +309,9 @@ if (import.meta.server && requestEvent) {
 }
 
 watch(
-	chapterData,
-	async (newVal) => {
+	[chapterData, chapterRequestStatus],
+	async ([newVal, status]) => {
+		if (status === 'idle' || status === 'pending') return;
 		if (newVal) {
 			docxUrl.value = newVal.novel?.url ?? '';
 			urlMap.value = newVal.novel?.urlMap ?? null;
@@ -383,17 +390,25 @@ const currentChapter = computed(() => {
 	);
 });
 
+const getMobileScroll = () =>
+	document.querySelector<HTMLElement>('[data-novel-scroll]');
+const getScrollY = () => getMobileScroll()?.scrollTop ?? window.scrollY;
+const getMaxScroll = () => {
+	const area = getMobileScroll();
+	return Math.max(0, area
+		? area.scrollHeight - area.clientHeight
+		: document.documentElement.scrollHeight - window.innerHeight);
+};
 const getNovelTopInset = () => {
+	const area = getMobileScroll();
+	if (area) return area.getBoundingClientRect().top;
 	const bar = document.querySelector<HTMLElement>('[data-novel-top-bar]');
 	return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
 };
 
 const measureNovelPosition = () => {
-	const maxScroll = Math.max(
-		0,
-		document.documentElement.scrollHeight - window.innerHeight,
-	);
-	const percentage = maxScroll > 0 ? window.scrollY / maxScroll : 0;
+	const maxScroll = getMaxScroll();
+	const percentage = maxScroll > 0 ? getScrollY() / maxScroll : 0;
 	const blocks = Array.from(
 		document.querySelectorAll<HTMLElement>('[data-reading-block]'),
 	);
@@ -435,16 +450,25 @@ const recordNovelEnd = () => {
 	);
 	if (lastBlock) {
 		const end = lastBlock.getBoundingClientRect().bottom;
-		recordProgress(end <= window.innerHeight);
+		const viewportBottom =
+			getMobileScroll()?.getBoundingClientRect().bottom ?? window.innerHeight;
+		const bottomBar = document.querySelector<HTMLElement>('[data-novel-bottom-bar]');
+		const visibleBottom = Math.min(
+			viewportBottom,
+			bottomBar?.getBoundingClientRect().top ?? viewportBottom,
+		);
+		recordProgress(end <= visibleBottom);
 	}
 };
 
 const handleNovelScroll = () => {
 	if (isRestoringProgress.value) return;
 	recordNovelEnd();
-	measureNovelPosition();
 	if (progressSaveTimer) clearTimeout(progressSaveTimer);
-	progressSaveTimer = setTimeout(persistNovelProgress, 400);
+	progressSaveTimer = setTimeout(() => {
+		measureNovelPosition();
+		persistNovelProgress();
+	}, 400);
 };
 
 const restoreNovelProgress = () => {
@@ -453,16 +477,18 @@ const restoreNovelProgress = () => {
 		return;
 	}
 
+	isRestoringProgress.value = true;
+	const scrollTarget = getMobileScroll() ?? window;
 	const anchor = document.querySelector<HTMLElement>(
 		`[data-reading-block="${initialNovelPosition.anchorIndex}"]`,
 	);
 	if (anchor) {
 		const top =
-			window.scrollY +
+			getScrollY() +
 			anchor.getBoundingClientRect().top +
 			anchor.offsetHeight * initialNovelPosition.offsetRatio -
 			getNovelTopInset();
-		window.scrollTo({
+		scrollTarget.scrollTo({
 			top:
 				initialNovelPosition.anchorIndex === 0 &&
 				initialNovelPosition.offsetRatio === 0
@@ -471,11 +497,8 @@ const restoreNovelProgress = () => {
 			behavior: 'auto',
 		});
 	} else {
-		const maxScroll = Math.max(
-			0,
-			document.documentElement.scrollHeight - window.innerHeight,
-		);
-		window.scrollTo({
+		const maxScroll = getMaxScroll();
+		scrollTarget.scrollTo({
 			top: maxScroll * initialNovelPosition.percentage,
 			behavior: 'auto',
 		});
@@ -486,13 +509,15 @@ const restoreNovelProgress = () => {
 	});
 };
 
+let restoreTimer: ReturnType<typeof setTimeout> | undefined;
 watch(
 	() => loadedContent.value.length,
 	async (length) => {
 		if (!length || !initialNovelPosition) return;
 		await nextTick();
 		restoreNovelProgress();
-		setTimeout(restoreNovelProgress, 500);
+		clearTimeout(restoreTimer);
+		restoreTimer = setTimeout(restoreNovelProgress, 500);
 	},
 );
 
@@ -502,7 +527,7 @@ const handleNovelPageHide = () => {
 };
 
 onMounted(() => {
-	window.addEventListener('scroll', handleNovelScroll, { passive: true });
+	if (!isMobile) window.addEventListener('scroll', handleNovelScroll, { passive: true });
 	watch(
 		() => !isLoading.value && !loadFailed.value && loadedContent.value.length > 0,
 		(ready) => {
@@ -514,6 +539,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+	clearTimeout(restoreTimer);
 	window.removeEventListener('scroll', handleNovelScroll);
 	window.removeEventListener('pagehide', handleNovelPageHide);
 	if (progressSaveTimer) clearTimeout(progressSaveTimer);
@@ -576,7 +602,6 @@ onUnmounted(() => {
 	if (isNavbarVisible) isNavbarVisible.value = true;
 });
 
-const { formattedTime } = useCurrentTime();
 
 const items = computed(() => {
 	const breadcrumbItems = [

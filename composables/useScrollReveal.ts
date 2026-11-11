@@ -15,14 +15,18 @@ export function useScrollReveal(
 		alwaysVisible?: MaybeRefOrGetter<boolean>;
 		clampToDocument?: boolean;
 		animationFrame?: boolean;
+		scrollElement?: MaybeRefOrGetter<HTMLElement | null>;
+		paused?: MaybeRefOrGetter<boolean>;
+		onDirection?: (show: boolean) => void;
 	} = {},
 ) {
 	const visible = ref(initialVisible);
 	let previousY = 0;
 	let distance = 0;
 	let frame = 0;
+	let scrollTarget: HTMLElement | Window;
 	const readY = () =>
-		Math.max(
+		toValue(options.scrollElement)?.scrollTop ?? Math.max(
 			0,
 			options.clampToDocument
 				? Math.min(
@@ -36,6 +40,10 @@ export function useScrollReveal(
 		const y = readY();
 		const delta = y - previousY;
 		previousY = y;
+		if (toValue(options.paused)) {
+			distance = 0;
+			return;
+		}
 		if (
 			toValue(options.alwaysVisible) ||
 			y <= (toValue(options.showAtTop) ?? -1)
@@ -47,7 +55,10 @@ export function useScrollReveal(
 		if (!delta) return;
 		distance =
 			Math.sign(delta) === Math.sign(distance) ? distance + delta : delta;
-		if (Math.abs(distance) >= 8) visible.value = distance < 0;
+		if (Math.abs(distance) >= 8) {
+			visible.value = distance < 0;
+			options.onDirection?.(visible.value);
+		}
 	};
 	const onScroll = () => {
 		if (!options.animationFrame) update();
@@ -61,10 +72,11 @@ export function useScrollReveal(
 	);
 	onMounted(() => {
 		previousY = readY();
-		window.addEventListener('scroll', onScroll, { passive: true });
+		scrollTarget = toValue(options.scrollElement) ?? window;
+		scrollTarget.addEventListener('scroll', onScroll, { passive: true });
 	});
 	onBeforeUnmount(() => {
-		window.removeEventListener('scroll', onScroll);
+		scrollTarget?.removeEventListener('scroll', onScroll);
 		if (frame) cancelAnimationFrame(frame);
 	});
 	return visible;

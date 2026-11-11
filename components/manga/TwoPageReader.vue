@@ -1,12 +1,11 @@
 <template>
 	<v-container width="80%" height="100vh" class="pa-0 relative-container">
 		<v-window
-			ref="windowRef"
 			v-model="onboarding"
-			class="h-100"
-			:reverse="windowReverse"
-			:class="{ 'cursor-prev': isLeft, 'cursor-next': isRight }"
-			touch
+			class="h-100 manga-page-window"
+			:reverse="readingMode"
+			:class="{ 'cursor-prev': tapZone === 'left', 'cursor-next': tapZone === 'right' }"
+			:touch="touchOptions"
 			@contextmenu.prevent="sheet = !sheet"
 			@click="handleClick"
 			@mousemove="handleMouseMove"
@@ -58,30 +57,21 @@
 		<MangaReaderBottomSheet
 			v-model="sheet"
 			:chapters="propsList.chapters"
-			:is-first-chapter="true"
-			:is-last-chapter="false"
-			:toggle-fullscreen="propsList.toggleFullscreen"
-			:show-chapter-nav="false"
-			:show-mobile-bar="false"
-			content-width="60%"
 		>
 			<template #pageSlider>
-				<v-btn v-if="displayIndex === totalPages" variant="plain">下一章</v-btn>
-				<v-btn icon="mdi-chevron-left" @click="prev" />
 				<v-slider
 					v-model="displayIndex"
-					class="mt-6"
+					hide-details
 					:max="totalPages"
 					:min="1"
 					:step="1"
 					thumb-label
 					show-ticks
 				>
-					<template #prepend>
-						<div class="me-2 text-h6">{{ displayIndex }}/{{ totalPages }}</div>
+					<template #append>
+						<div class="ms-2 text-body-2">{{ displayIndex }}/{{ totalPages }}</div>
 					</template>
 				</v-slider>
-				<v-btn icon="mdi-chevron-right" variant="plain" @click="next" />
 			</template>
 		</MangaReaderBottomSheet>
 	</v-container>
@@ -90,7 +80,6 @@
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
 import type { PropType } from 'vue';
-import type { VWindow } from 'vuetify/components';
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
 
 /**
@@ -98,7 +87,6 @@ import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
  * @prop data - 当前章节的图片 URL 列表
  * @prop chapters - 章节列表
  * @prop sortedUrls - 按文件名自然排序后的图片 URL 列表（由父组件提供）
- * @prop toggleFullscreen - 切换全屏的方法（由父组件提供）
  */
 const propsList = defineProps({
 	data: {
@@ -113,10 +101,6 @@ const propsList = defineProps({
 		type: Array as () => string[],
 		default: () => [],
 	},
-	toggleFullscreen: {
-		type: Function as PropType<() => void>,
-		default: undefined,
-	},
 	initialPageIndex: {
 		type: Number,
 		default: 0,
@@ -125,20 +109,16 @@ const propsList = defineProps({
 
 const emit = defineEmits<{
 	progressChange: [pageIndex: number];
+	pageBoundary: [edge: 'start' | 'end'];
 }>();
 /** 此组件不对外暴露 slot */
 
-const windowRef = ref<VWindow | null>(null);
-const isLeft = ref(false);
-const isRight = ref(false);
-const sheet = ref(false);
+const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
 const onboarding = ref(0);
 const displayIndex = ref(1);
 //tabs变量
 const pageLayout = inject('pageLayout') as Ref<boolean>;
 const readingMode = inject('readingMode') as Ref<boolean>;
-//切换左右页翻页 false为向左翻页
-const windowReverse = ref(false);
 /** 使用父组件传入的 sortedUrls，若无则回退到本地计算 */
 const sortedUrls = computed(() =>
 	(propsList.sortedUrls?.length ?? 0) > 0
@@ -175,72 +155,15 @@ onMounted(() => {
 	);
 	onboarding.value = initialSpread;
 	displayIndex.value = initialSpread + 1;
-	// 添加键盘事件监听器
-	document.addEventListener('keydown', handleKeyDown);
 });
-onBeforeUnmount(() => {
-	// 组件卸载前移除键盘事件监听器
-	document.removeEventListener('keydown', handleKeyDown);
-});
-function prev() {
-	windowReverse.value = true;
-	onboarding.value =
-		(onboarding.value - 1 + totalPages.value) % totalPages.value;
-}
-function next() {
-	windowReverse.value = false;
-	onboarding.value = (onboarding.value + 1) % totalPages.value;
-}
-//全屏逻辑：使用父组件传入的 toggleFullscreen
-//鼠标切页逻辑
-function handleMouseMove(event: MouseEvent) {
-	if (!windowRef.value) return;
-	const element = windowRef.value.$el;
-	if (!element) return;
-	const rect = element.getBoundingClientRect();
-	const halfWidth = rect.width / 2;
-	const mouseX = event.clientX - rect.left;
-	if (mouseX < halfWidth) {
-		isLeft.value = true;
-		isRight.value = false;
-	} else {
-		isLeft.value = false;
-		isRight.value = true;
-	}
-}
-// 鼠标点击切页逻辑
-function handleClick() {
-	const shouldGoNext = readingMode.value ? isLeft.value : isRight.value;
-	if (shouldGoNext) {
-		next();
-	} else {
-		prev();
-	}
-}
-// 键盘事件处理
-function handleKeyDown(event: KeyboardEvent) {
-	switch (event.key) {
-		case 'ArrowLeft':
-			if (readingMode.value) {
-				next();
-			} else {
-				prev();
-			}
-			break;
-		case 'ArrowRight':
-			if (readingMode.value) {
-				prev();
-			} else {
-				next();
-			}
-			break;
-		case 'Escape':
-			sheet.value = false;
-			break;
-	}
-}
-// 双页模式锁定逻辑已移至父组件
-//修改页码移动
+
+const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavigation(
+	onboarding,
+	totalPages,
+	readingMode,
+	(edge) => emit('pageBoundary', edge),
+);
+
 watch(onboarding, (newVal) => {
 	displayIndex.value = newVal + 1;
 	emit('progressChange', newVal * 2);

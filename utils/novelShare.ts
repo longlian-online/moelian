@@ -14,6 +14,7 @@ export function getNovelSelectionMenuPosition(
 	return {
 		left,
 		top: Math.max(12, Math.min(viewportHeight - 56, preferredTop)),
+		above: preferredTop < rect.top,
 	};
 }
 
@@ -34,7 +35,6 @@ export function formatNovelChapterLabel(no: number, title: string) {
 }
 
 export const NOVEL_POSTER_METRICS = {
-	width: 900,
 	cardLeft: 54,
 	cardTop: 48,
 	cardWidth: 792,
@@ -50,7 +50,6 @@ export const NOVEL_POSTER_METRICS = {
 	detailLineHeight: 36,
 	footerMinHeight: 204,
 	footerBaseHeight: 150,
-	footerBottomMargin: 52,
 	qrSize: 132,
 	qrBlockHeight: 160,
 } as const;
@@ -92,7 +91,7 @@ export function getNovelPosterLayout(input: {
 		qrTop,
 		qrBlockHeight,
 		canvasHeight:
-			footerTop + footerHeight + NOVEL_POSTER_METRICS.footerBottomMargin,
+			footerTop + footerHeight - NOVEL_POSTER_METRICS.cardTop,
 	};
 }
 
