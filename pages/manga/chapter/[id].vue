@@ -192,11 +192,24 @@ const settingsStore = useSettingsStore();
 const { pageLayout, scrollDirection, readingMode } = storeToRefs(settingsStore);
 
 const verticalReader = computed(() => !pageLayout.value && !scrollDirection.value);
-const readingGuideDismissed = ref(false);
+type ReadingGuideMode = 'vertical' | 'horizontal' | 'double';
+const readingGuideMode = computed<ReadingGuideMode>(() => {
+	if (pageLayout.value) return 'double';
+	return verticalReader.value ? 'vertical' : 'horizontal';
+});
+const seenReadingGuides = useCookie<ReadingGuideMode[]>('manga-reading-guides', {
+	default: () => [],
+	maxAge: 60 * 60 * 24 * 365,
+});
 const showReadingGuide = computed({
-	get: () => !readingGuideDismissed.value && !settingsOpen.value && !shareOpen.value,
+	get: () =>
+		!settingsOpen.value &&
+		!shareOpen.value &&
+		!seenReadingGuides.value.includes(readingGuideMode.value),
 	set: (visible) => {
-		readingGuideDismissed.value = !visible;
+		if (!visible && !seenReadingGuides.value.includes(readingGuideMode.value)) {
+			seenReadingGuides.value = [...seenReadingGuides.value, readingGuideMode.value];
+		}
 	},
 });
 

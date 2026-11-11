@@ -1,6 +1,6 @@
 <template>
 	<v-card elevation="0" :class="{ 'reader-settings--dialog overflow-hidden': closable }">
-		<v-toolbar title="设置">
+		<v-toolbar title="设置" color="surface">
 			<template v-if="closable" #append>
 				<v-btn icon="mdi-close" aria-label="关闭设置" @click="$emit('close')" />
 			</template>
