@@ -15,6 +15,7 @@
 				v-if="topVisible || readerMenu"
 				tag="header"
 				class="manga-reader-top"
+				:class="{ 'manga-reader-top--behind-dialog': settingsOpen || shareOpen }"
 				:fluid="isMobile"
 				:width="readerWidth"
 			>
@@ -26,7 +27,7 @@
 				</div>
 			</v-container>
 		</Transition>
-		<v-dialog v-model="settingsOpen" max-width="600">
+		<v-dialog v-model="settingsOpen" max-width="600" content-class="reader-settings-dialog">
 			<ReaderSettings closable @close="settingsOpen = false" />
 		</v-dialog>
 		<WorkShareDialog v-model="shareOpen" :work="shareWork" :share-url="shareUrl" />
@@ -267,6 +268,9 @@ useSeoMeta({
 	padding: calc(8px + env(safe-area-inset-top)) 8px 8px;
 	background: rgb(var(--v-theme-surface));
 	color: rgb(var(--v-theme-on-surface));
+}
+.manga-reader-top--behind-dialog {
+	z-index: 990;
 }
 .manga-reader-top .v-btn {
 	width: 40px;

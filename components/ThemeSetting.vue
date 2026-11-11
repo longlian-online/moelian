@@ -1,5 +1,5 @@
 <template>
-	<v-card class="pa-4 rounded-xl">
+	<v-card class="pa-4" :rounded="embedded ? 0 : 'xl'" :flat="embedded">
 		<v-card-title class="text-h5 font-weight-black mb-4 d-flex align-center">
 			<v-icon icon="mdi-theme-light-dark" color="primary" class="mr-3"></v-icon>
 			主题设置
@@ -56,7 +56,7 @@
 <script setup lang="ts">
 import { useReaderTheme } from '~/composables/useReaderTheme';
 
-withDefaults(defineProps<{ closable?: boolean }>(), { closable: false });
+withDefaults(defineProps<{ closable?: boolean; embedded?: boolean }>(), { closable: false });
 const emit = defineEmits<{ close: [] }>();
 
 const { themeChoice, applyReaderTheme, READER_THEME_PRESETS } =

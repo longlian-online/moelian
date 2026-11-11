@@ -46,8 +46,13 @@
 			@share-selection="openSharePoster"
 		/>
 
-		<v-dialog v-model="isChangeTheme" max-width="600">
-			<ThemeSetting closable @close="isChangeTheme = false" />
+		<v-dialog v-model="isChangeTheme" max-width="600" content-class="reader-settings-dialog">
+			<ReaderSettings
+				v-if="isChangeTheme"
+				initial-tab="novel"
+				closable
+				@close="isChangeTheme = false"
+			/>
 		</v-dialog>
 
 		<WorkShareDialog

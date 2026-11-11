@@ -14,6 +14,7 @@
 				density="compact"
 				hide-details
 				class="category-type-select"
+				:list-props="filterListProps"
 			/>
 			<v-select
 				v-model="tagSelection"
@@ -28,6 +29,7 @@
 				density="compact"
 				hide-details
 				class="category-tags-select"
+				:list-props="filterListProps"
 			>
 				<template #selection="{ item, index }">
 					<span v-if="index === 0" class="selected-tag">{{ item.title }}</span>
@@ -44,6 +46,7 @@
 				density="compact"
 				hide-details
 				class="category-mode-select"
+				:list-props="filterListProps"
 			/>
 		</div>
 		<div v-if="loading" class="category-empty" role="status">
@@ -122,6 +125,7 @@ const selectedTags = computed(() => {
 	);
 	return tag ? [tag.content] : [];
 });
+const filterListProps = { class: 'category-filter-list py-0', bgColor: '#fcf5e8' };
 const typeOptions = [
 	{ title: '漫画&小说', value: 'all' },
 	{ title: '漫画', value: 'Manga' },
@@ -376,6 +380,13 @@ useSeoMeta({
 			transparent 6px 11px
 		),
 		linear-gradient(95deg, #eedec0, #f6e9cc 35%, #e9d8b7 75%, #f3e5c6);
+}
+:global(.category-filter-list.v-list) {
+	color: #705039;
+}
+:global(.category-filter-list .v-list-item--active) {
+	background-color: #f0e1c7;
+	color: #60402d;
 }
 .category-filters :deep(.v-field) {
 	color: #705039;
