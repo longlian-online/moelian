@@ -4,89 +4,76 @@
 		@pointerdown="recordPointer"
 		@click="handleReadingTap"
 	>
-		<v-system-bar
-			class="my-theme-color"
-			data-novel-top-bar
-			:class="{ 'reader-status--hidden': controlsVisible }"
-			:aria-hidden="controlsVisible"
-		>
-			<div class="title-box d-flex align-center pa-2">
-				<div v-if="currentChapter.id !== 0" class="title-box d-flex pa-2">
-					<div class="ml-4 text-ellipsis-single-line">
-						{{ currentChapter?.title }}
-					</div>
-				</div>
-				<div v-else class="title-box d-flex pa-2">
-					<v-skeleton-loader type="text" width="150px"></v-skeleton-loader>
-				</div>
+		<div class="mobile-reader-header">
+			<div v-if="!controlsVisible" class="mobile-reader-status">
+				<span class="mobile-reader-status-title">{{ statusTitle }}</span>
+				<v-icon icon="mdi-battery" size="18" />
+				<ClientOnly><span>{{ formattedTime }}</span></ClientOnly>
 			</div>
-			<v-spacer></v-spacer>
-			<v-icon icon="mdi-battery" class="ms-2"></v-icon>
-			<ClientOnly>
-				<span class="ms-2">{{ formattedTime }}</span>
-			</ClientOnly>
-		</v-system-bar>
-		<v-sheet class="pa-2">
-			<NovelReadingContent
-				:loaded-content="loadedContent"
-				:loading="loading"
-				:load-failed="loadFailed"
-				mobile
-				@retry="$emit('retry')"
-				@share="$emit('shareSelection', $event)"
-			/>
+			<Transition name="reader-top">
+				<header
+					v-if="controlsVisible"
+					class="mobile-reader-top"
+					@click.stop
+					@pointerdown.stop
+				>
+					<div class="reader-back">
+						<v-btn
+							icon="mdi-chevron-left"
+							variant="text"
+							:to="workId ? `/novel/${workId}` : '/novel'"
+							aria-label="返回作品详情"
+						/>
+					</div>
+					<div class="reader-work-title">{{ workTitle || '小说' }}</div>
+					<div class="reader-tools">
+						<v-btn
+							icon="mdi-cog-outline"
+							variant="text"
+							aria-label="阅读设置"
+							@click="$emit('openThemeSetting')"
+						/>
+						<v-btn
+							icon="mdi-share-variant-outline"
+							variant="text"
+							aria-label="分享作品"
+							@click="$emit('shareWork')"
+						/>
+					</div>
+				</header>
+			</Transition>
+		</div>
+		<div ref="scrollElement" class="mobile-reader-scroll" data-novel-scroll @scroll="$emit('readingScroll')">
+			<v-sheet class="pa-2">
+				<NovelReadingContent
+					:loaded-content="loadedContent"
+					:loading="loading"
+					:load-failed="loadFailed"
+					mobile
+					@retry="$emit('retry')"
+					@share="$emit('shareSelection', $event)"
+				/>
+				<MobileNovelChapterNav
+					v-if="!bottomControlsVisible"
+					v-bind="chapterNavigationProps"
+					@update:selected-chapter-id="$emit('update:selectedChapterId', $event)"
+				/>
+			</v-sheet>
+		</div>
+		<footer
+			v-if="bottomControlsVisible"
+			class="mobile-reader-bottom"
+			:class="{ 'mobile-reader-bottom--animated': controlsVisible }"
+			@click.stop
+			@pointerdown.stop
+		>
 			<MobileNovelChapterNav
 				v-bind="chapterNavigationProps"
-				@update:selected-chapter-id="$emit('update:selectedChapterId', $event)"
+				@update:selected-chapter-id="
+					$emit('update:selectedChapterId', $event)
+				"
 			/>
-		</v-sheet>
-		<Transition name="reader-top">
-			<header
-				v-if="controlsVisible"
-				class="mobile-reader-top"
-				@click.stop
-				@pointerdown.stop
-			>
-				<div class="reader-back">
-					<v-btn
-						icon="mdi-chevron-left"
-						variant="text"
-						:to="workId ? `/novel/${workId}` : '/novel'"
-						aria-label="返回作品详情"
-					/>
-				</div>
-				<div class="reader-work-title">{{ workTitle || '小说' }}</div>
-				<div class="reader-tools">
-					<v-btn
-						icon="mdi-cog-outline"
-						variant="text"
-						aria-label="阅读设置"
-						@click="$emit('openThemeSetting')"
-					/>
-					<v-btn
-						icon="mdi-share-variant-outline"
-						variant="text"
-						aria-label="分享作品"
-						@click="$emit('shareWork')"
-					/>
-				</div>
-			</header>
-		</Transition>
-		<Transition name="reader-bottom">
-			<footer
-				v-if="controlsVisible"
-				class="mobile-reader-bottom"
-				@click.stop
-				@pointerdown.stop
-			>
-				<MobileNovelChapterNav
-					v-bind="chapterNavigationProps"
-					@update:selected-chapter-id="
-						$emit('update:selectedChapterId', $event)
-					"
-				/>
-			</footer>
-		</Transition>
+		</footer>
 	</div>
 </template>
 
@@ -103,12 +90,12 @@ import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
  * @prop isLastChapter - 是否为最后一章
  * @prop prevChapter - 上一章信息，无则为 null
  * @prop nextChapter - 下一章信息，无则为 null
- * @prop currentChapter - 当前章节信息
- * @prop formattedTime - 格式化后的当前时间（用于顶部状态栏显示）
  * @prop navigateToChapter - 跳转到指定章节的方法
  */
 const props = defineProps<{
 	workTitle?: string;
+	chapterTitle?: string;
+	restoringProgress?: boolean;
 	workId?: number;
 	loading?: boolean;
 	loadFailed?: boolean;
@@ -119,10 +106,6 @@ const props = defineProps<{
 	isLastChapter: boolean;
 	prevChapter: WorkDetailChapterItem | null;
 	nextChapter: WorkDetailChapterItem | null;
-	currentChapter:
-		| WorkDetailChapterItem
-		| { id: number; no: number; title: string };
-	formattedTime: string;
 	navigateToChapter: (chapter: WorkDetailChapterItem) => void;
 }>();
 
@@ -134,11 +117,24 @@ defineEmits<{
 	openThemeSetting: [];
 	shareWork: [];
 	retry: [];
+	readingScroll: [];
 	'update:selectedChapterId': [value: number | null];
 	shareSelection: [quote: string];
 }>();
 
-const controlsVisible = useScrollReveal();
+const statusTitle = computed(() =>
+	[props.chapterTitle, props.workTitle].filter(Boolean).join(' - '),
+);
+const { formattedTime } = useCurrentTime();
+const scrollElement = ref<HTMLElement | null>(null);
+const bottomControlsVisible = ref(true);
+const controlsVisible = useScrollReveal(false, {
+	scrollElement,
+	paused: () => props.loading || props.restoringProgress,
+	onDirection: (show) => {
+		bottomControlsVisible.value = show;
+	},
+});
 const chapterNavigationProps = computed(() => ({
 	chapters: props.chapters,
 	selectedChapterId: props.selectedChapterId,
@@ -182,6 +178,7 @@ function handleReadingTap(event: MouseEvent) {
 		if (onText) return;
 	}
 	controlsVisible.value = !controlsVisible.value;
+	bottomControlsVisible.value = controlsVisible.value;
 }
 /** 此组件不对外暴露 slot */
 </script>
@@ -195,33 +192,56 @@ function handleReadingTap(event: MouseEvent) {
 	width: 100%;
 }
 
-.text-ellipsis-single-line {
-	max-width: 240px;
-	white-space: nowrap;
+.mobile-reader {
+	height: 100dvh;
+	display: flex;
+	flex-direction: column;
+}
+.mobile-reader-header {
+	--reader-text-start: calc(8px + 2rem);
+	--reader-button-size: 40px;
+	position: relative;
+	flex: 0 0 calc(56px + env(safe-area-inset-top));
+	overflow: hidden;
+}
+.mobile-reader-status,
+.mobile-reader-top {
+	position: absolute;
+	inset: 0;
+}
+.mobile-reader-status {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 8px;
+	padding: env(safe-area-inset-top) 12px 0;
+	/* 对齐正文容器的内边距和段首缩进。 */
+	padding-inline-start: var(--reader-text-start);
+	font-size: 12px;
+}
+.mobile-reader-status-title {
+	flex: 1;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
+	white-space: nowrap;
 }
-
-.my-theme-color {
-	background-color: rgb(var(--v-theme-background));
-	color: rgb(var(--v-theme-on-background));
-}
-
-.mobile-reader {
-	min-height: 100dvh;
+.mobile-reader-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+	overflow-anchor: none;
 }
 .mobile-reader-top,
 .mobile-reader-bottom {
-	position: fixed;
-	left: 0;
-	right: 0;
+	flex-shrink: 0;
 	z-index: 40;
 	background: rgb(var(--v-theme-surface));
 	color: rgb(var(--v-theme-on-surface));
 	box-shadow: 0 0 20px rgba(0, 0, 0, 0.12);
 }
 .mobile-reader-top {
-	top: 0;
 	display: grid;
 	grid-template-columns: 88px minmax(0, 1fr) 88px;
 	align-items: center;
@@ -238,19 +258,34 @@ function handleReadingTap(event: MouseEvent) {
 	display: flex;
 	justify-content: flex-end;
 }
+.reader-back {
+	margin-inline-start: calc(var(--reader-text-start) - var(--reader-button-size) / 2 - 8px);
+}
 .reader-tools .v-btn,
 .reader-back .v-btn {
-	width: 40px;
-	height: 40px;
+	width: var(--reader-button-size);
+	height: var(--reader-button-size);
 }
 .mobile-reader-bottom {
-	bottom: 0;
 	padding-bottom: env(safe-area-inset-bottom);
 }
+@media (prefers-reduced-motion: no-preference) {
+	.mobile-reader-bottom--animated {
+		animation: reader-bottom-enter 0.2s ease-out;
+	}
+}
+@keyframes reader-bottom-enter {
+	from {
+		transform: translateY(100%);
+		opacity: 0;
+	}
+	to {
+		transform: translateY(0);
+		opacity: 1;
+	}
+}
 .reader-top-enter-active,
-.reader-top-leave-active,
-.reader-bottom-enter-active,
-.reader-bottom-leave-active {
+.reader-top-leave-active {
 	transition:
 		transform 0.2s ease,
 		opacity 0.2s ease;
@@ -260,22 +295,10 @@ function handleReadingTap(event: MouseEvent) {
 	transform: translateY(-100%);
 	opacity: 0;
 }
-.reader-bottom-enter-from,
-.reader-bottom-leave-to {
-	transform: translateY(100%);
-	opacity: 0;
-}
 @media (prefers-reduced-motion: reduce) {
 	.reader-top-enter-active,
-	.reader-top-leave-active,
-	.reader-bottom-enter-active,
-	.reader-bottom-leave-active {
+	.reader-top-leave-active {
 		transition: none;
 	}
-}
-
-.reader-status--hidden {
-	opacity: 0;
-	pointer-events: none;
 }
 </style>

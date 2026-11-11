@@ -58,30 +58,21 @@
 		<MangaReaderBottomSheet
 			v-model="sheet"
 			:chapters="propsList.chapters"
-			:is-first-chapter="true"
-			:is-last-chapter="false"
-			:toggle-fullscreen="propsList.toggleFullscreen"
-			:show-chapter-nav="false"
-			:show-mobile-bar="false"
-			content-width="60%"
 		>
 			<template #pageSlider>
-				<v-btn v-if="displayIndex === totalPages" variant="plain">下一章</v-btn>
-				<v-btn icon="mdi-chevron-left" @click="prev" />
 				<v-slider
 					v-model="displayIndex"
-					class="mt-6"
+					hide-details
 					:max="totalPages"
 					:min="1"
 					:step="1"
 					thumb-label
 					show-ticks
 				>
-					<template #prepend>
-						<div class="me-2 text-h6">{{ displayIndex }}/{{ totalPages }}</div>
+					<template #append>
+						<div class="ms-2 text-body-2">{{ displayIndex }}/{{ totalPages }}</div>
 					</template>
 				</v-slider>
-				<v-btn icon="mdi-chevron-right" variant="plain" @click="next" />
 			</template>
 		</MangaReaderBottomSheet>
 	</v-container>
@@ -98,7 +89,6 @@ import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
  * @prop data - 当前章节的图片 URL 列表
  * @prop chapters - 章节列表
  * @prop sortedUrls - 按文件名自然排序后的图片 URL 列表（由父组件提供）
- * @prop toggleFullscreen - 切换全屏的方法（由父组件提供）
  */
 const propsList = defineProps({
 	data: {
@@ -112,10 +102,6 @@ const propsList = defineProps({
 	sortedUrls: {
 		type: Array as () => string[],
 		default: () => [],
-	},
-	toggleFullscreen: {
-		type: Function as PropType<() => void>,
-		default: undefined,
 	},
 	initialPageIndex: {
 		type: Number,
@@ -131,7 +117,7 @@ const emit = defineEmits<{
 const windowRef = ref<VWindow | null>(null);
 const isLeft = ref(false);
 const isRight = ref(false);
-const sheet = ref(false);
+const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
 const onboarding = ref(0);
 const displayIndex = ref(1);
 //tabs变量
@@ -191,7 +177,6 @@ function next() {
 	windowReverse.value = false;
 	onboarding.value = (onboarding.value + 1) % totalPages.value;
 }
-//全屏逻辑：使用父组件传入的 toggleFullscreen
 //鼠标切页逻辑
 function handleMouseMove(event: MouseEvent) {
 	if (!windowRef.value) return;

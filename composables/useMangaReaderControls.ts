@@ -2,7 +2,7 @@
 export function useMangaReaderControls(
 	sheet: Ref<boolean>,
 	vertical: Ref<boolean>,
-	navbarVisible?: Ref<boolean>,
+	topVisible?: Ref<boolean>,
 ) {
 	let lastY = 0;
 	let distance = 0;
@@ -22,7 +22,7 @@ export function useMangaReaderControls(
 		if (
 			!target?.closest('.v-main') ||
 			target.closest(
-				'button, a, input, .v-overlay, .manga-reader-bottom-sheet, .v-app-bar',
+				'button, a, input, .v-overlay, .manga-reader-bottom-sheet, .manga-reader-top',
 			)
 		)
 			return;
@@ -84,7 +84,7 @@ export function useMangaReaderControls(
 		if (distance >= 10) {
 			// 滚动只控制顶部导航，完整阅读菜单保留手动呼出。
 			sheet.value = false;
-			if (navbarVisible) navbarVisible.value = direction < 0;
+			if (topVisible) topVisible.value = direction < 0;
 		}
 	};
 	const onScroll = () => {

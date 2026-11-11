@@ -3,10 +3,10 @@ import { publicAssets } from '~/utils/assets';
 const props = defineProps<{
 	title: string;
 	author?: string | null;
-	to: string;
+	to?: string;
 }>();
 const pickArtwork = useRandomArtwork();
-const artworkSrc = computed(() => pickArtwork(props.to));
+const artworkSrc = computed(() => props.to ? pickArtwork(props.to) : undefined);
 const basePending = ref(true);
 const artworkPending = ref(true);
 const baseFailed = ref(false);
@@ -64,7 +64,8 @@ onBeforeUnmount(() => motion?.cancel());
 </script>
 
 <template>
-	<NuxtLink
+	<component
+		:is="props.to ? resolveComponent('NuxtLink') : 'span'"
 		class="bookmark"
 		:class="{ 'bookmark--loading': basePending || artworkPending }"
 		:to="props.to"
@@ -96,7 +97,7 @@ onBeforeUnmount(() => motion?.cancel());
 						v-if="basePending || artworkPending"
 						class="bookmark-skeleton-hook"
 					/>
-					<span class="bookmark-art" aria-hidden="true">
+					<span v-if="props.to" class="bookmark-art" aria-hidden="true">
 						<span class="bookmark-image">
 							<img
 								class="bookmark-base-image"
@@ -139,7 +140,7 @@ onBeforeUnmount(() => motion?.cancel());
 				</span>
 			</span>
 		</span>
-	</NuxtLink>
+	</component>
 </template>
 
 <style scoped>

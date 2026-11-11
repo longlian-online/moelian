@@ -18,7 +18,7 @@
 					<div
 						class="book-spine"
 						:style="{
-							backgroundImage: `url(${coverUrl})`,
+							backgroundImage: coverUrl ? `url(${coverUrl})` : undefined,
 						}"
 					>
 						<div v-if="showSpineText && !homepage" class="book-spine-content">
@@ -66,6 +66,7 @@
 							</div>
 						</Transition>
 						<v-img
+							v-if="coverUrl"
 							:src="coverUrl"
 							:alt="title"
 							class="book-cover-image"

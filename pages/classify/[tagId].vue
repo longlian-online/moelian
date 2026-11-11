@@ -2,8 +2,7 @@
 	<div
 		class="category-results"
 		:class="{
-			'category-results--empty':
-				pending || tagPending || error || tagError || !works.length,
+			'category-results--empty': loading || error || tagError || !works.length,
 		}"
 	>
 		<div class="category-filters">
@@ -47,13 +46,13 @@
 				class="category-mode-select"
 			/>
 		</div>
-		<div v-if="pending || tagPending" class="category-empty" role="status">
+		<div v-if="loading" class="category-empty" role="status">
 			<v-progress-circular indeterminate :size="28" :width="2" />
 			<p>正在寻找相关作品…</p>
 		</div>
 		<NetworkErrorState
 			v-else-if="error || tagError"
-			:retrying="pending || tagPending"
+			:retrying="loading"
 			@retry="retryResults"
 			@home="navigateTo('/')"
 		/>
@@ -101,10 +100,16 @@ const clearFilters = () =>
 const { isMobile } = useDevice();
 const {
 	data: tagData,
-	pending: tagPending,
+	status: tagStatus,
 	error: tagError,
 	refresh: refreshTags,
-} = await useApiFetch<TagWebItem[]>('/api/web/tag/all');
+} = await useApiFetch<TagWebItem[]>('/api/web/tag/all', { lazy: true });
+const tagPending = computed(
+	() => tagStatus.value === 'idle' || tagStatus.value === 'pending',
+);
+const waitingForRouteTag = computed(
+	() => route.query.tags === undefined && !tagData.value?.data,
+);
 const selectedTags = computed(() => {
 	if (route.query.tags !== undefined) {
 		const raw = route.query.tags;
@@ -163,7 +168,7 @@ const tagMatchMode = computed<TagMatchMode>({
 
 const filterKey = computed(() =>
 	JSON.stringify([
-		selectedTags.value,
+		waitingForRouteTag.value ? null : selectedTags.value,
 		route.query.key,
 		selectedType.value,
 		tagMatchMode.value,
@@ -201,11 +206,19 @@ async function requestPage(
 const {
 	data: firstPage,
 	pending,
+	status,
 	error,
 	refresh,
 } = await useAsyncData(
 	() => `category-works:${filterKey.value}`,
-	(_, { signal }) => requestPage(1, signal),
+	(_, { signal }) =>
+		waitingForRouteTag.value
+			? Promise.resolve({ total: 0, list: [] })
+			: requestPage(1, signal),
+	{ lazy: true },
+);
+const loading = computed(
+	() => tagPending.value || pending.value || status.value === 'idle',
 );
 const {
 	works: loadedWorks,

@@ -1,5 +1,35 @@
 <template>
-	<ClientOnly>
+	<div v-if="loading" class="manga-chapter-loading">
+		<MangaPageSkeleton />
+	</div>
+	<NotFoundState v-else-if="chapterStatus === 404" @home="navigateTo('/manga')" />
+	<v-alert v-else-if="chapterStatus !== 200" type="error" title="获取章节内容失败">
+		<v-btn variant="text" @click="refresh()">重试</v-btn>
+	</v-alert>
+	<ClientOnly v-else>
+		<template #fallback>
+			<div class="manga-chapter-loading"><MangaPageSkeleton /></div>
+		</template>
+		<Transition name="reader-top">
+			<v-container
+				v-if="topVisible || readerMenu"
+				tag="header"
+				class="manga-reader-top"
+				:fluid="isMobile"
+				:width="readerWidth"
+			>
+				<v-btn icon="mdi-chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
+				<div class="manga-reader-title">{{ chapterWork?.title }}</div>
+				<div class="manga-reader-tools">
+					<v-btn icon="mdi-cog-outline" variant="text" aria-label="阅读设置" @click="settingsOpen = true" />
+					<v-btn icon="mdi-share-variant-outline" variant="text" aria-label="分享作品" @click="openShare" />
+				</div>
+			</v-container>
+		</Transition>
+		<v-dialog v-model="settingsOpen" max-width="600">
+			<ReaderSettings closable @close="settingsOpen = false" />
+		</v-dialog>
+		<WorkShareDialog v-model="shareOpen" :work="shareWork" :share-url="shareUrl" />
 		<div :key="String($route.params.id)" class="manga-reader-surface">
 			<!-- 双页模式 -->
 			<TwoPageReader
@@ -7,7 +37,6 @@
 				:data="chapterList"
 				:chapters="chapters"
 				:sorted-urls="sortedUrls"
-				:toggle-fullscreen="toggleFullscreen"
 				:initial-page-index="initialPageIndex"
 				@progress-change="savePageProgress"
 			/>
@@ -17,11 +46,6 @@
 				:data="chapterList"
 				:chapters="chapters"
 				:sorted-urls="sortedUrls"
-				:is-first-chapter="isFirstChapter"
-				:is-last-chapter="isLastChapter"
-				:go-to-prev-chapter="goToPrevChapter"
-				:go-to-next-chapter="goToNextChapter"
-				:toggle-fullscreen="toggleFullscreen"
 				:initial-page-index="initialPageIndex"
 				@progress-change="savePageProgress"
 			/>
@@ -31,11 +55,6 @@
 				:data="chapterList"
 				:chapters="chapters"
 				:sorted-urls="sortedUrls"
-				:is-first-chapter="isFirstChapter"
-				:is-last-chapter="isLastChapter"
-				:go-to-prev-chapter="goToPrevChapter"
-				:go-to-next-chapter="goToNextChapter"
-				:toggle-fullscreen="toggleFullscreen"
 				:initial-page-index="initialPageIndex"
 				@progress-change="savePageProgress"
 			/>
@@ -44,112 +63,93 @@
 </template>
 
 <script setup lang="ts">
-import { useChapterAnalytics } from '~/composables/useAnalytics';
+import { trackWorkShare, useChapterAnalytics } from '~/composables/useAnalytics';
 import { isMangaChapterEnd } from '~/utils/readingAnalytics';
+import type { ApiResponse } from '~/shared/types/api';
+import { getWorkDetailStatus } from '~/utils/workDetailStatus';
 import { formatChapterTitle } from '~/utils/chapterSeo';
 import type {
 	WorkContentRes,
-	WorkDetailChapterItem,
+	WorkDetailRes,
 } from '~/shared/dto/web/work';
 
 definePageMeta({
 	key: (route) => route.path,
 	hideFooter: true, // 告诉路由隐藏页脚
 	readerTheme: 'manga', //漫画阅读器
+	baseNav: true,
 });
 const route = useRoute();
 const chapterId = computed(() => Number(route.params.id));
-const { data, error: apiError } = await useApiFetch<WorkContentRes>(
+const { data, error, status, refresh } = await useFetch<ApiResponse<WorkContentRes>>(
 	`/api/web/work/chapter/${chapterId.value}/content`,
-	{
-		method: 'GET',
-	},
+	{ lazy: true },
 );
-
-if (apiError.value) {
-	const statusCode =
-		'statusCode' in apiError.value
-			? (apiError.value.statusCode as number)
-			: 500;
-	throw createError({
-		statusCode,
-		statusMessage: '获取章节内容失败',
-		fatal: true,
-	});
+const chapter = computed(() => data.value?.code === 0 ? data.value.data : undefined);
+const chapterList = computed(() => chapter.value?.manga?.urls ?? []);
+const loading = computed(() => status.value === 'idle' || status.value === 'pending');
+const chapterStatus = computed(() => {
+	const responseStatus = getWorkDetailStatus(data.value, error.value, loading.value);
+	return responseStatus === 200 && !loading.value && !chapterList.value.length
+		? 404
+		: responseStatus;
+});
+const requestEvent = useRequestEvent();
+if (import.meta.server && requestEvent) {
+	watch(chapterStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });
 }
 
-const chapterList = ref<string[]>();
-
-const rawChapters = ref<WorkDetailChapterItem[]>();
-if (data.value && data.value.data) {
-	// 检查漫画链接列表是否为空
-	if (!data.value.data.manga.urls || data.value.data.manga.urls.length === 0) {
-		throw createError({
-			statusCode: 404,
-			statusMessage: '该章节暂无内容',
-			fatal: true,
-		});
+const { isMobile } = useDevice();
+const topVisible = ref(false);
+const readerMenu = ref(false);
+const settingsOpen = ref(false);
+const shareOpen = ref(false);
+const shareWork = ref<WorkDetailRes | null>(null);
+const shareUrl = ref('');
+const chapterWork = computed(() => chapter.value?.work);
+const workPath = computed(() => chapterWork.value ? `/manga/${chapterWork.value.id}` : '/manga');
+const { $tip } = useNuxtApp();
+let sharing = false;
+async function openShare() {
+	if (sharing || !chapterWork.value) return;
+	sharing = true;
+	trackWorkShare(chapterWork.value.id, chapterId.value);
+	try {
+		const response = await $fetch<{ code: number; data?: WorkDetailRes }>(
+			`/api/web/work/${chapterWork.value.id}`,
+		);
+		if (response.code !== 0 || !response.data) throw new Error('作品详情加载失败');
+		shareWork.value = response.data;
+		shareUrl.value = new URL(workPath.value, window.location.origin).href;
+		shareOpen.value = true;
+	} catch {
+		$tip('分享信息加载失败，请重试', { color: 'error' });
+	} finally {
+		sharing = false;
 	}
-	chapterList.value = data.value.data.manga.urls;
-	rawChapters.value = data.value.data.chapters;
-} else {
-	throw createError({
-		statusCode: 404,
-		statusMessage: '章节内容不存在',
-		fatal: true,
-	});
 }
+provide('mangaReaderMenu', readerMenu);
+provide('mangaReaderFullscreen', toggleFullscreen);
+provide('mangaReaderTopVisible', topVisible);
+provide('mangaReaderChapterId', chapterId);
 
 const { recordProgress } = useChapterAnalytics(() => {
-	const chapter = data.value?.data;
-	if (!chapter || !chapterList.value?.length) return;
-	return { chapterId: chapter.chapterId, workId: chapter.work.id };
+	const loaded = chapter.value;
+	if (!loaded || !chapterList.value.length) return;
+	return { chapterId: loaded.chapterId, workId: loaded.work.id };
 });
 
-const chapters = computed(() => {
-	// 1. 检查列表是否存在或为空
-	if (!rawChapters.value || rawChapters.value.length === 0) {
-		return [];
-	}
-	// 2. 使用 slice() 创建数组副本，避免修改原始数据
-	return rawChapters.value.slice();
-});
+const chapters = computed(() => chapter.value?.chapters ?? []);
 
 /** 按文件名自然排序后的图片 URL 列表（公共逻辑） */
 const sortedUrls = computed(() =>
-	sortUrlArrayByFilenameNaturalOrder([...(chapterList.value || [])]),
+	sortUrlArrayByFilenameNaturalOrder([...chapterList.value]),
 );
 
 /** 当前章节在章节列表中的索引 */
 const currentChapterIndex = computed(() =>
 	chapters.value.findIndex((c) => c.id === chapterId.value),
 );
-
-/** 是否为第一章（公共逻辑） */
-const isFirstChapter = computed(() => currentChapterIndex.value === 0);
-
-/** 是否为最后一章（公共逻辑） */
-const isLastChapter = computed(
-	() => currentChapterIndex.value === chapters.value.length - 1,
-);
-
-/** 跳转到上一章（公共逻辑） */
-function goToPrevChapter() {
-	if (currentChapterIndex.value <= 0) return;
-	const prevChapter = chapters.value[currentChapterIndex.value - 1];
-	navigateTo(`/manga/chapter/${prevChapter.id}`);
-}
-
-/** 跳转到下一章（公共逻辑） */
-function goToNextChapter() {
-	if (
-		currentChapterIndex.value < 0 ||
-		currentChapterIndex.value >= chapters.value.length - 1
-	)
-		return;
-	const nextChapter = chapters.value[currentChapterIndex.value + 1];
-	navigateTo(`/manga/chapter/${nextChapter.id}`);
-}
 
 /** 切换全屏（公共逻辑） */
 function toggleFullscreen() {
@@ -160,24 +160,12 @@ function toggleFullscreen() {
 	}
 }
 
-const isNavbarVisible = inject('isNavbarVisible') as Ref<boolean>;
-onMounted(() => {
-	//加载时默认为false
-	if (isNavbarVisible) {
-		isNavbarVisible.value = false;
-	}
-});
-
-// 当组件即将卸载时（即离开此页面时），将导航条设置为显示
-onBeforeUnmount(() => {
-	if (isNavbarVisible) {
-		isNavbarVisible.value = true;
-	}
-});
-
 const settingsStore = useSettingsStore();
 // 使用 storeToRefs 来解构 state 属性，同时保持响应式
 const { pageLayout, scrollDirection, readingMode } = storeToRefs(settingsStore);
+
+const readerWidth = computed(() => isMobile ? '100%' : pageLayout.value ? '80%' : '50%');
+provide('mangaReaderWidth', readerWidth);
 
 provide('pageLayout', pageLayout);
 provide('scrollDirection', scrollDirection);
@@ -193,10 +181,7 @@ watch(
 );
 
 // 动态设置页面标题
-const currentChapter = ref<WorkDetailChapterItem | null>(null);
-currentChapter.value =
-	(data.value.data.chapters || []).find((c) => c.id === chapterId.value) ||
-	null;
+const currentChapter = computed(() => chapters.value[currentChapterIndex.value]);
 
 const { getProgress, saveMangaProgress } = useReadingProgress();
 const savedProgress = getProgress('manga', chapterId.value);
@@ -209,7 +194,7 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingPageIndex = initialPageIndex.value;
 
 const persistPageProgress = () => {
-	if (!currentChapter.value) return;
+	if (!currentChapter.value || !sortedUrls.value.length) return;
 	saveMangaProgress({
 		chapterId: chapterId.value,
 		chapterNo: currentChapter.value.no,
@@ -231,9 +216,15 @@ const handlePageHide = () => persistPageProgress();
 
 onMounted(() => {
 	window.addEventListener('pagehide', handlePageHide);
-	if (isMangaChapterEnd(0, sortedUrls.value.length, pageLayout.value)) {
-		recordProgress(true);
-	}
+	watch(
+		sortedUrls,
+		(urls) => {
+			if (urls.length && isMangaChapterEnd(0, urls.length, pageLayout.value)) {
+				recordProgress(true);
+			}
+		},
+		{ immediate: true, flush: 'post' },
+	);
 });
 onBeforeUnmount(() => {
 	window.removeEventListener('pagehide', handlePageHide);
@@ -243,12 +234,12 @@ onBeforeUnmount(() => {
 
 const chapterSeoTitle = computed(() => {
 	const chapter = currentChapter.value;
-	const work = data.value?.data?.work;
+	const work = chapterWork.value;
 	if (!chapter || !work) return 'moelian';
 	return `${formatChapterTitle(chapter.title, chapter.no, 'manga')} - ${work.title}`;
 });
 const chapterSeoDescription = computed(() => {
-	const work = data.value?.data?.work;
+	const work = chapterWork.value;
 	return work ? `${chapterSeoTitle.value}。作者：${work.author}。` : 'moelian';
 });
 useSeoMeta({
@@ -261,4 +252,49 @@ useSeoMeta({
 });
 </script>
 
-<style scoped></style>
+<style scoped>
+.manga-chapter-loading {
+	position: relative;
+	min-height: 100dvh;
+}
+.manga-reader-top {
+	position: fixed;
+	inset: 0 0 auto;
+	z-index: 1100;
+	display: grid;
+	grid-template-columns: 88px minmax(0, 1fr) 88px;
+	align-items: center;
+	padding: calc(8px + env(safe-area-inset-top)) 8px 8px;
+	background: rgb(var(--v-theme-surface));
+	color: rgb(var(--v-theme-on-surface));
+}
+.manga-reader-top .v-btn {
+	width: 40px;
+	height: 40px;
+}
+.manga-reader-tools {
+	display: flex;
+	justify-content: flex-end;
+}
+.reader-top-enter-active,
+.reader-top-leave-active {
+	transition: transform 0.2s ease, opacity 0.2s ease;
+}
+.reader-top-enter-from,
+.reader-top-leave-to {
+	transform: translateY(-100%);
+	opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+	.reader-top-enter-active,
+	.reader-top-leave-active {
+		transition: none;
+	}
+}
+.manga-reader-title {
+	text-align: center;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+</style>
