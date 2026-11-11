@@ -1,7 +1,7 @@
 <template>
 	<div class="novel-quote-share-card">
 		<div class="novel-quote-share-card__header">
-			<strong>分享阅读片段</strong
+			<strong>安利选段</strong
 			><v-btn
 				icon="mdi-close"
 				color="#5a463d"
@@ -81,8 +81,6 @@ const posterImage = ref('');
 const isGenerating = ref(false);
 const canSystemShare = ref(false);
 
-const POSTER_WIDTH = NOVEL_POSTER_METRICS.width;
-
 function getWrappedLines(
 	ctx: CanvasRenderingContext2D,
 	text: string,
@@ -134,7 +132,7 @@ async function generateCard() {
 
 	isGenerating.value = true;
 	try {
-		canvas.width = POSTER_WIDTH;
+		canvas.width = NOVEL_POSTER_METRICS.cardWidth;
 		canvas.height = 1;
 		let ctx = canvas.getContext('2d');
 		if (!ctx) throw new Error('浏览器不支持生成分享海报');
@@ -164,24 +162,13 @@ async function generateCard() {
 		ctx = canvas.getContext('2d');
 		if (!ctx) throw new Error('浏览器不支持生成分享海报');
 
-		const background = ctx.createLinearGradient(
-			0,
-			0,
-			POSTER_WIDTH,
-			layout.canvasHeight,
-		);
-		background.addColorStop(0, '#fff5fb');
-		background.addColorStop(1, '#f0e7f5');
-		ctx.fillStyle = background;
-		ctx.fillRect(0, 0, POSTER_WIDTH, layout.canvasHeight);
-
 		const cardTop = NOVEL_POSTER_METRICS.cardTop;
 		const cardLeft = NOVEL_POSTER_METRICS.cardLeft;
 		const cardWidth = NOVEL_POSTER_METRICS.cardWidth;
 		const cardBottom = layout.footerTop + layout.footerHeight;
+		// 保留卡片内元素的绘制坐标，将卡片左上角移到画布原点。
+		ctx.translate(-cardLeft, -cardTop);
 		ctx.fillStyle = '#f1bed1';
-		ctx.shadowColor = 'rgba(98, 70, 84, 0.13)';
-		ctx.shadowBlur = 30;
 		roundedRect(
 			ctx,
 			cardLeft,
@@ -191,7 +178,6 @@ async function generateCard() {
 			NOVEL_POSTER_METRICS.cardRadius,
 		);
 		ctx.fill();
-		ctx.shadowColor = 'transparent';
 		try {
 			const hands = await loadImage(publicAssets.shareHands);
 			const cardHeight = cardBottom - cardTop;
@@ -344,18 +330,6 @@ async function generateCard() {
 			NOVEL_POSTER_METRICS.qrSize,
 			NOVEL_POSTER_METRICS.qrSize,
 		);
-		try {
-			const lily = await loadImage(publicAssets.shareLily);
-			ctx.globalCompositeOperation = 'multiply';
-			ctx.globalAlpha = 0.32;
-			ctx.drawImage(lily, 480, qrY - 4, 170, 143);
-			ctx.globalAlpha = 1;
-			ctx.globalCompositeOperation = 'source-over';
-		} catch {
-			ctx.globalAlpha = 1;
-			ctx.globalCompositeOperation = 'source-over';
-			// 装饰素材加载失败时不影响海报生成。
-		}
 		ctx.fillStyle = '#9d8189';
 		ctx.font = '600 14px sans-serif';
 		ctx.textAlign = 'center';
@@ -445,7 +419,6 @@ defineExpose({ generateCard, downloadPoster });
 	min-height: 0;
 	flex: 1 1 auto;
 	overflow: auto;
-	background: #f7f0f4;
 }
 
 .novel-quote-share-card__image {

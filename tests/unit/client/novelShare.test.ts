@@ -4,6 +4,7 @@ import {
 	getNovelSelectionMenuPosition,
 	formatNovelChapterLabel,
 	getNovelPosterLayout,
+	NOVEL_POSTER_METRICS,
 	normalizeNovelQuote,
 } from '~/utils/novelShare';
 
@@ -63,6 +64,9 @@ describe('小说选段分享', () => {
 			authorLineCount: 4,
 		});
 
+		expect(compact.canvasHeight).toBe(
+			compact.footerTop + compact.footerHeight - NOVEL_POSTER_METRICS.cardTop,
+		);
 		expect(longQuote.canvasHeight).toBeGreaterThan(compact.canvasHeight);
 		expect(longTitle.canvasHeight).toBeGreaterThan(compact.canvasHeight);
 		expect(longAuthor.canvasHeight).toBeGreaterThan(compact.canvasHeight);
@@ -82,6 +86,7 @@ describe('选段分享菜单位置', () => {
 			760,
 		);
 		expect(position.top).toBeLessThan(700);
+		expect(position.above).toBe(true);
 		expect(position.left + 136).toBeLessThanOrEqual(378);
 	});
 	it('长选区超出视口时仍保持按钮可见', () => {

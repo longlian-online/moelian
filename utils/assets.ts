@@ -8,7 +8,6 @@ export const publicAssets = {
 	bookmarkPink: '/bookshelf-bookmark-pink.webp',
 	error: '/error.webp',
 	shareHands: '/novel-share-yuri-hands.webp',
-	shareLily: '/novel-share-yuri-lily.webp',
 	logo: '/moelian-logo.png',
 	loginLogo: '/logo2.png',
 	orangeLogo: '/moelian-orange.png',

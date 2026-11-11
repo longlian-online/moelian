@@ -159,8 +159,7 @@
 												: workDetail.lengthType === 'Medium'
 													? '中篇'
 													: '短篇'
-										}}
-										{{ props.contentType === 'manga' ? '漫画' : '小说' }}
+										}}{{ props.contentType === 'manga' ? '漫画' : '小说' }}
 									</span>
 									<span
 										class="yuri-tag"
