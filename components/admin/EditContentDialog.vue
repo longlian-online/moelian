@@ -38,6 +38,10 @@
 								></v-text-field>
 							</v-col>
 
+							<v-col cols="12">
+								<v-text-field v-model="formData.group" label="汉化组" variant="outlined" />
+							</v-col>
+
 							<v-col cols="6">
 								<v-select
 									v-model="formData.length_type"
@@ -322,6 +326,7 @@ const confirmSave = async () => {
 				const payload: WorkPutReq = {
 					title: current.title,
 					author: current.author,
+					group: current.group,
 					description: current.description,
 					lengthType: current.length_type,
 					contentType: current.content_type,

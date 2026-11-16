@@ -138,18 +138,24 @@
 								</v-btn>
 							</div>
 
-							<!-- 第一行：作者 (左) 与 标签 (右) -->
 							<div class="detail-info-row">
-								<div class="color-pink detail-info-item">
-									<span class="info-label">BY</span>
-									<span
-										v-copy="workDetail.author"
-										v-tooltip="'右键复制作者'"
-										class="info-content"
-									>
-										{{ workDetail.author }}
-									</span>
-									<div class="info-underline"></div>
+								<div class="detail-credits">
+									<div class="color-pink detail-info-item">
+										<span class="info-label">BY</span>
+										<span
+											v-copy="workDetail.author"
+											v-tooltip="'右键复制作者'"
+											class="info-content"
+										>
+											{{ workDetail.author }}
+										</span>
+										<div class="info-underline"></div>
+									</div>
+									<div v-if="group" class="color-green detail-info-item">
+										<span class="info-label">STAFF</span>
+										<span class="info-content">{{ group }}</span>
+										<div class="info-underline"></div>
+									</div>
 								</div>
 								<div class="detail-tags-group">
 									<span class="yuri-tag length-tag">
@@ -407,6 +413,9 @@ const { data, pending, status, error, refresh } = await useFetch<
 });
 const workDetail = computed(() =>
 	data.value?.code === 0 ? data.value.data : undefined,
+);
+const group = computed(() =>
+	workDetail.value?.group?.trim(),
 );
 function openWorkShare() {
 	const work = workDetail.value;
@@ -704,6 +713,12 @@ useSeoMeta({
 .color-pink .info-underline {
 	background: linear-gradient(to right, #ff9a9e, transparent);
 }
+.color-green .info-label {
+	color: #47765e;
+}
+.color-green .info-underline {
+	background: linear-gradient(to right, #83b39a, transparent);
+}
 .color-purple .info-label {
 	color: #a78bfa;
 }
@@ -720,7 +735,19 @@ useSeoMeta({
 	display: flex;
 	align-items: flex-end;
 	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 12px;
 	margin-bottom: 20px;
+}
+.detail-credits {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px 24px;
+	align-items: flex-end;
+	min-width: 0;
+}
+.detail-credits .info-content {
+	overflow-wrap: anywhere;
 }
 .detail-info-item {
 	position: relative;
@@ -1212,10 +1239,6 @@ useSeoMeta({
 .detail-main-container--mobile .share-btn {
 	padding: 0 8px !important;
 	font-size: 12px !important;
-}
-.detail-main-container--mobile .detail-info-row {
-	flex-wrap: wrap;
-	gap: 12px;
 }
 .detail-main-container--mobile .detail-info-item-full {
 	display: block;

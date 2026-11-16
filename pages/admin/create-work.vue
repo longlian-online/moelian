@@ -62,15 +62,9 @@
 										required
 									></v-text-field>
 								</v-col>
-								<!-- <v-col cols="6">
-									<v-select
-										v-model="formData.typeId"
-										label="作品类别"
-										:items="typeItems"
-										:rules="typeRules"
-										required
-									></v-select>
-								</v-col> -->
+								<v-col cols="6">
+									<v-text-field v-model="formData.group" label="汉化组" />
+								</v-col>
 							</v-row>
 							<v-textarea
 								v-model="formData.description"
@@ -181,6 +175,7 @@ let workId: number | null = null;
 const formData = ref<WorkCreateReq>({
 	title: '',
 	author: '',
+	group: '',
 	description: '',
 	lengthType: 'Short',
 	contentType: 'Manga',

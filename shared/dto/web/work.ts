@@ -55,6 +55,7 @@ export type WorkListRes = {
  * lastXXX 相关字段可能为null, 因为该作品可能还没上传章节
  */
 export type WorkDetailRes = {
+	group: string | null;
 	id: number;
 	title: string;
 	coverUrl: string;

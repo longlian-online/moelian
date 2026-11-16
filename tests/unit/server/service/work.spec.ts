@@ -7,6 +7,7 @@ import {
 } from '~/server/service/work';
 import * as dao from '~/server/repository/work';
 import type { Work } from '_db';
+import { WorkCreateReq, WorkPutReq } from '~/shared/dto/admin/work';
 
 vi.mock('~/server/repository/work');
 vi.mock('~/server/repository/chapter');
@@ -82,6 +83,7 @@ describe('作品', () => {
 				created_at: undefined,
 				updated_at: undefined,
 				deleted_at: undefined,
+				group: null,
 				cover_id: 0,
 			});
 			await updateByID(1, {
@@ -127,6 +129,7 @@ describe('前台作品详情最新章节', () => {
 				serial_status: 'Serializing',
 				length_type: 'Short',
 				creator_id: null,
+				group: null,
 				cover_id: null,
 				created_at: new Date('2026-10-01'),
 				updated_at: null,
@@ -167,4 +170,26 @@ describe('前台作品详情最新章节', () => {
 			expect(result.chapters).toEqual(hasPublished ? [published] : []);
 		},
 	);
+});
+
+describe('作品汉化署名', () => {
+	const work = {
+		title: '作品',
+		author: '作者',
+		description: '简介',
+		contentType: 'Manga',
+		lengthType: 'Short',
+	};
+
+	test('创建作品时保存去除首尾空白的组名', () => {
+		expect(WorkCreateReq.parse({ ...work, group: '  汉化组  ' }).group)
+			.toBe('汉化组');
+	});
+
+	test('更新时允许清空，省略字段时保留已有组名', () => {
+		const update = { ...work, serialStatus: 'Serializing' };
+		expect(WorkPutReq.parse({ ...update, group: '  ' }).group)
+			.toBeNull();
+		expect(WorkPutReq.parse(update).group).toBeUndefined();
+	});
 });

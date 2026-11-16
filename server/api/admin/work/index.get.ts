@@ -52,6 +52,7 @@ export default defineWrappedResponseHandler(
 						'description',
 						'biz_no',
 					]),
+					group: item.group,
 					cover: getResourceURL(item.Cover, baseUrl, ResourceType.Cover),
 					tags: tags,
 				};
