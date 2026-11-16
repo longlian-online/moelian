@@ -174,6 +174,16 @@
 						{{ item.author }}
 					</div>
 				</template>
+				<template #item.viewCount="{ item }">
+					<span class="text-no-wrap" :title="`${item.viewCount ?? 0} 次`">
+						{{ formatVisitCount(item.viewCount) }} 次
+					</span>
+				</template>
+				<template #item.chapterViewCount="{ item }">
+					<span class="text-no-wrap" :title="`${item.chapterViewCount ?? 0} 次`">
+						{{ formatVisitCount(item.chapterViewCount) }} 次
+					</span>
+				</template>
 				<template #[`item.title`]="{ item }">
 					<div
 						style="
@@ -301,6 +311,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatVisitCount } from '~/utils/formatVisitCount';
 import { publicAssets } from '~/utils/assets';
 import { useAdminWorkStore } from '~/stores/admin-work';
 import { useTagStore } from '~/stores/tags';
@@ -358,6 +369,8 @@ const headers = [
 		title: '标题',
 		value: 'title',
 	},
+	{ title: '访问量', value: 'viewCount', sortable: false },
+	{ title: '章节访问量', value: 'chapterViewCount', sortable: false },
 	{
 		title: '类型',
 		value: 'content_type',

@@ -65,6 +65,8 @@ export type WorkAdminListItem = Pick<
 	| 'description'
 	| 'biz_no'
 > & {
+	viewCount?: number;
+	chapterViewCount?: number;
 	cover: string;
 	tags: string[];
 };

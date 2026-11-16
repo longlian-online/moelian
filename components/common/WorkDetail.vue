@@ -138,11 +138,6 @@
 								</v-btn>
 							</div>
 
-							<WorkVisitCounts
-								:view-count="workDetail.viewCount"
-								:chapter-view-count="workDetail.chapterViewCount"
-							/>
-
 							<!-- 第一行：作者 (左) 与 标签 (右) -->
 							<div class="detail-info-row">
 								<div class="color-pink detail-info-item">

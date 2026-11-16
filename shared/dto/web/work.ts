@@ -40,8 +40,6 @@ export type WorkListRes = {
 		id: number;
 		title: string;
 		coverUrl: string;
-		viewCount?: number;
-		chapterViewCount?: number;
 		author: string;
 		lengthType: LengthType;
 		serialType: SerialStatus;
@@ -60,8 +58,6 @@ export type WorkDetailRes = {
 	id: number;
 	title: string;
 	coverUrl: string;
-	viewCount?: number;
-	chapterViewCount?: number;
 	author: string;
 	lengthType: LengthType;
 	serialType: SerialStatus;
@@ -74,7 +70,6 @@ export type WorkDetailRes = {
 };
 
 export type WorkDetailChapterItem = {
-	viewCount?: number;
 	id: number;
 	title: string;
 	no: number;

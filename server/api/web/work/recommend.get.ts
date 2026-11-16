@@ -1,4 +1,3 @@
-import { workVisitCounts } from '~/server/service/visitCounts';
 import type { WorkListRes } from '#shared/dto/web/work';
 import { RecommendReq } from '#shared/dto/web/work';
 import { recommendWorks } from '~/server/service/work';
@@ -14,7 +13,6 @@ export default defineWrappedResponseHandler(
 			workId: data.id,
 			limit: data.limit,
 		});
-		const visits = await workVisitCounts(list.map((item) => item.id));
 		const baseUrl = useRuntimeConfig(event).storage.cos.url;
 
 		return {
@@ -23,8 +21,6 @@ export default defineWrappedResponseHandler(
 				const tags = item.workTags.map((wt) => wt.tag?.content).filter(Boolean);
 				return {
 					id: item.id,
-					viewCount: visits.get(item.id)?.viewCount ?? 0,
-					chapterViewCount: visits.get(item.id)?.chapterViewCount ?? 0,
 					title: item.title,
 					coverUrl: getResourceURL(item.Cover, baseUrl, ResourceType.Cover),
 					author: item.author,

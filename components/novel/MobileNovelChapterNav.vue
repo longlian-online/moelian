@@ -20,13 +20,7 @@
 				class="chapter-picker"
 				:list-props="{ class: 'py-0' }"
 				@update:model-value="$emit('update:selectedChapterId', $event)"
-			>
-				<template #item="{ props: itemProps, item }"
-					><v-list-item
-						v-bind="itemProps"
-						:subtitle="`章节访问量 ${formatVisitCount(item.raw.viewCount)} 次`"
-				/></template>
-			</v-select>
+			/>
 			<v-btn
 				variant="text"
 				append-icon="mdi-chevron-right"
@@ -41,7 +35,6 @@
 	</div>
 </template>
 <script setup lang="ts">
-import { formatVisitCount } from '~/utils/formatVisitCount';
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
 defineProps<{
 	chapters: WorkDetailChapterItem[];

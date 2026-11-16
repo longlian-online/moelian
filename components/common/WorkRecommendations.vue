@@ -63,10 +63,6 @@ const pickArtwork = useRandomArtwork();
 						</div>
 						<div class="recommendation-info">
 							<h3 class="recommendation-title">{{ card.title }}</h3>
-							<WorkVisitCounts
-								:view-count="card.viewCount"
-								:chapter-view-count="card.chapterViewCount"
-							/>
 							<img
 								class="recommendation-doodle"
 								:src="

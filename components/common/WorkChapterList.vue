@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { formatVisitCount } from '~/utils/formatVisitCount';
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
 const props = defineProps<{
 	chapters: WorkDetailChapterItem[];
@@ -78,12 +77,7 @@ watch(
 					:to="`/${contentType}/chapter/${item.id}`"
 				>
 					<span class="chapter-bookmark-dot" aria-hidden="true"></span>
-					<span class="chapter-btn-label"
-						><span class="chapter-btn-text">{{ item.title }}</span
-						><small :title="`章节访问量：${item.viewCount ?? 0} 次`"
-							>章节访问量 {{ formatVisitCount(item.viewCount) }} 次</small
-						></span
-					>
+					<span class="chapter-btn-text">{{ item.title }}</span>
 				</v-btn>
 			</div>
 		</div>
@@ -216,16 +210,6 @@ watch(
 	align-items: center !important;
 	justify-content: center !important;
 	background: transparent !important;
-}
-.chapter-btn-label {
-	min-width: 0;
-	display: block;
-}
-.chapter-btn-label small {
-	display: block;
-	font-size: 10px;
-	opacity: 0.8;
-	line-height: 1.5;
 }
 .chapter-btn-text {
 	display: block;

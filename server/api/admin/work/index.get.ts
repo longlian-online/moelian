@@ -1,18 +1,21 @@
-import { listForAdmin } from "~/server/service/work";
+import { workVisitCounts } from '~/server/service/visitCounts';
+import { requireAnalyticsAdmin } from '~/server/utils/analytics-auth';
+import { listForAdmin } from '~/server/service/work';
 import type {
-  WorkAdminListItem,
-  WorkAdminListRes,
-} from "~/shared/dto/admin/work";
-import { WorkAdminListReq } from "~/shared/dto/admin/work";
-import { map, pick } from "radash";
+	WorkAdminListItem,
+	WorkAdminListRes,
+} from '~/shared/dto/admin/work';
+import { WorkAdminListReq } from '~/shared/dto/admin/work';
+import { map, pick } from 'radash';
 import { getResourceURL } from '~/server/service/resource';
-import { ResourceType } from "~/server/lib/prisma";
+import { ResourceType } from '~/server/lib/prisma';
 
 export default defineWrappedResponseHandler(
-  async (event): Promise<WorkAdminListRes> => {
-    const query = getQuery(event);
-    const data = WorkAdminListReq.parse(query);
-    const { list, total } = await listForAdmin({
+	async (event): Promise<WorkAdminListRes> => {
+		await requireAnalyticsAdmin(event);
+		const query = getQuery(event);
+		const data = WorkAdminListReq.parse(query);
+		const { list, total } = await listForAdmin({
 			equals: {
 				id: data.id,
 				content_type: data.contentType,
@@ -32,10 +35,11 @@ export default defineWrappedResponseHandler(
 			},
 		});
 
-    const baseUrl = useRuntimeConfig(event).storage.cos.url;
-    return {
-      total: total,
-      list: await map(list, async (item): Promise<WorkAdminListItem> => {
+		const visits = await workVisitCounts(list.map((item) => item.id));
+		const baseUrl = useRuntimeConfig(event).storage.cos.url;
+		return {
+			total: total,
+			list: await map(list, async (item): Promise<WorkAdminListItem> => {
 				const tags = item.workTags
 					.map((workTag) => workTag.tag?.content)
 					.filter((content) => content !== undefined);
@@ -52,10 +56,12 @@ export default defineWrappedResponseHandler(
 						'description',
 						'biz_no',
 					]),
+					viewCount: visits.get(item.id)?.viewCount ?? 0,
+					chapterViewCount: visits.get(item.id)?.chapterViewCount ?? 0,
 					cover: getResourceURL(item.Cover, baseUrl, ResourceType.Cover),
 					tags: tags,
 				};
 			}),
-    };
-  }
+		};
+	},
 );
