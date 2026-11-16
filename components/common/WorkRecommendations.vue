@@ -4,14 +4,12 @@ import type { WorkListRes } from '~/shared/dto/web/work';
 defineProps<{
 	works: WorkListRes['list'];
 	contentType: 'manga' | 'novel';
-	workId: number;
 	title: string;
 	mobile?: boolean;
 	pending: boolean;
 	error: unknown;
 }>();
 const emit = defineEmits<{ retry: [] }>();
-const pickArtwork = useRandomArtwork();
 </script>
 <template>
 	<aside
@@ -63,26 +61,26 @@ const pickArtwork = useRandomArtwork();
 						</div>
 						<div class="recommendation-info">
 							<h3 class="recommendation-title">{{ card.title }}</h3>
-							<img
-								class="recommendation-doodle"
-								:src="
-									pickArtwork(
-										`${contentType}/${workId}:recommendation:${card.id}`,
-									)
-								"
-								alt=""
-								aria-hidden="true"
-								width="600"
-								height="600"
-							/>
-
-							<span class="recommendation-author-name">{{
-								card.author || '未知作者'
-							}}</span>
+							<div class="recommendation-credits">
+								<span class="recommendation-author-name" :title="card.author">
+									{{ card.author || '未知作者' }}
+								</span>
+								<span
+									v-if="card.group?.trim()"
+									class="recommendation-group-name"
+									:title="card.group"
+								>
+									{{ card.group.trim() }}
+								</span>
+							</div>
+							<p class="recommendation-description">
+								{{ card.description || '暂无简介，点击了解作品详情。' }}
+							</p>
 							<div class="recommendation-meta">
 								<span
+									class="recommendation-status-tag"
 									:class="{
-										'recommendation-meta--finished':
+										'recommendation-status-tag--finished':
 											card.serialType !== 'Serializing',
 									}"
 									>{{
@@ -91,9 +89,6 @@ const pickArtwork = useRandomArtwork();
 								>
 								<span>共 {{ card.lastNo ?? 0 }} 章</span>
 							</div>
-							<p class="recommendation-description">
-								{{ card.description || '暂无简介，点击了解作品详情。' }}
-							</p>
 						</div>
 					</div>
 				</NuxtLink>
@@ -314,9 +309,9 @@ const pickArtwork = useRandomArtwork();
 
 .recommendation-paper .recommendation-author-name {
 	margin: 0;
-	font-size: 12px;
-	font-weight: 400;
-	color: #aa927b;
+	font-size: 13px;
+	font-weight: 600;
+	color: #654e40;
 }
 
 .recommendation-empty {
@@ -339,26 +334,37 @@ const pickArtwork = useRandomArtwork();
 .recommendation-meta {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
 	gap: 4px 10px;
 	margin-top: 8px;
-	font-size: 11px;
+	font-size: 13px;
+	font-weight: 600;
 	line-height: 1.5;
-	color: #a28b73;
+	color: #6b5645;
 }
 
-.recommendation-meta > span:first-child {
-	color: #cc8c91;
+.recommendation-status-tag {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 7px;
+	border: 1px solid #ffc2cc;
+	border-radius: 7px;
+	background: #fff0f3;
+	color: #d84d70;
+	font-size: 12px;
 }
 
-.recommendation-meta > .recommendation-meta--finished:first-child {
-	color: #8d9c7c;
+.recommendation-status-tag--finished {
+	border-color: #c5d8bb;
+	background: #f0f7eb;
+	color: #536b48;
 }
 
 .recommendation-description {
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
 	overflow: hidden;
 	margin: 8px 0 0;
 	font-size: 12px;
@@ -421,36 +427,48 @@ const pickArtwork = useRandomArtwork();
 
 .recommendation-paper .recommendation-info {
 	min-width: 0;
-	display: grid;
-	justify-content: stretch;
-	text-align: left;
-	width: 100%;
 	gap: 6px;
-	align-content: start;
-	padding: 2px 0;
+	justify-content: flex-start;
+	align-self: stretch;
 }
 
 .recommendation-paper .recommendation-title {
 	margin: 0;
-	min-height: 3.2em;
-	max-height: 3.2em;
 	overflow-wrap: anywhere;
 }
 
-.recommendation-paper .recommendation-author-name {
-	line-height: 18px;
+.recommendation-paper .recommendation-description {
+	margin: 0 0 auto;
+}
+
+.recommendation-credits {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
 	min-width: 0;
+}
+
+.recommendation-group-name {
+	color: #a14d20;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.recommendation-paper .recommendation-author-name,
+.recommendation-group-name {
+	min-width: 0;
+	line-height: 18px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .recommendation-paper .recommendation-meta {
 	margin: 0;
-	line-height: 17px;
-	white-space: nowrap;
 }
 
-.recommendation-paper .recommendation-description {
-	margin: 0;
-	height: 41px;
+.recommendation-meta > span {
+	white-space: nowrap;
 }
 
 .recommendation-paper .recommendation-cover {
@@ -472,51 +490,4 @@ const pickArtwork = useRandomArtwork();
 	}
 }
 
-.recommendation-paper .recommendation-content {
-	height: 180px;
-}
-
-.recommendation-paper .recommendation-info {
-	height: 180px;
-	grid-template-columns: minmax(0, 1fr) 80px;
-	grid-template-rows: 45px 18px 52px 41px;
-	column-gap: 8px;
-}
-
-.recommendation-title {
-	grid-column: 1 / -1;
-	grid-row: 1;
-}
-
-.recommendation-author-name {
-	grid-column: 1;
-	grid-row: 2;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.recommendation-paper .recommendation-meta {
-	grid-column: 1;
-	grid-row: 3;
-	align-self: start;
-	flex-wrap: wrap;
-	gap: 4px 8px;
-	overflow: visible;
-}
-
-.recommendation-description {
-	grid-column: 1 / -1;
-	grid-row: 4;
-}
-
-.recommendation-doodle {
-	grid-column: 2;
-	grid-row: 2 / 4;
-	align-self: center;
-	width: 80px;
-	height: 80px;
-	object-fit: contain;
-	pointer-events: none;
-}
 </style>

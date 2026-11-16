@@ -41,6 +41,7 @@ export type WorkListRes = {
 		title: string;
 		coverUrl: string;
 		author: string;
+		group: string | null;
 		lengthType: LengthType;
 		serialType: SerialStatus;
 		lastNo: number | null;

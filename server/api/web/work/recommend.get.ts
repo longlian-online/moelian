@@ -24,6 +24,7 @@ export default defineWrappedResponseHandler(
 					title: item.title,
 					coverUrl: getResourceURL(item.Cover, baseUrl, ResourceType.Cover),
 					author: item.author,
+					group: item.group,
 					lengthType: item.length_type,
 					serialType: item.serial_status,
 					lastNo: item.lastNo,

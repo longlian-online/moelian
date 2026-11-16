@@ -151,7 +151,7 @@
 										</span>
 										<div class="info-underline"></div>
 									</div>
-									<div v-if="group" class="color-green detail-info-item">
+									<div v-if="group" class="color-orange detail-info-item">
 										<span class="info-label">STAFF</span>
 										<span class="info-content">{{ group }}</span>
 										<div class="info-underline"></div>
@@ -328,7 +328,6 @@
 			<WorkRecommendations
 				:works="recommendationsData"
 				:content-type="props.contentType"
-				:work-id="workId"
 				:title="props.recommendedTitle"
 				:mobile="props.mobile"
 				:pending="recommendationPending"
@@ -721,11 +720,11 @@ useSeoMeta({
 .color-pink .info-underline {
 	background: linear-gradient(to right, #ff9a9e, transparent);
 }
-.color-green .info-label {
-	color: #47765e;
+.color-orange .info-label {
+	color: #a14d20;
 }
-.color-green .info-underline {
-	background: linear-gradient(to right, #83b39a, transparent);
+.color-orange .info-underline {
+	background: linear-gradient(to right, #efb27f, transparent);
 }
 .color-purple .info-label {
 	color: #a78bfa;
