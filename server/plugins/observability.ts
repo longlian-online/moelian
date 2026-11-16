@@ -1,16 +1,22 @@
-import { getResponseStatus, setResponseHeader } from 'h3';
-import { initializeLogs, shutdownLogs } from '../../observability/logs.mjs';
+import { getResponseStatus, isError, setResponseHeader } from 'h3';
+import { initializeTelemetry, shutdownTelemetry } from '../../observability/telemetry.mjs';
 import logger from '../lib/winston';
 import { beginRequestLog, requestLogFields } from '../lib/log-fields';
+import { createRequestTelemetry, observeBusinessCode, recordRequestException } from '../lib/request-telemetry';
 
 export default defineNitroPlugin((nitroApp) => {
-	// 显式配置日志传输通道，无需修改模块加载行为，同时支持开发环境启动。
-	initializeLogs();
+	const telemetry = initializeTelemetry();
+	const requests = createRequestTelemetry(telemetry.meter);
 	nitroApp.hooks.hook('request', (event) => {
 		setResponseHeader(event, 'X-Request-Id', beginRequestLog(event).requestId);
+		requests.start(event);
+	});
+	nitroApp.hooks.hook('beforeResponse', (event, response) => {
+		observeBusinessCode(event, response?.body);
 	});
 	nitroApp.hooks.hook('error', (error, { event }) => {
 		if (event) {
+			if (!isError(error) || error.statusCode >= 500) recordRequestException(event, error);
 			const request = beginRequestLog(event);
 			if (request.errorLogged) return;
 			request.errorLogged = true;
@@ -35,5 +41,5 @@ export default defineNitroPlugin((nitroApp) => {
 			duration_ms: Math.round((performance.now() - request.startedAt) * 100) / 100,
 		});
 	});
-	nitroApp.hooks.hook('close', shutdownLogs);
+	nitroApp.hooks.hook('close', shutdownTelemetry);
 });

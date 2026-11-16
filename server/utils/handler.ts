@@ -1,6 +1,7 @@
 import type {EventHandler, EventHandlerRequest, H3Event} from 'h3';
 import {BusinessException, PARAMS_ERROR} from '../types/business_exception';
 import { beginRequestLog, requestLogFields } from '../lib/log-fields';
+import { recordRequestException } from '../lib/request-telemetry';
 import { ErrorMap } from '~~/shared/errors';
 import { ZodError } from 'zod';
 import logger from "~/server/lib/winston";
@@ -41,6 +42,7 @@ export const defineWrappedResponseHandler = <T extends EventHandlerRequest, D>(
         const { code, message } = ErrorMap.SYSTEM_ERROR
         request.businessCode = code;
         request.errorLogged = true;
+        recordRequestException(event, err);
         logger.error('请求处理失败', {
           event: 'http.request.error',
           ...requestLogFields(event),

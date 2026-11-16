@@ -1,11 +1,15 @@
 import type { H3Event } from 'h3';
 import { randomUUID } from 'node:crypto';
+import { isSpanContextValid, type Span } from '@opentelemetry/api';
 
 export interface RequestLogContext {
 	requestId: string;
 	startedAt: number;
 	businessCode?: number;
 	errorLogged?: boolean;
+	span?: Span;
+	systemError?: boolean;
+	exceptionRecorded?: boolean;
 }
 
 declare module 'h3' {
@@ -23,11 +27,14 @@ export function beginRequestLog(event: H3Event) {
 }
 
 export function requestLogFields(event: H3Event) {
+	const spanContext = event.context.requestLog?.span?.spanContext();
 	return {
 		request_id: event.context.requestLog?.requestId,
 		method: event.method,
 		// 仅记录路由模板，避免包含原始 URL、查询参数或任意未匹配路径。
 		route: event.context.matchedRoute?.path || 'unmatched',
+		...(spanContext && isSpanContextValid(spanContext)
+			? { trace_id: spanContext.traceId, span_id: spanContext.spanId } : {}),
 	};
 }
 

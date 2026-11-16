@@ -40,4 +40,4 @@ RUN corepack enable && corepack prepare pnpm@10.33.0 --activate && \
     rm -rf /pnpm/store /root/.npm /root/.cache /var/cache/apk/*
 
 EXPOSE 3000
-CMD ["node", "--import", "./observability/logs.mjs", ".output/server/index.mjs"]
+CMD ["node", "--import", "./observability/telemetry.mjs", ".output/server/index.mjs"]

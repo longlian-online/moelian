@@ -1,16 +1,56 @@
-# OpenTelemetry 日志
+# 服务端可观测性
 
 服务端使用 Winston 输出 Console JSON，自动附加请求标识、请求摘要及异常信息。打印日志和按请求关联日志无需日志存储服务，默认不发送远程日志。
 
 保留可选的标准 OTLP/HTTP protobuf 导出能力，应用只需知道 Collector 地址，由 Collector 负责后端路由。
 
-暂未启用 traces、metrics 或浏览器遥测；请求关联使用 `X-Request-Id`，不会凭空生成 traceId。若已有有效的 OTel 活动上下文，日志会附加 `trace_id` 和 `span_id`。
+已实现 HTTP 请求链路、Prisma Client 自动埋点、HTTP 指标和 Node 运行时指标，均默认关闭。尚未接入浏览器遥测、NATS 跨服务上下文传播和 COS 调用埋点。`X-Request-Id` 始终可用，启用链路后额外返回 `X-Trace-Id`，日志同步附加 `trace_id` 和 `span_id`。
 
 ## 当前使用：输出日志
 
 按 `.env.example` 保留 `OTEL_LOGS_EXPORTER=none`，日志端点留空即可。请求中的 `logger.error('处理失败', { error })` 会自动附加 `request_id`，同一请求的其他日志使用相同标识。
 
 Console 只是输出通道，不负责长期保存、集中检索或绘制仪表盘。
+
+## 本地查看链路和指标
+
+本地 `.env` 可设置以下值，再运行 `pnpm dev`：
+
+```dotenv
+OTEL_LOGS_EXPORTER=none
+OTEL_TRACES_EXPORTER=console
+OTEL_METRICS_EXPORTER=console
+OTEL_TRACES_SAMPLER=parentbased_always_on
+OTEL_METRIC_EXPORT_INTERVAL=10000
+```
+
+此模式直接在终端输出完成的 span 和周期指标，无需部署 Collector 或存储服务。首次请求后会看到 HTTP span；涉及数据库操作时会看到 `prisma:client:*` 和可用的引擎 span。关闭应用会刷新已采集数据。日志、链路、指标分别初始化，日志导出关闭不会影响另外两种信号。
+
+官方 HTTP instrumentation 负责真实网络请求的 span、异步上下文、上游 W3C `traceparent` 接续和耗时统计。Nitro 插件仅补充路由模板、业务码、响应头及异常结果，不包裹或替换 `h3App.handler`。SSR 内部请求沿用外层上下文，不重复创建 HTTP span，也不会覆盖外层路由。未知系统异常以及业务码 `50000` 会标记为 ERROR，普通参数错误、业务拒绝及 HTTP 4xx 不算系统故障。原有响应结构和 HTTP 状态不变。
+
+链路导出使用独立属性白名单，过滤 SQL、查询参数、连接字符串和原始异常文本；具体异常消息和堆栈从关联的脱敏日志查看。
+
+## 指标
+
+| OTel 指标名 | 用途 |
+| --- | --- |
+| `http.server.request.duration` | 官方 HTTP 耗时直方图，单位秒，count 可计算 QPS，bucket 可计算 P95/P99 |
+| `moelian.http.server.requests` | 按路由和业务结果分类的请求计数，可计算系统失败率 |
+| `http.server.active_requests` | 正在处理的请求数 |
+| `process.memory.usage` | 进程 RSS，单位字节 |
+| `v8js.memory.heap.used` | 各 V8 堆空间已使用内存，单位字节，合计时按实例求和 |
+| `process.cpu.time` | 用户态与系统态 CPU 累计秒数 |
+| `nodejs.eventloop.delay.p99` | 当前采集周期内事件循环 P99 延迟，单位秒 |
+| `nodejs.eventloop.utilization` | 当前采集周期内事件循环利用率 |
+| `v8js.gc.duration` | GC 耗时直方图，实际发生 GC 后产生数据 |
+
+默认使用稳定 HTTP 语义约定（`OTEL_SEMCONV_STABILITY_OPT_IN=http`）。业务结果计数只使用路由模板和固定结果分类；requestId、traceId、用户或作品 ID 不作为指标标签。HTTP 直方图计数不受 trace 采样影响；业务拒绝与系统失败分开统计。
+
+默认每 10 秒导出指标，可通过 `OTEL_METRIC_EXPORT_INTERVAL` 调整，最短 1 秒。堆内存、GC 和事件循环使用兼容 Node 20.19.5 的官方 runtime-node instrumentation；插件未提供的进程 RSS 和 CPU 由少量 Node 内置 API 读数补充，不再自行实现 GC 观察器或事件循环采样器。
+
+每个进程自动生成 `service.instance.id`，用于区分多副本的指标；如部署平台提供唯一的实例名称，可通过 `OTEL_RESOURCE_ATTRIBUTES` 中的同名属性覆盖。此值在进程生命周期内保持不变，不应在多个运行实例间复用。
+
+OTLP 地址必须是完整的 HTTP 或 HTTPS 地址；缺失或无效时关闭对应信号的导出，避免 SDK 回退到默认 localhost。告警不会打印地址或其中可能包含的凭据。
 
 ## 日志行为
 
@@ -29,8 +69,8 @@ OTLP 批处理队列上限 2048 条，每批最多 256 条，每秒发送；HTTP
 1. 请求无需访问数据库的管理 API（不携带登录 Cookie），检查 `X-Request-Id` 及 Console 中的请求摘要。
 2. 启用远程导出时，暂停接收端，确认请求继续正常响应；关闭应用，确认无需等待无限重试。
 
-自动测试使用本地 HTTP 接收器和标准 `/v1/logs` 路径验证真实 protobuf 请求、资源字段、退出刷新和关闭开关，不依赖远程日志存储或数据库。
+自动测试使用本地 HTTP 接收器验证三种信号的 protobuf 请求、资源字段、独立开关和退出刷新；实际 H3 服务配合官方 HTTP instrumentation 验证父子 span、并发隔离、路由指标、HTTP 200 系统异常及属性过滤。Prisma Client 测试只连接不可达的本机地址，验证真实客户端埋点，不操作数据库；成功查询的引擎耗时仍需在独立测试库验证。
 
 回归测试覆盖 Bearer 凭据在日志文本、异常消息和堆栈中的脱敏、小说解压回调异常仅由全局入口记录一次，以及 NATS 消费成功、失败重试和重试耗尽时的日志级别、关联字段与消息确认行为。
 
-构建后可执行 `node tests/smoke/otel-production.mjs`，验证实际 Nitro 产物在预加载和普通启动两种模式下的请求标识、业务码、脱敏及无重复导出。脚本使用本机随机端口，并将数据库地址覆盖为不可达的本机测试地址；只请求未登录管理接口及参数校验失败的接口，不执行数据库操作。
+构建后可执行 `node tests/smoke/otel-production.mjs`，验证实际 Nitro 产物在普通启动、预加载、日志关闭、仅启用指标及全部关闭时的请求标识、traceId、业务码、脱敏、指标及无重复导出。脚本使用本机随机端口，并将数据库地址覆盖为不可达的本机测试地址；只请求未登录管理接口及参数校验失败的接口，不执行数据库操作。
