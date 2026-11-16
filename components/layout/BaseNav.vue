@@ -140,9 +140,9 @@ const handleClearSearch = () => {
 						<template #append-inner
 							><v-btn
 								type="submit"
-								@click.stop
 								variant="text"
 								size="small"
+								@click.stop
 								>搜索</v-btn
 							></template
 						>
@@ -173,11 +173,11 @@ const handleClearSearch = () => {
 					<template #append-inner
 						><v-btn
 							type="submit"
-							@click.stop
 							icon="mdi-magnify"
 							variant="text"
 							size="small"
 							aria-label="搜索"
+							@click.stop
 					/></template>
 				</v-text-field>
 				<v-btn

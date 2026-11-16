@@ -78,7 +78,6 @@
 
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
-import type { PropType } from 'vue';
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
 
 /**
