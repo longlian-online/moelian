@@ -278,22 +278,29 @@
 							type="heading, text, text, paragraph, paragraph, button"
 						/>
 						<div v-if="workDetail && !pending" class="detail-action-button">
-							<v-btn
-								class="start-read-btn"
-								:class="{ 'has-progress': continueProgress }"
-								:to="primaryReadTo"
-								:disabled="!primaryReadTo"
-							>
-								<div v-if="continueProgress" class="continue-read-content">
-									<span>继续阅读</span>
-									<span class="continue-read-progress">
-										<span class="continue-read-label">READ</span>
-										<span>{{ continueProgressLabel }}</span>
-										<span class="continue-read-underline"></span>
-									</span>
-								</div>
-								<template v-else>开始阅读</template>
-							</v-btn>
+							<div class="read-action-content">
+								<v-btn
+									class="start-read-btn"
+									:class="{ 'has-progress': continueProgress }"
+									:to="primaryReadTo"
+									:disabled="!primaryReadTo"
+									:aria-describedby="readCopyrightId"
+								>
+									<div v-if="continueProgress" class="continue-read-content">
+										<span>继续阅读</span>
+										<span class="continue-read-progress">
+											<span class="continue-read-label">READ</span>
+											<span>{{ continueProgressLabel }}</span>
+											<span class="continue-read-underline"></span>
+										</span>
+									</div>
+									<template v-else>开始阅读</template>
+								</v-btn>
+								<p :id="readCopyrightId" class="read-copyright">
+									仅个人学习，禁止转载。<br />
+									原作版权归画师，有条件请支持原作者。
+								</p>
+							</div>
 							<img
 								class="notebook-doodle notebook-doodle--info"
 								:src="notebookArtwork[1]"
@@ -398,6 +405,7 @@ onMounted(() => {
 
 const { findLatestProgress } = useReadingProgress();
 const continueProgress = ref<ReadingProgress | null>(null);
+const readCopyrightId = useId();
 
 const showShareDialog = ref(false);
 const requestUrl = useRequestURL();
@@ -858,6 +866,22 @@ useSeoMeta({
 	display: flex;
 	align-items: center;
 }
+.read-action-content {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+}
+.read-copyright {
+	border-inline-start: 2px solid rgb(var(--v-theme-warning));
+	padding-inline-start: 8px;
+	color: #7d5a5a;
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1.5;
+}
 .continue-read-content {
 	display: flex;
 	align-items: center;
@@ -890,6 +914,7 @@ useSeoMeta({
 }
 .start-read-btn {
 	height: 48px !important;
+	max-width: 100%;
 	background: #ff758c !important;
 	color: white !important;
 	font-weight: 900 !important;
