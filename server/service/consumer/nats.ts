@@ -167,7 +167,7 @@ export class NatsConsumer extends BaseConsumer {
 				const result = DeleteWorkFromConsumerInput.safeParse(data);
 				if (!result.success) {
 					logger.error(
-						`workDeleteConsumer input data schema error, data:${JSON.stringify(data)}`,
+						'workDeleteConsumer input data schema error',
 					);
 					return;
 				}
@@ -180,7 +180,7 @@ export class NatsConsumer extends BaseConsumer {
 				const result = DeleteChapterFromConsumerInput.safeParse(data);
 				if (!result.success) {
 					logger.error(
-						`chapterDeleteConsumer, input data schema error, data:${JSON.stringify(data)}`,
+						'chapterDeleteConsumer input data schema error',
 					);
 					return;
 				}
@@ -197,7 +197,15 @@ export class NatsConsumer extends BaseConsumer {
 		return await consumer.consume({
 			callback: (msg) => {
 				const dataStr = msg.data.toString();
-				logger.info(`${msg.subject} event triggered! data:${dataStr}`);
+				const logFields = {
+					subject: msg.subject,
+					stream: msg.info.stream,
+					message_sequence: msg.seq,
+					delivery_count: msg.info.deliveryCount,
+				};
+				logger.info('收到 NATS 消息', {
+					event: 'messaging.received', ...logFields,
+				});
 				if (msg.info.deliveryCount > 3) {
 					try {
 						createDeadMessage({
@@ -207,7 +215,9 @@ export class NatsConsumer extends BaseConsumer {
 					} catch (e) {
 						logger.error(`Dead Message save fail reason:${e}`);
 					}
-					logger.error(`consume message fatal:${dataStr}`);
+					logger.error('NATS 消息超过重试次数', {
+						event: 'messaging.dead_letter', ...logFields,
+					});
 					msg.ack();
 					return;
 				}
@@ -218,7 +228,9 @@ export class NatsConsumer extends BaseConsumer {
 						msg.ack();
 					})
 					.catch((e) => {
-						logger.info(`consume message fail: ${e}`);
+						logger.warn('NATS 消息处理失败，将重试', {
+							event: 'messaging.retry', ...logFields, error: e,
+						});
 						msg.nak(5 * 1000);
 						return;
 					});

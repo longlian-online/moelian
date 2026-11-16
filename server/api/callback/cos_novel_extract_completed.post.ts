@@ -10,10 +10,8 @@ import { XMLParser } from 'fast-xml-parser';
  */
 export default defineEventHandler(async (event) => {
 	const body = await readBody(event);
-	logger.info(body);
 	const parser = new XMLParser();
 	const req = parser.parse(body);
-	logger.info('xml parse', req);
 	if (
 		req.Response.WorkflowExecution.State !== 'Success' ||
 		req.Response.WorkflowExecution.WorkflowName !== '小说解压'
@@ -24,11 +22,6 @@ export default defineEventHandler(async (event) => {
 
 	const key = req.Response.WorkflowExecution.Object as string;
 
-	try {
-		await contentExtractHandler(key, 'Novel');
-	} catch (e) {
-		logger.error(e);
-		throw e
-	}
+	await contentExtractHandler(key, 'Novel');
 	return;
 });

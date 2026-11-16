@@ -2,18 +2,8 @@ import { PrismaClient } from "_db";
 export * from "_db";
 
 const prismaClientSingleton = () => {
-  const prisma = new PrismaClient({log: [{
-      emit: 'stdout',
-      level: 'query',
-    }]});
-    if (process.env.NODE_ENV !== 'production') {
-        prisma.$on('query', (e) => {
-            console.log('🎯 Prisma Query:', e.query);
-            console.log('📦 Parameters:', e.params); // 👈 看到参数！
-            console.log('⏱️  Duration:', e.duration, 'ms');
-            console.log('---');
-        });
-    }
+  // SQL 和查询参数可能包含用户数据，因此不将其收集到日志中。
+  const prisma = new PrismaClient();
     return prisma
 };
 
