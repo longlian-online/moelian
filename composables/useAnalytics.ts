@@ -14,6 +14,29 @@ type AnalyticsEventInput =
 	| Omit<WorkEventRequest, 'eventId'>
 	| Omit<CustomEventRequest, 'eventId'>;
 
+declare global {
+	interface Window {
+		umami?: {
+			track: (
+				name: string,
+				data?: Record<string, string | number>,
+			) => unknown;
+		};
+	}
+}
+
+/** 统计脚本可能延迟载入或被拦截，埋点失败不影响用户操作。 */
+async function trackUmami(
+	...event: [name: string, data?: Record<string, string | number>]
+) {
+	if (import.meta.server) return;
+	try {
+		await window.umami?.track(...event);
+	} catch {
+		// 分享、复制和搜索不依赖统计服务。
+	}
+}
+
 /** 为每次上报生成事件 ID，便于日后查询时识别同一条上报。 */
 async function reportAnalyticsEvent(input: AnalyticsEventInput) {
 	if (import.meta.server) return;
@@ -128,6 +151,7 @@ export function useChapterAnalytics(
 
 /** 点击作品分享入口时记录，从阅读器点击时附上所在章节。 */
 export function trackWorkShare(workId: number, chapterId?: number) {
+	void trackUmami('work_share_click', { workId });
 	void reportAnalyticsEvent({
 		kind: 'custom',
 		eventCode: 'moelian.work_share_click',
@@ -137,10 +161,25 @@ export function trackWorkShare(workId: number, chapterId?: number) {
 
 /** 点击小说选段分享时记录作品和章节 ID。采集内容仅限这两个 ID。 */
 export function trackNovelQuoteShare(workId: number, chapterId: number) {
+	void trackUmami('novel_quote_share_click', { workId, chapterId });
 	void reportAnalyticsEvent({
 		kind: 'custom',
 		eventCode: 'moelian.novel_quote_share_click',
 		properties: { workId, chapterId },
+	});
+}
+
+export function trackFooterEmailCopy() {
+	void trackUmami('footer_email_copy');
+}
+
+export function trackSearchSubmit(keyword: string) {
+	if (!keyword) return;
+	void trackUmami('search_submit', { keyword });
+	void reportAnalyticsEvent({
+		kind: 'custom',
+		eventCode: 'moelian.search_submit',
+		properties: { keyword },
 	});
 }
 
