@@ -131,7 +131,11 @@ async function generateCard() {
 	if (!canvas || isGenerating.value) return;
 
 	isGenerating.value = true;
+	posterImage.value = '';
 	try {
+		const logo = await loadImage(publicAssets.logo).catch(() => {
+			throw new Error('Logo 加载失败，请重新生成分享海报');
+		});
 		canvas.width = NOVEL_POSTER_METRICS.cardWidth;
 		canvas.height = 1;
 		let ctx = canvas.getContext('2d');
@@ -250,25 +254,16 @@ async function generateCard() {
 		ctx.fillStyle = '#97727e';
 		ctx.font = NOVEL_POSTER_METRICS.detailFont;
 		ctx.fillText(chapter, 120, layout.metadataTop + 36);
-		try {
-			const logo = await loadImage(publicAssets.logo);
-			const ratio = Math.min(190 / logo.naturalWidth, 58 / logo.naturalHeight);
-			const width = logo.naturalWidth * ratio;
-			const height = logo.naturalHeight * ratio;
-			ctx.drawImage(
-				logo,
-				800 - width,
-				layout.metadataTop + 36 - height,
-				width,
-				height,
-			);
-		} catch {
-			ctx.fillStyle = '#a6718e';
-			ctx.font = '800 32px serif';
-			ctx.textAlign = 'right';
-			ctx.fillText('moelian', 800, layout.metadataTop + 36);
-			ctx.textAlign = 'left';
-		}
+		const ratio = Math.min(190 / logo.naturalWidth, 58 / logo.naturalHeight);
+		const width = logo.naturalWidth * ratio;
+		const height = logo.naturalHeight * ratio;
+		ctx.drawImage(
+			logo,
+			800 - width,
+			layout.metadataTop + 36 - height,
+			width,
+			height,
+		);
 
 		ctx.fillStyle = 'rgba(249, 218, 235, 0.82)';
 		roundedRect(

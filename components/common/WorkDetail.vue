@@ -298,7 +298,7 @@
 								</v-btn>
 								<p :id="readCopyrightId" class="read-copyright">
 									仅个人学习，禁止转载。<br />
-									原作版权归画师，有条件请支持原作者。
+									原作版权归作者，有条件请支持原作者。
 								</p>
 							</div>
 							<img
