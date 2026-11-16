@@ -75,18 +75,22 @@ const cards = computed(() =>
 		? [
 				{
 					label: '作品详情访问次数',
+					tone: 'blue',
 					value: `${dashboard.value.overview.detailViews} 次`,
 				},
 				{
 					label: '章节阅读次数',
+					tone: 'pink',
 					value: `${dashboard.value.overview.chapterViews} 次`,
 				},
 				{
 					label: '章节读完次数',
+					tone: 'purple',
 					value: `${dashboard.value.overview.completions} 次`,
 				},
 				{
 					label: '平均活跃停留时长（全站）',
+					tone: 'orange',
 					value: duration(dashboard.value.overview.averageStayMs),
 				},
 			]
@@ -110,9 +114,6 @@ const empty = computed(
 		<div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-5">
 			<div>
 				<h1 class="text-h5 font-weight-bold">数据看板</h1>
-				<p class="text-body-2 text-medium-emphasis mt-2">
-					按北京时间统计 · 今日数据持续更新
-				</p>
 			</div>
 			<v-btn
 				variant="tonal"
@@ -164,10 +165,6 @@ const empty = computed(
 			<v-alert v-if="validation" type="warning" variant="tonal" class="mt-3">{{
 				validation
 			}}</v-alert>
-			<p class="text-caption text-medium-emphasis mt-3">
-				{{ range.start }} 至 {{ range.end }} ·
-				活跃停留时长缺少作品归属，始终按全站统计，不随作品类型筛选变化。
-			</p>
 		</v-card>
 		<v-progress-linear v-if="pending" indeterminate aria-label="正在加载看板" />
 		<p v-if="pending" class="py-10 text-center" role="status">
@@ -181,14 +178,20 @@ const empty = computed(
 			></v-alert
 		>
 		<template v-else>
-			<v-row
-				><v-col v-for="card in cards" :key="card.label" cols="12" sm="6" lg="3"
-					><v-card variant="tonal" class="pa-5"
-						><p class="text-body-2">{{ card.label }}</p>
-						<p class="text-h5 mt-3">{{ card.value }}</p></v-card
-					></v-col
-				></v-row
-			>
+			<v-row>
+				<v-col v-for="card in cards" :key="card.label" cols="12" sm="6" lg="3">
+					<v-card
+						class="metric-card pa-5"
+						:class="`metric-card--${card.tone}`"
+						elevation="0"
+					>
+						<p class="metric-label text-body-2">{{ card.label }}</p>
+						<p class="metric-value text-h5 font-weight-bold mt-3">
+							{{ card.value }}
+						</p>
+					</v-card>
+				</v-col>
+			</v-row>
 			<v-alert v-if="empty" type="info" variant="tonal" class="mt-5"
 				>所选日期和作品类型下暂无访问数据。</v-alert
 			>
@@ -266,6 +269,42 @@ const empty = computed(
 <style scoped>
 .dashboard {
 	max-width: 1600px;
+}
+.metric-card {
+	position: relative;
+	overflow: hidden;
+	height: 100%;
+	min-height: 140px;
+	border-radius: 6px;
+	color: #fff;
+}
+.metric-card::after {
+	content: '';
+	position: absolute;
+	top: -42px;
+	right: -30px;
+	width: 148px;
+	height: 148px;
+	border: 24px solid rgba(255, 255, 255, 0.1);
+	border-radius: 50%;
+	pointer-events: none;
+}
+.metric-card--blue {
+	background: linear-gradient(110deg, #20aadd, #47cfe7);
+}
+.metric-card--pink {
+	background: linear-gradient(110deg, #fa6896, #fb7ca6);
+}
+.metric-card--purple {
+	background: linear-gradient(110deg, #9e77e8, #ae87ee);
+}
+.metric-card--orange {
+	background: linear-gradient(110deg, #ffad20, #ffba36);
+}
+.metric-label,
+.metric-value {
+	position: relative;
+	z-index: 1;
 }
 .filters {
 	display: flex;
