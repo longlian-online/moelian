@@ -53,6 +53,10 @@
 						>
 							{{ card.title }}
 						</h3>
+						<WorkVisitCounts
+							:view-count="card.viewCount"
+							:chapter-view-count="card.chapterViewCount"
+						/>
 
 						<!-- 信息行：BY 和 LAST/UPDATE，右侧是状态标签 -->
 						<div class="mini-info-row">

@@ -37,6 +37,7 @@
 							:key="chapter.id"
 							:active="chapter.id === currentChapterId"
 							:title="chapter.title"
+							:subtitle="`章节访问量 ${formatVisitCount(chapter.viewCount)} 次`"
 							:to="chapterPath(chapter.id)"
 						/>
 					</v-list>
@@ -53,6 +54,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatVisitCount } from '~/utils/formatVisitCount';
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
 
 /**

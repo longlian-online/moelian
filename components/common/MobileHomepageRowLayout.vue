@@ -67,6 +67,10 @@
 						>
 							{{ card.title }}
 						</h3>
+						<WorkVisitCounts
+							:view-count="card.viewCount"
+							:chapter-view-count="card.chapterViewCount"
+						/>
 
 						<!-- 作者展示：保留 BY 和渐变下划线 -->
 						<div class="yuri-author-row">

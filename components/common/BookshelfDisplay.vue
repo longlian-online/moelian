@@ -53,6 +53,12 @@
 									</div>
 								</v-tooltip>
 							</v-card>
+							<WorkVisitCounts
+								class="shelf-visits"
+								v-if="card"
+								:view-count="card.viewCount"
+								:chapter-view-count="card.chapterViewCount"
+							/>
 							<ShelfBookmark
 								v-if="!props.mobile"
 								class="shelf-bookmark"
@@ -122,6 +128,16 @@ const bookUrl = (work: ShelfWork) =>
 	`/${work.type ? (work.type === 'Novel' ? 'novel' : 'manga') : props.contentType}/${work.id}`;
 </script>
 <style scoped>
+.shelf-visits {
+	position: absolute;
+	bottom: 4px;
+	left: 5px;
+	right: 5px;
+	z-index: 2;
+	border-radius: 4px;
+	background: rgba(255, 250, 242, 0.94);
+	padding: 3px 5px;
+}
 .my-card-container {
 	padding: 0 !important;
 }
@@ -220,6 +236,7 @@ const bookUrl = (work: ShelfWork) =>
 	width: 100%;
 }
 .bookshelf .book-col {
+	position: relative;
 	width: 100%;
 	min-width: 0;
 	max-width: none;

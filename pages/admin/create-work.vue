@@ -285,7 +285,7 @@ async function submitForm() {
 			icon: 'mdi-check',
 			timeout: -1,
 		});
-		router.push('/admin');
+		router.push('/admin/works');
 	} catch (err) {
 		//  捕获并静默处理用户取消的错误
 		if (err.message === '用户取消了上传') {
@@ -338,7 +338,7 @@ async function handleGenerateCover() {
 			color: 'success',
 			icon: 'mdi-check',
 		});
-		router.push('/admin');
+		router.push('/admin/works');
 	} catch (err) {
 		$tip(err.message || '默认封面上传失败', {
 			color: 'error',

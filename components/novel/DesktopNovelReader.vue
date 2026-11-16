@@ -62,6 +62,7 @@
 									v-bind="itemProps"
 									:to="`/novel/chapter/${item.raw.id}`"
 									:title="`${item.raw.title}`"
+									:subtitle="`章节访问量 ${formatVisitCount(item.raw.viewCount)} 次`"
 								></v-list-item>
 							</template>
 						</v-select>
@@ -135,6 +136,7 @@
 						<template #default="{ item }">
 							<v-list-item
 								:title="item.title"
+								:subtitle="`章节访问量 ${formatVisitCount(item.viewCount)} 次`"
 								:active="item.id === currentChapter.id"
 								color="primary"
 								:aria-current="
@@ -179,6 +181,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatVisitCount } from '~/utils/formatVisitCount';
 import type { NovelReadingBlock } from '~/shared/types/novel-content';
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
 

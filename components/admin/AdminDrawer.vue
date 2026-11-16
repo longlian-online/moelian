@@ -8,8 +8,16 @@
 		<v-divider></v-divider>
 		<v-list-item
 			link
-			title="项目管理"
+			title="数据看板"
 			to="/admin"
+			exact
+			prepend-icon="mdi-chart-box-outline"
+		/>
+		<v-divider />
+		<v-list-item
+			link
+			title="项目管理"
+			to="/admin/works"
 			prepend-icon="mdi-folder-multiple"
 		></v-list-item>
 
