@@ -316,37 +316,43 @@ function handlePublishAll() {
 
 const search = ref('');
 const headers = ref([
-	{ title: 'id', value: 'id' },
+	{ nowrap: true, title: 'id', value: 'id' },
 
 	{
+		nowrap: true,
 		title: '章节标题',
 		value: 'title',
 		width: '150px',
 	},
 
 	{
+		nowrap: true,
 		title: '类型',
 		value: 'contentType',
 	},
 
 	{
+		nowrap: true,
 		title: '创建时间',
 		value: 'createdAt',
 	},
 	{
+		nowrap: true,
 		title: '状态',
 		value: 'status',
 	},
 	{
+		nowrap: true,
 		title: '资源状态',
 		value: 'productReady',
 	},
 	{
+		nowrap: true,
 		title: '顺序',
 		value: 'priority',
 	},
-	{ title: '章节访问量', value: 'viewCount', sortable: false },
-	{ title: '操作', key: 'actions', sortable: false, align: 'center' },
+	{ nowrap: true, title: '章节访问量', value: 'viewCount', sortable: false },
+	{ nowrap: true, title: '操作', key: 'actions', sortable: false, align: 'center' },
 ] as const);
 
 useHead({

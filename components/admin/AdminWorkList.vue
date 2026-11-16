@@ -363,39 +363,46 @@ function handleStatusChange(id: number, status: 'Enable' | 'Disable') {
 }
 
 const headers = [
-	{ title: 'id', value: 'id' },
-	{ title: '封面', value: 'cover', sortable: false },
+	{ nowrap: true, title: 'id', value: 'id' },
+	{ nowrap: true, title: '封面', value: 'cover', sortable: false },
 	{
+		nowrap: true,
 		title: '标题',
 		value: 'title',
 	},
-	{ title: '访问量', value: 'viewCount', sortable: false },
-	{ title: '章节访问量', value: 'chapterViewCount', sortable: false },
+	{ nowrap: true, title: '访问量', value: 'viewCount', sortable: false },
+	{ nowrap: true, title: '章节访问量', value: 'chapterViewCount', sortable: false },
 	{
+		nowrap: true,
 		title: '类型',
 		value: 'content_type',
 	},
 	{
+		nowrap: true,
 		title: '作者',
 		value: 'author',
 	},
 	{
+		nowrap: true,
 		title: '状态',
 		value: 'status',
 	},
 	{
+		nowrap: true,
 		title: '篇幅',
 		value: 'length_type',
 	},
 	{
+		nowrap: true,
 		title: '连载状态',
 		value: 'serial_status',
 	},
 	{
+		nowrap: true,
 		title: '创建时间',
 		value: 'created_at',
 	},
-	{ title: '操作', key: 'actions', sortable: false, align: 'center' },
+	{ nowrap: true, title: '操作', key: 'actions', sortable: false, align: 'center' },
 ] as const;
 </script>
 
