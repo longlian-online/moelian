@@ -57,6 +57,7 @@ describe('作品', () => {
 			const p = updateByID(1, {
 				serial_status: undefined,
 				author: undefined,
+				group: undefined,
 				content_type: undefined,
 				description: undefined,
 				length_type: undefined,
@@ -89,6 +90,7 @@ describe('作品', () => {
 			await updateByID(1, {
 				serial_status: undefined,
 				author: undefined,
+				group: undefined,
 				content_type: undefined,
 				description: undefined,
 				length_type: undefined,
@@ -184,6 +186,13 @@ describe('作品汉化署名', () => {
 	test('创建作品时保存去除首尾空白的组名', () => {
 		expect(WorkCreateReq.parse({ ...work, group: '  汉化组  ' }).group)
 			.toBe('汉化组');
+	});
+
+	test('汉化组去除首尾空白后最多 32 个字符', () => {
+		const max = '组'.repeat(32);
+		expect(WorkCreateReq.parse({ ...work, group: ` ${max} ` }).group).toBe(max);
+		expect(WorkCreateReq.safeParse({ ...work, group: max + '组' }).success).toBe(false);
+		expect(WorkPutReq.safeParse({ ...work, serialStatus: 'Serializing', group: max + '组' }).success).toBe(false);
 	});
 
 	test('更新时允许清空，省略字段时保留已有组名', () => {

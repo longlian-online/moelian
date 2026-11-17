@@ -11,6 +11,7 @@ export const WorkCreateReq = z.object({
 	group: z
 		.string()
 		.trim()
+		.max(32, '汉化组名最多32个字符')
 		.transform((value) => value || null)
 		.nullable()
 		.optional(),

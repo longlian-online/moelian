@@ -68,7 +68,7 @@ export const listForAdmin = async (input: ListForAdminInput) => {
 };
 
 type UpdateInput = Required<Omit<dao.UpdateInput, 'cover_id' | 'status' | 'group'>> &
-	Pick<dao.UpdateInput, 'group'>;
+	{ group: string | null | undefined };
 export const updateByID = async (id: Work['id'], input: UpdateInput) => {
 	const work = await dao.getWorkByID(id);
 	if (!work) {
@@ -187,6 +187,7 @@ export const updateWorkFormConsumer = async (
 			type_id: null,
 			content_type: MessageContentTypeMap[data.content_type],
 			author: data.author,
+			group: undefined,
 			description: data.description,
 			length_type: MessageLengthTypeMap[data.length_type],
 			serial_status: work.serial_status,
