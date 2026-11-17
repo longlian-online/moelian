@@ -167,9 +167,13 @@ export const countValidTagsByIds = async (ids: number[]) => {
 /**
  * 给标签批量追加作品；已绑定的作品由唯一索引跳过，重复提交不会产生重复关联
  */
-export const batchBindWorksToTag = async (tagId: Tag['id'], workIds: number[]) => {
+export const batchBindWorksToTag = async (
+	tagId: Tag['id'],
+	workIds: number[],
+	tx: Prisma.TransactionClient = useDB(),
+) => {
 	if (workIds.length === 0) return { count: 0 };
-	return useDB().workTags.createMany({
+	return tx.workTags.createMany({
 		data: workIds.map((workId) => ({ work_id: workId, tag_id: tagId })),
 		skipDuplicates: true,
 	});
@@ -179,9 +183,10 @@ export const batchBindWorksToTag = async (tagId: Tag['id'], workIds: number[]) =
 export const batchUnbindWorksFromTag = async (
 	tagId: Tag['id'],
 	workIds: number[],
+	tx: Prisma.TransactionClient = useDB(),
 ) => {
 	if (workIds.length === 0) return { count: 0 };
-	return useDB().workTags.deleteMany({
+	return tx.workTags.deleteMany({
 		where: { tag_id: tagId, work_id: { in: workIds } },
 	});
 };

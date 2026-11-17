@@ -1,6 +1,8 @@
 import type { Tag } from '_db';
+import type { TagWorksBinding } from '#shared/dto/admin/tag';
 import * as dao from '~/server/repository/tag';
 import * as workDao from '~/server/repository/work';
+import { useDB } from '~/server/utils/db';
 import {
 	PARAMS_ERROR,
 	TAG_NOT_EXISTS,
@@ -51,32 +53,38 @@ export const listAll = async () => {
 };
 
 /**
- * 给标签追加作品，仅新增关联，保留作品原有的其他标签
+ * 按勾选结果同步标签与作品的关联：bound 为 true 的新增，为 false 的删除。
+ * 只影响当前标签，保留作品原有的其他标签。
  */
-export const bindWorks = async (id: Tag['id'], workIds: number[]) => {
+export const syncWorks = async (
+	id: Tag['id'],
+	bindings: TagWorksBinding[],
+) => {
 	const tag = await dao.getById(id);
 	if (!tag) throw new TAG_NOT_EXISTS();
 
-	const uniqueIds = [...new Set(workIds)];
-	const validCount = await workDao.countValidWorksByIds(uniqueIds);
-	if (validCount !== uniqueIds.length) throw new PARAMS_ERROR();
+	// 同一作品可能被多次提交，以最后一次为准
+	const target = new Map<number, boolean>();
+	bindings.forEach(({ workId, bound }) => target.set(workId, bound));
+	const bind = [...target.entries()]
+		.filter(([, bound]) => bound)
+		.map(([workId]) => workId);
+	const unbind = [...target.entries()]
+		.filter(([, bound]) => !bound)
+		.map(([workId]) => workId);
+	const ids = [...target.keys()];
+	if (ids.length === 0) return { added: 0, removed: 0 };
 
-	const { count } = await dao.batchBindWorksToTag(id, uniqueIds);
-	return {
-		requested: uniqueIds.length,
-		added: count,
-		skipped: uniqueIds.length - count,
-	};
-};
+	const validCount = await workDao.countValidWorksByIds(ids);
+	if (validCount !== ids.length) throw new PARAMS_ERROR();
 
-/**
- * 解除标签与作品的关联；只删除该标签的关联，不影响作品的其他标签
- */
-export const unbindWorks = async (id: Tag['id'], workIds: number[]) => {
-	const tag = await dao.getById(id);
-	if (!tag) throw new TAG_NOT_EXISTS();
-
-	const uniqueIds = [...new Set(workIds)];
-	const { count } = await dao.batchUnbindWorksFromTag(id, uniqueIds);
-	return { requested: uniqueIds.length, removed: count };
+	return useDB().$transaction(async (tx) => {
+		const { count: added } = await dao.batchBindWorksToTag(id, bind, tx);
+		const { count: removed } = await dao.batchUnbindWorksFromTag(
+			id,
+			unbind,
+			tx,
+		);
+		return { added, removed };
+	});
 };

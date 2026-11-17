@@ -16,17 +16,6 @@
 				<v-btn icon="mdi-close" elevation="0" @click="dialog = false"></v-btn>
 			</template>
 
-			<v-radio-group
-				v-model="mode"
-				inline
-				hide-details
-				density="compact"
-				class="px-4 pt-2"
-			>
-				<v-radio label="添加" value="bind"></v-radio>
-				<v-radio label="解绑" value="unbind"></v-radio>
-			</v-radio-group>
-
 			<v-card-text>
 				<v-row dense class="mb-2">
 					<v-col cols="12" sm="4">
@@ -78,8 +67,8 @@
 				>
 					<template #[`item.select`]="{ item }">
 						<v-checkbox-btn
-							:model-value="selected.has(item.id)"
-							:disabled="!isSelectable(item)"
+							:model-value="isChecked(item)"
+							:indeterminate="false"
 							@update:model-value="
 								(checked: boolean | null) => toggleSelect(item, !!checked)
 							"
@@ -131,15 +120,23 @@
 			<v-divider></v-divider>
 
 			<v-card-actions class="pa-4">
-				<span class="text-body-2">已选 {{ selected.size }} 件</span>
-				<v-btn
-					v-if="selected.size > 0"
-					text="清空"
-					size="small"
-					variant="plain"
-					:disabled="submitting"
-					@click="selected.clear()"
-				></v-btn>
+				<span class="text-body-2">
+					<template v-if="hasChanges">
+						<span v-if="bindIds.length" class="text-success">
+							新增 {{ bindIds.length }} 件
+						</span>
+						<span
+							v-if="bindIds.length && unbindIds.length"
+							class="text-grey"
+						>
+							·
+						</span>
+						<span v-if="unbindIds.length" class="text-error">
+							解绑 {{ unbindIds.length }} 件
+						</span>
+					</template>
+					<span v-else class="text-grey">没有待保存的更改</span>
+				</span>
 				<v-spacer></v-spacer>
 				<v-btn
 					text="取消"
@@ -148,13 +145,13 @@
 					@click="dialog = false"
 				></v-btn>
 				<v-btn
-					:color="mode === 'bind' ? 'primary' : 'error'"
+					color="primary"
 					variant="tonal"
 					:loading="submitting"
-					:disabled="submitting || selected.size === 0"
+					:disabled="submitting || !hasChanges"
 					@click="handleSubmit"
 				>
-					{{ mode === 'bind' ? '追加标签' : '解除绑定' }}
+					保存更改
 				</v-btn>
 			</v-card-actions>
 		</v-card>
@@ -178,8 +175,10 @@ const emit = defineEmits<{
 	changed: [];
 }>();
 
-type Mode = 'bind' | 'unbind';
 type BoundFilter = boolean | null;
+
+/** 与服务端 TagSyncWorksReq 的上限保持一致 */
+const MAX_PENDING = 500;
 
 const { $tip } = useNuxtApp();
 
@@ -187,11 +186,10 @@ const dialog = ref(false);
 const submitting = ref(false);
 const page = ref(1);
 const limit = 10;
-const mode = ref<Mode>('bind');
 const sortBy = ref<Array<{ key: string; order: 'asc' | 'desc' }>>([]);
 
-/** 跨页选择：以 id 为键保存作品摘要，翻页不清空 */
-const selected = ref(new Map<number, WorkAdminListItem>());
+/** 勾选状态即绑定状态：记录被改动过的作品，值为改动后的目标状态 */
+const pending = ref(new Map<number, boolean>());
 
 const filter = reactive<{
 	title: string;
@@ -257,16 +255,32 @@ const pageCount = computed(() => Math.ceil(totalItems.value / limit));
 const isBound = (item: WorkAdminListItem) =>
 	item.tags.includes(props.tagContent);
 
-/** 已绑定的作品在添加模式下不可选，未绑定的在解绑模式下不可选 */
-const isSelectable = (item: WorkAdminListItem) =>
-	mode.value === 'bind' ? !isBound(item) : isBound(item);
+/** 服务端返回的绑定状态，叠加本地未提交的改动 */
+const isChecked = (item: WorkAdminListItem) =>
+	pending.value.get(item.id) ?? isBound(item);
+
+const bindIds = computed(() =>
+	[...pending.value.entries()].filter(([, bound]) => bound).map(([id]) => id),
+);
+const unbindIds = computed(() =>
+	[...pending.value.entries()].filter(([, bound]) => !bound).map(([id]) => id),
+);
+const hasChanges = computed(() => pending.value.size > 0);
 
 const toggleSelect = (item: WorkAdminListItem, checked: boolean) => {
-	if (checked) {
-		selected.value.set(item.id, item);
-	} else {
-		selected.value.delete(item.id);
+	const bound = isBound(item);
+	if (checked === bound) {
+		pending.value.delete(item.id);
+		return;
 	}
+	if (pending.value.size >= MAX_PENDING) {
+		$tip(`一次最多保存 ${MAX_PENDING} 项改动`, {
+			color: 'warning',
+			icon: 'mdi-alert-circle',
+		});
+		return;
+	}
+	pending.value.set(item.id, checked);
 };
 
 const resetFilters = () => {
@@ -301,16 +315,12 @@ watch(sortBy, () => {
 	}
 });
 
-/** 切换添加/解绑时清空选择，避免把另一模式选中的作品带过去 */
-watch(mode, () => selected.value.clear());
-
-/** 每次打开都重置筛选、分页、排序和选择 */
+/** 每次打开都重置筛选、分页、排序和未提交的改动 */
 watch(dialog, (open) => {
 	if (!open) return;
-	mode.value = 'bind';
 	resetFilters();
 	sortBy.value = [];
-	selected.value.clear();
+	pending.value.clear();
 	if (page.value !== 1) {
 		page.value = 1;
 	} else {
@@ -318,42 +328,40 @@ watch(dialog, (open) => {
 	}
 });
 
-/** 追加或解除绑定；失败时保留已选作品，便于原地重试 */
+/** 提交勾选结果；失败时保留未提交的改动，便于原地重试 */
 const handleSubmit = async () => {
-	if (selected.value.size === 0) return;
+	if (!hasChanges.value) return;
 	submitting.value = true;
-	const isBind = mode.value === 'bind';
 	try {
 		const response = await $fetch<
-			ApiResponse<{ requested: number; added?: number; skipped?: number; removed?: number }>
+			ApiResponse<{ added: number; removed: number }>
 		>(`/api/admin/tag/${props.tagId}/works`, {
-			method: isBind ? 'POST' : 'DELETE',
-			body: { work_ids: [...selected.value.keys()] },
+			method: 'PATCH',
+			body: {
+				bindings: [...pending.value.entries()].map(([workId, bound]) => ({
+					workId,
+					bound,
+				})),
+			},
 		});
 		if (response.code !== 0 || !response.data) {
-			throw new Error(response.message || '操作失败');
+			throw new Error(response.message || '保存失败');
 		}
 
-		if (isBind) {
-			const { added = 0, skipped = 0 } = response.data;
-			$tip(
-				skipped > 0
-					? `新增 ${added} 件，${skipped} 件此前已绑定`
-					: `新增 ${added} 件`,
-				{ color: 'success', icon: 'mdi-check-circle' },
-			);
-		} else {
-			$tip(`解除绑定 ${response.data.removed ?? 0} 件`, {
-				color: 'success',
-				icon: 'mdi-check-circle',
-			});
-		}
+		const { added, removed } = response.data;
+		const parts: string[] = [];
+		if (added > 0) parts.push(`绑定 ${added} 件`);
+		if (removed > 0) parts.push(`解绑 ${removed} 件`);
+		$tip(parts.length ? parts.join('，') : '没有变化', {
+			color: 'success',
+			icon: 'mdi-check-circle',
+		});
 
-		selected.value.clear();
+		pending.value.clear();
 		await refreshList();
 		emit('changed');
 	} catch (err) {
-		const message = err instanceof Error ? err.message : '操作失败';
+		const message = err instanceof Error ? err.message : '保存失败';
 		$tip(message, { color: 'error', icon: 'mdi-alert-circle' });
 	} finally {
 		submitting.value = false;

@@ -23,7 +23,7 @@ beforeEach(() => {
 
 describe('批量追加标签关联', () => {
 	test('一次写入全部作品并跳过已存在的关联', async () => {
-		const result = await batchBindWorksToTag(1, [10, 11]);
+		const result = await batchBindWorksToTag(1, [10, 11], db as never);
 
 		expect(db.workTags.createMany).toHaveBeenCalledOnce();
 		expect(db.workTags.createMany).toHaveBeenCalledWith({
@@ -37,7 +37,7 @@ describe('批量追加标签关联', () => {
 	});
 
 	test('作品列表为空时不访问数据库', async () => {
-		const result = await batchBindWorksToTag(1, []);
+		const result = await batchBindWorksToTag(1, [], db as never);
 
 		expect(db.workTags.createMany).not.toHaveBeenCalled();
 		expect(result).toEqual({ count: 0 });
@@ -46,7 +46,7 @@ describe('批量追加标签关联', () => {
 
 describe('批量解除标签关联', () => {
 	test('只删除该标签与指定作品的关联', async () => {
-		const result = await batchUnbindWorksFromTag(1, [10, 11]);
+		const result = await batchUnbindWorksFromTag(1, [10, 11], db as never);
 
 		expect(db.workTags.deleteMany).toHaveBeenCalledOnce();
 		expect(db.workTags.deleteMany).toHaveBeenCalledWith({
@@ -56,7 +56,7 @@ describe('批量解除标签关联', () => {
 	});
 
 	test('作品列表为空时不访问数据库', async () => {
-		const result = await batchUnbindWorksFromTag(1, []);
+		const result = await batchUnbindWorksFromTag(1, [], db as never);
 
 		expect(db.workTags.deleteMany).not.toHaveBeenCalled();
 		expect(result).toEqual({ count: 0 });
