@@ -40,7 +40,7 @@
 | 服务端 | Nitro / H3 |
 | 数据库 | PostgreSQL、Prisma |
 | 文件存储 | 腾讯云 COS |
-| 消息处理与日志 | NATS JetStream、Winston |
+| 日志 | Winston |
 | 检查与测试 | vue-tsc、Vitest |
 | 构建与交付 | pnpm、Docker、GitHub Actions |
 
@@ -53,7 +53,7 @@ pnpm install
 cp .env.example .env
 ```
 
-按 `.env.example` 填写本地 PostgreSQL、会话密钥、腾讯云 COS 和 NATS 配置。数据库需事先可用，并应用仓库中的 Prisma 迁移。
+按 `.env.example` 填写本地 PostgreSQL、会话密钥和腾讯云 COS 配置。数据库需事先可用，并应用仓库中的 Prisma 迁移。
 
 ```bash
 pnpm exec prisma migrate deploy
@@ -81,9 +81,11 @@ pnpm build
 node .output/server/index.mjs
 ```
 
-生产环境需注入环境变量并提供 PostgreSQL、COS 和 NATS 服务；直接启动构建产物时，应由部署平台注入配置。仓库也提供 `Dockerfile`，镜像默认监听 3000 端口。数据库迁移作为部署步骤单独执行。
+生产环境需注入环境变量并提供 PostgreSQL 和 COS 服务；直接启动构建产物时，应由部署平台注入配置。仓库也提供 `Dockerfile`，镜像默认监听 3000 端口。数据库迁移作为部署步骤单独执行。
 
 部署时将 `NUXT_PUBLIC_SITE_URL` 设置为站点的正式 HTTPS 地址。可选的 `NUXT_PUBLIC_UMAMI_WEBSITE_ID` 留空时关闭 Umami 统计。
+
+旧版 COS 解压回调入口和 NATS 消息处理已移除，不再需要部署 NATS 或配置 COS 工作流回调。管理端继续通过浏览器处理文件、直传 COS 和上传批次确认完成内容入库；历史 COS 资源和阅读接口保持不变，详见 [管理端章节上传](docs/admin-upload.md)。
 
 ## SEO 与站点信息
 

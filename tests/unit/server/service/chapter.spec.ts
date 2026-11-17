@@ -4,19 +4,13 @@ import {
 	updateByID,
 	deleteById,
 	updateStatus,
-	createChapterFormConsumer,
-	updateChapterFormConsumer,
-	deleteChapterFromConsumer,
 	getContentByID,
-	contentExtractHandler,
 } from '~/server/service/chapter';
 import * as dao from '~/server/repository/chapter';
-import * as workRepo from '~/server/repository/work';
 import * as resourceRepo from '~/server/repository/resource';
 import { getDirAllObjectURLs } from '~/server/service/cos';
 import { getResourceURLByID } from '~/server/service/resource';
-import logger from '~/server/lib/winston';
-import type { Chapter, Resource, Work } from '_db';
+import type { Chapter, Resource } from '_db';
 import { ContentType, ResourceType } from '~/server/lib/prisma';
 import { Status } from '_db';
 import { uuidv7 } from 'uuidv7';
@@ -27,11 +21,9 @@ import {
 } from '~/server/types/business_exception';
 
 vi.mock('~/server/repository/chapter');
-vi.mock('~/server/repository/work');
 vi.mock('~/server/repository/resource');
 vi.mock('~/server/service/cos');
 vi.mock('~/server/service/resource');
-vi.mock('~/server/lib/winston');
 vi.mock('uuidv7');
 
 describe('章节服务', () => {
@@ -195,128 +187,6 @@ describe('章节服务', () => {
 			} as Chapter);
 
 			await updateStatus(1, Status.Enable);
-		});
-	});
-
-	describe('异步创建章节', () => {
-		test('作品不存在，创建失败', async () => {
-			vi.mocked(workRepo.getWorkByBizNo).mockResolvedValue(null);
-
-			const p = createChapterFormConsumer({
-				biz_no: 'test',
-				title: 'title',
-				content_type: 1,
-				work_biz_no: 'work-biz',
-			});
-
-			// 死信排查需要看到的是缺失的作品编号，而不是章节编号。
-			await expect(p).rejects.toThrowError('work work-biz not exist');
-		});
-
-		test('标题重复，警告并返回', async () => {
-			vi.mocked(workRepo.getWorkByBizNo).mockResolvedValue({ id: 1 } as Work);
-			vi.mocked(dao.create).mockRejectedValueOnce(
-				new RepositoryConflict('TITLE_REPEAT'),
-			);
-
-			await expect(
-				createChapterFormConsumer({
-					biz_no: 'test',
-					title: 'title',
-					content_type: 1,
-					work_biz_no: '',
-				}),
-			).resolves.toBeUndefined();
-		});
-
-		// 这些都是永久失败：抛出只会让 JetStream 重投后进入死信。
-		test.each(['UPLOADING', 'WORK_NOT_FOUND'])(
-			'%s 冲突直接确认消息，不触发重投',
-			async (reason) => {
-				vi.mocked(workRepo.getWorkByBizNo).mockResolvedValue({
-					id: 1,
-				} as Work);
-				vi.mocked(dao.create).mockRejectedValueOnce(
-					new RepositoryConflict(reason),
-				);
-
-				await expect(
-					createChapterFormConsumer({
-						biz_no: 'test',
-						title: 'title',
-						content_type: 1,
-						work_biz_no: 'work',
-					}),
-				).resolves.toBeUndefined();
-			},
-		);
-
-		test('未知错误继续抛出，交给重投机制', async () => {
-			vi.mocked(workRepo.getWorkByBizNo).mockResolvedValue({ id: 1 } as Work);
-			vi.mocked(dao.create).mockRejectedValueOnce(new Error('db down'));
-
-			await expect(
-				createChapterFormConsumer({
-					biz_no: 'test',
-					title: 'title',
-					content_type: 1,
-					work_biz_no: 'work',
-				}),
-			).rejects.toThrow('db down');
-		});
-	});
-
-	describe('异步更新章节', () => {
-		test('章节不存在，更新失败', async () => {
-			vi.mocked(dao.getChapterByBizID).mockResolvedValue(null);
-
-			const p = updateChapterFormConsumer({
-				biz_no: 'test',
-				title: 'title',
-				content_type: 1,
-			});
-
-			await expect(p).rejects.toThrowError();
-		});
-
-		test('标题重复，警告并返回', async () => {
-			vi.mocked(dao.getChapterByBizID).mockResolvedValue({
-				title: 'old',
-				work_id: 1,
-			} as Chapter);
-			vi.mocked(dao.count).mockResolvedValue(1);
-
-			await updateChapterFormConsumer({
-				biz_no: 'test',
-				title: 'title',
-				content_type: 1,
-			});
-
-			expect(logger.warn).toHaveBeenCalled();
-		});
-	});
-
-	describe('异步删除章节', () => {
-		test('章节不存在，删除失败', async () => {
-			vi.mocked(dao.getChapterByBizID).mockResolvedValue(null);
-
-			const p = deleteChapterFromConsumer({
-				biz_no: 'test',
-			});
-
-			await expect(p).rejects.toThrowError();
-			expect(dao.deleteChapter).not.toHaveBeenCalled();
-		});
-	});
-
-	describe('漫画提取处理器', () => {
-		test('章节不存在，处理失败', async () => {
-			vi.mocked(dao.getChapterByBizID).mockResolvedValue(null);
-
-			const p = contentExtractHandler('test', 'Manga');
-
-			await expect(p).rejects.toThrowError();
-			expect(dao.contentExtractCompleted).not.toHaveBeenCalled();
 		});
 	});
 
