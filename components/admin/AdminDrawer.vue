@@ -1,15 +1,17 @@
 <template>
 	<v-navigation-drawer permanent :rail="smAndDown">
 		<v-list-item
-			title="梦怜龙华管理端"
-			prepend-icon="mdi-desktop-classic"
-		></v-list-item>
-
-		<v-divider></v-divider>
+			link
+			title="数据看板"
+			to="/admin"
+			exact
+			prepend-icon="mdi-chart-box-outline"
+		/>
+		<v-divider />
 		<v-list-item
 			link
 			title="项目管理"
-			to="/admin"
+			to="/admin/works"
 			prepend-icon="mdi-folder-multiple"
 		></v-list-item>
 

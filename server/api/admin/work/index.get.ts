@@ -1,18 +1,20 @@
-import { listForAdmin } from "~/server/service/work";
+import { workVisitCounts } from '~/server/service/analytics';
+import { listForAdmin } from '~/server/service/work';
 import type {
-  WorkAdminListItem,
-  WorkAdminListRes,
-} from "~/shared/dto/admin/work";
-import { WorkAdminListReq } from "~/shared/dto/admin/work";
-import { map, pick } from "radash";
+	WorkAdminListItem,
+	WorkAdminListRes,
+} from '~/shared/dto/admin/work';
+import { WorkAdminListReq } from '~/shared/dto/admin/work';
+import { map, pick } from 'radash';
 import { getResourceURL } from '~/server/service/resource';
-import { ResourceType } from "~/server/lib/prisma";
+import { ResourceType } from '~/server/lib/prisma';
 
 export default defineWrappedResponseHandler(
-  async (event): Promise<WorkAdminListRes> => {
-    const query = getQuery(event);
-    const data = WorkAdminListReq.parse(query);
-    const { list, total } = await listForAdmin({
+	async (event): Promise<WorkAdminListRes> => {
+		await requireUserSession(event);
+		const query = getQuery(event);
+		const data = WorkAdminListReq.parse(query);
+		const { list, total } = await listForAdmin({
 			equals: {
 				id: data.id,
 				content_type: data.contentType,
@@ -26,16 +28,26 @@ export default defineWrappedResponseHandler(
 				title: data.title,
 			},
 			tags: data.tags,
+			// 只传 tagId 时用于「绑定」列排序，bound 决定是否过滤
+			tagBinding:
+				data.boundToTagId !== undefined
+					? { tagId: data.boundToTagId, bound: data.boundToTag }
+					: undefined,
+			sort:
+				data.sortBy && data.sortOrder
+					? { key: data.sortBy, order: data.sortOrder }
+					: undefined,
 			pagination: {
 				page: data.page,
 				limit: data.limit,
 			},
 		});
 
-    const baseUrl = useRuntimeConfig(event).storage.cos.url;
-    return {
-      total: total,
-      list: await map(list, async (item): Promise<WorkAdminListItem> => {
+		const visits = await workVisitCounts(list.map((item) => item.id));
+		const baseUrl = useRuntimeConfig(event).storage.cos.url;
+		return {
+			total: total,
+			list: await map(list, async (item): Promise<WorkAdminListItem> => {
 				const tags = item.workTags
 					.map((workTag) => workTag.tag?.content)
 					.filter((content) => content !== undefined);
@@ -53,10 +65,12 @@ export default defineWrappedResponseHandler(
 						'biz_no',
 					]),
 					group: item.group,
+					viewCount: visits.get(item.id)?.viewCount ?? 0,
+					chapterViewCount: visits.get(item.id)?.chapterViewCount ?? 0,
 					cover: getResourceURL(item.Cover, baseUrl, ResourceType.Cover),
 					tags: tags,
 				};
 			}),
-    };
-  }
+		};
+	},
 );

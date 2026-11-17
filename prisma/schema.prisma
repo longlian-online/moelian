@@ -186,6 +186,8 @@ model AnalyticsEvent {
   @@index([received_at])
   @@index([event_type, received_at])
   @@index([work_id, received_at])
+  @@index([work_id, event_type])
+  @@index([chapter_id, event_type])
 }
 
 // 短期上传清单独立于正式章节，避免未完整上传的资源被发布。

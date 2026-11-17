@@ -42,6 +42,7 @@ export const ChapterUpdateReq = z.object({
 export type ChapterUpdateReq = z.infer<typeof ChapterUpdateReq>;
 
 export type ChapterAdminListItem = {
+	viewCount?: number;
 	id: number;
 	bizNo: string;
 	workId: number;

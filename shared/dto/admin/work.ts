@@ -37,6 +37,14 @@ export const WorkStatusPatchReq = z.object({
 	status: z.enum(Status),
 });
 
+export const WorkAdminSortKey = z.enum([
+	'id',
+	'title',
+	'content_type',
+	'author',
+	'bound',
+]);
+
 export const WorkAdminListReq = z.strictObject({
 	id: z.coerce.number().min(1).optional(),
 	contentType: z.enum(ContentType).optional(),
@@ -54,10 +62,18 @@ export const WorkAdminListReq = z.strictObject({
 		if (!val) return undefined;
 		return Array.isArray(val) ? val : [val];
 	}, z.array(z.string()).optional()),
+	sortBy: WorkAdminSortKey.optional(),
+	sortOrder: z.enum(['asc', 'desc']).optional(),
+	boundToTagId: z.coerce.number().int().positive().optional(),
+	boundToTag: z
+		.enum(['true', 'false'])
+		.transform((value) => value === 'true')
+		.optional(),
 	...PageRequestSchema.shape,
 });
 
 export type WorkAdminListReq = z.infer<typeof WorkAdminListReq>;
+export type WorkAdminSortKey = z.infer<typeof WorkAdminSortKey>;
 
 export type WorkAdminListItem = Pick<
 	Work,
@@ -73,6 +89,8 @@ export type WorkAdminListItem = Pick<
 	| 'biz_no'
 > & {
 	group: string | null;
+	viewCount?: number;
+	chapterViewCount?: number;
 	cover: string;
 	tags: string[];
 };
