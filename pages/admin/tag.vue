@@ -109,6 +109,12 @@
 					<!-- 操作栏 -->
 					<template #[`item.actions`]="{ item }">
 						<div class="d-flex justify-center align-center ga-2">
+							<TagWorksDialog
+								:tag-id="item.id"
+								:tag-content="item.content"
+								@changed="handleTagChanged"
+							/>
+
 							<v-btn
 								icon="mdi-pencil-outline"
 								size="x-small"
@@ -490,7 +496,7 @@ const headers = [
 	{ title: 'ID', key: 'id', width: '80px', sortable: true },
 	{ title: '封面预览', key: 'cover', width: '140px', sortable: false },
 	{ title: '标签内容', key: 'content', sortable: true },
-	{ title: '操作', key: 'actions', align: 'center', width: '120px' },
+	{ title: '操作', key: 'actions', align: 'center', width: '160px' },
 ] as const;
 
 //API
@@ -873,6 +879,11 @@ const handleDelete = async (id: number) => {
 watch(page, () => {
 	refreshList();
 });
+
+/** 批量绑定或解绑后刷新标签统计 */
+const handleTagChanged = async () => {
+	await tagStore.refresh();
+};
 
 // 监听搜索关键词变化，重置到第一页并刷新列表
 watch(searchKey, () => {

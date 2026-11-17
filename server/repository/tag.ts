@@ -165,6 +165,27 @@ export const countValidTagsByIds = async (ids: number[]) => {
 	});
 };
 /**
+ * 给标签批量追加作品；已绑定的作品由唯一索引跳过，重复提交不会产生重复关联
+ */
+export const batchBindWorksToTag = async (tagId: Tag['id'], workIds: number[]) => {
+	if (workIds.length === 0) return { count: 0 };
+	return useDB().workTags.createMany({
+		data: workIds.map((workId) => ({ work_id: workId, tag_id: tagId })),
+		skipDuplicates: true,
+	});
+};
+
+/** 批量解除标签与作品的关联；不存在的关联会被忽略 */
+export const batchUnbindWorksFromTag = async (
+	tagId: Tag['id'],
+	workIds: number[],
+) => {
+	if (workIds.length === 0) return { count: 0 };
+	return useDB().workTags.deleteMany({
+		where: { tag_id: tagId, work_id: { in: workIds } },
+	});
+};
+/**
  * 标签全量查询（新增作品数量统计）
  */
 export const listAll = async () => {
