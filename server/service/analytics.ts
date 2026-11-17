@@ -5,6 +5,7 @@ import type {
 	AnalyticsDashboard,
 	AnalyticsWorkDetail,
 } from '#shared/dto/admin/analytics';
+import { getPresignedReadUrl } from '~/server/service/cos';
 import * as dao from '~/server/repository/analytics';
 import { DATA_NOT_EXISTS } from '~/server/types/business_exception';
 
@@ -87,6 +88,7 @@ export async function getAnalyticsDashboard(
 		works: works.map((work) => ({
 			id: work.id,
 			title: work.title,
+			coverUrl: work.Cover ? getPresignedReadUrl({ key: work.Cover.key }) : null,
 			type: work.content_type,
 			...totalMetrics(rowsByWork.get(work.id) ?? []),
 		})),

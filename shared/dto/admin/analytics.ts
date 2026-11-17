@@ -49,7 +49,7 @@ export type AnalyticsWork = AnalyticsMetrics & {
 export type AnalyticsDashboard = {
 	overview: AnalyticsMetrics & { averageStayMs: number | null };
 	trend: AnalyticsDay[];
-	works: AnalyticsWork[];
+	works: (AnalyticsWork & { coverUrl: string | null })[];
 };
 export type AnalyticsWorkDetail = {
 	work: AnalyticsWork;

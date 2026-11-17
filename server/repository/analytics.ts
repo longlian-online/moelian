@@ -22,7 +22,7 @@ export function analyticsBounds(query: AnalyticsQuery) {
 export function analyticsWorks(query: AnalyticsQuery, id?: number) {
 	return useDB().work.findMany({
 		where: { deleted_at: null, content_type: query.type, id },
-		select: { id: true, title: true, content_type: true },
+		select: { id: true, title: true, content_type: true, Cover: { select: { key: true } } },
 	});
 }
 export function analyticsChapters(workId: number) {

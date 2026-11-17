@@ -1,28 +1,41 @@
 <template>
-	<v-app-bar color="#A6A897">
+	<v-app-bar class="admin-bar" color="#e5e7eb">
 		<v-container class="d-flex align-center py-0" style="max-width: 1200px">
 			<v-tabs
 				v-model="activeTab"
 				background-color="transparent"
-				color="#333"
-				slider-color="#333"
+				color="#996866"
+				slider-color="#c68d85"
 				class="flex-grow-1"
 				style="min-width: 0"
 			>
 				<v-tab value="home" to="/">
-					<v-img :src="logoUrl" class="mx-2" width="100" height="64"></v-img>
+					<v-img
+						:src="publicAssets.logo"
+						class="mx-2"
+						width="100"
+						height="64"
+					></v-img>
 				</v-tab>
-				<v-tab value="admin" to="/admin">
-					<v-btn stacked prepend-icon="mdi-monitor-dashboard">管理端</v-btn>
+				<v-tab
+					class="admin-bar-tab"
+					value="admin"
+					to="/admin"
+					prepend-icon="mdi-monitor-dashboard"
+					stacked
+				>
+					管理端
 				</v-tab>
-				<v-tab value="collaboration">
-					<a
-						href="https://longlian.online/admin"
-						style="text-decoration: none; color: inherit"
-						target="_blank"
-					>
-						<v-btn prepend-icon="mdi-account-group" stacked>协作网站</v-btn>
-					</a>
+				<v-tab
+					class="admin-bar-tab"
+					value="collaboration"
+					href="https://oa.longlian.online/"
+					target="_blank"
+					rel="noopener noreferrer"
+					prepend-icon="mdi-account-group"
+					stacked
+				>
+					白箱
 				</v-tab>
 			</v-tabs>
 			<v-spacer></v-spacer>
@@ -120,12 +133,12 @@
 
 <script setup lang="ts">
 import type { UpdatePasswordReq } from '~/shared/dto/admin/user';
+import { publicAssets } from '~/utils/assets';
 
 const { $tip } = useNuxtApp();
 const activeTab = ref('admin');
 const auth = useAuthStore();
 const router = useRouter();
-const logoUrl = useRuntimeConfig().public.logoUrl;
 const logout = async () => {
 	await auth.logout();
 	router.push('/login');
@@ -215,4 +228,16 @@ const changePassword = async () => {
 };
 </script>
 
-<style scoped></style>
+<style scoped>
+.admin-bar {
+	border-bottom: 1px solid #d1d5db;
+	box-shadow: 0 3px 12px rgb(106 77 51 / 5%) !important;
+	color: #6f5949;
+}
+.admin-bar-tab {
+	color: #6f5949;
+}
+.admin-bar-tab.v-tab--selected {
+	background: #f5e7e2;
+}
+</style>
