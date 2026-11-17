@@ -29,6 +29,8 @@
 
 配置位于 `public/manifest.json`，图标位于 `public/icons/`，iOS 主屏幕元信息位于 `nuxt.config.ts`。正式环境使用 HTTPS；手机访问局域网 HTTP 开发地址时，安装效果可能不同。
 
+浏览器默认探测的 `/apple-touch-icon.png` 会通过 301 跳转到 `/icons/apple-touch-icon.png`，复用同一份 iOS 图标。
+
 当前需要联网阅读，未接入 Service Worker 或离线章节缓存。已有安装的名称或图标未更新时，可移除后重新添加。
 
 ## 技术栈
