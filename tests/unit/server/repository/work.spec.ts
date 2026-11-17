@@ -181,3 +181,102 @@ describe('作品标签匹配', () => {
 		);
 	});
 });
+describe('管理端作品列表筛选与排序', () => {
+	const listInput = {
+		pagination: { page: 1, limit: 10 },
+	};
+
+	beforeEach(() => {
+		db.work.findMany.mockResolvedValue([]);
+		db.work.count.mockResolvedValue(0);
+	});
+
+	test('按已绑定筛选时用关系 some 过滤', async () => {
+		const { listForAdmin } = await import('~/server/repository/work');
+		await listForAdmin({
+			...listInput,
+			tagBinding: { tagId: 7, bound: true },
+		});
+
+		expect(db.work.count.mock.calls[0][0].where.workTags).toEqual({
+			some: { tag_id: 7 },
+		});
+	});
+
+	test('按未绑定筛选时用关系 none 过滤', async () => {
+		const { listForAdmin } = await import('~/server/repository/work');
+		await listForAdmin({
+			...listInput,
+			tagBinding: { tagId: 7, bound: false },
+		});
+
+		expect(db.work.count.mock.calls[0][0].where.workTags).toEqual({
+			none: { tag_id: 7 },
+		});
+	});
+
+	test('只传 tagId 时不过滤绑定状态', async () => {
+		const { listForAdmin } = await import('~/server/repository/work');
+		await listForAdmin({ ...listInput, tagBinding: { tagId: 7 } });
+
+		expect(db.work.count.mock.calls[0][0].where.workTags).toBeUndefined();
+	});
+
+	test('按普通列排序时先按该列、再按 id 倒序', async () => {
+		const { listForAdmin } = await import('~/server/repository/work');
+		await listForAdmin({
+			...listInput,
+			sort: { key: 'title', order: 'asc' },
+		});
+
+		expect(db.work.findMany.mock.calls[0][0].orderBy).toEqual([
+			{ title: 'asc' },
+			{ id: 'desc' },
+		]);
+	});
+
+	test('按绑定状态排序时只把当前页需要的作品查出来', async () => {
+		const { listForAdmin } = await import('~/server/repository/work');
+		db.work.count
+			.mockResolvedValueOnce(3)
+			.mockResolvedValueOnce(20);
+
+		await listForAdmin({
+			...listInput,
+			pagination: { page: 2, limit: 10 },
+			tagBinding: { tagId: 7 },
+			sort: { key: 'bound', order: 'asc' },
+		});
+
+		const queries = db.work.findMany.mock.calls.map((call) => call[0]);
+		// 已绑定只有 3 件，第 2 页整体落在未绑定段的第 7 件之后
+		expect(queries).toHaveLength(1);
+		expect(queries[0]).toMatchObject({ skip: 7, take: 10 });
+		expect(queries[0].where.workTags).toEqual({ none: { tag_id: 7 } });
+	});
+
+	test('按绑定状态排序且当前页跨两段时分两次取并拼接', async () => {
+		const { listForAdmin } = await import('~/server/repository/work');
+		db.work.count
+			.mockResolvedValueOnce(2)
+			.mockResolvedValueOnce(20);
+		db.work.findMany
+			.mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
+			.mockResolvedValueOnce([{ id: 3 }, { id: 4 }]);
+
+		const result = await listForAdmin({
+			...listInput,
+			pagination: { page: 1, limit: 4 },
+			tagBinding: { tagId: 7 },
+			sort: { key: 'bound', order: 'asc' },
+		});
+
+		const queries = db.work.findMany.mock.calls.map((call) => call[0]);
+		expect(queries[0]).toMatchObject({ skip: 0, take: 2 });
+		expect(queries[0].where.workTags).toEqual({ some: { tag_id: 7 } });
+		expect(queries[1]).toMatchObject({ skip: 0, take: 2 });
+		expect(queries[1].where.workTags).toEqual({ none: { tag_id: 7 } });
+		expect(result.total).toBe(22);
+		expect(result.list.map((item) => item.id)).toEqual([1, 2, 3, 4]);
+	});
+});

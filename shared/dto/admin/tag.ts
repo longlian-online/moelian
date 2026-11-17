@@ -18,3 +18,18 @@ export const TagUpdateReq = TagSaveReq.extend({
 export const TagDeleteReq = z.object({
 	id: z.coerce.number().positive('标签ID必须为正整数'),
 });
+
+export const TagSyncWorksReq = z.object({
+	bindings: z
+		.array(
+			z.object({
+				workId: z.coerce.number().int().positive('作品ID必须为正整数'),
+				bound: z.boolean(),
+			}),
+		)
+		.min(1, '请至少修改一个作品')
+		.max(500, '一次最多修改 500 个作品'),
+});
+export type TagSyncWorksReq = z.infer<typeof TagSyncWorksReq>;
+
+export type TagWorksBinding = TagSyncWorksReq['bindings'][number];

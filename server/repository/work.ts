@@ -46,6 +46,12 @@ export type ListForAdminInput = {
 	>;
 	like?: Partial<Pick<Work, 'author' | 'title'>>;
 	tags?: string[];
+	/** 与标签的绑定关系：bound 为 true/false 时按绑定状态过滤，只传 tagId 时仅用于排序 */
+	tagBinding?: { tagId: number; bound?: boolean };
+	sort?: {
+		key: 'id' | 'title' | 'content_type' | 'author' | 'bound';
+		order: 'asc' | 'desc';
+	};
 	pagination: PageRequestSchema;
 };
 export const listForAdmin = async (params: ListForAdminInput) => {
@@ -55,6 +61,13 @@ export const listForAdmin = async (params: ListForAdminInput) => {
 		author: { contains: params.like?.author },
 		deleted_at: { equals: null },
 	};
+	const tagBinding = params.tagBinding;
+	if (tagBinding?.bound !== undefined) {
+		// 用关系过滤而不是先查 id 列表，未绑定的数量可能很大
+		where.workTags = tagBinding.bound
+			? { some: { tag_id: tagBinding.tagId } }
+			: { none: { tag_id: tagBinding.tagId } };
+	}
 	const includeConfig = {
 		Cover: true,
 		workTags: {
@@ -99,10 +112,19 @@ export const listForAdmin = async (params: ListForAdminInput) => {
 				include: includeConfig,
 				where: { ...where, id: { in: workIds } },
 				...pagination(params.pagination),
-				orderBy: { id: 'desc' },
+				orderBy: orderByFor(params.sort, 'id'),
 			}),
 		]);
 		return { total, list };
+	}
+	if (params.sort?.key === 'bound' && tagBinding) {
+		return listForAdminOrderByBinding({
+			where,
+			include: includeConfig,
+			tagId: tagBinding.tagId,
+			order: params.sort.order,
+			pagination: params.pagination,
+		});
 	}
 	const [total, list] = await Promise.all([
 		useDB().work.count({ where }),
@@ -110,10 +132,83 @@ export const listForAdmin = async (params: ListForAdminInput) => {
 			include: includeConfig,
 			where,
 			...pagination(params.pagination),
-			orderBy: { id: 'desc' },
+			orderBy: orderByFor(params.sort, 'id'),
 		}),
 	]);
 	return { total, list };
+};
+
+/** 生成 Prisma 排序条件；未指定排序时沿用「最新在前」 */
+const orderByFor = (
+	sort: ListForAdminInput['sort'],
+	fallbackKey: 'id',
+): Prisma.WorkOrderByWithRelationInput[] =>
+	sort && sort.key !== 'bound'
+		? [{ [sort.key]: sort.order }, { [fallbackKey]: 'desc' }]
+		: [{ [fallbackKey]: 'desc' }];
+
+/**
+ * 按「是否绑定指定标签」排序。绑定状态不是 Work 的列，Prisma 无法直接排序，
+ * 因此把已绑定、未绑定当作两段有序区间，用计数算出当前页落在哪一段。
+ */
+const listForAdminOrderByBinding = async <TInclude extends Prisma.WorkInclude>(
+	params: {
+		where: Prisma.WorkWhereInput;
+		include: TInclude;
+		tagId: number;
+		order: 'asc' | 'desc';
+		pagination: PageRequestSchema;
+	},
+) => {
+	const { skip, take } = pagination(params.pagination);
+	const boundWhere: Prisma.WorkWhereInput = {
+		...params.where,
+		workTags: { some: { tag_id: params.tagId } },
+	};
+	const unboundWhere: Prisma.WorkWhereInput = {
+		...params.where,
+		workTags: { none: { tag_id: params.tagId } },
+	};
+	const [boundTotal, unboundTotal] = await Promise.all([
+		useDB().work.count({ where: boundWhere }),
+		useDB().work.count({ where: unboundWhere }),
+	]);
+	const groups =
+		params.order === 'asc'
+			? [
+					{ where: boundWhere, total: boundTotal },
+					{ where: unboundWhere, total: unboundTotal },
+				]
+			: [
+					{ where: unboundWhere, total: unboundTotal },
+					{ where: boundWhere, total: boundTotal },
+				];
+	const segments: Array<{ where: Prisma.WorkWhereInput; skip: number; take: number }> = [];
+	let offset = skip;
+	let remaining = take;
+	for (const group of groups) {
+		if (remaining <= 0) break;
+		if (offset >= group.total) {
+			offset -= group.total;
+			continue;
+		}
+		const size = Math.min(remaining, group.total - offset);
+		segments.push({ where: group.where, skip: offset, take: size });
+		offset = 0;
+		remaining -= size;
+	}
+	const pages = await Promise.all(
+		segments.map((segment) =>
+			useDB().work.findMany({
+				include: params.include,
+				where: segment.where,
+				skip: segment.skip,
+				take: segment.take,
+				orderBy: { id: 'desc' },
+			}),
+		),
+	);
+	return { total: boundTotal + unboundTotal, list: pages.flat() };
 };
 
 export type UpdateInput = Partial<
@@ -189,6 +284,14 @@ export const getWorkByID = async (id: Work['id']) => {
 export const getWorkByTitle = async (title: string) => {
 	return useDB().work.findFirst({
 		where: { title, deleted_at: { equals: null } },
+	});
+};
+
+/** 统计未删除的作品数量，用于校验批量操作的入参 */
+export const countValidWorksByIds = async (ids: Work['id'][]) => {
+	if (ids.length === 0) return 0;
+	return useDB().work.count({
+		where: { id: { in: ids }, deleted_at: null },
 	});
 };
 

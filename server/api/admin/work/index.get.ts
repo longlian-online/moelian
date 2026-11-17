@@ -28,6 +28,15 @@ export default defineWrappedResponseHandler(
 				title: data.title,
 			},
 			tags: data.tags,
+			// 只传 tagId 时用于「绑定」列排序，bound 决定是否过滤
+			tagBinding:
+				data.boundToTagId !== undefined
+					? { tagId: data.boundToTagId, bound: data.boundToTag }
+					: undefined,
+			sort:
+				data.sortBy && data.sortOrder
+					? { key: data.sortBy, order: data.sortOrder }
+					: undefined,
 			pagination: {
 				page: data.page,
 				limit: data.limit,
