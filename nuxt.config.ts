@@ -96,6 +96,9 @@ export default defineNuxtConfig({
 
 	routeRules: {
 		'/': { redirect: { to: '/manga', statusCode: 301 } },
+		'/apple-touch-icon.png': {
+			redirect: { to: '/icons/apple-touch-icon.png', statusCode: 301 },
+		},
 		// 匹配所有以 /admin/ 开头的路由,关闭ssr
 		'/admin/**': { ssr: false },
 		//  关闭 /login 路径的 SSR
