@@ -46,15 +46,6 @@ export const deleteResourceByID = async (id: Resource['id']) => {
 	return useDB().resource.delete({ where: { id: id } });
 };
 
-export const getResourceByKey = async (key: string)=>{
-	return useDB().resource.findFirst({
-		where: {
-			key
-		}
-	})
-}
-
-
 /** 抢占与候选产物的续租/启用互斥；更新租期也防止并行清理重复处理。 */
 export const claimExpiredResource = async (id: number) => {
 	const result = await useDB().resource.updateMany({

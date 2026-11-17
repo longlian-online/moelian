@@ -6,7 +6,7 @@
 
 1. 安装项目要求的 Node.js 和 pnpm 版本。
 2. 安装依赖：`pnpm install`
-3. 复制 `.env.example` 为 `.env`，填写本地 PostgreSQL、腾讯云 COS 和 NATS 配置。
+3. 复制 `.env.example` 为 `.env`，填写本地 PostgreSQL、会话密钥和腾讯云 COS 配置。
 4. 启动开发服务器：`pnpm dev`
 
 请勿提交 `.env`、真实凭据、数据库导出文件、用户数据或运行日志。

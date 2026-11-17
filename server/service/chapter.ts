@@ -9,19 +9,11 @@ import {
 	TITLE_REPEAT,
 } from '~/server/types/business_exception';
 import { translateConflict } from '~/server/types/repository_error';
-import logger from '../lib/winston';
-import { getWorkByBizNo } from '../repository/work';
-import type {
-	CreateChapterFormConsumerInput,
-	DeleteChapterFromConsumerInput,
-	EditChapterFormConsumerInput,
-} from '../types/consumer';
-import { MessageContentTypeMap } from '../types/consumer';
 import { uuidv7 } from 'uuidv7';
 import { getDefaultResourceKeyByType, getResourceURLByID } from './resource';
 import { ContentType, ResourceType } from '../lib/prisma';
 import { getDirAllObjectURLMap, getDirAllObjectURLs } from './cos';
-import { getResourceById, getResourceByKey } from '../repository/resource';
+import { getResourceById } from '../repository/resource';
 import type { WorkContentRes } from '~/shared/dto/web/work';
 
 export type ListForAdminInput = dao.ListForAdminInput;
@@ -108,122 +100,6 @@ export const create = (data: CreateChapterInput) =>
 		dao.create({ ...data, biz_no: data.biz_no ?? uuidv7() }),
 		createConflictErrors,
 	);
-
-// 根据异步消息创建章节
-export const createChapterFormConsumer = async (
-	data: CreateChapterFormConsumerInput,
-) => {
-	// 检查 work 是否存在并获取ID
-	const work = await getWorkByBizNo(data.work_biz_no);
-	// 作品创建消息可能晚于章节消息到达，这里保留抛错以触发重投。
-	if (!work) {
-		throw new Error(
-			`work ${data.work_biz_no} not exist! (chapter ${data.biz_no})`,
-		);
-	}
-
-	try {
-		await create({
-			biz_no: data.biz_no,
-			work_id: work.id,
-			title: data.title,
-			content_type: MessageContentTypeMap[data.content_type],
-		});
-	} catch (e) {
-		if (e instanceof TITLE_REPEAT) {
-			logger.warn(`chapter title(${data.title}) already exist!`);
-			return;
-		}
-		// 标题已被上传批次预留：批次确认后同名章节会存在，重投只会进入死信。
-		if (e instanceof CHAPTER_UPLOADING) {
-			logger.warn(`chapter title(${data.title}) is reserved by upload batch`);
-			return;
-		}
-		// 作品已删除或内容类型不一致，属于永久失败，重投无法恢复。
-		if (e instanceof DATA_NOT_EXISTS) {
-			logger.error(
-				`chapter ${data.biz_no} skipped: work ${data.work_biz_no} unavailable or content type mismatch`,
-			);
-			return;
-		}
-		throw e;
-	}
-};
-
-export const updateChapterFormConsumer = async (
-	data: EditChapterFormConsumerInput,
-) => {
-	const chapter = await dao.getChapterByBizID(data.biz_no);
-	if (!chapter) {
-		// chapter 不存在，打印并返回
-		throw new Error(`${data.biz_no} not exist!`);
-	}
-
-	try {
-		await update(chapter, {
-			title: data.title,
-		});
-	} catch (e) {
-		if (e instanceof TITLE_REPEAT) {
-			logger.warn(`chapter title(${data.title}) already exist!`);
-			return;
-		}
-		throw e;
-	}
-};
-
-export const deleteChapterFromConsumer = async (
-	data: DeleteChapterFromConsumerInput,
-) => {
-	const chapter = await dao.getChapterByBizID(data.biz_no);
-	if (!chapter) {
-		throw new DATA_NOT_EXISTS();
-	}
-	await dao.deleteChapter(
-		{ bizNo: data.biz_no },
-		chapter.content_id,
-		chapter.product_id,
-	);
-};
-
-export const contentExtractHandler = async (
-	key: string,
-	type: 'Manga' | 'Novel',
-) => {
-	const resource = await getResourceByKey(key);
-	if (!resource) {
-		throw new DATA_NOT_EXISTS();
-	}
-	const chapter = await dao.getChapterByContentID(resource.id);
-	if (!chapter) {
-		throw new DATA_NOT_EXISTS();
-	}
-
-	let parts = key.split('.');
-	if (parts.length !== 2) {
-		logger.error('解压回调入参错误');
-		return;
-	}
-	key = parts[0];
-
-	parts = key.split('/');
-	if (parts.length !== 2) {
-		logger.error('解压回调入参错误');
-		return;
-	}
-
-	const resourceType = (() => {
-		switch (type) {
-			case 'Manga':
-				return ResourceType.ExtractManga;
-			case 'Novel':
-				return ResourceType.ExtractNovel;
-		}
-	})();
-
-	key = `${resourceType}/${parts[1]}`;
-	await dao.contentExtractCompleted(chapter.id, { key }, resourceType);
-};
 
 // 获取内容，如果是小说，直接返回源文件，如果是漫画，需要列出文件夹下所有文件
 export const getContentByID = async (id: Chapter['id'], baseURL: string) => {

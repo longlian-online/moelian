@@ -13,18 +13,6 @@ import {
 	listChapterForIndex,
 	listLastChapterByWorkIDs,
 } from '~/server/repository/chapter';
-import type {
-	CreateWorkFormConsumerInput,
-	DeleteWorkFromConsumerInput,
-	EditWorkFromConsumerInput,
-} from '../types/consumer';
-import {
-	MessageContentTypeMap,
-	MessageLengthTypeMap,
-	MessageSerialStatusMap,
-} from '../types/consumer';
-import { Status } from '../lib/prisma';
-import logger from '../lib/winston';
 import { workHasChapter } from './chapter';
 
 type CreateWorkInput = dao.CreateWorkInput;
@@ -135,79 +123,6 @@ export const detailForWeb = async (id: Work['id']) => {
 		lastChapter: lastChapter,
 		chapters,
 	};
-};
-
-// 根据异步消息创建作品
-export const createWorkFormConsumer = async (
-	data: CreateWorkFormConsumerInput,
-) => {
-	const work = await dao.getWorkByBizNo(data.biz_no);
-	if (work) {
-		logger.warn(
-			`create work form consumer fail,work biz_no (${work.biz_no}) already exist!`,
-		);
-		return;
-	}
-
-	try {
-		await create({
-			biz_no: data.biz_no,
-			title: data.title,
-			type_id: null,
-			content_type: MessageContentTypeMap[data.content_type],
-			author: data.author,
-			description: data.description,
-			status: Status.Disable,
-			serial_status: MessageSerialStatusMap[data.serial_status],
-			length_type: MessageLengthTypeMap[data.length_type],
-			creator_id: null,
-		});
-	} catch (e) {
-		if (e instanceof TITLE_REPEAT) {
-			logger.warn(`work title(${data.title}) already exist!`);
-			return;
-		}
-		throw e;
-	}
-};
-
-export const updateWorkFormConsumer = async (
-	data: EditWorkFromConsumerInput,
-) => {
-	const work = await dao.getWorkByBizNo(data.biz_no);
-	if (!work) {
-		logger.warn(`work title(${data.biz_no}) not exist!`);
-		return;
-	}
-
-	try {
-		await update(work, {
-			title: data.title,
-			type_id: null,
-			content_type: MessageContentTypeMap[data.content_type],
-			author: data.author,
-			description: data.description,
-			length_type: MessageLengthTypeMap[data.length_type],
-			serial_status: work.serial_status,
-		});
-	} catch (e) {
-		if (e instanceof TITLE_REPEAT) {
-			logger.warn(`work title(${data.title}) already exist!`);
-			return;
-		}
-		throw e;
-	}
-};
-
-export const deleteWorkFromConsumer = async (
-	data: DeleteWorkFromConsumerInput,
-) => {
-	const work = await dao.getWorkByBizNo(data.biz_no);
-	if (!work) {
-		logger.warn(`work(biz_no:${data.biz_no}) not exist!`);
-		return;
-	}
-	await dao.deleteWorkAndResource({ bizNo: data.biz_no }, work.cover_id);
 };
 
 /**
