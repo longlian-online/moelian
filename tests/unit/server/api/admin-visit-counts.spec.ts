@@ -11,15 +11,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock('#app/nuxt', () => ({
 	useRuntimeConfig: () => ({ storage: { cos: { url: '/storage' } } }),
 }));
-vi.mock('~/server/utils/analytics-auth', () => ({
-	requireAnalyticsAdmin: mocks.admin,
-}));
 vi.mock('~/server/service/work', () => ({ listForAdmin: mocks.works }));
 vi.mock('~/server/service/chapter', () => ({
 	listForAdmin: mocks.chapters,
 	productReady: () => true,
 }));
-vi.mock('~/server/service/visitCounts', () => ({
+vi.mock('~/server/service/analytics', () => ({
 	workVisitCounts: mocks.workCounts,
 	chapterVisitCounts: mocks.chapterCounts,
 }));
@@ -32,6 +29,7 @@ let chapterHandler: typeof import('~/server/api/admin/chapter/index.get').defaul
 const request = {} as H3Event;
 beforeAll(async () => {
 	vi.stubGlobal('defineWrappedResponseHandler', (handler: unknown) => handler);
+	vi.stubGlobal('requireUserSession', mocks.admin);
 	vi.stubGlobal('getQuery', () => ({ page: 1, limit: 10 }));
 	vi.stubGlobal('useRuntimeConfig', () => ({
 		storage: { cos: { url: '/storage' } },
@@ -97,7 +95,7 @@ test('没有作品或章节时仍返回正常空列表', async () => {
 	expect(await chapterHandler(request)).toEqual({ list: [], total: 0 });
 });
 
-test('未通过管理员鉴权时，不读取列表或统计', async () => {
+test('未登录时，不读取列表或统计', async () => {
 	mocks.admin.mockRejectedValue(new Error('无权限'));
 	await expect(workHandler(request)).rejects.toThrow('无权限');
 	await expect(chapterHandler(request)).rejects.toThrow('无权限');

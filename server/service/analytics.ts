@@ -1,3 +1,4 @@
+import { DAY_MS, formatBeijingDate } from '#shared/beijingDate';
 import type {
 	AnalyticsQuery,
 	AnalyticsMetrics,
@@ -8,6 +9,11 @@ import type {
 import { getPresignedReadUrl } from '~/server/service/cos';
 import * as dao from '~/server/repository/analytics';
 import { DATA_NOT_EXISTS } from '~/server/types/business_exception';
+
+export {
+	cumulativeWorkVisits as workVisitCounts,
+	cumulativeChapterVisits as chapterVisitCounts,
+} from '~/server/repository/analytics';
 
 export const emptyMetrics = (): AnalyticsMetrics => ({
 	detailViews: 0,
@@ -63,8 +69,8 @@ export function buildTrend(
 	const result: AnalyticsDay[] = [];
 	const rowsByDate = groupRows(rows, (row) => row.date);
 	const staysByDate = groupRows(stays, (row) => row.date);
-	for (let time = start.getTime(); time < end.getTime(); time += 86400000) {
-		const date = new Date(time + 8 * 3600000).toISOString().slice(0, 10);
+	for (let time = start.getTime(); time < end.getTime(); time += DAY_MS) {
+		const date = formatBeijingDate(new Date(time));
 		result.push({
 			date,
 			...totalMetrics(rowsByDate.get(date) ?? []),
@@ -98,13 +104,12 @@ export async function getAnalyticsWork(
 	query: AnalyticsQuery,
 	id: number,
 ): Promise<AnalyticsWorkDetail> {
-	const works = await dao.analyticsWorks(query, id);
-	if (!works[0]) throw new DATA_NOT_EXISTS();
-	const work = works[0];
-	const [rows, chapters] = await Promise.all([
+	const [[work], rows, chapters] = await Promise.all([
+		dao.analyticsWorks(query, id),
 		dao.analyticsRows(query, id),
 		dao.analyticsChapters(id),
 	]);
+	if (!work) throw new DATA_NOT_EXISTS();
 	const rowsByChapter = groupRows(rows, (row) => row.chapterId);
 	return {
 		work: {

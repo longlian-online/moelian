@@ -4,17 +4,15 @@ import {
 	type AnalyticsDashboard,
 } from '#shared/dto/admin/analytics';
 import { publicAssets } from '~/utils/assets';
+import { DAY_MS, beijingDayStart, formatBeijingDate } from '#shared/beijingDate';
 definePageMeta({ layout: 'admin' });
 useHead({ title: '数据看板' });
-function dateInBeijing(date: Date) {
-	return new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 10);
-}
 function recent(days: number) {
-	const end = dateInBeijing(new Date());
+	const end = formatBeijingDate(new Date());
 	return {
-		start: dateInBeijing(
+		start: formatBeijingDate(
 			new Date(
-				new Date(`${end}T00:00:00+08:00`).getTime() - (days - 1) * 86400000,
+				beijingDayStart(end).getTime() - (days - 1) * DAY_MS,
 			),
 		),
 		end,

@@ -1,14 +1,14 @@
 import { z } from 'zod';
+import { DAY_MS, beijingDayStart, formatBeijingDate } from '../../beijingDate';
 
 const day = z
 	.string()
 	.regex(/^\d{4}-\d{2}-\d{2}$/)
 	.refine((value) => {
-		const date = new Date(`${value}T00:00:00+08:00`);
+		const date = beijingDayStart(value);
 		return (
 			Number.isFinite(date.getTime()) &&
-			new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 10) ===
-				value
+			formatBeijingDate(date) === value
 		);
 	}, '日期无效');
 export const AnalyticsQuery = z
@@ -20,7 +20,7 @@ export const AnalyticsQuery = z
 	.refine(({ start, end }) => start <= end, '开始日期不能晚于结束日期')
 	.refine(
 		({ start, end }) =>
-			new Date(end).getTime() - new Date(start).getTime() < 366 * 86400000,
+			beijingDayStart(end).getTime() - beijingDayStart(start).getTime() < 366 * DAY_MS,
 		'最多查询 366 天',
 	);
 export type AnalyticsQuery = z.infer<typeof AnalyticsQuery>;

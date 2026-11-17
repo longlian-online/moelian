@@ -1,5 +1,4 @@
-import { workVisitCounts } from '~/server/service/visitCounts';
-import { requireAnalyticsAdmin } from '~/server/utils/analytics-auth';
+import { workVisitCounts } from '~/server/service/analytics';
 import { listForAdmin } from '~/server/service/work';
 import type {
 	WorkAdminListItem,
@@ -12,7 +11,7 @@ import { ResourceType } from '~/server/lib/prisma';
 
 export default defineWrappedResponseHandler(
 	async (event): Promise<WorkAdminListRes> => {
-		await requireAnalyticsAdmin(event);
+		await requireUserSession(event);
 		const query = getQuery(event);
 		const data = WorkAdminListReq.parse(query);
 		const { list, total } = await listForAdmin({

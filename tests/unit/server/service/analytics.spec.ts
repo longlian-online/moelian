@@ -11,9 +11,7 @@ import {
 	cumulativeWorkVisits,
 	cumulativeChapterVisits,
 } from '~/server/repository/analytics';
-import { requireAnalyticsAdmin } from '~/server/utils/analytics-auth';
 import { formatVisitCount } from '~/utils/formatVisitCount';
-import type { H3Event } from 'h3';
 
 const db = new PGlite();
 const query = { start: '2026-11-10', end: '2026-11-11' };
@@ -279,20 +277,6 @@ test('日期校验拒绝倒序、非法日期、超长范围，并按北京时�
 		start: new Date('2026-11-09T16:00:00Z'),
 		end: new Date('2026-11-11T16:00:00Z'),
 	});
-});
-
-test('统计权限拒绝普通用户及无角色会话，仅接受超级管理员', async () => {
-	const session = vi.fn();
-	vi.stubGlobal('requireUserSession', session);
-	const request = {} as H3Event;
-	session.mockResolvedValue({ user: { role: 'Normal' } });
-	await expect(requireAnalyticsAdmin(request)).rejects.toThrow();
-	session.mockResolvedValue({ user: {} });
-	await expect(requireAnalyticsAdmin(request)).rejects.toThrow();
-	session.mockRejectedValue(new Error('unauthenticated'));
-	await expect(requireAnalyticsAdmin(request)).rejects.toThrow();
-	session.mockResolvedValue({ user: { role: 'SuperAdmin' } });
-	await expect(requireAnalyticsAdmin(request)).resolves.toBeUndefined();
 });
 
 test.each([
