@@ -28,6 +28,7 @@ WORKDIR /app
 
 # 只复制运行必需
 COPY --from=builder /app/.output ./.output
+COPY --from=builder /app/observability ./observability
 COPY --from=builder /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
 
 # 生产环境依赖
@@ -39,4 +40,4 @@ RUN corepack enable && corepack prepare pnpm@10.33.0 --activate && \
     rm -rf /pnpm/store /root/.npm /root/.cache /var/cache/apk/*
 
 EXPOSE 3000
-CMD ["node", ".output/server/index.mjs"]
+CMD ["node", "--import", "./observability/telemetry.mjs", ".output/server/index.mjs"]

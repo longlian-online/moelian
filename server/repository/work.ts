@@ -188,12 +188,6 @@ export const getWorkByID = async (id: Work['id']) => {
 	});
 };
 
-export const getWorkByBizNo = async (bizID: Work['biz_no']) => {
-	return useDB().work.findFirst({
-		where: { biz_no: bizID },
-	});
-};
-
 export const getWorkByTitle = async (title: string) => {
 	return useDB().work.findFirst({
 		where: { title, deleted_at: { equals: null } },
@@ -345,17 +339,13 @@ export const detailForWeb = async (id: Work['id']) => {
 };
 
 export const deleteWorkAndResource = async (
-	workParams: Partial<Pick<Work, 'id'>> & { bizNo?: string },
+	workParams: Pick<Work, 'id'>,
 	coverId: Resource['id'] | null,
 ) => {
-	if (!workParams.bizNo && !workParams.id) {
-		throw new Error('查询参数不能全部为空');
-	}
 	const sql: Prisma.PrismaPromise<unknown>[] = [
 		useDB().work.update({
 			where: {
 				id: workParams.id,
-				biz_no: workParams.bizNo,
 			},
 			data: {
 				deleted_at: dayjs().toDate(),

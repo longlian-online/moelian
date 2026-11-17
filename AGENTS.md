@@ -6,7 +6,7 @@
 
 - 这是一个基于 Nuxt 4、Vue 3 和 TypeScript 的漫画/小说在线阅读平台。
 - 使用 Vuetify 3 构建界面，Pinia 管理客户端状态，Nitro/H3 提供服务端 API。
-- 数据层使用 PostgreSQL 与 Prisma；服务端还接入腾讯云 COS、NATS JetStream 和 Winston。
+- 数据层使用 PostgreSQL 与 Prisma；服务端还接入腾讯云 COS 和 Winston。
 - 包管理器固定为 pnpm，Node.js 版本以 `package.json` 中的 `engines` 和 `volta` 配置为准。
 - 当前仓库沿用根目录 `pages/`、`components/`、`composables/` 等兼容布局。不要仅为了符合 Nuxt 4 的默认 `app/` 布局而搬迁目录；目录迁移必须是单独、明确授权的任务。
 

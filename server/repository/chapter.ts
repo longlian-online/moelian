@@ -2,7 +2,7 @@ import { Prisma, type Chapter, type Resource } from '_db';
 import { Status } from '_db';
 import { pick } from 'radash';
 import type { PageRequestSchema } from '#shared/dto';
-import type { ResourceType, Work } from '../lib/prisma';
+import type { Work } from '../lib/prisma';
 import dayjs from 'dayjs';
 import { getReservedChapterPriority } from './uploadChapterPriority';
 import { RepositoryConflict } from '~/server/types/repository_error';
@@ -188,20 +188,6 @@ export const getWorkChapterByTitle = async (
 	});
 };
 
-export const getChapterByBizID = async (bizID: Chapter['biz_no']) => {
-	return useDB().chapter.findFirst({
-		where: { biz_no: bizID },
-	});
-};
-
-export const getChapterByContentID = async (id: number) => {
-	return useDB().chapter.findFirst({
-		where: {
-			content_id: id,
-		},
-	});
-};
-
 export const count = async (
 	params: Partial<Pick<Chapter, 'work_id' | 'title'>>,
 ) => {
@@ -254,18 +240,14 @@ export const getLastChapterByWorkIDs = async (id: Work['id']) => {
 };
 
 export const deleteChapter = async (
-	chapterParams: { bizNo?: string; id?: Work['id'] },
+	chapterParams: Pick<Chapter, 'id'>,
 	contentID: Resource['id'] | null,
 	productID: Resource['id'] | null,
 ) => {
-	if (!chapterParams.bizNo && !chapterParams.id) {
-		throw new Error('查询参数不能全部为空');
-	}
 	const sql: Prisma.PrismaPromise<unknown>[] = [
 		useDB().chapter.update({
 			where: {
 				id: chapterParams.id,
-				biz_no: chapterParams.bizNo,
 			},
 			data: {
 				deleted_at: dayjs().toDate(),
@@ -295,39 +277,6 @@ export const deleteChapter = async (
 	}
 
 	return useDB().$transaction(sql);
-};
-
-export const contentExtractCompleted = async (
-	id: Chapter['id'],
-	data: { key: string },
-	type: ResourceType,
-	oldProductID?: number,
-) => {
-	return useDB().$transaction(async (tx) => {
-		const product = await tx.resource.create({
-			data: {
-				type,
-				key: data.key,
-				name: data.key,
-				ext: '',
-				size: 0,
-				status: Status.Enable,
-			} as Resource,
-		});
-		await tx.chapter.update({
-			where: { id },
-			data: {
-				product_id: product.id,
-			},
-		});
-
-		if (oldProductID) {
-			tx.resource.update({
-				where: { id: oldProductID },
-				data: { status: Status.Disable },
-			});
-		}
-	});
 };
 
 /** 更新章节标题和排序，并保护待确认上传批次的标题预留。 */

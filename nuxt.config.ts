@@ -92,10 +92,6 @@ export default defineNuxtConfig({
 				domain: process.env.NUXT_STORAGE_COS_DOMAIN,
 			},
 		},
-		nats: {
-			server: process.env.NUXT_NATS_SERVER,
-			token: process.env.NUXT_NATS_TOKEN,
-		},
 	},
 
 	routeRules: {
