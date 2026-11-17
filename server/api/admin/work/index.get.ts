@@ -64,6 +64,7 @@ export default defineWrappedResponseHandler(
 						'description',
 						'biz_no',
 					]),
+					group: item.group,
 					viewCount: visits.get(item.id)?.viewCount ?? 0,
 					chapterViewCount: visits.get(item.id)?.chapterViewCount ?? 0,
 					cover: getResourceURL(item.Cover, baseUrl, ResourceType.Cover),

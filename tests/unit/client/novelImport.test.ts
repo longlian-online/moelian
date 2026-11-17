@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { parseNovelHtml } from '~/utils/upload/novel';
+import { parseNovelHtml, findNovelImage } from '~/utils/upload/novel';
+
 describe('小说导入正文索引', () => {
 	it('保留段落和插图顺序，解码实体但不执行 HTML', () => {
 		expect(
@@ -27,7 +28,6 @@ describe('小说导入正文索引', () => {
 	});
 });
 
-import { findNovelImage } from '~/utils/upload/novel';
 it('正文预览按不带扩展名的占位符找到插图，避免匹配相似前缀', () => {
 	const files = [
 		{ sourceName: 'index.json' },

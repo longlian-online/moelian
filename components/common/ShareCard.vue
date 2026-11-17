@@ -72,6 +72,7 @@ const props = defineProps<{
 	shareUrl: string;
 	title?: string;
 	author?: string;
+	group?: string | null;
 }>();
 
 const posterCanvas = ref<HTMLCanvasElement | null>(null);
@@ -236,47 +237,74 @@ async function generateCard() {
 		ctx.clip();
 		ctx.fillStyle = '#fff8f5';
 		ctx.fillRect(CARD_LEFT, CARD_TOP, POSTER_WIDTH, POSTER_HEIGHT);
-		const headerCenterY = 131;
+		const searchHeight = 58;
+		const searchY = 131 - searchHeight / 2;
+		const searchCenterY = searchY + searchHeight / 2;
+		const logoWidth = 184;
+		const logoPadding = 16;
+		const iconWidth = 54;
+		const searchTextWidth = COVER_WIDTH - logoWidth - iconWidth;
+		const searchLabel = props.group?.trim() || props.author?.trim() || '';
+
+		ctx.save();
+		roundedRect(ctx, COVER_X, searchY, COVER_WIDTH, searchHeight, 13);
+		ctx.clip();
+		ctx.fillStyle = '#fffdfc';
+		ctx.fillRect(COVER_X, searchY, COVER_WIDTH, searchHeight);
 		try {
-			const headerLogo = await loadImage(publicAssets.logo, 'anonymous');
-			ctx.save();
+			const logo = await loadImage(publicAssets.logo, 'anonymous');
 			ctx.globalCompositeOperation = 'multiply';
-			// Account for the transparent padding around the wordmark.
-			drawImageContain(ctx, headerLogo, COVER_X - 14, headerCenterY - 41, 246, 82);
-			ctx.restore();
+			drawImageContain(
+				ctx,
+				logo,
+				COVER_X + logoPadding,
+				searchY,
+				logoWidth - logoPadding * 2,
+				searchHeight,
+			);
+			ctx.globalCompositeOperation = 'source-over';
 		} catch {
-			ctx.fillStyle = '#a77ac4';
-			ctx.font = '900 30px serif';
-			ctx.textAlign = 'left';
+			ctx.globalCompositeOperation = 'source-over';
+			ctx.fillStyle = '#b54c6b';
+			ctx.font = '800 23px sans-serif';
+			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
-			ctx.fillText('moelian', COVER_X, headerCenterY);
+			ctx.fillText('moelian', COVER_X + logoWidth / 2, searchCenterY);
 		}
-		const searchWidth = 230;
-		const searchHeight = 48;
-		const searchY = headerCenterY - searchHeight / 2;
-		const searchX = COVER_X + COVER_WIDTH - searchWidth;
-		ctx.fillStyle = '#fffafa';
-		roundedRect(ctx, searchX, searchY, searchWidth, searchHeight, searchHeight / 2);
-		ctx.fill();
-		ctx.strokeStyle = '#efd9dc';
-		ctx.lineWidth = 2;
-		roundedRect(ctx, searchX, searchY, searchWidth, searchHeight, searchHeight / 2);
-		ctx.stroke();
-		ctx.strokeStyle = '#b4878d';
-		ctx.lineWidth = 2.5;
-		ctx.beginPath();
-		ctx.arc(searchX + searchWidth - 23, headerCenterY - 2, 7, 0, Math.PI * 2);
-		ctx.stroke();
-		ctx.beginPath();
-		ctx.moveTo(searchX + searchWidth - 18, headerCenterY + 3);
-		ctx.lineTo(searchX + searchWidth - 12, headerCenterY + 9);
-		ctx.stroke();
-		ctx.fillStyle = '#76595b';
-		ctx.font = '700 20px sans-serif';
-		ctx.textBaseline = 'middle';
+
+		ctx.fillStyle = '#604e4b';
+		ctx.font = '700 24px sans-serif';
 		ctx.textAlign = 'center';
-		ctx.fillText('夢怜龍華汉化组', searchX + (searchWidth - 40) / 2, headerCenterY);
-		ctx.textBaseline = 'alphabetic';
+		ctx.textBaseline = 'middle';
+		ctx.fillText(
+			truncateText(ctx, searchLabel, searchTextWidth - 24),
+			COVER_X + logoWidth + searchTextWidth / 2,
+			searchCenterY,
+		);
+		ctx.restore();
+
+		ctx.save();
+		ctx.strokeStyle = '#e6d4c3';
+		ctx.lineWidth = 2;
+		roundedRect(ctx, COVER_X, searchY, COVER_WIDTH, searchHeight, 13);
+		ctx.stroke();
+
+		const dividerX = COVER_X + logoWidth;
+		ctx.beginPath();
+		ctx.moveTo(dividerX, searchY + 13);
+		ctx.lineTo(dividerX, searchY + searchHeight - 13);
+		ctx.stroke();
+
+		const iconX = COVER_RIGHT - iconWidth / 2;
+		ctx.strokeStyle = '#a96843';
+		ctx.lineWidth = 2.5;
+		ctx.lineCap = 'round';
+		ctx.beginPath();
+		ctx.arc(iconX - 2, searchCenterY - 2, 8, 0, Math.PI * 2);
+		ctx.moveTo(iconX + 4, searchCenterY + 4);
+		ctx.lineTo(iconX + 10, searchCenterY + 10);
+		ctx.stroke();
+		ctx.restore();
 		let coverImage: HTMLImageElement | undefined;
 		if (props.coverUrl) {
 			try {

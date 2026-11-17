@@ -47,6 +47,7 @@ model Work {
   type_id       Int?
   content_type  ContentType
   author        String
+  group         String?
   description   String
   status        Status       @default(Disable)
   serial_status SerialStatus @default(Serializing)

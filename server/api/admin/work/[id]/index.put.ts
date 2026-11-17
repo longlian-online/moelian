@@ -17,6 +17,7 @@ export default defineWrappedResponseHandler(async (event) => {
 		type_id: data.typeId ?? null,
 		content_type: data.contentType,
 		author: data.author,
+		group: data.group,
 		description: data.description,
 		length_type: data.lengthType,
 		serial_status: data.serialStatus,

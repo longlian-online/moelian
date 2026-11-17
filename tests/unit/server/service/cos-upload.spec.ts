@@ -1,4 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import {
+	listDirectoryObjects,
+	deleteObjectByKey,
+	promoteDirectoryObjects,
+} from '~/server/service/cos';
+
 const client = vi.hoisted(() => ({
 	getBucket: vi.fn(),
 	deleteMultipleObject: vi.fn(),
@@ -11,11 +17,6 @@ vi.mock('#app/nuxt', () => ({
 		storage: { cos: { bucket: 'bucket', region: 'region' } },
 	}),
 }));
-import {
-	listDirectoryObjects,
-	deleteObjectByKey,
-	promoteDirectoryObjects,
-} from '~/server/service/cos';
 afterEach(() => {
 	vi.resetAllMocks();
 	vi.unstubAllGlobals();

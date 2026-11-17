@@ -14,7 +14,8 @@ export type CreateWorkInput = Omit<
 	| 'updated_at'
 	| 'deleted_at'
 	| 'cover_id'
->;
+	| 'group'
+> & Partial<Pick<Work, 'group'>>;
 
 export const create = async (data: CreateWorkInput) => {
 	return useDB().work.create({
@@ -218,6 +219,7 @@ export type UpdateInput = Partial<
 		| 'type_id'
 		| 'content_type'
 		| 'author'
+		| 'group'
 		| 'description'
 		| 'length_type'
 		| 'cover_id'

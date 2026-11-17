@@ -131,6 +131,7 @@ async function generateCard() {
 	if (!canvas || isGenerating.value) return;
 
 	isGenerating.value = true;
+	posterImage.value = '';
 	try {
 		canvas.width = NOVEL_POSTER_METRICS.cardWidth;
 		canvas.height = 1;

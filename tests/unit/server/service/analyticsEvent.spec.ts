@@ -181,3 +181,43 @@ test('详情事件校验作品后再写入，不可用目标不入库', async ()
 	).rejects.toThrow(DATA_NOT_EXISTS);
 	expect(insertAnalyticsEvent).toHaveBeenCalledTimes(1);
 });
+
+test('搜索事件保存去掉首尾空白的关键词', async () => {
+	const event = {
+		kind: 'custom' as const,
+		eventId: visit.eventId,
+		eventCode: 'moelian.search_submit',
+		properties: { keyword: '  百合 漫画  ' },
+	};
+	const receivedAt = new Date('2026-11-08T15:59:59.123Z');
+	await recordAnalyticsEvent(AnalyticsEventRequest.parse(event), receivedAt);
+	expect(insertAnalyticsEvent).toHaveBeenCalledWith(
+		{
+			eventId: event.eventId,
+			eventType: 'moelian.search_submit',
+			workId: null,
+			chapterId: null,
+			readingAttemptId: null,
+			readingSessionId: null,
+			properties: { keyword: '百合 漫画' },
+		},
+		receivedAt,
+	);
+});
+
+test.each([
+	undefined,
+	{ keyword: '  ' },
+	{ keyword: '字'.repeat(101) },
+	{ keyword: 42 },
+	{ other: true },
+])('拒绝无有效关键词的搜索事件 %j', (properties) => {
+	expect(
+		AnalyticsEventRequest.safeParse({
+			kind: 'custom',
+			eventId: visit.eventId,
+			eventCode: 'moelian.search_submit',
+			properties,
+		}).success,
+	).toBe(false);
+});

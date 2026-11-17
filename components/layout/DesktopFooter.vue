@@ -60,6 +60,7 @@
 </template>
 
 <script setup lang="ts">
+import { trackFooterEmailCopy } from '~/composables/useAnalytics';
 import { publicAssets } from '~/utils/assets';
 
 const submissionEmail = 'moelian@mail.longlian.online';
@@ -67,6 +68,7 @@ const { $tip } = useNuxtApp();
 async function copySubmissionEmail() {
 	try {
 		await navigator.clipboard.writeText(submissionEmail);
+		trackFooterEmailCopy();
 		$tip('投稿邮箱已复制', { color: 'success' });
 	} catch {
 		$tip('复制失败，请手动复制邮箱地址', { color: 'error' });

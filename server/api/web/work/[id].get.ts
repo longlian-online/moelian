@@ -15,6 +15,7 @@ export default defineWrappedResponseHandler(
 			.filter((content) => content !== undefined);
 		return {
 			author: work.author,
+			group: work.group,
 			chapterList: chapters.map((item) => ({
 				id: item.id,
 				title: item.title,

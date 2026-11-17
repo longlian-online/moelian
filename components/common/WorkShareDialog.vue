@@ -2,7 +2,7 @@
 import type { WorkDetailRes } from '~/shared/dto/web/work';
 const visible = defineModel<boolean>({ default: false });
 const props = defineProps<{
-	work?: Pick<WorkDetailRes, 'coverUrl' | 'title' | 'author'> | null;
+	work?: Pick<WorkDetailRes, 'coverUrl' | 'title' | 'author' | 'group'> | null;
 	shareUrl: string;
 }>();
 const shareCardRef = ref<InstanceType<
@@ -41,6 +41,7 @@ watch(
 				:share-url="shareUrl"
 				:title="work?.title"
 				:author="work?.author"
+				:group="work?.group"
 			/>
 		</div>
 	</v-dialog>

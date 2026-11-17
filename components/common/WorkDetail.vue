@@ -138,18 +138,24 @@
 								</v-btn>
 							</div>
 
-							<!-- 第一行：作者 (左) 与 标签 (右) -->
 							<div class="detail-info-row">
-								<div class="color-pink detail-info-item">
-									<span class="info-label">BY</span>
-									<span
-										v-copy="workDetail.author"
-										v-tooltip="'右键复制作者'"
-										class="info-content"
-									>
-										{{ workDetail.author }}
-									</span>
-									<div class="info-underline"></div>
+								<div class="detail-credits">
+									<div class="color-pink detail-info-item">
+										<span class="info-label">BY</span>
+										<span
+											v-copy="workDetail.author"
+											v-tooltip="'右键复制作者'"
+											class="info-content"
+										>
+											{{ workDetail.author }}
+										</span>
+										<div class="info-underline"></div>
+									</div>
+									<div v-if="group" class="color-orange detail-info-item">
+										<span class="info-label">STAFF</span>
+										<span class="info-content">{{ group }}</span>
+										<div class="info-underline"></div>
+									</div>
 								</div>
 								<div class="detail-tags-group">
 									<span class="yuri-tag length-tag">
@@ -272,22 +278,29 @@
 							type="heading, text, text, paragraph, paragraph, button"
 						/>
 						<div v-if="workDetail && !pending" class="detail-action-button">
-							<v-btn
-								class="start-read-btn"
-								:class="{ 'has-progress': continueProgress }"
-								:to="primaryReadTo"
-								:disabled="!primaryReadTo"
-							>
-								<div v-if="continueProgress" class="continue-read-content">
-									<span>继续阅读</span>
-									<span class="continue-read-progress">
-										<span class="continue-read-label">READ</span>
-										<span>{{ continueProgressLabel }}</span>
-										<span class="continue-read-underline"></span>
-									</span>
-								</div>
-								<template v-else>开始阅读</template>
-							</v-btn>
+							<div class="read-action-content">
+								<v-btn
+									class="start-read-btn"
+									:class="{ 'has-progress': continueProgress }"
+									:to="primaryReadTo"
+									:disabled="!primaryReadTo"
+									:aria-describedby="readCopyrightId"
+								>
+									<div v-if="continueProgress" class="continue-read-content">
+										<span>继续阅读</span>
+										<span class="continue-read-progress">
+											<span class="continue-read-label">READ</span>
+											<span>{{ continueProgressLabel }}</span>
+											<span class="continue-read-underline"></span>
+										</span>
+									</div>
+									<template v-else>开始阅读</template>
+								</v-btn>
+								<p :id="readCopyrightId" class="read-copyright">
+									仅个人学习，禁止转载。<br />
+									原作版权归作者，有条件请支持原作者。
+								</p>
+							</div>
 							<img
 								class="notebook-doodle notebook-doodle--info"
 								:src="notebookArtwork[1]"
@@ -315,7 +328,6 @@
 			<WorkRecommendations
 				:works="recommendationsData"
 				:content-type="props.contentType"
-				:work-id="workId"
 				:title="props.recommendedTitle"
 				:mobile="props.mobile"
 				:pending="recommendationPending"
@@ -392,6 +404,7 @@ onMounted(() => {
 
 const { findLatestProgress } = useReadingProgress();
 const continueProgress = ref<ReadingProgress | null>(null);
+const readCopyrightId = useId();
 
 const showShareDialog = ref(false);
 const requestUrl = useRequestURL();
@@ -407,6 +420,9 @@ const { data, pending, status, error, refresh } = await useFetch<
 });
 const workDetail = computed(() =>
 	data.value?.code === 0 ? data.value.data : undefined,
+);
+const group = computed(() =>
+	workDetail.value?.group?.trim(),
 );
 function openWorkShare() {
 	const work = workDetail.value;
@@ -704,6 +720,12 @@ useSeoMeta({
 .color-pink .info-underline {
 	background: linear-gradient(to right, #ff9a9e, transparent);
 }
+.color-orange .info-label {
+	color: #a14d20;
+}
+.color-orange .info-underline {
+	background: linear-gradient(to right, #efb27f, transparent);
+}
 .color-purple .info-label {
 	color: #a78bfa;
 }
@@ -720,7 +742,19 @@ useSeoMeta({
 	display: flex;
 	align-items: flex-end;
 	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 12px;
 	margin-bottom: 20px;
+}
+.detail-credits {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px 24px;
+	align-items: flex-end;
+	min-width: 0;
+}
+.detail-credits .info-content {
+	overflow-wrap: anywhere;
 }
 .detail-info-item {
 	position: relative;
@@ -831,6 +865,22 @@ useSeoMeta({
 	display: flex;
 	align-items: center;
 }
+.read-action-content {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+}
+.read-copyright {
+	border-inline-start: 2px solid rgb(var(--v-theme-warning));
+	padding-inline-start: 8px;
+	color: #7d5a5a;
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1.5;
+}
 .continue-read-content {
 	display: flex;
 	align-items: center;
@@ -863,6 +913,7 @@ useSeoMeta({
 }
 .start-read-btn {
 	height: 48px !important;
+	max-width: 100%;
 	background: #ff758c !important;
 	color: white !important;
 	font-weight: 900 !important;
@@ -1212,10 +1263,6 @@ useSeoMeta({
 .detail-main-container--mobile .share-btn {
 	padding: 0 8px !important;
 	font-size: 12px !important;
-}
-.detail-main-container--mobile .detail-info-row {
-	flex-wrap: wrap;
-	gap: 12px;
 }
 .detail-main-container--mobile .detail-info-item-full {
 	display: block;

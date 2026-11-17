@@ -8,6 +8,13 @@ export const WorkCreateReq = z.object({
 	typeId: z.number().min(1, '类型不能为空').optional(),
 	contentType: z.enum(ContentType, '作品类型不能为空'),
 	author: z.string().min(1, '作者不能为空').max(32, '作者名最多32个字符'),
+	group: z
+		.string()
+		.trim()
+		.max(32, '汉化组名最多32个字符')
+		.transform((value) => value || null)
+		.nullable()
+		.optional(),
 	description: z.string().min(1, '描述不能为空').max(512, '描述最多512个字符'),
 	lengthType: z.enum(LengthType, '长度类型不能为空'),
 });
@@ -81,6 +88,7 @@ export type WorkAdminListItem = Pick<
 	| 'description'
 	| 'biz_no'
 > & {
+	group: string | null;
 	viewCount?: number;
 	chapterViewCount?: number;
 	cover: string;

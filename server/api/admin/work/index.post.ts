@@ -14,6 +14,7 @@ export default defineWrappedResponseHandler(async (event):Promise<WorkCreateRes>
 		type_id: data.typeId ?? null,
 		content_type: data.contentType,
 		author: data.author,
+		group: data.group,
 		description: data.description,
 		length_type: data.lengthType,
 		status: Status.Disable,

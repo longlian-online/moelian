@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { trackSearchSubmit } from '~/composables/useAnalytics';
+
 const route = useRoute();
 const router = useRouter();
 const store = useWebWorkStore();
@@ -53,7 +55,7 @@ const openSearch = async () => {
 	await nextTick();
 	searchField.value?.focus();
 };
-const handleSearchClick = () => {
+const navigateToSearch = (keyword?: string) => {
 	const path = route.path.startsWith('/novel')
 		? '/novel'
 		: route.path.startsWith('/classify/')
@@ -61,12 +63,17 @@ const handleSearchClick = () => {
 			: '/manga';
 	return router.push({
 		path,
-		query: { ...route.query, key: currentInputKey.value || undefined },
+		query: { ...route.query, key: keyword },
 	});
+};
+const handleSearchSubmit = () => {
+	const keyword = currentInputKey.value?.trim();
+	if (keyword) trackSearchSubmit(keyword);
+	return navigateToSearch(keyword || undefined);
 };
 const handleClearSearch = () => {
 	currentInputKey.value = '';
-	void handleSearchClick();
+	void navigateToSearch();
 };
 </script>
 
@@ -115,7 +122,7 @@ const handleClearSearch = () => {
 					v-if="!compact"
 					class="journal-search"
 					role="search"
-					@submit.prevent="handleSearchClick"
+					@submit.prevent="handleSearchSubmit"
 				>
 					<v-text-field
 						v-model="currentInputKey"
@@ -128,15 +135,14 @@ const handleClearSearch = () => {
 						hide-details
 						single-line
 						clearable
-						@keydown.enter.prevent="handleSearchClick"
 						@click:clear="handleClearSearch"
 					>
 						<template #append-inner
 							><v-btn
-								type="button"
+								type="submit"
 								variant="text"
 								size="small"
-								@click="handleSearchClick"
+								@click.stop
 								>搜索</v-btn
 							></template
 						>
@@ -148,7 +154,7 @@ const handleClearSearch = () => {
 				:id="searchId"
 				class="journal-search journal-mobile-search"
 				role="search"
-				@submit.prevent="handleSearchClick"
+				@submit.prevent="handleSearchSubmit"
 				@keydown.esc="searchOpen = false"
 			>
 				<v-text-field
@@ -162,20 +168,20 @@ const handleClearSearch = () => {
 					hide-details
 					single-line
 					clearable
-					@keydown.enter.prevent="handleSearchClick"
 					@click:clear="handleClearSearch"
 				>
 					<template #append-inner
 						><v-btn
-							type="button"
+							type="submit"
 							icon="mdi-magnify"
 							variant="text"
 							size="small"
 							aria-label="搜索"
-							@click="handleSearchClick"
+							@click.stop
 					/></template>
 				</v-text-field>
 				<v-btn
+					type="button"
 					icon="mdi-close"
 					variant="text"
 					size="small"

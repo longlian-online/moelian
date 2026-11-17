@@ -7,6 +7,7 @@ const item = (id: number): WorkListRes['list'][number] => ({
 	id,
 	title: `作品${id}`,
 	author: '',
+	group: null,
 	coverUrl: '',
 	description: '',
 	lengthType: 'Short',

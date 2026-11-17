@@ -40,7 +40,10 @@ const CustomEventRequest = z.union([
 			.string()
 			.max(120)
 			.regex(/^moelian\.[a-z0-9_]+$/)
-			.refine((code) => code !== 'moelian.site_stay'),
+			.refine(
+				(code) =>
+					code !== 'moelian.site_stay' && code !== 'moelian.search_submit',
+			),
 		properties: AnalyticsEventProperties.optional(),
 	}),
 	CustomEventBase.extend({
@@ -48,6 +51,12 @@ const CustomEventRequest = z.union([
 		properties: z.strictObject({
 			siteVisitId: z.uuid(),
 			durationMs: z.number().int().positive(),
+		}),
+	}),
+	CustomEventBase.extend({
+		eventCode: z.literal('moelian.search_submit'),
+		properties: z.strictObject({
+			keyword: z.string().trim().min(1).max(100),
 		}),
 	}),
 ]);
