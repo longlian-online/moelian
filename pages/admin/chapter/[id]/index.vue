@@ -316,6 +316,7 @@ function handlePublishAll() {
 
 const search = ref('');
 const headers = ref([
+	{ nowrap: true, title: '章节访问量', value: 'viewCount', sortable: false },
 	{ nowrap: true, title: 'id', value: 'id' },
 
 	{
@@ -351,7 +352,6 @@ const headers = ref([
 		title: '顺序',
 		value: 'priority',
 	},
-	{ nowrap: true, title: '章节访问量', value: 'viewCount', sortable: false },
 	{ nowrap: true, title: '操作', key: 'actions', sortable: false, align: 'center' },
 ] as const);
 

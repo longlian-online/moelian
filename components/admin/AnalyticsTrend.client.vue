@@ -1,98 +1,48 @@
 <script setup lang="ts">
-import * as echarts from 'echarts/core';
-import { LineChart } from 'echarts/charts';
-import {
-	GridComponent,
-	TooltipComponent,
-	LegendComponent,
-	AriaComponent,
-} from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
 import type { AnalyticsDay } from '#shared/dto/admin/analytics';
-echarts.use([
-	LineChart,
-	GridComponent,
-	TooltipComponent,
-	LegendComponent,
-	AriaComponent,
-	CanvasRenderer,
-]);
+import AnalyticsMetricChart from './AnalyticsMetricChart.client.vue';
+
 const props = defineProps<{ days: AnalyticsDay[]; showStay?: boolean }>();
-const element = ref<HTMLElement>();
-let chart: echarts.ECharts | undefined;
-let observer: ResizeObserver | undefined;
-function render() {
-	if (!chart) return;
-	const metrics = [
-		{ name: '详情访问次数', key: 'detailViews' },
-		{ name: '章节阅读次数', key: 'chapterViews' },
-		{ name: '章节读完次数', key: 'completions' },
-	] as const;
-	chart.setOption(
-		{
-			aria: { enabled: true },
-			color: ['#5268be', '#30a69a', '#df9a45', '#ac70b5'],
-			tooltip: { trigger: 'axis', renderMode: 'richText' },
-			legend: { bottom: 0, type: 'scroll' },
-			grid: { left: 55, right: props.showStay ? 65 : 20, top: 35, bottom: 65 },
-			xAxis: { type: 'category', data: props.days.map((day) => day.date) },
-			yAxis: [
-				{ type: 'value', name: '次数', minInterval: 1 },
-				...(props.showStay ? [{ type: 'value', name: '秒' }] : []),
-			],
-			series: [
-				...metrics.map((metric) => ({
-					name: metric.name,
-					type: 'line',
-					showSymbol: false,
-					data: props.days.map((day) => day[metric.key]),
-				})),
-				...(props.showStay
-					? [
-							{
-								name: '平均活跃停留（全站）',
-								type: 'line',
-								showSymbol: false,
-								yAxisIndex: 1,
-								connectNulls: false,
-								data: props.days.map((day) =>
-									day.averageStayMs === null
-										? null
-										: Number((day.averageStayMs / 1000).toFixed(1)),
-								),
-							},
-						]
-					: []),
-			],
-		},
-		true,
-	);
-}
-onMounted(() => {
-	if (!element.value) return;
-	chart = echarts.init(element.value);
-	render();
-	observer = new ResizeObserver(() => chart?.resize());
-	observer.observe(element.value);
-});
-watch(() => [props.days, props.showStay], render, { deep: true });
-onBeforeUnmount(() => {
-	observer?.disconnect();
-	chart?.dispose();
-});
+const countMetrics = [
+	{ title: '详情访问次数', value: 'detailViews', color: '#5268be' },
+	{ title: '章节阅读次数', value: 'chapterViews', color: '#30a69a' },
+	{ title: '章节读完次数', value: 'completions', color: '#df9a45' },
+] as const;
+const stayMetric = {
+	title: '平均活跃停留（全站）',
+	value: 'averageStayMs',
+	color: '#ac70b5',
+} as const;
+const metrics = computed(() =>
+	props.showStay ? [...countMetrics, stayMetric] : countMetrics,
+);
 </script>
+
 <template>
-	<div
-		ref="element"
-		class="analytics-trend"
-		role="img"
-		aria-label="按北京时间分组的每日访问趋势"
-	/>
+	<div class="trend-grid">
+		<section v-for="metric in metrics" :key="metric.value" class="trend-panel">
+			<h3 class="text-subtitle-2">{{ metric.title }}</h3>
+			<AnalyticsMetricChart :days="days" :metric="metric" />
+		</section>
+	</div>
 </template>
+
 <style scoped>
-.analytics-trend {
-	width: 100%;
-	height: 340px;
+.trend-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+	margin-top: 12px;
+}
+.trend-panel {
 	min-width: 0;
+	padding: 12px;
+	border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+	border-radius: 6px;
+}
+@media (max-width: 900px) {
+	.trend-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 </style>

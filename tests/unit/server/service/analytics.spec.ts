@@ -11,9 +11,7 @@ import {
 	cumulativeWorkVisits,
 	cumulativeChapterVisits,
 } from '~/server/repository/analytics';
-import { requireAnalyticsAdmin } from '~/server/utils/analytics-auth';
 import { formatVisitCount } from '~/utils/formatVisitCount';
-import type { H3Event } from 'h3';
 
 const db = new PGlite();
 const query = { start: '2026-11-10', end: '2026-11-11' };
@@ -281,24 +279,17 @@ test('日期校验拒绝倒序、非法日期、超长范围，并按北京时�
 	});
 });
 
-test('统计权限拒绝普通用户及无角色会话，仅接受超级管理员', async () => {
-	const session = vi.fn();
-	vi.stubGlobal('requireUserSession', session);
-	const request = {} as H3Event;
-	session.mockResolvedValue({ user: { role: 'Normal' } });
-	await expect(requireAnalyticsAdmin(request)).rejects.toThrow();
-	session.mockResolvedValue({ user: {} });
-	await expect(requireAnalyticsAdmin(request)).rejects.toThrow();
-	session.mockRejectedValue(new Error('unauthenticated'));
-	await expect(requireAnalyticsAdmin(request)).rejects.toThrow();
-	session.mockResolvedValue({ user: { role: 'SuperAdmin' } });
-	await expect(requireAnalyticsAdmin(request)).resolves.toBeUndefined();
-});
-
-test('访问次数达到一万后使用 k，最多一位小数', () => {
-	expect([0, 9999, 10000, 12500, 20000, 1000000].map(formatVisitCount)).toEqual(
-		['0', '9999', '10k', '12.5k', '20k', '1000k'],
-	);
+test.each([
+	[999, '999'],
+	[1000, '1.00k'],
+	[9994, '9.99k'],
+	[9995, '10.0k'],
+	[15651, '15.7k'],
+	[99950, '100k'],
+	[999500, '1.0m'],
+	[999950000, '1.0b'],
+])('访问次数 %i 按 Umami 的规则显示为 %s', (count, expected) => {
+	expect(formatVisitCount(count)).toBe(expected);
 });
 
 test('排行先按全量指标排序再分页，概览与每日趋势不受分页影响', async () => {

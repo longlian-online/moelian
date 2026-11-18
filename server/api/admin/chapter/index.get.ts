@@ -1,12 +1,11 @@
-import { chapterVisitCounts } from '~/server/service/visitCounts';
-import { requireAnalyticsAdmin } from '~/server/utils/analytics-auth';
+import { chapterVisitCounts } from '~/server/service/analytics';
 import type { ChapterAdminListRes } from '#shared/dto/admin/chapter';
 import { ChapterAdminListReq } from '#shared/dto/admin/chapter';
 import { listForAdmin, productReady } from '~/server/service/chapter';
 
 export default defineWrappedResponseHandler(
 	async (event): Promise<ChapterAdminListRes> => {
-		await requireAnalyticsAdmin(event);
+		await requireUserSession(event);
 		const query = ChapterAdminListReq.parse(getQuery(event));
 
 		const { list, total } = await listForAdmin({

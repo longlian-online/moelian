@@ -6,7 +6,7 @@
 
 - `GET /api/admin/analytics`：概览、按日趋势、作品排行。
 - `GET /api/admin/analytics/:id`：作品趋势、章节统计及小说安利选段点击次数。
-- 两个接口均要求登录会话中的角色为 `SuperAdmin`，不能依赖前端导航或用户 Cookie 授权。
+- 两个接口均要求有效的登录会话，与其他管理端接口使用相同的登录校验。
 - 查询参数：`start`、`end`（`YYYY-MM-DD`，均包含）、可选 `type`（`Manga`、`Novel`）。最多查询 366 天。
 
 ## 统计口径

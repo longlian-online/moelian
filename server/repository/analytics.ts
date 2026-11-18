@@ -1,4 +1,5 @@
 import { Prisma } from '_db';
+import { DAY_MS, beijingDayStart } from '#shared/beijingDate';
 import type { AnalyticsQuery } from '#shared/dto/admin/analytics';
 
 export type MetricRow = {
@@ -15,14 +16,14 @@ export type MetricRow = {
 };
 export function analyticsBounds(query: AnalyticsQuery) {
 	return {
-		start: new Date(`${query.start}T00:00:00+08:00`),
-		end: new Date(new Date(`${query.end}T00:00:00+08:00`).getTime() + 86400000),
+		start: beijingDayStart(query.start),
+		end: new Date(beijingDayStart(query.end).getTime() + DAY_MS),
 	};
 }
 export function analyticsWorks(query: AnalyticsQuery, id?: number) {
 	return useDB().work.findMany({
 		where: { deleted_at: null, content_type: query.type, id },
-		select: { id: true, title: true, content_type: true },
+		select: { id: true, title: true, content_type: true, Cover: { select: { key: true } } },
 	});
 }
 export function analyticsChapters(workId: number) {

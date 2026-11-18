@@ -3,18 +3,19 @@ import {
 	AnalyticsQuery,
 	type AnalyticsDashboard,
 } from '#shared/dto/admin/analytics';
+import { publicAssets } from '~/utils/assets';
+import {
+	DAY_MS,
+	beijingDayStart,
+	formatBeijingDate,
+} from '#shared/beijingDate';
 definePageMeta({ layout: 'admin' });
 useHead({ title: '数据看板' });
-function dateInBeijing(date: Date) {
-	return new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 10);
-}
 function recent(days: number) {
-	const end = dateInBeijing(new Date());
+	const end = formatBeijingDate(new Date());
 	return {
-		start: dateInBeijing(
-			new Date(
-				new Date(`${end}T00:00:00+08:00`).getTime() - (days - 1) * 86400000,
-			),
+		start: formatBeijingDate(
+			new Date(beijingDayStart(end).getTime() - (days - 1) * DAY_MS),
 		),
 		end,
 	};
@@ -23,7 +24,7 @@ const range = ref(recent(7));
 const draft = reactive({ ...range.value });
 const preset = ref('7');
 const type = ref<'All' | 'Manga' | 'Novel'>('All');
-const validation = ref('');
+const { $tip } = useNuxtApp();
 const query = computed(() => ({
 	...range.value,
 	type: type.value === 'All' ? undefined : type.value,
@@ -33,19 +34,21 @@ function applyPreset(value: string) {
 	if (value !== 'custom') {
 		range.value = recent(Number(value));
 		Object.assign(draft, range.value);
-		validation.value = '';
 	}
 }
 function applyDates() {
+	preset.value = 'custom';
 	const result = AnalyticsQuery.safeParse({
 		...draft,
 		type: type.value === 'All' ? undefined : type.value,
 	});
 	if (!result.success) {
-		validation.value = result.error.issues[0]?.message ?? '日期无效';
+		$tip(result.error.issues[0]?.message ?? '日期无效', {
+			color: 'error',
+			icon: 'mdi-alert-circle',
+		});
 		return;
 	}
-	validation.value = '';
 	range.value = { start: result.data.start, end: result.data.end };
 }
 const page = ref(1);
@@ -82,14 +85,19 @@ const headers = [
 	{ title: '类型', key: 'type' },
 	{ title: '详情访问次数', key: 'detailViews' },
 	{ title: '章节阅读次数', key: 'chapterViews' },
-	{ title: '读完率', key: 'completionRate' },
+	{ title: '阅读完成率', key: 'completionRate' },
 	{ title: '分享入口点击次数', key: 'shareClicks' },
+	{ title: '安利选段点击次数', key: 'quoteClicks' },
 ];
-
-const rate = (value: number | null) =>
-	value === null ? '—' : `${(value * 100).toFixed(1)}%`;
-const duration = (value: number | null) =>
-	value === null ? '—' : `${(value / 1000).toFixed(1)} 秒`;
+function duration(value: number | null) {
+	if (value === null) return '—';
+	if (value < 60_000) return `${(value / 1000).toFixed(1)} 秒`;
+	const totalSeconds = Math.round(value / 1000);
+	const hours = Math.floor(totalSeconds / 3600);
+	const minutes = Math.floor(totalSeconds / 60) % 60;
+	const seconds = totalSeconds % 60;
+	return `${hours ? `${hours}h` : ''}${minutes}min${seconds}s`;
+}
 const cards = computed(() =>
 	dashboard.value
 		? [
@@ -131,20 +139,9 @@ const empty = computed(
 </script>
 <template>
 	<v-container fluid class="dashboard pa-4 pa-md-6">
-		<div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-5">
-			<div>
-				<h1 class="text-h5 font-weight-bold">数据看板</h1>
-			</div>
-			<v-btn
-				variant="tonal"
-				prepend-icon="mdi-refresh"
-				:loading="pending"
-				@click="refresh()"
-				>刷新数据</v-btn
-			>
-		</div>
-		<v-card variant="outlined" class="pa-4 mb-5">
-			<div class="filters">
+		<div class="d-flex flex-wrap align-center ga-2 mb-3">
+			<h1 class="text-h5 font-weight-bold">数据看板</h1>
+			<div class="filters dashboard-filters">
 				<v-select
 					:model-value="preset"
 					:items="[
@@ -153,6 +150,9 @@ const empty = computed(
 						{ title: '自定义日期', value: 'custom' },
 					]"
 					label="日期范围"
+					class="dashboard-date-range"
+					density="compact"
+					variant="outlined"
 					hide-details
 					@update:model-value="applyPreset"
 				/>
@@ -164,28 +164,40 @@ const empty = computed(
 						{ title: '小说', value: 'Novel' },
 					]"
 					label="作品类型"
+					density="compact"
+					variant="outlined"
 					hide-details
 				/>
-				<template v-if="preset === 'custom'">
-					<v-text-field
-						v-model="draft.start"
-						type="date"
-						label="开始日期（含）"
-						hide-details
-					/>
-					<v-text-field
-						v-model="draft.end"
-						type="date"
-						label="结束日期（含）"
-						hide-details
-					/>
-					<v-btn color="primary" @click="applyDates">应用日期</v-btn>
-				</template>
+				<v-text-field
+					v-model="draft.start"
+					class="dashboard-date"
+					type="date"
+					label="开始日期（含）"
+					density="compact"
+					variant="outlined"
+					hide-details
+					@change="applyDates"
+				/>
+				<v-text-field
+					v-model="draft.end"
+					class="dashboard-date"
+					type="date"
+					label="结束日期（含）"
+					density="compact"
+					variant="outlined"
+					hide-details
+					@change="applyDates"
+				/>
 			</div>
-			<v-alert v-if="validation" type="warning" variant="tonal" class="mt-3">{{
-				validation
-			}}</v-alert>
-		</v-card>
+			<v-btn
+				class="ms-auto"
+				variant="tonal"
+				prepend-icon="mdi-refresh"
+				:loading="pending"
+				@click="refresh()"
+				>刷新数据</v-btn
+			>
+		</div>
 		<v-progress-linear v-if="pending" indeterminate aria-label="正在加载看板" />
 		<p
 			v-if="(status === 'idle' || pending) && !dashboard"
@@ -202,25 +214,25 @@ const empty = computed(
 			></v-alert
 		>
 		<template v-else>
-			<v-row>
-				<v-col v-for="card in cards" :key="card.label" cols="12" sm="6" lg="3">
-					<v-card
-						class="metric-card pa-5"
-						:class="`metric-card--${card.tone}`"
-						elevation="0"
-					>
-						<p class="metric-label text-body-2">{{ card.label }}</p>
-						<p class="metric-value text-h5 font-weight-bold mt-3">
-							{{ card.value }}
-						</p>
-					</v-card>
-				</v-col>
-			</v-row>
+			<div class="metric-grid">
+				<v-card
+					v-for="card in cards"
+					:key="card.label"
+					class="metric-card"
+					:class="`metric-card--${card.tone}`"
+					elevation="0"
+				>
+					<p class="metric-label">{{ card.label }}</p>
+					<p class="metric-value">
+						{{ card.value }}
+					</p>
+				</v-card>
+			</div>
 			<v-alert v-if="empty" type="info" variant="tonal" class="mt-5"
 				>所选日期和作品类型下暂无访问数据。</v-alert
 			>
 			<v-card variant="outlined" class="pa-4 mt-5"
-				><h2 class="text-h6">每日趋势</h2>
+				><h2 class="text-h6">近期趋势</h2>
 				<ClientOnly
 					><AnalyticsTrend :days="dashboard.trend" show-stay /><template
 						#fallback
@@ -245,26 +257,44 @@ const empty = computed(
 					no-data-text="当前筛选下暂无作品"
 					items-per-page-text="每页作品数"
 				>
-					<template #item.title="{ item }"
-						><v-btn
+					<template #item.title="{ item }">
+						<v-btn
 							variant="text"
 							class="work-link"
 							@click="selectedId = item.id"
-							>{{ item.title }}</v-btn
-						></template
-					>
+						>
+							<v-img
+								class="work-cover"
+								:src="item.coverUrl || publicAssets.defaultCover"
+								alt=""
+								width="32"
+								height="44"
+								cover
+							>
+								<template #error>
+									<v-img
+										:src="publicAssets.defaultCover"
+										alt=""
+										width="32"
+										height="44"
+										cover
+									/>
+								</template>
+							</v-img>
+							<span>{{ item.title }}</span>
+						</v-btn>
+					</template>
 					<template #item.type="{ item }">{{
 						item.type === 'Manga' ? '漫画' : '小说'
 					}}</template>
-					<template #item.completionRate="{ item }">{{
-						rate(item.completionRate)
-					}}</template>
+					<template #item.completionRate="{ item }">
+						<AnalyticsCompletionRate :value="item.completionRate" />
+					</template>
+					<template #item.quoteClicks="{ item }">
+						{{ item.type === 'Novel' ? (item.quoteClicks ?? '—') : '—' }}
+					</template>
 				</v-data-table-server>
 			</v-card>
-			<v-alert type="info" variant="text" class="mt-3 text-caption"
-				>访问按事件次数统计。读完率仅计算所选日期内开始且具有尝试 ID
-				的阅读尝试，允许匹配之后的读完事件，历史比率可能更新。无有效尝试时显示「—」。已下架作品保留统计，已删除作品不纳入概览与排行。</v-alert
-			>
 		</template>
 		<v-dialog
 			:model-value="selectedId !== null"
@@ -298,53 +328,80 @@ const empty = computed(
 .dashboard {
 	max-width: 1600px;
 }
+.metric-grid {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 10px;
+}
 .metric-card {
-	position: relative;
-	overflow: hidden;
-	height: 100%;
-	min-height: 140px;
-	border-radius: 6px;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 4px;
+	min-height: 94px;
+	padding: 12px clamp(12px, 1.5vw, 20px);
+	border-radius: 4px;
 	color: #fff;
 }
-.metric-card::after {
-	content: '';
-	position: absolute;
-	top: -42px;
-	right: -30px;
-	width: 148px;
-	height: 148px;
-	border: 24px solid rgba(255, 255, 255, 0.1);
-	border-radius: 50%;
-	pointer-events: none;
-}
 .metric-card--blue {
-	background: linear-gradient(110deg, #20aadd, #47cfe7);
+	background: linear-gradient(110deg, #22a6d2, #48cee7);
 }
 .metric-card--pink {
-	background: linear-gradient(110deg, #fa6896, #fb7ca6);
+	background: #fc709a;
 }
 .metric-card--purple {
-	background: linear-gradient(110deg, #9e77e8, #ae87ee);
+	background: #a77ee9;
 }
 .metric-card--orange {
-	background: linear-gradient(110deg, #ffad20, #ffba36);
+	border-radius: 6px;
+	background: #ffad24;
 }
-.metric-label,
+.metric-label {
+	font-size: 14px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
 .metric-value {
-	position: relative;
-	z-index: 1;
+	font-size: 22px;
+	font-weight: 700;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+@media (max-width: 1199px) {
+	.metric-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+@media (max-width: 599px) {
+	.metric-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 .filters {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 16px;
+	gap: 8px;
 	align-items: center;
 }
-.filters > :deep(.v-input) {
-	flex: 1 1 180px;
-	min-width: 160px;
+.dashboard-filters > :deep(.v-input) {
+	flex: 0 0 128px;
+	min-width: 128px;
+}
+.dashboard-filters > :deep(.dashboard-date-range) {
+	flex-basis: 148px;
+	min-width: 148px;
+}
+.dashboard-filters > :deep(.dashboard-date) {
+	flex-basis: 156px;
+	min-width: 156px;
+}
+.work-cover {
+	flex: 0 0 32px;
+	border-radius: 3px;
 }
 .work-link {
+	padding: 4px 8px;
 	max-width: 320px;
 	height: auto;
 	min-height: 36px;
@@ -352,6 +409,7 @@ const empty = computed(
 	text-align: left;
 }
 .work-link :deep(.v-btn__content) {
+	gap: 8px;
 	white-space: normal;
 	overflow-wrap: anywhere;
 }
