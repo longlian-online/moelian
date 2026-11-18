@@ -24,6 +24,7 @@ describe("session service", () => {
       password: bcrypt.hashSync("hashed_password", bcrypt.genSaltSync()),
       status: Status.Enable,
       username: "testuser",
+      email: null,
       deleted_at: null,
       avatar_id: 1,
       Avatar: {

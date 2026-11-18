@@ -21,6 +21,7 @@ model User {
   created_at DateTime  @default(now())
   updated_at DateTime? @updatedAt
   deleted_at DateTime?
+  email      String?   @unique
   username   String    @unique
   nickname   String
   password   String
@@ -32,6 +33,24 @@ model User {
   role       Role
 
   @@index([username])
+}
+
+model EmailVerificationCode {
+  id              Int       @id @default(autoincrement())
+  email           String
+  purpose         String
+  code_hash       String?
+  expires_at      DateTime?
+  last_sent_at    DateTime?
+  pending_token   String?
+  pending_until   DateTime?
+  attempts        Int       @default(0)
+  send_count      Int       @default(0)
+  window_start_at DateTime  @default(now())
+  created_at      DateTime  @default(now())
+
+  @@unique([email, purpose])
+  @@index([expires_at])
 }
 
 enum Role {

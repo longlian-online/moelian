@@ -22,6 +22,7 @@ describe("user service", () => {
       password: "hashed_password",
       status: Status.Enable,
       username: "testuser",
+      email: null,
       deleted_at: null,
       avatar_id: null
     };

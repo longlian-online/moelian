@@ -1,18 +1,29 @@
-export default defineEventHandler(async (event) => {
-	const path = event.path;
-	const privateRoute: string[] = useRuntimeConfig(event).privateRoute;
+import { createError } from 'h3';
 
-	if (
-		privateRoute.some((prefix: string) => {
-			return path.startsWith(prefix);
-		})
-	) {
-		const userSession = await getUserSession(event);
-		if (!userSession.user) {
-			return {
-				code: 40001,
-				message: '请先登录',
-			};
-		}
+export default defineEventHandler(async (event) => {
+	const path = event.path.split('?')[0];
+	const privateRoutes: string[] = useRuntimeConfig(event).privateRoute;
+	const isPrivateRoute = privateRoutes.some(
+		(prefix) => path === prefix || path.startsWith(`${prefix}/`),
+	);
+	if (!isPrivateRoute) return;
+
+	const session = await getUserSession(event);
+	if (!session.user?.id) {
+		throw createError({ statusCode: 401, message: '请先登录' });
+	}
+
+	// 每次请求核对当前账号，避免降权、停用或软删除后仍凭旧 Cookie 访问后台。
+	const admin = await useDB().user.findFirst({
+		where: {
+			id: session.user.id,
+			role: 'SuperAdmin',
+			status: 'Enable',
+			deleted_at: null,
+		},
+		select: { id: true },
+	});
+	if (!admin) {
+		throw createError({ statusCode: 403, message: '无权访问后台' });
 	}
 });

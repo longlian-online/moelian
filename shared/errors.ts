@@ -64,6 +64,18 @@ export const ErrorMap = {
 		code: 40012,
 		message: '章节正在上传中',
 	},
+	EMAIL_CODE_RATE_LIMITED: {
+		code: 40013,
+		message: '验证码发送过于频繁，请稍后再试',
+	},
+	REGISTER_CODE_INVALID: {
+		code: 40014,
+		message: '验证码错误或已失效，请重新获取',
+	},
+	REGISTER_ACCOUNT_TAKEN: {
+		code: 40015,
+		message: '邮箱或用户名已被占用',
+	},
 } as const satisfies Record<string, BusinessErrorDefinition>;
 
 export type KeyOfErrorMap = keyof typeof ErrorMap;

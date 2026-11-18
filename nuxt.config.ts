@@ -44,6 +44,9 @@ export default defineNuxtConfig({
 	imports: {},
 	alias: {},
 	nitro: {
+		externals: {
+			inline: [/[\\/]observability[\\/]/],
+		},
 		experimental: {
 			asyncContext: true,
 			tasks: true,
@@ -73,6 +76,15 @@ export default defineNuxtConfig({
 
 	runtimeConfig: {
 		privateRoute: ['/api/admin'],
+		emailCodeSecret: process.env.NUXT_EMAIL_CODE_SECRET || '',
+		smtp: {
+			host: process.env.NUXT_SMTP_HOST || '',
+			port: Number(process.env.NUXT_SMTP_PORT || 465),
+			secure: process.env.NUXT_SMTP_SECURE === 'true',
+			user: process.env.NUXT_SMTP_USER || '',
+			password: process.env.NUXT_SMTP_PASSWORD || '',
+			from: process.env.NUXT_SMTP_FROM || '',
+		},
 		public: {
 			appName: 'moelian',
 			umamiWebsiteId: '',

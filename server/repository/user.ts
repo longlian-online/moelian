@@ -10,6 +10,10 @@ export const findUserByID = async (id: User['id']) => {
 	});
 };
 
+export const findUserByEmail = async (email: string) => {
+	return prisma.user.findFirst({ where: { email, deleted_at: null }, select: { id: true } });
+};
+
 // 基于用户名查找用户
 export const findUserByUsername = async (username: string) => {
 	const user = await prisma.user.findFirst({
