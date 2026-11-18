@@ -1,5 +1,18 @@
 <template>
 	<div class="warpper">
+		<v-overlay
+			:model-value="enteringAdmin"
+			class="align-center justify-center"
+			persistent
+		>
+			<div
+				class="d-flex flex-column align-center ga-3 text-white"
+				role="status"
+			>
+				<v-progress-circular indeterminate />
+				正在进入管理端…
+			</div>
+		</v-overlay>
 		<v-sheet
 			class="mx-auto mt-8"
 			max-width="448"
@@ -90,6 +103,7 @@ const username = ref('');
 const password = ref('');
 const visible = ref(false);
 const pending = ref(false);
+const enteringAdmin = ref(false);
 
 async function login() {
 	if (!username.value || !password.value) {
@@ -101,12 +115,14 @@ async function login() {
 	}
 
 	pending.value = true;
-	const success = await authStore.login(username.value, password.value);
-	pending.value = false;
-
-	if (success) {
-		$tip(`登录成功！欢迎回来，${authStore.user?.nickname}`);
-		router.push('/admin');
+	try {
+		if (await authStore.login(username.value, password.value)) {
+			enteringAdmin.value = true;
+			await router.push('/admin');
+		}
+	} finally {
+		enteringAdmin.value = false;
+		pending.value = false;
 	}
 }
 
