@@ -36,6 +36,10 @@ pnpm build
 - Pull Request 请说明改动内容、验证方式，以及尚未执行的检查。
 - 不要在 Issue、Pull Request 或日志中粘贴密码、token、密钥或用户隐私数据。
 
+## 分支与发布
+
+从最新的 `main` 创建 `feat/<简短英文说明>_<MMDD>` 或 `fix/<简短英文说明>_<MMDD>` 分支，例如 `feat/add-admin-ercharts_0918`（9 月 18 日创建）。创建后将对应的 Linear Issue 转为「开发中」，再开始开发。改动在 `sit` 验收，并向 `main` 提交 PR。有对应 Linear Issue 时，建议在 PR 描述里附上链接或编号。测试服部署、迭代和生产发布步骤见 [开发说明](docs/开发说明.md#分支与环境)。
+
 ## 分支权限
 
 - `main` 只能通过 Pull Request 合并，不能直接 push；合并前必须通过 `Pull Request Validation / validate`。
