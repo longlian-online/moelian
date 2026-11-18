@@ -11,9 +11,21 @@ const day = z
 				value
 		);
 	}, '日期无效');
+export const AnalyticsSortKey = z.enum([
+	'title',
+	'type',
+	'detailViews',
+	'chapterViews',
+	'completionRate',
+	'shareClicks',
+]);
 export const AnalyticsQuery = z
 	.object({
 		start: day,
+		page: z.coerce.number().int().min(1).max(2147483647).optional(),
+		limit: z.coerce.number().int().min(1).max(50).optional(),
+		sort: AnalyticsSortKey.optional(),
+		order: z.enum(['asc', 'desc']).optional(),
 		end: day,
 		type: z.enum(['Manga', 'Novel']).optional(),
 	})
@@ -50,6 +62,7 @@ export type AnalyticsDashboard = {
 	overview: AnalyticsMetrics & { averageStayMs: number | null };
 	trend: AnalyticsDay[];
 	works: AnalyticsWork[];
+	worksTotal: number;
 };
 export type AnalyticsWorkDetail = {
 	work: AnalyticsWork;

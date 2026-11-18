@@ -48,10 +48,30 @@ function applyDates() {
 	validation.value = '';
 	range.value = { start: result.data.start, end: result.data.end };
 }
-const { data, pending, error, refresh } = await useApiFetch<AnalyticsDashboard>(
-	'/api/admin/analytics',
-	{ query },
+const page = ref(1);
+const limit = ref(10);
+const sortBy = ref<{ key: string; order?: boolean | 'asc' | 'desc' }[]>([
+	{ key: 'chapterViews', order: 'desc' },
+]);
+watch(
+	[query, sortBy, limit],
+	() => {
+		page.value = 1;
+	},
+	{ flush: 'sync' },
 );
+const dashboardQuery = computed(() => ({
+	...query.value,
+	page: page.value,
+	limit: limit.value,
+	sort: sortBy.value[0]?.key,
+	order: sortBy.value[0]?.order === 'asc' ? 'asc' : 'desc',
+}));
+const { data, pending, status, error, refresh } =
+	useApiFetch<AnalyticsDashboard>('/api/admin/analytics', {
+		query: dashboardQuery,
+		lazy: true,
+	});
 const dashboard = computed(() => data.value?.data);
 const selectedId = ref<number | null>(null);
 watch(type, () => {
@@ -65,7 +85,7 @@ const headers = [
 	{ title: '读完率', key: 'completionRate' },
 	{ title: '分享入口点击次数', key: 'shareClicks' },
 ];
-const sortBy = ref([{ key: 'chapterViews', order: 'desc' as const }]);
+
 const rate = (value: number | null) =>
 	value === null ? '—' : `${(value * 100).toFixed(1)}%`;
 const duration = (value: number | null) =>
@@ -167,7 +187,11 @@ const empty = computed(
 			}}</v-alert>
 		</v-card>
 		<v-progress-linear v-if="pending" indeterminate aria-label="正在加载看板" />
-		<p v-if="pending" class="py-10 text-center" role="status">
+		<p
+			v-if="(status === 'idle' || pending) && !dashboard"
+			class="py-10 text-center"
+			role="status"
+		>
 			正在加载数据看板…
 		</p>
 		<v-alert v-else-if="error || !dashboard" type="error" variant="tonal"
@@ -209,11 +233,15 @@ const empty = computed(
 				><v-card-subtitle
 					>点击作品查看趋势与章节统计；点击列标题排序。</v-card-subtitle
 				>
-				<v-data-table
+				<v-data-table-server
+					v-model:page="page"
+					v-model:items-per-page="limit"
+					:items-per-page-options="[10, 25, 50]"
+					:items-length="dashboard.worksTotal"
+					:loading="pending"
 					v-model:sort-by="sortBy"
 					:headers="headers"
 					:items="dashboard.works"
-					:items-per-page="10"
 					no-data-text="当前筛选下暂无作品"
 					items-per-page-text="每页作品数"
 				>
@@ -231,7 +259,7 @@ const empty = computed(
 					<template #item.completionRate="{ item }">{{
 						rate(item.completionRate)
 					}}</template>
-				</v-data-table>
+				</v-data-table-server>
 			</v-card>
 			<v-alert type="info" variant="text" class="mt-3 text-caption"
 				>访问按事件次数统计。读完率仅计算所选日期内开始且具有尝试 ID

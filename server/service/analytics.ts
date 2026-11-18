@@ -81,15 +81,32 @@ export async function getAnalyticsDashboard(
 		dao.analyticsStay(query),
 	]);
 	const rowsByWork = groupRows(rows, (row) => row.workId);
+	const ranked = works.map((work) => ({
+		id: work.id,
+		title: work.title,
+		type: work.content_type,
+		...totalMetrics(rowsByWork.get(work.id) ?? []),
+	}));
+	const sort = query.sort ?? 'chapterViews';
+	const direction = query.order === 'asc' ? 1 : -1;
+	const offset = ((query.page ?? 1) - 1) * (query.limit ?? 10);
+	ranked.sort((left, right) => {
+		const a = left[sort];
+		const b = right[sort];
+		if (a === b) return left.id - right.id;
+		if (a === null) return 1;
+		if (b === null) return -1;
+		const comparison =
+			typeof a === 'string' && typeof b === 'string'
+				? a.localeCompare(b, 'zh-CN')
+				: Number(a) - Number(b);
+		return comparison * direction || left.id - right.id;
+	});
 	return {
 		overview: { ...totalMetrics(rows), averageStayMs: averageStay(stays) },
 		trend: buildTrend(query, rows, stays),
-		works: works.map((work) => ({
-			id: work.id,
-			title: work.title,
-			type: work.content_type,
-			...totalMetrics(rowsByWork.get(work.id) ?? []),
-		})),
+		works: ranked.slice(offset, offset + (query.limit ?? 10)),
+		worksTotal: ranked.length,
 	};
 }
 export async function getAnalyticsWork(

@@ -300,3 +300,33 @@ test('访问次数达到一万后使用 k，最多一位小数', () => {
 		['0', '9999', '10k', '12.5k', '20k', '1000k'],
 	);
 });
+
+test('排行先按全量指标排序再分页，概览与每日趋势不受分页影响', async () => {
+	const filters = { start: '2026-11-12', end: '2026-11-18', limit: 1 };
+	const first = await getAnalyticsDashboard({
+		...filters,
+		sort: 'title',
+		order: 'asc',
+	});
+	const second = await getAnalyticsDashboard({
+		...filters,
+		page: 2,
+		sort: 'title',
+		order: 'asc',
+	});
+	const reversed = await getAnalyticsDashboard({
+		...filters,
+		sort: 'title',
+		order: 'desc',
+	});
+	expect(first.worksTotal).toBe(2);
+	expect(first.works).toHaveLength(1);
+	expect(second.works).toHaveLength(1);
+	expect(second.works[0].id).not.toBe(first.works[0].id);
+	expect(reversed.works).toEqual(second.works);
+	expect(second.overview).toEqual(first.overview);
+	expect(second.trend).toEqual(first.trend);
+	expect(AnalyticsQuery.safeParse({ ...filters, limit: 51 }).success).toBe(
+		false,
+	);
+});
