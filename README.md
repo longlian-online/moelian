@@ -76,6 +76,8 @@ pnpm dev
 
 ## 部署
 
+项目的 EdgeOne 测试服和 1Panel 生产发布流程见 [开发说明](docs/开发说明.md#分支与环境)。
+
 构建后启动 Nuxt 服务：
 
 ```bash
@@ -87,7 +89,7 @@ node .output/server/index.mjs
 
 部署时将 `NUXT_PUBLIC_SITE_URL` 设置为站点的正式 HTTPS 地址。可选的 `NUXT_PUBLIC_UMAMI_WEBSITE_ID` 留空时关闭 Umami 统计。
 
-旧版 COS 解压回调入口和 NATS 消息处理已移除，不再需要部署 NATS 或配置 COS 工作流回调。管理端继续通过浏览器处理文件、直传 COS 和上传批次确认完成内容入库；历史 COS 资源和阅读接口保持不变，详见 [管理端章节上传](docs/admin-upload.md)。
+旧版 COS 解压回调入口和 NATS 消息处理已移除，不再需要部署 NATS 或配置 COS 工作流回调。管理端继续通过浏览器处理文件、直传 COS 和上传批次确认完成内容入库；历史 COS 资源和阅读接口保持不变，详见 [管理端章节上传](docs/engineering/admin-upload.md)。
 
 ## SEO 与站点信息
 
