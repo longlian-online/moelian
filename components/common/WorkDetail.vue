@@ -279,6 +279,10 @@
 						/>
 						<div v-if="workDetail && !pending" class="detail-action-button">
 							<div class="read-action-content">
+								<v-btn :loading="favoriteLoading" :disabled="!reader || favoriteLoading || Boolean(favoriteError)" variant="tonal" :prepend-icon="favorited ? 'mdi-heart' : 'mdi-heart-outline'" @click="toggleFavorite">
+									{{ !reader ? '登录后收藏' : favorited ? '已收藏 · 取消收藏' : '收藏作品' }}
+								</v-btn>
+								<p v-if="favoriteError" role="alert">{{ favoriteError }} <v-btn variant="text" @click="retryFavorite">重试</v-btn></p>
 								<v-btn
 									class="start-read-btn"
 									:class="{ 'has-progress': continueProgress }"
@@ -287,7 +291,7 @@
 									:aria-describedby="readCopyrightId"
 								>
 									<div v-if="continueProgress" class="continue-read-content">
-										<span>继续阅读</span>
+										<span>继续阅读（本机）</span>
 										<span class="continue-read-progress">
 											<span class="continue-read-label">READ</span>
 											<span>{{ continueProgressLabel }}</span>
@@ -421,6 +425,8 @@ const { data, pending, status, error, refresh } = await useFetch<
 const workDetail = computed(() =>
 	data.value?.code === 0 ? data.value.data : undefined,
 );
+const { reader } = useReaderAuth();
+const { favorited, loading: favoriteLoading, error: favoriteError, toggle: toggleFavorite, retry: retryFavorite } = useReaderWorkActions(reader, computed(() => workDetail.value?.id));
 const group = computed(() =>
 	workDetail.value?.group?.trim(),
 );
@@ -451,8 +457,8 @@ if (import.meta.server && requestEvent) {
 
 onMounted(() => {
 	watch(
-		() => workDetail.value?.chapterList,
-		(chapters) => {
+		() => [workDetail.value?.chapterList, reader.value?.id] as const,
+		([chapters]) => {
 			continueProgress.value = chapters
 				? findLatestProgress(
 						props.contentType,

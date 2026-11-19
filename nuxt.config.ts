@@ -77,6 +77,17 @@ export default defineNuxtConfig({
 	runtimeConfig: {
 		privateRoute: ['/api/admin'],
 		emailCodeSecret: process.env.NUXT_EMAIL_CODE_SECRET || '',
+		redisUrl: process.env.NUXT_REDIS_URL || '',
+		readerPassword: {
+			windowSeconds: Number(process.env.NUXT_READER_PASSWORD_WINDOW_SECONDS || 900),
+			maxAttempts: Number(process.env.NUXT_READER_PASSWORD_MAX_ATTEMPTS || 5),
+			lockSeconds: Number(process.env.NUXT_READER_PASSWORD_LOCK_SECONDS || 900),
+		},
+		emailCode: {
+			codeTtlSeconds: Number(process.env.NUXT_EMAIL_CODE_TTL_SECONDS || 600),
+			cooldownSeconds: Number(process.env.NUXT_EMAIL_CODE_COOLDOWN_SECONDS || 60),
+			dailyLimit: Number(process.env.NUXT_EMAIL_CODE_DAILY_LIMIT || 10),
+		},
 		smtp: {
 			host: process.env.NUXT_SMTP_HOST || '',
 			port: Number(process.env.NUXT_SMTP_PORT || 465),
@@ -96,6 +107,7 @@ export default defineNuxtConfig({
 		},
 		storage: {
 			cos: {
+				readOnly: process.env.NUXT_STORAGE_COS_READ_ONLY === 'true',
 				secretId: process.env.NUXT_STORAGE_COS_SECRET_ID,
 				secretKey: process.env.NUXT_STORAGE_COS_SECRET_KEY,
 				bucket: process.env.NUXT_STORAGE_COS_BUCKET,

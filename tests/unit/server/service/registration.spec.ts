@@ -1,44 +1,51 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { Prisma } from '~/server/lib/prisma';
-import { REGISTER_ACCOUNT_TAKEN, REGISTER_CODE_INVALID } from '~/server/types/business_exception';
-
-const mocks = vi.hoisted(() => ({ createUserWithCode: vi.fn() }));
-vi.mock('~/server/repository/email-verification', () => ({ createUserWithCode: mocks.createUserWithCode }));
-vi.mock('~/server/service/resource', () => ({ getDefaultResourceURLByType: () => 'https://example.com/avatar' }));
-
-import { registerUser } from '~/server/service/registration';
-const input = { email: 'User@Example.com', username: 'Alice__', password: 'hello123!', code: '123456' };
-const secret = 'a'.repeat(32);
-
-beforeEach(() => vi.clearAllMocks());
-
-test('正确验证码创建用户，密码传给仓储前已哈希且返回值不泄露凭据', async () => {
-  mocks.createUserWithCode.mockImplementation(async (args) => {
-    const hash = createHmac('sha256', secret).update(`register:${input.email}:${input.code}`).digest('hex');
-    expect(args.verifyHash(hash)).toBe(true);
-    expect(args.verifyHash('0'.repeat(64))).toBe(false);
-    expect(args.passwordHash).not.toBe(input.password);
-    expect(args.email).toBe(input.email);
-    expect(args.username).toBe(input.username);
-    return { kind: 'created', user: { id: 1, nickname: input.username, role: 'Normal' } };
-  });
-  expect(await registerUser(input, secret, 'https://example.com')).toEqual({
-    id: 1, nickname: 'Alice__', role: 'Normal', avatar: 'https://example.com/avatar',
-  });
+const mocks = vi.hoisted(() => ({ consume: vi.fn(), create: vi.fn(), acquire: vi.fn(), finish: vi.fn(), issue: vi.fn(), rate: vi.fn() }));
+vi.mock('~/server/repository/email-verification', () => ({ consumeRegisterCode: mocks.consume }));
+vi.mock('~/server/repository/reader', () => ({ createReader: mocks.create }));
+vi.mock('~/server/service/registration-credential', () => ({ acquireRegistrationCredential: mocks.acquire, finishRegistrationCredential: mocks.finish, issueRegistrationCredential: mocks.issue, registrationCredentialTtl: 600 }));
+vi.mock('~/server/service/email-code-rate-limit', () => ({ consumeEmailCode: mocks.rate }));
+import { registerUser, verifyRegistrationEmail } from '~/server/service/registration';
+const input = { email: 'alice@example.com', username: '123', password: 'hello123!', credential: 'a'.repeat(64) };
+const config = { redisUrl: 'mock', cooldownSeconds: 60, codeTtlSeconds: 600, dailyLimit: 10 };
+beforeEach(() => {
+ vi.resetAllMocks(); mocks.acquire.mockResolvedValue('owner'); mocks.finish.mockResolvedValue(undefined);
+ mocks.create.mockResolvedValue({ id: 1, username: '123' }); mocks.consume.mockResolvedValue(true); mocks.issue.mockResolvedValue(input.credential);
 });
-
-test('验证码失效时拒绝注册', async () => {
-  mocks.createUserWithCode.mockResolvedValue({ kind: 'invalid' });
-  await expect(registerUser(input, secret, '')).rejects.toThrow(REGISTER_CODE_INVALID);
+test('验证码先经服务端验证消费，再签发凭证', async () => {
+ const secret = 's'.repeat(32);
+ mocks.consume.mockImplementation(async args => {
+  expect(args.verifyHash(createHmac('sha256', secret).update(`register:${input.email}:123456`).digest('hex'))).toBe(true);
+  expect(args.verifyHash('bad')).toBe(false); return true;
+ });
+ expect(await verifyRegistrationEmail({ email: input.email, code: '123456' }, secret, config)).toEqual({ credential: input.credential, expiresIn: 600 });
 });
-
-test('并发重名由数据库唯一约束兜底', async () => {
-  mocks.createUserWithCode.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('duplicate', { code: 'P2002', clientVersion: '6.19.0' }));
-  await expect(registerUser(input, secret, '')).rejects.toThrow(REGISTER_ACCOUNT_TAKEN);
+test('无效验证码不签发凭证', async () => {
+ mocks.consume.mockResolvedValue(false);
+ await expect(verifyRegistrationEmail({ email: input.email, code: '123456' }, 's'.repeat(32), config)).rejects.toThrow();
+ expect(mocks.issue).not.toHaveBeenCalled();
 });
-
-test('缺少验证码密钥时不查询数据库', async () => {
-  await expect(registerUser(input, '', '')).rejects.toThrow('尚未配置');
-  expect(mocks.createUserWithCode).not.toHaveBeenCalled();
+test('凭证成功注册后消费，密码哈希且响应无凭据', async () => {
+ expect(await registerUser(input, 'mock')).toEqual({ id: 1, username: '123', accountType: 'reader' });
+ expect(mocks.create.mock.calls[0][0].passwordHash).not.toBe(input.password);
+ expect(mocks.finish).toHaveBeenCalledWith(input.credential, 'owner', true, 'mock');
+});
+test('重用/过期/其他邮箱/并发锁失败均不得创建', async () => {
+ mocks.acquire.mockResolvedValue(null);
+ await expect(registerUser(input, 'mock')).rejects.toThrow(); expect(mocks.create).not.toHaveBeenCalled();
+});
+test('用户名冲突释放自己的锁，可用同一凭证重试', async () => {
+ mocks.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('duplicate', { code: 'P2002', clientVersion: '6' }));
+ await expect(registerUser(input, 'mock')).rejects.toThrow();
+ expect(mocks.finish).toHaveBeenCalledWith(input.credential, 'owner', false, 'mock');
+ await expect(registerUser(input, 'mock')).resolves.toMatchObject({ id: 1 });
+});
+test('PG成功而Redis清理失败仍返回已创建账号', async () => {
+ mocks.finish.mockRejectedValue(new Error('redis unavailable'));
+ await expect(registerUser(input, 'mock')).resolves.toMatchObject({ id: 1 });
+});
+test('旧验证码单步请求不能绕过凭证', async () => {
+ await expect(registerUser({ ...input, credential: undefined }, 'mock')).rejects.toThrow();
+ expect(mocks.acquire).not.toHaveBeenCalled(); expect(mocks.create).not.toHaveBeenCalled();
 });

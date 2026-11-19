@@ -1,11 +1,22 @@
 import { z } from 'zod';
-import { UsernameSchema } from '#shared/dto/user';
+export const ReaderUsernameSchema = z.string().regex(/^[A-Za-z0-9_]{3,12}$/, '用户名需为3–12位字母、数字或下划线，区分大小写');
 import { SendRegisterCodeReq } from './email-code';
+
+export const VerifyRegisterEmailReq = z.object({
+  email: SendRegisterCodeReq.shape.email,
+  code: z.string().regex(/^\d{6}$/, '请输入6位验证码'),
+});
+export type VerifyRegisterEmailReq = z.infer<typeof VerifyRegisterEmailReq>;
+export const RegisterCredentialRes = z.object({
+  credential: z.string().regex(/^[a-f0-9]{64}$/),
+  expiresIn: z.number().int().positive(),
+});
+export type RegisterCredentialRes = z.infer<typeof RegisterCredentialRes>;
 
 export const RegisterReq = z.object({
   email: SendRegisterCodeReq.shape.email,
-  code: z.string().regex(/^\d{6}$/, '请输入6位验证码'),
-  username: UsernameSchema,
+  credential: RegisterCredentialRes.shape.credential,
+  username: ReaderUsernameSchema,
   password: z.string()
     .min(8, '密码至少需要8个字符')
     .max(64, '密码不能超过64个字符')

@@ -22,7 +22,7 @@ beforeAll(async () => {
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
 	vi.clearAllMocks();
-	mocks.getUserSession.mockResolvedValue({ user: { id: 7 } });
+	mocks.getUserSession.mockResolvedValue({ user: { id: 7, accountType: 'admin' } });
 	mocks.findFirst.mockResolvedValue({ id: 7 });
 });
 
@@ -45,6 +45,12 @@ test('普通用户或失效管理员不能进入后台', async () => {
 		where: { id: 7, role: 'SuperAdmin', status: 'Enable', deleted_at: null },
 		select: { id: true },
 	});
+});
+
+test.each(['reader', undefined])('拒绝 %s 会话，即使 ID 与管理员相同', async (accountType) => {
+	mocks.getUserSession.mockResolvedValue({ user: { id: 7, accountType } });
+	await expect(handler(event('/api/admin/work'))).rejects.toMatchObject({ statusCode: 403 });
+	expect(mocks.findFirst).not.toHaveBeenCalled();
 });
 
 test('有效管理员可以访问后台', async () => {

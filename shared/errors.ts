@@ -20,6 +20,10 @@ export const ErrorMap = {
 		code: 40003,
 		message: '用户已被禁用',
 	},
+	COS_READ_ONLY: {
+		code: 50005,
+		message: 'COS 只读保护已启用，禁止上传、复制和删除',
+	},
 	SYSTEM_ERROR: {
 		code: 50000,
 		message: '系统内部异常',
@@ -75,6 +79,38 @@ export const ErrorMap = {
 	REGISTER_ACCOUNT_TAKEN: {
 		code: 40015,
 		message: '邮箱或用户名已被占用',
+	},
+	REGISTER_EMAIL_TAKEN: {
+		code: 40016,
+		message: '该邮箱已注册，请直接登录',
+	},
+	LOGIN_EMAIL_NOT_REGISTERED: {
+		code: 40017,
+		message: '该邮箱尚未注册，请先注册账号',
+	},
+	READER_PASSWORD_RATE_LIMITED: {
+		code: 40019,
+		message: '密码登录尝试过多，请稍后重试，或使用邮箱验证码登录。',
+	},
+	LOGIN_SERVICE_UNAVAILABLE: {
+		code: 50001,
+		message: '登录服务暂时不可用，请稍后重试',
+	},
+	EMAIL_SERVER_TIMEOUT: {
+		code: 50002,
+		message: '连接邮件服务器超时，请稍后重试',
+	},
+	EMAIL_SEND_FAILED: {
+		code: 50003,
+		message: '验证码发送失败，请稍后重试',
+	},
+	EMAIL_CODE_SAVE_FAILED: {
+		code: 50004,
+		message: '验证码保存失败，请稍后重试',
+	},
+	READER_ACCOUNT_UNAVAILABLE: {
+		code: 40018,
+		message: '该账号不可用，暂时无法登录',
 	},
 } as const satisfies Record<string, BusinessErrorDefinition>;
 

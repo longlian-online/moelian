@@ -1,31 +1,37 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  findUserByEmail: vi.fn(), reserveRegisterCode: vi.fn(), completeRegisterCode: vi.fn(),
-  releaseRegisterCode: vi.fn(), verify: vi.fn(), sendMail: vi.fn(), warn: vi.fn(),
+  findReaderByEmail: vi.fn(), findReaderLoginStatusByEmail: vi.fn(), completeRegisterCode: vi.fn(),
+  reserveEmailCode: vi.fn(), commitEmailCode: vi.fn(), releaseEmailCode: vi.fn(), verify: vi.fn(), sendMail: vi.fn(), warn: vi.fn(),
 }));
 vi.mock('~/server/lib/winston', () => ({ default: { warn: mocks.warn } }));
-vi.mock('~/server/repository/user', () => ({ findUserByEmail: mocks.findUserByEmail }));
-vi.mock('~/server/repository/email-verification', () => ({
-  reserveRegisterCode: mocks.reserveRegisterCode,
-  completeRegisterCode: mocks.completeRegisterCode,
-  releaseRegisterCode: mocks.releaseRegisterCode,
+vi.mock('~/server/repository/reader', () => ({ findReaderByEmail: mocks.findReaderByEmail, findReaderLoginStatusByEmail: mocks.findReaderLoginStatusByEmail }));
+vi.mock('~/server/repository/email-verification', () => ({ completeRegisterCode: mocks.completeRegisterCode }));
+vi.mock('~/server/service/email-code-rate-limit', () => ({
+  reserveEmailCode: mocks.reserveEmailCode,
+  commitEmailCode: mocks.commitEmailCode,
+  releaseEmailCode: mocks.releaseEmailCode,
 }));
 vi.mock('nodemailer', () => ({ default: { createTransport: () => ({ verify: mocks.verify, sendMail: mocks.sendMail }) } }));
 
-import { sendRegisterCode, type EmailConfig } from '~/server/service/email-verification';
+import { sendRegisterCode, sendLoginCode, type EmailConfig } from '~/server/service/email-verification';
+import { BusinessException } from '~/server/types/business_exception';
+import { ErrorMap } from '~/shared/errors';
 
 const config: EmailConfig = {
   smtp: { host: 'smtp.example.com', port: 465, secure: true, user: 'sender@example.com', password: 'test-only', from: 'sender@example.com' },
   emailCodeSecret: 'a'.repeat(32),
+  rateLimit: { redisUrl: 'redis://test', cooldownSeconds: 60, codeTtlSeconds: 600, dailyLimit: 10 },
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.findUserByEmail.mockResolvedValue(null);
-  mocks.reserveRegisterCode.mockResolvedValue(true);
+  mocks.findReaderByEmail.mockResolvedValue(null);
+  mocks.findReaderLoginStatusByEmail.mockResolvedValue({ id: 1, status: 'Enable', deleted_at: null });
+  mocks.reserveEmailCode.mockResolvedValue('reserved');
   mocks.completeRegisterCode.mockResolvedValue(true);
-  mocks.releaseRegisterCode.mockResolvedValue(undefined);
+  mocks.commitEmailCode.mockResolvedValue(undefined);
+  mocks.releaseEmailCode.mockResolvedValue(undefined);
   mocks.verify.mockResolvedValue(true);
   mocks.sendMail.mockResolvedValue({});
 });
@@ -33,67 +39,134 @@ beforeEach(() => {
 test('成功发送时写入验证码哈希，不存明文', async () => {
   await sendRegisterCode('User@Example.com', config);
   expect(mocks.verify).toHaveBeenCalledOnce();
-  expect(mocks.sendMail).toHaveBeenCalledOnce();
   const mail = mocks.sendMail.mock.calls[0][0];
-  expect(mail.to).toBe('User@Example.com');
   const code = mail.text.match(/\d{6}/)?.[0];
   expect(code).toMatch(/^\d{6}$/);
-  expect(mocks.completeRegisterCode).toHaveBeenCalledWith('User@Example.com', expect.any(String), expect.stringMatching(/^[a-f\d]{64}$/), expect.any(Date));
+  expect(mail.from).toEqual({ name: 'moelian', address: config.smtp.from });
+  expect(mail.html).toContain('https://loc-1308050490.cos.ap-guangzhou.myqcloud.com/Public/moelian-logo.png');
+  expect(mail.html).toContain('https://loc-1308050490.cos.ap-guangzhou.myqcloud.com/Public/novel-share-yuri-hands.webp');
+  expect(mail.html).toContain('bgcolor="#fffaf1"');
+  expect(mail.html).not.toMatch(/cid:|data:|q-sign-|background:#ffffff|border-radius/);
+  expect(mail).not.toHaveProperty('attachments');
+  expect(mail.html).toContain(code);
+  expect(mail.html).not.toContain(config.smtp.from);
+  expect(mocks.completeRegisterCode).toHaveBeenCalledWith('User@Example.com', expect.any(String), expect.stringMatching(/^[a-f\d]{64}$/), expect.any(Date), 'register', 600);
   expect(mocks.completeRegisterCode.mock.calls[0][2]).not.toContain(code);
-  expect(mocks.releaseRegisterCode).not.toHaveBeenCalled();
+  expect(mocks.commitEmailCode).toHaveBeenCalledWith('register', 'User@Example.com', expect.any(String), config.rateLimit);
 });
 
-test('已注册邮箱不发送，不创建占位', async () => {
-  mocks.findUserByEmail.mockResolvedValue({ id: 1 });
-  await sendRegisterCode('User@Example.com', config);
-  expect(mocks.reserveRegisterCode).not.toHaveBeenCalled();
+test('邮件有效期文案使用配置，不写死十分钟', async () => {
+  await sendRegisterCode('User@Example.com', {
+    ...config, rateLimit: { ...config.rateLimit, codeTtlSeconds: 90 },
+  });
+  const mail = mocks.sendMail.mock.calls[0][0];
+  expect(mail.text).toContain('90 秒');
+  expect(mail.html).toContain('90 秒');
+});
+
+test('已注册邮箱抛出专用业务错误，不预留 Redis、不调用 SMTP', async () => {
+  mocks.findReaderByEmail.mockResolvedValue({ id: 1 });
+  const result = sendRegisterCode('User@Example.com', config);
+  await expect(result).rejects.toBeInstanceOf(BusinessException);
+  await expect(result).rejects.toMatchObject(ErrorMap.REGISTER_EMAIL_TAKEN);
+  expect(mocks.findReaderByEmail).toHaveBeenCalledWith('User@Example.com');
+  expect(mocks.reserveEmailCode).not.toHaveBeenCalled();
+  expect(mocks.commitEmailCode).not.toHaveBeenCalled();
+  expect(mocks.releaseEmailCode).not.toHaveBeenCalled();
+  expect(mocks.verify).not.toHaveBeenCalled();
   expect(mocks.sendMail).not.toHaveBeenCalled();
+  expect(mocks.completeRegisterCode).not.toHaveBeenCalled();
+  expect(mocks.warn).not.toHaveBeenCalled();
 });
 
-test('重发间隔和日限额由数据库拒绝占位', async () => {
-  mocks.reserveRegisterCode.mockResolvedValue(false);
+test('Redis 限制重复发送', async () => {
+  mocks.reserveEmailCode.mockResolvedValue('cooldown');
   await expect(sendRegisterCode('User@Example.com', config)).rejects.toThrow('验证码发送过于频繁');
   expect(mocks.sendMail).not.toHaveBeenCalled();
 });
 
-test('SMTP 验证失败时不发送邮件，只记录白名单错误码', async () => {
-  const error = Object.assign(new Error('SMTP credential secret and recipient'), { code: 'EAUTH' });
-  mocks.verify.mockRejectedValue(error);
+test('SMTP 验证失败时释放 Redis 预留，不发送邮件', async () => {
+  mocks.verify.mockRejectedValue(Object.assign(new Error('SMTP credential secret'), { code: 'EAUTH' }));
   await expect(sendRegisterCode('User@Example.com', config)).rejects.toThrow('验证码发送失败');
-  expect(mocks.sendMail).not.toHaveBeenCalled();
-  expect(mocks.releaseRegisterCode).toHaveBeenCalledWith('User@Example.com', expect.any(String));
-  expect(mocks.completeRegisterCode).not.toHaveBeenCalled();
-  expect(mocks.warn).toHaveBeenCalledWith('注册验证码发送流程失败', { stage: 'verify', code: 'EAUTH' });
+  expect(mocks.releaseEmailCode).toHaveBeenCalledWith('register', 'User@Example.com', expect.any(String), config.rateLimit);
+  expect(mocks.warn).toHaveBeenCalledWith('邮箱验证码发送流程失败', { purpose: 'register', stage: 'verify', code: 'EAUTH' });
   expect(JSON.stringify(mocks.warn.mock.calls)).not.toContain('credential secret');
-  expect(JSON.stringify(mocks.warn.mock.calls)).not.toContain('User@Example.com');
 });
 
-test('SMTP 验证通过但发送失败时记录 send 阶段并释放占位', async () => {
+test('SMTP 发送失败时释放 Redis 预留', async () => {
   mocks.sendMail.mockRejectedValue(Object.assign(new Error('private SMTP message'), { code: 'ETIMEDOUT' }));
-  await expect(sendRegisterCode('User@Example.com', config)).rejects.toThrow('验证码发送失败');
-  expect(mocks.verify).toHaveBeenCalledOnce();
-  expect(mocks.sendMail).toHaveBeenCalledOnce();
-  expect(mocks.releaseRegisterCode).toHaveBeenCalledWith('User@Example.com', expect.any(String));
-  expect(mocks.completeRegisterCode).not.toHaveBeenCalled();
-  expect(mocks.warn).toHaveBeenCalledWith('注册验证码发送流程失败', { stage: 'send', code: 'ETIMEDOUT' });
-  expect(JSON.stringify(mocks.warn.mock.calls)).not.toContain('private SMTP message');
+  await expect(sendRegisterCode('User@Example.com', config)).rejects.toMatchObject(ErrorMap.EMAIL_SERVER_TIMEOUT);
+  expect(mocks.releaseEmailCode).toHaveBeenCalledOnce();
+  expect(mocks.warn).toHaveBeenCalledWith('邮箱验证码发送流程失败', { purpose: 'register', stage: 'send', code: 'ETIMEDOUT' });
 });
 
 test('未知 SMTP 错误码不原样记录', async () => {
   mocks.sendMail.mockRejectedValue(Object.assign(new Error('private'), { code: 'SECRET_VALUE' }));
   await expect(sendRegisterCode('User@Example.com', config)).rejects.toThrow('验证码发送失败');
-  expect(mocks.warn).toHaveBeenCalledWith('注册验证码发送流程失败', { stage: 'send', code: 'UNKNOWN' });
+  expect(mocks.warn).toHaveBeenCalledWith('邮箱验证码发送流程失败', { purpose: 'register', stage: 'send', code: 'UNKNOWN' });
   expect(JSON.stringify(mocks.warn.mock.calls)).not.toContain('SECRET_VALUE');
 });
 
 test('SMTP 未配置时拒绝发送', async () => {
-  await expect(sendRegisterCode('User@Example.com', { ...config, emailCodeSecret: '' })).rejects.toThrow('尚未配置');
-  expect(mocks.reserveRegisterCode).not.toHaveBeenCalled();
+  await expect(sendRegisterCode('User@Example.com', { ...config, emailCodeSecret: '' })).rejects.toMatchObject(ErrorMap.LOGIN_SERVICE_UNAVAILABLE);
+  expect(mocks.reserveEmailCode).not.toHaveBeenCalled();
 });
 
-test('发送成功但占位过期或已被替换时不能声称成功', async () => {
+test('登录码只发往已启用的账号', async () => {
+  await sendLoginCode('User@Example.com', config);
+  expect(mocks.findReaderLoginStatusByEmail).toHaveBeenCalledWith('User@Example.com');
+  expect(mocks.reserveEmailCode).toHaveBeenCalledWith('login', 'User@Example.com', expect.any(String), config.rateLimit);
+  expect(mocks.sendMail.mock.calls[0][0].subject).toBe('moelian 登录验证码');
+});
+
+test.each([
+  ['未注册', null, ErrorMap.LOGIN_EMAIL_NOT_REGISTERED],
+  ['停用', { id: 1, status: 'Disable', deleted_at: null }, ErrorMap.READER_ACCOUNT_UNAVAILABLE],
+  ['软删除', { id: 1, status: 'Enable', deleted_at: new Date() }, ErrorMap.READER_ACCOUNT_UNAVAILABLE],
+])('%s 的账号明确报错且不发送登录码', async (_name, reader, error) => {
+  mocks.findReaderLoginStatusByEmail.mockResolvedValue(reader);
+  await expect(sendLoginCode('User@Example.com', config)).rejects.toMatchObject(error);
+  expect(mocks.reserveEmailCode).not.toHaveBeenCalled();
+  expect(mocks.verify).not.toHaveBeenCalled();
+  expect(mocks.sendMail).not.toHaveBeenCalled();
+  expect(mocks.completeRegisterCode).not.toHaveBeenCalled();
+  expect(mocks.commitEmailCode).not.toHaveBeenCalled();
+});
+
+test('Redis 允许覆盖仍在有效期内的旧验证码', async () => {
+  mocks.reserveEmailCode.mockResolvedValue('reserved');
+  await sendRegisterCode('User@Example.com', config);
+  expect(mocks.sendMail).toHaveBeenCalledOnce();
+  expect(mocks.commitEmailCode).toHaveBeenCalledOnce();
+});
+
+test.each(['verify', 'sendMail'] as const)('%s 超时返回业务错误，不泄露凭据', async (method) => {
+  mocks[method].mockRejectedValue(Object.assign(new Error('SECRET'), { code: 'ETIMEDOUT' }));
+  await expect(sendLoginCode('User@Example.com', config)).rejects.toMatchObject(ErrorMap.EMAIL_SERVER_TIMEOUT);
+  expect(JSON.stringify(mocks.warn.mock.calls)).not.toContain('SECRET');
+});
+
+test.each(['reserveEmailCode', 'commitEmailCode', 'releaseEmailCode'] as const)('%s Redis 故障返回服务不可用', async (method) => {
+  mocks[method].mockRejectedValue(new Error('redis://SECRET'));
+  if (method === 'releaseEmailCode') mocks.verify.mockRejectedValue(new Error('SMTP SECRET'));
+  await expect(sendRegisterCode('User@Example.com', config)).rejects.toMatchObject(ErrorMap.LOGIN_SERVICE_UNAVAILABLE);
+  expect(JSON.stringify(mocks.warn.mock.calls)).not.toContain('SECRET');
+});
+
+test('数据库查询故障不归类 SMTP、不发送邮件', async () => {
+  mocks.findReaderByEmail.mockRejectedValue(new Error('DB SECRET'));
+  await expect(sendRegisterCode('User@Example.com', config)).rejects.toMatchObject(ErrorMap.LOGIN_SERVICE_UNAVAILABLE);
+  expect(mocks.verify).not.toHaveBeenCalled();
+});
+
+test('数据库保存异常即使带 ETIMEDOUT 也不是 SMTP 超时', async () => {
+  mocks.completeRegisterCode.mockRejectedValue(Object.assign(new Error('DB SECRET'), { code: 'ETIMEDOUT' }));
+  await expect(sendRegisterCode('User@Example.com', config)).rejects.toMatchObject(ErrorMap.EMAIL_CODE_SAVE_FAILED);
+});
+
+test('验证码写入失败时释放 Redis 预留', async () => {
   mocks.completeRegisterCode.mockResolvedValue(false);
-  await expect(sendRegisterCode('User@Example.com', config)).rejects.toThrow('验证码发送失败');
-  expect(mocks.releaseRegisterCode).toHaveBeenCalledOnce();
-  expect(mocks.warn).toHaveBeenCalledWith('注册验证码发送流程失败', { stage: 'save', code: 'SAVE_FAILED' });
+  await expect(sendRegisterCode('User@Example.com', config)).rejects.toMatchObject(ErrorMap.EMAIL_CODE_SAVE_FAILED);
+  expect(mocks.releaseEmailCode).toHaveBeenCalledOnce();
+  expect(mocks.warn).toHaveBeenCalledWith('邮箱验证码发送流程失败', { purpose: 'register', stage: 'save', code: 'SAVE_FAILED' });
 });

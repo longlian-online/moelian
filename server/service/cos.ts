@@ -1,11 +1,18 @@
 import { useCOS } from '~/server/lib/cos';
 import type COS from 'cos-nodejs-sdk-v5';
 import logger from '~/server/lib/winston';
+import { COS_READ_ONLY } from '~/server/types/business_exception';
+
+// Only guard write entry points: client initialization and reads remain available.
+const assertWritable = () => {
+	if (useRuntimeConfig().storage.cos.readOnly) throw new COS_READ_ONLY();
+};
 
 export type GetPresignedUploadUrlInput = {
 	key: string;
 };
 export const getPresignedUploadUrl = (params: GetPresignedUploadUrlInput) => {
+	assertWritable();
 	const cosConfig = useRuntimeConfig().storage.cos;
 	return useCOS().getObjectUrl(
 		{
@@ -126,6 +133,7 @@ export const readTextObject = async (key: string) => {
 };
 
 export const deleteObjectByKey = async (key: string) => {
+	assertWritable();
 	const config = useRuntimeConfig().storage.cos;
 	if (
 		key.startsWith('ExtractManga/') ||
@@ -160,6 +168,7 @@ export const promoteDirectoryObjects = async (
 	files: Array<{ name: string; size: number }>,
 	onProgress: () => Promise<void> = async () => {},
 ) => {
+	assertWritable();
 	const config = useRuntimeConfig().storage.cos;
 	let index = 0;
 	let failed = false;

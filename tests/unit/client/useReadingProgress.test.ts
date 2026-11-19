@@ -1,11 +1,30 @@
 // @vitest-environment happy-dom
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+const account = vi.hoisted(() => ({ value: null as { id: number } | null }));
+vi.mock('#app', () => ({ useState: () => account }));
+vi.mock('#app/composables/state', () => ({ useState: () => account }));
 import { useReadingProgress } from '~/composables/useReadingProgress';
 
 describe('useReadingProgress', () => {
 	beforeEach(() => {
 		localStorage.clear();
+		account.value = null;
+		vi.stubGlobal('useState', () => account);
+	});
+
+	it('读者切换不误读游客或其他账号的本机进度', () => {
+		const progress = useReadingProgress();
+		progress.saveMangaProgress({ chapterId: 12, chapterNo: 1, pageIndex: 2, totalPages: 20 });
+		account.value = { id: 7 };
+		expect(progress.getProgress('manga', 12)).toBeNull();
+		progress.saveMangaProgress({ chapterId: 12, chapterNo: 1, pageIndex: 9, totalPages: 20 });
+		account.value = { id: 8 };
+		expect(progress.getProgress('manga', 12)).toBeNull();
+		account.value = { id: 7 };
+		expect(progress.getProgress('manga', 12)?.position).toMatchObject({ pageIndex: 9 });
+		account.value = null;
+		expect(progress.getProgress('manga', 12)?.position).toMatchObject({ pageIndex: 2 });
 	});
 
 	it('保存并恢复漫画物理页码', () => {

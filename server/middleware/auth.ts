@@ -13,6 +13,10 @@ export default defineEventHandler(async (event) => {
 		throw createError({ statusCode: 401, message: '请先登录' });
 	}
 
+	if (session.user.accountType !== 'admin') {
+		throw createError({ statusCode: 403, message: '无权访问后台' });
+	}
+
 	// 每次请求核对当前账号，避免降权、停用或软删除后仍凭旧 Cookie 访问后台。
 	const admin = await useDB().user.findFirst({
 		where: {

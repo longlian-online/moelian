@@ -4,6 +4,15 @@ import { sendRegisterCode } from '~/server/service/email-verification';
 export default defineWrappedResponseHandler(async (event) => {
   const { email } = SendRegisterCodeReq.parse(await readBody(event));
   const config = useRuntimeConfig(event);
-  await sendRegisterCode(email, { smtp: config.smtp, emailCodeSecret: config.emailCodeSecret });
-  return { message: '如果该邮箱可以注册，验证码将发送至该邮箱' };
+  await sendRegisterCode(email, {
+    smtp: config.smtp,
+    emailCodeSecret: config.emailCodeSecret,
+    rateLimit: {
+      redisUrl: config.redisUrl,
+      codeTtlSeconds: config.emailCode.codeTtlSeconds,
+      cooldownSeconds: config.emailCode.cooldownSeconds,
+      dailyLimit: config.emailCode.dailyLimit,
+    },
+  });
+  return { message: '验证码已发送，请检查邮箱' };
 });

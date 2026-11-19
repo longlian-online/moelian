@@ -13,7 +13,7 @@ export default defineWrappedResponseHandler(
 			cosBaseUrl: baseUrl,
 		});
 
-		await setUserSession(event, {
+		await replaceUserSession(event, {
 			user: sessionInfo
 		})
 

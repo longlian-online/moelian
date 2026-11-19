@@ -92,6 +92,9 @@ importers:
       eslint:
         specifier: ^9.31.0
         version: 9.39.1(jiti@2.6.1)
+      ioredis:
+        specifier: ^5.8.2
+        version: 5.8.2
       mammoth:
         specifier: ^1.11.0
         version: 1.11.0

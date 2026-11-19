@@ -35,6 +35,49 @@ model User {
   @@index([username])
 }
 
+model Reader {
+  id         Int       @id @default(autoincrement())
+  email      String    @unique
+  username   String    @unique
+  password   String
+  status     Status    @default(Enable)
+  created_at DateTime  @default(now())
+  updated_at DateTime? @updatedAt
+  deleted_at DateTime?
+  last_login DateTime?
+  History    ReaderHistory[]
+  Favorites  ReaderFavorite[]
+}
+
+model ReaderHistory {
+  id             Int       @id @default(autoincrement())
+  reader_id      Int
+  work_id        Int
+  chapter_id     Int?
+  position       Json?
+  last_viewed_at DateTime  @default(now())
+  last_read_at   DateTime?
+
+  Reader         Reader    @relation(fields: [reader_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  Work           Work      @relation(fields: [work_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  Chapter        Chapter?  @relation(fields: [chapter_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@unique([reader_id, work_id])
+  @@index([reader_id, last_viewed_at, id])
+}
+
+model ReaderFavorite {
+  id         Int      @id @default(autoincrement())
+  reader_id  Int
+  work_id    Int
+  created_at DateTime @default(now())
+  Reader     Reader   @relation(fields: [reader_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  Work       Work     @relation(fields: [work_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([reader_id, work_id])
+  @@index([reader_id, created_at, id])
+}
+
 model EmailVerificationCode {
   id              Int       @id @default(autoincrement())
   email           String
@@ -80,6 +123,8 @@ model Work {
   Cover         Resource?    @relation(fields: [cover_id], references: [id])
   cover_id      Int?         @unique
   workTags      WorkTags[]
+  ReaderHistory ReaderHistory[]
+  ReaderFavorite ReaderFavorite[]
 }
 
 enum SerialStatus {
@@ -152,6 +197,7 @@ model Chapter {
   deleted_at   DateTime?
   content_id   Int?        @unique
   Content      Resource?   @relation("content", fields: [content_id], references: [id], map: "content_pk")
+  ReaderHistory ReaderHistory[]
 }
 
 enum ResourceType {

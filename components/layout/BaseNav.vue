@@ -7,9 +7,11 @@ const store = useWebWorkStore();
 const { isMobile } = useDevice();
 const compact = ref(isMobile);
 const searchOpen = ref(false);
+const accountActive = ref(false);
+const navActive = computed(() => searchOpen.value || accountActive.value);
 const headerVisible = useScrollReveal(true, {
 	showAtTop: () => barHeight.value,
-	alwaysVisible: searchOpen,
+	alwaysVisible: navActive,
 	clampToDocument: true,
 	animationFrame: true,
 });
@@ -18,9 +20,24 @@ const searchId = `nav-search-${useId()}`;
 const toggleDrawer = inject<() => void>('toggle-drawer-fn', () => {});
 const currentInputKey = ref(String(route.query.key ?? ''));
 const links = [
-	{ to: '/manga', label: '漫画' },
-	{ to: '/novel', label: '小说' },
-	{ to: '/classify', label: '分类' },
+	{
+		to: '/manga',
+		label: '漫画',
+		icon: 'mdi-book-open-page-variant-outline',
+		tone: 'manga',
+	},
+	{
+		to: '/novel',
+		label: '小说',
+		icon: 'mdi-book-heart-outline',
+		tone: 'novel',
+	},
+	{
+		to: '/classify',
+		label: '分类',
+		icon: 'mdi-tag-heart-outline',
+		tone: 'category',
+	},
 ];
 const isActive = (path: string) =>
 	route.path === path || route.path.startsWith(`${path}/`);
@@ -82,8 +99,8 @@ const handleClearSearch = () => {
 		class="journal-bar"
 		color="#fffaf1"
 		:height="barHeight"
-		:class="{ 'journal-bar--hidden': !headerVisible && !searchOpen }"
-		:inert="!headerVisible && !searchOpen"
+		:class="{ 'journal-bar--hidden': !headerVisible && !navActive }"
+		:inert="!headerVisible && !navActive"
 		:elevation="0"
 	>
 		<div class="journal-header" :class="{ 'journal-header--compact': compact }">
@@ -103,9 +120,29 @@ const handleClearSearch = () => {
 						:key="link.to"
 						:to="link.to"
 						class="journal-tab"
-						:class="{ 'journal-tab--active': isActive(link.to) }"
+						:class="[
+							`journal-tab--${link.tone}`,
+							{ 'journal-tab--active': isActive(link.to) },
+						]"
 						:aria-current="isActive(link.to) ? 'page' : undefined"
-						>{{ link.label }}</NuxtLink
+						><span class="journal-tab__content">
+							<v-chip class="journal-tab__chip" variant="tonal" size="small">
+								<v-icon
+									class="journal-tab__icon"
+									:icon="link.icon"
+									size="16"
+									aria-hidden="true"
+								/>
+								{{ link.label }}
+							</v-chip>
+							<v-icon
+								v-if="isActive(link.to)"
+								class="journal-tab__charm"
+								icon="mdi-star-four-points"
+								size="13"
+								aria-hidden="true"
+							/>
+						</span></NuxtLink
 					>
 				</nav>
 				<v-btn
@@ -148,6 +185,7 @@ const handleClearSearch = () => {
 						>
 					</v-text-field>
 				</form>
+				<ReaderAuthDialog @active-change="accountActive = $event" />
 			</div>
 			<form
 				v-if="compact && searchOpen"
@@ -236,31 +274,123 @@ const handleClearSearch = () => {
 	color: #88705e;
 	font-size: 14px;
 	text-decoration: none;
-	transition:
-		background-color 150ms,
-		color 150ms;
+	transition: color 150ms ease;
 }
 .journal-tab:hover {
-	background: #f5ece1;
-	color: #654a3a;
+	background: transparent;
+	color: inherit;
 }
 .journal-tab--active {
-	background: #f5e7e2;
-	color: #996866;
-}
-.journal-tab--active::after {
-	content: '';
-	position: absolute;
-	bottom: 3px;
-	left: calc(50% - 10px);
-	width: 20px;
-	height: 2px;
-	border-radius: 2px;
-	background: #c68d85;
+	background: transparent;
+	color: inherit;
+	font-weight: 600;
 }
 .journal-tab:focus-visible {
 	outline: 2px solid #b78079;
 	outline-offset: 3px;
+}
+.journal-tab__content {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+}
+.journal-tab__chip {
+	height: 34px;
+	padding-inline: 11px;
+	border: 1px solid var(--tab-edge);
+	border-radius: 14px 17px 14px 7px;
+	background: var(--tab-paper);
+	box-shadow: 0 2px 0 rgb(168 117 117 / 9%);
+	color: var(--tab-ink);
+	font-size: 13px;
+	font-weight: 600;
+	transition:
+		transform 160ms ease,
+		background 160ms ease,
+		border-color 160ms ease,
+		box-shadow 160ms ease;
+}
+.journal-tab--home {
+	--tab-paper: #fff6ee;
+	--tab-edge: #ecd7c9;
+	--tab-ink: #906b61;
+	--tab-hover: #fff0e7;
+	--tab-accent: #c9857f;
+	--tab-selected: #f7e4de;
+}
+.journal-tab--manga {
+	--tab-paper: #fff4f2;
+	--tab-edge: #efd5d3;
+	--tab-ink: #96666b;
+	--tab-hover: #ffedeb;
+	--tab-accent: #cf7f88;
+	--tab-selected: #f7dfdf;
+}
+.journal-tab--novel {
+	--tab-paper: #f8f4fb;
+	--tab-edge: #e2d9ed;
+	--tab-ink: #776989;
+	--tab-hover: #f1eafa;
+	--tab-accent: #9682ae;
+	--tab-selected: #ece4f5;
+}
+.journal-tab--category {
+	--tab-paper: #fbf6e9;
+	--tab-edge: #e9ddc1;
+	--tab-ink: #83704f;
+	--tab-hover: #f7efd9;
+	--tab-accent: #ad9361;
+	--tab-selected: #f2e8cc;
+}
+.journal-tab__chip :deep(.v-chip__content) {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+.journal-tab__icon {
+	color: var(--tab-accent);
+	transform: rotate(-9deg);
+	transition: transform 160ms ease;
+}
+.journal-tab__charm {
+	position: absolute;
+	top: -7px;
+	right: -5px;
+	z-index: 1;
+	color: var(--tab-accent);
+	filter: drop-shadow(0 1px 0 #fffaf1);
+	transform: rotate(8deg);
+	animation: journal-charm-float 2200ms ease-in-out infinite;
+}
+.journal-tab:hover .journal-tab__chip {
+	transform: translateY(-1px) rotate(-1deg);
+	border-color: var(--tab-accent);
+	background: var(--tab-hover);
+	box-shadow: 0 3px 0 rgb(168 117 117 / 12%);
+}
+.journal-tab:hover .journal-tab__icon {
+	transform: rotate(0deg) scale(1.08);
+}
+.journal-tab--active .journal-tab__chip {
+	transform: translateY(-1px);
+	border-color: var(--tab-accent);
+	background: var(--tab-selected);
+	box-shadow: 0 3px 0 rgb(168 117 117 / 12%);
+}
+@keyframes journal-charm-float {
+	0%,
+	100% {
+		transform: translateY(0) rotate(8deg);
+	}
+	50% {
+		transform: translateY(-2px) rotate(2deg);
+	}
+}
+.journal-top > :deep(.reader-account) {
+	margin-left: -16px;
+}
+.journal-header--compact .journal-top > :deep(.reader-account) {
+	margin-left: 0;
 }
 .journal-search {
 	flex: 0 1 360px;
@@ -325,9 +455,35 @@ const handleClearSearch = () => {
 		padding-inline: 12px;
 	}
 }
+/* 320px 时保留双品牌，为菜单、搜索和账号各留固定点击空间。 */
+@media (max-width: 380px) {
+	.journal-header--compact {
+		padding-inline: 8px;
+	}
+	.journal-header--compact .journal-top {
+		gap: 4px;
+	}
+	.journal-header--compact :deep(.nav-brand--compact) {
+		gap: 4px;
+	}
+	.journal-header--compact :deep(.brand-moelian) {
+		width: 70px;
+	}
+	.journal-header--compact :deep(.brand-chinese) {
+		width: 66px;
+	}
+	.journal-header--compact :deep(.brand-cross) {
+		width: 10px;
+	}
+}
 @media (prefers-reduced-motion: reduce) {
-	.journal-tab {
+	.journal-tab,
+	.journal-tab__chip,
+	.journal-tab__icon {
 		transition: none;
+	}
+	.journal-tab__charm {
+		animation: none;
 	}
 }
 </style>

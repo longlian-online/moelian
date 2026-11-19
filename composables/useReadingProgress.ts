@@ -55,11 +55,11 @@ const isReadingProgress = (value: unknown): value is ReadingProgress => {
 	);
 };
 
-const readStore = (): ReadingProgressStore => {
+const readStore = (storageKey = STORAGE_KEY): ReadingProgressStore => {
 	if (!import.meta.client) return emptyStore();
 
 	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
+		const raw = localStorage.getItem(storageKey);
 		if (!raw) return emptyStore();
 		const parsed = JSON.parse(raw) as Partial<ReadingProgressStore>;
 		if (parsed.version !== STORE_VERSION || !parsed.records)
@@ -76,7 +76,7 @@ const readStore = (): ReadingProgressStore => {
 	}
 };
 
-const writeStore = (store: ReadingProgressStore) => {
+const writeStore = (store: ReadingProgressStore, storageKey = STORAGE_KEY) => {
 	if (!import.meta.client) return;
 
 	const records = Object.fromEntries(
@@ -87,7 +87,7 @@ const writeStore = (store: ReadingProgressStore) => {
 
 	try {
 		localStorage.setItem(
-			STORAGE_KEY,
+			storageKey,
 			JSON.stringify({ version: STORE_VERSION, records }),
 		);
 	} catch {
@@ -96,17 +96,20 @@ const writeStore = (store: ReadingProgressStore) => {
 };
 
 export const useReadingProgress = () => {
+	// 游客旧记录原样保留；读者仅使用自己的本机记录，不冒充云进度。
+	const reader = useState<{ id: number } | null>('reader-account', () => null);
+	const storageKey = () => reader.value ? `${STORAGE_KEY}:reader:${reader.value.id}` : STORAGE_KEY;
 	const getProgress = (
 		contentType: ReadingContentType,
 		chapterId: number,
 	): ReadingProgress | null =>
-		readStore().records[recordKey(contentType, chapterId)] ?? null;
+		readStore(storageKey()).records[recordKey(contentType, chapterId)] ?? null;
 
 	const findLatestProgress = (
 		contentType: ReadingContentType,
 		chapterIds: number[],
 	): ReadingProgress | null => {
-		const store = readStore();
+		const store = readStore(storageKey());
 		return (
 			chapterIds
 				.map((chapterId) => store.records[recordKey(contentType, chapterId)])
@@ -116,10 +119,10 @@ export const useReadingProgress = () => {
 	};
 
 	const saveProgress = (progress: ReadingProgress) => {
-		const store = readStore();
+		const store = readStore(storageKey());
 		store.records[recordKey(progress.contentType, progress.chapterId)] =
 			progress;
-		writeStore(store);
+		writeStore(store, storageKey());
 	};
 
 	const saveMangaProgress = (input: {

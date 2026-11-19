@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { RegisterReq } from '#shared/dto/web/register';
+import { RegisterReq, ReaderUsernameSchema, VerifyRegisterEmailReq } from '#shared/dto/web/register';
 
-const valid = { email: ' User@Example.com ', code: '012345', username: 'Alice__', password: 'hello123!' };
+const valid = { email: ' User@Example.com ', credential: 'a'.repeat(64), username: 'Alice__', password: 'hello123!' };
 
 test('邮箱保留大小写并只去首尾空格，用户名必填', () => {
   expect(RegisterReq.parse(valid).email).toBe('User@Example.com');
@@ -9,8 +9,14 @@ test('邮箱保留大小写并只去首尾空格，用户名必填', () => {
 });
 
 test('只接受六位数字验证码', () => {
-  expect(RegisterReq.safeParse({ ...valid, code: '12345' }).success).toBe(false);
-  expect(RegisterReq.safeParse({ ...valid, code: 'abcdef' }).success).toBe(false);
+  expect(VerifyRegisterEmailReq.safeParse({ email: valid.email, code: '12345' }).success).toBe(false);
+  expect(VerifyRegisterEmailReq.safeParse({ email: valid.email, code: 'abcdef' }).success).toBe(false);
+});
+
+test('读者用户名独立规则允许纯数字且保留大小写', () => {
+  for (const username of ['123', 'Alice', 'alice', 'A_1', 'a'.repeat(12)]) expect(ReaderUsernameSchema.parse(username)).toBe(username);
+  for (const username of ['ab', 'a'.repeat(13), '中文名', 'a-b', ' a12']) expect(ReaderUsernameSchema.safeParse(username).success).toBe(false);
+  expect(RegisterReq.safeParse({ ...valid, credential: undefined, code: '123456' }).success).toBe(false);
 });
 
 test('新密码要求字母、数字、8–64 位且无空白', () => {

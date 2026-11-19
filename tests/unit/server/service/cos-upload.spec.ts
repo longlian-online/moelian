@@ -3,23 +3,71 @@ import {
 	listDirectoryObjects,
 	deleteObjectByKey,
 	promoteDirectoryObjects,
+	getPresignedUploadUrl,
+	getPresignedReadUrl,
+	readTextObject,
+	getDirAllObjectURLs,
+	getDirAllObjectURLMap,
 } from '~/server/service/cos';
 
+const config = vi.hoisted(() => ({
+	storage: { cos: { bucket: 'bucket', region: 'region', url: 'https://cdn.example', readOnly: false } },
+}));
+vi.mock('~/server/lib/winston', () => ({ default: { error: vi.fn() } }));
+const useCOS = vi.hoisted(() => vi.fn());
 const client = vi.hoisted(() => ({
+	getObject: vi.fn(),
+	getObjectUrl: vi.fn(),
 	getBucket: vi.fn(),
 	deleteMultipleObject: vi.fn(),
 	deleteObject: vi.fn(),
 	putObjectCopy: vi.fn(),
 }));
-vi.mock('~/server/lib/cos', () => ({ useCOS: () => client }));
-vi.mock('#app/nuxt', () => ({
-	useRuntimeConfig: () => ({
-		storage: { cos: { bucket: 'bucket', region: 'region' } },
-	}),
-}));
+vi.mock('~/server/lib/cos', () => ({ useCOS: () => { useCOS(); return client; } }));
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => config }));
 afterEach(() => {
+	config.storage.cos.readOnly = false;
 	vi.resetAllMocks();
 	vi.unstubAllGlobals();
+});
+it('只读时所有写入口在初始化COS、列目录及进度回调前抛出受控异常', async () => {
+	config.storage.cos.readOnly = true;
+	vi.stubGlobal('useRuntimeConfig', () => config);
+	const { COS_READ_ONLY, BusinessException } = await import('~/server/types/business_exception');
+	expect(() => getPresignedUploadUrl({ key: 'private-key' })).toThrow(COS_READ_ONLY);
+	for (const key of ['Cover/private-key', 'ExtractManga/a/', 'ExtractNovel/a/', 'UploadStaging/a/']) {
+		await expect(deleteObjectByKey(key)).rejects.toBeInstanceOf(BusinessException);
+	}
+	const progress = vi.fn();
+	for (const files of [[], [{ name: 'a.webp', size: 1 }]]) {
+		await expect(promoteDirectoryObjects('source/', 'destination/', files, progress))
+			.rejects.toMatchObject({ code: 50005, message: 'COS 只读保护已启用，禁止上传、复制和删除' });
+	}
+	expect(progress).not.toHaveBeenCalled();
+	expect(useCOS).not.toHaveBeenCalled();
+	for (const method of Object.values(client)) expect(method).not.toHaveBeenCalled();
+});
+it('只读仍允许URL、文本及目录读取和底层getBucket', async () => {
+	config.storage.cos.readOnly = true;
+	vi.stubGlobal('useRuntimeConfig', () => config);
+	client.getObject.mockResolvedValue({ Body: Buffer.from('text') });
+	client.getBucket.mockResolvedValue({ Contents: [{ Key: 'dir/a.webp', Size: '42' }], IsTruncated: 'false' });
+	client.getObjectUrl.mockReturnValue('https://cdn.example/dir/a.webp');
+	expect(getPresignedReadUrl({ key: '/dir/a.webp' })).toBe('https://cdn.example/dir/a.webp');
+	expect(await readTextObject('dir/text.txt')).toBe('text');
+	expect(await listDirectoryObjects('dir')).toEqual([{ key: 'dir/a.webp', size: 42 }]);
+	expect(await getDirAllObjectURLs('dir/')).toEqual(['https://cdn.example/dir/a.webp']);
+	expect(await getDirAllObjectURLMap('dir/')).toEqual([{ key: 'a', url: 'https://cdn.example/dir/a.webp' }]);
+	expect(client.getBucket).toHaveBeenCalledTimes(3);
+});
+it('非只读仍允许签发上传URL和删除单文件', async () => {
+	vi.stubGlobal('useRuntimeConfig', () => config);
+	client.getObjectUrl.mockReturnValue('upload-url');
+	client.deleteObject.mockResolvedValue({ statusCode: 204 });
+	expect(getPresignedUploadUrl({ key: 'Cover/a' })).toBe('upload-url');
+	expect(client.getObjectUrl).toHaveBeenCalledWith(expect.objectContaining({ Method: 'PUT' }), expect.any(Function));
+	await deleteObjectByKey('Cover/a');
+	expect(client.deleteObject).toHaveBeenCalledWith(expect.objectContaining({ Key: 'Cover/a' }));
 });
 it('上传校验遍历超过1000个对象的目录且不匹配相邻前缀', async () => {
 	vi.stubGlobal('useRuntimeConfig', () => ({

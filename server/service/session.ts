@@ -8,7 +8,7 @@ import { ResourceType } from '../lib/prisma';
 export async function login(data: { username: string; password: string, cosBaseUrl: string }) {
 
   const user = await dao.findUserByUsernameWithAvatar(data.username)
-  if (!user) {
+  if (!user || user.deleted_at || user.role !== 'SuperAdmin') {
     throw new USERNAME_OR_PASSWORD_ERROR();
   }
 
@@ -25,6 +25,7 @@ export async function login(data: { username: string; password: string, cosBaseU
 
   // 设置用户会话
   return {
+    accountType: 'admin' as const,
     id: user.id,
     nickname: user.nickname,
     avatar: getResourceURL(user.Avatar, data.cosBaseUrl, ResourceType.Avatar),

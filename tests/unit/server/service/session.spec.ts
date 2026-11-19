@@ -69,6 +69,15 @@ describe("session service", () => {
       ).rejects.toThrow(USER_DISABLE);
     });
 
+    test.each([
+      { role: Role.Normal, deleted_at: null },
+      { role: Role.SuperAdmin, deleted_at: new Date() },
+    ])("非超级管理员或已删除账号不得后台登录", async (state) => {
+      vi.mocked(findUserByUsernameWithAvatar).mockResolvedValue({ ...mockUser, ...state });
+      await expect(login({ username: mockUser.username, password: 'hashed_password', cosBaseUrl: 'xxx' }))
+        .rejects.toThrow(USERNAME_OR_PASSWORD_ERROR);
+    });
+
     test("登录成功时返回UserSession", async () => {
       vi.mocked(findUserByUsernameWithAvatar).mockResolvedValue(mockUser);
       vi.mocked(getPresignedReadUrl).mockReturnValue("https://cos.example.com/123");
@@ -82,6 +91,7 @@ describe("session service", () => {
       expect(result).toMatchObject({
         id: 1,
         nickname: "Test User",
+        accountType: 'admin',
         avatar: "https://cos.example.com/123",
         role: Role.SuperAdmin,
       });
