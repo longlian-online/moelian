@@ -44,7 +44,7 @@ test('成功发送时写入验证码哈希，不存明文', async () => {
   expect(code).toMatch(/^\d{6}$/);
   expect(mail.from).toEqual({ name: 'moelian', address: config.smtp.from });
   expect(mail.html).toContain('https://loc-1308050490.cos.ap-guangzhou.myqcloud.com/Public/moelian-logo.png');
-  expect(mail.html).toContain('https://loc-1308050490.cos.ap-guangzhou.myqcloud.com/Public/novel-share-yuri-hands.webp');
+  expect(mail.html).toContain('https://loc-1308050490.cos.ap-guangzhou.myqcloud.com/Public/novel-share-yuri-hands.png');
   expect(mail.html).toContain('bgcolor="#fffaf1"');
   expect(mail.html).not.toMatch(/cid:|data:|q-sign-|background:#ffffff|border-radius/);
   expect(mail).not.toHaveProperty('attachments');
