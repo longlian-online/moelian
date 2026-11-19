@@ -18,6 +18,8 @@
 					/>
 				</div>
 
+				<p v-if="hint" class="crop-hint">{{ hint }}</p>
+
 				<div class="d-flex flex-wrap justify-center ga-2 mt-4">
 					<v-btn
 						prepend-icon="mdi-magnify-minus-outline"
@@ -96,8 +98,9 @@ const props = withDefaults(
 		fileName: string;
 		title?: string;
 		aspectRatio?: number;
+		hint?: string;
 	}>(),
-	{ title: '裁剪封面', aspectRatio: 4 / 3 },
+	{ title: '裁剪封面', aspectRatio: 4 / 3, hint: '' },
 );
 
 const emit = defineEmits<{
@@ -144,5 +147,12 @@ const confirmCrop = async () => {
 .cover-cropper {
 	height: 100%;
 	width: 100%;
+}
+
+.crop-hint {
+	margin-top: 12px;
+	font-size: 0.8125rem;
+	line-height: 1.5;
+	color: rgba(var(--v-theme-on-surface), 0.66);
 }
 </style>

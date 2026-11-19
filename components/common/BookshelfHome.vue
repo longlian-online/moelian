@@ -49,36 +49,7 @@
 							:mobile="props.mobile"
 							:content-type="props.contentType"
 						>
-							<nav
-								v-if="props.mobile"
-								class="mobile-bookshelf-tabs"
-								aria-label="作品类型"
-							>
-								<NuxtLink
-									to="/manga"
-									class="mobile-bookshelf-tab"
-									:class="{
-										'mobile-bookshelf-tab--active':
-											props.contentType === 'manga',
-									}"
-									:aria-current="
-										props.contentType === 'manga' ? 'page' : undefined
-									"
-									>漫画</NuxtLink
-								>
-								<NuxtLink
-									to="/novel"
-									class="mobile-bookshelf-tab"
-									:class="{
-										'mobile-bookshelf-tab--active':
-											props.contentType === 'novel',
-									}"
-									:aria-current="
-										props.contentType === 'novel' ? 'page' : undefined
-									"
-									>小说</NuxtLink
-								>
-							</nav>
+							<MobileSectionNav />
 						</BookshelfDisplay></WorkInfiniteScroll
 					>
 				</template>
@@ -160,64 +131,6 @@ const { refresh, status: listStatus } = await useAsyncData(
 }
 .shelf-page > .content-row > .v-col {
 	padding: 0;
-}
-
-.mobile-bookshelf-tabs {
-	position: absolute;
-	top: 0;
-	left: 0;
-	right: 0;
-	z-index: 2;
-	display: flex;
-	justify-content: center;
-	align-items: stretch;
-	gap: 24px;
-	height: 36px;
-}
-.mobile-bookshelf-tab {
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 74px;
-	padding: 0 16px;
-	color: #705039;
-	font-size: 16px;
-	font-family:
-		system-ui,
-		-apple-system,
-		'PingFang SC',
-		'Microsoft YaHei',
-		sans-serif;
-	font-weight: 600;
-	letter-spacing: 2px;
-	text-decoration: none;
-	-webkit-tap-highlight-color: transparent;
-}
-.mobile-bookshelf-tab--active {
-	color: #705039;
-	font-weight: 700;
-}
-.mobile-bookshelf-tab--active::after {
-	content: '';
-	position: absolute;
-	bottom: 2px;
-	left: calc(50% - 12px);
-	width: 24px;
-	height: 3px;
-	border-radius: 3px;
-	background: #e49c5b;
-}
-.mobile-bookshelf-tab:focus-visible {
-	outline: 2px solid #bd8f5e;
-	outline-offset: -3px;
-}
-
-.shelf-page--mobile .mobile-bookshelf-tabs {
-	height: 44px;
-}
-.shelf-page--mobile .mobile-bookshelf-tab--active::after {
-	bottom: 8px;
 }
 </style>
 

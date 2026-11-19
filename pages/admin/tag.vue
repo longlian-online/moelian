@@ -12,6 +12,8 @@
 			:src="cropSourceUrl || ''"
 			:file-name="selectedCoverFile?.name || 'tag-cover'"
 			title="裁剪标签封面"
+			:aspect-ratio="3 / 2"
+			hint="分类卡片按 3:2 展示，请把关键画面留在框内。"
 			@confirm="handleCropConfirm"
 			@cancel="handleCropCancel"
 		/>
@@ -67,7 +69,7 @@
 								v-if="item.cover"
 								:src="item.cover"
 								width="96"
-								height="72"
+								height="64"
 								cover
 								class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
 								@click="openImagePreview(item.cover)"
@@ -95,7 +97,7 @@
 							<div
 								v-else
 								class="d-flex align-center justify-center rounded-lg bg-grey-lighten-2 border"
-								style="width: 96px; height: 72px"
+								style="width: 96px; height: 64px"
 							>
 								<v-icon
 									icon="mdi-image-off-outline"
@@ -176,7 +178,7 @@
 										<v-img
 											:src="currentCoverUrl"
 											width="200"
-											height="150"
+											height="133"
 											cover
 											class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
 											@click="openImagePreview(currentCoverUrl)"
@@ -212,7 +214,7 @@
 										<v-img
 											:src="coverFilePreviewUrl"
 											width="200"
-											height="150"
+											height="133"
 											cover
 											class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
 											@click="openImagePreview(coverFilePreviewUrl)"
@@ -279,7 +281,7 @@
 									<v-img
 										:src="coverFilePreviewUrl"
 										width="300"
-										height="225"
+										height="200"
 										cover
 										class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
 										@click="openImagePreview(coverFilePreviewUrl)"
