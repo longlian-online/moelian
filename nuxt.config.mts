@@ -1,6 +1,3 @@
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2025-05-15',
@@ -152,8 +149,8 @@ export default defineNuxtConfig({
   },
 
   hooks: {
-    // Nuxt 4.6 移除了对仅有 .d.ts 的 .mjs 插件路径改写，导致 vuetify-nuxt-module 的 .mjs 插件解析为 any，
-    // 进而将 .nuxt/types/plugins.d.ts 的 NuxtAppInjections 交叉类型整体坍缩为 any。
+    // nuxt-auth-utils@0.6.2 的 session.{client,server}.d.ts 导出 default: any，
+    // 会导致 .nuxt/types/plugins.d.ts 的 NuxtAppInjections 交叉类型坍缩为 any。
     // 在此拦截 any 成员，避免污染 $tip / $pinia / $router 等插件注入类型。
     'app:templates': (app) => {
       const index = app.templates.findIndex(
@@ -168,15 +165,10 @@ export default defineNuxtConfig({
         ...template,
         getContents: async (ctx) => {
           const content = await originalGetContents(ctx);
-          const typesDir = resolve(ctx.nuxt.options.buildDir, 'types');
-          return content
-            .replace(
-              'type InjectionType<A extends Plugin> = A extends {default: Plugin<infer T>} ? Decorate<T> : unknown',
-              'type InjectionType<A> = 0 extends 1 & A ? unknown : A extends {default: Plugin<infer T>} ? (0 extends 1 & T ? unknown : Decorate<T>) : unknown',
-            )
-            .replaceAll(/import\("([^"]+)\.mjs"\)/g, (match, specifier: string) =>
-              existsSync(resolve(typesDir, `${specifier}.d.ts`)) ? `import("${specifier}")` : match,
-            );
+          return content.replace(
+            'type InjectionType<A extends Plugin> = A extends {default: Plugin<infer T>} ? Decorate<T> : unknown',
+            'type InjectionType<A> = 0 extends 1 & A ? unknown : A extends {default: Plugin<infer T>} ? (0 extends 1 & T ? unknown : Decorate<T>) : unknown',
+          );
         },
       };
     },
