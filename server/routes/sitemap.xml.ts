@@ -9,7 +9,7 @@ const escapeXml = (value: string) =>
       "'": '&apos;',
       '"': '&quot;',
     };
-    return entities[character];
+    return entities[character] ?? character;
   });
 
 export default defineEventHandler(async (event) => {

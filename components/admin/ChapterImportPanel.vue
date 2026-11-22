@@ -69,6 +69,7 @@ watch(previewArea, (element) => {
   previewObserver?.disconnect();
   if (!element) return;
   previewObserver = new ResizeObserver(([entry]) => {
+    if (!entry) return;
     areaSize.value = {
       width: entry.contentRect.width,
       height: entry.contentRect.height,
@@ -340,11 +341,15 @@ function confirmUpload() {
 function retryFile(chapter: PreparedImportChapter, index: number) {
   const file = chapter.files[index];
   if (file?.error) return importer.retryProcessing(file.sourceName);
-  return showUploadProgress(() => importer.retryUploadFile(chapter, index));
+  return showUploadProgress(async () => {
+    await importer.retryUploadFile(chapter, index);
+  });
 }
 function retryChapter(chapter: PreparedImportChapter) {
   if (chapter.error) return importer.retryProcessing(chapter.sourceName);
-  return showUploadProgress(() => importer.retryUploadFile(chapter));
+  return showUploadProgress(async () => {
+    await importer.retryUploadFile(chapter);
+  });
 }
 const expandedChapters = ref<string[]>([]);
 function toggleChapterFiles(id: string) {
@@ -558,13 +563,13 @@ watch(
                   <span
                     v-if="compressionByChapter[chapter.clientId]"
                     class="d-inline-flex align-center ga-2 text-caption text-medium-emphasis"
-                    :title="`原始大小 ${megabytes(compressionByChapter[chapter.clientId].before)}`"
+                    :title="`原始大小 ${megabytes(compressionByChapter[chapter.clientId]?.before ?? 0)}`"
                   >
-                    {{ megabytes(compressionByChapter[chapter.clientId].after) }}
+                    {{ megabytes(compressionByChapter[chapter.clientId]?.after ?? 0) }}
                     <v-chip
                       v-if="
-                        compressionByChapter[chapter.clientId].after <
-                        compressionByChapter[chapter.clientId].before
+                        (compressionByChapter[chapter.clientId]?.after ?? 0) <
+                        (compressionByChapter[chapter.clientId]?.before ?? 0)
                       "
                       color="success"
                       variant="tonal"
@@ -574,8 +579,8 @@ watch(
                       <span class="d-sr-only">减少</span>
                       {{
                         reduction(
-                          compressionByChapter[chapter.clientId].before,
-                          compressionByChapter[chapter.clientId].after,
+                          compressionByChapter[chapter.clientId]?.before ?? 0,
+                          compressionByChapter[chapter.clientId]?.after ?? 0,
                         )
                       }}%
                     </v-chip>

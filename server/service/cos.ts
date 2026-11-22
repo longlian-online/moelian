@@ -165,6 +165,7 @@ export const promoteDirectoryObjects = async (
       try {
         while (!failed && index < files.length) {
           const file = files[index++];
+          if (!file) break;
           await useCOS().putObjectCopy({
             Bucket: config.bucket,
             Region: config.region,

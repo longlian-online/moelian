@@ -10,6 +10,26 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   typescript: {
     typeCheck: false,
+    tsConfig: {
+      exclude: [
+        '../observability/**/*',
+        '../oxfmt.config.ts',
+        '../oxlint.config.ts',
+        '../tests/integration/**/*',
+        '../tests/smoke/**/*',
+        '../tests/unit/server/**/*',
+        '../vitest.config.ts',
+      ],
+    },
+    nodeTsConfig: {
+      include: [
+        '../observability/**/*',
+        '../oxfmt.config.ts',
+        '../oxlint.config.ts',
+        '../tests/smoke/**/*',
+        '../vitest.config.ts',
+      ],
+    },
   },
   modules: [
     // "@nuxt/test-utils/module",
@@ -48,6 +68,14 @@ export default defineNuxtConfig({
     },
     scheduledTasks: {
       '0 0 1 * * ?': ['resource_clean'],
+    },
+    typescript: {
+      tsConfig: {
+        compilerOptions: {
+          noUncheckedIndexedAccess: true,
+        },
+        include: ['../tests/integration/**/*', '../tests/unit/server/**/*'],
+      },
     },
   },
   serverDir: 'server',

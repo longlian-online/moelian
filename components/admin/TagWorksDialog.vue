@@ -174,10 +174,14 @@ const filter = reactive<{
   contentType: null,
   bound: null,
 });
-const appliedFilter = ref({
+const appliedFilter = ref<{
+  title: string;
+  contentType: 'Manga' | 'Novel' | null;
+  bound: BoundFilter;
+}>({
   title: '',
   contentType: null,
-  bound: null as BoundFilter,
+  bound: null,
 });
 
 const contentTypeItems = [

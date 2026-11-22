@@ -10,6 +10,5 @@ export function moveUploadItem<T>(items: T[], from: number, to: number) {
     from === to
   )
     return;
-  const [item] = items.splice(from, 1);
-  items.splice(to, 0, item);
+  items.splice(to, 0, ...items.splice(from, 1));
 }

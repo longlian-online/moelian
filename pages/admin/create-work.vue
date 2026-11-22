@@ -201,7 +201,7 @@ async function validateAndGoNext(next: () => void) {
   });
 
   // 如果有业务错误，useApiFetch 已经弹提示了，这里直接 return
-  if (error.value || data.value?.code !== 0) {
+  if (error.value || data.value?.code !== 0 || !data.value.data) {
     console.error('创建作品失败:', error.value);
     return;
   }
@@ -258,6 +258,7 @@ async function submitForm() {
     );
     // 2. 上传成功
     // TODO: 调用后端接口，保存封面 URL 到作品数据
+    if (workId === null) return;
     if (!(await adminWorkStore.updateWorkCover(workId, coverId))) return;
     //timeout -1代表永远保留 需要手动关闭
     $tip('封面上传成功！', {
@@ -266,9 +267,10 @@ async function submitForm() {
       timeout: -1,
     });
     router.push('/admin/works');
-  } catch (err) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : '';
     //  捕获并静默处理用户取消的错误
-    if (err.message === '用户取消了上传') {
+    if (message === '用户取消了上传') {
       $tip('用户取消上传', {
         color: 'error',
         icon: 'mdi-alert-circle',
@@ -276,7 +278,7 @@ async function submitForm() {
       return;
     }
 
-    $tip(err.message || '封面上传失败', {
+    $tip(message || '封面上传失败', {
       color: 'error',
       icon: 'mdi-alert-circle',
       timeout: -1,
@@ -306,6 +308,7 @@ function cancelUpload() {
 
 // 自动生成默认封面并上传
 async function handleGenerateCover() {
+  if (workId === null) return;
   try {
     const file = await generateCoverImage(
       formData.value.author,
@@ -319,8 +322,8 @@ async function handleGenerateCover() {
       icon: 'mdi-check',
     });
     router.push('/admin/works');
-  } catch (err) {
-    $tip(err.message || '默认封面上传失败', {
+  } catch (err: unknown) {
+    $tip(err instanceof Error ? err.message : '默认封面上传失败', {
       color: 'error',
       icon: 'mdi-alert-circle',
       timeout: -1,

@@ -28,11 +28,21 @@ class TestWorker {
   }
 }
 const mounts: Array<ReturnType<typeof createApp>> = [];
+function workerAt(index: number): TestWorker {
+  const worker = workers[index];
+  if (!worker) throw new Error(`missing worker at ${index}`);
+  return worker;
+}
+function chapterAt(importer: ReturnType<typeof useChapterImport>, index: number) {
+  const chapter = importer.chapters.value[index];
+  if (!chapter) throw new Error(`missing chapter at ${index}`);
+  return chapter;
+}
 function setup(target?: { id: number; title: string }, contentType: 'Manga' | 'Novel' = 'Manga') {
   localStorage.clear();
   workers.length = 0;
   vi.stubGlobal('Worker', TestWorker);
-  let importer: ReturnType<typeof useChapterImport>;
+  let importer: ReturnType<typeof useChapterImport> | undefined;
   const app = createApp({
     setup() {
       importer = useChapterImport(1, contentType, target);
@@ -41,7 +51,8 @@ function setup(target?: { id: number; title: string }, contentType: 'Manga' | 'N
   });
   app.mount(document.createElement('div'));
   mounts.push(app);
-  return importer!;
+  if (!importer) throw new Error('failed to initialize importer');
+  return importer;
 }
 afterEach(() => {
   mounts.splice(0).forEach((a) => a.unmount());
@@ -51,14 +62,14 @@ it('取消后旧Worker晚到的完成消息不能终止新处理任务', async (
   const importer = setup();
   const sources = [{ name: '1.png', file: new File(['a'], '1.png') }];
   const first = importer.prepare(sources);
-  workers[0].emit({ type: 'done' });
+  workerAt(0).emit({ type: 'done' });
   importer.cancel();
   const second = importer.prepare(sources);
   await Promise.resolve();
   await Promise.resolve();
-  expect(workers[1].terminated).toBe(false);
+  expect(workerAt(1).terminated).toBe(false);
   expect(importer.busy.value).toBe(true);
-  workers[1].emit({ type: 'done' });
+  workerAt(1).emit({ type: 'done' });
   await Promise.all([first, second]);
 });
 it('签名过期重试会查询新地址，不持续使用过期签名', async () => {
@@ -103,22 +114,22 @@ it('签名过期重试会查询新地址，不持续使用过期签名', async (
     };
   });
   vi.stubGlobal('$fetch', api);
-  const uploaded: string[] = [];
+  const uploaded: Array<string> = [];
   vi.mocked(uploadWithProgress).mockImplementation(async (url, _blob, _signal, onProgress) => {
     uploaded.push(url);
     onProgress(50);
     if (!url.endsWith('/new')) throw new Error('签名过期');
   });
   await importer.upload();
-  expect(importer.chapters.value[0].completed).toBe(true);
+  expect(chapterAt(importer, 0).completed).toBe(true);
   expect(uploaded).toEqual(['https://cos.test/old', 'https://cos.test/new']);
 });
 
 it('从Vue响应式选择列表传给Worker时只发送可克隆的普通对象', async () => {
   const importer = setup();
   const sources = reactive([{ name: '1.png', file: new File(['a'], '1.png') }]);
-  const pending = importer.prepare(sources).catch((error) => error);
-  workers[0].emit({ type: 'done' });
+  const pending = importer.prepare(sources).catch((error: unknown) => error);
+  workerAt(0).emit({ type: 'done' });
   expect(await pending).toBeUndefined();
 });
 
@@ -155,7 +166,7 @@ it('恢复小说时允许重新选择已从预览移除的原文档', async () =
       ],
     }),
   );
-  let importer: ReturnType<typeof useChapterImport>;
+  let importer: ReturnType<typeof useChapterImport> | undefined;
   const app = createApp({
     setup() {
       importer = useChapterImport(2, 'Novel');
@@ -164,29 +175,30 @@ it('恢复小说时允许重新选择已从预览移除的原文档', async () =
   });
   app.mount(document.createElement('div'));
   mounts.push(app);
-  const pending = importer!.prepare([
+  if (!importer) throw new Error('failed to initialize importer');
+  const pending = importer.prepare([
     { name: 'A.docx', file: new File(['a'], 'A.docx') },
     { name: 'B.docx', file: new File(['b'], 'B.docx') },
   ]);
-  workers[0].emit({
+  workerAt(0).emit({
     type: 'novel-item',
     sourceName: 'A.docx',
     sourceHash: 'hash-a',
     html: '<p>A</p>',
     images: [],
   });
-  workers[0].emit({
+  workerAt(0).emit({
     type: 'novel-item',
     sourceName: 'B.docx',
     sourceHash: 'hash-b',
     html: '<p>B</p>',
     images: [],
   });
-  workers[0].emit({ type: 'done' });
+  workerAt(0).emit({ type: 'done' });
   await pending;
-  expect(importer!.error.value).toBe('');
-  expect(importer!.prepared.value).toBe(true);
-  expect(importer!.chapters.value.map((c) => c.title)).toEqual(['A']);
+  expect(importer.error.value).toBe('');
+  expect(importer.prepared.value).toBe(true);
+  expect(importer.chapters.value.map((c) => c.title)).toEqual(['A']);
 });
 
 it('替换入口提交原章节ID，而不是创建重名新章节', async () => {
@@ -230,8 +242,8 @@ it('替换入口提交原章节ID，而不是创建重名新章节', async () =>
   );
   vi.stubGlobal('$fetch', api);
   await importer.upload();
-  expect(api.mock.calls[0][1].body.chapters[0].chapterId).toBe(42);
-  expect(importer.chapters.value[0].chapterId).toBe(42);
+  expect(api.mock.calls[0]?.[1]?.body?.chapters[0]?.chapterId).toBe(42);
+  expect(chapterAt(importer, 0).chapterId).toBe(42);
 });
 it('上下移动更新可见队列，上传文件名随确认后的顺序生成', () => {
   const importer = setup();
@@ -244,7 +256,7 @@ it('上下移动更新可见队列，上传文件名随确认后的顺序生成'
   importer.chapters.value = [
     { clientId: 'c', title: '第一话', sourceName: 'x', sourceHash: 's', files },
   ];
-  const chapter = importer.chapters.value[0];
+  const chapter = chapterAt(importer, 0);
   importer.moveFile(chapter, 0, 1);
   expect(chapter.files.map((file) => file.sourceName)).toEqual(['2.png', '1.png', '10.png']);
   importer.moveFile(chapter, 2, -1);
@@ -272,19 +284,16 @@ it('单文件处理重试只处理目标文件，并保留标题和手动页序'
   const visible = importer.chapters.value;
   const pending = importer.retryProcessing('2.png');
   expect(importer.chapters.value).toBe(visible);
-  expect(importer.chapters.value[0].files).toHaveLength(3);
-  expect(workers[0].sent?.sources).toHaveLength(1);
-  workers[0].emit({ type: 'manga-item', file: makeFile('2.png') });
-  workers[0].emit({ type: 'done' });
+  expect(chapterAt(importer, 0).files).toHaveLength(3);
+  expect(workerAt(0).sent?.sources).toHaveLength(1);
+  workerAt(0).emit({ type: 'manga-item', file: makeFile('2.png') });
+  workerAt(0).emit({ type: 'done' });
   await pending;
-  expect(importer.chapters.value[0].title).toBe('自定义标题');
-  expect(importer.chapters.value[0].files.map((file) => file.sourceName)).toEqual([
-    '3.png',
-    '1.png',
-    '2.png',
-  ]);
-  expect(importer.chapters.value[0].files[0].error).toBe('失败');
-  expect(importer.chapters.value[0].files[2].error).toBeUndefined();
+  const chapter = chapterAt(importer, 0);
+  expect(chapter.title).toBe('自定义标题');
+  expect(chapter.files.map((file) => file.sourceName)).toEqual(['3.png', '1.png', '2.png']);
+  expect(chapter.files[0]?.error).toBe('失败');
+  expect(chapter.files[2]?.error).toBeUndefined();
 });
 it('单文件上传重试不会补传其他失败项，也不会提前确认章节', async () => {
   const importer = setup();
@@ -340,12 +349,12 @@ it('单文件上传重试不会补传其他失败项，也不会提前确认章�
   });
   vi.stubGlobal('$fetch', api);
   const upload = vi.mocked(uploadWithProgress).mockReset().mockResolvedValue();
-  await importer.retryUploadFile(importer.chapters.value[0], 0);
+  await importer.retryUploadFile(chapterAt(importer, 0), 0);
   expect(upload).toHaveBeenCalledTimes(1);
-  expect(upload.mock.calls[0][0]).toBe('https://cos.test/one');
-  expect(importer.fileStates['c:000001.webp'].state).toBe('Uploaded');
-  expect(importer.fileStates['c:000002.webp'].state).toBe('Failed');
-  expect(importer.chapters.value[0].completed).not.toBe(true);
+  expect(upload.mock.calls[0]?.[0]).toBe('https://cos.test/one');
+  expect(importer.fileStates['c:000001.webp']?.state).toBe('Uploaded');
+  expect(importer.fileStates['c:000002.webp']?.state).toBe('Failed');
+  expect(chapterAt(importer, 0).completed).not.toBe(true);
   expect(api.mock.calls.some(([url]) => url.endsWith('/complete'))).toBe(false);
 });
 it('替换失败图片使用新文件并保留章节标题和原位置', async () => {
@@ -371,18 +380,19 @@ it('替换失败图片使用新文件并保留章节标题和原位置', async (
     file: new File(['old'], `${name}.png`),
   }));
   const file = new File(['new'], 'fixed.png');
-  const pending = importer.replaceSource(importer.chapters.value[0], 1, file);
+  const pending = importer.replaceSource(chapterAt(importer, 0), 1, file);
   await Promise.resolve();
-  expect(workers[0].sent?.sources).toEqual([{ name: 'folder/fixed.png', file }]);
-  workers[0].emit({ type: 'manga-item', file: make('folder/fixed.png') });
-  workers[0].emit({ type: 'done' });
+  expect(workerAt(0).sent?.sources).toEqual([{ name: 'folder/fixed.png', file }]);
+  workerAt(0).emit({ type: 'manga-item', file: make('folder/fixed.png') });
+  workerAt(0).emit({ type: 'done' });
   await pending;
-  expect(importer.chapters.value[0].title).toBe('自定义');
-  expect(importer.chapters.value[0].files.map((item) => item.sourceName)).toEqual([
+  const chapter = chapterAt(importer, 0);
+  expect(chapter.title).toBe('自定义');
+  expect(chapter.files.map((item) => item.sourceName)).toEqual([
     'folder/a.png',
     'folder/fixed.png',
   ]);
-  expect(importer.sources.value[1].file).toBe(file);
+  expect(importer.sources.value[1]?.file).toBe(file);
   expect(importer.canUpload.value).toBe(true);
 });
 
@@ -423,7 +433,7 @@ it('替换已开始上传的文档会取消旧批次，新批次不包含已完�
     if (url.endsWith('/cancel')) return { code: 0, data: {} };
     if (url === '/api/admin/upload-batches') return { code: 0, data: { id: 'new-batch' } };
     if (url.endsWith('/complete')) return { code: 0, data: { chapterId: 10 } };
-    const chapter = importer.chapters.value[1];
+    const chapter = chapterAt(importer, 1);
     return {
       code: 0,
       data: {
@@ -447,23 +457,23 @@ it('替换已开始上传的文档会取消旧批次，新批次不包含已完�
   });
   vi.stubGlobal('$fetch', api);
   const pending = importer.replaceSource(
-    importer.chapters.value[1],
+    chapterAt(importer, 1),
     undefined,
     new File(['fixed'], 'fixed.docx'),
   );
   for (let i = 0; i < 10 && !workers.length; i++) await Promise.resolve();
   expect(api.mock.calls.some(([url]) => url === '/api/admin/upload-batches/cancel')).toBe(true);
-  workers[0].emit({
+  workerAt(0).emit({
     type: 'novel-item',
     sourceName: 'fixed.docx',
     sourceHash: 'new-hash',
     html: '<p>修正正文</p>',
     images: [],
   });
-  workers[0].emit({ type: 'done' });
+  workerAt(0).emit({ type: 'done' });
   await pending;
   expect(importer.chapters.value.map((chapter) => chapter.title)).toEqual(['已完成', '保留标题']);
-  expect(importer.chapters.value[0].completed).toBe(true);
+  expect(chapterAt(importer, 0).completed).toBe(true);
   expect(importer.recovery.value).toBeNull();
   const upload = vi.mocked(uploadWithProgress).mockReset().mockResolvedValue();
   await importer.upload();
@@ -472,7 +482,7 @@ it('替换已开始上传的文档会取消旧批次，新批次不包含已完�
   expect(createCall?.[1]).toMatchObject({
     body: { chapters: [{ clientId: 'pending' }] },
   });
-  expect(importer.chapters.value[1].completed).toBe(true);
+  expect(chapterAt(importer, 1).completed).toBe(true);
 });
 
 it('原图替换在处理期间保留列表，并按原格式命名上传文件', async () => {
@@ -498,11 +508,11 @@ it('原图替换在处理期间保留列表，并按原格式命名上传文件'
   importer.sources.value = [{ name: 'bad.png', file: new File(['old'], 'bad.png') }];
   const visible = importer.chapters.value;
   const file = new File(['original'], 'fixed.png', { type: 'image/png' });
-  const pending = importer.replaceSource(importer.chapters.value[0], 0, file, true);
+  const pending = importer.replaceSource(chapterAt(importer, 0), 0, file, true);
   await Promise.resolve();
   expect(importer.chapters.value).toBe(visible);
-  expect(workers[0].sent?.originalSources).toContain('fixed.png');
-  workers[0].emit({
+  expect(workerAt(0).sent?.originalSources).toContain('fixed.png');
+  workerAt(0).emit({
     type: 'manga-item',
     file: {
       sourceName: 'fixed.png',
@@ -512,11 +522,12 @@ it('原图替换在处理期间保留列表，并按原格式命名上传文件'
       original: true,
     },
   });
-  workers[0].emit({ type: 'done' });
+  workerAt(0).emit({ type: 'done' });
   await pending;
-  expect(importer.chapters.value[0].title).toBe('保留标题');
-  expect(importer.filesFor(importer.chapters.value[0])[0].name).toBe('000001.png');
-  expect(importer.chapters.value[0].files[0].blob.size).toBe(file.size);
+  const chapter = chapterAt(importer, 0);
+  expect(chapter.title).toBe('保留标题');
+  expect(importer.filesFor(chapter)[0]?.name).toBe('000001.png');
+  expect(chapter.files[0]?.blob.size).toBe(file.size);
 });
 
 it('刷新恢复原图批次时重新选择的文件仍按原图处理', async () => {
@@ -547,8 +558,8 @@ it('刷新恢复原图批次时重新选择的文件仍按原图处理', async (
     ],
   };
   const pending = importer.prepare([{ name: 'long.png', file }]);
-  expect(workers[0].sent?.originalSources).toContain('long.png');
-  workers[0].emit({
+  expect(workerAt(0).sent?.originalSources).toContain('long.png');
+  workerAt(0).emit({
     type: 'manga-item',
     file: {
       sourceName: 'long.png',
@@ -558,11 +569,12 @@ it('刷新恢复原图批次时重新选择的文件仍按原图处理', async (
       original: true,
     },
   });
-  workers[0].emit({ type: 'done' });
+  workerAt(0).emit({ type: 'done' });
   await pending;
   expect(importer.canUpload.value).toBe(true);
-  expect(importer.filesFor(importer.chapters.value[0])[0].name).toBe('000001.png');
-  expect(importer.chapters.value[0].title).toBe('原图章节');
+  const chapter = chapterAt(importer, 0);
+  expect(importer.filesFor(chapter)[0]?.name).toBe('000001.png');
+  expect(chapter.title).toBe('原图章节');
 });
 
 it('漫画按章节文件夹自然排序，深层图片归入对应章节', async () => {
@@ -572,7 +584,7 @@ it('漫画按章节文件夹自然排序，深层图片归入对应章节', asyn
     paths.map((name) => ({ name, file: new File(['x'], 'page.png') })),
   );
   for (const sourceName of paths) {
-    workers[0].emit({
+    workerAt(0).emit({
       type: 'manga-item',
       file: {
         sourceName,
@@ -582,7 +594,7 @@ it('漫画按章节文件夹自然排序，深层图片归入对应章节', asyn
       },
     });
   }
-  workers[0].emit({ type: 'done' });
+  workerAt(0).emit({ type: 'done' });
   await pending;
   expect(importer.chapters.value.map((chapter) => chapter.title)).toEqual(['1', '2', '10']);
   expect(
@@ -635,7 +647,7 @@ it('签名按签发时间判断过期，而不是按文件开始上传时间', a
     return view('https://cos.test/old');
   });
   vi.stubGlobal('$fetch', api);
-  const uploaded: string[] = [];
+  const uploaded: Array<string> = [];
   vi.mocked(uploadWithProgress)
     .mockReset()
     .mockImplementation(async (url) => {
@@ -648,5 +660,5 @@ it('签名按签发时间判断过期，而不是按文件开始上传时间', a
   }
   expect(uploaded).toEqual(['https://cos.test/new']);
   expect(api.mock.calls.map(([url]) => url)).toContain('/api/admin/upload-batches/batch?chapter=c');
-  expect(importer.chapters.value[0].completed).toBe(true);
+  expect(chapterAt(importer, 0).completed).toBe(true);
 });

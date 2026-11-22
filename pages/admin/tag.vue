@@ -555,7 +555,7 @@ const openCreateDialog = () => {
 const openEditDialog = (item: {
   id: number;
   content: string;
-  cover: string;
+  cover: string | null;
   cover_id?: number | null;
 }) => {
   isEditing.value = true;

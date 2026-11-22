@@ -14,7 +14,7 @@ describe('作品', () => {
       vi.mocked(dao.count).mockResolvedValue(0);
 
       await create({
-        biz_no: null,
+        biz_no: '',
         title: '',
         type_id: 0,
         content_type: 'Manga',
@@ -32,7 +32,7 @@ describe('作品', () => {
       vi.mocked(dao.create).mockResolvedValue({} as Work);
 
       const p = create({
-        biz_no: null,
+        biz_no: '',
         title: '',
         type_id: 0,
         content_type: 'Manga',
@@ -51,14 +51,14 @@ describe('作品', () => {
     test('标题重复', async () => {
       vi.mocked(dao.count).mockResolvedValue(1);
       const p = updateByID(1, {
-        serial_status: undefined,
-        author: undefined,
+        serial_status: 'Serializing',
+        author: '',
         group: undefined,
-        content_type: undefined,
-        description: undefined,
-        length_type: undefined,
-        title: undefined,
-        type_id: undefined,
+        content_type: 'Manga',
+        description: '',
+        length_type: 'Short',
+        title: '新标题',
+        type_id: 0,
       });
 
       await expect(p).rejects.toThrowError();
@@ -77,21 +77,21 @@ describe('作品', () => {
         length_type: 'Short',
         creator_id: 0,
         id: 0,
-        created_at: undefined,
-        updated_at: undefined,
-        deleted_at: undefined,
+        created_at: new Date(),
+        updated_at: null,
+        deleted_at: null,
         group: null,
         cover_id: 0,
       });
       await updateByID(1, {
-        serial_status: undefined,
-        author: undefined,
+        serial_status: 'Serializing',
+        author: '',
         group: undefined,
-        content_type: undefined,
-        description: undefined,
-        length_type: undefined,
-        title: undefined,
-        type_id: undefined,
+        content_type: 'Manga',
+        description: '',
+        length_type: 'Short',
+        title: '',
+        type_id: 0,
       });
     });
   });

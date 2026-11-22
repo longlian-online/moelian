@@ -51,14 +51,15 @@ describe('OTLP 日志导出', () => {
         timeout: 15000,
       });
       expect(requests).toHaveLength(1);
-      expect(requests[0]).toMatchObject({ path: '/v1/logs', type: 'application/x-protobuf' });
+      const [firstRequest] = requests;
+      expect(firstRequest).toMatchObject({ path: '/v1/logs', type: 'application/x-protobuf' });
       for (const marker of [
         'otel-smoke-marker',
         'moelian-smoke',
         'smoke-version',
         'deployment.environment',
       ]) {
-        expect(requests[0].body.includes(Buffer.from(marker))).toBe(true);
+        expect(firstRequest?.body.includes(Buffer.from(marker))).toBe(true);
       }
       await execute(process.execPath, ['--input-type=module', '-e', script], {
         env: { ...env, OTEL_SDK_DISABLED: 'true' },

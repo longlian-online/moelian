@@ -310,7 +310,7 @@ async function sharePoster() {
 }
 
 onMounted(() => {
-  canSystemShare.value = Boolean(navigator.share && typeof File !== 'undefined');
+  canSystemShare.value = typeof navigator.share === 'function' && typeof File !== 'undefined';
 });
 
 defineExpose({ generateCard, downloadPoster });

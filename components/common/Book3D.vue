@@ -144,7 +144,7 @@ const wrapperStyle = computed(() => ({
 }));
 
 // 当封面图加载完成时，计算其物理比例
-const handleImageLoad = (src: string | Event) => {
+const handleImageLoad = (src?: string | Event) => {
   imagePending.value = false;
   // v-img 的 load 事件可能传递 src 字符串或 Event 对象
   let img: HTMLImageElement | null = null;

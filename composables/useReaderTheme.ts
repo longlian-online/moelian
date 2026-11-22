@@ -78,6 +78,7 @@ export function useReaderTheme() {
     // 如果主题不存在，就创建
     if (!theme.themes.value[themeName]) {
       const base = theme.themes.value.light;
+      if (!base) return;
       theme.themes.value[themeName] = {
         ...base,
         dark: validKey === 'night', // 夜间模式时用 dark

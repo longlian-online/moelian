@@ -12,8 +12,9 @@
     "fmt:check": "oxfmt . --check",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "static-check": "vue-tsc --noEmit",
-    "test": "vitest run"
+    "static-check": "vue-tsc -b --noEmit",
+    "test": "vitest run",
+    "typecheck": "vue-tsc -b --noEmit"
   },
   "dependencies": {
     "@mdi/font": "^7.4.47",

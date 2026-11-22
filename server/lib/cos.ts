@@ -3,8 +3,9 @@ import COS from 'cos-nodejs-sdk-v5';
 
 import { useRuntimeConfig } from '#imports';
 import logger from '~/server/lib/winston';
+import type {} from '~/server/types/nitro';
 
-export const useCOS = () => {
+export const useCOS = (): COS => {
   // 使用 nitro 的共享存储，避免热重载问题
   const nitroApp = useNitroApp();
 

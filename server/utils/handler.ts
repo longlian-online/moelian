@@ -30,7 +30,7 @@ export const defineWrappedResponseHandler = <T extends EventHandlerRequest, D>(
         request.businessCode = 1;
         return {
           code: 1,
-          message: err.issues[0].message,
+          message: err.issues[0]?.message ?? ErrorMap.PARAMS_ERROR.message,
         };
       }
       if (err instanceof BusinessException) {

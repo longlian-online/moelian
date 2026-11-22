@@ -365,8 +365,8 @@ const confirmUpdateCover = async () => {
     uploadCoverDialog.value = false;
     //关闭编辑对话框
     dialog.value = false;
-  } catch (err) {
-    $tip(err.message || '封面上传失败', {
+  } catch (err: unknown) {
+    $tip(err instanceof Error ? err.message : '封面上传失败', {
       color: 'error',
       icon: 'mdi-alert-circle',
     });
@@ -406,8 +406,8 @@ async function handleGenerateCover() {
     uploadCoverDialog.value = false;
     //关闭编辑对话框
     dialog.value = false;
-  } catch (err) {
-    $tip(err.message || '默认封面上传失败', {
+  } catch (err: unknown) {
+    $tip(err instanceof Error ? err.message : '默认封面上传失败', {
       color: 'error',
       icon: 'mdi-alert-circle',
       timeout: -1,

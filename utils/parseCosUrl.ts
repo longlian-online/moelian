@@ -4,9 +4,9 @@
  */
 export function getBaseFilenameFromCosUrl(url: string): string {
   if (!url) return '';
-  const urlWithoutQuery = url.split('?')[0];
+  const urlWithoutQuery = url.split('?')[0] ?? '';
   const pathParts = urlWithoutQuery.split('/');
-  const filenameWithExt = pathParts[pathParts.length - 1];
+  const filenameWithExt = pathParts.at(-1) ?? '';
   const lastDotIndex = filenameWithExt.lastIndexOf('.');
   return lastDotIndex > 0 ? filenameWithExt.substring(0, lastDotIndex) : filenameWithExt;
 }
@@ -23,9 +23,9 @@ export function parseFilenameIndexes(filenameBase: string): {
 
   if (filenameBase.includes('-')) {
     // 格式: X-Y (e.g., "0-0", "10-5")
-    const parts = filenameBase.split('-');
-    mainIndex = parseInt(parts[0], 10);
-    subIndex = parseInt(parts[1], 10);
+    const [mainPart = '', subPart = ''] = filenameBase.split('-');
+    mainIndex = parseInt(mainPart, 10);
+    subIndex = parseInt(subPart, 10);
   } else {
     // 格式: X (e.g., "01", "10")
     mainIndex = parseInt(filenameBase, 10);
@@ -45,7 +45,9 @@ export function parseFilenameIndexes(filenameBase: string): {
  * @param urlsArray 包含 URL 字符串的数组。
  * @returns 排序后的 URL 字符串数组（原数组会被修改）。
  */
-export function sortUrlArrayByFilenameNaturalOrder(urlsArray: string[]): string[] {
+export function sortUrlArrayByFilenameNaturalOrder(
+  urlsArray: Array<string> | null | undefined,
+): Array<string> {
   if (!urlsArray || urlsArray.length === 0) {
     return [];
   }

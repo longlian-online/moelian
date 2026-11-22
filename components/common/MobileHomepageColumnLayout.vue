@@ -166,20 +166,15 @@ const webWorkStore = useWebWorkStore();
 
 // 根据 workType 动态获取 Store 中的数据和状态
 const currentWork = computed(() => {
-  const typeKey = props.workType.toLowerCase();
+  const isManga = props.workType === 'Manga';
+  const state = isManga ? webWorkStore.mangaState : webWorkStore.novelState;
   return {
-    // 动态绑定列表数据
-    list: webWorkStore[`${typeKey}List`] as WorkItemType[],
-    // 动态绑定总条目数
-    totalItems: webWorkStore[`${typeKey}TotalItems`] as number,
-    // 动态绑定分页对象 (包含 page, limit, searchKey 等)
-    state: webWorkStore[`${typeKey}State`],
-    // 动态绑定总页数
-    pageCount: webWorkStore[`${typeKey}PageCount`] as number,
-    // 动态绑定搜索关键词 (用于无结果提示)
-    searchKey: webWorkStore[`${typeKey}State`]?.searchKey || '',
-    // 动态绑定 fetch 方法 (假设 Store 中有一个通用的 fetchWorkList 方法)
-    fetchList: webWorkStore.fetchWorkList as (state) => Promise<void>,
+    list: isManga ? webWorkStore.mangaList : webWorkStore.novelList,
+    totalItems: isManga ? webWorkStore.mangaTotalItems : webWorkStore.novelTotalItems,
+    state,
+    pageCount: isManga ? webWorkStore.mangaPageCount : webWorkStore.novelPageCount,
+    searchKey: state.searchKey || '',
+    fetchList: webWorkStore.fetchWorkList,
   };
 });
 
@@ -194,9 +189,13 @@ const page = computed({
 });
 
 const handleAuthorClick = (author: string) => {
-  const typeKey = props.workType.toLowerCase();
-  webWorkStore[`${typeKey}InputKey`] = author;
-  webWorkStore[`trigger${props.workType}Search`]();
+  if (props.workType === 'Manga') {
+    webWorkStore.mangaInputKey = author;
+    webWorkStore.triggerMangaSearch();
+  } else {
+    webWorkStore.novelInputKey = author;
+    webWorkStore.triggerNovelSearch();
+  }
 };
 
 const { error } = await useAsyncData(

@@ -74,7 +74,10 @@
               density="compact"
               hide-details
               clearable
-              @input="(val) => (searchForm.id = val ? Number(val) : undefined)"
+              @update:model-value="
+                (val: string | number | null) =>
+                  (searchForm.id = val !== null && val !== '' ? Number(val) : undefined)
+              "
             ></v-text-field>
           </v-col>
 
@@ -230,7 +233,9 @@
           text="一键复制"
           variant="tonal"
           @click="
-            copyText(`用户名：${resetInfo.username}\n密码：${resetInfo.password}`);
+            if (resetInfo) {
+              copyText(`用户名：${resetInfo.username}\n密码：${resetInfo.password}`);
+            }
             isResetPassword = false;
           "
         >
@@ -251,7 +256,9 @@
           text
           variant="tonal"
           @click="
-            copyText(`用户名：${newUserInfo.username}\n密码：${newUserInfo.password}`);
+            if (newUserInfo) {
+              copyText(`用户名：${newUserInfo.username}\n密码：${newUserInfo.password}`);
+            }
             isShowNewUserInfo = false;
           "
         >
@@ -404,8 +411,8 @@ async function handleResetPassword() {
 
 function clearAll() {
   searchForm.value.username = '';
-  searchForm.value.role = null;
-  searchForm.value.status = null;
+  searchForm.value.role = undefined;
+  searchForm.value.status = undefined;
   searchForm.value.id = undefined;
 }
 

@@ -40,7 +40,7 @@ it('上传校验遍历超过1000个对象的目录且不匹配相邻前缀', asy
     { key: 'ExtractManga/a/000001.webp', size: 42 },
     { key: 'ExtractManga/a/000002.webp', size: 51 },
   ]);
-  expect(client.getBucket.mock.calls[1][0]).toMatchObject({
+  expect(client.getBucket.mock.calls[1]?.[0]).toMatchObject({
     Prefix: 'ExtractManga/a/',
     Marker: 'page2',
   });

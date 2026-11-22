@@ -19,8 +19,7 @@ async function manga(sources: ImportSource[], originalSources: string[] = []) {
   if (new Set(images.map((image) => image.name)).size !== images.length)
     throw Error('存在重名图片，请检查文件');
   let totalBytes = 0;
-  for (let i = 0; i < images.length; i++) {
-    const image = images[i];
+  for (const [i, image] of images.entries()) {
     let bitmap: ImageBitmap | undefined;
     let source: Blob | undefined;
     send({
@@ -101,8 +100,7 @@ async function manga(sources: ImportSource[], originalSources: string[] = []) {
 /** 提取 DOCX 正文与原格式插图，用占位符保持插图位置。 */
 async function novel(sources: ImportSource[]) {
   if (sources.length > 100) throw Error('单次最多100个DOCX章节');
-  for (let i = 0; i < sources.length; i++) {
-    const source = sources[i];
+  for (const [i, source] of sources.entries()) {
     send({
       type: 'progress',
       message: `正在解析 ${source.name}`,

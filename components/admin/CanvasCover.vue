@@ -128,7 +128,7 @@ function drawColoredLine(
 
   const characters = Array.from(lineText);
   characters.forEach((char, index) => {
-    const color = TITLE_COLORS[index % TITLE_COLORS.length];
+    const color = TITLE_COLORS[index % TITLE_COLORS.length] ?? '#B59A72';
     ctx.strokeText(char, currentX, startY);
     ctx.fillStyle = color;
     ctx.fillText(char, currentX, startY);
@@ -170,11 +170,11 @@ function drawTexts(ctx: CanvasRenderingContext2D) {
   let currentLine = '';
   const chars = Array.from(TITLE_TEXT);
 
-  for (let i = 0; i < chars.length; i++) {
-    const testLine = currentLine + chars[i];
+  for (const [i, char] of chars.entries()) {
+    const testLine = currentLine + char;
     if (ctx.measureText(testLine).width > MAX_TEXT_WIDTH && currentLine.length > 0) {
       lines.push(currentLine);
-      currentLine = chars[i];
+      currentLine = char;
       if (lines.length === 2) {
         lines.push(chars.slice(i).join(''));
         break;

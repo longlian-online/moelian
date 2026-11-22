@@ -72,10 +72,11 @@ export const getUploadBatch = async (
   }
   const chapters = [];
   const pending = batch.status === 'Pending' ? entries.filter((c) => c.chapter_id === null) : [];
+  const firstPending = pending[0];
   // 完整视图一次分页列出整个暂存目录，比逐章列目录的请求更少；单章视图只列本章目录。
-  const objects = !pending.length
+  const objects = !firstPending
     ? []
-    : await listDirectoryObjects(clientId ? pending[0].prefix : `UploadStaging/${batch.id}/`);
+    : await listDirectoryObjects(clientId ? firstPending.prefix : `UploadStaging/${batch.id}/`);
   const sizes = new Map(objects.map((o) => [o.key, o.size]));
   for (const entry of entries) {
     const files = UploadManifestFiles.parse(entry.files).map((file) => {

@@ -80,7 +80,7 @@ async function updateChapter(id: number, priority: number, title: string) {
 }
 
 async function handleSubmit() {
-  if (!formData.value) return;
+  if (!formData.value || !form.value) return;
   const validationResult = await form.value.validate();
   if (validationResult.valid) {
     showConfirm({

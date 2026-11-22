@@ -161,12 +161,12 @@ describe('HTTP 自动埋点和业务适配', () => {
     const histogram = data.find(
       (metric) => metric.descriptor.name === 'http.server.request.duration',
     );
-    expect(histogram?.dataPoints[0].value).toMatchObject({ count: 2 });
-    expect(histogram?.dataPoints[0].attributes['http.route']).toBe('/api/work/:id');
+    expect(histogram?.dataPoints[0]?.value).toMatchObject({ count: 2 });
+    expect(histogram?.dataPoints[0]?.attributes['http.route']).toBe('/api/work/:id');
     expect(JSON.stringify(data)).not.toMatch(/private|request_id|trace_id|\/api\/work\/1/);
     expect(
       data.find((metric) => metric.descriptor.name === 'http.server.active_requests')?.dataPoints[0]
-        .value,
+        ?.value,
     ).toBe(0);
   });
 
@@ -191,8 +191,8 @@ describe('HTTP 自动埋点和业务适配', () => {
       SpanStatusCode.UNSET,
       SpanStatusCode.ERROR,
     ]);
-    expect(exported[2].attributes['app.business_code']).toBe(50000);
-    expect(exported[2].events).toHaveLength(1);
+    expect(exported[2]?.attributes['app.business_code']).toBe(50000);
+    expect(exported[2]?.events).toHaveLength(1);
     expect(JSON.stringify(exported)).not.toContain('private');
     const results = data.find(
       (metric) => metric.descriptor.name === 'moelian.http.server.requests',
@@ -228,8 +228,8 @@ describe('HTTP 自动埋点和业务适配', () => {
       (metric) => metric.descriptor.name === 'moelian.http.server.requests',
     );
     expect(results).toHaveLength(1);
-    expect(results[0].dataPoints).toHaveLength(1);
-    expect(results[0].dataPoints[0].value).toBe(1);
+    expect(results[0]?.dataPoints).toHaveLength(1);
+    expect(results[0]?.dataPoints[0]?.value).toBe(1);
   });
 
   it('客户端中断时标记失败并恢复并发计数', async () => {
@@ -253,15 +253,15 @@ describe('HTTP 自动埋点和业务适配', () => {
     await expect(response).rejects.toThrow();
     const data = await exportedMetrics();
     expect(spans.getFinishedSpans()).toHaveLength(1);
-    expect(spans.getFinishedSpans()[0].status.code).toBe(SpanStatusCode.ERROR);
-    expect(spans.getFinishedSpans()[0].attributes['app.outcome']).toBe('aborted');
+    expect(spans.getFinishedSpans()[0]?.status.code).toBe(SpanStatusCode.ERROR);
+    expect(spans.getFinishedSpans()[0]?.attributes['app.outcome']).toBe('aborted');
     expect(
       data.find((metric) => metric.descriptor.name === 'http.server.active_requests')?.dataPoints[0]
-        .value,
+        ?.value,
     ).toBe(0);
     expect(
       data.find((metric) => metric.descriptor.name === 'moelian.http.server.requests')
-        ?.dataPoints[0].attributes['app.outcome'],
+        ?.dataPoints[0]?.attributes['app.outcome'],
     ).toBe('aborted');
   });
 
@@ -276,7 +276,7 @@ describe('HTTP 自动埋点和业务适配', () => {
     span.end();
     await processor.forceFlush();
     const result = spans.getFinishedSpans()[0];
-    expect(result.attributes).toEqual({ 'db.operation.name': 'SELECT' });
+    expect(result?.attributes).toEqual({ 'db.operation.name': 'SELECT' });
     expect(JSON.stringify(result)).not.toContain('private');
   });
 });

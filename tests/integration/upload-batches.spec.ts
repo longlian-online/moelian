@@ -152,10 +152,9 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
       createBatch(request('a', ['A']), ownerId),
       createBatch(request('b', ['B']), ownerId),
     ]);
-    const nos = [
-      (await getBatch(a.id))!.chapters[0].no,
-      (await getBatch(b.id))!.chapters[0].no,
-    ].sort();
+    const batchA = await getBatch(a.id);
+    const batchB = await getBatch(b.id);
+    const nos = [batchA?.chapters[0]?.no, batchB?.chapters[0]?.no].sort();
     expect(nos).toEqual([1, 2]);
     const legacy = await createLegacyChapter({
       work_id: workId,
@@ -210,7 +209,9 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
     );
     const chapterId = await completeChapter(first.id, 'c0', ownerId, initialCandidate);
     const next = request('replace', ['一']);
-    next.chapters[0].chapterId = chapterId;
+    const nextChapter = next.chapters[0];
+    if (!nextChapter) throw new Error('expected chapter payload');
+    nextChapter.chapterId = chapterId;
     const replacing = await createBatch(next, ownerId);
     const candidate = await createProductCandidate(
       'Manga',
@@ -253,7 +254,7 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
     const expired = await expireBatches();
     expect(expired).toHaveLength(1);
     expect(
-      expired[0].Chapters.filter((c) => c.chapter_id === null).map((c) => c.client_id),
+      expired[0]?.Chapters.filter((c) => c.chapter_id === null).map((c) => c.client_id),
     ).toEqual(['c1']);
     await expect(completeChapter(batch.id, 'c1', ownerId, 0)).rejects.toThrow('EXPIRED');
     expect(await db.chapter.count()).toBe(1);
@@ -294,7 +295,9 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
     const old = await createProductCandidate('Manga', `ExtractManga/${first.id}/c0-old/`, 123);
     const id = await completeChapter(first.id, 'c0', ownerId, old);
     const payload = request('meta-next', ['原标题']);
-    payload.chapters[0].chapterId = id;
+    const firstPayloadChapter = payload.chapters[0];
+    if (!firstPayloadChapter) throw new Error('expected chapter payload');
+    firstPayloadChapter.chapterId = id;
     const next = await createBatch(payload, ownerId);
     const candidate = await createProductCandidate(
       'Manga',

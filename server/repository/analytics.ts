@@ -103,6 +103,7 @@ export async function cumulativeWorkVisits(ids: number[]) {
   });
   const result = new Map(ids.map((id) => [id, { viewCount: 0, chapterViewCount: 0 }]));
   for (const row of rows) {
+    if (row.work_id === null) continue;
     const count = result.get(row.work_id);
     if (count)
       count[row.event_type === 'chapter_view' ? 'chapterViewCount' : 'viewCount'] = row._count._all;
@@ -116,5 +117,9 @@ export async function cumulativeChapterVisits(ids: number[]) {
     where: { chapter_id: { in: ids }, event_type: 'chapter_view' },
     _count: { _all: true },
   });
-  return new Map(rows.map((row) => [row.chapter_id, row._count._all]));
+  const result = new Map<number, number>();
+  for (const row of rows) {
+    if (row.chapter_id !== null) result.set(row.chapter_id, row._count._all);
+  }
+  return result;
 }

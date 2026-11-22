@@ -1,4 +1,3 @@
-import type { AsyncData } from 'nuxt/app';
 import type { MaybeRefOrGetter } from 'vue';
 
 import type { UseFetchOptions } from '#app';
@@ -7,33 +6,43 @@ import { useFetch } from '#imports';
 import { ErrorMap } from '~/shared/errors';
 import type { ApiResponse } from '~/shared/types/api';
 
-// 定义 useApiFetch 的类型签名
-type ApiFetch = <T>(
-  url: MaybeRefOrGetter<string>,
-  options?: UseFetchOptions<ApiResponse<T>>,
-) => AsyncData<ApiResponse<T>, Error | null>;
+function isApiResponse(value: unknown): value is ApiResponse<unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'code' in value &&
+    typeof value.code === 'number' &&
+    'message' in value &&
+    typeof value.message === 'string'
+  );
+}
 
 // 导出 useApiFetch 函数
-export const useApiFetch: ApiFetch = (url, options = {}) => {
+export function useApiFetch<T = unknown>(
+  url: MaybeRefOrGetter<string>,
+  options: UseFetchOptions<ApiResponse<T>> = {},
+) {
   const { $tip } = useNuxtApp();
-  const defaults = {
-    onResponse: ({ response }) => {
-      if (response._data && response._data.code !== 0) {
-        if (response._data.code === ErrorMap['UNAUTHORIZED'].code) {
-          return navigateTo('/login');
+  const defaults: UseFetchOptions<ApiResponse<T>> = {
+    async onResponse({ response }) {
+      const payload: unknown = response._data;
+      if (isApiResponse(payload) && payload.code !== 0) {
+        if (payload.code === ErrorMap.UNAUTHORIZED.code) {
+          await navigateTo('/login');
+          return;
         }
-        $tip(response._data.message, {
+        $tip(payload.message, {
           color: 'error',
           icon: 'mdi-alert-circle',
         });
-        throw new Error(response._data.message || '未知业务错误');
+        throw new Error(payload.message || '未知业务错误');
       }
     },
-    onResponseError: ({ error }) => {
+    onResponseError({ error }) {
       const errorMessage = error?.message || '网络请求失败，请稍后重试。';
       $tip(errorMessage, { color: 'error', icon: 'mdi-alert-circle' });
       console.error('API 请求失败:', errorMessage);
     },
   };
-  return useFetch(url, { ...defaults, ...options });
-};
+  return useFetch<ApiResponse<T>>(url, { ...defaults, ...options });
+}

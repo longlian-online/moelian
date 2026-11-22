@@ -85,13 +85,13 @@ beforeEach(async () => {
               count: number;
             }>(
               "SELECT work_id,event_type,count(*)::integer AS count FROM \"AnalyticsEvent\" WHERE work_id=ANY($1) AND event_type IN ('chapter_view','work_detail_view') GROUP BY work_id,event_type",
-              [where.work_id.in],
+              [where.work_id?.in ?? []],
             )
           ).rows.map((row) => ({ ...row, _count: { _all: row.count } }));
         return (
           await db.query<{ chapter_id: number; count: number }>(
             'SELECT chapter_id,count(*)::integer AS count FROM "AnalyticsEvent" WHERE chapter_id=ANY($1) AND event_type=\'chapter_view\' GROUP BY chapter_id',
-            [where.chapter_id.in],
+            [where.chapter_id?.in ?? []],
           )
         ).rows.map((row) => ({ ...row, _count: { _all: row.count } }));
       },
@@ -147,7 +147,7 @@ test('读完以尝试、会话、作品、章节及时间配对，跨范围读�
     completionRate: 0.5,
     completions: 4,
   });
-  expect(result.trend[0].completionRate).toBe(0.5);
+  expect(result.trend[0]?.completionRate).toBe(0.5);
 });
 
 test('分享读取历史 properties，小说安利独立统计，非法扩展 ID 不影响查询', async () => {

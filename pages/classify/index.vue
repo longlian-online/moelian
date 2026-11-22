@@ -72,7 +72,16 @@
 </template>
 
 <script setup lang="ts">
+import type { TagWebItem } from '~/shared/dto/web/tag';
 import { publicAssets } from '~/utils/assets';
+
+interface ClassifyTagCard {
+  id: number;
+  content: string;
+  cover: string | null;
+  workCount: number;
+}
+
 useHead({
   title: '作品分类 - 夢怜龍華',
   meta: [
@@ -84,10 +93,11 @@ useHead({
 });
 
 // 获取标签列表
-const { data: tagListData, pending: isPending } = useApiFetch('/api/web/tag/all');
+const { data: tagListData, pending: isPending } =
+  useApiFetch<Array<TagWebItem>>('/api/web/tag/all');
 
 // 标签列表
-const tagList = ref([]);
+const tagList = ref<Array<ClassifyTagCard>>([]);
 
 // 更新标签列表
 watch(
@@ -102,14 +112,14 @@ watch(
       id: tag.id,
       content: tag.content,
       cover: tag.cover,
-      workCount: tag.workTotal,
+      workCount: tag.workTotal ?? 0,
     }));
   },
   { immediate: true },
 );
 
 // 处理标签点击
-const handleTagClick = (tag) => {
+const handleTagClick = (tag: ClassifyTagCard) => {
   navigateTo(`/classify/${tag.id}`);
 };
 </script>

@@ -11,6 +11,11 @@ import { RepositoryConflict } from '~/server/types/repository_error';
 vi.mock('~/server/repository/upload');
 vi.mock('~/server/service/cos');
 vi.mock('~/server/lib/winston');
+const firstChapter = (b: repo.UploadBatchRecord) => {
+  const chapter = b.chapters[0];
+  if (!chapter) throw new Error('expected at least one chapter in test batch');
+  return chapter;
+};
 const batch = (): repo.UploadBatchRecord => ({
   id: 'batch-1',
   request_id: 'req',
@@ -65,7 +70,7 @@ describe('上传完整性与访问边界', () => {
     ]);
     vi.mocked(cos.getPresignedUploadUrl).mockReturnValue('signed-put');
     const result = await getUploadBatch('batch-1', 1);
-    expect(result.chapters[0].files[0]).toMatchObject({
+    expect(result.chapters[0]?.files[0]).toMatchObject({
       uploaded: false,
       url: 'signed-put',
     });
@@ -86,7 +91,7 @@ describe('上传完整性与访问边界', () => {
   });
   it('重复完成直接返回原章节，不再访问COS', async () => {
     const b = batch();
-    b.chapters[0].chapter_id = 7;
+    firstChapter(b).chapter_id = 7;
     vi.mocked(repo.getBatch).mockResolvedValue(b);
     await expect(completeUploadChapter('batch-1', 'c1', 1)).resolves.toEqual({
       chapterId: 7,
@@ -106,8 +111,9 @@ describe('小说索引与批次清理', () => {
   it('拒绝索引引用未上传的插图', async () => {
     const b = batch();
     b.content_type = 'Novel';
-    b.chapters[0].prefix = 'ExtractNovel/b/c/';
-    b.chapters[0].files = [{ name: 'index.json', size: 12 }];
+    const chapter = firstChapter(b);
+    chapter.prefix = 'ExtractNovel/b/c/';
+    chapter.files = [{ name: 'index.json', size: 12 }];
     vi.mocked(repo.getBatch).mockResolvedValue(b);
     vi.mocked(cos.listDirectoryObjects).mockResolvedValue([
       { key: 'ExtractNovel/b/c/index.json', size: 12 },
@@ -121,8 +127,9 @@ describe('小说索引与批次清理', () => {
   it('索引与插图都有效才提交小说章节', async () => {
     const b = batch();
     b.content_type = 'Novel';
-    b.chapters[0].prefix = 'ExtractNovel/b/c/';
-    b.chapters[0].files = [
+    const chapter = firstChapter(b);
+    chapter.prefix = 'ExtractNovel/b/c/';
+    chapter.files = [
       { name: 'index.json', size: 12 },
       { name: 'placeholder_1.png', size: 3 },
     ];
@@ -145,9 +152,10 @@ describe('小说索引与批次清理', () => {
   it('过期批次清理临时目录，不删除正式章节产物', async () => {
     const b = batch();
     b.status = 'Expired';
-    b.chapters[0].prefix = 'UploadStaging/b/c1/';
+    const chapter = firstChapter(b);
+    chapter.prefix = 'UploadStaging/b/c1/';
     const done = {
-      ...b.chapters[0],
+      ...chapter,
       id: 2,
       client_id: 'c2',
       chapter_id: 9,
@@ -168,7 +176,9 @@ it('确认时隔离上传目录与正式资源目录，旧PUT不作用于正式�
   vi.mocked(repo.completeChapter).mockResolvedValue(7);
   await completeUploadChapter('batch-1', 'c1', 1);
   expect(cos.promoteDirectoryObjects).toHaveBeenCalled();
-  const [source, destination] = vi.mocked(cos.promoteDirectoryObjects).mock.calls[0];
+  const call = vi.mocked(cos.promoteDirectoryObjects).mock.calls[0];
+  expect(call).toBeDefined();
+  const [source, destination] = call ?? ['', ''];
   expect(destination).not.toBe(source);
   expect(destination).toMatch(/^ExtractManga\//);
 });
@@ -176,10 +186,11 @@ it('确认时隔离上传目录与正式资源目录，旧PUT不作用于正式�
 it('复制后再次校验索引，复制期间变化的非法正文不能入库', async () => {
   const b = batch();
   b.content_type = 'Novel';
-  b.chapters[0].files = [{ name: 'index.json', size: 12 }];
+  const chapter = firstChapter(b);
+  chapter.files = [{ name: 'index.json', size: 12 }];
   vi.mocked(repo.getBatch).mockResolvedValue(b);
   vi.mocked(cos.listDirectoryObjects).mockResolvedValue([
-    { key: b.chapters[0].prefix + 'index.json', size: 12 },
+    { key: chapter.prefix + 'index.json', size: 12 },
   ]);
   vi.mocked(cos.readTextObject)
     .mockResolvedValueOnce(JSON.stringify([{ type: 'text', content: '有效正文' }]))
@@ -191,7 +202,7 @@ it('复制后再次校验索引，复制期间变化的非法正文不能入库'
 it('暂存目录删除失败时保留批次待重试，并继续清理其他批次', async () => {
   const failed = 'UploadStaging/batch-1/c1/';
   const next = 'UploadStaging/batch-2/c1/';
-  const chapter = batch().chapters[0];
+  const chapter = firstChapter(batch());
   vi.mocked(repo.expireBatches).mockResolvedValue([
     { ...batch(), Chapters: [{ ...chapter, prefix: failed }] },
     { ...batch(), id: 'batch-2', Chapters: [{ ...chapter, prefix: next }] },
@@ -208,13 +219,14 @@ it('暂存目录删除失败时保留批次待重试，并继续清理其他批�
 describe('单章刷新与冲突翻译', () => {
   const twoChapters = (): repo.UploadBatchRecord => {
     const b = batch();
+    const chapter = firstChapter(b);
     b.chapters.push({
-      ...b.chapters[0],
+      ...chapter,
       id: 2,
       client_id: 'c2',
       prefix: 'UploadStaging/batch-1/c2/',
     });
-    b.chapters[0].prefix = 'UploadStaging/batch-1/c1/';
+    chapter.prefix = 'UploadStaging/batch-1/c1/';
     return b;
   };
   it('指定章节时只列出并签名该章节', async () => {

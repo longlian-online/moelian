@@ -196,10 +196,22 @@ const changePassword = async () => {
     $tip('密码修改成功！');
     // 关闭对话框
     passwordDialog.value = false;
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('修改密码失败:', error);
+    const errorMessage =
+      typeof error === 'object' &&
+      error !== null &&
+      'data' in error &&
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      'message' in error.data &&
+      typeof error.data.message === 'string'
+        ? error.data.message
+        : error instanceof Error
+          ? error.message
+          : '服务器错误';
     // 错误反馈
-    $tip(`修改密码失败: ${error.data?.message || '服务器错误'}`, {
+    $tip(`修改密码失败: ${errorMessage}`, {
       color: 'error',
       icon: 'mdi-alert-circle',
     });

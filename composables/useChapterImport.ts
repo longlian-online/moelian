@@ -200,7 +200,7 @@ export function useChapterImport(
       matchResumeFiles(
         old.files,
         files.map((file, i) => ({
-          name: old.files[i].name,
+          name: old.files[i]?.name ?? '',
           size: file.blob.size,
           hash: file.hash,
         })),
@@ -602,14 +602,20 @@ export function useChapterImport(
   function moveChapter(index: number, delta: number) {
     if (busy.value || locked.value) return;
     const other = index + delta;
-    if (other < 0 || other >= chapters.value.length) return;
-    [chapters.value[index], chapters.value[other]] = [chapters.value[other], chapters.value[index]];
+    const current = chapters.value[index];
+    const targetChapter = chapters.value[other];
+    if (!current || !targetChapter) return;
+    chapters.value[index] = targetChapter;
+    chapters.value[other] = current;
   }
   function moveFile(chapter: PreparedImportChapter, index: number, delta: number) {
     if (busy.value || locked.value) return;
     const other = index + delta;
-    if (other < 0 || other >= chapter.files.length) return;
-    [chapter.files[index], chapter.files[other]] = [chapter.files[other], chapter.files[index]];
+    const current = chapter.files[index];
+    const targetFile = chapter.files[other];
+    if (!current || !targetFile) return;
+    chapter.files[index] = targetFile;
+    chapter.files[other] = current;
   }
   /** 按章传输清单文件，传输完整后请求服务端确认。 */
   async function runUpload(selection?: { chapterId: string; fileName?: string }) {

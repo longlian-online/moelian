@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { batchBindWorksToTag, batchUnbindWorksFromTag } from '~/server/repository/tag';
+import {
+  batchBindWorksToTag,
+  batchUnbindWorksFromTag,
+  create,
+  update,
+} from '~/server/repository/tag';
 
 const db = vi.hoisted(() => ({
+  $transaction: vi.fn(),
+  resource: { update: vi.fn() },
+  tag: { create: vi.fn(), update: vi.fn() },
   workTags: { createMany: vi.fn(), deleteMany: vi.fn() },
 }));
 vi.mock('~/server/utils/db', () => ({
@@ -15,6 +23,10 @@ vi.mock('~/server/utils/db', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  db.$transaction.mockImplementation(async (ops: Array<unknown>) => ops);
+  db.tag.create.mockReturnValue('tag.create');
+  db.tag.update.mockReturnValue('tag.update');
+  db.resource.update.mockReturnValue('resource.update');
   db.workTags.createMany.mockResolvedValue({ count: 2 });
   db.workTags.deleteMany.mockResolvedValue({ count: 1 });
 });
@@ -58,5 +70,21 @@ describe('批量解除标签关联', () => {
 
     expect(db.workTags.deleteMany).not.toHaveBeenCalled();
     expect(result).toEqual({ count: 0 });
+  });
+});
+
+describe('新增与更新标签封面资源', () => {
+  test('新增标签未提供封面时不更新资源状态', async () => {
+    await create({ content: '科幻', cover_id: null });
+
+    expect(db.tag.create).toHaveBeenCalledOnce();
+    expect(db.resource.update).not.toHaveBeenCalled();
+  });
+
+  test('更新标签未提供封面时不更新资源状态', async () => {
+    await update(1, { content: '奇幻', cover_id: undefined });
+
+    expect(db.tag.update).toHaveBeenCalledOnce();
+    expect(db.resource.update).not.toHaveBeenCalled();
   });
 });

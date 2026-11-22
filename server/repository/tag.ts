@@ -11,11 +11,11 @@ export type ListForAdminInput = {
   pagination: PageRequestSchema;
 };
 export type CreateTagInput = Pick<Tag, 'content'> & {
-  cover_id: number;
+  cover_id?: number | null;
 };
 export type UpdateTagInput = Partial<Pick<Tag, 'content'>> & {
   rawCoverID?: number;
-  cover_id: number;
+  cover_id?: number | null;
 };
 
 /**
@@ -46,21 +46,27 @@ export const listForAdmin = async (params: ListForAdminInput) => {
 export const create = async (data: CreateTagInput) => {
   const now = dayjs().toDate();
 
-  const sql = [
+  const sql: Array<Prisma.PrismaPromise<unknown>> = [
     useDB().tag.create({
       data: {
-        ...data,
+        content: data.content,
+        cover_id: data.cover_id ?? null,
         created_at: now,
         updated_at: now,
       },
     }),
-    useDB().resource.update({
-      where: { id: data.cover_id },
-      data: {
-        status: Status.Enable,
-      },
-    }),
   ];
+
+  if (typeof data.cover_id === 'number') {
+    sql.push(
+      useDB().resource.update({
+        where: { id: data.cover_id },
+        data: {
+          status: Status.Enable,
+        },
+      }),
+    );
+  }
 
   return useDB().$transaction(sql);
 };
@@ -69,25 +75,30 @@ export const create = async (data: CreateTagInput) => {
  * 修改标签(名称/封面)
  */
 export const update = async (id: Tag['id'], data: UpdateTagInput) => {
-  const sql = [
+  const { rawCoverID, ...tagData } = data;
+  const sql: Array<Prisma.PrismaPromise<unknown>> = [
     useDB().tag.update({
       where: { id },
       data: {
-        ...data,
+        ...tagData,
         updated_at: dayjs().toDate(),
       },
     }),
-    useDB().resource.update({
-      where: { id: data.cover_id },
-      data: {
-        status: Status.Enable,
-      },
-    }),
   ];
-  if (data.rawCoverID) {
+  if (typeof data.cover_id === 'number') {
     sql.push(
       useDB().resource.update({
-        where: { id: data.rawCoverID },
+        where: { id: data.cover_id },
+        data: {
+          status: Status.Enable,
+        },
+      }),
+    );
+  }
+  if (rawCoverID) {
+    sql.push(
+      useDB().resource.update({
+        where: { id: rawCoverID },
         data: {
           status: Status.Disable,
         },

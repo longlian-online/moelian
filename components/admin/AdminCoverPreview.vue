@@ -6,7 +6,7 @@
         <v-btn icon="mdi-close" variant="text" aria-label="关闭封面预览" @click="open = false" />
       </v-toolbar>
       <img
-        :key="src"
+        :key="src ?? ''"
         :src="src || publicAssets.imageError"
         alt="封面原图"
         class="cover-preview-image"

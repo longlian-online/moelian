@@ -27,7 +27,7 @@
                     homepage
                     :cover-url="card?.coverUrl ?? ''"
                     :title="card?.title ?? ''"
-                    :author="card?.author"
+                    :author="card?.author ?? ''"
                     :spine-width="50"
                     :width="260"
                     :height="400"
@@ -72,10 +72,10 @@
               :key="card?.id ?? `placeholder-${cardIndex}`"
               :to="card ? bookUrl(card) : undefined"
               class="shelf-title-label"
-              :title="`${card.title} · ${card.author || '未知作者'}`"
+              :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
             >
-              <span class="shelf-book-title">{{ card.title }}</span>
-              <span class="shelf-book-author">{{ card.author || '未知作者' }}</span>
+              <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
+              <span class="shelf-book-author">{{ card?.author || '未知作者' }}</span>
             </NuxtLink>
           </div>
 

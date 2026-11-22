@@ -94,8 +94,10 @@ export async function runConcurrent<T>(
   await Promise.all(
     Array.from({ length: Math.min(limit, items.length) }, async () => {
       while (index < items.length) {
-        const item = items[index++];
-        await action(item);
+        const currentIndex = index++;
+        for (const item of items.slice(currentIndex, currentIndex + 1)) {
+          await action(item);
+        }
       }
     }),
   );

@@ -8,7 +8,7 @@ export const useAuthStore = defineStore('auth', () => {
   // 指定 Cookie 类型为 SessionCreateRes | null
   const userCookie = useCookie<SessionCreateRes | null>('user', {
     // 默认值
-    default: null,
+    default: () => null,
   });
 
   const user = ref<SessionCreateRes | null>(userCookie.value);

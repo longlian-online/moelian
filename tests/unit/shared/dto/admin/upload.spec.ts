@@ -14,6 +14,16 @@ const manga = () => ({
     },
   ],
 });
+const firstChapter = <T extends { chapters: Array<unknown> }>(data: T) => {
+  const chapter = data.chapters[0];
+  if (!chapter) throw new Error('expected at least one chapter');
+  return chapter as T['chapters'][number];
+};
+const firstFile = <T extends { files: Array<unknown> }>(chapter: T) => {
+  const file = chapter.files[0];
+  if (!file) throw new Error('expected at least one file');
+  return file as T['files'][number];
+};
 describe('直传清单边界校验', () => {
   it('接受顺序命名漫画和安全的小说资源', () => {
     expect(UploadBatchCreateReq.parse(manga()).chapters).toHaveLength(1);
@@ -38,13 +48,13 @@ describe('直传清单边界校验', () => {
     '拒绝路径或不连续漫画文件名 %s',
     (name) => {
       const data = manga();
-      data.chapters[0].files[0].name = name;
+      firstFile(firstChapter(data)).name = name;
       expect(UploadBatchCreateReq.safeParse(data).success).toBe(false);
     },
   );
   it('拒绝重复标题、重复标识、空文件及小数大小', () => {
     const data = manga();
-    data.chapters.push({ ...data.chapters[0] });
+    data.chapters.push({ ...firstChapter(data) });
     expect(UploadBatchCreateReq.safeParse(data).success).toBe(false);
     expect(
       UploadBatchCreateReq.safeParse({
@@ -53,7 +63,7 @@ describe('直传清单边界校验', () => {
       }).success,
     ).toBe(false);
     const fraction = manga();
-    fraction.chapters[0].files[0].size = 1.2;
+    firstFile(firstChapter(fraction)).size = 1.2;
     expect(UploadBatchCreateReq.safeParse(fraction).success).toBe(false);
   });
   it('小说必须有唯一索引且图片标识不能因去扩展名而冲突', () => {
@@ -72,21 +82,24 @@ describe('直传清单边界校验', () => {
       ],
     };
     expect(UploadBatchCreateReq.safeParse(data).success).toBe(false);
-    data.chapters[0].files.push({ name: 'index.json', size: 2 });
+    firstChapter(data).files.push({ name: 'index.json', size: 2 });
     expect(UploadBatchCreateReq.safeParse(data).success).toBe(false);
   });
 });
 
 it('接受WebP与原图混合页序，并拒绝错序和非图片格式', () => {
   const data = manga();
-  data.chapters[0].files = [
+  const chapter = firstChapter(data);
+  chapter.files = [
     { name: '000001.webp', size: 10 },
     { name: '000002.png', size: 20 },
     { name: '000003.jpg', size: 30 },
   ];
   expect(UploadBatchCreateReq.safeParse(data).success).toBe(true);
-  data.chapters[0].files[1].name = '000004.png';
+  const second = chapter.files[1];
+  if (!second) throw new Error('expected second file');
+  second.name = '000004.png';
   expect(UploadBatchCreateReq.safeParse(data).success).toBe(false);
-  data.chapters[0].files[1].name = '000002.json';
+  second.name = '000002.json';
   expect(UploadBatchCreateReq.safeParse(data).success).toBe(false);
 });

@@ -41,9 +41,9 @@ export function useCoverCanvas() {
 
   /** Base64 转 File */
   function dataURLToFile(dataURL: string, filename: string) {
-    const arr = dataURL.split(',');
-    const mime = arr[0].match(/:(.*?);/)?.[1] || 'image/jpeg';
-    const bstr = atob(arr[1]);
+    const [header = '', body = ''] = dataURL.split(',');
+    const mime = header.match(/:(.*?);/)?.[1] || 'image/jpeg';
+    const bstr = atob(body);
     let n = bstr.length;
     const u8arr = new Uint8Array(n);
     while (n--) u8arr[n] = bstr.charCodeAt(n);
@@ -94,11 +94,11 @@ export function useCoverCanvas() {
     const lines: string[] = [];
     let currentLine = '';
 
-    for (let i = 0; i < chars.length; i++) {
-      const testLine = currentLine + chars[i];
+    for (const [i, char] of chars.entries()) {
+      const testLine = currentLine + char;
       if (ctx.measureText(testLine).width > TITLE_MAX_WIDTH && currentLine.length > 0) {
         lines.push(currentLine);
-        currentLine = chars[i];
+        currentLine = char;
         if (lines.length === 2) {
           lines.push(chars.slice(i).join(''));
           break;
@@ -165,12 +165,12 @@ export function useCoverCanvas() {
     ctx.textAlign = 'left';
 
     const characters = Array.from(lineText);
-    for (let i = 0; i < characters.length; i++) {
-      const color = colors[i % colors.length];
-      ctx.strokeText(characters[i], currentX, startY);
+    for (const [i, char] of characters.entries()) {
+      const color = colors[i % colors.length] ?? '#B59A72';
+      ctx.strokeText(char, currentX, startY);
       ctx.fillStyle = color;
-      ctx.fillText(characters[i], currentX, startY);
-      currentX += ctx.measureText(characters[i]).width;
+      ctx.fillText(char, currentX, startY);
+      currentX += ctx.measureText(char).width;
     }
   }
 

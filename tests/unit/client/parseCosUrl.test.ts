@@ -135,7 +135,6 @@ describe('sortUrlArrayByFilenameNaturalOrder', () => {
   });
 
   it('应该返回空数组当传入 null 时', () => {
-    // 由于你的函数签名是 string[]，传入 null 应该使用 as any 忽略类型检查
     expect(sortUrlArrayByFilenameNaturalOrder(null)).toEqual([]);
   });
 });
