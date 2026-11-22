@@ -1,0 +1,4 @@
+{
+  "recommendations": ["oxc.oxc-vscode", "Vue.volar", "Prisma.prisma", "EditorConfig.EditorConfig"],
+  "unwantedRecommendations": ["dbaeumer.vscode-eslint", "esbenp.prettier-vscode"]
+}

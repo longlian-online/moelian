@@ -6,4 +6,5 @@ allowBuilds:
   esbuild: true
   prisma: true
   prisma-zod-generator: true
+  protobufjs: false
   unrs-resolver: true
