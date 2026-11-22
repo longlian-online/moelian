@@ -61,7 +61,7 @@ describe('按勾选结果同步标签关联', () => {
   test('标签不存在时抛错且不写库', async () => {
     vi.mocked(dao.getById).mockResolvedValue(null);
 
-    await expect(syncWorks(1, [{ workId: 10, bound: true }])).rejects.toThrowError('标签不存在');
+    await expect(syncWorks(1, [{ workId: 10, bound: true }])).rejects.toThrow('标签不存在');
     expect(db.$transaction).not.toHaveBeenCalled();
   });
 
@@ -73,7 +73,7 @@ describe('按勾选结果同步标签关联', () => {
         { workId: 10, bound: true },
         { workId: 11, bound: true },
       ]),
-    ).rejects.toThrowError('参数异常');
+    ).rejects.toThrow('参数异常');
     expect(db.$transaction).not.toHaveBeenCalled();
   });
 });

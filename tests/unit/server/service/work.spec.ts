@@ -47,7 +47,7 @@ describe('作品', () => {
         length_type: 'Short',
         creator_id: 0,
       });
-      await expect(p).rejects.toThrowError(TITLE_REPEAT);
+      await expect(p).rejects.toThrow(TITLE_REPEAT);
     });
   });
 
@@ -66,7 +66,7 @@ describe('作品', () => {
         type_id: 0,
       });
 
-      await expect(p).rejects.toThrowError(TITLE_REPEAT);
+      await expect(p).rejects.toThrow(TITLE_REPEAT);
     });
     test('修改成功', async () => {
       vi.mocked(dao.count).mockResolvedValue(0);

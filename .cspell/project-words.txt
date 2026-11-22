@@ -15,6 +15,7 @@ myqcloud
 nitropack
 nuxi
 nuxt
+nuxtrc
 oxfmt
 oxlint
 pglite

@@ -83,7 +83,7 @@ describe('章节服务', () => {
         title: '更新标题',
       });
 
-      await expect(p).rejects.toThrowError(DATA_NOT_EXISTS);
+      await expect(p).rejects.toThrow(DATA_NOT_EXISTS);
       expect(dao.update).not.toHaveBeenCalled();
     });
 
@@ -97,7 +97,7 @@ describe('章节服务', () => {
         title: '重复标题',
       });
 
-      await expect(p).rejects.toThrowError(TITLE_REPEAT);
+      await expect(p).rejects.toThrow(TITLE_REPEAT);
       expect(dao.update).not.toHaveBeenCalled();
     });
     test('未修改标题，更新成功', async () => {
@@ -132,7 +132,7 @@ describe('章节服务', () => {
 
       const p = deleteById(1);
 
-      await expect(p).rejects.toThrowError(DATA_NOT_EXISTS);
+      await expect(p).rejects.toThrow(DATA_NOT_EXISTS);
       expect(dao.deleteChapter).not.toHaveBeenCalled();
     });
   });
@@ -143,7 +143,7 @@ describe('章节服务', () => {
 
       const p = updateStatus(1, Status.Enable);
 
-      await expect(p).rejects.toThrowError(DATA_NOT_EXISTS);
+      await expect(p).rejects.toThrow(DATA_NOT_EXISTS);
     });
 
     test('启用章节，漫画资源未准备，更新失败', async () => {
@@ -154,7 +154,7 @@ describe('章节服务', () => {
 
       const p = updateStatus(1, Status.Enable);
 
-      await expect(p).rejects.toThrowError(RESOURCE_NOT_READY);
+      await expect(p).rejects.toThrow(RESOURCE_NOT_READY);
     });
 
     test('启用章节，小说内容未准备，更新失败', async () => {
@@ -166,7 +166,7 @@ describe('章节服务', () => {
 
       const p = updateStatus(1, Status.Enable);
 
-      await expect(p).rejects.toThrowError(RESOURCE_NOT_READY);
+      await expect(p).rejects.toThrow(RESOURCE_NOT_READY);
     });
 
     test('启用章节，旧版小说已有源文件时更新成功', async () => {
@@ -200,7 +200,7 @@ describe('章节服务', () => {
 
       const p = getContentByID(1, 'baseURL');
 
-      await expect(p).rejects.toThrowError(DATA_NOT_EXISTS);
+      await expect(p).rejects.toThrow(DATA_NOT_EXISTS);
     });
 
     test('漫画内容，获取成功', async () => {

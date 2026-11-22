@@ -9,6 +9,7 @@ ops
 .env.development.local
 .env.test.local
 .env.production.local
+.nuxtrc
 .DS_Store
 Thumbs.db
 doc
