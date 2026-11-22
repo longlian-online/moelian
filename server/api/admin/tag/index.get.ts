@@ -17,11 +17,9 @@ export default defineWrappedResponseHandler(async (event): Promise<PageResponse<
   const baseUrl = useRuntimeConfig(event).storage.cos.url;
   return {
     total,
-    list: await map(list, async (item) => {
-      return {
-        ...pick(item, ['id', 'content', 'created_at', 'updated_at']),
-        cover: await getResourceURLByID(item.cover_id, baseUrl, ResourceType.Cover),
-      };
-    }),
+    list: await map(list, async (item) => ({
+      ...pick(item, ['id', 'content', 'created_at', 'updated_at']),
+      cover: await getResourceURLByID(item.cover_id, baseUrl, ResourceType.Cover),
+    })),
   };
 });

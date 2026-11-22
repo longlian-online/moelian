@@ -25,7 +25,7 @@ const canSystemShare = ref(false);
 onMounted(() => {
   canSystemShare.value = typeof navigator.share === 'function';
 });
-async function systemShare() {
+const systemShare = async () => {
   if (!canSystemShare.value) return;
   try {
     await navigator.share({
@@ -37,7 +37,7 @@ async function systemShare() {
     if (error instanceof Error && error.name === 'AbortError') return;
     $tip('系统分享失败，可以复制分享链接', { color: 'error' });
   }
-}
+};
 const COVER_X = 218;
 const COVER_Y = 182;
 const COVER_WIDTH = 500;
@@ -53,7 +53,7 @@ const QR_LEFT = COVER_RIGHT - QR_SIZE;
 const DETAILS_WIDTH = QR_LEFT - COVER_X - 24;
 const POSTER_HEIGHT = DETAILS_TOP + QR_SIZE + 54 - CARD_TOP;
 
-function drawBookCoverFront(ctx: CanvasRenderingContext2D, image: HTMLImageElement) {
+const drawBookCoverFront = (ctx: CanvasRenderingContext2D, image: HTMLImageElement) => {
   const ratio = COVER_WIDTH / COVER_HEIGHT;
   const sourceWidth = Math.min(image.naturalWidth, image.naturalHeight * ratio);
   const sourceHeight = sourceWidth / ratio;
@@ -68,9 +68,9 @@ function drawBookCoverFront(ctx: CanvasRenderingContext2D, image: HTMLImageEleme
     COVER_WIDTH,
     COVER_HEIGHT,
   );
-}
+};
 
-function drawWrappedText(
+const drawWrappedText = (
   ctx: CanvasRenderingContext2D,
   text: string,
   x: number,
@@ -78,7 +78,7 @@ function drawWrappedText(
   maxWidth: number,
   lineHeight: number,
   maxLines: number,
-) {
+) => {
   const characters = [...text];
   const lines: Array<string> = [];
   let line = '';
@@ -103,18 +103,18 @@ function drawWrappedText(
     ctx.fillText(content, x, y + index * lineHeight);
   }
   return lines.length;
-}
+};
 
-function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
+const truncateText = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number) => {
   if (ctx.measureText(text).width <= maxWidth) return text;
   let result = text;
   while (result && ctx.measureText(`${result}…`).width > maxWidth) {
     result = result.slice(0, -1);
   }
   return `${result}…`;
-}
+};
 
-function drawFallbackCover(ctx: CanvasRenderingContext2D) {
+const drawFallbackCover = (ctx: CanvasRenderingContext2D) => {
   const gradient = ctx.createLinearGradient(
     COVER_X,
     COVER_Y,
@@ -132,10 +132,10 @@ function drawFallbackCover(ctx: CanvasRenderingContext2D) {
   ctx.fillText('夢怜龍華', COVER_X + COVER_WIDTH / 2, 505);
   ctx.font = '500 24px sans-serif';
   ctx.fillText('发现值得阅读的故事', COVER_X + COVER_WIDTH / 2, 555);
-}
+};
 
 // 与新版 Book3D 一致：封面正放，右后方叠两层薄纸页。
-function drawBookStructure(ctx: CanvasRenderingContext2D) {
+const drawBookStructure = (ctx: CanvasRenderingContext2D) => {
   ctx.save();
   ctx.shadowColor = 'rgba(71, 53, 49, 0.16)';
   ctx.shadowBlur = 22;
@@ -149,9 +149,9 @@ function drawBookStructure(ctx: CanvasRenderingContext2D) {
     ctx.fill();
   }
   ctx.restore();
-}
+};
 
-async function generateCard() {
+const generateCard = async () => {
   const canvas = posterCanvas.value;
   if (!canvas || !props.shareUrl || isGenerating.value) return;
   isGenerating.value = true;
@@ -314,15 +314,15 @@ async function generateCard() {
   } finally {
     isGenerating.value = false;
   }
-}
+};
 
-function downloadPoster() {
+const downloadPoster = () => {
   if (!posterImage.value) return;
   downloadPosterImage(posterImage.value, props.title || '作品分享', '分享海报');
   $tip('分享海报已保存', { color: 'success', icon: 'mdi-download' });
-}
+};
 
-async function copyShareLink() {
+const copyShareLink = async () => {
   const shareText = `这部作品想推荐给喜欢百合的你：\n${props.shareUrl}`;
   try {
     await navigator.clipboard.writeText(shareText);
@@ -336,7 +336,7 @@ async function copyShareLink() {
       icon: 'mdi-alert-circle',
     });
   }
-}
+};
 
 defineExpose({ generateCard, downloadPoster });
 </script>

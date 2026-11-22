@@ -4,12 +4,12 @@ import { publicAssets } from '~/utils/assets';
 defineProps<{ src: string | null }>();
 const open = defineModel<boolean>({ required: true });
 
-function showFallback(event: Event) {
+const showFallback = (event: Event) => {
   const image = event.currentTarget;
   if (image instanceof HTMLImageElement && image.getAttribute('src') !== publicAssets.imageError) {
     image.src = publicAssets.imageError;
   }
-}
+};
 </script>
 
 <template>

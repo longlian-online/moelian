@@ -24,17 +24,16 @@ const priorityRules = [
   (v: number) => v !== 0 || '顺序不能为0',
 ];
 
-async function updateChapter(id: number, priority: number, title: string) {
-  return useApiFetch(`/api/admin/chapter/${id}`, {
+const updateChapter = async (id: number, priority: number, title: string) =>
+  useApiFetch(`/api/admin/chapter/${id}`, {
     method: 'put',
     body: {
       priority,
       title,
     },
   });
-}
 
-async function handleSubmit() {
+const handleSubmit = async () => {
   if (!formData.value || !form.value) return;
   const validationResult = await form.value.validate();
   if (validationResult.valid) {
@@ -55,7 +54,7 @@ async function handleSubmit() {
       },
     });
   }
-}
+};
 </script>
 
 <template>

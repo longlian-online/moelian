@@ -3,7 +3,7 @@
  * 该函数仅在分钟数变化时才进行更新，以提高性能。
  * @returns 包含格式化时间的响应式引用
  */
-export function useCurrentTime() {
+export const useCurrentTime = () => {
   const currentTime = ref(new Date());
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -39,4 +39,4 @@ export function useCurrentTime() {
   });
 
   return { formattedTime };
-}
+};

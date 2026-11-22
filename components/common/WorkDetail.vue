@@ -70,13 +70,13 @@ const { data, pending, status, error, refresh } = await useFetch<ApiResponse<Wor
 );
 const workDetail = computed(() => (data.value?.code === 0 ? data.value.data : undefined));
 const group = computed(() => workDetail.value?.group?.trim());
-function openWorkShare() {
+const openWorkShare = () => {
   const work = workDetail.value;
   if (!work) return;
 
   showShareDialog.value = true;
   trackWorkShare(work.id);
-}
+};
 
 const responseStatus = computed(() =>
   getWorkDetailStatus(data.value, error.value, pending.value || status.value === 'idle'),
@@ -136,12 +136,12 @@ const recommendationsData = computed(() =>
     .slice(0, 4),
 );
 
-function handleCoverClick() {
+const handleCoverClick = () => {
   const firstChapterId = sortedChapterList.value[0]?.id;
   if (firstChapterId) {
     router.push(`/${props.contentType}/chapter/${firstChapterId}`);
   }
-}
+};
 
 useSeoMeta({
   title: () =>

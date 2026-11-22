@@ -26,7 +26,7 @@ const posterImage = ref('');
 const isGenerating = ref(false);
 const canSystemShare = ref(false);
 
-function getWrappedLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
+const getWrappedLines = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number) => {
   const lines: Array<string> = [];
   for (const paragraph of text.split('\n')) {
     let line = '';
@@ -42,27 +42,27 @@ function getWrappedLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: 
     lines.push(line || ' ');
   }
   return lines;
-}
+};
 
-function drawTextLines(
+const drawTextLines = (
   ctx: CanvasRenderingContext2D,
   lines: Array<string>,
   x: number,
   y: number,
   lineHeight: number,
-) {
+) => {
   for (const [index, line] of lines.entries()) {
     ctx.fillText(line, x, y + index * lineHeight);
   }
-}
+};
 
-function drawLabel(ctx: CanvasRenderingContext2D, label: string, x: number, y: number) {
+const drawLabel = (ctx: CanvasRenderingContext2D, label: string, x: number, y: number) => {
   ctx.fillStyle = '#af8a95';
   ctx.font = '700 17px sans-serif';
   ctx.fillText(label, x, y);
-}
+};
 
-async function generateCard() {
+const generateCard = async () => {
   const canvas = posterCanvas.value;
   if (!canvas || isGenerating.value) return;
 
@@ -216,15 +216,15 @@ async function generateCard() {
   } finally {
     isGenerating.value = false;
   }
-}
+};
 
-function downloadPoster() {
+const downloadPoster = () => {
   if (!posterImage.value) return;
   downloadPosterImage(posterImage.value, props.title, '选段分享');
   $tip('分享海报已保存', { color: 'success', icon: 'mdi-download' });
-}
+};
 
-async function sharePoster() {
+const sharePoster = async () => {
   const canvas = posterCanvas.value;
   if (!canvas || !navigator.share) return;
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
@@ -251,7 +251,7 @@ async function sharePoster() {
     if (error instanceof DOMException && error.name === 'AbortError') return;
     downloadPoster();
   }
-}
+};
 
 onMounted(() => {
   canSystemShare.value = typeof navigator.share === 'function' && typeof File !== 'undefined';

@@ -2,22 +2,24 @@
  * 从带有签名参数的 COS URL 中提取出文件名（不含扩展名和查询参数）。
  * 例如: "https://.../0-0.jpg?q-sign..." => "0-0"
  */
-export function getBaseFilenameFromCosUrl(url: string): string {
+export const getBaseFilenameFromCosUrl = (url: string): string => {
   if (!url) return '';
   const urlWithoutQuery = url.split('?')[0] ?? '';
   const pathParts = urlWithoutQuery.split('/');
   const filenameWithExt = pathParts.at(-1) ?? '';
   const lastDotIndex = filenameWithExt.lastIndexOf('.');
   return lastDotIndex > 0 ? filenameWithExt.substring(0, lastDotIndex) : filenameWithExt;
-}
+};
 
 /**
  * 解析文件名基础部分，提取主页码和子页码。
  */
-export function parseFilenameIndexes(filenameBase: string): {
+export const parseFilenameIndexes = (
+  filenameBase: string,
+): {
   mainIndex: number;
   subIndex: number;
-} {
+} => {
   let mainIndex: number;
   let subIndex: number;
 
@@ -37,7 +39,7 @@ export function parseFilenameIndexes(filenameBase: string): {
     mainIndex: isNaN(mainIndex) ? 0 : mainIndex,
     subIndex: isNaN(subIndex) ? 0 : subIndex,
   };
-}
+};
 
 /**
  * 根据文件名中的页码和子页码（如 "0-0", "0-1", "1.jpg"）对 COS URL 数组进行自然排序。
@@ -45,9 +47,9 @@ export function parseFilenameIndexes(filenameBase: string): {
  * @param urlsArray 包含 URL 字符串的数组。
  * @returns 排序后的 URL 字符串数组（原数组会被修改）。
  */
-export function sortUrlArrayByFilenameNaturalOrder(
+export const sortUrlArrayByFilenameNaturalOrder = (
   urlsArray: Array<string> | null | undefined,
-): Array<string> {
+): Array<string> => {
   if (!urlsArray || urlsArray.length === 0) {
     return [];
   }
@@ -72,4 +74,4 @@ export function sortUrlArrayByFilenameNaturalOrder(
   });
 
   return urlsArray; // 返回已排序的数组
-}
+};

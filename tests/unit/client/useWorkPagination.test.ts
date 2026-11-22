@@ -23,14 +23,14 @@ const page = (ids: Array<number>, total = 4): WorkListRes => ({
   total,
   list: ids.map(item),
 });
-function setup(requestPage: (page: number, signal: AbortSignal) => Promise<WorkListRes>) {
+const setup = (requestPage: (page: number, signal: AbortSignal) => Promise<WorkListRes>) => {
   const scope = effectScope();
   const firstPage = ref<WorkListRes | null>(page([1, 2]));
   const key = ref('first');
   const pagination = scope.run(() => useWorkPagination({ firstPage, resetKey: key, requestPage }));
   if (!pagination) throw new Error('expected pagination to be initialized');
   return { firstPage, key, pagination, stop: () => scope.stop() };
-}
+};
 describe('作品追加分页', () => {
   it('追加去重，同页重复条目也只显示一次', async () => {
     const context = setup(async () => page([2, 3, 3, 4]));

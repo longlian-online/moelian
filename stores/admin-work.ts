@@ -29,18 +29,17 @@ export const useAdminWorkStore = defineStore('admin', () => {
     refresh: refreshList,
     pending: isPending,
   } = useApiFetch<WorkAdminListRes>('/api/admin/work', {
-    query: computed(() => {
-      return Object.fromEntries(
-        Object.entries(debouncedQuery.value).filter(([, value]: [string, unknown]) => {
-          return (
+    query: computed(() =>
+      Object.fromEntries(
+        Object.entries(debouncedQuery.value).filter(
+          ([, value]: [string, unknown]) =>
             value !== undefined &&
             value !== null &&
             value !== '' &&
-            (!Array.isArray(value) || value.length > 0)
-          );
-        }),
-      );
-    }),
+            (!Array.isArray(value) || value.length > 0),
+        ),
+      ),
+    ),
   });
 
   //删除
@@ -71,12 +70,12 @@ export const useAdminWorkStore = defineStore('admin', () => {
 
   //重置所有状态
   /** 替换整个查询表单，让分页和所有筛选项一起重置。 */
-  function resetSearch() {
+  const resetSearch = () => {
     searchForm.value = {
       page: 1,
       limit: 10,
     };
-  }
+  };
 
   // 修改作品
   const updateWork = async (id: number, payload: WorkPutReq) => {
@@ -107,9 +106,7 @@ export const useAdminWorkStore = defineStore('admin', () => {
   const pageCount = computed(() => Math.ceil(totalItems.value / searchForm.value.limit));
 
   // 根据 id 从 workList 中获取作品
-  const getWorkById = (id: number) => {
-    return workList.value.find((item) => item.id === id) ?? null;
-  };
+  const getWorkById = (id: number) => workList.value.find((item) => item.id === id) ?? null;
   return {
     page: searchForm.value.page,
     limit: searchForm.value.limit,

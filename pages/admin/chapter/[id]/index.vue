@@ -65,7 +65,7 @@ const handleDeleteAction = async (id: number) => {
   });
 };
 
-async function handleStatusAction(id: number, status: 'Enable' | 'Disable') {
+const handleStatusAction = async (id: number, status: 'Enable' | 'Disable') => {
   const isEnable = status === 'Enable';
   showConfirm({
     title: isEnable ? '确认发布' : '确认下架',
@@ -84,11 +84,11 @@ async function handleStatusAction(id: number, status: 'Enable' | 'Disable') {
       }
     },
   });
-}
+};
 
 const publishingAll = ref(false);
 
-function handlePublishAll() {
+const handlePublishAll = () => {
   if (publishingAll.value) return;
   showConfirm({
     title: '确认全部发布',
@@ -119,7 +119,7 @@ function handlePublishAll() {
       }
     },
   });
-}
+};
 
 const search = ref('');
 const headers = ref([

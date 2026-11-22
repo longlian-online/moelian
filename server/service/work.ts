@@ -52,9 +52,7 @@ export const deleteById = async (id: Work['id']) => {
 };
 
 type ListForAdminInput = dao.ListForAdminInput;
-export const listForAdmin = async (input: ListForAdminInput) => {
-  return await dao.listForAdmin(input);
-};
+export const listForAdmin = async (input: ListForAdminInput) => await dao.listForAdmin(input);
 
 type UpdateInput = Required<Omit<dao.UpdateInput, 'cover_id' | 'status' | 'group'>> & {
   group: string | null | undefined;

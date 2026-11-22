@@ -92,7 +92,7 @@ const query = computed(() => ({
   tagMatchMode: tagMatchMode.value,
   sortType: 'UPDATE',
 }));
-async function requestPage(page: number, signal?: AbortSignal): Promise<WorkListRes> {
+const requestPage = async (page: number, signal?: AbortSignal): Promise<WorkListRes> => {
   const types: Array<'Manga' | 'Novel'> =
     selectedType.value === 'all'
       ? ['Manga', 'Novel']
@@ -107,7 +107,7 @@ async function requestPage(page: number, signal?: AbortSignal): Promise<WorkList
     total: results.reduce((total, result) => total + result.total, 0),
     list: results.flatMap((result) => result.list),
   };
-}
+};
 // 首屏作为一个整体失败或成功，避免把半份分类结果当成完整结果。
 const {
   data: firstPage,
@@ -138,10 +138,10 @@ const works = computed(() =>
       new Date(b.chapterUpdatedAt ?? 0).getTime() - new Date(a.chapterUpdatedAt ?? 0).getTime(),
   ),
 );
-async function retryResults() {
+const retryResults = async () => {
   if (tagError.value) await refreshTags();
   await refresh();
-}
+};
 useSeoMeta({
   title: () => `${selectedTags.value.join('、') || '全部作品'} - moelian`,
   description: () => `浏览${selectedTags.value.join('、') || '全部'}相关的漫画与小说。`,

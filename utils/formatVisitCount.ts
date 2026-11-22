@@ -1,4 +1,4 @@
-export function formatVisitCount(value = 0): string {
+export const formatVisitCount = (value = 0): string => {
   const count = Math.max(0, Math.floor(value));
 
   // 沿用 Umami 的缩写精度。门槛提前半个舍入单位，
@@ -9,4 +9,4 @@ export function formatVisitCount(value = 0): string {
   if (count >= 9_995) return `${(count / 1_000).toFixed(1)}k`;
   if (count >= 1_000) return `${(count / 1_000).toFixed(2)}k`;
   return String(count);
-}
+};

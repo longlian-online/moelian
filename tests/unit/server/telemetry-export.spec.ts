@@ -37,7 +37,7 @@ await shutdownTelemetry();
 await shutdownTelemetry();
 `;
 
-async function collect(env: Record<string, string>) {
+const collect = async (env: Record<string, string>) => {
   const requests: Array<{ path: string; type: string; authorization?: string; body: Buffer }> = [];
   const server = createServer((req, res) => {
     void (async () => {
@@ -79,7 +79,7 @@ async function collect(env: Record<string, string>) {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
-}
+};
 
 describe('本地链路和指标导出', () => {
   it('无效 OTLP 地址关闭导出，不回退 localhost，也不打印地址中的凭据', async () => {

@@ -19,12 +19,12 @@ const TOOLTIP_LOCATIONS: Record<string, TooltipLocation> = {
   center: 'center',
 };
 
-function resolveLocation(arg: string | undefined): TooltipLocation {
+const resolveLocation = (arg: string | undefined): TooltipLocation => {
   if (arg && Object.hasOwn(TOOLTIP_LOCATIONS, arg)) {
     return TOOLTIP_LOCATIONS[arg] ?? 'bottom';
   }
   return 'bottom';
-}
+};
 
 /**
  * v-tooltip 自定义指令

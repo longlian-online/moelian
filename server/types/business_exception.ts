@@ -15,13 +15,12 @@ export class BusinessException extends Error {
 
 type ExceptionConstructor = new () => BusinessException;
 
-function createExceptionClass(def: BusinessErrorDefinition): ExceptionConstructor {
-  return class extends BusinessException {
+const createExceptionClass = (def: BusinessErrorDefinition): ExceptionConstructor =>
+  class extends BusinessException {
     constructor() {
       super(def.code, def.message);
     }
   };
-}
 
 type GeneratedExceptions = {
   [K in KeyOfErrorMap]: ExceptionConstructor;

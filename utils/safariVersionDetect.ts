@@ -13,7 +13,7 @@ const VERSION_REGEX = /\bVersion\/(\d+)(?:\.(\d+))?(?:\.(\d+))?(?=\s|$)/i;
 const MOBILE_REGEX = /\bMobile\//i;
 
 /** 解析 Safari 的 Version 标记，而不是固定的 AppleWebKit 兼容版本。 */
-export function detectSafariVersion(userAgent: string): SafariVersion | null {
+export const detectSafariVersion = (userAgent: string): SafariVersion | null => {
   if (
     !APPLE_WEBKIT_REGEX.test(userAgent) ||
     !SAFARI_REGEX.test(userAgent) ||
@@ -38,9 +38,8 @@ export function detectSafariVersion(userAgent: string): SafariVersion | null {
   }
 
   return patch === undefined ? { major, minor } : { major, minor, patch };
-}
+};
 
 /** 仅识别声明为 Mobile Safari 的 UA；不猜测缺少移动标记的 iPad 桌面 UA。 */
-export function isSafariMobile(userAgent: string): boolean {
-  return MOBILE_REGEX.test(userAgent) && detectSafariVersion(userAgent) !== null;
-}
+export const isSafariMobile = (userAgent: string): boolean =>
+  MOBILE_REGEX.test(userAgent) && detectSafariVersion(userAgent) !== null;

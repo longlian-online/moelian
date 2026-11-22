@@ -16,12 +16,12 @@ const { searchForm } = storeToRefs(adminWorkStore);
 const tagStore = useTagStore();
 onMounted(() => tagStore.ensureLoaded());
 
-function openImage(url: string) {
+const openImage = (url: string) => {
   currentImage.value = url;
   imageDialog.value = true;
-}
+};
 
-function handleDelete(itemId: number) {
+const handleDelete = (itemId: number) => {
   showConfirm({
     title: '确认删除',
     message: '你确认要删除这部作品吗？',
@@ -32,9 +32,9 @@ function handleDelete(itemId: number) {
       await adminWorkStore.deleteWork(itemId);
     },
   });
-}
+};
 
-function handleStatusChange(id: number, status: 'Enable' | 'Disable') {
+const handleStatusChange = (id: number, status: 'Enable' | 'Disable') => {
   const isEnable = status === 'Enable';
 
   showConfirm({
@@ -47,7 +47,7 @@ function handleStatusChange(id: number, status: 'Enable' | 'Disable') {
       await adminWorkStore.updateWorkStatus(id, status);
     },
   });
-}
+};
 
 const headers = [
   { nowrap: true, title: 'id', value: 'id' },

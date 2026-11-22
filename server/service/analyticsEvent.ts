@@ -13,11 +13,14 @@ const workEventType = {
   chapter_complete: 'chapter_complete',
 } as const;
 
-export async function recordAnalyticsEvent(event: AnalyticsEventRequest, receivedAt = new Date()) {
+export const recordAnalyticsEvent = async (
+  event: AnalyticsEventRequest,
+  receivedAt = new Date(),
+) => {
   await insertAnalyticsEvent(await toAnalyticsEvent(event), receivedAt);
-}
+};
 
-async function toAnalyticsEvent(event: AnalyticsEventRequest): Promise<AnalyticsEventInsert> {
+const toAnalyticsEvent = async (event: AnalyticsEventRequest): Promise<AnalyticsEventInsert> => {
   if (event.kind === 'custom') {
     return {
       eventId: event.eventId,
@@ -40,9 +43,9 @@ async function toAnalyticsEvent(event: AnalyticsEventRequest): Promise<Analytics
     readingSessionId: event.readingSessionId ?? null,
     properties: event.properties ?? {},
   };
-}
+};
 
-async function resolveWorkTarget(event: WorkEventRequest) {
+const resolveWorkTarget = async (event: WorkEventRequest) => {
   if (event.kind === 'detail') {
     const workId = await findEnabledWorkId(event.id);
     if (workId === null) throw new DATA_NOT_EXISTS();
@@ -52,4 +55,4 @@ async function resolveWorkTarget(event: WorkEventRequest) {
   const chapter = await findEnabledChapter(event.id);
   if (!chapter) throw new DATA_NOT_EXISTS();
   return { workId: chapter.work_id, chapterId: chapter.id };
-}
+};

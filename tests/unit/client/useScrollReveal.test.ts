@@ -12,7 +12,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function mountScrollReveal(init: () => ReturnType<typeof useScrollReveal>, mountToBody = false) {
+const mountScrollReveal = (init: () => ReturnType<typeof useScrollReveal>, mountToBody = false) => {
   let visible: ReturnType<typeof useScrollReveal> | undefined;
   const app = createApp({
     setup() {
@@ -25,7 +25,7 @@ function mountScrollReveal(init: () => ReturnType<typeof useScrollReveal>, mount
   app.mount(host);
   if (!visible) throw new Error('expected useScrollReveal to initialize');
   return { visible, unmount: () => app.unmount() };
-}
+};
 
 describe('阅读控制栏滚动显隐', () => {
   it('下滚隐藏、往回滚显示，点按显示后仍能下滚收起', () => {

@@ -7,7 +7,7 @@ import { USER_DISABLE, USERNAME_OR_PASSWORD_ERROR } from '~~/server/types/busine
 import { ResourceType } from '../lib/prisma';
 import { getResourceURL } from './resource';
 
-export async function login(data: { username: string; password: string; cosBaseUrl: string }) {
+export const login = async (data: { username: string; password: string; cosBaseUrl: string }) => {
   const user = await dao.findUserByUsernameWithAvatar(data.username);
   if (!user) {
     throw new USERNAME_OR_PASSWORD_ERROR();
@@ -31,4 +31,4 @@ export async function login(data: { username: string; password: string; cosBaseU
     avatar: getResourceURL(user.Avatar, data.cosBaseUrl, ResourceType.Avatar),
     role: user.role,
   };
-}
+};

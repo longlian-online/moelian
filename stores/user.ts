@@ -9,15 +9,15 @@ import type {
 } from '#shared/dto/admin/user';
 
 // 删除用户的 Action
-async function deleteUser(id: number) {
+const deleteUser = async (id: number) => {
   const { data: deleteRes, error: deleteError } = await useApiFetch(`/api/admin/user/${id}`, {
     method: 'DELETE',
   });
   return { deleteRes, deleteError };
-}
+};
 
 // 更新用户状态的 Action
-async function updateUserStatus(id: number, newStatus: string) {
+const updateUserStatus = async (id: number, newStatus: string) => {
   const { data: updateRes, error: updateError } = await useApiFetch(
     `/api/admin/user/${id}/status`,
     {
@@ -28,10 +28,10 @@ async function updateUserStatus(id: number, newStatus: string) {
     },
   );
   return { updateRes, updateError };
-}
+};
 
 // 重置用户密码的 Action
-async function resetPassword(id: number) {
+const resetPassword = async (id: number) => {
   const { data: resetRes, error: resetError } = await useApiFetch<ResetPasswordRes>(
     `/api/admin/user/${id}/reset-password`,
     {
@@ -39,7 +39,7 @@ async function resetPassword(id: number) {
     },
   );
   return { resetRes, resetError };
-}
+};
 
 export const useUserStore = defineStore('user', () => {
   // === 状态 (State) ===
@@ -74,15 +74,15 @@ export const useUserStore = defineStore('user', () => {
   } = useApiFetch<UserAdminListRes>('/api/admin/user', {
     query: computed(() =>
       Object.fromEntries(
-        Object.entries(debouncedQuery.value).filter(([, value]: [string, unknown]) => {
-          return value !== undefined && value !== null && value !== '';
-        }),
+        Object.entries(debouncedQuery.value).filter(
+          ([, value]: [string, unknown]) => value !== undefined && value !== null && value !== '',
+        ),
       ),
     ),
   });
 
   // 创建用户的 Action
-  async function createUser() {
+  const createUser = async () => {
     const {
       data: postData,
       error: postError,
@@ -96,7 +96,7 @@ export const useUserStore = defineStore('user', () => {
     });
     postPending.value = pending.value;
     return { postData, postError };
-  }
+  };
 
   //Getter
   const listData = computed(() => resData.value?.data?.list ?? []);

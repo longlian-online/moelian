@@ -14,28 +14,24 @@ export interface MetricRow {
   shareClicks: number;
   quoteClicks: number;
 }
-export function analyticsBounds(query: AnalyticsQuery) {
-  return {
-    start: beijingDayStart(query.start),
-    end: new Date(beijingDayStart(query.end).getTime() + DAY_MS),
-  };
-}
-export function analyticsWorks(query: AnalyticsQuery, id?: number) {
-  return useDB().work.findMany({
+export const analyticsBounds = (query: AnalyticsQuery) => ({
+  start: beijingDayStart(query.start),
+  end: new Date(beijingDayStart(query.end).getTime() + DAY_MS),
+});
+export const analyticsWorks = (query: AnalyticsQuery, id?: number) =>
+  useDB().work.findMany({
     where: { deleted_at: null, content_type: query.type, id },
     select: { id: true, title: true, content_type: true, Cover: { select: { key: true } } },
   });
-}
-export function analyticsChapters(workId: number) {
-  return useDB().chapter.findMany({
+export const analyticsChapters = (workId: number) =>
+  useDB().chapter.findMany({
     where: { work_id: workId, deleted_at: null },
     select: { id: true, title: true, no: true },
     orderBy: [{ priority: 'asc' }, { no: 'asc' }, { id: 'asc' }],
   });
-}
 
 // 分享事件的历史作品/章节 ID 保存在 properties 中，不能只按顶层 work_id 查询。
-export function analyticsRows(query: AnalyticsQuery, workId?: number) {
+export const analyticsRows = (query: AnalyticsQuery, workId?: number) => {
   const { start, end } = analyticsBounds(query);
   const chapterDimension = workId ? Prisma.sql`cid` : Prisma.sql`NULL::integer`;
   const attemptChapterDimension = workId ? Prisma.sql`s.cid` : Prisma.sql`NULL::integer`;
@@ -77,13 +73,13 @@ export function analyticsRows(query: AnalyticsQuery, workId?: number) {
   sum(attempts)::float8 AS attempts, sum(completed)::float8 AS "completedAttempts"
  FROM rows GROUP BY wid, cid, day
  `);
-}
+};
 export interface StayRow {
   date: string;
   visitId: string;
   durationMs: number;
 }
-export function analyticsStay(query: AnalyticsQuery) {
+export const analyticsStay = (query: AnalyticsQuery) => {
   const { start, end } = analyticsBounds(query);
   return useDB().$queryRaw<Array<StayRow>>(Prisma.sql`
  SELECT to_char(received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS date,
@@ -93,9 +89,9 @@ export function analyticsStay(query: AnalyticsQuery) {
  AND properties->>'siteVisitId' ~ '^[0-9a-fA-F-]{36}$'
  GROUP BY date, properties->>'siteVisitId'
  `);
-}
+};
 
-export async function cumulativeWorkVisits(ids: Array<number>) {
+export const cumulativeWorkVisits = async (ids: Array<number>) => {
   if (!ids.length) return new Map<number, { viewCount: number; chapterViewCount: number }>();
   const rows = await useDB().analyticsEvent.groupBy({
     by: ['work_id', 'event_type'],
@@ -113,8 +109,8 @@ export async function cumulativeWorkVisits(ids: Array<number>) {
       count[row.event_type === 'chapter_view' ? 'chapterViewCount' : 'viewCount'] = row._count._all;
   }
   return result;
-}
-export async function cumulativeChapterVisits(ids: Array<number>) {
+};
+export const cumulativeChapterVisits = async (ids: Array<number>) => {
   if (!ids.length) return new Map<number, number>();
   const rows = await useDB().analyticsEvent.groupBy({
     by: ['chapter_id'],
@@ -126,4 +122,4 @@ export async function cumulativeChapterVisits(ids: Array<number>) {
     if (row.chapter_id !== null) result.set(row.chapter_id, row._count._all);
   }
   return result;
-}
+};

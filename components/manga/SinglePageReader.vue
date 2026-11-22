@@ -43,13 +43,9 @@ const sortedUrls = computed(() =>
     : sortUrlArrayByFilenameNaturalOrder(propsList.data),
 );
 
-const totalPages = computed(() => {
-  return sortedUrls.value?.length ?? 0;
-});
+const totalPages = computed(() => sortedUrls.value?.length ?? 0);
 
-const getPageImage = (pageIndex: number) => {
-  return sortedUrls.value?.[pageIndex - 1] ?? '';
-};
+const getPageImage = (pageIndex: number) => sortedUrls.value?.[pageIndex - 1] ?? '';
 
 onMounted(() => {
   const initialIndex = Math.min(

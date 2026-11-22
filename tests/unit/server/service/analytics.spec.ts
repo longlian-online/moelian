@@ -16,7 +16,7 @@ const db = new PGlite();
 const query = { start: '2026-11-10', end: '2026-11-11' };
 let eventId = 0;
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-async function event(
+const event = async (
   type: string,
   at: string,
   work = 1,
@@ -24,7 +24,7 @@ async function event(
   attempt: number | null = null,
   properties = {},
   session = 100,
-) {
+) => {
   await db.query(
     `INSERT INTO "AnalyticsEvent" (event_id,event_type,work_id,chapter_id,reading_attempt_id,reading_session_id,received_at,properties) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
     [
@@ -38,7 +38,7 @@ async function event(
       JSON.stringify(properties),
     ],
   );
-}
+};
 beforeAll(async () => {
   await db.exec(`CREATE TYPE "ContentType" AS ENUM ('Manga','Novel');
  CREATE TABLE "Work" (id integer PRIMARY KEY, title text, content_type "ContentType", deleted_at timestamptz);

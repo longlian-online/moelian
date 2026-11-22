@@ -134,12 +134,12 @@ export const completeUploadChapter = async (id: string, clientId: string, ownerI
   };
 };
 
-async function validateProduct(
+const validateProduct = async (
   prefix: string,
   files: Array<UploadManifestFile>,
   type: 'Manga' | 'Novel',
   objects: Array<{ key: string; size: number }>,
-) {
+) => {
   const sizes = new Map(objects.map((o) => [o.key, o.size]));
   if (objects.length !== files.length || files.some((f) => sizes.get(prefix + f.name) !== f.size))
     throw failure('文件缺失或大小不符，请重试上传');
@@ -158,7 +158,7 @@ async function validateProduct(
     if (blocks.some((b) => b.type === 'img' && !imageNames.has(b.url)))
       throw failure('小说索引引用了不存在的插图');
   }
-}
+};
 
 const cleanExpiredBatch = async (batch: Awaited<ReturnType<typeof repo.expireBatches>>[number]) => {
   try {

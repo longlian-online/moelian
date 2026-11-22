@@ -39,15 +39,14 @@ const confirmPasswordRules = [
   (v: string) => v === newPassword.value || '两次输入的密码不一致',
 ];
 
-const isPasswordValid = computed(() => {
-  // 确保所有基础校验通过，并且两次密码一致
-  return (
+const isPasswordValid = computed(
+  () =>
+    // 确保所有基础校验通过，并且两次密码一致
     newPassword.value &&
     newPassword.value.length >= 6 &&
     passwordRegex.test(newPassword.value) && // 增加正则校验
-    newPassword.value === confirmPassword.value
-  );
-});
+    newPassword.value === confirmPassword.value,
+);
 
 const openPasswordDialog = () => {
   newPassword.value = '';

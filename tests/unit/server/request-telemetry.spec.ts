@@ -91,7 +91,7 @@ afterEach(async () => {
   metrics.disable();
 });
 
-async function serve(handler: ReturnType<typeof defineEventHandler>) {
+const serve = async (handler: ReturnType<typeof defineEventHandler>) => {
   const telemetry = createRequestTelemetry(metrics.getMeter('moelian.http'));
   const app = createApp({
     onRequest: (event) => telemetry.start(event),
@@ -106,15 +106,15 @@ async function serve(handler: ReturnType<typeof defineEventHandler>) {
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('未能分配端口');
   return 'http://127.0.0.1:' + address.port;
-}
+};
 
-async function exportedMetrics() {
+const exportedMetrics = async () => {
   await new Promise((resolve) => setTimeout(resolve, 10));
   await reader.forceFlush();
   return metricExporter
     .getMetrics()
     .flatMap((batch) => batch.scopeMetrics.flatMap((scope) => scope.metrics));
-}
+};
 
 describe('HTTP 自动埋点和业务适配', () => {
   it('并发请求继承各自上游上下文，官方埋点提供父子链路、路由模板和耗时', async () => {

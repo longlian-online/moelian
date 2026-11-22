@@ -21,7 +21,7 @@ const element = useTemplateRef<HTMLElement>('element');
 const failed = ref(false);
 let chart: echarts.ECharts | undefined;
 let observer: ResizeObserver | undefined;
-function render() {
+const render = () => {
   if (!chart) return;
   const { title, value, color } = props.metric;
   const isStay = value === 'averageStayMs';
@@ -63,18 +63,18 @@ function render() {
     },
     true,
   );
-}
-function disposeChart() {
+};
+const disposeChart = () => {
   observer?.disconnect();
   observer = undefined;
   chart?.dispose();
   chart = undefined;
-}
-function showFailure() {
+};
+const showFailure = () => {
   failed.value = true;
   disposeChart();
-}
-function drawChart() {
+};
+const drawChart = () => {
   if (!element.value) return;
   try {
     failed.value = false;
@@ -93,7 +93,7 @@ function drawChart() {
   } catch {
     showFailure();
   }
-}
+};
 onMounted(drawChart);
 watch([() => props.days, () => props.metric], drawChart, { deep: true });
 onBeforeUnmount(disposeChart);

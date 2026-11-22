@@ -57,17 +57,20 @@ class TestWorker {
   }
 }
 const mounts: Array<ReturnType<typeof createApp>> = [];
-function workerAt(index: number): TestWorker {
+const workerAt = (index: number): TestWorker => {
   const worker = workers[index];
   if (!worker) throw new Error(`missing worker at ${index}`);
   return worker;
-}
-function chapterAt(importer: ReturnType<typeof useChapterImport>, index: number) {
+};
+const chapterAt = (importer: ReturnType<typeof useChapterImport>, index: number) => {
   const chapter = importer.chapters.value[index];
   if (!chapter) throw new Error(`missing chapter at ${index}`);
   return chapter;
-}
-function setup(target?: { id: number; title: string }, contentType: 'Manga' | 'Novel' = 'Manga') {
+};
+const setup = (
+  target?: { id: number; title: string },
+  contentType: 'Manga' | 'Novel' = 'Manga',
+) => {
   localStorage.clear();
   workers.length = 0;
   vi.stubGlobal('Worker', TestWorker);
@@ -82,7 +85,7 @@ function setup(target?: { id: number; title: string }, contentType: 'Manga' | 'N
   mounts.push(app);
   if (!importer) throw new Error('failed to initialize importer');
   return importer;
-}
+};
 afterEach(() => {
   mounts.splice(0).forEach((a) => a.unmount());
   vi.unstubAllGlobals();

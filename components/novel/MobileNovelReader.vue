@@ -64,10 +64,10 @@ const chapterNavigationProps = computed(() => ({
   navigateToChapter: props.navigateToChapter,
 }));
 let pointerStart = { x: 0, y: 0, time: 0 };
-function recordPointer(event: PointerEvent) {
+const recordPointer = (event: PointerEvent) => {
   pointerStart = { x: event.clientX, y: event.clientY, time: Date.now() };
-}
-function handleReadingTap(event: MouseEvent) {
+};
+const handleReadingTap = (event: MouseEvent) => {
   if (
     Date.now() - pointerStart.time > 500 ||
     Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 10
@@ -95,7 +95,7 @@ function handleReadingTap(event: MouseEvent) {
   }
   controlsVisible.value = !controlsVisible.value;
   bottomControlsVisible.value = controlsVisible.value;
-}
+};
 
 onMounted(() => {
   readerElement.value?.addEventListener('pointerdown', recordPointer);

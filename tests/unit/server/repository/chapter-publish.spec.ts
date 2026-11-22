@@ -22,7 +22,7 @@ const chapter = (id: number, overrides: Partial<Row> = {}): Row => ({
   content_id: null,
   ...overrides,
 });
-function matches(row: Row, where: Prisma.ChapterWhereInput): boolean {
+const matches = (row: Row, where: Prisma.ChapterWhereInput): boolean => {
   if (where.work_id !== undefined && row.work_id !== where.work_id) return false;
   if (where.status !== undefined && row.status !== where.status) return false;
   if (where.deleted_at === null && row.deleted_at !== null) return false;
@@ -43,8 +43,8 @@ function matches(row: Row, where: Prisma.ChapterWhereInput): boolean {
     return false;
   if (where.OR && !where.OR.some((filter) => matches(row, filter))) return false;
   return true;
-}
-function database(rows: Array<Row>, exists = true) {
+};
+const database = (rows: Array<Row>, exists = true) => {
   const tx = {
     $queryRaw: vi.fn<() => Promise<Array<{ id: number }>>>(async () =>
       exists ? [{ id: 10 }] : [],
@@ -68,7 +68,7 @@ function database(rows: Array<Row>, exists = true) {
     $transaction: (callback: (value: typeof tx) => unknown) => callback(tx),
   }));
   return tx;
-}
+};
 
 afterEach(() => vi.unstubAllGlobals());
 

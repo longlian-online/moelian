@@ -8,13 +8,13 @@ const { fetchPage } = vi.hoisted(() => ({
 }));
 vi.stubGlobal('$fetch', fetchPage);
 
-function deferred<T>() {
+const deferred = <T>() => {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
     resolve = done;
   });
   return { promise, resolve };
-}
+};
 const response = (total: number) => ({
   code: 0,
   message: 'OK',

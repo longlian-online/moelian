@@ -25,7 +25,7 @@ export const emptyMetrics = (): AnalyticsMetrics => ({
   shareClicks: 0,
   quoteClicks: 0,
 });
-export function totalMetrics(rows: Array<dao.MetricRow>): AnalyticsMetrics {
+export const totalMetrics = (rows: Array<dao.MetricRow>): AnalyticsMetrics => {
   const total = emptyMetrics();
   for (const row of rows) {
     total.detailViews += row.detailViews;
@@ -38,15 +38,15 @@ export function totalMetrics(rows: Array<dao.MetricRow>): AnalyticsMetrics {
   }
   total.completionRate = total.attempts ? total.completedAttempts / total.attempts : null;
   return total;
-}
-function averageStay(rows: Array<dao.StayRow>) {
+};
+const averageStay = (rows: Array<dao.StayRow>) => {
   const visits = new Map<string, number>();
   for (const row of rows)
     if (row.durationMs > 0)
       visits.set(row.visitId, (visits.get(row.visitId) ?? 0) + row.durationMs);
   return visits.size ? [...visits.values()].reduce((a, b) => a + b, 0) / visits.size : null;
-}
-function groupRows<T, K>(rows: Array<T>, key: (row: T) => K): Map<K, Array<T>> {
+};
+const groupRows = <T, K>(rows: Array<T>, key: (row: T) => K): Map<K, Array<T>> => {
   const grouped = new Map<K, Array<T>>();
   for (const row of rows) {
     const value = key(row);
@@ -55,12 +55,12 @@ function groupRows<T, K>(rows: Array<T>, key: (row: T) => K): Map<K, Array<T>> {
     else grouped.set(value, [row]);
   }
   return grouped;
-}
-export function buildTrend(
+};
+export const buildTrend = (
   query: AnalyticsQuery,
   rows: Array<dao.MetricRow>,
   stays: Array<dao.StayRow> = [],
-): Array<AnalyticsDay> {
+): Array<AnalyticsDay> => {
   const { start, end } = dao.analyticsBounds(query);
   const result: Array<AnalyticsDay> = [];
   const rowsByDate = groupRows(rows, (row) => row.date);
@@ -74,8 +74,8 @@ export function buildTrend(
     });
   }
   return result;
-}
-export async function getAnalyticsDashboard(query: AnalyticsQuery): Promise<AnalyticsDashboard> {
+};
+export const getAnalyticsDashboard = async (query: AnalyticsQuery): Promise<AnalyticsDashboard> => {
   const [works, rows, stays] = await Promise.all([
     dao.analyticsWorks(query),
     dao.analyticsRows(query),
@@ -97,11 +97,11 @@ export async function getAnalyticsDashboard(query: AnalyticsQuery): Promise<Anal
     trend: buildTrend(query, rows, stays),
     works: workItems,
   };
-}
-export async function getAnalyticsWork(
+};
+export const getAnalyticsWork = async (
   query: AnalyticsQuery,
   id: number,
-): Promise<AnalyticsWorkDetail> {
+): Promise<AnalyticsWorkDetail> => {
   const [[work], rows, chapters] = await Promise.all([
     dao.analyticsWorks(query, id),
     dao.analyticsRows(query, id),
@@ -126,4 +126,4 @@ export async function getAnalyticsWork(
     trend: buildTrend(query, rows),
     chapters: chapterItems,
   };
-}
+};

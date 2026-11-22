@@ -3,7 +3,7 @@ import { readonly } from 'vue';
 import { useRequestHeaders, useState } from '#app';
 import { detectSafariVersion, isSafariMobile } from '~/utils/safariVersionDetect';
 
-export function useSafariBook3dWorkaround() {
+export const useSafariBook3dWorkaround = () => {
   const enabled = useState<boolean>('safari-book3d-workaround', () => {
     // 水合复用服务端 payload；仅在没有已有状态时读取当前环境的 UA。
     const userAgent =
@@ -16,4 +16,4 @@ export function useSafariBook3dWorkaround() {
   });
 
   return readonly(enabled);
-}
+};

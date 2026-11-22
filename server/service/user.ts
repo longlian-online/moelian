@@ -117,9 +117,7 @@ export const deleteUser = async (id: User['id']): Promise<void> => {
   await dao.update(id, { deleted_at: dayjs().toDate() });
 };
 
-export const listForAdmin = async (input: dao.ListForAdminInput) => {
-  return dao.listForAdmin(input);
-};
+export const listForAdmin = async (input: dao.ListForAdminInput) => dao.listForAdmin(input);
 
 export const updatePassword = async (id: User['id'], newPassword: string) => {
   const user = await dao.findUserByID(id);

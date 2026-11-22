@@ -19,9 +19,7 @@ import { getDirAllObjectURLMap, getDirAllObjectURLs } from './cos';
 import { getDefaultResourceKeyByType, getResourceURLByID } from './resource';
 
 export type ListForAdminInput = dao.ListForAdminInput;
-export const listForAdmin = async (params: ListForAdminInput) => {
-  return dao.listForAdmin(params);
-};
+export const listForAdmin = async (params: ListForAdminInput) => dao.listForAdmin(params);
 
 export const deleteById = async (id: Chapter['id']) => {
   const chapter = await dao.getById(id);
@@ -141,9 +139,8 @@ export const getContentByID = async (id: Chapter['id'], baseURL: string) => {
   return res;
 };
 
-const getMangaContent = async (resourceID: number | null) => {
-  return getDirResourceWithDefault(resourceID, ResourceType.ExtractManga);
-};
+const getMangaContent = async (resourceID: number | null) =>
+  getDirResourceWithDefault(resourceID, ResourceType.ExtractManga);
 
 /**
  * 获取文件夹类型资源的所有文件链接，当该资源在数据库中无法获取时，返回默认的文件地址列表
@@ -214,13 +211,10 @@ const getNovelContent = async (novel: Chapter, baseUrl: string) => {
   return {};
 };
 
-export const workHasChapter = async (workID: number) => {
-  return (await dao.count({ work_id: workID })) > 0;
-};
+export const workHasChapter = async (workID: number) => (await dao.count({ work_id: workID })) > 0;
 
-export const chapterUpdate = async (data: { id: number; priority: number; title: string }) => {
-  return translateConflict(dao.chapterUpdate(data), createConflictErrors);
-};
+export const chapterUpdate = async (data: { id: number; priority: number; title: string }) =>
+  translateConflict(dao.chapterUpdate(data), createConflictErrors);
 
 export const publishAll = async (workId: number) => {
   const result = await dao.publishAllReady(workId);

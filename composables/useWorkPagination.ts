@@ -4,12 +4,12 @@ import type { MaybeRefOrGetter } from 'vue';
 import type { WorkListRes } from '~/shared/dto/web/work';
 import type { WorkLoadEvent } from '~/shared/types/work-pagination';
 
-export function useWorkPagination(options: {
+export const useWorkPagination = (options: {
   firstPage: MaybeRefOrGetter<WorkListRes | null | undefined>;
   resetKey: MaybeRefOrGetter<unknown>;
   pending?: MaybeRefOrGetter<boolean>;
   requestPage: (page: number, signal: AbortSignal) => Promise<WorkListRes>;
-}) {
+}) => {
   const additions = ref<WorkListRes['list']>([]);
   const revision = ref(0);
   let page = 1;
@@ -31,7 +31,7 @@ export function useWorkPagination(options: {
     request?.abort();
   });
 
-  async function loadMore({ done }: WorkLoadEvent) {
+  const loadMore = async ({ done }: WorkLoadEvent) => {
     if (toValue(options.pending) || request) {
       done('ok');
       return;
@@ -64,6 +64,6 @@ export function useWorkPagination(options: {
     } finally {
       if (request === controller) request = null;
     }
-  }
+  };
   return { works, revision, loadMore };
-}
+};

@@ -187,7 +187,7 @@ const confirmUpdateCover = async () => {
 };
 
 //替换封面函数
-function replaceCover() {
+const replaceCover = () => {
   showConfirm({
     title: '确认替换封面',
     message: '你确认要替换这部作品的封面吗？',
@@ -197,10 +197,10 @@ function replaceCover() {
       await handleGenerateCover();
     },
   });
-}
+};
 
 // 自动生成默认封面并上传
-async function handleGenerateCover() {
+const handleGenerateCover = async () => {
   try {
     const file = await generateCoverImage(
       formData.value.author,
@@ -226,7 +226,7 @@ async function handleGenerateCover() {
   } finally {
     emit('update:overlay', false); // 关闭遮罩
   }
-}
+};
 
 const contentTypeItems = [
   {

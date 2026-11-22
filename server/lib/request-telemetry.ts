@@ -8,7 +8,7 @@ import { ErrorMap } from '~~/shared/errors';
 
 import { beginRequestLog } from './log-fields';
 
-export function recordRequestException(event: H3Event, error: unknown) {
+export const recordRequestException = (event: H3Event, error: unknown) => {
   const request = beginRequestLog(event);
   request.systemError = true;
   if (request.exceptionRecorded || !request.span) return;
@@ -18,14 +18,14 @@ export function recordRequestException(event: H3Event, error: unknown) {
     message: '服务端请求处理失败',
   });
   request.span.setStatus({ code: SpanStatusCode.ERROR });
-}
+};
 
-function getMatchedRoute(event: H3Event): string {
+const getMatchedRoute = (event: H3Event): string => {
   const path = event.context.matchedRoute?.path;
   return path && path.length > 0 ? path : 'unmatched';
-}
+};
 
-export function observeBusinessCode(event: H3Event, body: unknown) {
+export const observeBusinessCode = (event: H3Event, body: unknown) => {
   const request = beginRequestLog(event);
   if (body && typeof body === 'object' && 'code' in body && typeof body.code === 'number')
     request.businessCode = body.code;
@@ -51,9 +51,9 @@ export function observeBusinessCode(event: H3Event, body: unknown) {
     if (request.systemError || request.businessCode === ErrorMap.SYSTEM_ERROR.code)
       request.span.setStatus({ code: SpanStatusCode.ERROR });
   }
-}
+};
 
-export function createRequestTelemetry(meter?: Meter) {
+export const createRequestTelemetry = (meter?: Meter) => {
   const results = meter?.createCounter('moelian.http.server.requests', { unit: '1' });
   const active = meter?.createUpDownCounter('http.server.active_requests', { unit: '1' });
   return {
@@ -95,4 +95,4 @@ export function createRequestTelemetry(meter?: Meter) {
       event.node.res.once('close', finish);
     },
   };
-}
+};

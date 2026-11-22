@@ -1,5 +1,5 @@
 export type NovelIndexItem = { type: 'text'; content: string } | { type: 'img'; url: string };
-export function parseNovelHtml(html: string, images: Set<string>): Array<NovelIndexItem> {
+export const parseNovelHtml = (html: string, images: Set<string>): Array<NovelIndexItem> => {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const result: Array<NovelIndexItem> = [];
   let text = '';
@@ -48,18 +48,17 @@ export function parseNovelHtml(html: string, images: Set<string>): Array<NovelIn
   flush();
   if (!result.length) throw Error('文档正文为空');
   return result;
-}
+};
 
 const FILE_EXT_REGEX = /\.[^.]+$/;
 
 /** 正文索引保存无扩展名占位符，文件清单保留实际图片格式。 */
-export function findNovelImage<T extends { sourceName: string }>(
+export const findNovelImage = <T extends { sourceName: string }>(
   files: Array<T>,
   placeholder: string,
-): T | undefined {
-  return files.find(
+): T | undefined =>
+  files.find(
     (file) =>
       file.sourceName !== 'index.json' &&
       file.sourceName.replace(FILE_EXT_REGEX, '') === placeholder,
   );
-}

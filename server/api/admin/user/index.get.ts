@@ -27,12 +27,10 @@ export default defineWrappedResponseHandler(async (event): Promise<UserAdminList
 
   const baseUrl = useRuntimeConfig(event).storage.cos.url;
   return {
-    list: await map(list, async (item): Promise<UserAdminListItem> => {
-      return {
-        ...omit(item, ['updated_at', 'deleted_at', 'password', 'avatar_id']),
-        avatar: await getResourceURLByID(item.avatar_id, baseUrl, ResourceType.Avatar),
-      };
-    }),
+    list: await map(list, async (item): Promise<UserAdminListItem> => ({
+      ...omit(item, ['updated_at', 'deleted_at', 'password', 'avatar_id']),
+      avatar: await getResourceURLByID(item.avatar_id, baseUrl, ResourceType.Avatar),
+    })),
     total,
   };
 });

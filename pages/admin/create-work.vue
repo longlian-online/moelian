@@ -55,7 +55,7 @@ const descriptionRules = [
 // const typeRules = [(v: string) => !!v || '作品类别不能为空'];
 
 // 验证表单并调用 API 创建作品
-async function validateAndGoNext(next: () => void) {
+const validateAndGoNext = async (next: () => void) => {
   if (!form.value) return;
 
   const validationResult = await form.value.validate();
@@ -79,9 +79,9 @@ async function validateAndGoNext(next: () => void) {
   await adminWorkStore.refreshList();
   $tip('作品创建成功！', { color: 'success', icon: 'mdi-check-circle' });
   next();
-}
+};
 
-async function submitForm() {
+const submitForm = async () => {
   // 1. 如果勾选了默认封面
   if (isOpenDefaultCover.value) {
     // 1a. 检查是否同时上传了文件
@@ -155,9 +155,9 @@ async function submitForm() {
     overlay.value = false; // 关闭遮罩
     uploadController.value = null; // 清除 controller
   }
-}
+};
 
-function cancelUpload() {
+const cancelUpload = () => {
   if (uploadController.value) {
     uploadController.value.abort(); // 中断请求
 
@@ -172,10 +172,10 @@ function cancelUpload() {
       icon: 'mdi-cancel',
     });
   }
-}
+};
 
 // 自动生成默认封面并上传
-async function handleGenerateCover() {
+const handleGenerateCover = async () => {
   if (workId === null) return;
   try {
     const file = await generateCoverImage(
@@ -197,7 +197,7 @@ async function handleGenerateCover() {
       timeout: -1,
     });
   }
-}
+};
 
 useHead({
   title: '创建作品 ',

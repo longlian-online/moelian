@@ -19,7 +19,7 @@ const password = ref('');
 const visible = ref(false);
 const pending = ref(false);
 
-async function login() {
+const login = async () => {
   if (!username.value || !password.value) {
     $tip('账号和密码不能为空！', {
       color: 'error',
@@ -36,7 +36,7 @@ async function login() {
     $tip(`登录成功！欢迎回来，${authStore.user?.nickname}`);
     router.push('/admin');
   }
-}
+};
 
 useHead({
   title: '登录 - 后台管理',

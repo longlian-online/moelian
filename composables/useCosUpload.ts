@@ -26,13 +26,13 @@ export interface UploadProgress {
  * @returns 上传完成的文件 URL
  */
 
-export async function uploadToCos(
+export const uploadToCos = async (
   file: File,
   getUploadUrlApi: string,
   type: 'Manga' | 'Novel' | 'Avatar' | 'Cover',
   onProgress?: (progress: UploadProgress) => void,
   signal?: AbortSignal,
-): Promise<number> {
+): Promise<number> => {
   // 验证文件参数
   if (!(file instanceof File)) {
     throw new Error('文件参数无效');
@@ -119,12 +119,12 @@ export async function uploadToCos(
 
     throw uploadError;
   }
-}
+};
 
 /**
  * 格式化上传速度
  */
-function formatSpeed(bytesPerSecond: number): string {
+const formatSpeed = (bytesPerSecond: number): string => {
   if (!bytesPerSecond || bytesPerSecond < 0) return '0 B/s';
   const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
   let index = 0;
@@ -134,4 +134,4 @@ function formatSpeed(bytesPerSecond: number): string {
     index++;
   }
   return `${speed.toFixed(2)} ${units[index]}`;
-}
+};

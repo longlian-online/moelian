@@ -157,11 +157,9 @@ const saveNovelProgress = (input: {
   });
 };
 
-export const useReadingProgress = () => {
-  return {
-    getProgress,
-    findLatestProgress,
-    saveMangaProgress,
-    saveNovelProgress,
-  };
-};
+export const useReadingProgress = () => ({
+  getProgress,
+  findLatestProgress,
+  saveMangaProgress,
+  saveNovelProgress,
+});

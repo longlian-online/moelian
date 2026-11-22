@@ -1,7 +1,3 @@
-export const isServerRoute = (path: string) => {
-  return path.startsWith('/api/');
-};
+export const isServerRoute = (path: string) => path.startsWith('/api/');
 
-export const isClientRoute = (path: string) => {
-  return !isServerRoute(path);
-};
+export const isClientRoute = (path: string) => !isServerRoute(path);

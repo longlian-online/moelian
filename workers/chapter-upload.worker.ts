@@ -9,13 +9,13 @@ const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 const DOCX_EXT_REGEX = /\.docx$/i;
 const FILE_EXT_REGEX = /\.[^.]+$/;
 
-async function processMangaImage(
+const processMangaImage = async (
   image: ImportSource,
   index: number,
   total: number,
   originals: Set<string>,
   state: { totalBytes: number },
-) {
+) => {
   let bitmap: ImageBitmap | undefined;
   let source: Blob | undefined;
   send({
@@ -91,10 +91,10 @@ async function processMangaImage(
   } finally {
     bitmap?.close();
   }
-}
+};
 
 /** 顺序处理漫画图片以限制解码内存，逐张返回最终上传文件。 */
-async function manga(sources: Array<ImportSource>, originalSources: Array<string> = []) {
+const manga = async (sources: Array<ImportSource>, originalSources: Array<string> = []) => {
   const originals = new Set(originalSources);
   for (const { name } of sources) {
     if (!isMangaImage(name)) throw Error(`不支持的漫画文件：${name}，请选择图片`);
@@ -109,9 +109,9 @@ async function manga(sources: Array<ImportSource>, originalSources: Array<string
     // oxlint-disable-next-line eslint/no-await-in-loop -- 顺序解码单张漫画图片以限制 Worker 内存峰值
     await processMangaImage(image, i, images.length, originals, state);
   }
-}
+};
 
-async function processNovelSource(source: ImportSource, index: number, total: number) {
+const processNovelSource = async (source: ImportSource, index: number, total: number) => {
   send({
     type: 'progress',
     message: `正在解析 ${source.name}`,
@@ -167,17 +167,17 @@ async function processNovelSource(source: ImportSource, index: number, total: nu
       error: messageOf(error),
     });
   }
-}
+};
 
 /** 提取 DOCX 正文与原格式插图，用占位符保持插图位置。 */
-async function novel(sources: Array<ImportSource>) {
+const novel = async (sources: Array<ImportSource>) => {
   if (sources.length > 100) throw Error('单次最多100个DOCX章节');
   for (const [i, source] of sources.entries()) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- 顺序解析 DOCX 章节以限制内存占用并按顺序推送进度
     await processNovelSource(source, i, sources.length);
   }
-}
-async function handleWorkerMessage({ data }: MessageEvent<WorkerRequest>) {
+};
+const handleWorkerMessage = async ({ data }: MessageEvent<WorkerRequest>) => {
   try {
     if (data.type === 'manga') await manga(data.sources, data.originalSources);
     else await novel(data.sources);
@@ -185,7 +185,7 @@ async function handleWorkerMessage({ data }: MessageEvent<WorkerRequest>) {
   } catch (error) {
     send({ type: 'error', message: messageOf(error) });
   }
-}
+};
 
 self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
   void handleWorkerMessage(event);

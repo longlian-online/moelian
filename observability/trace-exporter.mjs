@@ -16,7 +16,7 @@ const allowedAttributes = new Set([
 ]);
 
 // 链路导出不经过 Winston 脱敏，单独使用白名单，排除 SQL、参数和连接凭据。
-export function safeSpan(span) {
+export const safeSpan = (span) => {
   const events = [];
   for (const event of span.events) {
     if (event.name === 'exception') {
@@ -47,12 +47,10 @@ export function safeSpan(span) {
     events,
     links: span.links.map((link) => ({ ...link, attributes: {} })),
   };
-}
+};
 
-export function safeTraceExporter(exporter) {
-  return {
-    export: (spans, callback) => exporter.export(spans.map(safeSpan), callback),
-    shutdown: () => exporter.shutdown(),
-    forceFlush: () => exporter.forceFlush?.() ?? Promise.resolve(),
-  };
-}
+export const safeTraceExporter = (exporter) => ({
+  export: (spans, callback) => exporter.export(spans.map(safeSpan), callback),
+  shutdown: () => exporter.shutdown(),
+  forceFlush: () => exporter.forceFlush?.() ?? Promise.resolve(),
+});

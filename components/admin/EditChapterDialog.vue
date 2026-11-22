@@ -4,10 +4,10 @@ import type { ChapterAdminListItem } from '~/shared/dto/admin/chapter';
 const props = defineProps<{ itemData: ChapterAdminListItem }>();
 const dialog = ref(false);
 const chapterStore = useAdminChapterStore();
-function uploaded() {
+const uploaded = () => {
   dialog.value = false;
   chapterStore.refreshList();
-}
+};
 </script>
 
 <template>

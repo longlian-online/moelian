@@ -57,12 +57,12 @@ const WEBP_EXT_REGEX = /\.webp$/;
 const DOCX_EXT_REGEX = /\.docx$/i;
 const FILE_EXT_REGEX = /\.[^.]+$/;
 
-async function api<T>(
+const api = async <T>(
   url: string,
   method: 'GET' | 'POST' = 'GET',
   body?: Record<string, unknown>,
   signal?: AbortSignal,
-): Promise<T> {
+): Promise<T> => {
   const response = await $fetch<ApiResponse<T>>(url, {
     method,
     body,
@@ -72,14 +72,14 @@ async function api<T>(
   if (response.code !== 0 || response.data === undefined)
     throw Error(response.message || '请求失败');
   return response.data;
-}
+};
 
 /** 管理章节预处理、COS 直传、确认与断点恢复。 */
-export function useChapterImport(
+export const useChapterImport = (
   workId: number,
   contentType: ImportContentType,
   target?: { id: number; title: string },
-) {
+) => {
   const chapters = ref<Array<PreparedImportChapter>>([]);
   const sources = shallowRef<Array<ImportSource>>([]);
   const busy = ref(false),
@@ -122,14 +122,14 @@ export function useChapterImport(
     () => Object.values(fileStates).filter((s) => s.state === 'Uploaded').length,
   );
   const outputCount = computed(() => chapters.value.reduce((n, c) => n + c.files.length, 0));
-  function persist(record: RecoveryRecord) {
+  const persist = (record: RecoveryRecord) => {
     localStorage.setItem(storageKey, JSON.stringify(record));
     recovery.value = record;
-  }
-  function clearRecovery() {
+  };
+  const clearRecovery = () => {
     localStorage.removeItem(storageKey);
     recovery.value = null;
-  }
+  };
   onMounted(() => {
     try {
       const stored = localStorage.getItem(storageKey);
@@ -144,7 +144,7 @@ export function useChapterImport(
     }
   });
   /** 停止本地任务并使旧回调失效，保留服务端批次供继续上传。 */
-  function cancel() {
+  const cancel = () => {
     operation++;
     worker?.terminate();
     worker = null;
@@ -156,13 +156,13 @@ export function useChapterImport(
     phase.value = '已取消，可重新处理或重试上传';
     for (const state of Object.values(fileStates))
       if (state.state === 'Uploading') state.state = 'Pending';
-  }
+  };
   onBeforeUnmount(() => {
     disposed = true;
     cancel();
   });
   /** 放弃恢复时先取消服务端批次，释放未确认章节的标题预留。 */
-  async function discard() {
+  const discard = async () => {
     cancel();
     const saved = recovery.value;
     if (saved) {
@@ -186,9 +186,9 @@ export function useChapterImport(
     Object.keys(fileStates).forEach((key) => Reflect.deleteProperty(fileStates, key));
     phase.value = '等待选择文件';
     error.value = '';
-  }
+  };
   /** 用重新选择的文件重建已确认的清单，沿用原章节标题和页序。 */
-  function restoreOrder() {
+  const restoreOrder = () => {
     const saved = recovery.value;
     if (!saved) return;
     const pool = [...chapters.value];
@@ -217,13 +217,13 @@ export function useChapterImport(
       ordered.push({ ...current, clientId: old.clientId, title: old.title, files });
     }
     chapters.value = ordered;
-  }
-  async function prepare(
+  };
+  const prepare = async (
     selected: Array<ImportSource>,
     restore = true,
     preserveList = false,
     originalSources: Array<string> = [],
-  ): Promise<Array<PreparedImportChapter> | undefined> {
+  ): Promise<Array<PreparedImportChapter> | undefined> => {
     if (busy.value) return undefined;
     if (target && contentType === 'Novel' && selected.length !== 1) {
       error.value = '替换已有小说章节时请选择一个DOCX';
@@ -419,9 +419,9 @@ export function useChapterImport(
 
     await finished;
     return preserveList ? output.value : undefined;
-  }
+  };
   /** 只重跑失败项，按原位置合并结果以保留手动页序。 */
-  async function retryProcessing(sourceName?: string) {
+  const retryProcessing = async (sourceName?: string) => {
     if (busy.value) return;
     const input = sources.value;
     const processingId = operation + 1;
@@ -498,14 +498,14 @@ export function useChapterImport(
       phase.value = '部分文件处理失败，请重试失败项';
     }
     busy.value = false;
-  }
+  };
   /** 替换失败项时重建未完成清单，已确认章节保留原结果。 */
-  async function replaceSource(
+  const replaceSource = async (
     chapter: PreparedImportChapter,
     index: number | undefined,
     file: File,
     originalUpload = false,
-  ) {
+  ) => {
     if (busy.value || chapter.completed || !chapters.value.includes(chapter)) return;
     if (file.size > (originalUpload ? 50 : 512) * 1024 * 1024) {
       error.value = originalUpload ? '原图不能超过50MB' : '单个输入文件不能超过512MB';
@@ -626,9 +626,9 @@ export function useChapterImport(
       ? '文件已替换，请检查后确认上传'
       : '部分文件处理失败，请重新选择文件';
     busy.value = false;
-  }
+  };
 
-  function moveChapter(index: number, delta: number) {
+  const moveChapter = (index: number, delta: number) => {
     if (busy.value || locked.value) return;
     const other = index + delta;
     const current = chapters.value[index];
@@ -636,8 +636,8 @@ export function useChapterImport(
     if (!current || !targetChapter) return;
     chapters.value[index] = targetChapter;
     chapters.value[other] = current;
-  }
-  function moveFile(chapter: PreparedImportChapter, index: number, delta: number) {
+  };
+  const moveFile = (chapter: PreparedImportChapter, index: number, delta: number) => {
     if (busy.value || locked.value) return;
     const other = index + delta;
     const current = chapter.files[index];
@@ -645,9 +645,9 @@ export function useChapterImport(
     if (!current || !targetFile) return;
     chapter.files[index] = targetFile;
     chapter.files[other] = current;
-  }
+  };
   /** 按章传输清单文件，传输完整后请求服务端确认。 */
-  async function runUpload(selection?: { chapterId: string; fileName?: string }) {
+  const runUpload = async (selection?: { chapterId: string; fileName?: string }) => {
     if (busy.value || !canUpload.value) return;
     const operationId = ++operation;
     try {
@@ -865,11 +865,9 @@ export function useChapterImport(
         controller = null;
       }
     }
-  }
-  function upload() {
-    return runUpload();
-  }
-  async function retryUploadFile(chapter: PreparedImportChapter, index?: number) {
+  };
+  const upload = () => runUpload();
+  const retryUploadFile = async (chapter: PreparedImportChapter, index?: number) => {
     if (
       index !== undefined &&
       (!Number.isInteger(index) || index < 0 || index >= chapter.files.length)
@@ -879,7 +877,7 @@ export function useChapterImport(
       chapterId: chapter.clientId,
       fileName: index === undefined ? undefined : filesFor(chapter)[index]?.name,
     });
-  }
+  };
 
   return {
     chapters,
@@ -908,4 +906,4 @@ export function useChapterImport(
     moveChapter,
     moveFile,
   };
-}
+};

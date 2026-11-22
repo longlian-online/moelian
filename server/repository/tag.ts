@@ -112,12 +112,11 @@ export const update = async (id: Tag['id'], data: UpdateTagInput) => {
 /**
  * 根据ID查询标签详情
  */
-export const getById = async (id: Tag['id']) => {
-  return useDB().tag.findFirst({
+export const getById = async (id: Tag['id']) =>
+  useDB().tag.findFirst({
     where: { id, deleted_at: null },
     include: { Cover: true },
   });
-};
 
 export const deleteTagWithResource = async (id: Tag['id'], coverId: Resource['id'] | null) => {
   const sql: Array<Prisma.PrismaPromise<unknown>> = [
@@ -136,31 +135,28 @@ export const deleteTagWithResource = async (id: Tag['id'], coverId: Resource['id
   }
   return useDB().$transaction(sql);
 };
-export const deleteTag = async (id: Tag['id']) => {
-  return useDB().tag.update({
+export const deleteTag = async (id: Tag['id']) =>
+  useDB().tag.update({
     where: { id },
     data: { deleted_at: dayjs().toDate() },
   });
-};
 
 /**
  * 根据标签名查重
  */
-export const getByContent = async (content: string) => {
-  return useDB().tag.findFirst({ where: { content, deleted_at: null } });
-};
+export const getByContent = async (content: string) =>
+  useDB().tag.findFirst({ where: { content, deleted_at: null } });
 
 /**
  * 查询标签是否被作品绑定
  */
-export const countTagBindWork = async (id: Tag['id']) => {
-  return useDB().workTags.count({
+export const countTagBindWork = async (id: Tag['id']) =>
+  useDB().workTags.count({
     where: {
       tag_id: id,
       tag: { deleted_at: null },
     },
   });
-};
 /**
  * 校验标签
  */
@@ -202,8 +198,8 @@ export const batchUnbindWorksFromTag = async (
 /**
  * 标签全量查询（新增作品数量统计）
  */
-export const listAll = async () => {
-  return useDB().tag.findMany({
+export const listAll = async () =>
+  useDB().tag.findMany({
     where: { deleted_at: null },
     include: {
       Cover: true,
@@ -219,4 +215,3 @@ export const listAll = async () => {
     },
     orderBy: [{ id: 'desc' }],
   });
-};

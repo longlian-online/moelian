@@ -54,13 +54,10 @@ export const getResourceURLByID = async (
   return getResourceURL(resource, baseUrl, type);
 };
 
-export const getDefaultResourceURLByType = (baseUrl: string, type: ResourceType) => {
-  return `${baseUrl}/Default/${type}`;
-};
+export const getDefaultResourceURLByType = (baseUrl: string, type: ResourceType) =>
+  `${baseUrl}/Default/${type}`;
 
-export const getDefaultResourceKeyByType = (type: ResourceType) => {
-  return `Default/${type}`;
-};
+export const getDefaultResourceKeyByType = (type: ResourceType) => `Default/${type}`;
 
 export const getResourceURL = (resource: Resource | null, baseUrl: string, type: ResourceType) => {
   if (!resource) {
@@ -74,9 +71,7 @@ export const getResourceURL = (resource: Resource | null, baseUrl: string, type:
 /**
  * 基于入参拼接资源Key
  */
-const keyGen = (name: string, type: ResourceType, ext: string) => {
-  return `${type}/${name}.${ext}`;
-};
+const keyGen = (name: string, type: ResourceType, ext: string) => `${type}/${name}.${ext}`;
 
 const cleanExpiredResourceItem = async (item: Pick<Resource, 'id' | 'key'>) => {
   try {

@@ -17,11 +17,11 @@ const db = vi.hoisted(() => ({
   },
 }));
 
-function firstRawQuery(): Prisma.Sql {
+const firstRawQuery = (): Prisma.Sql => {
   const query = db.$queryRaw.mock.calls[0]?.[0];
   if (!query) throw new Error('expected $queryRaw call');
   return query;
-}
+};
 vi.mock('~/server/utils/db', () => ({
   pagination: ({ page, limit }: { page: number; limit: number }) => ({
     skip: (page - 1) * limit,

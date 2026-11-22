@@ -14,9 +14,7 @@ export type ListForAdminInput = dao.ListForAdminInput;
 export type CreateTagInput = dao.CreateTagInput;
 export type UpdateTagInput = dao.UpdateTagInput;
 
-export const listForAdmin = async (params: ListForAdminInput) => {
-  return await dao.listForAdmin(params);
-};
+export const listForAdmin = async (params: ListForAdminInput) => await dao.listForAdmin(params);
 
 export const create = async (data: CreateTagInput) => {
   const existTag = await dao.getByContent(data.content);
@@ -48,9 +46,7 @@ export const deleteById = async (id: Tag['id']) => {
   return await dao.deleteTagWithResource(id, tag.cover_id);
 };
 // 标签全量查询
-export const listAll = async () => {
-  return await dao.listAll();
-};
+export const listAll = async () => await dao.listAll();
 
 /**
  * 按勾选结果同步标签与作品的关联：bound 为 true 的新增，为 false 的删除。

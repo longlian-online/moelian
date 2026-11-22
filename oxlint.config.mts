@@ -4,7 +4,7 @@ import { defineConfig } from 'oxlint';
 import type { DummyRuleMap } from 'oxlint';
 import { configs as vizeConfigs } from 'oxlint-plugin-vize';
 
-function toErrorRules(rules: Record<string, unknown> | undefined): DummyRuleMap {
+const toErrorRules = (rules: Record<string, unknown> | undefined): DummyRuleMap => {
   if (!rules) return {};
   const result: DummyRuleMap = {};
   for (const [name, entry] of Object.entries(rules)) {
@@ -25,7 +25,7 @@ function toErrorRules(rules: Record<string, unknown> | undefined): DummyRuleMap 
     }
   }
   return result;
-}
+};
 
 const VIZE_DISABLED_RULES: DummyRuleMap = {
   // Moelian 使用 Vue 3 VDOM + Vuetify 3，不启用 Vapor 模式规则
@@ -156,11 +156,10 @@ const CLIENT_IMPORT_PATTERNS = [
 
 const RELATIVE_PREFIXES = ['./', '../', '../../', '../../../', '../../../../', '../../../../../'];
 
-function expandRelativePatterns(dirs: ReadonlyArray<string>): Array<string> {
-  return RELATIVE_PREFIXES.flatMap((prefix) =>
+const expandRelativePatterns = (dirs: ReadonlyArray<string>): Array<string> =>
+  RELATIVE_PREFIXES.flatMap((prefix) =>
     dirs.flatMap((dir) => [`${prefix}${dir}`, `${prefix}${dir}/**`]),
   );
-}
 
 const CLIENT_ONLY_DIRS = ['components', 'composables', 'layouts', 'pages', 'stores', 'workers'];
 const SHARED_FORBIDDEN_CLIENT_DIRS = [...CLIENT_ONLY_DIRS, 'middleware', 'plugins', 'utils'];
@@ -228,12 +227,15 @@ export default defineConfig({
     ...E18E_RULES,
     ...REGEXP_RULES,
 
+    'arrow-body-style': ['error', 'as-needed'],
     eqeqeq: 'error',
+    'func-style': ['error', 'expression'],
     'no-console': 'error',
     'no-underscore-dangle': 'off',
     'no-var': 'error',
-    'prefer-const': 'error',
     'object-shorthand': 'error',
+    'prefer-arrow-callback': 'error',
+    'prefer-const': 'error',
     'prefer-object-spread': 'error',
     'no-unused-vars': [
       'error',

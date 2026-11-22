@@ -60,7 +60,7 @@ const READER_THEME_PRESETS = {
   },
 };
 
-export function useReaderTheme() {
+export const useReaderTheme = () => {
   const theme = useTheme();
 
   //共享ref。
@@ -96,4 +96,4 @@ export function useReaderTheme() {
   };
 
   return { themeChoice, applyReaderTheme, READER_THEME_PRESETS };
-}
+};

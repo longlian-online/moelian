@@ -6,22 +6,19 @@ import { useFetch } from '#imports';
 import { ErrorMap } from '~/shared/errors';
 import type { ApiResponse } from '~/shared/types/api';
 
-function isApiResponse(value: unknown): value is ApiResponse<unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'code' in value &&
-    typeof value.code === 'number' &&
-    'message' in value &&
-    typeof value.message === 'string'
-  );
-}
+const isApiResponse = (value: unknown): value is ApiResponse<unknown> =>
+  typeof value === 'object' &&
+  value !== null &&
+  'code' in value &&
+  typeof value.code === 'number' &&
+  'message' in value &&
+  typeof value.message === 'string';
 
 // 导出 useApiFetch 函数
-export function useApiFetch<T = unknown>(
+export const useApiFetch = <T = unknown>(
   url: MaybeRefOrGetter<string>,
   options: UseFetchOptions<ApiResponse<T>> = {},
-) {
+) => {
   const { $tip } = useNuxtApp();
   const defaults: UseFetchOptions<ApiResponse<T>> = {
     async onResponse({ response }) {
@@ -45,4 +42,4 @@ export function useApiFetch<T = unknown>(
     },
   };
   return useFetch<ApiResponse<T>>(url, { ...defaults, ...options });
-}
+};

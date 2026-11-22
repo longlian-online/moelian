@@ -50,7 +50,7 @@ const workShareDetail = ref<WorkDetailRes | null>(null);
 const workShareUrl = ref('');
 const { $tip } = useNuxtApp();
 let loadingWorkShare = false;
-async function openWorkShare() {
+const openWorkShare = async () => {
   const work = chapterData.value?.work;
   if (!work || loadingWorkShare) return;
   trackWorkShare(work.id, chapterId.value);
@@ -68,7 +68,7 @@ async function openWorkShare() {
   } finally {
     loadingWorkShare = false;
   }
-}
+};
 
 const shareData = ref<NovelShareData | null>(null);
 const quoteShareCardRef =
@@ -88,7 +88,7 @@ let pendingNovelPosition = initialNovelPosition ?? {
   offsetRatio: 0,
 };
 
-async function parseDocx(url: string) {
+const parseDocx = async (url: string) => {
   isLoading.value = true;
   loadFailed.value = false;
   loadedContent.value = [];
@@ -119,10 +119,10 @@ async function parseDocx(url: string) {
   } finally {
     isLoading.value = false;
   }
-}
+};
 
 // 解析新的 urlMap 格式
-async function parseUrlMap(map: Record<string, string>) {
+const parseUrlMap = async (map: Record<string, string>) => {
   isLoading.value = true;
   loadFailed.value = false;
   loadedContent.value = [];
@@ -177,11 +177,11 @@ async function parseUrlMap(map: Record<string, string>) {
   } finally {
     isLoading.value = false;
   }
-}
+};
 
 const MARKDOWN_LIST_PREFIX_RE = /^[#*-]\s*/;
 
-function processMammothOutput(markdown: string) {
+const processMammothOutput = (markdown: string) => {
   const CENTER_TAG = '[CENTER]';
   const result: Array<{ content: string; isCenter: boolean }> = [];
 
@@ -208,7 +208,7 @@ function processMammothOutput(markdown: string) {
   }
 
   return result;
-}
+};
 
 const {
   data: chapterResponse,
@@ -283,7 +283,7 @@ const { recordProgress } = useChapterAnalytics(() => {
   return { chapterId: chapter.chapterId, workId: chapter.work.id };
 });
 
-async function retryContent() {
+const retryContent = async () => {
   if (isLoading.value) return;
   if (urlMap.value) await parseUrlMap(urlMap.value);
   else if (docxUrl.value) await parseDocx(docxUrl.value);
@@ -299,7 +299,7 @@ async function retryContent() {
       }
     }
   }
-}
+};
 
 watch(selectedChapterId, (id) => {
   if (id && id !== chapterId.value) {
@@ -307,19 +307,16 @@ watch(selectedChapterId, (id) => {
   }
 });
 
-const chapters = computed(() => {
-  return (rawChapters.value ?? []).slice();
-});
+const chapters = computed(() => (rawChapters.value ?? []).slice());
 
-const currentChapter = computed(() => {
-  return (
+const currentChapter = computed(
+  () =>
     chapters.value.find((c) => c.id === chapterId.value) ?? {
       id: 0,
       no: 0,
       title: '正在加载',
-    }
-  );
-});
+    },
+);
 
 const getMobileScroll = () => document.querySelector<HTMLElement>('[data-novel-scroll]');
 const getScrollY = () => getMobileScroll()?.scrollTop ?? window.scrollY;
@@ -489,11 +486,11 @@ const nextChapter = computed(() => {
   return chapters.value[currentIndex.value + 1] ?? null;
 });
 
-function navigateToChapter(chapter: WorkDetailChapterItem) {
+const navigateToChapter = (chapter: WorkDetailChapterItem) => {
   navigateTo(`/novel/chapter/${chapter.id}`);
-}
+};
 
-function openSharePoster(quote: string) {
+const openSharePoster = (quote: string) => {
   const work = chapterData.value?.work;
   const chapter = currentChapter.value;
   if (!work || chapter.id === 0 || !import.meta.client) return;
@@ -508,7 +505,7 @@ function openSharePoster(quote: string) {
   });
   isShareDialog.value = true;
   trackNovelQuoteShare(work.id, chapter.id);
-}
+};
 
 watch(isShareDialog, async (visible) => {
   if (!visible || !shareData.value) return;

@@ -4,12 +4,12 @@ export const naturalFileOrder = (a: string, b: string) =>
   a.localeCompare(b, 'zh-CN', { numeric: true }) || a.localeCompare(b);
 export const mangaTargetName = (index: number) => `${String(index + 1).padStart(6, '0')}.webp`;
 export const isMangaImage = (name: string) => MANGA_IMAGE_REGEX.test(name);
-export function validateImportChapters(
+export const validateImportChapters = (
   chapters: Array<{
     title: string;
     files: Array<{ name: string; size: number }>;
   }>,
-) {
+) => {
   if (!chapters.length) throw Error('请选择文件');
   if (chapters.length > 100) throw Error('单次最多100个章节');
   const files = chapters.flatMap((c) => c.files);
@@ -35,12 +35,12 @@ export function validateImportChapters(
     if (new Set(chapter.files.map((f) => f.name)).size !== chapter.files.length)
       throw Error('章节文件名重复');
   }
-}
+};
 /** 核对恢复文件的名称、大小和指纹，避免续传混入不同版本。 */
-export function matchResumeFiles(
+export const matchResumeFiles = (
   expected: Array<{ name: string; size: number; hash: string }>,
   actual: Array<{ name: string; size: number; hash: string }>,
-) {
+) => {
   const map = new Map(actual.map((f) => [f.name, f]));
   if (
     expected.length !== actual.length ||
@@ -51,17 +51,17 @@ export function matchResumeFiles(
   )
     throw Error('重新选择的文件与原上传批次不匹配，请选择原文件或放弃恢复后新建批次');
   return true;
-}
-export async function digestBlob(blob: Blob) {
+};
+export const digestBlob = async (blob: Blob) => {
   const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
-}
-export async function retryUpload(
+};
+export const retryUpload = async (
   action: () => Promise<void>,
   signal: AbortSignal,
   attempts = 3,
   delay = 500,
-): Promise<void> {
+): Promise<void> => {
   const attempt = async (i: number): Promise<void> => {
     if (i >= attempts) return;
     signal.throwIfAborted();
@@ -88,12 +88,12 @@ export async function retryUpload(
     }
   };
   await attempt(0);
-}
-export async function runConcurrent<T>(
+};
+export const runConcurrent = async <T>(
   items: Array<T>,
   limit: number,
   action: (item: T) => Promise<void>,
-) {
+) => {
   let index = 0;
   await Promise.all(
     Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -106,4 +106,4 @@ export async function runConcurrent<T>(
       }
     }),
   );
-}
+};

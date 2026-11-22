@@ -47,10 +47,10 @@ const headerVisible = useScrollReveal(true, {
   animationFrame: true,
 });
 const catalogVisible = ref(false);
-function selectCatalogChapter(chapter: WorkDetailChapterItem) {
+const selectCatalogChapter = (chapter: WorkDetailChapterItem) => {
   catalogVisible.value = false;
   props.navigateToChapter(chapter);
-}
+};
 
 /** 此组件不对外暴露 slot */
 </script>

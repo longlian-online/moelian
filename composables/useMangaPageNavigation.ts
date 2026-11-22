@@ -1,19 +1,19 @@
 import { getMangaTapZone } from '~/utils/mangaTapZone';
 
-function getTapZone(event: MouseEvent) {
+const getTapZone = (event: MouseEvent) => {
   const windowElement = event.currentTarget as HTMLElement;
   return getMangaTapZone(event.clientX, windowElement.getBoundingClientRect());
-}
+};
 
-export function useMangaPageNavigation(
+export const useMangaPageNavigation = (
   pageIndex: Ref<number>,
   pageCount: Readonly<Ref<number>>,
   readingMode: Readonly<Ref<boolean>>,
   onBoundary?: (edge: 'start' | 'end') => void,
-) {
+) => {
   const tapZone = ref<ReturnType<typeof getMangaTapZone>>('center');
 
-  function turnPage(side: 'left' | 'right') {
+  const turnPage = (side: 'left' | 'right') => {
     const forward = readingMode.value ? side === 'left' : side === 'right';
     const target = pageIndex.value + (forward ? 1 : -1);
     if (target >= 0 && target < pageCount.value) {
@@ -21,18 +21,18 @@ export function useMangaPageNavigation(
     } else if (pageCount.value > 0) {
       onBoundary?.(forward ? 'end' : 'start');
     }
-  }
+  };
 
-  function handleClick(event: MouseEvent) {
+  const handleClick = (event: MouseEvent) => {
     const zone = getTapZone(event);
     if (zone !== 'center') turnPage(zone);
-  }
+  };
 
-  function handleMouseMove(event: MouseEvent) {
+  const handleMouseMove = (event: MouseEvent) => {
     tapZone.value = getTapZone(event);
-  }
+  };
 
-  function handleKeyDown(event: KeyboardEvent) {
+  const handleKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
       return;
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -46,7 +46,7 @@ export function useMangaPageNavigation(
       return;
     event.preventDefault();
     turnPage(event.key === 'ArrowLeft' ? 'left' : 'right');
-  }
+  };
 
   onMounted(() => document.addEventListener('keydown', handleKeyDown));
   onBeforeUnmount(() => document.removeEventListener('keydown', handleKeyDown));
@@ -57,4 +57,4 @@ export function useMangaPageNavigation(
   };
 
   return { tapZone, handleClick, handleMouseMove, touchOptions };
-}
+};

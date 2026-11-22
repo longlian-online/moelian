@@ -16,17 +16,14 @@ export type PageRequest<T> = PageRequestSchema & {
   [K in keyof T]?: T[K];
 };
 
-export function EmptyPageResult() {
-  return {
-    list: [],
-    total: 0,
-  };
-}
-export function PageResult<T>(list: Array<T>, total: number) {
-  return {
+export const EmptyPageResult = () => ({
+  list: [],
+  total: 0,
+});
+export const PageResult = <T>(list: Array<T>, total: number) =>
+  ({
     list,
     total,
-  } as PageResponse<T>;
-}
+  }) as PageResponse<T>;
 
 export * from './user';

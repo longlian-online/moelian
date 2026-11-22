@@ -1,11 +1,11 @@
 /** 使用浏览器上传事件获取实际发送进度；只有 COS 成功响应才算完成。 */
-export function uploadWithProgress(
+export const uploadWithProgress = (
   url: string,
   blob: Blob,
   signal: AbortSignal,
   progress: (percent: number) => void,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
+): Promise<void> =>
+  new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(signal.reason);
       return;
@@ -44,4 +44,3 @@ export function uploadWithProgress(
       fail(error);
     }
   });
-}

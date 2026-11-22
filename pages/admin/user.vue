@@ -83,7 +83,7 @@ const {
 } = storeToRefs(userStore);
 
 // === API 调用和逻辑处理 ===
-async function handleCreateUser() {
+const handleCreateUser = async () => {
   //使用 form ref 来调用 validate() 方法
   const validation = await form.value?.validate();
 
@@ -110,18 +110,18 @@ async function handleCreateUser() {
     //提交成功后重置表单（清空数据和验证状态）
     form.value?.reset();
   }
-}
+};
 
-async function handleDeleteUser() {
+const handleDeleteUser = async () => {
   if (userIdToDelete.value === null) return;
   const { deleteRes, deleteError } = await userStore.deleteUser(userIdToDelete.value);
   if (!deleteError.value && deleteRes.value?.code === 0) {
     $tip('用户删除成功！', { color: 'success', icon: 'mdi-check-circle' });
     userStore.refreshList();
   }
-}
+};
 
-async function handleUpdateUserStatus() {
+const handleUpdateUserStatus = async () => {
   if (userStatusId.value === null) return;
   const { updateRes, updateError } = await userStore.updateUserStatus(
     userStatusId.value,
@@ -131,9 +131,9 @@ async function handleUpdateUserStatus() {
     $tip('用户状态更新成功！', { color: 'success', icon: 'mdi-check-circle' });
     userStore.refreshList();
   }
-}
+};
 
-async function handleResetPassword() {
+const handleResetPassword = async () => {
   if (userResetId.value === null) return;
   const { resetRes, resetError } = await userStore.resetPassword(userResetId.value);
   if (!resetError.value && resetRes.value?.code === 0 && resetRes.value.data?.newPassword) {
@@ -145,17 +145,17 @@ async function handleResetPassword() {
     $tip(`用户 ${userResetName.value} 密码已重置。`);
     userStore.refreshList();
   }
-}
+};
 
-function clearAll() {
+const clearAll = () => {
   searchForm.value.username = '';
   searchForm.value.role = undefined;
   searchForm.value.status = undefined;
   searchForm.value.id = undefined;
-}
+};
 
 // 1. 删除确认
-function showDeleteConfirm(id: number) {
+const showDeleteConfirm = (id: number) => {
   userIdToDelete.value = id; // 临时保存 ID，供 handleDeleteUser 使用
   showConfirm({
     title: '确认删除',
@@ -164,10 +164,10 @@ function showDeleteConfirm(id: number) {
     confirmText: '确认删除',
     onConfirm: handleDeleteUser, // 传入回调函数
   });
-}
+};
 
 // 2. 状态更新确认 (禁用/启用)
-function showUpdateStatusConfirm(id: number, currentStatus: string) {
+const showUpdateStatusConfirm = (id: number, currentStatus: string) => {
   userStatusId.value = id;
   // 确定新状态和提示信息
   const newStatus = currentStatus === 'Enable' ? 'Disable' : 'Enable';
@@ -183,10 +183,10 @@ function showUpdateStatusConfirm(id: number, currentStatus: string) {
     confirmText: '确认',
     onConfirm: handleUpdateUserStatus, // 传入回调函数
   });
-}
+};
 
 // 3. 重置密码确认
-function showResetPasswordConfirm(id: number, username: string) {
+const showResetPasswordConfirm = (id: number, username: string) => {
   userResetId.value = id;
   userResetName.value = username; // 临时保存用户名
   showConfirm({
@@ -196,7 +196,7 @@ function showResetPasswordConfirm(id: number, username: string) {
     confirmText: '确认重置',
     onConfirm: handleResetPassword, // 传入回调函数
   });
-}
+};
 
 const form = useTemplateRef<VForm>('form');
 const isFormValid = ref(false);

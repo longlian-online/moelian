@@ -4,7 +4,7 @@ import { publicAssets } from '~/utils/assets';
 
 const submissionEmail = 'moelian@mail.longlian.online';
 const { $tip } = useNuxtApp();
-async function copySubmissionEmail() {
+const copySubmissionEmail = async () => {
   try {
     await navigator.clipboard.writeText(submissionEmail);
     trackFooterEmailCopy();
@@ -12,7 +12,7 @@ async function copySubmissionEmail() {
   } catch {
     $tip('复制失败，请手动复制邮箱地址', { color: 'error' });
   }
-}
+};
 
 const year = useState('footer-year', () => new Date().getFullYear());
 const channels = [

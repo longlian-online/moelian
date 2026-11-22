@@ -25,7 +25,7 @@ const batchOptions = {
   exportTimeoutMillis: 5000,
 };
 
-function mode(signal) {
+const mode = (signal) => {
   const rawMode = process.env['OTEL_' + signal + '_EXPORTER'];
   const value = rawMode && rawMode.length > 0 ? rawMode : 'none';
   if (value === 'otlp') {
@@ -45,9 +45,9 @@ function mode(signal) {
     }
   }
   return value;
-}
+};
 
-export function createHttpInstrumentation() {
+export const createHttpInstrumentation = () => {
   process.env.OTEL_SEMCONV_STABILITY_OPT_IN ??= 'http';
   return new HttpInstrumentation({
     enabled: false,
@@ -64,9 +64,9 @@ export function createHttpInstrumentation() {
       if (!response.writableFinished) span.setAttribute('app.outcome', 'aborted');
     },
   });
-}
+};
 
-export function initializeTelemetry() {
+export const initializeTelemetry = () => {
   if (process.env.OTEL_SDK_DISABLED === 'true') return {};
   if (globalThis[stateKey]) return globalThis[stateKey];
   const logsMode = mode('LOGS'),
@@ -156,15 +156,15 @@ export function initializeTelemetry() {
     meter,
     flushables: [...logRecordProcessors, ...spanProcessors, ...metricReaders],
   });
-}
+};
 
-export async function flushTelemetry() {
+export const flushTelemetry = async () => {
   await Promise.allSettled(
     (globalThis[stateKey]?.flushables ?? []).map((item) => item.forceFlush()),
   );
-}
+};
 
-export async function shutdownTelemetry() {
+export const shutdownTelemetry = async () => {
   const state = globalThis[stateKey];
   if (!state) return;
   state.shutdown ??= (async () => {
@@ -173,6 +173,6 @@ export async function shutdownTelemetry() {
     await state.sdk.shutdown().catch(() => process.stderr.write('[otel] 关闭时未能完成遥测刷新\n'));
   })();
   await state.shutdown;
-}
+};
 
 initializeTelemetry();

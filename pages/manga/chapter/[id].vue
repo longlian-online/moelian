@@ -67,7 +67,7 @@ const chapterWork = computed(() => chapter.value?.work);
 const workPath = computed(() => (chapterWork.value ? `/manga/${chapterWork.value.id}` : '/manga'));
 const { $tip } = useNuxtApp();
 let sharing = false;
-async function openShare() {
+const openShare = async () => {
   if (sharing || !chapterWork.value) return;
   sharing = true;
   trackWorkShare(chapterWork.value.id, chapterId.value);
@@ -84,7 +84,16 @@ async function openShare() {
   } finally {
     sharing = false;
   }
-}
+};
+/** 切换全屏（公共逻辑） */
+const toggleFullscreen = () => {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen();
+  } else if (document.exitFullscreen) {
+    document.exitFullscreen();
+  }
+};
+
 provide('mangaReaderMenu', readerMenu);
 provide('mangaReaderBoundaryMessage', boundaryMessage);
 provide('mangaReaderFullscreen', toggleFullscreen);
@@ -107,7 +116,7 @@ const currentChapterIndex = computed(() =>
   chapters.value.findIndex((c) => c.id === chapterId.value),
 );
 
-function showPageBoundary(edge: 'start' | 'end') {
+const showPageBoundary = (edge: 'start' | 'end') => {
   const index = currentChapterIndex.value;
   if (edge === 'start') {
     boundaryMessage.value = index === 0 ? '已经是第一章的第一页了' : '已经是本章的第一页了';
@@ -116,16 +125,7 @@ function showPageBoundary(edge: 'start' | 'end') {
     boundaryMessage.value = isLastChapter ? '已经是最后一章的最后一页了' : '已经是本章的最后一页了';
   }
   readerMenu.value = true;
-}
-
-/** 切换全屏（公共逻辑） */
-function toggleFullscreen() {
-  if (!document.fullscreenElement) {
-    document.documentElement.requestFullscreen();
-  } else if (document.exitFullscreen) {
-    document.exitFullscreen();
-  }
-}
+};
 
 const settingsStore = useSettingsStore();
 // 使用 storeToRefs 来解构 state 属性，同时保持响应式

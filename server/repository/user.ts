@@ -2,13 +2,12 @@ import type { Prisma, User } from '~/server/lib/prisma';
 import { prisma } from '~/server/lib/prisma';
 import type { PageRequestSchema } from '~/shared/dto';
 
-export const findUserByID = async (id: User['id']) => {
-  return prisma.user.findFirst({
+export const findUserByID = async (id: User['id']) =>
+  prisma.user.findFirst({
     where: {
       id,
     },
   });
-};
 
 // 基于用户名查找用户
 export const findUserByUsername = async (username: string) => {
@@ -79,13 +78,10 @@ export type CreateUserInput = Pick<
   'username' | 'nickname' | 'password' | 'avatar_id' | 'role' | 'status'
 >;
 
-export const create = async (data: CreateUserInput) => {
-  return useDB().user.create({ data });
-};
+export const create = async (data: CreateUserInput) => useDB().user.create({ data });
 
 export type UpdateUserInput = Partial<
   Pick<User, 'username' | 'nickname' | 'password' | 'avatar_id' | 'role' | 'status' | 'deleted_at'>
 >;
-export const update = async (id: User['id'], data: UpdateUserInput) => {
-  return useDB().user.update({ where: { id }, data });
-};
+export const update = async (id: User['id'], data: UpdateUserInput) =>
+  useDB().user.update({ where: { id }, data });

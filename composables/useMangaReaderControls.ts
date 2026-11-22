@@ -1,11 +1,11 @@
 import { getMangaTapZone } from '~/utils/mangaTapZone';
 
 /** 共用阅读菜单触发，横向阅读的两侧点击交给翻页逻辑。 */
-export function useMangaReaderControls(
+export const useMangaReaderControls = (
   sheet: Ref<boolean>,
   vertical: Ref<boolean>,
   topVisible?: Ref<boolean>,
-) {
+) => {
   let lastY = 0;
   let distance = 0;
   let direction = 0;
@@ -75,4 +75,4 @@ export function useMangaReaderControls(
     window.removeEventListener('scroll', onScroll);
     if (frame) cancelAnimationFrame(frame);
   });
-}
+};

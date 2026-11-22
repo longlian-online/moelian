@@ -54,7 +54,7 @@ afterEach(async () => {
   );
 });
 
-async function serve(handler: ReturnType<typeof defineEventHandler>) {
+const serve = async (handler: ReturnType<typeof defineEventHandler>) => {
   const app = createApp({
     onRequest: callbacks.request,
     onAfterResponse: callbacks.afterResponse,
@@ -67,15 +67,15 @@ async function serve(handler: ReturnType<typeof defineEventHandler>) {
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('未能分配端口');
   return `http://127.0.0.1:${address.port}`;
-}
+};
 
-async function fetchJson(url: string): Promise<Record<string, unknown>> {
+const fetchJson = async (url: string): Promise<Record<string, unknown>> => {
   const body: unknown = await fetch(url).then((response) => response.json());
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     throw new Error('预期 JSON 对象响应');
   }
   return Object.fromEntries(Object.entries(body));
-}
+};
 
 describe('请求日志', () => {
   it('并发请求分别返回标识，摘要不记录 URL 参数或客户端标识', async () => {

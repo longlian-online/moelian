@@ -2,7 +2,7 @@ import { onBeforeUnmount, onMounted, ref, toValue, watch } from 'vue';
 import type { MaybeRefOrGetter } from 'vue';
 
 /** 各阅读模式共享方向累计；导航可额外指定顶部和搜索展开时强制显示。 */
-export function useScrollReveal(
+export const useScrollReveal = (
   initialVisible = false,
   options: {
     showAtTop?: MaybeRefOrGetter<number>;
@@ -13,7 +13,7 @@ export function useScrollReveal(
     paused?: MaybeRefOrGetter<boolean>;
     onDirection?: (show: boolean) => void;
   } = {},
-) {
+) => {
   const visible = ref(initialVisible);
   let previousY = 0;
   let distance = 0;
@@ -68,4 +68,4 @@ export function useScrollReveal(
     if (frame) cancelAnimationFrame(frame);
   });
   return visible;
-}
+};

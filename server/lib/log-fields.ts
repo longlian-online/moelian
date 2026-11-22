@@ -20,15 +20,14 @@ declare module 'h3' {
   }
 }
 
-export function beginRequestLog(event: H3Event) {
+export const beginRequestLog = (event: H3Event) =>
   // 在服务端生成标识，避免使用客户端传入的超长或伪造标识。
-  return (event.context.requestLog ??= {
+  (event.context.requestLog ??= {
     requestId: randomUUID(),
     startedAt: performance.now(),
   });
-}
 
-export function requestLogFields(event: H3Event) {
+export const requestLogFields = (event: H3Event) => {
   const spanContext = event.context.requestLog?.span?.spanContext();
   const matchedPath = event.context.matchedRoute?.path;
   return {
@@ -40,13 +39,13 @@ export function requestLogFields(event: H3Event) {
       ? { trace_id: spanContext.traceId, span_id: spanContext.spanId }
       : {}),
   };
-}
+};
 
 const sensitiveKey =
   /password|passwd|token|authorization|cookie|secret|signature|credential|^params$|^body$|^payload$/i;
 
-function redactText(value: string) {
-  return value
+const redactText = (value: string) =>
+  value
     .replace(/(https?:\/\/)[^\s/@][^\s/:@]*:[^\s/@]+@/gi, '$1[REDACTED]@')
     .replace(/(https?:\/\/[^\s?#]+)\?\S*/gi, '$1?[REDACTED]')
     .replace(
@@ -54,10 +53,13 @@ function redactText(value: string) {
       '$1[REDACTED]',
     )
     .replace(/\b(Bearer)[ \t]+[^\s,;"']+/gi, '$1 [REDACTED]');
-}
 
 /** 限制元数据的嵌套深度，并过滤常见凭据字段和请求体。 */
-export function sanitizeLogValue(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
+export const sanitizeLogValue = (
+  value: unknown,
+  depth = 0,
+  seen = new WeakSet<object>(),
+): unknown => {
   if (typeof value === 'string') return redactText(value);
   if (typeof value === 'bigint') return value.toString();
   if (value === null || typeof value !== 'object') return value;
@@ -79,4 +81,4 @@ export function sanitizeLogValue(value: unknown, depth = 0, seen = new WeakSet<o
       sensitiveKey.test(key) ? '[REDACTED]' : sanitizeLogValue(item, depth + 1, seen),
     ]),
   );
-}
+};

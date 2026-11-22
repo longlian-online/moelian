@@ -1,9 +1,9 @@
 const FILE_EXT_REGEX = /\.[^.]+$/;
 
-export async function croppedCoverFile(
+export const croppedCoverFile = async (
   canvas: Pick<HTMLCanvasElement, 'toBlob'>,
   name: string,
-): Promise<File> {
+): Promise<File> => {
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (result) => {
@@ -20,4 +20,4 @@ export async function croppedCoverFile(
     type: 'image/webp',
     lastModified: Date.now(),
   });
-}
+};

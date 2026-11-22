@@ -4,31 +4,27 @@ import { Status } from '_db';
 import type { Resource } from '_db';
 
 export type CreateResourceInput = Pick<Resource, 'type' | 'ext' | 'key' | 'name' | 'size'>;
-export const create = async (data: CreateResourceInput) => {
-  return useDB().resource.create({
+export const create = async (data: CreateResourceInput) =>
+  useDB().resource.create({
     data,
   });
-};
 
 export type UpdateResourceInput = Partial<Pick<Resource, 'status'>>;
-export const updateStatus = async (id: Resource['id'], data: UpdateResourceInput) => {
-  return useDB().resource.update({ where: { id }, data });
-};
+export const updateStatus = async (id: Resource['id'], data: UpdateResourceInput) =>
+  useDB().resource.update({ where: { id }, data });
 
-export const getResourceById = async (id: Resource['id'], status?: Status) => {
-  return useDB().resource.findFirst({
+export const getResourceById = async (id: Resource['id'], status?: Status) =>
+  useDB().resource.findFirst({
     where: { id, status },
   });
-};
 
-export const listResourceByIDs = async (ids: Array<Resource['id']>) => {
-  return useDB().resource.findMany({
+export const listResourceByIDs = async (ids: Array<Resource['id']>) =>
+  useDB().resource.findMany({
     where: { id: { in: ids } },
   });
-};
 
-export const getExpiredResources = async () => {
-  return useDB().resource.findMany({
+export const getExpiredResources = async () =>
+  useDB().resource.findMany({
     where: {
       status: Status.Disable,
       updated_at: {
@@ -36,11 +32,9 @@ export const getExpiredResources = async () => {
       },
     },
   });
-};
 
-export const deleteResourceByID = async (id: Resource['id']) => {
-  return useDB().resource.delete({ where: { id } });
-};
+export const deleteResourceByID = async (id: Resource['id']) =>
+  useDB().resource.delete({ where: { id } });
 
 /** 抢占与候选产物的续租/启用互斥；更新租期也防止并行清理重复处理。 */
 export const claimExpiredResource = async (id: number) => {

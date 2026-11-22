@@ -57,9 +57,8 @@ export const create = async (data: CreateChapterInput) =>
 export type UpdateChapterInput = Partial<
   Pick<Chapter, 'content_type' | 'title' | 'no' | 'work_id' | 'status' | 'deleted_at'>
 >;
-export const update = async (id: Chapter['id'], data: UpdateChapterInput) => {
-  return useDB().chapter.update({ where: { id }, data });
-};
+export const update = async (id: Chapter['id'], data: UpdateChapterInput) =>
+  useDB().chapter.update({ where: { id }, data });
 
 export type UploadContentInput = Pick<Chapter, 'uploader_id' | 'total_page'> & {
   rawContentId: Resource['id'] | null;
@@ -131,8 +130,8 @@ export const listForAdmin = async (params: ListForAdminInput) => {
   };
 };
 
-export const listChapterForIndex = async (params: { workID: Work['id'] }) => {
-  return useDB().chapter.findMany({
+export const listChapterForIndex = async (params: { workID: Work['id'] }) =>
+  useDB().chapter.findMany({
     where: {
       work_id: params.workID,
       status: Status.Enable,
@@ -144,14 +143,11 @@ export const listChapterForIndex = async (params: { workID: Work['id'] }) => {
       },
     ],
   });
-};
 
-export const getById = async (id: Chapter['id']) => {
-  return useDB().chapter.findFirst({ where: { id } });
-};
+export const getById = async (id: Chapter['id']) => useDB().chapter.findFirst({ where: { id } });
 
-export const getEnableById = async (id: Chapter['id']) => {
-  return useDB().chapter.findFirst({
+export const getEnableById = async (id: Chapter['id']) =>
+  useDB().chapter.findFirst({
     where: { id, status: Status.Enable, deleted_at: { equals: null } },
     include: {
       Work: {
@@ -159,21 +155,19 @@ export const getEnableById = async (id: Chapter['id']) => {
       },
     },
   });
-};
 
 /**
  * 通过标题获取指定作品的章节
  * @param params 查询参数
  * @returns Chapter
  */
-export const getWorkChapterByTitle = async (params: Pick<Chapter, 'work_id' | 'title'>) => {
-  return useDB().chapter.findFirst({
+export const getWorkChapterByTitle = async (params: Pick<Chapter, 'work_id' | 'title'>) =>
+  useDB().chapter.findFirst({
     where: { ...params, deleted_at: { equals: null } },
   });
-};
 
-export const count = async (params: Partial<Pick<Chapter, 'work_id' | 'title'>>) => {
-  return useDB().chapter.count({
+export const count = async (params: Partial<Pick<Chapter, 'work_id' | 'title'>>) =>
+  useDB().chapter.count({
     where: {
       ...params,
       deleted_at: {
@@ -181,10 +175,9 @@ export const count = async (params: Partial<Pick<Chapter, 'work_id' | 'title'>>)
       },
     },
   });
-};
 
-export const getLastChapterByWorkID = async (id: Work['id']) => {
-  return useDB().chapter.findFirst({
+export const getLastChapterByWorkID = async (id: Work['id']) =>
+  useDB().chapter.findFirst({
     where: {
       work_id: id,
     },
@@ -192,10 +185,9 @@ export const getLastChapterByWorkID = async (id: Work['id']) => {
       id: 'desc',
     },
   });
-};
 
-export const listLastChapterByWorkIDs = async (ids: Array<Work['id']>) => {
-  return await useDB().$queryRaw<Array<Chapter>>`
+export const listLastChapterByWorkIDs = async (ids: Array<Work['id']>) =>
+  await useDB().$queryRaw<Array<Chapter>>`
 SELECT *
 FROM (
         SELECT *, "row_number" () OVER (
@@ -212,14 +204,12 @@ FROM (
 WHERE
     rn = 1
     `;
-};
 
-export const getLastChapterByWorkIDs = async (id: Work['id']) => {
-  return useDB().chapter.findFirst({
+export const getLastChapterByWorkIDs = async (id: Work['id']) =>
+  useDB().chapter.findFirst({
     where: { work_id: id, status: Status.Enable, deleted_at: { equals: null } },
     orderBy: { id: 'desc' },
   });
-};
 
 export const deleteChapter = async (
   chapterParams: Pick<Chapter, 'id'>,
@@ -305,8 +295,8 @@ export interface PublishAllResult {
 }
 
 /** 发布当前作品中已有可读内容的待发布章节，兼容旧小说正文资源。 */
-export const publishAllReady = async (workId: Work['id']): Promise<PublishAllResult | null> => {
-  return useDB().$transaction(async (tx) => {
+export const publishAllReady = async (workId: Work['id']): Promise<PublishAllResult | null> =>
+  useDB().$transaction(async (tx) => {
     // 与上传确认共用作品锁，避免章节刚入库时被并行发布操作漏计。
     const works = await tx.$queryRaw<Array<{ id: number }>>`
 			SELECT id FROM "Work"
@@ -336,4 +326,3 @@ export const publishAllReady = async (workId: Work['id']): Promise<PublishAllRes
     const total = await tx.chapter.count({ where });
     return { published: result.count, skipped: total - result.count };
   });
-};

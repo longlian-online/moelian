@@ -1,5 +1,7 @@
 /** 按文件字节数加权计算章节进度，避免小文件数量主导百分比。 */
-export function summarizeUpload(files: Array<{ size: number; state?: string; progress?: number }>) {
+export const summarizeUpload = (
+  files: Array<{ size: number; state?: string; progress?: number }>,
+) => {
   const total = files.reduce((sum, file) => sum + file.size, 0);
   const progress = total
     ? Math.floor(
@@ -17,4 +19,4 @@ export function summarizeUpload(files: Array<{ size: number; state?: string; pro
         ? 'Uploading'
         : 'Pending';
   return { state, progress };
-}
+};

@@ -19,21 +19,19 @@ export type CreateWorkInput = Omit<
 > &
   Partial<Pick<Work, 'group'>>;
 
-export const create = async (data: CreateWorkInput) => {
-  return useDB().work.create({
+export const create = async (data: CreateWorkInput) =>
+  useDB().work.create({
     data,
   });
-};
 
 export type CountWorkInput = Pick<Work, 'title'>;
-export const count = async (params: CountWorkInput) => {
-  return useDB().work.count({
+export const count = async (params: CountWorkInput) =>
+  useDB().work.count({
     where: {
       title: params.title,
       deleted_at: null,
     },
   });
-};
 
 export interface ListForAdminInput {
   equals?: Partial<
@@ -217,14 +215,13 @@ export type UpdateInput = Partial<
   >
 >;
 
-export const updateById = async (id: Work['id'], data: UpdateInput) => {
-  return useDB().work.update({
+export const updateById = async (id: Work['id'], data: UpdateInput) =>
+  useDB().work.update({
     where: {
       id,
     },
     data,
   });
-};
 
 /**
  * 更新作品封面，同时更新资源状态为已上传
@@ -266,17 +263,15 @@ export const getWorkCoverById = async (id: Work['id']) => {
   return result?.cover_id ?? null;
 };
 
-export const getWorkByID = async (id: Work['id']) => {
-  return useDB().work.findFirst({
+export const getWorkByID = async (id: Work['id']) =>
+  useDB().work.findFirst({
     where: { id },
   });
-};
 
-export const getWorkByTitle = async (title: string) => {
-  return useDB().work.findFirst({
+export const getWorkByTitle = async (title: string) =>
+  useDB().work.findFirst({
     where: { title, deleted_at: { equals: null } },
   });
-};
 
 /** 统计未删除的作品数量，用于校验批量操作的入参 */
 export const countValidWorksByIds = async (ids: Array<Work['id']>) => {
@@ -403,8 +398,8 @@ export const listForWeb = async (params: ListForWebInput) => {
   return { list, total };
 };
 
-export const detailForWeb = async (id: Work['id']) => {
-  return useDB().work.findFirst({
+export const detailForWeb = async (id: Work['id']) =>
+  useDB().work.findFirst({
     where: { id, status: Status.Enable, deleted_at: { equals: null } },
     include: {
       Cover: true,
@@ -420,7 +415,6 @@ export const detailForWeb = async (id: Work['id']) => {
       },
     },
   });
-};
 
 export const deleteWorkAndResource = async (
   workParams: Pick<Work, 'id'>,
@@ -454,11 +448,10 @@ export const deleteWorkAndResource = async (
 /**
  * 清空指定作品的所有标签绑定
  */
-export const clearWorkTags = async (workId: number, tx: Prisma.TransactionClient = useDB()) => {
-  return tx.workTags.deleteMany({
+export const clearWorkTags = async (workId: number, tx: Prisma.TransactionClient = useDB()) =>
+  tx.workTags.deleteMany({
     where: { work_id: workId },
   });
-};
 
 /**
  * 给作品批量绑定新标签

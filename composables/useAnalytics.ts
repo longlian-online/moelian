@@ -17,17 +17,17 @@ declare global {
 }
 
 /** 统计脚本可能延迟载入或被拦截，埋点失败不影响用户操作。 */
-async function trackUmami(...event: [name: string, data?: Record<string, string | number>]) {
+const trackUmami = async (...event: [name: string, data?: Record<string, string | number>]) => {
   if (import.meta.server) return;
   try {
     await window.umami?.track(...event);
   } catch {
     // 分享、复制和搜索不依赖统计服务。
   }
-}
+};
 
 /** 为每次上报生成事件 ID，便于日后查询时识别同一条上报。 */
-async function reportAnalyticsEvent(input: AnalyticsEventInput) {
+const reportAnalyticsEvent = async (input: AnalyticsEventInput) => {
   if (import.meta.server) return;
 
   const id = uuidv7();
@@ -42,13 +42,13 @@ async function reportAnalyticsEvent(input: AnalyticsEventInput) {
   } catch {
     // 采集失败时，页面交互继续运行。
   }
-}
+};
 
 /** 详情加载成功且数据匹配当前路由时记录一次访问，刷新或重新进入会另记一次。 */
-export function useWorkDetailAnalytics(
+export const useWorkDetailAnalytics = (
   getLoadedId: () => number | undefined,
   getProperties?: () => WorkEventRequest['properties'],
-) {
+) => {
   const route = useRoute();
 
   onMounted(() => {
@@ -69,7 +69,7 @@ export function useWorkDetailAnalytics(
       { immediate: true, flush: 'post' },
     );
   });
-}
+};
 
 interface LoadedChapter {
   chapterId: number;
@@ -80,7 +80,7 @@ interface LoadedChapter {
  * 章节加载成功后记录进入事件。尝试 ID 关联本次进入与读完，
  * 会话 ID 关联同一标签页内连续打开的章节。
  */
-export function useChapterAnalytics(getLoadedChapter: () => LoadedChapter | undefined) {
+export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | undefined) => {
   const route = useRoute();
   // 同一标签页切章会重新创建页面组件，会话状态需要跨页面保留。
   const session = useState<ReadingSession | null>('analytics:reading-session', () => null);
@@ -89,7 +89,7 @@ export function useChapterAnalytics(getLoadedChapter: () => LoadedChapter | unde
     | undefined;
   let completed = false;
 
-  function startAttempt() {
+  const startAttempt = () => {
     const chapter = getLoadedChapter();
     if (!chapter || chapter.chapterId !== Number(route.params.id)) return undefined;
     if (attempt) return attempt;
@@ -108,14 +108,14 @@ export function useChapterAnalytics(getLoadedChapter: () => LoadedChapter | unde
       readingSessionId: attempt.readingSessionId,
     });
     return attempt;
-  }
+  };
 
   onMounted(() => {
     watch(getLoadedChapter, startAttempt, { immediate: true, flush: 'post' });
   });
 
   /** 更新会话活动时间，首次到达阅读器判定的章节末尾时记录读完。 */
-  function recordProgress(atEnd: boolean) {
+  const recordProgress = (atEnd: boolean) => {
     if (!import.meta.client) return;
     const current = startAttempt();
     if (!current) return;
@@ -131,36 +131,36 @@ export function useChapterAnalytics(getLoadedChapter: () => LoadedChapter | unde
       readingAttemptId: current.readingAttemptId,
       readingSessionId: current.readingSessionId,
     });
-  }
+  };
 
   return { recordProgress };
-}
+};
 
 /** 点击作品分享入口时记录，从阅读器点击时附上所在章节。 */
-export function trackWorkShare(workId: number, chapterId?: number) {
+export const trackWorkShare = (workId: number, chapterId?: number) => {
   void trackUmami('work_share_click', { workId });
   void reportAnalyticsEvent({
     kind: 'custom',
     eventCode: 'moelian.work_share_click',
     properties: chapterId === undefined ? { workId } : { workId, chapterId },
   });
-}
+};
 
 /** 点击小说选段分享时记录作品和章节 ID。采集内容仅限这两个 ID。 */
-export function trackNovelQuoteShare(workId: number, chapterId: number) {
+export const trackNovelQuoteShare = (workId: number, chapterId: number) => {
   void trackUmami('novel_quote_share_click', { workId, chapterId });
   void reportAnalyticsEvent({
     kind: 'custom',
     eventCode: 'moelian.novel_quote_share_click',
     properties: { workId, chapterId },
   });
-}
+};
 
-export function trackFooterEmailCopy() {
+export const trackFooterEmailCopy = () => {
   void trackUmami('footer_email_copy');
-}
+};
 
-export function trackSearchSubmit(keyword: string) {
+export const trackSearchSubmit = (keyword: string) => {
   if (!keyword) return;
   void trackUmami('search_submit', { keyword });
   void reportAnalyticsEvent({
@@ -168,10 +168,10 @@ export function trackSearchSubmit(keyword: string) {
     eventCode: 'moelian.search_submit',
     properties: { keyword },
   });
-}
+};
 
 /** 一次页面加载共用一个访问 ID，站内路由跳转继续累加前台活跃时间。 */
-export function useSiteStayAnalytics() {
+export const useSiteStayAnalytics = () => {
   const route = useRoute();
   let cleanup: (() => void) | undefined;
 
@@ -191,28 +191,28 @@ export function useSiteStayAnalytics() {
 
     const activityEvents = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
 
-    function canTrack() {
+    const canTrack = () => {
       const admin = route.path === '/admin' || route.path.startsWith('/admin/');
       return pageActive && !admin && document.visibilityState === 'visible';
-    }
+    };
 
-    function syncVisibility() {
+    const syncVisibility = () => {
       if (!canTrack()) timer.pause();
-    }
+    };
 
-    function onActivity(event: Event) {
+    const onActivity = (event: Event) => {
       if (event.isTrusted && canTrack()) timer.recordActivity();
-    }
+    };
 
-    function onPageHide() {
+    const onPageHide = () => {
       pageActive = false;
       timer.pause();
-    }
+    };
 
-    function onPageShow() {
+    const onPageShow = () => {
       pageActive = true;
       syncVisibility();
-    }
+    };
 
     const stopWatch = watch(() => route.path, syncVisibility);
     document.addEventListener('visibilitychange', syncVisibility);
@@ -239,4 +239,4 @@ export function useSiteStayAnalytics() {
   });
 
   onBeforeUnmount(() => cleanup?.());
-}
+};

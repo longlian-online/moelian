@@ -12,7 +12,7 @@ export const useTipStore = defineStore('toast', () => {
   const icon = ref('');
 
   // 显示消息的动作
-  function show(
+  const show = (
     msg: string,
     options: {
       color?: string;
@@ -20,7 +20,7 @@ export const useTipStore = defineStore('toast', () => {
       location?: Anchor;
       icon?: string;
     } = {},
-  ) {
+  ) => {
     // 确保只在客户端运行
     if (import.meta.client) {
       message.value = msg;
@@ -32,12 +32,12 @@ export const useTipStore = defineStore('toast', () => {
       isVisible.value = true;
     }
     // 如果在服务器端调用，则不执行任何操作
-  }
+  };
 
   // 隐藏消息的动作
-  function hide() {
+  const hide = () => {
     isVisible.value = false;
-  }
+  };
 
   return { isVisible, message, color, timeout, location, icon, show, hide };
 });

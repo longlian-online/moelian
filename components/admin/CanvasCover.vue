@@ -39,7 +39,7 @@ watch(
 );
 
 // ---------------- 绘制逻辑 ----------------
-function loadAndDraw() {
+const loadAndDraw = () => {
   const canvas = canvasRef.value;
   if (!canvas) return;
 
@@ -61,9 +61,9 @@ function loadAndDraw() {
   if (bgImg.complete && bgImg.naturalHeight !== 0) {
     drawAll(ctx, bgImg);
   }
-}
+};
 
-function drawAll(ctx: CanvasRenderingContext2D, bgImg: HTMLImageElement, loaded = true) {
+const drawAll = (ctx: CanvasRenderingContext2D, bgImg: HTMLImageElement, loaded = true) => {
   // 1. 背景
   if (loaded && bgImg.complete && bgImg.naturalHeight !== 0) {
     ctx.drawImage(bgImg, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
@@ -74,16 +74,16 @@ function drawAll(ctx: CanvasRenderingContext2D, bgImg: HTMLImageElement, loaded 
 
   // 2. 文本
   drawTexts(ctx);
-}
+};
 
-function roundRect(
+const roundRect = (
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   width: number,
   height: number,
   radius: number,
-) {
+) => {
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
   ctx.lineTo(x + width - radius, y);
@@ -96,14 +96,14 @@ function roundRect(
   ctx.arcTo(x, y, x + radius, y, radius);
   ctx.closePath();
   ctx.fill();
-}
+};
 
-function drawColoredLine(
+const drawColoredLine = (
   ctx: CanvasRenderingContext2D,
   lineText: string,
   startX: number,
   startY: number,
-) {
+) => {
   let currentX = startX;
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 3;
@@ -117,9 +117,9 @@ function drawColoredLine(
     ctx.fillText(char, currentX, startY);
     currentX += ctx.measureText(char).width;
   });
-}
+};
 
-function drawTexts(ctx: CanvasRenderingContext2D) {
+const drawTexts = (ctx: CanvasRenderingContext2D) => {
   const AUTHOR_TEXT = props.author;
   const TITLE_TEXT = props.title;
 
@@ -210,7 +210,7 @@ function drawTexts(ctx: CanvasRenderingContext2D) {
     drawColoredLine(ctx, line2, x, line2Y);
   }
   ctx.textBaseline = 'alphabetic';
-}
+};
 </script>
 
 <template>

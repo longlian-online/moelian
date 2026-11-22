@@ -7,13 +7,13 @@ import { publicAssets } from '~/utils/assets';
 defineOptions({ name: 'AdminDashboardPage' });
 definePageMeta({ layout: 'admin' });
 useHead({ title: '数据看板' });
-function recent(days: number) {
+const recent = (days: number) => {
   const end = formatBeijingDate(new Date());
   return {
     start: formatBeijingDate(new Date(beijingDayStart(end).getTime() - (days - 1) * DAY_MS)),
     end,
   };
-}
+};
 const range = ref(recent(7));
 const draft = reactive({ ...range.value });
 const preset = ref('7');
@@ -23,14 +23,14 @@ const query = computed(() => ({
   ...range.value,
   type: type.value === 'All' ? undefined : type.value,
 }));
-function applyPreset(value: string) {
+const applyPreset = (value: string) => {
   preset.value = value;
   if (value !== 'custom') {
     range.value = recent(Number(value));
     Object.assign(draft, range.value);
   }
-}
-function applyDates() {
+};
+const applyDates = () => {
   preset.value = 'custom';
   const result = AnalyticsQuery.safeParse({
     ...draft,
@@ -44,7 +44,7 @@ function applyDates() {
     return;
   }
   range.value = { start: result.data.start, end: result.data.end };
-}
+};
 const { data, pending, error, refresh } = await useApiFetch<AnalyticsDashboard>(
   '/api/admin/analytics',
   { query },
@@ -64,7 +64,7 @@ const headers = [
   { title: '安利选段点击次数', key: 'quoteClicks' },
 ];
 const sortBy = ref([{ key: 'chapterViews', order: 'desc' as const }]);
-function duration(value: number | null) {
+const duration = (value: number | null) => {
   if (value === null) return '—';
   if (value < 60_000) return `${(value / 1000).toFixed(1)} 秒`;
   const totalSeconds = Math.round(value / 1000);
@@ -72,7 +72,7 @@ function duration(value: number | null) {
   const minutes = Math.floor(totalSeconds / 60) % 60;
   const seconds = totalSeconds % 60;
   return `${hours ? `${hours}h` : ''}${minutes}min${seconds}s`;
-}
+};
 const cards = computed(() =>
   dashboard.value
     ? [

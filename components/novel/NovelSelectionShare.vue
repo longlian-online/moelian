@@ -22,7 +22,7 @@ const menuStyle = computed(() => ({
   top: `${menuPosition.value.top}px`,
 }));
 
-function getSelectionQuote() {
+const getSelectionQuote = () => {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return '';
   const root = container.value;
@@ -36,9 +36,9 @@ function getSelectionQuote() {
     return '';
   }
   return normalizeNovelQuote(selection.toString());
-}
+};
 
-function showMenu(position?: ReturnType<typeof getNovelSelectionMenuPosition>) {
+const showMenu = (position?: ReturnType<typeof getNovelSelectionMenuPosition>) => {
   const quote = getSelectionQuote();
   if (!quote) {
     hideMenu();
@@ -55,9 +55,9 @@ function showMenu(position?: ReturnType<typeof getNovelSelectionMenuPosition>) {
     menuPosition.value = getNovelSelectionMenuPosition(rect, window.innerWidth, window.innerHeight);
   }
   isMenuVisible.value = true;
-}
+};
 
-function openContextMenu(event: MouseEvent) {
+const openContextMenu = (event: MouseEvent) => {
   const quote = getSelectionQuote();
   if (!quote) return;
   event.preventDefault();
@@ -73,38 +73,38 @@ function openContextMenu(event: MouseEvent) {
       window.innerHeight,
     ),
   );
-}
+};
 
-function handleSelectionChange() {
+const handleSelectionChange = () => {
   const quote = getSelectionQuote();
   if (!quote) {
     hideMenu();
     return;
   }
   showMenu();
-}
+};
 
-function handlePointerDown(event: PointerEvent) {
+const handlePointerDown = (event: PointerEvent) => {
   const target = event.target as Node | null;
   if (target && (container.value?.contains(target) || menu.value?.contains(target))) {
     return;
   }
   hideMenu();
-}
+};
 
-function handleScroll() {
+const handleScroll = () => {
   hideMenu();
-}
+};
 
-function hideMenu() {
+const hideMenu = () => {
   isMenuVisible.value = false;
-}
+};
 
-function shareSelection() {
+const shareSelection = () => {
   if (!selectedQuote.value) return;
   emit('share', selectedQuote.value);
   hideMenu();
-}
+};
 
 onMounted(() => {
   container.value?.addEventListener('contextmenu', openContextMenu);

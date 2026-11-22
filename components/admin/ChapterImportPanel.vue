@@ -96,20 +96,20 @@ const previewImageStyle = computed(() => {
     transform: `rotate(${rotation.value}deg)`,
   };
 });
-function imageLoaded(event: Event) {
+const imageLoaded = (event: Event) => {
   if (event.target instanceof HTMLImageElement)
     imageSize.value = {
       width: event.target.naturalWidth,
       height: event.target.naturalHeight,
     };
-}
-function openImage(index: number, chapterId = previewChapterId.value) {
+};
+const openImage = (index: number, chapterId = previewChapterId.value) => {
   previewChapterId.value = chapterId;
   preview.value = index;
   zoom.value = 1;
   rotation.value = 0;
-}
-function startDrag(event: DragEvent, index: number, chapterId?: string) {
+};
+const startDrag = (event: DragEvent, index: number, chapterId?: string) => {
   if (busy.value || locked.value || !event.dataTransfer) {
     event.preventDefault();
     return;
@@ -118,13 +118,13 @@ function startDrag(event: DragEvent, index: number, chapterId?: string) {
   draggedChapterId.value = chapterId;
   event.dataTransfer.effectAllowed = 'move';
   event.dataTransfer.setData('text/plain', String(index));
-}
-function endDrag() {
+};
+const endDrag = () => {
   draggedIndex.value = null;
   draggedChapterId.value = undefined;
   dropIndex.value = null;
-}
-function reorder(index: number, chapter?: PreparedImportChapter) {
+};
+const reorder = (index: number, chapter?: PreparedImportChapter) => {
   if (!busy.value && !locked.value && draggedIndex.value !== null) {
     if (chapter) {
       if (draggedChapterId.value === chapter.clientId)
@@ -132,8 +132,8 @@ function reorder(index: number, chapter?: PreparedImportChapter) {
     } else moveUploadItem(chapters.value, draggedIndex.value, index);
   }
   endDrag();
-}
-async function openNovel(chapter: PreparedImportChapter) {
+};
+const openNovel = async (chapter: PreparedImportChapter) => {
   const file = chapter.files.find((item) => item.sourceName === 'index.json');
   if (!file) return;
   novelPreview.value = chapter;
@@ -150,11 +150,11 @@ async function openNovel(chapter: PreparedImportChapter) {
     if (novelPreview.value === chapter) novelPreview.value = null;
     error.value = '无法预览正文，请重新处理该文档';
   }
-}
-function novelImage(name: string) {
+};
+const novelImage = (name: string) => {
   const file = findNovelImage(novelPreview.value?.files ?? [], name);
   return file ? imageUrl(file) : '';
-}
+};
 const previews = new Map<Blob, string>();
 const isManga = computed(() => props.contentType === 'Manga');
 const accept = computed(() => (isManga.value ? '.png,.jpg,.jpeg,.webp,.bmp,.avif' : '.docx'));
@@ -185,7 +185,7 @@ const compressionByChapter = computed(() => {
 const megabytes = (size: number) => `${(size / 1024 ** 2).toFixed(2)} MB`;
 const reduction = (before: number, after: number) =>
   before > 0 ? ((1 - after / before) * 100).toFixed(1) : '0.0';
-function imageUrl(file: ProcessedImportFile) {
+const imageUrl = (file: ProcessedImportFile) => {
   if (file.error) return '';
   let url = previews.get(file.blob);
   if (!url) {
@@ -193,17 +193,17 @@ function imageUrl(file: ProcessedImportFile) {
     previews.set(file.blob, url);
   }
   return url;
-}
-function revokePreviews() {
+};
+const revokePreviews = () => {
   for (const url of previews.values()) URL.revokeObjectURL(url);
   previews.clear();
   preview.value = null;
   novelPreview.value = null;
   novelContent.value = [];
-}
+};
 onBeforeUnmount(revokePreviews);
 const ignoredCount = ref(0);
-function setSelection(files: Array<ImportSource>) {
+const setSelection = (files: Array<ImportSource>) => {
   const accepted = files.filter((source) => {
     if (source.name.split('/').some((part) => part.startsWith('.'))) return false;
     if (source.name.includes('/')) return acceptsUploadFile(source.name, props.contentType);
@@ -212,8 +212,8 @@ function setSelection(files: Array<ImportSource>) {
   ignoredCount.value = files.length - accepted.length;
   selected.value = accepted;
   error.value = '';
-}
-async function choose(event: Event) {
+};
+const choose = async (event: Event) => {
   const element = event.target;
   if (!(element instanceof HTMLInputElement)) return;
   setSelection(
@@ -224,36 +224,36 @@ async function choose(event: Event) {
   );
   element.value = '';
   await process();
-}
-function panelDragOver(event: DragEvent) {
+};
+const panelDragOver = (event: DragEvent) => {
   event.preventDefault();
   if (draggedIndex.value !== null || busy.value || readingDrop.value) return;
   if (event.dataTransfer?.types.includes('Files')) {
     dragging.value = true;
     event.dataTransfer.dropEffect = 'copy';
   }
-}
-function panelDragLeave(event: DragEvent) {
+};
+const panelDragLeave = (event: DragEvent) => {
   if (
     !(event.relatedTarget instanceof Node) ||
     !(event.currentTarget instanceof Node) ||
     !event.currentTarget.contains(event.relatedTarget)
   )
     dragging.value = false;
-}
-function rowIndexFromEvent(event: DragEvent): number | null {
+};
+const rowIndexFromEvent = (event: DragEvent): number | null => {
   const target = event.target instanceof Element ? event.target : null;
   const row = target?.closest<HTMLElement>('[data-drag-index]');
   if (!row) return null;
   const value = Number(row.dataset.dragIndex);
   return Number.isNaN(value) ? null : value;
-}
-function handleListDragStart(event: DragEvent, chapterId?: string) {
+};
+const handleListDragStart = (event: DragEvent, chapterId?: string) => {
   const index = rowIndexFromEvent(event);
   if (index === null) return;
   startDrag(event, index, chapterId);
-}
-function handleListDragOver(event: DragEvent, chapterId?: string) {
+};
+const handleListDragOver = (event: DragEvent, chapterId?: string) => {
   const index = rowIndexFromEvent(event);
   if (index === null) return;
   if (chapterId !== undefined) {
@@ -261,19 +261,19 @@ function handleListDragOver(event: DragEvent, chapterId?: string) {
   } else if (draggedIndex.value !== null) {
     dropIndex.value = index;
   }
-}
-function handleListDrop(event: DragEvent, chapter?: PreparedImportChapter) {
+};
+const handleListDrop = (event: DragEvent, chapter?: PreparedImportChapter) => {
   const index = rowIndexFromEvent(event);
   if (index === null) return;
   rowDrop(event, index, chapter);
-}
-function rowDrop(event: DragEvent, index: number, chapter?: PreparedImportChapter) {
+};
+const rowDrop = (event: DragEvent, index: number, chapter?: PreparedImportChapter) => {
   if (draggedIndex.value !== null) {
     event.stopPropagation();
     reorder(index, chapter);
   }
-}
-async function drop(event: DragEvent) {
+};
+const drop = async (event: DragEvent) => {
   event.preventDefault();
   dragging.value = false;
   if (draggedIndex.value !== null) {
@@ -290,10 +290,10 @@ async function drop(event: DragEvent) {
   } finally {
     readingDrop.value = false;
   }
-}
-function handlePanelDrop(event: DragEvent) {
+};
+const handlePanelDrop = (event: DragEvent) => {
   void drop(event);
-}
+};
 onMounted(() => {
   importPanel.value?.addEventListener('dragover', panelDragOver);
   importPanel.value?.addEventListener('dragleave', panelDragLeave);
@@ -304,7 +304,7 @@ onBeforeUnmount(() => {
   importPanel.value?.removeEventListener('dragleave', panelDragLeave);
   importPanel.value?.removeEventListener('drop', handlePanelDrop);
 });
-async function process() {
+const process = async () => {
   if (!selected.value.length) {
     error.value = '请选择文件';
     return;
@@ -320,17 +320,17 @@ async function process() {
   pages.value = {};
   expandedMangaChapters.value = [];
   await importer.prepare(selected.value);
-}
-async function discard() {
+};
+const discard = async () => {
   revokePreviews();
   selected.value = [];
   await importer.discard();
-}
-function removeChapter(index: number) {
+};
+const removeChapter = (index: number) => {
   if (busy.value || locked.value) return;
   chapters.value.splice(index, 1);
-}
-function removeImage(chapter: PreparedImportChapter, index: number) {
+};
+const removeImage = (chapter: PreparedImportChapter, index: number) => {
   if (busy.value || locked.value) return;
   const removed = chapter.files.splice(index, 1)[0];
   if (removed) {
@@ -341,9 +341,9 @@ function removeImage(chapter: PreparedImportChapter, index: number) {
   if (!chapter.files.length && chapters.value.length > 1) {
     removeChapter(chapters.value.indexOf(chapter));
   }
-}
+};
 /** 使用最终文件名定位上传进度，预处理错误直接显示在对应文件行。 */
-function fileState(chapter: PreparedImportChapter, index: number) {
+const fileState = (chapter: PreparedImportChapter, index: number) => {
   if (chapter.files[index]?.error)
     return {
       state: 'Failed',
@@ -352,14 +352,14 @@ function fileState(chapter: PreparedImportChapter, index: number) {
     };
   const name = importer.filesFor(chapter)[index]?.name;
   return fileStates[`${chapter.clientId}:${name}`];
-}
+};
 const replacementInput = useTemplateRef<HTMLInputElement>('replacementInput');
 const replacementTarget = ref<{ chapterId: string; index?: number } | null>(null);
-function chooseReplacement(chapter: PreparedImportChapter, index?: number) {
+const chooseReplacement = (chapter: PreparedImportChapter, index?: number) => {
   replacementTarget.value = { chapterId: chapter.clientId, index };
   replacementInput.value?.click();
-}
-async function replaceSelected(event: Event) {
+};
+const replaceSelected = async (event: Event) => {
   if (!(event.target instanceof HTMLInputElement)) return;
   const file = event.target.files?.[0];
   event.target.value = '';
@@ -367,10 +367,10 @@ async function replaceSelected(event: Event) {
   replacementTarget.value = null;
   const chapter = chapters.value.find((item) => item.clientId === target?.chapterId);
   if (file && chapter) await importer.replaceSource(chapter, target?.index, file, isManga.value);
-}
+};
 const uploading = ref(false);
 /** 上传和补传共用进度弹窗，预处理进度在页面内显示。 */
-async function showUploadProgress(action: () => Promise<void>) {
+const showUploadProgress = async (action: () => Promise<void>) => {
   if (uploading.value || busy.value) return;
   uploading.value = true;
   try {
@@ -378,8 +378,8 @@ async function showUploadProgress(action: () => Promise<void>) {
   } finally {
     uploading.value = false;
   }
-}
-function confirmUpload() {
+};
+const confirmUpload = () => {
   showConfirm({
     title: recovery.value ? '继续上传章节' : '确认上传章节',
     message: `本次有 ${chapters.value.length} 个章节、${outputCount.value} 个文件，请确认标题和顺序。`,
@@ -387,34 +387,33 @@ function confirmUpload() {
     confirmText: '确认上传',
     onConfirm: () => void showUploadProgress(importer.upload),
   });
-}
-function retryFile(chapter: PreparedImportChapter, index: number) {
+};
+const retryFile = (chapter: PreparedImportChapter, index: number) => {
   const file = chapter.files[index];
   if (file?.error) return importer.retryProcessing(file.sourceName);
   return showUploadProgress(async () => {
     await importer.retryUploadFile(chapter, index);
   });
-}
-function retryChapter(chapter: PreparedImportChapter) {
+};
+const retryChapter = (chapter: PreparedImportChapter) => {
   if (chapter.error) return importer.retryProcessing(chapter.sourceName);
   return showUploadProgress(async () => {
     await importer.retryUploadFile(chapter);
   });
-}
+};
 const expandedChapters = ref<Array<string>>([]);
-function toggleChapterFiles(id: string) {
+const toggleChapterFiles = (id: string) => {
   expandedChapters.value = expandedChapters.value.includes(id)
     ? expandedChapters.value.filter((item) => item !== id)
     : [...expandedChapters.value, id];
-}
-function chapterStatus(chapter: PreparedImportChapter) {
-  return summarizeUpload(
+};
+const chapterStatus = (chapter: PreparedImportChapter) =>
+  summarizeUpload(
     chapter.files.map((file, index) => ({
       size: file.blob.size,
       ...fileState(chapter, index),
     })),
   );
-}
 watch(error, (message) => {
   if (message) $tip(message, { color: 'error', icon: 'mdi-alert-circle' });
 });

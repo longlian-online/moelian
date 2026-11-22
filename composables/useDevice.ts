@@ -13,7 +13,7 @@ const MOBILE_UA_REGEX = /mobile|android|iphone|ipad/i;
  * 返回值：
  * - isMobile: 是否为移动端
  */
-export function useDevice() {
+export const useDevice = () => {
   let isMobile = false;
 
   // SSR 环境（在服务端执行时）
@@ -33,4 +33,4 @@ export function useDevice() {
   return {
     isMobile,
   };
-}
+};

@@ -1,5 +1,5 @@
 /** 将拖动项插入目标位置，其他项保持相对顺序。 */
-export function moveUploadItem(items: Array<unknown>, from: number, to: number) {
+export const moveUploadItem = (items: Array<unknown>, from: number, to: number) => {
   if (
     !Number.isInteger(from) ||
     !Number.isInteger(to) ||
@@ -11,4 +11,4 @@ export function moveUploadItem(items: Array<unknown>, from: number, to: number) 
   )
     return;
   items.splice(to, 0, ...items.splice(from, 1));
-}
+};

@@ -1,6 +1,6 @@
 //右键复制函数
 
-export function useClipboard() {
+export const useClipboard = () => {
   const { $tip } = useNuxtApp();
 
   const copyText = async (text: string) => {
@@ -15,4 +15,4 @@ export function useClipboard() {
   };
 
   return { copyText };
-}
+};

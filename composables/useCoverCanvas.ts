@@ -3,12 +3,11 @@ import { publicAssets } from '~/utils/assets';
 const DATA_URL_MIME_REGEX = /:(.*?);/;
 const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
-function splitGraphemes(text: string): Array<string> {
-  return Array.from(GRAPHEME_SEGMENTER.segment(text), (segment) => segment.segment);
-}
+const splitGraphemes = (text: string): Array<string> =>
+  Array.from(GRAPHEME_SEGMENTER.segment(text), (segment) => segment.segment);
 
 /** Base64 转 File */
-function dataURLToFile(dataURL: string, filename: string) {
+const dataURLToFile = (dataURL: string, filename: string) => {
   const [header = '', body = ''] = dataURL.split(',');
   const matchedMime = header.match(DATA_URL_MIME_REGEX)?.[1];
   const mime = matchedMime && matchedMime.length > 0 ? matchedMime : 'image/jpeg';
@@ -17,15 +16,15 @@ function dataURLToFile(dataURL: string, filename: string) {
   const u8arr = new Uint8Array(n);
   while (n--) u8arr[n] = bstr.charCodeAt(n);
   return new File([u8arr], filename, { type: mime });
-}
+};
 
-function drawColoredLine(
+const drawColoredLine = (
   ctx: CanvasRenderingContext2D,
   lineText: string,
   startX: number,
   startY: number,
   colors: Array<string>,
-) {
+) => {
   let currentX = startX;
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 3;
@@ -39,16 +38,16 @@ function drawColoredLine(
     ctx.fillText(char, currentX, startY);
     currentX += ctx.measureText(char).width;
   }
-}
+};
 
-function roundRect(
+const roundRect = (
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   width: number,
   height: number,
   radius: number,
-) {
+) => {
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
   ctx.lineTo(x + width - radius, y);
@@ -61,10 +60,10 @@ function roundRect(
   ctx.arcTo(x, y, x + radius, y, radius);
   ctx.closePath();
   ctx.fill();
-}
+};
 
 // ------------------ 核心绘制逻辑 ------------------
-function drawTexts(ctx: CanvasRenderingContext2D, author: string, title: string) {
+const drawTexts = (ctx: CanvasRenderingContext2D, author: string, title: string) => {
   const CANVAS_WIDTH = 278;
   const CANVAS_HEIGHT = 400;
 
@@ -163,7 +162,7 @@ function drawTexts(ctx: CanvasRenderingContext2D, author: string, title: string)
     const x = centerX - ctx.measureText(line2).width / 2;
     drawColoredLine(ctx, line2, x, line2Y, TITLE_COLORS);
   }
-}
+};
 
 /**
  * 生成封面图（固定 278×400px）
@@ -172,8 +171,8 @@ function drawTexts(ctx: CanvasRenderingContext2D, author: string, title: string)
  * @param bgUrl 背景图片 URL（可空）
  * @returns Promise<File> 可直接上传的 JPG 文件
  */
-function generateCoverImage(author: string, title: string, bgUrl: string): Promise<File> {
-  return new Promise((resolve, reject) => {
+const generateCoverImage = (author: string, title: string, bgUrl: string): Promise<File> =>
+  new Promise((resolve, reject) => {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (!ctx) {
@@ -214,8 +213,5 @@ function generateCoverImage(author: string, title: string, bgUrl: string): Promi
 
     bgImg.src = bgUrl || publicAssets.defaultCover;
   });
-}
 
-export function useCoverCanvas() {
-  return { generateCoverImage };
-}
+export const useCoverCanvas = () => ({ generateCoverImage });

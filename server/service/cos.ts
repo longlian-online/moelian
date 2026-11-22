@@ -4,15 +4,12 @@ import { useCOS } from '~/server/lib/cos';
 import logger from '~/server/lib/winston';
 
 // COS SDK 的 .d.ts 将 XML 数组字段标为必选，但空目录或全成功响应在运行时可能省略对应节点。
-function cosContents(result: {
+const cosContents = (result: {
   Contents?: ReadonlyArray<COS.CosObject>;
-}): ReadonlyArray<COS.CosObject> {
-  return result.Contents ?? [];
-}
+}): ReadonlyArray<COS.CosObject> => result.Contents ?? [];
 
-function cosErrors(result: { Error?: ReadonlyArray<unknown> }): ReadonlyArray<unknown> {
-  return result.Error ?? [];
-}
+const cosErrors = (result: { Error?: ReadonlyArray<unknown> }): ReadonlyArray<unknown> =>
+  result.Error ?? [];
 
 export interface GetPresignedUploadUrlInput {
   key: string;
@@ -57,12 +54,8 @@ export const getDirAllObjectURLs = async (prefix: string) => {
   });
 
   const urls = cosContents(result)
-    .filter((object) => {
-      return object.Size !== '0';
-    })
-    .map((object) => {
-      return getPresignedReadUrl({ key: object.Key });
-    });
+    .filter((object) => object.Size !== '0')
+    .map((object) => getPresignedReadUrl({ key: object.Key }));
 
   return urls;
 };
@@ -76,9 +69,7 @@ export const getDirAllObjectURLMap = async (prefix: string) => {
   });
 
   return cosContents(result)
-    .filter((object) => {
-      return object.Size !== '0';
-    })
+    .filter((object) => object.Size !== '0')
     .map((object) => {
       const url = useCOS().getObjectUrl(
         {

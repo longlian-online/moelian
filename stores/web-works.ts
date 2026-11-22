@@ -133,13 +133,11 @@ export const useWebWorkStore = defineStore('web-work', () => {
   const novelIsLoading = computed(() => novelState.isLoading);
 
   //获取除自己以外的四个推荐作品
-  const getMangaRecommendations = (workId: number): WorkListRes['list'] => {
-    return mangaList.value.filter((work) => work.id !== workId).slice(0, 4);
-  };
+  const getMangaRecommendations = (workId: number): WorkListRes['list'] =>
+    mangaList.value.filter((work) => work.id !== workId).slice(0, 4);
 
-  const getNovelRecommendations = (workId: number): WorkListRes['list'] => {
-    return novelList.value.filter((work) => work.id !== workId).slice(0, 4);
-  };
+  const getNovelRecommendations = (workId: number): WorkListRes['list'] =>
+    novelList.value.filter((work) => work.id !== workId).slice(0, 4);
 
   // 返回给组件使用的属性和方法
   return {

@@ -15,9 +15,9 @@ interface DroppedTransfer {
   items?: Iterable<DroppedTransferItem> | null;
 }
 
-async function readDirectoryBatches(
+const readDirectoryBatches = async (
   reader: FileSystemDirectoryReader,
-): Promise<Array<FileSystemEntry>> {
+): Promise<Array<FileSystemEntry>> => {
   // Chromium returns directory entries in batches; one read may omit later pages.
   const entries = await new Promise<Array<FileSystemEntry>>((resolve, reject) =>
     reader.readEntries(resolve, reject),
@@ -25,9 +25,9 @@ async function readDirectoryBatches(
   if (!entries.length) return [];
   const rest = await readDirectoryBatches(reader);
   return [...entries, ...rest];
-}
+};
 
-async function readEntry(entry: FileSystemEntry, parent = ''): Promise<Array<ImportSource>> {
+const readEntry = async (entry: FileSystemEntry, parent = ''): Promise<Array<ImportSource>> => {
   const name = `${parent}${entry.name}`;
   if (entry.isFile) {
     const file = await new Promise<File>((resolve, reject) =>
@@ -40,9 +40,9 @@ async function readEntry(entry: FileSystemEntry, parent = ''): Promise<Array<Imp
   const entries = await readDirectoryBatches(reader);
   const children = await Promise.all(entries.map((child) => readEntry(child, `${name}/`)));
   return children.flat();
-}
+};
 
-export async function readDroppedFiles(transfer: DroppedTransfer): Promise<Array<ImportSource>> {
+export const readDroppedFiles = async (transfer: DroppedTransfer): Promise<Array<ImportSource>> => {
   const items = [...(transfer.items ?? [])];
   if (!items.length)
     return Array.from(transfer.files, (file) => ({
@@ -62,13 +62,12 @@ export async function readDroppedFiles(transfer: DroppedTransfer): Promise<Array
     }),
   );
   return chunks.flat();
-}
+};
 
-export function uploadFileName(path: string): string {
+export const uploadFileName = (path: string): string => {
   const tail = path.split(PATH_SEPARATOR_REGEX).pop();
   return tail && tail.length > 0 ? tail : path;
-}
+};
 
-export function acceptsUploadFile(name: string, type: 'Manga' | 'Novel'): boolean {
-  return type === 'Manga' ? isMangaImage(name) : DOCX_EXT_REGEX.test(name);
-}
+export const acceptsUploadFile = (name: string, type: 'Manga' | 'Novel'): boolean =>
+  type === 'Manga' ? isMangaImage(name) : DOCX_EXT_REGEX.test(name);

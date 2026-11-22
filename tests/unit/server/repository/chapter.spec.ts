@@ -36,7 +36,7 @@ const chapters = [
 
 afterEach(() => vi.unstubAllGlobals());
 
-function mockDatabase() {
+const mockDatabase = () => {
   const findFirst = vi.fn<
     (args: { where: Prisma.ChapterWhereInput }) => Promise<(typeof chapters)[number] | null>
   >(
@@ -52,7 +52,7 @@ function mockDatabase() {
   );
   vi.stubGlobal('useDB', () => ({ chapter: { findFirst } }));
   return findFirst;
-}
+};
 
 test('最新已发布章节排除更新的草稿和已删除章节', async () => {
   const findFirst = mockDatabase();

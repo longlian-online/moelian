@@ -1,8 +1,8 @@
-export function getNovelSelectionMenuPosition(
+export const getNovelSelectionMenuPosition = (
   rect: { left: number; right: number; top: number; bottom: number },
   viewportWidth: number,
   viewportHeight: number,
-) {
+) => {
   const left = Math.max(12, Math.min(viewportWidth - 148, (rect.left + rect.right - 136) / 2));
   const preferredTop =
     rect.bottom + 8 + 44 <= viewportHeight - 12 ? rect.bottom + 8 : rect.top - 52;
@@ -11,9 +11,9 @@ export function getNovelSelectionMenuPosition(
     top: Math.max(12, Math.min(viewportHeight - 56, preferredTop)),
     above: preferredTop < rect.top,
   };
-}
+};
 
-export function normalizeNovelQuote(text: string, maxLength = 300) {
+export const normalizeNovelQuote = (text: string, maxLength = 300) => {
   const normalized = text
     .replace(/\r\n?/g, '\n')
     .split('\n')
@@ -23,11 +23,10 @@ export function normalizeNovelQuote(text: string, maxLength = 300) {
 
   if (normalized.length <= maxLength) return normalized;
   return `${normalized.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
-}
+};
 
-export function formatNovelChapterLabel(no: number, title: string) {
-  return title ? `第 ${no} 章 · ${title}` : `第 ${no} 章`;
-}
+export const formatNovelChapterLabel = (no: number, title: string) =>
+  title ? `第 ${no} 章 · ${title}` : `第 ${no} 章`;
 
 export const NOVEL_POSTER_METRICS = {
   cardLeft: 54,
@@ -49,11 +48,11 @@ export const NOVEL_POSTER_METRICS = {
   qrBlockHeight: 160,
 } as const;
 
-export function getNovelPosterLayout(input: {
+export const getNovelPosterLayout = (input: {
   quoteLineCount: number;
   titleLineCount: number;
   authorLineCount: number;
-}) {
+}) => {
   const quoteLineCount = Math.max(1, input.quoteLineCount);
   const titleLineCount = Math.max(1, input.titleLineCount);
   const authorLineCount = Math.max(1, input.authorLineCount);
@@ -83,7 +82,7 @@ export function getNovelPosterLayout(input: {
     qrBlockHeight,
     canvasHeight: footerTop + footerHeight - NOVEL_POSTER_METRICS.cardTop,
   };
-}
+};
 
 export interface NovelShareData {
   quote: string;
@@ -93,19 +92,17 @@ export interface NovelShareData {
   shareUrl: string;
 }
 
-export function createNovelShareData(input: {
+export const createNovelShareData = (input: {
   quote: string;
   title: string;
   author: string;
   chapterNo: number;
   chapterTitle: string;
   shareUrl: string;
-}): NovelShareData {
-  return {
-    quote: normalizeNovelQuote(input.quote),
-    title: input.title,
-    author: input.author,
-    chapterLabel: formatNovelChapterLabel(input.chapterNo, input.chapterTitle),
-    shareUrl: input.shareUrl,
-  };
-}
+}): NovelShareData => ({
+  quote: normalizeNovelQuote(input.quote),
+  title: input.title,
+  author: input.author,
+  chapterLabel: formatNovelChapterLabel(input.chapterNo, input.chapterTitle),
+  shareUrl: input.shareUrl,
+});

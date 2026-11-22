@@ -5,14 +5,14 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { compileStyle, parse } from 'vue/compiler-sfc';
 
-function componentStyles(file: string, id: string) {
+const componentStyles = (file: string, id: string) => {
   const source = readFileSync(resolve('components/common', file), 'utf8');
   return parse(source)
     .descriptor.styles.map(
       (style) => compileStyle({ source: style.content, filename: file, id, scoped: true }).code,
     )
     .join('\n');
-}
+};
 
 const shelfStyles = componentStyles('BookshelfDisplay.vue', 'data-v-shelf');
 const bookmarkStyles = componentStyles('ShelfBookmark.vue', 'data-v-bookmark');
