@@ -13,21 +13,21 @@ export default defineNuxtConfig({
     tsConfig: {
       exclude: [
         '../observability/**/*',
-        '../oxfmt.config.ts',
-        '../oxlint.config.ts',
+        '../oxfmt.config.mts',
+        '../oxlint.config.mts',
         '../tests/integration/**/*',
         '../tests/smoke/**/*',
         '../tests/unit/server/**/*',
-        '../vitest.config.ts',
+        '../vitest.config.mts',
       ],
     },
     nodeTsConfig: {
       include: [
         '../observability/**/*',
-        '../oxfmt.config.ts',
-        '../oxlint.config.ts',
+        '../oxfmt.config.mts',
+        '../oxlint.config.mts',
         '../tests/smoke/**/*',
-        '../vitest.config.ts',
+        '../vitest.config.mts',
       ],
     },
   },

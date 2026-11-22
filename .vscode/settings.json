@@ -3,7 +3,7 @@
   "eslint.enable": false,
   "oxc.enable": true,
   "oxc.typeAware": true,
-  "oxc.fmt.configPath": "oxfmt.config.ts",
+  "oxc.fmt.configPath": "oxfmt.config.mts",
   "editor.defaultFormatter": "oxc.oxc-vscode",
   "editor.formatOnSave": true,
   "editor.codeActionsOnSave": {

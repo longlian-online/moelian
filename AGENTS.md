@@ -29,7 +29,7 @@ Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说�
 - `pages/` 是文件路由入口，负责参数校验、页面元信息、数据组装和布局。复用组件放 `components/`，组合逻辑放 `composables/`，跨页状态用 `stores/` 中的 Pinia store 或 `useState`。局部状态留在组件或 composable，避免跨 SSR 请求共享可变状态。
 - 漫画阅读器从 `pages/manga/chapter/[id].vue` 和 `components/manga/` 查起。小说阅读器从 `pages/novel/chapter/[id].vue` 和 `components/novel/` 查起。
 - `layouts/`、`middleware/`、`plugins/`、`utils/` 分别放布局、路由中间件、Nuxt 插件和通用辅助函数。
-- `nuxt.config.ts` 设置 `components.pathPrefix: false`，新增组件名须全仓库唯一。`/admin/**` 与 `/login` 当前使用客户端渲染，修改 `routeRules` 前检查鉴权、SEO 和水合影响。
+- `nuxt.config.mts` 设置 `components.pathPrefix: false`，新增组件名须全仓库唯一。`/admin/**` 与 `/login` 当前使用客户端渲染，修改 `routeRules` 前检查鉴权、SEO 和水合影响。
 - 新组件使用 Vue Composition API 和 `<script setup lang="ts">`；遵循相邻文件已有风格。
 - Nuxt/Vue 自动导入可直接使用；普通第三方模块、类型、仓库内显式分层依赖仍应清楚导入。不要为了“统一”而批量改写无关 import。
 - 页面首屏或 SSR 数据使用 `useFetch` / `useAsyncData`，避免在 setup 顶层用 `$fetch` 造成服务端与客户端重复请求。用户操作触发的一次性请求可使用 `$fetch`。

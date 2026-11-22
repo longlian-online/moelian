@@ -12,4 +12,4 @@ ops
 .DS_Store
 Thumbs.db
 doc
-vitest.config.ts
+vitest.config.mts
