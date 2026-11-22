@@ -1,4 +1,8 @@
 node_modules
+.nuxt
+.output
+generated
+.vitest
 .git
 .vscode
 tests
