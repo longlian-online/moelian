@@ -8,11 +8,15 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { RuntimeNodeInstrumentation } from '@opentelemetry/instrumentation-runtime-node';
-import { envDetector, resourceFromAttributes } from '@opentelemetry/resources';
+import {
+  resourceAttributesEnvDetector,
+  resourceFromAttributes,
+  serviceNameEnvDetector,
+} from '@opentelemetry/resources';
 import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { ConsoleMetricExporter, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
-import { BatchSpanProcessor, ConsoleSpanExporter } from '@opentelemetry/sdk-trace-base';
+import { BatchSpanProcessor, ConsoleSpanExporter } from '@opentelemetry/sdk-trace';
 import { PrismaInstrumentation } from '@prisma/instrumentation';
 
 import { safeTraceExporter } from './trace-exporter.mjs';
@@ -77,18 +81,23 @@ export const initializeTelemetry = () => {
   if (logsMode !== 'otlp' && !tracesEnabled && !metricsEnabled) return {};
   const logRecordProcessors =
     logsMode === 'otlp'
-      ? [new BatchLogRecordProcessor(new OTLPLogExporter({ timeoutMillis: 3000 }), batchOptions)]
+      ? [
+          new BatchLogRecordProcessor({
+            exporter: new OTLPLogExporter({ timeoutMillis: 3000 }),
+            ...batchOptions,
+          }),
+        ]
       : [];
   const spanProcessors = tracesEnabled
     ? [
-        new BatchSpanProcessor(
-          safeTraceExporter(
+        new BatchSpanProcessor({
+          exporter: safeTraceExporter(
             tracesMode === 'console'
               ? new ConsoleSpanExporter()
               : new OTLPTraceExporter({ timeoutMillis: 3000 }),
           ),
-          batchOptions,
-        ),
+          ...batchOptions,
+        }),
       ]
     : [];
   const rawInterval = process.env.OTEL_METRIC_EXPORT_INTERVAL;
@@ -117,7 +126,8 @@ export const initializeTelemetry = () => {
     resource: resourceFromAttributes({
       'service.name': 'moelian',
       'service.instance.id': randomUUID(),
-      ...envDetector.detect().attributes,
+      ...resourceAttributesEnvDetector.detect().attributes,
+      ...serviceNameEnvDetector.detect().attributes,
     }),
     textMapPropagator: new W3CTraceContextPropagator(),
     logRecordProcessors,

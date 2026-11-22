@@ -9,7 +9,7 @@ import {
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
-import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
 import {
   createApp,
   createEvent,
@@ -56,7 +56,7 @@ const servers: Array<ReturnType<typeof createServer>> = [];
 
 beforeEach(() => {
   spans = new InMemorySpanExporter();
-  processor = new SimpleSpanProcessor(safeTraceExporter(spans));
+  processor = new SimpleSpanProcessor({ exporter: safeTraceExporter(spans) });
   metricExporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
   reader = new PeriodicExportingMetricReader({
     exporter: metricExporter,

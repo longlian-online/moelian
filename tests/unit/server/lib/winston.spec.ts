@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { logs } from '@opentelemetry/api-logs';
+import { logs } from '@opentelemetry/api';
 import {
   InMemoryLogRecordExporter,
   LoggerProvider,
@@ -14,7 +14,9 @@ import logger from '~/server/lib/winston';
 vi.mock('nitropack/runtime', () => ({ useEvent: vi.fn<typeof useEvent>() }));
 
 const exporter = new InMemoryLogRecordExporter();
-const provider = new LoggerProvider({ processors: [new SimpleLogRecordProcessor(exporter)] });
+const provider = new LoggerProvider({
+  processors: [new SimpleLogRecordProcessor({ exporter })],
+});
 logs.setGlobalLoggerProvider(provider);
 // 保留真实的 OTel 传输通道和格式化流程，关闭控制台输出以减少测试噪声。
 for (const transport of logger.transports.filter((item) => item.constructor.name === 'Console')) {

@@ -13,7 +13,7 @@ const state = initializeTelemetry();
 const tracer = state.tracer;
 const meter = state.meter;
 if (process.env.OTEL_LOGS_EXPORTER === 'otlp' && state.sdk) {
-  const { logs } = await import('@opentelemetry/api-logs');
+  const { logs } = await import('@opentelemetry/api');
   logs.getLogger('local-test').emit({ body: 'local.log', severityNumber: 9 });
 }
 meter?.createCounter('local.request.count').add(1);

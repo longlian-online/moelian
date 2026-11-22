@@ -24,8 +24,6 @@
   "dependencies": {
     "@mdi/font": "catalog:ui",
     "@opentelemetry/api": "catalog:otel",
-    "@opentelemetry/api-logs": "catalog:otel",
-    "@opentelemetry/context-async-hooks": "catalog:otel",
     "@opentelemetry/core": "catalog:otel",
     "@opentelemetry/exporter-logs-otlp-proto": "catalog:otel",
     "@opentelemetry/exporter-metrics-otlp-proto": "catalog:otel",
@@ -36,7 +34,7 @@
     "@opentelemetry/sdk-logs": "catalog:otel",
     "@opentelemetry/sdk-metrics": "catalog:otel",
     "@opentelemetry/sdk-node": "catalog:otel",
-    "@opentelemetry/sdk-trace-base": "catalog:otel",
+    "@opentelemetry/sdk-trace": "catalog:otel",
     "@opentelemetry/winston-transport": "catalog:otel",
     "@pinia/nuxt": "catalog:framework",
     "@prisma/adapter-pg": "catalog:prisma",
