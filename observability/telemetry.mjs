@@ -40,7 +40,7 @@ function mode(signal) {
       if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error();
     } catch {
       // 地址可能包含凭据，不将原值或解析异常写入日志。
-      console.warn('[otel] ' + signal + ' 导出地址缺失或无效，跳过远程导出');
+      process.stderr.write('[otel] ' + signal + ' 导出地址缺失或无效，跳过远程导出\n');
       return 'none';
     }
   }
@@ -170,7 +170,7 @@ export async function shutdownTelemetry() {
   state.shutdown ??= (async () => {
     await flushTelemetry();
     state.instrumentations.forEach((instrumentation) => instrumentation.disable());
-    await state.sdk.shutdown().catch(() => console.warn('[otel] 关闭时未能完成遥测刷新'));
+    await state.sdk.shutdown().catch(() => process.stderr.write('[otel] 关闭时未能完成遥测刷新\n'));
   })();
   await state.shutdown;
 }

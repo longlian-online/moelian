@@ -152,6 +152,17 @@ const CLIENT_IMPORT_PATTERNS = [
   '#components',
 ];
 
+const RELATIVE_PREFIXES = ['./', '../', '../../', '../../../', '../../../../', '../../../../../'];
+
+function expandRelativePatterns(dirs: ReadonlyArray<string>): Array<string> {
+  return RELATIVE_PREFIXES.flatMap((prefix) =>
+    dirs.flatMap((dir) => [`${prefix}${dir}`, `${prefix}${dir}/**`]),
+  );
+}
+
+const CLIENT_ONLY_DIRS = ['components', 'composables', 'layouts', 'pages', 'stores', 'workers'];
+const SHARED_FORBIDDEN_CLIENT_DIRS = [...CLIENT_ONLY_DIRS, 'middleware', 'plugins', 'utils'];
+
 const SERVER_IMPORT_PATTERNS = [
   '~/server',
   '~/server/**',
@@ -163,9 +174,18 @@ const SERVER_IMPORT_PATTERNS = [
   '@@/server/**',
   '#server',
   '#server/**',
-  '../server/**',
-  '../../server/**',
-  '../../../server/**',
+  ...expandRelativePatterns(['server']),
+];
+
+const SERVER_FORBIDDEN_CLIENT_PATTERNS = [
+  ...CLIENT_IMPORT_PATTERNS,
+  ...expandRelativePatterns(CLIENT_ONLY_DIRS),
+];
+
+const SHARED_FORBIDDEN_PATTERNS = [
+  ...CLIENT_IMPORT_PATTERNS,
+  ...expandRelativePatterns(SHARED_FORBIDDEN_CLIENT_DIRS),
+  ...SERVER_IMPORT_PATTERNS,
 ];
 
 export default defineConfig({
@@ -355,7 +375,7 @@ export default defineConfig({
           {
             patterns: [
               {
-                group: CLIENT_IMPORT_PATTERNS,
+                group: SERVER_FORBIDDEN_CLIENT_PATTERNS,
                 message: '服务端代码禁止导入前端模块。',
               },
             ],
@@ -371,7 +391,7 @@ export default defineConfig({
           {
             patterns: [
               {
-                group: [...CLIENT_IMPORT_PATTERNS, ...SERVER_IMPORT_PATTERNS],
+                group: SHARED_FORBIDDEN_PATTERNS,
                 message: 'shared/ 跨端模块禁止导入客户端或服务端专属实现。',
               },
             ],
@@ -387,9 +407,22 @@ export default defineConfig({
       },
     },
     {
-      files: ['observability/**/*.mjs', 'tests/smoke/**/*.mjs'],
+      files: ['observability/**/*.mjs'],
       env: { node: true },
       rules: {
+        // 纯 JS ESM 预加载脚本不经 TypeScript 编译，未标注参数与动态全局符号会推断为 any
+        'typescript/no-unsafe-argument': 'off',
+        'typescript/no-unsafe-assignment': 'off',
+        'typescript/no-unsafe-call': 'off',
+        'typescript/no-unsafe-member-access': 'off',
+        'typescript/no-unsafe-return': 'off',
+      },
+    },
+    {
+      files: ['tests/smoke/**/*.mjs'],
+      env: { node: true },
+      rules: {
+        // 独立 CLI 冒烟脚本直接向 stdout 输出校验摘要，且为纯 JS ESM 脚本
         'no-console': 'off',
         'typescript/no-unsafe-argument': 'off',
         'typescript/no-unsafe-assignment': 'off',

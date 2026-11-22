@@ -12,11 +12,11 @@
     "fmt:check": "oxfmt . --check",
     "generate": "nuxt generate",
     "lint": "oxlint-vize --deny-warnings",
-    "lint:fix": "oxlint --fix --deny-warnings",
+    "lint:oxlint": "oxlint --deny-warnings",
+    "lint:oxlint:fix": "oxlint --fix --deny-warnings",
     "preview": "nuxt preview",
     "static-check": "vue-tsc -b --noEmit",
-    "test": "vitest run",
-    "typecheck": "vue-tsc -b --noEmit"
+    "test": "vitest run"
   },
   "dependencies": {
     "@mdi/font": "^7.4.47",

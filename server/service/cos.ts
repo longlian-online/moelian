@@ -3,6 +3,17 @@ import type COS from 'cos-nodejs-sdk-v5';
 import { useCOS } from '~/server/lib/cos';
 import logger from '~/server/lib/winston';
 
+// COS SDK 的 .d.ts 将 XML 数组字段标为必选，但空目录或全成功响应在运行时可能省略对应节点。
+function cosContents(result: {
+  Contents?: ReadonlyArray<COS.CosObject>;
+}): ReadonlyArray<COS.CosObject> {
+  return result.Contents ?? [];
+}
+
+function cosErrors(result: { Error?: ReadonlyArray<unknown> }): ReadonlyArray<unknown> {
+  return result.Error ?? [];
+}
+
 export interface GetPresignedUploadUrlInput {
   key: string;
 }
@@ -45,11 +56,13 @@ export const getDirAllObjectURLs = async (prefix: string) => {
     Region: cosConfig.region,
   });
 
-  const urls = result.Contents.filter((object) => {
-    return object.Size !== '0';
-  }).map((object) => {
-    return getPresignedReadUrl({ key: object.Key });
-  });
+  const urls = cosContents(result)
+    .filter((object) => {
+      return object.Size !== '0';
+    })
+    .map((object) => {
+      return getPresignedReadUrl({ key: object.Key });
+    });
 
   return urls;
 };
@@ -62,28 +75,30 @@ export const getDirAllObjectURLMap = async (prefix: string) => {
     Region: cosConfig.region,
   });
 
-  return result.Contents.filter((object) => {
-    return object.Size !== '0';
-  }).map((object) => {
-    const url = useCOS().getObjectUrl(
-      {
-        Bucket: cosConfig.bucket,
-        Region: cosConfig.region,
-        Key: object.Key,
-      },
-      () => {},
-    );
-    // 取出文件名
-    const fileName = object.Key.split('/').at(-1);
-    const baseName = fileName && fileName.length > 0 ? fileName : object.Key;
-    // 移除后缀
-    const stem = baseName.split('.')[0];
-    const name = stem && stem.length > 0 ? stem : baseName;
-    return {
-      key: name,
-      url,
-    };
-  });
+  return cosContents(result)
+    .filter((object) => {
+      return object.Size !== '0';
+    })
+    .map((object) => {
+      const url = useCOS().getObjectUrl(
+        {
+          Bucket: cosConfig.bucket,
+          Region: cosConfig.region,
+          Key: object.Key,
+        },
+        () => {},
+      );
+      // 取出文件名
+      const fileName = object.Key.split('/').at(-1);
+      const baseName = fileName && fileName.length > 0 ? fileName : object.Key;
+      // 移除后缀
+      const stem = baseName.split('.')[0];
+      const name = stem && stem.length > 0 ? stem : baseName;
+      return {
+        key: name,
+        url,
+      };
+    });
 };
 
 /** 新上传的清单校验与清理必须遍历所有分页，目录边界固定为 /。 */
@@ -103,10 +118,11 @@ export const listDirectoryObjects = async (
       Marker: marker,
       MaxKeys: 1000,
     });
-    for (const object of result.Contents) {
+    for (const object of cosContents(result)) {
       if (object.Key !== directory) objects.push({ key: object.Key, size: Number(object.Size) });
     }
-    if (result.IsTruncated !== 'true') break;
+    const isTruncated: unknown = result.IsTruncated;
+    if (isTruncated !== true && isTruncated !== 'true') break;
     const next = result.NextMarker;
     if (!next || next === marker) throw new Error('COS 分页游标无效');
     marker = next;
@@ -140,7 +156,7 @@ export const deleteObjectByKey = async (key: string) => {
         Region: config.region,
         Objects: objects.slice(offset, offset + 1000).map((o) => ({ Key: o.key })),
       });
-      if (result.Error.length) throw new Error('COS 目录清理失败');
+      if (cosErrors(result).length > 0) throw new Error('COS 目录清理失败');
     }
   } else {
     const result = await useCOS().deleteObject({

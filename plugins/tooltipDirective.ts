@@ -9,8 +9,21 @@ interface TooltipElement extends HTMLElement {
 
 type TooltipLocation = NonNullable<InstanceType<typeof VTooltip>['$props']['location']>;
 
+const TOOLTIP_LOCATIONS: Record<string, TooltipLocation> = {
+  top: 'top',
+  bottom: 'bottom',
+  left: 'left',
+  right: 'right',
+  start: 'start',
+  end: 'end',
+  center: 'center',
+};
+
 function resolveLocation(arg: string | undefined): TooltipLocation {
-  return (arg && arg.length > 0 ? arg : 'bottom') as TooltipLocation;
+  if (arg && Object.hasOwn(TOOLTIP_LOCATIONS, arg)) {
+    return TOOLTIP_LOCATIONS[arg] ?? 'bottom';
+  }
+  return 'bottom';
 }
 
 /**

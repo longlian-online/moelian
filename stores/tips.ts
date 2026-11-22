@@ -1,3 +1,5 @@
+import { defineStore } from 'pinia';
+import { ref } from 'vue';
 import type { Anchor } from 'vuetify';
 
 export const useTipStore = defineStore('toast', () => {
@@ -23,7 +25,8 @@ export const useTipStore = defineStore('toast', () => {
     if (import.meta.client) {
       message.value = msg;
       color.value = options.color && options.color.length > 0 ? options.color : 'success';
-      timeout.value = options.timeout && options.timeout > 0 ? options.timeout : 3000;
+      timeout.value =
+        options.timeout !== undefined && options.timeout !== 0 ? options.timeout : 3000;
       location.value = options.location ?? 'top';
       icon.value = options.icon && options.icon.length > 0 ? options.icon : 'mdi-check';
       isVisible.value = true;
