@@ -81,8 +81,9 @@ catalogs:
     cspell: ^10.5.2
 
   types:
-    typescript: ^5.8.3
-    vue-tsc: ^3.0.1
+    typescript: npm:@typescript/typescript6@^6.0.2
+    '@typescript/native': npm:typescript@^7.0.2
+    vue-tsc: ^3.3.14
     '@types/bcrypt': ^6.0.0
     '@types/node': ^26.6.6
     '@types/qrcode': ^1.5.6

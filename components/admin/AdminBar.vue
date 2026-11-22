@@ -3,6 +3,8 @@ import type { UpdatePasswordReq } from '~/shared/dto/admin/user';
 import { publicAssets } from '~/utils/assets';
 
 const { $tip } = useNuxtApp();
+// 通过动态绑定传入外链，避开 vue-tsc@3.3.14 将组件静态属性中的 // 误改写为块注释的缺陷。
+const COLLABORATION_URL = 'https://oa.longlian.online/';
 const activeTab = ref('admin');
 const auth = useAuthStore();
 const router = useRouter();
@@ -128,7 +130,7 @@ const changePassword = async () => {
         <v-tab
           class="admin-bar-tab"
           value="collaboration"
-          href="https://oa.longlian.online/"
+          :href="COLLABORATION_URL"
           target="_blank"
           rel="noopener noreferrer"
           prepend-icon="mdi-account-group"
