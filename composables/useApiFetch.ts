@@ -39,9 +39,9 @@ export function useApiFetch<T = unknown>(
       }
     },
     onResponseError({ error }) {
-      const errorMessage = error?.message || '网络请求失败，请稍后重试。';
+      const errorMessage =
+        error?.message && error.message.length > 0 ? error.message : '网络请求失败，请稍后重试。';
       $tip(errorMessage, { color: 'error', icon: 'mdi-alert-circle' });
-      console.error('API 请求失败:', errorMessage);
     },
   };
   return useFetch<ApiResponse<T>>(url, { ...defaults, ...options });

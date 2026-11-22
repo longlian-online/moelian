@@ -11,14 +11,14 @@ import { afterAll, expect, it, vi } from 'vitest';
 
 import logger from '~/server/lib/winston';
 
-vi.mock('nitropack/runtime', () => ({ useEvent: vi.fn() }));
+vi.mock('nitropack/runtime', () => ({ useEvent: vi.fn<typeof useEvent>() }));
 
 const exporter = new InMemoryLogRecordExporter();
 const provider = new LoggerProvider({ processors: [new SimpleLogRecordProcessor(exporter)] });
 logs.setGlobalLoggerProvider(provider);
 // 保留真实的 OTel 传输通道和格式化流程，关闭控制台输出以减少测试噪声。
-for (const transport of [...logger.transports]) {
-  if (transport.constructor.name === 'Console') logger.remove(transport);
+for (const transport of logger.transports.filter((item) => item.constructor.name === 'Console')) {
+  logger.remove(transport);
 }
 afterAll(async () => {
   logger.close();
@@ -59,10 +59,15 @@ it('异步业务日志使用各自的请求上下文，发送前统一脱敏', a
     await provider.forceFlush();
     const records = exporter.getFinishedLogRecords();
     expect(records).toHaveLength(2);
-    expect(records.map((record) => record.attributes.request_id).sort()).toEqual([
-      '/first',
-      '/second',
-    ]);
+    expect(
+      records
+        .map((record) => record.attributes.request_id)
+        .toSorted((left, right) =>
+          (typeof left === 'string' ? left : '').localeCompare(
+            typeof right === 'string' ? right : '',
+          ),
+        ),
+    ).toEqual(['/first', '/second']);
     for (const record of records) {
       expect(record.attributes.password).toBe('[REDACTED]');
       expect(JSON.stringify(record.attributes)).not.toContain('private');

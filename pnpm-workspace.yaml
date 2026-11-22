@@ -8,3 +8,7 @@ allowBuilds:
   prisma-zod-generator: true
   protobufjs: false
   unrs-resolver: true
+
+peerDependencyRules:
+  ignoreMissing:
+    - eslint

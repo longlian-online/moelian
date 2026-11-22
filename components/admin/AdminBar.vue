@@ -10,7 +10,7 @@
         style="min-width: 0"
       >
         <v-tab value="home" to="/">
-          <v-img :src="publicAssets.logo" class="mx-2" width="100" height="64"></v-img>
+          <v-img :src="publicAssets.logo" class="mx-2" width="100" height="64" />
         </v-tab>
         <v-tab
           class="admin-bar-tab"
@@ -33,27 +33,24 @@
           白箱
         </v-tab>
       </v-tabs>
-      <v-spacer></v-spacer>
+      <v-spacer />
 
-      <template v-if="!auth.isLoggedIn">
-        <v-list-item link title="登录" to="/login" prepend-icon="mdi-login"></v-list-item>
-      </template>
-      <template v-else>
+      <template v-if="auth.isLoggedIn">
         <v-menu min-width="200px" open-on-hover :close-on-content-click="false">
           <template #activator="{ props }">
             <v-btn icon v-bind="props">
-              <v-avatar :image="auth.user?.avatar"></v-avatar>
+              <v-avatar :image="auth.user?.avatar" />
             </v-btn>
           </template>
 
           <v-card>
             <v-card-text>
               <div class="text-center">
-                <v-avatar :image="auth.user?.avatar"></v-avatar>
+                <v-avatar :image="auth.user?.avatar" />
                 <p class="text-caption mt-1">
                   {{ auth.user?.nickname }}
                 </p>
-                <v-divider class="my-3"></v-divider>
+                <v-divider class="my-3" />
                 <v-btn
                   prepend-icon="mdi-key-change"
                   variant="text"
@@ -61,7 +58,7 @@
                   @click="openPasswordDialog"
                   >修改密码</v-btn
                 >
-                <v-divider class="my-3"></v-divider>
+                <v-divider class="my-3" />
                 <v-btn prepend-icon="mdi-logout" color="error" variant="text" @click="logout"
                   >登出</v-btn
                 >
@@ -69,6 +66,9 @@
             </v-card-text>
           </v-card>
         </v-menu>
+      </template>
+      <template v-else>
+        <v-list-item link title="登录" to="/login" prepend-icon="mdi-login" />
       </template>
 
       <v-dialog v-model="passwordDialog" max-width="400">
@@ -83,7 +83,7 @@
               required
               :append-inner-icon="showNewPassword ? 'mdi-eye-off' : 'mdi-eye'"
               @click:append-inner="showNewPassword = !showNewPassword"
-            ></v-text-field>
+            />
 
             <v-text-field
               v-model="confirmPassword"
@@ -93,10 +93,10 @@
               required
               :append-inner-icon="showConfirmPassword ? 'mdi-eye-off' : 'mdi-eye'"
               @click:append-inner="showConfirmPassword = !showConfirmPassword"
-            ></v-text-field>
+            />
           </v-card-text>
           <v-card-actions>
-            <v-spacer></v-spacer>
+            <v-spacer />
             <v-btn color="grey" variant="text" @click="passwordDialog = false">取消</v-btn>
             <v-btn
               color="primary"
@@ -197,7 +197,6 @@ const changePassword = async () => {
     // 关闭对话框
     passwordDialog.value = false;
   } catch (error: unknown) {
-    console.error('修改密码失败:', error);
     const errorMessage =
       typeof error === 'object' &&
       error !== null &&

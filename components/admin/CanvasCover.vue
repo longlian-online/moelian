@@ -7,34 +7,26 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { onMounted, useTemplateRef, watch } from 'vue';
 
 import { publicAssets } from '~/utils/assets';
 
-const props = defineProps({
-  author: {
-    type: String,
-    required: true,
+const props = withDefaults(
+  defineProps<{
+    author: string;
+    title: string;
+    url?: string;
+    width?: number;
+    height?: number;
+  }>(),
+  {
+    url: publicAssets.defaultCover, // 默认背景
+    width: 278,
+    height: 400,
   },
-  title: {
-    type: String,
-    required: true,
-  },
-  url: {
-    type: String,
-    default: publicAssets.defaultCover, // 默认背景
-  },
-  width: {
-    type: Number,
-    default: 278,
-  },
-  height: {
-    type: Number,
-    default: 400,
-  },
-});
+);
 
-const canvasRef = ref<HTMLCanvasElement | null>(null);
+const canvasRef = useTemplateRef<HTMLCanvasElement>('canvasRef');
 
 // 常量配置
 const CANVAS_WIDTH = 278;
@@ -68,11 +60,10 @@ function loadAndDraw() {
   const bgImg = new Image();
   bgImg.crossOrigin = 'Anonymous';
 
-  bgImg.onload = () => drawAll(ctx, bgImg);
-  bgImg.onerror = () => {
-    console.warn('背景图片加载失败，使用默认背景。');
+  bgImg.addEventListener('load', () => drawAll(ctx, bgImg));
+  bgImg.addEventListener('error', () => {
     drawAll(ctx, bgImg, false);
-  };
+  });
   bgImg.src = props.url;
 
   if (bgImg.complete && bgImg.naturalHeight !== 0) {
@@ -126,7 +117,7 @@ function drawColoredLine(
   ctx.lineWidth = 3;
   ctx.textAlign = 'left';
 
-  const characters = Array.from(lineText);
+  const characters = [...lineText];
   characters.forEach((char, index) => {
     const color = TITLE_COLORS[index % TITLE_COLORS.length] ?? '#B59A72';
     ctx.strokeText(char, currentX, startY);
@@ -166,9 +157,9 @@ function drawTexts(ctx: CanvasRenderingContext2D) {
   ctx.font = `bold ${TITLE_FONT_SIZE}px "Noto Serif JP", serif`;
 
   // 分行逻辑
-  const lines: string[] = [];
+  const lines: Array<string> = [];
   let currentLine = '';
-  const chars = Array.from(TITLE_TEXT);
+  const chars = [...TITLE_TEXT];
 
   for (const [i, char] of chars.entries()) {
     const testLine = currentLine + char;

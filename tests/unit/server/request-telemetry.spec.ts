@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 import { Socket } from 'node:net';
 
-import { context, metrics, propagation, trace, SpanStatusCode } from '@opentelemetry/api';
+import { context, metrics, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
 import {
   AggregationTemporality,
   InMemoryMetricExporter,
@@ -13,9 +13,9 @@ import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-tr
 import {
   createApp,
   createEvent,
+  createRouter,
   defineEventHandler,
   getRouterParam,
-  createRouter,
   toNodeListener,
 } from 'h3';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -38,7 +38,11 @@ vi.hoisted(() => {
 });
 afterAll(() => vi.unstubAllEnvs());
 
-vi.mock('~/server/lib/winston', () => ({ default: { error: vi.fn() } }));
+const DISALLOWED_METRIC_PATTERN = /private|request_id|trace_id|\/api\/work\/1/;
+
+vi.mock('~/server/lib/winston', () => ({
+  default: { error: vi.fn<(...args: Array<unknown>) => void>() },
+}));
 vi.stubGlobal('defineEventHandler', defineEventHandler);
 const { defineWrappedResponseHandler } = await import('~/server/utils/handler');
 
@@ -48,7 +52,7 @@ const http = createHttpInstrumentation();
 let metricExporter: InMemoryMetricExporter;
 let reader: PeriodicExportingMetricReader;
 let processor: SimpleSpanProcessor;
-const servers: ReturnType<typeof createServer>[] = [];
+const servers: Array<ReturnType<typeof createServer>> = [];
 
 beforeEach(() => {
   spans = new InMemorySpanExporter();
@@ -91,7 +95,7 @@ async function serve(handler: ReturnType<typeof defineEventHandler>) {
   const telemetry = createRequestTelemetry(metrics.getMeter('moelian.http'));
   const app = createApp({
     onRequest: (event) => telemetry.start(event),
-    onBeforeResponse: (event, response) => observeBusinessCode(event, response?.body),
+    onBeforeResponse: (event, response) => observeBusinessCode(event, response.body),
   });
   const router = createRouter();
   router.get('/api/work/:id', handler);
@@ -115,7 +119,7 @@ async function exportedMetrics() {
 describe('HTTP 自动埋点和业务适配', () => {
   it('并发请求继承各自上游上下文，官方埋点提供父子链路、路由模板和耗时', async () => {
     const tracer = trace.getTracer('business');
-    const fields: ReturnType<typeof requestLogFields>[] = [];
+    const fields: Array<ReturnType<typeof requestLogFields>> = [];
     const url = await serve(
       defineEventHandler((event) =>
         tracer.startActiveSpan('load.work', async (span) => {
@@ -163,7 +167,7 @@ describe('HTTP 自动埋点和业务适配', () => {
     );
     expect(histogram?.dataPoints[0]?.value).toMatchObject({ count: 2 });
     expect(histogram?.dataPoints[0]?.attributes['http.route']).toBe('/api/work/:id');
-    expect(JSON.stringify(data)).not.toMatch(/private|request_id|trace_id|\/api\/work\/1/);
+    expect(JSON.stringify(data)).not.toMatch(DISALLOWED_METRIC_PATTERN);
     expect(
       data.find((metric) => metric.descriptor.name === 'http.server.active_requests')?.dataPoints[0]
         ?.value,
@@ -233,7 +237,7 @@ describe('HTTP 自动埋点和业务适配', () => {
   });
 
   it('客户端中断时标记失败并恢复并发计数', async () => {
-    let entered: () => void = () => {};
+    let entered: (() => void) | undefined;
     const ready = new Promise<void>((resolve) => {
       entered = resolve;
     });
@@ -242,7 +246,7 @@ describe('HTTP 自动埋点和业务适配', () => {
         (event) =>
           new Promise<void>((resolve) => {
             event.node.res.once('close', resolve);
-            entered();
+            entered?.();
           }),
       ),
     );
@@ -250,7 +254,7 @@ describe('HTTP 自动埋点和业务适配', () => {
     const response = fetch(url + '/api/work/1', { signal: controller.signal });
     await ready;
     controller.abort();
-    await expect(response).rejects.toThrow();
+    await expect(response).rejects.toThrow(DOMException);
     const data = await exportedMetrics();
     expect(spans.getFinishedSpans()).toHaveLength(1);
     expect(spans.getFinishedSpans()[0]?.status.code).toBe(SpanStatusCode.ERROR);

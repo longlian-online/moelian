@@ -37,7 +37,7 @@ export const ChapterUpdateReq = z.object({
 });
 export type ChapterUpdateReq = z.infer<typeof ChapterUpdateReq>;
 
-export type ChapterAdminListItem = {
+export interface ChapterAdminListItem {
   viewCount?: number;
   id: number;
   bizNo: string;
@@ -50,8 +50,8 @@ export type ChapterAdminListItem = {
   createdAt: Date;
   productReady: boolean;
   priority: number;
-};
-export type ChapterAdminListRes = {
-  list: ChapterAdminListItem[];
+}
+export interface ChapterAdminListRes {
+  list: Array<ChapterAdminListItem>;
   total: number;
-};
+}

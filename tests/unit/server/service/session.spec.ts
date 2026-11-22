@@ -1,12 +1,12 @@
 import bcrypt from 'bcrypt';
-import { expect, test, vi, describe } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
-import { Status, Role } from '_db';
+import { Role, Status } from '_db';
 import { ResourceType } from '~/server/lib/prisma';
 import { findUserByUsernameWithAvatar } from '~/server/repository/user';
 import { getPresignedReadUrl } from '~/server/service/cos';
 import { login } from '~/server/service/session';
-import { USERNAME_OR_PASSWORD_ERROR, USER_DISABLE } from '~/server/types/business_exception';
+import { USER_DISABLE, USERNAME_OR_PASSWORD_ERROR } from '~/server/types/business_exception';
 
 vi.mock('~/server/repository/user');
 vi.mock('~/server/service/cos');

@@ -3,14 +3,15 @@ const visible = ref(false);
 const footerOffset = ref(0);
 const route = useRoute();
 
+const updateVisibility = () => {
+  visible.value = window.scrollY > Math.max(480, window.innerHeight);
+  const footer = document.querySelector<HTMLElement>('footer.site-footer');
+  footerOffset.value = footer
+    ? Math.max(0, window.innerHeight - footer.getBoundingClientRect().top)
+    : 0;
+};
+
 onMounted(() => {
-  const updateVisibility = () => {
-    visible.value = window.scrollY > Math.max(480, window.innerHeight);
-    const footer = document.querySelector<HTMLElement>('footer.site-footer');
-    footerOffset.value = footer
-      ? Math.max(0, window.innerHeight - footer.getBoundingClientRect().top)
-      : 0;
-  };
   updateVisibility();
   window.addEventListener('scroll', updateVisibility, { passive: true });
   window.addEventListener('resize', updateVisibility, { passive: true });

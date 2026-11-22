@@ -27,10 +27,10 @@ const passwordGen = async (): Promise<{
   };
 };
 
-export type CreateUserInput = {
+export interface CreateUserInput {
   username: string;
   role: Role;
-};
+}
 /**
  * @description 管理端创建用户，只需最少量的输入参数，其余都随机，用户自行修改
  */

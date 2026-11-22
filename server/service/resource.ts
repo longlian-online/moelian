@@ -1,17 +1,17 @@
 import { uuidv7 } from 'uuidv7';
 
-import type { ResourceType, Resource } from '../lib/prisma';
+import type { Resource, ResourceType } from '../lib/prisma';
 import logger from '../lib/winston';
 import * as dao from '../repository/resource';
 import { deleteResourceByID } from '../repository/resource';
 import { SYSTEM_ERROR } from '../types/business_exception';
 import { deleteObjectByKey, getPresignedReadUrl, getPresignedUploadUrl } from './cos';
 
-export type CreateResourceInput = {
+export interface CreateResourceInput {
   ext: string;
   type: ResourceType;
   size: number;
-};
+}
 export const create = async (data: CreateResourceInput) => {
   const name = uuidv7();
   const key = keyGen(name, data.type, data.ext);
@@ -78,24 +78,25 @@ const keyGen = (name: string, type: ResourceType, ext: string) => {
   return `${type}/${name}.${ext}`;
 };
 
+const cleanExpiredResourceItem = async (item: Pick<Resource, 'id' | 'key'>) => {
+  try {
+    if (!(await dao.claimExpiredResource(item.id))) return;
+    await deleteObjectByKey(item.key);
+    await deleteResourceByID(item.id);
+  } catch (e) {
+    logger.warn(`删除资源${item.key}失败，原因：${String(e)}`);
+    return;
+  }
+  logger.info(`删除资源${item.key}成功`);
+};
+
 /**
  * 删除过期资源
  */
 export const deleteExpiredResource = async () => {
   const resources = await dao.getExpiredResources();
-  if (!resources) {
-    return;
-  }
   for (const item of resources) {
-    try {
-      if (!(await dao.claimExpiredResource(item.id))) continue;
-      await deleteObjectByKey(item.key);
-
-      await deleteResourceByID(item.id);
-    } catch (e) {
-      logger.warn(`删除资源${item.key}失败，原因：${e}`);
-      continue;
-    }
-    logger.info(`删除资源${item.key}成功`);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- 定时清理任务按序逐个抢占并删除 COS 与数据库记录，避免并发冲击外部存储与连接池
+    await cleanExpiredResourceItem(item);
   }
 };

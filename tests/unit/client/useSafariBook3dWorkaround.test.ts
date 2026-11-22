@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isReadonly, ref, type Ref } from 'vue';
+import { isReadonly, ref } from 'vue';
+import type { Ref } from 'vue';
 
 import { useSafariBook3dWorkaround } from '~/composables/useSafariBook3dWorkaround';
 
 const nuxt = vi.hoisted(() => ({
-  useRequestHeaders: vi.fn(),
-  useState: vi.fn(),
+  useRequestHeaders: vi.fn<(headers: Array<string>) => Record<string, string | undefined>>(),
+  useState: vi.fn<(key: string, init: () => boolean) => Ref<boolean>>(),
 }));
 vi.mock('#app', () => nuxt);
 
@@ -21,8 +22,10 @@ beforeEach(() => {
   requestUserAgent = undefined;
   payloadState = new Map();
   vi.stubGlobal('navigator', undefined);
-  nuxt.useRequestHeaders.mockReset().mockImplementation((headers: string[]) => {
-    expect(headers).toEqual(['user-agent']);
+  nuxt.useRequestHeaders.mockReset().mockImplementation((headers) => {
+    if (headers.length !== 1 || headers[0] !== 'user-agent') {
+      throw new Error(`unexpected requested headers: ${headers.join(',')}`);
+    }
     return requestUserAgent === undefined ? {} : { 'user-agent': requestUserAgent };
   });
   // 模拟 Nuxt 的请求级 payload：仅在 key 尚未初始化时调用工厂。
@@ -75,6 +78,7 @@ describe('Safari Book3D 状态初始化与水合复用', () => {
     const enabled = useSafariBook3dWorkaround();
     expect(enabled.value).toBe(true);
     expect(isReadonly(enabled)).toBe(true);
+    expect(nuxt.useRequestHeaders).toHaveBeenCalledWith(['user-agent']);
     expect(nuxt.useState).toHaveBeenCalledWith('safari-book3d-workaround', expect.any(Function));
   });
 
@@ -95,7 +99,7 @@ describe('Safari Book3D 状态初始化与水合复用', () => {
 
   it.each([true, false])('水合复用已有的 %s 状态，不重新读取 UA', (initial) => {
     payloadState.set('safari-book3d-workaround', ref(initial));
-    const readUserAgent = vi.fn(() => mobileSafari());
+    const readUserAgent = vi.fn<() => string>(() => mobileSafari());
     vi.stubGlobal('navigator', {
       get userAgent() {
         return readUserAgent();

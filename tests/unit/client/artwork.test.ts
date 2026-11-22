@@ -25,7 +25,14 @@ describe('随机手绘插图', () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0);
     const state: Record<string, string> = {};
     const serverImage = createRandomArtworkPicker(state)('cover');
-    const restored: Record<string, string> = JSON.parse(JSON.stringify(state));
+    const parsed: unknown = JSON.parse(JSON.stringify(state));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('expected serialized artwork map');
+    }
+    const restored: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'string') restored[key] = value;
+    }
     random.mockReturnValue(0.99);
     expect(createRandomArtworkPicker(restored)('cover')).toBe(serverImage);
   });

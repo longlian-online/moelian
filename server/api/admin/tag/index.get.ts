@@ -1,4 +1,4 @@
-import { pick, map } from 'radash';
+import { map, pick } from 'radash';
 
 import type { PageResponse } from '#shared/dto';
 import { TagAdminListReq } from '#shared/dto/admin/tag';
@@ -16,7 +16,7 @@ export default defineWrappedResponseHandler(async (event): Promise<PageResponse<
   });
   const baseUrl = useRuntimeConfig(event).storage.cos.url;
   return {
-    total: total,
+    total,
     list: await map(list, async (item) => {
       return {
         ...pick(item, ['id', 'content', 'created_at', 'updated_at']),

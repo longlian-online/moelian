@@ -3,6 +3,7 @@ import { effectScope, ref } from 'vue';
 
 import { useWorkPagination } from '~/composables/useWorkPagination';
 import type { WorkListRes } from '~/shared/dto/web/work';
+import type { WorkLoadEvent } from '~/shared/types/work-pagination';
 
 const item = (id: number): WorkListRes['list'][number] => ({
   id,
@@ -18,7 +19,7 @@ const item = (id: number): WorkListRes['list'][number] => ({
   tags: [],
   type: 'Manga',
 });
-const page = (ids: number[], total = 4): WorkListRes => ({
+const page = (ids: Array<number>, total = 4): WorkListRes => ({
   total,
   list: ids.map(item),
 });
@@ -26,13 +27,14 @@ function setup(requestPage: (page: number, signal: AbortSignal) => Promise<WorkL
   const scope = effectScope();
   const firstPage = ref<WorkListRes | null>(page([1, 2]));
   const key = ref('first');
-  const pagination = scope.run(() => useWorkPagination({ firstPage, resetKey: key, requestPage }))!;
+  const pagination = scope.run(() => useWorkPagination({ firstPage, resetKey: key, requestPage }));
+  if (!pagination) throw new Error('expected pagination to be initialized');
   return { firstPage, key, pagination, stop: () => scope.stop() };
 }
 describe('作品追加分页', () => {
   it('追加去重，同页重复条目也只显示一次', async () => {
     const context = setup(async () => page([2, 3, 3, 4]));
-    const done = vi.fn();
+    const done = vi.fn<WorkLoadEvent['done']>();
     await context.pagination.loadMore({ done });
     expect(context.pagination.works.value.map((work) => work.id)).toEqual([1, 2, 3, 4]);
     expect(done).toHaveBeenLastCalledWith('empty');
@@ -40,12 +42,12 @@ describe('作品追加分页', () => {
   });
   it('失败后重试相同页码，成功后继续下一页', async () => {
     const request = vi
-      .fn()
+      .fn<(page: number, signal: AbortSignal) => Promise<WorkListRes>>()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(page([3], 5))
       .mockResolvedValueOnce(page([4], 5));
     const context = setup(request);
-    const done = vi.fn();
+    const done = vi.fn<WorkLoadEvent['done']>();
     await context.pagination.loadMore({ done });
     expect(done).toHaveBeenLastCalledWith('error');
     await context.pagination.loadMore({ done });
@@ -63,7 +65,7 @@ describe('作品追加分页', () => {
         finish = resolve;
       });
     });
-    const loading = context.pagination.loadMore({ done: vi.fn() });
+    const loading = context.pagination.loadMore({ done: vi.fn<WorkLoadEvent['done']>() });
     context.key.value = 'second';
     context.firstPage.value = page([9], 1);
     expect(signal.aborted).toBe(true);
@@ -78,7 +80,7 @@ describe('作品追加分页', () => {
       signal = nextSignal;
       return new Promise(() => {});
     });
-    void context.pagination.loadMore({ done: vi.fn() });
+    void context.pagination.loadMore({ done: vi.fn<WorkLoadEvent['done']>() });
     context.stop();
     expect(signal.aborted).toBe(true);
   });

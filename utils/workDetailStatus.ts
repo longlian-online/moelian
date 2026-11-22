@@ -12,5 +12,7 @@ export function getWorkDetailStatus(
     (error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 404)
   )
     return 404;
-  return !error && response?.code === 0 && response.data != null ? 200 : 503;
+  return !error && response?.code === 0 && response.data !== null && response.data !== undefined
+    ? 200
+    : 503;
 }

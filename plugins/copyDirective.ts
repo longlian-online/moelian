@@ -1,10 +1,14 @@
+interface CopyElement extends HTMLElement {
+  _copyHandler?: (e: MouseEvent) => void;
+}
+
 /**
  * v-copy 自定义指令
  * 用于实现元素内容的快捷复制
  * 默认行为：右键点击元素时，复制指令绑定的值或元素内部文本
  */
 export default defineNuxtPlugin((nuxtApp) => {
-  nuxtApp.vueApp.directive('copy', {
+  nuxtApp.vueApp.directive<CopyElement, string | undefined>('copy', {
     /**
      * 当指令绑定到元素并挂载到 DOM 时触发
      * @param el 绑定指令的 DOM 元素
@@ -18,7 +22,7 @@ export default defineNuxtPlugin((nuxtApp) => {
        * 复制事件处理函数
        * @param e 鼠标事件
        */
-      const handleCopy = async (e: MouseEvent) => {
+      const handleCopy = (e: MouseEvent) => {
         // 阻止默认的右键菜单弹出
         e.preventDefault();
         // 阻止事件冒泡，避免触发父元素的点击跳转等事件
@@ -28,10 +32,15 @@ export default defineNuxtPlugin((nuxtApp) => {
         // 1. 指令绑定的具体值 v-copy="'text'"
         // 2. 元素的 innerText
         // 3. 元素的 textContent
-        const textToCopy = binding.value || el.innerText || el.textContent;
+        const textToCopy =
+          binding.value && binding.value.length > 0
+            ? binding.value
+            : el.innerText.length > 0
+              ? el.innerText
+              : el.textContent;
 
         if (textToCopy) {
-          await copyText(textToCopy);
+          void copyText(textToCopy);
         }
       };
 

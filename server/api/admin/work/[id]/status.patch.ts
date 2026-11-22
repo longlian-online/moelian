@@ -9,8 +9,7 @@ export default defineWrappedResponseHandler(async (event) => {
     throw new PARAMS_ERROR();
   }
 
-  const body = await readBody(event);
-  const data = WorkStatusPatchReq.parse(body);
+  const data = WorkStatusPatchReq.parse(await readBody(event));
 
   await updateStatus(id, data.status);
 });

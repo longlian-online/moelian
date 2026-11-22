@@ -1,4 +1,4 @@
-import { pick, map } from 'radash';
+import { map, pick } from 'radash';
 
 import { ResourceType } from '~/server/lib/prisma';
 import { getResourceURLByID } from '~/server/service/resource';
@@ -9,12 +9,12 @@ export default defineWrappedResponseHandler(async (event) => {
   const baseUrl = useRuntimeConfig(event).storage.cos.url;
 
   const result = await map(list, async (item) => {
-    const workTotal = item.workTags?.length || 0;
+    const workTotal = item.workTags.length;
 
     return {
       ...pick(item, ['id', 'content']),
       cover: await getResourceURLByID(item.cover_id, baseUrl, ResourceType.Cover),
-      workTotal: workTotal,
+      workTotal,
     };
   });
 

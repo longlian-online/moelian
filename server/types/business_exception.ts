@@ -15,7 +15,7 @@ export class BusinessException extends Error {
 
 type ExceptionConstructor = new () => BusinessException;
 
-function createExceptionClass<T extends BusinessErrorDefinition>(def: T): ExceptionConstructor {
+function createExceptionClass(def: BusinessErrorDefinition): ExceptionConstructor {
   return class extends BusinessException {
     constructor() {
       super(def.code, def.message);
@@ -29,9 +29,11 @@ type GeneratedExceptions = {
 
 const exceptions = {} as GeneratedExceptions;
 
-(Object.entries(ErrorMap) as [KeyOfErrorMap, BusinessErrorDefinition][]).forEach(([key, def]) => {
-  exceptions[key] = createExceptionClass(def);
-});
+(Object.entries(ErrorMap) as Array<[KeyOfErrorMap, BusinessErrorDefinition]>).forEach(
+  ([key, def]) => {
+    exceptions[key] = createExceptionClass(def);
+  },
+);
 
 export const {
   UNAUTHORIZED,

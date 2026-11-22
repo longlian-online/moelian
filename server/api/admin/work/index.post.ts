@@ -1,13 +1,14 @@
 import { uuidv7 } from 'uuidv7';
 
-import { Status, SerialStatus } from '_db';
+import { SerialStatus, Status } from '_db';
 import { create } from '~/server/service/work';
-import { WorkCreateReq, type WorkCreateRes } from '~/shared/dto/admin/work';
+import { requireSessionUser } from '~/server/utils/session';
+import { WorkCreateReq } from '~/shared/dto/admin/work';
+import type { WorkCreateRes } from '~/shared/dto/admin/work';
 
 export default defineWrappedResponseHandler(async (event): Promise<WorkCreateRes> => {
-  const { user } = await requireUserSession(event);
-  const body = await readBody(event);
-  const data = WorkCreateReq.parse(body);
+  const user = await requireSessionUser(event);
+  const data = WorkCreateReq.parse(await readBody(event));
 
   const work = await create({
     biz_no: uuidv7(),

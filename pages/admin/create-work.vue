@@ -1,12 +1,7 @@
 <template>
   <div>
     <!-- 加载遮罩 -->
-    <UploadProgressOverlay
-      v-model="overlay"
-      :progress="progress"
-      :speed="speed"
-      @cancel="cancelUpload"
-    ></UploadProgressOverlay>
+    <UploadProgressOverlay v-model="overlay" :progress :speed @cancel="cancelUpload" />
 
     <v-container>
       <v-card class="pa-4">
@@ -25,24 +20,19 @@
               <v-row class="pl-2 d-flex align-center" no-gutters>
                 <v-col cols="4">
                   <v-radio-group v-model="formData.contentType" label="作品类型" required inline>
-                    <v-radio label="漫画" value="Manga"></v-radio>
-                    <v-radio label="小说" value="Novel"></v-radio>
+                    <v-radio label="漫画" value="Manga" />
+                    <v-radio label="小说" value="Novel" />
                   </v-radio-group>
                 </v-col>
                 <v-col cols="4">
                   <v-radio-group v-model="formData.lengthType" label="篇幅长度" required inline>
-                    <v-radio label="短篇" value="Short"></v-radio>
-                    <v-radio label="中篇" value="Medium"></v-radio>
-                    <v-radio label="长篇" value="Long"></v-radio>
+                    <v-radio label="短篇" value="Short" />
+                    <v-radio label="中篇" value="Medium" />
+                    <v-radio label="长篇" value="Long" />
                   </v-radio-group>
                 </v-col>
               </v-row>
-              <v-text-field
-                v-model="formData.title"
-                label="书名"
-                :rules="titleRules"
-                required
-              ></v-text-field>
+              <v-text-field v-model="formData.title" label="书名" :rules="titleRules" required />
               <v-row>
                 <v-col cols="6">
                   <v-text-field
@@ -50,7 +40,7 @@
                     label="作者"
                     :rules="authorRules"
                     required
-                  ></v-text-field>
+                  />
                 </v-col>
                 <v-col cols="6">
                   <v-text-field v-model="formData.group" label="汉化组" />
@@ -61,7 +51,7 @@
                 label="描述"
                 :rules="descriptionRules"
                 required
-              ></v-textarea>
+              />
             </div>
 
             <div v-if="currentStep === 2" key="step-2">
@@ -73,7 +63,7 @@
                   prepend-icon="mdi-camera"
                   show-size
                   truncate-length="15"
-                ></v-file-input>
+                />
                 <v-checkbox v-model="isOpenDefaultCover">
                   <template #label>
                     <span class="text-caption">是否启用默认封面</span>
@@ -94,7 +84,7 @@
               >
                 上一步
               </v-btn>
-              <v-spacer></v-spacer>
+              <v-spacer />
               <v-btn
                 v-if="currentStep < 2"
                 color="primary"
@@ -136,6 +126,7 @@ import type { VForm } from 'vuetify/components';
 import { useCoverCanvas } from '@/composables/useCoverCanvas';
 import type { WorkCreateReq, WorkCreateRes } from '~/shared/dto/admin/work';
 import { publicAssets } from '~/utils/assets';
+
 const defaultCover = publicAssets.defaultCover;
 definePageMeta({
   layout: 'admin',
@@ -147,7 +138,7 @@ const overlay = ref(false);
 // 步骤状态，从 1 开始
 const currentStep = ref(1);
 const router = useRouter();
-const form = ref<VForm | null>(null);
+const form = useTemplateRef<VForm>('form');
 const { selectedCoverFile, coverFile, cropDialogOpen, cropSourceUrl, confirmCrop, cancelCrop } =
   useCoverCrop();
 //进度条和速度
@@ -202,7 +193,6 @@ async function validateAndGoNext(next: () => void) {
 
   // 如果有业务错误，useApiFetch 已经弹提示了，这里直接 return
   if (error.value || data.value?.code !== 0 || !data.value.data) {
-    console.error('创建作品失败:', error.value);
     return;
   }
 
@@ -335,5 +325,3 @@ useHead({
   title: '创建作品 ',
 });
 </script>
-
-<style scoped></style>

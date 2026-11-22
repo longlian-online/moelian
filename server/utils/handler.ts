@@ -8,10 +8,23 @@ import { beginRequestLog, requestLogFields } from '../lib/log-fields';
 import { recordRequestException } from '../lib/request-telemetry';
 import { BusinessException, PARAMS_ERROR } from '../types/business_exception';
 
+export interface WrappedSuccessResponse<D> {
+  code: 0;
+  message: 'OK';
+  data: Awaited<D>;
+}
+
+export interface WrappedErrorResponse {
+  code: number;
+  message: string;
+}
+
+export type WrappedResponse<D> = WrappedSuccessResponse<D> | WrappedErrorResponse;
+
 export const defineWrappedResponseHandler = <T extends EventHandlerRequest, D>(
   handler: EventHandler<T, D>,
-): EventHandler<T, D> =>
-  defineEventHandler<T>(async (event) => {
+): EventHandler<T, Promise<WrappedResponse<D>>> =>
+  defineEventHandler<T, Promise<WrappedResponse<D>>>(async (event) => {
     try {
       const response = await handler(event);
       // return camelize({

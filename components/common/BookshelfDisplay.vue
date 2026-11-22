@@ -7,11 +7,11 @@
     <v-card class="mx-auto my-card-container bookshelf" flat>
       <slot />
 
-      <template v-for="(shelf, shelfIndex) in shelves" :key="shelfIndex">
+      <template v-for="shelf in shelves" :key="shelf.key">
         <v-row dense class="cards-grid" no-gutters>
           <div class="shelf-books-grid">
             <v-col
-              v-for="(card, cardIndex) in shelf"
+              v-for="(card, cardIndex) in shelf.items"
               :key="card?.id ?? `placeholder-${cardIndex}`"
               class="mb-4 book-col"
               cols="12"
@@ -33,8 +33,7 @@
                     :height="400"
                     :show-title="false"
                     :to="card ? bookUrl(card) : undefined"
-                  >
-                  </Book3D>
+                  />
                 </div>
 
                 <v-tooltip
@@ -68,7 +67,7 @@
         <div class="shelf-board">
           <div v-if="!props.loading" class="shelf-labels">
             <NuxtLink
-              v-for="(card, cardIndex) in shelf"
+              v-for="(card, cardIndex) in shelf.items"
               :key="card?.id ?? `placeholder-${cardIndex}`"
               :to="card ? bookUrl(card) : undefined"
               class="shelf-title-label"
@@ -96,22 +95,40 @@
 <script setup lang="ts">
 import type { WorkListRes } from '~/shared/dto/web/work';
 import { publicAssets } from '~/utils/assets';
+
 type ShelfWork = WorkListRes['list'][number] & { type?: string };
+interface ShelfRow {
+  key: string;
+  items: Array<ShelfWork | null>;
+}
+
 const props = withDefaults(
   defineProps<{
-    works: ShelfWork[];
+    works: Array<ShelfWork>;
     loading?: boolean;
     mobile?: boolean;
     contentType?: 'manga' | 'novel';
   }>(),
-  { mobile: false, contentType: 'manga' },
+  { contentType: 'manga' },
 );
-const shelves = computed(() => {
+defineSlots<{ default?(): unknown }>();
+
+const shelves = computed<Array<ShelfRow>>(() => {
   const columns = props.mobile ? 2 : 4;
-  if (props.loading) return Array.from({ length: 2 }, () => Array<null>(columns).fill(null));
-  const rows: ShelfWork[][] = [];
-  for (let i = 0; i < props.works.length; i += columns)
-    rows.push(props.works.slice(i, i + columns));
+  if (props.loading) {
+    return Array.from({ length: 2 }, (_, rowIndex) => ({
+      key: `loading-row-${rowIndex}`,
+      items: Array<null>(columns).fill(null),
+    }));
+  }
+  const rows: Array<ShelfRow> = [];
+  for (let i = 0; i < props.works.length; i += columns) {
+    const items = props.works.slice(i, i + columns);
+    rows.push({
+      key: items.map((work) => work.id).join('-') || `row-${i}`,
+      items,
+    });
+  }
   return rows;
 });
 const bookUrl = (work: ShelfWork) =>
@@ -425,10 +442,7 @@ const bookUrl = (work: ShelfWork) =>
   top: -51px;
   height: calc(var(--shelf-book-height) + 51px);
 }
-</style>
-
-<style>
-.v-overlay__content.shelf-work-tooltip {
+:global(.v-overlay__content.shelf-work-tooltip) {
   background: #fffaf2;
   color: #705247;
   border: 1px solid #e7d4bc;
@@ -438,7 +452,7 @@ const bookUrl = (work: ShelfWork) =>
   font-size: 13px;
   line-height: 1.8;
 }
-.shelf-work-tooltip .shelf-tooltip-title {
+:global(.shelf-work-tooltip .shelf-tooltip-title) {
   font-weight: 700;
   font-size: 15px;
   line-height: 1.5;

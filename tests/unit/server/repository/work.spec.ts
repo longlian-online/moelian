@@ -1,13 +1,27 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { ContentType, type Prisma } from '_db';
+import { ContentType } from '_db';
+import type { Prisma } from '_db';
 import { listForWeb } from '~/server/repository/work';
 
+const OR_EXISTS_PATTERN = /\)\s*OR\s*EXISTS/;
+
 const db = vi.hoisted(() => ({
-  $queryRaw: vi.fn(),
-  work: { findMany: vi.fn(), count: vi.fn() },
-  tag: { findMany: vi.fn() },
+  $queryRaw: vi.fn<(query: Prisma.Sql) => Promise<Array<{ id: number }>>>(),
+  work: {
+    findMany: vi.fn<(args?: Prisma.WorkFindManyArgs) => Promise<Array<{ id: number }>>>(),
+    count: vi.fn<(args?: Prisma.WorkCountArgs) => Promise<number>>(),
+  },
+  tag: {
+    findMany: vi.fn<(args?: Prisma.TagFindManyArgs) => Promise<Array<{ content: string }>>>(),
+  },
 }));
+
+function firstRawQuery(): Prisma.Sql {
+  const query = db.$queryRaw.mock.calls[0]?.[0];
+  if (!query) throw new Error('expected $queryRaw call');
+  return query;
+}
 vi.mock('~/server/utils/db', () => ({
   pagination: ({ page, limit }: { page: number; limit: number }) => ({
     skip: (page - 1) * limit,
@@ -31,14 +45,14 @@ describe('首页作品排序', () => {
       page: { page: 3, limit: 24 },
     });
     expect(db.$queryRaw).toHaveBeenCalledOnce();
-    const query: Prisma.Sql = db.$queryRaw.mock.calls[0]?.[0];
+    const query = firstRawQuery();
     expect(query.text).toContain('ORDER BY c."work_id", c."id" DESC');
     expect(query.text).toContain('c."deleted_at" IS NULL');
     expect(query.text).toContain('c."status" = \'Enable\'');
     expect(query.text).toContain('ORDER BY latest."created_at" DESC NULLS LAST, w."id" DESC');
     expect(query.values.slice(-2)).toEqual([24, 48]);
-    expect(db.work.findMany.mock.calls[0]?.[0].where.id).toEqual({ in: [2, 1] });
-    expect(db.work.findMany.mock.calls[0]?.[0].skip).toBeUndefined();
+    expect(db.work.findMany.mock.calls[0]?.[0]?.where?.id).toEqual({ in: [2, 1] });
+    expect(db.work.findMany.mock.calls[0]?.[0]?.skip).toBeUndefined();
     expect(result.list.map((item) => item.id)).toEqual([2, 1]);
     expect(result.total).toBe(30);
   });
@@ -51,7 +65,7 @@ describe('首页作品排序', () => {
       tags: ['百合'],
     });
     expect(db.$queryRaw).toHaveBeenCalledOnce();
-    const query: Prisma.Sql = db.$queryRaw.mock.calls[0]?.[0];
+    const query = firstRawQuery();
     expect(query.text).toContain('w."deleted_at" IS NULL');
     expect(query.text).toContain('w."status" = \'Enable\'');
     expect(query.text).toContain('"WorkTags"');
@@ -99,10 +113,11 @@ describe('作品标签匹配', () => {
     });
 
     const options = db.work.findMany.mock.calls[0]?.[0];
-    const tagGroup = options.where.AND[0];
+    const andFilters = options?.where?.AND;
+    const tagGroup = Array.isArray(andFilters) ? andFilters[0] : undefined;
 
-    expect(tagGroup.AND).toHaveLength(2);
-    expect(tagGroup.AND).toMatchObject([
+    expect(tagGroup?.AND).toHaveLength(2);
+    expect(tagGroup?.AND).toMatchObject([
       { workTags: { some: { tag: { content: '百合' } } } },
       { workTags: { some: { tag: { content: '校园' } } } },
     ]);
@@ -121,10 +136,11 @@ describe('作品标签匹配', () => {
     });
 
     const options = db.work.findMany.mock.calls[0]?.[0];
-    const tagGroup = options.where.AND[0];
+    const andFilters = options?.where?.AND;
+    const tagGroup = Array.isArray(andFilters) ? andFilters[0] : undefined;
 
-    expect(tagGroup.OR).toHaveLength(2);
-    expect(options.where.OR).toEqual([
+    expect(tagGroup?.OR).toHaveLength(2);
+    expect(options?.where?.OR).toEqual([
       { title: { contains: '测试' } },
       { author: { contains: '测试' } },
     ]);
@@ -140,10 +156,10 @@ describe('作品标签匹配', () => {
       tagMatchMode: 'ANY',
     });
 
-    const query: Prisma.Sql = db.$queryRaw.mock.calls[0]?.[0];
+    const query = firstRawQuery();
 
     expect(query.text.match(/EXISTS/g)).toHaveLength(2);
-    expect(query.text).toMatch(/\)\s*OR\s*EXISTS/);
+    expect(query.text).toMatch(OR_EXISTS_PATTERN);
     expect(query.values).toEqual(expect.arrayContaining(['百合', '校园']));
   });
 
@@ -157,10 +173,10 @@ describe('作品标签匹配', () => {
       tagMatchMode: 'ALL',
     });
 
-    const query: Prisma.Sql = db.$queryRaw.mock.calls[0]?.[0];
+    const query = firstRawQuery();
 
     expect(query.text.match(/EXISTS/g)).toHaveLength(2);
-    expect(query.text).not.toMatch(/\)\s*OR\s*EXISTS/);
+    expect(query.text).not.toMatch(OR_EXISTS_PATTERN);
     expect(query.values).toEqual(expect.arrayContaining(['百合', '校园']));
   });
 });
@@ -181,7 +197,7 @@ describe('管理端作品列表筛选与排序', () => {
       tagBinding: { tagId: 7, bound: true },
     });
 
-    expect(db.work.count.mock.calls[0]?.[0].where.workTags).toEqual({
+    expect(db.work.count.mock.calls[0]?.[0]?.where?.workTags).toEqual({
       some: { tag_id: 7 },
     });
   });
@@ -193,7 +209,7 @@ describe('管理端作品列表筛选与排序', () => {
       tagBinding: { tagId: 7, bound: false },
     });
 
-    expect(db.work.count.mock.calls[0]?.[0].where.workTags).toEqual({
+    expect(db.work.count.mock.calls[0]?.[0]?.where?.workTags).toEqual({
       none: { tag_id: 7 },
     });
   });
@@ -202,7 +218,7 @@ describe('管理端作品列表筛选与排序', () => {
     const { listForAdmin } = await import('~/server/repository/work');
     await listForAdmin({ ...listInput, tagBinding: { tagId: 7 } });
 
-    expect(db.work.count.mock.calls[0]?.[0].where.workTags).toBeUndefined();
+    expect(db.work.count.mock.calls[0]?.[0]?.where?.workTags).toBeUndefined();
   });
 
   test('按普通列排序时先按该列、再按 id 倒序', async () => {
@@ -212,7 +228,10 @@ describe('管理端作品列表筛选与排序', () => {
       sort: { key: 'title', order: 'asc' },
     });
 
-    expect(db.work.findMany.mock.calls[0]?.[0].orderBy).toEqual([{ title: 'asc' }, { id: 'desc' }]);
+    expect(db.work.findMany.mock.calls[0]?.[0]?.orderBy).toEqual([
+      { title: 'asc' },
+      { id: 'desc' },
+    ]);
   });
 
   test('按绑定状态排序时只把当前页需要的作品查出来', async () => {
@@ -230,7 +249,7 @@ describe('管理端作品列表筛选与排序', () => {
     // 已绑定只有 3 件，第 2 页整体落在未绑定段的第 7 件之后
     expect(queries).toHaveLength(1);
     expect(queries[0]).toMatchObject({ skip: 7, take: 10 });
-    expect(queries[0].where.workTags).toEqual({ none: { tag_id: 7 } });
+    expect(queries[0]?.where?.workTags).toEqual({ none: { tag_id: 7 } });
   });
 
   test('按绑定状态排序且当前页跨两段时分两次取并拼接', async () => {
@@ -249,9 +268,9 @@ describe('管理端作品列表筛选与排序', () => {
 
     const queries = db.work.findMany.mock.calls.map((call) => call[0]);
     expect(queries[0]).toMatchObject({ skip: 0, take: 2 });
-    expect(queries[0].where.workTags).toEqual({ some: { tag_id: 7 } });
+    expect(queries[0]?.where?.workTags).toEqual({ some: { tag_id: 7 } });
     expect(queries[1]).toMatchObject({ skip: 0, take: 2 });
-    expect(queries[1].where.workTags).toEqual({ none: { tag_id: 7 } });
+    expect(queries[1]?.where?.workTags).toEqual({ none: { tag_id: 7 } });
     expect(result.total).toBe(22);
     expect(result.list.map((item) => item.id)).toEqual([1, 2, 3, 4]);
   });

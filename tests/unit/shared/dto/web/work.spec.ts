@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { ZodError } from 'zod';
 
 import { WorkListReq } from '~/shared/dto/web/work';
 
@@ -29,6 +30,6 @@ describe('WorkListReq 标签匹配参数', () => {
         ...base,
         tagMatchMode: 'UNKNOWN',
       }),
-    ).toThrow();
+    ).toThrow(ZodError);
   });
 });

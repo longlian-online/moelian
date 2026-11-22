@@ -45,8 +45,8 @@ export const useAdminChapterStore = defineStore('adminChapter', () => {
     return true;
   };
 
-  const chapterList = computed(() => chapter.value?.data?.list || []);
-  const totalItems = computed(() => chapter.value?.data?.total || 0);
+  const chapterList = computed(() => chapter.value?.data?.list ?? []);
+  const totalItems = computed(() => chapter.value?.data?.total ?? 0);
   const pageCount = computed(() => Math.ceil(totalItems.value / searchForm.limit));
   const fetchChapters = async (workId: number) => {
     searchForm.workId = workId;

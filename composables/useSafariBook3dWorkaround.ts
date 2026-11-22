@@ -12,9 +12,7 @@ export function useSafariBook3dWorkaround() {
     const version = detectSafariVersion(userAgent);
 
     // MOE-11：27.0–27.2 是临时覆盖范围，不代表更高版本已确认修复。
-    return (
-      isSafariMobile(userAgent) && version !== null && version.major === 27 && version.minor <= 2
-    );
+    return isSafariMobile(userAgent) && version?.major === 27 && version.minor <= 2;
   });
 
   return readonly(enabled);

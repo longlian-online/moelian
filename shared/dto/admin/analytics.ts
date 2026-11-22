@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { DAY_MS, beijingDayStart, formatBeijingDate } from '../../beijingDate';
+import { beijingDayStart, DAY_MS, formatBeijingDate } from '../../beijingDate';
 
 const day = z
   .string()
@@ -25,7 +25,7 @@ export type AnalyticsQuery = z.infer<typeof AnalyticsQuery>;
 export const AnalyticsWorkParams = z.object({
   id: z.coerce.number().int().positive().max(2147483647),
 });
-export type AnalyticsMetrics = {
+export interface AnalyticsMetrics {
   detailViews: number;
   chapterViews: number;
   completions: number;
@@ -34,7 +34,7 @@ export type AnalyticsMetrics = {
   completionRate: number | null;
   shareClicks: number;
   quoteClicks: number;
-};
+}
 export type AnalyticsDay = AnalyticsMetrics & {
   date: string;
   averageStayMs: number | null;
@@ -44,13 +44,13 @@ export type AnalyticsWork = AnalyticsMetrics & {
   title: string;
   type: 'Manga' | 'Novel';
 };
-export type AnalyticsDashboard = {
+export interface AnalyticsDashboard {
   overview: AnalyticsMetrics & { averageStayMs: number | null };
-  trend: AnalyticsDay[];
-  works: (AnalyticsWork & { coverUrl: string | null })[];
-};
-export type AnalyticsWorkDetail = {
+  trend: Array<AnalyticsDay>;
+  works: Array<AnalyticsWork & { coverUrl: string | null }>;
+}
+export interface AnalyticsWorkDetail {
   work: AnalyticsWork;
-  trend: AnalyticsDay[];
-  chapters: (AnalyticsMetrics & { id: number; title: string; no: number })[];
-};
+  trend: Array<AnalyticsDay>;
+  chapters: Array<AnalyticsMetrics & { id: number; title: string; no: number }>;
+}

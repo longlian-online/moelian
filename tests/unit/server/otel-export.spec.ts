@@ -21,15 +21,20 @@ await shutdownLogs();
 describe('OTLP 日志导出', () => {
   it('Winston 日志通过 protobuf 发送一次，携带环境资源属性并在退出前刷新', async () => {
     const requests: Array<{ path: string; type: string; body: Buffer }> = [];
-    const server = createServer(async (req, res) => {
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) chunks.push(Buffer.from(chunk));
-      requests.push({
-        path: req.url || '',
-        type: req.headers['content-type'] || '',
-        body: Buffer.concat(chunks),
-      });
-      res.writeHead(200, { 'content-type': 'application/x-protobuf' }).end();
+    const server = createServer((req, res) => {
+      void (async () => {
+        const chunks: Array<Buffer> = [];
+        for await (const chunk of req) {
+          const part: unknown = chunk;
+          chunks.push(Buffer.isBuffer(part) ? part : Buffer.from(String(part)));
+        }
+        requests.push({
+          path: req.url ?? '',
+          type: req.headers['content-type'] ?? '',
+          body: Buffer.concat(chunks),
+        });
+        res.writeHead(200, { 'content-type': 'application/x-protobuf' }).end();
+      })();
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     try {

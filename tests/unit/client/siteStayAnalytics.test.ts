@@ -4,7 +4,7 @@ import { createSiteStayTimer } from '~/utils/siteStayAnalytics';
 
 test('按区间记录前台停留，切到后台后暂停并避免重复结算', () => {
   let now = 0;
-  const report = vi.fn();
+  const report = vi.fn<(durationMs: number) => void>();
   const timer = createSiteStayTimer(report, () => now);
 
   timer.recordActivity();
@@ -24,7 +24,7 @@ test('按区间记录前台停留，切到后台后暂停并避免重复结算',
 
 test('没有交互不计时，闲置后即使延迟结算也只计到闲置阈值', () => {
   let now = 0;
-  const report = vi.fn();
+  const report = vi.fn<(durationMs: number) => void>();
   const timer = createSiteStayTimer(report, () => now);
 
   now = 60_000;

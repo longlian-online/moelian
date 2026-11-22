@@ -1,8 +1,8 @@
-import { DAY_MS, beijingDayStart } from '#shared/beijingDate';
+import { beijingDayStart, DAY_MS } from '#shared/beijingDate';
 import type { AnalyticsQuery } from '#shared/dto/admin/analytics';
 import { Prisma } from '_db';
 
-export type MetricRow = {
+export interface MetricRow {
   workId: number;
   chapterId: number | null;
   date: string;
@@ -13,7 +13,7 @@ export type MetricRow = {
   completedAttempts: number;
   shareClicks: number;
   quoteClicks: number;
-};
+}
 export function analyticsBounds(query: AnalyticsQuery) {
   return {
     start: beijingDayStart(query.start),
@@ -39,7 +39,7 @@ export function analyticsRows(query: AnalyticsQuery, workId?: number) {
   const { start, end } = analyticsBounds(query);
   const chapterDimension = workId ? Prisma.sql`cid` : Prisma.sql`NULL::integer`;
   const attemptChapterDimension = workId ? Prisma.sql`s.cid` : Prisma.sql`NULL::integer`;
-  return useDB().$queryRaw<MetricRow[]>(Prisma.sql`
+  return useDB().$queryRaw<Array<MetricRow>>(Prisma.sql`
  WITH events AS (
   SELECT e.*, COALESCE(e.work_id, CASE WHEN e.properties->>'workId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'workId')::bigint <= 2147483647 THEN (e.properties->>'workId')::integer END END) AS wid,
    COALESCE(e.chapter_id, CASE WHEN e.properties->>'chapterId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'chapterId')::bigint <= 2147483647 THEN (e.properties->>'chapterId')::integer END END) AS cid
@@ -78,10 +78,14 @@ export function analyticsRows(query: AnalyticsQuery, workId?: number) {
  FROM rows GROUP BY wid, cid, day
  `);
 }
-export type StayRow = { date: string; visitId: string; durationMs: number };
+export interface StayRow {
+  date: string;
+  visitId: string;
+  durationMs: number;
+}
 export function analyticsStay(query: AnalyticsQuery) {
   const { start, end } = analyticsBounds(query);
-  return useDB().$queryRaw<StayRow[]>(Prisma.sql`
+  return useDB().$queryRaw<Array<StayRow>>(Prisma.sql`
  SELECT to_char(received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS date,
  properties->>'siteVisitId' AS "visitId", sum((properties->>'durationMs')::numeric)::float8 AS "durationMs"
  FROM "AnalyticsEvent" WHERE event_type = 'moelian.site_stay' AND received_at >= ${start} AND received_at < ${end}
@@ -91,7 +95,7 @@ export function analyticsStay(query: AnalyticsQuery) {
  `);
 }
 
-export async function cumulativeWorkVisits(ids: number[]) {
+export async function cumulativeWorkVisits(ids: Array<number>) {
   if (!ids.length) return new Map<number, { viewCount: number; chapterViewCount: number }>();
   const rows = await useDB().analyticsEvent.groupBy({
     by: ['work_id', 'event_type'],
@@ -110,7 +114,7 @@ export async function cumulativeWorkVisits(ids: number[]) {
   }
   return result;
 }
-export async function cumulativeChapterVisits(ids: number[]) {
+export async function cumulativeChapterVisits(ids: Array<number>) {
   if (!ids.length) return new Map<number, number>();
   const rows = await useDB().analyticsEvent.groupBy({
     by: ['chapter_id'],

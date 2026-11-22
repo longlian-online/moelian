@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AnalyticsQuery, AnalyticsWorkDetail } from '#shared/dto/admin/analytics';
+
 const props = defineProps<{ workId: number; query: AnalyticsQuery }>();
 const { data, pending, error, refresh } = await useApiFetch<AnalyticsWorkDetail>(
   () => `/api/admin/analytics/${props.workId}`,
@@ -71,16 +72,16 @@ const headers = [
       >
       <h3 class="text-subtitle-1 mt-5">章节阅读统计</h3>
       <v-data-table
-        :headers="headers"
+        :headers
         :items="detail.chapters"
         :items-per-page="10"
         no-data-text="该作品暂无章节"
         items-per-page-text="每页章节数"
       >
-        <template #item.completionRate="{ item }">
+        <template #[`item.completionRate`]="{ item }">
           <AnalyticsCompletionRate :value="item.completionRate" />
         </template>
-        <template #item.quoteClicks="{ item }">
+        <template #[`item.quoteClicks`]="{ item }">
           {{ detail.work.type === 'Novel' ? (item.quoteClicks ?? '—') : '—' }}
         </template>
       </v-data-table>

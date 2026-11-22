@@ -10,7 +10,14 @@
     <!-- 3 列网格容器 -->
     <div class="yuri-grid-container">
       <template v-for="card in cards" :key="card.id">
-        <div class="yuri-grid-card" @click="handleCardClick(card.id)">
+        <div
+          class="yuri-grid-card"
+          role="button"
+          tabindex="0"
+          @click="handleCardClick(card.id)"
+          @keydown.enter.self="handleCardClick(card.id)"
+          @keydown.space.self.prevent="handleCardClick(card.id)"
+        >
           <!-- 封面容器：使用 Book3D -->
           <div class="cover-wrapper">
             <Book3D
@@ -51,15 +58,16 @@
             <div class="yuri-author-row">
               <div class="author-box">
                 <span class="by-text">BY</span>
-                <span
+                <button
                   v-copy="card.author"
                   v-tooltip="'点击搜索作者/右键复制'"
+                  type="button"
                   class="author-name"
                   @click.stop="handleAuthorClick(card.author)"
                 >
                   {{ card.author }}
-                </span>
-                <div class="mini-underline"></div>
+                </button>
+                <div class="mini-underline" />
               </div>
               <!-- 更多按钮：极简圆点 -->
               <div class="more-dots" @click.stop>
@@ -77,25 +85,20 @@
 
     <!-- 分页器 -->
     <div class="mt-4">
-      <v-pagination v-model="page" :length="currentWork.pageCount"></v-pagination>
+      <v-pagination v-model="page" :length="currentWork.pageCount" />
     </div>
   </template>
 </template>
 
 <script setup lang="ts">
 import type { WorkListRes } from '~/shared/dto/web/work';
+
 type WorkType = 'Manga' | 'Novel';
 type CardClickCallback = (id: number) => void;
-const props = defineProps({
-  workType: {
-    type: String as PropType<WorkType>,
-    required: true,
-  },
-  onCardClick: {
-    type: Function as PropType<CardClickCallback>,
-    required: true,
-  },
-});
+const props = defineProps<{
+  workType: WorkType;
+  onCardClick: CardClickCallback;
+}>();
 const { $tip } = useNuxtApp();
 export type WorkItemType = WorkListRes['list'][number];
 const webWorkStore = useWebWorkStore();
@@ -115,7 +118,7 @@ const currentWork = computed(() => {
 });
 
 // 将 Store 中的 list 映射到模板使用的 cards 结构
-const cards = computed<WorkItemType[]>(() => currentWork.value.list);
+const cards = computed<Array<WorkItemType>>(() => currentWork.value.list);
 
 // 动态双向绑定当前页码
 const page = computed({
@@ -312,6 +315,11 @@ const handleAuthorClick = (author: string) => {
   text-overflow: ellipsis;
   cursor: pointer;
   transition: color 0.2s ease;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  font-family: inherit;
 }
 
 .author-name:hover {

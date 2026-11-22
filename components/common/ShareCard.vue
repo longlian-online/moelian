@@ -9,7 +9,7 @@
         class="share-poster-image"
       />
     </div>
-    <canvas ref="posterCanvas" class="share-poster-canvas"></canvas>
+    <canvas ref="posterCanvas" class="share-poster-canvas" />
     <div class="share-actions">
       <v-btn
         class="share-action-btn share-action-system"
@@ -59,7 +59,6 @@ import {
   roundedRect,
 } from '~/utils/posterCanvas';
 
-const { $tip } = useNuxtApp();
 const props = defineProps<{
   coverUrl?: string;
   shareUrl: string;
@@ -68,7 +67,8 @@ const props = defineProps<{
   group?: string | null;
 }>();
 
-const posterCanvas = ref<HTMLCanvasElement | null>(null);
+const { $tip } = useNuxtApp();
+const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
 const isGenerating = ref(false);
 const canSystemShare = ref(false);
@@ -129,8 +129,8 @@ function drawWrappedText(
   lineHeight: number,
   maxLines: number,
 ) {
-  const characters = Array.from(text);
-  const lines: string[] = [];
+  const characters = [...text];
+  const lines: Array<string> = [];
   let line = '';
   for (let index = 0; index < characters.length; index += 1) {
     const character = characters[index] ?? '';

@@ -1,16 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import {
-  listDirectoryObjects,
   deleteObjectByKey,
+  listDirectoryObjects,
   promoteDirectoryObjects,
 } from '~/server/service/cos';
 
 const client = vi.hoisted(() => ({
-  getBucket: vi.fn(),
-  deleteMultipleObject: vi.fn(),
-  deleteObject: vi.fn(),
-  putObjectCopy: vi.fn(),
+  getBucket: vi.fn<(params: Record<string, unknown>) => Promise<unknown>>(),
+  deleteMultipleObject: vi.fn<(params: Record<string, unknown>) => Promise<unknown>>(),
+  deleteObject: vi.fn<(params: Record<string, unknown>) => Promise<unknown>>(),
+  putObjectCopy: vi.fn<(params: Record<string, unknown>) => Promise<unknown>>(),
 }));
 vi.mock('~/server/lib/cos', () => ({ useCOS: () => client }));
 vi.mock('#app/nuxt', () => ({
@@ -56,7 +56,7 @@ it('小说目录清理包括所有文件并报告部分删除失败', async () =
   client.deleteMultipleObject.mockResolvedValue({
     Error: [{ Key: 'ExtractNovel/a/index.json' }],
   });
-  await expect(deleteObjectByKey('ExtractNovel/a/')).rejects.toThrow();
+  await expect(deleteObjectByKey('ExtractNovel/a/')).rejects.toThrow('COS 目录清理失败');
   expect(client.deleteObject).not.toHaveBeenCalled();
 });
 it('复制失败后其余并发任务不再领取新文件', async () => {

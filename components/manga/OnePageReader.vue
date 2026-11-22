@@ -5,7 +5,7 @@
     <v-sheet
       v-for="(imgUrl, index) in sortedUrls"
       :ref="(el) => setItemRef(el, index)"
-      :key="index"
+      :key="imgUrl"
       width="100%"
       class="container"
       @contextmenu.prevent="sheet = !sheet"
@@ -23,7 +23,7 @@
           <v-img :src="publicAssets.imageError" width="100%" aspect-ratio="16/9" cover>
             <div class="d-flex fill-height align-center justify-center bg-black-alpha-50">
               <div class="text-center text-white">
-                <v-icon icon="mdi-image-off-outline" size="48" class="mb-2"></v-icon>
+                <v-icon icon="mdi-image-off-outline" size="48" class="mb-2" />
                 <div class="text-subtitle-1">图片加载失败</div>
               </div>
             </div>
@@ -67,25 +67,18 @@ import { publicAssets } from '~/utils/assets';
  * @prop chapters - 章节列表
  * @prop sortedUrls - 按文件名自然排序后的图片 URL 列表（由父组件提供）
  */
-const propsList = defineProps({
-  data: {
-    type: Array as () => string[],
-    required: true,
+const propsList = withDefaults(
+  defineProps<{
+    data: Array<string>;
+    chapters: Array<WorkDetailChapterItem>;
+    sortedUrls?: Array<string>;
+    initialPageIndex?: number;
+  }>(),
+  {
+    sortedUrls: () => [],
+    initialPageIndex: 0,
   },
-  chapters: {
-    type: Array as () => WorkDetailChapterItem[],
-    required: true,
-  },
-  sortedUrls: {
-    type: Array as () => string[],
-    default: () => [],
-  },
-
-  initialPageIndex: {
-    type: Number,
-    default: 0,
-  },
-});
+);
 
 const emit = defineEmits<{
   progressChange: [pageIndex: number];
@@ -99,7 +92,7 @@ const chapterLength = computed(() => propsList.data?.length || 0);
 const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
 const loadedPages = ref<Record<string, boolean>>({});
 const currentIndex = ref(0);
-const sheetRefs = ref<Element[]>([]);
+const sheetRefs = ref<Array<Element>>([]);
 const goTo = useGoTo();
 const isUserSliding = ref(false);
 const isRestoring = ref(true);
@@ -124,19 +117,20 @@ onMounted(() => {
   observer = new IntersectionObserver((entries) => {
     if (isUserSliding.value) return; // 用户拖动滑块时不更新索引
 
-    let mostVisibleEntry = null; //存储当前最可见的itob对象
+    let mostVisibleEntry: IntersectionObserverEntry | null = null; //存储当前最可见的itob对象
     let maxRatio = 0; // maxRatio: 存储当前最大的可见比例
 
-    entries.forEach((entry) => {
+    for (const entry of entries) {
       // entry.intersectionRatio: 元素的可见比例，从0到1
       if (entry.intersectionRatio > maxRatio) {
         maxRatio = entry.intersectionRatio;
         mostVisibleEntry = entry;
       }
-    });
+    }
 
     if (mostVisibleEntry) {
-      const index = sheetRefs.value.findIndex((el) => el === mostVisibleEntry!.target);
+      const target = mostVisibleEntry.target;
+      const index = sheetRefs.value.findIndex((el) => el === target);
       if (index !== -1) {
         currentIndex.value = index;
       }
@@ -154,7 +148,7 @@ onMounted(() => {
       Math.max(0, chapterLength.value - 1),
     );
     currentIndex.value = initialIndex;
-    scrollToImage(initialIndex);
+    void scrollToImage(initialIndex);
     requestAnimationFrame(() => {
       isRestoring.value = false;
     });
@@ -188,24 +182,23 @@ const onSliderStart = () => {
 
 const onSliderEnd = () => {
   // 滚动到指定图片
-  scrollToImage(currentIndex.value);
+  void scrollToImage(currentIndex.value);
 };
 
 // 滚动到指定图片
-const scrollToImage = (index: number) => {
+const scrollToImage = async (index: number) => {
   const targetElement = sheetRefs.value[index];
   if (targetElement) {
     const htmlElement = targetElement as HTMLElement;
-    goTo(htmlElement, {
+    await goTo(htmlElement, {
       duration: 0, // 滚动动画持续时间
       offset: 0, //
       // easing: 'easeInOutCubic', // 平滑过渡效果
-    }).then(() => {
-      // 滚动完成后重置标志位
-      setTimeout(() => {
-        isUserSliding.value = false;
-      }, 100);
     });
+    // 滚动完成后重置标志位
+    setTimeout(() => {
+      isUserSliding.value = false;
+    }, 100);
   } else {
     isUserSliding.value = false;
   }
@@ -216,7 +209,7 @@ watch(currentIndex, (newIndex) => {
   if (!isRestoring.value) emit('progressChange', newIndex);
   if (isUserSliding.value) {
     // 如果用户正在拖动滑块，直接滚动到新位置
-    scrollToImage(newIndex);
+    void scrollToImage(newIndex);
   }
 });
 

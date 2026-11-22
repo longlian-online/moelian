@@ -1,12 +1,7 @@
 <template>
   <div>
     <!-- 上传进度遮罩 -->
-    <UploadProgressOverlay
-      v-model="overlay"
-      :progress="progress"
-      :speed="speed"
-      @cancel="cancelUpload"
-    ></UploadProgressOverlay>
+    <UploadProgressOverlay v-model="overlay" :progress :speed @cancel="cancelUpload" />
     <ImageCropperDialog
       v-model="cropDialogOpen"
       :src="cropSourceUrl || ''"
@@ -20,7 +15,7 @@
     <v-container>
       <!-- 搜索与操作栏 -->
       <v-card class="pa-4 mb-4" flat border>
-        <v-row dense align="center">
+        <v-row dense class="align-center">
           <v-col cols="12" md="5">
             <v-autocomplete
               v-model="searchKey"
@@ -33,10 +28,10 @@
               prepend-inner-icon="mdi-magnify"
               no-data-text="没有找到匹配的已有标签"
               placeholder="输入关键词检索已有标签"
-            ></v-autocomplete>
+            />
           </v-col>
 
-          <v-spacer></v-spacer>
+          <v-spacer />
 
           <v-col cols="auto">
             <v-btn
@@ -56,7 +51,7 @@
       <v-card elevation="0" border class="rounded-xl overflow-hidden">
         <v-data-table
           :items="filteredList"
-          :headers="headers"
+          :headers
           :loading="isPending"
           loading-text="正在加载标签数据..."
         >
@@ -74,12 +69,12 @@
               >
                 <template #placeholder>
                   <div class="d-flex align-center justify-center fill-height">
-                    <v-progress-circular indeterminate size="14"></v-progress-circular>
+                    <v-progress-circular indeterminate size="14" />
                   </div>
                 </template>
                 <template #error>
                   <div class="d-flex align-center justify-center fill-height bg-grey-lighten-2">
-                    <v-icon icon="mdi-image-off-outline" size="24" color="grey"></v-icon>
+                    <v-icon icon="mdi-image-off-outline" size="24" color="grey" />
                   </div>
                 </template>
               </v-img>
@@ -88,7 +83,7 @@
                 class="d-flex align-center justify-center rounded-lg bg-grey-lighten-2 border"
                 style="width: 96px; height: 72px"
               >
-                <v-icon icon="mdi-image-off-outline" size="24" color="grey"></v-icon>
+                <v-icon icon="mdi-image-off-outline" size="24" color="grey" />
               </div>
             </div>
           </template>
@@ -108,7 +103,7 @@
                 variant="text"
                 color="primary"
                 @click="openEditDialog(item)"
-              ></v-btn>
+              />
 
               <v-btn
                 icon="mdi-delete-outline"
@@ -116,7 +111,7 @@
                 variant="text"
                 color="red"
                 @click="confirmDelete(item)"
-              ></v-btn>
+              />
             </div>
           </template>
 
@@ -128,7 +123,7 @@
                 :length="pageCount"
                 density="compact"
                 active-color="primary"
-              ></v-pagination>
+              />
             </div>
           </template>
         </v-data-table>
@@ -152,7 +147,7 @@
                     :rules="contentRules"
                     :disabled="postPending"
                     required
-                  ></v-text-field>
+                  />
                 </v-col>
                 <v-col cols="12">
                   <!-- 当前封面预览 -->
@@ -168,7 +163,7 @@
                     >
                       <template #placeholder>
                         <div class="d-flex align-center justify-center fill-height">
-                          <v-progress-circular indeterminate size="14"></v-progress-circular>
+                          <v-progress-circular indeterminate size="14" />
                         </div>
                       </template>
                     </v-img>
@@ -184,7 +179,7 @@
                     show-size
                     truncate-length="15"
                     :disabled="postPending"
-                  ></v-file-input>
+                  />
 
                   <!-- 文件预览 -->
                   <div v-if="coverFilePreviewUrl" class="mt-2">
@@ -196,20 +191,20 @@
                       cover
                       class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
                       @click="openImagePreview(coverFilePreviewUrl)"
-                    ></v-img>
+                    />
                   </div>
                 </v-col>
               </v-row>
             </v-form>
 
             <v-card-actions class="pa-4 pt-0">
-              <v-spacer></v-spacer>
+              <v-spacer />
               <v-btn
                 text="取消"
                 variant="plain"
                 :disabled="postPending"
                 @click="isDialogOpen = false"
-              ></v-btn>
+              />
               <v-btn
                 color="primary"
                 variant="tonal"
@@ -217,12 +212,7 @@
                 :disabled="postPending || !isFormValid"
                 @click="handleSubmit"
               >
-                <v-progress-circular
-                  v-if="postPending"
-                  indeterminate
-                  size="20"
-                  class="mr-2"
-                ></v-progress-circular>
+                <v-progress-circular v-if="postPending" indeterminate size="20" class="mr-2" />
                 保存修改
               </v-btn>
             </v-card-actions>
@@ -251,7 +241,7 @@
                   show-size
                   truncate-length="15"
                   :disabled="postPending || isUploading"
-                ></v-file-input>
+                />
 
                 <!-- 文件预览 -->
                 <div v-if="coverFilePreviewUrl" class="mt-4">
@@ -263,7 +253,7 @@
                     cover
                     class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
                     @click="openImagePreview(coverFilePreviewUrl)"
-                  ></v-img>
+                  />
                 </div>
 
                 <!-- 上传成功的提示 -->
@@ -285,7 +275,7 @@
                     :rules="contentRules"
                     :disabled="postPending"
                     required
-                  ></v-text-field>
+                  />
                 </v-form>
               </div>
 
@@ -301,7 +291,7 @@
                   >
                     上一步
                   </v-btn>
-                  <v-spacer></v-spacer>
+                  <v-spacer />
                   <v-btn
                     v-if="currentStep === 1"
                     color="primary"
@@ -311,12 +301,7 @@
                     :disabled="postPending || isUploading || !coverFile"
                     @click="handleUploadAndNext(next)"
                   >
-                    <v-progress-circular
-                      v-if="isUploading"
-                      indeterminate
-                      size="20"
-                      class="mr-2"
-                    ></v-progress-circular>
+                    <v-progress-circular v-if="isUploading" indeterminate size="20" class="mr-2" />
                     确认上传并且下一步
                   </v-btn>
                   <v-btn
@@ -326,12 +311,7 @@
                     :disabled="postPending || !isFormValid"
                     @click="handleSubmit"
                   >
-                    <v-progress-circular
-                      v-if="postPending"
-                      indeterminate
-                      size="20"
-                      class="mr-2"
-                    ></v-progress-circular>
+                    <v-progress-circular v-if="postPending" indeterminate size="20" class="mr-2" />
                     提交
                   </v-btn>
                 </v-card-actions>
@@ -345,9 +325,15 @@
 </template>
 
 <script setup lang="ts">
+import type { VForm } from 'vuetify/components';
+
 import { useNuxtApp } from '#app';
 import { showConfirm } from '~/composables/useConfirm';
 import { uploadToCos } from '~/composables/useCosUpload';
+
+defineOptions({
+  name: 'AdminTagPage',
+});
 
 definePageMeta({
   layout: 'admin',
@@ -366,11 +352,7 @@ const isFormValid = ref(false);
 const currentStep = ref(1); // 步骤条当前步骤
 const isUploading = ref(false); // 是否正在上传图片
 const uploadedCoverId = ref<number | null>(null); // 第一步上传成功后保存的 cover_id
-type VForm = {
-  validate: () => Promise<{ valid: boolean }>;
-  reset: () => void;
-};
-const formRef = ref<VForm | null>(null);
+const formRef = useTemplateRef<VForm>('formRef');
 
 // 标签表单数据
 const tagForm = reactive({
@@ -523,7 +505,10 @@ onMounted(() => tagStore.ensureLoaded());
 const filteredList = computed(() => {
   const list = tagListData.value?.data?.list || [];
   return list.map((item) => ({
-    ...item,
+    id: item.id,
+    content: item.content,
+    created_at: item.created_at,
+    updated_at: item.updated_at,
     cover: item.cover && item.cover.trim() ? item.cover : null,
   }));
 });

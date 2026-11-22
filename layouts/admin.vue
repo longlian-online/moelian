@@ -1,16 +1,16 @@
 <template>
   <v-app id="app">
-    <AdminBar></AdminBar>
+    <AdminBar />
     <!-- 未登录时候隐藏导航栏 -->
     <template v-if="isLoggedIn">
-      <AdminDrawer></AdminDrawer>
+      <AdminDrawer />
     </template>
     <v-main>
-      <slot></slot>
+      <slot />
       <DesktopFooter class="admin-footer" />
     </v-main>
     <!-- 全局组件 -->
-    <Tip></Tip>
+    <Tip />
     <ConfirmDialog
       v-model="dialogState.isVisible"
       :title="dialogState.title"
@@ -23,7 +23,10 @@
 </template>
 
 <script setup lang="ts">
-const { dialogState } = useConfirm();
+defineSlots<{ default(): unknown }>();
+defineOptions({ name: 'AdminLayout' });
+
+const { dialogState, handleGlobalConfirm } = useConfirm();
 const authStore = useAuthStore();
 // 添加响应式
 const { isLoggedIn } = storeToRefs(authStore);

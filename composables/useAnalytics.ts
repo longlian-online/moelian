@@ -2,7 +2,8 @@
 import { uuidv7 } from 'uuidv7';
 
 import type { CustomEventRequest, WorkEventRequest } from '#shared/dto/web/analyticsEvent';
-import { getReadingSession, type ReadingSession } from '~/utils/readingAnalytics';
+import { getReadingSession } from '~/utils/readingAnalytics';
+import type { ReadingSession } from '~/utils/readingAnalytics';
 import { createSiteStayTimer } from '~/utils/siteStayAnalytics';
 
 type AnalyticsEventInput = Omit<WorkEventRequest, 'eventId'> | Omit<CustomEventRequest, 'eventId'>;
@@ -55,7 +56,7 @@ export function useWorkDetailAnalytics(
     watch(
       [() => route.path, getLoadedId],
       ([path, id], previous) => {
-        if (path !== previous?.[0]) reported = false;
+        if (path !== previous[0]) reported = false;
         if (reported || !id || id !== Number(route.params.id)) return;
         reported = true;
 
@@ -70,7 +71,10 @@ export function useWorkDetailAnalytics(
   });
 }
 
-type LoadedChapter = { chapterId: number; workId: number };
+interface LoadedChapter {
+  chapterId: number;
+  workId: number;
+}
 
 /**
  * 章节加载成功后记录进入事件。尝试 ID 关联本次进入与读完，
@@ -87,7 +91,7 @@ export function useChapterAnalytics(getLoadedChapter: () => LoadedChapter | unde
 
   function startAttempt() {
     const chapter = getLoadedChapter();
-    if (!chapter || chapter.chapterId !== Number(route.params.id)) return;
+    if (!chapter || chapter.chapterId !== Number(route.params.id)) return undefined;
     if (attempt) return attempt;
 
     const current = getReadingSession(session.value, chapter.workId);

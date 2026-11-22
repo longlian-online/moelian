@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
+
 withDefaults(
   defineProps<{ fullscreen?: boolean; retrying?: boolean; message?: string; homeLabel?: string }>(),
   {
-    fullscreen: false,
-    retrying: false,
     homeLabel: '返回首页',
     message: '连接好像断开了……\n检查一下网络，再试一次吧。',
   },

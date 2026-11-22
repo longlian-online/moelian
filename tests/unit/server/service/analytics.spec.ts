@@ -5,10 +5,11 @@ import { AnalyticsQuery } from '#shared/dto/admin/analytics';
 import type { Prisma } from '_db';
 import {
   analyticsBounds,
-  cumulativeWorkVisits,
   cumulativeChapterVisits,
+  cumulativeWorkVisits,
 } from '~/server/repository/analytics';
 import { getAnalyticsDashboard, getAnalyticsWork } from '~/server/service/analytics';
+import { DATA_NOT_EXISTS } from '~/server/types/business_exception';
 import { formatVisitCount } from '~/utils/formatVisitCount';
 
 const db = new PGlite();
@@ -74,8 +75,8 @@ beforeEach(async () => {
         by,
         where,
       }: {
-        by: string[];
-        where: { work_id?: { in: number[] }; chapter_id?: { in: number[] } };
+        by: Array<string>;
+        where: { work_id?: { in: Array<number> }; chapter_id?: { in: Array<number> } };
       }) => {
         if (by.includes('event_type'))
           return (
@@ -87,13 +88,22 @@ beforeEach(async () => {
               "SELECT work_id,event_type,count(*)::integer AS count FROM \"AnalyticsEvent\" WHERE work_id=ANY($1) AND event_type IN ('chapter_view','work_detail_view') GROUP BY work_id,event_type",
               [where.work_id?.in ?? []],
             )
-          ).rows.map((row) => ({ ...row, _count: { _all: row.count } }));
+          ).rows.map((row) => ({
+            work_id: row.work_id,
+            event_type: row.event_type,
+            count: row.count,
+            _count: { _all: row.count },
+          }));
         return (
           await db.query<{ chapter_id: number; count: number }>(
             'SELECT chapter_id,count(*)::integer AS count FROM "AnalyticsEvent" WHERE chapter_id=ANY($1) AND event_type=\'chapter_view\' GROUP BY chapter_id',
             [where.chapter_id?.in ?? []],
           )
-        ).rows.map((row) => ({ ...row, _count: { _all: row.count } }));
+        ).rows.map((row) => ({
+          chapter_id: row.chapter_id,
+          count: row.count,
+          _count: { _all: row.count },
+        }));
       },
     },
   }));
@@ -124,7 +134,7 @@ test('北京时间两端边界、补零、类型筛选以及历史无 ID 阅读'
   expect(novel.works.map((work) => work.id)).toEqual([2]);
   const detail = await getAnalyticsWork(query, 1);
   expect(detail.chapters.map((chapter) => chapter.chapterViews)).toEqual([1, 0]);
-  await expect(getAnalyticsWork({ ...query, type: 'Novel' }, 1)).rejects.toThrow();
+  await expect(getAnalyticsWork({ ...query, type: 'Novel' }, 1)).rejects.toThrow(DATA_NOT_EXISTS);
 });
 
 test('读完以尝试、会话、作品、章节及时间配对，跨范围读完有效且重复完成不提高比率', async () => {

@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  detectSafariVersion,
-  isSafariMobile,
-  type SafariVersion,
-} from '~/utils/safariVersionDetect';
+import { detectSafariVersion, isSafariMobile } from '~/utils/safariVersionDetect';
+import type { SafariVersion } from '~/utils/safariVersionDetect';
 
 const mobileSafari = (version = '27.2') =>
   `Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${version} Mobile/15E148 Safari/604.1`;

@@ -10,9 +10,9 @@ import { recordAnalyticsEvent } from '~/server/service/analyticsEvent';
 import { DATA_NOT_EXISTS } from '~/server/types/business_exception';
 
 vi.mock('~/server/repository/analyticsEvent', () => ({
-  insertAnalyticsEvent: vi.fn(),
-  findEnabledWorkId: vi.fn(),
-  findEnabledChapter: vi.fn(),
+  insertAnalyticsEvent: vi.fn<typeof insertAnalyticsEvent>(),
+  findEnabledWorkId: vi.fn<typeof findEnabledWorkId>(),
+  findEnabledChapter: vi.fn<typeof findEnabledChapter>(),
 }));
 
 const visit = {

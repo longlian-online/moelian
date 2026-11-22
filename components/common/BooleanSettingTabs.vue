@@ -15,10 +15,10 @@
 </template>
 
 <script setup lang="ts">
-const value = defineModel<boolean>({ required: true });
-
 defineProps<{
   title: string;
-  options: { value: boolean; label: string; disabled?: boolean }[];
+  options: Array<{ value: boolean; label: string; disabled?: boolean }>;
 }>();
+
+const value = defineModel<boolean>({ required: true });
 </script>

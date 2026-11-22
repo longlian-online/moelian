@@ -3,6 +3,10 @@
 </template>
 
 <script setup lang="ts">
+defineOptions({
+  name: 'ReaderSettingPage',
+});
+
 definePageMeta({
   readerTheme: 'setting',
   hideFooter: true,

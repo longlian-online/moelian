@@ -33,7 +33,6 @@ export default defineNuxtConfig({
   },
   modules: [
     // "@nuxt/test-utils/module",
-    '@nuxt/eslint',
     'nuxt-auth-utils',
     '@pinia/nuxt',
     [
@@ -101,7 +100,10 @@ export default defineNuxtConfig({
     public: {
       appName: 'moelian',
       umamiWebsiteId: '',
-      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://moelian.longlian.online',
+      siteUrl:
+        process.env.NUXT_PUBLIC_SITE_URL && process.env.NUXT_PUBLIC_SITE_URL.length > 0
+          ? process.env.NUXT_PUBLIC_SITE_URL
+          : 'https://moelian.longlian.online',
       logoUrl: 'https://storage.moelian.longlian.online/Public/logo.png',
       defaultAvatar: 'https://storage.moelian.longlian.online/Default/Avatar',
       defaultCover: 'https://storage.moelian.longlian.online/Default/Cover',

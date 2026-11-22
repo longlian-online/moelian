@@ -57,24 +57,31 @@
       @retry="retryResults"
       @home="navigateTo('/')"
     />
-    <div v-else-if="!works.length" class="category-empty" role="status">
+    <WorkInfiniteScroll
+      v-else-if="works.length"
+      :revision="listRevision"
+      class="category-infinite"
+      @load="loadMore"
+    >
+      <BookshelfDisplay :works :mobile="isMobile" />
+    </WorkInfiniteScroll>
+    <div v-else class="category-empty" role="status">
       <img :src="publicAssets.logo" alt="moelian" class="category-empty-logo" />
       <h2>暂时没有找到相关作品</h2>
       <p>试试减少标签，或换个关键词吧。</p>
       <v-btn variant="text" color="primary" @click="clearFilters">查看全部作品</v-btn>
     </div>
-    <WorkInfiniteScroll v-else :revision="listRevision" class="category-infinite" @load="loadMore">
-      <BookshelfDisplay :works="works" :mobile="isMobile" />
-    </WorkInfiniteScroll>
   </div>
 </template>
 
 <script setup lang="ts">
+import { navigateTo } from '#imports';
 import { useWorkPagination } from '~/composables/useWorkPagination';
 import type { TagWebItem } from '~/shared/dto/web';
 import type { TagMatchMode, WorkListRes } from '~/shared/dto/web/work';
 import { publicAssets } from '~/utils/assets';
 import { fetchWorkPage } from '~/utils/workList';
+
 const route = useRoute();
 const router = useRouter();
 const clearFilters = () =>
@@ -94,7 +101,7 @@ const {
   status: tagStatus,
   error: tagError,
   refresh: refreshTags,
-} = await useApiFetch<TagWebItem[]>('/api/web/tag/all', { lazy: true });
+} = await useApiFetch<Array<TagWebItem>>('/api/web/tag/all', { lazy: true });
 const tagPending = computed(() => tagStatus.value === 'idle' || tagStatus.value === 'pending');
 const waitingForRouteTag = computed(() => route.query.tags === undefined && !tagData.value?.data);
 const selectedTags = computed(() => {
@@ -102,7 +109,7 @@ const selectedTags = computed(() => {
     const raw = route.query.tags;
     return (Array.isArray(raw) ? raw : [raw]).filter((tag): tag is string => Boolean(tag));
   }
-  const tag = tagData.value?.data?.find((tag) => tag.id === Number(route.params.tagId));
+  const tag = tagData.value?.data?.find((item) => item.id === Number(route.params.tagId));
   return tag ? [tag.content] : [];
 });
 const filterListProps = { class: 'category-filter-list py-0', bgColor: '#fcf5e8' };
@@ -124,7 +131,7 @@ const selectedType = computed({
 const tagOptions = computed(() => tagData.value?.data?.map((tag) => tag.content) ?? []);
 const tagSelection = computed({
   get: () => selectedTags.value,
-  set: (value: string[] | null) => {
+  set: (value: Array<string> | null) => {
     router.push({
       path: route.path,
       query: { ...route.query, tags: value?.length ? value : '' },
@@ -162,7 +169,7 @@ const query = computed(() => ({
   sortType: 'UPDATE',
 }));
 async function requestPage(page: number, signal?: AbortSignal): Promise<WorkListRes> {
-  const types: ('Manga' | 'Novel')[] =
+  const types: Array<'Manga' | 'Novel'> =
     selectedType.value === 'all'
       ? ['Manga', 'Novel']
       : selectedType.value === 'Novel'
@@ -202,12 +209,10 @@ const {
   requestPage,
 });
 const works = computed(() =>
-  loadedWorks.value
-    .slice()
-    .sort(
-      (a, b) =>
-        new Date(b.chapterUpdatedAt ?? 0).getTime() - new Date(a.chapterUpdatedAt ?? 0).getTime(),
-    ),
+  loadedWorks.value.toSorted(
+    (a, b) =>
+      new Date(b.chapterUpdatedAt ?? 0).getTime() - new Date(a.chapterUpdatedAt ?? 0).getTime(),
+  ),
 );
 async function retryResults() {
   if (tagError.value) await refreshTags();
@@ -227,9 +232,6 @@ useSeoMeta({
 .category-infinite {
   --work-status-color: #808773;
 }
-</style>
-
-<style scoped>
 .category-empty {
   min-height: 60vh;
   display: flex;
@@ -256,9 +258,6 @@ useSeoMeta({
 .category-empty p {
   font-size: 13px;
 }
-</style>
-
-<style scoped>
 .category-filters {
   display: flex;
   gap: 16px;
@@ -306,9 +305,6 @@ useSeoMeta({
     max-width: 80px;
   }
 }
-</style>
-
-<style scoped>
 .category-results {
   position: relative;
 }

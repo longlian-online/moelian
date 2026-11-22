@@ -70,7 +70,7 @@ export function useReaderTheme() {
   });
 
   const applyReaderTheme = (key: keyof typeof READER_THEME_PRESETS) => {
-    const validKey = key && READER_THEME_PRESETS[key] ? key : 'green';
+    const validKey = Object.hasOwn(READER_THEME_PRESETS, key) ? key : 'green';
     const preset = READER_THEME_PRESETS[validKey];
 
     const themeName = `reader-theme-${validKey}`;

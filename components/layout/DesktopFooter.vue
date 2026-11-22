@@ -4,10 +4,13 @@
       <div class="footer-main">
         <section class="footer-brand" aria-label="关于 moelian">
           <NavBrand compact />
-          <h2><BrandTagline /></h2>
+          <h2>
+            <span class="sr-only">研究一辈子女女关系</span>
+            <BrandTagline aria-hidden="true" />
+          </h2>
           <div class="footer-submission">
             <p>
-              <a :href="`mailto:${submissionEmail}`">{{ submissionEmail }}</a>
+              <a href="mailto:moelian@mail.longlian.online">{{ submissionEmail }}</a>
               <v-btn
                 icon
                 variant="text"
@@ -25,18 +28,19 @@
           </div>
         </section>
         <nav class="footer-channels" aria-label="社区链接">
-          <a
+          <NuxtLink
             v-for="channel in channels"
             :key="channel.id"
             class="footer-channel"
-            :href="channel.url"
+            :to="channel.url"
+            external
             target="_blank"
             rel="noopener noreferrer"
             :aria-label="channel.name"
           >
             <img :src="channel.qr" alt="" width="64" height="64" />
             <span>{{ channel.label }}</span>
-          </a>
+          </NuxtLink>
         </nav>
       </div>
 
@@ -136,6 +140,17 @@ const channels = [
   line-height: 1.6;
   font-weight: 400;
   color: #503e35;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 .site-footer a {
   color: inherit;

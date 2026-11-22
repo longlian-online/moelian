@@ -85,13 +85,13 @@ export function getNovelPosterLayout(input: {
   };
 }
 
-export type NovelShareData = {
+export interface NovelShareData {
   quote: string;
   title: string;
   author: string;
   chapterLabel: string;
   shareUrl: string;
-};
+}
 
 export function createNovelShareData(input: {
   quote: string;

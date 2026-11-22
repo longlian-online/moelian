@@ -9,7 +9,14 @@
   <template v-else>
     <div class="mobile-list-container">
       <template v-for="card in cards" :key="card.id">
-        <div class="yuri-card-horizontal" @click="handleCardClick(card.id)">
+        <div
+          class="yuri-card-horizontal"
+          role="button"
+          tabindex="0"
+          @click="handleCardClick(card.id)"
+          @keydown.enter.self="handleCardClick(card.id)"
+          @keydown.space.self.prevent="handleCardClick(card.id)"
+        >
           <!-- 封面区：28% 宽度，使用 Book3D -->
           <div class="cover-side">
             <Book3D
@@ -42,15 +49,16 @@
               <div class="mini-info-left">
                 <div class="mini-label-group color-pink">
                   <span class="mini-tag-text">BY</span>
-                  <span
+                  <button
                     v-copy="card.author"
                     v-tooltip="'点击搜索作者/右键复制'"
-                    class="mini-content-text"
+                    type="button"
+                    class="mini-content-text mini-author-button"
                     @click.stop="handleAuthorClick(card.author)"
                   >
                     {{ card.author }}
-                  </span>
-                  <div class="mini-underline"></div>
+                  </button>
+                  <div class="mini-underline" />
                 </div>
                 <div
                   class="mini-label-group"
@@ -77,7 +85,7 @@
                         : '暂无'
                     }}
                   </span>
-                  <div class="mini-underline"></div>
+                  <div class="mini-underline" />
                 </div>
               </div>
               <!-- 状态标签：放在右侧 -->
@@ -129,7 +137,7 @@
                         ? `${Math.min(100, Math.max(0, card.lastNo))}%`
                         : card?.lastNo || '100%',
                   }"
-                ></div>
+                />
               </div>
             </div>
           </div>
@@ -138,7 +146,7 @@
     </div>
 
     <div class="mt-4">
-      <v-pagination v-model="page" :length="currentWork.pageCount"></v-pagination>
+      <v-pagination v-model="page" :length="currentWork.pageCount" />
     </div>
   </template>
 </template>
@@ -151,16 +159,10 @@ import type { WorkListRes } from '~/shared/dto/web/work';
 // 定义回调函数的类型：接受一个 number 类型的 ID，没有返回值 (void)
 type WorkType = 'Manga' | 'Novel';
 type CardClickCallback = (id: number) => void;
-const props = defineProps({
-  workType: {
-    type: String as PropType<WorkType>,
-    required: true,
-  },
-  onCardClick: {
-    type: Function as PropType<CardClickCallback>,
-    required: true,
-  },
-});
+const props = defineProps<{
+  workType: WorkType;
+  onCardClick: CardClickCallback;
+}>();
 export type WorkItemType = WorkListRes['list'][number];
 const webWorkStore = useWebWorkStore();
 
@@ -178,7 +180,7 @@ const currentWork = computed(() => {
   };
 });
 
-const cards = computed<WorkItemType[]>(() => currentWork.value.list);
+const cards = computed<Array<WorkItemType>>(() => currentWork.value.list);
 
 //  动态双向绑定当前页码
 const page = computed({
@@ -198,7 +200,7 @@ const handleAuthorClick = (author: string) => {
   }
 };
 
-const { error } = await useAsyncData(
+await useAsyncData(
   'work-list-data-' + props.workType,
   async () => {
     // 使用动态获取的 state 对象进行查询
@@ -210,10 +212,6 @@ const { error } = await useAsyncData(
     watch: [() => page.value, () => props.workType],
   },
 );
-
-if (error.value) {
-  console.error(`[${props.workType} 列表] 数据加载失败:`, error.value);
-}
 
 const handleCardClick = (cardId: number) => {
   // 直接传递作品ID，跳转到详情页
@@ -342,6 +340,14 @@ const handleCardClick = (cardId: number) => {
 
 .mini-content-text:hover {
   color: #ff758c;
+}
+
+.mini-author-button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  font-family: inherit;
 }
 
 .mini-underline {

@@ -3,6 +3,10 @@
 </template>
 
 <script setup lang="ts">
+defineOptions({
+  name: 'AdminWorksPage',
+});
+
 definePageMeta({
   layout: 'admin',
 });

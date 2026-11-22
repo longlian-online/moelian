@@ -3,14 +3,7 @@
     <MangaPageSkeleton />
   </div>
   <NotFoundState v-else-if="chapterStatus === 404" @home="navigateTo('/manga')" />
-  <NetworkErrorState
-    v-else-if="chapterStatus !== 200"
-    message="获取章节内容失败，请稍后重试。"
-    home-label="返回漫画书架"
-    @retry="refresh()"
-    @home="navigateTo('/manga')"
-  />
-  <ClientOnly v-else>
+  <ClientOnly v-else-if="chapterStatus === 200">
     <template #fallback>
       <div class="manga-chapter-loading"><MangaPageSkeleton /></div>
     </template>
@@ -46,7 +39,7 @@
     <v-dialog v-model="settingsOpen" max-width="600" content-class="reader-settings-dialog">
       <ReaderSettings closable @close="settingsOpen = false" />
     </v-dialog>
-    <WorkShareDialog v-model="shareOpen" :work="shareWork" :share-url="shareUrl" />
+    <WorkShareDialog v-model="shareOpen" :work="shareWork" :share-url />
     <MangaReadingGuide
       v-model="showReadingGuide"
       :vertical="verticalReader"
@@ -58,9 +51,9 @@
       <TwoPageReader
         v-if="pageLayout"
         :data="chapterList"
-        :chapters="chapters"
-        :sorted-urls="sortedUrls"
-        :initial-page-index="initialPageIndex"
+        :chapters
+        :sorted-urls
+        :initial-page-index
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
       />
@@ -68,32 +61,44 @@
       <OnePageReader
         v-if="!pageLayout && !scrollDirection"
         :data="chapterList"
-        :chapters="chapters"
-        :sorted-urls="sortedUrls"
-        :initial-page-index="initialPageIndex"
+        :chapters
+        :sorted-urls
+        :initial-page-index
         @progress-change="savePageProgress"
       />
       <!-- 单页 左右滚动 -->
       <SinglePageReader
         v-if="!pageLayout && scrollDirection"
         :data="chapterList"
-        :chapters="chapters"
-        :sorted-urls="sortedUrls"
-        :initial-page-index="initialPageIndex"
+        :chapters
+        :sorted-urls
+        :initial-page-index
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
       />
     </div>
   </ClientOnly>
+  <NetworkErrorState
+    v-else
+    message="获取章节内容失败，请稍后重试。"
+    home-label="返回漫画书架"
+    @retry="refresh()"
+    @home="navigateTo('/manga')"
+  />
 </template>
 
 <script setup lang="ts">
+import { navigateTo } from '#imports';
 import { trackWorkShare, useChapterAnalytics } from '~/composables/useAnalytics';
 import type { WorkContentRes, WorkDetailRes } from '~/shared/dto/web/work';
 import type { ApiResponse } from '~/shared/types/api';
 import { formatChapterTitle } from '~/utils/chapterSeo';
 import { isMangaChapterEnd } from '~/utils/readingAnalytics';
 import { getWorkDetailStatus } from '~/utils/workDetailStatus';
+
+defineOptions({
+  name: 'MangaChapterReaderPage',
+});
 
 definePageMeta({
   key: (route) => route.path,
@@ -221,7 +226,7 @@ const readingGuideMode = computed<ReadingGuideMode>(() => {
   if (pageLayout.value) return 'double';
   return verticalReader.value ? 'vertical' : 'horizontal';
 });
-const seenReadingGuides = useCookie<ReadingGuideMode[]>('manga-reading-guides', {
+const seenReadingGuides = useCookie<Array<ReadingGuideMode>>('manga-reading-guides', {
   default: () => [],
   maxAge: 60 * 60 * 24 * 365,
 });
@@ -301,10 +306,10 @@ onBeforeUnmount(() => {
 });
 
 const chapterSeoTitle = computed(() => {
-  const chapter = currentChapter.value;
+  const activeChapter = currentChapter.value;
   const work = chapterWork.value;
-  if (!chapter || !work) return 'moelian';
-  return `${formatChapterTitle(chapter.title, chapter.no, 'manga')} - ${work.title}`;
+  if (!activeChapter || !work) return 'moelian';
+  return `${formatChapterTitle(activeChapter.title, activeChapter.no, 'manga')} - ${work.title}`;
 });
 const chapterSeoDescription = computed(() => {
   const work = chapterWork.value;

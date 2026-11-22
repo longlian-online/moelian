@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useWebWorkStore } from '~/stores/web-works';
 
-const { fetchPage } = vi.hoisted(() => ({ fetchPage: vi.fn() }));
+const { fetchPage } = vi.hoisted(() => ({
+  fetchPage: vi.fn<(...args: Array<unknown>) => Promise<unknown>>(),
+}));
 vi.stubGlobal('$fetch', fetchPage);
 
 function deferred<T>() {

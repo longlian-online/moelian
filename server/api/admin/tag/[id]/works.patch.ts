@@ -5,8 +5,7 @@ import { getId } from '~/server/utils/handler';
 export default defineWrappedResponseHandler(async (event) => {
   const tagId = getId(event);
 
-  const body = await readBody(event);
-  const { bindings } = TagSyncWorksReq.parse(body);
+  const { bindings } = TagSyncWorksReq.parse(await readBody(event));
 
   return syncWorks(tagId, bindings);
 });

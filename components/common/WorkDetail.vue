@@ -42,7 +42,7 @@
                 class="photo-corner"
                 :class="`photo-corner--${corner}`"
                 aria-hidden="true"
-              ></span>
+              />
               <Book3D
                 homepage
                 :cover-url="workDetail?.coverUrl || ''"
@@ -52,7 +52,7 @@
                 :width="280"
                 :spine-width="50"
                 :show-title="false"
-                :show-spine-text="true"
+                show-spine-text
                 @click="handleCoverClick"
               >
                 <template #overlay>
@@ -132,12 +132,12 @@
                     >
                       {{ workDetail.author }}
                     </span>
-                    <div class="info-underline"></div>
+                    <div class="info-underline" />
                   </div>
                   <div v-if="group" class="color-orange detail-info-item">
                     <span class="info-label">STAFF</span>
                     <span class="info-content">{{ group }}</span>
-                    <div class="info-underline"></div>
+                    <div class="info-underline" />
                   </div>
                 </div>
                 <div class="detail-tags-group">
@@ -171,7 +171,7 @@
                 >
                   {{ workDetail.lastChapterName || '暂无' }}
                 </span>
-                <div class="info-underline"></div>
+                <div class="info-underline" />
               </div>
 
               <!-- 第三行：UPDATE 独立成行 -->
@@ -196,7 +196,7 @@
                       : '暂无更新'
                   }}
                 </span>
-                <div class="info-underline"></div>
+                <div class="info-underline" />
               </div>
 
               <!-- 简介 - 限制4行 -->
@@ -234,7 +234,7 @@
                     :style="{
                       width: `${Math.min(100, workDetail.chapterList.length)}%`,
                     }"
-                  ></div>
+                  />
                 </div>
               </div>
             </div>
@@ -254,7 +254,7 @@
                     <span class="continue-read-progress">
                       <span class="continue-read-label">READ</span>
                       <span>{{ continueProgressLabel }}</span>
-                      <span class="continue-read-underline"></span>
+                      <span class="continue-read-underline" />
                     </span>
                   </div>
                   <template v-else>开始阅读</template>
@@ -300,12 +300,13 @@
     </template>
   </div>
 
-  <WorkShareDialog v-model="showShareDialog" :work="workDetail" :share-url="shareUrl" />
+  <WorkShareDialog v-model="showShareDialog" :work="workDetail" :share-url />
 </template>
 
 <script setup lang="ts">
 import dayjs from 'dayjs';
 
+import { navigateTo } from '#imports';
 import { trackWorkShare, useWorkDetailAnalytics } from '~/composables/useAnalytics';
 import type { WorkDetailRes, WorkListRes } from '~/shared/dto/web/work';
 import type { ApiResponse } from '~/shared/types/api';
@@ -314,14 +315,11 @@ import { publicAssets } from '~/utils/assets';
 import { formatReadingProgressLabel } from '~/utils/readingProgressLabel';
 import { getWorkDetailStatus } from '~/utils/workDetailStatus';
 
-const props = withDefaults(
-  defineProps<{
-    mobile?: boolean;
-    recommendedTitle: string;
-    contentType: 'manga' | 'novel';
-  }>(),
-  { mobile: false },
-);
+const props = defineProps<{
+  mobile?: boolean;
+  recommendedTitle: string;
+  contentType: 'manga' | 'novel';
+}>();
 
 const router = useRouter();
 const route = useRoute();
@@ -330,7 +328,7 @@ const pickArtwork = useRandomArtwork();
 const notebookArtwork = computed(() =>
   ['cover', 'info'].map((page) => pickArtwork(`${props.contentType}/${workId.value}:${page}`)),
 );
-const notebookElement = ref<HTMLElement | null>(null);
+const notebookElement = useTemplateRef<HTMLElement>('notebookElement');
 const notebookOpened = ref(false);
 
 // 骨架与内容共用书本节点，进入视口时开书，数据返回时不重复播放。

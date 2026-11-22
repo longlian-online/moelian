@@ -18,7 +18,7 @@ export default defineWrappedResponseHandler(async (event): Promise<WorkListRes> 
   return {
     total: list.length,
     list: await map(list, async (item) => {
-      const tags = item.workTags.map((wt) => wt.tag?.content).filter(Boolean);
+      const tags = item.workTags.map((wt) => wt.tag.content).filter(Boolean);
       return {
         id: item.id,
         title: item.title,

@@ -1,12 +1,18 @@
 <template>
-  <v-dialog :model-value="modelValue" max-width="450" aria-label="上传进度" persistent>
+  <v-dialog
+    :model-value
+    max-width="450"
+    aria-label="上传进度"
+    persistent
+    @update:model-value="emit('update:modelValue', $event)"
+  >
     <v-sheet
       class="pa-6 d-flex flex-column align-center"
       color="grey-darken-1"
       elevation="8"
       rounded="xl"
     >
-      <v-progress-circular indeterminate color="primary" size="64"></v-progress-circular>
+      <v-progress-circular indeterminate color="primary" size="64" />
       <div class="mb-4 text-subtitle-1 text-white">
         <div :style="{ color: statusColor }">{{ statusText }}</div>
       </div>
@@ -26,8 +32,8 @@
       <slot />
       <div class="mt-2 text-caption d-flex align-center justify-end w-100" style="color: orange">
         <div v-if="speed" style="font-size: 16px">当前速度：{{ speed }}</div>
-        <v-spacer></v-spacer>
-        <v-btn color="error" variant="text" style="font-size: 16px" @click="$emit('cancel')">
+        <v-spacer />
+        <v-btn color="error" variant="text" style="font-size: 16px" @click="emit('cancel')">
           取消上传
         </v-btn>
       </div>
@@ -37,34 +43,31 @@
 
 <script setup lang="ts">
 // 定义组件接收的属性（Props）
-const props = defineProps({
-  /** 控制遮罩是否显示的布尔值 (用于 v-model) */
-  modelValue: {
-    type: Boolean,
-    required: true,
+const props = withDefaults(
+  defineProps<{
+    /** 控制遮罩是否显示的布尔值 (用于 v-model) */
+    modelValue: boolean;
+    /** 上传进度 (0-100) */
+    progress?: number;
+    /** 上传速度文本 */
+    speed?: string;
+    /** 自定义状态文本 */
+    message?: string;
+  }>(),
+  {
+    progress: 0,
+    speed: '0 MB/s',
+    message: '',
   },
-  /** 上传进度 (0-100) */
-  progress: {
-    type: Number,
-    default: 0,
-  },
-  /** 上传速度文本 */
-  speed: {
-    type: String,
-    default: '0 MB/s',
-  },
-  /** 自定义状态文本 */
-  message: {
-    type: String,
-    default: '',
-  },
-});
+);
 
 // 定义组件发出的事件 (Emits)
-defineEmits([
-  'update:modelValue', // 默认的 v-model 更新事件
-  'cancel', // 取消上传事件
-]);
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean];
+  cancel: [];
+}>();
+
+defineSlots<{ default?(): unknown }>();
 
 const statusText = computed(() => {
   if (props.message) {
@@ -101,5 +104,3 @@ const progressColor = computed(() => {
   }
 });
 </script>
-
-<style scoped></style>

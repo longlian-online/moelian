@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createNovelShareData,
-  getNovelSelectionMenuPosition,
   formatNovelChapterLabel,
   getNovelPosterLayout,
-  NOVEL_POSTER_METRICS,
+  getNovelSelectionMenuPosition,
   normalizeNovelQuote,
+  NOVEL_POSTER_METRICS,
 } from '~/utils/novelShare';
 
 describe('小说选段分享', () => {

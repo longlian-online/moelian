@@ -17,12 +17,14 @@ import type {
 import { NovelIndexSchema, UploadManifestFiles } from '~/shared/dto/admin/upload';
 
 import {
+  deleteObjectByKey,
   getPresignedUploadUrl,
   listDirectoryObjects,
-  readTextObject,
-  deleteObjectByKey,
   promoteDirectoryObjects,
+  readTextObject,
 } from './cos';
+
+const FILE_EXT_RE = /\.[^.]+$/;
 
 const failure = (message: string) => new BusinessException(40012, message);
 const conflictErrors: Record<repo.UploadConflict, () => Error> = {
@@ -83,7 +85,8 @@ export const getUploadBatch = async (
       const uploaded =
         entry.chapter_id !== null || sizes.get(entry.prefix + file.name) === file.size;
       return {
-        ...file,
+        name: file.name,
+        size: file.size,
         uploaded,
         url:
           !uploaded && batch.status === 'Pending'
@@ -133,7 +136,7 @@ export const completeUploadChapter = async (id: string, clientId: string, ownerI
 
 async function validateProduct(
   prefix: string,
-  files: UploadManifestFile[],
+  files: Array<UploadManifestFile>,
   type: 'Manga' | 'Novel',
   objects: Array<{ key: string; size: number }>,
 ) {
@@ -150,27 +153,33 @@ async function validateProduct(
       throw failure('小说索引格式错误');
     }
     const imageNames = new Set(
-      files.filter((f) => f.name !== 'index.json').map((f) => f.name.replace(/\.[^.]+$/, '')),
+      files.filter((f) => f.name !== 'index.json').map((f) => f.name.replace(FILE_EXT_RE, '')),
     );
     if (blocks.some((b) => b.type === 'img' && !imageNames.has(b.url)))
       throw failure('小说索引引用了不存在的插图');
   }
 }
 
+const cleanExpiredBatch = async (batch: Awaited<ReturnType<typeof repo.expireBatches>>[number]) => {
+  try {
+    for (const chapter of batch.Chapters) {
+      // 这里只处理临时目录；正式目录由 Resource 的生命周期管理。
+      if (!chapter.prefix.startsWith('UploadStaging/')) continue;
+      // oxlint-disable-next-line eslint/no-await-in-loop -- 定时清理按序删除暂存目录，失败时保留批次且避免并发触发 COS 限流
+      await deleteObjectByKey(chapter.prefix);
+    }
+    await repo.markBatchCleaned(batch.id);
+  } catch (error) {
+    logger.warn(`上传批次 ${batch.id} 清理失败，将在下次重试`, error);
+  }
+};
+
 /** 按批次回收暂存目录，失败的批次保留给下一次任务。 */
 export const cleanExpiredUploads = async () => {
   const batches = await repo.expireBatches();
   for (const batch of batches) {
-    try {
-      for (const chapter of batch.Chapters) {
-        // 这里只处理临时目录；正式目录由 Resource 的生命周期管理。
-        if (!chapter.prefix.startsWith('UploadStaging/')) continue;
-        await deleteObjectByKey(chapter.prefix);
-      }
-      await repo.markBatchCleaned(batch.id);
-    } catch (error) {
-      logger.warn(`上传批次 ${batch.id} 清理失败，将在下次重试`, error);
-    }
+    // oxlint-disable-next-line eslint/no-await-in-loop -- 定时清理按批次顺序回收 COS 与数据库状态，避免并发限流
+    await cleanExpiredBatch(batch);
   }
 };
 

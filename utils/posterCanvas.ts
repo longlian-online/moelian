@@ -4,7 +4,7 @@ export function roundedRect(
   y: number,
   width: number,
   height: number,
-  radius: number | DOMPointInit | (number | DOMPointInit)[],
+  radius: number | DOMPointInit | Array<number | DOMPointInit>,
 ) {
   ctx.beginPath();
   ctx.roundRect(x, y, width, height, radius);
@@ -14,8 +14,8 @@ export function loadImage(src: string, crossOrigin?: 'anonymous'): Promise<HTMLI
   return new Promise((resolve, reject) => {
     const image = new Image();
     if (crossOrigin) image.crossOrigin = crossOrigin;
-    image.onload = () => resolve(image);
-    image.onerror = reject;
+    image.addEventListener('load', () => resolve(image), { once: true });
+    image.addEventListener('error', reject, { once: true });
     image.src = src;
   });
 }

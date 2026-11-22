@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { isSpanContextValid, type Span } from '@opentelemetry/api';
+import { isSpanContextValid } from '@opentelemetry/api';
+import type { Span } from '@opentelemetry/api';
 import type { H3Event } from 'h3';
 
 export interface RequestLogContext {
@@ -29,11 +30,12 @@ export function beginRequestLog(event: H3Event) {
 
 export function requestLogFields(event: H3Event) {
   const spanContext = event.context.requestLog?.span?.spanContext();
+  const matchedPath = event.context.matchedRoute?.path;
   return {
     request_id: event.context.requestLog?.requestId,
     method: event.method,
     // 仅记录路由模板，避免包含原始 URL、查询参数或任意未匹配路径。
-    route: event.context.matchedRoute?.path || 'unmatched',
+    route: matchedPath && matchedPath.length > 0 ? matchedPath : 'unmatched',
     ...(spanContext && isSpanContextValid(spanContext)
       ? { trace_id: spanContext.traceId, span_id: spanContext.spanId }
       : {}),
@@ -45,8 +47,8 @@ const sensitiveKey =
 
 function redactText(value: string) {
   return value
-    .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[REDACTED]@')
-    .replace(/(https?:\/\/[^\s?#]+)\?[^\s]*/gi, '$1?[REDACTED]')
+    .replace(/(https?:\/\/)[^\s/@][^\s/:@]*:[^\s/@]+@/gi, '$1[REDACTED]@')
+    .replace(/(https?:\/\/[^\s?#]+)\?\S*/gi, '$1?[REDACTED]')
     .replace(
       /((?:password|passwd|token|secret|authorization|signature)\s*[=:]\s*)(?:Bearer[ \t]+)?[^\s,;"']+/gi,
       '$1[REDACTED]',

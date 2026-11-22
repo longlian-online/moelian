@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 
-import { metrics, trace, SpanStatusCode } from '@opentelemetry/api';
+import { metrics, SpanStatusCode, trace } from '@opentelemetry/api';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
@@ -10,7 +10,7 @@ import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { RuntimeNodeInstrumentation } from '@opentelemetry/instrumentation-runtime-node';
 import { envDetector, resourceFromAttributes } from '@opentelemetry/resources';
 import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
-import { PeriodicExportingMetricReader, ConsoleMetricExporter } from '@opentelemetry/sdk-metrics';
+import { ConsoleMetricExporter, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { BatchSpanProcessor, ConsoleSpanExporter } from '@opentelemetry/sdk-trace-base';
 import { PrismaInstrumentation } from '@prisma/instrumentation';
@@ -26,12 +26,15 @@ const batchOptions = {
 };
 
 function mode(signal) {
-  const value = process.env['OTEL_' + signal + '_EXPORTER'] || 'none';
+  const rawMode = process.env['OTEL_' + signal + '_EXPORTER'];
+  const value = rawMode && rawMode.length > 0 ? rawMode : 'none';
   if (value === 'otlp') {
     // SDK 遇到无效环境地址会回退到 localhost；在此禁用该信号，避免发往错误目标。
+    const signalEndpoint = process.env['OTEL_EXPORTER_OTLP_' + signal + '_ENDPOINT']?.trim();
     const endpoint =
-      process.env['OTEL_EXPORTER_OTLP_' + signal + '_ENDPOINT']?.trim() ||
-      process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
+      signalEndpoint && signalEndpoint.length > 0
+        ? signalEndpoint
+        : process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
     try {
       const url = new URL(endpoint);
       if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error();
@@ -88,7 +91,8 @@ export function initializeTelemetry() {
         ),
       ]
     : [];
-  const configuredInterval = Number(process.env.OTEL_METRIC_EXPORT_INTERVAL || 10000);
+  const rawInterval = process.env.OTEL_METRIC_EXPORT_INTERVAL;
+  const configuredInterval = Number(rawInterval && rawInterval.length > 0 ? rawInterval : 10000);
   const interval = Number.isFinite(configuredInterval) ? Math.max(1000, configuredInterval) : 10000;
   const metricReaders = metricsEnabled
     ? [
@@ -128,8 +132,7 @@ export function initializeTelemetry() {
     sdk.start();
     // 仅加载内置模块；使用 Node 的绝对路径，避开 Nitro 对 import.meta.url 的改写。
     const require = createRequire(process.execPath);
-    require('http');
-    require('https');
+    void [require('node:http'), require('node:https')];
   } finally {
     if (previous === undefined) delete process.env.OTEL_METRICS_EXPORTER;
     else process.env.OTEL_METRICS_EXPORTER = previous;
@@ -157,7 +160,7 @@ export function initializeTelemetry() {
 
 export async function flushTelemetry() {
   await Promise.allSettled(
-    (globalThis[stateKey]?.flushables || []).map((item) => item.forceFlush()),
+    (globalThis[stateKey]?.flushables ?? []).map((item) => item.forceFlush()),
   );
 }
 

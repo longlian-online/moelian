@@ -1,4 +1,4 @@
-import { context, trace, SpanStatusCode } from '@opentelemetry/api';
+import { context, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Meter } from '@opentelemetry/api';
 import { getRPCMetadata, RPCType } from '@opentelemetry/core';
 import { getResponseStatus, setResponseHeader } from 'h3';
@@ -20,12 +20,17 @@ export function recordRequestException(event: H3Event, error: unknown) {
   request.span.setStatus({ code: SpanStatusCode.ERROR });
 }
 
+function getMatchedRoute(event: H3Event): string {
+  const path = event.context.matchedRoute?.path;
+  return path && path.length > 0 ? path : 'unmatched';
+}
+
 export function observeBusinessCode(event: H3Event, body: unknown) {
   const request = beginRequestLog(event);
   if (body && typeof body === 'object' && 'code' in body && typeof body.code === 'number')
     request.businessCode = body.code;
   if (request.businessCode === ErrorMap.SYSTEM_ERROR.code) request.systemError = true;
-  const route = event.context.matchedRoute?.path || 'unmatched';
+  const route = getMatchedRoute(event);
   const rpc = getRPCMetadata(context.active());
   if (request.span) {
     request.span.updateName(event.method + ' ' + route);
@@ -82,7 +87,7 @@ export function createRequestTelemetry(meter?: Meter) {
                 ? 'client_error'
                 : 'success';
         results?.add(1, {
-          'http.route': event.context.matchedRoute?.path || 'unmatched',
+          'http.route': getMatchedRoute(event),
           'app.outcome': outcome,
         });
         active?.add(-1);

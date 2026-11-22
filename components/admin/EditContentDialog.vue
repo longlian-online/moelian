@@ -10,11 +10,11 @@
           variant="text"
           color="primary"
           v-bind="activatorProps"
-        ></v-btn>
+        />
       </template>
       <v-card prepend-icon="mdi-pencil" title="编辑作品">
         <template #append>
-          <v-btn icon="mdi-close" elevation="0" @click="dialog = false"></v-btn>
+          <v-btn icon="mdi-close" elevation="0" @click="dialog = false" />
         </template>
         <v-form ref="form">
           <v-card-text>
@@ -26,7 +26,7 @@
                   required
                   variant="outlined"
                   :rules="rules.title"
-                ></v-text-field>
+                />
               </v-col>
               <v-col cols="12" md="4" sm="4">
                 <v-text-field
@@ -35,7 +35,7 @@
                   required
                   variant="outlined"
                   :rules="rules.author"
-                ></v-text-field>
+                />
               </v-col>
 
               <v-col cols="12">
@@ -52,7 +52,7 @@
                   required
                   variant="outlined"
                   :rules="rules.required"
-                ></v-select>
+                />
               </v-col>
               <!-- 预留字段typeId -->
 
@@ -77,7 +77,7 @@
                   required
                   variant="outlined"
                   :rules="rules.required"
-                ></v-select>
+                />
               </v-col>
               <v-col cols="12">
                 <v-select
@@ -89,7 +89,7 @@
                   required
                   variant="outlined"
                   :rules="rules.required"
-                ></v-select>
+                />
               </v-col>
 
               <v-col cols="12" md="12" sm="12">
@@ -99,7 +99,7 @@
                   required
                   variant="outlined"
                   :rules="rules.description"
-                ></v-textarea>
+                />
               </v-col>
 
               <v-col cols="12">
@@ -128,7 +128,7 @@
             </v-row>
           </v-card-text>
 
-          <v-divider></v-divider>
+          <v-divider />
 
           <v-card-actions>
             <v-btn
@@ -137,11 +137,11 @@
               color="warning"
               prepend-icon="mdi-image-edit"
               @click="uploadCoverDialog = true"
-            ></v-btn>
+            />
 
-            <v-spacer></v-spacer>
-            <v-btn text="关闭" variant="plain" @click="dialog = false"></v-btn>
-            <v-btn color="primary" text="保存" variant="tonal" @click="handleSaveClick()"></v-btn>
+            <v-spacer />
+            <v-btn text="关闭" variant="plain" @click="dialog = false" />
+            <v-btn color="primary" text="保存" variant="tonal" @click="handleSaveClick()" />
           </v-card-actions>
         </v-form>
       </v-card>
@@ -159,7 +159,7 @@
               prepend-icon="mdi-camera"
               show-size
               truncate-length="15"
-            ></v-file-input>
+            />
           </v-sheet>
         </v-card-text>
         <v-card-actions>
@@ -169,10 +169,10 @@
             color="warning"
             prepend-icon="mdi-swap-horizontal"
             @click="replaceCover()"
-          ></v-btn>
-          <v-spacer></v-spacer>
-          <v-btn text="取消" variant="plain" @click="uploadCoverDialog = false"></v-btn>
-          <v-btn color="primary" text="确认" variant="tonal" @click="confirmUpdateCover()"></v-btn>
+          />
+          <v-spacer />
+          <v-btn text="取消" variant="plain" @click="uploadCoverDialog = false" />
+          <v-btn color="primary" text="确认" variant="tonal" @click="confirmUpdateCover()" />
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -189,15 +189,13 @@
 </template>
 
 <script lang="ts" setup>
-import { VForm } from 'vuetify/components';
+import type { VForm } from 'vuetify/components';
 
 import { useCoverCanvas } from '@/composables/useCoverCanvas';
 import { publicAssets } from '~/utils/assets';
 
 import type { WorkAdminListItem, WorkPutReq } from '../../shared/dto/admin/work';
-const defaultCover = publicAssets.defaultCover;
 
-const { $tip } = useNuxtApp();
 const props = defineProps<{
   itemData: WorkAdminListItem;
   overlay: boolean;
@@ -207,9 +205,12 @@ const emit = defineEmits<{
   (e: 'update:overlay', value: boolean): void;
 }>();
 
+const defaultCover = publicAssets.defaultCover;
+
+const { $tip } = useNuxtApp();
 const { generateCoverImage } = useCoverCanvas();
 // 步骤1: 明确指定 form ref 的类型
-const form = ref<VForm | null>(null);
+const form = useTemplateRef<VForm>('form');
 const uploadCoverDialog = ref(false);
 const dialog = ref(false);
 const formData = ref({ ...props.itemData });
@@ -257,7 +258,7 @@ const allTagItems = computed(() => tagStore.allTagNames);
 const tagNameToIdMap = computed(() => tagStore.tagNameToIdMap);
 
 // 选中的标签名称
-const selectedTagNames = ref<string[]>([]);
+const selectedTagNames = ref<Array<string>>([]);
 
 // 监听 dialog 打开，初始化选中的标签
 watch(dialog, (newValue) => {
@@ -283,8 +284,8 @@ const confirmSave = async () => {
       // 检查标签是否有变化
       const originalTagNames = original.tags || [];
       const currentTagNames = selectedTagNames.value || [];
-      const originalTagNamesSorted = [...originalTagNames].sort().join(',');
-      const currentTagNamesSorted = [...currentTagNames].sort().join(',');
+      const originalTagNamesSorted = originalTagNames.toSorted().join(',');
+      const currentTagNamesSorted = currentTagNames.toSorted().join(',');
 
       // 判断有没有变化（包括标签）
       const hasFormDataChanged = JSON.stringify(original) !== JSON.stringify(current);
@@ -454,5 +455,3 @@ const serialStatusItems = [
   },
 ];
 </script>
-
-<style scoped></style>

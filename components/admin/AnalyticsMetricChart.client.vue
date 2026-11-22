@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import { BarChart, LineChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent, AriaComponent } from 'echarts/components';
+import { AriaComponent, GridComponent, TooltipComponent } from 'echarts/components';
 import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 
 import type { AnalyticsDay } from '#shared/dto/admin/analytics';
-echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, AriaComponent, CanvasRenderer]);
+
 const props = defineProps<{
-  days: AnalyticsDay[];
+  days: Array<AnalyticsDay>;
   metric: {
     title: string;
     value: 'detailViews' | 'chapterViews' | 'completions' | 'averageStayMs';
     color: string;
   };
 }>();
-const element = ref<HTMLElement>();
+defineOptions({ name: 'AnalyticsMetricChart' });
+
+echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, AriaComponent, CanvasRenderer]);
+const element = useTemplateRef<HTMLElement>('element');
 const failed = ref(false);
 let chart: echarts.ECharts | undefined;
 let observer: ResizeObserver | undefined;
@@ -67,9 +70,8 @@ function disposeChart() {
   chart?.dispose();
   chart = undefined;
 }
-function showFailure(error: unknown) {
+function showFailure() {
   failed.value = true;
-  console.error('趋势图绘制失败', error);
   disposeChart();
 }
 function drawChart() {
@@ -82,14 +84,14 @@ function drawChart() {
       observer = new ResizeObserver(() => {
         try {
           chart?.resize();
-        } catch (error) {
-          showFailure(error);
+        } catch {
+          showFailure();
         }
       });
       observer.observe(element.value);
     }
-  } catch (error) {
-    showFailure(error);
+  } catch {
+    showFailure();
   }
 }
 onMounted(drawChart);

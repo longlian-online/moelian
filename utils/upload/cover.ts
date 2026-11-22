@@ -1,3 +1,5 @@
+const FILE_EXT_REGEX = /\.[^.]+$/;
+
 export async function croppedCoverFile(
   canvas: Pick<HTMLCanvasElement, 'toBlob'>,
   name: string,
@@ -13,7 +15,7 @@ export async function croppedCoverFile(
       0.9,
     );
   });
-  const base = name.replace(/\.[^.]+$/, '') || 'cover';
+  const base = name.replace(FILE_EXT_REGEX, '') || 'cover';
   return new File([blob], `${base}-cropped.webp`, {
     type: 'image/webp',
     lastModified: Date.now(),

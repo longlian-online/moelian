@@ -9,8 +9,7 @@ export default defineWrappedResponseHandler(async (event) => {
     throw new PARAMS_ERROR();
   }
 
-  const body = await readBody(event);
-  const data = WorkCoverPatchReq.parse(body);
+  const data = WorkCoverPatchReq.parse(await readBody(event));
 
   await updateCover(id, data.coverId);
 });

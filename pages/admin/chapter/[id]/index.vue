@@ -13,7 +13,7 @@
               hide-details
               single-line
               color="primary"
-            ></v-text-field>
+            />
             <v-btn
               prepend-icon="mdi-upload"
               variant="outlined"
@@ -48,18 +48,20 @@
         <v-data-table
           :items="currentChapters"
           :loading="isPending"
-          :search="search"
-          :headers="headers"
+          :search
+          :headers
           :items-per-page="-1"
           loading-text="加载中... 请稍等"
         >
-          <template #item.viewCount="{ item }">
+          <template #[`item.viewCount`]="{ item }">
             <span class="text-no-wrap" :title="`${item.viewCount ?? 0} 次`">
               {{ formatVisitCount(item.viewCount) }} 次
             </span>
           </template>
           <template #[`item.title`]="{ item }">
             <div
+              role="button"
+              tabindex="0"
               style="
                 max-width: 300px;
                 white-space: nowrap;
@@ -68,6 +70,7 @@
               "
               :title="item.title"
               @contextmenu.prevent="copyText(item.title)"
+              @keydown.enter="copyText(item.title)"
             >
               {{ item.title }}
             </div>
@@ -105,7 +108,7 @@
                     class="mr-1"
                     size="small"
                     icon="mdi-information-outline"
-                  ></v-icon>
+                  />
                   <span>{{ item.productReady ? '可发布' : '资源准备中' }}</span>
                 </span>
               </template>
@@ -124,7 +127,7 @@
                 :refresh="adminChapterStore.refreshList"
                 :priority="item.priority"
                 :title="item.title"
-              ></EditChapterMetaDialog>
+              />
               <!-- 发布 / 下架按钮 -->
               <v-btn
                 v-if="item.status === 'Disable'"
@@ -148,7 +151,7 @@
               />
 
               <!-- 传入item-data -->
-              <EditChapterDialog :item-data="item"></EditChapterDialog>
+              <EditChapterDialog :item-data="item" />
 
               <v-btn
                 stacked
@@ -158,8 +161,7 @@
                 text="删除"
                 color="red"
                 @click="handleDeleteAction(item.id)"
-              >
-              </v-btn>
+              />
             </div>
           </template>
 
@@ -171,7 +173,7 @@
 
           <template #bottom>
             <div class="text-center pt-2">
-              <v-pagination v-model="searchForm.page" :length="pageCount"></v-pagination>
+              <v-pagination v-model="searchForm.page" :length="pageCount" />
             </div>
           </template>
         </v-data-table>
@@ -185,6 +187,11 @@ import dayjs from 'dayjs';
 
 import { formatVisitCount } from '~/utils/formatVisitCount';
 import { useClipboard } from '~/utils/useClipboard';
+
+defineOptions({
+  name: 'AdminChapterListPage',
+});
+
 definePageMeta({
   layout: 'admin',
 });
@@ -235,7 +242,6 @@ const handleDeleteAction = async (id: number) => {
         $tip('章节已删除', { color: 'success' });
       } catch (error) {
         if (error) {
-          console.error('删除操作失败:', error);
           $tip('删除失败，请稍后再试。', { color: 'error' });
         }
       }
@@ -255,8 +261,7 @@ async function handleStatusAction(id: number, status: 'Enable' | 'Disable') {
         const succeeded = await adminChapterStore.updateChapterStatus(id, status);
         if (!succeeded) return;
         $tip(`${isEnable ? '发布' : '下架'}成功!`, { color: 'success' });
-      } catch (error) {
-        console.error('状态更新失败:', error);
+      } catch {
         $tip(`${isEnable ? '发布' : '下架'}失败，请稍后再试。`, {
           color: 'error',
         });
@@ -345,5 +350,3 @@ useHead({
   title: computed(() => `章节管理 - ${workTitle.value}`),
 });
 </script>
-
-<style scoped></style>

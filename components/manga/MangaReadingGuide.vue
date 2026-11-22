@@ -9,7 +9,7 @@
     aria-label="漫画阅读手势"
   >
     <div class="reading-guide">
-      <v-container class="reading-guide-header" :width="width" :fluid="width === '100%'">
+      <v-container class="reading-guide-header" :width :fluid="width === '100%'">
         <h2>漫画阅读手势</h2>
         <span class="reading-guide-settings-icon" aria-hidden="true">
           <v-icon icon="mdi-cog-outline" size="24" />
@@ -23,7 +23,7 @@
       <v-container
         class="reading-guide-map"
         :class="{ 'reading-guide-map--horizontal': !vertical }"
-        :width="width"
+        :width
         :fluid="width === '100%'"
       >
         <div v-if="vertical" class="reading-guide-zone reading-guide-zone--menu">
@@ -58,13 +58,13 @@
 </template>
 
 <script setup lang="ts">
-const visible = defineModel<boolean>({ required: true });
-
 defineProps<{
   vertical: boolean;
   rightToLeft: boolean;
   width: string;
 }>();
+
+const visible = defineModel<boolean>({ required: true });
 </script>
 
 <style scoped>

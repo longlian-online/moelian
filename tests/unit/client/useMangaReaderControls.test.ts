@@ -16,7 +16,7 @@ describe('漫画菜单与滚动导航', () => {
     const index = ref(0);
     const count = ref(2);
     const rtl = ref(false);
-    const boundary = vi.fn();
+    const boundary = vi.fn<(edge: 'start' | 'end') => void>();
     const host = document.createElement('div');
     document.body.append(host);
     const app = createApp({
@@ -30,7 +30,8 @@ describe('漫画菜单与滚动导航', () => {
       app.unmount();
       host.remove();
     };
-    const page = host.firstElementChild!;
+    const page = host.firstElementChild;
+    if (!page) throw new Error('expected page element');
     vi.spyOn(page, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 300, 500));
     const turn = (side: 'left' | 'right') => {
       page.dispatchEvent(
@@ -92,9 +93,11 @@ describe('漫画菜单与滚动导航', () => {
       app.unmount();
       host.remove();
     };
-    const page = host.querySelector<HTMLElement>('.manga-page-window')!;
+    const page = host.querySelector<HTMLElement>('.manga-page-window');
+    if (!page) throw new Error('expected manga page window');
     vi.spyOn(page, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 300, 500));
-    const image = page.querySelector('img')!;
+    const image = page.querySelector('img');
+    if (!image) throw new Error('expected page image');
     const tap = (x: number, start = x) => {
       image.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: start }));
       image.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x }));
@@ -125,8 +128,8 @@ describe('漫画菜单与滚动导航', () => {
   it('越过首尾页的滑动报告边界，并遵循日漫翻页方向', () => {
     const index = ref(0);
     const rtl = ref(false);
-    const boundary = vi.fn();
-    let navigation: ReturnType<typeof useMangaPageNavigation>;
+    const boundary = vi.fn<(edge: 'start' | 'end') => void>();
+    let navigation: ReturnType<typeof useMangaPageNavigation> | undefined;
     const app = createApp({
       setup() {
         navigation = useMangaPageNavigation(index, ref(2), rtl, boundary);
@@ -136,7 +139,8 @@ describe('漫画菜单与滚动导航', () => {
     app.mount(document.createElement('div'));
     dispose = () => app.unmount();
 
-    const swipe = navigation!.touchOptions;
+    if (!navigation) throw new Error('expected navigation to be initialized');
+    const swipe = navigation.touchOptions;
     swipe.right();
     expect(boundary).toHaveBeenLastCalledWith('start');
     expect(index.value).toBe(0);

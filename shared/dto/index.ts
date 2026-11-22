@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-export type PageResponse<T> = {
-  list: T[];
+export interface PageResponse<T> {
+  list: Array<T>;
   total: number;
-};
+}
 
 export const PageRequestSchema = z.object({
   page: z.coerce.number().min(1),
@@ -22,7 +22,7 @@ export function EmptyPageResult() {
     total: 0,
   };
 }
-export function PageResult<T>(list: T[], total: number) {
+export function PageResult<T>(list: Array<T>, total: number) {
   return {
     list,
     total,

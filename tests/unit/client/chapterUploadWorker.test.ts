@@ -14,29 +14,32 @@ it.each([8, 10, 12])('selects the smaller upload when WebP has %i bytes', async 
   const postMessage = vi.fn<(message: WorkerResponse) => void>();
   class Canvas {
     getContext() {
-      return { drawImage: vi.fn() };
+      return { drawImage: vi.fn<() => void>() };
     }
     async convertToBlob() {
       return webp;
     }
   }
-  const worker: {
-    postMessage: typeof postMessage;
-    OffscreenCanvas: typeof Canvas;
-    createImageBitmap: () => Promise<unknown>;
-    onmessage?: (event: { data: WorkerRequest }) => Promise<void>;
-  } = {
+  let messageListener: ((event: { data: WorkerRequest }) => void) | undefined;
+  const worker = {
     postMessage,
     OffscreenCanvas: Canvas,
-    createImageBitmap: async () => ({ width: 1, height: 1, close: vi.fn() }),
+    createImageBitmap: async () => ({ width: 1, height: 1, close: vi.fn<() => void>() }),
+    addEventListener: (type: string, listener: (event: { data: WorkerRequest }) => void) => {
+      if (type === 'message') messageListener = listener;
+    },
   };
   vi.stubGlobal('self', worker);
   vi.stubGlobal('OffscreenCanvas', Canvas);
   vi.stubGlobal('createImageBitmap', worker.createImageBitmap);
   vi.resetModules();
   await import('~/workers/chapter-upload.worker');
-  await worker.onmessage!({
+  if (!messageListener) throw new Error('expected worker message listener');
+  messageListener({
     data: { type: 'manga', sources: [{ name: source.name, file: source }] },
+  });
+  await vi.waitFor(() => {
+    expect(postMessage).toHaveBeenCalledWith({ type: 'done' });
   });
 
   const result = postMessage.mock.calls

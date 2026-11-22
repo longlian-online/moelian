@@ -17,7 +17,7 @@ export default defineNitroPlugin((nitroApp) => {
     requests.start(event);
   });
   nitroApp.hooks.hook('beforeResponse', (event, response) => {
-    observeBusinessCode(event, response?.body);
+    observeBusinessCode(event, response.body);
   });
   nitroApp.hooks.hook('error', (error, { event }) => {
     if (event) {

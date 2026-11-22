@@ -5,7 +5,7 @@ import * as workDao from '~/server/repository/work';
 import { syncWorks } from '~/server/service/tag';
 
 const db = vi.hoisted(() => ({
-  $transaction: vi.fn(),
+  $transaction: vi.fn<(fn: (tx: unknown) => unknown) => Promise<unknown>>(),
 }));
 vi.mock('~/server/utils/db', () => ({
   pagination: ({ page, limit }: { page: number; limit: number }) => ({

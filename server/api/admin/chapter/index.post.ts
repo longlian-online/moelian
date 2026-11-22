@@ -7,8 +7,7 @@ import { ChapterCreateReq } from '~/shared/dto/admin/chapter';
  * 如果是章节内容上传的话，传章节的 biz_no 字段，其他类型的文件的传文件名
  */
 export default defineWrappedResponseHandler(async (event) => {
-  const body = await readBody(event);
-  const data = ChapterCreateReq.parse(body);
+  const data = ChapterCreateReq.parse(await readBody(event));
 
   const work = await create({
     title: data.title,

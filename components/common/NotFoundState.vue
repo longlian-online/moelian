@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
-withDefaults(defineProps<{ fullscreen?: boolean }>(), { fullscreen: false });
+
+defineProps<{ fullscreen?: boolean }>();
 defineEmits<{ home: [] }>();
+const titleId = useId();
 </script>
 <template>
   <section :class="{ 'not-found-page--fullscreen': fullscreen }" class="not-found-page">
-    <section class="not-found-content" aria-labelledby="not-found-title">
+    <section class="not-found-content" :aria-labelledby="titleId">
       <div class="not-found-panel">
         <img :src="publicAssets.notFound" alt="404 Not Found" class="not-found-image" />
       </div>
-      <h2>404 Not Found</h2>
+      <h2 :id="titleId">404 Not Found</h2>
       <p class="not-found-description">抱歉，你访问的页面不存在</p>
       <p class="not-found-hint">可能已被删除、移动或暂时不可用</p>
       <v-btn

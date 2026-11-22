@@ -1,4 +1,5 @@
 import { PrismaClient } from '_db';
+
 export * from '_db';
 
 const prismaClientSingleton = () => {
@@ -7,9 +8,9 @@ const prismaClientSingleton = () => {
   return prisma;
 };
 
-declare const globalThis: {
-  prismaGlobal: ReturnType<typeof prismaClientSingleton>;
-} & typeof global;
+const globalForPrisma = globalThis as typeof globalThis & {
+  prismaGlobal?: ReturnType<typeof prismaClientSingleton>;
+};
 
-export const prisma = globalThis.prismaGlobal ?? prismaClientSingleton();
-if (process.env.NODE_ENV !== 'production') globalThis.prismaGlobal = prisma;
+export const prisma = globalForPrisma.prismaGlobal ?? prismaClientSingleton();
+if (process.env.NODE_ENV !== 'production') globalForPrisma.prismaGlobal = prisma;

@@ -3,9 +3,9 @@ import type COS from 'cos-nodejs-sdk-v5';
 import { useCOS } from '~/server/lib/cos';
 import logger from '~/server/lib/winston';
 
-export type GetPresignedUploadUrlInput = {
+export interface GetPresignedUploadUrlInput {
   key: string;
-};
+}
 export const getPresignedUploadUrl = (params: GetPresignedUploadUrlInput) => {
   const cosConfig = useRuntimeConfig().storage.cos;
   return useCOS().getObjectUrl(
@@ -24,9 +24,9 @@ export const getPresignedUploadUrl = (params: GetPresignedUploadUrlInput) => {
   );
 };
 
-export type GetPresignedReadUrlInput = {
+export interface GetPresignedReadUrlInput {
   key: string;
-};
+}
 // 移除使用预签名读的方式，暂时只修改实现
 // TODO 优化语义
 export const getPresignedReadUrl = (params: GetPresignedReadUrlInput) => {
@@ -74,9 +74,11 @@ export const getDirAllObjectURLMap = async (prefix: string) => {
       () => {},
     );
     // 取出文件名
-    let name = object.Key.split('/').at(-1) || object.Key;
+    const fileName = object.Key.split('/').at(-1);
+    const baseName = fileName && fileName.length > 0 ? fileName : object.Key;
     // 移除后缀
-    name = name.split('.')[0] || name;
+    const stem = baseName.split('.')[0];
+    const name = stem && stem.length > 0 ? stem : baseName;
     return {
       key: name,
       url,
@@ -93,6 +95,7 @@ export const listDirectoryObjects = async (
   const objects: Array<{ key: string; size: number }> = [];
   let marker = '';
   for (;;) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- COS 分页列举依赖上一页返回的 NextMarker 游标，必须顺序请求
     const result = await useCOS().getBucket({
       Bucket: config.bucket,
       Region: config.region,
@@ -100,10 +103,10 @@ export const listDirectoryObjects = async (
       Marker: marker,
       MaxKeys: 1000,
     });
-    for (const object of result.Contents ?? []) {
+    for (const object of result.Contents) {
       if (object.Key !== directory) objects.push({ key: object.Key, size: Number(object.Size) });
     }
-    if (String(result.IsTruncated) !== 'true') break;
+    if (result.IsTruncated !== 'true') break;
     const next = result.NextMarker;
     if (!next || next === marker) throw new Error('COS 分页游标无效');
     marker = next;
@@ -131,12 +134,13 @@ export const deleteObjectByKey = async (key: string) => {
   ) {
     const objects = await listDirectoryObjects(key);
     for (let offset = 0; offset < objects.length; offset += 1000) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- 按 COS 单次 1000 对象上限分批顺序删除，失败时及时中止并避免限流
       const result = await useCOS().deleteMultipleObject({
         Bucket: config.bucket,
         Region: config.region,
         Objects: objects.slice(offset, offset + 1000).map((o) => ({ Key: o.key })),
       });
-      if (result.Error?.length) throw new Error('COS 目录清理失败');
+      if (result.Error.length) throw new Error('COS 目录清理失败');
     }
   } else {
     const result = await useCOS().deleteObject({
@@ -156,27 +160,32 @@ export const promoteDirectoryObjects = async (
   onProgress: () => Promise<void> = async () => {},
 ) => {
   const config = useRuntimeConfig().storage.cos;
+  const copyFile = async (file: { name: string; size: number }) => {
+    await useCOS().putObjectCopy({
+      Bucket: config.bucket,
+      Region: config.region,
+      Key: destination + file.name,
+      CopySource: `${config.bucket}.cos.${config.region}.myqcloud.com/${source + file.name}`,
+    });
+    await onProgress();
+  };
   let index = 0;
   let failed = false;
   // 任一复制失败后其余 worker 不再领取新文件，避免继续向即将废弃的目录复制；
   // 仍等在途复制退出后才返回错误，避免清理与剩余复制互相覆盖。
   const results = await Promise.allSettled(
     Array.from({ length: Math.min(3, files.length) }, async () => {
-      try {
-        while (!failed && index < files.length) {
-          const file = files[index++];
-          if (!file) break;
-          await useCOS().putObjectCopy({
-            Bucket: config.bucket,
-            Region: config.region,
-            Key: destination + file.name,
-            CopySource: `${config.bucket}.cos.${config.region}.myqcloud.com/${source + file.name}`,
-          });
-          await onProgress();
+      while (index < files.length) {
+        if (failed) break;
+        const file = files[index++];
+        if (!file) break;
+        try {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- 固定 3 个并发 worker 顺序领取并复制文件，控制 COS 并发度
+          await copyFile(file);
+        } catch (error) {
+          failed = true;
+          throw error;
         }
-      } catch (error) {
-        failed = true;
-        throw error;
       }
     }),
   );

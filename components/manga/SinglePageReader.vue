@@ -29,7 +29,7 @@
                 <v-img :src="publicAssets.imageError" width="100%" cover>
                   <div class="d-flex fill-height align-center justify-center bg-black-alpha-50">
                     <div class="text-center text-white">
-                      <v-icon icon="mdi-image-off-outline" size="48" class="mb-2"></v-icon>
+                      <v-icon icon="mdi-image-off-outline" size="48" class="mb-2" />
                       <div class="text-subtitle-1">图片加载失败</div>
                     </div>
                   </div>
@@ -71,25 +71,18 @@ import { publicAssets } from '~/utils/assets';
  * @prop chapters - 章节列表
  * @prop sortedUrls - 按文件名自然排序后的图片 URL 列表（由父组件提供）
  */
-const propsList = defineProps({
-  data: {
-    type: Array as () => string[],
-    required: true,
+const propsList = withDefaults(
+  defineProps<{
+    data: Array<string>;
+    chapters: Array<WorkDetailChapterItem>;
+    sortedUrls?: Array<string>;
+    initialPageIndex?: number;
+  }>(),
+  {
+    sortedUrls: () => [],
+    initialPageIndex: 0,
   },
-  chapters: {
-    type: Array as () => WorkDetailChapterItem[],
-    required: true,
-  },
-  sortedUrls: {
-    type: Array as () => string[],
-    default: () => [],
-  },
-
-  initialPageIndex: {
-    type: Number,
-    default: 0,
-  },
-});
+);
 
 const emit = defineEmits<{
   progressChange: [pageIndex: number];

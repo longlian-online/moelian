@@ -40,11 +40,9 @@ export default defineWrappedResponseHandler(async (event): Promise<WorkAdminList
   const visits = await workVisitCounts(list.map((item) => item.id));
   const baseUrl = useRuntimeConfig(event).storage.cos.url;
   return {
-    total: total,
+    total,
     list: await map(list, async (item): Promise<WorkAdminListItem> => {
-      const tags = item.workTags
-        .map((workTag) => workTag.tag?.content)
-        .filter((content) => content !== undefined);
+      const tags = item.workTags.map((workTag) => workTag.tag.content);
       return {
         ...pick(item, [
           'id',
@@ -62,7 +60,7 @@ export default defineWrappedResponseHandler(async (event): Promise<WorkAdminList
         viewCount: visits.get(item.id)?.viewCount ?? 0,
         chapterViewCount: visits.get(item.id)?.chapterViewCount ?? 0,
         cover: getResourceURL(item.Cover, baseUrl, ResourceType.Cover),
-        tags: tags,
+        tags,
       };
     }),
   };

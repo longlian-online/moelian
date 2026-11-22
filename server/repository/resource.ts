@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 
-import { Status, type Resource } from '_db';
+import { Status } from '_db';
+import type { Resource } from '_db';
 
 export type CreateResourceInput = Pick<Resource, 'type' | 'ext' | 'key' | 'name' | 'size'>;
 export const create = async (data: CreateResourceInput) => {
@@ -11,7 +12,7 @@ export const create = async (data: CreateResourceInput) => {
 
 export type UpdateResourceInput = Partial<Pick<Resource, 'status'>>;
 export const updateStatus = async (id: Resource['id'], data: UpdateResourceInput) => {
-  return useDB().resource.update({ where: { id: id }, data });
+  return useDB().resource.update({ where: { id }, data });
 };
 
 export const getResourceById = async (id: Resource['id'], status?: Status) => {
@@ -20,7 +21,7 @@ export const getResourceById = async (id: Resource['id'], status?: Status) => {
   });
 };
 
-export const listResourceByIDs = async (ids: Resource['id'][]) => {
+export const listResourceByIDs = async (ids: Array<Resource['id']>) => {
   return useDB().resource.findMany({
     where: { id: { in: ids } },
   });
@@ -38,7 +39,7 @@ export const getExpiredResources = async () => {
 };
 
 export const deleteResourceByID = async (id: Resource['id']) => {
-  return useDB().resource.delete({ where: { id: id } });
+  return useDB().resource.delete({ where: { id } });
 };
 
 /** 抢占与候选产物的续租/启用互斥；更新租期也防止并行清理重复处理。 */

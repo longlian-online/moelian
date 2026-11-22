@@ -1,5 +1,17 @@
+import type { VNode } from 'vue';
 import { h, render } from 'vue';
 import { VTooltip } from 'vuetify/components';
+
+interface TooltipElement extends HTMLElement {
+  _tooltipVnode?: VNode;
+  _tooltipContainer?: HTMLDivElement;
+}
+
+type TooltipLocation = NonNullable<InstanceType<typeof VTooltip>['$props']['location']>;
+
+function resolveLocation(arg: string | undefined): TooltipLocation {
+  return (arg && arg.length > 0 ? arg : 'bottom') as TooltipLocation;
+}
 
 /**
  * v-tooltip 自定义指令
@@ -8,7 +20,7 @@ import { VTooltip } from 'vuetify/components';
  * 2. v-tooltip:top="'上方提示'" (支持 top, bottom, left, right 参数)
  */
 export default defineNuxtPlugin((nuxtApp) => {
-  nuxtApp.vueApp.directive('tooltip', {
+  nuxtApp.vueApp.directive<TooltipElement, string | undefined, string, string>('tooltip', {
     mounted(el, binding) {
       const text = binding.value;
       if (!text) return;
@@ -22,7 +34,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         VTooltip,
         {
           activator: el,
-          location: binding.arg || 'bottom',
+          location: resolveLocation(binding.arg),
           eager: true,
           // 使用 Vuetify 官方 Prop，使用字符串格式
           maxWidth: '400px',
@@ -55,7 +67,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           VTooltip,
           {
             activator: el,
-            location: binding.arg || 'bottom',
+            location: resolveLocation(binding.arg),
             eager: true,
             maxWidth: '400px',
             contentClass: 'custom-tooltip-box',

@@ -1,6 +1,6 @@
 <template>
-  <div ref="container" class="novel-selection-share" @contextmenu="openContextMenu">
-    <slot></slot>
+  <div ref="container" class="novel-selection-share">
+    <slot />
   </div>
   <Teleport to="body">
     <v-fade-transition>
@@ -28,14 +28,16 @@
 <script setup lang="ts">
 import { useTheme } from 'vuetify';
 
-import { normalizeNovelQuote, getNovelSelectionMenuPosition } from '~/utils/novelShare';
+import { getNovelSelectionMenuPosition, normalizeNovelQuote } from '~/utils/novelShare';
 
 const emit = defineEmits<{
   share: [quote: string];
 }>();
 
-const container = ref<HTMLElement | null>(null);
-const menu = ref<HTMLElement | null>(null);
+defineSlots<{ default(): unknown }>();
+
+const container = useTemplateRef<HTMLElement>('container');
+const menu = useTemplateRef<HTMLElement>('menu');
 const selectedQuote = ref('');
 const isMenuVisible = ref(false);
 const menuPosition = ref({ left: 0, top: 0, above: false });
@@ -132,12 +134,14 @@ function shareSelection() {
 }
 
 onMounted(() => {
+  container.value?.addEventListener('contextmenu', openContextMenu);
   document.addEventListener('selectionchange', handleSelectionChange);
   document.addEventListener('pointerdown', handlePointerDown);
   window.addEventListener('scroll', handleScroll, true);
 });
 
 onBeforeUnmount(() => {
+  container.value?.removeEventListener('contextmenu', openContextMenu);
   document.removeEventListener('selectionchange', handleSelectionChange);
   document.removeEventListener('pointerdown', handlePointerDown);
   window.removeEventListener('scroll', handleScroll, true);

@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  naturalFileOrder,
   mangaTargetName,
-  validateImportChapters,
   matchResumeFiles,
+  naturalFileOrder,
   retryUpload,
   runConcurrent,
+  validateImportChapters,
 } from '~/utils/upload/import';
 
 const image = (name: string, size = 100) => ({ name, size });
 describe('章节导入文件清单', () => {
   it('数字按自然顺序排列，目录名参与排序', () => {
-    expect(['第10章/2.png', '第2章/10.png', '第2章/2.png'].sort(naturalFileOrder)).toEqual([
+    expect(['第10章/2.png', '第2章/10.png', '第2章/2.png'].toSorted(naturalFileOrder)).toEqual([
       '第2章/2.png',
       '第2章/10.png',
       '第10章/2.png',
@@ -85,13 +85,13 @@ describe('上传调度', () => {
         3,
         0,
       ),
-    ).rejects.toThrow();
+    ).rejects.toThrow(DOMException);
     expect(attempts).toBe(0);
   });
   it('并发限制内每个任务只处理一次', async () => {
     let active = 0,
       peak = 0;
-    const done: number[] = [];
+    const done: Array<number> = [];
     await runConcurrent([1, 2, 3, 4], 2, async (n) => {
       active++;
       peak = Math.max(peak, active);
@@ -100,6 +100,6 @@ describe('上传调度', () => {
       active--;
     });
     expect(peak).toBe(2);
-    expect(done.sort()).toEqual([1, 2, 3, 4]);
+    expect(done.toSorted((a, b) => a - b)).toEqual([1, 2, 3, 4]);
   });
 });

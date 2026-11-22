@@ -22,8 +22,7 @@
             hide-details
             clearable
             prepend-inner-icon="mdi-magnify"
-          >
-          </v-text-field>
+          />
         </v-col>
         <v-col cols="3">
           <v-text-field
@@ -34,8 +33,7 @@
             hide-details
             clearable
             prepend-inner-icon="mdi-magnify"
-          >
-          </v-text-field>
+          />
         </v-col>
 
         <v-col cols="3">
@@ -47,7 +45,7 @@
             density="compact"
             hide-details
             clearable
-          ></v-text-field>
+          />
         </v-col>
 
         <v-col cols="6" md="2">
@@ -68,7 +66,7 @@
             density="compact"
             hide-details
             clearable
-          ></v-select>
+          />
         </v-col>
         <v-col cols="6" md="2">
           <v-select
@@ -92,7 +90,7 @@
             density="compact"
             hide-details
             clearable
-          ></v-select>
+          />
         </v-col>
 
         <v-col cols="6" md="2">
@@ -113,7 +111,7 @@
             density="compact"
             hide-details
             clearable
-          ></v-select>
+          />
         </v-col>
 
         <v-col cols="6" md="3">
@@ -155,35 +153,35 @@
 
       <v-data-table
         :items="adminWorkStore.workList"
-        :headers="headers"
+        :headers
         :items-per-page="-1"
         :loading="adminWorkStore.isPending"
         loading-text="加载中...请稍等"
       >
         <template #[`item.author`]="{ item }">
           <div
+            v-copy
             style="max-width: 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"
             :title="item.author"
-            @contextmenu.prevent="copyText(item.author)"
           >
             {{ item.author }}
           </div>
         </template>
-        <template #item.viewCount="{ item }">
+        <template #[`item.viewCount`]="{ item }">
           <span class="text-no-wrap" :title="`${item.viewCount ?? 0} 次`">
             {{ formatVisitCount(item.viewCount) }} 次
           </span>
         </template>
-        <template #item.chapterViewCount="{ item }">
+        <template #[`item.chapterViewCount`]="{ item }">
           <span class="text-no-wrap" :title="`${item.chapterViewCount ?? 0} 次`">
             {{ formatVisitCount(item.chapterViewCount) }} 次
           </span>
         </template>
         <template #[`item.title`]="{ item }">
           <div
+            v-copy
             style="max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"
             :title="item.title"
-            @contextmenu.prevent="copyText(item.title)"
           >
             {{ item.title }}
           </div>
@@ -241,10 +239,9 @@
               variant="text"
               color="primary"
               :to="`/admin/chapter/${item.id}`"
-            >
-            </v-btn>
+            />
             <!-- 传入加载遮罩 -->
-            <EditContentDialog v-model:overlay="overlay" :item-data="item"> </EditContentDialog>
+            <EditContentDialog v-model:overlay="overlay" :item-data="item" />
             <v-btn
               stacked
               prepend-icon="mdi-delete"
@@ -253,8 +250,7 @@
               text="删除"
               color="red"
               @click="handleDelete(item.id)"
-            >
-            </v-btn>
+            />
             <!-- 发布 / 下架按钮 -->
             <v-btn
               v-if="item.status === 'Disable'"
@@ -281,10 +277,7 @@
 
         <template #bottom>
           <div class="text-center pt-2">
-            <v-pagination
-              v-model="searchForm.page"
-              :length="adminWorkStore.pageCount"
-            ></v-pagination>
+            <v-pagination v-model="searchForm.page" :length="adminWorkStore.pageCount" />
           </div>
         </template>
       </v-data-table>
@@ -299,9 +292,7 @@ import { useAdminWorkStore } from '~/stores/admin-work';
 import { useTagStore } from '~/stores/tags';
 import { publicAssets } from '~/utils/assets';
 import { formatVisitCount } from '~/utils/formatVisitCount';
-import { useClipboard } from '~/utils/useClipboard';
 
-const { copyText } = useClipboard();
 const overlay = ref(false);
 const imageDialog = ref(false);
 const currentImage = ref<string | null>(null);
@@ -388,5 +379,3 @@ const headers = [
   { nowrap: true, title: '操作', key: 'actions', sortable: false, align: 'center' },
 ] as const;
 </script>
-
-<style scoped></style>

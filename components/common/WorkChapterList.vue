@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
+
 const props = defineProps<{
-  chapters: WorkDetailChapterItem[];
+  chapters: Array<WorkDetailChapterItem>;
   contentType: 'manga' | 'novel';
   mobile?: boolean;
 }>();
 const activeChunkIndex = ref(0);
 const chapterChips = computed(() => {
-  const chips: { startIndex: number; endIndex: number; label: string }[] = [];
+  const chips: Array<{ startIndex: number; endIndex: number; label: string }> = [];
   for (let start = 0; start < props.chapters.length; start += 12) {
     const end = Math.min(start + 11, props.chapters.length - 1);
     chips.push({
@@ -49,6 +50,7 @@ watch(
           :key="chip.label"
           v-copy="chip.label"
           v-tooltip="chip.label"
+          type="button"
           class="detail-chapter-chip"
           :class="{
             'detail-chapter-chip-active': idx === activeChunkIndex,
@@ -68,7 +70,7 @@ watch(
           class="chapter-btn"
           :to="`/${contentType}/chapter/${item.id}`"
         >
-          <span class="chapter-bookmark-dot" aria-hidden="true"></span>
+          <span class="chapter-bookmark-dot" aria-hidden="true" />
           <span class="chapter-btn-text">{{ item.title }}</span>
         </v-btn>
       </div>

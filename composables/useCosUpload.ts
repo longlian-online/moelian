@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { isCancel } from 'axios';
 
 import { useApiFetch } from '#imports';
 /**
@@ -34,7 +34,7 @@ export async function uploadToCos(
   signal?: AbortSignal,
 ): Promise<number> {
   // 验证文件参数
-  if (!file || !(file instanceof File)) {
+  if (!(file instanceof File)) {
     throw new Error('文件参数无效');
   }
 
@@ -43,7 +43,7 @@ export async function uploadToCos(
   }
 
   //获取扩展名
-  const ext = file.name.split('.').pop() || '';
+  const ext = file.name.split('.').pop() ?? '';
 
   const { data, error } = await useApiFetch<CosUploadUrlRes>(getUploadUrlApi, {
     method: 'POST',
@@ -55,12 +55,10 @@ export async function uploadToCos(
   });
 
   if (error.value) {
-    console.error('获取上传URL失败:', error.value);
     throw new Error('获取上传URL失败');
   }
 
-  if (!data.value || !data.value.data) {
-    console.error('API返回数据格式错误:', data.value);
+  if (!data.value?.data) {
     throw new Error('API返回数据格式错误');
   }
 
@@ -68,12 +66,10 @@ export async function uploadToCos(
   const uploadInfo = data.value.data;
 
   if (!fileId || typeof fileId !== 'number') {
-    console.error('获取到的fileId无效:', fileId);
     throw new Error('获取到的资源ID无效');
   }
 
-  if (!uploadInfo || !uploadInfo.url) {
-    console.error('获取到的上传URL无效:', uploadInfo);
+  if (!uploadInfo.url) {
     throw new Error('获取到的上传URL无效');
   }
   // 上传文件（
@@ -85,7 +81,7 @@ export async function uploadToCos(
       headers: {
         'Content-Type': file.type,
       },
-      signal: signal,
+      signal,
       onUploadProgress: (event) => {
         if (event.total) {
           const now = Date.now();
@@ -111,14 +107,17 @@ export async function uploadToCos(
     });
 
     return fileId;
-  } catch (error) {
+  } catch (uploadError) {
     //  捕获并识别取消错误
-    if (axios.isCancel(error) || (error instanceof DOMException && error.name === 'AbortError')) {
+    if (
+      isCancel(uploadError) ||
+      (uploadError instanceof DOMException && uploadError.name === 'AbortError')
+    ) {
       // 抛出一个特殊错误信息，供上层组件捕获并静默处理
-      throw new Error('用户取消了上传');
+      throw new Error('用户取消了上传', { cause: uploadError });
     }
 
-    throw error;
+    throw uploadError;
   }
 }
 

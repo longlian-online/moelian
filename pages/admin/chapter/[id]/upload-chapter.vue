@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { navigateTo } from '#imports';
 import type { WorkAdminListRes } from '~/shared/dto/admin/work';
+
 definePageMeta({ layout: 'admin' });
 const route = useRoute();
 const workId = Number(route.params.id);
@@ -27,13 +29,13 @@ useHead({
     <v-alert v-else-if="error || data?.code !== 0" type="error" variant="tonal"
       >无法加载作品信息。<v-btn variant="text" @click="refresh()">重试</v-btn></v-alert
     >
-    <v-alert v-else-if="!work" type="warning" variant="tonal">作品不存在或已删除。</v-alert>
     <ChapterImportPanel
-      v-else
+      v-else-if="work"
       :key="work.id"
       :work-id="work.id"
       :content-type="work.content_type"
       @completed="navigateTo(`/admin/chapter/${workId}`)"
     />
+    <v-alert v-else type="warning" variant="tonal">作品不存在或已删除。</v-alert>
   </v-container>
 </template>

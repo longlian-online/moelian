@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { NuxtError } from '#app';
+
 defineProps<{ error?: NuxtError | null }>();
+defineOptions({ name: 'ErrorPage' });
 const goHome = () => clearError({ redirect: '/' });
 const retry = () => window.location.reload();
 </script>

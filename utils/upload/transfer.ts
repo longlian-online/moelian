@@ -24,19 +24,19 @@ export function uploadWithProgress(
     xhr.timeout = 120_000;
     xhr.withCredentials = false;
     xhr.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
-    xhr.upload.onprogress = (event) => {
+    xhr.upload.addEventListener('progress', (event) => {
       if (event.lengthComputable && !signal.aborted)
         progress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
-    };
-    xhr.onload = () => {
+    });
+    xhr.addEventListener('load', () => {
       cleanup();
       if (signal.aborted) reject(signal.reason);
       else if (xhr.status >= 200 && xhr.status < 300) resolve();
       else reject(new Error('文件上传失败，请重试'));
-    };
-    xhr.onerror = () => fail(new Error('文件上传失败，请重试'));
-    xhr.ontimeout = () => fail(new Error('上传超时，请重试'));
-    xhr.onabort = () => fail(signal.reason ?? new Error('上传已取消'));
+    });
+    xhr.addEventListener('error', () => fail(new Error('文件上传失败，请重试')));
+    xhr.addEventListener('timeout', () => fail(new Error('上传超时，请重试')));
+    xhr.addEventListener('abort', () => fail(signal.reason ?? new Error('上传已取消')));
     signal.addEventListener('abort', abort, { once: true });
     try {
       xhr.send(blob);

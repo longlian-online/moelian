@@ -8,10 +8,16 @@ import {
 } from '~/server/repository/tag';
 
 const db = vi.hoisted(() => ({
-  $transaction: vi.fn(),
-  resource: { update: vi.fn() },
-  tag: { create: vi.fn(), update: vi.fn() },
-  workTags: { createMany: vi.fn(), deleteMany: vi.fn() },
+  $transaction: vi.fn<(ops: Array<unknown>) => Promise<Array<unknown>>>(),
+  resource: { update: vi.fn<(...args: Array<unknown>) => unknown>() },
+  tag: {
+    create: vi.fn<(...args: Array<unknown>) => unknown>(),
+    update: vi.fn<(...args: Array<unknown>) => unknown>(),
+  },
+  workTags: {
+    createMany: vi.fn<(...args: Array<unknown>) => Promise<{ count: number }>>(),
+    deleteMany: vi.fn<(...args: Array<unknown>) => Promise<{ count: number }>>(),
+  },
 }));
 vi.mock('~/server/utils/db', () => ({
   pagination: ({ page, limit }: { page: number; limit: number }) => ({

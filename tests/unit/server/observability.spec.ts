@@ -1,15 +1,36 @@
 import { createServer } from 'node:http';
 
 import { createApp, defineEventHandler, toNodeListener } from 'h3';
+import type { H3Error, H3Event } from 'h3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import logger from '~/server/lib/winston';
 import { BusinessException } from '~/server/types/business_exception';
 
-vi.mock('~/server/lib/winston', () => ({ default: { info: vi.fn(), error: vi.fn() } }));
+type RequestHook = (event: H3Event) => void;
+type AfterResponseHook = (event: H3Event, response?: { body?: unknown }) => void;
+type ErrorHook = (error: H3Error, context: { event?: H3Event }) => void;
 
-const hook = vi.fn();
+const LEAKED_SECRET_PATTERN = /private|forged/;
+
+vi.mock('~/server/lib/winston', () => ({
+  default: {
+    info: vi.fn<(...args: Array<unknown>) => void>(),
+    error: vi.fn<(...args: Array<unknown>) => void>(),
+  },
+}));
+
+const callbacks: {
+  request?: RequestHook;
+  afterResponse?: AfterResponseHook;
+  error?: ErrorHook;
+} = {};
+const hook = vi.fn<(name: string, callback: unknown) => void>((name, callback) => {
+  if (name === 'request') callbacks.request = callback as RequestHook;
+  else if (name === 'afterResponse') callbacks.afterResponse = callback as AfterResponseHook;
+  else if (name === 'error') callbacks.error = callback as ErrorHook;
+});
 vi.stubGlobal('defineNitroPlugin', (setup: (app: { hooks: { hook: typeof hook } }) => unknown) => {
   setup({ hooks: { hook } });
   return setup;
@@ -18,8 +39,7 @@ vi.stubGlobal('defineEventHandler', defineEventHandler);
 await import('~/server/plugins/observability');
 const { defineWrappedResponseHandler } = await import('~/server/utils/handler');
 
-const callbacks = Object.fromEntries(hook.mock.calls);
-const servers: ReturnType<typeof createServer>[] = [];
+const servers: Array<ReturnType<typeof createServer>> = [];
 afterEach(async () => {
   vi.mocked(logger.info).mockClear();
   vi.mocked(logger.error).mockClear();
@@ -38,7 +58,7 @@ async function serve(handler: ReturnType<typeof defineEventHandler>) {
   const app = createApp({
     onRequest: callbacks.request,
     onAfterResponse: callbacks.afterResponse,
-    onError: (error, event) => callbacks.error(error, { event }),
+    onError: (error, event) => callbacks.error?.(error, { event }),
   });
   app.use(handler);
   const server = createServer(toNodeListener(app));
@@ -47,6 +67,14 @@ async function serve(handler: ReturnType<typeof defineEventHandler>) {
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('未能分配端口');
   return `http://127.0.0.1:${address.port}`;
+}
+
+async function fetchJson(url: string): Promise<Record<string, unknown>> {
+  const body: unknown = await fetch(url).then((response) => response.json());
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new Error('预期 JSON 对象响应');
+  }
+  return Object.fromEntries(Object.entries(body));
 }
 
 describe('请求日志', () => {
@@ -76,11 +104,11 @@ describe('请求日志', () => {
         route: '/api/work/:id',
         status_code: 200,
         business_code: 40001,
-        request_id: expect.any(String),
-        duration_ms: expect.any(Number),
+        request_id: expect.any(String) as unknown,
+        duration_ms: expect.any(Number) as unknown,
       }),
     );
-    expect(JSON.stringify(vi.mocked(logger.info).mock.calls)).not.toMatch(/private|forged/);
+    expect(JSON.stringify(vi.mocked(logger.info).mock.calls)).not.toMatch(LEAKED_SECRET_PATTERN);
   });
 
   it('系统异常只记录一次，业务和校验失败保留原响应', async () => {
@@ -90,18 +118,18 @@ describe('请求日志', () => {
         throw failure;
       }),
     );
-    const system = await fetch(url).then((response) => response.json());
+    const system = await fetchJson(url);
     expect(system.code).not.toBe(0);
     expect(logger.error).toHaveBeenCalledTimes(1);
     failure = new BusinessException(123, '业务拒绝');
-    expect(await fetch(url).then((response) => response.json())).toEqual({
+    expect(await fetchJson(url)).toEqual({
       code: 123,
       message: '业务拒绝',
     });
     const invalid = z.string().safeParse(123);
     if (invalid.success) throw new Error('预期校验失败');
     failure = invalid.error;
-    expect(await fetch(url).then((response) => response.json())).toMatchObject({ code: 1 });
+    expect(await fetchJson(url)).toMatchObject({ code: 1 });
     expect(logger.error).toHaveBeenCalledTimes(1);
   });
 });

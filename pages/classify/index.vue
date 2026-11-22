@@ -11,16 +11,25 @@
       <!-- 分类列表 -->
       <ClientOnly>
         <div v-if="isPending" class="loading-container">
-          <v-progress-circular indeterminate color="primary"></v-progress-circular>
+          <v-progress-circular indeterminate color="primary" />
         </div>
 
         <div v-else-if="tagList.length === 0" class="empty-container">
-          <v-icon icon="mdi-tag-off" size="64" color="grey"></v-icon>
+          <v-icon icon="mdi-tag-off" size="64" color="grey" />
           <p class="empty-text">暂无分类</p>
         </div>
 
         <div v-else class="tag-grid">
-          <div v-for="tag in tagList" :key="tag.id" class="tag-card" @click="handleTagClick(tag)">
+          <div
+            v-for="tag in tagList"
+            :key="tag.id"
+            class="tag-card"
+            role="button"
+            tabindex="0"
+            @click="handleTagClick(tag)"
+            @keydown.enter="handleTagClick(tag)"
+            @keydown.space.prevent="handleTagClick(tag)"
+          >
             <div class="tag-cover-box">
               <v-img
                 v-if="tag.cover"
@@ -31,11 +40,7 @@
               >
                 <template #placeholder>
                   <div class="d-flex align-center justify-center fill-height bg-grey-lighten-2">
-                    <v-progress-circular
-                      indeterminate
-                      size="24"
-                      color="primary"
-                    ></v-progress-circular>
+                    <v-progress-circular indeterminate size="24" color="primary" />
                   </div>
                 </template>
                 <template #error>
@@ -43,19 +48,19 @@
                 </template>
               </v-img>
               <div v-else class="tag-cover-placeholder">
-                <v-icon icon="mdi-image-off-outline" size="48" color="grey"></v-icon>
+                <v-icon icon="mdi-image-off-outline" size="48" color="grey" />
               </div>
             </div>
             <div class="tag-content-area">
               <div class="tag-section tag-left">
                 <span class="tag-label">TAG</span>
                 <span class="tag-value">{{ tag.content }}</span>
-                <div class="tag-underline tag-underline-left"></div>
+                <div class="tag-underline tag-underline-left" />
               </div>
               <div class="tag-section tag-right">
                 <span class="tag-label">TOTAL</span>
                 <span class="tag-value">{{ tag.workCount || '0' }}</span>
-                <div class="tag-underline tag-underline-right"></div>
+                <div class="tag-underline tag-underline-right" />
               </div>
             </div>
           </div>
@@ -63,7 +68,7 @@
 
         <template #fallback>
           <div class="loading-container">
-            <v-progress-circular indeterminate color="primary"></v-progress-circular>
+            <v-progress-circular indeterminate color="primary" />
           </div>
         </template>
       </ClientOnly>
@@ -74,6 +79,10 @@
 <script setup lang="ts">
 import type { TagWebItem } from '~/shared/dto/web/tag';
 import { publicAssets } from '~/utils/assets';
+
+defineOptions({
+  name: 'ClassifyIndexPage',
+});
 
 interface ClassifyTagCard {
   id: number;

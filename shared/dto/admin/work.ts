@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ContentType, LengthType, Status, SerialStatus } from '_db';
+import { ContentType, LengthType, SerialStatus, Status } from '_db';
 import type { Work } from '_db';
 
 import { PageRequestSchema } from '..';
@@ -21,10 +21,10 @@ export const WorkCreateReq = z.object({
   lengthType: z.enum(LengthType, '长度类型不能为空'),
 });
 
-export type WorkCreateRes = {
+export interface WorkCreateRes {
   id: number;
   bizNo: string;
-};
+}
 
 export const WorkPutReq = z.object({
   ...WorkCreateReq.shape,
@@ -52,7 +52,11 @@ export const WorkAdminListReq = z.strictObject({
   title: z.string().min(1, '标题不能为空').max(64, '标题最多64个字符').optional(),
   tags: z.preprocess((val) => {
     if (!val) return undefined;
-    return Array.isArray(val) ? val : [val];
+    if (Array.isArray(val)) {
+      const items: ReadonlyArray<unknown> = val;
+      return items;
+    }
+    return [val];
   }, z.array(z.string()).optional()),
   sortBy: WorkAdminSortKey.optional(),
   sortOrder: z.enum(['asc', 'desc']).optional(),
@@ -84,12 +88,12 @@ export type WorkAdminListItem = Pick<
   viewCount?: number;
   chapterViewCount?: number;
   cover: string;
-  tags: string[];
+  tags: Array<string>;
 };
-export type WorkAdminListRes = {
-  list: WorkAdminListItem[];
+export interface WorkAdminListRes {
+  list: Array<WorkAdminListItem>;
   total: number;
-};
+}
 
 export const WorkUpdateTagsReq = z.object({
   tag_ids: z.array(z.coerce.number().positive('标签ID必须为正整数')),

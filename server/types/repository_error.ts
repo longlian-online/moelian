@@ -11,6 +11,11 @@ export class RepositoryConflict<R extends string = string> extends Error {
   }
 }
 
+const isConflictReason = <R extends string>(
+  errors: Record<R, () => Error>,
+  reason: unknown,
+): reason is R => typeof reason === 'string' && Object.hasOwn(errors, reason);
+
 /** 把仓储冲突按原因码翻译成业务异常；未登记的原因与其他错误原样抛出。 */
 export const translateConflict = async <R extends string, T>(
   work: Promise<T>,
@@ -19,8 +24,8 @@ export const translateConflict = async <R extends string, T>(
   try {
     return await work;
   } catch (error) {
-    if (error instanceof RepositoryConflict && Object.hasOwn(errors, error.reason))
-      throw errors[error.reason as R]();
+    if (error instanceof RepositoryConflict && isConflictReason(errors, error.reason))
+      throw errors[error.reason]();
     throw error;
   }
 };

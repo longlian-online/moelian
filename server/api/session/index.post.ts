@@ -3,8 +3,7 @@ import { SessionCreateReq } from '#shared/dto/session';
 import { login } from '~/server/service/session';
 
 export default defineWrappedResponseHandler(async (event): Promise<SessionCreateRes> => {
-  const body = await readBody(event);
-  const data = SessionCreateReq.parse(body);
+  const data = SessionCreateReq.parse(await readBody(event));
   const baseUrl = useRuntimeConfig(event).storage.cos.url;
 
   const sessionInfo = await login({

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 
 import { useChapterImport } from '~/composables/useChapterImport';
 import { useConfirm } from '~/composables/useConfirm';
@@ -10,19 +10,22 @@ import type {
   PreparedImportChapter,
   ProcessedImportFile,
 } from '~/shared/types/upload-worker';
-import { readDroppedFiles, uploadFileName, acceptsUploadFile } from '~/utils/upload/drop';
-import { findNovelImage, type NovelIndexItem } from '~/utils/upload/novel';
+import { acceptsUploadFile, readDroppedFiles, uploadFileName } from '~/utils/upload/drop';
+import { findNovelImage } from '~/utils/upload/novel';
+import type { NovelIndexItem } from '~/utils/upload/novel';
 import { moveUploadItem } from '~/utils/upload/order';
 import { fitPreviewImage } from '~/utils/upload/preview';
 import { summarizeUpload } from '~/utils/upload/summary';
-const { $tip } = useNuxtApp();
-const { showConfirm } = useConfirm();
-const emit = defineEmits<{ completed: [] }>();
+
 const props = defineProps<{
   workId: number;
   contentType: ImportContentType;
   targetChapter?: { id: number; title: string };
 }>();
+const emit = defineEmits<{ completed: [] }>();
+
+const { $tip } = useNuxtApp();
+const { showConfirm } = useConfirm();
 const importer = useChapterImport(props.workId, props.contentType, props.targetChapter);
 const {
   chapters,
@@ -39,16 +42,17 @@ const {
   outputCount,
   fileStates,
 } = importer;
-const selected = ref<ImportSource[]>([]),
-  fileInput = ref<HTMLInputElement | null>(null),
-  folderInput = ref<HTMLInputElement | null>(null);
+const selected = ref<Array<ImportSource>>([]);
+const importPanel = useTemplateRef<HTMLElement>('importPanel');
+const fileInput = useTemplateRef<HTMLInputElement>('fileInput');
+const folderInput = useTemplateRef<HTMLInputElement>('folderInput');
 const dragging = ref(false),
   readingDrop = ref(false),
   pages = ref<Record<string, number>>({}),
   preview = ref<number | null>(null);
-const expandedMangaChapters = ref<string[]>([]);
+const expandedMangaChapters = ref<Array<string>>([]);
 const novelPreview = ref<PreparedImportChapter | null>(null);
-const novelContent = ref<NovelIndexItem[]>([]);
+const novelContent = ref<Array<{ key: string; block: NovelIndexItem }>>([]);
 const zoom = ref(1),
   rotation = ref(0);
 const draggedIndex = ref<number | null>(null),
@@ -61,7 +65,7 @@ const previewChapter = computed(() =>
 const activeImage = computed(() =>
   preview.value === null ? null : previewChapter.value?.files[preview.value],
 );
-const previewArea = ref<HTMLElement | null>(null);
+const previewArea = useTemplateRef<HTMLElement>('previewArea');
 const imageSize = ref({ width: 1, height: 1 });
 const areaSize = ref({ width: 600, height: 600 });
 let previewObserver: ResizeObserver | undefined;
@@ -130,13 +134,18 @@ function reorder(index: number, chapter?: PreparedImportChapter) {
   endDrag();
 }
 async function openNovel(chapter: PreparedImportChapter) {
-  const file = chapter.files.find((file) => file.sourceName === 'index.json');
+  const file = chapter.files.find((item) => item.sourceName === 'index.json');
   if (!file) return;
   novelPreview.value = chapter;
   novelContent.value = [];
   try {
     const blocks = NovelIndexSchema.parse(JSON.parse(await file.blob.text()));
-    if (novelPreview.value === chapter) novelContent.value = blocks;
+    if (novelPreview.value === chapter) {
+      novelContent.value = blocks.map((block, index) => ({
+        key: `${index}:${block.type === 'text' ? block.content.slice(0, 16) : block.url}`,
+        block,
+      }));
+    }
   } catch {
     if (novelPreview.value === chapter) novelPreview.value = null;
     error.value = '无法预览正文，请重新处理该文档';
@@ -194,7 +203,7 @@ function revokePreviews() {
 }
 onBeforeUnmount(revokePreviews);
 const ignoredCount = ref(0);
-function setSelection(files: ImportSource[]) {
+function setSelection(files: Array<ImportSource>) {
   const accepted = files.filter((source) => {
     if (source.name.split('/').some((part) => part.startsWith('.'))) return false;
     if (source.name.includes('/')) return acceptsUploadFile(source.name, props.contentType);
@@ -217,6 +226,7 @@ async function choose(event: Event) {
   await process();
 }
 function panelDragOver(event: DragEvent) {
+  event.preventDefault();
   if (draggedIndex.value !== null || busy.value || readingDrop.value) return;
   if (event.dataTransfer?.types.includes('Files')) {
     dragging.value = true;
@@ -231,6 +241,32 @@ function panelDragLeave(event: DragEvent) {
   )
     dragging.value = false;
 }
+function rowIndexFromEvent(event: DragEvent): number | null {
+  const target = event.target instanceof Element ? event.target : null;
+  const row = target?.closest<HTMLElement>('[data-drag-index]');
+  if (!row) return null;
+  const value = Number(row.dataset.dragIndex);
+  return Number.isNaN(value) ? null : value;
+}
+function handleListDragStart(event: DragEvent, chapterId?: string) {
+  const index = rowIndexFromEvent(event);
+  if (index === null) return;
+  startDrag(event, index, chapterId);
+}
+function handleListDragOver(event: DragEvent, chapterId?: string) {
+  const index = rowIndexFromEvent(event);
+  if (index === null) return;
+  if (chapterId !== undefined) {
+    if (draggedChapterId.value === chapterId) dropIndex.value = index;
+  } else if (draggedIndex.value !== null) {
+    dropIndex.value = index;
+  }
+}
+function handleListDrop(event: DragEvent, chapter?: PreparedImportChapter) {
+  const index = rowIndexFromEvent(event);
+  if (index === null) return;
+  rowDrop(event, index, chapter);
+}
 function rowDrop(event: DragEvent, index: number, chapter?: PreparedImportChapter) {
   if (draggedIndex.value !== null) {
     event.stopPropagation();
@@ -238,6 +274,7 @@ function rowDrop(event: DragEvent, index: number, chapter?: PreparedImportChapte
   }
 }
 async function drop(event: DragEvent) {
+  event.preventDefault();
   dragging.value = false;
   if (draggedIndex.value !== null) {
     endDrag();
@@ -254,6 +291,19 @@ async function drop(event: DragEvent) {
     readingDrop.value = false;
   }
 }
+function handlePanelDrop(event: DragEvent) {
+  void drop(event);
+}
+onMounted(() => {
+  importPanel.value?.addEventListener('dragover', panelDragOver);
+  importPanel.value?.addEventListener('dragleave', panelDragLeave);
+  importPanel.value?.addEventListener('drop', handlePanelDrop);
+});
+onBeforeUnmount(() => {
+  importPanel.value?.removeEventListener('dragover', panelDragOver);
+  importPanel.value?.removeEventListener('dragleave', panelDragLeave);
+  importPanel.value?.removeEventListener('drop', handlePanelDrop);
+});
 async function process() {
   if (!selected.value.length) {
     error.value = '请选择文件';
@@ -303,7 +353,7 @@ function fileState(chapter: PreparedImportChapter, index: number) {
   const name = importer.filesFor(chapter)[index]?.name;
   return fileStates[`${chapter.clientId}:${name}`];
 }
-const replacementInput = ref<HTMLInputElement | null>(null);
+const replacementInput = useTemplateRef<HTMLInputElement>('replacementInput');
 const replacementTarget = ref<{ chapterId: string; index?: number } | null>(null);
 function chooseReplacement(chapter: PreparedImportChapter, index?: number) {
   replacementTarget.value = { chapterId: chapter.clientId, index };
@@ -351,7 +401,7 @@ function retryChapter(chapter: PreparedImportChapter) {
     await importer.retryUploadFile(chapter);
   });
 }
-const expandedChapters = ref<string[]>([]);
+const expandedChapters = ref<Array<string>>([]);
 function toggleChapterFiles(id: string) {
   expandedChapters.value = expandedChapters.value.includes(id)
     ? expandedChapters.value.filter((item) => item !== id)
@@ -411,16 +461,11 @@ watch(
 </script>
 
 <template>
-  <section
-    class="pa-4"
-    @dragover.prevent="panelDragOver"
-    @dragleave="panelDragLeave"
-    @drop.prevent="drop"
-  >
+  <section ref="importPanel" class="pa-4">
     <input
       ref="replacementInput"
       type="file"
-      :accept="accept"
+      :accept
       hidden
       aria-label="选择替换文件"
       @change="replaceSelected"
@@ -473,7 +518,7 @@ watch(
       <input
         ref="fileInput"
         type="file"
-        :accept="accept"
+        :accept
         :multiple="isManga || !targetChapter"
         hidden
         aria-label="选择章节文件"
@@ -598,11 +643,20 @@ watch(
               <p v-if="chapter.uploadError" class="text-error text-body-2 mb-3">
                 {{ chapter.uploadError }}
               </p>
-              <TransitionGroup name="upload-order" tag="div" class="upload-list">
+              <TransitionGroup
+                name="upload-order"
+                tag="div"
+                class="upload-list"
+                @dragstart="handleListDragStart($event, chapter.clientId)"
+                @dragend="endDrag"
+                @dragover.prevent="handleListDragOver($event, chapter.clientId)"
+                @drop.prevent="handleListDrop($event, chapter)"
+              >
                 <div
                   v-for="(file, offset) in visibleImages(chapter)"
                   :key="`${file.sourceName}:${file.hash}`"
                   class="upload-row"
+                  :data-drag-index="(pageFor(chapter) - 1) * 24 + offset"
                   :draggable="!busy && !locked"
                   :class="{
                     'upload-row--target':
@@ -614,15 +668,6 @@ watch(
                       draggedChapterId === chapter.clientId &&
                       draggedIndex === (pageFor(chapter) - 1) * 24 + offset,
                   }"
-                  @dragstart="
-                    startDrag($event, (pageFor(chapter) - 1) * 24 + offset, chapter.clientId)
-                  "
-                  @dragend="endDrag"
-                  @dragover.prevent="
-                    draggedChapterId === chapter.clientId &&
-                    (dropIndex = (pageFor(chapter) - 1) * 24 + offset)
-                  "
-                  @drop.prevent="rowDrop($event, (pageFor(chapter) - 1) * 24 + offset, chapter)"
                 >
                   <span
                     class="drag-handle"
@@ -635,22 +680,25 @@ watch(
                     (pageFor(chapter) - 1) * 24 + offset + 1
                   }}</span>
                   <button
+                    type="button"
                     class="thumbnail"
                     :disabled="!!file.error"
                     :aria-label="`预览 ${uploadFileName(file.sourceName)}`"
                     @click="openImage((pageFor(chapter) - 1) * 24 + offset, chapter.clientId)"
                   >
+                    <v-icon v-if="file.error" color="error">mdi-image-broken</v-icon>
                     <v-img
-                      v-if="!file.error"
+                      v-else
                       :src="imageUrl(file)"
                       :draggable="false"
                       width="44"
                       height="52"
                       cover
-                    /><v-icon v-else color="error">mdi-image-broken</v-icon>
+                    />
                   </button>
                   <div class="row-content">
                     <button
+                      type="button"
                       class="file-name text-body-2"
                       :title="file.sourceName"
                       :disabled="!!file.error"
@@ -761,11 +809,20 @@ watch(
             </v-expansion-panel-text>
           </v-expansion-panel>
         </v-expansion-panels>
-        <TransitionGroup v-else name="upload-order" tag="div">
+        <TransitionGroup
+          v-else
+          name="upload-order"
+          tag="div"
+          @dragstart="handleListDragStart($event)"
+          @dragend="endDrag"
+          @dragover.prevent="handleListDragOver($event)"
+          @drop.prevent="handleListDrop($event)"
+        >
           <div
             v-for="(chapter, index) in chapters"
             :key="chapter.clientId"
             class="novel-upload-row"
+            :data-drag-index="index"
             :draggable="!busy && !locked"
             :class="{
               'upload-row--target': dropIndex === index,
@@ -775,10 +832,6 @@ watch(
                 chapterStatus(chapter).state === 'Failed',
               'upload-row--moving': draggedIndex === index,
             }"
-            @dragstart="startDrag($event, index)"
-            @dragend="endDrag"
-            @dragover.prevent="draggedIndex !== null && (dropIndex = index)"
-            @drop.prevent="rowDrop($event, index)"
           >
             <div class="d-flex align-center ga-2 flex-wrap">
               <span class="drag-handle" title="拖动调整章节顺序"><v-icon>mdi-drag</v-icon></span>
@@ -1096,9 +1149,9 @@ watch(
         /></v-card-title>
         <v-divider />
         <v-card-text class="novel-preview">
-          <template v-for="(item, index) in novelContent" :key="index">
-            <p v-if="item.type === 'text'">{{ item.content }}</p>
-            <img v-else :src="novelImage(item.url)" alt="章节插图" />
+          <template v-for="entry in novelContent" :key="entry.key">
+            <p v-if="entry.block.type === 'text'">{{ entry.block.content }}</p>
+            <img v-else :src="novelImage(entry.block.url)" alt="章节插图" />
           </template>
         </v-card-text>
       </v-card>

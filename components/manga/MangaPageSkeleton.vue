@@ -56,9 +56,6 @@ import { publicAssets } from '~/utils/assets';
     animation: none;
   }
 }
-</style>
-
-<style scoped>
 .skeleton-loading-text {
   position: absolute;
   top: calc(50% + 36px);

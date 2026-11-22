@@ -1,14 +1,14 @@
 <template>
-  <v-snackbar v-model="isVisible" :color="color" :timeout="timeout" :location="location">
+  <v-snackbar v-model="isVisible" :color :timeout :location>
     <div class="d-flex align-center w-100">
-      <v-icon v-if="icon" :icon="icon" class="me-2"></v-icon>
+      <v-icon v-if="icon" :icon class="me-2" />
       <div>
         {{ message }}
       </div>
     </div>
 
     <template #actions>
-      <v-btn icon="mdi-close" variant="text" @click="isVisible = false"></v-btn>
+      <v-btn icon="mdi-close" variant="text" @click="isVisible = false" />
     </template>
   </v-snackbar>
 </template>
@@ -17,6 +17,8 @@
 import { storeToRefs } from 'pinia';
 
 import { useTipStore } from '#imports';
+
+defineOptions({ name: 'GlobalTip' });
 
 // 从 store 中获取状态
 const tipStore = useTipStore();

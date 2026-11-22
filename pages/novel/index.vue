@@ -4,6 +4,11 @@
 
 <script setup lang="ts">
 import { siteMeta } from '~/utils/siteMeta';
+
+defineOptions({
+  name: 'NovelListPage',
+});
+
 const { isMobile } = useDevice();
 
 useHead({
@@ -27,5 +32,3 @@ useSeoMeta({
   twitterDescription: siteMeta.description,
 });
 </script>
-
-<style scoped></style>

@@ -9,16 +9,16 @@
       'manga-reader-layout': route.meta.readerTheme === 'manga',
     }"
   >
-    <AppDrawer></AppDrawer>
+    <AppDrawer />
     <Transition name="fade">
-      <BaseNav v-if="!$route.meta.baseNav && isNavbarVisible"></BaseNav>
+      <BaseNav v-if="!$route.meta.baseNav && isNavbarVisible" />
     </Transition>
     <v-main>
-      <slot></slot>
+      <slot />
     </v-main>
     <BackToTop v-if="!route.meta.baseNav && !route.meta.readerTheme" />
     <!-- 全局组件 -->
-    <Tip></Tip>
+    <Tip />
     <ConfirmDialog
       v-model="dialogState.isVisible"
       :title="dialogState.title"
@@ -28,13 +28,16 @@
       @confirm="handleGlobalConfirm"
     />
     <!-- 在阅读器中不显示页脚 -->
-    <DesktopFooter v-if="!$route.meta.hideFooter"></DesktopFooter>
+    <DesktopFooter v-if="!$route.meta.hideFooter" />
   </v-app>
 </template>
 
 <script setup lang="ts">
+defineSlots<{ default(): unknown }>();
+defineOptions({ name: 'DefaultLayout' });
+
 const { isMobile } = useDevice();
-const { dialogState } = useConfirm();
+const { dialogState, handleGlobalConfirm } = useConfirm();
 // 控制导航抽屉的显示/隐藏状态
 const drawer = ref(false);
 const toggleDrawer = () => {

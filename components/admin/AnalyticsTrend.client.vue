@@ -3,7 +3,8 @@ import type { AnalyticsDay } from '#shared/dto/admin/analytics';
 
 import AnalyticsMetricChart from './AnalyticsMetricChart.client.vue';
 
-const props = defineProps<{ days: AnalyticsDay[]; showStay?: boolean }>();
+const props = defineProps<{ days: Array<AnalyticsDay>; showStay?: boolean }>();
+defineOptions({ name: 'AnalyticsTrend' });
 const countMetrics = [
   { title: '详情访问次数', value: 'detailViews', color: '#5268be' },
   { title: '章节阅读次数', value: 'chapterViews', color: '#30a69a' },
@@ -21,7 +22,7 @@ const metrics = computed(() => (props.showStay ? [...countMetrics, stayMetric] :
   <div class="trend-grid">
     <section v-for="metric in metrics" :key="metric.value" class="trend-panel">
       <h3 class="text-subtitle-2">{{ metric.title }}</h3>
-      <AnalyticsMetricChart :days="days" :metric="metric" />
+      <AnalyticsMetricChart :days :metric />
     </section>
   </div>
 </template>

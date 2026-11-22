@@ -4,8 +4,7 @@ import { ChapterStatusPatchReq } from '~/shared/dto/admin/chapter';
 
 export default defineWrappedResponseHandler(async (event) => {
   const id = getId(event);
-  const body = await readBody(event);
-  const data = ChapterStatusPatchReq.parse(body);
+  const data = ChapterStatusPatchReq.parse(await readBody(event));
 
   await updateStatus(id, data.status);
 });

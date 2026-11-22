@@ -9,21 +9,15 @@
         variant="text"
         prepend-icon="mdi-pencil"
         v-bind="activatorProps"
-      >
-      </v-btn>
+      />
     </template>
 
     <v-card prepend-icon="mdi-pencil" title="编辑作品" class="pa-4">
       <template #append>
-        <v-btn icon="mdi-close" elevation="0" @click="dialog = false"></v-btn>
+        <v-btn icon="mdi-close" elevation="0" @click="dialog = false" />
       </template>
       <v-form ref="form">
-        <v-text-field
-          v-model="formData.title"
-          label="章节标题"
-          required
-          :rules="titleRules"
-        ></v-text-field>
+        <v-text-field v-model="formData.title" label="章节标题" required :rules="titleRules" />
         <v-number-input
           v-model="formData.priority"
           :rules="priorityRules"
@@ -31,12 +25,12 @@
           :precision="1"
           :step="0.1"
           label="顺序"
-        ></v-number-input>
+        />
 
         <v-card-actions>
-          <v-spacer></v-spacer>
-          <v-btn text="关闭" variant="plain" @click="dialog = false"></v-btn>
-          <v-btn color="primary" text="保存" variant="tonal" @click="handleSubmit()"></v-btn>
+          <v-spacer />
+          <v-btn text="关闭" variant="plain" @click="dialog = false" />
+          <v-btn color="primary" text="保存" variant="tonal" @click="handleSubmit()" />
         </v-card-actions>
       </v-form>
     </v-card>
@@ -44,7 +38,7 @@
 </template>
 
 <script lang="ts" setup>
-import { VForm } from 'vuetify/components';
+import type { VForm } from 'vuetify/components';
 
 const props = defineProps<{
   id: number;
@@ -54,7 +48,7 @@ const props = defineProps<{
 }>();
 
 const dialog = ref(false);
-const form = ref<VForm | null>(null);
+const form = useTemplateRef<VForm>('form');
 const formData = ref({
   title: props.title ?? '',
   priority: props.priority ? props.priority / 10 : 0,
@@ -66,7 +60,7 @@ const titleRules = [
 ];
 const priorityRules = [
   (v: number) => !!v || '顺序不能为空',
-  (v: number) => v != 0 || '顺序不能为0',
+  (v: number) => v !== 0 || '顺序不能为0',
 ];
 
 async function updateChapter(id: number, priority: number, title: string) {
@@ -102,5 +96,3 @@ async function handleSubmit() {
   }
 }
 </script>
-
-<style scoped></style>

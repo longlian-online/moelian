@@ -13,7 +13,7 @@
                       :rules="usernameRules"
                       label="用户名"
                       required
-                    ></v-text-field>
+                    />
                   </v-col>
                   <v-col cols="12" sm="12">
                     <v-select
@@ -23,14 +23,14 @@
                       item-value="value"
                       label="类型"
                       required
-                    ></v-select>
+                    />
                   </v-col>
                 </v-row>
               </v-card-text>
 
               <v-card-actions>
-                <v-spacer></v-spacer>
-                <v-btn text="关闭" variant="plain" @click="isDialogOpen = false"></v-btn>
+                <v-spacer />
+                <v-btn text="关闭" variant="plain" @click="isDialogOpen = false" />
                 <v-btn
                   color="primary"
                   text="注册"
@@ -38,11 +38,7 @@
                   :disabled="postPending"
                   @click="handleCreateUser()"
                 >
-                  <v-progress-circular
-                    v-if="postPending"
-                    indeterminate
-                    size="24"
-                  ></v-progress-circular>
+                  <v-progress-circular v-if="postPending" indeterminate size="24" />
                   注册
                 </v-btn>
               </v-card-actions>
@@ -61,8 +57,7 @@
               hide-details
               clearable
               prepend-inner-icon="mdi-magnify"
-            >
-            </v-text-field>
+            />
           </v-col>
 
           <v-col cols="2">
@@ -78,7 +73,7 @@
                 (val: string | number | null) =>
                   (searchForm.id = val !== null && val !== '' ? Number(val) : undefined)
               "
-            ></v-text-field>
+            />
           </v-col>
 
           <v-col cols="2">
@@ -99,7 +94,7 @@
               density="compact"
               hide-details
               clearable
-            ></v-select>
+            />
           </v-col>
 
           <v-col cols="2">
@@ -120,7 +115,7 @@
               density="compact"
               hide-details
               clearable
-            ></v-select>
+            />
           </v-col>
 
           <v-col cols="2" class="px-4">
@@ -146,12 +141,12 @@
         <v-data-table
           :items="listData"
           :items-per-page="searchForm.limit"
-          :headers="headers"
+          :headers
           :loading="isPending"
           loading-text="加载中...请稍等"
         >
           <template #[`item.avatar`]="{ item }">
-            <v-avatar :image="item.avatar" size="40"></v-avatar>
+            <v-avatar :image="item.avatar" size="40" />
           </template>
 
           <template #[`item.role`]="{ item }">
@@ -185,8 +180,7 @@
                 color="primary"
                 text="重置"
                 @click="showResetPasswordConfirm(item.id, item.username)"
-              >
-              </v-btn>
+              />
 
               <v-btn
                 :prepend-icon="item.status === 'Enable' ? 'mdi-account-off' : 'mdi-account-check'"
@@ -196,7 +190,7 @@
                 :text="item.status === 'Enable' ? '禁用' : '启用'"
                 :color="item.status === 'Enable' ? '' : 'success'"
                 @click="showUpdateStatusConfirm(item.id, item.status)"
-              ></v-btn>
+              />
 
               <v-btn
                 prepend-icon="mdi-delete"
@@ -206,14 +200,13 @@
                 variant="text"
                 color="red"
                 @click="showDeleteConfirm(item.id)"
-              >
-              </v-btn>
+              />
             </div>
           </template>
 
           <template #bottom>
             <div class="text-center pt-2">
-              <v-pagination v-model="searchForm.page" :length="pageCount"></v-pagination>
+              <v-pagination v-model="searchForm.page" :length="pageCount" />
             </div>
           </template>
         </v-data-table>
@@ -271,9 +264,15 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs';
+import type { VForm } from 'vuetify/components';
 
 import { useNuxtApp } from '#app';
 import { showConfirm } from '~/composables/useConfirm';
+
+defineOptions({
+  name: 'AdminUserPage',
+});
+
 definePageMeta({
   layout: 'admin',
 });
@@ -378,7 +377,8 @@ async function handleCreateUser() {
 }
 
 async function handleDeleteUser() {
-  const { deleteRes, deleteError } = await userStore.deleteUser(userIdToDelete.value!);
+  if (userIdToDelete.value === null) return;
+  const { deleteRes, deleteError } = await userStore.deleteUser(userIdToDelete.value);
   if (!deleteError.value && deleteRes.value?.code === 0) {
     $tip('用户删除成功！', { color: 'success', icon: 'mdi-check-circle' });
     userStore.refreshList();
@@ -386,8 +386,9 @@ async function handleDeleteUser() {
 }
 
 async function handleUpdateUserStatus() {
+  if (userStatusId.value === null) return;
   const { updateRes, updateError } = await userStore.updateUserStatus(
-    userStatusId.value!,
+    userStatusId.value,
     userStatus.value,
   );
   if (!updateError.value && updateRes.value?.code === 0) {
@@ -397,7 +398,8 @@ async function handleUpdateUserStatus() {
 }
 
 async function handleResetPassword() {
-  const { resetRes, resetError } = await userStore.resetPassword(userResetId.value!);
+  if (userResetId.value === null) return;
+  const { resetRes, resetError } = await userStore.resetPassword(userResetId.value);
   if (!resetError.value && resetRes.value?.code === 0 && resetRes.value.data?.newPassword) {
     resetInfo.value = {
       username: userResetName.value, // 来自点击按钮时保存的值
@@ -440,7 +442,7 @@ function showUpdateStatusConfirm(id: number, currentStatus: string) {
 
   showConfirm({
     title: '确认更改',
-    message: message,
+    message,
     icon: 'mdi-alert-circle',
     confirmText: '确认',
     onConfirm: handleUpdateUserStatus, // 传入回调函数
@@ -460,17 +462,14 @@ function showResetPasswordConfirm(id: number, username: string) {
   });
 }
 
-type VForm = {
-  validate: () => Promise<{ valid: boolean }>;
-  reset: () => void;
-};
-const form = ref<VForm | null>(null);
+const form = useTemplateRef<VForm>('form');
 const isFormValid = ref(false);
+const USERNAME_PATTERN = /^[a-z_]+$/i;
 //用户处理验证
 const usernameRules = [
   (value: string) => {
     if (!value) return '用户名不能为空。'; // 检查是否为空
-    if (/^[a-zA-Z_]+$/.test(value)) return true; // 检查是否符合规则
+    if (USERNAME_PATTERN.test(value)) return true; // 检查是否符合规则
     return '用户名只能包含英文字母和下划线 (_)。'; // 不符合规则的错误信息
   },
 ];
@@ -479,5 +478,3 @@ useHead({
   title: '用户管理',
 });
 </script>
-
-<style scoped></style>

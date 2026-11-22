@@ -2,6 +2,8 @@
 import { useSiteStayAnalytics } from '~/composables/useAnalytics';
 import { siteMeta } from '~/utils/siteMeta';
 
+const TRAILING_SLASH_REGEX = /\/$/;
+
 useSiteStayAnalytics();
 const route = useRoute();
 const requestUrl = useRequestURL();
@@ -24,7 +26,7 @@ if (umamiWebsiteId) {
 
 const siteOrigin = computed(() => {
   const configuredUrl = config.public.siteUrl?.trim();
-  return (configuredUrl || requestUrl.origin).replace(/\/$/, '');
+  return (configuredUrl || requestUrl.origin).replace(TRAILING_SLASH_REGEX, '');
 });
 
 const canonicalUrl = computed(() => `${siteOrigin.value}${route.path === '/' ? '/' : route.path}`);
@@ -66,22 +68,21 @@ useSeoMeta({
 
 <template>
   <NuxtLayout>
-    <NuxtPage></NuxtPage>
+    <NuxtPage />
   </NuxtLayout>
 </template>
 
-<style>
-/* 移除 scoped */
-/* 这里的选择器要精准打击到文本容器和所有内部元素 */
-.custom-tooltip-box,
-.custom-tooltip-box > *,
-.v-overlay__content:has(.custom-tooltip-box),
-.v-tooltip > .v-overlay__content {
+<style scoped>
+/* 这里的选择器需要作用到 Teleport 至 overlay 的全局 tooltip 容器 */
+:global(.custom-tooltip-box),
+:global(.custom-tooltip-box > *),
+:global(.v-overlay__content:has(.custom-tooltip-box)),
+:global(.v-tooltip > .v-overlay__content) {
   max-width: 400px !important;
   width: auto !important;
 }
 
-.custom-tooltip-box {
+:global(.custom-tooltip-box) {
   white-space: normal !important;
   word-break: break-word !important;
   word-wrap: break-word !important;

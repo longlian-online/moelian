@@ -1,7 +1,7 @@
 import { context, isSpanContextValid, trace } from '@opentelemetry/api';
 import { OpenTelemetryTransportV3 } from '@opentelemetry/winston-transport';
 import { useEvent } from 'nitropack/runtime';
-import { createLogger, transports, format } from 'winston';
+import { createLogger, format, transports } from 'winston';
 
 import { requestLogFields, sanitizeLogValue } from './log-fields';
 

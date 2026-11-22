@@ -1,15 +1,15 @@
 import dayjs from 'dayjs';
 
 import type { PageRequestSchema } from '#shared/dto';
-import type { Prisma, Tag, Resource } from '_db';
+import type { Prisma, Resource, Tag } from '_db';
 import { Status } from '_db';
 import { pagination, useDB } from '~/server/utils/db';
 
-export type ListForAdminInput = {
+export interface ListForAdminInput {
   equals: Partial<Pick<Tag, 'id'>>;
   like: Partial<Pick<Tag, 'content'>>;
   pagination: PageRequestSchema;
-};
+}
 export type CreateTagInput = Pick<Tag, 'content'> & {
   cover_id?: number | null;
 };
@@ -120,7 +120,7 @@ export const getById = async (id: Tag['id']) => {
 };
 
 export const deleteTagWithResource = async (id: Tag['id'], coverId: Resource['id'] | null) => {
-  const sql: Prisma.PrismaPromise<unknown>[] = [
+  const sql: Array<Prisma.PrismaPromise<unknown>> = [
     useDB().tag.update({
       where: { id },
       data: { deleted_at: dayjs().toDate() },
@@ -164,7 +164,7 @@ export const countTagBindWork = async (id: Tag['id']) => {
 /**
  * 校验标签
  */
-export const countValidTagsByIds = async (ids: number[]) => {
+export const countValidTagsByIds = async (ids: Array<number>) => {
   if (ids.length === 0) return 0;
   return useDB().tag.count({
     where: {
@@ -178,7 +178,7 @@ export const countValidTagsByIds = async (ids: number[]) => {
  */
 export const batchBindWorksToTag = async (
   tagId: Tag['id'],
-  workIds: number[],
+  workIds: Array<number>,
   tx: Prisma.TransactionClient = useDB(),
 ) => {
   if (workIds.length === 0) return { count: 0 };
@@ -191,7 +191,7 @@ export const batchBindWorksToTag = async (
 /** 批量解除标签与作品的关联；不存在的关联会被忽略 */
 export const batchUnbindWorksFromTag = async (
   tagId: Tag['id'],
-  workIds: number[],
+  workIds: Array<number>,
   tx: Prisma.TransactionClient = useDB(),
 ) => {
   if (workIds.length === 0) return { count: 0 };

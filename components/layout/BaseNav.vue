@@ -93,7 +93,7 @@ const handleClearSearch = () => {
           aria-label="打开菜单"
           @click="toggleDrawer"
         />
-        <NavBrand :compact="compact" />
+        <NavBrand :compact />
         <nav v-if="!compact" class="journal-tabs" aria-label="主导航">
           <NuxtLink
             v-for="link in links"
@@ -119,6 +119,7 @@ const handleClearSearch = () => {
           v-if="!compact"
           class="journal-search"
           role="search"
+          aria-label="站内搜索"
           @submit.prevent="handleSearchSubmit"
         >
           <v-text-field
@@ -145,8 +146,8 @@ const handleClearSearch = () => {
         :id="searchId"
         class="journal-search journal-mobile-search"
         role="search"
+        aria-label="移动端站内搜索"
         @submit.prevent="handleSearchSubmit"
-        @keydown.esc="searchOpen = false"
       >
         <v-text-field
           ref="searchField"
@@ -160,6 +161,7 @@ const handleClearSearch = () => {
           single-line
           clearable
           @click:clear="handleClearSearch"
+          @keydown.esc="searchOpen = false"
         >
           <template #append-inner
             ><v-btn
@@ -169,6 +171,7 @@ const handleClearSearch = () => {
               size="small"
               aria-label="搜索"
               @click.stop
+              @keydown.esc="searchOpen = false"
           /></template>
         </v-text-field>
         <v-btn
@@ -178,6 +181,7 @@ const handleClearSearch = () => {
           size="small"
           aria-label="关闭搜索"
           @click="searchOpen = false"
+          @keydown.esc="searchOpen = false"
         />
       </form>
     </div>

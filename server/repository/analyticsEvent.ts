@@ -1,6 +1,6 @@
 import { Status } from '_db';
 
-export type AnalyticsEventInsert = {
+export interface AnalyticsEventInsert {
   eventId: string;
   eventType: string;
   workId: number | null;
@@ -8,7 +8,7 @@ export type AnalyticsEventInsert = {
   readingAttemptId: string | null;
   readingSessionId: string | null;
   properties: Record<string, string | number | boolean>;
-};
+}
 
 export async function insertAnalyticsEvent(event: AnalyticsEventInsert, receivedAt: Date) {
   await useDB().analyticsEvent.create({

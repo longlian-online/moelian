@@ -25,9 +25,7 @@ export default defineWrappedResponseHandler(async (event): Promise<WorkListRes> 
   return {
     total,
     list: await map(list, async (item) => {
-      const tags = item.workTags
-        .map((workTag) => workTag.tag?.content)
-        .filter((content) => content !== undefined);
+      const tags = item.workTags.map((workTag) => workTag.tag.content);
       return {
         id: item.id,
         title: item.title,
@@ -39,7 +37,7 @@ export default defineWrappedResponseHandler(async (event): Promise<WorkListRes> 
         lastNo: item.lastNo,
         description: item.description,
         chapterUpdatedAt: item.chapterUpdatedAt,
-        tags: tags,
+        tags,
         type: item.content_type,
       };
     }),

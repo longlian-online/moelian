@@ -37,8 +37,10 @@ const chapters = [
 afterEach(() => vi.unstubAllGlobals());
 
 function mockDatabase() {
-  const findFirst = vi.fn(
-    async ({ where }: { where: Prisma.ChapterWhereInput }) =>
+  const findFirst = vi.fn<
+    (args: { where: Prisma.ChapterWhereInput }) => Promise<(typeof chapters)[number] | null>
+  >(
+    async ({ where }) =>
       chapters
         .filter(
           (c) =>
@@ -46,7 +48,7 @@ function mockDatabase() {
             (!where.status || c.status === where.status) &&
             (where.deleted_at === undefined || c.deleted_at === null),
         )
-        .sort((a, b) => b.id - a.id)[0] ?? null,
+        .toSorted((a, b) => b.id - a.id)[0] ?? null,
   );
   vi.stubGlobal('useDB', () => ({ chapter: { findFirst } }));
   return findFirst;

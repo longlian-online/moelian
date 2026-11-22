@@ -10,11 +10,11 @@ export const CreateUserReq = z.object({
   role: z.enum(Role),
 });
 
-export type CreateUserRes = {
+export interface CreateUserRes {
   username: string;
   nickname: string;
   password: string;
-};
+}
 
 export const UserAdminListReq = z.strictObject({
   nickname: z.string().optional(),
@@ -30,14 +30,14 @@ export type UserAdminListItem = Omit<
   User,
   'updated_at' | 'deleted_at' | 'password' | 'avatar_id'
 > & { avatar: string };
-export type UserAdminListRes = {
-  list: UserAdminListItem[];
+export interface UserAdminListRes {
+  list: Array<UserAdminListItem>;
   total: number;
-};
+}
 
-export type ResetPasswordRes = {
+export interface ResetPasswordRes {
   newPassword: string;
-};
+}
 
 export const UpdateUserStatusReq = z.object({
   status: z.enum(Status),

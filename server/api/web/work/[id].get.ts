@@ -9,9 +9,7 @@ export default defineWrappedResponseHandler(async (event): Promise<WorkDetailRes
   const { work, lastChapter, chapters } = await detailForWeb(id);
 
   const baseUrl = useRuntimeConfig(event).storage.cos.url;
-  const tags = work.workTags
-    .map((workTag) => workTag.tag?.content)
-    .filter((content) => content !== undefined);
+  const tags = work.workTags.map((workTag) => workTag.tag.content);
   return {
     author: work.author,
     group: work.group,
@@ -29,6 +27,6 @@ export default defineWrappedResponseHandler(async (event): Promise<WorkDetailRes
     lengthType: work.length_type,
     serialType: work.serial_status,
     title: work.title,
-    tags: tags,
+    tags,
   };
 });

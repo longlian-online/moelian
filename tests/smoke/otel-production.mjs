@@ -5,15 +5,18 @@ import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 
 // 在 pnpm build 后运行，所有测试请求均在访问数据库前返回。
+const hasMetricBytes = (buffer, name) => buffer.includes(Buffer.from(name));
 const exported = [];
 const inherited = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => !key.startsWith('OTEL_')),
 );
-const collector = createServer(async (req, res) => {
-  const chunks = [];
-  for await (const chunk of req) chunks.push(Buffer.from(chunk));
-  exported.push({ path: req.url, body: Buffer.concat(chunks) });
-  res.writeHead(200, { 'content-type': 'application/x-protobuf' }).end();
+const collector = createServer((req, res) => {
+  void (async () => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    exported.push({ path: req.url, body: Buffer.concat(chunks) });
+    res.writeHead(200, { 'content-type': 'application/x-protobuf' }).end();
+  })();
 });
 collector.listen(0, '127.0.0.1');
 await once(collector, 'listening');
@@ -27,7 +30,7 @@ try {
     { preload: true, logs: 'none', telemetry: 'none' },
   ]) {
     const { preload } = settings;
-    const tracesEnabled = (settings.traces || settings.telemetry) === 'otlp';
+    const tracesEnabled = (settings.traces ?? settings.telemetry) === 'otlp';
     const start = exported.length;
     const socket = createServer();
     socket.listen(0, '127.0.0.1');
@@ -53,7 +56,7 @@ try {
           DATABASE_URL: 'postgresql://smoke:smoke@127.0.0.1:1/smoke',
           OTEL_SDK_DISABLED: 'false',
           OTEL_LOGS_EXPORTER: settings.logs,
-          OTEL_TRACES_EXPORTER: settings.traces || settings.telemetry,
+          OTEL_TRACES_EXPORTER: settings.traces ?? settings.telemetry,
           OTEL_METRICS_EXPORTER: settings.telemetry,
           OTEL_TRACES_SAMPLER: 'always_on',
           OTEL_METRIC_EXPORT_INTERVAL: '1000',
@@ -181,7 +184,7 @@ try {
           'moelian.http.server.requests',
           'process.memory.usage',
         ]) {
-          assert.ok(metrics.includes(Buffer.from(name)), `缺少指标：${name}`);
+          assert.ok(hasMetricBytes(metrics, name), `缺少指标：${name}`);
         }
       } else {
         assert.ok(traceIds.every((id) => id === null));
@@ -195,7 +198,7 @@ try {
       assert.ok(!stdout.includes('smoke-private'));
       assert.ok(!recent.some((entry) => entry.body.includes(Buffer.from('smoke-private'))));
       console.log(
-        `生产构建遥测验证通过（预加载：${preload}，日志：${settings.logs}，链路：${settings.traces || settings.telemetry}，指标：${settings.telemetry}）`,
+        `生产构建遥测验证通过（预加载：${preload}，日志：${settings.logs}，链路：${settings.traces ?? settings.telemetry}，指标：${settings.telemetry}）`,
       );
     } finally {
       child.kill();

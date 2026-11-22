@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { resolveComponent } from 'vue';
+
 import { publicAssets } from '~/utils/assets';
+
 const props = defineProps<{
   title: string;
   author?: string | null;
@@ -28,7 +31,9 @@ onMounted(() => {
     }
   }
 });
-const characters = computed(() => Array.from(props.title));
+const characters = computed(() =>
+  Array.from(props.title, (char, index) => ({ key: `${index}:${char}`, char })),
+);
 const surface = useTemplateRef<HTMLElement>('surface');
 let motion: Animation | undefined;
 const setFloating = (floating: boolean) => {
@@ -124,9 +129,7 @@ onBeforeUnmount(() => motion?.cancel());
           </span>
           <span class="bookmark-title-area">
             <span class="bookmark-title"
-              ><span v-for="(character, index) in characters" :key="index">{{
-                character
-              }}</span></span
+              ><span v-for="entry in characters" :key="entry.key">{{ entry.char }}</span></span
             >
           </span>
           <span class="bookmark-author">{{ props.author || '未知作者' }}</span>

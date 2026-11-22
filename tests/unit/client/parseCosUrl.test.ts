@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   getBaseFilenameFromCosUrl,
@@ -9,6 +9,7 @@ import {
 // 模拟一个基础 URL 路径，以便测试集中于文件名和签名部分
 const BASE_URL = 'https://loc-1308050490.cos.ap-guangzhou.myqcloud.com/path/';
 const SIGNATURE = '?q-sign-algorithm=sha1&...'; // 模拟签名部分
+const createUrl = (filename: string) => `${BASE_URL}${filename}${SIGNATURE}`;
 
 // --- 辅助函数测试 ---
 
@@ -68,8 +69,6 @@ describe('parseFilenameIndexes', () => {
 // --- 主要排序函数测试 ---
 
 describe('sortUrlArrayByFilenameNaturalOrder', () => {
-  const createUrl = (filename: string) => `${BASE_URL}${filename}${SIGNATURE}`;
-
   it('应该对混合格式的文件名进行正确的自然排序', () => {
     const unsortedUrls = [
       createUrl('1.jpg'),

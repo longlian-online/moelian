@@ -8,15 +8,15 @@
       :chapter-title="currentChapter.title"
       :work-id="chapterData?.work?.id"
       :restoring-progress="isRestoringProgress"
-      :loaded-content="loadedContent"
+      :loaded-content
       :loading="isLoading"
-      :load-failed="loadFailed"
-      :chapters="chapters"
-      :is-first-chapter="isFirstChapter"
-      :is-last-chapter="isLastChapter"
-      :prev-chapter="prevChapter"
-      :next-chapter="nextChapter"
-      :navigate-to-chapter="navigateToChapter"
+      :load-failed
+      :chapters
+      :is-first-chapter
+      :is-last-chapter
+      :prev-chapter
+      :next-chapter
+      :navigate-to-chapter
       @reading-scroll="handleNovelScroll"
       @open-theme-setting="isChangeTheme = true"
       @share-work="openWorkShare"
@@ -27,17 +27,17 @@
     <DesktopNovelReader
       v-else
       v-model:selected-chapter-id="selectedChapterId"
-      :loaded-content="loadedContent"
+      :loaded-content
       :loading="isLoading"
-      :load-failed="loadFailed"
-      :chapters="chapters"
-      :is-first-chapter="isFirstChapter"
-      :is-last-chapter="isLastChapter"
-      :prev-chapter="prevChapter"
-      :next-chapter="nextChapter"
-      :current-chapter="currentChapter"
+      :load-failed
+      :chapters
+      :is-first-chapter
+      :is-last-chapter
+      :prev-chapter
+      :next-chapter
+      :current-chapter
       :breadcrumb-items="items"
-      :navigate-to-chapter="navigateToChapter"
+      :navigate-to-chapter
       @retry="retryContent"
       @open-theme-setting="isChangeTheme = true"
       @share-selection="openSharePoster"
@@ -72,16 +72,22 @@
 <script setup lang="ts">
 import mammoth from 'mammoth';
 
+import { navigateTo } from '#imports';
 import {
   trackNovelQuoteShare,
   trackWorkShare,
   useChapterAnalytics,
 } from '~/composables/useAnalytics';
-import type { WorkContentRes, WorkDetailRes, WorkDetailChapterItem } from '~/shared/dto/web/work';
+import type { WorkContentRes, WorkDetailChapterItem, WorkDetailRes } from '~/shared/dto/web/work';
 import type { ApiResponse } from '~/shared/types/api';
 import { formatChapterTitle } from '~/utils/chapterSeo';
-import { createNovelShareData, type NovelShareData } from '~/utils/novelShare';
+import { createNovelShareData } from '~/utils/novelShare';
+import type { NovelShareData } from '~/utils/novelShare';
 import { getWorkDetailStatus } from '~/utils/workDetailStatus';
+
+defineOptions({
+  name: 'NovelChapterReaderPage',
+});
 
 definePageMeta({
   key: (route) => route.path,
@@ -94,14 +100,14 @@ const route = useRoute();
 const chapterId = computed(() => Number(route.params.id));
 const docxUrl = ref('');
 const urlMap = ref<Record<string, string> | null>(null);
-const rawChapters = ref<WorkDetailChapterItem[]>([]);
+const rawChapters = ref<Array<WorkDetailChapterItem>>([]);
 const loadedContent = ref<
-  {
+  Array<{
     content: string;
     isCenter: boolean;
     type?: 'text' | 'img';
     label?: string;
-  }[]
+  }>
 >([]);
 const isLoading = ref(true);
 const loadFailed = ref(false);
@@ -136,9 +142,10 @@ async function openWorkShare() {
 }
 
 const shareData = ref<NovelShareData | null>(null);
-const quoteShareCardRef = ref<InstanceType<
-  typeof import('~/components/novel/NovelQuoteShareCard.vue').default
-> | null>(null);
+const quoteShareCardRef =
+  useTemplateRef<InstanceType<typeof import('~/components/novel/NovelQuoteShareCard.vue').default>>(
+    'quoteShareCardRef',
+  );
 const { getProgress, saveNovelProgress } = useReadingProgress();
 const savedProgress = getProgress('novel', chapterId.value);
 const initialNovelPosition =
@@ -178,22 +185,21 @@ async function parseDocx(url: string) {
 
     loadedContent.value = processMammothOutput(result.value);
     if (!loadedContent.value.length) throw new Error('正文内容为空');
-  } catch (err) {
+  } catch {
     loadFailed.value = true;
-    console.error('❌ DOCX 解析失败:', err);
   } finally {
     isLoading.value = false;
   }
 }
 
 // 解析新的 urlMap 格式
-async function parseUrlMap(urlMap: Record<string, string>) {
+async function parseUrlMap(map: Record<string, string>) {
   isLoading.value = true;
   loadFailed.value = false;
   loadedContent.value = [];
 
   try {
-    const indexUrl = urlMap.index;
+    const indexUrl = map.index;
     if (!indexUrl) throw new Error('未找到 index.json 地址');
 
     const response = await fetch(indexUrl);
@@ -213,7 +219,7 @@ async function parseUrlMap(urlMap: Record<string, string>) {
         let realUrl = '';
         if (item.url) {
           // 1. 尝试作为 key 从 urlMap 获取 (例如 "placeholder_1")
-          realUrl = urlMap[item.url] || '';
+          realUrl = map[item.url] || '';
 
           // 2. 如果没找到，且 item.url 本身就是 http 开头的，则直接使用
           if (!realUrl && item.url.startsWith('http')) {
@@ -227,7 +233,7 @@ async function parseUrlMap(urlMap: Record<string, string>) {
           content: realUrl,
           isCenter: true,
           type: 'img' as const,
-          label: label,
+          label,
         };
       }
       return {
@@ -237,17 +243,18 @@ async function parseUrlMap(urlMap: Record<string, string>) {
       };
     });
     if (!loadedContent.value.length) throw new Error('正文内容为空');
-  } catch (err) {
+  } catch {
     loadFailed.value = true;
-    console.error('❌ urlMap 解析失败:', err);
   } finally {
     isLoading.value = false;
   }
 }
 
+const MARKDOWN_LIST_PREFIX_RE = /^[#*-]\s*/;
+
 function processMammothOutput(markdown: string) {
   const CENTER_TAG = '[CENTER]';
-  const result: { content: string; isCenter: boolean }[] = [];
+  const result: Array<{ content: string; isCenter: boolean }> = [];
 
   for (const line of markdown.split('\n')) {
     if (!line.trim()) continue;
@@ -263,7 +270,7 @@ function processMammothOutput(markdown: string) {
     content = content
       .replace(/(\*\*|__|\*|_)/g, '')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/^[#*-]\s*/, '')
+      .replace(MARKDOWN_LIST_PREFIX_RE, '')
       .replace(/\\./g, '.')
       .replace(/\s+/g, ' ')
       .trim();
@@ -406,7 +413,7 @@ const getNovelTopInset = () => {
 const measureNovelPosition = () => {
   const maxScroll = getMaxScroll();
   const percentage = maxScroll > 0 ? getScrollY() / maxScroll : 0;
-  const blocks = Array.from(document.querySelectorAll<HTMLElement>('[data-reading-block]'));
+  const blocks = [...document.querySelectorAll<HTMLElement>('[data-reading-block]')];
   const anchor =
     blocks.find((element) => element.getBoundingClientRect().bottom > getNovelTopInset()) ??
     blocks.at(-1);
@@ -535,9 +542,10 @@ onBeforeUnmount(() => {
   handleNovelPageHide();
 });
 
-const currentIndex = computed(() =>
-  currentChapter.value ? chapters.value.findIndex((c) => c.id === currentChapter.value!.id) : -1,
-);
+const currentIndex = computed(() => {
+  const current = currentChapter.value;
+  return current ? chapters.value.findIndex((c) => c.id === current.id) : -1;
+});
 
 const isFirstChapter = computed(() => currentIndex.value === 0);
 const isLastChapter = computed(() => currentIndex.value === chapters.value.length - 1);

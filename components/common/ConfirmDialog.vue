@@ -1,14 +1,10 @@
 <template>
-  <v-dialog
-    :model-value="modelValue"
-    max-width="400"
-    @update:model-value="$emit('update:modelValue', $event)"
-  >
-    <v-card :prepend-icon="prependIcon" :title="title">
+  <v-dialog :model-value max-width="400" @update:model-value="$emit('update:modelValue', $event)">
+    <v-card :prepend-icon :title>
       <v-card-text style="white-space: pre-line">{{ message }}</v-card-text>
       <v-card-actions>
-        <v-spacer></v-spacer>
-        <v-btn text="取消" variant="plain" @click="$emit('update:modelValue', false)"></v-btn>
+        <v-spacer />
+        <v-btn text="取消" variant="plain" @click="$emit('update:modelValue', false)" />
         <!-- 子组件传入事件 -->
         <v-btn
           color="primary"
@@ -18,7 +14,7 @@
             $emit('confirm');
             $emit('update:modelValue', false);
           "
-        ></v-btn>
+        />
       </v-card-actions>
     </v-card>
   </v-dialog>
@@ -40,5 +36,8 @@ withDefaults(
   },
 );
 
-defineEmits(['update:modelValue', 'confirm']);
+defineEmits<{
+  'update:modelValue': [value: boolean];
+  confirm: [];
+}>();
 </script>

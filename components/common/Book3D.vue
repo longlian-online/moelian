@@ -4,7 +4,7 @@
       <component
         :is="linkComponent"
         class="book-cover-link"
-        :to="to"
+        :to
         :aria-label="to ? `查看${title}` : undefined"
         @click="handleClick($event)"
       >
@@ -27,8 +27,8 @@
             </div>
           </div>
           <template v-if="homepage">
-            <div class="book-stack-layer book-stack-back" aria-hidden="true"></div>
-            <div class="book-stack-layer book-stack-middle" aria-hidden="true"></div>
+            <div class="book-stack-layer book-stack-back" aria-hidden="true" />
+            <div class="book-stack-layer book-stack-middle" aria-hidden="true" />
           </template>
           <!-- 封面（正面） -->
           <div class="book-cover-main" :aria-busy="imagePending">
@@ -45,14 +45,11 @@
                   alt=""
                   aria-hidden="true"
                 />
-                <span
-                  class="skeleton-cover-line skeleton-cover-line--title"
-                  aria-hidden="true"
-                ></span>
+                <span class="skeleton-cover-line skeleton-cover-line--title" aria-hidden="true" />
                 <span
                   class="skeleton-cover-line skeleton-cover-line--subtitle"
                   aria-hidden="true"
-                ></span>
+                />
               </div>
             </Transition>
             <v-img
@@ -77,7 +74,7 @@
               </template>
             </v-img>
             <!-- 插槽：用于放置标签等内容 -->
-            <slot name="overlay"></slot>
+            <slot name="overlay" />
             <!-- 标题覆盖层 -->
             <div v-if="showTitle" class="book-title-overlay" @click.stop>
               <span v-copy="title" v-tooltip="'右键复制标题'">
@@ -93,6 +90,7 @@
 
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
+
 interface Props {
   homepage?: boolean;
   coverUrl: string;
@@ -107,12 +105,9 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  homepage: true,
   height: 400,
   width: 260,
   spineWidth: 50,
-  showTitle: true,
-  showSpineText: true,
   to: undefined,
 });
 
@@ -120,6 +115,8 @@ const emit = defineEmits<{
   click: [event?: Event];
   imageLoad: [width: number];
 }>();
+
+defineSlots<{ overlay?(): unknown }>();
 
 const linkComponent = computed(() => (props.to ? resolveComponent('NuxtLink') : 'div'));
 

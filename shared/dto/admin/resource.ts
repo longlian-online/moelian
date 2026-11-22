@@ -8,7 +8,7 @@ export const CreateResourceReq = z.object({
   size: z.coerce.number(),
 });
 
-export type CreateResourceRes = {
+export interface CreateResourceRes {
   id: number;
   url: string;
-};
+}

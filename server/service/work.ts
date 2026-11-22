@@ -10,9 +10,9 @@ import * as dao from '../repository/work';
 import {
   DATA_NOT_EXISTS,
   PARAMS_ERROR,
+  TAG_NOT_EXISTS,
   TITLE_REPEAT,
   WORK_HAS_CHAPTER,
-  TAG_NOT_EXISTS,
 } from '../types/business_exception';
 import { workHasChapter } from './chapter';
 
@@ -48,7 +48,7 @@ export const deleteById = async (id: Work['id']) => {
     throw new WORK_HAS_CHAPTER();
   }
 
-  await dao.deleteWorkAndResource({ id: id }, work.cover_id);
+  await dao.deleteWorkAndResource({ id }, work.cover_id);
 };
 
 type ListForAdminInput = dao.ListForAdminInput;
@@ -69,7 +69,7 @@ export const updateByID = async (id: Work['id'], input: UpdateInput) => {
 };
 
 export const update = async (work: Work, data: UpdateInput) => {
-  if (data.title != work.title && (await dao.count({ title: data.title })) > 0) {
+  if (data.title !== work.title && (await dao.count({ title: data.title })) > 0) {
     throw new TITLE_REPEAT();
   }
   await dao.updateById(work.id, data);
@@ -96,15 +96,17 @@ export const listForWeb = async (input: ListForWebInput) => {
   const workIDs = list.map((item) => item.id);
   const chapters = await listLastChapterByWorkIDs(workIDs);
 
+  const result = [];
+  for (const item of list) {
+    const chapter = chapters.find((c) => c.work_id === item.id);
+    result.push({
+      ...item,
+      lastNo: chapter?.no ?? null,
+      chapterUpdatedAt: chapter?.created_at ?? null,
+    });
+  }
   return {
-    list: list.map((item) => {
-      const chapter = chapters.find((chapter) => chapter.work_id === item.id);
-      return {
-        ...item,
-        lastNo: chapter?.no ?? null,
-        chapterUpdatedAt: chapter?.created_at ?? null,
-      };
-    }),
+    list: result,
     total,
   };
 };
@@ -120,7 +122,7 @@ export const detailForWeb = async (id: Work['id']) => {
 
   return {
     work,
-    lastChapter: lastChapter,
+    lastChapter,
     chapters,
   };
 };
@@ -128,7 +130,7 @@ export const detailForWeb = async (id: Work['id']) => {
 /**
  * 逻辑：1.校验作品是否存在 2.清空旧标签 3.绑定新标签
  */
-export const updateWorkTags = async (workId: number, tagIds: number[]) => {
+export const updateWorkTags = async (workId: number, tagIds: Array<number>) => {
   const work = await dao.getWorkByID(workId);
   if (!work) throw new TAG_NOT_EXISTS();
   //校验 tagIds 是否存在且未删除
@@ -145,12 +147,14 @@ export const recommendWorks = async (input: RecommendByTagsInput) => {
   if (!list.length) return [];
   const workIDs = list.map((item) => item.id);
   const chapters = await listLastChapterByWorkIDs(workIDs);
-  return list.map((item) => {
+  const result = [];
+  for (const item of list) {
     const chapter = chapters.find((c) => c.work_id === item.id);
-    return {
+    result.push({
       ...item,
       lastNo: chapter?.no ?? null,
       chapterUpdatedAt: chapter?.created_at ?? null,
-    };
-  });
+    });
+  }
+  return result;
 };

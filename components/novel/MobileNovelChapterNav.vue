@@ -34,8 +34,9 @@
 </template>
 <script setup lang="ts">
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
+
 defineProps<{
-  chapters: WorkDetailChapterItem[];
+  chapters: Array<WorkDetailChapterItem>;
   selectedChapterId: number | null;
   isFirstChapter: boolean;
   isLastChapter: boolean;

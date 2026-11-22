@@ -22,7 +22,7 @@ interface WorkListState {
   isLoading: boolean;
   error: string | null;
   searchKey: string; //  实际用于 API 请求的关键词
-  tags: string[];
+  tags: Array<string>;
   inputKey: string; //  绑定到输入框 V-Model 的关键词
 }
 
@@ -100,7 +100,7 @@ export const useWebWorkStore = defineStore('web-work', () => {
     }
 
     // 3. 如果已经在第一页，直接发起请求
-    getAllManga();
+    void getAllManga();
   };
 
   const triggerNovelSearch = () => {
@@ -111,21 +111,21 @@ export const useWebWorkStore = defineStore('web-work', () => {
       return;
     }
 
-    getAllNovel();
+    void getAllNovel();
   };
   // 4. 计算属性 (Getters) - 分页逻辑和列表数据
 
   // Manga 列表数据
-  const mangaList = computed(() => mangaState.data?.list || []);
+  const mangaList = computed(() => mangaState.data?.list ?? []);
   // Manga 总条目数
-  const mangaTotalItems = computed(() => mangaState.data?.total || 0);
+  const mangaTotalItems = computed(() => mangaState.data?.total ?? 0);
   // Manga 总页数 (使用 HARDCODED_LIMIT=24 计算)
   const mangaPageCount = computed(() => Math.ceil(mangaTotalItems.value / HARDCODED_LIMIT) || 1);
 
   // Novel 列表数据
-  const novelList = computed(() => novelState.data?.list || []);
+  const novelList = computed(() => novelState.data?.list ?? []);
   // Novel 总条目数
-  const novelTotalItems = computed(() => novelState.data?.total || 0);
+  const novelTotalItems = computed(() => novelState.data?.total ?? 0);
   // Novel 总页数 (使用 HARDCODED_LIMIT=24 计算)
   const novelPageCount = computed(() => Math.ceil(novelTotalItems.value / HARDCODED_LIMIT) || 1);
 

@@ -3,8 +3,8 @@ import {
   findEnabledChapter,
   findEnabledWorkId,
   insertAnalyticsEvent,
-  type AnalyticsEventInsert,
 } from '~/server/repository/analyticsEvent';
+import type { AnalyticsEventInsert } from '~/server/repository/analyticsEvent';
 import { DATA_NOT_EXISTS } from '~/server/types/business_exception';
 
 const workEventType = {
@@ -45,7 +45,7 @@ async function toAnalyticsEvent(event: AnalyticsEventRequest): Promise<Analytics
 async function resolveWorkTarget(event: WorkEventRequest) {
   if (event.kind === 'detail') {
     const workId = await findEnabledWorkId(event.id);
-    if (workId == null) throw new DATA_NOT_EXISTS();
+    if (workId === null) throw new DATA_NOT_EXISTS();
     return { workId, chapterId: null };
   }
 

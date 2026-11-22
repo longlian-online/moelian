@@ -1,11 +1,14 @@
 import { z } from 'zod';
 
-export const UploadIdentifier = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/, '上传标识无效');
+const FILE_EXT_REGEX = /\.[^.]+$/;
+const JSON_EXT_REGEX = /\.json$/i;
+
+export const UploadIdentifier = z.string().regex(/^[\w-]{1,80}$/, '上传标识无效');
 const UploadFile = z.object({
   name: z
     .string()
     .max(128)
-    .regex(/^[A-Za-z0-9_-]+\.(webp|png|jpg|jpeg|gif|bmp|avif|json)$/i, '文件名无效'),
+    .regex(/^[\w-]+\.(webp|png|jpg|jpeg|gif|bmp|avif|json)$/i, '文件名无效'),
   size: z
     .number()
     .int()
@@ -51,7 +54,7 @@ export const UploadBatchCreateReq = z
           error('小说索引不能超过10MB');
         totalBytes += file.size;
         totalFiles++;
-        const stem = file.name.replace(/\.[^.]+$/, '').toLowerCase();
+        const stem = file.name.replace(FILE_EXT_REGEX, '').toLowerCase();
         if (stems.has(stem)) error('文件标识重复');
         stems.add(stem);
         if (
@@ -63,7 +66,7 @@ export const UploadBatchCreateReq = z
           error('漫画文件必须按页序连续命名');
         if (
           data.contentType === 'Novel' &&
-          /\.json$/i.test(file.name) &&
+          JSON_EXT_REGEX.test(file.name) &&
           file.name !== 'index.json'
         )
           error('小说只允许 index.json 索引');
@@ -88,12 +91,12 @@ export interface UploadBatchChapterView {
   clientId: string;
   title: string;
   chapterId: number | null;
-  files: UploadFileView[];
+  files: Array<UploadFileView>;
 }
 export interface UploadBatchView {
   id: string;
   status: 'Pending' | 'Completed' | 'Expired';
-  chapters: UploadBatchChapterView[];
+  chapters: Array<UploadBatchChapterView>;
 }
 
 export const NovelIndexSchema = z
@@ -102,7 +105,7 @@ export const NovelIndexSchema = z
       z.object({ type: z.literal('text'), content: z.string().max(2_000_000) }),
       z.object({
         type: z.literal('img'),
-        url: z.string().regex(/^[A-Za-z0-9_-]+$/),
+        url: z.string().regex(/^[\w-]+$/),
       }),
     ]),
   )

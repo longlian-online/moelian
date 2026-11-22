@@ -1,5 +1,10 @@
 import { getMangaTapZone } from '~/utils/mangaTapZone';
 
+function getTapZone(event: MouseEvent) {
+  const windowElement = event.currentTarget as HTMLElement;
+  return getMangaTapZone(event.clientX, windowElement.getBoundingClientRect());
+}
+
 export function useMangaPageNavigation(
   pageIndex: Ref<number>,
   pageCount: Readonly<Ref<number>>,
@@ -16,11 +21,6 @@ export function useMangaPageNavigation(
     } else if (pageCount.value > 0) {
       onBoundary?.(forward ? 'end' : 'start');
     }
-  }
-
-  function getTapZone(event: MouseEvent) {
-    const windowElement = event.currentTarget as HTMLElement;
-    return getMangaTapZone(event.clientX, windowElement.getBoundingClientRect());
   }
 
   function handleClick(event: MouseEvent) {

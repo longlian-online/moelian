@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { DAY_MS, beijingDayStart, formatBeijingDate } from '#shared/beijingDate';
-import { AnalyticsQuery, type AnalyticsDashboard } from '#shared/dto/admin/analytics';
+import { beijingDayStart, DAY_MS, formatBeijingDate } from '#shared/beijingDate';
+import { AnalyticsQuery } from '#shared/dto/admin/analytics';
+import type { AnalyticsDashboard } from '#shared/dto/admin/analytics';
 import { publicAssets } from '~/utils/assets';
+
+defineOptions({ name: 'AdminDashboardPage' });
 definePageMeta({ layout: 'admin' });
 useHead({ title: '数据看板' });
 function recent(days: number) {
@@ -208,13 +211,13 @@ const empty = computed(
         ><v-card-subtitle>点击作品查看趋势与章节统计；点击列标题排序。</v-card-subtitle>
         <v-data-table
           v-model:sort-by="sortBy"
-          :headers="headers"
+          :headers
           :items="dashboard.works"
           :items-per-page="10"
           no-data-text="当前筛选下暂无作品"
           items-per-page-text="每页作品数"
         >
-          <template #item.title="{ item }">
+          <template #[`item.title`]="{ item }">
             <v-btn variant="text" class="work-link" @click="selectedId = item.id">
               <v-img
                 class="work-cover"
@@ -231,11 +234,13 @@ const empty = computed(
               <span>{{ item.title }}</span>
             </v-btn>
           </template>
-          <template #item.type="{ item }">{{ item.type === 'Manga' ? '漫画' : '小说' }}</template>
-          <template #item.completionRate="{ item }">
+          <template #[`item.type`]="{ item }">{{
+            item.type === 'Manga' ? '漫画' : '小说'
+          }}</template>
+          <template #[`item.completionRate`]="{ item }">
             <AnalyticsCompletionRate :value="item.completionRate" />
           </template>
-          <template #item.quoteClicks="{ item }">
+          <template #[`item.quoteClicks`]="{ item }">
             {{ item.type === 'Novel' ? (item.quoteClicks ?? '—') : '—' }}
           </template>
         </v-data-table>
@@ -263,7 +268,7 @@ const empty = computed(
           v-if="selectedId !== null"
           :key="selectedId"
           :work-id="selectedId"
-          :query="query"
+          :query
         />
       </v-card>
     </v-dialog>

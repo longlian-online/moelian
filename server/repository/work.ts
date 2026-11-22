@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 
 import type { SortType, TagMatchMode } from '#shared/dto/web/work';
-import type { Resource, Work, ContentType } from '_db';
+import type { ContentType, Resource, Work } from '_db';
 import { Prisma, Status } from '_db';
 import { pagination } from '~/server/utils/db';
 import type { PageRequestSchema } from '~/shared/dto';
@@ -35,12 +35,12 @@ export const count = async (params: CountWorkInput) => {
   });
 };
 
-export type ListForAdminInput = {
+export interface ListForAdminInput {
   equals?: Partial<
     Pick<Work, 'id' | 'content_type' | 'length_type' | 'status' | 'type_id' | 'serial_status'>
   >;
   like?: Partial<Pick<Work, 'author' | 'title'>>;
-  tags?: string[];
+  tags?: Array<string>;
   /** 与标签的绑定关系：bound 为 true/false 时按绑定状态过滤，只传 tagId 时仅用于排序 */
   tagBinding?: { tagId: number; bound?: boolean };
   sort?: {
@@ -48,7 +48,7 @@ export type ListForAdminInput = {
     order: 'asc' | 'desc';
   };
   pagination: PageRequestSchema;
-};
+}
 export const listForAdmin = async (params: ListForAdminInput) => {
   const where: Prisma.WorkWhereInput = {
     ...params.equals,
@@ -90,10 +90,10 @@ export const listForAdmin = async (params: ListForAdminInput) => {
     });
     const workTagCountMap = new Map<number, number>();
     matchWorkIds.forEach((item) => {
-      workTagCountMap.set(item.work_id, (workTagCountMap.get(item.work_id) || 0) + 1);
+      workTagCountMap.set(item.work_id, (workTagCountMap.get(item.work_id) ?? 0) + 1);
     });
-    const workIds = Array.from(workTagCountMap.entries())
-      .filter(([_, count]) => count === tagCount)
+    const workIds = [...workTagCountMap.entries()]
+      .filter(([_, matchedCount]) => matchedCount === tagCount)
       .map(([id]) => id);
     if (workIds.length === 0) {
       return { total: 0, list: [] };
@@ -134,7 +134,7 @@ export const listForAdmin = async (params: ListForAdminInput) => {
 const orderByFor = (
   sort: ListForAdminInput['sort'],
   fallbackKey: 'id',
-): Prisma.WorkOrderByWithRelationInput[] =>
+): Array<Prisma.WorkOrderByWithRelationInput> =>
   sort && sort.key !== 'bound'
     ? [{ [sort.key]: sort.order }, { [fallbackKey]: 'desc' }]
     : [{ [fallbackKey]: 'desc' }];
@@ -279,21 +279,21 @@ export const getWorkByTitle = async (title: string) => {
 };
 
 /** 统计未删除的作品数量，用于校验批量操作的入参 */
-export const countValidWorksByIds = async (ids: Work['id'][]) => {
+export const countValidWorksByIds = async (ids: Array<Work['id']>) => {
   if (ids.length === 0) return 0;
   return useDB().work.count({
     where: { id: { in: ids }, deleted_at: null },
   });
 };
 
-export type ListForWebInput = {
+export interface ListForWebInput {
   type: ContentType;
   page: PageRequestSchema;
   key?: string;
-  tags?: string[];
+  tags?: Array<string>;
   tagMatchMode?: TagMatchMode;
   sortType?: SortType;
-};
+}
 export const listForWeb = async (params: ListForWebInput) => {
   const tagMatchMode = params.tagMatchMode ?? 'ALL';
   const where: Prisma.WorkWhereInput = {
@@ -326,7 +326,7 @@ export const listForWeb = async (params: ListForWebInput) => {
     const existingAnd = where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : [];
     where.AND = [...existingAnd, tagMatchMode === 'ANY' ? { OR: tagFilters } : { AND: tagFilters }];
   }
-  const sortType = params.sortType || 'UPDATE';
+  const sortType = params.sortType ?? 'UPDATE';
   const include = {
     Cover: true,
     workTags: {
@@ -365,7 +365,7 @@ export const listForWeb = async (params: ListForWebInput) => {
     const { skip, take } = pagination(params.page);
     // 与 listLastChapterByWorkIDs 一致，取 ID 最新的可见章节；先排序再分页。
     const [orderedWorks, total] = await Promise.all([
-      useDB().$queryRaw<Pick<Work, 'id'>[]>(Prisma.sql`
+      useDB().$queryRaw<Array<Pick<Work, 'id'>>>(Prisma.sql`
 				WITH candidates AS (
 					SELECT w."id" FROM "Work" w WHERE ${Prisma.join(filters, ' AND ')}
 				)
@@ -387,7 +387,7 @@ export const listForWeb = async (params: ListForWebInput) => {
       where: { ...where, id: { in: orderedWorks.map((item) => item.id) } },
     });
     const order = new Map(orderedWorks.map((item, index) => [item.id, index]));
-    list.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+    list.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
     return { list, total };
   }
   const [list, total] = await Promise.all([
@@ -426,7 +426,7 @@ export const deleteWorkAndResource = async (
   workParams: Pick<Work, 'id'>,
   coverId: Resource['id'] | null,
 ) => {
-  const sql: Prisma.PrismaPromise<unknown>[] = [
+  const sql: Array<Prisma.PrismaPromise<unknown>> = [
     useDB().work.update({
       where: {
         id: workParams.id,
@@ -465,7 +465,7 @@ export const clearWorkTags = async (workId: number, tx: Prisma.TransactionClient
  */
 export const batchBindWorkTags = async (
   workId: number,
-  tagIds: number[],
+  tagIds: Array<number>,
   tx: Prisma.TransactionClient = useDB(),
 ) => {
   if (tagIds.length === 0) return { count: 0 };
@@ -480,10 +480,10 @@ export const batchBindWorkTags = async (
   });
 };
 
-export type RecommendByTagsInput = {
+export interface RecommendByTagsInput {
   workId: number;
   limit: number;
-};
+}
 export const recommendByTags = async ({ workId, limit }: RecommendByTagsInput) => {
   const db = useDB();
   const tags = await db.workTags.findMany({

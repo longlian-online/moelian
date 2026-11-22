@@ -1,10 +1,10 @@
 import { uuidv7 } from 'uuidv7';
 
-export type ReadingSession = {
+export interface ReadingSession {
   id: string;
   workId: number;
   lastActivityAt: number;
-};
+}
 
 const idleTimeoutMs = 30 * 60 * 1000;
 

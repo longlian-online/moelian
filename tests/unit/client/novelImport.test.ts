@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 
-import { parseNovelHtml, findNovelImage } from '~/utils/upload/novel';
+import { findNovelImage, parseNovelHtml } from '~/utils/upload/novel';
 
 describe('小说导入正文索引', () => {
   it('保留段落和插图顺序，解码实体但不执行 HTML', () => {

@@ -18,7 +18,7 @@ export const useAdminWorkStore = defineStore('admin', () => {
   // watch searchForm，添加调试日志
   watch(
     () => ({ ...searchForm.value }),
-    debounce({ delay: 500 }, (val) => {
+    debounce({ delay: 500 }, (val: WorkAdminListReq) => {
       debouncedQuery.value = val;
     }),
     { deep: true },
@@ -31,8 +31,13 @@ export const useAdminWorkStore = defineStore('admin', () => {
   } = useApiFetch<WorkAdminListRes>('/api/admin/work', {
     query: computed(() => {
       return Object.fromEntries(
-        Object.entries(debouncedQuery.value).filter(([_, value]) => {
-          return value != null && value !== '' && (!Array.isArray(value) || value.length > 0);
+        Object.entries(debouncedQuery.value).filter(([, value]: [string, unknown]) => {
+          return (
+            value !== undefined &&
+            value !== null &&
+            value !== '' &&
+            (!Array.isArray(value) || value.length > 0)
+          );
         }),
       );
     }),
@@ -97,13 +102,13 @@ export const useAdminWorkStore = defineStore('admin', () => {
     return true;
   };
   //  Getter
-  const workList = computed(() => work.value?.data?.list || []);
-  const totalItems = computed(() => work.value?.data?.total || 0);
+  const workList = computed(() => work.value?.data?.list ?? []);
+  const totalItems = computed(() => work.value?.data?.total ?? 0);
   const pageCount = computed(() => Math.ceil(totalItems.value / searchForm.value.limit));
 
   // 根据 id 从 workList 中获取作品
   const getWorkById = (id: number) => {
-    return workList.value.find((work) => work.id === id) || null;
+    return workList.value.find((item) => item.id === id) ?? null;
   };
   return {
     page: searchForm.value.page,

@@ -17,8 +17,10 @@
 </template>
 
 <script setup lang="ts">
-const open = defineModel<boolean>({ required: true });
+import { publicAssets } from '~/utils/assets';
+
 defineProps<{ src: string | null }>();
+const open = defineModel<boolean>({ required: true });
 
 function showFallback(event: Event) {
   const image = event.currentTarget;

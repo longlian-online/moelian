@@ -4,9 +4,9 @@ import * as dao from '~/server/repository/tag';
 import * as workDao from '~/server/repository/work';
 import {
   PARAMS_ERROR,
+  TAG_HAS_WORK,
   TAG_NOT_EXISTS,
   TAG_REPEAT,
-  TAG_HAS_WORK,
 } from '~/server/types/business_exception';
 import { useDB } from '~/server/utils/db';
 
@@ -56,7 +56,7 @@ export const listAll = async () => {
  * 按勾选结果同步标签与作品的关联：bound 为 true 的新增，为 false 的删除。
  * 只影响当前标签，保留作品原有的其他标签。
  */
-export const syncWorks = async (id: Tag['id'], bindings: TagWorksBinding[]) => {
+export const syncWorks = async (id: Tag['id'], bindings: Array<TagWorksBinding>) => {
   const tag = await dao.getById(id);
   if (!tag) throw new TAG_NOT_EXISTS();
 

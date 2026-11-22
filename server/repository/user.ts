@@ -14,7 +14,7 @@ export const findUserByID = async (id: User['id']) => {
 export const findUserByUsername = async (username: string) => {
   const user = await prisma.user.findFirst({
     where: {
-      username: username,
+      username,
       deleted_at: null,
     },
   });
@@ -29,7 +29,7 @@ export const findUserByUsernameWithAvatar = async (username: string) => {
       Avatar: true,
     },
     where: {
-      username: username,
+      username,
       deleted_at: null,
     },
   });
@@ -37,11 +37,11 @@ export const findUserByUsernameWithAvatar = async (username: string) => {
   return user;
 };
 
-export type ListForAdminInput = {
+export interface ListForAdminInput {
   equals: Partial<Pick<User, 'role' | 'status' | 'id'>>;
   like: Partial<Pick<User, 'nickname' | 'username'>>;
   pagination: PageRequestSchema;
-};
+}
 export const listForAdmin = async (params: ListForAdminInput) => {
   const mod = useDB().user;
   const where: Prisma.UserWhereInput = {

@@ -3,8 +3,7 @@ import type { CreateUserRes } from '~/shared/dto/admin/user';
 import { CreateUserReq } from '~/shared/dto/admin/user';
 
 export default defineWrappedResponseHandler(async (event): Promise<CreateUserRes> => {
-  const body = await readBody(event);
-  const data = CreateUserReq.parse(body);
+  const data = CreateUserReq.parse(await readBody(event));
 
   const user = await adminCreate(data);
   return {

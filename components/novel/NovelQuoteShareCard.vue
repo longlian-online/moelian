@@ -25,7 +25,7 @@
         class="novel-quote-share-card__image"
       />
     </div>
-    <canvas ref="posterCanvas" class="novel-quote-share-card__canvas"></canvas>
+    <canvas ref="posterCanvas" class="novel-quote-share-card__canvas" />
     <v-fade-transition>
       <div class="novel-quote-share-card__actions">
         <v-btn
@@ -66,8 +66,6 @@ import {
   roundedRect,
 } from '~/utils/posterCanvas';
 
-const emit = defineEmits<{ close: [] }>();
-
 const props = defineProps<{
   quote: string;
   title: string;
@@ -76,17 +74,19 @@ const props = defineProps<{
   shareUrl: string;
 }>();
 
+const emit = defineEmits<{ close: [] }>();
+
 const { $tip } = useNuxtApp();
-const posterCanvas = ref<HTMLCanvasElement | null>(null);
+const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
 const isGenerating = ref(false);
 const canSystemShare = ref(false);
 
 function getWrappedLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
-  const lines: string[] = [];
+  const lines: Array<string> = [];
   for (const paragraph of text.split('\n')) {
     let line = '';
-    for (const character of Array.from(paragraph || ' ')) {
+    for (const character of paragraph || ' ') {
       const candidate = line + character;
       if (!line || ctx.measureText(candidate).width <= maxWidth) {
         line = candidate;
@@ -102,7 +102,7 @@ function getWrappedLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: 
 
 function drawTextLines(
   ctx: CanvasRenderingContext2D,
-  lines: string[],
+  lines: Array<string>,
   x: number,
   y: number,
   lineHeight: number,

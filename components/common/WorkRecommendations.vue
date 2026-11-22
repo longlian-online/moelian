@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { WorkListRes } from '~/shared/dto/web/work';
 import { publicAssets } from '~/utils/assets';
+
 defineProps<{
   works: WorkListRes['list'];
   contentType: 'manga' | 'novel';

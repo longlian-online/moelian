@@ -2,6 +2,7 @@
 import { VInfiniteScroll } from 'vuetify/components';
 
 import type { WorkLoadEvent } from '~/shared/types/work-pagination';
+
 withDefaults(
   defineProps<{
     revision: string | number;
@@ -14,6 +15,7 @@ withDefaults(
   },
 );
 defineEmits<{ load: [event: WorkLoadEvent] }>();
+defineSlots<{ default(): unknown }>();
 </script>
 <template>
   <VInfiniteScroll

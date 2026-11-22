@@ -1,5 +1,7 @@
 import { Status } from '_db';
 
+const TRAILING_SLASH_RE = /\/$/;
+
 const escapeXml = (value: string) =>
   value.replace(/[<>&'"]/g, (character) => {
     const entities: Record<string, string> = {
@@ -14,8 +16,8 @@ const escapeXml = (value: string) =>
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event);
-  const configuredUrl = config.public.siteUrl?.trim();
-  const origin = (configuredUrl || getRequestURL(event).origin).replace(/\/$/, '');
+  const configuredUrl = config.public.siteUrl.trim();
+  const origin = (configuredUrl || getRequestURL(event).origin).replace(TRAILING_SLASH_RE, '');
 
   const [works, tags] = await Promise.all([
     useDB().work.findMany({
@@ -39,11 +41,11 @@ export default defineEventHandler(async (event) => {
     ...staticRoutes.map((path) => ({ path, lastmod: undefined })),
     ...works.map((work) => ({
       path: `/${work.content_type === 'Manga' ? 'manga' : 'novel'}/${work.id}`,
-      lastmod: work.updated_at || work.created_at,
+      lastmod: work.updated_at ?? work.created_at,
     })),
     ...tags.map((tag) => ({
       path: `/classify/${tag.id}`,
-      lastmod: tag.updated_at || tag.created_at,
+      lastmod: tag.updated_at ?? tag.created_at,
     })),
   ];
 

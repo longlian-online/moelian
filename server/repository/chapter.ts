@@ -2,8 +2,8 @@ import dayjs from 'dayjs';
 import { pick } from 'radash';
 
 import type { PageRequestSchema } from '#shared/dto';
-import { Prisma, type Chapter, type Resource } from '_db';
-import { Status } from '_db';
+import { Prisma, Status } from '_db';
+import type { Chapter, Resource } from '_db';
 import { RepositoryConflict } from '~/server/types/repository_error';
 
 import type { Work } from '../lib/prisma';
@@ -12,10 +12,10 @@ import { getReservedChapterPriority } from './uploadChapterPriority';
 /** create 的冲突原因，由 service 层翻译成业务异常。 */
 export type ChapterCreateConflict = 'WORK_NOT_FOUND' | 'TITLE_REPEAT' | 'UPLOADING';
 export type CreateChapterInput = Pick<Chapter, 'content_type' | 'title' | 'work_id' | 'biz_no'>;
+const createConflict = (reason: ChapterCreateConflict) => new RepositoryConflict(reason);
 // 编号与标题校验必须在作品锁内完成，才能和上传批次的预留互斥。
 export const create = async (data: CreateChapterInput) =>
   useDB().$transaction(async (tx) => {
-    const conflict = (reason: ChapterCreateConflict) => new RepositoryConflict(reason);
     await tx.$queryRaw`SELECT id FROM "Work" WHERE id=${data.work_id} FOR UPDATE`;
     const work = await tx.work.findFirst({
       where: {
@@ -24,13 +24,13 @@ export const create = async (data: CreateChapterInput) =>
         content_type: data.content_type,
       },
     });
-    if (!work) throw conflict('WORK_NOT_FOUND');
+    if (!work) throw createConflict('WORK_NOT_FOUND');
     if (
       await tx.chapter.count({
         where: { work_id: data.work_id, title: data.title, deleted_at: null },
       })
     )
-      throw conflict('TITLE_REPEAT');
+      throw createConflict('TITLE_REPEAT');
     const reserved = await tx.uploadBatchChapter.findMany({
       where: {
         chapter_id: null,
@@ -41,7 +41,7 @@ export const create = async (data: CreateChapterInput) =>
         },
       },
     });
-    if (reserved.some((c) => c.title === data.title)) throw conflict('UPLOADING');
+    if (reserved.some((c) => c.title === data.title)) throw createConflict('UPLOADING');
     const latest = await tx.chapter.aggregate({
       where: { work_id: data.work_id, deleted_at: null },
       _max: { no: true, priority: true },
@@ -93,11 +93,11 @@ export const uploadContent = async (id: Chapter['id'], data: UploadContentInput)
   await useDB().$transaction(sql);
 };
 
-export type ListForAdminInput = {
+export interface ListForAdminInput {
   equals: Partial<Pick<Chapter, 'id' | 'status' | 'work_id' | 'content_type'>>;
   like: Partial<Pick<Chapter, 'title'>>;
   pagination: PageRequestSchema;
-};
+}
 export const listForAdmin = async (params: ListForAdminInput) => {
   const where: Prisma.ChapterWhereInput = {
     ...params.equals,
@@ -194,8 +194,8 @@ export const getLastChapterByWorkID = async (id: Work['id']) => {
   });
 };
 
-export const listLastChapterByWorkIDs = async (ids: Work['id'][]) => {
-  return await useDB().$queryRaw<Chapter[]>`
+export const listLastChapterByWorkIDs = async (ids: Array<Work['id']>) => {
+  return await useDB().$queryRaw<Array<Chapter>>`
 SELECT *
 FROM (
         SELECT *, "row_number" () OVER (
@@ -226,7 +226,7 @@ export const deleteChapter = async (
   contentID: Resource['id'] | null,
   productID: Resource['id'] | null,
 ) => {
-  const sql: Prisma.PrismaPromise<unknown>[] = [
+  const sql: Array<Prisma.PrismaPromise<unknown>> = [
     useDB().chapter.update({
       where: {
         id: chapterParams.id,
@@ -299,7 +299,10 @@ export const chapterUpdate = async (data: { id: number; priority: number; title:
     });
   });
 
-export type PublishAllResult = { published: number; skipped: number };
+export interface PublishAllResult {
+  published: number;
+  skipped: number;
+}
 
 /** 发布当前作品中已有可读内容的待发布章节，兼容旧小说正文资源。 */
 export const publishAllReady = async (workId: Work['id']): Promise<PublishAllResult | null> => {

@@ -1,5 +1,5 @@
 <template>
-  <div class="mobile-reader" @pointerdown="recordPointer" @click="handleReadingTap">
+  <div ref="readerElement" class="mobile-reader">
     <div class="mobile-reader-header">
       <div v-if="!controlsVisible" class="mobile-reader-status">
         <span class="mobile-reader-status-title">{{ chapterTitle }}</span>
@@ -42,9 +42,9 @@
     >
       <v-sheet class="pa-2">
         <NovelReadingContent
-          :loaded-content="loadedContent"
-          :loading="loading"
-          :load-failed="loadFailed"
+          :loaded-content
+          :loading
+          :load-failed
           mobile
           @retry="$emit('retry')"
           @share="$emit('shareSelection', $event)"
@@ -94,8 +94,8 @@ const props = defineProps<{
   workId?: number;
   loading?: boolean;
   loadFailed?: boolean;
-  loadedContent: NovelReadingBlock[];
-  chapters: WorkDetailChapterItem[];
+  loadedContent: Array<NovelReadingBlock>;
+  chapters: Array<WorkDetailChapterItem>;
   selectedChapterId: number | null;
   isFirstChapter: boolean;
   isLastChapter: boolean;
@@ -118,7 +118,8 @@ defineEmits<{
 }>();
 
 const { formattedTime } = useCurrentTime();
-const scrollElement = ref<HTMLElement | null>(null);
+const readerElement = useTemplateRef<HTMLElement>('readerElement');
+const scrollElement = useTemplateRef<HTMLElement>('scrollElement');
 const bottomControlsVisible = ref(true);
 const controlsVisible = useScrollReveal(false, {
   scrollElement,
@@ -157,7 +158,7 @@ function handleReadingTap(event: MouseEvent) {
   if (paragraph) {
     const range = document.createRange();
     range.selectNodeContents(paragraph);
-    const onText = Array.from(range.getClientRects()).some(
+    const onText = [...range.getClientRects()].some(
       (rect) =>
         event.clientX >= rect.left &&
         event.clientX <= rect.right &&
@@ -169,6 +170,16 @@ function handleReadingTap(event: MouseEvent) {
   controlsVisible.value = !controlsVisible.value;
   bottomControlsVisible.value = controlsVisible.value;
 }
+
+onMounted(() => {
+  readerElement.value?.addEventListener('pointerdown', recordPointer);
+  readerElement.value?.addEventListener('click', handleReadingTap);
+});
+
+onBeforeUnmount(() => {
+  readerElement.value?.removeEventListener('pointerdown', recordPointer);
+  readerElement.value?.removeEventListener('click', handleReadingTap);
+});
 /** 此组件不对外暴露 slot */
 </script>
 

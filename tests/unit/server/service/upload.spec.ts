@@ -3,11 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as repo from '~/server/repository/upload';
 import * as cos from '~/server/service/cos';
 import {
-  getUploadBatch,
-  completeUploadChapter,
   cleanExpiredUploads,
+  completeUploadChapter,
+  getUploadBatch,
 } from '~/server/service/upload';
+import { DATA_NOT_EXISTS, UNAUTHORIZED_OPERATION } from '~/server/types/business_exception';
 import { RepositoryConflict } from '~/server/types/repository_error';
+
+const EXTRACT_MANGA_PREFIX_PATTERN = /^ExtractManga\//;
+
 vi.mock('~/server/repository/upload');
 vi.mock('~/server/service/cos');
 vi.mock('~/server/lib/winston');
@@ -42,6 +46,18 @@ const batch = (): repo.UploadBatchRecord => ({
     },
   ],
 });
+const twoChapters = (): repo.UploadBatchRecord => {
+  const b = batch();
+  const chapter = firstChapter(b);
+  b.chapters.push({
+    ...chapter,
+    id: 2,
+    client_id: 'c2',
+    prefix: 'UploadStaging/batch-1/c2/',
+  });
+  chapter.prefix = 'UploadStaging/batch-1/c1/';
+  return b;
+};
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(repo.createProductCandidate).mockResolvedValue(100);
@@ -53,7 +69,7 @@ beforeEach(() => {
 });
 describe('上传完整性与访问边界', () => {
   it('禁止其他用户访问批次', async () => {
-    await expect(getUploadBatch('batch-1', 9)).rejects.toThrow();
+    await expect(getUploadBatch('batch-1', 9)).rejects.toThrow(UNAUTHORIZED_OPERATION);
     expect(cos.listDirectoryObjects).not.toHaveBeenCalled();
   });
   it('过期批次不再签发地址', async () => {
@@ -61,7 +77,7 @@ describe('上传完整性与访问边界', () => {
       ...batch(),
       expires_at: new Date(0),
     });
-    await expect(getUploadBatch('batch-1', 1)).rejects.toThrow();
+    await expect(getUploadBatch('batch-1', 1)).rejects.toThrow('上传批次已过期或已完成');
     expect(cos.getPresignedUploadUrl).not.toHaveBeenCalled();
   });
   it('按COS实际大小判断已上传，只给缺失文件签发地址', async () => {
@@ -77,7 +93,9 @@ describe('上传完整性与访问边界', () => {
   });
   it('任一文件缺失则不提交章节', async () => {
     vi.mocked(cos.listDirectoryObjects).mockResolvedValue([]);
-    await expect(completeUploadChapter('batch-1', 'c1', 1)).rejects.toThrow();
+    await expect(completeUploadChapter('batch-1', 'c1', 1)).rejects.toThrow(
+      '文件缺失或大小不符，请重试上传',
+    );
     expect(repo.completeChapter).not.toHaveBeenCalled();
   });
   it('全部文件大小匹配才提交，并返回章节id', async () => {
@@ -103,7 +121,9 @@ describe('上传完整性与访问边界', () => {
       { key: 'ExtractManga/batch-1/c1/000001.webp', size: 123 },
       { key: 'ExtractManga/batch-1/c1/extra.webp', size: 3 },
     ]);
-    await expect(completeUploadChapter('batch-1', 'c1', 1)).rejects.toThrow();
+    await expect(completeUploadChapter('batch-1', 'c1', 1)).rejects.toThrow(
+      '文件缺失或大小不符，请重试上传',
+    );
   });
 });
 
@@ -180,7 +200,7 @@ it('确认时隔离上传目录与正式资源目录，旧PUT不作用于正式�
   expect(call).toBeDefined();
   const [source, destination] = call ?? ['', ''];
   expect(destination).not.toBe(source);
-  expect(destination).toMatch(/^ExtractManga\//);
+  expect(destination).toMatch(EXTRACT_MANGA_PREFIX_PATTERN);
 });
 
 it('复制后再次校验索引，复制期间变化的非法正文不能入库', async () => {
@@ -217,18 +237,6 @@ it('暂存目录删除失败时保留批次待重试，并继续清理其他批�
 });
 
 describe('单章刷新与冲突翻译', () => {
-  const twoChapters = (): repo.UploadBatchRecord => {
-    const b = batch();
-    const chapter = firstChapter(b);
-    b.chapters.push({
-      ...chapter,
-      id: 2,
-      client_id: 'c2',
-      prefix: 'UploadStaging/batch-1/c2/',
-    });
-    chapter.prefix = 'UploadStaging/batch-1/c1/';
-    return b;
-  };
   it('指定章节时只列出并签名该章节', async () => {
     vi.mocked(repo.getBatch).mockResolvedValue(twoChapters());
     vi.mocked(cos.listDirectoryObjects).mockResolvedValue([]);
@@ -247,7 +255,7 @@ describe('单章刷新与冲突翻译', () => {
     expect(view.chapters).toHaveLength(2);
   });
   it('指定不存在的章节时拒绝且不签发地址', async () => {
-    await expect(getUploadBatch('batch-1', 1, 'missing')).rejects.toThrow();
+    await expect(getUploadBatch('batch-1', 1, 'missing')).rejects.toThrow(DATA_NOT_EXISTS);
     expect(cos.getPresignedUploadUrl).not.toHaveBeenCalled();
   });
   it('仓储冲突原因翻译成面向用户的业务异常', async () => {

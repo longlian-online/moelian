@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { WorkDetailRes } from '~/shared/dto/web/work';
-const visible = defineModel<boolean>({ default: false });
+
 const props = defineProps<{
   work?: Pick<WorkDetailRes, 'coverUrl' | 'title' | 'author' | 'group'> | null;
   shareUrl: string;
 }>();
-const shareCardRef = ref<InstanceType<
-  typeof import('~/components/common/ShareCard.vue').default
-> | null>(null);
+const visible = defineModel<boolean>({ default: false });
+const shareCardRef =
+  useTemplateRef<InstanceType<typeof import('~/components/common/ShareCard.vue').default>>(
+    'shareCardRef',
+  );
 watch(
   [visible, shareCardRef, () => props.work, () => props.shareUrl],
   async () => {
@@ -38,7 +40,7 @@ watch(
       <ShareCard
         ref="shareCardRef"
         :cover-url="work?.coverUrl"
-        :share-url="shareUrl"
+        :share-url
         :title="work?.title"
         :author="work?.author"
         :group="work?.group"

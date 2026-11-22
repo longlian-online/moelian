@@ -5,15 +5,15 @@
         <v-btn icon="mdi-close" aria-label="关闭设置" @click="$emit('close')" />
       </template>
       <template #prepend>
-        <v-icon icon="mdi-cog" class="mx-2"></v-icon>
+        <v-icon icon="mdi-cog" class="mx-2" />
       </template>
     </v-toolbar>
 
     <div class="reader-settings-body">
       <v-tabs v-model="tab" class="reader-settings-tabs" color="primary" direction="vertical">
-        <v-tab prepend-icon="mdi-image-multiple" text="漫画设置" value="manga"></v-tab>
-        <v-tab prepend-icon="mdi-book" text="小说设置" value="novel"></v-tab>
-        <v-tab prepend-icon="mdi-eye-outline" text="显示设置" value="display"></v-tab>
+        <v-tab prepend-icon="mdi-image-multiple" text="漫画设置" value="manga" />
+        <v-tab prepend-icon="mdi-book" text="小说设置" value="novel" />
+        <v-tab prepend-icon="mdi-eye-outline" text="显示设置" value="display" />
       </v-tabs>
       <v-divider vertical />
       <div class="reader-settings-content">

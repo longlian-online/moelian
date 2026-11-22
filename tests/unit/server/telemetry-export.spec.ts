@@ -5,6 +5,8 @@ import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
 const execute = promisify(execFile);
+const UUID_PATTERN = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/;
+const hasBytes = (buffer: Buffer, marker: string) => buffer.includes(Buffer.from(marker));
 const script = `
 import { initializeTelemetry, flushTelemetry, shutdownTelemetry } from './observability/telemetry.mjs';
 const state = initializeTelemetry();
@@ -37,16 +39,21 @@ await shutdownTelemetry();
 
 async function collect(env: Record<string, string>) {
   const requests: Array<{ path: string; type: string; authorization?: string; body: Buffer }> = [];
-  const server = createServer(async (req, res) => {
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(Buffer.from(chunk));
-    requests.push({
-      path: req.url || '',
-      type: req.headers['content-type'] || '',
-      authorization: req.headers.authorization,
-      body: Buffer.concat(chunks),
-    });
-    res.writeHead(200, { 'content-type': 'application/x-protobuf' }).end();
+  const server = createServer((req, res) => {
+    void (async () => {
+      const chunks: Array<Buffer> = [];
+      for await (const chunk of req) {
+        const part: unknown = chunk;
+        chunks.push(Buffer.isBuffer(part) ? part : Buffer.from(String(part)));
+      }
+      requests.push({
+        path: req.url ?? '',
+        type: req.headers['content-type'] ?? '',
+        authorization: req.headers.authorization,
+        body: Buffer.concat(chunks),
+      });
+      res.writeHead(200, { 'content-type': 'application/x-protobuf' }).end();
+    })();
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
@@ -114,15 +121,13 @@ await shutdownTelemetry();
       OTEL_TRACES_EXPORTER: 'otlp',
       OTEL_METRICS_EXPORTER: 'otlp',
     };
-    const ids: string[] = [];
+    const ids: Array<string> = [];
     for (let index = 0; index < 2; index++) {
       const requests = await collect(env);
       const instances = new Set(
         requests.map((request) => {
           expect(request.body.includes(Buffer.from('service.instance.id'))).toBe(true);
-          return request.body
-            .toString('utf8')
-            .match(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/)?.[0];
+          return request.body.toString('utf8').match(UUID_PATTERN)?.[0];
         }),
       );
       expect(instances.size).toBe(1);
@@ -187,9 +192,9 @@ await shutdownTelemetry();
       'prisma:client:operation',
       'local-version',
     ]) {
-      expect(traces.includes(Buffer.from(marker)), marker).toBe(true);
+      expect({ marker, present: hasBytes(traces, marker) }).toEqual({ marker, present: true });
     }
-    expect(traces.includes(Buffer.from('smoke-private'))).toBe(false);
+    expect(hasBytes(traces, 'smoke-private')).toBe(false);
     for (const marker of [
       'local.request.count',
       'local.request.duration',
@@ -200,7 +205,7 @@ await shutdownTelemetry();
       'nodejs.eventloop.utilization',
       'v8js.gc.duration',
     ]) {
-      expect(metrics.includes(Buffer.from(marker)), marker).toBe(true);
+      expect({ marker, present: hasBytes(metrics, marker) }).toEqual({ marker, present: true });
     }
   }, 20000);
 

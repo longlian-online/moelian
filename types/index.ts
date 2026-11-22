@@ -47,7 +47,7 @@ export interface Chapter {
   chapterNumber: number;
   title: string;
   contentType: ContentType;
-  content?: string | string[];
+  content?: string | Array<string>;
   lastUpdated: string; //后续改为Date
 }
 // 创建映射对象

@@ -4,6 +4,11 @@
 
 <script setup lang="ts">
 import { WorkDetailParams } from '~/shared/dto/web/work';
+
+defineOptions({
+  name: 'NovelDetailPage',
+});
+
 definePageMeta({
   validate: (route) => WorkDetailParams.safeParse(route.params).success,
 });

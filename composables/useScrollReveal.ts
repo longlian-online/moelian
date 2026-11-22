@@ -1,4 +1,5 @@
-import { onBeforeUnmount, onMounted, ref, toValue, watch, type MaybeRefOrGetter } from 'vue';
+import { onBeforeUnmount, onMounted, ref, toValue, watch } from 'vue';
+import type { MaybeRefOrGetter } from 'vue';
 
 /** 各阅读模式共享方向累计；导航可额外指定顶部和搜索展开时强制显示。 */
 export function useScrollReveal(
@@ -17,7 +18,7 @@ export function useScrollReveal(
   let previousY = 0;
   let distance = 0;
   let frame = 0;
-  let scrollTarget: HTMLElement | Window;
+  let scrollTarget: HTMLElement | Window | undefined;
   const readY = () =>
     toValue(options.scrollElement)?.scrollTop ??
     Math.max(

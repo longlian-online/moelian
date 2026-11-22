@@ -17,15 +17,15 @@ export interface PreparedImportChapter {
   title: string;
   sourceName: string;
   sourceHash: string;
-  files: ProcessedImportFile[];
+  files: Array<ProcessedImportFile>;
   error?: string;
   uploadError?: string;
   completed?: boolean;
   chapterId?: number;
 }
 export type WorkerRequest =
-  | { type: 'manga'; sources: ImportSource[]; originalSources?: string[] }
-  | { type: 'novel'; sources: ImportSource[] };
+  | { type: 'manga'; sources: Array<ImportSource>; originalSources?: Array<string> }
+  | { type: 'novel'; sources: Array<ImportSource> };
 export type WorkerResponse =
   | { type: 'progress'; message: string; done: number; total: number }
   | { type: 'manga-item'; file: ProcessedImportFile }

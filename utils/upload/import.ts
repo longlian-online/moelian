@@ -1,7 +1,9 @@
+const MANGA_IMAGE_REGEX = /\.(?:png|jpe?g|webp|bmp|avif)$/i;
+
 export const naturalFileOrder = (a: string, b: string) =>
   a.localeCompare(b, 'zh-CN', { numeric: true }) || a.localeCompare(b);
 export const mangaTargetName = (index: number) => `${String(index + 1).padStart(6, '0')}.webp`;
-export const isMangaImage = (name: string) => /\.(png|jpe?g|webp|bmp|avif)$/i.test(name);
+export const isMangaImage = (name: string) => MANGA_IMAGE_REGEX.test(name);
 export function validateImportChapters(
   chapters: Array<{
     title: string;
@@ -59,12 +61,12 @@ export async function retryUpload(
   signal: AbortSignal,
   attempts = 3,
   delay = 500,
-) {
-  for (let i = 0; i < attempts; i++) {
+): Promise<void> {
+  const attempt = async (i: number): Promise<void> => {
+    if (i >= attempts) return;
     signal.throwIfAborted();
     try {
       await action();
-      return;
     } catch (error) {
       signal.throwIfAborted();
       if (i === attempts - 1) throw error;
@@ -82,11 +84,13 @@ export async function retryUpload(
         );
         signal.addEventListener('abort', abort, { once: true });
       });
+      await attempt(i + 1);
     }
-  }
+  };
+  await attempt(0);
 }
 export async function runConcurrent<T>(
-  items: T[],
+  items: Array<T>,
   limit: number,
   action: (item: T) => Promise<void>,
 ) {
@@ -96,6 +100,7 @@ export async function runConcurrent<T>(
       while (index < items.length) {
         const currentIndex = index++;
         for (const item of items.slice(currentIndex, currentIndex + 1)) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- 并发池每个 worker 槽位需串行执行下一个任务以限制并发度
           await action(item);
         }
       }

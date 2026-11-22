@@ -5,7 +5,7 @@
       max-width="448"
       style="height: 64px; margin: 0 auto; background-color: #a6a897; border-radius: 4px"
     >
-      <v-img :src="logo" class="mx-auto my-2" width="228" height="64"></v-img>
+      <v-img :src="logo" class="mx-auto my-2" width="228" height="64" />
     </v-sheet>
 
     <v-card class="mx-auto pa-12 pb-8 mb-4" max-width="448" rounded="lg" elevation="4">
@@ -17,7 +17,7 @@
         placeholder="请输入用户名"
         prepend-inner-icon="mdi-account"
         variant="outlined"
-      ></v-text-field>
+      />
 
       <div class="text-subtitle-1 text-medium-emphasis d-flex align-center justify-space-between">
         密码
@@ -32,7 +32,7 @@
         prepend-inner-icon="mdi-lock-outline"
         variant="outlined"
         @click:append-inner="visible = !visible"
-      ></v-text-field>
+      />
 
       <v-card class="mb-12" color="surface-variant" variant="tonal">
         <v-card-text class="text-medium-emphasis text-caption d-flex justify-center">
@@ -49,12 +49,7 @@
         :disabled="pending"
         @click="login"
       >
-        <v-progress-circular
-          v-if="pending"
-          indeterminate
-          size="24"
-          class="mr-2"
-        ></v-progress-circular>
+        <v-progress-circular v-if="pending" indeterminate size="24" class="mr-2" />
         登录
       </v-btn>
     </v-card>
@@ -63,6 +58,11 @@
 
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
+
+defineOptions({
+  name: 'AdminLoginPage',
+});
+
 const logo = publicAssets.loginLogo;
 definePageMeta({
   layout: 'admin',
@@ -100,5 +100,3 @@ useHead({
   title: '登录 - 后台管理',
 });
 </script>
-
-<style scoped></style>

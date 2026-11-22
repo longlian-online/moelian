@@ -11,7 +11,7 @@
           <ClientOnly>
             <v-breadcrumbs :items="breadcrumbItems" class="custom-breadcrumbs">
               <template #divider>
-                <v-icon icon="mdi-chevron-right"></v-icon>
+                <v-icon icon="mdi-chevron-right" />
               </template>
             </v-breadcrumbs>
           </ClientOnly>
@@ -22,9 +22,9 @@
 
         <v-sheet elevation="1" class="pa-6">
           <NovelReadingContent
-            :loaded-content="loadedContent"
-            :loading="loading"
-            :load-failed="loadFailed"
+            :loaded-content
+            :loading
+            :load-failed
             @retry="$emit('retry')"
             @share="$emit('shareSelection', $event)"
           />
@@ -59,7 +59,7 @@
                   v-bind="itemProps"
                   :to="`/novel/chapter/${item.raw.id}`"
                   :title="`${item.raw.title}`"
-                ></v-list-item>
+                />
               </template>
             </v-select>
 
@@ -188,15 +188,15 @@ import type { NovelReadingBlock } from '~/shared/types/novel-content';
 const props = defineProps<{
   loading?: boolean;
   loadFailed?: boolean;
-  loadedContent: NovelReadingBlock[];
-  chapters: WorkDetailChapterItem[];
+  loadedContent: Array<NovelReadingBlock>;
+  chapters: Array<WorkDetailChapterItem>;
   selectedChapterId: number | null;
   isFirstChapter: boolean;
   isLastChapter: boolean;
   prevChapter: WorkDetailChapterItem | null;
   nextChapter: WorkDetailChapterItem | null;
   currentChapter: WorkDetailChapterItem | { id: number; no: number; title: string };
-  breadcrumbItems: { title: string; disabled: boolean; to: string }[];
+  breadcrumbItems: Array<{ title: string; disabled: boolean; to: string }>;
   navigateToChapter: (chapter: WorkDetailChapterItem) => void;
 }>();
 

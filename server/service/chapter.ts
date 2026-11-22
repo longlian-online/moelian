@@ -4,12 +4,12 @@ import type { Chapter } from '_db';
 import { Status } from '_db';
 import * as dao from '~/server/repository/chapter';
 import {
-  type BusinessException,
   CHAPTER_UPLOADING,
   DATA_NOT_EXISTS,
   RESOURCE_NOT_READY,
   TITLE_REPEAT,
 } from '~/server/types/business_exception';
+import type { BusinessException } from '~/server/types/business_exception';
 import { translateConflict } from '~/server/types/repository_error';
 import type { WorkContentRes } from '~/shared/dto/web/work';
 
@@ -46,9 +46,9 @@ export const updateStatus = async (id: Chapter['id'], status: Status) => {
 
 export const productReady = (chapter: Chapter): boolean => {
   if (chapter.content_type === ContentType.Novel) {
-    return chapter.product_id != null || chapter.content_id != null;
+    return chapter.product_id !== null || chapter.content_id !== null;
   }
-  return chapter.product_id != null;
+  return chapter.product_id !== null;
 };
 
 export type UpdateChapterInput = Pick<Chapter, 'title'>;
@@ -63,7 +63,7 @@ export const updateByID = async (id: Chapter['id'], data: UpdateChapterInput) =>
 
 const update = async (chapter: Chapter, data: UpdateChapterInput) => {
   if (
-    data.title != chapter.title &&
+    data.title !== chapter.title &&
     (await dao.count({ title: data.title, work_id: chapter.work_id })) > 0
   ) {
     throw new TITLE_REPEAT();
@@ -211,6 +211,7 @@ const getNovelContent = async (novel: Chapter, baseUrl: string) => {
       url: await getResourceURLByID(novel.content_id, baseUrl, ResourceType.Novel),
     };
   }
+  return {};
 };
 
 export const workHasChapter = async (workID: number) => {

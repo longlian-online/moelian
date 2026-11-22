@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { navigateTo } from '#imports';
 import type { NovelReadingBlock } from '~/shared/types/novel-content';
 import { publicAssets } from '~/utils/assets';
+
 defineProps<{
-  loadedContent: NovelReadingBlock[];
+  loadedContent: Array<NovelReadingBlock>;
   loading?: boolean;
   loadFailed?: boolean;
   mobile?: boolean;
@@ -45,10 +47,10 @@ defineEmits<{ retry: []; share: [quote: string] }>();
                     width="100%"
                     :height="mobile ? 250 : 400"
                     class="rounded-lg"
-                  ></v-skeleton-loader>
+                  />
                 </template>
                 <template #error>
-                  <v-img :src="publicAssets.imageError" width="100%" class="rounded-lg"></v-img>
+                  <v-img :src="publicAssets.imageError" width="100%" class="rounded-lg" />
                 </template>
               </v-img>
             </v-card>

@@ -3,14 +3,14 @@
     <!-- 标签容器 -->
     <div class="book-tags-container" :style="containerStyle">
       <div
-        v-for="(tag, index) in visibleTags"
-        :key="index"
+        v-for="tag in visibleTags"
+        :key="tag"
         class="book-tag"
         :class="sizeClass"
         :style="getTagStyle(tag)"
       >
         <!-- 呼吸灯圆点 -->
-        <div class="breathing-light" :class="`breathing-light-${size}`"></div>
+        <div class="breathing-light" :class="`breathing-light-${size}`" />
         <!-- 标签文字 -->
         <span class="tag-text" :class="`tag-text-${size}`">{{ tag }}</span>
       </div>
@@ -20,11 +20,12 @@
 
 <script setup lang="ts">
 import { filterEndingTags } from '~/utils/endingTags';
+
 type TagSize = 'small' | 'medium' | 'large';
 type TagPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 interface Props {
-  tags?: string[];
+  tags?: Array<string>;
   size?: TagSize; // 标签大小：small / medium / large
   position?: TagPosition; // 标签位置：左上/右上/左下/右下
 }

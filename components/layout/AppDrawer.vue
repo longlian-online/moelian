@@ -1,18 +1,18 @@
 <template>
   <v-navigation-drawer v-model="drawer" temporary location="left" color="#fffaf1">
     <div class="drawer-brand"><NavBrand /></div>
-    <v-divider></v-divider>
+    <v-divider />
     <v-tabs direction="vertical" color="#a8786f" slider-color="#a8786f" class="my-drawer-tabs">
       <v-tab value="manga" to="/manga">
-        <v-icon start icon="mdi-image-multiple"></v-icon>
+        <v-icon start icon="mdi-image-multiple" />
         漫画
       </v-tab>
       <v-tab value="novel" to="/novel">
-        <v-icon start icon="mdi-book"></v-icon>
+        <v-icon start icon="mdi-book" />
         小说
       </v-tab>
       <v-tab value="classify" to="/classify">
-        <v-icon start icon="mdi-tag"></v-icon>
+        <v-icon start icon="mdi-tag" />
         分类
       </v-tab>
       <!-- <v-tab value="classify" to="/timeline">
@@ -20,7 +20,7 @@
 				时间表
 			</v-tab> -->
       <v-tab value="classify" to="/setting">
-        <v-icon start icon="mdi-cog"></v-icon>
+        <v-icon start icon="mdi-cog" />
         设置
       </v-tab>
     </v-tabs>

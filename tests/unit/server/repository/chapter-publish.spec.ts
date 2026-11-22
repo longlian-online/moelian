@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Prisma } from '_db';
 import { publishAllReady } from '~/server/repository/chapter';
 
-type Row = {
+interface Row {
   id: number;
   work_id: number;
   status: 'Enable' | 'Disable';
@@ -11,7 +11,7 @@ type Row = {
   content_type: 'Manga' | 'Novel';
   product_id: number | null;
   content_id: number | null;
-};
+}
 const chapter = (id: number, overrides: Partial<Row> = {}): Row => ({
   id,
   work_id: 10,
@@ -44,21 +44,24 @@ function matches(row: Row, where: Prisma.ChapterWhereInput): boolean {
   if (where.OR && !where.OR.some((filter) => matches(row, filter))) return false;
   return true;
 }
-function database(rows: Row[], exists = true) {
+function database(rows: Array<Row>, exists = true) {
   const tx = {
-    $queryRaw: vi.fn(async () => (exists ? [{ id: 10 }] : [])),
+    $queryRaw: vi.fn<() => Promise<Array<{ id: number }>>>(async () =>
+      exists ? [{ id: 10 }] : [],
+    ),
     chapter: {
-      count: vi.fn(
-        async ({ where }: { where: Prisma.ChapterWhereInput }) =>
-          rows.filter((row) => matches(row, where)).length,
+      count: vi.fn<(args: { where: Prisma.ChapterWhereInput }) => Promise<number>>(
+        async ({ where }) => rows.filter((row) => matches(row, where)).length,
       ),
-      updateMany: vi.fn(async ({ where }: { where: Prisma.ChapterWhereInput }) => {
-        const ready = rows.filter((row) => matches(row, where));
-        ready.forEach((row) => {
-          row.status = 'Enable';
-        });
-        return { count: ready.length };
-      }),
+      updateMany: vi.fn<(args: { where: Prisma.ChapterWhereInput }) => Promise<{ count: number }>>(
+        async ({ where }) => {
+          const ready = rows.filter((row) => matches(row, where));
+          ready.forEach((row) => {
+            row.status = 'Enable';
+          });
+          return { count: ready.length };
+        },
+      ),
     },
   };
   vi.stubGlobal('useDB', () => ({

@@ -8,14 +8,19 @@ import * as dao from '~/server/repository/chapter';
 import * as resourceRepo from '~/server/repository/resource';
 import {
   create,
-  updateByID,
   deleteById,
-  updateStatus,
   getContentByID,
+  updateByID,
+  updateStatus,
 } from '~/server/service/chapter';
 import { getDirAllObjectURLs } from '~/server/service/cos';
 import { getResourceURLByID } from '~/server/service/resource';
-import { CHAPTER_UPLOADING, TITLE_REPEAT } from '~/server/types/business_exception';
+import {
+  CHAPTER_UPLOADING,
+  DATA_NOT_EXISTS,
+  RESOURCE_NOT_READY,
+  TITLE_REPEAT,
+} from '~/server/types/business_exception';
 import { RepositoryConflict } from '~/server/types/repository_error';
 
 vi.mock('~/server/repository/chapter');
@@ -78,7 +83,7 @@ describe('章节服务', () => {
         title: '更新标题',
       });
 
-      await expect(p).rejects.toThrowError();
+      await expect(p).rejects.toThrowError(DATA_NOT_EXISTS);
       expect(dao.update).not.toHaveBeenCalled();
     });
 
@@ -92,7 +97,7 @@ describe('章节服务', () => {
         title: '重复标题',
       });
 
-      await expect(p).rejects.toThrowError();
+      await expect(p).rejects.toThrowError(TITLE_REPEAT);
       expect(dao.update).not.toHaveBeenCalled();
     });
     test('未修改标题，更新成功', async () => {
@@ -109,12 +114,15 @@ describe('章节服务', () => {
     });
 
     test('更新成功', async () => {
-      vi.mocked(dao.getById).mockResolvedValue({} as Chapter);
+      vi.mocked(dao.getById).mockResolvedValue({ id: 1 } as Chapter);
       vi.mocked(dao.count).mockResolvedValue(0);
+      vi.mocked(dao.update).mockClear();
 
       await updateByID(1, {
         title: '新标题',
       });
+
+      expect(dao.update).toHaveBeenCalledWith(1, { title: '新标题' });
     });
   });
 
@@ -124,7 +132,7 @@ describe('章节服务', () => {
 
       const p = deleteById(1);
 
-      await expect(p).rejects.toThrowError();
+      await expect(p).rejects.toThrowError(DATA_NOT_EXISTS);
       expect(dao.deleteChapter).not.toHaveBeenCalled();
     });
   });
@@ -135,7 +143,7 @@ describe('章节服务', () => {
 
       const p = updateStatus(1, Status.Enable);
 
-      await expect(p).rejects.toThrowError();
+      await expect(p).rejects.toThrowError(DATA_NOT_EXISTS);
     });
 
     test('启用章节，漫画资源未准备，更新失败', async () => {
@@ -146,7 +154,7 @@ describe('章节服务', () => {
 
       const p = updateStatus(1, Status.Enable);
 
-      await expect(p).rejects.toThrowError();
+      await expect(p).rejects.toThrowError(RESOURCE_NOT_READY);
     });
 
     test('启用章节，小说内容未准备，更新失败', async () => {
@@ -158,7 +166,7 @@ describe('章节服务', () => {
 
       const p = updateStatus(1, Status.Enable);
 
-      await expect(p).rejects.toThrowError();
+      await expect(p).rejects.toThrowError(RESOURCE_NOT_READY);
     });
 
     test('启用章节，旧版小说已有源文件时更新成功', async () => {
@@ -179,8 +187,10 @@ describe('章节服务', () => {
         content_id: 1,
         content_type: ContentType.Manga,
       } as Chapter);
+      vi.mocked(dao.update).mockClear();
 
-      await updateStatus(1, Status.Enable);
+      await expect(updateStatus(1, Status.Enable)).resolves.toBeUndefined();
+      expect(dao.update).toHaveBeenCalledWith(1, { status: Status.Enable });
     });
   });
 
@@ -190,7 +200,7 @@ describe('章节服务', () => {
 
       const p = getContentByID(1, 'baseURL');
 
-      await expect(p).rejects.toThrowError();
+      await expect(p).rejects.toThrowError(DATA_NOT_EXISTS);
     });
 
     test('漫画内容，获取成功', async () => {

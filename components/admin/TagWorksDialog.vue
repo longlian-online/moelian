@@ -8,12 +8,12 @@
         color="primary"
         :title="`管理标签「${tagContent}」的作品`"
         v-bind="activatorProps"
-      ></v-btn>
+      />
     </template>
 
     <v-card :title="`管理「${tagContent}」的作品`">
       <template #append>
-        <v-btn icon="mdi-close" elevation="0" @click="dialog = false"></v-btn>
+        <v-btn icon="mdi-close" elevation="0" @click="dialog = false" />
       </template>
 
       <v-card-text>
@@ -27,7 +27,7 @@
               hide-details
               clearable
               prepend-inner-icon="mdi-magnify"
-            ></v-text-field>
+            />
           </v-col>
           <v-col cols="12" sm="4">
             <v-select
@@ -38,7 +38,7 @@
               density="compact"
               hide-details
               clearable
-            ></v-select>
+            />
           </v-col>
           <v-col cols="12" sm="4">
             <v-select
@@ -50,14 +50,14 @@
               hide-details
               clearable
               @update:model-value="filter.bound = $event ?? null"
-            ></v-select>
+            />
           </v-col>
         </v-row>
 
         <v-data-table-server
           v-model:sort-by="sortBy"
           :items="workList"
-          :headers="headers"
+          :headers
           :items-length="totalItems"
           :items-per-page="-1"
           hide-default-footer
@@ -70,7 +70,7 @@
               :model-value="isChecked(item)"
               :indeterminate="false"
               @update:model-value="(checked: boolean | null) => toggleSelect(item, !!checked)"
-            ></v-checkbox-btn>
+            />
           </template>
 
           <template #[`item.title`]="{ item }">
@@ -78,7 +78,7 @@
               <span
                 class="status-dot"
                 :class="item.status === 'Enable' ? 'status-dot--enable' : 'status-dot--disable'"
-              ></span>
+              />
               <span class="text-truncate" :title="item.title">
                 {{ item.title }}
               </span>
@@ -103,11 +103,11 @@
             density="compact"
             active-color="primary"
             :total-visible="5"
-          ></v-pagination>
+          />
         </div>
       </v-card-text>
 
-      <v-divider></v-divider>
+      <v-divider />
 
       <v-card-actions class="pa-4">
         <span class="text-body-2">
@@ -118,8 +118,8 @@
           </template>
           <span v-else class="text-grey">没有待保存的更改</span>
         </span>
-        <v-spacer></v-spacer>
-        <v-btn text="取消" variant="plain" :disabled="submitting" @click="dialog = false"></v-btn>
+        <v-spacer />
+        <v-btn text="取消" variant="plain" :disabled="submitting" @click="dialog = false" />
         <v-btn
           color="primary"
           variant="tonal"
@@ -313,7 +313,7 @@ const handleSubmit = async () => {
       {
         method: 'PATCH',
         body: {
-          bindings: [...pending.value.entries()].map(([workId, bound]) => ({
+          bindings: Array.from(pending.value.entries(), ([workId, bound]) => ({
             workId,
             bound,
           })),
@@ -325,7 +325,7 @@ const handleSubmit = async () => {
     }
 
     const { added, removed } = response.data;
-    const parts: string[] = [];
+    const parts: Array<string> = [];
     if (added > 0) parts.push(`绑定 ${added} 件`);
     if (removed > 0) parts.push(`解绑 ${removed} 件`);
     $tip(parts.length ? parts.join('，') : '没有变化', {

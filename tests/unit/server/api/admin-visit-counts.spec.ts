@@ -1,12 +1,18 @@
 import type { H3Event } from 'h3';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
+import type chapterGetHandler from '~/server/api/admin/chapter/index.get';
+import type workGetHandler from '~/server/api/admin/work/index.get';
+
 const mocks = vi.hoisted(() => ({
-  admin: vi.fn(),
-  works: vi.fn(),
-  chapters: vi.fn(),
-  workCounts: vi.fn(),
-  chapterCounts: vi.fn(),
+  admin: vi.fn<(event: H3Event) => Promise<unknown>>(),
+  works: vi.fn<(...args: Array<unknown>) => Promise<{ list: Array<unknown>; total: number }>>(),
+  chapters: vi.fn<(...args: Array<unknown>) => Promise<{ list: Array<unknown>; total: number }>>(),
+  workCounts:
+    vi.fn<
+      (ids: Array<number>) => Promise<Map<number, { viewCount: number; chapterViewCount: number }>>
+    >(),
+  chapterCounts: vi.fn<(ids: Array<number>) => Promise<Map<number, number>>>(),
 }));
 vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => ({ storage: { cos: { url: '/storage' } } }),
@@ -24,8 +30,8 @@ vi.mock('~/server/service/resource', () => ({
   getResourceURL: () => '/cover',
 }));
 
-let workHandler: typeof import('~/server/api/admin/work/index.get').default;
-let chapterHandler: typeof import('~/server/api/admin/chapter/index.get').default;
+let workHandler: typeof workGetHandler;
+let chapterHandler: typeof chapterGetHandler;
 const request = {} as H3Event;
 beforeAll(async () => {
   vi.stubGlobal('defineWrappedResponseHandler', (handler: unknown) => handler);

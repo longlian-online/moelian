@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { moveUploadItem } from '../../../utils/upload/order';
+
 describe('上传队列拖拽排序', () => {
   it('插入目标位置并保留中间文件的相对顺序', () => {
     const items = ['1', '2', '3', '4'];

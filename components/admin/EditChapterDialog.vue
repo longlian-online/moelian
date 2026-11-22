@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ChapterAdminListItem } from '~/shared/dto/admin/chapter';
+
 const props = defineProps<{ itemData: ChapterAdminListItem }>();
 const dialog = ref(false);
 const chapterStore = useAdminChapterStore();

@@ -4,8 +4,9 @@ import { createApp, h, nextTick } from 'vue';
 
 import { useCoverCrop } from '~/composables/useCoverCrop';
 import { croppedCoverFile } from '~/utils/upload/cover';
+
 it('裁剪结果以质量90输出WebP并使用匹配的扩展名', async () => {
-  const toBlob = vi.fn((callback: BlobCallback) =>
+  const toBlob = vi.fn<HTMLCanvasElement['toBlob']>((callback) =>
     callback(new Blob(['webp'], { type: 'image/webp' })),
   );
   const file = await croppedCoverFile({ toBlob }, '封面.png');
@@ -16,7 +17,7 @@ it('裁剪结果以质量90输出WebP并使用匹配的扩展名', async () => {
 it('编码失败或浏览器回退到PNG时拒绝上传伪WebP', async () => {
   await expect(
     croppedCoverFile({ toBlob: (callback) => callback(null) }, 'cover.jpg'),
-  ).rejects.toThrow();
+  ).rejects.toThrow('无法生成裁剪图片');
   await expect(
     croppedCoverFile(
       {
@@ -24,7 +25,7 @@ it('编码失败或浏览器回退到PNG时拒绝上传伪WebP', async () => {
       },
       'cover.jpg',
     ),
-  ).rejects.toThrow();
+  ).rejects.toThrow('当前浏览器不支持 WebP 编码');
 });
 
 it('选择后等待确认才产生可上传封面，取消会清理资源', async () => {

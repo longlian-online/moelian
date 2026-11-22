@@ -81,13 +81,17 @@ import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
  */
 const props = defineProps<{
   modelValue: boolean;
-  chapters: WorkDetailChapterItem[];
+  chapters: Array<WorkDetailChapterItem>;
 }>();
+
+const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
 
 /**
  * Slots
  * @slot pageSlider - 页码滑块区域，各阅读模式传入不同的滑块 UI（双页/单页上下/单页左右）
  */
+defineSlots<{ pageSlider?(): unknown }>();
+
 const { isMobile } = useDevice();
 const readerWidth = inject<ComputedRef<string>>('mangaReaderWidth');
 const topVisible = inject<Ref<boolean>>('mangaReaderTopVisible');
@@ -106,8 +110,6 @@ const nextChapter = computed(() =>
   chapterIndex.value >= 0 ? props.chapters[chapterIndex.value + 1] : undefined,
 );
 const chapterPath = (id: number) => `/manga/chapter/${id}`;
-
-const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
 
 const sheetModel = computed({
   get: () => props.modelValue,

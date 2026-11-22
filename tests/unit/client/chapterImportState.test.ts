@@ -6,17 +6,46 @@ import { useChapterImport } from '~/composables/useChapterImport';
 import type { WorkerResponse } from '~/shared/types/upload-worker';
 import { digestBlob } from '~/utils/upload/import';
 import { uploadWithProgress } from '~/utils/upload/transfer';
-vi.mock('~/utils/upload/transfer', () => ({ uploadWithProgress: vi.fn() }));
-const workers: TestWorker[] = [];
+
+vi.mock('~/utils/upload/transfer', () => ({
+  uploadWithProgress: vi.fn<typeof uploadWithProgress>(),
+}));
+const createMockMangaFile = (sourceName: string, error?: string, content = 'x') => ({
+  sourceName,
+  error,
+  blob: new Blob([content]),
+  hash: sourceName,
+  sourceHash: 's',
+});
+const createBatchView = (url: string) => ({
+  code: 0,
+  data: {
+    id: 'batch',
+    status: 'Pending',
+    chapters: [
+      {
+        clientId: 'c',
+        title: '一',
+        chapterId: null,
+        files: [{ name: '000001.webp', size: 1, uploaded: false, url }],
+      },
+    ],
+  },
+});
+const workers: Array<TestWorker> = [];
 class TestWorker {
-  onmessage: ((event: { data: WorkerResponse }) => void) | null = null;
-  onerror: (() => void) | null = null;
+  private messageListeners: Array<(event: { data: WorkerResponse }) => void> = [];
+  private errorListeners: Array<() => void> = [];
   terminated = false;
-  sent: { sources: unknown[]; originalSources?: string[] } | null = null;
+  sent: { sources: Array<unknown>; originalSources?: Array<string> } | null = null;
   constructor() {
     workers.push(this);
   }
-  postMessage(message: { sources: unknown[]; originalSources?: string[] }) {
+  addEventListener(type: string, listener: (event: { data: WorkerResponse }) => void) {
+    if (type === 'message') this.messageListeners.push(listener);
+    else if (type === 'error') this.errorListeners.push(listener as () => void);
+  }
+  postMessage(message: { sources: Array<unknown>; originalSources?: Array<string> }) {
     structuredClone(message.sources);
     this.sent = message;
   }
@@ -24,7 +53,7 @@ class TestWorker {
     this.terminated = true;
   }
   emit(data: WorkerResponse) {
-    this.onmessage?.({ data });
+    this.messageListeners.forEach((listener) => listener({ data }));
   }
 }
 const mounts: Array<ReturnType<typeof createApp>> = [];
@@ -86,7 +115,7 @@ it('签名过期重试会查询新地址，不持续使用过期签名', async (
     },
   ];
   let reads = 0;
-  const api = vi.fn(async (path: string) => {
+  const api = vi.fn<(path: string) => Promise<unknown>>(async (path) => {
     if (path === '/api/admin/upload-batches') return { code: 0, data: { id: 'batch' } };
     if (path.endsWith('/complete')) return { code: 0, data: { chapterId: 1 } };
     reads++;
@@ -220,25 +249,29 @@ it('替换入口提交原章节ID，而不是创建重名新章节', async () =>
       ],
     },
   ];
-  const api = vi.fn(
-    async (path: string, _options?: { body?: { chapters: Array<{ chapterId?: number }> } }) =>
-      path === '/api/admin/upload-batches'
-        ? { code: 0, data: { id: 'batch' } }
-        : {
-            code: 0,
-            data: {
-              id: 'batch',
-              status: 'Completed',
-              chapters: [
-                {
-                  clientId: 'c',
-                  title: '原章节',
-                  chapterId: 42,
-                  files: [{ name: '000001.webp', size: 1, uploaded: true, url: null }],
-                },
-              ],
-            },
+  const api = vi.fn<
+    (
+      path: string,
+      options?: { body?: { chapters: Array<{ chapterId?: number }> } },
+    ) => Promise<unknown>
+  >(async (path) =>
+    path === '/api/admin/upload-batches'
+      ? { code: 0, data: { id: 'batch' } }
+      : {
+          code: 0,
+          data: {
+            id: 'batch',
+            status: 'Completed',
+            chapters: [
+              {
+                clientId: 'c',
+                title: '原章节',
+                chapterId: 42,
+                files: [{ name: '000001.webp', size: 1, uploaded: true, url: null }],
+              },
+            ],
           },
+        },
   );
   vi.stubGlobal('$fetch', api);
   await importer.upload();
@@ -265,20 +298,17 @@ it('上下移动更新可见队列，上传文件名随确认后的顺序生成'
 
 it('单文件处理重试只处理目标文件，并保留标题和手动页序', async () => {
   const importer = setup();
-  const makeFile = (sourceName: string, error?: string) => ({
-    sourceName,
-    error,
-    blob: new Blob(['x']),
-    hash: sourceName,
-    sourceHash: 's',
-  });
   importer.chapters.value = [
     {
       clientId: 'c',
       title: '自定义标题',
       sourceName: 'x',
       sourceHash: 's',
-      files: [makeFile('3.png', '失败'), makeFile('1.png'), makeFile('2.png', '失败')],
+      files: [
+        createMockMangaFile('3.png', '失败'),
+        createMockMangaFile('1.png'),
+        createMockMangaFile('2.png', '失败'),
+      ],
     },
   ];
   const visible = importer.chapters.value;
@@ -286,7 +316,7 @@ it('单文件处理重试只处理目标文件，并保留标题和手动页序'
   expect(importer.chapters.value).toBe(visible);
   expect(chapterAt(importer, 0).files).toHaveLength(3);
   expect(workerAt(0).sent?.sources).toHaveLength(1);
-  workerAt(0).emit({ type: 'manga-item', file: makeFile('2.png') });
+  workerAt(0).emit({ type: 'manga-item', file: createMockMangaFile('2.png') });
   workerAt(0).emit({ type: 'done' });
   await pending;
   const chapter = chapterAt(importer, 0);
@@ -316,7 +346,7 @@ it('单文件上传重试不会补传其他失败项，也不会提前确认章�
     state: 'Failed',
     error: '第二个失败',
   };
-  const api = vi.fn(async (url: string, _options?: unknown) => {
+  const api = vi.fn<(url: string, options?: unknown) => Promise<unknown>>(async (url) => {
     if (url === '/api/admin/upload-batches') return { code: 0, data: { id: 'batch' } };
     return {
       code: 0,
@@ -353,26 +383,22 @@ it('单文件上传重试不会补传其他失败项，也不会提前确认章�
   expect(upload).toHaveBeenCalledTimes(1);
   expect(upload.mock.calls[0]?.[0]).toBe('https://cos.test/one');
   expect(importer.fileStates['c:000001.webp']?.state).toBe('Uploaded');
-  expect(importer.fileStates['c:000002.webp']?.state).toBe('Failed');
+  expect(importer.fileStates['c:000002.webp'].state).toBe('Failed');
   expect(chapterAt(importer, 0).completed).not.toBe(true);
   expect(api.mock.calls.some(([url]) => url.endsWith('/complete'))).toBe(false);
 });
 it('替换失败图片使用新文件并保留章节标题和原位置', async () => {
   const importer = setup();
-  const make = (sourceName: string, error?: string) => ({
-    sourceName,
-    error,
-    blob: new Blob(['old']),
-    hash: sourceName,
-    sourceHash: 's',
-  });
   importer.chapters.value = [
     {
       clientId: 'c',
       title: '自定义',
       sourceName: '',
       sourceHash: 's',
-      files: [make('folder/a.png'), make('folder/b.png', '尺寸超限')],
+      files: [
+        createMockMangaFile('folder/a.png', undefined, 'old'),
+        createMockMangaFile('folder/b.png', '尺寸超限', 'old'),
+      ],
     },
   ];
   importer.sources.value = ['a', 'b'].map((name) => ({
@@ -383,7 +409,10 @@ it('替换失败图片使用新文件并保留章节标题和原位置', async (
   const pending = importer.replaceSource(chapterAt(importer, 0), 1, file);
   await Promise.resolve();
   expect(workerAt(0).sent?.sources).toEqual([{ name: 'folder/fixed.png', file }]);
-  workerAt(0).emit({ type: 'manga-item', file: make('folder/fixed.png') });
+  workerAt(0).emit({
+    type: 'manga-item',
+    file: createMockMangaFile('folder/fixed.png', undefined, 'old'),
+  });
   workerAt(0).emit({ type: 'done' });
   await pending;
   const chapter = chapterAt(importer, 0);
@@ -429,7 +458,7 @@ it('替换已开始上传的文档会取消旧批次，新批次不包含已完�
     contentType: 'Novel',
     chapters: [],
   };
-  const api = vi.fn(async (url: string, _options?: unknown) => {
+  const api = vi.fn<(url: string, options?: unknown) => Promise<unknown>>(async (url) => {
     if (url.endsWith('/cancel')) return { code: 0, data: {} };
     if (url === '/api/admin/upload-batches') return { code: 0, data: { id: 'new-batch' } };
     if (url.endsWith('/complete')) return { code: 0, data: { chapterId: 10 } };
@@ -623,28 +652,13 @@ it('签名按签发时间判断过期，而不是按文件开始上传时间', a
   ];
   let now = 1_000_000;
   const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
-  const view = (url: string) => ({
-    code: 0,
-    data: {
-      id: 'batch',
-      status: 'Pending',
-      chapters: [
-        {
-          clientId: 'c',
-          title: '一',
-          chapterId: null,
-          files: [{ name: '000001.webp', size: 1, uploaded: false, url }],
-        },
-      ],
-    },
-  });
-  const api = vi.fn(async (path: string, _options?: unknown) => {
+  const api = vi.fn<(path: string, options?: unknown) => Promise<unknown>>(async (path) => {
     if (path === '/api/admin/upload-batches') return { code: 0, data: { id: 'batch' } };
     if (path.endsWith('/complete')) return { code: 0, data: { chapterId: 1 } };
-    if (path.includes('?chapter=')) return view('https://cos.test/new');
+    if (path.includes('?chapter=')) return createBatchView('https://cos.test/new');
     // 模拟前面的文件占用了大量时间：签名签发后、本文件开始上传前已过去 61 秒。
     now += 61_000;
-    return view('https://cos.test/old');
+    return createBatchView('https://cos.test/old');
   });
   vi.stubGlobal('$fetch', api);
   const uploaded: Array<string> = [];

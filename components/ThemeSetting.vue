@@ -1,7 +1,7 @@
 <template>
   <v-card class="pa-4" :rounded="embedded ? 0 : 'xl'" :flat="embedded">
     <v-card-title class="text-h5 font-weight-black mb-4 d-flex align-center">
-      <v-icon icon="mdi-theme-light-dark" color="primary" class="mr-3"></v-icon>
+      <v-icon icon="mdi-theme-light-dark" color="primary" class="mr-3" />
       主题设置
       <v-spacer />
       <v-btn
@@ -19,24 +19,27 @@
         <!-- 循环遍历所有主题预设 -->
         <v-col
           v-for="(config, key) in READER_THEME_PRESETS"
-          :key="key"
+          :key
           cols="6"
           sm="4"
           md="3"
           class="d-flex flex-column align-center pa-2"
         >
-          <div
+          <button
             v-ripple
+            type="button"
             class="theme-option cursor-pointer pa-1"
             :class="{ 'active-theme': themeChoice === key }"
+            :aria-label="config.name"
+            :aria-pressed="themeChoice === key"
             @click="setReaderThemeChoice(key)"
           >
             <!-- 主题颜色圆形预览 -->
-            <div
+            <span
               class="theme-circle rounded-circle elevation-4"
               :style="{ backgroundColor: config.background }"
-            ></div>
-          </div>
+            />
+          </button>
 
           <!-- 主题名称 -->
           <span
@@ -56,7 +59,7 @@
 <script setup lang="ts">
 import { useReaderTheme } from '~/composables/useReaderTheme';
 
-withDefaults(defineProps<{ closable?: boolean; embedded?: boolean }>(), { closable: false });
+defineProps<{ closable?: boolean; embedded?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const { themeChoice, applyReaderTheme, READER_THEME_PRESETS } = useReaderTheme();
@@ -76,6 +79,8 @@ const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
   display: flex;
   justify-content: center;
   align-items: center;
+  background: transparent;
+  border: 0;
 }
 
 /* 实际的颜色预览圆形 */

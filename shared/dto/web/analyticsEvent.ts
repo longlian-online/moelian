@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 // 扩展维度只接受数字 ID、数值和开关，避免保存自由文本。
 const AnalyticsEventProperties = z
-  .record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/), z.union([z.number(), z.boolean()]))
+  .record(z.string().regex(/^[a-z]\w{0,31}$/i), z.union([z.number(), z.boolean()]))
   .refine((properties) => Object.keys(properties).length <= 16, '扩展字段最多 16 个');
 
 export const WorkEventRequest = z

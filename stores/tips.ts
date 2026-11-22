@@ -22,10 +22,10 @@ export const useTipStore = defineStore('toast', () => {
     // 确保只在客户端运行
     if (import.meta.client) {
       message.value = msg;
-      color.value = options.color || 'success';
-      timeout.value = options.timeout || 3000;
-      location.value = options.location || 'top';
-      icon.value = options.icon || 'mdi-check';
+      color.value = options.color && options.color.length > 0 ? options.color : 'success';
+      timeout.value = options.timeout && options.timeout > 0 ? options.timeout : 3000;
+      location.value = options.location ?? 'top';
+      icon.value = options.icon && options.icon.length > 0 ? options.icon : 'mdi-check';
       isVisible.value = true;
     }
     // 如果在服务器端调用，则不执行任何操作

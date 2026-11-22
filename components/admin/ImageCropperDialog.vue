@@ -1,5 +1,5 @@
 <template>
-  <v-dialog :model-value="modelValue" max-width="880" persistent>
+  <v-dialog :model-value max-width="880" persistent>
     <v-card rounded="xl">
       <v-card-title class="d-flex align-center pa-5">
         <v-icon icon="mdi-crop" class="mr-2" />
@@ -11,7 +11,7 @@
           <Cropper
             ref="cropperRef"
             class="cover-cropper"
-            :src="src"
+            :src
             :stencil-props="{ aspectRatio }"
             :resize-image="{ adjustStencil: false }"
             image-restriction="stencil"
@@ -69,14 +69,13 @@ import { croppedCoverFile } from '~/utils/upload/cover';
 
 import 'vue-advanced-cropper/dist/style.css';
 
-type CropperInstance = {
+interface CropperInstance {
   getResult: () => { canvas?: HTMLCanvasElement };
   reset: () => void;
   rotate: (angle: number) => void;
   zoom: (factor: number) => void;
-};
+}
 
-const { $tip } = useNuxtApp();
 const props = withDefaults(
   defineProps<{
     modelValue: boolean;
@@ -94,7 +93,8 @@ const emit = defineEmits<{
   confirm: [file: File];
 }>();
 
-const cropperRef = ref<CropperInstance | null>(null);
+const { $tip } = useNuxtApp();
+const cropperRef = useTemplateRef<CropperInstance>('cropperRef');
 const isProcessing = ref(false);
 
 const cancel = () => {

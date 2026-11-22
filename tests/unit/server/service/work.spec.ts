@@ -2,7 +2,8 @@ import { describe, expect, test, vi } from 'vitest';
 
 import type { Work } from '_db';
 import * as dao from '~/server/repository/work';
-import { create, updateByID, listForWeb, detailForWeb } from '~/server/service/work';
+import { create, detailForWeb, listForWeb, updateByID } from '~/server/service/work';
+import { TITLE_REPEAT } from '~/server/types/business_exception';
 import { WorkCreateReq, WorkPutReq } from '~/shared/dto/admin/work';
 
 vi.mock('~/server/repository/work');
@@ -12,6 +13,7 @@ describe('作品', () => {
   describe('创建作品', () => {
     test('创建成功', async () => {
       vi.mocked(dao.count).mockResolvedValue(0);
+      vi.mocked(dao.create).mockClear();
 
       await create({
         biz_no: '',
@@ -25,6 +27,8 @@ describe('作品', () => {
         length_type: 'Short',
         creator_id: 0,
       });
+
+      expect(dao.create).toHaveBeenCalledOnce();
     });
 
     test('标题重复', async () => {
@@ -43,12 +47,13 @@ describe('作品', () => {
         length_type: 'Short',
         creator_id: 0,
       });
-      await expect(p).rejects.toThrowError();
+      await expect(p).rejects.toThrowError(TITLE_REPEAT);
     });
   });
 
   describe('修改作品', () => {
     test('标题重复', async () => {
+      vi.mocked(dao.getWorkByID).mockResolvedValue({ id: 1, title: '旧标题' } as Work);
       vi.mocked(dao.count).mockResolvedValue(1);
       const p = updateByID(1, {
         serial_status: 'Serializing',
@@ -61,10 +66,11 @@ describe('作品', () => {
         type_id: 0,
       });
 
-      await expect(p).rejects.toThrowError();
+      await expect(p).rejects.toThrowError(TITLE_REPEAT);
     });
     test('修改成功', async () => {
       vi.mocked(dao.count).mockResolvedValue(0);
+      vi.mocked(dao.updateById).mockClear();
       vi.mocked(dao.getWorkByID).mockResolvedValue({
         biz_no: '',
         title: '',
@@ -93,6 +99,8 @@ describe('作品', () => {
         title: '',
         type_id: 0,
       });
+
+      expect(dao.updateById).toHaveBeenCalledWith(0, expect.objectContaining({ title: '' }));
     });
   });
 });

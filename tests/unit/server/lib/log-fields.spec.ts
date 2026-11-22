@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { sanitizeLogValue } from '~/server/lib/log-fields';
 
+const SENSITIVE_PATTERN = /private|user:pass/;
+
 describe('日志字段脱敏', () => {
   it.each([
     'Authorization: Bearer private-token',
@@ -20,7 +22,7 @@ describe('日志字段脱敏', () => {
       body: { username: 'private' },
       message: 'failed https://user:pass@example.com/file?sign=private',
     });
-    expect(JSON.stringify(result)).not.toMatch(/private|user:pass/);
+    expect(JSON.stringify(result)).not.toMatch(SENSITIVE_PATTERN);
     expect(result).toMatchObject({ metadata: { count: 2 }, body: '[REDACTED]' });
   });
 
@@ -29,7 +31,7 @@ describe('日志字段脱敏', () => {
     metadata.self = metadata;
     const result = sanitizeLogValue(metadata);
     expect(result).toMatchObject({
-      error: { name: 'Error', message: 'token=[REDACTED]', stack: expect.any(String) },
+      error: { name: 'Error', message: 'token=[REDACTED]', stack: expect.any(String) as unknown },
       self: '[Circular]',
     });
     expect(JSON.stringify(result)).not.toContain('private');

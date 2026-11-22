@@ -4,12 +4,12 @@ import { PrismaClient } from '_db';
 import { chapterUpdate, create as createLegacyChapter } from '~/server/repository/chapter';
 import { claimExpiredResource } from '~/server/repository/resource';
 import {
-  createBatch,
-  getBatch,
-  completeChapter,
-  expireBatches,
   cancelBatch,
+  completeChapter,
+  createBatch,
   createProductCandidate,
+  expireBatches,
+  getBatch,
 } from '~/server/repository/upload';
 import { UploadBatchCreateReq } from '~/shared/dto/admin/upload';
 
@@ -79,7 +79,8 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
         { no: 20, deleted_at: new Date() },
         ...(remainingNo ? [{ no: remainingNo, deleted_at: null }] : []),
       ].map((chapter) => ({
-        ...chapter,
+        no: chapter.no,
+        deleted_at: chapter.deleted_at,
         work_id: workId,
         content_type: 'Manga',
         biz_no: crypto.randomUUID(),
@@ -106,7 +107,9 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
         { no: 3, priority: 42, deleted_at: null },
         { no: 4, priority: 45, deleted_at: new Date() },
       ].map((chapter) => ({
-        ...chapter,
+        no: chapter.no,
+        priority: chapter.priority,
+        deleted_at: chapter.deleted_at,
         work_id: workId,
         content_type: 'Manga',
         biz_no: crypto.randomUUID(),
@@ -114,7 +117,9 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
       })),
     });
     const batch = await createBatch(request('reupload-order'), ownerId);
-    const entries = (await getBatch(batch.id))!.chapters;
+    const createdBatch = await getBatch(batch.id);
+    if (!createdBatch) throw new Error('expected created batch');
+    const entries = createdBatch.chapters;
     const legacy = await createLegacyChapter({
       work_id: workId,
       content_type: 'Manga',
@@ -122,7 +127,7 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
       biz_no: crypto.randomUUID(),
     });
     expect(legacy.no).toBe(6);
-    for (const entry of [...entries].reverse()) {
+    for (const entry of entries.toReversed()) {
       const candidate = await createProductCandidate(
         'Manga',
         `ExtractManga/${batch.id}/${entry.client_id}-final/`,
@@ -154,7 +159,9 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
     ]);
     const batchA = await getBatch(a.id);
     const batchB = await getBatch(b.id);
-    const nos = [batchA?.chapters[0]?.no, batchB?.chapters[0]?.no].sort();
+    const nos = [batchA?.chapters[0]?.no, batchB?.chapters[0]?.no].toSorted(
+      (left, right) => (left ?? -1) - (right ?? -1),
+    );
     expect(nos).toEqual([1, 2]);
     const legacy = await createLegacyChapter({
       work_id: workId,
@@ -282,13 +289,17 @@ describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
       completeChapter(batch.id, 'c0', ownerId, candidate),
     ]);
     expect(claimed.status).toBe('fulfilled');
-    if (claimed.status === 'fulfilled' && claimed.value) {
-      expect(completed.status).toBe('rejected');
-      expect(await db.chapter.count()).toBe(0);
-    } else {
-      expect(completed.status).toBe('fulfilled');
-      expect((await db.resource.findUnique({ where: { id: candidate } }))?.status).toBe('Enable');
-    }
+    const wasClaimed = claimed.status === 'fulfilled' && claimed.value;
+    const chapterCount = await db.chapter.count();
+    const resourceStatus = (await db.resource.findUnique({ where: { id: candidate } }))?.status;
+    expect({
+      completedStatus: completed.status,
+      outcome: wasClaimed ? chapterCount : resourceStatus,
+    }).toEqual(
+      wasClaimed
+        ? { completedStatus: 'rejected', outcome: 0 }
+        : { completedStatus: 'fulfilled', outcome: 'Enable' },
+    );
   });
   it('替换内容保留并发更新后的章节标题', async () => {
     const first = await createBatch(request('meta-first', ['原标题']), ownerId);

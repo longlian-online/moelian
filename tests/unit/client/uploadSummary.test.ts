@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { summarizeUpload } from '~/utils/upload/summary';
+
 it('章节进度按文件大小加权，全部成功后才显示完成', () => {
   expect(
     summarizeUpload([
