@@ -13,3 +13,6 @@ ops
 Thumbs.db
 doc
 vitest.config.mts
+.cspell
+cspell.json
+.cspellcache

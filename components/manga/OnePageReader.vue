@@ -58,7 +58,7 @@ onMounted(() => {
   observer = new IntersectionObserver((entries) => {
     if (isUserSliding.value) return; // 用户拖动滑块时不更新索引
 
-    let mostVisibleEntry: IntersectionObserverEntry | null = null; //存储当前最可见的itob对象
+    let mostVisibleEntry: IntersectionObserverEntry | null = null; // 存储当前最可见的 IntersectionObserverEntry 对象
     let maxRatio = 0; // maxRatio: 存储当前最大的可见比例
 
     for (const entry of entries) {
