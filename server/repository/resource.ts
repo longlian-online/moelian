@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 
-import { Status } from '_db';
-import type { Resource } from '_db';
+import { Status } from '~~/generated/prisma/client';
+import type { Resource } from '~~/generated/prisma/client';
 
 export type CreateResourceInput = Pick<Resource, 'type' | 'ext' | 'key' | 'name' | 'size'>;
 export const create = async (data: CreateResourceInput) =>

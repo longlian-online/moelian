@@ -2,7 +2,6 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
 import { AnalyticsQuery } from '#shared/dto/admin/analytics';
-import type { Prisma } from '_db';
 import {
   analyticsBounds,
   cumulativeChapterVisits,
@@ -11,6 +10,7 @@ import {
 import { getAnalyticsDashboard, getAnalyticsWork } from '~/server/service/analytics';
 import { DATA_NOT_EXISTS } from '~/server/types/business_exception';
 import { formatVisitCount } from '~/utils/formatVisitCount';
+import type { Prisma } from '~~/generated/prisma/client';
 
 const db = new PGlite();
 const query = { start: '2026-11-10', end: '2026-11-11' };

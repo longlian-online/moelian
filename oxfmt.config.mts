@@ -29,7 +29,7 @@ export default defineConfig({
       'unknown',
     ],
     ignoreCase: true,
-    internalPattern: ['~/', '@/', '~~/', '@@/', '#', '_db'],
+    internalPattern: ['~/', '@/', '~~/', '@@/', '#'],
     newlinesBetween: true,
     order: 'asc',
     partitionByComment: true,

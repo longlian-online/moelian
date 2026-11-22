@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { ContentType, LengthType, SerialStatus, Status } from '_db';
-import type { Work } from '_db';
+import { ContentType, LengthType, SerialStatus, Status } from '~~/generated/prisma/browser';
+import type { Work } from '~~/generated/prisma/browser';
 
 import { PageRequestSchema } from '..';
 

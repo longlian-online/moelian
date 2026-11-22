@@ -1,8 +1,8 @@
 import { WorkDetailParams } from '#shared/dto/web/work';
 import type { WorkDetailRes } from '#shared/dto/web/work';
-import { ResourceType } from '_db';
 import { getResourceURL } from '~/server/service/resource';
 import { detailForWeb } from '~/server/service/work';
+import { ResourceType } from '~~/generated/prisma/client';
 
 export default defineWrappedResponseHandler(async (event): Promise<WorkDetailRes> => {
   const { id } = WorkDetailParams.parse(getRouterParams(event));

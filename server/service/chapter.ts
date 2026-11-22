@@ -1,7 +1,5 @@
 import { uuidv7 } from 'uuidv7';
 
-import type { Chapter } from '_db';
-import { Status } from '_db';
 import * as dao from '~/server/repository/chapter';
 import {
   CHAPTER_UPLOADING,
@@ -12,6 +10,8 @@ import {
 import type { BusinessException } from '~/server/types/business_exception';
 import { translateConflict } from '~/server/types/repository_error';
 import type { WorkContentRes } from '~/shared/dto/web/work';
+import type { Chapter } from '~~/generated/prisma/client';
+import { Status } from '~~/generated/prisma/client';
 
 import { ContentType, ResourceType } from '../lib/prisma';
 import { getResourceById } from '../repository/resource';

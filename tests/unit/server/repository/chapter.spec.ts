@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
-import type { Prisma } from '_db';
 import { getLastChapterByWorkIDs } from '~/server/repository/chapter';
+import type { Prisma } from '~~/generated/prisma/client';
 
 const chapters = [
   {

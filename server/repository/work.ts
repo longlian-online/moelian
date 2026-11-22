@@ -1,10 +1,10 @@
 import dayjs from 'dayjs';
 
 import type { SortType, TagMatchMode } from '#shared/dto/web/work';
-import type { ContentType, Resource, Work } from '_db';
-import { Prisma, Status } from '_db';
 import { pagination } from '~/server/utils/db';
 import type { PageRequestSchema } from '~/shared/dto';
+import type { ContentType, Resource, Work } from '~~/generated/prisma/client';
+import { Prisma, Status } from '~~/generated/prisma/client';
 
 export type CreateWorkInput = Omit<
   Work,

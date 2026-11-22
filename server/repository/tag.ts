@@ -1,9 +1,9 @@
 import dayjs from 'dayjs';
 
 import type { PageRequestSchema } from '#shared/dto';
-import type { Prisma, Resource, Tag } from '_db';
-import { Status } from '_db';
 import { pagination, useDB } from '~/server/utils/db';
+import type { Prisma, Resource, Tag } from '~~/generated/prisma/client';
+import { Status } from '~~/generated/prisma/client';
 
 export interface ListForAdminInput {
   equals: Partial<Pick<Tag, 'id'>>;

@@ -2,9 +2,9 @@ import dayjs from 'dayjs';
 import { pick } from 'radash';
 
 import type { PageRequestSchema } from '#shared/dto';
-import { Prisma, Status } from '_db';
-import type { Chapter, Resource } from '_db';
 import { RepositoryConflict } from '~/server/types/repository_error';
+import { Prisma, Status } from '~~/generated/prisma/client';
+import type { Chapter, Resource } from '~~/generated/prisma/client';
 
 import type { Work } from '../lib/prisma';
 import { getReservedChapterPriority } from './uploadChapterPriority';

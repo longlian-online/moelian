@@ -1,6 +1,6 @@
 import { beijingDayStart, DAY_MS } from '#shared/beijingDate';
 import type { AnalyticsQuery } from '#shared/dto/admin/analytics';
-import { Prisma } from '_db';
+import { Prisma } from '~~/generated/prisma/client';
 
 export interface MetricRow {
   workId: number;

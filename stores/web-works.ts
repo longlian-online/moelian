@@ -1,9 +1,9 @@
 import { defineStore } from 'pinia';
 import { computed, reactive, toRef } from 'vue';
 
-import { ContentType } from '_db';
 import type { WorkListReq, WorkListRes } from '~/shared/dto/web/work';
 import { fetchWorkPage } from '~/utils/workList';
+import { ContentType } from '~~/generated/prisma/browser';
 // ⚠️ 后端写死的每页限制：24
 const HARDCODED_LIMIT = 24;
 

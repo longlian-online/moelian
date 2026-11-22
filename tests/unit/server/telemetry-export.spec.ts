@@ -23,8 +23,14 @@ span?.setAttribute('db.statement', 'SELECT smoke-private');
 span?.recordException(new Error('smoke-private'));
 span?.end();
 if (tracer && process.env.SMOKE_PRISMA === 'true') {
-  const { PrismaClient } = await import('_db');
-  const client = new PrismaClient({ datasourceUrl: 'postgresql://smoke:smoke@127.0.0.1:1/smoke?connect_timeout=1' });
+  const [{ PrismaPg }, { PrismaClient }] = await Promise.all([
+    import('@prisma/adapter-pg'),
+    import('./generated/prisma/client.ts'),
+  ]);
+  const adapter = new PrismaPg({
+    connectionString: 'postgresql://smoke:smoke@127.0.0.1:1/smoke?connect_timeout=1',
+  });
+  const client = new PrismaClient({ adapter });
   await tracer.startActiveSpan('local.prisma', async (parent) => {
     try { await client.user.findMany({ take: 1 }); } catch { /* 本地不可达地址仅用于验证真实 Client 埋点。 */ }
     finally { await client.$disconnect(); parent.end(); }

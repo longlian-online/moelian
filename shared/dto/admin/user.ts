@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { Role, Status } from '_db';
-import type { User } from '_db';
+import { Role, Status } from '~~/generated/prisma/browser';
+import type { User } from '~~/generated/prisma/browser';
 
 import { PageRequestSchema, PasswordSchema, UsernameSchema } from '../';
 

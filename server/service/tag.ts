@@ -1,5 +1,4 @@
 import type { TagWorksBinding } from '#shared/dto/admin/tag';
-import type { Tag } from '_db';
 import * as dao from '~/server/repository/tag';
 import * as workDao from '~/server/repository/work';
 import {
@@ -9,6 +8,7 @@ import {
   TAG_REPEAT,
 } from '~/server/types/business_exception';
 import { useDB } from '~/server/utils/db';
+import type { Tag } from '~~/generated/prisma/client';
 
 export type ListForAdminInput = dao.ListForAdminInput;
 export type CreateTagInput = dao.CreateTagInput;

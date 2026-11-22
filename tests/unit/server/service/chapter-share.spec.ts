@@ -1,11 +1,11 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import type { Chapter, Resource, Work } from '_db';
 import { ContentType, ResourceType } from '~/server/lib/prisma';
 import * as dao from '~/server/repository/chapter';
 import * as resourceRepo from '~/server/repository/resource';
 import { getContentByID } from '~/server/service/chapter';
 import { getResourceURLByID } from '~/server/service/resource';
+import type { Chapter, Resource, Work } from '~~/generated/prisma/client';
 
 vi.mock('~/server/repository/chapter');
 vi.mock('~/server/repository/resource');

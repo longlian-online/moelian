@@ -2,9 +2,9 @@ import { map } from 'radash';
 
 import type { WorkListRes } from '#shared/dto/web/work';
 import { WorkListReq } from '#shared/dto/web/work';
-import { ResourceType } from '_db';
 import { getResourceURL } from '~/server/service/resource';
 import { listForWeb } from '~/server/service/work';
+import { ResourceType } from '~~/generated/prisma/client';
 
 export default defineWrappedResponseHandler(async (event): Promise<WorkListRes> => {
   const data = WorkListReq.parse(await getQuery(event));

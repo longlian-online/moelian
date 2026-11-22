@@ -1,4 +1,4 @@
-import { Status } from '_db';
+import { Status } from '~~/generated/prisma/client';
 
 export interface AnalyticsEventInsert {
   eventId: string;

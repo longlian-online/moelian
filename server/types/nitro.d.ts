@@ -1,5 +1,6 @@
-import type { PrismaClient } from '@prisma/client';
 import type COS from 'cos-nodejs-sdk-v5';
+
+import type { PrismaClient } from '~~/generated/prisma/client';
 
 export type NitroCosClient = COS;
 

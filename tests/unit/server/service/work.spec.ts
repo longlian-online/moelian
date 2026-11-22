@@ -1,10 +1,10 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import type { Work } from '_db';
 import * as dao from '~/server/repository/work';
 import { create, detailForWeb, listForWeb, updateByID } from '~/server/service/work';
 import { TITLE_REPEAT } from '~/server/types/business_exception';
 import { WorkCreateReq, WorkPutReq } from '~/shared/dto/admin/work';
+import type { Work } from '~~/generated/prisma/client';
 
 vi.mock('~/server/repository/work');
 vi.mock('~/server/repository/chapter');

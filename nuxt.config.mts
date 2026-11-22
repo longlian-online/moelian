@@ -19,6 +19,7 @@ export default defineNuxtConfig({
         '../observability/**/*',
         '../oxfmt.config.mts',
         '../oxlint.config.mts',
+        '../prisma.config.mts',
         '../tests/integration/**/*',
         '../tests/smoke/**/*',
         '../tests/unit/server/**/*',
@@ -34,6 +35,7 @@ export default defineNuxtConfig({
         '../observability/**/*',
         '../oxfmt.config.mts',
         '../oxlint.config.mts',
+        '../prisma.config.mts',
         '../tests/smoke/**/*',
         '../vitest.config.mts',
       ],
@@ -90,12 +92,6 @@ export default defineNuxtConfig({
   },
   vite: {
     vue: {},
-    resolve: {
-      alias: {
-        '.prisma/client/index-browser': './node_modules/.prisma/client/index-browser.js',
-        '.prisma': './node_modules/.prisma',
-      },
-    },
   },
 
   runtimeConfig: {

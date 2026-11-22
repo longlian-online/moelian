@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ResourceType } from '_db';
+import { ResourceType } from '~~/generated/prisma/browser';
 
 export const CreateResourceReq = z.object({
   type: z.enum(ResourceType),

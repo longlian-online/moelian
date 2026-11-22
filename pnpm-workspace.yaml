@@ -1,6 +1,5 @@
 allowBuilds:
   '@parcel/watcher': true
-  '@prisma/client': true
   '@prisma/engines': true
   bcrypt: true
   esbuild: true
@@ -30,9 +29,10 @@ catalogs:
     sass-embedded: ^1.108.2
 
   prisma:
-    prisma: ^6.16.2
-    '@prisma/client': ^6.14.0
-    '@prisma/instrumentation': 6.19.0
+    prisma: ^7.10.1
+    '@prisma/client': ^7.10.1
+    '@prisma/adapter-pg': ^7.10.1
+    '@prisma/instrumentation': 7.10.1
 
   otel:
     '@opentelemetry/api': 1.9.0
@@ -57,6 +57,7 @@ catalogs:
     cos-nodejs-sdk-v5: ^3.0.0
     dayjs: ^1.11.23
     mammoth: ^1.13.0
+    pg: ^8.23.1
     qrcode: ^1.5.4
     radash: ^12.1.1
     uuidv7: ^1.2.1
@@ -86,4 +87,5 @@ catalogs:
     vue-tsc: ^3.3.14
     '@types/bcrypt': ^6.0.0
     '@types/node': ^26.6.6
+    '@types/pg': ^8.23.1
     '@types/qrcode': ^1.5.6

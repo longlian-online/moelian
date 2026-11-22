@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { Role } from '_db';
+import type { Role } from '~~/generated/prisma/browser';
 
 export const SessionCreateReq = z.object({
   username: z.string().min(1, '用户名不能为空').max(16, '用户名不能超过16个字符'),

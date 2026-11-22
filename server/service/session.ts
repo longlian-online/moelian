@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
 
-import { Status } from '_db';
 import * as dao from '~/server/repository/user';
+import { Status } from '~~/generated/prisma/client';
 import { USER_DISABLE, USERNAME_OR_PASSWORD_ERROR } from '~~/server/types/business_exception';
 
 import { ResourceType } from '../lib/prisma';

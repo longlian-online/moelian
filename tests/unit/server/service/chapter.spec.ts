@@ -1,8 +1,6 @@
 import { uuidv7 } from 'uuidv7';
 import { describe, expect, test, vi } from 'vitest';
 
-import type { Chapter, Resource } from '_db';
-import { Status } from '_db';
 import { ContentType, ResourceType } from '~/server/lib/prisma';
 import * as dao from '~/server/repository/chapter';
 import * as resourceRepo from '~/server/repository/resource';
@@ -22,6 +20,8 @@ import {
   TITLE_REPEAT,
 } from '~/server/types/business_exception';
 import { RepositoryConflict } from '~/server/types/repository_error';
+import type { Chapter, Resource } from '~~/generated/prisma/client';
+import { Status } from '~~/generated/prisma/client';
 
 vi.mock('~/server/repository/chapter');
 vi.mock('~/server/repository/resource');

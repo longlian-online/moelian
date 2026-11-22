@@ -44,6 +44,15 @@ const SHARED_FORBIDDEN_PATTERNS = [
   ...SERVER_IMPORT_PATTERNS,
 ];
 
+const PRISMA_SERVER_ONLY_PATTERNS = [
+  ...expandPrefixedPatterns(
+    [...ALIAS_PREFIXES, ...RELATIVE_PREFIXES],
+    ['generated/prisma/client', 'generated/prisma/client.ts'],
+  ),
+  '**/generated/prisma/client',
+  '**/generated/prisma/client.ts',
+];
+
 export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
   {
     files: [
@@ -68,6 +77,11 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
             {
               group: SERVER_IMPORT_PATTERNS,
               message: '客户端代码禁止导入 server/ 模块。',
+            },
+            {
+              group: PRISMA_SERVER_ONLY_PATTERNS,
+              message:
+                '客户端代码禁止导入服务端 generated/prisma/client，请改用 ~~/generated/prisma/browser。',
             },
           ],
         },
@@ -101,6 +115,11 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
             {
               group: SHARED_FORBIDDEN_PATTERNS,
               message: 'shared/ 跨端模块禁止导入客户端或服务端专属实现。',
+            },
+            {
+              group: PRISMA_SERVER_ONLY_PATTERNS,
+              message:
+                'shared/ 跨端模块禁止导入服务端 generated/prisma/client，请改用 ~~/generated/prisma/browser。',
             },
           ],
         },

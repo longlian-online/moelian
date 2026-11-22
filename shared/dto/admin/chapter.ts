@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ContentType, Status } from '_db';
+import { ContentType, Status } from '~~/generated/prisma/browser';
 
 import { PageRequestSchema } from '..';
 
