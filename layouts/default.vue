@@ -26,9 +26,9 @@ watch(
     if (mode === 'novel' || mode === 'setting') {
       applyReaderTheme(themeChoice.value);
     } else if (mode === 'manga') {
-      theme.change('dark');
+      void theme.change('dark');
     } else {
-      theme.change('light');
+      void theme.change('light');
     }
   },
   { immediate: true },

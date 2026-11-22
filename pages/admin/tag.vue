@@ -548,7 +548,7 @@ useHead({
     <v-container>
       <!-- 搜索与操作栏 -->
       <v-card class="pa-4 mb-4" flat border>
-        <v-row dense class="align-center">
+        <v-row density="compact" class="align-center">
           <v-col cols="12" md="5">
             <v-autocomplete
               v-model="searchKey"
@@ -670,7 +670,7 @@ useHead({
             <v-card-title class="pa-4 font-bold border-b"> 编辑标签 </v-card-title>
 
             <v-form ref="formRef" v-model="isFormValid" class="pa-4">
-              <v-row dense>
+              <v-row density="compact">
                 <v-col cols="12">
                   <v-text-field
                     v-model="tagForm.content"
@@ -759,7 +759,7 @@ useHead({
               class="rounded-lg"
               elevation="0"
             >
-              <v-card-title class="text-h5 font-weight-bold pa-4">
+              <v-card-title class="text-headline-small font-weight-bold pa-4">
                 {{ currentStep === 1 ? '上传封面图片' : '填写标签名称' }}
               </v-card-title>
 

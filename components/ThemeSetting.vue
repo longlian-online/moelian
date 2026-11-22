@@ -13,7 +13,7 @@ const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
 
 <template>
   <v-card class="pa-4" :rounded="embedded ? 0 : 'xl'" :flat="embedded">
-    <v-card-title class="text-h5 font-weight-black mb-4 d-flex align-center">
+    <v-card-title class="text-headline-small font-weight-black mb-4 d-flex align-center">
       <v-icon icon="mdi-theme-light-dark" color="primary" class="mr-3" />
       主题设置
       <v-spacer />
@@ -56,7 +56,7 @@ const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
 
           <!-- 主题名称 -->
           <span
-            class="text-caption mt-3 text-center font-weight-medium"
+            class="text-body-small mt-3 text-center font-weight-medium"
             :class="{
               'text-primary font-weight-bold': themeChoice === key,
             }"

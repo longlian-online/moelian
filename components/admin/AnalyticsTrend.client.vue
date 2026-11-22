@@ -21,7 +21,7 @@ const metrics = computed(() => (props.showStay ? [...countMetrics, stayMetric] :
 <template>
   <div class="trend-grid">
     <section v-for="metric in metrics" :key="metric.value" class="trend-panel">
-      <h3 class="text-subtitle-2">{{ metric.title }}</h3>
+      <h3 class="text-title-small">{{ metric.title }}</h3>
       <AnalyticsMetricChart :days :metric />
     </section>
   </div>

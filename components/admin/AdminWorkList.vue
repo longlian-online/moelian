@@ -102,12 +102,12 @@ const headers = [
     <v-overlay v-model="overlay" class="align-center justify-center" persistent>
       <div class="d-flex flex-column align-center">
         <v-progress-circular indeterminate size="64" color="primary" />
-        <div class="mt-4 text-subtitle-1 text-white">正在上传，请稍候…</div>
+        <div class="mt-4 text-title-medium text-white">正在上传，请稍候…</div>
       </div>
     </v-overlay>
 
     <v-card elevation="0" class="pa-2">
-      <v-row dense class="py-2">
+      <v-row density="compact" class="py-2">
         <v-col cols="6">
           <v-text-field
             v-model="searchForm.title"

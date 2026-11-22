@@ -22,8 +22,8 @@ catalogs:
     nuxt-auth-utils: ^0.6.2
 
   ui:
-    vuetify: 3.10.0
-    vuetify-nuxt-module: ^0.16.1
+    vuetify: ^4.3.4
+    vuetify-nuxt-module: 1.0.0-rc.6
     '@mdi/font': ^7.4.47
     echarts: ^6.1.0
     vue-advanced-cropper: 2.8.9

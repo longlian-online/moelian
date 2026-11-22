@@ -223,7 +223,7 @@ useHead({
           <v-card title="创建用户">
             <v-form ref="form" v-model="isFormValid" @submit.prevent>
               <v-card-text>
-                <v-row dense>
+                <v-row density="compact">
                   <v-col cols="12" md="12" sm="12">
                     <v-text-field
                       v-model="newUsername"
@@ -264,7 +264,7 @@ useHead({
         </template>
       </v-dialog>
       <v-form>
-        <v-row dense>
+        <v-row density="compact">
           <v-col cols="3">
             <v-text-field
               v-model="searchForm.username"

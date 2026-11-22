@@ -218,7 +218,7 @@ useHead({
           elevation="0"
         >
           <v-form ref="form">
-            <v-card-title class="text-h5 font-weight-bold">
+            <v-card-title class="text-headline-small font-weight-bold">
               {{ currentStep === 1 ? '创建作品' : '上传封面' }}
             </v-card-title>
 
@@ -272,7 +272,7 @@ useHead({
                 />
                 <v-checkbox v-model="isOpenDefaultCover">
                   <template #label>
-                    <span class="text-caption">是否启用默认封面</span>
+                    <span class="text-body-small">是否启用默认封面</span>
                   </template></v-checkbox
                 >
               </v-sheet>

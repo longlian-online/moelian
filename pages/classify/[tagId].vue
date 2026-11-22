@@ -182,7 +182,7 @@ useSeoMeta({
         :list-props="filterListProps"
       >
         <template #selection="{ item, index }">
-          <span v-if="index === 0" class="selected-tag">{{ item.title }}</span>
+          <span v-if="index === 0" class="selected-tag">{{ item }}</span>
           <span v-if="index === 1" class="selected-tag-count">+{{ tagSelection.length - 1 }}</span>
         </template>
       </v-select>

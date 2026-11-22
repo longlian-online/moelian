@@ -69,7 +69,7 @@ const handleCardClick = (cardId: number) => {
 <template>
   <template v-if="currentWork.totalItems === 0">
     <v-alert type="info" icon="mdi-magnify-remove-outline" variant="tonal" class="mt-10 pa-6">
-      <h3 class="text-h6 mb-2">抱歉，没有找到相关作品</h3>
+      <h3 class="text-title-large mb-2">抱歉，没有找到相关作品</h3>
       <p>请尝试更换关键词 **「{{ currentWork.searchKey }}」** 或清除搜索内容后再次查找。</p>
     </v-alert>
   </template>

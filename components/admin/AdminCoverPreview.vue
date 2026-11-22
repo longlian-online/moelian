@@ -16,7 +16,7 @@ const showFallback = (event: Event) => {
   <v-dialog v-model="open" width="fit-content" max-width="min(960px, calc(100% - 48px))">
     <v-card rounded="xl" class="overflow-hidden">
       <v-toolbar density="compact" color="surface">
-        <v-toolbar-title class="text-subtitle-1">封面原图</v-toolbar-title>
+        <v-toolbar-title class="text-title-medium">封面原图</v-toolbar-title>
         <v-btn icon="mdi-close" variant="text" aria-label="关闭封面预览" @click="open = false" />
       </v-toolbar>
       <img

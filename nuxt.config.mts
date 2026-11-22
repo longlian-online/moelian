@@ -52,6 +52,9 @@ export default defineNuxtConfig({
     [
       'vuetify-nuxt-module',
       {
+        moduleOptions: {
+          prefixComposables: ['useLayout'],
+        },
         vuetifyOptions: {
           theme: {
             defaultTheme: 'light',
@@ -60,12 +63,10 @@ export default defineNuxtConfig({
               light: {},
             },
           },
-        },
-        // 配置图标
-        icons: {
-          defaultSet: 'mdi', // 指定默认使用 mdi
-          sets: {
-            mdi: 'mdi', // 这里告诉 Vuetify 'mdi' 指的是 CSS 类名模式 (mdi-*)
+          // 配置图标
+          icons: {
+            defaultSet: 'mdi', // 指定默认使用 mdi
+            sets: 'mdi', // 这里告诉 Vuetify 'mdi' 指的是本地 CSS 图标集 (mdi-*)
           },
         },
       },
@@ -84,10 +85,6 @@ export default defineNuxtConfig({
     },
   },
   serverDir: 'server',
-  css: [
-    '@mdi/font/css/materialdesignicons.min.css', // 引用本地安装的包
-    'vuetify/lib/styles/main.sass',
-  ],
   build: {
     transpile: ['vuetify'],
   },

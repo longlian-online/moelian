@@ -54,7 +54,7 @@ useHead({
     </v-sheet>
 
     <v-card class="mx-auto pa-12 pb-8 mb-4" max-width="448" rounded="lg" elevation="4">
-      <div class="text-subtitle-1 text-medium-emphasis">账号</div>
+      <div class="text-title-medium text-medium-emphasis">账号</div>
 
       <v-text-field
         v-model="username"
@@ -64,7 +64,7 @@ useHead({
         variant="outlined"
       />
 
-      <div class="text-subtitle-1 text-medium-emphasis d-flex align-center justify-space-between">
+      <div class="text-title-medium text-medium-emphasis d-flex align-center justify-space-between">
         密码
       </div>
 
@@ -80,7 +80,7 @@ useHead({
       />
 
       <v-card class="mb-12" color="surface-variant" variant="tonal">
-        <v-card-text class="text-medium-emphasis text-caption d-flex justify-center">
+        <v-card-text class="text-medium-emphasis text-body-small d-flex justify-center">
           <div style="color: #a6a897">如果忘记密码，请联系管理员处理！</div>
         </v-card-text>
       </v-card>

@@ -51,7 +51,7 @@ const bookUrl = (work: ShelfWork) =>
       <slot />
 
       <template v-for="shelf in shelves" :key="shelf.key">
-        <v-row dense class="cards-grid" no-gutters>
+        <v-row density="compact" class="cards-grid" no-gutters>
           <div class="shelf-books-grid">
             <v-col
               v-for="(card, cardIndex) in shelf.items"
