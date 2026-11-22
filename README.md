@@ -35,15 +35,15 @@
 
 ## 技术栈
 
-| 层级 | 技术 |
-| --- | --- |
-| 页面与交互 | Nuxt 4、Vue 3、TypeScript |
-| 界面与状态 | Vuetify 3、Pinia |
-| 服务端 | Nitro / H3 |
-| 数据库 | PostgreSQL、Prisma |
-| 文件存储 | 腾讯云 COS |
-| 日志 | Winston |
-| 检查与测试 | vue-tsc、Vitest |
+| 层级       | 技术                         |
+| ---------- | ---------------------------- |
+| 页面与交互 | Nuxt 4、Vue 3、TypeScript    |
+| 界面与状态 | Vuetify 3、Pinia             |
+| 服务端     | Nitro / H3                   |
+| 数据库     | PostgreSQL、Prisma           |
+| 文件存储   | 腾讯云 COS                   |
+| 日志       | Winston                      |
+| 检查与测试 | vue-tsc、Vitest              |
 | 构建与交付 | pnpm、Docker、GitHub Actions |
 
 ## 本地开发
@@ -64,13 +64,13 @@ pnpm dev
 
 `pnpm dev` 会生成 Prisma Client、准备 Nuxt 类型并执行类型检查，随后启动开发服务。手机联调可使用 `pnpm dev:mobile`。
 
-| 命令 | 用途 |
-| --- | --- |
-| `pnpm static-check` | TypeScript / Vue 类型检查 |
-| `pnpm test` | 执行测试 |
-| `pnpm vitest run <测试文件>` | 执行指定测试 |
-| `pnpm build` | 生成生产构建 |
-| `pnpm preview` | 预览生产构建 |
+| 命令                         | 用途                      |
+| ---------------------------- | ------------------------- |
+| `pnpm static-check`          | TypeScript / Vue 类型检查 |
+| `pnpm test`                  | 执行测试                  |
+| `pnpm vitest run <测试文件>` | 执行指定测试              |
+| `pnpm build`                 | 生成生产构建              |
+| `pnpm preview`               | 预览生产构建              |
 
 上传批次数据库集成测试只在显式配置独立本机测试库 `UPLOAD_TEST_DATABASE_URL` 时执行，未配置时跳过。该测试会清理测试库数据，请先阅读 `tests/integration/upload-batches.spec.ts` 中的限制。
 

@@ -32,17 +32,17 @@ OTEL_METRIC_EXPORT_INTERVAL=10000
 
 ## 指标
 
-| OTel 指标名 | 用途 |
-| --- | --- |
+| OTel 指标名                    | 用途                                                                  |
+| ------------------------------ | --------------------------------------------------------------------- |
 | `http.server.request.duration` | 官方 HTTP 耗时直方图，单位秒，count 可计算 QPS，bucket 可计算 P95/P99 |
-| `moelian.http.server.requests` | 按路由和业务结果分类的请求计数，可计算系统失败率 |
-| `http.server.active_requests` | 正在处理的请求数 |
-| `process.memory.usage` | 进程 RSS，单位字节 |
-| `v8js.memory.heap.used` | 各 V8 堆空间已使用内存，单位字节，合计时按实例求和 |
-| `process.cpu.time` | 用户态与系统态 CPU 累计秒数 |
-| `nodejs.eventloop.delay.p99` | 当前采集周期内事件循环 P99 延迟，单位秒 |
-| `nodejs.eventloop.utilization` | 当前采集周期内事件循环利用率 |
-| `v8js.gc.duration` | GC 耗时直方图，实际发生 GC 后产生数据 |
+| `moelian.http.server.requests` | 按路由和业务结果分类的请求计数，可计算系统失败率                      |
+| `http.server.active_requests`  | 正在处理的请求数                                                      |
+| `process.memory.usage`         | 进程 RSS，单位字节                                                    |
+| `v8js.memory.heap.used`        | 各 V8 堆空间已使用内存，单位字节，合计时按实例求和                    |
+| `process.cpu.time`             | 用户态与系统态 CPU 累计秒数                                           |
+| `nodejs.eventloop.delay.p99`   | 当前采集周期内事件循环 P99 延迟，单位秒                               |
+| `nodejs.eventloop.utilization` | 当前采集周期内事件循环利用率                                          |
+| `v8js.gc.duration`             | GC 耗时直方图，实际发生 GC 后产生数据                                 |
 
 默认使用稳定 HTTP 语义约定（`OTEL_SEMCONV_STABILITY_OPT_IN=http`）。业务结果计数只使用路由模板和固定结果分类；requestId、traceId、用户或作品 ID 不作为指标标签。HTTP 直方图计数不受 trace 采样影响；业务拒绝与系统失败分开统计。
 

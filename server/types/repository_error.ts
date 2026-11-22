@@ -5,25 +5,22 @@
  * 必须用抛出（而不是返回值）表达，才能让 Prisma 交互式事务回滚已执行的写入。
  */
 export class RepositoryConflict<R extends string = string> extends Error {
-	constructor(public readonly reason: R) {
-		super(reason);
-		this.name = 'RepositoryConflict';
-	}
+  constructor(public readonly reason: R) {
+    super(reason);
+    this.name = 'RepositoryConflict';
+  }
 }
 
 /** 把仓储冲突按原因码翻译成业务异常；未登记的原因与其他错误原样抛出。 */
 export const translateConflict = async <R extends string, T>(
-	work: Promise<T>,
-	errors: Record<R, () => Error>,
+  work: Promise<T>,
+  errors: Record<R, () => Error>,
 ): Promise<T> => {
-	try {
-		return await work;
-	} catch (error) {
-		if (
-			error instanceof RepositoryConflict &&
-			Object.hasOwn(errors, error.reason)
-		)
-			throw errors[error.reason as R]();
-		throw error;
-	}
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof RepositoryConflict && Object.hasOwn(errors, error.reason))
+      throw errors[error.reason as R]();
+    throw error;
+  }
 };

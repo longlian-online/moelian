@@ -1,27 +1,29 @@
-import type {EventHandler, EventHandlerRequest, H3Event} from 'h3';
-import {BusinessException, PARAMS_ERROR} from '../types/business_exception';
+import type { EventHandler, EventHandlerRequest, H3Event } from 'h3';
+import { ZodError } from 'zod';
+
+import logger from '~/server/lib/winston';
+import { ErrorMap } from '~~/shared/errors';
+
 import { beginRequestLog, requestLogFields } from '../lib/log-fields';
 import { recordRequestException } from '../lib/request-telemetry';
-import { ErrorMap } from '~~/shared/errors';
-import { ZodError } from 'zod';
-import logger from "~/server/lib/winston";
+import { BusinessException, PARAMS_ERROR } from '../types/business_exception';
 
 export const defineWrappedResponseHandler = <T extends EventHandlerRequest, D>(
-  handler: EventHandler<T, D>
+  handler: EventHandler<T, D>,
 ): EventHandler<T, D> =>
   defineEventHandler<T>(async (event) => {
     try {
       const response = await handler(event);
       // return camelize({
-			// 	code: 0,
-			// 	message: 'OK',
-			// 	data: response,
-			// });
+      // 	code: 0,
+      // 	message: 'OK',
+      // 	data: response,
+      // });
       return {
-				code: 0,
-				message: 'OK',
-				data: response,
-      }
+        code: 0,
+        message: 'OK',
+        data: response,
+      };
     } catch (err) {
       const request = beginRequestLog(event);
       if (err instanceof ZodError) {
@@ -29,41 +31,40 @@ export const defineWrappedResponseHandler = <T extends EventHandlerRequest, D>(
         return {
           code: 1,
           message: err.issues[0].message,
-        }
+        };
       }
       if (err instanceof BusinessException) {
         request.businessCode = err.code;
         return {
           code: err.code,
           message: err.message,
-        }
+        };
       }
 
-        const { code, message } = ErrorMap.SYSTEM_ERROR
-        request.businessCode = code;
-        request.errorLogged = true;
-        recordRequestException(event, err);
-        logger.error('请求处理失败', {
-          event: 'http.request.error',
-          ...requestLogFields(event),
-          error: err instanceof Error ? err : new Error('抛出了非 Error 异常'),
-        });
-        return {
-          code,
-          message
-        }
-
+      const { code, message } = ErrorMap.SYSTEM_ERROR;
+      request.businessCode = code;
+      request.errorLogged = true;
+      recordRequestException(event, err);
+      logger.error('请求处理失败', {
+        event: 'http.request.error',
+        ...requestLogFields(event),
+        error: err instanceof Error ? err : new Error('抛出了非 Error 异常'),
+      });
+      return {
+        code,
+        message,
+      };
     }
   });
 
-export const getId = (event: H3Event) =>{
+export const getId = (event: H3Event) => {
   const params = getRouterParams(event);
-  const id = Number(params["id"]);
+  const id = Number(params['id']);
   if (!id) {
     throw new PARAMS_ERROR();
   }
-  return id
-}
+  return id;
+};
 // const toCamelCase = (str: string) =>
 // 	str.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 

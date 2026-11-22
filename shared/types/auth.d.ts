@@ -1,8 +1,8 @@
 // auth.d.ts
-declare module "#auth-utils" {
+declare module '#auth-utils' {
   interface User {
     id: number;
   }
 }
 
-export { };
+export {};

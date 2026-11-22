@@ -1,13 +1,13 @@
 <template>
-	<AdminWorkList />
+  <AdminWorkList />
 </template>
 
 <script setup lang="ts">
 definePageMeta({
-	layout: 'admin',
+  layout: 'admin',
 });
 
 useHead({
-	title: '项目管理',
+  title: '项目管理',
 });
 </script>

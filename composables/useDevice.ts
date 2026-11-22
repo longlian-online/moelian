@@ -12,23 +12,23 @@ import { useRequestHeaders } from '#app';
  * - isMobile: 是否为移动端
  */
 export function useDevice() {
-	let isMobile = false;
+  let isMobile = false;
 
-	// SSR 环境（在服务端执行时）
-	if (import.meta.server) {
-		// 只取 user-agent 头信息
-		const headers = useRequestHeaders(['user-agent']);
-		const ua = headers['user-agent'] || '';
-		// 通过正则匹配判断是否是移动设备
-		isMobile = /mobile|android|iphone|ipad/i.test(ua);
+  // SSR 环境（在服务端执行时）
+  if (import.meta.server) {
+    // 只取 user-agent 头信息
+    const headers = useRequestHeaders(['user-agent']);
+    const ua = headers['user-agent'] || '';
+    // 通过正则匹配判断是否是移动设备
+    isMobile = /mobile|android|iphone|ipad/i.test(ua);
 
-		// CSR 环境（在浏览器客户端执行时）
-	} else if (import.meta.client) {
-		// 直接通过浏览器提供的 userAgent 判断
-		isMobile = /mobile|android|iphone|ipad/i.test(navigator.userAgent);
-	}
+    // CSR 环境（在浏览器客户端执行时）
+  } else if (import.meta.client) {
+    // 直接通过浏览器提供的 userAgent 判断
+    isMobile = /mobile|android|iphone|ipad/i.test(navigator.userAgent);
+  }
 
-	return {
-		isMobile,
-	};
+  return {
+    isMobile,
+  };
 }
