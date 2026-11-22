@@ -12,6 +12,7 @@ export default defineNuxtConfig({
     typeCheck: false,
     tsConfig: {
       exclude: [
+        '../lint/**/*',
         '../observability/**/*',
         '../oxfmt.config.mts',
         '../oxlint.config.mts',
@@ -22,7 +23,11 @@ export default defineNuxtConfig({
       ],
     },
     nodeTsConfig: {
+      compilerOptions: {
+        allowImportingTsExtensions: true,
+      },
       include: [
+        '../lint/**/*',
         '../observability/**/*',
         '../oxfmt.config.mts',
         '../oxlint.config.mts',

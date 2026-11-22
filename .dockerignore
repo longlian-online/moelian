@@ -13,6 +13,9 @@ ops
 Thumbs.db
 doc
 vitest.config.mts
+oxfmt.config.mts
+oxlint.config.mts
+lint
 .cspell
 cspell.json
 .cspellcache
