@@ -1,3 +1,18 @@
+<script setup lang="ts">
+import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
+
+defineProps<{
+  chapters: Array<WorkDetailChapterItem>;
+  selectedChapterId: number | null;
+  isFirstChapter: boolean;
+  isLastChapter: boolean;
+  prevChapter: WorkDetailChapterItem | null;
+  nextChapter: WorkDetailChapterItem | null;
+  navigateToChapter: (chapter: WorkDetailChapterItem) => void;
+}>();
+defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
+</script>
+
 <template>
   <div class="chapter-navigation">
     <div class="chapter-navigation-row">
@@ -32,20 +47,7 @@
     <v-btn variant="text" prepend-icon="mdi-home-outline" to="/novel">返回主页</v-btn>
   </div>
 </template>
-<script setup lang="ts">
-import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
 
-defineProps<{
-  chapters: Array<WorkDetailChapterItem>;
-  selectedChapterId: number | null;
-  isFirstChapter: boolean;
-  isLastChapter: boolean;
-  prevChapter: WorkDetailChapterItem | null;
-  nextChapter: WorkDetailChapterItem | null;
-  navigateToChapter: (chapter: WorkDetailChapterItem) => void;
-}>();
-defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
-</script>
 <style scoped>
 .chapter-navigation {
   display: flex;

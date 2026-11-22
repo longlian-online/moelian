@@ -1,37 +1,3 @@
-<template>
-  <v-app
-    id="app"
-    :class="{
-      'site-page-layout': route.meta.readerTheme !== 'manga' && route.meta.readerTheme !== 'novel',
-      'bookshelf-layout': ['manga', 'novel'].includes(String(route.name)),
-      'classify-layout': route.path.startsWith('/classify'),
-      'mobile-novel-reader-layout': isMobile && route.meta.readerTheme === 'novel',
-      'manga-reader-layout': route.meta.readerTheme === 'manga',
-    }"
-  >
-    <AppDrawer />
-    <Transition name="fade">
-      <BaseNav v-if="!$route.meta.baseNav && isNavbarVisible" />
-    </Transition>
-    <v-main>
-      <slot />
-    </v-main>
-    <BackToTop v-if="!route.meta.baseNav && !route.meta.readerTheme" />
-    <!-- 全局组件 -->
-    <Tip />
-    <ConfirmDialog
-      v-model="dialogState.isVisible"
-      :title="dialogState.title"
-      :message="dialogState.message"
-      :prepend-icon="dialogState.icon"
-      :confirm-text="dialogState.confirmText"
-      @confirm="handleGlobalConfirm"
-    />
-    <!-- 在阅读器中不显示页脚 -->
-    <DesktopFooter v-if="!$route.meta.hideFooter" />
-  </v-app>
-</template>
-
 <script setup lang="ts">
 defineSlots<{ default(): unknown }>();
 defineOptions({ name: 'DefaultLayout' });
@@ -68,6 +34,40 @@ watch(
   { immediate: true },
 );
 </script>
+
+<template>
+  <v-app
+    id="app"
+    :class="{
+      'site-page-layout': route.meta.readerTheme !== 'manga' && route.meta.readerTheme !== 'novel',
+      'bookshelf-layout': ['manga', 'novel'].includes(String(route.name)),
+      'classify-layout': route.path.startsWith('/classify'),
+      'mobile-novel-reader-layout': isMobile && route.meta.readerTheme === 'novel',
+      'manga-reader-layout': route.meta.readerTheme === 'manga',
+    }"
+  >
+    <AppDrawer />
+    <Transition name="fade">
+      <BaseNav v-if="!$route.meta.baseNav && isNavbarVisible" />
+    </Transition>
+    <v-main>
+      <slot />
+    </v-main>
+    <BackToTop v-if="!route.meta.baseNav && !route.meta.readerTheme" />
+    <!-- 全局组件 -->
+    <Tip />
+    <ConfirmDialog
+      v-model="dialogState.isVisible"
+      :title="dialogState.title"
+      :message="dialogState.message"
+      :prepend-icon="dialogState.icon"
+      :confirm-text="dialogState.confirmText"
+      @confirm="handleGlobalConfirm"
+    />
+    <!-- 在阅读器中不显示页脚 -->
+    <DesktopFooter v-if="!$route.meta.hideFooter" />
+  </v-app>
+</template>
 
 <style>
 .site-page-layout {

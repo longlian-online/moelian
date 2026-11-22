@@ -1,3 +1,7 @@
+<script setup lang="ts">
+const { isMobile } = useDevice();
+</script>
+
 <template>
   <div class="mobile-top-bar">
     <v-card v-if="isMobile">
@@ -9,7 +13,3 @@
     </v-card>
   </div>
 </template>
-
-<script setup lang="ts">
-const { isMobile } = useDevice();
-</script>

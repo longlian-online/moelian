@@ -1,3 +1,13 @@
+<script setup lang="ts">
+defineProps<{
+  vertical: boolean;
+  rightToLeft: boolean;
+  width: string;
+}>();
+
+const visible = defineModel<boolean>({ required: true });
+</script>
+
 <template>
   <v-dialog
     v-model="visible"
@@ -56,16 +66,6 @@
     </div>
   </v-dialog>
 </template>
-
-<script setup lang="ts">
-defineProps<{
-  vertical: boolean;
-  rightToLeft: boolean;
-  width: string;
-}>();
-
-const visible = defineModel<boolean>({ required: true });
-</script>
 
 <style scoped>
 :global(.manga-reading-guide-overlay) {

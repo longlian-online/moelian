@@ -9,6 +9,7 @@ function uploaded() {
   chapterStore.refreshList();
 }
 </script>
+
 <template>
   <v-dialog v-model="dialog" max-width="1100" scrollable>
     <template #activator="{ props: activatorProps }">

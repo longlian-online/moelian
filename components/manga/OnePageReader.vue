@@ -1,62 +1,3 @@
-<template>
-  <v-container :style="{ width: !isMobile ? '50%' : '100%' }" class="container pa-0">
-    <!-- 图片区 -->
-    <!-- 上下滚动 -->
-    <v-sheet
-      v-for="(imgUrl, index) in sortedUrls"
-      :ref="(el) => setItemRef(el, index)"
-      :key="imgUrl"
-      width="100%"
-      class="container"
-      @contextmenu.prevent="sheet = !sheet"
-    >
-      <v-img
-        :src="imgUrl || publicAssets.imageError"
-        width="100%"
-        :height="loadedPages[imgUrl] ? undefined : '100dvh'"
-        transition="fade-transition"
-        @load="loadedPages[imgUrl] = true"
-        @error="loadedPages[imgUrl] = true"
-      >
-        <template #placeholder><MangaPageSkeleton /></template>
-        <template #error>
-          <v-img :src="publicAssets.imageError" width="100%" aspect-ratio="16/9" cover>
-            <div class="d-flex fill-height align-center justify-center bg-black-alpha-50">
-              <div class="text-center text-white">
-                <v-icon icon="mdi-image-off-outline" size="48" class="mb-2" />
-                <div class="text-subtitle-1">图片加载失败</div>
-              </div>
-            </div>
-          </v-img>
-        </template>
-      </v-img>
-    </v-sheet>
-
-    <MangaReaderBottomSheet v-model="sheet" :chapters="propsList.chapters">
-      <template #pageSlider>
-        <v-slider
-          v-model="currentIndex"
-          hide-details
-          :max="chapterLength! - 1"
-          :min="0"
-          :step="1"
-          thumb-label
-          show-ticks
-          @start="onSliderStart"
-          @end="onSliderEnd"
-        >
-          <template #append>
-            <div class="ms-2 text-body-2">{{ currentIndex + 1 }}/{{ chapterLength }}</div>
-          </template>
-          <template #thumb-label>
-            {{ currentIndex + 1 }}
-          </template>
-        </v-slider>
-      </template>
-    </MangaReaderBottomSheet>
-  </v-container>
-</template>
-
 <script setup lang="ts">
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
 import { publicAssets } from '~/utils/assets';
@@ -215,6 +156,65 @@ watch(currentIndex, (newIndex) => {
 
 // 双页模式锁定逻辑已移至父组件
 </script>
+
+<template>
+  <v-container :style="{ width: !isMobile ? '50%' : '100%' }" class="container pa-0">
+    <!-- 图片区 -->
+    <!-- 上下滚动 -->
+    <v-sheet
+      v-for="(imgUrl, index) in sortedUrls"
+      :ref="(el) => setItemRef(el, index)"
+      :key="imgUrl"
+      width="100%"
+      class="container"
+      @contextmenu.prevent="sheet = !sheet"
+    >
+      <v-img
+        :src="imgUrl || publicAssets.imageError"
+        width="100%"
+        :height="loadedPages[imgUrl] ? undefined : '100dvh'"
+        transition="fade-transition"
+        @load="loadedPages[imgUrl] = true"
+        @error="loadedPages[imgUrl] = true"
+      >
+        <template #placeholder><MangaPageSkeleton /></template>
+        <template #error>
+          <v-img :src="publicAssets.imageError" width="100%" aspect-ratio="16/9" cover>
+            <div class="d-flex fill-height align-center justify-center bg-black-alpha-50">
+              <div class="text-center text-white">
+                <v-icon icon="mdi-image-off-outline" size="48" class="mb-2" />
+                <div class="text-subtitle-1">图片加载失败</div>
+              </div>
+            </div>
+          </v-img>
+        </template>
+      </v-img>
+    </v-sheet>
+
+    <MangaReaderBottomSheet v-model="sheet" :chapters="propsList.chapters">
+      <template #pageSlider>
+        <v-slider
+          v-model="currentIndex"
+          hide-details
+          :max="chapterLength! - 1"
+          :min="0"
+          :step="1"
+          thumb-label
+          show-ticks
+          @start="onSliderStart"
+          @end="onSliderEnd"
+        >
+          <template #append>
+            <div class="ms-2 text-body-2">{{ currentIndex + 1 }}/{{ chapterLength }}</div>
+          </template>
+          <template #thumb-label>
+            {{ currentIndex + 1 }}
+          </template>
+        </v-slider>
+      </template>
+    </MangaReaderBottomSheet>
+  </v-container>
+</template>
 
 <style scoped>
 .container {

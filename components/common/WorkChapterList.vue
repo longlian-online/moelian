@@ -34,6 +34,7 @@ watch(
   },
 );
 </script>
+
 <template>
   <section class="yuri-card detail-chapter-section" :class="{ 'work-chapters--mobile': mobile }">
     <div class="detail-chapter-header">
@@ -77,6 +78,7 @@ watch(
     </div>
   </section>
 </template>
+
 <style scoped>
 .yuri-card {
   background: white !important;

@@ -1,7 +1,3 @@
-<template>
-  <BookshelfHome content-type="novel" :mobile="isMobile" />
-</template>
-
 <script setup lang="ts">
 import { siteMeta } from '~/utils/siteMeta';
 
@@ -32,3 +28,7 @@ useSeoMeta({
   twitterDescription: siteMeta.description,
 });
 </script>
+
+<template>
+  <BookshelfHome content-type="novel" :mobile="isMobile" />
+</template>

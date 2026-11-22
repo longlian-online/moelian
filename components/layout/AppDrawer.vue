@@ -1,3 +1,8 @@
+<script setup lang="ts">
+// 从 provide 注入 drawer 的状态和切换函数
+const drawer = inject('drawer-state', ref(false));
+</script>
+
 <template>
   <v-navigation-drawer v-model="drawer" temporary location="left" color="#fffaf1">
     <div class="drawer-brand"><NavBrand /></div>
@@ -26,11 +31,6 @@
     </v-tabs>
   </v-navigation-drawer>
 </template>
-
-<script setup lang="ts">
-// 从 provide 注入 drawer 的状态和切换函数
-const drawer = inject('drawer-state', ref(false));
-</script>
 
 <style scoped>
 .drawer-brand {

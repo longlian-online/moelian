@@ -1,74 +1,3 @@
-<template>
-  <div :key="String($route.params.id)">
-    <NotFoundState v-if="chapterResponseStatus === 404" @home="navigateTo('/novel')" />
-    <MobileNovelReader
-      v-else-if="isMobile"
-      v-model:selected-chapter-id="selectedChapterId"
-      :work-title="chapterData?.work?.title"
-      :chapter-title="currentChapter.title"
-      :work-id="chapterData?.work?.id"
-      :restoring-progress="isRestoringProgress"
-      :loaded-content
-      :loading="isLoading"
-      :load-failed
-      :chapters
-      :is-first-chapter
-      :is-last-chapter
-      :prev-chapter
-      :next-chapter
-      :navigate-to-chapter
-      @reading-scroll="handleNovelScroll"
-      @open-theme-setting="isChangeTheme = true"
-      @share-work="openWorkShare"
-      @retry="retryContent"
-      @share-selection="openSharePoster"
-    />
-
-    <DesktopNovelReader
-      v-else
-      v-model:selected-chapter-id="selectedChapterId"
-      :loaded-content
-      :loading="isLoading"
-      :load-failed
-      :chapters
-      :is-first-chapter
-      :is-last-chapter
-      :prev-chapter
-      :next-chapter
-      :current-chapter
-      :breadcrumb-items="items"
-      :navigate-to-chapter
-      @retry="retryContent"
-      @open-theme-setting="isChangeTheme = true"
-      @share-selection="openSharePoster"
-    />
-
-    <v-dialog v-model="isChangeTheme" max-width="600" content-class="reader-settings-dialog">
-      <ReaderSettings
-        v-if="isChangeTheme"
-        initial-tab="novel"
-        closable
-        @close="isChangeTheme = false"
-      />
-    </v-dialog>
-
-    <WorkShareDialog
-      v-model="isWorkShareDialog"
-      :work="workShareDetail"
-      :share-url="workShareUrl"
-    />
-
-    <v-dialog v-model="isShareDialog" max-width="560" scrollable>
-      <NovelQuoteShareCard
-        v-if="shareData"
-        ref="quoteShareCardRef"
-        v-bind="shareData"
-        @close="isShareDialog = false"
-      />
-    </v-dialog>
-  </div>
-</template>
-
 <script setup lang="ts">
 import mammoth from 'mammoth';
 
@@ -642,3 +571,74 @@ useSeoMeta({
   twitterDescription: () => chapterSeoDescription.value,
 });
 </script>
+
+<template>
+  <div :key="String($route.params.id)">
+    <NotFoundState v-if="chapterResponseStatus === 404" @home="navigateTo('/novel')" />
+    <MobileNovelReader
+      v-else-if="isMobile"
+      v-model:selected-chapter-id="selectedChapterId"
+      :work-title="chapterData?.work?.title"
+      :chapter-title="currentChapter.title"
+      :work-id="chapterData?.work?.id"
+      :restoring-progress="isRestoringProgress"
+      :loaded-content
+      :loading="isLoading"
+      :load-failed
+      :chapters
+      :is-first-chapter
+      :is-last-chapter
+      :prev-chapter
+      :next-chapter
+      :navigate-to-chapter
+      @reading-scroll="handleNovelScroll"
+      @open-theme-setting="isChangeTheme = true"
+      @share-work="openWorkShare"
+      @retry="retryContent"
+      @share-selection="openSharePoster"
+    />
+
+    <DesktopNovelReader
+      v-else
+      v-model:selected-chapter-id="selectedChapterId"
+      :loaded-content
+      :loading="isLoading"
+      :load-failed
+      :chapters
+      :is-first-chapter
+      :is-last-chapter
+      :prev-chapter
+      :next-chapter
+      :current-chapter
+      :breadcrumb-items="items"
+      :navigate-to-chapter
+      @retry="retryContent"
+      @open-theme-setting="isChangeTheme = true"
+      @share-selection="openSharePoster"
+    />
+
+    <v-dialog v-model="isChangeTheme" max-width="600" content-class="reader-settings-dialog">
+      <ReaderSettings
+        v-if="isChangeTheme"
+        initial-tab="novel"
+        closable
+        @close="isChangeTheme = false"
+      />
+    </v-dialog>
+
+    <WorkShareDialog
+      v-model="isWorkShareDialog"
+      :work="workShareDetail"
+      :share-url="workShareUrl"
+    />
+
+    <v-dialog v-model="isShareDialog" max-width="560" scrollable>
+      <NovelQuoteShareCard
+        v-if="shareData"
+        ref="quoteShareCardRef"
+        v-bind="shareData"
+        @close="isShareDialog = false"
+      />
+    </v-dialog>
+  </div>
+</template>

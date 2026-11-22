@@ -1,66 +1,3 @@
-<template>
-  <div class="center-container">
-    <v-container
-      :width="isMobile ? '100%' : '50%'"
-      :fluid="isMobile"
-      class="pa-0 h-100 single-page-container"
-    >
-      <v-window
-        v-model="onboarding"
-        class="h-100 manga-page-window"
-        :reverse="readingMode"
-        :class="{ 'cursor-prev': tapZone === 'left', 'cursor-next': tapZone === 'right' }"
-        :touch="touchOptions"
-        @contextmenu.prevent="sheet = !sheet"
-        @click="handleClick"
-        @mousemove="handleMouseMove"
-      >
-        <!--  eager属性加载当前一话所有内容防止翻页卡顿 -->
-        <v-window-item v-for="i in totalPages" :key="`page-${i}`" class="h-100" eager>
-          <div class="d-flex justify-center align-center h-100">
-            <v-img
-              max-width="100%"
-              transition="fade-transition"
-              class="pa-0 h-100 w-100"
-              :src="getPageImage(i) || publicAssets.imageError"
-            >
-              <template #placeholder><MangaPageSkeleton /></template>
-              <template #error>
-                <v-img :src="publicAssets.imageError" width="100%" cover>
-                  <div class="d-flex fill-height align-center justify-center bg-black-alpha-50">
-                    <div class="text-center text-white">
-                      <v-icon icon="mdi-image-off-outline" size="48" class="mb-2" />
-                      <div class="text-subtitle-1">图片加载失败</div>
-                    </div>
-                  </div>
-                </v-img>
-              </template>
-            </v-img>
-          </div>
-        </v-window-item>
-      </v-window>
-
-      <MangaReaderBottomSheet v-model="sheet" :chapters="propsList.chapters">
-        <template #pageSlider>
-          <v-slider
-            v-model="displayIndex"
-            hide-details
-            :max="totalPages"
-            :min="1"
-            :step="1"
-            thumb-label
-            show-ticks
-          >
-            <template #append>
-              <div class="ms-2 text-body-2">{{ displayIndex }}/{{ totalPages }}</div>
-            </template>
-          </v-slider>
-        </template>
-      </MangaReaderBottomSheet>
-    </v-container>
-  </div>
-</template>
-
 <script setup lang="ts">
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
 import { publicAssets } from '~/utils/assets';
@@ -139,6 +76,69 @@ watch(displayIndex, (newVal) => {
   onboarding.value = newVal - 1;
 });
 </script>
+
+<template>
+  <div class="center-container">
+    <v-container
+      :width="isMobile ? '100%' : '50%'"
+      :fluid="isMobile"
+      class="pa-0 h-100 single-page-container"
+    >
+      <v-window
+        v-model="onboarding"
+        class="h-100 manga-page-window"
+        :reverse="readingMode"
+        :class="{ 'cursor-prev': tapZone === 'left', 'cursor-next': tapZone === 'right' }"
+        :touch="touchOptions"
+        @contextmenu.prevent="sheet = !sheet"
+        @click="handleClick"
+        @mousemove="handleMouseMove"
+      >
+        <!--  eager属性加载当前一话所有内容防止翻页卡顿 -->
+        <v-window-item v-for="i in totalPages" :key="`page-${i}`" class="h-100" eager>
+          <div class="d-flex justify-center align-center h-100">
+            <v-img
+              max-width="100%"
+              transition="fade-transition"
+              class="pa-0 h-100 w-100"
+              :src="getPageImage(i) || publicAssets.imageError"
+            >
+              <template #placeholder><MangaPageSkeleton /></template>
+              <template #error>
+                <v-img :src="publicAssets.imageError" width="100%" cover>
+                  <div class="d-flex fill-height align-center justify-center bg-black-alpha-50">
+                    <div class="text-center text-white">
+                      <v-icon icon="mdi-image-off-outline" size="48" class="mb-2" />
+                      <div class="text-subtitle-1">图片加载失败</div>
+                    </div>
+                  </div>
+                </v-img>
+              </template>
+            </v-img>
+          </div>
+        </v-window-item>
+      </v-window>
+
+      <MangaReaderBottomSheet v-model="sheet" :chapters="propsList.chapters">
+        <template #pageSlider>
+          <v-slider
+            v-model="displayIndex"
+            hide-details
+            :max="totalPages"
+            :min="1"
+            :step="1"
+            thumb-label
+            show-ticks
+          >
+            <template #append>
+              <div class="ms-2 text-body-2">{{ displayIndex }}/{{ totalPages }}</div>
+            </template>
+          </v-slider>
+        </template>
+      </MangaReaderBottomSheet>
+    </v-container>
+  </div>
+</template>
 
 <style scoped>
 .center-container {

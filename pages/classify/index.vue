@@ -1,3 +1,60 @@
+<script setup lang="ts">
+import type { TagWebItem } from '~/shared/dto/web/tag';
+import { publicAssets } from '~/utils/assets';
+
+defineOptions({
+  name: 'ClassifyIndexPage',
+});
+
+interface ClassifyTagCard {
+  id: number;
+  content: string;
+  cover: string | null;
+  workCount: number;
+}
+
+useHead({
+  title: '作品分类 - 夢怜龍華',
+  meta: [
+    {
+      name: 'description',
+      content: '浏览所有作品分类，发现不同类型的作品。',
+    },
+  ],
+});
+
+// 获取标签列表
+const { data: tagListData, pending: isPending } =
+  useApiFetch<Array<TagWebItem>>('/api/web/tag/all');
+
+// 标签列表
+const tagList = ref<Array<ClassifyTagCard>>([]);
+
+// 更新标签列表
+watch(
+  () => tagListData.value?.data,
+  (newData) => {
+    if (!newData || !Array.isArray(newData)) {
+      tagList.value = [];
+      return;
+    }
+
+    tagList.value = newData.map((tag) => ({
+      id: tag.id,
+      content: tag.content,
+      cover: tag.cover,
+      workCount: tag.workTotal ?? 0,
+    }));
+  },
+  { immediate: true },
+);
+
+// 处理标签点击
+const handleTagClick = (tag: ClassifyTagCard) => {
+  navigateTo(`/classify/${tag.id}`);
+};
+</script>
+
 <template>
   <div class="category-page">
     <!-- 仅移动端展示 -->
@@ -75,63 +132,6 @@
     </div>
   </div>
 </template>
-
-<script setup lang="ts">
-import type { TagWebItem } from '~/shared/dto/web/tag';
-import { publicAssets } from '~/utils/assets';
-
-defineOptions({
-  name: 'ClassifyIndexPage',
-});
-
-interface ClassifyTagCard {
-  id: number;
-  content: string;
-  cover: string | null;
-  workCount: number;
-}
-
-useHead({
-  title: '作品分类 - 夢怜龍華',
-  meta: [
-    {
-      name: 'description',
-      content: '浏览所有作品分类，发现不同类型的作品。',
-    },
-  ],
-});
-
-// 获取标签列表
-const { data: tagListData, pending: isPending } =
-  useApiFetch<Array<TagWebItem>>('/api/web/tag/all');
-
-// 标签列表
-const tagList = ref<Array<ClassifyTagCard>>([]);
-
-// 更新标签列表
-watch(
-  () => tagListData.value?.data,
-  (newData) => {
-    if (!newData || !Array.isArray(newData)) {
-      tagList.value = [];
-      return;
-    }
-
-    tagList.value = newData.map((tag) => ({
-      id: tag.id,
-      content: tag.content,
-      cover: tag.cover,
-      workCount: tag.workTotal ?? 0,
-    }));
-  },
-  { immediate: true },
-);
-
-// 处理标签点击
-const handleTagClick = (tag: ClassifyTagCard) => {
-  navigateTo(`/classify/${tag.id}`);
-};
-</script>
 
 <style scoped>
 .category-page {

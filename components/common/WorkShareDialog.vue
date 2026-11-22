@@ -20,6 +20,7 @@ watch(
   { flush: 'post' },
 );
 </script>
+
 <template>
   <v-dialog v-model="visible" max-width="420">
     <div class="share-dialog-content">
@@ -48,6 +49,7 @@ watch(
     </div>
   </v-dialog>
 </template>
+
 <style scoped>
 .share-dialog-content {
   background: #fffaf4;

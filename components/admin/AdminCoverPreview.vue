@@ -1,3 +1,17 @@
+<script setup lang="ts">
+import { publicAssets } from '~/utils/assets';
+
+defineProps<{ src: string | null }>();
+const open = defineModel<boolean>({ required: true });
+
+function showFallback(event: Event) {
+  const image = event.currentTarget;
+  if (image instanceof HTMLImageElement && image.getAttribute('src') !== publicAssets.imageError) {
+    image.src = publicAssets.imageError;
+  }
+}
+</script>
+
 <template>
   <v-dialog v-model="open" width="fit-content" max-width="min(960px, calc(100% - 48px))">
     <v-card rounded="xl" class="overflow-hidden">
@@ -15,20 +29,6 @@
     </v-card>
   </v-dialog>
 </template>
-
-<script setup lang="ts">
-import { publicAssets } from '~/utils/assets';
-
-defineProps<{ src: string | null }>();
-const open = defineModel<boolean>({ required: true });
-
-function showFallback(event: Event) {
-  const image = event.currentTarget;
-  if (image instanceof HTMLImageElement && image.getAttribute('src') !== publicAssets.imageError) {
-    image.src = publicAssets.imageError;
-  }
-}
-</script>
 
 <style scoped>
 .cover-preview-image {

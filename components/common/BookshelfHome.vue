@@ -1,3 +1,57 @@
+<script setup lang="ts">
+import { navigateTo } from '#imports';
+import { useSafariBook3dWorkaround } from '~/composables/useSafariBook3dWorkaround';
+import { useWorkPagination } from '~/composables/useWorkPagination';
+import { fetchWorkPage } from '~/utils/workList';
+
+const props = defineProps<{ contentType: 'manga' | 'novel'; mobile?: boolean }>();
+const safariBook3dWorkaround = useSafariBook3dWorkaround();
+// 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
+useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
+
+const route = useRoute();
+const webWorkStore = useWebWorkStore();
+const workState = computed(() =>
+  props.contentType === 'manga' ? webWorkStore.mangaState : webWorkStore.novelState,
+);
+const totalItems = computed(() => workState.value.data?.total ?? 0);
+const {
+  works: cards,
+  revision: listRevision,
+  loadMore: loadMoreWorks,
+} = useWorkPagination({
+  firstPage: () => workState.value.data,
+  resetKey: () => JSON.stringify([props.contentType, route.query]),
+  pending: () => workState.value.isLoading,
+  requestPage: (page, signal) =>
+    fetchWorkPage(
+      {
+        page,
+        type: workState.value.type,
+        key: workState.value.searchKey,
+        tags: [...workState.value.tags],
+        sortType: 'UPDATE',
+      },
+      signal,
+    ),
+});
+const { refresh, status: listStatus } = await useAsyncData(
+  computed(() => `${props.contentType}-list-data-${JSON.stringify(route.query)}`),
+  async () => {
+    const rawTags = route.query.tags;
+    workState.value.tags = (Array.isArray(rawTags) ? rawTags : [rawTags]).filter(
+      (tag): tag is string => Boolean(tag),
+    );
+    workState.value.searchKey = String(route.query.key ?? '');
+    workState.value.inputKey = workState.value.searchKey;
+    workState.value.page = 1;
+    await webWorkStore.fetchWorkList(workState.value);
+    return cards.value;
+  },
+  { lazy: true },
+);
+</script>
+
 <template>
   <v-container
     fluid
@@ -68,60 +122,6 @@
     </v-row>
   </v-container>
 </template>
-
-<script setup lang="ts">
-import { navigateTo } from '#imports';
-import { useSafariBook3dWorkaround } from '~/composables/useSafariBook3dWorkaround';
-import { useWorkPagination } from '~/composables/useWorkPagination';
-import { fetchWorkPage } from '~/utils/workList';
-
-const props = defineProps<{ contentType: 'manga' | 'novel'; mobile?: boolean }>();
-const safariBook3dWorkaround = useSafariBook3dWorkaround();
-// 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
-useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
-
-const route = useRoute();
-const webWorkStore = useWebWorkStore();
-const workState = computed(() =>
-  props.contentType === 'manga' ? webWorkStore.mangaState : webWorkStore.novelState,
-);
-const totalItems = computed(() => workState.value.data?.total ?? 0);
-const {
-  works: cards,
-  revision: listRevision,
-  loadMore: loadMoreWorks,
-} = useWorkPagination({
-  firstPage: () => workState.value.data,
-  resetKey: () => JSON.stringify([props.contentType, route.query]),
-  pending: () => workState.value.isLoading,
-  requestPage: (page, signal) =>
-    fetchWorkPage(
-      {
-        page,
-        type: workState.value.type,
-        key: workState.value.searchKey,
-        tags: [...workState.value.tags],
-        sortType: 'UPDATE',
-      },
-      signal,
-    ),
-});
-const { refresh, status: listStatus } = await useAsyncData(
-  computed(() => `${props.contentType}-list-data-${JSON.stringify(route.query)}`),
-  async () => {
-    const rawTags = route.query.tags;
-    workState.value.tags = (Array.isArray(rawTags) ? rawTags : [rawTags]).filter(
-      (tag): tag is string => Boolean(tag),
-    );
-    workState.value.searchKey = String(route.query.key ?? '');
-    workState.value.inputKey = workState.value.searchKey;
-    workState.value.page = 1;
-    await webWorkStore.fetchWorkList(workState.value);
-    return cards.value;
-  },
-  { lazy: true },
-);
-</script>
 
 <style scoped>
 .shelf-page {

@@ -17,6 +17,7 @@ withDefaults(
 defineEmits<{ load: [event: WorkLoadEvent] }>();
 defineSlots<{ default(): unknown }>();
 </script>
+
 <template>
   <VInfiniteScroll
     :key="revision"
@@ -42,6 +43,7 @@ defineSlots<{ default(): unknown }>();
     >
   </VInfiniteScroll>
 </template>
+
 <style scoped>
 .work-infinite {
   width: 100%;

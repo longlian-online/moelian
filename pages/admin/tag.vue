@@ -1,329 +1,3 @@
-<template>
-  <div>
-    <!-- 上传进度遮罩 -->
-    <UploadProgressOverlay v-model="overlay" :progress :speed @cancel="cancelUpload" />
-    <ImageCropperDialog
-      v-model="cropDialogOpen"
-      :src="cropSourceUrl || ''"
-      :file-name="selectedCoverFile?.name || 'tag-cover'"
-      title="裁剪标签封面"
-      @confirm="handleCropConfirm"
-      @cancel="handleCropCancel"
-    />
-    <AdminCoverPreview v-model="imagePreviewDialog" :src="previewImageUrl" />
-
-    <v-container>
-      <!-- 搜索与操作栏 -->
-      <v-card class="pa-4 mb-4" flat border>
-        <v-row dense class="align-center">
-          <v-col cols="12" md="5">
-            <v-autocomplete
-              v-model="searchKey"
-              :items="allTagNames"
-              label="选择已有标签进行过滤"
-              variant="outlined"
-              density="compact"
-              hide-details
-              clearable
-              prepend-inner-icon="mdi-magnify"
-              no-data-text="没有找到匹配的已有标签"
-              placeholder="输入关键词检索已有标签"
-            />
-          </v-col>
-
-          <v-spacer />
-
-          <v-col cols="auto">
-            <v-btn
-              prepend-icon="mdi-plus"
-              variant="elevated"
-              color="primary"
-              class="rounded-lg"
-              @click="openCreateDialog"
-            >
-              创建标签
-            </v-btn>
-          </v-col>
-        </v-row>
-      </v-card>
-
-      <!-- 数据表格 -->
-      <v-card elevation="0" border class="rounded-xl overflow-hidden">
-        <v-data-table
-          :items="filteredList"
-          :headers
-          :loading="isPending"
-          loading-text="正在加载标签数据..."
-        >
-          <!-- 封面渲染 -->
-          <template #[`item.cover`]="{ item }">
-            <div class="py-2">
-              <v-img
-                v-if="item.cover"
-                :src="item.cover"
-                width="96"
-                height="72"
-                cover
-                class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
-                @click="openImagePreview(item.cover)"
-              >
-                <template #placeholder>
-                  <div class="d-flex align-center justify-center fill-height">
-                    <v-progress-circular indeterminate size="14" />
-                  </div>
-                </template>
-                <template #error>
-                  <div class="d-flex align-center justify-center fill-height bg-grey-lighten-2">
-                    <v-icon icon="mdi-image-off-outline" size="24" color="grey" />
-                  </div>
-                </template>
-              </v-img>
-              <div
-                v-else
-                class="d-flex align-center justify-center rounded-lg bg-grey-lighten-2 border"
-                style="width: 96px; height: 72px"
-              >
-                <v-icon icon="mdi-image-off-outline" size="24" color="grey" />
-              </div>
-            </div>
-          </template>
-
-          <!-- 操作栏 -->
-          <template #[`item.actions`]="{ item }">
-            <div class="d-flex justify-center align-center ga-2">
-              <TagWorksDialog
-                :tag-id="item.id"
-                :tag-content="item.content"
-                @changed="handleTagChanged"
-              />
-
-              <v-btn
-                icon="mdi-pencil-outline"
-                size="x-small"
-                variant="text"
-                color="primary"
-                @click="openEditDialog(item)"
-              />
-
-              <v-btn
-                icon="mdi-delete-outline"
-                size="x-small"
-                variant="text"
-                color="red"
-                @click="confirmDelete(item)"
-              />
-            </div>
-          </template>
-
-          <!-- 分页 -->
-          <template #bottom>
-            <div class="text-center pt-4 pb-2">
-              <v-pagination
-                v-model="page"
-                :length="pageCount"
-                density="compact"
-                active-color="primary"
-              />
-            </div>
-          </template>
-        </v-data-table>
-      </v-card>
-
-      <!-- 创建/编辑 标签弹窗 -->
-      <v-dialog v-model="isDialogOpen" max-width="600">
-        <v-card class="rounded-xl">
-          <!-- 编辑模式：简单表单 -->
-          <template v-if="isEditing">
-            <v-card-title class="pa-4 font-bold border-b"> 编辑标签 </v-card-title>
-
-            <v-form ref="formRef" v-model="isFormValid" class="pa-4">
-              <v-row dense>
-                <v-col cols="12">
-                  <v-text-field
-                    v-model="tagForm.content"
-                    label="标签内容"
-                    placeholder="例如：玄幻"
-                    variant="outlined"
-                    :rules="contentRules"
-                    :disabled="postPending"
-                    required
-                  />
-                </v-col>
-                <v-col cols="12">
-                  <!-- 当前封面预览 -->
-                  <div v-if="currentCoverUrl" class="mb-4">
-                    <v-label class="mb-2">当前封面</v-label>
-                    <v-img
-                      :src="currentCoverUrl"
-                      width="200"
-                      height="150"
-                      cover
-                      class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
-                      @click="openImagePreview(currentCoverUrl)"
-                    >
-                      <template #placeholder>
-                        <div class="d-flex align-center justify-center fill-height">
-                          <v-progress-circular indeterminate size="14" />
-                        </div>
-                      </template>
-                    </v-img>
-                  </div>
-
-                  <!-- 文件上传 -->
-                  <v-file-input
-                    v-model="selectedCoverFile"
-                    label="选择新封面图片（可选）"
-                    accept="image/*"
-                    variant="outlined"
-                    prepend-icon="mdi-camera"
-                    show-size
-                    truncate-length="15"
-                    :disabled="postPending"
-                  />
-
-                  <!-- 文件预览 -->
-                  <div v-if="coverFilePreviewUrl" class="mt-2">
-                    <v-label class="mb-2">预览</v-label>
-                    <v-img
-                      :src="coverFilePreviewUrl"
-                      width="200"
-                      height="150"
-                      cover
-                      class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
-                      @click="openImagePreview(coverFilePreviewUrl)"
-                    />
-                  </div>
-                </v-col>
-              </v-row>
-            </v-form>
-
-            <v-card-actions class="pa-4 pt-0">
-              <v-spacer />
-              <v-btn
-                text="取消"
-                variant="plain"
-                :disabled="postPending"
-                @click="isDialogOpen = false"
-              />
-              <v-btn
-                color="primary"
-                variant="tonal"
-                class="px-6 rounded-lg"
-                :disabled="postPending || !isFormValid"
-                @click="handleSubmit"
-              >
-                <v-progress-circular v-if="postPending" indeterminate size="20" class="mr-2" />
-                保存修改
-              </v-btn>
-            </v-card-actions>
-          </template>
-
-          <!-- 创建模式：步骤条 -->
-          <template v-else>
-            <v-stepper
-              v-model="currentStep"
-              :items="['上传图片', '填写标签名称']"
-              class="rounded-lg"
-              elevation="0"
-            >
-              <v-card-title class="text-h5 font-weight-bold pa-4">
-                {{ currentStep === 1 ? '上传封面图片' : '填写标签名称' }}
-              </v-card-title>
-
-              <!-- 第一步：上传图片 -->
-              <div v-if="currentStep === 1" class="pa-4">
-                <v-file-input
-                  v-model="selectedCoverFile"
-                  label="选择封面图片"
-                  accept="image/*"
-                  variant="outlined"
-                  prepend-icon="mdi-camera"
-                  show-size
-                  truncate-length="15"
-                  :disabled="postPending || isUploading"
-                />
-
-                <!-- 文件预览 -->
-                <div v-if="coverFilePreviewUrl" class="mt-4">
-                  <v-label class="mb-2">预览</v-label>
-                  <v-img
-                    :src="coverFilePreviewUrl"
-                    width="300"
-                    height="225"
-                    cover
-                    class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
-                    @click="openImagePreview(coverFilePreviewUrl)"
-                  />
-                </div>
-
-                <!-- 上传成功的提示 -->
-                <div v-if="uploadedCoverId" class="mt-4">
-                  <v-alert type="success" variant="tonal" density="compact">
-                    图片上传成功！封面ID: {{ uploadedCoverId }}
-                  </v-alert>
-                </div>
-              </div>
-
-              <!-- 第二步：填写标签名称 -->
-              <div v-if="currentStep === 2" class="pa-4">
-                <v-form ref="formRef" v-model="isFormValid">
-                  <v-text-field
-                    v-model="tagForm.content"
-                    label="标签内容"
-                    placeholder="例如：玄幻"
-                    variant="outlined"
-                    :rules="contentRules"
-                    :disabled="postPending"
-                    required
-                  />
-                </v-form>
-              </div>
-
-              <template #actions="{ next, prev }">
-                <v-card-actions class="d-flex justify-space-between mt-4 pa-4">
-                  <v-btn
-                    v-if="currentStep > 1"
-                    color="secondary"
-                    prepend-icon="mdi-arrow-left"
-                    variant="outlined"
-                    :disabled="postPending || isUploading"
-                    @click="prev()"
-                  >
-                    上一步
-                  </v-btn>
-                  <v-spacer />
-                  <v-btn
-                    v-if="currentStep === 1"
-                    color="primary"
-                    variant="tonal"
-                    size="large"
-                    prepend-icon="mdi-arrow-right"
-                    :disabled="postPending || isUploading || !coverFile"
-                    @click="handleUploadAndNext(next)"
-                  >
-                    <v-progress-circular v-if="isUploading" indeterminate size="20" class="mr-2" />
-                    确认上传并且下一步
-                  </v-btn>
-                  <v-btn
-                    v-if="currentStep === 2"
-                    color="primary"
-                    prepend-icon="mdi-check"
-                    :disabled="postPending || !isFormValid"
-                    @click="handleSubmit"
-                  >
-                    <v-progress-circular v-if="postPending" indeterminate size="20" class="mr-2" />
-                    提交
-                  </v-btn>
-                </v-card-actions>
-              </template>
-            </v-stepper>
-          </template>
-        </v-card>
-      </v-dialog>
-    </v-container>
-  </div>
-</template>
-
 <script setup lang="ts">
 import type { VForm } from 'vuetify/components';
 
@@ -856,6 +530,332 @@ useHead({
   title: '标签管理',
 });
 </script>
+
+<template>
+  <div>
+    <!-- 上传进度遮罩 -->
+    <UploadProgressOverlay v-model="overlay" :progress :speed @cancel="cancelUpload" />
+    <ImageCropperDialog
+      v-model="cropDialogOpen"
+      :src="cropSourceUrl || ''"
+      :file-name="selectedCoverFile?.name || 'tag-cover'"
+      title="裁剪标签封面"
+      @confirm="handleCropConfirm"
+      @cancel="handleCropCancel"
+    />
+    <AdminCoverPreview v-model="imagePreviewDialog" :src="previewImageUrl" />
+
+    <v-container>
+      <!-- 搜索与操作栏 -->
+      <v-card class="pa-4 mb-4" flat border>
+        <v-row dense class="align-center">
+          <v-col cols="12" md="5">
+            <v-autocomplete
+              v-model="searchKey"
+              :items="allTagNames"
+              label="选择已有标签进行过滤"
+              variant="outlined"
+              density="compact"
+              hide-details
+              clearable
+              prepend-inner-icon="mdi-magnify"
+              no-data-text="没有找到匹配的已有标签"
+              placeholder="输入关键词检索已有标签"
+            />
+          </v-col>
+
+          <v-spacer />
+
+          <v-col cols="auto">
+            <v-btn
+              prepend-icon="mdi-plus"
+              variant="elevated"
+              color="primary"
+              class="rounded-lg"
+              @click="openCreateDialog"
+            >
+              创建标签
+            </v-btn>
+          </v-col>
+        </v-row>
+      </v-card>
+
+      <!-- 数据表格 -->
+      <v-card elevation="0" border class="rounded-xl overflow-hidden">
+        <v-data-table
+          :items="filteredList"
+          :headers
+          :loading="isPending"
+          loading-text="正在加载标签数据..."
+        >
+          <!-- 封面渲染 -->
+          <template #[`item.cover`]="{ item }">
+            <div class="py-2">
+              <v-img
+                v-if="item.cover"
+                :src="item.cover"
+                width="96"
+                height="72"
+                cover
+                class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
+                @click="openImagePreview(item.cover)"
+              >
+                <template #placeholder>
+                  <div class="d-flex align-center justify-center fill-height">
+                    <v-progress-circular indeterminate size="14" />
+                  </div>
+                </template>
+                <template #error>
+                  <div class="d-flex align-center justify-center fill-height bg-grey-lighten-2">
+                    <v-icon icon="mdi-image-off-outline" size="24" color="grey" />
+                  </div>
+                </template>
+              </v-img>
+              <div
+                v-else
+                class="d-flex align-center justify-center rounded-lg bg-grey-lighten-2 border"
+                style="width: 96px; height: 72px"
+              >
+                <v-icon icon="mdi-image-off-outline" size="24" color="grey" />
+              </div>
+            </div>
+          </template>
+
+          <!-- 操作栏 -->
+          <template #[`item.actions`]="{ item }">
+            <div class="d-flex justify-center align-center ga-2">
+              <TagWorksDialog
+                :tag-id="item.id"
+                :tag-content="item.content"
+                @changed="handleTagChanged"
+              />
+
+              <v-btn
+                icon="mdi-pencil-outline"
+                size="x-small"
+                variant="text"
+                color="primary"
+                @click="openEditDialog(item)"
+              />
+
+              <v-btn
+                icon="mdi-delete-outline"
+                size="x-small"
+                variant="text"
+                color="red"
+                @click="confirmDelete(item)"
+              />
+            </div>
+          </template>
+
+          <!-- 分页 -->
+          <template #bottom>
+            <div class="text-center pt-4 pb-2">
+              <v-pagination
+                v-model="page"
+                :length="pageCount"
+                density="compact"
+                active-color="primary"
+              />
+            </div>
+          </template>
+        </v-data-table>
+      </v-card>
+
+      <!-- 创建/编辑 标签弹窗 -->
+      <v-dialog v-model="isDialogOpen" max-width="600">
+        <v-card class="rounded-xl">
+          <!-- 编辑模式：简单表单 -->
+          <template v-if="isEditing">
+            <v-card-title class="pa-4 font-bold border-b"> 编辑标签 </v-card-title>
+
+            <v-form ref="formRef" v-model="isFormValid" class="pa-4">
+              <v-row dense>
+                <v-col cols="12">
+                  <v-text-field
+                    v-model="tagForm.content"
+                    label="标签内容"
+                    placeholder="例如：玄幻"
+                    variant="outlined"
+                    :rules="contentRules"
+                    :disabled="postPending"
+                    required
+                  />
+                </v-col>
+                <v-col cols="12">
+                  <!-- 当前封面预览 -->
+                  <div v-if="currentCoverUrl" class="mb-4">
+                    <v-label class="mb-2">当前封面</v-label>
+                    <v-img
+                      :src="currentCoverUrl"
+                      width="200"
+                      height="150"
+                      cover
+                      class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
+                      @click="openImagePreview(currentCoverUrl)"
+                    >
+                      <template #placeholder>
+                        <div class="d-flex align-center justify-center fill-height">
+                          <v-progress-circular indeterminate size="14" />
+                        </div>
+                      </template>
+                    </v-img>
+                  </div>
+
+                  <!-- 文件上传 -->
+                  <v-file-input
+                    v-model="selectedCoverFile"
+                    label="选择新封面图片（可选）"
+                    accept="image/*"
+                    variant="outlined"
+                    prepend-icon="mdi-camera"
+                    show-size
+                    truncate-length="15"
+                    :disabled="postPending"
+                  />
+
+                  <!-- 文件预览 -->
+                  <div v-if="coverFilePreviewUrl" class="mt-2">
+                    <v-label class="mb-2">预览</v-label>
+                    <v-img
+                      :src="coverFilePreviewUrl"
+                      width="200"
+                      height="150"
+                      cover
+                      class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
+                      @click="openImagePreview(coverFilePreviewUrl)"
+                    />
+                  </div>
+                </v-col>
+              </v-row>
+            </v-form>
+
+            <v-card-actions class="pa-4 pt-0">
+              <v-spacer />
+              <v-btn
+                text="取消"
+                variant="plain"
+                :disabled="postPending"
+                @click="isDialogOpen = false"
+              />
+              <v-btn
+                color="primary"
+                variant="tonal"
+                class="px-6 rounded-lg"
+                :disabled="postPending || !isFormValid"
+                @click="handleSubmit"
+              >
+                <v-progress-circular v-if="postPending" indeterminate size="20" class="mr-2" />
+                保存修改
+              </v-btn>
+            </v-card-actions>
+          </template>
+
+          <!-- 创建模式：步骤条 -->
+          <template v-else>
+            <v-stepper
+              v-model="currentStep"
+              :items="['上传图片', '填写标签名称']"
+              class="rounded-lg"
+              elevation="0"
+            >
+              <v-card-title class="text-h5 font-weight-bold pa-4">
+                {{ currentStep === 1 ? '上传封面图片' : '填写标签名称' }}
+              </v-card-title>
+
+              <!-- 第一步：上传图片 -->
+              <div v-if="currentStep === 1" class="pa-4">
+                <v-file-input
+                  v-model="selectedCoverFile"
+                  label="选择封面图片"
+                  accept="image/*"
+                  variant="outlined"
+                  prepend-icon="mdi-camera"
+                  show-size
+                  truncate-length="15"
+                  :disabled="postPending || isUploading"
+                />
+
+                <!-- 文件预览 -->
+                <div v-if="coverFilePreviewUrl" class="mt-4">
+                  <v-label class="mb-2">预览</v-label>
+                  <v-img
+                    :src="coverFilePreviewUrl"
+                    width="300"
+                    height="225"
+                    cover
+                    class="rounded-lg bg-grey-lighten-2 border cover-preview-trigger"
+                    @click="openImagePreview(coverFilePreviewUrl)"
+                  />
+                </div>
+
+                <!-- 上传成功的提示 -->
+                <div v-if="uploadedCoverId" class="mt-4">
+                  <v-alert type="success" variant="tonal" density="compact">
+                    图片上传成功！封面ID: {{ uploadedCoverId }}
+                  </v-alert>
+                </div>
+              </div>
+
+              <!-- 第二步：填写标签名称 -->
+              <div v-if="currentStep === 2" class="pa-4">
+                <v-form ref="formRef" v-model="isFormValid">
+                  <v-text-field
+                    v-model="tagForm.content"
+                    label="标签内容"
+                    placeholder="例如：玄幻"
+                    variant="outlined"
+                    :rules="contentRules"
+                    :disabled="postPending"
+                    required
+                  />
+                </v-form>
+              </div>
+
+              <template #actions="{ next, prev }">
+                <v-card-actions class="d-flex justify-space-between mt-4 pa-4">
+                  <v-btn
+                    v-if="currentStep > 1"
+                    color="secondary"
+                    prepend-icon="mdi-arrow-left"
+                    variant="outlined"
+                    :disabled="postPending || isUploading"
+                    @click="prev()"
+                  >
+                    上一步
+                  </v-btn>
+                  <v-spacer />
+                  <v-btn
+                    v-if="currentStep === 1"
+                    color="primary"
+                    variant="tonal"
+                    size="large"
+                    prepend-icon="mdi-arrow-right"
+                    :disabled="postPending || isUploading || !coverFile"
+                    @click="handleUploadAndNext(next)"
+                  >
+                    <v-progress-circular v-if="isUploading" indeterminate size="20" class="mr-2" />
+                    确认上传并且下一步
+                  </v-btn>
+                  <v-btn
+                    v-if="currentStep === 2"
+                    color="primary"
+                    prepend-icon="mdi-check"
+                    :disabled="postPending || !isFormValid"
+                    @click="handleSubmit"
+                  >
+                    <v-progress-circular v-if="postPending" indeterminate size="20" class="mr-2" />
+                    提交
+                  </v-btn>
+                </v-card-actions>
+              </template>
+            </v-stepper>
+          </template>
+        </v-card>
+      </v-dialog>
+    </v-container>
+  </div>
+</template>
 
 <style scoped>
 .cover-preview-trigger {

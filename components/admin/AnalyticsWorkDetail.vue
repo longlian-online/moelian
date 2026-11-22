@@ -16,6 +16,7 @@ const headers = [
   { title: '安利选段点击次数', key: 'quoteClicks' },
 ];
 </script>
+
 <template>
   <v-card-text>
     <v-progress-linear v-if="pending" indeterminate aria-label="正在加载作品统计" />

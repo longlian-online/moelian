@@ -5,6 +5,7 @@ defineProps<{ fullscreen?: boolean }>();
 defineEmits<{ home: [] }>();
 const titleId = useId();
 </script>
+
 <template>
   <section :class="{ 'not-found-page--fullscreen': fullscreen }" class="not-found-page">
     <section class="not-found-content" :aria-labelledby="titleId">
@@ -26,6 +27,7 @@ const titleId = useId();
     </section>
   </section>
 </template>
+
 <style scoped>
 .not-found-page {
   min-height: 100vh;

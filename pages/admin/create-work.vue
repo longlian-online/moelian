@@ -1,125 +1,3 @@
-<template>
-  <div>
-    <!-- 加载遮罩 -->
-    <UploadProgressOverlay v-model="overlay" :progress :speed @cancel="cancelUpload" />
-
-    <v-container>
-      <v-card class="pa-4">
-        <v-stepper
-          v-model="currentStep"
-          :items="['基本信息', '上传封面']"
-          class="rounded-lg"
-          elevation="0"
-        >
-          <v-form ref="form">
-            <v-card-title class="text-h5 font-weight-bold">
-              {{ currentStep === 1 ? '创建作品' : '上传封面' }}
-            </v-card-title>
-
-            <div v-if="currentStep === 1" key="step-1">
-              <v-row class="pl-2 d-flex align-center" no-gutters>
-                <v-col cols="4">
-                  <v-radio-group v-model="formData.contentType" label="作品类型" required inline>
-                    <v-radio label="漫画" value="Manga" />
-                    <v-radio label="小说" value="Novel" />
-                  </v-radio-group>
-                </v-col>
-                <v-col cols="4">
-                  <v-radio-group v-model="formData.lengthType" label="篇幅长度" required inline>
-                    <v-radio label="短篇" value="Short" />
-                    <v-radio label="中篇" value="Medium" />
-                    <v-radio label="长篇" value="Long" />
-                  </v-radio-group>
-                </v-col>
-              </v-row>
-              <v-text-field v-model="formData.title" label="书名" :rules="titleRules" required />
-              <v-row>
-                <v-col cols="6">
-                  <v-text-field
-                    v-model="formData.author"
-                    label="作者"
-                    :rules="authorRules"
-                    required
-                  />
-                </v-col>
-                <v-col cols="6">
-                  <v-text-field v-model="formData.group" label="汉化组" />
-                </v-col>
-              </v-row>
-              <v-textarea
-                v-model="formData.description"
-                label="描述"
-                :rules="descriptionRules"
-                required
-              />
-            </div>
-
-            <div v-if="currentStep === 2" key="step-2">
-              <v-sheet class="mt-4">
-                <v-file-input
-                  v-model="selectedCoverFile"
-                  label="选择封面文件"
-                  accept="image/*"
-                  prepend-icon="mdi-camera"
-                  show-size
-                  truncate-length="15"
-                />
-                <v-checkbox v-model="isOpenDefaultCover">
-                  <template #label>
-                    <span class="text-caption">是否启用默认封面</span>
-                  </template></v-checkbox
-                >
-              </v-sheet>
-            </div>
-          </v-form>
-
-          <template #actions="{ next, prev }">
-            <v-card-actions class="d-flex justify-space-between mt-4">
-              <v-btn
-                v-if="currentStep > 1"
-                color="secondary"
-                prepend-icon="mdi-arrow-left"
-                variant="outlined"
-                @click="prev()"
-              >
-                上一步
-              </v-btn>
-              <v-spacer />
-              <v-btn
-                v-if="currentStep < 2"
-                color="primary"
-                variant="tonal"
-                size="large"
-                prepend-icon="mdi-arrow-right"
-                @click="() => validateAndGoNext(next)"
-              >
-                创建作品并下一步
-              </v-btn>
-              <v-btn
-                v-if="currentStep === 2"
-                color="primary"
-                prepend-icon="mdi-check"
-                @click="submitForm"
-              >
-                提交
-              </v-btn>
-            </v-card-actions>
-          </template>
-        </v-stepper>
-      </v-card>
-    </v-container>
-    <ImageCropperDialog
-      v-if="cropDialogOpen"
-      v-model="cropDialogOpen"
-      :src="cropSourceUrl"
-      :file-name="selectedCoverFile?.name || 'cover'"
-      :aspect-ratio="278 / 400"
-      @confirm="confirmCrop"
-      @cancel="cancelCrop"
-    />
-  </div>
-</template>
-
 <script setup lang="ts">
 import type { VForm } from 'vuetify/components';
 
@@ -325,3 +203,125 @@ useHead({
   title: '创建作品 ',
 });
 </script>
+
+<template>
+  <div>
+    <!-- 加载遮罩 -->
+    <UploadProgressOverlay v-model="overlay" :progress :speed @cancel="cancelUpload" />
+
+    <v-container>
+      <v-card class="pa-4">
+        <v-stepper
+          v-model="currentStep"
+          :items="['基本信息', '上传封面']"
+          class="rounded-lg"
+          elevation="0"
+        >
+          <v-form ref="form">
+            <v-card-title class="text-h5 font-weight-bold">
+              {{ currentStep === 1 ? '创建作品' : '上传封面' }}
+            </v-card-title>
+
+            <div v-if="currentStep === 1" key="step-1">
+              <v-row class="pl-2 d-flex align-center" no-gutters>
+                <v-col cols="4">
+                  <v-radio-group v-model="formData.contentType" label="作品类型" required inline>
+                    <v-radio label="漫画" value="Manga" />
+                    <v-radio label="小说" value="Novel" />
+                  </v-radio-group>
+                </v-col>
+                <v-col cols="4">
+                  <v-radio-group v-model="formData.lengthType" label="篇幅长度" required inline>
+                    <v-radio label="短篇" value="Short" />
+                    <v-radio label="中篇" value="Medium" />
+                    <v-radio label="长篇" value="Long" />
+                  </v-radio-group>
+                </v-col>
+              </v-row>
+              <v-text-field v-model="formData.title" label="书名" :rules="titleRules" required />
+              <v-row>
+                <v-col cols="6">
+                  <v-text-field
+                    v-model="formData.author"
+                    label="作者"
+                    :rules="authorRules"
+                    required
+                  />
+                </v-col>
+                <v-col cols="6">
+                  <v-text-field v-model="formData.group" label="汉化组" />
+                </v-col>
+              </v-row>
+              <v-textarea
+                v-model="formData.description"
+                label="描述"
+                :rules="descriptionRules"
+                required
+              />
+            </div>
+
+            <div v-if="currentStep === 2" key="step-2">
+              <v-sheet class="mt-4">
+                <v-file-input
+                  v-model="selectedCoverFile"
+                  label="选择封面文件"
+                  accept="image/*"
+                  prepend-icon="mdi-camera"
+                  show-size
+                  truncate-length="15"
+                />
+                <v-checkbox v-model="isOpenDefaultCover">
+                  <template #label>
+                    <span class="text-caption">是否启用默认封面</span>
+                  </template></v-checkbox
+                >
+              </v-sheet>
+            </div>
+          </v-form>
+
+          <template #actions="{ next, prev }">
+            <v-card-actions class="d-flex justify-space-between mt-4">
+              <v-btn
+                v-if="currentStep > 1"
+                color="secondary"
+                prepend-icon="mdi-arrow-left"
+                variant="outlined"
+                @click="prev()"
+              >
+                上一步
+              </v-btn>
+              <v-spacer />
+              <v-btn
+                v-if="currentStep < 2"
+                color="primary"
+                variant="tonal"
+                size="large"
+                prepend-icon="mdi-arrow-right"
+                @click="() => validateAndGoNext(next)"
+              >
+                创建作品并下一步
+              </v-btn>
+              <v-btn
+                v-if="currentStep === 2"
+                color="primary"
+                prepend-icon="mdi-check"
+                @click="submitForm"
+              >
+                提交
+              </v-btn>
+            </v-card-actions>
+          </template>
+        </v-stepper>
+      </v-card>
+    </v-container>
+    <ImageCropperDialog
+      v-if="cropDialogOpen"
+      v-model="cropDialogOpen"
+      :src="cropSourceUrl"
+      :file-name="selectedCoverFile?.name || 'cover'"
+      :aspect-ratio="278 / 400"
+      @confirm="confirmCrop"
+      @cancel="cancelCrop"
+    />
+  </div>
+</template>

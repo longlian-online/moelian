@@ -1,3 +1,98 @@
+<script setup lang="ts">
+import dayjs from 'dayjs';
+
+import { useAdminWorkStore } from '~/stores/admin-work';
+import { useTagStore } from '~/stores/tags';
+import { publicAssets } from '~/utils/assets';
+import { formatVisitCount } from '~/utils/formatVisitCount';
+
+const overlay = ref(false);
+const imageDialog = ref(false);
+const currentImage = ref<string | null>(null);
+// 实例化 Store
+const adminWorkStore = useAdminWorkStore();
+//保持响应式
+const { searchForm } = storeToRefs(adminWorkStore);
+const tagStore = useTagStore();
+onMounted(() => tagStore.ensureLoaded());
+
+function openImage(url: string) {
+  currentImage.value = url;
+  imageDialog.value = true;
+}
+
+function handleDelete(itemId: number) {
+  showConfirm({
+    title: '确认删除',
+    message: '你确认要删除这部作品吗？',
+    icon: 'mdi-delete-alert',
+    confirmText: '确认删除',
+    onConfirm: async () => {
+      // 异步操作
+      await adminWorkStore.deleteWork(itemId);
+    },
+  });
+}
+
+function handleStatusChange(id: number, status: 'Enable' | 'Disable') {
+  const isEnable = status === 'Enable';
+
+  showConfirm({
+    title: isEnable ? '确认发布' : '确认下架',
+    message: isEnable ? '你确认要发布这部作品吗？' : '你确认要下架这部作品吗？',
+    icon: isEnable ? 'mdi-publish' : 'mdi-eye-off',
+    confirmText: isEnable ? '确认发布' : '确认下架',
+    onConfirm: async () => {
+      // 异步操作
+      await adminWorkStore.updateWorkStatus(id, status);
+    },
+  });
+}
+
+const headers = [
+  { nowrap: true, title: 'id', value: 'id' },
+  { nowrap: true, title: '封面', value: 'cover', sortable: false },
+  {
+    nowrap: true,
+    title: '标题',
+    value: 'title',
+  },
+  { nowrap: true, title: '访问量', value: 'viewCount', sortable: false },
+  { nowrap: true, title: '章节访问量', value: 'chapterViewCount', sortable: false },
+  {
+    nowrap: true,
+    title: '类型',
+    value: 'content_type',
+  },
+  {
+    nowrap: true,
+    title: '作者',
+    value: 'author',
+  },
+  {
+    nowrap: true,
+    title: '状态',
+    value: 'status',
+  },
+  {
+    nowrap: true,
+    title: '篇幅',
+    value: 'length_type',
+  },
+  {
+    nowrap: true,
+    title: '连载状态',
+    value: 'serial_status',
+  },
+  {
+    nowrap: true,
+    title: '创建时间',
+    value: 'created_at',
+  },
+  { nowrap: true, title: '操作', key: 'actions', sortable: false, align: 'center' },
+] as const;
+</script>
+
 <template>
   <v-container>
     <!-- 弹窗显示大图 -->
@@ -284,98 +379,3 @@
     </v-card>
   </v-container>
 </template>
-
-<script setup lang="ts">
-import dayjs from 'dayjs';
-
-import { useAdminWorkStore } from '~/stores/admin-work';
-import { useTagStore } from '~/stores/tags';
-import { publicAssets } from '~/utils/assets';
-import { formatVisitCount } from '~/utils/formatVisitCount';
-
-const overlay = ref(false);
-const imageDialog = ref(false);
-const currentImage = ref<string | null>(null);
-// 实例化 Store
-const adminWorkStore = useAdminWorkStore();
-//保持响应式
-const { searchForm } = storeToRefs(adminWorkStore);
-const tagStore = useTagStore();
-onMounted(() => tagStore.ensureLoaded());
-
-function openImage(url: string) {
-  currentImage.value = url;
-  imageDialog.value = true;
-}
-
-function handleDelete(itemId: number) {
-  showConfirm({
-    title: '确认删除',
-    message: '你确认要删除这部作品吗？',
-    icon: 'mdi-delete-alert',
-    confirmText: '确认删除',
-    onConfirm: async () => {
-      // 异步操作
-      await adminWorkStore.deleteWork(itemId);
-    },
-  });
-}
-
-function handleStatusChange(id: number, status: 'Enable' | 'Disable') {
-  const isEnable = status === 'Enable';
-
-  showConfirm({
-    title: isEnable ? '确认发布' : '确认下架',
-    message: isEnable ? '你确认要发布这部作品吗？' : '你确认要下架这部作品吗？',
-    icon: isEnable ? 'mdi-publish' : 'mdi-eye-off',
-    confirmText: isEnable ? '确认发布' : '确认下架',
-    onConfirm: async () => {
-      // 异步操作
-      await adminWorkStore.updateWorkStatus(id, status);
-    },
-  });
-}
-
-const headers = [
-  { nowrap: true, title: 'id', value: 'id' },
-  { nowrap: true, title: '封面', value: 'cover', sortable: false },
-  {
-    nowrap: true,
-    title: '标题',
-    value: 'title',
-  },
-  { nowrap: true, title: '访问量', value: 'viewCount', sortable: false },
-  { nowrap: true, title: '章节访问量', value: 'chapterViewCount', sortable: false },
-  {
-    nowrap: true,
-    title: '类型',
-    value: 'content_type',
-  },
-  {
-    nowrap: true,
-    title: '作者',
-    value: 'author',
-  },
-  {
-    nowrap: true,
-    title: '状态',
-    value: 'status',
-  },
-  {
-    nowrap: true,
-    title: '篇幅',
-    value: 'length_type',
-  },
-  {
-    nowrap: true,
-    title: '连载状态',
-    value: 'serial_status',
-  },
-  {
-    nowrap: true,
-    title: '创建时间',
-    value: 'created_at',
-  },
-  { nowrap: true, title: '操作', key: 'actions', sortable: false, align: 'center' },
-] as const;
-</script>

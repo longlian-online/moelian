@@ -1,53 +1,3 @@
-<template>
-  <div class="share-poster-wrapper">
-    <div class="share-poster-preview">
-      <v-skeleton-loader v-if="isGenerating" type="image" class="poster-skeleton" />
-      <img
-        v-else-if="posterImage"
-        :src="posterImage"
-        alt="作品分享海报"
-        class="share-poster-image"
-      />
-    </div>
-    <canvas ref="posterCanvas" class="share-poster-canvas" />
-    <div class="share-actions">
-      <v-btn
-        class="share-action-btn share-action-system"
-        color="#a77770"
-        prepend-icon="mdi-share-variant-outline"
-        size="large"
-        variant="flat"
-        :disabled="!canSystemShare"
-        :title="canSystemShare ? '打开系统分享' : '当前浏览器不支持系统分享，请使用分享链接'"
-        @click="systemShare"
-        >系统分享</v-btn
-      >
-      <v-btn
-        class="share-action-btn"
-        color="#a77770"
-        prepend-icon="mdi-download"
-        variant="outlined"
-        size="large"
-        :disabled="!posterImage || isGenerating"
-        :loading="isGenerating"
-        @click="downloadPoster"
-      >
-        下载海报
-      </v-btn>
-      <v-btn
-        class="share-action-btn"
-        color="#a77770"
-        prepend-icon="mdi-link-variant"
-        size="large"
-        variant="outlined"
-        @click="copyShareLink"
-      >
-        分享链接
-      </v-btn>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
 import QRCode from 'qrcode';
 
@@ -390,6 +340,56 @@ async function copyShareLink() {
 
 defineExpose({ generateCard, downloadPoster });
 </script>
+
+<template>
+  <div class="share-poster-wrapper">
+    <div class="share-poster-preview">
+      <v-skeleton-loader v-if="isGenerating" type="image" class="poster-skeleton" />
+      <img
+        v-else-if="posterImage"
+        :src="posterImage"
+        alt="作品分享海报"
+        class="share-poster-image"
+      />
+    </div>
+    <canvas ref="posterCanvas" class="share-poster-canvas" />
+    <div class="share-actions">
+      <v-btn
+        class="share-action-btn share-action-system"
+        color="#a77770"
+        prepend-icon="mdi-share-variant-outline"
+        size="large"
+        variant="flat"
+        :disabled="!canSystemShare"
+        :title="canSystemShare ? '打开系统分享' : '当前浏览器不支持系统分享，请使用分享链接'"
+        @click="systemShare"
+        >系统分享</v-btn
+      >
+      <v-btn
+        class="share-action-btn"
+        color="#a77770"
+        prepend-icon="mdi-download"
+        variant="outlined"
+        size="large"
+        :disabled="!posterImage || isGenerating"
+        :loading="isGenerating"
+        @click="downloadPoster"
+      >
+        下载海报
+      </v-btn>
+      <v-btn
+        class="share-action-btn"
+        color="#a77770"
+        prepend-icon="mdi-link-variant"
+        size="large"
+        variant="outlined"
+        @click="copyShareLink"
+      >
+        分享链接
+      </v-btn>
+    </div>
+  </div>
+</template>
 
 <style scoped>
 .share-poster-wrapper {

@@ -1,3 +1,52 @@
+<script setup lang="ts">
+import { trackFooterEmailCopy } from '~/composables/useAnalytics';
+import { publicAssets } from '~/utils/assets';
+
+const submissionEmail = 'moelian@mail.longlian.online';
+const { $tip } = useNuxtApp();
+async function copySubmissionEmail() {
+  try {
+    await navigator.clipboard.writeText(submissionEmail);
+    trackFooterEmailCopy();
+    $tip('投稿邮箱已复制', { color: 'success' });
+  } catch {
+    $tip('复制失败，请手动复制邮箱地址', { color: 'error' });
+  }
+}
+
+const year = useState('footer-year', () => new Date().getFullYear());
+const channels = [
+  {
+    id: 'bilibili',
+    label: 'bilibili',
+    name: '夢怜龍華 · bilibili',
+    url: 'https://space.bilibili.com/3546956804655680',
+    qr: publicAssets.bilibiliQr,
+  },
+  {
+    id: 'yamibo',
+    label: '百合会',
+    name: '夢怜龍華 · 百合会',
+    url: 'https://bbs.yamibo.com/space-uid-664313.html',
+    qr: publicAssets.yamiboQr,
+  },
+  {
+    id: 'chat',
+    label: '聊天水群',
+    name: '夢怜龍華水群区域',
+    url: 'https://qm.qq.com/q/7vqfusomsw',
+    qr: publicAssets.qqChatQr,
+  },
+  {
+    id: 'join',
+    label: '加入我们',
+    name: '夢怜龍華组审核群',
+    url: 'https://qm.qq.com/q/VruI3cSc0w',
+    qr: publicAssets.qqJoinQr,
+  },
+];
+</script>
+
 <template>
   <footer class="site-footer">
     <div class="footer-content">
@@ -57,55 +106,6 @@
     </div>
   </footer>
 </template>
-
-<script setup lang="ts">
-import { trackFooterEmailCopy } from '~/composables/useAnalytics';
-import { publicAssets } from '~/utils/assets';
-
-const submissionEmail = 'moelian@mail.longlian.online';
-const { $tip } = useNuxtApp();
-async function copySubmissionEmail() {
-  try {
-    await navigator.clipboard.writeText(submissionEmail);
-    trackFooterEmailCopy();
-    $tip('投稿邮箱已复制', { color: 'success' });
-  } catch {
-    $tip('复制失败，请手动复制邮箱地址', { color: 'error' });
-  }
-}
-
-const year = useState('footer-year', () => new Date().getFullYear());
-const channels = [
-  {
-    id: 'bilibili',
-    label: 'bilibili',
-    name: '夢怜龍華 · bilibili',
-    url: 'https://space.bilibili.com/3546956804655680',
-    qr: publicAssets.bilibiliQr,
-  },
-  {
-    id: 'yamibo',
-    label: '百合会',
-    name: '夢怜龍華 · 百合会',
-    url: 'https://bbs.yamibo.com/space-uid-664313.html',
-    qr: publicAssets.yamiboQr,
-  },
-  {
-    id: 'chat',
-    label: '聊天水群',
-    name: '夢怜龍華水群区域',
-    url: 'https://qm.qq.com/q/7vqfusomsw',
-    qr: publicAssets.qqChatQr,
-  },
-  {
-    id: 'join',
-    label: '加入我们',
-    name: '夢怜龍華组审核群',
-    url: 'https://qm.qq.com/q/VruI3cSc0w',
-    qr: publicAssets.qqJoinQr,
-  },
-];
-</script>
 
 <style scoped>
 .site-footer {

@@ -1,3 +1,46 @@
+<script setup lang="ts">
+import type { WorkListRes } from '~/shared/dto/web/work';
+import { publicAssets } from '~/utils/assets';
+
+type ShelfWork = WorkListRes['list'][number] & { type?: string };
+interface ShelfRow {
+  key: string;
+  items: Array<ShelfWork | null>;
+}
+
+const props = withDefaults(
+  defineProps<{
+    works: Array<ShelfWork>;
+    loading?: boolean;
+    mobile?: boolean;
+    contentType?: 'manga' | 'novel';
+  }>(),
+  { contentType: 'manga' },
+);
+defineSlots<{ default?(): unknown }>();
+
+const shelves = computed<Array<ShelfRow>>(() => {
+  const columns = props.mobile ? 2 : 4;
+  if (props.loading) {
+    return Array.from({ length: 2 }, (_, rowIndex) => ({
+      key: `loading-row-${rowIndex}`,
+      items: Array<null>(columns).fill(null),
+    }));
+  }
+  const rows: Array<ShelfRow> = [];
+  for (let i = 0; i < props.works.length; i += columns) {
+    const items = props.works.slice(i, i + columns);
+    rows.push({
+      key: items.map((work) => work.id).join('-') || `row-${i}`,
+      items,
+    });
+  }
+  return rows;
+});
+const bookUrl = (work: ShelfWork) =>
+  `/${work.type ? (work.type === 'Novel' ? 'novel' : 'manga') : props.contentType}/${work.id}`;
+</script>
+
 <template>
   <div
     class="shelf-display"
@@ -92,48 +135,7 @@
     </v-card>
   </div>
 </template>
-<script setup lang="ts">
-import type { WorkListRes } from '~/shared/dto/web/work';
-import { publicAssets } from '~/utils/assets';
 
-type ShelfWork = WorkListRes['list'][number] & { type?: string };
-interface ShelfRow {
-  key: string;
-  items: Array<ShelfWork | null>;
-}
-
-const props = withDefaults(
-  defineProps<{
-    works: Array<ShelfWork>;
-    loading?: boolean;
-    mobile?: boolean;
-    contentType?: 'manga' | 'novel';
-  }>(),
-  { contentType: 'manga' },
-);
-defineSlots<{ default?(): unknown }>();
-
-const shelves = computed<Array<ShelfRow>>(() => {
-  const columns = props.mobile ? 2 : 4;
-  if (props.loading) {
-    return Array.from({ length: 2 }, (_, rowIndex) => ({
-      key: `loading-row-${rowIndex}`,
-      items: Array<null>(columns).fill(null),
-    }));
-  }
-  const rows: Array<ShelfRow> = [];
-  for (let i = 0; i < props.works.length; i += columns) {
-    const items = props.works.slice(i, i + columns);
-    rows.push({
-      key: items.map((work) => work.id).join('-') || `row-${i}`,
-      items,
-    });
-  }
-  return rows;
-});
-const bookUrl = (work: ShelfWork) =>
-  `/${work.type ? (work.type === 'Novel' ? 'novel' : 'manga') : props.contentType}/${work.id}`;
-</script>
 <style scoped>
 .my-card-container {
   padding: 0 !important;

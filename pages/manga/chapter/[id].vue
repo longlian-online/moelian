@@ -1,92 +1,3 @@
-<template>
-  <div v-if="loading" class="manga-chapter-loading">
-    <MangaPageSkeleton />
-  </div>
-  <NotFoundState v-else-if="chapterStatus === 404" @home="navigateTo('/manga')" />
-  <ClientOnly v-else-if="chapterStatus === 200">
-    <template #fallback>
-      <div class="manga-chapter-loading"><MangaPageSkeleton /></div>
-    </template>
-    <Transition name="reader-top">
-      <v-container
-        v-if="topVisible || readerMenu || showReadingGuide"
-        tag="header"
-        class="manga-reader-top"
-        :class="{
-          'manga-reader-top--behind-dialog': settingsOpen || shareOpen || showReadingGuide,
-        }"
-        :fluid="isMobile"
-        :width="readerWidth"
-      >
-        <v-btn icon="mdi-chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
-        <div class="manga-reader-title">{{ chapterWork?.title }}</div>
-        <div class="manga-reader-tools">
-          <v-btn
-            icon="mdi-cog-outline"
-            variant="text"
-            aria-label="阅读设置"
-            @click="settingsOpen = true"
-          />
-          <v-btn
-            icon="mdi-share-variant-outline"
-            variant="text"
-            aria-label="分享作品"
-            @click="openShare"
-          />
-        </div>
-      </v-container>
-    </Transition>
-    <v-dialog v-model="settingsOpen" max-width="600" content-class="reader-settings-dialog">
-      <ReaderSettings closable @close="settingsOpen = false" />
-    </v-dialog>
-    <WorkShareDialog v-model="shareOpen" :work="shareWork" :share-url />
-    <MangaReadingGuide
-      v-model="showReadingGuide"
-      :vertical="verticalReader"
-      :right-to-left="readingMode"
-      :width="readerWidth"
-    />
-    <div :key="String($route.params.id)" class="manga-reader-surface">
-      <!-- 双页模式 -->
-      <TwoPageReader
-        v-if="pageLayout"
-        :data="chapterList"
-        :chapters
-        :sorted-urls
-        :initial-page-index
-        @progress-change="savePageProgress"
-        @page-boundary="showPageBoundary"
-      />
-      <!-- 单页 上下滚动 -->
-      <OnePageReader
-        v-if="!pageLayout && !scrollDirection"
-        :data="chapterList"
-        :chapters
-        :sorted-urls
-        :initial-page-index
-        @progress-change="savePageProgress"
-      />
-      <!-- 单页 左右滚动 -->
-      <SinglePageReader
-        v-if="!pageLayout && scrollDirection"
-        :data="chapterList"
-        :chapters
-        :sorted-urls
-        :initial-page-index
-        @progress-change="savePageProgress"
-        @page-boundary="showPageBoundary"
-      />
-    </div>
-  </ClientOnly>
-  <NetworkErrorState
-    v-else
-    message="获取章节内容失败，请稍后重试。"
-    home-label="返回漫画书架"
-    @retry="refresh()"
-    @home="navigateTo('/manga')"
-  />
-</template>
-
 <script setup lang="ts">
 import { navigateTo } from '#imports';
 import { trackWorkShare, useChapterAnalytics } from '~/composables/useAnalytics';
@@ -324,6 +235,95 @@ useSeoMeta({
   twitterDescription: () => chapterSeoDescription.value,
 });
 </script>
+
+<template>
+  <div v-if="loading" class="manga-chapter-loading">
+    <MangaPageSkeleton />
+  </div>
+  <NotFoundState v-else-if="chapterStatus === 404" @home="navigateTo('/manga')" />
+  <ClientOnly v-else-if="chapterStatus === 200">
+    <template #fallback>
+      <div class="manga-chapter-loading"><MangaPageSkeleton /></div>
+    </template>
+    <Transition name="reader-top">
+      <v-container
+        v-if="topVisible || readerMenu || showReadingGuide"
+        tag="header"
+        class="manga-reader-top"
+        :class="{
+          'manga-reader-top--behind-dialog': settingsOpen || shareOpen || showReadingGuide,
+        }"
+        :fluid="isMobile"
+        :width="readerWidth"
+      >
+        <v-btn icon="mdi-chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
+        <div class="manga-reader-title">{{ chapterWork?.title }}</div>
+        <div class="manga-reader-tools">
+          <v-btn
+            icon="mdi-cog-outline"
+            variant="text"
+            aria-label="阅读设置"
+            @click="settingsOpen = true"
+          />
+          <v-btn
+            icon="mdi-share-variant-outline"
+            variant="text"
+            aria-label="分享作品"
+            @click="openShare"
+          />
+        </div>
+      </v-container>
+    </Transition>
+    <v-dialog v-model="settingsOpen" max-width="600" content-class="reader-settings-dialog">
+      <ReaderSettings closable @close="settingsOpen = false" />
+    </v-dialog>
+    <WorkShareDialog v-model="shareOpen" :work="shareWork" :share-url />
+    <MangaReadingGuide
+      v-model="showReadingGuide"
+      :vertical="verticalReader"
+      :right-to-left="readingMode"
+      :width="readerWidth"
+    />
+    <div :key="String($route.params.id)" class="manga-reader-surface">
+      <!-- 双页模式 -->
+      <TwoPageReader
+        v-if="pageLayout"
+        :data="chapterList"
+        :chapters
+        :sorted-urls
+        :initial-page-index
+        @progress-change="savePageProgress"
+        @page-boundary="showPageBoundary"
+      />
+      <!-- 单页 上下滚动 -->
+      <OnePageReader
+        v-if="!pageLayout && !scrollDirection"
+        :data="chapterList"
+        :chapters
+        :sorted-urls
+        :initial-page-index
+        @progress-change="savePageProgress"
+      />
+      <!-- 单页 左右滚动 -->
+      <SinglePageReader
+        v-if="!pageLayout && scrollDirection"
+        :data="chapterList"
+        :chapters
+        :sorted-urls
+        :initial-page-index
+        @progress-change="savePageProgress"
+        @page-boundary="showPageBoundary"
+      />
+    </div>
+  </ClientOnly>
+  <NetworkErrorState
+    v-else
+    message="获取章节内容失败，请稍后重试。"
+    home-label="返回漫画书架"
+    @retry="refresh()"
+    @home="navigateTo('/manga')"
+  />
+</template>
 
 <style scoped>
 .manga-chapter-loading {

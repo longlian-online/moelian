@@ -1,3 +1,71 @@
+<script setup lang="ts">
+import dayjs from 'dayjs';
+
+import type { WorkListRes } from '~/shared/dto/web/work';
+
+// 定义回调函数的类型：接受一个 number 类型的 ID，没有返回值 (void)
+type WorkType = 'Manga' | 'Novel';
+type CardClickCallback = (id: number) => void;
+const props = defineProps<{
+  workType: WorkType;
+  onCardClick: CardClickCallback;
+}>();
+export type WorkItemType = WorkListRes['list'][number];
+const webWorkStore = useWebWorkStore();
+
+// 根据 workType 动态获取 Store 中的数据和状态
+const currentWork = computed(() => {
+  const isManga = props.workType === 'Manga';
+  const state = isManga ? webWorkStore.mangaState : webWorkStore.novelState;
+  return {
+    list: isManga ? webWorkStore.mangaList : webWorkStore.novelList,
+    totalItems: isManga ? webWorkStore.mangaTotalItems : webWorkStore.novelTotalItems,
+    state,
+    pageCount: isManga ? webWorkStore.mangaPageCount : webWorkStore.novelPageCount,
+    searchKey: state.searchKey || '',
+    fetchList: webWorkStore.fetchWorkList,
+  };
+});
+
+const cards = computed<Array<WorkItemType>>(() => currentWork.value.list);
+
+//  动态双向绑定当前页码
+const page = computed({
+  get: () => currentWork.value.state.page,
+  set: (value) => {
+    currentWork.value.state.page = value;
+  },
+});
+
+const handleAuthorClick = (author: string) => {
+  if (props.workType === 'Manga') {
+    webWorkStore.mangaInputKey = author;
+    webWorkStore.triggerMangaSearch();
+  } else {
+    webWorkStore.novelInputKey = author;
+    webWorkStore.triggerNovelSearch();
+  }
+};
+
+await useAsyncData(
+  'work-list-data-' + props.workType,
+  async () => {
+    // 使用动态获取的 state 对象进行查询
+    await webWorkStore.fetchWorkList(currentWork.value.state);
+    return currentWork.value.list;
+  },
+  {
+    // 监听 page 变化和 workType 变化来重新加载数据
+    watch: [() => page.value, () => props.workType],
+  },
+);
+
+const handleCardClick = (cardId: number) => {
+  // 直接传递作品ID，跳转到详情页
+  props.onCardClick(cardId);
+};
+</script>
+
 <template>
   <template v-if="currentWork.totalItems === 0">
     <v-alert type="info" icon="mdi-magnify-remove-outline" variant="tonal" class="mt-10 pa-6">
@@ -150,74 +218,6 @@
     </div>
   </template>
 </template>
-
-<script setup lang="ts">
-import dayjs from 'dayjs';
-
-import type { WorkListRes } from '~/shared/dto/web/work';
-
-// 定义回调函数的类型：接受一个 number 类型的 ID，没有返回值 (void)
-type WorkType = 'Manga' | 'Novel';
-type CardClickCallback = (id: number) => void;
-const props = defineProps<{
-  workType: WorkType;
-  onCardClick: CardClickCallback;
-}>();
-export type WorkItemType = WorkListRes['list'][number];
-const webWorkStore = useWebWorkStore();
-
-// 根据 workType 动态获取 Store 中的数据和状态
-const currentWork = computed(() => {
-  const isManga = props.workType === 'Manga';
-  const state = isManga ? webWorkStore.mangaState : webWorkStore.novelState;
-  return {
-    list: isManga ? webWorkStore.mangaList : webWorkStore.novelList,
-    totalItems: isManga ? webWorkStore.mangaTotalItems : webWorkStore.novelTotalItems,
-    state,
-    pageCount: isManga ? webWorkStore.mangaPageCount : webWorkStore.novelPageCount,
-    searchKey: state.searchKey || '',
-    fetchList: webWorkStore.fetchWorkList,
-  };
-});
-
-const cards = computed<Array<WorkItemType>>(() => currentWork.value.list);
-
-//  动态双向绑定当前页码
-const page = computed({
-  get: () => currentWork.value.state.page,
-  set: (value) => {
-    currentWork.value.state.page = value;
-  },
-});
-
-const handleAuthorClick = (author: string) => {
-  if (props.workType === 'Manga') {
-    webWorkStore.mangaInputKey = author;
-    webWorkStore.triggerMangaSearch();
-  } else {
-    webWorkStore.novelInputKey = author;
-    webWorkStore.triggerNovelSearch();
-  }
-};
-
-await useAsyncData(
-  'work-list-data-' + props.workType,
-  async () => {
-    // 使用动态获取的 state 对象进行查询
-    await webWorkStore.fetchWorkList(currentWork.value.state);
-    return currentWork.value.list;
-  },
-  {
-    // 监听 page 变化和 workType 变化来重新加载数据
-    watch: [() => page.value, () => props.workType],
-  },
-);
-
-const handleCardClick = (cardId: number) => {
-  // 直接传递作品ID，跳转到详情页
-  props.onCardClick(cardId);
-};
-</script>
 
 <style scoped>
 .mobile-list-container {

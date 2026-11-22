@@ -1,3 +1,220 @@
+<script setup lang="ts">
+import dayjs from 'dayjs';
+import type { VForm } from 'vuetify/components';
+
+import { useNuxtApp } from '#app';
+import { showConfirm } from '~/composables/useConfirm';
+
+defineOptions({
+  name: 'AdminUserPage',
+});
+
+definePageMeta({
+  layout: 'admin',
+});
+
+const { copyText } = useClipboard();
+const { $tip } = useNuxtApp();
+const isDialogOpen = ref(false);
+const userIdToDelete = ref<number | null>(null);
+const userStatus = ref('');
+const userStatusId = ref<number | null>(null);
+const userResetId = ref<number | null>(null);
+const isResetPassword = ref(false);
+const userResetName = ref<string>('');
+const isShowNewUserInfo = ref(false); // 控制新建用户弹窗
+const newUserInfo = ref<{ username: string; password: string } | null>(null);
+const roles = [
+  { title: '普通用户', value: 'Normal' },
+  { title: '管理员', value: 'SuperAdmin' },
+];
+// 存储重置后的账号信息
+const resetInfo = ref<{ username: string; password: string } | null>(null);
+
+const headers = [
+  { title: 'id', key: 'id', width: '80px' },
+  { title: '头像', key: 'avatar', width: '100px', sortable: false },
+  {
+    title: '注册时间',
+    key: 'created_at',
+    width: '180px',
+    sortable: true,
+  },
+  {
+    title: '状态',
+    key: 'status',
+    width: '10%',
+    sortable: true,
+  },
+  {
+    title: '角色',
+    key: 'role',
+    width: '120px',
+    sortable: true,
+  },
+  {
+    title: '用户名',
+    key: 'username',
+    sortable: true,
+  },
+  {
+    title: '名称',
+    key: 'nickname',
+    sortable: true,
+  },
+  {
+    title: '操作',
+    key: 'actions',
+    sortable: false,
+    align: 'center',
+  },
+] as const;
+
+const userStore = useUserStore();
+const {
+  // 状态
+  listData,
+  postPending,
+  newUsername,
+  newRole,
+  searchForm,
+  isPending,
+  pageCount,
+} = storeToRefs(userStore);
+
+// === API 调用和逻辑处理 ===
+async function handleCreateUser() {
+  //使用 form ref 来调用 validate() 方法
+  const validation = await form.value?.validate();
+
+  // 如果验证失败 (Vuetify 3: validate() 返回一个对象)
+  if (validation && !validation.valid) {
+    $tip('请检查表单中所有必填项和格式！', {
+      color: 'error',
+      icon: 'mdi-alert-circle',
+    });
+    return;
+  }
+
+  const { postData, postError } = await userStore.createUser();
+  if (!postError.value && postData.value?.code === 0 && postData.value.data) {
+    const userData = postData.value.data;
+    newUserInfo.value = {
+      username: userData.username,
+      password: userData.password,
+    };
+    isShowNewUserInfo.value = true; // 弹出 dialog
+    isDialogOpen.value = false; // 关闭创建用户表单
+    userStore.refreshList(); // 刷新列表
+
+    //提交成功后重置表单（清空数据和验证状态）
+    form.value?.reset();
+  }
+}
+
+async function handleDeleteUser() {
+  if (userIdToDelete.value === null) return;
+  const { deleteRes, deleteError } = await userStore.deleteUser(userIdToDelete.value);
+  if (!deleteError.value && deleteRes.value?.code === 0) {
+    $tip('用户删除成功！', { color: 'success', icon: 'mdi-check-circle' });
+    userStore.refreshList();
+  }
+}
+
+async function handleUpdateUserStatus() {
+  if (userStatusId.value === null) return;
+  const { updateRes, updateError } = await userStore.updateUserStatus(
+    userStatusId.value,
+    userStatus.value,
+  );
+  if (!updateError.value && updateRes.value?.code === 0) {
+    $tip('用户状态更新成功！', { color: 'success', icon: 'mdi-check-circle' });
+    userStore.refreshList();
+  }
+}
+
+async function handleResetPassword() {
+  if (userResetId.value === null) return;
+  const { resetRes, resetError } = await userStore.resetPassword(userResetId.value);
+  if (!resetError.value && resetRes.value?.code === 0 && resetRes.value.data?.newPassword) {
+    resetInfo.value = {
+      username: userResetName.value, // 来自点击按钮时保存的值
+      password: resetRes.value.data.newPassword,
+    };
+    isResetPassword.value = true;
+    $tip(`用户 ${userResetName.value} 密码已重置。`);
+    userStore.refreshList();
+  }
+}
+
+function clearAll() {
+  searchForm.value.username = '';
+  searchForm.value.role = undefined;
+  searchForm.value.status = undefined;
+  searchForm.value.id = undefined;
+}
+
+// 1. 删除确认
+function showDeleteConfirm(id: number) {
+  userIdToDelete.value = id; // 临时保存 ID，供 handleDeleteUser 使用
+  showConfirm({
+    title: '确认删除',
+    message: '你确认要删除这个用户吗？',
+    icon: 'mdi-delete',
+    confirmText: '确认删除',
+    onConfirm: handleDeleteUser, // 传入回调函数
+  });
+}
+
+// 2. 状态更新确认 (禁用/启用)
+function showUpdateStatusConfirm(id: number, currentStatus: string) {
+  userStatusId.value = id;
+  // 确定新状态和提示信息
+  const newStatus = currentStatus === 'Enable' ? 'Disable' : 'Enable';
+  const message = newStatus === 'Enable' ? '你确认要恢复这个用户吗？' : '你确认要禁用这个用户吗？';
+
+  // 临时保存新状态，供 handleUpdateUserStatus 使用
+  userStatus.value = newStatus;
+
+  showConfirm({
+    title: '确认更改',
+    message,
+    icon: 'mdi-alert-circle',
+    confirmText: '确认',
+    onConfirm: handleUpdateUserStatus, // 传入回调函数
+  });
+}
+
+// 3. 重置密码确认
+function showResetPasswordConfirm(id: number, username: string) {
+  userResetId.value = id;
+  userResetName.value = username; // 临时保存用户名
+  showConfirm({
+    title: '确认更改？',
+    message: `你确认要重置用户 **${username}** 的密码吗？`, // 提示中包含用户名
+    icon: 'mdi-lock-reset',
+    confirmText: '确认重置',
+    onConfirm: handleResetPassword, // 传入回调函数
+  });
+}
+
+const form = useTemplateRef<VForm>('form');
+const isFormValid = ref(false);
+const USERNAME_PATTERN = /^[a-z_]+$/i;
+//用户处理验证
+const usernameRules = [
+  (value: string) => {
+    if (!value) return '用户名不能为空。'; // 检查是否为空
+    if (USERNAME_PATTERN.test(value)) return true; // 检查是否符合规则
+    return '用户名只能包含英文字母和下划线 (_)。'; // 不符合规则的错误信息
+  },
+];
+
+useHead({
+  title: '用户管理',
+});
+</script>
+
 <template>
   <v-container>
     <v-card class="pa-4 mb-4" flat>
@@ -261,220 +478,3 @@
     </ConfirmDialog>
   </v-container>
 </template>
-
-<script setup lang="ts">
-import dayjs from 'dayjs';
-import type { VForm } from 'vuetify/components';
-
-import { useNuxtApp } from '#app';
-import { showConfirm } from '~/composables/useConfirm';
-
-defineOptions({
-  name: 'AdminUserPage',
-});
-
-definePageMeta({
-  layout: 'admin',
-});
-
-const { copyText } = useClipboard();
-const { $tip } = useNuxtApp();
-const isDialogOpen = ref(false);
-const userIdToDelete = ref<number | null>(null);
-const userStatus = ref('');
-const userStatusId = ref<number | null>(null);
-const userResetId = ref<number | null>(null);
-const isResetPassword = ref(false);
-const userResetName = ref<string>('');
-const isShowNewUserInfo = ref(false); // 控制新建用户弹窗
-const newUserInfo = ref<{ username: string; password: string } | null>(null);
-const roles = [
-  { title: '普通用户', value: 'Normal' },
-  { title: '管理员', value: 'SuperAdmin' },
-];
-// 存储重置后的账号信息
-const resetInfo = ref<{ username: string; password: string } | null>(null);
-
-const headers = [
-  { title: 'id', key: 'id', width: '80px' },
-  { title: '头像', key: 'avatar', width: '100px', sortable: false },
-  {
-    title: '注册时间',
-    key: 'created_at',
-    width: '180px',
-    sortable: true,
-  },
-  {
-    title: '状态',
-    key: 'status',
-    width: '10%',
-    sortable: true,
-  },
-  {
-    title: '角色',
-    key: 'role',
-    width: '120px',
-    sortable: true,
-  },
-  {
-    title: '用户名',
-    key: 'username',
-    sortable: true,
-  },
-  {
-    title: '名称',
-    key: 'nickname',
-    sortable: true,
-  },
-  {
-    title: '操作',
-    key: 'actions',
-    sortable: false,
-    align: 'center',
-  },
-] as const;
-
-const userStore = useUserStore();
-const {
-  // 状态
-  listData,
-  postPending,
-  newUsername,
-  newRole,
-  searchForm,
-  isPending,
-  pageCount,
-} = storeToRefs(userStore);
-
-// === API 调用和逻辑处理 ===
-async function handleCreateUser() {
-  //使用 form ref 来调用 validate() 方法
-  const validation = await form.value?.validate();
-
-  // 如果验证失败 (Vuetify 3: validate() 返回一个对象)
-  if (validation && !validation.valid) {
-    $tip('请检查表单中所有必填项和格式！', {
-      color: 'error',
-      icon: 'mdi-alert-circle',
-    });
-    return;
-  }
-
-  const { postData, postError } = await userStore.createUser();
-  if (!postError.value && postData.value?.code === 0 && postData.value.data) {
-    const userData = postData.value.data;
-    newUserInfo.value = {
-      username: userData.username,
-      password: userData.password,
-    };
-    isShowNewUserInfo.value = true; // 弹出 dialog
-    isDialogOpen.value = false; // 关闭创建用户表单
-    userStore.refreshList(); // 刷新列表
-
-    //提交成功后重置表单（清空数据和验证状态）
-    form.value?.reset();
-  }
-}
-
-async function handleDeleteUser() {
-  if (userIdToDelete.value === null) return;
-  const { deleteRes, deleteError } = await userStore.deleteUser(userIdToDelete.value);
-  if (!deleteError.value && deleteRes.value?.code === 0) {
-    $tip('用户删除成功！', { color: 'success', icon: 'mdi-check-circle' });
-    userStore.refreshList();
-  }
-}
-
-async function handleUpdateUserStatus() {
-  if (userStatusId.value === null) return;
-  const { updateRes, updateError } = await userStore.updateUserStatus(
-    userStatusId.value,
-    userStatus.value,
-  );
-  if (!updateError.value && updateRes.value?.code === 0) {
-    $tip('用户状态更新成功！', { color: 'success', icon: 'mdi-check-circle' });
-    userStore.refreshList();
-  }
-}
-
-async function handleResetPassword() {
-  if (userResetId.value === null) return;
-  const { resetRes, resetError } = await userStore.resetPassword(userResetId.value);
-  if (!resetError.value && resetRes.value?.code === 0 && resetRes.value.data?.newPassword) {
-    resetInfo.value = {
-      username: userResetName.value, // 来自点击按钮时保存的值
-      password: resetRes.value.data.newPassword,
-    };
-    isResetPassword.value = true;
-    $tip(`用户 ${userResetName.value} 密码已重置。`);
-    userStore.refreshList();
-  }
-}
-
-function clearAll() {
-  searchForm.value.username = '';
-  searchForm.value.role = undefined;
-  searchForm.value.status = undefined;
-  searchForm.value.id = undefined;
-}
-
-// 1. 删除确认
-function showDeleteConfirm(id: number) {
-  userIdToDelete.value = id; // 临时保存 ID，供 handleDeleteUser 使用
-  showConfirm({
-    title: '确认删除',
-    message: '你确认要删除这个用户吗？',
-    icon: 'mdi-delete',
-    confirmText: '确认删除',
-    onConfirm: handleDeleteUser, // 传入回调函数
-  });
-}
-
-// 2. 状态更新确认 (禁用/启用)
-function showUpdateStatusConfirm(id: number, currentStatus: string) {
-  userStatusId.value = id;
-  // 确定新状态和提示信息
-  const newStatus = currentStatus === 'Enable' ? 'Disable' : 'Enable';
-  const message = newStatus === 'Enable' ? '你确认要恢复这个用户吗？' : '你确认要禁用这个用户吗？';
-
-  // 临时保存新状态，供 handleUpdateUserStatus 使用
-  userStatus.value = newStatus;
-
-  showConfirm({
-    title: '确认更改',
-    message,
-    icon: 'mdi-alert-circle',
-    confirmText: '确认',
-    onConfirm: handleUpdateUserStatus, // 传入回调函数
-  });
-}
-
-// 3. 重置密码确认
-function showResetPasswordConfirm(id: number, username: string) {
-  userResetId.value = id;
-  userResetName.value = username; // 临时保存用户名
-  showConfirm({
-    title: '确认更改？',
-    message: `你确认要重置用户 **${username}** 的密码吗？`, // 提示中包含用户名
-    icon: 'mdi-lock-reset',
-    confirmText: '确认重置',
-    onConfirm: handleResetPassword, // 传入回调函数
-  });
-}
-
-const form = useTemplateRef<VForm>('form');
-const isFormValid = ref(false);
-const USERNAME_PATTERN = /^[a-z_]+$/i;
-//用户处理验证
-const usernameRules = [
-  (value: string) => {
-    if (!value) return '用户名不能为空。'; // 检查是否为空
-    if (USERNAME_PATTERN.test(value)) return true; // 检查是否符合规则
-    return '用户名只能包含英文字母和下划线 (_)。'; // 不符合规则的错误信息
-  },
-];
-
-useHead({
-  title: '用户管理',
-});
-</script>

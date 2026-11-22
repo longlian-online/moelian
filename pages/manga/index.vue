@@ -1,7 +1,3 @@
-<template>
-  <BookshelfHome content-type="manga" :mobile="isMobile" />
-</template>
-
 <script setup lang="ts">
 import { siteMeta } from '~/utils/siteMeta';
 
@@ -31,6 +27,10 @@ useSeoMeta({
 });
 const { isMobile } = useDevice();
 </script>
+
+<template>
+  <BookshelfHome content-type="manga" :mobile="isMobile" />
+</template>
 
 <style scoped>
 .card-item-wrapper {

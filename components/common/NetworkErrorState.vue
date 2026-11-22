@@ -10,6 +10,7 @@ withDefaults(
 );
 defineEmits<{ retry: []; home: [] }>();
 </script>
+
 <template>
   <section
     class="error-page network-state"
@@ -35,6 +36,7 @@ defineEmits<{ retry: []; home: [] }>();
     </div>
   </section>
 </template>
+
 <style scoped>
 .error-page {
   background: linear-gradient(135deg, #fff0f6 0%, #ffdeeb 100%);

@@ -1,3 +1,48 @@
+<script setup lang="ts">
+import { publicAssets } from '~/utils/assets';
+
+defineOptions({
+  name: 'AdminLoginPage',
+});
+
+const logo = publicAssets.loginLogo;
+definePageMeta({
+  layout: 'admin',
+});
+
+const { $tip } = useNuxtApp();
+const router = useRouter();
+const authStore = useAuthStore();
+
+const username = ref('');
+const password = ref('');
+const visible = ref(false);
+const pending = ref(false);
+
+async function login() {
+  if (!username.value || !password.value) {
+    $tip('账号和密码不能为空！', {
+      color: 'error',
+      icon: 'mdi-alert-circle',
+    });
+    return;
+  }
+
+  pending.value = true;
+  const success = await authStore.login(username.value, password.value);
+  pending.value = false;
+
+  if (success) {
+    $tip(`登录成功！欢迎回来，${authStore.user?.nickname}`);
+    router.push('/admin');
+  }
+}
+
+useHead({
+  title: '登录 - 后台管理',
+});
+</script>
+
 <template>
   <div class="warpper">
     <v-sheet
@@ -55,48 +100,3 @@
     </v-card>
   </div>
 </template>
-
-<script setup lang="ts">
-import { publicAssets } from '~/utils/assets';
-
-defineOptions({
-  name: 'AdminLoginPage',
-});
-
-const logo = publicAssets.loginLogo;
-definePageMeta({
-  layout: 'admin',
-});
-
-const { $tip } = useNuxtApp();
-const router = useRouter();
-const authStore = useAuthStore();
-
-const username = ref('');
-const password = ref('');
-const visible = ref(false);
-const pending = ref(false);
-
-async function login() {
-  if (!username.value || !password.value) {
-    $tip('账号和密码不能为空！', {
-      color: 'error',
-      icon: 'mdi-alert-circle',
-    });
-    return;
-  }
-
-  pending.value = true;
-  const success = await authStore.login(username.value, password.value);
-  pending.value = false;
-
-  if (success) {
-    $tip(`登录成功！欢迎回来，${authStore.user?.nickname}`);
-    router.push('/admin');
-  }
-}
-
-useHead({
-  title: '登录 - 后台管理',
-});
-</script>

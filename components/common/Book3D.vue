@@ -1,93 +1,3 @@
-<template>
-  <div class="book-3d-container" :class="{ 'book-3d-home': homepage }" :style="containerStyle">
-    <div class="book-3d-wrapper" :style="wrapperStyle">
-      <component
-        :is="linkComponent"
-        class="book-cover-link"
-        :to
-        :aria-label="to ? `查看${title}` : undefined"
-        @click="handleClick($event)"
-      >
-        <!-- 整个书体 -->
-        <div class="book-body">
-          <!-- 书脊（侧封） -->
-          <div
-            class="book-spine"
-            :style="{
-              backgroundImage: coverUrl ? `url(${coverUrl})` : undefined,
-            }"
-          >
-            <div v-if="showSpineText && !homepage" class="book-spine-content">
-              <div class="book-spine-title">
-                {{ title }}
-              </div>
-              <div class="book-spine-author">
-                <span class="author-name">{{ author }}</span>
-              </div>
-            </div>
-          </div>
-          <template v-if="homepage">
-            <div class="book-stack-layer book-stack-back" aria-hidden="true" />
-            <div class="book-stack-layer book-stack-middle" aria-hidden="true" />
-          </template>
-          <!-- 封面（正面） -->
-          <div class="book-cover-main" :aria-busy="imagePending">
-            <Transition name="book-cover-reveal">
-              <div
-                v-if="imagePending"
-                class="simple-skeleton book-image-loading"
-                role="status"
-                :aria-label="`正在加载${title}封面`"
-              >
-                <img
-                  class="skeleton-cover-symbol"
-                  :src="publicAssets.logo"
-                  alt=""
-                  aria-hidden="true"
-                />
-                <span class="skeleton-cover-line skeleton-cover-line--title" aria-hidden="true" />
-                <span
-                  class="skeleton-cover-line skeleton-cover-line--subtitle"
-                  aria-hidden="true"
-                />
-              </div>
-            </Transition>
-            <v-img
-              v-if="coverUrl"
-              :src="coverUrl"
-              :alt="title"
-              class="book-cover-image"
-              :height="height + 'px'"
-              cover
-              eager
-              @load="handleImageLoad"
-              @error="imagePending = false"
-            >
-              <template #error>
-                <v-img
-                  cover
-                  :src="publicAssets.imageError"
-                  height="100%"
-                  width="100%"
-                  gradient="to bottom, rgba(0,0,0,.0), rgba(0,0,0,.4)"
-                />
-              </template>
-            </v-img>
-            <!-- 插槽：用于放置标签等内容 -->
-            <slot name="overlay" />
-            <!-- 标题覆盖层 -->
-            <div v-if="showTitle" class="book-title-overlay" @click.stop>
-              <span v-copy="title" v-tooltip="'右键复制标题'">
-                {{ title }}
-              </span>
-            </div>
-          </div>
-        </div>
-      </component>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
 import { publicAssets } from '~/utils/assets';
 
@@ -180,6 +90,96 @@ const handleClick = (event?: Event) => {
   }
 };
 </script>
+
+<template>
+  <div class="book-3d-container" :class="{ 'book-3d-home': homepage }" :style="containerStyle">
+    <div class="book-3d-wrapper" :style="wrapperStyle">
+      <component
+        :is="linkComponent"
+        class="book-cover-link"
+        :to
+        :aria-label="to ? `查看${title}` : undefined"
+        @click="handleClick($event)"
+      >
+        <!-- 整个书体 -->
+        <div class="book-body">
+          <!-- 书脊（侧封） -->
+          <div
+            class="book-spine"
+            :style="{
+              backgroundImage: coverUrl ? `url(${coverUrl})` : undefined,
+            }"
+          >
+            <div v-if="showSpineText && !homepage" class="book-spine-content">
+              <div class="book-spine-title">
+                {{ title }}
+              </div>
+              <div class="book-spine-author">
+                <span class="author-name">{{ author }}</span>
+              </div>
+            </div>
+          </div>
+          <template v-if="homepage">
+            <div class="book-stack-layer book-stack-back" aria-hidden="true" />
+            <div class="book-stack-layer book-stack-middle" aria-hidden="true" />
+          </template>
+          <!-- 封面（正面） -->
+          <div class="book-cover-main" :aria-busy="imagePending">
+            <Transition name="book-cover-reveal">
+              <div
+                v-if="imagePending"
+                class="simple-skeleton book-image-loading"
+                role="status"
+                :aria-label="`正在加载${title}封面`"
+              >
+                <img
+                  class="skeleton-cover-symbol"
+                  :src="publicAssets.logo"
+                  alt=""
+                  aria-hidden="true"
+                />
+                <span class="skeleton-cover-line skeleton-cover-line--title" aria-hidden="true" />
+                <span
+                  class="skeleton-cover-line skeleton-cover-line--subtitle"
+                  aria-hidden="true"
+                />
+              </div>
+            </Transition>
+            <v-img
+              v-if="coverUrl"
+              :src="coverUrl"
+              :alt="title"
+              class="book-cover-image"
+              :height="height + 'px'"
+              cover
+              eager
+              @load="handleImageLoad"
+              @error="imagePending = false"
+            >
+              <template #error>
+                <v-img
+                  cover
+                  :src="publicAssets.imageError"
+                  height="100%"
+                  width="100%"
+                  gradient="to bottom, rgba(0,0,0,.0), rgba(0,0,0,.4)"
+                />
+              </template>
+            </v-img>
+            <!-- 插槽：用于放置标签等内容 -->
+            <slot name="overlay" />
+            <!-- 标题覆盖层 -->
+            <div v-if="showTitle" class="book-title-overlay" @click.stop>
+              <span v-copy="title" v-tooltip="'右键复制标题'">
+                {{ title }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </component>
+    </div>
+  </div>
+</template>
 
 <style scoped>
 /* 3D 舞台环境 */

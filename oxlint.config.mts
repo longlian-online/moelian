@@ -34,6 +34,8 @@ const VIZE_DISABLED_RULES: DummyRuleMap = {
   'vize/vapor/require-vapor-attribute': 'off',
   // 全局 Nuxt 插件与 Vuetify 已注册 v-copy / v-tooltip / v-ripple / v-touch 指令，仅放行已注册指令
   'vize/vue/warn-custom-directive': ['error', { ignore: ['copy', 'tooltip', 'ripple', 'touch'] }],
+  // 统一单文件组件顶层块顺序为 <script> -> <template> -> <style>
+  'vize/vue/sfc-element-order': ['error', { order: ['script', 'template', 'style'] }],
   // 与 oxfmt 保持一致：HTML void 元素（<img>/<input>/<br>）统一使用自闭合语法，避免格式化与 Lint 冲突
   'vize/vue/html-self-closing': [
     'error',

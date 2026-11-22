@@ -112,6 +112,7 @@ const empty = computed(
     ),
 );
 </script>
+
 <template>
   <v-container fluid class="dashboard pa-4 pa-md-6">
     <div class="d-flex flex-wrap align-center ga-2 mb-3">
@@ -274,6 +275,7 @@ const empty = computed(
     </v-dialog>
   </v-container>
 </template>
+
 <style scoped>
 .dashboard {
   max-width: 1600px;

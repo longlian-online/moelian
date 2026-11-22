@@ -1,3 +1,13 @@
+<script setup lang="ts">
+defineSlots<{ default(): unknown }>();
+defineOptions({ name: 'AdminLayout' });
+
+const { dialogState, handleGlobalConfirm } = useConfirm();
+const authStore = useAuthStore();
+// 添加响应式
+const { isLoggedIn } = storeToRefs(authStore);
+</script>
+
 <template>
   <v-app id="app">
     <AdminBar />
@@ -21,16 +31,6 @@
     />
   </v-app>
 </template>
-
-<script setup lang="ts">
-defineSlots<{ default(): unknown }>();
-defineOptions({ name: 'AdminLayout' });
-
-const { dialogState, handleGlobalConfirm } = useConfirm();
-const authStore = useAuthStore();
-// 添加响应式
-const { isLoggedIn } = storeToRefs(authStore);
-</script>
 
 <style scoped>
 .admin-footer {

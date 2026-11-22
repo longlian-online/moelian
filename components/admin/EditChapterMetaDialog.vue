@@ -1,42 +1,3 @@
-<template>
-  <v-dialog v-model="dialog" max-width="600">
-    <template #activator="{ props: activatorProps }">
-      <v-btn
-        stacked
-        text="编辑"
-        size="x-small"
-        color="green"
-        variant="text"
-        prepend-icon="mdi-pencil"
-        v-bind="activatorProps"
-      />
-    </template>
-
-    <v-card prepend-icon="mdi-pencil" title="编辑作品" class="pa-4">
-      <template #append>
-        <v-btn icon="mdi-close" elevation="0" @click="dialog = false" />
-      </template>
-      <v-form ref="form">
-        <v-text-field v-model="formData.title" label="章节标题" required :rules="titleRules" />
-        <v-number-input
-          v-model="formData.priority"
-          :rules="priorityRules"
-          control-variant="split"
-          :precision="1"
-          :step="0.1"
-          label="顺序"
-        />
-
-        <v-card-actions>
-          <v-spacer />
-          <v-btn text="关闭" variant="plain" @click="dialog = false" />
-          <v-btn color="primary" text="保存" variant="tonal" @click="handleSubmit()" />
-        </v-card-actions>
-      </v-form>
-    </v-card>
-  </v-dialog>
-</template>
-
 <script lang="ts" setup>
 import type { VForm } from 'vuetify/components';
 
@@ -96,3 +57,42 @@ async function handleSubmit() {
   }
 }
 </script>
+
+<template>
+  <v-dialog v-model="dialog" max-width="600">
+    <template #activator="{ props: activatorProps }">
+      <v-btn
+        stacked
+        text="编辑"
+        size="x-small"
+        color="green"
+        variant="text"
+        prepend-icon="mdi-pencil"
+        v-bind="activatorProps"
+      />
+    </template>
+
+    <v-card prepend-icon="mdi-pencil" title="编辑作品" class="pa-4">
+      <template #append>
+        <v-btn icon="mdi-close" elevation="0" @click="dialog = false" />
+      </template>
+      <v-form ref="form">
+        <v-text-field v-model="formData.title" label="章节标题" required :rules="titleRules" />
+        <v-number-input
+          v-model="formData.priority"
+          :rules="priorityRules"
+          control-variant="split"
+          :precision="1"
+          :step="0.1"
+          label="顺序"
+        />
+
+        <v-card-actions>
+          <v-spacer />
+          <v-btn text="关闭" variant="plain" @click="dialog = false" />
+          <v-btn color="primary" text="保存" variant="tonal" @click="handleSubmit()" />
+        </v-card-actions>
+      </v-form>
+    </v-card>
+  </v-dialog>
+</template>

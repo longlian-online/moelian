@@ -1,7 +1,3 @@
-<template>
-  <AdminWorkList />
-</template>
-
 <script setup lang="ts">
 defineOptions({
   name: 'AdminWorksPage',
@@ -15,3 +11,7 @@ useHead({
   title: '项目管理',
 });
 </script>
+
+<template>
+  <AdminWorkList />
+</template>

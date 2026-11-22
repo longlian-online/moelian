@@ -1,3 +1,108 @@
+<script setup lang="ts">
+import type { UpdatePasswordReq } from '~/shared/dto/admin/user';
+import { publicAssets } from '~/utils/assets';
+
+const { $tip } = useNuxtApp();
+const activeTab = ref('admin');
+const auth = useAuthStore();
+const router = useRouter();
+const logout = async () => {
+  await auth.logout();
+  router.push('/login');
+  $tip('已登出', { color: 'info' });
+};
+
+// --- 响应式状态 ---
+const passwordDialog = ref(false);
+const newPassword = ref('');
+const confirmPassword = ref('');
+
+// 控制密码是否显示的状态
+const showNewPassword = ref(false);
+const showConfirmPassword = ref(false);
+
+// --- 密码校验规则 ---
+
+// 校验密码是否包含大小写字母和数字的正则表达式
+const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/;
+
+// 🚨 增强的密码输入规则数组
+const passwordRules = [
+  (v: string) => !!v || '密码不能为空',
+  (v: string) => v.length >= 6 || '密码至少6位',
+  (v: string) => passwordRegex.test(v) || '密码必须包含大小写字母和数字',
+];
+
+// 🚨 确认密码输入规则数组
+const confirmPasswordRules = [
+  (v: string) => !!v || '请确认密码',
+  (v: string) => v === newPassword.value || '两次输入的密码不一致',
+];
+
+const isPasswordValid = computed(() => {
+  // 确保所有基础校验通过，并且两次密码一致
+  return (
+    newPassword.value &&
+    newPassword.value.length >= 6 &&
+    passwordRegex.test(newPassword.value) && // 增加正则校验
+    newPassword.value === confirmPassword.value
+  );
+});
+
+const openPasswordDialog = () => {
+  newPassword.value = '';
+  confirmPassword.value = '';
+  // 打开对话框时，默认隐藏密码
+  showNewPassword.value = false;
+  showConfirmPassword.value = false;
+  passwordDialog.value = true;
+};
+
+const changePassword = async () => {
+  // 如果验证不通过，直接返回
+  if (!isPasswordValid.value) {
+    $tip('请检查密码输入是否符合要求。', {
+      color: 'error',
+      icon: 'mdi-alert-circle',
+    });
+    return;
+  }
+
+  try {
+    const { data, error } = await useApiFetch<UpdatePasswordReq>('/api/admin/me/password', {
+      method: 'PATCH',
+
+      body: {
+        newPassword: newPassword.value,
+      },
+    });
+    if (error.value || data.value?.code !== 0) return;
+    // 成功反馈
+    $tip('密码修改成功！');
+    // 关闭对话框
+    passwordDialog.value = false;
+  } catch (error: unknown) {
+    const errorMessage =
+      typeof error === 'object' &&
+      error !== null &&
+      'data' in error &&
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      'message' in error.data &&
+      typeof error.data.message === 'string'
+        ? error.data.message
+        : error instanceof Error
+          ? error.message
+          : '服务器错误';
+    // 错误反馈
+    $tip(`修改密码失败: ${errorMessage}`, {
+      color: 'error',
+      icon: 'mdi-alert-circle',
+    });
+  }
+};
+</script>
+
 <template>
   <v-app-bar class="admin-bar" color="#e5e7eb">
     <v-container class="d-flex align-center py-0" style="max-width: 1200px">
@@ -112,111 +217,6 @@
     </v-container>
   </v-app-bar>
 </template>
-
-<script setup lang="ts">
-import type { UpdatePasswordReq } from '~/shared/dto/admin/user';
-import { publicAssets } from '~/utils/assets';
-
-const { $tip } = useNuxtApp();
-const activeTab = ref('admin');
-const auth = useAuthStore();
-const router = useRouter();
-const logout = async () => {
-  await auth.logout();
-  router.push('/login');
-  $tip('已登出', { color: 'info' });
-};
-
-// --- 响应式状态 ---
-const passwordDialog = ref(false);
-const newPassword = ref('');
-const confirmPassword = ref('');
-
-// 控制密码是否显示的状态
-const showNewPassword = ref(false);
-const showConfirmPassword = ref(false);
-
-// --- 密码校验规则 ---
-
-// 校验密码是否包含大小写字母和数字的正则表达式
-const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/;
-
-// 🚨 增强的密码输入规则数组
-const passwordRules = [
-  (v: string) => !!v || '密码不能为空',
-  (v: string) => v.length >= 6 || '密码至少6位',
-  (v: string) => passwordRegex.test(v) || '密码必须包含大小写字母和数字',
-];
-
-// 🚨 确认密码输入规则数组
-const confirmPasswordRules = [
-  (v: string) => !!v || '请确认密码',
-  (v: string) => v === newPassword.value || '两次输入的密码不一致',
-];
-
-const isPasswordValid = computed(() => {
-  // 确保所有基础校验通过，并且两次密码一致
-  return (
-    newPassword.value &&
-    newPassword.value.length >= 6 &&
-    passwordRegex.test(newPassword.value) && // 增加正则校验
-    newPassword.value === confirmPassword.value
-  );
-});
-
-const openPasswordDialog = () => {
-  newPassword.value = '';
-  confirmPassword.value = '';
-  // 打开对话框时，默认隐藏密码
-  showNewPassword.value = false;
-  showConfirmPassword.value = false;
-  passwordDialog.value = true;
-};
-
-const changePassword = async () => {
-  // 如果验证不通过，直接返回
-  if (!isPasswordValid.value) {
-    $tip('请检查密码输入是否符合要求。', {
-      color: 'error',
-      icon: 'mdi-alert-circle',
-    });
-    return;
-  }
-
-  try {
-    const { data, error } = await useApiFetch<UpdatePasswordReq>('/api/admin/me/password', {
-      method: 'PATCH',
-
-      body: {
-        newPassword: newPassword.value,
-      },
-    });
-    if (error.value || data.value?.code !== 0) return;
-    // 成功反馈
-    $tip('密码修改成功！');
-    // 关闭对话框
-    passwordDialog.value = false;
-  } catch (error: unknown) {
-    const errorMessage =
-      typeof error === 'object' &&
-      error !== null &&
-      'data' in error &&
-      typeof error.data === 'object' &&
-      error.data !== null &&
-      'message' in error.data &&
-      typeof error.data.message === 'string'
-        ? error.data.message
-        : error instanceof Error
-          ? error.message
-          : '服务器错误';
-    // 错误反馈
-    $tip(`修改密码失败: ${errorMessage}`, {
-      color: 'error',
-      icon: 'mdi-alert-circle',
-    });
-  }
-};
-</script>
 
 <style scoped>
 .admin-bar {

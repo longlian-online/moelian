@@ -11,6 +11,7 @@ defineProps<{
 }>();
 defineEmits<{ retry: []; share: [quote: string] }>();
 </script>
+
 <template>
   <NovelSelectionShare @share="$emit('share', $event)">
     <div
@@ -86,6 +87,7 @@ defineEmits<{ retry: []; share: [quote: string] }>();
     </div>
   </NovelSelectionShare>
 </template>
+
 <style scoped>
 .content-box p {
   text-indent: 2em;

@@ -1,3 +1,61 @@
+<script setup lang="ts">
+import { Cropper } from 'vue-advanced-cropper';
+
+import { croppedCoverFile } from '~/utils/upload/cover';
+
+import 'vue-advanced-cropper/dist/style.css';
+
+interface CropperInstance {
+  getResult: () => { canvas?: HTMLCanvasElement };
+  reset: () => void;
+  rotate: (angle: number) => void;
+  zoom: (factor: number) => void;
+}
+
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean;
+    src: string;
+    fileName: string;
+    title?: string;
+    aspectRatio?: number;
+  }>(),
+  { title: '裁剪封面', aspectRatio: 4 / 3 },
+);
+
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean];
+  cancel: [];
+  confirm: [file: File];
+}>();
+
+const { $tip } = useNuxtApp();
+const cropperRef = useTemplateRef<CropperInstance>('cropperRef');
+const isProcessing = ref(false);
+
+const cancel = () => {
+  emit('update:modelValue', false);
+  emit('cancel');
+};
+
+const confirmCrop = async () => {
+  const canvas = cropperRef.value?.getResult().canvas;
+  if (!canvas) return;
+
+  isProcessing.value = true;
+  try {
+    emit('confirm', await croppedCoverFile(canvas, props.fileName));
+    emit('update:modelValue', false);
+  } catch (error) {
+    $tip(error instanceof Error ? error.message : '封面裁剪失败', {
+      color: 'error',
+    });
+  } finally {
+    isProcessing.value = false;
+  }
+};
+</script>
+
 <template>
   <v-dialog :model-value max-width="880" persistent>
     <v-card rounded="xl">
@@ -61,64 +119,6 @@
     </v-card>
   </v-dialog>
 </template>
-
-<script setup lang="ts">
-import { Cropper } from 'vue-advanced-cropper';
-
-import { croppedCoverFile } from '~/utils/upload/cover';
-
-import 'vue-advanced-cropper/dist/style.css';
-
-interface CropperInstance {
-  getResult: () => { canvas?: HTMLCanvasElement };
-  reset: () => void;
-  rotate: (angle: number) => void;
-  zoom: (factor: number) => void;
-}
-
-const props = withDefaults(
-  defineProps<{
-    modelValue: boolean;
-    src: string;
-    fileName: string;
-    title?: string;
-    aspectRatio?: number;
-  }>(),
-  { title: '裁剪封面', aspectRatio: 4 / 3 },
-);
-
-const emit = defineEmits<{
-  'update:modelValue': [value: boolean];
-  cancel: [];
-  confirm: [file: File];
-}>();
-
-const { $tip } = useNuxtApp();
-const cropperRef = useTemplateRef<CropperInstance>('cropperRef');
-const isProcessing = ref(false);
-
-const cancel = () => {
-  emit('update:modelValue', false);
-  emit('cancel');
-};
-
-const confirmCrop = async () => {
-  const canvas = cropperRef.value?.getResult().canvas;
-  if (!canvas) return;
-
-  isProcessing.value = true;
-  try {
-    emit('confirm', await croppedCoverFile(canvas, props.fileName));
-    emit('update:modelValue', false);
-  } catch (error) {
-    $tip(error instanceof Error ? error.message : '封面裁剪失败', {
-      color: 'error',
-    });
-  } finally {
-    isProcessing.value = false;
-  }
-};
-</script>
 
 <style scoped>
 .cropper-shell {

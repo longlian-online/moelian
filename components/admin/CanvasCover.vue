@@ -1,11 +1,3 @@
-<template>
-  <div id="canvasContainer" class="canvas-container">
-    <canvas ref="canvasRef" :width="props.width" :height="props.height">
-      您的浏览器不支持 Canvas。
-    </canvas>
-  </div>
-</template>
-
 <script setup lang="ts">
 import { onMounted, useTemplateRef, watch } from 'vue';
 
@@ -220,6 +212,14 @@ function drawTexts(ctx: CanvasRenderingContext2D) {
   ctx.textBaseline = 'alphabetic';
 }
 </script>
+
+<template>
+  <div id="canvasContainer" class="canvas-container">
+    <canvas ref="canvasRef" :width="props.width" :height="props.height">
+      您的浏览器不支持 Canvas。
+    </canvas>
+  </div>
+</template>
 
 <style scoped>
 .canvas-container {

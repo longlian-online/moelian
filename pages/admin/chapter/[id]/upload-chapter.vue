@@ -15,6 +15,7 @@ useHead({
   title: computed(() => (work.value ? `上传章节 - ${work.value.title}` : '上传章节')),
 });
 </script>
+
 <template>
   <v-container>
     <div class="d-flex align-center justify-space-between mb-4 flex-wrap ga-3">

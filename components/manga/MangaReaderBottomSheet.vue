@@ -1,3 +1,60 @@
+<script setup lang="ts">
+import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
+
+/**
+ * Props
+ * @prop modelValue - 遮罩层显示状态（v-model 绑定）
+ * @prop chapters - 章节列表
+ */
+const props = defineProps<{
+  modelValue: boolean;
+  chapters: Array<WorkDetailChapterItem>;
+}>();
+
+const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
+
+/**
+ * Slots
+ * @slot pageSlider - 页码滑块区域，各阅读模式传入不同的滑块 UI（双页/单页上下/单页左右）
+ */
+defineSlots<{ pageSlider?(): unknown }>();
+
+const { isMobile } = useDevice();
+const readerWidth = inject<ComputedRef<string>>('mangaReaderWidth');
+const topVisible = inject<Ref<boolean>>('mangaReaderTopVisible');
+const currentChapterId = inject<ComputedRef<number>>('mangaReaderChapterId');
+const pageLayout = inject('pageLayout') as Ref<boolean>;
+const scrollDirection = inject('scrollDirection') as Ref<boolean>;
+
+const isSelectActive = ref(false);
+const boundaryMessage = inject<Ref<string>>('mangaReaderBoundaryMessage');
+const toggleFullscreen = inject<() => void>('mangaReaderFullscreen');
+const chapterIndex = computed(() =>
+  props.chapters.findIndex((chapter) => chapter.id === currentChapterId?.value),
+);
+const previousChapter = computed(() => props.chapters[chapterIndex.value - 1]);
+const nextChapter = computed(() =>
+  chapterIndex.value >= 0 ? props.chapters[chapterIndex.value + 1] : undefined,
+);
+const chapterPath = (id: number) => `/manga/chapter/${id}`;
+
+const sheetModel = computed({
+  get: () => props.modelValue,
+  set: (val) => emit('update:modelValue', val),
+});
+
+const isVerticalReader = computed(() => !pageLayout.value && !scrollDirection.value);
+useMangaReaderControls(sheetModel, isVerticalReader, topVisible);
+
+watch(
+  () => props.modelValue,
+  (newVal) => {
+    if (!newVal) isSelectActive.value = false;
+  },
+  { immediate: true, flush: 'sync' },
+);
+</script>
+
 <template>
   <!-- 纵向阅读的页码滑块需要滚动文档定位图片，不能锁定文档滚动。 -->
   <!-- 保留独立顶栏的操作入口。 -->
@@ -70,63 +127,6 @@
     </v-container>
   </v-overlay>
 </template>
-
-<script setup lang="ts">
-import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
-
-/**
- * Props
- * @prop modelValue - 遮罩层显示状态（v-model 绑定）
- * @prop chapters - 章节列表
- */
-const props = defineProps<{
-  modelValue: boolean;
-  chapters: Array<WorkDetailChapterItem>;
-}>();
-
-const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
-
-/**
- * Slots
- * @slot pageSlider - 页码滑块区域，各阅读模式传入不同的滑块 UI（双页/单页上下/单页左右）
- */
-defineSlots<{ pageSlider?(): unknown }>();
-
-const { isMobile } = useDevice();
-const readerWidth = inject<ComputedRef<string>>('mangaReaderWidth');
-const topVisible = inject<Ref<boolean>>('mangaReaderTopVisible');
-const currentChapterId = inject<ComputedRef<number>>('mangaReaderChapterId');
-const pageLayout = inject('pageLayout') as Ref<boolean>;
-const scrollDirection = inject('scrollDirection') as Ref<boolean>;
-
-const isSelectActive = ref(false);
-const boundaryMessage = inject<Ref<string>>('mangaReaderBoundaryMessage');
-const toggleFullscreen = inject<() => void>('mangaReaderFullscreen');
-const chapterIndex = computed(() =>
-  props.chapters.findIndex((chapter) => chapter.id === currentChapterId?.value),
-);
-const previousChapter = computed(() => props.chapters[chapterIndex.value - 1]);
-const nextChapter = computed(() =>
-  chapterIndex.value >= 0 ? props.chapters[chapterIndex.value + 1] : undefined,
-);
-const chapterPath = (id: number) => `/manga/chapter/${id}`;
-
-const sheetModel = computed({
-  get: () => props.modelValue,
-  set: (val) => emit('update:modelValue', val),
-});
-
-const isVerticalReader = computed(() => !pageLayout.value && !scrollDirection.value);
-useMangaReaderControls(sheetModel, isVerticalReader, topVisible);
-
-watch(
-  () => props.modelValue,
-  (newVal) => {
-    if (!newVal) isSelectActive.value = false;
-  },
-  { immediate: true, flush: 'sync' },
-);
-</script>
 
 <style scoped>
 .manga-reader-overlay {

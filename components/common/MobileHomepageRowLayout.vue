@@ -1,3 +1,79 @@
+<script setup lang="ts">
+import type { WorkListRes } from '~/shared/dto/web/work';
+
+type WorkType = 'Manga' | 'Novel';
+type CardClickCallback = (id: number) => void;
+const props = defineProps<{
+  workType: WorkType;
+  onCardClick: CardClickCallback;
+}>();
+const { $tip } = useNuxtApp();
+export type WorkItemType = WorkListRes['list'][number];
+const webWorkStore = useWebWorkStore();
+
+// 动态获取 Store 中的数据和状态
+const currentWork = computed(() => {
+  const isManga = props.workType === 'Manga';
+  const state = isManga ? webWorkStore.mangaState : webWorkStore.novelState;
+
+  return {
+    list: isManga ? webWorkStore.mangaList : webWorkStore.novelList,
+    totalItems: isManga ? webWorkStore.mangaTotalItems : webWorkStore.novelTotalItems,
+    state,
+    pageCount: isManga ? webWorkStore.mangaPageCount : webWorkStore.novelPageCount,
+    searchKey: state.searchKey || '',
+  };
+});
+
+// 将 Store 中的 list 映射到模板使用的 cards 结构
+const cards = computed<Array<WorkItemType>>(() => currentWork.value.list);
+
+// 动态双向绑定当前页码
+const page = computed({
+  get: () => currentWork.value.state.page,
+  set: (value) => {
+    currentWork.value.state.page = value;
+  },
+});
+
+const { error } = await useAsyncData(
+  // 确保 key 的唯一性
+  'work-grid-data-' + props.workType,
+  async () => {
+    // 使用动态获取的 state 对象进行查询
+    await webWorkStore.fetchWorkList(currentWork.value.state);
+    return currentWork.value.list;
+  },
+  {
+    // 监听 page 变化来重新加载数据
+    watch: [() => page.value],
+  },
+);
+
+if (error.value) {
+  // 报错信息也使用动态 workType
+  $tip(`获取${props.workType}列表失败:` + error.value.message, {
+    color: 'error',
+    icon: 'mdi-alert-circle',
+  });
+}
+
+const handleCardClick = (cardId: number) => {
+  // 直接传递作品ID，跳转到详情页
+  props.onCardClick(cardId);
+};
+
+const handleAuthorClick = (author: string) => {
+  if (props.workType === 'Manga') {
+    webWorkStore.mangaInputKey = author;
+    webWorkStore.triggerMangaSearch();
+  } else {
+    webWorkStore.novelInputKey = author;
+    webWorkStore.triggerNovelSearch();
+  }
+};
+</script>
+
 <template>
   <template v-if="currentWork.totalItems === 0">
     <v-alert type="info" icon="mdi-magnify-remove-outline" variant="tonal" class="mt-10 pa-6">
@@ -89,82 +165,6 @@
     </div>
   </template>
 </template>
-
-<script setup lang="ts">
-import type { WorkListRes } from '~/shared/dto/web/work';
-
-type WorkType = 'Manga' | 'Novel';
-type CardClickCallback = (id: number) => void;
-const props = defineProps<{
-  workType: WorkType;
-  onCardClick: CardClickCallback;
-}>();
-const { $tip } = useNuxtApp();
-export type WorkItemType = WorkListRes['list'][number];
-const webWorkStore = useWebWorkStore();
-
-// 动态获取 Store 中的数据和状态
-const currentWork = computed(() => {
-  const isManga = props.workType === 'Manga';
-  const state = isManga ? webWorkStore.mangaState : webWorkStore.novelState;
-
-  return {
-    list: isManga ? webWorkStore.mangaList : webWorkStore.novelList,
-    totalItems: isManga ? webWorkStore.mangaTotalItems : webWorkStore.novelTotalItems,
-    state,
-    pageCount: isManga ? webWorkStore.mangaPageCount : webWorkStore.novelPageCount,
-    searchKey: state.searchKey || '',
-  };
-});
-
-// 将 Store 中的 list 映射到模板使用的 cards 结构
-const cards = computed<Array<WorkItemType>>(() => currentWork.value.list);
-
-// 动态双向绑定当前页码
-const page = computed({
-  get: () => currentWork.value.state.page,
-  set: (value) => {
-    currentWork.value.state.page = value;
-  },
-});
-
-const { error } = await useAsyncData(
-  // 确保 key 的唯一性
-  'work-grid-data-' + props.workType,
-  async () => {
-    // 使用动态获取的 state 对象进行查询
-    await webWorkStore.fetchWorkList(currentWork.value.state);
-    return currentWork.value.list;
-  },
-  {
-    // 监听 page 变化来重新加载数据
-    watch: [() => page.value],
-  },
-);
-
-if (error.value) {
-  // 报错信息也使用动态 workType
-  $tip(`获取${props.workType}列表失败:` + error.value.message, {
-    color: 'error',
-    icon: 'mdi-alert-circle',
-  });
-}
-
-const handleCardClick = (cardId: number) => {
-  // 直接传递作品ID，跳转到详情页
-  props.onCardClick(cardId);
-};
-
-const handleAuthorClick = (author: string) => {
-  if (props.workType === 'Manga') {
-    webWorkStore.mangaInputKey = author;
-    webWorkStore.triggerMangaSearch();
-  } else {
-    webWorkStore.novelInputKey = author;
-    webWorkStore.triggerNovelSearch();
-  }
-};
-</script>
 
 <style scoped>
 /* 3 列网格容器 */

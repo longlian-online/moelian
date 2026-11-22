@@ -1,23 +1,3 @@
-<template>
-  <div class="tags-wrapper" :class="positionClass">
-    <!-- 标签容器 -->
-    <div class="book-tags-container" :style="containerStyle">
-      <div
-        v-for="tag in visibleTags"
-        :key="tag"
-        class="book-tag"
-        :class="sizeClass"
-        :style="getTagStyle(tag)"
-      >
-        <!-- 呼吸灯圆点 -->
-        <div class="breathing-light" :class="`breathing-light-${size}`" />
-        <!-- 标签文字 -->
-        <span class="tag-text" :class="`tag-text-${size}`">{{ tag }}</span>
-      </div>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
 import { filterEndingTags } from '~/utils/endingTags';
 
@@ -113,6 +93,26 @@ const getTagStyle = (tag: string) => {
   };
 };
 </script>
+
+<template>
+  <div class="tags-wrapper" :class="positionClass">
+    <!-- 标签容器 -->
+    <div class="book-tags-container" :style="containerStyle">
+      <div
+        v-for="tag in visibleTags"
+        :key="tag"
+        class="book-tag"
+        :class="sizeClass"
+        :style="getTagStyle(tag)"
+      >
+        <!-- 呼吸灯圆点 -->
+        <div class="breathing-light" :class="`breathing-light-${size}`" />
+        <!-- 标签文字 -->
+        <span class="tag-text" :class="`tag-text-${size}`">{{ tag }}</span>
+      </div>
+    </div>
+  </div>
+</template>
 
 <style scoped>
 /* 1. 容器：支持多标签换行，防止溢出 */

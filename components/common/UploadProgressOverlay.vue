@@ -1,46 +1,3 @@
-<template>
-  <v-dialog
-    :model-value
-    max-width="450"
-    aria-label="上传进度"
-    persistent
-    @update:model-value="emit('update:modelValue', $event)"
-  >
-    <v-sheet
-      class="pa-6 d-flex flex-column align-center"
-      color="grey-darken-1"
-      elevation="8"
-      rounded="xl"
-    >
-      <v-progress-circular indeterminate color="primary" size="64" />
-      <div class="mb-4 text-subtitle-1 text-white">
-        <div :style="{ color: statusColor }">{{ statusText }}</div>
-      </div>
-      <v-progress-linear
-        :model-value="progress"
-        :color="progressColor"
-        height="30"
-        rounded
-        striped
-        class="w-100"
-      >
-        <template #default>
-          <span class="font-weight-bold text-caption text-white pa-2"> {{ progress }}% </span>
-        </template>
-      </v-progress-linear>
-
-      <slot />
-      <div class="mt-2 text-caption d-flex align-center justify-end w-100" style="color: orange">
-        <div v-if="speed" style="font-size: 16px">当前速度：{{ speed }}</div>
-        <v-spacer />
-        <v-btn color="error" variant="text" style="font-size: 16px" @click="emit('cancel')">
-          取消上传
-        </v-btn>
-      </div>
-    </v-sheet>
-  </v-dialog>
-</template>
-
 <script setup lang="ts">
 // 定义组件接收的属性（Props）
 const props = withDefaults(
@@ -104,3 +61,46 @@ const progressColor = computed(() => {
   }
 });
 </script>
+
+<template>
+  <v-dialog
+    :model-value
+    max-width="450"
+    aria-label="上传进度"
+    persistent
+    @update:model-value="emit('update:modelValue', $event)"
+  >
+    <v-sheet
+      class="pa-6 d-flex flex-column align-center"
+      color="grey-darken-1"
+      elevation="8"
+      rounded="xl"
+    >
+      <v-progress-circular indeterminate color="primary" size="64" />
+      <div class="mb-4 text-subtitle-1 text-white">
+        <div :style="{ color: statusColor }">{{ statusText }}</div>
+      </div>
+      <v-progress-linear
+        :model-value="progress"
+        :color="progressColor"
+        height="30"
+        rounded
+        striped
+        class="w-100"
+      >
+        <template #default>
+          <span class="font-weight-bold text-caption text-white pa-2"> {{ progress }}% </span>
+        </template>
+      </v-progress-linear>
+
+      <slot />
+      <div class="mt-2 text-caption d-flex align-center justify-end w-100" style="color: orange">
+        <div v-if="speed" style="font-size: 16px">当前速度：{{ speed }}</div>
+        <v-spacer />
+        <v-btn color="error" variant="text" style="font-size: 16px" @click="emit('cancel')">
+          取消上传
+        </v-btn>
+      </div>
+    </v-sheet>
+  </v-dialog>
+</template>

@@ -1,79 +1,3 @@
-<template>
-  <div
-    class="category-results"
-    :class="{
-      'category-results--empty': loading || error || tagError || !works.length,
-    }"
-  >
-    <div class="category-filters">
-      <v-select
-        v-model="selectedType"
-        :items="typeOptions"
-        label="内容类型"
-        variant="outlined"
-        density="compact"
-        hide-details
-        class="category-type-select"
-        :list-props="filterListProps"
-      />
-      <v-select
-        v-model="tagSelection"
-        :items="tagOptions"
-        label="标签筛选"
-        placeholder="选择标签"
-        persistent-placeholder
-        multiple
-        chips
-        clearable
-        variant="outlined"
-        density="compact"
-        hide-details
-        class="category-tags-select"
-        :list-props="filterListProps"
-      >
-        <template #selection="{ item, index }">
-          <span v-if="index === 0" class="selected-tag">{{ item.title }}</span>
-          <span v-if="index === 1" class="selected-tag-count">+{{ tagSelection.length - 1 }}</span>
-        </template>
-      </v-select>
-      <v-select
-        v-model="tagMatchMode"
-        :items="matchModeOptions"
-        label="标签匹配"
-        variant="outlined"
-        density="compact"
-        hide-details
-        class="category-mode-select"
-        :list-props="filterListProps"
-      />
-    </div>
-    <div v-if="loading" class="category-empty" role="status">
-      <v-progress-circular indeterminate :size="28" :width="2" />
-      <p>正在寻找相关作品…</p>
-    </div>
-    <NetworkErrorState
-      v-else-if="error || tagError"
-      :retrying="loading"
-      @retry="retryResults"
-      @home="navigateTo('/')"
-    />
-    <WorkInfiniteScroll
-      v-else-if="works.length"
-      :revision="listRevision"
-      class="category-infinite"
-      @load="loadMore"
-    >
-      <BookshelfDisplay :works :mobile="isMobile" />
-    </WorkInfiniteScroll>
-    <div v-else class="category-empty" role="status">
-      <img :src="publicAssets.logo" alt="moelian" class="category-empty-logo" />
-      <h2>暂时没有找到相关作品</h2>
-      <p>试试减少标签，或换个关键词吧。</p>
-      <v-btn variant="text" color="primary" @click="clearFilters">查看全部作品</v-btn>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
 import { navigateTo } from '#imports';
 import { useWorkPagination } from '~/composables/useWorkPagination';
@@ -223,6 +147,82 @@ useSeoMeta({
   description: () => `浏览${selectedTags.value.join('、') || '全部'}相关的漫画与小说。`,
 });
 </script>
+
+<template>
+  <div
+    class="category-results"
+    :class="{
+      'category-results--empty': loading || error || tagError || !works.length,
+    }"
+  >
+    <div class="category-filters">
+      <v-select
+        v-model="selectedType"
+        :items="typeOptions"
+        label="内容类型"
+        variant="outlined"
+        density="compact"
+        hide-details
+        class="category-type-select"
+        :list-props="filterListProps"
+      />
+      <v-select
+        v-model="tagSelection"
+        :items="tagOptions"
+        label="标签筛选"
+        placeholder="选择标签"
+        persistent-placeholder
+        multiple
+        chips
+        clearable
+        variant="outlined"
+        density="compact"
+        hide-details
+        class="category-tags-select"
+        :list-props="filterListProps"
+      >
+        <template #selection="{ item, index }">
+          <span v-if="index === 0" class="selected-tag">{{ item.title }}</span>
+          <span v-if="index === 1" class="selected-tag-count">+{{ tagSelection.length - 1 }}</span>
+        </template>
+      </v-select>
+      <v-select
+        v-model="tagMatchMode"
+        :items="matchModeOptions"
+        label="标签匹配"
+        variant="outlined"
+        density="compact"
+        hide-details
+        class="category-mode-select"
+        :list-props="filterListProps"
+      />
+    </div>
+    <div v-if="loading" class="category-empty" role="status">
+      <v-progress-circular indeterminate :size="28" :width="2" />
+      <p>正在寻找相关作品…</p>
+    </div>
+    <NetworkErrorState
+      v-else-if="error || tagError"
+      :retrying="loading"
+      @retry="retryResults"
+      @home="navigateTo('/')"
+    />
+    <WorkInfiniteScroll
+      v-else-if="works.length"
+      :revision="listRevision"
+      class="category-infinite"
+      @load="loadMore"
+    >
+      <BookshelfDisplay :works :mobile="isMobile" />
+    </WorkInfiniteScroll>
+    <div v-else class="category-empty" role="status">
+      <img :src="publicAssets.logo" alt="moelian" class="category-empty-logo" />
+      <h2>暂时没有找到相关作品</h2>
+      <p>试试减少标签，或换个关键词吧。</p>
+      <v-btn variant="text" color="primary" @click="clearFilters">查看全部作品</v-btn>
+    </div>
+  </div>
+</template>
 
 <style scoped>
 .category-results {

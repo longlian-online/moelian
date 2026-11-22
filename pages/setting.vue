@@ -1,7 +1,3 @@
-<template>
-  <ReaderSettings />
-</template>
-
 <script setup lang="ts">
 defineOptions({
   name: 'ReaderSettingPage',
@@ -16,3 +12,7 @@ useHead({
   title: '设置 - 阅读器设置',
 });
 </script>
+
+<template>
+  <ReaderSettings />
+</template>

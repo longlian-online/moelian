@@ -1,139 +1,3 @@
-<template>
-  <v-dialog v-model="dialog" max-width="920" scrollable>
-    <template #activator="{ props: activatorProps }">
-      <v-btn
-        icon="mdi-plus-box-multiple-outline"
-        size="x-small"
-        variant="text"
-        color="primary"
-        :title="`管理标签「${tagContent}」的作品`"
-        v-bind="activatorProps"
-      />
-    </template>
-
-    <v-card :title="`管理「${tagContent}」的作品`">
-      <template #append>
-        <v-btn icon="mdi-close" elevation="0" @click="dialog = false" />
-      </template>
-
-      <v-card-text>
-        <v-row dense class="mb-2">
-          <v-col cols="12" sm="4">
-            <v-text-field
-              v-model="filter.title"
-              label="标题"
-              variant="outlined"
-              density="compact"
-              hide-details
-              clearable
-              prepend-inner-icon="mdi-magnify"
-            />
-          </v-col>
-          <v-col cols="12" sm="4">
-            <v-select
-              v-model="filter.contentType"
-              label="类型"
-              :items="contentTypeItems"
-              variant="outlined"
-              density="compact"
-              hide-details
-              clearable
-            />
-          </v-col>
-          <v-col cols="12" sm="4">
-            <v-select
-              :model-value="filter.bound"
-              :items="boundItems"
-              label="绑定状态"
-              variant="outlined"
-              density="compact"
-              hide-details
-              clearable
-              @update:model-value="filter.bound = $event ?? null"
-            />
-          </v-col>
-        </v-row>
-
-        <v-data-table-server
-          v-model:sort-by="sortBy"
-          :items="workList"
-          :headers
-          :items-length="totalItems"
-          :items-per-page="-1"
-          hide-default-footer
-          :loading="isPending"
-          loading-text="正在加载作品..."
-          no-data-text="没有找到匹配的作品"
-        >
-          <template #[`item.select`]="{ item }">
-            <v-checkbox-btn
-              :model-value="isChecked(item)"
-              :indeterminate="false"
-              @update:model-value="(checked: boolean | null) => toggleSelect(item, !!checked)"
-            />
-          </template>
-
-          <template #[`item.title`]="{ item }">
-            <div class="d-flex align-center ga-2">
-              <span
-                class="status-dot"
-                :class="item.status === 'Enable' ? 'status-dot--enable' : 'status-dot--disable'"
-              />
-              <span class="text-truncate" :title="item.title">
-                {{ item.title }}
-              </span>
-            </div>
-          </template>
-
-          <template #[`item.content_type`]="{ item }">
-            {{ item.content_type === 'Manga' ? '漫画' : '小说' }}
-          </template>
-
-          <template #[`item.bound`]="{ item }">
-            <v-chip size="x-small" :color="isBound(item) ? 'success' : 'grey'" variant="tonal">
-              {{ isBound(item) ? '已绑定' : '未绑定' }}
-            </v-chip>
-          </template>
-        </v-data-table-server>
-
-        <div v-if="pageCount > 1" class="text-center pt-4">
-          <v-pagination
-            v-model="page"
-            :length="pageCount"
-            density="compact"
-            active-color="primary"
-            :total-visible="5"
-          />
-        </div>
-      </v-card-text>
-
-      <v-divider />
-
-      <v-card-actions class="pa-4">
-        <span class="text-body-2">
-          <template v-if="hasChanges">
-            <span v-if="bindIds.length" class="text-success"> 新增 {{ bindIds.length }} 件 </span>
-            <span v-if="bindIds.length && unbindIds.length" class="text-grey"> · </span>
-            <span v-if="unbindIds.length" class="text-error"> 解绑 {{ unbindIds.length }} 件 </span>
-          </template>
-          <span v-else class="text-grey">没有待保存的更改</span>
-        </span>
-        <v-spacer />
-        <v-btn text="取消" variant="plain" :disabled="submitting" @click="dialog = false" />
-        <v-btn
-          color="primary"
-          variant="tonal"
-          :loading="submitting"
-          :disabled="submitting || !hasChanges"
-          @click="handleSubmit"
-        >
-          保存更改
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
-</template>
-
 <script setup lang="ts">
 import { debounce } from 'radash';
 
@@ -344,6 +208,142 @@ const handleSubmit = async () => {
   }
 };
 </script>
+
+<template>
+  <v-dialog v-model="dialog" max-width="920" scrollable>
+    <template #activator="{ props: activatorProps }">
+      <v-btn
+        icon="mdi-plus-box-multiple-outline"
+        size="x-small"
+        variant="text"
+        color="primary"
+        :title="`管理标签「${tagContent}」的作品`"
+        v-bind="activatorProps"
+      />
+    </template>
+
+    <v-card :title="`管理「${tagContent}」的作品`">
+      <template #append>
+        <v-btn icon="mdi-close" elevation="0" @click="dialog = false" />
+      </template>
+
+      <v-card-text>
+        <v-row dense class="mb-2">
+          <v-col cols="12" sm="4">
+            <v-text-field
+              v-model="filter.title"
+              label="标题"
+              variant="outlined"
+              density="compact"
+              hide-details
+              clearable
+              prepend-inner-icon="mdi-magnify"
+            />
+          </v-col>
+          <v-col cols="12" sm="4">
+            <v-select
+              v-model="filter.contentType"
+              label="类型"
+              :items="contentTypeItems"
+              variant="outlined"
+              density="compact"
+              hide-details
+              clearable
+            />
+          </v-col>
+          <v-col cols="12" sm="4">
+            <v-select
+              :model-value="filter.bound"
+              :items="boundItems"
+              label="绑定状态"
+              variant="outlined"
+              density="compact"
+              hide-details
+              clearable
+              @update:model-value="filter.bound = $event ?? null"
+            />
+          </v-col>
+        </v-row>
+
+        <v-data-table-server
+          v-model:sort-by="sortBy"
+          :items="workList"
+          :headers
+          :items-length="totalItems"
+          :items-per-page="-1"
+          hide-default-footer
+          :loading="isPending"
+          loading-text="正在加载作品..."
+          no-data-text="没有找到匹配的作品"
+        >
+          <template #[`item.select`]="{ item }">
+            <v-checkbox-btn
+              :model-value="isChecked(item)"
+              :indeterminate="false"
+              @update:model-value="(checked: boolean | null) => toggleSelect(item, !!checked)"
+            />
+          </template>
+
+          <template #[`item.title`]="{ item }">
+            <div class="d-flex align-center ga-2">
+              <span
+                class="status-dot"
+                :class="item.status === 'Enable' ? 'status-dot--enable' : 'status-dot--disable'"
+              />
+              <span class="text-truncate" :title="item.title">
+                {{ item.title }}
+              </span>
+            </div>
+          </template>
+
+          <template #[`item.content_type`]="{ item }">
+            {{ item.content_type === 'Manga' ? '漫画' : '小说' }}
+          </template>
+
+          <template #[`item.bound`]="{ item }">
+            <v-chip size="x-small" :color="isBound(item) ? 'success' : 'grey'" variant="tonal">
+              {{ isBound(item) ? '已绑定' : '未绑定' }}
+            </v-chip>
+          </template>
+        </v-data-table-server>
+
+        <div v-if="pageCount > 1" class="text-center pt-4">
+          <v-pagination
+            v-model="page"
+            :length="pageCount"
+            density="compact"
+            active-color="primary"
+            :total-visible="5"
+          />
+        </div>
+      </v-card-text>
+
+      <v-divider />
+
+      <v-card-actions class="pa-4">
+        <span class="text-body-2">
+          <template v-if="hasChanges">
+            <span v-if="bindIds.length" class="text-success"> 新增 {{ bindIds.length }} 件 </span>
+            <span v-if="bindIds.length && unbindIds.length" class="text-grey"> · </span>
+            <span v-if="unbindIds.length" class="text-error"> 解绑 {{ unbindIds.length }} 件 </span>
+          </template>
+          <span v-else class="text-grey">没有待保存的更改</span>
+        </span>
+        <v-spacer />
+        <v-btn text="取消" variant="plain" :disabled="submitting" @click="dialog = false" />
+        <v-btn
+          color="primary"
+          variant="tonal"
+          :loading="submitting"
+          :disabled="submitting || !hasChanges"
+          @click="handleSubmit"
+        >
+          保存更改
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
+</template>
 
 <style scoped>
 .status-dot {

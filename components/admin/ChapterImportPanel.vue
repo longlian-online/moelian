@@ -1158,6 +1158,7 @@ watch(
     </v-dialog>
   </section>
 </template>
+
 <style scoped>
 .chapter-title-input {
   width: 100%;

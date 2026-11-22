@@ -1,59 +1,3 @@
-<template>
-  <div class="novel-quote-share-card">
-    <div class="novel-quote-share-card__header">
-      <strong>安利选段</strong
-      ><v-btn
-        icon="mdi-close"
-        color="#5a463d"
-        size="44"
-        title="关闭分享海报"
-        variant="tonal"
-        aria-label="关闭分享海报"
-        @click="emit('close')"
-      />
-    </div>
-    <div class="novel-quote-share-card__preview">
-      <v-skeleton-loader
-        v-if="isGenerating"
-        type="image"
-        class="novel-quote-share-card__skeleton"
-      />
-      <img
-        v-else-if="posterImage"
-        :src="posterImage"
-        alt="小说选段分享海报"
-        class="novel-quote-share-card__image"
-      />
-    </div>
-    <canvas ref="posterCanvas" class="novel-quote-share-card__canvas" />
-    <v-fade-transition>
-      <div class="novel-quote-share-card__actions">
-        <v-btn
-          v-if="canSystemShare"
-          :disabled="!posterImage || isGenerating"
-          color="#a77770"
-          prepend-icon="mdi-share-variant-outline"
-          aria-label="系统分享"
-          title="系统分享"
-          @click="sharePoster"
-        >
-          系统分享
-        </v-btn>
-        <v-btn
-          color="#a77770"
-          prepend-icon="mdi-download"
-          :disabled="!posterImage || isGenerating"
-          aria-label="保存海报"
-          title="保存海报"
-          @click="downloadPoster"
-        >
-          保存海报
-        </v-btn>
-      </div>
-    </v-fade-transition>
-  </div>
-</template>
-
 <script setup lang="ts">
 import QRCode from 'qrcode';
 
@@ -315,6 +259,62 @@ onMounted(() => {
 
 defineExpose({ generateCard, downloadPoster });
 </script>
+
+<template>
+  <div class="novel-quote-share-card">
+    <div class="novel-quote-share-card__header">
+      <strong>安利选段</strong
+      ><v-btn
+        icon="mdi-close"
+        color="#5a463d"
+        size="44"
+        title="关闭分享海报"
+        variant="tonal"
+        aria-label="关闭分享海报"
+        @click="emit('close')"
+      />
+    </div>
+    <div class="novel-quote-share-card__preview">
+      <v-skeleton-loader
+        v-if="isGenerating"
+        type="image"
+        class="novel-quote-share-card__skeleton"
+      />
+      <img
+        v-else-if="posterImage"
+        :src="posterImage"
+        alt="小说选段分享海报"
+        class="novel-quote-share-card__image"
+      />
+    </div>
+    <canvas ref="posterCanvas" class="novel-quote-share-card__canvas" />
+    <v-fade-transition>
+      <div class="novel-quote-share-card__actions">
+        <v-btn
+          v-if="canSystemShare"
+          :disabled="!posterImage || isGenerating"
+          color="#a77770"
+          prepend-icon="mdi-share-variant-outline"
+          aria-label="系统分享"
+          title="系统分享"
+          @click="sharePoster"
+        >
+          系统分享
+        </v-btn>
+        <v-btn
+          color="#a77770"
+          prepend-icon="mdi-download"
+          :disabled="!posterImage || isGenerating"
+          aria-label="保存海报"
+          title="保存海报"
+          @click="downloadPoster"
+        >
+          保存海报
+        </v-btn>
+      </div>
+    </v-fade-transition>
+  </div>
+</template>
 
 <style scoped>
 .novel-quote-share-card {

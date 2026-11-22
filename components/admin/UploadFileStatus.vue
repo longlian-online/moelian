@@ -1,6 +1,7 @@
 <script setup lang="ts">
 defineProps<{ state?: string; progress?: number; error?: string }>();
 </script>
+
 <template>
   <div class="d-flex align-center ga-2 mt-1" aria-live="polite">
     <v-chip

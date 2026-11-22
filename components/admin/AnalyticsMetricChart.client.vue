@@ -98,6 +98,7 @@ onMounted(drawChart);
 watch([() => props.days, () => props.metric], drawChart, { deep: true });
 onBeforeUnmount(disposeChart);
 </script>
+
 <template>
   <v-alert v-if="failed" type="error" variant="tonal" class="mt-2">
     趋势图绘制失败。
@@ -112,6 +113,7 @@ onBeforeUnmount(disposeChart);
     :aria-label="`按北京时间分组的${metric.title}趋势`"
   />
 </template>
+
 <style scoped>
 .analytics-trend {
   width: 100%;

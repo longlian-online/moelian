@@ -1,3 +1,165 @@
+<script setup lang="ts">
+import dayjs from 'dayjs';
+
+import { navigateTo } from '#imports';
+import { trackWorkShare, useWorkDetailAnalytics } from '~/composables/useAnalytics';
+import type { WorkDetailRes, WorkListRes } from '~/shared/dto/web/work';
+import type { ApiResponse } from '~/shared/types/api';
+import type { ReadingProgress } from '~/shared/types/reading-progress';
+import { publicAssets } from '~/utils/assets';
+import { formatReadingProgressLabel } from '~/utils/readingProgressLabel';
+import { getWorkDetailStatus } from '~/utils/workDetailStatus';
+
+const props = defineProps<{
+  mobile?: boolean;
+  recommendedTitle: string;
+  contentType: 'manga' | 'novel';
+}>();
+
+const router = useRouter();
+const route = useRoute();
+const workId = computed(() => Number(route.params.id));
+const pickArtwork = useRandomArtwork();
+const notebookArtwork = computed(() =>
+  ['cover', 'info'].map((page) => pickArtwork(`${props.contentType}/${workId.value}:${page}`)),
+);
+const notebookElement = useTemplateRef<HTMLElement>('notebookElement');
+const notebookOpened = ref(false);
+
+// 骨架与内容共用书本节点，进入视口时开书，数据返回时不重复播放。
+onMounted(() => {
+  watch(
+    notebookElement,
+    (element, _, onCleanup) => {
+      notebookOpened.value = false;
+      if (!element) return;
+      if (typeof IntersectionObserver === 'undefined') {
+        notebookOpened.value = true;
+        return;
+      }
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            notebookOpened.value = true;
+            observer.disconnect();
+          }
+        },
+        { threshold: 0.15 },
+      );
+      observer.observe(element);
+      onCleanup(() => observer.disconnect());
+    },
+    { immediate: true, flush: 'post' },
+  );
+});
+
+const { findLatestProgress } = useReadingProgress();
+const continueProgress = ref<ReadingProgress | null>(null);
+const readCopyrightId = useId();
+
+const showShareDialog = ref(false);
+const requestUrl = useRequestURL();
+const shareUrl = computed(() => `${requestUrl.origin}/${props.contentType}/${workId.value}`);
+
+const { data, pending, status, error, refresh } = await useFetch<ApiResponse<WorkDetailRes>>(
+  () => `/api/web/work/${workId.value}`,
+  {
+    method: 'GET',
+    lazy: true,
+  },
+);
+const workDetail = computed(() => (data.value?.code === 0 ? data.value.data : undefined));
+const group = computed(() => workDetail.value?.group?.trim());
+function openWorkShare() {
+  const work = workDetail.value;
+  if (!work) return;
+
+  showShareDialog.value = true;
+  trackWorkShare(work.id);
+}
+
+const responseStatus = computed(() =>
+  getWorkDetailStatus(data.value, error.value, pending.value || status.value === 'idle'),
+);
+useWorkDetailAnalytics(() => (responseStatus.value === 200 ? workDetail.value?.id : undefined));
+const requestEvent = useRequestEvent();
+if (import.meta.server && requestEvent) {
+  watch(responseStatus, (code) => setResponseStatus(requestEvent, code), {
+    immediate: true,
+  });
+}
+
+onMounted(() => {
+  watch(
+    () => workDetail.value?.chapterList,
+    (chapters) => {
+      continueProgress.value = chapters
+        ? findLatestProgress(
+            props.contentType,
+            chapters.map((chapter) => chapter.id),
+          )
+        : null;
+    },
+    { immediate: true },
+  );
+});
+
+const continueProgressLabel = computed(() =>
+  formatReadingProgressLabel(continueProgress.value, sortedChapterList.value),
+);
+
+const primaryReadTo = computed(() => {
+  const chapterId = continueProgress.value?.chapterId ?? sortedChapterList.value[0]?.id;
+  return chapterId ? `/${props.contentType}/chapter/${chapterId}` : undefined;
+});
+
+//排序数组根据no属性
+const sortedChapterList = computed(() => workDetail.value?.chapterList?.slice() ?? []);
+
+// 独立加载推荐，不占用书架列表状态，也不阻塞客户端导航。
+const {
+  data: recommendationResponse,
+  pending: recommendationPending,
+  error: recommendationError,
+  refresh: refreshRecommendations,
+} = await useApiFetch<WorkListRes>('/api/web/work', {
+  lazy: true,
+  query: computed(() => ({
+    type: props.contentType === 'manga' ? 'Manga' : 'Novel',
+    page: 1,
+    sortType: 'UPDATE',
+  })),
+});
+const recommendationsData = computed(() =>
+  (recommendationResponse.value?.data?.list ?? [])
+    .filter((work) => work.id !== workId.value)
+    .slice(0, 4),
+);
+
+function handleCoverClick() {
+  const firstChapterId = sortedChapterList.value[0]?.id;
+  if (firstChapterId) {
+    router.push(`/${props.contentType}/chapter/${firstChapterId}`);
+  }
+}
+
+useSeoMeta({
+  title: () =>
+    [workDetail.value?.title, workDetail.value?.author].filter(Boolean).join(' - ') || 'moelian',
+  description: () =>
+    workDetail.value
+      ? workDetail.value.description ||
+        `${workDetail.value.title}，作者：${workDetail.value.author}。在线查看作品简介与最新章节。`
+      : '在线查看作品简介与最新章节。',
+  ogTitle: () => workDetail.value?.title,
+  ogDescription: () => workDetail.value?.description,
+  ogImage: () => workDetail.value?.coverUrl,
+  twitterTitle: () => workDetail.value?.title,
+  twitterDescription: () => workDetail.value?.description,
+  twitterImage: () => workDetail.value?.coverUrl,
+});
+</script>
+
 <template>
   <div class="detail-main-container" :class="{ 'detail-main-container--mobile': props.mobile }">
     <NotFoundState v-if="responseStatus === 404" @home="navigateTo(`/${props.contentType}`)" />
@@ -302,168 +464,6 @@
 
   <WorkShareDialog v-model="showShareDialog" :work="workDetail" :share-url />
 </template>
-
-<script setup lang="ts">
-import dayjs from 'dayjs';
-
-import { navigateTo } from '#imports';
-import { trackWorkShare, useWorkDetailAnalytics } from '~/composables/useAnalytics';
-import type { WorkDetailRes, WorkListRes } from '~/shared/dto/web/work';
-import type { ApiResponse } from '~/shared/types/api';
-import type { ReadingProgress } from '~/shared/types/reading-progress';
-import { publicAssets } from '~/utils/assets';
-import { formatReadingProgressLabel } from '~/utils/readingProgressLabel';
-import { getWorkDetailStatus } from '~/utils/workDetailStatus';
-
-const props = defineProps<{
-  mobile?: boolean;
-  recommendedTitle: string;
-  contentType: 'manga' | 'novel';
-}>();
-
-const router = useRouter();
-const route = useRoute();
-const workId = computed(() => Number(route.params.id));
-const pickArtwork = useRandomArtwork();
-const notebookArtwork = computed(() =>
-  ['cover', 'info'].map((page) => pickArtwork(`${props.contentType}/${workId.value}:${page}`)),
-);
-const notebookElement = useTemplateRef<HTMLElement>('notebookElement');
-const notebookOpened = ref(false);
-
-// 骨架与内容共用书本节点，进入视口时开书，数据返回时不重复播放。
-onMounted(() => {
-  watch(
-    notebookElement,
-    (element, _, onCleanup) => {
-      notebookOpened.value = false;
-      if (!element) return;
-      if (typeof IntersectionObserver === 'undefined') {
-        notebookOpened.value = true;
-        return;
-      }
-      const observer = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) {
-            notebookOpened.value = true;
-            observer.disconnect();
-          }
-        },
-        { threshold: 0.15 },
-      );
-      observer.observe(element);
-      onCleanup(() => observer.disconnect());
-    },
-    { immediate: true, flush: 'post' },
-  );
-});
-
-const { findLatestProgress } = useReadingProgress();
-const continueProgress = ref<ReadingProgress | null>(null);
-const readCopyrightId = useId();
-
-const showShareDialog = ref(false);
-const requestUrl = useRequestURL();
-const shareUrl = computed(() => `${requestUrl.origin}/${props.contentType}/${workId.value}`);
-
-const { data, pending, status, error, refresh } = await useFetch<ApiResponse<WorkDetailRes>>(
-  () => `/api/web/work/${workId.value}`,
-  {
-    method: 'GET',
-    lazy: true,
-  },
-);
-const workDetail = computed(() => (data.value?.code === 0 ? data.value.data : undefined));
-const group = computed(() => workDetail.value?.group?.trim());
-function openWorkShare() {
-  const work = workDetail.value;
-  if (!work) return;
-
-  showShareDialog.value = true;
-  trackWorkShare(work.id);
-}
-
-const responseStatus = computed(() =>
-  getWorkDetailStatus(data.value, error.value, pending.value || status.value === 'idle'),
-);
-useWorkDetailAnalytics(() => (responseStatus.value === 200 ? workDetail.value?.id : undefined));
-const requestEvent = useRequestEvent();
-if (import.meta.server && requestEvent) {
-  watch(responseStatus, (code) => setResponseStatus(requestEvent, code), {
-    immediate: true,
-  });
-}
-
-onMounted(() => {
-  watch(
-    () => workDetail.value?.chapterList,
-    (chapters) => {
-      continueProgress.value = chapters
-        ? findLatestProgress(
-            props.contentType,
-            chapters.map((chapter) => chapter.id),
-          )
-        : null;
-    },
-    { immediate: true },
-  );
-});
-
-const continueProgressLabel = computed(() =>
-  formatReadingProgressLabel(continueProgress.value, sortedChapterList.value),
-);
-
-const primaryReadTo = computed(() => {
-  const chapterId = continueProgress.value?.chapterId ?? sortedChapterList.value[0]?.id;
-  return chapterId ? `/${props.contentType}/chapter/${chapterId}` : undefined;
-});
-
-//排序数组根据no属性
-const sortedChapterList = computed(() => workDetail.value?.chapterList?.slice() ?? []);
-
-// 独立加载推荐，不占用书架列表状态，也不阻塞客户端导航。
-const {
-  data: recommendationResponse,
-  pending: recommendationPending,
-  error: recommendationError,
-  refresh: refreshRecommendations,
-} = await useApiFetch<WorkListRes>('/api/web/work', {
-  lazy: true,
-  query: computed(() => ({
-    type: props.contentType === 'manga' ? 'Manga' : 'Novel',
-    page: 1,
-    sortType: 'UPDATE',
-  })),
-});
-const recommendationsData = computed(() =>
-  (recommendationResponse.value?.data?.list ?? [])
-    .filter((work) => work.id !== workId.value)
-    .slice(0, 4),
-);
-
-function handleCoverClick() {
-  const firstChapterId = sortedChapterList.value[0]?.id;
-  if (firstChapterId) {
-    router.push(`/${props.contentType}/chapter/${firstChapterId}`);
-  }
-}
-
-useSeoMeta({
-  title: () =>
-    [workDetail.value?.title, workDetail.value?.author].filter(Boolean).join(' - ') || 'moelian',
-  description: () =>
-    workDetail.value
-      ? workDetail.value.description ||
-        `${workDetail.value.title}，作者：${workDetail.value.author}。在线查看作品简介与最新章节。`
-      : '在线查看作品简介与最新章节。',
-  ogTitle: () => workDetail.value?.title,
-  ogDescription: () => workDetail.value?.description,
-  ogImage: () => workDetail.value?.coverUrl,
-  twitterTitle: () => workDetail.value?.title,
-  twitterDescription: () => workDetail.value?.description,
-  twitterImage: () => workDetail.value?.coverUrl,
-});
-</script>
 
 <style scoped>
 .detail-back-button {

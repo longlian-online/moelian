@@ -1,77 +1,3 @@
-<template>
-  <div ref="readerElement" class="mobile-reader">
-    <div class="mobile-reader-header">
-      <div v-if="!controlsVisible" class="mobile-reader-status">
-        <span class="mobile-reader-status-title">{{ chapterTitle }}</span>
-        <v-icon icon="mdi-battery" size="18" />
-        <ClientOnly><span>{{ formattedTime }}</span></ClientOnly>
-      </div>
-      <Transition name="reader-top">
-        <header v-if="controlsVisible" class="mobile-reader-top" @click.stop @pointerdown.stop>
-          <div class="reader-back">
-            <v-btn
-              icon="mdi-chevron-left"
-              variant="text"
-              :to="workId ? `/novel/${workId}` : '/novel'"
-              aria-label="返回作品详情"
-            />
-          </div>
-          <div class="reader-work-title">{{ workTitle || '小说' }}</div>
-          <div class="reader-tools">
-            <v-btn
-              icon="mdi-cog-outline"
-              variant="text"
-              aria-label="阅读设置"
-              @click="$emit('openThemeSetting')"
-            />
-            <v-btn
-              icon="mdi-share-variant-outline"
-              variant="text"
-              aria-label="分享作品"
-              @click="$emit('shareWork')"
-            />
-          </div>
-        </header>
-      </Transition>
-    </div>
-    <div
-      ref="scrollElement"
-      class="mobile-reader-scroll"
-      data-novel-scroll
-      @scroll="$emit('readingScroll')"
-    >
-      <v-sheet class="pa-2">
-        <NovelReadingContent
-          :loaded-content
-          :loading
-          :load-failed
-          mobile
-          @retry="$emit('retry')"
-          @share="$emit('shareSelection', $event)"
-        />
-        <MobileNovelChapterNav
-          :class="{ 'mobile-reader-inline-nav--hidden': bottomControlsVisible }"
-          v-bind="chapterNavigationProps"
-          @update:selected-chapter-id="$emit('update:selectedChapterId', $event)"
-        />
-      </v-sheet>
-    </div>
-    <footer
-      v-if="bottomControlsVisible"
-      class="mobile-reader-bottom"
-      data-novel-bottom-bar
-      :class="{ 'mobile-reader-bottom--animated': controlsVisible }"
-      @click.stop
-      @pointerdown.stop
-    >
-      <MobileNovelChapterNav
-        v-bind="chapterNavigationProps"
-        @update:selected-chapter-id="$emit('update:selectedChapterId', $event)"
-      />
-    </footer>
-  </div>
-</template>
-
 <script setup lang="ts">
 import type { WorkDetailChapterItem } from '~/shared/dto/web/work';
 import type { NovelReadingBlock } from '~/shared/types/novel-content';
@@ -182,6 +108,80 @@ onBeforeUnmount(() => {
 });
 /** 此组件不对外暴露 slot */
 </script>
+
+<template>
+  <div ref="readerElement" class="mobile-reader">
+    <div class="mobile-reader-header">
+      <div v-if="!controlsVisible" class="mobile-reader-status">
+        <span class="mobile-reader-status-title">{{ chapterTitle }}</span>
+        <v-icon icon="mdi-battery" size="18" />
+        <ClientOnly><span>{{ formattedTime }}</span></ClientOnly>
+      </div>
+      <Transition name="reader-top">
+        <header v-if="controlsVisible" class="mobile-reader-top" @click.stop @pointerdown.stop>
+          <div class="reader-back">
+            <v-btn
+              icon="mdi-chevron-left"
+              variant="text"
+              :to="workId ? `/novel/${workId}` : '/novel'"
+              aria-label="返回作品详情"
+            />
+          </div>
+          <div class="reader-work-title">{{ workTitle || '小说' }}</div>
+          <div class="reader-tools">
+            <v-btn
+              icon="mdi-cog-outline"
+              variant="text"
+              aria-label="阅读设置"
+              @click="$emit('openThemeSetting')"
+            />
+            <v-btn
+              icon="mdi-share-variant-outline"
+              variant="text"
+              aria-label="分享作品"
+              @click="$emit('shareWork')"
+            />
+          </div>
+        </header>
+      </Transition>
+    </div>
+    <div
+      ref="scrollElement"
+      class="mobile-reader-scroll"
+      data-novel-scroll
+      @scroll="$emit('readingScroll')"
+    >
+      <v-sheet class="pa-2">
+        <NovelReadingContent
+          :loaded-content
+          :loading
+          :load-failed
+          mobile
+          @retry="$emit('retry')"
+          @share="$emit('shareSelection', $event)"
+        />
+        <MobileNovelChapterNav
+          :class="{ 'mobile-reader-inline-nav--hidden': bottomControlsVisible }"
+          v-bind="chapterNavigationProps"
+          @update:selected-chapter-id="$emit('update:selectedChapterId', $event)"
+        />
+      </v-sheet>
+    </div>
+    <footer
+      v-if="bottomControlsVisible"
+      class="mobile-reader-bottom"
+      data-novel-bottom-bar
+      :class="{ 'mobile-reader-bottom--animated': controlsVisible }"
+      @click.stop
+      @pointerdown.stop
+    >
+      <MobileNovelChapterNav
+        v-bind="chapterNavigationProps"
+        @update:selected-chapter-id="$emit('update:selectedChapterId', $event)"
+      />
+    </footer>
+  </div>
+</template>
 
 <style scoped>
 .selection-text-ellipsis {

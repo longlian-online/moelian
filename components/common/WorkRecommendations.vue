@@ -12,6 +12,7 @@ defineProps<{
 }>();
 const emit = defineEmits<{ retry: [] }>();
 </script>
+
 <template>
   <aside
     class="detail-right-panel"
@@ -95,6 +96,7 @@ const emit = defineEmits<{ retry: [] }>();
     </div>
   </aside>
 </template>
+
 <style scoped>
 .detail-recommend-card {
   width: 100%;

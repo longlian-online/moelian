@@ -1,3 +1,24 @@
+<script setup lang="ts">
+const props = defineProps<{
+  closable?: boolean;
+  initialTab?: 'manga' | 'novel' | 'display';
+}>();
+defineEmits<{ close: [] }>();
+
+const settingsStore = useSettingsStore();
+const { isMobile } = useDevice();
+const { pageLayout, scrollDirection, readingMode, showEndingTags } = storeToRefs(settingsStore);
+const tab = ref(props.initialTab ?? 'manga');
+const tabOrder = ['manga', 'novel', 'display'];
+const tabTransition = ref('settings-slide-down');
+watch(tab, (next, previous) => {
+  tabTransition.value =
+    tabOrder.indexOf(next) > tabOrder.indexOf(previous)
+      ? 'settings-slide-down'
+      : 'settings-slide-up';
+});
+</script>
+
 <template>
   <v-card elevation="0" :class="{ 'reader-settings--dialog overflow-hidden': closable }">
     <v-toolbar title="设置" color="surface">
@@ -79,27 +100,6 @@
     </div>
   </v-card>
 </template>
-
-<script setup lang="ts">
-const props = defineProps<{
-  closable?: boolean;
-  initialTab?: 'manga' | 'novel' | 'display';
-}>();
-defineEmits<{ close: [] }>();
-
-const settingsStore = useSettingsStore();
-const { isMobile } = useDevice();
-const { pageLayout, scrollDirection, readingMode, showEndingTags } = storeToRefs(settingsStore);
-const tab = ref(props.initialTab ?? 'manga');
-const tabOrder = ['manga', 'novel', 'display'];
-const tabTransition = ref('settings-slide-down');
-watch(tab, (next, previous) => {
-  tabTransition.value =
-    tabOrder.indexOf(next) > tabOrder.indexOf(previous)
-      ? 'settings-slide-down'
-      : 'settings-slide-up';
-});
-</script>
 
 <style scoped>
 :global(.v-dialog > .v-overlay__content.reader-settings-dialog) {

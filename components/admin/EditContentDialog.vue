@@ -1,193 +1,3 @@
-<template>
-  <div>
-    <v-dialog v-model="dialog" max-width="600">
-      <template #activator="{ props: activatorProps }">
-        <v-btn
-          stacked
-          prepend-icon="mdi-pencil"
-          text="编辑"
-          size="x-small"
-          variant="text"
-          color="primary"
-          v-bind="activatorProps"
-        />
-      </template>
-      <v-card prepend-icon="mdi-pencil" title="编辑作品">
-        <template #append>
-          <v-btn icon="mdi-close" elevation="0" @click="dialog = false" />
-        </template>
-        <v-form ref="form">
-          <v-card-text>
-            <v-row dense>
-              <v-col cols="12" md="8" sm="8">
-                <v-text-field
-                  v-model="formData.title"
-                  label="标题"
-                  required
-                  variant="outlined"
-                  :rules="rules.title"
-                />
-              </v-col>
-              <v-col cols="12" md="4" sm="4">
-                <v-text-field
-                  v-model="formData.author"
-                  label="作者"
-                  required
-                  variant="outlined"
-                  :rules="rules.author"
-                />
-              </v-col>
-
-              <v-col cols="12">
-                <v-text-field v-model="formData.group" label="汉化组" variant="outlined" />
-              </v-col>
-
-              <v-col cols="6">
-                <v-select
-                  v-model="formData.length_type"
-                  label="篇幅"
-                  :items="contentLengthItems"
-                  item-title="title"
-                  item-value="value"
-                  required
-                  variant="outlined"
-                  :rules="rules.required"
-                />
-              </v-col>
-              <!-- 预留字段typeId -->
-
-              <!-- <v-col cols="12" md="4" sm="6">
-									<v-select
-										v-model="formData.type"
-										label="作品类别"
-										:items="['现代', '古风', '架空', '科幻', '甜宠', '虐恋']"
-										required
-										variant="outlined"
-										:rules="rules.required"
-									></v-select>
-								</v-col> -->
-
-              <v-col cols="6">
-                <v-select
-                  v-model="formData.content_type"
-                  label="作品类型"
-                  :items="contentTypeItems"
-                  item-title="title"
-                  item-value="value"
-                  required
-                  variant="outlined"
-                  :rules="rules.required"
-                />
-              </v-col>
-              <v-col cols="12">
-                <v-select
-                  v-model="formData.serial_status"
-                  label="连载状态"
-                  :items="serialStatusItems"
-                  item-title="title"
-                  item-value="value"
-                  required
-                  variant="outlined"
-                  :rules="rules.required"
-                />
-              </v-col>
-
-              <v-col cols="12" md="12" sm="12">
-                <v-textarea
-                  v-model="formData.description"
-                  label="描述"
-                  required
-                  variant="outlined"
-                  :rules="rules.description"
-                />
-              </v-col>
-
-              <v-col cols="12">
-                <v-combobox
-                  v-model="selectedTagNames"
-                  :items="allTagItems"
-                  label="选择标签"
-                  prepend-icon="mdi-tag-multiple"
-                  variant="outlined"
-                  chips
-                  clearable
-                  closable-chips
-                  multiple
-                  :return-object="false"
-                  :menu-props="{ maxHeight: '300' }"
-                  no-data-text="没有可用的标签"
-                  placeholder="选择已有标签"
-                >
-                  <template #chip="{ props: chipProps, item }">
-                    <v-chip v-bind="chipProps" color="primary" variant="tonal">
-                      <strong>{{ item.raw }}</strong>
-                    </v-chip>
-                  </template>
-                </v-combobox>
-              </v-col>
-            </v-row>
-          </v-card-text>
-
-          <v-divider />
-
-          <v-card-actions>
-            <v-btn
-              text="编辑封面"
-              variant="tonal"
-              color="warning"
-              prepend-icon="mdi-image-edit"
-              @click="uploadCoverDialog = true"
-            />
-
-            <v-spacer />
-            <v-btn text="关闭" variant="plain" @click="dialog = false" />
-            <v-btn color="primary" text="保存" variant="tonal" @click="handleSaveClick()" />
-          </v-card-actions>
-        </v-form>
-      </v-card>
-    </v-dialog>
-
-    <v-dialog v-model="uploadCoverDialog" max-width="600">
-      <v-card prepend-icon="mdi-image-edit" title="编辑封面">
-        <v-card-text>
-          <v-sheet class="pa-0">
-            <v-file-input
-              v-model="selectedCoverFile"
-              label="选择封面文件"
-              accept="image/*"
-              variant="outlined"
-              prepend-icon="mdi-camera"
-              show-size
-              truncate-length="15"
-            />
-          </v-sheet>
-        </v-card-text>
-        <v-card-actions>
-          <v-btn
-            text="替换默认封面"
-            variant="tonal"
-            color="warning"
-            prepend-icon="mdi-swap-horizontal"
-            @click="replaceCover()"
-          />
-          <v-spacer />
-          <v-btn text="取消" variant="plain" @click="uploadCoverDialog = false" />
-          <v-btn color="primary" text="确认" variant="tonal" @click="confirmUpdateCover()" />
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-    <ImageCropperDialog
-      v-if="cropDialogOpen"
-      v-model="cropDialogOpen"
-      :src="cropSourceUrl"
-      :file-name="selectedCoverFile?.name || 'cover'"
-      :aspect-ratio="278 / 400"
-      @confirm="confirmCrop"
-      @cancel="cancelCrop"
-    />
-  </div>
-</template>
-
 <script lang="ts" setup>
 import type { VForm } from 'vuetify/components';
 
@@ -455,3 +265,193 @@ const serialStatusItems = [
   },
 ];
 </script>
+
+<template>
+  <div>
+    <v-dialog v-model="dialog" max-width="600">
+      <template #activator="{ props: activatorProps }">
+        <v-btn
+          stacked
+          prepend-icon="mdi-pencil"
+          text="编辑"
+          size="x-small"
+          variant="text"
+          color="primary"
+          v-bind="activatorProps"
+        />
+      </template>
+      <v-card prepend-icon="mdi-pencil" title="编辑作品">
+        <template #append>
+          <v-btn icon="mdi-close" elevation="0" @click="dialog = false" />
+        </template>
+        <v-form ref="form">
+          <v-card-text>
+            <v-row dense>
+              <v-col cols="12" md="8" sm="8">
+                <v-text-field
+                  v-model="formData.title"
+                  label="标题"
+                  required
+                  variant="outlined"
+                  :rules="rules.title"
+                />
+              </v-col>
+              <v-col cols="12" md="4" sm="4">
+                <v-text-field
+                  v-model="formData.author"
+                  label="作者"
+                  required
+                  variant="outlined"
+                  :rules="rules.author"
+                />
+              </v-col>
+
+              <v-col cols="12">
+                <v-text-field v-model="formData.group" label="汉化组" variant="outlined" />
+              </v-col>
+
+              <v-col cols="6">
+                <v-select
+                  v-model="formData.length_type"
+                  label="篇幅"
+                  :items="contentLengthItems"
+                  item-title="title"
+                  item-value="value"
+                  required
+                  variant="outlined"
+                  :rules="rules.required"
+                />
+              </v-col>
+              <!-- 预留字段typeId -->
+
+              <!-- <v-col cols="12" md="4" sm="6">
+									<v-select
+										v-model="formData.type"
+										label="作品类别"
+										:items="['现代', '古风', '架空', '科幻', '甜宠', '虐恋']"
+										required
+										variant="outlined"
+										:rules="rules.required"
+									></v-select>
+								</v-col> -->
+
+              <v-col cols="6">
+                <v-select
+                  v-model="formData.content_type"
+                  label="作品类型"
+                  :items="contentTypeItems"
+                  item-title="title"
+                  item-value="value"
+                  required
+                  variant="outlined"
+                  :rules="rules.required"
+                />
+              </v-col>
+              <v-col cols="12">
+                <v-select
+                  v-model="formData.serial_status"
+                  label="连载状态"
+                  :items="serialStatusItems"
+                  item-title="title"
+                  item-value="value"
+                  required
+                  variant="outlined"
+                  :rules="rules.required"
+                />
+              </v-col>
+
+              <v-col cols="12" md="12" sm="12">
+                <v-textarea
+                  v-model="formData.description"
+                  label="描述"
+                  required
+                  variant="outlined"
+                  :rules="rules.description"
+                />
+              </v-col>
+
+              <v-col cols="12">
+                <v-combobox
+                  v-model="selectedTagNames"
+                  :items="allTagItems"
+                  label="选择标签"
+                  prepend-icon="mdi-tag-multiple"
+                  variant="outlined"
+                  chips
+                  clearable
+                  closable-chips
+                  multiple
+                  :return-object="false"
+                  :menu-props="{ maxHeight: '300' }"
+                  no-data-text="没有可用的标签"
+                  placeholder="选择已有标签"
+                >
+                  <template #chip="{ props: chipProps, item }">
+                    <v-chip v-bind="chipProps" color="primary" variant="tonal">
+                      <strong>{{ item.raw }}</strong>
+                    </v-chip>
+                  </template>
+                </v-combobox>
+              </v-col>
+            </v-row>
+          </v-card-text>
+
+          <v-divider />
+
+          <v-card-actions>
+            <v-btn
+              text="编辑封面"
+              variant="tonal"
+              color="warning"
+              prepend-icon="mdi-image-edit"
+              @click="uploadCoverDialog = true"
+            />
+
+            <v-spacer />
+            <v-btn text="关闭" variant="plain" @click="dialog = false" />
+            <v-btn color="primary" text="保存" variant="tonal" @click="handleSaveClick()" />
+          </v-card-actions>
+        </v-form>
+      </v-card>
+    </v-dialog>
+
+    <v-dialog v-model="uploadCoverDialog" max-width="600">
+      <v-card prepend-icon="mdi-image-edit" title="编辑封面">
+        <v-card-text>
+          <v-sheet class="pa-0">
+            <v-file-input
+              v-model="selectedCoverFile"
+              label="选择封面文件"
+              accept="image/*"
+              variant="outlined"
+              prepend-icon="mdi-camera"
+              show-size
+              truncate-length="15"
+            />
+          </v-sheet>
+        </v-card-text>
+        <v-card-actions>
+          <v-btn
+            text="替换默认封面"
+            variant="tonal"
+            color="warning"
+            prepend-icon="mdi-swap-horizontal"
+            @click="replaceCover()"
+          />
+          <v-spacer />
+          <v-btn text="取消" variant="plain" @click="uploadCoverDialog = false" />
+          <v-btn color="primary" text="确认" variant="tonal" @click="confirmUpdateCover()" />
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+    <ImageCropperDialog
+      v-if="cropDialogOpen"
+      v-model="cropDialogOpen"
+      :src="cropSourceUrl"
+      :file-name="selectedCoverFile?.name || 'cover'"
+      :aspect-ratio="278 / 400"
+      @confirm="confirmCrop"
+      @cancel="cancelCrop"
+    />
+  </div>
+</template>
