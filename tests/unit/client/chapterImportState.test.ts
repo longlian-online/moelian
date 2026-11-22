@@ -1,11 +1,30 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { createApp, h, reactive } from 'vue';
 
 import { useChapterImport } from '~/composables/useChapterImport';
 import type { WorkerResponse } from '~/shared/types/upload-worker';
 import { digestBlob } from '~/utils/upload/import';
 import { uploadWithProgress } from '~/utils/upload/transfer';
+
+const { originalFetchDescriptor } = vi.hoisted(() => {
+  const previousDescriptor = Object.getOwnPropertyDescriptor(globalThis, '$fetch');
+  // Nuxt 4.6 的 #build/fetch 会在静态导入阶段捕获 globalThis.$fetch；
+  // 先定义动态转发函数，保证各用例后续通过 vi.stubGlobal('$fetch', ...) 仍能拦截请求。
+  const forwardFetch = (...args: Array<unknown>): Promise<unknown> => {
+    const current: unknown = globalThis.$fetch;
+    if (typeof current !== 'function' || Object.is(current, forwardFetch)) {
+      return Promise.reject(new Error('$fetch mock is not configured for this test'));
+    }
+    return Promise.resolve(Reflect.apply(current, globalThis, args));
+  };
+  Object.defineProperty(globalThis, '$fetch', {
+    value: forwardFetch,
+    writable: true,
+    configurable: true,
+  });
+  return { originalFetchDescriptor: previousDescriptor };
+});
 
 vi.mock('~/utils/upload/transfer', () => ({
   uploadWithProgress: vi.fn<typeof uploadWithProgress>(),
@@ -89,6 +108,14 @@ const setup = (
 afterEach(() => {
   mounts.splice(0).forEach((a) => a.unmount());
   vi.unstubAllGlobals();
+});
+
+afterAll(() => {
+  if (originalFetchDescriptor) {
+    Object.defineProperty(globalThis, '$fetch', originalFetchDescriptor);
+    return;
+  }
+  Reflect.deleteProperty(globalThis, '$fetch');
 });
 it('取消后旧Worker晚到的完成消息不能终止新处理任务', async () => {
   const importer = setup();

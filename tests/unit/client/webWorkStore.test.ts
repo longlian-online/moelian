@@ -1,12 +1,14 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useWebWorkStore } from '~/stores/web-works';
 
-const { fetchPage } = vi.hoisted(() => ({
-  fetchPage: vi.fn<(...args: Array<unknown>) => Promise<unknown>>(),
-}));
-vi.stubGlobal('$fetch', fetchPage);
+const { fetchPage } = vi.hoisted(() => {
+  const fetchMock = vi.fn<(...args: Array<unknown>) => Promise<unknown>>();
+  // Nuxt 4.6 的 #build/fetch 会在模块导入时捕获 globalThis.$fetch，需在静态导入前完成 stub。
+  vi.stubGlobal('$fetch', fetchMock);
+  return { fetchPage: fetchMock };
+});
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
@@ -23,6 +25,10 @@ const response = (total: number) => ({
 beforeEach(() => {
   setActivePinia(createPinia());
   fetchPage.mockReset();
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('书架首屏请求', () => {

@@ -52,7 +52,7 @@ try {
           PORT: String(port),
           NITRO_HOST: '127.0.0.1',
           NITRO_PORT: String(port),
-          NUXT_SESSION_PASSWORD: 'local-smoke-test-password-only-at-least-32-characters',
+          NUXT_APP_SECRET: 'local-smoke-test-password-only-at-least-32-characters',
           DATABASE_URL: 'postgresql://smoke:smoke@127.0.0.1:1/smoke',
           OTEL_SDK_DISABLED: 'false',
           OTEL_LOGS_EXPORTER: settings.logs,

@@ -1,10 +1,19 @@
 import type { MaybeRefOrGetter } from 'vue';
 
-import type { UseFetchOptions } from '#app';
+import type { AnyServerRouteMethod, KeysOf, UseFetchOptions } from '#app';
 import { useNuxtApp } from '#app';
 import { useFetch } from '#imports';
 import { ErrorMap } from '~/shared/errors';
 import type { ApiResponse } from '~/shared/types/api';
+
+type ApiFetchOptions<T> = UseFetchOptions<
+  ApiResponse<T>,
+  ApiResponse<T>,
+  KeysOf<ApiResponse<T>>,
+  undefined,
+  string,
+  AnyServerRouteMethod
+>;
 
 const isApiResponse = (value: unknown): value is ApiResponse<unknown> =>
   typeof value === 'object' &&
@@ -17,10 +26,10 @@ const isApiResponse = (value: unknown): value is ApiResponse<unknown> =>
 // 导出 useApiFetch 函数
 export const useApiFetch = <T = unknown>(
   url: MaybeRefOrGetter<string>,
-  options: UseFetchOptions<ApiResponse<T>> = {},
+  options: ApiFetchOptions<T> = {},
 ) => {
   const { $tip } = useNuxtApp();
-  const defaults: UseFetchOptions<ApiResponse<T>> = {
+  const defaults: ApiFetchOptions<T> = {
     async onResponse({ response }) {
       const payload: unknown = response._data;
       if (isApiResponse(payload) && payload.code !== 0) {
