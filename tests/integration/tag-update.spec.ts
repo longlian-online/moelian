@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test, vi } from 'vitest';
 import { create, deleteById, updateById } from '~/server/service/tag';
 import { useDB } from '~/server/utils/db';
 import { ErrorMap } from '~/shared/errors';
+import { countTagBindWork } from '~/server/repository/tag';
 
 const testDatabaseUrl = vi.hoisted(() => {
 	const url = process.env.TAG_TEST_DATABASE_URL;
@@ -28,6 +29,35 @@ describe.skipIf(!testDatabaseUrl)('后台标签更新 PostgreSQL 事务', () => 
 	});
 	const createTag = (coverId?: number) => db.tag.create({
 		data: { content: randomUUID(), cover_id: coverId },
+	});
+	const createBoundWork = (tagId: number, status: 'Enable' | 'Disable', deletedAt: Date | null) => db.work.create({
+		data: {
+			biz_no: randomUUID(), title: '标签删除测试', content_type: 'Manga',
+			author: '测试', description: '', length_type: 'Short',
+			status, deleted_at: deletedAt,
+			workTags: { create: { tag_id: tagId } },
+		},
+	});
+
+	test('作品软删除后的历史关联不阻挡删除标签', async () => {
+		const tag = await createTag();
+		await createBoundWork(tag.id, 'Enable', new Date());
+		await createBoundWork(tag.id, 'Disable', new Date());
+		await expect(countTagBindWork(tag.id)).resolves.toBe(0);
+		await deleteById(tag.id);
+		const deleted = await db.tag.findUniqueOrThrow({ where: { id: tag.id } });
+		expect(deleted.deleted_at).toBeInstanceOf(Date);
+		expect(await db.workTags.count({ where: { tag_id: tag.id } })).toBe(2);
+	});
+
+	test.each(['Enable', 'Disable'] as const)('未删除的 %s 作品仍阻止标签删除', async (status) => {
+		const tag = await createTag();
+		await createBoundWork(tag.id, 'Enable', new Date());
+		await createBoundWork(tag.id, status, null);
+		await expect(countTagBindWork(tag.id)).resolves.toBe(1);
+		await expect(deleteById(tag.id)).rejects.toMatchObject({ code: ErrorMap.TAG_HAS_WORK.code });
+		await expect(db.tag.findUniqueOrThrow({ where: { id: tag.id } }))
+			.resolves.toMatchObject({ deleted_at: null });
 	});
 
 	test('只改名时保留现有封面，也允许没有封面的存量标签改名', async () => {

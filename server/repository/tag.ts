@@ -151,13 +151,14 @@ export const getByContent = async (content: string) => {
 };
 
 /**
- * 查询标签是否被作品绑定
+ * 只统计未删除作品的关联
  */
 export const countTagBindWork = async (id: Tag['id']) => {
 	return useDB().workTags.count({
 		where: {
 			tag_id: id,
 			tag: { deleted_at: null },
+			work: { deleted_at: null },
 		},
 	});
 };

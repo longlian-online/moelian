@@ -50,7 +50,7 @@ export const ErrorMap = {
 	},
 	TAG_HAS_WORK: {
 		code: 40009,
-		message: '该标签下存在章节，无法删除',
+		message: '该标签仍有关联作品，请先解绑后再删除',
 	},
 	TAG_REPEAT: {
 		code: 40010,

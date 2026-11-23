@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { create, syncWorks, updateById } from '~/server/service/tag';
+import { create, deleteById, syncWorks, updateById } from '~/server/service/tag';
 import { Prisma } from '_db';
 import * as dao from '~/server/repository/tag';
 import * as workDao from '~/server/repository/work';
@@ -61,6 +61,34 @@ describe('创建标签', () => {
 		const error = new Error('数据库不可用');
 		vi.mocked(dao.create).mockRejectedValueOnce(error);
 		await expect(create({ content: '百合', cover_id: 3 })).rejects.toBe(error);
+	});
+});
+
+describe('删除标签', () => {
+	test('没有未删除作品关联时允许删除', async () => {
+		vi.mocked(dao.countTagBindWork).mockResolvedValueOnce(0);
+		vi.mocked(dao.getById).mockResolvedValueOnce({
+			id: 1, content: '百合', cover_id: 3,
+			created_at: new Date(), updated_at: null, deleted_at: null, Cover: null,
+		});
+		await deleteById(1);
+		expect(dao.deleteTagWithResource).toHaveBeenCalledWith(1, 3);
+	});
+
+	test('仍有未删除作品关联时阻止删除', async () => {
+		vi.mocked(dao.countTagBindWork).mockResolvedValueOnce(1);
+		await expect(deleteById(1)).rejects.toMatchObject({
+			code: ErrorMap.TAG_HAS_WORK.code,
+			message: '该标签仍有关联作品，请先解绑后再删除',
+		});
+		expect(dao.deleteTagWithResource).not.toHaveBeenCalled();
+	});
+
+	test('标签不存在时不执行删除', async () => {
+		vi.mocked(dao.getById).mockResolvedValueOnce(null);
+		await expect(deleteById(1)).rejects.toMatchObject({ code: ErrorMap.TAG_NOT_EXISTS.code });
+		expect(dao.countTagBindWork).not.toHaveBeenCalled();
+		expect(dao.deleteTagWithResource).not.toHaveBeenCalled();
 	});
 });
 

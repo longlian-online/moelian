@@ -49,7 +49,7 @@ export const updateById = async (id: Tag['id'], data: UpdateTagInput) => {
 };
 
 /**
- * 有关联 → 禁止删除，提示先解绑；无关联 → 直接删除
+ * 仍有关联的未删除作品时禁止删除，仅有历史软删除关联时允许删除
  */
 export const deleteById = async (id: Tag['id']) => {
 	const tag = await dao.getById(id);
