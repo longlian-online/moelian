@@ -1,7 +1,7 @@
+import { chapterVisitCounts } from '#server/service/analytics';
+import { listForAdmin, productReady } from '#server/service/chapter';
 import type { ChapterAdminListRes } from '#shared/dto/admin/chapter';
 import { ChapterAdminListReq } from '#shared/dto/admin/chapter';
-import { chapterVisitCounts } from '~/server/service/analytics';
-import { listForAdmin, productReady } from '~/server/service/chapter';
 
 export default defineWrappedResponseHandler(async (event): Promise<ChapterAdminListRes> => {
   await requireUserSession(event);

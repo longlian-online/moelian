@@ -5,7 +5,7 @@ import {
   batchUnbindWorksFromTag,
   create,
   update,
-} from '~/server/repository/tag';
+} from '#server/repository/tag';
 
 const db = vi.hoisted(() => ({
   $transaction: vi.fn<(ops: Array<unknown>) => Promise<Array<unknown>>>(),
@@ -19,7 +19,7 @@ const db = vi.hoisted(() => ({
     deleteMany: vi.fn<(...args: Array<unknown>) => Promise<{ count: number }>>(),
   },
 }));
-vi.mock('~/server/utils/db', () => ({
+vi.mock('#server/utils/db', () => ({
   pagination: ({ page, limit }: { page: number; limit: number }) => ({
     skip: (page - 1) * limit,
     take: limit,

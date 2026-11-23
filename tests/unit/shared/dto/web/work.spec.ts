@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { ZodError } from 'zod';
 
-import { WorkListReq } from '~/shared/dto/web/work';
+import { WorkListReq } from '#shared/dto/web/work';
 
 const base = {
   page: 1,

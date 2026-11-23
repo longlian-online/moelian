@@ -1,8 +1,8 @@
 import { map, pick } from 'radash';
 
-import { ResourceType } from '~/server/lib/prisma';
-import { getResourceURLByID } from '~/server/service/resource';
-import { listAll } from '~/server/service/tag';
+import { ResourceType } from '#server/lib/prisma';
+import { getResourceURLByID } from '#server/service/resource';
+import { listAll } from '#server/service/tag';
 
 export default defineWrappedResponseHandler(async (event) => {
   const list = await listAll();

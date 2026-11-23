@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sanitizeLogValue } from '~/server/lib/log-fields';
+import { sanitizeLogValue } from '#server/lib/log-fields';
 
 const SENSITIVE_PATTERN = /private|user:pass/;
 

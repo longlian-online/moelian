@@ -1,15 +1,15 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import { ContentType, ResourceType } from '~/server/lib/prisma';
-import * as dao from '~/server/repository/chapter';
-import * as resourceRepo from '~/server/repository/resource';
-import { getContentByID } from '~/server/service/chapter';
-import { getResourceURLByID } from '~/server/service/resource';
+import { ContentType, ResourceType } from '#server/lib/prisma';
+import * as dao from '#server/repository/chapter';
+import * as resourceRepo from '#server/repository/resource';
+import { getContentByID } from '#server/service/chapter';
+import { getResourceURLByID } from '#server/service/resource';
 import type { Chapter, Resource, Work } from '~~/generated/prisma/client';
 
-vi.mock('~/server/repository/chapter');
-vi.mock('~/server/repository/resource');
-vi.mock('~/server/service/resource');
+vi.mock('#server/repository/chapter');
+vi.mock('#server/repository/resource');
+vi.mock('#server/service/resource');
 
 describe('章节内容分享元信息', () => {
   test('小说章节内容同时返回作品名称和作者', async () => {

@@ -1,11 +1,11 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import { Role, Status } from '~/server/lib/prisma';
-import { adminCreate } from '~/server/service/user';
-import type { CreateUserInput } from '~/server/service/user';
-import { USERNAME_REPEAT } from '~/server/types/business_exception';
+import { Role, Status } from '#server/lib/prisma';
+import { adminCreate } from '#server/service/user';
+import type { CreateUserInput } from '#server/service/user';
+import { USERNAME_REPEAT } from '#server/types/business_exception';
 
-vi.mock('~/server/repository/user');
+vi.mock('#server/repository/user');
 
 describe('user service', () => {
   describe('adminCreate', () => {
@@ -28,7 +28,7 @@ describe('user service', () => {
     };
 
     test('用户名重复时抛出USERNAME_REPEAT', async () => {
-      const { findUserByUsername, create } = await import('~/server/repository/user');
+      const { findUserByUsername, create } = await import('#server/repository/user');
       vi.mocked(findUserByUsername).mockResolvedValue(mockUser);
       vi.mocked(create).mockResolvedValue(mockUser);
 
@@ -36,7 +36,7 @@ describe('user service', () => {
     });
 
     test('用户名不重复时创建成功', async () => {
-      const { findUserByUsername, create } = await import('~/server/repository/user');
+      const { findUserByUsername, create } = await import('#server/repository/user');
       vi.mocked(findUserByUsername).mockResolvedValue(null);
       vi.mocked(create).mockResolvedValue(mockUser);
 

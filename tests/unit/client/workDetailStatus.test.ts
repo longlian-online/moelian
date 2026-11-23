@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkDetailParams } from '~/shared/dto/web/work';
+import { WorkDetailParams } from '#shared/dto/web/work';
 import { getWorkDetailStatus } from '~/utils/workDetailStatus';
 
 describe('作品详情参数与错误分类', () => {

@@ -1,20 +1,20 @@
 import { uuidv7 } from 'uuidv7';
 
-import logger from '~/server/lib/winston';
-import * as repo from '~/server/repository/upload';
+import logger from '#server/lib/winston';
+import * as repo from '#server/repository/upload';
 import {
   BusinessException,
   DATA_NOT_EXISTS,
   TITLE_REPEAT,
   UNAUTHORIZED_OPERATION,
-} from '~/server/types/business_exception';
-import { translateConflict } from '~/server/types/repository_error';
+} from '#server/types/business_exception';
+import { translateConflict } from '#server/types/repository_error';
 import type {
   UploadBatchCreateReq,
   UploadBatchView,
   UploadManifestFile,
-} from '~/shared/dto/admin/upload';
-import { NovelIndexSchema, UploadManifestFiles } from '~/shared/dto/admin/upload';
+} from '#shared/dto/admin/upload';
+import { NovelIndexSchema, UploadManifestFiles } from '#shared/dto/admin/upload';
 
 import {
   deleteObjectByKey,

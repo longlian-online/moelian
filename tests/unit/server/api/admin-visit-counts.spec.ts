@@ -1,8 +1,8 @@
 import type { H3Event } from 'h3';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
-import type chapterGetHandler from '~/server/api/admin/chapter/index.get';
-import type workGetHandler from '~/server/api/admin/work/index.get';
+import type chapterGetHandler from '#server/api/admin/chapter/index.get';
+import type workGetHandler from '#server/api/admin/work/index.get';
 
 const mocks = vi.hoisted(() => ({
   admin: vi.fn<(event: H3Event) => Promise<unknown>>(),
@@ -17,16 +17,16 @@ const mocks = vi.hoisted(() => ({
 vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => ({ storage: { cos: { url: '/storage' } } }),
 }));
-vi.mock('~/server/service/work', () => ({ listForAdmin: mocks.works }));
-vi.mock('~/server/service/chapter', () => ({
+vi.mock('#server/service/work', () => ({ listForAdmin: mocks.works }));
+vi.mock('#server/service/chapter', () => ({
   listForAdmin: mocks.chapters,
   productReady: () => true,
 }));
-vi.mock('~/server/service/analytics', () => ({
+vi.mock('#server/service/analytics', () => ({
   workVisitCounts: mocks.workCounts,
   chapterVisitCounts: mocks.chapterCounts,
 }));
-vi.mock('~/server/service/resource', () => ({
+vi.mock('#server/service/resource', () => ({
   getResourceURL: () => '/cover',
 }));
 
@@ -40,8 +40,8 @@ beforeAll(async () => {
   vi.stubGlobal('useRuntimeConfig', () => ({
     storage: { cos: { url: '/storage' } },
   }));
-  workHandler = (await import('~/server/api/admin/work/index.get')).default;
-  chapterHandler = (await import('~/server/api/admin/chapter/index.get')).default;
+  workHandler = (await import('#server/api/admin/work/index.get')).default;
+  chapterHandler = (await import('#server/api/admin/chapter/index.get')).default;
 });
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {

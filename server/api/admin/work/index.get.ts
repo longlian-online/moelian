@@ -1,11 +1,11 @@
 import { map, pick } from 'radash';
 
-import { ResourceType } from '~/server/lib/prisma';
-import { workVisitCounts } from '~/server/service/analytics';
-import { getResourceURL } from '~/server/service/resource';
-import { listForAdmin } from '~/server/service/work';
-import type { WorkAdminListItem, WorkAdminListRes } from '~/shared/dto/admin/work';
-import { WorkAdminListReq } from '~/shared/dto/admin/work';
+import { ResourceType } from '#server/lib/prisma';
+import { workVisitCounts } from '#server/service/analytics';
+import { getResourceURL } from '#server/service/resource';
+import { listForAdmin } from '#server/service/work';
+import type { WorkAdminListItem, WorkAdminListRes } from '#shared/dto/admin/work';
+import { WorkAdminListReq } from '#shared/dto/admin/work';
 
 export default defineWrappedResponseHandler(async (event): Promise<WorkAdminListRes> => {
   await requireUserSession(event);

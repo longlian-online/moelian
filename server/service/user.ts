@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
 import dayjs from 'dayjs';
 
-import * as dao from '~/server/repository/user';
+import * as dao from '#server/repository/user';
 
 import { Status } from '../lib/prisma';
 import type { Role, User } from '../lib/prisma';

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { create } from '~/server/repository/chapter';
+import { create } from '#server/repository/chapter';
 
 afterEach(() => vi.unstubAllGlobals());
 it('旧创建入口也跳过上传批次已预留的编号', async () => {

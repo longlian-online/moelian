@@ -9,7 +9,7 @@ import {
 import { useEvent } from 'nitropack/runtime';
 import { afterAll, expect, it, vi } from 'vitest';
 
-import logger from '~/server/lib/winston';
+import logger from '#server/lib/winston';
 
 vi.mock('nitropack/runtime', () => ({ useEvent: vi.fn<typeof useEvent>() }));
 

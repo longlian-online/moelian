@@ -1,21 +1,16 @@
 import type { OxlintOverride } from 'oxlint';
 
-const ALIAS_PREFIXES = ['~/', '@/', '~~/', '@@/'];
-const RELATIVE_PREFIXES = ['./', '../', '../../', '../../../', '../../../../', '../../../../../'];
-
-const ALL_CLIENT_DIRS = [
-  'components',
-  'composables',
-  'layouts',
-  'middleware',
-  'pages',
-  'plugins',
-  'stores',
-  'utils',
-  'workers',
+const ROOT_ALIAS_PREFIXES = ['~~/', '@@/'];
+const RELATIVE_PREFIXES = [
+  './',
+  '../',
+  '../../',
+  '../../../',
+  '../../../../',
+  '../../../../../',
+  '../../../../../../',
+  '../../../../../../../',
 ];
-const CLIENT_ONLY_DIRS = ['components', 'composables', 'layouts', 'pages', 'stores', 'workers'];
-const SHARED_FORBIDDEN_CLIENT_DIRS = [...CLIENT_ONLY_DIRS, 'middleware', 'plugins', 'utils'];
 
 const expandPrefixedPatterns = (
   prefixes: ReadonlyArray<string>,
@@ -23,30 +18,32 @@ const expandPrefixedPatterns = (
 ): Array<string> =>
   prefixes.flatMap((prefix) => dirs.flatMap((dir) => [`${prefix}${dir}`, `${prefix}${dir}/**`]));
 
+// Nuxt 4 app/ 结构下，~/ 与 @/ 专指前端 srcDir（app/），
+// 服务端与 shared/ 禁止通过别名、相对路径或 Nuxt 前端虚拟模块导入任何前端实现。
 const CLIENT_IMPORT_PATTERNS = [
-  ...expandPrefixedPatterns(ALIAS_PREFIXES, ALL_CLIENT_DIRS),
+  '~',
+  '~/**',
+  '@',
+  '@/**',
+  ...expandPrefixedPatterns(ROOT_ALIAS_PREFIXES, ['app']),
+  ...expandPrefixedPatterns(RELATIVE_PREFIXES, ['app']),
+  '#app',
+  '#app/**',
+  'nuxt/app',
+  'nuxt/app/**',
   '#components',
 ];
 
 const SERVER_IMPORT_PATTERNS = [
-  ...expandPrefixedPatterns([...ALIAS_PREFIXES, '#'], ['server']),
+  ...expandPrefixedPatterns([...ROOT_ALIAS_PREFIXES, '#'], ['server']),
   ...expandPrefixedPatterns(RELATIVE_PREFIXES, ['server']),
 ];
 
-const SERVER_FORBIDDEN_CLIENT_PATTERNS = [
-  ...CLIENT_IMPORT_PATTERNS,
-  ...expandPrefixedPatterns(RELATIVE_PREFIXES, CLIENT_ONLY_DIRS),
-];
-
-const SHARED_FORBIDDEN_PATTERNS = [
-  ...CLIENT_IMPORT_PATTERNS,
-  ...expandPrefixedPatterns(RELATIVE_PREFIXES, SHARED_FORBIDDEN_CLIENT_DIRS),
-  ...SERVER_IMPORT_PATTERNS,
-];
+const SHARED_FORBIDDEN_PATTERNS = [...CLIENT_IMPORT_PATTERNS, ...SERVER_IMPORT_PATTERNS];
 
 const PRISMA_SERVER_ONLY_PATTERNS = [
   ...expandPrefixedPatterns(
-    [...ALIAS_PREFIXES, ...RELATIVE_PREFIXES],
+    [...ROOT_ALIAS_PREFIXES, ...RELATIVE_PREFIXES],
     ['generated/prisma/client', 'generated/prisma/client.ts'],
   ),
   '**/generated/prisma/client',
@@ -55,19 +52,7 @@ const PRISMA_SERVER_ONLY_PATTERNS = [
 
 export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
   {
-    files: [
-      'components/**/*.{ts,vue}',
-      'composables/**/*.ts',
-      'layouts/**/*.{ts,vue}',
-      'middleware/**/*.ts',
-      'pages/**/*.{ts,vue}',
-      'plugins/**/*.ts',
-      'stores/**/*.ts',
-      'utils/**/*.ts',
-      'workers/**/*.ts',
-      'app.vue',
-      'error.vue',
-    ],
+    files: ['app/**/*.{ts,vue}'],
     env: { browser: true },
     rules: {
       'no-restricted-imports': [
@@ -97,7 +82,7 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
         {
           patterns: [
             {
-              group: SERVER_FORBIDDEN_CLIENT_PATTERNS,
+              group: CLIENT_IMPORT_PATTERNS,
               message: '服务端代码禁止导入前端模块。',
             },
           ],

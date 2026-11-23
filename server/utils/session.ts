@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3';
 import { z } from 'zod';
 
-import { UNAUTHORIZED } from '~/server/types/business_exception';
+import { UNAUTHORIZED } from '#server/types/business_exception';
 
 const SessionUserSchema = z.object({
   user: z.object({

@@ -1,4 +1,4 @@
-import { prisma } from '~/server/lib/prisma';
+import { prisma } from '#server/lib/prisma';
 
 export const useDB = () => prisma;
 

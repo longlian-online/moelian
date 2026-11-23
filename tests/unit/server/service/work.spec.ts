@@ -1,13 +1,13 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import * as dao from '~/server/repository/work';
-import { create, detailForWeb, listForWeb, updateByID } from '~/server/service/work';
-import { TITLE_REPEAT } from '~/server/types/business_exception';
-import { WorkCreateReq, WorkPutReq } from '~/shared/dto/admin/work';
+import * as dao from '#server/repository/work';
+import { create, detailForWeb, listForWeb, updateByID } from '#server/service/work';
+import { TITLE_REPEAT } from '#server/types/business_exception';
+import { WorkCreateReq, WorkPutReq } from '#shared/dto/admin/work';
 import type { Work } from '~~/generated/prisma/client';
 
-vi.mock('~/server/repository/work');
-vi.mock('~/server/repository/chapter');
+vi.mock('#server/repository/work');
+vi.mock('#server/repository/chapter');
 
 describe('作品', () => {
   describe('创建作品', () => {
@@ -108,7 +108,7 @@ describe('作品', () => {
 describe('作品列表空页', () => {
   test('超出最后一页时保留总数并跳过章节查询', async () => {
     vi.mocked(dao.listForWeb).mockResolvedValue({ list: [], total: 30 });
-    const { listLastChapterByWorkIDs } = await import('~/server/repository/chapter');
+    const { listLastChapterByWorkIDs } = await import('#server/repository/chapter');
     vi.mocked(listLastChapterByWorkIDs).mockClear();
     expect(await listForWeb({ type: 'Manga', page: { page: 3, limit: 24 } })).toEqual({
       list: [],
@@ -120,7 +120,7 @@ describe('作品列表空页', () => {
 
 describe('前台作品详情最新章节', () => {
   test.each([true, false])('仅使用已发布章节查询（有已发布章节：%s）', async (hasPublished) => {
-    const chapterDao = await import('~/server/repository/chapter');
+    const chapterDao = await import('#server/repository/chapter');
     vi.mocked(dao.detailForWeb).mockResolvedValue({
       id: 10,
       biz_no: 'work',

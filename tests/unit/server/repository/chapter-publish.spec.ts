@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { publishAllReady } from '~/server/repository/chapter';
+import { publishAllReady } from '#server/repository/chapter';
 import type { Prisma } from '~~/generated/prisma/client';
 
 interface Row {

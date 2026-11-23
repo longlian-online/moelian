@@ -1,9 +1,9 @@
 import { uuidv7 } from 'uuidv7';
 
-import { create } from '~/server/service/work';
-import { requireSessionUser } from '~/server/utils/session';
-import { WorkCreateReq } from '~/shared/dto/admin/work';
-import type { WorkCreateRes } from '~/shared/dto/admin/work';
+import { create } from '#server/service/work';
+import { requireSessionUser } from '#server/utils/session';
+import { WorkCreateReq } from '#shared/dto/admin/work';
+import type { WorkCreateRes } from '#shared/dto/admin/work';
 import { SerialStatus, Status } from '~~/generated/prisma/client';
 
 export default defineWrappedResponseHandler(async (event): Promise<WorkCreateRes> => {

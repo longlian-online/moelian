@@ -2,8 +2,8 @@ import {
   getLastChapterByWorkIDs,
   listChapterForIndex,
   listLastChapterByWorkIDs,
-} from '~/server/repository/chapter';
-import * as tagDao from '~/server/repository/tag';
+} from '#server/repository/chapter';
+import * as tagDao from '#server/repository/tag';
 import type { Resource, Work } from '~~/generated/prisma/client';
 
 import * as dao from '../repository/work';

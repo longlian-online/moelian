@@ -1,8 +1,8 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { chapterUpdate, create as createLegacyChapter } from '~/server/repository/chapter';
-import { claimExpiredResource } from '~/server/repository/resource';
+import { chapterUpdate, create as createLegacyChapter } from '#server/repository/chapter';
+import { claimExpiredResource } from '#server/repository/resource';
 import {
   cancelBatch,
   completeChapter,
@@ -10,8 +10,8 @@ import {
   createProductCandidate,
   expireBatches,
   getBatch,
-} from '~/server/repository/upload';
-import { UploadBatchCreateReq } from '~/shared/dto/admin/upload';
+} from '#server/repository/upload';
+import { UploadBatchCreateReq } from '#shared/dto/admin/upload';
 import { PrismaClient } from '~~/generated/prisma/client';
 
 // 只允许显式配置的独立本机测试库，绝不使用 DATABASE_URL。

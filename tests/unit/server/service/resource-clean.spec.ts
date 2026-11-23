@@ -1,12 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import * as repo from '~/server/repository/resource';
-import { deleteObjectByKey } from '~/server/service/cos';
-import { deleteExpiredResource } from '~/server/service/resource';
+import * as repo from '#server/repository/resource';
+import { deleteObjectByKey } from '#server/service/cos';
+import { deleteExpiredResource } from '#server/service/resource';
 
-vi.mock('~/server/repository/resource');
-vi.mock('~/server/service/cos');
-vi.mock('~/server/lib/winston');
+vi.mock('#server/repository/resource');
+vi.mock('#server/service/cos');
+vi.mock('#server/lib/winston');
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(repo.getExpiredResources).mockResolvedValue([

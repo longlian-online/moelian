@@ -2,8 +2,8 @@
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { createApp, h, reactive } from 'vue';
 
+import type { WorkerResponse } from '#shared/types/upload-worker';
 import { useChapterImport } from '~/composables/useChapterImport';
-import type { WorkerResponse } from '~/shared/types/upload-worker';
 import { digestBlob } from '~/utils/upload/import';
 import { uploadWithProgress } from '~/utils/upload/transfer';
 

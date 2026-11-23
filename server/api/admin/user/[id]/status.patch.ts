@@ -1,6 +1,6 @@
+import { updateUserStatus } from '#server/service/user';
+import { getId } from '#server/utils/handler';
 import { UpdateUserStatusReq } from '#shared/dto/admin/user';
-import { updateUserStatus } from '~/server/service/user';
-import { getId } from '~/server/utils/handler';
 
 export default defineWrappedResponseHandler(async (event) => {
   const id = getId(event);

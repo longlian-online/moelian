@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import * as dao from '~/server/repository/tag';
-import * as workDao from '~/server/repository/work';
-import { syncWorks } from '~/server/service/tag';
+import * as dao from '#server/repository/tag';
+import * as workDao from '#server/repository/work';
+import { syncWorks } from '#server/service/tag';
 
 const db = vi.hoisted(() => ({
   $transaction: vi.fn<(fn: (tx: unknown) => unknown) => Promise<unknown>>(),
 }));
-vi.mock('~/server/utils/db', () => ({
+vi.mock('#server/utils/db', () => ({
   pagination: ({ page, limit }: { page: number; limit: number }) => ({
     skip: (page - 1) * limit,
     take: limit,
   }),
   useDB: () => db,
 }));
-vi.mock('~/server/repository/tag');
-vi.mock('~/server/repository/work');
+vi.mock('#server/repository/tag');
+vi.mock('#server/repository/work');
 
 beforeEach(() => {
   vi.clearAllMocks();

@@ -1,6 +1,6 @@
+import { login } from '#server/service/session';
 import type { SessionCreateRes } from '#shared/dto/session';
 import { SessionCreateReq } from '#shared/dto/session';
-import { login } from '~/server/service/session';
 
 export default defineWrappedResponseHandler(async (event): Promise<SessionCreateRes> => {
   const data = SessionCreateReq.parse(await readBody(event));

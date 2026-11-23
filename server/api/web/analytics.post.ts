@@ -1,5 +1,5 @@
+import { recordAnalyticsEvent } from '#server/service/analyticsEvent';
 import { AnalyticsEventRequest } from '#shared/dto/web/analyticsEvent';
-import { recordAnalyticsEvent } from '~/server/service/analyticsEvent';
 
 export default defineWrappedResponseHandler(async (event) => {
   const receivedAt = new Date();

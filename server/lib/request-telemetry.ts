@@ -4,7 +4,7 @@ import { getRPCMetadata, RPCType } from '@opentelemetry/core';
 import { getResponseStatus, setResponseHeader } from 'h3';
 import type { H3Event } from 'h3';
 
-import { ErrorMap } from '~~/shared/errors';
+import { ErrorMap } from '#shared/errors';
 
 import { beginRequestLog } from './log-fields';
 

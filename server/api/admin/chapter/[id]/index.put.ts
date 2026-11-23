@@ -1,6 +1,6 @@
+import { chapterUpdate } from '#server/service/chapter';
+import { getId } from '#server/utils/handler';
 import { ChapterUpdateReq } from '#shared/dto/admin/chapter';
-import { chapterUpdate } from '~/server/service/chapter';
-import { getId } from '~/server/utils/handler';
 
 export default defineWrappedResponseHandler(async (event) => {
   const id = getId(event);

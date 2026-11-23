@@ -5,8 +5,8 @@ import type { H3Error, H3Event } from 'h3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import logger from '~/server/lib/winston';
-import { BusinessException } from '~/server/types/business_exception';
+import logger from '#server/lib/winston';
+import { BusinessException } from '#server/types/business_exception';
 
 type RequestHook = (event: H3Event) => void;
 type AfterResponseHook = (event: H3Event, response?: { body?: unknown }) => void;
@@ -14,7 +14,7 @@ type ErrorHook = (error: H3Error, context: { event?: H3Event }) => void;
 
 const LEAKED_SECRET_PATTERN = /private|forged/;
 
-vi.mock('~/server/lib/winston', () => ({
+vi.mock('#server/lib/winston', () => ({
   default: {
     info: vi.fn<(...args: Array<unknown>) => void>(),
     error: vi.fn<(...args: Array<unknown>) => void>(),
@@ -36,8 +36,8 @@ vi.stubGlobal('defineNitroPlugin', (setup: (app: { hooks: { hook: typeof hook } 
   return setup;
 });
 vi.stubGlobal('defineEventHandler', defineEventHandler);
-await import('~/server/plugins/observability');
-const { defineWrappedResponseHandler } = await import('~/server/utils/handler');
+await import('#server/plugins/observability');
+const { defineWrappedResponseHandler } = await import('#server/utils/handler');
 
 const servers: Array<ReturnType<typeof createServer>> = [];
 afterEach(async () => {

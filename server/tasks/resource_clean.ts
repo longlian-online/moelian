@@ -1,6 +1,6 @@
-import logger from '~/server/lib/winston';
-import { deleteExpiredResource } from '~/server/service/resource';
-import { cleanExpiredUploads } from '~/server/service/upload';
+import logger from '#server/lib/winston';
+import { deleteExpiredResource } from '#server/service/resource';
+import { cleanExpiredUploads } from '#server/service/upload';
 
 export default defineTask({
   meta: { name: 'resource_clean', description: '清除无用资源' },

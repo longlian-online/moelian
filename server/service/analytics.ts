@@ -1,3 +1,6 @@
+import * as dao from '#server/repository/analytics';
+import { getPresignedReadUrl } from '#server/service/cos';
+import { DATA_NOT_EXISTS } from '#server/types/business_exception';
 import { DAY_MS, formatBeijingDate } from '#shared/beijingDate';
 import type {
   AnalyticsDashboard,
@@ -6,14 +9,11 @@ import type {
   AnalyticsQuery,
   AnalyticsWorkDetail,
 } from '#shared/dto/admin/analytics';
-import * as dao from '~/server/repository/analytics';
-import { getPresignedReadUrl } from '~/server/service/cos';
-import { DATA_NOT_EXISTS } from '~/server/types/business_exception';
 
 export {
   cumulativeWorkVisits as workVisitCounts,
   cumulativeChapterVisits as chapterVisitCounts,
-} from '~/server/repository/analytics';
+} from '#server/repository/analytics';
 
 export const emptyMetrics = (): AnalyticsMetrics => ({
   detailViews: 0,

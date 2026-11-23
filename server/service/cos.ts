@@ -1,7 +1,7 @@
 import type COS from 'cos-nodejs-sdk-v5';
 
-import { useCOS } from '~/server/lib/cos';
-import logger from '~/server/lib/winston';
+import { useCOS } from '#server/lib/cos';
+import logger from '#server/lib/winston';
 
 // COS SDK 的 .d.ts 将 XML 数组字段标为必选，但空目录或全成功响应在运行时可能省略对应节点。
 const cosContents = (result: {

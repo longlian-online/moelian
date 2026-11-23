@@ -1,0 +1,159 @@
+<script setup lang="ts">
+import type { WorkDetailChapterItem } from '#shared/dto/web/work';
+import { publicAssets } from '~/utils/assets';
+
+/**
+ * Props
+ * @prop data - 当前章节的图片 URL 列表
+ * @prop chapters - 章节列表
+ * @prop sortedUrls - 按文件名自然排序后的图片 URL 列表（由父组件提供）
+ */
+const propsList = withDefaults(
+  defineProps<{
+    data: Array<string>;
+    chapters: Array<WorkDetailChapterItem>;
+    sortedUrls?: Array<string>;
+    initialPageIndex?: number;
+  }>(),
+  {
+    sortedUrls: () => [],
+    initialPageIndex: 0,
+  },
+);
+
+const emit = defineEmits<{
+  progressChange: [pageIndex: number];
+  pageBoundary: [edge: 'start' | 'end'];
+}>();
+/** 此组件不对外暴露 slot */
+
+const { isMobile } = useDevice();
+// 声明一个响应式变量来存放当前章节数据
+
+const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
+const onboarding = ref(0);
+const displayIndex = ref(1);
+
+const readingMode = inject('readingMode') as Ref<boolean>;
+
+/** 使用父组件传入的 sortedUrls，若无则回退到本地计算 */
+const sortedUrls = computed(() =>
+  (propsList.sortedUrls?.length ?? 0) > 0
+    ? propsList.sortedUrls
+    : sortUrlArrayByFilenameNaturalOrder(propsList.data),
+);
+
+const totalPages = computed(() => sortedUrls.value?.length ?? 0);
+
+const getPageImage = (pageIndex: number) => sortedUrls.value?.[pageIndex - 1] ?? '';
+
+onMounted(() => {
+  const initialIndex = Math.min(
+    Math.max(0, Math.floor(propsList.initialPageIndex)),
+    Math.max(0, totalPages.value - 1),
+  );
+  onboarding.value = initialIndex;
+  displayIndex.value = initialIndex + 1;
+});
+
+const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavigation(
+  onboarding,
+  totalPages,
+  readingMode,
+  (edge) => emit('pageBoundary', edge),
+);
+
+watch(onboarding, (newVal) => {
+  displayIndex.value = newVal + 1;
+  emit('progressChange', newVal);
+});
+
+watch(displayIndex, (newVal) => {
+  onboarding.value = newVal - 1;
+});
+</script>
+
+<template>
+  <div class="center-container">
+    <v-container
+      :width="isMobile ? '100%' : '50%'"
+      :fluid="isMobile"
+      class="pa-0 h-100 single-page-container"
+    >
+      <v-window
+        v-model="onboarding"
+        class="h-100 manga-page-window"
+        :reverse="readingMode"
+        :class="{ 'cursor-prev': tapZone === 'left', 'cursor-next': tapZone === 'right' }"
+        :touch="touchOptions"
+        @contextmenu.prevent="sheet = !sheet"
+        @click="handleClick"
+        @mousemove="handleMouseMove"
+      >
+        <!--  eager属性加载当前一话所有内容防止翻页卡顿 -->
+        <v-window-item v-for="i in totalPages" :key="`page-${i}`" class="h-100" eager>
+          <div class="d-flex justify-center align-center h-100">
+            <v-img
+              max-width="100%"
+              transition="fade-transition"
+              class="pa-0 h-100 w-100"
+              :src="getPageImage(i) || publicAssets.imageError"
+            >
+              <template #placeholder><MangaPageSkeleton /></template>
+              <template #error>
+                <v-img :src="publicAssets.imageError" width="100%" cover>
+                  <div class="d-flex fill-height align-center justify-center bg-black-alpha-50">
+                    <div class="text-center text-white">
+                      <v-icon icon="mdi-image-off-outline" size="48" class="mb-2" />
+                      <div class="text-title-medium">图片加载失败</div>
+                    </div>
+                  </div>
+                </v-img>
+              </template>
+            </v-img>
+          </div>
+        </v-window-item>
+      </v-window>
+
+      <MangaReaderBottomSheet v-model="sheet" :chapters="propsList.chapters">
+        <template #pageSlider>
+          <v-slider
+            v-model="displayIndex"
+            hide-details
+            :max="totalPages"
+            :min="1"
+            :step="1"
+            thumb-label
+            show-ticks
+          >
+            <template #append>
+              <div class="ms-2 text-body-medium">{{ displayIndex }}/{{ totalPages }}</div>
+            </template>
+          </v-slider>
+        </template>
+      </MangaReaderBottomSheet>
+    </v-container>
+  </div>
+</template>
+
+<style scoped>
+.center-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.single-page-container {
+  background-color: transparent !important;
+}
+
+.cursor-prev {
+  cursor: url('/left-arrow.png'), auto;
+}
+
+.cursor-next {
+  cursor: url('/right-arrow.png'), auto;
+}
+</style>

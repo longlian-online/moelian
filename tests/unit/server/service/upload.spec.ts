@@ -1,20 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import * as repo from '~/server/repository/upload';
-import * as cos from '~/server/service/cos';
-import {
-  cleanExpiredUploads,
-  completeUploadChapter,
-  getUploadBatch,
-} from '~/server/service/upload';
-import { DATA_NOT_EXISTS, UNAUTHORIZED_OPERATION } from '~/server/types/business_exception';
-import { RepositoryConflict } from '~/server/types/repository_error';
+import * as repo from '#server/repository/upload';
+import * as cos from '#server/service/cos';
+import { cleanExpiredUploads, completeUploadChapter, getUploadBatch } from '#server/service/upload';
+import { DATA_NOT_EXISTS, UNAUTHORIZED_OPERATION } from '#server/types/business_exception';
+import { RepositoryConflict } from '#server/types/repository_error';
 
 const EXTRACT_MANGA_PREFIX_PATTERN = /^ExtractManga\//;
 
-vi.mock('~/server/repository/upload');
-vi.mock('~/server/service/cos');
-vi.mock('~/server/lib/winston');
+vi.mock('#server/repository/upload');
+vi.mock('#server/service/cos');
+vi.mock('#server/lib/winston');
 const firstChapter = (b: repo.UploadBatchRecord) => {
   const chapter = b.chapters[0];
   if (!chapter) throw new Error('expected at least one chapter in test batch');

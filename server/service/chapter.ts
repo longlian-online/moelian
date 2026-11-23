@@ -1,15 +1,15 @@
 import { uuidv7 } from 'uuidv7';
 
-import * as dao from '~/server/repository/chapter';
+import * as dao from '#server/repository/chapter';
 import {
   CHAPTER_UPLOADING,
   DATA_NOT_EXISTS,
   RESOURCE_NOT_READY,
   TITLE_REPEAT,
-} from '~/server/types/business_exception';
-import type { BusinessException } from '~/server/types/business_exception';
-import { translateConflict } from '~/server/types/repository_error';
-import type { WorkContentRes } from '~/shared/dto/web/work';
+} from '#server/types/business_exception';
+import type { BusinessException } from '#server/types/business_exception';
+import { translateConflict } from '#server/types/repository_error';
+import type { WorkContentRes } from '#shared/dto/web/work';
 import type { Chapter } from '~~/generated/prisma/client';
 import { Status } from '~~/generated/prisma/client';
 

@@ -1,5 +1,5 @@
+import { getAnalyticsWork } from '#server/service/analytics';
 import { AnalyticsQuery, AnalyticsWorkParams } from '#shared/dto/admin/analytics';
-import { getAnalyticsWork } from '~/server/service/analytics';
 
 export default defineWrappedResponseHandler(async (event) => {
   await requireUserSession(event);

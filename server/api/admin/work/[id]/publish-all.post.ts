@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { publishAll } from '~/server/service/chapter';
-import { requireUploadAdmin } from '~/server/utils/upload-auth';
+import { publishAll } from '#server/service/chapter';
+import { requireUploadAdmin } from '#server/utils/upload-auth';
 
 const WorkIdParams = z.object({ id: z.coerce.number().int().positive() });
 

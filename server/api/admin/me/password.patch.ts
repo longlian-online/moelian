@@ -1,6 +1,6 @@
-import { updatePassword } from '~/server/service/user';
-import { requireSessionUser } from '~/server/utils/session';
-import { UpdatePasswordReq } from '~/shared/dto/admin/user';
+import { updatePassword } from '#server/service/user';
+import { requireSessionUser } from '#server/utils/session';
+import { UpdatePasswordReq } from '#shared/dto/admin/user';
 
 export default defineWrappedResponseHandler(async (event) => {
   const user = await requireSessionUser(event);

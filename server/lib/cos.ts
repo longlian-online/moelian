@@ -1,8 +1,8 @@
 // server/utils/cos.ts
 import COS from 'cos-nodejs-sdk-v5';
 
-import logger from '~/server/lib/winston';
-import type { NitroCosClient } from '~/server/types/nitro';
+import logger from '#server/lib/winston';
+import type { NitroCosClient } from '#server/types/nitro';
 
 export const useCOS = (): NitroCosClient => {
   // 使用 nitro 的共享存储，避免热重载问题

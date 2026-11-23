@@ -4,7 +4,7 @@ import {
   deleteObjectByKey,
   listDirectoryObjects,
   promoteDirectoryObjects,
-} from '~/server/service/cos';
+} from '#server/service/cos';
 
 const client = vi.hoisted(() => ({
   getBucket: vi.fn<(params: Record<string, unknown>) => Promise<unknown>>(),
@@ -12,7 +12,7 @@ const client = vi.hoisted(() => ({
   deleteObject: vi.fn<(params: Record<string, unknown>) => Promise<unknown>>(),
   putObjectCopy: vi.fn<(params: Record<string, unknown>) => Promise<unknown>>(),
 }));
-vi.mock('~/server/lib/cos', () => ({ useCOS: () => client }));
+vi.mock('#server/lib/cos', () => ({ useCOS: () => client }));
 vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => ({
     storage: { cos: { bucket: 'bucket', region: 'region' } },

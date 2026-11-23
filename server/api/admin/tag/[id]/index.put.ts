@@ -1,6 +1,6 @@
+import { updateById } from '#server/service/tag';
+import { getId } from '#server/utils/handler';
 import { TagUpdateReq } from '#shared/dto/admin/tag';
-import { updateById } from '~/server/service/tag';
-import { getId } from '~/server/utils/handler';
 
 export default defineWrappedResponseHandler(async (event) => {
   const tagId = getId(event);

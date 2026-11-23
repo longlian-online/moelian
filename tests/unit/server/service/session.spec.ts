@@ -1,15 +1,15 @@
 import bcrypt from 'bcrypt';
 import { describe, expect, test, vi } from 'vitest';
 
-import { ResourceType } from '~/server/lib/prisma';
-import { findUserByUsernameWithAvatar } from '~/server/repository/user';
-import { getPresignedReadUrl } from '~/server/service/cos';
-import { login } from '~/server/service/session';
-import { USER_DISABLE, USERNAME_OR_PASSWORD_ERROR } from '~/server/types/business_exception';
+import { ResourceType } from '#server/lib/prisma';
+import { findUserByUsernameWithAvatar } from '#server/repository/user';
+import { getPresignedReadUrl } from '#server/service/cos';
+import { login } from '#server/service/session';
+import { USER_DISABLE, USERNAME_OR_PASSWORD_ERROR } from '#server/types/business_exception';
 import { Role, Status } from '~~/generated/prisma/client';
 
-vi.mock('~/server/repository/user');
-vi.mock('~/server/service/cos');
+vi.mock('#server/repository/user');
+vi.mock('#server/service/cos');
 
 describe('session service', () => {
   describe('createSession', () => {

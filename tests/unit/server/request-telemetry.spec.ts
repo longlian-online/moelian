@@ -21,9 +21,9 @@ import {
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { requestLogFields } from '~/server/lib/log-fields';
-import { createRequestTelemetry, observeBusinessCode } from '~/server/lib/request-telemetry';
-import { BusinessException } from '~/server/types/business_exception';
+import { requestLogFields } from '#server/lib/log-fields';
+import { createRequestTelemetry, observeBusinessCode } from '#server/lib/request-telemetry';
+import { BusinessException } from '#server/types/business_exception';
 
 import { createHttpInstrumentation } from '../../../observability/telemetry.mjs';
 import { safeTraceExporter } from '../../../observability/trace-exporter.mjs';
@@ -40,11 +40,11 @@ afterAll(() => vi.unstubAllEnvs());
 
 const DISALLOWED_METRIC_PATTERN = /private|request_id|trace_id|\/api\/work\/1/;
 
-vi.mock('~/server/lib/winston', () => ({
+vi.mock('#server/lib/winston', () => ({
   default: { error: vi.fn<(...args: Array<unknown>) => void>() },
 }));
 vi.stubGlobal('defineEventHandler', defineEventHandler);
-const { defineWrappedResponseHandler } = await import('~/server/utils/handler');
+const { defineWrappedResponseHandler } = await import('#server/utils/handler');
 
 let spans: InMemorySpanExporter;
 let sdk: NodeSDK;

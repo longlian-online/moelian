@@ -1,8 +1,8 @@
 import { uuidv7 } from 'uuidv7';
 
-import { RepositoryConflict } from '~/server/types/repository_error';
-import type { UploadBatchCreateReq } from '~/shared/dto/admin/upload';
-import { UploadManifestFiles } from '~/shared/dto/admin/upload';
+import { RepositoryConflict } from '#server/types/repository_error';
+import type { UploadBatchCreateReq } from '#shared/dto/admin/upload';
+import { UploadManifestFiles } from '#shared/dto/admin/upload';
 
 import { getReservedChapterPriority } from './uploadChapterPriority';
 

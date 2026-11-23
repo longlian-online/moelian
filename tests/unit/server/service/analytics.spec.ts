@@ -1,15 +1,14 @@
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
-import { AnalyticsQuery } from '#shared/dto/admin/analytics';
 import {
   analyticsBounds,
   cumulativeChapterVisits,
   cumulativeWorkVisits,
-} from '~/server/repository/analytics';
-import { getAnalyticsDashboard, getAnalyticsWork } from '~/server/service/analytics';
-import { DATA_NOT_EXISTS } from '~/server/types/business_exception';
-import { formatVisitCount } from '~/utils/formatVisitCount';
+} from '#server/repository/analytics';
+import { getAnalyticsDashboard, getAnalyticsWork } from '#server/service/analytics';
+import { DATA_NOT_EXISTS } from '#server/types/business_exception';
+import { AnalyticsQuery } from '#shared/dto/admin/analytics';
 import type { Prisma } from '~~/generated/prisma/client';
 
 const db = new PGlite();
@@ -240,17 +239,4 @@ test('日期校验拒绝倒序、非法日期、超长范围，并按北京时�
     start: new Date('2026-11-09T16:00:00Z'),
     end: new Date('2026-11-11T16:00:00Z'),
   });
-});
-
-test.each([
-  [999, '999'],
-  [1000, '1.00k'],
-  [9994, '9.99k'],
-  [9995, '10.0k'],
-  [15651, '15.7k'],
-  [99950, '100k'],
-  [999500, '1.0m'],
-  [999950000, '1.0b'],
-])('访问次数 %i 按 Umami 的规则显示为 %s', (count, expected) => {
-  expect(formatVisitCount(count)).toBe(expected);
 });

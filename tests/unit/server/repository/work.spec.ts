@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { listForWeb } from '~/server/repository/work';
+import { listForWeb } from '#server/repository/work';
 import { ContentType } from '~~/generated/prisma/client';
 import type { Prisma } from '~~/generated/prisma/client';
 
@@ -22,7 +22,7 @@ const firstRawQuery = (): Prisma.Sql => {
   if (!query) throw new Error('expected $queryRaw call');
   return query;
 };
-vi.mock('~/server/utils/db', () => ({
+vi.mock('#server/utils/db', () => ({
   pagination: ({ page, limit }: { page: number; limit: number }) => ({
     skip: (page - 1) * limit,
     take: limit,
@@ -191,7 +191,7 @@ describe('管理端作品列表筛选与排序', () => {
   });
 
   test('按已绑定筛选时用关系 some 过滤', async () => {
-    const { listForAdmin } = await import('~/server/repository/work');
+    const { listForAdmin } = await import('#server/repository/work');
     await listForAdmin({
       ...listInput,
       tagBinding: { tagId: 7, bound: true },
@@ -203,7 +203,7 @@ describe('管理端作品列表筛选与排序', () => {
   });
 
   test('按未绑定筛选时用关系 none 过滤', async () => {
-    const { listForAdmin } = await import('~/server/repository/work');
+    const { listForAdmin } = await import('#server/repository/work');
     await listForAdmin({
       ...listInput,
       tagBinding: { tagId: 7, bound: false },
@@ -215,14 +215,14 @@ describe('管理端作品列表筛选与排序', () => {
   });
 
   test('只传 tagId 时不过滤绑定状态', async () => {
-    const { listForAdmin } = await import('~/server/repository/work');
+    const { listForAdmin } = await import('#server/repository/work');
     await listForAdmin({ ...listInput, tagBinding: { tagId: 7 } });
 
     expect(db.work.count.mock.calls[0]?.[0]?.where?.workTags).toBeUndefined();
   });
 
   test('按普通列排序时先按该列、再按 id 倒序', async () => {
-    const { listForAdmin } = await import('~/server/repository/work');
+    const { listForAdmin } = await import('#server/repository/work');
     await listForAdmin({
       ...listInput,
       sort: { key: 'title', order: 'asc' },
@@ -235,7 +235,7 @@ describe('管理端作品列表筛选与排序', () => {
   });
 
   test('按绑定状态排序时只把当前页需要的作品查出来', async () => {
-    const { listForAdmin } = await import('~/server/repository/work');
+    const { listForAdmin } = await import('#server/repository/work');
     db.work.count.mockResolvedValueOnce(3).mockResolvedValueOnce(20);
 
     await listForAdmin({
@@ -253,7 +253,7 @@ describe('管理端作品列表筛选与排序', () => {
   });
 
   test('按绑定状态排序且当前页跨两段时分两次取并拼接', async () => {
-    const { listForAdmin } = await import('~/server/repository/work');
+    const { listForAdmin } = await import('#server/repository/work');
     db.work.count.mockResolvedValueOnce(2).mockResolvedValueOnce(20);
     db.work.findMany
       .mockResolvedValueOnce([{ id: 1 }, { id: 2 }])

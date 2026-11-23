@@ -1,11 +1,11 @@
-import type { AnalyticsEventRequest, WorkEventRequest } from '#shared/dto/web/analyticsEvent';
 import {
   findEnabledChapter,
   findEnabledWorkId,
   insertAnalyticsEvent,
-} from '~/server/repository/analyticsEvent';
-import type { AnalyticsEventInsert } from '~/server/repository/analyticsEvent';
-import { DATA_NOT_EXISTS } from '~/server/types/business_exception';
+} from '#server/repository/analyticsEvent';
+import type { AnalyticsEventInsert } from '#server/repository/analyticsEvent';
+import { DATA_NOT_EXISTS } from '#server/types/business_exception';
+import type { AnalyticsEventRequest, WorkEventRequest } from '#shared/dto/web/analyticsEvent';
 
 const workEventType = {
   detail: 'work_detail_view',

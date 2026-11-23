@@ -1,10 +1,10 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
-import * as dao from '~/server/repository/chapter';
-import { publishAll } from '~/server/service/chapter';
+import * as dao from '#server/repository/chapter';
+import { publishAll } from '#server/service/chapter';
 
-vi.mock('~/server/repository/chapter');
-vi.mock('~/server/lib/winston');
+vi.mock('#server/repository/chapter');
+vi.mock('#server/lib/winston');
 beforeEach(() => vi.clearAllMocks());
 
 test('全部发布返回结果统计', async () => {

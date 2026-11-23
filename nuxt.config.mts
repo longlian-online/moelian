@@ -13,19 +13,7 @@ export default defineNuxtConfig({
   typescript: {
     typeCheck: false,
     tsConfig: {
-      exclude: [
-        '../generated/prisma/**/*',
-        '../lint/**/*',
-        '../observability/**/*',
-        '../oxfmt.config.mts',
-        '../oxlint.config.mts',
-        '../prisma.config.mts',
-        '../script/**/*.mts',
-        '../tests/integration/**/*',
-        '../tests/smoke/**/*',
-        '../tests/unit/server/**/*',
-        '../vitest.config.mts',
-      ],
+      include: ['../tests/unit/client/**/*'],
     },
     nodeTsConfig: {
       include: [
@@ -45,9 +33,11 @@ export default defineNuxtConfig({
       },
       include: ['../tests/integration/**/*', '../tests/unit/server/**/*'],
     },
+    sharedTsConfig: {
+      include: ['../tests/unit/shared/**/*'],
+    },
   },
   modules: [
-    // "@nuxt/test-utils/module",
     'nuxt-auth-utils',
     '@pinia/nuxt',
     [
@@ -74,8 +64,6 @@ export default defineNuxtConfig({
     ],
     process.env.VITEST || process.env.NODE_ENV === 'test' ? '@nuxt/test-utils/module' : null,
   ],
-  imports: {},
-  alias: {},
   nitro: {
     externals: {
       // observability/ 位于 serverDir（server/）之外；nitro-dev 开启 externals.trace: false 时，
@@ -91,12 +79,8 @@ export default defineNuxtConfig({
       '0 0 1 * * ?': ['resource_clean'],
     },
   },
-  serverDir: 'server',
   build: {
     transpile: ['vuetify'],
-  },
-  vite: {
-    vue: {},
   },
 
   runtimeConfig: {

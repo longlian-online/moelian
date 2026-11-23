@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { compileStyle, parse } from 'vue/compiler-sfc';
 
 const componentStyles = (file: string, id: string) => {
-  const source = readFileSync(resolve('components/common', file), 'utf8');
+  const source = readFileSync(resolve('app/components/common', file), 'utf8');
   return parse(source)
     .descriptor.styles.map(
       (style) => compileStyle({ source: style.content, filename: file, id, scoped: true }).code,

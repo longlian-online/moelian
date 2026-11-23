@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { UploadBatchCreateReq } from '~/shared/dto/admin/upload';
+import { UploadBatchCreateReq } from '#shared/dto/admin/upload';
 
 const manga = () => ({
   requestId: 'request-1',

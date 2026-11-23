@@ -1,8 +1,8 @@
 import type { EventHandler, EventHandlerRequest, H3Event } from 'h3';
 import { ZodError } from 'zod';
 
-import logger from '~/server/lib/winston';
-import { ErrorMap } from '~~/shared/errors';
+import logger from '#server/lib/winston';
+import { ErrorMap } from '#shared/errors';
 
 import { beginRequestLog, requestLogFields } from '../lib/log-fields';
 import { recordRequestException } from '../lib/request-telemetry';

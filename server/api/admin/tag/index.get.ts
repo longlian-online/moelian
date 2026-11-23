@@ -1,10 +1,10 @@
 import { map, pick } from 'radash';
 
+import { ResourceType } from '#server/lib/prisma';
+import { getResourceURLByID } from '#server/service/resource';
+import { listForAdmin } from '#server/service/tag';
 import type { PageResponse } from '#shared/dto';
 import { TagAdminListReq } from '#shared/dto/admin/tag';
-import { ResourceType } from '~/server/lib/prisma';
-import { getResourceURLByID } from '~/server/service/resource';
-import { listForAdmin } from '~/server/service/tag';
 
 export default defineWrappedResponseHandler(async (event): Promise<PageResponse<unknown>> => {
   const query = getQuery(event);

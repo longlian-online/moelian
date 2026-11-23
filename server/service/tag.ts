@@ -1,13 +1,13 @@
-import type { TagWorksBinding } from '#shared/dto/admin/tag';
-import * as dao from '~/server/repository/tag';
-import * as workDao from '~/server/repository/work';
+import * as dao from '#server/repository/tag';
+import * as workDao from '#server/repository/work';
 import {
   PARAMS_ERROR,
   TAG_HAS_WORK,
   TAG_NOT_EXISTS,
   TAG_REPEAT,
-} from '~/server/types/business_exception';
-import { useDB } from '~/server/utils/db';
+} from '#server/types/business_exception';
+import { useDB } from '#server/utils/db';
+import type { TagWorksBinding } from '#shared/dto/admin/tag';
 import type { Tag } from '~~/generated/prisma/client';
 
 export type ListForAdminInput = dao.ListForAdminInput;

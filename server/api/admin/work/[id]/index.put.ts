@@ -1,6 +1,6 @@
-import { updateByID } from '~/server/service/work';
-import { PARAMS_ERROR } from '~/server/types/business_exception';
-import { WorkPutReq } from '~/shared/dto/admin/work';
+import { updateByID } from '#server/service/work';
+import { PARAMS_ERROR } from '#server/types/business_exception';
+import { WorkPutReq } from '#shared/dto/admin/work';
 
 export default defineWrappedResponseHandler(async (event) => {
   const data = WorkPutReq.parse(await readBody(event));

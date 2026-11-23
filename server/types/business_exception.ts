@@ -1,5 +1,5 @@
-import type { BusinessErrorDefinition, KeyOfErrorMap } from '~~/shared/errors';
-import { ErrorMap } from '~~/shared/errors';
+import type { BusinessErrorDefinition, KeyOfErrorMap } from '#shared/errors';
+import { ErrorMap } from '#shared/errors';
 
 /**
  * 业务异常类

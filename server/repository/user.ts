@@ -1,6 +1,6 @@
-import type { Prisma, User } from '~/server/lib/prisma';
-import { prisma } from '~/server/lib/prisma';
-import type { PageRequestSchema } from '~/shared/dto';
+import type { Prisma, User } from '#server/lib/prisma';
+import { prisma } from '#server/lib/prisma';
+import type { PageRequestSchema } from '#shared/dto';
 
 export const findUserByID = async (id: User['id']) =>
   prisma.user.findFirst({

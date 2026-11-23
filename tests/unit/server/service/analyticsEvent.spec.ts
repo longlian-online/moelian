@@ -1,15 +1,15 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
-import { AnalyticsEventRequest, WorkEventRequest } from '#shared/dto/web/analyticsEvent';
 import {
   findEnabledChapter,
   findEnabledWorkId,
   insertAnalyticsEvent,
-} from '~/server/repository/analyticsEvent';
-import { recordAnalyticsEvent } from '~/server/service/analyticsEvent';
-import { DATA_NOT_EXISTS } from '~/server/types/business_exception';
+} from '#server/repository/analyticsEvent';
+import { recordAnalyticsEvent } from '#server/service/analyticsEvent';
+import { DATA_NOT_EXISTS } from '#server/types/business_exception';
+import { AnalyticsEventRequest, WorkEventRequest } from '#shared/dto/web/analyticsEvent';
 
-vi.mock('~/server/repository/analyticsEvent', () => ({
+vi.mock('#server/repository/analyticsEvent', () => ({
   insertAnalyticsEvent: vi.fn<typeof insertAnalyticsEvent>(),
   findEnabledWorkId: vi.fn<typeof findEnabledWorkId>(),
   findEnabledChapter: vi.fn<typeof findEnabledChapter>(),

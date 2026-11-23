@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { effectScope, ref } from 'vue';
 
+import type { WorkListRes } from '#shared/dto/web/work';
+import type { WorkLoadEvent } from '#shared/types/work-pagination';
 import { useWorkPagination } from '~/composables/useWorkPagination';
-import type { WorkListRes } from '~/shared/dto/web/work';
-import type { WorkLoadEvent } from '~/shared/types/work-pagination';
 
 const item = (id: number): WorkListRes['list'][number] => ({
   id,

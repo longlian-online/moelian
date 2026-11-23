@@ -71,14 +71,14 @@ export const VUE_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
-    files: ['components/**/*.vue'],
+    files: ['app/components/**/*.vue'],
     rules: {
       // 组件文件统一使用 PascalCase
       'unicorn/filename-case': ['error', { case: 'pascalCase' }],
     },
   },
   {
-    files: ['layouts/**/*.vue', 'pages/**/*.vue'],
+    files: ['app/layouts/**/*.vue', 'app/pages/**/*.vue'],
     rules: {
       // 路由页面与布局文件统一使用 kebab-case；动态路由参数段 [param].vue / [...slug].vue 允许 camelCase（对应 route.params）
       'unicorn/filename-case': [

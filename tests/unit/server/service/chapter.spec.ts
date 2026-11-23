@@ -1,32 +1,32 @@
 import { uuidv7 } from 'uuidv7';
 import { describe, expect, test, vi } from 'vitest';
 
-import { ContentType, ResourceType } from '~/server/lib/prisma';
-import * as dao from '~/server/repository/chapter';
-import * as resourceRepo from '~/server/repository/resource';
+import { ContentType, ResourceType } from '#server/lib/prisma';
+import * as dao from '#server/repository/chapter';
+import * as resourceRepo from '#server/repository/resource';
 import {
   create,
   deleteById,
   getContentByID,
   updateByID,
   updateStatus,
-} from '~/server/service/chapter';
-import { getDirAllObjectURLs } from '~/server/service/cos';
-import { getResourceURLByID } from '~/server/service/resource';
+} from '#server/service/chapter';
+import { getDirAllObjectURLs } from '#server/service/cos';
+import { getResourceURLByID } from '#server/service/resource';
 import {
   CHAPTER_UPLOADING,
   DATA_NOT_EXISTS,
   RESOURCE_NOT_READY,
   TITLE_REPEAT,
-} from '~/server/types/business_exception';
-import { RepositoryConflict } from '~/server/types/repository_error';
+} from '#server/types/business_exception';
+import { RepositoryConflict } from '#server/types/repository_error';
 import type { Chapter, Resource } from '~~/generated/prisma/client';
 import { Status } from '~~/generated/prisma/client';
 
-vi.mock('~/server/repository/chapter');
-vi.mock('~/server/repository/resource');
-vi.mock('~/server/service/cos');
-vi.mock('~/server/service/resource');
+vi.mock('#server/repository/chapter');
+vi.mock('#server/repository/resource');
+vi.mock('#server/service/cos');
+vi.mock('#server/service/resource');
 vi.mock('uuidv7');
 
 describe('章节服务', () => {

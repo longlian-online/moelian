@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { TagSyncWorksReq } from '~/shared/dto/admin/tag';
+import { TagSyncWorksReq } from '#shared/dto/admin/tag';
 
 describe('同步标签关联的入参校验', () => {
   it('接受字符串形式的作品 ID 和布尔绑定状态', () => {

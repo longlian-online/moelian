@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import type { WorkerRequest, WorkerResponse } from '~/shared/types/upload-worker';
+import type { WorkerRequest, WorkerResponse } from '#shared/types/upload-worker';
 
 vi.mock('mammoth', () => ({ default: {} }));
 
