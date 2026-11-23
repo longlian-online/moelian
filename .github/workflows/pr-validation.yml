@@ -32,17 +32,26 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Format check
+        run: pnpm run fmt:check
+
+      - name: Spell check
+        run: pnpm run spell
+
       - name: Generate Prisma Client
         run: pnpm exec prisma generate
 
       - name: Prepare Nuxt
-        run: pnpm nuxi prepare
+        run: pnpm exec nuxi prepare
 
-      - name: Static check
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Typecheck
         run: pnpm run typecheck
 
       - name: Run tests
         run: pnpm test
 
       - name: Build
-        run: pnpm build
+        run: pnpm exec nuxt build
