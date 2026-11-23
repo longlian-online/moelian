@@ -16,6 +16,7 @@ mmdd
 moelian
 myqcloud
 nitropack
+nodenv
 nuxi
 nuxt
 nuxtrc

@@ -1,0 +1,183 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "ignorePresets": ["group:monorepos", ":semanticPrefixFixDepsChoreOthers"],
+  "timezone": "Asia/Shanghai",
+  "schedule": ["before 6am on Monday"],
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 2,
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "依赖",
+  "commitMessageAction": "更新",
+  "commitMessageTopic": "{{depName}}",
+  "commitMessageExtra": "",
+  "replacement": {
+    "commitMessageAction": "替换",
+    "commitMessageExtra": ""
+  },
+  "rollback": {
+    "semanticCommitType": "chore",
+    "commitMessageAction": "回退",
+    "commitMessageExtra": ""
+  },
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "schedule": ["at any time"],
+    "minimumReleaseAge": "0 days",
+    "commitMessageAction": "安全更新",
+    "commitMessageSuffix": ""
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "同步追踪 Dockerfile 中全局安装的 pnpm 版本，与 package.json#packageManager 保持一致",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/"],
+      "matchStrings": ["npm install -g pnpm@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "pnpm",
+      "depTypeTemplate": "packageManager",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "同步追踪 OpenCodeReview 工作流中的 ocr_version，与 action 版本标签保持一致",
+      "managerFilePatterns": ["/(^|/)\\.github/workflows/code-review\\.yml$/"],
+      "matchStrings": ["ocr_version:\\s*'(?<currentValue>\\d+\\.\\d+\\.\\d+)'"],
+      "depNameTemplate": "alibaba/open-code-review",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "统一覆盖数据源与管理器默认英文模板，保证单包更新标题符合中文 50 字符提交规范",
+      "matchPackageNames": ["*"],
+      "commitMessageTopic": "{{depName}}",
+      "commitMessageExtra": ""
+    },
+    {
+      "description": "框架核心（Nuxt / Vue / Router / Pinia / 认证）minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.framework"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "框架核心依赖",
+      "groupSlug": "framework"
+    },
+    {
+      "description": "界面与图表组件（Vuetify / ECharts 等）minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.ui"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "界面组件依赖",
+      "groupSlug": "ui"
+    },
+    {
+      "description": "vuetify-nuxt-module 当前处于 1.0 RC，允许平滑跟进 1.0 RC 并过渡至 1.x 稳定版",
+      "matchPackageNames": ["vuetify-nuxt-module"],
+      "ignoreUnstable": false,
+      "allowedVersions": "/^1\\.0\\.0-rc\\.\\d+$|^1\\.\\d+\\.\\d+$/"
+    },
+    {
+      "description": "Prisma 生态全包过滤预发布（跳过 8.0.0-rc.*），仅追踪稳定版本",
+      "matchPackageNames": ["prisma", "/^@prisma\\//"],
+      "ignoreUnstable": true
+    },
+    {
+      "description": "Prisma 生态 minor/patch 整组同步更新",
+      "matchPackageNames": ["prisma", "/^@prisma\\//"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Prisma 生态依赖",
+      "groupSlug": "prisma"
+    },
+    {
+      "description": "Prisma 生态新稳定大版本发布时整组独立提 PR，避免跨版本失配",
+      "matchPackageNames": ["prisma", "/^@prisma\\//"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "Prisma 生态大版本",
+      "groupSlug": "prisma-major"
+    },
+    {
+      "description": "OpenTelemetry 可观测性套件 minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.otel"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "可观测性依赖",
+      "groupSlug": "otel"
+    },
+    {
+      "description": "通用工具库 minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.utils"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "通用工具依赖",
+      "groupSlug": "utils"
+    },
+    {
+      "description": "测试工具链 minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.test"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "测试工具链依赖",
+      "groupSlug": "test"
+    },
+    {
+      "description": "格式化、Lint、拼写与 Git Hooks 工具链 minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.lint"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "规范检查工具链依赖",
+      "groupSlug": "lint"
+    },
+    {
+      "description": "类型检查与类型定义依赖 minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.types"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "类型定义依赖",
+      "groupSlug": "types"
+    },
+    {
+      "description": "TS 6/7 并存护栏：保持 typescript 别名锁定在 TypeScript 6.x 以兼容 vue-tsc",
+      "matchPackageNames": ["@typescript/typescript6"],
+      "allowedVersions": "<7.0.0"
+    },
+    {
+      "description": "TS 6/7 并存护栏：@typescript/native 保持在 TypeScript 7+ 原生线",
+      "matchDepTypes": ["pnpm.catalog.types"],
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": ">=7.0.0"
+    },
+    {
+      "description": "Node.js 运行时（.node-version 与 Dockerfile）仅追踪偶数 LTS 版本并成组更新",
+      "matchManagers": ["nodenv", "dockerfile"],
+      "matchPackageNames": ["node"],
+      "allowedVersions": "/^v?[0-9]*[02468]\\./",
+      "groupName": "Node.js 运行时",
+      "groupSlug": "nodejs"
+    },
+    {
+      "description": "pnpm 版本（package.json#packageManager 与 Dockerfile）成组同步更新",
+      "matchDepTypes": ["packageManager"],
+      "matchPackageNames": ["pnpm"],
+      "groupName": "pnpm 包管理器",
+      "groupSlug": "pnpm"
+    },
+    {
+      "description": "本地开发 compose.yaml PostgreSQL 仅跟随当前 17.x 补丁更新，避免跨大版本破坏本地数据卷",
+      "matchManagers": ["docker-compose"],
+      "matchFileNames": ["compose.yaml"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "OpenCodeReview 工作流 action 标签与 ocr_version 参数保持同组同步更新",
+      "matchPackageNames": ["alibaba/open-code-review"],
+      "groupName": "OpenCodeReview 工作流",
+      "groupSlug": "open-code-review"
+    },
+    {
+      "description": "其余 GitHub Actions minor/patch 分组更新，major 独立评审",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["!alibaba/open-code-review"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "GitHub Actions",
+      "groupSlug": "github-actions"
+    }
+  ]
+}
