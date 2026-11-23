@@ -43,7 +43,7 @@
 | 数据库         | PostgreSQL、Prisma 7（`@prisma/adapter-pg`）                                   |
 | 文件存储       | 腾讯云 COS                                                                     |
 | 日志与可观测性 | Winston、OpenTelemetry v3                                                      |
-| 规范与测试     | Oxfmt、Oxlint（Type-Aware + Vize）、CSpell、Vitest 5                           |
+| 规范与测试     | Oxfmt、Oxlint（Type-Aware + Vize）、CSpell、Knip、Vitest 5                     |
 | 构建与交付     | pnpm 12、Docker、GitHub Actions、Lefthook、Renovate（`.github/renovate.json`） |
 
 ## 本地开发
@@ -67,21 +67,22 @@ pnpm dev
 
 `pnpm dev` 会先生成 Prisma Client，随后直接启动 Nuxt 开发服务；手机局域网联调可使用 `pnpm dev --host 0.0.0.0`。停止本地数据库容器使用 `pnpm run db:down`（保留命名数据卷，不清理本地数据）。
 
-| 命令                                  | 用途                                                         |
-| ------------------------------------- | ------------------------------------------------------------ |
-| `pnpm dev`                            | 生成 Prisma Client 并启动开发服务                            |
-| `pnpm run check`                      | 全量静态门禁（`fmt:check` + `spell` + `lint` + `typecheck`） |
-| `pnpm run fmt` / `pnpm run fmt:check` | Oxfmt 格式化 / 格式校验                                      |
-| `pnpm run lint`                       | Oxlint + Vize 静态检查（含 Type-Aware 与跨端边界）           |
-| `pnpm run spell`                      | CSpell 全仓拼写检查                                          |
-| `pnpm run typecheck`                  | TS 6 `vue-tsc` 与 TS 7 原生 `tsc` 双重类型检查               |
-| `pnpm test`                           | 执行测试                                                     |
-| `pnpm exec vitest run <测试文件>`     | 执行指定测试                                                 |
-| `pnpm build`                          | 生成 Prisma Client 并执行生产构建                            |
-| `pnpm preview`                        | 预览生产构建                                                 |
-| `pnpm run db:up` / `pnpm run db:down` | 启动 / 停止本地开发 PostgreSQL 容器                          |
-| `pnpm run db:migrate`                 | 执行本地开发数据库迁移（`prisma migrate dev`）               |
-| `pnpm run db:generate`                | 单独生成 Prisma Client                                       |
+| 命令                                  | 用途                                                                  |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| `pnpm dev`                            | 生成 Prisma Client 并启动开发服务                                     |
+| `pnpm run check`                      | 全量静态门禁（`fmt:check` + `spell` + `lint` + `typecheck` + `knip`） |
+| `pnpm run fmt` / `pnpm run fmt:check` | Oxfmt 格式化 / 格式校验                                               |
+| `pnpm run lint`                       | Oxlint + Vize 静态检查（含 Type-Aware 与跨端边界）                    |
+| `pnpm run spell`                      | CSpell 全仓拼写检查                                                   |
+| `pnpm run typecheck`                  | TS 6 `vue-tsc` 与 TS 7 原生 `tsc` 双重类型检查                        |
+| `pnpm run knip`                       | Knip 死文件、死导出与死依赖检查                                       |
+| `pnpm test`                           | 执行测试                                                              |
+| `pnpm exec vitest run <测试文件>`     | 执行指定测试                                                          |
+| `pnpm build`                          | 生成 Prisma Client 并执行生产构建                                     |
+| `pnpm preview`                        | 预览生产构建                                                          |
+| `pnpm run db:up` / `pnpm run db:down` | 启动 / 停止本地开发 PostgreSQL 容器                                   |
+| `pnpm run db:migrate`                 | 执行本地开发数据库迁移（`prisma migrate dev`）                        |
+| `pnpm run db:generate`                | 单独生成 Prisma Client                                                |
 
 上传批次数据库集成测试只在显式配置独立本机测试库 `UPLOAD_TEST_DATABASE_URL` 时执行，未配置时跳过。`compose.yaml` 首次初始化数据卷时会自动附建空的 `moelian_upload_test` 隔离库（与 `.env.example` 注释示例一致）；首次运行集成测试前需先对测试库执行 `DATABASE_URL="$UPLOAD_TEST_DATABASE_URL" pnpm exec prisma migrate deploy`。该测试会清空测试库数据，请先阅读 `tests/integration/upload-batches.spec.ts` 中的限制，切勿指向开发库。
 
@@ -108,7 +109,7 @@ node .output/server/index.mjs
 
 > moelian，专注百合漫画与小说阅读，陪你在一页页故事里研究一辈子女女关系。
 
-- **默认元信息**：`utils/siteMeta.ts` 统一名称和简介，`app.vue` 输出默认描述、Open Graph、Twitter Card 和 `WebSite` 结构化数据。漫画、小说首页复用同一简介。
+- **默认元信息**：`app/utils/siteMeta.ts` 统一名称和简介，`app/app.vue` 输出默认描述、Open Graph、Twitter Card 和 `WebSite` 结构化数据。漫画、小说首页复用同一简介。
 - **页面元信息**：作品详情和章节页提供对应的标题与简介；这些页面保留自己的内容描述。
 - **规范地址**：页面 canonical 地址由 `NUXT_PUBLIC_SITE_URL` 与当前路径生成，不带查询参数。
 - **站点地图**：`/sitemap.xml` 包含漫画、小说、分类入口，以及已发布且未删除的作品和未删除的标签分类页；当前不包含章节阅读页。
@@ -120,22 +121,26 @@ node .output/server/index.mjs
 ## 目录结构
 
 ```text
-components/       阅读器、书架、作品详情等组件
-pages/            漫画、小说、分类及后台路由
-composables/      阅读进度、上传、交互等组合式逻辑
-stores/           Pinia 状态
-layouts/          页面布局
-server/
+app/              Nuxt 4 前端源码（~ / @ 指向此处）
+  components/     阅读器、书架、作品详情等组件
+  pages/          漫画、小说、分类及后台路由
+  composables/    阅读进度、上传、交互等组合式逻辑
+  stores/         Pinia 状态
+  layouts/        页面布局
+  middleware/     路由中间件
+  plugins/        Nuxt 插件
+  utils/          通用辅助逻辑
+  workers/        浏览器端 Web Worker
+server/           服务端代码（#server）
   api/            请求入口与校验
   service/        业务规则与流程
   repository/     数据查询与持久化
   routes/         robots.txt、sitemap.xml 等站点路由
-shared/           前后端共享 DTO、校验与类型
+shared/           前后端共享 DTO、校验与类型（#shared）
 prisma/           数据模型与迁移
 observability/    OpenTelemetry 遥测预加载与初始化
 lint/             Oxlint 分域规则配置
 public/           Logo、图标、manifest 等静态资源
-utils/            通用辅助逻辑
 tests/            单元测试、集成测试与生产冒烟脚本
 ```
 

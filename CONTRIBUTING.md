@@ -21,7 +21,7 @@ pnpm run check
 pnpm test
 ```
 
-`pnpm run check` 会依次执行 `fmt:check`（Oxfmt）、`spell`（CSpell）、`lint`（Oxlint + Vize）和 `typecheck`（TS 6 `vue-tsc` + TS 7 原生 `tsc`）。格式调整可使用 `pnpm run fmt`；Lint 告警请手动修复，避免盲跑 `oxlint --fix`。
+`pnpm run check` 会依次执行 `fmt:check`（Oxfmt）、`spell`（CSpell）、`lint`（Oxlint + Vize）、`typecheck`（TS 6 `vue-tsc` + TS 7 原生 `tsc`）和 `knip`（Knip 死代码与依赖检查）。格式调整可使用 `pnpm run fmt`；Lint 告警请手动修复，避免盲跑 `oxlint --fix`。
 
 涉及构建、配置、依赖或服务端运行时的改动，还应运行：
 

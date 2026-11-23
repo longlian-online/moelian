@@ -6,12 +6,12 @@
 
 Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 4 的漫画与小说阅读站。服务端使用 Nitro/H3、PostgreSQL、Prisma 7、腾讯云 COS、Winston 和 OpenTelemetry v3。
 
-运行时版本以 `.node-version`（Node `26.13.1`）和 `package.json`（`engines` / `packageManager`，pnpm `12.21.0`）为准。依赖版本集中在 `pnpm-workspace.yaml` 的语义 `catalogs` 中管理。本地开发用 `pnpm install`（自动激活 Lefthook 钩子）和 `pnpm dev`（先生成 Prisma Client 再启动开发服务）；需要本地 PostgreSQL 时可用 `pnpm run db:up` / `db:down` / `db:migrate`（`compose.yaml` 仅限本地开发）。沿用仓库根目录的 Nuxt 布局，目录迁移需单独授权。
+运行时版本以 `.node-version`（Node `26.13.1`）和 `package.json`（`engines` / `packageManager`，pnpm `12.21.0`）为准，并通过 `pnpm-workspace.yaml` 的 `engineStrict: true` 强制校验；依赖版本集中在 `pnpm-workspace.yaml` 的语义 `catalogs` 中管理。本地开发用 `pnpm install`（自动激活 Lefthook 钩子）和 `pnpm dev`（先生成 Prisma Client 再启动开发服务）；需要本地 PostgreSQL 时可用 `pnpm run db:up` / `db:down` / `db:migrate`（`compose.yaml` 仅限本地开发）。项目采用 Nuxt 4 标准 `app/` 前端目录结构（`~` / `@` 指向 `app/`，`~~` / `@@` 指向仓库根目录）。
 
 ## 交付前验证
 
-- 改动代码或配置后，运行 `pnpm run check`（依次执行 `fmt:check`、`spell`、`lint`、`typecheck`）和相关测试。缺少生成产物时先运行 `pnpm run db:generate` 与 `pnpm exec nuxi prepare`。
-- `fmt` / `fmt:check` 由 Oxfmt 接管（2 空格、`printWidth: 100`、LF）；`lint` 运行 `oxlint-vize --deny-warnings`（含 Type-Aware、Vize Vue 模板、跨端边界与文件命名规则），禁止盲跑 `oxlint --fix`；`typecheck` 依次执行 TS 6（`vue-tsc -b`）与 TS 7 原生 `tsc -b`（覆盖 `server` / `shared` / `node`）。
+- 改动代码或配置后，运行 `pnpm run check`（依次执行 `fmt:check`、`spell`、`lint`、`typecheck`、`knip`）和相关测试。缺少生成产物时先运行 `pnpm run db:generate` 与 `pnpm exec nuxi prepare`。
+- `fmt` / `fmt:check` 由 Oxfmt 接管（2 空格、`printWidth: 100`、LF）；`lint` 运行 `oxlint-vize --deny-warnings`（含 Type-Aware、Vize Vue 模板、跨端边界与文件命名规则），禁止盲跑 `oxlint --fix`；`typecheck` 依次执行 TS 6（`vue-tsc -b`，覆盖全部 4 个 Project References）与 TS 7 原生 `tsc -b`（覆盖 `server` / `shared` / `node` 及服务端、共享、集成与冒烟测试）；`knip`（`knip.config.mts`）拦截死文件、死导出与死依赖。
 - 使用 `pnpm exec vitest run <测试文件>` 跑相关测试，按风险补跑全量 `pnpm test`。涉及构建、配置、依赖或服务端运行时，运行 `pnpm build`。
 - 修复缺陷时优先添加能复现问题的回归测试；新增 service、repository 分支、DTO 校验或复杂 composable 时添加对应单元测试。
 - service 测试应 mock repository 或外部基础设施，覆盖成功路径和业务异常；纯数据访问行为则在适合的集成环境中验证，不用脆弱的实现细节断言代替行为验证。
@@ -20,19 +20,19 @@ Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 4 的漫画与小说�
 ## 界面与交互
 
 - 保存成功、操作失败等即时反馈统一用 `$tip(message, options)`，避免用浏览器 `alert()`、Vuetify `v-alert` 或自定义 toast 重复实现。
-- 删除等需要二次确认的操作使用 `useConfirm()`，实现见 `composables/useConfirm.ts`。
+- 删除等需要二次确认的操作使用 `useConfirm()`，实现见 `app/composables/useConfirm.ts`。
 - 省略重复的副标题和说明横幅。单个指标的口径放在指标旁，完整说明放在文档里。
 - `/admin` 复用已有表格、筛选和表单，保持操作与状态清晰。其余页面沿用站点主题和 Vuetify 组件，验证桌面与移动端的布局和主要操作。
 - 页面改动检查加载、空数据、异常、刷新和站内导航。阅读器按影响范围检查 RTL、单双页、条漫、小说滚动、缩放、键盘与触屏交互和进度恢复。涉及 SSR 时检查控制台水合警告。
 
 ## 前端入口
 
-- `pages/` 是文件路由入口，负责参数校验、页面元信息、数据组装和布局。复用组件放 `components/`，组合逻辑放 `composables/`，跨页状态用 `stores/` 中的 Pinia store 或 `useState`。局部状态留在组件或 composable，避免跨 SSR 请求共享可变状态。
-- 漫画阅读器从 `pages/manga/chapter/[id].vue` 和 `components/manga/` 查起。小说阅读器从 `pages/novel/chapter/[id].vue` 和 `components/novel/` 查起。
-- `layouts/`、`middleware/`、`plugins/`、`utils/` 分别放布局、路由中间件、Nuxt 插件和通用辅助函数。
+- 前端应用源码统一位于 `app/`（Nuxt 4 默认 `srcDir`）。`app/pages/` 是文件路由入口，负责参数校验、页面元信息、数据组装和布局；复用组件放 `app/components/`，组合逻辑放 `app/composables/`，跨页状态用 `app/stores/` 中的 Pinia store 或 `useState`。局部状态留在组件或 composable，避免跨 SSR 请求共享可变状态。
+- 漫画阅读器从 `app/pages/manga/chapter/[id].vue` 和 `app/components/manga/` 查起。小说阅读器从 `app/pages/novel/chapter/[id].vue` 和 `app/components/novel/` 查起。
+- `app/layouts/`、`app/middleware/`、`app/plugins/`、`app/utils/`、`app/workers/` 分别放布局、路由中间件、Nuxt 插件、通用辅助函数与 Web Worker。
 - `nuxt.config.mts` 设置 `components.pathPrefix: false`，新增组件名须全仓库唯一。`/admin/**` 与 `/login` 当前使用客户端渲染，修改 `routeRules` 前检查鉴权、SEO 和水合影响。
 - 新组件使用 Vue Composition API 和 `<script setup lang="ts">`，单文件组件顶层块顺序统一为 `<script>` → `<template>` → `<style>`；遵循相邻文件已有风格。
-- Nuxt/Vue 自动导入可直接使用；普通第三方模块、类型、仓库内显式分层依赖仍应清楚导入。不要为了“统一”而批量改写无关 import。
+- Nuxt/Vue 自动导入可直接使用；普通第三方模块、类型、仓库内显式分层依赖仍应清楚导入。模块别名统一约定：前端内部用 `~/*`，跨端共享模块用 `#shared/*`，服务端模块用 `#server/*`，生成产物或根路径用 `~~/*`。不要为了“统一”而批量改写无关 import。
 - 页面首屏或 SSR 数据使用 `useFetch` / `useAsyncData`，避免在 setup 顶层用 `$fetch` 造成服务端与客户端重复请求。用户操作触发的一次性请求可使用 `$fetch`。
 - SSR 渲染必须具有确定性。浏览器专属 API（如 `window`、`document`、`localStorage`、Canvas）应放在 `onMounted`、`.client` 文件、`import.meta.client` 分支或 `<ClientOnly>` 中，并为服务端渲染保留稳定占位。
 - 路由跳转使用 `<NuxtLink>` 或 `navigateTo`；动态路由参数要先校验和转换，不能直接假设其类型或内容合法。
@@ -50,7 +50,7 @@ Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 4 的漫画与小说�
 - 项目通过 Nuxt 4 Project References 全面开启 `strict: true`（含 `noUncheckedIndexedAccess`）。禁止新增 `any` 和无依据的 `as`，显式处理 `null`、`undefined` 和 `unknown`。
 - 服务端不得导入页面、组件、客户端 composable 或其他仅浏览器可用代码；客户端不得导入 `server/` 实现或 `generated/prisma/client`；`shared/` 不得导入客户端模块、`server/` 实现或 `generated/prisma/client`（均由 `lint/boundaries.mts` 强制拦截）。
 - 密钥只放在私有 `runtimeConfig`/环境变量中（会话密钥使用 `NUXT_APP_SECRET`）。只有可公开值才能放在 `runtimeConfig.public`；日志、错误信息和测试快照不得泄露 token、密码、COS 密钥或用户敏感数据。
-- Vitest 单元测试放 `tests/unit/`，按业务边界组织。
+- Vitest 单元测试按端侧边界放在 `tests/unit/{client,server,shared}/`（分别纳入 `nuxt.config.mts` 中对应的 `app` / `server` / `shared` tsconfig 类型检查）。
 
 ## 数据库与改动边界
 
