@@ -1,5 +1,4 @@
 autoincrement
-axios
 bilibili
 datname
 deepseek

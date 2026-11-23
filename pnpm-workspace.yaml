@@ -53,7 +53,6 @@ catalogs:
     '@opentelemetry/winston-transport': 0.35.0
 
   utils:
-    axios: ^1.21.1
     bcrypt: ^6.0.0
     cos-nodejs-sdk-v5: ^3.0.0
     dayjs: ^1.11.23

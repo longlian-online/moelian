@@ -46,7 +46,6 @@
     "@prisma/adapter-pg": "catalog:prisma",
     "@prisma/client": "catalog:prisma",
     "@prisma/instrumentation": "catalog:prisma",
-    "axios": "catalog:utils",
     "bcrypt": "catalog:utils",
     "cos-nodejs-sdk-v5": "catalog:utils",
     "dayjs": "catalog:utils",

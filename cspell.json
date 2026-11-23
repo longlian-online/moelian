@@ -4,6 +4,7 @@
   "useGitignore": true,
   "ignoreRandomStrings": true,
   "ignorePaths": [
+    ".git/**",
     "node_modules/**",
     ".nuxt/**",
     ".output/**",

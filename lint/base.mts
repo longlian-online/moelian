@@ -6,7 +6,7 @@ import { toErrorRules } from './utils.mts';
 
 const E18E_RULES: DummyRuleMap = {
   ...toErrorRules(e18e.configs.recommended.rules),
-  // bcrypt / axios 等业务依赖替换属于后续阶段，不在 MOE-38 范围
+  // bcrypt 等业务依赖替换不在当前规范门禁范围
   'e18e/ban-dependencies': 'off',
 };
 
