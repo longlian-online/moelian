@@ -24,3 +24,6 @@ lint
 .cspell
 cspell.json
 .cspellcache
+.githooks
+lefthook.yml
+script
