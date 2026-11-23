@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2025-05-15',
@@ -73,6 +75,12 @@ export default defineNuxtConfig({
   imports: {},
   alias: {},
   nitro: {
+    externals: {
+      // observability/ 位于 serverDir（server/）之外；nitro-dev 开启 externals.trace: false 时，
+      // node-externals 会将 .mjs 标记为外部模块并被 node-resolve 退化为相对路径 external，
+      // 导致 .nuxt/dev/index.mjs 产出错误的九级相对路径（指向 /observability/telemetry.mjs）。
+      inline: [fileURLToPath(new URL('./observability/', import.meta.url))],
+    },
     experimental: {
       asyncContext: true,
       tasks: true,
