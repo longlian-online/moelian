@@ -1,11 +1,13 @@
 autoincrement
 axios
 bilibili
+datname
 deepseek
 echarts
 esbuild
 eventloop
 flushables
+isready
 kaiti
 lefthook
 longlian
