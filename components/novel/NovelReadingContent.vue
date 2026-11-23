@@ -8,6 +8,12 @@ defineProps<{
 	mobile?: boolean;
 }>();
 defineEmits<{ retry: []; share: [quote: string] }>();
+
+// 字号在这里统一注入，桌面端与移动端共用。
+const { current: fontSize } = useReaderFontSize();
+const contentStyle = computed(() => ({
+	'--novel-font-size': `${fontSize.value}px`,
+}));
 </script>
 <template>
 	<NovelSelectionShare @share="$emit('share', $event)">
@@ -17,6 +23,7 @@ defineEmits<{ retry: []; share: [quote: string] }>();
 				'content-box--loading': loading,
 				'novel-content--mobile': mobile,
 			}"
+			:style="contentStyle"
 			:aria-busy="loading"
 		>
 			<NetworkErrorState
@@ -117,6 +124,10 @@ defineEmits<{ retry: []; share: [quote: string] }>();
 <style scoped>
 .content-box p {
 	text-indent: 2em;
+}
+
+.content-box .my-content {
+	font-size: var(--novel-font-size, 1rem);
 }
 
 .content-box :deep(.v-img__img) {

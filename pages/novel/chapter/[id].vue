@@ -146,6 +146,7 @@ const quoteShareCardRef = ref<InstanceType<
 	typeof import('~/components/novel/NovelQuoteShareCard.vue').default
 > | null>(null);
 const { getProgress, saveNovelProgress } = useReadingProgress();
+const { current: fontSize } = useReaderFontSize();
 const savedProgress = getProgress('novel', chapterId.value);
 const initialNovelPosition =
 	savedProgress?.position.kind === 'novel' ? savedProgress.position : null;
@@ -471,6 +472,36 @@ const handleNovelScroll = () => {
 	}, 400);
 };
 
+// 把读者滚动到指定的阅读位置。
+const scrollToNovelPosition = (
+	position: { anchorIndex: number; offsetRatio: number; percentage: number },
+	allowTopJump: boolean,
+) => {
+	const scrollTarget = getMobileScroll() ?? window;
+	const anchor = document.querySelector<HTMLElement>(
+		`[data-reading-block="${position.anchorIndex}"]`,
+	);
+	if (anchor) {
+		const top =
+			getScrollY() +
+			anchor.getBoundingClientRect().top +
+			anchor.offsetHeight * position.offsetRatio -
+			getNovelTopInset();
+		scrollTarget.scrollTo({
+			top:
+				allowTopJump && position.anchorIndex === 0 && position.offsetRatio === 0
+					? 0
+					: Math.max(0, top),
+			behavior: 'auto',
+		});
+	} else {
+		scrollTarget.scrollTo({
+			top: getMaxScroll() * position.percentage,
+			behavior: 'auto',
+		});
+	}
+};
+
 const restoreNovelProgress = () => {
 	if (!initialNovelPosition || loadedContent.value.length === 0) {
 		isRestoringProgress.value = false;
@@ -478,36 +509,26 @@ const restoreNovelProgress = () => {
 	}
 
 	isRestoringProgress.value = true;
-	const scrollTarget = getMobileScroll() ?? window;
-	const anchor = document.querySelector<HTMLElement>(
-		`[data-reading-block="${initialNovelPosition.anchorIndex}"]`,
-	);
-	if (anchor) {
-		const top =
-			getScrollY() +
-			anchor.getBoundingClientRect().top +
-			anchor.offsetHeight * initialNovelPosition.offsetRatio -
-			getNovelTopInset();
-		scrollTarget.scrollTo({
-			top:
-				initialNovelPosition.anchorIndex === 0 &&
-				initialNovelPosition.offsetRatio === 0
-					? 0
-					: Math.max(0, top),
-			behavior: 'auto',
-		});
-	} else {
-		const maxScroll = getMaxScroll();
-		scrollTarget.scrollTo({
-			top: maxScroll * initialNovelPosition.percentage,
-			behavior: 'auto',
-		});
-	}
+	scrollToNovelPosition(initialNovelPosition, true);
 
 	requestAnimationFrame(() => {
 		isRestoringProgress.value = false;
 	});
 };
+
+// 字号变化后重新对齐阅读位置。
+watch(fontSize, async () => {
+	if (!loadedContent.value.length || isLoading.value || loadFailed.value) return;
+	isRestoringProgress.value = true;
+	measureNovelPosition();
+	const captured = { ...pendingNovelPosition };
+	await nextTick();
+	requestAnimationFrame(() => {
+		scrollToNovelPosition(captured, false);
+		persistNovelProgress();
+		isRestoringProgress.value = false;
+	});
+});
 
 let restoreTimer: ReturnType<typeof setTimeout> | undefined;
 watch(

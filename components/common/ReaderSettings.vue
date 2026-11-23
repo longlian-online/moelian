@@ -62,6 +62,8 @@
 
 						<template v-else-if="tab === 'novel'">
 							<ThemeSetting embedded />
+							<v-divider class="my-4" />
+							<NovelFontSizeSetting />
 						</template>
 						<template v-else>
 							<v-card flat>
@@ -107,7 +109,7 @@ watch(tab, (next, previous) => {
 
 <style scoped>
 :global(.v-dialog > .v-overlay__content.reader-settings-dialog) {
-	height: 400px;
+	height: min(80vh, 560px);
 }
 @media (max-width: 599px) {
 	:global(.v-dialog > .v-overlay__content.reader-settings-dialog) {
