@@ -22,7 +22,14 @@ export const listForAdmin = async (params: ListForAdminInput) => {
 export const create = async (data: CreateTagInput) => {
 	const existTag = await dao.getByContent(data.content);
 	if (existTag) throw new TAG_REPEAT();
-	return await dao.create(data);
+	try {
+		return await dao.create(data);
+	} catch (error) {
+		if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+			throw new TAG_REPEAT();
+		}
+		throw error;
+	}
 };
 
 export const updateById = async (id: Tag['id'], data: UpdateTagInput) => {

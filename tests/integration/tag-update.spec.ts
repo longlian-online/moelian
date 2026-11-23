@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, test, vi } from 'vitest';
-import { updateById } from '~/server/service/tag';
+import { create, deleteById, updateById } from '~/server/service/tag';
 import { useDB } from '~/server/utils/db';
 import { ErrorMap } from '~/shared/errors';
 
@@ -61,12 +61,27 @@ describe.skipIf(!testDatabaseUrl)('后台标签更新 PostgreSQL 事务', () => 
 			.resolves.toMatchObject({ content: tag.content, cover_id: cover.id });
 	});
 
-	test('与软删除标签重名时也返回重名错误', async () => {
+	test('允许改名为已软删除标签的名称', async () => {
 		const tag = await createTag();
 		const deleted = await db.tag.create({
 			data: { content: randomUUID(), deleted_at: new Date() },
 		});
 		await expect(updateById(tag.id, { content: deleted.content, cover_id: undefined }))
-			.rejects.toMatchObject({ code: ErrorMap.TAG_REPEAT.code });
+			.resolves.toMatchObject({ content: deleted.content });
+	});
+
+	test('删除标签后可以重新创建同名标签并保留旧记录', async () => {
+		const oldCover = await createCover();
+		const tag = await createTag(oldCover.id);
+		await deleteById(tag.id);
+		const newCover = await createCover();
+		await create({ content: tag.content, cover_id: newCover.id });
+		const active = await db.tag.findFirstOrThrow({
+			where: { content: tag.content, deleted_at: null },
+		});
+		expect(active.id).not.toBe(tag.id);
+		expect(active.cover_id).toBe(newCover.id);
+		const deleted = await db.tag.findUniqueOrThrow({ where: { id: tag.id } });
+		expect(deleted.deleted_at).toBeInstanceOf(Date);
 	});
 });

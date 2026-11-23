@@ -92,7 +92,7 @@ model WorkType {
 
 model Tag {
   id         Int        @id @default(autoincrement())
-  content    String     @unique // 标签名唯一
+  content    String
   cover_id   Int?
   Cover      Resource?  @relation(fields: [cover_id], references: [id]) // 关联Resource表
   created_at DateTime   @default(now())
