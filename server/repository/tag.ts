@@ -80,12 +80,29 @@ export const update = async (id: Tag['id'], data: UpdateTagInput) => {
 	}
 
 	return db.$transaction(async (tx) => {
+		// 串行处理同一标签的封面替换，避免并发请求遗漏中间产生的旧封面。
+		await tx.$queryRaw`SELECT id FROM "Tag" WHERE id = ${id} FOR UPDATE`;
+		const tag = await tx.tag.findUniqueOrThrow({
+			where: { id, deleted_at: null },
+			select: { cover_id: true },
+		});
 		const cover = await tx.resource.updateMany({
 			where: { id: coverId, type: ResourceType.Cover, cleanup_claimed_at: null },
 			data: { status: Status.Enable },
 		});
 		if (cover.count === 0) return null;
-		return tx.tag.update(updateTag);
+		const updated = await tx.tag.update(updateTag);
+		if (tag.cover_id !== null && tag.cover_id !== coverId) {
+			await tx.resource.updateMany({
+				where: {
+					id: tag.cover_id,
+					tags: { none: { deleted_at: null } },
+					NOT: { Work: { is: { deleted_at: null } } },
+				},
+				data: { status: Status.Disable },
+			});
+		}
+		return updated;
 	});
 };
 
