@@ -12,7 +12,7 @@ description: 当用户要求在 PR 合并到 main 后发布 Moelian、打版本 
 每次执行先重读目标提交中的 `.github/workflows/docker-push-ghcr.yml`、`Dockerfile`、`package.json` 和相关发布说明；以下是当前机制，若配置改变，以核验后的配置为准。
 
 - 工作流 `Docker Build and Push` 在推送 `v*` tag 或手动触发时执行；单纯合并 main 不会触发它。
-- Dockerfile 使用 Node 20.19.5、pnpm 10.33.0，执行 `pnpm build`，运行 `.output/server/index.mjs`。
+- Dockerfile 使用 Node 26.13.1、pnpm 12.21.0，执行 `pnpm run build`，通过 `node --import ./observability/telemetry.mjs .output/server/index.mjs` 启动。
 - 同一镜像推送到 `ghcr.io/longlian-online/moelian` 和 `docker.cnb.cool/longlian.online/moelian`。
 - `vX.Y.Z` 产生镜像标签 `X.Y.Z`、`X.Y`、`latest`（镜像版本不带 v）。发布会更新 latest。
 - CI 依赖 `GITHUB_TOKEN` 和 `CNB_TOKEN`。只检查错误或配置是否存在，不读取、打印或复制密钥。
@@ -31,7 +31,7 @@ description: 当用户要求在 PR 合并到 main 后发布 Moelian、打版本 
 
 ## 验证与发布
 
-- 检查目标 PR 的验证结果，确保对应发布内容的 static-check、测试、构建已通过。不能把功能分支旧 SHA 的结果直接当作不同 main SHA 已验证；确需本地验证时用临时隔离 checkout 并遵守项目 worktree 规范，不影响当前工作区。准备 Nuxt 后运行 `pnpm static-check`、`pnpm test`、`pnpm build`。失败先处理，不带失败结果发布。
+- 检查目标 PR 的验证结果，确保对应发布内容的 `pnpm run check`（格式、拼写、Lint、TS 6/7 类型检查）、测试、构建已通过。不能把功能分支旧 SHA 的结果直接当作不同 main SHA 已验证；确需本地验证时用临时隔离 checkout 并遵守项目 worktree 规范，不影响当前工作区。准备 Prisma 与 Nuxt 后运行 `pnpm run check`、`pnpm test`、`pnpm build`。失败先处理，不带失败结果发布。
 - 推送前在进度消息明确版本、完整目标 SHA、目标 PR 和本次将更新镜像 latest；已有明确“发布”授权且目标无歧义时继续执行。
 - 使用目标 SHA 创建中文说明的 annotated tag，只推送这个 tag。以下变量应替换为核验后的具体值，不能照抄占位符：
 

@@ -4,10 +4,11 @@
 
 ## 开始开发
 
-1. 安装项目要求的 Node.js 和 pnpm 版本。
-2. 安装依赖：`pnpm install`
-3. 复制 `.env.example` 为 `.env`，填写本地 PostgreSQL、会话密钥和腾讯云 COS 配置。
-4. 启动开发服务器：`pnpm dev`
+1. 安装项目要求的 **Node.js 26.13.1**（见 `.node-version`）和 **pnpm 12.21.0**（见 `package.json#packageManager`）。
+2. 安装依赖：`pnpm install`（安装完成后会通过 `prepare` 自动激活 Lefthook Git 钩子）。
+3. 复制 `.env.example` 为 `.env`，填写本地 PostgreSQL、会话密钥 `NUXT_APP_SECRET`（建议 `openssl rand -base64 32`）和腾讯云 COS 配置。
+4. 如需一键启动本地开发数据库，执行 `pnpm run db:up` 与 `pnpm run db:migrate`。
+5. 启动开发服务器：`pnpm dev`（手机局域网联调可使用 `pnpm dev --host 0.0.0.0`）。
 
 请勿提交 `.env`、真实凭据、数据库导出文件、用户数据或运行日志。
 
@@ -16,9 +17,11 @@
 根据改动范围运行：
 
 ```bash
-pnpm static-check
+pnpm run check
 pnpm test
 ```
+
+`pnpm run check` 会依次执行 `fmt:check`（Oxfmt）、`spell`（CSpell）、`lint`（Oxlint + Vize）和 `typecheck`（TS 6 `vue-tsc` + TS 7 原生 `tsc`）。格式调整可使用 `pnpm run fmt`；Lint 告警请手动修复，避免盲跑 `oxlint --fix`。
 
 涉及构建、配置、依赖或服务端运行时的改动，还应运行：
 
@@ -26,11 +29,14 @@ pnpm test
 pnpm build
 ```
 
-## 提交与 Pull Request
+## Git 钩子与提交规范
 
 - Git commit message 和 Pull Request 标题、描述必须使用中文。
-- 提交格式为 `<type>(<scope>): <中文主题>`，主题不超过 50 个字符；详细规则见根目录 `AGENTS.md`。
-- 首次使用前启用提交检查：`git config core.hooksPath .githooks`。
+- 提交格式为 `<type>(<scope>): <中文主题>`，主题不超过 50 个字符；详细规则见根目录 [AGENTS.md](AGENTS.md)。
+- `pnpm install` 会自动通过 [lefthook.yml](lefthook.yml) 激活本地 Git 钩子，无需手动配置：
+  - `pre-commit`：对暂存文件并行执行 `oxfmt --check`、Oxlint/Vize（`script/lint-staged.mts`）与 `cspell` 只读检查，不修改工作区未暂存改动。
+  - `commit-msg`：复用 `.githooks/commit-msg` 校验中文 Conventional Commits 格式。
+  - 若此前按旧指南手动设置过 `git config core.hooksPath .githooks`，执行 `pnpm install` 会自动平滑迁移至 Lefthook；其他自定义 `core.hooksPath` 会原样保留。
 - 保持改动聚焦，避免夹带无关格式化或重构。
 - 新增或修复业务逻辑时，尽量补充对应测试。
 - Pull Request 请说明改动内容、验证方式，以及尚未执行的检查。

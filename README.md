@@ -35,44 +35,55 @@
 
 ## 技术栈
 
-| 层级       | 技术                         |
-| ---------- | ---------------------------- |
-| 页面与交互 | Nuxt 4、Vue 3、TypeScript    |
-| 界面与状态 | Vuetify 3、Pinia             |
-| 服务端     | Nitro / H3                   |
-| 数据库     | PostgreSQL、Prisma           |
-| 文件存储   | 腾讯云 COS                   |
-| 日志       | Winston                      |
-| 检查与测试 | vue-tsc、Vitest              |
-| 构建与交付 | pnpm、Docker、GitHub Actions |
+| 层级           | 技术                                                                           |
+| -------------- | ------------------------------------------------------------------------------ |
+| 页面与交互     | Nuxt 4、Vue 3、TypeScript（TS 6 / TS 7 并存，strict）                          |
+| 界面与状态     | Vuetify 4、Pinia 4                                                             |
+| 服务端         | Nitro / H3                                                                     |
+| 数据库         | PostgreSQL、Prisma 7（`@prisma/adapter-pg`）                                   |
+| 文件存储       | 腾讯云 COS                                                                     |
+| 日志与可观测性 | Winston、OpenTelemetry v3                                                      |
+| 规范与测试     | Oxfmt、Oxlint（Type-Aware + Vize）、CSpell、Vitest 5                           |
+| 构建与交付     | pnpm 12、Docker、GitHub Actions、Lefthook、Renovate（`.github/renovate.json`） |
 
 ## 本地开发
 
-使用 **Node.js 20.19.5** 和 **pnpm 10.33.0**，版本要求见 `package.json`。
+使用 **Node.js 26.13.1**（见 `.node-version`）和 **pnpm 12.21.0**（见 `package.json#packageManager`）。
 
 ```bash
 pnpm install
 cp .env.example .env
 ```
 
-按 `.env.example` 填写本地 PostgreSQL、会话密钥和腾讯云 COS 配置。数据库需事先可用，并应用仓库中的 Prisma 迁移。
+`pnpm install` 会自动激活 Lefthook Git 钩子。按 `.env.example` 填写本地 PostgreSQL、会话密钥 `NUXT_APP_SECRET`（建议 `openssl rand -base64 32`）和腾讯云 COS 配置。
+
+若本地未安装 PostgreSQL，可使用根目录纯本地开发用 `compose.yaml`（`postgres:17-alpine`）一键启停容器（仅绑定 `127.0.0.1`，默认端口 `5432`，可通过 `MOELIAN_DB_PORT` 调整）：
 
 ```bash
-pnpm exec prisma migrate deploy
+pnpm run db:up
+pnpm run db:migrate
 pnpm dev
 ```
 
-`pnpm dev` 会生成 Prisma Client、准备 Nuxt 类型并执行类型检查，随后启动开发服务。手机联调可使用 `pnpm dev:mobile`。
+`pnpm dev` 会先生成 Prisma Client，随后直接启动 Nuxt 开发服务；手机局域网联调可使用 `pnpm dev --host 0.0.0.0`。停止本地数据库容器使用 `pnpm run db:down`（保留命名数据卷，不清理本地数据）。
 
-| 命令                         | 用途                      |
-| ---------------------------- | ------------------------- |
-| `pnpm static-check`          | TypeScript / Vue 类型检查 |
-| `pnpm test`                  | 执行测试                  |
-| `pnpm vitest run <测试文件>` | 执行指定测试              |
-| `pnpm build`                 | 生成生产构建              |
-| `pnpm preview`               | 预览生产构建              |
+| 命令                                  | 用途                                                         |
+| ------------------------------------- | ------------------------------------------------------------ |
+| `pnpm dev`                            | 生成 Prisma Client 并启动开发服务                            |
+| `pnpm run check`                      | 全量静态门禁（`fmt:check` + `spell` + `lint` + `typecheck`） |
+| `pnpm run fmt` / `pnpm run fmt:check` | Oxfmt 格式化 / 格式校验                                      |
+| `pnpm run lint`                       | Oxlint + Vize 静态检查（含 Type-Aware 与跨端边界）           |
+| `pnpm run spell`                      | CSpell 全仓拼写检查                                          |
+| `pnpm run typecheck`                  | TS 6 `vue-tsc` 与 TS 7 原生 `tsc` 双重类型检查               |
+| `pnpm test`                           | 执行测试                                                     |
+| `pnpm exec vitest run <测试文件>`     | 执行指定测试                                                 |
+| `pnpm build`                          | 生成 Prisma Client 并执行生产构建                            |
+| `pnpm preview`                        | 预览生产构建                                                 |
+| `pnpm run db:up` / `pnpm run db:down` | 启动 / 停止本地开发 PostgreSQL 容器                          |
+| `pnpm run db:migrate`                 | 执行本地开发数据库迁移（`prisma migrate dev`）               |
+| `pnpm run db:generate`                | 单独生成 Prisma Client                                       |
 
-上传批次数据库集成测试只在显式配置独立本机测试库 `UPLOAD_TEST_DATABASE_URL` 时执行，未配置时跳过。该测试会清理测试库数据，请先阅读 `tests/integration/upload-batches.spec.ts` 中的限制。
+上传批次数据库集成测试只在显式配置独立本机测试库 `UPLOAD_TEST_DATABASE_URL` 时执行，未配置时跳过。`compose.yaml` 首次初始化数据卷时会自动附建空的 `moelian_upload_test` 隔离库（与 `.env.example` 注释示例一致）；首次运行集成测试前需先对测试库执行 `DATABASE_URL="$UPLOAD_TEST_DATABASE_URL" pnpm exec prisma migrate deploy`。该测试会清空测试库数据，请先阅读 `tests/integration/upload-batches.spec.ts` 中的限制，切勿指向开发库。
 
 ## 部署
 
@@ -85,7 +96,7 @@ pnpm build
 node .output/server/index.mjs
 ```
 
-生产环境需注入环境变量并提供 PostgreSQL 和 COS 服务；直接启动构建产物时，应由部署平台注入配置。仓库也提供 `Dockerfile`，镜像默认监听 3000 端口。数据库迁移作为部署步骤单独执行。
+生产环境需注入环境变量（含 `NUXT_APP_SECRET`、`DATABASE_URL` 及 COS 配置）并提供 PostgreSQL 和 COS 服务；直接启动构建产物时，应由部署平台注入配置。仓库也提供 `Dockerfile`（默认通过 `--import ./observability/telemetry.mjs` 预加载遥测），镜像默认监听 3000 端口。数据库迁移作为部署步骤单独执行（`pnpm exec prisma migrate deploy`）。
 
 部署时将 `NUXT_PUBLIC_SITE_URL` 设置为站点的正式 HTTPS 地址。可选的 `NUXT_PUBLIC_UMAMI_WEBSITE_ID` 留空时关闭 Umami 统计。
 
@@ -121,17 +132,15 @@ server/
   routes/         robots.txt、sitemap.xml 等站点路由
 shared/           前后端共享 DTO、校验与类型
 prisma/           数据模型与迁移
+observability/    OpenTelemetry 遥测预加载与初始化
+lint/             Oxlint 分域规则配置
 public/           Logo、图标、manifest 等静态资源
 utils/            通用辅助逻辑
-tests/            单元测试与集成测试
+tests/            单元测试、集成测试与生产冒烟脚本
 ```
 
 ## 参与贡献
 
-请先阅读 [贡献指南](CONTRIBUTING.md) 和 [开发约定](AGENTS.md)。提交前执行类型检查与相关测试；涉及构建、配置、依赖或服务端运行时的改动还需执行生产构建。
+请先阅读 [贡献指南](CONTRIBUTING.md) 和 [开发约定](AGENTS.md)。提交前执行 `pnpm run check` 与相关测试；涉及构建、配置、依赖或服务端运行时的改动还需执行生产构建。
 
-提交信息和 PR 标题、描述使用中文。`main` 通过 PR 合并，`sit` 仅允许管理员直接推送。首次提交前启用提交检查：
-
-```bash
-git config core.hooksPath .githooks
-```
+提交信息和 PR 标题、描述使用中文。`main` 通过 PR 合并，`sit` 仅允许管理员直接推送。运行 `pnpm install` 后会自动通过 Lefthook 启用 `pre-commit` 与中文 `commit-msg` 检查。

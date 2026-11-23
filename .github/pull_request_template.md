@@ -11,8 +11,7 @@
 
 <!-- 勾选已通过的检查，补充手动验证结果。未执行的检查请说明原因。 -->
 
-- [ ] ESLint（改动 JS、TS 或 Vue 时，检查本次改动的文件）
-- [ ] `pnpm static-check`
+- [ ] `pnpm run check`（`fmt:check`、`spell`、`lint`、`typecheck`）
 - [ ] 相关测试
 - [ ] `pnpm build`（涉及构建、配置、依赖或服务端运行时改动时）
 

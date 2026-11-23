@@ -46,7 +46,7 @@ OTEL_METRIC_EXPORT_INTERVAL=10000
 
 默认使用稳定 HTTP 语义约定（`OTEL_SEMCONV_STABILITY_OPT_IN=http`）。业务结果计数只使用路由模板和固定结果分类；requestId、traceId、用户或作品 ID 不作为指标标签。HTTP 直方图计数不受 trace 采样影响；业务拒绝与系统失败分开统计。
 
-默认每 10 秒导出指标，可通过 `OTEL_METRIC_EXPORT_INTERVAL` 调整，最短 1 秒。堆内存、GC 和事件循环使用兼容 Node 20.19.5 的官方 runtime-node instrumentation；插件未提供的进程 RSS 和 CPU 由少量 Node 内置 API 读数补充，不再自行实现 GC 观察器或事件循环采样器。
+默认每 10 秒导出指标，可通过 `OTEL_METRIC_EXPORT_INTERVAL` 调整，最短 1 秒。堆内存、GC 和事件循环使用官方 runtime-node instrumentation；插件未提供的进程 RSS 和 CPU 由少量 Node 内置 API 读数补充，不再自行实现 GC 观察器或事件循环采样器。
 
 每个进程自动生成 `service.instance.id`，用于区分多副本的指标；如部署平台提供唯一的实例名称，可通过 `OTEL_RESOURCE_ATTRIBUTES` 中的同名属性覆盖。此值在进程生命周期内保持不变，不应在多个运行实例间复用。
 

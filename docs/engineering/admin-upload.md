@@ -46,7 +46,7 @@ COS 沿用现有存储配置。上传仅签名临时 UploadStaging 目录；确�
 ## 验证
 
 ```bash
-pnpm static-check
+pnpm run check
 pnpm test
 pnpm build
 ```
@@ -54,5 +54,5 @@ pnpm build
 数据库集成测试默认跳过。仅针对一次性、本机、名为 moelian_upload_test 的独立测试数据库显式设置 UPLOAD_TEST_DATABASE_URL 后运行（测试会清理该库的测试数据）：
 
 ```bash
-UPLOAD_TEST_DATABASE_URL=postgresql://测试用户@127.0.0.1:测试端口/moelian_upload_test pnpm vitest run tests/integration/upload-batches.spec.ts
+UPLOAD_TEST_DATABASE_URL=postgresql://测试用户@127.0.0.1:测试端口/moelian_upload_test pnpm exec vitest run tests/integration/upload-batches.spec.ts
 ```
