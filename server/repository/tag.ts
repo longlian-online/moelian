@@ -2,7 +2,7 @@ import type { Prisma, Tag, Resource } from '_db';
 import type { PageRequestSchema } from '#shared/dto';
 import { pagination, useDB } from '~/server/utils/db';
 import dayjs from 'dayjs';
-import { Status } from '_db';
+import { ResourceType, Status } from '_db';
 
 export type ListForAdminInput = {
 	equals: Partial<Pick<Tag, 'id'>>;
@@ -13,8 +13,7 @@ export type CreateTagInput = Pick<Tag, 'content'> & {
 	cover_id: number;
 };
 export type UpdateTagInput = Partial<Pick<Tag, 'content'>> & {
-	rawCoverID?: number;
-	cover_id: number;
+	cover_id?: number;
 };
 
 /**
@@ -70,31 +69,24 @@ export const create = async (data: CreateTagInput) => {
  * 修改标签(名称/封面)
  */
 export const update = async (id: Tag['id'], data: UpdateTagInput) => {
-	 const sql = [
-		 useDB().tag.update({
-		where: { id },
-		data: {
-			...data,
-			updated_at: dayjs().toDate(),
-		},
-	}),
-		 useDB().resource.update({
-			where: { id: data.cover_id },
-			 data: {
-				status: Status.Enable,
-			 }
-		 })
-	 ]
-	if (data.rawCoverID) {
-		sql.push(useDB().resource.update({
-			where: { id: data.rawCoverID },
-			data: {
-				status: Status.Disable,
-			}
-		}))
+	const db = useDB();
+	const { cover_id: coverId } = data;
+	const updateTag = {
+		where: { id, deleted_at: null },
+		data: { ...data, updated_at: dayjs().toDate() },
+	};
+	if (coverId === undefined) {
+		return db.tag.update(updateTag);
 	}
 
-	return useDB().$transaction(sql);
+	return db.$transaction(async (tx) => {
+		const cover = await tx.resource.updateMany({
+			where: { id: coverId, type: ResourceType.Cover, cleanup_claimed_at: null },
+			data: { status: Status.Enable },
+		});
+		if (cover.count === 0) return null;
+		return tx.tag.update(updateTag);
+	});
 };
 
 /**

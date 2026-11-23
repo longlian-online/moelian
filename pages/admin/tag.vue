@@ -370,6 +370,8 @@
 import { showConfirm } from '~/composables/useConfirm';
 import { useNuxtApp } from '#app';
 import { uploadToCos } from '~/composables/useCosUpload';
+import { ErrorMap } from '~/shared/errors';
+import type { ApiResponse } from '~/shared/types/api';
 
 definePageMeta({
 	layout: 'admin',
@@ -397,7 +399,6 @@ const formRef = ref<VForm | null>(null);
 // 标签表单数据
 const tagForm = reactive({
 	content: '',
-	cover_id: null as number | null,
 });
 
 // 当前编辑的标签 ID
@@ -564,7 +565,6 @@ const openCreateDialog = () => {
 	isEditing.value = false;
 	editingTagId.value = null;
 	tagForm.content = '';
-	tagForm.cover_id = null;
 	coverFile.value = null;
 	selectedCoverFile.value = null;
 	currentCoverUrl.value = null;
@@ -578,12 +578,10 @@ const openEditDialog = (item: {
 	id: number;
 	content: string;
 	cover: string;
-	cover_id?: number | null;
 }) => {
 	isEditing.value = true;
 	editingTagId.value = item.id;
 	tagForm.content = item.content;
-	tagForm.cover_id = item.cover_id ?? null;
 	coverFile.value = null;
 	selectedCoverFile.value = null;
 	currentCoverUrl.value = item.cover || null;
@@ -679,7 +677,7 @@ const handleSubmit = async () => {
 	}
 
 	postPending.value = true;
-	let finalCoverId: number | null | undefined = undefined;
+	let finalCoverId: number | undefined;
 
 	try {
 		if (isEditing.value) {
@@ -735,13 +733,10 @@ const handleSubmit = async () => {
 					overlay.value = false;
 					uploadController.value = null;
 				}
-			} else {
-				// 编辑模式：保持原有的 cover_id
-				finalCoverId = tagForm.cover_id ?? null;
 			}
 		} else {
 			// 创建模式：使用第一步上传的 cover_id
-			finalCoverId = uploadedCoverId.value;
+			finalCoverId = uploadedCoverId.value ?? undefined;
 		}
 
 		// 构建请求体
@@ -752,26 +747,42 @@ const handleSubmit = async () => {
 			content: tagForm.content,
 		};
 
-		// 只有当 cover_id 是有效的正数时才添加到请求体中
-		if (
-			finalCoverId !== null &&
-			finalCoverId !== undefined &&
-			finalCoverId > 0
-		) {
+		if (finalCoverId !== undefined && finalCoverId > 0) {
 			requestBody.cover_id = finalCoverId;
 		}
 
 		if (isEditing.value && editingTagId.value) {
 			// 更新标签
-			const { data, error } = await useApiFetch(
+			const result = await $fetch<ApiResponse<void>>(
 				`/api/admin/tag/${editingTagId.value}`,
 				{
 					method: 'PUT',
 					body: requestBody,
 				},
-			);
+			).catch(() => null);
 
-			if (error.value || data.value?.code !== 0) {
+			if (result?.code === ErrorMap.UNAUTHORIZED.code) {
+				await navigateTo('/login');
+				return;
+			}
+
+			if (result?.code !== 0) {
+				let message = result?.message;
+				switch (result?.code) {
+					case ErrorMap.TAG_REPEAT.code:
+						message = '该标签名称已被使用，请换一个名称';
+						break;
+					case ErrorMap.RESOURCE_NOT_READY.code:
+						message = '新封面不可用，请重新选择并上传图片';
+						break;
+					case ErrorMap.SYSTEM_ERROR.code:
+						message = '保存标签失败，请稍后重试';
+						break;
+				}
+				$tip(message || '保存标签失败，请检查网络后重试', {
+					color: 'error',
+					icon: 'mdi-alert-circle',
+				});
 				return;
 			}
 
@@ -802,7 +813,6 @@ const handleSubmit = async () => {
 		// 重置表单
 		formRef.value?.reset();
 		tagForm.content = '';
-		tagForm.cover_id = null;
 		coverFile.value = null;
 		selectedCoverFile.value = null;
 		currentCoverUrl.value = null;

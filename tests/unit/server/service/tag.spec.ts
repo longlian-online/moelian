@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { syncWorks } from '~/server/service/tag';
+import { syncWorks, updateById } from '~/server/service/tag';
 import * as dao from '~/server/repository/tag';
 import * as workDao from '~/server/repository/work';
+import { ErrorMap } from '~/shared/errors';
 
 const db = vi.hoisted(() => ({
 	$transaction: vi.fn(),
@@ -27,6 +28,24 @@ beforeEach(() => {
 	);
 	vi.mocked(dao.batchBindWorksToTag).mockResolvedValue({ count: 2 });
 	vi.mocked(dao.batchUnbindWorksFromTag).mockResolvedValue({ count: 1 });
+});
+
+describe('更新标签', () => {
+	test('只提交名称时保留原有封面', async () => {
+		const updated = { id: 1, content: '恋爱', cover_id: 3, created_at: new Date(), updated_at: null, deleted_at: null };
+		vi.mocked(dao.update).mockResolvedValue(updated);
+
+		await expect(updateById(1, { content: '恋爱' })).resolves.toEqual(updated);
+		expect(dao.update).toHaveBeenCalledWith(1, { content: '恋爱' });
+	});
+
+	test('标签不存在时返回业务错误', async () => {
+		vi.mocked(dao.getById).mockResolvedValue(null);
+
+		await expect(updateById(1, { content: '恋爱' }))
+			.rejects.toMatchObject({ code: ErrorMap.TAG_NOT_EXISTS.code });
+		expect(dao.update).not.toHaveBeenCalled();
+	});
 });
 
 describe('按勾选结果同步标签关联', () => {

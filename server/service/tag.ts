@@ -1,10 +1,11 @@
-import type { Tag } from '_db';
+import { Prisma, type Tag } from '_db';
 import type { TagWorksBinding } from '#shared/dto/admin/tag';
 import * as dao from '~/server/repository/tag';
 import * as workDao from '~/server/repository/work';
 import { useDB } from '~/server/utils/db';
 import {
 	PARAMS_ERROR,
+	RESOURCE_NOT_READY,
 	TAG_NOT_EXISTS,
 	TAG_REPEAT,
 	TAG_HAS_WORK,
@@ -27,11 +28,17 @@ export const create = async (data: CreateTagInput) => {
 export const updateById = async (id: Tag['id'], data: UpdateTagInput) => {
 	const tag = await dao.getById(id);
 	if (!tag) throw new TAG_NOT_EXISTS();
-	if (data.content && data.content !== tag.content) {
-		const existTag = await dao.getByContent(data.content);
-		if (existTag) throw new TAG_REPEAT();
+	try {
+		const updated = await dao.update(id, data);
+		if (!updated) throw new RESOURCE_NOT_READY();
+		return updated;
+	} catch (error) {
+		if (error instanceof Prisma.PrismaClientKnownRequestError) {
+			if (error.code === 'P2002') throw new TAG_REPEAT();
+			if (error.code === 'P2025') throw new TAG_NOT_EXISTS();
+		}
+		throw error;
 	}
-	return await dao.update(id, data);
 };
 
 /**
