@@ -8,11 +8,15 @@ export const TagAdminListReq = PageRequestSchema.extend({
 
 export const TagSaveReq = z.object({
 	content: z.string().min(1, '标签名称不能为空'),
-	cover_id: z.coerce.number().positive('封面图资源ID必须为正整数').optional(),
+	cover_id: z.coerce
+		.number({ error: '请先上传封面图片' })
+		.int()
+		.positive('封面图资源ID必须为正整数'),
 });
 
 export const TagUpdateReq = TagSaveReq.extend({
 	id: z.coerce.number().positive('标签ID必须为正整数'),
+	cover_id: TagSaveReq.shape.cover_id.optional(),
 });
 
 export const TagDeleteReq = z.object({

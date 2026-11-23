@@ -6,6 +6,6 @@ export default defineWrappedResponseHandler(async (event) => {
 	const validateBody = TagSaveReq.parse(body);
 	await create({
 		content: validateBody.content,
-		cover_id: validateBody.cover_id ?? null,
+		cover_id: validateBody.cover_id,
 	});
 });
