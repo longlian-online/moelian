@@ -44,6 +44,10 @@ export default defineNuxtConfig({
 	imports: {},
 	alias: {},
 	nitro: {
+		externals: {
+			// 开发模式下，Nitro 会把 server 目录外的相对导入改写为外部模块。
+			inline: [/\/observability\/[^/]+\.mjs$/],
+		},
 		experimental: {
 			asyncContext: true,
 			tasks: true,
