@@ -17,6 +17,7 @@ export default defineNuxtConfig({
     },
     nodeTsConfig: {
       include: [
+        '../knip.config.mts',
         '../lint/**/*',
         '../observability/**/*',
         '../oxfmt.config.mts',

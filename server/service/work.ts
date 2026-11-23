@@ -66,7 +66,7 @@ export const updateByID = async (id: Work['id'], input: UpdateInput) => {
   await update(work, input);
 };
 
-export const update = async (work: Work, data: UpdateInput) => {
+const update = async (work: Work, data: UpdateInput) => {
   if (data.title !== work.title && (await dao.count({ title: data.title })) > 0) {
     throw new TITLE_REPEAT();
   }

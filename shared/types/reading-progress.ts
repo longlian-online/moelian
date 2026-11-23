@@ -13,7 +13,7 @@ export interface NovelReadingPosition {
   offsetRatio: number;
 }
 
-export type ReadingPosition = MangaReadingPosition | NovelReadingPosition;
+type ReadingPosition = MangaReadingPosition | NovelReadingPosition;
 
 export interface ReadingProgress {
   version: 1;

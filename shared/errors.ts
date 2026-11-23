@@ -67,5 +67,3 @@ export const ErrorMap = {
 } as const satisfies Record<string, BusinessErrorDefinition>;
 
 export type KeyOfErrorMap = keyof typeof ErrorMap;
-
-export type ErrorCode = (typeof ErrorMap)[KeyOfErrorMap]['code'];

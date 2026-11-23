@@ -1,4 +1,4 @@
-export const ENDING_TAG_NAMES = ['HE', 'BE'] as const;
+const ENDING_TAG_NAMES = ['HE', 'BE'] as const;
 
 export const isEndingTag = (tag: string): boolean => {
   const normalized = tag.trim().toUpperCase();

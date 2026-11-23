@@ -9,6 +9,7 @@ eventloop
 flushables
 isready
 kaiti
+knip
 lefthook
 longlian
 materialdesignicons

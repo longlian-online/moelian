@@ -50,6 +50,9 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
+      - name: Knip
+        run: pnpm run knip
+
       - name: Run tests
         run: pnpm test
 

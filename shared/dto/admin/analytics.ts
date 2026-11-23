@@ -39,7 +39,7 @@ export type AnalyticsDay = AnalyticsMetrics & {
   date: string;
   averageStayMs: number | null;
 };
-export type AnalyticsWork = AnalyticsMetrics & {
+type AnalyticsWork = AnalyticsMetrics & {
   id: number;
   title: string;
   type: 'Manga' | 'Novel';

@@ -39,7 +39,7 @@ export const WorkStatusPatchReq = z.object({
   status: z.enum(Status),
 });
 
-export const WorkAdminSortKey = z.enum(['id', 'title', 'content_type', 'author', 'bound']);
+const WorkAdminSortKey = z.enum(['id', 'title', 'content_type', 'author', 'bound']);
 
 export const WorkAdminListReq = z.strictObject({
   id: z.coerce.number().min(1).optional(),
@@ -69,7 +69,6 @@ export const WorkAdminListReq = z.strictObject({
 });
 
 export type WorkAdminListReq = z.infer<typeof WorkAdminListReq>;
-export type WorkAdminSortKey = z.infer<typeof WorkAdminSortKey>;
 
 export type WorkAdminListItem = Pick<
   Work,

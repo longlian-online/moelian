@@ -41,7 +41,7 @@ export const handleGlobalConfirm = () => {
 /**
  * 隐藏对话框
  */
-export const hideConfirm = () => {
+const hideConfirm = () => {
   dialogState.isVisible = false;
 };
 

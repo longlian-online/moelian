@@ -12,18 +12,4 @@ export const PageRequestSchema = z.object({
 
 export type PageRequestSchema = z.infer<typeof PageRequestSchema>;
 
-export type PageRequest<T> = PageRequestSchema & {
-  [K in keyof T]?: T[K];
-};
-
-export const EmptyPageResult = () => ({
-  list: [],
-  total: 0,
-});
-export const PageResult = <T>(list: Array<T>, total: number) =>
-  ({
-    list,
-    total,
-  }) as PageResponse<T>;
-
 export * from './user';

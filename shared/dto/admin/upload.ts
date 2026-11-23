@@ -83,11 +83,11 @@ export const UploadBatchCreateReq = z
 export type UploadBatchCreateReq = z.infer<typeof UploadBatchCreateReq>;
 export type UploadManifestFile = z.infer<typeof UploadFile>;
 export const UploadManifestFiles = z.array(UploadFile);
-export interface UploadFileView extends UploadManifestFile {
+interface UploadFileView extends UploadManifestFile {
   uploaded: boolean;
   url: string | null;
 }
-export interface UploadBatchChapterView {
+interface UploadBatchChapterView {
   clientId: string;
   title: string;
   chapterId: number | null;

@@ -16,7 +16,7 @@ const allowedAttributes = new Set([
 ]);
 
 // 链路导出不经过 Winston 脱敏，单独使用白名单，排除 SQL、参数和连接凭据。
-export const safeSpan = (span) => {
+const safeSpan = (span) => {
   const events = [];
   for (const event of span.events) {
     if (event.name === 'exception') {

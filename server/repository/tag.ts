@@ -135,11 +135,6 @@ export const deleteTagWithResource = async (id: Tag['id'], coverId: Resource['id
   }
   return useDB().$transaction(sql);
 };
-export const deleteTag = async (id: Tag['id']) =>
-  useDB().tag.update({
-    where: { id },
-    data: { deleted_at: dayjs().toDate() },
-  });
 
 /**
  * 根据标签名查重

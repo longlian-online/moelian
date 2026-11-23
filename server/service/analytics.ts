@@ -15,7 +15,7 @@ export {
   cumulativeChapterVisits as chapterVisitCounts,
 } from '#server/repository/analytics';
 
-export const emptyMetrics = (): AnalyticsMetrics => ({
+const emptyMetrics = (): AnalyticsMetrics => ({
   detailViews: 0,
   chapterViews: 0,
   completions: 0,
@@ -25,7 +25,7 @@ export const emptyMetrics = (): AnalyticsMetrics => ({
   shareClicks: 0,
   quoteClicks: 0,
 });
-export const totalMetrics = (rows: Array<dao.MetricRow>): AnalyticsMetrics => {
+const totalMetrics = (rows: Array<dao.MetricRow>): AnalyticsMetrics => {
   const total = emptyMetrics();
   for (const row of rows) {
     total.detailViews += row.detailViews;
@@ -56,7 +56,7 @@ const groupRows = <T, K>(rows: Array<T>, key: (row: T) => K): Map<K, Array<T>> =
   }
   return grouped;
 };
-export const buildTrend = (
+const buildTrend = (
   query: AnalyticsQuery,
   rows: Array<dao.MetricRow>,
   stays: Array<dao.StayRow> = [],

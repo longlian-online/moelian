@@ -17,6 +17,7 @@ ops
 .DS_Store
 Thumbs.db
 docs
+knip.config.mts
 vitest.config.mts
 oxfmt.config.mts
 oxlint.config.mts

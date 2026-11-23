@@ -54,7 +54,7 @@ export const getResourceURLByID = async (
   return getResourceURL(resource, baseUrl, type);
 };
 
-export const getDefaultResourceURLByType = (baseUrl: string, type: ResourceType) =>
+const getDefaultResourceURLByType = (baseUrl: string, type: ResourceType) =>
   `${baseUrl}/Default/${type}`;
 
 export const getDefaultResourceKeyByType = (type: ResourceType) => `Default/${type}`;

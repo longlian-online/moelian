@@ -4,7 +4,7 @@ import { isSpanContextValid } from '@opentelemetry/api';
 import type { Span } from '@opentelemetry/api';
 import type { H3Event } from 'h3';
 
-export interface RequestLogContext {
+interface RequestLogContext {
   requestId: string;
   startedAt: number;
   businessCode?: number;

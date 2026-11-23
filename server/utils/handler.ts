@@ -8,13 +8,13 @@ import { beginRequestLog, requestLogFields } from '../lib/log-fields';
 import { recordRequestException } from '../lib/request-telemetry';
 import { BusinessException, PARAMS_ERROR } from '../types/business_exception';
 
-export interface WrappedSuccessResponse<D> {
+interface WrappedSuccessResponse<D> {
   code: 0;
   message: 'OK';
   data: Awaited<D>;
 }
 
-export interface WrappedErrorResponse {
+interface WrappedErrorResponse {
   code: number;
   message: string;
 }

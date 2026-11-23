@@ -268,11 +268,6 @@ export const getWorkByID = async (id: Work['id']) =>
     where: { id },
   });
 
-export const getWorkByTitle = async (title: string) =>
-  useDB().work.findFirst({
-    where: { title, deleted_at: { equals: null } },
-  });
-
 /** 统计未删除的作品数量，用于校验批量操作的入参 */
 export const countValidWorksByIds = async (ids: Array<Work['id']>) => {
   if (ids.length === 0) return 0;

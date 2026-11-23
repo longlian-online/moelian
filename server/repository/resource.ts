@@ -9,18 +9,9 @@ export const create = async (data: CreateResourceInput) =>
     data,
   });
 
-export type UpdateResourceInput = Partial<Pick<Resource, 'status'>>;
-export const updateStatus = async (id: Resource['id'], data: UpdateResourceInput) =>
-  useDB().resource.update({ where: { id }, data });
-
 export const getResourceById = async (id: Resource['id'], status?: Status) =>
   useDB().resource.findFirst({
     where: { id, status },
-  });
-
-export const listResourceByIDs = async (ids: Array<Resource['id']>) =>
-  useDB().resource.findMany({
-    where: { id: { in: ids } },
   });
 
 export const getExpiredResources = async () =>
