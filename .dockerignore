@@ -16,7 +16,7 @@ ops
 .nuxtrc
 .DS_Store
 Thumbs.db
-doc
+docs
 vitest.config.mts
 oxfmt.config.mts
 oxlint.config.mts

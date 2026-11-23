@@ -7,7 +7,7 @@ WORKDIR /app
 RUN npm install -g pnpm@12.21.0 && rm -rf /root/.npm /root/.cache /tmp/*
 
 # 1. 安装依赖
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 # 2. 复制源码和构建
@@ -29,7 +29,7 @@ RUN npm install -g pnpm@12.21.0 && rm -rf /root/.npm /root/.cache /tmp/*
 # 只复制运行必需
 COPY --from=builder /app/.output ./.output
 COPY --from=builder /app/observability ./observability
-COPY --from=builder /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml /app/.npmrc ./
+COPY --from=builder /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
 
 # 生产环境依赖
 RUN pnpm install --prod --frozen-lockfile && \
