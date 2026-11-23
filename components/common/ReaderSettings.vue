@@ -62,6 +62,8 @@
 
 						<template v-else-if="tab === 'novel'">
 							<ThemeSetting embedded />
+							<v-divider class="my-4" />
+							<NovelFontSizeSetting />
 						</template>
 						<template v-else>
 							<v-card flat>
