@@ -1,79 +1,66 @@
 <template>
 	<div class="category-page">
-		<div class="category-shelf">
-			<MobileSectionNav />
+		<MobileSectionNav class="category-nav" />
 
-			<div class="gallery-container">
-				<header class="page-header">
-					<h1 class="page-title">作品分类</h1>
-				</header>
+		<div class="gallery-container">
+			<div v-if="isPending" class="state-container">
+				<v-progress-circular indeterminate color="primary" />
+			</div>
 
-				<div v-if="isPending" class="state-container">
-					<v-progress-circular indeterminate color="primary" />
-				</div>
+			<NetworkErrorState
+				v-else-if="error"
+				:retrying="isPending"
+				@retry="refresh()"
+				@home="navigateTo('/manga')"
+			/>
 
-				<NetworkErrorState
-					v-else-if="error"
-					:retrying="isPending"
-					@retry="refresh()"
-					@home="navigateTo('/manga')"
-				/>
+			<div v-else-if="!categories.length" class="state-container">
+				<v-icon icon="mdi-tag-off" size="64" color="grey" />
+				<p class="empty-text">暂无分类</p>
+			</div>
 
-				<div v-else-if="!categories.length" class="state-container">
-					<v-icon icon="mdi-tag-off" size="64" color="grey" />
-					<p class="empty-text">暂无分类</p>
-				</div>
-
-				<div v-else class="tag-grid">
-					<NuxtLink
-						v-for="category in categories"
-						:key="category.id"
-						:to="`/classify/${category.id}`"
-						class="tag-card"
-					>
-						<div class="tag-cover-box">
+			<ul v-else class="category-grid" role="list" aria-label="分类">
+				<li
+					v-for="category in categories"
+					:key="category.id"
+					class="category-entry"
+				>
+					<NuxtLink :to="`/classify/${category.id}`" class="cat-card">
+						<svg class="cat-ears" aria-hidden="true" viewBox="0 0 180 44">
+							<path d="M6 44C9 33 9 13 16 7C22 1 29 5 36 12C45 21 53 34 61 44ZM116 44C125 34 135 19 145 11C152 5 159 5 163 10C169 17 169 33 174 44Z" />
+						</svg>
+						<svg class="cat-tail" aria-hidden="true" viewBox="0 0 92 52">
+							<path d="M8 4C12 26 24 42 45 44C63 46 77 35 80 23C83 12 76 9 71 14" />
+						</svg>
+						<div class="tag-caption">
+							<span class="tag-name" :title="category.content">{{ category.content }}</span>
+							<span class="tag-count">{{ category.workTotal ?? 0 }} 部作品</span>
+							<span class="cat-stamp" aria-hidden="true">
+								<v-icon icon="mdi-paw" size="18" />
+							</span>
+						</div>
+						<div class="tag-cover-box" aria-hidden="true">
+							<img :src="publicAssets.orangeLogo" alt="" class="tag-cover-mark" />
 							<v-img
 								v-if="category.cover"
 								:src="category.cover"
-								:alt="category.content"
+								alt=""
 								class="tag-cover-img"
-								cover
-							>
-								<template #placeholder>
-									<div class="cover-state">
-										<v-progress-circular indeterminate size="24" />
-									</div>
-								</template>
-								<template #error>
-									<div class="cover-state">
-										<v-icon
-											icon="mdi-image-off-outline"
-											size="40"
-											color="grey"
-										/>
-									</div>
-								</template>
-							</v-img>
-							<div v-else class="cover-state">
-								<v-icon icon="mdi-image-off-outline" size="40" color="grey" />
-							</div>
-						</div>
-						<div class="tag-content-area">
-							<span class="tag-name">{{ category.content }}</span>
-							<span class="tag-count">{{ category.workTotal }} 部</span>
+							/>
 						</div>
 					</NuxtLink>
-				</div>
-			</div>
+				</li>
+			</ul>
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
 import type { TagWebItem } from '~/shared/dto/web';
+import { publicAssets } from '~/utils/assets';
 
 useHead({
-	title: '作品分类 - 夢怜龍華',
+	title: '分类 - 夢怜龍華',
 	meta: [
 		{
 			name: 'description',
@@ -94,116 +81,175 @@ const categories = computed(() => data.value?.data ?? []);
 	min-height: 100vh;
 }
 
-/* 木质条与应用内书架顶边一致，移动端留出导航高度。 */
-.category-shelf {
-	position: relative;
-	padding-top: 22px;
-}
-
-.category-shelf::before {
-	content: '';
-	position: absolute;
-	top: 0;
-	left: 0;
-	right: 0;
-	height: 22px;
-	background: repeating-linear-gradient(
-			1deg,
-			transparent 0 3px,
-			rgba(142, 104, 56, 0.055) 4px 5px,
-			transparent 6px 11px
-		),
-		linear-gradient(95deg, #eedec0, #f6e9cc 35%, #e9d8b7 75%, #f3e5c6);
+.category-page > .category-nav {
+	position: static;
 }
 
 .gallery-container {
-	max-width: 1200px;
+	max-width: 1248px;
 	margin: 0 auto;
-	padding: 24px 20px 64px;
+	padding: 32px 24px 64px;
+	font-family: 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', serif;
 }
 
-.page-header {
-	margin-bottom: 20px;
-	padding-left: 4px;
-}
-
-.page-title {
-	font-size: 2.25rem;
-	font-weight: 900;
-	color: #5a463d;
-	letter-spacing: -0.02em;
-	margin: 0;
-}
-
-.tag-grid {
+.category-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-	gap: 24px;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 100px clamp(34px, 5vw, 64px);
+	margin: 0 auto;
+	padding: 36px 22px 24px;
+	list-style: none;
 }
 
-.tag-card {
-	background: #fff;
-	border-radius: 16px;
-	overflow: hidden;
-	box-shadow: 0 20px 40px -10px rgba(125, 90, 90, 0.15);
-	transition: all 0.3s ease;
-	cursor: pointer;
+.category-entry {
+	--paper: #fff9ef;
+	--accent: #e9a879;
+	--wash: #f7e0cc;
+	min-width: 0;
 }
 
-.tag-card:hover {
-	box-shadow: 0 25px 50px -12px rgba(125, 90, 90, 0.25);
-	transform: translateY(-4px);
+.category-entry:nth-child(3n + 2) {
+	--accent: #c995a4;
+	--wash: #f4e0e5;
 }
 
-/* 分类卡片统一 3:2，历史 4:3 封面按比例裁切。 */
+.category-entry:nth-child(3n) {
+	--accent: #9da882;
+	--wash: #e8ead9;
+}
+
+.cat-card {
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	padding: 9px;
+	border-radius: 14px 14px 20px 20px;
+	background: var(--paper);
+	box-shadow: 0 2px 0 #d8c3aa, 0 12px 24px -13px #80604478;
+	color: #533b2f;
+	text-decoration: none;
+	transform: rotate(3deg);
+}
+
+.cat-card:focus-visible {
+	outline: 2px solid #9e5736;
+	outline-offset: 4px;
+}
+
+.cat-ears {
+	position: absolute;
+	bottom: calc(100% - 2px);
+	left: 50%;
+	width: min(57%, 204px);
+	height: auto;
+	fill: var(--paper);
+	transform: translateX(-50%);
+	pointer-events: none;
+}
+
+.cat-tail {
+	position: absolute;
+	z-index: -1;
+	right: 8%;
+	bottom: -38px;
+	width: 84px;
+	height: 48px;
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 8;
+	stroke-linecap: round;
+	transform-origin: 8% 10%;
+	pointer-events: none;
+}
+
+.cat-stamp {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	border: 1px dashed var(--accent);
+	border-radius: 50%;
+	background: var(--wash);
+	transform: rotate(12deg);
+	pointer-events: none;
+}
+
 .tag-cover-box {
 	position: relative;
-	width: 100%;
+	/* 与后台标签封面的裁剪框保持一致。 */
 	aspect-ratio: 3 / 2;
+	border-radius: 8px;
 	overflow: hidden;
-	background-color: #f2ece6;
+	background: radial-gradient(ellipse at top left, var(--paper), var(--wash));
 }
 
 .tag-cover-img {
 	width: 100%;
 	height: 100%;
-	object-fit: cover;
 }
 
-.cover-state {
+.tag-cover-mark {
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	width: 24%;
+	height: 48%;
+	object-fit: contain;
+	opacity: 0.65;
+}
+
+.tag-caption {
 	display: flex;
 	align-items: center;
-	justify-content: center;
-	width: 100%;
-	height: 100%;
-	background-color: #f2ece6;
-}
-
-.tag-content-area {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 16px 18px 18px;
+	gap: 8px;
+	margin-bottom: 7px;
+	padding: 7px 8px 7px 12px;
+	border-radius: 8px;
+	background: linear-gradient(105deg, var(--wash), var(--paper) 78%);
 }
 
 .tag-name {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
+	flex: 1;
+	min-width: 0;
 	overflow: hidden;
-	font-size: 1.125rem;
+	color: #3d2a23;
+	font-size: clamp(1.625rem, 3vw, 2rem);
 	font-weight: 700;
-	line-height: 1.35;
-	color: #5a463d;
-	word-break: break-word;
+	line-height: 1.25;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .tag-count {
-	flex-shrink: 0;
+	flex: none;
+	padding: 3px 9px;
+	border-radius: 5px 11px 11px 5px;
+	background: var(--wash);
+	font-family: system-ui, sans-serif;
 	font-size: 0.8125rem;
 	font-variant-numeric: tabular-nums;
-	color: #a89583;
+	white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.cat-card {
+		transition: transform 0.25s ease, filter 0.25s ease;
+	}
+
+	.cat-card:active {
+		transform: translateY(-4px) rotate(4deg) scale(1.01);
+	}
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+	.category-entry:hover .cat-card {
+		z-index: 1;
+		transform: translateY(-11px) rotate(5deg) scale(1.025);
+		filter: drop-shadow(8px 14px 9px #80604442);
+	}
 }
 
 .state-container {
@@ -221,37 +267,29 @@ const categories = computed(() => data.value?.data ?? []);
 	color: #c9c1ab;
 }
 
-@media (max-width: 640px) {
-	.category-shelf {
-		padding-top: 44px;
+@media (width < 1024px) {
+	.category-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		max-width: 900px;
 	}
+}
 
-	.category-shelf::before {
-		height: 44px;
-	}
-
+@media (width < 640px) {
 	.gallery-container {
-		padding: 8px 15px 48px;
+		padding: 12px 15px 48px;
 	}
 
-	.page-title {
-		font-size: 1.75rem;
+	.category-grid {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 84px;
+		max-width: 440px;
+		padding-inline: 17px 21px;
 	}
+}
 
-	.tag-grid {
-		grid-template-columns: repeat(2, 1fr);
-		gap: 16px;
-	}
-
-	.tag-content-area {
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 4px;
-		padding: 12px 14px 14px;
-	}
-
-	.tag-name {
-		font-size: 1rem;
+@media (width < 360px), (640px <= width < 740px) {
+	.cat-stamp {
+		display: none;
 	}
 }
 </style>
