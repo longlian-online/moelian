@@ -1,18 +1,17 @@
 import { createHmac } from 'node:crypto';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { REGISTER_CODE_INVALID } from '~/server/types/business_exception';
-
-const mocks = vi.hoisted(() => ({ consumeLoginCode: vi.fn(), getResourceURL: vi.fn() }));
-vi.mock('~/server/repository/email-verification', () => ({ consumeLoginCode: mocks.consumeLoginCode }));
-vi.mock('~/server/service/resource', () => ({ getResourceURL: mocks.getResourceURL }));
 import { loginByEmailCode } from '~/server/service/email-login';
+
+const mocks = vi.hoisted(() => ({ consumeLoginCode: vi.fn() }));
+vi.mock('~/server/repository/email-verification', () => ({ consumeLoginCode: mocks.consumeLoginCode }));
+vi.mock('~/server/service/email-code-rate-limit', () => ({ consumeEmailCode: vi.fn() }));
 
 const input = { email: 'User@Example.com', code: '012345' };
 const secret = 'a'.repeat(32);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getResourceURL.mockReturnValue('/Default/Avatar');
 });
 
 test('有效登录码建立与密码登录相同的会话资料，且区分注册用途', async () => {
@@ -23,10 +22,10 @@ test('有效登录码建立与密码登录相同的会话资料，且区分注�
     expect(args.verifyHash(loginHash)).toBe(true);
     expect(args.verifyHash(registerHash)).toBe(false);
     expect(args.verifyHash('bad hash')).toBe(false);
-    return { kind: 'valid', user: { id: 1, username: 'Alice' } };
+    return { kind: 'valid', user: { id: 1, username: 'Alice', session_version: 3 } };
   });
   expect(await loginByEmailCode(input, secret, 'https://example.com')).toEqual({
-    id: 1, username: 'Alice', accountType: 'reader',
+    id: 1, username: 'Alice', accountType: 'reader', sessionVersion: 3,
   });
 });
 

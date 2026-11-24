@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { Prisma } from '~/server/lib/prisma';
-import type { ReaderSessionRes } from '#shared/dto/session';
+import type { ReaderSessionData } from '~/server/types/reader-session';
 import { RegisterReq, type VerifyRegisterEmailReq } from '#shared/dto/web/register';
 import { consumeRegisterCode } from '~/server/repository/email-verification';
 import { createReader } from '~/server/repository/reader';
@@ -23,17 +23,17 @@ export async function verifyRegistrationEmail(input: VerifyRegisterEmailReq, sec
   return { credential, expiresIn: registrationCredentialTtl };
 }
 
-export async function registerUser(raw: RegisterReq, redisUrl: string): Promise<ReaderSessionRes> {
+export async function registerUser(raw: RegisterReq, redisUrl: string): Promise<ReaderSessionData> {
   const input = RegisterReq.parse(raw);
-  // 先哈希再取锁，避免慢哈希占用锁。锁与凭证同时到期，不会在凭证有效期内被其他请求抢占。
-  const passwordHash = await bcrypt.hash(input.password, 12);
+  // 先验证并锁定邮箱凭证，防止伪造凭证的请求触发昂贵的密码哈希。
   const owner = await acquireRegistrationCredential(input.email, input.credential, redisUrl);
   if (!owner) throw new REGISTER_CODE_INVALID();
   let created = false;
   try {
+    const passwordHash = await bcrypt.hash(input.password, 12);
     const user = await createReader({ email: input.email, username: input.username, passwordHash });
     created = true;
-    return { ...user, accountType: 'reader' };
+    return { id: user.id, username: user.username, accountType: 'reader', sessionVersion: user.session_version };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new REGISTER_ACCOUNT_TAKEN();
     throw error;

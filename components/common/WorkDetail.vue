@@ -283,6 +283,7 @@
 									{{ !reader ? '登录后收藏' : favorited ? '已收藏 · 取消收藏' : '收藏作品' }}
 								</v-btn>
 								<p v-if="favoriteError" role="alert">{{ favoriteError }} <v-btn variant="text" @click="retryFavorite">重试</v-btn></p>
+								<p v-if="historyError" role="alert">{{ historyError }} <v-btn variant="text" :loading="historyLoading" @click="retryHistory">重试保存</v-btn></p>
 								<v-btn
 									class="start-read-btn"
 									:class="{ 'has-progress': continueProgress }"
@@ -426,7 +427,10 @@ const workDetail = computed(() =>
 	data.value?.code === 0 ? data.value.data : undefined,
 );
 const { reader } = useReaderAuth();
-const { favorited, loading: favoriteLoading, error: favoriteError, toggle: toggleFavorite, retry: retryFavorite } = useReaderWorkActions(reader, computed(() => workDetail.value?.id));
+const {
+	favorited, loading: favoriteLoading, error: favoriteError, toggle: toggleFavorite,
+	retry: retryFavorite, historyError, historyLoading, retryHistory,
+} = useReaderWorkActions(reader, computed(() => workDetail.value?.id));
 const group = computed(() =>
 	workDetail.value?.group?.trim(),
 );

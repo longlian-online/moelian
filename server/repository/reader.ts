@@ -3,7 +3,7 @@ import { prisma } from '~/server/lib/prisma';
 // PostgreSQL 的 email / username 唯一约束是跨存储故障与并发的最终防线。
 export const createReader = (input: { email: string; username: string; passwordHash: string }) => prisma.reader.create({
   data: { email: input.email, username: input.username, password: input.passwordHash, status: 'Enable', last_login: new Date() },
-  select: { id: true, username: true },
+  select: { id: true, username: true, session_version: true },
 });
 
 export const findReaderByEmail = (email: string) => prisma.reader.findFirst({
@@ -23,10 +23,15 @@ export const findReaderByUsername = (username: string) => prisma.reader.findFirs
   where: { username, deleted_at: null },
 });
 
-export const recordReaderLogin = (id: number, now: Date) => prisma.reader.updateMany({
-  where: { id, deleted_at: null, status: 'Enable' }, data: { last_login: now },
+export const recordReaderLogin = (id: number, now: Date, sessionVersion: number) => prisma.reader.updateMany({
+  where: { id, deleted_at: null, status: 'Enable', session_version: sessionVersion }, data: { last_login: now },
 });
 
 export const findEnabledReaderById = (id: number) => prisma.reader.findFirst({
-  where: { id, deleted_at: null, status: 'Enable' }, select: { id: true, username: true },
+  where: { id, deleted_at: null, status: 'Enable' }, select: { id: true, username: true, session_version: true },
+});
+
+export const replaceReaderPassword = (input: { id: number; email: string; sessionVersion: number; passwordHash: string }) => prisma.reader.updateMany({
+  where: { id: input.id, email: input.email, status: 'Enable', deleted_at: null, session_version: input.sessionVersion },
+  data: { password: input.passwordHash, session_version: { increment: 1 }, updated_at: new Date() },
 });

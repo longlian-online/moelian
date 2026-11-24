@@ -27,3 +27,11 @@ test('新密码要求字母、数字、8–64 位且无空白', () => {
     expect(RegisterReq.safeParse({ ...valid, password }).success).toBe(false);
   }
 });
+
+test('注册拒绝中文与中文标点，混入英文和数字也不放行', () => {
+  for (const password of ['中文密码测试12', 'Abc123中文', 'Abc123。', 'Ａbc12345', 'Abc123😀']) {
+    const result = RegisterReq.safeParse({ ...valid, password });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues[0].message).toContain('密码不能包含中文或中文符号');
+  }
+});

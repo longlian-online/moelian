@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { getEmailCodeRedisClient } from './email-code-rate-limit';
+import { getEmailCodeRedisClient } from '~/server/lib/redis';
 
 export const registrationCredentialTtl = 600;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');

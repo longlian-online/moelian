@@ -1,6 +1,7 @@
 import { z } from 'zod';
-export const ReaderUsernameSchema = z.string().regex(/^[A-Za-z0-9_]{3,12}$/, '用户名需为3–12位字母、数字或下划线，区分大小写');
 import { SendRegisterCodeReq } from './email-code';
+import { ReaderPasswordLoginReq } from '../session';
+export const ReaderUsernameSchema = z.string().regex(/^[A-Za-z0-9_]{3,12}$/, '用户名需为3–12位字母、数字或下划线，区分大小写');
 
 export const VerifyRegisterEmailReq = z.object({
   email: SendRegisterCodeReq.shape.email,
@@ -17,9 +18,8 @@ export const RegisterReq = z.object({
   email: SendRegisterCodeReq.shape.email,
   credential: RegisterCredentialRes.shape.credential,
   username: ReaderUsernameSchema,
-  password: z.string()
+  password: ReaderPasswordLoginReq.shape.password
     .min(8, '密码至少需要8个字符')
-    .max(64, '密码不能超过64个字符')
     .regex(/^\S+$/, '密码不能包含空格或其他空白字符')
     .regex(/[A-Za-z]/, '密码至少包含一个英文字母')
     .regex(/[0-9]/, '密码至少包含一个数字'),

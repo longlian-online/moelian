@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import * as service from '~/server/service/favorites';
 const mocks = vi.hoisted(() => ({ add: vi.fn(), find: vi.fn(), list: vi.fn(), remove: vi.fn(), clear: vi.fn(), url: vi.fn() }));
 vi.mock('~/server/repository/favorites', () => mocks);
 vi.mock('~/server/service/resource', () => ({ getResourceURL: mocks.url }));
-import * as service from '~/server/service/favorites';
 beforeEach(() => vi.resetAllMocks());
 test('收藏和状态按当前reader传递，不接受他人ID；重复添加幂等', async () => {
   mocks.add.mockResolvedValue(true);

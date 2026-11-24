@@ -1,0 +1,2 @@
+# Nitro bundles this template verbatim into the email body.
+/server/templates/email-code.html text eol=lf

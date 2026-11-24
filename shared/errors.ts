@@ -92,6 +92,10 @@ export const ErrorMap = {
 		code: 40019,
 		message: '密码登录尝试过多，请稍后重试，或使用邮箱验证码登录。',
 	},
+	RESET_CREDENTIAL_INVALID: {
+		code: 40020,
+		message: '邮箱验证已过期或已使用，请重新验证',
+	},
 	LOGIN_SERVICE_UNAVAILABLE: {
 		code: 50001,
 		message: '登录服务暂时不可用，请稍后重试',

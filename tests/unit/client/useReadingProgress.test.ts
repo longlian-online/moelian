@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useReadingProgress } from '~/composables/useReadingProgress';
 const account = vi.hoisted(() => ({ value: null as { id: number } | null }));
 vi.mock('#app', () => ({ useState: () => account }));
 vi.mock('#app/composables/state', () => ({ useState: () => account }));
-import { useReadingProgress } from '~/composables/useReadingProgress';
 
 describe('useReadingProgress', () => {
 	beforeEach(() => {

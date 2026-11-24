@@ -24,8 +24,8 @@
 	<v-dialog v-model="open" max-width="460" :persistent="busy" aria-labelledby="reader-auth-title">
 		<v-card rounded="lg" class="reader-auth-card" theme="light">
 			<v-card-title class="d-flex align-center justify-space-between">
-				<h2 id="reader-auth-title" class="text-h6">{{ tab === 'login' ? '登录' : '注册账号' }}</h2>
-				<v-btn icon="mdi-close" variant="text" aria-label="关闭登录注册弹窗" :disabled="busy" @click="open = false" />
+				<h2 id="reader-auth-title" class="text-h6">{{ titles[tab] }}</h2>
+				<v-btn icon="mdi-close" variant="text" aria-label="关闭账号弹窗" :disabled="busy" @click="open = false" />
 			</v-card-title>
 			<v-card-text>
 				<div class="reader-auth-art" aria-hidden="true">
@@ -35,25 +35,28 @@
 					<v-btn value="password">用户名密码</v-btn><v-btn value="email">邮箱验证码</v-btn>
 				</v-btn-toggle>
 				<v-form :disabled="busy" @submit.prevent="submit">
-					<p v-if="tab === 'register'" class="text-body-2 mb-4">{{ registrationVerified ? '第2步：设置用户名和密码' : '第1步：验证邮箱' }}</p>
-					<v-text-field v-if="tab === 'register' ? registrationVerified : mode === 'password'" v-model="username" label="用户名" autocomplete="username" variant="outlined" :maxlength="tab === 'register' ? 12 : 18" :hint="tab === 'register' ? '3–12位字母、数字或下划线，可纯数字，区分大小写' : undefined" persistent-hint />
-					<template v-if="tab === 'register' ? !registrationVerified : mode === 'email'">
+					<p v-if="tab !== 'login'" class="text-body-2 mb-4">{{ stepLabel }}</p>
+					<v-text-field v-if="showUsername" v-model="username" label="用户名" autocomplete="username" variant="outlined" :maxlength="tab === 'register' ? 12 : 18" :hint="tab === 'register' ? '3–12位字母、数字或下划线，可纯数字，区分大小写' : undefined" persistent-hint />
+					<template v-if="showEmail">
 						<v-text-field v-model="email" label="邮箱" type="email" autocomplete="email" variant="outlined" />
 						<div class="d-flex align-start ga-2">
 							<v-text-field v-model="code" label="6位验证码" inputmode="numeric" autocomplete="one-time-code" maxlength="6" variant="outlined" />
 							<v-btn class="mt-2" variant="tonal" :disabled="busy || seconds > 0" @click="sendCode(tab, email)">{{ seconds > 0 ? `${seconds}秒后重发` : '发送验证码' }}</v-btn>
 						</div>
 					</template>
-					<template v-if="tab === 'register' ? registrationVerified : mode === 'password'">
-						<v-text-field v-model="password" label="密码" type="password" :autocomplete="tab === 'register' ? 'new-password' : 'current-password'" variant="outlined" maxlength="64" :hint="tab === 'register' ? '8–64位，包含字母和数字，不含空白字符' : undefined" persistent-hint />
-						<v-text-field v-if="tab === 'register'" v-model="confirmation" class="mt-2" label="确认密码" type="password" autocomplete="new-password" variant="outlined" maxlength="64" />
+					<template v-if="showPassword">
+						<v-text-field v-model="password" :label="tab === 'reset' ? '新密码' : '密码'" type="password" :autocomplete="tab !== 'login' ? 'new-password' : 'current-password'" variant="outlined" maxlength="64" :rules="[passwordCharacterRule]" validate-on="input" :hint="tab !== 'login' ? '8–64位，须含英文字母和数字，可使用英文符号' : '仅支持英文字母、数字和英文符号'" persistent-hint />
+						<v-text-field v-if="tab !== 'login'" v-model="confirmation" class="mt-2" label="确认密码" type="password" autocomplete="new-password" variant="outlined" maxlength="64" :rules="[passwordCharacterRule]" validate-on="input" />
 					</template>
 					<v-alert v-if="error" type="error" variant="tonal" class="mb-4" role="alert">{{ error }}</v-alert>
-					<v-btn type="submit" color="primary" block :loading="busy" :disabled="busy">{{ tab === 'login' ? '登录' : registrationVerified ? '注册并登录' : '验证邮箱并继续' }}</v-btn>
+					<v-alert v-if="notice" type="success" variant="tonal" class="mb-4" role="status">{{ notice }}</v-alert>
+					<v-btn type="submit" color="primary" block :loading="busy" :disabled="busy">{{ submitLabel }}</v-btn>
 					<v-btn v-if="tab === 'register' && registrationVerified" variant="text" block class="mt-2" :disabled="busy" @click="resetRegistration">更换邮箱 / 重新验证</v-btn>
+					<v-btn v-if="tab === 'reset' && resetVerified" variant="text" block class="mt-2" :disabled="busy" @click="clearReset">更换邮箱 / 重新验证</v-btn>
 				</v-form>
 				<div class="d-flex justify-start mt-4">
-					<v-btn type="button" variant="text" :disabled="busy" @click="tab = tab === 'login' ? 'register' : 'login'">{{ tab === 'login' ? '注册账号' : '返回登录' }}</v-btn>
+					<v-btn type="button" variant="text" :disabled="busy" @click="switchTab(tab === 'login' ? 'register' : 'login')">{{ tab === 'login' ? '注册账号' : '返回登录' }}</v-btn>
+					<v-btn v-if="tab === 'login'" type="button" variant="text" :disabled="busy" @click="switchTab('reset')">忘记密码</v-btn>
 				</div>
 			</v-card-text>
 		</v-card>
@@ -62,7 +65,12 @@
 
 <script setup lang="ts">
 import { useReaderAuth } from '~/composables/useReaderAuth';
-const { reader, busy, error, initialized, loginSeconds, registerSeconds, tick, initialize, login, register, verifyRegistration, registrationVerified, resetRegistration, sendCode, logout } = useReaderAuth();
+import { ReaderPasswordLoginReq } from '~/shared/dto/session';
+const {
+	reader, busy, error, initialized, loginSeconds, registerSeconds, resetSeconds, tick, initialize,
+	login, register, verifyRegistration, registrationVerified, resetRegistration, sendCode, logout,
+	resetPassword, verifyResetEmail, resetVerified, clearReset,
+} = useReaderAuth();
 const emit = defineEmits<{ 'active-change': [active: boolean] }>();
 const open = ref(false);
 const menuOpen = ref(false);
@@ -70,25 +78,53 @@ watch([open, menuOpen], () => emit('active-change', open.value || menuOpen.value
 async function handleLogout() {
 	if (await logout()) menuOpen.value = false;
 }
-const tab = ref<'login' | 'register'>('login');
+type AuthTab = 'login' | 'register' | 'reset';
+const tab = ref<AuthTab>('login');
+const titles = { login: '登录', register: '注册账号', reset: '找回密码' };
+const notice = ref('');
 const mode = ref<'password' | 'email'>('password');
 const username = ref('');
 const email = ref('');
 const code = ref('');
 const password = ref('');
 const confirmation = ref('');
-const seconds = computed(() => tab.value === 'login' ? loginSeconds.value : registerSeconds.value);
+function passwordCharacterRule(value: string) {
+	if (!value) return true;
+	const result = ReaderPasswordLoginReq.shape.password.safeParse(value);
+	return result.success || result.error.issues[0].message;
+}
+const seconds = computed(() => ({ login: loginSeconds.value, register: registerSeconds.value, reset: resetSeconds.value })[tab.value]);
+const settingPassword = computed(() => tab.value === 'register' ? registrationVerified.value : tab.value === 'reset' && resetVerified.value);
+const showUsername = computed(() => tab.value === 'login' ? mode.value === 'password' : tab.value === 'register' && settingPassword.value);
+const showEmail = computed(() => tab.value === 'login' ? mode.value === 'email' : !settingPassword.value);
+const showPassword = computed(() => tab.value === 'login' ? mode.value === 'password' : settingPassword.value);
+const stepLabel = computed(() => settingPassword.value ? tab.value === 'register' ? '第2步：设置用户名和密码' : '第2步：设置新密码' : '第1步：验证邮箱');
+const submitLabel = computed(() => tab.value === 'login' ? '登录' : !settingPassword.value ? '验证邮箱并继续' : tab.value === 'reset' ? '重置密码' : '注册并登录');
+function switchTab(value: AuthTab) {
+	notice.value = '';
+	tab.value = value;
+}
 watch(open, (value) => {
-	if (value) tab.value = 'login';
+	if (value) switchTab('login');
 });
 watch([tab, mode, open], () => {
 	resetRegistration();
+	clearReset();
 	error.value = '';
 	password.value = '';
 	confirmation.value = '';
 	code.value = '';
 });
 async function submit() {
+	if (tab.value === 'reset') {
+		if (!resetVerified.value) await verifyResetEmail({ email: email.value, code: code.value });
+		else if (await resetPassword({ password: password.value }, confirmation.value)) {
+			tab.value = 'login';
+			mode.value = 'password';
+			notice.value = '密码已重置，请使用新密码登录';
+		}
+		return;
+	}
 	if (tab.value === 'register' && !registrationVerified.value) {
 		await verifyRegistration({ email: email.value, code: code.value });
 		return;

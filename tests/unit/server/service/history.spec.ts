@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { H3Event } from 'h3';
+import * as service from '~/server/service/history';
 const mocks = vi.hoisted(() => ({
   reader: vi.fn(), session: vi.fn(), recordView: vi.fn(), list: vi.fn(), find: vi.fn(), remove: vi.fn(), clear: vi.fn(), url: vi.fn(),
 }));
 vi.mock('~/server/repository/reader', () => ({ findEnabledReaderById: mocks.reader }));
 vi.mock('~/server/repository/history', () => mocks);
 vi.mock('~/server/service/resource', () => ({ getResourceURL: mocks.url }));
-import * as service from '~/server/service/history';
 const event = {} as H3Event;
 const row = () => ({
   work_id: 3, last_viewed_at: new Date('2026-11-11T00:00:00Z'),
@@ -17,7 +17,7 @@ afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.session.mockResolvedValue({ user: { accountType: 'reader', id: 7 } });
-  mocks.reader.mockResolvedValue({ id: 7 });
+  mocks.reader.mockResolvedValue({ id: 7, session_version: 0 });
   mocks.url.mockReturnValue('cover-url');
 });
 test('每次鉴权查询当前数据库读者状态', async () => {
@@ -25,6 +25,13 @@ test('每次鉴权查询当前数据库读者状态', async () => {
   expect(mocks.reader).toHaveBeenCalledWith(7);
   mocks.reader.mockResolvedValue(null);
   await expect(service.requireHistoryReader(event)).rejects.toMatchObject({ statusCode: 401 });
+});
+
+test('密码重置后旧会话无法读取历史或收藏，重新登录后恢复', async () => {
+  mocks.reader.mockResolvedValue({ id: 7, session_version: 1 });
+  await expect(service.requireHistoryReader(event)).rejects.toMatchObject({ statusCode: 401 });
+  mocks.session.mockResolvedValue({ user: { accountType: 'reader', id: 7 }, secure: { readerSessionVersion: 1 } });
+  expect(await service.requireHistoryReader(event)).toBe(7);
 });
 test.each([{}, { user: { id: 7, accountType: 'admin' } }, { user: { id: 7 } },
   { user: { id: '7', accountType: 'reader' } }, { user: { id: 0, accountType: 'reader' } }])('拒绝匿名/管理员/非法ID，不能碰撞reader ID %j', async (session) => {

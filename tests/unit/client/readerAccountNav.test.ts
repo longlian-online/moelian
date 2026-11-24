@@ -30,7 +30,7 @@ test('账号模板有效，按钮有名称和禁用状态，菜单复用原注�
 	expect(account).not.toContain('<v-tabs');
 	expect(account).toContain("tab === 'login' ? '注册账号' : '返回登录'");
 	expect(account).toContain('d-flex justify-start mt-4');
-	expect(account).toContain("if (value) tab.value = 'login'");
+	expect(account).toContain("if (value) switchTab('login')");
 	expect(account).toContain(':disabled="!initialized || busy"');
 	expect(account).toContain('v-bind="props"');
 	expect(account).toContain('aria-label="账号菜单"');
@@ -41,6 +41,10 @@ test('账号模板有效，按钮有名称和禁用状态，菜单复用原注�
 	expect(account).toContain('@click="handleLogout"');
 	expect(account).toContain('第2步：设置用户名和密码');
 	expect(account).toContain('await verifyRegistration(');
+	expect(account).toContain('忘记密码');
+	expect(account).toContain('找回密码');
+	expect(account).toContain('await verifyResetEmail(');
+	expect(account).toContain('await resetPassword(');
 });
 
 test('长用户名不进入圆形按钮布局，按钮宽高固定且不收缩', () => {

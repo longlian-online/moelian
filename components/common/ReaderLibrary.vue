@@ -7,6 +7,10 @@ const props = defineProps<{ kind: 'history' | 'favorites' }>();
 const { reader, initialize } = useReaderAuth();
 const { isMobile } = useDevice();
 const title = computed(() => props.kind === 'history' ? '阅读记录' : '收藏');
+const heading = computed(() => {
+  if (props.kind !== 'history') return title.value;
+  return reader.value ? `${reader.value.username}的浏览记录` : '浏览记录';
+});
 const page = ref(1);
 const type = ref<'all' | 'manga' | 'novel'>('all');
 const result = shallowRef<HistoryListRes | FavoriteListRes | null>(null);
@@ -72,7 +76,7 @@ useSeoMeta({ title: () => `${title.value} - moelian`, robots: 'noindex, nofollow
 
 <template>
   <main class="reader-library">
-    <h1>{{ title }}</h1>
+    <h1 class="reader-library__title">{{ heading }}</h1>
     <p v-if="kind === 'history'">打开作品查看详情；继续阅读使用当前账号在本机保存的位置，不是云进度。</p>
     <p v-if="!reader">请通过顶部账号按钮登录读者账号后查看。</p>
     <template v-else>
@@ -107,4 +111,5 @@ useSeoMeta({ title: () => `${title.value} - moelian`, robots: 'noindex, nofollow
 </template>
 <style scoped>
 .reader-library { max-width: 1440px; margin: 0 auto; padding: 24px 16px; color: #6f5949; }
+.reader-library__title { overflow-wrap: anywhere; }
 </style>

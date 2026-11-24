@@ -11,7 +11,6 @@ export default defineWrappedResponseHandler(async (event) => {
       redisUrl: config.redisUrl,
       codeTtlSeconds: config.emailCode.codeTtlSeconds,
       cooldownSeconds: config.emailCode.cooldownSeconds,
-      dailyLimit: config.emailCode.dailyLimit,
     },
   });
   return { message: '验证码已发送，请检查邮箱' };

@@ -45,6 +45,7 @@ model Reader {
   updated_at DateTime? @updatedAt
   deleted_at DateTime?
   last_login DateTime?
+  session_version Int @default(0)
   History    ReaderHistory[]
   Favorites  ReaderFavorite[]
 }

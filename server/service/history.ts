@@ -1,19 +1,13 @@
 import type { H3Event } from 'h3';
-import { createError } from 'h3';
 import type { HistoryItem, HistoryListReq, HistoryListRes } from '#shared/dto/web/history';
-import { findEnabledReaderById } from '~/server/repository/reader';
+import { requireCurrentReader } from '~/server/service/reader-session-state';
 import * as dao from '~/server/repository/history';
 import { getResourceURL } from '~/server/service/resource';
 import { DATA_NOT_EXISTS } from '~/server/types/business_exception';
 
 // 所有 history 入口共用：严格区分 reader/admin，即使数值 ID 相同也不能串号。
 export async function requireHistoryReader(event: H3Event) {
-  const { user } = await requireUserSession(event);
-  if (!user || user.accountType !== 'reader' || !Number.isSafeInteger(user.id) || user.id <= 0) {
-    throw createError({ statusCode: 401, message: '请先登录读者账号' });
-  }
-  const reader = await findEnabledReaderById(user.id);
-  if (!reader) throw createError({ statusCode: 401, message: '读者会话已失效' });
+  const reader = await requireCurrentReader(event);
   return reader.id;
 }
 

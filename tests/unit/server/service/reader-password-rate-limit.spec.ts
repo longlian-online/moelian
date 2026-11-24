@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-const mockRedis = vi.hoisted(() => ({ eval: vi.fn() }));
-vi.mock('~/server/service/email-code-rate-limit', () => ({ getEmailCodeRedisClient: () => mockRedis }));
 import { checkReaderPasswordLimit, recordReaderPasswordFailure, clearReaderPasswordFailures } from '~/server/service/reader-password-rate-limit';
 import { ErrorMap } from '~/shared/errors';
+const mockRedis = vi.hoisted(() => ({ eval: vi.fn() }));
+vi.mock('~/server/lib/redis', () => ({ getEmailCodeRedisClient: () => mockRedis }));
 const config = { redisUrl: 'redis://mock', windowSeconds: 900, maxAttempts: 5, lockSeconds: 900 };
 let now: number;
 let state: Map<string, { count: number; version: string; expires: number }>;

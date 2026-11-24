@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import { consumeRegisterCode } from '~/server/repository/email-verification';
 const mocks = vi.hoisted(() => ({ transaction: vi.fn(), queryRaw: vi.fn(), update: vi.fn(), delete: vi.fn() }));
 vi.mock('~/server/utils/db', () => ({ useDB: () => ({ $transaction: mocks.transaction }) }));
-import { consumeRegisterCode } from '~/server/repository/email-verification';
 const now = new Date('2026-11-18T10:00:00Z');
 const input = { email: 'alice@example.com', now, verifyHash: vi.fn() };
 const record = { id: 1, code_hash: 'abcdef', expires_at: new Date(now.getTime() + 60_000), attempts: 0, pending_token: null };
@@ -20,7 +20,7 @@ test('错误验证码计数提交，不消费', async () => {
  expect(mocks.update).toHaveBeenCalledWith({ where: { id: 1 }, data: { attempts: { increment: 1 } } });
  expect(mocks.delete).not.toHaveBeenCalled();
 });
-test.each([{ rows: [] }, { rows: [{ ...record, expires_at: now }] }, { rows: [{ ...record, attempts: 5 }] }, { rows: [{ ...record, pending_token: 'pending' }] }])('失效状态拒绝校验 %#', async ({ rows }) => {
+test.each([{ rows: [] }, { rows: [{ ...record, expires_at: now }] }, { rows: [{ ...record, attempts: 5 }] }, { rows: [{ ...record, pending_token: 'pending', pending_until: new Date(now.getTime() + 60_000) }] }])('失效状态拒绝校验 %#', async ({ rows }) => {
  mocks.queryRaw.mockResolvedValue(rows);
  expect(await consumeRegisterCode(input)).toBe(false);
  expect(mocks.delete).not.toHaveBeenCalled();

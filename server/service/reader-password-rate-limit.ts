@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { getEmailCodeRedisClient } from './email-code-rate-limit';
+import { getEmailCodeRedisClient } from '~/server/lib/redis';
 import { LOGIN_SERVICE_UNAVAILABLE, READER_PASSWORD_RATE_LIMITED } from '~/server/types/business_exception';
 
 export type ReaderPasswordRateLimitConfig = {
@@ -13,6 +13,10 @@ function keys(username: string) {
   // Do not normalize case or include the username/IP in Redis keys.
   const identity = createHash('sha256').update(username).digest('hex');
   return [`moelian:reader-password:{${identity}}:failures`, `moelian:reader-password:{${identity}}:lock`];
+}
+
+export async function clearReaderPasswordLimit(username: string, redisUrl: string): Promise<void> {
+  await getEmailCodeRedisClient(redisUrl).del(...keys(username));
 }
 
 async function run(username: string, config: ReaderPasswordRateLimitConfig, script: string, ...args: string[]) {

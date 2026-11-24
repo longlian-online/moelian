@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-const mocks = vi.hoisted(() => ({ set: vi.fn(), eval: vi.fn() }));
-vi.mock('~/server/service/email-code-rate-limit', () => ({ getEmailCodeRedisClient: () => mocks }));
 import { issueRegistrationCredential, acquireRegistrationCredential, finishRegistrationCredential } from '~/server/service/registration-credential';
+const mocks = vi.hoisted(() => ({ set: vi.fn(), eval: vi.fn() }));
+vi.mock('~/server/lib/redis', () => ({ getEmailCodeRedisClient: () => mocks }));
 beforeEach(() => vi.resetAllMocks());
 test('随机256位凭证只以哈希存储，邮箱也哈希绑定且10分钟过期', async () => {
  const first = await issueRegistrationCredential('alice@example.com', 'mock');

@@ -86,7 +86,6 @@ export default defineNuxtConfig({
 		emailCode: {
 			codeTtlSeconds: Number(process.env.NUXT_EMAIL_CODE_TTL_SECONDS || 600),
 			cooldownSeconds: Number(process.env.NUXT_EMAIL_CODE_COOLDOWN_SECONDS || 60),
-			dailyLimit: Number(process.env.NUXT_EMAIL_CODE_DAILY_LIMIT || 10),
 		},
 		smtp: {
 			host: process.env.NUXT_SMTP_HOST || '',

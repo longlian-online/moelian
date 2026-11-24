@@ -40,3 +40,35 @@ test('退出后丢弃旧账号未完成响应和收藏缓存', async () => {
   reader.value = null; await settle(); resolve(ok({ favorited: true })); await settle();
   expect(state.favorited.value).toBe(false); expect(state.loading.value).toBe(false);
 });
+
+test('阅读记录失败仍可收藏，单独重试记录不会重读收藏状态', async () => {
+  const { reader, workId, request, state } = setup();
+  request.mockImplementation(async (url: string) => {
+    if (url.endsWith('/view')) throw new Error('history offline');
+    return ok({ favorited: false });
+  });
+  reader.value = { id: 7, username: 'A', accountType: 'reader' };
+  workId.value = 3;
+  await settle();
+  expect(state.historyError.value).toBe('阅读记录保存失败，请重试');
+  expect(state.error.value).toBe('');
+  await state.toggle();
+  expect(state.favorited.value).toBe(true);
+  expect(request).toHaveBeenCalledWith('/api/web/favorites/3', { method: 'PUT' });
+  const count = request.mock.calls.length;
+  request.mockResolvedValue(ok());
+  await state.retryHistory();
+  expect(request.mock.calls.slice(count)).toEqual([['/api/web/history/view', { method: 'POST', body: { workId: 3 } }]]);
+  expect(state.historyError.value).toBe('');
+  expect(state.favorited.value).toBe(true);
+});
+
+test('重试收藏状态不会重复写入阅读记录', async () => {
+  const { reader, workId, request, state } = setup();
+  reader.value = { id: 7, username: 'A', accountType: 'reader' };
+  workId.value = 3;
+  await settle();
+  const count = request.mock.calls.filter(([url]) => url.endsWith('/view')).length;
+  await state.retry();
+  expect(request.mock.calls.filter(([url]) => url.endsWith('/view'))).toHaveLength(count);
+});
