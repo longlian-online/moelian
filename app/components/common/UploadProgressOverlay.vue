@@ -73,11 +73,11 @@ const progressColor = computed(() => {
     <v-sheet
       class="pa-6 d-flex flex-column align-center"
       color="grey-darken-1"
-      elevation="5"
+      elevation="8"
       rounded="xl"
     >
       <v-progress-circular indeterminate color="primary" size="64" />
-      <div class="mb-4 text-title-medium text-white">
+      <div class="mb-4 text-subtitle-1 text-white">
         <div :style="{ color: statusColor }">{{ statusText }}</div>
       </div>
       <v-progress-linear
@@ -89,12 +89,12 @@ const progressColor = computed(() => {
         class="w-100"
       >
         <template #default>
-          <span class="font-weight-bold text-body-small text-white pa-2"> {{ progress }}% </span>
+          <span class="font-weight-bold text-caption text-white pa-2"> {{ progress }}% </span>
         </template>
       </v-progress-linear>
 
       <slot />
-      <div class="mt-2 text-body-small d-flex align-center justify-end w-100" style="color: orange">
+      <div class="mt-2 text-caption d-flex align-center justify-end w-100" style="color: orange">
         <div v-if="speed" style="font-size: 16px">当前速度：{{ speed }}</div>
         <v-spacer />
         <v-btn color="error" variant="text" style="font-size: 16px" @click="emit('cancel')">

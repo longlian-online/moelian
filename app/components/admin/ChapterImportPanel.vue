@@ -471,8 +471,8 @@ watch(
     />
     <div class="d-flex align-center justify-space-between mb-4 ga-3 flex-wrap">
       <div>
-        <h2 class="text-title-large">上传{{ isManga ? '漫画' : '小说' }}</h2>
-        <p class="text-body-medium text-medium-emphasis">
+        <h2 class="text-h6">上传{{ isManga ? '漫画' : '小说' }}</h2>
+        <p class="text-body-2 text-medium-emphasis">
           {{
             isManga
               ? '支持图片与文件夹 · WebP 质量 90'
@@ -532,11 +532,11 @@ watch(
         aria-label="选择章节文件夹"
         @change="choose"
       />
-      <p v-if="selected.length" class="mt-3 text-body-medium">
+      <p v-if="selected.length" class="mt-3 text-body-2">
         已选择 {{ selected.length }} 个文件 ·
         {{ bytes(selected.reduce((n, s) => n + s.file.size, 0)) }}
       </p>
-      <p v-if="ignoredCount" class="mt-2 text-body-small">
+      <p v-if="ignoredCount" class="mt-2 text-caption">
         已忽略 {{ ignoredCount }} 个隐藏文件或不支持的文件
       </p>
       <p v-if="readingDrop" class="mt-3">正在读取文件夹…</p>
@@ -569,7 +569,7 @@ watch(
     <div v-if="busy" class="d-flex flex-wrap ga-3 mt-4">
       <v-btn color="warning" variant="outlined" @click="importer.cancel">取消</v-btn>
     </div>
-    <p v-if="busy" class="my-3 text-body-medium text-medium-emphasis" aria-live="polite">
+    <p v-if="busy" class="my-3 text-body-2 text-medium-emphasis" aria-live="polite">
       {{ phase }}
     </p>
     <v-progress-linear
@@ -606,7 +606,7 @@ watch(
                 <div class="d-flex flex-column align-start ga-1">
                   <span
                     v-if="compressionByChapter[chapter.clientId]"
-                    class="d-inline-flex align-center ga-2 text-body-small text-medium-emphasis"
+                    class="d-inline-flex align-center ga-2 text-caption text-medium-emphasis"
                     :title="`原始大小 ${megabytes(compressionByChapter[chapter.clientId]?.before ?? 0)}`"
                   >
                     {{ megabytes(compressionByChapter[chapter.clientId]?.after ?? 0) }}
@@ -631,7 +631,7 @@ watch(
                   </span>
                   <span
                     v-if="chapter.uploadError || chapter.files.some((file) => file.error)"
-                    class="text-error text-body-small"
+                    class="text-error text-caption"
                   >
                     有失败项
                   </span>
@@ -639,7 +639,7 @@ watch(
               </v-expansion-panel-title>
             </div>
             <v-expansion-panel-text>
-              <p v-if="chapter.uploadError" class="text-error text-body-medium mb-3">
+              <p v-if="chapter.uploadError" class="text-error text-body-2 mb-3">
                 {{ chapter.uploadError }}
               </p>
               <TransitionGroup
@@ -675,7 +675,7 @@ watch(
                     title="拖动调整顺序"
                     ><v-icon>mdi-drag</v-icon></span
                   >
-                  <span class="text-body-small text-medium-emphasis row-number">{{
+                  <span class="text-caption text-medium-emphasis row-number">{{
                     (pageFor(chapter) - 1) * 24 + offset + 1
                   }}</span>
                   <button
@@ -698,14 +698,14 @@ watch(
                   <div class="row-content">
                     <button
                       type="button"
-                      class="file-name text-body-medium"
+                      class="file-name text-body-2"
                       :title="file.sourceName"
                       :disabled="!!file.error"
                       @click="openImage((pageFor(chapter) - 1) * 24 + offset, chapter.clientId)"
                     >
                       {{ uploadFileName(file.sourceName) }}
                     </button>
-                    <p class="text-body-small text-medium-emphasis">
+                    <p class="text-caption text-medium-emphasis">
                       {{ bytes(file.blob.size) }}
                       <template v-if="file.originalSize && !file.error">
                         <template v-if="file.original"> · 未缩小，保留原图</template>
@@ -740,7 +740,7 @@ watch(
                       :disabled="busy"
                       @click="chooseReplacement(chapter, (pageFor(chapter) - 1) * 24 + offset)"
                       ><v-icon size="20">mdi-file-replace-outline</v-icon
-                      ><span class="text-body-small">原图</span></v-btn
+                      ><span class="text-caption">原图</span></v-btn
                     >
                     <v-btn
                       v-if="
@@ -754,7 +754,7 @@ watch(
                       :disabled="busy"
                       @click="retryFile(chapter, (pageFor(chapter) - 1) * 24 + offset)"
                       ><v-icon size="20">mdi-refresh</v-icon
-                      ><span class="text-body-small">重试</span></v-btn
+                      ><span class="text-caption">重试</span></v-btn
                     >
                     <v-btn
                       size="small"
@@ -765,7 +765,7 @@ watch(
                       class="upload-action"
                       @click="importer.moveFile(chapter, (pageFor(chapter) - 1) * 24 + offset, -1)"
                       ><v-icon size="20">mdi-arrow-up</v-icon
-                      ><span class="text-body-small">上移</span></v-btn
+                      ><span class="text-caption">上移</span></v-btn
                     >
                     <v-btn
                       size="small"
@@ -780,7 +780,7 @@ watch(
                       class="upload-action"
                       @click="importer.moveFile(chapter, (pageFor(chapter) - 1) * 24 + offset, 1)"
                       ><v-icon size="20">mdi-arrow-down</v-icon
-                      ><span class="text-body-small">下移</span></v-btn
+                      ><span class="text-caption">下移</span></v-btn
                     >
                     <v-btn
                       size="small"
@@ -792,7 +792,7 @@ watch(
                       class="upload-action"
                       @click="removeImage(chapter, (pageFor(chapter) - 1) * 24 + offset)"
                       ><v-icon size="20">mdi-delete-outline</v-icon
-                      ><span class="text-body-small">删除</span></v-btn
+                      ><span class="text-caption">删除</span></v-btn
                     >
                   </div>
                 </div>
@@ -834,7 +834,7 @@ watch(
           >
             <div class="d-flex align-center ga-2 flex-wrap">
               <span class="drag-handle" title="拖动调整章节顺序"><v-icon>mdi-drag</v-icon></span>
-              <span class="row-number text-body-small text-medium-emphasis">{{ index + 1 }}</span>
+              <span class="row-number text-caption text-medium-emphasis">{{ index + 1 }}</span>
               <v-icon color="primary" size="28">mdi-file-word-outline</v-icon>
               <div class="row-content novel-row-content">
                 <v-text-field
@@ -850,7 +850,7 @@ watch(
                   :disabled="busy || locked || chapter.completed || !!targetChapter"
                   @dragstart.stop.prevent
                 />
-                <p class="text-body-small text-medium-emphasis" :title="chapter.sourceName">
+                <p class="text-caption text-medium-emphasis" :title="chapter.sourceName">
                   {{ uploadFileName(chapter.sourceName) }} ·
                   {{ bytes(chapter.files.reduce((sum, file) => sum + file.blob.size, 0)) }}
                 </p>
@@ -874,7 +874,7 @@ watch(
                   :disabled="busy"
                   @click="chooseReplacement(chapter)"
                   ><v-icon size="20">mdi-file-replace-outline</v-icon
-                  ><span class="text-body-small">替换</span></v-btn
+                  ><span class="text-caption">替换</span></v-btn
                 >
                 <v-btn
                   v-if="
@@ -890,7 +890,7 @@ watch(
                   :disabled="busy"
                   @click="retryChapter(chapter)"
                   ><v-icon size="20">mdi-refresh</v-icon
-                  ><span class="text-body-small">重试</span></v-btn
+                  ><span class="text-caption">重试</span></v-btn
                 >
                 <v-btn
                   v-if="chapter.files.length > 1"
@@ -908,7 +908,7 @@ watch(
                         : 'mdi-chevron-down'
                     "
                     size="20"
-                  /><span class="text-body-small">{{
+                  /><span class="text-caption">{{
                     expandedChapters.includes(chapter.clientId) ? '收起' : '明细'
                   }}</span></v-btn
                 >
@@ -921,7 +921,7 @@ watch(
                   class="upload-action"
                   @click="openNovel(chapter)"
                   ><v-icon size="20">mdi-eye-outline</v-icon
-                  ><span class="text-body-small">预览</span></v-btn
+                  ><span class="text-caption">预览</span></v-btn
                 >
                 <v-btn
                   variant="text"
@@ -932,7 +932,7 @@ watch(
                   class="upload-action"
                   @click="importer.moveChapter(index, -1)"
                   ><v-icon size="20">mdi-arrow-up</v-icon
-                  ><span class="text-body-small">上移</span></v-btn
+                  ><span class="text-caption">上移</span></v-btn
                 >
                 <v-btn
                   variant="text"
@@ -943,7 +943,7 @@ watch(
                   class="upload-action"
                   @click="importer.moveChapter(index, 1)"
                   ><v-icon size="20">mdi-arrow-down</v-icon
-                  ><span class="text-body-small">下移</span></v-btn
+                  ><span class="text-caption">下移</span></v-btn
                 >
                 <v-btn
                   variant="text"
@@ -955,7 +955,7 @@ watch(
                   class="upload-action"
                   @click="removeChapter(index)"
                   ><v-icon size="20">mdi-delete-outline</v-icon
-                  ><span class="text-body-small">删除</span></v-btn
+                  ><span class="text-caption">删除</span></v-btn
                 >
               </div>
             </div>
@@ -965,7 +965,7 @@ watch(
                 class="novel-file-details"
               >
                 <div v-for="(file, fileIndex) in chapter.files" :key="file.sourceName" class="py-2">
-                  <p class="text-body-small">
+                  <p class="text-caption">
                     {{
                       file.sourceName === 'index.json' ? '正文' : uploadFileName(file.sourceName)
                     }}
@@ -993,7 +993,7 @@ watch(
               v-if="
                 (chapter.error || chapter.uploadError) && chapterStatus(chapter).state !== 'Failed'
               "
-              class="text-error text-body-small mt-1"
+              class="text-error text-caption mt-1"
             >
               {{ chapter.error || chapter.uploadError }}
             </p>
@@ -1002,7 +1002,7 @@ watch(
       </v-card-text>
       <v-divider />
       <v-card-actions class="upload-footer pa-4 ga-3">
-        <p class="text-body-medium text-medium-emphasis">
+        <p class="text-body-2 text-medium-emphasis">
           {{ chapters.length }} 个章节 · {{ outputCount }} 个输出文件
         </p>
         <v-spacer />
@@ -1021,7 +1021,7 @@ watch(
           }}</v-btn
         >
       </v-card-actions>
-      <v-card-text class="pt-0 text-body-small text-medium-emphasis"
+      <v-card-text class="pt-0 text-caption text-medium-emphasis"
         >只有全部文件通过服务端校验，章节才可发布。关闭或刷新页面后，需要重新选择原文件恢复。单章节最多1000个输出文件。</v-card-text
       >
     </v-card>
@@ -1057,7 +1057,7 @@ watch(
     <v-dialog :model-value="preview !== null" max-width="1200" @update:model-value="preview = null">
       <v-card>
         <div class="preview-toolbar d-flex align-center flex-wrap ga-1 pa-2 border-b">
-          <span class="text-body-medium row-content text-truncate px-2"
+          <span class="text-body-2 row-content text-truncate px-2"
             >{{ uploadFileName(activeImage?.sourceName ?? '') }} · {{ (preview ?? 0) + 1 }} /
             {{ previewChapter?.files.length }}</span
           >

@@ -285,7 +285,7 @@ const serialStatusItems = [
         </template>
         <v-form ref="form">
           <v-card-text>
-            <v-row density="compact">
+            <v-row dense>
               <v-col cols="12" md="8" sm="8">
                 <v-text-field
                   v-model="formData.title"
@@ -387,7 +387,7 @@ const serialStatusItems = [
                 >
                   <template #chip="{ props: chipProps, item }">
                     <v-chip v-bind="chipProps" color="primary" variant="tonal">
-                      <strong>{{ item }}</strong>
+                      <strong>{{ item.raw }}</strong>
                     </v-chip>
                   </template>
                 </v-combobox>

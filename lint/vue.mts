@@ -11,7 +11,7 @@ export const VUE_SETTINGS: NonNullable<OxlintConfig['settings']> = {
 };
 
 const VIZE_CUSTOM_RULES: DummyRuleMap = {
-  // Moelian 使用 Vue 3 VDOM + Vuetify 4，不启用 Vapor 模式规则
+  // Moelian 使用 Vue 3 VDOM + Vuetify 3，不启用 Vapor 模式规则
   'vize/vapor/no-inline-template': 'off',
   'vize/vapor/prefer-static-class': 'off',
   'vize/vapor/require-vapor-attribute': 'off',

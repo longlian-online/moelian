@@ -21,13 +21,13 @@ defineProps<{ state?: string; progress?: number; error?: string }>();
         height="4"
         aria-label="文件上传进度"
       />
-      <span class="text-body-small text-no-wrap">{{
+      <span class="text-caption text-no-wrap">{{
         progress === undefined ? '上传中' : `${progress}%`
       }}</span>
     </template>
     <template v-else-if="state === 'Failed'">
       <v-icon color="error" size="20">mdi-alert-circle</v-icon
-      ><span class="text-body-small text-error">{{ error || '上传失败，请重试' }}</span>
+      ><span class="text-caption text-error">{{ error || '上传失败，请重试' }}</span>
     </template>
     <v-chip v-else-if="state === 'Verifying'" color="warning" variant="tonal" size="x-small">
       待校验

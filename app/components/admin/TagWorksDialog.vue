@@ -228,7 +228,7 @@ const handleSubmit = async () => {
       </template>
 
       <v-card-text>
-        <v-row density="compact" class="mb-2">
+        <v-row dense class="mb-2">
           <v-col cols="12" sm="4">
             <v-text-field
               v-model="filter.title"
@@ -321,7 +321,7 @@ const handleSubmit = async () => {
       <v-divider />
 
       <v-card-actions class="pa-4">
-        <span class="text-body-medium">
+        <span class="text-body-2">
           <template v-if="hasChanges">
             <span v-if="bindIds.length" class="text-success"> 新增 {{ bindIds.length }} 件 </span>
             <span v-if="bindIds.length && unbindIds.length" class="text-grey"> · </span>

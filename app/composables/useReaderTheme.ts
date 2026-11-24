@@ -91,7 +91,7 @@ export const useReaderTheme = () => {
         },
       };
     }
-    void theme.change(themeName);
+    theme.change(themeName);
     themeChoice.value = validKey;
   };
 

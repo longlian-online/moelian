@@ -19,7 +19,7 @@ useHead({
 <template>
   <v-container>
     <div class="d-flex align-center justify-space-between mb-4 flex-wrap ga-3">
-      <h1 class="text-headline-small">
+      <h1 class="text-h5">
         {{ work ? `${work.title} · 上传章节` : '上传章节' }}
       </h1>
       <v-btn variant="text" :to="`/admin/chapter/${workId}`" prepend-icon="mdi-arrow-left"

@@ -108,14 +108,14 @@ const selectCatalogChapter = (chapter: WorkDetailChapterItem) => {
             >
               <template #selection="{ item }">
                 <span class="selection-text-ellipsis">
-                  {{ item.title ?? '' }}
+                  {{ item.raw.title ?? '' }}
                 </span>
               </template>
               <template #item="{ props: itemProps, item }">
                 <v-list-item
                   v-bind="itemProps"
-                  :to="`/novel/chapter/${item.id}`"
-                  :title="`${item.title}`"
+                  :to="`/novel/chapter/${item.raw.id}`"
+                  :title="`${item.raw.title}`"
                 />
               </template>
             </v-select>

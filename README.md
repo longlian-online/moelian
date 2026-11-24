@@ -38,7 +38,7 @@
 | 层级           | 技术                                                                           |
 | -------------- | ------------------------------------------------------------------------------ |
 | 页面与交互     | Nuxt 4、Vue 3、TypeScript（TS 6 / TS 7 并存，strict）                          |
-| 界面与状态     | Vuetify 4、Pinia 4                                                             |
+| 界面与状态     | Vuetify 3、Pinia 4                                                             |
 | 服务端         | Nitro / H3                                                                     |
 | 数据库         | PostgreSQL、Prisma 7（`@prisma/adapter-pg`）                                   |
 | 文件存储       | 腾讯云 COS                                                                     |

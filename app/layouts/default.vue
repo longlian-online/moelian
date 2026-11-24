@@ -15,7 +15,7 @@ provide('isNavbarVisible', isNavbarVisible);
 provide('drawer-state', drawer);
 provide('toggle-drawer-fn', toggleDrawer);
 
-const theme = useTheme();
+const theme = useVTheme();
 const route = useRoute();
 
 const { applyReaderTheme, themeChoice } = useReaderTheme();
@@ -26,9 +26,9 @@ watch(
     if (mode === 'novel' || mode === 'setting') {
       applyReaderTheme(themeChoice.value);
     } else if (mode === 'manga') {
-      void theme.change('dark');
+      theme.change('dark');
     } else {
-      void theme.change('light');
+      theme.change('light');
     }
   },
   { immediate: true },

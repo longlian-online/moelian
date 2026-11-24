@@ -4,7 +4,7 @@
 
 ## 项目概况
 
-Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 4 的漫画与小说阅读站。服务端使用 Nitro/H3、PostgreSQL、Prisma 7、腾讯云 COS、Winston 和 OpenTelemetry v3。
+Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说阅读站。服务端使用 Nitro/H3、PostgreSQL、Prisma 7、腾讯云 COS、Winston 和 OpenTelemetry v3。
 
 运行时版本以 `.node-version`（Node `26.13.1`）和 `package.json`（`engines` / `packageManager`，pnpm `12.21.0`）为准，并通过 `pnpm-workspace.yaml` 的 `engineStrict: true` 强制校验；依赖版本集中在 `pnpm-workspace.yaml` 的语义 `catalogs` 中管理。本地开发用 `pnpm install`（自动激活 Lefthook 钩子）和 `pnpm dev`（先生成 Prisma Client 再启动开发服务）；需要本地 PostgreSQL 时可用 `pnpm run db:up` / `db:down` / `db:migrate`（`compose.yaml` 仅限本地开发）。项目采用 Nuxt 4 标准 `app/` 前端目录结构（`~` / `@` 指向 `app/`，`~~` / `@@` 指向仓库根目录）。
 

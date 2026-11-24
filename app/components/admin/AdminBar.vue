@@ -153,7 +153,7 @@ const changePassword = async () => {
             <v-card-text>
               <div class="text-center">
                 <v-avatar :image="auth.user?.avatar" />
-                <p class="text-body-small mt-1">
+                <p class="text-caption mt-1">
                   {{ auth.user?.nickname }}
                 </p>
                 <v-divider class="my-3" />
@@ -179,7 +179,7 @@ const changePassword = async () => {
 
       <v-dialog v-model="passwordDialog" max-width="400">
         <v-card>
-          <v-card-title class="text-headline-small">修改密码</v-card-title>
+          <v-card-title class="headline">修改密码</v-card-title>
           <v-card-text>
             <v-text-field
               v-model="newPassword"

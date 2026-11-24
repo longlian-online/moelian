@@ -27,7 +27,7 @@ const headers = [
       ></v-alert
     >
     <template v-else>
-      <h2 class="text-title-large">{{ detail.work.title }}</h2>
+      <h2 class="text-h6">{{ detail.work.title }}</h2>
       <dl class="work-metrics">
         <div class="work-metric work-metric--blue">
           <dt>详情访问</dt>
@@ -71,7 +71,7 @@ const headers = [
           ><p>正在加载趋势图…</p></template
         ></ClientOnly
       >
-      <h3 class="text-title-medium mt-5">章节阅读统计</h3>
+      <h3 class="text-subtitle-1 mt-5">章节阅读统计</h3>
       <v-data-table
         :headers
         :items="detail.chapters"

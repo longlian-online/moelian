@@ -105,7 +105,7 @@ watch(displayIndex, (newVal) => {
                   <div class="d-flex fill-height align-center justify-center bg-black-alpha-50">
                     <div class="text-center text-white">
                       <v-icon icon="mdi-image-off-outline" size="48" class="mb-2" />
-                      <div class="text-title-medium">图片加载失败</div>
+                      <div class="text-subtitle-1">图片加载失败</div>
                     </div>
                   </div>
                 </v-img>
@@ -127,7 +127,7 @@ watch(displayIndex, (newVal) => {
             show-ticks
           >
             <template #append>
-              <div class="ms-2 text-body-medium">{{ displayIndex }}/{{ totalPages }}</div>
+              <div class="ms-2 text-body-2">{{ displayIndex }}/{{ totalPages }}</div>
             </template>
           </v-slider>
         </template>

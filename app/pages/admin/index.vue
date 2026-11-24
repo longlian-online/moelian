@@ -116,7 +116,7 @@ const empty = computed(
 <template>
   <v-container fluid class="dashboard pa-4 pa-md-6">
     <div class="d-flex flex-wrap align-center ga-2 mb-3">
-      <h1 class="text-headline-small font-weight-bold">数据看板</h1>
+      <h1 class="text-h5 font-weight-bold">数据看板</h1>
       <div class="filters dashboard-filters">
         <v-select
           :model-value="preset"
@@ -200,7 +200,7 @@ const empty = computed(
         >所选日期和作品类型下暂无访问数据。</v-alert
       >
       <v-card variant="outlined" class="pa-4 mt-5"
-        ><h2 class="text-title-large">近期趋势</h2>
+        ><h2 class="text-h6">近期趋势</h2>
         <ClientOnly
           ><AnalyticsTrend :days="dashboard.trend" show-stay /><template #fallback
             ><p>正在加载趋势图…</p></template

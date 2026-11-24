@@ -45,7 +45,7 @@ export default defineNuxtConfig({
       'vuetify-nuxt-module',
       {
         moduleOptions: {
-          prefixComposables: ['useLayout'],
+          prefixComposables: true,
         },
         vuetifyOptions: {
           theme: {
@@ -160,10 +160,13 @@ export default defineNuxtConfig({
         ...template,
         getContents: async (ctx) => {
           const content = await originalGetContents(ctx);
-          return content.replace(
-            'type InjectionType<A extends Plugin> = A extends {default: Plugin<infer T>} ? Decorate<T> : unknown',
-            'type InjectionType<A> = 0 extends 1 & A ? unknown : A extends {default: Plugin<infer T>} ? (0 extends 1 & T ? unknown : Decorate<T>) : unknown',
-          );
+          // 0.16.x 的运行时插件以 .mjs 发布，类型声明则使用 .d.ts。
+          return content
+            .replaceAll(/(\/vuetify-nuxt-module\/dist\/runtime\/plugins\/[\w-]+)\.mjs"/g, '$1"')
+            .replace(
+              'type InjectionType<A extends Plugin> = A extends {default: Plugin<infer T>} ? Decorate<T> : unknown',
+              'type InjectionType<A> = 0 extends 1 & A ? unknown : A extends {default: Plugin<infer T>} ? (0 extends 1 & T ? unknown : Decorate<T>) : unknown',
+            );
         },
       };
     },
