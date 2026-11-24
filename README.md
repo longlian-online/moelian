@@ -27,7 +27,7 @@
 - **iPhone / iPad**：在 Safari 打开网站，选择「分享 → 添加到主屏幕」；若出现「作为网页 App 打开」，保持开启。
 - **Android / 桌面浏览器**：在浏览器菜单中选择「安装应用」或「添加到主屏幕」，具体入口以浏览器显示为准。
 
-配置位于 `public/manifest.json`，图标位于 `public/icons/`，iOS 主屏幕元信息位于 `nuxt.config.mts`。正式环境使用 HTTPS；手机访问局域网 HTTP 开发地址时，安装效果可能不同。
+配置位于 `public/manifest.json`，图标位于 `public/icons/`，iOS 主屏幕元信息位于 `nuxt.config.ts`。正式环境使用 HTTPS；手机访问局域网 HTTP 开发地址时，安装效果可能不同。
 
 浏览器默认探测的 `/apple-touch-icon.png` 会通过 301 跳转到 `/icons/apple-touch-icon.png`，复用同一份 iOS 图标。
 
