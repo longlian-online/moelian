@@ -25,11 +25,13 @@ const canSystemShare = ref(false);
 onMounted(() => {
   canSystemShare.value = typeof navigator.share === 'function';
 });
+const fallbackText = (value: string | null | undefined, fallback: string) =>
+  value !== undefined && value !== null && value !== '' ? value : fallback;
 const systemShare = async () => {
   if (!canSystemShare.value) return;
   try {
     await navigator.share({
-      title: props.title || '作品分享',
+      title: fallbackText(props.title, '作品分享'),
       text: '想推荐给喜欢百合的你',
       url: props.shareUrl,
     });
@@ -79,7 +81,10 @@ const drawWrappedText = (
   lineHeight: number,
   maxLines: number,
 ) => {
-  const characters = [...text];
+  const characters = Array.from(
+    new Intl.Segmenter('zh-CN', { granularity: 'grapheme' }).segment(text),
+    (item) => item.segment,
+  );
   const lines: Array<string> = [];
   let line = '';
   for (let index = 0; index < characters.length; index += 1) {
@@ -173,7 +178,7 @@ const generateCard = async () => {
     const logoPadding = 16;
     const iconWidth = 54;
     const searchTextWidth = COVER_WIDTH - logoWidth - iconWidth;
-    const searchLabel = props.group?.trim() || props.author?.trim() || '';
+    const searchLabel = fallbackText(props.group?.trim(), props.author?.trim() ?? '');
 
     ctx.save();
     roundedRect(ctx, COVER_X, searchY, COVER_WIDTH, searchHeight, 13);
@@ -266,7 +271,7 @@ const generateCard = async () => {
     ctx.textBaseline = 'top';
     drawWrappedText(
       ctx,
-      props.title || '发现一部好作品',
+      fallbackText(props.title, '发现一部好作品'),
       COVER_X + titleInset,
       DETAILS_TOP,
       DETAILS_WIDTH - titleInset,
@@ -283,7 +288,11 @@ const generateCard = async () => {
     ctx.fillText('BY', COVER_X, authorY);
     ctx.fillStyle = '#8f7774';
     ctx.font = '800 26px sans-serif';
-    const author = truncateText(ctx, props.author || '夢怜龍華汉化组', DETAILS_WIDTH - authorInset);
+    const author = truncateText(
+      ctx,
+      fallbackText(props.author, '夢怜龍華汉化组'),
+      DETAILS_WIDTH - authorInset,
+    );
     ctx.fillText(author, COVER_X + authorInset, authorY);
 
     const underlineWidth = Math.max(118, authorInset + ctx.measureText(author).width);
@@ -318,7 +327,7 @@ const generateCard = async () => {
 
 const downloadPoster = () => {
   if (!posterImage.value) return;
-  downloadPosterImage(posterImage.value, props.title || '作品分享', '分享海报');
+  downloadPosterImage(posterImage.value, fallbackText(props.title, '作品分享'), '分享海报');
   $tip('分享海报已保存', { color: 'success', icon: 'mdi-download' });
 };
 

@@ -88,9 +88,9 @@ const openShare = async () => {
 /** 切换全屏（公共逻辑） */
 const toggleFullscreen = () => {
   if (!document.fullscreenElement) {
-    document.documentElement.requestFullscreen();
-  } else if (document.exitFullscreen) {
-    document.exitFullscreen();
+    void document.documentElement.requestFullscreen();
+  } else {
+    void document.exitFullscreen();
   }
 };
 
@@ -102,7 +102,7 @@ provide('mangaReaderChapterId', chapterId);
 
 const { recordProgress } = useChapterAnalytics(() => {
   const loaded = chapter.value;
-  if (!loaded || !chapterList.value.length) return;
+  if (!loaded || !chapterList.value.length) return undefined;
   return { chapterId: loaded.chapterId, workId: loaded.work.id };
 });
 
@@ -164,7 +164,7 @@ provide('readingMode', readingMode);
 watch(
   pageLayout,
   (newVal) => {
-    if (newVal === true) scrollDirection.value = true;
+    if (newVal) scrollDirection.value = true;
   },
   { immediate: true },
 );
@@ -231,8 +231,6 @@ useSeoMeta({
   description: () => chapterSeoDescription.value,
   ogTitle: () => chapterSeoTitle.value,
   ogDescription: () => chapterSeoDescription.value,
-  twitterTitle: () => chapterSeoTitle.value,
-  twitterDescription: () => chapterSeoDescription.value,
 });
 </script>
 

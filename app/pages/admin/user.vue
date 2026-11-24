@@ -105,7 +105,7 @@ const handleCreateUser = async () => {
     };
     isShowNewUserInfo.value = true; // 弹出 dialog
     isDialogOpen.value = false; // 关闭创建用户表单
-    userStore.refreshList(); // 刷新列表
+    await userStore.refreshList(); // 刷新列表
 
     //提交成功后重置表单（清空数据和验证状态）
     form.value?.reset();
@@ -117,7 +117,7 @@ const handleDeleteUser = async () => {
   const { deleteRes, deleteError } = await userStore.deleteUser(userIdToDelete.value);
   if (!deleteError.value && deleteRes.value?.code === 0) {
     $tip('用户删除成功！', { color: 'success', icon: 'mdi-check-circle' });
-    userStore.refreshList();
+    await userStore.refreshList();
   }
 };
 
@@ -129,7 +129,7 @@ const handleUpdateUserStatus = async () => {
   );
   if (!updateError.value && updateRes.value?.code === 0) {
     $tip('用户状态更新成功！', { color: 'success', icon: 'mdi-check-circle' });
-    userStore.refreshList();
+    await userStore.refreshList();
   }
 };
 
@@ -143,7 +143,7 @@ const handleResetPassword = async () => {
     };
     isResetPassword.value = true;
     $tip(`用户 ${userResetName.value} 密码已重置。`);
-    userStore.refreshList();
+    await userStore.refreshList();
   }
 };
 

@@ -159,7 +159,7 @@ const previews = new Map<Blob, string>();
 const isManga = computed(() => props.contentType === 'Manga');
 const accept = computed(() => (isManga.value ? '.png,.jpg,.jpeg,.webp,.bmp,.avif' : '.docx'));
 const processingFailed = computed(() =>
-  chapters.value.some((c) => c.error || c.files.some((f) => f.error)),
+  chapters.value.some((c) => Boolean(c.error) || c.files.some((f) => f.error)),
 );
 const imagePages = (chapter: PreparedImportChapter) => Math.ceil(chapter.files.length / 24);
 const pageFor = (chapter: PreparedImportChapter) =>

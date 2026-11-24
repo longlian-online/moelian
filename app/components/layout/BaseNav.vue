@@ -64,7 +64,7 @@ const navigateToSearch = (keyword?: string) => {
   });
 };
 const handleSearchSubmit = () => {
-  const keyword = currentInputKey.value?.trim();
+  const keyword = currentInputKey.value.trim();
   if (keyword) trackSearchSubmit(keyword);
   return navigateToSearch(keyword || undefined);
 };

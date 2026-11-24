@@ -52,10 +52,10 @@ const rules = {
 
 const handleSaveClick = async () => {
   // 使用可选链和非空断言来调用方法
-  const { valid } = (await form.value?.validate()) || { valid: false };
+  const { valid } = (await form.value?.validate()) ?? { valid: false };
   if (valid) {
     // 校验通过后，调用带确认框的保存操作
-    confirmSave();
+    await confirmSave();
   }
 };
 
@@ -72,9 +72,9 @@ const selectedTagNames = ref<Array<string>>([]);
 // 监听 dialog 打开，初始化选中的标签
 watch(dialog, (newValue) => {
   if (newValue) {
-    tagStore.ensureLoaded();
-    formData.value = JSON.parse(JSON.stringify(props.itemData));
-    selectedTagNames.value = [...(props.itemData.tags || [])];
+    void tagStore.ensureLoaded();
+    formData.value = { ...props.itemData, tags: [...props.itemData.tags] };
+    selectedTagNames.value = [...props.itemData.tags];
     form.value?.resetValidation();
   }
 });
@@ -88,11 +88,11 @@ const confirmSave = async () => {
     onConfirm: async () => {
       // 异步操作
       const original = props.itemData;
-      const current = JSON.parse(JSON.stringify(formData.value));
+      const current = { ...formData.value, tags: [...formData.value.tags] };
 
       // 检查标签是否有变化
-      const originalTagNames = original.tags || [];
-      const currentTagNames = selectedTagNames.value || [];
+      const originalTagNames = original.tags;
+      const currentTagNames = selectedTagNames.value;
       const originalTagNamesSorted = originalTagNames.toSorted().join(',');
       const currentTagNamesSorted = currentTagNames.toSorted().join(',');
 

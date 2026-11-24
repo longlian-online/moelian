@@ -24,8 +24,6 @@ useHead({
 useSeoMeta({
   ogTitle: `${siteMeta.name} - 小说列表`,
   ogDescription: siteMeta.description,
-  twitterTitle: `${siteMeta.name} - 小说列表`,
-  twitterDescription: siteMeta.description,
 });
 </script>
 

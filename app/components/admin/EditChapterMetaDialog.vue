@@ -11,7 +11,7 @@ const props = defineProps<{
 const dialog = ref(false);
 const form = useTemplateRef<VForm>('form');
 const formData = ref({
-  title: props.title ?? '',
+  title: props.title,
   priority: props.priority ? props.priority / 10 : 0,
 });
 
@@ -34,7 +34,7 @@ const updateChapter = async (id: number, priority: number, title: string) =>
   });
 
 const handleSubmit = async () => {
-  if (!formData.value || !form.value) return;
+  if (!form.value) return;
   const validationResult = await form.value.validate();
   if (validationResult.valid) {
     showConfirm({
@@ -44,12 +44,12 @@ const handleSubmit = async () => {
       confirmText: '确认',
       onConfirm: async () => {
         // 异步操作
-        const current = JSON.parse(JSON.stringify(formData.value));
+        const current = { ...formData.value };
 
         const { data, error } = await updateChapter(props.id, current.priority * 10, current.title);
         if (error.value || data.value?.code !== 0) return;
 
-        props.refresh();
+        await props.refresh();
         dialog.value = false;
       },
     });

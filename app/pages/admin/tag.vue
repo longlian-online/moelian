@@ -57,8 +57,8 @@ const coverFilePreviewUrl = ref<string | null>(null);
 
 // 表单验证规则
 const contentRules = [
-  (value: string) => {
-    if (!value || !value.trim()) return '标签内容不能为空';
+  (value: string | null | undefined) => {
+    if (!value?.trim()) return '标签内容不能为空';
     if (value.length > 20) return '标签内容不能超过20个字符';
     // 创建模式下，验证 cover_id 是否存在
     if (!isEditing.value && !uploadedCoverId.value) {
@@ -146,7 +146,7 @@ const {
   list: Array<{
     id: number;
     content: string;
-    cover: string;
+    cover: string | null;
     created_at: string;
     updated_at: string | null;
   }>;
@@ -177,13 +177,13 @@ onMounted(() => tagStore.ensureLoaded());
 
 // 标签列表数据（直接使用 API 返回的数据，API 会根据 content 参数过滤）
 const filteredList = computed(() => {
-  const list = tagListData.value?.data?.list || [];
+  const list = tagListData.value?.data?.list ?? [];
   return list.map((item) => ({
     id: item.id,
     content: item.content,
     created_at: item.created_at,
     updated_at: item.updated_at,
-    cover: item.cover && item.cover.trim() ? item.cover : null,
+    cover: item.cover?.trim() ? item.cover : null,
   }));
 });
 
@@ -191,7 +191,7 @@ const filteredList = computed(() => {
 const allTagNames = computed(() => tagStore.allTagNames);
 
 // 总页数
-const totalItems = computed(() => tagListData.value?.data?.total || 0);
+const totalItems = computed(() => tagListData.value?.data?.total ?? 0);
 const pageCount = computed(() => Math.ceil(totalItems.value / limit.value));
 
 // === 方法 ===
@@ -223,7 +223,7 @@ const openEditDialog = (item: {
   tagForm.cover_id = item.cover_id ?? null;
   coverFile.value = null;
   selectedCoverFile.value = null;
-  currentCoverUrl.value = item.cover || null;
+  currentCoverUrl.value = item.cover !== null && item.cover !== '' ? item.cover : null;
   currentStep.value = 1;
   uploadedCoverId.value = null;
   isDialogOpen.value = true;
@@ -316,7 +316,7 @@ const handleSubmit = async () => {
   }
 
   postPending.value = true;
-  let finalCoverId: number | null | undefined = undefined;
+  let finalCoverId: number | null = null;
 
   try {
     if (isEditing.value) {
@@ -389,7 +389,7 @@ const handleSubmit = async () => {
     };
 
     // 只有当 cover_id 是有效的正数时才添加到请求体中
-    if (finalCoverId !== null && finalCoverId !== undefined && finalCoverId > 0) {
+    if (finalCoverId !== null && finalCoverId > 0) {
       requestBody.cover_id = finalCoverId;
     }
 
@@ -508,7 +508,7 @@ const handleDelete = async (id: number) => {
 
 // 监听分页变化，刷新列表
 watch(page, () => {
-  refreshList();
+  void refreshList();
 });
 
 /** 批量绑定或解绑后刷新标签统计 */
@@ -522,7 +522,7 @@ watch(searchKey, () => {
     page.value = 1;
   } else {
     // 如果已经在第一页，直接刷新列表
-    refreshList();
+    void refreshList();
   }
 });
 

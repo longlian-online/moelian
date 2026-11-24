@@ -37,8 +37,7 @@ const shelves = computed<Array<ShelfRow>>(() => {
   }
   return rows;
 });
-const bookUrl = (work: ShelfWork) =>
-  `/${work.type ? (work.type === 'Novel' ? 'novel' : 'manga') : props.contentType}/${work.id}`;
+const bookUrl = (work: ShelfWork) => `/${work.type === 'Novel' ? 'novel' : 'manga'}/${work.id}`;
 </script>
 
 <template>

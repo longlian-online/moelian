@@ -41,7 +41,7 @@ const loadedContent = ref<
 const isLoading = ref(true);
 const loadFailed = ref(false);
 const selectedChapterId = ref<number | null>(null);
-const isNavbarVisible = inject('isNavbarVisible') as Ref<boolean>;
+const isNavbarVisible = inject<Ref<boolean> | undefined>('isNavbarVisible', undefined);
 const { isMobile } = useDevice();
 const isChangeTheme = ref(false);
 const isShareDialog = ref(false);
@@ -71,10 +71,9 @@ const openWorkShare = async () => {
 };
 
 const shareData = ref<NovelShareData | null>(null);
-const quoteShareCardRef =
-  useTemplateRef<InstanceType<typeof import('~/components/novel/NovelQuoteShareCard.vue').default>>(
-    'quoteShareCardRef',
-  );
+const quoteShareCardRef = useTemplateRef<{ generateCard: () => Promise<void> }>(
+  'quoteShareCardRef',
+);
 const { getProgress, saveNovelProgress } = useReadingProgress();
 const savedProgress = getProgress('novel', chapterId.value);
 const initialNovelPosition =
@@ -87,6 +86,33 @@ let pendingNovelPosition = initialNovelPosition ?? {
   anchorIndex: 0,
   offsetRatio: 0,
 };
+
+interface MammothMarkdownModule {
+  convertToMarkdown: (
+    input: { arrayBuffer: ArrayBuffer },
+    options?: { styleMap?: Array<string> },
+  ) => Promise<{ value: string }>;
+}
+
+const hasConvertToMarkdown = (mod: unknown): mod is MammothMarkdownModule =>
+  typeof mod === 'object' &&
+  mod !== null &&
+  'convertToMarkdown' in mod &&
+  typeof mod.convertToMarkdown === 'function';
+
+interface NovelIndexItem {
+  type: 'text' | 'img';
+  content?: string;
+  url?: string;
+}
+
+const isNovelIndexItem = (value: unknown): value is NovelIndexItem =>
+  typeof value === 'object' &&
+  value !== null &&
+  'type' in value &&
+  (value.type === 'text' || value.type === 'img') &&
+  (!('content' in value) || value.content === undefined || typeof value.content === 'string') &&
+  (!('url' in value) || value.url === undefined || typeof value.url === 'string');
 
 const parseDocx = async (url: string) => {
   isLoading.value = true;
@@ -104,7 +130,9 @@ const parseDocx = async (url: string) => {
     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
     const arrayBuffer = await response.arrayBuffer();
 
-    //@ts-expect-error mammoth 支持 styleMap 但类型定义未暴露
+    if (!hasConvertToMarkdown(mammoth)) {
+      throw new Error('DOCX 解析器不可用');
+    }
     const result = await mammoth.convertToMarkdown(
       { arrayBuffer },
       {
@@ -134,11 +162,9 @@ const parseUrlMap = async (map: Record<string, string>) => {
     const response = await fetch(indexUrl);
     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
 
-    const indexData: Array<{
-      type: 'text' | 'img';
-      content?: string;
-      url?: string;
-    }> = await response.json();
+    const rawIndexData: unknown = await response.json();
+    if (!Array.isArray(rawIndexData)) throw new Error('章节索引格式无效');
+    const indexData = rawIndexData.filter(isNovelIndexItem);
 
     let imageCounter = 1;
     loadedContent.value = indexData.map((item) => {
@@ -148,7 +174,7 @@ const parseUrlMap = async (map: Record<string, string>) => {
         let realUrl = '';
         if (item.url) {
           // 1. 尝试作为 key 从 urlMap 获取 (例如 "placeholder_1")
-          realUrl = map[item.url] || '';
+          realUrl = map[item.url] ?? '';
 
           // 2. 如果没找到，且 item.url 本身就是 http 开头的，则直接使用
           if (!realUrl && item.url.startsWith('http')) {
@@ -166,7 +192,7 @@ const parseUrlMap = async (map: Record<string, string>) => {
         };
       }
       return {
-        content: item.content || '',
+        content: item.content ?? '',
         isCenter: false,
         type: 'text' as const,
       };
@@ -245,7 +271,7 @@ watch(
     if (newVal) {
       docxUrl.value = newVal.novel?.url ?? '';
       urlMap.value = newVal.novel?.urlMap ?? null;
-      rawChapters.value = newVal.chapters ?? [];
+      rawChapters.value = newVal.chapters;
       selectedChapterId.value = chapterId.value;
 
       if (import.meta.client) {
@@ -279,9 +305,11 @@ const { recordProgress } = useChapterAnalytics(() => {
     loadFailed.value ||
     !loadedContent.value.length
   )
-    return;
+    return undefined;
   return { chapterId: chapter.chapterId, workId: chapter.work.id };
 });
+
+const hasChapterSource = () => Boolean(docxUrl.value || urlMap.value);
 
 const retryContent = async () => {
   if (isLoading.value) return;
@@ -293,7 +321,7 @@ const retryContent = async () => {
     try {
       await refreshChapter();
     } finally {
-      if (!docxUrl.value && !urlMap.value) {
+      if (!hasChapterSource()) {
         isLoading.value = false;
         loadFailed.value = true;
       }
@@ -303,11 +331,11 @@ const retryContent = async () => {
 
 watch(selectedChapterId, (id) => {
   if (id && id !== chapterId.value) {
-    navigateTo(`/novel/chapter/${id}`);
+    void navigateTo(`/novel/chapter/${id}`);
   }
 });
 
-const chapters = computed(() => (rawChapters.value ?? []).slice());
+const chapters = computed(() => rawChapters.value.slice());
 
 const currentChapter = computed(
   () =>
@@ -468,10 +496,9 @@ onBeforeUnmount(() => {
   handleNovelPageHide();
 });
 
-const currentIndex = computed(() => {
-  const current = currentChapter.value;
-  return current ? chapters.value.findIndex((c) => c.id === current.id) : -1;
-});
+const currentIndex = computed(() =>
+  chapters.value.findIndex((c) => c.id === currentChapter.value.id),
+);
 
 const isFirstChapter = computed(() => currentIndex.value === 0);
 const isLastChapter = computed(() => currentIndex.value === chapters.value.length - 1);
@@ -487,7 +514,7 @@ const nextChapter = computed(() => {
 });
 
 const navigateToChapter = (chapter: WorkDetailChapterItem) => {
-  navigateTo(`/novel/chapter/${chapter.id}`);
+  void navigateTo(`/novel/chapter/${chapter.id}`);
 };
 
 const openSharePoster = (quote: string) => {
@@ -534,7 +561,7 @@ const items = computed(() => {
     const current = chapters.value.find((c) => c.id === chapterId.value);
     if (current) {
       breadcrumbItems.push({
-        title: `${current.title}`,
+        title: current.title,
         disabled: true,
         to: '',
       });
@@ -564,8 +591,6 @@ useSeoMeta({
   description: () => chapterSeoDescription.value,
   ogTitle: () => chapterSeoTitle.value,
   ogDescription: () => chapterSeoDescription.value,
-  twitterTitle: () => chapterSeoTitle.value,
-  twitterDescription: () => chapterSeoDescription.value,
 });
 </script>
 

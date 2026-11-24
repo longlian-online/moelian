@@ -6,16 +6,13 @@ const props = defineProps<{
   shareUrl: string;
 }>();
 const visible = defineModel<boolean>({ default: false });
-const shareCardRef =
-  useTemplateRef<InstanceType<typeof import('~/components/common/ShareCard.vue').default>>(
-    'shareCardRef',
-  );
+const shareCardRef = useTemplateRef<{ generateCard: () => Promise<void> }>('shareCardRef');
 watch(
   [visible, shareCardRef, () => props.work, () => props.shareUrl],
   async () => {
     if (!visible.value || !shareCardRef.value) return;
     await nextTick();
-    await shareCardRef.value?.generateCard();
+    await shareCardRef.value.generateCard();
   },
   { flush: 'post' },
 );

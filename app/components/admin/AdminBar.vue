@@ -10,7 +10,7 @@ const auth = useAuthStore();
 const router = useRouter();
 const logout = async () => {
   await auth.logout();
-  router.push('/login');
+  await router.push('/login');
   $tip('已登出', { color: 'info' });
 };
 

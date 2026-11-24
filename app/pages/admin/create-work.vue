@@ -134,7 +134,7 @@ const submitForm = async () => {
       icon: 'mdi-check',
       timeout: -1,
     });
-    router.push('/admin/works');
+    await router.push('/admin/works');
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : '';
     //  捕获并静默处理用户取消的错误
@@ -189,7 +189,7 @@ const handleGenerateCover = async () => {
       color: 'success',
       icon: 'mdi-check',
     });
-    router.push('/admin/works');
+    await router.push('/admin/works');
   } catch (err: unknown) {
     $tip(err instanceof Error ? err.message : '默认封面上传失败', {
       color: 'error',

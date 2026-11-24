@@ -51,7 +51,7 @@ watch(
 
 // 处理标签点击
 const handleTagClick = (tag: ClassifyTagCard) => {
-  navigateTo(`/classify/${tag.id}`);
+  void navigateTo(`/classify/${tag.id}`);
 };
 </script>
 

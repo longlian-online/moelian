@@ -38,14 +38,14 @@ const readingMode = inject('readingMode') as Ref<boolean>;
 
 /** 使用父组件传入的 sortedUrls，若无则回退到本地计算 */
 const sortedUrls = computed(() =>
-  (propsList.sortedUrls?.length ?? 0) > 0
+  propsList.sortedUrls.length > 0
     ? propsList.sortedUrls
     : sortUrlArrayByFilenameNaturalOrder(propsList.data),
 );
 
-const totalPages = computed(() => sortedUrls.value?.length ?? 0);
+const totalPages = computed(() => sortedUrls.value.length);
 
-const getPageImage = (pageIndex: number) => sortedUrls.value?.[pageIndex - 1] ?? '';
+const getPageImage = (pageIndex: number) => sortedUrls.value[pageIndex - 1] ?? '';
 
 onMounted(() => {
   const initialIndex = Math.min(

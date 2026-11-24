@@ -226,7 +226,7 @@ const downloadPoster = () => {
 
 const sharePoster = async () => {
   const canvas = posterCanvas.value;
-  if (!canvas || !navigator.share) return;
+  if (!canvas || typeof navigator.share !== 'function') return;
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) {
     downloadPoster();
@@ -236,7 +236,7 @@ const sharePoster = async () => {
   const file = new File([blob], `${props.title}-选段分享.png`, {
     type: 'image/png',
   });
-  if (navigator.canShare && !navigator.canShare({ files: [file] })) {
+  if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: [file] })) {
     downloadPoster();
     return;
   }

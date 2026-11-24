@@ -79,7 +79,7 @@ const {
     page: page.value,
     limit,
     title: appliedFilter.value.title || undefined,
-    contentType: appliedFilter.value.contentType || undefined,
+    contentType: appliedFilter.value.contentType ?? undefined,
     boundToTagId: props.tagId,
     boundToTag: appliedFilter.value.bound === null ? undefined : String(appliedFilter.value.bound),
     sortBy: sortKey.value,
@@ -89,8 +89,8 @@ const {
   watch: false,
 });
 
-const workList = computed(() => workData.value?.data?.list || []);
-const totalItems = computed(() => workData.value?.data?.total || 0);
+const workList = computed(() => workData.value?.data?.list ?? []);
+const totalItems = computed(() => workData.value?.data?.total ?? 0);
 const pageCount = computed(() => Math.ceil(totalItems.value / limit));
 
 const isBound = (item: WorkAdminListItem) => item.tags.includes(props.tagContent);
@@ -136,7 +136,7 @@ watch(
     if (page.value !== 1) {
       page.value = 1;
     } else {
-      refreshList();
+      void refreshList();
     }
   }),
   { deep: true },
@@ -150,7 +150,7 @@ watch(sortBy, () => {
   if (page.value !== 1) {
     page.value = 1;
   } else {
-    refreshList();
+    void refreshList();
   }
 });
 
@@ -163,7 +163,7 @@ watch(dialog, (open) => {
   if (page.value !== 1) {
     page.value = 1;
   } else {
-    refreshList();
+    void refreshList();
   }
 });
 

@@ -5,7 +5,7 @@ interface ConfirmState {
   message: string;
   icon: string;
   confirmText: string;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
 }
 
 // 默认状态
@@ -34,7 +34,7 @@ export const showConfirm = (options: Partial<Omit<ConfirmState, 'isVisible'>>) =
  * 对话框内部触发确认动作时调用
  */
 export const handleGlobalConfirm = () => {
-  dialogState.onConfirm(); // 执行传入的回调函数
+  void dialogState.onConfirm(); // 执行传入的回调函数
   dialogState.isVisible = false; // 自动关闭对话框
 };
 

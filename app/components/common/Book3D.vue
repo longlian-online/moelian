@@ -58,17 +58,12 @@ const handleImageLoad = (src?: string | Event) => {
 
   if (typeof src === 'string') {
     // 如果是字符串，需要找到对应的图片元素
-    const imgElement = document.querySelector(
-      `.book-cover-image img[src="${src}"]`,
-    ) as HTMLImageElement;
-    if (imgElement) {
-      img = imgElement;
-    }
+    img = document.querySelector<HTMLImageElement>(`.book-cover-image img[src="${src}"]`);
   } else if (src instanceof Event) {
-    img = src.target as HTMLImageElement;
+    img = src.target instanceof HTMLImageElement ? src.target : null;
   }
 
-  if (img && img.naturalWidth && img.naturalHeight) {
+  if (img?.naturalWidth && img.naturalHeight) {
     // 计算图片在指定高度下的总宽度
     const totalWidth = (img.naturalWidth / img.naturalHeight) * props.height;
 

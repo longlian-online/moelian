@@ -21,17 +21,20 @@ const { searchForm, isPending } = storeToRefs(adminChapterStore);
 
 const adminStore = useAdminWorkStore();
 const work = computed(() => adminStore.getWorkById(workId));
-const workTitle = computed(() => work.value?.title || '未找到作品');
+const workTitle = computed(() => {
+  const title = work.value?.title ?? '';
+  return title !== '' ? title : '未找到作品';
+});
 
 onMounted(() => {
-  adminChapterStore.fetchChapters(workId);
+  void adminChapterStore.fetchChapters(workId);
 });
 
 // 监听分页变化，触发刷新
 watch(
   () => searchForm.value.page,
   () => {
-    adminChapterStore.refreshList();
+    void adminChapterStore.refreshList();
   },
 );
 

@@ -22,8 +22,6 @@ useHead({
 useSeoMeta({
   ogTitle: `${siteMeta.name} - 漫画列表`,
   ogDescription: siteMeta.description,
-  twitterTitle: `${siteMeta.name} - 漫画列表`,
-  twitterDescription: siteMeta.description,
 });
 const { isMobile } = useDevice();
 </script>

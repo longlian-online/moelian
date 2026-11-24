@@ -46,7 +46,7 @@ const selectedType = computed({
   get: () =>
     ['Manga', 'Novel'].includes(String(route.query.type)) ? String(route.query.type) : 'all',
   set: (value) => {
-    router.push({
+    void router.push({
       path: route.path,
       query: { ...route.query, type: value === 'all' ? undefined : value },
     });
@@ -56,7 +56,7 @@ const tagOptions = computed(() => tagData.value?.data?.map((tag) => tag.content)
 const tagSelection = computed({
   get: () => selectedTags.value,
   set: (value: Array<string> | null) => {
-    router.push({
+    void router.push({
       path: route.path,
       query: { ...route.query, tags: value?.length ? value : '' },
     });
@@ -70,7 +70,7 @@ const matchModeOptions = [
 const tagMatchMode = computed<TagMatchMode>({
   get: () => (route.query.tagMatchMode === 'ANY' ? 'ANY' : 'ALL'),
   set: (value) => {
-    router.push({
+    void router.push({
       path: route.path,
       query: { ...route.query, tagMatchMode: value },
     });

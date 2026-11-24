@@ -25,14 +25,15 @@ if (umamiWebsiteId) {
 }
 
 const siteOrigin = computed(() => {
-  const configuredUrl = config.public.siteUrl?.trim();
+  const configuredUrl = config.public.siteUrl.trim();
   return (configuredUrl || requestUrl.origin).replace(TRAILING_SLASH_REGEX, '');
 });
 
 const canonicalUrl = computed(() => `${siteOrigin.value}${route.path === '/' ? '/' : route.path}`);
 
 useHead({
-  titleTemplate: (title) => title || siteMeta.name,
+  titleTemplate: (title) => (title !== undefined && title !== '' ? title : siteMeta.name),
+  meta: [{ name: 'twitter:card', content: 'summary_large_image' }],
   link: [{ rel: 'canonical', href: canonicalUrl }],
   script: [
     {
@@ -60,9 +61,6 @@ useSeoMeta({
   ogType: 'website',
   ogLocale: 'zh_CN',
   ogUrl: canonicalUrl,
-  twitterCard: 'summary_large_image',
-  twitterTitle: siteMeta.name,
-  twitterDescription: siteMeta.description,
 });
 </script>
 

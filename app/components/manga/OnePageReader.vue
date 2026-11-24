@@ -28,18 +28,18 @@ const emit = defineEmits<{
 
 const { isMobile } = useDevice();
 
-const chapterLength = computed(() => propsList.data?.length || 0);
+const chapterLength = computed(() => propsList.data.length);
 
 const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
 const loadedPages = ref<Record<string, boolean>>({});
 const currentIndex = ref(0);
-const sheetRefs = ref<Array<Element>>([]);
+const sheetRefs = ref<Array<Element | undefined>>([]);
 const goTo = useVGoTo();
 const isUserSliding = ref(false);
 const isRestoring = ref(true);
 /** 使用父组件传入的 sortedUrls，若无则回退到本地计算 */
 const sortedUrls = computed(() =>
-  (propsList.sortedUrls?.length ?? 0) > 0
+  propsList.sortedUrls.length > 0
     ? propsList.sortedUrls
     : sortUrlArrayByFilenameNaturalOrder(propsList.data),
 );
@@ -83,7 +83,7 @@ onMounted(() => {
     if (el) observer?.observe(el);
   });
 
-  nextTick(() => {
+  void nextTick(() => {
     const initialIndex = Math.min(
       Math.max(0, Math.floor(propsList.initialPageIndex)),
       Math.max(0, chapterLength.value - 1),
@@ -103,17 +103,17 @@ onBeforeUnmount(() => {
 
 // 收集元素引用
 const setItemRef = (el: Element | ComponentPublicInstance | null, index: number) => {
-  if (el) {
-    //获取到真实的HTML元素
-    const domEl = (el as ComponentPublicInstance).$el ?? el;
+  if (!el) return;
+  // 获取到真实的 HTML 元素
+  const domEl: unknown = el instanceof Element ? el : el.$el;
+  if (!(domEl instanceof Element)) return;
 
-    // 确保数组长度足够
-    if (index >= sheetRefs.value.length) {
-      sheetRefs.value.length = index + 1;
-    }
-
-    sheetRefs.value[index] = domEl as Element;
+  // 确保数组长度足够
+  if (index >= sheetRefs.value.length) {
+    sheetRefs.value.length = index + 1;
   }
+
+  sheetRefs.value[index] = domEl;
 };
 
 // 滑块事件处理

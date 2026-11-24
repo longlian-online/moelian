@@ -34,7 +34,7 @@ const login = async () => {
 
   if (success) {
     $tip(`登录成功！欢迎回来，${authStore.user?.nickname}`);
-    router.push('/admin');
+    await router.push('/admin');
   }
 };
 

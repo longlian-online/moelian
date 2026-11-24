@@ -114,7 +114,7 @@ const primaryReadTo = computed(() => {
 });
 
 //排序数组根据no属性
-const sortedChapterList = computed(() => workDetail.value?.chapterList?.slice() ?? []);
+const sortedChapterList = computed(() => workDetail.value?.chapterList.slice() ?? []);
 
 // 独立加载推荐，不占用书架列表状态，也不阻塞客户端导航。
 const {
@@ -139,7 +139,7 @@ const recommendationsData = computed(() =>
 const handleCoverClick = () => {
   const firstChapterId = sortedChapterList.value[0]?.id;
   if (firstChapterId) {
-    router.push(`/${props.contentType}/chapter/${firstChapterId}`);
+    void router.push(`/${props.contentType}/chapter/${firstChapterId}`);
   }
 };
 
@@ -154,9 +154,6 @@ useSeoMeta({
   ogTitle: () => workDetail.value?.title,
   ogDescription: () => workDetail.value?.description,
   ogImage: () => workDetail.value?.coverUrl,
-  twitterTitle: () => workDetail.value?.title,
-  twitterDescription: () => workDetail.value?.description,
-  twitterImage: () => workDetail.value?.coverUrl,
 });
 </script>
 

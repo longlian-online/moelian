@@ -35,21 +35,21 @@ const pageLayout = inject('pageLayout') as Ref<boolean>;
 const readingMode = inject('readingMode') as Ref<boolean>;
 /** 使用父组件传入的 sortedUrls，若无则回退到本地计算 */
 const sortedUrls = computed(() =>
-  (propsList.sortedUrls?.length ?? 0) > 0
+  propsList.sortedUrls.length > 0
     ? propsList.sortedUrls
     : sortUrlArrayByFilenameNaturalOrder(propsList.data),
 );
 // 计算总页数
 const totalPages = computed(() => {
   // 确保 currentChapter 存在
-  const imageCount = (sortedUrls.value as Array<string> | undefined)?.length ?? 0;
+  const imageCount = sortedUrls.value.length;
   if (pageLayout.value) {
     return Math.ceil(imageCount / 2);
   }
   return imageCount;
 });
 const getPageImages = (pageIndex: number) => {
-  const images = (sortedUrls.value as Array<string> | undefined) || [];
+  const images = sortedUrls.value;
   const startIndex = pageIndex - 1;
   if (!pageLayout.value) {
     return [images[startIndex]];

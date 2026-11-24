@@ -6,7 +6,7 @@ const dialog = ref(false);
 const chapterStore = useAdminChapterStore();
 const uploaded = () => {
   dialog.value = false;
-  chapterStore.refreshList();
+  void chapterStore.refreshList();
 };
 </script>
 
