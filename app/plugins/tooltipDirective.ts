@@ -1,5 +1,4 @@
-import type { VNode } from 'vue';
-import { h, render } from 'vue';
+import { render } from 'vue';
 import { VTooltip } from 'vuetify/components';
 
 interface TooltipElement extends HTMLElement {

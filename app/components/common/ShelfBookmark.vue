@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { resolveComponent } from 'vue';
-
-import { publicAssets } from '~/utils/assets';
-
 const props = defineProps<{
   title: string;
   author?: string | null;
   to?: string;
 }>();
+const NuxtLink = resolveComponent('NuxtLink');
 const pickArtwork = useRandomArtwork();
 const artworkSrc = computed(() => (props.to ? pickArtwork(props.to) : undefined));
 const basePending = ref(true);
@@ -66,7 +63,7 @@ onBeforeUnmount(() => motion?.cancel());
 
 <template>
   <component
-    :is="props.to ? resolveComponent('NuxtLink') : 'span'"
+    :is="props.to ? NuxtLink : 'span'"
     class="bookmark"
     :class="{ 'bookmark--loading': basePending || artworkPending }"
     :to="props.to"

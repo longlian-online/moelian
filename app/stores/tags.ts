@@ -1,8 +1,3 @@
-import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
-
-import { useApiFetch } from '~/composables/useApiFetch';
-
 export interface AdminTagItem {
   id: number;
   content: string;

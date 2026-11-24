@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { publicAssets } from '~/utils/assets';
-
 defineProps<{ fullscreen?: boolean }>();
 defineEmits<{ home: [] }>();
 const titleId = useId();

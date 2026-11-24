@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { navigateTo } from '#imports';
 import type { WorkAdminListRes } from '#shared/dto/admin/work';
 
 definePageMeta({ layout: 'admin' });

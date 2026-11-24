@@ -1,14 +1,6 @@
 <script setup lang="ts">
 import QRCode from 'qrcode';
 
-import { publicAssets } from '~/utils/assets';
-import {
-  downloadPosterImage,
-  drawImageContain,
-  loadImage,
-  roundedRect,
-} from '~/utils/posterCanvas';
-
 const props = defineProps<{
   coverUrl?: string;
   shareUrl: string;

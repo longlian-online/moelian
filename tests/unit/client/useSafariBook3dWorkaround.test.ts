@@ -8,7 +8,8 @@ const nuxt = vi.hoisted(() => ({
   useRequestHeaders: vi.fn<(headers: Array<string>) => Record<string, string | undefined>>(),
   useState: vi.fn<(key: string, init: () => boolean) => Ref<boolean>>(),
 }));
-vi.mock('#app', () => nuxt);
+vi.mock('#app/composables/ssr', () => ({ useRequestHeaders: nuxt.useRequestHeaders }));
+vi.mock('#app/composables/state', () => ({ useState: nuxt.useState }));
 
 const mobileSafari = (version = '27.2') =>
   `Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${version} Mobile/15E148 Safari/604.1`;

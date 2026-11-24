@@ -1,5 +1,4 @@
 import { syncWorks } from '#server/service/tag';
-import { getId } from '#server/utils/handler';
 import { TagSyncWorksReq } from '#shared/dto/admin/tag';
 
 export default defineWrappedResponseHandler(async (event) => {

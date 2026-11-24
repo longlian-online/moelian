@@ -1,5 +1,4 @@
 import { uploadContent } from '#server/service/chapter';
-import { requireSessionUser } from '#server/utils/session';
 import { UploadContentReq } from '#shared/dto/admin/chapter';
 
 export default defineWrappedResponseHandler(async (event) => {

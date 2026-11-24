@@ -1,5 +1,3 @@
-import { defineStore } from 'pinia';
-
 export const useSettingsStore = defineStore('settings', () => {
   const cookieOptions = { maxAge: 60 * 60 * 24 * 365 }; // 一年
 

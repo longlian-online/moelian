@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import type { VForm } from 'vuetify/components';
 
-import { useNuxtApp } from '#app';
-import { showConfirm } from '~/composables/useConfirm';
-import { uploadToCos } from '~/composables/useCosUpload';
-
 defineOptions({
   name: 'AdminTagPage',
 });

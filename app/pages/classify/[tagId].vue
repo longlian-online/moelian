@@ -1,10 +1,6 @@
 <script setup lang="ts">
-import { navigateTo } from '#imports';
 import type { TagWebItem } from '#shared/dto/web';
 import type { TagMatchMode, WorkListRes } from '#shared/dto/web/work';
-import { useWorkPagination } from '~/composables/useWorkPagination';
-import { publicAssets } from '~/utils/assets';
-import { fetchWorkPage } from '~/utils/workList';
 
 const route = useRoute();
 const router = useRouter();

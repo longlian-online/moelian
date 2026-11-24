@@ -48,6 +48,9 @@ const VIZE_CUSTOM_RULES: DummyRuleMap = {
   'vize/vue/v-on-handler-style': 'off',
   // 保持 const props = defineProps(...) 的响应式语义，不强制全仓改写为解构 props
   'vize/script/define-props-destructuring': 'off',
+  // Nuxt 4 默认开启模板自动导入（vueTemplate），Vize 单文件分析不读取 .nuxt/types/imports.d.ts；
+  // 模板未定义标识符由 vue-tsc（含 ComponentCustomProperties）严格校验。
+  'vize/vue/no-undefined-refs': 'off',
 };
 
 const VIZE_NUXT_RULES: DummyRuleMap = {

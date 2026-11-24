@@ -1,5 +1,3 @@
-import { getMangaTapZone } from '~/utils/mangaTapZone';
-
 const getTapZone = (event: MouseEvent) => {
   const windowElement = event.currentTarget as HTMLElement;
   return getMangaTapZone(event.clientX, windowElement.getBoundingClientRect());

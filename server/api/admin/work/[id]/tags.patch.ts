@@ -1,5 +1,4 @@
 import { updateWorkTags } from '#server/service/work';
-import { getId } from '#server/utils/handler';
 import { WorkUpdateTagsReq } from '#shared/dto/admin/work';
 
 export default defineWrappedResponseHandler(async (event) => {

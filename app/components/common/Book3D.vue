@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { publicAssets } from '~/utils/assets';
-
 interface Props {
   homepage?: boolean;
   coverUrl: string;

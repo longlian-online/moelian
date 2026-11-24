@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { publicAssets } from '~/utils/assets';
-
 defineProps<{ compact?: boolean }>();
 const logoUrl = useRuntimeConfig().public.logoUrl;
 </script>

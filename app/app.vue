@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { useSiteStayAnalytics } from '~/composables/useAnalytics';
-import { siteMeta } from '~/utils/siteMeta';
-
 const TRAILING_SLASH_REGEX = /\/$/;
 
 useSiteStayAnalytics();

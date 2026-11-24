@@ -1,5 +1,3 @@
-import { onBeforeUnmount, ref, shallowRef, watch } from 'vue';
-
 /** 封面选择与裁剪结果分离，上传只能使用确认过的图片。 */
 export const useCoverCrop = () => {
   const selectedCoverFile = shallowRef<File | null>(null);

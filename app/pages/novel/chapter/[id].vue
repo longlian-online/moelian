@@ -1,18 +1,9 @@
 <script setup lang="ts">
 import mammoth from 'mammoth';
 
-import { navigateTo } from '#imports';
 import type { WorkContentRes, WorkDetailChapterItem, WorkDetailRes } from '#shared/dto/web/work';
 import type { ApiResponse } from '#shared/types/api';
-import {
-  trackNovelQuoteShare,
-  trackWorkShare,
-  useChapterAnalytics,
-} from '~/composables/useAnalytics';
-import { formatChapterTitle } from '~/utils/chapterSeo';
-import { createNovelShareData } from '~/utils/novelShare';
 import type { NovelShareData } from '~/utils/novelShare';
-import { getWorkDetailStatus } from '~/utils/workDetailStatus';
 
 defineOptions({
   name: 'NovelChapterReaderPage',

@@ -2,9 +2,6 @@
 import dayjs from 'dayjs';
 import type { VForm } from 'vuetify/components';
 
-import { useNuxtApp } from '#app';
-import { showConfirm } from '~/composables/useConfirm';
-
 defineOptions({
   name: 'AdminUserPage',
 });

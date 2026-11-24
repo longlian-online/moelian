@@ -1,8 +1,4 @@
-import { defineStore } from 'pinia';
-
-import { useCookie } from '#app';
 import type { SessionCreateRes } from '#shared/dto/session';
-import { useApiFetch } from '~/composables/useApiFetch';
 
 export const useAuthStore = defineStore('auth', () => {
   // 指定 Cookie 类型为 SessionCreateRes | null

@@ -1,9 +1,4 @@
 <script setup lang="ts">
-import { navigateTo } from '#imports';
-import { useSafariBook3dWorkaround } from '~/composables/useSafariBook3dWorkaround';
-import { useWorkPagination } from '~/composables/useWorkPagination';
-import { fetchWorkPage } from '~/utils/workList';
-
 const props = defineProps<{ contentType: 'manga' | 'novel'; mobile?: boolean }>();
 const safariBook3dWorkaround = useSafariBook3dWorkaround();
 // 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。

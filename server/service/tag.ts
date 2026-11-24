@@ -6,7 +6,6 @@ import {
   TAG_NOT_EXISTS,
   TAG_REPEAT,
 } from '#server/types/business_exception';
-import { useDB } from '#server/utils/db';
 import type { TagWorksBinding } from '#shared/dto/admin/tag';
 import type { Tag } from '~~/generated/prisma/client';
 

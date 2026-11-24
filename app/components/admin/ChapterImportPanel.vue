@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
-
 import { NovelIndexSchema } from '#shared/dto/admin/upload';
 import type {
   ImportContentType,
@@ -8,8 +6,6 @@ import type {
   PreparedImportChapter,
   ProcessedImportFile,
 } from '#shared/types/upload-worker';
-import { useChapterImport } from '~/composables/useChapterImport';
-import { useConfirm } from '~/composables/useConfirm';
 import { acceptsUploadFile, readDroppedFiles, uploadFileName } from '~/utils/upload/drop';
 import { findNovelImage } from '~/utils/upload/novel';
 import type { NovelIndexItem } from '~/utils/upload/novel';

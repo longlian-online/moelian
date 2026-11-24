@@ -1,5 +1,4 @@
 // stores/admin-chapter.ts
-import { defineStore } from 'pinia';
 
 import type { ChapterAdminListRes } from '#shared/dto/admin/chapter';
 

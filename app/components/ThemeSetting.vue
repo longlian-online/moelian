@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { useReaderTheme } from '~/composables/useReaderTheme';
-
 defineProps<{ closable?: boolean; embedded?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 

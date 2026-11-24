@@ -1,5 +1,3 @@
-import { publicAssets } from '~/utils/assets';
-
 const DATA_URL_MIME_REGEX = /:(.*?);/;
 const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 

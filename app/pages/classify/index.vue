@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { TagWebItem } from '#shared/dto/web/tag';
-import { publicAssets } from '~/utils/assets';
 
 defineOptions({
   name: 'ClassifyIndexPage',

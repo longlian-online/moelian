@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import {
   batchBindWorksToTag,
@@ -19,16 +19,14 @@ const db = vi.hoisted(() => ({
     deleteMany: vi.fn<(...args: Array<unknown>) => Promise<{ count: number }>>(),
   },
 }));
-vi.mock('#server/utils/db', () => ({
-  pagination: ({ page, limit }: { page: number; limit: number }) => ({
-    skip: (page - 1) * limit,
-    take: limit,
-  }),
-  useDB: () => db,
-}));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal('useDB', () => db);
+  vi.stubGlobal('pagination', ({ page, limit }: { page: number; limit: number }) => ({
+    skip: (page - 1) * limit,
+    take: limit,
+  }));
   db.$transaction.mockImplementation(async (ops: Array<unknown>) => ops);
   db.tag.create.mockReturnValue('tag.create');
   db.tag.update.mockReturnValue('tag.update');
@@ -36,6 +34,8 @@ beforeEach(() => {
   db.workTags.createMany.mockResolvedValue({ count: 2 });
   db.workTags.deleteMany.mockResolvedValue({ count: 1 });
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('批量追加标签关联', () => {
   test('一次写入全部作品并跳过已存在的关联', async () => {

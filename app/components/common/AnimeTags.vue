@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { filterEndingTags } from '~/utils/endingTags';
-
 type TagSize = 'small' | 'medium' | 'large';
 type TagPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 

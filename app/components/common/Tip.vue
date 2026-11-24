@@ -1,8 +1,4 @@
 <script setup lang="ts">
-import { storeToRefs } from 'pinia';
-
-import { useTipStore } from '#imports';
-
 defineOptions({ name: 'GlobalTip' });
 
 // 从 store 中获取状态

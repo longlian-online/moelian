@@ -1,8 +1,4 @@
-import type { MaybeRefOrGetter } from 'vue';
-
 import type { AnyServerRouteMethod, KeysOf, UseFetchOptions } from '#app';
-import { useNuxtApp } from '#app';
-import { useFetch } from '#imports';
 import { ErrorMap } from '#shared/errors';
 import type { ApiResponse } from '#shared/types/api';
 

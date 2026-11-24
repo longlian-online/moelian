@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { publicAssets } from '~/utils/assets';
-
 defineProps<{ src: string | null }>();
 const open = defineModel<boolean>({ required: true });
 

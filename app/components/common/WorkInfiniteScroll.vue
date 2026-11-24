@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { VInfiniteScroll } from 'vuetify/components';
-
 import type { WorkLoadEvent } from '#shared/types/work-pagination';
 
 withDefaults(

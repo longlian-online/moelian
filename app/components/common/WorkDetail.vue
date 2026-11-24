@@ -1,14 +1,9 @@
 <script setup lang="ts">
 import dayjs from 'dayjs';
 
-import { navigateTo } from '#imports';
 import type { WorkDetailRes, WorkListRes } from '#shared/dto/web/work';
 import type { ApiResponse } from '#shared/types/api';
 import type { ReadingProgress } from '#shared/types/reading-progress';
-import { trackWorkShare, useWorkDetailAnalytics } from '~/composables/useAnalytics';
-import { publicAssets } from '~/utils/assets';
-import { formatReadingProgressLabel } from '~/utils/readingProgressLabel';
-import { getWorkDetailStatus } from '~/utils/workDetailStatus';
 
 const props = defineProps<{
   mobile?: boolean;

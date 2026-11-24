@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import * as dao from '#server/repository/tag';
 import * as workDao from '#server/repository/work';
@@ -7,24 +7,20 @@ import { syncWorks } from '#server/service/tag';
 const db = vi.hoisted(() => ({
   $transaction: vi.fn<(fn: (tx: unknown) => unknown) => Promise<unknown>>(),
 }));
-vi.mock('#server/utils/db', () => ({
-  pagination: ({ page, limit }: { page: number; limit: number }) => ({
-    skip: (page - 1) * limit,
-    take: limit,
-  }),
-  useDB: () => db,
-}));
 vi.mock('#server/repository/tag');
 vi.mock('#server/repository/work');
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal('useDB', () => db);
   db.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(db));
   vi.mocked(dao.getById).mockResolvedValue({ id: 1, content: '百合' } as never);
   vi.mocked(workDao.countValidWorksByIds).mockImplementation(async (ids) => ids.length);
   vi.mocked(dao.batchBindWorksToTag).mockResolvedValue({ count: 2 });
   vi.mocked(dao.batchUnbindWorksFromTag).mockResolvedValue({ count: 1 });
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('按勾选结果同步标签关联', () => {
   test('bound 为 true 的新增、为 false 的删除，并返回各自数量', async () => {

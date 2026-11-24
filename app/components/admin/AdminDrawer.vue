@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { useDisplay } from 'vuetify';
-
-const { smAndDown } = useDisplay();
+const { smAndDown } = useVDisplay();
 </script>
 
 <template>

@@ -1,5 +1,3 @@
-import { defineStore } from 'pinia';
-import { ref } from 'vue';
 import type { Anchor } from 'vuetify';
 
 export const useTipStore = defineStore('toast', () => {

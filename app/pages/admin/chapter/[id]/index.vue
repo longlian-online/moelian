@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import dayjs from 'dayjs';
 
-import { useClipboard } from '~/composables/useClipboard';
-import { formatVisitCount } from '~/utils/formatVisitCount';
-
 defineOptions({
   name: 'AdminChapterListPage',
 });

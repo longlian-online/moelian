@@ -2,8 +2,6 @@
 import type { VForm } from 'vuetify/components';
 
 import type { WorkCreateReq, WorkCreateRes } from '#shared/dto/admin/work';
-import { useCoverCanvas } from '~/composables/useCoverCanvas';
-import { publicAssets } from '~/utils/assets';
 
 const defaultCover = publicAssets.defaultCover;
 definePageMeta({

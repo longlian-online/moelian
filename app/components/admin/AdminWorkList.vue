@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import dayjs from 'dayjs';
 
-import { useAdminWorkStore } from '~/stores/admin-work';
-import { useTagStore } from '~/stores/tags';
-import { publicAssets } from '~/utils/assets';
-import { formatVisitCount } from '~/utils/formatVisitCount';
-
 const overlay = ref(false);
 const imageDialog = ref(false);
 const currentImage = ref<string | null>(null);

@@ -1,5 +1,3 @@
-import { getMangaTapZone } from '~/utils/mangaTapZone';
-
 /** 共用阅读菜单触发，横向阅读的两侧点击交给翻页逻辑。 */
 export const useMangaReaderControls = (
   sheet: Ref<boolean>,

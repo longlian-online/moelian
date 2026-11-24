@@ -1,5 +1,4 @@
 // composables/useDevice.ts
-import { useRequestHeaders } from '#app';
 
 const MOBILE_UA_REGEX = /mobile|android|iphone|ipad/i;
 

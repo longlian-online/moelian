@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { publicAssets } from '~/utils/assets';
-
 withDefaults(
   defineProps<{ fullscreen?: boolean; retrying?: boolean; message?: string; homeLabel?: string }>(),
   {

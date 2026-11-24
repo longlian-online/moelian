@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { trackSearchSubmit } from '~/composables/useAnalytics';
-
 const route = useRoute();
 const router = useRouter();
 const store = useWebWorkStore();

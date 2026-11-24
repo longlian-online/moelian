@@ -1,5 +1,4 @@
 import { cancelUploadBatch } from '#server/service/upload';
-import { requireUploadAdmin } from '#server/utils/upload-auth';
 import { UploadBatchCancelReq } from '#shared/dto/admin/upload';
 
 export default defineWrappedResponseHandler(async (event) => {

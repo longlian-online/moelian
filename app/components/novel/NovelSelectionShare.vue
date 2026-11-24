@@ -1,8 +1,4 @@
 <script setup lang="ts">
-import { useTheme } from 'vuetify';
-
-import { getNovelSelectionMenuPosition, normalizeNovelQuote } from '~/utils/novelShare';
-
 const emit = defineEmits<{
   share: [quote: string];
 }>();
@@ -14,7 +10,7 @@ const menu = useTemplateRef<HTMLElement>('menu');
 const selectedQuote = ref('');
 const isMenuVisible = ref(false);
 const menuPosition = ref({ left: 0, top: 0, above: false });
-const theme = useTheme();
+const theme = useVTheme();
 const isDark = computed(() => theme.current.value.dark);
 
 const menuStyle = computed(() => ({

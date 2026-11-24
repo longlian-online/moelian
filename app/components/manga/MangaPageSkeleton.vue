@@ -1,7 +1,3 @@
-<script setup lang="ts">
-import { publicAssets } from '~/utils/assets';
-</script>
-
 <template>
   <div class="manga-page-skeleton" role="status" aria-label="正在加载漫画页面">
     <div class="skeleton-page">

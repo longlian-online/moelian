@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { WorkListRes } from '#shared/dto/web/work';
-import { publicAssets } from '~/utils/assets';
 
 type ShelfWork = WorkListRes['list'][number] & { type?: string };
 interface ShelfRow {

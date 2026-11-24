@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { UpdatePasswordReq } from '#shared/dto/admin/user';
-import { publicAssets } from '~/utils/assets';
 
 const { $tip } = useNuxtApp();
 // 通过动态绑定传入外链，避开 vue-tsc@3.3.14 将组件静态属性中的 // 误改写为块注释的缺陷。

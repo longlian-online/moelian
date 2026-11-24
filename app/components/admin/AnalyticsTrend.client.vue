@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import type { AnalyticsDay } from '#shared/dto/admin/analytics';
 
-import AnalyticsMetricChart from './AnalyticsMetricChart.client.vue';
-
 const props = defineProps<{ days: Array<AnalyticsDay>; showStay?: boolean }>();
 defineOptions({ name: 'AnalyticsTrend' });
 const countMetrics = [

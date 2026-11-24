@@ -1,4 +1,3 @@
-import { useApiFetch } from '#imports';
 import { isUploadAbortError, putBlobWithProgress } from '~/utils/upload/transfer';
 
 const COS_UPLOAD_TIMEOUT_MS = 120_000;

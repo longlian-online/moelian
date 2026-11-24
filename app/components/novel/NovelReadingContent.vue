@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { navigateTo } from '#imports';
 import type { NovelReadingBlock } from '#shared/types/novel-content';
-import { publicAssets } from '~/utils/assets';
 
 defineProps<{
   loadedContent: Array<NovelReadingBlock>;

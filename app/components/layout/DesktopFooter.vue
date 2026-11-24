@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { trackFooterEmailCopy } from '~/composables/useAnalytics';
-import { publicAssets } from '~/utils/assets';
-
 const submissionEmail = 'moelian@mail.longlian.online';
 const { $tip } = useNuxtApp();
 const copySubmissionEmail = async () => {

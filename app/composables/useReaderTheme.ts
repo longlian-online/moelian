@@ -1,7 +1,3 @@
-import { useTheme } from 'vuetify';
-
-import { useCookie } from '#app';
-
 // 主题表
 const READER_THEME_PRESETS = {
   green: {
@@ -61,7 +57,7 @@ const READER_THEME_PRESETS = {
 };
 
 export const useReaderTheme = () => {
-  const theme = useTheme();
+  const theme = useVTheme();
 
   //共享ref。
   const themeChoice = useCookie<'green' | keyof typeof READER_THEME_PRESETS>('reader-theme', {

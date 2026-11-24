@@ -2,9 +2,7 @@
 import { uuidv7 } from 'uuidv7';
 
 import type { CustomEventRequest, WorkEventRequest } from '#shared/dto/web/analyticsEvent';
-import { getReadingSession } from '~/utils/readingAnalytics';
 import type { ReadingSession } from '~/utils/readingAnalytics';
-import { createSiteStayTimer } from '~/utils/siteStayAnalytics';
 
 type AnalyticsEventInput = Omit<WorkEventRequest, 'eventId'> | Omit<CustomEventRequest, 'eventId'>;
 

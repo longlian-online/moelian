@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { listForWeb } from '#server/repository/work';
 import { ContentType } from '~~/generated/prisma/client';
@@ -22,21 +22,20 @@ const firstRawQuery = (): Prisma.Sql => {
   if (!query) throw new Error('expected $queryRaw call');
   return query;
 };
-vi.mock('#server/utils/db', () => ({
-  pagination: ({ page, limit }: { page: number; limit: number }) => ({
-    skip: (page - 1) * limit,
-    take: limit,
-  }),
-}));
-
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('useDB', () => db);
+  vi.stubGlobal('pagination', ({ page, limit }: { page: number; limit: number }) => ({
+    skip: (page - 1) * limit,
+    take: limit,
+  }));
   db.$queryRaw.mockResolvedValue([{ id: 2 }, { id: 1 }]);
   db.work.findMany.mockResolvedValue([{ id: 1 }, { id: 2 }]);
   db.work.count.mockResolvedValue(30);
   db.tag.findMany.mockResolvedValue([{ content: '百合' }]);
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('首页作品排序', () => {
   test('默认在分页前按最新可见章节时间排序，并保留数据库排序', async () => {

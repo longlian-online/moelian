@@ -1,11 +1,6 @@
 <script setup lang="ts">
-import { navigateTo } from '#imports';
 import type { WorkContentRes, WorkDetailRes } from '#shared/dto/web/work';
 import type { ApiResponse } from '#shared/types/api';
-import { trackWorkShare, useChapterAnalytics } from '~/composables/useAnalytics';
-import { formatChapterTitle } from '~/utils/chapterSeo';
-import { isMangaChapterEnd } from '~/utils/readingAnalytics';
-import { getWorkDetailStatus } from '~/utils/workDetailStatus';
 
 defineOptions({
   name: 'MangaChapterReaderPage',

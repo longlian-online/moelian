@@ -1,15 +1,6 @@
 <script setup lang="ts">
 import QRCode from 'qrcode';
 
-import { publicAssets } from '~/utils/assets';
-import { getNovelPosterLayout, NOVEL_POSTER_METRICS } from '~/utils/novelShare';
-import {
-  downloadPosterImage,
-  drawImageContain,
-  loadImage,
-  roundedRect,
-} from '~/utils/posterCanvas';
-
 const props = defineProps<{
   quote: string;
   title: string;

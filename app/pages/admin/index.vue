@@ -2,7 +2,6 @@
 import { beijingDayStart, DAY_MS, formatBeijingDate } from '#shared/beijingDate';
 import { AnalyticsQuery } from '#shared/dto/admin/analytics';
 import type { AnalyticsDashboard } from '#shared/dto/admin/analytics';
-import { publicAssets } from '~/utils/assets';
 
 defineOptions({ name: 'AdminDashboardPage' });
 definePageMeta({ layout: 'admin' });

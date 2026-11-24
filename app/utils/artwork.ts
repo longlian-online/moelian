@@ -1,5 +1,3 @@
-import { publicAssets } from '~/utils/assets';
-
 /** 从现有透明手绘素材中随机选取一张。 */
 export const getRandomArtwork = (): string => {
   const index = Math.floor(Math.random() * publicAssets.artworks.length);

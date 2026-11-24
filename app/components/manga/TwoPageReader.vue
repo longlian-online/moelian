@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { WorkDetailChapterItem } from '#shared/dto/web/work';
-import { publicAssets } from '~/utils/assets';
 
 /**
  * Props

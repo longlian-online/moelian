@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { siteMeta } from '~/utils/siteMeta';
-
 defineOptions({
   name: 'MangaListPage',
 });
