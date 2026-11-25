@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { siteSections } from '~/utils/siteSections';
+import { isSiteSectionActive, siteSections } from '~/utils/siteSections';
 
 defineProps<{ bottom?: boolean }>();
 
 const route = useRoute();
-const isActive = (path: string) =>
-	route.path === path || route.path.startsWith(`${path}/`);
 </script>
 
 <template>
@@ -15,7 +13,7 @@ const isActive = (path: string) =>
 			:key="link.to"
 			:to="link.to"
 			class="section-link"
-			:aria-current="isActive(link.to) ? 'page' : undefined"
+			:aria-current="isSiteSectionActive(route.path, link.to) ? 'page' : undefined"
 		>
 			<SiteSectionIcon v-if="bottom" :paths="link.iconPaths" />
 			<span>{{ link.label }}</span>
@@ -98,7 +96,7 @@ const isActive = (path: string) =>
 	padding: 0 4px;
 	border-radius: 8px;
 	background: transparent;
-	color: #6b6b6b;
+	color: var(--site-navigation-muted);
 	font-size: 13px;
 	font-weight: 500;
 	line-height: 1.3;

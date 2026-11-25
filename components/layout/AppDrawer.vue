@@ -7,36 +7,51 @@
 	>
 		<div class="drawer-brand"><NavBrand /></div>
 		<v-divider></v-divider>
-		<v-tabs
-			direction="vertical"
-			color="#a8786f"
-			slider-color="#a8786f"
-			class="my-drawer-tabs"
-		>
-			<v-tab v-for="section in siteSections" :key="section.to" :value="section.to" :to="section.to">
-				<SiteSectionIcon :paths="section.iconPaths" class="me-3" />
-				{{ section.label }}
-			</v-tab>
-			<!-- <v-tab value="classify" to="/timeline">
-				<v-icon start icon="mdi-alarm"></v-icon>
-				时间表
-			</v-tab> -->
-			<v-tab value="/setting" to="/setting">
-				<v-icon class="me-3" icon="mdi-cog" />
-				设置
-			</v-tab>
-		</v-tabs>
+		<nav class="drawer-nav" aria-label="侧栏导航">
+			<v-list-item
+				v-for="section in drawerSections"
+				:key="section.to"
+				:to="section.to"
+				:active="currentSection === section.to"
+				:aria-current="currentSection === section.to ? 'page' : undefined"
+				:title="section.label"
+				class="drawer-link"
+			>
+				<template #prepend>
+					<SiteSectionIcon :paths="section.iconPaths" />
+				</template>
+			</v-list-item>
+		</nav>
 	</v-navigation-drawer>
 </template>
 
 <script setup lang="ts">
-import { siteSections } from '~/utils/siteSections';
+import { isSiteSectionActive, siteSections, settingsSection } from '~/utils/siteSections';
 
 // 从 provide 注入 drawer 的状态和切换函数
 const drawer = inject('drawer-state', ref(false));
+const route = useRoute();
+const drawerSections = [...siteSections, settingsSection];
+const currentSection = computed(() =>
+	drawerSections.find(section => isSiteSectionActive(route.path, section.to))?.to,
+);
 </script>
 
 <style scoped>
+.drawer-link {
+	--v-activated-opacity: 0;
+	min-height: 48px;
+	color: var(--site-navigation-muted);
+}
+.drawer-link[aria-current='page'] {
+	color: var(--site-navigation-orange);
+}
+.drawer-link :deep(.v-list-item__spacer) {
+	width: 12px;
+}
+.drawer-link :deep(.v-list-item-title) {
+	font-size: 14px;
+}
 .drawer-brand {
 	display: flex;
 	justify-content: center;

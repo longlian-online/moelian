@@ -3,6 +3,10 @@ export interface SiteSectionIconPaths {
 	details: readonly string[];
 }
 
+export function isSiteSectionActive(currentPath: string, sectionPath: string) {
+	return currentPath === sectionPath || currentPath.startsWith(`${sectionPath}/`);
+}
+
 export const siteSections = [
 	{
 		to: '/manga',
@@ -29,3 +33,12 @@ export const siteSections = [
 		},
 	},
 ];
+
+export const settingsSection = {
+	to: '/setting',
+	label: '设置',
+	iconPaths: {
+		outline: ['M10 3h4l.5 2.5 1.7 1 2.4-.8 2 3.5-1.9 1.7v2.2l1.9 1.7-2 3.5-2.4-.8-1.7 1L14 21h-4l-.5-2.5-1.7-1-2.4.8-2-3.5 1.9-1.7v-2.2L3.4 9.2l2-3.5 2.4.8 1.7-1L10 3Z'],
+		details: ['M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'],
+	},
+};

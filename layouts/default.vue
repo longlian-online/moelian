@@ -75,6 +75,7 @@ watch(
 .site-page-layout {
 	--site-page-max-width: 1600px;
 	--site-navigation-orange: #b84f1a;
+	--site-navigation-muted: #6b6b6b;
 	background: #f4eee4;
 }
 .site-page-layout > .v-application__wrap {
