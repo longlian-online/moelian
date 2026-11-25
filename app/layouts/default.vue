@@ -1,0 +1,142 @@
+<script setup lang="ts">
+defineSlots<{ default(): unknown }>();
+defineOptions({ name: 'DefaultLayout' });
+
+const { isMobile } = useDevice();
+const { dialogState, handleGlobalConfirm } = useConfirm();
+// 控制导航抽屉的显示/隐藏状态
+const drawer = ref(false);
+const toggleDrawer = () => {
+  drawer.value = !drawer.value;
+};
+//在阅读器中注入 不显示导航条
+const isNavbarVisible = ref(true);
+provide('isNavbarVisible', isNavbarVisible);
+provide('drawer-state', drawer);
+provide('toggle-drawer-fn', toggleDrawer);
+
+const theme = useVTheme();
+const route = useRoute();
+
+const { applyReaderTheme, themeChoice } = useReaderTheme();
+
+watch(
+  () => route.meta.readerTheme,
+  (mode) => {
+    if (mode === 'novel' || mode === 'setting') {
+      applyReaderTheme(themeChoice.value);
+    } else if (mode === 'manga') {
+      theme.change('dark');
+    } else {
+      theme.change('light');
+    }
+  },
+  { immediate: true },
+);
+</script>
+
+<template>
+  <v-app
+    id="app"
+    :class="{
+      'site-page-layout': route.meta.readerTheme !== 'manga' && route.meta.readerTheme !== 'novel',
+      'bookshelf-layout': ['manga', 'novel'].includes(String(route.name)),
+      'classify-layout': route.path.startsWith('/classify'),
+      'mobile-novel-reader-layout': isMobile && route.meta.readerTheme === 'novel',
+      'manga-reader-layout': route.meta.readerTheme === 'manga',
+    }"
+  >
+    <AppDrawer />
+    <Transition name="fade">
+      <BaseNav v-if="!$route.meta.baseNav && isNavbarVisible" />
+    </Transition>
+    <v-main>
+      <slot />
+    </v-main>
+    <BackToTop v-if="!route.meta.baseNav && !route.meta.readerTheme" />
+    <!-- 全局组件 -->
+    <Tip />
+    <ConfirmDialog
+      v-model="dialogState.isVisible"
+      :title="dialogState.title"
+      :message="dialogState.message"
+      :prepend-icon="dialogState.icon"
+      :confirm-text="dialogState.confirmText"
+      @confirm="handleGlobalConfirm"
+    />
+    <!-- 在阅读器中不显示页脚 -->
+    <DesktopFooter v-if="!$route.meta.hideFooter" />
+  </v-app>
+</template>
+
+<style>
+.site-page-layout {
+  --site-page-max-width: 1600px;
+  background: #f4eee4;
+}
+.site-page-layout > .v-application__wrap {
+  width: 100%;
+  max-width: var(--site-page-max-width);
+  margin-inline: auto;
+  background: rgb(var(--v-theme-background));
+}
+/* 固定导航脱离页面容器，宽度仍需与页面外框一致。 */
+.site-page-layout .journal-bar {
+  inset-inline: 0;
+  max-width: var(--site-page-max-width);
+  margin-inline: auto;
+}
+
+.mobile-novel-reader-layout .v-main,
+.manga-reader-layout .v-main {
+  padding: 0 !important;
+}
+.manga-reader-layout .v-application__wrap {
+  background: #121212;
+}
+
+.classify-layout .v-main {
+  padding-bottom: 0;
+  background: #fdfaf8;
+}
+.classify-layout .v-application__wrap {
+  background: #eef0e9;
+}
+
+.bookshelf-layout .v-application__wrap,
+.bookshelf-layout .v-main,
+.bookshelf-layout .v-main > .v-sheet {
+  background: #eee3d3;
+}
+.bookshelf-layout .v-main {
+  padding-bottom: 0;
+}
+.bookshelf-layout .v-pagination {
+  padding: 12px 0;
+  color: #707766;
+}
+.bookshelf-layout .v-pagination .v-pagination__item--is-active {
+  background: #dce2d2;
+  border-radius: 8px;
+}
+
+.v-main {
+  padding-bottom: 56px;
+}
+/* 定义进入和离开的动画效果 */
+.fade-enter-active,
+.fade-leave-active {
+  /* 同时过渡 opacity 和 transform，持续时间设为 0.3 秒 */
+  transition: all 0.3s ease;
+}
+
+.fade-enter-from {
+  opacity: 0;
+  transform: translateY(-20px);
+}
+
+.fade-leave-to {
+  opacity: 0;
+  transform: translateY(20px);
+}
+</style>

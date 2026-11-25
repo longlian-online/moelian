@@ -1,33 +1,33 @@
 {
-	"id": "/",
-	"name": "moelian",
-	"short_name": "moelian",
-	"description": "moelian，专注百合漫画与小说阅读，陪你在一页页故事里研究一辈子女女关系。",
-	"lang": "zh-CN",
-	"start_url": "/manga",
-	"scope": "/",
-	"display": "standalone",
-	"background_color": "#ffffff",
-	"theme_color": "#ffffff",
-	"prefer_related_applications": false,
-	"icons": [
-		{
-			"src": "/icons/pwa-192.png",
-			"sizes": "192x192",
-			"type": "image/png",
-			"purpose": "any"
-		},
-		{
-			"src": "/icons/pwa-512.png",
-			"sizes": "512x512",
-			"type": "image/png",
-			"purpose": "any"
-		},
-		{
-			"src": "/icons/pwa-maskable-512.png",
-			"sizes": "512x512",
-			"type": "image/png",
-			"purpose": "maskable"
-		}
-	]
+  "id": "/",
+  "name": "moelian",
+  "short_name": "moelian",
+  "description": "moelian，专注百合漫画与小说阅读，陪你在一页页故事里研究一辈子女女关系。",
+  "lang": "zh-CN",
+  "start_url": "/manga",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/icons/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/pwa-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
 }

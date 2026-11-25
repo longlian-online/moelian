@@ -1,9 +1,91 @@
+engineStrict: true
+
 allowBuilds:
   '@parcel/watcher': true
-  '@prisma/client': true
   '@prisma/engines': true
   bcrypt: true
   esbuild: true
+  lefthook: false
   prisma: true
-  prisma-zod-generator: true
+  protobufjs: false
   unrs-resolver: true
+
+peerDependencyRules:
+  ignoreMissing:
+    - eslint
+
+catalogs:
+  framework:
+    nuxt: ^4.6.4
+    vue: ^3.5.46
+    vue-router: ^5.5.1
+    pinia: ^4.1.0
+    '@pinia/nuxt': ^1.0.3
+    nuxt-auth-utils: ^0.6.2
+
+  ui:
+    vuetify: 3.10.0
+    vuetify-nuxt-module: 0.16.1
+    '@mdi/font': ^7.4.47
+    echarts: ^6.1.0
+    vue-advanced-cropper: 2.8.9
+    sass-embedded: ^1.108.2
+
+  prisma:
+    prisma: ^7.10.1
+    '@prisma/client': ^7.10.1
+    '@prisma/adapter-pg': ^7.10.1
+    '@prisma/instrumentation': 7.10.1
+
+  otel:
+    '@opentelemetry/api': 1.10.0
+    '@opentelemetry/core': 3.1.1
+    '@opentelemetry/exporter-logs-otlp-proto': 0.301.2
+    '@opentelemetry/exporter-metrics-otlp-proto': 0.301.2
+    '@opentelemetry/exporter-trace-otlp-proto': 0.301.2
+    '@opentelemetry/instrumentation-http': 0.301.2
+    '@opentelemetry/instrumentation-runtime-node': 0.38.0
+    '@opentelemetry/resources': 3.1.1
+    '@opentelemetry/sdk-logs': 3.1.1
+    '@opentelemetry/sdk-metrics': 3.1.1
+    '@opentelemetry/sdk-node': 0.301.2
+    '@opentelemetry/sdk-trace': 3.1.1
+    '@opentelemetry/winston-transport': 0.35.0
+
+  utils:
+    bcrypt: ^6.0.0
+    cos-nodejs-sdk-v5: ^3.0.0
+    dayjs: ^1.11.23
+    mammoth: ^1.13.0
+    qrcode: ^1.5.4
+    radash: ^12.1.1
+    uuidv7: ^1.2.1
+    winston: ^3.19.0
+    zod: ^4.6.7
+
+  test:
+    vitest: ^5.1.1
+    '@vitest/coverage-v8': ^5.1.1
+    '@vitest/ui': ^5.1.1
+    '@nuxt/test-utils': ^4.4.0
+    happy-dom: ^21.0.4
+    '@electric-sql/pglite': ^0.5.17
+
+  lint:
+    oxfmt: ^0.79.0
+    oxlint: ^1.94.0
+    oxlint-plugin-vize: ^0.789.0
+    oxlint-tsgolint: ^7.0.2008
+    '@e18e/eslint-plugin': ^0.8.1
+    eslint-plugin-regexp: ^3.3.3
+    cspell: ^10.5.2
+    knip: ^6.47.0
+    lefthook: ^2.2.2
+
+  types:
+    typescript: npm:@typescript/typescript6@^6.0.2
+    '@typescript/native': npm:typescript@^7.0.2
+    vue-tsc: ^3.3.14
+    '@types/bcrypt': ^6.0.0
+    '@types/node': ^26.6.6
+    '@types/qrcode': ^1.5.6

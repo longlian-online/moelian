@@ -1,8 +1,7 @@
-import {deleteUser} from '~/server/service/user'
-import {getId} from "~/server/utils/handler";
+import { deleteUser } from '#server/service/user';
 
-export default defineWrappedResponseHandler(async (event)=>{
-    const id = getId(event)
+export default defineWrappedResponseHandler(async (event) => {
+  const id = getId(event);
 
-    await deleteUser(id)
-})
+  await deleteUser(id);
+});

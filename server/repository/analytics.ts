@@ -1,47 +1,41 @@
-import { Prisma } from '_db';
-import { DAY_MS, beijingDayStart } from '#shared/beijingDate';
+import { beijingDayStart, DAY_MS } from '#shared/beijingDate';
 import type { AnalyticsQuery } from '#shared/dto/admin/analytics';
+import { Prisma } from '~~/generated/prisma/client';
 
-export type MetricRow = {
-	workId: number;
-	chapterId: number | null;
-	date: string;
-	detailViews: number;
-	chapterViews: number;
-	completions: number;
-	attempts: number;
-	completedAttempts: number;
-	shareClicks: number;
-	quoteClicks: number;
-};
-export function analyticsBounds(query: AnalyticsQuery) {
-	return {
-		start: beijingDayStart(query.start),
-		end: new Date(beijingDayStart(query.end).getTime() + DAY_MS),
-	};
+export interface MetricRow {
+  workId: number;
+  chapterId: number | null;
+  date: string;
+  detailViews: number;
+  chapterViews: number;
+  completions: number;
+  attempts: number;
+  completedAttempts: number;
+  shareClicks: number;
+  quoteClicks: number;
 }
-export function analyticsWorks(query: AnalyticsQuery, id?: number) {
-	return useDB().work.findMany({
-		where: { deleted_at: null, content_type: query.type, id },
-		select: { id: true, title: true, content_type: true, Cover: { select: { key: true } } },
-	});
-}
-export function analyticsChapters(workId: number) {
-	return useDB().chapter.findMany({
-		where: { work_id: workId, deleted_at: null },
-		select: { id: true, title: true, no: true },
-		orderBy: [{ priority: 'asc' }, { no: 'asc' }, { id: 'asc' }],
-	});
-}
+export const analyticsBounds = (query: AnalyticsQuery) => ({
+  start: beijingDayStart(query.start),
+  end: new Date(beijingDayStart(query.end).getTime() + DAY_MS),
+});
+export const analyticsWorks = (query: AnalyticsQuery, id?: number) =>
+  useDB().work.findMany({
+    where: { deleted_at: null, content_type: query.type, id },
+    select: { id: true, title: true, content_type: true, Cover: { select: { key: true } } },
+  });
+export const analyticsChapters = (workId: number) =>
+  useDB().chapter.findMany({
+    where: { work_id: workId, deleted_at: null },
+    select: { id: true, title: true, no: true },
+    orderBy: [{ priority: 'asc' }, { no: 'asc' }, { id: 'asc' }],
+  });
 
 // 分享事件的历史作品/章节 ID 保存在 properties 中，不能只按顶层 work_id 查询。
-export function analyticsRows(query: AnalyticsQuery, workId?: number) {
-	const { start, end } = analyticsBounds(query);
-	const chapterDimension = workId ? Prisma.sql`cid` : Prisma.sql`NULL::integer`;
-	const attemptChapterDimension = workId
-		? Prisma.sql`s.cid`
-		: Prisma.sql`NULL::integer`;
-	return useDB().$queryRaw<MetricRow[]>(Prisma.sql`
+export const analyticsRows = (query: AnalyticsQuery, workId?: number) => {
+  const { start, end } = analyticsBounds(query);
+  const chapterDimension = workId ? Prisma.sql`cid` : Prisma.sql`NULL::integer`;
+  const attemptChapterDimension = workId ? Prisma.sql`s.cid` : Prisma.sql`NULL::integer`;
+  return useDB().$queryRaw<Array<MetricRow>>(Prisma.sql`
  WITH events AS (
   SELECT e.*, COALESCE(e.work_id, CASE WHEN e.properties->>'workId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'workId')::bigint <= 2147483647 THEN (e.properties->>'workId')::integer END END) AS wid,
    COALESCE(e.chapter_id, CASE WHEN e.properties->>'chapterId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'chapterId')::bigint <= 2147483647 THEN (e.properties->>'chapterId')::integer END END) AS cid
@@ -79,11 +73,15 @@ export function analyticsRows(query: AnalyticsQuery, workId?: number) {
   sum(attempts)::float8 AS attempts, sum(completed)::float8 AS "completedAttempts"
  FROM rows GROUP BY wid, cid, day
  `);
+};
+export interface StayRow {
+  date: string;
+  visitId: string;
+  durationMs: number;
 }
-export type StayRow = { date: string; visitId: string; durationMs: number };
-export function analyticsStay(query: AnalyticsQuery) {
-	const { start, end } = analyticsBounds(query);
-	return useDB().$queryRaw<StayRow[]>(Prisma.sql`
+export const analyticsStay = (query: AnalyticsQuery) => {
+  const { start, end } = analyticsBounds(query);
+  return useDB().$queryRaw<Array<StayRow>>(Prisma.sql`
  SELECT to_char(received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS date,
  properties->>'siteVisitId' AS "visitId", sum((properties->>'durationMs')::numeric)::float8 AS "durationMs"
  FROM "AnalyticsEvent" WHERE event_type = 'moelian.site_stay' AND received_at >= ${start} AND received_at < ${end}
@@ -91,37 +89,37 @@ export function analyticsStay(query: AnalyticsQuery) {
  AND properties->>'siteVisitId' ~ '^[0-9a-fA-F-]{36}$'
  GROUP BY date, properties->>'siteVisitId'
  `);
-}
+};
 
-export async function cumulativeWorkVisits(ids: number[]) {
-	if (!ids.length)
-		return new Map<number, { viewCount: number; chapterViewCount: number }>();
-	const rows = await useDB().analyticsEvent.groupBy({
-		by: ['work_id', 'event_type'],
-		where: {
-			work_id: { in: ids },
-			event_type: { in: ['work_detail_view', 'chapter_view'] },
-		},
-		_count: { _all: true },
-	});
-	const result = new Map(
-		ids.map((id) => [id, { viewCount: 0, chapterViewCount: 0 }]),
-	);
-	for (const row of rows) {
-		const count = result.get(row.work_id);
-		if (count)
-			count[
-				row.event_type === 'chapter_view' ? 'chapterViewCount' : 'viewCount'
-			] = row._count._all;
-	}
-	return result;
-}
-export async function cumulativeChapterVisits(ids: number[]) {
-	if (!ids.length) return new Map<number, number>();
-	const rows = await useDB().analyticsEvent.groupBy({
-		by: ['chapter_id'],
-		where: { chapter_id: { in: ids }, event_type: 'chapter_view' },
-		_count: { _all: true },
-	});
-	return new Map(rows.map((row) => [row.chapter_id, row._count._all]));
-}
+export const cumulativeWorkVisits = async (ids: Array<number>) => {
+  if (!ids.length) return new Map<number, { viewCount: number; chapterViewCount: number }>();
+  const rows = await useDB().analyticsEvent.groupBy({
+    by: ['work_id', 'event_type'],
+    where: {
+      work_id: { in: ids },
+      event_type: { in: ['work_detail_view', 'chapter_view'] },
+    },
+    _count: { _all: true },
+  });
+  const result = new Map(ids.map((id) => [id, { viewCount: 0, chapterViewCount: 0 }]));
+  for (const row of rows) {
+    if (row.work_id === null) continue;
+    const count = result.get(row.work_id);
+    if (count)
+      count[row.event_type === 'chapter_view' ? 'chapterViewCount' : 'viewCount'] = row._count._all;
+  }
+  return result;
+};
+export const cumulativeChapterVisits = async (ids: Array<number>) => {
+  if (!ids.length) return new Map<number, number>();
+  const rows = await useDB().analyticsEvent.groupBy({
+    by: ['chapter_id'],
+    where: { chapter_id: { in: ids }, event_type: 'chapter_view' },
+    _count: { _all: true },
+  });
+  const result = new Map<number, number>();
+  for (const row of rows) {
+    if (row.chapter_id !== null) result.set(row.chapter_id, row._count._all);
+  }
+  return result;
+};
