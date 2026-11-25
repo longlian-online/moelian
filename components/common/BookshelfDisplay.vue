@@ -350,11 +350,11 @@ const bookUrl = (work: ShelfWork) =>
 	}
 }
 .shelf-page--mobile .bookshelf {
-	padding-top: 44px !important;
+	padding-top: var(--shelf-header-height, 44px) !important;
 	padding-bottom: 48px !important;
 }
 .shelf-page--mobile .bookshelf::before {
-	height: 44px;
+	height: var(--shelf-header-height, 44px);
 }
 .shelf-page--mobile .bookshelf .cards-grid {
 	--shelf-book-height: clamp(160px, calc(70vw - 36px), 320px);

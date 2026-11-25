@@ -7,6 +7,11 @@
 			'safari-book3d-workaround': safariBook3dWorkaround,
 		}"
 	>
+		<MobileCategoryShortcuts
+			v-if="compact"
+			:selected-tags="selectedTags"
+			@select="selectCategory"
+		/>
 		<v-row justify="center" class="content-row">
 			<v-col>
 				<NetworkErrorState
@@ -48,10 +53,8 @@
 							:works="cards"
 							:mobile="props.mobile"
 							:content-type="props.contentType"
-						>
-							<MobileSectionNav />
-						</BookshelfDisplay></WorkInfiniteScroll
-					>
+						/>
+					</WorkInfiniteScroll>
 				</template>
 			</v-col>
 		</v-row>
@@ -72,6 +75,13 @@ const safariBook3dWorkaround = useSafariBook3dWorkaround();
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
 const route = useRoute();
+const compact = useCompactNavigation();
+const selectedTags = computed(() => {
+	const tags = route.query.tags;
+	return (Array.isArray(tags) ? tags : [tags]).filter((tag): tag is string => Boolean(tag));
+});
+const selectCategory = (tag: string | undefined) =>
+	navigateTo({ path: route.path, query: { ...route.query, tags: tag } });
 const webWorkStore = useWebWorkStore();
 const workState = computed(() =>
 	props.contentType === 'manga'
@@ -104,10 +114,7 @@ const { refresh, status: listStatus } = await useAsyncData(
 		() => `${props.contentType}-list-data-${JSON.stringify(route.query)}`,
 	),
 	async () => {
-		const rawTags = route.query.tags;
-		workState.value.tags = (
-			Array.isArray(rawTags) ? rawTags : [rawTags]
-		).filter((tag): tag is string => Boolean(tag));
+		workState.value.tags = selectedTags.value;
 		workState.value.searchKey = String(route.query.key ?? '');
 		workState.value.inputKey = workState.value.searchKey;
 		workState.value.page = 1;
@@ -121,6 +128,9 @@ const { refresh, status: listStatus } = await useAsyncData(
 <style scoped>
 .shelf-page {
 	padding: 0;
+}
+.shelf-page--mobile {
+	--shelf-header-height: 0px;
 }
 /* MOE-11：兼容规则留在书架主页，避免影响详情、推荐等复用书体。 */
 .safari-book3d-workaround :deep(.book-3d-home .book-body) {

@@ -4,8 +4,7 @@ import { trackSearchSubmit } from '~/composables/useAnalytics';
 const route = useRoute();
 const router = useRouter();
 const store = useWebWorkStore();
-const { isMobile } = useDevice();
-const compact = ref(isMobile);
+const compact = useCompactNavigation();
 const searchOpen = ref(false);
 const headerVisible = useScrollReveal(true, {
 	showAtTop: () => barHeight.value,
@@ -96,8 +95,8 @@ const handleClearSearch = () => {
 					aria-label="打开菜单"
 					@click="toggleDrawer"
 				/>
-				<NavBrand :compact="compact" />
-				<nav v-if="!compact" class="journal-tabs" aria-label="主导航">
+				<NavBrand v-if="!compact" />
+				<nav class="journal-tabs" aria-label="主导航">
 					<NuxtLink
 						v-for="link in links"
 						:key="link.to"
@@ -293,10 +292,19 @@ const handleClearSearch = () => {
 }
 .journal-header--compact .journal-top {
 	height: 56px;
-	gap: 8px;
+	gap: 4px;
 }
-.journal-header--compact .journal-top :deep(.nav-brand) {
-	margin-inline: auto;
+.journal-header--compact .journal-tabs {
+	flex: 1;
+	justify-content: center;
+	gap: clamp(4px, 2vw, 12px);
+	min-width: 0;
+}
+.journal-header--compact .journal-tab {
+	min-width: 44px;
+	height: 44px;
+	padding-inline: 6px;
+	white-space: nowrap;
 }
 .journal-mobile-search {
 	display: flex;

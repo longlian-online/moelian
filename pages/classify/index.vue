@@ -1,7 +1,5 @@
 <template>
 	<div class="category-page">
-		<MobileSectionNav class="category-nav" />
-
 		<div class="gallery-container">
 			<div v-if="isPending" class="state-container">
 				<v-progress-circular indeterminate color="primary" />
@@ -35,9 +33,6 @@
 						<div class="tag-caption">
 							<span class="tag-name" :title="category.content">{{ category.content }}</span>
 							<span class="tag-count">{{ category.workTotal ?? 0 }} 部作品</span>
-							<span class="cat-stamp" aria-hidden="true">
-								<v-icon icon="mdi-paw" size="18" />
-							</span>
 						</div>
 						<div class="tag-cover-box" aria-hidden="true">
 							<img :src="publicAssets.orangeLogo" alt="" class="tag-cover-mark" />
@@ -79,10 +74,6 @@ const categories = computed(() => data.value?.data ?? []);
 .category-page {
 	background: #eee3d3;
 	min-height: 100vh;
-}
-
-.category-page > .category-nav {
-	position: static;
 }
 
 .gallery-container {
@@ -161,19 +152,6 @@ const categories = computed(() => data.value?.data ?? []);
 	stroke-width: 8;
 	stroke-linecap: round;
 	transform-origin: 8% 10%;
-	pointer-events: none;
-}
-
-.cat-stamp {
-	display: grid;
-	flex: none;
-	place-items: center;
-	width: 30px;
-	height: 30px;
-	border: 1px dashed var(--accent);
-	border-radius: 50%;
-	background: var(--wash);
-	transform: rotate(12deg);
 	pointer-events: none;
 }
 
@@ -284,12 +262,6 @@ const categories = computed(() => data.value?.data ?? []);
 		gap: 84px;
 		max-width: 440px;
 		padding-inline: 17px 21px;
-	}
-}
-
-@media (width < 360px), (640px <= width < 740px) {
-	.cat-stamp {
-		display: none;
 	}
 }
 </style>
