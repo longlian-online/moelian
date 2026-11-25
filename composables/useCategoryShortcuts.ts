@@ -43,7 +43,7 @@ export function useCategoryShortcuts(categories: Readonly<Ref<TagWebItem[]>>) {
 	function toggle(id: number) {
 		if (!categoriesById.value.has(id)) return;
 		const ids = visibleIds.value;
-		savedIds.value = ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
+		savedIds.value = ids.includes(id) ? ids.filter((item) => item !== id) : [id, ...ids];
 		save();
 	}
 

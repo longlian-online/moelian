@@ -11,11 +11,38 @@ const managing = ref(false);
 const visibleIdSet = computed(() => new Set(visibleIds.value));
 const recommendation = { id: 0, content: '推荐', cover: null };
 const entries = computed(() => [recommendation, ...(ready.value ? shortcuts.value : [])]);
+const loadingShortcuts = computed(() => !ready.value || (!data.value && (status.value === 'idle' || status.value === 'pending')));
+const shortcutList = useTemplateRef<HTMLDivElement>('shortcutList');
+const atShortcutEnd = ref(false);
+const showAddTile = computed(() => ready.value && atShortcutEnd.value && status.value === 'success');
 
 function isSelected(category: TagWebItem) {
 	return category.id === recommendation.id
 		? props.selectedTags.length === 0
 		: props.selectedTags.length === 1 && props.selectedTags[0] === category.content;
+}
+
+function centerSelectedShortcut() {
+	const list = shortcutList.value;
+	const selected = list?.querySelector('[aria-pressed="true"]');
+	if (!list || !selected) return;
+
+	const listBounds = list.getBoundingClientRect();
+	const selectedBounds = selected.getBoundingClientRect();
+	const listCenter = listBounds.left + listBounds.width / 2;
+	const selectedCenter = selectedBounds.left + selectedBounds.width / 2;
+	list.scrollTo({ left: list.scrollLeft + selectedCenter - listCenter });
+}
+
+function updateShortcutEnd() {
+	const list = shortcutList.value;
+	if (!list) return;
+	atShortcutEnd.value = list.scrollWidth - list.clientWidth - list.scrollLeft <= 2;
+}
+
+function selectShortcut(category: TagWebItem) {
+	if (isSelected(category)) centerSelectedShortcut();
+	emit('select', category.id === recommendation.id ? undefined : category.content);
 }
 
 function toggleShortcut(category: TagWebItem) {
@@ -28,55 +55,87 @@ function hideBrokenCover(event: Event) {
 	if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true;
 }
 
+watch([shortcutList, entries, () => props.selectedTags], centerSelectedShortcut, { flush: 'post' });
+watch(entries, updateShortcutEnd, { flush: 'post' });
+watch(shortcutList, (list, _, onCleanup) => {
+	if (!list) return;
+	const observer = new ResizeObserver(updateShortcutEnd);
+	observer.observe(list);
+	onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
 onMounted(restore);
 </script>
 
 <template>
-	<section class="shortcut-bar" aria-label="作品分类" :aria-busy="!ready">
-		<div class="shortcut-list" role="group" aria-label="快捷分类">
-			<button
-				v-for="category in entries"
-				:key="category.id"
-				type="button"
-				class="shortcut"
-				:aria-pressed="isSelected(category)"
-				@click="emit('select', category.id === recommendation.id ? undefined : category.content)"
-			>
-				<span class="shortcut-thumbnail" aria-hidden="true">
-					<span class="shortcut-cover">
-						<img
-							:src="publicAssets.orangeLogo"
-							alt=""
-							class="shortcut-mark"
-							:class="{ 'shortcut-mark--recommendation': category.id === recommendation.id }"
-						/>
-						<img
-							v-if="category.cover"
-							:key="category.cover"
-							:src="category.cover"
-							alt=""
-							class="shortcut-art"
-							@error="hideBrokenCover"
-						/>
-					</span>
-					<svg v-if="isSelected(category)" class="shortcut-outline" viewBox="0 0 64 64">
-						<path d="M62 52A10 10 0 0 1 52 62H12A10 10 0 0 1 2 52V12A10 10 0 0 1 12 2H52A10 10 0 0 1 62 12V52" pathLength="1" />
-					</svg>
-				</span>
-				<span class="shortcut-name">{{ category.content }}</span>
-			</button>
-		</div>
+	<section class="shortcut-bar" aria-label="作品分类" :aria-busy="loadingShortcuts">
 		<v-dialog v-model="managing" fullscreen aria-labelledby="category-manager-title">
 			<template #activator="{ props: activatorProps }">
-				<v-btn
-					v-bind="activatorProps"
-					icon="mdi-plus"
-					variant="tonal"
-					rounded="lg"
-					size="var(--shortcut-cover-size)"
-					class="shortcut-add"
-					aria-label="全部分类"
-				/>
+				<div ref="shortcutList" class="shortcut-list" role="group" aria-label="快捷分类" @scroll.passive="updateShortcutEnd">
+					<button
+						v-for="category in entries"
+						:key="category.id"
+						type="button"
+						class="shortcut"
+						:aria-pressed="isSelected(category)"
+						@click="selectShortcut(category)"
+					>
+						<span class="shortcut-thumbnail" aria-hidden="true">
+							<span class="shortcut-cover">
+								<img
+									:src="publicAssets.orangeLogo"
+									alt=""
+									class="shortcut-mark"
+									:class="{ 'shortcut-mark--recommendation': category.id === recommendation.id }"
+								/>
+								<img
+									v-if="category.cover"
+									:key="category.cover"
+									:src="category.cover"
+									alt=""
+									class="shortcut-art"
+									@error="hideBrokenCover"
+								/>
+							</span>
+							<svg v-if="isSelected(category)" class="shortcut-outline" viewBox="0 0 64 64">
+								<path d="M62 52A10 10 0 0 1 52 62H12A10 10 0 0 1 2 52V12A10 10 0 0 1 12 2H52A10 10 0 0 1 62 12V52" pathLength="1" />
+							</svg>
+						</span>
+						<span class="shortcut-name">{{ category.content }}</span>
+					</button>
+					<template v-if="loadingShortcuts">
+						<span v-for="slot in 4" :key="slot" class="shortcut shortcut-skeleton" aria-hidden="true">
+							<span class="shortcut-thumbnail"><span class="shortcut-cover" /></span>
+							<span class="shortcut-name" />
+						</span>
+					</template>
+					<button
+						type="button"
+						class="shortcut shortcut-add-tile"
+						:class="{ 'shortcut-add-tile--visible': showAddTile }"
+						:inert="!showAddTile"
+						:aria-hidden="!showAddTile || undefined"
+						v-bind="activatorProps"
+					>
+						<span class="shortcut-thumbnail" aria-hidden="true">
+							<span class="shortcut-cover shortcut-add-cover"><v-icon icon="mdi-plus" size="24" /></span>
+						</span>
+						<span class="shortcut-name">添加分类</span>
+					</button>
+				</div>
+				<button
+					type="button"
+					class="shortcut shortcut-add"
+					:class="{ 'shortcut-add--hidden': showAddTile }"
+					:inert="showAddTile"
+					:aria-hidden="showAddTile || undefined"
+					aria-label="添加分类"
+					aria-haspopup="dialog"
+					@click="activatorProps.onClick"
+				>
+					<span class="shortcut-add-icon" aria-hidden="true">
+						<v-icon icon="mdi-plus" size="15" />
+					</span>
+				</button>
 			</template>
 			<v-card class="category-manager" color="#fffbf4">
 				<v-toolbar color="#f4e6d3">
@@ -120,49 +179,57 @@ onMounted(restore);
 .shortcut-bar {
 	--shortcut-cover-size: 56px;
 	--shortcut-cover-offset: 10px;
-	display: flex;
-	align-items: flex-start;
-	gap: 8px;
-	padding: 8px 16px 5px;
-	background: #f8efe1;
+	--shortcut-label-height: 1.21875rem;
+	--shortcut-label-gap: 9px;
+	--shortcut-bar-background: #f8efe1;
+	display: grid;
+	padding: 8px 0 5px;
+	background: var(--shortcut-bar-background);
 	color: #594032;
 }
 
 .shortcut-list {
+	grid-area: 1 / 1;
 	display: flex;
-	flex: 1;
 	gap: 6px;
 	min-width: 0;
 	overflow-x: auto;
-	padding: var(--shortcut-cover-offset) 3px 3px;
+	padding: var(--shortcut-cover-offset) 8px 3px 12px;
 	scrollbar-width: thin;
 }
 
 .shortcut {
 	display: grid;
-	flex: 0 0 68px;
+	grid-template-columns: minmax(0, 1fr);
 	justify-items: center;
 	align-content: start;
-	gap: 9px;
+	gap: var(--shortcut-label-gap);
 	min-width: 0;
 	padding: 0 4px;
 	border-radius: 10px;
 	font-size: 0.8125rem;
 }
 
+.shortcut-list > .shortcut {
+	flex: 0 0 min(74px, calc(100% / 6));
+	padding-inline: 7px;
+}
+
 .shortcut[aria-pressed='true'] .shortcut-name {
-	color: #934623;
+	color: var(--site-navigation-orange);
 	font-weight: 700;
 }
 
 .shortcut:focus-visible {
-	outline: 2px solid #9e5736;
+	outline: 2px solid var(--site-navigation-orange);
 	outline-offset: 1px;
 }
 
 .shortcut-thumbnail {
 	position: relative;
 	display: block;
+	width: 100%;
+	max-width: var(--shortcut-cover-size);
 }
 
 .shortcut-outline {
@@ -171,7 +238,7 @@ onMounted(restore);
 	width: calc(100% + 10px);
 	height: calc(100% + 10px);
 	fill: none;
-	stroke: #b66b42;
+	stroke: var(--site-navigation-orange);
 	stroke-width: 2.5;
 	stroke-linecap: round;
 	stroke-dasharray: 1;
@@ -179,8 +246,17 @@ onMounted(restore);
 }
 
 @media (prefers-reduced-motion: no-preference) {
+	.shortcut-list {
+		scroll-behavior: smooth;
+	}
+
 	.shortcut-outline path {
 		animation: draw-shortcut-outline 700ms linear both;
+	}
+
+	.shortcut-add,
+	.shortcut-add-tile {
+		transition: opacity 180ms ease-out;
 	}
 }
 
@@ -197,6 +273,10 @@ onMounted(restore);
 	overflow: hidden;
 	border-radius: 6px;
 	background: #eedcc7;
+}
+
+.shortcut-thumbnail .shortcut-cover {
+	width: 100%;
 }
 
 .shortcut-cover :deep(.v-img) {
@@ -228,14 +308,74 @@ onMounted(restore);
 .shortcut-name {
 	width: 100%;
 	overflow: hidden;
+	line-height: var(--shortcut-label-height);
 	text-align: center;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
+.shortcut-skeleton .shortcut-cover {
+	background: #e9dbc9;
+}
+
+.shortcut-skeleton .shortcut-name {
+	display: grid;
+	place-items: center;
+	height: var(--shortcut-label-height);
+}
+
+.shortcut-skeleton .shortcut-name::after {
+	content: '';
+	width: 60%;
+	height: 6px;
+	border-radius: 4px;
+	background: #e0cfba;
+}
+
 .shortcut-add {
-	flex: none;
+	z-index: 1;
+	grid-area: 1 / 1;
+	align-self: stretch;
+	justify-self: end;
+	align-content: end;
+	width: 32px;
 	margin-top: var(--shortcut-cover-offset);
+	padding: 0 0 calc(var(--shortcut-label-height) + var(--shortcut-label-gap) + 3px);
+	border-radius: 0;
+	background: linear-gradient(to right, transparent, var(--shortcut-bar-background) 72%);
+}
+
+.shortcut-add--hidden,
+.shortcut-add-tile {
+	opacity: 0;
+}
+
+.shortcut-add-tile--visible {
+	opacity: 1;
+}
+
+.shortcut-add-cover {
+	display: grid;
+	place-items: center;
+	border: 1px solid #ead4bc;
+	background: #fff8ec;
+	color: var(--site-navigation-orange);
+}
+
+.shortcut-add-tile .shortcut-name {
+	width: calc(100% + 14px);
+	font-size: 0.75rem;
+}
+
+.shortcut-add-icon {
+	display: grid;
+	place-items: center;
+	align-self: end;
+	width: 22px;
+	height: 22px;
+	border-radius: 5px;
+	background: #eedcc7;
+	color: var(--site-navigation-orange);
 }
 
 .category-manager {

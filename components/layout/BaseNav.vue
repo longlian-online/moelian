@@ -16,13 +16,6 @@ const searchField = useTemplateRef<{ focus: () => void }>('searchField');
 const searchId = `nav-search-${useId()}`;
 const toggleDrawer = inject<() => void>('toggle-drawer-fn', () => {});
 const currentInputKey = ref(String(route.query.key ?? ''));
-const links = [
-	{ to: '/manga', label: '漫画' },
-	{ to: '/novel', label: '小说' },
-	{ to: '/classify', label: '分类' },
-];
-const isActive = (path: string) =>
-	route.path === path || route.path.startsWith(`${path}/`);
 const barHeight = computed(() =>
 	compact.value ? 56 + (searchOpen.value ? 56 : 0) : 64,
 );
@@ -95,18 +88,8 @@ const handleClearSearch = () => {
 					aria-label="打开菜单"
 					@click="toggleDrawer"
 				/>
-				<NavBrand v-if="!compact" />
-				<nav class="journal-tabs" aria-label="主导航">
-					<NuxtLink
-						v-for="link in links"
-						:key="link.to"
-						:to="link.to"
-						class="journal-tab"
-						:class="{ 'journal-tab--active': isActive(link.to) }"
-						:aria-current="isActive(link.to) ? 'page' : undefined"
-						>{{ link.label }}</NuxtLink
-					>
-				</nav>
+				<NavBrand :compact="compact" />
+				<SiteSectionNav v-if="!compact" />
 				<v-btn
 					v-if="compact"
 					class="journal-icon journal-search-toggle"
@@ -217,50 +200,6 @@ const handleClearSearch = () => {
 	height: 64px;
 	min-width: 0;
 }
-.journal-tabs {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex-shrink: 0;
-}
-.journal-tab {
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 64px;
-	height: 36px;
-	padding: 0 16px;
-	border-radius: 7px 7px 3px 3px;
-	color: #88705e;
-	font-size: 14px;
-	text-decoration: none;
-	transition:
-		background-color 150ms,
-		color 150ms;
-}
-.journal-tab:hover {
-	background: #f5ece1;
-	color: #654a3a;
-}
-.journal-tab--active {
-	background: #f5e7e2;
-	color: #996866;
-}
-.journal-tab--active::after {
-	content: '';
-	position: absolute;
-	bottom: 3px;
-	left: calc(50% - 10px);
-	width: 20px;
-	height: 2px;
-	border-radius: 2px;
-	background: #c68d85;
-}
-.journal-tab:focus-visible {
-	outline: 2px solid #b78079;
-	outline-offset: 3px;
-}
 .journal-search {
 	flex: 0 1 360px;
 	margin-left: auto;
@@ -293,18 +232,7 @@ const handleClearSearch = () => {
 .journal-header--compact .journal-top {
 	height: 56px;
 	gap: 4px;
-}
-.journal-header--compact .journal-tabs {
-	flex: 1;
-	justify-content: center;
-	gap: clamp(4px, 2vw, 12px);
-	min-width: 0;
-}
-.journal-header--compact .journal-tab {
-	min-width: 44px;
-	height: 44px;
-	padding-inline: 6px;
-	white-space: nowrap;
+	justify-content: space-between;
 }
 .journal-mobile-search {
 	display: flex;
@@ -324,18 +252,6 @@ const handleClearSearch = () => {
 	}
 	.journal-top {
 		gap: 16px;
-	}
-	.journal-tabs {
-		gap: 2px;
-	}
-	.journal-tab {
-		min-width: 54px;
-		padding-inline: 12px;
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	.journal-tab {
-		transition: none;
 	}
 }
 </style>

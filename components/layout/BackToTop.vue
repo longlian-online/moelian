@@ -99,7 +99,7 @@ const backToTop = () => {
 	.back-to-top {
 		right: 16px;
 		bottom: calc(
-			20px + env(safe-area-inset-bottom, 0px) + var(--footer-offset, 0px)
+			20px + max(var(--site-bottom-nav-offset, env(safe-area-inset-bottom, 0px)), var(--footer-offset, 0px))
 		);
 		width: 44px;
 		height: 48px;

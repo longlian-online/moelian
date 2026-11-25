@@ -20,15 +20,17 @@ describe('移动端分类快捷入口', () => {
 		expect(shortcuts.visibleIds.value).toEqual([1, 2, 3, 4, 5]);
 	});
 
-	it('漫画与小说分别打开时恢复同一组快捷分类', () => {
+	it('最新添加的分类排在前面，切换书架时恢复该顺序', () => {
 		const shortcuts = useCategoryShortcuts(ref(categories));
 		shortcuts.restore();
 		shortcuts.toggle(2);
 		shortcuts.toggle(6);
+		expect(shortcuts.visibleIds.value).toEqual([6, 1, 3, 4, 5]);
+		shortcuts.toggle(2);
 
 		const restored = useCategoryShortcuts(ref(categories));
 		restored.restore();
-		expect(restored.visibleIds.value).toEqual([1, 3, 4, 5, 6]);
+		expect(restored.visibleIds.value).toEqual([2, 6, 1, 3, 4, 5]);
 	});
 
 	it('可以移除全部普通快捷分类并保留该设置', () => {
@@ -57,6 +59,6 @@ describe('移动端分类快捷入口', () => {
 		const shortcuts = useCategoryShortcuts(ref(categories));
 		shortcuts.restore();
 		shortcuts.toggle(5);
-		expect(JSON.parse(localStorage.getItem('moelian-category-shortcuts') ?? '{}')).toEqual({ ids: [3, 1, 5] });
+		expect(JSON.parse(localStorage.getItem('moelian-category-shortcuts') ?? '{}')).toEqual({ ids: [5, 3, 1] });
 	});
 });

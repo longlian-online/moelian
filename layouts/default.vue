@@ -3,6 +3,7 @@
 		id="app"
 		:class="{
 			'site-page-layout': route.meta.readerTheme !== 'manga' && route.meta.readerTheme !== 'novel',
+			'with-bottom-nav': showBottomNav,
 			'bookshelf-layout': ['manga', 'novel'].includes(String(route.name)),
 			'classify-layout': route.path.startsWith('/classify'),
 			'mobile-novel-reader-layout': isMobile && route.meta.readerTheme === 'novel',
@@ -11,7 +12,7 @@
 	>
 		<AppDrawer></AppDrawer>
 		<Transition name="fade">
-			<BaseNav v-if="!$route.meta.baseNav && isNavbarVisible"></BaseNav>
+			<BaseNav v-if="showSiteNav" />
 		</Transition>
 		<v-main>
 			<slot></slot>
@@ -29,6 +30,7 @@
 		/>
 		<!-- 在阅读器中不显示页脚 -->
 		<DesktopFooter v-if="!$route.meta.hideFooter"></DesktopFooter>
+		<SiteSectionNav v-if="showBottomNav" bottom />
 	</v-app>
 </template>
 
@@ -48,6 +50,9 @@ provide('toggle-drawer-fn', toggleDrawer);
 
 const theme = useTheme();
 const route = useRoute();
+const compact = useCompactNavigation();
+const showSiteNav = computed(() => !route.meta.baseNav && isNavbarVisible.value);
+const showBottomNav = computed(() => compact.value && showSiteNav.value);
 
 const { applyReaderTheme, themeChoice } = useReaderTheme();
 
@@ -69,6 +74,7 @@ watch(
 <style>
 .site-page-layout {
 	--site-page-max-width: 1600px;
+	--site-navigation-orange: #b84f1a;
 	background: #f4eee4;
 }
 .site-page-layout > .v-application__wrap {
@@ -82,6 +88,16 @@ watch(
 	inset-inline: 0;
 	max-width: var(--site-page-max-width);
 	margin-inline: auto;
+}
+.with-bottom-nav {
+	--site-bottom-nav-offset: calc(48px + env(safe-area-inset-bottom, 0px));
+}
+.with-bottom-nav > .v-application__wrap {
+	padding-bottom: var(--site-bottom-nav-offset);
+}
+.with-bottom-nav > .v-application__wrap > .v-main {
+	/* Vuetify 在 SSR 首屏尚未计入固定顶栏，先预留手机顶栏的高度和底边线。 */
+	padding-top: calc(max(56px, var(--v-layout-top, 0px)) + 1px);
 }
 
 .mobile-novel-reader-layout .v-main,
