@@ -13,12 +13,16 @@ import {
 } from 'h3';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
+import { reserveRateLimit } from '#server/repository/rate-limit';
 import { submitFeedback } from '#server/service/feedback';
 import { readBoundedJson } from '#server/utils/bounded-json';
 import { defineWrappedResponseHandler } from '#server/utils/handler';
-import { positiveRateLimitValue, rateLimitSource } from '#server/utils/rate-limit';
+import { defineRateLimitedHandler } from '#server/utils/rate-limit';
 
 vi.mock('#server/service/feedback', () => ({ submitFeedback: vi.fn<typeof submitFeedback>() }));
+vi.mock('#server/repository/rate-limit', () => ({
+  reserveRateLimit: vi.fn<typeof reserveRateLimit>(),
+}));
 vi.mock('#server/lib/winston', () => ({ default: { error: vi.fn<(message: string) => void>() } }));
 vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => ({ feedback: { rateLimit: {} }, rateLimit: {} }),
@@ -32,12 +36,11 @@ let url: string;
 beforeAll(async () => {
   for (const [name, value] of Object.entries({
     defineEventHandler,
+    defineRateLimitedHandler,
     defineWrappedResponseHandler,
     getHeader,
     readBoundedJson,
     setHeader,
-    positiveRateLimitValue,
-    rateLimitSource,
   }))
     vi.stubGlobal(name, value);
   const handler = (await import('#server/api/web/feedback.post')).default;
@@ -55,7 +58,10 @@ afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
-beforeEach(() => vi.mocked(submitFeedback).mockReset().mockResolvedValue({ retryAfter: null }));
+beforeEach(() => {
+  vi.mocked(reserveRateLimit).mockReset().mockResolvedValue(null);
+  vi.mocked(submitFeedback).mockReset();
+});
 
 it('接受 UTF-8 JSON 和达到字符数上限的正常文本', async () => {
   const content = '🐱'.repeat(1000);
@@ -66,10 +72,14 @@ it('接受 UTF-8 JSON 和达到字符数上限的正常文本', async () => {
   });
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ code: 0 });
-  expect(submitFeedback).toHaveBeenCalledExactlyOnceWith(
-    { content, contact: '中'.repeat(50) },
-    expect.any(Object),
-  );
+  expect(reserveRateLimit).toHaveBeenCalledExactlyOnceWith({
+    scope: 'feedback',
+    sourceKey: '127.0.0.1',
+    windowSeconds: 600,
+    maxRequests: 3,
+  });
+  expect(reserveRateLimit).toHaveBeenCalledBefore(vi.mocked(submitFeedback));
+  expect(submitFeedback).toHaveBeenCalledExactlyOnceWith({ content, contact: '中'.repeat(50) });
 });
 
 it('拒绝文件表单且不占用提交额度', async () => {
@@ -79,6 +89,7 @@ it('拒绝文件表单且不占用提交额度', async () => {
   const response = await fetch(url, { method: 'POST', body });
   expect(response.status).toBe(415);
   expect(await response.json()).toMatchObject({ code: 40015 });
+  expect(reserveRateLimit).not.toHaveBeenCalled();
   expect(submitFeedback).not.toHaveBeenCalled();
 });
 
@@ -94,7 +105,7 @@ it('拒绝压缩 JSON 且不占用提交额度', async () => {
 });
 
 it('超出提交额度时返回业务码和剩余等待时间', async () => {
-  vi.mocked(submitFeedback).mockResolvedValue({ retryAfter: 30 });
+  vi.mocked(reserveRateLimit).mockResolvedValue(30);
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -103,6 +114,7 @@ it('超出提交额度时返回业务码和剩余等待时间', async () => {
   expect(response.status).toBe(429);
   expect(response.headers.get('Retry-After')).toBe('30');
   expect(await response.json()).toMatchObject({ code: 40013, message: '提交过于频繁，请稍后再试' });
+  expect(submitFeedback).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -117,6 +129,7 @@ it.each([
   });
   expect(response.status).toBe(400);
   expect(await response.json()).toMatchObject({ code: 40002 });
+  expect(reserveRateLimit).not.toHaveBeenCalled();
   expect(submitFeedback).not.toHaveBeenCalled();
 });
 

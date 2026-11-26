@@ -1,18 +1,11 @@
 import { createFeedback, listFeedback } from '#server/repository/feedback';
-import { reserveRateLimit } from '#server/repository/rate-limit';
 import type { PageResponse } from '#shared/dto';
 import type { FeedbackListItem, FeedbackListQuery, FeedbackSubmitReq } from '#shared/dto/feedback';
 import { Prisma } from '~~/generated/prisma/client';
 
 const PRISMA_ERROR_CODE = /^P\d{4}$/;
 
-export const submitFeedback = async (
-  feedback: FeedbackSubmitReq,
-  rateLimit: { sourceKey: string; windowSeconds: number; maxRequests: number },
-) => {
-  const retryAfter = await reserveRateLimit({ scope: 'feedback', ...rateLimit });
-  if (retryAfter !== null) return { retryAfter };
-
+export const submitFeedback = async (feedback: FeedbackSubmitReq) => {
   try {
     await createFeedback(feedback);
   } catch (error) {
@@ -22,7 +15,6 @@ export const submitFeedback = async (
     // oxlint-disable-next-line eslint/preserve-caught-error -- 原始异常可能含反馈正文和联系方式。
     throw new Error(`意见反馈保存失败${detail}`);
   }
-  return { retryAfter: null };
 };
 
 export const getFeedbackList = async (

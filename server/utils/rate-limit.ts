@@ -1,5 +1,11 @@
 import { isIP, SocketAddress } from 'node:net';
 
+import type { H3Event } from 'h3';
+import { setResponseStatus } from 'h3';
+
+import { reserveRateLimit } from '#server/repository/rate-limit';
+import { TOO_MANY_REQUESTS } from '#server/types/business_exception';
+
 const INTEGER_PATTERN = /^\d+$/;
 
 const normalizeIp = (value: string | undefined) => {
@@ -40,3 +46,44 @@ export const positiveRateLimitValue = (value: unknown, fallback: number) => {
       : NaN;
   return Number.isInteger(number) && number > 0 && number <= 2_147_483_647 ? number : fallback;
 };
+
+interface RateLimitRule {
+  scope: string;
+  windowSeconds: number;
+  maxRequests: number;
+  getOverrides?: (config: ReturnType<typeof useRuntimeConfig>) => {
+    windowSeconds?: unknown;
+    maxRequests?: unknown;
+  };
+}
+
+export const defineRateLimitedHandler = <Input, Output>({
+  validate,
+  rateLimit,
+  handle,
+}: {
+  validate: (event: H3Event) => Input | Promise<Input>;
+  rateLimit: RateLimitRule;
+  handle: (input: Input, event: H3Event) => Output;
+}) =>
+  defineWrappedResponseHandler(async (event) => {
+    const input = await validate(event);
+    const config = useRuntimeConfig(event);
+    const overrides = rateLimit.getOverrides?.(config);
+    const retryAfter = await reserveRateLimit({
+      scope: rateLimit.scope,
+      sourceKey: rateLimitSource(
+        event.node.req.socket.remoteAddress,
+        getHeader(event, 'x-forwarded-for'),
+        config.rateLimit.trustedProxies,
+      ),
+      windowSeconds: positiveRateLimitValue(overrides?.windowSeconds, rateLimit.windowSeconds),
+      maxRequests: positiveRateLimitValue(overrides?.maxRequests, rateLimit.maxRequests),
+    });
+    if (retryAfter !== null) {
+      setResponseStatus(event, 429);
+      setHeader(event, 'Retry-After', retryAfter);
+      throw new TOO_MANY_REQUESTS();
+    }
+    return handle(input, event);
+  });

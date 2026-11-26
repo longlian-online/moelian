@@ -12,7 +12,7 @@ export const reserveRateLimit = async ({
   maxRequests,
 }: RateLimitRequest): Promise<number | null> =>
   useDB().$transaction(async (tx) => {
-    // 条件冲突更新锁住同一个计数行，失败时也持锁到读取重试时间为止。
+    // PostgreSQL 锁住同一计数行再判断是否还有额度，即使条件不满足也持锁到事务结束。
     const reserved = await tx.$queryRaw<Array<{ request_count: number }>>`
       INSERT INTO "RequestRateLimit" AS bucket (scope, source_key, request_count, expires_at)
       VALUES (${scope}, ${sourceKey}, 1, statement_timestamp() + make_interval(secs => ${windowSeconds}))
