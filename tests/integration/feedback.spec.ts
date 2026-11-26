@@ -1,9 +1,14 @@
+import { randomUUID } from 'node:crypto';
+
 import { PrismaPg } from '@prisma/adapter-pg';
+import { createApp, defineEventHandler, getHeader, toWebHandler } from 'h3';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createFeedback, listFeedback } from '#server/repository/feedback';
 import { cleanExpiredRateLimits, reserveRateLimit } from '#server/repository/rate-limit';
+import { BusinessException } from '#server/types/business_exception';
 import { pagination } from '#server/utils/db';
+import { runIdempotentWrite } from '#server/utils/idempotent-write';
 import { PrismaClient } from '~~/generated/prisma/client';
 
 const url = process.env.FEEDBACK_TEST_DATABASE_URL;
@@ -29,8 +34,10 @@ describe.skipIf(!safe)('意见反馈 PostgreSQL 集成', () => {
   beforeAll(async () => {
     vi.stubGlobal('useDB', () => (next++ % 2 === 0 ? db : otherDb));
     vi.stubGlobal('pagination', pagination);
+    vi.stubGlobal('getHeader', getHeader);
     await Promise.all([db.$connect(), otherDb.$connect()]);
     await db.feedback.deleteMany();
+    await db.idempotentWrite.deleteMany();
     await db.requestRateLimit.deleteMany();
   });
 
@@ -82,5 +89,88 @@ describe.skipIf(!safe)('意见反馈 PostgreSQL 集成', () => {
     expect(latest.total).toBe(2);
     expect(latest.list).toMatchObject([{ content: '希望增加书架入口', contact: '12345' }]);
     expect(earlier.list).toMatchObject([{ content: '建议改善阅读体验', contact: null }]);
+  });
+
+  it('并发重发只写入一条反馈，额度用尽后可重放成功结果', async () => {
+    const key = randomUUID();
+    const scope = 'feedback-idempotency';
+    const sourceKey = '192.0.2.3';
+    const handler = toWebHandler(
+      createApp().use(
+        defineEventHandler(async (event) => {
+          const content = decodeURIComponent(getHeader(event, 'x-test-content') ?? '');
+          try {
+            return await runIdempotentWrite(event, scope, [content], async (tx) => {
+              const remaining = await reserveRateLimit(
+                { scope, sourceKey, windowSeconds: 60, maxRequests: 1 },
+                tx,
+              );
+              if (remaining !== null) throw new Error('重复占用了额度');
+              await createFeedback({ content }, tx);
+              return null;
+            });
+          } catch (error) {
+            if (!(error instanceof BusinessException)) throw error;
+            return { code: error.code };
+          }
+        }),
+      ),
+    );
+    const send = (content: string) =>
+      handler(
+        new Request('http://localhost/feedback', {
+          method: 'POST',
+          headers: { 'Idempotency-Key': key, 'X-Test-Content': encodeURIComponent(content) },
+        }),
+      );
+    const content = '重复提交仅保存一次';
+    const results = await Promise.all([send(content), send(content)]);
+    expect(results.map((response) => response.status)).toEqual([204, 204]);
+    expect((await send(content)).status).toBe(204);
+    expect((await send('使用同一个请求 ID 提交不同内容')).status).toBe(409);
+    expect(await db.feedback.count({ where: { content } })).toBe(1);
+    expect(
+      await db.requestRateLimit.findUnique({
+        where: { scope_source_key: { scope, source_key: sourceKey } },
+      }),
+    ).toMatchObject({ request_count: 1 });
+  });
+
+  it('事务失败会退回额度，同一个请求 ID 可以重试', async () => {
+    const key = randomUUID();
+    const scope = 'feedback-retry';
+    const sourceKey = '192.0.2.3';
+    let fail = true;
+    const handler = toWebHandler(
+      createApp().use(
+        defineEventHandler(async (event) => {
+          try {
+            return await runIdempotentWrite(event, scope, ['retry'], async (tx) => {
+              const wait = await reserveRateLimit(
+                { scope, sourceKey, windowSeconds: 60, maxRequests: 1 },
+                tx,
+              );
+              if (wait !== null) throw new Error('配额未回滚');
+              await createFeedback({ content: '失败后重试的反馈' }, tx);
+              if (fail) throw new Error('保存后中断事务');
+              return null;
+            });
+          } catch {
+            return new Response(null, { status: 500 });
+          }
+        }),
+      ),
+    );
+    const send = () =>
+      handler(
+        new Request('http://localhost/feedback', {
+          method: 'POST',
+          headers: { 'Idempotency-Key': key },
+        }),
+      );
+    expect((await send()).status).toBe(500);
+    fail = false;
+    expect((await send()).status).toBe(204);
+    expect(await db.feedback.count({ where: { content: '失败后重试的反馈' } })).toBe(1);
   });
 });

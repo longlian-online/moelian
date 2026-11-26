@@ -76,6 +76,10 @@ export const ErrorMap = {
     code: 40015,
     message: '仅接受 JSON 文本，不支持上传文件或压缩请求',
   },
+  REQUEST_ID_CONFLICT: {
+    code: 40016,
+    message: '同一个请求 ID 不能用于不同的提交内容',
+  },
 } as const satisfies Record<string, BusinessErrorDefinition>;
 
 export type KeyOfErrorMap = keyof typeof ErrorMap;

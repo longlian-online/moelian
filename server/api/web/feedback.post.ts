@@ -2,6 +2,7 @@ import { setResponseStatus } from 'h3';
 
 import { submitFeedback } from '#server/service/feedback';
 import { BusinessException } from '#server/types/business_exception';
+import { runIdempotentWrite } from '#server/utils/idempotent-write';
 import {
   FEEDBACK_RATE_LIMIT_MAX_REQUESTS,
   FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
@@ -9,10 +10,12 @@ import {
 import { FeedbackSubmitReq } from '#shared/dto/feedback';
 import { ErrorMap } from '#shared/errors';
 
+const scope = 'feedback';
+
 // 1050 个字符即使全部使用 JSON Unicode 转义，也能放入 16 KiB。
 const MAX_FEEDBACK_BODY_BYTES = 16 * 1024;
 
-export default defineRateLimitedHandler({
+export default defineRateLimitedHandler<FeedbackSubmitReq, null>({
   async validate(event) {
     const result = FeedbackSubmitReq.safeParse(
       await readBoundedJson(event, MAX_FEEDBACK_BODY_BYTES),
@@ -25,13 +28,15 @@ export default defineRateLimitedHandler({
     return result.data;
   },
   rateLimit: {
-    scope: 'feedback',
+    scope,
     windowSeconds: FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
     maxRequests: FEEDBACK_RATE_LIMIT_MAX_REQUESTS,
     getOverrides: (config) => config.feedback.rateLimit,
   },
-  async handle(feedback) {
-    await submitFeedback(feedback);
+  around: (feedback, event, run) =>
+    runIdempotentWrite(event, scope, [feedback.content, feedback.contact ?? null], run),
+  async handle(feedback, _event, tx) {
+    await submitFeedback(feedback, tx);
     return null;
   },
 });

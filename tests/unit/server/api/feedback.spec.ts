@@ -79,7 +79,10 @@ it('接受 UTF-8 JSON 和达到字符数上限的正常文本', async () => {
     maxRequests: 3,
   });
   expect(reserveRateLimit).toHaveBeenCalledBefore(vi.mocked(submitFeedback));
-  expect(submitFeedback).toHaveBeenCalledExactlyOnceWith({ content, contact: '中'.repeat(50) });
+  expect(submitFeedback).toHaveBeenCalledExactlyOnceWith(
+    { content, contact: '中'.repeat(50) },
+    undefined,
+  );
 });
 
 it('拒绝文件表单且不占用提交额度', async () => {
@@ -183,5 +186,16 @@ it('缺少请求体的 Web Request 返回参数错误', async () => {
   );
   expect(response.status).toBe(400);
   expect(await response.json()).toMatchObject({ code: 40002 });
+  expect(submitFeedback).not.toHaveBeenCalled();
+});
+
+it('拒绝格式无效的幂等请求 ID，且不占用额度', async () => {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'invalid' },
+    body: JSON.stringify({ content: '测试意见内容' }),
+  });
+  expect(response.status).toBe(400);
+  expect(reserveRateLimit).not.toHaveBeenCalled();
   expect(submitFeedback).not.toHaveBeenCalled();
 });

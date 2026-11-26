@@ -15,7 +15,7 @@ beforeEach(() => vi.resetAllMocks());
 describe('submitFeedback', () => {
   it('保存反馈', async () => {
     await submitFeedback(feedback);
-    expect(createFeedback).toHaveBeenCalledWith(feedback);
+    expect(createFeedback).toHaveBeenCalledWith(feedback, undefined);
   });
 
   it('保存失败时只保留安全的 Prisma 错误码', async () => {

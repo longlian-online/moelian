@@ -1,3 +1,5 @@
+import type { Prisma } from '~~/generated/prisma/client';
+
 interface RateLimitRequest {
   scope: string;
   sourceKey: string;
@@ -5,15 +7,14 @@ interface RateLimitRequest {
   maxRequests: number;
 }
 
-export const reserveRateLimit = async ({
-  scope,
-  sourceKey,
-  windowSeconds,
-  maxRequests,
-}: RateLimitRequest): Promise<number | null> =>
-  useDB().$transaction(async (tx) => {
-    // PostgreSQL 锁住同一计数行再判断是否还有额度，即使条件不满足也持锁到事务结束。
-    const reserved = await tx.$queryRaw<Array<{ request_count: number }>>`
+export const reserveRateLimit = async (
+  request: RateLimitRequest,
+  tx?: Prisma.TransactionClient,
+): Promise<number | null> => {
+  if (!tx) return useDB().$transaction((transaction) => reserveRateLimit(request, transaction));
+  const { scope, sourceKey, windowSeconds, maxRequests } = request;
+  // PostgreSQL 锁住同一计数行再判断是否还有额度，即使条件不满足也持锁到事务结束。
+  const reserved = await tx.$queryRaw<Array<{ request_count: number }>>`
       INSERT INTO "RequestRateLimit" AS bucket (scope, source_key, request_count, expires_at)
       VALUES (${scope}, ${sourceKey}, 1, statement_timestamp() + make_interval(secs => ${windowSeconds}))
       ON CONFLICT (scope, source_key) DO UPDATE SET
@@ -24,15 +25,15 @@ export const reserveRateLimit = async ({
       WHERE bucket.expires_at <= statement_timestamp() OR bucket.request_count < ${maxRequests}
       RETURNING request_count
     `;
-    if (reserved.length > 0) return null;
+  if (reserved.length > 0) return null;
 
-    const [blocked] = await tx.$queryRaw<Array<{ seconds: number }>>`
+  const [blocked] = await tx.$queryRaw<Array<{ seconds: number }>>`
       SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM expires_at - clock_timestamp())))::int AS seconds
       FROM "RequestRateLimit"
       WHERE scope = ${scope} AND source_key = ${sourceKey}
     `;
-    return blocked?.seconds ?? 1;
-  });
+  return blocked?.seconds ?? 1;
+};
 
 export const cleanExpiredRateLimits = async () =>
   useDB().$executeRaw`DELETE FROM "RequestRateLimit" WHERE expires_at <= now()`;

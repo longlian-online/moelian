@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 
 import { FeedbackSubmitReq } from '#shared/dto/feedback';
@@ -13,6 +14,7 @@ const content = ref('');
 const contact = ref('');
 const attempted = ref(false);
 const submitting = ref(false);
+let pending: { id: string; content: string; contact?: string } | undefined;
 const validation = computed(() =>
   FeedbackSubmitReq.safeParse({ content: content.value, contact: contact.value }),
 );
@@ -30,8 +32,13 @@ const submit = async () => {
 
   submitting.value = true;
   try {
+    const { content: submittedContent, contact: submittedContact } = result.data;
+    if (!pending || pending.content !== submittedContent || pending.contact !== submittedContact) {
+      pending = { id: uuidv7(), content: submittedContent, contact: submittedContact };
+    }
     const response = await $fetch.raw('/api/web/feedback', {
       method: 'POST',
+      headers: { 'Idempotency-Key': pending.id },
       body: result.data,
       ignoreResponseError: true,
     });
@@ -47,6 +54,7 @@ const submit = async () => {
     }
     if (!response.ok || response._data?.code !== 0) throw new Error('意见反馈保存失败');
 
+    pending = undefined;
     attempted.value = false;
     content.value = '';
     contact.value = '';

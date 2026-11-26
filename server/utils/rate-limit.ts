@@ -5,6 +5,7 @@ import { setResponseStatus } from 'h3';
 
 import { reserveRateLimit } from '#server/repository/rate-limit';
 import { TOO_MANY_REQUESTS } from '#server/types/business_exception';
+import type { Prisma } from '~~/generated/prisma/client';
 
 const INTEGER_PATTERN = /^\d+$/;
 
@@ -61,29 +62,39 @@ export const defineRateLimitedHandler = <Input, Output>({
   validate,
   rateLimit,
   handle,
+  around,
 }: {
   validate: (event: H3Event) => Input | Promise<Input>;
   rateLimit: RateLimitRule;
-  handle: (input: Input, event: H3Event) => Output;
+  handle: (input: Input, event: H3Event, tx?: Prisma.TransactionClient) => Output | Promise<Output>;
+  around?: (
+    input: Input,
+    event: H3Event,
+    run: (tx?: Prisma.TransactionClient) => Promise<Output>,
+  ) => Output | Promise<Output>;
 }) =>
   defineWrappedResponseHandler(async (event) => {
     const input = await validate(event);
-    const config = useRuntimeConfig(event);
-    const overrides = rateLimit.getOverrides?.(config);
-    const retryAfter = await reserveRateLimit({
-      scope: rateLimit.scope,
-      sourceKey: rateLimitSource(
-        event.node.req.socket.remoteAddress,
-        getHeader(event, 'x-forwarded-for'),
-        config.rateLimit.trustedProxies,
-      ),
-      windowSeconds: positiveRateLimitValue(overrides?.windowSeconds, rateLimit.windowSeconds),
-      maxRequests: positiveRateLimitValue(overrides?.maxRequests, rateLimit.maxRequests),
-    });
-    if (retryAfter !== null) {
-      setResponseStatus(event, 429);
-      setHeader(event, 'Retry-After', retryAfter);
-      throw new TOO_MANY_REQUESTS();
-    }
-    return handle(input, event);
+    const run = async (tx?: Prisma.TransactionClient) => {
+      const config = useRuntimeConfig(event);
+      const overrides = rateLimit.getOverrides?.(config);
+      const request = {
+        scope: rateLimit.scope,
+        sourceKey: rateLimitSource(
+          event.node.req.socket.remoteAddress,
+          getHeader(event, 'x-forwarded-for'),
+          config.rateLimit.trustedProxies,
+        ),
+        windowSeconds: positiveRateLimitValue(overrides?.windowSeconds, rateLimit.windowSeconds),
+        maxRequests: positiveRateLimitValue(overrides?.maxRequests, rateLimit.maxRequests),
+      };
+      const retryAfter = await (tx ? reserveRateLimit(request, tx) : reserveRateLimit(request));
+      if (retryAfter !== null) {
+        setResponseStatus(event, 429);
+        setHeader(event, 'Retry-After', retryAfter);
+        throw new TOO_MANY_REQUESTS();
+      }
+      return handle(input, event, tx);
+    };
+    return around ? around(input, event, run) : run();
   });

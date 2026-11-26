@@ -238,6 +238,14 @@ model Feedback {
   @@index([created_at, id])
 }
 
+model IdempotentWrite {
+  scope       String
+  request_id  String @db.Uuid
+  fingerprint String
+
+  @@id([scope, request_id])
+}
+
 model RequestRateLimit {
   scope         String
   source_key    String
