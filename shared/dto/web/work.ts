@@ -22,6 +22,20 @@ export type WorkDetailParams = z.infer<typeof WorkDetailParams>;
 export const TagMatchMode = z.enum(['ANY', 'ALL']);
 export type TagMatchMode = z.infer<typeof TagMatchMode>;
 
+export const WorkSuggestReq = z.object({
+  key: z.string().trim().min(1).max(100),
+});
+export type WorkSuggestReq = z.infer<typeof WorkSuggestReq>;
+
+interface WorkSuggestion {
+  id: number;
+  title: string;
+  author: string;
+  coverUrl: string;
+  type: ContentType;
+}
+export type WorkSuggestRes = Array<WorkSuggestion>;
+
 export const WorkListReq = z.object({
   page: WebPage,
   type: z.enum(ContentType),

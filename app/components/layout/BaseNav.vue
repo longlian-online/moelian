@@ -24,12 +24,6 @@ const barHeight = computed(() => (compact.value ? 56 : 64));
 const currentLoading = computed(() =>
   route.path.startsWith('/novel') ? store.novelIsLoading : store.mangaIsLoading,
 );
-watch(
-  () => route.query.key,
-  (key) => {
-    currentInputKey.value = String(key ?? '');
-  },
-);
 
 // SSR 先按设备判断；挂载后响应窗口宽度，首轮水合结构保持一致。
 onMounted(() => {
@@ -42,25 +36,40 @@ onMounted(() => {
   onBeforeUnmount(() => media.removeEventListener('change', update));
 });
 
-const navigateToSearch = (keyword?: string) => {
+const navigateToSearch = (keyword?: string, replace = false) => {
   const path = route.path.startsWith('/novel')
     ? '/novel'
     : route.path.startsWith('/classify/')
       ? route.path
       : '/manga';
-  return router.push({
+  if (path === route.path && String(route.query.key ?? '') === (keyword ?? '')) {
+    return Promise.resolve();
+  }
+  const target = {
     path,
     query: { ...route.query, key: keyword },
-  });
+  };
+  return replace ? router.replace(target) : router.push(target);
 };
+const liveSearch = useLiveSearch((keyword) => navigateToSearch(keyword, true));
+watch([() => route.path, () => route.query.key], () => {
+  liveSearch.cancel();
+  currentInputKey.value = String(route.query.key ?? '');
+});
 const handleSearchSubmit = () => {
+  liveSearch.cancel();
   const keyword = currentInputKey.value.trim();
   if (keyword) trackSearchSubmit(keyword);
   return navigateToSearch(keyword || undefined);
 };
 const handleClearSearch = () => {
+  liveSearch.cancel();
   currentInputKey.value = '';
   void navigateToSearch();
+};
+const handleSearchSelect = () => {
+  liveSearch.cancel();
+  searchFocused.value = false;
 };
 </script>
 
@@ -100,35 +109,20 @@ const handleClearSearch = () => {
           role="search"
           aria-label="站内搜索"
           @submit.prevent="handleSearchSubmit"
-          @focusin="searchFocused = true"
-          @focusout="searchFocused = false"
         >
-          <v-text-field
+          <WorkSearchField
             v-model="currentInputKey"
             class="journal-search-field"
             :loading="currentLoading"
-            :prepend-inner-icon="compact ? undefined : 'mdi-magnify'"
-            label="漫画、小说"
-            variant="outlined"
-            density="compact"
-            hide-details
-            single-line
-            clearable
-            @click:clear="handleClearSearch"
-          >
-            <template #append-inner>
-              <v-btn
-                v-if="compact"
-                type="submit"
-                icon="mdi-magnify"
-                variant="text"
-                size="small"
-                aria-label="搜索"
-                @click.stop
-              />
-              <v-btn v-else type="submit" variant="text" size="small" @click.stop>搜索</v-btn>
-            </template>
-          </v-text-field>
+            @update:model-value="liveSearch.update"
+            @compositionstart="liveSearch.startComposition"
+            @compositionend="liveSearch.finishComposition(currentInputKey)"
+            @focusin="searchFocused = true"
+            @focusout="searchFocused = false"
+            @search="handleSearchSubmit"
+            @clear="handleClearSearch"
+            @select="handleSearchSelect"
+          />
         </form>
       </div>
     </div>
