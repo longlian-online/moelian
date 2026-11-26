@@ -16,5 +16,6 @@ const { smAndDown } = useVDisplay();
     <v-list-item link title="标签管理" prepend-icon="mdi-tag-multiple" to="/admin/tag" />
 
     <v-divider />
+    <v-list-item link title="意见反馈" prepend-icon="mdi-help-circle" to="/admin/feedback" />
   </v-navigation-drawer>
 </template>

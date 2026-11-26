@@ -64,6 +64,10 @@ export const ErrorMap = {
     code: 40012,
     message: '章节正在上传中',
   },
+  TOO_MANY_REQUESTS: {
+    code: 429,
+    message: '提交过于频繁，请稍后再试',
+  },
 } as const satisfies Record<string, BusinessErrorDefinition>;
 
 export type KeyOfErrorMap = keyof typeof ErrorMap;

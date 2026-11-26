@@ -228,3 +228,22 @@ enum UploadBatchStatus {
   Completed
   Expired
 }
+
+model Feedback {
+  id         Int      @id @default(autoincrement())
+  content    String
+  contact    String?
+  created_at DateTime @default(now())
+
+  @@index([created_at, id])
+}
+
+model RequestRateLimit {
+  scope         String
+  source_key    String
+  request_count Int
+  expires_at    DateTime @db.Timestamptz(3)
+
+  @@id([scope, source_key])
+  @@index([expires_at])
+}

@@ -1,5 +1,10 @@
 import { fileURLToPath } from 'node:url';
 
+import {
+  FEEDBACK_RATE_LIMIT_MAX_REQUESTS,
+  FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
+} from './shared/constants/feedback';
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2025-05-15',
@@ -78,6 +83,7 @@ export default defineNuxtConfig({
     },
     scheduledTasks: {
       '0 0 1 * * ?': ['resource_clean'],
+      '0 * * * *': ['rate_limit_clean'],
     },
   },
   build: {
@@ -86,6 +92,13 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     privateRoute: ['/api/admin'],
+    rateLimit: { trustedProxies: '' },
+    feedback: {
+      rateLimit: {
+        windowSeconds: FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
+        maxRequests: FEEDBACK_RATE_LIMIT_MAX_REQUESTS,
+      },
+    },
     public: {
       appName: 'moelian',
       umamiWebsiteId: '',

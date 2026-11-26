@@ -1,0 +1,38 @@
+interface RateLimitRequest {
+  scope: string;
+  sourceKey: string;
+  windowSeconds: number;
+  maxRequests: number;
+}
+
+export const reserveRateLimit = async ({
+  scope,
+  sourceKey,
+  windowSeconds,
+  maxRequests,
+}: RateLimitRequest): Promise<number | null> =>
+  useDB().$transaction(async (tx) => {
+    // 条件冲突更新锁住同一个计数行，失败时也持锁到读取重试时间为止。
+    const reserved = await tx.$queryRaw<Array<{ request_count: number }>>`
+      INSERT INTO "RequestRateLimit" AS bucket (scope, source_key, request_count, expires_at)
+      VALUES (${scope}, ${sourceKey}, 1, statement_timestamp() + make_interval(secs => ${windowSeconds}))
+      ON CONFLICT (scope, source_key) DO UPDATE SET
+        request_count = CASE WHEN bucket.expires_at <= statement_timestamp()
+          THEN 1 ELSE bucket.request_count + 1 END,
+        expires_at = CASE WHEN bucket.expires_at <= statement_timestamp()
+          THEN EXCLUDED.expires_at ELSE bucket.expires_at END
+      WHERE bucket.expires_at <= statement_timestamp() OR bucket.request_count < ${maxRequests}
+      RETURNING request_count
+    `;
+    if (reserved.length > 0) return null;
+
+    const [blocked] = await tx.$queryRaw<Array<{ seconds: number }>>`
+      SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM expires_at - clock_timestamp())))::int AS seconds
+      FROM "RequestRateLimit"
+      WHERE scope = ${scope} AND source_key = ${sourceKey}
+    `;
+    return blocked?.seconds ?? 1;
+  });
+
+export const cleanExpiredRateLimits = async () =>
+  useDB().$executeRaw`DELETE FROM "RequestRateLimit" WHERE expires_at <= now()`;
