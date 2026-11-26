@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFeedback, listFeedback } from '#server/repository/feedback';
 import { reserveRateLimit } from '#server/repository/rate-limit';
 import { getFeedbackList, submitFeedback } from '#server/service/feedback';
+import { Prisma } from '~~/generated/prisma/client';
 
 vi.mock('#server/repository/feedback', () => ({
   createFeedback: vi.fn<typeof createFeedback>(),
@@ -31,10 +32,19 @@ describe('submitFeedback', () => {
     expect(createFeedback).not.toHaveBeenCalled();
   });
 
-  it('保存失败时仍消耗本次额度，且异常不包含读者内容', async () => {
+  it('保存失败时仍消耗本次额度，并只保留安全的 Prisma 错误码', async () => {
     vi.mocked(reserveRateLimit).mockResolvedValue(null);
-    vi.mocked(createFeedback).mockRejectedValue(new Error(feedback.content));
-    await expect(submitFeedback(feedback, limit)).rejects.toThrow('意见反馈保存失败');
+    const error = new Prisma.PrismaClientKnownRequestError(
+      `${feedback.content} ${feedback.contact}`,
+      {
+        code: 'P2024',
+        clientVersion: 'test',
+      },
+    );
+    vi.mocked(createFeedback).mockRejectedValue(error);
+    const result = submitFeedback(feedback, limit);
+    await expect(result).rejects.toHaveProperty('message', '意见反馈保存失败 (P2024)');
+    await expect(result).rejects.not.toHaveProperty('cause');
     expect(reserveRateLimit).toHaveBeenCalledTimes(1);
   });
 });

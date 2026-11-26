@@ -9,6 +9,9 @@ import { PrismaClient } from '~~/generated/prisma/client';
 const url = process.env.FEEDBACK_TEST_DATABASE_URL;
 const safe =
   url && /^postgresql:\/\/[^@]*@127\.0\.0\.1:\d+\/moelian_feedback_test(?:\?|$)/.test(url);
+if (url !== undefined && !safe) {
+  throw new Error('FEEDBACK_TEST_DATABASE_URL 必须指向本机 moelian_feedback_test 测试库');
+}
 
 const connect = () =>
   new PrismaClient({

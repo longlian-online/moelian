@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
+import { gzipSync } from 'node:zlib';
 
 import {
   createApp,
@@ -77,8 +78,31 @@ it('拒绝文件表单且不占用提交额度', async () => {
   body.set('file', new Blob(['test']), 'note.txt');
   const response = await fetch(url, { method: 'POST', body });
   expect(response.status).toBe(415);
-  expect(await response.json()).toMatchObject({ code: 415 });
+  expect(await response.json()).toMatchObject({ code: 40015 });
   expect(submitFeedback).not.toHaveBeenCalled();
+});
+
+it('拒绝压缩 JSON 且不占用提交额度', async () => {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' },
+    body: new Uint8Array(gzipSync(JSON.stringify({ content: '测试意见内容' }))),
+  });
+  expect(response.status).toBe(415);
+  expect(await response.json()).toMatchObject({ code: 40015 });
+  expect(submitFeedback).not.toHaveBeenCalled();
+});
+
+it('超出提交额度时返回业务码和剩余等待时间', async () => {
+  vi.mocked(submitFeedback).mockResolvedValue({ retryAfter: 30 });
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content: '测试意见内容' }),
+  });
+  expect(response.status).toBe(429);
+  expect(response.headers.get('Retry-After')).toBe('30');
+  expect(await response.json()).toMatchObject({ code: 40013, message: '提交过于频繁，请稍后再试' });
 });
 
 it.each([
@@ -92,6 +116,7 @@ it.each([
     body: JSON.stringify(body),
   });
   expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ code: 40002 });
   expect(submitFeedback).not.toHaveBeenCalled();
 });
 
@@ -102,7 +127,7 @@ it('拒绝过大的 Content-Length，无需读完整个请求', async () => {
     body: JSON.stringify({ content: '字'.repeat(6000) }),
   });
   expect(response.status).toBe(413);
-  expect(await response.json()).toMatchObject({ code: 413 });
+  expect(await response.json()).toMatchObject({ code: 40014 });
   expect(submitFeedback).not.toHaveBeenCalled();
 });
 
@@ -137,4 +162,13 @@ it('Web Request 适配层也会校验和读取正常请求', async () => {
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ code: 0 });
   expect(submitFeedback).toHaveBeenCalledOnce();
+});
+
+it('缺少请求体的 Web Request 返回参数错误', async () => {
+  const response = await toWebHandler(app)(
+    new Request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' } }),
+  );
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ code: 40002 });
+  expect(submitFeedback).not.toHaveBeenCalled();
 });

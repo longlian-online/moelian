@@ -42,6 +42,7 @@ watch(
       'site-page-layout': route.meta.readerTheme !== 'manga' && route.meta.readerTheme !== 'novel',
       'bookshelf-layout': ['manga', 'novel'].includes(String(route.name)),
       'classify-layout': route.path.startsWith('/classify'),
+      'contact-layout': route.name === 'contact',
       'mobile-novel-reader-layout': isMobile && route.meta.readerTheme === 'novel',
       'manga-reader-layout': route.meta.readerTheme === 'manga',
     }"
@@ -95,7 +96,8 @@ watch(
   background: #121212;
 }
 
-.classify-layout .v-main {
+.classify-layout .v-main,
+.contact-layout .v-main {
   padding-bottom: 0;
   background: #fdfaf8;
 }
