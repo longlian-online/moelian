@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { positiveRateLimitValue, rateLimitSource } from '#server/utils/rate-limit';
+import { positiveRateLimitValue } from '#server/service/rate-limit';
+import { rateLimitSource } from '#server/utils/rate-limit';
 
 describe('rateLimitSource', () => {
   it('只信任配置中的代理，从右向左找到真实客户端', () => {

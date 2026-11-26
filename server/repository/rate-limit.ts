@@ -1,3 +1,4 @@
+import type { RateLimitSettings } from '#shared/dto/rate-limit';
 import type { Prisma } from '~~/generated/prisma/client';
 
 interface RateLimitRequest {
@@ -37,3 +38,39 @@ export const reserveRateLimit = async (
 
 export const cleanExpiredRateLimits = async () =>
   useDB().$executeRaw`DELETE FROM "RequestRateLimit" WHERE expires_at <= now()`;
+
+const overrideFields = { window_seconds: true, max_requests: true } as const;
+
+const toSettings = (row: { window_seconds: number; max_requests: number }): RateLimitSettings => ({
+  windowSeconds: row.window_seconds,
+  maxRequests: row.max_requests,
+});
+
+export const findRateLimitOverride = async (scope: string, tx?: Prisma.TransactionClient) => {
+  const row = await (tx ?? useDB()).rateLimitOverride.findUnique({
+    where: { scope },
+    select: overrideFields,
+  });
+  return row ? toSettings(row) : null;
+};
+
+export const listRateLimitOverrides = async () => {
+  const rows = await useDB().rateLimitOverride.findMany({
+    select: { scope: true, ...overrideFields },
+  });
+  return rows.map((row): [string, RateLimitSettings] => [row.scope, toSettings(row)]);
+};
+
+export const saveRateLimitOverride = async (scope: string, settings: RateLimitSettings | null) => {
+  const db = useDB();
+  if (!settings) {
+    await db.rateLimitOverride.deleteMany({ where: { scope } });
+    return;
+  }
+  const fields = { window_seconds: settings.windowSeconds, max_requests: settings.maxRequests };
+  await db.rateLimitOverride.upsert({
+    where: { scope },
+    create: { scope, ...fields },
+    update: fields,
+  });
+};

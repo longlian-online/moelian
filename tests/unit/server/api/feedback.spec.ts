@@ -13,7 +13,7 @@ import {
 } from 'h3';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
-import { reserveRateLimit } from '#server/repository/rate-limit';
+import { findRateLimitOverride, reserveRateLimit } from '#server/repository/rate-limit';
 import { submitFeedback } from '#server/service/feedback';
 import { readBoundedJson } from '#server/utils/bounded-json';
 import { defineWrappedResponseHandler } from '#server/utils/handler';
@@ -21,6 +21,8 @@ import { defineRateLimitedHandler } from '#server/utils/rate-limit';
 
 vi.mock('#server/service/feedback', () => ({ submitFeedback: vi.fn<typeof submitFeedback>() }));
 vi.mock('#server/repository/rate-limit', () => ({
+  findRateLimitOverride:
+    vi.fn<() => Promise<{ windowSeconds: number; maxRequests: number } | null>>(),
   reserveRateLimit: vi.fn<typeof reserveRateLimit>(),
 }));
 vi.mock('#server/lib/winston', () => ({ default: { error: vi.fn<(message: string) => void>() } }));
@@ -59,6 +61,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  vi.mocked(findRateLimitOverride).mockReset().mockResolvedValue(null);
   vi.mocked(reserveRateLimit).mockReset().mockResolvedValue(null);
   vi.mocked(submitFeedback).mockReset();
 });
@@ -198,4 +201,21 @@ it('拒绝格式无效的幂等请求 ID，且不占用额度', async () => {
   expect(response.status).toBe(400);
   expect(reserveRateLimit).not.toHaveBeenCalled();
   expect(submitFeedback).not.toHaveBeenCalled();
+});
+
+it('后台规则覆盖反馈限流的部署默认值', async () => {
+  vi.mocked(findRateLimitOverride).mockResolvedValue({ windowSeconds: 120, maxRequests: 7 });
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content: '测试意见内容' }),
+  });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ code: 0 });
+  expect(reserveRateLimit).toHaveBeenCalledWith({
+    scope: 'feedback',
+    sourceKey: '127.0.0.1',
+    windowSeconds: 120,
+    maxRequests: 7,
+  });
 });

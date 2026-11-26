@@ -75,7 +75,7 @@ const headers = [
 }
 .feedback-table :deep(td) {
   padding-block: 12px;
-  vertical-align: top;
+  vertical-align: middle;
   overflow-wrap: anywhere;
 }
 .feedback-text {

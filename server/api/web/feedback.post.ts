@@ -3,10 +3,6 @@ import { setResponseStatus } from 'h3';
 import { submitFeedback } from '#server/service/feedback';
 import { BusinessException } from '#server/types/business_exception';
 import { runIdempotentWrite } from '#server/utils/idempotent-write';
-import {
-  FEEDBACK_RATE_LIMIT_MAX_REQUESTS,
-  FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
-} from '#shared/constants/feedback';
 import { FeedbackSubmitReq } from '#shared/dto/feedback';
 import { ErrorMap } from '#shared/errors';
 
@@ -27,12 +23,7 @@ export default defineRateLimitedHandler<FeedbackSubmitReq, null>({
     }
     return result.data;
   },
-  rateLimit: {
-    scope,
-    windowSeconds: FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
-    maxRequests: FEEDBACK_RATE_LIMIT_MAX_REQUESTS,
-    getOverrides: (config) => config.feedback.rateLimit,
-  },
+  rateLimit: scope,
   around: (feedback, event, run) =>
     runIdempotentWrite(event, scope, [feedback.content, feedback.contact ?? null], run),
   async handle(feedback, _event, tx) {

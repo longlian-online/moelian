@@ -255,3 +255,9 @@ model RequestRateLimit {
   @@id([scope, source_key])
   @@index([expires_at])
 }
+
+model RateLimitOverride {
+  scope          String @id
+  window_seconds Int
+  max_requests   Int
+}

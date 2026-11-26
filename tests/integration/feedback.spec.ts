@@ -5,7 +5,13 @@ import { createApp, defineEventHandler, getHeader, toWebHandler } from 'h3';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createFeedback, listFeedback } from '#server/repository/feedback';
-import { cleanExpiredRateLimits, reserveRateLimit } from '#server/repository/rate-limit';
+import {
+  cleanExpiredRateLimits,
+  findRateLimitOverride,
+  listRateLimitOverrides,
+  reserveRateLimit,
+  saveRateLimitOverride,
+} from '#server/repository/rate-limit';
 import { BusinessException } from '#server/types/business_exception';
 import { pagination } from '#server/utils/db';
 import { runIdempotentWrite } from '#server/utils/idempotent-write';
@@ -37,6 +43,7 @@ describe.skipIf(!safe)('意见反馈 PostgreSQL 集成', () => {
     vi.stubGlobal('getHeader', getHeader);
     await Promise.all([db.$connect(), otherDb.$connect()]);
     await db.feedback.deleteMany();
+    await db.rateLimitOverride.deleteMany();
     await db.idempotentWrite.deleteMany();
     await db.requestRateLimit.deleteMany();
   });
@@ -44,6 +51,19 @@ describe.skipIf(!safe)('意见反馈 PostgreSQL 集成', () => {
   afterAll(async () => {
     await Promise.all([db.$disconnect(), otherDb.$disconnect()]);
     vi.unstubAllGlobals();
+  });
+
+  it('保存、更新和恢复接口规则，独立连接能立即读到变更', async () => {
+    const scope = 'feedback';
+    await expect(findRateLimitOverride(scope)).resolves.toBeNull();
+    await saveRateLimitOverride(scope, { windowSeconds: 60, maxRequests: 2 });
+    await saveRateLimitOverride(scope, { windowSeconds: 90, maxRequests: 4 });
+    await expect(listRateLimitOverrides()).resolves.toContainEqual([
+      scope,
+      { windowSeconds: 90, maxRequests: 4 },
+    ]);
+    await saveRateLimitOverride(scope, null);
+    await expect(findRateLimitOverride(scope)).resolves.toBeNull();
   });
 
   it('并发下共享额度，不同来源和业务分别计数，到期后恢复且可清理', async () => {

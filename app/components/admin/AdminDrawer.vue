@@ -17,5 +17,6 @@ const { smAndDown } = useVDisplay();
 
     <v-divider />
     <v-list-item link title="意见反馈" prepend-icon="mdi-help-circle" to="/admin/feedback" />
+    <v-list-item link title="接口限流" prepend-icon="mdi-speedometer" to="/admin/rate-limits" />
   </v-navigation-drawer>
 </template>

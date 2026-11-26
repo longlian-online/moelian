@@ -4,10 +4,10 @@ import type { H3Event } from 'h3';
 import { setResponseStatus } from 'h3';
 
 import { reserveRateLimit } from '#server/repository/rate-limit';
+import { getRateLimitSettings } from '#server/service/rate-limit';
+import type { RateLimitScope } from '#server/service/rate-limit';
 import { TOO_MANY_REQUESTS } from '#server/types/business_exception';
 import type { Prisma } from '~~/generated/prisma/client';
-
-const INTEGER_PATTERN = /^\d+$/;
 
 const normalizeIp = (value: string | undefined) => {
   const address = value?.trim();
@@ -40,24 +40,6 @@ export const rateLimitSource = (
   return 'unknown';
 };
 
-export const positiveRateLimitValue = (value: unknown, fallback: number) => {
-  const number =
-    typeof value === 'number' || (typeof value === 'string' && INTEGER_PATTERN.test(value.trim()))
-      ? Number(value)
-      : NaN;
-  return Number.isInteger(number) && number > 0 && number <= 2_147_483_647 ? number : fallback;
-};
-
-interface RateLimitRule {
-  scope: string;
-  windowSeconds: number;
-  maxRequests: number;
-  getOverrides?: (config: ReturnType<typeof useRuntimeConfig>) => {
-    windowSeconds?: unknown;
-    maxRequests?: unknown;
-  };
-}
-
 export const defineRateLimitedHandler = <Input, Output>({
   validate,
   rateLimit,
@@ -65,7 +47,7 @@ export const defineRateLimitedHandler = <Input, Output>({
   around,
 }: {
   validate: (event: H3Event) => Input | Promise<Input>;
-  rateLimit: RateLimitRule;
+  rateLimit: RateLimitScope;
   handle: (input: Input, event: H3Event, tx?: Prisma.TransactionClient) => Output | Promise<Output>;
   around?: (
     input: Input,
@@ -77,16 +59,15 @@ export const defineRateLimitedHandler = <Input, Output>({
     const input = await validate(event);
     const run = async (tx?: Prisma.TransactionClient) => {
       const config = useRuntimeConfig(event);
-      const overrides = rateLimit.getOverrides?.(config);
+      const settings = await getRateLimitSettings(rateLimit, config, tx);
       const request = {
-        scope: rateLimit.scope,
+        scope: rateLimit,
         sourceKey: rateLimitSource(
           event.node.req.socket.remoteAddress,
           getHeader(event, 'x-forwarded-for'),
           config.rateLimit.trustedProxies,
         ),
-        windowSeconds: positiveRateLimitValue(overrides?.windowSeconds, rateLimit.windowSeconds),
-        maxRequests: positiveRateLimitValue(overrides?.maxRequests, rateLimit.maxRequests),
+        ...settings,
       };
       const retryAfter = await (tx ? reserveRateLimit(request, tx) : reserveRateLimit(request));
       if (retryAfter !== null) {
