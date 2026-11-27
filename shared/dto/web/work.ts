@@ -95,6 +95,7 @@ export interface WorkContentRes {
     id: number;
     title: string;
     author: string;
+    serialStatus: SerialStatus;
   };
   manga?: {
     urls: Array<string>;

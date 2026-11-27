@@ -77,7 +77,9 @@ const handleReadingTap = (event: MouseEvent) => {
   const target = event.target instanceof Element ? event.target : null;
   if (
     !target ||
-    target.closest('button, a, input, .v-select, .v-overlay, .novel-selection-share__menu')
+    target.closest(
+      'button, a, input, .v-select, .v-overlay, .novel-selection-share__menu, .reader-classification-prompt',
+    )
   )
     return;
   const paragraph = target.closest('.my-content');
@@ -106,7 +108,7 @@ onBeforeUnmount(() => {
   readerElement.value?.removeEventListener('pointerdown', recordPointer);
   readerElement.value?.removeEventListener('click', handleReadingTap);
 });
-/** 此组件不对外暴露 slot */
+defineSlots<{ afterContent?(): unknown }>();
 </script>
 
 <template>
@@ -160,6 +162,7 @@ onBeforeUnmount(() => {
           @retry="$emit('retry')"
           @share="$emit('shareSelection', $event)"
         />
+        <slot name="afterContent" />
         <MobileNovelChapterNav
           :class="{ 'mobile-reader-inline-nav--hidden': bottomControlsVisible }"
           v-bind="chapterNavigationProps"
