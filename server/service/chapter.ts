@@ -103,6 +103,7 @@ export const getContentByID = async (id: Chapter['id'], baseURL: string) => {
       id: chapter.Work.id,
       title: chapter.Work.title,
       author: chapter.Work.author,
+      serialStatus: chapter.Work.serial_status,
     },
     chapters: [],
   };
