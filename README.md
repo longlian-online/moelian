@@ -86,6 +86,8 @@ pnpm dev
 
 上传批次数据库集成测试只在显式配置独立本机测试库 `UPLOAD_TEST_DATABASE_URL` 时执行，未配置时跳过。`compose.yaml` 首次初始化数据卷时会自动附建空的 `moelian_upload_test` 隔离库（与 `.env.example` 注释示例一致）；首次运行集成测试前需先对测试库执行 `DATABASE_URL="$UPLOAD_TEST_DATABASE_URL" pnpm exec prisma migrate deploy`。该测试会清空测试库数据，请先阅读 `tests/integration/upload-batches.spec.ts` 中的限制，切勿指向开发库。
 
+反馈的 PostgreSQL 集成测试在 PR 检查中运行。本地可使用独立的 `moelian_feedback_test` 库，运行方法见[意见反馈文档](docs/engineering/feedback.md)。
+
 ## 部署
 
 项目的 EdgeOne 测试服和 1Panel 生产发布流程见 [开发说明](docs/开发说明.md#分支与环境)。

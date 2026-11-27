@@ -21,6 +21,7 @@ catalogs:
     vue-router: ^5.5.1
     pinia: ^4.1.0
     '@pinia/nuxt': ^1.0.3
+    nuxt-api-shield: ^2.0.0
     nuxt-auth-utils: ^0.6.2
 
   ui:

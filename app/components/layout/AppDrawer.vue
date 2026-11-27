@@ -20,13 +20,13 @@ const drawer = inject('drawer-state', ref(false));
         <v-icon start icon="mdi-tag" />
         分类
       </v-tab>
-      <!-- <v-tab value="classify" to="/timeline">
-				<v-icon start icon="mdi-alarm"></v-icon>
-				时间表
-			</v-tab> -->
-      <v-tab value="classify" to="/setting">
+      <v-tab value="setting" to="/setting">
         <v-icon start icon="mdi-cog" />
         设置
+      </v-tab>
+      <v-tab value="contact" to="/contact">
+        <v-icon start icon="mdi-help-circle" />
+        反馈
       </v-tab>
     </v-tabs>
   </v-navigation-drawer>

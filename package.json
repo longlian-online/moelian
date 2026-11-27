@@ -52,6 +52,7 @@
     "echarts": "catalog:ui",
     "mammoth": "catalog:utils",
     "nuxt": "catalog:framework",
+    "nuxt-api-shield": "catalog:framework",
     "nuxt-auth-utils": "catalog:framework",
     "pinia": "catalog:framework",
     "qrcode": "catalog:utils",

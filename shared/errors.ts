@@ -64,6 +64,14 @@ export const ErrorMap = {
     code: 40012,
     message: '章节正在上传中',
   },
+  PAYLOAD_TOO_LARGE: {
+    code: 40014,
+    message: '请求内容过大',
+  },
+  UNSUPPORTED_MEDIA_TYPE: {
+    code: 40015,
+    message: '仅接受 JSON 文本，不支持上传文件或压缩请求',
+  },
 } as const satisfies Record<string, BusinessErrorDefinition>;
 
 export type KeyOfErrorMap = keyof typeof ErrorMap;

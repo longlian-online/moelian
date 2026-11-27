@@ -5,3 +5,11 @@ WHERE NOT EXISTS (
   FROM pg_database
   WHERE datname = 'moelian_upload_test'
 )\gexec
+
+-- 反馈与限流集成测试使用与开发库隔离的数据库。
+SELECT 'CREATE DATABASE moelian_feedback_test'
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM pg_database
+  WHERE datname = 'moelian_feedback_test'
+)\gexec
