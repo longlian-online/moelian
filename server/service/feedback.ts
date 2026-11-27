@@ -5,12 +5,9 @@ import { Prisma } from '~~/generated/prisma/client';
 
 const PRISMA_ERROR_CODE = /^P\d{4}$/;
 
-export const submitFeedback = async (
-  feedback: FeedbackSubmitReq,
-  tx?: Prisma.TransactionClient,
-) => {
+export const submitFeedback = async (feedback: FeedbackSubmitReq) => {
   try {
-    await createFeedback(feedback, tx);
+    await createFeedback(feedback);
   } catch (error) {
     // 原始异常可能包含写入参数，只保留 Prisma 错误码用于排查。
     const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined;

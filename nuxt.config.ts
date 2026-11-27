@@ -1,10 +1,5 @@
 import { fileURLToPath } from 'node:url';
 
-import {
-  FEEDBACK_RATE_LIMIT_MAX_REQUESTS,
-  FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
-} from './shared/constants/feedback';
-
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2025-05-15',
@@ -44,6 +39,7 @@ export default defineNuxtConfig({
     },
   },
   modules: [
+    'nuxt-api-shield',
     'nuxt-auth-utils',
     '@pinia/nuxt',
     [
@@ -70,7 +66,27 @@ export default defineNuxtConfig({
     ],
     process.env.VITEST || process.env.NODE_ENV === 'test' ? '@nuxt/test-utils/module' : null,
   ],
+  nuxtApiShield: {
+    limit: {
+      max: 3,
+      duration: 600,
+      ban: 600,
+    },
+    routes: ['/api/web/feedback'],
+    retryAfterHeader: true,
+    delayOnBan: true,
+    ipTTL: 86400,
+    security: {
+      trustXForwardedFor: false,
+      trustedProxyHops: 1,
+    },
+  },
   nitro: {
+    storage: {
+      shield: {
+        driver: 'memory',
+      },
+    },
     externals: {
       // observability/ 位于 serverDir（server/）之外；nitro-dev 开启 externals.trace: false 时，
       // node-externals 会将 .mjs 标记为外部模块并被 node-resolve 退化为相对路径 external，
@@ -83,7 +99,8 @@ export default defineNuxtConfig({
     },
     scheduledTasks: {
       '0 0 1 * * ?': ['resource_clean'],
-      '0 * * * *': ['rate_limit_clean'],
+      '*/15 * * * *': ['shield:cleanBans'],
+      '0 0 * * *': ['shield:cleanIpData'],
     },
   },
   build: {
@@ -92,13 +109,6 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     privateRoute: ['/api/admin'],
-    rateLimit: { trustedProxies: '' },
-    feedback: {
-      rateLimit: {
-        windowSeconds: FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
-        maxRequests: FEEDBACK_RATE_LIMIT_MAX_REQUESTS,
-      },
-    },
     public: {
       appName: 'moelian',
       umamiWebsiteId: '',

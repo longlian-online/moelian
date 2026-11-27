@@ -64,10 +64,6 @@ export const ErrorMap = {
     code: 40012,
     message: '章节正在上传中',
   },
-  TOO_MANY_REQUESTS: {
-    code: 40013,
-    message: '提交过于频繁，请稍后再试',
-  },
   PAYLOAD_TOO_LARGE: {
     code: 40014,
     message: '请求内容过大',
@@ -75,10 +71,6 @@ export const ErrorMap = {
   UNSUPPORTED_MEDIA_TYPE: {
     code: 40015,
     message: '仅接受 JSON 文本，不支持上传文件或压缩请求',
-  },
-  REQUEST_ID_CONFLICT: {
-    code: 40016,
-    message: '同一个请求 ID 不能用于不同的提交内容',
   },
 } as const satisfies Record<string, BusinessErrorDefinition>;
 
