@@ -7,29 +7,48 @@ const props = defineProps<{
   title?: string;
   author?: string;
   group?: string | null;
+  closable?: boolean;
 }>();
+
+const emit = defineEmits<{ close: [] }>();
 
 const { $tip } = useNuxtApp();
 const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
+const posterFile = ref<File | null>(null);
 const isGenerating = ref(false);
+const isSharing = ref(false);
 const canSystemShare = ref(false);
 onMounted(() => {
-  canSystemShare.value = typeof navigator.share === 'function';
+  canSystemShare.value = canSharePosterImage();
 });
 const fallbackText = (value: string | null | undefined, fallback: string) =>
   value !== undefined && value !== null && value !== '' ? value : fallback;
 const systemShare = async () => {
-  if (!canSystemShare.value) return;
+  if (!canSystemShare.value || isGenerating.value || isSharing.value) return;
+  const canvas = posterCanvas.value;
+  const file =
+    posterFile.value ??
+    (canvas
+      ? await createPosterImageFile(canvas, fallbackText(props.title, '作品分享'), '分享海报')
+      : null);
+  if (!file) {
+    $tip('海报图片暂未就绪，请稍后重试', { color: 'error', icon: 'mdi-alert-circle' });
+    return;
+  }
+  isSharing.value = true;
   try {
-    await navigator.share({
-      title: fallbackText(props.title, '作品分享'),
-      text: '想推荐给喜欢百合的你',
-      url: props.shareUrl,
-    });
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') return;
-    $tip('系统分享失败，可以复制分享链接', { color: 'error' });
+    const result = await sharePosterImageFile(file);
+    if (result === 'unsupported') {
+      $tip('当前浏览器不支持分享图片，请点击上方按钮下载海报', {
+        color: 'warning',
+        icon: 'mdi-alert-circle',
+      });
+    }
+  } catch {
+    $tip('系统分享失败，可点击上方按钮下载海报', { color: 'error', icon: 'mdi-alert-circle' });
+  } finally {
+    isSharing.value = false;
   }
 };
 const COVER_X = 218;
@@ -152,6 +171,7 @@ const generateCard = async () => {
   const canvas = posterCanvas.value;
   if (!canvas || !props.shareUrl || isGenerating.value) return;
   isGenerating.value = true;
+  posterFile.value = null;
   try {
     canvas.width = POSTER_WIDTH;
     canvas.height = POSTER_HEIGHT;
@@ -309,6 +329,12 @@ const generateCard = async () => {
     ctx.fillText('想推荐给喜欢百合的你', QR_LEFT + QR_SIZE / 2, DETAILS_TOP + QR_SIZE + 10);
 
     posterImage.value = canvas.toDataURL('image/png');
+    // 预生成 File 对象，点击「系统分享」时可直接同步触发 navigator.share，避免移动端手势激活过期。
+    posterFile.value = await createPosterImageFile(
+      canvas,
+      fallbackText(props.title, '作品分享'),
+      '分享海报',
+    );
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : '分享海报生成失败';
     $tip(message, { color: 'error', icon: 'mdi-alert-circle' });
@@ -344,6 +370,45 @@ defineExpose({ generateCard, downloadPoster });
 
 <template>
   <div class="share-poster-wrapper">
+    <div class="share-poster-header">
+      <h3 class="share-poster-title">生成分享海报</h3>
+      <div class="share-header-actions">
+        <v-btn
+          class="share-icon-btn"
+          icon="mdi-download"
+          color="#7d5a54"
+          size="38"
+          variant="tonal"
+          title="下载海报"
+          aria-label="下载海报"
+          :disabled="!posterImage || isGenerating"
+          :loading="isGenerating"
+          @click="downloadPoster"
+        />
+        <v-btn
+          class="share-icon-btn"
+          icon="mdi-link-variant"
+          color="#7d5a54"
+          size="38"
+          variant="tonal"
+          title="复制分享链接"
+          aria-label="分享链接"
+          @click="copyShareLink"
+        />
+        <span v-if="closable" class="share-header-divider" aria-hidden="true" />
+        <v-btn
+          v-if="closable"
+          class="share-icon-btn share-close-btn"
+          icon="mdi-close"
+          color="#5a463d"
+          size="38"
+          title="关闭分享海报"
+          aria-label="关闭分享海报"
+          variant="tonal"
+          @click="emit('close')"
+        />
+      </div>
+    </div>
     <div class="share-poster-preview">
       <v-skeleton-loader v-if="isGenerating" type="image" class="poster-skeleton" />
       <img
@@ -354,39 +419,20 @@ defineExpose({ generateCard, downloadPoster });
       />
     </div>
     <canvas ref="posterCanvas" class="share-poster-canvas" />
-    <div class="share-actions">
+    <div v-if="canSystemShare" class="share-actions">
       <v-btn
         class="share-action-btn share-action-system"
         color="#a77770"
         prepend-icon="mdi-share-variant-outline"
         size="large"
         variant="flat"
-        :disabled="!canSystemShare"
-        :title="canSystemShare ? '打开系统分享' : '当前浏览器不支持系统分享，请使用分享链接'"
+        block
+        :disabled="!posterImage || isGenerating || isSharing"
+        :loading="isSharing"
+        title="系统分享海报图片"
         @click="systemShare"
-        >系统分享</v-btn
       >
-      <v-btn
-        class="share-action-btn"
-        color="#a77770"
-        prepend-icon="mdi-download"
-        variant="outlined"
-        size="large"
-        :disabled="!posterImage || isGenerating"
-        :loading="isGenerating"
-        @click="downloadPoster"
-      >
-        下载海报
-      </v-btn>
-      <v-btn
-        class="share-action-btn"
-        color="#a77770"
-        prepend-icon="mdi-link-variant"
-        size="large"
-        variant="outlined"
-        @click="copyShareLink"
-      >
-        分享链接
+        系统分享
       </v-btn>
     </div>
   </div>
@@ -396,10 +442,39 @@ defineExpose({ generateCard, downloadPoster });
 .share-poster-wrapper {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   min-height: 0;
-  max-height: calc(100dvh - 150px);
+  max-height: calc(100dvh - 72px);
   overflow: hidden;
+}
+.share-poster-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.share-poster-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: #5a463d;
+  margin: 0;
+  white-space: nowrap;
+}
+.share-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.share-header-divider {
+  width: 1px;
+  height: 18px;
+  background: rgba(90, 70, 61, 0.16);
+  margin-inline: 2px;
+}
+.share-icon-btn {
+  border-radius: 50% !important;
 }
 .share-poster-preview {
   display: flex;
@@ -410,11 +485,12 @@ defineExpose({ generateCard, downloadPoster });
 }
 .poster-skeleton {
   min-height: 420px;
+  border-radius: 14px;
 }
 .poster-skeleton,
 .share-poster-image {
   width: 100%;
-  max-height: min(66vh, 660px);
+  max-height: min(68vh, 660px);
 }
 .share-poster-image {
   display: block;
@@ -422,22 +498,25 @@ defineExpose({ generateCard, downloadPoster });
   max-width: 100%;
   min-height: 0;
   object-fit: contain;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(90, 70, 61, 0.1);
 }
 .share-poster-canvas {
   display: none;
 }
-.share-action-system {
-  grid-column: 1 / -1;
-}
 .share-actions {
   flex-shrink: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
 }
 .share-action-btn {
-  border-radius: 12px !important;
   font-weight: 800 !important;
-  letter-spacing: 0.06em !important;
+  letter-spacing: 0.08em !important;
+}
+.share-action-system {
+  height: 46px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #b9857d, #9b6a63) !important;
+  color: #fffaf4 !important;
+  box-shadow: 0 8px 18px rgba(155, 106, 99, 0.24) !important;
 }
 </style>
