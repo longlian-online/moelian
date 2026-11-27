@@ -14,8 +14,11 @@ const emit = defineEmits<{ close: [] }>();
 const { $tip } = useNuxtApp();
 const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
+const posterFile = ref<File | null>(null);
 const isGenerating = ref(false);
 const canSystemShare = ref(false);
+
+const LINE_START_FORBIDDEN_RE = /^[」』”’）)】》，。！？、；：…]/;
 
 const getWrappedLines = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number) => {
   const lines: Array<string> = [];
@@ -23,7 +26,11 @@ const getWrappedLines = (ctx: CanvasRenderingContext2D, text: string, maxWidth: 
     let line = '';
     for (const character of paragraph || ' ') {
       const candidate = line + character;
-      if (!line || ctx.measureText(candidate).width <= maxWidth) {
+      if (
+        !line ||
+        ctx.measureText(candidate).width <= maxWidth ||
+        LINE_START_FORBIDDEN_RE.test(character)
+      ) {
         line = candidate;
         continue;
       }
@@ -33,6 +40,26 @@ const getWrappedLines = (ctx: CanvasRenderingContext2D, text: string, maxWidth: 
     lines.push(line || ' ');
   }
   return lines;
+};
+
+const truncateLine = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number) => {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  const characters = Array.from(
+    new Intl.Segmenter('zh-CN', { granularity: 'grapheme' }).segment(text),
+    (item) => item.segment,
+  );
+  let result = '';
+  for (const character of characters) {
+    if (ctx.measureText(`${result}${character}…`).width > maxWidth) break;
+    result += character;
+  }
+  return `${result}…`;
+};
+
+const getChapterDisplayTitle = (chapterLabel: string) => {
+  const parts = chapterLabel.split(' · ');
+  const title = parts.length > 1 ? parts.slice(1).join(' · ').trim() : '';
+  return title || chapterLabel.trim();
 };
 
 const drawTextLines = (
@@ -47,18 +74,13 @@ const drawTextLines = (
   }
 };
 
-const drawLabel = (ctx: CanvasRenderingContext2D, label: string, x: number, y: number) => {
-  ctx.fillStyle = '#af8a95';
-  ctx.font = '700 17px sans-serif';
-  ctx.fillText(label, x, y);
-};
-
 const generateCard = async () => {
   const canvas = posterCanvas.value;
   if (!canvas || isGenerating.value) return;
 
   isGenerating.value = true;
   posterImage.value = '';
+  posterFile.value = null;
   try {
     canvas.width = NOVEL_POSTER_METRICS.cardWidth;
     canvas.height = 1;
@@ -68,6 +90,7 @@ const generateCard = async () => {
     const quoteLines = getWrappedLines(ctx, props.quote, NOVEL_POSTER_METRICS.quoteMaxWidth);
     ctx.font = NOVEL_POSTER_METRICS.detailFont;
     const titleLines = getWrappedLines(ctx, props.title, NOVEL_POSTER_METRICS.detailMaxWidth);
+    ctx.font = NOVEL_POSTER_METRICS.authorFont;
     const authorLines = getWrappedLines(ctx, props.author, NOVEL_POSTER_METRICS.detailMaxWidth);
     const layout = getNovelPosterLayout({
       quoteLineCount: quoteLines.length,
@@ -82,48 +105,13 @@ const generateCard = async () => {
     const cardLeft = NOVEL_POSTER_METRICS.cardLeft;
     const cardWidth = NOVEL_POSTER_METRICS.cardWidth;
     const cardBottom = layout.footerTop + layout.footerHeight;
+    const cardHeight = cardBottom - cardTop;
+    const contentLeft = 120;
+    const contentRight = cardLeft + cardWidth - 66;
     // 保留卡片内元素的绘制坐标，将卡片左上角移到画布原点。
     ctx.translate(-cardLeft, -cardTop);
-    ctx.fillStyle = '#f1bed1';
-    roundedRect(
-      ctx,
-      cardLeft,
-      cardTop,
-      cardWidth,
-      cardBottom - cardTop,
-      NOVEL_POSTER_METRICS.cardRadius,
-    );
-    ctx.fill();
-    try {
-      const hands = await loadImage(publicAssets.shareHands);
-      const cardHeight = cardBottom - cardTop;
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 0.5;
-      ctx.save();
-      roundedRect(ctx, cardLeft, cardTop, cardWidth, cardHeight, NOVEL_POSTER_METRICS.cardRadius);
-      ctx.clip();
-      drawImageContain(ctx, hands, cardLeft, cardTop, cardWidth, cardHeight);
-      const tintCanvas = document.createElement('canvas');
-      tintCanvas.width = hands.naturalWidth;
-      tintCanvas.height = hands.naturalHeight;
-      const tintContext = tintCanvas.getContext('2d');
-      if (tintContext) {
-        tintContext.drawImage(hands, 0, 0);
-        tintContext.globalCompositeOperation = 'source-in';
-        tintContext.fillStyle = '#e58fb5';
-        tintContext.fillRect(0, 0, tintCanvas.width, tintCanvas.height);
-        ctx.globalAlpha = 0.22;
-        drawImageContain(ctx, tintCanvas, cardLeft, cardTop, cardWidth, cardHeight);
-      }
-      ctx.restore();
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    } catch {
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-      // 装饰素材加载失败时不影响海报生成。
-    }
-    ctx.fillStyle = 'rgba(255, 241, 248, 0.78)';
+
+    ctx.fillStyle = NOVEL_POSTER_PALETTE.quoteSurface;
     roundedRect(ctx, cardLeft, cardTop, cardWidth, layout.cardBottom - cardTop, [
       NOVEL_POSTER_METRICS.cardRadius,
       NOVEL_POSTER_METRICS.cardRadius,
@@ -132,33 +120,7 @@ const generateCard = async () => {
     ]);
     ctx.fill();
 
-    ctx.fillStyle = '#d85a9a';
-    ctx.font = '900 96px Georgia, serif';
-    ctx.fillText('“', 94, layout.quoteTop - 38);
-    ctx.fillStyle = '#322d31';
-    ctx.font = NOVEL_POSTER_METRICS.quoteFont;
-    drawTextLines(ctx, quoteLines, 120, layout.quoteTop, NOVEL_POSTER_METRICS.quoteLineHeight);
-
-    const chapter = props.chapterLabel.split(' · ')[0] ?? props.chapterLabel;
-    drawLabel(ctx, '章节', 120, layout.metadataTop);
-    ctx.fillStyle = '#97727e';
-    ctx.font = NOVEL_POSTER_METRICS.detailFont;
-    ctx.fillText(chapter, 120, layout.metadataTop + 36);
-    try {
-      const logo = await loadImage(publicAssets.logo);
-      const ratio = Math.min(190 / logo.naturalWidth, 58 / logo.naturalHeight);
-      const width = logo.naturalWidth * ratio;
-      const height = logo.naturalHeight * ratio;
-      ctx.drawImage(logo, 800 - width, layout.metadataTop + 36 - height, width, height);
-    } catch {
-      ctx.fillStyle = '#a6718e';
-      ctx.font = '800 32px serif';
-      ctx.textAlign = 'right';
-      ctx.fillText('moelian', 800, layout.metadataTop + 36);
-      ctx.textAlign = 'left';
-    }
-
-    ctx.fillStyle = 'rgba(249, 218, 235, 0.82)';
+    ctx.fillStyle = NOVEL_POSTER_PALETTE.footerSurface;
     roundedRect(ctx, cardLeft, layout.footerTop, cardWidth, layout.footerHeight, [
       0,
       0,
@@ -166,41 +128,143 @@ const generateCard = async () => {
       NOVEL_POSTER_METRICS.cardRadius,
     ]);
     ctx.fill();
-    ctx.fillStyle = '#c6879b';
-    roundedRect(ctx, 94, layout.footerTop + 34, 5, layout.footerHeight - 68, 2.5);
+
+    // 仿知乎引用卡片，用白色下指小三角衔接正文区与底部信息区。
+    ctx.fillStyle = NOVEL_POSTER_PALETTE.quoteSurface;
+    ctx.beginPath();
+    ctx.moveTo(contentLeft + 24, layout.footerTop - 1);
+    ctx.lineTo(contentLeft + 52, layout.footerTop - 1);
+    ctx.lineTo(contentLeft + 38, layout.footerTop + 14);
+    ctx.closePath();
     ctx.fill();
-    drawLabel(ctx, '作品', 120, layout.footerTop + 54);
-    ctx.fillStyle = '#513f44';
-    ctx.font = NOVEL_POSTER_METRICS.detailFont;
+
+    try {
+      const hands = await loadImage(publicAssets.shareHands);
+      ctx.save();
+      roundedRect(ctx, cardLeft, cardTop, cardWidth, cardHeight, NOVEL_POSTER_METRICS.cardRadius);
+      ctx.clip();
+      ctx.globalAlpha = NOVEL_POSTER_PALETTE.handsAlpha;
+      drawImageContain(ctx, hands, cardLeft, cardTop, cardWidth, cardHeight);
+      ctx.restore();
+    } catch {
+      // 装饰素材加载失败时不影响海报生成。
+    }
+
+    ctx.fillStyle = NOVEL_POSTER_PALETTE.quoteMark;
+    ctx.font = '900 84px Georgia, serif';
+    ctx.fillText('“', contentLeft - 8, layout.quoteTop - 48);
+
+    ctx.fillStyle = NOVEL_POSTER_PALETTE.quoteText;
+    ctx.font = NOVEL_POSTER_METRICS.quoteFont;
     drawTextLines(
       ctx,
-      titleLines,
-      120,
-      layout.footerTop + 88,
-      NOVEL_POSTER_METRICS.detailLineHeight,
+      quoteLines,
+      contentLeft,
+      layout.quoteTop,
+      NOVEL_POSTER_METRICS.quoteLineHeight,
     );
-    const authorLabelY =
-      layout.footerTop + 88 + titleLines.length * NOVEL_POSTER_METRICS.detailLineHeight + 30;
-    drawLabel(ctx, '作者', 120, authorLabelY);
-    ctx.fillStyle = '#513f44';
+
+    const chapterTitle = getChapterDisplayTitle(props.chapterLabel);
+    const attributionBaselineY = layout.metadataTop + 26;
+    let logoWidth = 120;
+    try {
+      const logo = await loadImage(publicAssets.logo);
+      const ratio = Math.min(168 / logo.naturalWidth, 44 / logo.naturalHeight);
+      logoWidth = logo.naturalWidth * ratio;
+      const height = logo.naturalHeight * ratio;
+      ctx.drawImage(
+        logo,
+        contentRight - logoWidth,
+        attributionBaselineY - height + 8,
+        logoWidth,
+        height,
+      );
+    } catch {
+      ctx.fillStyle = NOVEL_POSTER_PALETTE.logoFallback;
+      ctx.font = '800 28px serif';
+      logoWidth = ctx.measureText('moelian').width;
+      ctx.textAlign = 'right';
+      ctx.fillText('moelian', contentRight, attributionBaselineY);
+      ctx.textAlign = 'left';
+    }
+    const maxChapterWidth = Math.max(120, contentRight - contentLeft - logoWidth - 24);
+    ctx.fillStyle = NOVEL_POSTER_PALETTE.chapterText;
+    ctx.font = '500 22px "PingFang SC", sans-serif';
+    ctx.fillText(
+      truncateLine(ctx, chapterTitle, maxChapterWidth),
+      contentLeft,
+      attributionBaselineY,
+    );
+
+    const textBlockHeight =
+      titleLines.length * NOVEL_POSTER_METRICS.detailLineHeight +
+      8 +
+      authorLines.length * NOVEL_POSTER_METRICS.authorLineHeight +
+      26;
+    const titleStartY = layout.footerTop + (layout.footerHeight - textBlockHeight) / 2 + 22;
+
+    ctx.fillStyle = NOVEL_POSTER_PALETTE.detailText;
     ctx.font = NOVEL_POSTER_METRICS.detailFont;
-    drawTextLines(ctx, authorLines, 120, authorLabelY + 34, NOVEL_POSTER_METRICS.detailLineHeight);
+    drawTextLines(ctx, titleLines, contentLeft, titleStartY, NOVEL_POSTER_METRICS.detailLineHeight);
+
+    const authorStartY =
+      titleStartY + titleLines.length * NOVEL_POSTER_METRICS.detailLineHeight + 4;
+    ctx.fillStyle = NOVEL_POSTER_PALETTE.authorText;
+    ctx.font = NOVEL_POSTER_METRICS.authorFont;
+    drawTextLines(
+      ctx,
+      authorLines,
+      contentLeft,
+      authorStartY,
+      NOVEL_POSTER_METRICS.authorLineHeight,
+    );
+
+    const captionY = authorStartY + authorLines.length * NOVEL_POSTER_METRICS.authorLineHeight + 6;
+    ctx.fillStyle = NOVEL_POSTER_PALETTE.qrCaption;
+    ctx.font = '500 17px "PingFang SC", sans-serif';
+    ctx.fillText('扫码阅读 · 推荐给喜欢百合的你', contentLeft, captionY);
+
     const qrDataUrl = await QRCode.toDataURL(props.shareUrl, {
       width: 180,
       margin: 1,
-      color: { dark: '#543d47', light: '#ffffff' },
+      color: { dark: NOVEL_POSTER_PALETTE.qrDark, light: NOVEL_POSTER_PALETTE.qrLight },
     });
     const qr = await loadImage(qrDataUrl);
-    const qrX = 664;
-    const qrY = layout.qrTop;
-    ctx.drawImage(qr, qrX, qrY, NOVEL_POSTER_METRICS.qrSize, NOVEL_POSTER_METRICS.qrSize);
-    ctx.fillStyle = '#9d8189';
-    ctx.font = '600 14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('推荐给喜欢百合的你', 730, qrY + NOVEL_POSTER_METRICS.qrSize + 24);
-    ctx.textAlign = 'left';
+    const qrFrameSize = NOVEL_POSTER_METRICS.qrBlockHeight;
+    const qrFrameX = contentRight - qrFrameSize;
+    const qrFrameY = layout.qrTop;
+    ctx.save();
+    ctx.fillStyle = NOVEL_POSTER_PALETTE.qrLight;
+    ctx.strokeStyle = NOVEL_POSTER_PALETTE.qrBorder;
+    ctx.lineWidth = 1.5;
+    roundedRect(ctx, qrFrameX, qrFrameY, qrFrameSize, qrFrameSize, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    ctx.drawImage(
+      qr,
+      qrFrameX + NOVEL_POSTER_METRICS.qrPadding,
+      qrFrameY + NOVEL_POSTER_METRICS.qrPadding,
+      NOVEL_POSTER_METRICS.qrSize,
+      NOVEL_POSTER_METRICS.qrSize,
+    );
+
+    ctx.save();
+    ctx.strokeStyle = NOVEL_POSTER_PALETTE.cardBorder;
+    ctx.lineWidth = 2;
+    roundedRect(
+      ctx,
+      cardLeft + 1,
+      cardTop + 1,
+      cardWidth - 2,
+      cardHeight - 2,
+      NOVEL_POSTER_METRICS.cardRadius - 1,
+    );
+    ctx.stroke();
+    ctx.restore();
 
     posterImage.value = canvas.toDataURL('image/png');
+    posterFile.value = await createPosterImageFile(canvas, props.title, '选段分享');
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : '分享海报生成失败';
     $tip(message, { color: 'error', icon: 'mdi-alert-circle' });
@@ -217,35 +281,24 @@ const downloadPoster = () => {
 
 const sharePoster = async () => {
   const canvas = posterCanvas.value;
-  if (!canvas || typeof navigator.share !== 'function') return;
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) {
-    downloadPoster();
-    return;
-  }
-
-  const file = new File([blob], `${props.title}-选段分享.png`, {
-    type: 'image/png',
-  });
-  if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: [file] })) {
+  const file =
+    posterFile.value ??
+    (canvas ? await createPosterImageFile(canvas, props.title, '选段分享') : null);
+  if (!file) {
     downloadPoster();
     return;
   }
 
   try {
-    await navigator.share({
-      files: [file],
-      title: props.title,
-      text: props.quote,
-    });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return;
+    const result = await sharePosterImageFile(file);
+    if (result === 'unsupported') downloadPoster();
+  } catch {
     downloadPoster();
   }
 };
 
 onMounted(() => {
-  canSystemShare.value = typeof navigator.share === 'function' && typeof File !== 'undefined';
+  canSystemShare.value = canSharePosterImage();
 });
 
 defineExpose({ generateCard, downloadPoster });
@@ -335,6 +388,7 @@ defineExpose({ generateCard, downloadPoster });
 
 .novel-quote-share-card__image {
   display: block;
+  box-shadow: 0 8px 24px rgba(90, 70, 61, 0.08);
 }
 
 .novel-quote-share-card__canvas {
@@ -346,7 +400,7 @@ defineExpose({ generateCard, downloadPoster });
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
-  color: #765f68;
+  color: #5a463d;
 }
 .novel-quote-share-card__actions {
   flex-shrink: 0;

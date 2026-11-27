@@ -28,24 +28,44 @@ export const normalizeNovelQuote = (text: string, maxLength = 300) => {
 export const formatNovelChapterLabel = (no: number, title: string) =>
   title ? `第 ${no} 章 · ${title}` : `第 ${no} 章`;
 
+export const NOVEL_POSTER_PALETTE = {
+  cardBorder: '#e8eaef',
+  quoteSurface: '#ffffff',
+  footerSurface: '#f5f6f8',
+  handsAlpha: 0.045,
+  quoteMark: '#e08a4c',
+  quoteText: '#1f2329',
+  chapterText: '#5c6370',
+  detailText: '#1f2329',
+  authorText: '#555d6a',
+  qrDark: '#1f2329',
+  qrLight: '#ffffff',
+  qrBorder: '#e5e7eb',
+  qrCaption: '#68707d',
+  logoFallback: '#5c6370',
+} as const;
+
 export const NOVEL_POSTER_METRICS = {
   cardLeft: 54,
   cardTop: 48,
   cardWidth: 792,
-  cardRadius: 28,
-  quoteTop: 180,
-  quoteFont: '600 42px "Noto Serif SC", "Songti SC", serif',
+  cardRadius: 24,
+  quoteTop: 196,
+  quoteFont: '500 34px "Noto Serif SC", "Songti SC", "PingFang SC", serif',
   quoteMaxWidth: 660,
-  quoteLineHeight: 68,
-  quoteToMetadataGap: 32,
-  metadataHeight: 64,
-  detailFont: '700 24px "Noto Serif SC", "Songti SC", serif',
-  detailMaxWidth: 430,
-  detailLineHeight: 36,
+  quoteLineHeight: 58,
+  quoteToMetadataGap: 60,
+  metadataHeight: 68,
+  detailFont: '700 24px "Noto Serif SC", "PingFang SC", serif',
+  authorFont: '500 20px "PingFang SC", sans-serif',
+  detailMaxWidth: 450,
+  detailLineHeight: 34,
+  authorLineHeight: 30,
   footerMinHeight: 204,
-  footerBaseHeight: 150,
-  qrSize: 132,
-  qrBlockHeight: 160,
+  footerBaseHeight: 136,
+  qrSize: 120,
+  qrPadding: 8,
+  qrBlockHeight: 136,
 } as const;
 
 export const getNovelPosterLayout = (input: {
@@ -64,11 +84,11 @@ export const getNovelPosterLayout = (input: {
   const footerHeight = Math.max(
     NOVEL_POSTER_METRICS.footerMinHeight,
     NOVEL_POSTER_METRICS.footerBaseHeight +
-      (titleLineCount + authorLineCount) * NOVEL_POSTER_METRICS.detailLineHeight,
+      titleLineCount * NOVEL_POSTER_METRICS.detailLineHeight +
+      authorLineCount * NOVEL_POSTER_METRICS.authorLineHeight,
   );
   const qrBlockHeight = NOVEL_POSTER_METRICS.qrBlockHeight;
-  const metadataContentCenterY =
-    79.5 + (NOVEL_POSTER_METRICS.detailLineHeight / 2) * (titleLineCount + authorLineCount);
+  const metadataContentCenterY = footerHeight / 2;
   const qrTop = footerTop + metadataContentCenterY - qrBlockHeight / 2;
 
   return {

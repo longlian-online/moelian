@@ -27,6 +27,33 @@ const pageLayout = inject('pageLayout') as Ref<boolean>;
 const scrollDirection = inject('scrollDirection') as Ref<boolean>;
 
 const isSelectActive = ref(false);
+const chapterMenuRef = useTemplateRef<{ $el?: unknown }>('chapterMenuRef');
+let chapterMenuFrame = 0;
+let chapterMenuFollowupFrame = 0;
+const cancelChapterMenuScroll = () => {
+  cancelAnimationFrame(chapterMenuFrame);
+  cancelAnimationFrame(chapterMenuFollowupFrame);
+  chapterMenuFrame = 0;
+  chapterMenuFollowupFrame = 0;
+};
+const scrollCurrentChapterIntoView = () => {
+  if (!isSelectActive.value) return;
+  const listEl = chapterMenuRef.value?.$el;
+  if (!(listEl instanceof HTMLElement)) return;
+  const activeEl = listEl.querySelector<HTMLElement>('[data-active-chapter="true"]');
+  if (!activeEl) return;
+  scrollActiveChapterIntoView(listEl, activeEl);
+};
+const syncActiveChapterScroll = async () => {
+  cancelChapterMenuScroll();
+  await nextTick();
+  scrollCurrentChapterIntoView();
+  // Vuetify 浮层会在入场帧里更新最终高度，补两帧保证定位贴合当前视口。
+  chapterMenuFrame = requestAnimationFrame(() => {
+    scrollCurrentChapterIntoView();
+    chapterMenuFollowupFrame = requestAnimationFrame(scrollCurrentChapterIntoView);
+  });
+};
 const boundaryMessage = inject<Ref<string>>('mangaReaderBoundaryMessage');
 const toggleFullscreen = inject<() => void>('mangaReaderFullscreen');
 const chapterIndex = computed(() =>
@@ -53,6 +80,14 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 );
+watch([isSelectActive, () => currentChapterId?.value, () => props.chapters.length], ([open]) => {
+  if (!open) {
+    cancelChapterMenuScroll();
+    return;
+  }
+  void syncActiveChapterScroll();
+});
+onBeforeUnmount(cancelChapterMenuScroll);
 </script>
 
 <template>
@@ -101,11 +136,14 @@ watch(
               章节
             </v-btn>
           </template>
-          <v-list class="manga-chapter-menu py-0" aria-label="选择章节">
+          <v-list ref="chapterMenuRef" class="manga-chapter-menu py-0" aria-label="选择章节">
             <v-list-item
               v-for="chapter in chapters"
               :key="chapter.id"
               :active="chapter.id === currentChapterId"
+              color="primary"
+              :aria-current="chapter.id === currentChapterId ? 'page' : undefined"
+              :data-active-chapter="chapter.id === currentChapterId ? 'true' : undefined"
               :title="chapter.title"
               :to="chapterPath(chapter.id)"
             />
@@ -158,6 +196,7 @@ watch(
   margin: 0;
 }
 .manga-chapter-menu {
+  position: relative;
   min-height: min(280px, 45dvh);
   max-height: 60dvh;
   overflow-y: auto;
