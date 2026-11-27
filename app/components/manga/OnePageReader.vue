@@ -23,7 +23,7 @@ const propsList = withDefaults(
 const emit = defineEmits<{
   progressChange: [pageIndex: number];
 }>();
-/** 此组件不对外暴露 slot */
+defineSlots<{ chapterEnd?(): unknown }>();
 
 const { isMobile } = useDevice();
 
@@ -157,7 +157,7 @@ watch(currentIndex, (newIndex) => {
 </script>
 
 <template>
-  <v-container :style="{ width: !isMobile ? '50%' : '100%' }" class="container pa-0">
+  <v-container :style="{ width: !isMobile ? '50%' : '100%' }" class="pa-0">
     <!-- 图片区 -->
     <!-- 上下滚动 -->
     <v-sheet
@@ -165,7 +165,7 @@ watch(currentIndex, (newIndex) => {
       :ref="(el) => setItemRef(el, index)"
       :key="imgUrl"
       width="100%"
-      class="container"
+      class="manga-page-sheet"
       @contextmenu.prevent="sheet = !sheet"
     >
       <v-img
@@ -189,6 +189,8 @@ watch(currentIndex, (newIndex) => {
         </template>
       </v-img>
     </v-sheet>
+
+    <slot name="chapterEnd" />
 
     <MangaReaderBottomSheet v-model="sheet" :chapters="propsList.chapters">
       <template #pageSlider>
@@ -216,7 +218,7 @@ watch(currentIndex, (newIndex) => {
 </template>
 
 <style scoped>
-.container {
+.manga-page-sheet {
   background-color: white !important;
 }
 </style>

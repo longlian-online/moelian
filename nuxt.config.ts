@@ -72,7 +72,15 @@ export default defineNuxtConfig({
       duration: 600,
       ban: 600,
     },
-    routes: ['/api/web/feedback'],
+    routes: [
+      '/api/web/feedback',
+      {
+        path: '/api/web/reader-classification',
+        max: 5,
+        duration: 600,
+        ban: 600,
+      },
+    ],
     retryAfterHeader: true,
     delayOnBan: true,
     ipTTL: 86400,

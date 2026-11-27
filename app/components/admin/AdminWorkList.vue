@@ -332,6 +332,7 @@ const headers = [
             />
             <!-- 传入加载遮罩 -->
             <EditContentDialog v-model:overlay="overlay" :item-data="item" />
+            <ReaderClassificationSummaryDialog :work-id="item.id" :work-title="item.title" />
             <v-btn
               stacked
               prepend-icon="mdi-delete"

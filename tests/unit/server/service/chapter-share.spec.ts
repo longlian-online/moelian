@@ -18,8 +18,8 @@ describe('章节内容分享元信息', () => {
       work_id: 3,
       content_type: ContentType.Novel,
       content_id: 9,
-      Work: { id: 3, title: '雨季来信', author: '青鸟' },
-    } as Chapter & { Work: Pick<Work, 'id' | 'title' | 'author'> });
+      Work: { id: 3, title: '雨季来信', author: '青鸟', serial_status: 'Serializing' },
+    } as Chapter & { Work: Pick<Work, 'id' | 'title' | 'author' | 'serial_status'> });
     vi.mocked(dao.listChapterForIndex).mockResolvedValue([]);
     vi.mocked(resourceRepo.getResourceById).mockResolvedValue({
       key: 'novel.docx',
@@ -30,7 +30,7 @@ describe('章节内容分享元信息', () => {
 
     expect(result).toMatchObject({
       type: ResourceType.Novel,
-      work: { id: 3, title: '雨季来信', author: '青鸟' },
+      work: { id: 3, title: '雨季来信', author: '青鸟', serialStatus: 'Serializing' },
     });
   });
 });

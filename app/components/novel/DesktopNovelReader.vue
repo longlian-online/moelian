@@ -52,7 +52,7 @@ const selectCatalogChapter = (chapter: WorkDetailChapterItem) => {
   props.navigateToChapter(chapter);
 };
 
-/** 此组件不对外暴露 slot */
+defineSlots<{ afterContent?(): unknown }>();
 </script>
 
 <template>
@@ -85,6 +85,7 @@ const selectCatalogChapter = (chapter: WorkDetailChapterItem) => {
             @retry="$emit('retry')"
             @share="$emit('shareSelection', $event)"
           />
+          <slot name="afterContent" />
           <div class="d-flex justify-space-between align-center">
             <v-btn
               elevation="0"

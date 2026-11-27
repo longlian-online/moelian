@@ -137,11 +137,7 @@ export const listChapterForIndex = async (params: { workID: Work['id'] }) =>
       status: Status.Enable,
       deleted_at: { equals: null },
     },
-    orderBy: [
-      {
-        priority: 'asc',
-      },
-    ],
+    orderBy: [{ priority: 'asc' }, { id: 'asc' }],
   });
 
 export const getById = async (id: Chapter['id']) => useDB().chapter.findFirst({ where: { id } });
@@ -151,7 +147,7 @@ export const getEnableById = async (id: Chapter['id']) =>
     where: { id, status: Status.Enable, deleted_at: { equals: null } },
     include: {
       Work: {
-        select: { id: true, title: true, author: true },
+        select: { id: true, title: true, author: true, serial_status: true },
       },
     },
   });

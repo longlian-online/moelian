@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { WorkContentRes, WorkDetailRes } from '#shared/dto/web/work';
+import { resolveReaderClassificationScene } from '#shared/readerClassification';
 import type { ApiResponse } from '#shared/types/api';
 
 defineOptions({
@@ -193,13 +194,46 @@ const savePageProgress = (pageIndex: number) => {
 
 const handlePageHide = () => persistPageProgress();
 
+const reachedChapterEnd = ref(false);
+const classificationDismissed = ref(false);
+watch(chapterId, () => {
+  reachedChapterEnd.value = false;
+  classificationDismissed.value = false;
+});
+const classificationScene = computed(() =>
+  resolveReaderClassificationScene(
+    chapters.value,
+    chapterId.value,
+    chapterWork.value?.serialStatus,
+  ),
+);
+const isAtChapterEnd = computed(
+  () =>
+    sortedUrls.value.length > 0 &&
+    isMangaChapterEnd(currentPageIndex.value, sortedUrls.value.length, pageLayout.value),
+);
+const showFloatingClassification = computed(
+  () =>
+    !verticalReader.value &&
+    reachedChapterEnd.value &&
+    isAtChapterEnd.value &&
+    !classificationDismissed.value &&
+    !readerMenu.value &&
+    !settingsOpen.value &&
+    !shareOpen.value &&
+    !showReadingGuide.value &&
+    Boolean(classificationScene.value && chapterWork.value),
+);
+
 onMounted(() => {
   window.addEventListener('pagehide', handlePageHide);
   watch(
     [currentPageIndex, sortedUrls, pageLayout, hasSeenReadingGuide],
     ([pageIndex, urls, doublePage, guideSeen]) => {
       if (guideSeen && urls.length) {
-        recordProgress(isMangaChapterEnd(pageIndex, urls.length, doublePage));
+        const atEnd = isMangaChapterEnd(pageIndex, urls.length, doublePage);
+        if (atEnd) reachedChapterEnd.value = true;
+        recordProgress(atEnd);
       }
     },
     { immediate: true, flush: 'post' },
@@ -296,7 +330,23 @@ useSeoMeta({
         :sorted-urls
         :initial-page-index
         @progress-change="savePageProgress"
-      />
+      >
+        <template #chapterEnd>
+          <div
+            v-if="
+              reachedChapterEnd && !classificationDismissed && classificationScene && chapterWork
+            "
+            class="manga-classification-inline"
+          >
+            <ReaderClassificationPrompt
+              :work-id="chapterWork.id"
+              :chapter-id
+              :scene="classificationScene"
+              @dismiss="classificationDismissed = true"
+            />
+          </div>
+        </template>
+      </OnePageReader>
       <!-- 单页 左右滚动 -->
       <SinglePageReader
         v-if="!pageLayout && scrollDirection"
@@ -307,6 +357,19 @@ useSeoMeta({
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
       />
+      <div
+        v-if="showFloatingClassification && classificationScene && chapterWork"
+        class="manga-classification-floating"
+        :style="{ width: readerWidth }"
+      >
+        <ReaderClassificationPrompt
+          compact
+          :work-id="chapterWork.id"
+          :chapter-id
+          :scene="classificationScene"
+          @dismiss="classificationDismissed = true"
+        />
+      </div>
     </div>
   </ClientOnly>
   <NetworkErrorState
@@ -367,5 +430,16 @@ useSeoMeta({
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.manga-classification-inline {
+  padding: 4px 12px 28px;
+}
+.manga-classification-floating {
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 950;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
 }
 </style>

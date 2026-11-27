@@ -2,6 +2,7 @@
 import mammoth from 'mammoth';
 
 import type { WorkContentRes, WorkDetailChapterItem, WorkDetailRes } from '#shared/dto/web/work';
+import { resolveReaderClassificationScene } from '#shared/readerClassification';
 import type { ApiResponse } from '#shared/types/api';
 import type { NovelShareData } from '~/utils/novelShare';
 
@@ -387,6 +388,18 @@ const persistNovelProgress = () => {
   });
 };
 
+const reachedChapterEnd = ref(false);
+watch(chapterId, () => {
+  reachedChapterEnd.value = false;
+});
+const classificationScene = computed(() =>
+  resolveReaderClassificationScene(
+    chapters.value,
+    chapterId.value,
+    chapterData.value?.work.serialStatus,
+  ),
+);
+
 const recordNovelEnd = () => {
   const lastBlock = document.querySelector<HTMLElement>(
     `[data-reading-block="${loadedContent.value.length - 1}"]`,
@@ -399,7 +412,11 @@ const recordNovelEnd = () => {
       viewportBottom,
       bottomBar?.getBoundingClientRect().top ?? viewportBottom,
     );
-    recordProgress(end <= visibleBottom);
+    const atEnd = end <= visibleBottom;
+    if (atEnd && !isLoading.value && !loadFailed.value && loadedContent.value.length > 0) {
+      reachedChapterEnd.value = true;
+    }
+    recordProgress(atEnd);
   }
 };
 
@@ -609,7 +626,18 @@ useSeoMeta({
       @share-work="openWorkShare"
       @retry="retryContent"
       @share-selection="openSharePoster"
-    />
+    >
+      <template #afterContent>
+        <ClientOnly>
+          <ReaderClassificationPrompt
+            v-if="reachedChapterEnd && classificationScene && chapterData?.work"
+            :work-id="chapterData.work.id"
+            :chapter-id
+            :scene="classificationScene"
+          />
+        </ClientOnly>
+      </template>
+    </MobileNovelReader>
 
     <DesktopNovelReader
       v-else
@@ -628,7 +656,18 @@ useSeoMeta({
       @retry="retryContent"
       @open-theme-setting="isChangeTheme = true"
       @share-selection="openSharePoster"
-    />
+    >
+      <template #afterContent>
+        <ClientOnly>
+          <ReaderClassificationPrompt
+            v-if="reachedChapterEnd && classificationScene && chapterData?.work"
+            :work-id="chapterData.work.id"
+            :chapter-id
+            :scene="classificationScene"
+          />
+        </ClientOnly>
+      </template>
+    </DesktopNovelReader>
 
     <v-dialog v-model="isChangeTheme" max-width="600" content-class="reader-settings-dialog">
       <ReaderSettings
