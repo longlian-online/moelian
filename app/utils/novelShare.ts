@@ -33,7 +33,7 @@ export const NOVEL_POSTER_PALETTE = {
   quoteSurface: '#ffffff',
   footerSurface: '#f5f6f8',
   handsAlpha: 0.045,
-  quoteMark: '#e2e5ea',
+  quoteMark: '#e08a4c',
   quoteText: '#1f2329',
   chapterText: '#5c6370',
   detailText: '#1f2329',
