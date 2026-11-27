@@ -79,6 +79,14 @@ describe('移动端小说阅读页横轴约束与断行', () => {
     const paragraphStyle = getComputedStyle(paragraph);
     expect(paragraphStyle.overflowWrap).toBe('anywhere');
     expect(paragraphStyle.maxWidth).toBe('100%');
+    expect(paragraphStyle.marginBottom).toBe('24px');
     expect(getComputedStyle(label).overflowWrap).toBe('anywhere');
+
+    const contentSource = readFileSync(
+      resolve('app/components/novel/NovelReadingContent.vue'),
+      'utf8',
+    );
+    const contentTemplate = parse(contentSource).descriptor.template?.content ?? '';
+    expect(contentTemplate).not.toContain('<br');
   });
 });

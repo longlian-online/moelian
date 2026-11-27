@@ -79,7 +79,6 @@ defineEmits<{ retry: []; share: [quote: string] }>();
           <p class="my-content" :style="{ textAlign: isCenter ? 'center' : 'left' }">
             <span>{{ content }}</span>
           </p>
-          <br />
         </template>
       </div>
     </div>
@@ -89,6 +88,7 @@ defineEmits<{ retry: []; share: [quote: string] }>();
 <style scoped>
 .content-box p {
   text-indent: 2em;
+  margin-bottom: 1.5em;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
