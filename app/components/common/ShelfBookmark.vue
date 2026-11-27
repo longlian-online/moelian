@@ -28,9 +28,6 @@ onMounted(() => {
     }
   }
 });
-const characters = computed(() =>
-  Array.from(props.title, (char, index) => ({ key: `${index}:${char}`, char })),
-);
 const surface = useTemplateRef<HTMLElement>('surface');
 let motion: Animation | undefined;
 const setFloating = (floating: boolean) => {
@@ -125,9 +122,7 @@ onBeforeUnmount(() => motion?.cancel());
             </span>
           </span>
           <span class="bookmark-title-area">
-            <span class="bookmark-title"
-              ><span v-for="entry in characters" :key="entry.key">{{ entry.char }}</span></span
-            >
+            <span class="bookmark-title">{{ props.title }}</span>
           </span>
           <span class="bookmark-author">{{ props.author || '未知作者' }}</span>
         </span>
@@ -216,7 +211,7 @@ onBeforeUnmount(() => motion?.cancel());
   color: #243247;
   text-shadow: none;
   writing-mode: vertical-rl;
-  text-orientation: upright;
+  text-orientation: mixed;
 }
 .bookmark-title {
   max-height: 100%;
@@ -228,7 +223,6 @@ onBeforeUnmount(() => motion?.cancel());
   text-overflow: ellipsis;
 }
 .bookmark-author {
-  text-orientation: mixed;
   position: absolute;
   top: 54%;
   left: 73%;

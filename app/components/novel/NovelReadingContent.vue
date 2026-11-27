@@ -89,6 +89,8 @@ defineEmits<{ retry: []; share: [quote: string] }>();
 <style scoped>
 .content-box p {
   text-indent: 2em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .content-box :deep(.v-img__img) {
@@ -104,15 +106,22 @@ defineEmits<{ retry: []; share: [quote: string] }>();
   overflow: hidden;
 }
 
+.lily-label-container {
+  max-width: 100%;
+}
+
 .lily-text {
   color: #ff6b9d !important; /* 统一为鲜艳的粉色 */
   font-weight: 600;
   letter-spacing: 1px;
   font-size: 0.875rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .lily-icon {
   opacity: 0.6;
+  flex-shrink: 0;
 }
 
 .my-content span {
@@ -132,9 +141,14 @@ defineEmits<{ retry: []; share: [quote: string] }>();
 .content-box {
   position: relative;
   min-height: 70vh;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .novel-reading-block {
+  min-width: 0;
+  max-width: 100%;
   opacity: 1;
   animation: novel-content-reveal 0.35s ease both;
 }

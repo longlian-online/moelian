@@ -49,6 +49,37 @@ describe('书架书签定位', () => {
   });
 });
 
+describe('书架书签标题排版', () => {
+  it('标题直接渲染连续文本并采用 mixed 竖排方向与省略规则', () => {
+    const source = readFileSync(resolve('app/components/common/ShelfBookmark.vue'), 'utf8');
+    const template = parse(source).descriptor.template?.content ?? '';
+    expect(template).toContain('<span class="bookmark-title">{{ props.title }}</span>');
+    expect(template).not.toContain('v-for="entry in characters"');
+
+    const style = document.createElement('style');
+    style.textContent = bookmarkStyles;
+    document.head.append(style);
+    document.body.innerHTML = `<span class="bookmark" data-v-bookmark>
+      <span class="bookmark-title-area" data-v-bookmark>
+        <span class="bookmark-title" data-v-bookmark>Bloom Into You 终将成为你</span>
+      </span>
+      <span class="bookmark-author" data-v-bookmark>Sample Author</span>
+    </span>`;
+    const title = document.querySelector('.bookmark-title');
+    const author = document.querySelector('.bookmark-author');
+    if (!title || !author) throw new Error('缺少书签标题测试元素');
+
+    for (const element of [title, author]) {
+      const computed = getComputedStyle(element);
+      expect(computed.writingMode).toBe('vertical-rl');
+      expect(computed.textOrientation).toBe('mixed');
+      expect(computed.whiteSpace).toBe('nowrap');
+      expect(computed.overflow).toBe('hidden');
+      expect(computed.textOverflow).toBe('ellipsis');
+    }
+  });
+});
+
 describe('书架封面尺寸', () => {
   const bookStyles = componentStyles('Book3D.vue', 'data-v-book');
   it.each([

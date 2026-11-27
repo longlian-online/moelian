@@ -145,6 +145,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.novel-selection-share {
+  min-width: 0;
+  max-width: 100%;
+}
 .novel-selection-share__menu {
   position: fixed;
   z-index: 3000;

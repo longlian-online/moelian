@@ -46,7 +46,46 @@ const headerVisible = useScrollReveal(true, {
   showAtTop: 63,
   animationFrame: true,
 });
+const CATALOG_ITEM_HEIGHT = 52;
+const CATALOG_VIEWPORT_HEIGHT = 420;
 const catalogVisible = ref(false);
+const catalogScrollRef = useTemplateRef<{
+  $el?: unknown;
+  scrollToIndex?: (index: number) => void;
+}>('catalogScrollRef');
+let catalogScrollFrame = 0;
+const cancelCatalogScroll = () => {
+  cancelAnimationFrame(catalogScrollFrame);
+  catalogScrollFrame = 0;
+};
+const syncCatalogScroll = async () => {
+  cancelCatalogScroll();
+  const activeIndex = props.chapters.findIndex((chapter) => chapter.id === props.currentChapter.id);
+  if (activeIndex < 0) return;
+  await nextTick();
+  const scrollNow = () => {
+    if (!catalogVisible.value) return;
+    const scroller = catalogScrollRef.value;
+    if (!scroller) return;
+    const containerHeight =
+      scroller.$el instanceof HTMLElement && scroller.$el.clientHeight > 0
+        ? scroller.$el.clientHeight
+        : CATALOG_VIEWPORT_HEIGHT;
+    scroller.scrollToIndex?.(
+      getCenteredVirtualScrollIndex(activeIndex, containerHeight, CATALOG_ITEM_HEIGHT),
+    );
+  };
+  scrollNow();
+  catalogScrollFrame = requestAnimationFrame(scrollNow);
+};
+watch([catalogVisible, () => props.currentChapter.id, () => props.chapters.length], ([open]) => {
+  if (!open) {
+    cancelCatalogScroll();
+    return;
+  }
+  void syncCatalogScroll();
+});
+onBeforeUnmount(cancelCatalogScroll);
 const selectCatalogChapter = (chapter: WorkDetailChapterItem) => {
   catalogVisible.value = false;
   props.navigateToChapter(chapter);
@@ -185,7 +224,12 @@ const selectCatalogChapter = (chapter: WorkDetailChapterItem) => {
         </div>
         <v-divider />
         <v-list aria-label="章节目录">
-          <v-virtual-scroll :items="chapters" :height="420" :item-height="52">
+          <v-virtual-scroll
+            ref="catalogScrollRef"
+            :items="chapters"
+            :height="CATALOG_VIEWPORT_HEIGHT"
+            :item-height="CATALOG_ITEM_HEIGHT"
+          >
             <template #default="{ item }">
               <v-list-item
                 :title="item.title"

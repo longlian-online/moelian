@@ -151,7 +151,7 @@ onBeforeUnmount(() => {
       data-novel-scroll
       @scroll="$emit('readingScroll')"
     >
-      <v-sheet class="pa-2">
+      <v-sheet class="mobile-reader-sheet pa-2">
         <NovelReadingContent
           :loaded-content
           :loading
@@ -195,6 +195,9 @@ onBeforeUnmount(() => {
 .mobile-reader {
   position: relative;
   height: 100dvh;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -229,10 +232,17 @@ onBeforeUnmount(() => {
 .mobile-reader-scroll {
   flex: 1;
   min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior-x: none;
   overscroll-behavior-y: contain;
   overflow-anchor: none;
   padding-bottom: env(safe-area-inset-bottom);
+}
+.mobile-reader-sheet {
+  min-width: 0;
+  max-width: 100%;
 }
 .mobile-reader-inline-nav--hidden {
   /* 保留原位，避免浮动导航切换时改变滚动范围。 */
