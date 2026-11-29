@@ -3,8 +3,12 @@
   "private": true,
   "type": "module",
   "exports": {
+    ".": "./src/index.ts",
+    "./admin": "./src/admin/index.ts",
+    "./auth": "./src/auth/index.ts",
     "./common": "./src/common/index.ts",
-    "./errors": "./src/errors.ts"
+    "./errors": "./src/errors.ts",
+    "./public": "./src/public/index.ts"
   },
   "scripts": {
     "test": "vitest run --environment node --dir tests"
