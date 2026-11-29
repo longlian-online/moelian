@@ -1,8 +1,24 @@
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
+
+import { createEvent } from 'h3';
 import { describe, expect, it } from 'vitest';
 
 import { sanitizeLogValue } from '#server/lib/log-fields';
+import { resolveRequestRoute } from '#server/lib/request-route';
+import { normalizeNuxtRouteTemplate } from '#shared/routeTemplate';
 
 const SENSITIVE_PATTERN = /private|user:pass/;
+
+const makeEvent = (url: string, matchedPath?: string, nuxtRoute?: string) => {
+  const req = new IncomingMessage(new Socket());
+  req.method = 'GET';
+  req.url = url;
+  const event = createEvent(req, new ServerResponse(req));
+  if (matchedPath) event.context.matchedRoute = { path: matchedPath, handlers: {} };
+  if (nuxtRoute) event.context.nuxtRoute = nuxtRoute;
+  return event;
+};
 
 describe('日志字段脱敏', () => {
   it.each([
@@ -35,5 +51,35 @@ describe('日志字段脱敏', () => {
       self: '[Circular]',
     });
     expect(JSON.stringify(result)).not.toContain('private');
+  });
+});
+
+describe('路由模板归一化与解析', () => {
+  it('归一化 Vue Router 模板并过滤无效或通配路由', () => {
+    expect(normalizeNuxtRouteTemplate('/')).toBe('/');
+    expect(normalizeNuxtRouteTemplate('/manga/:id()/')).toBe('/manga/:id');
+    expect(normalizeNuxtRouteTemplate('/novel/chapter/:id()')).toBe('/novel/chapter/:id');
+    expect(normalizeNuxtRouteTemplate('/**')).toBeUndefined();
+    expect(normalizeNuxtRouteTemplate('/:pathMatch(.*)*')).toBeUndefined();
+    expect(normalizeNuxtRouteTemplate('')).toBeUndefined();
+    expect(normalizeNuxtRouteTemplate('relative')).toBeUndefined();
+  });
+
+  it('优先使用精准 Nitro 路由，其次使用 SSR 模板和低基数白名单', () => {
+    expect(
+      resolveRequestRoute(makeEvent('/api/web/work/1?token=1', '/api/web/work/:id', '/ignored')),
+    ).toBe('/api/web/work/:id');
+    expect(resolveRequestRoute(makeEvent('/manga/42?from=home', '/**', '/manga/:id()'))).toBe(
+      '/manga/:id',
+    );
+    expect(resolveRequestRoute(makeEvent('/unknown', '/**', 'unmatched'))).toBe('unmatched');
+    expect(resolveRequestRoute(makeEvent('/login?from=admin', '/**'))).toBe('/login');
+    expect(resolveRequestRoute(makeEvent('/admin/works/123?secret=1', '/**'))).toBe('/admin/**');
+    expect(resolveRequestRoute(makeEvent('/admin', '/**'))).toBe('/admin/**');
+    expect(resolveRequestRoute(makeEvent('/_nuxt/entry.abc.js?v=1'))).toBe('/_nuxt/**');
+    expect(resolveRequestRoute(makeEvent('/icons/pwa-192.png'))).toBe('/icons/**');
+    expect(resolveRequestRoute(makeEvent('/fonts/main.woff2'))).toBe('/fonts/**');
+    expect(resolveRequestRoute(makeEvent('/favicon.ico?v=2'))).toBe('/favicon.ico');
+    expect(resolveRequestRoute(makeEvent('/arbitrary/scan/path?a=1', '/**'))).toBe('unmatched');
   });
 });

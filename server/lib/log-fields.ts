@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import { isSpanContextValid } from '@opentelemetry/api';
 import type { Span } from '@opentelemetry/api';
+import type { RPCMetadata } from '@opentelemetry/core';
 import type { H3Event } from 'h3';
+
+import { resolveRequestRoute } from './request-route';
 
 interface RequestLogContext {
   requestId: string;
@@ -10,6 +13,8 @@ interface RequestLogContext {
   businessCode?: number;
   errorLogged?: boolean;
   span?: Span;
+  rpc?: RPCMetadata;
+  finalizeSpan?: (aborted: boolean) => void;
   systemError?: boolean;
   exceptionRecorded?: boolean;
 }
@@ -17,6 +22,7 @@ interface RequestLogContext {
 declare module 'h3' {
   interface H3EventContext {
     requestLog?: RequestLogContext;
+    nuxtRoute?: string;
   }
 }
 
@@ -29,12 +35,11 @@ export const beginRequestLog = (event: H3Event) =>
 
 export const requestLogFields = (event: H3Event) => {
   const spanContext = event.context.requestLog?.span?.spanContext();
-  const matchedPath = event.context.matchedRoute?.path;
   return {
     request_id: event.context.requestLog?.requestId,
     method: event.method,
     // 仅记录路由模板，避免包含原始 URL、查询参数或任意未匹配路径。
-    route: matchedPath && matchedPath.length > 0 ? matchedPath : 'unmatched',
+    route: resolveRequestRoute(event),
     ...(spanContext && isSpanContextValid(spanContext)
       ? { trace_id: spanContext.traceId, span_id: spanContext.spanId }
       : {}),

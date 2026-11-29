@@ -61,11 +61,18 @@ export const createHttpInstrumentation = () => {
       request[Symbol.for('moelian.http.span')] = span;
     },
     applyCustomAttributesOnSpan(span, request, response) {
-      // HTTP 状态判断完成后，补回被业务响应包装器捕获的系统异常。
+      // 在 span 结束前兜底同步路由模板与状态，覆盖绕过 beforeResponse 的错误、重定向、静态资源与中断请求。
       const result = Reflect.get(request, Symbol.for('moelian.http.result'));
-      if (result?.systemError || !response.writableFinished)
-        span.setStatus({ code: SpanStatusCode.ERROR });
-      if (!response.writableFinished) span.setAttribute('app.outcome', 'aborted');
+      const aborted = !response.writableFinished;
+      if (typeof result?.finalizeSpan === 'function') {
+        result.finalizeSpan(aborted);
+      } else {
+        const method = request.method ?? 'HTTP';
+        span.updateName(`${method} unmatched`);
+        span.setAttribute('http.route', 'unmatched');
+        if (aborted) span.setAttribute('app.outcome', 'aborted');
+      }
+      if (result?.systemError || aborted) span.setStatus({ code: SpanStatusCode.ERROR });
     },
   });
 };

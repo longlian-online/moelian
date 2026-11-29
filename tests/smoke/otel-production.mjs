@@ -107,14 +107,41 @@ try {
       assert.equal((await invalid.json()).code, 1);
       const invalidRequestId = invalid.headers.get('x-request-id');
       assert.ok(invalidRequestId);
+      // 验证 SSR 页面路由模板、CSR 页面、重定向、静态资源与未匹配 POST 路由（不访问数据库）。
+      const setting = await fetch(`http://127.0.0.1:${port}/setting`);
+      assert.equal(setting.status, 200);
+      await setting.text();
+      const login = await fetch(`http://127.0.0.1:${port}/login`);
+      assert.equal(login.status, 200);
+      await login.text();
+      const rootRedirect = await fetch(`http://127.0.0.1:${port}/`, { redirect: 'manual' });
+      assert.equal(rootRedirect.status, 301);
+      await rootRedirect.text();
+      const favicon = await fetch(`http://127.0.0.1:${port}/favicon.ico`);
+      assert.equal(favicon.status, 200);
+      await favicon.arrayBuffer();
+      const notFound = await fetch(`http://127.0.0.1:${port}/api/smoke-not-found`, {
+        method: 'POST',
+      });
+      assert.equal(notFound.status, 404);
+      await notFound.text();
+      const extraRequestIds = [setting, login, rootRedirect, favicon, notFound].map((response) =>
+        response.headers.get('x-request-id'),
+      );
+      assert.ok(extraRequestIds.every(Boolean));
+      const extraTraceIds = [setting, login, rootRedirect, favicon, notFound].map((response) =>
+        response.headers.get('x-trace-id'),
+      );
+      const lastRequestId = extraRequestIds.at(-1);
       // HTTP 响应可能先于子进程 stdout 到达，等待最后一条请求摘要。
-      for (let attempt = 0; attempt < 50 && !stdout.includes(invalidRequestId); attempt++)
+      for (let attempt = 0; attempt < 50 && !stdout.includes(lastRequestId); attempt++)
         await delay(10);
       for (let attempt = 0; attempt < 50 && settings.telemetry === 'otlp'; attempt++) {
         const recent = exported.slice(start);
+        const allTraceIds = [...traceIds, ...extraTraceIds];
         if (
           (!tracesEnabled ||
-            traceIds.every(
+            allTraceIds.every(
               (id) =>
                 id &&
                 recent.some(
@@ -128,7 +155,7 @@ try {
               entry.body.includes(Buffer.from('http.server.request.duration')),
           ) &&
           (settings.logs !== 'otlp' ||
-            ids.every((id) =>
+            [...ids, ...extraRequestIds].every((id) =>
               recent.some(
                 (entry) => entry.path === '/v1/logs' && entry.body.includes(Buffer.from(id)),
               ),
@@ -162,7 +189,7 @@ try {
           assert.ok(traceIds.every((id) => id === null));
           assert.ok(!recent.some((entry) => entry.path === '/v1/traces'));
         }
-        for (const id of tracesEnabled ? traceIds : []) {
+        for (const id of tracesEnabled ? [...traceIds, ...extraTraceIds] : []) {
           assert.ok(
             id &&
               recent.some(
@@ -175,6 +202,21 @@ try {
             records.some((record) => record.trace_id === id),
             '日志未关联 traceId',
           );
+        }
+        if (tracesEnabled) {
+          const traces = Buffer.concat(
+            recent.filter((entry) => entry.path === '/v1/traces').map((entry) => entry.body),
+          );
+          for (const spanName of [
+            'GET /setting',
+            'GET /login',
+            'GET /',
+            'GET /favicon.ico',
+            'POST unmatched',
+          ]) {
+            assert.ok(hasMetricBytes(traces, spanName), `缺少链路名称：${spanName}`);
+          }
+          assert.ok(!hasMetricBytes(traces, 'GET /**'), '链路中不应再出现通配路由 GET /**');
         }
         const metrics = Buffer.concat(
           recent.filter((entry) => entry.path === '/v1/metrics').map((entry) => entry.body),
@@ -195,6 +237,12 @@ try {
           (record) => record.route === '/api/web/work/:id' && record.business_code === 1,
         ),
       );
+      assert.ok(records.some((record) => record.route === '/setting'));
+      assert.ok(records.some((record) => record.route === '/login'));
+      assert.ok(records.some((record) => record.route === '/'));
+      assert.ok(records.some((record) => record.route === '/favicon.ico'));
+      assert.ok(records.some((record) => record.route === 'unmatched' && record.method === 'POST'));
+      assert.ok(!records.some((record) => record.route === '/**'));
       assert.ok(!stdout.includes('smoke-private'));
       assert.ok(!recent.some((entry) => entry.body.includes(Buffer.from('smoke-private'))));
       console.log(

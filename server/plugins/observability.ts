@@ -6,6 +6,7 @@ import {
   createRequestTelemetry,
   observeBusinessCode,
   recordRequestException,
+  syncRequestSpan,
 } from '../lib/request-telemetry';
 import logger from '../lib/winston';
 
@@ -22,6 +23,7 @@ export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('error', (error, { event }) => {
     if (event) {
       if (!isError(error) || error.statusCode >= 500) recordRequestException(event, error);
+      syncRequestSpan(event);
       const request = beginRequestLog(event);
       if (request.errorLogged) return;
       request.errorLogged = true;

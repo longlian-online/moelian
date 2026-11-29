@@ -16,13 +16,18 @@ import {
   createRouter,
   defineEventHandler,
   getRouterParam,
+  sendRedirect,
   toNodeListener,
 } from 'h3';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { requestLogFields } from '#server/lib/log-fields';
-import { createRequestTelemetry, observeBusinessCode } from '#server/lib/request-telemetry';
+import {
+  createRequestTelemetry,
+  observeBusinessCode,
+  syncRequestSpan,
+} from '#server/lib/request-telemetry';
 import { BusinessException } from '#server/types/business_exception';
 
 import { createHttpInstrumentation } from '../../../observability/telemetry.mjs';
@@ -39,6 +44,7 @@ vi.hoisted(() => {
 afterAll(() => vi.unstubAllEnvs());
 
 const DISALLOWED_METRIC_PATTERN = /private|request_id|trace_id|\/api\/work\/1/;
+const DISALLOWED_SSR_TRACE_PATTERN = /secret|\/manga\/42|\/admin\/works\/99|"\/\*\*"|"GET \/\*\*"/;
 
 vi.mock('#server/lib/winston', () => ({
   default: { error: vi.fn<(...args: Array<unknown>) => void>() },
@@ -91,15 +97,14 @@ afterEach(async () => {
   metrics.disable();
 });
 
-const serve = async (handler: ReturnType<typeof defineEventHandler>) => {
+const serveApp = async (configure: (app: ReturnType<typeof createApp>) => void) => {
   const telemetry = createRequestTelemetry(metrics.getMeter('moelian.http'));
   const app = createApp({
     onRequest: (event) => telemetry.start(event),
     onBeforeResponse: (event, response) => observeBusinessCode(event, response.body),
+    onError: (_error, event) => syncRequestSpan(event),
   });
-  const router = createRouter();
-  router.get('/api/work/:id', handler);
-  app.use(router.handler);
+  configure(app);
   const server = createServer(toNodeListener(app));
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -107,6 +112,13 @@ const serve = async (handler: ReturnType<typeof defineEventHandler>) => {
   if (!address || typeof address === 'string') throw new Error('未能分配端口');
   return 'http://127.0.0.1:' + address.port;
 };
+
+const serve = async (handler: ReturnType<typeof defineEventHandler>) =>
+  serveApp((app) => {
+    const router = createRouter();
+    router.get('/api/work/:id', handler);
+    app.use(router.handler);
+  });
 
 const exportedMetrics = async () => {
   await new Promise((resolve) => setTimeout(resolve, 10));
@@ -236,7 +248,7 @@ describe('HTTP 自动埋点和业务适配', () => {
     expect(results[0]?.dataPoints[0]?.value).toBe(1);
   });
 
-  it('客户端中断时标记失败并恢复并发计数', async () => {
+  it('客户端中断时标记失败并保留路由模板、请求标识及并发计数恢复', async () => {
     let entered: (() => void) | undefined;
     const ready = new Promise<void>((resolve) => {
       entered = resolve;
@@ -257,8 +269,16 @@ describe('HTTP 自动埋点和业务适配', () => {
     await expect(response).rejects.toThrow(DOMException);
     const data = await exportedMetrics();
     expect(spans.getFinishedSpans()).toHaveLength(1);
-    expect(spans.getFinishedSpans()[0]?.status.code).toBe(SpanStatusCode.ERROR);
-    expect(spans.getFinishedSpans()[0]?.attributes['app.outcome']).toBe('aborted');
+    const span = spans.getFinishedSpans()[0];
+    expect(span?.name).toBe('GET /api/work/:id');
+    expect(span?.status.code).toBe(SpanStatusCode.ERROR);
+    expect(span?.attributes['http.route']).toBe('/api/work/:id');
+    expect(span?.attributes['app.outcome']).toBe('aborted');
+    expect(span?.attributes['request_id']).toEqual(expect.any(String));
+    const histogram = data.find(
+      (metric) => metric.descriptor.name === 'http.server.request.duration',
+    );
+    expect(histogram?.dataPoints[0]?.attributes['http.route']).toBe('/api/work/:id');
     expect(
       data.find((metric) => metric.descriptor.name === 'http.server.active_requests')?.dataPoints[0]
         ?.value,
@@ -267,6 +287,110 @@ describe('HTTP 自动埋点和业务适配', () => {
       data.find((metric) => metric.descriptor.name === 'moelian.http.server.requests')
         ?.dataPoints[0]?.attributes['app.outcome'],
     ).toBe('aborted');
+  });
+
+  it('未匹配路由走 H3 错误分支时不返回空路由且不标为系统错误', async () => {
+    const url = await serve(defineEventHandler(() => ({ code: 0 })));
+    const response = await fetch(url + '/api/missing/endpoint', { method: 'POST' });
+    expect(response.status).toBe(404);
+    await response.text();
+    const data = await exportedMetrics();
+    await processor.forceFlush();
+    const span = spans.getFinishedSpans()[0];
+    expect(span?.name).toBe('POST unmatched');
+    expect(span?.attributes['http.route']).toBe('unmatched');
+    expect(span?.attributes['app.outcome']).toBe('client_error');
+    expect(span?.status.code).toBe(SpanStatusCode.UNSET);
+    const histogram = data.find(
+      (metric) => metric.descriptor.name === 'http.server.request.duration',
+    );
+    expect(histogram?.dataPoints[0]?.attributes['http.route']).toBe('unmatched');
+  });
+
+  it('重定向与直接结束响应绕过 beforeResponse 时仍写入低基数路由', async () => {
+    const url = await serveApp((app) => {
+      app.use(
+        defineEventHandler((event) => {
+          if (event.path === '/') return sendRedirect(event, '/manga', 301);
+          if (event.path.startsWith('/_nuxt/')) {
+            event.node.res.statusCode = 200;
+            event.node.res.end('ok');
+            return undefined;
+          }
+          return 'fallback';
+        }),
+      );
+    });
+    const redirectRes = await fetch(url + '/', { redirect: 'manual' });
+    expect(redirectRes.status).toBe(301);
+    const assetRes = await fetch(url + '/_nuxt/entry.abc.js');
+    expect(assetRes.status).toBe(200);
+    await assetRes.text();
+    await processor.forceFlush();
+    const exported = spans.getFinishedSpans();
+    expect(exported.map((item) => item.name)).toEqual(['GET /', 'GET /_nuxt/**']);
+    expect(exported.map((item) => item.attributes['http.route'])).toEqual(['/', '/_nuxt/**']);
+  });
+
+  it('Nuxt SSR 通配路由替换为真实页面模板或 unmatched，CSR 路径安全归并', async () => {
+    const url = await serveApp((app) => {
+      const router = createRouter();
+      router.get(
+        '/**',
+        defineEventHandler((event) => {
+          if (event.path.startsWith('/manga/')) event.context.nuxtRoute = '/manga/:id()';
+          else if (event.path.startsWith('/missing')) event.context.nuxtRoute = 'unmatched';
+          return '<html></html>';
+        }),
+      );
+      app.use(router.handler);
+    });
+    for (const path of ['/manga/42?from=list', '/missing', '/login', '/admin/works/99?secret=1']) {
+      const res = await fetch(url + path);
+      await res.text();
+    }
+    const data = await exportedMetrics();
+    await processor.forceFlush();
+    const exported = spans.getFinishedSpans();
+    expect(exported.map((item) => item.name)).toEqual([
+      'GET /manga/:id',
+      'GET unmatched',
+      'GET /login',
+      'GET /admin/**',
+    ]);
+    expect(exported.map((item) => item.attributes['http.route'])).toEqual([
+      '/manga/:id',
+      'unmatched',
+      '/login',
+      '/admin/**',
+    ]);
+    expect(JSON.stringify(exported)).not.toMatch(DISALLOWED_SSR_TRACE_PATTERN);
+    const results = data.find(
+      (metric) => metric.descriptor.name === 'moelian.http.server.requests',
+    );
+    expect(results?.dataPoints.map((point) => point.attributes['http.route']).toSorted()).toEqual([
+      '/admin/**',
+      '/login',
+      '/manga/:id',
+      'unmatched',
+    ]);
+  });
+
+  it('未进入 Nitro 请求钩子就结束的 HTTP 请求仍兜底标记为 unmatched', async () => {
+    const server = createServer((_req, res) => {
+      res.statusCode = 400;
+      res.end('bad');
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('未能分配端口');
+    const res = await fetch(`http://127.0.0.1:${address.port}/raw-early`, { method: 'POST' });
+    await res.text();
+    await processor.forceFlush();
+    const span = spans.getFinishedSpans()[0];
+    expect(span?.name).toBe('POST unmatched');
+    expect(span?.attributes['http.route']).toBe('unmatched');
   });
 
   it('导出前过滤查询文本、连接字符串和原始异常内容', async () => {

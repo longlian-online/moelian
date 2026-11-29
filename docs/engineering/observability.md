@@ -26,7 +26,7 @@ OTEL_METRIC_EXPORT_INTERVAL=10000
 
 此模式直接在终端输出完成的 span 和周期指标，无需部署 Collector 或存储服务。首次请求后会看到 HTTP span；涉及数据库操作时会看到 `prisma:client:*` 和可用的引擎 span。关闭应用会刷新已采集数据。日志、链路、指标分别初始化，日志导出关闭不会影响另外两种信号。
 
-官方 HTTP instrumentation 负责真实网络请求的 span、异步上下文、上游 W3C `traceparent` 接续和耗时统计。Nitro 插件仅补充路由模板、业务码、响应头及异常结果，不包裹或替换 `h3App.handler`。SSR 内部请求沿用外层上下文，不重复创建 HTTP span，也不会覆盖外层路由。未知系统异常以及业务码 `50000` 会标记为 ERROR，普通参数错误、业务拒绝及 HTTP 4xx 不算系统故障。原有响应结构和 HTTP 状态不变。
+官方 HTTP instrumentation 负责真实网络请求的 span、异步上下文、上游 W3C `traceparent` 接续和耗时统计。Nitro 插件与 Nuxt 服务端插件共同补充路由模板、业务码、响应头、`request_id` 及异常结果，不包裹或替换 `h3App.handler`：SSR 页面由 Nuxt 服务端插件记录归一化后的 `vue-router` 模板替代 `/**`，CSR 页面与静态资源前缀按受控白名单归并；绕过 `beforeResponse` 的错误、重定向、静态资源及客户端中断请求会在结束前兜底填充路由模板或 `unmatched`。SSR 内部请求沿用外层上下文，不重复创建 HTTP span，也不会覆盖外层路由。未知系统异常以及业务码 `50000` 会标记为 ERROR，普通参数错误、业务拒绝及 HTTP 4xx 不算系统故障。原有响应结构和 HTTP 状态不变。
 
 链路导出使用独立属性白名单，过滤 SQL、查询参数、连接字符串和原始异常文本；具体异常消息和堆栈从关联的脱敏日志查看。
 
