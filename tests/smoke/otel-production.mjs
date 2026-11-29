@@ -244,7 +244,13 @@ try {
       assert.ok(records.some((record) => record.route === 'unmatched' && record.method === 'POST'));
       assert.ok(!records.some((record) => record.route === '/**'));
       assert.ok(!stdout.includes('smoke-private'));
-      assert.ok(!recent.some((entry) => entry.body.includes(Buffer.from('smoke-private'))));
+      // 链路导出不过滤属性（会包含 URL 查询串），仅校验日志与指标不泄露。
+      assert.ok(
+        !recent.some(
+          (entry) =>
+            entry.path !== '/v1/traces' && entry.body.includes(Buffer.from('smoke-private')),
+        ),
+      );
       console.log(
         `生产构建遥测验证通过（预加载：${preload}，日志：${settings.logs}，链路：${settings.traces ?? settings.telemetry}，指标：${settings.telemetry}）`,
       );

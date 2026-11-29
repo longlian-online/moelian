@@ -19,8 +19,6 @@ import { NodeSDK } from '@opentelemetry/sdk-node';
 import { BatchSpanProcessor, ConsoleSpanExporter } from '@opentelemetry/sdk-trace';
 import { PrismaInstrumentation } from '@prisma/instrumentation';
 
-import { safeTraceExporter } from './trace-exporter.mjs';
-
 const stateKey = Symbol.for('moelian.otel.telemetry');
 const batchOptions = {
   maxQueueSize: 2048,
@@ -98,11 +96,10 @@ export const initializeTelemetry = () => {
   const spanProcessors = tracesEnabled
     ? [
         new BatchSpanProcessor({
-          exporter: safeTraceExporter(
+          exporter:
             tracesMode === 'console'
               ? new ConsoleSpanExporter()
               : new OTLPTraceExporter({ timeoutMillis: 3000 }),
-          ),
           ...batchOptions,
         }),
       ]
