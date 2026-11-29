@@ -24,6 +24,15 @@ export default defineConfig({
           environment: 'node',
         },
       },
+      {
+        extends: false,
+        test: {
+          name: 'boundaries',
+          root: fileURLToPath(new URL('.', import.meta.url)),
+          include: ['tests/lint/**/*.spec.ts'],
+          environment: 'node',
+        },
+      },
     ],
   },
 });

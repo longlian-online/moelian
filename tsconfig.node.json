@@ -9,6 +9,7 @@
     "oxfmt.config.mts",
     "oxlint.config.mts",
     "script/**/*.mts",
+    "tests/**/*.ts",
     "vitest.config.mts"
   ]
 }

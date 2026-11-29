@@ -34,7 +34,7 @@ export const ENVIRONMENT_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
-    files: ['{apps,packages}/*/tests/**/*.{ts,mjs}'],
+    files: ['tests/**/*.ts', '{apps,packages}/*/tests/**/*.{ts,mjs}'],
     plugins: ['vitest'],
     env: { node: true },
     rules: {

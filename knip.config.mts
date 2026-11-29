@@ -6,6 +6,8 @@ const config: KnipConfig = {
       entry: [
         // package.json#prepare 通过 node -e 动态导入（script/lint-staged.mts 已由内置 lefthook 插件自动识别）
         'script/prepare-hooks.mts',
+        // 跨包边界红线负向回归测试
+        'tests/lint/**/*.spec.ts',
       ],
       ignoreBinaries: [
         // .github/workflows/ 在阶段 1 暂不改动，对应 CLI 已迁入子工作区
