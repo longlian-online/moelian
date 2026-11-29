@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { listForWeb } from '#server/repository/work';
-import { ContentType } from '~~/generated/prisma/client';
-import type { Prisma } from '~~/generated/prisma/client';
+import { ContentType } from '@moelian/db';
+import type { Prisma } from '@moelian/db';
 
 const OR_EXISTS_PATTERN = /\)\s*OR\s*EXISTS/;
 

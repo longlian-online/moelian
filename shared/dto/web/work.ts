@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { ContentType } from '~~/generated/prisma/browser';
-import type { LengthType, SerialStatus } from '~~/generated/prisma/browser';
+import { ContentType } from '@moelian/contracts/common';
+import type { LengthType, SerialStatus } from '@moelian/contracts/common';
 
 import { WebPage } from '.';
 

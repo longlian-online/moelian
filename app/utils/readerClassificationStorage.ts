@@ -1,4 +1,4 @@
-import type { ReaderClassificationScene } from '~~/generated/prisma/browser';
+import type { ReaderClassificationScene } from '@moelian/contracts/common';
 
 const STORAGE_KEY = 'moelian:reader-classification:submitted:v1';
 const MAX_STORED_ENTRIES = 200;

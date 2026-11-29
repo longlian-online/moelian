@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ResourceType } from '~~/generated/prisma/browser';
+import { ResourceType } from '@moelian/contracts/common';
 
 export const CreateResourceReq = z.object({
   type: z.enum(ResourceType),

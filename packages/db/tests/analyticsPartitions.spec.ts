@@ -1,16 +1,11 @@
 import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from 'vitest';
 
-import {
-  analyticsIndexesMigration,
-  analyticsMigration,
-  analyticsPartitionsMigration,
-  analyticsTableMigration,
-} from '../analyticsMigrations';
+import { ANALYTICS_MIGRATIONS, readMigrationSql } from '../src/migrations';
 
 const setupBaseTable = async (db: PGlite) => {
-  await db.exec(await analyticsMigration(analyticsTableMigration));
-  await db.exec(await analyticsMigration(analyticsIndexesMigration));
+  await db.exec(await readMigrationSql(ANALYTICS_MIGRATIONS.table));
+  await db.exec(await readMigrationSql(ANALYTICS_MIGRATIONS.indexes));
 };
 
 test.each([
@@ -39,7 +34,7 @@ test.each([
       }
 
       const beforeRows = (await db.query('SELECT * FROM "AnalyticsEvent" ORDER BY id')).rows;
-      await db.exec(await analyticsMigration(analyticsPartitionsMigration));
+      await db.exec(await readMigrationSql(ANALYTICS_MIGRATIONS.partitions));
 
       const afterRows = (await db.query('SELECT * FROM "AnalyticsEvent" ORDER BY id')).rows;
       expect(afterRows).toEqual(beforeRows);
@@ -107,7 +102,7 @@ test('按北京时间月界与 DEFAULT 分区路由，复合主键约束生效',
   const db = new PGlite();
   try {
     await setupBaseTable(db);
-    await db.exec(await analyticsMigration(analyticsPartitionsMigration));
+    await db.exec(await readMigrationSql(ANALYTICS_MIGRATIONS.partitions));
 
     const routed = await db.query<{ partition: string }>(
       `INSERT INTO "AnalyticsEvent" (event_id, event_type, received_at)

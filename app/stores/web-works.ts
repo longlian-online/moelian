@@ -1,5 +1,5 @@
 import type { WorkListReq, WorkListRes } from '#shared/dto/web/work';
-import { ContentType } from '~~/generated/prisma/browser';
+import { ContentType } from '@moelian/contracts/common';
 // ⚠️ 后端写死的每页限制：24
 const HARDCODED_LIMIT = 24;
 

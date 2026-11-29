@@ -1,6 +1,6 @@
 import { splitClassificationTags } from '#shared/readerClassification';
-import type { ReaderClassificationScene } from '~~/generated/prisma/client';
-import { ContentType, Prisma, Status } from '~~/generated/prisma/client';
+import type { ReaderClassificationScene } from '@moelian/db';
+import { ContentType, Prisma, Status } from '@moelian/db';
 
 export interface StoredClassificationSubmission {
   work_id: number;

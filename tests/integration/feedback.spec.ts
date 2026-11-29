@@ -1,9 +1,8 @@
-import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createFeedback, listFeedback } from '#server/repository/feedback';
 import { pagination } from '#server/utils/db';
-import { PrismaClient } from '~~/generated/prisma/client';
+import { createPrismaClient } from '@moelian/db';
 
 const url = process.env.FEEDBACK_TEST_DATABASE_URL;
 const safe =
@@ -13,10 +12,8 @@ if (url !== undefined && !safe) {
 }
 
 const connect = () =>
-  new PrismaClient({
-    adapter: new PrismaPg({
-      connectionString: safe ? url : 'postgresql://invalid@127.0.0.1:1/moelian_feedback_test',
-    }),
+  createPrismaClient({
+    connectionString: safe ? url : 'postgresql://invalid@127.0.0.1:1/moelian_feedback_test',
   });
 
 describe.skipIf(!safe)('意见反馈 PostgreSQL 集成', () => {

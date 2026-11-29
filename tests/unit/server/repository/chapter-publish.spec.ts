@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { publishAllReady } from '#server/repository/chapter';
-import type { Prisma } from '~~/generated/prisma/client';
+import type { Prisma } from '@moelian/db';
 
 interface Row {
   id: number;

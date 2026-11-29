@@ -6,7 +6,7 @@ import type {
   AnalyticsWorkSortKey,
   AnalyticsWorksQuery,
 } from '#shared/dto/admin/analytics';
-import { Prisma } from '~~/generated/prisma/client';
+import { Prisma } from '@moelian/db';
 
 export interface MetricRow {
   detailViews: number;

@@ -1,0 +1,20 @@
+import { readdir, readFile } from 'node:fs/promises';
+
+const MIGRATIONS_DIR = new URL('../prisma/migrations/', import.meta.url);
+
+export const ANALYTICS_MIGRATIONS = {
+  table: '20261108135000_add_work_visit_events',
+  indexes: '20261116090000_analytics_visit_indexes',
+  partitions: '20261129130000_partition_analytics_event',
+} as const;
+
+export const listMigrationNames = async (): Promise<Array<string>> => {
+  const entries = await readdir(MIGRATIONS_DIR, { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .toSorted();
+};
+
+export const readMigrationSql = async (name: string): Promise<string> =>
+  readFile(new URL(`${name}/migration.sql`, MIGRATIONS_DIR), 'utf8');

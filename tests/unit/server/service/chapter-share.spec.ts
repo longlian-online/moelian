@@ -5,7 +5,7 @@ import * as dao from '#server/repository/chapter';
 import * as resourceRepo from '#server/repository/resource';
 import { getContentByID } from '#server/service/chapter';
 import { getResourceURLByID } from '#server/service/resource';
-import type { Chapter, Resource, Work } from '~~/generated/prisma/client';
+import type { Chapter, Resource, Work } from '@moelian/db';
 
 vi.mock('#server/repository/chapter');
 vi.mock('#server/repository/resource');

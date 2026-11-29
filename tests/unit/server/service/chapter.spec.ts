@@ -20,8 +20,8 @@ import {
   TITLE_REPEAT,
 } from '#server/types/business_exception';
 import { RepositoryConflict } from '#server/types/repository_error';
-import type { Chapter, Resource } from '~~/generated/prisma/client';
-import { Status } from '~~/generated/prisma/client';
+import type { Chapter, Resource } from '@moelian/db';
+import { Status } from '@moelian/db';
 
 vi.mock('#server/repository/chapter');
 vi.mock('#server/repository/resource');

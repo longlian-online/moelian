@@ -4,7 +4,7 @@ import {
   listLastChapterByWorkIDs,
 } from '#server/repository/chapter';
 import * as tagDao from '#server/repository/tag';
-import type { Resource, Work } from '~~/generated/prisma/client';
+import type { Resource, Work } from '@moelian/db';
 
 import * as dao from '../repository/work';
 import {

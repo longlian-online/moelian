@@ -7,7 +7,7 @@ import {
   TAG_REPEAT,
 } from '#server/types/business_exception';
 import type { TagWorksBinding } from '#shared/dto/admin/tag';
-import type { Tag } from '~~/generated/prisma/client';
+import type { Tag } from '@moelian/db';
 
 export type ListForAdminInput = dao.ListForAdminInput;
 export type CreateTagInput = dao.CreateTagInput;

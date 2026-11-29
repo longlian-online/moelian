@@ -8,11 +8,11 @@ import { VUE_OVERRIDES, VUE_SETTINGS } from './lint/vue.mts';
 
 export default defineConfig({
   ignorePatterns: [
-    '.nuxt/**',
-    '.output/**',
-    'dist/**',
-    'generated/**',
-    'prisma/migrations/**',
+    '**/.nuxt/**',
+    '**/.output/**',
+    '**/dist/**',
+    '**/generated/**',
+    'packages/db/prisma/migrations/**',
     '.agents/**',
     'oxlint-vize-original-*.mts',
     '**/*.tsbuildinfo',

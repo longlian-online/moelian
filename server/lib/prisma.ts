@@ -1,17 +1,11 @@
-import { PrismaPg } from '@prisma/adapter-pg';
+import { createPrismaClient } from '@moelian/db';
 
-import { PrismaClient } from '~~/generated/prisma/client';
+export * from '@moelian/db';
 
-export * from '~~/generated/prisma/client';
-
-const prismaClientSingleton = () => {
-  const adapter = new PrismaPg({
+const prismaClientSingleton = () =>
+  createPrismaClient({
     connectionString: process.env.DATABASE_URL ?? '',
   });
-  // SQL 和查询参数可能包含用户数据，因此不将其收集到日志中。
-  const prisma = new PrismaClient({ adapter });
-  return prisma;
-};
 
 const globalForPrisma = globalThis as typeof globalThis & {
   prismaGlobal?: ReturnType<typeof prismaClientSingleton>;

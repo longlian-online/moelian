@@ -5,7 +5,7 @@ import {
   MIN_READER_CLASSIFICATION_GENRES,
 } from '#shared/readerClassification';
 import type { EndingTagName } from '#shared/readerClassification';
-import type { ReaderClassificationScene, SerialStatus } from '~~/generated/prisma/browser';
+import type { ReaderClassificationScene, SerialStatus } from '@moelian/contracts/common';
 
 const positiveInt = z.number().int().min(1).max(2_147_483_647);
 

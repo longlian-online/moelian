@@ -6,7 +6,7 @@ import { findUserByUsernameWithAvatar } from '#server/repository/user';
 import { getPresignedReadUrl } from '#server/service/cos';
 import { login } from '#server/service/session';
 import { USER_DISABLE, USERNAME_OR_PASSWORD_ERROR } from '#server/types/business_exception';
-import { Role, Status } from '~~/generated/prisma/client';
+import { Role, Status } from '@moelian/db';
 
 vi.mock('#server/repository/user');
 vi.mock('#server/service/cos');

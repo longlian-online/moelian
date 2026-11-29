@@ -1,7 +1,7 @@
 import { createFeedback, listFeedback } from '#server/repository/feedback';
 import type { PageResponse } from '#shared/dto';
 import type { FeedbackListItem, FeedbackListQuery, FeedbackSubmitReq } from '#shared/dto/feedback';
-import { Prisma } from '~~/generated/prisma/client';
+import { Prisma } from '@moelian/db';
 
 const PRISMA_ERROR_CODE = /^P\d{4}$/;
 

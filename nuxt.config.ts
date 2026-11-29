@@ -22,7 +22,6 @@ export default defineNuxtConfig({
         '../observability/**/*',
         '../oxfmt.config.mts',
         '../oxlint.config.mts',
-        '../prisma.config.mts',
         '../script/**/*.mts',
         '../tests/smoke/**/*',
         '../vitest.config.mts',

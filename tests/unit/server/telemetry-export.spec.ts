@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 const execute = promisify(execFile);
 const UUID_PATTERN = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/;
+const DB_CLIENT_MODULE_URL = new URL('../../../packages/db/src/client.ts', import.meta.url).href;
 const hasBytes = (buffer: Buffer, marker: string) => buffer.includes(Buffer.from(marker));
 const script = `
 import { initializeTelemetry, flushTelemetry, shutdownTelemetry } from './observability/telemetry.mjs';
@@ -22,14 +23,10 @@ const span = tracer?.startSpan('local.request');
 span?.setAttribute('db.query.text', 'SELECT smoke-sql');
 span?.end();
 if (tracer && process.env.SMOKE_PRISMA === 'true') {
-  const [{ PrismaPg }, { PrismaClient }] = await Promise.all([
-    import('@prisma/adapter-pg'),
-    import('./generated/prisma/client.ts'),
-  ]);
-  const adapter = new PrismaPg({
+  const { createPrismaClient } = await import(${JSON.stringify(DB_CLIENT_MODULE_URL)});
+  const client = createPrismaClient({
     connectionString: 'postgresql://smoke:smoke@127.0.0.1:1/smoke?connect_timeout=1',
   });
-  const client = new PrismaClient({ adapter });
   await tracer.startActiveSpan('local.prisma', async (parent) => {
     try { await client.user.findMany({ take: 1 }); } catch { /* 本地不可达地址仅用于验证真实 Client 埋点。 */ }
     finally { await client.$disconnect(); parent.end(); }

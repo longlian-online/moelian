@@ -2,8 +2,8 @@ import dayjs from 'dayjs';
 
 import type { PageRequestSchema } from '#shared/dto';
 import type { SortType, TagMatchMode } from '#shared/dto/web/work';
-import type { ContentType, Resource, Work } from '~~/generated/prisma/client';
-import { Prisma, Status } from '~~/generated/prisma/client';
+import type { ContentType, Resource, Work } from '@moelian/db';
+import { Prisma, Status } from '@moelian/db';
 
 export type CreateWorkInput = Omit<
   Work,

@@ -2,7 +2,7 @@ import { getResourceURL } from '#server/service/resource';
 import { detailForWeb } from '#server/service/work';
 import { WorkDetailParams } from '#shared/dto/web/work';
 import type { WorkDetailRes } from '#shared/dto/web/work';
-import { ResourceType } from '~~/generated/prisma/client';
+import { ResourceType } from '@moelian/db';
 
 export default defineWrappedResponseHandler(async (event): Promise<WorkDetailRes> => {
   const { id } = WorkDetailParams.parse(getRouterParams(event));

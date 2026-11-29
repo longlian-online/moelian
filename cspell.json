@@ -6,11 +6,11 @@
   "ignorePaths": [
     ".git/**",
     "node_modules/**",
-    ".nuxt/**",
-    ".output/**",
-    "dist/**",
-    "generated/**",
-    "prisma/migrations/**",
+    "**/.nuxt/**",
+    "**/.output/**",
+    "**/dist/**",
+    "**/generated/**",
+    "packages/db/prisma/migrations/**",
     "pnpm-lock.yaml",
     ".agents/**",
     "_notes/**",
@@ -43,7 +43,7 @@
       "words": ["dbaeumer", "esbenp", "streetsidesoftware"]
     },
     {
-      "filename": "tests/**",
+      "filename": "**/tests/**",
       "words": ["EdgiOS", "KHTML", "testuser", "wrongpassword"]
     }
   ],

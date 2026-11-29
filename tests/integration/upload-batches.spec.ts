@@ -1,4 +1,3 @@
-import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { chapterUpdate, create as createLegacyChapter } from '#server/repository/chapter';
@@ -12,16 +11,14 @@ import {
   getBatch,
 } from '#server/repository/upload';
 import { UploadBatchCreateReq } from '#shared/dto/admin/upload';
-import { PrismaClient } from '~~/generated/prisma/client';
+import { createPrismaClient } from '@moelian/db';
 
 // 只允许显式配置的独立本机测试库，绝不使用 DATABASE_URL。
 const url = process.env.UPLOAD_TEST_DATABASE_URL;
 const safe = url && /^postgresql:\/\/[^@]*@127\.0\.0\.1:\d+\/moelian_upload_test(?:\?|$)/.test(url);
 describe.skipIf(!safe)('上传批次 PostgreSQL 事务', () => {
   const connectionString = safe ? url : 'postgresql://invalid@127.0.0.1:1/moelian_upload_test';
-  const db = new PrismaClient({
-    adapter: new PrismaPg({ connectionString }),
-  });
+  const db = createPrismaClient({ connectionString });
   let workId: number, ownerId: number;
   beforeAll(async () => {
     vi.stubGlobal('useDB', () => db);

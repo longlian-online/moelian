@@ -1,8 +1,8 @@
 import dayjs from 'dayjs';
 
 import type { PageRequestSchema } from '#shared/dto';
-import type { Prisma, Resource, Tag } from '~~/generated/prisma/client';
-import { Status } from '~~/generated/prisma/client';
+import type { Prisma, Resource, Tag } from '@moelian/db';
+import { Status } from '@moelian/db';
 
 export interface ListForAdminInput {
   equals: Partial<Pick<Tag, 'id'>>;

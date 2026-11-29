@@ -4,7 +4,7 @@ import { getResourceURL } from '#server/service/resource';
 import { recommendWorks } from '#server/service/work';
 import type { WorkListRes } from '#shared/dto/web/work';
 import { RecommendReq } from '#shared/dto/web/work';
-import { ResourceType } from '~~/generated/prisma/client';
+import { ResourceType } from '@moelian/db';
 
 export default defineWrappedResponseHandler(async (event): Promise<WorkListRes> => {
   const data = RecommendReq.parse(await getQuery(event));

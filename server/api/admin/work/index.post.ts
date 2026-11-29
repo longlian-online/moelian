@@ -3,7 +3,7 @@ import { uuidv7 } from 'uuidv7';
 import { create } from '#server/service/work';
 import { WorkCreateReq } from '#shared/dto/admin/work';
 import type { WorkCreateRes } from '#shared/dto/admin/work';
-import { SerialStatus, Status } from '~~/generated/prisma/client';
+import { SerialStatus, Status } from '@moelian/db';
 
 export default defineWrappedResponseHandler(async (event): Promise<WorkCreateRes> => {
   const user = await requireSessionUser(event);

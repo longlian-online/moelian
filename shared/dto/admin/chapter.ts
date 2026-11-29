@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ContentType, Status } from '~~/generated/prisma/browser';
+import { ContentType, Status } from '@moelian/contracts/common';
 
 import { PageRequestSchema } from '..';
 

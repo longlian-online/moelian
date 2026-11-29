@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
-import { Role, Status } from '~~/generated/prisma/browser';
-import type { User } from '~~/generated/prisma/browser';
+import { Role, Status } from '@moelian/contracts/common';
 
 import { PageRequestSchema, PasswordSchema, UsernameSchema } from '../';
 
@@ -26,10 +25,15 @@ export const UserAdminListReq = z.strictObject({
 });
 export type UserAdminListReq = z.infer<typeof UserAdminListReq>;
 
-export type UserAdminListItem = Omit<
-  User,
-  'updated_at' | 'deleted_at' | 'password' | 'avatar_id'
-> & { avatar: string };
+export interface UserAdminListItem {
+  id: number;
+  created_at: Date;
+  username: string;
+  nickname: string;
+  status: Status;
+  role: Role;
+  avatar: string;
+}
 export interface UserAdminListRes {
   list: Array<UserAdminListItem>;
   total: number;

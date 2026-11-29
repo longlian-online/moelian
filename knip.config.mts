@@ -15,17 +15,26 @@ const config: KnipConfig = {
         // 独立生产构建遥测冒烟脚本
         'tests/smoke/otel-production.mjs',
       ],
+      ignoreBinaries: [
+        // .github/workflows/ 在阶段 1 暂不改动，prisma CLI 已迁入 packages/db
+        'prisma',
+      ],
       ignoreDependencies: [
         // 由 vuetify-nuxt-module 按 icons.defaultSet: 'mdi' 配置动态加载
         '@mdi/font',
-        // generated/prisma 运行期依赖，静态分析不会扫描生成目录
-        '@prisma/client',
         // 由 Nuxt 内置导出并映射于 .nuxt/tsconfig.*.json，无需直接声明 nitropack 依赖
         'nitropack',
       ],
     },
     'packages/contracts': {
       entry: ['tests/**/*.spec.ts'],
+    },
+    'packages/db': {
+      entry: ['tests/**/*.spec.ts'],
+      ignoreDependencies: [
+        // src/generated/prisma 运行期依赖，静态分析跳过生成目录
+        '@prisma/client',
+      ],
     },
   },
 };

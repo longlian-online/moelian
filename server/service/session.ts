@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt';
 
 import * as dao from '#server/repository/user';
 import { USER_DISABLE, USERNAME_OR_PASSWORD_ERROR } from '#server/types/business_exception';
-import { Status } from '~~/generated/prisma/client';
+import { Status } from '@moelian/db';
 
 import { ResourceType } from '../lib/prisma';
 import { getResourceURL } from './resource';

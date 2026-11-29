@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createFeedback, listFeedback } from '#server/repository/feedback';
 import { getFeedbackList, submitFeedback } from '#server/service/feedback';
-import { Prisma } from '~~/generated/prisma/client';
+import { Prisma } from '@moelian/db';
 
 vi.mock('#server/repository/feedback', () => ({
   createFeedback: vi.fn<typeof createFeedback>(),

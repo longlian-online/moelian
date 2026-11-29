@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
-import { ContentType, LengthType, SerialStatus, Status } from '~~/generated/prisma/browser';
-import type { Work } from '~~/generated/prisma/browser';
+import { ContentType, LengthType, SerialStatus, Status } from '@moelian/contracts/common';
 
 import { PageRequestSchema } from '..';
 
@@ -70,25 +69,23 @@ export const WorkAdminListReq = z.strictObject({
 
 export type WorkAdminListReq = z.infer<typeof WorkAdminListReq>;
 
-export type WorkAdminListItem = Pick<
-  Work,
-  | 'id'
-  | 'created_at'
-  | 'author'
-  | 'content_type'
-  | 'length_type'
-  | 'serial_status'
-  | 'title'
-  | 'status'
-  | 'description'
-  | 'biz_no'
-> & {
+export interface WorkAdminListItem {
+  id: number;
+  created_at: Date;
+  author: string;
+  content_type: ContentType;
+  length_type: LengthType;
+  serial_status: SerialStatus;
+  title: string;
+  status: Status;
+  description: string;
+  biz_no: string;
   group: string | null;
   viewCount?: number;
   chapterViewCount?: number;
   cover: string;
   tags: Array<string>;
-};
+}
 export interface WorkAdminListRes {
   list: Array<WorkAdminListItem>;
   total: number;

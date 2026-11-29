@@ -10,7 +10,7 @@ import {
   splitClassificationTags,
 } from '#shared/readerClassification';
 import type { ApiResponse } from '#shared/types/api';
-import type { ReaderClassificationScene } from '~~/generated/prisma/browser';
+import type { ReaderClassificationScene } from '@moelian/contracts/common';
 
 const props = defineProps<{
   workId: number;

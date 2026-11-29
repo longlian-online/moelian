@@ -19,14 +19,8 @@ import {
   AnalyticsQuery,
   AnalyticsWorksQuery,
 } from '#shared/dto/admin/analytics';
-import type { Prisma } from '~~/generated/prisma/client';
-
-import {
-  analyticsIndexesMigration,
-  analyticsMigration,
-  analyticsPartitionsMigration,
-  analyticsTableMigration,
-} from '../analyticsMigrations';
+import type { Prisma } from '@moelian/db';
+import { ANALYTICS_MIGRATIONS, readMigrationSql } from '@moelian/db/migrations';
 
 const db = new PGlite();
 const query = { start: '2026-11-10', end: '2026-11-11' };
@@ -63,11 +57,11 @@ beforeAll(async () => {
  INSERT INTO "Work" VALUES (1,'漫画一','Manga',null,null),(2,'小说二','Novel',null,null),(3,'已删除','Manga',now(),null);
  INSERT INTO "Chapter" (id,work_id,title,no) VALUES (11,1,'第一章',1),(12,1,'第二章',2),(21,2,'小说第一章',1);`);
   for (const name of [
-    analyticsTableMigration,
-    analyticsIndexesMigration,
-    analyticsPartitionsMigration,
+    ANALYTICS_MIGRATIONS.table,
+    ANALYTICS_MIGRATIONS.indexes,
+    ANALYTICS_MIGRATIONS.partitions,
   ]) {
-    await db.exec(await analyticsMigration(name));
+    await db.exec(await readMigrationSql(name));
   }
 }, 30000);
 afterAll(() => db.close());

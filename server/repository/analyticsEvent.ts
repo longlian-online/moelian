@@ -1,4 +1,4 @@
-import { Status } from '~~/generated/prisma/client';
+import { Status } from '@moelian/db';
 
 export interface AnalyticsEventInsert {
   eventId: string;

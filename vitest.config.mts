@@ -27,6 +27,15 @@ export default defineConfig(async (env) => {
             environment: 'node',
           },
         },
+        {
+          extends: false,
+          test: {
+            name: 'db',
+            root: fileURLToPath(new URL('./packages/db', import.meta.url)),
+            include: ['tests/**/*.spec.ts'],
+            environment: 'node',
+          },
+        },
       ],
     },
   };
