@@ -19,8 +19,6 @@ import { NodeSDK } from '@opentelemetry/sdk-node';
 import { BatchSpanProcessor, ConsoleSpanExporter } from '@opentelemetry/sdk-trace';
 import { PrismaInstrumentation } from '@prisma/instrumentation';
 
-import { safeTraceExporter } from './trace-exporter.mjs';
-
 const stateKey = Symbol.for('moelian.otel.telemetry');
 const batchOptions = {
   maxQueueSize: 2048,
@@ -56,16 +54,23 @@ export const createHttpInstrumentation = () => {
   return new HttpInstrumentation({
     enabled: false,
     disableOutgoingRequestInstrumentation: true,
-    requestHook(span, request) {
-      // 标识真实网络请求，避免 SSR 内部调用改写外层请求的 span。
-      request[Symbol.for('moelian.http.span')] = span;
+    requestHook(span) {
+      // 标记由官方 HTTP 埋点创建的真实服务端 span，兼容 EdgeOne 等会包装 req 对象的运行环境。
+      Reflect.set(span, Symbol.for('moelian.http.serverSpan'), true);
     },
     applyCustomAttributesOnSpan(span, request, response) {
-      // HTTP 状态判断完成后，补回被业务响应包装器捕获的系统异常。
-      const result = Reflect.get(request, Symbol.for('moelian.http.result'));
-      if (result?.systemError || !response.writableFinished)
-        span.setStatus({ code: SpanStatusCode.ERROR });
-      if (!response.writableFinished) span.setAttribute('app.outcome', 'aborted');
+      // 在 span 结束前兜底同步路由模板与状态，覆盖绕过 beforeResponse 的错误、重定向、静态资源与中断请求。
+      const result = Reflect.get(span, Symbol.for('moelian.http.result'));
+      const aborted = !response.writableFinished;
+      if (typeof result?.finalizeSpan === 'function') {
+        result.finalizeSpan(aborted);
+      } else {
+        const method = request.method ?? 'HTTP';
+        span.updateName(`${method} unmatched`);
+        span.setAttribute('http.route', 'unmatched');
+        if (aborted) span.setAttribute('app.outcome', 'aborted');
+      }
+      if (result?.systemError || aborted) span.setStatus({ code: SpanStatusCode.ERROR });
     },
   });
 };
@@ -91,11 +96,10 @@ export const initializeTelemetry = () => {
   const spanProcessors = tracesEnabled
     ? [
         new BatchSpanProcessor({
-          exporter: safeTraceExporter(
+          exporter:
             tracesMode === 'console'
               ? new ConsoleSpanExporter()
               : new OTLPTraceExporter({ timeoutMillis: 3000 }),
-          ),
           ...batchOptions,
         }),
       ]

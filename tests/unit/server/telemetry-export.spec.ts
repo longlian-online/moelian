@@ -19,8 +19,7 @@ if (process.env.OTEL_LOGS_EXPORTER === 'otlp' && state.sdk) {
 meter?.createCounter('local.request.count').add(1);
 meter?.createHistogram('local.request.duration', { unit: 's' }).record(0.05);
 const span = tracer?.startSpan('local.request');
-span?.setAttribute('db.statement', 'SELECT smoke-private');
-span?.recordException(new Error('smoke-private'));
+span?.setAttribute('db.query.text', 'SELECT smoke-sql');
 span?.end();
 if (tracer && process.env.SMOKE_PRISMA === 'true') {
   const [{ PrismaPg }, { PrismaClient }] = await Promise.all([
@@ -200,7 +199,8 @@ await shutdownTelemetry();
     ]) {
       expect({ marker, present: hasBytes(traces, marker) }).toEqual({ marker, present: true });
     }
-    expect(hasBytes(traces, 'smoke-private')).toBe(false);
+    // 链路导出不再过滤属性，SQL 文本原样保留。
+    expect(hasBytes(traces, 'SELECT smoke-sql')).toBe(true);
     for (const marker of [
       'local.request.count',
       'local.request.duration',
@@ -233,7 +233,7 @@ await shutdownTelemetry();
     ).toHaveLength(0);
   }, 20000);
 
-  it('控制台模式无需接收端，直接输出已过滤的链路及运行时指标', async () => {
+  it('控制台模式无需接收端，直接输出链路及运行时指标', async () => {
     const inherited = Object.fromEntries(
       Object.entries(process.env).filter(([key]) => !key.startsWith('OTEL_')),
     );
@@ -252,6 +252,5 @@ await shutdownTelemetry();
     );
     expect(result.stdout).toContain('local.request');
     expect(result.stdout).toContain('process.memory.usage');
-    expect(result.stdout).not.toContain('smoke-private');
   });
 });
