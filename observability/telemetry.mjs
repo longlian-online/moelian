@@ -54,13 +54,13 @@ export const createHttpInstrumentation = () => {
   return new HttpInstrumentation({
     enabled: false,
     disableOutgoingRequestInstrumentation: true,
-    requestHook(span, request) {
-      // 标识真实网络请求，避免 SSR 内部调用改写外层请求的 span。
-      request[Symbol.for('moelian.http.span')] = span;
+    requestHook(span) {
+      // 标记由官方 HTTP 埋点创建的真实服务端 span，兼容 EdgeOne 等会包装 req 对象的运行环境。
+      Reflect.set(span, Symbol.for('moelian.http.serverSpan'), true);
     },
     applyCustomAttributesOnSpan(span, request, response) {
       // 在 span 结束前兜底同步路由模板与状态，覆盖绕过 beforeResponse 的错误、重定向、静态资源与中断请求。
-      const result = Reflect.get(request, Symbol.for('moelian.http.result'));
+      const result = Reflect.get(span, Symbol.for('moelian.http.result'));
       const aborted = !response.writableFinished;
       if (typeof result?.finalizeSpan === 'function') {
         result.finalizeSpan(aborted);

@@ -25,9 +25,12 @@ export const resolveRequestRoute = (event: H3Event): string => {
   const pathname = rawPath.split('?')[0] ?? '';
   if (EXACT_ROUTE_WHITELIST.has(pathname)) return pathname;
   if (pathname === '/admin' || pathname.startsWith('/admin/')) return '/admin/**';
+  if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return '/api/admin/**';
   if (pathname.startsWith('/_nuxt/')) return '/_nuxt/**';
   if (pathname.startsWith('/icons/')) return '/icons/**';
   if (pathname.startsWith('/fonts/')) return '/fonts/**';
+  if (pathname.startsWith('/bookmarks/')) return '/bookmarks/**';
+  if (pathname.startsWith('/community/')) return '/community/**';
 
   return 'unmatched';
 };

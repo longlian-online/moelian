@@ -375,6 +375,55 @@ describe('HTTP 自动埋点和业务适配', () => {
     ]);
   });
 
+  it('运行环境包装原始 req 对象（如 EdgeOne Pages）时仍能认领外层 HTTP span 并隔离内部请求', async () => {
+    const telemetry = createRequestTelemetry(metrics.getMeter('moelian.wrapped'));
+    const app = createApp({
+      onRequest: (event) => telemetry.start(event),
+      onBeforeResponse: (event, response) => observeBusinessCode(event, response.body),
+    });
+    const router = createRouter();
+    router.post(
+      '/api/web/analytics',
+      defineEventHandler(() => {
+        const innerReq = new IncomingMessage(new Socket());
+        innerReq.method = 'GET';
+        innerReq.url = '/internal';
+        const inner = createEvent(innerReq, new ServerResponse(innerReq));
+        inner.context.matchedRoute = { path: '/internal', handlers: {} };
+        telemetry.start(inner);
+        observeBusinessCode(inner, { code: 50000 });
+        expect(inner.context.requestLog?.span).toBeUndefined();
+        return { code: 0 };
+      }),
+    );
+    app.use(router.handler);
+    const h3Listener = toNodeListener(app);
+    // 模拟 EdgeOne Pages 适配器：外层 Node req 经转换后以新 IncomingMessage 传入 Nitro。
+    const server = createServer((outerReq, outerRes) => {
+      const wrappedReq = new IncomingMessage(new Socket());
+      wrappedReq.method = outerReq.method;
+      wrappedReq.url = outerReq.url;
+      wrappedReq.headers = outerReq.headers;
+      h3Listener(wrappedReq, outerRes);
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('未能分配端口');
+    const res = await fetch(`http://127.0.0.1:${address.port}/api/web/analytics`, {
+      method: 'POST',
+    });
+    expect(res.status).toBe(200);
+    await res.text();
+    await processor.forceFlush();
+    const span = spans.getFinishedSpans()[0];
+    expect(span?.name).toBe('POST /api/web/analytics');
+    expect(span?.attributes['http.route']).toBe('/api/web/analytics');
+    expect(span?.attributes['request_id']).toEqual(expect.any(String));
+    expect(span?.attributes['app.outcome']).toBe('success');
+    expect(span?.status.code).toBe(SpanStatusCode.UNSET);
+  });
+
   it('未进入 Nitro 请求钩子就结束的 HTTP 请求仍兜底标记为 unmatched', async () => {
     const server = createServer((_req, res) => {
       res.statusCode = 400;

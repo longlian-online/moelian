@@ -67,8 +67,15 @@ export const createRequestTelemetry = (meter?: Meter) => {
     start(event: H3Event) {
       const request = beginRequestLog(event);
       const span = trace.getSpan(context.active());
-      if (span && Reflect.get(event.node.req, Symbol.for('moelian.http.span')) === span)
+      // 仅由当前真实 HTTP span 的首个 Nitro 请求认领，兼容 EdgeOne 包装 req，同时阻止 SSR 内部请求覆盖外层 span。
+      if (
+        span &&
+        Reflect.get(span, Symbol.for('moelian.http.serverSpan')) === true &&
+        !Reflect.get(span, Symbol.for('moelian.http.result'))
+      ) {
         request.span = span;
+        Reflect.set(span, Symbol.for('moelian.http.result'), request);
+      }
       const spanContext = request.span?.spanContext();
       if (spanContext && trace.isSpanContextValid(spanContext))
         setResponseHeader(event, 'X-Trace-Id', spanContext.traceId);
@@ -101,7 +108,6 @@ export const createRequestTelemetry = (meter?: Meter) => {
       }
       request.span.setAttribute('request_id', request.requestId);
       request.finalizeSpan = (aborted: boolean) => syncRequestSpan(event, { aborted });
-      Reflect.set(event.node.req, Symbol.for('moelian.http.result'), request);
       active?.add(1);
       let completed = false;
       const finish = () => {
