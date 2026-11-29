@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { beijingDayStart, DAY_MS, formatBeijingDate } from '#shared/beijingDate';
 import { AnalyticsQuery } from '#shared/dto/admin/analytics';
-import type { AnalyticsDashboard } from '#shared/dto/admin/analytics';
+import type { AnalyticsDashboard, AnalyticsWorkList } from '#shared/dto/admin/analytics';
 
 defineOptions({ name: 'AdminDashboardPage' });
 definePageMeta({ layout: 'admin' });
@@ -44,11 +44,46 @@ const applyDates = () => {
   }
   range.value = { start: result.data.start, end: result.data.end };
 };
-const { data, pending, error, refresh } = await useApiFetch<AnalyticsDashboard>(
-  '/api/admin/analytics',
-  { query },
+const page = ref(1);
+const limit = ref(10);
+const sortBy = ref<Array<{ key: string; order?: boolean | 'asc' | 'desc' }>>([
+  { key: 'chapterViews', order: 'desc' },
+]);
+watch(
+  [query, sortBy, limit],
+  () => {
+    page.value = 1;
+  },
+  { flush: 'sync' },
 );
+const { data, pending, status, error, refresh } = useApiFetch<AnalyticsDashboard>(
+  '/api/admin/analytics',
+  { query, lazy: true },
+);
+const worksQuery = computed(() => {
+  const currentSort = sortBy.value[0];
+  return {
+    ...query.value,
+    page: page.value,
+    limit: limit.value,
+    ...(currentSort?.key
+      ? { sort: currentSort.key, order: currentSort.order === 'asc' ? 'asc' : 'desc' }
+      : {}),
+  };
+});
+const {
+  data: worksData,
+  pending: worksPending,
+  error: worksError,
+  refresh: refreshWorks,
+} = useApiFetch<AnalyticsWorkList>('/api/admin/analytics/works', {
+  query: worksQuery,
+  lazy: true,
+});
 const dashboard = computed(() => data.value?.data);
+const workItems = computed(() => worksData.value?.data?.items ?? []);
+const worksTotal = computed(() => worksData.value?.data?.total ?? 0);
+const refreshAll = () => Promise.all([refresh(), refreshWorks()]);
 const selectedId = ref<number | null>(null);
 watch(type, () => {
   selectedId.value = null;
@@ -62,7 +97,6 @@ const headers = [
   { title: '分享入口点击次数', key: 'shareClicks' },
   { title: '安利选段点击次数', key: 'quoteClicks' },
 ];
-const sortBy = ref([{ key: 'chapterViews', order: 'desc' as const }]);
 const duration = (value: number | null) => {
   if (value === null) return '—';
   if (value < 60_000) return `${(value / 1000).toFixed(1)} 秒`;
@@ -168,13 +202,15 @@ const empty = computed(
         class="ms-auto"
         variant="tonal"
         prepend-icon="mdi-refresh"
-        :loading="pending"
-        @click="refresh()"
+        :loading="pending || worksPending"
+        @click="refreshAll()"
         >刷新数据</v-btn
       >
     </div>
     <v-progress-linear v-if="pending" indeterminate aria-label="正在加载看板" />
-    <p v-if="pending" class="py-10 text-center" role="status">正在加载数据看板…</p>
+    <p v-if="(status === 'idle' || pending) && !dashboard" class="py-10 text-center" role="status">
+      正在加载数据看板…
+    </p>
     <v-alert v-else-if="error || !dashboard" type="error" variant="tonal"
       >数据加载失败，请检查网络或管理员权限。<v-btn variant="text" @click="refresh()"
         >重试</v-btn
@@ -209,11 +245,20 @@ const empty = computed(
       <v-card variant="outlined" class="mt-5">
         <v-card-title>作品排行</v-card-title
         ><v-card-subtitle>点击作品查看趋势与章节统计；点击列标题排序。</v-card-subtitle>
-        <v-data-table
+        <v-alert v-if="worksError" type="error" variant="tonal" class="ma-4"
+          >排行数据加载失败，请重试。<v-btn variant="text" @click="refreshWorks()"
+            >重试</v-btn
+          ></v-alert
+        >
+        <v-data-table-server
+          v-model:page="page"
+          v-model:items-per-page="limit"
           v-model:sort-by="sortBy"
+          :items-per-page-options="[10, 25, 50]"
+          :items-length="worksTotal"
+          :loading="worksPending"
           :headers
-          :items="dashboard.works"
-          :items-per-page="10"
+          :items="workItems"
           no-data-text="当前筛选下暂无作品"
           items-per-page-text="每页作品数"
         >
@@ -243,7 +288,7 @@ const empty = computed(
           <template #[`item.quoteClicks`]="{ item }">
             {{ item.type === 'Novel' ? (item.quoteClicks ?? '—') : '—' }}
           </template>
-        </v-data-table>
+        </v-data-table-server>
       </v-card>
     </template>
     <v-dialog

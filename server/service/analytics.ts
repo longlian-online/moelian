@@ -3,11 +3,15 @@ import { getPresignedReadUrl } from '#server/service/cos';
 import { DATA_NOT_EXISTS } from '#server/types/business_exception';
 import { DAY_MS, formatBeijingDate } from '#shared/beijingDate';
 import type {
+  AnalyticsChapterList,
+  AnalyticsChaptersQuery,
   AnalyticsDashboard,
   AnalyticsDay,
   AnalyticsMetrics,
   AnalyticsQuery,
   AnalyticsWorkDetail,
+  AnalyticsWorkList,
+  AnalyticsWorksQuery,
 } from '#shared/dto/admin/analytics';
 
 export {
@@ -58,7 +62,7 @@ const groupRows = <T, K>(rows: Array<T>, key: (row: T) => K): Map<K, Array<T>> =
 };
 const buildTrend = (
   query: AnalyticsQuery,
-  rows: Array<dao.MetricRow>,
+  rows: Array<dao.DailyMetricRow>,
   stays: Array<dao.StayRow> = [],
 ): Array<AnalyticsDay> => {
   const { start, end } = dao.analyticsBounds(query);
@@ -75,47 +79,39 @@ const buildTrend = (
   }
   return result;
 };
+
 export const getAnalyticsDashboard = async (query: AnalyticsQuery): Promise<AnalyticsDashboard> => {
-  const [works, rows, stays] = await Promise.all([
-    dao.analyticsWorks(query),
-    dao.analyticsRows(query),
-    dao.analyticsStay(query),
-  ]);
-  const rowsByWork = groupRows(rows, (row) => row.workId);
-  const workItems: AnalyticsDashboard['works'] = [];
-  for (const work of works) {
-    workItems.push({
-      id: work.id,
-      title: work.title,
-      coverUrl: work.Cover ? getPresignedReadUrl({ key: work.Cover.key }) : null,
-      type: work.content_type,
-      ...totalMetrics(rowsByWork.get(work.id) ?? []),
-    });
-  }
+  const [rows, stays] = await Promise.all([dao.analyticsRows(query), dao.analyticsStay(query)]);
   return {
     overview: { ...totalMetrics(rows), averageStayMs: averageStay(stays) },
     trend: buildTrend(query, rows, stays),
-    works: workItems,
   };
 };
+
+export const getAnalyticsWorks = async (query: AnalyticsWorksQuery): Promise<AnalyticsWorkList> => {
+  const [rows, total] = await Promise.all([
+    dao.analyticsWorkRankPage(query),
+    dao.countAnalyticsWorks(query),
+  ]);
+  const items: AnalyticsWorkList['items'] = [];
+  for (const { coverKey, ...work } of rows) {
+    items.push({
+      ...work,
+      coverUrl: coverKey ? getPresignedReadUrl({ key: coverKey }) : null,
+    });
+  }
+  return { items, total };
+};
+
 export const getAnalyticsWork = async (
   query: AnalyticsQuery,
   id: number,
 ): Promise<AnalyticsWorkDetail> => {
-  const [[work], rows, chapters] = await Promise.all([
-    dao.analyticsWorks(query, id),
+  const [work, rows] = await Promise.all([
+    dao.analyticsWorkById(query, id),
     dao.analyticsRows(query, id),
-    dao.analyticsChapters(id),
   ]);
   if (!work) throw new DATA_NOT_EXISTS();
-  const rowsByChapter = groupRows(rows, (row) => row.chapterId);
-  const chapterItems: AnalyticsWorkDetail['chapters'] = [];
-  for (const chapter of chapters) {
-    chapterItems.push({
-      ...chapter,
-      ...totalMetrics(rowsByChapter.get(chapter.id) ?? []),
-    });
-  }
   return {
     work: {
       id,
@@ -124,6 +120,18 @@ export const getAnalyticsWork = async (
       ...totalMetrics(rows),
     },
     trend: buildTrend(query, rows),
-    chapters: chapterItems,
   };
+};
+
+export const getAnalyticsWorkChapters = async (
+  query: AnalyticsChaptersQuery,
+  id: number,
+): Promise<AnalyticsChapterList> => {
+  const work = await dao.analyticsWorkById(query, id);
+  if (!work) throw new DATA_NOT_EXISTS();
+  const [items, total] = await Promise.all([
+    dao.analyticsChapterPage(query, id),
+    dao.countAnalyticsChapters(id),
+  ]);
+  return { items, total };
 };
