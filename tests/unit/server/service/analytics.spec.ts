@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
 import {
   analyticsBounds,
+  analyticsRows,
   cumulativeChapterVisits,
   cumulativeWorkVisits,
 } from '#server/repository/analytics';
@@ -316,6 +317,57 @@ test('停留时长跨月聚合且时间范围查询只扫描对应月份分区',
   expect(relations(explain.rows[0]?.['QUERY PLAN'][0]?.Plan ?? {})).toEqual([
     'AnalyticsEvent_202612',
   ]);
+});
+
+test('analyticsRows 避免相关子查询 SubPlan 且按起始日期裁剪历史分区，单作品兼容历史分享属性', async () => {
+  await event('chapter_view', '2026-11-30T15:00:00Z', 1, 11, 1);
+  await event('chapter_view', '2026-12-02T00:00:00Z', 1, 11, 2);
+  await event('chapter_complete', '2027-01-02T00:00:00Z', 1, 11, 2);
+  await event('moelian.work_share_click', '2026-12-02T01:00:00Z', 0, null, null, { workId: 1 });
+  await event('chapter_view', '2026-12-02T02:00:00Z', 2, 21, 3);
+  await db.exec('ANALYZE "AnalyticsEvent"');
+
+  const workDetail = await getAnalyticsWork({ start: '2026-12-01', end: '2026-12-07' }, 1);
+  expect(workDetail.work).toMatchObject({
+    chapterViews: 1,
+    attempts: 1,
+    completedAttempts: 1,
+    shareClicks: 1,
+  });
+
+  const captured: Array<Prisma.Sql> = [];
+  vi.stubGlobal('useDB', () => ({
+    $queryRaw: async (sql: Prisma.Sql) => {
+      captured.push(sql);
+      return [];
+    },
+  }));
+  await analyticsRows({ start: '2026-12-01', end: '2026-12-07' });
+  await analyticsRows({ start: '2026-12-01', end: '2026-12-07' }, 1);
+
+  interface PlanNode {
+    'Relation Name'?: string;
+    'Parent Relationship'?: string;
+    Plans?: Array<PlanNode>;
+  }
+  const collectRelations = (plan: PlanNode): Array<string> => [
+    ...(plan['Relation Name'] ? [plan['Relation Name']] : []),
+    ...(plan.Plans ?? []).flatMap(collectRelations),
+  ];
+  const hasSubPlan = (plan: PlanNode): boolean =>
+    plan['Parent Relationship'] === 'SubPlan' || (plan.Plans ?? []).some(hasSubPlan);
+
+  for (const sql of captured) {
+    const explain = await db.query<{ 'QUERY PLAN': Array<{ Plan: PlanNode }> }>(
+      `EXPLAIN (FORMAT JSON) ${sql.text}`,
+      sql.values,
+    );
+    const plan = explain.rows[0]?.['QUERY PLAN'][0]?.Plan ?? {};
+    expect(hasSubPlan(plan)).toBe(false);
+    const scanned = collectRelations(plan);
+    expect(scanned).toContain('AnalyticsEvent_202612');
+    expect(scanned).not.toContain('AnalyticsEvent_202611');
+  }
 });
 
 test('日期校验拒绝倒序、非法日期、超长范围，并按北京时间生成查询边界', () => {

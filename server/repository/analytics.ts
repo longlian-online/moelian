@@ -30,17 +30,32 @@ export const analyticsChapters = (workId: number) =>
     orderBy: [{ priority: 'asc' }, { no: 'asc' }, { id: 'asc' }],
   });
 
-// 分享事件的历史作品/章节 ID 保存在 properties 中，不能只按顶层 work_id 查询。
+// 分享事件的历史作品/章节 ID 保存在 properties 中，不能只按顶层 work_id 查询；
+// 传入 workId 时拆出顶层 work_id 分支以命中 (work_id, received_at) 索引，并预聚合 completions 避免逐行相关子查询。
 export const analyticsRows = (query: AnalyticsQuery, workId?: number) => {
   const { start, end } = analyticsBounds(query);
   const chapterDimension = workId ? Prisma.sql`cid` : Prisma.sql`NULL::integer`;
   const attemptChapterDimension = workId ? Prisma.sql`s.cid` : Prisma.sql`NULL::integer`;
-  return useDB().$queryRaw<Array<MetricRow>>(Prisma.sql`
- WITH events AS (
-  SELECT e.*, COALESCE(e.work_id, CASE WHEN e.properties->>'workId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'workId')::bigint <= 2147483647 THEN (e.properties->>'workId')::integer END END) AS wid,
-   COALESCE(e.chapter_id, CASE WHEN e.properties->>'chapterId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'chapterId')::bigint <= 2147483647 THEN (e.properties->>'chapterId')::integer END END) AS cid
-  FROM "AnalyticsEvent" e WHERE e.received_at >= ${start} AND e.received_at < ${end}
+  const cidExpr = Prisma.sql`COALESCE(e.chapter_id, CASE WHEN e.properties->>'chapterId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'chapterId')::bigint <= 2147483647 THEN (e.properties->>'chapterId')::integer END END)`;
+  const eventsCte = workId
+    ? Prisma.sql`
+  SELECT e.*, e.work_id AS wid, ${cidExpr} AS cid
+  FROM "AnalyticsEvent" e
+  WHERE e.work_id = ${workId} AND e.received_at >= ${start} AND e.received_at < ${end}
    AND e.event_type IN ('work_detail_view', 'chapter_view', 'chapter_complete', 'moelian.work_share_click', 'moelian.novel_quote_share_click')
+  UNION ALL
+  SELECT e.*, CAST(${workId} AS integer) AS wid, ${cidExpr} AS cid
+  FROM "AnalyticsEvent" e
+  WHERE e.work_id IS NULL AND e.received_at >= ${start} AND e.received_at < ${end}
+   AND e.event_type IN ('moelian.work_share_click', 'moelian.novel_quote_share_click')
+   AND e.properties->>'workId' = ${String(workId)}`
+    : Prisma.sql`
+  SELECT e.*, COALESCE(e.work_id, CASE WHEN e.properties->>'workId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'workId')::bigint <= 2147483647 THEN (e.properties->>'workId')::integer END END) AS wid,
+   ${cidExpr} AS cid
+  FROM "AnalyticsEvent" e WHERE e.received_at >= ${start} AND e.received_at < ${end}
+   AND e.event_type IN ('work_detail_view', 'chapter_view', 'chapter_complete', 'moelian.work_share_click', 'moelian.novel_quote_share_click')`;
+  return useDB().$queryRaw<Array<MetricRow>>(Prisma.sql`
+ WITH events AS (${eventsCte}
  ), scoped AS (
   SELECT e.* FROM events e JOIN "Work" w ON w.id = e.wid
   WHERE w.deleted_at IS NULL ${query.type ? Prisma.sql`AND w.content_type = ${query.type}::"ContentType"` : Prisma.empty}
@@ -49,6 +64,13 @@ export const analyticsRows = (query: AnalyticsQuery, workId?: number) => {
   SELECT DISTINCT ON (reading_attempt_id, reading_session_id, wid, cid)
    * FROM scoped WHERE event_type = 'chapter_view' AND reading_attempt_id IS NOT NULL AND reading_session_id IS NOT NULL
    ORDER BY reading_attempt_id, reading_session_id, wid, cid, received_at, id
+ ), completions AS (
+  SELECT c.reading_attempt_id, c.reading_session_id, c.work_id, c.chapter_id, max(c.received_at) AS max_completed_at
+  FROM "AnalyticsEvent" c
+  WHERE c.event_type = 'chapter_complete' AND c.received_at >= ${start}
+   AND c.reading_attempt_id IS NOT NULL AND c.reading_session_id IS NOT NULL
+   ${workId ? Prisma.sql`AND c.work_id = ${workId}` : Prisma.empty}
+  GROUP BY c.reading_attempt_id, c.reading_session_id, c.work_id, c.chapter_id
  ), rows AS (
   SELECT wid, ${chapterDimension} AS cid, to_char(received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS day,
    count(*) FILTER (WHERE event_type = 'work_detail_view') AS details,
@@ -60,12 +82,12 @@ export const analyticsRows = (query: AnalyticsQuery, workId?: number) => {
   FROM scoped GROUP BY wid, ${chapterDimension}, day
   UNION ALL
   SELECT s.wid, ${attemptChapterDimension}, to_char(s.received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD'), 0, 0, 0, 0, 0, count(*),
-   count(*) FILTER (WHERE EXISTS (
-    SELECT 1 FROM "AnalyticsEvent" c WHERE c.event_type = 'chapter_complete'
-     AND c.reading_attempt_id = s.reading_attempt_id AND c.reading_session_id = s.reading_session_id
-     AND c.work_id = s.wid AND c.chapter_id = s.cid AND c.received_at >= s.received_at
-   ))
-  FROM starts s GROUP BY s.wid, ${attemptChapterDimension}, to_char(s.received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')
+   count(*) FILTER (WHERE c.max_completed_at >= s.received_at)
+  FROM starts s
+  LEFT JOIN completions c
+   ON c.reading_attempt_id = s.reading_attempt_id AND c.reading_session_id = s.reading_session_id
+   AND c.work_id = s.wid AND c.chapter_id = s.cid
+  GROUP BY s.wid, ${attemptChapterDimension}, to_char(s.received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')
  )
  SELECT wid::integer AS "workId", cid::integer AS "chapterId", day AS date,
   sum(details)::float8 AS "detailViews", sum(views)::float8 AS "chapterViews", sum(completions)::float8 AS completions,
