@@ -1,0 +1,277 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id         Int       @id @default(autoincrement())
+  created_at DateTime  @default(now())
+  updated_at DateTime? @updatedAt
+  deleted_at DateTime?
+  username   String    @unique
+  nickname   String
+  password   String
+  avatar_id  Int?      @unique
+  Avatar     Resource? @relation(fields: [avatar_id], references: [id])
+  status     Status    @default(Disable)
+  Work       Work[]
+  Chapters   Chapter[]
+  role       Role
+
+  @@index([username])
+}
+
+enum Role {
+  Normal
+  SuperAdmin
+}
+
+model Work {
+  id            Int          @id @default(autoincrement())
+  biz_no        String       @unique
+  title         String
+  type          WorkType?    @relation(fields: [type_id], references: [id])
+  type_id       Int?
+  content_type  ContentType
+  author        String
+  group         String?
+  description   String
+  status        Status       @default(Disable)
+  serial_status SerialStatus @default(Serializing)
+  length_type   LengthType
+  created_at    DateTime     @default(now())
+  updated_at    DateTime?    @updatedAt
+  deleted_at    DateTime?
+  creator_id    Int?
+  creator       User?        @relation(fields: [creator_id], references: [id])
+  Chapters      Chapter[]
+  Cover                           Resource?                        @relation(fields: [cover_id], references: [id])
+  cover_id                        Int?                             @unique
+  workTags                        WorkTags[]
+  readerClassificationSubmissions ReaderClassificationSubmission[]
+}
+
+enum SerialStatus {
+  Serializing
+  Completed
+}
+
+enum Status {
+  Disable
+  Enable
+}
+
+enum LengthType {
+  Short
+  Medium
+  Long
+}
+
+enum ContentType {
+  Manga
+  Novel
+}
+
+model WorkType {
+  id    Int    @id @default(autoincrement())
+  label String
+  Work  Work[]
+}
+
+model Tag {
+  id         Int        @id @default(autoincrement())
+  content    String     @unique // 标签名唯一
+  cover_id   Int?
+  Cover      Resource?  @relation(fields: [cover_id], references: [id]) // 关联Resource表
+  created_at DateTime   @default(now())
+  updated_at DateTime?
+  deleted_at                   DateTime?
+  workTags                     WorkTags[]
+  endingClassifications        ReaderClassificationSubmission[]    @relation("ReaderClassificationEndingTag")
+  classificationSubmissionTags ReaderClassificationSubmissionTag[]
+}
+
+model WorkTags {
+  id         Int      @id @default(autoincrement())
+  work_id    Int
+  tag_id     Int
+  created_at DateTime @default(now())
+
+  work Work @relation(fields: [work_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  tag  Tag  @relation(fields: [tag_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([work_id, tag_id])
+}
+
+model Chapter {
+  id           Int         @id @default(autoincrement())
+  biz_no       String      @unique
+  work_id      Int
+  no           Int
+  priority     Int         @default(0)
+  Work         Work        @relation(fields: [work_id], references: [id])
+  title        String
+  total_page   Int? // 总页数，漫画专用
+  product_id   Int?        @unique // 处理后的资源id,漫画解压后的资源
+  Product      Resource?   @relation("product", fields: [product_id], references: [id], map: "product_pk")
+  content_type ContentType
+  status       Status      @default(Disable)
+  uploader     User?       @relation(fields: [uploader_id], references: [id])
+  uploader_id  Int?
+  created_at   DateTime    @default(now())
+  updated_at   DateTime?   @updatedAt
+  deleted_at   DateTime?
+  content_id                      Int?                             @unique
+  Content                         Resource?                        @relation("content", fields: [content_id], references: [id], map: "content_pk")
+  readerClassificationSubmissions ReaderClassificationSubmission[]
+}
+
+enum ResourceType {
+  Avatar
+  Cover
+  Manga
+  Novel
+  ExtractManga
+  ExtractNovel
+}
+
+model Resource {
+  id         Int          @id @default(autoincrement())
+  type       ResourceType
+  key        String
+  name       String
+  ext        String
+  size       Int
+  created_at DateTime     @default(now())
+  updated_at DateTime     @updatedAt
+  status     Status       @default(Disable)
+  cleanup_claimed_at DateTime?
+  User       User?
+  Work       Work?
+  Chapter    Chapter?     @relation("content")
+  Product    Chapter?     @relation("product")
+  tags       Tag[]
+}
+
+model DeadMessage {
+  id         Int      @id @default(autoincrement())
+  subject    String
+  created_at DateTime @default(now())
+  data       String
+}
+
+model AnalyticsEvent {
+  id                 BigInt   @default(autoincrement())
+  event_id           String   @db.Uuid
+  event_type         String
+  work_id            Int?
+  chapter_id         Int?
+  reading_attempt_id String? @db.Uuid
+  reading_session_id String? @db.Uuid
+  received_at        DateTime @db.Timestamptz(3)
+  properties         Json     @default("{}")
+
+  @@id([id, received_at])
+  @@index([event_id])
+  @@index([reading_attempt_id])
+  @@index([reading_session_id])
+  @@index([received_at])
+  @@index([event_type, received_at])
+  @@index([work_id, received_at])
+  @@index([work_id, event_type])
+  @@index([chapter_id, event_type])
+}
+
+// 短期上传清单独立于正式章节，避免未完整上传的资源被发布。
+model UploadBatch {
+  id           String @id
+  request_id   String
+  owner_id     Int
+  work_id      Int
+  content_type ContentType
+  status       UploadBatchStatus @default(Pending)
+  created_at   DateTime @default(now())
+  expires_at   DateTime
+  cleaned_at   DateTime?
+  Chapters     UploadBatchChapter[]
+
+  @@unique([owner_id, request_id])
+  @@index([status, expires_at])
+  @@index([work_id])
+}
+
+model UploadBatchChapter {
+  id                  Int @id @default(autoincrement())
+  batch_id            String
+  Batch               UploadBatch @relation(fields: [batch_id], references: [id], onDelete: Cascade)
+  client_id           String
+  title               String
+  no                  Int
+  target_chapter_id   Int?
+  original_product_id Int?
+  original_content_id Int?
+  chapter_id          Int?
+  prefix              String @unique
+  files               Json
+
+  @@unique([batch_id, client_id])
+}
+
+enum UploadBatchStatus {
+  Pending
+  Completed
+  Expired
+}
+
+model Feedback {
+  id         Int      @id @default(autoincrement())
+  content    String
+  contact    String?
+  created_at DateTime @default(now())
+}
+
+enum ReaderClassificationScene {
+  FirstChapter
+  SerialLatestChapter
+  CompletedLastChapter
+}
+
+model ReaderClassificationSubmission {
+  id            Int                                 @id @default(autoincrement())
+  work_id       Int
+  chapter_id    Int
+  scene         ReaderClassificationScene
+  ending_tag_id Int?
+  request_id    String                              @unique @db.Uuid
+  created_at    DateTime                            @default(now()) @db.Timestamptz(3)
+
+  Work      Work                                @relation(fields: [work_id], references: [id])
+  Chapter   Chapter                             @relation(fields: [chapter_id], references: [id])
+  EndingTag Tag?                                @relation("ReaderClassificationEndingTag", fields: [ending_tag_id], references: [id])
+  Tags      ReaderClassificationSubmissionTag[]
+
+  @@index([work_id, scene])
+  @@index([chapter_id])
+}
+
+model ReaderClassificationSubmissionTag {
+  submission_id Int
+  tag_id        Int
+
+  Submission ReaderClassificationSubmission @relation(fields: [submission_id], references: [id], onDelete: Cascade)
+  Tag        Tag                            @relation(fields: [tag_id], references: [id])
+
+  @@id([submission_id, tag_id])
+  @@index([tag_id])
+}

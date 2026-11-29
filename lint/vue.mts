@@ -60,28 +60,28 @@ const VIZE_NUXT_RULES: DummyRuleMap = {
 
 export const VUE_OVERRIDES: Array<OxlintOverride> = [
   {
-    files: ['**/*.vue'],
+    files: ['apps/main/**/*.vue'],
     env: { browser: true },
     rules: {
       ...VIZE_NUXT_RULES,
     },
   },
   {
-    files: ['**/*.client.vue', '**/*.server.vue'],
+    files: ['apps/main/**/*.client.vue', 'apps/main/**/*.server.vue'],
     rules: {
       // Vize 该规则仅按文件名主干（含 .client/.server 后缀）校验并忽略 defineOptions({ name })
       'vize/vue/component-definition-name-casing': 'off',
     },
   },
   {
-    files: ['app/components/**/*.vue'],
+    files: ['apps/main/app/components/**/*.vue'],
     rules: {
       // 组件文件统一使用 PascalCase
       'unicorn/filename-case': ['error', { case: 'pascalCase' }],
     },
   },
   {
-    files: ['app/layouts/**/*.vue', 'app/pages/**/*.vue'],
+    files: ['apps/main/app/layouts/**/*.vue', 'apps/main/app/pages/**/*.vue'],
     rules: {
       // 路由页面与布局文件统一使用 kebab-case；动态路由参数段 [param].vue / [...slug].vue 允许 camelCase（对应 route.params）
       'unicorn/filename-case': [

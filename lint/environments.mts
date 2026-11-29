@@ -11,21 +11,21 @@ const PLAIN_JS_UNSAFE_RULES: DummyRuleMap = {
 
 export const ENVIRONMENT_OVERRIDES: Array<OxlintOverride> = [
   {
-    files: ['app/workers/**/*.ts'],
+    files: ['apps/main/app/workers/**/*.ts'],
     rules: {
       // DedicatedWorkerGlobalScope.postMessage(message, transfer?) 不存在 targetOrigin 参数
       'unicorn/require-post-message-target-origin': 'off',
     },
   },
   {
-    files: ['observability/**/*.mjs'],
+    files: ['apps/main/observability/**/*.mjs'],
     env: { node: true },
     rules: {
       ...PLAIN_JS_UNSAFE_RULES,
     },
   },
   {
-    files: ['tests/smoke/**/*.mjs'],
+    files: ['apps/main/tests/smoke/**/*.mjs'],
     env: { node: true },
     rules: {
       // 独立 CLI 冒烟脚本直接向 stdout 输出校验摘要，且为纯 JS ESM 脚本
@@ -34,7 +34,7 @@ export const ENVIRONMENT_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
-    files: ['tests/**/*.{ts,mjs}'],
+    files: ['tests/**/*.ts', '{apps,packages}/*/tests/**/*.{ts,mjs}'],
     plugins: ['vitest'],
     env: { node: true },
     rules: {

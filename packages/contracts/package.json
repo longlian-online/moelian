@@ -1,0 +1,24 @@
+{
+  "name": "@moelian/contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./admin": "./src/admin/index.ts",
+    "./auth": "./src/auth/index.ts",
+    "./common": "./src/common/index.ts",
+    "./errors": "./src/errors.ts",
+    "./public": "./src/public/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --environment node --dir tests"
+  },
+  "dependencies": {
+    "@orpc/contract": "catalog:orpc",
+    "@orpc/openapi": "catalog:orpc",
+    "zod": "catalog:utils"
+  },
+  "devDependencies": {
+    "@orpc/zod": "catalog:orpc"
+  }
+}
