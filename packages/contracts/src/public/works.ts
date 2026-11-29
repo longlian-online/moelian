@@ -1,7 +1,7 @@
 import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
-import { publicBase } from '../base';
+import { publicBase } from '../base.ts';
 import {
   ContentTypeSchema,
   createPaginatedSchema,
@@ -15,7 +15,7 @@ import {
   QueryStringArraySchema,
   SerialStatusSchema,
   TagMatchModeSchema,
-} from '../common';
+} from '../common/index.ts';
 
 export const PublicWorkIdParamsSchema = z.object({
   id: PositiveIntIdParamSchema,

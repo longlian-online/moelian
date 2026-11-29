@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { PasswordSchema, PositiveIntIdSchema, RoleSchema } from '../common';
+import { PasswordSchema, PositiveIntIdSchema, RoleSchema } from '../common/index.ts';
 
 export const AuthLoginBodySchema = z.object({
   username: z.string().min(1, '用户名不能为空').max(18, '用户名不能超过18个字符'),

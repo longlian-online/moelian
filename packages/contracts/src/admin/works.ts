@@ -1,7 +1,7 @@
 import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
-import { adminBase } from '../base';
+import { adminBase } from '../base.ts';
 import {
   AdminWorkSortKeySchema,
   ContentTypeSchema,
@@ -16,8 +16,8 @@ import {
   SerialStatusSchema,
   SortOrderSchema,
   StatusSchema,
-} from '../common';
-import { DOMAIN_ERRORS } from '../errors';
+} from '../common/index.ts';
+import { DOMAIN_ERRORS } from '../errors.ts';
 
 export const AdminWorkIdParamsSchema = z.object({
   id: PositiveIntIdParamSchema,

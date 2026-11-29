@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { createPositiveIntParamSchema, PositiveIntIdParamSchema } from './primitives';
+import { createPositiveIntParamSchema, PositiveIntIdParamSchema } from './primitives.ts';
 
 export interface PaginationQueryOptions {
   defaultPage?: number;

@@ -60,14 +60,14 @@ const VIZE_NUXT_RULES: DummyRuleMap = {
 
 export const VUE_OVERRIDES: Array<OxlintOverride> = [
   {
-    files: ['**/*.vue'],
+    files: ['apps/main/**/*.vue'],
     env: { browser: true },
     rules: {
       ...VIZE_NUXT_RULES,
     },
   },
   {
-    files: ['**/*.client.vue', '**/*.server.vue'],
+    files: ['apps/main/**/*.client.vue', 'apps/main/**/*.server.vue'],
     rules: {
       // Vize 该规则仅按文件名主干（含 .client/.server 后缀）校验并忽略 defineOptions({ name })
       'vize/vue/component-definition-name-casing': 'off',

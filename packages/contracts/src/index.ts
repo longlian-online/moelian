@@ -1,6 +1,6 @@
-import { adminContract } from './admin';
-import { authContract } from './auth';
-import { publicContract } from './public';
+import { adminContract } from './admin/index.ts';
+import { authContract } from './auth/index.ts';
+import { publicContract } from './public/index.ts';
 
 export const contract = {
   public: publicContract,
@@ -10,8 +10,8 @@ export const contract = {
 
 export type AppContract = typeof contract;
 
-export * from './admin';
-export * from './auth';
-export * from './common';
-export * from './errors';
-export * from './public';
+export * from './admin/index.ts';
+export * from './auth/index.ts';
+export * from './common/index.ts';
+export * from './errors.ts';
+export * from './public/index.ts';

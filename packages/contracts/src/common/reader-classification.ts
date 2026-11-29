@@ -1,4 +1,4 @@
-import type { ReaderClassificationScene, SerialStatus } from './enums';
+import type { ReaderClassificationScene, SerialStatus } from './enums.ts';
 
 export const MIN_READER_CLASSIFICATION_GENRES = 1;
 export const MAX_READER_CLASSIFICATION_GENRES = 3;

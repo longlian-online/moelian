@@ -15,7 +15,9 @@ const loadLocalEnv = (): void => {
   for (const envPath of ENV_CANDIDATES) {
     try {
       process.loadEnvFile(envPath);
-      return;
+      if (process.env.DATABASE_URL) {
+        return;
+      }
     } catch (error: unknown) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         continue;

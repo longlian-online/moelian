@@ -1,14 +1,14 @@
 import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
-import { adminBase, authBase } from '../base';
-import { DOMAIN_ERRORS } from '../errors';
+import { adminBase, authBase } from '../base.ts';
+import { DOMAIN_ERRORS } from '../errors.ts';
 import {
   AuthChangePasswordBodySchema,
   AuthLoginBodySchema,
   AuthTokenResponseSchema,
   AuthUserSchema,
-} from './schemas';
+} from './schemas.ts';
 
 const login = authBase
   .meta(
@@ -97,4 +97,4 @@ export const authContract = {
   changePassword,
 };
 
-export * from './schemas';
+export * from './schemas.ts';

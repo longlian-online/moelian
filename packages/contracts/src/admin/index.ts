@@ -1,7 +1,7 @@
-import { adminWorksContract } from './works';
+import { adminWorksContract } from './works.ts';
 
 export const adminContract = {
   works: adminWorksContract,
 };
 
-export * from './works';
+export * from './works.ts';

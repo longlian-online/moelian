@@ -1,7 +1,7 @@
 import { oc } from '@orpc/contract';
 import { openapi } from '@orpc/openapi';
 
-import { AUTH_ERRORS, PUBLIC_ERRORS } from './errors';
+import { AUTH_ERRORS, PUBLIC_ERRORS } from './errors.ts';
 
 export const publicBase = oc.errors(PUBLIC_ERRORS);
 
