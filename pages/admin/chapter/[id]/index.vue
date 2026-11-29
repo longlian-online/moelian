@@ -1,7 +1,15 @@
 <template>
 	<div>
 		<v-container>
-			<v-card-title> {{ workTitle }} </v-card-title>
+			<div class="d-flex align-center ga-2 mb-2">
+				<v-btn
+					variant="text"
+					to="/admin/works"
+					prepend-icon="mdi-arrow-left"
+					>返回</v-btn
+				>
+				<v-card-title class="pa-0"> {{ workTitle }} </v-card-title>
+			</div>
 			<v-card elevation="0">
 				<template #text>
 					<div class="d-flex flex-wrap justify-center align-center ga-4">
