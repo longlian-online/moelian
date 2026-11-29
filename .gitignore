@@ -2,12 +2,14 @@
 .output
 .data
 .nuxt
+.nuxtrc
 .nitro
 .cache
 dist
 
 # Node dependencies
 node_modules
+/.pnpm-store/
 
 # Logs
 logs
@@ -17,6 +19,7 @@ logs
 .DS_Store
 .fleet
 .idea
+.cspellcache
 
 # Local env files
 .env
@@ -24,7 +27,3 @@ logs
 !.env.example
 
 /generated/prisma
-
-/lib/generated/prisma
-
-/lib/generated/prisma
