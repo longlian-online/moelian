@@ -1,0 +1,20 @@
+{
+  "name": "@moelian/contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./common": "./src/common/index.ts",
+    "./errors": "./src/errors.ts"
+  },
+  "scripts": {
+    "test": "vitest run --environment node --dir tests"
+  },
+  "dependencies": {
+    "@orpc/contract": "catalog:orpc",
+    "@orpc/openapi": "catalog:orpc",
+    "zod": "catalog:utils"
+  },
+  "devDependencies": {
+    "@orpc/zod": "catalog:orpc"
+  }
+}

@@ -13,6 +13,8 @@
     "prisma/migrations/**",
     "pnpm-lock.yaml",
     ".agents/**",
+    "_notes/**",
+    "**/*.tsbuildinfo",
     ".cspell/**",
     "cspell.json",
     ".cspellcache",
@@ -45,5 +47,5 @@
       "words": ["EdgiOS", "KHTML", "testuser", "wrongpassword"]
     }
   ],
-  "words": []
+  "words": ["ENOENT"]
 }

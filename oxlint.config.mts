@@ -15,6 +15,7 @@ export default defineConfig({
     'prisma/migrations/**',
     '.agents/**',
     'oxlint-vize-original-*.mts',
+    '**/*.tsbuildinfo',
   ],
   plugins: ['eslint', 'typescript', 'unicorn', 'oxc', 'vue', 'import', 'promise', 'node'],
   jsPlugins: ['oxlint-plugin-vize', '@e18e/eslint-plugin', 'eslint-plugin-regexp'],

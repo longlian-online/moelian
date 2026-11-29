@@ -29,7 +29,7 @@ export default defineConfig({
       'unknown',
     ],
     ignoreCase: true,
-    internalPattern: ['~/', '@/', '~~/', '@@/', '#'],
+    internalPattern: ['~/', '@/', '~~/', '@@/', '#', '@moelian/'],
     newlinesBetween: true,
     order: 'asc',
     partitionByComment: true,
@@ -46,5 +46,6 @@ export default defineConfig({
     'prisma/migrations/**',
     'pnpm-lock.yaml',
     '.agents/**',
+    '**/*.tsbuildinfo',
   ],
 });
