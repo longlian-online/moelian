@@ -11,6 +11,13 @@ import { DATA_NOT_EXISTS } from '#server/types/business_exception';
 import { AnalyticsQuery } from '#shared/dto/admin/analytics';
 import type { Prisma } from '~~/generated/prisma/client';
 
+import {
+  analyticsIndexesMigration,
+  analyticsMigration,
+  analyticsPartitionsMigration,
+  analyticsTableMigration,
+} from '../analyticsMigrations';
+
 const db = new PGlite();
 const query = { start: '2026-11-10', end: '2026-11-11' };
 let eventId = 0;
@@ -42,9 +49,15 @@ beforeAll(async () => {
   await db.exec(`CREATE TYPE "ContentType" AS ENUM ('Manga','Novel');
  CREATE TABLE "Work" (id integer PRIMARY KEY, title text, content_type "ContentType", deleted_at timestamptz);
  CREATE TABLE "Chapter" (id integer PRIMARY KEY, work_id integer, title text, no integer, priority integer DEFAULT 0, deleted_at timestamptz);
- CREATE TABLE "AnalyticsEvent" (id bigserial PRIMARY KEY, event_id uuid, event_type text, work_id integer, chapter_id integer, reading_attempt_id uuid, reading_session_id uuid, received_at timestamptz, properties jsonb);
  INSERT INTO "Work" VALUES (1,'漫画一','Manga',null),(2,'小说二','Novel',null),(3,'已删除','Manga',now());
  INSERT INTO "Chapter" (id,work_id,title,no) VALUES (11,1,'第一章',1),(12,1,'第二章',2),(21,2,'小说第一章',1);`);
+  for (const name of [
+    analyticsTableMigration,
+    analyticsIndexesMigration,
+    analyticsPartitionsMigration,
+  ]) {
+    await db.exec(await analyticsMigration(name));
+  }
 }, 30000);
 afterAll(() => db.close());
 beforeEach(async () => {
@@ -229,6 +242,80 @@ test('累计访问与看板事件口径一致，无访问的作品和章节返�
   });
   expect((await cumulativeChapterVisits([11])).get(11)).toBe(2);
   expect(await cumulativeWorkVisits([])).toEqual(new Map());
+});
+
+test('北京时间跨年跨月路由、跨分区完读与累计查询保持原统计口径', async () => {
+  await event('chapter_view', '2026-11-30T15:59:59.999Z', 1, 11, 1);
+  await event('chapter_complete', '2026-11-30T16:00:00Z', 1, 11, 1);
+  await event('chapter_view', '2026-12-31T16:00:00Z', 1, 11, 2);
+
+  const locations = await db.query<{ partition: string }>(
+    'SELECT tableoid::regclass::text AS partition FROM "AnalyticsEvent" ORDER BY received_at',
+  );
+  expect(locations.rows.map((row) => row.partition)).toEqual([
+    '"AnalyticsEvent_202611"',
+    '"AnalyticsEvent_202612"',
+    '"AnalyticsEvent_202701"',
+  ]);
+
+  const november = await getAnalyticsDashboard({
+    start: '2026-11-30',
+    end: '2026-11-30',
+  });
+  expect(november.overview).toMatchObject({
+    chapterViews: 1,
+    completions: 0,
+    attempts: 1,
+    completedAttempts: 1,
+    completionRate: 1,
+  });
+
+  const december = await getAnalyticsWork({ start: '2026-12-01', end: '2026-12-01' }, 1);
+  expect(december.work).toMatchObject({ chapterViews: 0, completions: 1 });
+  expect((await cumulativeWorkVisits([1])).get(1)?.chapterViewCount).toBe(2);
+  expect((await cumulativeChapterVisits([11])).get(11)).toBe(2);
+});
+
+test('停留时长跨月聚合且时间范围查询只扫描对应月份分区', async () => {
+  for (const [at, durationMs] of [
+    ['2026-11-30T15:59:59.999Z', 1000],
+    ['2026-11-30T16:00:00Z', 3000],
+  ] as const) {
+    await event('moelian.site_stay', at, 0, null, null, {
+      siteVisitId: uuid(10),
+      durationMs,
+    });
+  }
+  const result = await getAnalyticsDashboard({
+    start: '2026-11-30',
+    end: '2026-12-01',
+  });
+  expect(result.overview.averageStayMs).toBe(4000);
+  expect(result.trend.map((day) => day.averageStayMs)).toEqual([1000, 3000]);
+
+  interface PlanNode {
+    'Relation Name'?: string;
+    Plans?: Array<PlanNode>;
+  }
+  const explain = await db.query<{ 'QUERY PLAN': Array<{ Plan: PlanNode }> }>(
+    `EXPLAIN (FORMAT JSON)
+     SELECT to_char(received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS date,
+       properties->>'siteVisitId' AS "visitId",
+       sum((properties->>'durationMs')::numeric)::float8 AS "durationMs"
+     FROM "AnalyticsEvent"
+     WHERE event_type = 'moelian.site_stay'
+       AND received_at >= $1::timestamptz
+       AND received_at < $2::timestamptz
+     GROUP BY date, properties->>'siteVisitId'`,
+    ['2026-12-01T00:00:00+08:00', '2027-01-01T00:00:00+08:00'],
+  );
+  const relations = (plan: PlanNode): Array<string> => [
+    ...(plan['Relation Name'] ? [plan['Relation Name']] : []),
+    ...(plan.Plans ?? []).flatMap(relations),
+  ];
+  expect(relations(explain.rows[0]?.['QUERY PLAN'][0]?.Plan ?? {})).toEqual([
+    'AnalyticsEvent_202612',
+  ]);
 });
 
 test('日期校验拒绝倒序、非法日期、超长范围，并按北京时间生成查询边界', () => {

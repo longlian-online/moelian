@@ -6,6 +6,8 @@ echarts
 esbuild
 eventloop
 flushables
+inhparent
+inhrelid
 isready
 kaiti
 knip
@@ -27,8 +29,12 @@ pinia
 protobufjs
 qrcode
 radash
+regclass
+relname
 renako
+setval
 songti
+tableoid
 tsgolint
 umami
 unrs
