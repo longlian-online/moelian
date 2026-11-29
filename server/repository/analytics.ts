@@ -1,11 +1,14 @@
 import { beijingDayStart, DAY_MS } from '#shared/beijingDate';
-import type { AnalyticsQuery } from '#shared/dto/admin/analytics';
+import type {
+  AnalyticsChapterSortKey,
+  AnalyticsChaptersQuery,
+  AnalyticsQuery,
+  AnalyticsWorkSortKey,
+  AnalyticsWorksQuery,
+} from '#shared/dto/admin/analytics';
 import { Prisma } from '~~/generated/prisma/client';
 
 export interface MetricRow {
-  workId: number;
-  chapterId: number | null;
-  date: string;
   detailViews: number;
   chapterViews: number;
   completions: number;
@@ -14,26 +17,51 @@ export interface MetricRow {
   shareClicks: number;
   quoteClicks: number;
 }
+
+export interface DailyMetricRow extends MetricRow {
+  date: string;
+}
+
+export interface WorkRankRow extends MetricRow {
+  id: number;
+  title: string;
+  type: 'Manga' | 'Novel';
+  coverKey: string | null;
+  completionRate: number | null;
+}
+
+export interface ChapterRankRow extends MetricRow {
+  id: number;
+  title: string;
+  no: number;
+  completionRate: number | null;
+}
+
 export const analyticsBounds = (query: AnalyticsQuery) => ({
   start: beijingDayStart(query.start),
   end: new Date(beijingDayStart(query.end).getTime() + DAY_MS),
 });
-export const analyticsWorks = (query: AnalyticsQuery, id?: number) =>
-  useDB().work.findMany({
-    where: { deleted_at: null, content_type: query.type, id },
-    select: { id: true, title: true, content_type: true, Cover: { select: { key: true } } },
+
+export const analyticsWorkById = (query: AnalyticsQuery, id: number) =>
+  useDB().work.findFirst({
+    where: { id, deleted_at: null, content_type: query.type },
+    select: { id: true, title: true, content_type: true },
   });
-export const analyticsChapters = (workId: number) =>
-  useDB().chapter.findMany({
+
+export const countAnalyticsWorks = (query: AnalyticsQuery) =>
+  useDB().work.count({
+    where: { deleted_at: null, content_type: query.type },
+  });
+
+export const countAnalyticsChapters = (workId: number) =>
+  useDB().chapter.count({
     where: { work_id: workId, deleted_at: null },
-    select: { id: true, title: true, no: true },
-    orderBy: [{ priority: 'asc' }, { no: 'asc' }, { id: 'asc' }],
   });
 
 // 分享事件的历史作品/章节 ID 保存在 properties 中，不能只按顶层 work_id 查询；
 // 传入 workId 时拆出顶层 work_id 分支以命中 (work_id, received_at) 索引，并预聚合 completions 避免逐行相关子查询；
 // completions 不额外加 reading_*_id IS NOT NULL（外层 LEFT JOIN 已天然排除 NULL），避免诱发 PG 误选全表 reading_session_id_idx。
-export const analyticsRows = (query: AnalyticsQuery, workId?: number) => {
+const analyticsMetricsCte = (query: AnalyticsQuery, workId?: number) => {
   const { start, end } = analyticsBounds(query);
   const chapterDimension = workId ? Prisma.sql`cid` : Prisma.sql`NULL::integer`;
   const attemptChapterDimension = workId ? Prisma.sql`s.cid` : Prisma.sql`NULL::integer`;
@@ -55,8 +83,9 @@ export const analyticsRows = (query: AnalyticsQuery, workId?: number) => {
    ${cidExpr} AS cid
   FROM "AnalyticsEvent" e WHERE e.received_at >= ${start} AND e.received_at < ${end}
    AND e.event_type IN ('work_detail_view', 'chapter_view', 'chapter_complete', 'moelian.work_share_click', 'moelian.novel_quote_share_click')`;
-  return useDB().$queryRaw<Array<MetricRow>>(Prisma.sql`
- WITH events AS (${eventsCte}
+
+  return Prisma.sql`
+ events AS (${eventsCte}
  ), scoped AS (
   SELECT e.* FROM events e JOIN "Work" w ON w.id = e.wid
   WHERE w.deleted_at IS NULL ${query.type ? Prisma.sql`AND w.content_type = ${query.type}::"ContentType"` : Prisma.empty}
@@ -88,14 +117,115 @@ export const analyticsRows = (query: AnalyticsQuery, workId?: number) => {
    ON c.reading_attempt_id = s.reading_attempt_id AND c.reading_session_id = s.reading_session_id
    AND c.work_id = s.wid AND c.chapter_id = s.cid
   GROUP BY s.wid, ${attemptChapterDimension}, to_char(s.received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')
- )
- SELECT wid::integer AS "workId", cid::integer AS "chapterId", day AS date,
+ )`;
+};
+
+export const analyticsRows = (query: AnalyticsQuery, workId?: number) =>
+  useDB().$queryRaw<Array<DailyMetricRow>>(Prisma.sql`
+ WITH ${analyticsMetricsCte(query, workId)}
+ SELECT day AS date,
   sum(details)::float8 AS "detailViews", sum(views)::float8 AS "chapterViews", sum(completions)::float8 AS completions,
   sum(shares)::float8 AS "shareClicks", sum(quotes)::float8 AS "quoteClicks",
   sum(attempts)::float8 AS attempts, sum(completed)::float8 AS "completedAttempts"
- FROM rows GROUP BY wid, cid, day
+ FROM rows GROUP BY day
+ `);
+
+const workSortColumns: Record<AnalyticsWorkSortKey, Prisma.Sql> = {
+  title: Prisma.sql`title`,
+  type: Prisma.sql`type`,
+  detailViews: Prisma.sql`"detailViews"`,
+  chapterViews: Prisma.sql`"chapterViews"`,
+  completionRate: Prisma.sql`"completionRate"`,
+  shareClicks: Prisma.sql`"shareClicks"`,
+  quoteClicks: Prisma.sql`"quoteClicks"`,
+};
+
+export const analyticsWorkRankPage = (query: AnalyticsWorksQuery) => {
+  const limit = query.limit ?? 10;
+  const offset = ((query.page ?? 1) - 1) * limit;
+  const colSql = workSortColumns[query.sort ?? 'chapterViews'];
+  const dirSql = query.order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+
+  return useDB().$queryRaw<Array<WorkRankRow>>(Prisma.sql`
+ WITH ${analyticsMetricsCte(query)},
+ work_metrics AS (
+  SELECT wid,
+   sum(details)::float8 AS "detailViews", sum(views)::float8 AS "chapterViews", sum(completions)::float8 AS completions,
+   sum(shares)::float8 AS "shareClicks", sum(quotes)::float8 AS "quoteClicks",
+   sum(attempts)::float8 AS attempts, sum(completed)::float8 AS "completedAttempts"
+  FROM rows GROUP BY wid
+ ), ranked AS (
+  SELECT w.id::integer AS id, w.title, w.content_type AS type, r.key AS "coverKey",
+   COALESCE(m."detailViews", 0)::float8 AS "detailViews",
+   COALESCE(m."chapterViews", 0)::float8 AS "chapterViews",
+   COALESCE(m.completions, 0)::float8 AS completions,
+   COALESCE(m.attempts, 0)::float8 AS attempts,
+   COALESCE(m."completedAttempts", 0)::float8 AS "completedAttempts",
+   CASE WHEN COALESCE(m.attempts, 0) > 0 THEN m."completedAttempts" / m.attempts ELSE NULL END::float8 AS "completionRate",
+   COALESCE(m."shareClicks", 0)::float8 AS "shareClicks",
+   COALESCE(m."quoteClicks", 0)::float8 AS "quoteClicks"
+  FROM "Work" w
+  LEFT JOIN "Resource" r ON r.id = w.cover_id
+  LEFT JOIN work_metrics m ON m.wid = w.id
+  WHERE w.deleted_at IS NULL
+   ${query.type ? Prisma.sql`AND w.content_type = ${query.type}::"ContentType"` : Prisma.empty}
+ )
+ SELECT * FROM ranked
+ ORDER BY ${colSql} ${dirSql} NULLS LAST, id ASC
+ LIMIT ${limit} OFFSET ${offset}
  `);
 };
+
+const chapterSortColumns: Record<AnalyticsChapterSortKey, Prisma.Sql> = {
+  no: Prisma.sql`no`,
+  title: Prisma.sql`title`,
+  chapterViews: Prisma.sql`"chapterViews"`,
+  completions: Prisma.sql`completions`,
+  completionRate: Prisma.sql`"completionRate"`,
+  quoteClicks: Prisma.sql`"quoteClicks"`,
+};
+
+const chapterOrderSql = (sort?: AnalyticsChapterSortKey, order?: 'asc' | 'desc') => {
+  if (!sort) return Prisma.sql`priority ASC, no ASC, id ASC`;
+  const dirSql = order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+  if (sort === 'no') return Prisma.sql`no ${dirSql}, priority ASC, id ASC`;
+  return Prisma.sql`${chapterSortColumns[sort]} ${dirSql} NULLS LAST, priority ASC, no ASC, id ASC`;
+};
+
+export const analyticsChapterPage = (query: AnalyticsChaptersQuery, workId: number) => {
+  const limit = query.limit ?? 10;
+  const offset = ((query.page ?? 1) - 1) * limit;
+  const orderSql = chapterOrderSql(query.sort, query.order);
+
+  return useDB().$queryRaw<Array<ChapterRankRow>>(Prisma.sql`
+ WITH ${analyticsMetricsCte(query, workId)},
+ chapter_metrics AS (
+  SELECT cid,
+   sum(details)::float8 AS "detailViews", sum(views)::float8 AS "chapterViews", sum(completions)::float8 AS completions,
+   sum(shares)::float8 AS "shareClicks", sum(quotes)::float8 AS "quoteClicks",
+   sum(attempts)::float8 AS attempts, sum(completed)::float8 AS "completedAttempts"
+  FROM rows WHERE cid IS NOT NULL GROUP BY cid
+ ), ranked AS (
+  SELECT ch.id::integer AS id, ch.title, ch.no::integer AS no, ch.priority::integer AS priority,
+   COALESCE(m."detailViews", 0)::float8 AS "detailViews",
+   COALESCE(m."chapterViews", 0)::float8 AS "chapterViews",
+   COALESCE(m.completions, 0)::float8 AS completions,
+   COALESCE(m.attempts, 0)::float8 AS attempts,
+   COALESCE(m."completedAttempts", 0)::float8 AS "completedAttempts",
+   CASE WHEN COALESCE(m.attempts, 0) > 0 THEN m."completedAttempts" / m.attempts ELSE NULL END::float8 AS "completionRate",
+   COALESCE(m."shareClicks", 0)::float8 AS "shareClicks",
+   COALESCE(m."quoteClicks", 0)::float8 AS "quoteClicks"
+  FROM "Chapter" ch
+  LEFT JOIN chapter_metrics m ON m.cid = ch.id
+  WHERE ch.work_id = ${workId} AND ch.deleted_at IS NULL
+ )
+ SELECT id, title, no, "detailViews", "chapterViews", completions, attempts, "completedAttempts", "completionRate", "shareClicks", "quoteClicks"
+ FROM ranked
+ ORDER BY ${orderSql}
+ LIMIT ${limit} OFFSET ${offset}
+ `);
+};
+
 export interface StayRow {
   date: string;
   visitId: string;

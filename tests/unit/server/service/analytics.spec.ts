@@ -7,9 +7,18 @@ import {
   cumulativeChapterVisits,
   cumulativeWorkVisits,
 } from '#server/repository/analytics';
-import { getAnalyticsDashboard, getAnalyticsWork } from '#server/service/analytics';
+import {
+  getAnalyticsDashboard,
+  getAnalyticsWork,
+  getAnalyticsWorkChapters,
+  getAnalyticsWorks,
+} from '#server/service/analytics';
 import { DATA_NOT_EXISTS } from '#server/types/business_exception';
-import { AnalyticsQuery } from '#shared/dto/admin/analytics';
+import {
+  AnalyticsChaptersQuery,
+  AnalyticsQuery,
+  AnalyticsWorksQuery,
+} from '#shared/dto/admin/analytics';
 import type { Prisma } from '~~/generated/prisma/client';
 
 import {
@@ -48,9 +57,10 @@ const event = async (
 };
 beforeAll(async () => {
   await db.exec(`CREATE TYPE "ContentType" AS ENUM ('Manga','Novel');
- CREATE TABLE "Work" (id integer PRIMARY KEY, title text, content_type "ContentType", deleted_at timestamptz);
+ CREATE TABLE "Resource" (id integer PRIMARY KEY, key text);
+ CREATE TABLE "Work" (id integer PRIMARY KEY, title text, content_type "ContentType", deleted_at timestamptz, cover_id integer);
  CREATE TABLE "Chapter" (id integer PRIMARY KEY, work_id integer, title text, no integer, priority integer DEFAULT 0, deleted_at timestamptz);
- INSERT INTO "Work" VALUES (1,'漫画一','Manga',null),(2,'小说二','Novel',null),(3,'已删除','Manga',now());
+ INSERT INTO "Work" VALUES (1,'漫画一','Manga',null,null),(2,'小说二','Novel',null,null),(3,'已删除','Manga',now(),null);
  INSERT INTO "Chapter" (id,work_id,title,no) VALUES (11,1,'第一章',1),(12,1,'第二章',2),(21,2,'小说第一章',1);`);
   for (const name of [
     analyticsTableMigration,
@@ -66,22 +76,29 @@ beforeEach(async () => {
   vi.stubGlobal('useDB', () => ({
     $queryRaw: async (sql: Prisma.Sql) => (await db.query(sql.text, sql.values)).rows,
     work: {
-      findMany: async ({ where }: { where: { id?: number; content_type?: string } }) =>
+      findFirst: async ({ where }: { where: { id: number; content_type?: string } }) =>
         (
           await db.query(
-            `SELECT id,title,content_type FROM "Work" WHERE deleted_at IS NULL AND ($1::integer IS NULL OR id=$1) AND ($2::text IS NULL OR content_type::text=$2)`,
-            [where.id ?? null, where.content_type ?? null],
+            `SELECT id,title,content_type FROM "Work" WHERE deleted_at IS NULL AND id=$1 AND ($2::text IS NULL OR content_type::text=$2)`,
+            [where.id, where.content_type ?? null],
           )
-        ).rows,
+        ).rows[0] ?? null,
+      count: async ({ where }: { where: { content_type?: string } }) =>
+        (
+          await db.query<{ count: number }>(
+            `SELECT count(*)::integer AS count FROM "Work" WHERE deleted_at IS NULL AND ($1::text IS NULL OR content_type::text=$1)`,
+            [where.content_type ?? null],
+          )
+        ).rows[0]?.count ?? 0,
     },
     chapter: {
-      findMany: async ({ where }: { where: { work_id: number } }) =>
+      count: async ({ where }: { where: { work_id: number } }) =>
         (
-          await db.query(
-            'SELECT id,title,no FROM "Chapter" WHERE work_id=$1 AND deleted_at IS NULL ORDER BY no',
+          await db.query<{ count: number }>(
+            'SELECT count(*)::integer AS count FROM "Chapter" WHERE work_id=$1 AND deleted_at IS NULL',
             [where.work_id],
           )
-        ).rows,
+        ).rows[0]?.count ?? 0,
     },
     analyticsEvent: {
       groupBy: async ({
@@ -137,17 +154,22 @@ test('北京时间两端边界、补零、类型筛选以及历史无 ID 阅读'
     attempts: 0,
     completionRate: null,
   });
-  expect(manga.works.map((work) => work.id)).toEqual([1]);
+  const mangaWorks = await getAnalyticsWorks({ ...query, type: 'Manga' });
+  expect(mangaWorks.items.map((work) => work.id)).toEqual([1]);
   expect(manga.trend.map((day) => [day.date, day.chapterViews])).toEqual([
     ['2026-11-10', 1],
     ['2026-11-11', 0],
   ]);
   const novel = await getAnalyticsDashboard({ ...query, type: 'Novel' });
   expect(novel.overview.chapterViews).toBe(2);
-  expect(novel.works.map((work) => work.id)).toEqual([2]);
-  const detail = await getAnalyticsWork(query, 1);
-  expect(detail.chapters.map((chapter) => chapter.chapterViews)).toEqual([1, 0]);
+  const novelWorks = await getAnalyticsWorks({ ...query, type: 'Novel' });
+  expect(novelWorks.items.map((work) => work.id)).toEqual([2]);
+  const chapters = await getAnalyticsWorkChapters(query, 1);
+  expect(chapters.items.map((chapter) => chapter.chapterViews)).toEqual([1, 0]);
   await expect(getAnalyticsWork({ ...query, type: 'Novel' }, 1)).rejects.toThrow(DATA_NOT_EXISTS);
+  await expect(getAnalyticsWorkChapters({ ...query, type: 'Novel' }, 1)).rejects.toThrow(
+    DATA_NOT_EXISTS,
+  );
 });
 
 test('读完以尝试、会话、作品、章节及时间配对，跨范围读完有效且重复完成不提高比率', async () => {
@@ -223,9 +245,9 @@ test('空结果保留日期与章节，读完率和平均时长无分母为 null
   });
   expect(result.trend).toHaveLength(2);
   expect(result.trend.every((day) => day.chapterViews === 0)).toBe(true);
-  const work = await getAnalyticsWork(query, 1);
-  expect(work.chapters).toHaveLength(2);
-  expect(work.chapters.every((chapter) => chapter.completionRate === null)).toBe(true);
+  const chapters = await getAnalyticsWorkChapters(query, 1);
+  expect(chapters.items).toHaveLength(2);
+  expect(chapters.items.every((chapter) => chapter.completionRate === null)).toBe(true);
 });
 
 test('累计访问与看板事件口径一致，无访问的作品和章节返回零值', async () => {
@@ -368,6 +390,56 @@ test('analyticsRows 避免相关子查询 SubPlan 且按起始日期裁剪历史
     expect(scanned).toContain('AnalyticsEvent_202612');
     expect(scanned).not.toContain('AnalyticsEvent_202611');
   }
+});
+
+test('作品排行与章节明细支持数据库排序、分页与 NULLS LAST，且参数校验上限 50', async () => {
+  // 作品 1（漫画一）：1 次带 attempt 的阅读且未完读（completionRate = 0）
+  await event('chapter_view', '2026-11-10T01:00:00Z', 1, 11, 1);
+  // 作品 2（小说二）：2 次阅读但均无 attempt（completionRate = null）
+  await event('chapter_view', '2026-11-10T02:00:00Z', 2, 21, null);
+  await event('chapter_view', '2026-11-10T03:00:00Z', 2, 21, null);
+
+  const page1 = await getAnalyticsWorks({
+    ...query,
+    limit: 1,
+    sort: 'chapterViews',
+    order: 'desc',
+  });
+  const page2 = await getAnalyticsWorks({
+    ...query,
+    page: 2,
+    limit: 1,
+    sort: 'chapterViews',
+    order: 'desc',
+  });
+  const outOfRange = await getAnalyticsWorks({ ...query, page: 3, limit: 1 });
+  expect(page1.total).toBe(2);
+  expect(page1.items.map((item) => item.id)).toEqual([2]);
+  expect(page2.items.map((item) => item.id)).toEqual([1]);
+  expect(outOfRange).toEqual({ items: [], total: 2 });
+
+  // completionRate 为 null 时无论是升序还是降序都排在最后
+  const rateAsc = await getAnalyticsWorks({ ...query, sort: 'completionRate', order: 'asc' });
+  const rateDesc = await getAnalyticsWorks({ ...query, sort: 'completionRate', order: 'desc' });
+  expect(rateAsc.items.map((item) => item.id)).toEqual([1, 2]);
+  expect(rateDesc.items.map((item) => item.id)).toEqual([1, 2]);
+
+  // 章节分页与排序（作品 1 有 11: 第一章有 1 次阅读/0%完成率，12: 第二章 0 次阅读/null完成率）
+  const chPage1 = await getAnalyticsWorkChapters({ ...query, limit: 1 }, 1);
+  const chPage2 = await getAnalyticsWorkChapters({ ...query, page: 2, limit: 1 }, 1);
+  const chRateAsc = await getAnalyticsWorkChapters(
+    { ...query, sort: 'completionRate', order: 'asc' },
+    1,
+  );
+  const chNoDesc = await getAnalyticsWorkChapters({ ...query, sort: 'no', order: 'desc' }, 1);
+  expect(chPage1.total).toBe(2);
+  expect(chPage1.items.map((item) => item.id)).toEqual([11]);
+  expect(chPage2.items.map((item) => item.id)).toEqual([12]);
+  expect(chRateAsc.items.map((item) => item.id)).toEqual([11, 12]);
+  expect(chNoDesc.items.map((item) => item.id)).toEqual([12, 11]);
+
+  expect(AnalyticsWorksQuery.safeParse({ ...query, limit: 51 }).success).toBe(false);
+  expect(AnalyticsChaptersQuery.safeParse({ ...query, limit: 51 }).success).toBe(false);
 });
 
 test('日期校验拒绝倒序、非法日期、超长范围，并按北京时间生成查询边界', () => {

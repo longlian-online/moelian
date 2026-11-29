@@ -1,12 +1,49 @@
 <script setup lang="ts">
-import type { AnalyticsQuery, AnalyticsWorkDetail } from '#shared/dto/admin/analytics';
+import type {
+  AnalyticsChapterList,
+  AnalyticsQuery,
+  AnalyticsWorkDetail,
+} from '#shared/dto/admin/analytics';
 
 const props = defineProps<{ workId: number; query: AnalyticsQuery }>();
-const { data, pending, error, refresh } = await useApiFetch<AnalyticsWorkDetail>(
-  () => `/api/admin/analytics/${props.workId}`,
-  { query: computed(() => props.query) },
+const baseQuery = computed(() => props.query);
+const page = ref(1);
+const limit = ref(10);
+const sortBy = ref<Array<{ key: string; order?: boolean | 'asc' | 'desc' }>>([]);
+watch(
+  [baseQuery, sortBy, limit],
+  () => {
+    page.value = 1;
+  },
+  { flush: 'sync' },
 );
+const { data, pending, status, error, refresh } = useApiFetch<AnalyticsWorkDetail>(
+  () => `/api/admin/analytics/${props.workId}`,
+  { query: baseQuery, lazy: true },
+);
+const chaptersQuery = computed(() => {
+  const currentSort = sortBy.value[0];
+  return {
+    ...baseQuery.value,
+    page: page.value,
+    limit: limit.value,
+    ...(currentSort?.key
+      ? { sort: currentSort.key, order: currentSort.order === 'asc' ? 'asc' : 'desc' }
+      : {}),
+  };
+});
+const {
+  data: chaptersData,
+  pending: chaptersPending,
+  error: chaptersError,
+  refresh: refreshChapters,
+} = useApiFetch<AnalyticsChapterList>(() => `/api/admin/analytics/${props.workId}/chapters`, {
+  query: chaptersQuery,
+  lazy: true,
+});
 const detail = computed(() => data.value?.data);
+const chapterItems = computed(() => chaptersData.value?.data?.items ?? []);
+const chaptersTotal = computed(() => chaptersData.value?.data?.total ?? 0);
 const headers = [
   { title: '章节序号', key: 'no' },
   { title: '章节', key: 'title' },
@@ -20,7 +57,7 @@ const headers = [
 <template>
   <v-card-text>
     <v-progress-linear v-if="pending" indeterminate aria-label="正在加载作品统计" />
-    <p v-if="pending" class="py-6">正在加载作品统计…</p>
+    <p v-if="(status === 'idle' || pending) && !detail" class="py-6">正在加载作品统计…</p>
     <v-alert v-else-if="error || !detail" type="error" variant="tonal"
       >作品统计加载失败，作品可能已删除或不符合当前筛选。<v-btn variant="text" @click="refresh()"
         >重试</v-btn
@@ -72,10 +109,20 @@ const headers = [
         ></ClientOnly
       >
       <h3 class="text-subtitle-1 mt-5">章节阅读统计</h3>
-      <v-data-table
+      <v-alert v-if="chaptersError" type="error" variant="tonal" class="my-3"
+        >章节统计加载失败，请重试。<v-btn variant="text" @click="refreshChapters()"
+          >重试</v-btn
+        ></v-alert
+      >
+      <v-data-table-server
+        v-model:page="page"
+        v-model:items-per-page="limit"
+        v-model:sort-by="sortBy"
+        :items-per-page-options="[10, 25, 50]"
+        :items-length="chaptersTotal"
+        :loading="chaptersPending"
         :headers
-        :items="detail.chapters"
-        :items-per-page="10"
+        :items="chapterItems"
         no-data-text="该作品暂无章节"
         items-per-page-text="每页章节数"
       >
@@ -85,7 +132,7 @@ const headers = [
         <template #[`item.quoteClicks`]="{ item }">
           {{ detail.work.type === 'Novel' ? (item.quoteClicks ?? '—') : '—' }}
         </template>
-      </v-data-table>
+      </v-data-table-server>
     </template>
   </v-card-text>
 </template>

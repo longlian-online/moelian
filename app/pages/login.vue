@@ -16,6 +16,7 @@ const username = ref('');
 const password = ref('');
 const visible = ref(false);
 const pending = ref(false);
+const enteringAdmin = ref(false);
 
 const login = async () => {
   if (!username.value || !password.value) {
@@ -27,12 +28,15 @@ const login = async () => {
   }
 
   pending.value = true;
-  const success = await authStore.login(username.value, password.value);
-  pending.value = false;
-
-  if (success) {
-    $tip(`登录成功！欢迎回来，${authStore.user?.nickname}`);
-    await router.push('/admin');
+  try {
+    if (await authStore.login(username.value, password.value)) {
+      enteringAdmin.value = true;
+      $tip(`登录成功！欢迎回来，${authStore.user?.nickname}`);
+      await router.push('/admin');
+    }
+  } finally {
+    enteringAdmin.value = false;
+    pending.value = false;
   }
 };
 
@@ -43,6 +47,12 @@ useHead({
 
 <template>
   <div class="warpper">
+    <v-overlay :model-value="enteringAdmin" class="align-center justify-center" persistent>
+      <div class="d-flex flex-column align-center ga-3 text-white" role="status">
+        <v-progress-circular indeterminate />
+        正在进入管理端…
+      </div>
+    </v-overlay>
     <v-sheet
       class="mx-auto mt-8"
       max-width="448"
@@ -89,7 +99,7 @@ useHead({
         size="large"
         variant="tonal"
         block
-        :disabled="pending"
+        :disabled="pending || enteringAdmin"
         @click="login"
       >
         <v-progress-circular v-if="pending" indeterminate size="24" class="mr-2" />
