@@ -31,7 +31,8 @@ export const analyticsChapters = (workId: number) =>
   });
 
 // 分享事件的历史作品/章节 ID 保存在 properties 中，不能只按顶层 work_id 查询；
-// 传入 workId 时拆出顶层 work_id 分支以命中 (work_id, received_at) 索引，并预聚合 completions 避免逐行相关子查询。
+// 传入 workId 时拆出顶层 work_id 分支以命中 (work_id, received_at) 索引，并预聚合 completions 避免逐行相关子查询；
+// completions 不额外加 reading_*_id IS NOT NULL（外层 LEFT JOIN 已天然排除 NULL），避免诱发 PG 误选全表 reading_session_id_idx。
 export const analyticsRows = (query: AnalyticsQuery, workId?: number) => {
   const { start, end } = analyticsBounds(query);
   const chapterDimension = workId ? Prisma.sql`cid` : Prisma.sql`NULL::integer`;
@@ -68,7 +69,6 @@ export const analyticsRows = (query: AnalyticsQuery, workId?: number) => {
   SELECT c.reading_attempt_id, c.reading_session_id, c.work_id, c.chapter_id, max(c.received_at) AS max_completed_at
   FROM "AnalyticsEvent" c
   WHERE c.event_type = 'chapter_complete' AND c.received_at >= ${start}
-   AND c.reading_attempt_id IS NOT NULL AND c.reading_session_id IS NOT NULL
    ${workId ? Prisma.sql`AND c.work_id = ${workId}` : Prisma.empty}
   GROUP BY c.reading_attempt_id, c.reading_session_id, c.work_id, c.chapter_id
  ), rows AS (
