@@ -102,7 +102,10 @@ describe('海报图片系统分享', () => {
   });
 
   it('下载海报与分享链接图标按钮位于顶部标题栏，底部仅保留系统分享按钮', () => {
-    const source = readFileSync(resolve('app/components/common/ShareCard.vue'), 'utf8');
+    const source = readFileSync(
+      resolve(import.meta.dirname, '../../../app/components/common/ShareCard.vue'),
+      'utf8',
+    );
     const template = parse(source).descriptor.template?.content ?? '';
 
     const headerMatch = template.match(HEADER_ACTIONS_RE);

@@ -18,7 +18,7 @@
     ".cspell/**",
     "cspell.json",
     ".cspellcache",
-    "public/**",
+    "**/public/**",
     "*.svg",
     "*.png",
     "*.webp",

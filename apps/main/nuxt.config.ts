@@ -16,16 +16,7 @@ export default defineNuxtConfig({
       include: ['../tests/unit/client/**/*'],
     },
     nodeTsConfig: {
-      include: [
-        '../knip.config.mts',
-        '../lint/**/*',
-        '../observability/**/*',
-        '../oxfmt.config.mts',
-        '../oxlint.config.mts',
-        '../script/**/*.mts',
-        '../tests/smoke/**/*',
-        '../vitest.config.mts',
-      ],
+      include: ['../observability/**/*', '../tests/smoke/**/*', '../vitest.config.mts'],
     },
     serverTsConfig: {
       compilerOptions: {

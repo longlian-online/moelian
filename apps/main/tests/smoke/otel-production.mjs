@@ -3,8 +3,10 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 
-// 在 pnpm build 后运行，所有测试请求均在访问数据库前返回。
+// 在 pnpm run build:main 后运行，所有测试请求均在访问数据库前返回。
+const MAIN_DIR = fileURLToPath(new URL('../..', import.meta.url));
 const hasMetricBytes = (buffer, name) => buffer.includes(Buffer.from(name));
 const exported = [];
 const inherited = Object.fromEntries(
@@ -44,6 +46,7 @@ try {
         '.output/server/index.mjs',
       ],
       {
+        cwd: MAIN_DIR,
         windowsHide: true,
         env: {
           ...inherited,

@@ -52,7 +52,7 @@ const PRISMA_SERVER_ONLY_PATTERNS = [
 
 export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
   {
-    files: ['app/**/*.{ts,vue}'],
+    files: ['apps/main/app/**/*.{ts,vue}'],
     env: { browser: true },
     rules: {
       'no-restricted-imports': [
@@ -66,7 +66,7 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
             {
               group: PRISMA_SERVER_ONLY_PATTERNS,
               message:
-                '客户端代码禁止导入服务端 generated/prisma/client，请改用 ~~/generated/prisma/browser。',
+                '客户端代码禁止导入服务端 generated/prisma/client，请改用 @moelian/contracts/common。',
             },
           ],
         },
@@ -74,7 +74,7 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
-    files: ['server/**/*.ts'],
+    files: ['apps/main/server/**/*.ts'],
     env: { node: true },
     rules: {
       'no-restricted-imports': [
@@ -91,7 +91,7 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
-    files: ['shared/**/*.ts'],
+    files: ['apps/main/shared/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -104,7 +104,7 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
             {
               group: PRISMA_SERVER_ONLY_PATTERNS,
               message:
-                'shared/ 跨端模块禁止导入服务端 generated/prisma/client，请改用 ~~/generated/prisma/browser。',
+                'shared/ 跨端模块禁止导入服务端 generated/prisma/client，请改用 @moelian/contracts/common。',
             },
           ],
         },

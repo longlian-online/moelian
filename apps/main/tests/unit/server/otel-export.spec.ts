@@ -1,10 +1,12 @@
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { describe, expect, it } from 'vitest';
 
 const execute = promisify(execFile);
+const MAIN_DIR = fileURLToPath(new URL('../../..', import.meta.url));
 const inherited = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => !key.startsWith('OTEL_')),
 );
@@ -52,6 +54,7 @@ describe('OTLP 日志导出', () => {
         OTEL_EXPORTER_OTLP_LOGS_COMPRESSION: 'none',
       };
       await execute(process.execPath, ['--input-type=module', '-e', script], {
+        cwd: MAIN_DIR,
         env,
         timeout: 15000,
       });
@@ -67,6 +70,7 @@ describe('OTLP 日志导出', () => {
         expect(firstRequest?.body.includes(Buffer.from(marker))).toBe(true);
       }
       await execute(process.execPath, ['--input-type=module', '-e', script], {
+        cwd: MAIN_DIR,
         env: { ...env, OTEL_SDK_DISABLED: 'true' },
         timeout: 15000,
       });
@@ -80,6 +84,7 @@ describe('OTLP 日志导出', () => {
   it('导出端点不可用时不会导致业务进程失败', async () => {
     await expect(
       execute(process.execPath, ['--input-type=module', '-e', script], {
+        cwd: MAIN_DIR,
         env: {
           ...inherited,
           OTEL_SDK_DISABLED: 'false',

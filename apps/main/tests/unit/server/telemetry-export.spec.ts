@@ -1,12 +1,15 @@
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { describe, expect, it } from 'vitest';
 
 const execute = promisify(execFile);
+const MAIN_DIR = fileURLToPath(new URL('../../..', import.meta.url));
 const UUID_PATTERN = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/;
-const DB_CLIENT_MODULE_URL = new URL('../../../packages/db/src/client.ts', import.meta.url).href;
+const DB_CLIENT_MODULE_URL = new URL('../../../../../packages/db/src/client.ts', import.meta.url)
+  .href;
 const hasBytes = (buffer: Buffer, marker: string) => buffer.includes(Buffer.from(marker));
 const script = `
 import { initializeTelemetry, flushTelemetry, shutdownTelemetry } from './observability/telemetry.mjs';
@@ -66,6 +69,7 @@ const collect = async (env: Record<string, string>) => {
       Object.entries(process.env).filter(([key]) => !key.startsWith('OTEL_')),
     );
     await execute(process.execPath, ['--expose-gc', '--input-type=module', '-e', script], {
+      cwd: MAIN_DIR,
       env: {
         ...inherited,
         OTEL_SERVICE_NAME: 'moelian-local',
@@ -101,6 +105,7 @@ await shutdownTelemetry();
 `,
         ],
         {
+          cwd: MAIN_DIR,
           env: {
             ...inherited,
             OTEL_LOGS_EXPORTER: 'otlp',
@@ -238,6 +243,7 @@ await shutdownTelemetry();
       process.execPath,
       ['--expose-gc', '--input-type=module', '-e', script],
       {
+        cwd: MAIN_DIR,
         env: {
           ...inherited,
           OTEL_LOGS_EXPORTER: 'none',

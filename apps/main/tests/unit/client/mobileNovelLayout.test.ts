@@ -5,8 +5,10 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { compileStyle, parse } from 'vue/compiler-sfc';
 
+const NOVEL_COMPONENTS_DIR = resolve(import.meta.dirname, '../../../app/components/novel');
+
 const componentStyles = (file: string, id: string) => {
-  const source = readFileSync(resolve('app/components/novel', file), 'utf8');
+  const source = readFileSync(resolve(NOVEL_COMPONENTS_DIR, file), 'utf8');
   return parse(source)
     .descriptor.styles.map(
       (style) => compileStyle({ source: style.content, filename: file, id, scoped: true }).code,
@@ -83,7 +85,7 @@ describe('移动端小说阅读页横轴约束与断行', () => {
     expect(getComputedStyle(label).overflowWrap).toBe('anywhere');
 
     const contentSource = readFileSync(
-      resolve('app/components/novel/NovelReadingContent.vue'),
+      resolve(NOVEL_COMPONENTS_DIR, 'NovelReadingContent.vue'),
       'utf8',
     );
     const contentTemplate = parse(contentSource).descriptor.template?.content ?? '';

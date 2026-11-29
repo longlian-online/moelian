@@ -5,8 +5,10 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { compileStyle, parse } from 'vue/compiler-sfc';
 
+const COMMON_COMPONENTS_DIR = resolve(import.meta.dirname, '../../../app/components/common');
+
 const componentStyles = (file: string, id: string) => {
-  const source = readFileSync(resolve('app/components/common', file), 'utf8');
+  const source = readFileSync(resolve(COMMON_COMPONENTS_DIR, file), 'utf8');
   return parse(source)
     .descriptor.styles.map(
       (style) => compileStyle({ source: style.content, filename: file, id, scoped: true }).code,
@@ -51,7 +53,7 @@ describe('书架书签定位', () => {
 
 describe('书架书签标题排版', () => {
   it('标题直接渲染连续文本并采用 mixed 竖排方向与省略规则', () => {
-    const source = readFileSync(resolve('app/components/common/ShelfBookmark.vue'), 'utf8');
+    const source = readFileSync(resolve(COMMON_COMPONENTS_DIR, 'ShelfBookmark.vue'), 'utf8');
     const template = parse(source).descriptor.template?.content ?? '';
     expect(template).toContain('<span class="bookmark-title">{{ props.title }}</span>');
     expect(template).not.toContain('v-for="entry in characters"');
