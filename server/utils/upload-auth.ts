@@ -1,11 +1,18 @@
-import { z } from 'zod';
 import type { H3Event } from 'h3';
-import { UNAUTHORIZED_OPERATION } from '~/server/types/business_exception';
+import { z } from 'zod';
+
+import { UNAUTHORIZED_OPERATION } from '#server/types/business_exception';
+
+const UploadAdminSessionSchema = z.object({
+  user: z.object({
+    id: z.number().int().positive(),
+    role: z.literal('SuperAdmin'),
+  }),
+});
+
 export const requireUploadAdmin = async (event: H3Event) => {
-	const { user } = await requireUserSession(event);
-	const result = z
-		.object({ id: z.number().int().positive(), role: z.literal('SuperAdmin') })
-		.safeParse(user);
-	if (!result.success) throw new UNAUTHORIZED_OPERATION();
-	return result.data;
+  const session: unknown = await requireUserSession(event);
+  const result = UploadAdminSessionSchema.safeParse(session);
+  if (!result.success) throw new UNAUTHORIZED_OPERATION();
+  return result.data.user;
 };

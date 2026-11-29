@@ -1,0 +1,43 @@
+import { defineConfig } from 'oxlint';
+
+import { BASE_RULES } from './lint/base.mts';
+import { BOUNDARY_OVERRIDES } from './lint/boundaries.mts';
+import { ENVIRONMENT_OVERRIDES } from './lint/environments.mts';
+import { TYPESCRIPT_RULES } from './lint/typescript.mts';
+import { VUE_OVERRIDES, VUE_SETTINGS } from './lint/vue.mts';
+
+export default defineConfig({
+  ignorePatterns: [
+    '.nuxt/**',
+    '.output/**',
+    'dist/**',
+    'generated/**',
+    'prisma/migrations/**',
+    '.agents/**',
+    'oxlint-vize-original-*.mts',
+  ],
+  plugins: ['eslint', 'typescript', 'unicorn', 'oxc', 'vue', 'import', 'promise', 'node'],
+  jsPlugins: ['oxlint-plugin-vize', '@e18e/eslint-plugin', 'eslint-plugin-regexp'],
+  env: {
+    builtin: true,
+    es2026: true,
+  },
+  settings: VUE_SETTINGS,
+  categories: {
+    correctness: 'error',
+    suspicious: 'error',
+    perf: 'error',
+    pedantic: 'off',
+    style: 'off',
+    nursery: 'off',
+  },
+  options: {
+    typeAware: true,
+    reportUnusedDisableDirectives: 'error',
+  },
+  rules: {
+    ...BASE_RULES,
+    ...TYPESCRIPT_RULES,
+  },
+  overrides: [...VUE_OVERRIDES, ...BOUNDARY_OVERRIDES, ...ENVIRONMENT_OVERRIDES],
+});

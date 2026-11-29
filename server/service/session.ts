@@ -1,13 +1,14 @@
 import bcrypt from 'bcrypt';
-import * as dao from '~/server/repository/user'
-import { USER_DISABLE, USERNAME_OR_PASSWORD_ERROR } from '~~/server/types/business_exception';
-import { Status } from '_db'
-import { getResourceURL } from './resource';
+
+import * as dao from '#server/repository/user';
+import { USER_DISABLE, USERNAME_OR_PASSWORD_ERROR } from '#server/types/business_exception';
+import { Status } from '~~/generated/prisma/client';
+
 import { ResourceType } from '../lib/prisma';
+import { getResourceURL } from './resource';
 
-export async function login(data: { username: string; password: string, cosBaseUrl: string }) {
-
-  const user = await dao.findUserByUsernameWithAvatar(data.username)
+export const login = async (data: { username: string; password: string; cosBaseUrl: string }) => {
+  const user = await dao.findUserByUsernameWithAvatar(data.username);
   if (!user) {
     throw new USERNAME_OR_PASSWORD_ERROR();
   }
@@ -30,4 +31,4 @@ export async function login(data: { username: string; password: string, cosBaseU
     avatar: getResourceURL(user.Avatar, data.cosBaseUrl, ResourceType.Avatar),
     role: user.role,
   };
-}
+};

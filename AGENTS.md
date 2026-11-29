@@ -4,34 +4,36 @@
 
 ## 项目概况
 
-Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说阅读站。服务端使用 Nitro/H3、PostgreSQL、Prisma、腾讯云 COS 和 Winston。
+Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说阅读站。服务端使用 Nitro/H3、PostgreSQL、Prisma 7、腾讯云 COS、Winston 和 OpenTelemetry v3。
 
-使用 pnpm，Node.js 版本以 `package.json` 的 `engines` 和 `volta` 为准。本地开发用 `pnpm install` 和 `pnpm dev`，后者会先生成 Prisma Client、准备 Nuxt 并检查类型。沿用仓库根目录的 Nuxt 布局，目录迁移需单独授权。
+运行时版本以 `.node-version`（Node `26.13.1`）和 `package.json`（`engines` / `packageManager`，pnpm `12.21.0`）为准，并通过 `pnpm-workspace.yaml` 的 `engineStrict: true` 强制校验；依赖版本集中在 `pnpm-workspace.yaml` 的语义 `catalogs` 中管理。本地开发用 `pnpm install`（自动激活 Lefthook 钩子）和 `pnpm dev`（先生成 Prisma Client 再启动开发服务）；需要本地 PostgreSQL 时可用 `pnpm run db:up` / `db:down` / `db:migrate`（`compose.yaml` 仅限本地开发）。项目采用 Nuxt 4 标准 `app/` 前端目录结构（`~` / `@` 指向 `app/`，`~~` / `@@` 指向仓库根目录）。
 
 ## 交付前验证
 
-- 改 JS、TS 或 Vue 后，必须实际对本次改动且受 ESLint 管理的文件运行 `pnpm exec eslint <文件>`，再运行 `pnpm static-check` 和相关测试。缺少生成的 ESLint 配置时先运行 `pnpm exec nuxi prepare`。
+- 改动代码或配置后，运行 `pnpm run check`（依次执行 `fmt:check`、`spell`、`lint`、`typecheck`、`knip`）和相关测试。缺少生成产物时先运行 `pnpm run db:generate` 与 `pnpm exec nuxi prepare`。
+- `fmt` / `fmt:check` 由 Oxfmt 接管（2 空格、`printWidth: 100`、LF）；`lint` 运行 `oxlint-vize --type-aware --deny-warnings`（含 Type-Aware、Vize Vue 模板、跨端边界与文件命名规则），禁止盲跑 `oxlint --fix`；`typecheck` 依次执行 TS 6（`vue-tsc -b`，覆盖全部 4 个 Project References）与 TS 7 原生 `tsc -b`（覆盖 `server` / `shared` / `node` 及服务端、共享、集成与冒烟测试）；`knip`（`knip.config.mts`）拦截死文件、死导出与死依赖。
 - 使用 `pnpm exec vitest run <测试文件>` 跑相关测试，按风险补跑全量 `pnpm test`。涉及构建、配置、依赖或服务端运行时，运行 `pnpm build`。
 - 修复缺陷时优先添加能复现问题的回归测试；新增 service、repository 分支、DTO 校验或复杂 composable 时添加对应单元测试。
 - service 测试应 mock repository 或外部基础设施，覆盖成功路径和业务异常；纯数据访问行为则在适合的集成环境中验证，不用脆弱的实现细节断言代替行为验证。
-- 纯文档改动检查 Markdown 格式和 `git diff --check`。交付时列出实际运行的检查、结果和未运行的原因。
+- 纯文档改动运行 `pnpm run fmt:check`、`pnpm run spell` 和 `git diff --check`。交付时列出实际运行的检查、结果和未运行的原因。
 
 ## 界面与交互
 
 - 保存成功、操作失败等即时反馈统一用 `$tip(message, options)`，避免用浏览器 `alert()`、Vuetify `v-alert` 或自定义 toast 重复实现。
-- 删除等需要二次确认的操作使用 `useConfirm()`，实现见 `composables/useConfirm.ts`。
+- 删除等需要二次确认的操作使用 `useConfirm()`，实现见 `app/composables/useConfirm.ts`。
 - 省略重复的副标题和说明横幅。单个指标的口径放在指标旁，完整说明放在文档里。
 - `/admin` 复用已有表格、筛选和表单，保持操作与状态清晰。其余页面沿用站点主题和 Vuetify 组件，验证桌面与移动端的布局和主要操作。
+- 管理后台统一沿用现有登录保护。项目没有通用角色权限体系，新增页面、菜单和接口不要自行按 `role` 或 `SuperAdmin` 限制访问，除非需求明确要求。
 - 页面改动检查加载、空数据、异常、刷新和站内导航。阅读器按影响范围检查 RTL、单双页、条漫、小说滚动、缩放、键盘与触屏交互和进度恢复。涉及 SSR 时检查控制台水合警告。
 
 ## 前端入口
 
-- `pages/` 是文件路由入口，负责参数校验、页面元信息、数据组装和布局。复用组件放 `components/`，组合逻辑放 `composables/`，跨页状态用 `stores/` 中的 Pinia store 或 `useState`。局部状态留在组件或 composable，避免跨 SSR 请求共享可变状态。
-- 漫画阅读器从 `pages/manga/chapter/[id].vue` 和 `components/manga/` 查起。小说阅读器从 `pages/novel/chapter/[id].vue` 和 `components/novel/` 查起。
-- `layouts/`、`middleware/`、`plugins/`、`utils/` 分别放布局、路由中间件、Nuxt 插件和通用辅助函数。
+- 前端应用源码统一位于 `app/`（Nuxt 4 默认 `srcDir`）。`app/pages/` 是文件路由入口，负责参数校验、页面元信息、数据组装和布局；复用组件放 `app/components/`，组合逻辑放 `app/composables/`，跨页状态用 `app/stores/` 中的 Pinia store 或 `useState`。局部状态留在组件或 composable，避免跨 SSR 请求共享可变状态。
+- 漫画阅读器从 `app/pages/manga/chapter/[id].vue` 和 `app/components/manga/` 查起。小说阅读器从 `app/pages/novel/chapter/[id].vue` 和 `app/components/novel/` 查起。
+- `app/layouts/`、`app/middleware/`、`app/plugins/`、`app/utils/`、`app/workers/` 分别放布局、路由中间件、Nuxt 插件、通用辅助函数与 Web Worker。
 - `nuxt.config.ts` 设置 `components.pathPrefix: false`，新增组件名须全仓库唯一。`/admin/**` 与 `/login` 当前使用客户端渲染，修改 `routeRules` 前检查鉴权、SEO 和水合影响。
-- 新组件使用 Vue Composition API 和 `<script setup lang="ts">`；遵循相邻文件已有风格。
-- Nuxt/Vue 自动导入可直接使用；普通第三方模块、类型、仓库内显式分层依赖仍应清楚导入。不要为了“统一”而批量改写无关 import。
+- 新组件使用 Vue Composition API 和 `<script setup lang="ts">`，单文件组件顶层块顺序统一为 `<script>` → `<template>` → `<style>`；遵循相邻文件已有风格。
+- 前端直接使用 Nuxt 4 自动导入：包括 Vue API/内置类型、Nuxt 组合式函数（不手写 `#imports` 或 `#app` 值导入）、Pinia（`@pinia/nuxt`）、Vuetify 模板组件及带前缀组合式函数（`useVDisplay` / `useVTheme` / `useVGoTo`）、`app/components/` 组件以及顶层 `app/{composables,stores,utils}`；嵌套目录（如 `app/utils/upload/*`）、Web Worker、普通第三方依赖与业务/契约 `import type` 仍须显式导入。模块别名统一约定：前端内部用 `~/*`，跨端共享模块用 `#shared/*`，服务端模块用 `#server/*`，生成产物或根路径用 `~~/*`；不要为了“统一”而批量改写无关 import。
 - 页面首屏或 SSR 数据使用 `useFetch` / `useAsyncData`，避免在 setup 顶层用 `$fetch` 造成服务端与客户端重复请求。用户操作触发的一次性请求可使用 `$fetch`。
 - SSR 渲染必须具有确定性。浏览器专属 API（如 `window`、`document`、`localStorage`、Canvas）应放在 `onMounted`、`.client` 文件、`import.meta.client` 分支或 `<ClientOnly>` 中，并为服务端渲染保留稳定占位。
 - 路由跳转使用 `<NuxtLink>` 或 `navigateTo`；动态路由参数要先校验和转换，不能直接假设其类型或内容合法。
@@ -41,29 +43,29 @@ Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说�
 - `server/api/` 是 Nitro API 入口，HTTP 方法由文件名后缀决定。Handler 负责取参、鉴权、校验并返回 DTO。统一使用现有的 `defineWrappedResponseHandler` 返回 `{ code, message, data }` 结构，除非目标端点明确需要流、文件或第三方回调协议。
 - 需要登录态的端点使用 `requireUserSession(event)`；管理端端点还要遵循 `server/middleware/auth.ts` 与 `runtimeConfig.privateRoute` 的现有保护方式。
 - `server/service/` 负责业务规则和异常。`server/repository/` 负责 Prisma 查询、事务和软删除过滤。列表和详情默认排除 `deleted_at` 非空记录，原子写入用事务，避免循环产生 N+1 查询。
-- 服务端通用能力放 `server/utils/`，外部基础设施封装放 `server/lib/`。Prisma Client 使用项目现有的 `useDB()` / `server/lib/prisma` 封装和 `_db` 类型别名，不要另建无生命周期管理的 Client 实例。
+- 服务端通用能力放 `server/utils/`，外部基础设施封装放 `server/lib/`。`server/utils/*`（如 `defineWrappedResponseHandler`、`getId`、`requireSessionUser`、`requireUploadAdmin`、`useDB`、`pagination`）直接使用 Nitro 自动导入；`server/types/business_exception`、`server/types/repository_error` 及 `server/lib/*` / `server/plugins/observability.ts` 中的 `h3`、`nitropack/runtime` 保持显式导入，以保证 Vitest 服务端单测独立可测。Prisma 7 由 `prisma.config.mts` 配置并生成至 `generated/prisma`；服务端通过 `useDB()` / `server/lib/prisma`（基于 `@prisma/adapter-pg`）访问数据库，并从 `~~/generated/prisma/client` 导入类型，不要另建无生命周期管理的 Client 实例；客户端与 `shared/` 仅允许从 `~~/generated/prisma/browser` 导入。
 - 请求和响应类型优先复用 `shared/dto/`；跨端业务类型放在 `shared/types/`，服务端专属类型放在 `server/types/`。
 - 外部输入包括 body、query、路径参数和回调载荷，均须在边界校验。新增请求 DTO 同时提供 Zod schema 和推导类型，handler 用 `.parse()` 或等价方式校验。
 - API 外部字段遵循现有 DTO 的 camelCase；数据库字段保持 Prisma 模型中的 snake_case。映射应在 API/service 边界清楚完成，不要让数据库模型无意成为公开响应契约。
-- 延续当前命名：Vue 组件使用 PascalCase，composable 使用 `useXxx`，路由文件遵循 Nuxt 文件路由规则，测试使用 `.test.ts` 或 `.spec.ts` 并跟随所在目录惯例。
-- 避免新增 `any` 和无依据的 `as`。项目当前未开启 TypeScript strict；新代码仍应显式处理 `null`、`undefined` 和 `unknown`，不要扩大类型宽松范围。
-- 服务端不得导入页面、组件、客户端 composable 或其他仅浏览器可用代码；客户端也不得导入 `server/` 实现。
-- 密钥只放在私有 `runtimeConfig`/环境变量中。只有可公开值才能放在 `runtimeConfig.public`；日志、错误信息和测试快照不得泄露 token、密码、COS 密钥或用户敏感数据。
-- Vitest 单元测试放 `tests/unit/`，按业务边界组织。
+- 延续当前命名：Vue 组件使用 `PascalCase`，页面与布局使用 `kebab-case`（动态路由段除外），composable 使用 `useXxx`，工程脚本与工具链配置 TS 文件（如 `*.config.mts`、`lint/*.mts`、`script/*.mts`）统一使用 `.mts` 后缀。EdgeOne 需要读取并注入 Nuxt 配置，`nuxt.config.ts` 保留 `.ts` 后缀。测试使用 `.test.ts` 或 `.spec.ts` 并跟随所在目录惯例。
+- 项目通过 Nuxt 4 Project References 全面开启 `strict: true`（含 `noUncheckedIndexedAccess`）。禁止新增 `any` 和无依据的 `as`，显式处理 `null`、`undefined` 和 `unknown`。
+- 服务端不得导入页面、组件、客户端 composable 或其他仅浏览器可用代码；客户端不得导入 `server/` 实现或 `generated/prisma/client`；`shared/` 不得导入客户端模块、`server/` 实现或 `generated/prisma/client`（均由 `lint/boundaries.mts` 强制拦截）。
+- 密钥只放在私有 `runtimeConfig`/环境变量中（会话密钥使用 `NUXT_APP_SECRET`）。只有可公开值才能放在 `runtimeConfig.public`；日志、错误信息和测试快照不得泄露 token、密码、COS 密钥或用户敏感数据。
+- Vitest 单元测试按端侧边界放在 `tests/unit/{client,server,shared}/`（分别纳入 `nuxt.config.ts` 中对应的 `app` / `server` / `shared` tsconfig 类型检查）；单测中 mock 前端自动导入的 Nuxt 组合式函数应拦截 `#app/composables/*`（而非 `#app`），服务端 mock `useDB` / `pagination` 等 Nitro 工具统一使用 `vi.stubGlobal`。
 
 ## 数据库与改动边界
 
 - 修改数据库结构时同步更新 `prisma/schema.prisma`，并创建新的迁移；不得编辑已经应用或提交的历史迁移来伪造新状态。
 - 迁移考虑存量数据、空值与默认值、索引、约束和失败恢复。操作生产数据库或运行清空、重建、覆盖数据的命令须明确授权。
-- 生成的 Prisma Client、`.nuxt/`、`.output/` 和 `node_modules/` 由工具维护。运行日志、临时文件和真实 `.env` 留在本地。
+- 生成的 Prisma Client（`generated/prisma`）、`.nuxt/`、`.output/` 和 `node_modules/` 由工具维护。运行日志、临时文件和真实 `.env` 留在本地，绝不读取、修改或提交本地 `.env`。
 - 先阅读目标文件、相邻实现和相关测试，再开始修改；优先做最小且完整的改动。
 - 保留用户已有的未提交修改，不回滚、不覆盖，也不要顺手格式化或重构任务范围外的文件。
-- 新增依赖前先确认现有依赖与 Nuxt 内建能力无法满足需求，并说明引入理由及客户端体积/服务端兼容影响。
+- 新增依赖前先确认现有依赖与 Nuxt 内建能力无法满足需求，并说明引入理由及客户端体积/服务端兼容影响；新依赖须归入 `pnpm-workspace.yaml` 对应语义 `catalog`、在 `package.json` 以 `catalog:<group>` 引用，并显式维护 `allowBuilds`。
 - 注释应解释业务原因、边界条件或非显然取舍，不复述代码本身。
 
 ## Git 与项目文档
 
-- 从最新的 `main` 创建工作分支，命名为 `<type>/<简短英文说明>_<MMDD>`，例如 `feat/add-admin-ercharts_0918` 或 `fix/reader-progress_0918`。`MMDD` 是建分支当天的月份和日期。AI 分支沿用该格式，禁用 `codex/` 等工具名前缀。创建分支后，将对应的 Linear Issue 转为「开发中」。
+- 从最新的 `main` 创建工作分支，命名为 `<type>/<简短英文说明>_<MMDD>`，例如 `feat/add-admin-echarts_0918` 或 `fix/reader-progress_0918`。`MMDD` 是建分支当天的月份和日期。AI 分支沿用该格式，禁用 `codex/` 等工具名前缀。创建分支后，将对应的 Linear Issue 转为「开发中」。
 - Commit 使用 `<type>(<scope>): <中文主题>`，主题最多 50 字符。允许的 type 为 `upd`、`feat`、`fix`、`docs`、`style`、`refactor`、`chore`、`revert`。Merge commit 可保留 Git 默认消息。
-- PR 标题和描述用中文，并写明改动和验证结果。`main` 只通过 PR 合并。`sit` 无需 PR 验证，仅管理员可直接 push。钩子配置和贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- PR 标题和描述用中文，并写明改动和验证结果。`main` 只通过 PR 合并。`sit` 无需 PR 验证，仅管理员可直接 push。`pnpm install` 会通过 `prepare` 自动激活 Lefthook（`pre-commit` 与中文 `commit-msg`）；钩子配置和贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 - 产品定位见 [PRODUCT.md](PRODUCT.md)，工程经验和排查流程见 [docs/engineering/](docs/engineering/)。修改业务口径时同步更新文档。

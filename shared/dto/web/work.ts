@@ -1,13 +1,16 @@
 import { z } from 'zod';
+
+import { ContentType } from '~~/generated/prisma/browser';
+import type { LengthType, SerialStatus } from '~~/generated/prisma/browser';
+
 import { WebPage } from '.';
-import { ContentType, type LengthType, type SerialStatus } from '_db';
 
 export const WorkDetailParams = z.object({
-	id: z
-		.string()
-		.regex(/^[1-9]\d*$/)
-		.transform(Number)
-		.pipe(z.number().int().positive().max(2147483647)),
+  id: z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .transform(Number)
+    .pipe(z.number().int().positive().max(2147483647)),
 });
 export type WorkDetailParams = z.infer<typeof WorkDetailParams>;
 
@@ -20,88 +23,93 @@ export const TagMatchMode = z.enum(['ANY', 'ALL']);
 export type TagMatchMode = z.infer<typeof TagMatchMode>;
 
 export const WorkListReq = z.object({
-	page: WebPage,
-	type: z.enum(ContentType),
-	key: z.string().max(100).optional(),
-	tags: z.preprocess((val) => {
-		if (!val) return undefined;
-		return Array.isArray(val) ? val : [val];
-	}, z.array(z.string()).optional()),
-	tagMatchMode: TagMatchMode.optional(),
-	sortType: z.enum(['UPDATE', 'PUBLISH']).optional().default('UPDATE'),
+  page: WebPage,
+  type: z.enum(ContentType),
+  key: z.string().max(100).optional(),
+  tags: z.preprocess((val) => {
+    if (!val) return undefined;
+    if (Array.isArray(val)) {
+      const items: ReadonlyArray<unknown> = val;
+      return items;
+    }
+    return [val];
+  }, z.array(z.string()).optional()),
+  tagMatchMode: TagMatchMode.optional(),
+  sortType: z.enum(['UPDATE', 'PUBLISH']).optional().default('UPDATE'),
 });
 export type SortType = 'UPDATE' | 'PUBLISH';
 /**
  * lastXXX 相关字段可能为null, 因为该作品可能还没上传章节
  */
-export type WorkListRes = {
-	total: number;
-	list: {
-		id: number;
-		title: string;
-		coverUrl: string;
-		author: string;
-		group: string | null;
-		lengthType: LengthType;
-		serialType: SerialStatus;
-		lastNo: number | null;
-		description: string;
-		chapterUpdatedAt: Date | null;
-		tags: string[];
-		type: ContentType;
-	}[];
-};
+export interface WorkListRes {
+  total: number;
+  list: Array<{
+    id: number;
+    title: string;
+    coverUrl: string;
+    author: string;
+    group: string | null;
+    lengthType: LengthType;
+    serialType: SerialStatus;
+    lastNo: number | null;
+    description: string;
+    chapterUpdatedAt: Date | null;
+    tags: Array<string>;
+    type: ContentType;
+  }>;
+}
 
 /**
  * lastXXX 相关字段可能为null, 因为该作品可能还没上传章节
  */
-export type WorkDetailRes = {
-	group: string | null;
-	id: number;
-	title: string;
-	coverUrl: string;
-	author: string;
-	lengthType: LengthType;
-	serialType: SerialStatus;
-	lastNo: number | null;
-	lastChapterName: string | null;
-	description: string;
-	chapterUpdatedAt: Date | null;
-	chapterList: WorkDetailChapterItem[];
-	tags: string[];
-};
+export interface WorkDetailRes {
+  group: string | null;
+  id: number;
+  title: string;
+  coverUrl: string;
+  author: string;
+  lengthType: LengthType;
+  serialType: SerialStatus;
+  lastNo: number | null;
+  lastChapterName: string | null;
+  description: string;
+  chapterUpdatedAt: Date | null;
+  chapterList: Array<WorkDetailChapterItem>;
+  tags: Array<string>;
+}
 
-export type WorkDetailChapterItem = {
-	id: number;
-	title: string;
-	no: number;
-};
+export interface WorkDetailChapterItem {
+  id: number;
+  title: string;
+  no: number;
+}
 
 /**
  * manga 和 novel 是否为空需要根据 type 定
  *
  */
-export type WorkContentRes = {
-	chapterId: number;
-	type: ContentType;
-	work: {
-		id: number;
-		title: string;
-		author: string;
-	};
-	manga?: {
-		urls: string[];
-	};
-	novel?: {
-		url?: string;
-		urlMap?: Record<string, string>;
-	};
-	chapters: WorkDetailChapterItem[];
-};
+export interface WorkContentRes {
+  chapterId: number;
+  type: ContentType;
+  work: {
+    id: number;
+    title: string;
+    author: string;
+    serialStatus: SerialStatus;
+  };
+  manga?: {
+    urls: Array<string>;
+  };
+  novel?: {
+    url?: string;
+    urlMap?: Record<string, string>;
+  };
+  chapters: Array<WorkDetailChapterItem>;
+}
 
 export type WorkListReq = z.infer<typeof WorkListReq>;
 
 export const RecommendReq = z.object({
-	id: z.coerce.number(),
-	limit: z.coerce.number().optional().default(4),
+  id: z.coerce.number(),
+  limit: z.coerce.number().optional().default(4),
 });

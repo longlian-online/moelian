@@ -1,11 +1,9 @@
-import { updateStatus } from "~/server/service/chapter";
-import { ChapterStatusPatchReq } from "~/shared/dto/admin/chapter";
-import { getId } from "~/server/utils/handler";
+import { updateStatus } from '#server/service/chapter';
+import { ChapterStatusPatchReq } from '#shared/dto/admin/chapter';
 
 export default defineWrappedResponseHandler(async (event) => {
   const id = getId(event);
-  const body = await readBody(event);
-  const data = ChapterStatusPatchReq.parse(body);
+  const data = ChapterStatusPatchReq.parse(await readBody(event));
 
   await updateStatus(id, data.status);
 });

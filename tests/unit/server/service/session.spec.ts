@@ -1,87 +1,85 @@
-import { expect, test, vi, describe } from "vitest";
-import { login } from "~/server/service/session";
-import {
-  USERNAME_OR_PASSWORD_ERROR,
-  USER_DISABLE
-} from "~/server/types/business_exception";
-import bcrypt from "bcrypt";
-import { Status, Role } from "_db";
-import { findUserByUsernameWithAvatar } from "~/server/repository/user";
-import { ResourceType } from "~/server/lib/prisma";
-import { getPresignedReadUrl } from "~/server/service/cos";
+import bcrypt from 'bcrypt';
+import { describe, expect, test, vi } from 'vitest';
 
-vi.mock("~/server/repository/user");
-vi.mock("~/server/service/cos");
+import { ResourceType } from '#server/lib/prisma';
+import { findUserByUsernameWithAvatar } from '#server/repository/user';
+import { getPresignedReadUrl } from '#server/service/cos';
+import { login } from '#server/service/session';
+import { USER_DISABLE, USERNAME_OR_PASSWORD_ERROR } from '#server/types/business_exception';
+import { Role, Status } from '~~/generated/prisma/client';
 
-describe("session service", () => {
-  describe("createSession", () => {
+vi.mock('#server/repository/user');
+vi.mock('#server/service/cos');
+
+describe('session service', () => {
+  describe('createSession', () => {
     const mockUser = {
       id: 1,
       created_at: new Date(),
       updated_at: new Date(),
-      nickname: "Test User",
+      nickname: 'Test User',
       role: Role.SuperAdmin,
-      password: bcrypt.hashSync("hashed_password", bcrypt.genSaltSync()),
+      password: bcrypt.hashSync('hashed_password', bcrypt.genSaltSync()),
       status: Status.Enable,
-      username: "testuser",
+      username: 'testuser',
       deleted_at: null,
       avatar_id: 1,
       Avatar: {
-        name: "1",
+        name: '1',
         id: 1,
         created_at: new Date(),
         updated_at: new Date(),
         status: Status.Enable,
         type: ResourceType.Avatar,
-        key: "123",
-        ext: "jpg",
+        key: '123',
+        ext: 'jpg',
         size: 1,
         cleanup_claimed_at: null,
-      }
+      },
     };
 
-    test("用户名不存在时抛出USERNAME_OR_PASSWORD_ERROR", async () => {
+    test('用户名不存在时抛出USERNAME_OR_PASSWORD_ERROR', async () => {
       vi.mocked(findUserByUsernameWithAvatar).mockResolvedValue(null);
 
       await expect(
-        login({ username: "invalid", password: "password", cosBaseUrl: "xxx" })
+        login({ username: 'invalid', password: 'password', cosBaseUrl: 'xxx' }),
       ).rejects.toThrow(USERNAME_OR_PASSWORD_ERROR);
     });
 
-    test("密码不匹配时抛出USERNAME_OR_PASSWORD_ERROR", async () => {
+    test('密码不匹配时抛出USERNAME_OR_PASSWORD_ERROR', async () => {
       vi.mocked(findUserByUsernameWithAvatar).mockResolvedValue(mockUser);
       await expect(
-        login({ username: "testuser", password: "wrongpassword", cosBaseUrl: "xxx" })
+        login({ username: 'testuser', password: 'wrongpassword', cosBaseUrl: 'xxx' }),
       ).rejects.toThrow(USERNAME_OR_PASSWORD_ERROR);
     });
 
-    test("用户状态为禁用时抛出USER_DISABLE", async () => {
+    test('用户状态为禁用时抛出USER_DISABLE', async () => {
       const disabledUser = { ...mockUser, status: Status.Disable };
       vi.mocked(findUserByUsernameWithAvatar).mockResolvedValue(disabledUser);
 
       await expect(
         login({
           username: mockUser.username,
-          password: "hashed_password",
-          cosBaseUrl: "xxx"
-        })
+          password: 'hashed_password',
+          cosBaseUrl: 'xxx',
+        }),
       ).rejects.toThrow(USER_DISABLE);
     });
 
-    test("登录成功时返回UserSession", async () => {
+    test('登录成功时返回UserSession', async () => {
       vi.mocked(findUserByUsernameWithAvatar).mockResolvedValue(mockUser);
-      vi.mocked(getPresignedReadUrl).mockReturnValue("https://cos.example.com/123");
+      vi.mocked(getPresignedReadUrl).mockReturnValue('https://cos.example.com/123');
 
       const result = await login({
         username: mockUser.username,
-        password: "hashed_password",
-        cosBaseUrl: "xx"
+        password: 'hashed_password',
+        cosBaseUrl: 'xx',
       });
 
       expect(result).toMatchObject({
         id: 1,
-        nickname: "Test User",
-        avatar: "https://cos.example.com/123",
+        nickname: 'Test User',
+        avatar: 'https://cos.example.com/123',
         role: Role.SuperAdmin,
       });
     });

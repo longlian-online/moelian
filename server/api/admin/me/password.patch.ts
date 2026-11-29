@@ -1,16 +1,13 @@
-import { updatePassword } from '~/server/service/user';
-import { UpdatePasswordReq } from '~/shared/dto/admin/user';
+import { updatePassword } from '#server/service/user';
+import { UpdatePasswordReq } from '#shared/dto/admin/user';
 
 export default defineWrappedResponseHandler(async (event) => {
-	const userSession = await getUserSession(event);
-	const data = UpdatePasswordReq.parse(await readBody(event));
+  const user = await requireSessionUser(event);
+  const data = UpdatePasswordReq.parse(await readBody(event));
 
-	const newPassword = await updatePassword(
-		userSession.user!.id,
-		data.newPassword,
-	);
+  const newPassword = await updatePassword(user.id, data.newPassword);
 
-	return {
-		newPassword,
-	};
+  return {
+    newPassword,
+  };
 });
