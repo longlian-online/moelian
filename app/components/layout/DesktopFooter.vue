@@ -14,32 +14,18 @@ const copySubmissionEmail = async () => {
 const year = useState('footer-year', () => new Date().getFullYear());
 const channels = [
   {
-    id: 'bilibili',
-    label: 'bilibili',
-    name: '夢怜龍華 · bilibili',
-    url: 'https://space.bilibili.com/3546956804655680',
-    qr: publicAssets.bilibiliQr,
-  },
-  {
-    id: 'yamibo',
-    label: '百合会',
-    name: '夢怜龍華 · 百合会',
-    url: 'https://bbs.yamibo.com/space-uid-664313.html',
-    qr: publicAssets.yamiboQr,
-  },
-  {
     id: 'chat',
     label: '聊天水群',
-    name: '夢怜龍華水群区域',
+    name: 'moelian交流群',
     url: 'https://qm.qq.com/q/7vqfusomsw',
     qr: publicAssets.qqChatQr,
   },
   {
-    id: 'join',
-    label: '加入我们',
-    name: '夢怜龍華组审核群',
-    url: 'https://qm.qq.com/q/VruI3cSc0w',
-    qr: publicAssets.qqJoinQr,
+    id: 'feedback',
+    label: '反馈群',
+    name: 'moelian 反馈群',
+    url: 'https://qm.qq.com/q/fqB6pF3f6o',
+    qr: publicAssets.qqFeedbackQr,
   },
 ];
 </script>
@@ -49,7 +35,7 @@ const channels = [
     <div class="footer-content">
       <div class="footer-main">
         <section class="footer-brand" aria-label="关于 moelian">
-          <NavBrand compact />
+          <NavBrand />
           <h2>
             <span class="sr-only">研究一辈子女女关系</span>
             <BrandTagline aria-hidden="true" />
@@ -130,6 +116,10 @@ const channels = [
 .footer-brand {
   --footer-title-size: clamp(17px, 1.8vw, 23px);
 }
+.footer-brand :deep(.brand-moelian) {
+  width: 132px;
+  height: 44px;
+}
 .footer-brand h2 {
   margin: 14px 0 0;
   font-size: var(--footer-title-size);
@@ -156,8 +146,9 @@ const channels = [
 .footer-channels {
   grid-column: 2 / -1;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 120px));
+  justify-content: center;
+  gap: 16px;
   text-align: center;
 }
 .footer-channel {
@@ -212,16 +203,8 @@ const channels = [
 }
 @media (min-width: 1001px) {
   .footer-brand :deep(.brand-moelian) {
-    width: 112px;
-    height: 38px;
-  }
-  .footer-brand :deep(.brand-chinese) {
-    width: 100px;
-    height: 48px;
-  }
-  .footer-brand :deep(.brand-cross) {
-    width: 16px;
-    height: 16px;
+    width: 156px;
+    height: 52px;
   }
 
   .footer-content {
@@ -233,7 +216,9 @@ const channels = [
     align-items: center;
   }
   .footer-channels {
-    width: min(100%, 440px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, 240px);
+    gap: 16px;
     justify-self: end;
   }
   .footer-channel img {
