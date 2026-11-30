@@ -99,6 +99,7 @@ const {
 });
 
 const totalResults = computed(() => firstPage.value?.total ?? 0);
+const hasMultiplePages = computed(() => totalResults.value > (firstPage.value?.list.length ?? 0));
 
 const {
   data: popularMangaResponse,
@@ -157,7 +158,60 @@ useSeoMeta({
 
     <div class="search-container">
       <section v-if="activeKey" class="search-results-section" aria-label="搜索结果">
-        <div class="search-paper">
+        <div v-if="!searchLoading && searchError" class="search-empty-view">
+          <NetworkErrorState
+            :retrying="searchLoading"
+            @retry="refreshSearch()"
+            @home="clearSearch"
+          />
+        </div>
+        <div
+          v-else-if="!searchLoading && !searchWorks.length"
+          class="search-empty-view"
+          role="status"
+        >
+          <img :src="publicAssets.logo" alt="moelian" class="search-empty-logo" />
+          <h2>暂时没有找到相关作品</h2>
+          <p class="search-empty-detail">
+            <span>没有找到与「{{ activeKey }}」相关的{{ activeTabLabel }}作品</span>
+            <span>试试换个关键词吧</span>
+          </p>
+          <div v-if="activeTab !== 'all'" class="search-state-actions">
+            <v-btn variant="text" color="primary" @click="selectTab('all')">
+              在漫画&amp;小说中搜索
+            </v-btn>
+          </div>
+        </div>
+        <WorkInfiniteScroll
+          v-else-if="!searchLoading && hasMultiplePages"
+          :revision="searchRevision"
+          @load="loadMore"
+        >
+          <div class="search-paper">
+            <div class="search-paper-header">
+              <h1 class="search-paper-title">
+                <img
+                  class="search-paper-orange"
+                  aria-hidden="true"
+                  :src="publicAssets.orangeLogo"
+                  alt=""
+                />
+                <span>搜索「{{ activeKey }}」</span>
+              </h1>
+              <span class="search-paper-count">共 {{ totalResults }} 部</span>
+            </div>
+
+            <div class="search-paper-list">
+              <WorkPaperItem
+                v-for="work in searchWorks"
+                :key="work.id"
+                :work
+                :show-type="activeTab === 'all'"
+              />
+            </div>
+          </div>
+        </WorkInfiniteScroll>
+        <div v-else class="search-paper">
           <div class="search-paper-header">
             <h1 class="search-paper-title">
               <img
@@ -168,9 +222,7 @@ useSeoMeta({
               />
               <span>搜索「{{ activeKey }}」</span>
             </h1>
-            <span v-if="!searchLoading && !searchError" class="search-paper-count">
-              共 {{ totalResults }} 部
-            </span>
+            <span v-if="!searchLoading" class="search-paper-count">共 {{ totalResults }} 部</span>
           </div>
 
           <div class="search-paper-list">
@@ -178,36 +230,14 @@ useSeoMeta({
               v-if="searchLoading"
               type="list-item-avatar-three-line, list-item-avatar-three-line, list-item-avatar-three-line"
             />
-            <div v-else-if="searchError" class="search-state" role="status">
-              <p>搜索结果加载失败，请稍后重试。</p>
-              <v-btn variant="text" color="primary" @click="refreshSearch()">重试加载</v-btn>
-            </div>
-            <WorkInfiniteScroll
-              v-else-if="searchWorks.length"
-              :revision="searchRevision"
-              @load="loadMore"
-            >
+            <template v-else>
               <WorkPaperItem
                 v-for="work in searchWorks"
                 :key="work.id"
                 :work
                 :show-type="activeTab === 'all'"
               />
-            </WorkInfiniteScroll>
-            <div v-else class="search-state" role="status">
-              <p>没有找到与「{{ activeKey }}」相关的{{ activeTabLabel }}作品。</p>
-              <div class="search-state-actions">
-                <v-btn
-                  v-if="activeTab !== 'all'"
-                  variant="text"
-                  color="primary"
-                  @click="selectTab('all')"
-                >
-                  在漫画&amp;小说中搜索
-                </v-btn>
-                <v-btn variant="text" @click="clearSearch">清空搜索词</v-btn>
-              </div>
-            </div>
+            </template>
           </div>
         </div>
       </section>
@@ -253,15 +283,18 @@ useSeoMeta({
 }
 
 .search-tabs-bar {
-  background: #fffaf1;
-  border-bottom: 1px solid #eee2d4;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 12px 20px 0;
 }
 
 .search-tabs {
-  max-width: 960px;
-  margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: #fffdf8;
+  border: 1px solid #ebe2d6;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(108, 82, 57, 0.04);
 }
 
 .search-tab {
@@ -378,19 +411,40 @@ useSeoMeta({
   padding: 0 20px 8px;
 }
 
-.search-state {
-  padding: 36px 12px;
-  text-align: center;
-  color: #8f7967;
-  font-size: 14px;
+.search-empty-view {
+  min-height: 55vh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 16px;
+  padding: 40px 20px;
+  text-align: center;
+  color: #858575;
 }
 
-.search-state p {
+.search-empty-logo {
+  width: 150px;
+  max-width: 50%;
+  margin-bottom: 8px;
+  opacity: 0.8;
+}
+
+.search-empty-view h2 {
   margin: 0;
+  font-family: 'Songti SC', 'SimSun', serif;
+  font-size: 22px;
+  font-weight: 500;
+  color: #70594b;
+}
+
+.search-empty-detail {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .search-state-actions {
@@ -414,6 +468,18 @@ useSeoMeta({
 @media (max-width: 760px) {
   .search-page {
     padding-bottom: 0;
+  }
+  .search-tabs-bar {
+    max-width: none;
+    padding: 0;
+    background: #fffaf1;
+    border-bottom: 1px solid #eee2d4;
+  }
+  .search-tabs {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
   .search-container {
     padding: 0;

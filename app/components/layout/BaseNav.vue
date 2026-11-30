@@ -328,11 +328,11 @@ const handleSearchSelect = () => {
   color: #92755f;
 }
 .journal-header--compact {
-  padding-inline: 10px;
+  padding-inline: 10px 12px;
 }
 .journal-header--compact .journal-top {
   height: 56px;
-  gap: 6px;
+  gap: 10px;
 }
 .journal-header--compact .journal-icon {
   flex: 0 0 36px;
@@ -341,18 +341,16 @@ const handleSearchSelect = () => {
 }
 .journal-mobile-search-entry {
   flex: 1 1 0;
-  max-width: 176px;
   min-width: 0;
   height: 36px;
-  margin-left: auto;
-  padding: 0 10px 0 12px;
+  padding: 0 12px 0 14px;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   background: #f7f0e5;
   border: 1px solid rgb(139 117 97 / 22%);
-  border-radius: 9px;
+  border-radius: 999px;
   color: #8b7561;
   font-size: 12px;
   cursor: pointer;
