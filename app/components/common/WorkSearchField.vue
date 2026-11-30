@@ -21,7 +21,6 @@ onMounted(() => {
 onBeforeUnmount(() => widthObserver?.disconnect());
 const {
   focused,
-  prefetch,
   isRecommendation,
   composing,
   items,
@@ -30,11 +29,14 @@ const {
   activeIndex,
   open,
   close,
+  clear,
   reopen,
   move,
 } = useSearchSuggestions(model);
-onMounted(prefetch);
+const suggestionBgStyle = { '--suggestion-bg': `url('${publicAssets.shareHands}')` };
 const choose = (item: SearchSuggestion) => {
+  const keyword = model.value.trim();
+  if (keyword) trackSearchSubmit(keyword);
   close();
   focused.value = false;
   emit('select');
@@ -43,6 +45,10 @@ const choose = (item: SearchSuggestion) => {
 const search = () => {
   close();
   emit('search');
+};
+const handleClear = () => {
+  clear();
+  emit('clear');
 };
 const keydown = (event: KeyboardEvent) => {
   if (event.isComposing || composing.value) return;
@@ -98,7 +104,6 @@ defineExpose({ focus: () => field.value?.focus() });
             :loading="loading || pending"
             class="search-input"
             label="搜索书名、作者"
-            prepend-inner-icon="mdi-magnify"
             variant="outlined"
             density="compact"
             hide-details
@@ -118,10 +123,7 @@ defineExpose({ focus: () => field.value?.focus() });
             @compositionstart="composing = true"
             @compositionend="composing = false"
             @keydown="keydown"
-            @click:clear="
-              close();
-              emit('clear');
-            "
+            @click:clear="handleClear"
           >
             <template #append-inner>
               <v-btn
@@ -130,13 +132,13 @@ defineExpose({ focus: () => field.value?.focus() });
                 variant="text"
                 size="small"
                 aria-label="搜索"
-                @click="search"
+                @click.stop="search"
               />
             </template>
           </v-text-field>
         </div>
       </template>
-      <div class="search-suggestions" @mousedown.prevent>
+      <div class="search-suggestions" :style="suggestionBgStyle" @mousedown.prevent>
         <p v-if="isRecommendation" class="search-message recommendation-heading">为你推荐</p>
         <p v-if="pending && !items.length" class="search-message" role="status">
           {{ isRecommendation ? '正在加载推荐…' : '正在搜索作品…' }}
@@ -152,6 +154,7 @@ defineExpose({ focus: () => field.value?.focus() });
           {{ isRecommendation ? '暂无可推荐的作品' : '没有匹配的书名或作者，按回车搜索' }}
         </p>
         <ul
+          v-if="items.length"
           :id="listId"
           role="listbox"
           :aria-label="isRecommendation ? '为你推荐的作品' : '作品联想'"
@@ -224,12 +227,16 @@ defineExpose({ focus: () => field.value?.focus() });
 .search-input :deep(.v-field__input) {
   min-width: 0;
 }
+.search-input :deep(.v-btn) {
+  color: #96745f;
+}
 .search-suggestions {
   position: relative;
   isolation: isolate;
-  background: rgb(255 250 241 / 70%);
+  background: rgb(255 250 241 / 96%);
+  backdrop-filter: blur(8px);
   color: #6f5949;
-  border: 1px solid rgb(231 216 199 / 80%);
+  border: 1px solid rgb(231 216 199 / 90%);
   border-radius: 14px;
   box-shadow: 0 10px 28px rgb(70 45 30 / 15%);
   overflow: hidden;
@@ -241,7 +248,7 @@ defineExpose({ focus: () => field.value?.focus() });
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: url('/novel-share-yuri-hands.webp') center bottom / 100% auto no-repeat;
+  background: var(--suggestion-bg) center bottom / 100% auto no-repeat;
   opacity: 0.1;
 }
 .recommendation-heading {

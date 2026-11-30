@@ -44,16 +44,20 @@ describe('下拉搜索查询', () => {
   });
 });
 
-describe('随机推荐查询', () => {
-  test('跨类型随机抽取最多五部公开作品，并恢复随机选取顺序', async () => {
+describe('热度推荐查询', () => {
+  test('按近 7 天详情与章节访问总和排序并兜底按最近更新，恢复排序顺序', async () => {
     const { queryRaw, findMany } = setup([9, 2]);
     findMany.mockResolvedValue([book(2), book(9, 'Manga')]);
     expect(await searchRecommendationsForWeb()).toEqual([book(9, 'Manga'), book(2)]);
     const query = queryRaw.mock.calls[0]?.[0];
-    expect(query?.text.replaceAll(/\s+/g, ' ').trim()).toBe(
-      'SELECT "id" FROM "Work" WHERE "status" = $1::"Status" AND "deleted_at" IS NULL ORDER BY RANDOM() LIMIT $2',
+    expect(query?.text).toContain('"AnalyticsEvent"');
+    expect(query?.text).toContain("'work_detail_view', 'chapter_view'");
+    expect(query?.text).toContain(
+      'ORDER BY COALESCE(stats.views, 0) DESC, latest."created_at" DESC NULLS LAST, w."id" DESC',
     );
-    expect(query?.values).toEqual(['Enable', 5]);
+    expect(query?.text).not.toContain('RANDOM()');
+    expect(query?.values).toContain('Enable');
+    expect(query?.values.at(-1)).toBe(5);
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: { in: [9, 2] }, status: 'Enable', deleted_at: null },

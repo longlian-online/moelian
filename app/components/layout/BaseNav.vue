@@ -36,14 +36,24 @@ onMounted(() => {
   onBeforeUnmount(() => media.removeEventListener('change', update));
 });
 
+const isListPage = computed(
+  () => route.path === '/manga' || route.path === '/novel' || route.path.startsWith('/classify/'),
+);
+let lastSyncedRouteKey: string | undefined;
 const navigateToSearch = (keyword?: string, replace = false) => {
   const path = route.path.startsWith('/novel')
     ? '/novel'
     : route.path.startsWith('/classify/')
       ? route.path
       : '/manga';
-  if (path === route.path && String(route.query.key ?? '') === (keyword ?? '')) {
+  const normalized = keyword ?? '';
+  if (path === route.path && String(route.query.key ?? '') === normalized) {
     return Promise.resolve();
+  }
+  if (replace && path === route.path) {
+    lastSyncedRouteKey = normalized;
+  } else {
+    lastSyncedRouteKey = undefined;
   }
   const target = {
     path,
@@ -51,10 +61,31 @@ const navigateToSearch = (keyword?: string, replace = false) => {
   };
   return replace ? router.replace(target) : router.push(target);
 };
-const liveSearch = useLiveSearch((keyword) => navigateToSearch(keyword, true));
-watch([() => route.path, () => route.query.key], () => {
+const liveSearch = useLiveSearch((keyword) => {
+  if (!isListPage.value) return undefined;
+  return navigateToSearch(keyword, true);
+});
+const handleInputUpdate = (value: string | null | undefined) => {
+  if (!isListPage.value) return;
+  liveSearch.update(value);
+};
+const handleCompositionEnd = () => {
+  if (!isListPage.value) return;
+  liveSearch.finishComposition(currentInputKey.value);
+};
+watch([() => route.path, () => route.query.key], ([nextPath, nextKey], [prevPath]) => {
+  const routeKey = String(nextKey ?? '');
+  if (
+    nextPath === prevPath &&
+    lastSyncedRouteKey !== undefined &&
+    routeKey === lastSyncedRouteKey
+  ) {
+    lastSyncedRouteKey = undefined;
+    return;
+  }
+  lastSyncedRouteKey = undefined;
   liveSearch.cancel();
-  currentInputKey.value = String(route.query.key ?? '');
+  currentInputKey.value = routeKey;
 });
 const handleSearchSubmit = () => {
   liveSearch.cancel();
@@ -65,7 +96,9 @@ const handleSearchSubmit = () => {
 const handleClearSearch = () => {
   liveSearch.cancel();
   currentInputKey.value = '';
-  void navigateToSearch();
+  if (isListPage.value) {
+    void navigateToSearch();
+  }
 };
 const handleSearchSelect = () => {
   liveSearch.cancel();
@@ -114,9 +147,9 @@ const handleSearchSelect = () => {
             v-model="currentInputKey"
             class="journal-search-field"
             :loading="currentLoading"
-            @update:model-value="liveSearch.update"
+            @update:model-value="handleInputUpdate"
             @compositionstart="liveSearch.startComposition"
-            @compositionend="liveSearch.finishComposition(currentInputKey)"
+            @compositionend="handleCompositionEnd"
             @focusin="searchFocused = true"
             @focusout="searchFocused = false"
             @search="handleSearchSubmit"
@@ -202,21 +235,6 @@ const handleSearchSelect = () => {
   flex: 0 1 360px;
   margin-left: auto;
   min-width: 0;
-}
-.journal-search-field :deep(.v-field) {
-  background: #f7f0e5;
-  border-radius: 9px;
-  color: #8b7561;
-  font-size: 13px;
-}
-.journal-search-field :deep(.v-field__outline) {
-  --v-field-border-opacity: 0.18;
-}
-.journal-search-field :deep(.v-field__input) {
-  min-width: 0;
-}
-.journal-search-field :deep(.v-btn) {
-  color: #96745f;
 }
 .journal-icon {
   flex: 0 0 40px;

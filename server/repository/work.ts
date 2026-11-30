@@ -291,7 +291,10 @@ export const listForWeb = async (params: ListForWebInput) => {
     status: Status.Enable,
   };
   if (params.key) {
-    where.OR = [{ title: { contains: params.key } }, { author: { contains: params.key } }];
+    where.OR = [
+      { title: { contains: params.key, mode: 'insensitive' } },
+      { author: { contains: params.key, mode: 'insensitive' } },
+    ];
   }
   if (params.tags?.length) {
     const existingTags = await useDB().tag.findMany({
@@ -331,7 +334,7 @@ export const listForWeb = async (params: ListForWebInput) => {
     ];
     if (params.key) {
       const pattern = `%${params.key}%`;
-      filters.push(Prisma.sql`(w."title" LIKE ${pattern} OR w."author" LIKE ${pattern})`);
+      filters.push(Prisma.sql`(w."title" ILIKE ${pattern} OR w."author" ILIKE ${pattern})`);
     }
     if (params.tags?.length) {
       const tagFilters = params.tags.map(

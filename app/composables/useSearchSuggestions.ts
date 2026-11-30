@@ -3,26 +3,58 @@ import type { ApiResponse } from '#shared/types/api';
 
 export type SearchSuggestion = WorkSuggestRes[number];
 type SearchRequest = (key: string, signal: AbortSignal) => Promise<Array<SearchSuggestion>>;
+type RecommendationRequest = (signal: AbortSignal) => Promise<Array<SearchSuggestion>>;
+
+interface RecommendationCache {
+  items: Array<SearchSuggestion> | undefined;
+  expireAt: number;
+  inflight: Promise<Array<SearchSuggestion>> | undefined;
+}
+
+const createRecommendationCache = (): RecommendationCache => ({
+  items: undefined,
+  expireAt: 0,
+  inflight: undefined,
+});
+
+// 仅客户端复用推荐缓存，避免移动端搜索框重建或切页重复请求，也不跨 SSR 请求共享状态。
+let sharedClientCache = createRecommendationCache();
+
+export const resetSearchRecommendationCache = () => {
+  sharedClientCache = createRecommendationCache();
+};
+
+const defaultSearchRequest: SearchRequest = async (key, signal) => {
+  const response = await $fetch<ApiResponse<Array<SearchSuggestion>>>('/api/web/work/suggest', {
+    query: { key },
+    signal,
+  });
+  if (response.code !== 0 || !response.data) throw new Error('联想加载失败');
+  return response.data;
+};
+
+const defaultRecommendationRequest: RecommendationRequest = async (signal) => {
+  const response = await $fetch<ApiResponse<Array<SearchSuggestion>>>(
+    '/api/web/work/search-recommendations',
+    { signal },
+  );
+  if (response.code !== 0 || !response.data) throw new Error('推荐加载失败');
+  return response.data;
+};
 
 export const useSearchSuggestions = (
   input: Readonly<Ref<string | null | undefined>>,
-  request: SearchRequest = async (key, signal) => {
-    const response = await $fetch<ApiResponse<Array<SearchSuggestion>>>('/api/web/work/suggest', {
-      query: { key },
-      signal,
-    });
-    if (response.code !== 0 || !response.data) throw new Error('联想加载失败');
-    return response.data;
-  },
-  recommend: (signal: AbortSignal) => Promise<Array<SearchSuggestion>> = async (signal) => {
-    const response = await $fetch<ApiResponse<Array<SearchSuggestion>>>(
-      '/api/web/work/search-recommendations',
-      { signal },
-    );
-    if (response.code !== 0 || !response.data) throw new Error('推荐加载失败');
-    return response.data;
-  },
+  request: SearchRequest = defaultSearchRequest,
+  recommend: RecommendationRequest = defaultRecommendationRequest,
+  options: { debounceMs?: number; cache?: RecommendationCache } = {},
 ) => {
+  const debounceMs = options.debounceMs ?? 150;
+  const cache =
+    options.cache ??
+    (recommend === defaultRecommendationRequest && import.meta.client
+      ? sharedClientCache
+      : createRecommendationCache());
+
   const focused = ref(false);
   const composing = ref(false);
   const dismissed = ref(false);
@@ -32,70 +64,164 @@ export const useSearchSuggestions = (
   const failed = ref(false);
   const activeIndex = ref(-1);
   const isRecommendation = computed(() => !(input.value ?? '').trim());
-  let recommendations: Array<SearchSuggestion> | undefined;
-  let recommendationsExpireAt = 0;
-  let preload: Promise<Array<SearchSuggestion>> | undefined;
-  const preloadController = new AbortController();
-  const loadRecommendations = () => {
-    if (recommendations && Date.now() < recommendationsExpireAt) {
-      return Promise.resolve(recommendations);
+
+  let lastMode: 'recommend' | 'search' | undefined;
+  let lastQueriedKey: string | undefined;
+  let suppressNextOpen = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let controller: AbortController | undefined;
+  let revision = 0;
+
+  const cancel = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    controller?.abort();
+    controller = undefined;
+    revision++;
+  };
+
+  const loadRecommendations = (signal: AbortSignal) => {
+    if (cache.items && Date.now() < cache.expireAt) {
+      return Promise.resolve(cache.items);
     }
-    preload ??= recommend(preloadController.signal)
+    cache.inflight ??= recommend(signal)
       .then((result) => {
-        recommendations = result;
-        recommendationsExpireAt = Date.now() + 300_000;
+        cache.items = result;
+        cache.expireAt = Date.now() + 300_000;
         return result;
       })
       .finally(() => {
-        preload = undefined;
+        cache.inflight = undefined;
       });
-    return preload;
+    return cache.inflight;
   };
-  const prefetch = () => {
-    void loadRecommendations().catch(() => {});
-  };
-  let controller: AbortController | undefined;
-  let revision = 0;
-  const cancel = () => {
-    controller?.abort();
-    revision++;
-  };
+
   const reopen = () => {
     // 选择作品后 DOM 焦点可能仍在输入框，不能只依赖新的 focus 事件。
+    suppressNextOpen = false;
     focused.value = true;
     dismissed.value = false;
-    if (isRecommendation.value && Date.now() >= recommendationsExpireAt) {
+    if (isRecommendation.value && Date.now() >= cache.expireAt) {
       refreshTrigger.value++;
     }
   };
+
   const close = () => {
     dismissed.value = true;
     activeIndex.value = -1;
   };
-  watch([input, focused, composing, refreshTrigger], () => {
+
+  const clear = () => {
     cancel();
-    items.value =
-      isRecommendation.value && Date.now() < recommendationsExpireAt ? (recommendations ?? []) : [];
+    suppressNextOpen = true;
+    dismissed.value = true;
     activeIndex.value = -1;
     pending.value = false;
     failed.value = false;
-    dismissed.value = false;
+    lastMode = undefined;
+    lastQueriedKey = undefined;
+  };
+
+  watch([input, focused, composing, refreshTrigger], () => {
     const key = (input.value ?? '').trim();
-    if (!focused.value || composing.value || key.length > 100) return;
+
+    if (suppressNextOpen && !key) {
+      cancel();
+      items.value = Date.now() < cache.expireAt ? (cache.items ?? []) : [];
+      activeIndex.value = -1;
+      pending.value = false;
+      failed.value = false;
+      dismissed.value = true;
+      lastMode = 'recommend';
+      lastQueriedKey = undefined;
+      return;
+    }
+    suppressNextOpen = false;
+
+    if (!focused.value || composing.value || key.length > 100) {
+      cancel();
+      pending.value = false;
+      failed.value = false;
+      activeIndex.value = -1;
+      if (!focused.value) {
+        dismissed.value = false;
+        lastQueriedKey = undefined;
+      }
+      return;
+    }
+
+    dismissed.value = false;
+
+    if (!key) {
+      cancel();
+      activeIndex.value = -1;
+      failed.value = false;
+      lastMode = 'recommend';
+      lastQueriedKey = undefined;
+      if (cache.items && Date.now() < cache.expireAt) {
+        items.value = cache.items;
+        pending.value = false;
+        return;
+      }
+      items.value = [];
+      pending.value = true;
+      const current = revision;
+      controller = new AbortController();
+      const { signal } = controller;
+      void (async () => {
+        try {
+          const result = await loadRecommendations(signal);
+          if (revision === current) items.value = result;
+        } catch {
+          if (revision === current) failed.value = true;
+        } finally {
+          if (revision === current) pending.value = false;
+        }
+      })();
+      return;
+    }
+
+    // 仅增删首尾空格不重复请求也不清空列表。
+    if (lastMode === 'search' && lastQueriedKey === key) {
+      return;
+    }
+
+    cancel();
+    if (lastMode !== 'search') {
+      items.value = [];
+    }
+    activeIndex.value = -1;
+    failed.value = false;
     pending.value = true;
+    lastMode = 'search';
+    lastQueriedKey = key;
     const current = revision;
-    void (async () => {
+
+    const runSearch = async () => {
       controller = new AbortController();
       try {
-        const result = key ? await request(key, controller.signal) : await loadRecommendations();
+        const result = await request(key, controller.signal);
         if (revision === current) items.value = result;
       } catch {
-        if (revision === current) failed.value = true;
+        if (revision === current) {
+          failed.value = true;
+          lastQueriedKey = undefined;
+        }
       } finally {
         if (revision === current) pending.value = false;
       }
-    })();
+    };
+
+    if (debounceMs > 0) {
+      timer = setTimeout(() => {
+        timer = undefined;
+        void runSearch();
+      }, debounceMs);
+    } else {
+      void runSearch();
+    }
   });
+
   const open = computed(
     () =>
       focused.value &&
@@ -103,6 +229,7 @@ export const useSearchSuggestions = (
       !dismissed.value &&
       (input.value ?? '').trim().length <= 100,
   );
+
   const move = (direction: number) => {
     if (!items.value.length) return;
     dismissed.value = false;
@@ -113,13 +240,11 @@ export const useSearchSuggestions = (
           : items.value.length - 1
         : (activeIndex.value + direction + items.value.length) % items.value.length;
   };
-  onScopeDispose(() => {
-    cancel();
-    preloadController.abort();
-  });
+
+  onScopeDispose(cancel);
+
   return {
     focused,
-    prefetch,
     isRecommendation,
     composing,
     items,
@@ -128,6 +253,7 @@ export const useSearchSuggestions = (
     activeIndex,
     open,
     close,
+    clear,
     reopen,
     move,
   };

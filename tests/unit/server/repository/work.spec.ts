@@ -67,6 +67,7 @@ describe('首页作品排序', () => {
     const query = firstRawQuery();
     expect(query.text).toContain('w."deleted_at" IS NULL');
     expect(query.text).toContain('w."status" = \'Enable\'');
+    expect(query.text).toContain('ILIKE');
     expect(query.text).toContain('"WorkTags"');
     expect(query.text).toContain('t."deleted_at" IS NULL');
     expect(query.text).not.toContain("a'bc");
@@ -140,8 +141,8 @@ describe('作品标签匹配', () => {
 
     expect(tagGroup?.OR).toHaveLength(2);
     expect(options?.where?.OR).toEqual([
-      { title: { contains: '测试' } },
-      { author: { contains: '测试' } },
+      { title: { contains: '测试', mode: 'insensitive' } },
+      { author: { contains: '测试', mode: 'insensitive' } },
     ]);
   });
 

@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, ref } from 'vue';
 
-import { useSearchSuggestions } from '~/composables/useSearchSuggestions';
+import {
+  resetSearchRecommendationCache,
+  useSearchSuggestions,
+} from '~/composables/useSearchSuggestions';
 import type { SearchSuggestion } from '~/composables/useSearchSuggestions';
 
 type SearchRequest = NonNullable<Parameters<typeof useSearchSuggestions>[1]>;
 type RecommendationRequest = NonNullable<Parameters<typeof useSearchSuggestions>[2]>;
+type SuggestionOptions = NonNullable<Parameters<typeof useSearchSuggestions>[3]>;
 const book: SearchSuggestion = {
   id: 1,
   title: '漫画',
@@ -13,18 +17,24 @@ const book: SearchSuggestion = {
   coverUrl: '/cover.jpg',
   type: 'Manga',
 };
-const setup = (request = vi.fn<SearchRequest>().mockResolvedValue([book])) => {
+const setup = (
+  request = vi.fn<SearchRequest>().mockResolvedValue([book]),
+  options?: SuggestionOptions,
+) => {
   const scope = effectScope();
-  const input = ref('');
+  const input = ref<string | null>('');
   const recommend = vi
     .fn<RecommendationRequest>()
     .mockResolvedValue([{ ...book, id: 3, type: 'Novel' }]);
-  const state = scope.run(() => useSearchSuggestions(input, request, recommend));
+  const state = scope.run(() => useSearchSuggestions(input, request, recommend, options));
   if (!state) throw new Error('expected search suggestions state');
   state.focused.value = true;
   return { input, state, request, recommend, stop: () => scope.stop() };
 };
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  resetSearchRecommendationCache();
+});
 describe('搜索联想', () => {
   it('推荐缓存过期后，焦点未离开时重新展开也会刷新', async () => {
     vi.useFakeTimers();
@@ -55,7 +65,7 @@ describe('搜索联想', () => {
     expect(c.state.failed.value).toBe(true);
     c.input.value = '漫画';
     await nextTick();
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(150);
     expect(c.state.items.value).toEqual([book]);
     expect(c.state.failed.value).toBe(false);
     c.stop();
@@ -75,21 +85,38 @@ describe('搜索联想', () => {
     expect(c.recommend).toHaveBeenCalledTimes(1);
     c.stop();
   });
-  it('预取推荐并缓存，聚焦和再次聚焦不重复请求', async () => {
-    const c = setup();
-    c.state.focused.value = false;
+  it('未聚焦时不主动请求推荐，共享缓存可跨组件复用', async () => {
+    vi.useFakeTimers();
+    const sharedCache = { items: undefined, expireAt: 0, inflight: undefined };
+    const recommend = vi
+      .fn<RecommendationRequest>()
+      .mockResolvedValue([{ ...book, id: 7, type: 'Novel' }]);
+    const scope1 = effectScope();
+    const input1 = ref('');
+    const s1 = scope1.run(() =>
+      useSearchSuggestions(input1, vi.fn<SearchRequest>(), recommend, { cache: sharedCache }),
+    );
+    if (!s1) throw new Error('expected state');
     await nextTick();
-    c.state.prefetch();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    c.state.focused.value = true;
+    expect(recommend).not.toHaveBeenCalled();
+    s1.focused.value = true;
     await nextTick();
-    expect(c.state.items.value[0]?.id).toBe(3);
-    c.state.focused.value = false;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(recommend).toHaveBeenCalledTimes(1);
+    expect(s1.items.value[0]?.id).toBe(7);
+    scope1.stop();
+
+    const scope2 = effectScope();
+    const input2 = ref('');
+    const s2 = scope2.run(() =>
+      useSearchSuggestions(input2, vi.fn<SearchRequest>(), recommend, { cache: sharedCache }),
+    );
+    if (!s2) throw new Error('expected state');
+    s2.focused.value = true;
     await nextTick();
-    c.state.focused.value = true;
-    await nextTick();
-    expect(c.recommend).toHaveBeenCalledTimes(1);
-    c.stop();
+    expect(recommend).toHaveBeenCalledTimes(1);
+    expect(s2.items.value[0]?.id).toBe(7);
+    scope2.stop();
   });
   it('空框聚焦显示推荐，重新点击可展开，键盘可选择推荐', async () => {
     vi.useFakeTimers();
@@ -125,23 +152,52 @@ describe('搜索联想', () => {
     await vi.advanceTimersByTimeAsync(0);
     input.value = '漫画';
     await nextTick();
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(150);
     recommendation.resolve([{ ...book, id: 99 }]);
     await Promise.resolve();
     expect(state.items.value).toEqual([book]);
     scope.stop();
   });
-  it('输入后立即请求，无定时延迟，并清理首尾空格', async () => {
+  it('关键词联想带 150ms 防抖并按 trim 去重，避免空格触发重复请求或闪空', async () => {
     vi.useFakeTimers();
     const c = setup();
     c.input.value = '漫';
     await nextTick();
-    expect(c.request).toHaveBeenCalledWith('漫', expect.any(AbortSignal));
-    c.input.value = ' 漫画 ';
+    expect(c.request).not.toHaveBeenCalled();
+    c.input.value = '漫画';
     await nextTick();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(149);
+    expect(c.request).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(c.request).toHaveBeenCalledTimes(1);
     expect(c.request).toHaveBeenCalledWith('漫画', expect.any(AbortSignal));
     expect(c.state.items.value).toEqual([book]);
+
+    // 末尾增删空格不重复请求也不清空已有结果
+    c.input.value = ' 漫画 ';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(c.request).toHaveBeenCalledTimes(1);
+    expect(c.state.items.value).toEqual([book]);
+    c.stop();
+  });
+  it('点击清空后即使 v-model 异步置为 null 也保持下拉关闭，直到重新打开', async () => {
+    vi.useFakeTimers();
+    const c = setup();
+    c.input.value = '漫画';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(c.state.open.value).toBe(true);
+
+    c.state.clear();
+    c.input.value = null;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(c.state.open.value).toBe(false);
+
+    c.state.reopen();
+    await nextTick();
+    expect(c.state.open.value).toBe(true);
     c.stop();
   });
   it('输入法组合期间不请求；上下选择循环，Esc关闭后可重新选择', async () => {
@@ -173,10 +229,10 @@ describe('搜索联想', () => {
     const c = setup(request);
     c.input.value = '旧';
     await nextTick();
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(150);
     c.input.value = '新';
     await nextTick();
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(150);
     previous.resolve([{ ...book, id: 2 }]);
     await Promise.resolve();
     expect(c.state.items.value).toEqual([book]);
@@ -193,13 +249,14 @@ describe('搜索联想', () => {
     const c = setup(vi.fn<SearchRequest>().mockRejectedValue(new Error('offline')));
     c.input.value = '漫画';
     await nextTick();
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(150);
     expect(c.state.failed.value).toBe(true);
     c.input.value = '作者';
     await nextTick();
+    await vi.advanceTimersByTimeAsync(150);
     c.state.focused.value = false;
     await nextTick();
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(150);
     expect(c.request).toHaveBeenCalledTimes(2);
     expect(c.request.mock.calls[1]?.[1].aborted).toBe(true);
     expect(c.state.open.value).toBe(false);
