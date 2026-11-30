@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { WorkInfiniteScroll } from '#components';
 import type { WorkListRes } from '#shared/dto/web/work';
 import { ContentType } from '~~/generated/prisma/browser';
 
@@ -174,60 +175,7 @@ useSeoMeta({
 
     <div class="search-container">
       <section v-if="activeKey" class="search-results-section" aria-label="搜索结果">
-        <div v-if="!searchLoading && searchError" class="search-empty-view">
-          <NetworkErrorState
-            :retrying="searchLoading"
-            @retry="refreshSearch()"
-            @home="clearSearch"
-          />
-        </div>
-        <div
-          v-else-if="!searchLoading && !searchWorks.length"
-          class="search-empty-view"
-          role="status"
-        >
-          <img :src="publicAssets.logo" alt="moelian" class="search-empty-logo" />
-          <h2>暂时没有找到相关作品</h2>
-          <p class="search-empty-detail">
-            <span>没有找到与「{{ activeKey }}」相关的{{ activeTabLabel }}作品</span>
-            <span>试试换个关键词吧</span>
-          </p>
-          <div v-if="activeTab !== 'all'" class="search-state-actions">
-            <v-btn variant="text" color="primary" @click="selectTab('all')">
-              在漫画&amp;小说中搜索
-            </v-btn>
-          </div>
-        </div>
-        <WorkInfiniteScroll
-          v-else-if="!searchLoading && hasMultiplePages"
-          :revision="searchRevision"
-          @load="loadMore"
-        >
-          <div class="search-paper">
-            <div class="search-paper-header">
-              <h1 class="search-paper-title">
-                <img
-                  class="search-paper-orange"
-                  aria-hidden="true"
-                  :src="publicAssets.orangeLogo"
-                  alt=""
-                />
-                <span>搜索「{{ activeKey }}」</span>
-              </h1>
-              <span class="search-paper-count">共 {{ totalResults }} 部</span>
-            </div>
-
-            <div class="search-paper-list">
-              <WorkPaperItem
-                v-for="work in searchWorks"
-                :key="work.id"
-                :work
-                :show-type="activeTab === 'all'"
-              />
-            </div>
-          </div>
-        </WorkInfiniteScroll>
-        <div v-else class="search-paper">
+        <div class="search-paper">
           <div class="search-paper-header">
             <h1 class="search-paper-title">
               <img
@@ -238,22 +186,47 @@ useSeoMeta({
               />
               <span>搜索「{{ activeKey }}」</span>
             </h1>
-            <span v-if="!searchLoading" class="search-paper-count">共 {{ totalResults }} 部</span>
+            <span v-if="!searchLoading && !searchError" class="search-paper-count">
+              共 {{ totalResults }} 部
+            </span>
           </div>
 
-          <div class="search-paper-list">
+          <div v-if="searchLoading" class="search-paper-list">
             <v-skeleton-loader
-              v-if="searchLoading"
               type="list-item-avatar-three-line, list-item-avatar-three-line, list-item-avatar-three-line"
             />
-            <template v-else>
-              <WorkPaperItem
-                v-for="work in searchWorks"
-                :key="work.id"
-                :work
-                :show-type="activeTab === 'all'"
-              />
-            </template>
+          </div>
+          <div v-else-if="searchError" class="search-empty-view">
+            <NetworkErrorState
+              :retrying="searchLoading"
+              @retry="refreshSearch()"
+              @home="clearSearch"
+            />
+          </div>
+          <component
+            :is="hasMultiplePages ? WorkInfiniteScroll : 'div'"
+            v-else-if="searchWorks.length"
+            v-bind="hasMultiplePages ? { revision: searchRevision, onLoad: loadMore } : {}"
+            class="search-paper-list"
+          >
+            <WorkPaperItem
+              v-for="work in searchWorks"
+              :key="work.id"
+              :work
+              :show-type="activeTab === 'all'"
+            />
+          </component>
+          <div v-else class="search-empty-view" role="status">
+            <img :src="publicAssets.logo" alt="moelian" class="search-empty-logo" />
+            <h2>暂时没有找到相关作品</h2>
+            <p class="search-empty-detail">
+              <span>试试换个关键词吧</span>
+            </p>
+            <div v-if="activeTab !== 'all'" class="search-state-actions">
+              <v-btn variant="text" color="primary" @click="selectTab('all')">
+                在漫画&amp;小说中搜索
+              </v-btn>
+            </div>
           </div>
         </div>
       </section>
