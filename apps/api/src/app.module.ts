@@ -15,6 +15,8 @@ import { SecurityModule } from './infra/security/security.module.ts';
 import { AnalyticsModule } from './modules/analytics/analytics.module.ts';
 import { AuthModule } from './modules/auth/auth.module.ts';
 import { ChaptersModule } from './modules/chapters/chapters.module.ts';
+import { FeedbackModule } from './modules/feedback/feedback.module.ts';
+import { ReaderClassificationModule } from './modules/reader-classification/reader-classification.module.ts';
 import { ResourcesModule } from './modules/resources/resources.module.ts';
 import { TagsModule } from './modules/tags/tags.module.ts';
 import { UploadsModule } from './modules/uploads/uploads.module.ts';
@@ -39,6 +41,8 @@ import { WorksModule } from './modules/works/works.module.ts';
     ChaptersModule,
     WorksModule,
     UploadsModule,
+    FeedbackModule,
+    ReaderClassificationModule,
     CleanupModule,
   ],
 })

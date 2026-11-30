@@ -121,6 +121,42 @@ describe('monorepo cross-package boundary lint rules', () => {
       code: "import { prisma } from '../../../apps/main/server/lib/prisma';\nexport const ref = prisma;\n",
       expectedMessage: 'packages/db 禁止使用跨工作区相对路径',
     },
+    {
+      name: 'apps/api/src 导入前端框架 vue',
+      dir: 'apps/api/src',
+      code: "import { ref } from 'vue';\nexport const state = ref;\n",
+      expectedMessage: 'apps/api 后端服务禁止导入前端模块或前端框架',
+    },
+    {
+      name: 'apps/api/src 导入前端框架 react',
+      dir: 'apps/api/src',
+      code: "import { useState } from 'react';\nexport const hook = useState;\n",
+      expectedMessage: 'apps/api 后端服务禁止导入前端模块或前端框架',
+    },
+    {
+      name: 'apps/api/src 导入 @moelian/main',
+      dir: 'apps/api/src',
+      code: "import mainPkg from '@moelian/main';\nexport const ref = mainPkg;\n",
+      expectedMessage: 'apps/api 禁止导入其他应用包（@moelian/main / @moelian/admin）',
+    },
+    {
+      name: 'apps/api/src 导入 @moelian/admin',
+      dir: 'apps/api/src',
+      code: "import adminPkg from '@moelian/admin';\nexport const ref = adminPkg;\n",
+      expectedMessage: 'apps/api 禁止导入其他应用包（@moelian/main / @moelian/admin）',
+    },
+    {
+      name: 'apps/api/src 使用兄弟应用相对路径导入 apps/main',
+      dir: 'apps/api/src',
+      code: "import { prisma } from '../../main/server/lib/prisma';\nexport const ref = prisma;\n",
+      expectedMessage: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入',
+    },
+    {
+      name: 'apps/api/src 使用跨工作区相对路径导入 packages/db',
+      dir: 'apps/api/src',
+      code: "import { createPrismaClient } from '../../../packages/db/src/client';\nexport const ref = createPrismaClient;\n",
+      expectedMessage: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入',
+    },
   ])('拦截违规场景：$name', ({ dir, code, expectedMessage, extension }) => {
     const result = lintTemporaryFile(dir, code, extension);
     expect(result.status).not.toBe(0);
