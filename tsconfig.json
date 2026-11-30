@@ -4,6 +4,7 @@
     { "path": "./tsconfig.node.json" },
     { "path": "./packages/contracts" },
     { "path": "./packages/db" },
-    { "path": "./apps/main" }
+    { "path": "./apps/main" },
+    { "path": "./apps/api" }
   ]
 }

@@ -6,6 +6,7 @@ echarts
 esbuild
 eventloop
 flushables
+healthz
 inhparent
 inhrelid
 isready
@@ -29,12 +30,14 @@ pinia
 protobufjs
 qrcode
 radash
+readyz
 regclass
 relname
 renako
 setval
 songti
 tableoid
+tsdown
 tsgolint
 umami
 unrs

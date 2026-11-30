@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     projects: [
       'apps/main/vitest.config.mts',
+      'apps/api/vitest.config.mts',
       {
         extends: false,
         test: {

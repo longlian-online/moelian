@@ -3,6 +3,7 @@ import { defineConfig } from 'oxlint';
 import { BASE_RULES } from './lint/base.mts';
 import { BOUNDARY_OVERRIDES } from './lint/boundaries.mts';
 import { ENVIRONMENT_OVERRIDES } from './lint/environments.mts';
+import { NEST_OVERRIDES } from './lint/nest.mts';
 import { TYPESCRIPT_RULES } from './lint/typescript.mts';
 import { VUE_OVERRIDES, VUE_SETTINGS } from './lint/vue.mts';
 
@@ -40,5 +41,5 @@ export default defineConfig({
     ...BASE_RULES,
     ...TYPESCRIPT_RULES,
   },
-  overrides: [...VUE_OVERRIDES, ...BOUNDARY_OVERRIDES, ...ENVIRONMENT_OVERRIDES],
+  overrides: [...VUE_OVERRIDES, ...BOUNDARY_OVERRIDES, ...ENVIRONMENT_OVERRIDES, ...NEST_OVERRIDES],
 });

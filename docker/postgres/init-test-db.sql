@@ -13,3 +13,11 @@ WHERE NOT EXISTS (
   FROM pg_database
   WHERE datname = 'moelian_feedback_test'
 )\gexec
+
+-- apps/api 后端集成测试专用隔离库（与 apps/main 集成测试隔离，避免互相清表）。
+SELECT 'CREATE DATABASE moelian_api_test'
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM pg_database
+  WHERE datname = 'moelian_api_test'
+)\gexec

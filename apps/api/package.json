@@ -1,0 +1,52 @@
+{
+  "name": "@moelian/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch --on-success \"node --import ./dist/instrumentation.mjs ./dist/main.mjs\"",
+    "start": "node --import ./dist/instrumentation.mjs ./dist/main.mjs",
+    "test": "vitest run --config ./vitest.config.mts",
+    "typecheck": "tsc6 -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@moelian/contracts": "workspace:*",
+    "@moelian/db": "workspace:*",
+    "@nestjs/common": "catalog:nest",
+    "@nestjs/core": "catalog:nest",
+    "@nestjs/platform-node": "catalog:nest",
+    "@nestjs/throttler": "catalog:nest",
+    "@opentelemetry/api": "catalog:otel",
+    "@opentelemetry/core": "catalog:otel",
+    "@opentelemetry/exporter-logs-otlp-proto": "catalog:otel",
+    "@opentelemetry/exporter-metrics-otlp-proto": "catalog:otel",
+    "@opentelemetry/exporter-trace-otlp-proto": "catalog:otel",
+    "@opentelemetry/instrumentation-http": "catalog:otel",
+    "@opentelemetry/instrumentation-runtime-node": "catalog:otel",
+    "@opentelemetry/resources": "catalog:otel",
+    "@opentelemetry/sdk-logs": "catalog:otel",
+    "@opentelemetry/sdk-metrics": "catalog:otel",
+    "@opentelemetry/sdk-node": "catalog:otel",
+    "@opentelemetry/sdk-trace": "catalog:otel",
+    "@opentelemetry/winston-transport": "catalog:otel",
+    "@orpc/nest": "catalog:orpc",
+    "@orpc/openapi": "catalog:orpc",
+    "@orpc/server": "catalog:orpc",
+    "@orpc/zod": "catalog:orpc",
+    "@prisma/instrumentation": "catalog:prisma",
+    "@scalar/nestjs-api-reference": "catalog:nest",
+    "cos-nodejs-sdk-v5": "catalog:utils",
+    "jose": "catalog:utils",
+    "reflect-metadata": "catalog:nest",
+    "rxjs": "catalog:nest",
+    "winston": "catalog:utils",
+    "zod": "catalog:utils"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "catalog:nest",
+    "@types/node": "catalog:types",
+    "tsdown": "catalog:build",
+    "typescript": "catalog:types",
+    "vitest": "catalog:test"
+  }
+}

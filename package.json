@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:api": "pnpm run db:generate && pnpm --filter @moelian/api run build",
     "build:main": "pnpm run db:generate && pnpm --filter @moelian/main run build",
     "check": "pnpm run fmt:check && pnpm run spell && pnpm run lint && pnpm run typecheck && pnpm run knip",
     "db:down": "docker compose down",
@@ -11,6 +12,7 @@
     "db:migrate": "pnpm --filter @moelian/db run migrate:dev",
     "db:status": "pnpm --filter @moelian/db run status",
     "db:up": "docker compose up -d --wait",
+    "dev:api": "pnpm run db:generate && pnpm --filter @moelian/api run dev",
     "dev:main": "pnpm run db:generate && pnpm --filter @moelian/main run dev",
     "fmt": "oxfmt .",
     "fmt:check": "oxfmt . --check",
@@ -20,7 +22,7 @@
     "lint:oxlint:fix": "oxlint --fix --deny-warnings",
     "prepare": "node --input-type=module -e \"import { existsSync } from 'node:fs'; if (existsSync('.git') && existsSync('script/prepare-hooks.mts')) { const { prepareHooks } = await import('./script/prepare-hooks.mts'); prepareHooks(); }\"",
     "spell": "cspell --dot --no-progress .",
-    "static-check": "pnpm --filter @moelian/main run typecheck",
+    "static-check": "pnpm --filter @moelian/main run typecheck && pnpm --filter @moelian/api run typecheck",
     "static-check:native": "tsc -b tsconfig.node.json packages/contracts/tsconfig.json packages/db/tsconfig.json apps/main/.nuxt/tsconfig.server.json apps/main/.nuxt/tsconfig.shared.json apps/main/.nuxt/tsconfig.node.json --noEmit",
     "test": "vitest run",
     "typecheck": "pnpm run static-check && pnpm run static-check:native"

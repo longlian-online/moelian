@@ -1,0 +1,75 @@
+import { ServerResponse } from 'node:http';
+
+import { Controller, Get, NotFoundException, Req, Res } from '@nestjs/common';
+import type { NodeRequest, NodeResponse } from '@nestjs/platform-node';
+import { SkipThrottle } from '@nestjs/throttler';
+import { OpenAPIGenerator } from '@orpc/openapi';
+import { ZodToJsonSchemaConverter } from '@orpc/zod';
+import { apiReference } from '@scalar/nestjs-api-reference';
+
+import { contract, ERROR_STATUS_MAP } from '@moelian/contracts';
+
+import { AppConfigService } from '../config/app-config.module.ts';
+import { Public } from '../security/auth.decorators.ts';
+
+type NodeScalarHandler = (req: unknown, res: ServerResponse) => void;
+
+@Controller()
+@Public()
+@SkipThrottle()
+export class DocsController {
+  private cachedSpec: unknown;
+  private readonly scalarHandler: NodeScalarHandler;
+
+  constructor(private readonly config: AppConfigService) {
+    // withFastify: true 走标准 node:http ServerResponse.writeHead/write/end，与 platform-node 原生兼容。
+    const handler: NodeScalarHandler = apiReference({
+      withFastify: true,
+      url: '/openapi.json',
+      pageTitle: 'Moelian API Reference',
+    });
+    this.scalarHandler = handler;
+  }
+
+  @Get('openapi.json')
+  async getOpenApiSpec(): Promise<unknown> {
+    if (!this.config.docs.enabled) {
+      throw new NotFoundException();
+    }
+    if (!this.cachedSpec) {
+      const generator = new OpenAPIGenerator({
+        converters: [new ZodToJsonSchemaConverter()],
+      });
+      this.cachedSpec = await generator.generate(contract, {
+        version: '3.1.0',
+        base: {
+          info: {
+            title: 'Moelian API',
+            version: '2.0.0',
+          },
+          components: {
+            securitySchemes: {
+              bearerAuth: {
+                type: 'http',
+                scheme: 'bearer',
+                bearerFormat: 'JWT',
+              },
+            },
+          },
+        },
+        errorStatusMap: ERROR_STATUS_MAP,
+      });
+    }
+    return this.cachedSpec;
+  }
+
+  @Get('docs')
+  getDocs(@Req() req: NodeRequest, @Res() res: NodeResponse): void {
+    if (!this.config.docs.enabled) {
+      throw new NotFoundException();
+    }
+    // Scalar 文档页需要加载官方前端脚本与内联配置，局部放宽文档路由的 CSP。
+    res.removeHeader('Content-Security-Policy');
+    this.scalarHandler(req, res);
+  }
+}

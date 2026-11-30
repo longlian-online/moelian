@@ -34,6 +34,12 @@ const config: KnipConfig = {
         'nitropack',
       ],
     },
+    'apps/api': {
+      entry: [
+        // 独立生产构建启动冒烟脚本（不经 vitest 执行）
+        'tests/smoke/**/*.mjs',
+      ],
+    },
     'packages/contracts': {
       entry: ['tests/**/*.spec.ts'],
     },

@@ -1,0 +1,51 @@
+import { Module } from '@nestjs/common';
+import type { NestNodeApplication } from '@nestjs/platform-node';
+
+import { AppConfigModule, AppConfigService } from './infra/config/app-config.module.ts';
+import { CosModule } from './infra/cos/cos.module.ts';
+import { DbModule } from './infra/db/db.module.ts';
+import { DocsModule } from './infra/docs/docs.module.ts';
+import { HealthModule } from './infra/health/health.module.ts';
+import { AppLoggerService } from './infra/observability/logger.service.ts';
+import { ObservabilityModule } from './infra/observability/observability.module.ts';
+import { createRequestTelemetryMiddleware } from './infra/observability/telemetry.interceptor.ts';
+import { AppOrpcModule } from './infra/orpc/orpc.module.ts';
+import { SecurityModule } from './infra/security/security.module.ts';
+
+@Module({
+  imports: [
+    AppConfigModule.forRoot(),
+    ObservabilityModule,
+    DbModule,
+    CosModule,
+    AppOrpcModule,
+    SecurityModule,
+    DocsModule,
+    HealthModule,
+  ],
+})
+export class AppModule {}
+
+export const configureApiApp = (app: NestNodeApplication, config: AppConfigService): void => {
+  const logger = app.get(AppLoggerService);
+  app.useLogger(logger);
+  app.useSecurityHeaders();
+  app.use(createRequestTelemetryMiddleware(logger));
+
+  const allowedOriginSet = new Set(config.cors.allowedOrigins);
+  app.enableCors({
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      // 无 Origin 头属于同源服务端/CLI/探针请求，直接放行；浏览器跨域请求严格按白名单放行。
+      if (!origin || allowedOriginSet.has(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
+    credentials: true,
+  });
+  app.enableShutdownHooks();
+};
