@@ -9,16 +9,25 @@ const listId = `search-suggestions-${useId()}`;
 const searchActivator = useTemplateRef<HTMLElement>('searchActivator');
 const menuWidth = ref<number>();
 let widthObserver: ResizeObserver | undefined;
+const updateMenuWidth = () => {
+  const element = searchActivator.value;
+  if (!element) return;
+  const inputWidth = element.getBoundingClientRect().width;
+  const maxViewportWidth = Math.max(0, window.innerWidth - 24);
+  menuWidth.value = Math.min(maxViewportWidth, Math.max(inputWidth, 340));
+};
 onMounted(() => {
   const element = searchActivator.value;
   if (!element) return;
-  widthObserver = new ResizeObserver(() => {
-    menuWidth.value = element.getBoundingClientRect().width;
-  });
+  widthObserver = new ResizeObserver(updateMenuWidth);
   widthObserver.observe(element);
-  menuWidth.value = element.getBoundingClientRect().width;
+  window.addEventListener('resize', updateMenuWidth);
+  updateMenuWidth();
 });
-onBeforeUnmount(() => widthObserver?.disconnect());
+onBeforeUnmount(() => {
+  widthObserver?.disconnect();
+  window.removeEventListener('resize', updateMenuWidth);
+});
 const {
   focused,
   isRecommendation,
@@ -86,7 +95,7 @@ defineExpose({ focus: () => field.value?.focus() });
       :target="searchActivator ?? undefined"
       :close-on-content-click="false"
       :retain-focus="false"
-      location="bottom start"
+      location="bottom end"
       :offset="6"
       max-height="460"
       :width="menuWidth"

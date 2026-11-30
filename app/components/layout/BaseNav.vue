@@ -95,7 +95,7 @@ const handleSearchSubmit = () => {
   liveSearch.cancel();
   const keyword = currentInputKey.value.trim();
   if (keyword) trackSearchSubmit(keyword);
-  searchOpen.value = false;
+  searchFocused.value = false;
   return navigateToSearch(keyword || undefined);
 };
 const handleClearSearch = () => {
