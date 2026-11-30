@@ -227,11 +227,11 @@ defineExpose({ focus: () => field.value?.focus() });
 .search-suggestions {
   position: relative;
   isolation: isolate;
-  background: #fffaf1;
+  background: rgb(255 250 241 / 70%);
   color: #6f5949;
-  border: 1px solid #e7d8c7;
+  border: 1px solid rgb(231 216 199 / 80%);
   border-radius: 14px;
-  box-shadow: 0 8px 24px rgb(70 45 30 / 12%);
+  box-shadow: 0 10px 28px rgb(70 45 30 / 15%);
   overflow: hidden;
   width: 100%;
 }
@@ -263,8 +263,9 @@ defineExpose({ focus: () => field.value?.focus() });
   cursor: pointer;
   min-height: 78px;
 }
-.suggestion-item--active {
-  background: #f1e3d2;
+.suggestion-item--active,
+.suggestion-item:hover {
+  background: rgb(241 227 210 / 90%);
 }
 .suggestion-cover {
   flex: 0 0 42px;
@@ -325,16 +326,5 @@ defineExpose({ focus: () => field.value?.focus() });
 .search-all:hover,
 .search-all:focus-visible {
   background: #f7eddf;
-}
-@media (max-width: 760px) {
-  .search-suggestions {
-    background: rgb(255 250 241 / 70%);
-    border-color: rgb(231 216 199 / 80%);
-    box-shadow: 0 10px 28px rgb(70 45 30 / 15%);
-  }
-  .suggestion-item--active,
-  .suggestion-item:hover {
-    background: rgb(241 227 210 / 90%);
-  }
 }
 </style>
