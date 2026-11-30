@@ -130,16 +130,6 @@ const handleClearSearch = () => {
             </template>
           </v-text-field>
         </form>
-        <v-btn
-          v-if="compact"
-          class="journal-icon journal-contact-btn"
-          :class="{ 'journal-contact-btn--active': isActive('/contact') }"
-          to="/contact"
-          icon="mdi-help-circle-outline"
-          variant="text"
-          aria-label="意见反馈"
-          title="意见反馈"
-        />
       </div>
     </div>
   </v-app-bar>
@@ -261,10 +251,6 @@ const handleClearSearch = () => {
   font-size: 12px;
   --v-field-padding-start: 10px;
   --v-field-padding-end: 4px;
-}
-.journal-contact-btn--active {
-  background: #f5e7e2;
-  color: #996866;
 }
 @media (max-width: 360px) {
   .journal-header--compact :deep(.brand-moelian) {
