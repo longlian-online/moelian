@@ -111,25 +111,21 @@ const primaryReadTo = computed(() => {
 //排序数组根据no属性
 const sortedChapterList = computed(() => workDetail.value?.chapterList.slice() ?? []);
 
-// 独立加载推荐，不占用书架列表状态，也不阻塞客户端导航。
+// 独立加载近 7 天大家都在看榜单，不占用书架列表状态，也不阻塞客户端导航。
 const {
   data: recommendationResponse,
   pending: recommendationPending,
   error: recommendationError,
   refresh: refreshRecommendations,
-} = await useApiFetch<WorkListRes>('/api/web/work', {
+} = await useApiFetch<WorkListRes>('/api/web/work/popular', {
   lazy: true,
   query: computed(() => ({
     type: props.contentType === 'manga' ? 'Manga' : 'Novel',
-    page: 1,
-    sortType: 'UPDATE',
+    excludeId: workId.value,
+    limit: 4,
   })),
 });
-const recommendationsData = computed(() =>
-  (recommendationResponse.value?.data?.list ?? [])
-    .filter((work) => work.id !== workId.value)
-    .slice(0, 4),
-);
+const recommendationsData = computed(() => recommendationResponse.value?.data?.list ?? []);
 
 const handleCoverClick = () => {
   const firstChapterId = sortedChapterList.value[0]?.id;

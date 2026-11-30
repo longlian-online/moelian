@@ -1,21 +1,33 @@
-# 导航搜索
+# 导航搜索与独立搜索页
 
-搜索框在桌面与手机上共用，输入框为空时随机推荐最多五部已发布作品；输入关键词后按书名或作者包含匹配，下拉最多展示八部作品，支持英文大小写混合输入。
+## 站内搜索与下拉联想
 
-下拉联想立即请求，页面作品列表在输入停顿约 250 毫秒后自动筛选。中文输入法组词期间暂停，确认文字后再筛选。自动筛选替换当前网址，保留标签等条件；清空、手动提交、选择作品或离开页面时取消未执行的自动筛选。
+搜索框在桌面与手机上共用：
 
-上下方向键选择候选，回车打开选中作品或执行完整搜索，Esc 先关闭下拉框。随机推荐在组件内缓存五分钟；重复展开使用缓存，过期后重新读取。旧请求失败或迟到不会覆盖新关键词的结果，加载失败时仍可手动搜索。
+- **空输入框聚焦**：按需请求并展示近 7 天阅读热度最高的最多 5 部已发布作品（统计 `work_detail_view` + `chapter_view`，不足时按最近章节更新时间补足），结果在客户端共享缓存 5 分钟，避免切页或移动端搜索框重建时重复请求。
+- **关键词联想**：输入关键词后经过 150ms 防抖并按 `trim()` 去重，按书名（`title`）、作者（`author`）或汉化组（`group`）大小写不敏感包含匹配，最多返回 8 部作品。
+- **即时筛选边界**：仅在列表页（`/search`、`/manga`、`/novel`、`/classify/[tagId]`）输入停顿约 250ms 后通过 `router.replace` 自动筛选，并区分自身同步与外部路由变化以避免反向吞字；非列表页（详情页、分类总览、设置页、反馈页等）输入时仅展示下拉联想，不自动跳转。
+- **手动提交跳转**：在任意页面按回车、点击搜索按钮或点击「搜索全部相关作品」时，上报 `search_submit` 埋点并跳转至独立搜索页 `/search`。
 
-查询只返回已发布、未删除的作品；关键词接口最多接收 100 个字符，返回书名、作者、类型和封面，不暴露其他作品字段。随机推荐直接读取作品库，不依赖外部统计服务，不需要数据库迁移或新增环境配置。
+## 独立搜索页（`/search`）与「大家都在看」
+
+- **三 Tab 切换**：提供「漫画&小说」（默认）、「漫画」、「小说」三个 Tab，通过 URL 参数 `?key=...&tab=all|manga|novel` 同步状态；切换 Tab 时保留当前搜索词。
+- **搜索结果卡片**：复用药笺纸样式卡片（`WorkPaperItem.vue`），展示 3D 封面、标题、作者与汉化组、简介摘要、连载状态与章节数；在「漫画&小说」混合结果中附带作品类型标识。
+- **「大家都在看」榜单**：`/api/web/work/popular` 按北京时间近 7 天「作品详情访问量 + 章节访问量」降序返回漫画/小说各自前 4（不足时按近期更新补足）。作品详情页通过 `excludeId` 排除当前作品；搜索页空关键词时展示漫画与小说各自完整前 4。
 
 ## 文件职责
 
-- `app/components/layout/BaseNav.vue`：导航入口、页面列表筛选和路由同步。
-- `app/components/common/WorkSearchField.vue`：输入框、候选列表和键盘交互。
-- `app/composables/useLiveSearch.ts`：延时筛选及中文输入法状态。
-- `app/composables/useSearchSuggestions.ts`：联想请求、缓存和竞态处理。
+- `app/pages/search.vue`：独立搜索页、三 Tab 切换、无限滚动结果与空态「大家都在看」展示。
+- `app/components/common/WorkPaperItem.vue`：纸张样式作品条目卡片（搜索结果与「大家都在看」共用）。
+- `app/components/common/WorkRecommendations.vue`：「大家都在看」纸张卡片容器。
+- `app/components/layout/BaseNav.vue`：导航搜索入口、列表页即时筛选与路由同步。
+- `app/components/common/WorkSearchField.vue`：输入框、下拉联想与键盘交互。
+- `app/composables/useLiveSearch.ts`：列表页延时筛选及中文输入法状态。
+- `app/composables/useSearchSuggestions.ts`：联想防抖去重、客户端共享缓存与竞态处理。
 - `server/api/web/work/suggest.get.ts`：关键词联想接口。
-- `server/api/web/work/search-recommendations.get.ts`：随机推荐接口。
-- `server/service/work-search.ts`：搜索服务入口。
-- `server/repository/work-search.ts`：搜索和随机推荐查询。
+- `server/api/web/work/search-recommendations.get.ts`：下拉热度推荐接口。
+- `server/api/web/work/popular.get.ts`：「大家都在看」近 7 天热门榜单接口。
+- `server/service/work-search.ts`：搜索与热门榜单服务层。
+- `server/repository/work-search.ts`：联想与近 7 天热度查询。
+- `server/repository/work.ts`：公开作品列表查询（支持跨类型与 `title`/`author`/`group` 大小写不敏感检索）。
 - `shared/dto/web/work.ts`：参数校验和返回契约。

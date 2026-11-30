@@ -103,7 +103,7 @@ defineExpose({ focus: () => field.value?.focus() });
             v-model="model"
             :loading="loading || pending"
             class="search-input"
-            label="搜索书名、作者"
+            label="搜索书名、作者、汉化组"
             variant="outlined"
             density="compact"
             hide-details
@@ -146,12 +146,12 @@ defineExpose({ focus: () => field.value?.focus() });
         <p v-else-if="!pending && failed" class="search-message" role="status">
           {{
             isRecommendation
-              ? '推荐暂时不可用，可以输入书名或作者搜索'
+              ? '推荐暂时不可用，可以输入书名、作者或汉化组搜索'
               : '联想暂时不可用，按回车继续搜索'
           }}
         </p>
         <p v-else-if="!pending && !items.length" class="search-message" role="status">
-          {{ isRecommendation ? '暂无可推荐的作品' : '没有匹配的书名或作者，按回车搜索' }}
+          {{ isRecommendation ? '暂无可推荐的作品' : '没有匹配的书名、作者或汉化组，按回车搜索' }}
         </p>
         <ul
           v-if="items.length"
@@ -187,7 +187,12 @@ defineExpose({ focus: () => field.value?.focus() });
             </v-img>
             <span class="suggestion-copy">
               <span class="suggestion-title">{{ item.title }}</span>
-              <span class="suggestion-author">{{ item.author || '作者未填写' }}</span>
+              <span class="suggestion-credits">
+                <span class="suggestion-author">{{ item.author || '作者未填写' }}</span>
+                <span v-if="item.group?.trim()" class="suggestion-group">{{
+                  item.group.trim()
+                }}</span>
+              </span>
             </span>
             <span
               class="suggestion-type"
@@ -293,12 +298,25 @@ defineExpose({ focus: () => field.value?.focus() });
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.suggestion-author {
+.suggestion-credits {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.suggestion-author,
+.suggestion-group {
   font-size: 12px;
-  opacity: 0.7;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.suggestion-author {
+  opacity: 0.7;
+}
+.suggestion-group {
+  color: #a14d20;
+  font-weight: 500;
 }
 .suggestion-type {
   flex-shrink: 0;

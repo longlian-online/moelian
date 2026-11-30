@@ -37,16 +37,23 @@ onMounted(() => {
 });
 
 const isListPage = computed(
-  () => route.path === '/manga' || route.path === '/novel' || route.path.startsWith('/classify/'),
+  () =>
+    route.path === '/search' ||
+    route.path === '/manga' ||
+    route.path === '/novel' ||
+    route.path.startsWith('/classify/'),
 );
 let lastSyncedRouteKey: string | undefined;
 const navigateToSearch = (keyword?: string, replace = false) => {
-  const path = route.path.startsWith('/novel')
-    ? '/novel'
-    : route.path.startsWith('/classify/')
-      ? route.path
-      : '/manga';
+  const path = replace ? route.path : '/search';
   const normalized = keyword ?? '';
+  const query =
+    path === '/search'
+      ? {
+          ...(route.path === '/search' && route.query.tab ? { tab: route.query.tab } : {}),
+          key: keyword,
+        }
+      : { ...route.query, key: keyword };
   if (path === route.path && String(route.query.key ?? '') === normalized) {
     return Promise.resolve();
   }
@@ -55,10 +62,7 @@ const navigateToSearch = (keyword?: string, replace = false) => {
   } else {
     lastSyncedRouteKey = undefined;
   }
-  const target = {
-    path,
-    query: { ...route.query, key: keyword },
-  };
+  const target = { path, query };
   return replace ? router.replace(target) : router.push(target);
 };
 const liveSearch = useLiveSearch((keyword) => {
@@ -91,13 +95,14 @@ const handleSearchSubmit = () => {
   liveSearch.cancel();
   const keyword = currentInputKey.value.trim();
   if (keyword) trackSearchSubmit(keyword);
+  searchOpen.value = false;
   return navigateToSearch(keyword || undefined);
 };
 const handleClearSearch = () => {
   liveSearch.cancel();
   currentInputKey.value = '';
   if (isListPage.value) {
-    void navigateToSearch();
+    void navigateToSearch(undefined, true);
   }
 };
 const handleSearchSelect = () => {
