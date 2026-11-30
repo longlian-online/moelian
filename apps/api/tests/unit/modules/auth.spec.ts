@@ -12,6 +12,7 @@ import { AuthMapper } from '../../../src/modules/auth/auth.mapper.ts';
 import type { AuthRepository } from '../../../src/modules/auth/auth.repository.ts';
 import { AuthService } from '../../../src/modules/auth/auth.service.ts';
 import { TokenService } from '../../../src/modules/auth/token.service.ts';
+import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
 import type { UserWithAvatar } from '../../../src/modules/users/users.repository.ts';
 import type { UsersService } from '../../../src/modules/users/users.service.ts';
 
@@ -87,7 +88,7 @@ const createAuthHarness = () => {
   };
 
   const tokenService = new TokenService(config);
-  const mapper = new AuthMapper(cos);
+  const mapper = new AuthMapper(new ResourceUrlService(cos));
   const service = new AuthService(
     usersService as unknown as UsersService,
     authRepository as unknown as AuthRepository,

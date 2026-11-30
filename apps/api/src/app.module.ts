@@ -12,6 +12,8 @@ import { createRequestTelemetryMiddleware } from './infra/observability/telemetr
 import { AppOrpcModule } from './infra/orpc/orpc.module.ts';
 import { SecurityModule } from './infra/security/security.module.ts';
 import { AuthModule } from './modules/auth/auth.module.ts';
+import { ResourcesModule } from './modules/resources/resources.module.ts';
+import { TagsModule } from './modules/tags/tags.module.ts';
 import { UsersModule } from './modules/users/users.module.ts';
 
 @Module({
@@ -24,6 +26,8 @@ import { UsersModule } from './modules/users/users.module.ts';
     SecurityModule,
     DocsModule,
     HealthModule,
+    ResourcesModule,
+    TagsModule,
     UsersModule,
     AuthModule,
   ],

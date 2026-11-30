@@ -15,6 +15,14 @@ const EXPECTED_OPERATIONS: ReadonlyArray<readonly [`/${string}`, HttpMethod]> = 
   ['/public/works', 'get'],
   ['/public/works/{id}', 'get'],
   ['/public/works/{id}/recommendations', 'get'],
+  ['/public/tags', 'get'],
+  ['/admin/resources', 'post'],
+  ['/admin/tags', 'get'],
+  ['/admin/tags/all', 'get'],
+  ['/admin/tags', 'post'],
+  ['/admin/tags/{id}', 'put'],
+  ['/admin/tags/{id}/works', 'patch'],
+  ['/admin/tags/{id}', 'delete'],
   ['/admin/users', 'get'],
   ['/admin/users', 'post'],
   ['/admin/users/{id}/status', 'patch'],
@@ -32,7 +40,7 @@ const EXPECTED_OPERATIONS: ReadonlyArray<readonly [`/${string}`, HttpMethod]> = 
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖 22 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖 30 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -69,9 +77,14 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       operationCount += 1;
     }
-    expect(operationCount).toBe(22);
+    expect(operationCount).toBe(30);
 
     // 验证状态码、业务错误响应与 Bearer 鉴权标记
+    expect(paths['/admin/resources']?.post?.responses).toHaveProperty('201');
+    expect(paths['/admin/tags']?.post?.responses).toHaveProperty('201');
+    expect(paths['/admin/tags']?.post?.responses).toHaveProperty('409');
+    expect(paths['/admin/tags/{id}']?.delete?.responses).toHaveProperty('409');
+    expect(paths['/public/tags']?.get?.security).toBeUndefined();
     expect(paths['/admin/users']?.post?.responses).toHaveProperty('201');
     expect(paths['/admin/users']?.post?.responses).toHaveProperty('409');
     expect(paths['/admin/users/{id}/status']?.patch?.responses).toHaveProperty('204');

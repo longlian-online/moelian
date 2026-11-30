@@ -4,6 +4,7 @@ import { Role, Status } from '@moelian/db';
 
 import type { CosService } from '../../../src/infra/cos/cos.service.ts';
 import { AppDomainError } from '../../../src/infra/orpc/domain-error.ts';
+import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
 import { UsersMapper } from '../../../src/modules/users/users.mapper.ts';
 import type {
   UsersRepository,
@@ -44,7 +45,8 @@ const createServiceHarness = () => {
     getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
   };
 
-  const mapper = new UsersMapper(cos as unknown as CosService);
+  const resourceUrlService = new ResourceUrlService(cos as unknown as CosService);
+  const mapper = new UsersMapper(resourceUrlService);
   const service = new UsersService(repository as unknown as UsersRepository, mapper);
   return { service, repository, cos };
 };
