@@ -19,9 +19,9 @@ export const useLiveSearch = (search: (key?: string) => unknown, delay = 250) =>
     composing = true;
     cancel();
   };
-  const finishComposition = (value: string | null | undefined) => {
+  const finishComposition = (value: string | null | undefined, shouldSearch = true) => {
     composing = false;
-    update(value);
+    if (shouldSearch) update(value);
   };
   onScopeDispose(cancel);
   return { update, cancel, startComposition, finishComposition };

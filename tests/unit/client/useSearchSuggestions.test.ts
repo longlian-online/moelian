@@ -37,6 +37,39 @@ afterEach(() => {
   resetSearchRecommendationCache();
 });
 describe('搜索联想', () => {
+  it('等待新关键词的联想时不能选中上一轮结果', async () => {
+    vi.useFakeTimers();
+    const c = setup();
+    c.input.value = '漫画';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(c.state.items.value).toEqual([book]);
+
+    c.input.value = '小说';
+    await nextTick();
+    c.state.move(1);
+    expect(c.state.items.value).toEqual([]);
+    expect(c.state.activeIndex.value).toBe(-1);
+    c.stop();
+  });
+
+  it('取消组词且关键词不变时恢复被中断的联想', async () => {
+    vi.useFakeTimers();
+    const c = setup();
+    c.input.value = '漫画';
+    await nextTick();
+    c.state.composing.value = true;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(c.request).not.toHaveBeenCalled();
+
+    c.state.composing.value = false;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(c.state.items.value).toEqual([book]);
+    c.stop();
+  });
+
   it('推荐缓存过期后，焦点未离开时重新展开也会刷新', async () => {
     vi.useFakeTimers();
     const c = setup();

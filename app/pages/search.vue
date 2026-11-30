@@ -101,24 +101,40 @@ const {
 const totalResults = computed(() => firstPage.value?.total ?? 0);
 const hasMultiplePages = computed(() => totalResults.value > (firstPage.value?.list.length ?? 0));
 
+const showPopularManga = computed(
+  () => !activeKey.value && (activeTab.value === 'all' || activeTab.value === 'manga'),
+);
+const showPopularNovel = computed(
+  () => !activeKey.value && (activeTab.value === 'all' || activeTab.value === 'novel'),
+);
+
 const {
   data: popularMangaResponse,
-  pending: popularMangaPending,
+  status: popularMangaStatus,
   error: popularMangaError,
   refresh: refreshPopularManga,
 } = await useApiFetch<WorkListRes>('/api/web/work/popular', {
   lazy: true,
+  immediate: showPopularManga.value,
   query: { type: ContentType.Manga, limit: 4 },
 });
 
 const {
   data: popularNovelResponse,
-  pending: popularNovelPending,
+  status: popularNovelStatus,
   error: popularNovelError,
   refresh: refreshPopularNovel,
 } = await useApiFetch<WorkListRes>('/api/web/work/popular', {
   lazy: true,
+  immediate: showPopularNovel.value,
   query: { type: ContentType.Novel, limit: 4 },
+});
+
+watch(showPopularManga, (visible) => {
+  if (visible && popularMangaStatus.value === 'idle') void refreshPopularManga();
+});
+watch(showPopularNovel, (visible) => {
+  if (visible && popularNovelStatus.value === 'idle') void refreshPopularNovel();
 });
 
 const popularMangaWorks = computed(() => popularMangaResponse.value?.data?.list ?? []);
@@ -248,24 +264,24 @@ useSeoMeta({
           :class="{ 'search-trending-grid--single': activeTab !== 'all' }"
         >
           <WorkRecommendations
-            v-if="activeTab === 'all' || activeTab === 'manga'"
+            v-if="showPopularManga"
             :works="popularMangaWorks"
             content-type="manga"
             title="大家都在看 · 漫画"
             :heading="activeTab === 'all' ? '大家都在看 · 漫画' : '大家都在看'"
             :mobile="isMobile"
-            :pending="popularMangaPending"
+            :pending="popularMangaStatus === 'idle' || popularMangaStatus === 'pending'"
             :error="popularMangaError"
             @retry="refreshPopularManga()"
           />
           <WorkRecommendations
-            v-if="activeTab === 'all' || activeTab === 'novel'"
+            v-if="showPopularNovel"
             :works="popularNovelWorks"
             content-type="novel"
             title="大家都在看 · 小说"
             :heading="activeTab === 'all' ? '大家都在看 · 小说' : '大家都在看'"
             :mobile="isMobile"
-            :pending="popularNovelPending"
+            :pending="popularNovelStatus === 'idle' || popularNovelStatus === 'pending'"
             :error="popularNovelError"
             @retry="refreshPopularNovel()"
           />

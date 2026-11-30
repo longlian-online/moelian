@@ -146,6 +146,7 @@ export const useSearchSuggestions = (
     suppressNextOpen = false;
 
     if (!focused.value || composing.value || key.length > 100) {
+      if (pending.value) lastQueriedKey = undefined;
       cancel();
       pending.value = false;
       failed.value = false;
@@ -195,9 +196,7 @@ export const useSearchSuggestions = (
     }
 
     cancel();
-    if (lastMode !== 'search') {
-      items.value = [];
-    }
+    items.value = [];
     activeIndex.value = -1;
     failed.value = false;
     pending.value = true;

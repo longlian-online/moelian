@@ -76,8 +76,7 @@ const handleInputUpdate = (value: string | null | undefined) => {
   liveSearch.update(value);
 };
 const handleCompositionEnd = () => {
-  if (!isListPage.value) return;
-  liveSearch.finishComposition(currentInputKey.value);
+  liveSearch.finishComposition(currentInputKey.value, isListPage.value);
 };
 watch([() => route.path, () => route.query.key], ([nextPath, nextKey], [prevPath]) => {
   const routeKey = String(nextKey ?? '');

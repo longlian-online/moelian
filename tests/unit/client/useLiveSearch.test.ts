@@ -47,6 +47,20 @@ describe('页面作品列表即时搜索', () => {
     c.stop();
   });
 
+  it('非列表页结束组词时只复位状态，切回列表后可以筛选', async () => {
+    const c = setup();
+    c.startComposition();
+    // 详情页结束组词后，后续列表页输入复用同一个搜索框。
+    c.finishComposition('星', false);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(c.search).not.toHaveBeenCalled();
+
+    c.update('abc');
+    await vi.advanceTimersByTimeAsync(250);
+    expect(c.search).toHaveBeenCalledExactlyOnceWith('abc');
+    c.stop();
+  });
+
   it('确认中文后的普通输入事件不造成重复筛选', async () => {
     const c = setup();
     c.startComposition();
