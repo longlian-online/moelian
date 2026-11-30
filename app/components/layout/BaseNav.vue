@@ -105,6 +105,14 @@ const handleClearSearch = () => {
     void navigateToSearch(undefined, true);
   }
 };
+const openMobileSearchPage = () => {
+  liveSearch.cancel();
+  const keyword = currentInputKey.value.trim();
+  void router.push({
+    path: '/search',
+    query: keyword ? { key: keyword } : {},
+  });
+};
 const handleSearchSelect = () => {
   liveSearch.cancel();
   searchFocused.value = false;
@@ -143,6 +151,7 @@ const handleSearchSelect = () => {
           >
         </nav>
         <form
+          v-if="!compact"
           class="journal-search"
           role="search"
           aria-label="站内搜索"
@@ -162,6 +171,18 @@ const handleSearchSelect = () => {
             @select="handleSearchSelect"
           />
         </form>
+        <button
+          v-else-if="route.path !== '/search'"
+          type="button"
+          class="journal-mobile-search-entry"
+          aria-label="前往搜索页"
+          @click="openMobileSearchPage"
+        >
+          <span class="journal-mobile-search-placeholder">
+            {{ currentInputKey.trim() || '搜索漫画、小说' }}
+          </span>
+          <v-icon icon="mdi-magnify" size="18" aria-hidden="true" />
+        </button>
       </div>
     </div>
   </v-app-bar>
@@ -259,15 +280,33 @@ const handleSearchSelect = () => {
   width: 36px;
   height: 36px;
 }
-.journal-header--compact .journal-search {
+.journal-mobile-search-entry {
   flex: 1 1 0;
   max-width: 176px;
+  min-width: 0;
+  height: 36px;
   margin-left: auto;
-}
-.journal-header--compact .journal-search-field :deep(.v-field) {
+  padding: 0 10px 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: #f7f0e5;
+  border: 1px solid rgb(139 117 97 / 22%);
+  border-radius: 9px;
+  color: #8b7561;
   font-size: 12px;
-  --v-field-padding-start: 10px;
-  --v-field-padding-end: 4px;
+  cursor: pointer;
+}
+.journal-mobile-search-entry:focus-visible {
+  outline: 2px solid #b78079;
+  outline-offset: 2px;
+}
+.journal-mobile-search-placeholder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 @media (max-width: 360px) {
   .journal-header--compact :deep(.brand-moelian) {

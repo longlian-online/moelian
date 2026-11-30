@@ -88,7 +88,12 @@ describe('搜索联想', () => {
   });
   it('未聚焦时不主动请求推荐，共享缓存可跨组件复用', async () => {
     vi.useFakeTimers();
-    const sharedCache = { items: undefined, expireAt: 0, inflight: undefined };
+    const sharedCache = {
+      items: undefined,
+      expireAt: 0,
+      inflight: undefined,
+      controller: undefined,
+    };
     const recommend = vi
       .fn<RecommendationRequest>()
       .mockResolvedValue([{ ...book, id: 7, type: 'Novel' }]);
@@ -118,6 +123,28 @@ describe('搜索联想', () => {
     expect(recommend).toHaveBeenCalledTimes(1);
     expect(s2.items.value[0]?.id).toBe(7);
     scope2.stop();
+  });
+  it('focus 后紧跟 click 触发 reopen 不会中止正在加载的推荐请求', async () => {
+    vi.useFakeTimers();
+    const deferred = Promise.withResolvers<Array<SearchSuggestion>>();
+    const recommend = vi.fn<RecommendationRequest>().mockImplementation((signal) => {
+      signal.addEventListener('abort', () => deferred.reject(new Error('aborted')));
+      return deferred.promise;
+    });
+    const scope = effectScope();
+    const input = ref('');
+    const state = scope.run(() => useSearchSuggestions(input, vi.fn<SearchRequest>(), recommend));
+    if (!state) throw new Error('expected search suggestions state');
+    state.focused.value = true;
+    await nextTick();
+    state.reopen();
+    await nextTick();
+    deferred.resolve([{ ...book, id: 9 }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(recommend).toHaveBeenCalledTimes(1);
+    expect(state.failed.value).toBe(false);
+    expect(state.items.value).toEqual([{ ...book, id: 9 }]);
+    scope.stop();
   });
   it('空框聚焦显示推荐，重新点击可展开，键盘可选择推荐', async () => {
     vi.useFakeTimers();

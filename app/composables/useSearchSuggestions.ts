@@ -9,12 +9,14 @@ interface RecommendationCache {
   items: Array<SearchSuggestion> | undefined;
   expireAt: number;
   inflight: Promise<Array<SearchSuggestion>> | undefined;
+  controller: AbortController | undefined;
 }
 
 const createRecommendationCache = (): RecommendationCache => ({
   items: undefined,
   expireAt: 0,
   inflight: undefined,
+  controller: undefined,
 });
 
 // 仅客户端复用推荐缓存，避免移动端搜索框重建或切页重复请求，也不跨 SSR 请求共享状态。
@@ -80,19 +82,24 @@ export const useSearchSuggestions = (
     revision++;
   };
 
-  const loadRecommendations = (signal: AbortSignal) => {
+  const loadRecommendations = () => {
     if (cache.items && Date.now() < cache.expireAt) {
       return Promise.resolve(cache.items);
     }
-    cache.inflight ??= recommend(signal)
-      .then((result) => {
-        cache.items = result;
-        cache.expireAt = Date.now() + 300_000;
-        return result;
-      })
-      .finally(() => {
-        cache.inflight = undefined;
-      });
+    if (!cache.inflight) {
+      const requestController = new AbortController();
+      cache.controller = requestController;
+      cache.inflight = recommend(requestController.signal)
+        .then((result) => {
+          cache.items = result;
+          cache.expireAt = Date.now() + 300_000;
+          return result;
+        })
+        .finally(() => {
+          cache.inflight = undefined;
+          cache.controller = undefined;
+        });
+    }
     return cache.inflight;
   };
 
@@ -101,7 +108,7 @@ export const useSearchSuggestions = (
     suppressNextOpen = false;
     focused.value = true;
     dismissed.value = false;
-    if (isRecommendation.value && Date.now() >= cache.expireAt) {
+    if (isRecommendation.value && !cache.inflight && Date.now() >= cache.expireAt) {
       refreshTrigger.value++;
     }
   };
@@ -153,6 +160,9 @@ export const useSearchSuggestions = (
     dismissed.value = false;
 
     if (!key) {
+      if (lastMode === 'recommend' && pending.value && cache.inflight) {
+        return;
+      }
       cancel();
       activeIndex.value = -1;
       failed.value = false;
@@ -166,11 +176,9 @@ export const useSearchSuggestions = (
       items.value = [];
       pending.value = true;
       const current = revision;
-      controller = new AbortController();
-      const { signal } = controller;
       void (async () => {
         try {
-          const result = await loadRecommendations(signal);
+          const result = await loadRecommendations();
           if (revision === current) items.value = result;
         } catch {
           if (revision === current) failed.value = true;

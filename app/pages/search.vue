@@ -27,10 +27,18 @@ const activeKey = computed(() => {
   return (raw ?? '').trim();
 });
 
+const searchField = useTemplateRef<{ focus: () => void }>('searchField');
 const searchInput = ref(activeKey.value);
 watch(activeKey, (value) => {
   if (searchInput.value.trim() !== value) {
     searchInput.value = value;
+  }
+});
+
+onMounted(async () => {
+  if (isMobile && !activeKey.value) {
+    await nextTick();
+    searchField.value?.focus();
   }
 });
 
@@ -160,6 +168,7 @@ useSeoMeta({
       <section class="search-toolbar" aria-label="站内搜索">
         <form class="search-form" role="search" @submit.prevent="submitSearch">
           <v-text-field
+            ref="searchField"
             v-model="searchInput"
             class="search-input"
             label="搜索书名、作者、汉化组"
