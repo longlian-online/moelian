@@ -88,7 +88,7 @@ defineExpose({ focus: () => field.value?.focus() });
       :retain-focus="false"
       location="bottom start"
       :offset="6"
-      max-height="440"
+      max-height="460"
       :width="menuWidth"
       @update:model-value="
         (value) => {
@@ -139,7 +139,7 @@ defineExpose({ focus: () => field.value?.focus() });
         </div>
       </template>
       <div class="search-suggestions" :style="suggestionBgStyle" @mousedown.prevent>
-        <p v-if="isRecommendation" class="search-message recommendation-heading">为你推荐</p>
+        <p v-if="isRecommendation" class="recommendation-heading">大家都在看</p>
         <p v-if="pending && !items.length" class="search-message" role="status">
           {{ isRecommendation ? '正在加载推荐…' : '正在搜索作品…' }}
         </p>
@@ -157,7 +157,7 @@ defineExpose({ focus: () => field.value?.focus() });
           v-if="items.length"
           :id="listId"
           role="listbox"
-          :aria-label="isRecommendation ? '为你推荐的作品' : '作品联想'"
+          :aria-label="isRecommendation ? '大家都在看的作品' : '作品联想'"
           class="suggestion-list"
         >
           <li
@@ -176,8 +176,8 @@ defineExpose({ focus: () => field.value?.focus() });
             <v-img
               :src="item.coverUrl || publicAssets.imageError"
               :alt="`${item.title}封面`"
-              width="42"
-              height="58"
+              width="40"
+              height="54"
               cover
               class="suggestion-cover"
             >
@@ -238,6 +238,9 @@ defineExpose({ focus: () => field.value?.focus() });
 .search-suggestions {
   position: relative;
   isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  max-height: min(460px, 70vh);
   background: rgb(255 250 241 / 96%);
   backdrop-filter: blur(8px);
   color: #6f5949;
@@ -253,34 +256,43 @@ defineExpose({ focus: () => field.value?.focus() });
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: var(--suggestion-bg) center bottom / 100% auto no-repeat;
-  opacity: 0.1;
+  background: var(--suggestion-bg) center center / 88% auto no-repeat;
+  opacity: 0.08;
 }
 .recommendation-heading {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 9px 14px;
+  font-size: 12px;
+  line-height: 1.4;
   color: #92755f;
   font-weight: 600;
   border-bottom: 1px solid #eee1d1;
 }
 .suggestion-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   list-style: none;
-  padding: 4px;
+  padding: 6px;
   margin: 0;
 }
 .suggestion-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px;
+  padding: 8px 10px;
   border-radius: 10px;
   cursor: pointer;
-  min-height: 78px;
+  min-height: 68px;
 }
 .suggestion-item--active,
 .suggestion-item:hover {
   background: rgb(241 227 210 / 90%);
 }
 .suggestion-cover {
-  flex: 0 0 42px;
+  flex: 0 0 40px;
   border-radius: 4px;
   background: rgba(var(--v-theme-on-surface), 0.05);
 }
