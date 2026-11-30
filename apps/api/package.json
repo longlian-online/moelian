@@ -45,6 +45,7 @@
     "zod": "catalog:utils"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "catalog:test",
     "@nestjs/testing": "catalog:nest",
     "@types/bcrypt": "catalog:types",
     "@types/node": "catalog:types",

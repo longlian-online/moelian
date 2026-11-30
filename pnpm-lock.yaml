@@ -587,6 +587,9 @@ importers:
         specifier: catalog:utils
         version: 4.6.7
     devDependencies:
+      '@electric-sql/pglite':
+        specifier: catalog:test
+        version: 0.5.17
       '@nestjs/testing':
         specifier: catalog:nest
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.2.2))(@nestjs/core@12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.2.2))(reflect-metadata@0.2.2)(rxjs@7.8.2))

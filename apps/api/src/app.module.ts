@@ -11,6 +11,7 @@ import { ObservabilityModule } from './infra/observability/observability.module.
 import { createRequestTelemetryMiddleware } from './infra/observability/telemetry.interceptor.ts';
 import { AppOrpcModule } from './infra/orpc/orpc.module.ts';
 import { SecurityModule } from './infra/security/security.module.ts';
+import { AnalyticsModule } from './modules/analytics/analytics.module.ts';
 import { AuthModule } from './modules/auth/auth.module.ts';
 import { ResourcesModule } from './modules/resources/resources.module.ts';
 import { TagsModule } from './modules/tags/tags.module.ts';
@@ -30,6 +31,7 @@ import { UsersModule } from './modules/users/users.module.ts';
     TagsModule,
     UsersModule,
     AuthModule,
+    AnalyticsModule,
   ],
 })
 export class AppModule {}
