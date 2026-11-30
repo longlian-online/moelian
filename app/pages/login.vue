@@ -3,7 +3,9 @@ defineOptions({
   name: 'AdminLoginPage',
 });
 
-const logo = publicAssets.loginLogo;
+const logo = publicAssets.logo;
+const usernameId = useId();
+const passwordId = useId();
 definePageMeta({
   layout: 'admin',
 });
@@ -46,65 +48,150 @@ useHead({
 </script>
 
 <template>
-  <div class="warpper">
+  <div class="login-page">
     <v-overlay :model-value="enteringAdmin" class="align-center justify-center" persistent>
       <div class="d-flex flex-column align-center ga-3 text-white" role="status">
         <v-progress-circular indeterminate />
         正在进入管理端…
       </div>
     </v-overlay>
-    <v-sheet
-      class="mx-auto mt-8"
-      max-width="448"
-      style="height: 64px; margin: 0 auto; background-color: #a6a897; border-radius: 4px"
-    >
-      <v-img :src="logo" class="mx-auto my-2" width="228" height="64" />
-    </v-sheet>
 
-    <v-card class="mx-auto pa-12 pb-8 mb-4" max-width="448" rounded="lg" elevation="4">
-      <div class="text-subtitle-1 text-medium-emphasis">账号</div>
-
-      <v-text-field
-        v-model="username"
-        density="compact"
-        placeholder="请输入用户名"
-        prepend-inner-icon="mdi-account"
-        variant="outlined"
-      />
-
-      <div class="text-subtitle-1 text-medium-emphasis d-flex align-center justify-space-between">
-        密码
+    <v-card class="login-card mx-auto" max-width="420" rounded="xl" :elevation="0">
+      <div class="login-header">
+        <img :src="logo" class="login-logo" width="156" height="52" alt="moelian" />
       </div>
 
-      <v-text-field
-        v-model="password"
-        :append-inner-icon="visible ? 'mdi-eye-off' : 'mdi-eye'"
-        :type="visible ? 'text' : 'password'"
-        density="compact"
-        placeholder="请输入密码"
-        prepend-inner-icon="mdi-lock-outline"
-        variant="outlined"
-        @click:append-inner="visible = !visible"
-      />
+      <form class="login-form" @submit.prevent="login">
+        <div class="login-field">
+          <label class="login-label" :for="usernameId">账号</label>
+          <v-text-field
+            :id="usernameId"
+            v-model="username"
+            density="comfortable"
+            placeholder="请输入用户名"
+            prepend-inner-icon="mdi-account-outline"
+            variant="outlined"
+            rounded="lg"
+            autocomplete="username"
+            hide-details="auto"
+          />
+        </div>
 
-      <v-card class="mb-12" color="surface-variant" variant="tonal">
-        <v-card-text class="text-medium-emphasis text-caption d-flex justify-center">
-          <div style="color: #a6a897">如果忘记密码，请联系管理员处理！</div>
-        </v-card-text>
-      </v-card>
+        <div class="login-field">
+          <label class="login-label" :for="passwordId">密码</label>
+          <v-text-field
+            :id="passwordId"
+            v-model="password"
+            :append-inner-icon="visible ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
+            :type="visible ? 'text' : 'password'"
+            density="comfortable"
+            placeholder="请输入密码"
+            prepend-inner-icon="mdi-lock-outline"
+            variant="outlined"
+            rounded="lg"
+            autocomplete="current-password"
+            hide-details="auto"
+            @click:append-inner="visible = !visible"
+          />
+        </div>
 
-      <v-btn
-        class="mb-8"
-        color="blue"
-        size="large"
-        variant="tonal"
-        block
-        :disabled="pending || enteringAdmin"
-        @click="login"
-      >
-        <v-progress-circular v-if="pending" indeterminate size="24" class="mr-2" />
-        登录
-      </v-btn>
+        <v-btn
+          type="submit"
+          class="login-submit"
+          size="large"
+          rounded="lg"
+          :elevation="0"
+          block
+          :disabled="pending || enteringAdmin"
+        >
+          <v-progress-circular v-if="pending" indeterminate size="20" width="2" class="mr-2" />
+          登录
+        </v-btn>
+
+        <p class="login-hint">忘记密码请联系管理员重置</p>
+      </form>
     </v-card>
   </div>
 </template>
+
+<style scoped>
+.login-page {
+  min-height: calc(100vh - 220px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 16px;
+}
+.login-card {
+  width: 100%;
+  padding: 36px 32px 28px;
+  background: #fffcf6;
+  border: 1px solid #e7d8c7;
+  box-shadow: 0 10px 28px rgb(106 77 51 / 7%);
+}
+.login-header {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid #efe4d6;
+}
+.login-logo {
+  display: block;
+  width: 156px;
+  height: 52px;
+  object-fit: contain;
+}
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.login-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #655043;
+}
+.login-field :deep(.v-field) {
+  background: #fff;
+  overflow: hidden;
+}
+.login-field :deep(input:-webkit-autofill),
+.login-field :deep(input:-webkit-autofill:hover),
+.login-field :deep(input:-webkit-autofill:focus) {
+  -webkit-box-shadow: 0 0 0 1000px #fff inset;
+  box-shadow: 0 0 0 1000px #fff inset;
+  -webkit-text-fill-color: #3f3128;
+  caret-color: #3f3128;
+}
+.login-field :deep(.v-field__outline) {
+  --v-field-border-opacity: 0.24;
+  color: #b49a83;
+}
+.login-submit {
+  margin-top: 6px;
+  background: #df9462 !important;
+  color: #fff !important;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+.login-submit:hover {
+  background: #d38450 !important;
+}
+.login-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  color: #9b8674;
+}
+@media (max-width: 480px) {
+  .login-card {
+    padding: 28px 20px 24px;
+  }
+}
+</style>
