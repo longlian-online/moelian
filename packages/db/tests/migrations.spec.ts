@@ -17,6 +17,7 @@ const EXPECTED_CORE_TABLES = [
   'Feedback',
   'ReaderClassificationSubmission',
   'ReaderClassificationSubmissionTag',
+  'RefreshSession',
   'Resource',
   'Tag',
   'UploadBatch',
@@ -46,9 +47,9 @@ const EXPECTED_PARTITIONS = [
 ];
 
 describe('packages/db migrations replay', () => {
-  it('按时间顺序完整回放全部 10 个历史迁移，核心表与 AnalyticsEvent 分区/索引就位', async () => {
+  it('按时间顺序完整回放全部 11 个历史迁移，核心表与 AnalyticsEvent 分区/索引就位', async () => {
     const names = await listMigrationNames();
-    expect(names).toHaveLength(10);
+    expect(names).toHaveLength(11);
 
     const db = new PGlite();
     try {

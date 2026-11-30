@@ -11,6 +11,8 @@ import { ObservabilityModule } from './infra/observability/observability.module.
 import { createRequestTelemetryMiddleware } from './infra/observability/telemetry.interceptor.ts';
 import { AppOrpcModule } from './infra/orpc/orpc.module.ts';
 import { SecurityModule } from './infra/security/security.module.ts';
+import { AuthModule } from './modules/auth/auth.module.ts';
+import { UsersModule } from './modules/users/users.module.ts';
 
 @Module({
   imports: [
@@ -22,6 +24,8 @@ import { SecurityModule } from './infra/security/security.module.ts';
     SecurityModule,
     DocsModule,
     HealthModule,
+    UsersModule,
+    AuthModule,
   ],
 })
 export class AppModule {}

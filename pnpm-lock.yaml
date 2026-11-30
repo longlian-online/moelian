@@ -562,6 +562,9 @@ importers:
       '@scalar/nestjs-api-reference':
         specifier: catalog:nest
         version: 1.2.44
+      bcrypt:
+        specifier: catalog:utils
+        version: 6.0.0
       cos-nodejs-sdk-v5:
         specifier: catalog:utils
         version: 3.0.0
@@ -584,6 +587,9 @@ importers:
       '@nestjs/testing':
         specifier: catalog:nest
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.2.2))(@nestjs/core@12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.2.2))(reflect-metadata@0.2.2)(rxjs@7.8.2))
+      '@types/bcrypt':
+        specifier: catalog:types
+        version: 6.0.0
       '@types/node':
         specifier: catalog:types
         version: 26.6.6
