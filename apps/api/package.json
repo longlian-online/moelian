@@ -15,6 +15,7 @@
     "@nestjs/common": "catalog:nest",
     "@nestjs/core": "catalog:nest",
     "@nestjs/platform-node": "catalog:nest",
+    "@nestjs/schedule": "catalog:nest",
     "@nestjs/throttler": "catalog:nest",
     "@opentelemetry/api": "catalog:otel",
     "@opentelemetry/core": "catalog:otel",

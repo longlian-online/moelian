@@ -23,5 +23,6 @@ export default defineConfig({
     include: ['tests/**/*.spec.ts'],
     environment: 'node',
     setupFiles: ['./tests/setup.ts'],
+    fileParallelism: !process.env.API_TEST_DATABASE_URL,
   },
 });

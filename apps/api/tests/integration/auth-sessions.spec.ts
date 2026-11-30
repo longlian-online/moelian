@@ -78,6 +78,11 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
   });
 
   beforeEach(async () => {
+    await db.uploadBatchChapter.deleteMany();
+    await db.uploadBatch.deleteMany();
+    await db.chapter.deleteMany();
+    await db.work.deleteMany();
+    await db.resource.deleteMany();
     await db.refreshSession.deleteMany();
     await db.user.deleteMany();
   });

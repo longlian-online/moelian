@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    fileParallelism: !process.env.API_TEST_DATABASE_URL,
     projects: [
       'apps/main/vitest.config.mts',
       'apps/api/vitest.config.mts',

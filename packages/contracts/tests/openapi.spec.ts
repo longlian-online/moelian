@@ -33,6 +33,10 @@ const EXPECTED_OPERATIONS: ReadonlyArray<readonly [`/${string}`, HttpMethod]> = 
   ['/admin/tags/{id}', 'put'],
   ['/admin/tags/{id}/works', 'patch'],
   ['/admin/tags/{id}', 'delete'],
+  ['/admin/upload-batches', 'post'],
+  ['/admin/upload-batches/{id}', 'get'],
+  ['/admin/upload-batches/{id}/chapters/{clientId}/complete', 'post'],
+  ['/admin/upload-batches/cancel', 'post'],
   ['/admin/users', 'get'],
   ['/admin/users', 'post'],
   ['/admin/users/{id}/status', 'patch'],
@@ -50,7 +54,7 @@ const EXPECTED_OPERATIONS: ReadonlyArray<readonly [`/${string}`, HttpMethod]> = 
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖 40 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖 44 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -87,9 +91,19 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       operationCount += 1;
     }
-    expect(operationCount).toBe(40);
+    expect(operationCount).toBe(44);
 
     // 验证状态码、业务错误响应与 Bearer 鉴权标记
+    expect(paths['/admin/upload-batches']?.post?.responses).toHaveProperty('201');
+    expect(paths['/admin/upload-batches']?.post?.responses).toHaveProperty('409');
+    expect(paths['/admin/upload-batches']?.post?.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths['/admin/upload-batches/{id}']?.get?.responses).toHaveProperty('410');
+    expect(
+      paths['/admin/upload-batches/{id}/chapters/{clientId}/complete']?.post?.responses,
+    ).toHaveProperty('409');
+    expect(
+      paths['/admin/upload-batches/{id}/chapters/{clientId}/complete']?.post?.responses,
+    ).toHaveProperty('410');
     expect(paths['/public/chapters/{id}/content']?.get?.security).toBeUndefined();
     expect(paths['/admin/chapters/{id}']?.put?.responses).toHaveProperty('409');
     expect(paths['/admin/chapters/{id}/status']?.patch?.responses).toHaveProperty('409');

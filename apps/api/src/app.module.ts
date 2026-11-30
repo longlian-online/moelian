@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { NestNodeApplication } from '@nestjs/platform-node';
 
+import { CleanupModule } from './infra/cleanup/cleanup.module.ts';
 import { AppConfigModule, AppConfigService } from './infra/config/app-config.module.ts';
 import { CosModule } from './infra/cos/cos.module.ts';
 import { DbModule } from './infra/db/db.module.ts';
@@ -16,6 +17,7 @@ import { AuthModule } from './modules/auth/auth.module.ts';
 import { ChaptersModule } from './modules/chapters/chapters.module.ts';
 import { ResourcesModule } from './modules/resources/resources.module.ts';
 import { TagsModule } from './modules/tags/tags.module.ts';
+import { UploadsModule } from './modules/uploads/uploads.module.ts';
 import { UsersModule } from './modules/users/users.module.ts';
 import { WorksModule } from './modules/works/works.module.ts';
 
@@ -36,6 +38,8 @@ import { WorksModule } from './modules/works/works.module.ts';
     AnalyticsModule,
     ChaptersModule,
     WorksModule,
+    UploadsModule,
+    CleanupModule,
   ],
 })
 export class AppModule {}

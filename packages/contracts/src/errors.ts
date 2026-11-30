@@ -73,6 +73,12 @@ export const DOMAIN_ERRORS = {
   UPLOAD_BATCH_EXPIRED: {
     message: '上传批次已过期',
   },
+  UPLOAD_STATE_CONFLICT: {
+    message: '上传批次状态冲突，请重试',
+  },
+  UPLOAD_PRODUCT_INVALID: {
+    message: '上传产物校验失败',
+  },
   REQUEST_ID_CONFLICT: {
     message: '同一个请求 ID 不能用于不同的提交内容',
   },
@@ -98,6 +104,8 @@ export const DOMAIN_ERROR_STATUS_MAP = {
   TAG_NOT_FOUND: 404,
   RESOURCE_NOT_READY: 409,
   UPLOAD_BATCH_EXPIRED: 410,
+  UPLOAD_STATE_CONFLICT: 409,
+  UPLOAD_PRODUCT_INVALID: 400,
   REQUEST_ID_CONFLICT: 409,
   CLASSIFICATION_TAG_STALE: 409,
 } as const satisfies Record<DomainErrorCode, number>;
