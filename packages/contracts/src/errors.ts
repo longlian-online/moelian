@@ -52,6 +52,9 @@ export const DOMAIN_ERRORS = {
   WORK_HAS_CHAPTERS: {
     message: '该作品下存在章节，无法删除',
   },
+  CHAPTER_TITLE_CONFLICT: {
+    message: '章节标题重复',
+  },
   CHAPTER_UPLOADING: {
     message: '章节正在上传中',
   },
@@ -88,6 +91,7 @@ export const DOMAIN_ERROR_STATUS_MAP = {
   USERNAME_CONFLICT: 409,
   WORK_TITLE_CONFLICT: 409,
   WORK_HAS_CHAPTERS: 409,
+  CHAPTER_TITLE_CONFLICT: 409,
   CHAPTER_UPLOADING: 409,
   TAG_IN_USE: 409,
   TAG_CONFLICT: 409,

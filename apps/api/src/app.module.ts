@@ -13,9 +13,11 @@ import { AppOrpcModule } from './infra/orpc/orpc.module.ts';
 import { SecurityModule } from './infra/security/security.module.ts';
 import { AnalyticsModule } from './modules/analytics/analytics.module.ts';
 import { AuthModule } from './modules/auth/auth.module.ts';
+import { ChaptersModule } from './modules/chapters/chapters.module.ts';
 import { ResourcesModule } from './modules/resources/resources.module.ts';
 import { TagsModule } from './modules/tags/tags.module.ts';
 import { UsersModule } from './modules/users/users.module.ts';
+import { WorksModule } from './modules/works/works.module.ts';
 
 @Module({
   imports: [
@@ -32,6 +34,8 @@ import { UsersModule } from './modules/users/users.module.ts';
     UsersModule,
     AuthModule,
     AnalyticsModule,
+    ChaptersModule,
+    WorksModule,
   ],
 })
 export class AppModule {}
