@@ -276,7 +276,7 @@ export const countValidWorksByIds = async (ids: Array<Work['id']>) => {
 };
 
 export interface ListForWebInput {
-  type: ContentType;
+  type?: ContentType;
   page: PageRequestSchema;
   key?: string;
   tags?: Array<string>;
@@ -286,7 +286,7 @@ export interface ListForWebInput {
 export const listForWeb = async (params: ListForWebInput) => {
   const tagMatchMode = params.tagMatchMode ?? 'ALL';
   const where: Prisma.WorkWhereInput = {
-    content_type: params.type,
+    ...(params.type ? { content_type: params.type } : {}),
     deleted_at: { equals: null },
     status: Status.Enable,
   };
@@ -294,6 +294,7 @@ export const listForWeb = async (params: ListForWebInput) => {
     where.OR = [
       { title: { contains: params.key, mode: 'insensitive' } },
       { author: { contains: params.key, mode: 'insensitive' } },
+      { group: { contains: params.key, mode: 'insensitive' } },
     ];
   }
   if (params.tags?.length) {
@@ -327,14 +328,15 @@ export const listForWeb = async (params: ListForWebInput) => {
     },
   };
   if (sortType === 'UPDATE') {
-    const filters = [
-      Prisma.sql`w."content_type" = ${params.type}::"ContentType"`,
-      Prisma.sql`w."status" = 'Enable'`,
-      Prisma.sql`w."deleted_at" IS NULL`,
-    ];
+    const filters = [Prisma.sql`w."status" = 'Enable'`, Prisma.sql`w."deleted_at" IS NULL`];
+    if (params.type) {
+      filters.unshift(Prisma.sql`w."content_type" = ${params.type}::"ContentType"`);
+    }
     if (params.key) {
       const pattern = `%${params.key}%`;
-      filters.push(Prisma.sql`(w."title" ILIKE ${pattern} OR w."author" ILIKE ${pattern})`);
+      filters.push(
+        Prisma.sql`(w."title" ILIKE ${pattern} OR w."author" ILIKE ${pattern} OR w."group" ILIKE ${pattern})`,
+      );
     }
     if (params.tags?.length) {
       const tagFilters = params.tags.map(

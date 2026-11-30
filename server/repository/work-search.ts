@@ -6,9 +6,24 @@ const suggestionFields = {
   id: true,
   title: true,
   author: true,
+  group: true,
   content_type: true,
   Cover: true,
 } satisfies Prisma.WorkSelect;
+
+const webWorkCardInclude = {
+  Cover: true,
+  workTags: {
+    where: { tag: { deleted_at: null } },
+    select: { tag: { select: { content: true } } },
+  },
+} satisfies Prisma.WorkInclude;
+
+export interface PopularWorksInput {
+  type?: ContentType;
+  excludeId?: number;
+  limit?: number;
+}
 
 export interface PopularWorkIdsInput {
   type?: ContentType;
@@ -76,6 +91,7 @@ export const suggestForWeb = async (key: string) =>
       OR: [
         { title: { contains: key, mode: 'insensitive' } },
         { author: { contains: key, mode: 'insensitive' } },
+        { group: { contains: key, mode: 'insensitive' } },
       ],
     },
     select: suggestionFields,
@@ -93,6 +109,25 @@ export const searchRecommendationsForWeb = async () => {
       deleted_at: null,
     },
     select: suggestionFields,
+  });
+  const order = new Map(ids.map((id, index) => [id, index]));
+  return list.toSorted((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+};
+
+export const popularWorksForWeb = async (input: PopularWorksInput) => {
+  const ids = await popularWorkIdsForWeb({
+    type: input.type,
+    excludeId: input.excludeId,
+    limit: input.limit ?? 4,
+  });
+  if (!ids.length) return [];
+  const list = await useDB().work.findMany({
+    where: {
+      id: { in: ids },
+      status: Status.Enable,
+      deleted_at: null,
+    },
+    include: webWorkCardInclude,
   });
   const order = new Map(ids.map((id, index) => [id, index]));
   return list.toSorted((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));

@@ -67,7 +67,7 @@ describe('首页作品排序', () => {
     const query = firstRawQuery();
     expect(query.text).toContain('w."deleted_at" IS NULL');
     expect(query.text).toContain('w."status" = \'Enable\'');
-    expect(query.text).toContain('ILIKE');
+    expect(query.text).toContain('w."group" ILIKE');
     expect(query.text).toContain('"WorkTags"');
     expect(query.text).toContain('t."deleted_at" IS NULL');
     expect(query.text).not.toContain("a'bc");
@@ -88,6 +88,25 @@ describe('首页作品排序', () => {
       skip: 24,
       take: 24,
     });
+  });
+
+  test('未指定 type 时跨漫画与小说混合查询，支持按汉化组检索', async () => {
+    await listForWeb({
+      page: { page: 1, limit: 24 },
+      key: '九九组',
+    });
+    const query = firstRawQuery();
+    expect(query.text).not.toContain('w."content_type"');
+    expect(query.text).toContain(
+      '(w."title" ILIKE $1 OR w."author" ILIKE $2 OR w."group" ILIKE $3)',
+    );
+    expect(query.values.slice(0, 3)).toEqual(['%九九组%', '%九九组%', '%九九组%']);
+    expect(db.work.count.mock.calls[0]?.[0]?.where).not.toHaveProperty('content_type');
+    expect(db.work.count.mock.calls[0]?.[0]?.where?.OR).toEqual([
+      { title: { contains: '九九组', mode: 'insensitive' } },
+      { author: { contains: '九九组', mode: 'insensitive' } },
+      { group: { contains: '九九组', mode: 'insensitive' } },
+    ]);
   });
 
   test('没有当前页作品时不查询详情', async () => {
@@ -143,6 +162,7 @@ describe('作品标签匹配', () => {
     expect(options?.where?.OR).toEqual([
       { title: { contains: '测试', mode: 'insensitive' } },
       { author: { contains: '测试', mode: 'insensitive' } },
+      { group: { contains: '测试', mode: 'insensitive' } },
     ]);
   });
 

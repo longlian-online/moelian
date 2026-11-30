@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { searchRecommendationsForWeb, suggestForWeb } from '#server/repository/work-search';
+import {
+  popularWorksForWeb,
+  searchRecommendationsForWeb,
+  suggestForWeb,
+} from '#server/repository/work-search';
 import type { ContentType, Prisma } from '~~/generated/prisma/client';
 
 type SearchRow = Awaited<ReturnType<typeof suggestForWeb>>[number];
@@ -8,6 +12,7 @@ const book = (id: number, contentType: ContentType = 'Novel'): SearchRow => ({
   id,
   title: `作品${id}`,
   author: '作者',
+  group: '汉化组',
   content_type: contentType,
   Cover: null,
 });
@@ -24,7 +29,7 @@ const setup = (ids: Array<number> = []) => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('下拉搜索查询', () => {
-  test('按书名或作者包含匹配并忽略大小写，只返回已发布未删除作品，最多八条', async () => {
+  test('按书名、作者或汉化组包含匹配并忽略大小写，只返回已发布未删除作品，最多八条', async () => {
     const { findMany } = setup();
     findMany.mockResolvedValue([book(1)]);
     expect(await suggestForWeb('ALIce')).toEqual([book(1)]);
@@ -35,9 +40,17 @@ describe('下拉搜索查询', () => {
         OR: [
           { title: { contains: 'ALIce', mode: 'insensitive' } },
           { author: { contains: 'ALIce', mode: 'insensitive' } },
+          { group: { contains: 'ALIce', mode: 'insensitive' } },
         ],
       },
-      select: { id: true, title: true, author: true, content_type: true, Cover: true },
+      select: {
+        id: true,
+        title: true,
+        author: true,
+        group: true,
+        content_type: true,
+        Cover: true,
+      },
       orderBy: { id: 'desc' },
       take: 8,
     });
@@ -83,5 +96,18 @@ describe('热度推荐查询', () => {
     const { findMany } = setup([1, 2]);
     findMany.mockResolvedValue([book(2)]);
     expect(await searchRecommendationsForWeb()).toEqual([book(2)]);
+  });
+
+  test('大家都在看榜单支持按类型筛选、排除当前作品并按热度顺序返回', async () => {
+    const { queryRaw, findMany } = setup([8, 3]);
+    findMany.mockResolvedValue([book(3, 'Manga'), book(8, 'Manga')]);
+    const rows = await popularWorksForWeb({ type: 'Manga', excludeId: 5, limit: 4 });
+    expect(rows.map((row) => row.id)).toEqual([8, 3]);
+    const query = queryRaw.mock.calls[0]?.[0];
+    expect(query?.text).toContain('w."content_type" =');
+    expect(query?.text).toContain('w."id" <>');
+    expect(query?.values).toContain('Manga');
+    expect(query?.values).toContain(5);
+    expect(query?.values.at(-1)).toBe(4);
   });
 });

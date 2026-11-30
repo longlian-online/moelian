@@ -10,6 +10,7 @@ export default defineWrappedResponseHandler(async (event): Promise<WorkSuggestRe
     id: item.id,
     title: item.title,
     author: item.author,
+    group: item.group,
     coverUrl: getResourceURL(item.Cover, baseUrl, ResourceType.Cover),
     type: item.content_type,
   }));

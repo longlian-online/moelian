@@ -14,6 +14,7 @@ const book: SearchSuggestion = {
   id: 1,
   title: '漫画',
   author: '作者',
+  group: '九九组',
   coverUrl: '/cover.jpg',
   type: 'Manga',
 };
