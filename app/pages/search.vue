@@ -413,10 +413,25 @@ useSeoMeta({
 
 @media (max-width: 760px) {
   .search-page {
-    padding-bottom: 40px;
+    padding-bottom: 0;
   }
   .search-container {
-    padding: 14px 12px 0;
+    padding: 0;
+    gap: 0;
+  }
+  .search-paper,
+  .search-page :deep(.recommendation-paper) {
+    margin-top: 0;
+    border-inline: 0;
+    border-top: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .search-paper::before,
+  .search-page :deep(.recommendation-paper::before) {
+    top: 0;
+    left: 16px;
+    height: 24px;
   }
   .search-paper-header {
     padding: 28px 16px 12px;
@@ -426,7 +441,10 @@ useSeoMeta({
   }
   .search-trending-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+    gap: 10px;
+  }
+  .search-trending-grid :deep(.detail-right-panel + .detail-right-panel .recommendation-paper) {
+    border-top: 1px solid #ebe2d6;
   }
 }
 </style>
