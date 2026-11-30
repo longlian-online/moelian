@@ -27,37 +27,12 @@ const activeKey = computed(() => {
   return (raw ?? '').trim();
 });
 
-const searchField = useTemplateRef<{ focus: () => void }>('searchField');
-const searchInput = ref(activeKey.value);
-watch(activeKey, (value) => {
-  if (searchInput.value.trim() !== value) {
-    searchInput.value = value;
-  }
-});
-
-onMounted(async () => {
-  if (isMobile && !activeKey.value) {
-    await nextTick();
-    searchField.value?.focus();
-  }
-});
-
 const buildSearchQuery = (keyword: string, tab: SearchTab) => ({
   ...(keyword ? { key: keyword } : {}),
   ...(tab === 'all' ? {} : { tab }),
 });
 
-const submitSearch = () => {
-  const keyword = searchInput.value.trim();
-  if (keyword) trackSearchSubmit(keyword);
-  void router.push({
-    path: '/search',
-    query: buildSearchQuery(keyword, activeTab.value),
-  });
-};
-
 const clearSearch = () => {
-  searchInput.value = '';
   void router.replace({
     path: '/search',
     query: buildSearchQuery('', activeTab.value),
@@ -66,10 +41,9 @@ const clearSearch = () => {
 
 const selectTab = (tab: SearchTab) => {
   if (tab === activeTab.value) return;
-  const keyword = searchInput.value.trim() || activeKey.value;
   void router.replace({
     path: '/search',
-    query: buildSearchQuery(keyword, tab),
+    query: buildSearchQuery(activeKey.value, tab),
   });
 };
 
@@ -164,52 +138,24 @@ useSeoMeta({
 
 <template>
   <div class="search-page" :class="{ 'search-page--mobile': isMobile }">
+    <div class="search-tabs-bar">
+      <div class="search-tabs" role="tablist" aria-label="搜索范围">
+        <button
+          v-for="tab in tabs"
+          :key="tab.value"
+          type="button"
+          role="tab"
+          class="search-tab"
+          :class="{ 'search-tab--active': activeTab === tab.value }"
+          :aria-selected="activeTab === tab.value"
+          @click="selectTab(tab.value)"
+        >
+          <span>{{ tab.label }}</span>
+        </button>
+      </div>
+    </div>
+
     <div class="search-container">
-      <section class="search-toolbar" aria-label="站内搜索">
-        <form class="search-form" role="search" @submit.prevent="submitSearch">
-          <v-text-field
-            ref="searchField"
-            v-model="searchInput"
-            class="search-input"
-            label="搜索书名、作者、汉化组"
-            variant="outlined"
-            density="comfortable"
-            hide-details
-            single-line
-            clearable
-            maxlength="100"
-            @click:clear="clearSearch"
-          >
-            <template #append-inner>
-              <v-btn
-                type="submit"
-                variant="text"
-                size="small"
-                class="search-submit-btn"
-                @click.stop
-              >
-                搜索
-              </v-btn>
-            </template>
-          </v-text-field>
-        </form>
-
-        <div class="search-tabs" role="tablist" aria-label="搜索范围">
-          <button
-            v-for="tab in tabs"
-            :key="tab.value"
-            type="button"
-            role="tab"
-            class="search-tab"
-            :class="{ 'search-tab--active': activeTab === tab.value }"
-            :aria-selected="activeTab === tab.value"
-            @click="selectTab(tab.value)"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
-      </section>
-
       <section v-if="activeKey" class="search-results-section" aria-label="搜索结果">
         <div class="search-paper">
           <div class="search-paper-header">
@@ -303,81 +249,70 @@ useSeoMeta({
 .search-page {
   min-height: calc(100vh - 64px);
   background: #f9f5ee;
-  padding: 28px 20px 56px;
+  padding-bottom: 56px;
+}
+
+.search-tabs-bar {
+  background: #fffaf1;
+  border-bottom: 1px solid #eee2d4;
+}
+
+.search-tabs {
+  max-width: 960px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.search-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: #8c7665;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.search-tab:hover {
+  color: #5a463d;
+}
+
+.search-tab--active {
+  color: #4f3a2f;
+  font-weight: 600;
+}
+
+.search-tab--active::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 3px;
+  border-radius: 999px;
+  background: #df9462;
+}
+
+.search-tab:focus-visible {
+  outline: 2px solid #b78079;
+  outline-offset: -2px;
 }
 
 .search-container {
   max-width: 960px;
   margin: 0 auto;
+  padding: 20px 20px 0;
   display: flex;
   flex-direction: column;
   gap: 20px;
-}
-
-.search-toolbar {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.search-form {
-  width: 100%;
-}
-
-.search-input :deep(.v-field) {
-  background: #fffdf8;
-  border-radius: 12px;
-  color: #654e40;
-  font-size: 14px;
-}
-
-.search-input :deep(.v-field__outline) {
-  --v-field-border-opacity: 0.24;
-  color: #b49a83;
-}
-
-.search-submit-btn {
-  color: #96745f;
-  font-weight: 600;
-}
-
-.search-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.search-tab {
-  min-height: 36px;
-  padding: 0 18px;
-  border: 1px solid #e5dacb;
-  border-radius: 999px;
-  background: #fffdf8;
-  color: #7c6555;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease,
-    color 150ms ease;
-}
-
-.search-tab:hover {
-  background: #f5ece1;
-  color: #5a463d;
-}
-
-.search-tab--active {
-  border-color: #d6a59a;
-  background: #f5e7e2;
-  color: #996866;
-  font-weight: 600;
-}
-
-.search-tab:focus-visible {
-  outline: 2px solid #b78079;
-  outline-offset: 2px;
 }
 
 .search-paper {
@@ -478,7 +413,10 @@ useSeoMeta({
 
 @media (max-width: 760px) {
   .search-page {
-    padding: 16px 12px 40px;
+    padding-bottom: 40px;
+  }
+  .search-container {
+    padding: 14px 12px 0;
   }
   .search-paper-header {
     padding: 28px 16px 12px;
