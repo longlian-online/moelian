@@ -2,7 +2,7 @@ import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/com
 
 import { Role } from '@moelian/contracts/common';
 
-import { createSecurityHttpException } from './security-error.ts';
+import { AppError } from '../errors/app-error.ts';
 
 export const IS_PUBLIC_KEY = 'moelian:isPublic';
 export const REQUIRE_SUPER_ADMIN_KEY = 'moelian:requireSuperAdmin';
@@ -36,7 +36,7 @@ export const RequiredCurrentUser = createParamDecorator(
     const request = ctx.switchToHttp().getRequest<object>();
     const user = getRequestUser(request);
     if (!user) {
-      throw createSecurityHttpException('UNAUTHORIZED');
+      throw new AppError('UNAUTHORIZED');
     }
     return user;
   },

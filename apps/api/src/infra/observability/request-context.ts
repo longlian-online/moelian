@@ -14,8 +14,7 @@ export interface RequestContextData {
   rpc?: RPCMetadata;
   errorCode?: string;
   systemError?: boolean;
-  exceptionRecorded?: boolean;
-  errorLogged?: boolean;
+  errorObserved?: boolean;
   emptyBodyConsumed?: boolean;
   finalizeSpan?: (aborted: boolean) => void;
 }

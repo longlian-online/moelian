@@ -9,25 +9,27 @@ import {
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
+import { AppError } from '../errors/app-error.ts';
+import { ErrorsModule } from '../errors/errors.module.ts';
 import {
   BOUNDED_JSON_ROUTES,
   BoundedJsonMiddleware,
   DEFAULT_BOUNDED_JSON_ROUTES,
 } from './bounded-json.middleware.ts';
 import { JwtAuthGuard } from './jwt-auth.guard.ts';
-import { createSecurityHttpException } from './security-error.ts';
 import { SuperAdminGuard } from './super-admin.guard.ts';
 
 @Injectable()
 class AppThrottlerGuard extends ThrottlerGuard {
   protected override async throwThrottlingException(_context: ExecutionContext): Promise<void> {
-    throw createSecurityHttpException('TOO_MANY_REQUESTS');
+    throw new AppError('TOO_MANY_REQUESTS');
   }
 }
 
 @Global()
 @Module({
   imports: [
+    ErrorsModule,
     ThrottlerModule.forRoot({
       throttlers: [
         {

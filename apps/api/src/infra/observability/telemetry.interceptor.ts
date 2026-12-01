@@ -1,14 +1,8 @@
-import {
-  CallHandler,
-  ExecutionContext,
-  HttpException,
-  Injectable,
-  NestInterceptor,
-} from '@nestjs/common';
+import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
 import type { NodeRequest, NodeResponse } from '@nestjs/platform-node';
 import { context, SpanStatusCode, trace } from '@opentelemetry/api';
 import { getRPCMetadata, RPCType } from '@opentelemetry/core';
-import { catchError, Observable, throwError } from 'rxjs';
+import type { Observable } from 'rxjs';
 
 import {
   getTelemetryState,
@@ -19,7 +13,6 @@ import { AppLoggerService } from './logger.service.ts';
 import {
   createRequestContext,
   getRequestContext,
-  getRequestLogFields,
   RequestContextData,
   requestContextStorage,
 } from './request-context.ts';
@@ -155,8 +148,6 @@ export const createRequestTelemetryMiddleware = (
 
 @Injectable()
 export class TelemetryInterceptor implements NestInterceptor {
-  constructor(private readonly logger: AppLoggerService) {}
-
   intercept(executionContext: ExecutionContext, next: CallHandler): Observable<unknown> {
     if (executionContext.getType() !== 'http') {
       return next.handle();
@@ -172,32 +163,6 @@ export class TelemetryInterceptor implements NestInterceptor {
       }
     }
 
-    return next.handle().pipe(
-      catchError((error: unknown) => {
-        const current = getRequestContext();
-        const isClientHttpError = error instanceof HttpException && error.getStatus() < 500;
-        if (current) {
-          if (!isClientHttpError) {
-            current.systemError = true;
-            if (current.span && !current.exceptionRecorded) {
-              current.exceptionRecorded = true;
-              current.span.recordException({
-                name: error instanceof Error ? error.name : 'Error',
-                message: '服务端请求处理失败',
-              });
-            }
-          }
-          if (!isClientHttpError && !current.errorLogged) {
-            current.errorLogged = true;
-            this.logger.error('服务端请求处理异常', {
-              event: 'server.error',
-              ...getRequestLogFields(),
-              error,
-            });
-          }
-        }
-        return throwError(() => error);
-      }),
-    );
+    return next.handle();
   }
 }

@@ -14,7 +14,7 @@ import type { PublicTagItem } from '@moelian/contracts/public';
 import type { Tag } from '@moelian/db';
 import { isUniqueConstraintError } from '@moelian/db';
 
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
+import { AppError } from '../../infra/errors/app-error.ts';
 import { ResourcesService } from '../resources/resources.service.ts';
 import { TagsMapper } from './tags.mapper.ts';
 import { TagsRepository } from './tags.repository.ts';
@@ -53,7 +53,7 @@ export class TagsService {
   async create(input: AdminTagSaveBody): Promise<AdminTagCreateOutput> {
     const existing = await this.repository.findActiveByContent(input.content);
     if (existing) {
-      throw new AppDomainError('TAG_CONFLICT');
+      throw new AppError('TAG_CONFLICT');
     }
     try {
       const coverId = input.coverId ?? null;
@@ -68,7 +68,7 @@ export class TagsService {
       return { id: created.id };
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
-        throw new AppDomainError('TAG_CONFLICT', undefined, { cause: error });
+        throw new AppError('TAG_CONFLICT', undefined, { cause: error });
       }
       throw error;
     }
@@ -77,12 +77,12 @@ export class TagsService {
   async update(id: number, input: AdminTagSaveBody): Promise<void> {
     const tag = await this.repository.findActiveById(id);
     if (!tag) {
-      throw new AppDomainError('TAG_NOT_FOUND');
+      throw new AppError('TAG_NOT_FOUND');
     }
     if (input.content !== tag.content) {
       const existing = await this.repository.findActiveByContent(input.content);
       if (existing) {
-        throw new AppDomainError('TAG_CONFLICT');
+        throw new AppError('TAG_CONFLICT');
       }
     }
     try {
@@ -98,7 +98,7 @@ export class TagsService {
       });
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
-        throw new AppDomainError('TAG_CONFLICT', undefined, { cause: error });
+        throw new AppError('TAG_CONFLICT', undefined, { cause: error });
       }
       throw error;
     }
@@ -111,7 +111,7 @@ export class TagsService {
   ): Promise<AdminTagSyncWorksOutput> {
     const tag = await this.repository.findActiveById(tagId);
     if (!tag) {
-      throw new AppDomainError('TAG_NOT_FOUND');
+      throw new AppError('TAG_NOT_FOUND');
     }
 
     const deduplicated = new Map<number, boolean>();
@@ -125,7 +125,7 @@ export class TagsService {
 
     const validCount = await this.repository.countValidWorksByIds(workIds);
     if (validCount !== workIds.length) {
-      throw new AppDomainError('BAD_REQUEST', '存在无效或已删除的作品 ID');
+      throw new AppError('BAD_REQUEST', '存在无效或已删除的作品 ID');
     }
 
     const bindWorkIds: Array<number> = [];
@@ -144,11 +144,11 @@ export class TagsService {
   async delete(id: number): Promise<void> {
     const tag = await this.repository.findActiveById(id);
     if (!tag) {
-      throw new AppDomainError('TAG_NOT_FOUND');
+      throw new AppError('TAG_NOT_FOUND');
     }
     const bindCount = await this.repository.countBoundWorks(id);
     if (bindCount > 0) {
-      throw new AppDomainError('TAG_IN_USE');
+      throw new AppError('TAG_IN_USE');
     }
     const now = new Date();
     await this.repository.runTransaction(async (tx) => {

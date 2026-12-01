@@ -11,7 +11,7 @@ import type { Chapter, ContentType as DbContentType, DbTransactionClient } from 
 import { ContentType, Status } from '@moelian/db';
 
 import { CosService } from '../../infra/cos/cos.service.ts';
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
+import { AppError } from '../../infra/errors/app-error.ts';
 import { AnalyticsQueryService } from '../analytics/analytics-query.service.ts';
 import { ResourceUrlService } from '../resources/resource-url.service.ts';
 import { ResourcesService } from '../resources/resources.service.ts';
@@ -37,7 +37,7 @@ export class ChaptersService {
   async getPublicContent(id: number): Promise<PublicChapterContent> {
     const chapter = await this.repository.findEnabledWithWorkById(id);
     if (!chapter) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
 
     const indexChapters = await this.repository.listVisibleForWorkIndex(chapter.work_id);
@@ -75,14 +75,14 @@ export class ChaptersService {
     await this.repository.runTransaction(async (tx) => {
       const chapter = await this.repository.findActiveById(id, tx);
       if (!chapter) {
-        throw new AppDomainError('NOT_FOUND');
+        throw new AppError('NOT_FOUND');
       }
 
       await this.repository.lockWork(chapter.work_id, tx);
 
       const current = await this.repository.findActiveById(id, tx);
       if (!current) {
-        throw new AppDomainError('NOT_FOUND');
+        throw new AppError('NOT_FOUND');
       }
 
       if (current.title !== input.title) {
@@ -93,7 +93,7 @@ export class ChaptersService {
           tx,
         );
         if (duplicateCount > 0) {
-          throw new AppDomainError('CHAPTER_TITLE_CONFLICT');
+          throw new AppError('CHAPTER_TITLE_CONFLICT');
         }
 
         const reserved = await this.repository.hasPendingUploadReservationByTitle(
@@ -103,7 +103,7 @@ export class ChaptersService {
           tx,
         );
         if (reserved) {
-          throw new AppDomainError('CHAPTER_UPLOADING');
+          throw new AppError('CHAPTER_UPLOADING');
         }
       }
 
@@ -114,10 +114,10 @@ export class ChaptersService {
   async updateStatus(id: number, status: Status): Promise<void> {
     const chapter = await this.repository.findActiveById(id);
     if (!chapter) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     if (status === Status.Enable && !isChapterProductReady(chapter)) {
-      throw new AppDomainError('RESOURCE_NOT_READY');
+      throw new AppError('RESOURCE_NOT_READY');
     }
     await this.repository.updateStatus(id, status);
   }
@@ -125,7 +125,7 @@ export class ChaptersService {
   async delete(id: number): Promise<void> {
     const chapter = await this.repository.findActiveById(id);
     if (!chapter) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     const now = new Date();
     await this.repository.runTransaction(async (tx) => {
@@ -157,7 +157,7 @@ export class ChaptersService {
   async publishAllReady(workId: number): Promise<PublishAllResult> {
     const result = await this.repository.publishAllReady(workId);
     if (!result) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     return result;
   }

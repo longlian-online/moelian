@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Role, Status } from '@moelian/db';
 
 import type { CosService } from '../../../src/infra/cos/cos.service.ts';
-import { AppDomainError } from '../../../src/infra/orpc/domain-error.ts';
+import { AppError } from '../../../src/infra/errors/app-error.ts';
 import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
 import { UsersMapper } from '../../../src/modules/users/users.mapper.ts';
 import type {
@@ -109,7 +109,7 @@ describe('UsersService', () => {
     const adminUser = createUserFixture({ id: 1, username: 'admin', role: Role.SuperAdmin });
     repository.findActiveByIdWithAvatar.mockResolvedValue(adminUser);
 
-    await expect(service.updateStatus(1, Status.Disable)).rejects.toBeInstanceOf(AppDomainError);
+    await expect(service.updateStatus(1, Status.Disable)).rejects.toBeInstanceOf(AppError);
     await expect(service.updateStatus(1, Status.Disable)).rejects.toMatchObject({
       code: 'FORBIDDEN',
       status: 403,

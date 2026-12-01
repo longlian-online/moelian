@@ -1,4 +1,6 @@
-import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Inject, Res } from '@nestjs/common';
+import { HttpAdapterHost } from '@nestjs/core';
+import type { NodeResponse } from '@nestjs/platform-node';
 import { SkipThrottle } from '@nestjs/throttler';
 
 import type { DbClient } from '@moelian/db';
@@ -10,7 +12,10 @@ import { Public } from '../security/auth.decorators.ts';
 @Public()
 @SkipThrottle()
 export class HealthController {
-  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+  constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    private readonly httpAdapterHost: HttpAdapterHost,
+  ) {}
 
   @Get('healthz')
   healthz(): { readonly status: 'ok'; readonly uptime: number } {
@@ -21,15 +26,13 @@ export class HealthController {
   }
 
   @Get('readyz')
-  async readyz(): Promise<{ readonly status: 'ok'; readonly database: 'up' }> {
+  async readyz(@Res() res: NodeResponse): Promise<void> {
+    const { httpAdapter } = this.httpAdapterHost;
     try {
       await this.db.$queryRaw`SELECT 1`;
-      return { status: 'ok', database: 'up' };
+      httpAdapter.reply(res, { status: 'ok', database: 'up' }, 200);
     } catch {
-      throw new ServiceUnavailableException({
-        status: 'error',
-        database: 'down',
-      });
+      httpAdapter.reply(res, { status: 'error', database: 'down' }, 503);
     }
   }
 }

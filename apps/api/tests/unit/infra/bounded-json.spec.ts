@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 
 import { describe, expect, it } from 'vitest';
 
+import { AppError } from '../../../src/infra/errors/app-error.ts';
 import { readBoundedJsonStream } from '../../../src/infra/security/bounded-json.middleware.ts';
 
 const createMockRequest = (options: {
@@ -35,10 +36,10 @@ describe('readBoundedJsonStream', () => {
       chunks: ['hello'],
       headers: { 'content-type': 'text/plain' },
     });
-    await expect(readBoundedJsonStream(wrongType, 64)).rejects.toMatchObject({
-      status: 415,
-      code: 'UNSUPPORTED_MEDIA_TYPE',
-    });
+    await expect(readBoundedJsonStream(wrongType, 64)).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof AppError && err.status === 415 && err.code === 'UNSUPPORTED_MEDIA_TYPE',
+    );
 
     const gzipReq = createMockRequest({
       chunks: ['{"ok":true}'],

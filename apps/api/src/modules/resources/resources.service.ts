@@ -5,8 +5,8 @@ import type { AdminResourceCreateBody, AdminResourceCreateOutput } from '@moelia
 import type { ContentType, DbTransactionClient, Resource, ResourceType, Status } from '@moelian/db';
 
 import { CosService } from '../../infra/cos/cos.service.ts';
+import { AppError } from '../../infra/errors/app-error.ts';
 import { AppLoggerService } from '../../infra/observability/logger.service.ts';
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
 import { ResourcesRepository } from './resources.repository.ts';
 
 const EXPIRED_RESOURCE_THRESHOLD_MS = 30 * 60 * 1000;
@@ -27,7 +27,7 @@ export class ResourcesService {
     const key = buildResourceKey(name, input.type, input.ext);
     const url = this.cos.getPresignedUploadUrl(key);
     if (!url) {
-      throw new AppDomainError('INTERNAL_SERVER_ERROR', '获取预签名上传链接失败');
+      throw new AppError('INTERNAL_SERVER_ERROR', '获取预签名上传链接失败');
     }
 
     const resource = await this.repository.create({
@@ -85,7 +85,7 @@ export class ResourcesService {
   async touchProductCandidate(id: number): Promise<void> {
     const touched = await this.repository.touchProductCandidate(id, new Date());
     if (!touched) {
-      throw new AppDomainError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+      throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
     }
   }
 
@@ -101,12 +101,12 @@ export class ResourcesService {
       !candidate.key.startsWith(expectedPrefix) ||
       candidate.size !== expectedSize
     ) {
-      throw new AppDomainError('UPLOAD_STATE_CONFLICT', '上传产物不属于当前批次');
+      throw new AppError('UPLOAD_STATE_CONFLICT', '上传产物不属于当前批次');
     }
 
     const activated = await this.repository.activateProductCandidate(candidateId, tx);
     if (!activated) {
-      throw new AppDomainError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+      throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
     }
   }
 

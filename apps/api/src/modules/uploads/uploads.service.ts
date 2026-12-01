@@ -14,8 +14,8 @@ import type { ContentType } from '@moelian/db';
 
 import { CosService } from '../../infra/cos/cos.service.ts';
 import type { CosDirectoryObject } from '../../infra/cos/cos.service.ts';
+import { AppError } from '../../infra/errors/app-error.ts';
 import { AppLoggerService } from '../../infra/observability/logger.service.ts';
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
 import { ChaptersService } from '../chapters/chapters.service.ts';
 import { ResourcesService } from '../resources/resources.service.ts';
 import { getReservedChapterPriority } from './upload-priority.helper.ts';
@@ -44,17 +44,17 @@ export class UploadsService {
   private async getOwnedBatch(id: string, ownerId: number): Promise<UploadBatchRecord> {
     const batch = await this.repository.getBatch(id);
     if (!batch) {
-      throw new AppDomainError('NOT_FOUND', '上传批次不存在');
+      throw new AppError('NOT_FOUND', '上传批次不存在');
     }
     if (batch.owner_id !== ownerId) {
-      throw new AppDomainError('FORBIDDEN', '无权访问该上传批次');
+      throw new AppError('FORBIDDEN', '无权访问该上传批次');
     }
     return batch;
   }
 
   private ensurePending(batch: UploadBatchRecord): void {
     if (batch.status !== 'Pending' || batch.expires_at <= new Date()) {
-      throw new AppDomainError('UPLOAD_BATCH_EXPIRED', '上传批次已过期或已完成');
+      throw new AppError('UPLOAD_BATCH_EXPIRED', '上传批次已过期或已完成');
     }
   }
 
@@ -67,7 +67,7 @@ export class UploadsService {
 
       const work = await this.repository.findActiveWorkForUpload(data.workId, data.contentType, tx);
       if (!work) {
-        throw new AppDomainError('NOT_FOUND', '目标作品不存在');
+        throw new AppError('NOT_FOUND', '目标作品不存在');
       }
 
       const existing = await this.repository.findByOwnerAndRequestId(ownerId, data.requestId, tx);
@@ -84,7 +84,7 @@ export class UploadsService {
             })),
           ) === JSON.stringify(data.chapters);
         if (!same) {
-          throw new AppDomainError('REQUEST_ID_CONFLICT', '同一请求标识对应的上传清单不同');
+          throw new AppError('REQUEST_ID_CONFLICT', '同一请求标识对应的上传清单不同');
         }
         return { id: existing.id };
       }
@@ -106,10 +106,10 @@ export class UploadsService {
 
       for (const chapter of data.chapters) {
         if (current.some((item) => item.title === chapter.title && item.id !== chapter.chapterId)) {
-          throw new AppDomainError('CHAPTER_TITLE_CONFLICT');
+          throw new AppError('CHAPTER_TITLE_CONFLICT');
         }
         if (chapter.chapterId !== undefined && !targets.has(chapter.chapterId)) {
-          throw new AppDomainError('NOT_FOUND', '替换的目标章节不存在');
+          throw new AppError('NOT_FOUND', '替换的目标章节不存在');
         }
       }
 
@@ -122,7 +122,7 @@ export class UploadsService {
               data.chapters.some((chapter) => chapter.chapterId === reservation.target_chapter_id)),
         )
       ) {
-        throw new AppDomainError('CHAPTER_UPLOADING', '章节已在另一个上传批次中');
+        throw new AppError('CHAPTER_UPLOADING', '章节已在另一个上传批次中');
       }
 
       const { maxNo, maxPriority } = await this.chaptersService.aggregateMaxNoAndPriorityInTx(
@@ -178,14 +178,14 @@ export class UploadsService {
       ? batch.chapters.filter((chapter) => chapter.client_id === clientId)
       : batch.chapters;
     if (entries.length === 0) {
-      throw new AppDomainError('NOT_FOUND', '上传章节条目不存在');
+      throw new AppError('NOT_FOUND', '上传章节条目不存在');
     }
 
     if (batch.status === 'Pending') {
       this.ensurePending(batch);
       const touched = await this.repository.touchBatch(id, ownerId, new Date(), nextLeaseExpiry());
       if (!touched) {
-        throw new AppDomainError('UPLOAD_BATCH_EXPIRED');
+        throw new AppError('UPLOAD_BATCH_EXPIRED');
       }
     }
 
@@ -213,7 +213,7 @@ export class UploadsService {
     const batch = await this.getOwnedBatch(id, ownerId);
     const entry = batch.chapters.find((chapter) => chapter.client_id === clientId);
     if (!entry) {
-      throw new AppDomainError('NOT_FOUND', '上传章节条目不存在');
+      throw new AppError('NOT_FOUND', '上传章节条目不存在');
     }
     if (entry.chapter_id !== null) {
       return { chapterId: entry.chapter_id };
@@ -222,7 +222,7 @@ export class UploadsService {
     this.ensurePending(batch);
     const touched = await this.repository.touchBatch(id, ownerId, new Date(), nextLeaseExpiry());
     if (!touched) {
-      throw new AppDomainError('UPLOAD_BATCH_EXPIRED');
+      throw new AppError('UPLOAD_BATCH_EXPIRED');
     }
 
     const files = UploadManifestFilesSchema.parse(entry.files);
@@ -265,7 +265,7 @@ export class UploadsService {
     return this.repository.runTransaction(async (tx) => {
       const before = await this.repository.findBatchHeader(id, tx);
       if (!before || before.owner_id !== ownerId) {
-        throw new AppDomainError('FORBIDDEN', '无权操作该上传批次');
+        throw new AppError('FORBIDDEN', '无权操作该上传批次');
       }
 
       await this.repository.lockWork(before.work_id, tx);
@@ -274,13 +274,13 @@ export class UploadsService {
       const batch = await this.repository.getBatch(id, tx);
       const entry = batch?.chapters.find((chapter) => chapter.client_id === clientId);
       if (!batch || !entry) {
-        throw new AppDomainError('NOT_FOUND', '上传章节条目不存在');
+        throw new AppError('NOT_FOUND', '上传章节条目不存在');
       }
       if (entry.chapter_id !== null) {
         return entry.chapter_id;
       }
       if (batch.status !== 'Pending' || batch.expires_at <= new Date()) {
-        throw new AppDomainError('UPLOAD_BATCH_EXPIRED');
+        throw new AppError('UPLOAD_BATCH_EXPIRED');
       }
 
       const work = await this.repository.findActiveWorkForUpload(
@@ -289,7 +289,7 @@ export class UploadsService {
         tx,
       );
       if (!work) {
-        throw new AppDomainError('NOT_FOUND', '目标作品不存在');
+        throw new AppError('NOT_FOUND', '目标作品不存在');
       }
 
       if (entry.target_chapter_id !== null) {
@@ -312,14 +312,14 @@ export class UploadsService {
           target.product_id !== entry.original_product_id ||
           target.content_id !== entry.original_content_id)
       ) {
-        throw new AppDomainError('UPLOAD_STATE_CONFLICT', '章节内容已变更，请重新创建上传批次');
+        throw new AppError('UPLOAD_STATE_CONFLICT', '章节内容已变更，请重新创建上传批次');
       }
 
       if (
         !target &&
         (await this.chaptersService.countActiveByWorkAndTitleInTx(work.id, entry.title, tx)) > 0
       ) {
-        throw new AppDomainError('CHAPTER_TITLE_CONFLICT');
+        throw new AppError('CHAPTER_TITLE_CONFLICT');
       }
 
       const files = UploadManifestFilesSchema.parse(entry.files);
@@ -385,7 +385,7 @@ export class UploadsService {
       await this.repository.lockWork(workId, tx);
       const batch = await this.repository.findByOwnerAndRequestId(ownerId, requestId, tx);
       if (batch && batch.work_id !== workId) {
-        throw new AppDomainError('FORBIDDEN', '无权取消其他作品的上传批次');
+        throw new AppError('FORBIDDEN', '无权取消其他作品的上传批次');
       }
       if (batch?.status === 'Pending') {
         await this.repository.markBatchStatus(batch.id, 'Expired', new Date(), tx);
@@ -439,13 +439,13 @@ export class UploadsService {
       objects.length !== files.length ||
       files.some((file) => sizes.get(`${prefix}${file.name}`) !== file.size)
     ) {
-      throw new AppDomainError('UPLOAD_PRODUCT_INVALID', '文件缺失或大小不符，请重试上传');
+      throw new AppError('UPLOAD_PRODUCT_INVALID', '文件缺失或大小不符，请重试上传');
     }
 
     if (contentType === 'Novel') {
       const indexFile = files.find((file) => file.name === 'index.json');
       if (!indexFile || indexFile.size > NOVEL_INDEX_MAX_BYTES) {
-        throw new AppDomainError('UPLOAD_PRODUCT_INVALID', '小说索引过大或缺失');
+        throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引过大或缺失');
       }
 
       let blocks;
@@ -453,7 +453,7 @@ export class UploadsService {
         const rawText = await this.cos.readTextObject(`${prefix}index.json`);
         blocks = NovelIndexSchema.parse(JSON.parse(rawText));
       } catch {
-        throw new AppDomainError('UPLOAD_PRODUCT_INVALID', '小说索引格式错误');
+        throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引格式错误');
       }
 
       const imageNames = new Set(
@@ -462,7 +462,7 @@ export class UploadsService {
           .map((file) => file.name.replace(FILE_EXT_PATTERN, '')),
       );
       if (blocks.some((block) => block.type === 'img' && !imageNames.has(block.url))) {
-        throw new AppDomainError('UPLOAD_PRODUCT_INVALID', '小说索引引用了不存在的插图');
+        throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引引用了不存在的插图');
       }
     }
   }

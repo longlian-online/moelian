@@ -364,6 +364,11 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
       headers: { authorization: `Bearer ${token}` },
     });
     expect(crashRes.statusCode).toBe(500);
+    expect(crashRes.json()).toEqual({
+      defined: true,
+      code: 'INTERNAL_SERVER_ERROR',
+      message: '系统内部异常',
+    });
 
     const serverErrorCalls = errorSpy.mock.calls.filter(
       ([, meta]) =>

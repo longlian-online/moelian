@@ -6,6 +6,7 @@ import { AppConfigModule, AppConfigService } from './infra/config/app-config.mod
 import { CosModule } from './infra/cos/cos.module.ts';
 import { DbModule } from './infra/db/db.module.ts';
 import { DocsModule } from './infra/docs/docs.module.ts';
+import { ErrorsModule } from './infra/errors/errors.module.ts';
 import { HealthModule } from './infra/health/health.module.ts';
 import { AppLoggerService } from './infra/observability/logger.service.ts';
 import { ObservabilityModule } from './infra/observability/observability.module.ts';
@@ -27,6 +28,7 @@ import { WorksModule } from './modules/works/works.module.ts';
   imports: [
     AppConfigModule.forRoot(),
     ObservabilityModule,
+    ErrorsModule,
     DbModule,
     CosModule,
     AppOrpcModule,

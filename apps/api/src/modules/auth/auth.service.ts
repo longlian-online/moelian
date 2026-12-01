@@ -11,8 +11,8 @@ import type {
 import { Status } from '@moelian/db';
 
 import { AppConfigService } from '../../infra/config/app-config.module.ts';
+import { AppError } from '../../infra/errors/app-error.ts';
 import { AppLoggerService } from '../../infra/observability/logger.service.ts';
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
 import { UsersService } from '../users/users.service.ts';
 import { AuthMapper } from './auth.mapper.ts';
 import { AuthRepository } from './auth.repository.ts';
@@ -44,16 +44,16 @@ export class AuthService {
   async login(input: AuthLoginBody, meta: AuthClientMeta): Promise<AuthIssuedSession> {
     const user = await this.usersService.findActiveByUsernameWithAvatar(input.username);
     if (!user) {
-      throw new AppDomainError('INVALID_CREDENTIALS');
+      throw new AppError('INVALID_CREDENTIALS');
     }
 
     const matched = await bcrypt.compare(input.password, user.password);
     if (!matched) {
-      throw new AppDomainError('INVALID_CREDENTIALS');
+      throw new AppError('INVALID_CREDENTIALS');
     }
 
     if (user.status === Status.Disable) {
-      throw new AppDomainError('USER_DISABLED');
+      throw new AppError('USER_DISABLED');
     }
 
     const { rawToken, tokenHash } = this.tokenService.generateRefreshToken();
@@ -90,13 +90,13 @@ export class AuthService {
     meta: AuthClientMeta,
   ): Promise<AuthIssuedSession> {
     if (!rawRefreshToken) {
-      throw new AppDomainError('UNAUTHORIZED');
+      throw new AppError('UNAUTHORIZED');
     }
 
     const tokenHash = this.tokenService.hashRefreshToken(rawRefreshToken);
     const session = await this.authRepository.findByTokenHash(tokenHash);
     if (!session) {
-      throw new AppDomainError('UNAUTHORIZED');
+      throw new AppError('UNAUTHORIZED');
     }
 
     const now = new Date();
@@ -111,23 +111,23 @@ export class AuthService {
           family_id: session.family_id,
         });
       }
-      throw new AppDomainError('UNAUTHORIZED');
+      throw new AppError('UNAUTHORIZED');
     }
 
     if (session.expires_at <= now) {
       await this.authRepository.revokeById(session.id, now);
-      throw new AppDomainError('UNAUTHORIZED');
+      throw new AppError('UNAUTHORIZED');
     }
 
     const user = await this.usersService.findActiveByIdWithAvatar(session.user_id);
     if (!user) {
       await this.authRepository.revokeFamily(session.family_id, now);
-      throw new AppDomainError('UNAUTHORIZED');
+      throw new AppError('UNAUTHORIZED');
     }
 
     if (user.status === Status.Disable) {
       await this.authRepository.revokeFamily(session.family_id, now);
-      throw new AppDomainError('USER_DISABLED');
+      throw new AppError('USER_DISABLED');
     }
 
     const { rawToken: nextRawToken, tokenHash: nextTokenHash } =
@@ -155,7 +155,7 @@ export class AuthService {
         user_id: session.user_id,
         family_id: session.family_id,
       });
-      throw new AppDomainError('UNAUTHORIZED');
+      throw new AppError('UNAUTHORIZED');
     }
 
     const accessToken = await this.tokenService.signAccessToken({
@@ -184,10 +184,10 @@ export class AuthService {
   async me(userId: number): Promise<AuthUserDto> {
     const user = await this.usersService.findActiveByIdWithAvatar(userId);
     if (!user) {
-      throw new AppDomainError('UNAUTHORIZED');
+      throw new AppError('UNAUTHORIZED');
     }
     if (user.status === Status.Disable) {
-      throw new AppDomainError('USER_DISABLED');
+      throw new AppError('USER_DISABLED');
     }
     return this.mapper.toAuthUser(user);
   }

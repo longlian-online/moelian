@@ -5,7 +5,7 @@ import type {
   PublicWorkAnalyticsEventBody,
 } from '@moelian/contracts/public';
 
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
+import { AppError } from '../../infra/errors/app-error.ts';
 import { AnalyticsRepository } from './analytics.repository.ts';
 import type { AnalyticsEventInsert } from './analytics.repository.ts';
 
@@ -59,14 +59,14 @@ export class AnalyticsIngestService {
     if (event.kind === 'detail') {
       const workId = await this.repository.findEnabledWorkId(event.id);
       if (workId === null) {
-        throw new AppDomainError('NOT_FOUND');
+        throw new AppError('NOT_FOUND');
       }
       return { workId, chapterId: null };
     }
 
     const chapter = await this.repository.findEnabledChapter(event.id);
     if (!chapter) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     return { workId: chapter.work_id, chapterId: chapter.id };
   }

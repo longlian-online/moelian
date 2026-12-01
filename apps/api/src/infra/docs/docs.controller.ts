@@ -1,6 +1,6 @@
 import { ServerResponse } from 'node:http';
 
-import { Controller, Get, NotFoundException, Req, Res } from '@nestjs/common';
+import { Controller, Get, Req, Res } from '@nestjs/common';
 import type { NodeRequest, NodeResponse } from '@nestjs/platform-node';
 import { SkipThrottle } from '@nestjs/throttler';
 import { OpenAPIGenerator } from '@orpc/openapi';
@@ -10,6 +10,7 @@ import { apiReference } from '@scalar/nestjs-api-reference';
 import { contract, ERROR_STATUS_MAP } from '@moelian/contracts';
 
 import { AppConfigService } from '../config/app-config.module.ts';
+import { AppError } from '../errors/app-error.ts';
 import { Public } from '../security/auth.decorators.ts';
 
 type NodeScalarHandler = (req: unknown, res: ServerResponse) => void;
@@ -34,7 +35,7 @@ export class DocsController {
   @Get('openapi.json')
   async getOpenApiSpec(): Promise<unknown> {
     if (!this.config.docs.enabled) {
-      throw new NotFoundException();
+      throw new AppError('NOT_FOUND');
     }
     if (!this.cachedSpec) {
       const generator = new OpenAPIGenerator({
@@ -66,7 +67,7 @@ export class DocsController {
   @Get('docs')
   getDocs(@Req() req: NodeRequest, @Res() res: NodeResponse): void {
     if (!this.config.docs.enabled) {
-      throw new NotFoundException();
+      throw new AppError('NOT_FOUND');
     }
     // Scalar 文档页需要加载官方前端脚本与内联配置，局部放宽文档路由的 CSP。
     res.removeHeader('Content-Security-Policy');

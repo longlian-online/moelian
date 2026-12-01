@@ -17,7 +17,7 @@ import type {
 } from '@moelian/contracts/public';
 import type { Status, Work } from '@moelian/db';
 
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
+import { AppError } from '../../infra/errors/app-error.ts';
 import { AnalyticsQueryService } from '../analytics/analytics-query.service.ts';
 import { ChaptersService } from '../chapters/chapters.service.ts';
 import { ResourcesService } from '../resources/resources.service.ts';
@@ -64,7 +64,7 @@ export class WorksService {
   async getPublicDetail(id: number): Promise<PublicWorkDetail> {
     const work = await this.repository.findPublishedWithCoverAndTags(id);
     if (!work) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
 
     const [latestChapter, chapters] = await Promise.all([
@@ -121,7 +121,7 @@ export class WorksService {
   async getAdminDetail(id: number): Promise<AdminWorkDetail> {
     const work = await this.repository.findActiveWithCoverAndTags(id);
     if (!work) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     const visits = await this.analyticsQueryService.workVisitCounts([id]);
     return this.mapper.toAdminDetail(work, visits.get(id));
@@ -129,7 +129,7 @@ export class WorksService {
 
   async create(input: AdminWorkCreateBody, creatorId: number): Promise<AdminWorkCreateOutput> {
     if ((await this.repository.countByTitle(input.title)) > 0) {
-      throw new AppDomainError('WORK_TITLE_CONFLICT');
+      throw new AppError('WORK_TITLE_CONFLICT');
     }
     const work = await this.repository.create({
       bizNo: uuidv7(),
@@ -151,10 +151,10 @@ export class WorksService {
   async update(id: number, input: AdminWorkUpdateBody): Promise<void> {
     const work = await this.repository.findActiveById(id);
     if (!work) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     if (input.title !== work.title && (await this.repository.countByTitle(input.title, id)) > 0) {
-      throw new AppDomainError('WORK_TITLE_CONFLICT');
+      throw new AppError('WORK_TITLE_CONFLICT');
     }
     await this.repository.updateById(id, {
       title: input.title,
@@ -171,7 +171,7 @@ export class WorksService {
   async updateCover(id: number, coverId: number): Promise<void> {
     const work = await this.repository.findActiveById(id);
     if (!work) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     await this.repository.runTransaction(async (tx) => {
       await this.repository.updateCoverId(id, coverId, tx);
@@ -182,7 +182,7 @@ export class WorksService {
   async updateStatus(id: number, status: Status): Promise<void> {
     const work = await this.repository.findActiveById(id);
     if (!work) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     await this.repository.updateStatus(id, status);
   }
@@ -194,13 +194,13 @@ export class WorksService {
   async updateTags(workId: number, tagIds: ReadonlyArray<number>): Promise<void> {
     const work = await this.repository.findActiveById(workId);
     if (!work) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     const uniqueTagIds = [...new Set(tagIds)];
     if (uniqueTagIds.length > 0) {
       const validCount = await this.tagsService.countValidTagsByIds(uniqueTagIds);
       if (validCount !== uniqueTagIds.length) {
-        throw new AppDomainError('TAG_NOT_FOUND');
+        throw new AppError('TAG_NOT_FOUND');
       }
     }
     await this.repository.replaceWorkTags(workId, uniqueTagIds);
@@ -209,10 +209,10 @@ export class WorksService {
   async delete(id: number): Promise<void> {
     const work = await this.repository.findActiveById(id);
     if (!work) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     if (await this.chaptersService.workHasChapter(id)) {
-      throw new AppDomainError('WORK_HAS_CHAPTERS');
+      throw new AppError('WORK_HAS_CHAPTERS');
     }
     const now = new Date();
     await this.repository.runTransaction(async (tx) => {

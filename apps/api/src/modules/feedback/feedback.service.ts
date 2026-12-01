@@ -4,7 +4,7 @@ import type { AdminFeedbackListOutput, AdminFeedbackListQuery } from '@moelian/c
 import type { PublicFeedbackSubmitBody } from '@moelian/contracts/public';
 import { isPrismaKnownRequestError } from '@moelian/db';
 
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
+import { AppError } from '../../infra/errors/app-error.ts';
 import { FeedbackMapper } from './feedback.mapper.ts';
 import { FeedbackRepository } from './feedback.repository.ts';
 
@@ -24,7 +24,7 @@ export class FeedbackService {
       // 原始异常可能包含写入参数（反馈正文与联系方式），仅保留 Prisma 安全错误码用于排查。
       const code = isPrismaKnownRequestError(error) ? error.code : undefined;
       const detail = code && PRISMA_ERROR_CODE_PATTERN.test(code) ? ` (${code})` : '';
-      throw new AppDomainError('INTERNAL_SERVER_ERROR', `意见反馈保存失败${detail}`);
+      throw new AppError('INTERNAL_SERVER_ERROR', `意见反馈保存失败${detail}`);
     }
   }
 

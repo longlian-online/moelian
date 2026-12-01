@@ -4,8 +4,8 @@ import type { NodeRequest } from '@nestjs/platform-node';
 
 import { Role } from '@moelian/contracts/common';
 
+import { AppError } from '../errors/app-error.ts';
 import { getRequestUser, REQUIRE_SUPER_ADMIN_KEY } from './auth.decorators.ts';
-import { createSecurityHttpException } from './security-error.ts';
 
 @Injectable()
 export class SuperAdminGuard implements CanActivate {
@@ -28,11 +28,11 @@ export class SuperAdminGuard implements CanActivate {
     const user = getRequestUser(req);
 
     if (!user) {
-      throw createSecurityHttpException('UNAUTHORIZED');
+      throw new AppError('UNAUTHORIZED');
     }
 
     if (user.role !== Role.SuperAdmin) {
-      throw createSecurityHttpException('FORBIDDEN');
+      throw new AppError('FORBIDDEN');
     }
 
     return true;

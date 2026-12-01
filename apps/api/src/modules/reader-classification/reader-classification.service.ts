@@ -11,7 +11,7 @@ import type {
   PublicReaderClassificationSubmitOutput,
 } from '@moelian/contracts/public';
 
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
+import { AppError } from '../../infra/errors/app-error.ts';
 import { ChaptersService } from '../chapters/chapters.service.ts';
 import { TagsService } from '../tags/tags.service.ts';
 import { ReaderClassificationMapper } from './reader-classification.mapper.ts';
@@ -39,7 +39,7 @@ const resolveDuplicateRequest = (
   input: PublicReaderClassificationSubmitBody,
 ): PublicReaderClassificationSubmitOutput => {
   if (!matchesExistingSubmission(existing, input)) {
-    throw new AppDomainError('REQUEST_ID_CONFLICT');
+    throw new AppError('REQUEST_ID_CONFLICT');
   }
   return { scene: existing.scene };
 };
@@ -64,7 +64,7 @@ export class ReaderClassificationService {
 
     const work = await this.repository.findPublishedWorkForClassification(input.workId);
     if (!work) {
-      throw new AppDomainError('NOT_FOUND', '作品不存在或未发布');
+      throw new AppError('NOT_FOUND', '作品不存在或未发布');
     }
 
     const readableChapters = await this.chaptersService.listReadableIdsForWork(work.id);
@@ -74,17 +74,17 @@ export class ReaderClassificationService {
       work.serial_status,
     );
     if (!scene) {
-      throw new AppDomainError('BAD_REQUEST', '当前章节不支持提交读者分类');
+      throw new AppError('BAD_REQUEST', '当前章节不支持提交读者分类');
     }
 
     const requiresEnding = sceneRequiresEnding(scene);
     if (requiresEnding && input.endingTagId === null) {
       if (await this.tagsService.hasCompleteActiveEndingTags()) {
-        throw new AppDomainError('BAD_REQUEST', '已完结作品末章必须选择结局');
+        throw new AppError('BAD_REQUEST', '已完结作品末章必须选择结局');
       }
     }
     if (!requiresEnding && input.endingTagId !== null) {
-      throw new AppDomainError('BAD_REQUEST', '当前章节不支持提交结局');
+      throw new AppError('BAD_REQUEST', '当前章节不支持提交结局');
     }
 
     const requestedTagIds = [
@@ -97,14 +97,14 @@ export class ReaderClassificationService {
     for (const genreTagId of input.genreTagIds) {
       const tag = tagMap.get(genreTagId);
       if (!tag || isEndingTagName(tag.content)) {
-        throw new AppDomainError('CLASSIFICATION_TAG_STALE');
+        throw new AppError('CLASSIFICATION_TAG_STALE');
       }
     }
 
     if (input.endingTagId !== null) {
       const endingTag = tagMap.get(input.endingTagId);
       if (!endingTag || !isEndingTagName(endingTag.content)) {
-        throw new AppDomainError('CLASSIFICATION_TAG_STALE');
+        throw new AppError('CLASSIFICATION_TAG_STALE');
       }
     }
 
@@ -123,7 +123,7 @@ export class ReaderClassificationService {
 
     const existingAfterConflict = await this.repository.findSubmissionByRequestId(input.requestId);
     if (!existingAfterConflict) {
-      throw new AppDomainError('REQUEST_ID_CONFLICT');
+      throw new AppError('REQUEST_ID_CONFLICT');
     }
     return resolveDuplicateRequest(existingAfterConflict, input);
   }
@@ -131,7 +131,7 @@ export class ReaderClassificationService {
   async getWorkSummary(workId: number): Promise<AdminWorkReaderClassificationSummaryOutput> {
     const raw = await this.repository.getWorkClassificationSummaryRaw(workId);
     if (!raw) {
-      throw new AppDomainError('NOT_FOUND', '作品不存在');
+      throw new AppError('NOT_FOUND', '作品不存在');
     }
     const endingTagContents = await this.tagsService.findTagContentsByIds(
       raw.endingTagGroups.map((group) => group.endingTagId),

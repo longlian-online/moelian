@@ -5,8 +5,8 @@ import { ContentType, UploadBatchStatus } from '@moelian/db';
 
 import type { AppConfigService } from '../../../src/infra/config/app-config.module.ts';
 import { CosService } from '../../../src/infra/cos/cos.service.ts';
+import { AppError } from '../../../src/infra/errors/app-error.ts';
 import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
-import { AppDomainError } from '../../../src/infra/orpc/domain-error.ts';
 import type { ChaptersService } from '../../../src/modules/chapters/chapters.service.ts';
 import type { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
 import { UploadsMapper } from '../../../src/modules/uploads/uploads.mapper.ts';
@@ -282,7 +282,7 @@ describe('UploadsModule 契约校验与服务行为', () => {
         'ExtractManga/b1/c1-final/',
         [{ name: '000001.webp', size: 123 }],
         async () => {
-          throw new AppDomainError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+          throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
         },
       ),
     ).rejects.toMatchObject({

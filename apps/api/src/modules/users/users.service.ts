@@ -12,7 +12,7 @@ import type {
 import type { DbTransactionClient, Status } from '@moelian/db';
 import { Status as DbStatus, isUniqueConstraintError } from '@moelian/db';
 
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
+import { AppError } from '../../infra/errors/app-error.ts';
 import { UsersMapper } from './users.mapper.ts';
 import type { UserWithAvatar } from './users.repository.ts';
 import { UsersRepository } from './users.repository.ts';
@@ -64,7 +64,7 @@ export class UsersService {
   async createForAdmin(input: AdminUserCreateBody): Promise<AdminUserCreateOutput> {
     const existing = await this.repository.findByUsernameIncludingDeleted(input.username);
     if (existing) {
-      throw new AppDomainError('USERNAME_CONFLICT');
+      throw new AppError('USERNAME_CONFLICT');
     }
 
     const { rawPassword, passwordHash } = await generatePasswordPair();
@@ -84,7 +84,7 @@ export class UsersService {
       };
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
-        throw new AppDomainError('USERNAME_CONFLICT', undefined, { cause: error });
+        throw new AppError('USERNAME_CONFLICT', undefined, { cause: error });
       }
       throw error;
     }
@@ -132,10 +132,10 @@ export class UsersService {
   private async assertMutableUser(id: number): Promise<UserWithAvatar> {
     const user = await this.repository.findActiveByIdWithAvatar(id);
     if (!user) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     if (user.username === PROTECTED_ADMIN_USERNAME) {
-      throw new AppDomainError('FORBIDDEN', '禁止操作内置管理员账号');
+      throw new AppError('FORBIDDEN', '禁止操作内置管理员账号');
     }
     return user;
   }

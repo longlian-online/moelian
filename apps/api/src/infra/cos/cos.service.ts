@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import COS from 'cos-nodejs-sdk-v5';
 
 import { AppConfigService } from '../config/app-config.module.ts';
+import { AppError } from '../errors/app-error.ts';
 import { AppLoggerService } from '../observability/logger.service.ts';
-import { AppDomainError } from '../orpc/domain-error.ts';
 
 // COS SDK 的 .d.ts 将 XML 数组字段标为必选，但空目录或全成功响应在运行时可能省略对应节点。
 const cosContents = (result: {
@@ -224,11 +224,9 @@ export class CosService {
       (result): result is PromiseRejectedResult => result.status === 'rejected',
     );
     if (rejected.length > 0) {
-      const domainError: unknown = rejected.find(
-        (item) => item.reason instanceof AppDomainError,
-      )?.reason;
-      if (domainError instanceof AppDomainError) {
-        throw domainError;
+      const appError: unknown = rejected.find((item) => item.reason instanceof AppError)?.reason;
+      if (appError instanceof AppError) {
+        throw appError;
       }
       throw new Error('正式资源复制失败，请重试确认');
     }

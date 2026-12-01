@@ -2,11 +2,9 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 
 import { Inject, Injectable, NestMiddleware, Optional } from '@nestjs/common';
 
-import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
-
+import { AppError } from '../errors/app-error.ts';
+import { ErrorHandlerService } from '../errors/error-handler.ts';
 import { getRequestContext } from '../observability/request-context.ts';
-import { buildSecurityErrorBody } from './security-error.ts';
-import type { SecurityErrorCode } from './security-error.ts';
 
 export interface BoundedJsonRoute {
   readonly path: string;
@@ -32,24 +30,6 @@ export const DEFAULT_BOUNDED_JSON_ROUTES: ReadonlyArray<BoundedJsonRoute> = [
 ];
 
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-
-type BoundedJsonErrorCode = Extract<
-  SecurityErrorCode,
-  'PAYLOAD_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE' | 'BAD_REQUEST'
->;
-
-class BoundedJsonRejection extends Error {
-  readonly status: number;
-
-  constructor(
-    readonly code: BoundedJsonErrorCode,
-    readonly customMessage?: string,
-  ) {
-    super(customMessage ?? code);
-    this.name = 'BoundedJsonRejection';
-    this.status = ERROR_STATUS_MAP[code] ?? 500;
-  }
-}
 
 const firstHeaderValue = (value: string | ReadonlyArray<string> | undefined): string | undefined =>
   typeof value === 'string' ? value : value?.[0];
@@ -79,18 +59,18 @@ export const readBoundedJsonStream = async (
   const encoding = firstHeaderValue(req.headers['content-encoding'])?.trim().toLowerCase();
 
   if (encoding && encoding !== 'identity') {
-    throw new BoundedJsonRejection('UNSUPPORTED_MEDIA_TYPE');
+    throw new AppError('UNSUPPORTED_MEDIA_TYPE');
   }
   if (!allowEmptyBody && contentType !== 'application/json') {
-    throw new BoundedJsonRejection('UNSUPPORTED_MEDIA_TYPE');
+    throw new AppError('UNSUPPORTED_MEDIA_TYPE');
   }
   if (allowEmptyBody && contentType !== undefined && contentType !== 'application/json') {
-    throw new BoundedJsonRejection('UNSUPPORTED_MEDIA_TYPE');
+    throw new AppError('UNSUPPORTED_MEDIA_TYPE');
   }
 
   const contentLength = firstHeaderValue(req.headers['content-length']);
   if (contentLength !== undefined && Number(contentLength) > maxBytes) {
-    throw new BoundedJsonRejection('PAYLOAD_TOO_LARGE');
+    throw new AppError('PAYLOAD_TOO_LARGE');
   }
 
   const chunks: Array<Uint8Array> = [];
@@ -104,7 +84,7 @@ export const readBoundedJsonStream = async (
     }
     size += chunk.byteLength;
     if (size > maxBytes) {
-      throw new BoundedJsonRejection('PAYLOAD_TOO_LARGE');
+      throw new AppError('PAYLOAD_TOO_LARGE');
     }
     chunks.push(chunk);
   }
@@ -113,29 +93,15 @@ export const readBoundedJsonStream = async (
     return undefined;
   }
   if (contentType !== 'application/json') {
-    throw new BoundedJsonRejection('UNSUPPORTED_MEDIA_TYPE');
+    throw new AppError('UNSUPPORTED_MEDIA_TYPE');
   }
 
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size));
     return JSON.parse(text) as unknown;
   } catch {
-    throw new BoundedJsonRejection('BAD_REQUEST', '请求内容不是有效的 UTF-8 JSON');
+    throw new AppError('BAD_REQUEST', '请求内容不是有效的 UTF-8 JSON');
   }
-};
-
-const sendRejection = (
-  req: IncomingMessage,
-  res: ServerResponse,
-  rejection: BoundedJsonRejection,
-): void => {
-  const body = buildSecurityErrorBody(rejection.code, rejection.customMessage);
-  if ((body.status === 413 || body.status === 415) && req.httpVersionMajor === 1) {
-    res.setHeader('Connection', 'close');
-  }
-  res.statusCode = body.status;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify(body));
 };
 
 export interface BoundedJsonRequest extends IncomingMessage {
@@ -148,6 +114,7 @@ export class BoundedJsonMiddleware implements NestMiddleware {
   private readonly routes: ReadonlyArray<BoundedJsonRoute>;
 
   constructor(
+    private readonly errorHandler: ErrorHandlerService,
     @Optional()
     @Inject(BOUNDED_JSON_ROUTES)
     routes?: ReadonlyArray<BoundedJsonRoute>,
@@ -187,11 +154,7 @@ export class BoundedJsonMiddleware implements NestMiddleware {
       }
       next();
     } catch (error: unknown) {
-      if (error instanceof BoundedJsonRejection) {
-        sendRejection(req, res, error);
-        return;
-      }
-      next(error);
+      this.errorHandler.writeNodeErrorResponse(req, res, error);
     }
   }
 }

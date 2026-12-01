@@ -17,9 +17,11 @@ import { AppConfigModule, AppConfigService } from '../../src/infra/config/app-co
 import { DbModule } from '../../src/infra/db/db.module.ts';
 import { DB_CLIENT } from '../../src/infra/db/db.tokens.ts';
 import { DocsModule } from '../../src/infra/docs/docs.module.ts';
+import { AppError } from '../../src/infra/errors/app-error.ts';
+import { ErrorsModule } from '../../src/infra/errors/errors.module.ts';
 import { HealthModule } from '../../src/infra/health/health.module.ts';
+import { AppLoggerService } from '../../src/infra/observability/logger.service.ts';
 import { ObservabilityModule } from '../../src/infra/observability/observability.module.ts';
-import { AppDomainError } from '../../src/infra/orpc/domain-error.ts';
 import { AppOrpcModule } from '../../src/infra/orpc/orpc.module.ts';
 import {
   CurrentUser,
@@ -64,10 +66,10 @@ class SmokeController {
   ) {
     return implement(authContract.login).handler(({ input }) => {
       if (input.body.username === 'bad_cred') {
-        throw new AppDomainError('INVALID_CREDENTIALS');
+        throw new AppError('INVALID_CREDENTIALS');
       }
       if (input.body.username === 'disabled_user') {
-        throw new AppDomainError('USER_DISABLED');
+        throw new AppError('USER_DISABLED');
       }
       this.httpAdapterHost.httpAdapter.setCookie(res, 'moelian_refresh', 'fresh-token-123', {
         httpOnly: true,
@@ -84,7 +86,7 @@ class SmokeController {
   createWork() {
     return implement(adminContract.works.create).handler(({ input }) => {
       if (input.body.title === 'DUPLICATE') {
-        throw new AppDomainError('WORK_TITLE_CONFLICT');
+        throw new AppError('WORK_TITLE_CONFLICT');
       }
       return { id: 101, bizNo: '0195a000-0000-7000-8000-000000000001' };
     });
@@ -106,6 +108,12 @@ class SmokeController {
   @Get('smoke/throttled')
   throttledRoute() {
     return { ok: true };
+  }
+
+  @Public()
+  @Get('smoke/crash')
+  crashRoute() {
+    throw new TypeError('sensitive internal error detail');
   }
 }
 
@@ -143,6 +151,7 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
           },
         }),
         ObservabilityModule,
+        ErrorsModule,
         DbModule,
         AppOrpcModule,
         SecurityModule,
@@ -237,7 +246,11 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
       payload: JSON.stringify({ username: 'editor', password: 'x'.repeat(200) }),
     });
     expect(tooLargeRes.statusCode).toBe(413);
-    expect(tooLargeRes.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
+    expect(tooLargeRes.json()).toEqual({
+      defined: true,
+      code: 'PAYLOAD_TOO_LARGE',
+      message: '请求内容过大',
+    });
 
     const gzipRes = await instance.inject({
       method: 'POST',
@@ -249,7 +262,11 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
       payload: JSON.stringify({ username: 'editor', password: 'pw' }),
     });
     expect(gzipRes.statusCode).toBe(415);
-    expect(gzipRes.json()).toMatchObject({ code: 'UNSUPPORTED_MEDIA_TYPE' });
+    expect(gzipRes.json()).toEqual({
+      defined: true,
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+      message: '不支持的媒体类型',
+    });
   });
 
   it('验证全局 JWT 守卫、SuperAdmin 守卫与分级限流 429', async () => {
@@ -257,6 +274,11 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
 
     const unauthRes = await instance.inject({ method: 'GET', url: '/smoke/protected' });
     expect(unauthRes.statusCode).toBe(401);
+    expect(unauthRes.json()).toEqual({
+      defined: true,
+      code: 'UNAUTHORIZED',
+      message: '未授权访问',
+    });
 
     const normalToken = await signTestToken({ id: 2, username: 'editor', role: Role.Normal });
     const superToken = await signTestToken({ id: 1, username: 'admin', role: Role.SuperAdmin });
@@ -277,6 +299,11 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
       headers: { authorization: `Bearer ${normalToken}` },
     });
     expect(normalSuper.statusCode).toBe(403);
+    expect(normalSuper.json()).toEqual({
+      defined: true,
+      code: 'FORBIDDEN',
+      message: '无权执行此操作',
+    });
 
     const adminSuper = await instance.inject({
       method: 'GET',
@@ -293,7 +320,37 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
     );
     const throttledRes = await instance.inject({ method: 'GET', url: '/smoke/throttled' });
     expect(throttledRes.statusCode).toBe(429);
-    expect(throttledRes.json()).toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+    expect(throttledRes.json()).toEqual({
+      defined: true,
+      code: 'TOO_MANY_REQUESTS',
+      message: '请求过于频繁，请稍后再试',
+    });
+
+    const missingRes = await instance.inject({ method: 'GET', url: '/smoke/not-exists' });
+    expect(missingRes.statusCode).toBe(404);
+    expect(missingRes.json()).toEqual({
+      defined: true,
+      code: 'NOT_FOUND',
+      message: '资源不存在',
+    });
+
+    const logger = instance.get(AppLoggerService);
+    const errorSpy = vi.spyOn(logger, 'error');
+    const crashRes = await instance.inject({ method: 'GET', url: '/smoke/crash' });
+    expect(crashRes.statusCode).toBe(500);
+    expect(crashRes.json()).toEqual({
+      defined: false,
+      code: 'INTERNAL_SERVER_ERROR',
+      message: '系统内部异常',
+    });
+    const serverErrorCalls = errorSpy.mock.calls.filter(
+      ([, meta]) =>
+        typeof meta === 'object' &&
+        meta !== null &&
+        'event' in meta &&
+        meta.event === 'server.error',
+    );
+    expect(serverErrorCalls).toHaveLength(1);
   });
 
   it('验证 Scalar 文档开关（关返回 404，开返回 OpenAPI 3.1 与 HTML）与健康探针', async () => {

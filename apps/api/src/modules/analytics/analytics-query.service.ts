@@ -10,7 +10,7 @@ import type {
   AnalyticsWorksOutput,
 } from '@moelian/contracts/admin';
 
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
+import { AppError } from '../../infra/errors/app-error.ts';
 import { AnalyticsMapper } from './analytics.mapper.ts';
 import { AnalyticsRepository } from './analytics.repository.ts';
 import type { WorkVisitCount } from './analytics.repository.ts';
@@ -52,7 +52,7 @@ export class AnalyticsQueryService {
       this.repository.queryDailyMetricRows(query, workId),
     ]);
     if (!work) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     return this.mapper.toWorkDetailOutput(query, work, rows);
   }
@@ -63,7 +63,7 @@ export class AnalyticsQueryService {
   ): Promise<AnalyticsWorkChaptersOutput> {
     const work = await this.repository.findWorkForAnalytics(query, workId);
     if (!work) {
-      throw new AppDomainError('NOT_FOUND');
+      throw new AppError('NOT_FOUND');
     }
     const [items, total] = await Promise.all([
       this.repository.queryChapterRankPage(query, workId),

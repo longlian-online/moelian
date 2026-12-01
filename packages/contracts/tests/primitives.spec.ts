@@ -53,12 +53,14 @@ import {
   UsernameSchema,
 } from '../src/common';
 import {
+  APP_ERRORS,
   AUTH_ERRORS,
-  COMMON_ERRORS,
   DOMAIN_ERROR_STATUS_MAP,
   DOMAIN_ERRORS,
   ERROR_STATUS_MAP,
   PUBLIC_ERRORS,
+  resolveErrorStatus,
+  STANDARD_STATUS_TO_ERROR_CODE,
 } from '../src/errors';
 
 describe('enums', () => {
@@ -278,13 +280,16 @@ describe('reader-classification', () => {
 
 describe('errors and contract bases', () => {
   it('所有公共与领域错误均映射到明确 HTTP 状态码且修正历史错别字', () => {
-    for (const code of [...Object.keys(COMMON_ERRORS), ...Object.keys(DOMAIN_ERRORS)]) {
-      expect(ERROR_STATUS_MAP[code]).toBeTypeOf('number');
+    for (const code of Object.keys(APP_ERRORS)) {
+      expect(resolveErrorStatus(code, -1)).not.toBe(-1);
     }
 
     expect(DOMAIN_ERROR_STATUS_MAP.USER_DISABLED).toBe(403);
     expect(DOMAIN_ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
-    expect(DOMAIN_ERRORS.TAG_IN_USE.message).toBe('该标签下仍关联作品，无法删除');
+    expect(ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
+    expect(DOMAIN_ERRORS.TAG_IN_USE).toEqual({ message: '该标签下仍关联作品，无法删除' });
+    expect(STANDARD_STATUS_TO_ERROR_CODE.get(404)).toBe('NOT_FOUND');
+    expect(resolveErrorStatus('UNKNOWN_ERROR_CODE')).toBe(500);
 
     expect(Object.keys(publicBase['~orpc'].errorMap)).toEqual(Object.keys(PUBLIC_ERRORS));
     expect(Object.keys(authBase['~orpc'].errorMap)).toEqual([
