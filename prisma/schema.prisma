@@ -278,6 +278,7 @@ model ReaderClassificationSubmissionTag {
 
 model WorkMetricBucket {
   period_type         WorkMetricPeriod
+  /// HOUR 使用 UTC 整点，DAY 使用北京时间自然日零点。
   period_start        DateTime         @db.Timestamptz(3)
   work_id             Int
   detail_views        BigInt

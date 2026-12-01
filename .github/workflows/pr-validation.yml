@@ -1,3 +1,4 @@
+# cspell:words psql
 name: Pull Request Validation
 
 on:
@@ -73,8 +74,17 @@ jobs:
           DATABASE_URL: postgresql://moelian:moelian@127.0.0.1:${{ job.services.postgres.ports[5432] }}/moelian_feedback_test
         run: pnpm exec prisma migrate deploy
 
+      - name: Create isolated metrics test database
+        run: docker exec -i ${{ job.services.postgres.id }} psql -X -v ON_ERROR_STOP=1 -U moelian -d postgres < docker/postgres/init-test-db.sql
+
+      - name: Migrate metrics test database
+        env:
+          DATABASE_URL: postgresql://moelian:moelian@127.0.0.1:${{ job.services.postgres.ports[5432] }}/moelian_metrics_test
+        run: pnpm exec prisma migrate deploy
+
       - name: Run tests
         env:
+          WORK_METRICS_TEST_DATABASE_URL: postgresql://moelian:moelian@127.0.0.1:${{ job.services.postgres.ports[5432] }}/moelian_metrics_test
           FEEDBACK_TEST_DATABASE_URL: postgresql://moelian:moelian@127.0.0.1:${{ job.services.postgres.ports[5432] }}/moelian_feedback_test
         run: pnpm test
 

@@ -13,3 +13,11 @@ WHERE NOT EXISTS (
   FROM pg_database
   WHERE datname = 'moelian_feedback_test'
 )\gexec
+
+-- 作品汇总集成测试使用独立数据库。
+SELECT 'CREATE DATABASE moelian_metrics_test'
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM pg_database
+  WHERE datname = 'moelian_metrics_test'
+)\gexec

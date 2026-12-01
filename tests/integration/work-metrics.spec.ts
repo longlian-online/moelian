@@ -12,7 +12,11 @@ const localTestDatabase = /^postgresql:\/\/[^@]*@127\.0\.0\.1:\d+\/moelian_metri
 const refresh = (from: Date, to: Date, rebuild: boolean) =>
   refreshWorkMetrics({ start: from, end: to, rebuildDay: rebuild });
 
-describe.skipIf(!url || !localTestDatabase.test(url))('作品汇总 PostgreSQL 集成', () => {
+if (url !== undefined && !localTestDatabase.test(url)) {
+  throw new Error('WORK_METRICS_TEST_DATABASE_URL 必须指向 127.0.0.1 上的 moelian_metrics_test');
+}
+
+describe.skipIf(url === undefined)('作品汇总 PostgreSQL 集成', () => {
   const db = new PrismaClient({
     adapter: new PrismaPg({
       connectionString: url ?? 'postgresql://invalid@127.0.0.1:1/moelian_metrics_test',
@@ -31,6 +35,75 @@ describe.skipIf(!url || !localTestDatabase.test(url))('作品汇总 PostgreSQL �
   const add = (workId: number, type: string, receivedAt: Date) =>
     db.$executeRaw`INSERT INTO "AnalyticsEvent" (event_id, event_type, work_id, received_at)
       VALUES (${crypto.randomUUID()}::uuid, ${type}, ${workId}, ${receivedAt.toISOString()}::timestamptz)`;
+
+  test('清理超过 72 小时的小时桶并保留同日历史汇总', async () => {
+    const oldDay = new Date(today.getTime() - 4 * DAY_MS);
+    const workId = -1;
+    try {
+      await add(workId, 'chapter_view', oldDay);
+      await refresh(oldDay, new Date(oldDay.getTime() + DAY_MS), true);
+      expect(
+        await db.workMetricBucket.findMany({
+          where: { work_id: workId },
+          select: { period_type: true, chapter_views: true },
+        }),
+      ).toEqual([{ period_type: 'DAY', chapter_views: 1n }]);
+    } finally {
+      await db.analyticsEvent.deleteMany({ where: { work_id: workId } });
+      await db.workMetricBucket.deleteMany({ where: { work_id: workId } });
+    }
+  });
+
+  test('23:00 的小时桶和午夜事件分别归入两个自然日', async () => {
+    const workId = -2;
+    const previousDay = new Date(start.getTime() - DAY_MS);
+    const previousLastHour = new Date(start.getTime() - 3_600_000);
+    try {
+      await add(workId, 'chapter_view', new Date(start.getTime() - 1));
+      await add(workId, 'chapter_complete', start);
+      await refresh(previousLastHour, start, false);
+      await refresh(start, new Date(start.getTime() + 3_600_000), false);
+      const rows = await db.$queryRaw<
+        Array<{
+          period_type: string;
+          period_start_epoch: bigint;
+          chapter_views: bigint;
+          chapter_completions: bigint;
+        }>
+      >`SELECT period_type, extract(epoch FROM period_start)::bigint AS period_start_epoch,
+                chapter_views, chapter_completions
+        FROM "WorkMetricBucket" WHERE work_id = ${workId} ORDER BY period_type, period_start`;
+      expect(rows).toEqual([
+        {
+          period_type: 'HOUR',
+          period_start_epoch: BigInt(previousLastHour.getTime() / 1000),
+          chapter_views: 1n,
+          chapter_completions: 0n,
+        },
+        {
+          period_type: 'HOUR',
+          period_start_epoch: BigInt(start.getTime() / 1000),
+          chapter_views: 0n,
+          chapter_completions: 1n,
+        },
+        {
+          period_type: 'DAY',
+          period_start_epoch: BigInt(previousDay.getTime() / 1000),
+          chapter_views: 1n,
+          chapter_completions: 0n,
+        },
+        {
+          period_type: 'DAY',
+          period_start_epoch: BigInt(start.getTime() / 1000),
+          chapter_views: 0n,
+          chapter_completions: 1n,
+        },
+      ]);
+    } finally {
+      await db.analyticsEvent.deleteMany({ where: { work_id: workId } });
+      await db.workMetricBucket.deleteMany({ where: { work_id: workId } });
+    }
+  });
 
   test('小时重跑、昨日覆盖、跨午夜以及读完次数参与排名', async () => {
     const works = await Promise.all(

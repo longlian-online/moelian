@@ -7,6 +7,7 @@ import {
 } from '#server/repository/work-search';
 import type { ContentType, Prisma } from '~~/generated/prisma/client';
 
+// 确认参数用于半开窗口，窗口时间值另行断言。
 const periodWindow =
   /m\."period_start" >= \$\d+::timestamptz\s+AND m\."period_start" < \$\d+::timestamptz/;
 

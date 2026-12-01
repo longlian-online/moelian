@@ -21,9 +21,6 @@ RUN pnpm store prune && \
 # ===== 生产阶段 =====
 FROM node:26.13.1-alpine
 
-# Nitro 定时任务使用进程时区。
-ENV TZ=UTC
-
 WORKDIR /app
 
 # 安装 pnpm
