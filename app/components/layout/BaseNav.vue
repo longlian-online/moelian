@@ -12,7 +12,8 @@ const headerVisible = useScrollReveal(true, {
   animationFrame: true,
 });
 const toggleDrawer = inject<() => void>('toggle-drawer-fn', () => {});
-const mobileSearchInput = useTemplateRef<{ focus: () => void }>('mobileSearchInput');
+const mobileSearchInput =
+  useTemplateRef<Pick<HTMLInputElement, 'focus' | 'blur'>>('mobileSearchInput');
 const currentInputKey = ref(String(route.query.key ?? ''));
 const isMobileSearchPage = computed(() => compact.value && route.path === '/search');
 const links = [
@@ -96,6 +97,7 @@ const handleSearchSubmit = () => {
   liveSearch.cancel();
   const keyword = currentInputKey.value.trim();
   if (keyword) trackSearchSubmit(keyword);
+  mobileSearchInput.value?.blur();
   searchFocused.value = false;
   return navigateToSearch(keyword || undefined);
 };
@@ -123,13 +125,11 @@ const handleMobileSearchBack = () => {
   void router.push('/manga');
 };
 watch(
-  () => [isMobileSearchPage.value, route.query.key] as const,
-  async ([active, key], prev) => {
-    if (!active || (prev?.[0] && key)) return;
-    if (!String(key ?? '').trim()) {
-      await nextTick();
-      mobileSearchInput.value?.focus();
-    }
+  isMobileSearchPage,
+  async (active) => {
+    if (!active || String(route.query.key ?? '').trim()) return;
+    await nextTick();
+    mobileSearchInput.value?.focus();
   },
   { immediate: true },
 );
