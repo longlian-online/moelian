@@ -9,14 +9,12 @@ interface RecommendationCache {
   items: Array<SearchSuggestion> | undefined;
   expireAt: number;
   inflight: Promise<Array<SearchSuggestion>> | undefined;
-  controller: AbortController | undefined;
 }
 
 const createRecommendationCache = (): RecommendationCache => ({
   items: undefined,
   expireAt: 0,
   inflight: undefined,
-  controller: undefined,
 });
 
 // 仅客户端复用推荐缓存，避免移动端搜索框重建或切页重复请求，也不跨 SSR 请求共享状态。
@@ -88,7 +86,6 @@ export const useSearchSuggestions = (
     }
     if (!cache.inflight) {
       const requestController = new AbortController();
-      cache.controller = requestController;
       cache.inflight = recommend(requestController.signal)
         .then((result) => {
           cache.items = result;
@@ -97,7 +94,6 @@ export const useSearchSuggestions = (
         })
         .finally(() => {
           cache.inflight = undefined;
-          cache.controller = undefined;
         });
     }
     return cache.inflight;

@@ -13,9 +13,9 @@
 
 - **三 Tab 切换**：提供「漫画&小说」（默认）、「漫画」、「小说」三个 Tab，通过 URL 参数 `?key=...&tab=all|manga|novel` 同步状态；切换 Tab 时保留当前搜索词。
 - **搜索结果卡片**：复用药笺纸样式卡片（`WorkPaperItem.vue`），展示 3D 封面、标题、作者与汉化组、简介摘要、连载状态与章节数；在「漫画&小说」混合结果中附带作品类型标识。
-- **「大家都在看」榜单**：`/api/web/work/popular` 直接读取进程内存缓存（60 分钟 TTL）的近 24 小时全站作品热度排序（基于 `AnalyticsEvent` 章节打开次数、读完次数、最新公开章节时间和作品 ID 依次降序，不足时按近期更新补足）。作品详情页通过 `excludeId` 排除当前作品；搜索页空关键词时展示漫画与小说各自完整前 4。
+- **「大家都在看」榜单**：`/api/web/work/popular` 直接聚合 `WorkHourlyMetric` 最近 24 小时的章节打开次数与读完次数，再按最新公开章节时间和作品 ID 依次降序，不足时按近期更新补足。作品详情页通过 `excludeId` 排除当前作品；搜索页空关键词时展示漫画与小说各自完整前 4。
 
-历史日汇总 `WorkDailyMetric` 由 Nitro 定时任务 `work_metrics` 每天北京时间 05:05 汇总昨日数据，为后续日/周/月榜提供底座；详见 [作品阅读指标与榜单](./work-metrics.md)。
+`WorkHourlyMetric` 由 Nitro 定时任务 `work_metrics` 每小时 `:05` 汇总上一小时数据；详见 [作品阅读指标与榜单](./work-metrics.md)。
 
 ## 文件职责
 
@@ -30,6 +30,6 @@
 - `server/api/web/work/search-recommendations.get.ts`：下拉热度推荐接口。
 - `server/api/web/work/popular.get.ts`：「大家都在看」近 24 小时热门榜单接口。
 - `server/service/work-search.ts`：搜索与热门榜单服务层。
-- `server/repository/work-search.ts`：联想、近 24 小时热度直查与 60 分钟内存缓存。
+- `server/repository/work-search.ts`：联想与近 24 小时 `WorkHourlyMetric` 聚合排序。
 - `server/repository/work.ts`：公开作品列表查询（支持跨类型与 `title`/`author`/`group` 大小写不敏感检索）。
 - `shared/dto/web/work.ts`：参数校验和返回契约。

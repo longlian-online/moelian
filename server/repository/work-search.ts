@@ -1,22 +1,6 @@
-import { DAY_MS } from '#shared/beijingDate';
+import { DAY_MS, HOUR_MS } from '#shared/beijingDate';
 import type { ContentType } from '~~/generated/prisma/client';
 import { Prisma, Status } from '~~/generated/prisma/client';
-
-// shortcut: 单实例进程内存缓存近 24h 全站热度排序（60 分钟 TTL）, 部署切多副本或作品超万部时改用持久化缓存。
-const POPULAR_CACHE_TTL_MS = 60 * 60 * 1000;
-
-interface RankedPopularWork {
-  id: number;
-  contentType: ContentType;
-}
-
-let popularCache: { items: Array<RankedPopularWork>; expireAt: number } | undefined;
-let popularInFlight: Promise<Array<RankedPopularWork>> | undefined;
-
-export const resetPopularWorksCache = () => {
-  popularCache = undefined;
-  popularInFlight = undefined;
-};
 
 const suggestionFields = {
   id: true,
@@ -48,28 +32,41 @@ interface PopularWorkIdsInput {
   now?: Date;
 }
 
-/** 一次查出所有公开未删除作品的近 24 小时阅读热度排序，供各榜单入口在内存中按类型切片复用。 */
-const queryRankedPopularWorks = async (now: Date) => {
-  const windowStart = new Date(now.getTime() - DAY_MS);
-  return useDB().$queryRaw<Array<RankedPopularWork>>(Prisma.sql`
+/** 聚合最近 24 小时统计表中的章节打开量和读完量降序取公开作品 ID，不足时按最新章节更新补足。 */
+const popularWorkIdsForWeb = async ({
+  type,
+  excludeId,
+  limit,
+  now = new Date(),
+}: PopularWorkIdsInput) => {
+  const currentHourMs = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
+  const currentHourStart = new Date(currentHourMs);
+  const windowStart = new Date(currentHourMs - DAY_MS);
+  const typeFilter = type
+    ? Prisma.sql`AND w."content_type" = ${type}::"ContentType"`
+    : Prisma.empty;
+  const excludeFilter =
+    excludeId !== undefined ? Prisma.sql`AND w."id" <> ${excludeId}` : Prisma.empty;
+  const rows = await useDB().$queryRaw<Array<{ id: number }>>(Prisma.sql`
     WITH candidates AS (
-      SELECT w."id", w."content_type"
+      SELECT w."id"
       FROM "Work" w
       WHERE w."status" = ${Status.Enable}::"Status"
         AND w."deleted_at" IS NULL
+        ${typeFilter}
+        ${excludeFilter}
     )
-    SELECT w."id", w."content_type" AS "contentType"
+    SELECT w."id"
     FROM candidates w
     LEFT JOIN (
-      SELECT e."work_id",
-             COUNT(*) FILTER (WHERE e."event_type" = 'chapter_view') AS chapter_views,
-             COUNT(*) FILTER (WHERE e."event_type" = 'chapter_complete') AS chapter_completions
-      FROM "AnalyticsEvent" e
-      JOIN candidates candidate ON candidate."id" = e."work_id"
-      WHERE e."received_at" >= ${windowStart}
-        AND e."received_at" < ${now}
-        AND e."event_type" IN ('chapter_view', 'chapter_complete')
-      GROUP BY e."work_id"
+      SELECT m."work_id",
+             SUM(m."chapter_views") AS chapter_views,
+             SUM(m."chapter_completions") AS chapter_completions
+      FROM "WorkHourlyMetric" m
+      JOIN candidates candidate ON candidate."id" = m."work_id"
+      WHERE m."stat_hour" >= ${windowStart}
+        AND m."stat_hour" < ${currentHourStart}
+      GROUP BY m."work_id"
     ) stats ON stats."work_id" = w."id"
     LEFT JOIN (
       SELECT DISTINCT ON (c."work_id") c."work_id", c."created_at"
@@ -82,41 +79,9 @@ const queryRankedPopularWorks = async (now: Date) => {
              COALESCE(stats.chapter_completions, 0) DESC,
              latest."created_at" DESC NULLS LAST,
              w."id" DESC
+    LIMIT ${limit}
   `);
-};
-
-const getRankedPopularWorks = (now: Date): Promise<Array<RankedPopularWork>> => {
-  const nowMs = now.getTime();
-  if (popularCache && nowMs < popularCache.expireAt) {
-    return Promise.resolve(popularCache.items);
-  }
-  popularInFlight ??= queryRankedPopularWorks(now)
-    .then((items) => {
-      popularCache = { items, expireAt: nowMs + POPULAR_CACHE_TTL_MS };
-      return items;
-    })
-    .finally(() => {
-      popularInFlight = undefined;
-    });
-  return popularInFlight;
-};
-
-/** 按近 24 小时章节打开量和读完量降序取公开作品 ID，不足时按最新章节更新补足。 */
-const popularWorkIdsForWeb = async ({
-  type,
-  excludeId,
-  limit,
-  now = new Date(),
-}: PopularWorkIdsInput) => {
-  const ranked = await getRankedPopularWorks(now);
-  const ids: Array<number> = [];
-  for (const item of ranked) {
-    if (type && item.contentType !== type) continue;
-    if (excludeId !== undefined && item.id === excludeId) continue;
-    ids.push(item.id);
-    if (ids.length >= limit) break;
-  }
-  return ids;
+  return rows.map((row) => row.id);
 };
 
 export const suggestForWeb = async (key: string) =>

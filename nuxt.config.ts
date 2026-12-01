@@ -106,7 +106,7 @@ export default defineNuxtConfig({
       tasks: true,
     },
     scheduledTasks: {
-      // 每小时第 5 分钟触发，任务内部仅在北京时间 05:05 汇总昨日作品阅读日指标（与容器时区解耦）。
+      // 每小时第 5 分钟统计上一整点小时的作品阅读指标。
       '5 * * * *': ['work_metrics'],
       '0 0 1 * * ?': ['resource_clean'],
       '*/15 * * * *': ['shield:cleanBans'],
