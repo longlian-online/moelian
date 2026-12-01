@@ -8,7 +8,7 @@
     "lint/**/*.mts",
     "oxfmt.config.mts",
     "oxlint.config.mts",
-    "script/**/*.mts",
+    "scripts/**/*.mts",
     "tests/**/*.ts",
     "vitest.config.mts"
   ]

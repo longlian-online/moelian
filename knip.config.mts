@@ -3,10 +3,10 @@ import type { KnipConfig } from 'knip';
 const config: KnipConfig = {
   workspaces: {
     '.': {
+      // 根工作区不再直接托管 Nuxt 应用，显式关闭以避免旧分支残留的根 .nuxt/ 污染全仓自动导入解析
+      nuxt: false,
       entry: [
-        // package.json#prepare 通过 node -e 动态导入（script/lint-staged.mts 已由内置 lefthook 插件自动识别）
-        'script/prepare-hooks.mts',
-        // 跨包边界红线负向回归测试
+        // 跨包边界红线负向回归测试（scripts/prepare.mts 与 scripts/lint-staged.mts 分别由 package.json 与 lefthook 插件自动识别）
         'tests/lint/**/*.spec.ts',
       ],
       ignoreBinaries: [

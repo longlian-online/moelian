@@ -6,11 +6,11 @@
 
 Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说阅读站。服务端使用 Nitro/H3、PostgreSQL、Prisma 7、腾讯云 COS、Winston 和 OpenTelemetry v3。
 
-运行时版本以 `.node-version`（Node `26.13.1`）和 `package.json`（`engines` / `packageManager`，pnpm `12.21.0`）为准，并通过 `pnpm-workspace.yaml` 的 `engineStrict: true` 强制校验；依赖版本集中在 `pnpm-workspace.yaml` 的语义 `catalogs` 中管理。本地开发用 `pnpm install`（自动激活 Lefthook 钩子）和 `pnpm dev`（先生成 Prisma Client 再启动开发服务）；需要本地 PostgreSQL 时可用 `pnpm run db:up` / `db:down` / `db:migrate`（`compose.yaml` 仅限本地开发）。项目采用 Nuxt 4 标准 `app/` 前端目录结构（`~` / `@` 指向 `app/`，`~~` / `@@` 指向仓库根目录）。
+运行时版本以 `.node-version`（Node `26.13.1`）和 `package.json`（`engines` / `packageManager`，pnpm `12.21.0`）为准，并通过 `pnpm-workspace.yaml` 的 `engineStrict: true` 强制校验；依赖版本集中在 `pnpm-workspace.yaml` 的语义 `catalogs` 中管理。本地开发用 `pnpm install`（自动激活 Lefthook 钩子、生成 Prisma Client 并准备 Nuxt 类型）和 `pnpm dev`（先生成 Prisma Client 再启动开发服务）；需要本地 PostgreSQL 时可用 `pnpm run db:up` / `db:down` / `db:migrate`（`compose.yaml` 仅限本地开发）。项目采用 Nuxt 4 标准 `app/` 前端目录结构（`~` / `@` 指向 `app/`，`~~` / `@@` 指向仓库根目录）。
 
 ## 交付前验证
 
-- 改动代码或配置后，运行 `pnpm run check`（依次执行 `fmt:check`、`spell`、`lint`、`typecheck`、`knip`）和相关测试。缺少生成产物时先运行 `pnpm run db:generate` 与 `pnpm exec nuxi prepare`。
+- 改动代码或配置后，运行 `pnpm run check`（依次执行 `fmt:check`、`spell`、`lint`、`typecheck`、`knip`）和相关测试。缺少生成产物时先运行 `pnpm run prepare`（或按需单独运行 `pnpm run db:generate` 与 `pnpm --filter @moelian/main exec nuxt prepare`）。
 - `fmt` / `fmt:check` 由 Oxfmt 接管（2 空格、`printWidth: 100`、LF）；`lint` 运行 `oxlint-vize --type-aware --deny-warnings`（含 Type-Aware、Vize Vue 模板、跨端边界与文件命名规则），禁止盲跑 `oxlint --fix`；`typecheck` 依次执行 TS 6（`vue-tsc -b`，覆盖全部 4 个 Project References）与 TS 7 原生 `tsc -b`（覆盖 `server` / `shared` / `node` 及服务端、共享、集成与冒烟测试）；`knip`（`knip.config.mts`）拦截死文件、死导出与死依赖。
 - 使用 `pnpm exec vitest run <测试文件>` 跑相关测试，按风险补跑全量 `pnpm test`。涉及构建、配置、依赖或服务端运行时，运行 `pnpm build`。
 - 修复缺陷时优先添加能复现问题的回归测试；新增 service、repository 分支、DTO 校验或复杂 composable 时添加对应单元测试。
@@ -47,7 +47,7 @@ Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说�
 - 请求和响应类型优先复用 `shared/dto/`；跨端业务类型放在 `shared/types/`，服务端专属类型放在 `server/types/`。
 - 外部输入包括 body、query、路径参数和回调载荷，均须在边界校验。新增请求 DTO 同时提供 Zod schema 和推导类型，handler 用 `.parse()` 或等价方式校验。
 - API 外部字段遵循现有 DTO 的 camelCase；数据库字段保持 Prisma 模型中的 snake_case。映射应在 API/service 边界清楚完成，不要让数据库模型无意成为公开响应契约。
-- 延续当前命名：Vue 组件使用 `PascalCase`，页面与布局使用 `kebab-case`（动态路由段除外），composable 使用 `useXxx`，工程脚本与工具链配置 TS 文件（如 `*.config.mts`、`lint/*.mts`、`script/*.mts`）统一使用 `.mts` 后缀。EdgeOne 需要读取并注入 Nuxt 配置，`nuxt.config.ts` 保留 `.ts` 后缀。测试使用 `.test.ts` 或 `.spec.ts` 并跟随所在目录惯例。
+- 延续当前命名：Vue 组件使用 `PascalCase`，页面与布局使用 `kebab-case`（动态路由段除外），composable 使用 `useXxx`，工程脚本与工具链配置 TS 文件（如 `*.config.mts`、`lint/*.mts`、`scripts/*.mts`）统一使用 `.mts` 后缀。EdgeOne 需要读取并注入 Nuxt 配置，`nuxt.config.ts` 保留 `.ts` 后缀。测试使用 `.test.ts` 或 `.spec.ts` 并跟随所在目录惯例。
 - 项目通过 Nuxt 4 Project References 全面开启 `strict: true`（含 `noUncheckedIndexedAccess`）。禁止新增 `any` 和无依据的 `as`，显式处理 `null`、`undefined` 和 `unknown`。
 - 服务端不得导入页面、组件、客户端 composable 或其他仅浏览器可用代码；客户端不得导入 `server/` 实现或 `generated/prisma/client`；`shared/` 不得导入客户端模块、`server/` 实现或 `generated/prisma/client`（均由 `lint/boundaries.mts` 强制拦截）。
 - 密钥只放在私有 `runtimeConfig`/环境变量中（会话密钥使用 `NUXT_APP_SECRET`）。只有可公开值才能放在 `runtimeConfig.public`；日志、错误信息和测试快照不得泄露 token、密码、COS 密钥或用户敏感数据。

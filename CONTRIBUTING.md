@@ -5,7 +5,7 @@
 ## 开始开发
 
 1. 安装项目要求的 **Node.js 26.13.1**（见 `.node-version`）和 **pnpm 12.21.0**（见 `package.json#packageManager`）。
-2. 安装依赖：`pnpm install`（安装完成后会通过 `prepare` 自动激活 Lefthook Git 钩子）。
+2. 安装依赖：`pnpm install`（安装完成后会通过根目录 `prepare` 自动激活 Lefthook Git 钩子、生成 Prisma Client 并准备 Nuxt 类型，打开 VS Code 或运行 `pnpm run check` 可直接零报错使用）。
 3. 复制 `.env.example` 为 `.env`，填写本地 PostgreSQL、会话密钥 `NUXT_APP_SECRET`（建议 `openssl rand -base64 32`）和腾讯云 COS 配置。
 4. 如需一键启动本地开发数据库，执行 `pnpm run db:up` 与 `pnpm run db:migrate`。
 5. 启动开发服务器：`pnpm dev`（手机局域网联调可使用 `pnpm dev --host 0.0.0.0`）。
@@ -34,7 +34,7 @@ pnpm build
 - Git commit message 和 Pull Request 标题、描述必须使用中文。
 - 提交格式为 `<type>(<scope>): <中文主题>`，主题不超过 50 个字符；详细规则见根目录 [AGENTS.md](AGENTS.md)。
 - `pnpm install` 会自动通过 [lefthook.yml](lefthook.yml) 激活本地 Git 钩子，无需手动配置：
-  - `pre-commit`：对暂存文件并行执行 `oxfmt --check`、Oxlint/Vize（`script/lint-staged.mts`）与 `cspell` 只读检查，不修改工作区未暂存改动。
+  - `pre-commit`：对暂存文件并行执行 `oxfmt --check`、Oxlint/Vize（`scripts/lint-staged.mts`）与 `cspell` 只读检查，不修改工作区未暂存改动。
   - `commit-msg`：复用 `.githooks/commit-msg` 校验中文 Conventional Commits 格式。
   - 若此前按旧指南手动设置过 `git config core.hooksPath .githooks`，执行 `pnpm install` 会自动平滑迁移至 Lefthook；其他自定义 `core.hooksPath` 会原样保留。
 - 保持改动聚焦，避免夹带无关格式化或重构。

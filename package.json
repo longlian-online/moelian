@@ -20,7 +20,7 @@
     "lint": "oxlint-vize --type-aware --deny-warnings",
     "lint:oxlint": "oxlint --deny-warnings",
     "lint:oxlint:fix": "oxlint --fix --deny-warnings",
-    "prepare": "node --input-type=module -e \"import { existsSync } from 'node:fs'; if (existsSync('.git') && existsSync('script/prepare-hooks.mts')) { const { prepareHooks } = await import('./script/prepare-hooks.mts'); prepareHooks(); }\"",
+    "prepare": "node scripts/prepare.mts",
     "spell": "cspell --dot --no-progress .",
     "static-check": "pnpm --filter @moelian/main run typecheck && pnpm --filter @moelian/api run typecheck",
     "static-check:native": "tsc -b tsconfig.node.json packages/contracts/tsconfig.json packages/db/tsconfig.json apps/main/.nuxt/tsconfig.server.json apps/main/.nuxt/tsconfig.shared.json apps/main/.nuxt/tsconfig.node.json --noEmit",
