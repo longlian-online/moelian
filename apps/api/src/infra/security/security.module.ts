@@ -1,8 +1,6 @@
 import {
   ExecutionContext,
   Global,
-  HttpException,
-  HttpStatus,
   Injectable,
   MiddlewareConsumer,
   Module,
@@ -11,33 +9,19 @@ import {
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
-import { PUBLIC_ERRORS } from '@moelian/contracts/errors';
-
-import { getRequestContext } from '../observability/request-context.ts';
 import {
   BOUNDED_JSON_ROUTES,
   BoundedJsonMiddleware,
   DEFAULT_BOUNDED_JSON_ROUTES,
 } from './bounded-json.middleware.ts';
 import { JwtAuthGuard } from './jwt-auth.guard.ts';
+import { createSecurityHttpException } from './security-error.ts';
 import { SuperAdminGuard } from './super-admin.guard.ts';
 
 @Injectable()
 class AppThrottlerGuard extends ThrottlerGuard {
   protected override async throwThrottlingException(_context: ExecutionContext): Promise<void> {
-    const requestContext = getRequestContext();
-    if (requestContext) {
-      requestContext.errorCode = 'TOO_MANY_REQUESTS';
-    }
-    throw new HttpException(
-      {
-        defined: true,
-        code: 'TOO_MANY_REQUESTS',
-        status: HttpStatus.TOO_MANY_REQUESTS,
-        message: PUBLIC_ERRORS.TOO_MANY_REQUESTS.message,
-      },
-      HttpStatus.TOO_MANY_REQUESTS,
-    );
+    throw createSecurityHttpException('TOO_MANY_REQUESTS');
   }
 }
 

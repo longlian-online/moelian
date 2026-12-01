@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { DbClient, Prisma, Resource, Tag } from '@moelian/db';
+import type { DbClient, DbTransactionClient, Prisma, Resource, Tag } from '@moelian/db';
 import { Status } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
@@ -78,60 +78,44 @@ export class TagsRepository {
     });
   }
 
-  async createWithCover(content: string, coverId: number | null, now: Date): Promise<Tag> {
-    return this.db.$transaction(async (tx) => {
-      const created = await tx.tag.create({
-        data: {
-          content,
-          cover_id: coverId,
-          created_at: now,
-          updated_at: now,
-        },
-      });
-      if (coverId !== null) {
-        await tx.resource.update({
-          where: { id: coverId },
-          data: { status: Status.Enable },
-        });
-      }
-      return created;
+  async runTransaction<T>(fn: (tx: DbTransactionClient) => Promise<T>): Promise<T> {
+    return this.db.$transaction(fn);
+  }
+
+  async create(
+    content: string,
+    coverId: number | null,
+    now: Date,
+    tx?: DbTransactionClient,
+  ): Promise<Tag> {
+    const client = tx ?? this.db;
+    return client.tag.create({
+      data: {
+        content,
+        cover_id: coverId,
+        created_at: now,
+        updated_at: now,
+      },
     });
   }
 
-  async updateWithCover(
+  async update(
     id: number,
     data: {
       readonly content: string;
       readonly nextCoverId?: number | null;
-      readonly previousCoverId?: number | null;
     },
     now: Date,
+    tx?: DbTransactionClient,
   ): Promise<void> {
-    await this.db.$transaction(async (tx) => {
-      await tx.tag.update({
-        where: { id },
-        data: {
-          content: data.content,
-          ...(data.nextCoverId !== undefined ? { cover_id: data.nextCoverId } : {}),
-          updated_at: now,
-        },
-      });
-      if (typeof data.nextCoverId === 'number' && data.nextCoverId !== data.previousCoverId) {
-        await tx.resource.update({
-          where: { id: data.nextCoverId },
-          data: { status: Status.Enable },
-        });
-      }
-      if (
-        typeof data.previousCoverId === 'number' &&
-        data.nextCoverId !== undefined &&
-        data.previousCoverId !== data.nextCoverId
-      ) {
-        await tx.resource.update({
-          where: { id: data.previousCoverId },
-          data: { status: Status.Disable },
-        });
-      }
+    const client = tx ?? this.db;
+    await client.tag.update({
+      where: { id },
+      data: {
+        content: data.content,
+        ...(data.nextCoverId !== undefined ? { cover_id: data.nextCoverId } : {}),
+        updated_at: now,
+      },
     });
   }
 
@@ -144,18 +128,11 @@ export class TagsRepository {
     });
   }
 
-  async softDeleteWithResource(id: number, coverId: number | null, now: Date): Promise<void> {
-    await this.db.$transaction(async (tx) => {
-      await tx.tag.update({
-        where: { id },
-        data: { deleted_at: now },
-      });
-      if (coverId !== null) {
-        await tx.resource.update({
-          where: { id: coverId },
-          data: { status: Status.Disable },
-        });
-      }
+  async softDelete(id: number, now: Date, tx?: DbTransactionClient): Promise<void> {
+    const client = tx ?? this.db;
+    await client.tag.update({
+      where: { id },
+      data: { deleted_at: now },
     });
   }
 
@@ -213,6 +190,29 @@ export class TagsRepository {
         id: { in: [...ids] },
         deleted_at: null,
       },
+    });
+  }
+
+  async findContentsByIds(
+    ids: ReadonlyArray<number>,
+  ): Promise<Array<{ readonly id: number; readonly content: string }>> {
+    if (ids.length === 0) return [];
+    return this.db.tag.findMany({
+      where: { id: { in: [...ids] } },
+      select: { id: true, content: true },
+    });
+  }
+
+  async findActiveEndingTags(): Promise<Array<{ content: string }>> {
+    return this.db.tag.findMany({
+      where: {
+        deleted_at: null,
+        OR: [
+          { content: { equals: 'HE', mode: 'insensitive' } },
+          { content: { equals: 'BE', mode: 'insensitive' } },
+        ],
+      },
+      select: { content: true },
     });
   }
 }

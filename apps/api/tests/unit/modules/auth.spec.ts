@@ -13,8 +13,7 @@ import type { AuthRepository } from '../../../src/modules/auth/auth.repository.t
 import { AuthService } from '../../../src/modules/auth/auth.service.ts';
 import { TokenService } from '../../../src/modules/auth/token.service.ts';
 import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
-import type { UserWithAvatar } from '../../../src/modules/users/users.repository.ts';
-import type { UsersService } from '../../../src/modules/users/users.service.ts';
+import type { UsersService, UserWithAvatar } from '../../../src/modules/users/users.service.ts';
 
 const TEST_ENV_CONFIG = parseEnv({
   NODE_ENV: 'test',
@@ -55,8 +54,9 @@ const createAuthHarness = () => {
   const usersService = {
     findActiveByUsernameWithAvatar: vi.fn<(username: string) => Promise<UserWithAvatar | null>>(),
     findActiveByIdWithAvatar: vi.fn<(id: number) => Promise<UserWithAvatar | null>>(),
-    changePasswordInTransaction:
-      vi.fn<(id: number, pwd: string, tx: DbTransactionClient) => Promise<void>>(),
+    preparePasswordChange: vi.fn<(id: number, pwd: string) => Promise<string>>(),
+    updatePasswordInTx:
+      vi.fn<(id: number, hash: string, tx: DbTransactionClient) => Promise<void>>(),
   };
 
   const authRepository = {
@@ -169,18 +169,20 @@ describe('AuthService', () => {
     );
   });
 
-  it('改密保留当前有效会话并吊销同一用户的其余会话', async () => {
+  it('改密在事务外计算哈希，事务内保存并保留当前有效会话、吊销其余会话', async () => {
     const { service, usersService, authRepository } = createAuthHarness();
     const currentSession = createSessionFixture({ id: 'keep-session-id', user_id: 2 });
     authRepository.findByTokenHash.mockResolvedValue(currentSession);
-    usersService.changePasswordInTransaction.mockResolvedValue();
+    usersService.preparePasswordChange.mockResolvedValue('hashed-new-pass');
+    usersService.updatePasswordInTx.mockResolvedValue();
     authRepository.revokeAllForUser.mockResolvedValue(3);
 
     await service.changePassword(2, 'NewPass123', 'current-cookie-token');
 
-    expect(usersService.changePasswordInTransaction).toHaveBeenCalledWith(
+    expect(usersService.preparePasswordChange).toHaveBeenCalledWith(2, 'NewPass123');
+    expect(usersService.updatePasswordInTx).toHaveBeenCalledWith(
       2,
-      'NewPass123',
+      'hashed-new-pass',
       expect.any(Object),
     );
     expect(authRepository.revokeAllForUser).toHaveBeenCalledWith(

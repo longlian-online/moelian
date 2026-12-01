@@ -4,7 +4,7 @@ import type { AuthUser as AuthUserDto } from '@moelian/contracts/auth';
 import { ResourceType } from '@moelian/contracts/common';
 
 import { ResourceUrlService } from '../resources/resource-url.service.ts';
-import type { UserWithAvatar } from '../users/users.repository.ts';
+import type { UserWithAvatar } from '../users/users.service.ts';
 
 @Injectable()
 export class AuthMapper {

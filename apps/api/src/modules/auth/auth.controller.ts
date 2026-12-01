@@ -9,8 +9,7 @@ import { implement } from '@orpc/server';
 import { authContract } from '@moelian/contracts/auth';
 
 import { AppConfigService } from '../../infra/config/app-config.module.ts';
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
-import { CurrentUser, Public } from '../../infra/security/auth.decorators.ts';
+import { Public, RequiredCurrentUser } from '../../infra/security/auth.decorators.ts';
 import type { AuthUser } from '../../infra/security/auth.decorators.ts';
 import { AuthService } from './auth.service.ts';
 
@@ -101,24 +100,16 @@ export class AuthController {
   }
 
   @Implement(authContract.me)
-  me(@CurrentUser() user: AuthUser | undefined) {
-    return implement(authContract.me).handler(async () => {
-      if (!user) {
-        throw new AppDomainError('UNAUTHORIZED');
-      }
-      return this.authService.me(user.id);
-    });
+  me(@RequiredCurrentUser() user: AuthUser) {
+    return implement(authContract.me).handler(async () => this.authService.me(user.id));
   }
 
   @Implement(authContract.changePassword)
   changePassword(
-    @CurrentUser() user: AuthUser | undefined,
+    @RequiredCurrentUser() user: AuthUser,
     @Cookies('moelian_refresh') refreshCookie: string | undefined,
   ) {
     return implement(authContract.changePassword).handler(async ({ input }) => {
-      if (!user) {
-        throw new AppDomainError('UNAUTHORIZED');
-      }
       await this.authService.changePassword(user.id, input.body.newPassword, refreshCookie);
     });
   }

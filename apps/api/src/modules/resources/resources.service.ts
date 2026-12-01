@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { uuidv7 } from 'uuidv7';
 
 import type { AdminResourceCreateBody, AdminResourceCreateOutput } from '@moelian/contracts/admin';
-import type { Resource, ResourceType, Status } from '@moelian/db';
+import type { ContentType, DbTransactionClient, Resource, ResourceType, Status } from '@moelian/db';
 
 import { CosService } from '../../infra/cos/cos.service.ts';
 import { AppLoggerService } from '../../infra/observability/logger.service.ts';
@@ -46,6 +46,69 @@ export class ResourcesService {
 
   async findById(id: number, status?: Status): Promise<Resource | null> {
     return this.repository.findById(id, status);
+  }
+
+  async enableInTx(id: number, tx: DbTransactionClient): Promise<void> {
+    await this.repository.enableById(id, tx);
+  }
+
+  async disableInTx(
+    ids: ReadonlyArray<number | null | undefined>,
+    tx: DbTransactionClient,
+    touchUpdatedAt?: Date,
+  ): Promise<void> {
+    const validIds = ids.filter((value): value is number => typeof value === 'number');
+    await this.repository.disableByIds(validIds, tx, touchUpdatedAt);
+  }
+
+  /** 在同一事务中切换单资源绑定（如封面）：启用新资源并禁用旧资源。 */
+  async swapResourceInTx(
+    nextId: number | null | undefined,
+    previousId: number | null | undefined,
+    tx: DbTransactionClient,
+  ): Promise<void> {
+    if (typeof nextId === 'number' && nextId !== previousId) {
+      await this.repository.enableById(nextId, tx);
+    }
+    if (typeof previousId === 'number' && nextId !== undefined && previousId !== nextId) {
+      await this.repository.disableByIds([previousId], tx);
+    }
+  }
+
+  async createProductCandidate(
+    contentType: ContentType,
+    prefix: string,
+    size: number,
+  ): Promise<number> {
+    return this.repository.createProductCandidate(contentType, prefix, size);
+  }
+
+  async touchProductCandidate(id: number): Promise<void> {
+    const touched = await this.repository.touchProductCandidate(id, new Date());
+    if (!touched) {
+      throw new AppDomainError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+    }
+  }
+
+  async validateAndActivateProductCandidateInTx(
+    candidateId: number,
+    expectedPrefix: string,
+    expectedSize: number,
+    tx: DbTransactionClient,
+  ): Promise<void> {
+    const candidate = await this.repository.findPendingProductCandidate(candidateId, tx);
+    if (
+      !candidate ||
+      !candidate.key.startsWith(expectedPrefix) ||
+      candidate.size !== expectedSize
+    ) {
+      throw new AppDomainError('UPLOAD_STATE_CONFLICT', '上传产物不属于当前批次');
+    }
+
+    const activated = await this.repository.activateProductCandidate(candidateId, tx);
+    if (!activated) {
+      throw new AppDomainError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+    }
   }
 
   /**

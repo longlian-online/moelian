@@ -1,10 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { Chapter, ContentType, DbClient, Prisma, SerialStatus } from '@moelian/db';
-import { Prisma as PrismaNamespace, Status } from '@moelian/db';
+import type {
+  Chapter,
+  ContentType,
+  DbClient,
+  DbTransactionClient,
+  Prisma,
+  SerialStatus,
+} from '@moelian/db';
+import { ContentType as DbContentType, Prisma as PrismaNamespace, Status } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
 
 export interface ListChaptersForAdminParams {
   readonly id?: number;
@@ -30,9 +36,51 @@ export interface PublishAllResult {
   readonly skipped: number;
 }
 
+export interface CreateUploadedChapterInput {
+  readonly bizNo: string;
+  readonly workId: number;
+  readonly contentType: ContentType;
+  readonly no: number;
+  readonly priority: number;
+  readonly title: string;
+  readonly productId: number;
+  readonly uploaderId: number;
+  readonly totalPage: number | null;
+}
+
+export interface ReplaceUploadedChapterInput {
+  readonly title: string;
+  readonly productId: number;
+  readonly uploaderId: number;
+  readonly totalPage: number | null;
+}
+
+/** 漫画要求 product_id 就绪；小说兼容新版 product_id 与旧版 content_id。 */
+const CHAPTER_PRODUCT_READY_WHERE: Prisma.ChapterWhereInput = {
+  OR: [
+    { content_type: DbContentType.Manga, product_id: { not: null } },
+    {
+      content_type: DbContentType.Novel,
+      OR: [{ product_id: { not: null } }, { content_id: { not: null } }],
+    },
+  ],
+};
+
 @Injectable()
 export class ChaptersRepository {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+
+  async runTransaction<T>(fn: (tx: DbTransactionClient) => Promise<T>): Promise<T> {
+    return this.db.$transaction(fn);
+  }
+
+  async lockWork(workId: number, tx: DbTransactionClient): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM "Work" WHERE id = ${workId} FOR UPDATE`;
+  }
+
+  async lockChapter(chapterId: number, tx: DbTransactionClient): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM "Chapter" WHERE id = ${chapterId} FOR UPDATE`;
+  }
 
   async listForAdmin(
     params: ListChaptersForAdminParams,
@@ -58,10 +106,116 @@ export class ChaptersRepository {
     return { items, total };
   }
 
-  async findActiveById(id: number): Promise<Chapter | null> {
-    return this.db.chapter.findFirst({
+  async findActiveById(id: number, tx?: DbTransactionClient): Promise<Chapter | null> {
+    const client = tx ?? this.db;
+    return client.chapter.findFirst({
       where: { id, deleted_at: null },
     });
+  }
+
+  async findActiveForWorkAndContentType(
+    id: number,
+    workId: number,
+    contentType: ContentType,
+    tx?: DbTransactionClient,
+  ): Promise<Chapter | null> {
+    const client = tx ?? this.db;
+    return client.chapter.findFirst({
+      where: {
+        id,
+        work_id: workId,
+        content_type: contentType,
+        deleted_at: null,
+      },
+    });
+  }
+
+  async findActiveByWorkAndTitles(
+    workId: number,
+    titles: ReadonlyArray<string>,
+    tx?: DbTransactionClient,
+  ): Promise<Array<Chapter>> {
+    if (titles.length === 0) return [];
+    const client = tx ?? this.db;
+    return client.chapter.findMany({
+      where: {
+        work_id: workId,
+        deleted_at: null,
+        title: { in: [...titles] },
+      },
+    });
+  }
+
+  async findActiveByWorkAndIds(
+    workId: number,
+    ids: ReadonlyArray<number>,
+    contentType: ContentType,
+    tx?: DbTransactionClient,
+  ): Promise<Array<Chapter>> {
+    if (ids.length === 0) return [];
+    const client = tx ?? this.db;
+    return client.chapter.findMany({
+      where: {
+        id: { in: [...ids] },
+        work_id: workId,
+        content_type: contentType,
+        deleted_at: null,
+      },
+    });
+  }
+
+  async countActiveByWorkAndTitle(
+    workId: number,
+    title: string,
+    excludeId?: number,
+    tx?: DbTransactionClient,
+  ): Promise<number> {
+    const client = tx ?? this.db;
+    return client.chapter.count({
+      where: {
+        work_id: workId,
+        title,
+        deleted_at: null,
+        ...(excludeId !== undefined ? { id: { not: excludeId } } : {}),
+      },
+    });
+  }
+
+  async hasPendingUploadReservationByTitle(
+    workId: number,
+    title: string,
+    now: Date,
+    tx?: DbTransactionClient,
+  ): Promise<boolean> {
+    const client = tx ?? this.db;
+    const reserved = await client.uploadBatchChapter.findFirst({
+      where: {
+        title,
+        chapter_id: null,
+        Batch: {
+          work_id: workId,
+          status: 'Pending',
+          expires_at: { gt: now },
+        },
+      },
+      select: { id: true },
+    });
+    return reserved !== null;
+  }
+
+  async aggregateMaxNoAndPriority(
+    workId: number,
+    tx?: DbTransactionClient,
+  ): Promise<{ readonly maxNo: number; readonly maxPriority: number }> {
+    const client = tx ?? this.db;
+    const aggregate = await client.chapter.aggregate({
+      where: { work_id: workId, deleted_at: null },
+      _max: { no: true, priority: true },
+    });
+    return {
+      maxNo: aggregate._max.no ?? 0,
+      maxPriority: aggregate._max.priority ?? 0,
+    };
   }
 
   async findEnabledWithWorkById(id: number): Promise<EnabledChapterWithWork | null> {
@@ -93,6 +247,19 @@ export class ChaptersRepository {
         deleted_at: null,
       },
       orderBy: [{ priority: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  async listReadableIdsForWork(workId: number): Promise<Array<{ id: number }>> {
+    return this.db.chapter.findMany({
+      where: {
+        work_id: workId,
+        status: Status.Enable,
+        deleted_at: null,
+        ...CHAPTER_PRODUCT_READY_WHERE,
+      },
+      orderBy: [{ priority: 'asc' }, { id: 'asc' }],
+      select: { id: true },
     });
   }
 
@@ -138,91 +305,64 @@ WHERE rn = 1
     });
   }
 
-  /** 更新章节标题和排序，持 Work FOR UPDATE 锁与上传批次预留互斥。 */
-  async updateWithWorkLock(data: {
-    readonly id: number;
-    readonly priority: number;
-    readonly title: string;
-  }): Promise<void> {
-    await this.db.$transaction(async (tx) => {
-      const chapter = await tx.chapter.findFirst({
-        where: { id: data.id, deleted_at: null },
-        select: { work_id: true },
-      });
-      if (!chapter) {
-        throw new AppDomainError('NOT_FOUND');
-      }
-
-      await tx.$queryRaw`SELECT id FROM "Work" WHERE id = ${chapter.work_id} FOR UPDATE`;
-
-      const current = await tx.chapter.findFirst({
-        where: { id: data.id, deleted_at: null },
-        select: { title: true },
-      });
-      if (!current) {
-        throw new AppDomainError('NOT_FOUND');
-      }
-
-      if (current.title !== data.title) {
-        const duplicateCount = await tx.chapter.count({
-          where: {
-            work_id: chapter.work_id,
-            title: data.title,
-            deleted_at: null,
-            id: { not: data.id },
-          },
-        });
-        if (duplicateCount > 0) {
-          throw new AppDomainError('CHAPTER_TITLE_CONFLICT');
-        }
-
-        const reserved = await tx.uploadBatchChapter.findFirst({
-          where: {
-            title: data.title,
-            chapter_id: null,
-            Batch: {
-              work_id: chapter.work_id,
-              status: 'Pending',
-              expires_at: { gt: new Date() },
-            },
-          },
-          select: { id: true },
-        });
-        if (reserved) {
-          throw new AppDomainError('CHAPTER_UPLOADING');
-        }
-      }
-
-      await tx.chapter.update({
-        where: { id: data.id },
-        data: { priority: data.priority, title: data.title },
-      });
+  async updateTitleAndPriority(
+    id: number,
+    priority: number,
+    title: string,
+    tx?: DbTransactionClient,
+  ): Promise<void> {
+    const client = tx ?? this.db;
+    await client.chapter.update({
+      where: { id },
+      data: { priority, title },
     });
   }
 
-  async softDeleteWithResources(
+  async createUploaded(
+    data: CreateUploadedChapterInput,
+    tx?: DbTransactionClient,
+  ): Promise<Chapter> {
+    const client = tx ?? this.db;
+    return client.chapter.create({
+      data: {
+        biz_no: data.bizNo,
+        work_id: data.workId,
+        content_type: data.contentType,
+        no: data.no,
+        priority: data.priority,
+        title: data.title,
+        product_id: data.productId,
+        content_id: null,
+        uploader_id: data.uploaderId,
+        total_page: data.totalPage,
+        status: Status.Disable,
+      },
+    });
+  }
+
+  async replaceUploadedContent(
     id: number,
-    contentId: number | null,
-    productId: number | null,
-    now: Date,
-  ): Promise<void> {
-    await this.db.$transaction(async (tx) => {
-      await tx.chapter.update({
-        where: { id },
-        data: { deleted_at: now },
-      });
-      if (contentId !== null) {
-        await tx.resource.update({
-          where: { id: contentId },
-          data: { status: Status.Disable },
-        });
-      }
-      if (productId !== null) {
-        await tx.resource.update({
-          where: { id: productId },
-          data: { status: Status.Disable },
-        });
-      }
+    data: ReplaceUploadedChapterInput,
+    tx?: DbTransactionClient,
+  ): Promise<Chapter> {
+    const client = tx ?? this.db;
+    return client.chapter.update({
+      where: { id },
+      data: {
+        title: data.title,
+        product_id: data.productId,
+        content_id: null,
+        uploader_id: data.uploaderId,
+        total_page: data.totalPage,
+      },
+    });
+  }
+
+  async softDelete(id: number, now: Date, tx?: DbTransactionClient): Promise<void> {
+    const client = tx ?? this.db;
+    await client.chapter.update({
+      where: { id },
+      data: { deleted_at: now },
     });
   }
 
@@ -244,13 +384,7 @@ WHERE rn = 1
         where: {
           ...baseWhere,
           status: Status.Disable,
-          OR: [
-            { content_type: 'Manga', product_id: { not: null } },
-            {
-              content_type: 'Novel',
-              OR: [{ product_id: { not: null } }, { content_id: { not: null } }],
-            },
-          ],
+          ...CHAPTER_PRODUCT_READY_WHERE,
         },
         data: { status: Status.Enable },
       });

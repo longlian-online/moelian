@@ -9,11 +9,13 @@ import type {
   AdminTagSyncWorksOutput,
   AdminTagWorkBinding,
 } from '@moelian/contracts/admin';
+import { splitClassificationTags } from '@moelian/contracts/common';
 import type { PublicTagItem } from '@moelian/contracts/public';
 import type { Tag } from '@moelian/db';
 import { isUniqueConstraintError } from '@moelian/db';
 
 import { AppDomainError } from '../../infra/orpc/domain-error.ts';
+import { ResourcesService } from '../resources/resources.service.ts';
 import { TagsMapper } from './tags.mapper.ts';
 import { TagsRepository } from './tags.repository.ts';
 
@@ -22,6 +24,7 @@ export class TagsService {
   constructor(
     private readonly repository: TagsRepository,
     private readonly mapper: TagsMapper,
+    private readonly resourcesService: ResourcesService,
   ) {}
 
   async listAllPublic(): Promise<Array<PublicTagItem>> {
@@ -53,11 +56,15 @@ export class TagsService {
       throw new AppDomainError('TAG_CONFLICT');
     }
     try {
-      const created = await this.repository.createWithCover(
-        input.content,
-        input.coverId ?? null,
-        new Date(),
-      );
+      const coverId = input.coverId ?? null;
+      const now = new Date();
+      const created = await this.repository.runTransaction(async (tx) => {
+        const tag = await this.repository.create(input.content, coverId, now, tx);
+        if (coverId !== null) {
+          await this.resourcesService.enableInTx(coverId, tx);
+        }
+        return tag;
+      });
       return { id: created.id };
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
@@ -79,15 +86,16 @@ export class TagsService {
       }
     }
     try {
-      await this.repository.updateWithCover(
-        id,
-        {
-          content: input.content,
-          nextCoverId: input.coverId,
-          previousCoverId: tag.cover_id,
-        },
-        new Date(),
-      );
+      const now = new Date();
+      await this.repository.runTransaction(async (tx) => {
+        await this.repository.update(
+          id,
+          { content: input.content, nextCoverId: input.coverId },
+          now,
+          tx,
+        );
+        await this.resourcesService.swapResourceInTx(input.coverId, tag.cover_id, tx);
+      });
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
         throw new AppDomainError('TAG_CONFLICT', undefined, { cause: error });
@@ -145,7 +153,11 @@ export class TagsService {
     if (bindCount > 0) {
       throw new AppDomainError('TAG_IN_USE');
     }
-    await this.repository.softDeleteWithResource(id, tag.cover_id, new Date());
+    const now = new Date();
+    await this.repository.runTransaction(async (tx) => {
+      await this.repository.softDelete(id, now, tx);
+      await this.resourcesService.disableInTx([tag.cover_id], tx);
+    });
   }
 
   async countValidTagsByIds(ids: ReadonlyArray<number>): Promise<number> {
@@ -154,5 +166,15 @@ export class TagsService {
 
   async findActiveTagsByIds(ids: ReadonlyArray<number>): Promise<Array<Tag>> {
     return this.repository.findActiveByIds(ids);
+  }
+
+  async findTagContentsByIds(ids: ReadonlyArray<number>): Promise<Map<number, string>> {
+    const rows = await this.repository.findContentsByIds(ids);
+    return new Map(rows.map((row) => [row.id, row.content]));
+  }
+
+  async hasCompleteActiveEndingTags(): Promise<boolean> {
+    const tags = await this.repository.findActiveEndingTags();
+    return splitClassificationTags(tags).hasCompleteEndings;
   }
 }

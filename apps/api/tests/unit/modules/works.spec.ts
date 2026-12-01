@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ContentType, LengthType, SerialStatus, Status } from '@moelian/db';
-import type { Chapter, Work } from '@moelian/db';
+import type { Chapter, DbTransactionClient, Work } from '@moelian/db';
 
 import type { CosService } from '../../../src/infra/cos/cos.service.ts';
 import type { AnalyticsQueryService } from '../../../src/modules/analytics/analytics-query.service.ts';
 import type { ChaptersService } from '../../../src/modules/chapters/chapters.service.ts';
 import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
+import type { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
 import type { TagsService } from '../../../src/modules/tags/tags.service.ts';
 import { WorksMapper } from '../../../src/modules/works/works.mapper.ts';
 import type {
@@ -39,16 +40,19 @@ const createWorkFixture = (overrides?: Partial<WorkWithCoverAndTags>): WorkWithC
 
 const createWorksHarness = () => {
   const repository = {
+    runTransaction: vi.fn<(fn: (tx: DbTransactionClient) => Promise<unknown>) => Promise<unknown>>(
+      async (fn) => fn({} as DbTransactionClient),
+    ),
     findActiveById: vi.fn<(id: number) => Promise<Work | null>>(),
     findActiveWithCoverAndTags: vi.fn<(id: number) => Promise<WorkWithCoverAndTags | null>>(),
     findPublishedWithCoverAndTags: vi.fn<(id: number) => Promise<WorkWithCoverAndTags | null>>(),
     countByTitle: vi.fn<(title: string, excludeId?: number) => Promise<number>>(),
     create: vi.fn<() => Promise<Work>>(),
     updateById: vi.fn<() => Promise<void>>(),
-    updateCoverWithResource: vi.fn<() => Promise<void>>(),
+    updateCoverId: vi.fn<() => Promise<void>>(),
     updateStatus: vi.fn<() => Promise<void>>(),
     replaceWorkTags: vi.fn<() => Promise<void>>(),
-    softDeleteWithCover: vi.fn<() => Promise<void>>(),
+    softDelete: vi.fn<() => Promise<void>>(),
     listForPublic:
       vi.fn<
         () => Promise<{ readonly items: Array<WorkWithCoverAndTags>; readonly total: number }>
@@ -71,6 +75,11 @@ const createWorksHarness = () => {
       >(),
   };
 
+  const resourcesService = {
+    swapResourceInTx: vi.fn<() => Promise<void>>().mockResolvedValue(),
+    disableInTx: vi.fn<() => Promise<void>>().mockResolvedValue(),
+  };
+
   const tagsService = {
     countValidTagsByIds: vi.fn<(ids: ReadonlyArray<number>) => Promise<number>>(),
   };
@@ -89,11 +98,19 @@ const createWorksHarness = () => {
     repository as unknown as WorksRepository,
     mapper,
     chaptersService as unknown as ChaptersService,
+    resourcesService as unknown as ResourcesService,
     tagsService as unknown as TagsService,
     analyticsQueryService as unknown as AnalyticsQueryService,
   );
 
-  return { service, repository, chaptersService, tagsService, analyticsQueryService };
+  return {
+    service,
+    repository,
+    chaptersService,
+    resourcesService,
+    tagsService,
+    analyticsQueryService,
+  };
 };
 
 describe('WorksService', () => {
@@ -121,7 +138,7 @@ describe('WorksService', () => {
   });
 
   it('创建作品查重标题，删除拦截仍有章节的作品（WORK_HAS_CHAPTERS）', async () => {
-    const { service, repository, chaptersService } = createWorksHarness();
+    const { service, repository, chaptersService, resourcesService } = createWorksHarness();
 
     repository.countByTitle.mockResolvedValueOnce(1);
     await expect(
@@ -146,9 +163,10 @@ describe('WorksService', () => {
 
     repository.findActiveById.mockResolvedValueOnce(createWorkFixture({ id: 1, cover_id: 50 }));
     chaptersService.workHasChapter.mockResolvedValueOnce(false);
-    repository.softDeleteWithCover.mockResolvedValueOnce();
+    repository.softDelete.mockResolvedValueOnce();
     await service.delete(1);
-    expect(repository.softDeleteWithCover).toHaveBeenCalledWith(1, 50, expect.any(Date));
+    expect(repository.softDelete).toHaveBeenCalledWith(1, expect.any(Date), expect.any(Object));
+    expect(resourcesService.disableInTx).toHaveBeenCalledWith([50], expect.any(Object));
   });
 
   it('后台单作品详情返回 typeId / coverId / tagIds / updatedAt 及浏览量', async () => {

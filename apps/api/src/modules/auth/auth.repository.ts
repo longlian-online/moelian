@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { DbClient, DbTransactionClient, RefreshSession } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
+import { RefreshSessionRevoker } from '../../infra/db/refresh-session-revoker.ts';
 
 export interface CreateRefreshSessionInput {
   readonly id: string;
@@ -16,7 +17,10 @@ export interface CreateRefreshSessionInput {
 
 @Injectable()
 export class AuthRepository {
-  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+  constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    private readonly sessionRevoker: RefreshSessionRevoker,
+  ) {}
 
   async runTransaction<T>(fn: (tx: DbTransactionClient) => Promise<T>): Promise<T> {
     return this.db.$transaction(fn);
@@ -96,16 +100,7 @@ export class AuthRepository {
     exceptSessionId?: string,
     tx?: DbTransactionClient,
   ): Promise<number> {
-    const client = tx ?? this.db;
-    const result = await client.refreshSession.updateMany({
-      where: {
-        user_id: userId,
-        revoked_at: null,
-        ...(exceptSessionId !== undefined ? { id: { not: exceptSessionId } } : {}),
-      },
-      data: { revoked_at: now },
-    });
-    return result.count;
+    return this.sessionRevoker.revokeAllForUser(tx ?? this.db, userId, now, exceptSessionId);
   }
 
   async deleteExpiredBefore(cutoff: Date): Promise<number> {

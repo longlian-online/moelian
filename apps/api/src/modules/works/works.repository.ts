@@ -9,6 +9,7 @@ import type {
 import type {
   ContentType,
   DbClient,
+  DbTransactionClient,
   LengthType,
   Prisma,
   Resource,
@@ -171,26 +172,15 @@ export class WorksRepository {
     });
   }
 
-  async updateCoverWithResource(
-    workId: number,
-    coverId: number,
-    previousCoverId: number | null,
-  ): Promise<void> {
-    await this.db.$transaction(async (tx) => {
-      await tx.work.update({
-        where: { id: workId },
-        data: { cover_id: coverId },
-      });
-      await tx.resource.update({
-        where: { id: coverId },
-        data: { status: DbStatus.Enable },
-      });
-      if (previousCoverId !== null && previousCoverId !== coverId) {
-        await tx.resource.update({
-          where: { id: previousCoverId },
-          data: { status: DbStatus.Disable },
-        });
-      }
+  async runTransaction<T>(fn: (tx: DbTransactionClient) => Promise<T>): Promise<T> {
+    return this.db.$transaction(fn);
+  }
+
+  async updateCoverId(workId: number, coverId: number, tx?: DbTransactionClient): Promise<void> {
+    const client = tx ?? this.db;
+    await client.work.update({
+      where: { id: workId },
+      data: { cover_id: coverId },
     });
   }
 
@@ -220,18 +210,11 @@ export class WorksRepository {
     });
   }
 
-  async softDeleteWithCover(workId: number, coverId: number | null, now: Date): Promise<void> {
-    await this.db.$transaction(async (tx) => {
-      await tx.work.update({
-        where: { id: workId },
-        data: { deleted_at: now },
-      });
-      if (coverId !== null) {
-        await tx.resource.update({
-          where: { id: coverId },
-          data: { status: DbStatus.Disable },
-        });
-      }
+  async softDelete(workId: number, now: Date, tx?: DbTransactionClient): Promise<void> {
+    const client = tx ?? this.db;
+    await client.work.update({
+      where: { id: workId },
+      data: { deleted_at: now },
     });
   }
 

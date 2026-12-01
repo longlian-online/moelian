@@ -4,6 +4,7 @@ import { PublicReaderClassificationSubmitBodySchema } from '@moelian/contracts/p
 import { ReaderClassificationScene, SerialStatus } from '@moelian/db';
 import type { Tag } from '@moelian/db';
 
+import type { ChaptersService } from '../../../src/modules/chapters/chapters.service.ts';
 import { ReaderClassificationMapper } from '../../../src/modules/reader-classification/reader-classification.mapper.ts';
 import type {
   ReaderClassificationRepository,
@@ -66,11 +67,11 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
     const repository = {
       findSubmissionByRequestId,
     } as unknown as ReaderClassificationRepository;
-    const tagsService = {} as unknown as TagsService;
     const service = new ReaderClassificationService(
       repository,
       new ReaderClassificationMapper(),
-      tagsService,
+      {} as unknown as ChaptersService,
+      {} as unknown as TagsService,
     );
 
     // 相同载荷（即使顺序不同）幂等返回原 scene
@@ -123,22 +124,28 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
           serial_status: SerialStatus.Completed,
           content_type: 'Manga',
         }),
-      listReadableChaptersForClassification: vi
-        .fn<() => Promise<Array<{ id: number }>>>()
-        .mockResolvedValue([{ id: 10 }, { id: 20 }]),
-      hasCompleteActiveEndingTags: vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
       createClassificationSubmission,
     } as unknown as ReaderClassificationRepository;
+
+    const chaptersService = {
+      listReadableIdsForWork: vi
+        .fn<() => Promise<Array<{ id: number }>>>()
+        .mockResolvedValue([{ id: 10 }, { id: 20 }]),
+    } as unknown as ChaptersService;
 
     const findActiveTagsByIds = vi
       .fn<() => Promise<Array<Tag>>>()
       .mockResolvedValueOnce([makeTag(5, '奇幻')]) // 缺少 endingTagId=99
       .mockResolvedValueOnce([makeTag(5, '奇幻'), makeTag(99, 'HE')]);
-    const tagsService = { findActiveTagsByIds } as unknown as TagsService;
+    const tagsService = {
+      hasCompleteActiveEndingTags: vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
+      findActiveTagsByIds,
+    } as unknown as TagsService;
 
     const service = new ReaderClassificationService(
       repository,
       new ReaderClassificationMapper(),
+      chaptersService,
       tagsService,
     );
 
@@ -188,9 +195,9 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
         { scene: ReaderClassificationScene.FirstChapter, count: 2 },
         { scene: ReaderClassificationScene.CompletedLastChapter, count: 3 },
       ],
-      endingRows: [
-        { content: 'he', count: 2 },
-        { content: 'BE', count: 1 },
+      endingTagGroups: [
+        { endingTagId: 101, count: 2 },
+        { endingTagId: 102, count: 1 },
       ],
       genreRows: [
         {
@@ -222,10 +229,20 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
         .fn<() => Promise<WorkClassificationSummaryRaw | null>>()
         .mockResolvedValue(raw),
     } as unknown as ReaderClassificationRepository;
+    const tagsService = {
+      findTagContentsByIds: vi.fn<() => Promise<Map<number, string>>>().mockResolvedValue(
+        new Map([
+          [101, 'he'],
+          [102, 'BE'],
+        ]),
+      ),
+    } as unknown as TagsService;
+
     const service = new ReaderClassificationService(
       repository,
       new ReaderClassificationMapper(),
-      {} as unknown as TagsService,
+      {} as unknown as ChaptersService,
+      tagsService,
     );
 
     const summary = await service.getWorkSummary(1);

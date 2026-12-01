@@ -3,8 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { AdminUploadBatchCreateBodySchema } from '@moelian/contracts/admin';
 import { ContentType, UploadBatchStatus } from '@moelian/db';
 
-import type { CosService } from '../../../src/infra/cos/cos.service.ts';
+import type { AppConfigService } from '../../../src/infra/config/app-config.module.ts';
+import { CosService } from '../../../src/infra/cos/cos.service.ts';
 import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
+import { AppDomainError } from '../../../src/infra/orpc/domain-error.ts';
+import type { ChaptersService } from '../../../src/modules/chapters/chapters.service.ts';
+import type { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
+import { UploadsMapper } from '../../../src/modules/uploads/uploads.mapper.ts';
 import type {
   UploadBatchRecord,
   UploadsRepository,
@@ -157,7 +162,14 @@ describe('UploadsModule 契约校验与服务行为', () => {
       getPresignedUploadUrl,
     } as unknown as CosService;
 
-    const service = new UploadsService(repository, cos, createMockLogger());
+    const service = new UploadsService(
+      repository,
+      new UploadsMapper(),
+      {} as unknown as ChaptersService,
+      {} as unknown as ResourcesService,
+      cos,
+      createMockLogger(),
+    );
 
     await expect(service.getUploadBatch('batch-1', 999)).rejects.toMatchObject({
       code: 'FORBIDDEN',
@@ -190,14 +202,14 @@ describe('UploadsModule 契约校验与服务行为', () => {
   it('completeUploadChapter 拒绝不存在的小说插图引用，合法时登记候选产物并二次校验转正', async () => {
     const batch = createSampleBatch();
     const createProductCandidate = vi.fn<() => Promise<number>>().mockResolvedValue(88);
-    const completeChapter = vi.fn<() => Promise<number>>().mockResolvedValue(77);
     const repository = {
       getBatch: vi.fn<() => Promise<UploadBatchRecord | null>>().mockResolvedValue(batch),
       touchBatch: vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
+    } as unknown as UploadsRepository;
+    const resourcesService = {
       createProductCandidate,
       touchProductCandidate: vi.fn<() => Promise<void>>().mockResolvedValue(),
-      completeChapter,
-    } as unknown as UploadsRepository;
+    } as unknown as ResourcesService;
 
     const readTextObject = vi.fn<(key: string) => Promise<string>>();
     const cos = {
@@ -221,7 +233,15 @@ describe('UploadsModule 契约校验与服务行为', () => {
         ]),
     } as unknown as CosService;
 
-    const service = new UploadsService(repository, cos, createMockLogger());
+    const service = new UploadsService(
+      repository,
+      new UploadsMapper(),
+      {} as unknown as ChaptersService,
+      resourcesService,
+      cos,
+      createMockLogger(),
+    );
+    const commitSpy = vi.spyOn(service, 'commitUploadedChapter').mockResolvedValue(77);
 
     // 1. 插图名不存在 -> UPLOAD_PRODUCT_INVALID (400)
     readTextObject.mockResolvedValueOnce(JSON.stringify([{ type: 'img', url: 'missing_img' }]));
@@ -244,7 +264,46 @@ describe('UploadsModule 契约校验与服务行为', () => {
       expect.stringMatching(EXTRACT_NOVEL_PREFIX_PATTERN),
       620,
     );
-    expect(completeChapter).toHaveBeenCalledWith('batch-1', 'ch-1', 10, 88);
+    expect(commitSpy).toHaveBeenCalledWith('batch-1', 'ch-1', 10, 88);
+  });
+
+  it('CosService.promoteDirectoryObjects 透传候选产物续租抛出的 UPLOAD_STATE_CONFLICT (409)，不退化为 500', async () => {
+    const cosConfig = {
+      cos: {
+        secretId: 'id',
+        secretKey: 'key',
+        bucket: 'bucket-1',
+        region: 'ap-guangzhou',
+        url: 'https://cdn.example.com',
+        domain: 'cdn.example.com',
+      },
+    } as unknown as AppConfigService;
+    const realCos = new CosService(cosConfig, createMockLogger());
+    const putObjectCopy = vi.fn<() => Promise<Record<string, never>>>().mockResolvedValue({});
+    Reflect.set(realCos, 'client', { putObjectCopy });
+
+    // 1. onProgress 抛出业务域错误 UPLOAD_STATE_CONFLICT -> 原样透传 409
+    await expect(
+      realCos.promoteDirectoryObjects(
+        'UploadStaging/b1/c1/',
+        'ExtractManga/b1/c1-final/',
+        [{ name: '000001.webp', size: 123 }],
+        async () => {
+          throw new AppDomainError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: 'UPLOAD_STATE_CONFLICT',
+      status: 409,
+    });
+
+    // 2. 底层 COS 通信故障 -> 仍抛出普通错误
+    putObjectCopy.mockRejectedValueOnce(new Error('COS network timeout'));
+    await expect(
+      realCos.promoteDirectoryObjects('UploadStaging/b1/c1/', 'ExtractManga/b1/c1-final/', [
+        { name: '000001.webp', size: 123 },
+      ]),
+    ).rejects.toThrow('正式资源复制失败，请重试确认');
   });
 
   it('cleanExpiredUploads 仅清理 UploadStaging/ 前缀并隔离单批次失败', async () => {
@@ -269,7 +328,14 @@ describe('UploadsModule 契约校验与服务行为', () => {
     const cos = { deleteObjectByKey } as unknown as CosService;
     const logger = createMockLogger();
 
-    const service = new UploadsService(repository, cos, logger);
+    const service = new UploadsService(
+      repository,
+      new UploadsMapper(),
+      {} as unknown as ChaptersService,
+      {} as unknown as ResourcesService,
+      cos,
+      logger,
+    );
     const cleaned = await service.cleanExpiredUploads();
 
     expect(cleaned).toBe(1);

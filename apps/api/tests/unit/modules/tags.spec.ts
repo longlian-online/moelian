@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ResourceType } from '@moelian/contracts/common';
-import type { Tag } from '@moelian/db';
+import type { DbTransactionClient, Tag } from '@moelian/db';
 import { Status } from '@moelian/db';
 
 import type { CosService } from '../../../src/infra/cos/cos.service.ts';
 import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
+import type { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
 import { TagsMapper } from '../../../src/modules/tags/tags.mapper.ts';
 import type {
   TagsRepository,
@@ -30,19 +31,28 @@ const createTagFixture = (
 
 const createTagsHarness = () => {
   const repository = {
+    runTransaction: vi.fn<(fn: (tx: DbTransactionClient) => Promise<unknown>) => Promise<unknown>>(
+      async (fn) => fn({} as DbTransactionClient),
+    ),
     listForAdmin:
       vi.fn<() => Promise<{ readonly items: Array<TagWithCover>; readonly total: number }>>(),
     listAllWithEnabledWorkCount: vi.fn<() => Promise<Array<TagWithCoverAndWorkCount>>>(),
     findActiveById: vi.fn<(id: number) => Promise<TagWithCover | null>>(),
     findActiveByContent: vi.fn<(content: string) => Promise<Tag | null>>(),
-    createWithCover: vi.fn<() => Promise<Tag>>(),
-    updateWithCover: vi.fn<() => Promise<void>>(),
+    create: vi.fn<() => Promise<Tag>>(),
+    update: vi.fn<() => Promise<void>>(),
     countBoundWorks: vi.fn<(tagId: number) => Promise<number>>(),
-    softDeleteWithResource: vi.fn<() => Promise<void>>(),
+    softDelete: vi.fn<() => Promise<void>>(),
     countValidWorksByIds: vi.fn<(ids: ReadonlyArray<number>) => Promise<number>>(),
     syncWorkBindings: vi.fn<() => Promise<{ readonly added: number; readonly removed: number }>>(),
     countValidTagsByIds: vi.fn<(ids: ReadonlyArray<number>) => Promise<number>>(),
     findActiveByIds: vi.fn<(ids: ReadonlyArray<number>) => Promise<Array<Tag>>>(),
+  };
+
+  const resourcesService = {
+    enableInTx: vi.fn<() => Promise<void>>().mockResolvedValue(),
+    disableInTx: vi.fn<() => Promise<void>>().mockResolvedValue(),
+    swapResourceInTx: vi.fn<() => Promise<void>>().mockResolvedValue(),
   };
 
   const cos = {
@@ -50,8 +60,12 @@ const createTagsHarness = () => {
   } as unknown as CosService;
 
   const mapper = new TagsMapper(new ResourceUrlService(cos));
-  const service = new TagsService(repository as unknown as TagsRepository, mapper);
-  return { service, repository };
+  const service = new TagsService(
+    repository as unknown as TagsRepository,
+    mapper,
+    resourcesService as unknown as ResourcesService,
+  );
+  return { service, repository, resourcesService };
 };
 
 describe('TagsService', () => {
@@ -103,7 +117,7 @@ describe('TagsService', () => {
   });
 
   it('创建与更新校验名称唯一，删除拦截仍有关联作品的标签（TAG_IN_USE）', async () => {
-    const { service, repository } = createTagsHarness();
+    const { service, repository, resourcesService } = createTagsHarness();
     repository.findActiveByContent.mockResolvedValueOnce(createTagFixture());
     await expect(service.create({ content: '校园' })).rejects.toMatchObject({
       code: 'TAG_CONFLICT',
@@ -119,9 +133,10 @@ describe('TagsService', () => {
 
     repository.findActiveById.mockResolvedValueOnce(createTagFixture({ id: 5, cover_id: 12 }));
     repository.countBoundWorks.mockResolvedValueOnce(0);
-    repository.softDeleteWithResource.mockResolvedValueOnce();
+    repository.softDelete.mockResolvedValueOnce();
     await service.delete(5);
-    expect(repository.softDeleteWithResource).toHaveBeenCalledWith(5, 12, expect.any(Date));
+    expect(repository.softDelete).toHaveBeenCalledWith(5, expect.any(Date), expect.any(Object));
+    expect(resourcesService.disableInTx).toHaveBeenCalledWith([12], expect.any(Object));
   });
 
   it('批量同步作品绑定按最后一次提交去重，并校验目标作品均有效', async () => {

@@ -1,27 +1,14 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, HttpException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { NodeRequest } from '@nestjs/platform-node';
 import { jwtVerify } from 'jose';
 
 import { RoleSchema } from '@moelian/contracts/common';
-import { AUTH_ERRORS } from '@moelian/contracts/errors';
 
 import { AppConfigService } from '../config/app-config.module.ts';
-import { getRequestContext } from '../observability/request-context.ts';
-import { AuthUser, IS_PUBLIC_KEY, setRequestUser } from './auth.decorators.ts';
-
-const createUnauthorizedException = (): UnauthorizedException => {
-  const requestContext = getRequestContext();
-  if (requestContext) {
-    requestContext.errorCode = 'UNAUTHORIZED';
-  }
-  return new UnauthorizedException({
-    defined: true,
-    code: 'UNAUTHORIZED',
-    status: 401,
-    message: AUTH_ERRORS.UNAUTHORIZED.message,
-  });
-};
+import { IS_PUBLIC_KEY, setRequestUser } from './auth.decorators.ts';
+import type { AuthUser } from './auth.decorators.ts';
+import { createSecurityHttpException } from './security-error.ts';
 
 const BEARER_HEADER_PATTERN = /^Bearer[ \t]+(\S+)$/i;
 const POSITIVE_INT_STRING_PATTERN = /^[1-9]\d*$/;
@@ -78,7 +65,7 @@ export class JwtAuthGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<NodeRequest>();
     const token = extractBearerToken(req);
     if (!token) {
-      throw createUnauthorizedException();
+      throw createSecurityHttpException('UNAUTHORIZED');
     }
 
     try {
@@ -87,15 +74,15 @@ export class JwtAuthGuard implements CanActivate {
       });
       const user = parseAuthUserFromPayload(payload);
       if (!user) {
-        throw createUnauthorizedException();
+        throw createSecurityHttpException('UNAUTHORIZED');
       }
       setRequestUser(req, user);
       return true;
     } catch (error: unknown) {
-      if (error instanceof UnauthorizedException) {
+      if (error instanceof HttpException) {
         throw error;
       }
-      throw createUnauthorizedException();
+      throw createSecurityHttpException('UNAUTHORIZED');
     }
   }
 }

@@ -1,33 +1,34 @@
 import { randomUUID } from 'node:crypto';
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminUploadBatchCreateBodySchema } from '@moelian/contracts/admin';
 import { createPrismaClient, Role, Status } from '@moelian/db';
 import type { DbClient } from '@moelian/db';
 
+import type { CosService } from '../../src/infra/cos/cos.service.ts';
+import type { AppLoggerService } from '../../src/infra/observability/logger.service.ts';
+import type { AnalyticsQueryService } from '../../src/modules/analytics/analytics-query.service.ts';
+import { ChaptersMapper } from '../../src/modules/chapters/chapters.mapper.ts';
 import { ChaptersRepository } from '../../src/modules/chapters/chapters.repository.ts';
+import { ChaptersService } from '../../src/modules/chapters/chapters.service.ts';
+import { ResourceUrlService } from '../../src/modules/resources/resource-url.service.ts';
 import { ResourcesRepository } from '../../src/modules/resources/resources.repository.ts';
+import { ResourcesService } from '../../src/modules/resources/resources.service.ts';
+import { UploadsMapper } from '../../src/modules/uploads/uploads.mapper.ts';
 import { UploadsRepository } from '../../src/modules/uploads/uploads.repository.ts';
+import { UploadsService } from '../../src/modules/uploads/uploads.service.ts';
+import { assertIsolatedTestDb, resetApiTestDatabase } from '../helpers/test-db.ts';
 
 const TEST_DB_URL = process.env.API_TEST_DATABASE_URL?.trim();
-const ALLOWED_TEST_DB_NAME = 'moelian_api_test';
-
-const assertIsolatedTestDb = (connectionString: string): void => {
-  const parsed = new URL(connectionString);
-  const dbName = parsed.pathname.startsWith('/') ? parsed.pathname.slice(1) : parsed.pathname;
-  if (dbName !== ALLOWED_TEST_DB_NAME) {
-    throw new Error(
-      `拒绝连接非隔离测试库 ${dbName}，API_TEST_DATABASE_URL 必须指向 ${ALLOWED_TEST_DB_NAME}`,
-    );
-  }
-};
 
 describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次并发锁与事务', () => {
   let db: DbClient;
   let uploadsRepo: UploadsRepository;
-  let chaptersRepo: ChaptersRepository;
+  let uploadsService: UploadsService;
+  let chaptersService: ChaptersService;
   let resourcesRepo: ResourcesRepository;
+  let resourcesService: ResourcesService;
   let workId: number;
   let ownerId: number;
 
@@ -36,9 +37,36 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
     assertIsolatedTestDb(dbUrl);
     db = createPrismaClient({ connectionString: dbUrl });
     await db.$connect();
-    uploadsRepo = new UploadsRepository(db);
-    chaptersRepo = new ChaptersRepository(db);
+
+    const mockCos = {
+      getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
+    } as unknown as CosService;
+    const mockLogger = {
+      info: vi.fn<(...args: Array<unknown>) => void>(),
+      warn: vi.fn<(...args: Array<unknown>) => void>(),
+      error: vi.fn<(...args: Array<unknown>) => void>(),
+    } as unknown as AppLoggerService;
+
     resourcesRepo = new ResourcesRepository(db);
+    resourcesService = new ResourcesService(resourcesRepo, mockCos, mockLogger);
+    const chaptersRepo = new ChaptersRepository(db);
+    chaptersService = new ChaptersService(
+      chaptersRepo,
+      new ChaptersMapper(),
+      mockCos,
+      resourcesService,
+      new ResourceUrlService(mockCos),
+      {} as unknown as AnalyticsQueryService,
+    );
+    uploadsRepo = new UploadsRepository(db);
+    uploadsService = new UploadsService(
+      uploadsRepo,
+      new UploadsMapper(),
+      chaptersService,
+      resourcesService,
+      mockCos,
+      mockLogger,
+    );
   });
 
   afterAll(async () => {
@@ -46,13 +74,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
   });
 
   beforeEach(async () => {
-    await db.uploadBatchChapter.deleteMany();
-    await db.uploadBatch.deleteMany();
-    await db.chapter.deleteMany();
-    await db.work.deleteMany();
-    await db.resource.deleteMany();
-    await db.refreshSession.deleteMany();
-    await db.user.deleteMany();
+    await resetApiTestDatabase(db);
 
     const owner = await db.user.create({
       data: {
@@ -92,20 +114,20 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
 
   it('同一 requestId 幂等复用批次，不同清单抛 REQUEST_ID_CONFLICT', async () => {
     const payload = buildRequest('req-idem');
-    const first = await uploadsRepo.createBatch(payload, ownerId);
-    const second = await uploadsRepo.createBatch(payload, ownerId);
+    const first = await uploadsService.createUploadBatch(payload, ownerId);
+    const second = await uploadsService.createUploadBatch(payload, ownerId);
     expect(second).toEqual(first);
     expect(await db.uploadBatch.count()).toBe(1);
 
     await expect(
-      uploadsRepo.createBatch(buildRequest('req-idem', ['不同标题']), ownerId),
+      uploadsService.createUploadBatch(buildRequest('req-idem', ['不同标题']), ownerId),
     ).rejects.toMatchObject({ code: 'REQUEST_ID_CONFLICT' });
   });
 
   it('两个并发批次通过 Work FOR UPDATE 互不抢占预留章节号与排序', async () => {
     const [batchA, batchB] = await Promise.all([
-      uploadsRepo.createBatch(buildRequest('req-a', ['A']), ownerId),
-      uploadsRepo.createBatch(buildRequest('req-b', ['B']), ownerId),
+      uploadsService.createUploadBatch(buildRequest('req-a', ['A']), ownerId),
+      uploadsService.createUploadBatch(buildRequest('req-b', ['B']), ownerId),
     ]);
 
     const recordA = await uploadsRepo.getBatch(batchA.id);
@@ -128,31 +150,34 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
       },
     });
 
-    await uploadsRepo.createBatch(buildRequest('req-rename', ['预留标题']), ownerId);
+    await uploadsService.createUploadBatch(buildRequest('req-rename', ['预留标题']), ownerId);
 
     await expect(
-      chaptersRepo.updateWithWorkLock({ id: existing.id, priority: 20, title: '预留标题' }),
+      chaptersService.update(existing.id, { priority: 20, title: '预留标题' }),
     ).rejects.toMatchObject({ code: 'CHAPTER_UPLOADING' });
 
-    await uploadsRepo.cancelBatch(workId, 'req-rename', ownerId);
+    await uploadsService.cancelUploadBatch(workId, 'req-rename', ownerId);
 
-    await chaptersRepo.updateWithWorkLock({ id: existing.id, priority: 20, title: '预留标题' });
+    await chaptersService.update(existing.id, { priority: 20, title: '预留标题' });
     const updated = await db.chapter.findUnique({ where: { id: existing.id } });
     expect(updated?.title).toBe('预留标题');
     expect(updated?.priority).toBe(20);
   });
 
   it('同一章节并发重复确认只创建一个正式章节与一条启用资源并完结批次', async () => {
-    const batch = await uploadsRepo.createBatch(buildRequest('req-complete', ['一']), ownerId);
-    const candidate = await uploadsRepo.createProductCandidate(
+    const batch = await uploadsService.createUploadBatch(
+      buildRequest('req-complete', ['一']),
+      ownerId,
+    );
+    const candidate = await resourcesService.createProductCandidate(
       'Manga',
       `ExtractManga/${batch.id}/c0-final/`,
       123,
     );
 
     const [id1, id2] = await Promise.all([
-      uploadsRepo.completeChapter(batch.id, 'c0', ownerId, candidate),
-      uploadsRepo.completeChapter(batch.id, 'c0', ownerId, candidate),
+      uploadsService.commitUploadedChapter(batch.id, 'c0', ownerId, candidate),
+      uploadsService.commitUploadedChapter(batch.id, 'c0', ownerId, candidate),
     ]);
 
     expect(id1).toBe(id2);
@@ -162,21 +187,29 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
   });
 
   it('替换章节时若目标内容已并发变更则回滚，合法替换时保留最新章节标题并禁用旧资源', async () => {
-    const first = await uploadsRepo.createBatch(buildRequest('req-first', ['原标题']), ownerId);
-    const oldCandidate = await uploadsRepo.createProductCandidate(
+    const first = await uploadsService.createUploadBatch(
+      buildRequest('req-first', ['原标题']),
+      ownerId,
+    );
+    const oldCandidate = await resourcesService.createProductCandidate(
       'Manga',
       `ExtractManga/${first.id}/c0-old/`,
       123,
     );
-    const chapterId = await uploadsRepo.completeChapter(first.id, 'c0', ownerId, oldCandidate);
+    const chapterId = await uploadsService.commitUploadedChapter(
+      first.id,
+      'c0',
+      ownerId,
+      oldCandidate,
+    );
 
     // 1. 替换期间目标 product_id 变更 -> UPLOAD_STATE_CONFLICT
     const stalePayload = buildRequest('req-replace-stale', ['原标题']);
     const staleChapter = stalePayload.chapters[0];
     if (!staleChapter) throw new Error('missing chapter');
     staleChapter.chapterId = chapterId;
-    const staleBatch = await uploadsRepo.createBatch(stalePayload, ownerId);
-    const staleCandidate = await uploadsRepo.createProductCandidate(
+    const staleBatch = await uploadsService.createUploadBatch(stalePayload, ownerId);
+    const staleCandidate = await resourcesService.createProductCandidate(
       'Manga',
       `ExtractManga/${staleBatch.id}/c0-stale/`,
       123,
@@ -198,17 +231,17 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
     });
 
     await expect(
-      uploadsRepo.completeChapter(staleBatch.id, 'c0', ownerId, staleCandidate),
+      uploadsService.commitUploadedChapter(staleBatch.id, 'c0', ownerId, staleCandidate),
     ).rejects.toMatchObject({ code: 'UPLOAD_STATE_CONFLICT' });
-    await uploadsRepo.cancelBatch(workId, 'req-replace-stale', ownerId);
+    await uploadsService.cancelUploadBatch(workId, 'req-replace-stale', ownerId);
 
     // 2. 合法替换：即使替换期间章节标题被修改，也保留新标题并禁用旧资源
     const validPayload = buildRequest('req-replace-valid', ['原标题']);
     const validChapter = validPayload.chapters[0];
     if (!validChapter) throw new Error('missing chapter');
     validChapter.chapterId = chapterId;
-    const validBatch = await uploadsRepo.createBatch(validPayload, ownerId);
-    const validCandidate = await uploadsRepo.createProductCandidate(
+    const validBatch = await uploadsService.createUploadBatch(validPayload, ownerId);
+    const validCandidate = await resourcesService.createProductCandidate(
       'Manga',
       `ExtractManga/${validBatch.id}/c0-valid/`,
       123,
@@ -218,7 +251,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
       data: { title: '更新后的元信息标题' },
     });
 
-    await uploadsRepo.completeChapter(validBatch.id, 'c0', ownerId, validCandidate);
+    await uploadsService.commitUploadedChapter(validBatch.id, 'c0', ownerId, validCandidate);
     expect((await db.chapter.findUnique({ where: { id: chapterId } }))?.title).toBe(
       '更新后的元信息标题',
     );
@@ -228,13 +261,13 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
   });
 
   it('部分完成后过期批次进入待清理列表且后续确认返回 UPLOAD_BATCH_EXPIRED', async () => {
-    const batch = await uploadsRepo.createBatch(buildRequest('req-expire'), ownerId);
-    const candidate = await uploadsRepo.createProductCandidate(
+    const batch = await uploadsService.createUploadBatch(buildRequest('req-expire'), ownerId);
+    const candidate = await resourcesService.createProductCandidate(
       'Manga',
       `ExtractManga/${batch.id}/c0-init/`,
       123,
     );
-    await uploadsRepo.completeChapter(batch.id, 'c0', ownerId, candidate);
+    await uploadsService.commitUploadedChapter(batch.id, 'c0', ownerId, candidate);
 
     await db.uploadBatch.update({
       where: { id: batch.id },
@@ -249,14 +282,16 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
       ),
     ).toEqual(['c1']);
 
-    await expect(uploadsRepo.completeChapter(batch.id, 'c1', ownerId, 0)).rejects.toMatchObject({
+    await expect(
+      uploadsService.commitUploadedChapter(batch.id, 'c1', ownerId, 0),
+    ).rejects.toMatchObject({
       code: 'UPLOAD_BATCH_EXPIRED',
     });
   });
 
   it('过期资源清理抢占与候选产物启用原子互斥', async () => {
-    const batch = await uploadsRepo.createBatch(buildRequest('req-race', ['一']), ownerId);
-    const candidate = await uploadsRepo.createProductCandidate(
+    const batch = await uploadsService.createUploadBatch(buildRequest('req-race', ['一']), ownerId);
+    const candidate = await resourcesService.createProductCandidate(
       'Manga',
       `ExtractManga/${batch.id}/c0-candidate/`,
       123,
@@ -269,7 +304,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
     const cutoff = new Date(Date.now() - 30 * 60 * 1000);
     const [claimed, completed] = await Promise.allSettled([
       resourcesRepo.claimExpired(candidate, cutoff, new Date()),
-      uploadsRepo.completeChapter(batch.id, 'c0', ownerId, candidate),
+      uploadsService.commitUploadedChapter(batch.id, 'c0', ownerId, candidate),
     ]);
 
     expect(claimed.status).toBe('fulfilled');

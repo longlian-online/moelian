@@ -14,25 +14,21 @@ import {
   SortOrderSchema,
 } from '../common/index.ts';
 
-const baseFilterShape = {
+const BaseAnalyticsFilterSchema = z.object({
   start: BeijingDateSchema,
   end: BeijingDateSchema,
   contentType: ContentTypeSchema.optional(),
-};
+});
 
-const withDateRangeCheck = <T extends z.ZodRawShape>(shape: T) =>
-  z
-    .object(shape)
+const applyDateRangeCheck = <T extends z.ZodType<{ start: string; end: string }>>(schema: T) =>
+  schema
+    .refine((value) => value.start <= value.end, '开始日期不能晚于结束日期')
     .refine(
       (value) =>
-        (value as { start: string; end: string }).start <=
-        (value as { start: string; end: string }).end,
-      '开始日期不能晚于结束日期',
-    )
-    .refine((value) => {
-      const { start, end } = value as { start: string; end: string };
-      return beijingDayStart(end).getTime() - beijingDayStart(start).getTime() < 366 * DAY_MS;
-    }, '最多查询 366 天');
+        beijingDayStart(value.end).getTime() - beijingDayStart(value.start).getTime() <
+        366 * DAY_MS,
+      '最多查询 366 天',
+    );
 
 export const AnalyticsWorkSortKeySchema = z.enum([
   'title',
@@ -61,21 +57,23 @@ const paginationShape = {
   order: SortOrderSchema.optional(),
 };
 
-export const AdminAnalyticsQuerySchema = withDateRangeCheck(baseFilterShape);
+export const AdminAnalyticsQuerySchema = applyDateRangeCheck(BaseAnalyticsFilterSchema);
 export type AdminAnalyticsQuery = z.infer<typeof AdminAnalyticsQuerySchema>;
 
-export const AdminAnalyticsWorksQuerySchema = withDateRangeCheck({
-  ...baseFilterShape,
-  ...paginationShape,
-  sort: AnalyticsWorkSortKeySchema.optional(),
-});
+export const AdminAnalyticsWorksQuerySchema = applyDateRangeCheck(
+  BaseAnalyticsFilterSchema.extend({
+    ...paginationShape,
+    sort: AnalyticsWorkSortKeySchema.optional(),
+  }),
+);
 export type AdminAnalyticsWorksQuery = z.infer<typeof AdminAnalyticsWorksQuerySchema>;
 
-export const AdminAnalyticsChaptersQuerySchema = withDateRangeCheck({
-  ...baseFilterShape,
-  ...paginationShape,
-  sort: AnalyticsChapterSortKeySchema.optional(),
-});
+export const AdminAnalyticsChaptersQuerySchema = applyDateRangeCheck(
+  BaseAnalyticsFilterSchema.extend({
+    ...paginationShape,
+    sort: AnalyticsChapterSortKeySchema.optional(),
+  }),
+);
 export type AdminAnalyticsChaptersQuery = z.infer<typeof AdminAnalyticsChaptersQuerySchema>;
 
 export const AdminAnalyticsWorkIdParamsSchema = z.object({

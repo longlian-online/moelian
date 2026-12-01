@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
@@ -206,22 +208,46 @@ export const parseEnv = (rawEnv: Readonly<Record<string, string | undefined>>): 
   });
 };
 
-const ENV_CANDIDATES: ReadonlyArray<string> = [
-  fileURLToPath(new URL('../../../.env', import.meta.url)),
-  fileURLToPath(new URL('../../../../../.env', import.meta.url)),
-];
+const findPackageRoot = (startDir: string): string | undefined => {
+  let current = resolve(startDir);
+  for (;;) {
+    if (existsSync(join(current, 'package.json'))) {
+      return current;
+    }
+    const parent = dirname(current);
+    if (parent === current) {
+      return undefined;
+    }
+    current = parent;
+  }
+};
+
+/**
+ * 独立于源码目录（src/infra/config/）与 tsdown 产物目录（dist/），
+ * 先定位最近的 apps/api 包根目录，再按 apps/api/.env -> 仓库根 .env 顺序构造候选路径，
+ * 避免产物运行期跳过 apps/api/.env 或向上越界读取仓库外目录。
+ */
+export const resolveLocalEnvCandidates = (
+  moduleUrl: string = import.meta.url,
+): ReadonlyArray<string> => {
+  const apiRoot = findPackageRoot(dirname(fileURLToPath(moduleUrl)));
+  if (!apiRoot) {
+    return [];
+  }
+  return [join(apiRoot, '.env'), resolve(apiRoot, '../..', '.env')];
+};
 
 /**
  * 按 process.env > apps/api/.env > ../../.env 顺序补充环境变量；
  * Node 原生 loadEnvFile 不会覆盖已存在的 process.env 变量。
  * 测试环境下跳过本地 .env 加载，保证测试与开发者本机环境完全隔离。
  */
-export const loadLocalEnv = (): void => {
+export const loadLocalEnv = (moduleUrl: string = import.meta.url): void => {
   if (process.env.NODE_ENV === 'test' || process.env.MOELIAN_SKIP_DOTENV === 'true') {
     return;
   }
 
-  for (const envPath of ENV_CANDIDATES) {
+  for (const envPath of resolveLocalEnvCandidates(moduleUrl)) {
     try {
       process.loadEnvFile(envPath);
     } catch (error: unknown) {

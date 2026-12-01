@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { splitClassificationTags } from '@moelian/contracts/common';
-import { ContentType, Prisma as PrismaNamespace, Status } from '@moelian/db';
+import { isUniqueConstraintError, Status } from '@moelian/db';
 import type { DbClient, ReaderClassificationScene, SerialStatus } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
@@ -34,7 +33,7 @@ export interface WorkClassificationSummaryRaw {
     readonly scene: ReaderClassificationScene;
     readonly count: number;
   }>;
-  readonly endingRows: Array<{ readonly content: string; readonly count: number }>;
+  readonly endingTagGroups: Array<{ readonly endingTagId: number; readonly count: number }>;
   readonly genreRows: Array<{
     readonly tagId: number;
     readonly content: string;
@@ -53,39 +52,6 @@ export class ReaderClassificationRepository {
       where: { id: workId, status: Status.Enable, deleted_at: null },
       select: { id: true, serial_status: true, content_type: true },
     });
-  }
-
-  async listReadableChaptersForClassification(workId: number): Promise<Array<{ id: number }>> {
-    return this.db.chapter.findMany({
-      where: {
-        work_id: workId,
-        status: Status.Enable,
-        deleted_at: null,
-        OR: [
-          { content_type: ContentType.Manga, product_id: { not: null } },
-          {
-            content_type: ContentType.Novel,
-            OR: [{ product_id: { not: null } }, { content_id: { not: null } }],
-          },
-        ],
-      },
-      orderBy: [{ priority: 'asc' }, { id: 'asc' }],
-      select: { id: true },
-    });
-  }
-
-  async hasCompleteActiveEndingTags(): Promise<boolean> {
-    const tags = await this.db.tag.findMany({
-      where: {
-        deleted_at: null,
-        OR: [
-          { content: { equals: 'HE', mode: 'insensitive' } },
-          { content: { equals: 'BE', mode: 'insensitive' } },
-        ],
-      },
-      select: { content: true },
-    });
-    return splitClassificationTags(tags).hasCompleteEndings;
   }
 
   async findSubmissionByRequestId(
@@ -134,10 +100,7 @@ export class ReaderClassificationRepository {
       });
       return { created: true, scene: created.scene };
     } catch (error: unknown) {
-      if (
-        error instanceof PrismaNamespace.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
+      if (isUniqueConstraintError(error)) {
         return { created: false };
       }
       throw error;
@@ -199,18 +162,6 @@ export class ReaderClassificationRepository {
       `,
     ]);
 
-    const endingTagIds = endingGroups
-      .map((group) => group.ending_tag_id)
-      .filter((id): id is number => id !== null);
-    const endingTags =
-      endingTagIds.length > 0
-        ? await this.db.tag.findMany({
-            where: { id: { in: endingTagIds } },
-            select: { id: true, content: true },
-          })
-        : [];
-    const endingTagMap = new Map(endingTags.map((tag) => [tag.id, tag.content]));
-
     return {
       work: {
         id: work.id,
@@ -222,11 +173,11 @@ export class ReaderClassificationRepository {
         scene: group.scene,
         count: group._count._all,
       })),
-      endingRows: endingGroups.flatMap((group) => {
-        if (group.ending_tag_id === null) return [];
-        const content = endingTagMap.get(group.ending_tag_id);
-        return content ? [{ content, count: group._count._all }] : [];
-      }),
+      endingTagGroups: endingGroups.flatMap((group) =>
+        group.ending_tag_id !== null
+          ? [{ endingTagId: group.ending_tag_id, count: group._count._all }]
+          : [],
+      ),
       genreRows: genreGroups.map((row) => ({
         tagId: row.tag_id,
         content: row.content,

@@ -1,6 +1,9 @@
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
-import { parseEnv } from '../../../src/infra/config/env.schema.ts';
+import { parseEnv, resolveLocalEnvCandidates } from '../../../src/infra/config/env.schema.ts';
 
 const BASE_ENV = {
   DATABASE_URL: 'postgresql://moelian:moelian@127.0.0.1:5432/moelian_api_test',
@@ -77,5 +80,21 @@ describe('parseEnv', () => {
     expect(config.cos.bucket).toBe('override-bucket');
     expect(config.cos.region).toBe('ap-guangzhou');
     expect(config.cos.url).toBe('https://cdn.example.com');
+  });
+
+  it('resolveLocalEnvCandidates 在源码与 tsdown 产物路径下均解析为 apps/api/.env 与仓库根 .env，绝不向上越界', () => {
+    const apiRoot = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
+    const repoRoot = resolve(apiRoot, '../..');
+    const expected = [join(apiRoot, '.env'), join(repoRoot, '.env')];
+
+    const fromSource = resolveLocalEnvCandidates(
+      pathToFileURL(join(apiRoot, 'src/infra/config/env.schema.ts')).href,
+    );
+    const fromBundle = resolveLocalEnvCandidates(
+      pathToFileURL(join(apiRoot, 'dist/main.mjs')).href,
+    );
+
+    expect(fromSource).toEqual(expected);
+    expect(fromBundle).toEqual(expected);
   });
 });

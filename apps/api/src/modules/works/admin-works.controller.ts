@@ -4,8 +4,7 @@ import { implement } from '@orpc/server';
 
 import { adminContract } from '@moelian/contracts/admin';
 
-import { AppDomainError } from '../../infra/orpc/domain-error.ts';
-import { CurrentUser, RequireSuperAdmin } from '../../infra/security/auth.decorators.ts';
+import { RequiredCurrentUser, RequireSuperAdmin } from '../../infra/security/auth.decorators.ts';
 import type { AuthUser } from '../../infra/security/auth.decorators.ts';
 import { WorksService } from './works.service.ts';
 
@@ -28,13 +27,10 @@ export class AdminWorksController {
   }
 
   @Implement(adminContract.works.create)
-  create(@CurrentUser() user: AuthUser | undefined) {
-    return implement(adminContract.works.create).handler(({ input }) => {
-      if (!user) {
-        throw new AppDomainError('UNAUTHORIZED');
-      }
-      return this.worksService.create(input.body, user.id);
-    });
+  create(@RequiredCurrentUser() user: AuthUser) {
+    return implement(adminContract.works.create).handler(({ input }) =>
+      this.worksService.create(input.body, user.id),
+    );
   }
 
   @Implement(adminContract.works.update)

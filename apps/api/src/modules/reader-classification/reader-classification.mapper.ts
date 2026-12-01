@@ -5,14 +5,23 @@ import type {
   AdminWorkReaderClassificationSummaryOutput,
 } from '@moelian/contracts/admin';
 import { ENDING_TAG_NAMES, normalizeEndingTagName } from '@moelian/contracts/common';
-import type { EndingTagName } from '@moelian/contracts/common';
+import type { EndingTagName, ReaderClassificationScene } from '@moelian/contracts/common';
 
 import type { WorkClassificationSummaryRaw } from './reader-classification.repository.ts';
+
+type SceneCountKey = 'firstChapter' | 'serialLatestChapter' | 'completedLastChapter';
+
+const SCENE_COUNT_KEY: Readonly<Record<ReaderClassificationScene, SceneCountKey>> = {
+  FirstChapter: 'firstChapter',
+  SerialLatestChapter: 'serialLatestChapter',
+  CompletedLastChapter: 'completedLastChapter',
+};
 
 @Injectable()
 export class ReaderClassificationMapper {
   toAdminSummaryOutput(
     raw: WorkClassificationSummaryRaw,
+    endingTagContents: ReadonlyMap<number, string>,
   ): AdminWorkReaderClassificationSummaryOutput {
     const totals = {
       all: 0,
@@ -23,23 +32,19 @@ export class ReaderClassificationMapper {
 
     for (const item of raw.sceneCounts) {
       totals.all += item.count;
-      if (item.scene === 'FirstChapter') {
-        totals.firstChapter += item.count;
-      } else if (item.scene === 'SerialLatestChapter') {
-        totals.serialLatestChapter += item.count;
-      } else {
-        totals.completedLastChapter += item.count;
-      }
+      totals[SCENE_COUNT_KEY[item.scene]] += item.count;
     }
 
     const endingCounts = new Map<EndingTagName, number>([
       ['HE', 0],
       ['BE', 0],
     ]);
-    for (const row of raw.endingRows) {
-      const normalized = normalizeEndingTagName(row.content);
+    for (const group of raw.endingTagGroups) {
+      const content = endingTagContents.get(group.endingTagId);
+      if (!content) continue;
+      const normalized = normalizeEndingTagName(content);
       if (normalized) {
-        endingCounts.set(normalized, (endingCounts.get(normalized) ?? 0) + row.count);
+        endingCounts.set(normalized, (endingCounts.get(normalized) ?? 0) + group.count);
       }
     }
 
@@ -59,13 +64,7 @@ export class ReaderClassificationMapper {
         genreMap.set(row.tagId, entry);
       }
       entry.total += row.count;
-      if (row.scene === 'FirstChapter') {
-        entry.firstChapter += row.count;
-      } else if (row.scene === 'SerialLatestChapter') {
-        entry.serialLatestChapter += row.count;
-      } else {
-        entry.completedLastChapter += row.count;
-      }
+      entry[SCENE_COUNT_KEY[row.scene]] += row.count;
     }
 
     const genres = [...genreMap.values()].toSorted(

@@ -17,6 +17,8 @@ import { UsersMapper } from './users.mapper.ts';
 import type { UserWithAvatar } from './users.repository.ts';
 import { UsersRepository } from './users.repository.ts';
 
+export type { UserWithAvatar };
+
 const PROTECTED_ADMIN_USERNAME = 'admin';
 
 const generateRandomLetters = (length = 6): string => {
@@ -113,13 +115,17 @@ export class UsersService {
     return this.repository.findActiveByUsernameWithAvatar(username);
   }
 
-  async changePasswordInTransaction(
+  /** 在事务外完成账号可变性校验与 CPU 密集的 bcrypt 哈希，避免事务长时间占用连接池。 */
+  async preparePasswordChange(id: number, newPassword: string): Promise<string> {
+    await this.assertMutableUser(id);
+    return bcrypt.hash(newPassword, await bcrypt.genSalt());
+  }
+
+  async updatePasswordInTx(
     id: number,
-    newPassword: string,
+    passwordHash: string,
     tx: DbTransactionClient,
   ): Promise<void> {
-    await this.assertMutableUser(id);
-    const passwordHash = await bcrypt.hash(newPassword, await bcrypt.genSalt());
     await this.repository.updatePassword(id, passwordHash, tx);
   }
 

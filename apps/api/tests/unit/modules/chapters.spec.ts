@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ContentType, ResourceType, SerialStatus, Status } from '@moelian/db';
-import type { Chapter, Resource } from '@moelian/db';
+import type { Chapter, DbTransactionClient, Resource } from '@moelian/db';
 
 import type { CosService } from '../../../src/infra/cos/cos.service.ts';
 import type { AnalyticsQueryService } from '../../../src/modules/analytics/analytics-query.service.ts';
@@ -50,6 +50,9 @@ const createResourceFixture = (overrides?: Partial<Resource>): Resource => ({
 
 const createChaptersHarness = () => {
   const repository = {
+    runTransaction: vi.fn<(fn: (tx: DbTransactionClient) => Promise<unknown>) => Promise<unknown>>(
+      async (fn) => fn({} as DbTransactionClient),
+    ),
     listForAdmin:
       vi.fn<() => Promise<{ readonly items: Array<Chapter>; readonly total: number }>>(),
     findActiveById: vi.fn<(id: number) => Promise<Chapter | null>>(),
@@ -59,8 +62,7 @@ const createChaptersHarness = () => {
     listLatestVisibleByWorkIds: vi.fn<() => Promise<Array<Chapter>>>(),
     countActiveByWorkId: vi.fn<(workId: number) => Promise<number>>(),
     updateStatus: vi.fn<() => Promise<void>>(),
-    updateWithWorkLock: vi.fn<() => Promise<void>>(),
-    softDeleteWithResources: vi.fn<() => Promise<void>>(),
+    softDelete: vi.fn<() => Promise<void>>(),
     publishAllReady: vi.fn<(workId: number) => Promise<PublishAllResult | null>>(),
   };
 
@@ -73,6 +75,7 @@ const createChaptersHarness = () => {
 
   const resourcesService = {
     findById: vi.fn<(id: number, status?: Status) => Promise<Resource | null>>(),
+    disableInTx: vi.fn<() => Promise<void>>().mockResolvedValue(),
   };
 
   const analyticsQueryService = {
@@ -164,7 +167,8 @@ describe('ChaptersService', () => {
   });
 
   it('上架前强制校验 productReady，删除同步禁用 content_id 与 product_id 资源', async () => {
-    const { service, repository, analyticsQueryService } = createChaptersHarness();
+    const { service, repository, resourcesService, analyticsQueryService } =
+      createChaptersHarness();
 
     repository.findActiveById.mockResolvedValueOnce(
       createChapterFixture({ content_type: ContentType.Manga, product_id: null, content_id: 9 }),
@@ -185,9 +189,10 @@ describe('ChaptersService', () => {
     repository.findActiveById.mockResolvedValueOnce(
       createChapterFixture({ id: 10, content_id: 9, product_id: 100 }),
     );
-    repository.softDeleteWithResources.mockResolvedValueOnce();
+    repository.softDelete.mockResolvedValueOnce();
     await service.delete(10);
-    expect(repository.softDeleteWithResources).toHaveBeenCalledWith(10, 9, 100, expect.any(Date));
+    expect(repository.softDelete).toHaveBeenCalledWith(10, expect.any(Date), expect.any(Object));
+    expect(resourcesService.disableInTx).toHaveBeenCalledWith([9, 100], expect.any(Object));
 
     repository.listForAdmin.mockResolvedValueOnce({
       items: [createChapterFixture({ id: 10, product_id: 100 })],

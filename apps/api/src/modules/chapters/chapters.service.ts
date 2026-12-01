@@ -7,7 +7,7 @@ import type {
 } from '@moelian/contracts/admin';
 import { ResourceType } from '@moelian/contracts/common';
 import type { PublicChapterContent } from '@moelian/contracts/public';
-import type { Chapter } from '@moelian/db';
+import type { Chapter, ContentType as DbContentType, DbTransactionClient } from '@moelian/db';
 import { ContentType, Status } from '@moelian/db';
 
 import { CosService } from '../../infra/cos/cos.service.ts';
@@ -16,8 +16,12 @@ import { AnalyticsQueryService } from '../analytics/analytics-query.service.ts';
 import { ResourceUrlService } from '../resources/resource-url.service.ts';
 import { ResourcesService } from '../resources/resources.service.ts';
 import { ChaptersMapper, isChapterProductReady } from './chapters.mapper.ts';
-import type { PublishAllResult } from './chapters.repository.ts';
 import { ChaptersRepository } from './chapters.repository.ts';
+import type {
+  CreateUploadedChapterInput,
+  PublishAllResult,
+  ReplaceUploadedChapterInput,
+} from './chapters.repository.ts';
 
 @Injectable()
 export class ChaptersService {
@@ -36,35 +40,15 @@ export class ChaptersService {
       throw new AppDomainError('NOT_FOUND');
     }
 
-    const work = {
-      id: chapter.Work.id,
-      title: chapter.Work.title,
-      author: chapter.Work.author,
-      serialStatus: chapter.Work.serial_status,
-    };
-
     const indexChapters = await this.repository.listVisibleForWorkIndex(chapter.work_id);
-    const chapters = indexChapters.map((item) => this.mapper.toPublicIndexItem(item));
 
     if (chapter.content_type === ContentType.Manga) {
       const urls = await this.resolveMangaUrls(chapter.product_id);
-      return {
-        chapterId: chapter.id,
-        contentType: ContentType.Manga,
-        work,
-        manga: { urls },
-        chapters,
-      };
+      return this.mapper.toPublicMangaContent(chapter, indexChapters, urls);
     }
 
     const novel = await this.resolveNovelContent(chapter);
-    return {
-      chapterId: chapter.id,
-      contentType: ContentType.Novel,
-      work,
-      novel,
-      chapters,
-    };
+    return this.mapper.toPublicNovelContent(chapter, indexChapters, novel);
   }
 
   async listForAdmin(query: AdminChapterListQuery): Promise<AdminChapterListOutput> {
@@ -86,11 +70,44 @@ export class ChaptersService {
     };
   }
 
+  /** 更新章节标题和排序，持 Work FOR UPDATE 锁与上传批次预留互斥。 */
   async update(id: number, input: AdminChapterUpdateBody): Promise<void> {
-    await this.repository.updateWithWorkLock({
-      id,
-      priority: input.priority,
-      title: input.title,
+    await this.repository.runTransaction(async (tx) => {
+      const chapter = await this.repository.findActiveById(id, tx);
+      if (!chapter) {
+        throw new AppDomainError('NOT_FOUND');
+      }
+
+      await this.repository.lockWork(chapter.work_id, tx);
+
+      const current = await this.repository.findActiveById(id, tx);
+      if (!current) {
+        throw new AppDomainError('NOT_FOUND');
+      }
+
+      if (current.title !== input.title) {
+        const duplicateCount = await this.repository.countActiveByWorkAndTitle(
+          chapter.work_id,
+          input.title,
+          id,
+          tx,
+        );
+        if (duplicateCount > 0) {
+          throw new AppDomainError('CHAPTER_TITLE_CONFLICT');
+        }
+
+        const reserved = await this.repository.hasPendingUploadReservationByTitle(
+          chapter.work_id,
+          input.title,
+          new Date(),
+          tx,
+        );
+        if (reserved) {
+          throw new AppDomainError('CHAPTER_UPLOADING');
+        }
+      }
+
+      await this.repository.updateTitleAndPriority(id, input.priority, input.title, tx);
     });
   }
 
@@ -110,16 +127,19 @@ export class ChaptersService {
     if (!chapter) {
       throw new AppDomainError('NOT_FOUND');
     }
-    await this.repository.softDeleteWithResources(
-      id,
-      chapter.content_id,
-      chapter.product_id,
-      new Date(),
-    );
+    const now = new Date();
+    await this.repository.runTransaction(async (tx) => {
+      await this.repository.softDelete(id, now, tx);
+      await this.resourcesService.disableInTx([chapter.content_id, chapter.product_id], tx);
+    });
   }
 
   async listVisibleForWorkIndex(workId: number): Promise<Array<Chapter>> {
     return this.repository.listVisibleForWorkIndex(workId);
+  }
+
+  async listReadableIdsForWork(workId: number): Promise<Array<{ id: number }>> {
+    return this.repository.listReadableIdsForWork(workId);
   }
 
   async findLatestVisibleByWorkId(workId: number): Promise<Chapter | null> {
@@ -140,6 +160,66 @@ export class ChaptersService {
       throw new AppDomainError('NOT_FOUND');
     }
     return result;
+  }
+
+  async lockChapterInTx(chapterId: number, tx: DbTransactionClient): Promise<void> {
+    await this.repository.lockChapter(chapterId, tx);
+  }
+
+  async findActiveByWorkAndTitlesInTx(
+    workId: number,
+    titles: ReadonlyArray<string>,
+    tx: DbTransactionClient,
+  ): Promise<Array<Chapter>> {
+    return this.repository.findActiveByWorkAndTitles(workId, titles, tx);
+  }
+
+  async findActiveByWorkAndIdsInTx(
+    workId: number,
+    ids: ReadonlyArray<number>,
+    contentType: DbContentType,
+    tx: DbTransactionClient,
+  ): Promise<Array<Chapter>> {
+    return this.repository.findActiveByWorkAndIds(workId, ids, contentType, tx);
+  }
+
+  async findActiveForWorkAndContentTypeInTx(
+    id: number,
+    workId: number,
+    contentType: DbContentType,
+    tx: DbTransactionClient,
+  ): Promise<Chapter | null> {
+    return this.repository.findActiveForWorkAndContentType(id, workId, contentType, tx);
+  }
+
+  async countActiveByWorkAndTitleInTx(
+    workId: number,
+    title: string,
+    tx: DbTransactionClient,
+  ): Promise<number> {
+    return this.repository.countActiveByWorkAndTitle(workId, title, undefined, tx);
+  }
+
+  async aggregateMaxNoAndPriorityInTx(
+    workId: number,
+    tx: DbTransactionClient,
+  ): Promise<{ readonly maxNo: number; readonly maxPriority: number }> {
+    return this.repository.aggregateMaxNoAndPriority(workId, tx);
+  }
+
+  async createUploadedInTx(
+    input: CreateUploadedChapterInput,
+    tx: DbTransactionClient,
+  ): Promise<Chapter> {
+    return this.repository.createUploaded(input, tx);
+  }
+
+  async replaceUploadedContentInTx(
+    id: number,
+    input: ReplaceUploadedChapterInput,
+    tx: DbTransactionClient,
+  ): Promise<Chapter> {
+    return this.repository.replaceUploadedContent(id, input, tx);
   }
 
   private async resolveDirKey(

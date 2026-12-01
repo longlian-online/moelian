@@ -4,9 +4,12 @@ import type {
   AdminAnalyticsQuery,
   AnalyticsDay,
   AnalyticsMetrics,
+  AnalyticsOverviewOutput,
+  AnalyticsWorkDetailOutput,
   AnalyticsWorkRankItem,
 } from '@moelian/contracts/admin';
 import { DAY_MS, formatBeijingDate, ResourceType } from '@moelian/contracts/common';
+import type { ContentType } from '@moelian/db';
 
 import { ResourceUrlService } from '../resources/resource-url.service.ts';
 import { analyticsBounds } from './analytics.repository.ts';
@@ -89,6 +92,36 @@ export class AnalyticsMapper {
       });
     }
     return result;
+  }
+
+  toOverviewOutput(
+    query: AdminAnalyticsQuery,
+    rows: ReadonlyArray<DailyMetricRow>,
+    stays: ReadonlyArray<StayRow>,
+  ): AnalyticsOverviewOutput {
+    return {
+      overview: {
+        ...this.aggregateMetrics(rows),
+        averageStayMs: this.computeAverageStayMs(stays),
+      },
+      trend: this.buildTrend(query, rows, stays),
+    };
+  }
+
+  toWorkDetailOutput(
+    query: AdminAnalyticsQuery,
+    work: { readonly id: number; readonly title: string; readonly content_type: ContentType },
+    rows: ReadonlyArray<DailyMetricRow>,
+  ): AnalyticsWorkDetailOutput {
+    return {
+      work: {
+        id: work.id,
+        title: work.title,
+        contentType: work.content_type,
+        ...this.aggregateMetrics(rows),
+      },
+      trend: this.buildTrend(query, rows),
+    };
   }
 
   toWorkRankItem(row: WorkRankRow): AnalyticsWorkRankItem {

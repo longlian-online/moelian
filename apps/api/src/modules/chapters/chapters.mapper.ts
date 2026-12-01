@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
 import type { AdminChapterListItem } from '@moelian/contracts/admin';
-import type { PublicWorkChapterItem } from '@moelian/contracts/public';
+import type { PublicChapterContent, PublicWorkChapterItem } from '@moelian/contracts/public';
 import type { Chapter } from '@moelian/db';
 import { ContentType } from '@moelian/db';
+
+import type { EnabledChapterWithWork } from './chapters.repository.ts';
 
 export const isChapterProductReady = (
   chapter: Pick<Chapter, 'content_type' | 'product_id' | 'content_id'>,
@@ -38,6 +40,44 @@ export class ChaptersMapper {
       id: chapter.id,
       title: chapter.title,
       no: chapter.no,
+    };
+  }
+
+  toPublicMangaContent(
+    chapter: EnabledChapterWithWork,
+    indexChapters: ReadonlyArray<Pick<Chapter, 'id' | 'title' | 'no'>>,
+    urls: Array<string>,
+  ): PublicChapterContent {
+    return {
+      chapterId: chapter.id,
+      contentType: ContentType.Manga,
+      work: {
+        id: chapter.Work.id,
+        title: chapter.Work.title,
+        author: chapter.Work.author,
+        serialStatus: chapter.Work.serial_status,
+      },
+      manga: { urls },
+      chapters: indexChapters.map((item) => this.toPublicIndexItem(item)),
+    };
+  }
+
+  toPublicNovelContent(
+    chapter: EnabledChapterWithWork,
+    indexChapters: ReadonlyArray<Pick<Chapter, 'id' | 'title' | 'no'>>,
+    novel: { readonly url?: string; readonly urlMap?: Record<string, string> },
+  ): PublicChapterContent {
+    return {
+      chapterId: chapter.id,
+      contentType: ContentType.Novel,
+      work: {
+        id: chapter.Work.id,
+        title: chapter.Work.title,
+        author: chapter.Work.author,
+        serialStatus: chapter.Work.serial_status,
+      },
+      novel,
+      chapters: indexChapters.map((item) => this.toPublicIndexItem(item)),
     };
   }
 }

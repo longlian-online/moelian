@@ -12,6 +12,7 @@ import type {
 import { Status as DbStatus } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
+import { RefreshSessionRevoker } from '../../infra/db/refresh-session-revoker.ts';
 
 export type UserWithAvatar = User & {
   Avatar: Resource | null;
@@ -37,7 +38,10 @@ export interface CreateUserRecordInput {
 
 @Injectable()
 export class UsersRepository {
-  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+  constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    private readonly sessionRevoker: RefreshSessionRevoker,
+  ) {}
 
   async findActiveByIdWithAvatar(id: number): Promise<UserWithAvatar | null> {
     return this.db.user.findFirst({
@@ -106,10 +110,7 @@ export class UsersRepository {
         data: { status },
       });
       if (status === DbStatus.Disable) {
-        await tx.refreshSession.updateMany({
-          where: { user_id: id, revoked_at: null },
-          data: { revoked_at: now },
-        });
+        await this.sessionRevoker.revokeAllForUser(tx, id, now);
       }
     });
   }
@@ -120,10 +121,7 @@ export class UsersRepository {
         where: { id },
         data: { password: passwordHash },
       });
-      await tx.refreshSession.updateMany({
-        where: { user_id: id, revoked_at: null },
-        data: { revoked_at: now },
-      });
+      await this.sessionRevoker.revokeAllForUser(tx, id, now);
     });
   }
 
@@ -133,10 +131,7 @@ export class UsersRepository {
         where: { id },
         data: { deleted_at: now },
       });
-      await tx.refreshSession.updateMany({
-        where: { user_id: id, revoked_at: null },
-        data: { revoked_at: now },
-      });
+      await this.sessionRevoker.revokeAllForUser(tx, id, now);
     });
   }
 

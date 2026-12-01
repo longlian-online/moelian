@@ -15,6 +15,8 @@ import { AnalyticsMapper } from './analytics.mapper.ts';
 import { AnalyticsRepository } from './analytics.repository.ts';
 import type { WorkVisitCount } from './analytics.repository.ts';
 
+export type { WorkVisitCount };
+
 @Injectable()
 export class AnalyticsQueryService {
   constructor(
@@ -27,13 +29,7 @@ export class AnalyticsQueryService {
       this.repository.queryDailyMetricRows(query),
       this.repository.queryStayRows(query),
     ]);
-    return {
-      overview: {
-        ...this.mapper.aggregateMetrics(rows),
-        averageStayMs: this.mapper.computeAverageStayMs(stays),
-      },
-      trend: this.mapper.buildTrend(query, rows, stays),
-    };
+    return this.mapper.toOverviewOutput(query, rows, stays);
   }
 
   async getWorks(query: AdminAnalyticsWorksQuery): Promise<AnalyticsWorksOutput> {
@@ -58,15 +54,7 @@ export class AnalyticsQueryService {
     if (!work) {
       throw new AppDomainError('NOT_FOUND');
     }
-    return {
-      work: {
-        id: work.id,
-        title: work.title,
-        contentType: work.content_type,
-        ...this.mapper.aggregateMetrics(rows),
-      },
-      trend: this.mapper.buildTrend(query, rows),
-    };
+    return this.mapper.toWorkDetailOutput(query, work, rows);
   }
 
   async getWorkChapters(

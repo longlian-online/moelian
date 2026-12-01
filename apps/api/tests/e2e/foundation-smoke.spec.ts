@@ -6,7 +6,6 @@ import { Test } from '@nestjs/testing';
 import { Throttle } from '@nestjs/throttler';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
-import { SignJWT } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { adminContract } from '@moelian/contracts/admin';
@@ -30,6 +29,7 @@ import {
 import type { AuthUser } from '../../src/infra/security/auth.decorators.ts';
 import { BOUNDED_JSON_ROUTES } from '../../src/infra/security/bounded-json.middleware.ts';
 import { SecurityModule } from '../../src/infra/security/security.module.ts';
+import { signTestAccessToken } from '../helpers/auth.ts';
 
 const TEST_JWT_SECRET = 'smoke-test-jwt-secret-at-least-32-characters-long';
 
@@ -109,13 +109,8 @@ class SmokeController {
   }
 }
 
-const signTestToken = async (user: AuthUser): Promise<string> =>
-  new SignJWT({ username: user.username, role: user.role })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setSubject(String(user.id))
-    .setIssuedAt()
-    .setExpirationTime('15m')
-    .sign(new TextEncoder().encode(TEST_JWT_SECRET));
+const signTestToken = (user: AuthUser): Promise<string> =>
+  signTestAccessToken(user, TEST_JWT_SECRET);
 
 describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)', () => {
   let app: NestNodeApplication | undefined;

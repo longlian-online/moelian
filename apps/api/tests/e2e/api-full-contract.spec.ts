@@ -1,7 +1,6 @@
 import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
-import { SignJWT } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Role } from '@moelian/contracts/common';
@@ -10,18 +9,15 @@ import { ReaderClassificationScene, SerialStatus } from '@moelian/db';
 import { AppModule, configureApiApp } from '../../src/app.module.ts';
 import { AppConfigService } from '../../src/infra/config/app-config.module.ts';
 import { DB_CLIENT } from '../../src/infra/db/db.tokens.ts';
+import { sanitizeLogValue } from '../../src/infra/observability/log-sanitizer.ts';
+import { AppLoggerService } from '../../src/infra/observability/logger.service.ts';
 import type { AuthUser } from '../../src/infra/security/auth.decorators.ts';
+import { signTestAccessToken } from '../helpers/auth.ts';
 
 const TEST_JWT_SECRET = 'full-contract-e2e-jwt-secret-at-least-32-characters';
 const TEST_REQUEST_UUID = '550e8400-e29b-41d4-a716-446655440001';
 
-const signToken = async (user: AuthUser): Promise<string> =>
-  new SignJWT({ username: user.username, role: user.role })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setSubject(String(user.id))
-    .setIssuedAt()
-    .setExpirationTime('15m')
-    .sign(new TextEncoder().encode(TEST_JWT_SECRET));
+const signToken = (user: AuthUser): Promise<string> => signTestAccessToken(user, TEST_JWT_SECRET);
 
 const createMockDb = () => ({
   $queryRaw: vi
@@ -333,5 +329,60 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     });
     expect(uploadForbidden.statusCode).toBe(403);
     expect(uploadForbidden.json()).toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('验证全局请求体字节上限（/auth/login 16 KiB、/public/analytics/events 64 KiB 返回 413）与 oRPC 5xx 保留原始脱敏异常堆栈', async () => {
+    const db = createMockDb();
+    const { app: instance } = await bootFullApp({ db });
+
+    // 1. POST /auth/login 超过 16 KiB 返回 413
+    const hugeLogin = await instance.inject({
+      method: 'POST',
+      url: '/auth/login',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ username: 'editor', password: 'x'.repeat(17 * 1024) }),
+    });
+    expect(hugeLogin.statusCode).toBe(413);
+    expect(hugeLogin.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
+
+    // 2. POST /public/analytics/events 超过 64 KiB 返回 413
+    const hugeAnalytics = await instance.inject({
+      method: 'POST',
+      url: '/public/analytics/events',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ padding: 'x'.repeat(65 * 1024) }),
+    });
+    expect(hugeAnalytics.statusCode).toBe(413);
+    expect(hugeAnalytics.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
+
+    // 3. oRPC handler 抛出未捕获系统异常时，在包装成通用 500 前完整记录原始异常类、消息与堆栈（不重复记录）
+    const logger = instance.get(AppLoggerService);
+    const errorSpy = vi.spyOn(logger, 'error');
+    const boom = new TypeError('unexpected db failure Bearer secret-runtime-token');
+    db.feedback.findMany.mockRejectedValueOnce(boom);
+
+    const token = await signToken({ id: 2, username: 'editor', role: Role.Normal });
+    const crashRes = await instance.inject({
+      method: 'GET',
+      url: '/admin/feedbacks?page=1&limit=10',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(crashRes.statusCode).toBe(500);
+
+    const serverErrorCalls = errorSpy.mock.calls.filter(
+      ([, meta]) =>
+        typeof meta === 'object' &&
+        meta !== null &&
+        'event' in meta &&
+        meta.event === 'server.error',
+    );
+    expect(serverErrorCalls).toHaveLength(1);
+    const loggedMeta = serverErrorCalls[0]?.[1] as { readonly error?: unknown };
+    expect(loggedMeta.error).toBe(boom);
+    const sanitized = sanitizeLogValue(loggedMeta.error) as Record<string, unknown>;
+    expect(sanitized.name).toBe('TypeError');
+    expect(sanitized.message).toBe('unexpected db failure Bearer [REDACTED]');
+    expect(sanitized.stack).toContain('TypeError');
+    expect(sanitized.stack).not.toContain('secret-runtime-token');
   });
 });

@@ -5,6 +5,7 @@ import { createPrismaClient } from '@moelian/db';
 
 import { AppConfigService } from '../config/app-config.module.ts';
 import { DB_CLIENT } from './db.tokens.ts';
+import { RefreshSessionRevoker } from './refresh-session-revoker.ts';
 
 @Global()
 @Module({
@@ -17,8 +18,9 @@ import { DB_CLIENT } from './db.tokens.ts';
           connectionString: config.database.url,
         }),
     },
+    RefreshSessionRevoker,
   ],
-  exports: [DB_CLIENT],
+  exports: [DB_CLIENT, RefreshSessionRevoker],
 })
 export class DbModule implements OnModuleDestroy {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}

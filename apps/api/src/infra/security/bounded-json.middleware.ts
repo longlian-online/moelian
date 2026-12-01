@@ -2,33 +2,51 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 
 import { Inject, Injectable, NestMiddleware, Optional } from '@nestjs/common';
 
-import { PUBLIC_ERRORS } from '@moelian/contracts/errors';
+import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 
-import { getRequestContext } from '../observability/request-context.ts';
+import { buildSecurityErrorBody } from './security-error.ts';
+import type { SecurityErrorCode } from './security-error.ts';
 
 export interface BoundedJsonRoute {
   readonly path: string;
   readonly method: string;
   readonly maxBytes: number;
+  readonly strict?: boolean;
 }
 
 export const BOUNDED_JSON_ROUTES = Symbol('BOUNDED_JSON_ROUTES');
 
+/**
+ * 未在路由表中显式收紧的写接口默认 JSON 字节上限（1 MiB），
+ * 防止关闭 Nest 全局 bodyParser 后由 @orpc/nest 无上限缓冲请求流导致内存耗尽。
+ */
+const DEFAULT_MAX_JSON_BODY_BYTES = 1024 * 1024;
+
 export const DEFAULT_BOUNDED_JSON_ROUTES: ReadonlyArray<BoundedJsonRoute> = [
-  { path: '/public/feedbacks', method: 'POST', maxBytes: 16 * 1024 },
-  { path: '/public/reader-classifications', method: 'POST', maxBytes: 4 * 1024 },
+  { path: '/public/feedbacks', method: 'POST', maxBytes: 16 * 1024, strict: true },
+  { path: '/public/reader-classifications', method: 'POST', maxBytes: 4 * 1024, strict: true },
+  { path: '/auth/login', method: 'POST', maxBytes: 16 * 1024, strict: true },
+  { path: '/public/analytics/events', method: 'POST', maxBytes: 64 * 1024, strict: true },
+  { path: '/admin/upload-batches', method: 'POST', maxBytes: 2 * 1024 * 1024, strict: false },
 ];
 
-type BoundedJsonErrorCode = 'PAYLOAD_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE' | 'BAD_REQUEST';
+const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+type BoundedJsonErrorCode = Extract<
+  SecurityErrorCode,
+  'PAYLOAD_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE' | 'BAD_REQUEST'
+>;
 
 class BoundedJsonRejection extends Error {
+  readonly status: number;
+
   constructor(
-    readonly status: 400 | 413 | 415,
     readonly code: BoundedJsonErrorCode,
-    message: string,
+    readonly customMessage?: string,
   ) {
-    super(message);
+    super(customMessage ?? code);
     this.name = 'BoundedJsonRejection';
+    this.status = ERROR_STATUS_MAP[code] ?? 500;
   }
 }
 
@@ -45,33 +63,38 @@ const normalizePath = (rawUrl: string | undefined): string => {
   return path;
 };
 
+export interface ReadBoundedJsonOptions {
+  readonly allowEmptyBody?: boolean;
+}
+
 /**
  * 在解析 JSON 之前按流式字节上限与媒体类型校验请求体，防止超大或压缩炸弹载荷耗尽内存。
- * 完整延续原 apps/main/server/utils/bounded-json.ts 的 413 / 415 / 400 语义。
+ * 完整延续原 apps/main/server/utils/bounded-json.ts 的 413 / 415 / 400 语义，
+ * 并为所有非显式配置的写路由提供默认字节上限保护。
  */
 export const readBoundedJsonStream = async (
   req: IncomingMessage,
   maxBytes: number,
+  options?: ReadBoundedJsonOptions,
 ): Promise<unknown> => {
+  const allowEmptyBody = options?.allowEmptyBody ?? false;
   const rawContentType = firstHeaderValue(req.headers['content-type']);
   const contentType = rawContentType?.split(';', 1)[0]?.trim().toLowerCase();
   const encoding = firstHeaderValue(req.headers['content-encoding'])?.trim().toLowerCase();
 
-  if (contentType !== 'application/json' || (encoding && encoding !== 'identity')) {
-    throw new BoundedJsonRejection(
-      415,
-      'UNSUPPORTED_MEDIA_TYPE',
-      PUBLIC_ERRORS.UNSUPPORTED_MEDIA_TYPE.message,
-    );
+  if (encoding && encoding !== 'identity') {
+    throw new BoundedJsonRejection('UNSUPPORTED_MEDIA_TYPE');
+  }
+  if (!allowEmptyBody && contentType !== 'application/json') {
+    throw new BoundedJsonRejection('UNSUPPORTED_MEDIA_TYPE');
+  }
+  if (allowEmptyBody && contentType !== undefined && contentType !== 'application/json') {
+    throw new BoundedJsonRejection('UNSUPPORTED_MEDIA_TYPE');
   }
 
   const contentLength = firstHeaderValue(req.headers['content-length']);
   if (contentLength !== undefined && Number(contentLength) > maxBytes) {
-    throw new BoundedJsonRejection(
-      413,
-      'PAYLOAD_TOO_LARGE',
-      PUBLIC_ERRORS.PAYLOAD_TOO_LARGE.message,
-    );
+    throw new BoundedJsonRejection('PAYLOAD_TOO_LARGE');
   }
 
   const chunks: Array<Uint8Array> = [];
@@ -85,20 +108,23 @@ export const readBoundedJsonStream = async (
     }
     size += chunk.byteLength;
     if (size > maxBytes) {
-      throw new BoundedJsonRejection(
-        413,
-        'PAYLOAD_TOO_LARGE',
-        PUBLIC_ERRORS.PAYLOAD_TOO_LARGE.message,
-      );
+      throw new BoundedJsonRejection('PAYLOAD_TOO_LARGE');
     }
     chunks.push(chunk);
+  }
+
+  if (size === 0 && allowEmptyBody) {
+    return undefined;
+  }
+  if (contentType !== 'application/json') {
+    throw new BoundedJsonRejection('UNSUPPORTED_MEDIA_TYPE');
   }
 
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size));
     return JSON.parse(text) as unknown;
   } catch {
-    throw new BoundedJsonRejection(400, 'BAD_REQUEST', '请求内容不是有效的 UTF-8 JSON');
+    throw new BoundedJsonRejection('BAD_REQUEST', '请求内容不是有效的 UTF-8 JSON');
   }
 };
 
@@ -107,23 +133,13 @@ const sendRejection = (
   res: ServerResponse,
   rejection: BoundedJsonRejection,
 ): void => {
-  const requestContext = getRequestContext();
-  if (requestContext) {
-    requestContext.errorCode = rejection.code;
-  }
-  if ((rejection.status === 413 || rejection.status === 415) && req.httpVersionMajor === 1) {
+  const body = buildSecurityErrorBody(rejection.code, rejection.customMessage);
+  if ((body.status === 413 || body.status === 415) && req.httpVersionMajor === 1) {
     res.setHeader('Connection', 'close');
   }
-  res.statusCode = rejection.status;
+  res.statusCode = body.status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(
-    JSON.stringify({
-      defined: true,
-      code: rejection.code,
-      status: rejection.status,
-      message: rejection.message,
-    }),
-  );
+  res.end(JSON.stringify(body));
 };
 
 export interface BoundedJsonRequest extends IncomingMessage {
@@ -153,13 +169,20 @@ export class BoundedJsonMiddleware implements NestMiddleware {
     const matched = this.routes.find(
       (route) => route.method.toUpperCase() === method && route.path === path,
     );
-    if (!matched) {
+
+    if (!matched && !BODY_METHODS.has(method)) {
       next();
       return;
     }
 
+    const maxBytes = matched?.maxBytes ?? DEFAULT_MAX_JSON_BODY_BYTES;
+    const allowEmptyBody = matched ? !(matched.strict ?? true) : true;
+
     try {
-      req.body = await readBoundedJsonStream(req, matched.maxBytes);
+      const parsed = await readBoundedJsonStream(req, maxBytes, { allowEmptyBody });
+      if (parsed !== undefined) {
+        req.body = parsed;
+      }
       next();
     } catch (error: unknown) {
       if (error instanceof BoundedJsonRejection) {

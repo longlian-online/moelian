@@ -17,21 +17,11 @@ import { AppOrpcModule } from '../../src/infra/orpc/orpc.module.ts';
 import { SecurityModule } from '../../src/infra/security/security.module.ts';
 import { AuthModule } from '../../src/modules/auth/auth.module.ts';
 import { UsersModule } from '../../src/modules/users/users.module.ts';
+import { assertIsolatedTestDb, resetApiTestDatabase } from '../helpers/test-db.ts';
 
 const TEST_DB_URL = process.env.API_TEST_DATABASE_URL?.trim();
-const ALLOWED_TEST_DB_NAME = 'moelian_api_test';
 const TEST_JWT_SECRET = 'integration-test-jwt-secret-at-least-32-characters';
 const REFRESH_COOKIE_PATTERN = /moelian_refresh=([^;]+)/;
-
-const assertIsolatedTestDb = (connectionString: string): void => {
-  const parsed = new URL(connectionString);
-  const dbName = parsed.pathname.startsWith('/') ? parsed.pathname.slice(1) : parsed.pathname;
-  if (dbName !== ALLOWED_TEST_DB_NAME) {
-    throw new Error(
-      `拒绝连接非隔离测试库 ${dbName}，API_TEST_DATABASE_URL 必须指向 ${ALLOWED_TEST_DB_NAME}`,
-    );
-  }
-};
 
 const extractRefreshCookie = (headers: {
   readonly 'set-cookie'?: string | number | ReadonlyArray<string>;
@@ -78,13 +68,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
   });
 
   beforeEach(async () => {
-    await db.uploadBatchChapter.deleteMany();
-    await db.uploadBatch.deleteMany();
-    await db.chapter.deleteMany();
-    await db.work.deleteMany();
-    await db.resource.deleteMany();
-    await db.refreshSession.deleteMany();
-    await db.user.deleteMany();
+    await resetApiTestDatabase(db);
   });
 
   afterAll(async () => {

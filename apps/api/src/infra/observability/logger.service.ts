@@ -36,8 +36,9 @@ const extractMeta = (optionalParams: ReadonlyArray<unknown>): Record<string, unk
   if (optionalParams.length === 1) {
     const first = optionalParams[0];
     if (typeof first === 'string') return { context: first };
+    if (first instanceof Error) return { error: first };
     if (first && typeof first === 'object' && !Array.isArray(first)) {
-      return first as Record<string, unknown>;
+      return Object.fromEntries(Object.entries(first));
     }
   }
   const last = optionalParams.at(-1);

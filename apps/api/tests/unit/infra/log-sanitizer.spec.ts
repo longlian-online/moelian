@@ -32,10 +32,22 @@ describe('log sanitizer', () => {
     expect(sanitized.count).toBe('42');
     expect(sanitized.self).toBe('[Circular]');
 
-    const errorSanitized = sanitizeLogValue(
-      new Error('failed for https://api.example.com/upload?signature=abc'),
-    ) as Record<string, unknown>;
+    const errorWithSecret = new Error(
+      'failed for https://api.example.com/upload?signature=abc with Bearer top-secret-jwt',
+    );
+    errorWithSecret.stack =
+      'Error: Authorization: Bearer header-secret-jwt | token Bearer stack-secret-jwt\n    at callApi (https://user:pass@api.example.com/x?token=999:1:1)';
+
+    const errorSanitized = sanitizeLogValue(errorWithSecret) as Record<string, unknown>;
     expect(errorSanitized.name).toBe('Error');
-    expect(errorSanitized.message).toBe('failed for https://api.example.com/upload?[REDACTED]');
+    expect(errorSanitized.message).toBe(
+      'failed for https://api.example.com/upload?[REDACTED] with Bearer [REDACTED]',
+    );
+    expect(errorSanitized.stack).toContain('Authorization: [REDACTED]');
+    expect(errorSanitized.stack).toContain('Bearer [REDACTED]');
+    expect(errorSanitized.stack).not.toContain('header-secret-jwt');
+    expect(errorSanitized.stack).not.toContain('stack-secret-jwt');
+    expect(errorSanitized.stack).not.toContain('user:pass');
+    expect(errorSanitized.stack).not.toContain('token=999');
   });
 });

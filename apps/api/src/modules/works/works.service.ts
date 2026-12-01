@@ -20,6 +20,7 @@ import type { Status, Work } from '@moelian/db';
 import { AppDomainError } from '../../infra/orpc/domain-error.ts';
 import { AnalyticsQueryService } from '../analytics/analytics-query.service.ts';
 import { ChaptersService } from '../chapters/chapters.service.ts';
+import { ResourcesService } from '../resources/resources.service.ts';
 import { TagsService } from '../tags/tags.service.ts';
 import { WorksMapper } from './works.mapper.ts';
 import { WorksRepository } from './works.repository.ts';
@@ -30,6 +31,7 @@ export class WorksService {
     private readonly repository: WorksRepository,
     private readonly mapper: WorksMapper,
     private readonly chaptersService: ChaptersService,
+    private readonly resourcesService: ResourcesService,
     private readonly tagsService: TagsService,
     private readonly analyticsQueryService: AnalyticsQueryService,
   ) {}
@@ -171,7 +173,10 @@ export class WorksService {
     if (!work) {
       throw new AppDomainError('NOT_FOUND');
     }
-    await this.repository.updateCoverWithResource(id, coverId, work.cover_id);
+    await this.repository.runTransaction(async (tx) => {
+      await this.repository.updateCoverId(id, coverId, tx);
+      await this.resourcesService.swapResourceInTx(coverId, work.cover_id, tx);
+    });
   }
 
   async updateStatus(id: number, status: Status): Promise<void> {
@@ -213,7 +218,11 @@ export class WorksService {
     if (await this.chaptersService.workHasChapter(id)) {
       throw new AppDomainError('WORK_HAS_CHAPTERS');
     }
-    await this.repository.softDeleteWithCover(id, work.cover_id, new Date());
+    const now = new Date();
+    await this.repository.runTransaction(async (tx) => {
+      await this.repository.softDelete(id, now, tx);
+      await this.resourcesService.disableInTx([work.cover_id], tx);
+    });
   }
 
   async findActiveById(id: number): Promise<Work | null> {

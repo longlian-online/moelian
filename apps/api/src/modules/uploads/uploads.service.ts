@@ -16,17 +16,27 @@ import { CosService } from '../../infra/cos/cos.service.ts';
 import type { CosDirectoryObject } from '../../infra/cos/cos.service.ts';
 import { AppLoggerService } from '../../infra/observability/logger.service.ts';
 import { AppDomainError } from '../../infra/orpc/domain-error.ts';
+import { ChaptersService } from '../chapters/chapters.service.ts';
+import { ResourcesService } from '../resources/resources.service.ts';
+import { getReservedChapterPriority } from './upload-priority.helper.ts';
+import { UploadsMapper } from './uploads.mapper.ts';
 import { UploadsRepository } from './uploads.repository.ts';
 import type { ExpiredUploadBatchRecord, UploadBatchRecord } from './uploads.repository.ts';
 
 const FILE_EXT_PATTERN = /\.[^.]+$/;
+const BATCH_LEASE_MS = 24 * 60 * 60 * 1000;
 const CANDIDATE_LEASE_REFRESH_INTERVAL_MS = 60_000;
 const NOVEL_INDEX_MAX_BYTES = 10 * 1024 * 1024;
+
+const nextLeaseExpiry = (): Date => new Date(Date.now() + BATCH_LEASE_MS);
 
 @Injectable()
 export class UploadsService {
   constructor(
     private readonly repository: UploadsRepository,
+    private readonly mapper: UploadsMapper,
+    private readonly chaptersService: ChaptersService,
+    private readonly resourcesService: ResourcesService,
     private readonly cos: CosService,
     private readonly logger: AppLoggerService,
   ) {}
@@ -48,11 +58,115 @@ export class UploadsService {
     }
   }
 
+  /** 在作品锁内预留章节标题和编号，同一请求 ID 可幂等重试。 */
   async createUploadBatch(
     data: AdminUploadBatchCreateBody,
     ownerId: number,
   ): Promise<AdminUploadBatchCreateOutput> {
-    return this.repository.createBatch(data, ownerId);
+    return this.repository.runTransaction(async (tx) => {
+      await this.repository.lockWork(data.workId, tx);
+
+      const work = await this.repository.findActiveWorkForUpload(data.workId, data.contentType, tx);
+      if (!work) {
+        throw new AppDomainError('NOT_FOUND', '目标作品不存在');
+      }
+
+      const existing = await this.repository.findByOwnerAndRequestId(ownerId, data.requestId, tx);
+      if (existing) {
+        const same =
+          existing.work_id === data.workId &&
+          existing.content_type === data.contentType &&
+          JSON.stringify(
+            existing.chapters.map((chapter) => ({
+              clientId: chapter.client_id,
+              title: chapter.title,
+              chapterId: chapter.target_chapter_id ?? undefined,
+              files: UploadManifestFilesSchema.parse(chapter.files),
+            })),
+          ) === JSON.stringify(data.chapters);
+        if (!same) {
+          throw new AppDomainError('REQUEST_ID_CONFLICT', '同一请求标识对应的上传清单不同');
+        }
+        return { id: existing.id };
+      }
+
+      const titles = data.chapters.map((chapter) => chapter.title);
+      const current = await this.chaptersService.findActiveByWorkAndTitlesInTx(work.id, titles, tx);
+
+      // 一次取回全部替换目标，校验和预留编号复用同一份结果，缩短作品锁持有时间。
+      const targetIds = data.chapters.flatMap((chapter) =>
+        chapter.chapterId !== undefined ? [chapter.chapterId] : [],
+      );
+      const targetRows = await this.chaptersService.findActiveByWorkAndIdsInTx(
+        work.id,
+        targetIds,
+        data.contentType,
+        tx,
+      );
+      const targets = new Map(targetRows.map((chapter) => [chapter.id, chapter]));
+
+      for (const chapter of data.chapters) {
+        if (current.some((item) => item.title === chapter.title && item.id !== chapter.chapterId)) {
+          throw new AppDomainError('CHAPTER_TITLE_CONFLICT');
+        }
+        if (chapter.chapterId !== undefined && !targets.has(chapter.chapterId)) {
+          throw new AppDomainError('NOT_FOUND', '替换的目标章节不存在');
+        }
+      }
+
+      const reservations = await this.repository.listPendingReservations(work.id, new Date(), tx);
+      if (
+        reservations.some(
+          (reservation) =>
+            titles.includes(reservation.title) ||
+            (reservation.target_chapter_id !== null &&
+              data.chapters.some((chapter) => chapter.chapterId === reservation.target_chapter_id)),
+        )
+      ) {
+        throw new AppDomainError('CHAPTER_UPLOADING', '章节已在另一个上传批次中');
+      }
+
+      const { maxNo, maxPriority } = await this.chaptersService.aggregateMaxNoAndPriorityInTx(
+        work.id,
+        tx,
+      );
+      let no = Math.max(maxNo, ...reservations.map((item) => item.no));
+      let priority = Math.max(maxPriority, ...reservations.map(getReservedChapterPriority));
+
+      const id = uuidv7();
+      await this.repository.createBatchRecord(
+        {
+          id,
+          request_id: data.requestId,
+          owner_id: ownerId,
+          work_id: work.id,
+          content_type: data.contentType,
+          expires_at: nextLeaseExpiry(),
+          chapters: data.chapters.map((chapter) => {
+            const target =
+              chapter.chapterId !== undefined ? targets.get(chapter.chapterId) : undefined;
+            const chapterPriority = target ? target.priority : (priority += 10);
+            return {
+              client_id: chapter.clientId,
+              title: chapter.title,
+              no: target?.no ?? ++no,
+              target_chapter_id: chapter.chapterId ?? null,
+              original_product_id: target?.product_id ?? null,
+              original_content_id: target?.content_id ?? null,
+              prefix: `UploadStaging/${id}/${chapter.clientId}/`,
+              files: target
+                ? chapter.files
+                : chapter.files.map((file, index) =>
+                    index === 0 ? { ...file, chapterPriority } : file,
+                  ),
+            };
+          }),
+        },
+        tx,
+      );
+
+      return { id };
+    });
   }
 
   /**
@@ -74,7 +188,7 @@ export class UploadsService {
 
     if (batch.status === 'Pending') {
       this.ensurePending(batch);
-      const touched = await this.repository.touchBatch(id, ownerId);
+      const touched = await this.repository.touchBatch(id, ownerId, new Date(), nextLeaseExpiry());
       if (!touched) {
         throw new AppDomainError('UPLOAD_BATCH_EXPIRED');
       }
@@ -91,34 +205,9 @@ export class UploadsService {
       : [];
     const sizes = new Map(objects.map((object) => [object.key, object.size]));
 
-    const chapters = entries.map((entry) => {
-      const files = UploadManifestFilesSchema.parse(entry.files).map((file) => {
-        const uploaded =
-          entry.chapter_id !== null || sizes.get(`${entry.prefix}${file.name}`) === file.size;
-        return {
-          name: file.name,
-          size: file.size,
-          uploaded,
-          url:
-            !uploaded && batch.status === 'Pending'
-              ? this.cos.getPresignedUploadUrl(`${entry.prefix}${file.name}`)
-              : null,
-        };
-      });
-
-      return {
-        clientId: entry.client_id,
-        title: entry.title,
-        chapterId: entry.chapter_id,
-        files,
-      };
-    });
-
-    return {
-      id: batch.id,
-      status: batch.status,
-      chapters,
-    };
+    return this.mapper.toBatchView(batch, entries, sizes, (key) =>
+      this.cos.getPresignedUploadUrl(key),
+    );
   }
 
   /** 复核暂存清单，在 COS 内复制到独立正式目录，再事务转正提交章节。 */
@@ -137,7 +226,7 @@ export class UploadsService {
     }
 
     this.ensurePending(batch);
-    const touched = await this.repository.touchBatch(id, ownerId);
+    const touched = await this.repository.touchBatch(id, ownerId, new Date(), nextLeaseExpiry());
     if (!touched) {
       throw new AppDomainError('UPLOAD_BATCH_EXPIRED');
     }
@@ -148,7 +237,7 @@ export class UploadsService {
 
     const finalPrefix = `${batch.content_type === 'Manga' ? 'ExtractManga' : 'ExtractNovel'}/${batch.id}/${entry.client_id}-${uuidv7()}/`;
     // 先登记待清理候选产物，进程中断或并发确认落败时仍能由清理任务回收部分复制的文件。
-    const candidateId = await this.repository.createProductCandidate(
+    const candidateId = await this.resourcesService.createProductCandidate(
       batch.content_type,
       finalPrefix,
       files.reduce((sum, file) => sum + file.size, 0),
@@ -161,15 +250,139 @@ export class UploadsService {
       files,
       async () => {
         if (Date.now() - refreshedAt > CANDIDATE_LEASE_REFRESH_INTERVAL_MS) {
-          await this.repository.touchProductCandidate(candidateId);
+          await this.resourcesService.touchProductCandidate(candidateId);
           refreshedAt = Date.now();
         }
       },
     );
 
     await this.validateProduct(finalPrefix, files, batch.content_type, copiedObjects);
-    const chapterId = await this.repository.completeChapter(id, clientId, ownerId, candidateId);
+    const chapterId = await this.commitUploadedChapter(id, clientId, ownerId, candidateId);
     return { chapterId };
+  }
+
+  /**
+   * 原子启用正式产物并创建或替换章节。
+   * 严格保持锁顺序：Work FOR UPDATE -> UploadBatch FOR UPDATE -> Chapter FOR UPDATE。
+   */
+  async commitUploadedChapter(
+    id: string,
+    clientId: string,
+    ownerId: number,
+    candidateId: number,
+  ): Promise<number> {
+    return this.repository.runTransaction(async (tx) => {
+      const before = await this.repository.findBatchHeader(id, tx);
+      if (!before || before.owner_id !== ownerId) {
+        throw new AppDomainError('FORBIDDEN', '无权操作该上传批次');
+      }
+
+      await this.repository.lockWork(before.work_id, tx);
+      await this.repository.lockBatch(id, tx);
+
+      const batch = await this.repository.getBatch(id, tx);
+      const entry = batch?.chapters.find((chapter) => chapter.client_id === clientId);
+      if (!batch || !entry) {
+        throw new AppDomainError('NOT_FOUND', '上传章节条目不存在');
+      }
+      if (entry.chapter_id !== null) {
+        return entry.chapter_id;
+      }
+      if (batch.status !== 'Pending' || batch.expires_at <= new Date()) {
+        throw new AppDomainError('UPLOAD_BATCH_EXPIRED');
+      }
+
+      const work = await this.repository.findActiveWorkForUpload(
+        batch.work_id,
+        batch.content_type,
+        tx,
+      );
+      if (!work) {
+        throw new AppDomainError('NOT_FOUND', '目标作品不存在');
+      }
+
+      if (entry.target_chapter_id !== null) {
+        await this.chaptersService.lockChapterInTx(entry.target_chapter_id, tx);
+      }
+
+      const target =
+        entry.target_chapter_id !== null
+          ? await this.chaptersService.findActiveForWorkAndContentTypeInTx(
+              entry.target_chapter_id,
+              work.id,
+              batch.content_type,
+              tx,
+            )
+          : null;
+
+      if (
+        entry.target_chapter_id !== null &&
+        (!target ||
+          target.product_id !== entry.original_product_id ||
+          target.content_id !== entry.original_content_id)
+      ) {
+        throw new AppDomainError('UPLOAD_STATE_CONFLICT', '章节内容已变更，请重新创建上传批次');
+      }
+
+      if (
+        !target &&
+        (await this.chaptersService.countActiveByWorkAndTitleInTx(work.id, entry.title, tx)) > 0
+      ) {
+        throw new AppDomainError('CHAPTER_TITLE_CONFLICT');
+      }
+
+      const files = UploadManifestFilesSchema.parse(entry.files);
+      const expectedPrefix = `${batch.content_type === 'Manga' ? 'ExtractManga' : 'ExtractNovel'}/${batch.id}/${entry.client_id}-`;
+      const expectedSize = files.reduce((sum, file) => sum + file.size, 0);
+      await this.resourcesService.validateAndActivateProductCandidateInTx(
+        candidateId,
+        expectedPrefix,
+        expectedSize,
+        tx,
+      );
+
+      const totalPage = batch.content_type === 'Manga' ? files.length : null;
+      const chapter = target
+        ? await this.chaptersService.replaceUploadedContentInTx(
+            target.id,
+            {
+              title: target.title,
+              productId: candidateId,
+              uploaderId: ownerId,
+              totalPage,
+            },
+            tx,
+          )
+        : await this.chaptersService.createUploadedInTx(
+            {
+              bizNo: uuidv7(),
+              workId: work.id,
+              contentType: batch.content_type,
+              no: entry.no,
+              priority: getReservedChapterPriority(entry),
+              title: entry.title,
+              productId: candidateId,
+              uploaderId: ownerId,
+              totalPage,
+            },
+            tx,
+          );
+
+      await this.resourcesService.disableInTx(
+        [target?.product_id, target?.content_id],
+        tx,
+        new Date(),
+      );
+
+      await this.repository.markEntryCompleted(entry.id, chapter.id, tx);
+
+      const remaining = await this.repository.countRemainingEntries(id, tx);
+      if (remaining === 0) {
+        await this.repository.markBatchStatus(id, 'Completed', undefined, tx);
+      }
+
+      return chapter.id;
+    });
   }
 
   async cancelUploadBatch(
@@ -177,7 +390,17 @@ export class UploadsService {
     requestId: string,
     ownerId: number,
   ): Promise<AdminUploadBatchCancelOutput> {
-    return this.repository.cancelBatch(workId, requestId, ownerId);
+    return this.repository.runTransaction(async (tx) => {
+      await this.repository.lockWork(workId, tx);
+      const batch = await this.repository.findByOwnerAndRequestId(ownerId, requestId, tx);
+      if (batch && batch.work_id !== workId) {
+        throw new AppDomainError('FORBIDDEN', '无权取消其他作品的上传批次');
+      }
+      if (batch?.status === 'Pending') {
+        await this.repository.markBatchStatus(batch.id, 'Expired', new Date(), tx);
+      }
+      return { cancelled: true };
+    });
   }
 
   /** 按批次顺序回收过期暂存目录，失败的批次保留给下一次调度重试。 */

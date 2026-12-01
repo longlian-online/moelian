@@ -12,6 +12,7 @@ import type {
 } from '@moelian/contracts/public';
 
 import { AppDomainError } from '../../infra/orpc/domain-error.ts';
+import { ChaptersService } from '../chapters/chapters.service.ts';
 import { TagsService } from '../tags/tags.service.ts';
 import { ReaderClassificationMapper } from './reader-classification.mapper.ts';
 import { ReaderClassificationRepository } from './reader-classification.repository.ts';
@@ -48,6 +49,7 @@ export class ReaderClassificationService {
   constructor(
     private readonly repository: ReaderClassificationRepository,
     private readonly mapper: ReaderClassificationMapper,
+    private readonly chaptersService: ChaptersService,
     private readonly tagsService: TagsService,
   ) {}
 
@@ -65,7 +67,7 @@ export class ReaderClassificationService {
       throw new AppDomainError('NOT_FOUND', '作品不存在或未发布');
     }
 
-    const readableChapters = await this.repository.listReadableChaptersForClassification(work.id);
+    const readableChapters = await this.chaptersService.listReadableIdsForWork(work.id);
     const scene = resolveReaderClassificationScene(
       readableChapters,
       input.chapterId,
@@ -77,7 +79,7 @@ export class ReaderClassificationService {
 
     const requiresEnding = sceneRequiresEnding(scene);
     if (requiresEnding && input.endingTagId === null) {
-      if (await this.repository.hasCompleteActiveEndingTags()) {
+      if (await this.tagsService.hasCompleteActiveEndingTags()) {
         throw new AppDomainError('BAD_REQUEST', '已完结作品末章必须选择结局');
       }
     }
@@ -132,6 +134,9 @@ export class ReaderClassificationService {
     if (!raw) {
       throw new AppDomainError('NOT_FOUND', '作品不存在');
     }
-    return this.mapper.toAdminSummaryOutput(raw);
+    const endingTagContents = await this.tagsService.findTagContentsByIds(
+      raw.endingTagGroups.map((group) => group.endingTagId),
+    );
+    return this.mapper.toAdminSummaryOutput(raw, endingTagContents);
   }
 }

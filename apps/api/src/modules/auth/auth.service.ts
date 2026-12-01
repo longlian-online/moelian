@@ -212,8 +212,10 @@ export class AuthService {
       }
     }
 
+    const passwordHash = await this.usersService.preparePasswordChange(userId, newPassword);
+
     await this.authRepository.runTransaction(async (tx) => {
-      await this.usersService.changePasswordInTransaction(userId, newPassword, tx);
+      await this.usersService.updatePasswordInTx(userId, passwordHash, tx);
       await this.authRepository.revokeAllForUser(userId, now, keepSessionId, tx);
     });
   }
