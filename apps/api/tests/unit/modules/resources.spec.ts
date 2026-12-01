@@ -94,7 +94,7 @@ describe('ResourceUrlService & ResourcesService', () => {
       claimExpired: vi
         .fn<() => Promise<boolean>>()
         .mockResolvedValueOnce(true)
-        .mockResolvedValueOnce(false) // 已被并发任务抢占
+        .mockResolvedValueOnce(false)
         .mockResolvedValueOnce(true),
       deleteById: vi.fn<() => Promise<void>>().mockResolvedValue(),
     };

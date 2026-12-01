@@ -1,4 +1,3 @@
-// 前端埋点统一入口。新增事件在这里定义编码和字段，页面只在操作发生时调用。
 import { uuidv7 } from 'uuidv7';
 
 import type { CustomEventRequest, WorkEventRequest } from '#shared/dto/web/analyticsEvent';
@@ -20,11 +19,10 @@ const trackUmami = async (...event: [name: string, data?: Record<string, string 
   try {
     await window.umami?.track(...event);
   } catch {
-    // 分享、复制和搜索不依赖统计服务。
+    // pass
   }
 };
 
-/** 为每次上报生成事件 ID，便于日后查询时识别同一条上报。 */
 const reportAnalyticsEvent = async (input: AnalyticsEventInput) => {
   if (import.meta.server) return;
 
@@ -38,7 +36,7 @@ const reportAnalyticsEvent = async (input: AnalyticsEventInput) => {
       retry: 0,
     });
   } catch {
-    // 采集失败时，页面交互继续运行。
+    // pass
   }
 };
 
@@ -112,7 +110,6 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
     watch(getLoadedChapter, startAttempt, { immediate: true, flush: 'post' });
   });
 
-  /** 更新会话活动时间，首次到达阅读器判定的章节末尾时记录读完。 */
   const recordProgress = (atEnd: boolean) => {
     if (!import.meta.client) return;
     const current = startAttempt();
@@ -134,7 +131,6 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
   return { recordProgress };
 };
 
-/** 点击作品分享入口时记录，从阅读器点击时附上所在章节。 */
 export const trackWorkShare = (workId: number, chapterId?: number) => {
   void trackUmami('work_share_click', { workId });
   void reportAnalyticsEvent({

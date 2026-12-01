@@ -58,7 +58,6 @@ export class UploadsService {
     }
   }
 
-  /** 在作品锁内预留章节标题和编号，同一请求 ID 可幂等重试。 */
   async createUploadBatch(
     data: AdminUploadBatchCreateBody,
     ownerId: number,
@@ -169,10 +168,6 @@ export class UploadsService {
     });
   }
 
-  /**
-   * 返回批次视图并为未上传文件签发地址。
-   * 传入 clientId 时只返回该章节：上传中刷新签名只需要当前章节，避免每次列出并签名整个批次。
-   */
   async getUploadBatch(
     id: string,
     ownerId: number,
@@ -210,7 +205,6 @@ export class UploadsService {
     );
   }
 
-  /** 复核暂存清单，在 COS 内复制到独立正式目录，再事务转正提交章节。 */
   async completeUploadChapter(
     id: string,
     clientId: string,
@@ -261,10 +255,7 @@ export class UploadsService {
     return { chapterId };
   }
 
-  /**
-   * 原子启用正式产物并创建或替换章节。
-   * 严格保持锁顺序：Work FOR UPDATE -> UploadBatch FOR UPDATE -> Chapter FOR UPDATE。
-   */
+  /** 严格保持锁顺序：Work FOR UPDATE -> UploadBatch FOR UPDATE -> Chapter FOR UPDATE。 */
   async commitUploadedChapter(
     id: string,
     clientId: string,
@@ -403,7 +394,6 @@ export class UploadsService {
     });
   }
 
-  /** 按批次顺序回收过期暂存目录，失败的批次保留给下一次调度重试。 */
   async cleanExpiredUploads(): Promise<number> {
     const batches = await this.repository.expireBatches();
     let cleaned = 0;

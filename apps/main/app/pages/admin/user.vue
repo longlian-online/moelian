@@ -19,13 +19,12 @@ const userStatusId = ref<number | null>(null);
 const userResetId = ref<number | null>(null);
 const isResetPassword = ref(false);
 const userResetName = ref<string>('');
-const isShowNewUserInfo = ref(false); // 控制新建用户弹窗
+const isShowNewUserInfo = ref(false);
 const newUserInfo = ref<{ username: string; password: string } | null>(null);
 const roles = [
   { title: '普通用户', value: 'Normal' },
   { title: '管理员', value: 'SuperAdmin' },
 ];
-// 存储重置后的账号信息
 const resetInfo = ref<{ username: string; password: string } | null>(null);
 
 const headers = [
@@ -68,23 +67,12 @@ const headers = [
 ] as const;
 
 const userStore = useUserStore();
-const {
-  // 状态
-  listData,
-  postPending,
-  newUsername,
-  newRole,
-  searchForm,
-  isPending,
-  pageCount,
-} = storeToRefs(userStore);
+const { listData, postPending, newUsername, newRole, searchForm, isPending, pageCount } =
+  storeToRefs(userStore);
 
-// === API 调用和逻辑处理 ===
 const handleCreateUser = async () => {
-  //使用 form ref 来调用 validate() 方法
   const validation = await form.value?.validate();
 
-  // 如果验证失败 (Vuetify 3: validate() 返回一个对象)
   if (validation && !validation.valid) {
     $tip('请检查表单中所有必填项和格式！', {
       color: 'error',
@@ -100,11 +88,10 @@ const handleCreateUser = async () => {
       username: userData.username,
       password: userData.password,
     };
-    isShowNewUserInfo.value = true; // 弹出 dialog
-    isDialogOpen.value = false; // 关闭创建用户表单
-    await userStore.refreshList(); // 刷新列表
+    isShowNewUserInfo.value = true;
+    isDialogOpen.value = false;
+    await userStore.refreshList();
 
-    //提交成功后重置表单（清空数据和验证状态）
     form.value?.reset();
   }
 };
@@ -135,7 +122,7 @@ const handleResetPassword = async () => {
   const { resetRes, resetError } = await userStore.resetPassword(userResetId.value);
   if (!resetError.value && resetRes.value?.code === 0 && resetRes.value.data?.newPassword) {
     resetInfo.value = {
-      username: userResetName.value, // 来自点击按钮时保存的值
+      username: userResetName.value,
       password: resetRes.value.data.newPassword,
     };
     isResetPassword.value = true;
@@ -151,26 +138,22 @@ const clearAll = () => {
   searchForm.value.id = undefined;
 };
 
-// 1. 删除确认
 const showDeleteConfirm = (id: number) => {
-  userIdToDelete.value = id; // 临时保存 ID，供 handleDeleteUser 使用
+  userIdToDelete.value = id;
   showConfirm({
     title: '确认删除',
     message: '你确认要删除这个用户吗？',
     icon: 'mdi-delete',
     confirmText: '确认删除',
-    onConfirm: handleDeleteUser, // 传入回调函数
+    onConfirm: handleDeleteUser,
   });
 };
 
-// 2. 状态更新确认 (禁用/启用)
 const showUpdateStatusConfirm = (id: number, currentStatus: string) => {
   userStatusId.value = id;
-  // 确定新状态和提示信息
   const newStatus = currentStatus === 'Enable' ? 'Disable' : 'Enable';
   const message = newStatus === 'Enable' ? '你确认要恢复这个用户吗？' : '你确认要禁用这个用户吗？';
 
-  // 临时保存新状态，供 handleUpdateUserStatus 使用
   userStatus.value = newStatus;
 
   showConfirm({
@@ -178,32 +161,30 @@ const showUpdateStatusConfirm = (id: number, currentStatus: string) => {
     message,
     icon: 'mdi-alert-circle',
     confirmText: '确认',
-    onConfirm: handleUpdateUserStatus, // 传入回调函数
+    onConfirm: handleUpdateUserStatus,
   });
 };
 
-// 3. 重置密码确认
 const showResetPasswordConfirm = (id: number, username: string) => {
   userResetId.value = id;
-  userResetName.value = username; // 临时保存用户名
+  userResetName.value = username;
   showConfirm({
     title: '确认更改？',
-    message: `你确认要重置用户 **${username}** 的密码吗？`, // 提示中包含用户名
+    message: `你确认要重置用户 **${username}** 的密码吗？`,
     icon: 'mdi-lock-reset',
     confirmText: '确认重置',
-    onConfirm: handleResetPassword, // 传入回调函数
+    onConfirm: handleResetPassword,
   });
 };
 
 const form = useTemplateRef<VForm>('form');
 const isFormValid = ref(false);
 const USERNAME_PATTERN = /^[a-z_]+$/i;
-//用户处理验证
 const usernameRules = [
   (value: string) => {
-    if (!value) return '用户名不能为空。'; // 检查是否为空
-    if (USERNAME_PATTERN.test(value)) return true; // 检查是否符合规则
-    return '用户名只能包含英文字母和下划线 (_)。'; // 不符合规则的错误信息
+    if (!value) return '用户名不能为空。';
+    if (USERNAME_PATTERN.test(value)) return true;
+    return '用户名只能包含英文字母和下划线 (_)。';
   },
 ];
 

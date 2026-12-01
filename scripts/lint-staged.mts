@@ -23,9 +23,8 @@ const runLinter = (entry: string, targets: ReadonlyArray<string>): number => {
 
 const files = process.argv.slice(2);
 
-// oxlint-plugin-vize@0.789.0 会把含 `[id]` 等 glob 元字符的路径交给 fs.globSync，
-// 与普通 .vue 文件混跑时会跳过这些文件的 vize/* 与 Vue 类型感知规则；
-// 暂存检查拆给原生 oxlint 兜底常规规则，全仓 `pnpm run lint`（目录模式）会完整覆盖 `[id].vue` 的类型感知规则。
+// oxlint-plugin-vize@0.789.0 用 fs.globSync 匹配含 `[id]` 的路径会跳过 vize/* 与类型感知规则；
+// 暂存检查拆给原生 oxlint 兜底常规规则，全仓 `pnpm run lint`（目录模式）完整覆盖 `[id].vue`。
 const globMetaFiles = files.filter((file) => GLOB_META_PATTERN.test(file));
 const normalFiles = files.filter((file) => !GLOB_META_PATTERN.test(file));
 

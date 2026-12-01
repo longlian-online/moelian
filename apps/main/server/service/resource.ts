@@ -36,12 +36,6 @@ export const create = async (data: CreateResourceInput) => {
   };
 };
 
-/**
- * 获取资源链接，如果id为空，返回默认资源
- * @param id 资源id
- * @param baseUrl 云存储基础路径
- * @param type 资源类型
- */
 export const getResourceURLByID = async (
   id: Resource['id'] | null,
   baseUrl: string,
@@ -68,9 +62,6 @@ export const getResourceURL = (resource: Resource | null, baseUrl: string, type:
   });
 };
 
-/**
- * 基于入参拼接资源Key
- */
 const keyGen = (name: string, type: ResourceType, ext: string) => `${type}/${name}.${ext}`;
 
 const cleanExpiredResourceItem = async (item: Pick<Resource, 'id' | 'key'>) => {
@@ -85,9 +76,6 @@ const cleanExpiredResourceItem = async (item: Pick<Resource, 'id' | 'key'>) => {
   logger.info(`删除资源${item.key}成功`);
 };
 
-/**
- * 删除过期资源
- */
 export const deleteExpiredResource = async () => {
   const resources = await dao.getExpiredResources();
   for (const item of resources) {

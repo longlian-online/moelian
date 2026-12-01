@@ -1,6 +1,4 @@
-/**
- * 计算目标元素相对于滚动容器顶部的布局偏移，避免受菜单入场缩放 transform 干扰。
- */
+/** 计算目标元素相对于滚动容器顶部的布局偏移，避免受菜单入场缩放 transform 干扰。 */
 const getOffsetTopWithin = (element: HTMLElement, container: HTMLElement): number => {
   let top = 0;
   let current: HTMLElement = element;
@@ -28,9 +26,6 @@ const resolveScrollContainer = (listContainer: HTMLElement): HTMLElement => {
   return listContainer;
 };
 
-/**
- * 将当前章节项滚动到章节列表的可见区域中央。
- */
 export const scrollActiveChapterIntoView = (
   listContainer: HTMLElement,
   activeItem: HTMLElement,
@@ -48,9 +43,6 @@ export const scrollActiveChapterIntoView = (
   return true;
 };
 
-/**
- * 计算虚拟滚动列表中让当前章节居中显示的起始索引。
- */
 export const getCenteredVirtualScrollIndex = (
   activeIndex: number,
   containerHeight: number,

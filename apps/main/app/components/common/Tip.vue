@@ -1,7 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'GlobalTip' });
 
-// 从 store 中获取状态
 const tipStore = useTipStore();
 const { isVisible, message, color, timeout, location, icon } = storeToRefs(tipStore);
 </script>

@@ -101,7 +101,6 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
     expect(firstCookie.raw).toContain('HttpOnly');
     expect(firstCookie.raw).toContain('Path=/auth');
 
-    // 使用 Access Token 访问 /auth/me
     const meRes = await app.inject({
       method: 'GET',
       url: '/auth/me',
@@ -113,7 +112,6 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
       avatarUrl: 'https://cdn.example.com/Default/Avatar',
     });
 
-    // 正常轮换：换发新刷新令牌
     const refreshRes = await app.inject({
       method: 'POST',
       url: '/auth/refresh',
@@ -124,7 +122,6 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
     expect(secondCookie.token).toBeTruthy();
     expect(secondCookie.token).not.toBe(firstCookie.token);
 
-    // 重放已被轮换的 firstCookie -> 必须返回 401 且吊销整条 family（连带作废 secondCookie）
     const replayRes = await app.inject({
       method: 'POST',
       url: '/auth/refresh',
@@ -162,7 +159,6 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
       },
     });
 
-    // 管理员登录获取 Bearer Token
     const adminLogin = await app.inject({
       method: 'POST',
       url: '/auth/login',
@@ -171,7 +167,6 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
     });
     const adminToken = adminLogin.json<{ accessToken: string }>().accessToken;
 
-    // 保护内置 admin 账号：禁止禁用与改密
     const disableAdminRes = await app.inject({
       method: 'PATCH',
       url: `/admin/users/${adminUser.id}/status`,
@@ -194,7 +189,6 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
     });
     expect(adminChangePwdRes.statusCode).toBe(403);
 
-    // editor_beta 在设备 A 和设备 B 登录
     const loginA = await app.inject({
       method: 'POST',
       url: '/auth/login',
@@ -211,7 +205,6 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
     const cookieA = extractRefreshCookie(loginA.headers).token;
     const cookieB = extractRefreshCookie(loginB.headers).token;
 
-    // 设备 A 修改密码 -> 返回 204，保留设备 A，踢出设备 B
     const changePwdRes = await app.inject({
       method: 'PATCH',
       url: '/auth/password',
@@ -240,7 +233,6 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
     expect(refreshA.statusCode).toBe(200);
     const rotatedCookieA = extractRefreshCookie(refreshA.headers).token;
 
-    // 管理员禁用 editor_beta -> 其活跃刷新令牌立即失效
     const disableEditorRes = await app.inject({
       method: 'PATCH',
       url: `/admin/users/${editorUser.id}/status`,
@@ -259,7 +251,6 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
     });
     expect(refreshAfterDisable.statusCode).toBe(401);
 
-    // 后台用户列表与创建用户验证
     const listRes = await app.inject({
       method: 'GET',
       url: '/admin/users?page=1&limit=10',

@@ -97,9 +97,8 @@ const buildChapterOrderSql = (
   return Prisma.sql`${CHAPTER_SORT_COLUMNS[sort]} ${dirSql} NULLS LAST, priority ASC, no ASC, id ASC`;
 };
 
-// 分享事件的历史作品/章节 ID 保存在 properties 中，不能只按顶层 work_id 查询；
-// 传入 workId 时拆出顶层 work_id 分支以命中 (work_id, received_at) 索引，并预聚合 completions 避免逐行相关子查询；
-// completions 不额外加 reading_*_id IS NOT NULL（外层 LEFT JOIN 已天然排除 NULL），避免诱发 PG 误选全表 reading_session_id_idx。
+// 分享事件兼容 properties 中的历史 ID，拆分支以命中 (work_id, received_at) 索引；
+// completions 预聚合并省略 reading_*_id IS NOT NULL（LEFT JOIN 已排除），防 PG 误选全表 session 索引。
 const buildAnalyticsMetricsCte = (query: AdminAnalyticsQuery, workId?: number): Prisma.Sql => {
   const { start, end } = analyticsBounds(query);
   const chapterDimension = workId ? Prisma.sql`cid` : Prisma.sql`NULL::integer`;

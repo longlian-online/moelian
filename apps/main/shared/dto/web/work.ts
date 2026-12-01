@@ -14,11 +14,7 @@ export const WorkDetailParams = z.object({
 });
 export type WorkDetailParams = z.infer<typeof WorkDetailParams>;
 
-/**
- * 多标签筛选
- * ANY 表示命中任意一个标签，ALL 表示命中全部标签
- * 未传时由仓储层按 ALL 处理。
- */
+/** 多标签匹配模式（ANY 命中任一 / ALL 命中全部），未传时由仓储层默认按 ALL 处理。 */
 export const TagMatchMode = z.enum(['ANY', 'ALL']);
 export type TagMatchMode = z.infer<typeof TagMatchMode>;
 
@@ -38,9 +34,6 @@ export const WorkListReq = z.object({
   sortType: z.enum(['UPDATE', 'PUBLISH']).optional().default('UPDATE'),
 });
 export type SortType = 'UPDATE' | 'PUBLISH';
-/**
- * lastXXX 相关字段可能为null, 因为该作品可能还没上传章节
- */
 export interface WorkListRes {
   total: number;
   list: Array<{
@@ -59,9 +52,6 @@ export interface WorkListRes {
   }>;
 }
 
-/**
- * lastXXX 相关字段可能为null, 因为该作品可能还没上传章节
- */
 export interface WorkDetailRes {
   group: string | null;
   id: number;
@@ -84,10 +74,6 @@ export interface WorkDetailChapterItem {
   no: number;
 }
 
-/**
- * manga 和 novel 是否为空需要根据 type 定
- *
- */
 export interface WorkContentRes {
   chapterId: number;
   type: ContentType;

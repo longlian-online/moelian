@@ -68,11 +68,6 @@ export interface ReadBoundedJsonOptions {
   readonly allowEmptyBody?: boolean;
 }
 
-/**
- * 在解析 JSON 之前按流式字节上限与媒体类型校验请求体，防止超大或压缩炸弹载荷耗尽内存。
- * 完整延续原 apps/main/server/utils/bounded-json.ts 的 413 / 415 / 400 语义，
- * 并为所有非显式配置的写路由提供默认字节上限保护。
- */
 export const readBoundedJsonStream = async (
   req: IncomingMessage,
   maxBytes: number,

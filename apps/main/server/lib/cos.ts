@@ -1,4 +1,3 @@
-// server/utils/cos.ts
 import COS from 'cos-nodejs-sdk-v5';
 
 import logger from '#server/lib/winston';

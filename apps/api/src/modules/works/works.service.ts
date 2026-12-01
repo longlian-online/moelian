@@ -191,10 +191,6 @@ export class WorksService {
     return this.chaptersService.publishAllReady(id);
   }
 
-  /**
-   * 修正 v1 Bug：作品不存在时返回 NOT_FOUND（404），不再误抛 TAG_NOT_EXISTS；
-   * 标签校验通过 TagsService 统一检查，存在缺失或已删除标签时返回 TAG_NOT_FOUND（404）。
-   */
   async updateTags(workId: number, tagIds: ReadonlyArray<number>): Promise<void> {
     const work = await this.repository.findActiveById(workId);
     if (!work) {

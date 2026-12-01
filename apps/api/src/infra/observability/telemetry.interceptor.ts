@@ -68,9 +68,8 @@ export type RequestTelemetryMiddleware = (
 ) => void;
 
 /**
- * 根 HTTP 请求上下文与遥测中间件：
- * 先于守卫、限流、413/415 流式校验和 404 兜底运行，保证所有响应均携带
- * X-Request-Id / X-Trace-Id 并受 AsyncLocalStorage 上下文与 OTel 指标覆盖。
+ * 根 HTTP 遥测中间件：必须先于守卫、限流、413/415 流式校验和 404 兜底挂载，
+ * 保证所有响应携带 X-Request-Id / X-Trace-Id 并受 AsyncLocalStorage 与 OTel 覆盖。
  */
 export const createRequestTelemetryMiddleware = (
   logger: AppLoggerService,

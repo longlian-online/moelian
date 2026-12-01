@@ -55,8 +55,7 @@ export class AuthRepository {
   }
 
   /**
-   * 原子轮换刷新会话：
-   * 仅当旧会话尚未被吊销时才将其标记为已轮换并写入新会话；
+   * 仅当旧会话未吊销时原子标记已轮换并写入新会话；
    * 返回 false 表示并发重放竞争，调用方须按 family_id 吊销整链。
    */
   async rotateSessionAtomic(

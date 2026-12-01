@@ -106,7 +106,6 @@ describe('ChaptersService', () => {
     };
     repository.listVisibleForWorkIndex.mockResolvedValue([createChapterFixture()]);
 
-    // 1. 漫画章节
     repository.findEnabledWithWorkById.mockResolvedValueOnce({
       ...createChapterFixture({ content_type: ContentType.Manga, product_id: 100 }),
       Work: baseWork,
@@ -122,7 +121,6 @@ describe('ChaptersService', () => {
     expect(mangaContent.contentType).toBe('Manga');
     expect(mangaContent.manga?.urls).toEqual(['https://cdn.example.com/ExtractManga/w1/c1/1.webp']);
 
-    // 2. 新版小说（product_id → ExtractNovel urlMap）
     repository.findEnabledWithWorkById.mockResolvedValueOnce({
       ...createChapterFixture({
         content_type: ContentType.Novel,
@@ -149,7 +147,6 @@ describe('ChaptersService', () => {
       pic1: 'https://cdn.example.com/ExtractNovel/w1/c1/pic1.webp',
     });
 
-    // 3. 旧版小说（content_id → 单 DOCX 文件 url）
     repository.findEnabledWithWorkById.mockResolvedValueOnce({
       ...createChapterFixture({
         content_type: ContentType.Novel,
@@ -178,7 +175,6 @@ describe('ChaptersService', () => {
       status: 409,
     });
 
-    // 旧版小说仅凭 content_id 也允许上架
     repository.findActiveById.mockResolvedValueOnce(
       createChapterFixture({ content_type: ContentType.Novel, product_id: null, content_id: 9 }),
     );

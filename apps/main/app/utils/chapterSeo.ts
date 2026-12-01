@@ -1,6 +1,5 @@
 const CHAPTER_PREFIX_REGEX = /^第.+?[话話章回卷节節集]/u;
 
-/** 保留已有章节编号，仅为没有编号的漫画章节补充话数。 */
 export const formatChapterTitle = (
   title: string | undefined,
   no: number,

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// 从 provide 注入 drawer 的状态和切换函数
 const drawer = inject('drawer-state', ref(false));
 </script>
 

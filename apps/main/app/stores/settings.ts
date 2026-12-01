@@ -1,7 +1,6 @@
 export const useSettingsStore = defineStore('settings', () => {
-  const cookieOptions = { maxAge: 60 * 60 * 24 * 365 }; // 一年
+  const cookieOptions = { maxAge: 60 * 60 * 24 * 365 };
 
-  // 小工具函数：强制将字符串转为布尔
   const boolCookie = (key: string, defaultValue: boolean) =>
     useCookie<boolean>(key, {
       default: () => defaultValue,

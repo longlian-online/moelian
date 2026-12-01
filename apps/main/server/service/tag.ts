@@ -31,9 +31,6 @@ export const updateById = async (id: Tag['id'], data: UpdateTagInput) => {
   return await dao.update(id, data);
 };
 
-/**
- * 有关联 → 禁止删除，提示先解绑；无关联 → 直接删除
- */
 export const deleteById = async (id: Tag['id']) => {
   const tag = await dao.getById(id);
   if (!tag) throw new TAG_NOT_EXISTS();
@@ -44,13 +41,9 @@ export const deleteById = async (id: Tag['id']) => {
   }
   return await dao.deleteTagWithResource(id, tag.cover_id);
 };
-// 标签全量查询
+
 export const listAll = async () => await dao.listAll();
 
-/**
- * 按勾选结果同步标签与作品的关联：bound 为 true 的新增，为 false 的删除。
- * 只影响当前标签，保留作品原有的其他标签。
- */
 export const syncWorks = async (id: Tag['id'], bindings: Array<TagWorksBinding>) => {
   const tag = await dao.getById(id);
   if (!tag) throw new TAG_NOT_EXISTS();

@@ -175,7 +175,6 @@ test('读完以尝试、会话、作品、章节及时间配对，跨范围读�
   await event('chapter_complete', '2026-11-10T01:00:00Z', 2, 21, 2);
   await event('chapter_complete', '2026-11-10T01:00:00Z', 1, 11, 2, {}, 101);
   await event('chapter_complete', '2026-11-09T23:00:00Z', 1, 11, 2);
-  // 范围外开始的尝试，其范围内读完只计读完次数。
   await event('chapter_view', '2026-11-08T00:00:00Z', 1, 11, 3);
   await event('chapter_complete', '2026-11-10T01:00:00Z', 1, 11, 3);
   const result = await getAnalyticsDashboard({ ...query, type: 'Manga' });
@@ -387,9 +386,7 @@ test('analyticsRows 避免相关子查询 SubPlan 且按起始日期裁剪历史
 });
 
 test('作品排行与章节明细支持数据库排序、分页与 NULLS LAST，且参数校验上限 50', async () => {
-  // 作品 1（漫画一）：1 次带 attempt 的阅读且未完读（completionRate = 0）
   await event('chapter_view', '2026-11-10T01:00:00Z', 1, 11, 1);
-  // 作品 2（小说二）：2 次阅读但均无 attempt（completionRate = null）
   await event('chapter_view', '2026-11-10T02:00:00Z', 2, 21, null);
   await event('chapter_view', '2026-11-10T03:00:00Z', 2, 21, null);
 
@@ -412,13 +409,11 @@ test('作品排行与章节明细支持数据库排序、分页与 NULLS LAST，
   expect(page2.items.map((item) => item.id)).toEqual([1]);
   expect(outOfRange).toEqual({ items: [], total: 2 });
 
-  // completionRate 为 null 时无论是升序还是降序都排在最后
   const rateAsc = await getAnalyticsWorks({ ...query, sort: 'completionRate', order: 'asc' });
   const rateDesc = await getAnalyticsWorks({ ...query, sort: 'completionRate', order: 'desc' });
   expect(rateAsc.items.map((item) => item.id)).toEqual([1, 2]);
   expect(rateDesc.items.map((item) => item.id)).toEqual([1, 2]);
 
-  // 章节分页与排序（作品 1 有 11: 第一章有 1 次阅读/0%完成率，12: 第二章 0 次阅读/null完成率）
   const chPage1 = await getAnalyticsWorkChapters({ ...query, limit: 1 }, 1);
   const chPage2 = await getAnalyticsWorkChapters({ ...query, page: 2, limit: 1 }, 1);
   const chRateAsc = await getAnalyticsWorkChapters(

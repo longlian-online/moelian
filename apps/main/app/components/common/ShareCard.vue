@@ -150,7 +150,6 @@ const drawFallbackCover = (ctx: CanvasRenderingContext2D) => {
   ctx.fillText('发现值得阅读的故事', COVER_X + COVER_WIDTH / 2, 555);
 };
 
-// 与新版 Book3D 一致：封面正放，右后方叠两层薄纸页。
 const drawBookStructure = (ctx: CanvasRenderingContext2D) => {
   ctx.save();
   ctx.shadowColor = 'rgba(71, 53, 49, 0.16)';

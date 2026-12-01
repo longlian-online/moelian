@@ -11,7 +11,7 @@ Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说�
 ## 交付前验证
 
 - 改动代码或配置后，运行 `pnpm run check`（依次执行 `fmt:check`、`spell`、`lint`、`typecheck`、`knip`）和相关测试。缺少生成产物时先运行 `pnpm run prepare`（或按需单独运行 `pnpm run db:generate` 与 `pnpm --filter @moelian/main exec nuxt prepare`）。
-- `fmt` / `fmt:check` 由 Oxfmt 接管（2 空格、`printWidth: 100`、LF）；`lint` 运行 `oxlint-vize --type-aware --deny-warnings`（含 Type-Aware、Vize Vue 模板、跨端边界与文件命名规则），禁止盲跑 `oxlint --fix`；`typecheck` 依次执行 TS 6（`vue-tsc -b`，覆盖全部 4 个 Project References）与 TS 7 原生 `tsc -b`（覆盖 `server` / `shared` / `node` 及服务端、共享、集成与冒烟测试）；`knip`（`knip.config.mts`）拦截死文件、死导出与死依赖。
+- `fmt` / `fmt:check` 由 Oxfmt 接管（2 空格、`printWidth: 100`、LF）；`lint` 运行 `oxlint-vize --type-aware --deny-warnings`（含 Type-Aware、Vize Vue 模板、跨端边界、文件命名与注释规则），禁止盲跑 `oxlint --fix`；`typecheck` 依次执行 TS 6（`vue-tsc -b`，覆盖全部 4 个 Project References）与 TS 7 原生 `tsc -b`（覆盖 `server` / `shared` / `node` 及服务端、共享、集成与冒烟测试）；`knip`（`knip.config.mts`）拦截死文件、死导出与死依赖。
 - 使用 `pnpm exec vitest run <测试文件>` 跑相关测试，按风险补跑全量 `pnpm test`。涉及构建、配置、依赖或服务端运行时，运行 `pnpm build`。
 - 修复缺陷时优先添加能复现问题的回归测试；新增 service、repository 分支、DTO 校验或复杂 composable 时添加对应单元测试。
 - service 测试应 mock repository 或外部基础设施，覆盖成功路径和业务异常；纯数据访问行为则在适合的集成环境中验证，不用脆弱的实现细节断言代替行为验证。
@@ -61,7 +61,12 @@ Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说�
 - 先阅读目标文件、相邻实现和相关测试，再开始修改；优先做最小且完整的改动。
 - 保留用户已有的未提交修改，不回滚、不覆盖，也不要顺手格式化或重构任务范围外的文件。
 - 新增依赖前先确认现有依赖与 Nuxt 内建能力无法满足需求，并说明引入理由及客户端体积/服务端兼容影响；新依赖须归入 `pnpm-workspace.yaml` 对应语义 `catalog`、在 `package.json` 以 `catalog:<group>` 引用，并显式维护 `allowBuilds`。
-- 注释应解释业务原因、边界条件或非显然取舍，不复述代码本身。
+
+## 注释规范
+
+- **删除优先与保留标准（Keeper test）**：默认不写注释；仅在注释承载类型系统无法表达的不可替代事实时保留——(1) 外部约束（上游库怪癖、COS/API/浏览器契约）、(2) 非类型化不变量或调用顺序、(3) 签名未体现的契约细节（单位、归一化、边界、非显然默认值）、(4) 刻意反直觉逻辑、(5) 不可逆副作用或安全/性能边界、(6) 指向权威测试或架构文档的活链接。复述代码、参数/字段回声、分段横幅、注释掉的死代码、历史/PR 讨论和内部导出的冗余 JSDoc 一律整段删除而非压缩。
+- **两行上限与 JSDoc 边界**：连续行注释与块/JSDoc 注释的正文均不超过 2 行（由 Oxlint 强制门禁，机械细节以规则实现为准）；单行 JSDoc 写在同一行（`/** … */`）；本仓库为内部应用，导出默认不写 JSDoc，仅在签名不足以表达契约时写 ≤2 行正文（必要时附至多 1 个 `@example`）；持久设计理由与业务口径归档至 `docs/engineering/`，不维护独立的“保留注释清单”文档。
+- **标记词规范**：统一使用 `HACK:`、`SAFETY:`、`PERF:`、`TODO(owner, trigger):`（禁止模糊的 `FIXME`、`XXX`、`NOTE`）；有意吞掉异常写裸 `// pass`；所有 lint 禁用指令末尾必须附 `-- <why>`。
 
 ## Git 与项目文档
 

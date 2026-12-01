@@ -7,7 +7,6 @@ withDefaults(
     prependIcon?: string;
     confirmText?: string;
   }>(),
-  //default
   {
     prependIcon: 'mdi-help-circle',
     confirmText: '确认',
@@ -27,7 +26,6 @@ defineEmits<{
       <v-card-actions>
         <v-spacer />
         <v-btn text="取消" variant="plain" @click="$emit('update:modelValue', false)" />
-        <!-- 子组件传入事件 -->
         <v-btn
           color="primary"
           :text="confirmText"

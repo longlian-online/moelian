@@ -19,7 +19,6 @@ const isApiResponse = (value: unknown): value is ApiResponse<unknown> =>
   'message' in value &&
   typeof value.message === 'string';
 
-// 导出 useApiFetch 函数
 export const useApiFetch = <T = unknown>(
   url: MaybeRefOrGetter<string>,
   options: ApiFetchOptions<T> = {},

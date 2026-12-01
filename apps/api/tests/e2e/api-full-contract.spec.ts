@@ -164,7 +164,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
   it('验证 feedback 413/415 流式拒收、3 次/10 分限流及管理端 private, no-store 响应头', async () => {
     const { app: instance } = await bootFullApp();
 
-    // 415 禁压缩请求体
     const gzipRes = await instance.inject({
       method: 'POST',
       url: '/public/feedbacks',
@@ -177,7 +176,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect(gzipRes.statusCode).toBe(415);
     expect(gzipRes.json()).toMatchObject({ code: 'UNSUPPORTED_MEDIA_TYPE' });
 
-    // 413 超 16 KiB 流式上限
     const tooLargeRes = await instance.inject({
       method: 'POST',
       url: '/public/feedbacks',
@@ -187,7 +185,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect(tooLargeRes.statusCode).toBe(413);
     expect(tooLargeRes.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
 
-    // 前 3 次合法提交成功返回 204，第 4 次触发限流返回 429
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const okRes = await instance.inject({
         method: 'POST',
@@ -207,7 +204,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect(throttledRes.statusCode).toBe(429);
     expect(throttledRes.json()).toMatchObject({ code: 'TOO_MANY_REQUESTS' });
 
-    // 后台反馈列表需登录，且返回 Cache-Control: private, no-store
     const unauthRes = await instance.inject({ method: 'GET', url: '/admin/feedbacks' });
     expect(unauthRes.statusCode).toBe(401);
 
@@ -227,7 +223,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     db.$queryRaw.mockResolvedValue([]);
     const { app: instance } = await bootFullApp({ db });
 
-    // 413 超 4 KiB 流式上限
     const tooLargeRes = await instance.inject({
       method: 'POST',
       url: '/public/reader-classifications',
@@ -237,7 +232,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect(tooLargeRes.statusCode).toBe(413);
     expect(tooLargeRes.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
 
-    // 第 1 次成功返回 FirstChapter
     const okRes = await instance.inject({
       method: 'POST',
       url: '/public/reader-classifications',
@@ -252,7 +246,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect(okRes.statusCode).toBe(200);
     expect(okRes.json()).toEqual({ scene: 'FirstChapter' });
 
-    // 第 2 次以同 requestId 提交不同题材 -> 409 REQUEST_ID_CONFLICT
     db.readerClassificationSubmission.findUnique.mockResolvedValueOnce({
       work_id: 1,
       chapter_id: 10,
@@ -274,7 +267,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect(conflictRes.statusCode).toBe(409);
     expect(conflictRes.json()).toMatchObject({ code: 'REQUEST_ID_CONFLICT' });
 
-    // 再发 3 次打满 5 次/10 分限流后，第 6 次返回 429
     for (let index = 0; index < 3; index += 1) {
       const res = await instance.inject({
         method: 'POST',
@@ -303,7 +295,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     });
     expect(throttledRes.statusCode).toBe(429);
 
-    // 后台读者分类汇总携带 Cache-Control: private, no-store
     const normalToken = await signToken({ id: 2, username: 'editor', role: Role.Normal });
     const summaryRes = await instance.inject({
       method: 'GET',
@@ -318,7 +309,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
       officialTags: ['日常'],
     });
 
-    // 普通管理员访问 SuperAdmin 专属端点（publish-all & upload-batches）返回 403
     const publishForbidden = await instance.inject({
       method: 'POST',
       url: '/admin/works/1/publish-all',
@@ -344,7 +334,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     const db = createMockDb();
     const { app: instance } = await bootFullApp({ db });
 
-    // 1. POST /auth/login 超过 16 KiB 返回 413
     const hugeLogin = await instance.inject({
       method: 'POST',
       url: '/auth/login',
@@ -354,7 +343,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect(hugeLogin.statusCode).toBe(413);
     expect(hugeLogin.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
 
-    // 2. POST /public/analytics/events 超过 64 KiB 返回 413
     const hugeAnalytics = await instance.inject({
       method: 'POST',
       url: '/public/analytics/events',
@@ -364,7 +352,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect(hugeAnalytics.statusCode).toBe(413);
     expect(hugeAnalytics.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
 
-    // 3. oRPC handler 抛出未捕获系统异常时，在包装成通用 500 前完整记录原始异常类、消息与堆栈（不重复记录）
     const logger = instance.get(AppLoggerService);
     const errorSpy = vi.spyOn(logger, 'error');
     const boom = new TypeError('unexpected db failure Bearer secret-runtime-token');
@@ -401,7 +388,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     const logger = instance.get(AppLoggerService);
     const errorSpy = vi.spyOn(logger, 'error');
 
-    // 1. 无体公开接口 POST /auth/logout 带 application/json 空体 -> 204
     const logoutRes = await instance.inject({
       method: 'POST',
       url: '/auth/logout',
@@ -410,7 +396,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     });
     expect(logoutRes.statusCode).toBe(204);
 
-    // 2. 无体管理接口 POST /admin/works/1/publish-all 带 application/json 空体 -> 200
     const superAdminToken = await signToken({
       id: 1,
       username: 'admin',
@@ -428,7 +413,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect(publishRes.statusCode).toBe(200);
     expect(publishRes.json()).toEqual({ published: 1, skipped: 0 });
 
-    // 3. 需体非严格路由 POST /admin/works 带 application/json 空体 -> 400 BAD_REQUEST（不抛 500）
     const emptyWorkRes = await instance.inject({
       method: 'POST',
       url: '/admin/works',
@@ -441,7 +425,6 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect(emptyWorkRes.statusCode).toBe(400);
     expect(emptyWorkRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
 
-    // 4. 需体严格路由 POST /admin/upload-batches 带 application/json 空体 -> 400 BAD_REQUEST（不抛 500）
     const emptyBatchRes = await instance.inject({
       method: 'POST',
       url: '/admin/upload-batches',

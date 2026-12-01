@@ -686,7 +686,6 @@ it('签名按签发时间判断过期，而不是按文件开始上传时间', a
     if (path === '/api/admin/upload-batches') return { code: 0, data: { id: 'batch' } };
     if (path.endsWith('/complete')) return { code: 0, data: { chapterId: 1 } };
     if (path.includes('?chapter=')) return createBatchView('https://cos.test/new');
-    // 模拟前面的文件占用了大量时间：签名签发后、本文件开始上传前已过去 61 秒。
     now += 61_000;
     return createBatchView('https://cos.test/old');
   });

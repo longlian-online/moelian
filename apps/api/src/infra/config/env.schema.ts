@@ -223,9 +223,8 @@ const findPackageRoot = (startDir: string): string | undefined => {
 };
 
 /**
- * 独立于源码目录（src/infra/config/）与 tsdown 产物目录（dist/），
- * 先定位最近的 apps/api 包根目录，再按 apps/api/.env -> 仓库根 .env 顺序构造候选路径，
- * 避免产物运行期跳过 apps/api/.env 或向上越界读取仓库外目录。
+ * 兼容源码与 tsdown dist 路径深度，先定位 apps/api 包根再依次构造包内与仓库根 .env 路径，
+ * 避免产物运行期跳过 apps/api/.env 或越界读取仓库外目录。
  */
 export const resolveLocalEnvCandidates = (
   moduleUrl: string = import.meta.url,
@@ -238,9 +237,8 @@ export const resolveLocalEnvCandidates = (
 };
 
 /**
- * 按 process.env > apps/api/.env > ../../.env 顺序补充环境变量；
- * Node 原生 loadEnvFile 不会覆盖已存在的 process.env 变量。
- * 测试环境下跳过本地 .env 加载，保证测试与开发者本机环境完全隔离。
+ * 依赖 Node loadEnvFile 不覆盖已有变量的特性，按 process.env > apps/api/.env > ../../.env 顺序加载；
+ * 测试环境跳过本地 .env 以隔离本机配置。
  */
 export const loadLocalEnv = (moduleUrl: string = import.meta.url): void => {
   if (process.env.NODE_ENV === 'test' || process.env.MOELIAN_SKIP_DOTENV === 'true') {

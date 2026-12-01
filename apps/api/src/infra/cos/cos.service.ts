@@ -109,7 +109,6 @@ export class CosService {
       });
   }
 
-  /** 新上传的清单校验与清理必须遍历所有分页，目录边界固定为 /。 */
   async listDirectoryObjects(prefix: string): Promise<Array<CosDirectoryObject>> {
     const cosConfig = this.config.cos;
     const client = this.getClient();
@@ -183,7 +182,6 @@ export class CosService {
     }
   }
 
-  /** COS 内部复制，不下载图片到应用服务器；每次确认使用独立正式目录。 */
   async promoteDirectoryObjects(
     source: string,
     destination: string,

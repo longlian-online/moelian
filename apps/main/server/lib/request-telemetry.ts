@@ -9,7 +9,6 @@ import { ErrorMap } from '#shared/errors';
 import { beginRequestLog } from './log-fields';
 import { resolveRequestRoute } from './request-route';
 
-/** 将当前请求的路由模板、请求标识和业务结果同步到真实 HTTP span。 */
 export const syncRequestSpan = (event: H3Event, options?: { aborted?: boolean }) => {
   const request = beginRequestLog(event);
   if (!request.span) return;

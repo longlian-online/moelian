@@ -104,10 +104,7 @@ export class TagsService {
     }
   }
 
-  /**
-   * 按勾选结果增量同步标签与作品绑定：同一作品以最后一次提交为准；
-   * 在自有仓储内直接校验作品有效数量，避免反向依赖 WorksModule 形成循环依赖。
-   */
+  /** 在自有仓储校验作品有效数量，避免反向依赖 WorksModule 形成循环依赖。 */
   async syncWorks(
     tagId: number,
     bindings: ReadonlyArray<AdminTagWorkBinding>,

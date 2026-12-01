@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import type { WorkDetailChapterItem } from '#shared/dto/web/work';
 
-/**
- * Props
- * @prop modelValue - 遮罩层显示状态（v-model 绑定）
- * @prop chapters - 章节列表
- */
 const props = defineProps<{
   modelValue: boolean;
   chapters: Array<WorkDetailChapterItem>;
@@ -13,10 +8,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
 
-/**
- * Slots
- * @slot pageSlider - 页码滑块区域，各阅读模式传入不同的滑块 UI（双页/单页上下/单页左右）
- */
 defineSlots<{ pageSlider?(): unknown }>();
 
 const { isMobile } = useDevice();
@@ -92,7 +83,6 @@ onBeforeUnmount(cancelChapterMenuScroll);
 
 <template>
   <!-- 纵向阅读的页码滑块需要滚动文档定位图片，不能锁定文档滚动。 -->
-  <!-- 保留独立顶栏的操作入口。 -->
   <v-overlay
     v-model="sheetModel"
     :z-index="1000"

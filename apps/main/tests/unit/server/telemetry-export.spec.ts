@@ -62,7 +62,6 @@ const collect = async (env: Record<string, string>) => {
   try {
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('未能分配端口');
-    // 隔离开发者本机的遥测配置，测试只访问本地模拟接收器。
     const inherited = Object.fromEntries(
       Object.entries(process.env).filter(([key]) => !key.startsWith('OTEL_')),
     );

@@ -19,7 +19,12 @@ export default defineConfig({
     '**/*.tsbuildinfo',
   ],
   plugins: ['eslint', 'typescript', 'unicorn', 'oxc', 'vue', 'import', 'promise', 'node'],
-  jsPlugins: ['oxlint-plugin-vize', '@e18e/eslint-plugin', 'eslint-plugin-regexp'],
+  jsPlugins: [
+    'oxlint-plugin-vize',
+    '@e18e/eslint-plugin',
+    'eslint-plugin-regexp',
+    { name: 'moelian', specifier: './lint/rules/index.mts' },
+  ],
   env: {
     builtin: true,
     es2026: true,

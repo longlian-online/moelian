@@ -11,7 +11,6 @@ export const redactText = (value: string): string =>
     )
     .replace(/\b(Bearer)[ \t]+[^\s,;"']+/gi, '$1 [REDACTED]');
 
-/** 限制元数据的嵌套深度，并过滤常见凭据字段和请求体。 */
 export const sanitizeLogValue = (
   value: unknown,
   depth = 0,

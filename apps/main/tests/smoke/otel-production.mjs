@@ -110,7 +110,6 @@ try {
       assert.equal((await invalid.json()).code, 1);
       const invalidRequestId = invalid.headers.get('x-request-id');
       assert.ok(invalidRequestId);
-      // 验证 SSR 页面路由模板、CSR 页面、重定向、静态资源与未匹配 POST 路由（不访问数据库）。
       const setting = await fetch(`http://127.0.0.1:${port}/setting`);
       assert.equal(setting.status, 200);
       await setting.text();

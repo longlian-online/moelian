@@ -98,8 +98,8 @@ defineEmits<{ retry: []; share: [quote: string] }>();
 }
 
 .lily-frame {
-  background-color: #fff0f5; /* 樱花粉衬底 */
-  border: 4px solid #ff6b9d; /* 更鲜艳的粉色边框 */
+  background-color: #fff0f5;
+  border: 4px solid #ff6b9d;
   border-radius: 12px;
   box-shadow: 0 4px 15px rgba(255, 107, 157, 0.3);
   position: relative;
@@ -111,7 +111,7 @@ defineEmits<{ retry: []; share: [quote: string] }>();
 }
 
 .lily-text {
-  color: #ff6b9d !important; /* 统一为鲜艳的粉色 */
+  color: #ff6b9d !important;
   font-weight: 600;
   letter-spacing: 1px;
   font-size: 0.875rem;

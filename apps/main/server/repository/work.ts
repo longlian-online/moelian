@@ -127,7 +127,6 @@ export const listForAdmin = async (params: ListForAdminInput) => {
   return { total, list };
 };
 
-/** 生成 Prisma 排序条件；未指定排序时沿用「最新在前」 */
 const orderByFor = (
   sort: ListForAdminInput['sort'],
   fallbackKey: 'id',
@@ -222,12 +221,6 @@ export const updateById = async (id: Work['id'], data: UpdateInput) =>
     data,
   });
 
-/**
- * 更新作品封面，同时更新资源状态为已上传
- * @param workId
- * @param coverId
- * @param rawCoverId 原封面,如果没有原封面，则不传
- */
 export const updateCover = async (
   workId: Work['id'],
   coverId: Resource['id'],
@@ -267,7 +260,6 @@ export const getWorkByID = async (id: Work['id']) =>
     where: { id },
   });
 
-/** 统计未删除的作品数量，用于校验批量操作的入参 */
 export const countValidWorksByIds = async (ids: Array<Work['id']>) => {
   if (ids.length === 0) return 0;
   return useDB().work.count({
@@ -439,17 +431,11 @@ export const deleteWorkAndResource = async (
   return useDB().$transaction(sql);
 };
 
-/**
- * 清空指定作品的所有标签绑定
- */
 export const clearWorkTags = async (workId: number, tx: Prisma.TransactionClient = useDB()) =>
   tx.workTags.deleteMany({
     where: { work_id: workId },
   });
 
-/**
- * 给作品批量绑定新标签
- */
 export const batchBindWorkTags = async (
   workId: number,
   tagIds: Array<number>,
@@ -483,7 +469,6 @@ export const recommendByTags = async ({ workId, limit }: RecommendByTagsInput) =
   });
   if (!tags.length) return [];
   const tagIds = tags.map((t) => t.tag_id);
-  //按标签重合度统计作品
   const similarWorks = await db.workTags.groupBy({
     by: ['work_id'],
     where: {

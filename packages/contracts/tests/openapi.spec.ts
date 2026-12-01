@@ -97,7 +97,6 @@ describe('OpenAPI generation', () => {
     }
     expect(operationCount).toBe(48);
 
-    // 验证状态码、业务错误响应与 Bearer 鉴权标记
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();
     expect(paths['/admin/feedbacks']?.get?.security).toEqual([{ bearerAuth: [] }]);
@@ -150,7 +149,6 @@ describe('OpenAPI generation', () => {
     expect(paths['/auth/password']?.patch?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/public/works']?.get?.security).toBeUndefined();
 
-    // 验证业务错误码已注册到 components.schemas
     const schemas = document.components?.schemas ?? {};
     expect(schemas).toHaveProperty('InvalidCredentials');
     expect(schemas).toHaveProperty('UserDisabled');

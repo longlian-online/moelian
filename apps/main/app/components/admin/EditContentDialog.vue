@@ -16,7 +16,6 @@ const defaultCover = publicAssets.defaultCover;
 
 const { $tip } = useNuxtApp();
 const { generateCoverImage } = useCoverCanvas();
-// 步骤1: 明确指定 form ref 的类型
 const form = useTemplateRef<VForm>('form');
 const uploadCoverDialog = ref(false);
 const dialog = ref(false);
@@ -28,19 +27,15 @@ watch(uploadCoverDialog, (open) => {
 });
 const workId = ref(props.itemData.id);
 const rules = {
-  // 使用 unknown 类型代替 any
   required: [(value: unknown) => (value !== null && value !== undefined) || '此项为必填项。'],
-  // 标题规则
   title: [
     (value: string) => !!value || '标题不能为空',
     (value: string) => value.length <= 100 || '标题不能超过100个字符',
   ],
-  // 作者规则
   author: [
     (value: string) => !!value || '作者不能为空',
     (value: string) => value.length <= 30 || '作者名不能超过30个字符',
   ],
-  // 描述规则
   description: [
     (value: string) => !!value || '描述不能为空',
     (value: string) => value.length >= 10 || '描述至少需要10个字符',
@@ -49,10 +44,8 @@ const rules = {
 };
 
 const handleSaveClick = async () => {
-  // 使用可选链和非空断言来调用方法
   const { valid } = (await form.value?.validate()) ?? { valid: false };
   if (valid) {
-    // 校验通过后，调用带确认框的保存操作
     await confirmSave();
   }
 };
@@ -60,14 +53,11 @@ const handleSaveClick = async () => {
 const adminWorkStore = useAdminWorkStore();
 const tagStore = useTagStore();
 
-// 使用 store 中的标签数据，只请求一次
 const allTagItems = computed(() => tagStore.allTagNames);
 const tagNameToIdMap = computed(() => tagStore.tagNameToIdMap);
 
-// 选中的标签名称
 const selectedTagNames = ref<Array<string>>([]);
 
-// 监听 dialog 打开，初始化选中的标签
 watch(dialog, (newValue) => {
   if (newValue) {
     void tagStore.ensureLoaded();
@@ -84,17 +74,14 @@ const confirmSave = async () => {
     icon: 'mdi-help-circle',
     confirmText: '确认',
     onConfirm: async () => {
-      // 异步操作
       const original = props.itemData;
       const current = { ...formData.value, tags: [...formData.value.tags] };
 
-      // 检查标签是否有变化
       const originalTagNames = original.tags;
       const currentTagNames = selectedTagNames.value;
       const originalTagNamesSorted = originalTagNames.toSorted().join(',');
       const currentTagNamesSorted = currentTagNames.toSorted().join(',');
 
-      // 判断有没有变化（包括标签）
       const hasFormDataChanged = JSON.stringify(original) !== JSON.stringify(current);
       const hasTagsChanged = originalTagNamesSorted !== currentTagNamesSorted;
 
@@ -103,9 +90,7 @@ const confirmSave = async () => {
         return;
       }
 
-      // 如果有表单数据变化，更新作品信息
       if (hasFormDataChanged) {
-        // payload 严格按 WorkPutReq
         const payload: WorkPutReq = {
           title: current.title,
           author: current.author,
@@ -119,12 +104,9 @@ const confirmSave = async () => {
         if (!(await adminWorkStore.updateWork(original.id, payload))) return;
       }
 
-      // 更新标签（如果有变化）
       if (hasTagsChanged) {
-        // 过滤掉不在已有标签列表中的标签名称
         const validTagNames = currentTagNames.filter((name) => tagNameToIdMap.value.has(name));
 
-        // 如果有无效的标签，提示用户
         if (validTagNames.length !== currentTagNames.length) {
           const invalidTags = currentTagNames.filter((name) => !tagNameToIdMap.value.has(name));
           $tip(`以下标签不存在，已自动移除：${invalidTags.join(', ')}`, {
@@ -133,7 +115,6 @@ const confirmSave = async () => {
           });
         }
 
-        // 将标签名称转换为标签 ID
         const tagIds = validTagNames
           .map((name) => tagNameToIdMap.value.get(name))
           .filter((id): id is number => id !== undefined);
@@ -162,16 +143,11 @@ const confirmUpdateCover = async () => {
     return;
   }
   try {
-    // 1. 调用工具函数上传到 COS
-    emit('update:overlay', true); // 开启遮罩
+    emit('update:overlay', true);
     const coverId = await uploadToCos(coverFile.value, '/api/admin/resource', 'Cover');
-    // 2. 上传成功
-    // TODO: 调用后端接口，保存封面 URL 到作品数据
     if (!(await adminWorkStore.updateWorkCover(workId.value, coverId))) return;
     $tip('封面上传成功！', { color: 'success', icon: 'mdi-check' });
-    //关闭编辑封面对话框
     uploadCoverDialog.value = false;
-    //关闭编辑对话框
     dialog.value = false;
   } catch (err: unknown) {
     $tip(err instanceof Error ? err.message : '封面上传失败', {
@@ -179,11 +155,10 @@ const confirmUpdateCover = async () => {
       icon: 'mdi-alert-circle',
     });
   } finally {
-    emit('update:overlay', false); // 关闭遮罩
+    emit('update:overlay', false);
   }
 };
 
-//替换封面函数
 const replaceCover = () => {
   showConfirm({
     title: '确认替换封面',
@@ -196,7 +171,6 @@ const replaceCover = () => {
   });
 };
 
-// 自动生成默认封面并上传
 const handleGenerateCover = async () => {
   try {
     const file = await generateCoverImage(
@@ -210,9 +184,7 @@ const handleGenerateCover = async () => {
       color: 'success',
       icon: 'mdi-check',
     });
-    //关闭编辑封面对话框
     uploadCoverDialog.value = false;
-    //关闭编辑对话框
     dialog.value = false;
   } catch (err: unknown) {
     $tip(err instanceof Error ? err.message : '默认封面上传失败', {
@@ -221,7 +193,7 @@ const handleGenerateCover = async () => {
       timeout: -1,
     });
   } finally {
-    emit('update:overlay', false); // 关闭遮罩
+    emit('update:overlay', false);
   }
 };
 
@@ -319,18 +291,6 @@ const serialStatusItems = [
                   :rules="rules.required"
                 />
               </v-col>
-              <!-- 预留字段typeId -->
-
-              <!-- <v-col cols="12" md="4" sm="6">
-									<v-select
-										v-model="formData.type"
-										label="作品类别"
-										:items="['现代', '古风', '架空', '科幻', '甜宠', '虐恋']"
-										required
-										variant="outlined"
-										:rules="rules.required"
-									></v-select>
-								</v-col> -->
 
               <v-col cols="6">
                 <v-select

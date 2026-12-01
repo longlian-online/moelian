@@ -11,9 +11,6 @@ import {
   USERNAME_REPEAT,
 } from '../types/business_exception';
 
-/**
- * 生成随机密码及对应哈希
- */
 const passwordGen = async (): Promise<{
   rawPassword: string;
   hashPassword: string;
@@ -31,9 +28,7 @@ export interface CreateUserInput {
   username: string;
   role: Role;
 }
-/**
- * @description 管理端创建用户，只需最少量的输入参数，其余都随机，用户自行修改
- */
+
 export const adminCreate = async (
   data: CreateUserInput,
 ): Promise<Pick<User, 'nickname' | 'username' | 'password'>> => {
@@ -59,23 +54,14 @@ export const adminCreate = async (
   };
 };
 
-/**
- * @description 基于小写字母随机生成指定长度字符串
- * @param length 生成的字符串长度
- * @returns 生成的随机字符串
- */
 const generateRandomLetters = (length: number = 6): string => {
   let result = '';
   for (let i = 0; i < length; i++) {
-    result += String.fromCharCode(97 + Math.floor(Math.random() * 26)); // 97 = 'a', 122 = 'z'
+    result += String.fromCharCode(97 + Math.floor(Math.random() * 26));
   }
   return result;
 };
 
-/**
- * @param username 用户名
- * @returns 输入用户名在数据库中是否以及存在
- */
 const hasRepeatUsername = async (username: string): Promise<boolean> => {
   const user = await dao.findUserByUsername(username);
   return user !== null;

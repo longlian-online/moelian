@@ -245,7 +245,6 @@ describe('管理端作品列表筛选与排序', () => {
     });
 
     const queries = db.work.findMany.mock.calls.map((call) => call[0]);
-    // 已绑定只有 3 件，第 2 页整体落在未绑定段的第 7 件之后
     expect(queries).toHaveLength(1);
     expect(queries[0]).toMatchObject({ skip: 7, take: 10 });
     expect(queries[0]?.where?.workTags).toEqual({ none: { tag_id: 7 } });

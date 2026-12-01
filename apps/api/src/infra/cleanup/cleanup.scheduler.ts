@@ -35,9 +35,6 @@ export class CleanupScheduler {
     return this.runCleanup();
   }
 
-  /**
-   * 串行执行三类定时清理任务，每一步独立捕获异常记录告警，避免单步失败阻断整轮清理。
-   */
   async runCleanup(): Promise<CleanupRunResult> {
     this.logger.info('开始执行定时清理任务', { event: 'cleanup.run.started' });
 

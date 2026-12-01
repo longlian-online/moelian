@@ -95,7 +95,6 @@ const pageCount = computed(() => Math.ceil(totalItems.value / limit));
 
 const isBound = (item: WorkAdminListItem) => item.tags.includes(props.tagContent);
 
-/** 服务端返回的绑定状态，叠加本地未提交的改动 */
 const isChecked = (item: WorkAdminListItem) => pending.value.get(item.id) ?? isBound(item);
 
 const bindIds = computed(() =>
@@ -142,10 +141,8 @@ watch(
   { deep: true },
 );
 
-/** 翻页时重新拉取当前页数据 */
 watch(page, () => refreshList());
 
-/** 排序变化后回到第一页再拉取 */
 watch(sortBy, () => {
   if (page.value !== 1) {
     page.value = 1;
@@ -154,7 +151,6 @@ watch(sortBy, () => {
   }
 });
 
-/** 每次打开都重置筛选、分页、排序和未提交的改动 */
 watch(dialog, (open) => {
   if (!open) return;
   resetFilters();
@@ -167,7 +163,6 @@ watch(dialog, (open) => {
   }
 });
 
-/** 提交勾选结果；失败时保留未提交的改动，便于原地重试 */
 const handleSubmit = async () => {
   if (!hasChanges.value) return;
   submitting.value = true;

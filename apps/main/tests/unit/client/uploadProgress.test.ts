@@ -116,7 +116,6 @@ it('putBlobWithProgress 过滤不可计算进度、支持自定义 Content-Type 
   Request.current.emit('load');
   await pending;
 
-  // 请求已完成后晚到的 progress 事件不应再回调
   Request.current.upload.emitProgress({ lengthComputable: true, loaded: 4, total: 4 });
   expect(events).toHaveLength(1);
 });

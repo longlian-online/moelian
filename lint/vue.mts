@@ -17,7 +17,6 @@ const VIZE_CUSTOM_RULES: DummyRuleMap = {
   'vize/vapor/require-vapor-attribute': 'off',
   // 全局 Nuxt 插件与 Vuetify 已注册 v-copy / v-tooltip / v-ripple / v-touch 指令，仅放行已注册指令
   'vize/vue/warn-custom-directive': ['error', { ignore: ['copy', 'tooltip', 'ripple', 'touch'] }],
-  // 统一单文件组件顶层块顺序为 <script> -> <template> -> <style>
   'vize/vue/sfc-element-order': ['error', { order: ['script', 'template', 'style'] }],
   // 与 oxfmt 保持一致：HTML void 元素（<img>/<input>/<br>）统一使用自闭合语法，避免格式化与 Lint 冲突
   'vize/vue/html-self-closing': [
@@ -32,7 +31,6 @@ const VIZE_CUSTOM_RULES: DummyRuleMap = {
       math: 'always',
     },
   ],
-  // MOE-38 冻结视觉样式，不重写存量 scoped CSS / Vuetify !important 覆写与内联样式
   'vize/css/no-display-none': 'off',
   'vize/css/no-hardcoded-values': 'off',
   'vize/css/no-id-selectors': 'off',
@@ -44,9 +42,7 @@ const VIZE_CUSTOM_RULES: DummyRuleMap = {
   'vize/css/prefer-slotted': 'off',
   'vize/css/require-font-display': 'off',
   'vize/vue/no-inline-style': 'off',
-  // 模板中允许内联赋值/传参（如 @click="open = false"、@click="fn(item)"），保持惯用 Vue 风格
   'vize/vue/v-on-handler-style': 'off',
-  // 保持 const props = defineProps(...) 的响应式语义，不强制全仓改写为解构 props
   'vize/script/define-props-destructuring': 'off',
   // Nuxt 4 默认开启模板自动导入（vueTemplate），Vize 单文件分析不读取 .nuxt/types/imports.d.ts；
   // 模板未定义标识符由 vue-tsc（含 ComponentCustomProperties）严格校验。
@@ -76,14 +72,13 @@ export const VUE_OVERRIDES: Array<OxlintOverride> = [
   {
     files: ['apps/main/app/components/**/*.vue'],
     rules: {
-      // 组件文件统一使用 PascalCase
       'unicorn/filename-case': ['error', { case: 'pascalCase' }],
     },
   },
   {
     files: ['apps/main/app/layouts/**/*.vue', 'apps/main/app/pages/**/*.vue'],
     rules: {
-      // 路由页面与布局文件统一使用 kebab-case；动态路由参数段 [param].vue / [...slug].vue 允许 camelCase（对应 route.params）
+      // 动态路由参数段 [param].vue / [...slug].vue 允许 camelCase（对应 route.params）
       'unicorn/filename-case': [
         'error',
         { case: 'kebabCase', ignore: ['^\\[(\\.\\.\\.)?[a-z][a-zA-Z0-9]*\\]\\.vue$'] },

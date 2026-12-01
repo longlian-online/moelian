@@ -73,7 +73,6 @@ const api = async <T>(
   return response.data;
 };
 
-/** 管理章节预处理、COS 直传、确认与断点恢复。 */
 export const useChapterImport = (
   workId: number,
   contentType: ImportContentType,
@@ -186,7 +185,6 @@ export const useChapterImport = (
     phase.value = '等待选择文件';
     error.value = '';
   };
-  /** 用重新选择的文件重建已确认的清单，沿用原章节标题和页序。 */
   const restoreOrder = () => {
     const saved = recovery.value;
     if (!saved) return;
@@ -498,7 +496,6 @@ export const useChapterImport = (
     }
     busy.value = false;
   };
-  /** 替换失败项时重建未完成清单，已确认章节保留原结果。 */
   const replaceSource = async (
     chapter: PreparedImportChapter,
     index: number | undefined,
@@ -645,7 +642,6 @@ export const useChapterImport = (
     chapter.files[index] = targetFile;
     chapter.files[other] = current;
   };
-  /** 按章传输清单文件，传输完整后请求服务端确认。 */
   const runUpload = async (selection?: { chapterId: string; fileName?: string }) => {
     if (busy.value || !canUpload.value) return;
     const operationId = ++operation;

@@ -1,4 +1,3 @@
-/** 各阅读模式共享方向累计；导航可额外指定顶部和搜索展开时强制显示。 */
 export const useScrollReveal = (
   initialVisible = false,
   options: {

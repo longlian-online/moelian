@@ -61,7 +61,6 @@ export class ResourcesService {
     await this.repository.disableByIds(validIds, tx, touchUpdatedAt);
   }
 
-  /** 在同一事务中切换单资源绑定（如封面）：启用新资源并禁用旧资源。 */
   async swapResourceInTx(
     nextId: number | null | undefined,
     previousId: number | null | undefined,
@@ -111,10 +110,6 @@ export class ResourcesService {
     }
   }
 
-  /**
-   * 顺序抢占并清理 Disable 超过 30 分钟的过期资源：
-   * 先原子抢占 → 删除 COS 对象/目录 → 删除 DB 记录，单项异常仅记录告警不阻断其余资源。
-   */
   async cleanExpiredResources(): Promise<number> {
     const cutoff = new Date(Date.now() - EXPIRED_RESOURCE_THRESHOLD_MS);
     const resources = await this.repository.listExpired(cutoff);

@@ -9,7 +9,6 @@ export const findUserByID = async (id: User['id']) =>
     },
   });
 
-// 基于用户名查找用户
 export const findUserByUsername = async (username: string) => {
   const user = await prisma.user.findFirst({
     where: {
@@ -21,7 +20,6 @@ export const findUserByUsername = async (username: string) => {
   return user;
 };
 
-// 基于用户名查找用户
 export const findUserByUsernameWithAvatar = async (username: string) => {
   const user = await prisma.user.findFirst({
     include: {

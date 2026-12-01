@@ -29,7 +29,6 @@ beforeEach(() => {
     }
     return requestUserAgent === undefined ? {} : { 'user-agent': requestUserAgent };
   });
-  // 模拟 Nuxt 的请求级 payload：仅在 key 尚未初始化时调用工厂。
   nuxt.useState.mockReset().mockImplementation((key: string, init: () => boolean) => {
     let state = payloadState.get(key);
     if (!state) {

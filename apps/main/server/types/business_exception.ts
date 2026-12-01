@@ -1,9 +1,6 @@
 import type { BusinessErrorDefinition, KeyOfErrorMap } from '#shared/errors';
 import { ErrorMap } from '#shared/errors';
 
-/**
- * 业务异常类
- */
 export class BusinessException extends Error {
   constructor(
     public readonly code: number,

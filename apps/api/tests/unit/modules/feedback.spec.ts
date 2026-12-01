@@ -12,7 +12,6 @@ import { FeedbackService } from '../../../src/modules/feedback/feedback.service.
 
 describe('FeedbackModule 校验、脱敏与列表映射', () => {
   it('按 Unicode 码点计数校验正文 5-1000 字符、禁 NUL 字符，并将空白联系方式归一化为 undefined', () => {
-    // 5 个 emoji（UTF-16 长度 10，Unicode 字符数 5）应通过
     const parsed = PublicFeedbackSubmitBodySchema.parse({
       content: '😀😁😂😃😄',
       contact: '   ',
@@ -22,21 +21,18 @@ describe('FeedbackModule 校验、脱敏与列表映射', () => {
       contact: undefined,
     });
 
-    // 4 个 emoji 不足 5 个字符应失败
     expect(
       PublicFeedbackSubmitBodySchema.safeParse({
         content: '😀😁😂😃',
       }).success,
     ).toBe(false);
 
-    // 含 NUL 字符应失败
     expect(
       PublicFeedbackSubmitBodySchema.safeParse({
         content: '正常反馈内容\0注入',
       }).success,
     ).toBe(false);
 
-    // 联系方式超过 50 字符应失败
     expect(
       PublicFeedbackSubmitBodySchema.safeParse({
         content: '这是一条正常的反馈内容',

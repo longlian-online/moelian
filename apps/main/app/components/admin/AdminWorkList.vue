@@ -4,9 +4,7 @@ import dayjs from 'dayjs';
 const overlay = ref(false);
 const imageDialog = ref(false);
 const currentImage = ref<string | null>(null);
-// 实例化 Store
 const adminWorkStore = useAdminWorkStore();
-//保持响应式
 const { searchForm } = storeToRefs(adminWorkStore);
 const tagStore = useTagStore();
 onMounted(() => tagStore.ensureLoaded());
@@ -23,7 +21,6 @@ const handleDelete = (itemId: number) => {
     icon: 'mdi-delete-alert',
     confirmText: '确认删除',
     onConfirm: async () => {
-      // 异步操作
       await adminWorkStore.deleteWork(itemId);
     },
   });
@@ -38,7 +35,6 @@ const handleStatusChange = (id: number, status: 'Enable' | 'Disable') => {
     icon: isEnable ? 'mdi-publish' : 'mdi-eye-off',
     confirmText: isEnable ? '确认发布' : '确认下架',
     onConfirm: async () => {
-      // 异步操作
       await adminWorkStore.updateWorkStatus(id, status);
     },
   });
@@ -90,10 +86,8 @@ const headers = [
 
 <template>
   <v-container>
-    <!-- 弹窗显示大图 -->
     <AdminCoverPreview v-model="imageDialog" :src="currentImage" />
 
-    <!-- 加载遮罩 -->
     <v-overlay v-model="overlay" class="align-center justify-center" persistent>
       <div class="d-flex flex-column align-center">
         <v-progress-circular indeterminate size="64" color="primary" />
@@ -291,7 +285,6 @@ const headers = [
               <v-img cover :src="publicAssets.imageError" height="100%" width="100%" /> </template
           ></v-img>
         </template>
-        <!-- 类型 Manga和Novel -->
         <template #[`item.content_type`]="{ item }">
           <div v-if="item.content_type === 'Manga'">漫画</div>
           <div v-else>小说</div>
@@ -330,7 +323,6 @@ const headers = [
               color="primary"
               :to="`/admin/chapter/${item.id}`"
             />
-            <!-- 传入加载遮罩 -->
             <EditContentDialog v-model:overlay="overlay" :item-data="item" />
             <ReaderClassificationSummaryDialog :work-id="item.id" :work-title="item.title" />
             <v-btn
@@ -342,7 +334,6 @@ const headers = [
               color="red"
               @click="handleDelete(item.id)"
             />
-            <!-- 发布 / 下架按钮 -->
             <v-btn
               v-if="item.status === 'Disable'"
               prepend-icon="mdi-publish"

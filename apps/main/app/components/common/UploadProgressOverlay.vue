@@ -1,14 +1,9 @@
 <script setup lang="ts">
-// 定义组件接收的属性（Props）
 const props = withDefaults(
   defineProps<{
-    /** 控制遮罩是否显示的布尔值 (用于 v-model) */
     modelValue: boolean;
-    /** 上传进度 (0-100) */
     progress?: number;
-    /** 上传速度文本 */
     speed?: string;
-    /** 自定义状态文本 */
     message?: string;
   }>(),
   {
@@ -18,7 +13,6 @@ const props = withDefaults(
   },
 );
 
-// 定义组件发出的事件 (Emits)
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
   cancel: [];
@@ -31,21 +25,16 @@ const statusText = computed(() => {
     return props.message;
   }
   if (props.progress >= 100) {
-    // 当进度达到 100% 时，表示文件传输已完成
-    // 此时的延迟是服务器在处理（校验、写入、索引）
     return '上传完成，等待服务器处理和校验...';
   } else if (props.progress > 0) {
-    // 进度在 0% 到 100% 之间
     return '正在上传中，喝杯咖啡吧☕';
   } else {
-    // 进度为 0% 或初始状态
     return '正在准备上传，请稍候...';
   }
 });
 
 const statusColor = computed(() => {
   if (props.progress >= 100) {
-    // 进度达到 100% 后，切换颜色
     return '#FFC107';
   } else {
     return 'white';
@@ -54,7 +43,6 @@ const statusColor = computed(() => {
 
 const progressColor = computed(() => {
   if (props.progress >= 100) {
-    // 进度达到 100% 后，切换颜色
     return 'warning';
   } else {
     return 'primary';

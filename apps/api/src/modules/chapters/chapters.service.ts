@@ -240,11 +240,6 @@ export class ChaptersService {
     return this.cos.getDirAllObjectUrls(key);
   }
 
-  /**
-   * 兼容小说新旧双存储格式：
-   * 1. 新版（product_id）：COS ExtractNovel/ 目录（index.json + 插图）→ 返回 urlMap
-   * 2. 旧版（content_id）：单个 DOCX 文件 → 返回 url
-   */
   private async resolveNovelContent(
     chapter: Pick<Chapter, 'product_id' | 'content_id'>,
   ): Promise<{ readonly url?: string; readonly urlMap?: Record<string, string> }> {

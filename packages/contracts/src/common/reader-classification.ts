@@ -41,13 +41,7 @@ export const splitClassificationTags = <T extends { content: string }>(tags: Rea
   };
 };
 
-/**
- * 基于当前可阅读章节列表与作品连载状态判定采集场景：
- * - 单章作品按当前状态对应的末章规则处理（只展示一次）；
- * - 多章作品的首章始终归为 FirstChapter（不采集结局）；
- * - 多章作品的当前末章按连载/完结区分 SerialLatestChapter 与 CompletedLastChapter；
- * - 中间章节或不在列表中的章节返回 null。
- */
+/** 采集场景判定规则见 docs/engineering/reader-classification.md；单章作品按末章规则处理。 */
 export const resolveReaderClassificationScene = (
   chapters: ReadonlyArray<{ id: number }>,
   chapterId: number,

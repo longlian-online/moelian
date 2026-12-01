@@ -77,7 +77,6 @@ export class ReaderClassificationRepository {
     };
   }
 
-  /** 原子写入提交记录与去重后的题材关联；若 request_id 已存在则交由上层按幂等或冲突处理。 */
   async createClassificationSubmission(
     input: CreateClassificationSubmissionInput,
   ): Promise<

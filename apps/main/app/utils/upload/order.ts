@@ -1,4 +1,3 @@
-/** 将拖动项插入目标位置，其他项保持相对顺序。 */
 export const moveUploadItem = (items: Array<unknown>, from: number, to: number) => {
   if (
     !Number.isInteger(from) ||

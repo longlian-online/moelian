@@ -121,7 +121,6 @@ export class ReaderClassificationService {
       return { scene: result.scene };
     }
 
-    // 并发重试撞到 request_id 唯一键时，回查已提交记录并校验载荷是否一致。
     const existingAfterConflict = await this.repository.findSubmissionByRequestId(input.requestId);
     if (!existingAfterConflict) {
       throw new AppDomainError('REQUEST_ID_CONFLICT');

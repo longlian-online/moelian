@@ -77,7 +77,6 @@ describe('UploadsModule 契约校验与服务行为', () => {
       }).success,
     ).toBe(true);
 
-    // 漫画页序不连续
     expect(
       AdminUploadBatchCreateBodySchema.safeParse({
         requestId: 'req-manga-gap',
@@ -93,7 +92,6 @@ describe('UploadsModule 契约校验与服务行为', () => {
       }).success,
     ).toBe(false);
 
-    // 小说缺少 index.json
     expect(
       AdminUploadBatchCreateBodySchema.safeParse({
         requestId: 'req-novel-no-index',
@@ -109,7 +107,6 @@ describe('UploadsModule 契约校验与服务行为', () => {
       }).success,
     ).toBe(false);
 
-    // 小说不允许其他 json 文件
     expect(
       AdminUploadBatchCreateBodySchema.safeParse({
         requestId: 'req-novel-extra-json',
@@ -128,7 +125,6 @@ describe('UploadsModule 契约校验与服务行为', () => {
       }).success,
     ).toBe(false);
 
-    // 小说 index.json 超过 10MB
     expect(
       AdminUploadBatchCreateBodySchema.safeParse({
         requestId: 'req-novel-huge-index',
@@ -243,14 +239,12 @@ describe('UploadsModule 契约校验与服务行为', () => {
     );
     const commitSpy = vi.spyOn(service, 'commitUploadedChapter').mockResolvedValue(77);
 
-    // 1. 插图名不存在 -> UPLOAD_PRODUCT_INVALID (400)
     readTextObject.mockResolvedValueOnce(JSON.stringify([{ type: 'img', url: 'missing_img' }]));
     await expect(service.completeUploadChapter('batch-1', 'ch-1', 10)).rejects.toMatchObject({
       code: 'UPLOAD_PRODUCT_INVALID',
     });
     expect(createProductCandidate).not.toHaveBeenCalled();
 
-    // 2. 索引合法 -> 创建候选产物 -> COS 内部复制 -> 二次校验 -> 事务转正
     readTextObject.mockResolvedValue(
       JSON.stringify([
         { type: 'text', content: '正文内容' },
@@ -282,7 +276,6 @@ describe('UploadsModule 契约校验与服务行为', () => {
     const putObjectCopy = vi.fn<() => Promise<Record<string, never>>>().mockResolvedValue({});
     Reflect.set(realCos, 'client', { putObjectCopy });
 
-    // 1. onProgress 抛出业务域错误 UPLOAD_STATE_CONFLICT -> 原样透传 409
     await expect(
       realCos.promoteDirectoryObjects(
         'UploadStaging/b1/c1/',
@@ -297,7 +290,6 @@ describe('UploadsModule 契约校验与服务行为', () => {
       status: 409,
     });
 
-    // 2. 底层 COS 通信故障 -> 仍抛出普通错误
     putObjectCopy.mockRejectedValueOnce(new Error('COS network timeout'));
     await expect(
       realCos.promoteDirectoryObjects('UploadStaging/b1/c1/', 'ExtractManga/b1/c1-final/', [

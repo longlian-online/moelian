@@ -1,12 +1,10 @@
-// stores/admin-chapter.ts
-
 import type { ChapterAdminListRes } from '#shared/dto/admin/chapter';
 
 export const useAdminChapterStore = defineStore('adminChapter', () => {
   const searchForm = reactive({
     page: 1,
     limit: 10,
-    workId: undefined as number | undefined, // 用于筛选作品
+    workId: undefined as number | undefined,
   });
 
   const {
@@ -22,17 +20,15 @@ export const useAdminChapterStore = defineStore('adminChapter', () => {
     immediate: false, // 避免 workId 还没设置就请求
   });
 
-  //删除章节
   const deleteChapter = async (id: number) => {
     const { data, error } = await useApiFetch(`/api/admin/chapter/${id}`, {
       method: 'DELETE',
     });
     if (error.value || data.value?.code !== 0) return false;
 
-    await refreshList(); // 删除后刷新列表
+    await refreshList();
     return true;
   };
-  //更新章节状态
   const updateChapterStatus = async (id: number, status: 'Enable' | 'Disable') => {
     const { data, error } = await useApiFetch(`/api/admin/chapter/${id}/status`, {
       method: 'PATCH',
@@ -40,7 +36,7 @@ export const useAdminChapterStore = defineStore('adminChapter', () => {
     });
     if (error.value || data.value?.code !== 0) return false;
 
-    await refreshList(); // 修改后刷新列表
+    await refreshList();
     return true;
   };
 
@@ -60,7 +56,6 @@ export const useAdminChapterStore = defineStore('adminChapter', () => {
     pageCount,
     isPending,
 
-    //方法
     refreshList,
     deleteChapter,
     updateChapterStatus,

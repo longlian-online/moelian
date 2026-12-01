@@ -203,7 +203,6 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
       oldCandidate,
     );
 
-    // 1. 替换期间目标 product_id 变更 -> UPLOAD_STATE_CONFLICT
     const stalePayload = buildRequest('req-replace-stale', ['原标题']);
     const staleChapter = stalePayload.chapters[0];
     if (!staleChapter) throw new Error('missing chapter');
@@ -235,7 +234,6 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
     ).rejects.toMatchObject({ code: 'UPLOAD_STATE_CONFLICT' });
     await uploadsService.cancelUploadBatch(workId, 'req-replace-stale', ownerId);
 
-    // 2. 合法替换：即使替换期间章节标题被修改，也保留新标题并禁用旧资源
     const validPayload = buildRequest('req-replace-valid', ['原标题']);
     const validChapter = validPayload.chapters[0];
     if (!validChapter) throw new Error('missing chapter');

@@ -54,10 +54,7 @@ const ensurePending = (batch: repo.UploadBatchRecord) => {
 export const createUploadBatch = (data: UploadBatchCreateReq, ownerId: number) =>
   guarded(repo.createBatch(data, ownerId));
 
-/**
- * 返回批次视图并为未上传文件签发地址。
- * 传入 clientId 时只返回该章节：上传中刷新签名只需要当前章节，避免每次都列出并签名整个批次。
- */
+/** 传入 clientId 时仅返回并签发该章节，避免上传中刷新签名扫描整批。 */
 export const getUploadBatch = async (
   id: string,
   ownerId: number,
@@ -103,7 +100,7 @@ export const getUploadBatch = async (
   }
   return { id: batch.id, status: batch.status, chapters };
 };
-/** 复核暂存清单，在 COS 内复制到独立正式目录，再提交章节。 */
+
 export const completeUploadChapter = async (id: string, clientId: string, ownerId: number) => {
   const batch = await ownedBatch(id, ownerId);
   const entry = batch.chapters.find((c) => c.client_id === clientId);
@@ -174,7 +171,6 @@ const cleanExpiredBatch = async (batch: Awaited<ReturnType<typeof repo.expireBat
   }
 };
 
-/** 按批次回收暂存目录，失败的批次保留给下一次任务。 */
 export const cleanExpiredUploads = async () => {
   const batches = await repo.expireBatches();
   for (const batch of batches) {

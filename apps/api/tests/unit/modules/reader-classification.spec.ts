@@ -74,7 +74,6 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
       {} as unknown as TagsService,
     );
 
-    // 相同载荷（即使顺序不同）幂等返回原 scene
     await expect(
       service.submit({
         workId: 1,
@@ -85,7 +84,6 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
       }),
     ).resolves.toEqual({ scene: 'FirstChapter' });
 
-    // 不同载荷抛 REQUEST_ID_CONFLICT
     await expect(
       service.submit({
         workId: 1,
@@ -135,7 +133,7 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
 
     const findActiveTagsByIds = vi
       .fn<() => Promise<Array<Tag>>>()
-      .mockResolvedValueOnce([makeTag(5, '奇幻')]) // 缺少 endingTagId=99
+      .mockResolvedValueOnce([makeTag(5, '奇幻')])
       .mockResolvedValueOnce([makeTag(5, '奇幻'), makeTag(99, 'HE')]);
     const tagsService = {
       hasCompleteActiveEndingTags: vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
@@ -149,7 +147,6 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
       tagsService,
     );
 
-    // 1. 完结作品末章缺少结局 -> BAD_REQUEST
     await expect(
       service.submit({
         workId: 1,
@@ -160,7 +157,6 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
       }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
 
-    // 2. 结局标签已下架或缺失 -> CLASSIFICATION_TAG_STALE
     await expect(
       service.submit({
         workId: 1,
@@ -171,7 +167,6 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
       }),
     ).rejects.toMatchObject({ code: 'CLASSIFICATION_TAG_STALE' });
 
-    // 3. 并发 P2002 回查一致 -> 幂等返回原 scene
     await expect(
       service.submit({
         workId: 1,
@@ -262,7 +257,6 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
         { content: 'BE', count: 1 },
       ],
       genres: [
-        // 同为 3 票时按 tagId 升序（8 在 10 前）
         {
           tagId: 8,
           content: '已删标签',

@@ -22,7 +22,6 @@ const expandPrefixedPatterns = (
 ): Array<string> =>
   prefixes.flatMap((prefix) => dirs.flatMap((dir) => [`${prefix}${dir}`, `${prefix}${dir}/**`]));
 
-// 禁止通过 ../apps/** 或 ../packages/** 跨出自身工作区包边界
 const CROSS_PACKAGE_RELATIVE_PATTERNS = expandPrefixedPatterns(PARENT_RELATIVE_PREFIXES, [
   'apps',
   'packages',
@@ -192,7 +191,6 @@ const MAIN_CLIENT_RESTRICTED_PATTERNS = [
 ];
 
 export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
-  // 规则组 1：主站前端、shared/ 及对应前端/共享测试禁止碰数据库、旧服务端、其他应用及跨包相对路径
   {
     files: ['apps/main/app/**/*.{ts,mts,vue}'],
     env: { browser: true },
@@ -236,9 +234,8 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     },
   },
 
-  // 规则组 2：主站服务端与服务端/集成测试过渡隔离
-  // TODO(MOE-45-phase4): 阶段 4 移除 apps/main/server 与 apps/main/tests/{unit/server,integration}
-  // 后，连同此处的 @moelian/db 过渡豁免及 apps/main/package.json 中的 @moelian/db 依赖一并删除。
+  // TODO(MOE-45-phase4): 阶段 4 移除 apps/main/server 与 apps/main/tests/{unit/server,integration} 后，
+  // 连同此处的 @moelian/db 过渡豁免及 apps/main/package.json 中的 @moelian/db 依赖一并删除。
   {
     files: [
       'apps/main/server/**/*.{ts,mts}',
@@ -269,7 +266,6 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     },
   },
 
-  // 规则组 3：所有共享包默认禁止反向依赖任何应用包或使用跨包相对路径
   {
     files: ['packages/**/*.{ts,mts}'],
     rules: {
@@ -291,7 +287,6 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     },
   },
 
-  // 规则组 4：契约包与数据库包双向隔离 + 契约包纯同构约束
   {
     files: ['packages/contracts/**/*.{ts,mts}'],
     rules: {
@@ -354,7 +349,6 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     },
   },
 
-  // 规则组 5：预留 apps/api 与 apps/admin 边界规则（阶段 2 / 阶段 3 启用即刻生效）
   {
     files: ['apps/api/**/*.{ts,mts}'],
     env: { node: true },

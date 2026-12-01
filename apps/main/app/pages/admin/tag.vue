@@ -11,7 +11,6 @@ definePageMeta({
 
 const { $tip } = useNuxtApp();
 
-// === 状态定义 ===
 const isDialogOpen = ref(false);
 const isEditing = ref(false);
 const searchKey = ref<string | null>(null);
@@ -19,21 +18,18 @@ const page = ref(1);
 const limit = ref(10);
 const postPending = ref(false);
 const isFormValid = ref(false);
-const currentStep = ref(1); // 步骤条当前步骤
-const isUploading = ref(false); // 是否正在上传图片
-const uploadedCoverId = ref<number | null>(null); // 第一步上传成功后保存的 cover_id
+const currentStep = ref(1);
+const isUploading = ref(false);
+const uploadedCoverId = ref<number | null>(null);
 const formRef = useTemplateRef<VForm>('formRef');
 
-// 标签表单数据
 const tagForm = reactive({
   content: '',
   cover_id: null as number | null,
 });
 
-// 当前编辑的标签 ID
 const editingTagId = ref<number | null>(null);
 
-// 文件上传相关状态
 const coverFile = ref<File | null>(null);
 const selectedCoverFile = ref<File | null>(null);
 const cropDialogOpen = ref(false);
@@ -45,18 +41,14 @@ const progress = ref(0);
 const speed = ref('0 B/s');
 const uploadController = ref<AbortController | null>(null);
 
-// 当前封面URL（编辑模式时显示）
 const currentCoverUrl = ref<string | null>(null);
 
-// 文件预览URL
 const coverFilePreviewUrl = ref<string | null>(null);
 
-// 表单验证规则
 const contentRules = [
   (value: string | null | undefined) => {
     if (!value?.trim()) return '标签内容不能为空';
     if (value.length > 20) return '标签内容不能超过20个字符';
-    // 创建模式下，验证 cover_id 是否存在
     if (!isEditing.value && !uploadedCoverId.value) {
       return '请先上传封面图片';
     }
@@ -64,15 +56,12 @@ const contentRules = [
   },
 ];
 
-// 监听文件变化，更新预览URL并清理旧的URL
 watch(coverFile, (newFile) => {
-  // 清理旧的预览URL
   if (coverFilePreviewUrl.value) {
     URL.revokeObjectURL(coverFilePreviewUrl.value);
     coverFilePreviewUrl.value = null;
   }
 
-  // 创建新的预览URL
   if (newFile && newFile instanceof File) {
     coverFilePreviewUrl.value = URL.createObjectURL(newFile);
   }
@@ -115,7 +104,6 @@ const openImagePreview = (url: string | null) => {
   imagePreviewDialog.value = true;
 };
 
-// 组件卸载时清理预览URL
 onUnmounted(() => {
   if (coverFilePreviewUrl.value) {
     URL.revokeObjectURL(coverFilePreviewUrl.value);
@@ -123,7 +111,6 @@ onUnmounted(() => {
   releaseCropSource();
 });
 
-// 表格列定义
 const headers = [
   { title: 'ID', key: 'id', width: '80px', sortable: true },
   { title: '封面预览', key: 'cover', width: '140px', sortable: false },
@@ -131,9 +118,6 @@ const headers = [
   { title: '操作', key: 'actions', align: 'center', width: '160px' },
 ] as const;
 
-//API
-
-// 获取标签列表（分页）
 const {
   data: tagListData,
   refresh: refreshList,
@@ -157,7 +141,6 @@ const {
       page: page.value,
       limit: limit.value,
     };
-    // 如果选择了搜索关键词，添加到查询参数中
     if (searchKey.value) {
       query.content = searchKey.value;
     }
@@ -165,13 +148,9 @@ const {
   }),
 });
 
-// 使用 store 中的标签数据（与 EditContentDialog 共享，只请求一次）
 const tagStore = useTagStore();
 onMounted(() => tagStore.ensureLoaded());
 
-// === 计算属性 ===
-
-// 标签列表数据（直接使用 API 返回的数据，API 会根据 content 参数过滤）
 const filteredList = computed(() => {
   const list = tagListData.value?.data?.list ?? [];
   return list.map((item) => ({
@@ -183,16 +162,11 @@ const filteredList = computed(() => {
   }));
 });
 
-// 所有标签名称（用于搜索下拉框）
 const allTagNames = computed(() => tagStore.allTagNames);
 
-// 总页数
 const totalItems = computed(() => tagListData.value?.data?.total ?? 0);
 const pageCount = computed(() => Math.ceil(totalItems.value / limit.value));
 
-// === 方法 ===
-
-// 打开创建对话框
 const openCreateDialog = () => {
   isEditing.value = false;
   editingTagId.value = null;
@@ -201,12 +175,11 @@ const openCreateDialog = () => {
   coverFile.value = null;
   selectedCoverFile.value = null;
   currentCoverUrl.value = null;
-  currentStep.value = 1; // 重置到第一步
-  uploadedCoverId.value = null; // 重置上传的 cover_id
+  currentStep.value = 1;
+  uploadedCoverId.value = null;
   isDialogOpen.value = true;
 };
 
-// 打开编辑对话框
 const openEditDialog = (item: {
   id: number;
   content: string;
@@ -225,7 +198,6 @@ const openEditDialog = (item: {
   isDialogOpen.value = true;
 };
 
-// 第一步：上传图片并进入下一步
 const handleUploadAndNext = async (next: () => void) => {
   if (!coverFile.value || !(coverFile.value instanceof File)) {
     $tip('请先选择图片', {
@@ -254,14 +226,13 @@ const handleUploadAndNext = async (next: () => void) => {
       controller.signal,
     );
 
-    // 确保上传返回的是有效的数字
     if (coverId && typeof coverId === 'number' && coverId > 0) {
       uploadedCoverId.value = coverId;
       $tip('图片上传成功！', {
         color: 'success',
         icon: 'mdi-check-circle',
       });
-      next(); // 进入下一步
+      next();
     } else {
       $tip('封面上传失败：未获取到有效的资源ID', {
         color: 'error',
@@ -269,7 +240,6 @@ const handleUploadAndNext = async (next: () => void) => {
       });
     }
   } catch (err: unknown) {
-    // 捕获并处理用户取消的错误
     const errorMessage = err instanceof Error ? err.message : '封面上传失败';
     if (errorMessage === '用户取消了上传') {
       $tip('用户取消上传', {
@@ -290,9 +260,7 @@ const handleUploadAndNext = async (next: () => void) => {
   }
 };
 
-// 提交表单（创建或更新）
 const handleSubmit = async () => {
-  // 验证表单
   const validation = await formRef.value?.validate();
   if (validation && !validation.valid) {
     $tip('请检查表单中所有必填项和格式！', {
@@ -302,7 +270,6 @@ const handleSubmit = async () => {
     return;
   }
 
-  // 创建模式下，验证 cover_id 是否存在
   if (!isEditing.value && !uploadedCoverId.value) {
     $tip('请先上传封面图片', {
       color: 'error',
@@ -316,7 +283,6 @@ const handleSubmit = async () => {
 
   try {
     if (isEditing.value) {
-      // 编辑模式：如果选择了新文件，先上传获取 cover_id
       if (coverFile.value && coverFile.value instanceof File) {
         const file = coverFile.value;
 
@@ -368,15 +334,12 @@ const handleSubmit = async () => {
           uploadController.value = null;
         }
       } else {
-        // 编辑模式：保持原有的 cover_id
         finalCoverId = tagForm.cover_id ?? null;
       }
     } else {
-      // 创建模式：使用第一步上传的 cover_id
       finalCoverId = uploadedCoverId.value;
     }
 
-    // 构建请求体
     const requestBody: {
       content: string;
       cover_id?: number;
@@ -384,13 +347,11 @@ const handleSubmit = async () => {
       content: tagForm.content,
     };
 
-    // 只有当 cover_id 是有效的正数时才添加到请求体中
     if (finalCoverId !== null && finalCoverId > 0) {
       requestBody.cover_id = finalCoverId;
     }
 
     if (isEditing.value && editingTagId.value) {
-      // 更新标签
       const { data, error } = await useApiFetch(`/api/admin/tag/${editingTagId.value}`, {
         method: 'PUT',
         body: requestBody,
@@ -405,7 +366,6 @@ const handleSubmit = async () => {
         icon: 'mdi-check-circle',
       });
     } else {
-      // 创建标签
       const { data, error } = await useApiFetch('/api/admin/tag', {
         method: 'POST',
         body: requestBody,
@@ -421,10 +381,8 @@ const handleSubmit = async () => {
       });
     }
 
-    // 关闭对话框
     isDialogOpen.value = false;
 
-    // 重置表单
     formRef.value?.reset();
     tagForm.content = '';
     tagForm.cover_id = null;
@@ -434,22 +392,18 @@ const handleSubmit = async () => {
     currentStep.value = 1;
     uploadedCoverId.value = null;
 
-    // 刷新列表
     await refreshList();
 
-    // 刷新所有标签列表（用于搜索下拉框）
     await tagStore.refresh();
   } finally {
     postPending.value = false;
   }
 };
 
-// 取消上传
 const cancelUpload = () => {
   if (uploadController.value) {
     uploadController.value.abort();
 
-    // 重置 UI 状态
     overlay.value = false;
     progress.value = 0;
     speed.value = '0 B/s';
@@ -462,7 +416,6 @@ const cancelUpload = () => {
   }
 };
 
-// 确认删除
 const confirmDelete = (item: { id: number; content: string }) => {
   showConfirm({
     title: '确认删除',
@@ -475,7 +428,6 @@ const confirmDelete = (item: { id: number; content: string }) => {
   });
 };
 
-// 执行删除
 const handleDelete = async (id: number) => {
   const { data, error } = await useApiFetch(`/api/admin/tag/${id}`, {
     method: 'DELETE',
@@ -490,34 +442,27 @@ const handleDelete = async (id: number) => {
     icon: 'mdi-check-circle',
   });
 
-  // 刷新列表
   await refreshList();
 
-  // 刷新所有标签列表（用于搜索下拉框）
   await tagStore.refresh();
 
-  // 如果删除后当前页没有数据，且不是第一页，则跳转到上一页
   if (filteredList.value.length === 0 && page.value > 1) {
     page.value = page.value - 1;
   }
 };
 
-// 监听分页变化，刷新列表
 watch(page, () => {
   void refreshList();
 });
 
-/** 批量绑定或解绑后刷新标签统计 */
 const handleTagChanged = async () => {
   await tagStore.refresh();
 };
 
-// 监听搜索关键词变化，重置到第一页并刷新列表
 watch(searchKey, () => {
   if (page.value !== 1) {
     page.value = 1;
   } else {
-    // 如果已经在第一页，直接刷新列表
     void refreshList();
   }
 });
@@ -529,7 +474,6 @@ useHead({
 
 <template>
   <div>
-    <!-- 上传进度遮罩 -->
     <UploadProgressOverlay v-model="overlay" :progress :speed @cancel="cancelUpload" />
     <ImageCropperDialog
       v-model="cropDialogOpen"
@@ -542,7 +486,6 @@ useHead({
     <AdminCoverPreview v-model="imagePreviewDialog" :src="previewImageUrl" />
 
     <v-container>
-      <!-- 搜索与操作栏 -->
       <v-card class="pa-4 mb-4" flat border>
         <v-row dense class="align-center">
           <v-col cols="12" md="5">
@@ -576,7 +519,6 @@ useHead({
         </v-row>
       </v-card>
 
-      <!-- 数据表格 -->
       <v-card elevation="0" border class="rounded-xl overflow-hidden">
         <v-data-table
           :items="filteredList"
@@ -584,7 +526,6 @@ useHead({
           :loading="isPending"
           loading-text="正在加载标签数据..."
         >
-          <!-- 封面渲染 -->
           <template #[`item.cover`]="{ item }">
             <div class="py-2">
               <v-img
@@ -617,7 +558,6 @@ useHead({
             </div>
           </template>
 
-          <!-- 操作栏 -->
           <template #[`item.actions`]="{ item }">
             <div class="d-flex justify-center align-center ga-2">
               <TagWorksDialog
@@ -644,7 +584,6 @@ useHead({
             </div>
           </template>
 
-          <!-- 分页 -->
           <template #bottom>
             <div class="text-center pt-4 pb-2">
               <v-pagination
@@ -658,10 +597,8 @@ useHead({
         </v-data-table>
       </v-card>
 
-      <!-- 创建/编辑 标签弹窗 -->
       <v-dialog v-model="isDialogOpen" max-width="600">
         <v-card class="rounded-xl">
-          <!-- 编辑模式：简单表单 -->
           <template v-if="isEditing">
             <v-card-title class="pa-4 font-bold border-b"> 编辑标签 </v-card-title>
 
@@ -679,7 +616,6 @@ useHead({
                   />
                 </v-col>
                 <v-col cols="12">
-                  <!-- 当前封面预览 -->
                   <div v-if="currentCoverUrl" class="mb-4">
                     <v-label class="mb-2">当前封面</v-label>
                     <v-img
@@ -698,7 +634,6 @@ useHead({
                     </v-img>
                   </div>
 
-                  <!-- 文件上传 -->
                   <v-file-input
                     v-model="selectedCoverFile"
                     label="选择新封面图片（可选）"
@@ -710,7 +645,6 @@ useHead({
                     :disabled="postPending"
                   />
 
-                  <!-- 文件预览 -->
                   <div v-if="coverFilePreviewUrl" class="mt-2">
                     <v-label class="mb-2">预览</v-label>
                     <v-img
@@ -747,7 +681,6 @@ useHead({
             </v-card-actions>
           </template>
 
-          <!-- 创建模式：步骤条 -->
           <template v-else>
             <v-stepper
               v-model="currentStep"
@@ -759,7 +692,6 @@ useHead({
                 {{ currentStep === 1 ? '上传封面图片' : '填写标签名称' }}
               </v-card-title>
 
-              <!-- 第一步：上传图片 -->
               <div v-if="currentStep === 1" class="pa-4">
                 <v-file-input
                   v-model="selectedCoverFile"
@@ -772,7 +704,6 @@ useHead({
                   :disabled="postPending || isUploading"
                 />
 
-                <!-- 文件预览 -->
                 <div v-if="coverFilePreviewUrl" class="mt-4">
                   <v-label class="mb-2">预览</v-label>
                   <v-img
@@ -785,7 +716,6 @@ useHead({
                   />
                 </div>
 
-                <!-- 上传成功的提示 -->
                 <div v-if="uploadedCoverId" class="mt-4">
                   <v-alert type="success" variant="tonal" density="compact">
                     图片上传成功！封面ID: {{ uploadedCoverId }}
@@ -793,7 +723,6 @@ useHead({
                 </div>
               </div>
 
-              <!-- 第二步：填写标签名称 -->
               <div v-if="currentStep === 2" class="pa-4">
                 <v-form ref="formRef" v-model="isFormValid">
                   <v-text-field

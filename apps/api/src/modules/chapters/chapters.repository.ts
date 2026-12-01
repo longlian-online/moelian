@@ -55,7 +55,6 @@ export interface ReplaceUploadedChapterInput {
   readonly totalPage: number | null;
 }
 
-/** 漫画要求 product_id 就绪；小说兼容新版 product_id 与旧版 content_id。 */
 const CHAPTER_PRODUCT_READY_WHERE: Prisma.ChapterWhereInput = {
   OR: [
     { content_type: DbContentType.Manga, product_id: { not: null } },
@@ -366,7 +365,6 @@ WHERE rn = 1
     });
   }
 
-  /** 持 Work FOR UPDATE 锁批量发布产物就绪章节，兼容旧版小说 content_id。 */
   async publishAllReady(workId: number): Promise<PublishAllResult | null> {
     return this.db.$transaction(async (tx) => {
       const works = await tx.$queryRaw<Array<{ id: number }>>`

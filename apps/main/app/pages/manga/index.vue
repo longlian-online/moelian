@@ -35,8 +35,8 @@ const { isMobile } = useDevice();
 }
 
 .my-custom-list .v-list-item {
-  min-height: unset !important; /* 移除最小高度限制 */
-  padding-top: 2px !important; /* 减小顶部内边距 */
-  padding-bottom: 2px !important; /* 减小底部内边距 */
+  min-height: unset !important;
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
 }
 </style>

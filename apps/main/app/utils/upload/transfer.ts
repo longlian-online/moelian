@@ -13,16 +13,9 @@ interface PutBlobOptions {
 const abortReasonOf = (signal?: AbortSignal): unknown =>
   signal?.reason ?? new DOMException('上传已取消', 'AbortError');
 
-/**
- * 识别由 AbortSignal（含自定义 reason）或 XHR abort 触发的取消异常。
- */
 export const isUploadAbortError = (error: unknown, signal?: AbortSignal): boolean =>
   Boolean(signal?.aborted) || (error instanceof DOMException && error.name === 'AbortError');
 
-/**
- * 公共浏览器直传底层：使用原生 XMLHttpRequest PUT 发送二进制数据，
- * 通过 xhr.upload progress 上报真实已发送字节，仅在收到 2xx 响应后完成。
- */
 export const putBlobWithProgress = (
   url: string,
   blob: Blob,

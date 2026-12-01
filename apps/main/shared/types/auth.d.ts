@@ -1,4 +1,3 @@
-// auth.d.ts
 export type SessionUserId = number;
 
 declare module '#auth-utils' {

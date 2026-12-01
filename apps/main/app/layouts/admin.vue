@@ -4,14 +4,12 @@ defineOptions({ name: 'AdminLayout' });
 
 const { dialogState, handleGlobalConfirm } = useConfirm();
 const authStore = useAuthStore();
-// 添加响应式
 const { isLoggedIn } = storeToRefs(authStore);
 </script>
 
 <template>
   <v-app id="app">
     <AdminBar />
-    <!-- 未登录时候隐藏导航栏 -->
     <template v-if="isLoggedIn">
       <AdminDrawer />
     </template>
@@ -19,7 +17,6 @@ const { isLoggedIn } = storeToRefs(authStore);
       <slot />
       <DesktopFooter class="admin-footer" />
     </v-main>
-    <!-- 全局组件 -->
     <Tip />
     <ConfirmDialog
       v-model="dialogState.isVisible"

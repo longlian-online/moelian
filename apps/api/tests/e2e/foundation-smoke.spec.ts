@@ -171,7 +171,6 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
   it('验证 @orpc/nest + ERROR_STATUS_MAP、Cookie 读写、413/415 流式上限与 X-Request-Id', async () => {
     const instance = await createTestApp();
 
-    // 1. 合法 JSON 经过 BoundedJsonMiddleware 后由 @Implement + DI Helper + Cookie 读写正常处理
     const okRes = await instance.inject({
       method: 'POST',
       url: '/auth/login',
@@ -198,7 +197,6 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
     expect(joinedCookie).toContain('Path=/auth');
     expect(joinedCookie).toContain('SameSite=Lax');
 
-    // 2. ERROR_STATUS_MAP 精准映射领域错误（401 / 403 / 409），绝不退化为 500
     const invalidCredRes = await instance.inject({
       method: 'POST',
       url: '/auth/login',
@@ -232,7 +230,6 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
     expect(conflictRes.statusCode).toBe(409);
     expect(conflictRes.json()).toMatchObject({ code: 'WORK_TITLE_CONFLICT' });
 
-    // 3. 413 超字节上限与 415 禁压缩/非 JSON 媒体类型
     const tooLargeRes = await instance.inject({
       method: 'POST',
       url: '/auth/login',
@@ -288,7 +285,6 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
     });
     expect(adminSuper.statusCode).toBe(200);
 
-    // 限流：第 1、2 次放行，第 3 次返回 429
     expect((await instance.inject({ method: 'GET', url: '/smoke/throttled' })).statusCode).toBe(
       200,
     );

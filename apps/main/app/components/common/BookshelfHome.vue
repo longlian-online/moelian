@@ -122,7 +122,7 @@ const { refresh, status: listStatus } = await useAsyncData(
 .shelf-page {
   padding: 0;
 }
-/* MOE-11：兼容规则留在书架主页，避免影响详情、推荐等复用书体。 */
+/* Safari 3D 兼容规则仅限书架主页，避免影响详情、推荐等复用书体。 */
 .safari-book3d-workaround :deep(.book-3d-home .book-body) {
   transform: translateZ(0);
 }
