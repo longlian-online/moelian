@@ -99,7 +99,7 @@ const handleSearchSubmit = () => {
   if (keyword) trackSearchSubmit(keyword);
   mobileSearchInput.value?.blur();
   searchFocused.value = false;
-  return navigateToSearch(keyword || undefined);
+  return navigateToSearch(keyword || undefined, route.path === '/search');
 };
 const handleClearSearch = () => {
   liveSearch.cancel();
@@ -118,11 +118,11 @@ const openMobileSearchPage = () => {
 };
 const handleMobileSearchBack = () => {
   liveSearch.cancel();
-  if (import.meta.client && window.history.length > 1) {
+  if (typeof router.options.history.state.back === 'string') {
     router.back();
     return;
   }
-  void router.push('/manga');
+  void router.replace('/manga');
 };
 watch(
   isMobileSearchPage,

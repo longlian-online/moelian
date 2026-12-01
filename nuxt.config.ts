@@ -159,6 +159,7 @@ export default defineNuxtConfig({
       },
       meta: [
         { name: 'theme-color', content: '#ffffff' },
+        { name: 'mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-title', content: 'moelian' },
         { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
