@@ -4,6 +4,7 @@ import { Inject, Injectable, NestMiddleware, Optional } from '@nestjs/common';
 
 import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 
+import { getRequestContext } from '../observability/request-context.ts';
 import { buildSecurityErrorBody } from './security-error.ts';
 import type { SecurityErrorCode } from './security-error.ts';
 
@@ -27,7 +28,7 @@ export const DEFAULT_BOUNDED_JSON_ROUTES: ReadonlyArray<BoundedJsonRoute> = [
   { path: '/public/reader-classifications', method: 'POST', maxBytes: 4 * 1024, strict: true },
   { path: '/auth/login', method: 'POST', maxBytes: 16 * 1024, strict: true },
   { path: '/public/analytics/events', method: 'POST', maxBytes: 64 * 1024, strict: true },
-  { path: '/admin/upload-batches', method: 'POST', maxBytes: 2 * 1024 * 1024, strict: false },
+  { path: '/admin/upload-batches', method: 'POST', maxBytes: 2 * 1024 * 1024, strict: true },
 ];
 
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -182,6 +183,12 @@ export class BoundedJsonMiddleware implements NestMiddleware {
       const parsed = await readBoundedJsonStream(req, maxBytes, { allowEmptyBody });
       if (parsed !== undefined) {
         req.body = parsed;
+      } else {
+        // 标记请求流已被安全读空，避免下游 @standard-server/node 再次读取已结束流抛 TypeError。
+        const requestContext = getRequestContext();
+        if (requestContext) {
+          requestContext.emptyBodyConsumed = true;
+        }
       }
       next();
     } catch (error: unknown) {

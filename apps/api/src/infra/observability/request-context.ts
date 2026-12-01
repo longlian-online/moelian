@@ -16,6 +16,7 @@ export interface RequestContextData {
   systemError?: boolean;
   exceptionRecorded?: boolean;
   errorLogged?: boolean;
+  emptyBodyConsumed?: boolean;
   finalizeSpan?: (aborted: boolean) => void;
 }
 

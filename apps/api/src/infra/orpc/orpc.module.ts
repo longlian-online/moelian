@@ -16,6 +16,20 @@ import { AppDomainError, toOrpcError } from './domain-error.ts';
       useFactory: (logger: AppLoggerService) => ({
         // 必须显式注入 ERROR_STATUS_MAP，否则领域错误（如 WORK_TITLE_CONFLICT）在运行期会退化为 500。
         errorStatusMap: ERROR_STATUS_MAP,
+        routingInterceptors: [
+          async (options) => {
+            if (getRequestContext()?.emptyBodyConsumed) {
+              return options.next({
+                ...options,
+                request: {
+                  ...options.request,
+                  resolveBody: () => Promise.resolve(undefined),
+                },
+              });
+            }
+            return options.next();
+          },
+        ],
         clientInterceptors: [
           async (options) => {
             try {

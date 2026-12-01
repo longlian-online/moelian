@@ -87,4 +87,25 @@ describe('readBoundedJsonStream', () => {
       code: 'BAD_REQUEST',
     });
   });
+
+  it('allowEmptyBody 模式下空请求体返回 undefined，非空非 JSON 载荷仍返回 415', async () => {
+    const emptyWithJsonHeader = createMockRequest({
+      chunks: [],
+      headers: { 'content-type': 'application/json' },
+    });
+    await expect(
+      readBoundedJsonStream(emptyWithJsonHeader, 64, { allowEmptyBody: true }),
+    ).resolves.toBeUndefined();
+
+    const nonEmptyWithoutHeader = createMockRequest({
+      chunks: ['plain-body'],
+      headers: {},
+    });
+    await expect(
+      readBoundedJsonStream(nonEmptyWithoutHeader, 64, { allowEmptyBody: true }),
+    ).rejects.toMatchObject({
+      status: 415,
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+    });
+  });
 });

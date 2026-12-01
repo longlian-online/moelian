@@ -19,56 +19,65 @@ const TEST_REQUEST_UUID = '550e8400-e29b-41d4-a716-446655440001';
 
 const signToken = (user: AuthUser): Promise<string> => signTestAccessToken(user, TEST_JWT_SECRET);
 
-const createMockDb = () => ({
-  $queryRaw: vi
-    .fn<(...args: Array<unknown>) => Promise<Array<unknown>>>()
-    .mockResolvedValue([{ '?column?': 1 }]),
-  $disconnect: vi.fn<() => Promise<void>>().mockResolvedValue(),
-  $transaction: vi.fn<(arg: unknown) => Promise<unknown>>().mockImplementation(async (arg) => {
+const createMockDb = () => {
+  const db = {
+    $queryRaw: vi
+      .fn<(...args: Array<unknown>) => Promise<Array<unknown>>>()
+      .mockResolvedValue([{ '?column?': 1 }]),
+    $disconnect: vi.fn<() => Promise<void>>().mockResolvedValue(),
+    $transaction: vi.fn<(arg: unknown) => Promise<unknown>>(),
+    feedback: {
+      create: vi.fn<() => Promise<{ id: number }>>().mockResolvedValue({ id: 1 }),
+      count: vi.fn<() => Promise<number>>().mockResolvedValue(1),
+      findMany: vi.fn<() => Promise<Array<unknown>>>().mockResolvedValue([
+        {
+          id: 1,
+          content: '这是一条用于联调验收的读者反馈',
+          contact: 'reader@example.com',
+          created_at: new Date('2026-11-30T10:00:00.000Z'),
+        },
+      ]),
+    },
+    work: {
+      findFirst: vi.fn<() => Promise<unknown>>().mockResolvedValue({
+        id: 1,
+        title: '全量契约测试作品',
+        serial_status: SerialStatus.Serializing,
+        content_type: 'Manga',
+        workTags: [{ tag: { content: '日常' } }],
+      }),
+    },
+    chapter: {
+      findMany: vi
+        .fn<() => Promise<Array<{ id: number }>>>()
+        .mockResolvedValue([{ id: 10 }, { id: 20 }]),
+      updateMany: vi.fn<() => Promise<{ count: number }>>().mockResolvedValue({ count: 1 }),
+      count: vi.fn<() => Promise<number>>().mockResolvedValue(1),
+    },
+    tag: {
+      findMany: vi
+        .fn<() => Promise<Array<{ id: number; content: string }>>>()
+        .mockResolvedValue([{ id: 5, content: '日常' }]),
+    },
+    readerClassificationSubmission: {
+      findUnique: vi.fn<() => Promise<unknown>>().mockResolvedValue(null),
+      create: vi
+        .fn<() => Promise<{ scene: ReaderClassificationScene }>>()
+        .mockResolvedValue({ scene: ReaderClassificationScene.FirstChapter }),
+      groupBy: vi.fn<() => Promise<Array<unknown>>>().mockResolvedValue([]),
+    },
+  };
+  db.$transaction.mockImplementation(async (arg: unknown) => {
     if (Array.isArray(arg)) {
       return Promise.all(arg);
     }
+    if (typeof arg === 'function') {
+      return (arg as (tx: typeof db) => Promise<unknown>)(db);
+    }
     return undefined;
-  }),
-  feedback: {
-    create: vi.fn<() => Promise<{ id: number }>>().mockResolvedValue({ id: 1 }),
-    count: vi.fn<() => Promise<number>>().mockResolvedValue(1),
-    findMany: vi.fn<() => Promise<Array<unknown>>>().mockResolvedValue([
-      {
-        id: 1,
-        content: '这是一条用于联调验收的读者反馈',
-        contact: 'reader@example.com',
-        created_at: new Date('2026-11-30T10:00:00.000Z'),
-      },
-    ]),
-  },
-  work: {
-    findFirst: vi.fn<() => Promise<unknown>>().mockResolvedValue({
-      id: 1,
-      title: '全量契约测试作品',
-      serial_status: SerialStatus.Serializing,
-      content_type: 'Manga',
-      workTags: [{ tag: { content: '日常' } }],
-    }),
-  },
-  chapter: {
-    findMany: vi
-      .fn<() => Promise<Array<{ id: number }>>>()
-      .mockResolvedValue([{ id: 10 }, { id: 20 }]),
-  },
-  tag: {
-    findMany: vi
-      .fn<() => Promise<Array<{ id: number; content: string }>>>()
-      .mockResolvedValue([{ id: 5, content: '日常' }]),
-  },
-  readerClassificationSubmission: {
-    findUnique: vi.fn<() => Promise<unknown>>().mockResolvedValue(null),
-    create: vi
-      .fn<() => Promise<{ scene: ReaderClassificationScene }>>()
-      .mockResolvedValue({ scene: ReaderClassificationScene.FirstChapter }),
-    groupBy: vi.fn<() => Promise<Array<unknown>>>().mockResolvedValue([]),
-  },
-});
+  });
+  return db;
+};
 
 describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () => {
   let app: NestNodeApplication | undefined;
@@ -384,5 +393,67 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect(sanitized.message).toBe('unexpected db failure Bearer [REDACTED]');
     expect(sanitized.stack).toContain('TypeError');
     expect(sanitized.stack).not.toContain('secret-runtime-token');
+  });
+
+  it('空请求体携带 Content-Type: application/json 时，无体接口正常成功，需体接口返回 400 且无 server.error', async () => {
+    const db = createMockDb();
+    const { app: instance } = await bootFullApp({ db });
+    const logger = instance.get(AppLoggerService);
+    const errorSpy = vi.spyOn(logger, 'error');
+
+    // 1. 无体公开接口 POST /auth/logout 带 application/json 空体 -> 204
+    const logoutRes = await instance.inject({
+      method: 'POST',
+      url: '/auth/logout',
+      headers: { 'content-type': 'application/json' },
+      payload: '',
+    });
+    expect(logoutRes.statusCode).toBe(204);
+
+    // 2. 无体管理接口 POST /admin/works/1/publish-all 带 application/json 空体 -> 200
+    const superAdminToken = await signToken({
+      id: 1,
+      username: 'admin',
+      role: Role.SuperAdmin,
+    });
+    const publishRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/works/1/publish-all',
+      headers: {
+        authorization: `Bearer ${superAdminToken}`,
+        'content-type': 'application/json',
+      },
+      payload: '',
+    });
+    expect(publishRes.statusCode).toBe(200);
+    expect(publishRes.json()).toEqual({ published: 1, skipped: 0 });
+
+    // 3. 需体非严格路由 POST /admin/works 带 application/json 空体 -> 400 BAD_REQUEST（不抛 500）
+    const emptyWorkRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/works',
+      headers: {
+        authorization: `Bearer ${superAdminToken}`,
+        'content-type': 'application/json',
+      },
+      payload: '',
+    });
+    expect(emptyWorkRes.statusCode).toBe(400);
+    expect(emptyWorkRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
+
+    // 4. 需体严格路由 POST /admin/upload-batches 带 application/json 空体 -> 400 BAD_REQUEST（不抛 500）
+    const emptyBatchRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/upload-batches',
+      headers: {
+        authorization: `Bearer ${superAdminToken}`,
+        'content-type': 'application/json',
+      },
+      payload: '',
+    });
+    expect(emptyBatchRes.statusCode).toBe(400);
+    expect(emptyBatchRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
+
+    expect(errorSpy).not.toHaveBeenCalled();
   });
 });
