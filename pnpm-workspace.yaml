@@ -123,3 +123,11 @@ minimumReleaseAgeExclude:
   - '@scalar/nestjs-api-reference@1.2.44'
   - '@scalar/schemas@0.22.0'
   - '@scalar/types@0.34.0'
+
+permissions:
+  tsdown:
+    skills: true
+
+skills:
+  dirs:
+    - .agents/skills
