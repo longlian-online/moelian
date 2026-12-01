@@ -29,6 +29,7 @@ const recoverRecentWorkMetrics = async (now = new Date()) => {
       rebuildDay: true,
     });
   }
+  return end.getTime();
 };
 
 export const createScheduledWorkMetricsRunner = () => {
@@ -36,26 +37,38 @@ export const createScheduledWorkMetricsRunner = () => {
   // 入队后即推进游标，补上漏跑的小时，同时避免把待重试的窗口再次入队。
   let lastQueuedHourEnd: number | undefined;
 
-  let recovery: Promise<void> | undefined;
+  let recovery: Promise<number> | undefined;
   let inFlight: Promise<void> | undefined;
 
+  // 每个进程成功补算一次。超过 48 小时的历史缺口通过按日回填处理。
   const recover = (now = new Date()) =>
-    (recovery ??= recoverRecentWorkMetrics(now).catch((error: unknown) => {
-      recovery = undefined;
-      throw error;
-    }));
+    (recovery ??= recoverRecentWorkMetrics(now)
+      .then((hourEnd) => {
+        lastQueuedHourEnd ??= hourEnd;
+        return hourEnd;
+      })
+      .catch((error: unknown) => {
+        recovery = undefined;
+        throw error;
+      }));
 
   const drain = async (oldestHourEnd: number) => {
-    for (let window = pending[0]; window; window = pending[0]) {
-      if (window.rebuildDay || window.end.getTime() >= oldestHourEnd) {
-        // eslint-disable-next-line no-await-in-loop -- 提交后才移除窗口，失败时保留到下一轮。
-        await refreshWorkMetrics(window);
+    try {
+      for (let window = pending[0]; window; window = pending[0]) {
+        if (window.rebuildDay || window.end.getTime() >= oldestHourEnd) {
+          // eslint-disable-next-line no-await-in-loop -- 提交后才移除窗口，失败时保留到下一轮。
+          await refreshWorkMetrics(window);
+        }
+        pending.shift();
       }
-      pending.shift();
+    } finally {
+      inFlight = undefined;
     }
   };
 
-  const run = (now = new Date()) => {
+  const run = async (now = new Date()) => {
+    // 启动补算失败时先补更早的窗口，最近一个完整小时留给队列单独提交和重试。
+    await recover(new Date(now.getTime() - WORK_METRIC_HOUR_MS));
     const hourEnd = workMetricsWindowEnd(now).getTime();
     const oldestHourEnd = hourEnd - recoveryRangeMs + WORK_METRIC_HOUR_MS;
     const firstHourEnd = Math.max(
@@ -67,12 +80,7 @@ export const createScheduledWorkMetricsRunner = () => {
       lastQueuedHourEnd = end;
     }
 
-    // 补算成功后才能重算日汇总，否则遗漏的小时会使当日计数偏小。
-    return (inFlight ??= recover(new Date(now.getTime() - WORK_METRIC_HOUR_MS))
-      .then(() => drain(oldestHourEnd))
-      .finally(() => {
-        inFlight = undefined;
-      }));
+    return (inFlight ??= Promise.resolve().then(() => drain(oldestHourEnd)));
   };
 
   return { recover, run };

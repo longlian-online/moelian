@@ -7,7 +7,8 @@ import { beijingDayStart, DAY_MS, formatBeijingDate } from '#shared/beijingDate'
 import { PrismaClient } from '~~/generated/prisma/client';
 
 const url = process.env.WORK_METRICS_TEST_DATABASE_URL;
-const localTestDatabase = /^postgresql:\/\/[^@]*@127\.0\.0\.1:\d+\/moelian_metrics_test(?:\?|$)/;
+const localTestDatabase =
+  /^postgresql:\/\/[^@\s/?#]*@127\.0\.0\.1:\d+\/moelian_metrics_test(?:\?schema=public)?$/;
 
 const refresh = (from: Date, to: Date, rebuild: boolean) =>
   refreshWorkMetrics({ start: from, end: to, rebuildDay: rebuild });
@@ -26,7 +27,15 @@ describe.skipIf(url === undefined)('作品汇总 PostgreSQL 集成', () => {
   const start = new Date(today.getTime() - DAY_MS);
   const lastHour = new Date(today.getTime() - 3_600_000);
   const earlier = new Date(start.getTime() + 60_000);
-  beforeAll(() => vi.stubGlobal('useDB', () => db));
+  beforeAll(async () => {
+    // 热榜按全库排名，清除上次中断后可能留下的测试数据。
+    await db.$transaction([
+      db.analyticsEvent.deleteMany(),
+      db.workMetricBucket.deleteMany(),
+      db.work.deleteMany(),
+    ]);
+    vi.stubGlobal('useDB', () => db);
+  });
   afterAll(async () => {
     vi.unstubAllGlobals();
     await db.$disconnect();

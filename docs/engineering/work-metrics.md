@@ -43,7 +43,7 @@ psql -X -v from_date=2026-11-01 -v to_date=2026-11-30 -f script/check-work-metri
 
 ## 数据库集成测试
 
-PR 检查会创建并迁移独立的 PostgreSQL 17 测试库。本地首次初始化数据卷时，`pnpm run db:up` 会创建该库。已有数据卷可运行下列命令补建隔离库。
+PR 检查会创建并迁移独立的 PostgreSQL 17 测试库。本地首次初始化数据卷时，`pnpm run db:up` 会创建该库。已有数据卷可运行下列命令补建隔离库。测试开始时会清空该库的事件、汇总和作品数据。
 
 ```sh
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U moelian -d postgres < docker/postgres/init-test-db.sql

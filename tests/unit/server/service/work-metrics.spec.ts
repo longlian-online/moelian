@@ -12,7 +12,7 @@ const date = (time: string) => new Date(time);
 
 const readyRunner = async () => {
   const runner = createScheduledWorkMetricsRunner();
-  await runner.recover(date('2026-12-01T04:00:00+08:00'));
+  await runner.recover(date('2026-12-01T04:05:00+08:00'));
   vi.mocked(refreshWorkMetrics).mockClear();
   return runner.run;
 };
@@ -63,15 +63,13 @@ test('昨日校准失败后，下次调度重试校准并汇总新小时', async
 
 test('调度跳过一轮后补齐错过的小时，并避免重复处理同一小时', async () => {
   const run = await readyRunner();
-  await run(date('2026-12-01T04:05:00+08:00'));
   await run(date('2026-12-01T06:05:00+08:00'));
   await run(date('2026-12-01T06:05:10+08:00'));
-  expect(
-    vi
-      .mocked(refreshWorkMetrics)
-      .mock.calls.slice(1)
-      .map(([window]) => window),
-  ).toEqual([earlyHour, yesterday, nextHour]);
+  expect(vi.mocked(refreshWorkMetrics).mock.calls.map(([window]) => window)).toEqual([
+    earlyHour,
+    yesterday,
+    nextHour,
+  ]);
 });
 
 test('启动补算跨越自然日，并从最早受影响自然日零点重建日汇总', async () => {
@@ -123,5 +121,25 @@ test('重叠执行只消费一次队首，并保留失败窗口供下一轮重�
     yesterday,
     yesterday,
     nextHour,
+  ]);
+});
+
+test('启动补算成功后首轮触发漏跑，下一轮从补算截止整点继续', async () => {
+  const runner = createScheduledWorkMetricsRunner();
+  await runner.recover(date('2026-12-01T12:50:00+08:00'));
+  vi.mocked(refreshWorkMetrics).mockClear();
+
+  await runner.run(date('2026-12-01T14:05:00+08:00'));
+  expect(vi.mocked(refreshWorkMetrics).mock.calls.map(([window]) => window)).toEqual([
+    {
+      start: date('2026-12-01T12:00:00+08:00'),
+      end: date('2026-12-01T13:00:00+08:00'),
+      rebuildDay: false,
+    },
+    {
+      start: date('2026-12-01T13:00:00+08:00'),
+      end: date('2026-12-01T14:00:00+08:00'),
+      rebuildDay: false,
+    },
   ]);
 });
