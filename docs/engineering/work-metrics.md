@@ -21,7 +21,7 @@ psql -X -v from_date=2026-11-08 -v to_date=2026-12-01 -f script/backfill-work-me
 
 | 文件                                                               | 职责                                             |
 | ------------------------------------------------------------------ | ------------------------------------------------ |
-| `prisma/schema.prisma` 与 `20261201050000_add_work_daily_metrics`  | 建立 `WorkHourlyMetric` 小时汇总表               |
+| `prisma/schema.prisma` 与 `20261201050000_add_work_hourly_metrics` | 建立 `WorkHourlyMetric` 小时汇总表               |
 | `server/repository/work-metrics.ts`                                | 按整点小时事务覆盖写入 `WorkHourlyMetric`        |
 | `server/service/work-metrics.ts` 与 `server/tasks/work_metrics.ts` | 每小时第 5 分钟汇总上一小时作品指标              |
 | `server/repository/work-search.ts`                                 | 直接聚合 `WorkHourlyMetric` 近 24 小时数据并排序 |
