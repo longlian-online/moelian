@@ -22,10 +22,32 @@ export type WorkDetailParams = z.infer<typeof WorkDetailParams>;
 export const TagMatchMode = z.enum(['ANY', 'ALL']);
 export type TagMatchMode = z.infer<typeof TagMatchMode>;
 
+export const WorkSuggestReq = z.object({
+  key: z.string().trim().min(1).max(100),
+});
+export type WorkSuggestReq = z.infer<typeof WorkSuggestReq>;
+
+interface WorkSuggestion {
+  id: number;
+  title: string;
+  author: string;
+  group: string | null;
+  coverUrl: string;
+  type: ContentType;
+}
+export type WorkSuggestRes = Array<WorkSuggestion>;
+
+export const PopularWorksReq = z.object({
+  type: z.enum(ContentType).optional(),
+  excludeId: z.coerce.number().int().positive().max(2147483647).optional(),
+  limit: z.coerce.number().int().positive().max(20).optional().default(4),
+});
+export type PopularWorksReq = z.infer<typeof PopularWorksReq>;
+
 export const WorkListReq = z.object({
   page: WebPage,
-  type: z.enum(ContentType),
-  key: z.string().max(100).optional(),
+  type: z.enum(ContentType).optional(),
+  key: z.string().trim().max(100).optional(),
   tags: z.preprocess((val) => {
     if (!val) return undefined;
     if (Array.isArray(val)) {

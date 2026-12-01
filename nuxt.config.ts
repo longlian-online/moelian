@@ -106,6 +106,8 @@ export default defineNuxtConfig({
       tasks: true,
     },
     scheduledTasks: {
+      // 每小时第 5 分钟统计上一整点小时的作品阅读指标。
+      '5 * * * *': ['work_metrics'],
       '0 0 1 * * ?': ['resource_clean'],
       '*/15 * * * *': ['shield:cleanBans'],
       '0 0 * * *': ['shield:cleanIpData'],
@@ -157,6 +159,7 @@ export default defineNuxtConfig({
       },
       meta: [
         { name: 'theme-color', content: '#ffffff' },
+        { name: 'mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-title', content: 'moelian' },
         { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },

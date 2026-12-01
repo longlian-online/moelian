@@ -65,7 +65,7 @@ const submit = async () => {
       <header class="contact-heading">
         <h1>意见反馈</h1>
         <p>
-          非常感谢你愿意为moelian提意见，<span class="contact-heading-continuation"
+          非常感谢你愿意为 moelian 提意见，<span class="contact-heading-continuation"
             >和我一起把它做得更好。</span
           >
         </p>
