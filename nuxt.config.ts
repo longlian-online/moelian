@@ -106,6 +106,8 @@ export default defineNuxtConfig({
       tasks: true,
     },
     scheduledTasks: {
+      // 每小时第 5 分钟汇总上一小时，给整点前的事件留出入库时间。北京时间 05:05 的同一轮也重算昨天。
+      '5 * * * *': ['work_metrics'],
       '0 0 1 * * ?': ['resource_clean'],
       '*/15 * * * *': ['shield:cleanBans'],
       '0 0 * * *': ['shield:cleanIpData'],

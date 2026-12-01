@@ -275,3 +275,20 @@ model ReaderClassificationSubmissionTag {
   @@id([submission_id, tag_id])
   @@index([tag_id])
 }
+
+model WorkMetricBucket {
+  period_type         WorkMetricPeriod
+  period_start        DateTime         @db.Timestamptz(3)
+  work_id             Int
+  detail_views        BigInt
+  chapter_views       BigInt
+  chapter_completions BigInt
+  updated_at          DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@id([period_type, period_start, work_id])
+}
+
+enum WorkMetricPeriod {
+  HOUR
+  DAY
+}

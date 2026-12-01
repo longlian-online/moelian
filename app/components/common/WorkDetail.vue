@@ -111,7 +111,7 @@ const primaryReadTo = computed(() => {
 //排序数组根据no属性
 const sortedChapterList = computed(() => workDetail.value?.chapterList.slice() ?? []);
 
-// 独立加载近 7 天大家都在看榜单，不占用书架列表状态，也不阻塞客户端导航。
+// 独立加载最近 24 个整小时的大家都在看榜单，不占用书架列表状态，也不阻塞客户端导航。
 const {
   data: recommendationResponse,
   pending: recommendationPending,

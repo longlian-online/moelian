@@ -1,4 +1,5 @@
-import { beijingDayStart, DAY_MS, formatBeijingDate } from '#shared/beijingDate';
+import { workMetricsWindowEnd } from '#server/utils/workMetricTime';
+import { DAY_MS } from '#shared/beijingDate';
 import type { ContentType } from '~~/generated/prisma/client';
 import { Prisma, Status } from '~~/generated/prisma/client';
 
@@ -32,18 +33,15 @@ export interface PopularWorkIdsInput {
   now?: Date;
 }
 
-/** 计算近 7 天（含当天）北京时间起始时间，与后台统计口径保持一致。 */
-const recentSevenDayStart = (now: Date = new Date()): Date =>
-  new Date(beijingDayStart(formatBeijingDate(now)).getTime() - 6 * DAY_MS);
-
-/** 按近 7 天「详情访问量 + 章节访问量」降序取公开作品 ID，不足时按最新章节更新补足。 */
+/** 按最近 24 个整小时的章节访问量和读完量降序取公开作品 ID，不足时按最新章节更新补足。 */
 const popularWorkIdsForWeb = async ({
   type,
   excludeId,
   limit,
   now = new Date(),
 }: PopularWorkIdsInput) => {
-  const windowStart = recentSevenDayStart(now);
+  const windowEnd = workMetricsWindowEnd(now);
+  const windowStart = new Date(windowEnd.getTime() - DAY_MS);
   const filters = [
     Prisma.sql`w."status" = ${Status.Enable}::"Status"`,
     Prisma.sql`w."deleted_at" IS NULL`,
@@ -63,12 +61,14 @@ const popularWorkIdsForWeb = async ({
     SELECT w."id"
     FROM candidates w
     LEFT JOIN (
-      SELECT e."work_id", COUNT(*)::bigint AS views
-      FROM "AnalyticsEvent" e
-      JOIN candidates candidate ON candidate."id" = e."work_id"
-      WHERE e."received_at" >= ${windowStart}
-        AND e."event_type" IN ('work_detail_view', 'chapter_view')
-      GROUP BY e."work_id"
+      SELECT m."work_id", SUM(m."chapter_views") AS chapter_views,
+             SUM(m."chapter_completions") AS chapter_completions
+      FROM "WorkMetricBucket" m
+      JOIN candidates candidate ON candidate."id" = m."work_id"
+      WHERE m."period_type" = 'HOUR'
+        AND m."period_start" >= ${windowStart.toISOString()}::timestamptz
+        AND m."period_start" < ${windowEnd.toISOString()}::timestamptz
+      GROUP BY m."work_id"
     ) stats ON stats."work_id" = w."id"
     LEFT JOIN (
       SELECT DISTINCT ON (c."work_id") c."work_id", c."created_at"
@@ -77,7 +77,8 @@ const popularWorkIdsForWeb = async ({
       WHERE c."status" = 'Enable' AND c."deleted_at" IS NULL
       ORDER BY c."work_id", c."id" DESC
     ) latest ON latest."work_id" = w."id"
-    ORDER BY COALESCE(stats.views, 0) DESC, latest."created_at" DESC NULLS LAST, w."id" DESC
+    ORDER BY COALESCE(stats.chapter_views, 0) DESC, COALESCE(stats.chapter_completions, 0) DESC,
+             latest."created_at" DESC NULLS LAST, w."id" DESC
     LIMIT ${limit}
   `);
   return rows.map((item) => item.id);
