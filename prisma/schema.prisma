@@ -276,20 +276,14 @@ model ReaderClassificationSubmissionTag {
   @@index([tag_id])
 }
 
-model WorkMetricBucket {
-  period_type         WorkMetricPeriod
-  /// HOUR 使用 UTC 整点，DAY 使用北京时间自然日零点。
-  period_start        DateTime         @db.Timestamptz(3)
+model WorkDailyMetric {
+  /// 北京时间自然日（YYYY-MM-DD）。
+  stat_date           DateTime @db.Date
   work_id             Int
   detail_views        BigInt
   chapter_views       BigInt
   chapter_completions BigInt
-  updated_at          DateTime         @default(now()) @db.Timestamptz(3)
+  updated_at          DateTime @default(now()) @db.Timestamptz(3)
 
-  @@id([period_type, period_start, work_id])
-}
-
-enum WorkMetricPeriod {
-  HOUR
-  DAY
+  @@id([stat_date, work_id])
 }

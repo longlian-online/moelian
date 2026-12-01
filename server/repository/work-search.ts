@@ -1,7 +1,22 @@
-import { workMetricsWindowEnd } from '#server/utils/workMetricTime';
 import { DAY_MS } from '#shared/beijingDate';
 import type { ContentType } from '~~/generated/prisma/client';
 import { Prisma, Status } from '~~/generated/prisma/client';
+
+// shortcut: 单实例进程内存缓存近 24h 全站热度排序（60 分钟 TTL）, 部署切多副本或作品超万部时改用持久化缓存。
+const POPULAR_CACHE_TTL_MS = 60 * 60 * 1000;
+
+interface RankedPopularWork {
+  id: number;
+  contentType: ContentType;
+}
+
+let popularCache: { items: Array<RankedPopularWork>; expireAt: number } | undefined;
+let popularInFlight: Promise<Array<RankedPopularWork>> | undefined;
+
+export const resetPopularWorksCache = () => {
+  popularCache = undefined;
+  popularInFlight = undefined;
+};
 
 const suggestionFields = {
   id: true,
@@ -26,49 +41,35 @@ export interface PopularWorksInput {
   limit?: number;
 }
 
-export interface PopularWorkIdsInput {
+interface PopularWorkIdsInput {
   type?: ContentType;
   excludeId?: number;
   limit: number;
   now?: Date;
 }
 
-/** 按最近 24 个整小时的章节访问量和读完量降序取公开作品 ID，不足时按最新章节更新补足。 */
-const popularWorkIdsForWeb = async ({
-  type,
-  excludeId,
-  limit,
-  now = new Date(),
-}: PopularWorkIdsInput) => {
-  const windowEnd = workMetricsWindowEnd(now);
-  const windowStart = new Date(windowEnd.getTime() - DAY_MS);
-  const filters = [
-    Prisma.sql`w."status" = ${Status.Enable}::"Status"`,
-    Prisma.sql`w."deleted_at" IS NULL`,
-  ];
-  if (type) {
-    filters.push(Prisma.sql`w."content_type" = ${type}::"ContentType"`);
-  }
-  if (excludeId !== undefined) {
-    filters.push(Prisma.sql`w."id" <> ${excludeId}`);
-  }
-  const rows = await useDB().$queryRaw<Array<{ id: number }>>(Prisma.sql`
+/** 一次查出所有公开未删除作品的近 24 小时阅读热度排序，供各榜单入口在内存中按类型切片复用。 */
+const queryRankedPopularWorks = async (now: Date) => {
+  const windowStart = new Date(now.getTime() - DAY_MS);
+  return useDB().$queryRaw<Array<RankedPopularWork>>(Prisma.sql`
     WITH candidates AS (
-      SELECT w."id"
+      SELECT w."id", w."content_type"
       FROM "Work" w
-      WHERE ${Prisma.join(filters, ' AND ')}
+      WHERE w."status" = ${Status.Enable}::"Status"
+        AND w."deleted_at" IS NULL
     )
-    SELECT w."id"
+    SELECT w."id", w."content_type" AS "contentType"
     FROM candidates w
     LEFT JOIN (
-      SELECT m."work_id", SUM(m."chapter_views") AS chapter_views,
-             SUM(m."chapter_completions") AS chapter_completions
-      FROM "WorkMetricBucket" m
-      JOIN candidates candidate ON candidate."id" = m."work_id"
-      WHERE m."period_type" = 'HOUR'
-        AND m."period_start" >= ${windowStart.toISOString()}::timestamptz
-        AND m."period_start" < ${windowEnd.toISOString()}::timestamptz
-      GROUP BY m."work_id"
+      SELECT e."work_id",
+             COUNT(*) FILTER (WHERE e."event_type" = 'chapter_view') AS chapter_views,
+             COUNT(*) FILTER (WHERE e."event_type" = 'chapter_complete') AS chapter_completions
+      FROM "AnalyticsEvent" e
+      JOIN candidates candidate ON candidate."id" = e."work_id"
+      WHERE e."received_at" >= ${windowStart}
+        AND e."received_at" < ${now}
+        AND e."event_type" IN ('chapter_view', 'chapter_complete')
+      GROUP BY e."work_id"
     ) stats ON stats."work_id" = w."id"
     LEFT JOIN (
       SELECT DISTINCT ON (c."work_id") c."work_id", c."created_at"
@@ -77,11 +78,45 @@ const popularWorkIdsForWeb = async ({
       WHERE c."status" = 'Enable' AND c."deleted_at" IS NULL
       ORDER BY c."work_id", c."id" DESC
     ) latest ON latest."work_id" = w."id"
-    ORDER BY COALESCE(stats.chapter_views, 0) DESC, COALESCE(stats.chapter_completions, 0) DESC,
-             latest."created_at" DESC NULLS LAST, w."id" DESC
-    LIMIT ${limit}
+    ORDER BY COALESCE(stats.chapter_views, 0) DESC,
+             COALESCE(stats.chapter_completions, 0) DESC,
+             latest."created_at" DESC NULLS LAST,
+             w."id" DESC
   `);
-  return rows.map((item) => item.id);
+};
+
+const getRankedPopularWorks = (now: Date): Promise<Array<RankedPopularWork>> => {
+  const nowMs = now.getTime();
+  if (popularCache && nowMs < popularCache.expireAt) {
+    return Promise.resolve(popularCache.items);
+  }
+  popularInFlight ??= queryRankedPopularWorks(now)
+    .then((items) => {
+      popularCache = { items, expireAt: nowMs + POPULAR_CACHE_TTL_MS };
+      return items;
+    })
+    .finally(() => {
+      popularInFlight = undefined;
+    });
+  return popularInFlight;
+};
+
+/** 按近 24 小时章节打开量和读完量降序取公开作品 ID，不足时按最新章节更新补足。 */
+const popularWorkIdsForWeb = async ({
+  type,
+  excludeId,
+  limit,
+  now = new Date(),
+}: PopularWorkIdsInput) => {
+  const ranked = await getRankedPopularWorks(now);
+  const ids: Array<number> = [];
+  for (const item of ranked) {
+    if (type && item.contentType !== type) continue;
+    if (excludeId !== undefined && item.id === excludeId) continue;
+    ids.push(item.id);
+    if (ids.length >= limit) break;
+  }
+  return ids;
 };
 
 export const suggestForWeb = async (key: string) =>

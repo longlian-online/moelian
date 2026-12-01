@@ -2,14 +2,16 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import {
   popularWorksForWeb,
+  resetPopularWorksCache,
   searchRecommendationsForWeb,
   suggestForWeb,
 } from '#server/repository/work-search';
 import type { ContentType, Prisma } from '~~/generated/prisma/client';
 
-// 确认参数用于半开窗口，窗口时间值另行断言。
-const periodWindow =
-  /m\."period_start" >= \$\d+::timestamptz\s+AND m\."period_start" < \$\d+::timestamptz/;
+interface RankedRow {
+  id: number;
+  contentType: ContentType;
+}
 
 type SearchRow = Awaited<ReturnType<typeof suggestForWeb>>[number];
 const book = (id: number, contentType: ContentType = 'Novel'): SearchRow => ({
@@ -20,17 +22,25 @@ const book = (id: number, contentType: ContentType = 'Novel'): SearchRow => ({
   content_type: contentType,
   Cover: null,
 });
-const setup = (ids: Array<number> = []) => {
+
+const ranked = (id: number, contentType: ContentType = 'Novel'): RankedRow => ({
+  id,
+  contentType,
+});
+
+const setup = (items: Array<RankedRow> = []) => {
   const queryRaw = vi
-    .fn<(query: Prisma.Sql) => Promise<Array<{ id: number }>>>()
-    .mockResolvedValue(ids.map((id) => ({ id })));
+    .fn<(query: Prisma.Sql) => Promise<Array<RankedRow>>>()
+    .mockResolvedValue(items);
   const findMany = vi
     .fn<(args: Prisma.WorkFindManyArgs) => Promise<Array<SearchRow>>>()
     .mockResolvedValue([]);
   vi.stubGlobal('useDB', () => ({ $queryRaw: queryRaw, work: { findMany } }));
   return { queryRaw, findMany };
 };
+
 afterEach(() => {
+  resetPopularWorksCache();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -64,20 +74,24 @@ describe('下拉搜索查询', () => {
   });
 });
 
-describe('热度推荐查询', () => {
-  test('按章节访问和读完次数排序并兜底按最近更新，恢复排序顺序', async () => {
-    const { queryRaw, findMany } = setup([9, 2]);
+describe('热度推荐与内存缓存', () => {
+  test('按近 24 小时章节打开与读完次数排序并兜底按最近更新，恢复排序顺序', async () => {
+    vi.useFakeTimers();
+    const now = new Date('2026-12-01T13:45:00+08:00');
+    vi.setSystemTime(now);
+    const { queryRaw, findMany } = setup([ranked(9, 'Manga'), ranked(2, 'Novel')]);
     findMany.mockResolvedValue([book(2), book(9, 'Manga')]);
+
     expect(await searchRecommendationsForWeb()).toEqual([book(9, 'Manga'), book(2)]);
     const query = queryRaw.mock.calls[0]?.[0];
-    expect(query?.text).toContain('"WorkMetricBucket"');
-    expect(query?.text).not.toContain('"AnalyticsEvent"');
-    expect(query?.text).toContain(
-      'ORDER BY COALESCE(stats.chapter_views, 0) DESC, COALESCE(stats.chapter_completions, 0) DESC',
-    );
+    expect(query?.text).toContain('"AnalyticsEvent"');
+    expect(query?.text).toContain("'chapter_view', 'chapter_complete'");
+    expect(query?.text).toContain('ORDER BY COALESCE(stats.chapter_views, 0) DESC');
+    expect(query?.text).toContain('COALESCE(stats.chapter_completions, 0) DESC');
     expect(query?.text).not.toContain('RANDOM()');
-    expect(query?.values).toContain('Enable');
-    expect(query?.values.at(-1)).toBe(5);
+    expect(query?.values).toEqual(
+      expect.arrayContaining(['Enable', new Date('2026-11-30T13:45:00+08:00'), now]),
+    );
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: { in: [9, 2] }, status: 'Enable', deleted_at: null },
@@ -85,24 +99,39 @@ describe('热度推荐查询', () => {
     );
   });
 
-  test.each([
-    ['2026-12-01T00:04:59+08:00', '2026-11-29T23:00:00+08:00', '2026-11-30T23:00:00+08:00'],
-    ['2026-12-01T00:05:00+08:00', '2026-11-30T00:00:00+08:00', '2026-12-01T00:00:00+08:00'],
-    ['2026-12-01T13:45:30+08:00', '2026-11-30T13:00:00+08:00', '2026-12-01T13:00:00+08:00'],
-  ])('榜单和联想推荐按 %s 读取最近 24 个整小时', async (now, start, end) => {
+  test('60 分钟内复用内存缓存，过期后再重新查库', async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date(now));
-    const { queryRaw } = setup();
+    vi.setSystemTime(new Date('2026-12-01T10:00:00+08:00'));
+    const { queryRaw, findMany } = setup([ranked(8, 'Manga'), ranked(3, 'Novel')]);
+    findMany.mockImplementation(async () => [book(8, 'Manga'), book(3, 'Novel')]);
+
     await popularWorksForWeb({ type: 'Manga' });
     await searchRecommendationsForWeb();
+    vi.advanceTimersByTime(59 * 60 * 1000);
+    await popularWorksForWeb({ type: 'Novel' });
+    expect(queryRaw).toHaveBeenCalledTimes(1);
 
+    vi.advanceTimersByTime(60 * 1000);
+    await popularWorksForWeb({ type: 'Manga' });
     expect(queryRaw).toHaveBeenCalledTimes(2);
-    for (const [query] of queryRaw.mock.calls) {
-      expect(query.text).toMatch(periodWindow);
-      expect(query.values).toEqual(
-        expect.arrayContaining([new Date(start).toISOString(), new Date(end).toISOString()]),
-      );
-    }
+  });
+
+  test('缓存失效瞬间并发请求共享同一次查库，失败后下次可重试', async () => {
+    const blocked = Promise.withResolvers<Array<RankedRow>>();
+    const { queryRaw, findMany } = setup();
+    queryRaw.mockImplementationOnce(() => blocked.promise);
+    findMany.mockResolvedValue([book(1, 'Manga')]);
+
+    const first = popularWorksForWeb({ type: 'Manga' });
+    const second = searchRecommendationsForWeb();
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+
+    blocked.reject(new Error('DB 暂不可用'));
+    await expect(Promise.all([first, second])).rejects.toThrow('DB 暂不可用');
+
+    queryRaw.mockResolvedValueOnce([ranked(1, 'Manga')]);
+    expect((await popularWorksForWeb({ type: 'Manga' })).map((item) => item.id)).toEqual([1]);
+    expect(queryRaw).toHaveBeenCalledTimes(2);
   });
 
   test('没有候选作品时跳过二次查询', async () => {
@@ -112,29 +141,34 @@ describe('热度推荐查询', () => {
   });
 
   test('允许五部推荐全部为同一类型且不重复', async () => {
-    const { findMany } = setup([5, 4, 3, 2, 1]);
+    const { findMany } = setup([5, 4, 3, 2, 1].map((id) => ranked(id)));
     findMany.mockResolvedValue([1, 2, 3, 4, 5].map((id) => book(id)));
     const rows = await searchRecommendationsForWeb();
     expect(rows.map((row) => row.id)).toEqual([5, 4, 3, 2, 1]);
     expect(new Set(rows.map((row) => row.id)).size).toBe(5);
   });
 
-  test('二次查询期间下架的作品不返回', async () => {
-    const { findMany } = setup([1, 2]);
+  test('缓存期内下架的作品在二次查询时被过滤掉', async () => {
+    const { findMany } = setup([ranked(1), ranked(2)]);
     findMany.mockResolvedValue([book(2)]);
     expect(await searchRecommendationsForWeb()).toEqual([book(2)]);
   });
 
-  test('大家都在看榜单支持按类型筛选、排除当前作品并按热度顺序返回', async () => {
-    const { queryRaw, findMany } = setup([8, 3]);
+  test('大家都在看榜单在内存中按类型筛选、排除当前作品并截断条数', async () => {
+    const { findMany } = setup([
+      ranked(5, 'Manga'),
+      ranked(8, 'Manga'),
+      ranked(9, 'Novel'),
+      ranked(3, 'Manga'),
+      ranked(1, 'Manga'),
+    ]);
     findMany.mockResolvedValue([book(3, 'Manga'), book(8, 'Manga')]);
-    const rows = await popularWorksForWeb({ type: 'Manga', excludeId: 5, limit: 4 });
+    const rows = await popularWorksForWeb({ type: 'Manga', excludeId: 5, limit: 2 });
     expect(rows.map((row) => row.id)).toEqual([8, 3]);
-    const query = queryRaw.mock.calls[0]?.[0];
-    expect(query?.text).toContain('w."content_type" =');
-    expect(query?.text).toContain('w."id" <>');
-    expect(query?.values).toContain('Manga');
-    expect(query?.values).toContain(5);
-    expect(query?.values.at(-1)).toBe(4);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: { in: [8, 3] }, status: 'Enable', deleted_at: null },
+      }),
+    );
   });
 });
