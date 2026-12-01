@@ -40,6 +40,7 @@ Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说�
 
 ## 服务端入口与数据边界
 
+- 本节描述旧 `apps/main/server/`（Nitro）过渡约定；处理 `apps/api/`（NestJS 12 + oRPC v2）或 `packages/contracts/` 时，优先遵循对应的 [apps/api/AGENTS.md](apps/api/AGENTS.md) 与 [packages/contracts/AGENTS.md](packages/contracts/AGENTS.md)。
 - `server/api/` 是 Nitro API 入口，HTTP 方法由文件名后缀决定。Handler 负责取参、鉴权、校验并返回 DTO。统一使用现有的 `defineWrappedResponseHandler` 返回 `{ code, message, data }` 结构，除非目标端点明确需要流、文件或第三方回调协议。
 - 需要登录态的端点使用 `requireUserSession(event)`；管理端端点还要遵循 `server/middleware/auth.ts` 与 `runtimeConfig.privateRoute` 的现有保护方式。
 - `server/service/` 负责业务规则和异常。`server/repository/` 负责 Prisma 查询、事务和软删除过滤。列表和详情默认排除 `deleted_at` 非空记录，原子写入用事务，避免循环产生 N+1 查询。
@@ -61,6 +62,13 @@ Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说�
 - 先阅读目标文件、相邻实现和相关测试，再开始修改；优先做最小且完整的改动。
 - 保留用户已有的未提交修改，不回滚、不覆盖，也不要顺手格式化或重构任务范围外的文件。
 - 新增依赖前先确认现有依赖与 Nuxt 内建能力无法满足需求，并说明引入理由及客户端体积/服务端兼容影响；新依赖须归入 `pnpm-workspace.yaml` 对应语义 `catalog`、在 `package.json` 以 `catalog:<group>` 引用，并显式维护 `allowBuilds`。
+
+## 编码与派生纪律
+
+- **单一事实来源与自动派生**：同一份静态事实（错误规范、状态码、枚举、路由表等）全仓只写一处真源，其余映射、反向查找表与联合类型均在真源模块内由运行时派生或 TypeScript 类型推导生成，不手写平行键表或重复合并对象。
+- **优先复用标准库与上游类型**：直接复用 ECMAScript 标准类型（如 `ErrorOptions`）及上游依赖已导出的类型与常量（如 `@orpc/server` 的 `ORPCErrorJSON`、`COMMON_ERROR_STATUS_MAP`），不自造镜像接口；共享派生表与类型守卫归口在真源模块导出，不由下游消费方二次组装。
+- **纯逻辑与副作用出口分离**：将归类、校验、数据转换写成无副作用纯函数，日志、遥测、响应写回等副作用收口到单一出口执行，消除多分支重复记账与防重补丁。
+- **零魔术字面量**：状态码阈值、协议错误码、配置常量统一引用真源常量，不在业务或基础设施分支散落裸数字与重复字符串。
 
 ## 注释规范
 
