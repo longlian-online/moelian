@@ -48,5 +48,5 @@
   "vitest.nodeEnv": {
     "NODE_PATH": "node_modules/.pnpm/node_modules"
   },
-  "js/ts.tsdk.path": "node_modules/typescript"
+  "js/ts.tsdk.path": "node_modules/typescript/lib"
 }

@@ -126,13 +126,16 @@
       "groupSlug": "types"
     },
     {
-      "description": "TS 6/7 并存护栏：保持 typescript 别名锁定在 TypeScript 6.x 以兼容 vue-tsc",
-      "matchPackageNames": ["@typescript/typescript6"],
+      "description": "TS 6/7 并存护栏：保持 typescript 锁定在 TypeScript 6.x 以兼容 vue-tsc 与 VS Code tsserver",
+      "matchDepTypes": ["pnpm.catalog.types"],
+      "matchDepNames": ["typescript"],
+      "matchPackageNames": ["typescript"],
       "allowedVersions": "<7.0.0"
     },
     {
       "description": "TS 6/7 并存护栏：@typescript/native 保持在 TypeScript 7+ 原生线",
       "matchDepTypes": ["pnpm.catalog.types"],
+      "matchDepNames": ["@typescript/native"],
       "matchPackageNames": ["typescript"],
       "allowedVersions": ">=7.0.0"
     },

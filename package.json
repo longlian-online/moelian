@@ -23,7 +23,7 @@
     "prepare": "node scripts/prepare.mts",
     "spell": "cspell --dot --no-progress .",
     "static-check": "pnpm --filter @moelian/main run typecheck && pnpm --filter @moelian/api run typecheck",
-    "static-check:native": "tsc -b tsconfig.node.json packages/contracts/tsconfig.json packages/db/tsconfig.json apps/main/.nuxt/tsconfig.server.json apps/main/.nuxt/tsconfig.shared.json apps/main/.nuxt/tsconfig.node.json --noEmit",
+    "static-check:native": "node ./node_modules/@typescript/native/bin/tsc -b tsconfig.node.json packages/contracts/tsconfig.json packages/db/tsconfig.json apps/main/.nuxt/tsconfig.server.json apps/main/.nuxt/tsconfig.shared.json apps/main/.nuxt/tsconfig.node.json --noEmit",
     "test": "vitest run",
     "typecheck": "pnpm run static-check && pnpm run static-check:native"
   },
