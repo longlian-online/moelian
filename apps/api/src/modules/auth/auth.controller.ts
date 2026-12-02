@@ -9,6 +9,7 @@ import { implement } from '@orpc/server';
 import { authContract } from '@moelian/contracts/auth';
 
 import { AppConfigService } from '../../infra/config/app-config.module.ts';
+import { REFRESH_COOKIE_NAME } from '../../infra/config/env.schema.ts';
 import { Public, RequiredCurrentUser } from '../../infra/security/auth.decorators.ts';
 import type { AuthUser } from '../../infra/security/auth.decorators.ts';
 import { AuthService } from './auth.service.ts';
@@ -71,7 +72,7 @@ export class AuthController {
   @Throttle({ default: { limit: 30, ttl: 10 * 60_000 } })
   @Implement(authContract.refresh)
   refresh(
-    @Cookies('moelian_refresh') refreshCookie: string | undefined,
+    @Cookies(REFRESH_COOKIE_NAME) refreshCookie: string | undefined,
     @Req() req: NodeRequest,
     @Res({ passthrough: true }) res: NodeResponse,
   ) {
@@ -90,7 +91,7 @@ export class AuthController {
   @Public()
   @Implement(authContract.logout)
   logout(
-    @Cookies('moelian_refresh') refreshCookie: string | undefined,
+    @Cookies(REFRESH_COOKIE_NAME) refreshCookie: string | undefined,
     @Res({ passthrough: true }) res: NodeResponse,
   ) {
     return implement(authContract.logout).handler(async () => {
@@ -107,7 +108,7 @@ export class AuthController {
   @Implement(authContract.changePassword)
   changePassword(
     @RequiredCurrentUser() user: AuthUser,
-    @Cookies('moelian_refresh') refreshCookie: string | undefined,
+    @Cookies(REFRESH_COOKIE_NAME) refreshCookie: string | undefined,
   ) {
     return implement(authContract.changePassword).handler(async ({ input }) => {
       await this.authService.changePassword(user.id, input.body.newPassword, refreshCookie);

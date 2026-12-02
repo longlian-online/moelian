@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import type { AdminWorkReaderClassificationSummaryOutput } from '@moelian/contracts/admin';
 import {
@@ -10,13 +10,30 @@ import type {
   PublicReaderClassificationSubmitBody,
   PublicReaderClassificationSubmitOutput,
 } from '@moelian/contracts/public';
+import { isUniqueConstraintError, ReaderClassificationScene, Status } from '@moelian/db';
+import type { DbClient, Prisma } from '@moelian/db';
 
+import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
 import { ChaptersService } from '../chapters/chapters.service.ts';
 import { TagsService } from '../tags/tags.service.ts';
-import { ReaderClassificationMapper } from './reader-classification.mapper.ts';
-import { ReaderClassificationRepository } from './reader-classification.repository.ts';
-import type { StoredClassificationSubmission } from './reader-classification.repository.ts';
+import {
+  ReaderClassificationMapper,
+  WORK_CLASSIFICATION_SUMMARY_SELECT,
+} from './reader-classification.mapper.ts';
+import type { GenreSummarySqlRow } from './reader-classification.mapper.ts';
+
+const SUBMISSION_WITH_TAGS_SELECT = {
+  work_id: true,
+  chapter_id: true,
+  scene: true,
+  ending_tag_id: true,
+  Tags: { select: { tag_id: true } },
+} satisfies Prisma.ReaderClassificationSubmissionSelect;
+
+type StoredClassificationSubmission = Prisma.ReaderClassificationSubmissionGetPayload<{
+  select: typeof SUBMISSION_WITH_TAGS_SELECT;
+}>;
 
 const sameSortedNumbers = (left: ReadonlyArray<number>, right: ReadonlyArray<number>): boolean => {
   if (left.length !== right.length) return false;
@@ -32,7 +49,10 @@ const matchesExistingSubmission = (
   existing.work_id === input.workId &&
   existing.chapter_id === input.chapterId &&
   existing.ending_tag_id === input.endingTagId &&
-  sameSortedNumbers(existing.tagIds, input.genreTagIds);
+  sameSortedNumbers(
+    existing.Tags.map((item) => item.tag_id),
+    input.genreTagIds,
+  );
 
 const resolveDuplicateRequest = (
   existing: StoredClassificationSubmission,
@@ -47,7 +67,7 @@ const resolveDuplicateRequest = (
 @Injectable()
 export class ReaderClassificationService {
   constructor(
-    private readonly repository: ReaderClassificationRepository,
+    @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly mapper: ReaderClassificationMapper,
     private readonly chaptersService: ChaptersService,
     private readonly tagsService: TagsService,
@@ -57,12 +77,15 @@ export class ReaderClassificationService {
     input: PublicReaderClassificationSubmitBody,
   ): Promise<PublicReaderClassificationSubmitOutput> {
     // 已成功的幂等重试优先返回原结果，避免作品后续完结或增章导致重试失败。
-    const existingBeforeWrite = await this.repository.findSubmissionByRequestId(input.requestId);
+    const existingBeforeWrite = await this.findSubmissionByRequestId(input.requestId);
     if (existingBeforeWrite) {
       return resolveDuplicateRequest(existingBeforeWrite, input);
     }
 
-    const work = await this.repository.findPublishedWorkForClassification(input.workId);
+    const work = await this.db.work.findFirst({
+      where: { id: input.workId, status: Status.Enable, deleted_at: null },
+      select: { id: true, serial_status: true },
+    });
     if (!work) {
       throw new AppError('NOT_FOUND', '作品不存在或未发布');
     }
@@ -108,20 +131,28 @@ export class ReaderClassificationService {
       }
     }
 
-    const result = await this.repository.createClassificationSubmission({
-      workId: work.id,
-      chapterId: input.chapterId,
-      scene,
-      genreTagIds: input.genreTagIds,
-      endingTagId: input.endingTagId,
-      requestId: input.requestId,
-    });
-
-    if (result.created) {
-      return { scene: result.scene };
+    try {
+      const created = await this.db.readerClassificationSubmission.create({
+        data: {
+          work_id: work.id,
+          chapter_id: input.chapterId,
+          scene,
+          ending_tag_id: input.endingTagId,
+          request_id: input.requestId,
+          Tags: {
+            create: input.genreTagIds.map((tagId) => ({ tag_id: tagId })),
+          },
+        },
+        select: { scene: true },
+      });
+      return { scene: created.scene };
+    } catch (error: unknown) {
+      if (!isUniqueConstraintError(error)) {
+        throw error;
+      }
     }
 
-    const existingAfterConflict = await this.repository.findSubmissionByRequestId(input.requestId);
+    const existingAfterConflict = await this.findSubmissionByRequestId(input.requestId);
     if (!existingAfterConflict) {
       throw new AppError('REQUEST_ID_CONFLICT');
     }
@@ -129,13 +160,65 @@ export class ReaderClassificationService {
   }
 
   async getWorkSummary(workId: number): Promise<AdminWorkReaderClassificationSummaryOutput> {
-    const raw = await this.repository.getWorkClassificationSummaryRaw(workId);
-    if (!raw) {
+    const work = await this.db.work.findFirst({
+      where: { id: workId, deleted_at: null },
+      select: WORK_CLASSIFICATION_SUMMARY_SELECT,
+    });
+    if (!work) {
       throw new AppError('NOT_FOUND', '作品不存在');
     }
-    const endingTagContents = await this.tagsService.findTagContentsByIds(
-      raw.endingTagGroups.map((group) => group.endingTagId),
+
+    const [sceneGroups, endingGroups, genreRows] = await Promise.all([
+      this.db.readerClassificationSubmission.groupBy({
+        by: ['scene'],
+        where: { work_id: workId },
+        _count: { _all: true },
+      }),
+      this.db.readerClassificationSubmission.groupBy({
+        by: ['ending_tag_id'],
+        where: {
+          work_id: workId,
+          scene: ReaderClassificationScene.CompletedLastChapter,
+          ending_tag_id: { not: null },
+        },
+        _count: { _all: true },
+      }),
+      this.db.$queryRaw<Array<GenreSummarySqlRow>>`
+        SELECT
+          t."id" AS tag_id,
+          t."content" AS content,
+          t."deleted_at" AS deleted_at,
+          s."scene" AS scene,
+          COUNT(*)::int AS count
+        FROM "ReaderClassificationSubmissionTag" st
+        JOIN "ReaderClassificationSubmission" s ON s."id" = st."submission_id"
+        JOIN "Tag" t ON t."id" = st."tag_id"
+        WHERE s."work_id" = ${workId}
+        GROUP BY t."id", t."content", t."deleted_at", s."scene"
+      `,
+    ]);
+
+    const endingTagGroups = endingGroups.flatMap((group) =>
+      group.ending_tag_id !== null
+        ? [{ endingTagId: group.ending_tag_id, count: group._count._all }]
+        : [],
     );
-    return this.mapper.toAdminSummaryOutput(raw, endingTagContents);
+    const endingTagContents = await this.tagsService.findTagContentsByIds(
+      endingTagGroups.map((group) => group.endingTagId),
+    );
+
+    return this.mapper.toAdminSummaryOutput(
+      { work, sceneGroups, endingTagGroups, genreRows },
+      endingTagContents,
+    );
+  }
+
+  private async findSubmissionByRequestId(
+    requestId: string,
+  ): Promise<StoredClassificationSubmission | null> {
+    return this.db.readerClassificationSubmission.findUnique({
+      where: { request_id: requestId },
+      select: SUBMISSION_WITH_TAGS_SELECT,
+    });
   }
 }

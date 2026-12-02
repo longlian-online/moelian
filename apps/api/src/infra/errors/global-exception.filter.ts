@@ -21,8 +21,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const response = host.switchToHttp().getResponse<NodeResponse>();
 
     if (exception instanceof ORPCHttpException) {
-      this.errorHandler.observeOrpcHttpException(exception);
-      httpAdapter.reply(response, exception.getResponse(), exception.getStatus());
+      const resolved = this.errorHandler.resolveOrpcHttpException(exception);
+      httpAdapter.reply(response, resolved.body, resolved.status);
       return;
     }
 

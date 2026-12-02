@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { uuidv7 } from 'uuidv7';
 
 import type {
@@ -15,19 +15,22 @@ import type {
   PublicWorkListOutput,
   PublicWorkListQuery,
 } from '@moelian/contracts/public';
-import type { Status, Work } from '@moelian/db';
+import type { DbClient, Work } from '@moelian/db';
+import { Status } from '@moelian/db';
 
+import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
 import { AnalyticsQueryService } from '../analytics/analytics-query.service.ts';
 import { ChaptersService } from '../chapters/chapters.service.ts';
 import { ResourcesService } from '../resources/resources.service.ts';
 import { TagsService } from '../tags/tags.service.ts';
-import { WorksMapper } from './works.mapper.ts';
+import { WORK_INCLUDE, WorksMapper } from './works.mapper.ts';
 import { WorksRepository } from './works.repository.ts';
 
 @Injectable()
 export class WorksService {
   constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly repository: WorksRepository,
     private readonly mapper: WorksMapper,
     private readonly chaptersService: ChaptersService,
@@ -37,15 +40,7 @@ export class WorksService {
   ) {}
 
   async listPublic(query: PublicWorkListQuery): Promise<PublicWorkListOutput> {
-    const { items, total } = await this.repository.listForPublic({
-      contentType: query.contentType,
-      page: query.page,
-      limit: query.limit,
-      key: query.key,
-      tags: query.tags,
-      tagMatchMode: query.tagMatchMode,
-      sortType: query.sortType,
-    });
+    const { items, total } = await this.repository.listForPublic(query);
     if (items.length === 0) {
       return { items: [], total };
     }
@@ -62,7 +57,10 @@ export class WorksService {
   }
 
   async getPublicDetail(id: number): Promise<PublicWorkDetail> {
-    const work = await this.repository.findPublishedWithCoverAndTags(id);
+    const work = await this.db.work.findFirst({
+      where: { id, status: Status.Enable, deleted_at: null },
+      include: WORK_INCLUDE,
+    });
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
@@ -93,23 +91,7 @@ export class WorksService {
   }
 
   async listAdmin(query: AdminWorkListQuery): Promise<AdminWorkListOutput> {
-    const { items, total } = await this.repository.listForAdmin({
-      id: query.id,
-      contentType: query.contentType,
-      lengthType: query.lengthType,
-      status: query.status,
-      typeId: query.typeId,
-      serialStatus: query.serialStatus,
-      author: query.author,
-      title: query.title,
-      tags: query.tags,
-      boundToTagId: query.boundToTagId,
-      boundToTag: query.boundToTag,
-      sortBy: query.sortBy,
-      sortOrder: query.sortOrder,
-      page: query.page,
-      limit: query.limit,
-    });
+    const { items, total } = await this.repository.listForAdmin(query);
 
     const visits = await this.analyticsQueryService.workVisitCounts(items.map((item) => item.id));
     return {
@@ -119,7 +101,10 @@ export class WorksService {
   }
 
   async getAdminDetail(id: number): Promise<AdminWorkDetail> {
-    const work = await this.repository.findActiveWithCoverAndTags(id);
+    const work = await this.db.work.findFirst({
+      where: { id, deleted_at: null },
+      include: WORK_INCLUDE,
+    });
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
@@ -128,19 +113,22 @@ export class WorksService {
   }
 
   async create(input: AdminWorkCreateBody, creatorId: number): Promise<AdminWorkCreateOutput> {
-    if ((await this.repository.countByTitle(input.title)) > 0) {
+    if ((await this.countByTitle(input.title)) > 0) {
       throw new AppError('WORK_TITLE_CONFLICT');
     }
-    const work = await this.repository.create({
-      bizNo: uuidv7(),
-      title: input.title,
-      typeId: input.typeId,
-      contentType: input.contentType,
-      author: input.author,
-      group: input.group,
-      description: input.description,
-      lengthType: input.lengthType,
-      creatorId,
+    const work = await this.db.work.create({
+      data: {
+        biz_no: uuidv7(),
+        title: input.title,
+        type_id: input.typeId ?? null,
+        content_type: input.contentType,
+        author: input.author,
+        group: input.group ?? null,
+        description: input.description,
+        length_type: input.lengthType,
+        creator_id: creatorId,
+        status: Status.Disable,
+      },
     });
     return {
       id: work.id,
@@ -149,42 +137,51 @@ export class WorksService {
   }
 
   async update(id: number, input: AdminWorkUpdateBody): Promise<void> {
-    const work = await this.repository.findActiveById(id);
+    const work = await this.findActiveById(id);
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
-    if (input.title !== work.title && (await this.repository.countByTitle(input.title, id)) > 0) {
+    if (input.title !== work.title && (await this.countByTitle(input.title, id)) > 0) {
       throw new AppError('WORK_TITLE_CONFLICT');
     }
-    await this.repository.updateById(id, {
-      title: input.title,
-      typeId: input.typeId,
-      contentType: input.contentType,
-      author: input.author,
-      group: input.group,
-      description: input.description,
-      lengthType: input.lengthType,
-      serialStatus: input.serialStatus,
+    await this.db.work.update({
+      where: { id },
+      data: {
+        title: input.title,
+        ...(input.typeId !== undefined ? { type_id: input.typeId } : {}),
+        content_type: input.contentType,
+        author: input.author,
+        ...(input.group !== undefined ? { group: input.group } : {}),
+        description: input.description,
+        length_type: input.lengthType,
+        serial_status: input.serialStatus,
+      },
     });
   }
 
   async updateCover(id: number, coverId: number): Promise<void> {
-    const work = await this.repository.findActiveById(id);
+    const work = await this.findActiveById(id);
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
-    await this.repository.runTransaction(async (tx) => {
-      await this.repository.updateCoverId(id, coverId, tx);
+    await this.db.$transaction(async (tx) => {
+      await tx.work.update({
+        where: { id },
+        data: { cover_id: coverId },
+      });
       await this.resourcesService.swapResourceInTx(coverId, work.cover_id, tx);
     });
   }
 
   async updateStatus(id: number, status: Status): Promise<void> {
-    const work = await this.repository.findActiveById(id);
+    const work = await this.findActiveById(id);
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
-    await this.repository.updateStatus(id, status);
+    await this.db.work.update({
+      where: { id },
+      data: { status },
+    });
   }
 
   async publishAllChapters(id: number): Promise<AdminWorkPublishAllOutput> {
@@ -192,7 +189,7 @@ export class WorksService {
   }
 
   async updateTags(workId: number, tagIds: ReadonlyArray<number>): Promise<void> {
-    const work = await this.repository.findActiveById(workId);
+    const work = await this.findActiveById(workId);
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
@@ -203,11 +200,26 @@ export class WorksService {
         throw new AppError('TAG_NOT_FOUND');
       }
     }
-    await this.repository.replaceWorkTags(workId, uniqueTagIds);
+    await this.db.$transaction(async (tx) => {
+      await tx.workTags.deleteMany({
+        where: { work_id: workId },
+      });
+      if (uniqueTagIds.length > 0) {
+        const now = new Date();
+        await tx.workTags.createMany({
+          data: uniqueTagIds.map((tagId) => ({
+            work_id: workId,
+            tag_id: tagId,
+            created_at: now,
+          })),
+          skipDuplicates: true,
+        });
+      }
+    });
   }
 
   async delete(id: number): Promise<void> {
-    const work = await this.repository.findActiveById(id);
+    const work = await this.findActiveById(id);
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
@@ -215,13 +227,28 @@ export class WorksService {
       throw new AppError('WORK_HAS_CHAPTERS');
     }
     const now = new Date();
-    await this.repository.runTransaction(async (tx) => {
-      await this.repository.softDelete(id, now, tx);
+    await this.db.$transaction(async (tx) => {
+      await tx.work.update({
+        where: { id },
+        data: { deleted_at: now },
+      });
       await this.resourcesService.disableInTx([work.cover_id], tx);
     });
   }
 
-  async findActiveById(id: number): Promise<Work | null> {
-    return this.repository.findActiveById(id);
+  private async findActiveById(id: number): Promise<Work | null> {
+    return this.db.work.findFirst({
+      where: { id, deleted_at: null },
+    });
+  }
+
+  private async countByTitle(title: string, excludeId?: number): Promise<number> {
+    return this.db.work.count({
+      where: {
+        title,
+        deleted_at: null,
+        ...(excludeId !== undefined ? { id: { not: excludeId } } : {}),
+      },
+    });
   }
 }

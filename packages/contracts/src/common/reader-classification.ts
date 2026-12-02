@@ -8,8 +8,7 @@ export type EndingTagName = (typeof ENDING_TAG_NAMES)[number];
 
 export const normalizeEndingTagName = (content: string): EndingTagName | null => {
   const normalized = content.trim().toUpperCase();
-  if (normalized === 'HE' || normalized === 'BE') return normalized;
-  return null;
+  return ENDING_TAG_NAMES.find((name) => name === normalized) ?? null;
 };
 
 export const isEndingTagName = (content: string): boolean =>
@@ -37,7 +36,7 @@ export const splitClassificationTags = <T extends { content: string }>(tags: Rea
   return {
     genreTags,
     endingTags,
-    hasCompleteEndings: endingMap.has('HE') && endingMap.has('BE'),
+    hasCompleteEndings: ENDING_TAG_NAMES.every((name) => endingMap.has(name)),
   };
 };
 

@@ -4,6 +4,8 @@ import { context, SpanStatusCode, trace } from '@opentelemetry/api';
 import { getRPCMetadata, RPCType } from '@opentelemetry/core';
 import type { Observable } from 'rxjs';
 
+import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
+
 import {
   getTelemetryState,
   HTTP_SERVER_SPAN_KEY,
@@ -19,15 +21,18 @@ import {
 
 type HttpOutcome = 'success' | 'business_rejection' | 'client_error' | 'system_error' | 'aborted';
 
+const SERVER_ERROR_THRESHOLD = ERROR_STATUS_MAP.INTERNAL_SERVER_ERROR;
+const CLIENT_ERROR_THRESHOLD = ERROR_STATUS_MAP.BAD_REQUEST;
+
 const resolveOutcome = (
   requestContext: RequestContextData,
   statusCode: number,
   aborted: boolean,
 ): HttpOutcome => {
   if (aborted) return 'aborted';
-  if (requestContext.systemError || statusCode >= 500) return 'system_error';
+  if (requestContext.systemError || statusCode >= SERVER_ERROR_THRESHOLD) return 'system_error';
   if (requestContext.errorCode) return 'business_rejection';
-  if (statusCode >= 400) return 'client_error';
+  if (statusCode >= CLIENT_ERROR_THRESHOLD) return 'client_error';
   return 'success';
 };
 
@@ -49,7 +54,7 @@ const syncRequestSpan = (
   if (rpc?.type === RPCType.HTTP) {
     rpc.route = requestContext.route;
   }
-  if (aborted || requestContext.systemError || statusCode >= 500) {
+  if (outcome === 'aborted' || outcome === 'system_error') {
     requestContext.span.setStatus({ code: SpanStatusCode.ERROR });
   }
 };

@@ -4,13 +4,11 @@ import { ORPCModule } from '@orpc/nest';
 import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 
 import { ErrorHandlerService } from '../errors/error-handler.ts';
-import { ErrorsModule } from '../errors/errors.module.ts';
 import { getRequestContext } from '../observability/request-context.ts';
 
 @Global()
 @Module({
   imports: [
-    ErrorsModule,
     ORPCModule.forRootAsync({
       inject: [ErrorHandlerService],
       useFactory: (errorHandler: ErrorHandlerService) => ({

@@ -6,8 +6,42 @@ import type {
 } from '@moelian/contracts/admin';
 import { ENDING_TAG_NAMES, normalizeEndingTagName } from '@moelian/contracts/common';
 import type { EndingTagName, ReaderClassificationScene } from '@moelian/contracts/common';
+import type { Prisma } from '@moelian/db';
 
-import type { WorkClassificationSummaryRaw } from './reader-classification.repository.ts';
+export const WORK_CLASSIFICATION_SUMMARY_SELECT = {
+  id: true,
+  title: true,
+  serial_status: true,
+  workTags: {
+    where: { tag: { deleted_at: null } },
+    select: { tag: { select: { content: true } } },
+  },
+} satisfies Prisma.WorkSelect;
+
+type WorkClassificationSummaryWork = Prisma.WorkGetPayload<{
+  select: typeof WORK_CLASSIFICATION_SUMMARY_SELECT;
+}>;
+
+export interface GenreSummarySqlRow {
+  readonly tag_id: number;
+  readonly content: string;
+  readonly deleted_at: Date | null;
+  readonly scene: ReaderClassificationScene;
+  readonly count: number;
+}
+
+export interface WorkClassificationSummaryInput {
+  readonly work: WorkClassificationSummaryWork;
+  readonly sceneGroups: ReadonlyArray<{
+    readonly scene: ReaderClassificationScene;
+    readonly _count: { readonly _all: number };
+  }>;
+  readonly endingTagGroups: ReadonlyArray<{
+    readonly endingTagId: number;
+    readonly count: number;
+  }>;
+  readonly genreRows: ReadonlyArray<GenreSummarySqlRow>;
+}
 
 type SceneCountKey = 'firstChapter' | 'serialLatestChapter' | 'completedLastChapter';
 
@@ -20,7 +54,7 @@ const SCENE_COUNT_KEY: Readonly<Record<ReaderClassificationScene, SceneCountKey>
 @Injectable()
 export class ReaderClassificationMapper {
   toAdminSummaryOutput(
-    raw: WorkClassificationSummaryRaw,
+    raw: WorkClassificationSummaryInput,
     endingTagContents: ReadonlyMap<number, string>,
   ): AdminWorkReaderClassificationSummaryOutput {
     const totals = {
@@ -30,15 +64,12 @@ export class ReaderClassificationMapper {
       completedLastChapter: 0,
     };
 
-    for (const item of raw.sceneCounts) {
-      totals.all += item.count;
-      totals[SCENE_COUNT_KEY[item.scene]] += item.count;
+    for (const item of raw.sceneGroups) {
+      totals.all += item._count._all;
+      totals[SCENE_COUNT_KEY[item.scene]] += item._count._all;
     }
 
-    const endingCounts = new Map<EndingTagName, number>([
-      ['HE', 0],
-      ['BE', 0],
-    ]);
+    const endingCounts = new Map<EndingTagName, number>();
     for (const group of raw.endingTagGroups) {
       const content = endingTagContents.get(group.endingTagId);
       if (!content) continue;
@@ -50,18 +81,18 @@ export class ReaderClassificationMapper {
 
     const genreMap = new Map<number, AdminWorkClassificationGenreItem>();
     for (const row of raw.genreRows) {
-      let entry = genreMap.get(row.tagId);
+      let entry = genreMap.get(row.tag_id);
       if (!entry) {
         entry = {
-          tagId: row.tagId,
+          tagId: row.tag_id,
           content: row.content,
-          deleted: row.deleted,
+          deleted: row.deleted_at !== null,
           total: 0,
           firstChapter: 0,
           serialLatestChapter: 0,
           completedLastChapter: 0,
         };
-        genreMap.set(row.tagId, entry);
+        genreMap.set(row.tag_id, entry);
       }
       entry.total += row.count;
       entry[SCENE_COUNT_KEY[row.scene]] += row.count;
@@ -75,7 +106,7 @@ export class ReaderClassificationMapper {
       workId: raw.work.id,
       title: raw.work.title,
       serialStatus: raw.work.serial_status,
-      officialTags: raw.work.officialTags,
+      officialTags: raw.work.workTags.map((item) => item.tag.content),
       totals,
       endings: ENDING_TAG_NAMES.map((name) => ({
         content: name,

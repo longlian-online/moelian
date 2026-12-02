@@ -9,6 +9,8 @@ const BOOLEAN_FALSE_VALUES = new Set(['false', '0', 'no', 'off', '']);
 const NUMERIC_ONLY_PATTERN = /^\d+$/;
 const TRAILING_SLASHES_PATTERN = /\/+$/;
 
+export const REFRESH_COOKIE_NAME = 'moelian_refresh';
+
 const parseBooleanFlag = (value: string | undefined, defaultValue: boolean): boolean => {
   if (value === undefined) return defaultValue;
   const normalized = value.trim().toLowerCase();
@@ -181,7 +183,7 @@ export const parseEnv = (rawEnv: Readonly<Record<string, string | undefined>>): 
       jwtSecret,
       accessTokenTtlSeconds: 15 * 60,
       refreshTokenTtlSeconds: 7 * 24 * 60 * 60,
-      refreshCookieName: 'moelian_refresh',
+      refreshCookieName: REFRESH_COOKIE_NAME,
       refreshCookiePath: '/auth',
       refreshCookieDomain:
         parsed.AUTH_COOKIE_DOMAIN && parsed.AUTH_COOKIE_DOMAIN.length > 0

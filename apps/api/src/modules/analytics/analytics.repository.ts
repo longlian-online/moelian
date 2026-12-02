@@ -4,53 +4,27 @@ import type {
   AdminAnalyticsChaptersQuery,
   AdminAnalyticsQuery,
   AdminAnalyticsWorksQuery,
+  AnalyticsChapterRankItem,
   AnalyticsChapterSortKey,
+  AnalyticsMetrics,
+  AnalyticsWorkRankItem,
   AnalyticsWorkSortKey,
 } from '@moelian/contracts/admin';
 import { beijingDayStart, DAY_MS } from '@moelian/contracts/common';
-import type { ContentType, DbClient } from '@moelian/db';
-import { Prisma, Status } from '@moelian/db';
+import type { DbClient } from '@moelian/db';
+import { Prisma } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 
-export interface AnalyticsEventInsert {
-  readonly eventId: string;
-  readonly eventType: string;
-  readonly workId: number | null;
-  readonly chapterId: number | null;
-  readonly readingAttemptId: string | null;
-  readonly readingSessionId: string | null;
-  readonly properties: Record<string, string | number | boolean>;
-}
+export type MetricRow = Readonly<Omit<AnalyticsMetrics, 'completionRate'>>;
 
-export interface MetricRow {
-  readonly detailViews: number;
-  readonly chapterViews: number;
-  readonly completions: number;
-  readonly attempts: number;
-  readonly completedAttempts: number;
-  readonly shareClicks: number;
-  readonly quoteClicks: number;
-}
-
-export interface DailyMetricRow extends MetricRow {
+export type DailyMetricRow = MetricRow & {
   readonly date: string;
-}
+};
 
-export interface WorkRankRow extends MetricRow {
-  readonly id: number;
-  readonly title: string;
-  readonly contentType: ContentType;
+export type WorkRankRow = Readonly<Omit<AnalyticsWorkRankItem, 'coverUrl'>> & {
   readonly coverKey: string | null;
-  readonly completionRate: number | null;
-}
-
-export interface ChapterRankRow extends MetricRow {
-  readonly id: number;
-  readonly title: string;
-  readonly no: number;
-  readonly completionRate: number | null;
-}
+};
 
 export interface StayRow {
   readonly date: string;
@@ -162,78 +136,6 @@ const buildAnalyticsMetricsCte = (query: AdminAnalyticsQuery, workId?: number): 
 export class AnalyticsRepository {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
 
-  async existsEventById(eventId: string): Promise<boolean> {
-    const existing = await this.db.analyticsEvent.findFirst({
-      where: { event_id: eventId },
-      select: { id: true },
-    });
-    return existing !== null;
-  }
-
-  async insertEvent(event: AnalyticsEventInsert, receivedAt: Date): Promise<void> {
-    await this.db.analyticsEvent.create({
-      data: {
-        event_id: event.eventId,
-        event_type: event.eventType,
-        work_id: event.workId,
-        chapter_id: event.chapterId,
-        reading_attempt_id: event.readingAttemptId,
-        reading_session_id: event.readingSessionId,
-        received_at: receivedAt,
-        properties: event.properties,
-      },
-    });
-  }
-
-  async findEnabledWorkId(id: number): Promise<number | null> {
-    const work = await this.db.work.findFirst({
-      where: { id, status: Status.Enable, deleted_at: null },
-      select: { id: true },
-    });
-    return work?.id ?? null;
-  }
-
-  async findEnabledChapter(id: number): Promise<{ id: number; work_id: number } | null> {
-    return this.db.chapter.findFirst({
-      where: {
-        id,
-        status: Status.Enable,
-        deleted_at: null,
-        Work: { status: Status.Enable, deleted_at: null },
-      },
-      select: { id: true, work_id: true },
-    });
-  }
-
-  async findWorkForAnalytics(
-    query: AdminAnalyticsQuery,
-    id: number,
-  ): Promise<{ id: number; title: string; content_type: ContentType } | null> {
-    return this.db.work.findFirst({
-      where: {
-        id,
-        deleted_at: null,
-        ...(query.contentType !== undefined ? { content_type: query.contentType } : {}),
-      },
-      select: { id: true, title: true, content_type: true },
-    });
-  }
-
-  async countWorks(query: AdminAnalyticsQuery): Promise<number> {
-    return this.db.work.count({
-      where: {
-        deleted_at: null,
-        ...(query.contentType !== undefined ? { content_type: query.contentType } : {}),
-      },
-    });
-  }
-
-  async countChapters(workId: number): Promise<number> {
-    return this.db.chapter.count({
-      where: { work_id: workId, deleted_at: null },
-    });
-  }
-
   async queryDailyMetricRows(
     query: AdminAnalyticsQuery,
     workId?: number,
@@ -287,12 +189,12 @@ export class AnalyticsRepository {
   async queryChapterRankPage(
     query: AdminAnalyticsChaptersQuery,
     workId: number,
-  ): Promise<Array<ChapterRankRow>> {
+  ): Promise<Array<AnalyticsChapterRankItem>> {
     const limit = query.limit ?? 10;
     const offset = ((query.page ?? 1) - 1) * limit;
     const orderSql = buildChapterOrderSql(query.sort, query.order);
 
-    return this.db.$queryRaw<Array<ChapterRankRow>>(Prisma.sql`
+    return this.db.$queryRaw<Array<AnalyticsChapterRankItem>>(Prisma.sql`
  WITH ${buildAnalyticsMetricsCte(query, workId)},
  chapter_metrics AS (
   SELECT cid,

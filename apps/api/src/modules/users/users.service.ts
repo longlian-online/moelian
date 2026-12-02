@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import bcrypt from 'bcrypt';
 
 import type {
@@ -9,13 +9,14 @@ import type {
   AdminUserListOutput,
   AdminUserListQuery,
 } from '@moelian/contracts/admin';
-import type { DbTransactionClient, Status } from '@moelian/db';
-import { Status as DbStatus, isUniqueConstraintError } from '@moelian/db';
+import type { DbClient, DbTransactionClient, Prisma } from '@moelian/db';
+import { isUniqueConstraintError, Status } from '@moelian/db';
 
+import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
+import { RefreshSessionRevoker } from '../../infra/db/refresh-session-revoker.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
-import { UsersMapper } from './users.mapper.ts';
-import type { UserWithAvatar } from './users.repository.ts';
-import { UsersRepository } from './users.repository.ts';
+import { USER_WITH_AVATAR_INCLUDE, UsersMapper } from './users.mapper.ts';
+import type { UserWithAvatar } from './users.mapper.ts';
 
 export type { UserWithAvatar };
 
@@ -41,20 +42,33 @@ const generatePasswordPair = async (): Promise<{
 @Injectable()
 export class UsersService {
   constructor(
-    private readonly repository: UsersRepository,
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    private readonly sessionRevoker: RefreshSessionRevoker,
     private readonly mapper: UsersMapper,
   ) {}
 
   async listForAdmin(query: AdminUserListQuery): Promise<AdminUserListOutput> {
-    const { items, total } = await this.repository.listForAdmin({
-      id: query.id,
-      username: query.username,
-      nickname: query.nickname,
-      role: query.role,
-      status: query.status,
-      page: query.page,
-      limit: query.limit,
-    });
+    const where: Prisma.UserWhereInput = {
+      deleted_at: null,
+      ...(query.id !== undefined ? { id: query.id } : {}),
+      ...(query.role !== undefined ? { role: query.role } : {}),
+      ...(query.status !== undefined ? { status: query.status } : {}),
+      ...(query.username !== undefined ? { username: { contains: query.username } } : {}),
+      ...(query.nickname !== undefined ? { nickname: { contains: query.nickname } } : {}),
+    };
+
+    const skip = (query.page - 1) * query.limit;
+    const [total, items] = await Promise.all([
+      this.db.user.count({ where }),
+      this.db.user.findMany({
+        where,
+        include: USER_WITH_AVATAR_INCLUDE,
+        skip,
+        take: query.limit,
+        orderBy: { id: 'desc' },
+      }),
+    ]);
+
     return {
       items: items.map((item) => this.mapper.toAdminListItem(item)),
       total,
@@ -62,19 +76,24 @@ export class UsersService {
   }
 
   async createForAdmin(input: AdminUserCreateBody): Promise<AdminUserCreateOutput> {
-    const existing = await this.repository.findByUsernameIncludingDeleted(input.username);
+    const existing = await this.db.user.findUnique({
+      where: { username: input.username },
+    });
     if (existing) {
       throw new AppError('USERNAME_CONFLICT');
     }
 
     const { rawPassword, passwordHash } = await generatePasswordPair();
     try {
-      const user = await this.repository.create({
-        username: input.username,
-        nickname: input.username,
-        password: passwordHash,
-        role: input.role,
-        status: DbStatus.Enable,
+      const user = await this.db.user.create({
+        data: {
+          username: input.username,
+          nickname: input.username,
+          password: passwordHash,
+          avatar_id: null,
+          role: input.role,
+          status: Status.Enable,
+        },
       });
       return {
         id: user.id,
@@ -92,27 +111,56 @@ export class UsersService {
 
   async updateStatus(id: number, status: Status): Promise<void> {
     await this.assertMutableUser(id);
-    await this.repository.updateStatusAndSyncSessions(id, status, new Date());
+    const now = new Date();
+    await this.db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id },
+        data: { status },
+      });
+      if (status === Status.Disable) {
+        await this.sessionRevoker.revokeAllForUser(tx, id, now);
+      }
+    });
   }
 
   async resetPassword(id: number): Promise<string> {
     await this.assertMutableUser(id);
     const { rawPassword, passwordHash } = await generatePasswordPair();
-    await this.repository.resetPasswordAndRevokeSessions(id, passwordHash, new Date());
+    const now = new Date();
+    await this.db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id },
+        data: { password: passwordHash },
+      });
+      await this.sessionRevoker.revokeAllForUser(tx, id, now);
+    });
     return rawPassword;
   }
 
   async deleteUser(id: number): Promise<void> {
     await this.assertMutableUser(id);
-    await this.repository.softDeleteAndRevokeSessions(id, new Date());
+    const now = new Date();
+    await this.db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id },
+        data: { deleted_at: now },
+      });
+      await this.sessionRevoker.revokeAllForUser(tx, id, now);
+    });
   }
 
   async findActiveByIdWithAvatar(id: number): Promise<UserWithAvatar | null> {
-    return this.repository.findActiveByIdWithAvatar(id);
+    return this.db.user.findFirst({
+      where: { id, deleted_at: null },
+      include: USER_WITH_AVATAR_INCLUDE,
+    });
   }
 
   async findActiveByUsernameWithAvatar(username: string): Promise<UserWithAvatar | null> {
-    return this.repository.findActiveByUsernameWithAvatar(username);
+    return this.db.user.findFirst({
+      where: { username, deleted_at: null },
+      include: USER_WITH_AVATAR_INCLUDE,
+    });
   }
 
   /** 在事务外完成账号可变性校验与 CPU 密集的 bcrypt 哈希，避免事务长时间占用连接池。 */
@@ -126,11 +174,14 @@ export class UsersService {
     passwordHash: string,
     tx: DbTransactionClient,
   ): Promise<void> {
-    await this.repository.updatePassword(id, passwordHash, tx);
+    await tx.user.update({
+      where: { id },
+      data: { password: passwordHash },
+    });
   }
 
   private async assertMutableUser(id: number): Promise<UserWithAvatar> {
-    const user = await this.repository.findActiveByIdWithAvatar(id);
+    const user = await this.findActiveByIdWithAvatar(id);
     if (!user) {
       throw new AppError('NOT_FOUND');
     }

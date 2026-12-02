@@ -2,9 +2,18 @@ import { Injectable } from '@nestjs/common';
 
 import { UploadManifestFilesSchema } from '@moelian/contracts/admin';
 import type { AdminUploadBatchView } from '@moelian/contracts/admin';
-import type { UploadBatchChapter } from '@moelian/db';
+import type { Prisma, UploadBatchChapter } from '@moelian/db';
+import { UploadBatchStatus } from '@moelian/db';
 
-import type { UploadBatchRecord } from './uploads.repository.ts';
+export const BATCH_INCLUDE = {
+  Chapters: {
+    orderBy: { id: 'asc' },
+  },
+} satisfies Prisma.UploadBatchInclude;
+
+export type UploadBatchRecord = Prisma.UploadBatchGetPayload<{
+  include: typeof BATCH_INCLUDE;
+}>;
 
 @Injectable()
 export class UploadsMapper {
@@ -27,7 +36,7 @@ export class UploadsMapper {
             size: file.size,
             uploaded,
             url:
-              !uploaded && batch.status === 'Pending'
+              !uploaded && batch.status === UploadBatchStatus.Pending
                 ? getPresignedUploadUrl(`${entry.prefix}${file.name}`)
                 : null,
           };

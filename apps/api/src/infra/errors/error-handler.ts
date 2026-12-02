@@ -6,10 +6,11 @@ import { ORPCError } from '@orpc/server';
 import type { ORPCErrorJSON } from '@orpc/server';
 
 import {
-  COMMON_ERRORS,
   ERROR_STATUS_MAP,
-  isCommonErrorCode,
+  INTERNAL_SERVER_ERROR_CODE,
+  INTERNAL_SERVER_ERROR_MESSAGE,
   resolveErrorStatus,
+  resolveStandardErrorMessage,
   STANDARD_STATUS_TO_ERROR_CODE,
 } from '@moelian/contracts/errors';
 import type { AppErrorCode, CommonErrorCode } from '@moelian/contracts/errors';
@@ -23,7 +24,7 @@ export interface ResolvedHttpError {
   readonly body: Readonly<ORPCErrorJSON<string, unknown>>;
 }
 
-const INTERNAL_ERROR_CODE: CommonErrorCode = 'INTERNAL_SERVER_ERROR';
+const BAD_REQUEST_CODE: CommonErrorCode = 'BAD_REQUEST';
 const SERVER_ERROR_THRESHOLD = ERROR_STATUS_MAP.INTERNAL_SERVER_ERROR;
 
 const buildErrorBody = (
@@ -40,8 +41,14 @@ const buildErrorBody = (
 
 const createInternalHttpError = (status: number = SERVER_ERROR_THRESHOLD): ResolvedHttpError => ({
   status,
-  body: buildErrorBody(false, INTERNAL_ERROR_CODE, COMMON_ERRORS[INTERNAL_ERROR_CODE].message),
+  body: buildErrorBody(false, INTERNAL_SERVER_ERROR_CODE, INTERNAL_SERVER_ERROR_MESSAGE),
 });
+
+const createInternalOrpcError = (cause: unknown): ORPCError<string, unknown> =>
+  new ORPCError(INTERNAL_SERVER_ERROR_CODE, {
+    message: INTERNAL_SERVER_ERROR_MESSAGE,
+    cause,
+  });
 
 const extractOrpcErrorCode = (response: unknown): string => {
   if (typeof response === 'object' && response !== null) {
@@ -50,13 +57,16 @@ const extractOrpcErrorCode = (response: unknown): string => {
       return candidate;
     }
   }
-  return INTERNAL_ERROR_CODE;
+  return INTERNAL_SERVER_ERROR_CODE;
 };
+
+const extractOrpcErrorDefined = (response: unknown): boolean =>
+  typeof response === 'object' && response !== null && Reflect.get(response, 'defined') === true;
 
 const isOrpcError = (error: unknown): error is ORPCError<string, unknown> =>
   error instanceof ORPCError;
 
-export const toOrpcError = (error: AppError): ORPCError<AppErrorCode, unknown> =>
+const toOrpcError = (error: AppError): ORPCError<AppErrorCode, unknown> =>
   new ORPCError(error.code, {
     message: error.message,
     data: error.data,
@@ -68,12 +78,12 @@ const normalizeForOrpc = (error: unknown): ORPCError<string, unknown> => {
     return toOrpcError(error);
   }
   if (isOrpcError(error)) {
+    if (!error.defined && resolveErrorStatus(error.code) >= SERVER_ERROR_THRESHOLD) {
+      return createInternalOrpcError(error);
+    }
     return error;
   }
-  return new ORPCError(INTERNAL_ERROR_CODE, {
-    message: COMMON_ERRORS[INTERNAL_ERROR_CODE].message,
-    cause: error,
-  });
+  return createInternalOrpcError(error);
 };
 
 const classifyHttpError = (error: unknown): ResolvedHttpError => {
@@ -85,8 +95,12 @@ const classifyHttpError = (error: unknown): ResolvedHttpError => {
   }
 
   if (isOrpcError(error)) {
+    const status = resolveErrorStatus(error.code);
+    if (!error.defined && status >= SERVER_ERROR_THRESHOLD) {
+      return createInternalHttpError(status);
+    }
     return {
-      status: resolveErrorStatus(error.code),
+      status,
       body: buildErrorBody(error.defined, error.code, error.message, error.data),
     };
   }
@@ -97,18 +111,10 @@ const classifyHttpError = (error: unknown): ResolvedHttpError => {
       return createInternalHttpError(status);
     }
 
-    const standardCode = STANDARD_STATUS_TO_ERROR_CODE.get(status);
-    if (standardCode && isCommonErrorCode(standardCode)) {
-      return {
-        status,
-        body: buildErrorBody(true, standardCode, COMMON_ERRORS[standardCode].message),
-      };
-    }
-
-    const fallbackCode = standardCode ?? 'BAD_REQUEST';
+    const code = STANDARD_STATUS_TO_ERROR_CODE.get(status) ?? BAD_REQUEST_CODE;
     return {
       status,
-      body: buildErrorBody(false, fallbackCode, new ORPCError(fallbackCode).message),
+      body: buildErrorBody(false, code, resolveStandardErrorMessage(code)),
     };
   }
 
@@ -121,20 +127,41 @@ export class ErrorHandlerService {
 
   translateForOrpc(error: unknown): ORPCError<string, unknown> {
     const translated = normalizeForOrpc(error);
+    const defined = error instanceof AppError || (isOrpcError(error) && error.defined);
     this.observeError({
       originalError: error,
       errorCode: translated.code,
       status: resolveErrorStatus(translated.code),
+      defined,
     });
     return translated;
   }
 
-  observeOrpcHttpException(exception: ORPCHttpException): void {
+  resolveOrpcHttpException(exception: ORPCHttpException): {
+    readonly status: number;
+    readonly body: unknown;
+  } {
+    const status = exception.getStatus();
+    const response = exception.getResponse();
+    const defined = extractOrpcErrorDefined(response);
+    if (status >= SERVER_ERROR_THRESHOLD && !defined) {
+      const sanitized = createInternalHttpError(status);
+      this.observeError({
+        originalError: exception,
+        errorCode: sanitized.body.code,
+        status: sanitized.status,
+        defined: false,
+      });
+      return sanitized;
+    }
+
     this.observeError({
       originalError: exception,
-      errorCode: extractOrpcErrorCode(exception.getResponse()),
-      status: exception.getStatus(),
+      errorCode: extractOrpcErrorCode(response),
+      status,
+      defined,
     });
+    return { status, body: response };
   }
 
   resolveHttpError(error: unknown): ResolvedHttpError {
@@ -143,6 +170,7 @@ export class ErrorHandlerService {
       originalError: error,
       errorCode: resolved.body.code,
       status: resolved.status,
+      defined: resolved.body.defined,
     });
     return resolved;
   }
@@ -164,9 +192,11 @@ export class ErrorHandlerService {
     readonly originalError: unknown;
     readonly errorCode: string;
     readonly status: number;
+    readonly defined: boolean;
   }): void {
     const requestContext = getRequestContext();
-    if (requestContext) {
+    // 仅已建模错误与 5xx 写入 errorCode，避免未匹配路由 404/405 污染 business_rejection 指标分桶。
+    if (requestContext && (params.defined || params.status >= SERVER_ERROR_THRESHOLD)) {
       requestContext.errorCode ??= params.errorCode;
     }
 

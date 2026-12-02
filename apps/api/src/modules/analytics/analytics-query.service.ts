@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import type {
   AdminAnalyticsChaptersQuery,
@@ -9,9 +9,11 @@ import type {
   AnalyticsWorkDetailOutput,
   AnalyticsWorksOutput,
 } from '@moelian/contracts/admin';
+import type { DbClient } from '@moelian/db';
 
+import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
-import { AnalyticsMapper } from './analytics.mapper.ts';
+import { ANALYTICS_WORK_SELECT, AnalyticsMapper } from './analytics.mapper.ts';
 import { AnalyticsRepository } from './analytics.repository.ts';
 import type { WorkVisitCount } from './analytics.repository.ts';
 
@@ -20,6 +22,7 @@ export type { WorkVisitCount };
 @Injectable()
 export class AnalyticsQueryService {
   constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly repository: AnalyticsRepository,
     private readonly mapper: AnalyticsMapper,
   ) {}
@@ -35,7 +38,12 @@ export class AnalyticsQueryService {
   async getWorks(query: AdminAnalyticsWorksQuery): Promise<AnalyticsWorksOutput> {
     const [rows, total] = await Promise.all([
       this.repository.queryWorkRankPage(query),
-      this.repository.countWorks(query),
+      this.db.work.count({
+        where: {
+          deleted_at: null,
+          ...(query.contentType !== undefined ? { content_type: query.contentType } : {}),
+        },
+      }),
     ]);
     return {
       items: rows.map((row) => this.mapper.toWorkRankItem(row)),
@@ -48,7 +56,7 @@ export class AnalyticsQueryService {
     workId: number,
   ): Promise<AnalyticsWorkDetailOutput> {
     const [work, rows] = await Promise.all([
-      this.repository.findWorkForAnalytics(query, workId),
+      this.findWorkForAnalytics(query, workId),
       this.repository.queryDailyMetricRows(query, workId),
     ]);
     if (!work) {
@@ -61,13 +69,15 @@ export class AnalyticsQueryService {
     query: AdminAnalyticsChaptersQuery,
     workId: number,
   ): Promise<AnalyticsWorkChaptersOutput> {
-    const work = await this.repository.findWorkForAnalytics(query, workId);
+    const work = await this.findWorkForAnalytics(query, workId);
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
     const [items, total] = await Promise.all([
       this.repository.queryChapterRankPage(query, workId),
-      this.repository.countChapters(workId),
+      this.db.chapter.count({
+        where: { work_id: workId, deleted_at: null },
+      }),
     ]);
     return { items, total };
   }
@@ -78,5 +88,16 @@ export class AnalyticsQueryService {
 
   async chapterVisitCounts(chapterIds: ReadonlyArray<number>): Promise<Map<number, number>> {
     return this.repository.cumulativeChapterVisits(chapterIds);
+  }
+
+  private async findWorkForAnalytics(query: AdminAnalyticsQuery, id: number) {
+    return this.db.work.findFirst({
+      where: {
+        id,
+        deleted_at: null,
+        ...(query.contentType !== undefined ? { content_type: query.contentType } : {}),
+      },
+      select: ANALYTICS_WORK_SELECT,
+    });
   }
 }

@@ -9,11 +9,21 @@ import type {
   AnalyticsWorkRankItem,
 } from '@moelian/contracts/admin';
 import { DAY_MS, formatBeijingDate, ResourceType } from '@moelian/contracts/common';
-import type { ContentType } from '@moelian/db';
+import type { Prisma } from '@moelian/db';
 
 import { ResourceUrlService } from '../resources/resource-url.service.ts';
 import { analyticsBounds } from './analytics.repository.ts';
 import type { DailyMetricRow, MetricRow, StayRow, WorkRankRow } from './analytics.repository.ts';
+
+export const ANALYTICS_WORK_SELECT = {
+  id: true,
+  title: true,
+  content_type: true,
+} satisfies Prisma.WorkSelect;
+
+export type AnalyticsWorkHeader = Prisma.WorkGetPayload<{
+  select: typeof ANALYTICS_WORK_SELECT;
+}>;
 
 const createEmptyMetrics = (): AnalyticsMetrics => ({
   detailViews: 0,
@@ -110,7 +120,7 @@ export class AnalyticsMapper {
 
   toWorkDetailOutput(
     query: AdminAnalyticsQuery,
-    work: { readonly id: number; readonly title: string; readonly content_type: ContentType },
+    work: AnalyticsWorkHeader,
     rows: ReadonlyArray<DailyMetricRow>,
   ): AnalyticsWorkDetailOutput {
     return {

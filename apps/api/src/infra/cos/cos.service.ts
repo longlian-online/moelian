@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import COS from 'cos-nodejs-sdk-v5';
 
+import { ContentType, ResourceType } from '@moelian/db';
+
 import { AppConfigService } from '../config/app-config.module.ts';
 import { AppError } from '../errors/app-error.ts';
 import { AppLoggerService } from '../observability/logger.service.ts';
@@ -23,7 +25,17 @@ export interface CosNamedUrlEntry {
   readonly url: string;
 }
 
-const DIRECTORY_PREFIXES = ['ExtractManga/', 'ExtractNovel/', 'UploadStaging/'] as const;
+export const UPLOAD_STAGING_PREFIX = 'UploadStaging/';
+
+export const EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE = {
+  [ContentType.Manga]: ResourceType.ExtractManga,
+  [ContentType.Novel]: ResourceType.ExtractNovel,
+} as const satisfies Readonly<Record<ContentType, ResourceType>>;
+
+const DIRECTORY_PREFIXES = [
+  ...Object.values(EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE).map((type) => `${type}/`),
+  UPLOAD_STAGING_PREFIX,
+] as const;
 
 @Injectable()
 export class CosService {
@@ -140,13 +152,13 @@ export class CosService {
     return objects;
   }
 
-  async readTextObject(key: string): Promise<string> {
+  async readTextObject(key: string, maxBytes: number): Promise<string> {
     const cosConfig = this.config.cos;
     const result = await this.getClient().getObject({
       Bucket: cosConfig.bucket,
       Region: cosConfig.region,
       Key: key,
-      Range: 'bytes=0-10485759',
+      Range: `bytes=0-${maxBytes - 1}`,
     });
     return typeof result.Body === 'string'
       ? result.Body

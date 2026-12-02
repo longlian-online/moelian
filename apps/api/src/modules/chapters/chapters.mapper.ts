@@ -2,10 +2,23 @@ import { Injectable } from '@nestjs/common';
 
 import type { AdminChapterListItem } from '@moelian/contracts/admin';
 import type { PublicChapterContent, PublicWorkChapterItem } from '@moelian/contracts/public';
-import type { Chapter } from '@moelian/db';
+import type { Chapter, Prisma } from '@moelian/db';
 import { ContentType } from '@moelian/db';
 
-import type { EnabledChapterWithWork } from './chapters.repository.ts';
+export const ENABLED_CHAPTER_WORK_INCLUDE = {
+  Work: {
+    select: {
+      id: true,
+      title: true,
+      author: true,
+      serial_status: true,
+    },
+  },
+} satisfies Prisma.ChapterInclude;
+
+export type EnabledChapterWithWork = Prisma.ChapterGetPayload<{
+  include: typeof ENABLED_CHAPTER_WORK_INCLUDE;
+}>;
 
 export const isChapterProductReady = (
   chapter: Pick<Chapter, 'content_type' | 'product_id' | 'content_id'>,

@@ -1,6 +1,9 @@
 import { IncomingMessage, ServerResponse } from 'node:http';
 
 import { Inject, Injectable, NestMiddleware, Optional } from '@nestjs/common';
+import { getOpenAPIMeta } from '@orpc/openapi';
+
+import { contract } from '@moelian/contracts';
 
 import { AppError } from '../errors/app-error.ts';
 import { ErrorHandlerService } from '../errors/error-handler.ts';
@@ -21,12 +24,24 @@ export const BOUNDED_JSON_ROUTES = Symbol('BOUNDED_JSON_ROUTES');
  */
 const DEFAULT_MAX_JSON_BODY_BYTES = 1024 * 1024;
 
+const routeFromContract = (
+  procedure: Parameters<typeof getOpenAPIMeta>[0],
+  maxBytes: number,
+  strict = true,
+): BoundedJsonRoute => {
+  const meta = getOpenAPIMeta(procedure);
+  if (!meta?.path || !meta.method) {
+    throw new Error('限流路由契约缺少 OpenAPI method 或 path 元数据');
+  }
+  return { path: meta.path, method: meta.method, maxBytes, strict };
+};
+
 export const DEFAULT_BOUNDED_JSON_ROUTES: ReadonlyArray<BoundedJsonRoute> = [
-  { path: '/public/feedbacks', method: 'POST', maxBytes: 16 * 1024, strict: true },
-  { path: '/public/reader-classifications', method: 'POST', maxBytes: 4 * 1024, strict: true },
-  { path: '/auth/login', method: 'POST', maxBytes: 16 * 1024, strict: true },
-  { path: '/public/analytics/events', method: 'POST', maxBytes: 64 * 1024, strict: true },
-  { path: '/admin/upload-batches', method: 'POST', maxBytes: 2 * 1024 * 1024, strict: true },
+  routeFromContract(contract.public.feedbacks.submit, 16 * 1024),
+  routeFromContract(contract.public.readerClassifications.submit, 4 * 1024),
+  routeFromContract(contract.auth.login, 16 * 1024),
+  routeFromContract(contract.public.analytics.record, 64 * 1024),
+  routeFromContract(contract.admin.uploadBatches.create, 2 * 1024 * 1024),
 ];
 
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);

@@ -3,15 +3,10 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import type { Prisma } from './generated/prisma/client.ts';
 import { PrismaClient } from './generated/prisma/client.ts';
 
-export interface CreatePrismaClientOptions {
-  connectionString: string;
-  max?: number;
-  idleTimeoutMillis?: number;
-  connectionTimeoutMillis?: number;
-}
+type PrismaPgAdapterInput = ConstructorParameters<typeof PrismaPg>[0];
 
-export const createPrismaClient = (options: CreatePrismaClientOptions) => {
-  const adapter = new PrismaPg(options);
+export const createPrismaClient = (input: PrismaPgAdapterInput) => {
+  const adapter = new PrismaPg(input);
   // SQL 和查询参数可能包含用户数据，因此默认不开启 Prisma 查询日志。
   return new PrismaClient({ adapter });
 };

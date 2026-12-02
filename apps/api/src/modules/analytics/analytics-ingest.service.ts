@@ -1,13 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import type {
   PublicAnalyticsEventBody,
   PublicWorkAnalyticsEventBody,
 } from '@moelian/contracts/public';
+import type { DbClient, Prisma } from '@moelian/db';
+import { Status } from '@moelian/db';
 
+import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
-import { AnalyticsRepository } from './analytics.repository.ts';
-import type { AnalyticsEventInsert } from './analytics.repository.ts';
 
 const WORK_EVENT_TYPE = {
   detail: 'work_detail_view',
@@ -15,41 +16,55 @@ const WORK_EVENT_TYPE = {
   chapter_complete: 'chapter_complete',
 } as const;
 
+const ENABLED_CHAPTER_SELECT = {
+  id: true,
+  work_id: true,
+} satisfies Prisma.ChapterSelect;
+
 @Injectable()
 export class AnalyticsIngestService {
-  constructor(private readonly repository: AnalyticsRepository) {}
+  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
 
   async recordEvent(event: PublicAnalyticsEventBody, receivedAt = new Date()): Promise<void> {
-    if (await this.repository.existsEventById(event.eventId)) {
+    const existing = await this.db.analyticsEvent.findFirst({
+      where: { event_id: event.eventId },
+      select: { id: true },
+    });
+    if (existing !== null) {
       return;
     }
 
-    const row = await this.toAnalyticsEvent(event);
-    await this.repository.insertEvent(row, receivedAt);
+    const data = await this.toCreateInput(event, receivedAt);
+    await this.db.analyticsEvent.create({ data });
   }
 
-  private async toAnalyticsEvent(event: PublicAnalyticsEventBody): Promise<AnalyticsEventInsert> {
+  private async toCreateInput(
+    event: PublicAnalyticsEventBody,
+    receivedAt: Date,
+  ): Promise<Prisma.AnalyticsEventCreateInput> {
     if (event.kind === 'custom') {
       return {
-        eventId: event.eventId,
-        eventType: event.eventCode,
-        workId: null,
-        chapterId: null,
-        readingAttemptId: null,
-        readingSessionId: null,
+        event_id: event.eventId,
+        event_type: event.eventCode,
+        work_id: null,
+        chapter_id: null,
+        reading_attempt_id: null,
+        reading_session_id: null,
         properties: event.properties ?? {},
+        received_at: receivedAt,
       };
     }
 
     const target = await this.resolveWorkTarget(event);
     return {
-      eventId: event.eventId,
-      eventType: WORK_EVENT_TYPE[event.kind],
-      workId: target.workId,
-      chapterId: target.chapterId,
-      readingAttemptId: event.readingAttemptId ?? null,
-      readingSessionId: event.readingSessionId ?? null,
+      event_id: event.eventId,
+      event_type: WORK_EVENT_TYPE[event.kind],
+      work_id: target.workId,
+      chapter_id: target.chapterId,
+      reading_attempt_id: event.readingAttemptId ?? null,
+      reading_session_id: event.readingSessionId ?? null,
       properties: event.properties ?? {},
+      received_at: receivedAt,
     };
   }
 
@@ -57,14 +72,25 @@ export class AnalyticsIngestService {
     event: PublicWorkAnalyticsEventBody,
   ): Promise<{ readonly workId: number; readonly chapterId: number | null }> {
     if (event.kind === 'detail') {
-      const workId = await this.repository.findEnabledWorkId(event.id);
-      if (workId === null) {
+      const work = await this.db.work.findFirst({
+        where: { id: event.id, status: Status.Enable, deleted_at: null },
+        select: { id: true },
+      });
+      if (!work) {
         throw new AppError('NOT_FOUND');
       }
-      return { workId, chapterId: null };
+      return { workId: work.id, chapterId: null };
     }
 
-    const chapter = await this.repository.findEnabledChapter(event.id);
+    const chapter = await this.db.chapter.findFirst({
+      where: {
+        id: event.id,
+        status: Status.Enable,
+        deleted_at: null,
+        Work: { status: Status.Enable, deleted_at: null },
+      },
+      select: ENABLED_CHAPTER_SELECT,
+    });
     if (!chapter) {
       throw new AppError('NOT_FOUND');
     }

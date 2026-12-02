@@ -1,32 +1,55 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import type {
   AdminChapterListOutput,
   AdminChapterListQuery,
   AdminChapterUpdateBody,
+  AdminWorkPublishAllOutput,
 } from '@moelian/contracts/admin';
 import { ResourceType } from '@moelian/contracts/common';
 import type { PublicChapterContent } from '@moelian/contracts/public';
-import type { Chapter, ContentType as DbContentType, DbTransactionClient } from '@moelian/db';
-import { ContentType, Status } from '@moelian/db';
+import type { Chapter, DbClient, DbTransactionClient } from '@moelian/db';
+import { ContentType, Prisma, Status, UploadBatchStatus } from '@moelian/db';
 
 import { CosService } from '../../infra/cos/cos.service.ts';
+import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
+import { lockWorkRow } from '../../infra/db/row-locks.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
 import { AnalyticsQueryService } from '../analytics/analytics-query.service.ts';
 import { ResourceUrlService } from '../resources/resource-url.service.ts';
 import { ResourcesService } from '../resources/resources.service.ts';
-import { ChaptersMapper, isChapterProductReady } from './chapters.mapper.ts';
-import { ChaptersRepository } from './chapters.repository.ts';
-import type {
-  CreateUploadedChapterInput,
-  PublishAllResult,
-  ReplaceUploadedChapterInput,
-} from './chapters.repository.ts';
+import {
+  ChaptersMapper,
+  ENABLED_CHAPTER_WORK_INCLUDE,
+  isChapterProductReady,
+} from './chapters.mapper.ts';
+
+export type CreateUploadedChapterInput = Readonly<
+  Pick<Chapter, 'biz_no' | 'work_id' | 'content_type' | 'no' | 'priority' | 'title' | 'total_page'>
+> & {
+  readonly product_id: number;
+  readonly uploader_id: number;
+};
+
+export type ReplaceUploadedChapterInput = Readonly<Pick<Chapter, 'title' | 'total_page'>> & {
+  readonly product_id: number;
+  readonly uploader_id: number;
+};
+
+const CHAPTER_PRODUCT_READY_WHERE: Prisma.ChapterWhereInput = {
+  OR: [
+    { content_type: ContentType.Manga, product_id: { not: null } },
+    {
+      content_type: ContentType.Novel,
+      OR: [{ product_id: { not: null } }, { content_id: { not: null } }],
+    },
+  ],
+};
 
 @Injectable()
 export class ChaptersService {
   constructor(
-    private readonly repository: ChaptersRepository,
+    @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly mapper: ChaptersMapper,
     private readonly cos: CosService,
     private readonly resourcesService: ResourcesService,
@@ -35,12 +58,20 @@ export class ChaptersService {
   ) {}
 
   async getPublicContent(id: number): Promise<PublicChapterContent> {
-    const chapter = await this.repository.findEnabledWithWorkById(id);
+    const chapter = await this.db.chapter.findFirst({
+      where: {
+        id,
+        status: Status.Enable,
+        deleted_at: null,
+        Work: { deleted_at: null },
+      },
+      include: ENABLED_CHAPTER_WORK_INCLUDE,
+    });
     if (!chapter) {
       throw new AppError('NOT_FOUND');
     }
 
-    const indexChapters = await this.repository.listVisibleForWorkIndex(chapter.work_id);
+    const indexChapters = await this.listVisibleForWorkIndex(chapter.work_id);
 
     if (chapter.content_type === ContentType.Manga) {
       const urls = await this.resolveMangaUrls(chapter.product_id);
@@ -52,15 +83,25 @@ export class ChaptersService {
   }
 
   async listForAdmin(query: AdminChapterListQuery): Promise<AdminChapterListOutput> {
-    const { items, total } = await this.repository.listForAdmin({
-      id: query.id,
-      workId: query.workId,
-      status: query.status,
-      contentType: query.contentType,
-      title: query.title,
-      page: query.page,
-      limit: query.limit,
-    });
+    const where: Prisma.ChapterWhereInput = {
+      deleted_at: null,
+      ...(query.id !== undefined ? { id: query.id } : {}),
+      ...(query.workId !== undefined ? { work_id: query.workId } : {}),
+      ...(query.status !== undefined ? { status: query.status } : {}),
+      ...(query.contentType !== undefined ? { content_type: query.contentType } : {}),
+      ...(query.title !== undefined ? { title: { contains: query.title } } : {}),
+    };
+    const skip = (query.page - 1) * query.limit;
+    const [total, items] = await Promise.all([
+      this.db.chapter.count({ where }),
+      this.db.chapter.findMany({
+        where,
+        skip,
+        take: query.limit,
+        orderBy: [{ priority: 'desc' }, { id: 'desc' }],
+      }),
+    ]);
+
     const visits = await this.analyticsQueryService.chapterVisitCounts(
       items.map((item) => item.id),
     );
@@ -72,146 +113,187 @@ export class ChaptersService {
 
   /** 更新章节标题和排序，持 Work FOR UPDATE 锁与上传批次预留互斥。 */
   async update(id: number, input: AdminChapterUpdateBody): Promise<void> {
-    await this.repository.runTransaction(async (tx) => {
-      const chapter = await this.repository.findActiveById(id, tx);
+    await this.db.$transaction(async (tx) => {
+      const chapter = await tx.chapter.findFirst({ where: { id, deleted_at: null } });
       if (!chapter) {
         throw new AppError('NOT_FOUND');
       }
 
-      await this.repository.lockWork(chapter.work_id, tx);
+      await lockWorkRow(tx, chapter.work_id);
 
-      const current = await this.repository.findActiveById(id, tx);
+      const current = await tx.chapter.findFirst({ where: { id, deleted_at: null } });
       if (!current) {
         throw new AppError('NOT_FOUND');
       }
 
       if (current.title !== input.title) {
-        const duplicateCount = await this.repository.countActiveByWorkAndTitle(
-          chapter.work_id,
-          input.title,
-          id,
-          tx,
-        );
+        const duplicateCount = await tx.chapter.count({
+          where: {
+            work_id: chapter.work_id,
+            title: input.title,
+            deleted_at: null,
+            id: { not: id },
+          },
+        });
         if (duplicateCount > 0) {
           throw new AppError('CHAPTER_TITLE_CONFLICT');
         }
 
-        const reserved = await this.repository.hasPendingUploadReservationByTitle(
-          chapter.work_id,
-          input.title,
-          new Date(),
-          tx,
-        );
-        if (reserved) {
+        const reserved = await tx.uploadBatchChapter.findFirst({
+          where: {
+            title: input.title,
+            chapter_id: null,
+            Batch: {
+              work_id: chapter.work_id,
+              status: UploadBatchStatus.Pending,
+              expires_at: { gt: new Date() },
+            },
+          },
+          select: { id: true },
+        });
+        if (reserved !== null) {
           throw new AppError('CHAPTER_UPLOADING');
         }
       }
 
-      await this.repository.updateTitleAndPriority(id, input.priority, input.title, tx);
+      await tx.chapter.update({
+        where: { id },
+        data: { priority: input.priority, title: input.title },
+      });
     });
   }
 
   async updateStatus(id: number, status: Status): Promise<void> {
-    const chapter = await this.repository.findActiveById(id);
+    const chapter = await this.db.chapter.findFirst({ where: { id, deleted_at: null } });
     if (!chapter) {
       throw new AppError('NOT_FOUND');
     }
     if (status === Status.Enable && !isChapterProductReady(chapter)) {
       throw new AppError('RESOURCE_NOT_READY');
     }
-    await this.repository.updateStatus(id, status);
+    await this.db.chapter.update({
+      where: { id },
+      data: { status },
+    });
   }
 
   async delete(id: number): Promise<void> {
-    const chapter = await this.repository.findActiveById(id);
+    const chapter = await this.db.chapter.findFirst({ where: { id, deleted_at: null } });
     if (!chapter) {
       throw new AppError('NOT_FOUND');
     }
     const now = new Date();
-    await this.repository.runTransaction(async (tx) => {
-      await this.repository.softDelete(id, now, tx);
+    await this.db.$transaction(async (tx) => {
+      await tx.chapter.update({
+        where: { id },
+        data: { deleted_at: now },
+      });
       await this.resourcesService.disableInTx([chapter.content_id, chapter.product_id], tx);
     });
   }
 
   async listVisibleForWorkIndex(workId: number): Promise<Array<Chapter>> {
-    return this.repository.listVisibleForWorkIndex(workId);
+    return this.db.chapter.findMany({
+      where: {
+        work_id: workId,
+        status: Status.Enable,
+        deleted_at: null,
+      },
+      orderBy: [{ priority: 'asc' }, { id: 'asc' }],
+    });
   }
 
   async listReadableIdsForWork(workId: number): Promise<Array<{ id: number }>> {
-    return this.repository.listReadableIdsForWork(workId);
+    return this.db.chapter.findMany({
+      where: {
+        work_id: workId,
+        status: Status.Enable,
+        deleted_at: null,
+        ...CHAPTER_PRODUCT_READY_WHERE,
+      },
+      orderBy: [{ priority: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
   }
 
   async findLatestVisibleByWorkId(workId: number): Promise<Chapter | null> {
-    return this.repository.findLatestVisibleByWorkId(workId);
+    return this.db.chapter.findFirst({
+      where: {
+        work_id: workId,
+        status: Status.Enable,
+        deleted_at: null,
+      },
+      orderBy: { id: 'desc' },
+    });
   }
 
   async listLatestVisibleByWorkIds(workIds: ReadonlyArray<number>): Promise<Array<Chapter>> {
-    return this.repository.listLatestVisibleByWorkIds(workIds);
+    if (workIds.length === 0) return [];
+    return this.db.$queryRaw<Array<Chapter>>(Prisma.sql`
+SELECT *
+FROM (
+  SELECT *, "row_number" () OVER (
+    PARTITION BY work_id
+    ORDER BY id DESC
+  ) AS rn
+  FROM "Chapter"
+  WHERE "work_id" IN (${Prisma.join([...workIds])})
+    AND "status" = 'Enable'
+    AND "deleted_at" IS NULL
+) ranked
+WHERE rn = 1
+`);
   }
 
   async workHasChapter(workId: number): Promise<boolean> {
-    return (await this.repository.countActiveByWorkId(workId)) > 0;
+    const count = await this.db.chapter.count({
+      where: { work_id: workId, deleted_at: null },
+    });
+    return count > 0;
   }
 
-  async publishAllReady(workId: number): Promise<PublishAllResult> {
-    const result = await this.repository.publishAllReady(workId);
+  async publishAllReady(workId: number): Promise<AdminWorkPublishAllOutput> {
+    const result = await this.db.$transaction(async (tx) => {
+      const works = await tx.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM "Work"
+        WHERE id = ${workId} AND deleted_at IS NULL
+        FOR UPDATE
+      `;
+      if (works.length === 0) return null;
+
+      const baseWhere: Prisma.ChapterWhereInput = {
+        work_id: workId,
+        deleted_at: null,
+      };
+      const updated = await tx.chapter.updateMany({
+        where: {
+          ...baseWhere,
+          status: Status.Disable,
+          ...CHAPTER_PRODUCT_READY_WHERE,
+        },
+        data: { status: Status.Enable },
+      });
+      const total = await tx.chapter.count({ where: baseWhere });
+      return { published: updated.count, skipped: total - updated.count };
+    });
+
     if (!result) {
       throw new AppError('NOT_FOUND');
     }
     return result;
   }
 
-  async lockChapterInTx(chapterId: number, tx: DbTransactionClient): Promise<void> {
-    await this.repository.lockChapter(chapterId, tx);
-  }
-
-  async findActiveByWorkAndTitlesInTx(
-    workId: number,
-    titles: ReadonlyArray<string>,
-    tx: DbTransactionClient,
-  ): Promise<Array<Chapter>> {
-    return this.repository.findActiveByWorkAndTitles(workId, titles, tx);
-  }
-
-  async findActiveByWorkAndIdsInTx(
-    workId: number,
-    ids: ReadonlyArray<number>,
-    contentType: DbContentType,
-    tx: DbTransactionClient,
-  ): Promise<Array<Chapter>> {
-    return this.repository.findActiveByWorkAndIds(workId, ids, contentType, tx);
-  }
-
-  async findActiveForWorkAndContentTypeInTx(
-    id: number,
-    workId: number,
-    contentType: DbContentType,
-    tx: DbTransactionClient,
-  ): Promise<Chapter | null> {
-    return this.repository.findActiveForWorkAndContentType(id, workId, contentType, tx);
-  }
-
-  async countActiveByWorkAndTitleInTx(
-    workId: number,
-    title: string,
-    tx: DbTransactionClient,
-  ): Promise<number> {
-    return this.repository.countActiveByWorkAndTitle(workId, title, undefined, tx);
-  }
-
-  async aggregateMaxNoAndPriorityInTx(
-    workId: number,
-    tx: DbTransactionClient,
-  ): Promise<{ readonly maxNo: number; readonly maxPriority: number }> {
-    return this.repository.aggregateMaxNoAndPriority(workId, tx);
-  }
-
   async createUploadedInTx(
     input: CreateUploadedChapterInput,
     tx: DbTransactionClient,
   ): Promise<Chapter> {
-    return this.repository.createUploaded(input, tx);
+    return tx.chapter.create({
+      data: {
+        ...input,
+        content_id: null,
+        status: Status.Disable,
+      },
+    });
   }
 
   async replaceUploadedContentInTx(
@@ -219,7 +301,13 @@ export class ChaptersService {
     input: ReplaceUploadedChapterInput,
     tx: DbTransactionClient,
   ): Promise<Chapter> {
-    return this.repository.replaceUploadedContent(id, input, tx);
+    return tx.chapter.update({
+      where: { id },
+      data: {
+        ...input,
+        content_id: null,
+      },
+    });
   }
 
   private async resolveDirKey(

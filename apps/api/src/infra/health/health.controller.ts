@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, Res } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Inject, Res } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { NodeResponse } from '@nestjs/platform-node';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -30,9 +30,9 @@ export class HealthController {
     const { httpAdapter } = this.httpAdapterHost;
     try {
       await this.db.$queryRaw`SELECT 1`;
-      httpAdapter.reply(res, { status: 'ok', database: 'up' }, 200);
+      httpAdapter.reply(res, { status: 'ok', database: 'up' }, HttpStatus.OK);
     } catch {
-      httpAdapter.reply(res, { status: 'error', database: 'down' }, 503);
+      httpAdapter.reply(res, { status: 'error', database: 'down' }, HttpStatus.SERVICE_UNAVAILABLE);
     }
   }
 }

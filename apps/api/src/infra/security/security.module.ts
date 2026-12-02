@@ -10,7 +10,6 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import { AppError } from '../errors/app-error.ts';
-import { ErrorsModule } from '../errors/errors.module.ts';
 import {
   BOUNDED_JSON_ROUTES,
   BoundedJsonMiddleware,
@@ -29,7 +28,6 @@ class AppThrottlerGuard extends ThrottlerGuard {
 @Global()
 @Module({
   imports: [
-    ErrorsModule,
     ThrottlerModule.forRoot({
       throttlers: [
         {

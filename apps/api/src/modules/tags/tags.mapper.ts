@@ -3,9 +3,35 @@ import { Injectable } from '@nestjs/common';
 import type { AdminTagAllItem, AdminTagListItem } from '@moelian/contracts/admin';
 import { ResourceType } from '@moelian/contracts/common';
 import type { PublicTagItem } from '@moelian/contracts/public';
+import { Status } from '@moelian/db';
+import type { Prisma } from '@moelian/db';
 
 import { ResourceUrlService } from '../resources/resource-url.service.ts';
-import type { TagWithCover, TagWithCoverAndWorkCount } from './tags.repository.ts';
+
+export const TAG_WITH_COVER_INCLUDE = {
+  Cover: true,
+} satisfies Prisma.TagInclude;
+
+export const TAG_WITH_ENABLED_WORK_COUNT_INCLUDE = {
+  Cover: true,
+  workTags: {
+    where: {
+      work: {
+        deleted_at: null,
+        status: Status.Enable,
+      },
+    },
+    select: { id: true },
+  },
+} satisfies Prisma.TagInclude;
+
+type TagWithCover = Prisma.TagGetPayload<{
+  include: typeof TAG_WITH_COVER_INCLUDE;
+}>;
+
+type TagWithCoverAndWorkCount = Prisma.TagGetPayload<{
+  include: typeof TAG_WITH_ENABLED_WORK_COUNT_INCLUDE;
+}>;
 
 @Injectable()
 export class TagsMapper {

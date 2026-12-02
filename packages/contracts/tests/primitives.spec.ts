@@ -58,8 +58,11 @@ import {
   DOMAIN_ERROR_STATUS_MAP,
   DOMAIN_ERRORS,
   ERROR_STATUS_MAP,
+  INTERNAL_SERVER_ERROR_CODE,
+  INTERNAL_SERVER_ERROR_MESSAGE,
   PUBLIC_ERRORS,
   resolveErrorStatus,
+  resolveStandardErrorMessage,
   STANDARD_STATUS_TO_ERROR_CODE,
 } from '../src/errors';
 
@@ -288,7 +291,15 @@ describe('errors and contract bases', () => {
     expect(DOMAIN_ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
     expect(ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
     expect(DOMAIN_ERRORS.TAG_IN_USE).toEqual({ message: '该标签下仍关联作品，无法删除' });
+    expect(PUBLIC_ERRORS).not.toHaveProperty('INTERNAL_SERVER_ERROR');
+    expect(APP_ERRORS).not.toHaveProperty('INTERNAL_SERVER_ERROR');
+    expect(INTERNAL_SERVER_ERROR_CODE).toBe('INTERNAL_SERVER_ERROR');
+    expect(INTERNAL_SERVER_ERROR_MESSAGE).toBe('系统内部异常');
     expect(STANDARD_STATUS_TO_ERROR_CODE.get(404)).toBe('NOT_FOUND');
+    expect(resolveStandardErrorMessage('NOT_FOUND')).toBe('资源不存在');
+    expect(resolveStandardErrorMessage('METHOD_NOT_SUPPORTED')).toBe('不支持的请求方法');
+    expect(resolveStandardErrorMessage('INTERNAL_SERVER_ERROR')).toBe('系统内部异常');
+    expect(resolveStandardErrorMessage('BAD_GATEWAY')).toBe('系统内部异常');
     expect(resolveErrorStatus('UNKNOWN_ERROR_CODE')).toBe(500);
 
     expect(Object.keys(publicBase['~orpc'].errorMap)).toEqual(Object.keys(PUBLIC_ERRORS));

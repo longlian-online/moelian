@@ -11,7 +11,8 @@ import { DOMAIN_ERRORS } from '../errors.ts';
 
 const UPLOAD_IDENTIFIER_PATTERN = /^[\w-]{1,80}$/;
 const UPLOAD_FILE_NAME_PATTERN = /^[\w-]+\.(webp|png|jpg|jpeg|gif|bmp|avif|json)$/i;
-const FILE_EXT_PATTERN = /\.[^.]+$/;
+export const FILE_EXT_PATTERN = /\.[^.]+$/;
+export const NOVEL_INDEX_MAX_BYTES = 10 * 1024 * 1024;
 const JSON_EXT_PATTERN = /\.json$/i;
 const NOVEL_IMAGE_NAME_PATTERN = /^[\w-]+$/;
 const MANGA_ALLOWED_EXTS = ['webp', 'png', 'jpg', 'jpeg', 'bmp', 'avif'] as const;
@@ -88,7 +89,7 @@ export const AdminUploadBatchCreateBodySchema = z
 
       const stems = new Set<string>();
       chapter.files.forEach((file, fileIndex) => {
-        if (file.name === 'index.json' && file.size > 10 * 1024 * 1024) {
+        if (file.name === 'index.json' && file.size > NOVEL_INDEX_MAX_BYTES) {
           error('小说索引不能超过10MB');
         }
         totalBytes += file.size;

@@ -3,15 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { SignJWT } from 'jose';
 
-import type { Role } from '@moelian/contracts/common';
-
 import { AppConfigService } from '../../infra/config/app-config.module.ts';
-
-export interface AccessTokenSubject {
-  readonly id: number;
-  readonly username: string;
-  readonly role: Role;
-}
+import type { AuthUser } from '../../infra/security/auth.decorators.ts';
 
 export interface GeneratedRefreshToken {
   readonly rawToken: string;
@@ -26,7 +19,7 @@ export class TokenService {
     this.secretKey = new TextEncoder().encode(config.auth.jwtSecret);
   }
 
-  async signAccessToken(subject: AccessTokenSubject): Promise<string> {
+  async signAccessToken(subject: AuthUser): Promise<string> {
     const nowSeconds = Math.floor(Date.now() / 1000);
     return new SignJWT({
       username: subject.username,

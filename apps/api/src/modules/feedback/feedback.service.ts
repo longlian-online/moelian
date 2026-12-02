@@ -1,35 +1,50 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import type { AdminFeedbackListOutput, AdminFeedbackListQuery } from '@moelian/contracts/admin';
 import type { PublicFeedbackSubmitBody } from '@moelian/contracts/public';
+import type { DbClient } from '@moelian/db';
 import { isPrismaKnownRequestError } from '@moelian/db';
 
-import { AppError } from '../../infra/errors/app-error.ts';
-import { FeedbackMapper } from './feedback.mapper.ts';
-import { FeedbackRepository } from './feedback.repository.ts';
+import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
+import { FEEDBACK_LIST_SELECT, FeedbackMapper } from './feedback.mapper.ts';
 
 const PRISMA_ERROR_CODE_PATTERN = /^P\d{4}$/;
 
 @Injectable()
 export class FeedbackService {
   constructor(
-    private readonly repository: FeedbackRepository,
+    @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly mapper: FeedbackMapper,
   ) {}
 
   async submit(input: PublicFeedbackSubmitBody): Promise<void> {
     try {
-      await this.repository.create(input);
+      await this.db.feedback.create({
+        data: {
+          content: input.content,
+          contact: input.contact,
+        },
+        select: { id: true },
+      });
     } catch (error: unknown) {
-      // 原始异常可能包含写入参数（反馈正文与联系方式），仅保留 Prisma 安全错误码用于排查。
       const code = isPrismaKnownRequestError(error) ? error.code : undefined;
       const detail = code && PRISMA_ERROR_CODE_PATTERN.test(code) ? ` (${code})` : '';
-      throw new AppError('INTERNAL_SERVER_ERROR', `意见反馈保存失败${detail}`);
+      // oxlint-disable-next-line eslint/preserve-caught-error -- 故意丢弃原始 Prisma cause，防止反馈正文与联系方式泄漏进服务端日志
+      throw new Error(`意见反馈保存失败${detail}`);
     }
   }
 
   async list(query: AdminFeedbackListQuery): Promise<AdminFeedbackListOutput> {
-    const { items, total } = await this.repository.list(query.page, query.limit);
+    const skip = (query.page - 1) * query.limit;
+    const [total, items] = await this.db.$transaction([
+      this.db.feedback.count(),
+      this.db.feedback.findMany({
+        skip,
+        take: query.limit,
+        orderBy: { id: 'desc' },
+        select: FEEDBACK_LIST_SELECT,
+      }),
+    ]);
     return this.mapper.toAdminListOutput(items, total);
   }
 }

@@ -1,13 +1,20 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { uuidv7 } from 'uuidv7';
 
 import type { AdminResourceCreateBody, AdminResourceCreateOutput } from '@moelian/contracts/admin';
-import type { ContentType, DbTransactionClient, Resource, ResourceType, Status } from '@moelian/db';
+import type {
+  ContentType,
+  DbClient,
+  DbTransactionClient,
+  Resource,
+  ResourceType,
+} from '@moelian/db';
+import { Status } from '@moelian/db';
 
-import { CosService } from '../../infra/cos/cos.service.ts';
+import { CosService, EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE } from '../../infra/cos/cos.service.ts';
+import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
 import { AppLoggerService } from '../../infra/observability/logger.service.ts';
-import { ResourcesRepository } from './resources.repository.ts';
 
 const EXPIRED_RESOURCE_THRESHOLD_MS = 30 * 60 * 1000;
 
@@ -17,7 +24,7 @@ const buildResourceKey = (name: string, type: ResourceType, ext: string): string
 @Injectable()
 export class ResourcesService {
   constructor(
-    private readonly repository: ResourcesRepository,
+    @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly cos: CosService,
     private readonly logger: AppLoggerService,
   ) {}
@@ -27,15 +34,17 @@ export class ResourcesService {
     const key = buildResourceKey(name, input.type, input.ext);
     const url = this.cos.getPresignedUploadUrl(key);
     if (!url) {
-      throw new AppError('INTERNAL_SERVER_ERROR', '获取预签名上传链接失败');
+      throw new Error('获取预签名上传链接失败');
     }
 
-    const resource = await this.repository.create({
-      type: input.type,
-      key,
-      name,
-      ext: input.ext,
-      size: input.size,
+    const resource = await this.db.resource.create({
+      data: {
+        type: input.type,
+        key,
+        name,
+        ext: input.ext,
+        size: input.size,
+      },
     });
 
     return {
@@ -45,11 +54,19 @@ export class ResourcesService {
   }
 
   async findById(id: number, status?: Status): Promise<Resource | null> {
-    return this.repository.findById(id, status);
+    return this.db.resource.findFirst({
+      where: {
+        id,
+        ...(status !== undefined ? { status } : {}),
+      },
+    });
   }
 
   async enableInTx(id: number, tx: DbTransactionClient): Promise<void> {
-    await this.repository.enableById(id, tx);
+    await tx.resource.update({
+      where: { id },
+      data: { status: Status.Enable },
+    });
   }
 
   async disableInTx(
@@ -58,7 +75,14 @@ export class ResourcesService {
     touchUpdatedAt?: Date,
   ): Promise<void> {
     const validIds = ids.filter((value): value is number => typeof value === 'number');
-    await this.repository.disableByIds(validIds, tx, touchUpdatedAt);
+    if (validIds.length === 0) return;
+    await tx.resource.updateMany({
+      where: { id: { in: validIds } },
+      data: {
+        status: Status.Disable,
+        ...(touchUpdatedAt !== undefined ? { updated_at: touchUpdatedAt } : {}),
+      },
+    });
   }
 
   async swapResourceInTx(
@@ -67,10 +91,10 @@ export class ResourcesService {
     tx: DbTransactionClient,
   ): Promise<void> {
     if (typeof nextId === 'number' && nextId !== previousId) {
-      await this.repository.enableById(nextId, tx);
+      await this.enableInTx(nextId, tx);
     }
     if (typeof previousId === 'number' && nextId !== undefined && previousId !== nextId) {
-      await this.repository.disableByIds([previousId], tx);
+      await this.disableInTx([previousId], tx);
     }
   }
 
@@ -79,12 +103,25 @@ export class ResourcesService {
     prefix: string,
     size: number,
   ): Promise<number> {
-    return this.repository.createProductCandidate(contentType, prefix, size);
+    const resource = await this.db.resource.create({
+      data: {
+        type: EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE[contentType],
+        key: prefix,
+        name: prefix,
+        ext: '',
+        size,
+        status: Status.Disable,
+      },
+    });
+    return resource.id;
   }
 
   async touchProductCandidate(id: number): Promise<void> {
-    const touched = await this.repository.touchProductCandidate(id, new Date());
-    if (!touched) {
+    const result = await this.db.resource.updateMany({
+      where: { id, status: Status.Disable, cleanup_claimed_at: null },
+      data: { updated_at: new Date() },
+    });
+    if (result.count !== 1) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
     }
   }
@@ -95,7 +132,9 @@ export class ResourcesService {
     expectedSize: number,
     tx: DbTransactionClient,
   ): Promise<void> {
-    const candidate = await this.repository.findPendingProductCandidate(candidateId, tx);
+    const candidate = await tx.resource.findFirst({
+      where: { id: candidateId, status: Status.Disable, cleanup_claimed_at: null },
+    });
     if (
       !candidate ||
       !candidate.key.startsWith(expectedPrefix) ||
@@ -104,27 +143,51 @@ export class ResourcesService {
       throw new AppError('UPLOAD_STATE_CONFLICT', '上传产物不属于当前批次');
     }
 
-    const activated = await this.repository.activateProductCandidate(candidateId, tx);
-    if (!activated) {
+    const activated = await tx.resource.updateMany({
+      where: { id: candidateId, status: Status.Disable, cleanup_claimed_at: null },
+      data: { status: Status.Enable },
+    });
+    if (activated.count !== 1) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
     }
   }
 
+  /** 抢占与候选产物续租/启用互斥；更新租期防止并行清理重复处理。 */
+  async claimExpired(id: number, cutoff: Date, now: Date): Promise<boolean> {
+    const result = await this.db.resource.updateMany({
+      where: {
+        id,
+        status: Status.Disable,
+        updated_at: { lt: cutoff },
+      },
+      data: {
+        cleanup_claimed_at: now,
+        updated_at: now,
+      },
+    });
+    return result.count === 1;
+  }
+
   async cleanExpiredResources(): Promise<number> {
     const cutoff = new Date(Date.now() - EXPIRED_RESOURCE_THRESHOLD_MS);
-    const resources = await this.repository.listExpired(cutoff);
+    const resources = await this.db.resource.findMany({
+      where: {
+        status: Status.Disable,
+        updated_at: { lt: cutoff },
+      },
+    });
     let cleaned = 0;
 
     for (const item of resources) {
       try {
         const now = new Date();
         // oxlint-disable-next-line eslint/no-await-in-loop -- 按序抢占与清理外部 COS 对象，避免并发冲击连接池与对象存储
-        const claimed = await this.repository.claimExpired(item.id, cutoff, now);
+        const claimed = await this.claimExpired(item.id, cutoff, now);
         if (!claimed) continue;
         // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保 COS 清理成功后再删 DB
         await this.cos.deleteObjectByKey(item.key);
         // oxlint-disable-next-line eslint/no-await-in-loop -- 与 COS 删除严格串行
-        await this.repository.deleteById(item.id);
+        await this.db.resource.delete({ where: { id: item.id } });
         cleaned += 1;
         this.logger.info('过期资源清理成功', { resource_id: item.id, resource_key: item.key });
       } catch (error: unknown) {

@@ -1,98 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type {
-  AdminWorkSortKey,
-  PublicWorkSort,
-  SortOrder,
-  TagMatchMode,
-} from '@moelian/contracts/common';
-import type {
-  ContentType,
-  DbClient,
-  DbTransactionClient,
-  LengthType,
-  Prisma,
-  Resource,
-  SerialStatus,
-  Status,
-  Work,
-} from '@moelian/db';
-import { Status as DbStatus, Prisma as PrismaNamespace } from '@moelian/db';
+import type { AdminWorkListQuery } from '@moelian/contracts/admin';
+import type { AdminWorkSortKey, SortOrder } from '@moelian/contracts/common';
+import type { PublicWorkListQuery } from '@moelian/contracts/public';
+import type { DbClient } from '@moelian/db';
+import { Prisma, Status } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-
-export type WorkWithCoverAndTags = Work & {
-  Cover: Resource | null;
-  workTags: Array<{
-    tag: {
-      id: number;
-      content: string;
-    };
-  }>;
-};
-
-const WORK_INCLUDE = {
-  Cover: true,
-  workTags: {
-    where: { tag: { deleted_at: null } },
-    select: {
-      tag: {
-        select: { id: true, content: true },
-      },
-    },
-  },
-} satisfies Prisma.WorkInclude;
-
-export interface ListPublicWorksParams {
-  readonly contentType: ContentType;
-  readonly page: number;
-  readonly limit: number;
-  readonly key?: string;
-  readonly tags?: ReadonlyArray<string>;
-  readonly tagMatchMode?: TagMatchMode;
-  readonly sortType: PublicWorkSort;
-}
-
-export interface ListAdminWorksParams {
-  readonly id?: number;
-  readonly contentType?: ContentType;
-  readonly lengthType?: LengthType;
-  readonly status?: Status;
-  readonly typeId?: number;
-  readonly serialStatus?: SerialStatus;
-  readonly author?: string;
-  readonly title?: string;
-  readonly tags?: ReadonlyArray<string>;
-  readonly boundToTagId?: number;
-  readonly boundToTag?: boolean;
-  readonly sortBy?: AdminWorkSortKey;
-  readonly sortOrder?: SortOrder;
-  readonly page: number;
-  readonly limit: number;
-}
-
-export interface CreateWorkRecordInput {
-  readonly bizNo: string;
-  readonly title: string;
-  readonly typeId?: number;
-  readonly contentType: ContentType;
-  readonly author: string;
-  readonly group?: string | null;
-  readonly description: string;
-  readonly lengthType: LengthType;
-  readonly creatorId: number;
-}
-
-export interface UpdateWorkRecordInput {
-  readonly title: string;
-  readonly typeId?: number;
-  readonly contentType: ContentType;
-  readonly author: string;
-  readonly group?: string | null;
-  readonly description: string;
-  readonly lengthType: LengthType;
-  readonly serialStatus: SerialStatus;
-}
+import { WORK_INCLUDE } from './works.mapper.ts';
+import type { WorkWithCoverAndTags } from './works.mapper.ts';
 
 const buildAdminOrderBy = (
   sortBy?: AdminWorkSortKey,
@@ -109,123 +25,14 @@ const buildAdminOrderBy = (
 export class WorksRepository {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
 
-  async findActiveById(id: number): Promise<Work | null> {
-    return this.db.work.findFirst({
-      where: { id, deleted_at: null },
-    });
-  }
-
-  async findActiveWithCoverAndTags(id: number): Promise<WorkWithCoverAndTags | null> {
-    return this.db.work.findFirst({
-      where: { id, deleted_at: null },
-      include: WORK_INCLUDE,
-    });
-  }
-
-  async findPublishedWithCoverAndTags(id: number): Promise<WorkWithCoverAndTags | null> {
-    return this.db.work.findFirst({
-      where: { id, status: DbStatus.Enable, deleted_at: null },
-      include: WORK_INCLUDE,
-    });
-  }
-
-  async countByTitle(title: string, excludeId?: number): Promise<number> {
-    return this.db.work.count({
-      where: {
-        title,
-        deleted_at: null,
-        ...(excludeId !== undefined ? { id: { not: excludeId } } : {}),
-      },
-    });
-  }
-
-  async create(data: CreateWorkRecordInput): Promise<Work> {
-    return this.db.work.create({
-      data: {
-        biz_no: data.bizNo,
-        title: data.title,
-        type_id: data.typeId ?? null,
-        content_type: data.contentType,
-        author: data.author,
-        group: data.group ?? null,
-        description: data.description,
-        length_type: data.lengthType,
-        creator_id: data.creatorId,
-        status: DbStatus.Disable,
-      },
-    });
-  }
-
-  async updateById(id: number, data: UpdateWorkRecordInput): Promise<void> {
-    await this.db.work.update({
-      where: { id },
-      data: {
-        title: data.title,
-        ...(data.typeId !== undefined ? { type_id: data.typeId } : {}),
-        content_type: data.contentType,
-        author: data.author,
-        ...(data.group !== undefined ? { group: data.group } : {}),
-        description: data.description,
-        length_type: data.lengthType,
-        serial_status: data.serialStatus,
-      },
-    });
-  }
-
-  async runTransaction<T>(fn: (tx: DbTransactionClient) => Promise<T>): Promise<T> {
-    return this.db.$transaction(fn);
-  }
-
-  async updateCoverId(workId: number, coverId: number, tx?: DbTransactionClient): Promise<void> {
-    const client = tx ?? this.db;
-    await client.work.update({
-      where: { id: workId },
-      data: { cover_id: coverId },
-    });
-  }
-
-  async updateStatus(id: number, status: Status): Promise<void> {
-    await this.db.work.update({
-      where: { id },
-      data: { status },
-    });
-  }
-
-  async replaceWorkTags(workId: number, tagIds: ReadonlyArray<number>): Promise<void> {
-    await this.db.$transaction(async (tx) => {
-      await tx.workTags.deleteMany({
-        where: { work_id: workId },
-      });
-      if (tagIds.length > 0) {
-        const now = new Date();
-        await tx.workTags.createMany({
-          data: tagIds.map((tagId) => ({
-            work_id: workId,
-            tag_id: tagId,
-            created_at: now,
-          })),
-          skipDuplicates: true,
-        });
-      }
-    });
-  }
-
-  async softDelete(workId: number, now: Date, tx?: DbTransactionClient): Promise<void> {
-    const client = tx ?? this.db;
-    await client.work.update({
-      where: { id: workId },
-      data: { deleted_at: now },
-    });
-  }
-
   async listForPublic(
-    params: ListPublicWorksParams,
+    params: PublicWorkListQuery,
   ): Promise<{ readonly items: Array<WorkWithCoverAndTags>; readonly total: number }> {
     const tagMatchMode = params.tagMatchMode ?? 'ALL';
     const where: Prisma.WorkWhereInput = {
       content_type: params.contentType,
       deleted_at: null,
-      status: DbStatus.Enable,
+      status: Status.Enable,
     };
 
     if (params.key) {
@@ -256,19 +63,17 @@ export class WorksRepository {
 
     if (params.sortType === 'UPDATE') {
       const filters: Array<Prisma.Sql> = [
-        PrismaNamespace.sql`w."content_type" = ${params.contentType}::"ContentType"`,
-        PrismaNamespace.sql`w."status" = 'Enable'`,
-        PrismaNamespace.sql`w."deleted_at" IS NULL`,
+        Prisma.sql`w."content_type" = ${params.contentType}::"ContentType"`,
+        Prisma.sql`w."status" = 'Enable'`,
+        Prisma.sql`w."deleted_at" IS NULL`,
       ];
       if (params.key) {
         const pattern = `%${params.key}%`;
-        filters.push(
-          PrismaNamespace.sql`(w."title" LIKE ${pattern} OR w."author" LIKE ${pattern})`,
-        );
+        filters.push(Prisma.sql`(w."title" LIKE ${pattern} OR w."author" LIKE ${pattern})`);
       }
       if (tags && tags.length > 0) {
         const tagSqlFilters = tags.map(
-          (tag) => PrismaNamespace.sql`EXISTS (
+          (tag) => Prisma.sql`EXISTS (
             SELECT 1
             FROM "WorkTags" wt
             JOIN "Tag" t ON t."id" = wt."tag_id"
@@ -278,16 +83,16 @@ export class WorksRepository {
           )`,
         );
         if (tagMatchMode === 'ANY') {
-          filters.push(PrismaNamespace.sql`(${PrismaNamespace.join(tagSqlFilters, ' OR ')})`);
+          filters.push(Prisma.sql`(${Prisma.join(tagSqlFilters, ' OR ')})`);
         } else {
           filters.push(...tagSqlFilters);
         }
       }
 
       const [orderedWorks, total] = await Promise.all([
-        this.db.$queryRaw<Array<{ id: number }>>(PrismaNamespace.sql`
+        this.db.$queryRaw<Array<{ id: number }>>(Prisma.sql`
           WITH candidates AS (
-            SELECT w."id" FROM "Work" w WHERE ${PrismaNamespace.join(filters, ' AND ')}
+            SELECT w."id" FROM "Work" w WHERE ${Prisma.join(filters, ' AND ')}
           )
           SELECT w."id" FROM candidates w
           LEFT JOIN (
@@ -348,7 +153,7 @@ export class WorksRepository {
         work_id: { not: workId },
         work: {
           deleted_at: null,
-          status: DbStatus.Enable,
+          status: Status.Enable,
         },
       },
       _count: { tag_id: true },
@@ -368,7 +173,7 @@ export class WorksRepository {
   }
 
   async listForAdmin(
-    params: ListAdminWorksParams,
+    params: AdminWorkListQuery,
   ): Promise<{ readonly items: Array<WorkWithCoverAndTags>; readonly total: number }> {
     const where: Prisma.WorkWhereInput = {
       deleted_at: null,
