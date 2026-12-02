@@ -1,101 +1,86 @@
-import { describe, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
 
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ResourceType } from '@moelian/contracts/common';
 import { Role, Status } from '@moelian/db';
 
 import type { CosService } from '../../../src/infra/cos/cos.service.ts';
+import { RefreshSessionRevoker } from '../../../src/infra/db/refresh-session-revoker.ts';
 import { AppError } from '../../../src/infra/errors/app-error.ts';
 import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
 import { UsersMapper } from '../../../src/modules/users/users.mapper.ts';
-import type {
-  UsersRepository,
-  UserWithAvatar,
-} from '../../../src/modules/users/users.repository.ts';
 import { UsersService } from '../../../src/modules/users/users.service.ts';
-
-const createUserFixture = (overrides?: Partial<UserWithAvatar>): UserWithAvatar => ({
-  id: 2,
-  created_at: new Date('2026-11-01T00:00:00.000Z'),
-  updated_at: null,
-  deleted_at: null,
-  username: 'editor_one',
-  nickname: '编辑一号',
-  password: '$2b$10$hashed-password-placeholder',
-  avatar_id: null,
-  status: Status.Enable,
-  role: Role.Normal,
-  Avatar: null,
-  ...overrides,
-});
-
-const createServiceHarness = () => {
-  const repository = {
-    findActiveByIdWithAvatar: vi.fn<(id: number) => Promise<UserWithAvatar | null>>(),
-    findActiveByUsernameWithAvatar: vi.fn<(username: string) => Promise<UserWithAvatar | null>>(),
-    findByUsernameIncludingDeleted: vi.fn<(username: string) => Promise<UserWithAvatar | null>>(),
-    listForAdmin:
-      vi.fn<() => Promise<{ readonly items: Array<UserWithAvatar>; readonly total: number }>>(),
-    create: vi.fn<() => Promise<UserWithAvatar>>(),
-    updateStatusAndSyncSessions: vi.fn<() => Promise<void>>(),
-    resetPasswordAndRevokeSessions: vi.fn<() => Promise<void>>(),
-    softDeleteAndRevokeSessions: vi.fn<() => Promise<void>>(),
-    updatePassword: vi.fn<() => Promise<void>>(),
-  };
-
-  const cos = {
-    getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-  };
-
-  const resourceUrlService = new ResourceUrlService(cos as unknown as CosService);
-  const mapper = new UsersMapper(resourceUrlService);
-  const service = new UsersService(repository as unknown as UsersRepository, mapper);
-  return { service, repository, cos };
-};
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
+import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('UsersService', () => {
-  it('后台列表直接通过 include 头像映射 avatarUrl，无额外资源查询', async () => {
-    const { service, repository } = createServiceHarness();
-    const withAvatar = createUserFixture({
-      id: 3,
-      Avatar: {
-        id: 10,
-        type: 'Avatar',
+  let testDb: PgliteTestDb;
+  let service: UsersService;
+
+  beforeAll(async () => {
+    testDb = await createPgliteTestDb();
+    const cos = {
+      getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
+    };
+    const mapper = new UsersMapper(new ResourceUrlService(cos as unknown as CosService));
+    service = new UsersService(testDb.db, new RefreshSessionRevoker(), mapper);
+  }, 30_000);
+
+  beforeEach(async () => {
+    await testDb.reset();
+  });
+
+  afterAll(async () => {
+    await testDb.close();
+  });
+
+  it('后台列表直接通过 include 头像映射 avatarUrl，缺头像时回退默认地址', async () => {
+    const avatar = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.Avatar,
         key: 'Avatar/u3.png',
         name: 'u3',
         ext: 'png',
         size: 1024,
-        created_at: new Date(),
-        updated_at: new Date(),
         status: Status.Enable,
-        cleanup_claimed_at: null,
+        updated_at: new Date(),
       },
     });
-    const withoutAvatar = createUserFixture({ id: 2, Avatar: null });
-    repository.listForAdmin.mockResolvedValue({ items: [withAvatar, withoutAvatar], total: 2 });
+    const withoutAvatar = await testDb.db.user.create({
+      data: {
+        username: 'editor_plain',
+        nickname: '编辑一',
+        password: 'hashed-password',
+        role: Role.Normal,
+        status: Status.Enable,
+      },
+    });
+    const withAvatar = await testDb.db.user.create({
+      data: {
+        username: 'editor_avatar',
+        nickname: '编辑二',
+        password: 'hashed-password',
+        avatar_id: avatar.id,
+        role: Role.Normal,
+        status: Status.Enable,
+      },
+    });
 
     const result = await service.listForAdmin({ page: 1, limit: 20 });
 
     expect(result.total).toBe(2);
-    expect(result.items).toHaveLength(2);
+    expect(result.items.map((item) => item.id)).toEqual([withAvatar.id, withoutAvatar.id]);
     expect(result.items[0]?.avatarUrl).toBe('https://cdn.example.com/Avatar/u3.png');
     expect(result.items[1]?.avatarUrl).toBe('https://cdn.example.com/Default/Avatar');
-    expect(result.items[0]?.createdAt).toBe('2026-11-01T00:00:00.000Z');
   });
 
   it('创建管理员返回一次性随机密码，用户名冲突抛出 USERNAME_CONFLICT', async () => {
-    const { service, repository } = createServiceHarness();
-    repository.findByUsernameIncludingDeleted.mockResolvedValueOnce(null);
-    repository.create.mockResolvedValueOnce(
-      createUserFixture({ id: 9, username: 'new_editor', nickname: 'new_editor' }),
-    );
-
     const created = await service.createForAdmin({ username: 'new_editor', role: Role.Normal });
-    expect(created.id).toBe(9);
+    expect(created.id).toBeGreaterThan(0);
     expect(created.username).toBe('new_editor');
     expect(created.password).toHaveLength(6);
 
-    repository.findByUsernameIncludingDeleted.mockResolvedValueOnce(
-      createUserFixture({ username: 'new_editor' }),
-    );
     await expect(
       service.createForAdmin({ username: 'new_editor', role: Role.Normal }),
     ).rejects.toMatchObject({
@@ -104,45 +89,69 @@ describe('UsersService', () => {
     });
   });
 
-  it('禁止禁用、重置密码或删除内置 admin 账号，普通账号操作同步吊销会话', async () => {
-    const { service, repository } = createServiceHarness();
-    const adminUser = createUserFixture({ id: 1, username: 'admin', role: Role.SuperAdmin });
-    repository.findActiveByIdWithAvatar.mockResolvedValue(adminUser);
+  it('禁止禁用、重置密码或删除内置 admin 账号，普通账号操作同步吊销其活跃会话', async () => {
+    const adminUser = await testDb.db.user.create({
+      data: {
+        username: 'admin',
+        nickname: '超级管理员',
+        password: 'hashed-password',
+        role: Role.SuperAdmin,
+        status: Status.Enable,
+      },
+    });
 
-    await expect(service.updateStatus(1, Status.Disable)).rejects.toBeInstanceOf(AppError);
-    await expect(service.updateStatus(1, Status.Disable)).rejects.toMatchObject({
+    await expect(service.updateStatus(adminUser.id, Status.Disable)).rejects.toBeInstanceOf(
+      AppError,
+    );
+    await expect(service.updateStatus(adminUser.id, Status.Disable)).rejects.toMatchObject({
       code: 'FORBIDDEN',
       status: 403,
     });
-    await expect(service.resetPassword(1)).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(service.deleteUser(1)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(service.resetPassword(adminUser.id)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(service.deleteUser(adminUser.id)).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
-    const normalUser = createUserFixture({ id: 2, username: 'editor_one' });
-    repository.findActiveByIdWithAvatar.mockResolvedValue(normalUser);
-    repository.updateStatusAndSyncSessions.mockResolvedValue();
-    repository.resetPasswordAndRevokeSessions.mockResolvedValue();
-    repository.softDeleteAndRevokeSessions.mockResolvedValue();
+    const normalUser = await testDb.db.user.create({
+      data: {
+        username: 'editor_one',
+        nickname: '编辑一号',
+        password: 'hashed-password',
+        role: Role.Normal,
+        status: Status.Enable,
+      },
+    });
 
-    await service.updateStatus(2, Status.Disable);
-    expect(repository.updateStatusAndSyncSessions).toHaveBeenCalledWith(
-      2,
-      Status.Disable,
-      expect.any(Date),
-    );
+    const seedSession = async () =>
+      testDb.db.refreshSession.create({
+        data: {
+          id: randomUUID(),
+          user_id: normalUser.id,
+          family_id: randomUUID(),
+          token_hash: randomUUID(),
+          expires_at: new Date(Date.now() + 60_000),
+        },
+      });
 
-    const newPwd = await service.resetPassword(2);
+    const session1 = await seedSession();
+    await service.updateStatus(normalUser.id, Status.Disable);
+    const updated1 = await testDb.db.refreshSession.findUnique({ where: { id: session1.id } });
+    expect(updated1?.revoked_at).not.toBeNull();
+
+    const session2 = await seedSession();
+    const newPwd = await service.resetPassword(normalUser.id);
     expect(newPwd).toHaveLength(6);
-    expect(repository.resetPasswordAndRevokeSessions).toHaveBeenCalledTimes(1);
+    const updated2 = await testDb.db.refreshSession.findUnique({ where: { id: session2.id } });
+    expect(updated2?.revoked_at).not.toBeNull();
 
-    await service.deleteUser(2);
-    expect(repository.softDeleteAndRevokeSessions).toHaveBeenCalledWith(2, expect.any(Date));
+    const session3 = await seedSession();
+    await service.deleteUser(normalUser.id);
+    const deletedUser = await testDb.db.user.findUnique({ where: { id: normalUser.id } });
+    const updated3 = await testDb.db.refreshSession.findUnique({ where: { id: session3.id } });
+    expect(deletedUser?.deleted_at).not.toBeNull();
+    expect(updated3?.revoked_at).not.toBeNull();
   });
 
   it('目标用户不存在时抛出 NOT_FOUND', async () => {
-    const { service, repository } = createServiceHarness();
-    repository.findActiveByIdWithAvatar.mockResolvedValue(null);
-
-    await expect(service.updateStatus(999, Status.Disable)).rejects.toMatchObject({
+    await expect(service.updateStatus(999_999, Status.Disable)).rejects.toMatchObject({
       code: 'NOT_FOUND',
       status: 404,
     });

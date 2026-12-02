@@ -1,89 +1,28 @@
-import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-
-import type { ContentType, DbClient, Prisma } from '@moelian/db';
-import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
 
 import type { CosService } from '../../src/infra/cos/cos.service.ts';
 import { AnalyticsQueryService } from '../../src/modules/analytics/analytics-query.service.ts';
 import { AnalyticsMapper } from '../../src/modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '../../src/modules/analytics/analytics.repository.ts';
 import { ResourceUrlService } from '../../src/modules/resources/resource-url.service.ts';
-
-const toPgQuery = (sql: Prisma.Sql): { readonly text: string; readonly values: Array<unknown> } => {
-  let text = sql.strings[0] ?? '';
-  for (let i = 0; i < sql.values.length; i += 1) {
-    text += `$${i + 1}${sql.strings[i + 1] ?? ''}`;
-  }
-  return { text, values: [...sql.values] };
-};
-
-const createPgliteDbAdapter = (pg: PGlite): DbClient =>
-  ({
-    $queryRaw: async <T>(sql: Prisma.Sql): Promise<T> => {
-      const { text, values } = toPgQuery(sql);
-      const result = await pg.query(text, values);
-      return result.rows as T;
-    },
-    work: {
-      count: async (args?: { where?: { content_type?: ContentType } }) => {
-        const contentType = args?.where?.content_type;
-        const result = contentType
-          ? await pg.query<{ count: number }>(
-              'SELECT count(*)::integer AS count FROM "Work" WHERE deleted_at IS NULL AND content_type = $1::"ContentType"',
-              [contentType],
-            )
-          : await pg.query<{ count: number }>(
-              'SELECT count(*)::integer AS count FROM "Work" WHERE deleted_at IS NULL',
-            );
-        return result.rows[0]?.count ?? 0;
-      },
-      findFirst: async (args?: { where?: { id?: number; content_type?: ContentType } }) => {
-        const id = args?.where?.id;
-        const contentType = args?.where?.content_type;
-        const result = contentType
-          ? await pg.query<{ id: number; title: string; content_type: ContentType }>(
-              'SELECT id, title, content_type FROM "Work" WHERE id = $1 AND deleted_at IS NULL AND content_type = $2::"ContentType" LIMIT 1',
-              [id, contentType],
-            )
-          : await pg.query<{ id: number; title: string; content_type: ContentType }>(
-              'SELECT id, title, content_type FROM "Work" WHERE id = $1 AND deleted_at IS NULL LIMIT 1',
-              [id],
-            );
-        return result.rows[0] ?? null;
-      },
-    },
-    chapter: {
-      count: async (args?: { where?: { work_id?: number } }) => {
-        const result = await pg.query<{ count: number }>(
-          'SELECT count(*)::integer AS count FROM "Chapter" WHERE work_id = $1 AND deleted_at IS NULL',
-          [args?.where?.work_id],
-        );
-        return result.rows[0]?.count ?? 0;
-      },
-    },
-  }) as unknown as DbClient;
+import { createPgliteTestDb } from '../helpers/pglite-db.ts';
+import type { PgliteTestDb } from '../helpers/pglite-db.ts';
 
 describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入与原生 SQL 聚合', () => {
-  let pg: PGlite;
+  let testDb: PgliteTestDb;
   let queryService: AnalyticsQueryService;
 
   beforeAll(async () => {
-    pg = new PGlite();
-    const names = await listMigrationNames();
-    for (const name of names) {
-      await pg.exec(await readMigrationSql(name));
-    }
+    testDb = await createPgliteTestDb();
 
-    const db = createPgliteDbAdapter(pg);
     const cos = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
     } as unknown as CosService;
-    const repository = new AnalyticsRepository(db);
+    const repository = new AnalyticsRepository(testDb.db);
     const mapper = new AnalyticsMapper(new ResourceUrlService(cos));
-    queryService = new AnalyticsQueryService(repository, mapper);
+    queryService = new AnalyticsQueryService(testDb.db, repository, mapper);
 
-    await pg.exec(`
+    await testDb.pg.exec(`
       INSERT INTO "Resource" (id, type, key, name, ext, size, status, updated_at)
       VALUES (1, 'Cover', 'Cover/w1.webp', 'w1', 'webp', 1024, 'Enable', NOW());
 
@@ -114,11 +53,11 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入与原生 SQ
   }, 30_000);
 
   afterAll(async () => {
-    await pg.close();
+    await testDb.close();
   });
 
   it('跨月分区表按北京时间正确切分总览、完读率、平均停留时长及作品/章节排行', async () => {
-    const partitions = await pg.query<{ partition_name: string; cnt: number }>(`
+    const partitions = await testDb.pg.query<{ partition_name: string; cnt: number }>(`
       SELECT tableoid::regclass::text AS partition_name, count(*)::integer AS cnt
       FROM "AnalyticsEvent"
       GROUP BY 1
@@ -205,5 +144,13 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入与原生 SQ
       completions: 0,
       completionRate: 0,
     });
+
+    const workVisits = await queryService.workVisitCounts([1, 2]);
+    expect(workVisits.get(1)).toEqual({ viewCount: 1, chapterViewCount: 2 });
+    expect(workVisits.get(2)).toEqual({ viewCount: 0, chapterViewCount: 0 });
+
+    const chapterVisits = await queryService.chapterVisitCounts([10, 11]);
+    expect(chapterVisits.get(10)).toBe(1);
+    expect(chapterVisits.get(11)).toBe(1);
   });
 });

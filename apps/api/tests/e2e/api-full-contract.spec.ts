@@ -1,10 +1,10 @@
 import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Role } from '@moelian/contracts/common';
-import { ReaderClassificationScene, SerialStatus } from '@moelian/db';
+import { ResourceType, Role } from '@moelian/contracts/common';
+import { ContentType, LengthType, SerialStatus, Status } from '@moelian/db';
 
 import { AppModule, configureApiApp } from '../../src/app.module.ts';
 import { AppConfigService } from '../../src/infra/config/app-config.module.ts';
@@ -13,74 +13,25 @@ import { sanitizeLogValue } from '../../src/infra/observability/log-sanitizer.ts
 import { AppLoggerService } from '../../src/infra/observability/logger.service.ts';
 import type { AuthUser } from '../../src/infra/security/auth.decorators.ts';
 import { signTestAccessToken } from '../helpers/auth.ts';
+import { createPgliteTestDb } from '../helpers/pglite-db.ts';
+import type { PgliteTestDb } from '../helpers/pglite-db.ts';
 
 const TEST_JWT_SECRET = 'full-contract-e2e-jwt-secret-at-least-32-characters';
 const TEST_REQUEST_UUID = '550e8400-e29b-41d4-a716-446655440001';
 
 const signToken = (user: AuthUser): Promise<string> => signTestAccessToken(user, TEST_JWT_SECRET);
 
-const createMockDb = () => {
-  const db = {
-    $queryRaw: vi
-      .fn<(...args: Array<unknown>) => Promise<Array<unknown>>>()
-      .mockResolvedValue([{ '?column?': 1 }]),
-    $disconnect: vi.fn<() => Promise<void>>().mockResolvedValue(),
-    $transaction: vi.fn<(arg: unknown) => Promise<unknown>>(),
-    feedback: {
-      create: vi.fn<() => Promise<{ id: number }>>().mockResolvedValue({ id: 1 }),
-      count: vi.fn<() => Promise<number>>().mockResolvedValue(1),
-      findMany: vi.fn<() => Promise<Array<unknown>>>().mockResolvedValue([
-        {
-          id: 1,
-          content: '这是一条用于联调验收的读者反馈',
-          contact: 'reader@example.com',
-          created_at: new Date('2026-11-30T10:00:00.000Z'),
-        },
-      ]),
-    },
-    work: {
-      findFirst: vi.fn<() => Promise<unknown>>().mockResolvedValue({
-        id: 1,
-        title: '全量契约测试作品',
-        serial_status: SerialStatus.Serializing,
-        content_type: 'Manga',
-        workTags: [{ tag: { content: '日常' } }],
-      }),
-    },
-    chapter: {
-      findMany: vi
-        .fn<() => Promise<Array<{ id: number }>>>()
-        .mockResolvedValue([{ id: 10 }, { id: 20 }]),
-      updateMany: vi.fn<() => Promise<{ count: number }>>().mockResolvedValue({ count: 1 }),
-      count: vi.fn<() => Promise<number>>().mockResolvedValue(1),
-    },
-    tag: {
-      findMany: vi
-        .fn<() => Promise<Array<{ id: number; content: string }>>>()
-        .mockResolvedValue([{ id: 5, content: '日常' }]),
-    },
-    readerClassificationSubmission: {
-      findUnique: vi.fn<() => Promise<unknown>>().mockResolvedValue(null),
-      create: vi
-        .fn<() => Promise<{ scene: ReaderClassificationScene }>>()
-        .mockResolvedValue({ scene: ReaderClassificationScene.FirstChapter }),
-      groupBy: vi.fn<() => Promise<Array<unknown>>>().mockResolvedValue([]),
-    },
-  };
-  db.$transaction.mockImplementation(async (arg: unknown) => {
-    if (Array.isArray(arg)) {
-      return Promise.all(arg);
-    }
-    if (typeof arg === 'function') {
-      return (arg as (tx: typeof db) => Promise<unknown>)(db);
-    }
-    return undefined;
-  });
-  return db;
-};
-
-describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () => {
+describe('Full AppModule E2E 契约与安全验收（10 域 48 端点，PGlite 真实库）', () => {
+  let testDb: PgliteTestDb;
   let app: NestNodeApplication | undefined;
+
+  beforeAll(async () => {
+    testDb = await createPgliteTestDb();
+  }, 30_000);
+
+  beforeEach(async () => {
+    await testDb.reset();
+  });
 
   afterEach(async () => {
     if (app) {
@@ -90,11 +41,11 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     vi.unstubAllEnvs();
   });
 
-  const bootFullApp = async (options?: {
-    readonly docsEnabled?: boolean;
-    readonly db?: ReturnType<typeof createMockDb>;
-  }) => {
-    const db = options?.db ?? createMockDb();
+  afterAll(async () => {
+    await testDb.close();
+  });
+
+  const bootFullApp = async (options?: { readonly docsEnabled?: boolean }) => {
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('DATABASE_URL', 'postgresql://e2e:e2e@127.0.0.1:5432/moelian_api_test');
     vi.stubEnv('JWT_SECRET', TEST_JWT_SECRET);
@@ -106,7 +57,7 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
       imports: [AppModule],
     })
       .overrideProvider(DB_CLIENT)
-      .useValue(db)
+      .useValue(testDb.db)
       .compile();
 
     const adapter = new NodeAdapter({ trustProxy: 'loopback' });
@@ -116,7 +67,78 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     configureApiApp(instance, instance.get(AppConfigService));
     await instance.init();
     app = instance;
-    return { app: instance, db };
+    return { app: instance };
+  };
+
+  const seedWorkWithChapters = async () => {
+    const product1 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/e2e/c1/',
+        name: 'c1',
+        ext: '',
+        size: 100,
+        status: Status.Enable,
+        updated_at: new Date(),
+      },
+    });
+    const product2 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/e2e/c2/',
+        name: 'c2',
+        ext: '',
+        size: 100,
+        status: Status.Enable,
+        updated_at: new Date(),
+      },
+    });
+    const tagDaily = await testDb.db.tag.create({
+      data: { content: '日常', updated_at: new Date() },
+    });
+    const tagOther = await testDb.db.tag.create({
+      data: { content: '冒险', updated_at: new Date() },
+    });
+    const work = await testDb.db.work.create({
+      data: {
+        biz_no: 'e2e-work-1',
+        title: '全量契约测试作品',
+        content_type: ContentType.Manga,
+        author: '作者',
+        description: '简介',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: Status.Enable,
+      },
+    });
+    await testDb.db.workTags.create({
+      data: { work_id: work.id, tag_id: tagDaily.id },
+    });
+    const ch1 = await testDb.db.chapter.create({
+      data: {
+        biz_no: 'e2e-ch-1',
+        work_id: work.id,
+        no: 1,
+        priority: 1,
+        title: '第一话',
+        content_type: ContentType.Manga,
+        status: Status.Enable,
+        product_id: product1.id,
+      },
+    });
+    const ch2 = await testDb.db.chapter.create({
+      data: {
+        biz_no: 'e2e-ch-2',
+        work_id: work.id,
+        no: 2,
+        priority: 2,
+        title: '第二话',
+        content_type: ContentType.Manga,
+        status: Status.Disable,
+        product_id: product2.id,
+      },
+    });
+    return { work, ch1, ch2, tagDaily, tagOther };
   };
 
   it('完整装配全部 10 个业务域与 48 端点 OpenAPI、Scalar 开关及健康探针', async () => {
@@ -161,7 +183,7 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     expect((await withoutDocs.inject({ method: 'GET', url: '/docs' })).statusCode).toBe(404);
   });
 
-  it('验证 feedback 413/415 流式拒收、3 次/10 分限流及管理端 private, no-store 响应头', async () => {
+  it('验证 feedback 413/415 流式拒收、3 次/10 分限流、真实落库分页及管理端 private, no-store 响应头', async () => {
     const { app: instance } = await bootFullApp();
 
     const gzipRes = await instance.inject({
@@ -215,13 +237,16 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     });
     expect(listRes.statusCode).toBe(200);
     expect(listRes.headers['cache-control']).toBe('private, no-store');
-    expect(listRes.json()).toMatchObject({ total: 1 });
+    expect(listRes.json()).toMatchObject({ total: 3 });
   });
 
-  it('验证 reader-classifications 4 KiB 上限、409 幂等冲突、5 次/10 分限流与 SuperAdmin 守卫', async () => {
-    const db = createMockDb();
-    db.$queryRaw.mockResolvedValue([]);
-    const { app: instance } = await bootFullApp({ db });
+  it('验证 reader-classifications 4 KiB 上限、真实 DB 409 幂等冲突、5 次/10 分限流与 SuperAdmin 守卫', async () => {
+    const { work, ch1, ch2, tagDaily, tagOther } = await seedWorkWithChapters();
+    await testDb.db.chapter.update({
+      where: { id: ch2.id },
+      data: { status: Status.Enable },
+    });
+    const { app: instance } = await bootFullApp();
 
     const tooLargeRes = await instance.inject({
       method: 'POST',
@@ -237,30 +262,23 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
       url: '/public/reader-classifications',
       headers: { 'content-type': 'application/json' },
       payload: JSON.stringify({
-        workId: 1,
-        chapterId: 10,
-        genreTagIds: [5],
+        workId: work.id,
+        chapterId: ch1.id,
+        genreTagIds: [tagDaily.id],
         requestId: TEST_REQUEST_UUID,
       }),
     });
     expect(okRes.statusCode).toBe(200);
     expect(okRes.json()).toEqual({ scene: 'FirstChapter' });
 
-    db.readerClassificationSubmission.findUnique.mockResolvedValueOnce({
-      work_id: 1,
-      chapter_id: 10,
-      scene: ReaderClassificationScene.FirstChapter,
-      ending_tag_id: null,
-      Tags: [{ tag_id: 5 }],
-    });
     const conflictRes = await instance.inject({
       method: 'POST',
       url: '/public/reader-classifications',
       headers: { 'content-type': 'application/json' },
       payload: JSON.stringify({
-        workId: 1,
-        chapterId: 10,
-        genreTagIds: [6],
+        workId: work.id,
+        chapterId: ch1.id,
+        genreTagIds: [tagOther.id],
         requestId: TEST_REQUEST_UUID,
       }),
     });
@@ -273,9 +291,9 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
         url: '/public/reader-classifications',
         headers: { 'content-type': 'application/json' },
         payload: JSON.stringify({
-          workId: 1,
-          chapterId: 10,
-          genreTagIds: [5],
+          workId: work.id,
+          chapterId: ch1.id,
+          genreTagIds: [tagDaily.id],
           requestId: `550e8400-e29b-41d4-a716-44665544001${index}`,
         }),
       });
@@ -287,9 +305,9 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
       url: '/public/reader-classifications',
       headers: { 'content-type': 'application/json' },
       payload: JSON.stringify({
-        workId: 1,
-        chapterId: 10,
-        genreTagIds: [5],
+        workId: work.id,
+        chapterId: ch1.id,
+        genreTagIds: [tagDaily.id],
         requestId: '550e8400-e29b-41d4-a716-446655440099',
       }),
     });
@@ -298,20 +316,21 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     const normalToken = await signToken({ id: 2, username: 'editor', role: Role.Normal });
     const summaryRes = await instance.inject({
       method: 'GET',
-      url: '/admin/works/1/reader-classifications',
+      url: `/admin/works/${work.id}/reader-classifications`,
       headers: { authorization: `Bearer ${normalToken}` },
     });
     expect(summaryRes.statusCode).toBe(200);
     expect(summaryRes.headers['cache-control']).toBe('private, no-store');
     expect(summaryRes.json()).toMatchObject({
-      workId: 1,
+      workId: work.id,
       title: '全量契约测试作品',
       officialTags: ['日常'],
+      totals: { all: 4, firstChapter: 4 },
     });
 
     const publishForbidden = await instance.inject({
       method: 'POST',
-      url: '/admin/works/1/publish-all',
+      url: `/admin/works/${work.id}/publish-all`,
       headers: { authorization: `Bearer ${normalToken}` },
     });
     expect(publishForbidden.statusCode).toBe(403);
@@ -324,15 +343,14 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
         authorization: `Bearer ${normalToken}`,
         'content-type': 'application/json',
       },
-      payload: JSON.stringify({ workId: 1, requestId: 'req-1' }),
+      payload: JSON.stringify({ workId: work.id, requestId: 'req-1' }),
     });
     expect(uploadForbidden.statusCode).toBe(403);
     expect(uploadForbidden.json()).toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('验证全局请求体字节上限（/auth/login 16 KiB、/public/analytics/events 64 KiB 返回 413）与 oRPC 5xx 保留原始脱敏异常堆栈', async () => {
-    const db = createMockDb();
-    const { app: instance } = await bootFullApp({ db });
+  it('验证全局请求体字节上限（/auth/login 16 KiB、/public/analytics/events 64 KiB 返回 413）与 oRPC 5xx 统一 defined:false 脱敏', async () => {
+    const { app: instance } = await bootFullApp();
 
     const hugeLogin = await instance.inject({
       method: 'POST',
@@ -355,20 +373,24 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     const logger = instance.get(AppLoggerService);
     const errorSpy = vi.spyOn(logger, 'error');
     const boom = new TypeError('unexpected db failure Bearer secret-runtime-token');
-    db.feedback.findMany.mockRejectedValueOnce(boom);
+    const transactionSpy = vi.spyOn(testDb.db, '$transaction').mockRejectedValueOnce(boom);
 
-    const token = await signToken({ id: 2, username: 'editor', role: Role.Normal });
-    const crashRes = await instance.inject({
-      method: 'GET',
-      url: '/admin/feedbacks?page=1&limit=10',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(crashRes.statusCode).toBe(500);
-    expect(crashRes.json()).toEqual({
-      defined: true,
-      code: 'INTERNAL_SERVER_ERROR',
-      message: '系统内部异常',
-    });
+    try {
+      const token = await signToken({ id: 2, username: 'editor', role: Role.Normal });
+      const crashRes = await instance.inject({
+        method: 'GET',
+        url: '/admin/feedbacks?page=1&limit=10',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(crashRes.statusCode).toBe(500);
+      expect(crashRes.json()).toEqual({
+        defined: false,
+        code: 'INTERNAL_SERVER_ERROR',
+        message: '系统内部异常',
+      });
+    } finally {
+      transactionSpy.mockRestore();
+    }
 
     const serverErrorCalls = errorSpy.mock.calls.filter(
       ([, meta]) =>
@@ -388,8 +410,8 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
   });
 
   it('空请求体携带 Content-Type: application/json 时，无体接口正常成功，需体接口返回 400 且无 server.error', async () => {
-    const db = createMockDb();
-    const { app: instance } = await bootFullApp({ db });
+    const { work } = await seedWorkWithChapters();
+    const { app: instance } = await bootFullApp();
     const logger = instance.get(AppLoggerService);
     const errorSpy = vi.spyOn(logger, 'error');
 
@@ -408,7 +430,7 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
     });
     const publishRes = await instance.inject({
       method: 'POST',
-      url: '/admin/works/1/publish-all',
+      url: `/admin/works/${work.id}/publish-all`,
       headers: {
         authorization: `Bearer ${superAdminToken}`,
         'content-type': 'application/json',
@@ -416,7 +438,7 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点）', () =>
       payload: '',
     });
     expect(publishRes.statusCode).toBe(200);
-    expect(publishRes.json()).toEqual({ published: 1, skipped: 0 });
+    expect(publishRes.json()).toEqual({ published: 1, skipped: 1 });
 
     const emptyWorkRes = await instance.inject({
       method: 'POST',

@@ -12,6 +12,7 @@ import { AppConfigModule, AppConfigService } from '../../src/infra/config/app-co
 import { CosModule } from '../../src/infra/cos/cos.module.ts';
 import { DbModule } from '../../src/infra/db/db.module.ts';
 import { DB_CLIENT } from '../../src/infra/db/db.tokens.ts';
+import { ErrorsModule } from '../../src/infra/errors/errors.module.ts';
 import { ObservabilityModule } from '../../src/infra/observability/observability.module.ts';
 import { AppOrpcModule } from '../../src/infra/orpc/orpc.module.ts';
 import { SecurityModule } from '../../src/infra/security/security.module.ts';
@@ -51,6 +52,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：Auth 刷新�
           },
         }),
         ObservabilityModule,
+        ErrorsModule,
         DbModule,
         CosModule,
         AppOrpcModule,

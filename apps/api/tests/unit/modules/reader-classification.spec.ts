@@ -1,31 +1,140 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ResourceType } from '@moelian/contracts/common';
 import { PublicReaderClassificationSubmitBodySchema } from '@moelian/contracts/public';
-import { ReaderClassificationScene, SerialStatus } from '@moelian/db';
-import type { Tag } from '@moelian/db';
+import {
+  ContentType,
+  LengthType,
+  ReaderClassificationScene,
+  SerialStatus,
+  Status,
+} from '@moelian/db';
 
-import type { ChaptersService } from '../../../src/modules/chapters/chapters.service.ts';
+import type { CosService } from '../../../src/infra/cos/cos.service.ts';
+import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
+import type { AnalyticsQueryService } from '../../../src/modules/analytics/analytics-query.service.ts';
+import { ChaptersMapper } from '../../../src/modules/chapters/chapters.mapper.ts';
+import { ChaptersService } from '../../../src/modules/chapters/chapters.service.ts';
 import { ReaderClassificationMapper } from '../../../src/modules/reader-classification/reader-classification.mapper.ts';
-import type {
-  ReaderClassificationRepository,
-  StoredClassificationSubmission,
-  WorkClassificationSummaryRaw,
-} from '../../../src/modules/reader-classification/reader-classification.repository.ts';
 import { ReaderClassificationService } from '../../../src/modules/reader-classification/reader-classification.service.ts';
-import type { TagsService } from '../../../src/modules/tags/tags.service.ts';
+import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
+import { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
+import { TagsMapper } from '../../../src/modules/tags/tags.mapper.ts';
+import { TagsService } from '../../../src/modules/tags/tags.service.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
+import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const SAMPLE_UUID = '550e8400-e29b-41d4-a716-446655440000';
 
-const makeTag = (id: number, content: string): Tag => ({
-  id,
-  content,
-  cover_id: null,
-  created_at: new Date(),
-  updated_at: new Date(),
-  deleted_at: null,
-});
-
 describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合', () => {
+  let testDb: PgliteTestDb;
+  let service: ReaderClassificationService;
+
+  beforeAll(async () => {
+    testDb = await createPgliteTestDb();
+    const cos = {
+      getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
+      getPresignedUploadUrl: vi.fn<() => string>(),
+      deleteObjectByKey: vi.fn<() => Promise<void>>(),
+    } as unknown as CosService;
+    const logger = {
+      info: vi.fn<() => void>(),
+      warn: vi.fn<() => void>(),
+    } as unknown as AppLoggerService;
+
+    const resourceUrlService = new ResourceUrlService(cos);
+    const resourcesService = new ResourcesService(testDb.db, cos, logger);
+    const tagsService = new TagsService(
+      testDb.db,
+      new TagsMapper(resourceUrlService),
+      resourcesService,
+    );
+    const chaptersService = new ChaptersService(
+      testDb.db,
+      new ChaptersMapper(),
+      cos,
+      resourcesService,
+      resourceUrlService,
+      {} as unknown as AnalyticsQueryService,
+    );
+    service = new ReaderClassificationService(
+      testDb.db,
+      new ReaderClassificationMapper(),
+      chaptersService,
+      tagsService,
+    );
+  }, 30_000);
+
+  beforeEach(async () => {
+    await testDb.reset();
+  });
+
+  afterAll(async () => {
+    await testDb.close();
+  });
+
+  const seedReadableWork = async (serialStatus: SerialStatus) => {
+    const product1 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: `ExtractManga/p1-${Math.random()}/`,
+        name: 'p1',
+        ext: '',
+        size: 100,
+        status: Status.Enable,
+        updated_at: new Date(),
+      },
+    });
+    const product2 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: `ExtractManga/p2-${Math.random()}/`,
+        name: 'p2',
+        ext: '',
+        size: 100,
+        status: Status.Enable,
+        updated_at: new Date(),
+      },
+    });
+    const work = await testDb.db.work.create({
+      data: {
+        biz_no: `biz-${Date.now()}-${Math.random()}`,
+        title: '测试作品',
+        content_type: ContentType.Manga,
+        author: '作者',
+        description: '简介',
+        length_type: LengthType.Short,
+        serial_status: serialStatus,
+        status: Status.Enable,
+      },
+    });
+    const ch1 = await testDb.db.chapter.create({
+      data: {
+        biz_no: `ch1-${Date.now()}-${Math.random()}`,
+        work_id: work.id,
+        no: 1,
+        priority: 1,
+        title: '第一话',
+        content_type: ContentType.Manga,
+        status: Status.Enable,
+        product_id: product1.id,
+      },
+    });
+    const ch2 = await testDb.db.chapter.create({
+      data: {
+        biz_no: `ch2-${Date.now()}-${Math.random()}`,
+        work_id: work.id,
+        no: 2,
+        priority: 2,
+        title: '第二话',
+        content_type: ContentType.Manga,
+        status: Status.Enable,
+        product_id: product2.id,
+      },
+    });
+    return { work, ch1, ch2 };
+  };
+
   it('Schema 去重题材标签、校验 1-3 个数量范围并将 requestId 转为小写 UUID', () => {
     const parsed = PublicReaderClassificationSubmitBodySchema.parse({
       workId: 1,
@@ -51,227 +160,187 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
     ).toBe(false);
   });
 
-  it('submit 写入前与并发冲突后双重校验 requestId 幂等，载荷不同抛 REQUEST_ID_CONFLICT', async () => {
-    const existing: StoredClassificationSubmission = {
-      work_id: 1,
-      chapter_id: 10,
-      scene: ReaderClassificationScene.FirstChapter,
-      ending_tag_id: null,
-      tagIds: [2, 3],
-    };
+  it('submit 校验 requestId 幂等、载荷冲突 REQUEST_ID_CONFLICT、完结末章结局必填与标签时效', async () => {
+    const { work, ch1, ch2 } = await seedReadableWork(SerialStatus.Completed);
+    const genreA = await testDb.db.tag.create({
+      data: { content: '奇幻', updated_at: new Date() },
+    });
+    const genreB = await testDb.db.tag.create({
+      data: { content: '校园', updated_at: new Date() },
+    });
+    const heTag = await testDb.db.tag.create({ data: { content: 'HE', updated_at: new Date() } });
+    await testDb.db.tag.create({ data: { content: 'BE', updated_at: new Date() } });
 
-    const findSubmissionByRequestId = vi
-      .fn<() => Promise<StoredClassificationSubmission | null>>()
-      .mockResolvedValueOnce(existing)
-      .mockResolvedValueOnce(existing);
-    const repository = {
-      findSubmissionByRequestId,
-    } as unknown as ReaderClassificationRepository;
-    const service = new ReaderClassificationService(
-      repository,
-      new ReaderClassificationMapper(),
-      {} as unknown as ChaptersService,
-      {} as unknown as TagsService,
-    );
-
+    // 首章成功写入 + 同 requestId 乱序标签幂等重试 + 不同载荷抛冲突
     await expect(
       service.submit({
-        workId: 1,
-        chapterId: 10,
-        genreTagIds: [3, 2],
+        workId: work.id,
+        chapterId: ch1.id,
+        genreTagIds: [genreA.id, genreB.id],
         endingTagId: null,
         requestId: SAMPLE_UUID,
       }),
-    ).resolves.toEqual({ scene: 'FirstChapter' });
+    ).resolves.toEqual({ scene: ReaderClassificationScene.FirstChapter });
 
     await expect(
       service.submit({
-        workId: 1,
-        chapterId: 10,
-        genreTagIds: [2, 4],
+        workId: work.id,
+        chapterId: ch1.id,
+        genreTagIds: [genreB.id, genreA.id],
         endingTagId: null,
         requestId: SAMPLE_UUID,
       }),
-    ).rejects.toMatchObject({ code: 'REQUEST_ID_CONFLICT' });
-  });
-
-  it('submit 校验完结末章结局必填、标签时效与并发 P2002 回查', async () => {
-    const findSubmissionByRequestId = vi
-      .fn<() => Promise<StoredClassificationSubmission | null>>()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        work_id: 1,
-        chapter_id: 20,
-        scene: ReaderClassificationScene.CompletedLastChapter,
-        ending_tag_id: 99,
-        tagIds: [5],
-      });
-
-    const createClassificationSubmission = vi
-      .fn<() => Promise<{ readonly created: false }>>()
-      .mockResolvedValue({ created: false });
-
-    const repository = {
-      findSubmissionByRequestId,
-      findPublishedWorkForClassification: vi
-        .fn<() => Promise<{ id: number; serial_status: SerialStatus; content_type: 'Manga' }>>()
-        .mockResolvedValue({
-          id: 1,
-          serial_status: SerialStatus.Completed,
-          content_type: 'Manga',
-        }),
-      createClassificationSubmission,
-    } as unknown as ReaderClassificationRepository;
-
-    const chaptersService = {
-      listReadableIdsForWork: vi
-        .fn<() => Promise<Array<{ id: number }>>>()
-        .mockResolvedValue([{ id: 10 }, { id: 20 }]),
-    } as unknown as ChaptersService;
-
-    const findActiveTagsByIds = vi
-      .fn<() => Promise<Array<Tag>>>()
-      .mockResolvedValueOnce([makeTag(5, '奇幻')])
-      .mockResolvedValueOnce([makeTag(5, '奇幻'), makeTag(99, 'HE')]);
-    const tagsService = {
-      hasCompleteActiveEndingTags: vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
-      findActiveTagsByIds,
-    } as unknown as TagsService;
-
-    const service = new ReaderClassificationService(
-      repository,
-      new ReaderClassificationMapper(),
-      chaptersService,
-      tagsService,
-    );
+    ).resolves.toEqual({ scene: ReaderClassificationScene.FirstChapter });
 
     await expect(
       service.submit({
-        workId: 1,
-        chapterId: 20,
-        genreTagIds: [5],
+        workId: work.id,
+        chapterId: ch1.id,
+        genreTagIds: [genreA.id],
         endingTagId: null,
         requestId: SAMPLE_UUID,
       }),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    ).rejects.toMatchObject({ code: 'REQUEST_ID_CONFLICT', status: 409 });
 
+    // 模拟并发写入绕过前检触发真实唯一约束 P2002，验证回查幂等返回与冲突拦截。
+    const preCheckSpy = vi
+      .spyOn(testDb.db.readerClassificationSubmission, 'findUnique')
+      .mockResolvedValueOnce(null);
     await expect(
       service.submit({
-        workId: 1,
-        chapterId: 20,
-        genreTagIds: [5],
-        endingTagId: 99,
+        workId: work.id,
+        chapterId: ch1.id,
+        genreTagIds: [genreB.id, genreA.id],
+        endingTagId: null,
         requestId: SAMPLE_UUID,
       }),
-    ).rejects.toMatchObject({ code: 'CLASSIFICATION_TAG_STALE' });
+    ).resolves.toEqual({ scene: ReaderClassificationScene.FirstChapter });
 
+    preCheckSpy.mockResolvedValueOnce(null);
     await expect(
       service.submit({
-        workId: 1,
-        chapterId: 20,
-        genreTagIds: [5],
-        endingTagId: 99,
+        workId: work.id,
+        chapterId: ch1.id,
+        genreTagIds: [genreA.id],
+        endingTagId: null,
         requestId: SAMPLE_UUID,
       }),
-    ).resolves.toEqual({ scene: 'CompletedLastChapter' });
+    ).rejects.toMatchObject({ code: 'REQUEST_ID_CONFLICT', status: 409 });
+    preCheckSpy.mockRestore();
+
+    // 完结末章缺结局拒收
+    await expect(
+      service.submit({
+        workId: work.id,
+        chapterId: ch2.id,
+        genreTagIds: [genreA.id],
+        endingTagId: null,
+        requestId: '550e8400-e29b-41d4-a716-446655440001',
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST', status: 400 });
+
+    // 不存在或失效标签抛 CLASSIFICATION_TAG_STALE
+    await expect(
+      service.submit({
+        workId: work.id,
+        chapterId: ch2.id,
+        genreTagIds: [genreA.id],
+        endingTagId: 999_999,
+        requestId: '550e8400-e29b-41d4-a716-446655440002',
+      }),
+    ).rejects.toMatchObject({ code: 'CLASSIFICATION_TAG_STALE', status: 409 });
+
+    // 合法完结末章投票成功
+    await expect(
+      service.submit({
+        workId: work.id,
+        chapterId: ch2.id,
+        genreTagIds: [genreA.id],
+        endingTagId: heTag.id,
+        requestId: '550e8400-e29b-41d4-a716-446655440003',
+      }),
+    ).resolves.toEqual({ scene: ReaderClassificationScene.CompletedLastChapter });
   });
 
   it('getWorkSummary 聚合三场景总数、HE/BE 结局分布并按总票数倒序排列题材（保留已删标记）', async () => {
-    const raw: WorkClassificationSummaryRaw = {
-      work: {
-        id: 1,
-        title: '测试完结作品',
-        serial_status: SerialStatus.Completed,
-        officialTags: ['校园', 'HE'],
-      },
-      sceneCounts: [
-        { scene: ReaderClassificationScene.FirstChapter, count: 2 },
-        { scene: ReaderClassificationScene.CompletedLastChapter, count: 3 },
+    const { work, ch1, ch2 } = await seedReadableWork(SerialStatus.Completed);
+    const officialTag = await testDb.db.tag.create({
+      data: { content: '校园', updated_at: new Date() },
+    });
+    const suspenseTag = await testDb.db.tag.create({
+      data: { content: '悬疑', updated_at: new Date() },
+    });
+    const deletedTag = await testDb.db.tag.create({
+      data: { content: '已删标签', updated_at: new Date() },
+    });
+    const heTag = await testDb.db.tag.create({ data: { content: 'he', updated_at: new Date() } });
+    const beTag = await testDb.db.tag.create({ data: { content: 'BE', updated_at: new Date() } });
+    await testDb.db.workTags.createMany({
+      data: [
+        { work_id: work.id, tag_id: officialTag.id },
+        { work_id: work.id, tag_id: heTag.id },
       ],
-      endingTagGroups: [
-        { endingTagId: 101, count: 2 },
-        { endingTagId: 102, count: 1 },
-      ],
-      genreRows: [
-        {
-          tagId: 10,
-          content: '悬疑',
-          deleted: false,
-          scene: ReaderClassificationScene.FirstChapter,
-          count: 1,
-        },
-        {
-          tagId: 8,
-          content: '已删标签',
-          deleted: true,
-          scene: ReaderClassificationScene.CompletedLastChapter,
-          count: 3,
-        },
-        {
-          tagId: 10,
-          content: '悬疑',
-          deleted: false,
-          scene: ReaderClassificationScene.CompletedLastChapter,
-          count: 2,
-        },
-      ],
-    };
+    });
 
-    const repository = {
-      getWorkClassificationSummaryRaw: vi
-        .fn<() => Promise<WorkClassificationSummaryRaw | null>>()
-        .mockResolvedValue(raw),
-    } as unknown as ReaderClassificationRepository;
-    const tagsService = {
-      findTagContentsByIds: vi.fn<() => Promise<Map<number, string>>>().mockResolvedValue(
-        new Map([
-          [101, 'he'],
-          [102, 'BE'],
-        ]),
-      ),
-    } as unknown as TagsService;
+    await service.submit({
+      workId: work.id,
+      chapterId: ch1.id,
+      genreTagIds: [suspenseTag.id],
+      endingTagId: null,
+      requestId: '550e8400-e29b-41d4-a716-446655440010',
+    });
+    await service.submit({
+      workId: work.id,
+      chapterId: ch2.id,
+      genreTagIds: [suspenseTag.id, deletedTag.id],
+      endingTagId: heTag.id,
+      requestId: '550e8400-e29b-41d4-a716-446655440011',
+    });
+    await service.submit({
+      workId: work.id,
+      chapterId: ch2.id,
+      genreTagIds: [deletedTag.id],
+      endingTagId: beTag.id,
+      requestId: '550e8400-e29b-41d4-a716-446655440012',
+    });
 
-    const service = new ReaderClassificationService(
-      repository,
-      new ReaderClassificationMapper(),
-      {} as unknown as ChaptersService,
-      tagsService,
-    );
+    await testDb.db.tag.update({
+      where: { id: deletedTag.id },
+      data: { deleted_at: new Date() },
+    });
 
-    const summary = await service.getWorkSummary(1);
+    const summary = await service.getWorkSummary(work.id);
     expect(summary).toEqual({
-      workId: 1,
-      title: '测试完结作品',
+      workId: work.id,
+      title: '测试作品',
       serialStatus: 'Completed',
-      officialTags: ['校园', 'HE'],
+      officialTags: ['校园', 'he'],
       totals: {
-        all: 5,
-        firstChapter: 2,
+        all: 3,
+        firstChapter: 1,
         serialLatestChapter: 0,
-        completedLastChapter: 3,
+        completedLastChapter: 2,
       },
       endings: [
-        { content: 'HE', count: 2 },
+        { content: 'HE', count: 1 },
         { content: 'BE', count: 1 },
       ],
       genres: [
         {
-          tagId: 8,
-          content: '已删标签',
-          deleted: true,
-          total: 3,
-          firstChapter: 0,
-          serialLatestChapter: 0,
-          completedLastChapter: 3,
-        },
-        {
-          tagId: 10,
+          tagId: suspenseTag.id,
           content: '悬疑',
           deleted: false,
-          total: 3,
+          total: 2,
           firstChapter: 1,
+          serialLatestChapter: 0,
+          completedLastChapter: 1,
+        },
+        {
+          tagId: deletedTag.id,
+          content: '已删标签',
+          deleted: true,
+          total: 2,
+          firstChapter: 0,
           serialLatestChapter: 0,
           completedLastChapter: 2,
         },

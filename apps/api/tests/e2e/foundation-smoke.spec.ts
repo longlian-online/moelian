@@ -329,7 +329,7 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
     const missingRes = await instance.inject({ method: 'GET', url: '/smoke/not-exists' });
     expect(missingRes.statusCode).toBe(404);
     expect(missingRes.json()).toEqual({
-      defined: true,
+      defined: false,
       code: 'NOT_FOUND',
       message: '资源不存在',
     });

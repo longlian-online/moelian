@@ -1,32 +1,32 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ResourceType } from '@moelian/contracts/common';
-import type { Resource } from '@moelian/db';
 import { Status } from '@moelian/db';
 
 import type { CosService } from '../../../src/infra/cos/cos.service.ts';
 import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
 import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
-import type { ResourcesRepository } from '../../../src/modules/resources/resources.repository.ts';
 import { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
+import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const COVER_WEBP_KEY_PATTERN = /^Cover\/.+\.webp$/;
 
-const createResourceFixture = (overrides?: Partial<Resource>): Resource => ({
-  id: 11,
-  type: ResourceType.Cover,
-  key: 'Cover/sample.png',
-  name: 'sample',
-  ext: 'png',
-  size: 2048,
-  created_at: new Date('2026-11-01T00:00:00.000Z'),
-  updated_at: new Date('2026-11-01T00:00:00.000Z'),
-  status: Status.Disable,
-  cleanup_claimed_at: null,
-  ...overrides,
-});
-
 describe('ResourceUrlService & ResourcesService', () => {
+  let testDb: PgliteTestDb;
+
+  beforeAll(async () => {
+    testDb = await createPgliteTestDb();
+  }, 30_000);
+
+  beforeEach(async () => {
+    await testDb.reset();
+  });
+
+  afterAll(async () => {
+    await testDb.close();
+  });
+
   it('ResourceUrlService 统一拼装资源链接与默认图兜底', () => {
     const cos = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
@@ -42,14 +42,7 @@ describe('ResourceUrlService & ResourcesService', () => {
     );
   });
 
-  it('创建资源记录并返回 300s 预签名直传地址', async () => {
-    const repository = {
-      create: vi.fn<() => Promise<Resource>>().mockResolvedValue(createResourceFixture({ id: 42 })),
-      findById: vi.fn<() => Promise<Resource | null>>(),
-      listExpired: vi.fn<() => Promise<Array<Resource>>>(),
-      claimExpired: vi.fn<() => Promise<boolean>>(),
-      deleteById: vi.fn<() => Promise<void>>(),
-    };
+  it('创建资源记录落库（初始禁用）并返回 300s 预签名直传地址', async () => {
     const cos = {
       getPresignedUploadUrl: vi
         .fn<(key: string) => string>()
@@ -62,7 +55,7 @@ describe('ResourceUrlService & ResourcesService', () => {
     };
 
     const service = new ResourcesService(
-      repository as unknown as ResourcesRepository,
+      testDb.db,
       cos as unknown as CosService,
       logger as unknown as AppLoggerService,
     );
@@ -72,38 +65,70 @@ describe('ResourceUrlService & ResourcesService', () => {
       ext: 'webp',
       size: 4096,
     });
-    expect(result).toEqual({
-      id: 42,
-      url: 'https://cos.example.com/signed-put',
-    });
-    expect(repository.create).toHaveBeenCalledTimes(1);
+    expect(result.url).toBe('https://cos.example.com/signed-put');
     expect(cos.getPresignedUploadUrl).toHaveBeenCalledWith(
       expect.stringMatching(COVER_WEBP_KEY_PATTERN),
     );
+
+    const stored = await testDb.db.resource.findUnique({ where: { id: result.id } });
+    expect(stored).toMatchObject({
+      type: ResourceType.Cover,
+      ext: 'webp',
+      size: 4096,
+      status: Status.Disable,
+    });
+
+    cos.getPresignedUploadUrl.mockReturnValueOnce('');
+    await expect(
+      service.create({ type: ResourceType.Cover, ext: 'webp', size: 128 }),
+    ).rejects.toThrow('获取预签名上传链接失败');
   });
 
-  it('过期资源清理按序抢占，单条 COS 删除失败不阻断后续资源', async () => {
-    const itemA = createResourceFixture({ id: 1, key: 'Cover/a.png' });
-    const itemB = createResourceFixture({ id: 2, key: 'Cover/b.png' });
-    const itemC = createResourceFixture({ id: 3, key: 'Cover/c.png' });
+  it('过期资源清理按序抢占，单条 COS 删除失败不阻断后续资源且保留未过期记录', async () => {
+    const expiredAt = new Date(Date.now() - 60 * 60 * 1000);
+    const recentAt = new Date();
 
-    const repository = {
-      create: vi.fn<() => Promise<Resource>>(),
-      findById: vi.fn<() => Promise<Resource | null>>(),
-      listExpired: vi.fn<() => Promise<Array<Resource>>>().mockResolvedValue([itemA, itemB, itemC]),
-      claimExpired: vi
-        .fn<() => Promise<boolean>>()
-        .mockResolvedValueOnce(true)
-        .mockResolvedValueOnce(false)
-        .mockResolvedValueOnce(true),
-      deleteById: vi.fn<() => Promise<void>>().mockResolvedValue(),
-    };
+    const itemA = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.Cover,
+        key: 'Cover/a.png',
+        name: 'a',
+        ext: 'png',
+        size: 100,
+        status: Status.Disable,
+        updated_at: expiredAt,
+      },
+    });
+    const itemRecent = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.Cover,
+        key: 'Cover/recent.png',
+        name: 'recent',
+        ext: 'png',
+        size: 100,
+        status: Status.Disable,
+        updated_at: recentAt,
+      },
+    });
+    const itemC = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.Cover,
+        key: 'Cover/c.png',
+        name: 'c',
+        ext: 'png',
+        size: 100,
+        status: Status.Disable,
+        updated_at: expiredAt,
+      },
+    });
+
     const cos = {
       getPresignedUploadUrl: vi.fn<() => string>(),
-      deleteObjectByKey: vi
-        .fn<(key: string) => Promise<void>>()
-        .mockRejectedValueOnce(new Error('cos timeout'))
-        .mockResolvedValueOnce(),
+      deleteObjectByKey: vi.fn<(key: string) => Promise<void>>(async (key) => {
+        if (key === 'Cover/a.png') {
+          throw new Error('cos timeout');
+        }
+      }),
     };
     const logger = {
       info: vi.fn<() => void>(),
@@ -111,7 +136,7 @@ describe('ResourceUrlService & ResourcesService', () => {
     };
 
     const service = new ResourcesService(
-      repository as unknown as ResourcesRepository,
+      testDb.db,
       cos as unknown as CosService,
       logger as unknown as AppLoggerService,
     );
@@ -119,10 +144,13 @@ describe('ResourceUrlService & ResourcesService', () => {
     const cleaned = await service.cleanExpiredResources();
     expect(cleaned).toBe(1);
     expect(cos.deleteObjectByKey).toHaveBeenCalledTimes(2);
-    expect(cos.deleteObjectByKey).toHaveBeenNthCalledWith(1, 'Cover/a.png');
-    expect(cos.deleteObjectByKey).toHaveBeenNthCalledWith(2, 'Cover/c.png');
-    expect(repository.deleteById).toHaveBeenCalledTimes(1);
-    expect(repository.deleteById).toHaveBeenCalledWith(3);
     expect(logger.warn).toHaveBeenCalledTimes(1);
+
+    const remainingA = await testDb.db.resource.findUnique({ where: { id: itemA.id } });
+    const remainingRecent = await testDb.db.resource.findUnique({ where: { id: itemRecent.id } });
+    const remainingC = await testDb.db.resource.findUnique({ where: { id: itemC.id } });
+    expect(remainingA?.cleanup_claimed_at).not.toBeNull();
+    expect(remainingRecent?.cleanup_claimed_at).toBeNull();
+    expect(remainingC).toBeNull();
   });
 });

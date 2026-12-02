@@ -1,13 +1,20 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { BadGatewayException, MethodNotAllowedException, NotFoundException } from '@nestjs/common';
+import { ORPCHttpException } from '@orpc/nest';
 import { ORPCError } from '@orpc/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import { COMMON_ERRORS, DOMAIN_ERRORS, ERROR_STATUS_MAP } from '@moelian/contracts/errors';
+import {
+  COMMON_ERRORS,
+  DOMAIN_ERRORS,
+  INTERNAL_SERVER_ERROR_CODE,
+  INTERNAL_SERVER_ERROR_MESSAGE,
+  resolveErrorStatus,
+} from '@moelian/contracts/errors';
 
 import { AppError } from '../../../src/infra/errors/app-error.ts';
-import { ErrorHandlerService, toOrpcError } from '../../../src/infra/errors/error-handler.ts';
+import { ErrorHandlerService } from '../../../src/infra/errors/error-handler.ts';
 import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
 import {
   createRequestContext,
@@ -31,7 +38,8 @@ const createHarness = () => {
 };
 
 describe('AppError & ErrorHandlerService 统一错误处理', () => {
-  it('按契约默认文案与 ERROR_STATUS_MAP 构造 AppError 并准确转换为 ORPCError', () => {
+  it('按契约默认文案与 ERROR_STATUS_MAP 构造 AppError 并经 translateForOrpc 转换', () => {
+    const { handler } = createHarness();
     const conflict = new AppError('WORK_TITLE_CONFLICT');
     expect(conflict.code).toBe('WORK_TITLE_CONFLICT');
     expect(conflict.status).toBe(409);
@@ -43,15 +51,15 @@ describe('AppError & ErrorHandlerService 统一错误处理', () => {
     expect(expired.status).toBe(410);
     expect(expired.message).toBe('批次已失效');
 
-    const orpcError = toOrpcError(expired);
+    const orpcError = handler.translateForOrpc(expired);
     expect(orpcError).toBeInstanceOf(ORPCError);
     expect(orpcError.code).toBe('UPLOAD_BATCH_EXPIRED');
     expect(orpcError.message).toBe('批次已失效');
     expect(orpcError.data).toEqual({ attemptsRemaining: 3 });
-    expect(ERROR_STATUS_MAP[orpcError.code]).toBe(410);
+    expect(resolveErrorStatus(orpcError.code)).toBe(410);
   });
 
-  it('translateForOrpc 对 4xx 仅写 errorCode 不报警，对未知异常脱敏为中文并只记录一次原始堆栈', () => {
+  it('translateForOrpc 对 4xx 仅写 errorCode 不报警，对未知异常与未定义 5xx ORPCError 统一脱敏且只记录一次', () => {
     const { handler, error } = createHarness();
 
     const clientCtx = createRequestContext('POST');
@@ -69,10 +77,10 @@ describe('AppError & ErrorHandlerService 统一错误处理', () => {
     requestContextStorage.run(serverCtx, () => {
       const translated = handler.translateForOrpc(boom);
       expect(translated).toBeInstanceOf(ORPCError);
-      expect(translated.code).toBe('INTERNAL_SERVER_ERROR');
-      expect(translated.message).toBe(COMMON_ERRORS.INTERNAL_SERVER_ERROR.message);
+      expect(translated.code).toBe(INTERNAL_SERVER_ERROR_CODE);
+      expect(translated.message).toBe(INTERNAL_SERVER_ERROR_MESSAGE);
       expect(translated.cause).toBe(boom);
-      expect(serverCtx.errorCode).toBe('INTERNAL_SERVER_ERROR');
+      expect(serverCtx.errorCode).toBe(INTERNAL_SERVER_ERROR_CODE);
       expect(serverCtx.systemError).toBe(true);
       expect(serverCtx.errorObserved).toBe(true);
       expect(error).toHaveBeenCalledTimes(1);
@@ -85,54 +93,117 @@ describe('AppError & ErrorHandlerService 统一错误处理', () => {
       handler.resolveHttpError(boom);
       expect(error).toHaveBeenCalledTimes(1);
     });
+
+    const outputFailCtx = createRequestContext('GET');
+    const upstreamOrpc500 = new ORPCError('INTERNAL_SERVER_ERROR', {
+      message: 'Output validation failed: secret column',
+      data: { raw: 'leak' },
+    });
+    requestContextStorage.run(outputFailCtx, () => {
+      const translated = handler.translateForOrpc(upstreamOrpc500);
+      expect(translated.code).toBe(INTERNAL_SERVER_ERROR_CODE);
+      expect(translated.message).toBe(INTERNAL_SERVER_ERROR_MESSAGE);
+      expect(translated.data).toBeUndefined();
+      expect(translated.cause).toBe(upstreamOrpc500);
+      expect(outputFailCtx.systemError).toBe(true);
+    });
   });
 
-  it('resolveHttpError 输出严格对齐 oRPC v2 的错误 JSON（不含 status 字段）并脱敏 5xx', () => {
+  it('resolveHttpError 区分已建模错误与框架 404/405（不污染 errorCode/business_rejection）并脱敏 5xx', () => {
     const { handler, error } = createHarness();
 
-    const unauth = handler.resolveHttpError(new AppError('UNAUTHORIZED'));
-    expect(unauth.status).toBe(401);
-    expect(unauth.body).toEqual({
-      defined: true,
-      code: 'UNAUTHORIZED',
-      message: COMMON_ERRORS.UNAUTHORIZED.message,
+    const authCtx = createRequestContext('GET');
+    requestContextStorage.run(authCtx, () => {
+      const unauth = handler.resolveHttpError(new AppError('UNAUTHORIZED'));
+      expect(unauth.status).toBe(401);
+      expect(unauth.body).toEqual({
+        defined: true,
+        code: 'UNAUTHORIZED',
+        message: COMMON_ERRORS.UNAUTHORIZED.message,
+      });
+      expectStrictOrpcErrorJsonKeys(unauth.body);
+      expect(authCtx.errorCode).toBe('UNAUTHORIZED');
     });
-    expectStrictOrpcErrorJsonKeys(unauth.body);
 
-    const notFound = handler.resolveHttpError(new NotFoundException('Cannot GET /missing'));
-    expect(notFound.status).toBe(404);
-    expect(notFound.body).toEqual({
-      defined: true,
-      code: 'NOT_FOUND',
-      message: COMMON_ERRORS.NOT_FOUND.message,
+    const missingCtx = createRequestContext('GET');
+    requestContextStorage.run(missingCtx, () => {
+      const notFound = handler.resolveHttpError(new NotFoundException('Cannot GET /missing'));
+      expect(notFound.status).toBe(404);
+      expect(notFound.body).toEqual({
+        defined: false,
+        code: 'NOT_FOUND',
+        message: COMMON_ERRORS.NOT_FOUND.message,
+      });
+      expectStrictOrpcErrorJsonKeys(notFound.body);
+      expect(missingCtx.errorCode).toBeUndefined();
     });
-    expectStrictOrpcErrorJsonKeys(notFound.body);
 
-    const methodNotAllowed = handler.resolveHttpError(new MethodNotAllowedException());
-    expect(methodNotAllowed.status).toBe(405);
-    expect(methodNotAllowed.body).toEqual({
+    const methodCtx = createRequestContext('PATCH');
+    requestContextStorage.run(methodCtx, () => {
+      const methodNotAllowed = handler.resolveHttpError(new MethodNotAllowedException());
+      expect(methodNotAllowed.status).toBe(405);
+      expect(methodNotAllowed.body).toEqual({
+        defined: false,
+        code: 'METHOD_NOT_SUPPORTED',
+        message: '不支持的请求方法',
+      });
+      expect(methodCtx.errorCode).toBeUndefined();
+    });
+
+    const orpc502 = handler.resolveHttpError(
+      new ORPCError('BAD_GATEWAY', { message: 'upstream secret', data: { host: 'internal' } }),
+    );
+    expect(orpc502.status).toBe(502);
+    expect(orpc502.body).toEqual({
       defined: false,
-      code: 'METHOD_NOT_SUPPORTED',
-      message: 'Method Not Supported',
+      code: INTERNAL_SERVER_ERROR_CODE,
+      message: INTERNAL_SERVER_ERROR_MESSAGE,
     });
+    expectStrictOrpcErrorJsonKeys(orpc502.body);
 
     const badGateway = handler.resolveHttpError(new BadGatewayException('upstream secret'));
     expect(badGateway.status).toBe(502);
     expect(badGateway.body).toEqual({
       defined: false,
-      code: 'INTERNAL_SERVER_ERROR',
-      message: COMMON_ERRORS.INTERNAL_SERVER_ERROR.message,
+      code: INTERNAL_SERVER_ERROR_CODE,
+      message: INTERNAL_SERVER_ERROR_MESSAGE,
     });
 
     const crash = handler.resolveHttpError(new Error('raw sql error'));
     expect(crash.status).toBe(500);
     expect(crash.body).toEqual({
       defined: false,
-      code: 'INTERNAL_SERVER_ERROR',
-      message: COMMON_ERRORS.INTERNAL_SERVER_ERROR.message,
+      code: INTERNAL_SERVER_ERROR_CODE,
+      message: INTERNAL_SERVER_ERROR_MESSAGE,
     });
     expectStrictOrpcErrorJsonKeys(crash.body);
-    expect(error).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenCalledTimes(3);
+  });
+
+  it('resolveOrpcHttpException 脱敏绕过 clientInterceptors 的 5xx ORPCHttpException', () => {
+    const { handler, error } = createHarness();
+    const bypassed = new ORPCHttpException(
+      {
+        defined: false,
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Output validation failed',
+        data: { issues: ['secret'] },
+      },
+      500,
+    );
+
+    const ctx = createRequestContext('GET');
+    requestContextStorage.run(ctx, () => {
+      const resolved = handler.resolveOrpcHttpException(bypassed);
+      expect(resolved.status).toBe(500);
+      expect(resolved.body).toEqual({
+        defined: false,
+        code: INTERNAL_SERVER_ERROR_CODE,
+        message: INTERNAL_SERVER_ERROR_MESSAGE,
+      });
+      expect(ctx.systemError).toBe(true);
+      expect(error).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('writeNodeErrorResponse 在 HTTP/1.1 413/415 时附带 Connection: close 并输出标准 JSON', () => {

@@ -3,20 +3,17 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminUploadBatchCreateBodySchema } from '@moelian/contracts/admin';
-import { createPrismaClient, Role, Status } from '@moelian/db';
+import { createPrismaClient, Role, Status, UploadBatchStatus } from '@moelian/db';
 import type { DbClient } from '@moelian/db';
 
 import type { CosService } from '../../src/infra/cos/cos.service.ts';
 import type { AppLoggerService } from '../../src/infra/observability/logger.service.ts';
 import type { AnalyticsQueryService } from '../../src/modules/analytics/analytics-query.service.ts';
 import { ChaptersMapper } from '../../src/modules/chapters/chapters.mapper.ts';
-import { ChaptersRepository } from '../../src/modules/chapters/chapters.repository.ts';
 import { ChaptersService } from '../../src/modules/chapters/chapters.service.ts';
 import { ResourceUrlService } from '../../src/modules/resources/resource-url.service.ts';
-import { ResourcesRepository } from '../../src/modules/resources/resources.repository.ts';
 import { ResourcesService } from '../../src/modules/resources/resources.service.ts';
-import { UploadsMapper } from '../../src/modules/uploads/uploads.mapper.ts';
-import { UploadsRepository } from '../../src/modules/uploads/uploads.repository.ts';
+import { BATCH_INCLUDE, UploadsMapper } from '../../src/modules/uploads/uploads.mapper.ts';
 import { UploadsService } from '../../src/modules/uploads/uploads.service.ts';
 import { assertIsolatedTestDb, resetApiTestDatabase } from '../helpers/test-db.ts';
 
@@ -24,10 +21,8 @@ const TEST_DB_URL = process.env.API_TEST_DATABASE_URL?.trim();
 
 describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次并发锁与事务', () => {
   let db: DbClient;
-  let uploadsRepo: UploadsRepository;
   let uploadsService: UploadsService;
   let chaptersService: ChaptersService;
-  let resourcesRepo: ResourcesRepository;
   let resourcesService: ResourcesService;
   let workId: number;
   let ownerId: number;
@@ -40,6 +35,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
 
     const mockCos = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
+      deleteObjectByKey: vi.fn<() => Promise<void>>().mockResolvedValue(),
     } as unknown as CosService;
     const mockLogger = {
       info: vi.fn<(...args: Array<unknown>) => void>(),
@@ -47,20 +43,17 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
       error: vi.fn<(...args: Array<unknown>) => void>(),
     } as unknown as AppLoggerService;
 
-    resourcesRepo = new ResourcesRepository(db);
-    resourcesService = new ResourcesService(resourcesRepo, mockCos, mockLogger);
-    const chaptersRepo = new ChaptersRepository(db);
+    resourcesService = new ResourcesService(db, mockCos, mockLogger);
     chaptersService = new ChaptersService(
-      chaptersRepo,
+      db,
       new ChaptersMapper(),
       mockCos,
       resourcesService,
       new ResourceUrlService(mockCos),
       {} as unknown as AnalyticsQueryService,
     );
-    uploadsRepo = new UploadsRepository(db);
     uploadsService = new UploadsService(
-      uploadsRepo,
+      db,
       new UploadsMapper(),
       chaptersService,
       resourcesService,
@@ -130,9 +123,15 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
       uploadsService.createUploadBatch(buildRequest('req-b', ['B']), ownerId),
     ]);
 
-    const recordA = await uploadsRepo.getBatch(batchA.id);
-    const recordB = await uploadsRepo.getBatch(batchB.id);
-    const nos = [recordA?.chapters[0]?.no, recordB?.chapters[0]?.no].toSorted(
+    const recordA = await db.uploadBatch.findUnique({
+      where: { id: batchA.id },
+      include: BATCH_INCLUDE,
+    });
+    const recordB = await db.uploadBatch.findUnique({
+      where: { id: batchB.id },
+      include: BATCH_INCLUDE,
+    });
+    const nos = [recordA?.Chapters[0]?.no, recordB?.Chapters[0]?.no].toSorted(
       (left, right) => (left ?? -1) - (right ?? -1),
     );
     expect(nos).toEqual([1, 2]);
@@ -183,7 +182,9 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
     expect(id1).toBe(id2);
     expect(await db.chapter.count()).toBe(1);
     expect(await db.resource.count({ where: { status: 'Enable' } })).toBe(1);
-    expect((await uploadsRepo.getBatch(batch.id))?.status).toBe('Completed');
+    expect((await db.uploadBatch.findUnique({ where: { id: batch.id } }))?.status).toBe(
+      UploadBatchStatus.Completed,
+    );
   });
 
   it('替换章节时若目标内容已并发变更则回滚，合法替换时保留最新章节标题并禁用旧资源', async () => {
@@ -272,10 +273,16 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
       data: { expires_at: new Date(0) },
     });
 
-    const expired = await uploadsRepo.expireBatches();
-    expect(expired).toHaveLength(1);
+    const cleaned = await uploadsService.cleanExpiredUploads();
+    expect(cleaned).toBe(1);
+    const expiredBatch = await db.uploadBatch.findUnique({
+      where: { id: batch.id },
+      include: BATCH_INCLUDE,
+    });
+    expect(expiredBatch?.status).toBe(UploadBatchStatus.Expired);
+    expect(expiredBatch?.cleaned_at).not.toBeNull();
     expect(
-      expired[0]?.Chapters.filter((chapter) => chapter.chapter_id === null).map(
+      expiredBatch?.Chapters.filter((chapter) => chapter.chapter_id === null).map(
         (chapter) => chapter.client_id,
       ),
     ).toEqual(['c1']);
@@ -301,7 +308,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
 
     const cutoff = new Date(Date.now() - 30 * 60 * 1000);
     const [claimed, completed] = await Promise.allSettled([
-      resourcesRepo.claimExpired(candidate, cutoff, new Date()),
+      resourcesService.claimExpired(candidate, cutoff, new Date()),
       uploadsService.commitUploadedChapter(batch.id, 'c0', ownerId, candidate),
     ]);
 
