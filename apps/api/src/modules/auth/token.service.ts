@@ -5,6 +5,7 @@ import { SignJWT } from 'jose';
 
 import { AppConfigService } from '../../infra/config/app-config.module.ts';
 import type { AuthUser } from '../../infra/security/auth.decorators.ts';
+import { ACCESS_TOKEN_TTL_SECONDS } from './auth.constants.ts';
 
 export interface GeneratedRefreshToken {
   readonly rawToken: string;
@@ -15,7 +16,7 @@ export interface GeneratedRefreshToken {
 export class TokenService {
   private readonly secretKey: Uint8Array;
 
-  constructor(private readonly config: AppConfigService) {
+  constructor(config: AppConfigService) {
     this.secretKey = new TextEncoder().encode(config.auth.jwtSecret);
   }
 
@@ -28,7 +29,7 @@ export class TokenService {
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(String(subject.id))
       .setIssuedAt(nowSeconds)
-      .setExpirationTime(nowSeconds + this.config.auth.accessTokenTtlSeconds)
+      .setExpirationTime(nowSeconds + ACCESS_TOKEN_TTL_SECONDS)
       .sign(this.secretKey);
   }
 

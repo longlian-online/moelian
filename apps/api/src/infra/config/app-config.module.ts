@@ -1,7 +1,8 @@
 import { DynamicModule, Global, Inject, Injectable, Module } from '@nestjs/common';
 
+import { loadLocalEnv } from './env-loader.ts';
 import type { AppConfig } from './env.schema.ts';
-import { loadLocalEnv, parseEnv } from './env.schema.ts';
+import { parseEnv } from './env.schema.ts';
 
 const APP_CONFIG = Symbol('APP_CONFIG');
 
@@ -41,6 +42,10 @@ export class AppConfigService {
     return this.config.cos;
   }
 
+  get log(): AppConfig['log'] {
+    return this.config.log;
+  }
+
   get docs(): AppConfig['docs'] {
     return this.config.docs;
   }
@@ -50,9 +55,9 @@ export class AppConfigService {
   }
 }
 
-export interface AppConfigModuleOptions {
-  readonly env?: Readonly<Record<string, string | undefined>>;
-}
+export type AppConfigModuleOptions =
+  | { readonly config: AppConfig; readonly env?: never }
+  | { readonly env: Readonly<Record<string, string | undefined>>; readonly config?: never };
 
 @Global()
 @Module({})
@@ -61,6 +66,9 @@ export class AppConfigModule {
     const configProvider = {
       provide: APP_CONFIG,
       useFactory: (): AppConfig => {
+        if (options?.config) {
+          return options.config;
+        }
         if (options?.env) {
           return parseEnv(options.env);
         }

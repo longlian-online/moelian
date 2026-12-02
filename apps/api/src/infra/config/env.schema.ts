@@ -1,7 +1,3 @@
-import { existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { z } from 'zod';
 
 const BOOLEAN_TRUE_VALUES = new Set(['true', '1', 'yes', 'on']);
@@ -9,76 +5,110 @@ const BOOLEAN_FALSE_VALUES = new Set(['false', '0', 'no', 'off', '']);
 const NUMERIC_ONLY_PATTERN = /^\d+$/;
 const TRAILING_SLASHES_PATTERN = /\/+$/;
 
-export const REFRESH_COOKIE_NAME = 'moelian_refresh';
+const MIN_JWT_SECRET_LENGTH = 32;
+const DEFAULT_DEV_CORS_ORIGINS = ['http://localhost:3000', 'http://localhost:5173'] as const;
+const LOG_LEVELS = ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly'] as const;
 
-const parseBooleanFlag = (value: string | undefined, defaultValue: boolean): boolean => {
-  if (value === undefined) return defaultValue;
-  const normalized = value.trim().toLowerCase();
-  if (BOOLEAN_TRUE_VALUES.has(normalized)) return true;
-  if (BOOLEAN_FALSE_VALUES.has(normalized)) return false;
-  return defaultValue;
-};
+const booleanFlagSchema = (defaultValue: boolean) =>
+  z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      if (raw === undefined) {
+        return defaultValue;
+      }
+      const normalized = raw.trim().toLowerCase();
+      if (BOOLEAN_TRUE_VALUES.has(normalized)) {
+        return true;
+      }
+      if (BOOLEAN_FALSE_VALUES.has(normalized)) {
+        return false;
+      }
+      ctx.addIssue({
+        code: 'custom',
+        message: `布尔环境变量值无效（收到 "${raw}"），请使用 true/false/1/0/yes/no/on/off`,
+      });
+      return z.NEVER;
+    });
 
-const parseTrustProxy = (
-  raw: string | undefined,
-): { ok: true; value: boolean | string | Array<string> } | { ok: false; message: string } => {
-  const trimmed = (raw ?? 'loopback').trim();
-  if (trimmed === '' || trimmed.toLowerCase() === 'false') {
-    return { ok: true, value: false };
-  }
-  if (trimmed.toLowerCase() === 'true') {
-    return { ok: true, value: true };
-  }
-  if (NUMERIC_ONLY_PATTERN.test(trimmed)) {
-    return {
-      ok: false,
-      message:
-        'API_TRUST_PROXY 不能使用数字跳数（@nestjs/platform-node 不支持），请使用 loopback、具体代理 IP 或 CIDR 网段',
-    };
-  }
-  const entries = trimmed
-    .split(',')
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
-  if (entries.length === 0) {
-    return { ok: true, value: false };
-  }
-  if (entries.some((item) => NUMERIC_ONLY_PATTERN.test(item))) {
-    return {
-      ok: false,
-      message:
-        'API_TRUST_PROXY 列表中不能包含纯数字跳数，请改为 loopback、具体代理 IP 或 CIDR 网段',
-    };
-  }
-  return { ok: true, value: entries.length === 1 ? (entries[0] ?? false) : entries };
-};
+const TrustProxySchema = z
+  .string()
+  .optional()
+  .transform((raw, ctx): boolean | string | ReadonlyArray<string> => {
+    const trimmed = (raw ?? 'loopback').trim();
+    if (trimmed === '' || trimmed.toLowerCase() === 'false') {
+      return false;
+    }
+    if (trimmed.toLowerCase() === 'true') {
+      return true;
+    }
+    if (NUMERIC_ONLY_PATTERN.test(trimmed)) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'API_TRUST_PROXY 不能使用数字跳数（@nestjs/platform-node 不支持），请使用 loopback、具体代理 IP 或 CIDR 网段',
+      });
+      return z.NEVER;
+    }
+    const entries = trimmed
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+    if (entries.length === 0) {
+      return false;
+    }
+    if (entries.some((item) => NUMERIC_ONLY_PATTERN.test(item))) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'API_TRUST_PROXY 列表中不能包含纯数字跳数，请改为 loopback、具体代理 IP 或 CIDR 网段',
+      });
+      return z.NEVER;
+    }
+    return entries.length === 1 ? (entries[0] ?? false) : Object.freeze(entries);
+  });
+
+const LogLevelSchema = z
+  .string()
+  .optional()
+  .transform((raw) => {
+    const trimmed = raw?.trim().toLowerCase();
+    return trimmed && trimmed.length > 0 ? trimmed : 'info';
+  })
+  .pipe(z.enum(LOG_LEVELS, `LOG_LEVEL 必须为 ${LOG_LEVELS.join('/')} 之一`));
 
 const parseOriginList = (
   raw: string | undefined,
   defaultOrigins: ReadonlyArray<string>,
-): Array<string> => {
+): ReadonlyArray<string> => {
   if (raw === undefined) {
-    return [...defaultOrigins];
+    return Object.freeze([...defaultOrigins]);
   }
-  return raw
-    .split(',')
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
+  return Object.freeze(
+    raw
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0),
+  );
 };
 
-const RawEnvSchema = z
+const readWithFallback = (primary: string | undefined, fallback: string | undefined): string =>
+  (primary ?? fallback ?? '').trim();
+
+const AppConfigSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
     API_HOST: z.string().trim().min(1).default('127.0.0.1'),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-    API_TRUST_PROXY: z.string().optional(),
+    API_TRUST_PROXY: TrustProxySchema,
     DATABASE_URL: z.string().trim().min(1, '必须提供 DATABASE_URL'),
     JWT_SECRET: z.string().optional(),
     NUXT_APP_SECRET: z.string().optional(),
     AUTH_COOKIE_DOMAIN: z.string().trim().optional(),
     CORS_ALLOWED_ORIGINS: z.string().optional(),
-    DOCS_ENABLED: z.string().optional(),
-    CLEANUP_CRON_ENABLED: z.string().optional(),
+    LOG_LEVEL: LogLevelSchema,
+    DOCS_ENABLED: booleanFlagSchema(false),
+    CLEANUP_CRON_ENABLED: booleanFlagSchema(false),
     COS_SECRET_ID: z.string().optional(),
     COS_SECRET_KEY: z.string().optional(),
     COS_BUCKET: z.string().optional(),
@@ -92,169 +122,67 @@ const RawEnvSchema = z
     NUXT_STORAGE_COS_URL: z.string().optional(),
     NUXT_STORAGE_COS_DOMAIN: z.string().optional(),
   })
-  .superRefine((env, ctx) => {
-    const trustProxy = parseTrustProxy(env.API_TRUST_PROXY);
-    if (!trustProxy.ok) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['API_TRUST_PROXY'],
-        message: trustProxy.message,
-      });
-    }
-
-    const secret =
-      env.JWT_SECRET?.trim() ??
-      (env.NODE_ENV !== 'production' ? env.NUXT_APP_SECRET?.trim() : undefined);
-    if (!secret || secret.length < 32) {
+  .transform((env, ctx) => {
+    const isProduction = env.NODE_ENV === 'production';
+    const jwtSecret =
+      env.JWT_SECRET?.trim() ?? (!isProduction ? env.NUXT_APP_SECRET?.trim() : undefined);
+    if (!jwtSecret || jwtSecret.length < MIN_JWT_SECRET_LENGTH) {
       ctx.addIssue({
         code: 'custom',
         path: ['JWT_SECRET'],
-        message: 'JWT_SECRET 长度至少 32 个字符（生产环境不可回退）',
+        message: `JWT_SECRET 长度至少 ${MIN_JWT_SECRET_LENGTH} 个字符（生产环境不可回退）`,
       });
+      return z.NEVER;
     }
+
+    const defaultOrigins = isProduction ? [] : DEFAULT_DEV_CORS_ORIGINS;
+    const allowedOrigins = parseOriginList(env.CORS_ALLOWED_ORIGINS, defaultOrigins);
+
+    return Object.freeze({
+      nodeEnv: env.NODE_ENV,
+      isProduction,
+      api: Object.freeze({
+        host: env.API_HOST,
+        port: env.API_PORT,
+        trustProxy: env.API_TRUST_PROXY,
+      }),
+      database: Object.freeze({
+        url: env.DATABASE_URL,
+      }),
+      auth: Object.freeze({
+        jwtSecret,
+        refreshCookieDomain:
+          env.AUTH_COOKIE_DOMAIN && env.AUTH_COOKIE_DOMAIN.length > 0
+            ? env.AUTH_COOKIE_DOMAIN
+            : undefined,
+      }),
+      cors: Object.freeze({
+        allowedOrigins,
+      }),
+      cos: Object.freeze({
+        secretId: readWithFallback(env.COS_SECRET_ID, env.NUXT_STORAGE_COS_SECRET_ID),
+        secretKey: readWithFallback(env.COS_SECRET_KEY, env.NUXT_STORAGE_COS_SECRET_KEY),
+        bucket: readWithFallback(env.COS_BUCKET, env.NUXT_STORAGE_COS_BUCKET),
+        region: readWithFallback(env.COS_REGION, env.NUXT_STORAGE_COS_REGION),
+        url: readWithFallback(env.COS_URL, env.NUXT_STORAGE_COS_URL).replace(
+          TRAILING_SLASHES_PATTERN,
+          '',
+        ),
+        domain: readWithFallback(env.COS_DOMAIN, env.NUXT_STORAGE_COS_DOMAIN),
+      }),
+      log: Object.freeze({
+        level: env.LOG_LEVEL,
+      }),
+      docs: Object.freeze({
+        enabled: env.DOCS_ENABLED,
+      }),
+      cleanup: Object.freeze({
+        cronEnabled: env.CLEANUP_CRON_ENABLED,
+      }),
+    });
   });
 
-export interface AppConfig {
-  readonly nodeEnv: 'development' | 'production' | 'test';
-  readonly isProduction: boolean;
-  readonly api: {
-    readonly host: string;
-    readonly port: number;
-    readonly trustProxy: boolean | string | ReadonlyArray<string>;
-  };
-  readonly database: {
-    readonly url: string;
-  };
-  readonly auth: {
-    readonly jwtSecret: string;
-    readonly accessTokenTtlSeconds: number;
-    readonly refreshTokenTtlSeconds: number;
-    readonly refreshCookieName: string;
-    readonly refreshCookiePath: string;
-    readonly refreshCookieDomain: string | undefined;
-  };
-  readonly cors: {
-    readonly allowedOrigins: ReadonlyArray<string>;
-  };
-  readonly cos: {
-    readonly secretId: string;
-    readonly secretKey: string;
-    readonly bucket: string;
-    readonly region: string;
-    readonly url: string;
-    readonly domain: string;
-  };
-  readonly docs: {
-    readonly enabled: boolean;
-  };
-  readonly cleanup: {
-    readonly cronEnabled: boolean;
-  };
-}
+export type AppConfig = z.output<typeof AppConfigSchema>;
 
-export const parseEnv = (rawEnv: Readonly<Record<string, string | undefined>>): AppConfig => {
-  const parsed = RawEnvSchema.parse(rawEnv);
-  const trustProxyResult = parseTrustProxy(parsed.API_TRUST_PROXY);
-  const trustProxy = trustProxyResult.ok ? trustProxyResult.value : false;
-  const isProduction = parsed.NODE_ENV === 'production';
-
-  const jwtSecret =
-    parsed.JWT_SECRET?.trim() ?? (!isProduction ? (parsed.NUXT_APP_SECRET?.trim() ?? '') : '');
-
-  const defaultOrigins = isProduction ? [] : ['http://localhost:3000', 'http://localhost:5173'];
-  const allowedOrigins = parseOriginList(parsed.CORS_ALLOWED_ORIGINS, defaultOrigins);
-
-  const cosUrl = (parsed.COS_URL ?? parsed.NUXT_STORAGE_COS_URL ?? '')
-    .trim()
-    .replace(TRAILING_SLASHES_PATTERN, '');
-
-  return Object.freeze({
-    nodeEnv: parsed.NODE_ENV,
-    isProduction,
-    api: Object.freeze({
-      host: parsed.API_HOST,
-      port: parsed.API_PORT,
-      trustProxy,
-    }),
-    database: Object.freeze({
-      url: parsed.DATABASE_URL,
-    }),
-    auth: Object.freeze({
-      jwtSecret,
-      accessTokenTtlSeconds: 15 * 60,
-      refreshTokenTtlSeconds: 7 * 24 * 60 * 60,
-      refreshCookieName: REFRESH_COOKIE_NAME,
-      refreshCookiePath: '/auth',
-      refreshCookieDomain:
-        parsed.AUTH_COOKIE_DOMAIN && parsed.AUTH_COOKIE_DOMAIN.length > 0
-          ? parsed.AUTH_COOKIE_DOMAIN
-          : undefined,
-    }),
-    cors: Object.freeze({
-      allowedOrigins: Object.freeze(allowedOrigins),
-    }),
-    cos: Object.freeze({
-      secretId: (parsed.COS_SECRET_ID ?? parsed.NUXT_STORAGE_COS_SECRET_ID ?? '').trim(),
-      secretKey: (parsed.COS_SECRET_KEY ?? parsed.NUXT_STORAGE_COS_SECRET_KEY ?? '').trim(),
-      bucket: (parsed.COS_BUCKET ?? parsed.NUXT_STORAGE_COS_BUCKET ?? '').trim(),
-      region: (parsed.COS_REGION ?? parsed.NUXT_STORAGE_COS_REGION ?? '').trim(),
-      url: cosUrl,
-      domain: (parsed.COS_DOMAIN ?? parsed.NUXT_STORAGE_COS_DOMAIN ?? '').trim(),
-    }),
-    docs: Object.freeze({
-      enabled: parseBooleanFlag(parsed.DOCS_ENABLED, false),
-    }),
-    cleanup: Object.freeze({
-      cronEnabled: parseBooleanFlag(parsed.CLEANUP_CRON_ENABLED, false),
-    }),
-  });
-};
-
-const findPackageRoot = (startDir: string): string | undefined => {
-  let current = resolve(startDir);
-  for (;;) {
-    if (existsSync(join(current, 'package.json'))) {
-      return current;
-    }
-    const parent = dirname(current);
-    if (parent === current) {
-      return undefined;
-    }
-    current = parent;
-  }
-};
-
-/**
- * 兼容源码与 tsdown dist 路径深度，先定位 apps/api 包根再依次构造包内与仓库根 .env 路径，
- * 避免产物运行期跳过 apps/api/.env 或越界读取仓库外目录。
- */
-export const resolveLocalEnvCandidates = (
-  moduleUrl: string = import.meta.url,
-): ReadonlyArray<string> => {
-  const apiRoot = findPackageRoot(dirname(fileURLToPath(moduleUrl)));
-  if (!apiRoot) {
-    return [];
-  }
-  return [join(apiRoot, '.env'), resolve(apiRoot, '../..', '.env')];
-};
-
-/**
- * 依赖 Node loadEnvFile 不覆盖已有变量的特性，按 process.env > apps/api/.env > ../../.env 顺序加载；
- * 测试环境跳过本地 .env 以隔离本机配置。
- */
-export const loadLocalEnv = (moduleUrl: string = import.meta.url): void => {
-  if (process.env.NODE_ENV === 'test' || process.env.MOELIAN_SKIP_DOTENV === 'true') {
-    return;
-  }
-
-  for (const envPath of resolveLocalEnvCandidates(moduleUrl)) {
-    try {
-      process.loadEnvFile(envPath);
-    } catch (error: unknown) {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        continue;
-      }
-      throw error;
-    }
-  }
-};
+export const parseEnv = (rawEnv: Readonly<Record<string, string | undefined>>): AppConfig =>
+  AppConfigSchema.parse(rawEnv);

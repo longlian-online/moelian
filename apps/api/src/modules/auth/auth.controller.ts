@@ -9,9 +9,13 @@ import { implement } from '@orpc/server';
 import { authContract } from '@moelian/contracts/auth';
 
 import { AppConfigService } from '../../infra/config/app-config.module.ts';
-import { REFRESH_COOKIE_NAME } from '../../infra/config/env.schema.ts';
 import { Public, RequiredCurrentUser } from '../../infra/security/auth.decorators.ts';
 import type { AuthUser } from '../../infra/security/auth.decorators.ts';
+import {
+  REFRESH_COOKIE_NAME,
+  REFRESH_COOKIE_PATH,
+  REFRESH_TOKEN_TTL_SECONDS,
+} from './auth.constants.ts';
 import { AuthService } from './auth.service.ts';
 
 const extractClientMeta = (req: NodeRequest) => ({
@@ -31,9 +35,9 @@ export class AuthController {
     return {
       httpOnly: true,
       sameSite: 'lax',
-      path: this.config.auth.refreshCookiePath,
+      path: REFRESH_COOKIE_PATH,
       secure: this.config.isProduction,
-      ...(includeMaxAge ? { maxAge: this.config.auth.refreshTokenTtlSeconds } : {}),
+      ...(includeMaxAge ? { maxAge: REFRESH_TOKEN_TTL_SECONDS } : {}),
       ...(this.config.auth.refreshCookieDomain !== undefined
         ? { domain: this.config.auth.refreshCookieDomain }
         : {}),
@@ -43,7 +47,7 @@ export class AuthController {
   private setRefreshCookie(res: NodeResponse, rawToken: string): void {
     this.httpAdapterHost.httpAdapter.setCookie(
       res,
-      this.config.auth.refreshCookieName,
+      REFRESH_COOKIE_NAME,
       rawToken,
       this.buildRefreshCookieOptions(true),
     );
@@ -52,7 +56,7 @@ export class AuthController {
   private clearRefreshCookie(res: NodeResponse): void {
     this.httpAdapterHost.httpAdapter.clearCookie(
       res,
-      this.config.auth.refreshCookieName,
+      REFRESH_COOKIE_NAME,
       this.buildRefreshCookieOptions(false),
     );
   }

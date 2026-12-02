@@ -12,12 +12,12 @@ import { DAY_MS } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
 import { Status } from '@moelian/db';
 
-import { AppConfigService } from '../../infra/config/app-config.module.ts';
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 import { RefreshSessionRevoker } from '../../infra/db/refresh-session-revoker.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
 import { AppLoggerService } from '../../infra/observability/logger.service.ts';
 import { UsersService } from '../users/users.service.ts';
+import { REFRESH_TOKEN_TTL_MS } from './auth.constants.ts';
 import { AuthMapper } from './auth.mapper.ts';
 import { TokenService } from './token.service.ts';
 
@@ -41,7 +41,6 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly tokenService: TokenService,
     private readonly mapper: AuthMapper,
-    private readonly config: AppConfigService,
     private readonly logger: AppLoggerService,
   ) {}
 
@@ -62,7 +61,7 @@ export class AuthService {
 
     const { rawToken, tokenHash } = this.tokenService.generateRefreshToken();
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + this.config.auth.refreshTokenTtlSeconds * 1000);
+    const expiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_MS);
 
     await this.db.refreshSession.create({
       data: {
@@ -140,7 +139,7 @@ export class AuthService {
 
     const { rawToken: nextRawToken, tokenHash: nextTokenHash } =
       this.tokenService.generateRefreshToken();
-    const nextExpiresAt = new Date(now.getTime() + this.config.auth.refreshTokenTtlSeconds * 1000);
+    const nextExpiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_MS);
     const nextSessionId = randomUUID();
 
     // 仅当旧会话未吊销时原子标记已轮换并写入新会话；未命中说明存在并发重放竞争。

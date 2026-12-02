@@ -6,7 +6,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { Role, Status } from '@moelian/db';
 
 import type { AppConfigService } from '../../../src/infra/config/app-config.module.ts';
-import { parseEnv } from '../../../src/infra/config/env.schema.ts';
 import type { CosService } from '../../../src/infra/cos/cos.service.ts';
 import { RefreshSessionRevoker } from '../../../src/infra/db/refresh-session-revoker.ts';
 import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
@@ -19,11 +18,7 @@ import { UsersService } from '../../../src/modules/users/users.service.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
-const TEST_ENV_CONFIG = parseEnv({
-  NODE_ENV: 'test',
-  DATABASE_URL: 'postgresql://smoke:smoke@127.0.0.1:5432/moelian_api_test',
-  JWT_SECRET: 'auth-unit-test-jwt-secret-at-least-32-characters',
-});
+const TEST_JWT_SECRET = 'auth-unit-test-jwt-secret-at-least-32-characters';
 
 describe('AuthService', () => {
   let testDb: PgliteTestDb;
@@ -34,8 +29,7 @@ describe('AuthService', () => {
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
     const config = {
-      auth: TEST_ENV_CONFIG.auth,
-      isProduction: false,
+      auth: { jwtSecret: TEST_JWT_SECRET },
     } as unknown as AppConfigService;
     const cos = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
@@ -57,7 +51,6 @@ describe('AuthService', () => {
       usersService,
       new TokenService(config),
       new AuthMapper(resourceUrlService),
-      config,
       logger,
     );
   }, 30_000);

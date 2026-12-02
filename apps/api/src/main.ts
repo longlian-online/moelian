@@ -5,7 +5,8 @@ import { NodeAdapter } from '@nestjs/platform-node';
 
 import { AppModule, configureApiApp } from './app.module.ts';
 import { AppConfigService } from './infra/config/app-config.module.ts';
-import { loadLocalEnv, parseEnv } from './infra/config/env.schema.ts';
+import { loadLocalEnv } from './infra/config/env-loader.ts';
+import { parseEnv } from './infra/config/env.schema.ts';
 import { AppLoggerService } from './infra/observability/logger.service.ts';
 
 const bootstrap = async (): Promise<void> => {
@@ -21,7 +22,7 @@ const bootstrap = async (): Promise<void> => {
   });
 
   // 关闭默认全局 bodyParser：oRPC 自行惰性解析请求流，受保护端点由 BoundedJsonMiddleware 先做 413/415 流式校验。
-  const app = await NestFactory.create(AppModule, adapter, {
+  const app = await NestFactory.create(AppModule.forRoot({ config: initialConfig }), adapter, {
     bodyParser: false,
     bufferLogs: true,
   });

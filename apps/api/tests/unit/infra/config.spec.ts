@@ -1,9 +1,12 @@
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { Test } from '@nestjs/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { parseEnv, resolveLocalEnvCandidates } from '../../../src/infra/config/env.schema.ts';
+import { AppConfigModule, AppConfigService } from '../../../src/infra/config/app-config.module.ts';
+import { loadLocalEnv, resolveLocalEnvCandidates } from '../../../src/infra/config/env-loader.ts';
+import { parseEnv } from '../../../src/infra/config/env.schema.ts';
 
 const BASE_ENV = {
   DATABASE_URL: 'postgresql://moelian:moelian@127.0.0.1:5432/moelian_api_test',
@@ -11,7 +14,7 @@ const BASE_ENV = {
 };
 
 describe('parseEnv', () => {
-  it('解析默认配置并生成只读配置对象', () => {
+  it('解析默认配置并生成深层只读配置对象', () => {
     const config = parseEnv(BASE_ENV);
 
     expect(config.nodeEnv).toBe('development');
@@ -21,23 +24,33 @@ describe('parseEnv', () => {
       port: 3001,
       trustProxy: 'loopback',
     });
-    expect(config.auth.accessTokenTtlSeconds).toBe(900);
-    expect(config.auth.refreshTokenTtlSeconds).toBe(604_800);
-    expect(config.auth.refreshCookieName).toBe('moelian_refresh');
-    expect(config.auth.refreshCookiePath).toBe('/auth');
+    expect(config.auth).toEqual({
+      jwtSecret: BASE_ENV.JWT_SECRET,
+      refreshCookieDomain: undefined,
+    });
+    expect(config.log).toEqual({ level: 'info' });
     expect(config.docs.enabled).toBe(false);
     expect(config.cleanup.cronEnabled).toBe(false);
     expect(config.cors.allowedOrigins).toEqual(['http://localhost:3000', 'http://localhost:5173']);
+
+    expect(Object.isFrozen(config)).toBe(true);
+    expect(Object.isFrozen(config.api)).toBe(true);
+    expect(Object.isFrozen(config.auth)).toBe(true);
+    expect(Object.isFrozen(config.cors.allowedOrigins)).toBe(true);
+    expect(Object.isFrozen(config.log)).toBe(true);
   });
 
-  it('拒绝 API_TRUST_PROXY 传入数字跳数，接受网段列表和 false', () => {
+  it('拒绝 API_TRUST_PROXY 传入数字跳数，接受网段列表与布尔开关', () => {
     expect(() => parseEnv({ ...BASE_ENV, API_TRUST_PROXY: '1' })).toThrow('数字跳数');
     expect(() => parseEnv({ ...BASE_ENV, API_TRUST_PROXY: 'loopback, 2' })).toThrow('数字跳数');
 
     expect(parseEnv({ ...BASE_ENV, API_TRUST_PROXY: 'false' }).api.trustProxy).toBe(false);
-    expect(
-      parseEnv({ ...BASE_ENV, API_TRUST_PROXY: 'loopback, 10.0.0.0/8' }).api.trustProxy,
-    ).toEqual(['loopback', '10.0.0.0/8']);
+    expect(parseEnv({ ...BASE_ENV, API_TRUST_PROXY: 'true' }).api.trustProxy).toBe(true);
+
+    const listProxy = parseEnv({ ...BASE_ENV, API_TRUST_PROXY: 'loopback, 10.0.0.0/8' }).api
+      .trustProxy;
+    expect(listProxy).toEqual(['loopback', '10.0.0.0/8']);
+    expect(Object.isFrozen(listProxy)).toBe(true);
   });
 
   it('生产环境禁止 JWT_SECRET 回退 NUXT_APP_SECRET 且默认清空 CORS 白名单', () => {
@@ -68,18 +81,45 @@ describe('parseEnv', () => {
     expect(prodConfig.cleanup.cronEnabled).toBe(true);
   });
 
-  it('支持 COS 环境变量与现有 NUXT_STORAGE_COS_* 回退', () => {
+  it('校验布尔标志与日志级别，拒绝非法拼写', () => {
+    expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'YES', CLEANUP_CRON_ENABLED: '0' })).toMatchObject(
+      {
+        docs: { enabled: true },
+        cleanup: { cronEnabled: false },
+      },
+    );
+    expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: '' }).docs.enabled).toBe(false);
+    expect(() => parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'maybe' })).toThrow('布尔环境变量值无效');
+
+    expect(parseEnv({ ...BASE_ENV, LOG_LEVEL: ' DEBUG ' }).log.level).toBe('debug');
+    expect(parseEnv({ ...BASE_ENV, LOG_LEVEL: '   ' }).log.level).toBe('info');
+    expect(() => parseEnv({ ...BASE_ENV, LOG_LEVEL: 'trace' })).toThrow('LOG_LEVEL 必须为');
+  });
+
+  it('支持 COS 环境变量与现有 NUXT_STORAGE_COS_* 回退，并规范化 Cookie 域名', () => {
     const config = parseEnv({
       ...BASE_ENV,
+      AUTH_COOKIE_DOMAIN: '  .example.com  ',
       NUXT_STORAGE_COS_BUCKET: 'legacy-bucket',
       NUXT_STORAGE_COS_REGION: 'ap-guangzhou',
       NUXT_STORAGE_COS_URL: 'https://cdn.example.com/',
       COS_BUCKET: 'override-bucket',
     });
 
+    expect(config.auth.refreshCookieDomain).toBe('.example.com');
     expect(config.cos.bucket).toBe('override-bucket');
     expect(config.cos.region).toBe('ap-guangzhou');
     expect(config.cos.url).toBe('https://cdn.example.com');
+    expect(parseEnv({ ...BASE_ENV, AUTH_COOKIE_DOMAIN: '   ' }).auth.refreshCookieDomain).toBe(
+      undefined,
+    );
+  });
+});
+
+describe('env-loader & AppConfigModule', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it('resolveLocalEnvCandidates 在源码与 tsdown 产物路径下均解析为 apps/api/.env 与仓库根 .env，绝不向上越界', () => {
@@ -88,7 +128,7 @@ describe('parseEnv', () => {
     const expected = [join(apiRoot, '.env'), join(repoRoot, '.env')];
 
     const fromSource = resolveLocalEnvCandidates(
-      pathToFileURL(join(apiRoot, 'src/infra/config/env.schema.ts')).href,
+      pathToFileURL(join(apiRoot, 'src/infra/config/env-loader.ts')).href,
     );
     const fromBundle = resolveLocalEnvCandidates(
       pathToFileURL(join(apiRoot, 'dist/main.mjs')).href,
@@ -96,5 +136,35 @@ describe('parseEnv', () => {
 
     expect(fromSource).toEqual(expected);
     expect(fromBundle).toEqual(expected);
+  });
+
+  it('loadLocalEnv 在测试环境或显式跳过标志下不触发文件加载', () => {
+    const loadSpy = vi.spyOn(process, 'loadEnvFile').mockImplementation(() => {});
+
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('MOELIAN_SKIP_DOTENV', '');
+    loadLocalEnv();
+    expect(loadSpy).not.toHaveBeenCalled();
+
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('MOELIAN_SKIP_DOTENV', 'true');
+    loadLocalEnv();
+    expect(loadSpy).not.toHaveBeenCalled();
+  });
+
+  it('AppConfigModule.forRoot({ config }) 直接复用已解析实例，不再加载本地 .env', async () => {
+    const loadSpy = vi.spyOn(process, 'loadEnvFile').mockImplementation(() => {});
+    const preParsed = parseEnv({ ...BASE_ENV, LOG_LEVEL: 'warn' });
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppConfigModule.forRoot({ config: preParsed })],
+    }).compile();
+
+    const service = moduleRef.get(AppConfigService);
+    expect(service.value).toBe(preParsed);
+    expect(service.log.level).toBe('warn');
+    expect(loadSpy).not.toHaveBeenCalled();
+
+    await moduleRef.close();
   });
 });

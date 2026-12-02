@@ -3,6 +3,7 @@ import { context, isSpanContextValid, trace } from '@opentelemetry/api';
 import { OpenTelemetryTransportV3 } from '@opentelemetry/winston-transport';
 import { createLogger, format, Logger, transports } from 'winston';
 
+import { AppConfigService } from '../config/app-config.module.ts';
 import { sanitizeLogValue } from './log-sanitizer.ts';
 import { getRequestLogFields } from './request-context.ts';
 
@@ -21,9 +22,9 @@ const enrich = format((info) => {
   return info;
 });
 
-const createWinstonLogger = (): Logger =>
+const createWinstonLogger = (level: string): Logger =>
   createLogger({
-    level: process.env.LOG_LEVEL ?? 'info',
+    level,
     format: format.combine(format.errors({ stack: true }), enrich(), format.timestamp()),
     transports: [new transports.Console({ format: format.json() }), new OpenTelemetryTransportV3()],
   });
@@ -52,8 +53,8 @@ const extractMeta = (optionalParams: ReadonlyArray<unknown>): Record<string, unk
 export class AppLoggerService implements LoggerService {
   private readonly logger: Logger;
 
-  constructor() {
-    this.logger = createWinstonLogger();
+  constructor(config: AppConfigService) {
+    this.logger = createWinstonLogger(config.log.level);
   }
 
   info(message: string, meta?: Record<string, unknown>): void {

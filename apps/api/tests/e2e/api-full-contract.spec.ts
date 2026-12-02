@@ -54,7 +54,7 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点，PGlite �
     vi.stubEnv('COS_URL', 'https://cdn.example.com');
 
     const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
+      imports: [AppModule.forRoot()],
     })
       .overrideProvider(DB_CLIENT)
       .useValue(testDb.db)

@@ -1,8 +1,9 @@
-import { Module } from '@nestjs/common';
+import { DynamicModule, Module } from '@nestjs/common';
 import type { NestNodeApplication } from '@nestjs/platform-node';
 
 import { CleanupModule } from './infra/cleanup/cleanup.module.ts';
 import { AppConfigModule, AppConfigService } from './infra/config/app-config.module.ts';
+import type { AppConfigModuleOptions } from './infra/config/app-config.module.ts';
 import { CosModule } from './infra/cos/cos.module.ts';
 import { DbModule } from './infra/db/db.module.ts';
 import { DocsModule } from './infra/docs/docs.module.ts';
@@ -26,7 +27,6 @@ import { WorksModule } from './modules/works/works.module.ts';
 
 @Module({
   imports: [
-    AppConfigModule.forRoot(),
     ObservabilityModule,
     ErrorsModule,
     DbModule,
@@ -48,7 +48,14 @@ import { WorksModule } from './modules/works/works.module.ts';
     CleanupModule,
   ],
 })
-export class AppModule {}
+export class AppModule {
+  static forRoot(options?: AppConfigModuleOptions): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [AppConfigModule.forRoot(options)],
+    };
+  }
+}
 
 export const configureApiApp = (app: NestNodeApplication, config: AppConfigService): void => {
   const logger = app.get(AppLoggerService);
