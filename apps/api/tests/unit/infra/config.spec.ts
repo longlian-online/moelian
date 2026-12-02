@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppConfigModule, AppConfigService } from '../../../src/infra/config/app-config.module.ts';
+import { formatCliHelp, parseCliArgs } from '../../../src/infra/config/cli-args.ts';
 import { loadLocalEnv, resolveLocalEnvCandidates } from '../../../src/infra/config/env-loader.ts';
 import { parseEnv } from '../../../src/infra/config/env.schema.ts';
 
@@ -28,8 +29,8 @@ describe('parseEnv', () => {
       jwtSecret: BASE_ENV.JWT_SECRET,
       refreshCookieDomain: undefined,
     });
-    expect(config.log).toEqual({ level: 'info' });
-    expect(config.docs.enabled).toBe(false);
+    expect(config.log).toEqual({ level: 'info', format: 'auto' });
+    expect(config.docs.enabled).toBe(true);
     expect(config.cleanup.cronEnabled).toBe(false);
     expect(config.cors.allowedOrigins).toEqual(['http://localhost:3000', 'http://localhost:5173']);
 
@@ -69,6 +70,20 @@ describe('parseEnv', () => {
     });
     expect(devFallback.auth.jwtSecret).toBe('fallback-secret-must-be-at-least-32-characters');
 
+    const prodDefaultConfig = parseEnv({
+      ...BASE_ENV,
+      NODE_ENV: 'production',
+    });
+    expect(prodDefaultConfig.isProduction).toBe(true);
+    expect(prodDefaultConfig.cors.allowedOrigins).toEqual([]);
+    expect(prodDefaultConfig.docs.enabled).toBe(false);
+
+    const testDefaultConfig = parseEnv({
+      ...BASE_ENV,
+      NODE_ENV: 'test',
+    });
+    expect(testDefaultConfig.docs.enabled).toBe(false);
+
     const prodConfig = parseEnv({
       ...BASE_ENV,
       NODE_ENV: 'production',
@@ -81,7 +96,7 @@ describe('parseEnv', () => {
     expect(prodConfig.cleanup.cronEnabled).toBe(true);
   });
 
-  it('校验布尔标志与日志级别，拒绝非法拼写', () => {
+  it('校验布尔标志、日志级别与日志格式，拒绝非法拼写', () => {
     expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'YES', CLEANUP_CRON_ENABLED: '0' })).toMatchObject(
       {
         docs: { enabled: true },
@@ -89,11 +104,16 @@ describe('parseEnv', () => {
       },
     );
     expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: '' }).docs.enabled).toBe(false);
+    expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'false' }).docs.enabled).toBe(false);
     expect(() => parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'maybe' })).toThrow('布尔环境变量值无效');
 
     expect(parseEnv({ ...BASE_ENV, LOG_LEVEL: ' DEBUG ' }).log.level).toBe('debug');
     expect(parseEnv({ ...BASE_ENV, LOG_LEVEL: '   ' }).log.level).toBe('info');
     expect(() => parseEnv({ ...BASE_ENV, LOG_LEVEL: 'trace' })).toThrow('LOG_LEVEL 必须为');
+
+    expect(parseEnv({ ...BASE_ENV, LOG_FORMAT: ' PRETTY ' }).log.format).toBe('pretty');
+    expect(parseEnv({ ...BASE_ENV, LOG_FORMAT: '   ' }).log.format).toBe('auto');
+    expect(() => parseEnv({ ...BASE_ENV, LOG_FORMAT: 'yaml' })).toThrow('LOG_FORMAT 必须为');
   });
 
   it('支持 COS 环境变量与现有 NUXT_STORAGE_COS_* 回退，并规范化 Cookie 域名', () => {
@@ -166,5 +186,46 @@ describe('env-loader & AppConfigModule', () => {
     expect(loadSpy).not.toHaveBeenCalled();
 
     await moduleRef.close();
+  });
+});
+
+describe('parseCliArgs', () => {
+  it('解析常用开发覆盖开关，并兼容前导 -- 分隔符', () => {
+    const parsed = parseCliArgs([
+      '--',
+      '--no-docs',
+      '--verbose',
+      '--json-logs',
+      '--cron',
+      '-p',
+      '3005',
+      '--host',
+      '0.0.0.0',
+    ]);
+
+    expect(parsed.help).toBe(false);
+    expect(parsed.envOverrides).toEqual({
+      DOCS_ENABLED: 'false',
+      LOG_LEVEL: 'debug',
+      LOG_FORMAT: 'json',
+      CLEANUP_CRON_ENABLED: 'true',
+      API_PORT: '3005',
+      API_HOST: '0.0.0.0',
+    });
+  });
+
+  it('未传选项时保持空覆盖，支持 --docs / --no-json-logs / --help 并拒绝未知参数', () => {
+    expect(parseCliArgs([])).toEqual({ help: false, envOverrides: {} });
+    expect(parseCliArgs(['--docs', '--no-json-logs', '--no-cron'])).toEqual({
+      help: false,
+      envOverrides: {
+        DOCS_ENABLED: 'true',
+        LOG_FORMAT: 'pretty',
+        CLEANUP_CRON_ENABLED: 'false',
+      },
+    });
+    expect(parseCliArgs(['--help']).help).toBe(true);
+    expect(formatCliHelp()).toContain('--no-docs');
+    expect(() => parseCliArgs(['--unknown-flag'])).toThrow('Unknown option');
   });
 });

@@ -4,6 +4,7 @@ import { OpenTelemetryTransportV3 } from '@opentelemetry/winston-transport';
 import { createLogger, format, Logger, transports } from 'winston';
 
 import { AppConfigService } from '../config/app-config.module.ts';
+import { createDevConsole, emitDevLog, resolveConsoleFormat } from './dev-console.ts';
 import { sanitizeLogValue } from './log-sanitizer.ts';
 import { getRequestLogFields } from './request-context.ts';
 
@@ -22,12 +23,30 @@ const enrich = format((info) => {
   return info;
 });
 
-const createWinstonLogger = (level: string): Logger =>
-  createLogger({
-    level,
+const createWinstonLogger = (config: AppConfigService): Logger => {
+  const consoleFormat = resolveConsoleFormat(
+    config.log.format,
+    config.nodeEnv,
+    process.stdout.isTTY,
+  );
+  const devConsole = consoleFormat === 'pretty' ? createDevConsole() : undefined;
+
+  const consoleTransportFormat = devConsole
+    ? format((info) => {
+        emitDevLog(devConsole, info, config.log.level);
+        return false;
+      })()
+    : format.json();
+
+  return createLogger({
+    level: config.log.level,
     format: format.combine(format.errors({ stack: true }), enrich(), format.timestamp()),
-    transports: [new transports.Console({ format: format.json() }), new OpenTelemetryTransportV3()],
+    transports: [
+      new transports.Console({ format: consoleTransportFormat }),
+      new OpenTelemetryTransportV3(),
+    ],
   });
+};
 
 const formatNestMessage = (message: unknown): string =>
   typeof message === 'string' ? message : JSON.stringify(sanitizeLogValue(message));
@@ -54,7 +73,7 @@ export class AppLoggerService implements LoggerService {
   private readonly logger: Logger;
 
   constructor(config: AppConfigService) {
-    this.logger = createWinstonLogger(config.log.level);
+    this.logger = createWinstonLogger(config);
   }
 
   info(message: string, meta?: Record<string, unknown>): void {

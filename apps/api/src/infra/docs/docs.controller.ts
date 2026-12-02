@@ -15,6 +15,9 @@ import { Public } from '../security/auth.decorators.ts';
 
 type NodeScalarHandler = (req: unknown, res: ServerResponse) => void;
 
+export const DOCS_ROUTE = 'docs';
+export const OPENAPI_ROUTE = 'openapi.json';
+
 @Controller()
 @Public()
 @SkipThrottle()
@@ -26,13 +29,13 @@ export class DocsController {
     // withFastify: true 走标准 node:http ServerResponse.writeHead/write/end，与 platform-node 原生兼容。
     const handler: NodeScalarHandler = apiReference({
       withFastify: true,
-      url: '/openapi.json',
+      url: `/${OPENAPI_ROUTE}`,
       pageTitle: 'Moelian API Reference',
     });
     this.scalarHandler = handler;
   }
 
-  @Get('openapi.json')
+  @Get(OPENAPI_ROUTE)
   async getOpenApiSpec(): Promise<unknown> {
     if (!this.config.docs.enabled) {
       throw new AppError('NOT_FOUND');
@@ -64,7 +67,7 @@ export class DocsController {
     return this.cachedSpec;
   }
 
-  @Get('docs')
+  @Get(DOCS_ROUTE)
   getDocs(@Req() req: NodeRequest, @Res() res: NodeResponse): void {
     if (!this.config.docs.enabled) {
       throw new AppError('NOT_FOUND');

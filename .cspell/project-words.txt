@@ -1,5 +1,6 @@
 autoincrement
 bilibili
+consola
 datname
 deepseek
 echarts

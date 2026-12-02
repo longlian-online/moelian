@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsdown",
-    "dev": "tsdown --watch --on-success \"node --import ./dist/instrumentation.mjs ./dist/main.mjs\"",
+    "dev": "node --watch --import @oxc-node/core/register --import ./src/instrumentation.ts ./src/main.ts",
     "start": "node --import ./dist/instrumentation.mjs ./dist/main.mjs",
     "test": "vitest run --config ./vitest.config.mts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
@@ -37,6 +37,7 @@
     "@prisma/instrumentation": "catalog:prisma",
     "@scalar/nestjs-api-reference": "catalog:nest",
     "bcrypt": "catalog:utils",
+    "consola": "catalog:utils",
     "cos-nodejs-sdk-v5": "catalog:utils",
     "jose": "catalog:utils",
     "reflect-metadata": "catalog:nest",
@@ -48,6 +49,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "catalog:test",
     "@nestjs/testing": "catalog:nest",
+    "@oxc-node/core": "catalog:build",
     "@types/bcrypt": "catalog:types",
     "@types/node": "catalog:types",
     "tsdown": "catalog:build",

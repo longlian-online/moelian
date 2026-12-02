@@ -1,6 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import type { NestNodeApplication } from '@nestjs/platform-node';
 
+import { AppController } from './app.controller.ts';
 import { CleanupModule } from './infra/cleanup/cleanup.module.ts';
 import { AppConfigModule, AppConfigService } from './infra/config/app-config.module.ts';
 import type { AppConfigModuleOptions } from './infra/config/app-config.module.ts';
@@ -26,6 +27,7 @@ import { UsersModule } from './modules/users/users.module.ts';
 import { WorksModule } from './modules/works/works.module.ts';
 
 @Module({
+  controllers: [AppController],
   imports: [
     ObservabilityModule,
     ErrorsModule,

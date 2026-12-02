@@ -173,6 +173,19 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点，PGlite �
     expect(docsRes.statusCode).toBe(200);
     expect(docsRes.body.toLowerCase()).toContain('scalar');
 
+    const rootWithDocsRes = await withDocs.inject({ method: 'GET', url: '/' });
+    expect(rootWithDocsRes.statusCode).toBe(200);
+    const rootWithDocsBody = rootWithDocsRes.json<{
+      service: string;
+      message: string;
+      docs?: string;
+      openapi?: string;
+    }>();
+    expect(rootWithDocsBody.service).toBe('moelian-api');
+    expect(rootWithDocsBody.message).toContain('moelian');
+    expect(rootWithDocsBody.docs).toBe('/docs');
+    expect(rootWithDocsBody.openapi).toBe('/openapi.json');
+
     await withDocs.close();
     app = undefined;
 
@@ -181,6 +194,19 @@ describe('Full AppModule E2E 契约与安全验收（10 域 48 端点，PGlite �
       404,
     );
     expect((await withoutDocs.inject({ method: 'GET', url: '/docs' })).statusCode).toBe(404);
+
+    const rootWithoutDocsRes = await withoutDocs.inject({ method: 'GET', url: '/' });
+    expect(rootWithoutDocsRes.statusCode).toBe(200);
+    const rootWithoutDocsBody = rootWithoutDocsRes.json<{
+      service: string;
+      message: string;
+      docs?: string;
+      openapi?: string;
+    }>();
+    expect(rootWithoutDocsBody.service).toBe('moelian-api');
+    expect(rootWithoutDocsBody.message).toContain('moelian');
+    expect(rootWithoutDocsBody.docs).toBeUndefined();
+    expect(rootWithoutDocsBody.openapi).toBeUndefined();
   });
 
   it('验证 feedback 413/415 流式拒收、3 次/10 分限流、真实落库分页及管理端 private, no-store 响应头', async () => {

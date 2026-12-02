@@ -41,6 +41,7 @@ interface ManagedInstrumentation {
 export interface TelemetryState {
   sdk?: NodeSDK;
   instrumentations?: ReadonlyArray<ManagedInstrumentation>;
+  logsEnabled?: boolean;
   tracesEnabled?: boolean;
   metricsEnabled?: boolean;
   tracer?: Tracer;
@@ -230,6 +231,7 @@ export const initializeTelemetry = (): TelemetryState => {
   const state: TelemetryState = {
     sdk,
     instrumentations,
+    logsEnabled: logsMode === 'otlp',
     tracesEnabled,
     metricsEnabled,
     tracer: tracesEnabled ? trace.getTracer('moelian-api') : undefined,

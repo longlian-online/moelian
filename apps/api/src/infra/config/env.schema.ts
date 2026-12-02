@@ -8,14 +8,15 @@ const TRAILING_SLASHES_PATTERN = /\/+$/;
 const MIN_JWT_SECRET_LENGTH = 32;
 const DEFAULT_DEV_CORS_ORIGINS = ['http://localhost:3000', 'http://localhost:5173'] as const;
 const LOG_LEVELS = ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly'] as const;
+const LOG_FORMATS = ['auto', 'json', 'pretty'] as const;
 
-const booleanFlagSchema = (defaultValue: boolean) =>
+const optionalBooleanFlagSchema = () =>
   z
     .string()
     .optional()
-    .transform((raw, ctx) => {
+    .transform((raw, ctx): boolean | undefined => {
       if (raw === undefined) {
-        return defaultValue;
+        return undefined;
       }
       const normalized = raw.trim().toLowerCase();
       if (BOOLEAN_TRUE_VALUES.has(normalized)) {
@@ -30,6 +31,9 @@ const booleanFlagSchema = (defaultValue: boolean) =>
       });
       return z.NEVER;
     });
+
+const booleanFlagSchema = (defaultValue: boolean) =>
+  optionalBooleanFlagSchema().transform((value) => value ?? defaultValue);
 
 const TrustProxySchema = z
   .string()
@@ -77,6 +81,15 @@ const LogLevelSchema = z
   })
   .pipe(z.enum(LOG_LEVELS, `LOG_LEVEL 必须为 ${LOG_LEVELS.join('/')} 之一`));
 
+const LogFormatSchema = z
+  .string()
+  .optional()
+  .transform((raw) => {
+    const trimmed = raw?.trim().toLowerCase();
+    return trimmed && trimmed.length > 0 ? trimmed : 'auto';
+  })
+  .pipe(z.enum(LOG_FORMATS, `LOG_FORMAT 必须为 ${LOG_FORMATS.join('/')} 之一`));
+
 const parseOriginList = (
   raw: string | undefined,
   defaultOrigins: ReadonlyArray<string>,
@@ -107,7 +120,8 @@ const AppConfigSchema = z
     AUTH_COOKIE_DOMAIN: z.string().trim().optional(),
     CORS_ALLOWED_ORIGINS: z.string().optional(),
     LOG_LEVEL: LogLevelSchema,
-    DOCS_ENABLED: booleanFlagSchema(false),
+    LOG_FORMAT: LogFormatSchema,
+    DOCS_ENABLED: optionalBooleanFlagSchema(),
     CLEANUP_CRON_ENABLED: booleanFlagSchema(false),
     COS_SECRET_ID: z.string().optional(),
     COS_SECRET_KEY: z.string().optional(),
@@ -172,9 +186,10 @@ const AppConfigSchema = z
       }),
       log: Object.freeze({
         level: env.LOG_LEVEL,
+        format: env.LOG_FORMAT,
       }),
       docs: Object.freeze({
-        enabled: env.DOCS_ENABLED,
+        enabled: env.DOCS_ENABLED ?? env.NODE_ENV === 'development',
       }),
       cleanup: Object.freeze({
         cronEnabled: env.CLEANUP_CRON_ENABLED,

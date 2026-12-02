@@ -8,6 +8,9 @@ import type { DbClient } from '@moelian/db';
 import { DB_CLIENT } from '../db/db.tokens.ts';
 import { Public } from '../security/auth.decorators.ts';
 
+export const HEALTHZ_ROUTE = 'healthz';
+const READYZ_ROUTE = 'readyz';
+
 @Controller()
 @Public()
 @SkipThrottle()
@@ -17,7 +20,7 @@ export class HealthController {
     private readonly httpAdapterHost: HttpAdapterHost,
   ) {}
 
-  @Get('healthz')
+  @Get(HEALTHZ_ROUTE)
   healthz(): { readonly status: 'ok'; readonly uptime: number } {
     return {
       status: 'ok',
@@ -25,7 +28,7 @@ export class HealthController {
     };
   }
 
-  @Get('readyz')
+  @Get(READYZ_ROUTE)
   async readyz(@Res() res: NodeResponse): Promise<void> {
     const { httpAdapter } = this.httpAdapterHost;
     try {
