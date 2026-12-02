@@ -1,4 +1,7 @@
+import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
+
+import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 
 import { CleanupScheduler } from '../../../src/infra/cleanup/cleanup.scheduler.ts';
 import type { AppConfigService } from '../../../src/infra/config/app-config.module.ts';
@@ -16,6 +19,26 @@ const createMockLogger = (): AppLoggerService =>
   }) as unknown as AppLoggerService;
 
 describe('CleanupScheduler 定时清理调度', () => {
+  it('Cron 元数据绑定站点时区真源 SITE_TIME_ZONE', () => {
+    const handler: unknown = Object.getOwnPropertyDescriptor(
+      CleanupScheduler.prototype,
+      'handleDailyCleanup',
+    )?.value;
+    expect(handler).toBeTypeOf('function');
+    if (typeof handler !== 'function') return;
+
+    const cronOptions = new Reflector().get<{
+      readonly name?: string;
+      readonly timeZone?: string;
+      readonly cronTime?: string;
+    }>('SCHEDULE_CRON_OPTIONS', handler);
+    expect(cronOptions).toEqual({
+      name: 'moelian-daily-cleanup',
+      timeZone: SITE_TIME_ZONE,
+      cronTime: '0 0 1 * * *',
+    });
+  });
+
   it('cronEnabled 为 false 时跳过定时触发', async () => {
     const cleanExpiredUploads = vi.fn<() => Promise<number>>().mockResolvedValue(1);
     const cleanExpiredResources = vi.fn<() => Promise<number>>().mockResolvedValue(2);

@@ -1,1 +1,5 @@
-export { beijingDayStart, DAY_MS, formatBeijingDate } from '@moelian/contracts/common';
+export {
+  DAY_MS,
+  formatSiteDate as formatBeijingDate,
+  siteDayStart as beijingDayStart,
+} from '@moelian/contracts/common';

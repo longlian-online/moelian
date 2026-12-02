@@ -3,20 +3,20 @@ import { z } from 'zod';
 
 import { adminBase } from '../base.ts';
 import {
-  BeijingDateSchema,
-  beijingDayStart,
   ContentTypeSchema,
   createPaginatedSchema,
   createPositiveIntParamSchema,
   DAY_MS,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
+  SiteDateSchema,
+  siteDayStart,
   SortOrderSchema,
 } from '../common/index.ts';
 
 const BaseAnalyticsFilterSchema = z.object({
-  start: BeijingDateSchema,
-  end: BeijingDateSchema,
+  start: SiteDateSchema,
+  end: SiteDateSchema,
   contentType: ContentTypeSchema.optional(),
 });
 
@@ -25,8 +25,7 @@ const applyDateRangeCheck = <T extends z.ZodType<{ start: string; end: string }>
     .refine((value) => value.start <= value.end, '开始日期不能晚于结束日期')
     .refine(
       (value) =>
-        beijingDayStart(value.end).getTime() - beijingDayStart(value.start).getTime() <
-        366 * DAY_MS,
+        siteDayStart(value.end).getTime() - siteDayStart(value.start).getTime() < 366 * DAY_MS,
       '最多查询 366 天',
     );
 
@@ -94,7 +93,7 @@ export const AnalyticsMetricsSchema = z.object({
 export type AnalyticsMetrics = z.infer<typeof AnalyticsMetricsSchema>;
 
 export const AnalyticsDaySchema = AnalyticsMetricsSchema.extend({
-  date: BeijingDateSchema,
+  date: SiteDateSchema,
   averageStayMs: z.number().nonnegative().nullable(),
 });
 export type AnalyticsDay = z.infer<typeof AnalyticsDaySchema>;

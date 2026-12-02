@@ -8,11 +8,10 @@ import type {
   AnalyticsWorkDetailOutput,
   AnalyticsWorkRankItem,
 } from '@moelian/contracts/admin';
-import { DAY_MS, formatBeijingDate, ResourceType } from '@moelian/contracts/common';
+import { DAY_MS, formatSiteDate, ResourceType, siteDayRange } from '@moelian/contracts/common';
 import type { Prisma } from '@moelian/db';
 
 import { ResourceUrlService } from '../resources/resource-url.service.ts';
-import { analyticsBounds } from './analytics.repository.ts';
 import type { DailyMetricRow, MetricRow, StayRow, WorkRankRow } from './analytics.repository.ts';
 
 export const ANALYTICS_WORK_SELECT = {
@@ -89,12 +88,12 @@ export class AnalyticsMapper {
     rows: ReadonlyArray<DailyMetricRow>,
     stays: ReadonlyArray<StayRow> = [],
   ): Array<AnalyticsDay> {
-    const { start, end } = analyticsBounds(query);
+    const { start, end } = siteDayRange(query.start, query.end);
     const rowsByDate = groupRows(rows, (row) => row.date);
     const staysByDate = groupRows(stays, (row) => row.date);
     const result: Array<AnalyticsDay> = [];
     for (let time = start.getTime(); time < end.getTime(); time += DAY_MS) {
-      const date = formatBeijingDate(new Date(time));
+      const date = formatSiteDate(time);
       result.push({
         date,
         ...this.aggregateMetrics(rowsByDate.get(date) ?? []),

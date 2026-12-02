@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 
+import { SITE_TIME_ZONE } from '@moelian/contracts/common';
+
 import { AuthService } from '../../modules/auth/auth.service.ts';
 import { ResourcesService } from '../../modules/resources/resources.service.ts';
 import { UploadsService } from '../../modules/uploads/uploads.service.ts';
@@ -26,7 +28,7 @@ export class CleanupScheduler {
 
   @Cron('0 0 1 * * *', {
     name: 'moelian-daily-cleanup',
-    timeZone: 'Asia/Shanghai',
+    timeZone: SITE_TIME_ZONE,
   })
   async handleDailyCleanup(): Promise<CleanupRunResult | null> {
     if (!this.config.cleanup.cronEnabled) {

@@ -10,7 +10,7 @@ import type {
   AnalyticsWorkRankItem,
   AnalyticsWorkSortKey,
 } from '@moelian/contracts/admin';
-import { beijingDayStart, DAY_MS } from '@moelian/contracts/common';
+import { SITE_TIME_ZONE, siteDayRange } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
 import { Prisma } from '@moelian/db';
 
@@ -36,11 +36,6 @@ export interface WorkVisitCount {
   viewCount: number;
   chapterViewCount: number;
 }
-
-export const analyticsBounds = (query: Pick<AdminAnalyticsQuery, 'start' | 'end'>) => ({
-  start: beijingDayStart(query.start),
-  end: new Date(beijingDayStart(query.end).getTime() + DAY_MS),
-});
 
 const WORK_SORT_COLUMNS: Record<AnalyticsWorkSortKey, Prisma.Sql> = {
   title: Prisma.sql`title`,
@@ -74,7 +69,7 @@ const buildChapterOrderSql = (
 // 分享事件兼容 properties 中的历史 ID，拆分支以命中 (work_id, received_at) 索引；
 // completions 预聚合并省略 reading_*_id IS NOT NULL（LEFT JOIN 已排除），防 PG 误选全表 session 索引。
 const buildAnalyticsMetricsCte = (query: AdminAnalyticsQuery, workId?: number): Prisma.Sql => {
-  const { start, end } = analyticsBounds(query);
+  const { start, end } = siteDayRange(query.start, query.end);
   const chapterDimension = workId ? Prisma.sql`cid` : Prisma.sql`NULL::integer`;
   const attemptChapterDimension = workId ? Prisma.sql`s.cid` : Prisma.sql`NULL::integer`;
   const cidExpr = Prisma.sql`COALESCE(e.chapter_id, CASE WHEN e.properties->>'chapterId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'chapterId')::bigint <= 2147483647 THEN (e.properties->>'chapterId')::integer END END)`;
@@ -113,7 +108,7 @@ const buildAnalyticsMetricsCte = (query: AdminAnalyticsQuery, workId?: number): 
    ${workId ? Prisma.sql`AND c.work_id = ${workId}` : Prisma.empty}
   GROUP BY c.reading_attempt_id, c.reading_session_id, c.work_id, c.chapter_id
  ), rows AS (
-  SELECT wid, ${chapterDimension} AS cid, to_char(received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS day,
+  SELECT wid, ${chapterDimension} AS cid, to_char(received_at AT TIME ZONE ${SITE_TIME_ZONE}, 'YYYY-MM-DD') AS day,
    count(*) FILTER (WHERE event_type = 'work_detail_view') AS details,
    count(*) FILTER (WHERE event_type = 'chapter_view') AS views,
    count(*) FILTER (WHERE event_type = 'chapter_complete') AS completions,
@@ -122,13 +117,13 @@ const buildAnalyticsMetricsCte = (query: AdminAnalyticsQuery, workId?: number): 
    0::bigint AS attempts, 0::bigint AS completed
   FROM scoped GROUP BY wid, ${chapterDimension}, day
   UNION ALL
-  SELECT s.wid, ${attemptChapterDimension}, to_char(s.received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD'), 0, 0, 0, 0, 0, count(*),
+  SELECT s.wid, ${attemptChapterDimension}, to_char(s.received_at AT TIME ZONE ${SITE_TIME_ZONE}, 'YYYY-MM-DD') AS day, 0, 0, 0, 0, 0, count(*),
    count(*) FILTER (WHERE c.max_completed_at >= s.received_at)
   FROM starts s
   LEFT JOIN completions c
    ON c.reading_attempt_id = s.reading_attempt_id AND c.reading_session_id = s.reading_session_id
    AND c.work_id = s.wid AND c.chapter_id = s.cid
-  GROUP BY s.wid, ${attemptChapterDimension}, to_char(s.received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')
+  GROUP BY s.wid, ${attemptChapterDimension}, day
  )`;
 };
 
@@ -224,9 +219,9 @@ export class AnalyticsRepository {
   }
 
   async queryStayRows(query: AdminAnalyticsQuery): Promise<Array<StayRow>> {
-    const { start, end } = analyticsBounds(query);
+    const { start, end } = siteDayRange(query.start, query.end);
     return this.db.$queryRaw<Array<StayRow>>(Prisma.sql`
- SELECT to_char(received_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS date,
+ SELECT to_char(received_at AT TIME ZONE ${SITE_TIME_ZONE}, 'YYYY-MM-DD') AS date,
  properties->>'siteVisitId' AS "visitId", sum((properties->>'durationMs')::numeric)::float8 AS "durationMs"
  FROM "AnalyticsEvent" WHERE event_type = 'moelian.site_stay' AND received_at >= ${start} AND received_at < ${end}
  AND jsonb_typeof(properties->'durationMs') = 'number' AND properties->>'durationMs' ~ '^[0-9]+$'

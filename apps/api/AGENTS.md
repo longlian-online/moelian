@@ -25,6 +25,7 @@
 - **按查询复杂度决定是否抽离 Repository（深模块原则）**：Prisma 7 本身已是强类型通用仓储。全部 10 个业务域的常规 CRUD、软删除读写、简单联表与事务编排均由 `Service` 直接注入 `DB_CLIENT` 调用 Prisma，不为薄转发新建 `Repository`（跨模块复用的 `FOR UPDATE` 行锁下沉到 `src/infra/db/row-locks.ts`）。仅当模块承载重原生 CTE / 分区表聚合或多维动态筛选分段排序时（当前仅 `analytics` 与 `works`），才独立抽离纯深度查询 `*.repository.ts`，且仓储内不混入单行 CRUD 透传。
 - **跨模块读写边界**：每张活跃主表保持严格单一模块**写**归属（跨模块原子写入必须经由归属 `Service` 的 `*InTx` 方法）；跨模块只读优先复用归属 `Service` 的领域查询方法（复用业务谓词），对于轻量存在性/字段查询、行锁或会触发循环依赖的只读场景，允许在 `Service` / `Repository` 内直接通过 `DB_CLIENT` / `tx` 只读访问，不为规避直读而堆叠一对一透传壳方法。
 - **Prisma 与契约类型单一真源**：禁止手抄 Prisma 表字段或契约字段作为中间输入/输出 `interface`。带 `include` / `select` 的查询对象声明为 `satisfies Prisma.XxxInclude / XxxSelect` 并通过 `Prisma.XxxGetPayload` 派生返回类型；数据库 `snake_case` 写入参通过 `Readonly<Pick<Model, ...>>` 投影（`Json` 列覆写为 `Prisma.InputJsonValue`），避免裸露 `Prisma.*CreateInput` 破坏禁写与必填边界；查询入参与原生 SQL 行类型直接复用或派生自 `@moelian/contracts` 导出类型。
+- **站点时区单一真源与 DB UTC 会话**：业务层、原生 SQL（`AT TIME ZONE ${SITE_TIME_ZONE}`）与 Cron 调度禁止硬编码 `'Asia/Shanghai'` 或手算东八区偏移，统一从 `@moelian/contracts/common` 引用 `SITE_TIME_ZONE` 与 `siteDayRange`；`@moelian/db` 的 `createPrismaClient` 默认注入 `-c timezone=UTC`，保持连接会话与 Prisma UTC 语义一致。
 - **真实库行为测试优先**：全部 10 个业务模块的单元测试与全量契约 E2E 测试统一使用 `tests/helpers/pglite-db.ts`（`createPgliteTestDb`，基于真实 Prisma 7 客户端 + PGlite 内存 PostgreSQL 回放全量迁移）验证 SQL、CTE、窗口函数、约束与事务行为，仅 mock 外部基础设施（如 `CosService`），禁止在测试中 mock `prisma.*` 链式方法或构造伪造 DB 对象；涉及真实 PG 多连接锁竞争的并发场景保留 PG 17 集成测试。
 
 ## 运行时与模块边界

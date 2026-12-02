@@ -9,7 +9,13 @@
 - 新增领域错误只在 `DOMAIN_ERROR_SPECS` 增加一行 `{ status, message }`，由它自动派生 `DomainErrorCode`、`DOMAIN_ERRORS`（剥离 `status`）、`DOMAIN_ERROR_STATUS_MAP`、`APP_ERRORS` 与 `ERROR_STATUS_MAP`，不手写平行键表。
 - 反向状态码表（`STANDARD_STATUS_TO_ERROR_CODE`）、标准错误中文兜底文案（`resolveStandardErrorMessage`）与状态码查询（`resolveErrorStatus`）统一在本模块派生并导出，供消费端直接复用。
 
+## 时间与时区单一真源（`src/common/time.ts`）
+
+- 站点业务时区常量 `SITE_TIME_ZONE`（`'Asia/Shanghai'`）、`DAY_MS`、`IsoDateTimeSchema`、`SiteDateSchema`、`formatSiteDate`、`formatSiteDateTime`、`siteDayStart`、`siteDayRange` 与 `isValidSiteDate` 统一归口至 `src/common/time.ts` 并通过 `@moelian/contracts/common` 导出；`@moelian/api` 及新代码禁止硬编码 `'Asia/Shanghai'`（旧 `apps/main/server/` 过渡代码待阶段 4 删除）；私有 `+08:00` 偏移不对外导出且通过单测与 `SITE_TIME_ZONE` 交叉校验。
+- 格式化完全基于标准 `Intl.DateTimeFormat` + `formatToParts()` + `hourCycle: 'h23'`，不引入外部日期库，保证 Node（SSR/API）与浏览器（CSR）输出完全一致。
+- 本模块仅承载标准时间原语与固定格式 `YYYY-MM-DD` / `YYYY-MM-DD HH:mm(:ss)`，不放相对时间（如“3 分钟前”）或带 UI 文案的本地化逻辑。
+
 ## 契约编写与同构边界
 
 - 本包为纯同构源码包，禁止导入 Node 内置模块、`@moelian/db`、Prisma 或任何前后端运行期框架（由 `lint/boundaries.mts` 强制拦截）。
-- 全部路由采用 `inputStructure: 'detailed'`，字段严格 camelCase，时间戳使用 `z.iso.datetime()`，列表分页统一复用 `createPaginatedSchema`（`{ items, total }`）；写接口的 `body` 拆分为独立具名导出 Schema，供前端表单直接复用。
+- 全部路由采用 `inputStructure: 'detailed'`，字段严格 camelCase，时间戳统一复用 `IsoDateTimeSchema`（`z.iso.datetime()`），列表分页统一复用 `createPaginatedSchema`（`{ items, total }`）；写接口的 `body` 拆分为独立具名导出 Schema，供前端表单直接复用。
