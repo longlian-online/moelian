@@ -3,7 +3,7 @@ import { pick } from 'radash';
 
 import { RepositoryConflict } from '#server/types/repository_error';
 import type { PageRequestSchema } from '#shared/dto';
-import { Prisma, Status } from '@moelian/db';
+import { containsFilter, Prisma, Status } from '@moelian/db';
 import type { Chapter, Resource } from '@moelian/db';
 
 import type { Work } from '../lib/prisma';
@@ -102,9 +102,7 @@ export const listForAdmin = async (params: ListForAdminInput) => {
     deleted_at: {
       equals: null,
     },
-    title: {
-      contains: params.like.title,
-    },
+    title: containsFilter(params.like.title),
   };
 
   const [total, list] = await Promise.all([

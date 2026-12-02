@@ -10,7 +10,7 @@ import type {
   AdminUserListQuery,
 } from '@moelian/contracts/admin';
 import type { DbClient, DbTransactionClient, Prisma } from '@moelian/db';
-import { isUniqueConstraintError, Status } from '@moelian/db';
+import { containsFilter, isUniqueConstraintError, Status } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 import { RefreshSessionRevoker } from '../../infra/db/refresh-session-revoker.ts';
@@ -50,11 +50,11 @@ export class UsersService {
   async listForAdmin(query: AdminUserListQuery): Promise<AdminUserListOutput> {
     const where: Prisma.UserWhereInput = {
       deleted_at: null,
-      ...(query.id !== undefined ? { id: query.id } : {}),
-      ...(query.role !== undefined ? { role: query.role } : {}),
-      ...(query.status !== undefined ? { status: query.status } : {}),
-      ...(query.username !== undefined ? { username: { contains: query.username } } : {}),
-      ...(query.nickname !== undefined ? { nickname: { contains: query.nickname } } : {}),
+      id: query.id,
+      role: query.role,
+      status: query.status,
+      username: containsFilter(query.username),
+      nickname: containsFilter(query.nickname),
     };
 
     const skip = (query.page - 1) * query.limit;

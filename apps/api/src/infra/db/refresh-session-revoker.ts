@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import type { DbClient, DbTransactionClient } from '@moelian/db';
+import { notFilter } from '@moelian/db';
 
 /**
  * 统一的刷新会话吊销执行器，供 AuthModule 与 UsersModule 在同一事务中复用，
@@ -18,7 +19,7 @@ export class RefreshSessionRevoker {
       where: {
         user_id: userId,
         revoked_at: null,
-        ...(exceptSessionId !== undefined ? { id: { not: exceptSessionId } } : {}),
+        id: notFilter(exceptSessionId),
       },
       data: { revoked_at: now },
     });

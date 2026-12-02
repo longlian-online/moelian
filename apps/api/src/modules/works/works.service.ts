@@ -16,7 +16,7 @@ import type {
   PublicWorkListQuery,
 } from '@moelian/contracts/public';
 import type { DbClient, Work } from '@moelian/db';
-import { Status } from '@moelian/db';
+import { notFilter, Status } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
@@ -148,10 +148,10 @@ export class WorksService {
       where: { id },
       data: {
         title: input.title,
-        ...(input.typeId !== undefined ? { type_id: input.typeId } : {}),
+        type_id: input.typeId,
         content_type: input.contentType,
         author: input.author,
-        ...(input.group !== undefined ? { group: input.group } : {}),
+        group: input.group,
         description: input.description,
         length_type: input.lengthType,
         serial_status: input.serialStatus,
@@ -247,7 +247,7 @@ export class WorksService {
       where: {
         title,
         deleted_at: null,
-        ...(excludeId !== undefined ? { id: { not: excludeId } } : {}),
+        id: notFilter(excludeId),
       },
     });
   }

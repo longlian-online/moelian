@@ -9,7 +9,7 @@ import type {
 import { ResourceType } from '@moelian/contracts/common';
 import type { PublicChapterContent } from '@moelian/contracts/public';
 import type { Chapter, DbClient, DbTransactionClient } from '@moelian/db';
-import { ContentType, Prisma, Status, UploadBatchStatus } from '@moelian/db';
+import { containsFilter, ContentType, Prisma, Status, UploadBatchStatus } from '@moelian/db';
 
 import { CosService } from '../../infra/cos/cos.service.ts';
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
@@ -85,11 +85,11 @@ export class ChaptersService {
   async listForAdmin(query: AdminChapterListQuery): Promise<AdminChapterListOutput> {
     const where: Prisma.ChapterWhereInput = {
       deleted_at: null,
-      ...(query.id !== undefined ? { id: query.id } : {}),
-      ...(query.workId !== undefined ? { work_id: query.workId } : {}),
-      ...(query.status !== undefined ? { status: query.status } : {}),
-      ...(query.contentType !== undefined ? { content_type: query.contentType } : {}),
-      ...(query.title !== undefined ? { title: { contains: query.title } } : {}),
+      id: query.id,
+      work_id: query.workId,
+      status: query.status,
+      content_type: query.contentType,
+      title: containsFilter(query.title),
     };
     const skip = (query.page - 1) * query.limit;
     const [total, items] = await Promise.all([

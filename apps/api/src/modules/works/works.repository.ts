@@ -4,11 +4,33 @@ import type { AdminWorkListQuery } from '@moelian/contracts/admin';
 import type { AdminWorkSortKey, SortOrder } from '@moelian/contracts/common';
 import type { PublicWorkListQuery } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
-import { Prisma, Status } from '@moelian/db';
+import { containsFilter, Prisma, Status } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 import { WORK_INCLUDE } from './works.mapper.ts';
 import type { WorkWithCoverAndTags } from './works.mapper.ts';
+
+const buildAdminWhere = (params: AdminWorkListQuery): Prisma.WorkWhereInput => {
+  const where: Prisma.WorkWhereInput = {
+    deleted_at: null,
+    id: params.id,
+    content_type: params.contentType,
+    length_type: params.lengthType,
+    status: params.status,
+    type_id: params.typeId,
+    serial_status: params.serialStatus,
+    title: containsFilter(params.title),
+    author: containsFilter(params.author),
+  };
+
+  if (params.boundToTagId !== undefined && params.boundToTag !== undefined) {
+    where.workTags = params.boundToTag
+      ? { some: { tag_id: params.boundToTagId } }
+      : { none: { tag_id: params.boundToTagId } };
+  }
+
+  return where;
+};
 
 const buildAdminOrderBy = (
   sortBy?: AdminWorkSortKey,
@@ -175,23 +197,7 @@ export class WorksRepository {
   async listForAdmin(
     params: AdminWorkListQuery,
   ): Promise<{ readonly items: Array<WorkWithCoverAndTags>; readonly total: number }> {
-    const where: Prisma.WorkWhereInput = {
-      deleted_at: null,
-      ...(params.id !== undefined ? { id: params.id } : {}),
-      ...(params.contentType !== undefined ? { content_type: params.contentType } : {}),
-      ...(params.lengthType !== undefined ? { length_type: params.lengthType } : {}),
-      ...(params.status !== undefined ? { status: params.status } : {}),
-      ...(params.typeId !== undefined ? { type_id: params.typeId } : {}),
-      ...(params.serialStatus !== undefined ? { serial_status: params.serialStatus } : {}),
-      ...(params.title !== undefined ? { title: { contains: params.title } } : {}),
-      ...(params.author !== undefined ? { author: { contains: params.author } } : {}),
-    };
-
-    if (params.boundToTagId !== undefined && params.boundToTag !== undefined) {
-      where.workTags = params.boundToTag
-        ? { some: { tag_id: params.boundToTagId } }
-        : { none: { tag_id: params.boundToTagId } };
-    }
+    const where = buildAdminWhere(params);
 
     const skip = (params.page - 1) * params.limit;
     const take = params.limit;

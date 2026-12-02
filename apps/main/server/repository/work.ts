@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 import type { PageRequestSchema } from '#shared/dto';
 import type { SortType, TagMatchMode } from '#shared/dto/web/work';
 import type { ContentType, Resource, Work } from '@moelian/db';
-import { Prisma, Status } from '@moelian/db';
+import { containsFilter, Prisma, Status } from '@moelian/db';
 
 export type CreateWorkInput = Omit<
   Work,
@@ -49,8 +49,8 @@ export interface ListForAdminInput {
 export const listForAdmin = async (params: ListForAdminInput) => {
   const where: Prisma.WorkWhereInput = {
     ...params.equals,
-    title: { contains: params.like?.title },
-    author: { contains: params.like?.author },
+    title: containsFilter(params.like?.title),
+    author: containsFilter(params.like?.author),
     deleted_at: { equals: null },
   };
   const tagBinding = params.tagBinding;

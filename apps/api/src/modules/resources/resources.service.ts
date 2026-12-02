@@ -57,7 +57,7 @@ export class ResourcesService {
     return this.db.resource.findFirst({
       where: {
         id,
-        ...(status !== undefined ? { status } : {}),
+        status,
       },
     });
   }
@@ -80,7 +80,7 @@ export class ResourcesService {
       where: { id: { in: validIds } },
       data: {
         status: Status.Disable,
-        ...(touchUpdatedAt !== undefined ? { updated_at: touchUpdatedAt } : {}),
+        updated_at: touchUpdatedAt,
       },
     });
   }

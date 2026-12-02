@@ -41,7 +41,7 @@ export class AnalyticsQueryService {
       this.db.work.count({
         where: {
           deleted_at: null,
-          ...(query.contentType !== undefined ? { content_type: query.contentType } : {}),
+          content_type: query.contentType,
         },
       }),
     ]);
@@ -95,7 +95,7 @@ export class AnalyticsQueryService {
       where: {
         id,
         deleted_at: null,
-        ...(query.contentType !== undefined ? { content_type: query.contentType } : {}),
+        content_type: query.contentType,
       },
       select: ANALYTICS_WORK_SELECT,
     });

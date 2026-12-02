@@ -2,7 +2,7 @@ import dayjs from 'dayjs';
 
 import type { PageRequestSchema } from '#shared/dto';
 import type { Prisma, Resource, Tag } from '@moelian/db';
-import { Status } from '@moelian/db';
+import { containsFilter, Status } from '@moelian/db';
 
 export interface ListForAdminInput {
   equals: Partial<Pick<Tag, 'id'>>;
@@ -20,7 +20,7 @@ export type UpdateTagInput = Partial<Pick<Tag, 'content'>> & {
 export const listForAdmin = async (params: ListForAdminInput) => {
   const where: Prisma.TagWhereInput = {
     ...params.equals,
-    content: params.like.content ? { contains: params.like.content } : undefined,
+    content: containsFilter(params.like.content),
     deleted_at: null,
   };
 

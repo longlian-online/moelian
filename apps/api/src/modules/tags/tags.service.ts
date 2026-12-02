@@ -12,7 +12,7 @@ import type {
 import { ENDING_TAG_NAMES, splitClassificationTags } from '@moelian/contracts/common';
 import type { PublicTagItem } from '@moelian/contracts/public';
 import type { DbClient, Prisma, Tag } from '@moelian/db';
-import { isUniqueConstraintError } from '@moelian/db';
+import { containsFilter, isUniqueConstraintError } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
@@ -43,8 +43,8 @@ export class TagsService {
   async listForAdmin(query: AdminTagListQuery): Promise<AdminTagListOutput> {
     const where: Prisma.TagWhereInput = {
       deleted_at: null,
-      ...(query.id !== undefined ? { id: query.id } : {}),
-      ...(query.content !== undefined ? { content: { contains: query.content } } : {}),
+      id: query.id,
+      content: containsFilter(query.content),
     };
     const skip = (query.page - 1) * query.limit;
     const [total, items] = await Promise.all([
@@ -121,7 +121,7 @@ export class TagsService {
           where: { id },
           data: {
             content: input.content,
-            ...(input.coverId !== undefined ? { cover_id: input.coverId } : {}),
+            cover_id: input.coverId,
             updated_at: now,
           },
         });
