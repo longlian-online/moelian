@@ -4,12 +4,10 @@ defineOptions({ name: 'DefaultLayout' });
 
 const { isMobile } = useDevice();
 const { dialogState, handleGlobalConfirm } = useConfirm();
-// 控制导航抽屉的显示/隐藏状态
 const drawer = ref(false);
 const toggleDrawer = () => {
   drawer.value = !drawer.value;
 };
-//在阅读器中注入 不显示导航条
 const isNavbarVisible = ref(true);
 provide('isNavbarVisible', isNavbarVisible);
 provide('drawer-state', drawer);
@@ -55,7 +53,6 @@ watch(
       <slot />
     </v-main>
     <BackToTop v-if="!route.meta.baseNav && !route.meta.readerTheme" />
-    <!-- 全局组件 -->
     <Tip />
     <ConfirmDialog
       v-model="dialogState.isVisible"
@@ -65,7 +62,6 @@ watch(
       :confirm-text="dialogState.confirmText"
       @confirm="handleGlobalConfirm"
     />
-    <!-- 在阅读器中不显示页脚 -->
     <DesktopFooter v-if="!$route.meta.hideFooter" />
   </v-app>
 </template>
@@ -125,10 +121,8 @@ watch(
 .v-main {
   padding-bottom: 56px;
 }
-/* 定义进入和离开的动画效果 */
 .fade-enter-active,
 .fade-leave-active {
-  /* 同时过渡 opacity 和 transform，持续时间设为 0.3 秒 */
   transition: all 0.3s ease;
 }
 

@@ -1,4 +1,3 @@
-/** public 静态资源路径统一在此维护；组件使用语义名称，不依赖文件格式。 */
 export const publicAssets = {
   defaultCover: '/default.webp',
   imageError: '/error-default.webp',

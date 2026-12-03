@@ -2,9 +2,6 @@ import { isUploadAbortError, putBlobWithProgress } from '~/utils/upload/transfer
 
 const COS_UPLOAD_TIMEOUT_MS = 120_000;
 
-/**
- * 获取 COS 上传 URL 的接口返回类型
- */
 interface CosUploadUrlRes {
   id: number;
   url: string;
@@ -12,18 +9,15 @@ interface CosUploadUrlRes {
 }
 
 export interface UploadProgress {
-  percent: number; // 上传进度（0-100）
-  speed: string; // 上传速度（格式化，如 "2.30 MB/s"）
-  loaded: number; // 已上传字节数
-  total: number; // 总字节数
+  percent: number; // 0-100
+  speed: string;
+  loaded: number;
+  total: number;
 }
 
 const createCancelError = (cause?: unknown) =>
   new Error('用户取消了上传', cause !== undefined ? { cause } : undefined);
 
-/**
- * 格式化上传速度
- */
 const formatSpeed = (bytesPerSecond: number): string => {
   if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return '0 B/s';
   const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
@@ -36,15 +30,6 @@ const formatSpeed = (bytesPerSecond: number): string => {
   return `${speed.toFixed(2)} ${units[index]}`;
 };
 
-/**
- * 上传文件到 COS
- * @param file 要上传的 File 对象
- * @param getUploadUrlApi 后端获取上传 URL 的 API 路径
- * @param type 业务类型 (Manga / Novel / Avatar / Cover)
- * @param onProgress 上传进度回调
- * @param signal 取消上传的 AbortSignal
- * @returns 上传完成的资源 ID
- */
 export const uploadToCos = async (
   file: File,
   getUploadUrlApi: string,
@@ -52,7 +37,6 @@ export const uploadToCos = async (
   onProgress?: (progress: UploadProgress) => void,
   signal?: AbortSignal,
 ): Promise<number> => {
-  // 验证文件参数
   if (!(file instanceof File)) {
     throw new Error('文件参数无效');
   }
@@ -65,7 +49,6 @@ export const uploadToCos = async (
     throw createCancelError(signal.reason);
   }
 
-  // 获取扩展名
   const ext = file.name.split('.').pop() ?? '';
 
   const { data, error } = await useApiFetch<CosUploadUrlRes>(getUploadUrlApi, {

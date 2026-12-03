@@ -58,9 +58,8 @@ export const countAnalyticsChapters = (workId: number) =>
     where: { work_id: workId, deleted_at: null },
   });
 
-// 分享事件的历史作品/章节 ID 保存在 properties 中，不能只按顶层 work_id 查询；
-// 传入 workId 时拆出顶层 work_id 分支以命中 (work_id, received_at) 索引，并预聚合 completions 避免逐行相关子查询；
-// completions 不额外加 reading_*_id IS NOT NULL（外层 LEFT JOIN 已天然排除 NULL），避免诱发 PG 误选全表 reading_session_id_idx。
+// 分享事件需兼容旧 properties ID，传 workId 时拆出顶层分支以命中 (work_id, received_at) 索引；
+// completions 预聚合并省略 reading_*_id IS NOT NULL，避免 PG 误选全表 reading_session_id_idx。
 const analyticsMetricsCte = (query: AnalyticsQuery, workId?: number) => {
   const { start, end } = analyticsBounds(query);
   const chapterDimension = workId ? Prisma.sql`cid` : Prisma.sql`NULL::integer`;

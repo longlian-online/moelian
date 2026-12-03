@@ -159,7 +159,6 @@ describe('submitReaderClassification', () => {
     });
     vi.mocked(repo.listReadableChaptersForClassification).mockResolvedValue([{ id: 10 }]);
 
-    // 题材混入 HE
     vi.mocked(repo.findActiveTagsByIds).mockResolvedValueOnce([
       { id: 101, content: '校园' },
       { id: 201, content: 'HE' },
@@ -175,7 +174,6 @@ describe('submitReaderClassification', () => {
       }),
     ).rejects.toMatchObject({ code: ErrorMap.CLASSIFICATION_TAG_STALE.code });
 
-    // 分类缺失（已删除）
     vi.mocked(repo.findActiveTagsByIds).mockResolvedValueOnce([
       { id: 101, content: '校园' },
       { id: 201, content: 'HE' },

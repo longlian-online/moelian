@@ -35,7 +35,6 @@ export const updateStatus = async (id: Chapter['id'], status: Status) => {
     throw new DATA_NOT_EXISTS();
   }
 
-  // 如果是上架，需要判断资源是否准备好
   if (status === Status.Enable && !productReady(chapter)) {
     throw new RESOURCE_NOT_READY();
   }
@@ -89,7 +88,6 @@ export type CreateChapterInput = Omit<dao.CreateChapterInput, 'biz_no'> &
 export const create = (data: CreateChapterInput) =>
   translateConflict(dao.create({ ...data, biz_no: data.biz_no ?? uuidv7() }), createConflictErrors);
 
-// 获取内容，如果是小说，直接返回源文件，如果是漫画，需要列出文件夹下所有文件
 export const getContentByID = async (id: Chapter['id'], baseURL: string) => {
   const chapter = await dao.getEnableById(id);
   if (!chapter) {
@@ -143,11 +141,6 @@ export const getContentByID = async (id: Chapter['id'], baseURL: string) => {
 const getMangaContent = async (resourceID: number | null) =>
   getDirResourceWithDefault(resourceID, ResourceType.ExtractManga);
 
-/**
- * 获取文件夹类型资源的所有文件链接，当该资源在数据库中无法获取时，返回默认的文件地址列表
- * @param resourceID 资源ID
- * @param resourceType 资源类型（用于在无法获取到资源的地址时返回默认文件地址列表）
- */
 const getDirResourceWithDefault = async (resourceID: number | null, resourceType: ResourceType) => {
   let key = getDefaultResourceKeyByType(resourceType);
 
@@ -161,11 +154,6 @@ const getDirResourceWithDefault = async (resourceID: number | null, resourceType
   return await getDirAllObjectURLs(key);
 };
 
-/**
- * 获取文件夹类型资源的所有文件链接，当该资源在数据库中无法获取时，返回默认的文件地址列表
- * @param resourceID 资源ID
- * @param resourceType 资源类型（用于在无法获取到资源的地址时返回默认文件地址列表）
- */
 const getDirResourceMapWithDefault = async (
   resourceID: number | null,
   resourceType: ResourceType,
@@ -182,15 +170,7 @@ const getDirResourceMapWithDefault = async (
   return await getDirAllObjectURLMap(key);
 };
 
-/**
- * 获取小说内容链接
- * 存在两种小说内容的存储类型
- * 1. 旧版存储方式（仅一个DOCX文件）
- * 2. 新版存储方式（资源指向一个文件夹，文件夹下存在一个 index.json 和 相关资源）
- * 新版存储方式的小说将返回一个 record，键为文件名，值为文件地址
- * @param novel
- * @param baseUrl
- */
+/** product_id 对应新版提取目录（含 index.json），content_id 对应旧版单 DOCX 文件。 */
 const getNovelContent = async (novel: Chapter, baseUrl: string) => {
   if (novel.product_id) {
     const urls = await getDirResourceMapWithDefault(novel.product_id, ResourceType.ExtractNovel);

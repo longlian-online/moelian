@@ -25,7 +25,6 @@ export const create = async (data: CreateWorkInput) => {
   return work;
 };
 
-// 检查标题是否重复
 const hasRepeatTitle = async (title: string) => {
   const count = await dao.count({ title });
   return count !== 0;
@@ -125,13 +124,9 @@ export const detailForWeb = async (id: Work['id']) => {
   };
 };
 
-/**
- * 逻辑：1.校验作品是否存在 2.清空旧标签 3.绑定新标签
- */
 export const updateWorkTags = async (workId: number, tagIds: Array<number>) => {
   const work = await dao.getWorkByID(workId);
   if (!work) throw new TAG_NOT_EXISTS();
-  //校验 tagIds 是否存在且未删除
   const validCount = await tagDao.countValidTagsByIds(tagIds);
   if (validCount !== tagIds.length) throw new PARAMS_ERROR();
   await useDB().$transaction(async (tx) => {

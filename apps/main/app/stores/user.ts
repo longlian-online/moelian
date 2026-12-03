@@ -7,7 +7,6 @@ import type {
   UserAdminListRes,
 } from '#shared/dto/admin/user';
 
-// 删除用户的 Action
 const deleteUser = async (id: number) => {
   const { data: deleteRes, error: deleteError } = await useApiFetch(`/api/admin/user/${id}`, {
     method: 'DELETE',
@@ -15,7 +14,6 @@ const deleteUser = async (id: number) => {
   return { deleteRes, deleteError };
 };
 
-// 更新用户状态的 Action
 const updateUserStatus = async (id: number, newStatus: string) => {
   const { data: updateRes, error: updateError } = await useApiFetch(
     `/api/admin/user/${id}/status`,
@@ -29,7 +27,6 @@ const updateUserStatus = async (id: number, newStatus: string) => {
   return { updateRes, updateError };
 };
 
-// 重置用户密码的 Action
 const resetPassword = async (id: number) => {
   const { data: resetRes, error: resetError } = await useApiFetch<ResetPasswordRes>(
     `/api/admin/user/${id}/reset-password`,
@@ -41,18 +38,13 @@ const resetPassword = async (id: number) => {
 };
 
 export const useUserStore = defineStore('user', () => {
-  // === 状态 (State) ===
-
-  // 创建用户的表单数据
   const newUsername = ref('');
   const newRole = ref('Normal');
   const postPending = ref(false);
-  //搜索查询参数
   const searchForm = reactive<UserAdminListReq>({
     page: 1,
     limit: 10,
   });
-  // 防抖的查询参数
   const debouncedQuery = ref(searchForm);
 
   watch(
@@ -63,8 +55,6 @@ export const useUserStore = defineStore('user', () => {
     { deep: true },
   );
 
-  // === API 请求 (Actions) ===
-  // 获取用户列表的请求，useApiFetch 会在依赖变化时自动重新请求
   const {
     data: resData,
     error: listError,
@@ -80,7 +70,6 @@ export const useUserStore = defineStore('user', () => {
     ),
   });
 
-  // 创建用户的 Action
   const createUser = async () => {
     const {
       data: postData,
@@ -97,12 +86,10 @@ export const useUserStore = defineStore('user', () => {
     return { postData, postError };
   };
 
-  //Getter
   const listData = computed(() => resData.value?.data?.list ?? []);
   const totalItems = computed(() => resData.value?.data?.total ?? 0);
   const pageCount = computed(() => Math.ceil(totalItems.value / searchForm.limit));
   return {
-    // 状态
     searchForm,
     isPending,
     newUsername,
@@ -112,7 +99,6 @@ export const useUserStore = defineStore('user', () => {
     listError,
     pageCount,
 
-    // 方法
     refreshList,
     createUser,
     deleteUser,

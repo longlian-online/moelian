@@ -13,18 +13,15 @@ export const login = async (data: { username: string; password: string; cosBaseU
     throw new USERNAME_OR_PASSWORD_ERROR();
   }
 
-  // 验证密码
   const matched = bcrypt.compareSync(data.password, user.password);
   if (!matched) {
     throw new USERNAME_OR_PASSWORD_ERROR();
   }
 
-  // 检查用户状态
   if (user.status === Status.Disable) {
     throw new USER_DISABLE();
   }
 
-  // 设置用户会话
   return {
     id: user.id,
     nickname: user.nickname,

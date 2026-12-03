@@ -16,8 +16,6 @@ export const createPositiveIntParamSchema = (max = MAX_INT32) => {
 
 export const PositiveIntIdParamSchema = createPositiveIntParamSchema(MAX_INT32);
 
-export const IsoDateTimeSchema = z.iso.datetime();
-
 export const QueryStringArraySchema = z.union([
   z.array(z.string()),
   z.string().transform((value) => [value]),

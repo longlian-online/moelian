@@ -1,4 +1,3 @@
-// 主题表
 const READER_THEME_PRESETS = {
   green: {
     name: '清新绿',
@@ -59,7 +58,6 @@ const READER_THEME_PRESETS = {
 export const useReaderTheme = () => {
   const theme = useVTheme();
 
-  //共享ref。
   const themeChoice = useCookie<'green' | keyof typeof READER_THEME_PRESETS>('reader-theme', {
     maxAge: 60 * 60 * 24 * 365,
     default: () => 'green',
@@ -71,13 +69,12 @@ export const useReaderTheme = () => {
 
     const themeName = `reader-theme-${validKey}`;
 
-    // 如果主题不存在，就创建
     if (!theme.themes.value[themeName]) {
       const base = theme.themes.value.light;
       if (!base) return;
       theme.themes.value[themeName] = {
         ...base,
-        dark: validKey === 'night', // 夜间模式时用 dark
+        dark: validKey === 'night',
         colors: {
           ...base.colors,
           background: preset.background,

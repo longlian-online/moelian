@@ -11,16 +11,13 @@ const { generateCoverImage } = useCoverCanvas();
 const { $tip } = useNuxtApp();
 const adminWorkStore = useAdminWorkStore();
 const overlay = ref(false);
-// 步骤状态，从 1 开始
 const currentStep = ref(1);
 const router = useRouter();
 const form = useTemplateRef<VForm>('form');
 const { selectedCoverFile, coverFile, cropDialogOpen, cropSourceUrl, confirmCrop, cancelCrop } =
   useCoverCrop();
-//进度条和速度
 const progress = ref(0);
 const speed = ref('O MB/s');
-//取消上传函数
 const uploadController = ref<AbortController | null>(null);
 
 let workId: number | null = null;
@@ -32,10 +29,8 @@ const formData = ref<WorkCreateReq>({
   lengthType: 'Short',
   contentType: 'Manga',
 });
-//是否启用默认封面
 const isOpenDefaultCover = ref(false);
 
-// 验证规则
 const titleRules = [
   (v: string) => !!v || '标题不能为空',
   (v: string) => v.length <= 64 || '标题不能超过64个字符',
@@ -49,10 +44,7 @@ const descriptionRules = [
   (v: string) => v.length >= 10 || '描述至少需要10个字符',
   (v: string) => v.length <= 500 || '描述不能超过500个字符',
 ];
-//预留字段
-// const typeRules = [(v: string) => !!v || '作品类别不能为空'];
 
-// 验证表单并调用 API 创建作品
 const validateAndGoNext = async (next: () => void) => {
   if (!form.value) return;
 
@@ -72,7 +64,6 @@ const validateAndGoNext = async (next: () => void) => {
     return;
   }
 
-  // 成功逻辑
   workId = data.value.data.id;
   await adminWorkStore.refreshList();
   $tip('作品创建成功！', { color: 'success', icon: 'mdi-check-circle' });
@@ -80,24 +71,19 @@ const validateAndGoNext = async (next: () => void) => {
 };
 
 const submitForm = async () => {
-  // 1. 如果勾选了默认封面
   if (isOpenDefaultCover.value) {
-    // 1a. 检查是否同时上传了文件
     if (coverFile.value) {
-      // 默认封面和文件上传冲突，阻止提交并给出提示
       $tip('你已启用默认封面，不可以再上传封面。', {
         color: 'error',
         icon: 'mdi-alert-circle',
-        timeout: 5000, // 自动关闭
+        timeout: 5000,
       });
-      return; // 阻止函数继续执行
+      return;
     }
 
-    // 1b. 仅启用默认封面，不上传文件
     await handleGenerateCover();
     return;
   }
-  // 2. 如果没有勾选默认封面，但没有选择文件
   if (!coverFile.value) {
     $tip('没有封面文件被选中', {
       color: 'error',
@@ -107,11 +93,9 @@ const submitForm = async () => {
   }
 
   try {
-    overlay.value = true; // 开启遮罩
-    //创建新的 AbortController 并保存
+    overlay.value = true;
     const controller = new AbortController();
     uploadController.value = controller;
-    // 1. 调用工具函数上传到 COS
     const coverId = await uploadToCos(
       coverFile.value,
       '/api/admin/resource',
@@ -122,11 +106,8 @@ const submitForm = async () => {
       },
       controller.signal,
     );
-    // 2. 上传成功
-    // TODO: 调用后端接口，保存封面 URL 到作品数据
     if (workId === null) return;
     if (!(await adminWorkStore.updateWorkCover(workId, coverId))) return;
-    //timeout -1代表永远保留 需要手动关闭
     $tip('封面上传成功！', {
       color: 'success',
       icon: 'mdi-check',
@@ -135,7 +116,6 @@ const submitForm = async () => {
     await router.push('/admin/works');
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : '';
-    //  捕获并静默处理用户取消的错误
     if (message === '用户取消了上传') {
       $tip('用户取消上传', {
         color: 'error',
@@ -150,20 +130,19 @@ const submitForm = async () => {
       timeout: -1,
     });
   } finally {
-    overlay.value = false; // 关闭遮罩
-    uploadController.value = null; // 清除 controller
+    overlay.value = false;
+    uploadController.value = null;
   }
 };
 
 const cancelUpload = () => {
   if (uploadController.value) {
-    uploadController.value.abort(); // 中断请求
+    uploadController.value.abort();
 
-    // 重置 UI 状态
     overlay.value = false;
     progress.value = 0;
     speed.value = '0 MB/s';
-    uploadController.value = null; // 清除引用
+    uploadController.value = null;
 
     $tip('上传操作已取消', {
       color: 'warning',
@@ -172,7 +151,6 @@ const cancelUpload = () => {
   }
 };
 
-// 自动生成默认封面并上传
 const handleGenerateCover = async () => {
   if (workId === null) return;
   try {
@@ -204,7 +182,6 @@ useHead({
 
 <template>
   <div>
-    <!-- 加载遮罩 -->
     <UploadProgressOverlay v-model="overlay" :progress :speed @cancel="cancelUpload" />
 
     <v-container>

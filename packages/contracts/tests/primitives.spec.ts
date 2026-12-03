@@ -7,17 +7,16 @@ import { adminBase, authBase, publicBase } from '../src/base';
 import {
   AdminWorkSortKey,
   AdminWorkSortKeySchema,
-  BeijingDateSchema,
-  beijingDayStart,
   ContentType,
   ContentTypeSchema,
   createPaginatedSchema,
   createPaginationQuerySchema,
   DAY_MS,
-  formatBeijingDate,
+  formatSiteDate,
+  formatSiteDateTime,
   isEndingTagName,
   IsoDateTimeSchema,
-  isValidBeijingDate,
+  isValidSiteDate,
   LengthType,
   LengthTypeSchema,
   MAX_INT32,
@@ -41,6 +40,10 @@ import {
   sceneRequiresEnding,
   SerialStatus,
   SerialStatusSchema,
+  SITE_TIME_ZONE,
+  SiteDateSchema,
+  siteDayRange,
+  siteDayStart,
   SortOrder,
   SortOrderSchema,
   splitClassificationTags,
@@ -53,12 +56,17 @@ import {
   UsernameSchema,
 } from '../src/common';
 import {
+  APP_ERRORS,
   AUTH_ERRORS,
-  COMMON_ERRORS,
   DOMAIN_ERROR_STATUS_MAP,
   DOMAIN_ERRORS,
   ERROR_STATUS_MAP,
+  INTERNAL_SERVER_ERROR_CODE,
+  INTERNAL_SERVER_ERROR_MESSAGE,
   PUBLIC_ERRORS,
+  resolveErrorStatus,
+  resolveStandardErrorMessage,
+  STANDARD_STATUS_TO_ERROR_CODE,
 } from '../src/errors';
 
 describe('enums', () => {
@@ -134,11 +142,7 @@ describe('primitives', () => {
     });
   });
 
-  it('校验 ISO 时间戳、单值/数组 query 与布尔 query', () => {
-    expect(IsoDateTimeSchema.parse('2026-11-29T12:34:56.000Z')).toBe('2026-11-29T12:34:56.000Z');
-    expect(IsoDateTimeSchema.safeParse('2026-11-29').success).toBe(false);
-    expect(IsoDateTimeSchema.safeParse('not-a-date').success).toBe(false);
-
+  it('校验单值/数组 query 与布尔 query', () => {
     expect(QueryStringArraySchema.parse('校园')).toEqual(['校园']);
     expect(QueryStringArraySchema.parse(['校园', '古风'])).toEqual(['校园', '古风']);
 
@@ -206,21 +210,66 @@ describe('pagination', () => {
   });
 });
 
-describe('beijing-date', () => {
-  it('按东八区格式化与解析日期，并拦截非法日历日期', () => {
+describe('time', () => {
+  it('导出站点时区与天数常量并校验 UTC ISO 时间戳', () => {
+    expect(SITE_TIME_ZONE).toBe('Asia/Shanghai');
     expect(DAY_MS).toBe(86_400_000);
-    expect(formatBeijingDate(new Date('2026-11-29T16:30:00.000Z'))).toBe('2026-11-30');
-    expect(beijingDayStart('2026-11-29').toISOString()).toBe('2026-11-28T16:00:00.000Z');
 
-    expect(isValidBeijingDate('2024-02-29')).toBe(true);
-    expect(isValidBeijingDate('2025-02-29')).toBe(false);
-    expect(isValidBeijingDate('2026-02-30')).toBe(false);
-    expect(isValidBeijingDate('2026-13-01')).toBe(false);
-    expect(isValidBeijingDate('2026-1-1')).toBe(false);
+    expect(IsoDateTimeSchema.parse('2026-11-29T12:34:56.000Z')).toBe('2026-11-29T12:34:56.000Z');
+    expect(IsoDateTimeSchema.safeParse('2026-11-29').success).toBe(false);
+    expect(IsoDateTimeSchema.safeParse('2026-11-29T12:34:56+08:00').success).toBe(false);
+    expect(IsoDateTimeSchema.safeParse('not-a-date').success).toBe(false);
+  });
 
-    expect(BeijingDateSchema.parse('2024-02-29')).toBe('2024-02-29');
-    expect(BeijingDateSchema.safeParse('2026-02-30').success).toBe(false);
-    expect(BeijingDateSchema.safeParse('2026/11/29').success).toBe(false);
+  it('按站点时区格式化日期与日期时间，覆盖多输入类型、零点边界与非法输入', () => {
+    const midnightUtc = '2026-11-30T16:00:00.000Z';
+    const beforeMidnightUtc = '2026-11-30T15:59:59.999Z';
+    const sampleDate = new Date('2026-11-29T16:30:45.000Z');
+
+    expect(formatSiteDate(sampleDate)).toBe('2026-11-30');
+    expect(formatSiteDate(midnightUtc)).toBe('2026-12-01');
+    expect(formatSiteDate(sampleDate.getTime())).toBe('2026-11-30');
+
+    expect(formatSiteDateTime(midnightUtc)).toBe('2026-12-01 00:00:00');
+    expect(formatSiteDateTime(midnightUtc, 'minute')).toBe('2026-12-01 00:00');
+    expect(formatSiteDateTime(beforeMidnightUtc)).toBe('2026-11-30 23:59:59');
+    expect(formatSiteDateTime(beforeMidnightUtc, 'minute')).toBe('2026-11-30 23:59');
+    expect(formatSiteDateTime(sampleDate)).toBe('2026-11-30 00:30:45');
+    expect(formatSiteDateTime(sampleDate.getTime(), 'minute')).toBe('2026-11-30 00:30');
+
+    expect(() => formatSiteDate('invalid-date')).toThrow(RangeError);
+    expect(() => formatSiteDate(Number.NaN)).toThrow(RangeError);
+    expect(() => formatSiteDateTime(new Date(Number.NaN))).toThrow(RangeError);
+  });
+
+  it('计算站点自然日边界与左闭右开 UTC 区间，并与站点时区保持一致', () => {
+    const winterDayStart = siteDayStart('2026-12-01');
+    expect(winterDayStart.toISOString()).toBe('2026-11-30T16:00:00.000Z');
+    expect(formatSiteDateTime(winterDayStart)).toBe('2026-12-01 00:00:00');
+
+    const summerDayStart = siteDayStart('2026-07-01');
+    expect(summerDayStart.toISOString()).toBe('2026-06-30T16:00:00.000Z');
+    expect(formatSiteDateTime(summerDayStart)).toBe('2026-07-01 00:00:00');
+
+    const singleDay = siteDayRange('2026-12-01');
+    expect(singleDay.start.toISOString()).toBe('2026-11-30T16:00:00.000Z');
+    expect(singleDay.end.toISOString()).toBe('2026-12-01T16:00:00.000Z');
+
+    const multiDay = siteDayRange('2026-11-29', '2026-12-01');
+    expect(multiDay.start.toISOString()).toBe('2026-11-28T16:00:00.000Z');
+    expect(multiDay.end.toISOString()).toBe('2026-12-01T16:00:00.000Z');
+  });
+
+  it('校验站点日期格式、闰年与非法日历日期', () => {
+    expect(isValidSiteDate('2024-02-29')).toBe(true);
+    expect(isValidSiteDate('2025-02-29')).toBe(false);
+    expect(isValidSiteDate('2026-02-30')).toBe(false);
+    expect(isValidSiteDate('2026-13-01')).toBe(false);
+    expect(isValidSiteDate('2026-1-1')).toBe(false);
+
+    expect(SiteDateSchema.parse('2024-02-29')).toBe('2024-02-29');
+    expect(SiteDateSchema.safeParse('2026-02-30').success).toBe(false);
+    expect(SiteDateSchema.safeParse('2026/11/29').success).toBe(false);
   });
 });
 
@@ -278,13 +327,24 @@ describe('reader-classification', () => {
 
 describe('errors and contract bases', () => {
   it('所有公共与领域错误均映射到明确 HTTP 状态码且修正历史错别字', () => {
-    for (const code of [...Object.keys(COMMON_ERRORS), ...Object.keys(DOMAIN_ERRORS)]) {
-      expect(ERROR_STATUS_MAP[code]).toBeTypeOf('number');
+    for (const code of Object.keys(APP_ERRORS)) {
+      expect(resolveErrorStatus(code, -1)).not.toBe(-1);
     }
 
     expect(DOMAIN_ERROR_STATUS_MAP.USER_DISABLED).toBe(403);
     expect(DOMAIN_ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
-    expect(DOMAIN_ERRORS.TAG_IN_USE.message).toBe('该标签下仍关联作品，无法删除');
+    expect(ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
+    expect(DOMAIN_ERRORS.TAG_IN_USE).toEqual({ message: '该标签下仍关联作品，无法删除' });
+    expect(PUBLIC_ERRORS).not.toHaveProperty('INTERNAL_SERVER_ERROR');
+    expect(APP_ERRORS).not.toHaveProperty('INTERNAL_SERVER_ERROR');
+    expect(INTERNAL_SERVER_ERROR_CODE).toBe('INTERNAL_SERVER_ERROR');
+    expect(INTERNAL_SERVER_ERROR_MESSAGE).toBe('系统内部异常');
+    expect(STANDARD_STATUS_TO_ERROR_CODE.get(404)).toBe('NOT_FOUND');
+    expect(resolveStandardErrorMessage('NOT_FOUND')).toBe('资源不存在');
+    expect(resolveStandardErrorMessage('METHOD_NOT_SUPPORTED')).toBe('不支持的请求方法');
+    expect(resolveStandardErrorMessage('INTERNAL_SERVER_ERROR')).toBe('系统内部异常');
+    expect(resolveStandardErrorMessage('BAD_GATEWAY')).toBe('系统内部异常');
+    expect(resolveErrorStatus('UNKNOWN_ERROR_CODE')).toBe(500);
 
     expect(Object.keys(publicBase['~orpc'].errorMap)).toEqual(Object.keys(PUBLIC_ERRORS));
     expect(Object.keys(authBase['~orpc'].errorMap)).toEqual([

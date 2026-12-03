@@ -6,12 +6,13 @@ WORKDIR /app
 # 安装 pnpm
 RUN npm install -g pnpm@12.21.0 && rm -rf /root/.npm /root/.cache /tmp/*
 
-# 1. 安装依赖
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+# 1. 预取依赖至 store（仅绑定 lockfile 与工作区配置，最大化层缓存）
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch
 
-# 2. 复制源码和构建
+# 2. 复制源码、离线安装依赖并构建
 COPY . .
+RUN pnpm install --offline --frozen-lockfile
 RUN pnpm run build
 
 # 3. 清理缓存（关键！）

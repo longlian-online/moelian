@@ -25,7 +25,6 @@ export const insertAnalyticsEvent = async (event: AnalyticsEventInsert, received
   });
 };
 
-/** 仅确认作品仍对读者可见，不承担事件写入。 */
 export const findEnabledWorkId = async (id: number) => {
   const work = await useDB().work.findFirst({
     where: { id, status: Status.Enable, deleted_at: null },
@@ -34,7 +33,6 @@ export const findEnabledWorkId = async (id: number) => {
   return work?.id ?? null;
 };
 
-/** 章节及其所属作品都必须仍对读者可见。 */
 export const findEnabledChapter = async (id: number) =>
   useDB().chapter.findFirst({
     where: {

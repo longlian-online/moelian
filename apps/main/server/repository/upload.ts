@@ -6,7 +6,6 @@ import { UploadManifestFiles } from '#shared/dto/admin/upload';
 
 import { getReservedChapterPriority } from './uploadChapterPriority';
 
-/** 事务内检测到的冲突原因，由 service 层翻译成业务异常。 */
 export type UploadConflict =
   | 'WORK_NOT_FOUND'
   | 'REQUEST_MISMATCH'
@@ -165,7 +164,6 @@ export const createBatch = async (data: UploadBatchCreateReq, ownerId: number) =
     return { id };
   });
 
-/** 原子启用正式产物并创建或替换章节。 */
 export const completeChapter = async (
   id: string,
   clientId: string,

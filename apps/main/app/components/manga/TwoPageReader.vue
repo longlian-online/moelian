@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import type { WorkDetailChapterItem } from '#shared/dto/web/work';
 
-/**
- * Props
- * @prop data - 当前章节的图片 URL 列表
- * @prop chapters - 章节列表
- * @prop sortedUrls - 按文件名自然排序后的图片 URL 列表（由父组件提供）
- */
 const propsList = withDefaults(
   defineProps<{
     data: Array<string>;
@@ -24,23 +18,18 @@ const emit = defineEmits<{
   progressChange: [pageIndex: number];
   pageBoundary: [edge: 'start' | 'end'];
 }>();
-/** 此组件不对外暴露 slot */
 
 const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
 const onboarding = ref(0);
 const displayIndex = ref(1);
-//tabs变量
 const pageLayout = inject('pageLayout') as Ref<boolean>;
 const readingMode = inject('readingMode') as Ref<boolean>;
-/** 使用父组件传入的 sortedUrls，若无则回退到本地计算 */
 const sortedUrls = computed(() =>
   propsList.sortedUrls.length > 0
     ? propsList.sortedUrls
     : sortUrlArrayByFilenameNaturalOrder(propsList.data),
 );
-// 计算总页数
 const totalPages = computed(() => {
-  // 确保 currentChapter 存在
   const imageCount = sortedUrls.value.length;
   if (pageLayout.value) {
     return Math.ceil(imageCount / 2);
@@ -56,7 +45,7 @@ const getPageImages = (pageIndex: number) => {
   const doublePageStartIndex = startIndex * 2;
   const doublePageImages = [images[doublePageStartIndex], images[doublePageStartIndex + 1]].filter(
     Boolean,
-  ); // 过滤掉 undefined 值
+  );
   return readingMode.value ? doublePageImages.toReversed() : doublePageImages;
 };
 
@@ -152,7 +141,6 @@ watch(displayIndex, (newVal) => {
   background-color: white !important;
 }
 
-/* 定义左右箭头的光标样式 */
 .cursor-prev {
   cursor: url('/left-arrow.png'), auto;
 }

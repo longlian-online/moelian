@@ -47,7 +47,6 @@ defineEmits<{ retry: []; home: [] }>();
 .renako-container {
   position: relative;
   z-index: 1;
-  /* 移除所有底部边距 */
   margin-bottom: 0;
 }
 
@@ -60,7 +59,6 @@ defineEmits<{ retry: []; home: [] }>();
   z-index: 1;
   white-space: pre-line;
   line-height: 1.4;
-  /* 减小与上方图片的间距 */
   margin-top: -10px;
 }
 

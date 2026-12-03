@@ -170,7 +170,6 @@ const processNovelSource = async (source: ImportSource, index: number, total: nu
   }
 };
 
-/** 提取 DOCX 正文与原格式插图，用占位符保持插图位置。 */
 const novel = async (sources: Array<ImportSource>) => {
   if (sources.length > 100) throw Error('单次最多100个DOCX章节');
   for (const [i, source] of sources.entries()) {

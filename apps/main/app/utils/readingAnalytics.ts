@@ -8,7 +8,6 @@ export interface ReadingSession {
 
 const idleTimeoutMs = 30 * 60 * 1000;
 
-/** 同一作品在 30 分钟内有阅读活动时续接会话，换作品或超时则开启新会话。 */
 export const getReadingSession = (
   previous: ReadingSession | null,
   workId: number,

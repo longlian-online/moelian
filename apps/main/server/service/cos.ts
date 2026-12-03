@@ -35,8 +35,7 @@ export const getPresignedUploadUrl = (params: GetPresignedUploadUrlInput) => {
 export interface GetPresignedReadUrlInput {
   key: string;
 }
-// 移除使用预签名读的方式，暂时只修改实现
-// TODO 优化语义
+// 实际拼接公开读取地址而非生成预签名 URL，保留函数名以兼容现有调用方。
 export const getPresignedReadUrl = (params: GetPresignedReadUrlInput) => {
   const cosConfig = useRuntimeConfig().storage.cos;
   if (params.key.startsWith('/')) {
@@ -79,10 +78,8 @@ export const getDirAllObjectURLMap = async (prefix: string) => {
         },
         () => {},
       );
-      // 取出文件名
       const fileName = object.Key.split('/').at(-1);
       const baseName = fileName && fileName.length > 0 ? fileName : object.Key;
-      // 移除后缀
       const stem = baseName.split('.')[0];
       const name = stem && stem.length > 0 ? stem : baseName;
       return {

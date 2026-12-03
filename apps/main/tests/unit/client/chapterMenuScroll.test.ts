@@ -36,13 +36,11 @@ describe('章节列表自动定位到当前章节', () => {
     container.append(activeItem);
     document.body.append(container);
 
-    // 模拟 20 话（每项 48px，共 960px），视口高 360px，第 7 话位于 528px（第 12 项）。
     mockMetrics(container, { clientHeight: 360, scrollHeight: 960 });
     mockMetrics(activeItem, { offsetTop: 528, offsetHeight: 48, offsetParent: container });
 
     const scrolled = scrollActiveChapterIntoView(container, activeItem);
     expect(scrolled).toBe(true);
-    // 528 - (360 - 48) / 2 = 372
     expect(container.scrollTop).toBe(372);
   });
 
@@ -91,7 +89,6 @@ describe('章节列表自动定位到当前章节', () => {
     vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 320, 300));
     vi.spyOn(activeItem, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 500, 320, 50));
 
-    // offsetTop = 100 + (500 - 100) = 500；target = 500 - (300 - 50) / 2 = 375
     expect(scrollActiveChapterIntoView(container, activeItem)).toBe(true);
     expect(container.scrollTop).toBe(375);
   });
@@ -110,12 +107,10 @@ describe('章节列表自动定位到当前章节', () => {
     mockMetrics(activeItem, { offsetTop: 480, offsetHeight: 40, offsetParent: overlay });
 
     expect(scrollActiveChapterIntoView(list, activeItem)).toBe(true);
-    // 480 - (320 - 40) / 2 = 340
     expect(overlay.scrollTop).toBe(340);
   });
 
   it('虚拟滚动目录按可视条数计算居中起始索引', () => {
-    // 420 / 52 = 8 条可见，前导 3 条
     expect(getCenteredVirtualScrollIndex(7, 420, 52)).toBe(4);
     expect(getCenteredVirtualScrollIndex(2, 420, 52)).toBe(0);
     expect(getCenteredVirtualScrollIndex(0, 420, 52)).toBe(0);

@@ -129,7 +129,6 @@ const generateCard = async () => {
     ]);
     ctx.fill();
 
-    // 仿知乎引用卡片，用白色下指小三角衔接正文区与底部信息区。
     ctx.fillStyle = NOVEL_POSTER_PALETTE.quoteSurface;
     ctx.beginPath();
     ctx.moveTo(contentLeft + 24, layout.footerTop - 1);

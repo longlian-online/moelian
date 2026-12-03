@@ -22,14 +22,11 @@ useHead({
   ],
 });
 
-// 获取标签列表
 const { data: tagListData, pending: isPending } =
   useApiFetch<Array<TagWebItem>>('/api/web/tag/all');
 
-// 标签列表
 const tagList = ref<Array<ClassifyTagCard>>([]);
 
-// 更新标签列表
 watch(
   () => tagListData.value?.data,
   (newData) => {
@@ -48,7 +45,6 @@ watch(
   { immediate: true },
 );
 
-// 处理标签点击
 const handleTagClick = (tag: ClassifyTagCard) => {
   void navigateTo(`/classify/${tag.id}`);
 };
@@ -56,15 +52,11 @@ const handleTagClick = (tag: ClassifyTagCard) => {
 
 <template>
   <div class="category-page">
-    <!-- 仅移动端展示 -->
     <MobileTopBar />
     <div class="gallery-container">
-      <!-- 页面顶部 -->
       <header class="page-header">
-        <!-- <span class="page-subtitle">Collection Categories</span> -->
         <h1 class="page-title">作品分类</h1>
       </header>
-      <!-- 分类列表 -->
       <ClientOnly>
         <div v-if="isPending" class="loading-container">
           <v-progress-circular indeterminate color="primary" />
@@ -146,7 +138,6 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   padding: 20px 20px;
 }
 
-/* 页面大标题 */
 .page-header {
   margin-bottom: 2%;
   text-align: left;
@@ -171,14 +162,12 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   display: block;
 }
 
-/* 网格布局 */
 .tag-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 24px;
 }
 
-/* 标签卡片 */
 .tag-card {
   background: white;
   border-radius: 24px;
@@ -189,7 +178,6 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   cursor: pointer;
 }
 
-/* 封面容器 */
 .tag-cover-box {
   position: relative;
   width: 100%;
@@ -214,7 +202,6 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   background-color: #f2ece6;
 }
 
-/* 卡片信息区 */
 .tag-content-area {
   padding: 20px;
   display: flex;
@@ -224,7 +211,6 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   gap: 24px;
 }
 
-/* 左右两侧统一样式 */
 .tag-section {
   display: flex;
   flex-direction: column;
@@ -241,7 +227,6 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   text-align: right;
 }
 
-/* 统一的标签文字样式 */
 .tag-label {
   font-size: 10px;
   font-weight: 900;
@@ -253,7 +238,6 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   margin-bottom: 4px;
 }
 
-/* 统一的值样式 */
 .tag-value {
   font-size: 1.5rem;
   font-weight: 800;
@@ -264,7 +248,6 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   letter-spacing: 0;
 }
 
-/* 统一的下划线样式 */
 .tag-underline {
   margin-top: 6px;
   width: 60px;
@@ -282,7 +265,6 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   margin-left: auto;
 }
 
-/* 悬停动效 */
 .tag-card:hover {
   transform: translateY(-8px);
   box-shadow: 0 25px 50px -15px rgba(255, 117, 140, 0.2);
@@ -305,7 +287,6 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   background: linear-gradient(to right, #7ee8fa, #80ff72);
 }
 
-/* 加载和空状态 */
 .loading-container,
 .empty-container {
   display: flex;
@@ -322,7 +303,6 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   font-weight: 500;
 }
 
-/* 分页容器 */
 .pagination-container {
   display: flex;
   justify-content: center;
@@ -330,7 +310,6 @@ const handleTagClick = (tag: ClassifyTagCard) => {
   padding: 20px 0;
 }
 
-/* 移动端适配 */
 @media (max-width: 640px) {
   .tag-grid {
     grid-template-columns: repeat(2, 1fr);

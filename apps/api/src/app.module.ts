@@ -1,0 +1,84 @@
+import { DynamicModule, Module } from '@nestjs/common';
+import type { NestNodeApplication } from '@nestjs/platform-node';
+
+import { AppController } from './app.controller.ts';
+import { CleanupModule } from './infra/cleanup/cleanup.module.ts';
+import { AppConfigModule, AppConfigService } from './infra/config/app-config.module.ts';
+import type { AppConfigModuleOptions } from './infra/config/app-config.module.ts';
+import { CosModule } from './infra/cos/cos.module.ts';
+import { DbModule } from './infra/db/db.module.ts';
+import { DocsModule } from './infra/docs/docs.module.ts';
+import { ErrorsModule } from './infra/errors/errors.module.ts';
+import { HealthModule } from './infra/health/health.module.ts';
+import { AppLoggerService } from './infra/observability/logger.service.ts';
+import { ObservabilityModule } from './infra/observability/observability.module.ts';
+import { createRequestTelemetryMiddleware } from './infra/observability/telemetry.interceptor.ts';
+import { AppOrpcModule } from './infra/orpc/orpc.module.ts';
+import { SecurityModule } from './infra/security/security.module.ts';
+import { AnalyticsModule } from './modules/analytics/analytics.module.ts';
+import { AuthModule } from './modules/auth/auth.module.ts';
+import { ChaptersModule } from './modules/chapters/chapters.module.ts';
+import { FeedbackModule } from './modules/feedback/feedback.module.ts';
+import { ReaderClassificationModule } from './modules/reader-classification/reader-classification.module.ts';
+import { ResourcesModule } from './modules/resources/resources.module.ts';
+import { TagsModule } from './modules/tags/tags.module.ts';
+import { UploadsModule } from './modules/uploads/uploads.module.ts';
+import { UsersModule } from './modules/users/users.module.ts';
+import { WorksModule } from './modules/works/works.module.ts';
+
+@Module({
+  controllers: [AppController],
+  imports: [
+    ObservabilityModule,
+    ErrorsModule,
+    DbModule,
+    CosModule,
+    AppOrpcModule,
+    SecurityModule,
+    DocsModule,
+    HealthModule,
+    ResourcesModule,
+    TagsModule,
+    UsersModule,
+    AuthModule,
+    AnalyticsModule,
+    ChaptersModule,
+    WorksModule,
+    UploadsModule,
+    FeedbackModule,
+    ReaderClassificationModule,
+    CleanupModule,
+  ],
+})
+export class AppModule {
+  static forRoot(options?: AppConfigModuleOptions): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [AppConfigModule.forRoot(options)],
+    };
+  }
+}
+
+export const configureApiApp = (app: NestNodeApplication, config: AppConfigService): void => {
+  const logger = app.get(AppLoggerService);
+  app.useLogger(logger);
+  app.useSecurityHeaders();
+  app.use(createRequestTelemetryMiddleware(logger));
+
+  const allowedOriginSet = new Set(config.cors.allowedOrigins);
+  app.enableCors({
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      // 无 Origin 头属于同源服务端/CLI/探针请求，直接放行；浏览器跨域请求严格按白名单放行。
+      if (!origin || allowedOriginSet.has(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
+    credentials: true,
+  });
+  app.enableShutdownHooks();
+};

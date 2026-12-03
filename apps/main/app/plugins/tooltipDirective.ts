@@ -25,32 +25,22 @@ const resolveLocation = (arg: string | undefined): TooltipLocation => {
   return 'bottom';
 };
 
-/**
- * v-tooltip 自定义指令
- * 使用方式：
- * 1. v-tooltip="'提示文字'"
- * 2. v-tooltip:top="'上方提示'" (支持 top, bottom, left, right 参数)
- */
 export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.vueApp.directive<TooltipElement, string | undefined, string, string>('tooltip', {
     mounted(el, binding) {
       const text = binding.value;
       if (!text) return;
 
-      // 1. 创建一个挂载容器
       const container = document.createElement('div');
 
-      // 2. 使用 Vue 的 h 函数创建 Vuetify 的 VTooltip 组件
-      // 我们利用 activator 属性将其绑定到当前元素 el 上
       const vnode = h(
         VTooltip,
         {
           activator: el,
           location: resolveLocation(binding.arg),
           eager: true,
-          // 使用 Vuetify 官方 Prop，使用字符串格式
           maxWidth: '400px',
-          // 使用 contentClass 将样式应用到内容容器，必须与 app.vue 一致
+          // 须与 app.vue 中的 :global(.custom-tooltip-box) 样式选择器一致。
           contentClass: 'custom-tooltip-box',
         },
         {
@@ -61,7 +51,6 @@ export default defineNuxtPlugin((nuxtApp) => {
       vnode.appContext = nuxtApp.vueApp._context;
       render(vnode, container);
 
-      // 保持引用以便销毁
       el._tooltipVnode = vnode;
       el._tooltipContainer = container;
     },
@@ -74,7 +63,6 @@ export default defineNuxtPlugin((nuxtApp) => {
           return;
         }
 
-        // 重新渲染以更新属性
         const vnode = h(
           VTooltip,
           {

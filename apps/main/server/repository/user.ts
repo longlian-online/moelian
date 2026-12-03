@@ -1,5 +1,5 @@
 import type { Prisma, User } from '#server/lib/prisma';
-import { prisma } from '#server/lib/prisma';
+import { containsFilter, prisma } from '#server/lib/prisma';
 import type { PageRequestSchema } from '#shared/dto';
 
 export const findUserByID = async (id: User['id']) =>
@@ -9,7 +9,6 @@ export const findUserByID = async (id: User['id']) =>
     },
   });
 
-// 基于用户名查找用户
 export const findUserByUsername = async (username: string) => {
   const user = await prisma.user.findFirst({
     where: {
@@ -21,7 +20,6 @@ export const findUserByUsername = async (username: string) => {
   return user;
 };
 
-// 基于用户名查找用户
 export const findUserByUsernameWithAvatar = async (username: string) => {
   const user = await prisma.user.findFirst({
     include: {
@@ -45,12 +43,8 @@ export const listForAdmin = async (params: ListForAdminInput) => {
   const mod = useDB().user;
   const where: Prisma.UserWhereInput = {
     ...params.equals,
-    nickname: {
-      contains: params.like.nickname,
-    },
-    username: {
-      contains: params.like.username,
-    },
+    nickname: containsFilter(params.like.nickname),
+    username: containsFilter(params.like.username),
     deleted_at: {
       equals: null,
     },

@@ -6,12 +6,9 @@ import {
   sortUrlArrayByFilenameNaturalOrder,
 } from '~/utils/parseCosUrl';
 
-// 模拟一个基础 URL 路径，以便测试集中于文件名和签名部分
 const BASE_URL = 'https://loc-1308050490.cos.ap-guangzhou.myqcloud.com/path/';
-const SIGNATURE = '?q-sign-algorithm=sha1&...'; // 模拟签名部分
+const SIGNATURE = '?q-sign-algorithm=sha1&...';
 const createUrl = (filename: string) => `${BASE_URL}${filename}${SIGNATURE}`;
-
-// --- 辅助函数测试 ---
 
 describe('getBaseFilenameFromCosUrl', () => {
   it('应该正确提取不带扩展名和签名的文件名', () => {
@@ -66,8 +63,6 @@ describe('parseFilenameIndexes', () => {
   });
 });
 
-// --- 主要排序函数测试 ---
-
 describe('sortUrlArrayByFilenameNaturalOrder', () => {
   it('应该对混合格式的文件名进行正确的自然排序', () => {
     const unsortedUrls = [
@@ -80,19 +75,10 @@ describe('sortUrlArrayByFilenameNaturalOrder', () => {
       createUrl('1-5.webp'),
     ];
 
-    const sortedBaseNames = [
-      '0-0',
-      '0-1',
-      '1', // main: 1, sub: 0
-      '1-0', // main: 1, sub: 0 (需要注意，如果 1.jpg 和 1-0.webp 索引完全相同，它们的位置取决于 sort 的稳定性，但通常不会影响逻辑)
-      '1-5',
-      '2',
-      '10',
-    ];
+    const sortedBaseNames = ['0-0', '0-1', '1', '1-0', '1-5', '2', '10'];
 
     const sortedUrls = sortUrlArrayByFilenameNaturalOrder(unsortedUrls);
 
-    // 提取排序后的文件名进行比对
     const resultBaseNames = sortedUrls.map(getBaseFilenameFromCosUrl);
 
     expect(resultBaseNames).toEqual(sortedBaseNames);

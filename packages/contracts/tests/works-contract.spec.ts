@@ -235,7 +235,6 @@ describe('admin.works contracts', () => {
       boundToTagId: 5,
       boundToTag: true,
     });
-    // 严格拒绝旧 snake_case sortBy 与未声明参数
     expect(AdminWorkListQuerySchema.safeParse({ sortBy: 'content_type' }).success).toBe(false);
     expect(AdminWorkListQuerySchema.safeParse({ unknownParam: '1' }).success).toBe(false);
 

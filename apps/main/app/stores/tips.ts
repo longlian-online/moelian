@@ -1,7 +1,6 @@
 import type { Anchor } from 'vuetify';
 
 export const useTipStore = defineStore('toast', () => {
-  // 定义消息状态
   const isVisible = ref(false);
   const message = ref('');
   const color = ref('success');
@@ -9,7 +8,6 @@ export const useTipStore = defineStore('toast', () => {
   const location = ref<Anchor>('top');
   const icon = ref('');
 
-  // 显示消息的动作
   const show = (
     msg: string,
     options: {
@@ -19,7 +17,6 @@ export const useTipStore = defineStore('toast', () => {
       icon?: string;
     } = {},
   ) => {
-    // 确保只在客户端运行
     if (import.meta.client) {
       message.value = msg;
       color.value = options.color && options.color.length > 0 ? options.color : 'success';
@@ -29,10 +26,8 @@ export const useTipStore = defineStore('toast', () => {
       icon.value = options.icon && options.icon.length > 0 ? options.icon : 'mdi-check';
       isVisible.value = true;
     }
-    // 如果在服务器端调用，则不执行任何操作
   };
 
-  // 隐藏消息的动作
   const hide = () => {
     isVisible.value = false;
   };

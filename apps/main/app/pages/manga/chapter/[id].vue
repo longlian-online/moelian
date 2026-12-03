@@ -9,8 +9,8 @@ defineOptions({
 
 definePageMeta({
   key: (route) => route.path,
-  hideFooter: true, // 告诉路由隐藏页脚
-  readerTheme: 'manga', //漫画阅读器
+  hideFooter: true,
+  readerTheme: 'manga',
   baseNav: true,
 });
 const route = useRoute();
@@ -81,7 +81,6 @@ const openShare = async () => {
     sharing = false;
   }
 };
-/** 切换全屏（公共逻辑） */
 const toggleFullscreen = () => {
   if (!document.fullscreenElement) {
     void document.documentElement.requestFullscreen();
@@ -104,10 +103,8 @@ const { recordProgress } = useChapterAnalytics(() => {
 
 const chapters = computed(() => chapter.value?.chapters ?? []);
 
-/** 按文件名自然排序后的图片 URL 列表（公共逻辑） */
 const sortedUrls = computed(() => sortUrlArrayByFilenameNaturalOrder([...chapterList.value]));
 
-/** 当前章节在章节列表中的索引 */
 const currentChapterIndex = computed(() =>
   chapters.value.findIndex((c) => c.id === chapterId.value),
 );
@@ -124,7 +121,6 @@ const showPageBoundary = (edge: 'start' | 'end') => {
 };
 
 const settingsStore = useSettingsStore();
-// 使用 storeToRefs 来解构 state 属性，同时保持响应式
 const { pageLayout, scrollDirection, readingMode } = storeToRefs(settingsStore);
 
 const verticalReader = computed(() => !pageLayout.value && !scrollDirection.value);
@@ -156,7 +152,7 @@ provide('pageLayout', pageLayout);
 provide('scrollDirection', scrollDirection);
 provide('readingMode', readingMode);
 
-/** 双页模式时强制锁定为左右滚动（公共逻辑） */
+// 双页模式仅支持横向翻页，启用时锁定横向滚动。
 watch(
   pageLayout,
   (newVal) => {
@@ -165,7 +161,6 @@ watch(
   { immediate: true },
 );
 
-// 动态设置页面标题
 const currentChapter = computed(() => chapters.value[currentChapterIndex.value]);
 
 const { getProgress, saveMangaProgress } = useReadingProgress();
@@ -312,7 +307,6 @@ useSeoMeta({
       :width="readerWidth"
     />
     <div :key="String($route.params.id)" class="manga-reader-surface">
-      <!-- 双页模式 -->
       <TwoPageReader
         v-if="pageLayout"
         :data="chapterList"
@@ -322,7 +316,6 @@ useSeoMeta({
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
       />
-      <!-- 单页 上下滚动 -->
       <OnePageReader
         v-if="!pageLayout && !scrollDirection"
         :data="chapterList"
@@ -347,7 +340,6 @@ useSeoMeta({
           </div>
         </template>
       </OnePageReader>
-      <!-- 单页 左右滚动 -->
       <SinglePageReader
         v-if="!pageLayout && scrollDirection"
         :data="chapterList"

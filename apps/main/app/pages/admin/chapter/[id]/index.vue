@@ -27,7 +27,6 @@ onMounted(() => {
   void adminChapterStore.fetchChapters(workId);
 });
 
-// 监听分页变化，触发刷新
 watch(
   () => searchForm.value.page,
   () => {
@@ -48,10 +47,8 @@ const handleDeleteAction = async (id: number) => {
       try {
         const succeeded = await adminChapterStore.deleteChapter(id);
         if (!succeeded) return;
-        // 检查删除后的页码是否超出范围
         const newPageCount = adminChapterStore.pageCount;
         if (searchForm.value.page > newPageCount && searchForm.value.page > 1) {
-          // 如果当前页大于新的总页数，则回退一页
           searchForm.value.page = newPageCount;
         }
 
@@ -300,7 +297,6 @@ useHead({
                 :priority="item.priority"
                 :title="item.title"
               />
-              <!-- 发布 / 下架按钮 -->
               <v-btn
                 v-if="item.status === 'Disable'"
                 prepend-icon="mdi-publish"
@@ -322,7 +318,6 @@ useHead({
                 @click="handleStatusAction(item.id, 'Disable')"
               />
 
-              <!-- 传入item-data -->
               <EditChapterDialog :item-data="item" />
 
               <v-btn

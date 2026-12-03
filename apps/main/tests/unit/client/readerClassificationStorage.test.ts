@@ -21,10 +21,8 @@ describe('readerClassificationStorage', () => {
 
     markReaderClassificationSubmitted(1, 10, 'FirstChapter', 1000, storage);
     expect(hasSubmittedReaderClassification(1, 10, 'FirstChapter', storage)).toBe(true);
-    // 首章提交不隐藏末章入口
     expect(hasSubmittedReaderClassification(1, 20, 'SerialLatestChapter', storage)).toBe(false);
 
-    // 连载末章提交后，新增新末章或转完结均不被旧状态误拦
     markReaderClassificationSubmitted(1, 20, 'SerialLatestChapter', 2000, storage);
     expect(hasSubmittedReaderClassification(1, 20, 'SerialLatestChapter', storage)).toBe(true);
     expect(hasSubmittedReaderClassification(1, 21, 'SerialLatestChapter', storage)).toBe(false);

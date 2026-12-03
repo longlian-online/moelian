@@ -398,7 +398,6 @@ describe('HTTP 自动埋点和业务适配', () => {
     );
     app.use(router.handler);
     const h3Listener = toNodeListener(app);
-    // 模拟 EdgeOne Pages 适配器：外层 Node req 经转换后以新 IncomingMessage 传入 Nitro。
     const server = createServer((outerReq, outerRes) => {
       const wrappedReq = new IncomingMessage(new Socket());
       wrappedReq.method = outerReq.method;

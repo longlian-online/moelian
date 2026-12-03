@@ -112,7 +112,6 @@ describe('uploadToCos (复用公共 XHR 传输底层)', () => {
     expect(xhr.setRequestHeader).toHaveBeenCalledWith('Content-Type', 'image/webp');
     expect(xhr.send).toHaveBeenCalledWith(file);
 
-    // 同一毫秒触发时速度回退为 0 B/s 且不丢弃 512 字节采样锚点
     xhr.upload.emitProgress({ lengthComputable: true, loaded: 512, total: 2048 });
     expect(onProgress).toHaveBeenLastCalledWith({
       percent: 25,
@@ -121,7 +120,6 @@ describe('uploadToCos (复用公共 XHR 传输底层)', () => {
       total: 2048,
     });
 
-    // 1 秒后累计上传 2048 字节 -> 2.00 KB/s（含同毫秒内已发送的 512 字节）
     vi.setSystemTime(startMs + 1000);
     xhr.upload.emitProgress({ lengthComputable: true, loaded: 2048, total: 2048 });
     expect(onProgress).toHaveBeenLastCalledWith({

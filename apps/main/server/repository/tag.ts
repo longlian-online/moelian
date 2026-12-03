@@ -2,7 +2,7 @@ import dayjs from 'dayjs';
 
 import type { PageRequestSchema } from '#shared/dto';
 import type { Prisma, Resource, Tag } from '@moelian/db';
-import { Status } from '@moelian/db';
+import { containsFilter, Status } from '@moelian/db';
 
 export interface ListForAdminInput {
   equals: Partial<Pick<Tag, 'id'>>;
@@ -17,13 +17,10 @@ export type UpdateTagInput = Partial<Pick<Tag, 'content'>> & {
   cover_id?: number | null;
 };
 
-/**
- * 标签分页列表查询
- */
 export const listForAdmin = async (params: ListForAdminInput) => {
   const where: Prisma.TagWhereInput = {
     ...params.equals,
-    content: params.like.content ? { contains: params.like.content } : undefined,
+    content: containsFilter(params.like.content),
     deleted_at: null,
   };
 
@@ -39,9 +36,6 @@ export const listForAdmin = async (params: ListForAdminInput) => {
   return { total, list };
 };
 
-/**
- * 新增标签
- */
 export const create = async (data: CreateTagInput) => {
   const now = dayjs().toDate();
 
@@ -70,9 +64,6 @@ export const create = async (data: CreateTagInput) => {
   return useDB().$transaction(sql);
 };
 
-/**
- * 修改标签(名称/封面)
- */
 export const update = async (id: Tag['id'], data: UpdateTagInput) => {
   const { rawCoverID, ...tagData } = data;
   const sql: Array<Prisma.PrismaPromise<unknown>> = [
@@ -108,9 +99,6 @@ export const update = async (id: Tag['id'], data: UpdateTagInput) => {
   return useDB().$transaction(sql);
 };
 
-/**
- * 根据ID查询标签详情
- */
 export const getById = async (id: Tag['id']) =>
   useDB().tag.findFirst({
     where: { id, deleted_at: null },
@@ -135,15 +123,9 @@ export const deleteTagWithResource = async (id: Tag['id'], coverId: Resource['id
   return useDB().$transaction(sql);
 };
 
-/**
- * 根据标签名查重
- */
 export const getByContent = async (content: string) =>
   useDB().tag.findFirst({ where: { content, deleted_at: null } });
 
-/**
- * 查询标签是否被作品绑定
- */
 export const countTagBindWork = async (id: Tag['id']) =>
   useDB().workTags.count({
     where: {
@@ -151,9 +133,7 @@ export const countTagBindWork = async (id: Tag['id']) =>
       tag: { deleted_at: null },
     },
   });
-/**
- * 校验标签
- */
+
 export const countValidTagsByIds = async (ids: Array<number>) => {
   if (ids.length === 0) return 0;
   return useDB().tag.count({
@@ -163,9 +143,7 @@ export const countValidTagsByIds = async (ids: Array<number>) => {
     },
   });
 };
-/**
- * 给标签批量追加作品；已绑定的作品由唯一索引跳过，重复提交不会产生重复关联
- */
+
 export const batchBindWorksToTag = async (
   tagId: Tag['id'],
   workIds: Array<number>,
@@ -178,7 +156,6 @@ export const batchBindWorksToTag = async (
   });
 };
 
-/** 批量解除标签与作品的关联；不存在的关联会被忽略 */
 export const batchUnbindWorksFromTag = async (
   tagId: Tag['id'],
   workIds: Array<number>,
@@ -189,9 +166,7 @@ export const batchUnbindWorksFromTag = async (
     where: { tag_id: tagId, work_id: { in: workIds } },
   });
 };
-/**
- * 标签全量查询（新增作品数量统计）
- */
+
 export const listAll = async () =>
   useDB().tag.findMany({
     where: { deleted_at: null },

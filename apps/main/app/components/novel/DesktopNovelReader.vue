@@ -2,19 +2,6 @@
 import type { WorkDetailChapterItem } from '#shared/dto/web/work';
 import type { NovelReadingBlock } from '#shared/types/novel-content';
 
-/**
- * Props
- * @prop loadedContent - 章节正文内容数组，每项包含 content 文本和 isCenter 是否居中
- * @prop chapters - 章节列表
- * @prop selectedChapterId - 当前选中的章节 ID（v-model 绑定）
- * @prop isFirstChapter - 是否为第一章
- * @prop isLastChapter - 是否为最后一章
- * @prop prevChapter - 上一章信息，无则为 null
- * @prop nextChapter - 下一章信息，无则为 null
- * @prop currentChapter - 当前章节信息
- * @prop breadcrumbItems - 面包屑导航项数组
- * @prop navigateToChapter - 跳转到指定章节的方法
- */
 const props = defineProps<{
   loading?: boolean;
   loadFailed?: boolean;
@@ -30,11 +17,6 @@ const props = defineProps<{
   navigateToChapter: (chapter: WorkDetailChapterItem) => void;
 }>();
 
-/**
- * Emits
- * @emit update:selectedChapterId - 章节选择变更时触发，用于 v-model:selectedChapterId 双向绑定
- * @emit openThemeSetting - 点击「阅读设置」按钮时触发，通知父组件打开主题设置对话框
- */
 defineEmits<{
   retry: [];
   'update:selectedChapterId': [value: number | null];

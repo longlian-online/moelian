@@ -1,0 +1,50 @@
+import { Inject, Injectable } from '@nestjs/common';
+
+import type { AdminFeedbackListOutput, AdminFeedbackListQuery } from '@moelian/contracts/admin';
+import type { PublicFeedbackSubmitBody } from '@moelian/contracts/public';
+import type { DbClient } from '@moelian/db';
+import { isPrismaKnownRequestError } from '@moelian/db';
+
+import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
+import { FEEDBACK_LIST_SELECT, FeedbackMapper } from './feedback.mapper.ts';
+
+const PRISMA_ERROR_CODE_PATTERN = /^P\d{4}$/;
+
+@Injectable()
+export class FeedbackService {
+  constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    private readonly mapper: FeedbackMapper,
+  ) {}
+
+  async submit(input: PublicFeedbackSubmitBody): Promise<void> {
+    try {
+      await this.db.feedback.create({
+        data: {
+          content: input.content,
+          contact: input.contact,
+        },
+        select: { id: true },
+      });
+    } catch (error: unknown) {
+      const code = isPrismaKnownRequestError(error) ? error.code : undefined;
+      const detail = code && PRISMA_ERROR_CODE_PATTERN.test(code) ? ` (${code})` : '';
+      // oxlint-disable-next-line eslint/preserve-caught-error -- 故意丢弃原始 Prisma cause，防止反馈正文与联系方式泄漏进服务端日志
+      throw new Error(`意见反馈保存失败${detail}`);
+    }
+  }
+
+  async list(query: AdminFeedbackListQuery): Promise<AdminFeedbackListOutput> {
+    const skip = (query.page - 1) * query.limit;
+    const [total, items] = await this.db.$transaction([
+      this.db.feedback.count(),
+      this.db.feedback.findMany({
+        skip,
+        take: query.limit,
+        orderBy: { id: 'desc' },
+        select: FEEDBACK_LIST_SELECT,
+      }),
+    ]);
+    return this.mapper.toAdminListOutput(items, total);
+  }
+}

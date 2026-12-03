@@ -108,7 +108,6 @@ const primaryReadTo = computed(() => {
   return chapterId ? `/${props.contentType}/chapter/${chapterId}` : undefined;
 });
 
-//排序数组根据no属性
 const sortedChapterList = computed(() => workDetail.value?.chapterList.slice() ?? []);
 
 // 独立加载推荐，不占用书架列表状态，也不阻塞客户端导航。
@@ -162,9 +161,7 @@ useSeoMeta({
       @home="navigateTo(`/${props.contentType}`)"
     />
     <template v-else>
-      <!-- 左侧 75% 详情区 -->
       <main class="detail-left-panel">
-        <!-- 作品主卡片 - 强制 flex-row 确保图片和内容左右排列 -->
         <section
           :key="workId"
           ref="notebookElement"
@@ -174,7 +171,6 @@ useSeoMeta({
             'detail-loading-card': pending || !workDetail,
           }"
         >
-          <!-- 封面图 (左侧) -->
           <div class="detail-cover-wrapper">
             <NuxtLink
               :to="`/${props.contentType}`"
@@ -257,7 +253,6 @@ useSeoMeta({
               />
             </svg>
           </div>
-          <!-- 信息内容区 (右侧) -->
           <div class="detail-info-wrapper">
             <div v-if="workDetail && !pending" class="detail-info-content">
               <div class="detail-title-row">
@@ -315,7 +310,6 @@ useSeoMeta({
                 </div>
               </div>
 
-              <!-- 第二行：LAST 独立成行 -->
               <div class="color-purple detail-info-item detail-info-item-full">
                 <span class="info-label">LAST</span>
                 <span
@@ -328,7 +322,6 @@ useSeoMeta({
                 <div class="info-underline" />
               </div>
 
-              <!-- 第三行：UPDATE 独立成行 -->
               <div class="color-cyan detail-info-item detail-info-item-full">
                 <span class="info-label">UPDATE</span>
                 <span
@@ -353,7 +346,6 @@ useSeoMeta({
                 <div class="info-underline" />
               </div>
 
-              <!-- 简介 - 限制4行 -->
               <div class="detail-description">
                 <p class="line-clamp-4">
                   <strong class="description-label">简介：</strong>
@@ -363,7 +355,6 @@ useSeoMeta({
                 </p>
               </div>
 
-              <!-- 章节数 -->
               <div class="yuri-concentration-box">
                 <div class="yuri-concentration-header">
                   <div class="yuri-concentration-label">
@@ -430,7 +421,6 @@ useSeoMeta({
           </div>
         </section>
 
-        <!-- 章节列表 - 自动填充余下空间 -->
         <WorkChapterList
           v-if="workDetail && !pending"
           :key="workId"
@@ -441,7 +431,6 @@ useSeoMeta({
         <v-skeleton-loader v-else type="heading, list-item-three-line" />
       </main>
 
-      <!-- 右侧 25% 推荐区 -->
       <WorkRecommendations
         :works="recommendationsData"
         :content-type="props.contentType"
@@ -621,11 +610,11 @@ useSeoMeta({
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-width: 0; /* 允许 flex 子元素收缩 */
+  min-width: 0;
 }
 .detail-info-content {
   flex: 1;
-  min-width: 0; /* 允许 flex 子元素收缩 */
+  min-width: 0;
 }
 .info-label {
   font-size: 11px;

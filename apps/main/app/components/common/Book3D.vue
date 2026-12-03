@@ -4,12 +4,12 @@ interface Props {
   coverUrl: string;
   title: string;
   author: string;
-  height?: number; // 书本高度，默认 400px
-  width?: number; // 书本宽度，默认根据图片比例计算
-  spineWidth?: number; // 书脊宽度，默认 50px
-  showTitle?: boolean; // 是否显示底部标题，默认 true
-  showSpineText?: boolean; // 是否显示书脊文字，默认 true
-  to?: string; // 详情地址；传入后服务端 HTML 会输出可抓取的链接
+  height?: number;
+  width?: number;
+  spineWidth?: number;
+  showTitle?: boolean;
+  showSpineText?: boolean;
+  to?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -36,7 +36,6 @@ watch(
   },
 );
 
-// 计算出的动态宽度
 const calculatedWidth = ref<number>(props.width);
 const containerStyle = computed(() => ({
   '--spine-width': `${props.homepage ? props.height * 0.05 : props.spineWidth}px`,
@@ -48,25 +47,20 @@ const wrapperStyle = computed(() => ({
   ...(props.homepage ? { aspectRatio: '266 / 369' } : {}),
 }));
 
-// 当封面图加载完成时，计算其物理比例
 const handleImageLoad = (src?: string | Event) => {
   imagePending.value = false;
   // v-img 的 load 事件可能传递 src 字符串或 Event 对象
   let img: HTMLImageElement | null = null;
 
   if (typeof src === 'string') {
-    // 如果是字符串，需要找到对应的图片元素
     img = document.querySelector<HTMLImageElement>(`.book-cover-image img[src="${src}"]`);
   } else if (src instanceof Event) {
     img = src.target instanceof HTMLImageElement ? src.target : null;
   }
 
   if (img?.naturalWidth && img.naturalHeight) {
-    // 计算图片在指定高度下的总宽度
     const totalWidth = (img.naturalWidth / img.naturalHeight) * props.height;
 
-    // 书本封面部分的显示宽度 = 总宽度 - 书脊宽度
-    // 设定一个合理的范围限制，防止极端比例
     const newWidth = props.homepage
       ? props.height * 0.6655
       : Math.max(150, Math.min(320, totalWidth - props.spineWidth));
@@ -94,9 +88,7 @@ const handleClick = (event?: Event) => {
         :aria-label="to ? `查看${title}` : undefined"
         @click="handleClick($event)"
       >
-        <!-- 整个书体 -->
         <div class="book-body">
-          <!-- 书脊（侧封） -->
           <div
             class="book-spine"
             :style="{
@@ -116,7 +108,6 @@ const handleClick = (event?: Event) => {
             <div class="book-stack-layer book-stack-back" aria-hidden="true" />
             <div class="book-stack-layer book-stack-middle" aria-hidden="true" />
           </template>
-          <!-- 封面（正面） -->
           <div class="book-cover-main" :aria-busy="imagePending">
             <Transition name="book-cover-reveal">
               <div
@@ -159,9 +150,7 @@ const handleClick = (event?: Event) => {
                 />
               </template>
             </v-img>
-            <!-- 插槽：用于放置标签等内容 -->
             <slot name="overlay" />
-            <!-- 标题覆盖层 -->
             <div v-if="showTitle" class="book-title-overlay" @click.stop>
               <span v-copy="title" v-tooltip="'右键复制标题'">
                 {{ title }}
@@ -175,7 +164,6 @@ const handleClick = (event?: Event) => {
 </template>
 
 <style scoped>
-/* 3D 舞台环境 */
 .book-3d-container {
   perspective: 1200px;
   perspective-origin: center center;
@@ -201,21 +189,17 @@ const handleClick = (event?: Event) => {
   text-decoration: none;
 }
 
-/* 书体组合 - 绕交界线旋转 */
 .book-body {
   position: relative;
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  /* 关键：整个书向右侧倾斜，露出左边的书脊 */
   transform: rotateY(35deg);
   transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
   will-change: transform;
-  /* 强制开启 GPU 高精度渲染 */
   -webkit-font-smoothing: antialiased;
 }
 
-/* 书脊 - 物理上垂直于封面 */
 .book-spine {
   position: absolute;
   top: 0px;
@@ -223,7 +207,6 @@ const handleClick = (event?: Event) => {
   left: 0;
   width: var(--spine-width);
   z-index: 5;
-  /* 旋转轴在右边缘，向左转 90 度 */
   transform-origin: right center;
   transform: translateX(calc(-1 * var(--spine-width))) rotateY(-90deg);
 
@@ -232,11 +215,9 @@ const handleClick = (event?: Event) => {
   background-repeat: no-repeat;
   box-shadow: inset -3px 0 10px rgba(0, 0, 0, 0.5);
   overflow: hidden;
-  /* 防止闪烁 */
   backface-visibility: hidden;
 }
 
-/* 书脊遮罩 */
 .book-spine::after {
   content: '';
   position: absolute;
@@ -317,7 +298,6 @@ const handleClick = (event?: Event) => {
     animation: none;
   }
 }
-/* 暖灰封面占位，加载状态与书页底板区分。 */
 .simple-skeleton {
   width: 100%;
   height: 100%;
@@ -384,7 +364,6 @@ const handleClick = (event?: Event) => {
   }
 }
 
-/* 封面主体 */
 .book-cover-main {
   position: relative;
   width: 100%;
@@ -392,11 +371,10 @@ const handleClick = (event?: Event) => {
   overflow: hidden;
   background: #222;
   box-shadow: 5px 5px 20px rgba(0, 0, 0, 0.3);
-  /* 关键：封面稍微向前推 0.1px，确保盖住书脊的边缘 */
+  /* 封面稍微向前推 0.1px，避免 3D 变换下书脊边缘穿插。 */
   transform: translateZ(0.1px);
 }
 
-/* 书脊与封面交界处的白色装订线 */
 .book-cover-main::before {
   content: '';
   position: absolute;
@@ -417,18 +395,14 @@ const handleClick = (event?: Event) => {
     -1px 0 2px rgba(0, 0, 0, 0.2);
 }
 
-/* 封面图片：关键位移逻辑 */
+/* 封面图左侧含书脊像素：拉宽并左移 --spine-width 裁剪掉书脊，容器已按比例算好宽度故用 fill */
 :deep(.book-cover-image .v-img__img) {
-  /* 强制增加宽度以容纳书脊部分的像素 */
   width: calc(100% + var(--spine-width)) !important;
-  /* 向左偏移，跳过书脊展示的像素 */
   left: calc(-1 * var(--spine-width)) !important;
-  /* 关键修改：使用 fill，因为容器宽度已经按比例算好了，fill 此时就是 100% 原生比例 */
   object-fit: fill !important;
   object-position: left center !important;
 }
 
-/* 折痕处的高光阴影过渡 */
 .book-cover-main::after {
   content: '';
   position: absolute;
@@ -446,7 +420,6 @@ const handleClick = (event?: Event) => {
   pointer-events: none;
 }
 
-/* 底部投影 */
 .book-body::before {
   content: '';
   position: absolute;
@@ -460,7 +433,6 @@ const handleClick = (event?: Event) => {
   z-index: -1;
 }
 
-/* 标题覆盖层 */
 .book-title-overlay {
   position: absolute;
   bottom: 0;
@@ -480,7 +452,6 @@ const handleClick = (event?: Event) => {
     --spine-width: 35px;
   }
 }
-/* 主页采用两层完整底板，悬停时围绕左边缘依次翻开。 */
 .book-3d-container.book-3d-home .book-3d-wrapper {
   max-width: calc(100% - 32px);
   height: auto !important;

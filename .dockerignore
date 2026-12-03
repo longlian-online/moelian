@@ -28,6 +28,5 @@ cspell.json
 .github
 .githooks
 lefthook.yml
-script
 compose.yaml
 docker

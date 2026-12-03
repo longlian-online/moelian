@@ -1,12 +1,11 @@
 import { fileURLToPath } from 'node:url';
 
-// https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2025-05-15',
   components: [
     {
       path: '~/components',
-      pathPrefix: false, // 关闭路径前缀
+      pathPrefix: false,
     },
   ],
   devtools: { enabled: true },
@@ -46,10 +45,9 @@ export default defineNuxtConfig({
               light: {},
             },
           },
-          // 配置图标
           icons: {
-            defaultSet: 'mdi', // 指定默认使用 mdi
-            sets: 'mdi', // 这里告诉 Vuetify 'mdi' 指的是本地 CSS 图标集 (mdi-*)
+            defaultSet: 'mdi',
+            sets: 'mdi',
           },
         },
       },
@@ -86,9 +84,8 @@ export default defineNuxtConfig({
       },
     },
     externals: {
-      // observability/ 位于 serverDir（server/）之外；nitro-dev 开启 externals.trace: false 时，
-      // node-externals 会将 .mjs 标记为外部模块并被 node-resolve 退化为相对路径 external，
-      // 导致 .nuxt/dev/index.mjs 产出错误的九级相对路径（指向 /observability/telemetry.mjs）。
+      // nitro-dev 开启 externals.trace: false 时，node-externals 会把 server/ 外的 .mjs 退化为
+      // 错误的相对路径 external（.nuxt/dev/index.mjs），因此显式 inline observability/。
       inline: [fileURLToPath(new URL('./observability/', import.meta.url))],
     },
     experimental: {
@@ -135,9 +132,7 @@ export default defineNuxtConfig({
     '/apple-touch-icon.png': {
       redirect: { to: '/icons/apple-touch-icon.png', statusCode: 301 },
     },
-    // 匹配所有以 /admin/ 开头的路由,关闭ssr
     '/admin/**': { ssr: false },
-    //  关闭 /login 路径的 SSR
     '/login': { ssr: false },
   },
 
@@ -165,9 +160,8 @@ export default defineNuxtConfig({
   },
 
   hooks: {
-    // nuxt-auth-utils@0.6.2 的 session.{client,server}.d.ts 导出 default: any，
-    // 会导致 .nuxt/types/plugins.d.ts 的 NuxtAppInjections 交叉类型坍缩为 any。
-    // 在此拦截 any 成员，避免污染 $tip / $pinia / $router 等插件注入类型。
+    // nuxt-auth-utils@0.6.2 导出 default: any 会使 NuxtAppInjections 交叉类型坍缩为 any，
+    // 在此收窄 InjectionType 拦截 any 成员，避免污染 $tip / $pinia 等插件注入类型。
     'app:templates': (app) => {
       const index = app.templates.findIndex(
         (template) => template.filename === 'types/plugins.d.ts',

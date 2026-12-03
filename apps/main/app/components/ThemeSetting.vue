@@ -24,10 +24,8 @@ const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
       />
     </v-card-title>
 
-    <!-- 主题选择区 -->
     <v-card-text>
       <v-row class="px-2">
-        <!-- 循环遍历所有主题预设 -->
         <v-col
           v-for="(config, key) in READER_THEME_PRESETS"
           :key
@@ -45,14 +43,12 @@ const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
             :aria-pressed="themeChoice === key"
             @click="setReaderThemeChoice(key)"
           >
-            <!-- 主题颜色圆形预览 -->
             <span
               class="theme-circle rounded-circle elevation-4"
               :style="{ backgroundColor: config.background }"
             />
           </button>
 
-          <!-- 主题名称 -->
           <span
             class="text-caption mt-3 text-center font-weight-medium"
             :class="{
@@ -68,7 +64,6 @@ const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
 </template>
 
 <style scoped>
-/* 主题样式 */
 .theme-option {
   transition: all 0.2s ease-in-out;
   width: 76px;
@@ -81,7 +76,6 @@ const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
   border: 0;
 }
 
-/* 实际的颜色预览圆形 */
 .theme-circle {
   width: 100%;
   height: 100%;
@@ -90,7 +84,6 @@ const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
   align-items: center;
 }
 
-/* 选中状态的样式 */
 .active-theme {
   border-color: rgb(var(--v-theme-primary));
   border: 4px solid rgb(var(--v-theme-primary));

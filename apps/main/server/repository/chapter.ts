@@ -3,13 +3,12 @@ import { pick } from 'radash';
 
 import { RepositoryConflict } from '#server/types/repository_error';
 import type { PageRequestSchema } from '#shared/dto';
-import { Prisma, Status } from '@moelian/db';
+import { containsFilter, Prisma, Status } from '@moelian/db';
 import type { Chapter, Resource } from '@moelian/db';
 
 import type { Work } from '../lib/prisma';
 import { getReservedChapterPriority } from './uploadChapterPriority';
 
-/** create 的冲突原因，由 service 层翻译成业务异常。 */
 export type ChapterCreateConflict = 'WORK_NOT_FOUND' | 'TITLE_REPEAT' | 'UPLOADING';
 export type CreateChapterInput = Pick<Chapter, 'content_type' | 'title' | 'work_id' | 'biz_no'>;
 const createConflict = (reason: ChapterCreateConflict) => new RepositoryConflict(reason);
@@ -103,9 +102,7 @@ export const listForAdmin = async (params: ListForAdminInput) => {
     deleted_at: {
       equals: null,
     },
-    title: {
-      contains: params.like.title,
-    },
+    title: containsFilter(params.like.title),
   };
 
   const [total, list] = await Promise.all([
@@ -152,11 +149,6 @@ export const getEnableById = async (id: Chapter['id']) =>
     },
   });
 
-/**
- * 通过标题获取指定作品的章节
- * @param params 查询参数
- * @returns Chapter
- */
 export const getWorkChapterByTitle = async (params: Pick<Chapter, 'work_id' | 'title'>) =>
   useDB().chapter.findFirst({
     where: { ...params, deleted_at: { equals: null } },
@@ -222,7 +214,6 @@ export const deleteChapter = async (
       },
     }),
   ];
-  // 如果源文件存在，则删除源文件
   if (contentID) {
     sql.push(
       useDB().resource.update({
@@ -247,7 +238,6 @@ export const deleteChapter = async (
   return useDB().$transaction(sql);
 };
 
-/** 更新章节标题和排序，并保护待确认上传批次的标题预留。 */
 export const chapterUpdate = async (data: { id: number; priority: number; title: string }) =>
   useDB().$transaction(async (tx) => {
     const chapter = await tx.chapter.findUnique({
@@ -290,7 +280,6 @@ export interface PublishAllResult {
   skipped: number;
 }
 
-/** 发布当前作品中已有可读内容的待发布章节，兼容旧小说正文资源。 */
 export const publishAllReady = async (workId: Work['id']): Promise<PublishAllResult | null> =>
   useDB().$transaction(async (tx) => {
     // 与上传确认共用作品锁，避免章节刚入库时被并行发布操作漏计。

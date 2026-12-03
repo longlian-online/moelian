@@ -112,7 +112,6 @@ const parseDocx = async (url: string) => {
   loadedContent.value = [];
 
   try {
-    // 由于 mammoth 和 fetch 是客户端 API，SSR 时不会运行
     const response = await fetch(url, {
       headers: {
         'Cache-Control': 'public, max-age=3600',
@@ -141,7 +140,6 @@ const parseDocx = async (url: string) => {
   }
 };
 
-// 解析新的 urlMap 格式
 const parseUrlMap = async (map: Record<string, string>) => {
   isLoading.value = true;
   loadFailed.value = false;
@@ -161,14 +159,11 @@ const parseUrlMap = async (map: Record<string, string>) => {
     let imageCounter = 1;
     loadedContent.value = indexData.map((item) => {
       if (item.type === 'img') {
-        // 尝试从 urlMap 中获取真实的图片地址
-        // 兼容处理：有些 index.json 可能直接存了完整 url，有些存的是 key
         let realUrl = '';
         if (item.url) {
-          // 1. 尝试作为 key 从 urlMap 获取 (例如 "placeholder_1")
+          // 兼容历史 index.json：item.url 可能是 urlMap 的 key，也可能是完整 URL。
           realUrl = map[item.url] ?? '';
 
-          // 2. 如果没找到，且 item.url 本身就是 http 开头的，则直接使用
           if (!realUrl && item.url.startsWith('http')) {
             realUrl = item.url;
           }

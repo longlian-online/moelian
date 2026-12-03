@@ -5,7 +5,7 @@ pre-commit:
       run: pnpm exec oxfmt --check --no-error-on-unmatched-pattern {staged_files}
     - name: lint
       glob: '*.{js,mjs,cjs,ts,mts,cts,vue}'
-      run: node script/lint-staged.mts {staged_files}
+      run: node scripts/lint-staged.mts {staged_files}
     - name: spell
       run: pnpm exec cspell --dot --no-progress --no-must-find-files {staged_files}
 

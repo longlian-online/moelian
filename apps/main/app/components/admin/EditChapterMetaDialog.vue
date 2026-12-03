@@ -43,7 +43,6 @@ const handleSubmit = async () => {
       icon: 'mdi-help-circle',
       confirmText: '确认',
       onConfirm: async () => {
-        // 异步操作
         const current = { ...formData.value };
 
         const { data, error } = await updateChapter(props.id, current.priority * 10, current.title);

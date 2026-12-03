@@ -25,10 +25,10 @@ export const ENVIRONMENT_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
-    files: ['apps/main/tests/smoke/**/*.mjs'],
+    files: ['apps/main/tests/smoke/**/*.mjs', 'apps/api/tests/smoke/**/*.mjs'],
     env: { node: true },
     rules: {
-      // 独立 CLI 冒烟脚本直接向 stdout 输出校验摘要，且为纯 JS ESM 脚本
+      // 独立 CLI 冒烟脚本直接向 stdout 输出校验摘要
       'no-console': 'off',
       ...PLAIN_JS_UNSAFE_RULES,
     },

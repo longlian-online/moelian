@@ -27,14 +27,12 @@ export const useTagStore = defineStore('tag', () => {
     }
   };
 
-  /** 确保已加载，若未加载则请求一次 */
   const ensureLoaded = async () => {
     if (!loaded.value && !fetching.value) {
       await fetchAllTags();
     }
   };
 
-  /** 刷新标签列表（CRUD 后调用） */
   const refresh = () => {
     loaded.value = false;
     return fetchAllTags(true);

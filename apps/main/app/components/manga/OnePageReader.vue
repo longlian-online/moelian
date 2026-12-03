@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import type { WorkDetailChapterItem } from '#shared/dto/web/work';
 
-/**
- * Props
- * @prop data - 当前章节的图片 URL 列表
- * @prop chapters - 章节列表
- * @prop sortedUrls - 按文件名自然排序后的图片 URL 列表（由父组件提供）
- */
 const propsList = withDefaults(
   defineProps<{
     data: Array<string>;
@@ -36,32 +30,28 @@ const sheetRefs = ref<Array<Element | undefined>>([]);
 const goTo = useVGoTo();
 const isUserSliding = ref(false);
 const isRestoring = ref(true);
-/** 使用父组件传入的 sortedUrls，若无则回退到本地计算 */
 const sortedUrls = computed(() =>
   propsList.sortedUrls.length > 0
     ? propsList.sortedUrls
     : sortUrlArrayByFilenameNaturalOrder(propsList.data),
 );
 
-// 初始化交叉观察器
 let observer: IntersectionObserver | null = null;
 
 onMounted(() => {
   const options = {
-    root: null, //null默认为浏览器视口
+    root: null,
     threshold: 0.5,
     rootMargin: '0px',
   };
 
-  //entries：这是一个数组，包含了所有被观察到发生交叉变化的元素。
   observer = new IntersectionObserver((entries) => {
-    if (isUserSliding.value) return; // 用户拖动滑块时不更新索引
+    if (isUserSliding.value) return;
 
-    let mostVisibleEntry: IntersectionObserverEntry | null = null; // 存储当前最可见的 IntersectionObserverEntry 对象
-    let maxRatio = 0; // maxRatio: 存储当前最大的可见比例
+    let mostVisibleEntry: IntersectionObserverEntry | null = null;
+    let maxRatio = 0;
 
     for (const entry of entries) {
-      // entry.intersectionRatio: 元素的可见比例，从0到1
       if (entry.intersectionRatio > maxRatio) {
         maxRatio = entry.intersectionRatio;
         mostVisibleEntry = entry;
@@ -77,7 +67,6 @@ onMounted(() => {
     }
   }, options);
 
-  // 开始观察所有图片
   sheetRefs.value.forEach((el) => {
     if (el) observer?.observe(el);
   });
@@ -95,19 +84,15 @@ onMounted(() => {
   });
 });
 
-//离开页面时移除observer
 onBeforeUnmount(() => {
   observer?.disconnect();
 });
 
-// 收集元素引用
 const setItemRef = (el: Element | ComponentPublicInstance | null, index: number) => {
   if (!el) return;
-  // 获取到真实的 HTML 元素
   const domEl: unknown = el instanceof Element ? el : el.$el;
   if (!(domEl instanceof Element)) return;
 
-  // 确保数组长度足够
   if (index >= sheetRefs.value.length) {
     sheetRefs.value.length = index + 1;
   }
@@ -115,27 +100,22 @@ const setItemRef = (el: Element | ComponentPublicInstance | null, index: number)
   sheetRefs.value[index] = domEl;
 };
 
-// 滑块事件处理
 const onSliderStart = () => {
   isUserSliding.value = true;
 };
 
 const onSliderEnd = () => {
-  // 滚动到指定图片
   void scrollToImage(currentIndex.value);
 };
 
-// 滚动到指定图片
 const scrollToImage = async (index: number) => {
   const targetElement = sheetRefs.value[index];
   if (targetElement) {
     const htmlElement = targetElement as HTMLElement;
     await goTo(htmlElement, {
-      duration: 0, // 滚动动画持续时间
-      offset: 0, //
-      // easing: 'easeInOutCubic', // 平滑过渡效果
+      duration: 0,
+      offset: 0,
     });
-    // 滚动完成后重置标志位
     setTimeout(() => {
       isUserSliding.value = false;
     }, 100);
@@ -144,22 +124,16 @@ const scrollToImage = async (index: number) => {
   }
 };
 
-//实时预览
 watch(currentIndex, (newIndex) => {
   if (!isRestoring.value) emit('progressChange', newIndex);
   if (isUserSliding.value) {
-    // 如果用户正在拖动滑块，直接滚动到新位置
     void scrollToImage(newIndex);
   }
 });
-
-// 双页模式锁定逻辑已移至父组件
 </script>
 
 <template>
   <v-container :style="{ width: !isMobile ? '50%' : '100%' }" class="pa-0">
-    <!-- 图片区 -->
-    <!-- 上下滚动 -->
     <v-sheet
       v-for="(imgUrl, index) in sortedUrls"
       :ref="(el) => setItemRef(el, index)"

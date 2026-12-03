@@ -1,5 +1,3 @@
-//右键复制函数
-
 export const useClipboard = () => {
   const { $tip } = useNuxtApp();
 

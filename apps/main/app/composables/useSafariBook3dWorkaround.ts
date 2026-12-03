@@ -6,7 +6,7 @@ export const useSafariBook3dWorkaround = () => {
       (typeof navigator === 'undefined' ? '' : navigator.userAgent);
     const version = detectSafariVersion(userAgent);
 
-    // MOE-11：27.0–27.2 是临时覆盖范围，不代表更高版本已确认修复。
+    // HACK: Safari 27.0–27.2 为临时覆盖范围，不代表更高版本已确认修复。
     return isSafariMobile(userAgent) && version?.major === 27 && version.minor <= 2;
   });
 
