@@ -2,10 +2,10 @@ import { Controller } from '@nestjs/common';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
+import { RequiredCurrentUser, RequireSuperAdmin } from '#infra/security/auth.decorators.ts';
+import type { AuthUser } from '#infra/security/auth.decorators.ts';
 import { adminUploadBatchesContract } from '@moelian/contracts/admin';
 
-import { RequiredCurrentUser, RequireSuperAdmin } from '../../infra/security/auth.decorators.ts';
-import type { AuthUser } from '../../infra/security/auth.decorators.ts';
 import { UploadsService } from './uploads.service.ts';
 
 @Controller()

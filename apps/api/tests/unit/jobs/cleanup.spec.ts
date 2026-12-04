@@ -1,14 +1,13 @@
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { AppConfigService } from '#infra/config/app-config.service.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { CleanupScheduler } from '#jobs/cleanup/cleanup.scheduler.ts';
+import type { ResourcesService } from '#modules/resources/resources.service.ts';
+import type { SessionsService } from '#modules/sessions/sessions.service.ts';
+import type { UploadsService } from '#modules/uploads/uploads.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
-
-import type { AppConfigService } from '../../../src/infra/config/app-config.service.ts';
-import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
-import { CleanupScheduler } from '../../../src/jobs/cleanup/cleanup.scheduler.ts';
-import type { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
-import type { SessionsService } from '../../../src/modules/sessions/sessions.service.ts';
-import type { UploadsService } from '../../../src/modules/uploads/uploads.service.ts';
 
 const createMockLogger = (): AppLoggerService =>
   ({

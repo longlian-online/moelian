@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
+import { CosService } from '#infra/cos/cos.service.ts';
 import type { ResourceType } from '@moelian/contracts/common';
 import type { Resource } from '@moelian/db';
-
-import { CosService } from '../../infra/cos/cos.service.ts';
 
 @Injectable()
 export class ResourceUrlService {

@@ -1,14 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { uuidv7 } from 'uuidv7';
 
+import { CosService } from '#infra/cos/cos.service.ts';
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import type { AdminResourceCreateBody, AdminResourceCreateOutput } from '@moelian/contracts/admin';
 import type { DbClient, DbTransactionClient, Resource } from '@moelian/db';
 import { ContentType, ResourceType, Status } from '@moelian/db';
-
-import { CosService } from '../../infra/cos/cos.service.ts';
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { AppError } from '../../infra/errors/app-error.ts';
-import { AppLoggerService } from '../../infra/observability/logger.service.ts';
 
 const EXPIRED_RESOURCE_THRESHOLD_MS = 30 * 60 * 1000;
 

@@ -2,12 +2,17 @@ import { posix } from 'node:path';
 
 import type { OxlintRule } from './comment-utils.mts';
 
-const MODULE_PATH_RE = /(?:^|\/)apps\/api\/src\/modules\/([^/]+)\/(.+)$/;
-const JOB_PATH_RE = /(?:^|\/)apps\/api\/src\/jobs\/([^/]+)\/(.+)$/;
+const API_FILE_RE = /(?:^|\/)(apps\/api\/(src|tests)\/(.+))$/;
+const SRC_MODULE_RE = /^modules\/([^/]+)\/(.+)$/;
+const SRC_JOB_RE = /^jobs\/([^/]+)\/(.+)$/;
+const SRC_INFRA_RE = /^infra\/([^/]+)\/(.+)$/;
+const LAYER_TARGET_RE = /^apps\/api\/src\/(infra|jobs|modules)\/(.+)$/;
 const MODULE_TARGET_RE = /^apps\/api\/src\/modules\/([^/]+)\/(.+)$/;
+const API_SUBPATH_RE = /^#(infra|jobs|modules)\/(.+)$/;
 
 const PUBLIC_MODULE_TARGET_RE = /^[^/]+\.(?:module|service)(?:\.ts)?$/;
 const CONTROLLER_FILE_RE = /\.controller\.ts$/;
+const MAPPER_FILE_RE = /\.mapper\.ts$/;
 const REPOSITORY_FILE_RE = /\.repository\.ts$/;
 const PURE_SLOT_FILE_RE = /\.(?:constants|helper)\.ts$/;
 const CONTROLLER_FORBIDDEN_INTERNAL_RE = /\.(?:repository|mapper)(?:\.ts)?$/;
@@ -33,6 +38,10 @@ const MESSAGES = {
   repositoryNoCrossModule: 'Repository 禁止跨模块导入（{{target}}），跨模块编排请收口到 Service。',
   repositoryNoUpperLayer:
     'Repository 禁止反向导入本模块 Controller、Service 或 Mapper（{{target}}）。',
+  preferSubpathImport:
+    '跨目录导入分层模块请使用 subpath imports（{{expected}}），禁止使用相对路径（{{target}}）。',
+  preferSiblingRelativeImport:
+    '同目录模块导入请使用相对路径（{{expected}}），禁止使用 subpath 别名或父级绕回（{{target}}）。',
   noProcessEnv: '业务模块与后台任务层禁止直接访问 process.env，请注入 AppConfigService。',
   noGlobalModule: '业务模块与后台任务模块禁止使用 @Global()，跨模块依赖必须显式 imports。',
   controllerMustUseOrpc:
@@ -53,38 +62,82 @@ type FileScope =
       readonly job: string;
       readonly file: string;
       readonly virtualDir: string;
+    }
+  | {
+      readonly layer: 'infra';
+      readonly cap: string;
+      readonly file: string;
+      readonly virtualDir: string;
+    }
+  | {
+      readonly layer: 'root' | 'tests';
+      readonly file: string;
+      readonly virtualDir: string;
     };
 
 const parseFileScope = (filename: string): FileScope | null => {
   const normalized = filename.replaceAll('\\', '/');
-  const moduleMatch = MODULE_PATH_RE.exec(normalized);
-  if (moduleMatch) {
-    const domain = moduleMatch[1];
-    const file = moduleMatch[2];
-    if (domain && file) {
+  const apiMatch = API_FILE_RE.exec(normalized);
+  if (!apiMatch) {
+    return null;
+  }
+
+  const virtualPath = apiMatch[1];
+  const section = apiMatch[2];
+  const rest = apiMatch[3];
+  if (!virtualPath || !section || !rest) {
+    return null;
+  }
+
+  const virtualDir = posix.dirname(virtualPath);
+  if (section === 'tests') {
+    return { layer: 'tests', file: rest, virtualDir };
+  }
+
+  const moduleMatch = SRC_MODULE_RE.exec(rest);
+  if (moduleMatch?.[1] && moduleMatch[2]) {
+    return { layer: 'modules', domain: moduleMatch[1], file: moduleMatch[2], virtualDir };
+  }
+
+  const jobMatch = SRC_JOB_RE.exec(rest);
+  if (jobMatch?.[1] && jobMatch[2]) {
+    return { layer: 'jobs', job: jobMatch[1], file: jobMatch[2], virtualDir };
+  }
+
+  const infraMatch = SRC_INFRA_RE.exec(rest);
+  if (infraMatch?.[1] && infraMatch[2]) {
+    return { layer: 'infra', cap: infraMatch[1], file: infraMatch[2], virtualDir };
+  }
+
+  return { layer: 'root', file: rest, virtualDir };
+};
+
+interface ResolvedApiSpecifier {
+  readonly kind: 'relative' | 'subpath';
+  readonly resolved: string;
+}
+
+const resolveApiSpecifier = (
+  virtualDir: string,
+  specifier: string,
+): ResolvedApiSpecifier | null => {
+  if (specifier.startsWith('./') || specifier.startsWith('../')) {
+    return {
+      kind: 'relative',
+      resolved: posix.normalize(posix.join(virtualDir, specifier)),
+    };
+  }
+  const subpathMatch = API_SUBPATH_RE.exec(specifier);
+  if (subpathMatch) {
+    const layer = subpathMatch[1];
+    const rest = subpathMatch[2];
+    if (layer && rest) {
       return {
-        layer: 'modules',
-        domain,
-        file,
-        virtualDir: posix.dirname(`apps/api/src/modules/${domain}/${file}`),
+        kind: 'subpath',
+        resolved: posix.normalize(`apps/api/src/${layer}/${rest}`),
       };
     }
   }
-
-  const jobMatch = JOB_PATH_RE.exec(normalized);
-  if (jobMatch) {
-    const job = jobMatch[1];
-    const file = jobMatch[2];
-    if (job && file) {
-      return {
-        layer: 'jobs',
-        job,
-        file,
-        virtualDir: posix.dirname(`apps/api/src/jobs/${job}/${file}`),
-      };
-    }
-  }
-
   return null;
 };
 
@@ -113,7 +166,7 @@ export const apiArchitecture: OxlintRule = {
   meta: {
     docs: {
       description:
-        'Enforce apps/api module encapsulation, intra-module layering, and single-entry conventions.',
+        'Enforce apps/api module encapsulation, intra-module layering, canonical subpath imports, and single-entry conventions.',
     },
     messages: MESSAGES,
     schema: [],
@@ -125,97 +178,146 @@ export const apiArchitecture: OxlintRule = {
       return {};
     }
 
+    const isStrictLayer = scope.layer === 'modules' || scope.layer === 'jobs';
     const isController = scope.layer === 'modules' && CONTROLLER_FILE_RE.test(scope.file);
+    const isMapper = scope.layer === 'modules' && MAPPER_FILE_RE.test(scope.file);
     const isRepository = scope.layer === 'modules' && REPOSITORY_FILE_RE.test(scope.file);
     const isPureSlot = scope.layer === 'modules' && PURE_SLOT_FILE_RE.test(scope.file);
 
-    const checkRelativeSpecifier = (
+    const checkApiSpecifier = (
       sourceNode: NonNullable<Parameters<typeof context.report>[0]['node']>,
       specifier: string,
     ): void => {
-      if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
+      const parsed = resolveApiSpecifier(scope.virtualDir, specifier);
+      if (!parsed) {
         return;
       }
 
-      const resolved = posix.normalize(posix.join(scope.virtualDir, specifier));
-      const targetMatch = MODULE_TARGET_RE.exec(resolved);
-      if (!targetMatch) {
-        return;
-      }
+      const { kind, resolved } = parsed;
 
-      const targetDomain = targetMatch[1];
-      const targetRest = targetMatch[2];
-      if (!targetDomain || !targetRest) {
-        return;
-      }
-
-      if (scope.layer === 'jobs') {
-        if (!PUBLIC_MODULE_TARGET_RE.test(targetRest)) {
-          context.report({
-            node: sourceNode,
-            messageId: 'crossModuleEncapsulation',
-            data: { target: specifier },
-          });
+      if (isStrictLayer) {
+        const targetMatch = MODULE_TARGET_RE.exec(resolved);
+        const targetDomain = targetMatch?.[1];
+        const targetRest = targetMatch?.[2];
+        if (targetDomain && targetRest) {
+          if (scope.layer === 'jobs') {
+            if (!PUBLIC_MODULE_TARGET_RE.test(targetRest)) {
+              context.report({
+                node: sourceNode,
+                messageId: 'crossModuleEncapsulation',
+                data: { target: specifier },
+              });
+              return;
+            }
+          } else if (targetDomain !== scope.domain) {
+            if (isController) {
+              context.report({
+                node: sourceNode,
+                messageId: 'controllerNoCrossModule',
+                data: { target: specifier },
+              });
+              return;
+            }
+            if (isRepository) {
+              context.report({
+                node: sourceNode,
+                messageId: 'repositoryNoCrossModule',
+                data: { target: specifier },
+              });
+              return;
+            }
+            if (!PUBLIC_MODULE_TARGET_RE.test(targetRest)) {
+              context.report({
+                node: sourceNode,
+                messageId: 'crossModuleEncapsulation',
+                data: { target: specifier },
+              });
+              return;
+            }
+          } else {
+            if (isController && CONTROLLER_FORBIDDEN_INTERNAL_RE.test(targetRest)) {
+              context.report({
+                node: sourceNode,
+                messageId: 'controllerNoInternalLayer',
+                data: { target: specifier },
+              });
+              return;
+            }
+            if (isRepository && REPOSITORY_FORBIDDEN_UPPER_RE.test(targetRest)) {
+              context.report({
+                node: sourceNode,
+                messageId: 'repositoryNoUpperLayer',
+                data: { target: specifier },
+              });
+              return;
+            }
+          }
         }
+      }
+
+      const layerMatch = LAYER_TARGET_RE.exec(resolved);
+      const targetLayer = layerMatch?.[1];
+      const targetRest = layerMatch?.[2];
+      if (!targetLayer || !targetRest) {
         return;
       }
 
-      if (targetDomain !== scope.domain) {
-        if (isController) {
-          context.report({
-            node: sourceNode,
-            messageId: 'controllerNoCrossModule',
-            data: { target: specifier },
-          });
-          return;
-        }
-        if (isRepository) {
-          context.report({
-            node: sourceNode,
-            messageId: 'repositoryNoCrossModule',
-            data: { target: specifier },
-          });
-          return;
-        }
-        if (!PUBLIC_MODULE_TARGET_RE.test(targetRest)) {
-          context.report({
-            node: sourceNode,
-            messageId: 'crossModuleEncapsulation',
-            data: { target: specifier },
-          });
-        }
+      // 越层或禁入目标由 boundaries.mts 统一拦截，避免对非法导入发出误导性改写提示。
+      const isForbiddenLayerDirection =
+        (scope.layer === 'infra' && (targetLayer === 'modules' || targetLayer === 'jobs')) ||
+        (scope.layer === 'modules' && targetLayer === 'jobs') ||
+        ((isController || isMapper || scope.layer === 'jobs') &&
+          targetLayer === 'infra' &&
+          (targetRest.startsWith('db/') || targetRest.startsWith('cos/')));
+      if (isForbiddenLayerDirection) {
         return;
       }
 
-      if (isController && CONTROLLER_FORBIDDEN_INTERNAL_RE.test(targetRest)) {
+      const sameDir = posix.dirname(resolved) === scope.virtualDir;
+      if (kind === 'relative' && !sameDir) {
         context.report({
           node: sourceNode,
-          messageId: 'controllerNoInternalLayer',
-          data: { target: specifier },
+          messageId: 'preferSubpathImport',
+          data: {
+            expected: `#${targetLayer}/${targetRest}`,
+            target: specifier,
+          },
         });
+        return;
       }
 
-      if (isRepository && REPOSITORY_FORBIDDEN_UPPER_RE.test(targetRest)) {
+      if (sameDir && (kind === 'subpath' || specifier.startsWith('../'))) {
         context.report({
           node: sourceNode,
-          messageId: 'repositoryNoUpperLayer',
-          data: { target: specifier },
+          messageId: 'preferSiblingRelativeImport',
+          data: {
+            expected: `./${posix.basename(resolved)}`,
+            target: specifier,
+          },
         });
       }
     };
 
-    return {
+    const importVisitors: RuleVisitor = {
       ImportDeclaration(node) {
-        checkRelativeSpecifier(node.source, node.source.value);
+        checkApiSpecifier(node.source, node.source.value);
       },
       ExportNamedDeclaration(node) {
         if (node.source) {
-          checkRelativeSpecifier(node.source, node.source.value);
+          checkApiSpecifier(node.source, node.source.value);
         }
       },
       ExportAllDeclaration(node) {
-        checkRelativeSpecifier(node.source, node.source.value);
+        checkApiSpecifier(node.source, node.source.value);
       },
+    };
+
+    if (!isStrictLayer) {
+      return importVisitors;
+    }
+
+    return {
+      ...importVisitors,
       Decorator(node) {
         const name = getDecoratorName(node.expression);
         if (!name) return;

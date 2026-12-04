@@ -3,6 +3,9 @@ import { randomInt } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import bcrypt from 'bcrypt';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import { SessionsService } from '#modules/sessions/sessions.service.ts';
 import type {
   AdminUserCreateBody,
   AdminUserCreateOutput,
@@ -12,9 +15,6 @@ import type {
 import type { DbClient, DbTransactionClient, Prisma } from '@moelian/db';
 import { containsFilter, isUniqueConstraintError, Status } from '@moelian/db';
 
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { AppError } from '../../infra/errors/app-error.ts';
-import { SessionsService } from '../sessions/sessions.service.ts';
 import { USER_WITH_AVATAR_INCLUDE, UsersMapper } from './users.mapper.ts';
 import type { UserWithAvatar } from './users.mapper.ts';
 

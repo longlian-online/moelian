@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 
-import { AnalyticsModule } from '../analytics/analytics.module.ts';
-import { ResourcesModule } from '../resources/resources.module.ts';
+import { AnalyticsModule } from '#modules/analytics/analytics.module.ts';
+import { ResourcesModule } from '#modules/resources/resources.module.ts';
+
 import { AdminChaptersController } from './admin-chapters.controller.ts';
 import { ChaptersMapper } from './chapters.mapper.ts';
 import { ChaptersService } from './chapters.service.ts';

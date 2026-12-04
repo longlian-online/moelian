@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { AppError } from '#infra/errors/app-error.ts';
 import type {
   AdminAnalyticsChaptersQuery,
   AdminAnalyticsQuery,
@@ -11,8 +13,6 @@ import type {
 } from '@moelian/contracts/admin';
 import type { DbClient } from '@moelian/db';
 
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { AppError } from '../../infra/errors/app-error.ts';
 import { ANALYTICS_WORK_SELECT, AnalyticsMapper } from './analytics.mapper.ts';
 import { AnalyticsRepository } from './analytics.repository.ts';
 import type { WorkVisitCount } from './analytics.repository.ts';

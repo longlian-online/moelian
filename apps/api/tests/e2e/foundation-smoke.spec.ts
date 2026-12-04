@@ -8,31 +8,27 @@ import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { AppConfigModule } from '#infra/config/app-config.module.ts';
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { DbModule } from '#infra/db/db.module.ts';
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { DocsModule } from '#infra/docs/docs.module.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import { ErrorsModule } from '#infra/errors/errors.module.ts';
+import { HealthModule } from '#infra/health/health.module.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { ObservabilityModule } from '#infra/observability/observability.module.ts';
+import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
+import { CurrentUser, Public, RequireSuperAdmin } from '#infra/security/auth.decorators.ts';
+import type { AuthUser } from '#infra/security/auth.decorators.ts';
+import { BOUNDED_JSON_ROUTES } from '#infra/security/bounded-json.middleware.ts';
+import { SecurityModule } from '#infra/security/security.module.ts';
+import { SystemModule } from '#infra/system/system.module.ts';
 import { adminContract } from '@moelian/contracts/admin';
 import { authContract } from '@moelian/contracts/auth';
 import { Role } from '@moelian/contracts/common';
 
 import { configureApiApp } from '../../src/app.module.ts';
-import { AppConfigModule } from '../../src/infra/config/app-config.module.ts';
-import { AppConfigService } from '../../src/infra/config/app-config.service.ts';
-import { DbModule } from '../../src/infra/db/db.module.ts';
-import { DB_CLIENT } from '../../src/infra/db/db.tokens.ts';
-import { DocsModule } from '../../src/infra/docs/docs.module.ts';
-import { AppError } from '../../src/infra/errors/app-error.ts';
-import { ErrorsModule } from '../../src/infra/errors/errors.module.ts';
-import { HealthModule } from '../../src/infra/health/health.module.ts';
-import { AppLoggerService } from '../../src/infra/observability/logger.service.ts';
-import { ObservabilityModule } from '../../src/infra/observability/observability.module.ts';
-import { AppOrpcModule } from '../../src/infra/orpc/orpc.module.ts';
-import {
-  CurrentUser,
-  Public,
-  RequireSuperAdmin,
-} from '../../src/infra/security/auth.decorators.ts';
-import type { AuthUser } from '../../src/infra/security/auth.decorators.ts';
-import { BOUNDED_JSON_ROUTES } from '../../src/infra/security/bounded-json.middleware.ts';
-import { SecurityModule } from '../../src/infra/security/security.module.ts';
-import { SystemModule } from '../../src/infra/system/system.module.ts';
 import { signTestAccessToken } from '../helpers/auth.ts';
 
 const TEST_JWT_SECRET = 'smoke-test-jwt-secret-at-least-32-characters-long';

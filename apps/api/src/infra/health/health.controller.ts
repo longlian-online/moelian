@@ -3,10 +3,9 @@ import { HttpAdapterHost } from '@nestjs/core';
 import type { NodeResponse } from '@nestjs/platform-node';
 import { SkipThrottle } from '@nestjs/throttler';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { Public } from '#infra/security/auth.decorators.ts';
 import type { DbClient } from '@moelian/db';
-
-import { DB_CLIENT } from '../db/db.tokens.ts';
-import { Public } from '../security/auth.decorators.ts';
 
 export const HEALTHZ_ROUTE = 'healthz';
 const READYZ_ROUTE = 'readyz';

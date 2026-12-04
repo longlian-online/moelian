@@ -1,5 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AppConfigService } from '#infra/config/app-config.service.ts';
+import { CosService } from '#infra/cos/cos.service.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import type { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
+import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
+import { ChaptersService } from '#modules/chapters/chapters.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { UploadsMapper } from '#modules/uploads/uploads.mapper.ts';
+import { UploadsService } from '#modules/uploads/uploads.service.ts';
 import { AdminUploadBatchCreateBodySchema, NOVEL_INDEX_MAX_BYTES } from '@moelian/contracts/admin';
 import {
   ContentType,
@@ -10,17 +21,6 @@ import {
   UploadBatchStatus,
 } from '@moelian/db';
 
-import type { AppConfigService } from '../../../src/infra/config/app-config.service.ts';
-import { CosService } from '../../../src/infra/cos/cos.service.ts';
-import { AppError } from '../../../src/infra/errors/app-error.ts';
-import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
-import type { AnalyticsQueryService } from '../../../src/modules/analytics/analytics-query.service.ts';
-import { ChaptersMapper } from '../../../src/modules/chapters/chapters.mapper.ts';
-import { ChaptersService } from '../../../src/modules/chapters/chapters.service.ts';
-import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
-import { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
-import { UploadsMapper } from '../../../src/modules/uploads/uploads.mapper.ts';
-import { UploadsService } from '../../../src/modules/uploads/uploads.service.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 

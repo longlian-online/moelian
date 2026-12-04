@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { SessionsService } from '#modules/sessions/sessions.service.ts';
 import { Role, Status } from '@moelian/db';
 
-import { SessionsService } from '../../../src/modules/sessions/sessions.service.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 

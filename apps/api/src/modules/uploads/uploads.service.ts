@@ -1,6 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { uuidv7 } from 'uuidv7';
 
+import { CosService } from '#infra/cos/cos.service.ts';
+import type { CosDirectoryObject } from '#infra/cos/cos.service.ts';
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { ChaptersService } from '#modules/chapters/chapters.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
 import {
   FILE_EXT_PATTERN,
   NOVEL_INDEX_MAX_BYTES,
@@ -19,13 +26,6 @@ import { DAY_MS } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient, Prisma } from '@moelian/db';
 import { ContentType, UploadBatchStatus } from '@moelian/db';
 
-import { CosService } from '../../infra/cos/cos.service.ts';
-import type { CosDirectoryObject } from '../../infra/cos/cos.service.ts';
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { AppError } from '../../infra/errors/app-error.ts';
-import { AppLoggerService } from '../../infra/observability/logger.service.ts';
-import { ChaptersService } from '../chapters/chapters.service.ts';
-import { ResourcesService } from '../resources/resources.service.ts';
 import { getReservedChapterPriority } from './upload-priority.helper.ts';
 import { UPLOAD_STAGING_PREFIX } from './uploads.constants.ts';
 import { BATCH_INCLUDE, UploadsMapper } from './uploads.mapper.ts';

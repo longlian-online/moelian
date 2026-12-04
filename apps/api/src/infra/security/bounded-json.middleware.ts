@@ -2,12 +2,11 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 
 import { Inject, Injectable, NestMiddleware, Optional } from '@nestjs/common';
 
+import { AppError } from '#infra/errors/app-error.ts';
+import { ErrorHandlerService } from '#infra/errors/error-handler.service.ts';
+import { getRequestContext } from '#infra/observability/request-context.ts';
 import { collectBoundedJsonRoutes, contract } from '@moelian/contracts';
 import type { BoundedJsonRoute } from '@moelian/contracts';
-
-import { AppError } from '../errors/app-error.ts';
-import { ErrorHandlerService } from '../errors/error-handler.service.ts';
-import { getRequestContext } from '../observability/request-context.ts';
 
 export type { BoundedJsonRoute } from '@moelian/contracts';
 

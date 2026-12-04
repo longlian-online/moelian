@@ -2,11 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { DAY_MS } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient, RefreshSession } from '@moelian/db';
 import { notFilter } from '@moelian/db';
-
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 
 const REFRESH_RETENTION_MS = 7 * DAY_MS;
 

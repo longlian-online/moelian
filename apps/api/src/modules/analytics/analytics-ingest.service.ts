@@ -1,14 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { AppError } from '#infra/errors/app-error.ts';
 import type {
   PublicAnalyticsEventBody,
   PublicWorkAnalyticsEventBody,
 } from '@moelian/contracts/public';
 import type { DbClient, Prisma } from '@moelian/db';
 import { Status } from '@moelian/db';
-
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { AppError } from '../../infra/errors/app-error.ts';
 
 const WORK_EVENT_TYPE = {
   detail: 'work_detail_view',

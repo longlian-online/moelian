@@ -5,6 +5,13 @@ import { ORPCHttpException } from '@orpc/nest';
 import { ORPCError } from '@orpc/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '#infra/errors/app-error.ts';
+import { ErrorHandlerService } from '#infra/errors/error-handler.service.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import {
+  createRequestContext,
+  requestContextStorage,
+} from '#infra/observability/request-context.ts';
 import {
   COMMON_ERRORS,
   DOMAIN_ERRORS,
@@ -12,14 +19,6 @@ import {
   INTERNAL_SERVER_ERROR_MESSAGE,
   resolveErrorStatus,
 } from '@moelian/contracts/errors';
-
-import { AppError } from '../../../src/infra/errors/app-error.ts';
-import { ErrorHandlerService } from '../../../src/infra/errors/error-handler.service.ts';
-import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
-import {
-  createRequestContext,
-  requestContextStorage,
-} from '../../../src/infra/observability/request-context.ts';
 
 const ORPC_ERROR_JSON_KEYS = new Set(['defined', 'code', 'message', 'data']);
 

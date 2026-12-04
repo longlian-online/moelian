@@ -1,9 +1,9 @@
 import { Global, Inject, Module, OnModuleDestroy } from '@nestjs/common';
 
+import { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { DbClient } from '@moelian/db';
 import { createPrismaClient } from '@moelian/db';
 
-import { AppConfigService } from '../config/app-config.service.ts';
 import { DB_CLIENT } from './db.tokens.ts';
 
 @Global()

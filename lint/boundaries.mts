@@ -213,9 +213,11 @@ const API_BASE_RESTRICTED_PATTERNS = [
   },
 ];
 
+const API_LAYER_IMPORT_PREFIXES = [...RELATIVE_PREFIXES, '#'];
+
 const API_INFRA_NO_UPPER_PATTERNS = [
   {
-    group: expandPrefixedPatterns(RELATIVE_PREFIXES, ['modules', 'jobs']),
+    group: expandPrefixedPatterns(API_LAYER_IMPORT_PREFIXES, ['modules', 'jobs']),
     message: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/。',
   },
   {
@@ -226,7 +228,7 @@ const API_INFRA_NO_UPPER_PATTERNS = [
 
 const API_MODULE_NO_UPPER_PATTERNS = [
   {
-    group: expandPrefixedPatterns(RELATIVE_PREFIXES, ['jobs']),
+    group: expandPrefixedPatterns(API_LAYER_IMPORT_PREFIXES, ['jobs']),
     message: 'apps/api/src/modules 业务模块禁止反向依赖 jobs/ 后台任务层。',
   },
   {
@@ -244,7 +246,7 @@ const API_JOB_NO_ROOT_PATTERNS = [
   },
 ];
 
-const API_INFRA_DB_COS_PATTERNS = expandPrefixedPatterns(RELATIVE_PREFIXES, [
+const API_INFRA_DB_COS_PATTERNS = expandPrefixedPatterns(API_LAYER_IMPORT_PREFIXES, [
   'infra/db',
   'infra/cos',
 ]);

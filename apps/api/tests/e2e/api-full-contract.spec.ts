@@ -3,15 +3,15 @@ import type { NestNodeApplication } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { sanitizeLogValue } from '#infra/observability/log-sanitizer.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import type { AuthUser } from '#infra/security/auth.decorators.ts';
 import { ResourceType, Role } from '@moelian/contracts/common';
 import { ContentType, LengthType, SerialStatus, Status } from '@moelian/db';
 
 import { AppModule, configureApiApp } from '../../src/app.module.ts';
-import { AppConfigService } from '../../src/infra/config/app-config.service.ts';
-import { DB_CLIENT } from '../../src/infra/db/db.tokens.ts';
-import { sanitizeLogValue } from '../../src/infra/observability/log-sanitizer.ts';
-import { AppLoggerService } from '../../src/infra/observability/logger.service.ts';
-import type { AuthUser } from '../../src/infra/security/auth.decorators.ts';
 import { signTestAccessToken } from '../helpers/auth.ts';
 import { createPgliteTestDb } from '../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../helpers/pglite-db.ts';

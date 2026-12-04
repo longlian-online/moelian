@@ -2,9 +2,8 @@ import { createConsola, LogLevels } from 'consola';
 import type { ConsolaInstance } from 'consola';
 import { ZodError } from 'zod';
 
+import type { AppConfig } from '#infra/config/env.schema.ts';
 import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
-
-import type { AppConfig } from '../config/env.schema.ts';
 
 export type ConsoleLogFormat = 'json' | 'pretty';
 

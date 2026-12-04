@@ -258,6 +258,44 @@ describe('monorepo cross-package boundary lint rules', () => {
       code: "import { NotFoundException } from '@nestjs/common';\nexport const err = NotFoundException;\n",
       expectedMessage: '业务模块与后台任务层禁止导入 NestJS Exception，请统一使用 AppError',
     },
+    {
+      name: 'apps/api/src/infra/cos 通过 #modules 反向导入 modules/',
+      dir: 'apps/api/src/infra/cos',
+      code: "import { UploadsService } from '#modules/uploads/uploads.service.ts';\nexport const ref = UploadsService;\n",
+      expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
+    },
+    {
+      name: 'apps/api/src/infra/cos 通过 #jobs 反向导入 jobs/',
+      dir: 'apps/api/src/infra/cos',
+      code: "import { CleanupScheduler } from '#jobs/cleanup/cleanup.scheduler.ts';\nexport const ref = CleanupScheduler;\n",
+      expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
+    },
+    {
+      name: 'apps/api/src/modules/works 通过 #jobs 反向导入 jobs/',
+      dir: 'apps/api/src/modules/works',
+      code: "import { CleanupScheduler } from '#jobs/cleanup/cleanup.scheduler.ts';\nexport const ref = CleanupScheduler;\n",
+      expectedMessage: 'apps/api/src/modules 业务模块禁止反向依赖 jobs/ 后台任务层',
+    },
+    {
+      name: 'apps/api/src/modules/works/*.controller.ts 通过 #infra/cos 导入 infra/cos',
+      dir: 'apps/api/src/modules/works',
+      extension: '.controller.ts',
+      code: "import { CosService } from '#infra/cos/cos.service.ts';\nexport const cos = CosService;\n",
+      expectedMessage: 'Controller 禁止直接导入 infra/db 或 infra/cos，请经由本模块 Service 编排',
+    },
+    {
+      name: 'apps/api/src/modules/works/*.mapper.ts 通过 #infra/db 导入 infra/db',
+      dir: 'apps/api/src/modules/works',
+      extension: '.mapper.ts',
+      code: "import { DB_CLIENT } from '#infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
+      expectedMessage: 'Mapper 禁止直接导入 infra/db 或 infra/cos，保持纯数据映射职责',
+    },
+    {
+      name: 'apps/api/src/jobs/cleanup 通过 #infra/db 导入 infra/db',
+      dir: 'apps/api/src/jobs/cleanup',
+      code: "import { DB_CLIENT } from '#infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
+      expectedMessage: 'jobs 后台任务层禁止直接导入 infra/db 或 infra/cos，请调用业务模块 Service',
+    },
   ])('拦截违规场景：$name', ({ dir, code, expectedMessage, extension }) => {
     const result = lintTemporaryFile(dir, code, extension);
     expect(result.status).not.toBe(0);

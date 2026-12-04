@@ -3,13 +3,12 @@ import { Readable } from 'node:stream';
 
 import { describe, expect, it } from 'vitest';
 
-import { collectBoundedJsonRoutes, contract } from '@moelian/contracts';
-
-import { AppError } from '../../../src/infra/errors/app-error.ts';
+import { AppError } from '#infra/errors/app-error.ts';
 import {
   DEFAULT_BOUNDED_JSON_ROUTES,
   readBoundedJsonStream,
-} from '../../../src/infra/security/bounded-json.middleware.ts';
+} from '#infra/security/bounded-json.middleware.ts';
+import { collectBoundedJsonRoutes, contract } from '@moelian/contracts';
 
 const createMockRequest = (options: {
   chunks?: ReadonlyArray<Uint8Array | string>;

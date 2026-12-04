@@ -1,10 +1,9 @@
 import { Global, Module } from '@nestjs/common';
 import { ORPCModule } from '@orpc/nest';
 
+import { ErrorHandlerService } from '#infra/errors/error-handler.service.ts';
+import { getRequestContext } from '#infra/observability/request-context.ts';
 import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
-
-import { ErrorHandlerService } from '../errors/error-handler.service.ts';
-import { getRequestContext } from '../observability/request-context.ts';
 
 @Global()
 @Module({

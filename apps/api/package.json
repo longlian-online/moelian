@@ -2,6 +2,11 @@
   "name": "@moelian/api",
   "private": true,
   "type": "module",
+  "imports": {
+    "#infra/*": "./src/infra/*",
+    "#jobs/*": "./src/jobs/*",
+    "#modules/*": "./src/modules/*"
+  },
   "scripts": {
     "build": "tsdown",
     "dev": "node --watch --import @oxc-node/core/register --import ./src/instrumentation.ts ./src/main.ts",

@@ -9,7 +9,7 @@ import {
   logStartupError,
   resolveConsoleFormat,
   shouldSuppressNestStartupLog,
-} from '../../../src/infra/observability/dev-console.ts';
+} from '#infra/observability/dev-console.ts';
 
 const createRecordingConsole = () => {
   const records: Array<LogObject> = [];

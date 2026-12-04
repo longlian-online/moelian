@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { redactText, sanitizeLogValue } from '../../../src/infra/observability/log-sanitizer.ts';
+import { redactText, sanitizeLogValue } from '#infra/observability/log-sanitizer.ts';
 
 describe('log sanitizer', () => {
   it('脱敏常见凭据键、URL 凭据与查询参数、Bearer 令牌', () => {

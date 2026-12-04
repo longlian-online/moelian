@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '#infra/errors/app-error.ts';
+import { FeedbacksMapper } from '#modules/feedbacks/feedbacks.mapper.ts';
+import { FeedbacksService } from '#modules/feedbacks/feedbacks.service.ts';
 import { PublicFeedbackSubmitBodySchema } from '@moelian/contracts/public';
 import { Prisma as PrismaNamespace } from '@moelian/db';
 
-import { AppError } from '../../../src/infra/errors/app-error.ts';
-import { FeedbacksMapper } from '../../../src/modules/feedbacks/feedbacks.mapper.ts';
-import { FeedbacksService } from '../../../src/modules/feedbacks/feedbacks.service.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 

@@ -7,11 +7,10 @@ import { OpenAPIGenerator } from '@orpc/openapi';
 import { ZodToJsonSchemaConverter } from '@orpc/zod';
 import { apiReference } from '@scalar/nestjs-api-reference';
 
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import { Public } from '#infra/security/auth.decorators.ts';
 import { contract, ERROR_STATUS_MAP } from '@moelian/contracts';
-
-import { AppConfigService } from '../config/app-config.service.ts';
-import { AppError } from '../errors/app-error.ts';
-import { Public } from '../security/auth.decorators.ts';
 
 type NodeScalarHandler = (req: unknown, res: ServerResponse) => void;
 

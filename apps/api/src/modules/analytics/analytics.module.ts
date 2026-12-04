@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
-import { ResourcesModule } from '../resources/resources.module.ts';
+import { ResourcesModule } from '#modules/resources/resources.module.ts';
+
 import { AdminAnalyticsController } from './admin-analytics.controller.ts';
 import { AnalyticsIngestService } from './analytics-ingest.service.ts';
 import { AnalyticsQueryService } from './analytics-query.service.ts';

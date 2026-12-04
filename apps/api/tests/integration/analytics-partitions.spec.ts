@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import type { CosService } from '../../src/infra/cos/cos.service.ts';
-import { AnalyticsQueryService } from '../../src/modules/analytics/analytics-query.service.ts';
-import { AnalyticsMapper } from '../../src/modules/analytics/analytics.mapper.ts';
-import { AnalyticsRepository } from '../../src/modules/analytics/analytics.repository.ts';
-import { ResourceUrlService } from '../../src/modules/resources/resource-url.service.ts';
+import type { CosService } from '#infra/cos/cos.service.ts';
+import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
+import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
+import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+
 import { createPgliteTestDb } from '../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../helpers/pglite-db.ts';
 

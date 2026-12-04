@@ -4,11 +4,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Test } from '@nestjs/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AppConfigModule } from '../../../src/infra/config/app-config.module.ts';
-import { AppConfigService } from '../../../src/infra/config/app-config.service.ts';
-import { formatCliHelp, parseCliArgs } from '../../../src/infra/config/cli-args.ts';
-import { loadLocalEnv, resolveLocalEnvCandidates } from '../../../src/infra/config/env-loader.ts';
-import { parseEnv } from '../../../src/infra/config/env.schema.ts';
+import { AppConfigModule } from '#infra/config/app-config.module.ts';
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { formatCliHelp, parseCliArgs } from '#infra/config/cli-args.ts';
+import { loadLocalEnv, resolveLocalEnvCandidates } from '#infra/config/env-loader.ts';
+import { parseEnv } from '#infra/config/env.schema.ts';
 
 const BASE_ENV = {
   DATABASE_URL: 'postgresql://moelian:moelian@127.0.0.1:5432/moelian_api_test',

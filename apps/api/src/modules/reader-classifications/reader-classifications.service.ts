@@ -1,5 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import { ChaptersService } from '#modules/chapters/chapters.service.ts';
+import { TagsService } from '#modules/tags/tags.service.ts';
 import type { AdminWorkReaderClassificationSummaryOutput } from '@moelian/contracts/admin';
 import {
   isEndingTagName,
@@ -13,10 +17,6 @@ import type {
 import { isUniqueConstraintError, ReaderClassificationScene, Status } from '@moelian/db';
 import type { DbClient, Prisma } from '@moelian/db';
 
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { AppError } from '../../infra/errors/app-error.ts';
-import { ChaptersService } from '../chapters/chapters.service.ts';
-import { TagsService } from '../tags/tags.service.ts';
 import {
   ReaderClassificationsMapper,
   WORK_CLASSIFICATION_SUMMARY_SELECT,

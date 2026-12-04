@@ -3,8 +3,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { SignJWT } from 'jose';
 
-import { AppConfigService } from '../../infra/config/app-config.service.ts';
-import type { AuthUser } from '../../infra/security/auth.decorators.ts';
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import type { AuthUser } from '#infra/security/auth.decorators.ts';
+
 import { ACCESS_TOKEN_TTL_SECONDS } from './auth.constants.ts';
 
 export interface GeneratedRefreshToken {

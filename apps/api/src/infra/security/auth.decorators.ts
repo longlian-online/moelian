@@ -1,8 +1,7 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
 
+import { AppError } from '#infra/errors/app-error.ts';
 import { Role } from '@moelian/contracts/common';
-
-import { AppError } from '../errors/app-error.ts';
 
 export const IS_PUBLIC_KEY = 'moelian:isPublic';
 export const REQUIRE_SUPER_ADMIN_KEY = 'moelian:requireSuperAdmin';

@@ -1,5 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { CosService } from '#infra/cos/cos.service.ts';
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
 import type {
   AdminChapterListOutput,
   AdminChapterListQuery,
@@ -11,12 +17,6 @@ import type { PublicChapterContent } from '@moelian/contracts/public';
 import type { Chapter, DbClient, DbTransactionClient } from '@moelian/db';
 import { containsFilter, ContentType, Prisma, Status, UploadBatchStatus } from '@moelian/db';
 
-import { CosService } from '../../infra/cos/cos.service.ts';
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { AppError } from '../../infra/errors/app-error.ts';
-import { AnalyticsQueryService } from '../analytics/analytics-query.service.ts';
-import { ResourceUrlService } from '../resources/resource-url.service.ts';
-import { ResourcesService } from '../resources/resources.service.ts';
 import {
   ChaptersMapper,
   ENABLED_CHAPTER_WORK_INCLUDE,

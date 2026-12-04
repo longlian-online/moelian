@@ -1,6 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { uuidv7 } from 'uuidv7';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
+import { ChaptersService } from '#modules/chapters/chapters.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { TagsService } from '#modules/tags/tags.service.ts';
 import type {
   AdminWorkCreateBody,
   AdminWorkCreateOutput,
@@ -18,12 +24,6 @@ import type {
 import type { DbClient, Work } from '@moelian/db';
 import { notFilter, Status } from '@moelian/db';
 
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { AppError } from '../../infra/errors/app-error.ts';
-import { AnalyticsQueryService } from '../analytics/analytics-query.service.ts';
-import { ChaptersService } from '../chapters/chapters.service.ts';
-import { ResourcesService } from '../resources/resources.service.ts';
-import { TagsService } from '../tags/tags.service.ts';
 import { WorksMapper } from './works.mapper.ts';
 import { WORK_INCLUDE, WorksRepository } from './works.repository.ts';
 

@@ -5,6 +5,8 @@ import type { ORPCHttpException } from '@orpc/nest';
 import { ORPCError } from '@orpc/server';
 import type { ORPCErrorJSON } from '@orpc/server';
 
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { getRequestContext } from '#infra/observability/request-context.ts';
 import {
   ERROR_STATUS_MAP,
   INTERNAL_SERVER_ERROR_CODE,
@@ -15,8 +17,6 @@ import {
 } from '@moelian/contracts/errors';
 import type { AppErrorCode, CommonErrorCode } from '@moelian/contracts/errors';
 
-import { AppLoggerService } from '../observability/logger.service.ts';
-import { getRequestContext } from '../observability/request-context.ts';
 import { AppError } from './app-error.ts';
 
 export interface ResolvedHttpError {

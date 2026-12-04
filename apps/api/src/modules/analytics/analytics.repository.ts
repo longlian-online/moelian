@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type {
   AdminAnalyticsChaptersQuery,
   AdminAnalyticsQuery,
@@ -13,8 +14,6 @@ import type {
 import { SITE_TIME_ZONE, siteDayRange } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
 import { Prisma } from '@moelian/db';
-
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 
 export type MetricRow = Readonly<Omit<AnalyticsMetrics, 'completionRate'>>;
 

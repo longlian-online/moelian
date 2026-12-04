@@ -1,10 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import type { UserWithAvatar } from '#modules/users/users.service.ts';
 import type { AuthUser as AuthUserDto } from '@moelian/contracts/auth';
 import { ResourceType } from '@moelian/contracts/common';
-
-import { ResourceUrlService } from '../resources/resource-url.service.ts';
-import type { UserWithAvatar } from '../users/users.service.ts';
 
 @Injectable()
 export class AuthMapper {

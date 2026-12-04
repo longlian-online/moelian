@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 
+import type { WorkVisitCount } from '#modules/analytics/analytics-query.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type { AdminWorkDetail, AdminWorkListItem } from '@moelian/contracts/admin';
 import { ResourceType } from '@moelian/contracts/common';
 import type { PublicWorkDetail, PublicWorkSummary } from '@moelian/contracts/public';
 import type { Chapter } from '@moelian/db';
 
-import type { WorkVisitCount } from '../analytics/analytics-query.service.ts';
-import { ResourceUrlService } from '../resources/resource-url.service.ts';
 import type { WorkWithCoverAndTags } from './works.repository.ts';
 
 @Injectable()

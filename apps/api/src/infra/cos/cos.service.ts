@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import COS from 'cos-nodejs-sdk-v5';
 
-import { AppConfigService } from '../config/app-config.service.ts';
-import { AppError } from '../errors/app-error.ts';
-import { AppLoggerService } from '../observability/logger.service.ts';
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
 
 // COS SDK 的 .d.ts 将 XML 数组字段标为必选，但空目录或全成功响应在运行时可能省略对应节点。
 const cosContents = (result: {

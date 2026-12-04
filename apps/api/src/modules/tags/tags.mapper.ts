@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type { AdminTagAllItem, AdminTagListItem } from '@moelian/contracts/admin';
 import { ResourceType } from '@moelian/contracts/common';
 import type { PublicTagItem } from '@moelian/contracts/public';
 import { Status } from '@moelian/db';
 import type { Prisma } from '@moelian/db';
-
-import { ResourceUrlService } from '../resources/resource-url.service.ts';
 
 export const TAG_WITH_COVER_INCLUDE = {
   Cover: true,

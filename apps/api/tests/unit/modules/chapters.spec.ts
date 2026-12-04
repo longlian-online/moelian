@@ -1,5 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { CosService } from '#infra/cos/cos.service.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
+import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
+import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
+import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
+import { ChaptersService } from '#modules/chapters/chapters.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
 import {
   ContentType,
   LengthType,
@@ -9,15 +18,6 @@ import {
   UploadBatchStatus,
 } from '@moelian/db';
 
-import type { CosService } from '../../../src/infra/cos/cos.service.ts';
-import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
-import { AnalyticsQueryService } from '../../../src/modules/analytics/analytics-query.service.ts';
-import { AnalyticsMapper } from '../../../src/modules/analytics/analytics.mapper.ts';
-import { AnalyticsRepository } from '../../../src/modules/analytics/analytics.repository.ts';
-import { ChaptersMapper } from '../../../src/modules/chapters/chapters.mapper.ts';
-import { ChaptersService } from '../../../src/modules/chapters/chapters.service.ts';
-import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
-import { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 

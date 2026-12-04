@@ -1,18 +1,18 @@
 import bcrypt from 'bcrypt';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AppConfigService } from '#infra/config/app-config.service.ts';
+import type { CosService } from '#infra/cos/cos.service.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { AuthMapper } from '#modules/auth/auth.mapper.ts';
+import { AuthService } from '#modules/auth/auth.service.ts';
+import { TokenService } from '#modules/auth/token.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import { SessionsService } from '#modules/sessions/sessions.service.ts';
+import { UsersMapper } from '#modules/users/users.mapper.ts';
+import { UsersService } from '#modules/users/users.service.ts';
 import { Role, Status } from '@moelian/db';
 
-import type { AppConfigService } from '../../../src/infra/config/app-config.service.ts';
-import type { CosService } from '../../../src/infra/cos/cos.service.ts';
-import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
-import { AuthMapper } from '../../../src/modules/auth/auth.mapper.ts';
-import { AuthService } from '../../../src/modules/auth/auth.service.ts';
-import { TokenService } from '../../../src/modules/auth/token.service.ts';
-import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
-import { SessionsService } from '../../../src/modules/sessions/sessions.service.ts';
-import { UsersMapper } from '../../../src/modules/users/users.mapper.ts';
-import { UsersService } from '../../../src/modules/users/users.service.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 

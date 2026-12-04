@@ -1,5 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { CosService } from '#infra/cos/cos.service.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import type { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
+import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
+import { ChaptersService } from '#modules/chapters/chapters.service.ts';
+import { ReaderClassificationsMapper } from '#modules/reader-classifications/reader-classifications.mapper.ts';
+import { ReaderClassificationsService } from '#modules/reader-classifications/reader-classifications.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { TagsMapper } from '#modules/tags/tags.mapper.ts';
+import { TagsService } from '#modules/tags/tags.service.ts';
 import { ResourceType } from '@moelian/contracts/common';
 import { PublicReaderClassificationSubmitBodySchema } from '@moelian/contracts/public';
 import {
@@ -10,17 +21,6 @@ import {
   Status,
 } from '@moelian/db';
 
-import type { CosService } from '../../../src/infra/cos/cos.service.ts';
-import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
-import type { AnalyticsQueryService } from '../../../src/modules/analytics/analytics-query.service.ts';
-import { ChaptersMapper } from '../../../src/modules/chapters/chapters.mapper.ts';
-import { ChaptersService } from '../../../src/modules/chapters/chapters.service.ts';
-import { ReaderClassificationsMapper } from '../../../src/modules/reader-classifications/reader-classifications.mapper.ts';
-import { ReaderClassificationsService } from '../../../src/modules/reader-classifications/reader-classifications.service.ts';
-import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
-import { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
-import { TagsMapper } from '../../../src/modules/tags/tags.mapper.ts';
-import { TagsService } from '../../../src/modules/tags/tags.service.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 

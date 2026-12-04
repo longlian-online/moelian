@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type {
   AdminAnalyticsQuery,
   AnalyticsDay,
@@ -11,7 +12,6 @@ import type {
 import { DAY_MS, formatSiteDate, ResourceType, siteDayRange } from '@moelian/contracts/common';
 import type { Prisma } from '@moelian/db';
 
-import { ResourceUrlService } from '../resources/resource-url.service.ts';
 import type { DailyMetricRow, MetricRow, StayRow, WorkRankRow } from './analytics.repository.ts';
 
 export const ANALYTICS_WORK_SELECT = {

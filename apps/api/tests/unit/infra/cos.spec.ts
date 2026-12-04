@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { AppConfigService } from '../../../src/infra/config/app-config.service.ts';
-import { CosService } from '../../../src/infra/cos/cos.service.ts';
-import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
+import type { AppConfigService } from '#infra/config/app-config.service.ts';
+import { CosService } from '#infra/cos/cos.service.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 
 const createCosService = (mockClient: Record<string, unknown>): CosService => {
   const config = {

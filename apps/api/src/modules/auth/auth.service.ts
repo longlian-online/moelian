@@ -1,6 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import bcrypt from 'bcrypt';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { SessionsService } from '#modules/sessions/sessions.service.ts';
+import type { RefreshSessionClientMeta } from '#modules/sessions/sessions.service.ts';
+import { UsersService } from '#modules/users/users.service.ts';
 import type {
   AuthLoginBody,
   AuthTokenResponse,
@@ -9,12 +15,6 @@ import type {
 import type { DbClient } from '@moelian/db';
 import { Status } from '@moelian/db';
 
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { AppError } from '../../infra/errors/app-error.ts';
-import { AppLoggerService } from '../../infra/observability/logger.service.ts';
-import { SessionsService } from '../sessions/sessions.service.ts';
-import type { RefreshSessionClientMeta } from '../sessions/sessions.service.ts';
-import { UsersService } from '../users/users.service.ts';
 import { REFRESH_TOKEN_TTL_MS } from './auth.constants.ts';
 import { AuthMapper } from './auth.mapper.ts';
 import { TokenService } from './token.service.ts';

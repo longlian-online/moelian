@@ -2,9 +2,9 @@ import { Controller } from '@nestjs/common';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
+import { Public } from '#infra/security/auth.decorators.ts';
 import { publicContract } from '@moelian/contracts/public';
 
-import { Public } from '../../infra/security/auth.decorators.ts';
 import { TagsService } from './tags.service.ts';
 
 @Controller()

@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type { AdminFeedbackListOutput, AdminFeedbackListQuery } from '@moelian/contracts/admin';
 import type { PublicFeedbackSubmitBody } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
 import { isPrismaKnownRequestError } from '@moelian/db';
 
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
 import { FEEDBACK_LIST_SELECT, FeedbacksMapper } from './feedbacks.mapper.ts';
 
 const PRISMA_ERROR_CODE_PATTERN = /^P\d{4}$/;

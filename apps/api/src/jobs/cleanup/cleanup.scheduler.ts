@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { SessionsService } from '#modules/sessions/sessions.service.ts';
+import { UploadsService } from '#modules/uploads/uploads.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
-
-import { AppConfigService } from '../../infra/config/app-config.service.ts';
-import { AppLoggerService } from '../../infra/observability/logger.service.ts';
-import { ResourcesService } from '../../modules/resources/resources.service.ts';
-import { SessionsService } from '../../modules/sessions/sessions.service.ts';
-import { UploadsService } from '../../modules/uploads/uploads.service.ts';
 
 export interface CleanupRunResult {
   readonly uploadsCleaned: number;

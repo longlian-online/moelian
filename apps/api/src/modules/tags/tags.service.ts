@@ -1,5 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { AppError } from '#infra/errors/app-error.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
 import type {
   AdminTagAllItem,
   AdminTagCreateOutput,
@@ -14,9 +17,6 @@ import type { PublicTagItem } from '@moelian/contracts/public';
 import type { DbClient, Prisma, Tag } from '@moelian/db';
 import { containsFilter, isUniqueConstraintError } from '@moelian/db';
 
-import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { AppError } from '../../infra/errors/app-error.ts';
-import { ResourcesService } from '../resources/resources.service.ts';
 import {
   TAG_WITH_COVER_INCLUDE,
   TAG_WITH_ENABLED_WORK_COUNT_INCLUDE,

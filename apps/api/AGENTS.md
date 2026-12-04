@@ -50,7 +50,8 @@
 
 - **三道自动门禁**（随 `pnpm check` 与 `pnpm test` 自动执行）：
   1. **分层导入边界**：`lint/boundaries.mts`（测试见 `tests/lint/boundaries.spec.ts`）强制拦截跨层倒灌、非 DB/Health 底座导入 `@moelian/db`、Controller/Mapper/Jobs 直连 DB 或 COS、以及绕过 `AppError` / `DB_CLIENT`。
-  2. **模块封装与唯一入口规则**：`moelian/api-architecture`（`lint/rules/api-architecture.mts`，经 `lint/nest.mts` 仅作用于 `apps/api/src/**/*.ts`，测试见 `tests/lint/api-architecture-rules.spec.ts`）强制拦截跨模块穿透导入、Controller/Repository 层内倒置、`process.env`、`@Global()`、业务裸路由装饰器及纯槽位 `@Injectable()`。
+  2. **模块封装与唯一入口规则**：`moelian/api-architecture`（`lint/rules/api-architecture.mts`，经 `lint/nest.mts` 作用于 `apps/api/{src,tests}/**/*.ts`，测试见 `tests/lint/api-architecture-rules.spec.ts`）强制拦截跨模块穿透导入、Controller/Repository 层内倒置、`process.env`、`@Global()`、业务裸路由装饰器、纯槽位 `@Injectable()`，以及跨目录相对导入与同目录 subpath 别名混用。
   3. **架构适应度测试**：`tests/lint/api-architecture.spec.ts` 校验目录与文件槽位白名单、`infra/*` 与 `modules/*` 目录级无环 DAG、`@Module({ exports })` 仅导出 `*Service`、`@moelian/contracts` 全部端点 100% 唯一 `@Implement` 覆盖，以及全量 Prisma 模型写归属矩阵。
+- **Node 原生 Subpath Imports 别名**：`package.json` 的 `imports` 定义 `#infra/*`、`#jobs/*`、`#modules/*` 三个分层别名，跨目录与测试导入必须使用对应别名，同目录内必须保持 `./`（根引导文件 `app.module.ts` / `instrumentation.ts` 保持相对路径且不暴露为别名）；上述三道架构门禁均自动覆盖并强制收敛。
 - 本包为 Node 26 纯 ESM，进程入口 `src/main.ts` 使用顶层 `try { await bootstrap(); } catch`（遵守 `unicorn/prefer-top-level-await`），不写 `bootstrap().catch(...)`。
 - `@orpc/*` 精确锁死 `2.0.0-beta.53`，`ORPCModule` 必须注入 `errorStatusMap: ERROR_STATUS_MAP`。

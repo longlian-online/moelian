@@ -1,10 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type { AdminUserListItem } from '@moelian/contracts/admin';
 import { ResourceType } from '@moelian/contracts/common';
 import type { Prisma } from '@moelian/db';
-
-import { ResourceUrlService } from '../resources/resource-url.service.ts';
 
 export const USER_WITH_AVATAR_INCLUDE = {
   Avatar: true,

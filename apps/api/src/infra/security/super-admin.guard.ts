@@ -2,9 +2,9 @@ import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { NodeRequest } from '@nestjs/platform-node';
 
+import { AppError } from '#infra/errors/app-error.ts';
 import { Role } from '@moelian/contracts/common';
 
-import { AppError } from '../errors/app-error.ts';
 import { getRequestUser, REQUIRE_SUPER_ADMIN_KEY } from './auth.decorators.ts';
 
 @Injectable()

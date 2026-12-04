@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { CosService } from '#infra/cos/cos.service.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { TagsMapper } from '#modules/tags/tags.mapper.ts';
+import { TagsService } from '#modules/tags/tags.service.ts';
 import { ResourceType } from '@moelian/contracts/common';
 import { ContentType, LengthType, SerialStatus, Status } from '@moelian/db';
 
-import type { CosService } from '../../../src/infra/cos/cos.service.ts';
-import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
-import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
-import { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
-import { TagsMapper } from '../../../src/modules/tags/tags.mapper.ts';
-import { TagsService } from '../../../src/modules/tags/tags.service.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 

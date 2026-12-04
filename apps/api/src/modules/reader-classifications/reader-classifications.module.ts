@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 
-import { ChaptersModule } from '../chapters/chapters.module.ts';
-import { TagsModule } from '../tags/tags.module.ts';
+import { ChaptersModule } from '#modules/chapters/chapters.module.ts';
+import { TagsModule } from '#modules/tags/tags.module.ts';
+
 import { AdminReaderClassificationsController } from './admin-reader-classifications.controller.ts';
 import { PublicReaderClassificationsController } from './public-reader-classifications.controller.ts';
 import { ReaderClassificationsMapper } from './reader-classifications.mapper.ts';

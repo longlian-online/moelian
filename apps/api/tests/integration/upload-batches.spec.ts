@@ -2,19 +2,19 @@ import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { CosService } from '#infra/cos/cos.service.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import type { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
+import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
+import { ChaptersService } from '#modules/chapters/chapters.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { BATCH_INCLUDE, UploadsMapper } from '#modules/uploads/uploads.mapper.ts';
+import { UploadsService } from '#modules/uploads/uploads.service.ts';
 import { AdminUploadBatchCreateBodySchema } from '@moelian/contracts/admin';
 import { createPrismaClient, Role, Status, UploadBatchStatus } from '@moelian/db';
 import type { DbClient } from '@moelian/db';
 
-import type { CosService } from '../../src/infra/cos/cos.service.ts';
-import type { AppLoggerService } from '../../src/infra/observability/logger.service.ts';
-import type { AnalyticsQueryService } from '../../src/modules/analytics/analytics-query.service.ts';
-import { ChaptersMapper } from '../../src/modules/chapters/chapters.mapper.ts';
-import { ChaptersService } from '../../src/modules/chapters/chapters.service.ts';
-import { ResourceUrlService } from '../../src/modules/resources/resource-url.service.ts';
-import { ResourcesService } from '../../src/modules/resources/resources.service.ts';
-import { BATCH_INCLUDE, UploadsMapper } from '../../src/modules/uploads/uploads.mapper.ts';
-import { UploadsService } from '../../src/modules/uploads/uploads.service.ts';
 import { assertIsolatedTestDb, resetApiTestDatabase } from '../helpers/test-db.ts';
 
 const TEST_DB_URL = process.env.API_TEST_DATABASE_URL?.trim();

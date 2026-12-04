@@ -4,21 +4,21 @@ import { Test } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { AppConfigModule } from '#infra/config/app-config.module.ts';
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { CosModule } from '#infra/cos/cos.module.ts';
+import { DbModule } from '#infra/db/db.module.ts';
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { ErrorsModule } from '#infra/errors/errors.module.ts';
+import { ObservabilityModule } from '#infra/observability/observability.module.ts';
+import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
+import { SecurityModule } from '#infra/security/security.module.ts';
+import { AuthModule } from '#modules/auth/auth.module.ts';
+import { UsersModule } from '#modules/users/users.module.ts';
 import type { DbClient } from '@moelian/db';
 import { Role, Status } from '@moelian/db';
 
 import { configureApiApp } from '../../src/app.module.ts';
-import { AppConfigModule } from '../../src/infra/config/app-config.module.ts';
-import { AppConfigService } from '../../src/infra/config/app-config.service.ts';
-import { CosModule } from '../../src/infra/cos/cos.module.ts';
-import { DbModule } from '../../src/infra/db/db.module.ts';
-import { DB_CLIENT } from '../../src/infra/db/db.tokens.ts';
-import { ErrorsModule } from '../../src/infra/errors/errors.module.ts';
-import { ObservabilityModule } from '../../src/infra/observability/observability.module.ts';
-import { AppOrpcModule } from '../../src/infra/orpc/orpc.module.ts';
-import { SecurityModule } from '../../src/infra/security/security.module.ts';
-import { AuthModule } from '../../src/modules/auth/auth.module.ts';
-import { UsersModule } from '../../src/modules/users/users.module.ts';
 import { assertIsolatedTestDb, resetApiTestDatabase } from '../helpers/test-db.ts';
 
 const TEST_DB_URL = process.env.API_TEST_DATABASE_URL?.trim();

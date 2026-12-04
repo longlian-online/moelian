@@ -1,6 +1,6 @@
 import { SignJWT } from 'jose';
 
-import type { AuthUser } from '../../src/infra/security/auth.decorators.ts';
+import type { AuthUser } from '#infra/security/auth.decorators.ts';
 
 export const signTestAccessToken = async (user: AuthUser, secret: string): Promise<string> =>
   new SignJWT({ username: user.username, role: user.role })

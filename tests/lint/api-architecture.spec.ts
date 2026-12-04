@@ -17,6 +17,7 @@ const HELPER_SLOT_RE = /^[a-z0-9-]+\.helper\.ts$/;
 const JOB_SLOT_RE = /^[a-z0-9-]+\.job\.ts$/;
 const PRISMA_MODEL_RE = /^model\s+(\w+)\s*\{/gm;
 const MODULE_REL_RE = /^modules\/([^/]+)\//;
+const API_SUBPATH_RE = /^#(infra|jobs|modules)\/(.+)$/;
 
 const isIgnoredEntry = (name: string): boolean => PROBE_FILE_RE.test(name);
 
@@ -88,7 +89,7 @@ const getPropertyNameText = (name: ts.PropertyName): string | null => {
   return null;
 };
 
-const getRelativeSpecifiers = (sourceFile: ts.SourceFile): Array<string> => {
+const getModuleSpecifiers = (sourceFile: ts.SourceFile): Array<string> => {
   const specifiers: Array<string> = [];
   for (const stmt of sourceFile.statements) {
     if (
@@ -96,14 +97,29 @@ const getRelativeSpecifiers = (sourceFile: ts.SourceFile): Array<string> => {
       stmt.moduleSpecifier &&
       ts.isStringLiteral(stmt.moduleSpecifier)
     ) {
-      const value = stmt.moduleSpecifier.text;
-      if (value.startsWith('./') || value.startsWith('../')) {
-        specifiers.push(value);
-      }
+      specifiers.push(stmt.moduleSpecifier.text);
     }
   }
   return specifiers;
 };
+
+const resolveApiLocalSpecifier = (relDir: string, specifier: string): string | null => {
+  if (specifier.startsWith('./') || specifier.startsWith('../')) {
+    return posix.normalize(posix.join(relDir, specifier));
+  }
+  const subpathMatch = API_SUBPATH_RE.exec(specifier);
+  if (subpathMatch) {
+    const layer = subpathMatch[1];
+    const rest = subpathMatch[2];
+    if (layer && rest) {
+      return posix.normalize(`${layer}/${rest}`);
+    }
+  }
+  return null;
+};
+
+const countGraphEdges = (graph: ReadonlyMap<string, ReadonlySet<string>>): number =>
+  [...graph.values()].reduce((total, targets) => total + targets.size, 0);
 
 const detectGraphCycles = (graph: ReadonlyMap<string, ReadonlySet<string>>): Array<string> => {
   const state = new Map<string, 0 | 1 | 2>();
@@ -235,8 +251,9 @@ const buildLayerGraph = (layer: 'infra' | 'modules') => {
     for (const filePath of walkTsFiles(resolve(layerRoot, unit))) {
       const sourceFile = parseSourceFile(filePath);
       const relDir = posix.dirname(relative(API_SRC, filePath).replaceAll('\\', '/'));
-      for (const specifier of getRelativeSpecifiers(sourceFile)) {
-        const resolved = posix.normalize(posix.join(relDir, specifier));
+      for (const specifier of getModuleSpecifiers(sourceFile)) {
+        const resolved = resolveApiLocalSpecifier(relDir, specifier);
+        if (!resolved) continue;
         const match = targetRe.exec(resolved);
         const targetUnit = match?.[1];
         if (targetUnit && targetUnit !== unit) {
@@ -383,8 +400,13 @@ describe('apps/api architecture fitness checks', () => {
   });
 
   it('src/infra/* 与 src/modules/* 目录级依赖图均严格为无环 DAG', () => {
-    expect(detectGraphCycles(buildLayerGraph('infra'))).toEqual([]);
-    expect(detectGraphCycles(buildLayerGraph('modules'))).toEqual([]);
+    const infraGraph = buildLayerGraph('infra');
+    const modulesGraph = buildLayerGraph('modules');
+
+    expect(countGraphEdges(infraGraph)).toBeGreaterThan(0);
+    expect(countGraphEdges(modulesGraph)).toBeGreaterThan(0);
+    expect(detectGraphCycles(infraGraph)).toEqual([]);
+    expect(detectGraphCycles(modulesGraph)).toEqual([]);
   });
 
   it('所有业务模块 *.module.ts 禁止 @Global() 且 exports 仅允许 *Service', () => {

@@ -3,9 +3,9 @@ import { Throttle } from '@nestjs/throttler';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
+import { Public } from '#infra/security/auth.decorators.ts';
 import { publicFeedbacksContract } from '@moelian/contracts/public';
 
-import { Public } from '../../infra/security/auth.decorators.ts';
 import { FeedbacksService } from './feedbacks.service.ts';
 
 @Controller()
