@@ -3,7 +3,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import type { NodeResponse } from '@nestjs/platform-node';
 import { ORPCHttpException } from '@orpc/nest';
 
-import { ErrorHandlerService } from './error-handler.ts';
+import { ErrorHandlerService } from './error-handler.service.ts';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {

@@ -5,7 +5,7 @@ import { jwtVerify } from 'jose';
 
 import { RoleSchema } from '@moelian/contracts/common';
 
-import { AppConfigService } from '../config/app-config.module.ts';
+import { AppConfigService } from '../config/app-config.service.ts';
 import { AppError } from '../errors/app-error.ts';
 import { IS_PUBLIC_KEY, setRequestUser } from './auth.decorators.ts';
 import type { AuthUser } from './auth.decorators.ts';

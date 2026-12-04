@@ -2,6 +2,7 @@ import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
 import { publicBase } from '../base.ts';
+import { bodyLimit } from '../body-limit.ts';
 import {
   MAX_READER_CLASSIFICATION_GENRES,
   MIN_READER_CLASSIFICATION_GENRES,
@@ -49,6 +50,7 @@ const submit = publicBase
       summary: '提交读者分类投票',
       tags: ['Public / ReaderClassifications'],
     }),
+    bodyLimit({ maxBytes: 4 * 1024 }),
   )
   .errors({
     REQUEST_ID_CONFLICT: DOMAIN_ERRORS.REQUEST_ID_CONFLICT,

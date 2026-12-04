@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { ResourcesModule } from '../resources/resources.module.ts';
+import { SessionsModule } from '../sessions/sessions.module.ts';
 import { UsersModule } from '../users/users.module.ts';
 import { AuthController } from './auth.controller.ts';
 import { AuthMapper } from './auth.mapper.ts';
@@ -8,7 +9,7 @@ import { AuthService } from './auth.service.ts';
 import { TokenService } from './token.service.ts';
 
 @Module({
-  imports: [UsersModule, ResourcesModule],
+  imports: [UsersModule, ResourcesModule, SessionsModule],
   controllers: [AuthController],
   providers: [TokenService, AuthMapper, AuthService],
   exports: [AuthService],

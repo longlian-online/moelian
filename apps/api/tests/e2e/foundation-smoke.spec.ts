@@ -13,7 +13,8 @@ import { authContract } from '@moelian/contracts/auth';
 import { Role } from '@moelian/contracts/common';
 
 import { configureApiApp } from '../../src/app.module.ts';
-import { AppConfigModule, AppConfigService } from '../../src/infra/config/app-config.module.ts';
+import { AppConfigModule } from '../../src/infra/config/app-config.module.ts';
+import { AppConfigService } from '../../src/infra/config/app-config.service.ts';
 import { DbModule } from '../../src/infra/db/db.module.ts';
 import { DB_CLIENT } from '../../src/infra/db/db.tokens.ts';
 import { DocsModule } from '../../src/infra/docs/docs.module.ts';
@@ -31,6 +32,7 @@ import {
 import type { AuthUser } from '../../src/infra/security/auth.decorators.ts';
 import { BOUNDED_JSON_ROUTES } from '../../src/infra/security/bounded-json.middleware.ts';
 import { SecurityModule } from '../../src/infra/security/security.module.ts';
+import { SystemModule } from '../../src/infra/system/system.module.ts';
 import { signTestAccessToken } from '../helpers/auth.ts';
 
 const TEST_JWT_SECRET = 'smoke-test-jwt-secret-at-least-32-characters-long';
@@ -157,6 +159,7 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
         SecurityModule,
         DocsModule,
         HealthModule,
+        SystemModule,
       ],
       controllers: [SmokeController],
       providers: [SmokeHelperService],
@@ -353,8 +356,15 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
     expect(serverErrorCalls).toHaveLength(1);
   });
 
-  it('验证 Scalar 文档开关（关返回 404，开返回 OpenAPI 3.1 与 HTML）与健康探针', async () => {
+  it('验证欢迎页、Scalar 文档开关（关返回 404，开返回 OpenAPI 3.1 与 HTML）与健康探针', async () => {
     const disabledApp = await createTestApp({ docsEnabled: false, dbHealthy: true });
+    const disabledRoot = await disabledApp.inject({ method: 'GET', url: '/' });
+    expect(disabledRoot.statusCode).toBe(200);
+    expect(disabledRoot.json()).toEqual({
+      service: 'moelian-api',
+      message: '欢迎来到 moelian API 🌸',
+    });
+
     expect((await disabledApp.inject({ method: 'GET', url: '/openapi.json' })).statusCode).toBe(
       404,
     );
@@ -372,6 +382,14 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
     app = undefined;
 
     const enabledApp = await createTestApp({ docsEnabled: true, dbHealthy: false });
+    const enabledRoot = await enabledApp.inject({ method: 'GET', url: '/' });
+    expect(enabledRoot.statusCode).toBe(200);
+    expect(enabledRoot.json()).toEqual({
+      service: 'moelian-api',
+      message: '欢迎来到 moelian API 🌸',
+      docs: '/docs',
+      openapi: '/openapi.json',
+    });
     const specRes = await enabledApp.inject({ method: 'GET', url: '/openapi.json' });
     expect(specRes.statusCode).toBe(200);
     const spec = specRes.json<{ openapi: string; paths: Record<string, unknown> }>();

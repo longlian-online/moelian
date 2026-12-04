@@ -1,0 +1,178 @@
+import { randomUUID } from 'node:crypto';
+
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { Role, Status } from '@moelian/db';
+
+import { SessionsService } from '../../../src/modules/sessions/sessions.service.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
+import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+
+describe('SessionsService', () => {
+  let testDb: PgliteTestDb;
+  let service: SessionsService;
+
+  beforeAll(async () => {
+    testDb = await createPgliteTestDb();
+    service = new SessionsService(testDb.db);
+  }, 30_000);
+
+  beforeEach(async () => {
+    await testDb.reset();
+  });
+
+  afterAll(async () => {
+    await testDb.close();
+  });
+
+  const seedUser = (username = 'session_owner') =>
+    testDb.db.user.create({
+      data: {
+        username,
+        nickname: '会话测试员',
+        password: 'unused-hash-placeholder',
+        role: Role.Normal,
+        status: Status.Enable,
+      },
+    });
+
+  it('创建、按 tokenHash 查询及原子轮换会话，重复轮换同一会话返回 false', async () => {
+    const user = await seedUser();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 60_000);
+
+    const created = await service.create({
+      user_id: user.id,
+      token_hash: 'hash-v1',
+      expires_at: expiresAt,
+      user_agent: 'vitest-agent',
+      ip_address: '127.0.0.1',
+    });
+
+    const found = await service.findByTokenHash('hash-v1');
+    expect(found).toMatchObject({
+      id: created.id,
+      user_id: user.id,
+      family_id: created.family_id,
+      user_agent: 'vitest-agent',
+      ip_address: '127.0.0.1',
+      revoked_at: null,
+    });
+
+    const rotatedFirst = await service.rotate({
+      currentSessionId: created.id,
+      user_id: user.id,
+      family_id: created.family_id,
+      token_hash: 'hash-v2',
+      expires_at: new Date(now.getTime() + 120_000),
+      now,
+    });
+    expect(rotatedFirst).toBe(true);
+
+    const rotatedSecond = await service.rotate({
+      currentSessionId: created.id,
+      user_id: user.id,
+      family_id: created.family_id,
+      token_hash: 'hash-v3',
+      expires_at: new Date(now.getTime() + 120_000),
+      now,
+    });
+    expect(rotatedSecond).toBe(false);
+
+    const oldSession = await service.findByTokenHash('hash-v1');
+    const nextSession = await service.findByTokenHash('hash-v2');
+    expect(oldSession?.revoked_at).not.toBeNull();
+    expect(oldSession?.replaced_by_id).toBe(nextSession?.id);
+    expect(await service.findByTokenHash('hash-v3')).toBeNull();
+  });
+
+  it('支持单条吊销、按 family 链吊销及事务内用户级吊销（含保留当前会话）', async () => {
+    const user = await seedUser();
+    const otherUser = await seedUser('other_owner');
+    const now = new Date();
+    const future = new Date(now.getTime() + 60_000);
+
+    const familyId = randomUUID();
+    const s1 = await service.create({
+      user_id: user.id,
+      family_id: familyId,
+      token_hash: 'h-1',
+      expires_at: future,
+    });
+    await service.create({
+      user_id: user.id,
+      family_id: familyId,
+      token_hash: 'h-2',
+      expires_at: future,
+    });
+    const s3 = await service.create({
+      user_id: user.id,
+      token_hash: 'h-3',
+      expires_at: future,
+    });
+    await service.create({
+      user_id: user.id,
+      token_hash: 'h-4',
+      expires_at: future,
+    });
+    const otherSession = await service.create({
+      user_id: otherUser.id,
+      token_hash: 'h-other',
+      expires_at: future,
+    });
+
+    await service.revokeById(s1.id, now);
+    expect((await service.findByTokenHash('h-1'))?.revoked_at).not.toBeNull();
+    expect((await service.findByTokenHash('h-2'))?.revoked_at).toBeNull();
+
+    await service.revokeFamily(familyId, now);
+    expect((await service.findByTokenHash('h-2'))?.revoked_at).not.toBeNull();
+    expect((await service.findByTokenHash('h-3'))?.revoked_at).toBeNull();
+
+    const revokedCount = await testDb.db.$transaction((tx) =>
+      service.revokeAllForUserInTx(tx, user.id, now, s3.id),
+    );
+    expect(revokedCount).toBe(1);
+    expect((await service.findByTokenHash('h-3'))?.revoked_at).toBeNull();
+    expect((await service.findByTokenHash('h-4'))?.revoked_at).not.toBeNull();
+    expect((await service.findByTokenHash('h-other'))?.revoked_at).toBeNull();
+    expect(otherSession.id).toBeTruthy();
+  });
+
+  it('cleanExpired 物理删除超 7 天过期与超期吊销会话，保留活跃会话', async () => {
+    const user = await seedUser();
+    const oldDate = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    const futureDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    await testDb.db.refreshSession.createMany({
+      data: [
+        {
+          id: randomUUID(),
+          user_id: user.id,
+          family_id: randomUUID(),
+          token_hash: 'expired-old',
+          expires_at: oldDate,
+        },
+        {
+          id: randomUUID(),
+          user_id: user.id,
+          family_id: randomUUID(),
+          token_hash: 'revoked-old',
+          expires_at: futureDate,
+          revoked_at: oldDate,
+        },
+        {
+          id: randomUUID(),
+          user_id: user.id,
+          family_id: randomUUID(),
+          token_hash: 'active-fresh',
+          expires_at: futureDate,
+        },
+      ],
+    });
+
+    await expect(service.cleanExpired()).resolves.toBe(2);
+    expect(await testDb.db.refreshSession.count()).toBe(1);
+    expect(await service.findByTokenHash('active-fresh')).not.toBeNull();
+  });
+});

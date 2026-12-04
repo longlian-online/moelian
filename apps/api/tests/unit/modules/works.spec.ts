@@ -29,7 +29,8 @@ describe('WorksService & WorksRepository（PGlite 真实 SQL 行为测试）', (
     const cos = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
       getPresignedUploadUrl: vi.fn<() => string>(),
-      deleteObjectByKey: vi.fn<() => Promise<void>>(),
+      deleteObject: vi.fn<() => Promise<void>>(),
+      deleteDirectory: vi.fn<() => Promise<void>>(),
     } as unknown as CosService;
     const logger = {
       info: vi.fn<() => void>(),

@@ -3,26 +3,11 @@ import { Injectable } from '@nestjs/common';
 import type { AdminWorkDetail, AdminWorkListItem } from '@moelian/contracts/admin';
 import { ResourceType } from '@moelian/contracts/common';
 import type { PublicWorkDetail, PublicWorkSummary } from '@moelian/contracts/public';
-import type { Chapter, Prisma } from '@moelian/db';
+import type { Chapter } from '@moelian/db';
 
 import type { WorkVisitCount } from '../analytics/analytics-query.service.ts';
 import { ResourceUrlService } from '../resources/resource-url.service.ts';
-
-export const WORK_INCLUDE = {
-  Cover: true,
-  workTags: {
-    where: { tag: { deleted_at: null } },
-    select: {
-      tag: {
-        select: { id: true, content: true },
-      },
-    },
-  },
-} satisfies Prisma.WorkInclude;
-
-export type WorkWithCoverAndTags = Prisma.WorkGetPayload<{
-  include: typeof WORK_INCLUDE;
-}>;
+import type { WorkWithCoverAndTags } from './works.repository.ts';
 
 @Injectable()
 export class WorksMapper {

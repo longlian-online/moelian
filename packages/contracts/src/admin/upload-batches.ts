@@ -2,6 +2,7 @@ import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
 import { adminBase } from '../base.ts';
+import { bodyLimit } from '../body-limit.ts';
 import {
   ContentTypeSchema,
   PositiveIntIdSchema,
@@ -206,6 +207,7 @@ const create = adminBase
       summary: '创建或幂等复用章节批量直传批次',
       tags: ['Admin / Uploads'],
     }),
+    bodyLimit({ maxBytes: 2 * 1024 * 1024 }),
   )
   .errors({
     REQUEST_ID_CONFLICT: DOMAIN_ERRORS.REQUEST_ID_CONFLICT,

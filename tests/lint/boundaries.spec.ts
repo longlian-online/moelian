@@ -157,10 +157,125 @@ describe('monorepo cross-package boundary lint rules', () => {
       code: "import { createPrismaClient } from '../../../packages/db/src/client';\nexport const ref = createPrismaClient;\n",
       expectedMessage: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入',
     },
+    {
+      name: 'apps/api/src/infra/cos 反向导入 modules/',
+      dir: 'apps/api/src/infra/cos',
+      code: "import { UploadsService } from '../../modules/uploads/uploads.service.ts';\nexport const ref = UploadsService;\n",
+      expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
+    },
+    {
+      name: 'apps/api/src/infra/cos 反向导入 jobs/',
+      dir: 'apps/api/src/infra/cos',
+      code: "import { CleanupScheduler } from '../../jobs/cleanup/cleanup.scheduler.ts';\nexport const ref = CleanupScheduler;\n",
+      expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
+    },
+    {
+      name: 'apps/api/src/infra/cos 导入 @moelian/db',
+      dir: 'apps/api/src/infra/cos',
+      code: "import { ResourceType } from '@moelian/db';\nexport const kind = ResourceType;\n",
+      expectedMessage:
+        'apps/api/src/infra 除 infra/db 与 infra/health 外禁止导入 @moelian/db 或 Prisma',
+    },
+    {
+      name: 'apps/api/src/infra/cos 子目录 override 仍保留前端框架拦截',
+      dir: 'apps/api/src/infra/cos',
+      code: "import { ref } from 'vue';\nexport const state = ref;\n",
+      expectedMessage: 'apps/api 后端服务禁止导入前端模块或前端框架',
+    },
+    {
+      name: 'apps/api/src/infra/db 仍禁止反向导入 modules/',
+      dir: 'apps/api/src/infra/db',
+      code: "import { SessionsService } from '../../modules/sessions/sessions.service.ts';\nexport const ref = SessionsService;\n",
+      expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
+    },
+    {
+      name: 'apps/api/src/modules/works 反向导入 jobs/',
+      dir: 'apps/api/src/modules/works',
+      code: "import { CleanupScheduler } from '../../jobs/cleanup/cleanup.scheduler.ts';\nexport const ref = CleanupScheduler;\n",
+      expectedMessage: 'apps/api/src/modules 业务模块禁止反向依赖 jobs/ 后台任务层',
+    },
+    {
+      name: 'apps/api/src/modules/works 导入 NestJS BadRequestException',
+      dir: 'apps/api/src/modules/works',
+      code: "import { BadRequestException } from '@nestjs/common';\nexport const err = BadRequestException;\n",
+      expectedMessage: '业务模块与后台任务层禁止导入 NestJS Exception，请统一使用 AppError',
+    },
+    {
+      name: 'apps/api/src/modules/works 导入 ORPCError',
+      dir: 'apps/api/src/modules/works',
+      code: "import { ORPCError } from '@orpc/server';\nexport const err = ORPCError;\n",
+      expectedMessage: '业务模块与后台任务层禁止直接构造 ORPCError，请统一使用 AppError',
+    },
+    {
+      name: 'apps/api/src/modules/works 导入 ORPCHttpException',
+      dir: 'apps/api/src/modules/works',
+      code: "import { ORPCHttpException } from '@orpc/nest';\nexport const err = ORPCHttpException;\n",
+      expectedMessage: '业务模块与后台任务层禁止直接构造 ORPCHttpException，请统一使用 AppError',
+    },
+    {
+      name: 'apps/api/src/modules/works 导入 createPrismaClient',
+      dir: 'apps/api/src/modules/works',
+      code: "import { createPrismaClient } from '@moelian/db';\nexport const db = createPrismaClient;\n",
+      expectedMessage: '业务模块禁止自行创建 Prisma Client，请注入全局 DB_CLIENT',
+    },
+    {
+      name: 'apps/api/src/modules/works/*.controller.ts 导入 @moelian/db',
+      dir: 'apps/api/src/modules/works',
+      extension: '.controller.ts',
+      code: "import { Status } from '@moelian/db';\nexport const status = Status;\n",
+      expectedMessage:
+        'Controller 禁止直接导入 @moelian/db 或 Prisma，请经由本模块 Service 访问数据',
+    },
+    {
+      name: 'apps/api/src/modules/works/*.controller.ts 导入 infra/cos',
+      dir: 'apps/api/src/modules/works',
+      extension: '.controller.ts',
+      code: "import { CosService } from '../../infra/cos/cos.service.ts';\nexport const cos = CosService;\n",
+      expectedMessage: 'Controller 禁止直接导入 infra/db 或 infra/cos，请经由本模块 Service 编排',
+    },
+    {
+      name: 'apps/api/src/modules/works/*.mapper.ts 导入 infra/db',
+      dir: 'apps/api/src/modules/works',
+      extension: '.mapper.ts',
+      code: "import { DB_CLIENT } from '../../infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
+      expectedMessage: 'Mapper 禁止直接导入 infra/db 或 infra/cos，保持纯数据映射职责',
+    },
+    {
+      name: 'apps/api/src/jobs/cleanup 导入 infra/db',
+      dir: 'apps/api/src/jobs/cleanup',
+      code: "import { DB_CLIENT } from '../../infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
+      expectedMessage: 'jobs 后台任务层禁止直接导入 infra/db 或 infra/cos，请调用业务模块 Service',
+    },
+    {
+      name: 'apps/api/src/jobs/cleanup 导入 @moelian/db',
+      dir: 'apps/api/src/jobs/cleanup',
+      code: "import { Status } from '@moelian/db';\nexport const status = Status;\n",
+      expectedMessage: 'jobs 后台任务层禁止直接导入 @moelian/db 或 Prisma，请调用业务模块 Service',
+    },
+    {
+      name: 'apps/api/src/jobs/cleanup 导入 NestJS NotFoundException',
+      dir: 'apps/api/src/jobs/cleanup',
+      code: "import { NotFoundException } from '@nestjs/common';\nexport const err = NotFoundException;\n",
+      expectedMessage: '业务模块与后台任务层禁止导入 NestJS Exception，请统一使用 AppError',
+    },
   ])('拦截违规场景：$name', ({ dir, code, expectedMessage, extension }) => {
     const result = lintTemporaryFile(dir, code, extension);
     expect(result.status).not.toBe(0);
     expect(result.output).toContain('no-restricted-imports');
     expect(result.output).toContain(expectedMessage);
+  });
+
+  it('允许 apps/api/src/infra/db 与 infra/health 导入 @moelian/db', () => {
+    const dbResult = lintTemporaryFile(
+      'apps/api/src/infra/db',
+      "import { Status } from '@moelian/db';\n\nexport const status = Status;\n",
+    );
+    expect(dbResult.status).toBe(0);
+
+    const healthResult = lintTemporaryFile(
+      'apps/api/src/infra/health',
+      "import { Status } from '@moelian/db';\n\nexport const status = Status;\n",
+    );
+    expect(healthResult.status).toBe(0);
   });
 });

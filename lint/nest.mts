@@ -16,6 +16,12 @@ export const NEST_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
+    files: ['apps/api/src/**/*.ts'],
+    rules: {
+      'moelian/api-architecture': 'error',
+    },
+  },
+  {
     files: ['apps/api/tests/**/*.ts'],
     rules: {
       'import/no-unassigned-import': [

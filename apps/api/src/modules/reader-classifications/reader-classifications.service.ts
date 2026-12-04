@@ -18,10 +18,10 @@ import { AppError } from '../../infra/errors/app-error.ts';
 import { ChaptersService } from '../chapters/chapters.service.ts';
 import { TagsService } from '../tags/tags.service.ts';
 import {
-  ReaderClassificationMapper,
+  ReaderClassificationsMapper,
   WORK_CLASSIFICATION_SUMMARY_SELECT,
-} from './reader-classification.mapper.ts';
-import type { GenreSummarySqlRow } from './reader-classification.mapper.ts';
+} from './reader-classifications.mapper.ts';
+import type { GenreSummarySqlRow } from './reader-classifications.mapper.ts';
 
 const SUBMISSION_WITH_TAGS_SELECT = {
   work_id: true,
@@ -65,10 +65,10 @@ const resolveDuplicateRequest = (
 };
 
 @Injectable()
-export class ReaderClassificationService {
+export class ReaderClassificationsService {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
-    private readonly mapper: ReaderClassificationMapper,
+    private readonly mapper: ReaderClassificationsMapper,
     private readonly chaptersService: ChaptersService,
     private readonly tagsService: TagsService,
   ) {}

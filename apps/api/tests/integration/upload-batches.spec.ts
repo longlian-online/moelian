@@ -35,7 +35,8 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
 
     const mockCos = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-      deleteObjectByKey: vi.fn<() => Promise<void>>().mockResolvedValue(),
+      deleteObject: vi.fn<() => Promise<void>>().mockResolvedValue(),
+      deleteDirectory: vi.fn<() => Promise<void>>().mockResolvedValue(),
     } as unknown as CosService;
     const mockLogger = {
       info: vi.fn<(...args: Array<unknown>) => void>(),

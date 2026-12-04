@@ -5,17 +5,17 @@ import { implement } from '@orpc/server';
 
 import { adminReaderClassificationsContract } from '@moelian/contracts/admin';
 
-import { ReaderClassificationService } from './reader-classification.service.ts';
+import { ReaderClassificationsService } from './reader-classifications.service.ts';
 
 @Controller()
-export class AdminReaderClassificationController {
-  constructor(private readonly readerClassificationService: ReaderClassificationService) {}
+export class AdminReaderClassificationsController {
+  constructor(private readonly readerClassificationsService: ReaderClassificationsService) {}
 
   @Implement(adminReaderClassificationsContract.summary)
   summary(@Res({ passthrough: true }) res: NodeResponse) {
     return implement(adminReaderClassificationsContract.summary).handler(async ({ input }) => {
       res.setHeader('Cache-Control', 'private, no-store');
-      return this.readerClassificationService.getWorkSummary(input.params.id);
+      return this.readerClassificationsService.getWorkSummary(input.params.id);
     });
   }
 }

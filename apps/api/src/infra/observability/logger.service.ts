@@ -3,7 +3,7 @@ import { context, isSpanContextValid, trace } from '@opentelemetry/api';
 import { OpenTelemetryTransportV3 } from '@opentelemetry/winston-transport';
 import { createLogger, format, Logger, transports } from 'winston';
 
-import { AppConfigService } from '../config/app-config.module.ts';
+import { AppConfigService } from '../config/app-config.service.ts';
 import { createDevConsole, emitDevLog, resolveConsoleFormat } from './dev-console.ts';
 import { sanitizeLogValue } from './log-sanitizer.ts';
 import { getRequestLogFields } from './request-context.ts';

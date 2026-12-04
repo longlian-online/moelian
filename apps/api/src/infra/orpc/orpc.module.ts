@@ -3,7 +3,7 @@ import { ORPCModule } from '@orpc/nest';
 
 import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 
-import { ErrorHandlerService } from '../errors/error-handler.ts';
+import { ErrorHandlerService } from '../errors/error-handler.service.ts';
 import { getRequestContext } from '../observability/request-context.ts';
 
 @Global()

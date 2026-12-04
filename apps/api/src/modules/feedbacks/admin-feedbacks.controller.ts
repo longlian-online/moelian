@@ -5,17 +5,17 @@ import { implement } from '@orpc/server';
 
 import { adminFeedbacksContract } from '@moelian/contracts/admin';
 
-import { FeedbackService } from './feedback.service.ts';
+import { FeedbacksService } from './feedbacks.service.ts';
 
 @Controller()
 export class AdminFeedbacksController {
-  constructor(private readonly feedbackService: FeedbackService) {}
+  constructor(private readonly feedbacksService: FeedbacksService) {}
 
   @Implement(adminFeedbacksContract.list)
   list(@Res({ passthrough: true }) res: NodeResponse) {
     return implement(adminFeedbacksContract.list).handler(async ({ input }) => {
       res.setHeader('Cache-Control', 'private, no-store');
-      return this.feedbackService.list(input.query);
+      return this.feedbacksService.list(input.query);
     });
   }
 }

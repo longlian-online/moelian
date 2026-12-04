@@ -13,7 +13,6 @@ import { containsFilter, ContentType, Prisma, Status, UploadBatchStatus } from '
 
 import { CosService } from '../../infra/cos/cos.service.ts';
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { lockWorkRow } from '../../infra/db/row-locks.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
 import { AnalyticsQueryService } from '../analytics/analytics-query.service.ts';
 import { ResourceUrlService } from '../resources/resource-url.service.ts';
@@ -44,6 +43,10 @@ const CHAPTER_PRODUCT_READY_WHERE: Prisma.ChapterWhereInput = {
       OR: [{ product_id: { not: null } }, { content_id: { not: null } }],
     },
   ],
+};
+
+const lockWorkRow = async (tx: DbTransactionClient, workId: number): Promise<void> => {
+  await tx.$queryRaw`SELECT id FROM "Work" WHERE id = ${workId} FOR UPDATE`;
 };
 
 @Injectable()
@@ -281,6 +284,10 @@ WHERE rn = 1
       throw new AppError('NOT_FOUND');
     }
     return result;
+  }
+
+  async lockInTx(tx: DbTransactionClient, chapterId: number): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM "Chapter" WHERE id = ${chapterId} FOR UPDATE`;
   }
 
   async createUploadedInTx(

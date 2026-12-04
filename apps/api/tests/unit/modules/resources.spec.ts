@@ -47,7 +47,8 @@ describe('ResourceUrlService & ResourcesService', () => {
       getPresignedUploadUrl: vi
         .fn<(key: string) => string>()
         .mockReturnValue('https://cos.example.com/signed-put'),
-      deleteObjectByKey: vi.fn<() => Promise<void>>(),
+      deleteObject: vi.fn<() => Promise<void>>(),
+      deleteDirectory: vi.fn<() => Promise<void>>(),
     };
     const logger = {
       info: vi.fn<() => void>(),
@@ -84,7 +85,7 @@ describe('ResourceUrlService & ResourcesService', () => {
     ).rejects.toThrow('获取预签名上传链接失败');
   });
 
-  it('过期资源清理按序抢占，单条 COS 删除失败不阻断后续资源且保留未过期记录', async () => {
+  it('过期资源清理按类型分派单文件与目录删除，单条失败不阻断后续资源且保留未过期记录', async () => {
     const expiredAt = new Date(Date.now() - 60 * 60 * 1000);
     const recentAt = new Date();
 
@@ -121,14 +122,26 @@ describe('ResourceUrlService & ResourcesService', () => {
         updated_at: expiredAt,
       },
     });
+    const itemExtract = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/b1/ch-1/',
+        name: 'ExtractManga/b1/ch-1/',
+        ext: '',
+        size: 2048,
+        status: Status.Disable,
+        updated_at: expiredAt,
+      },
+    });
 
     const cos = {
       getPresignedUploadUrl: vi.fn<() => string>(),
-      deleteObjectByKey: vi.fn<(key: string) => Promise<void>>(async (key) => {
+      deleteObject: vi.fn<(key: string) => Promise<void>>(async (key) => {
         if (key === 'Cover/a.png') {
           throw new Error('cos timeout');
         }
       }),
+      deleteDirectory: vi.fn<(prefix: string) => Promise<void>>().mockResolvedValue(),
     };
     const logger = {
       info: vi.fn<() => void>(),
@@ -142,15 +155,21 @@ describe('ResourceUrlService & ResourcesService', () => {
     );
 
     const cleaned = await service.cleanExpiredResources();
-    expect(cleaned).toBe(1);
-    expect(cos.deleteObjectByKey).toHaveBeenCalledTimes(2);
+    expect(cleaned).toBe(2);
+    expect(cos.deleteObject).toHaveBeenCalledTimes(2);
+    expect(cos.deleteObject).toHaveBeenCalledWith('Cover/a.png');
+    expect(cos.deleteObject).toHaveBeenCalledWith('Cover/c.png');
+    expect(cos.deleteDirectory).toHaveBeenCalledTimes(1);
+    expect(cos.deleteDirectory).toHaveBeenCalledWith('ExtractManga/b1/ch-1/');
     expect(logger.warn).toHaveBeenCalledTimes(1);
 
     const remainingA = await testDb.db.resource.findUnique({ where: { id: itemA.id } });
     const remainingRecent = await testDb.db.resource.findUnique({ where: { id: itemRecent.id } });
     const remainingC = await testDb.db.resource.findUnique({ where: { id: itemC.id } });
+    const remainingExtract = await testDb.db.resource.findUnique({ where: { id: itemExtract.id } });
     expect(remainingA?.cleanup_claimed_at).not.toBeNull();
     expect(remainingRecent?.cleanup_claimed_at).toBeNull();
     expect(remainingC).toBeNull();
+    expect(remainingExtract).toBeNull();
   });
 });

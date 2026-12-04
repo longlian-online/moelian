@@ -15,8 +15,8 @@ import type { AppLoggerService } from '../../../src/infra/observability/logger.s
 import type { AnalyticsQueryService } from '../../../src/modules/analytics/analytics-query.service.ts';
 import { ChaptersMapper } from '../../../src/modules/chapters/chapters.mapper.ts';
 import { ChaptersService } from '../../../src/modules/chapters/chapters.service.ts';
-import { ReaderClassificationMapper } from '../../../src/modules/reader-classification/reader-classification.mapper.ts';
-import { ReaderClassificationService } from '../../../src/modules/reader-classification/reader-classification.service.ts';
+import { ReaderClassificationsMapper } from '../../../src/modules/reader-classifications/reader-classifications.mapper.ts';
+import { ReaderClassificationsService } from '../../../src/modules/reader-classifications/reader-classifications.service.ts';
 import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
 import { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
 import { TagsMapper } from '../../../src/modules/tags/tags.mapper.ts';
@@ -26,16 +26,17 @@ import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const SAMPLE_UUID = '550e8400-e29b-41d4-a716-446655440000';
 
-describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合', () => {
+describe('ReaderClassificationsModule 规则校验、幂等冲突与统计聚合', () => {
   let testDb: PgliteTestDb;
-  let service: ReaderClassificationService;
+  let service: ReaderClassificationsService;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
     const cos = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
       getPresignedUploadUrl: vi.fn<() => string>(),
-      deleteObjectByKey: vi.fn<() => Promise<void>>(),
+      deleteObject: vi.fn<() => Promise<void>>(),
+      deleteDirectory: vi.fn<() => Promise<void>>(),
     } as unknown as CosService;
     const logger = {
       info: vi.fn<() => void>(),
@@ -57,9 +58,9 @@ describe('ReaderClassificationModule 规则校验、幂等冲突与统计聚合'
       resourceUrlService,
       {} as unknown as AnalyticsQueryService,
     );
-    service = new ReaderClassificationService(
+    service = new ReaderClassificationsService(
       testDb.db,
-      new ReaderClassificationMapper(),
+      new ReaderClassificationsMapper(),
       chaptersService,
       tagsService,
     );

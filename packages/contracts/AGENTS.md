@@ -15,6 +15,11 @@
 - 格式化完全基于标准 `Intl.DateTimeFormat` + `formatToParts()` + `hourCycle: 'h23'`，不引入外部日期库，保证 Node（SSR/API）与浏览器（CSR）输出完全一致。
 - 本模块仅承载标准时间原语与固定格式 `YYYY-MM-DD` / `YYYY-MM-DD HH:mm(:ss)`，不放相对时间（如“3 分钟前”）或带 UI 文案的本地化逻辑。
 
+## 路由请求体上限元数据（`src/body-limit.ts`）
+
+- 需要收紧或显式声明 JSON 请求体字节上限的写接口，直接在契约 `.meta(openapi(...), bodyLimit({ maxBytes, strict? }))` 声明，不把业务路由路径硬编码到服务端中间件。
+- 服务端 `@moelian/api` 的 `BoundedJsonMiddleware` 通过 `collectBoundedJsonRoutes(contract)` 自动递归遍历契约树派生 `DEFAULT_BOUNDED_JSON_ROUTES`（默认 `strict: true`，缺失 OpenAPI `method` / `path` 元数据时启动期立即抛错）。
+
 ## 契约编写与同构边界
 
 - 本包为纯同构源码包，禁止导入 Node 内置模块、`@moelian/db`、Prisma 或任何前后端运行期框架（由 `lint/boundaries.mts` 强制拦截）。

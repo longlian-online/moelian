@@ -2,6 +2,7 @@ import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
 import { publicBase } from '../base.ts';
+import { bodyLimit } from '../body-limit.ts';
 
 const countUnicodeChars = (value: string): number => {
   let count = 0;
@@ -40,6 +41,7 @@ const submit = publicBase
       summary: '提交读者意见反馈',
       tags: ['Public / Feedbacks'],
     }),
+    bodyLimit({ maxBytes: 16 * 1024 }),
   )
   .input(
     z.object({

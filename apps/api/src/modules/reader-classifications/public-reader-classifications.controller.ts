@@ -6,18 +6,18 @@ import { implement } from '@orpc/server';
 import { publicReaderClassificationsContract } from '@moelian/contracts/public';
 
 import { Public } from '../../infra/security/auth.decorators.ts';
-import { ReaderClassificationService } from './reader-classification.service.ts';
+import { ReaderClassificationsService } from './reader-classifications.service.ts';
 
 @Controller()
-export class PublicReaderClassificationController {
-  constructor(private readonly readerClassificationService: ReaderClassificationService) {}
+export class PublicReaderClassificationsController {
+  constructor(private readonly readerClassificationsService: ReaderClassificationsService) {}
 
   @Public()
   @Throttle({ default: { limit: 5, ttl: 10 * 60 * 1000 } })
   @Implement(publicReaderClassificationsContract.submit)
   submit() {
     return implement(publicReaderClassificationsContract.submit).handler(async ({ input }) =>
-      this.readerClassificationService.submit(input.body),
+      this.readerClassificationsService.submit(input.body),
     );
   }
 }

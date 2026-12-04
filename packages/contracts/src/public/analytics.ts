@@ -2,6 +2,7 @@ import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
 import { publicBase } from '../base.ts';
+import { bodyLimit } from '../body-limit.ts';
 import { PositiveIntIdSchema } from '../common/index.ts';
 
 const PROPERTY_KEY_PATTERN = /^[a-z]\w{0,31}$/i;
@@ -74,6 +75,7 @@ const record = publicBase
       summary: '上报匿名阅读与站内行为埋点事件',
       tags: ['Public / Analytics'],
     }),
+    bodyLimit({ maxBytes: 64 * 1024 }),
   )
   .input(
     z.object({

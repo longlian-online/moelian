@@ -4,7 +4,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Test } from '@nestjs/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AppConfigModule, AppConfigService } from '../../../src/infra/config/app-config.module.ts';
+import { AppConfigModule } from '../../../src/infra/config/app-config.module.ts';
+import { AppConfigService } from '../../../src/infra/config/app-config.service.ts';
 import { formatCliHelp, parseCliArgs } from '../../../src/infra/config/cli-args.ts';
 import { loadLocalEnv, resolveLocalEnvCandidates } from '../../../src/infra/config/env-loader.ts';
 import { parseEnv } from '../../../src/infra/config/env.schema.ts';

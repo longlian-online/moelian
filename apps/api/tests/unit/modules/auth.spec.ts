@@ -1,18 +1,16 @@
-import { randomUUID } from 'node:crypto';
-
 import bcrypt from 'bcrypt';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Role, Status } from '@moelian/db';
 
-import type { AppConfigService } from '../../../src/infra/config/app-config.module.ts';
+import type { AppConfigService } from '../../../src/infra/config/app-config.service.ts';
 import type { CosService } from '../../../src/infra/cos/cos.service.ts';
-import { RefreshSessionRevoker } from '../../../src/infra/db/refresh-session-revoker.ts';
 import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
 import { AuthMapper } from '../../../src/modules/auth/auth.mapper.ts';
 import { AuthService } from '../../../src/modules/auth/auth.service.ts';
 import { TokenService } from '../../../src/modules/auth/token.service.ts';
 import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
+import { SessionsService } from '../../../src/modules/sessions/sessions.service.ts';
 import { UsersMapper } from '../../../src/modules/users/users.mapper.ts';
 import { UsersService } from '../../../src/modules/users/users.service.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -35,7 +33,7 @@ describe('AuthService', () => {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
     } as unknown as CosService;
     const resourceUrlService = new ResourceUrlService(cos);
-    const revoker = new RefreshSessionRevoker();
+    const sessionsService = new SessionsService(testDb.db);
 
     loggerWarn = vi.fn<() => void>();
     const logger = {
@@ -44,10 +42,14 @@ describe('AuthService', () => {
       error: vi.fn<() => void>(),
     } as unknown as AppLoggerService;
 
-    usersService = new UsersService(testDb.db, revoker, new UsersMapper(resourceUrlService));
+    usersService = new UsersService(
+      testDb.db,
+      sessionsService,
+      new UsersMapper(resourceUrlService),
+    );
     service = new AuthService(
       testDb.db,
-      revoker,
+      sessionsService,
       usersService,
       new TokenService(config),
       new AuthMapper(resourceUrlService),
@@ -84,7 +86,7 @@ describe('AuthService', () => {
 
     const issued = await service.login(
       { username: 'editor_one', password: 'Password123' },
-      { ipAddress: '127.0.0.1' },
+      { ip_address: '127.0.0.1' },
     );
     expect(issued.response.accessToken.split('.')).toHaveLength(3);
     expect(issued.response.user.username).toBe('editor_one');
@@ -161,41 +163,16 @@ describe('AuthService', () => {
     });
   });
 
-  it('登出幂等且清理任务物理删除超 7 天过期与超期吊销会话', async () => {
-    const user = await seedUser();
+  it('登出对空令牌幂等，对有效刷新令牌吊销会话并阻止继续刷新', async () => {
+    await seedUser();
     await expect(service.logout(undefined)).resolves.toBeUndefined();
 
-    const oldDate = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
-    const futureDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-    await testDb.db.refreshSession.createMany({
-      data: [
-        {
-          id: randomUUID(),
-          user_id: user.id,
-          family_id: randomUUID(),
-          token_hash: 'expired-old',
-          expires_at: oldDate,
-        },
-        {
-          id: randomUUID(),
-          user_id: user.id,
-          family_id: randomUUID(),
-          token_hash: 'revoked-old',
-          expires_at: futureDate,
-          revoked_at: oldDate,
-        },
-        {
-          id: randomUUID(),
-          user_id: user.id,
-          family_id: randomUUID(),
-          token_hash: 'active-fresh',
-          expires_at: futureDate,
-        },
-      ],
+    const loginRes = await service.login({ username: 'editor_one', password: 'Password123' }, {});
+    await expect(service.logout(loginRes.refreshToken)).resolves.toBeUndefined();
+    await expect(service.logout(loginRes.refreshToken)).resolves.toBeUndefined();
+    await expect(service.refresh(loginRes.refreshToken, {})).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+      status: 401,
     });
-
-    await expect(service.cleanExpiredRefreshSessions()).resolves.toBe(2);
-    expect(await testDb.db.refreshSession.count()).toBe(1);
   });
 });

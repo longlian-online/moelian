@@ -2,6 +2,7 @@ import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
 import { adminBase, authBase } from '../base.ts';
+import { bodyLimit } from '../body-limit.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 import {
   AuthChangePasswordBodySchema,
@@ -19,6 +20,7 @@ const login = authBase
       summary: '管理员登录',
       tags: ['Auth'],
     }),
+    bodyLimit({ maxBytes: 16 * 1024 }),
   )
   .errors({
     INVALID_CREDENTIALS: DOMAIN_ERRORS.INVALID_CREDENTIALS,

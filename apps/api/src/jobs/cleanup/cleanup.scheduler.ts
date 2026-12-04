@@ -3,11 +3,11 @@ import { Cron } from '@nestjs/schedule';
 
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 
-import { AuthService } from '../../modules/auth/auth.service.ts';
+import { AppConfigService } from '../../infra/config/app-config.service.ts';
+import { AppLoggerService } from '../../infra/observability/logger.service.ts';
 import { ResourcesService } from '../../modules/resources/resources.service.ts';
+import { SessionsService } from '../../modules/sessions/sessions.service.ts';
 import { UploadsService } from '../../modules/uploads/uploads.service.ts';
-import { AppConfigService } from '../config/app-config.module.ts';
-import { AppLoggerService } from '../observability/logger.service.ts';
 
 export interface CleanupRunResult {
   readonly uploadsCleaned: number;
@@ -22,7 +22,7 @@ export class CleanupScheduler {
     private readonly config: AppConfigService,
     private readonly uploadsService: UploadsService,
     private readonly resourcesService: ResourcesService,
-    private readonly authService: AuthService,
+    private readonly sessionsService: SessionsService,
     private readonly logger: AppLoggerService,
   ) {}
 
@@ -60,7 +60,7 @@ export class CleanupScheduler {
     }
 
     try {
-      sessionsCleaned = await this.authService.cleanExpiredRefreshSessions();
+      sessionsCleaned = await this.sessionsService.cleanExpired();
     } catch (error: unknown) {
       failures.push('sessions');
       this.logger.warn('过期刷新会话清理失败', { event: 'cleanup.sessions.failed', error });

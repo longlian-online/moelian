@@ -8,7 +8,8 @@ import type { DbClient } from '@moelian/db';
 import { Role, Status } from '@moelian/db';
 
 import { configureApiApp } from '../../src/app.module.ts';
-import { AppConfigModule, AppConfigService } from '../../src/infra/config/app-config.module.ts';
+import { AppConfigModule } from '../../src/infra/config/app-config.module.ts';
+import { AppConfigService } from '../../src/infra/config/app-config.service.ts';
 import { CosModule } from '../../src/infra/cos/cos.module.ts';
 import { DbModule } from '../../src/infra/db/db.module.ts';
 import { DB_CLIENT } from '../../src/infra/db/db.tokens.ts';

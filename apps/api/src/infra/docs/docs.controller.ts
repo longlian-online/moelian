@@ -9,7 +9,7 @@ import { apiReference } from '@scalar/nestjs-api-reference';
 
 import { contract, ERROR_STATUS_MAP } from '@moelian/contracts';
 
-import { AppConfigService } from '../config/app-config.module.ts';
+import { AppConfigService } from '../config/app-config.service.ts';
 import { AppError } from '../errors/app-error.ts';
 import { Public } from '../security/auth.decorators.ts';
 

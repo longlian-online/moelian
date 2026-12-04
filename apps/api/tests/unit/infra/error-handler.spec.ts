@@ -14,7 +14,7 @@ import {
 } from '@moelian/contracts/errors';
 
 import { AppError } from '../../../src/infra/errors/app-error.ts';
-import { ErrorHandlerService } from '../../../src/infra/errors/error-handler.ts';
+import { ErrorHandlerService } from '../../../src/infra/errors/error-handler.service.ts';
 import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
 import {
   createRequestContext,

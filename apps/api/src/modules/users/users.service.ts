@@ -13,8 +13,8 @@ import type { DbClient, DbTransactionClient, Prisma } from '@moelian/db';
 import { containsFilter, isUniqueConstraintError, Status } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { RefreshSessionRevoker } from '../../infra/db/refresh-session-revoker.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
+import { SessionsService } from '../sessions/sessions.service.ts';
 import { USER_WITH_AVATAR_INCLUDE, UsersMapper } from './users.mapper.ts';
 import type { UserWithAvatar } from './users.mapper.ts';
 
@@ -43,7 +43,7 @@ const generatePasswordPair = async (): Promise<{
 export class UsersService {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
-    private readonly sessionRevoker: RefreshSessionRevoker,
+    private readonly sessionsService: SessionsService,
     private readonly mapper: UsersMapper,
   ) {}
 
@@ -118,7 +118,7 @@ export class UsersService {
         data: { status },
       });
       if (status === Status.Disable) {
-        await this.sessionRevoker.revokeAllForUser(tx, id, now);
+        await this.sessionsService.revokeAllForUserInTx(tx, id, now);
       }
     });
   }
@@ -132,7 +132,7 @@ export class UsersService {
         where: { id },
         data: { password: passwordHash },
       });
-      await this.sessionRevoker.revokeAllForUser(tx, id, now);
+      await this.sessionsService.revokeAllForUserInTx(tx, id, now);
     });
     return rawPassword;
   }
@@ -145,7 +145,7 @@ export class UsersService {
         where: { id },
         data: { deleted_at: now },
       });
-      await this.sessionRevoker.revokeAllForUser(tx, id, now);
+      await this.sessionsService.revokeAllForUserInTx(tx, id, now);
     });
   }
 

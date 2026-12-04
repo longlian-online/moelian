@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import { Inject, Injectable } from '@nestjs/common';
 import bcrypt from 'bcrypt';
 
@@ -8,36 +6,31 @@ import type {
   AuthTokenResponse,
   AuthUser as AuthUserDto,
 } from '@moelian/contracts/auth';
-import { DAY_MS } from '@moelian/contracts/common';
-import type { DbClient, DbTransactionClient } from '@moelian/db';
+import type { DbClient } from '@moelian/db';
 import { Status } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { RefreshSessionRevoker } from '../../infra/db/refresh-session-revoker.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
 import { AppLoggerService } from '../../infra/observability/logger.service.ts';
+import { SessionsService } from '../sessions/sessions.service.ts';
+import type { RefreshSessionClientMeta } from '../sessions/sessions.service.ts';
 import { UsersService } from '../users/users.service.ts';
 import { REFRESH_TOKEN_TTL_MS } from './auth.constants.ts';
 import { AuthMapper } from './auth.mapper.ts';
 import { TokenService } from './token.service.ts';
 
-export interface AuthClientMeta {
-  readonly userAgent?: string;
-  readonly ipAddress?: string;
-}
+export type AuthClientMeta = RefreshSessionClientMeta;
 
 export interface AuthIssuedSession {
   readonly response: AuthTokenResponse;
   readonly refreshToken: string;
 }
 
-const REFRESH_RETENTION_MS = 7 * DAY_MS;
-
 @Injectable()
 export class AuthService {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
-    private readonly sessionRevoker: RefreshSessionRevoker,
+    private readonly sessionsService: SessionsService,
     private readonly usersService: UsersService,
     private readonly tokenService: TokenService,
     private readonly mapper: AuthMapper,
@@ -63,16 +56,11 @@ export class AuthService {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_MS);
 
-    await this.db.refreshSession.create({
-      data: {
-        id: randomUUID(),
-        user_id: user.id,
-        family_id: randomUUID(),
-        token_hash: tokenHash,
-        expires_at: expiresAt,
-        user_agent: meta.userAgent ?? null,
-        ip_address: meta.ipAddress ?? null,
-      },
+    await this.sessionsService.create({
+      user_id: user.id,
+      token_hash: tokenHash,
+      expires_at: expiresAt,
+      ...meta,
     });
 
     const accessToken = await this.tokenService.signAccessToken({
@@ -99,9 +87,7 @@ export class AuthService {
     }
 
     const tokenHash = this.tokenService.hashRefreshToken(rawRefreshToken);
-    const session = await this.db.refreshSession.findUnique({
-      where: { token_hash: tokenHash },
-    });
+    const session = await this.sessionsService.findByTokenHash(tokenHash);
     if (!session) {
       throw new AppError('UNAUTHORIZED');
     }
@@ -111,7 +97,7 @@ export class AuthService {
     if (session.revoked_at !== null) {
       // 重放检测：已轮换过的旧令牌被再次提交，说明可能发生令牌泄露，整条 family 链立即作废。
       if (session.replaced_by_id !== null) {
-        await this.revokeFamily(session.family_id, now);
+        await this.sessionsService.revokeFamily(session.family_id, now);
         this.logger.warn('检测到刷新令牌重放，已吊销整条会话链', {
           event: 'auth.refresh.replay_detected',
           user_id: session.user_id,
@@ -122,51 +108,37 @@ export class AuthService {
     }
 
     if (session.expires_at <= now) {
-      await this.revokeById(session.id, now);
+      await this.sessionsService.revokeById(session.id, now);
       throw new AppError('UNAUTHORIZED');
     }
 
     const user = await this.usersService.findActiveByIdWithAvatar(session.user_id);
     if (!user) {
-      await this.revokeFamily(session.family_id, now);
+      await this.sessionsService.revokeFamily(session.family_id, now);
       throw new AppError('UNAUTHORIZED');
     }
 
     if (user.status === Status.Disable) {
-      await this.revokeFamily(session.family_id, now);
+      await this.sessionsService.revokeFamily(session.family_id, now);
       throw new AppError('USER_DISABLED');
     }
 
     const { rawToken: nextRawToken, tokenHash: nextTokenHash } =
       this.tokenService.generateRefreshToken();
     const nextExpiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_MS);
-    const nextSessionId = randomUUID();
 
-    // 仅当旧会话未吊销时原子标记已轮换并写入新会话；未命中说明存在并发重放竞争。
-    const rotated = await this.db.$transaction(async (tx: DbTransactionClient) => {
-      const updated = await tx.refreshSession.updateMany({
-        where: { id: session.id, revoked_at: null },
-        data: { revoked_at: now, replaced_by_id: nextSessionId },
-      });
-      if (updated.count === 0) {
-        return false;
-      }
-      await tx.refreshSession.create({
-        data: {
-          id: nextSessionId,
-          user_id: user.id,
-          family_id: session.family_id,
-          token_hash: nextTokenHash,
-          expires_at: nextExpiresAt,
-          user_agent: meta.userAgent ?? null,
-          ip_address: meta.ipAddress ?? null,
-        },
-      });
-      return true;
+    const rotated = await this.sessionsService.rotate({
+      currentSessionId: session.id,
+      user_id: user.id,
+      family_id: session.family_id,
+      token_hash: nextTokenHash,
+      expires_at: nextExpiresAt,
+      now,
+      ...meta,
     });
 
     if (!rotated) {
-      await this.revokeFamily(session.family_id, now);
+      await this.sessionsService.revokeFamily(session.family_id, now);
       this.logger.warn('检测到并发刷新令牌重放，已吊销整条会话链', {
         event: 'auth.refresh.concurrent_replay_detected',
         user_id: session.user_id,
@@ -193,11 +165,9 @@ export class AuthService {
   async logout(rawRefreshToken: string | undefined): Promise<void> {
     if (!rawRefreshToken) return;
     const tokenHash = this.tokenService.hashRefreshToken(rawRefreshToken);
-    const session = await this.db.refreshSession.findUnique({
-      where: { token_hash: tokenHash },
-    });
+    const session = await this.sessionsService.findByTokenHash(tokenHash);
     if (session?.revoked_at !== null) return;
-    await this.revokeById(session.id, new Date());
+    await this.sessionsService.revokeById(session.id, new Date());
   }
 
   async me(userId: number): Promise<AuthUserDto> {
@@ -221,9 +191,7 @@ export class AuthService {
 
     if (currentRawRefreshToken) {
       const tokenHash = this.tokenService.hashRefreshToken(currentRawRefreshToken);
-      const currentSession = await this.db.refreshSession.findUnique({
-        where: { token_hash: tokenHash },
-      });
+      const currentSession = await this.sessionsService.findByTokenHash(tokenHash);
       if (
         currentSession?.user_id === userId &&
         currentSession.revoked_at === null &&
@@ -237,39 +205,7 @@ export class AuthService {
 
     await this.db.$transaction(async (tx) => {
       await this.usersService.updatePasswordInTx(userId, passwordHash, tx);
-      await this.sessionRevoker.revokeAllForUser(tx, userId, now, keepSessionId);
-    });
-  }
-
-  async cleanExpiredRefreshSessions(): Promise<number> {
-    const cutoff = new Date(Date.now() - REFRESH_RETENTION_MS);
-    const result = await this.db.refreshSession.deleteMany({
-      where: {
-        OR: [
-          { expires_at: { lt: cutoff } },
-          {
-            revoked_at: {
-              not: null,
-              lt: cutoff,
-            },
-          },
-        ],
-      },
-    });
-    return result.count;
-  }
-
-  private async revokeById(id: string, now: Date): Promise<void> {
-    await this.db.refreshSession.updateMany({
-      where: { id, revoked_at: null },
-      data: { revoked_at: now },
-    });
-  }
-
-  private async revokeFamily(familyId: string, now: Date): Promise<void> {
-    await this.db.refreshSession.updateMany({
-      where: { family_id: familyId, revoked_at: null },
-      data: { revoked_at: now },
+      await this.sessionsService.revokeAllForUserInTx(tx, userId, now, keepSessionId);
     });
   }
 }

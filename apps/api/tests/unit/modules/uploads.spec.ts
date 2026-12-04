@@ -10,7 +10,7 @@ import {
   UploadBatchStatus,
 } from '@moelian/db';
 
-import type { AppConfigService } from '../../../src/infra/config/app-config.module.ts';
+import type { AppConfigService } from '../../../src/infra/config/app-config.service.ts';
 import { CosService } from '../../../src/infra/cos/cos.service.ts';
 import { AppError } from '../../../src/infra/errors/app-error.ts';
 import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
@@ -387,18 +387,18 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
       },
     });
 
-    const deleteObjectByKey = vi.fn<(key: string) => Promise<void>>(async (key) => {
-      if (key === 'UploadStaging/b-fail/c1/') {
+    const deleteDirectory = vi.fn<(prefix: string) => Promise<void>>(async (prefix) => {
+      if (prefix === 'UploadStaging/b-fail/c1/') {
         throw new Error('COS transient error');
       }
     });
-    const { service } = createServiceWithCos({ deleteObjectByKey });
+    const { service } = createServiceWithCos({ deleteDirectory });
     const cleaned = await service.cleanExpiredUploads();
 
     expect(cleaned).toBe(1);
-    expect(deleteObjectByKey).toHaveBeenCalledTimes(2);
-    expect(deleteObjectByKey).toHaveBeenCalledWith('UploadStaging/b-fail/c1/');
-    expect(deleteObjectByKey).toHaveBeenCalledWith('UploadStaging/b-ok/c1/');
+    expect(deleteDirectory).toHaveBeenCalledTimes(2);
+    expect(deleteDirectory).toHaveBeenCalledWith('UploadStaging/b-fail/c1/');
+    expect(deleteDirectory).toHaveBeenCalledWith('UploadStaging/b-ok/c1/');
 
     const batchFail = await testDb.db.uploadBatch.findUnique({ where: { id: 'b-fail' } });
     const batchOk = await testDb.db.uploadBatch.findUnique({ where: { id: 'b-ok' } });

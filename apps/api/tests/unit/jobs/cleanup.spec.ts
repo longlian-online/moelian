@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 
-import { CleanupScheduler } from '../../../src/infra/cleanup/cleanup.scheduler.ts';
-import type { AppConfigService } from '../../../src/infra/config/app-config.module.ts';
+import type { AppConfigService } from '../../../src/infra/config/app-config.service.ts';
 import type { AppLoggerService } from '../../../src/infra/observability/logger.service.ts';
-import type { AuthService } from '../../../src/modules/auth/auth.service.ts';
+import { CleanupScheduler } from '../../../src/jobs/cleanup/cleanup.scheduler.ts';
 import type { ResourcesService } from '../../../src/modules/resources/resources.service.ts';
+import type { SessionsService } from '../../../src/modules/sessions/sessions.service.ts';
 import type { UploadsService } from '../../../src/modules/uploads/uploads.service.ts';
 
 const createMockLogger = (): AppLoggerService =>
@@ -42,13 +42,13 @@ describe('CleanupScheduler 定时清理调度', () => {
   it('cronEnabled 为 false 时跳过定时触发', async () => {
     const cleanExpiredUploads = vi.fn<() => Promise<number>>().mockResolvedValue(1);
     const cleanExpiredResources = vi.fn<() => Promise<number>>().mockResolvedValue(2);
-    const cleanExpiredRefreshSessions = vi.fn<() => Promise<number>>().mockResolvedValue(3);
+    const cleanExpired = vi.fn<() => Promise<number>>().mockResolvedValue(3);
 
     const scheduler = new CleanupScheduler(
       { cleanup: { cronEnabled: false } } as unknown as AppConfigService,
       { cleanExpiredUploads } as unknown as UploadsService,
       { cleanExpiredResources } as unknown as ResourcesService,
-      { cleanExpiredRefreshSessions } as unknown as AuthService,
+      { cleanExpired } as unknown as SessionsService,
       createMockLogger(),
     );
 
@@ -56,7 +56,7 @@ describe('CleanupScheduler 定时清理调度', () => {
     expect(result).toBeNull();
     expect(cleanExpiredUploads).not.toHaveBeenCalled();
     expect(cleanExpiredResources).not.toHaveBeenCalled();
-    expect(cleanExpiredRefreshSessions).not.toHaveBeenCalled();
+    expect(cleanExpired).not.toHaveBeenCalled();
   });
 
   it('cronEnabled 为 true 时严格串行执行三项清理，并隔离单步异常', async () => {
@@ -69,12 +69,10 @@ describe('CleanupScheduler 定时清理调度', () => {
       order.push('resources');
       return 4;
     });
-    const cleanExpiredRefreshSessions = vi
-      .fn<() => Promise<number>>()
-      .mockImplementation(async () => {
-        order.push('sessions');
-        return 7;
-      });
+    const cleanExpired = vi.fn<() => Promise<number>>().mockImplementation(async () => {
+      order.push('sessions');
+      return 7;
+    });
     const warn = vi.fn<(...args: Array<unknown>) => void>();
     const logger = {
       info: vi.fn<(...args: Array<unknown>) => void>(),
@@ -87,7 +85,7 @@ describe('CleanupScheduler 定时清理调度', () => {
       { cleanup: { cronEnabled: true } } as unknown as AppConfigService,
       { cleanExpiredUploads } as unknown as UploadsService,
       { cleanExpiredResources } as unknown as ResourcesService,
-      { cleanExpiredRefreshSessions } as unknown as AuthService,
+      { cleanExpired } as unknown as SessionsService,
       logger,
     );
 

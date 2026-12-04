@@ -7,8 +7,22 @@ import type { DbClient } from '@moelian/db';
 import { containsFilter, Prisma, Status } from '@moelian/db';
 
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { WORK_INCLUDE } from './works.mapper.ts';
-import type { WorkWithCoverAndTags } from './works.mapper.ts';
+
+export const WORK_INCLUDE = {
+  Cover: true,
+  workTags: {
+    where: { tag: { deleted_at: null } },
+    select: {
+      tag: {
+        select: { id: true, content: true },
+      },
+    },
+  },
+} satisfies Prisma.WorkInclude;
+
+export type WorkWithCoverAndTags = Prisma.WorkGetPayload<{
+  include: typeof WORK_INCLUDE;
+}>;
 
 const buildAdminWhere = (params: AdminWorkListQuery): Prisma.WorkWhereInput => {
   const where: Prisma.WorkWhereInput = {

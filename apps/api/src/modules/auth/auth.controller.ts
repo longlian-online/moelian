@@ -8,7 +8,7 @@ import { implement } from '@orpc/server';
 
 import { authContract } from '@moelian/contracts/auth';
 
-import { AppConfigService } from '../../infra/config/app-config.module.ts';
+import { AppConfigService } from '../../infra/config/app-config.service.ts';
 import { Public, RequiredCurrentUser } from '../../infra/security/auth.decorators.ts';
 import type { AuthUser } from '../../infra/security/auth.decorators.ts';
 import {
@@ -17,10 +17,11 @@ import {
   REFRESH_TOKEN_TTL_SECONDS,
 } from './auth.constants.ts';
 import { AuthService } from './auth.service.ts';
+import type { AuthClientMeta } from './auth.service.ts';
 
-const extractClientMeta = (req: NodeRequest) => ({
-  userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined,
-  ipAddress: req.ip,
+const extractClientMeta = (req: NodeRequest): AuthClientMeta => ({
+  user_agent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
+  ip_address: req.ip ?? null,
 });
 
 @Controller()

@@ -19,19 +19,15 @@ import { DAY_MS } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient, Prisma } from '@moelian/db';
 import { ContentType, UploadBatchStatus } from '@moelian/db';
 
-import {
-  CosService,
-  EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE,
-  UPLOAD_STAGING_PREFIX,
-} from '../../infra/cos/cos.service.ts';
+import { CosService } from '../../infra/cos/cos.service.ts';
 import type { CosDirectoryObject } from '../../infra/cos/cos.service.ts';
 import { DB_CLIENT } from '../../infra/db/db.tokens.ts';
-import { lockChapterRow, lockUploadBatchRow, lockWorkRow } from '../../infra/db/row-locks.ts';
 import { AppError } from '../../infra/errors/app-error.ts';
 import { AppLoggerService } from '../../infra/observability/logger.service.ts';
 import { ChaptersService } from '../chapters/chapters.service.ts';
 import { ResourcesService } from '../resources/resources.service.ts';
 import { getReservedChapterPriority } from './upload-priority.helper.ts';
+import { UPLOAD_STAGING_PREFIX } from './uploads.constants.ts';
 import { BATCH_INCLUDE, UploadsMapper } from './uploads.mapper.ts';
 import type { UploadBatchRecord } from './uploads.mapper.ts';
 
@@ -47,6 +43,14 @@ const BATCH_HEADER_SELECT = {
 } satisfies Prisma.UploadBatchSelect;
 
 const nextLeaseExpiry = (): Date => new Date(Date.now() + BATCH_LEASE_MS);
+
+const lockWorkRow = async (tx: DbTransactionClient, workId: number): Promise<void> => {
+  await tx.$queryRaw`SELECT id FROM "Work" WHERE id = ${workId} FOR UPDATE`;
+};
+
+const lockUploadBatchRow = async (tx: DbTransactionClient, batchId: string): Promise<void> => {
+  await tx.$queryRaw`SELECT id FROM "UploadBatch" WHERE id = ${batchId} FOR UPDATE`;
+};
 
 @Injectable()
 export class UploadsService {
@@ -307,7 +311,7 @@ export class UploadsService {
     const stagingObjects = await this.cos.listDirectoryObjects(entry.prefix);
     await this.validateProduct(entry.prefix, files, batch.content_type, stagingObjects);
 
-    const extractDir = EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE[batch.content_type];
+    const extractDir = this.resourcesService.resolveExtractResourceType(batch.content_type);
     const finalPrefix = `${extractDir}/${batch.id}/${entry.client_id}-${uuidv7()}/`;
     // 先登记待清理候选产物，进程中断或并发确认落败时仍能由清理任务回收部分复制的文件。
     const candidateId = await this.resourcesService.createProductCandidate(
@@ -374,7 +378,7 @@ export class UploadsService {
       }
 
       if (entry.target_chapter_id !== null) {
-        await lockChapterRow(tx, entry.target_chapter_id);
+        await this.chaptersService.lockInTx(tx, entry.target_chapter_id);
       }
 
       const target =
@@ -408,7 +412,7 @@ export class UploadsService {
       }
 
       const files = UploadManifestFilesSchema.parse(entry.files);
-      const extractDir = EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE[batch.content_type];
+      const extractDir = this.resourcesService.resolveExtractResourceType(batch.content_type);
       const expectedPrefix = `${extractDir}/${batch.id}/${entry.client_id}-`;
       const expectedSize = files.reduce((sum, file) => sum + file.size, 0);
       await this.resourcesService.validateAndActivateProductCandidateInTx(
@@ -527,7 +531,7 @@ export class UploadsService {
         // 这里只处理临时目录；正式目录由 Resource 的生命周期管理。
         if (!chapter.prefix.startsWith(UPLOAD_STAGING_PREFIX)) continue;
         // oxlint-disable-next-line eslint/no-await-in-loop -- 定时清理按序删除暂存目录，失败时保留批次且避免并发触发 COS 限流
-        await this.cos.deleteObjectByKey(chapter.prefix);
+        await this.cos.deleteDirectory(chapter.prefix);
       }
       await this.db.uploadBatch.update({
         where: { id: batch.id },

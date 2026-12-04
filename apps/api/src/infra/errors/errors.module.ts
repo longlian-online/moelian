@@ -1,7 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 
-import { ErrorHandlerService } from './error-handler.ts';
+import { ErrorHandlerService } from './error-handler.service.ts';
 import { GlobalExceptionFilter } from './global-exception.filter.ts';
 
 @Global()

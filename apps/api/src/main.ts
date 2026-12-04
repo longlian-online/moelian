@@ -4,7 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { NodeAdapter } from '@nestjs/platform-node';
 
 import { AppModule, configureApiApp } from './app.module.ts';
-import { AppConfigService } from './infra/config/app-config.module.ts';
+import { AppConfigService } from './infra/config/app-config.service.ts';
 import { formatCliHelp, parseCliArgs } from './infra/config/cli-args.ts';
 import { loadLocalEnv } from './infra/config/env-loader.ts';
 import { parseEnv } from './infra/config/env.schema.ts';

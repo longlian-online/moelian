@@ -4,18 +4,18 @@ import { PublicFeedbackSubmitBodySchema } from '@moelian/contracts/public';
 import { Prisma as PrismaNamespace } from '@moelian/db';
 
 import { AppError } from '../../../src/infra/errors/app-error.ts';
-import { FeedbackMapper } from '../../../src/modules/feedback/feedback.mapper.ts';
-import { FeedbackService } from '../../../src/modules/feedback/feedback.service.ts';
+import { FeedbacksMapper } from '../../../src/modules/feedbacks/feedbacks.mapper.ts';
+import { FeedbacksService } from '../../../src/modules/feedbacks/feedbacks.service.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
-describe('FeedbackModule 校验、脱敏与真实库读写', () => {
+describe('FeedbacksModule 校验、脱敏与真实库读写', () => {
   let testDb: PgliteTestDb;
-  let service: FeedbackService;
+  let service: FeedbacksService;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    service = new FeedbackService(testDb.db, new FeedbackMapper());
+    service = new FeedbacksService(testDb.db, new FeedbacksMapper());
   }, 30_000);
 
   beforeEach(async () => {

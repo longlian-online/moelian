@@ -52,7 +52,7 @@ const SCENE_COUNT_KEY: Readonly<Record<ReaderClassificationScene, SceneCountKey>
 };
 
 @Injectable()
-export class ReaderClassificationMapper {
+export class ReaderClassificationsMapper {
   toAdminSummaryOutput(
     raw: WorkClassificationSummaryInput,
     endingTagContents: ReadonlyMap<number, string>,

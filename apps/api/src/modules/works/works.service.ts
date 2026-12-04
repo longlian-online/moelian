@@ -24,8 +24,8 @@ import { AnalyticsQueryService } from '../analytics/analytics-query.service.ts';
 import { ChaptersService } from '../chapters/chapters.service.ts';
 import { ResourcesService } from '../resources/resources.service.ts';
 import { TagsService } from '../tags/tags.service.ts';
-import { WORK_INCLUDE, WorksMapper } from './works.mapper.ts';
-import { WorksRepository } from './works.repository.ts';
+import { WorksMapper } from './works.mapper.ts';
+import { WORK_INCLUDE, WorksRepository } from './works.repository.ts';
 
 @Injectable()
 export class WorksService {

@@ -6,9 +6,9 @@ import { ResourceType } from '@moelian/contracts/common';
 import { Role, Status } from '@moelian/db';
 
 import type { CosService } from '../../../src/infra/cos/cos.service.ts';
-import { RefreshSessionRevoker } from '../../../src/infra/db/refresh-session-revoker.ts';
 import { AppError } from '../../../src/infra/errors/app-error.ts';
 import { ResourceUrlService } from '../../../src/modules/resources/resource-url.service.ts';
+import { SessionsService } from '../../../src/modules/sessions/sessions.service.ts';
 import { UsersMapper } from '../../../src/modules/users/users.mapper.ts';
 import { UsersService } from '../../../src/modules/users/users.service.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -24,7 +24,7 @@ describe('UsersService', () => {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
     };
     const mapper = new UsersMapper(new ResourceUrlService(cos as unknown as CosService));
-    service = new UsersService(testDb.db, new RefreshSessionRevoker(), mapper);
+    service = new UsersService(testDb.db, new SessionsService(testDb.db), mapper);
   }, 30_000);
 
   beforeEach(async () => {

@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import COS from 'cos-nodejs-sdk-v5';
 
-import { ContentType, ResourceType } from '@moelian/db';
-
-import { AppConfigService } from '../config/app-config.module.ts';
+import { AppConfigService } from '../config/app-config.service.ts';
 import { AppError } from '../errors/app-error.ts';
 import { AppLoggerService } from '../observability/logger.service.ts';
 
@@ -24,18 +22,6 @@ export interface CosNamedUrlEntry {
   readonly key: string;
   readonly url: string;
 }
-
-export const UPLOAD_STAGING_PREFIX = 'UploadStaging/';
-
-export const EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE = {
-  [ContentType.Manga]: ResourceType.ExtractManga,
-  [ContentType.Novel]: ResourceType.ExtractNovel,
-} as const satisfies Readonly<Record<ContentType, ResourceType>>;
-
-const DIRECTORY_PREFIXES = [
-  ...Object.values(EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE).map((type) => `${type}/`),
-  UPLOAD_STAGING_PREFIX,
-] as const;
 
 @Injectable()
 export class CosService {
@@ -165,32 +151,32 @@ export class CosService {
       : Buffer.from(result.Body).toString('utf8');
   }
 
-  async deleteObjectByKey(key: string): Promise<void> {
+  async deleteObject(key: string): Promise<void> {
     const cosConfig = this.config.cos;
-    const client = this.getClient();
-    if (DIRECTORY_PREFIXES.some((prefix) => key.startsWith(prefix))) {
-      const objects = await this.listDirectoryObjects(key);
-      for (let offset = 0; offset < objects.length; offset += 1000) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- 按 COS 单次 1000 对象上限分批顺序删除，失败时及时中止并避免限流
-        const result = await client.deleteMultipleObject({
-          Bucket: cosConfig.bucket,
-          Region: cosConfig.region,
-          Objects: objects.slice(offset, offset + 1000).map((item) => ({ Key: item.key })),
-        });
-        if (cosErrors(result).length > 0) {
-          throw new Error('COS 目录清理失败');
-        }
-      }
-      return;
-    }
-
-    const result = await client.deleteObject({
+    const result = await this.getClient().deleteObject({
       Bucket: cosConfig.bucket,
       Region: cosConfig.region,
       Key: key,
     });
     if (result.statusCode !== 204) {
       throw new Error('COS 文件清理失败');
+    }
+  }
+
+  async deleteDirectory(prefix: string): Promise<void> {
+    const cosConfig = this.config.cos;
+    const client = this.getClient();
+    const objects = await this.listDirectoryObjects(prefix);
+    for (let offset = 0; offset < objects.length; offset += 1000) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- 按 COS 单次 1000 对象上限分批顺序删除，失败时及时中止并避免限流
+      const result = await client.deleteMultipleObject({
+        Bucket: cosConfig.bucket,
+        Region: cosConfig.region,
+        Objects: objects.slice(offset, offset + 1000).map((item) => ({ Key: item.key })),
+      });
+      if (cosErrors(result).length > 0) {
+        throw new Error('COS 目录清理失败');
+      }
     }
   }
 

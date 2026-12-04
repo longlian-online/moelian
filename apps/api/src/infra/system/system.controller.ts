@@ -1,8 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
 
-import { AppConfigService } from './infra/config/app-config.module.ts';
-import { DOCS_ROUTE, OPENAPI_ROUTE } from './infra/docs/docs.controller.ts';
-import { Public } from './infra/security/auth.decorators.ts';
+import { AppConfigService } from '../config/app-config.service.ts';
+import { DOCS_ROUTE, OPENAPI_ROUTE } from '../docs/docs.controller.ts';
+import { Public } from '../security/auth.decorators.ts';
 
 interface WelcomePayload {
   readonly service: 'moelian-api';
@@ -13,7 +13,7 @@ interface WelcomePayload {
 
 @Controller()
 @Public()
-export class AppController {
+export class SystemController {
   constructor(private readonly config: AppConfigService) {}
 
   @Get()

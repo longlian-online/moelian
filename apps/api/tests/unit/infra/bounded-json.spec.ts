@@ -3,8 +3,13 @@ import { Readable } from 'node:stream';
 
 import { describe, expect, it } from 'vitest';
 
+import { collectBoundedJsonRoutes, contract } from '@moelian/contracts';
+
 import { AppError } from '../../../src/infra/errors/app-error.ts';
-import { readBoundedJsonStream } from '../../../src/infra/security/bounded-json.middleware.ts';
+import {
+  DEFAULT_BOUNDED_JSON_ROUTES,
+  readBoundedJsonStream,
+} from '../../../src/infra/security/bounded-json.middleware.ts';
 
 const createMockRequest = (options: {
   chunks?: ReadonlyArray<Uint8Array | string>;
@@ -108,5 +113,13 @@ describe('readBoundedJsonStream', () => {
       status: 415,
       code: 'UNSUPPORTED_MEDIA_TYPE',
     });
+  });
+});
+
+describe('DEFAULT_BOUNDED_JSON_ROUTES', () => {
+  it('直接从 @moelian/contracts 的 bodyLimit 元数据自动派生', () => {
+    const expected = collectBoundedJsonRoutes(contract);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(DEFAULT_BOUNDED_JSON_ROUTES).toEqual(expected);
   });
 });

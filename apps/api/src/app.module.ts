@@ -1,10 +1,10 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import type { NestNodeApplication } from '@nestjs/platform-node';
+import { ScheduleModule } from '@nestjs/schedule';
 
-import { AppController } from './app.controller.ts';
-import { CleanupModule } from './infra/cleanup/cleanup.module.ts';
-import { AppConfigModule, AppConfigService } from './infra/config/app-config.module.ts';
+import { AppConfigModule } from './infra/config/app-config.module.ts';
 import type { AppConfigModuleOptions } from './infra/config/app-config.module.ts';
+import { AppConfigService } from './infra/config/app-config.service.ts';
 import { CosModule } from './infra/cos/cos.module.ts';
 import { DbModule } from './infra/db/db.module.ts';
 import { DocsModule } from './infra/docs/docs.module.ts';
@@ -12,23 +12,26 @@ import { ErrorsModule } from './infra/errors/errors.module.ts';
 import { HealthModule } from './infra/health/health.module.ts';
 import { AppLoggerService } from './infra/observability/logger.service.ts';
 import { ObservabilityModule } from './infra/observability/observability.module.ts';
-import { createRequestTelemetryMiddleware } from './infra/observability/telemetry.interceptor.ts';
+import { createRequestTelemetryMiddleware } from './infra/observability/request-telemetry.middleware.ts';
 import { AppOrpcModule } from './infra/orpc/orpc.module.ts';
 import { SecurityModule } from './infra/security/security.module.ts';
+import { SystemModule } from './infra/system/system.module.ts';
+import { CleanupModule } from './jobs/cleanup/cleanup.module.ts';
 import { AnalyticsModule } from './modules/analytics/analytics.module.ts';
 import { AuthModule } from './modules/auth/auth.module.ts';
 import { ChaptersModule } from './modules/chapters/chapters.module.ts';
-import { FeedbackModule } from './modules/feedback/feedback.module.ts';
-import { ReaderClassificationModule } from './modules/reader-classification/reader-classification.module.ts';
+import { FeedbacksModule } from './modules/feedbacks/feedbacks.module.ts';
+import { ReaderClassificationsModule } from './modules/reader-classifications/reader-classifications.module.ts';
 import { ResourcesModule } from './modules/resources/resources.module.ts';
+import { SessionsModule } from './modules/sessions/sessions.module.ts';
 import { TagsModule } from './modules/tags/tags.module.ts';
 import { UploadsModule } from './modules/uploads/uploads.module.ts';
 import { UsersModule } from './modules/users/users.module.ts';
 import { WorksModule } from './modules/works/works.module.ts';
 
 @Module({
-  controllers: [AppController],
   imports: [
+    ScheduleModule.forRoot(),
     ObservabilityModule,
     ErrorsModule,
     DbModule,
@@ -37,7 +40,9 @@ import { WorksModule } from './modules/works/works.module.ts';
     SecurityModule,
     DocsModule,
     HealthModule,
+    SystemModule,
     ResourcesModule,
+    SessionsModule,
     TagsModule,
     UsersModule,
     AuthModule,
@@ -45,8 +50,8 @@ import { WorksModule } from './modules/works/works.module.ts';
     ChaptersModule,
     WorksModule,
     UploadsModule,
-    FeedbackModule,
-    ReaderClassificationModule,
+    FeedbacksModule,
+    ReaderClassificationsModule,
     CleanupModule,
   ],
 })
