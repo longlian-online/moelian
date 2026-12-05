@@ -16,6 +16,9 @@ import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedAdminsRouteImport } from './routes/_authenticated/admins'
 import { Route as AuthenticatedFeedbackRouteImport } from './routes/_authenticated/feedback'
 import { Route as AuthenticatedTagsRouteImport } from './routes/_authenticated/tags'
+import { Route as AuthenticatedWorksIndexRouteImport } from './routes/_authenticated/works/index'
+import { Route as AuthenticatedWorksWorkIdRouteImport } from './routes/_authenticated/works/$workId'
+import { Route as AuthenticatedWorksNewRouteImport } from './routes/_authenticated/works/new'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -51,6 +54,22 @@ const AuthenticatedTagsRoute = AuthenticatedTagsRouteImport.update({
   path: '/tags',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedWorksIndexRoute = AuthenticatedWorksIndexRouteImport.update({
+  id: '/works/',
+  path: '/works/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedWorksWorkIdRoute =
+  AuthenticatedWorksWorkIdRouteImport.update({
+    id: '/works/$workId',
+    path: '/works/$workId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedWorksNewRoute = AuthenticatedWorksNewRouteImport.update({
+  id: '/works/new',
+  path: '/works/new',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -59,6 +78,9 @@ export interface FileRoutesByFullPath {
   '/admins': typeof AuthenticatedAdminsRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
   '/tags': typeof AuthenticatedTagsRoute
+  '/works/$workId': typeof AuthenticatedWorksWorkIdRoute
+  '/works/new': typeof AuthenticatedWorksNewRoute
+  '/works/': typeof AuthenticatedWorksIndexRoute
 }
 export interface FileRoutesByTo {
   '/dev-playground': typeof DevPlaygroundRoute
@@ -67,6 +89,9 @@ export interface FileRoutesByTo {
   '/feedback': typeof AuthenticatedFeedbackRoute
   '/tags': typeof AuthenticatedTagsRoute
   '/': typeof AuthenticatedIndexRoute
+  '/works/$workId': typeof AuthenticatedWorksWorkIdRoute
+  '/works/new': typeof AuthenticatedWorksNewRoute
+  '/works': typeof AuthenticatedWorksIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -77,13 +102,33 @@ export interface FileRoutesById {
   '/_authenticated/feedback': typeof AuthenticatedFeedbackRoute
   '/_authenticated/tags': typeof AuthenticatedTagsRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/works/$workId': typeof AuthenticatedWorksWorkIdRoute
+  '/_authenticated/works/new': typeof AuthenticatedWorksNewRoute
+  '/_authenticated/works/': typeof AuthenticatedWorksIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/dev-playground' | '/login' | '/admins' | '/feedback' | '/tags'
+    | '/'
+    | '/dev-playground'
+    | '/login'
+    | '/admins'
+    | '/feedback'
+    | '/tags'
+    | '/works/$workId'
+    | '/works/new'
+    | '/works/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/dev-playground' | '/login' | '/admins' | '/feedback' | '/tags' | '/'
+  to:
+    | '/dev-playground'
+    | '/login'
+    | '/admins'
+    | '/feedback'
+    | '/tags'
+    | '/'
+    | '/works/$workId'
+    | '/works/new'
+    | '/works'
   id:
     | '__root__'
     | '/_authenticated'
@@ -93,6 +138,9 @@ export interface FileRouteTypes {
     | '/_authenticated/feedback'
     | '/_authenticated/tags'
     | '/_authenticated/'
+    | '/_authenticated/works/$workId'
+    | '/_authenticated/works/new'
+    | '/_authenticated/works/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -152,6 +200,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTagsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/works/': {
+      id: '/_authenticated/works/'
+      path: '/works'
+      fullPath: '/works/'
+      preLoaderRoute: typeof AuthenticatedWorksIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/works/$workId': {
+      id: '/_authenticated/works/$workId'
+      path: '/works/$workId'
+      fullPath: '/works/$workId'
+      preLoaderRoute: typeof AuthenticatedWorksWorkIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/works/new': {
+      id: '/_authenticated/works/new'
+      path: '/works/new'
+      fullPath: '/works/new'
+      preLoaderRoute: typeof AuthenticatedWorksNewRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
@@ -160,6 +229,9 @@ interface AuthenticatedRouteChildren {
   AuthenticatedFeedbackRoute: typeof AuthenticatedFeedbackRoute
   AuthenticatedTagsRoute: typeof AuthenticatedTagsRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedWorksWorkIdRoute: typeof AuthenticatedWorksWorkIdRoute
+  AuthenticatedWorksNewRoute: typeof AuthenticatedWorksNewRoute
+  AuthenticatedWorksIndexRoute: typeof AuthenticatedWorksIndexRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -167,6 +239,9 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedFeedbackRoute: AuthenticatedFeedbackRoute,
   AuthenticatedTagsRoute: AuthenticatedTagsRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedWorksWorkIdRoute: AuthenticatedWorksWorkIdRoute,
+  AuthenticatedWorksNewRoute: AuthenticatedWorksNewRoute,
+  AuthenticatedWorksIndexRoute: AuthenticatedWorksIndexRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

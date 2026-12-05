@@ -17,6 +17,7 @@
     "@orpc/contract": "catalog:orpc",
     "@orpc/openapi": "catalog:orpc",
     "@orpc/tanstack-query": "catalog:orpc",
+    "@tanstack/react-form": "catalog:tanstack",
     "@tanstack/react-query": "catalog:tanstack",
     "@tanstack/react-router": "catalog:tanstack",
     "@tanstack/react-table": "catalog:tanstack",

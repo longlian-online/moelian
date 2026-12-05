@@ -1,4 +1,4 @@
-import { Spinner, toast } from '@heroui/react';
+import { Spinner } from '@heroui/react';
 import { createFileRoute, Link, Outlet, redirect, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -18,6 +18,7 @@ import {
 } from '@/features/auth/redirect';
 import { DEFAULT_FEEDBACK_SEARCH } from '@/features/feedback/search';
 import { DEFAULT_TAGS_SEARCH } from '@/features/tags/search';
+import { DEFAULT_WORKS_SEARCH } from '@/features/works/work-search-params';
 import { resolveMainSiteUrl } from '@/lib/env';
 
 const NAV_PREFIX_PATHS: ReadonlyArray<AppNavPath> = APP_NAV_ITEMS.map((item) => item.path).filter(
@@ -32,16 +33,13 @@ const PAGE_TITLE_MAP: Readonly<Record<AppNavPath, string>> = {
   '/admins': '站务成员',
 };
 
-type WiredNavPath = Exclude<AppNavPath, '/works'>;
-
-const WIRED_NAV_LINK_CONFIG = {
+const NAV_LINK_CONFIG = {
   '/': { to: '/', activeOptions: { exact: true } },
+  '/works': { to: '/works', search: DEFAULT_WORKS_SEARCH },
   '/tags': { to: '/tags', search: DEFAULT_TAGS_SEARCH },
   '/feedback': { to: '/feedback', search: DEFAULT_FEEDBACK_SEARCH },
   '/admins': { to: '/admins', search: DEFAULT_ADMINS_SEARCH },
 } as const;
-
-const isWiredNavPath = (path: AppNavPath): path is WiredNavPath => path in WIRED_NAV_LINK_CONFIG;
 
 interface NavLinkRenderArgs {
   readonly item: AppNavItem;
@@ -60,32 +58,18 @@ const renderShellNavItem = ({
   content,
   onSelect,
 }: NavLinkRenderArgs): ReactNode => {
-  const sharedProps = {
-    'aria-current': active ? ('page' as const) : undefined,
-    className,
-    title: collapsed ? item.label : undefined,
-  };
-
-  if (isWiredNavPath(item.path)) {
-    const linkConfig = WIRED_NAV_LINK_CONFIG[item.path];
-    return (
-      <Link {...linkConfig} {...sharedProps} onClick={onSelect}>
-        {content}
-      </Link>
-    );
-  }
+  const linkConfig = NAV_LINK_CONFIG[item.path];
 
   return (
-    <button
-      {...sharedProps}
-      type="button"
-      onClick={() => {
-        onSelect();
-        toast.info(`${item.label}工作区将在后续切片接入`);
-      }}
+    <Link
+      {...linkConfig}
+      aria-current={active ? 'page' : undefined}
+      className={className}
+      title={collapsed ? item.label : undefined}
+      onClick={onSelect}
     >
       {content}
-    </button>
+    </Link>
   );
 };
 

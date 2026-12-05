@@ -1,0 +1,286 @@
+import { buttonVariants, Card, Skeleton } from '@heroui/react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { ChartColumn, FileText, Layers, Vote } from 'lucide-react';
+import { LayoutGroup } from 'motion/react';
+import { useState } from 'react';
+
+import { EmptyState } from '@/components/EmptyState';
+import { ErrorState } from '@/components/ErrorState';
+import { MotionIndicator } from '@/components/motion/MotionIndicator';
+import { extractOrpcErrorCode, orpc } from '@/lib/orpc';
+import { PositiveIntIdParamSchema, PublishStatus } from '@moelian/contracts/common';
+import type { AppErrorCode } from '@moelian/contracts/errors';
+
+import { useWorkUploadEntry } from './upload-entry';
+import { toggleWorkPublishStatus } from './work-actions';
+import {
+  DEFAULT_WORK_STUDIO_SEARCH,
+  DEFAULT_WORKS_SEARCH,
+  WorkStudioSearchSchema,
+} from './work-search-params';
+import type { WorkStudioSearch, WorkStudioTab } from './work-search-params';
+import { WorkAnalyticsTabPlaceholder } from './WorkAnalyticsTabPlaceholder';
+import { WorkChaptersTabPlaceholder } from './WorkChaptersTabPlaceholder';
+import { WorkClassificationTab } from './WorkClassificationTab';
+import { WorkInfoTab } from './WorkInfoTab';
+import { WorkStudioHeader } from './WorkStudioHeader';
+
+const NOT_FOUND_CODE: AppErrorCode = 'NOT_FOUND';
+
+const STUDIO_TABS: ReadonlyArray<{
+  readonly key: WorkStudioTab;
+  readonly label: string;
+  readonly icon: typeof Layers;
+}> = [
+  { key: 'chapters', label: '章节', icon: Layers },
+  { key: 'info', label: '资料与标签', icon: FileText },
+  { key: 'classification', label: '读者分类', icon: Vote },
+  { key: 'analytics', label: '阅读数据', icon: ChartColumn },
+];
+
+const buildTabNavigationSearch = (nextTab: WorkStudioTab): WorkStudioSearch =>
+  WorkStudioSearchSchema.parse({ tab: nextTab });
+
+export interface WorkStudioPageViewProps {
+  readonly rawWorkId: string;
+  readonly search: WorkStudioSearch;
+  readonly onSearchChange: (nextSearch: WorkStudioSearch) => void;
+  readonly onDeleted: () => void;
+}
+
+interface WorkStudioContentProps {
+  readonly workId: number;
+  readonly search: WorkStudioSearch;
+  readonly onSearchChange: (nextSearch: WorkStudioSearch) => void;
+  readonly onDeleted: () => void;
+}
+
+const WorkStudioContent = ({
+  workId,
+  search,
+  onSearchChange,
+  onDeleted,
+}: WorkStudioContentProps) => {
+  const { openUploadForWork } = useWorkUploadEntry();
+  const [publishPulseKey, setPublishPulseKey] = useState(0);
+  const [isTogglingStatus, setIsTogglingStatus] = useState(false);
+
+  const workQuery = useQuery(
+    orpc.admin.works.get.queryOptions({
+      input: { params: { id: workId } },
+    }),
+  );
+
+  if (workQuery.isPending) {
+    return (
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+        <Skeleton className="h-6 w-32 rounded-md" />
+        <Skeleton className="h-36 w-full rounded-2xl" />
+        <Skeleton className="h-80 w-full rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (workQuery.isError) {
+    const isNotFound = extractOrpcErrorCode(workQuery.error) === NOT_FOUND_CODE;
+    return (
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+        <Card className="border border-border/80 bg-surface">
+          {isNotFound ? (
+            <EmptyState
+              action={
+                <Link
+                  className={buttonVariants({ size: 'sm', variant: 'secondary' })}
+                  search={DEFAULT_WORKS_SEARCH}
+                  to="/works"
+                >
+                  返回书库
+                </Link>
+              }
+              description="该作品可能已被删除或不存在。"
+              title="未找到该作品"
+            />
+          ) : (
+            <ErrorState error={workQuery.error} onRetry={() => void workQuery.refetch()} />
+          )}
+        </Card>
+      </div>
+    );
+  }
+
+  const work = workQuery.data;
+
+  const handleToggleStatus = async (): Promise<void> => {
+    if (isTogglingStatus) {
+      return;
+    }
+    const result = await toggleWorkPublishStatus(work, setIsTogglingStatus);
+    if (result.outcome === 'updated' && result.nextStatus === PublishStatus.Published) {
+      setPublishPulseKey((count) => count + 1);
+    }
+  };
+
+  const handleRequestUpload = (): void => {
+    openUploadForWork(work);
+  };
+
+  const getTabBadge = (tabKey: WorkStudioTab): number | null => {
+    if (tabKey === 'chapters') {
+      return work.totalChapterCount;
+    }
+    if (tabKey === 'classification' && work.classificationCount > 0) {
+      return work.classificationCount;
+    }
+    return null;
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+      <WorkStudioHeader
+        isTogglingStatus={isTogglingStatus}
+        publishPulseKey={publishPulseKey}
+        work={work}
+        onRequestUpload={handleRequestUpload}
+        onToggleStatus={() => void handleToggleStatus()}
+      />
+
+      <Card className="overflow-visible border border-border/80 bg-surface">
+        <LayoutGroup id="work-studio-tabs">
+          <div
+            aria-label="单作工作区标签"
+            className="flex gap-1 overflow-x-auto border-b border-separator px-4 sm:px-5"
+            role="tablist"
+          >
+            {STUDIO_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = search.tab === tab.key;
+              const badge = getTabBadge(tab.key);
+              return (
+                <button
+                  key={tab.key}
+                  aria-selected={active}
+                  className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-t-lg px-3.5 py-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none focus-visible:ring-inset ${
+                    active ? 'text-accent' : 'text-muted hover:text-foreground'
+                  }`}
+                  role="tab"
+                  type="button"
+                  onClick={() => {
+                    if (tab.key !== search.tab) {
+                      onSearchChange(buildTabNavigationSearch(tab.key));
+                    }
+                  }}
+                >
+                  <Icon aria-hidden="true" className="size-[15px]" strokeWidth={1.75} />
+                  <span>{tab.label}</span>
+                  {badge !== null ? (
+                    <span className="rounded-full bg-surface-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted tabular-nums">
+                      {badge}
+                    </span>
+                  ) : null}
+                  {active ? (
+                    <MotionIndicator
+                      className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-accent"
+                      layoutId="work-studio-tab-indicator"
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
+
+        <div className="p-4 sm:p-5">
+          {search.tab === 'chapters' ? (
+            <WorkChaptersTabPlaceholder
+              search={search}
+              work={work}
+              onRequestUpload={handleRequestUpload}
+              onSearchChange={onSearchChange}
+            />
+          ) : null}
+
+          {search.tab === 'info' ? (
+            <WorkInfoTab
+              work={work}
+              onDeleted={onDeleted}
+              onNavigateChapters={() => onSearchChange(DEFAULT_WORK_STUDIO_SEARCH)}
+            />
+          ) : null}
+
+          {search.tab === 'classification' ? <WorkClassificationTab workId={work.id} /> : null}
+
+          {search.tab === 'analytics' ? (
+            <WorkAnalyticsTabPlaceholder
+              search={search}
+              work={work}
+              onSearchChange={onSearchChange}
+            />
+          ) : null}
+        </div>
+      </Card>
+    </div>
+  );
+};
+
+export const WorkStudioPageView = ({
+  rawWorkId,
+  search,
+  onSearchChange,
+  onDeleted,
+}: WorkStudioPageViewProps) => {
+  const parsedWorkIdResult = PositiveIntIdParamSchema.safeParse(rawWorkId);
+  if (!parsedWorkIdResult.success) {
+    return (
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+        <Card className="border border-border/80 bg-surface">
+          <EmptyState
+            action={
+              <Link
+                className={buttonVariants({ size: 'sm', variant: 'secondary' })}
+                search={DEFAULT_WORKS_SEARCH}
+                to="/works"
+              >
+                返回书库
+              </Link>
+            }
+            description="请检查链接中的作品编号是否为有效正整数。"
+            title="作品编号无效"
+          />
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <WorkStudioContent
+      search={search}
+      workId={parsedWorkIdResult.data}
+      onDeleted={onDeleted}
+      onSearchChange={onSearchChange}
+    />
+  );
+};
+
+export const WorkStudioPage = () => {
+  const { workId } = useParams({ from: '/_authenticated/works/$workId' });
+  const search = useSearch({ from: '/_authenticated/works/$workId' });
+  const navigate = useNavigate({ from: '/works/$workId' });
+
+  return (
+    <WorkStudioPageView
+      rawWorkId={workId}
+      search={search}
+      onDeleted={() =>
+        void navigate({
+          to: '/works',
+          search: DEFAULT_WORKS_SEARCH,
+          replace: true,
+        })
+      }
+      onSearchChange={(nextSearch) => {
+        void navigate({ search: nextSearch });
+      }}
+    />
+  );
+};
