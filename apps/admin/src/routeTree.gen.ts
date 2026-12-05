@@ -10,7 +10,6 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
-import { Route as DevPlaygroundRouteImport } from './routes/dev-playground'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAdminsRouteImport } from './routes/_authenticated/admins'
@@ -22,11 +21,6 @@ import { Route as AuthenticatedWorksNewRouteImport } from './routes/_authenticat
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DevPlaygroundRoute = DevPlaygroundRouteImport.update({
-  id: '/dev-playground',
-  path: '/dev-playground',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -73,7 +67,6 @@ const AuthenticatedWorksNewRoute = AuthenticatedWorksNewRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
-  '/dev-playground': typeof DevPlaygroundRoute
   '/login': typeof LoginRoute
   '/admins': typeof AuthenticatedAdminsRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
@@ -83,7 +76,6 @@ export interface FileRoutesByFullPath {
   '/works/': typeof AuthenticatedWorksIndexRoute
 }
 export interface FileRoutesByTo {
-  '/dev-playground': typeof DevPlaygroundRoute
   '/login': typeof LoginRoute
   '/admins': typeof AuthenticatedAdminsRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
@@ -96,7 +88,6 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteWithChildren
-  '/dev-playground': typeof DevPlaygroundRoute
   '/login': typeof LoginRoute
   '/_authenticated/admins': typeof AuthenticatedAdminsRoute
   '/_authenticated/feedback': typeof AuthenticatedFeedbackRoute
@@ -110,7 +101,6 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/dev-playground'
     | '/login'
     | '/admins'
     | '/feedback'
@@ -120,7 +110,6 @@ export interface FileRouteTypes {
     | '/works/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/dev-playground'
     | '/login'
     | '/admins'
     | '/feedback'
@@ -132,7 +121,6 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_authenticated'
-    | '/dev-playground'
     | '/login'
     | '/_authenticated/admins'
     | '/_authenticated/feedback'
@@ -145,7 +133,6 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
-  DevPlaygroundRoute: typeof DevPlaygroundRoute
   LoginRoute: typeof LoginRoute
 }
 
@@ -156,13 +143,6 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/dev-playground': {
-      id: '/dev-playground'
-      path: '/dev-playground'
-      fullPath: '/dev-playground'
-      preLoaderRoute: typeof DevPlaygroundRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -250,7 +230,6 @@ const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
-  DevPlaygroundRoute: DevPlaygroundRoute,
   LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport

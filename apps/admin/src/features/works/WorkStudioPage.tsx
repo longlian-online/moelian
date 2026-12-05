@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
+import { WorkAnalyticsTab } from '@/features/analytics/WorkAnalyticsTab';
 import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
 import { extractOrpcErrorCode, orpc } from '@/lib/orpc';
 import { PositiveIntIdParamSchema, PublishStatus } from '@moelian/contracts/common';
@@ -21,7 +22,6 @@ import {
   WorkStudioSearchSchema,
 } from './work-search-params';
 import type { WorkStudioSearch, WorkStudioTab } from './work-search-params';
-import { WorkAnalyticsTabPlaceholder } from './WorkAnalyticsTabPlaceholder';
 import { WorkClassificationTab } from './WorkClassificationTab';
 import { WorkInfoTab } from './WorkInfoTab';
 import { WorkStudioHeader } from './WorkStudioHeader';
@@ -214,10 +214,11 @@ const WorkStudioContent = ({
           {search.tab === 'classification' ? <WorkClassificationTab workId={work.id} /> : null}
 
           {search.tab === 'analytics' ? (
-            <WorkAnalyticsTabPlaceholder
+            <WorkAnalyticsTab
+              contentType={work.contentType}
               search={search}
-              work={work}
-              onSearchChange={onSearchChange}
+              workId={work.id}
+              onSearchChange={(patch) => onSearchChange({ ...search, ...patch })}
             />
           ) : null}
         </div>

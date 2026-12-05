@@ -1,4 +1,5 @@
 export const MOTION_SIZE_DURATION_MS = 260;
+export const MOTION_CHART_DURATION_MS = 320;
 
 export const MOTION_EASE = {
   out: [0.23, 1, 0.32, 1] as const,

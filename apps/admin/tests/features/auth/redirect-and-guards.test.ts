@@ -122,9 +122,9 @@ describe('route beforeLoad guards', () => {
   it('/login 在 authenticated 态直接重定向至安全目标页', async () => {
     useAuthStore.getState().setSession('active-token', MOCK_ADMIN);
 
-    const router = await loadRouteAt(`/login?redirect=${encodeURIComponent('/dev-playground')}`);
+    const router = await loadRouteAt(`/login?redirect=${encodeURIComponent('/tags')}`);
 
-    expect(router.state.location.pathname).toBe('/dev-playground');
+    expect(router.state.location.pathname).toBe('/tags');
     expect(executeRefresh).not.toHaveBeenCalled();
   });
 

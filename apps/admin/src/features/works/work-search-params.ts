@@ -1,10 +1,7 @@
 import { z } from 'zod';
 
-import {
-  AdminChapterListQuerySchema,
-  AdminWorkListQuerySchema,
-  AnalyticsChapterSortKeySchema,
-} from '@moelian/contracts/admin';
+import { WorkAnalyticsSearchFields } from '@/features/analytics/date-range';
+import { AdminChapterListQuerySchema, AdminWorkListQuerySchema } from '@moelian/contracts/admin';
 import type { AdminWorkListQuery } from '@moelian/contracts/admin';
 import {
   AdminWorkSortKey,
@@ -15,7 +12,6 @@ import {
   QueryBooleanSchema,
   QueryPositiveIntArraySchema,
   SerialStatusSchema,
-  SiteDateSchema,
   SortOrder,
   SortOrderSchema,
 } from '@moelian/contracts/common';
@@ -157,20 +153,13 @@ export const countActiveWorkFilters = (search: WorksListSearch): number => {
 export const WorkStudioTabSchema = z.enum(['chapters', 'info', 'classification', 'analytics']);
 export type WorkStudioTab = z.infer<typeof WorkStudioTabSchema>;
 
-const WorkAnalyticsPresetSchema = z.enum(['7d', '30d', 'custom']);
-
 const createWorkStudioSearchSchema = () =>
   z.object({
     tab: WorkStudioTabSchema.catch('chapters'),
     q: createOptionalQueryTextSchema(AdminChapterListQuerySchema.shape.q),
     status: PublishStatusSchema.optional().catch(undefined),
     order: SortOrderSchema.optional().catch(undefined),
-    preset: WorkAnalyticsPresetSchema.optional().catch(undefined),
-    start: SiteDateSchema.optional().catch(undefined),
-    end: SiteDateSchema.optional().catch(undefined),
-    analyticsSort: AnalyticsChapterSortKeySchema.optional().catch(undefined),
-    analyticsOrder: SortOrderSchema.optional().catch(undefined),
-    analyticsPage: PositiveIntIdParamSchema.optional().catch(undefined),
+    ...WorkAnalyticsSearchFields,
   });
 
 export const WorkStudioSearchSchema = createWorkStudioSearchSchema();

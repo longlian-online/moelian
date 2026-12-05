@@ -77,6 +77,7 @@ const renderStudioWithRouter = (
 beforeEach(() => {
   queryClient.clear();
   useConfirmStore.getState().reset();
+  vi.stubGlobal('ResizeObserver', undefined);
 });
 
 afterEach(async () => {
@@ -127,6 +128,28 @@ describe('WorkStudioPageView', () => {
         if (url.includes('/admin/tags/all')) {
           return jsonResponse(SAMPLE_WORK_TAGS);
         }
+        if (url.includes('/admin/analytics/works/28/chapters')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url.includes('/admin/analytics/works/28')) {
+          return jsonResponse({
+            work: {
+              id: 28,
+              title: '工作室测试作品',
+              contentType: 'Manga',
+              lengthType: 'Long',
+              detailViews: 320,
+              chapterViews: 1_280,
+              completions: 960,
+              attempts: 1_200,
+              completedAttempts: 960,
+              completionRate: 0.8,
+              shareClicks: 42,
+              quoteClicks: 0,
+            },
+            trend: [],
+          });
+        }
         if (url.includes('/admin/works/28/chapters')) {
           return jsonResponse({ items: [], total: 0 });
         }
@@ -158,6 +181,7 @@ describe('WorkStudioPageView', () => {
     );
 
     await user.click(screen.getByRole('tab', { name: ANALYTICS_TAB_RE }));
-    await screen.findByText('单作阅读数据面板即将就绪');
+    await screen.findByText('分章阅读明细');
+    expect(screen.getByText('1,280')).toBeTruthy();
   });
 });

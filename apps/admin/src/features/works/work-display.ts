@@ -6,9 +6,13 @@ import {
   AdminWorkSortKey,
   AdminWorkSortKeySchema,
   ContentType,
+  ContentTypeSchema,
   LengthType,
+  LengthTypeSchema,
   PublishStatus,
+  PublishStatusSchema,
   SerialStatus,
+  SerialStatusSchema,
 } from '@moelian/contracts/common';
 
 export const WorkLibrarySortKeySchema = AdminWorkSortKeySchema.exclude([AdminWorkSortKey.bound]);
@@ -19,10 +23,12 @@ export interface PublishStatusMeta {
   readonly tone: StatusBadgeTone;
 }
 
-export interface WorkSortOption {
-  readonly value: WorkLibrarySortKey;
+export interface EnumOption<TValue extends string> {
+  readonly value: TValue;
   readonly label: string;
 }
+
+export type WorkSortOption = EnumOption<WorkLibrarySortKey>;
 
 export const CONTENT_TYPE_LABELS: Readonly<Record<ContentType, string>> = {
   [ContentType.Manga]: '漫画',
@@ -58,6 +64,30 @@ const WORK_SORT_LABELS: Readonly<Record<WorkLibrarySortKey, string>> = {
   [AdminWorkSortKey.viewCount]: '详情阅读',
   [AdminWorkSortKey.chapterViewCount]: '章节阅读',
 };
+
+export const CONTENT_TYPE_OPTIONS: ReadonlyArray<EnumOption<ContentType>> =
+  ContentTypeSchema.options.map((value) => ({
+    value,
+    label: CONTENT_TYPE_LABELS[value],
+  }));
+
+export const LENGTH_TYPE_OPTIONS: ReadonlyArray<EnumOption<LengthType>> =
+  LengthTypeSchema.options.map((value) => ({
+    value,
+    label: LENGTH_TYPE_LABELS[value],
+  }));
+
+export const PUBLISH_STATUS_OPTIONS: ReadonlyArray<EnumOption<PublishStatus>> =
+  PublishStatusSchema.options.map((value) => ({
+    value,
+    label: PUBLISH_STATUS_META[value].label,
+  }));
+
+export const SERIAL_STATUS_OPTIONS: ReadonlyArray<EnumOption<SerialStatus>> =
+  SerialStatusSchema.options.map((value) => ({
+    value,
+    label: SERIAL_STATUS_LABELS[value],
+  }));
 
 export const WORK_SORT_OPTIONS: ReadonlyArray<WorkSortOption> =
   WorkLibrarySortKeySchema.options.map((value) => ({

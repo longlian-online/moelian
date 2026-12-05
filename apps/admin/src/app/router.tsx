@@ -13,6 +13,7 @@ import {
 import { useUploadCenterStore } from '@/features/upload/upload-center.store';
 import { orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
+import { RootNotFound } from '@/routes/__root';
 import { routeTree } from '@/routeTree.gen';
 
 const AUTH_LOGOUT_NOTICES: Readonly<
@@ -31,6 +32,7 @@ const notifyLogoutReason = (reason: AuthLogoutReason): void => {
 export const router = createRouter({
   routeTree,
   context: { queryClient },
+  defaultNotFoundComponent: RootNotFound,
   defaultPreload: 'intent',
 });
 

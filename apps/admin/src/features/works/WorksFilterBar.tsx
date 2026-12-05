@@ -37,21 +37,16 @@ import {
   SortOrder,
   splitClassificationTags,
 } from '@moelian/contracts/common';
-import type {
-  ContentType,
-  LengthType,
-  PublishStatus,
-  SerialStatus,
-} from '@moelian/contracts/common';
 
 import {
-  CONTENT_TYPE_LABELS,
+  CONTENT_TYPE_OPTIONS,
   isWorkLibrarySortKey,
-  LENGTH_TYPE_LABELS,
-  PUBLISH_STATUS_META,
-  SERIAL_STATUS_LABELS,
+  LENGTH_TYPE_OPTIONS,
+  PUBLISH_STATUS_OPTIONS,
+  SERIAL_STATUS_OPTIONS,
   WORK_SORT_OPTIONS,
 } from './work-display';
+import type { EnumOption } from './work-display';
 import {
   countActiveWorkFilters,
   DEFAULT_WORKS_ORDER,
@@ -75,17 +70,12 @@ export interface WorksFilterBarProps {
   readonly onClearFilters: () => void;
 }
 
-interface FilterOption<TValue extends string> {
-  readonly value: TValue;
-  readonly label: string;
-}
-
 interface EnumFilterSelectProps<TValue extends string> {
   readonly ariaLabel: string;
   readonly className: string;
   readonly placeholder: string;
   readonly value: TValue | undefined;
-  readonly options: ReadonlyArray<FilterOption<TValue>>;
+  readonly options: ReadonlyArray<EnumOption<TValue>>;
   readonly parseKey: (key: Key | null) => TValue | undefined;
   readonly onSelect: (nextValue: TValue | undefined) => void;
 }
@@ -134,32 +124,6 @@ const VIEW_MODE_TABS: ReadonlyArray<{
   { value: 'gallery', label: '封面画廊', icon: LayoutGrid },
   { value: 'table', label: '紧凑表', icon: List },
 ];
-
-const PUBLISH_STATUS_ITEMS: ReadonlyArray<FilterOption<PublishStatus>> =
-  PublishStatusSchema.options.map((value) => ({
-    value,
-    label: PUBLISH_STATUS_META[value].label,
-  }));
-
-const CONTENT_TYPE_ITEMS: ReadonlyArray<FilterOption<ContentType>> = ContentTypeSchema.options.map(
-  (value) => ({
-    value,
-    label: CONTENT_TYPE_LABELS[value],
-  }),
-);
-
-const LENGTH_TYPE_ITEMS: ReadonlyArray<FilterOption<LengthType>> = LengthTypeSchema.options.map(
-  (value) => ({
-    value,
-    label: LENGTH_TYPE_LABELS[value],
-  }),
-);
-
-const SERIAL_STATUS_ITEMS: ReadonlyArray<FilterOption<SerialStatus>> =
-  SerialStatusSchema.options.map((value) => ({
-    value,
-    label: SERIAL_STATUS_LABELS[value],
-  }));
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -304,7 +268,7 @@ export const WorksFilterBar = ({
             <EnumFilterSelect
               ariaLabel="按发布状态筛选"
               className="w-full sm:w-24"
-              options={PUBLISH_STATUS_ITEMS}
+              options={PUBLISH_STATUS_OPTIONS}
               parseKey={(key) => {
                 const parsed = PublishStatusSchema.safeParse(key);
                 return parsed.success ? parsed.data : undefined;
@@ -317,7 +281,7 @@ export const WorksFilterBar = ({
             <EnumFilterSelect
               ariaLabel="按作品类型筛选"
               className="w-full sm:w-24"
-              options={CONTENT_TYPE_ITEMS}
+              options={CONTENT_TYPE_OPTIONS}
               parseKey={(key) => {
                 const parsed = ContentTypeSchema.safeParse(key);
                 return parsed.success ? parsed.data : undefined;
@@ -330,7 +294,7 @@ export const WorksFilterBar = ({
             <EnumFilterSelect
               ariaLabel="按篇幅筛选"
               className="w-full sm:w-24"
-              options={LENGTH_TYPE_ITEMS}
+              options={LENGTH_TYPE_OPTIONS}
               parseKey={(key) => {
                 const parsed = LengthTypeSchema.safeParse(key);
                 return parsed.success ? parsed.data : undefined;
@@ -343,7 +307,7 @@ export const WorksFilterBar = ({
             <EnumFilterSelect
               ariaLabel="按连载态筛选"
               className="w-full sm:w-26"
-              options={SERIAL_STATUS_ITEMS}
+              options={SERIAL_STATUS_OPTIONS}
               parseKey={(key) => {
                 const parsed = SerialStatusSchema.safeParse(key);
                 return parsed.success ? parsed.data : undefined;
