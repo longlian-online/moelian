@@ -39,7 +39,15 @@ interface AppNavRenderContext {
   readonly item: AppNavItem;
   readonly active: boolean;
   readonly collapsed: boolean;
+  readonly className: string;
+  readonly content: ReactNode;
   readonly onSelect: () => void;
+}
+
+interface AppMemberRenderContext {
+  readonly collapsed: boolean;
+  readonly isMobileDrawer: boolean;
+  readonly closeMobileDrawer: () => void;
 }
 
 export interface AppShellProps {
@@ -50,6 +58,7 @@ export interface AppShellProps {
   readonly renderNavItem?: (context: AppNavRenderContext) => ReactNode;
   readonly uploadCapsuleSlot?: ReactNode;
   readonly memberSlot?: ReactNode;
+  readonly renderMemberSlot?: (context: AppMemberRenderContext) => ReactNode;
   readonly overlaySlot?: ReactNode;
   readonly mainSiteUrl?: string;
   readonly children: ReactNode;
@@ -76,25 +85,16 @@ const NavList = ({
       const Icon = item.icon;
       const onSelect = () => onSelectPath(item.path);
 
-      if (renderNavItem !== undefined) {
-        return <div key={item.path}>{renderNavItem({ item, active, collapsed, onSelect })}</div>;
-      }
+      const className = `studio-press relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
+        collapsed ? 'justify-center px-0' : ''
+      } ${
+        active
+          ? 'font-medium text-accent-soft-foreground'
+          : 'text-muted hover:bg-surface-secondary hover:text-foreground'
+      }`;
 
-      return (
-        <button
-          key={item.path}
-          aria-current={active ? 'page' : undefined}
-          className={`studio-press relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
-            collapsed ? 'justify-center px-0' : ''
-          } ${
-            active
-              ? 'font-medium text-accent-soft-foreground'
-              : 'text-muted hover:bg-surface-secondary hover:text-foreground'
-          }`}
-          title={collapsed ? item.label : undefined}
-          type="button"
-          onClick={onSelect}
-        >
+      const content = (
+        <>
           {active && indicatorId !== undefined ? (
             <MotionIndicator
               className="absolute inset-0 rounded-xl bg-accent-soft"
@@ -107,6 +107,27 @@ const NavList = ({
             <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
             {collapsed ? null : <span className="truncate">{item.label}</span>}
           </span>
+        </>
+      );
+
+      if (renderNavItem !== undefined) {
+        return (
+          <div key={item.path}>
+            {renderNavItem({ item, active, collapsed, className, content, onSelect })}
+          </div>
+        );
+      }
+
+      return (
+        <button
+          key={item.path}
+          aria-current={active ? 'page' : undefined}
+          className={className}
+          title={collapsed ? item.label : undefined}
+          type="button"
+          onClick={onSelect}
+        >
+          {content}
         </button>
       );
     })}
@@ -121,6 +142,7 @@ export const AppShell = ({
   renderNavItem,
   uploadCapsuleSlot,
   memberSlot,
+  renderMemberSlot,
   overlaySlot,
   mainSiteUrl = '/',
   children,
@@ -128,6 +150,24 @@ export const AppShell = ({
   const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
   const toggleSidebar = useUiStore((state) => state.toggleSidebar);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const hasMemberSlot = renderMemberSlot !== undefined || memberSlot !== undefined;
+  const desktopMemberContent =
+    renderMemberSlot !== undefined
+      ? renderMemberSlot({
+          collapsed: sidebarCollapsed,
+          isMobileDrawer: false,
+          closeMobileDrawer: () => undefined,
+        })
+      : memberSlot;
+  const mobileMemberContent =
+    renderMemberSlot !== undefined
+      ? renderMemberSlot({
+          collapsed: false,
+          isMobileDrawer: true,
+          closeMobileDrawer: () => setMobileNavOpen(false),
+        })
+      : memberSlot;
 
   const handleDesktopSelect = (path: AppNavPath) => {
     onNavigate?.(path);
@@ -201,10 +241,10 @@ export const AppShell = ({
           </div>
         ) : null}
 
-        {memberSlot ? (
+        {hasMemberSlot ? (
           <div className="shrink-0">
             <Separator />
-            <div className={sidebarCollapsed ? 'p-2' : 'p-3'}>{memberSlot}</div>
+            <div className={sidebarCollapsed ? 'p-2' : 'p-3'}>{desktopMemberContent}</div>
           </div>
         ) : null}
       </aside>
@@ -229,9 +269,9 @@ export const AppShell = ({
                 onSelectPath={handleMobileSelect}
               />
             </Drawer.Body>
-            {memberSlot ? (
+            {hasMemberSlot ? (
               <Drawer.Footer className="block border-t border-separator p-3">
-                {memberSlot}
+                {mobileMemberContent}
               </Drawer.Footer>
             ) : null}
           </Drawer.Dialog>

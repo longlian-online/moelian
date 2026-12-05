@@ -1,0 +1,467 @@
+import { Button, toast } from '@heroui/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { domLayout, LazyMotion } from 'motion/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AppShell } from '@/app/AppShell';
+import * as authRefresh from '@/features/auth/auth-refresh';
+import { useAuthStore } from '@/features/auth/auth.store';
+import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
+import { LoginPage } from '@/features/auth/LoginPage';
+import { MemberMenu } from '@/features/auth/MemberMenu';
+import { ProfileDialog } from '@/features/auth/ProfileDialog';
+import type { ProfileAvatarSlotContext } from '@/features/auth/ProfileDialog';
+import { useUiStore } from '@/stores/ui.store';
+import type { AuthAdmin, AuthTokenResponse } from '@moelian/contracts/auth';
+import { APP_ERRORS } from '@moelian/contracts/errors';
+
+import {
+  jsonResponse,
+  MOCK_ADMIN,
+  orpcErrorResponse,
+  setupTestAuthRuntime,
+} from './auth-test-helpers';
+
+const renderUploadSlot = (ctx: ProfileAvatarSlotContext) => (
+  <Button
+    size="sm"
+    type="button"
+    variant="secondary"
+    onPress={() =>
+      ctx.setPendingAvatar({
+        id: 88,
+        previewUrl: 'https://cdn.moelian.test/new-avatar.webp',
+      })
+    }
+  >
+    更换头像
+  </Button>
+);
+
+const renderInvalidUploadSlot = (ctx: ProfileAvatarSlotContext) => (
+  <Button
+    size="sm"
+    type="button"
+    variant="secondary"
+    onPress={() =>
+      ctx.setPendingAvatar({
+        id: -1,
+        previewUrl: 'https://cdn.moelian.test/invalid.webp',
+      })
+    }
+  >
+    注入非法头像ID
+  </Button>
+);
+
+const parseJsonBody = (init?: RequestInit): unknown =>
+  typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+
+describe('LoginPage', () => {
+  beforeEach(() => {
+    authRefresh.resetAuthRefreshRuntimeForTests();
+    useAuthStore.getState().reset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    authRefresh.resetAuthRefreshRuntimeForTests();
+    useAuthStore.getState().reset();
+  });
+
+  it('空表单提交展示字段级校验错误且不调用接口', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    const onLoginSuccess = vi.fn<(response: AuthTokenResponse) => void>();
+
+    render(<LoginPage onLoginSuccess={onLoginSuccess} />);
+
+    await user.click(screen.getByRole('button', { name: '登录' }));
+
+    expect(screen.getByText('用户名不能为空')).toBeTruthy();
+    expect(screen.getByText('密码不能为空')).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(onLoginSuccess).not.toHaveBeenCalled();
+  });
+
+  it('401 INVALID_CREDENTIALS 在表单内提示且零续期调用，支持密码显隐切换', async () => {
+    const user = userEvent.setup();
+    const refreshSpy = vi.spyOn(authRefresh, 'refreshSession');
+    const fetchMock = vi.fn<typeof fetch>(async () => orpcErrorResponse('INVALID_CREDENTIALS'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<LoginPage onLoginSuccess={vi.fn<(response: AuthTokenResponse) => void>()} />);
+
+    const passwordInput = screen.getByLabelText('密码');
+    expect(passwordInput.getAttribute('type')).toBe('password');
+
+    await user.click(screen.getByRole('button', { name: '显示密码' }));
+    expect(passwordInput.getAttribute('type')).toBe('text');
+
+    await user.type(screen.getByLabelText('用户名'), 'studio_admin');
+    await user.type(passwordInput, 'WrongPass1');
+    await user.click(screen.getByRole('button', { name: '登录' }));
+
+    expect(await screen.findByText(APP_ERRORS.INVALID_CREDENTIALS.message)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refreshSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['defined: true', true],
+    ['defined: false', false],
+  ] as const)('429 TOO_MANY_REQUESTS（%s）展示真源限流文案', async (_label, defined) => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () => orpcErrorResponse('TOO_MANY_REQUESTS', { defined })),
+    );
+
+    render(<LoginPage onLoginSuccess={vi.fn<(response: AuthTokenResponse) => void>()} />);
+
+    await user.type(screen.getByLabelText('用户名'), 'studio_admin');
+    await user.type(screen.getByLabelText('密码'), 'Password1');
+    await user.click(screen.getByRole('button', { name: '登录' }));
+
+    expect(await screen.findByText(APP_ERRORS.TOO_MANY_REQUESTS.message)).toBeTruthy();
+  });
+
+  it('403 ADMIN_DISABLED 在表单内提示停用文案', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () => orpcErrorResponse('ADMIN_DISABLED')),
+    );
+
+    render(<LoginPage onLoginSuccess={vi.fn<(response: AuthTokenResponse) => void>()} />);
+
+    await user.type(screen.getByLabelText('用户名'), 'disabled_admin');
+    await user.type(screen.getByLabelText('密码'), 'Password1');
+    await user.click(screen.getByRole('button', { name: '登录' }));
+
+    expect(await screen.findByText(APP_ERRORS.ADMIN_DISABLED.message)).toBeTruthy();
+  });
+
+  it('登录成功经会话协调器写入内存 Store、广播跨 Tab 会话、提示欢迎并执行回跳回调', async () => {
+    const user = userEvent.setup();
+    const runtime = setupTestAuthRuntime();
+    const response: AuthTokenResponse = {
+      accessToken: 'fresh-access-token',
+      admin: MOCK_ADMIN,
+    };
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(response));
+    vi.stubGlobal('fetch', fetchMock);
+    const toastSuccessSpy = vi.spyOn(toast, 'success');
+    const onLoginSuccess = vi.fn<(res: AuthTokenResponse) => void>();
+
+    render(<LoginPage onLoginSuccess={onLoginSuccess} />);
+
+    await user.type(screen.getByLabelText('用户名'), '  studio_admin  ');
+    await user.type(screen.getByLabelText('密码'), 'Password1');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => {
+      expect(onLoginSuccess).toHaveBeenCalledWith(response);
+    });
+    expect(parseJsonBody(fetchMock.mock.calls[0]?.[1])).toEqual({
+      username: 'studio_admin',
+      password: 'Password1',
+    });
+    expect(useAuthStore.getState().authStatus).toBe('authenticated');
+    expect(useAuthStore.getState().accessToken).toBe('fresh-access-token');
+    expect(runtime.noopChannel.postSession).toHaveBeenCalledWith('fresh-access-token', MOCK_ADMIN);
+    expect(toastSuccessSpy).toHaveBeenCalledWith('欢迎回来，编辑小莲');
+  });
+});
+
+describe('ProfileDialog', () => {
+  beforeEach(() => {
+    authRefresh.resetAuthRefreshRuntimeForTests();
+    useAuthStore.getState().setSession('active-token', MOCK_ADMIN);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    authRefresh.resetAuthRefreshRuntimeForTests();
+    useAuthStore.getState().reset();
+  });
+
+  it('修改昵称调用 PATCH /auth/me（不传 avatarId）、更新 Store 并经协调器广播给兄弟 Tab', async () => {
+    const user = userEvent.setup();
+    const runtime = setupTestAuthRuntime();
+    const updatedAdmin: AuthAdmin = { ...MOCK_ADMIN, nickname: '主笔小莲' };
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(updatedAdmin));
+    vi.stubGlobal('fetch', fetchMock);
+    const toastSuccessSpy = vi.spyOn(toast, 'success');
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+
+    render(<ProfileDialog isOpen onOpenChange={onOpenChange} />);
+
+    const nicknameInput = screen.getByLabelText('显示昵称');
+    await user.clear(nicknameInput);
+    await user.type(nicknameInput, '主笔小莲');
+    await user.click(screen.getByRole('button', { name: '保存资料' }));
+
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+    expect(parseJsonBody(fetchMock.mock.calls[0]?.[1])).toEqual({ nickname: '主笔小莲' });
+    expect(useAuthStore.getState().admin).toEqual(updatedAdmin);
+    expect(runtime.noopChannel.postProfile).toHaveBeenCalledWith(updatedAdmin);
+    expect(toastSuccessSpy).toHaveBeenCalledWith('个人资料已更新');
+  });
+
+  it('点击清除头像提交 avatarId: null，并支持撤销清除与 Slice 5 上传接缝', async () => {
+    const user = userEvent.setup();
+    const clearedAdmin: AuthAdmin = { ...MOCK_ADMIN, avatarUrl: null };
+    const swappedAdmin: AuthAdmin = {
+      ...MOCK_ADMIN,
+      avatarUrl: 'https://cdn.moelian.test/new-avatar.webp',
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse(clearedAdmin))
+      .mockResolvedValueOnce(jsonResponse(swappedAdmin));
+    vi.stubGlobal('fetch', fetchMock);
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+
+    const { rerender } = render(
+      <ProfileDialog isOpen renderAvatarUpload={renderUploadSlot} onOpenChange={onOpenChange} />,
+    );
+
+    await user.click(screen.getByRole('button', { name: '清除头像' }));
+    expect(screen.getByRole('button', { name: '撤销清除' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '撤销清除' }));
+    expect(screen.getByRole('button', { name: '清除头像' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: '清除头像' }));
+    await user.click(screen.getByRole('button', { name: '保存资料' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    expect(parseJsonBody(fetchMock.mock.calls[0]?.[1])).toEqual({
+      nickname: '编辑小莲',
+      avatarId: null,
+    });
+
+    rerender(<ProfileDialog isOpen={false} onOpenChange={onOpenChange} />);
+    rerender(
+      <ProfileDialog isOpen renderAvatarUpload={renderUploadSlot} onOpenChange={onOpenChange} />,
+    );
+
+    await user.click(screen.getByRole('button', { name: '更换头像' }));
+    await user.click(screen.getByRole('button', { name: '保存资料' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    expect(parseJsonBody(fetchMock.mock.calls[1]?.[1])).toEqual({
+      nickname: '编辑小莲',
+      avatarId: 88,
+    });
+  });
+
+  it('RESOURCE_INVALID 展示弹窗内联错误，非昵称字段校验失败不误挂到昵称字段', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () => orpcErrorResponse('RESOURCE_INVALID')),
+    );
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+
+    const { rerender } = render(
+      <ProfileDialog
+        isOpen
+        renderAvatarUpload={renderInvalidUploadSlot}
+        onOpenChange={onOpenChange}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: '注入非法头像ID' }));
+    await user.click(screen.getByRole('button', { name: '保存资料' }));
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryByText('昵称格式无效')).toBeNull();
+
+    rerender(<ProfileDialog isOpen={false} onOpenChange={onOpenChange} />);
+    rerender(
+      <ProfileDialog isOpen renderAvatarUpload={renderUploadSlot} onOpenChange={onOpenChange} />,
+    );
+
+    await user.click(screen.getByRole('button', { name: '更换头像' }));
+    await user.click(screen.getByRole('button', { name: '保存资料' }));
+    expect(await screen.findByText(APP_ERRORS.RESOURCE_INVALID.message)).toBeTruthy();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});
+
+describe('ChangePasswordDialog', () => {
+  beforeEach(() => {
+    useAuthStore.getState().setSession('keep-alive-token', MOCK_ADMIN);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    useAuthStore.getState().reset();
+  });
+
+  it('前端校验拦截弱密码、新旧密码相同与两次新密码不一致，不发送网络请求', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<ChangePasswordDialog isOpen onOpenChange={vi.fn<(open: boolean) => void>()} />);
+
+    await user.type(screen.getByLabelText('当前密码'), 'OldPass1');
+    await user.type(screen.getByLabelText('新密码'), 'weak');
+    await user.type(screen.getByLabelText('确认新密码'), 'Mismatch1');
+    await user.click(screen.getByRole('button', { name: '确认修改' }));
+
+    expect(screen.getByText('密码不能少于6个字符')).toBeTruthy();
+    expect(screen.getByText('两次输入的新密码不一致')).toBeTruthy();
+
+    await user.clear(screen.getByLabelText('新密码'));
+    await user.type(screen.getByLabelText('新密码'), 'OldPass1');
+    await user.clear(screen.getByLabelText('确认新密码'));
+    await user.type(screen.getByLabelText('确认新密码'), 'OldPass1');
+    await user.click(screen.getByRole('button', { name: '确认修改' }));
+
+    expect(screen.getByText('新密码不能与当前密码相同')).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('400 CURRENT_PASSWORD_INVALID 仅在弹窗内报错且完整保留当前登录态与令牌', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () => orpcErrorResponse('CURRENT_PASSWORD_INVALID')),
+    );
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+
+    render(<ChangePasswordDialog isOpen onOpenChange={onOpenChange} />);
+
+    await user.type(screen.getByLabelText('当前密码'), 'WrongOld1');
+    await user.type(screen.getByLabelText('新密码'), 'NewPass123');
+    await user.type(screen.getByLabelText('确认新密码'), 'NewPass123');
+    await user.click(screen.getByRole('button', { name: '确认修改' }));
+
+    expect(await screen.findByText(APP_ERRORS.CURRENT_PASSWORD_INVALID.message)).toBeTruthy();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(useAuthStore.getState().authStatus).toBe('authenticated');
+    expect(useAuthStore.getState().accessToken).toBe('keep-alive-token');
+  });
+
+  it('修改密码成功（204）关闭弹窗并提示其他设备已自动失效', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const toastSuccessSpy = vi.spyOn(toast, 'success');
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+
+    render(<ChangePasswordDialog isOpen onOpenChange={onOpenChange} />);
+
+    await user.type(screen.getByLabelText('当前密码'), 'OldPass1');
+    await user.type(screen.getByLabelText('新密码'), 'NewPass123');
+    await user.type(screen.getByLabelText('确认新密码'), 'NewPass123');
+    await user.click(screen.getByRole('button', { name: '确认修改' }));
+
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+    expect(parseJsonBody(fetchMock.mock.calls[0]?.[1])).toEqual({
+      currentPassword: 'OldPass1',
+      newPassword: 'NewPass123',
+    });
+    expect(toastSuccessSpy).toHaveBeenCalledWith('密码修改成功，其他设备登录已自动失效');
+    expect(useAuthStore.getState().authStatus).toBe('authenticated');
+  });
+});
+
+describe('MemberMenu', () => {
+  beforeEach(() => {
+    useUiStore.setState({ sidebarCollapsed: false });
+    useAuthStore.getState().setSession('active-token', MOCK_ADMIN);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useAuthStore.getState().reset();
+    useUiStore.setState({ sidebarCollapsed: false });
+  });
+
+  it('适配侧栏展开与折叠态，并可打开资料弹窗、改密弹窗及触发退出登录', async () => {
+    const user = userEvent.setup();
+    const logoutSpy = vi.spyOn(authRefresh, 'logoutSession').mockResolvedValue();
+
+    const { rerender } = render(<MemberMenu />);
+    expect(screen.getByText('编辑小莲')).toBeTruthy();
+    expect(screen.getByText('@studio_admin')).toBeTruthy();
+
+    useUiStore.setState({ sidebarCollapsed: true });
+    rerender(<MemberMenu />);
+    expect(screen.queryByText('@studio_admin')).toBeNull();
+
+    useUiStore.setState({ sidebarCollapsed: false });
+    rerender(<MemberMenu />);
+
+    await user.click(screen.getByRole('button', { name: '当前站务成员菜单' }));
+    await user.click(await screen.findByRole('menuitem', { name: '个人资料' }));
+    expect(await screen.findByRole('heading', { name: '个人资料' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '取消' }));
+
+    await user.click(screen.getByRole('button', { name: '当前站务成员菜单' }));
+    await user.click(await screen.findByRole('menuitem', { name: '修改密码' }));
+    expect(await screen.findByRole('heading', { name: '修改密码' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '取消' }));
+
+    await user.click(screen.getByRole('button', { name: '当前站务成员菜单' }));
+    await user.click(await screen.findByRole('menuitem', { name: '退出登录' }));
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('桌面端侧栏折叠时，AppShell 移动端抽屉内 MemberMenu 仍强制展开并先收起抽屉再打开顶层弹窗', async () => {
+    const user = userEvent.setup();
+    useUiStore.setState({ sidebarCollapsed: true });
+    const onOpenProfile = vi.fn<() => void>();
+
+    render(
+      <LazyMotion features={domLayout} strict>
+        <AppShell
+          activePath="/"
+          renderMemberSlot={({ collapsed, closeMobileDrawer }) => (
+            <MemberMenu
+              collapsed={collapsed}
+              onOpenPassword={vi.fn<() => void>()}
+              onOpenProfile={() => {
+                closeMobileDrawer();
+                onOpenProfile();
+              }}
+            />
+          )}
+          title="今日书房"
+        >
+          <div>内容</div>
+        </AppShell>
+      </LazyMotion>,
+    );
+
+    // 桌面侧栏折叠态不展示 @studio_admin；打开移动端抽屉后应始终以展开态渲染完整成员卡。
+    expect(screen.queryByText('@studio_admin')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '打开导航菜单' }));
+    expect(await screen.findByText('@studio_admin')).toBeTruthy();
+
+    const triggers = screen.getAllByRole('button', { name: '当前站务成员菜单' });
+    const mobileTrigger = triggers.at(-1);
+    expect(mobileTrigger).toBeDefined();
+    if (mobileTrigger !== undefined) {
+      await user.click(mobileTrigger);
+    }
+    await user.click(await screen.findByRole('menuitem', { name: '个人资料' }));
+    expect(onOpenProfile).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,56 +1,40 @@
-import { createORPCClient } from '@orpc/client';
+import { createORPCClient, isORPCErrorJson } from '@orpc/client';
 import type { ContractRouterClient } from '@orpc/contract';
 import { OpenAPILink } from '@orpc/openapi/fetch';
 import { createTanstackQueryUtils } from '@orpc/tanstack-query';
-import { z } from 'zod';
-import { create } from 'zustand';
 
+import {
+  clearLoginDisabledSession,
+  invalidateSession,
+  refreshSession,
+} from '@/features/auth/auth-refresh';
+import type { InvalidateSessionOptions, RefreshSessionOptions } from '@/features/auth/auth-refresh';
+import { useAuthStore } from '@/features/auth/auth.store';
 import { adminContract } from '@moelian/contracts/admin';
-import { AuthAdminSchema, authContract, AuthTokenResponseSchema } from '@moelian/contracts/auth';
-import type { AuthAdmin } from '@moelian/contracts/auth';
+import { authContract } from '@moelian/contracts/auth';
 import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
+import type { AppErrorCode } from '@moelian/contracts/errors';
 
 import { resolveApiEndpoint } from './env';
-import type { ApiEndpoint } from './env';
 
-interface PlaygroundAuthState {
-  readonly accessToken: string | null;
-  readonly admin: AuthAdmin | null;
-  readonly version: number;
-  readonly lastSyncSource: 'none' | 'local' | 'broadcast';
-}
+const AUTH_LOGIN_PROCEDURE = 'auth.login';
+const AUTH_REFRESH_PROCEDURE = 'auth.refresh';
+const AUTH_LOGOUT_PROCEDURE = 'auth.logout';
+const ADMIN_DISABLED_CODE: AppErrorCode = 'ADMIN_DISABLED';
+const BEARER_HEADER_RE = /^Bearer[ \t]+(\S+)$/i;
 
-export interface AuthAwareFetchOptions {
-  readonly endpoint: ApiEndpoint;
-  readonly baseFetch?: typeof fetch;
-  readonly getAuthState: () => {
-    readonly accessToken: string | null;
-    readonly version: number;
-  };
-  readonly onRefreshed: (accessToken: string, admin: AuthAdmin) => void;
-  readonly onRefreshFailed: () => void;
-  readonly lockName?: string;
-  readonly broadcastFlushMs?: number;
-  readonly hasBroadcastChannel?: () => boolean;
-}
-
-const AUTH_CHANNEL_NAME = 'moelian:auth';
-const AUTH_REFRESH_LOCK_NAME = 'moelian:auth:refresh';
-const BROADCAST_FLUSH_MS = 25;
-const AUTH_REFRESH_EXEMPT_ACTIONS = new Set(['login', 'refresh', 'logout']);
-
-const AuthChannelMessageSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('refreshed'),
-    accessToken: z.string().min(1),
-    admin: AuthAdminSchema,
-  }),
-  z.object({
-    type: z.literal('logged-out'),
-  }),
+export const AUTH_REFRESH_EXEMPT_PROCEDURES: ReadonlySet<string> = new Set([
+  AUTH_LOGIN_PROCEDURE,
+  AUTH_REFRESH_PROCEDURE,
+  AUTH_LOGOUT_PROCEDURE,
 ]);
 
-type AuthChannelMessage = z.infer<typeof AuthChannelMessageSchema>;
+export interface AdminOrpcFetchDeps {
+  readonly baseFetch?: typeof fetch;
+  readonly refreshSession: (options?: RefreshSessionOptions) => Promise<string | null>;
+  readonly invalidateSession: (options: InvalidateSessionOptions) => void;
+  readonly clearLoginDisabledState: () => void;
+}
 
 const apiContract = {
   auth: authContract,
@@ -59,179 +43,45 @@ const apiContract = {
 
 type ApiContractClient = ContractRouterClient<typeof apiContract>;
 
-const usePlaygroundAuthStore = create<PlaygroundAuthState>(() => ({
-  accessToken: null,
-  admin: null,
-  version: 0,
-  lastSyncSource: 'none',
-}));
-
-const authChannel: BroadcastChannel | null =
-  typeof BroadcastChannel === 'function' ? new BroadcastChannel(AUTH_CHANNEL_NAME) : null;
-
-const postAuthBroadcast = (message: AuthChannelMessage): void => {
-  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel.postMessage 仅接受单参数且天然同源
-  authChannel?.postMessage(message);
+const extractBearerToken = (headersInit: HeadersInit | undefined): string | null => {
+  const authorization = new Headers(headersInit).get('authorization');
+  if (authorization === null) {
+    return null;
+  }
+  const match = BEARER_HEADER_RE.exec(authorization.trim());
+  return match?.[1] ?? null;
 };
 
-if (authChannel !== null) {
-  authChannel.addEventListener('message', (event: MessageEvent<unknown>) => {
-    const parsed = AuthChannelMessageSchema.safeParse(event.data);
-    if (!parsed.success) {
+const readOrpcErrorCode = async (response: Response): Promise<string | null> => {
+  try {
+    // 必须操作 clone() 保留原响应流供 OpenAPILinkCodec.decodeResponse 二次读取。
+    const payload: unknown = await response.clone().json();
+    return isORPCErrorJson(payload) ? payload.code : null;
+  } catch {
+    return null;
+  }
+};
+
+export const createAdminOrpcFetch = (deps: AdminOrpcFetchDeps) => {
+  const executeFetch: typeof fetch = (input, fetchInit) =>
+    deps.baseFetch !== undefined
+      ? deps.baseFetch(input, fetchInit)
+      : globalThis.fetch(input, fetchInit);
+
+  const handleForbiddenResponse = async (response: Response, procedure: string): Promise<void> => {
+    // auth.refresh 的 403 ADMIN_DISABLED 由 refreshSession 锁内单一出口清态与保锁广播。
+    if (procedure === AUTH_REFRESH_PROCEDURE) {
       return;
     }
-    if (parsed.data.type === 'refreshed') {
-      const { accessToken, admin } = parsed.data;
-      usePlaygroundAuthStore.setState((prev) => ({
-        accessToken,
-        admin,
-        version: prev.version + 1,
-        lastSyncSource: 'broadcast',
-      }));
+    const code = await readOrpcErrorCode(response);
+    if (code !== ADMIN_DISABLED_CODE) {
       return;
     }
-    usePlaygroundAuthStore.setState((prev) => ({
-      accessToken: null,
-      admin: null,
-      version: prev.version + 1,
-      lastSyncSource: 'broadcast',
-    }));
-  });
-}
-
-const setPlaygroundAuthSession = (
-  accessToken: string,
-  admin: AuthAdmin,
-  options?: { readonly broadcast?: boolean },
-): void => {
-  usePlaygroundAuthStore.setState((prev) => ({
-    accessToken,
-    admin,
-    version: prev.version + 1,
-    lastSyncSource: 'local',
-  }));
-  if (options?.broadcast === true) {
-    postAuthBroadcast({ type: 'refreshed', accessToken, admin });
-  }
-};
-
-const clearPlaygroundAuthSession = (options?: { readonly broadcast?: boolean }): void => {
-  usePlaygroundAuthStore.setState((prev) => ({
-    accessToken: null,
-    admin: null,
-    version: prev.version + 1,
-    lastSyncSource: 'local',
-  }));
-  if (options?.broadcast === true) {
-    postAuthBroadcast({ type: 'logged-out' });
-  }
-};
-
-const wait = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
-const getWebLocks = (): LockManager | undefined => {
-  if (typeof navigator === 'undefined') {
-    return undefined;
-  }
-  const candidate: unknown = Reflect.get(navigator, 'locks');
-  if (
-    typeof candidate === 'object' &&
-    candidate !== null &&
-    'request' in candidate &&
-    typeof candidate.request === 'function'
-  ) {
-    return navigator.locks;
-  }
-  return undefined;
-};
-
-const buildRefreshUrl = (endpoint: ApiEndpoint): string => {
-  const prefix = endpoint.url === '/' ? '' : endpoint.url;
-  return `${endpoint.origin ?? ''}${prefix}/auth/refresh`;
-};
-
-const isAuthRefreshExemptPath = (path: ReadonlyArray<string>): boolean =>
-  path[0] === 'auth' && path[1] !== undefined && AUTH_REFRESH_EXEMPT_ACTIONS.has(path[1]);
-
-const cloneHeadersWithBearer = (
-  initHeaders: HeadersInit | undefined,
-  accessToken: string | null,
-): Headers => {
-  const headers = new Headers(initHeaders);
-  if (accessToken !== null && accessToken.length > 0) {
-    headers.set('Authorization', `Bearer ${accessToken}`);
-  } else {
-    headers.delete('Authorization');
-  }
-  return headers;
-};
-
-export const createAuthAwareFetch = (options: AuthAwareFetchOptions) => {
-  const baseFetch = options.baseFetch ?? globalThis.fetch.bind(globalThis);
-  const refreshUrl = buildRefreshUrl(options.endpoint);
-  const lockName = options.lockName ?? AUTH_REFRESH_LOCK_NAME;
-  const broadcastFlushMs = options.broadcastFlushMs ?? BROADCAST_FLUSH_MS;
-  const hasBroadcastChannel = options.hasBroadcastChannel ?? (() => authChannel !== null);
-
-  let inFlightRefresh: Promise<string | null> | null = null;
-
-  const runRefreshLocked = async (observedVersion: number): Promise<string | null> => {
-    const current = options.getAuthState();
-    if (current.version !== observedVersion) {
-      return current.accessToken;
+    if (procedure === AUTH_LOGIN_PROCEDURE) {
+      deps.clearLoginDisabledState();
+      return;
     }
-
-    const response = await baseFetch(refreshUrl, {
-      method: 'POST',
-      credentials: 'include',
-    });
-
-    if (!response.ok) {
-      options.onRefreshFailed();
-      if (hasBroadcastChannel() && broadcastFlushMs > 0) {
-        await wait(broadcastFlushMs);
-      }
-      return null;
-    }
-
-    const payload: unknown = await response.json();
-    const parsed = AuthTokenResponseSchema.safeParse(payload);
-    if (!parsed.success) {
-      options.onRefreshFailed();
-      return null;
-    }
-
-    options.onRefreshed(parsed.data.accessToken, parsed.data.admin);
-    // 短暂保锁让兄弟标签页先消费 BroadcastChannel 令牌，避免锁交接早于跨页广播投递
-    if (hasBroadcastChannel() && broadcastFlushMs > 0) {
-      await wait(broadcastFlushMs);
-    }
-    return parsed.data.accessToken;
-  };
-
-  const refreshSingleFlight = (observedVersion: number): Promise<string | null> => {
-    const current = options.getAuthState();
-    if (current.version !== observedVersion) {
-      return Promise.resolve(current.accessToken);
-    }
-    if (inFlightRefresh !== null) {
-      return inFlightRefresh;
-    }
-
-    const locks = getWebLocks();
-    const execution =
-      locks !== undefined
-        ? locks.request(lockName, () => runRefreshLocked(observedVersion))
-        : runRefreshLocked(observedVersion);
-
-    const promise = execution.finally(() => {
-      inFlightRefresh = null;
-    });
-    inFlightRefresh = promise;
-    return promise;
+    deps.invalidateSession({ reason: 'disabled', broadcast: true });
   };
 
   return async (
@@ -240,27 +90,50 @@ export const createAuthAwareFetch = (options: AuthAwareFetchOptions) => {
     _clientOptions: unknown,
     path: ReadonlyArray<string>,
   ): Promise<Response> => {
-    const { accessToken, version } = options.getAuthState();
-    const firstResponse = await baseFetch(url, {
+    const procedure = path.join('.');
+    const requestBearerToken = extractBearerToken(init.headers);
+
+    const firstResponse = await executeFetch(url, {
       ...init,
       credentials: 'include',
-      headers: cloneHeadersWithBearer(init.headers, accessToken),
     });
 
-    if (firstResponse.status !== ERROR_STATUS_MAP.UNAUTHORIZED || isAuthRefreshExemptPath(path)) {
+    if (firstResponse.status === ERROR_STATUS_MAP.FORBIDDEN) {
+      await handleForbiddenResponse(firstResponse, procedure);
       return firstResponse;
     }
 
-    const nextToken = await refreshSingleFlight(version);
+    if (
+      firstResponse.status !== ERROR_STATUS_MAP.UNAUTHORIZED ||
+      AUTH_REFRESH_EXEMPT_PROCEDURES.has(procedure)
+    ) {
+      return firstResponse;
+    }
+
+    const nextToken = await deps.refreshSession({ failedToken: requestBearerToken });
     if (nextToken === null) {
       return firstResponse;
     }
 
-    return baseFetch(url, {
+    const replayHeaders = new Headers(init.headers);
+    replayHeaders.set('Authorization', `Bearer ${nextToken}`);
+
+    const replayResponse = await executeFetch(url, {
       ...init,
+      headers: replayHeaders,
       credentials: 'include',
-      headers: cloneHeadersWithBearer(init.headers, nextToken),
     });
+
+    if (replayResponse.status === ERROR_STATUS_MAP.FORBIDDEN) {
+      await handleForbiddenResponse(replayResponse, procedure);
+      return replayResponse;
+    }
+
+    if (replayResponse.status === ERROR_STATUS_MAP.UNAUTHORIZED) {
+      deps.invalidateSession({ reason: 'expired', broadcast: true });
+    }
+
+    return replayResponse;
   };
 };
 
@@ -269,18 +142,19 @@ const apiEndpoint = resolveApiEndpoint(import.meta.env.VITE_API_BASE_URL);
 const link = new OpenAPILink(apiContract, {
   ...(apiEndpoint.origin !== undefined ? { origin: apiEndpoint.origin } : {}),
   url: apiEndpoint.url,
-  fetch: createAuthAwareFetch({
-    endpoint: apiEndpoint,
-    getAuthState: () => {
-      const state = usePlaygroundAuthStore.getState();
-      return { accessToken: state.accessToken, version: state.version };
-    },
-    onRefreshed: (accessToken, admin) => {
-      setPlaygroundAuthSession(accessToken, admin, { broadcast: true });
-    },
-    onRefreshFailed: () => {
-      clearPlaygroundAuthSession({ broadcast: true });
-    },
+  headers: (_options, path) => {
+    if (AUTH_REFRESH_EXEMPT_PROCEDURES.has(path.join('.'))) {
+      return {};
+    }
+    const accessToken = useAuthStore.getState().accessToken;
+    return accessToken !== null && accessToken.length > 0
+      ? { Authorization: `Bearer ${accessToken}` }
+      : {};
+  },
+  fetch: createAdminOrpcFetch({
+    refreshSession,
+    invalidateSession,
+    clearLoginDisabledState: clearLoginDisabledSession,
   }),
 });
 
