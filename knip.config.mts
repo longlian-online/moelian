@@ -1,6 +1,10 @@
 import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
+  // TODO(admin, Slice 7): Slice 0 预置的 7 个前端 Catalog 依赖留待 Slice 1/5/6/7 渐进消费，全量接入后移除
+  ignoreIssues: {
+    'pnpm-workspace.yaml': ['catalog'],
+  },
   workspaces: {
     '.': {
       // 根工作区不再直接托管 Nuxt 应用，显式关闭以避免旧分支残留的根 .nuxt/ 污染全仓自动导入解析
@@ -26,6 +30,10 @@ const config: KnipConfig = {
     },
     'apps/api': {
       entry: ['tests/smoke/**/*.mjs'],
+    },
+    'apps/admin': {
+      entry: ['src/routes/**/*.{ts,tsx}', 'src/workers/**/*.ts'],
+      ignore: ['src/routeTree.gen.ts'],
     },
     'packages/contracts': {
       entry: ['tests/**/*.spec.ts'],

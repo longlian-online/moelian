@@ -5,6 +5,7 @@
     { "path": "./packages/contracts" },
     { "path": "./packages/db" },
     { "path": "./apps/main" },
-    { "path": "./apps/api" }
+    { "path": "./apps/api" },
+    { "path": "./apps/admin" }
   ]
 }

@@ -8,6 +8,7 @@ esbuild
 eventloop
 flushables
 healthz
+heroui
 inhparent
 inhrelid
 isready
@@ -15,12 +16,14 @@ kaiti
 knip
 lefthook
 longlian
+lucide
 materialdesignicons
 mmdd
 moelian
 myqcloud
 nitropack
 nodenv
+nums
 nuxi
 nuxt
 nuxtrc
@@ -38,6 +41,7 @@ renako
 setval
 songti
 tableoid
+tanstack
 tsdown
 tsgolint
 umami
@@ -45,8 +49,11 @@ unrs
 unstub
 uuidv7
 vdom
+vite
+vitejs
 vitest
 vize
 vnode
 vuetify
 yamibo
+zustand

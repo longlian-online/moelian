@@ -296,6 +296,49 @@ describe('monorepo cross-package boundary lint rules', () => {
       code: "import { DB_CLIENT } from '#infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
       expectedMessage: 'jobs 后台任务层禁止直接导入 infra/db 或 infra/cos，请调用业务模块 Service',
     },
+    {
+      name: 'apps/admin/src 导入 @moelian/db',
+      dir: 'apps/admin/src',
+      code: "import { createPrismaClient } from '@moelian/db';\nexport const db = createPrismaClient;\n",
+      expectedMessage: 'apps/admin 前端禁止导入 @moelian/db 或 Prisma，请改用 @moelian/contracts',
+    },
+    {
+      name: 'apps/admin/src 导入 @moelian/contracts/public',
+      dir: 'apps/admin/src',
+      code: "import { publicContract } from '@moelian/contracts/public';\nexport const contract = publicContract;\n",
+      expectedMessage: 'apps/admin 管理端禁止导入 @moelian/contracts/public 公开站点契约',
+    },
+    {
+      name: 'apps/admin/src 导入 @moelian/main',
+      dir: 'apps/admin/src',
+      code: "import mainPkg from '@moelian/main';\nexport const ref = mainPkg;\n",
+      expectedMessage: 'apps/admin 禁止导入其他应用包（@moelian/main / @moelian/api）',
+    },
+    {
+      name: 'apps/admin/src 使用兄弟应用相对路径导入 apps/api',
+      dir: 'apps/admin/src',
+      code: "import { app } from '../../api/src/main';\nexport const ref = app;\n",
+      expectedMessage: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入',
+    },
+    {
+      name: 'apps/admin/src 导入 vue 框架',
+      dir: 'apps/admin/src',
+      code: "import { ref } from 'vue';\nexport const state = ref;\n",
+      expectedMessage: 'apps/admin 为独立 React 管理端，禁止导入 Vue / Nuxt / NestJS 框架模块',
+    },
+    {
+      name: 'apps/admin/src 导入 @nestjs/common',
+      dir: 'apps/admin/src',
+      code: "import { Injectable } from '@nestjs/common';\nexport const dec = Injectable;\n",
+      expectedMessage: 'apps/admin 为独立 React 管理端，禁止导入 Vue / Nuxt / NestJS 框架模块',
+    },
+    {
+      name: 'apps/admin/src 的 .tsx 文件导入 node:fs',
+      dir: 'apps/admin/src',
+      extension: '.tsx',
+      code: "import { readFileSync } from 'node:fs';\nexport const read = readFileSync;\n",
+      expectedMessage: 'apps/admin/src 浏览器源码禁止导入 Node 内置模块',
+    },
   ])('拦截违规场景：$name', ({ dir, code, expectedMessage, extension }) => {
     const result = lintTemporaryFile(dir, code, extension);
     expect(result.status).not.toBe(0);
@@ -315,5 +358,28 @@ describe('monorepo cross-package boundary lint rules', () => {
       "import { Status } from '@moelian/db';\n\nexport const status = Status;\n",
     );
     expect(healthResult.status).toBe(0);
+  });
+
+  it('允许 apps/admin/src 导入 @moelian/contracts/{auth,admin,common,errors} 且根 .mts 配置允许 node:url', () => {
+    const contractsResult = lintTemporaryFile(
+      'apps/admin/src',
+      [
+        "import { adminContract } from '@moelian/contracts/admin';",
+        "import { authContract } from '@moelian/contracts/auth';",
+        "import { ContentType } from '@moelian/contracts/common';",
+        "import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';",
+        '',
+        'export const probe = { adminContract, authContract, ContentType, ERROR_STATUS_MAP };',
+        '',
+      ].join('\n'),
+    );
+    expect(contractsResult.status).toBe(0);
+
+    const configResult = lintTemporaryFile(
+      'apps/admin',
+      "import { fileURLToPath } from 'node:url';\n\nexport const dir = fileURLToPath(new URL('.', import.meta.url));\n",
+      '.mts',
+    );
+    expect(configResult.status).toBe(0);
   });
 });

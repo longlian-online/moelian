@@ -71,6 +71,7 @@ const DATABASE_IMPORT_PATTERNS = [
 ];
 
 const CONTRACTS_IMPORT_PATTERNS = ['@moelian/contracts', '@moelian/contracts/**'];
+const CONTRACTS_PUBLIC_PATTERNS = ['@moelian/contracts/public', '@moelian/contracts/public/**'];
 
 const APP_PACKAGE_IMPORT_PATTERNS = [
   '@moelian/main',
@@ -123,7 +124,7 @@ const SERVER_IMPORT_PATTERNS = [
   ...expandPrefixedPatterns(RELATIVE_PREFIXES, ['server']),
 ];
 
-const FRONTEND_FRAMEWORK_PATTERNS = [
+const VUE_NUXT_FRAMEWORK_PATTERNS = [
   'vue',
   'vue/**',
   'nuxt',
@@ -131,6 +132,10 @@ const FRONTEND_FRAMEWORK_PATTERNS = [
   '#app',
   '#app/**',
   '#components',
+];
+
+const FRONTEND_FRAMEWORK_PATTERNS = [
+  ...VUE_NUXT_FRAMEWORK_PATTERNS,
   'react',
   'react/**',
   'react-dom',
@@ -311,6 +316,29 @@ const API_MODULE_NO_RAW_ERROR_PATHS = [
     name: '@moelian/db',
     importNames: ['createPrismaClient'],
     message: '业务模块禁止自行创建 Prisma Client，请注入全局 DB_CLIENT。',
+  },
+];
+
+const ADMIN_BASE_RESTRICTED_PATTERNS = [
+  {
+    group: DATABASE_IMPORT_PATTERNS,
+    message: 'apps/admin 前端禁止导入 @moelian/db 或 Prisma，请改用 @moelian/contracts。',
+  },
+  {
+    group: CONTRACTS_PUBLIC_PATTERNS,
+    message: 'apps/admin 管理端禁止导入 @moelian/contracts/public 公开站点契约。',
+  },
+  {
+    group: NON_ADMIN_APP_PACKAGE_PATTERNS,
+    message: 'apps/admin 禁止导入其他应用包（@moelian/main / @moelian/api）。',
+  },
+  {
+    group: [...CROSS_PACKAGE_RELATIVE_PATTERNS, ...ADMIN_SIBLING_APP_RELATIVE_PATTERNS],
+    message: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入。',
+  },
+  {
+    group: [...VUE_NUXT_FRAMEWORK_PATTERNS, ...BACKEND_FRAMEWORK_PATTERNS],
+    message: 'apps/admin 为独立 React 管理端，禁止导入 Vue / Nuxt / NestJS 框架模块。',
   },
 ];
 
@@ -592,23 +620,22 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
   },
   {
     files: ['apps/admin/**/*.{ts,tsx,mts}'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: ADMIN_BASE_RESTRICTED_PATTERNS }],
+    },
+  },
+  {
+    files: ['apps/admin/src/**/*.{ts,tsx}'],
     env: { browser: true },
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
+            ...ADMIN_BASE_RESTRICTED_PATTERNS,
             {
-              group: DATABASE_IMPORT_PATTERNS,
-              message: 'apps/admin 前端禁止导入 @moelian/db 或 Prisma，请改用 @moelian/contracts。',
-            },
-            {
-              group: NON_ADMIN_APP_PACKAGE_PATTERNS,
-              message: 'apps/admin 禁止导入其他应用包（@moelian/main / @moelian/api）。',
-            },
-            {
-              group: [...CROSS_PACKAGE_RELATIVE_PATTERNS, ...ADMIN_SIBLING_APP_RELATIVE_PATTERNS],
-              message: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入。',
+              group: NODE_BUILTIN_PATTERNS,
+              message: 'apps/admin/src 浏览器源码禁止导入 Node 内置模块。',
             },
           ],
         },

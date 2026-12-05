@@ -1,0 +1,47 @@
+{
+  "name": "@moelian/admin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "preview": "vite preview",
+    "test": "vitest run --config ./vitest.config.mts",
+    "typecheck": "tsc -b --noEmit"
+  },
+  "dependencies": {
+    "@heroui/react": "catalog:react",
+    "@heroui/styles": "catalog:react",
+    "@moelian/contracts": "workspace:*",
+    "@orpc/client": "catalog:orpc",
+    "@orpc/contract": "catalog:orpc",
+    "@orpc/openapi": "catalog:orpc",
+    "@orpc/tanstack-query": "catalog:orpc",
+    "@tanstack/react-query": "catalog:tanstack",
+    "@tanstack/react-router": "catalog:tanstack",
+    "mammoth": "catalog:utils",
+    "motion": "catalog:react",
+    "react": "catalog:react",
+    "react-dom": "catalog:react",
+    "recharts": "catalog:react",
+    "zod": "catalog:utils",
+    "zustand": "catalog:utils"
+  },
+  "devDependencies": {
+    "@rolldown/plugin-babel": "catalog:react",
+    "@tailwindcss/vite": "catalog:react",
+    "@tanstack/router-plugin": "catalog:tanstack",
+    "@testing-library/react": "catalog:test",
+    "@testing-library/user-event": "catalog:test",
+    "@types/node": "catalog:types",
+    "@types/react": "catalog:types",
+    "@types/react-dom": "catalog:types",
+    "@vitejs/plugin-react": "catalog:react",
+    "babel-plugin-react-compiler": "catalog:react",
+    "happy-dom": "catalog:test",
+    "tailwindcss": "catalog:react",
+    "typescript": "catalog:types",
+    "vite": "catalog:react",
+    "vitest": "catalog:test"
+  }
+}

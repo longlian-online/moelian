@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:admin": "pnpm -F @moelian/admin build",
     "build:api": "pnpm db:generate && pnpm -F @moelian/api build",
     "build:main": "pnpm db:generate && pnpm -F @moelian/main build",
     "check": "pnpm fmt:check && pnpm spell && pnpm lint && pnpm typecheck && pnpm knip",
@@ -12,6 +13,7 @@
     "db:migrate": "pnpm -F @moelian/db migrate:dev",
     "db:status": "pnpm -F @moelian/db status",
     "db:up": "docker compose up -d --wait",
+    "dev:admin": "pnpm -F @moelian/admin dev",
     "dev:api": "pnpm -F @moelian/api dev",
     "dev:main": "pnpm -F @moelian/main dev",
     "fmt": "oxfmt .",
@@ -22,8 +24,8 @@
     "lint:oxlint:fix": "oxlint --fix --deny-warnings",
     "prepare": "node scripts/prepare.mts",
     "spell": "cspell --dot --no-progress .",
-    "static-check": "pnpm -F @moelian/main typecheck && pnpm -F @moelian/api typecheck",
-    "static-check:native": "node ./node_modules/@typescript/native/bin/tsc -b tsconfig.node.json packages/contracts/tsconfig.json packages/db/tsconfig.json apps/main/.nuxt/tsconfig.server.json apps/main/.nuxt/tsconfig.shared.json apps/main/.nuxt/tsconfig.node.json --noEmit",
+    "static-check": "pnpm -F @moelian/main typecheck && pnpm -F @moelian/api typecheck && pnpm -F @moelian/admin typecheck",
+    "static-check:native": "node ./node_modules/@typescript/native/bin/tsc -b tsconfig.node.json packages/contracts/tsconfig.json packages/db/tsconfig.json apps/main/.nuxt/tsconfig.server.json apps/main/.nuxt/tsconfig.shared.json apps/main/.nuxt/tsconfig.node.json apps/admin/tsconfig.json --noEmit",
     "test": "vitest run",
     "typecheck": "pnpm static-check && pnpm static-check:native"
   },
