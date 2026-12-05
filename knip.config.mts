@@ -1,6 +1,8 @@
 import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
+  // TODO(MOE-45-phase4): 阶段 4 移除 ignoreWorkspaces 恢复 apps/main 检查
+  ignoreWorkspaces: ['apps/main'],
   // TODO(admin, Slice 7): Slice 0 预置的 7 个前端 Catalog 依赖留待 Slice 1/5/6/7 渐进消费，全量接入后移除
   ignoreIssues: {
     'pnpm-workspace.yaml': ['catalog'],

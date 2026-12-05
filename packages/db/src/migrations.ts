@@ -8,6 +8,8 @@ export const ANALYTICS_MIGRATIONS = {
   partitions: '20261129130000_partition_analytics_event',
 } as const;
 
+export const SCHEMA_V2_UPGRADE_MIGRATION = '20261205000000_v2_terminal_schema';
+
 export const listMigrationNames = async (): Promise<Array<string>> => {
   const entries = await readdir(MIGRATIONS_DIR, { withFileTypes: true });
   return entries
