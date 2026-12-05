@@ -127,6 +127,9 @@ describe('WorkStudioPageView', () => {
         if (url.includes('/admin/tags/all')) {
           return jsonResponse(SAMPLE_WORK_TAGS);
         }
+        if (url.includes('/admin/works/28/chapters')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/works/28')) {
           getAttempt += 1;
           if (getAttempt === 1) {

@@ -18,6 +18,9 @@ import {
 } from '@/features/auth/redirect';
 import { DEFAULT_FEEDBACK_SEARCH } from '@/features/feedback/search';
 import { DEFAULT_TAGS_SEARCH } from '@/features/tags/search';
+import { UploadCapsule } from '@/features/upload/UploadCapsule';
+import { UploadCenterDrawer } from '@/features/upload/UploadCenterDrawer';
+import { useUploadBeforeUnloadGuard } from '@/features/upload/useUploadBeforeUnloadGuard';
 import { DEFAULT_WORKS_SEARCH } from '@/features/works/work-search-params';
 import { resolveMainSiteUrl } from '@/lib/env';
 
@@ -96,6 +99,8 @@ const AuthenticatedLayout = () => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
 
+  useUploadBeforeUnloadGuard();
+
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
@@ -109,6 +114,7 @@ const AuthenticatedLayout = () => {
         <>
           <ProfileDialog isOpen={profileOpen} onOpenChange={setProfileOpen} />
           <ChangePasswordDialog isOpen={passwordOpen} onOpenChange={setPasswordOpen} />
+          <UploadCenterDrawer />
         </>
       }
       renderMemberSlot={({ collapsed, closeMobileDrawer }) => (
@@ -126,6 +132,7 @@ const AuthenticatedLayout = () => {
       )}
       renderNavItem={renderShellNavItem}
       title={PAGE_TITLE_MAP[activePath]}
+      uploadCapsuleSlot={<UploadCapsule />}
     >
       <Outlet />
     </AppShell>

@@ -24,9 +24,11 @@ const SAMPLE_ITEMS: ReadonlyArray<LightboxImageItem> = [
 const LightboxHarness = ({
   initialOpen = true,
   items = SAMPLE_ITEMS,
+  showVirtualThumbnails,
 }: {
   readonly initialOpen?: boolean;
   readonly items?: ReadonlyArray<LightboxImageItem>;
+  readonly showVirtualThumbnails?: boolean;
 }) => {
   const [open, setOpen] = useState(initialOpen);
   const [index, setIndex] = useState(0);
@@ -38,6 +40,7 @@ const LightboxHarness = ({
         index={index}
         items={items}
         open={open}
+        showVirtualThumbnails={showVirtualThumbnails}
         onIndexChange={setIndex}
         onOpenChange={setOpen}
       />
@@ -86,5 +89,15 @@ describe('Lightbox', () => {
 
     expect(screen.getByTestId('lightbox-fallback')).toBeTruthy();
     expect(screen.getByText('图片加载失败')).toBeTruthy();
+    expect(screen.queryByTestId('lightbox-virtual-thumbnails')).toBeNull();
+  });
+
+  it('开启 showVirtualThumbnails 后展示虚拟缩略图条并支持点击跳转', async () => {
+    const user = userEvent.setup();
+    render(<LightboxHarness showVirtualThumbnails />);
+
+    expect(await screen.findByTestId('lightbox-virtual-thumbnails')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '跳转到第 2 页' }));
+    expect(screen.getByTestId('lightbox-counter').textContent).toBe('2 / 2');
   });
 });

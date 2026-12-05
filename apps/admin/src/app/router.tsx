@@ -10,6 +10,7 @@ import {
   LOGIN_PATHNAME,
   sanitizeRedirectPath,
 } from '@/features/auth/redirect';
+import { useUploadCenterStore } from '@/features/upload/upload-center.store';
 import { orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import { routeTree } from '@/routeTree.gen';
@@ -38,6 +39,7 @@ configureAuthRuntime({
   executeRefresh: () => orpcClient.auth.refresh(),
   executeLogout: () => orpcClient.auth.logout(),
   clearQueryCache: () => {
+    useUploadCenterStore.getState().resetSession();
     queryClient.clear();
   },
   navigateToLogin: ({ preserveRedirect }) => {

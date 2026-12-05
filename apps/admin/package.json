@@ -10,6 +10,7 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
+    "@dnd-kit/react": "catalog:react",
     "@heroui/react": "catalog:react",
     "@heroui/styles": "catalog:react",
     "@moelian/contracts": "workspace:*",
@@ -21,6 +22,7 @@
     "@tanstack/react-query": "catalog:tanstack",
     "@tanstack/react-router": "catalog:tanstack",
     "@tanstack/react-table": "catalog:tanstack",
+    "@tanstack/react-virtual": "catalog:tanstack",
     "lucide-react": "catalog:react",
     "mammoth": "catalog:utils",
     "motion": "catalog:react",

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
+import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
 import { extractOrpcErrorCode, orpc } from '@/lib/orpc';
 import { PositiveIntIdParamSchema, PublishStatus } from '@moelian/contracts/common';
 import type { AppErrorCode } from '@moelian/contracts/errors';
@@ -21,7 +22,6 @@ import {
 } from './work-search-params';
 import type { WorkStudioSearch, WorkStudioTab } from './work-search-params';
 import { WorkAnalyticsTabPlaceholder } from './WorkAnalyticsTabPlaceholder';
-import { WorkChaptersTabPlaceholder } from './WorkChaptersTabPlaceholder';
 import { WorkClassificationTab } from './WorkClassificationTab';
 import { WorkInfoTab } from './WorkInfoTab';
 import { WorkStudioHeader } from './WorkStudioHeader';
@@ -62,7 +62,7 @@ const WorkStudioContent = ({
   onSearchChange,
   onDeleted,
 }: WorkStudioContentProps) => {
-  const { openUploadForWork } = useWorkUploadEntry();
+  const { openUploadForWork, openReplaceForChapter } = useWorkUploadEntry();
   const [publishPulseKey, setPublishPulseKey] = useState(0);
   const [isTogglingStatus, setIsTogglingStatus] = useState(false);
 
@@ -192,11 +192,14 @@ const WorkStudioContent = ({
 
         <div className="p-4 sm:p-5">
           {search.tab === 'chapters' ? (
-            <WorkChaptersTabPlaceholder
+            <WorkChaptersTab
+              key={work.id}
               search={search}
               work={work}
+              onReplaceChapter={(chapter) => openReplaceForChapter(work, chapter)}
               onRequestUpload={handleRequestUpload}
               onSearchChange={onSearchChange}
+              onWorkPublished={() => setPublishPulseKey((count) => count + 1)}
             />
           ) : null}
 

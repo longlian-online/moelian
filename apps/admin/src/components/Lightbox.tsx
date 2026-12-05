@@ -1,4 +1,5 @@
 import { Button, Modal } from '@heroui/react';
+import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,7 +10,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { fitPreviewImage } from '@/features/upload/kernel/preview';
 
@@ -27,6 +28,7 @@ export interface LightboxProps {
   readonly index: number;
   readonly onIndexChange: (nextIndex: number) => void;
   readonly onOpenChange: (open: boolean) => void;
+  readonly showVirtualThumbnails?: boolean;
 }
 
 interface ViewTransformState {
@@ -54,7 +56,101 @@ const clampZoom = (zoom: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM
 
 const normalizeRotation = (rotation: number): number => ((rotation % 360) + 360) % 360;
 
-export const Lightbox = ({ open, items, index, onIndexChange, onOpenChange }: LightboxProps) => {
+const THUMBNAIL_SLOT_WIDTH = 56;
+const THUMBNAIL_OVERSCAN = 6;
+const INITIAL_STRIP_RECT = { width: 640, height: 64 };
+
+interface LightboxThumbnailStripProps {
+  readonly items: ReadonlyArray<LightboxImageItem>;
+  readonly currentIndex: number;
+  readonly onSelect: (index: number) => void;
+}
+
+const LightboxThumbnailStrip = ({ items, currentIndex, onSelect }: LightboxThumbnailStripProps) => {
+  'use no memo';
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  // oxlint-disable-next-line react/incompatible-library -- 独立叶组件已声明 'use no memo' 隔离 TanStack Virtual 可变实例
+  const virtualizer = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => THUMBNAIL_SLOT_WIDTH,
+    horizontal: true,
+    overscan: THUMBNAIL_OVERSCAN,
+    initialRect: INITIAL_STRIP_RECT,
+    observeElementRect: (instance, cb) =>
+      observeElementRect(instance, (rect) => {
+        if (rect.width > 0 || rect.height > 0) {
+          cb(rect);
+        }
+      }),
+  });
+
+  useEffect(() => {
+    if (items.length > 0 && currentIndex >= 0 && currentIndex < items.length) {
+      virtualizer.scrollToIndex(currentIndex, { align: 'auto' });
+    }
+  }, [currentIndex, items.length, virtualizer]);
+
+  return (
+    <div
+      ref={scrollRef}
+      aria-label="页面缩略图快速跳转"
+      className="h-[74px] shrink-0 overflow-x-auto overflow-y-hidden border-t border-white/10 bg-black/30 px-4 py-1.5"
+      data-testid="lightbox-virtual-thumbnails"
+    >
+      <div className="relative h-full" style={{ width: `${virtualizer.getTotalSize()}px` }}>
+        {virtualizer.getVirtualItems().map((virtualItem) => {
+          const item = items[virtualItem.index];
+          if (item === undefined) {
+            return null;
+          }
+          const isCurrent = virtualItem.index === currentIndex;
+          return (
+            <button
+              key={item.id ?? `${virtualItem.index}-${item.src}`}
+              aria-current={isCurrent ? 'true' : undefined}
+              aria-label={`跳转到第 ${virtualItem.index + 1} 页`}
+              className={`absolute top-0 left-0 flex h-[60px] w-12 flex-col items-center justify-center overflow-hidden rounded-md border transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${
+                isCurrent
+                  ? 'border-accent ring-2 ring-accent/70'
+                  : 'border-white/15 opacity-70 hover:border-white/40 hover:opacity-100'
+              }`}
+              style={{ transform: `translateX(${virtualItem.start}px)` }}
+              type="button"
+              onClick={() => onSelect(virtualItem.index)}
+            >
+              {item.src.trim().length > 0 ? (
+                <img
+                  alt={item.alt}
+                  className="size-full object-cover"
+                  decoding="async"
+                  draggable={false}
+                  loading="lazy"
+                  src={item.src}
+                />
+              ) : (
+                <ImageOff aria-hidden="true" className="size-3.5 text-white/50" />
+              )}
+              <span className="pointer-events-none absolute right-0 bottom-0 left-0 bg-black/65 text-center text-[10px] leading-tight text-white tabular-nums">
+                {virtualItem.index + 1}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export const Lightbox = ({
+  open,
+  items,
+  index,
+  onIndexChange,
+  onOpenChange,
+  showVirtualThumbnails = false,
+}: LightboxProps) => {
   const total = items.length;
   const safeIndex = total === 0 ? 0 : Math.min(Math.max(index, 0), total - 1);
   const currentItem = items[safeIndex];
@@ -292,6 +388,14 @@ export const Lightbox = ({ open, items, index, onIndexChange, onOpenChange }: Li
               </div>
             )}
           </div>
+
+          {showVirtualThumbnails && total > 1 ? (
+            <LightboxThumbnailStrip
+              currentIndex={safeIndex}
+              items={items}
+              onSelect={onIndexChange}
+            />
+          ) : null}
 
           <footer className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-white/10 px-4 py-3">
             <div className="flex items-center gap-1 rounded-full border border-white/15 bg-black/35 px-2 py-1">
