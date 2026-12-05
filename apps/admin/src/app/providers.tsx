@@ -1,7 +1,9 @@
+import { Toast } from '@heroui/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
+import { domLayout, LazyMotion, MotionConfig } from 'motion/react';
 import type { ReactNode } from 'react';
 
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { queryClient } from '@/lib/query-client';
 
 export interface AppProvidersProps {
@@ -11,8 +13,10 @@ export interface AppProvidersProps {
 export const AppProviders = ({ children }: AppProvidersProps) => (
   <QueryClientProvider client={queryClient}>
     <MotionConfig reducedMotion="user">
-      <LazyMotion features={domAnimation} strict>
+      <LazyMotion features={domLayout} strict>
+        <Toast.Provider placement="top end" />
         {children}
+        <ConfirmDialog />
       </LazyMotion>
     </MotionConfig>
   </QueryClientProvider>

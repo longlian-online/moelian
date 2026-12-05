@@ -13,7 +13,7 @@ import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 import { resolveApiEndpoint } from './env';
 import type { ApiEndpoint } from './env';
 
-export interface PlaygroundAuthState {
+interface PlaygroundAuthState {
   readonly accessToken: string | null;
   readonly user: AuthUser | null;
   readonly version: number;
@@ -59,7 +59,7 @@ const apiContract = {
 
 type ApiContractClient = ContractRouterClient<typeof apiContract>;
 
-export const usePlaygroundAuthStore = create<PlaygroundAuthState>(() => ({
+const usePlaygroundAuthStore = create<PlaygroundAuthState>(() => ({
   accessToken: null,
   user: null,
   version: 0,
@@ -99,7 +99,7 @@ if (authChannel !== null) {
   });
 }
 
-export const setPlaygroundAuthSession = (
+const setPlaygroundAuthSession = (
   accessToken: string,
   user: AuthUser,
   options?: { readonly broadcast?: boolean },
@@ -115,17 +115,7 @@ export const setPlaygroundAuthSession = (
   }
 };
 
-export const corruptPlaygroundAccessToken = (
-  placeholder: string | null = 'expired.token',
-): void => {
-  usePlaygroundAuthStore.setState((prev) => ({
-    ...prev,
-    accessToken: placeholder,
-    lastSyncSource: 'local',
-  }));
-};
-
-export const clearPlaygroundAuthSession = (options?: { readonly broadcast?: boolean }): void => {
+const clearPlaygroundAuthSession = (options?: { readonly broadcast?: boolean }): void => {
   usePlaygroundAuthStore.setState((prev) => ({
     accessToken: null,
     user: null,

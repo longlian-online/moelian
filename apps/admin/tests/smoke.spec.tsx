@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { resolveApiEndpoint } from '@/lib/env';
-import { createAuthAwareFetch } from '@/lib/orpc';
+import { createAuthAwareFetch, orpc, orpcClient } from '@/lib/orpc';
+import type { AuthAwareFetchOptions } from '@/lib/orpc';
 import { createAppQueryClient } from '@/lib/query-client';
 
 const resolveRequestUrl = (input: Parameters<typeof fetch>[0]): string => {
@@ -149,7 +150,7 @@ describe('createAuthAwareFetch single-flight refresh', () => {
       });
     });
 
-    const wrappedFetch = createAuthAwareFetch({
+    const options: AuthAwareFetchOptions = {
       endpoint: { url: '/api' },
       baseFetch: mockFetch,
       getAuthState: () => ({ accessToken: null, version: 0 }),
@@ -157,7 +158,8 @@ describe('createAuthAwareFetch single-flight refresh', () => {
       onRefreshFailed: () => undefined,
       broadcastFlushMs: 0,
       hasBroadcastChannel: () => false,
-    });
+    };
+    const wrappedFetch = createAuthAwareFetch(options);
 
     const response = await wrappedFetch('/api/auth/login', { method: 'POST' }, {}, [
       'auth',
@@ -166,5 +168,14 @@ describe('createAuthAwareFetch single-flight refresh', () => {
 
     expect(response.status).toBe(401);
     expect(refreshCount).toBe(0);
+  });
+
+  it('暴露供 Slice 4 消费的 orpcClient 与 TanStack Query 工具契约', () => {
+    expect(typeof orpcClient.auth.login).toBe('function');
+    expect(typeof orpcClient.auth.me).toBe('function');
+
+    const meQuery = orpc.auth.me.queryOptions();
+    expect(Array.isArray(meQuery.queryKey)).toBe(true);
+    expect(typeof meQuery.queryFn).toBe('function');
   });
 });

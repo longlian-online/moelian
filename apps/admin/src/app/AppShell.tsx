@@ -1,0 +1,288 @@
+import { Button, Drawer, Separator } from '@heroui/react';
+import {
+  BookOpen,
+  ExternalLink,
+  LayoutDashboard,
+  Mail,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Tags,
+  Users,
+} from 'lucide-react';
+import { LayoutGroup } from 'motion/react';
+import { useState } from 'react';
+import type { ComponentType, ReactNode } from 'react';
+
+import { MotionIndicator } from '@/components/motion/MotionIndicator';
+import { useUiStore } from '@/stores/ui.store';
+
+export const COLLABORATION_URL = 'https://oa.longlian.online/';
+
+export type AppNavPath = '/' | '/works' | '/tags' | '/feedback' | '/admins';
+
+export interface AppNavItem {
+  readonly path: AppNavPath;
+  readonly label: string;
+  readonly icon: ComponentType<{ readonly className?: string; readonly strokeWidth?: number }>;
+}
+
+export const APP_NAV_ITEMS: ReadonlyArray<AppNavItem> = [
+  { path: '/', label: '概览', icon: LayoutDashboard },
+  { path: '/works', label: '书库', icon: BookOpen },
+  { path: '/tags', label: '标签', icon: Tags },
+  { path: '/feedback', label: '读者来信', icon: Mail },
+  { path: '/admins', label: '成员', icon: Users },
+];
+
+interface AppNavRenderContext {
+  readonly item: AppNavItem;
+  readonly active: boolean;
+  readonly collapsed: boolean;
+  readonly onSelect: () => void;
+}
+
+export interface AppShellProps {
+  readonly title: string;
+  readonly breadcrumb?: ReactNode;
+  readonly activePath: AppNavPath;
+  readonly onNavigate?: (path: AppNavPath) => void;
+  readonly renderNavItem?: (context: AppNavRenderContext) => ReactNode;
+  readonly uploadCapsuleSlot?: ReactNode;
+  readonly memberSlot?: ReactNode;
+  readonly overlaySlot?: ReactNode;
+  readonly mainSiteUrl?: string;
+  readonly children: ReactNode;
+}
+
+interface NavListProps {
+  readonly activePath: AppNavPath;
+  readonly collapsed: boolean;
+  readonly indicatorId?: string;
+  readonly onSelectPath: (path: AppNavPath) => void;
+  readonly renderNavItem?: (context: AppNavRenderContext) => ReactNode;
+}
+
+const NavList = ({
+  activePath,
+  collapsed,
+  indicatorId,
+  onSelectPath,
+  renderNavItem,
+}: NavListProps) => (
+  <nav aria-label="主导航" className="flex flex-1 flex-col gap-1 px-2.5 py-3">
+    {APP_NAV_ITEMS.map((item) => {
+      const active = item.path === activePath;
+      const Icon = item.icon;
+      const onSelect = () => onSelectPath(item.path);
+
+      if (renderNavItem !== undefined) {
+        return <div key={item.path}>{renderNavItem({ item, active, collapsed, onSelect })}</div>;
+      }
+
+      return (
+        <button
+          key={item.path}
+          aria-current={active ? 'page' : undefined}
+          className={`studio-press relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
+            collapsed ? 'justify-center px-0' : ''
+          } ${
+            active
+              ? 'font-medium text-accent-soft-foreground'
+              : 'text-muted hover:bg-surface-secondary hover:text-foreground'
+          }`}
+          title={collapsed ? item.label : undefined}
+          type="button"
+          onClick={onSelect}
+        >
+          {active && indicatorId !== undefined ? (
+            <MotionIndicator
+              className="absolute inset-0 rounded-xl bg-accent-soft"
+              layoutId={indicatorId}
+            />
+          ) : active ? (
+            <span aria-hidden="true" className="absolute inset-0 rounded-xl bg-accent-soft" />
+          ) : null}
+          <span className="relative z-10 inline-flex min-w-0 items-center gap-2.5">
+            <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+            {collapsed ? null : <span className="truncate">{item.label}</span>}
+          </span>
+        </button>
+      );
+    })}
+  </nav>
+);
+
+export const AppShell = ({
+  title,
+  breadcrumb,
+  activePath,
+  onNavigate,
+  renderNavItem,
+  uploadCapsuleSlot,
+  memberSlot,
+  overlaySlot,
+  mainSiteUrl = '/',
+  children,
+}: AppShellProps) => {
+  const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
+  const toggleSidebar = useUiStore((state) => state.toggleSidebar);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const handleDesktopSelect = (path: AppNavPath) => {
+    onNavigate?.(path);
+  };
+
+  const handleMobileSelect = (path: AppNavPath) => {
+    onNavigate?.(path);
+    setMobileNavOpen(false);
+  };
+
+  return (
+    <div className="flex min-h-dvh w-full bg-background text-foreground">
+      <aside
+        className={`studio-sidebar-width sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-separator bg-surface lg:flex ${
+          sidebarCollapsed ? 'w-16' : 'w-[220px]'
+        }`}
+        data-collapsed={sidebarCollapsed}
+        data-testid="desktop-sidebar"
+      >
+        <div
+          className={`flex h-14 shrink-0 items-center border-b border-separator/80 ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          }`}
+        >
+          {sidebarCollapsed ? (
+            <span className="flex size-8 items-center justify-center rounded-lg bg-accent-soft text-sm font-semibold text-accent-soft-foreground">
+              M
+            </span>
+          ) : (
+            <div className="flex min-w-0 items-baseline gap-1.5">
+              <span className="text-base font-semibold tracking-tight text-foreground">
+                moelian
+              </span>
+              <span className="text-xs font-medium text-accent">Studio</span>
+            </div>
+          )}
+          {sidebarCollapsed ? null : (
+            <Button
+              aria-label="折叠侧边栏"
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              onPress={toggleSidebar}
+            >
+              <PanelLeftClose className="size-4 text-muted" strokeWidth={1.75} />
+            </Button>
+          )}
+        </div>
+
+        <LayoutGroup id="app-shell-desktop-nav">
+          <NavList
+            activePath={activePath}
+            collapsed={sidebarCollapsed}
+            indicatorId="app-shell-nav-active"
+            renderNavItem={renderNavItem}
+            onSelectPath={handleDesktopSelect}
+          />
+        </LayoutGroup>
+
+        {sidebarCollapsed ? (
+          <div className="flex justify-center pb-2">
+            <Button
+              aria-label="展开侧边栏"
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              onPress={toggleSidebar}
+            >
+              <PanelLeftOpen className="size-4 text-muted" strokeWidth={1.75} />
+            </Button>
+          </div>
+        ) : null}
+
+        {memberSlot ? (
+          <div className="shrink-0">
+            <Separator />
+            <div className={sidebarCollapsed ? 'p-2' : 'p-3'}>{memberSlot}</div>
+          </div>
+        ) : null}
+      </aside>
+
+      <Drawer.Backdrop isOpen={mobileNavOpen} variant="blur" onOpenChange={setMobileNavOpen}>
+        <Drawer.Content placement="left">
+          <Drawer.Dialog className="w-[260px] max-w-[82vw] bg-surface p-0">
+            <Drawer.Header className="flex h-14 flex-row items-center justify-between border-b border-separator px-4">
+              <Drawer.Heading className="flex items-baseline gap-1.5">
+                <span className="text-base font-semibold tracking-tight text-foreground">
+                  moelian
+                </span>
+                <span className="text-xs font-medium text-accent">Studio</span>
+              </Drawer.Heading>
+              <Drawer.CloseTrigger className="static" />
+            </Drawer.Header>
+            <Drawer.Body className="flex flex-col p-0">
+              <NavList
+                activePath={activePath}
+                collapsed={false}
+                renderNavItem={renderNavItem}
+                onSelectPath={handleMobileSelect}
+              />
+            </Drawer.Body>
+            {memberSlot ? (
+              <Drawer.Footer className="block border-t border-separator p-3">
+                {memberSlot}
+              </Drawer.Footer>
+            ) : null}
+          </Drawer.Dialog>
+        </Drawer.Content>
+      </Drawer.Backdrop>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-separator bg-background/90 px-4 backdrop-blur-md lg:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Button
+              aria-label="打开导航菜单"
+              className="lg:hidden"
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              onPress={() => setMobileNavOpen(true)}
+            >
+              <Menu className="size-4" strokeWidth={1.75} />
+            </Button>
+            {breadcrumb ? <div className="hidden items-center sm:flex">{breadcrumb}</div> : null}
+            <h1 className="truncate text-base font-semibold text-foreground">{title}</h1>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {uploadCapsuleSlot}
+            <a
+              className="studio-press inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+              href={COLLABORATION_URL}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              <span>白箱</span>
+              <ExternalLink aria-hidden="true" className="size-3 opacity-70" strokeWidth={1.75} />
+            </a>
+            <a
+              className="studio-press inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+              href={mainSiteUrl}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              <span className="hidden sm:inline">前往主站</span>
+              <span className="sm:hidden">主站</span>
+              <ExternalLink aria-hidden="true" className="size-3 opacity-70" strokeWidth={1.75} />
+            </a>
+          </div>
+        </header>
+
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
+
+      {overlaySlot}
+    </div>
+  );
+};

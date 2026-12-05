@@ -377,6 +377,9 @@ catalogs:
     babel-plugin-react-compiler:
       specifier: ^1.0.0
       version: 1.0.0
+    lucide-react:
+      specifier: ^1.87.0
+      version: 1.87.0
     motion:
       specifier: ^15.0.1
       version: 15.0.1
@@ -389,6 +392,9 @@ catalogs:
     recharts:
       specifier: ^3.11.3
       version: 3.11.3
+    tailwind-variants:
+      specifier: ^4.1.0
+      version: 4.1.0
     tailwindcss:
       specifier: ^4.3.5
       version: 4.3.5
@@ -591,6 +597,9 @@ importers:
       '@tanstack/react-router':
         specifier: catalog:tanstack
         version: 1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      lucide-react:
+        specifier: catalog:react
+        version: 1.87.0(@types/react@19.3.3)(react@19.3.1)
       mammoth:
         specifier: catalog:utils
         version: 1.13.0
@@ -606,6 +615,9 @@ importers:
       recharts:
         specifier: catalog:react
         version: 3.11.3(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@16.13.1)(react@19.3.1)(redux@5.0.1)
+      tailwind-variants:
+        specifier: catalog:react
+        version: 4.1.0
       zod:
         specifier: catalog:utils
         version: 4.6.7
@@ -6481,6 +6493,15 @@ packages:
     resolution: {integrity: sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==}
     engines: {bun: '>=1.0.0', deno: '>=1.30.0', node: '>=8.0.0'}
 
+  lucide-react@1.87.0:
+    resolution: {integrity: sha512-SknCZh7z3kMrElgPqccejETuS8GQwm69UoISu9XyeyXZIXdVUmrBukvbfAsy81JwrrojoiyZmnYRo/uzABIpFw==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
   luxon@3.7.2:
     resolution: {integrity: sha512-vtEhXh/gNjI9Yg1u4jX/0YVPMvxzHuGgCm6tC5kZyb08yjGWGnqAjGJvcXbqQR2P3MyMEFnRbpcdFS6PBcLqew==}
     engines: {node: '>=12'}
@@ -7827,6 +7848,10 @@ packages:
 
   tailwind-variants@4.0.2:
     resolution: {integrity: sha512-sZvOFkfe5LlYG/crRX5IvP3oUHmJPu+7WmrLQFvF0kCRq51C+lurlzFMm/jURG/5keT7VOJ/it0N3jkzYux85w==}
+    engines: {node: '>=16.9.x', pnpm: '>=7.x'}
+
+  tailwind-variants@4.1.0:
+    resolution: {integrity: sha512-oAYpaB3eFFpitkhcaVD+q9Q+evW2L2AHC6uNuIMHqa8WZGVi17OanN4j5d1l99fGDYBWq9LYg0ew/458XVXWlQ==}
     engines: {node: '>=16.9.x', pnpm: '>=7.x'}
 
   tailwindcss@4.3.5:
@@ -14115,6 +14140,12 @@ snapshots:
 
   lru.min@1.1.5: {}
 
+  lucide-react@1.87.0(@types/react@19.3.3)(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.3
+
   luxon@3.7.2: {}
 
   lz-string@1.5.0: {}
@@ -15716,6 +15747,8 @@ snapshots:
   tagged-tag@1.0.0: {}
 
   tailwind-variants@4.0.2: {}
+
+  tailwind-variants@4.1.0: {}
 
   tailwindcss@4.3.5: {}
 

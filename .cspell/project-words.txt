@@ -3,6 +3,7 @@ bilibili
 consola
 datname
 deepseek
+dismissable
 echarts
 esbuild
 eventloop
@@ -27,8 +28,10 @@ nums
 nuxi
 nuxt
 nuxtrc
+oklch
 oxfmt
 oxlint
+partialize
 pglite
 pinia
 protobufjs
@@ -55,5 +58,6 @@ vitest
 vize
 vnode
 vuetify
+waapi
 yamibo
 zustand

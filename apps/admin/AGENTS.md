@@ -1,0 +1,70 @@
+# apps/admin/AGENTS.md
+
+本文件覆盖根 `AGENTS.md` 中 Nuxt 4 / Vuetify 前端约定，适用于独立后台应用 `@moelian/admin`（React 19 + Vite 8 Rolldown + TanStack Router / Query / Form + HeroUI v3 + Tailwind CSS v4 + Zustand 5 + Recharts v3 + Motion 15 CSR SPA）。
+
+## 定位与目录槽位
+
+- **应用定位**：纯静态 CSR SPA，通过 `@orpc/client` 对接 `@moelian/api`，不引入 SSR 或 Nuxt/Vue 运行时。
+- **源码槽位（`src/`，单测镜像至 `tests/`）**：
+  - `src/app/`：根装配 `providers.tsx`、`router.tsx` 与插槽化壳层 `AppShell.tsx`（固定 5 项一级导航、`220px`/`64px` 侧栏、`56px` 顶栏三固定项与三大插槽）。
+  - `src/components/`：全站共享设计系统原语（`ConfirmDialog`、`EmptyState`、`ErrorState`、`IconBadge`、`StatCard`、`WorkCover`、`StatusBadge`、`PublishPulse`、`ChartContainer`、`ChartTooltip`、`Lightbox`），动效原语归口 `src/components/motion/`。
+  - `src/features/<domain>/`：按业务域聚合视图、表单与领域内核（如 `features/upload/kernel/preview.ts` 的 `fitPreviewImage` 单一真源）；`features/playground/` 与 `routes/dev-playground.tsx` 仅作视觉样板隔离区，待 Slice 8 整目录移除。
+  - `src/lib/`：基础设施适配（`orpc.ts` 客户端、`motion.ts` 动效参数单一真源）。
+  - `src/routes/`：TanStack Router 文件路由；`src/routeTree.gen.ts` 由 Vite 插件自动生成并入库，禁止手改。
+  - `src/stores/`：Zustand 纯客户端状态（`ui.store.ts`、`confirm.store.ts` 及后续 `auth` / `upload`）。
+  - `src/styles/`：仅允许 `app.css`（入口顺序）与 `theme.css`（语义 Token 与合成层工具类）。
+  - `src/workers/`：独立编译单元（`tsconfig.worker.json`）；在 Slice 7 迁入正式上传 Worker 前保留 `smoke-verify.worker.ts`，避免 TS 6 / TS 7 报 `TS18003`。
+- **跨包导入边界**（`lint/boundaries.mts` 强制拦截）：仅允许导入 `@moelian/contracts/{auth,admin,common,errors}` 与浏览器安全依赖；禁止在 `src/` 导入 `@moelian/db`、`@moelian/main`、`@moelian/api`、`@moelian/contracts/public`、`vue`、`@nestjs/*`、跨工作区相对路径或 `node:*`。
+
+## 视觉准则、图标语言与 HeroUI v3 氛围保真
+
+- **单浅色暖调主题**：`index.html` 固定 `lang="zh-CN" class="light" data-theme="light"`，全站仅维护浅色单主题，不添加 Dark Mode 或 `.dark` 分支。
+- **样式入口严格三行顺序**：`src/styles/app.css` 固定为 `@import "tailwindcss";` → `@import "@heroui/styles";` → `@import "./theme.css";`。`theme.css` 仅覆写 HeroUI v3 官方 `oklch` 语义变量（`--accent` 锚定主站 `#996866`，`--chart-2` 对应 `#c68d85`）与 `--chart-*` / `--ease-*` / `--duration-*` Token；保留 HeroUI v3 原生圆角、阴影与通透层次，不做 BEM 类大面积覆写，不叠复古纸纹底图。
+- **HeroUI v3（`v3.2.8`）实测 API 纪律**：
+  - 全量采用复合组件与 `onPress` 回调，不使用 v2 的 `<HeroUIProvider>`、`addToast` 或扁平属性写法。
+  - 即时提示统一由根 `AppProviders` 挂载 `<Toast.Provider placement="top end" />`，业务调用 `toast` / `toast.{info,success,warning,danger}`。
+  - 受控 `AlertDialog`、`Drawer`、`Modal` 直接将 `isOpen` / `onOpenChange` 绑在 `*.Backdrop` 上（不套外层 `DialogTrigger`）；白色 `<Card>` 内的 `<Checkbox>` 使用 `variant="secondary"` 并给 `Checkbox.Control` 补 `border border-border` 保证未勾选态清晰可见。
+  - 破坏性二次确认统一走 `await confirm(...)`（`stores/confirm.store.ts` + `<ConfirmDialog>`），`tone: 'danger'` 自动禁用遮罩与 `ESC` 误关。
+- **图标点缀与低文本密度**：
+  - 统一使用 `lucide-react`（常规 UI `strokeWidth={1.75}`，大尺寸空/错态 `1.5`）；区块头与 KPI 指标统一使用 `<IconBadge>` 与 `<StatCard>`，指标口径收敛进 `Info` `<Tooltip>`，省略冗余解释性副标题与重复单位文字。
+  - 作品封面统一走 `<WorkCover>`（锁定主站 `278:400` 比例与断链暖调占位）；状态胶囊走 `<StatusBadge>`；大图核验走 `<Lightbox>`；全站数字、计数与时间开启 `tabular-nums`（`table`、`time`、`[data-tabular]`）；文案使用平静自然的编辑出版汉语。
+
+## 四层状态归属铁律
+
+- **服务端状态 → TanStack Query**：列表、详情、统计全部经 `orpc.*.queryOptions()` / `mutationOptions()` 驱动，禁止把接口返回数据拷贝进 Zustand。
+- **视图/筛选/排序/分页/Tab 状态 → TanStack Router Search Params**：统一用 Zod v4 校验 URL 查询参数，保持刷新与分享链接可还原。
+- **表单状态 → TanStack Form**：直接复用 `@moelian/contracts` 导出的具名 Zod 写接口 Schema 校验，不手写平行校验表。
+- **全局纯客户端状态 → Zustand**：仅承接四类状态——内存认证会话（`accessToken` 与当前用户，禁止写入 `localStorage` / `sessionStorage`）、全局上传中心队列、经 `partialize` 白名单持久化的 UI 偏好（`ui.store.ts`）以及指令式确认弹窗（`confirm.store.ts`）。
+
+## 分层动效原语与零冲突红线
+
+- **性能分层（现代 CSS → 原生 WAAPI → 精准 FLIP）**：时长与曲线单一真源集中在 `src/styles/theme.css`（`--ease-out`、`--ease-drawer`、`--duration-*`）与 `src/lib/motion.ts`（`MOTION_EASE`、`MOTION_EASE_CSS`、`MOTION_SPRING`、`MOTION_TWEEN`、`MOTION_SIZE_DURATION_MS`）。
+- **根级严格约束**：`AppProviders` 统一包裹 `<MotionConfig reducedMotion="user">` 与 `<LazyMotion features={domLayout} strict>`（`domLayout` 仅含 `domAnimation` + 布局 FLIP，不含 `drag`/`pan` 以与 `@dnd-kit/react` 零冲突）。业务与组件只允许导入轻量 `m.*`，禁止导入 `motion.*`。
+- **按场景消费既定原语（优先复用 `src/components/motion/`，不散写临时动画壳）**：
+  - **L1 现代 CSS**：`.studio-cover-hover`（仅在 `@media (hover: hover) and (pointer: fine)` 生效）、`.studio-press`、`.studio-dual-drawer`（已知目标宽 `680px` ↔ `min(90vw, 1280px)`）、`.studio-sidebar-width`、`.studio-fade-in`（`@starting-style`）。禁止 `transition: all` 与 `ease-in`。
+  - **L2 原生 WAAPI**：`<MotionSize axis="height" | "width" | "both">` 以 `ResizeObserver` + `outer.animate()` 驱动内容变化引发的 `auto → auto` 容器宽高过渡（零 React 重渲染、零同步回流、静息态回归原生 `auto` 与 `overflow: visible`、支持中途无缝打断）；搭配 `<MotionSwitch mode="popLayout">`（默认）实现 Tab 与视图切换零停顿同步；`<MotionFloatBar>` 挂载在零高度悬浮槽位（`h-0`）内避免批选撑动卡片高度；`<PublishPulse>` 用于上架/发布一次性微点亮。
+  - **L3 精准 FLIP**：`<MotionList>` / `<MotionListItem>`（`AnimatePresence mode="popLayout"` + `layout="position"`）负责队列与列表增删重排位移；`<MotionIndicator>`（配合 `<LayoutGroup>` 共享 `layoutId`）负责侧栏、分段控制与 Tab 滑块。
+- **零冲突硬禁令**：
+  - 禁止在 HeroUI `Modal` / `Drawer` / `AlertDialog` / `Popover` / `Tooltip` 浮层外叠套 `AnimatePresence`（交由 HeroUI / React Aria 原生过渡）。
+  - 禁止对双宽抽屉外框、画廊长网格或 `@dnd-kit/react` 拖拽节点挂载 Motion `layout`。
+  - 禁止在高频滚动/拖拽表面、大表虚拟滚动或 `<ChartContainer>`（`ResponsiveContainer`）外层包裹 `<MotionSize>`（图表保持固定高度，避免 `ResizeObserver` 回路）。
+  - 全部新增动效必须完整响应 `prefers-reduced-motion: reduce`。
+
+## 图表、时间与 React Compiler / 编码门禁
+
+- **Recharts v3 图表**：一律包裹 `<ChartContainer>`（内置 `'use no memo';` 隔离 React Compiler，提供 `ChartSurfaceContext` 与 `CHART_COLORS` `--chart-1..5`）并配合 `<ChartTooltip>` 经 `portal={portalContainer}` 挂载到 `overflow-hidden` `<Card>` 同级 `overflow-visible` 节点，防止边缘裁切；因 Recharts v3 传入 `portal` 时会关闭内置定位，`ChartTooltip` 内部通过 `useLayoutEffect` 命令式更新 `translate3d` 坐标。
+- **时间与时区单一真源**：日期与时间格式化统一从 `@moelian/contracts/common` 导入 `SITE_TIME_ZONE`、`formatSiteDate`、`formatSiteDateTime`，不引入外部日期库，不硬编码 `'Asia/Shanghai'`。
+- **React Compiler 与全仓风格纪律**：
+  - 避免在 `useEffect` 内调用 `setState`（优先用派生状态如 `WorkCover` 的 `failedSrc === src`，或命令式 DOM 写入），避免在组件/Hook 中写 `try/finally` 触发 React Compiler bailout。
+  - 全量服从根仓库门禁：`func-style: expression`（组件与 Hook 用 `export const X = (...) => ...`）、`Array<T>` / `ReadonlyArray<T>`、对象契约优先 `interface`、禁 `any` 与无依据 `as`、原生 `<button>` 显式声明 `type`、注释正文 ≤2 行且单行 JSDoc 写在同一行。
+
+## 前端单测与交付前验证
+
+- **行为测试约定**：单测运行在 Vitest 5 + `happy-dom` + `@testing-library/react` + `@testing-library/user-event`（`apps/admin/vitest.config.mts`），优先按无障碍角色、标签与用户可见文本断言，不耦合组件内部类名。
+- **`happy-dom` 环境约束**：
+  - `tests/setup.ts` 全局设置 `MotionGlobalConfig.skipAnimations = true`，规避 `happy-dom@21` WAAPI mock 在 `cancel()` 后仍派发 `finish` 与未捕获 `AbortError` 的缺陷；渲染含 `m.*` 的组件单测须外包 `<LazyMotion features={domLayout} strict>`。
+  - `happy-dom` 内建的 `ResizeObserver` 桩返回 `0×0` 会覆盖 Recharts `initialDimension`，图表渲染单测须在用例中 `vi.stubGlobal('ResizeObserver', undefined)` 并在 `afterEach` 调用 `vi.unstubAllGlobals()` 还原。
+- **交付前必跑**：
+  - `pnpm check`（依次校验 `fmt:check`、`spell`、`lint`、TS 6 + TS 7 原生 `typecheck`、`knip`）；
+  - `pnpm exec vitest run --project admin`（触及跨包或配置时补跑全仓 `pnpm test`）；
+  - `pnpm build:admin`（验证 Rolldown 生产构建与样式/Worker 打包无误）。
