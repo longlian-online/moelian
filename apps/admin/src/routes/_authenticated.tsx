@@ -1,9 +1,11 @@
 import { Spinner, toast } from '@heroui/react';
 import { createFileRoute, Link, Outlet, redirect, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { APP_NAV_ITEMS, AppShell } from '@/app/AppShell';
-import type { AppNavPath } from '@/app/AppShell';
+import type { AppNavItem, AppNavPath } from '@/app/AppShell';
+import { DEFAULT_ADMINS_SEARCH } from '@/features/admins/search';
 import { getLastInvalidationReason, refreshSession } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
@@ -14,6 +16,8 @@ import {
   DEFAULT_AUTHENTICATED_PATH,
   LOGIN_PATHNAME,
 } from '@/features/auth/redirect';
+import { DEFAULT_FEEDBACK_SEARCH } from '@/features/feedback/search';
+import { DEFAULT_TAGS_SEARCH } from '@/features/tags/search';
 import { resolveMainSiteUrl } from '@/lib/env';
 
 const NAV_PREFIX_PATHS: ReadonlyArray<AppNavPath> = APP_NAV_ITEMS.map((item) => item.path).filter(
@@ -26,6 +30,63 @@ const PAGE_TITLE_MAP: Readonly<Record<AppNavPath, string>> = {
   '/tags': '标签',
   '/feedback': '读者来信',
   '/admins': '站务成员',
+};
+
+type WiredNavPath = Exclude<AppNavPath, '/works'>;
+
+const WIRED_NAV_LINK_CONFIG = {
+  '/': { to: '/', activeOptions: { exact: true } },
+  '/tags': { to: '/tags', search: DEFAULT_TAGS_SEARCH },
+  '/feedback': { to: '/feedback', search: DEFAULT_FEEDBACK_SEARCH },
+  '/admins': { to: '/admins', search: DEFAULT_ADMINS_SEARCH },
+} as const;
+
+const isWiredNavPath = (path: AppNavPath): path is WiredNavPath => path in WIRED_NAV_LINK_CONFIG;
+
+interface NavLinkRenderArgs {
+  readonly item: AppNavItem;
+  readonly active: boolean;
+  readonly collapsed: boolean;
+  readonly className: string;
+  readonly content: ReactNode;
+  readonly onSelect: () => void;
+}
+
+const renderShellNavItem = ({
+  item,
+  active,
+  collapsed,
+  className,
+  content,
+  onSelect,
+}: NavLinkRenderArgs): ReactNode => {
+  const sharedProps = {
+    'aria-current': active ? ('page' as const) : undefined,
+    className,
+    title: collapsed ? item.label : undefined,
+  };
+
+  if (isWiredNavPath(item.path)) {
+    const linkConfig = WIRED_NAV_LINK_CONFIG[item.path];
+    return (
+      <Link {...linkConfig} {...sharedProps} onClick={onSelect}>
+        {content}
+      </Link>
+    );
+  }
+
+  return (
+    <button
+      {...sharedProps}
+      type="button"
+      onClick={() => {
+        onSelect();
+        toast.info(`${item.label}工作区将在后续切片接入`);
+      }}
+    >
+      {content}
+    </button>
+  );
 };
 
 export const resolveActiveNavPath = (pathname: string): AppNavPath => {
@@ -79,37 +140,7 @@ const AuthenticatedLayout = () => {
           }}
         />
       )}
-      renderNavItem={({ item, active, collapsed, className, content, onSelect }) => {
-        if (item.path === DEFAULT_AUTHENTICATED_PATH) {
-          return (
-            <Link
-              activeOptions={{ exact: true }}
-              aria-current={active ? 'page' : undefined}
-              className={className}
-              title={collapsed ? item.label : undefined}
-              to="/"
-              onClick={onSelect}
-            >
-              {content}
-            </Link>
-          );
-        }
-
-        return (
-          <button
-            aria-current={active ? 'page' : undefined}
-            className={className}
-            title={collapsed ? item.label : undefined}
-            type="button"
-            onClick={() => {
-              onSelect();
-              toast.info(`${item.label}工作区将在后续切片接入`);
-            }}
-          >
-            {content}
-          </button>
-        );
-      }}
+      renderNavItem={renderShellNavItem}
       title={PAGE_TITLE_MAP[activePath]}
     >
       <Outlet />

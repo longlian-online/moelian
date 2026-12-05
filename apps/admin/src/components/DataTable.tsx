@@ -1,0 +1,523 @@
+import { Checkbox, ListBox, Pagination, Select, Skeleton } from '@heroui/react';
+import {
+  createColumnHelper,
+  flexRender,
+  functionalUpdate,
+  metaHelper,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  tableFeatures,
+  useTable,
+} from '@tanstack/react-table';
+import type {
+  ColumnDef,
+  PaginationState,
+  RowData,
+  RowSelectionState,
+  SortingState,
+  Updater,
+} from '@tanstack/react-table';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import type { MouseEvent, ReactNode } from 'react';
+
+import { EmptyState } from '@/components/EmptyState';
+import { ErrorState } from '@/components/ErrorState';
+
+interface DataTableColumnMeta {
+  readonly align?: 'left' | 'center' | 'right';
+  readonly headerClassName?: string;
+  readonly cellClassName?: string;
+}
+
+export const DATA_TABLE_FEATURES = tableFeatures({
+  rowSortingFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  columnMeta: metaHelper<DataTableColumnMeta>(),
+});
+
+export type DataTableFeatures = typeof DATA_TABLE_FEATURES;
+
+export type DataTableColumnDef<TData extends RowData> = ColumnDef<DataTableFeatures, TData>;
+
+export const createDataTableColumnHelper = <TData extends RowData>() =>
+  createColumnHelper<DataTableFeatures, TData>();
+
+export interface DataTableSortState {
+  readonly id: string;
+  readonly desc: boolean;
+}
+
+export interface DataTablePagination {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly total: number;
+  readonly onPageChange: (page: number) => void;
+  readonly pageSizeOptions?: ReadonlyArray<number>;
+  readonly onPageSizeChange?: (pageSize: number) => void;
+}
+
+export interface DataTableSelection<TData> {
+  readonly selectedIds: ReadonlySet<string>;
+  readonly onSelectionChange: (nextSelectedIds: Set<string>, selectedRows: Array<TData>) => void;
+  readonly isRowSelectable?: (row: TData) => boolean;
+  readonly selectAllAriaLabel?: string;
+  readonly selectRowAriaLabel?: (row: TData) => string;
+}
+
+export interface DataTableProps<TData extends RowData> {
+  readonly data: ReadonlyArray<TData>;
+  readonly columns: ReadonlyArray<DataTableColumnDef<TData>>;
+  readonly getRowId: (row: TData, index: number) => string;
+  readonly ariaLabel: string;
+  readonly loading?: boolean;
+  readonly skeletonRows?: number;
+  readonly error?: unknown;
+  readonly onRetry?: () => void;
+  readonly emptyTitle?: string;
+  readonly emptyDescription?: string;
+  readonly emptyAction?: ReactNode;
+  readonly sorting?: DataTableSortState | null;
+  readonly onSortingChange?: (next: DataTableSortState | null) => void;
+  readonly pagination?: DataTablePagination;
+  readonly selection?: DataTableSelection<TData>;
+  readonly density?: 'comfortable' | 'compact';
+  readonly onRowClick?: (row: TData) => void;
+  readonly rowClassName?: (row: TData) => string | undefined;
+  readonly footerSlot?: ReactNode;
+  readonly className?: string;
+}
+
+type PaginationRangeItem = number | 'ellipsis';
+
+const DEFAULT_SKELETON_ROWS = 5;
+const MAX_VISIBLE_PAGES = 7;
+const SELECTION_COLUMN_ID = '__select__';
+const INTERACTIVE_ROW_TARGET_SELECTOR =
+  'button, a, input, select, textarea, label, [role="button"], [role="checkbox"], [role="switch"]';
+
+const ALIGN_CLASS_MAP: Readonly<Record<'left' | 'center' | 'right', string>> = {
+  left: 'text-left',
+  center: 'text-center',
+  right: 'text-right',
+};
+
+const SORT_BUTTON_JUSTIFY_MAP: Readonly<Record<'left' | 'center' | 'right', string>> = {
+  left: 'justify-start',
+  center: 'justify-center',
+  right: 'justify-end',
+};
+
+export const buildPaginationRange = (
+  currentPage: number,
+  pageCount: number,
+): ReadonlyArray<PaginationRangeItem> => {
+  if (pageCount <= MAX_VISIBLE_PAGES) {
+    return Array.from({ length: pageCount }, (_, index) => index + 1);
+  }
+  const safePage = Math.min(Math.max(1, currentPage), pageCount);
+  if (safePage <= 4) {
+    return [1, 2, 3, 4, 5, 'ellipsis', pageCount];
+  }
+  if (safePage >= pageCount - 3) {
+    return [1, 'ellipsis', pageCount - 4, pageCount - 3, pageCount - 2, pageCount - 1, pageCount];
+  }
+  return [1, 'ellipsis', safePage - 1, safePage, safePage + 1, 'ellipsis', pageCount];
+};
+
+const toRowSelectionState = (selectedIds: ReadonlySet<string>): RowSelectionState => {
+  const next: RowSelectionState = {};
+  for (const id of selectedIds) {
+    next[id] = true;
+  }
+  return next;
+};
+
+const toAriaSort = (sortDirection: false | 'asc' | 'desc'): 'ascending' | 'descending' | 'none' => {
+  if (sortDirection === 'asc') {
+    return 'ascending';
+  }
+  if (sortDirection === 'desc') {
+    return 'descending';
+  }
+  return 'none';
+};
+
+const isInteractiveEventTarget = (event: MouseEvent<HTMLTableRowElement>): boolean =>
+  event.target instanceof Element && event.target.closest(INTERACTIVE_ROW_TARGET_SELECTOR) !== null;
+
+const createSelectionColumn = <TData extends RowData>(
+  selection: DataTableSelection<TData>,
+): DataTableColumnDef<TData> => ({
+  id: SELECTION_COLUMN_ID,
+  enableSorting: false,
+  meta: {
+    align: 'center',
+    headerClassName: 'w-11',
+    cellClassName: 'w-11',
+  },
+  header: ({ table }) => {
+    const selectableRows = table.getRowModel().rows.filter((row) => row.getCanSelect());
+    const allSelected =
+      selectableRows.length > 0 && selectableRows.every((row) => row.getIsSelected());
+    const someSelected = !allSelected && selectableRows.some((row) => row.getIsSelected());
+    return (
+      <div className="flex items-center justify-center">
+        <Checkbox
+          aria-label={selection.selectAllAriaLabel ?? '全选当前页'}
+          isDisabled={selectableRows.length === 0}
+          isIndeterminate={someSelected}
+          isSelected={allSelected}
+          variant="secondary"
+          onChange={(checked) => table.toggleAllRowsSelected(checked)}
+        >
+          <Checkbox.Content>
+            <Checkbox.Control className="border border-border">
+              <Checkbox.Indicator />
+            </Checkbox.Control>
+          </Checkbox.Content>
+        </Checkbox>
+      </div>
+    );
+  },
+  cell: ({ row }) => (
+    <div className="flex items-center justify-center">
+      <Checkbox
+        aria-label={
+          selection.selectRowAriaLabel ? selection.selectRowAriaLabel(row.original) : '选择此行'
+        }
+        isDisabled={!row.getCanSelect()}
+        isSelected={row.getIsSelected()}
+        variant="secondary"
+        onChange={(checked) => row.toggleSelected(checked)}
+      >
+        <Checkbox.Content>
+          <Checkbox.Control className="border border-border">
+            <Checkbox.Indicator />
+          </Checkbox.Control>
+        </Checkbox.Content>
+      </Checkbox>
+    </div>
+  ),
+});
+
+export const DataTable = <TData extends RowData>({
+  data,
+  columns,
+  getRowId,
+  ariaLabel,
+  loading = false,
+  skeletonRows = DEFAULT_SKELETON_ROWS,
+  error,
+  onRetry,
+  emptyTitle = '暂无数据',
+  emptyDescription,
+  emptyAction,
+  sorting = null,
+  onSortingChange,
+  pagination,
+  selection,
+  density = 'comfortable',
+  onRowClick,
+  rowClassName,
+  footerSlot,
+  className,
+}: DataTableProps<TData>) => {
+  const tableData = [...data];
+  const resolvedColumns: ReadonlyArray<DataTableColumnDef<TData>> =
+    selection !== undefined ? [createSelectionColumn(selection), ...columns] : columns;
+
+  const sortingState: SortingState =
+    sorting !== null ? [{ id: sorting.id, desc: sorting.desc }] : [];
+  const rowSelectionState: RowSelectionState =
+    selection !== undefined ? toRowSelectionState(selection.selectedIds) : {};
+  const paginationState: PaginationState = {
+    pageIndex: pagination !== undefined ? Math.max(0, pagination.page - 1) : 0,
+    pageSize:
+      pagination !== undefined ? Math.max(1, pagination.pageSize) : Math.max(1, data.length),
+  };
+
+  const handleSortingUpdate = (updater: Updater<SortingState>): void => {
+    if (onSortingChange === undefined) {
+      return;
+    }
+    const nextSorting = functionalUpdate(updater, sortingState);
+    const primary = nextSorting[0];
+    onSortingChange(primary !== undefined ? { id: primary.id, desc: primary.desc } : null);
+  };
+
+  const handleSelectionUpdate = (updater: Updater<RowSelectionState>): void => {
+    if (selection === undefined) {
+      return;
+    }
+    const nextRecord = functionalUpdate(updater, rowSelectionState);
+    const nextIds = new Set(Object.keys(nextRecord));
+    const selectedRows = data.filter((item, index) => nextIds.has(getRowId(item, index)));
+    selection.onSelectionChange(nextIds, selectedRows);
+  };
+
+  const table = useTable({
+    features: DATA_TABLE_FEATURES,
+    data: tableData,
+    columns: resolvedColumns,
+    getRowId,
+    manualSorting: true,
+    manualPagination: true,
+    sortDescFirst: true,
+    enableSorting: onSortingChange !== undefined,
+    enableMultiSort: false,
+    rowCount: pagination?.total ?? data.length,
+    enableRowSelection:
+      selection !== undefined ? (row) => selection.isRowSelectable?.(row.original) ?? true : false,
+    state: {
+      sorting: sortingState,
+      rowSelection: rowSelectionState,
+      pagination: paginationState,
+    },
+    onSortingChange: handleSortingUpdate,
+    onRowSelectionChange: handleSelectionUpdate,
+  });
+
+  const hasErrorWithoutData =
+    !loading && error !== undefined && error !== null && data.length === 0;
+  const isInitialLoading = loading && data.length === 0;
+  const isEmpty = !loading && !hasErrorWithoutData && data.length === 0;
+  const isRefetching = loading && data.length > 0;
+
+  const headerPaddingClass = density === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3';
+  const cellPaddingClass = density === 'compact' ? 'px-3 py-2' : 'px-4 py-3';
+  const columnCount = Math.max(1, table.getAllLeafColumns().length);
+
+  const pageCount =
+    pagination !== undefined && pagination.total > 0
+      ? Math.max(1, Math.ceil(pagination.total / Math.max(1, pagination.pageSize)))
+      : 0;
+  const showPagination = pagination !== undefined && pagination.total > 0;
+  const showFooter = showPagination || footerSlot !== undefined;
+
+  return (
+    <div
+      aria-busy={loading || undefined}
+      className={`overflow-hidden rounded-xl border border-border bg-surface ${className ?? ''}`}
+    >
+      {hasErrorWithoutData ? (
+        <ErrorState compact error={error} onRetry={onRetry} />
+      ) : isEmpty ? (
+        <EmptyState
+          action={emptyAction}
+          compact
+          description={emptyDescription}
+          title={emptyTitle}
+        />
+      ) : (
+        <div className="w-full min-w-0 overflow-x-auto">
+          <table
+            aria-label={ariaLabel}
+            className="w-full border-collapse text-left text-sm tabular-nums"
+          >
+            <thead>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr
+                  key={headerGroup.id}
+                  className="border-b border-separator bg-surface-secondary/60 text-xs font-medium text-muted"
+                >
+                  {headerGroup.headers.map((header) => {
+                    const meta = header.column.columnDef.meta;
+                    const align = meta?.align ?? 'left';
+                    const canSort = header.column.getCanSort();
+                    const sortDir = header.column.getIsSorted();
+                    return (
+                      <th
+                        key={header.id}
+                        aria-sort={canSort ? toAriaSort(sortDir) : undefined}
+                        className={`${headerPaddingClass} ${ALIGN_CLASS_MAP[align]} font-medium whitespace-nowrap ${meta?.headerClassName ?? ''}`}
+                        colSpan={header.colSpan}
+                        scope="col"
+                      >
+                        {header.isPlaceholder ? null : canSort ? (
+                          <button
+                            className={`inline-flex w-full items-center gap-1 rounded-md text-xs font-medium transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none ${SORT_BUTTON_JUSTIFY_MAP[align]}`}
+                            type="button"
+                            onClick={header.column.getToggleSortingHandler()}
+                          >
+                            <span>
+                              <table.FlexRender header={header} />
+                            </span>
+                            {sortDir === 'asc' ? (
+                              <ArrowUp
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-accent"
+                                strokeWidth={1.75}
+                              />
+                            ) : sortDir === 'desc' ? (
+                              <ArrowDown
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-accent"
+                                strokeWidth={1.75}
+                              />
+                            ) : (
+                              <ArrowUpDown
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-muted/60"
+                                strokeWidth={1.75}
+                              />
+                            )}
+                          </button>
+                        ) : (
+                          <table.FlexRender header={header} />
+                        )}
+                      </th>
+                    );
+                  })}
+                </tr>
+              ))}
+            </thead>
+
+            <tbody
+              className={`divide-y divide-separator/70 transition-opacity duration-150 ${
+                isRefetching ? 'opacity-60' : 'opacity-100'
+              }`}
+            >
+              {isInitialLoading
+                ? Array.from({ length: skeletonRows }, (_, rowIndex) => (
+                    <tr key={`skeleton-${rowIndex}`} data-testid="data-table-skeleton-row">
+                      {Array.from({ length: columnCount }, (__, colIndex) => (
+                        <td key={`skeleton-cell-${colIndex}`} className={cellPaddingClass}>
+                          <Skeleton className="h-4 w-full rounded-md" />
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                : table.getRowModel().rows.map((row) => {
+                    const customRowClass = rowClassName?.(row.original) ?? '';
+                    const isSelected = row.getIsSelected();
+                    return (
+                      <tr
+                        key={row.id}
+                        className={`transition-colors hover:bg-surface-secondary/45 ${
+                          isSelected ? 'bg-accent-soft/35' : ''
+                        } ${onRowClick !== undefined ? 'cursor-pointer' : ''} ${customRowClass}`}
+                        data-selected={isSelected ? 'true' : undefined}
+                        onClick={
+                          onRowClick !== undefined
+                            ? (event) => {
+                                if (!isInteractiveEventTarget(event)) {
+                                  onRowClick(row.original);
+                                }
+                              }
+                            : undefined
+                        }
+                      >
+                        {row.getAllCells().map((cell) => {
+                          const meta = cell.column.columnDef.meta;
+                          const align = meta?.align ?? 'left';
+                          return (
+                            <td
+                              key={cell.id}
+                              className={`${cellPaddingClass} ${ALIGN_CLASS_MAP[align]} ${meta?.cellClassName ?? ''}`}
+                            >
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {showFooter ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-separator bg-surface-secondary/35 px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-3">
+            {footerSlot}
+            {showPagination &&
+            pagination.pageSizeOptions !== undefined &&
+            pagination.pageSizeOptions.length > 0 &&
+            pagination.onPageSizeChange !== undefined ? (
+              <Select
+                aria-label="每页显示条数"
+                className="w-28"
+                value={String(pagination.pageSize)}
+                variant="secondary"
+                onChange={(nextKey) => {
+                  if (typeof nextKey === 'string' || typeof nextKey === 'number') {
+                    const parsed = Number(nextKey);
+                    if (Number.isInteger(parsed) && parsed > 0) {
+                      pagination.onPageSizeChange?.(parsed);
+                    }
+                  }
+                }}
+              >
+                <Select.Trigger className="h-8 min-h-8 text-xs">
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {pagination.pageSizeOptions.map((option) => (
+                      <ListBox.Item key={option} id={String(option)} textValue={`${option} 条/页`}>
+                        {option} 条/页
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+            ) : null}
+          </div>
+
+          {showPagination ? (
+            <Pagination className="w-auto flex-wrap justify-end gap-3" size="sm">
+              <Pagination.Summary className="text-xs text-muted tabular-nums">
+                共 {pagination.total} 条，第 {pagination.page} / {pageCount} 页
+              </Pagination.Summary>
+              {pageCount > 1 ? (
+                <Pagination.Content>
+                  <Pagination.Item>
+                    <Pagination.Previous
+                      aria-label="上一页"
+                      isDisabled={pagination.page <= 1}
+                      onPress={() => pagination.onPageChange(pagination.page - 1)}
+                    >
+                      <Pagination.PreviousIcon />
+                      <span>上一页</span>
+                    </Pagination.Previous>
+                  </Pagination.Item>
+
+                  {buildPaginationRange(pagination.page, pageCount).map((item, index) => (
+                    <Pagination.Item key={item === 'ellipsis' ? `ellipsis-${index}` : item}>
+                      {item === 'ellipsis' ? (
+                        <Pagination.Ellipsis />
+                      ) : (
+                        <Pagination.Link
+                          isActive={item === pagination.page}
+                          onPress={() => pagination.onPageChange(item)}
+                        >
+                          {item}
+                        </Pagination.Link>
+                      )}
+                    </Pagination.Item>
+                  ))}
+
+                  <Pagination.Item>
+                    <Pagination.Next
+                      aria-label="下一页"
+                      isDisabled={pagination.page >= pageCount}
+                      onPress={() => pagination.onPageChange(pagination.page + 1)}
+                    >
+                      <span>下一页</span>
+                      <Pagination.NextIcon />
+                    </Pagination.Next>
+                  </Pagination.Item>
+                </Pagination.Content>
+              ) : null}
+            </Pagination>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+};

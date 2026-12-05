@@ -1,4 +1,4 @@
-import { createORPCClient, isORPCErrorJson } from '@orpc/client';
+import { createORPCClient, isORPCErrorJson, ORPCError } from '@orpc/client';
 import type { ContractRouterClient } from '@orpc/contract';
 import { OpenAPILink } from '@orpc/openapi/fetch';
 import { createTanstackQueryUtils } from '@orpc/tanstack-query';
@@ -21,7 +21,19 @@ const AUTH_LOGIN_PROCEDURE = 'auth.login';
 const AUTH_REFRESH_PROCEDURE = 'auth.refresh';
 const AUTH_LOGOUT_PROCEDURE = 'auth.logout';
 const ADMIN_DISABLED_CODE: AppErrorCode = 'ADMIN_DISABLED';
+const UNAUTHORIZED_CODE: AppErrorCode = 'UNAUTHORIZED';
 const BEARER_HEADER_RE = /^Bearer[ \t]+(\S+)$/i;
+
+export const extractOrpcErrorCode = (error: unknown): string | undefined =>
+  error instanceof ORPCError && typeof error.code === 'string' ? error.code : undefined;
+
+export const isSessionInvalidatedError = (error: unknown): boolean => {
+  const code = extractOrpcErrorCode(error);
+  if (code === ADMIN_DISABLED_CODE) {
+    return true;
+  }
+  return code === UNAUTHORIZED_CODE && useAuthStore.getState().authStatus === 'unauthenticated';
+};
 
 export const AUTH_REFRESH_EXEMPT_PROCEDURES: ReadonlySet<string> = new Set([
   AUTH_LOGIN_PROCEDURE,

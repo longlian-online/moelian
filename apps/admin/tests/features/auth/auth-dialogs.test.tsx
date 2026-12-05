@@ -1,4 +1,4 @@
-import { Button, toast } from '@heroui/react';
+import { toast } from '@heroui/react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { domLayout, LazyMotion } from 'motion/react';
@@ -11,7 +11,8 @@ import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { MemberMenu } from '@/features/auth/MemberMenu';
 import { ProfileDialog } from '@/features/auth/ProfileDialog';
-import type { ProfileAvatarSlotContext } from '@/features/auth/ProfileDialog';
+import * as coverEncode from '@/features/media/cover-encode';
+import * as uploadResourceModule from '@/features/media/upload-resource';
 import { useUiStore } from '@/stores/ui.store';
 import type { AuthAdmin, AuthTokenResponse } from '@moelian/contracts/auth';
 import { APP_ERRORS } from '@moelian/contracts/errors';
@@ -23,37 +24,29 @@ import {
   setupTestAuthRuntime,
 } from './auth-test-helpers';
 
-const renderUploadSlot = (ctx: ProfileAvatarSlotContext) => (
-  <Button
-    size="sm"
-    type="button"
-    variant="secondary"
-    onPress={() =>
-      ctx.setPendingAvatar({
-        id: 88,
-        previewUrl: 'https://cdn.moelian.test/new-avatar.webp',
-      })
-    }
-  >
-    更换头像
-  </Button>
-);
-
-const renderInvalidUploadSlot = (ctx: ProfileAvatarSlotContext) => (
-  <Button
-    size="sm"
-    type="button"
-    variant="secondary"
-    onPress={() =>
-      ctx.setPendingAvatar({
-        id: -1,
-        previewUrl: 'https://cdn.moelian.test/invalid.webp',
-      })
-    }
-  >
-    注入非法头像ID
-  </Button>
-);
+vi.mock('react-easy-crop', () => ({
+  default: ({
+    onCropComplete,
+  }: {
+    readonly onCropComplete?: (
+      area: { x: number; y: number; width: number; height: number },
+      areaPixels: { x: number; y: number; width: number; height: number },
+    ) => void;
+  }) => (
+    <div
+      ref={(node) => {
+        if (node !== null && node.dataset.reported !== 'true') {
+          node.dataset.reported = 'true';
+          onCropComplete?.(
+            { x: 0, y: 0, width: 100, height: 100 },
+            { x: 0, y: 0, width: 120, height: 120 },
+          );
+        }
+      }}
+      data-testid="mock-easy-cropper"
+    />
+  ),
+}));
 
 const parseJsonBody = (init?: RequestInit): unknown =>
   typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
@@ -215,8 +208,16 @@ describe('ProfileDialog', () => {
     expect(toastSuccessSpy).toHaveBeenCalledWith('个人资料已更新');
   });
 
-  it('点击清除头像提交 avatarId: null，并支持撤销清除与 Slice 5 上传接缝', async () => {
+  it('支持清除头像与撤销清除，并完成 1:1 头像裁剪取消零上传与提交时直传闭环', async () => {
     const user = userEvent.setup();
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:avatar-preview');
+    const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const croppedFile = new File(['webp'], 'avatar-cropped.webp', { type: 'image/webp' });
+    vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
+    const uploadSpy = vi
+      .spyOn(uploadResourceModule, 'uploadResource')
+      .mockResolvedValue({ resourceId: 88, url: 'https://cos.test/avatar-put' });
+
     const clearedAdmin: AuthAdmin = { ...MOCK_ADMIN, avatarUrl: null };
     const swappedAdmin: AuthAdmin = {
       ...MOCK_ADMIN,
@@ -229,9 +230,7 @@ describe('ProfileDialog', () => {
     vi.stubGlobal('fetch', fetchMock);
     const onOpenChange = vi.fn<(open: boolean) => void>();
 
-    const { rerender } = render(
-      <ProfileDialog isOpen renderAvatarUpload={renderUploadSlot} onOpenChange={onOpenChange} />,
-    );
+    const { rerender } = render(<ProfileDialog isOpen onOpenChange={onOpenChange} />);
 
     await user.click(screen.getByRole('button', { name: '清除头像' }));
     expect(screen.getByRole('button', { name: '撤销清除' })).toBeTruthy();
@@ -248,53 +247,75 @@ describe('ProfileDialog', () => {
       nickname: '编辑小莲',
       avatarId: null,
     });
+    expect(uploadSpy).not.toHaveBeenCalled();
 
     rerender(<ProfileDialog isOpen={false} onOpenChange={onOpenChange} />);
-    rerender(
-      <ProfileDialog isOpen renderAvatarUpload={renderUploadSlot} onOpenChange={onOpenChange} />,
-    );
+    rerender(<ProfileDialog isOpen onOpenChange={onOpenChange} />);
 
-    await user.click(screen.getByRole('button', { name: '更换头像' }));
+    const fileInput = screen.getByLabelText('选择头像文件');
+    await user.upload(fileInput, new File(['raw-1'], 'raw1.png', { type: 'image/png' }));
+    expect(await screen.findByRole('heading', { name: '裁剪头像' })).toBeTruthy();
+    const cancelButtons = screen.getAllByRole('button', { name: '取消' });
+    const cropCancelBtn = cancelButtons.at(-1);
+    expect(cropCancelBtn).toBeDefined();
+    if (cropCancelBtn !== undefined) {
+      await user.click(cropCancelBtn);
+    }
+    expect(uploadSpy).not.toHaveBeenCalled();
+
+    await user.upload(fileInput, new File(['raw-2'], 'raw2.png', { type: 'image/png' }));
+    expect(await screen.findByRole('heading', { name: '裁剪头像' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '确认裁剪' }));
+
+    // 裁剪确认后尚未点击“保存资料”，绝不提前触发直传。
+    expect(uploadSpy).not.toHaveBeenCalled();
+
     await user.click(screen.getByRole('button', { name: '保存资料' }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+    expect(uploadSpy).toHaveBeenCalledWith(croppedFile, 'Avatar', expect.any(Object));
     expect(parseJsonBody(fetchMock.mock.calls[1]?.[1])).toEqual({
       nickname: '编辑小莲',
       avatarId: 88,
     });
+    expect(createUrlSpy).toHaveBeenCalled();
+    expect(revokeUrlSpy).toHaveBeenCalled();
   });
 
-  it('RESOURCE_INVALID 展示弹窗内联错误，非昵称字段校验失败不误挂到昵称字段', async () => {
+  it('RESOURCE_INVALID 展示弹窗内联错误与危险提示，昵称非法时不触发头像上传', async () => {
     const user = userEvent.setup();
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:avatar-preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const croppedFile = new File(['webp'], 'avatar-cropped.webp', { type: 'image/webp' });
+    vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
+    const uploadSpy = vi
+      .spyOn(uploadResourceModule, 'uploadResource')
+      .mockResolvedValue({ resourceId: 88, url: 'https://cos.test/avatar-put' });
     vi.stubGlobal(
       'fetch',
       vi.fn<typeof fetch>(async () => orpcErrorResponse('RESOURCE_INVALID')),
     );
+    const toastDangerSpy = vi.spyOn(toast, 'danger');
     const onOpenChange = vi.fn<(open: boolean) => void>();
 
-    const { rerender } = render(
-      <ProfileDialog
-        isOpen
-        renderAvatarUpload={renderInvalidUploadSlot}
-        onOpenChange={onOpenChange}
-      />,
-    );
+    render(<ProfileDialog isOpen onOpenChange={onOpenChange} />);
 
-    await user.click(screen.getByRole('button', { name: '注入非法头像ID' }));
+    const fileInput = screen.getByLabelText('选择头像文件');
+    await user.upload(fileInput, new File(['raw'], 'raw.png', { type: 'image/png' }));
+    await user.click(await screen.findByRole('button', { name: '确认裁剪' }));
+
+    const nicknameInput = screen.getByLabelText('显示昵称');
+    await user.clear(nicknameInput);
     await user.click(screen.getByRole('button', { name: '保存资料' }));
-    expect(screen.getByRole('alert')).toBeTruthy();
-    expect(screen.queryByText('昵称格式无效')).toBeNull();
+    expect(uploadSpy).not.toHaveBeenCalled();
+    expect(screen.getByText('昵称不能为空')).toBeTruthy();
 
-    rerender(<ProfileDialog isOpen={false} onOpenChange={onOpenChange} />);
-    rerender(
-      <ProfileDialog isOpen renderAvatarUpload={renderUploadSlot} onOpenChange={onOpenChange} />,
-    );
-
-    await user.click(screen.getByRole('button', { name: '更换头像' }));
+    await user.type(nicknameInput, '新昵称');
     await user.click(screen.getByRole('button', { name: '保存资料' }));
     expect(await screen.findByText(APP_ERRORS.RESOURCE_INVALID.message)).toBeTruthy();
+    expect(toastDangerSpy).toHaveBeenCalledWith(APP_ERRORS.RESOURCE_INVALID.message);
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });

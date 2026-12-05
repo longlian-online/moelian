@@ -1,60 +1,6 @@
 import { Button, Description, FieldError, InputGroup, Label, TextField } from '@heroui/react';
-import { ORPCError } from '@orpc/client';
-import { AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
-
-import { useAuthStore } from '@/features/auth/auth.store';
-import type { AppErrorCode } from '@moelian/contracts/errors';
-
-const GRAPHEME_SEGMENTER = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
-const ADMIN_DISABLED_CODE: AppErrorCode = 'ADMIN_DISABLED';
-const UNAUTHORIZED_CODE: AppErrorCode = 'UNAUTHORIZED';
-
-export const resolveAdminAvatarInitial = (nickname: string, username: string): string => {
-  const trimmed = nickname.trim();
-  for (const { segment } of GRAPHEME_SEGMENTER.segment(trimmed)) {
-    return segment.toUpperCase();
-  }
-  return username.slice(0, 1).toUpperCase() || 'M';
-};
-
-export const extractOrpcErrorCode = (error: unknown): string | undefined =>
-  error instanceof ORPCError && typeof error.code === 'string' ? error.code : undefined;
-
-export const isSessionInvalidatedError = (error: unknown): boolean => {
-  const code = extractOrpcErrorCode(error);
-  if (code === ADMIN_DISABLED_CODE) {
-    return true;
-  }
-  return code === UNAUTHORIZED_CODE && useAuthStore.getState().authStatus === 'unauthenticated';
-};
-
-// 在退场动画保持期间（useOverlayExitHold）重开弹窗时递增 key，确保子表单状态重置。
-export const useDialogOpenSession = (isOpen: boolean): number => {
-  const [prevOpen, setPrevOpen] = useState(false);
-  const [openSession, setOpenSession] = useState(0);
-  if (isOpen !== prevOpen) {
-    setPrevOpen(isOpen);
-    if (isOpen) {
-      setOpenSession((count) => count + 1);
-    }
-  }
-  return openSession;
-};
-
-export interface FormAlertBannerProps {
-  readonly message: string;
-}
-
-export const FormAlertBanner = ({ message }: FormAlertBannerProps) => (
-  <div
-    className="flex items-center gap-2 rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-sm text-danger-soft-foreground"
-    role="alert"
-  >
-    <AlertCircle aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-    <span>{message}</span>
-  </div>
-);
 
 export interface PasswordFieldProps {
   readonly name: string;

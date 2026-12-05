@@ -3,14 +3,10 @@ import { safe } from '@orpc/client';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 
-import {
-  extractOrpcErrorCode,
-  FormAlertBanner,
-  isSessionInvalidatedError,
-  PasswordField,
-  useDialogOpenSession,
-} from '@/features/auth/auth-form-ui';
-import { orpcClient } from '@/lib/orpc';
+import { FormAlertBanner } from '@/components/FormAlertBanner';
+import { PasswordField } from '@/features/auth/auth-form-ui';
+import { extractOrpcErrorCode, isSessionInvalidatedError, orpcClient } from '@/lib/orpc';
+import { useDialogOpenSession } from '@/lib/ui-hooks';
 import { AuthChangePasswordBodySchema } from '@moelian/contracts/auth';
 import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
