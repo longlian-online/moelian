@@ -17,6 +17,8 @@ import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
 import { SystemModule } from '#infra/system/system.module.ts';
 import { CleanupModule } from '#jobs/cleanup/cleanup.module.ts';
+import { WorkMetricsModule } from '#jobs/work-metrics/work-metrics.module.ts';
+import { AdminsModule } from '#modules/admins/admins.module.ts';
 import { AnalyticsModule } from '#modules/analytics/analytics.module.ts';
 import { AuthModule } from '#modules/auth/auth.module.ts';
 import { ChaptersModule } from '#modules/chapters/chapters.module.ts';
@@ -26,7 +28,6 @@ import { ResourcesModule } from '#modules/resources/resources.module.ts';
 import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { TagsModule } from '#modules/tags/tags.module.ts';
 import { UploadsModule } from '#modules/uploads/uploads.module.ts';
-import { UsersModule } from '#modules/users/users.module.ts';
 import { WorksModule } from '#modules/works/works.module.ts';
 
 @Module({
@@ -44,15 +45,16 @@ import { WorksModule } from '#modules/works/works.module.ts';
     ResourcesModule,
     SessionsModule,
     TagsModule,
-    UsersModule,
+    AdminsModule,
     AuthModule,
     AnalyticsModule,
-    ChaptersModule,
     WorksModule,
+    ChaptersModule,
     UploadsModule,
     FeedbacksModule,
     ReaderClassificationsModule,
     CleanupModule,
+    WorkMetricsModule,
   ],
 })
 export class AppModule {

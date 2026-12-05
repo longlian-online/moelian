@@ -2,20 +2,17 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
+import { SHARE_ANALYTICS_EVENT_CODES, WORK_ANALYTICS_EVENT_TYPES } from '@moelian/contracts/public';
 import type {
   PublicAnalyticsEventBody,
   PublicWorkAnalyticsEventBody,
 } from '@moelian/contracts/public';
 import type { DbClient, Prisma } from '@moelian/db';
-import { Status } from '@moelian/db';
+import { PublishStatus } from '@moelian/db';
 
-const WORK_EVENT_TYPE = {
-  detail: 'work_detail_view',
-  chapter: 'chapter_view',
-  chapter_complete: 'chapter_complete',
-} as const;
+const SHARE_EVENT_CODE_SET: ReadonlySet<string> = new Set(SHARE_ANALYTICS_EVENT_CODES);
 
-const ENABLED_CHAPTER_SELECT = {
+const PUBLISHED_CHAPTER_SELECT = {
   id: true,
   work_id: true,
 } satisfies Prisma.ChapterSelect;
@@ -42,11 +39,14 @@ export class AnalyticsIngestService {
     receivedAt: Date,
   ): Promise<Prisma.AnalyticsEventCreateInput> {
     if (event.kind === 'custom') {
+      const isShareEvent = SHARE_EVENT_CODE_SET.has(event.eventCode);
+      const workId = isShareEvent && 'workId' in event ? (event.workId ?? null) : null;
+      const chapterId = isShareEvent && 'chapterId' in event ? (event.chapterId ?? null) : null;
       return {
         event_id: event.eventId,
         event_type: event.eventCode,
-        work_id: null,
-        chapter_id: null,
+        work_id: workId,
+        chapter_id: chapterId,
         reading_attempt_id: null,
         reading_session_id: null,
         properties: event.properties ?? {},
@@ -57,7 +57,7 @@ export class AnalyticsIngestService {
     const target = await this.resolveWorkTarget(event);
     return {
       event_id: event.eventId,
-      event_type: WORK_EVENT_TYPE[event.kind],
+      event_type: WORK_ANALYTICS_EVENT_TYPES[event.kind],
       work_id: target.workId,
       chapter_id: target.chapterId,
       reading_attempt_id: event.readingAttemptId ?? null,
@@ -72,7 +72,7 @@ export class AnalyticsIngestService {
   ): Promise<{ readonly workId: number; readonly chapterId: number | null }> {
     if (event.kind === 'detail') {
       const work = await this.db.work.findFirst({
-        where: { id: event.id, status: Status.Enable, deleted_at: null },
+        where: { id: event.id, status: PublishStatus.Published, deleted_at: null },
         select: { id: true },
       });
       if (!work) {
@@ -84,11 +84,11 @@ export class AnalyticsIngestService {
     const chapter = await this.db.chapter.findFirst({
       where: {
         id: event.id,
-        status: Status.Enable,
+        status: PublishStatus.Published,
         deleted_at: null,
-        Work: { status: Status.Enable, deleted_at: null },
+        work: { status: PublishStatus.Published, deleted_at: null },
       },
-      select: ENABLED_CHAPTER_SELECT,
+      select: PUBLISHED_CHAPTER_SELECT,
     });
     if (!chapter) {
       throw new AppError('NOT_FOUND');

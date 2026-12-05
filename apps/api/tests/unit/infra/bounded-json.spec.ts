@@ -1,28 +1,35 @@
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '#infra/errors/app-error.ts';
+import type { ErrorHandlerService } from '#infra/errors/error-handler.service.ts';
 import {
+  BoundedJsonMiddleware,
   DEFAULT_BOUNDED_JSON_ROUTES,
   readBoundedJsonStream,
 } from '#infra/security/bounded-json.middleware.ts';
+import type { BoundedJsonRequest } from '#infra/security/bounded-json.middleware.ts';
 import { collectBoundedJsonRoutes, contract } from '@moelian/contracts';
 
 const createMockRequest = (options: {
   chunks?: ReadonlyArray<Uint8Array | string>;
   headers?: Record<string, string>;
-}): IncomingMessage => {
+  method?: string;
+  url?: string;
+}): BoundedJsonRequest => {
   const stream = Readable.from(
     (options.chunks ?? []).map((chunk) =>
       typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk,
     ),
   );
   return Object.assign(stream, {
+    method: options.method ?? 'POST',
+    url: options.url ?? '/test',
     headers: options.headers ?? { 'content-type': 'application/json' },
     httpVersionMajor: 1,
-  }) as unknown as IncomingMessage;
+  }) as unknown as BoundedJsonRequest;
 };
 
 describe('readBoundedJsonStream', () => {
@@ -115,10 +122,50 @@ describe('readBoundedJsonStream', () => {
   });
 });
 
-describe('DEFAULT_BOUNDED_JSON_ROUTES', () => {
-  it('直接从 @moelian/contracts 的 bodyLimit 元数据自动派生', () => {
+describe('BoundedJsonMiddleware & DEFAULT_BOUNDED_JSON_ROUTES', () => {
+  it('直接从 @moelian/contracts 的 bodyLimit 元数据自动派生 7 条受限路由', () => {
     const expected = collectBoundedJsonRoutes(contract);
-    expect(expected.length).toBeGreaterThan(0);
+    expect(expected).toHaveLength(7);
     expect(DEFAULT_BOUNDED_JSON_ROUTES).toEqual(expected);
+  });
+
+  it('支持 OpenAPI {param} 动态路径模板匹配，对超 64 KB 的章节重排请求严格拦截 413', async () => {
+    const writeNodeErrorResponse =
+      vi.fn<(req: IncomingMessage, res: ServerResponse, error: unknown) => void>();
+    const errorHandler = {
+      writeNodeErrorResponse,
+    } as unknown as ErrorHandlerService;
+
+    const middleware = new BoundedJsonMiddleware(errorHandler);
+    const next = vi.fn<() => void>();
+    const res = {} as ServerResponse;
+
+    const oversizedPayload = JSON.stringify({
+      chapterIds: Array.from({ length: 15_000 }, (_, i) => i + 1),
+    });
+    expect(Buffer.byteLength(oversizedPayload, 'utf8')).toBeGreaterThan(64 * 1024);
+
+    const oversizedReq = createMockRequest({
+      method: 'PUT',
+      url: '/admin/works/42/chapters/reorder?foo=bar',
+      chunks: [oversizedPayload],
+      headers: { 'content-type': 'application/json' },
+    });
+
+    await middleware.use(oversizedReq, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(writeNodeErrorResponse).toHaveBeenCalledTimes(1);
+    const errorArg = writeNodeErrorResponse.mock.calls[0]?.[2];
+    expect(errorArg).toMatchObject({ status: 413, code: 'PAYLOAD_TOO_LARGE' });
+
+    const validReq = createMockRequest({
+      method: 'PUT',
+      url: '/admin/works/42/chapters/reorder',
+      chunks: [JSON.stringify({ chapterIds: [1, 2, 3] })],
+      headers: { 'content-type': 'application/json' },
+    });
+    await middleware.use(validReq, res, next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(validReq.body).toEqual({ chapterIds: [1, 2, 3] });
   });
 });

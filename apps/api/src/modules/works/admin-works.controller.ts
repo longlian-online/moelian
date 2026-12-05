@@ -2,8 +2,8 @@ import { Controller } from '@nestjs/common';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
-import { RequiredCurrentUser, RequireSuperAdmin } from '#infra/security/auth.decorators.ts';
-import type { AuthUser } from '#infra/security/auth.decorators.ts';
+import { RequiredCurrentAdmin } from '#infra/security/auth.decorators.ts';
+import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { adminContract } from '@moelian/contracts/admin';
 
 import { WorksService } from './works.service.ts';
@@ -27,9 +27,9 @@ export class AdminWorksController {
   }
 
   @Implement(adminContract.works.create)
-  create(@RequiredCurrentUser() user: AuthUser) {
+  create(@RequiredCurrentAdmin() admin: AuthAdmin) {
     return implement(adminContract.works.create).handler(({ input }) =>
-      this.worksService.create(input.body, user.id),
+      this.worksService.create(input.body, admin.id),
     );
   }
 
@@ -40,13 +40,6 @@ export class AdminWorksController {
     });
   }
 
-  @Implement(adminContract.works.updateCover)
-  updateCover() {
-    return implement(adminContract.works.updateCover).handler(async ({ input }) => {
-      await this.worksService.updateCover(input.params.id, input.body.coverId);
-    });
-  }
-
   @Implement(adminContract.works.updateStatus)
   updateStatus() {
     return implement(adminContract.works.updateStatus).handler(async ({ input }) => {
@@ -54,19 +47,11 @@ export class AdminWorksController {
     });
   }
 
-  @RequireSuperAdmin()
-  @Implement(adminContract.works.publishAll)
-  publishAll() {
-    return implement(adminContract.works.publishAll).handler(({ input }) =>
-      this.worksService.publishAllChapters(input.params.id),
+  @Implement(adminContract.works.applyTag)
+  applyTag() {
+    return implement(adminContract.works.applyTag).handler(({ input }) =>
+      this.worksService.applyTag(input.params.id, input.body),
     );
-  }
-
-  @Implement(adminContract.works.updateTags)
-  updateTags() {
-    return implement(adminContract.works.updateTags).handler(async ({ input }) => {
-      await this.worksService.updateTags(input.params.id, input.body.tagIds);
-    });
   }
 
   @Implement(adminContract.works.delete)

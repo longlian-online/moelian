@@ -24,22 +24,21 @@ const ruleTester = new RuleTester({
 ruleTester.run('api-architecture', apiArchitecture, {
   valid: [
     {
-      filename: '/repo/apps/api/src/modules/works/works.service.ts',
+      filename: '/repo/apps/api/src/modules/chapters/chapters.service.ts',
       code: [
         "import { AppError } from '#infra/errors/app-error.ts';",
-        "import { ChaptersService } from '#modules/chapters/chapters.service.ts';",
-        "import { WorksMapper } from './works.mapper.ts';",
-        "import { WORK_INCLUDE, WorksRepository } from './works.repository.ts';",
-        'export const refs = [AppError, ChaptersService, WorksMapper, WorksRepository, WORK_INCLUDE];',
+        "import { WorksService } from '#modules/works/works.service.ts';",
+        "import { ChaptersMapper } from './chapters.mapper.ts';",
+        'export const refs = [AppError, WorksService, ChaptersMapper];',
       ].join('\n'),
     },
     {
-      filename: '/repo/apps/api/src/modules/works/works.module.ts',
+      filename: '/repo/apps/api/src/modules/chapters/chapters.module.ts',
       code: [
         "import { Module } from '@nestjs/common';",
-        "import { ChaptersModule } from '#modules/chapters/chapters.module.ts';",
-        '@Module({ imports: [ChaptersModule] })',
-        'export class WorksModule {}',
+        "import { WorksModule } from '#modules/works/works.module.ts';",
+        '@Module({ imports: [WorksModule] })',
+        'export class ChaptersModule {}',
       ].join('\n'),
     },
     {
@@ -203,7 +202,7 @@ ruleTester.run('api-architecture', apiArchitecture, {
       errors: [{ messageId: 'noInjectableInPureSlot' }],
     },
     {
-      filename: '/repo/apps/api/src/modules/uploads/upload-priority.helper.ts',
+      filename: '/repo/apps/api/src/modules/uploads/upload-manifest.helper.ts',
       code: '@Injectable()\nexport class BadHelper {}\n',
       errors: [{ messageId: 'noInjectableInPureSlot' }],
     },
@@ -248,8 +247,8 @@ ruleTester.run('api-architecture', apiArchitecture, {
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {
-      filename: '/repo/apps/api/src/modules/works/works.service.ts',
-      code: "import { ChaptersService } from '../chapters/chapters.service.ts';\nexport const s = ChaptersService;\n",
+      filename: '/repo/apps/api/src/modules/chapters/chapters.service.ts',
+      code: "import { WorksService } from '../works/works.service.ts';\nexport const s = WorksService;\n",
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {

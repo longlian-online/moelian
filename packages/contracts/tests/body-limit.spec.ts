@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { bodyLimit, collectBoundedJsonRoutes, contract, getBodyLimitMeta } from '../src';
 
 describe('bodyLimit route metadata', () => {
-  it('从完整 contract 精确派生全部 5 条受限 JSON 路由及字节上限', () => {
+  it('从完整 contract 精确派生全部 7 条受限 JSON 路由及字节上限', () => {
     const routes = collectBoundedJsonRoutes(contract);
 
-    expect(routes).toHaveLength(5);
+    expect(routes).toHaveLength(7);
     expect(routes).toEqual(
       expect.arrayContaining([
         { path: '/public/feedbacks', method: 'POST', maxBytes: 16 * 1024, strict: true },
@@ -19,6 +19,7 @@ describe('bodyLimit route metadata', () => {
           strict: true,
         },
         { path: '/auth/login', method: 'POST', maxBytes: 16 * 1024, strict: true },
+        { path: '/auth/password', method: 'PATCH', maxBytes: 16 * 1024, strict: true },
         { path: '/public/analytics/events', method: 'POST', maxBytes: 64 * 1024, strict: true },
         {
           path: '/admin/upload-batches',
@@ -26,9 +27,17 @@ describe('bodyLimit route metadata', () => {
           maxBytes: 2 * 1024 * 1024,
           strict: true,
         },
+        {
+          path: '/admin/works/{workId}/chapters/reorder',
+          method: 'PUT',
+          maxBytes: 64 * 1024,
+          strict: true,
+        },
       ]),
     );
     expect(getBodyLimitMeta(contract.auth.login)).toEqual({ maxBytes: 16 * 1024 });
+    expect(getBodyLimitMeta(contract.auth.changePassword)).toEqual({ maxBytes: 16 * 1024 });
+    expect(getBodyLimitMeta(contract.admin.chapters.reorder)).toEqual({ maxBytes: 64 * 1024 });
     expect(getBodyLimitMeta(contract.auth.me)).toBeUndefined();
   });
 

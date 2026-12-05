@@ -48,7 +48,7 @@ export class AppConfigService {
     return this.config.docs;
   }
 
-  get cleanup(): AppConfig['cleanup'] {
-    return this.config.cleanup;
+  get cron(): AppConfig['cron'] {
+    return this.config.cron;
   }
 }

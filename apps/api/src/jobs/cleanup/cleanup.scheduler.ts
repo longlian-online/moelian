@@ -30,7 +30,7 @@ export class CleanupScheduler {
     timeZone: SITE_TIME_ZONE,
   })
   async handleDailyCleanup(): Promise<CleanupRunResult | null> {
-    if (!this.config.cleanup.cronEnabled) {
+    if (!this.config.cron.enabled) {
       return null;
     }
     return this.runCleanup();

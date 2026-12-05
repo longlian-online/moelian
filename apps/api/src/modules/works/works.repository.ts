@@ -1,21 +1,23 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
-import type { AdminWorkListQuery } from '@moelian/contracts/admin';
+import type { AdminWorkListItem, AdminWorkListQuery } from '@moelian/contracts/admin';
+import { parsePositiveInt32 } from '@moelian/contracts/common';
 import type { AdminWorkSortKey, SortOrder } from '@moelian/contracts/common';
 import type { PublicWorkListQuery } from '@moelian/contracts/public';
-import type { DbClient } from '@moelian/db';
-import { containsFilter, Prisma, Status } from '@moelian/db';
+import type { Chapter, DbClient } from '@moelian/db';
+import { containsFilter, Prisma, PublishStatus } from '@moelian/db';
 
 export const WORK_INCLUDE = {
-  Cover: true,
+  cover: true,
   workTags: {
     where: { tag: { deleted_at: null } },
     select: {
       tag: {
-        select: { id: true, content: true },
+        select: { id: true, name: true, kind: true },
       },
     },
+    orderBy: { tag_id: 'asc' },
   },
 } satisfies Prisma.WorkInclude;
 
@@ -23,37 +25,123 @@ export type WorkWithCoverAndTags = Prisma.WorkGetPayload<{
   include: typeof WORK_INCLUDE;
 }>;
 
+export type WorkHealthCounts = Readonly<
+  Pick<
+    AdminWorkListItem,
+    'publishedChapterCount' | 'totalChapterCount' | 'readyDraftChapterCount' | 'classificationCount'
+  >
+>;
+
+export type LatestPublishedChapterSummary = Readonly<
+  Pick<Chapter, 'id' | 'work_id' | 'title' | 'sort_order'>
+>;
+
+export type PublicChapterIndexRow = Readonly<
+  Pick<Chapter, 'id' | 'title' | 'sort_order' | 'page_count' | 'word_count'>
+>;
+
+interface ChapterHealthSqlRow {
+  readonly work_id: number;
+  readonly total_count: number;
+  readonly published_count: number;
+  readonly ready_draft_count: number;
+}
+
+const READY_DRAFT_CHAPTER_WHERE: Prisma.ChapterWhereInput = {
+  deleted_at: null,
+  status: PublishStatus.Draft,
+  product_id: { not: null },
+};
+
 const buildAdminWhere = (params: AdminWorkListQuery): Prisma.WorkWhereInput => {
   const where: Prisma.WorkWhereInput = {
     deleted_at: null,
-    id: params.id,
+    status: params.status,
     content_type: params.contentType,
     length_type: params.lengthType,
-    status: params.status,
-    type_id: params.typeId,
     serial_status: params.serialStatus,
-    title: containsFilter(params.title),
-    author: containsFilter(params.author),
   };
 
+  const andConditions: Array<Prisma.WorkWhereInput> = [];
+
+  const qFilter = containsFilter(params.q, 'insensitive');
+  if (qFilter && params.q !== undefined) {
+    const orConditions: Array<Prisma.WorkWhereInput> = [
+      { title: qFilter },
+      { author: qFilter },
+      { group: qFilter },
+    ];
+    const parsedId = parsePositiveInt32(params.q);
+    if (parsedId !== null) {
+      orConditions.push({ id: parsedId });
+    }
+    andConditions.push({ OR: orConditions });
+  }
+
+  if (params.tagIds && params.tagIds.length > 0) {
+    const uniqueTagIds = [...new Set(params.tagIds)];
+    for (const tagId of uniqueTagIds) {
+      andConditions.push({
+        workTags: {
+          some: {
+            tag_id: tagId,
+            tag: { deleted_at: null },
+          },
+        },
+      });
+    }
+  }
+
+  if (params.hasReadyDraft !== undefined) {
+    andConditions.push(
+      params.hasReadyDraft
+        ? { chapters: { some: READY_DRAFT_CHAPTER_WHERE } }
+        : { chapters: { none: READY_DRAFT_CHAPTER_WHERE } },
+    );
+  }
+
+  if (params.hasClassification !== undefined) {
+    andConditions.push(
+      params.hasClassification
+        ? { readerClassificationSubmissions: { some: {} } }
+        : { readerClassificationSubmissions: { none: {} } },
+    );
+  }
+
   if (params.boundToTagId !== undefined && params.boundToTag !== undefined) {
-    where.workTags = params.boundToTag
-      ? { some: { tag_id: params.boundToTagId } }
-      : { none: { tag_id: params.boundToTagId } };
+    andConditions.push(
+      params.boundToTag
+        ? { workTags: { some: { tag_id: params.boundToTagId } } }
+        : { workTags: { none: { tag_id: params.boundToTagId } } },
+    );
+  }
+
+  if (andConditions.length > 0) {
+    where.AND = andConditions;
   }
 
   return where;
 };
 
-const buildAdminOrderBy = (
-  sortBy?: AdminWorkSortKey,
-  sortOrder?: SortOrder,
+const buildAdminNativeOrderBy = (
+  sort: AdminWorkSortKey,
+  order: SortOrder,
 ): Array<Prisma.WorkOrderByWithRelationInput> => {
-  if (!sortBy || !sortOrder || sortBy === 'bound') {
-    return [{ id: 'desc' }];
+  switch (sort) {
+    case 'createdAt':
+      return [{ created_at: order }, { id: 'desc' }];
+    case 'updatedAt':
+      return [{ updated_at: order }, { id: 'desc' }];
+    case 'lastChapterPublishedAt':
+      return [{ last_chapter_published_at: { sort: order, nulls: 'last' } }, { id: 'desc' }];
+    case 'title':
+      return [{ title: order }, { id: 'desc' }];
+    case 'viewCount':
+    case 'chapterViewCount':
+    case 'bound':
+    default:
+      return [{ id: 'desc' }];
   }
-  const field = sortBy === 'contentType' ? 'content_type' : sortBy;
-  return [{ [field]: sortOrder }, { id: 'desc' }];
 };
 
 @Injectable()
@@ -67,26 +155,28 @@ export class WorksRepository {
     const where: Prisma.WorkWhereInput = {
       content_type: params.contentType,
       deleted_at: null,
-      status: Status.Enable,
+      status: PublishStatus.Published,
     };
 
-    if (params.key) {
-      where.OR = [{ title: { contains: params.key } }, { author: { contains: params.key } }];
+    const keyFilter = containsFilter(params.key, 'insensitive');
+    if (keyFilter) {
+      where.OR = [{ title: keyFilter }, { author: keyFilter }];
     }
 
     const tags = params.tags;
     if (tags && tags.length > 0) {
+      const uniqueTags = [...new Set(tags)];
       const existingTags = await this.db.tag.findMany({
-        where: { content: { in: [...tags] }, deleted_at: null },
-        select: { content: true },
+        where: { name: { in: uniqueTags }, deleted_at: null },
+        select: { name: true },
       });
-      if (existingTags.length !== tags.length) {
+      if (existingTags.length !== uniqueTags.length) {
         return { items: [], total: 0 };
       }
-      const tagFilters = tags.map((tagContent) => ({
+      const tagFilters = uniqueTags.map((tagName) => ({
         workTags: {
           some: {
-            tag: { content: tagContent, deleted_at: null },
+            tag: { name: tagName, deleted_at: null },
           },
         },
       }));
@@ -95,72 +185,16 @@ export class WorksRepository {
 
     const skip = (params.page - 1) * params.limit;
     const take = params.limit;
-
-    if (params.sortType === 'UPDATE') {
-      const filters: Array<Prisma.Sql> = [
-        Prisma.sql`w."content_type" = ${params.contentType}::"ContentType"`,
-        Prisma.sql`w."status" = 'Enable'`,
-        Prisma.sql`w."deleted_at" IS NULL`,
-      ];
-      if (params.key) {
-        const pattern = `%${params.key}%`;
-        filters.push(Prisma.sql`(w."title" LIKE ${pattern} OR w."author" LIKE ${pattern})`);
-      }
-      if (tags && tags.length > 0) {
-        const tagSqlFilters = tags.map(
-          (tag) => Prisma.sql`EXISTS (
-            SELECT 1
-            FROM "WorkTags" wt
-            JOIN "Tag" t ON t."id" = wt."tag_id"
-            WHERE wt."work_id" = w."id"
-              AND t."content" = ${tag}
-              AND t."deleted_at" IS NULL
-          )`,
-        );
-        if (tagMatchMode === 'ANY') {
-          filters.push(Prisma.sql`(${Prisma.join(tagSqlFilters, ' OR ')})`);
-        } else {
-          filters.push(...tagSqlFilters);
-        }
-      }
-
-      const [orderedWorks, total] = await Promise.all([
-        this.db.$queryRaw<Array<{ id: number }>>(Prisma.sql`
-          WITH candidates AS (
-            SELECT w."id" FROM "Work" w WHERE ${Prisma.join(filters, ' AND ')}
-          )
-          SELECT w."id" FROM candidates w
-          LEFT JOIN (
-            SELECT DISTINCT ON (c."work_id") c."work_id", c."created_at"
-            FROM "Chapter" c
-            JOIN candidates candidate ON candidate."id" = c."work_id"
-            WHERE c."status" = 'Enable' AND c."deleted_at" IS NULL
-            ORDER BY c."work_id", c."id" DESC
-          ) latest ON latest."work_id" = w."id"
-          ORDER BY latest."created_at" DESC NULLS LAST, w."id" DESC
-          LIMIT ${take} OFFSET ${skip}
-        `),
-        this.db.work.count({ where }),
-      ]);
-
-      if (orderedWorks.length === 0) {
-        return { items: [], total };
-      }
-
-      const items = await this.db.work.findMany({
-        include: WORK_INCLUDE,
-        where: { ...where, id: { in: orderedWorks.map((item) => item.id) } },
-      });
-      const order = new Map(orderedWorks.map((item, index) => [item.id, index]));
-      items.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-      return { items, total };
-    }
+    const orderBy: Array<Prisma.WorkOrderByWithRelationInput> =
+      params.sortType === 'UPDATE'
+        ? [{ last_chapter_published_at: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }]
+        : [{ created_at: 'desc' }, { id: 'desc' }];
 
     const [items, total] = await Promise.all([
       this.db.work.findMany({
         include: WORK_INCLUDE,
         where,
-        orderBy: { created_at: 'desc' },
+        orderBy,
         skip,
         take,
       }),
@@ -174,21 +208,21 @@ export class WorksRepository {
     workId: number,
     limit: number,
   ): Promise<Array<WorkWithCoverAndTags>> {
-    const tags = await this.db.workTags.findMany({
+    const tags = await this.db.workTag.findMany({
       where: { work_id: workId },
       select: { tag_id: true },
     });
     if (tags.length === 0) return [];
     const tagIds = tags.map((item) => item.tag_id);
 
-    const similarWorks = await this.db.workTags.groupBy({
+    const similarWorks = await this.db.workTag.groupBy({
       by: ['work_id'],
       where: {
         tag_id: { in: tagIds },
         work_id: { not: workId },
         work: {
           deleted_at: null,
-          status: Status.Enable,
+          status: PublishStatus.Published,
         },
       },
       _count: { tag_id: true },
@@ -197,80 +231,129 @@ export class WorksRepository {
     });
     if (similarWorks.length === 0) return [];
 
-    const workIds = similarWorks.map((item) => item.work_id);
-    const orderMap = new Map(similarWorks.map((item, index) => [item.work_id, index]));
-    const works = await this.db.work.findMany({
-      where: { id: { in: workIds } },
+    return this.findAdminByOrderedIds(similarWorks.map((item) => item.work_id));
+  }
+
+  async listLatestPublishedChaptersByWorkIds(
+    workIds: ReadonlyArray<number>,
+  ): Promise<Map<number, LatestPublishedChapterSummary>> {
+    if (workIds.length === 0) return new Map();
+    const ids = [...workIds];
+    const rows = await this.db.$queryRaw<Array<LatestPublishedChapterSummary>>(Prisma.sql`
+      SELECT DISTINCT ON ("work_id")
+        "id"::integer AS id,
+        "work_id"::integer AS work_id,
+        "title",
+        "sort_order"::integer AS sort_order
+      FROM "Chapter"
+      WHERE "work_id" = ANY(${ids}::integer[])
+        AND "status" = 'Published'
+        AND "deleted_at" IS NULL
+      ORDER BY "work_id", "sort_order" DESC, "id" DESC
+    `);
+    return new Map(rows.map((row) => [row.work_id, row]));
+  }
+
+  async listPublishedChaptersForWork(workId: number): Promise<Array<PublicChapterIndexRow>> {
+    return this.db.chapter.findMany({
+      where: {
+        work_id: workId,
+        status: PublishStatus.Published,
+        deleted_at: null,
+      },
+      orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        title: true,
+        sort_order: true,
+        page_count: true,
+        word_count: true,
+      },
+    });
+  }
+
+  async summarizeWorkHealth(
+    workIds: ReadonlyArray<number>,
+  ): Promise<Map<number, WorkHealthCounts>> {
+    if (workIds.length === 0) return new Map();
+    const ids = [...workIds];
+    const [chapterRows, classificationGroups] = await Promise.all([
+      this.db.$queryRaw<Array<ChapterHealthSqlRow>>(Prisma.sql`
+        SELECT
+          "work_id"::integer AS work_id,
+          count(*)::integer AS total_count,
+          count(*) FILTER (WHERE "status" = 'Published')::integer AS published_count,
+          count(*) FILTER (WHERE "status" = 'Draft' AND "product_id" IS NOT NULL)::integer AS ready_draft_count
+        FROM "Chapter"
+        WHERE "work_id" = ANY(${ids}::integer[])
+          AND "deleted_at" IS NULL
+        GROUP BY "work_id"
+      `),
+      this.db.readerClassificationSubmission.groupBy({
+        by: ['work_id'],
+        where: { work_id: { in: ids } },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const chapterMap = new Map(chapterRows.map((row) => [row.work_id, row]));
+    const classificationMap = new Map(
+      classificationGroups.map((group) => [group.work_id, group._count._all]),
+    );
+
+    const result = new Map<number, WorkHealthCounts>();
+    for (const workId of workIds) {
+      const ch = chapterMap.get(workId);
+      result.set(workId, {
+        publishedChapterCount: ch?.published_count ?? 0,
+        totalChapterCount: ch?.total_count ?? 0,
+        readyDraftChapterCount: ch?.ready_draft_count ?? 0,
+        classificationCount: classificationMap.get(workId) ?? 0,
+      });
+    }
+    return result;
+  }
+
+  async listAdminCandidateIds(params: AdminWorkListQuery): Promise<Array<number>> {
+    const candidates = await this.db.work.findMany({
+      where: buildAdminWhere(params),
+      select: { id: true },
+    });
+    return candidates.map((item) => item.id);
+  }
+
+  async findAdminByOrderedIds(
+    orderedIds: ReadonlyArray<number>,
+  ): Promise<Array<WorkWithCoverAndTags>> {
+    if (orderedIds.length === 0) return [];
+    const orderMap = new Map(orderedIds.map((id, index) => [id, index]));
+    const items = await this.db.work.findMany({
+      where: { id: { in: [...orderedIds] } },
       include: WORK_INCLUDE,
     });
-    works.sort((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0));
-    return works;
+    return items.toSorted((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0));
   }
 
   async listForAdmin(
     params: AdminWorkListQuery,
   ): Promise<{ readonly items: Array<WorkWithCoverAndTags>; readonly total: number }> {
     const where = buildAdminWhere(params);
-
     const skip = (params.page - 1) * params.limit;
     const take = params.limit;
-    const orderBy = buildAdminOrderBy(params.sortBy, params.sortOrder);
+    const sort: AdminWorkSortKey = params.sort ?? 'createdAt';
+    const order: SortOrder = params.order ?? 'desc';
 
-    const tags = params.tags;
-    if (tags && tags.length > 0) {
-      const existingTags = await this.db.tag.findMany({
-        where: { content: { in: [...tags] }, deleted_at: null },
-        select: { content: true },
-      });
-      if (existingTags.length !== tags.length) {
-        return { total: 0, items: [] };
-      }
-      const matchWorkIds = await this.db.workTags.findMany({
-        where: {
-          tag: { content: { in: [...tags] }, deleted_at: null },
-          work: { deleted_at: null },
-        },
-        select: { work_id: true, tag_id: true },
-        distinct: ['work_id', 'tag_id'],
-      });
-      const workTagCountMap = new Map<number, number>();
-      for (const item of matchWorkIds) {
-        workTagCountMap.set(item.work_id, (workTagCountMap.get(item.work_id) ?? 0) + 1);
-      }
-      const workIds = [...workTagCountMap.entries()]
-        .filter(([, count]) => count === tags.length)
-        .map(([workId]) => workId);
-      if (workIds.length === 0) {
-        return { total: 0, items: [] };
-      }
-      const taggedWhere: Prisma.WorkWhereInput = { ...where, id: { in: workIds } };
-      const [total, items] = await Promise.all([
-        this.db.work.count({ where: taggedWhere }),
-        this.db.work.findMany({
-          include: WORK_INCLUDE,
-          where: taggedWhere,
-          skip,
-          take,
-          orderBy,
-        }),
-      ]);
-      return { total, items };
-    }
-
-    if (
-      params.sortBy === 'bound' &&
-      params.sortOrder !== undefined &&
-      params.boundToTagId !== undefined
-    ) {
+    if (sort === 'bound' && params.boundToTagId !== undefined) {
       return this.listForAdminOrderByBinding({
         where,
         tagId: params.boundToTagId,
-        order: params.sortOrder,
+        order,
         skip,
         take,
       });
     }
 
+    const orderBy = buildAdminNativeOrderBy(sort, order);
     const [total, items] = await Promise.all([
       this.db.work.count({ where }),
       this.db.work.findMany({
@@ -292,12 +375,10 @@ export class WorksRepository {
     readonly take: number;
   }): Promise<{ readonly items: Array<WorkWithCoverAndTags>; readonly total: number }> {
     const boundWhere: Prisma.WorkWhereInput = {
-      ...params.where,
-      workTags: { some: { tag_id: params.tagId } },
+      AND: [params.where, { workTags: { some: { tag_id: params.tagId } } }],
     };
     const unboundWhere: Prisma.WorkWhereInput = {
-      ...params.where,
-      workTags: { none: { tag_id: params.tagId } },
+      AND: [params.where, { workTags: { none: { tag_id: params.tagId } } }],
     };
     const [boundTotal, unboundTotal] = await Promise.all([
       this.db.work.count({ where: boundWhere }),

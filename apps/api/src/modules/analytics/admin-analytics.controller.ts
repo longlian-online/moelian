@@ -17,6 +17,11 @@ export class AdminAnalyticsController {
     );
   }
 
+  @Implement(adminContract.analytics.pulse)
+  pulse() {
+    return implement(adminContract.analytics.pulse).handler(() => this.queryService.getPulse());
+  }
+
   @Implement(adminContract.analytics.works)
   works() {
     return implement(adminContract.analytics.works).handler(({ input }) =>

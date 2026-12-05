@@ -6,8 +6,8 @@ import { z } from 'zod';
 import { create } from 'zustand';
 
 import { adminContract } from '@moelian/contracts/admin';
-import { authContract, AuthTokenResponseSchema, AuthUserSchema } from '@moelian/contracts/auth';
-import type { AuthUser } from '@moelian/contracts/auth';
+import { AuthAdminSchema, authContract, AuthTokenResponseSchema } from '@moelian/contracts/auth';
+import type { AuthAdmin } from '@moelian/contracts/auth';
 import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 
 import { resolveApiEndpoint } from './env';
@@ -15,7 +15,7 @@ import type { ApiEndpoint } from './env';
 
 interface PlaygroundAuthState {
   readonly accessToken: string | null;
-  readonly user: AuthUser | null;
+  readonly admin: AuthAdmin | null;
   readonly version: number;
   readonly lastSyncSource: 'none' | 'local' | 'broadcast';
 }
@@ -27,7 +27,7 @@ export interface AuthAwareFetchOptions {
     readonly accessToken: string | null;
     readonly version: number;
   };
-  readonly onRefreshed: (accessToken: string, user: AuthUser) => void;
+  readonly onRefreshed: (accessToken: string, admin: AuthAdmin) => void;
   readonly onRefreshFailed: () => void;
   readonly lockName?: string;
   readonly broadcastFlushMs?: number;
@@ -43,7 +43,7 @@ const AuthChannelMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('refreshed'),
     accessToken: z.string().min(1),
-    user: AuthUserSchema,
+    admin: AuthAdminSchema,
   }),
   z.object({
     type: z.literal('logged-out'),
@@ -61,7 +61,7 @@ type ApiContractClient = ContractRouterClient<typeof apiContract>;
 
 const usePlaygroundAuthStore = create<PlaygroundAuthState>(() => ({
   accessToken: null,
-  user: null,
+  admin: null,
   version: 0,
   lastSyncSource: 'none',
 }));
@@ -81,10 +81,10 @@ if (authChannel !== null) {
       return;
     }
     if (parsed.data.type === 'refreshed') {
-      const { accessToken, user } = parsed.data;
+      const { accessToken, admin } = parsed.data;
       usePlaygroundAuthStore.setState((prev) => ({
         accessToken,
-        user,
+        admin,
         version: prev.version + 1,
         lastSyncSource: 'broadcast',
       }));
@@ -92,7 +92,7 @@ if (authChannel !== null) {
     }
     usePlaygroundAuthStore.setState((prev) => ({
       accessToken: null,
-      user: null,
+      admin: null,
       version: prev.version + 1,
       lastSyncSource: 'broadcast',
     }));
@@ -101,24 +101,24 @@ if (authChannel !== null) {
 
 const setPlaygroundAuthSession = (
   accessToken: string,
-  user: AuthUser,
+  admin: AuthAdmin,
   options?: { readonly broadcast?: boolean },
 ): void => {
   usePlaygroundAuthStore.setState((prev) => ({
     accessToken,
-    user,
+    admin,
     version: prev.version + 1,
     lastSyncSource: 'local',
   }));
   if (options?.broadcast === true) {
-    postAuthBroadcast({ type: 'refreshed', accessToken, user });
+    postAuthBroadcast({ type: 'refreshed', accessToken, admin });
   }
 };
 
 const clearPlaygroundAuthSession = (options?: { readonly broadcast?: boolean }): void => {
   usePlaygroundAuthStore.setState((prev) => ({
     accessToken: null,
-    user: null,
+    admin: null,
     version: prev.version + 1,
     lastSyncSource: 'local',
   }));
@@ -204,7 +204,7 @@ export const createAuthAwareFetch = (options: AuthAwareFetchOptions) => {
       return null;
     }
 
-    options.onRefreshed(parsed.data.accessToken, parsed.data.user);
+    options.onRefreshed(parsed.data.accessToken, parsed.data.admin);
     // 短暂保锁让兄弟标签页先消费 BroadcastChannel 令牌，避免锁交接早于跨页广播投递
     if (hasBroadcastChannel() && broadcastFlushMs > 0) {
       await wait(broadcastFlushMs);
@@ -275,8 +275,8 @@ const link = new OpenAPILink(apiContract, {
       const state = usePlaygroundAuthStore.getState();
       return { accessToken: state.accessToken, version: state.version };
     },
-    onRefreshed: (accessToken, user) => {
-      setPlaygroundAuthSession(accessToken, user, { broadcast: true });
+    onRefreshed: (accessToken, admin) => {
+      setPlaygroundAuthSession(accessToken, admin, { broadcast: true });
     },
     onRefreshFailed: () => {
       clearPlaygroundAuthSession({ broadcast: true });

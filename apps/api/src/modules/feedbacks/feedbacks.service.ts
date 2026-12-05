@@ -3,8 +3,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type { AdminFeedbackListOutput, AdminFeedbackListQuery } from '@moelian/contracts/admin';
 import type { PublicFeedbackSubmitBody } from '@moelian/contracts/public';
-import type { DbClient } from '@moelian/db';
-import { isPrismaKnownRequestError } from '@moelian/db';
+import type { DbClient, Prisma } from '@moelian/db';
+import { containsFilter, isPrismaKnownRequestError } from '@moelian/db';
 
 import { FEEDBACK_LIST_SELECT, FeedbacksMapper } from './feedbacks.mapper.ts';
 
@@ -35,13 +35,25 @@ export class FeedbacksService {
   }
 
   async list(query: AdminFeedbackListQuery): Promise<AdminFeedbackListOutput> {
+    const where: Prisma.FeedbackWhereInput = {};
+    const qFilter = containsFilter(query.q, 'insensitive');
+    if (qFilter) {
+      where.OR = [{ content: qFilter }, { contact: qFilter }];
+    }
+    if (query.hasContact === true) {
+      where.contact = { not: null };
+    } else if (query.hasContact === false) {
+      where.contact = null;
+    }
+
     const skip = (query.page - 1) * query.limit;
     const [total, items] = await this.db.$transaction([
-      this.db.feedback.count(),
+      this.db.feedback.count({ where }),
       this.db.feedback.findMany({
+        where,
         skip,
         take: query.limit,
-        orderBy: { id: 'desc' },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
         select: FEEDBACK_LIST_SELECT,
       }),
     ]);

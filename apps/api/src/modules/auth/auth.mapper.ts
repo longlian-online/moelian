@@ -1,21 +1,19 @@
 import { Injectable } from '@nestjs/common';
 
+import type { AdminWithAvatar } from '#modules/admins/admins.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
-import type { UserWithAvatar } from '#modules/users/users.service.ts';
-import type { AuthUser as AuthUserDto } from '@moelian/contracts/auth';
-import { ResourceType } from '@moelian/contracts/common';
+import type { AuthAdmin as AuthAdminDto } from '@moelian/contracts/auth';
 
 @Injectable()
 export class AuthMapper {
   constructor(private readonly resourceUrlService: ResourceUrlService) {}
 
-  toAuthUser(user: UserWithAvatar): AuthUserDto {
+  toAuthAdmin(admin: AdminWithAvatar): AuthAdminDto {
     return {
-      id: user.id,
-      username: user.username,
-      nickname: user.nickname,
-      role: user.role,
-      avatarUrl: this.resourceUrlService.resolveUrl(user.Avatar, ResourceType.Avatar),
+      id: admin.id,
+      username: admin.username,
+      nickname: admin.nickname,
+      avatarUrl: this.resourceUrlService.resolveOptionalUrl(admin.avatar),
     };
   }
 }

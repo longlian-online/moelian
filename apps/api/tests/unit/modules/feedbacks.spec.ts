@@ -86,22 +86,37 @@ describe('FeedbacksModule 校验、脱敏与真实库读写', () => {
     expect(JSON.stringify(caught)).not.toContain('secret-contact@example.com');
   });
 
-  it('submit 持久化后，list 按 ID 倒序分页返回 { items, total } 与 ISO 创建时间', async () => {
-    await service.submit({ content: '希望支持夜间护眼', contact: undefined });
-    await service.submit({ content: '建议优化翻页体验', contact: 'reader@example.com' });
-
-    const output = await service.list({ page: 1, limit: 20 });
-
-    expect(output.total).toBe(2);
-    expect(output.items).toHaveLength(2);
-    expect(output.items[0]).toMatchObject({
-      content: '建议优化翻页体验',
-      contact: 'reader@example.com',
+  it('submit 持久化后，list 支持 q 大小写不敏感检索、hasContact 筛选与 created_at 倒序排序', async () => {
+    await testDb.db.feedback.createMany({
+      data: [
+        {
+          content: '希望支持夜间护眼',
+          contact: null,
+          created_at: new Date('2026-12-01T08:00:00.000Z'),
+        },
+        {
+          content: '建议优化翻页体验',
+          contact: 'Reader@Example.com',
+          created_at: new Date('2026-12-02T08:00:00.000Z'),
+        },
+      ],
     });
-    expect(output.items[1]).toMatchObject({
-      content: '希望支持夜间护眼',
-      contact: null,
-    });
-    expect(Number.isNaN(Date.parse(output.items[0]?.createdAt ?? ''))).toBe(false);
+
+    const all = await service.list({ page: 1, limit: 20 });
+    expect(all.total).toBe(2);
+    expect(all.items[0]?.contact).toBe('Reader@Example.com');
+    expect(all.items[1]?.contact).toBeNull();
+
+    const byContactKeyword = await service.list({ page: 1, limit: 20, q: 'reader@example' });
+    expect(byContactKeyword.total).toBe(1);
+    expect(byContactKeyword.items[0]?.content).toBe('建议优化翻页体验');
+
+    const withContact = await service.list({ page: 1, limit: 20, hasContact: true });
+    expect(withContact.total).toBe(1);
+    expect(withContact.items[0]?.contact).toBe('Reader@Example.com');
+
+    const anonymousOnly = await service.list({ page: 1, limit: 20, hasContact: false });
+    expect(anonymousOnly.total).toBe(1);
+    expect(anonymousOnly.items[0]?.content).toBe('希望支持夜间护眼');
   });
 });

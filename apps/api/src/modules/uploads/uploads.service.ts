@@ -8,12 +8,8 @@ import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ChaptersService } from '#modules/chapters/chapters.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
-import {
-  FILE_EXT_PATTERN,
-  NOVEL_INDEX_MAX_BYTES,
-  NovelIndexSchema,
-  UploadManifestFilesSchema,
-} from '@moelian/contracts/admin';
+import { WorksService } from '#modules/works/works.service.ts';
+import { FILE_EXT_PATTERN, UploadManifestFilesSchema } from '@moelian/contracts/admin';
 import type {
   AdminUploadBatchCancelOutput,
   AdminUploadBatchCompleteOutput,
@@ -22,11 +18,16 @@ import type {
   AdminUploadBatchView,
   UploadManifestFile,
 } from '@moelian/contracts/admin';
-import { DAY_MS } from '@moelian/contracts/common';
+import {
+  countNovelWords,
+  DAY_MS,
+  NOVEL_INDEX_FILENAME,
+  NOVEL_INDEX_MAX_BYTES,
+  NovelIndexSchema,
+} from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient, Prisma } from '@moelian/db';
 import { ContentType, UploadBatchStatus } from '@moelian/db';
 
-import { getReservedChapterPriority } from './upload-priority.helper.ts';
 import { UPLOAD_STAGING_PREFIX } from './uploads.constants.ts';
 import { BATCH_INCLUDE, UploadsMapper } from './uploads.mapper.ts';
 import type { UploadBatchRecord } from './uploads.mapper.ts';
@@ -44,12 +45,8 @@ const BATCH_HEADER_SELECT = {
 
 const nextLeaseExpiry = (): Date => new Date(Date.now() + BATCH_LEASE_MS);
 
-const lockWorkRow = async (tx: DbTransactionClient, workId: number): Promise<void> => {
-  await tx.$queryRaw`SELECT id FROM "Work" WHERE id = ${workId} FOR UPDATE`;
-};
-
 const lockUploadBatchRow = async (tx: DbTransactionClient, batchId: string): Promise<void> => {
-  await tx.$queryRaw`SELECT id FROM "UploadBatch" WHERE id = ${batchId} FOR UPDATE`;
+  await tx.$queryRaw`SELECT "id" FROM "UploadBatch" WHERE "id" = ${batchId}::uuid FOR UPDATE`;
 };
 
 @Injectable()
@@ -57,6 +54,7 @@ export class UploadsService {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly mapper: UploadsMapper,
+    private readonly worksService: WorksService,
     private readonly chaptersService: ChaptersService,
     private readonly resourcesService: ResourcesService,
     private readonly cos: CosService,
@@ -83,7 +81,8 @@ export class UploadsService {
     }
   }
 
-  private async touchBatch(id: string, ownerId: number): Promise<boolean> {
+  private async touchBatch(id: string, ownerId: number): Promise<Date | null> {
+    const expiresAt = nextLeaseExpiry();
     const result = await this.db.uploadBatch.updateMany({
       where: {
         id,
@@ -91,9 +90,9 @@ export class UploadsService {
         status: UploadBatchStatus.Pending,
         expires_at: { gt: new Date() },
       },
-      data: { expires_at: nextLeaseExpiry() },
+      data: { expires_at: expiresAt },
     });
-    return result.count === 1;
+    return result.count === 1 ? expiresAt : null;
   }
 
   private async findActiveWorkForUpload(
@@ -111,12 +110,30 @@ export class UploadsService {
     });
   }
 
+  private async loadChapterCompleteOutput(
+    client: DbClient | DbTransactionClient,
+    chapterId: number,
+  ): Promise<AdminUploadBatchCompleteOutput> {
+    const chapter = await client.chapter.findUnique({
+      where: { id: chapterId },
+      select: { page_count: true, word_count: true },
+    });
+    return {
+      chapterId,
+      pageCount: chapter?.page_count ?? null,
+      wordCount: chapter?.word_count ?? null,
+    };
+  }
+
   async createUploadBatch(
     data: AdminUploadBatchCreateBody,
     ownerId: number,
   ): Promise<AdminUploadBatchCreateOutput> {
     return this.db.$transaction(async (tx) => {
-      await lockWorkRow(tx, data.workId);
+      const locked = await this.worksService.lockWorkInTx(data.workId, tx);
+      if (!locked) {
+        throw new AppError('NOT_FOUND', '目标作品不存在');
+      }
 
       const work = await this.findActiveWorkForUpload(data.workId, data.contentType, tx);
       if (!work) {
@@ -132,7 +149,7 @@ export class UploadsService {
           existing.work_id === data.workId &&
           existing.content_type === data.contentType &&
           JSON.stringify(
-            existing.Chapters.map((chapter) => ({
+            existing.chapters.map((chapter) => ({
               clientId: chapter.client_id,
               title: chapter.title,
               chapterId: chapter.target_chapter_id ?? undefined,
@@ -152,9 +169,9 @@ export class UploadsService {
           deleted_at: null,
           title: { in: titles },
         },
+        select: { id: true, title: true },
       });
 
-      // 一次取回全部替换目标，校验和预留编号复用同一份结果，缩短作品锁持有时间。
       const targetIds = data.chapters.flatMap((chapter) =>
         chapter.chapterId !== undefined ? [chapter.chapterId] : [],
       );
@@ -164,9 +181,9 @@ export class UploadsService {
               where: {
                 id: { in: targetIds },
                 work_id: work.id,
-                content_type: data.contentType,
                 deleted_at: null,
               },
+              select: { id: true, sort_order: true, product_id: true },
             })
           : [];
       const targets = new Map(targetRows.map((chapter) => [chapter.id, chapter]));
@@ -183,12 +200,13 @@ export class UploadsService {
       const reservations = await tx.uploadBatchChapter.findMany({
         where: {
           chapter_id: null,
-          Batch: {
+          batch: {
             work_id: work.id,
             status: UploadBatchStatus.Pending,
             expires_at: { gt: new Date() },
           },
         },
+        select: { title: true, target_chapter_id: true, sort_order: true },
       });
       if (
         reservations.some(
@@ -203,12 +221,11 @@ export class UploadsService {
 
       const aggregate = await tx.chapter.aggregate({
         where: { work_id: work.id, deleted_at: null },
-        _max: { no: true, priority: true },
+        _max: { sort_order: true },
       });
-      let no = Math.max(aggregate._max.no ?? 0, ...reservations.map((item) => item.no));
-      let priority = Math.max(
-        aggregate._max.priority ?? 0,
-        ...reservations.map(getReservedChapterPriority),
+      let sortOrder = Math.max(
+        aggregate._max.sort_order ?? 0,
+        ...reservations.map((item) => item.sort_order),
       );
 
       const id = uuidv7();
@@ -220,24 +237,19 @@ export class UploadsService {
           work_id: work.id,
           content_type: data.contentType,
           expires_at: nextLeaseExpiry(),
-          Chapters: {
+          chapters: {
             create: data.chapters.map((chapter) => {
               const target =
                 chapter.chapterId !== undefined ? targets.get(chapter.chapterId) : undefined;
-              const chapterPriority = target ? target.priority : (priority += 10);
+              const nextOrder = target ? target.sort_order : ++sortOrder;
               return {
                 client_id: chapter.clientId,
                 title: chapter.title,
-                no: target?.no ?? ++no,
+                sort_order: nextOrder,
                 target_chapter_id: chapter.chapterId ?? null,
                 original_product_id: target?.product_id ?? null,
-                original_content_id: target?.content_id ?? null,
                 prefix: `${UPLOAD_STAGING_PREFIX}${id}/${chapter.clientId}/`,
-                files: target
-                  ? chapter.files
-                  : chapter.files.map((file, index) =>
-                      index === 0 ? { ...file, chapterPriority } : file,
-                    ),
+                files: chapter.files,
               };
             }),
           },
@@ -255,18 +267,20 @@ export class UploadsService {
   ): Promise<AdminUploadBatchView> {
     const batch = await this.getOwnedBatch(id, ownerId);
     const entries = clientId
-      ? batch.Chapters.filter((chapter) => chapter.client_id === clientId)
-      : batch.Chapters;
+      ? batch.chapters.filter((chapter) => chapter.client_id === clientId)
+      : batch.chapters;
     if (entries.length === 0) {
       throw new AppError('NOT_FOUND', '上传章节条目不存在');
     }
 
+    let expiresAt = batch.expires_at;
     if (batch.status === UploadBatchStatus.Pending) {
       this.ensurePending(batch);
-      const touched = await this.touchBatch(id, ownerId);
-      if (!touched) {
+      const nextExpiry = await this.touchBatch(id, ownerId);
+      if (!nextExpiry) {
         throw new AppError('UPLOAD_BATCH_EXPIRED');
       }
+      expiresAt = nextExpiry;
     }
 
     const pending =
@@ -282,7 +296,7 @@ export class UploadsService {
       : [];
     const sizes = new Map(objects.map((object) => [object.key, object.size]));
 
-    return this.mapper.toBatchView(batch, entries, sizes, (key) =>
+    return this.mapper.toBatchView({ ...batch, expires_at: expiresAt }, entries, sizes, (key) =>
       this.cos.getPresignedUploadUrl(key),
     );
   }
@@ -293,12 +307,12 @@ export class UploadsService {
     ownerId: number,
   ): Promise<AdminUploadBatchCompleteOutput> {
     const batch = await this.getOwnedBatch(id, ownerId);
-    const entry = batch.Chapters.find((chapter) => chapter.client_id === clientId);
+    const entry = batch.chapters.find((chapter) => chapter.client_id === clientId);
     if (!entry) {
       throw new AppError('NOT_FOUND', '上传章节条目不存在');
     }
     if (entry.chapter_id !== null) {
-      return { chapterId: entry.chapter_id };
+      return this.loadChapterCompleteOutput(this.db, entry.chapter_id);
     }
 
     this.ensurePending(batch);
@@ -333,9 +347,13 @@ export class UploadsService {
       },
     );
 
-    await this.validateProduct(finalPrefix, files, batch.content_type, copiedObjects);
-    const chapterId = await this.commitUploadedChapter(id, clientId, ownerId, candidateId);
-    return { chapterId };
+    const wordCount = await this.validateProduct(
+      finalPrefix,
+      files,
+      batch.content_type,
+      copiedObjects,
+    );
+    return this.commitUploadedChapter(id, clientId, ownerId, candidateId, wordCount);
   }
 
   /** 严格保持锁顺序：Work FOR UPDATE -> UploadBatch FOR UPDATE -> Chapter FOR UPDATE。 */
@@ -344,7 +362,8 @@ export class UploadsService {
     clientId: string,
     ownerId: number,
     candidateId: number,
-  ): Promise<number> {
+    wordCount: number | null = null,
+  ): Promise<AdminUploadBatchCompleteOutput> {
     return this.db.$transaction(async (tx) => {
       const before = await tx.uploadBatch.findUnique({
         where: { id },
@@ -354,19 +373,19 @@ export class UploadsService {
         throw new AppError('FORBIDDEN', '无权操作该上传批次');
       }
 
-      await lockWorkRow(tx, before.work_id);
+      await this.worksService.lockWorkInTx(before.work_id, tx);
       await lockUploadBatchRow(tx, id);
 
       const batch = await tx.uploadBatch.findUnique({
         where: { id },
         include: BATCH_INCLUDE,
       });
-      const entry = batch?.Chapters.find((chapter) => chapter.client_id === clientId);
+      const entry = batch?.chapters.find((chapter) => chapter.client_id === clientId);
       if (!batch || !entry) {
         throw new AppError('NOT_FOUND', '上传章节条目不存在');
       }
       if (entry.chapter_id !== null) {
-        return entry.chapter_id;
+        return this.loadChapterCompleteOutput(tx, entry.chapter_id);
       }
       if (batch.status !== UploadBatchStatus.Pending || batch.expires_at <= new Date()) {
         throw new AppError('UPLOAD_BATCH_EXPIRED');
@@ -387,17 +406,15 @@ export class UploadsService {
               where: {
                 id: entry.target_chapter_id,
                 work_id: work.id,
-                content_type: batch.content_type,
                 deleted_at: null,
               },
+              select: { id: true, title: true, product_id: true },
             })
           : null;
 
       if (
         entry.target_chapter_id !== null &&
-        (!target ||
-          target.product_id !== entry.original_product_id ||
-          target.content_id !== entry.original_content_id)
+        (!target || target.product_id !== entry.original_product_id)
       ) {
         throw new AppError('UPLOAD_STATE_CONFLICT', '章节内容已变更，请重新创建上传批次');
       }
@@ -422,7 +439,8 @@ export class UploadsService {
         tx,
       );
 
-      const totalPage = batch.content_type === ContentType.Manga ? files.length : null;
+      const pageCount = batch.content_type === ContentType.Manga ? files.length : null;
+      const resolvedWordCount = batch.content_type === ContentType.Novel ? wordCount : null;
       const chapter = target
         ? await this.chaptersService.replaceUploadedContentInTx(
             target.id,
@@ -430,30 +448,25 @@ export class UploadsService {
               title: target.title,
               product_id: candidateId,
               uploader_id: ownerId,
-              total_page: totalPage,
+              page_count: pageCount,
+              word_count: resolvedWordCount,
             },
             tx,
           )
         : await this.chaptersService.createUploadedInTx(
             {
-              biz_no: uuidv7(),
               work_id: work.id,
-              content_type: batch.content_type,
-              no: entry.no,
-              priority: getReservedChapterPriority(entry),
               title: entry.title,
+              sort_order: entry.sort_order,
               product_id: candidateId,
               uploader_id: ownerId,
-              total_page: totalPage,
+              page_count: pageCount,
+              word_count: resolvedWordCount,
             },
             tx,
           );
 
-      await this.resourcesService.disableInTx(
-        [target?.product_id, target?.content_id],
-        tx,
-        new Date(),
-      );
+      await this.resourcesService.releaseInTx([target?.product_id], tx, new Date());
 
       await tx.uploadBatchChapter.update({
         where: { id: entry.id },
@@ -470,7 +483,11 @@ export class UploadsService {
         });
       }
 
-      return chapter.id;
+      return {
+        chapterId: chapter.id,
+        pageCount: chapter.page_count,
+        wordCount: chapter.word_count,
+      };
     });
   }
 
@@ -480,7 +497,7 @@ export class UploadsService {
     ownerId: number,
   ): Promise<AdminUploadBatchCancelOutput> {
     return this.db.$transaction(async (tx) => {
-      await lockWorkRow(tx, workId);
+      await this.worksService.lockWorkInTx(workId, tx);
       const batch = await tx.uploadBatch.findUnique({
         where: { owner_id_request_id: { owner_id: ownerId, request_id: requestId } },
         select: BATCH_HEADER_SELECT,
@@ -491,7 +508,7 @@ export class UploadsService {
       if (batch?.status === UploadBatchStatus.Pending) {
         await tx.uploadBatch.update({
           where: { id: batch.id },
-          data: { status: UploadBatchStatus.Expired, expires_at: new Date() },
+          data: { status: UploadBatchStatus.Cancelled, expires_at: new Date() },
         });
       }
       return { cancelled: true };
@@ -506,7 +523,9 @@ export class UploadsService {
     });
     const batches = await this.db.uploadBatch.findMany({
       where: {
-        status: { in: [UploadBatchStatus.Expired, UploadBatchStatus.Completed] },
+        status: {
+          in: [UploadBatchStatus.Expired, UploadBatchStatus.Completed, UploadBatchStatus.Cancelled],
+        },
         cleaned_at: null,
         expires_at: { lt: new Date(now.getTime() - STAGING_CLEANUP_GRACE_MS) },
       },
@@ -527,7 +546,7 @@ export class UploadsService {
 
   private async cleanExpiredBatch(batch: UploadBatchRecord): Promise<boolean> {
     try {
-      for (const chapter of batch.Chapters) {
+      for (const chapter of batch.chapters) {
         // 这里只处理临时目录；正式目录由 Resource 的生命周期管理。
         if (!chapter.prefix.startsWith(UPLOAD_STAGING_PREFIX)) continue;
         // oxlint-disable-next-line eslint/no-await-in-loop -- 定时清理按序删除暂存目录，失败时保留批次且避免并发触发 COS 限流
@@ -552,7 +571,7 @@ export class UploadsService {
     files: ReadonlyArray<UploadManifestFile>,
     contentType: ContentType,
     objects: ReadonlyArray<CosDirectoryObject>,
-  ): Promise<void> {
+  ): Promise<number | null> {
     const sizes = new Map(objects.map((object) => [object.key, object.size]));
     if (
       objects.length !== files.length ||
@@ -562,14 +581,17 @@ export class UploadsService {
     }
 
     if (contentType === ContentType.Novel) {
-      const indexFile = files.find((file) => file.name === 'index.json');
+      const indexFile = files.find((file) => file.name === NOVEL_INDEX_FILENAME);
       if (!indexFile || indexFile.size > NOVEL_INDEX_MAX_BYTES) {
         throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引过大或缺失');
       }
 
+      const rawText = await this.cos.readTextObject(
+        `${prefix}${NOVEL_INDEX_FILENAME}`,
+        NOVEL_INDEX_MAX_BYTES,
+      );
       let blocks;
       try {
-        const rawText = await this.cos.readTextObject(`${prefix}index.json`, NOVEL_INDEX_MAX_BYTES);
         blocks = NovelIndexSchema.parse(JSON.parse(rawText));
       } catch {
         throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引格式错误');
@@ -577,12 +599,16 @@ export class UploadsService {
 
       const imageNames = new Set(
         files
-          .filter((file) => file.name !== 'index.json')
+          .filter((file) => file.name !== NOVEL_INDEX_FILENAME)
           .map((file) => file.name.replace(FILE_EXT_PATTERN, '')),
       );
       if (blocks.some((block) => block.type === 'img' && !imageNames.has(block.url))) {
         throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引引用了不存在的插图');
       }
+
+      return countNovelWords(blocks);
     }
+
+    return null;
   }
 }

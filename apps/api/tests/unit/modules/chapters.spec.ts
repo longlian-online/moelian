@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CosService } from '#infra/cos/cos.service.ts';
@@ -9,19 +11,26 @@ import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
 import { ChaptersService } from '#modules/chapters/chapters.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { TagsMapper } from '#modules/tags/tags.mapper.ts';
+import { TagsService } from '#modules/tags/tags.service.ts';
+import { WorksMapper } from '#modules/works/works.mapper.ts';
+import { WorksRepository } from '#modules/works/works.repository.ts';
+import { WorksService } from '#modules/works/works.service.ts';
 import {
+  AccountStatus,
   ContentType,
   LengthType,
+  PublishStatus,
+  ResourceStatus,
   ResourceType,
   SerialStatus,
-  Status,
   UploadBatchStatus,
 } from '@moelian/db';
 
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
-describe('ChaptersService（PGlite 真实 SQL 与窗口函数行为测试）', () => {
+describe('ChaptersService（7 端点、排章冲突、联动上架与末章自动降级）', () => {
   let testDb: PgliteTestDb;
   let service: ChaptersService;
   let cos: {
@@ -32,6 +41,7 @@ describe('ChaptersService（PGlite 真实 SQL 与窗口函数行为测试）', (
         (prefix: string) => Promise<Array<{ readonly key: string; readonly url: string }>>
       >
     >;
+    readTextObject: ReturnType<typeof vi.fn<(key: string, maxBytes: number) => Promise<string>>>;
   };
 
   beforeAll(async () => {
@@ -41,6 +51,7 @@ describe('ChaptersService（PGlite 真实 SQL 与窗口函数行为测试）', (
       getDirAllObjectUrls: vi.fn<(prefix: string) => Promise<Array<string>>>(),
       getDirAllObjectUrlMap:
         vi.fn<(prefix: string) => Promise<Array<{ readonly key: string; readonly url: string }>>>(),
+      readTextObject: vi.fn<(key: string, maxBytes: number) => Promise<string>>(),
     };
     const logger = {
       info: vi.fn<() => void>(),
@@ -54,12 +65,26 @@ describe('ChaptersService（PGlite 真实 SQL 与窗口函数行为测试）', (
       new AnalyticsRepository(testDb.db),
       new AnalyticsMapper(resourceUrlService),
     );
+    const tagsService = new TagsService(
+      testDb.db,
+      new TagsMapper(resourceUrlService),
+      resourcesService,
+    );
+    const worksService = new WorksService(
+      testDb.db,
+      new WorksRepository(testDb.db),
+      new WorksMapper(resourceUrlService),
+      resourcesService,
+      tagsService,
+      analyticsQueryService,
+    );
+
     service = new ChaptersService(
       testDb.db,
       new ChaptersMapper(),
       cos as unknown as CosService,
+      worksService,
       resourcesService,
-      resourceUrlService,
       analyticsQueryService,
     );
   }, 30_000);
@@ -73,321 +98,279 @@ describe('ChaptersService（PGlite 真实 SQL 与窗口函数行为测试）', (
     await testDb.close();
   });
 
-  const seedWork = (contentType: ContentType, title = '测试作品') =>
+  const seedWork = (
+    contentType: ContentType,
+    title = '测试作品',
+    status: PublishStatus = PublishStatus.Published,
+  ) =>
     testDb.db.work.create({
       data: {
-        biz_no: `biz-${title}-${Math.random()}`,
         title,
         content_type: contentType,
         author: '作者',
         description: '简介',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,
-        status: Status.Enable,
+        status,
       },
     });
 
-  it('公开阅读完整兼容漫画目录、新版小说 urlMap 与旧版小说 DOCX url 双格式', async () => {
-    const mangaWork = await seedWork(ContentType.Manga, '漫画作品');
+  it('公开阅读校验作品 Published 状态并输出新结构，后台预览支持草稿与小说插图 URL 替换', async () => {
+    const draftWork = await seedWork(ContentType.Manga, '草稿作品', PublishStatus.Draft);
     const mangaRes = await testDb.db.resource.create({
       data: {
         type: ResourceType.ExtractManga,
         key: 'ExtractManga/w1/c1/',
-        name: 'c1',
-        ext: '',
-        size: 1024,
-        status: Status.Enable,
-        updated_at: new Date(),
+        size: 1024n,
+        status: ResourceStatus.Active,
       },
     });
     const mangaChapter = await testDb.db.chapter.create({
       data: {
-        biz_no: 'ch-manga',
-        work_id: mangaWork.id,
-        no: 1,
-        priority: 10,
+        work_id: draftWork.id,
+        sort_order: 1,
+        page_count: 2,
         title: '第一话',
-        content_type: ContentType.Manga,
-        status: Status.Enable,
+        status: PublishStatus.Published,
         product_id: mangaRes.id,
+        published_at: new Date(),
       },
     });
 
-    cos.getDirAllObjectUrls.mockResolvedValueOnce([
-      'https://cdn.example.com/ExtractManga/w1/c1/1.webp',
-    ]);
-    const mangaContent = await service.getPublicContent(mangaChapter.id);
-    expect(mangaContent.contentType).toBe(ContentType.Manga);
-    expect(mangaContent.manga?.urls).toEqual(['https://cdn.example.com/ExtractManga/w1/c1/1.webp']);
+    // 作品未上架时公开阅读返回 404
+    await expect(service.getPublicContent(mangaChapter.id)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+    });
 
-    const novelWork = await seedWork(ContentType.Novel, '小说作品');
+    // 后台预览不限作品/章节状态
+    cos.getDirAllObjectUrls.mockResolvedValueOnce([
+      'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
+      'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
+    ]);
+    const mangaPreview = await service.preview(mangaChapter.id);
+    expect(mangaPreview).toEqual({
+      chapterId: mangaChapter.id,
+      workId: draftWork.id,
+      title: '第一话',
+      contentType: ContentType.Manga,
+      pageCount: 2,
+      urls: [
+        'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
+        'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
+      ],
+    });
+
+    const novelWork = await seedWork(ContentType.Novel, '小说作品', PublishStatus.Published);
     const novelProduct = await testDb.db.resource.create({
       data: {
         type: ResourceType.ExtractNovel,
         key: 'ExtractNovel/w2/c1/',
-        name: 'n1',
-        ext: '',
-        size: 1024,
-        status: Status.Enable,
-        updated_at: new Date(),
+        size: 1024n,
+        status: ResourceStatus.Active,
       },
     });
-    const legacyDocx = await testDb.db.resource.create({
+    const novelChapter = await testDb.db.chapter.create({
       data: {
-        type: ResourceType.Novel,
-        key: 'Novel/legacy.docx',
-        name: 'legacy',
-        ext: 'docx',
-        size: 2048,
-        status: Status.Enable,
-        updated_at: new Date(),
-      },
-    });
-    const newNovelChapter = await testDb.db.chapter.create({
-      data: {
-        biz_no: 'ch-novel-new',
         work_id: novelWork.id,
-        no: 1,
-        priority: 10,
-        title: '新版第一章',
-        content_type: ContentType.Novel,
-        status: Status.Enable,
+        sort_order: 1,
+        word_count: 1200,
+        title: '草稿第一章',
+        status: PublishStatus.Draft,
         product_id: novelProduct.id,
       },
     });
-    const legacyNovelChapter = await testDb.db.chapter.create({
-      data: {
-        biz_no: 'ch-novel-old',
-        work_id: novelWork.id,
-        no: 2,
-        priority: 20,
-        title: '旧版第二章',
-        content_type: ContentType.Novel,
-        status: Status.Enable,
-        content_id: legacyDocx.id,
-      },
-    });
-
+    cos.readTextObject.mockResolvedValueOnce(
+      JSON.stringify([
+        { type: 'text', content: '小说正文段落' },
+        { type: 'img', url: 'pic1' },
+      ]),
+    );
     cos.getDirAllObjectUrlMap.mockResolvedValueOnce([
       { key: 'index', url: 'https://cdn.example.com/ExtractNovel/w2/c1/index.json' },
       { key: 'pic1', url: 'https://cdn.example.com/ExtractNovel/w2/c1/pic1.webp' },
     ]);
-    const newNovelContent = await service.getPublicContent(newNovelChapter.id);
-    expect(newNovelContent.novel?.urlMap).toEqual({
-      index: 'https://cdn.example.com/ExtractNovel/w2/c1/index.json',
-      pic1: 'https://cdn.example.com/ExtractNovel/w2/c1/pic1.webp',
-    });
 
-    const legacyNovelContent = await service.getPublicContent(legacyNovelChapter.id);
-    expect(legacyNovelContent.novel?.url).toBe('https://cdn.example.com/Novel/legacy.docx');
+    const novelPreview = await service.preview(novelChapter.id);
+    expect(novelPreview).toEqual({
+      chapterId: novelChapter.id,
+      workId: novelWork.id,
+      title: '草稿第一章',
+      contentType: ContentType.Novel,
+      wordCount: 1200,
+      blocks: [
+        { type: 'text', content: '小说正文段落' },
+        { type: 'img', url: 'https://cdn.example.com/ExtractNovel/w2/c1/pic1.webp' },
+      ],
+    });
   });
 
-  it('上架校验 productReady、更新校验重名与上传预留冲突（CHAPTER_UPLOADING）、删除联动禁用资源', async () => {
-    const mangaWork = await seedWork(ContentType.Manga, '校验作品');
-    const contentRes = await testDb.db.resource.create({
+  it('覆盖改名互斥、reorder 防并发冲突、batchUpdateStatus/publishAll 联动与末章自动降级及 batchDelete', async () => {
+    const owner = await testDb.db.admin.create({
       data: {
-        type: ResourceType.Novel,
-        key: 'Novel/old.docx',
-        name: 'old',
-        ext: 'docx',
-        size: 100,
-        status: Status.Enable,
-        updated_at: new Date(),
+        username: 'chapter_owner',
+        nickname: '章节操作员',
+        password: 'hash',
+        status: AccountStatus.Active,
       },
     });
-    const productRes = await testDb.db.resource.create({
+    const work = await seedWork(ContentType.Manga, '编目作品', PublishStatus.Draft);
+    const prod1 = await testDb.db.resource.create({
       data: {
         type: ResourceType.ExtractManga,
-        key: 'ExtractManga/ready/',
-        name: 'ready',
-        ext: '',
-        size: 100,
-        status: Status.Enable,
-        updated_at: new Date(),
+        key: 'ExtractManga/r1/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const prod2 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/r2/',
+        size: 100n,
+        status: ResourceStatus.Active,
       },
     });
 
-    const unreadyManga = await testDb.db.chapter.create({
+    const ch1 = await testDb.db.chapter.create({
       data: {
-        biz_no: 'ch-unready',
-        work_id: mangaWork.id,
-        no: 1,
-        priority: 10,
+        work_id: work.id,
+        sort_order: 1,
         title: '第一话',
-        content_type: ContentType.Manga,
-        status: Status.Disable,
-        content_id: contentRes.id,
+        status: PublishStatus.Draft,
+        product_id: prod1.id,
       },
     });
-    const readyManga = await testDb.db.chapter.create({
+    const ch2 = await testDb.db.chapter.create({
       data: {
-        biz_no: 'ch-ready',
-        work_id: mangaWork.id,
-        no: 2,
-        priority: 20,
+        work_id: work.id,
+        sort_order: 2,
         title: '第二话',
-        content_type: ContentType.Manga,
-        status: Status.Disable,
-        product_id: productRes.id,
+        status: PublishStatus.Draft,
+        product_id: prod2.id,
+      },
+    });
+    const chUnready = await testDb.db.chapter.create({
+      data: {
+        work_id: work.id,
+        sort_order: 3,
+        title: '残章第三话',
+        status: PublishStatus.Draft,
+        product_id: null,
       },
     });
 
-    await expect(service.updateStatus(unreadyManga.id, Status.Enable)).rejects.toMatchObject({
+    // 无产物章预览与单批发布均抛 RESOURCE_NOT_READY
+    await expect(service.preview(chUnready.id)).rejects.toMatchObject({
       code: 'RESOURCE_NOT_READY',
       status: 409,
     });
-    await service.updateStatus(readyManga.id, Status.Enable);
-    expect((await testDb.db.chapter.findUnique({ where: { id: readyManga.id } }))?.status).toBe(
-      Status.Enable,
-    );
-
-    // 重名校验
     await expect(
-      service.update(unreadyManga.id, { priority: 15, title: '第二话' }),
-    ).rejects.toMatchObject({ code: 'CHAPTER_TITLE_CONFLICT', status: 409 });
+      service.batchUpdateStatus(work.id, {
+        chapterIds: [chUnready.id],
+        status: PublishStatus.Published,
+      }),
+    ).rejects.toMatchObject({ code: 'RESOURCE_NOT_READY', status: 409 });
 
-    // 待上传批次预留冲突校验
+    // publishAll 跳过无产物残章并联动上架作品
+    const pubAll = await service.publishAll(work.id, { publishWork: true });
+    expect(pubAll).toMatchObject({
+      affectedCount: 2,
+      skippedCount: 1,
+      workAutoUnpublished: false,
+      workStatus: PublishStatus.Published,
+    });
+    expect(pubAll.lastChapterPublishedAt).not.toBeNull();
+
+    // 记录首次发布时间，下架再发布不覆盖首次 published_at
+    const firstPublishedAt = (await testDb.db.chapter.findUnique({ where: { id: ch1.id } }))
+      ?.published_at;
+    expect(firstPublishedAt).not.toBeNull();
+
+    // 全部下架触发末章自动降级
+    const unpublishedAll = await service.batchUpdateStatus(work.id, {
+      chapterIds: [ch1.id, ch2.id],
+      status: PublishStatus.Draft,
+    });
+    expect(unpublishedAll).toMatchObject({
+      affectedCount: 2,
+      skippedCount: 0,
+      workAutoUnpublished: true,
+      workStatus: PublishStatus.Draft,
+      lastChapterPublishedAt: null,
+    });
+
+    // 再次发布 ch1，校验保留首次 published_at
+    await service.batchUpdateStatus(work.id, {
+      chapterIds: [ch1.id],
+      status: PublishStatus.Published,
+      publishWork: true,
+    });
+    expect(
+      (await testDb.db.chapter.findUnique({ where: { id: ch1.id } }))?.published_at?.toISOString(),
+    ).toBe(firstPublishedAt?.toISOString());
+
+    // 排章集合不完整或含重复 ID 均抛 CHAPTER_ORDER_STALE
+    await expect(service.reorder(work.id, [ch2.id, ch1.id])).rejects.toMatchObject({
+      code: 'CHAPTER_ORDER_STALE',
+      status: 409,
+    });
+    await expect(
+      service.reorder(work.id, [chUnready.id, ch2.id, ch1.id, ch1.id]),
+    ).rejects.toMatchObject({
+      code: 'CHAPTER_ORDER_STALE',
+      status: 409,
+    });
+    await service.reorder(work.id, [chUnready.id, ch2.id, ch1.id]);
+    const listAsc = await service.listForAdmin(work.id, { order: 'asc' });
+    expect(listAsc.items.map((item) => [item.id, item.sortOrder])).toEqual([
+      [chUnready.id, 1],
+      [ch2.id, 2],
+      [ch1.id, 3],
+    ]);
+
+    // 改名冲突与上传预留互斥
+    await expect(service.update(ch1.id, { title: '第二话' })).rejects.toMatchObject({
+      code: 'CHAPTER_TITLE_CONFLICT',
+      status: 409,
+    });
     await testDb.db.uploadBatch.create({
       data: {
-        id: 'batch-reserve',
+        id: randomUUID(),
         request_id: 'req-reserve',
-        owner_id: 1,
-        work_id: mangaWork.id,
+        owner_id: owner.id,
+        work_id: work.id,
         content_type: ContentType.Manga,
         status: UploadBatchStatus.Pending,
         expires_at: new Date(Date.now() + 60_000),
-        Chapters: {
+        chapters: {
           create: [
             {
               client_id: 'c1',
-              title: '预留第三话',
-              no: 3,
-              prefix: 'UploadStaging/batch-reserve/c1/',
+              title: '预留第四话',
+              sort_order: 4,
+              prefix: 'UploadStaging/reserve/c1/',
               files: [{ name: '000001.webp', size: 100 }],
             },
           ],
         },
       },
     });
-    await expect(
-      service.update(unreadyManga.id, { priority: 15, title: '预留第三话' }),
-    ).rejects.toMatchObject({ code: 'CHAPTER_UPLOADING', status: 409 });
-
-    await service.update(unreadyManga.id, { priority: 15, title: '改名第一话' });
-    expect(await testDb.db.chapter.findUnique({ where: { id: unreadyManga.id } })).toMatchObject({
-      title: '改名第一话',
-      priority: 15,
+    await expect(service.update(ch1.id, { title: '预留第四话' })).rejects.toMatchObject({
+      code: 'CHAPTER_UPLOADING',
+      status: 409,
     });
 
-    const adminList = await service.listForAdmin({ page: 1, limit: 20, workId: mangaWork.id });
-    expect(adminList.total).toBe(2);
-    expect(adminList.items.find((item) => item.id === readyManga.id)?.productReady).toBe(true);
-    expect(adminList.items.find((item) => item.id === unreadyManga.id)?.productReady).toBe(false);
-
-    await service.delete(readyManga.id);
-    expect(
-      (await testDb.db.chapter.findUnique({ where: { id: readyManga.id } }))?.deleted_at,
-    ).not.toBe(null);
-    expect((await testDb.db.resource.findUnique({ where: { id: productRes.id } }))?.status).toBe(
-      Status.Disable,
+    // 批量删除最后一个已发布章节，释放产物并触发末章自动降级
+    const deleted = await service.batchDelete(work.id, { chapterIds: [ch1.id] });
+    expect(deleted).toEqual({
+      deletedCount: 1,
+      workAutoUnpublished: true,
+      workStatus: PublishStatus.Draft,
+      lastChapterPublishedAt: null,
+    });
+    expect((await testDb.db.resource.findUnique({ where: { id: prod1.id } }))?.status).toBe(
+      ResourceStatus.Pending,
     );
-  });
-
-  it('真实窗口函数 SQL 验证 listLatestVisibleByWorkIds 与 publishAllReady 统计', async () => {
-    const workA = await seedWork(ContentType.Manga, '作品A');
-    const workB = await seedWork(ContentType.Novel, '作品B');
-    const prodA = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/a/',
-        name: 'a',
-        ext: '',
-        size: 100,
-        status: Status.Enable,
-        updated_at: new Date(),
-      },
-    });
-    const prodB = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Novel,
-        key: 'Novel/b.docx',
-        name: 'b',
-        ext: 'docx',
-        size: 100,
-        status: Status.Enable,
-        updated_at: new Date(),
-      },
-    });
-
-    await testDb.db.chapter.create({
-      data: {
-        biz_no: 'a-1',
-        work_id: workA.id,
-        no: 1,
-        priority: 10,
-        title: 'A1',
-        content_type: ContentType.Manga,
-        status: Status.Enable,
-        product_id: prodA.id,
-      },
-    });
-    const latestA = await testDb.db.chapter.create({
-      data: {
-        biz_no: 'a-2',
-        work_id: workA.id,
-        no: 2,
-        priority: 20,
-        title: 'A2',
-        content_type: ContentType.Manga,
-        status: Status.Enable,
-      },
-    });
-    await testDb.db.chapter.create({
-      data: {
-        biz_no: 'a-3-disabled',
-        work_id: workA.id,
-        no: 3,
-        priority: 30,
-        title: 'A3',
-        content_type: ContentType.Manga,
-        status: Status.Disable,
-      },
-    });
-
-    await testDb.db.chapter.createMany({
-      data: [
-        {
-          biz_no: 'b-1-ready',
-          work_id: workB.id,
-          no: 1,
-          priority: 10,
-          title: 'B1',
-          content_type: ContentType.Novel,
-          status: Status.Disable,
-          content_id: prodB.id,
-        },
-        {
-          biz_no: 'b-2-unready',
-          work_id: workB.id,
-          no: 2,
-          priority: 20,
-          title: 'B2',
-          content_type: ContentType.Novel,
-          status: Status.Disable,
-        },
-      ],
-    });
-
-    const publishedB = await service.publishAllReady(workB.id);
-    expect(publishedB).toEqual({ published: 1, skipped: 1 });
-    await expect(service.publishAllReady(999_999)).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-      status: 404,
-    });
-
-    const latestByWorks = await service.listLatestVisibleByWorkIds([workA.id, workB.id]);
-    const latestMap = new Map(latestByWorks.map((item) => [item.work_id, item.title]));
-    expect(latestMap.get(workA.id)).toBe(latestA.title);
-    expect(latestMap.get(workB.id)).toBe('B1');
   });
 });

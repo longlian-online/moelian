@@ -23,7 +23,7 @@ export const formatCliHelp = (): string =>
     '  --docs / --no-docs            启用或关闭 /docs 与 /openapi.json（开发态默认启用）',
     '  -v, --verbose                 输出 debug 日志并展开 NestJS 启动路由映射',
     '  --json-logs / --no-json-logs  强制切换控制台日志为 JSON 或可读格式',
-    '  --cron / --no-cron            启用或关闭定时清理任务',
+    '  --cron / --no-cron            启用或关闭后台定时任务（覆盖 CRON_ENABLED）',
     '  -p, --port <port>             指定监听端口（覆盖 API_PORT）',
     '  --host <host>                 指定监听地址（覆盖 API_HOST）',
     '  -h, --help                    显示帮助信息',
@@ -50,7 +50,7 @@ export const parseCliArgs = (argv: ReadonlyArray<string>): ParsedCliArgs => {
     envOverrides.LOG_FORMAT = values['json-logs'] ? 'json' : 'pretty';
   }
   if (values.cron !== undefined) {
-    envOverrides.CLEANUP_CRON_ENABLED = values.cron ? 'true' : 'false';
+    envOverrides.CRON_ENABLED = values.cron ? 'true' : 'false';
   }
   if (values.port !== undefined) {
     envOverrides.API_PORT = values.port;

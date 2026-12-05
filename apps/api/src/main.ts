@@ -76,7 +76,7 @@ const bootstrap = async (): Promise<void> => {
       : {}),
     node_env: config.nodeEnv,
     docs_enabled: config.docs.enabled,
-    cron_enabled: config.cleanup.cronEnabled,
+    cron_enabled: config.cron.enabled,
     otel_signals: resolveActiveOtelSignals(),
     startup_ms: startupMs,
   });

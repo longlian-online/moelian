@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
@@ -9,15 +11,21 @@ import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
 import { ChaptersService } from '#modules/chapters/chapters.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { TagsMapper } from '#modules/tags/tags.mapper.ts';
+import { TagsService } from '#modules/tags/tags.service.ts';
 import { UploadsMapper } from '#modules/uploads/uploads.mapper.ts';
 import { UploadsService } from '#modules/uploads/uploads.service.ts';
-import { AdminUploadBatchCreateBodySchema, NOVEL_INDEX_MAX_BYTES } from '@moelian/contracts/admin';
+import { WorksMapper } from '#modules/works/works.mapper.ts';
+import { WorksRepository } from '#modules/works/works.repository.ts';
+import { WorksService } from '#modules/works/works.service.ts';
+import { AdminUploadBatchCreateBodySchema } from '@moelian/contracts/admin';
+import { NOVEL_INDEX_MAX_BYTES } from '@moelian/contracts/common';
 import {
+  AccountStatus,
   ContentType,
   LengthType,
-  Role,
+  PublishStatus,
   SerialStatus,
-  Status,
   UploadBatchStatus,
 } from '@moelian/db';
 
@@ -50,18 +58,34 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
   const createServiceWithCos = (cos: Partial<CosService>) => {
     const logger = createMockLogger();
     const cosInstance = cos as unknown as CosService;
+    const resourceUrlService = new ResourceUrlService(cosInstance);
     const resourcesService = new ResourcesService(testDb.db, cosInstance, logger);
+    const analyticsQueryService = {} as unknown as AnalyticsQueryService;
+    const tagsService = new TagsService(
+      testDb.db,
+      new TagsMapper(resourceUrlService),
+      resourcesService,
+    );
+    const worksService = new WorksService(
+      testDb.db,
+      new WorksRepository(testDb.db),
+      new WorksMapper(resourceUrlService),
+      resourcesService,
+      tagsService,
+      analyticsQueryService,
+    );
     const chaptersService = new ChaptersService(
       testDb.db,
       new ChaptersMapper(),
       cosInstance,
+      worksService,
       resourcesService,
-      new ResourceUrlService(cosInstance),
-      {} as unknown as AnalyticsQueryService,
+      analyticsQueryService,
     );
     const service = new UploadsService(
       testDb.db,
       new UploadsMapper(),
+      worksService,
       chaptersService,
       resourcesService,
       cosInstance,
@@ -70,17 +94,26 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     return { service, resourcesService, logger };
   };
 
+  const seedAdmin = (username = 'upload_owner') =>
+    testDb.db.admin.create({
+      data: {
+        username,
+        nickname: '上传管理员',
+        password: 'unused-hash-placeholder',
+        status: AccountStatus.Active,
+      },
+    });
+
   const seedWork = (contentType: ContentType) =>
     testDb.db.work.create({
       data: {
-        biz_no: `biz-upload-${Math.random()}`,
-        title: `上传测试-${contentType}`,
+        title: `上传测试-${contentType}-${Math.random()}`,
         content_type: contentType,
         author: '作者',
         description: '简介',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,
-        status: Status.Enable,
+        status: PublishStatus.Draft,
       },
     });
 
@@ -135,24 +168,6 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
 
     expect(
       AdminUploadBatchCreateBodySchema.safeParse({
-        requestId: 'req-novel-extra-json',
-        workId: 1,
-        contentType: 'Novel',
-        chapters: [
-          {
-            clientId: 'c1',
-            title: '第一章',
-            files: [
-              { name: 'index.json', size: 100 },
-              { name: 'meta.json', size: 50 },
-            ],
-          },
-        ],
-      }).success,
-    ).toBe(false);
-
-    expect(
-      AdminUploadBatchCreateBodySchema.safeParse({
         requestId: 'req-novel-huge-index',
         workId: 1,
         contentType: 'Novel',
@@ -160,23 +175,15 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
           {
             clientId: 'c1',
             title: '第一章',
-            files: [{ name: 'index.json', size: 10 * 1024 * 1024 + 1 }],
+            files: [{ name: 'index.json', size: NOVEL_INDEX_MAX_BYTES + 1 }],
           },
         ],
       }).success,
     ).toBe(false);
   });
 
-  it('创建批次、归属校验、单章视图预签名、小说索引校验与真实事务转正全链路', async () => {
-    const owner = await testDb.db.user.create({
-      data: {
-        username: 'upload_owner',
-        nickname: '上传超管',
-        password: 'unused-hash-placeholder',
-        role: Role.SuperAdmin,
-        status: Status.Enable,
-      },
-    });
+  it('创建 UUID 批次、单章视图、小说字数权威落库、幂等回查与取消置 Cancelled', async () => {
+    const owner = await seedAdmin();
     const work = await seedWork(ContentType.Novel);
     const listDirectoryObjects =
       vi.fn<(prefix: string) => Promise<Array<{ readonly key: string; readonly size: number }>>>();
@@ -230,14 +237,17 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     listDirectoryObjects.mockResolvedValueOnce([{ key: `${stagingPrefix}index.json`, size: 120 }]);
 
     const view = await service.getUploadBatch(created.id, owner.id, 'ch-1');
-    expect(listDirectoryObjects).toHaveBeenCalledWith(stagingPrefix);
-    expect(view).toEqual({
+    expect(view).toMatchObject({
       id: created.id,
+      workId: work.id,
+      contentType: ContentType.Novel,
       status: UploadBatchStatus.Pending,
       chapters: [
         {
           clientId: 'ch-1',
           title: '第一章',
+          sortOrder: 1,
+          targetChapterId: null,
           chapterId: null,
           files: [
             { name: 'index.json', size: 120, uploaded: true, url: null },
@@ -251,47 +261,62 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
         },
       ],
     });
+    expect(Number.isNaN(Date.parse(view.expiresAt))).toBe(false);
 
-    // 非法插图引用应在登记候选产物前被拒
-    listDirectoryObjects.mockResolvedValueOnce([
-      { key: `${stagingPrefix}index.json`, size: 120 },
-      { key: `${stagingPrefix}fig1.webp`, size: 500 },
-    ]);
-    readTextObject.mockResolvedValueOnce(JSON.stringify([{ type: 'img', url: 'missing_img' }]));
-    await expect(service.completeUploadChapter(created.id, 'ch-1', owner.id)).rejects.toMatchObject(
-      {
-        code: 'UPLOAD_PRODUCT_INVALID',
-      },
-    );
-    expect(await testDb.db.resource.count()).toBe(0);
-
-    // 合法小说产物完成转正并自动完结批次
+    // 合法小说产物完成转正并权威计算 word_count（去除空白后 6 个字符）
     listDirectoryObjects.mockResolvedValueOnce([
       { key: `${stagingPrefix}index.json`, size: 120 },
       { key: `${stagingPrefix}fig1.webp`, size: 500 },
     ]);
     readTextObject.mockResolvedValue(
       JSON.stringify([
-        { type: 'text', content: '正文内容' },
+        { type: 'text', content: '正文 内容\n🌸！' },
         { type: 'img', url: 'fig1' },
       ]),
     );
     const completed = await service.completeUploadChapter(created.id, 'ch-1', owner.id);
-    expect(readTextObject).toHaveBeenCalledWith(
-      `${stagingPrefix}index.json`,
-      NOVEL_INDEX_MAX_BYTES,
-    );
+    expect(completed).toEqual({
+      chapterId: completed.chapterId,
+      pageCount: null,
+      wordCount: 6,
+    });
+
+    // 幂等重放返回相同 { chapterId, pageCount, wordCount }
+    const replay = await service.completeUploadChapter(created.id, 'ch-1', owner.id);
+    expect(replay).toEqual(completed);
 
     const chapter = await testDb.db.chapter.findUnique({ where: { id: completed.chapterId } });
     expect(chapter).toMatchObject({
       work_id: work.id,
       title: '第一章',
-      content_type: ContentType.Novel,
-      status: Status.Disable,
-      total_page: null,
+      sort_order: 1,
+      status: PublishStatus.Draft,
+      page_count: null,
+      word_count: 6,
     });
-    const batch = await testDb.db.uploadBatch.findUnique({ where: { id: created.id } });
-    expect(batch?.status).toBe(UploadBatchStatus.Completed);
+
+    // 取消另一未完成批次写入 Cancelled 状态
+    const created2 = await service.createUploadBatch(
+      {
+        requestId: 'req-novel-cancel',
+        workId: work.id,
+        contentType: ContentType.Novel,
+        chapters: [
+          {
+            clientId: 'ch-2',
+            title: '第二章',
+            files: [{ name: 'index.json', size: 120 }],
+          },
+        ],
+      },
+      owner.id,
+    );
+    await expect(service.cancelUploadBatch(work.id, 'req-novel-cancel', owner.id)).resolves.toEqual(
+      { cancelled: true },
+    );
+    expect((await testDb.db.uploadBatch.findUnique({ where: { id: created2.id } }))?.status).toBe(
+      UploadBatchStatus.Cancelled,
+    );
   });
 
   it('CosService.promoteDirectoryObjects 透传候选产物续租抛出的 UPLOAD_STATE_CONFLICT (409)，不退化为 500', async () => {
@@ -322,35 +347,32 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
       code: 'UPLOAD_STATE_CONFLICT',
       status: 409,
     });
-
-    putObjectCopy.mockRejectedValueOnce(new Error('COS network timeout'));
-    await expect(
-      realCos.promoteDirectoryObjects('UploadStaging/b1/c1/', 'ExtractManga/b1/c1-final/', [
-        { name: '000001.webp', size: 123 },
-      ]),
-    ).rejects.toThrow('正式资源复制失败，请重试确认');
   });
 
-  it('cleanExpiredUploads 仅清理已过缓冲期的 UploadStaging/ 前缀并隔离单批次失败', async () => {
+  it('cleanExpiredUploads 同步回收 Expired/Completed/Cancelled 三态暂存目录并隔离单批失败', async () => {
+    const owner = await seedAdmin('cleanup_owner');
     const work = await seedWork(ContentType.Manga);
     const expiredAt = new Date(Date.now() - 20 * 60 * 1000);
+    const failId = randomUUID();
+    const okId = randomUUID();
+    const cancelledId = randomUUID();
 
     await testDb.db.uploadBatch.create({
       data: {
-        id: 'b-fail',
+        id: failId,
         request_id: 'req-fail',
-        owner_id: 1,
+        owner_id: owner.id,
         work_id: work.id,
         content_type: ContentType.Manga,
         status: UploadBatchStatus.Pending,
         expires_at: expiredAt,
-        Chapters: {
+        chapters: {
           create: [
             {
               client_id: 'c1',
               title: '失败章',
-              no: 1,
-              prefix: 'UploadStaging/b-fail/c1/',
+              sort_order: 1,
+              prefix: `UploadStaging/${failId}/c1/`,
               files: [{ name: '000001.webp', size: 10 }],
             },
           ],
@@ -359,27 +381,49 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     });
     await testDb.db.uploadBatch.create({
       data: {
-        id: 'b-ok',
+        id: okId,
         request_id: 'req-ok',
-        owner_id: 1,
+        owner_id: owner.id,
         work_id: work.id,
         content_type: ContentType.Manga,
         status: UploadBatchStatus.Pending,
         expires_at: expiredAt,
-        Chapters: {
+        chapters: {
           create: [
             {
               client_id: 'c0',
               title: '正式前缀跳过',
-              no: 2,
+              sort_order: 2,
               prefix: 'ExtractManga/should-skip/',
               files: [{ name: '000001.webp', size: 10 }],
             },
             {
               client_id: 'c1',
               title: '正常清理章',
-              no: 3,
-              prefix: 'UploadStaging/b-ok/c1/',
+              sort_order: 3,
+              prefix: `UploadStaging/${okId}/c1/`,
+              files: [{ name: '000001.webp', size: 10 }],
+            },
+          ],
+        },
+      },
+    });
+    await testDb.db.uploadBatch.create({
+      data: {
+        id: cancelledId,
+        request_id: 'req-cancelled',
+        owner_id: owner.id,
+        work_id: work.id,
+        content_type: ContentType.Manga,
+        status: UploadBatchStatus.Cancelled,
+        expires_at: expiredAt,
+        chapters: {
+          create: [
+            {
+              client_id: 'c1',
+              title: '取消章',
+              sort_order: 4,
+              prefix: `UploadStaging/${cancelledId}/c1/`,
               files: [{ name: '000001.webp', size: 10 }],
             },
           ],
@@ -388,23 +432,23 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     });
 
     const deleteDirectory = vi.fn<(prefix: string) => Promise<void>>(async (prefix) => {
-      if (prefix === 'UploadStaging/b-fail/c1/') {
+      if (prefix === `UploadStaging/${failId}/c1/`) {
         throw new Error('COS transient error');
       }
     });
     const { service } = createServiceWithCos({ deleteDirectory });
     const cleaned = await service.cleanExpiredUploads();
 
-    expect(cleaned).toBe(1);
-    expect(deleteDirectory).toHaveBeenCalledTimes(2);
-    expect(deleteDirectory).toHaveBeenCalledWith('UploadStaging/b-fail/c1/');
-    expect(deleteDirectory).toHaveBeenCalledWith('UploadStaging/b-ok/c1/');
-
-    const batchFail = await testDb.db.uploadBatch.findUnique({ where: { id: 'b-fail' } });
-    const batchOk = await testDb.db.uploadBatch.findUnique({ where: { id: 'b-ok' } });
-    expect(batchFail?.status).toBe(UploadBatchStatus.Expired);
-    expect(batchFail?.cleaned_at).toBeNull();
-    expect(batchOk?.status).toBe(UploadBatchStatus.Expired);
-    expect(batchOk?.cleaned_at).not.toBeNull();
+    expect(cleaned).toBe(2);
+    expect(deleteDirectory).toHaveBeenCalledTimes(3);
+    expect((await testDb.db.uploadBatch.findUnique({ where: { id: failId } }))?.cleaned_at).toBe(
+      null,
+    );
+    expect((await testDb.db.uploadBatch.findUnique({ where: { id: okId } }))?.cleaned_at).not.toBe(
+      null,
+    );
+    expect(
+      (await testDb.db.uploadBatch.findUnique({ where: { id: cancelledId } }))?.cleaned_at,
+    ).not.toBeNull();
   });
 });

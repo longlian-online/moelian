@@ -19,14 +19,13 @@ import { HealthModule } from '#infra/health/health.module.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ObservabilityModule } from '#infra/observability/observability.module.ts';
 import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
-import { CurrentUser, Public, RequireSuperAdmin } from '#infra/security/auth.decorators.ts';
-import type { AuthUser } from '#infra/security/auth.decorators.ts';
+import { CurrentAdmin, Public } from '#infra/security/auth.decorators.ts';
+import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { BOUNDED_JSON_ROUTES } from '#infra/security/bounded-json.middleware.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
 import { SystemModule } from '#infra/system/system.module.ts';
 import { adminContract } from '@moelian/contracts/admin';
 import { authContract } from '@moelian/contracts/auth';
-import { Role } from '@moelian/contracts/common';
 
 import { configureApiApp } from '../../src/app.module.ts';
 import { signTestAccessToken } from '../helpers/auth.ts';
@@ -38,11 +37,10 @@ class SmokeHelperService {
   buildLoginResult(username: string, cookieValue: string | undefined) {
     return {
       accessToken: `token-for-${username}:${cookieValue ?? 'none'}`,
-      user: {
+      admin: {
         id: 1,
         username,
         nickname: '测试管理员',
-        role: Role.SuperAdmin,
         avatarUrl: 'https://cdn.example.com/avatar.png',
       },
     };
@@ -66,8 +64,8 @@ class SmokeController {
       if (input.body.username === 'bad_cred') {
         throw new AppError('INVALID_CREDENTIALS');
       }
-      if (input.body.username === 'disabled_user') {
-        throw new AppError('USER_DISABLED');
+      if (input.body.username === 'disabled_admin') {
+        throw new AppError('ADMIN_DISABLED');
       }
       this.httpAdapterHost.httpAdapter.setCookie(res, 'moelian_refresh', 'fresh-token-123', {
         httpOnly: true,
@@ -86,19 +84,19 @@ class SmokeController {
       if (input.body.title === 'DUPLICATE') {
         throw new AppError('WORK_TITLE_CONFLICT');
       }
-      return { id: 101, bizNo: '0195a000-0000-7000-8000-000000000001' };
+      return { id: 101 };
     });
   }
 
-  @Get('smoke/protected')
-  protectedRoute(@CurrentUser() user: AuthUser) {
-    return { user };
+  @Public()
+  @Implement(adminContract.chapters.reorder)
+  reorderChapters() {
+    return implement(adminContract.chapters.reorder).handler(() => undefined);
   }
 
-  @Get('smoke/super-admin')
-  @RequireSuperAdmin()
-  superAdminRoute(@CurrentUser() user: AuthUser) {
-    return { user };
+  @Get('smoke/protected')
+  protectedRoute(@CurrentAdmin() admin: AuthAdmin) {
+    return { admin };
   }
 
   @Public()
@@ -115,10 +113,10 @@ class SmokeController {
   }
 }
 
-const signTestToken = (user: AuthUser): Promise<string> =>
-  signTestAccessToken(user, TEST_JWT_SECRET);
+const signTestToken = (admin: AuthAdmin): Promise<string> =>
+  signTestAccessToken(admin, TEST_JWT_SECRET);
 
-describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)', () => {
+describe('foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)', () => {
   let app: NestNodeApplication | undefined;
 
   afterEach(async () => {
@@ -163,7 +161,10 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
       .overrideProvider(DB_CLIENT)
       .useValue({ $queryRaw: queryRaw, $disconnect: vi.fn<() => Promise<void>>() })
       .overrideProvider(BOUNDED_JSON_ROUTES)
-      .useValue([{ path: '/auth/login', method: 'POST', maxBytes: 96 }])
+      .useValue([
+        { path: '/auth/login', method: 'POST', maxBytes: 96 },
+        { path: '/admin/works/{workId}/chapters/reorder', method: 'PUT', maxBytes: 96 },
+      ])
       .compile();
 
     const adapter = new NodeAdapter({ trustProxy: 'loopback' });
@@ -176,7 +177,7 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
     return instance;
   };
 
-  it('验证 @orpc/nest + ERROR_STATUS_MAP、Cookie 读写、413/415 流式上限与 X-Request-Id', async () => {
+  it('验证 @orpc/nest + ERROR_STATUS_MAP、Cookie 读写、静态与动态路径 413/415 流式上限与 X-Request-Id', async () => {
     const instance = await createTestApp();
 
     const okRes = await instance.inject({
@@ -192,7 +193,7 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
     expect(okRes.statusCode).toBe(200);
     expect(okRes.json()).toMatchObject({
       accessToken: 'token-for-editor:old-cookie-val',
-      user: { username: 'editor', nickname: '测试管理员' },
+      admin: { username: 'editor', nickname: '测试管理员' },
     });
     expect(okRes.headers['x-request-id']).toBeTruthy();
     expect(okRes.headers['x-request-id']).not.toBe('forged-client-id');
@@ -218,10 +219,10 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
       method: 'POST',
       url: '/auth/login',
       headers: { 'content-type': 'application/json' },
-      payload: JSON.stringify({ username: 'disabled_user', password: 'pw' }),
+      payload: JSON.stringify({ username: 'disabled_admin', password: 'pw' }),
     });
     expect(disabledRes.statusCode).toBe(403);
-    expect(disabledRes.json()).toMatchObject({ code: 'USER_DISABLED' });
+    expect(disabledRes.json()).toMatchObject({ code: 'ADMIN_DISABLED' });
 
     const conflictRes = await instance.inject({
       method: 'POST',
@@ -231,8 +232,10 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
         title: 'DUPLICATE',
         contentType: 'Manga',
         lengthType: 'Short',
+        serialStatus: 'Serializing',
         description: 'test work description',
         author: 'author',
+        tagIds: [],
       }),
     });
     expect(conflictRes.statusCode).toBe(409);
@@ -246,6 +249,19 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
     });
     expect(tooLargeRes.statusCode).toBe(413);
     expect(tooLargeRes.json()).toEqual({
+      defined: true,
+      code: 'PAYLOAD_TOO_LARGE',
+      message: '请求内容过大',
+    });
+
+    const dynamicTooLargeRes = await instance.inject({
+      method: 'PUT',
+      url: '/admin/works/42/chapters/reorder',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ chapterIds: Array.from({ length: 40 }, (_, i) => i + 1) }),
+    });
+    expect(dynamicTooLargeRes.statusCode).toBe(413);
+    expect(dynamicTooLargeRes.json()).toEqual({
       defined: true,
       code: 'PAYLOAD_TOO_LARGE',
       message: '请求内容过大',
@@ -268,7 +284,7 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
     });
   });
 
-  it('验证全局 JWT 守卫、SuperAdmin 守卫与分级限流 429', async () => {
+  it('验证全局 JWT 守卫（无角色分化）、分级限流 429 与 404/500 脱敏', async () => {
     const instance = await createTestApp();
 
     const unauthRes = await instance.inject({ method: 'GET', url: '/smoke/protected' });
@@ -279,37 +295,16 @@ describe('Slice 1 foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Sec
       message: '未授权访问',
     });
 
-    const normalToken = await signTestToken({ id: 2, username: 'editor', role: Role.Normal });
-    const superToken = await signTestToken({ id: 1, username: 'admin', role: Role.SuperAdmin });
-
-    const normalProtected = await instance.inject({
+    const adminToken = await signTestToken({ id: 2, username: 'editor' });
+    const protectedRes = await instance.inject({
       method: 'GET',
       url: '/smoke/protected',
-      headers: { authorization: `Bearer ${normalToken}` },
+      headers: { authorization: `Bearer ${adminToken}` },
     });
-    expect(normalProtected.statusCode).toBe(200);
-    expect(normalProtected.json()).toEqual({
-      user: { id: 2, username: 'editor', role: Role.Normal },
+    expect(protectedRes.statusCode).toBe(200);
+    expect(protectedRes.json()).toEqual({
+      admin: { id: 2, username: 'editor' },
     });
-
-    const normalSuper = await instance.inject({
-      method: 'GET',
-      url: '/smoke/super-admin',
-      headers: { authorization: `Bearer ${normalToken}` },
-    });
-    expect(normalSuper.statusCode).toBe(403);
-    expect(normalSuper.json()).toEqual({
-      defined: true,
-      code: 'FORBIDDEN',
-      message: '无权执行此操作',
-    });
-
-    const adminSuper = await instance.inject({
-      method: 'GET',
-      url: '/smoke/super-admin',
-      headers: { authorization: `Bearer ${superToken}` },
-    });
-    expect(adminSuper.statusCode).toBe(200);
 
     expect((await instance.inject({ method: 'GET', url: '/smoke/throttled' })).statusCode).toBe(
       200,

@@ -8,6 +8,33 @@ import { PositiveIntIdSchema } from '../common/index.ts';
 const PROPERTY_KEY_PATTERN = /^[a-z]\w{0,31}$/i;
 const CUSTOM_EVENT_CODE_PATTERN = /^moelian\.[a-z0-9_]+$/;
 
+export const WORK_ANALYTICS_EVENT_TYPES = {
+  detail: 'work_detail_view',
+  chapter: 'chapter_view',
+  chapter_complete: 'chapter_complete',
+} as const;
+export const WORK_ANALYTICS_EVENT_TYPE_LIST = [
+  WORK_ANALYTICS_EVENT_TYPES.detail,
+  WORK_ANALYTICS_EVENT_TYPES.chapter,
+  WORK_ANALYTICS_EVENT_TYPES.chapter_complete,
+] as const;
+
+export const CUSTOM_ANALYTICS_EVENT_CODES = {
+  siteStay: 'moelian.site_stay',
+  searchSubmit: 'moelian.search_submit',
+  workShareClick: 'moelian.work_share_click',
+  novelQuoteShareClick: 'moelian.novel_quote_share_click',
+} as const;
+
+export const SHARE_ANALYTICS_EVENT_CODES = [
+  CUSTOM_ANALYTICS_EVENT_CODES.workShareClick,
+  CUSTOM_ANALYTICS_EVENT_CODES.novelQuoteShareClick,
+] as const;
+
+const SPECIAL_CUSTOM_EVENT_CODES: ReadonlySet<string> = new Set(
+  Object.values(CUSTOM_ANALYTICS_EVENT_CODES),
+);
+
 // 扩展维度只接受数字 ID、数值和开关，避免保存自由文本。
 export const AnalyticsEventPropertiesSchema = z
   .record(z.string().regex(PROPERTY_KEY_PATTERN), z.union([z.number(), z.boolean()]))
@@ -40,18 +67,24 @@ export const PublicCustomAnalyticsEventBodySchema = z.union([
       .string()
       .max(120)
       .regex(CUSTOM_EVENT_CODE_PATTERN)
-      .refine((code) => code !== 'moelian.site_stay' && code !== 'moelian.search_submit'),
+      .refine((code) => !SPECIAL_CUSTOM_EVENT_CODES.has(code)),
     properties: AnalyticsEventPropertiesSchema.optional(),
   }),
   CustomEventBaseSchema.extend({
-    eventCode: z.literal('moelian.site_stay'),
+    eventCode: z.enum(SHARE_ANALYTICS_EVENT_CODES),
+    workId: PositiveIntIdSchema.optional(),
+    chapterId: PositiveIntIdSchema.optional(),
+    properties: AnalyticsEventPropertiesSchema.optional(),
+  }),
+  CustomEventBaseSchema.extend({
+    eventCode: z.literal(CUSTOM_ANALYTICS_EVENT_CODES.siteStay),
     properties: z.strictObject({
       siteVisitId: z.uuid(),
       durationMs: z.number().int().positive(),
     }),
   }),
   CustomEventBaseSchema.extend({
-    eventCode: z.literal('moelian.search_submit'),
+    eventCode: z.literal(CUSTOM_ANALYTICS_EVENT_CODES.searchSubmit),
     properties: z.strictObject({
       keyword: z.string().trim().min(1).max(100),
     }),

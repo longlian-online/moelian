@@ -7,8 +7,8 @@ import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
-import { Public, RequiredCurrentUser } from '#infra/security/auth.decorators.ts';
-import type { AuthUser } from '#infra/security/auth.decorators.ts';
+import { Public, RequiredCurrentAdmin } from '#infra/security/auth.decorators.ts';
+import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { authContract } from '@moelian/contracts/auth';
 
 import {
@@ -106,17 +106,24 @@ export class AuthController {
   }
 
   @Implement(authContract.me)
-  me(@RequiredCurrentUser() user: AuthUser) {
-    return implement(authContract.me).handler(async () => this.authService.me(user.id));
+  me(@RequiredCurrentAdmin() admin: AuthAdmin) {
+    return implement(authContract.me).handler(async () => this.authService.me(admin.id));
+  }
+
+  @Implement(authContract.updateProfile)
+  updateProfile(@RequiredCurrentAdmin() admin: AuthAdmin) {
+    return implement(authContract.updateProfile).handler(({ input }) =>
+      this.authService.updateProfile(admin.id, input.body),
+    );
   }
 
   @Implement(authContract.changePassword)
   changePassword(
-    @RequiredCurrentUser() user: AuthUser,
+    @RequiredCurrentAdmin() admin: AuthAdmin,
     @Cookies(REFRESH_COOKIE_NAME) refreshCookie: string | undefined,
   ) {
     return implement(authContract.changePassword).handler(async ({ input }) => {
-      await this.authService.changePassword(user.id, input.body.newPassword, refreshCookie);
+      await this.authService.changePassword(admin.id, input.body, refreshCookie);
     });
   }
 }

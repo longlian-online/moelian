@@ -1,42 +1,28 @@
+import { TagKind } from './enums.ts';
 import type { ReaderClassificationScene, SerialStatus } from './enums.ts';
 
 export const MIN_READER_CLASSIFICATION_GENRES = 1;
 export const MAX_READER_CLASSIFICATION_GENRES = 3;
-export const ENDING_TAG_NAMES = ['HE', 'BE'] as const;
+export const MIN_COMPLETE_ENDING_TAGS = 2;
 
-export type EndingTagName = (typeof ENDING_TAG_NAMES)[number];
-
-export const normalizeEndingTagName = (content: string): EndingTagName | null => {
-  const normalized = content.trim().toUpperCase();
-  return ENDING_TAG_NAMES.find((name) => name === normalized) ?? null;
-};
-
-export const isEndingTagName = (content: string): boolean =>
-  normalizeEndingTagName(content) !== null;
-
-export const splitClassificationTags = <T extends { content: string }>(tags: ReadonlyArray<T>) => {
+export const splitClassificationTags = <T extends { readonly kind: TagKind }>(
+  tags: ReadonlyArray<T>,
+) => {
   const genreTags: Array<T> = [];
-  const endingMap = new Map<EndingTagName, T>();
+  const endingTags: Array<T> = [];
 
   for (const tag of tags) {
-    const ending = normalizeEndingTagName(tag.content);
-    if (ending) {
-      if (!endingMap.has(ending)) endingMap.set(ending, tag);
+    if (tag.kind === TagKind.Ending) {
+      endingTags.push(tag);
     } else {
       genreTags.push(tag);
     }
   }
 
-  const endingTags: Array<T> = [];
-  for (const name of ENDING_TAG_NAMES) {
-    const found = endingMap.get(name);
-    if (found) endingTags.push(found);
-  }
-
   return {
     genreTags,
     endingTags,
-    hasCompleteEndings: ENDING_TAG_NAMES.every((name) => endingMap.has(name)),
+    hasCompleteEndings: endingTags.length >= MIN_COMPLETE_ENDING_TAGS,
   };
 };
 

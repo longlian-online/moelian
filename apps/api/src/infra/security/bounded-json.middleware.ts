@@ -22,6 +22,7 @@ export const DEFAULT_BOUNDED_JSON_ROUTES: ReadonlyArray<BoundedJsonRoute> =
   collectBoundedJsonRoutes(contract);
 
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const REGEX_ESCAPE_PATTERN = /[.*+?^${}()|[\]\\]/g;
 
 const firstHeaderValue = (value: string | ReadonlyArray<string> | undefined): string | undefined =>
   typeof value === 'string' ? value : value?.[0];
@@ -34,6 +35,30 @@ const normalizePath = (rawUrl: string | undefined): string => {
     return path.slice(0, -1);
   }
   return path;
+};
+
+interface CompiledBoundedJsonRoute {
+  readonly method: string;
+  readonly matches: (path: string) => boolean;
+  readonly maxBytes: number;
+  readonly strict: boolean;
+}
+
+const compilePathMatcher = (template: string): ((path: string) => boolean) => {
+  const normalized = normalizePath(template);
+  if (!normalized.includes('{')) {
+    return (path) => path === normalized;
+  }
+  const pattern = normalized
+    .split('/')
+    .map((segment) =>
+      segment.startsWith('{') && segment.endsWith('}') && segment.length > 2
+        ? '[^/]+'
+        : segment.replace(REGEX_ESCAPE_PATTERN, '\\$&'),
+    )
+    .join('/');
+  const regex = new RegExp(`^${pattern}$`);
+  return (path) => regex.test(path);
 };
 
 export interface ReadBoundedJsonOptions {
@@ -103,7 +128,7 @@ export interface BoundedJsonRequest extends IncomingMessage {
 
 @Injectable()
 export class BoundedJsonMiddleware implements NestMiddleware {
-  private readonly routes: ReadonlyArray<BoundedJsonRoute>;
+  private readonly routes: ReadonlyArray<CompiledBoundedJsonRoute>;
 
   constructor(
     private readonly errorHandler: ErrorHandlerService,
@@ -111,7 +136,12 @@ export class BoundedJsonMiddleware implements NestMiddleware {
     @Inject(BOUNDED_JSON_ROUTES)
     routes?: ReadonlyArray<BoundedJsonRoute>,
   ) {
-    this.routes = routes ?? DEFAULT_BOUNDED_JSON_ROUTES;
+    this.routes = (routes ?? DEFAULT_BOUNDED_JSON_ROUTES).map((route) => ({
+      method: route.method.toUpperCase(),
+      matches: compilePathMatcher(route.path),
+      maxBytes: route.maxBytes,
+      strict: route.strict ?? true,
+    }));
   }
 
   async use(
@@ -121,9 +151,7 @@ export class BoundedJsonMiddleware implements NestMiddleware {
   ): Promise<void> {
     const method = (req.method ?? 'GET').toUpperCase();
     const path = normalizePath(req.originalUrl ?? req.url);
-    const matched = this.routes.find(
-      (route) => route.method.toUpperCase() === method && route.path === path,
-    );
+    const matched = this.routes.find((route) => route.method === method && route.matches(path));
 
     if (!matched && !BODY_METHODS.has(method)) {
       next();
@@ -131,7 +159,7 @@ export class BoundedJsonMiddleware implements NestMiddleware {
     }
 
     const maxBytes = matched?.maxBytes ?? DEFAULT_MAX_JSON_BODY_BYTES;
-    const allowEmptyBody = matched ? !(matched.strict ?? true) : true;
+    const allowEmptyBody = matched ? !matched.strict : true;
 
     try {
       const parsed = await readBoundedJsonStream(req, maxBytes, { allowEmptyBody });

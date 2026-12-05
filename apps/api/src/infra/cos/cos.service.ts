@@ -23,6 +23,12 @@ export interface CosNamedUrlEntry {
   readonly url: string;
 }
 
+export const isCosNotFoundError = (error: unknown): boolean => {
+  if (typeof error !== 'object' || error === null) return false;
+  if ('statusCode' in error && error.statusCode === 404) return true;
+  return 'code' in error && error.code === 'NoSuchKey';
+};
+
 @Injectable()
 export class CosService {
   private client: COS | undefined;

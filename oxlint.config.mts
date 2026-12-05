@@ -19,7 +19,7 @@ export default defineConfig({
     '.agents/**',
     'oxlint-vize-original-*.mts',
     '**/*.tsbuildinfo',
-    // TODO(MOE-45-phase4): 阶段 4 恢复 apps/main lint 门禁
+    // TODO(MOE-45-phase4): 阶段 4 恢复 apps/main lint 门禁与 package.json lint (oxlint-vize)
     'apps/main/**',
   ],
   plugins: ['eslint', 'typescript', 'unicorn', 'oxc', 'vue', 'import', 'promise', 'node'],

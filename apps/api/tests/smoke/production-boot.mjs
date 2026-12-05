@@ -56,7 +56,7 @@ const runCase = async ({ docsEnabled, otlp }) => {
         DATABASE_URL: 'postgresql://smoke:smoke@127.0.0.1:1/smoke',
         JWT_SECRET: 'production-smoke-jwt-secret-at-least-32-characters',
         DOCS_ENABLED: docsEnabled ? 'true' : 'false',
-        CLEANUP_CRON_ENABLED: 'false',
+        CRON_ENABLED: 'false',
         OTEL_SDK_DISABLED: 'false',
         OTEL_LOGS_EXPORTER: otlp ? 'otlp' : 'none',
         OTEL_TRACES_EXPORTER: otlp ? 'otlp' : 'none',
@@ -112,7 +112,7 @@ const runCase = async ({ docsEnabled, otlp }) => {
         (sum, methods) => sum + Object.keys(methods).length,
         0,
       );
-      assert.equal(opCount, 48, `生产构建 /openapi.json 应覆盖全部 48 个端点，实际为 ${opCount}`);
+      assert.equal(opCount, 52, `生产构建 /openapi.json 应覆盖全部 52 个端点，实际为 ${opCount}`);
       assert.equal(docsRes.status, 200);
       const html = await docsRes.text();
       assert.ok(html.toLowerCase().includes('scalar'), 'Scalar 文档页应渲染成功');

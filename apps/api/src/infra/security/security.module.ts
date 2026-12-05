@@ -17,7 +17,6 @@ import {
   DEFAULT_BOUNDED_JSON_ROUTES,
 } from './bounded-json.middleware.ts';
 import { JwtAuthGuard } from './jwt-auth.guard.ts';
-import { SuperAdminGuard } from './super-admin.guard.ts';
 
 @Injectable()
 class AppThrottlerGuard extends ThrottlerGuard {
@@ -52,10 +51,6 @@ class AppThrottlerGuard extends ThrottlerGuard {
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
-    },
-    {
-      provide: APP_GUARD,
-      useClass: SuperAdminGuard,
     },
   ],
   exports: [BOUNDED_JSON_ROUTES, BoundedJsonMiddleware],

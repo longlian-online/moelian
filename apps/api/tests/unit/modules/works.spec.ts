@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CosService } from '#infra/cos/cos.service.ts';
@@ -5,8 +7,6 @@ import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
-import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
-import { ChaptersService } from '#modules/chapters/chapters.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { TagsMapper } from '#modules/tags/tags.mapper.ts';
@@ -14,13 +14,23 @@ import { TagsService } from '#modules/tags/tags.service.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
-import { ResourceType } from '@moelian/contracts/common';
-import { ContentType, LengthType, Role, SerialStatus, Status } from '@moelian/db';
+import { AdminWorkUpdateBodySchema } from '@moelian/contracts/admin';
+import {
+  AccountStatus,
+  ContentType,
+  LengthType,
+  PublishStatus,
+  ReaderClassificationScene,
+  ResourceStatus,
+  ResourceType,
+  SerialStatus,
+  TagKind,
+} from '@moelian/db';
 
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
-describe('WorksService & WorksRepository（PGlite 真实 SQL 行为测试）', () => {
+describe('WorksService & WorksRepository（无环 DAG + 原子建改 + WorkHourlyMetric 排序）', () => {
   let testDb: PgliteTestDb;
   let service: WorksService;
 
@@ -44,14 +54,6 @@ describe('WorksService & WorksRepository（PGlite 真实 SQL 行为测试）', (
       new AnalyticsRepository(testDb.db),
       new AnalyticsMapper(resourceUrlService),
     );
-    const chaptersService = new ChaptersService(
-      testDb.db,
-      new ChaptersMapper(),
-      cos,
-      resourcesService,
-      resourceUrlService,
-      analyticsQueryService,
-    );
     const tagsService = new TagsService(
       testDb.db,
       new TagsMapper(resourceUrlService),
@@ -62,7 +64,6 @@ describe('WorksService & WorksRepository（PGlite 真实 SQL 行为测试）', (
       testDb.db,
       new WorksRepository(testDb.db),
       new WorksMapper(resourceUrlService),
-      chaptersService,
       resourcesService,
       tagsService,
       analyticsQueryService,
@@ -77,119 +78,168 @@ describe('WorksService & WorksRepository（PGlite 真实 SQL 行为测试）', (
     await testDb.close();
   });
 
-  const seedCover = (name: string, status: Status = Status.Disable) =>
+  const seedCover = (name: string, status: ResourceStatus = ResourceStatus.Pending) =>
     testDb.db.resource.create({
       data: {
         type: ResourceType.Cover,
         key: `Cover/${name}.webp`,
-        name,
-        ext: 'webp',
-        size: 1024,
+        size: 1024n,
         status,
-        updated_at: new Date(),
       },
     });
 
-  it('创建、更新、封面切换、标签绑定与删除校验完整闭环（含 WORK_TITLE_CONFLICT / TAG_NOT_FOUND / WORK_HAS_CHAPTERS）', async () => {
-    const creator = await testDb.db.user.create({
+  it('单步原子建改书、结局互斥、有章锁 contentType、上架门槛、applyTag 与删除清理全闭环', async () => {
+    const creator = await testDb.db.admin.create({
       data: {
         username: 'works_creator',
         nickname: '作品创建者',
         password: 'unused-hash-placeholder',
-        role: Role.SuperAdmin,
-        status: Status.Enable,
+        status: AccountStatus.Active,
       },
     });
+    const genreTag = await testDb.db.tag.create({ data: { name: '校园', kind: TagKind.Genre } });
+    const heTag = await testDb.db.tag.create({ data: { name: 'HE', kind: TagKind.Ending } });
+    const beTag = await testDb.db.tag.create({ data: { name: 'BE', kind: TagKind.Ending } });
+    const cover1 = await seedCover('c1');
+    const cover2 = await seedCover('c2');
+
+    await expect(
+      service.create(
+        {
+          title: '多结局拦截',
+          contentType: ContentType.Manga,
+          author: '作者甲',
+          group: null,
+          description: '',
+          lengthType: LengthType.Short,
+          serialStatus: SerialStatus.Serializing,
+          tagIds: [heTag.id, beTag.id],
+        },
+        creator.id,
+      ),
+    ).rejects.toMatchObject({ code: 'MULTIPLE_ENDING_TAGS', status: 409 });
+
     const created = await service.create(
       {
         title: '星月物语',
         contentType: ContentType.Manga,
         author: '作者甲',
         group: '汉化组A',
-        description: '简介',
+        description: '',
         lengthType: LengthType.Short,
+        serialStatus: SerialStatus.Serializing,
+        coverId: cover1.id,
+        tagIds: [genreTag.id, heTag.id],
       },
       creator.id,
     );
-
-    await expect(
-      service.create(
-        {
-          title: '星月物语',
-          contentType: ContentType.Manga,
-          author: '作者乙',
-          description: '重复标题',
-          lengthType: LengthType.Short,
-        },
-        creator.id,
-      ),
-    ).rejects.toMatchObject({ code: 'WORK_TITLE_CONFLICT', status: 409 });
-
-    const cover1 = await seedCover('c1');
-    const cover2 = await seedCover('c2');
-    await service.updateCover(created.id, cover1.id);
-    await service.updateCover(created.id, cover2.id);
     expect((await testDb.db.resource.findUnique({ where: { id: cover1.id } }))?.status).toBe(
-      Status.Disable,
-    );
-    expect((await testDb.db.resource.findUnique({ where: { id: cover2.id } }))?.status).toBe(
-      Status.Enable,
+      ResourceStatus.Active,
     );
 
-    await expect(service.updateTags(999_999, [1])).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-      status: 404,
+    // 0 已发布章节时禁止上架
+    await expect(service.updateStatus(created.id, PublishStatus.Published)).rejects.toMatchObject({
+      code: 'WORK_NO_PUBLISHED_CHAPTERS',
+      status: 409,
     });
 
-    const tagA = await testDb.db.tag.create({ data: { content: '校园', updated_at: new Date() } });
-    const tagB = await testDb.db.tag.create({ data: { content: '奇幻', updated_at: new Date() } });
-    await expect(service.updateTags(created.id, [tagA.id, 999_999])).rejects.toMatchObject({
-      code: 'TAG_NOT_FOUND',
-      status: 404,
-    });
+    // applyTag：替换结局、增删题材、removeGenre 不误删结局标签及 setEnding: null 清空结局
+    const extraGenre = await testDb.db.tag.create({ data: { name: '奇幻', kind: TagKind.Genre } });
+    const applied = await service.applyTag(created.id, { action: 'setEnding', tagId: beTag.id });
+    expect(applied.tags.map((t) => t.name)).toEqual(['校园', 'BE']);
 
-    await service.updateTags(created.id, [tagA.id, tagB.id, tagB.id]);
-    const detail = await service.getAdminDetail(created.id);
-    expect(detail).toMatchObject({
-      id: created.id,
-      title: '星月物语',
-      coverId: cover2.id,
-      coverUrl: 'https://cdn.example.com/Cover/c2.webp',
-      tagIds: [tagA.id, tagB.id],
-      tags: ['校园', '奇幻'],
-      viewCount: 0,
-      chapterViewCount: 0,
+    const addedGenre = await service.applyTag(created.id, {
+      action: 'addGenre',
+      tagId: extraGenre.id,
     });
+    expect(addedGenre.tags.map((t) => t.name)).toEqual(['校园', 'BE', '奇幻']);
 
-    const product = await testDb.db.resource.create({
+    const ignoredEndingRemoval = await service.applyTag(created.id, {
+      action: 'removeGenre',
+      tagId: beTag.id,
+    });
+    expect(ignoredEndingRemoval.tags.map((t) => t.name)).toEqual(['校园', 'BE', '奇幻']);
+
+    const removedGenre = await service.applyTag(created.id, {
+      action: 'removeGenre',
+      tagId: extraGenre.id,
+    });
+    expect(removedGenre.tags.map((t) => t.name)).toEqual(['校园', 'BE']);
+
+    const clearedEnding = await service.applyTag(created.id, { action: 'setEnding', tagId: null });
+    expect(clearedEnding.tags.map((t) => t.name)).toEqual(['校园']);
+
+    // 有章节时锁定 contentType
+    const prod = await testDb.db.resource.create({
       data: {
         type: ResourceType.ExtractManga,
         key: 'ExtractManga/w1/c1/',
-        name: 'c1',
-        ext: '',
-        size: 512,
-        status: Status.Enable,
-        updated_at: new Date(),
+        size: 512n,
+        status: ResourceStatus.Active,
       },
     });
     const chapter = await testDb.db.chapter.create({
       data: {
-        biz_no: 'ch-1',
         work_id: created.id,
-        no: 1,
-        priority: 10,
+        sort_order: 1,
         title: '第一话',
-        content_type: ContentType.Manga,
-        status: Status.Disable,
-        product_id: product.id,
+        status: PublishStatus.Published,
+        product_id: prod.id,
+        published_at: new Date('2026-12-01T00:00:00.000Z'),
       },
     });
 
-    await expect(service.publishAllChapters(created.id)).resolves.toEqual({
-      published: 1,
-      skipped: 0,
-    });
+    await expect(
+      service.update(created.id, {
+        title: '星月物语',
+        contentType: ContentType.Novel,
+        author: '作者甲',
+        group: null,
+        description: '新简介',
+        lengthType: LengthType.Short,
+        serialStatus: SerialStatus.Completed,
+        coverId: cover2.id,
+        tagIds: [genreTag.id],
+      }),
+    ).rejects.toMatchObject({ code: 'WORK_CONTENT_TYPE_LOCKED', status: 409 });
 
+    // PUT 全量改书省略 group 时必须重置旧汉化组为 null
+    const parsedPutWithoutGroup = AdminWorkUpdateBodySchema.parse({
+      title: '星月物语改',
+      contentType: ContentType.Manga,
+      author: '作者甲',
+      description: '新简介',
+      lengthType: LengthType.Medium,
+      serialStatus: SerialStatus.Completed,
+      coverId: cover2.id,
+      tagIds: [genreTag.id],
+    });
+    expect(parsedPutWithoutGroup.group).toBeNull();
+    await service.update(created.id, parsedPutWithoutGroup);
+    expect((await testDb.db.work.findUnique({ where: { id: created.id } }))?.group).toBeNull();
+    expect((await testDb.db.resource.findUnique({ where: { id: cover1.id } }))?.status).toBe(
+      ResourceStatus.Pending,
+    );
+    expect((await testDb.db.resource.findUnique({ where: { id: cover2.id } }))?.status).toBe(
+      ResourceStatus.Active,
+    );
+
+    // 有已发布章节后允许上架并首次写入 published_at
+    await service.updateStatus(created.id, PublishStatus.Published);
+    const detail = await service.getAdminDetail(created.id);
+    expect(detail).toMatchObject({
+      id: created.id,
+      title: '星月物语改',
+      status: PublishStatus.Published,
+      coverId: cover2.id,
+      coverUrl: 'https://cdn.example.com/Cover/c2.webp',
+      publishedChapterCount: 1,
+      totalChapterCount: 1,
+      readyDraftChapterCount: 0,
+    });
+    expect(detail.publishedAt).not.toBeNull();
+
+    // 有章禁删
     await expect(service.delete(created.id)).rejects.toMatchObject({
       code: 'WORK_HAS_CHAPTERS',
       status: 409,
@@ -197,158 +247,203 @@ describe('WorksService & WorksRepository（PGlite 真实 SQL 行为测试）', (
 
     await testDb.db.chapter.update({
       where: { id: chapter.id },
-      data: { deleted_at: new Date() },
+      data: { deleted_at: new Date(), status: PublishStatus.Draft },
     });
     await service.delete(created.id);
-
-    expect((await testDb.db.work.findUnique({ where: { id: created.id } }))?.deleted_at).not.toBe(
-      null,
-    );
+    const deleted = await testDb.db.work.findUnique({ where: { id: created.id } });
+    expect(deleted?.deleted_at).not.toBeNull();
+    expect(deleted?.status).toBe(PublishStatus.Draft);
+    expect(deleted?.cover_id).toBeNull();
+    expect(await testDb.db.workTag.count({ where: { work_id: created.id } })).toBe(0);
     expect((await testDb.db.resource.findUnique({ where: { id: cover2.id } }))?.status).toBe(
-      Status.Disable,
+      ResourceStatus.Pending,
     );
   });
 
-  it('真实 SQL 验证公开列表 UPDATE 排序（DISTINCT ON）、ANY/ALL 标签筛选、推荐与后台 bound 分段分页', async () => {
-    const tagSchool = await testDb.db.tag.create({
-      data: { content: '校园', updated_at: new Date() },
+  it('验证公开列表 UPDATE 排序（last_chapter_published_at）与后台多维筛选及 WorkHourlyMetric 排序', async () => {
+    const tagSchool = await testDb.db.tag.create({ data: { name: '校园', kind: TagKind.Genre } });
+    const tagMagic = await testDb.db.tag.create({ data: { name: '奇幻', kind: TagKind.Genre } });
+    const prod1 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/p1/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
     });
-    const tagMagic = await testDb.db.tag.create({
-      data: { content: '奇幻', updated_at: new Date() },
+    const prod2 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/p2/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const prodDraft = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/p3/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
     });
 
     const workOld = await testDb.db.work.create({
       data: {
-        biz_no: 'w-old',
-        title: '旧作但刚更新',
+        title: '旧作刚更新',
         content_type: ContentType.Manga,
         author: '甲',
-        description: '简介',
+        description: '',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,
-        status: Status.Enable,
+        status: PublishStatus.Published,
         created_at: new Date('2026-01-01T00:00:00.000Z'),
+        last_chapter_published_at: new Date('2026-11-20T00:00:00.000Z'),
       },
     });
     const workMid = await testDb.db.work.create({
       data: {
-        biz_no: 'w-mid',
         title: '中作较早更新',
         content_type: ContentType.Manga,
         author: '乙',
-        description: '简介',
+        group: '星辉汉化组',
+        description: '',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,
-        status: Status.Enable,
+        status: PublishStatus.Published,
         created_at: new Date('2026-06-01T00:00:00.000Z'),
+        last_chapter_published_at: new Date('2026-10-01T00:00:00.000Z'),
       },
     });
-    const workNoChapter = await testDb.db.work.create({
+
+    const chOld = await testDb.db.chapter.create({
       data: {
-        biz_no: 'w-empty',
-        title: '无章节新作',
-        content_type: ContentType.Manga,
-        author: '丙',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: Status.Enable,
-        created_at: new Date('2026-11-01T00:00:00.000Z'),
+        work_id: workOld.id,
+        sort_order: 2,
+        title: '旧作最新话',
+        status: PublishStatus.Published,
+        product_id: prod1.id,
+        published_at: new Date('2026-11-20T00:00:00.000Z'),
+      },
+    });
+    await testDb.db.chapter.create({
+      data: {
+        work_id: workMid.id,
+        sort_order: 1,
+        title: '中作一话',
+        status: PublishStatus.Published,
+        product_id: prod2.id,
+        published_at: new Date('2026-10-01T00:00:00.000Z'),
+      },
+    });
+    await testDb.db.chapter.create({
+      data: {
+        work_id: workMid.id,
+        sort_order: 2,
+        title: '中作待发草稿',
+        status: PublishStatus.Draft,
+        product_id: prodDraft.id,
       },
     });
 
-    await testDb.db.chapter.createMany({
-      data: [
-        {
-          biz_no: 'c-mid-1',
-          work_id: workMid.id,
-          no: 1,
-          priority: 1,
-          title: '中作一话',
-          content_type: ContentType.Manga,
-          status: Status.Enable,
-          created_at: new Date('2026-10-01T00:00:00.000Z'),
-        },
-        {
-          biz_no: 'c-old-1',
-          work_id: workOld.id,
-          no: 1,
-          priority: 1,
-          title: '旧作最新话',
-          content_type: ContentType.Manga,
-          status: Status.Enable,
-          created_at: new Date('2026-11-20T00:00:00.000Z'),
-        },
-      ],
-    });
-
-    await testDb.db.workTags.createMany({
+    await testDb.db.workTag.createMany({
       data: [
         { work_id: workOld.id, tag_id: tagSchool.id },
         { work_id: workOld.id, tag_id: tagMagic.id },
         { work_id: workMid.id, tag_id: tagSchool.id },
       ],
     });
+    await testDb.db.readerClassificationSubmission.create({
+      data: {
+        work_id: workOld.id,
+        chapter_id: chOld.id,
+        scene: ReaderClassificationScene.FirstChapter,
+        request_id: randomUUID(),
+      },
+    });
+    await testDb.db.workHourlyMetric.createMany({
+      data: [
+        {
+          stat_hour: new Date('2026-12-01T00:00:00.000Z'),
+          work_id: workOld.id,
+          detail_views: 10n,
+          chapter_views: 50n,
+          chapter_completions: 20n,
+        },
+        {
+          stat_hour: new Date('2026-12-01T00:00:00.000Z'),
+          work_id: workMid.id,
+          detail_views: 30n,
+          chapter_views: 25n,
+          chapter_completions: 10n,
+        },
+      ],
+    });
 
-    // UPDATE 排序：按最新已上架章节时间倒序，无章节作品排末尾
     const byUpdate = await service.listPublic({
       contentType: ContentType.Manga,
       sortType: 'UPDATE',
       page: 1,
       limit: 10,
     });
-    expect(byUpdate.total).toBe(3);
-    expect(byUpdate.items.map((item) => item.id)).toEqual([
-      workOld.id,
-      workMid.id,
-      workNoChapter.id,
-    ]);
-    expect(byUpdate.items[0]?.lastChapterNo).toBe(1);
-    expect(byUpdate.items[2]?.lastChapterNo).toBeNull();
+    expect(byUpdate.items.map((item) => item.id)).toEqual([workOld.id, workMid.id]);
+    expect(byUpdate.items[0]?.lastChapterSortOrder).toBe(2);
+    expect(byUpdate.items[0]?.coverUrl).toBeNull();
 
-    // 标签 ALL vs ANY
-    const allTags = await service.listPublic({
-      contentType: ContentType.Manga,
-      sortType: 'UPDATE',
-      tags: ['校园', '奇幻'],
-      tagMatchMode: 'ALL',
+    const byViewCount = await service.listAdmin({
       page: 1,
-      limit: 10,
+      limit: 24,
+      sort: 'viewCount',
+      order: 'desc',
     });
-    expect(allTags.items.map((item) => item.id)).toEqual([workOld.id]);
+    expect(byViewCount.items.map((item) => item.id)).toEqual([workMid.id, workOld.id]);
+    expect(byViewCount.items[0]?.viewCount).toBe(30);
 
-    const anyTags = await service.listPublic({
-      contentType: ContentType.Manga,
-      sortType: 'PUBLISH',
-      tags: ['校园', '奇幻'],
-      tagMatchMode: 'ANY',
+    const byChapterViews = await service.listAdmin({
       page: 1,
-      limit: 10,
+      limit: 24,
+      sort: 'chapterViewCount',
+      order: 'desc',
     });
-    expect(anyTags.items.map((item) => item.id)).toEqual([workMid.id, workOld.id]);
+    expect(byChapterViews.items.map((item) => item.id)).toEqual([workOld.id, workMid.id]);
 
-    // 推荐按共同标签数排序且排除自身
-    const recommended = await service.recommendPublic(workMid.id, 5);
-    expect(recommended.items.map((item) => item.id)).toEqual([workOld.id]);
-
-    // 后台 bound 跨段分页：asc 先已绑定再未绑定，desc 先未绑定再已绑定
-    const boundAscPage1 = await service.listAdmin({
+    const readyDraftOnly = await service.listAdmin({
       page: 1,
-      limit: 2,
+      limit: 24,
+      hasReadyDraft: true,
+    });
+    expect(readyDraftOnly.items.map((item) => item.id)).toEqual([workMid.id]);
+
+    const classifiedOnly = await service.listAdmin({
+      page: 1,
+      limit: 24,
+      hasClassification: true,
+      tagIds: [tagSchool.id, tagMagic.id],
+    });
+    expect(classifiedOnly.items.map((item) => item.id)).toEqual([workOld.id]);
+
+    const byIdQuery = await service.listAdmin({
+      page: 1,
+      limit: 24,
+      q: String(workMid.id),
+    });
+    expect(byIdQuery.items.map((item) => item.id)).toEqual([workMid.id]);
+
+    const boundAsc = await service.listAdmin({
+      page: 1,
+      limit: 24,
       boundToTagId: tagMagic.id,
-      sortBy: 'bound',
-      sortOrder: 'asc',
+      sort: 'bound',
+      order: 'asc',
     });
-    expect(boundAscPage1.total).toBe(3);
-    expect(boundAscPage1.items.map((item) => item.id)).toEqual([workOld.id, workNoChapter.id]);
+    expect(boundAsc.items.map((item) => item.id)).toEqual([workOld.id, workMid.id]);
 
-    const boundDescPage1 = await service.listAdmin({
+    const unboundOnly = await service.listAdmin({
       page: 1,
-      limit: 2,
+      limit: 24,
       boundToTagId: tagMagic.id,
-      sortBy: 'bound',
-      sortOrder: 'desc',
+      boundToTag: false,
     });
-    expect(boundDescPage1.items.map((item) => item.id)).toEqual([workNoChapter.id, workMid.id]);
+    expect(unboundOnly.items.map((item) => item.id)).toEqual([workMid.id]);
   });
 });

@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+export const AccountStatus = {
+  Active: 'Active',
+  Disabled: 'Disabled',
+} as const;
+export type AccountStatus = (typeof AccountStatus)[keyof typeof AccountStatus];
+export const AccountStatusSchema = z.enum(AccountStatus);
+
 export const ContentType = {
   Manga: 'Manga',
   Novel: 'Novel',
@@ -22,30 +29,43 @@ export const SerialStatus = {
 export type SerialStatus = (typeof SerialStatus)[keyof typeof SerialStatus];
 export const SerialStatusSchema = z.enum(SerialStatus);
 
-export const Status = {
-  Disable: 'Disable',
-  Enable: 'Enable',
+export const PublishStatus = {
+  Draft: 'Draft',
+  Published: 'Published',
 } as const;
-export type Status = (typeof Status)[keyof typeof Status];
-export const StatusSchema = z.enum(Status);
+export type PublishStatus = (typeof PublishStatus)[keyof typeof PublishStatus];
+export const PublishStatusSchema = z.enum(PublishStatus);
 
-export const Role = {
-  Normal: 'Normal',
-  SuperAdmin: 'SuperAdmin',
+export const TagKind = {
+  Genre: 'Genre',
+  Ending: 'Ending',
 } as const;
-export type Role = (typeof Role)[keyof typeof Role];
-export const RoleSchema = z.enum(Role);
+export type TagKind = (typeof TagKind)[keyof typeof TagKind];
+export const TagKindSchema = z.enum(TagKind);
 
 export const ResourceType = {
   Avatar: 'Avatar',
   Cover: 'Cover',
-  Manga: 'Manga',
-  Novel: 'Novel',
   ExtractManga: 'ExtractManga',
   ExtractNovel: 'ExtractNovel',
 } as const;
 export type ResourceType = (typeof ResourceType)[keyof typeof ResourceType];
 export const ResourceTypeSchema = z.enum(ResourceType);
+
+export const AdminResourceUploadType = {
+  Avatar: ResourceType.Avatar,
+  Cover: ResourceType.Cover,
+} as const;
+export type AdminResourceUploadType =
+  (typeof AdminResourceUploadType)[keyof typeof AdminResourceUploadType];
+export const AdminResourceUploadTypeSchema = z.enum(AdminResourceUploadType);
+
+export const ResourceStatus = {
+  Pending: 'Pending',
+  Active: 'Active',
+} as const;
+export type ResourceStatus = (typeof ResourceStatus)[keyof typeof ResourceStatus];
+export const ResourceStatusSchema = z.enum(ResourceStatus);
 
 export const ReaderClassificationScene = {
   FirstChapter: 'FirstChapter',
@@ -59,6 +79,7 @@ export const ReaderClassificationSceneSchema = z.enum(ReaderClassificationScene)
 export const UploadBatchStatus = {
   Pending: 'Pending',
   Completed: 'Completed',
+  Cancelled: 'Cancelled',
   Expired: 'Expired',
 } as const;
 export type UploadBatchStatus = (typeof UploadBatchStatus)[keyof typeof UploadBatchStatus];
@@ -86,10 +107,12 @@ export type PublicWorkSort = (typeof PublicWorkSort)[keyof typeof PublicWorkSort
 export const PublicWorkSortSchema = z.enum(PublicWorkSort);
 
 export const AdminWorkSortKey = {
-  id: 'id',
+  createdAt: 'createdAt',
+  lastChapterPublishedAt: 'lastChapterPublishedAt',
+  updatedAt: 'updatedAt',
   title: 'title',
-  contentType: 'contentType',
-  author: 'author',
+  viewCount: 'viewCount',
+  chapterViewCount: 'chapterViewCount',
   bound: 'bound',
 } as const;
 export type AdminWorkSortKey = (typeof AdminWorkSortKey)[keyof typeof AdminWorkSortKey];

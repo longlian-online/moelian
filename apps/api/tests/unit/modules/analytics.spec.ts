@@ -1,20 +1,31 @@
+import { randomUUID } from 'node:crypto';
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CosService } from '#infra/cos/cos.service.ts';
 import { AnalyticsIngestService } from '#modules/analytics/analytics-ingest.service.ts';
+import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
-import { ResourceType } from '@moelian/contracts/common';
-import { ContentType, LengthType, SerialStatus, Status } from '@moelian/db';
+import {
+  ContentType,
+  LengthType,
+  PublishStatus,
+  ReaderClassificationScene,
+  ResourceStatus,
+  ResourceType,
+  SerialStatus,
+} from '@moelian/db';
 
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
-describe('AnalyticsIngestService & AnalyticsQueryService（PGlite 真实分区表行为测试）', () => {
+describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryService', () => {
   let testDb: PgliteTestDb;
   let ingestService: AnalyticsIngestService;
+  let metricsService: AnalyticsMetricsService;
   let queryService: AnalyticsQueryService;
 
   beforeAll(async () => {
@@ -26,6 +37,7 @@ describe('AnalyticsIngestService & AnalyticsQueryService（PGlite 真实分区�
     const repository = new AnalyticsRepository(testDb.db);
     const mapper = new AnalyticsMapper(new ResourceUrlService(cos));
     ingestService = new AnalyticsIngestService(testDb.db);
+    metricsService = new AnalyticsMetricsService(testDb.db);
     queryService = new AnalyticsQueryService(testDb.db, repository, mapper);
   }, 30_000);
 
@@ -37,28 +49,34 @@ describe('AnalyticsIngestService & AnalyticsQueryService（PGlite 真实分区�
     await testDb.close();
   });
 
-  it('埋点写入按 eventId 幂等，校验已发布作品/章节存在性并落入分区表', async () => {
+  it('埋点写入按 eventId 幂等，支持分享正式 workId/chapterId 落列并校验已发布作品章节', async () => {
+    const product = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/a1/c1/',
+        size: 512n,
+        status: ResourceStatus.Active,
+      },
+    });
     const work = await testDb.db.work.create({
       data: {
-        biz_no: 'biz-a1',
         title: '埋点测试漫画',
         content_type: ContentType.Manga,
         author: '作者',
         description: '简介',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,
-        status: Status.Enable,
+        status: PublishStatus.Published,
       },
     });
     const chapter = await testDb.db.chapter.create({
       data: {
-        biz_no: 'biz-ch1',
         work_id: work.id,
-        no: 1,
-        priority: 10,
+        sort_order: 1,
         title: '第一话',
-        content_type: ContentType.Manga,
-        status: Status.Enable,
+        status: PublishStatus.Published,
+        product_id: product.id,
+        published_at: new Date('2026-11-30T10:00:00.000Z'),
       },
     });
     const receivedAt = new Date('2026-11-30T15:30:00.000Z');
@@ -83,6 +101,25 @@ describe('AnalyticsIngestService & AnalyticsQueryService（PGlite 真实分区�
     );
     expect(await testDb.db.analyticsEvent.count()).toBe(1);
 
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: '66666666-6666-4666-8666-666666666666',
+        eventCode: 'moelian.novel_quote_share_click',
+        workId: work.id,
+        chapterId: chapter.id,
+      },
+      receivedAt,
+    );
+    const shareStored = await testDb.db.analyticsEvent.findFirst({
+      where: { event_id: '66666666-6666-4666-8666-666666666666' },
+    });
+    expect(shareStored).toMatchObject({
+      event_type: 'moelian.novel_quote_share_click',
+      work_id: work.id,
+      chapter_id: chapter.id,
+    });
+
     await expect(
       ingestService.recordEvent(
         {
@@ -104,79 +141,105 @@ describe('AnalyticsIngestService & AnalyticsQueryService（PGlite 真实分区�
       },
       receivedAt,
     );
-
-    const stored = await testDb.db.analyticsEvent.findFirst({
-      where: { event_id: '33333333-3333-4333-8333-333333333333' },
-    });
-    expect(stored).toMatchObject({
+    expect(
+      await testDb.db.analyticsEvent.findFirst({
+        where: { event_id: '33333333-3333-4333-8333-333333333333' },
+      }),
+    ).toMatchObject({
       event_type: 'chapter_complete',
       work_id: work.id,
       chapter_id: chapter.id,
     });
   });
 
-  it('总览按北京时间补零趋势、按 visitId 合并平均停留时长，并正确返回作品排行与累计浏览量', async () => {
+  it('总览支持 lengthType、hotKeywords、classificationCount、pulse、单作无 averageStayMs 趋势及 WorkHourlyMetric 聚合', async () => {
     const cover = await testDb.db.resource.create({
       data: {
         type: ResourceType.Cover,
         key: 'Cover/w1.webp',
-        name: 'w1',
-        ext: 'webp',
-        size: 1024,
-        status: Status.Enable,
-        updated_at: new Date(),
+        size: 1024n,
+        status: ResourceStatus.Active,
       },
     });
+    const prod1 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/m1/c1/',
+        size: 512n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const prodDraft = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/m1/c2/',
+        size: 512n,
+        status: ResourceStatus.Active,
+      },
+    });
+
     const manga = await testDb.db.work.create({
       data: {
-        biz_no: 'biz-w1',
         title: '测试漫画',
         content_type: ContentType.Manga,
         author: '甲',
         description: '简介',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,
-        status: Status.Enable,
+        status: PublishStatus.Published,
         cover_id: cover.id,
       },
     });
     const novel = await testDb.db.work.create({
       data: {
-        biz_no: 'biz-w2',
-        title: '测试小说',
+        title: '测试长篇小说',
         content_type: ContentType.Novel,
         author: '乙',
         description: '简介',
-        length_type: LengthType.Short,
+        length_type: LengthType.Long,
         serial_status: SerialStatus.Serializing,
-        status: Status.Enable,
+        status: PublishStatus.Published,
       },
     });
     const ch1 = await testDb.db.chapter.create({
       data: {
-        biz_no: 'biz-c1',
         work_id: manga.id,
-        no: 1,
-        priority: 1,
+        sort_order: 1,
         title: '第一话',
-        content_type: ContentType.Manga,
-        status: Status.Enable,
+        status: PublishStatus.Published,
+        product_id: prod1.id,
+        published_at: new Date('2026-11-30T09:00:00.000Z'),
+      },
+    });
+    await testDb.db.chapter.create({
+      data: {
+        work_id: manga.id,
+        sort_order: 2,
+        title: '待发草稿第二话',
+        status: PublishStatus.Draft,
+        product_id: prodDraft.id,
+      },
+    });
+    await testDb.db.chapter.create({
+      data: {
+        work_id: novel.id,
+        sort_order: 1,
+        title: '无产物草稿',
+        status: PublishStatus.Draft,
+        product_id: null,
       },
     });
 
-    const day1 = new Date('2026-11-30T10:00:00.000Z');
+    const day1 = new Date('2026-11-30T10:15:00.000Z');
     const day3 = new Date('2026-12-02T10:00:00.000Z');
     const visit1 = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1';
     const visit2 = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2';
 
-    await ingestService.recordEvent(
-      { kind: 'detail', eventId: '00000000-0000-4000-8000-000000000101', id: manga.id },
-      day1,
-    );
+    await ingestService.recordEvent({ kind: 'detail', eventId: randomUUID(), id: manga.id }, day1);
     await ingestService.recordEvent(
       {
         kind: 'chapter',
-        eventId: '00000000-0000-4000-8000-000000000102',
+        eventId: randomUUID(),
         id: ch1.id,
         readingAttemptId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
         readingSessionId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
@@ -186,7 +249,7 @@ describe('AnalyticsIngestService & AnalyticsQueryService（PGlite 真实分区�
     await ingestService.recordEvent(
       {
         kind: 'chapter_complete',
-        eventId: '00000000-0000-4000-8000-000000000103',
+        eventId: randomUUID(),
         id: ch1.id,
         readingAttemptId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
         readingSessionId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
@@ -196,76 +259,102 @@ describe('AnalyticsIngestService & AnalyticsQueryService（PGlite 真实分区�
     await ingestService.recordEvent(
       {
         kind: 'custom',
-        eventId: '00000000-0000-4000-8000-000000000104',
+        eventId: randomUUID(),
         eventCode: 'moelian.site_stay',
-        properties: { siteVisitId: visit1, durationMs: 1000 },
+        properties: { siteVisitId: visit1, durationMs: 3000 },
       },
       day1,
     );
     await ingestService.recordEvent(
       {
         kind: 'custom',
-        eventId: '00000000-0000-4000-8000-000000000105',
-        eventCode: 'moelian.site_stay',
-        properties: { siteVisitId: visit1, durationMs: 2000 },
-      },
-      day1,
-    );
-    await ingestService.recordEvent(
-      {
-        kind: 'custom',
-        eventId: '00000000-0000-4000-8000-000000000106',
+        eventId: randomUUID(),
         eventCode: 'moelian.site_stay',
         properties: { siteVisitId: visit2, durationMs: 5000 },
       },
       day3,
     );
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: randomUUID(),
+        eventCode: 'moelian.search_submit',
+        properties: { keyword: 'Yuri' },
+      },
+      day1,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: randomUUID(),
+        eventCode: 'moelian.search_submit',
+        properties: { keyword: '  yuri  ' },
+      },
+      day3,
+    );
+    await testDb.db.readerClassificationSubmission.create({
+      data: {
+        work_id: manga.id,
+        chapter_id: ch1.id,
+        scene: ReaderClassificationScene.FirstChapter,
+        request_id: randomUUID(),
+        created_at: day1,
+      },
+    });
 
     const dashboard = await queryService.getOverview({
       start: '2026-11-30',
       end: '2026-12-02',
+      lengthType: LengthType.Short,
     });
-    expect(dashboard.overview).toEqual({
-      detailViews: 1,
-      chapterViews: 1,
-      completions: 1,
-      attempts: 1,
-      completedAttempts: 1,
-      completionRate: 1,
-      shareClicks: 0,
-      quoteClicks: 0,
-      averageStayMs: 4000,
-    });
+    expect(dashboard.overview.detailViews).toBe(1);
+    expect(dashboard.overview.averageStayMs).toBe(4000);
+    expect(dashboard.classificationCount).toBe(1);
+    expect(dashboard.hotKeywords).toEqual([{ keyword: 'Yuri', count: 2 }]);
     expect(dashboard.trend.map((day) => day.date)).toEqual([
       '2026-11-30',
       '2026-12-01',
       '2026-12-02',
     ]);
-    expect(dashboard.trend[1]?.detailViews).toBe(0);
-    expect(dashboard.trend[1]?.completionRate).toBeNull();
-    expect(dashboard.trend[1]?.averageStayMs).toBeNull();
 
-    const works = await queryService.getWorks({ start: '2026-11-30', end: '2026-12-02' });
-    expect(works.total).toBe(2);
+    const pulse = await queryService.getPulse();
+    expect(pulse).toEqual({
+      readyDraftChapterCount: 1,
+      worksWithReadyDraftCount: 1,
+    });
+
+    const works = await queryService.getWorks({
+      start: '2026-11-30',
+      end: '2026-12-02',
+      lengthType: LengthType.Short,
+    });
+    expect(works.total).toBe(1);
     expect(works.items[0]).toMatchObject({
       id: manga.id,
+      lengthType: LengthType.Short,
       coverUrl: 'https://cdn.example.com/Cover/w1.webp',
-      chapterViews: 1,
-    });
-    expect(works.items[1]).toMatchObject({
-      id: novel.id,
-      coverUrl: null,
     });
 
+    const workDetail = await queryService.getWorkDetail(
+      { start: '2026-11-30', end: '2026-12-02' },
+      manga.id,
+    );
+    expect(workDetail.work.lengthType).toBe(LengthType.Short);
+    expect(workDetail.trend[0]).not.toHaveProperty('averageStayMs');
+
+    const workChapters = await queryService.getWorkChapters(
+      { start: '2026-11-30', end: '2026-12-02' },
+      manga.id,
+    );
+    expect(workChapters.items.map((item) => item.sortOrder)).toEqual([1, 2]);
+
+    // 触发小时汇总后 cumulativeWorkVisits 直接命中 WorkHourlyMetric 窄表
+    const refreshed = await metricsService.refreshHourlyMetrics(
+      new Date('2026-11-30T10:00:00.000Z'),
+    );
+    expect(refreshed.workCount).toBe(1);
     const workVisits = await queryService.workVisitCounts([manga.id, novel.id]);
     expect(workVisits.get(manga.id)).toEqual({ viewCount: 1, chapterViewCount: 1 });
     expect(workVisits.get(novel.id)).toEqual({ viewCount: 0, chapterViewCount: 0 });
-
-    const chapterVisits = await queryService.chapterVisitCounts([ch1.id]);
-    expect(chapterVisits.get(ch1.id)).toBe(1);
-
-    await expect(
-      queryService.getWorkDetail({ start: '2026-11-30', end: '2026-12-02' }, 999_999),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
   });
 });

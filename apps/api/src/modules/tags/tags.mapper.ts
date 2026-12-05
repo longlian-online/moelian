@@ -2,65 +2,83 @@ import { Injectable } from '@nestjs/common';
 
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type { AdminTagAllItem, AdminTagListItem } from '@moelian/contracts/admin';
-import { ResourceType } from '@moelian/contracts/common';
 import type { PublicTagItem } from '@moelian/contracts/public';
-import { Status } from '@moelian/db';
+import { PublishStatus } from '@moelian/db';
 import type { Prisma } from '@moelian/db';
 
-export const TAG_WITH_COVER_INCLUDE = {
-  Cover: true,
-} satisfies Prisma.TagInclude;
-
-export const TAG_WITH_ENABLED_WORK_COUNT_INCLUDE = {
-  Cover: true,
-  workTags: {
-    where: {
-      work: {
-        deleted_at: null,
-        status: Status.Enable,
+export const TAG_WITH_PUBLIC_WORK_COUNT_INCLUDE = {
+  cover: true,
+  _count: {
+    select: {
+      workTags: {
+        where: {
+          work: {
+            deleted_at: null,
+            status: PublishStatus.Published,
+          },
+        },
       },
     },
-    select: { id: true },
   },
 } satisfies Prisma.TagInclude;
 
-type TagWithCover = Prisma.TagGetPayload<{
-  include: typeof TAG_WITH_COVER_INCLUDE;
+export const TAG_WITH_ADMIN_WORK_COUNT_INCLUDE = {
+  cover: true,
+  _count: {
+    select: {
+      workTags: {
+        where: {
+          work: {
+            deleted_at: null,
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.TagInclude;
+
+type TagWithPublicWorkCount = Prisma.TagGetPayload<{
+  include: typeof TAG_WITH_PUBLIC_WORK_COUNT_INCLUDE;
 }>;
 
-type TagWithCoverAndWorkCount = Prisma.TagGetPayload<{
-  include: typeof TAG_WITH_ENABLED_WORK_COUNT_INCLUDE;
+type TagWithAdminWorkCount = Prisma.TagGetPayload<{
+  include: typeof TAG_WITH_ADMIN_WORK_COUNT_INCLUDE;
 }>;
 
 @Injectable()
 export class TagsMapper {
   constructor(private readonly resourceUrlService: ResourceUrlService) {}
 
-  toPublicItem(tag: TagWithCoverAndWorkCount): PublicTagItem {
+  toPublicItem(tag: TagWithPublicWorkCount): PublicTagItem {
     return {
       id: tag.id,
-      content: tag.content,
-      coverUrl: this.resourceUrlService.resolveUrl(tag.Cover, ResourceType.Cover),
-      workTotal: tag.workTags.length,
+      kind: tag.kind,
+      name: tag.name,
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(tag.cover),
+      workTotal: tag._count.workTags,
     };
   }
 
-  toAdminListItem(tag: TagWithCover): AdminTagListItem {
+  toAdminListItem(tag: TagWithAdminWorkCount): AdminTagListItem {
     return {
       id: tag.id,
-      content: tag.content,
-      coverUrl: this.resourceUrlService.resolveUrl(tag.Cover, ResourceType.Cover),
+      kind: tag.kind,
+      name: tag.name,
+      coverId: tag.cover_id,
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(tag.cover),
+      workTotal: tag._count.workTags,
       createdAt: tag.created_at.toISOString(),
-      updatedAt: tag.updated_at ? tag.updated_at.toISOString() : null,
+      updatedAt: tag.updated_at.toISOString(),
     };
   }
 
-  toAdminAllItem(tag: TagWithCoverAndWorkCount): AdminTagAllItem {
+  toAdminAllItem(tag: TagWithAdminWorkCount): AdminTagAllItem {
     return {
       id: tag.id,
-      content: tag.content,
-      coverUrl: this.resourceUrlService.resolveUrl(tag.Cover, ResourceType.Cover),
-      workTotal: tag.workTags.length,
+      kind: tag.kind,
+      name: tag.name,
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(tag.cover),
+      workTotal: tag._count.workTags,
       createdAt: tag.created_at.toISOString(),
     };
   }

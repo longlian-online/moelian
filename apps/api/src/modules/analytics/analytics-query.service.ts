@@ -4,17 +4,23 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import type {
   AdminAnalyticsChaptersQuery,
-  AdminAnalyticsQuery,
+  AdminAnalyticsDateRangeQuery,
+  AdminAnalyticsOverviewQuery,
   AdminAnalyticsWorksQuery,
   AnalyticsOverviewOutput,
+  AnalyticsPulseOutput,
   AnalyticsWorkChaptersOutput,
   AnalyticsWorkDetailOutput,
   AnalyticsWorksOutput,
 } from '@moelian/contracts/admin';
+import { siteDayRange } from '@moelian/contracts/common';
+import type { SortOrder } from '@moelian/contracts/common';
+import { WORK_ANALYTICS_EVENT_TYPES } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
+import { PublishStatus } from '@moelian/db';
 
-import { ANALYTICS_WORK_SELECT, AnalyticsMapper } from './analytics.mapper.ts';
-import { AnalyticsRepository } from './analytics.repository.ts';
+import { AnalyticsMapper } from './analytics.mapper.ts';
+import { ANALYTICS_WORK_SELECT, AnalyticsRepository } from './analytics.repository.ts';
 import type { WorkVisitCount } from './analytics.repository.ts';
 
 export type { WorkVisitCount };
@@ -27,12 +33,45 @@ export class AnalyticsQueryService {
     private readonly mapper: AnalyticsMapper,
   ) {}
 
-  async getOverview(query: AdminAnalyticsQuery): Promise<AnalyticsOverviewOutput> {
-    const [rows, stays] = await Promise.all([
+  async getOverview(query: AdminAnalyticsOverviewQuery): Promise<AnalyticsOverviewOutput> {
+    const { start, end } = siteDayRange(query.start, query.end);
+    const [rows, stays, hotKeywords, classificationCount] = await Promise.all([
       this.repository.queryDailyMetricRows(query),
       this.repository.queryStayRows(query),
+      this.repository.queryHotKeywords(query),
+      this.db.readerClassificationSubmission.count({
+        where: {
+          created_at: { gte: start, lt: end },
+          work: {
+            deleted_at: null,
+            content_type: query.contentType,
+            length_type: query.lengthType,
+          },
+        },
+      }),
     ]);
-    return this.mapper.toOverviewOutput(query, rows, stays);
+    return this.mapper.toOverviewOutput(query, rows, stays, hotKeywords, classificationCount);
+  }
+
+  async getPulse(): Promise<AnalyticsPulseOutput> {
+    const groups = await this.db.chapter.groupBy({
+      by: ['work_id'],
+      where: {
+        deleted_at: null,
+        status: PublishStatus.Draft,
+        product_id: { not: null },
+        work: { deleted_at: null },
+      },
+      _count: { _all: true },
+    });
+    let readyDraftChapterCount = 0;
+    for (const group of groups) {
+      readyDraftChapterCount += group._count._all;
+    }
+    return {
+      readyDraftChapterCount,
+      worksWithReadyDraftCount: groups.length,
+    };
   }
 
   async getWorks(query: AdminAnalyticsWorksQuery): Promise<AnalyticsWorksOutput> {
@@ -42,6 +81,7 @@ export class AnalyticsQueryService {
         where: {
           deleted_at: null,
           content_type: query.contentType,
+          length_type: query.lengthType,
         },
       }),
     ]);
@@ -52,11 +92,11 @@ export class AnalyticsQueryService {
   }
 
   async getWorkDetail(
-    query: AdminAnalyticsQuery,
+    query: AdminAnalyticsDateRangeQuery,
     workId: number,
   ): Promise<AnalyticsWorkDetailOutput> {
     const [work, rows] = await Promise.all([
-      this.findWorkForAnalytics(query, workId),
+      this.findWorkForAnalytics(workId),
       this.repository.queryDailyMetricRows(query, workId),
     ]);
     if (!work) {
@@ -69,7 +109,7 @@ export class AnalyticsQueryService {
     query: AdminAnalyticsChaptersQuery,
     workId: number,
   ): Promise<AnalyticsWorkChaptersOutput> {
-    const work = await this.findWorkForAnalytics(query, workId);
+    const work = await this.findWorkForAnalytics(workId);
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
@@ -83,19 +123,76 @@ export class AnalyticsQueryService {
   }
 
   async workVisitCounts(workIds: ReadonlyArray<number>): Promise<Map<number, WorkVisitCount>> {
-    return this.repository.cumulativeWorkVisits(workIds);
+    if (workIds.length === 0) return new Map();
+    const rows = await this.db.workHourlyMetric.groupBy({
+      by: ['work_id'],
+      where: {
+        work_id: { in: [...workIds] },
+      },
+      _sum: {
+        detail_views: true,
+        chapter_views: true,
+      },
+    });
+    const result = new Map<number, WorkVisitCount>(
+      workIds.map((id) => [id, { viewCount: 0, chapterViewCount: 0 }]),
+    );
+    for (const row of rows) {
+      result.set(row.work_id, {
+        viewCount: Number(row._sum.detail_views ?? 0n),
+        chapterViewCount: Number(row._sum.chapter_views ?? 0n),
+      });
+    }
+    return result;
+  }
+
+  async rankWorkIdsByMetrics(params: {
+    readonly candidateIds: ReadonlyArray<number>;
+    readonly metric: 'viewCount' | 'chapterViewCount';
+    readonly order: SortOrder;
+    readonly skip: number;
+    readonly take: number;
+  }): Promise<{
+    readonly ids: Array<number>;
+    readonly visits: Map<number, WorkVisitCount>;
+  }> {
+    const rows = await this.repository.rankWorkIdsByMetrics(params);
+    const ids: Array<number> = [];
+    const visits = new Map<number, WorkVisitCount>();
+    for (const row of rows) {
+      ids.push(row.id);
+      visits.set(row.id, {
+        viewCount: row.viewCount,
+        chapterViewCount: row.chapterViewCount,
+      });
+    }
+    return { ids, visits };
   }
 
   async chapterVisitCounts(chapterIds: ReadonlyArray<number>): Promise<Map<number, number>> {
-    return this.repository.cumulativeChapterVisits(chapterIds);
+    if (chapterIds.length === 0) return new Map();
+    const rows = await this.db.analyticsEvent.groupBy({
+      by: ['chapter_id'],
+      where: {
+        chapter_id: { in: [...chapterIds] },
+        event_type: WORK_ANALYTICS_EVENT_TYPES.chapter,
+      },
+      _count: { _all: true },
+    });
+    const result = new Map<number, number>();
+    for (const row of rows) {
+      if (row.chapter_id !== null) {
+        result.set(row.chapter_id, row._count._all);
+      }
+    }
+    return result;
   }
 
-  private async findWorkForAnalytics(query: AdminAnalyticsQuery, id: number) {
+  private async findWorkForAnalytics(id: number) {
     return this.db.work.findFirst({
       where: {
         id,
         deleted_at: null,
-        content_type: query.contentType,
       },
       select: ANALYTICS_WORK_SELECT,
     });

@@ -87,12 +87,11 @@ describe('createAuthAwareFetch single-flight refresh', () => {
         return new Response(
           JSON.stringify({
             accessToken: 'fresh-token-2',
-            user: {
+            admin: {
               id: 1,
               username: 'admin',
               nickname: '管理员',
-              role: 'SuperAdmin',
-              avatarUrl: '',
+              avatarUrl: null,
             },
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },

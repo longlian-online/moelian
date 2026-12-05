@@ -32,9 +32,6 @@ const optionalBooleanFlagSchema = () =>
       return z.NEVER;
     });
 
-const booleanFlagSchema = (defaultValue: boolean) =>
-  optionalBooleanFlagSchema().transform((value) => value ?? defaultValue);
-
 const TrustProxySchema = z
   .string()
   .optional()
@@ -122,7 +119,9 @@ const AppConfigSchema = z
     LOG_LEVEL: LogLevelSchema,
     LOG_FORMAT: LogFormatSchema,
     DOCS_ENABLED: optionalBooleanFlagSchema(),
-    CLEANUP_CRON_ENABLED: booleanFlagSchema(false),
+    CRON_ENABLED: optionalBooleanFlagSchema(),
+    // TODO(MOE-45-phase4): 阶段 4 切流稳定后移除旧 CLEANUP_CRON_ENABLED 兼容回退
+    CLEANUP_CRON_ENABLED: optionalBooleanFlagSchema(),
     COS_SECRET_ID: z.string().optional(),
     COS_SECRET_KEY: z.string().optional(),
     COS_BUCKET: z.string().optional(),
@@ -191,8 +190,8 @@ const AppConfigSchema = z
       docs: Object.freeze({
         enabled: env.DOCS_ENABLED ?? env.NODE_ENV === 'development',
       }),
-      cleanup: Object.freeze({
-        cronEnabled: env.CLEANUP_CRON_ENABLED,
+      cron: Object.freeze({
+        enabled: env.CRON_ENABLED ?? env.CLEANUP_CRON_ENABLED ?? false,
       }),
     });
   });

@@ -5,6 +5,9 @@ import { adminBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import {
   ContentTypeSchema,
+  IsoDateTimeSchema,
+  NOVEL_INDEX_FILENAME,
+  NOVEL_INDEX_MAX_BYTES,
   PositiveIntIdSchema,
   UploadBatchStatusSchema,
 } from '../common/index.ts';
@@ -13,9 +16,7 @@ import { DOMAIN_ERRORS } from '../errors.ts';
 const UPLOAD_IDENTIFIER_PATTERN = /^[\w-]{1,80}$/;
 const UPLOAD_FILE_NAME_PATTERN = /^[\w-]+\.(webp|png|jpg|jpeg|gif|bmp|avif|json)$/i;
 export const FILE_EXT_PATTERN = /\.[^.]+$/;
-export const NOVEL_INDEX_MAX_BYTES = 10 * 1024 * 1024;
 const JSON_EXT_PATTERN = /\.json$/i;
-const NOVEL_IMAGE_NAME_PATTERN = /^[\w-]+$/;
 const MANGA_ALLOWED_EXTS = ['webp', 'png', 'jpg', 'jpeg', 'bmp', 'avif'] as const;
 
 export const UploadIdentifierSchema = z.string().regex(UPLOAD_IDENTIFIER_PATTERN, '上传标识无效');
@@ -31,23 +32,6 @@ export const UploadFileSchema = z.object({
 export type UploadManifestFile = z.infer<typeof UploadFileSchema>;
 
 export const UploadManifestFilesSchema = z.array(UploadFileSchema);
-
-export const NovelIndexSchema = z
-  .array(
-    z.discriminatedUnion('type', [
-      z.object({
-        type: z.literal('text'),
-        content: z.string().max(2_000_000),
-      }),
-      z.object({
-        type: z.literal('img'),
-        url: z.string().regex(NOVEL_IMAGE_NAME_PATTERN),
-      }),
-    ]),
-  )
-  .min(1)
-  .max(100_000);
-export type NovelIndexBlock = z.infer<typeof NovelIndexSchema>[number];
 
 export const AdminUploadBatchChapterInputSchema = z.object({
   clientId: UploadIdentifierSchema,
@@ -90,7 +74,7 @@ export const AdminUploadBatchCreateBodySchema = z
 
       const stems = new Set<string>();
       chapter.files.forEach((file, fileIndex) => {
-        if (file.name === 'index.json' && file.size > NOVEL_INDEX_MAX_BYTES) {
+        if (file.name === NOVEL_INDEX_FILENAME && file.size > NOVEL_INDEX_MAX_BYTES) {
           error('小说索引不能超过10MB');
         }
         totalBytes += file.size;
@@ -114,17 +98,17 @@ export const AdminUploadBatchCreateBodySchema = z
         if (
           data.contentType === 'Novel' &&
           JSON_EXT_PATTERN.test(file.name) &&
-          file.name !== 'index.json'
+          file.name !== NOVEL_INDEX_FILENAME
         ) {
-          error('小说只允许 index.json 索引');
+          error(`小说只允许 ${NOVEL_INDEX_FILENAME} 索引`);
         }
       });
 
       if (
         data.contentType === 'Novel' &&
-        !chapter.files.some((file) => file.name === 'index.json')
+        !chapter.files.some((file) => file.name === NOVEL_INDEX_FILENAME)
       ) {
-        error('小说缺少 index.json');
+        error(`小说缺少 ${NOVEL_INDEX_FILENAME}`);
       }
     });
 
@@ -138,12 +122,12 @@ export const AdminUploadBatchCreateBodySchema = z
 export type AdminUploadBatchCreateBody = z.infer<typeof AdminUploadBatchCreateBodySchema>;
 
 export const AdminUploadBatchCreateOutputSchema = z.object({
-  id: z.string().min(1),
+  id: z.uuid(),
 });
 export type AdminUploadBatchCreateOutput = z.infer<typeof AdminUploadBatchCreateOutputSchema>;
 
 export const AdminUploadBatchIdParamsSchema = z.object({
-  id: UploadIdentifierSchema,
+  id: z.uuid(),
 });
 export type AdminUploadBatchIdParams = z.infer<typeof AdminUploadBatchIdParamsSchema>;
 
@@ -163,26 +147,33 @@ export type AdminUploadFileView = z.infer<typeof AdminUploadFileViewSchema>;
 export const AdminUploadBatchChapterViewSchema = z.object({
   clientId: z.string().min(1),
   title: z.string(),
+  sortOrder: z.number().int().positive(),
+  targetChapterId: PositiveIntIdSchema.nullable(),
   chapterId: PositiveIntIdSchema.nullable(),
   files: z.array(AdminUploadFileViewSchema),
 });
 export type AdminUploadBatchChapterView = z.infer<typeof AdminUploadBatchChapterViewSchema>;
 
 export const AdminUploadBatchViewSchema = z.object({
-  id: z.string().min(1),
+  id: z.uuid(),
+  workId: PositiveIntIdSchema,
+  contentType: ContentTypeSchema,
   status: UploadBatchStatusSchema,
+  expiresAt: IsoDateTimeSchema,
   chapters: z.array(AdminUploadBatchChapterViewSchema),
 });
 export type AdminUploadBatchView = z.infer<typeof AdminUploadBatchViewSchema>;
 
 export const AdminUploadBatchChapterParamsSchema = z.object({
-  id: UploadIdentifierSchema,
+  id: z.uuid(),
   clientId: UploadIdentifierSchema,
 });
 export type AdminUploadBatchChapterParams = z.infer<typeof AdminUploadBatchChapterParamsSchema>;
 
 export const AdminUploadBatchCompleteOutputSchema = z.object({
   chapterId: PositiveIntIdSchema,
+  pageCount: z.number().int().nonnegative().nullable(),
+  wordCount: z.number().int().nonnegative().nullable(),
 });
 export type AdminUploadBatchCompleteOutput = z.infer<typeof AdminUploadBatchCompleteOutputSchema>;
 

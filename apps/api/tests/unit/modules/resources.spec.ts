@@ -4,8 +4,8 @@ import type { CosService } from '#infra/cos/cos.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
-import { ResourceType } from '@moelian/contracts/common';
-import { Status } from '@moelian/db';
+import { AdminResourceUploadType } from '@moelian/contracts/common';
+import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
 
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -27,22 +27,20 @@ describe('ResourceUrlService & ResourcesService', () => {
     await testDb.close();
   });
 
-  it('ResourceUrlService 统一拼装资源链接与默认图兜底', () => {
+  it('ResourceUrlService 统一返回真实可空 URL，不再伪造 Default/* 兜底路径', () => {
     const cos = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
     } as unknown as CosService;
     const urlService = new ResourceUrlService(cos);
 
-    expect(urlService.defaultKey(ResourceType.Cover)).toBe('Default/Cover');
-    expect(urlService.resolveUrl(null, ResourceType.Avatar)).toBe(
-      'https://cdn.example.com/Default/Avatar',
-    );
-    expect(urlService.resolveUrl({ key: 'Cover/abc.webp' }, ResourceType.Cover)).toBe(
+    expect(urlService.resolveOptionalUrl(null)).toBeNull();
+    expect(urlService.resolveOptionalUrl(undefined)).toBeNull();
+    expect(urlService.resolveOptionalUrl({ key: 'Cover/abc.webp' })).toBe(
       'https://cdn.example.com/Cover/abc.webp',
     );
   });
 
-  it('创建资源记录落库（初始禁用）并返回 300s 预签名直传地址', async () => {
+  it('创建资源记录落库 BigInt 大小与 Pending 状态，原子校验激活/交换/释放边界', async () => {
     const cos = {
       getPresignedUploadUrl: vi
         .fn<(key: string) => string>()
@@ -61,27 +59,77 @@ describe('ResourceUrlService & ResourcesService', () => {
       logger as unknown as AppLoggerService,
     );
 
-    const result = await service.create({
-      type: ResourceType.Cover,
+    const cover1 = await service.create({
+      type: AdminResourceUploadType.Cover,
       ext: 'webp',
       size: 4096,
     });
-    expect(result.url).toBe('https://cos.example.com/signed-put');
+    expect(cover1.url).toBe('https://cos.example.com/signed-put');
     expect(cos.getPresignedUploadUrl).toHaveBeenCalledWith(
       expect.stringMatching(COVER_WEBP_KEY_PATTERN),
     );
 
-    const stored = await testDb.db.resource.findUnique({ where: { id: result.id } });
+    const stored = await testDb.db.resource.findUnique({ where: { id: cover1.id } });
     expect(stored).toMatchObject({
       type: ResourceType.Cover,
-      ext: 'webp',
-      size: 4096,
-      status: Status.Disable,
+      size: 4096n,
+      status: ResourceStatus.Pending,
     });
+
+    const avatar1 = await service.create({
+      type: AdminResourceUploadType.Avatar,
+      ext: 'png',
+      size: 1024,
+    });
+
+    await expect(
+      testDb.db.$transaction((tx) => service.activateInTx(avatar1.id, ResourceType.Cover, tx)),
+    ).rejects.toMatchObject({ code: 'RESOURCE_INVALID', status: 400 });
+
+    await testDb.db.$transaction((tx) => service.activateInTx(cover1.id, ResourceType.Cover, tx));
+    expect((await testDb.db.resource.findUnique({ where: { id: cover1.id } }))?.status).toBe(
+      ResourceStatus.Active,
+    );
+
+    await expect(
+      testDb.db.$transaction((tx) => service.activateInTx(cover1.id, ResourceType.Cover, tx)),
+    ).rejects.toMatchObject({ code: 'RESOURCE_INVALID', status: 400 });
+
+    const cover2 = await service.create({
+      type: AdminResourceUploadType.Cover,
+      ext: 'jpg',
+      size: 2048,
+    });
+    await testDb.db.$transaction((tx) =>
+      service.swapResourceInTx(cover2.id, cover1.id, ResourceType.Cover, tx),
+    );
+    expect((await testDb.db.resource.findUnique({ where: { id: cover1.id } }))?.status).toBe(
+      ResourceStatus.Pending,
+    );
+    expect((await testDb.db.resource.findUnique({ where: { id: cover2.id } }))?.status).toBe(
+      ResourceStatus.Active,
+    );
+
+    const candidateId = await service.createProductCandidate(
+      ContentType.Manga,
+      'ExtractManga/b1/ch-1/',
+      8192,
+    );
+    await testDb.db.$transaction((tx) =>
+      service.validateAndActivateProductCandidateInTx(
+        candidateId,
+        'ExtractManga/b1/ch-1/',
+        8192,
+        tx,
+      ),
+    );
+    expect((await testDb.db.resource.findUnique({ where: { id: candidateId } }))?.status).toBe(
+      ResourceStatus.Active,
+    );
 
     cos.getPresignedUploadUrl.mockReturnValueOnce('');
     await expect(
-      service.create({ type: ResourceType.Cover, ext: 'webp', size: 128 }),
+      service.create({ type: AdminResourceUploadType.Cover, ext: 'webp', size: 128 }),
     ).rejects.toThrow('获取预签名上传链接失败');
   });
 
@@ -93,10 +141,8 @@ describe('ResourceUrlService & ResourcesService', () => {
       data: {
         type: ResourceType.Cover,
         key: 'Cover/a.png',
-        name: 'a',
-        ext: 'png',
-        size: 100,
-        status: Status.Disable,
+        size: 100n,
+        status: ResourceStatus.Pending,
         updated_at: expiredAt,
       },
     });
@@ -104,10 +150,8 @@ describe('ResourceUrlService & ResourcesService', () => {
       data: {
         type: ResourceType.Cover,
         key: 'Cover/recent.png',
-        name: 'recent',
-        ext: 'png',
-        size: 100,
-        status: Status.Disable,
+        size: 100n,
+        status: ResourceStatus.Pending,
         updated_at: recentAt,
       },
     });
@@ -115,10 +159,8 @@ describe('ResourceUrlService & ResourcesService', () => {
       data: {
         type: ResourceType.Cover,
         key: 'Cover/c.png',
-        name: 'c',
-        ext: 'png',
-        size: 100,
-        status: Status.Disable,
+        size: 100n,
+        status: ResourceStatus.Pending,
         updated_at: expiredAt,
       },
     });
@@ -126,10 +168,8 @@ describe('ResourceUrlService & ResourcesService', () => {
       data: {
         type: ResourceType.ExtractManga,
         key: 'ExtractManga/b1/ch-1/',
-        name: 'ExtractManga/b1/ch-1/',
-        ext: '',
-        size: 2048,
-        status: Status.Disable,
+        size: 2048n,
+        status: ResourceStatus.Pending,
         updated_at: expiredAt,
       },
     });

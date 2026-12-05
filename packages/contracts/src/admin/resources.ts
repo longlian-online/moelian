@@ -2,12 +2,23 @@ import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
 import { adminBase } from '../base.ts';
-import { PositiveIntIdSchema, ResourceTypeSchema } from '../common/index.ts';
+import { AdminResourceUploadTypeSchema, PositiveIntIdSchema } from '../common/index.ts';
+
+export const ADMIN_RESOURCE_ALLOWED_EXTS = ['webp', 'png', 'jpg', 'jpeg', 'avif'] as const;
+export const ADMIN_RESOURCE_MAX_BYTES = 10 * 1024 * 1024;
 
 export const AdminResourceCreateBodySchema = z.object({
-  type: ResourceTypeSchema,
-  ext: z.string().trim().min(1, '扩展名不能为空').max(16, '扩展名最多16个字符'),
-  size: z.number().int().nonnegative(),
+  type: AdminResourceUploadTypeSchema,
+  ext: z
+    .string()
+    .trim()
+    .transform((value) => value.toLowerCase())
+    .pipe(z.enum(ADMIN_RESOURCE_ALLOWED_EXTS)),
+  size: z
+    .number()
+    .int()
+    .positive('文件大小必须大于 0')
+    .max(ADMIN_RESOURCE_MAX_BYTES, '图片不能超过 10MB'),
 });
 export type AdminResourceCreateBody = z.infer<typeof AdminResourceCreateBodySchema>;
 

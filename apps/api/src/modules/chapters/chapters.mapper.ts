@@ -1,74 +1,105 @@
 import { Injectable } from '@nestjs/common';
 
-import type { AdminChapterListItem } from '@moelian/contracts/admin';
+import type {
+  AdminChapterListItem,
+  AdminChapterPreviewNovelBlock,
+  AdminChapterPreviewOutput,
+} from '@moelian/contracts/admin';
 import type { PublicChapterContent, PublicWorkChapterItem } from '@moelian/contracts/public';
 import type { Chapter, Prisma } from '@moelian/db';
 import { ContentType } from '@moelian/db';
 
-export const ENABLED_CHAPTER_WORK_INCLUDE = {
-  Work: {
+export const CHAPTER_WITH_WORK_INCLUDE = {
+  work: {
     select: {
       id: true,
       title: true,
       author: true,
       serial_status: true,
+      content_type: true,
     },
   },
 } satisfies Prisma.ChapterInclude;
 
-export type EnabledChapterWithWork = Prisma.ChapterGetPayload<{
-  include: typeof ENABLED_CHAPTER_WORK_INCLUDE;
+export type ChapterWithWork = Prisma.ChapterGetPayload<{
+  include: typeof CHAPTER_WITH_WORK_INCLUDE;
 }>;
 
-export const isChapterProductReady = (
-  chapter: Pick<Chapter, 'content_type' | 'product_id' | 'content_id'>,
-): boolean => {
-  if (chapter.content_type === ContentType.Novel) {
-    return chapter.product_id !== null || chapter.content_id !== null;
-  }
-  return chapter.product_id !== null;
-};
+export type PublicChapterIndexItemRow = Pick<
+  Chapter,
+  'id' | 'title' | 'sort_order' | 'page_count' | 'word_count'
+>;
 
 @Injectable()
 export class ChaptersMapper {
   toAdminListItem(chapter: Chapter, viewCount: number): AdminChapterListItem {
     return {
       id: chapter.id,
-      bizNo: chapter.biz_no,
       workId: chapter.work_id,
-      no: chapter.no,
-      priority: chapter.priority,
       title: chapter.title,
-      contentType: chapter.content_type,
+      sortOrder: chapter.sort_order,
+      pageCount: chapter.page_count,
+      wordCount: chapter.word_count,
       status: chapter.status,
-      uploaderId: chapter.uploader_id,
-      productReady: isChapterProductReady(chapter),
+      publishedAt: chapter.published_at ? chapter.published_at.toISOString() : null,
+      productReady: chapter.product_id !== null,
       viewCount,
+      uploaderId: chapter.uploader_id,
       createdAt: chapter.created_at.toISOString(),
+      updatedAt: chapter.updated_at.toISOString(),
     };
   }
 
-  toPublicIndexItem(chapter: Pick<Chapter, 'id' | 'title' | 'no'>): PublicWorkChapterItem {
+  toAdminMangaPreview(chapter: ChapterWithWork, urls: Array<string>): AdminChapterPreviewOutput {
+    return {
+      chapterId: chapter.id,
+      workId: chapter.work_id,
+      title: chapter.title,
+      contentType: ContentType.Manga,
+      pageCount: chapter.page_count ?? urls.length,
+      urls,
+    };
+  }
+
+  toAdminNovelPreview(
+    chapter: ChapterWithWork,
+    blocks: Array<AdminChapterPreviewNovelBlock>,
+  ): AdminChapterPreviewOutput {
+    return {
+      chapterId: chapter.id,
+      workId: chapter.work_id,
+      title: chapter.title,
+      contentType: ContentType.Novel,
+      wordCount: chapter.word_count,
+      blocks,
+    };
+  }
+
+  toPublicIndexItem(chapter: PublicChapterIndexItemRow): PublicWorkChapterItem {
     return {
       id: chapter.id,
       title: chapter.title,
-      no: chapter.no,
+      sortOrder: chapter.sort_order,
+      pageCount: chapter.page_count,
+      wordCount: chapter.word_count,
     };
   }
 
   toPublicMangaContent(
-    chapter: EnabledChapterWithWork,
-    indexChapters: ReadonlyArray<Pick<Chapter, 'id' | 'title' | 'no'>>,
+    chapter: ChapterWithWork,
+    indexChapters: ReadonlyArray<PublicChapterIndexItemRow>,
     urls: Array<string>,
   ): PublicChapterContent {
     return {
       chapterId: chapter.id,
       contentType: ContentType.Manga,
+      pageCount: chapter.page_count,
+      wordCount: chapter.word_count,
       work: {
-        id: chapter.Work.id,
-        title: chapter.Work.title,
-        author: chapter.Work.author,
-        serialStatus: chapter.Work.serial_status,
+        id: chapter.work.id,
+        title: chapter.work.title,
+        author: chapter.work.author,
+        serialStatus: chapter.work.serial_status,
       },
       manga: { urls },
       chapters: indexChapters.map((item) => this.toPublicIndexItem(item)),
@@ -76,20 +107,22 @@ export class ChaptersMapper {
   }
 
   toPublicNovelContent(
-    chapter: EnabledChapterWithWork,
-    indexChapters: ReadonlyArray<Pick<Chapter, 'id' | 'title' | 'no'>>,
-    novel: { readonly url?: string; readonly urlMap?: Record<string, string> },
+    chapter: ChapterWithWork,
+    indexChapters: ReadonlyArray<PublicChapterIndexItemRow>,
+    urlMap: Record<string, string>,
   ): PublicChapterContent {
     return {
       chapterId: chapter.id,
       contentType: ContentType.Novel,
+      pageCount: chapter.page_count,
+      wordCount: chapter.word_count,
       work: {
-        id: chapter.Work.id,
-        title: chapter.Work.title,
-        author: chapter.Work.author,
-        serialStatus: chapter.Work.serial_status,
+        id: chapter.work.id,
+        title: chapter.work.title,
+        author: chapter.work.author,
+        serialStatus: chapter.work.serial_status,
       },
-      novel,
+      novel: { urlMap },
       chapters: indexChapters.map((item) => this.toPublicIndexItem(item)),
     };
   }
