@@ -22,9 +22,13 @@ logs
 .idea
 .cspellcache
 
+# Local dev runtime data (local object storage, etc.)
+.local/
+
 # Local env files
 .env
 .env.*
 !.env.example
+!.env.sit.example
 
 **/generated/prisma

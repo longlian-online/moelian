@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 
 import { APP_NAV_ITEMS, AppShell } from '@/app/AppShell';
 import type { AppNavItem, AppNavPath } from '@/app/AppShell';
+import { DevEnvBadge } from '@/components/DevEnvBadge';
 import { DEFAULT_ADMINS_SEARCH } from '@/features/admins/search';
 import { getLastInvalidationReason, refreshSession } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
@@ -109,6 +110,7 @@ const AuthenticatedLayout = () => {
   return (
     <AppShell
       activePath={activePath}
+      envBadgeSlot={<DevEnvBadge />}
       mainSiteUrl={resolveMainSiteUrl()}
       overlaySlot={
         <>

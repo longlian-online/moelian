@@ -3,6 +3,7 @@ import { safe } from '@orpc/client';
 import { useState } from 'react';
 import type { z } from 'zod';
 
+import { DevEnvBadge } from '@/components/DevEnvBadge';
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { PasswordField } from '@/features/auth/auth-form-ui';
 import { commitLoginSession } from '@/features/auth/auth-refresh';
@@ -118,21 +119,24 @@ export const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
     <main className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-10">
       <Card className="w-full max-w-md border border-border/80 bg-surface p-0 studio-fade-in shadow-sm">
         <Card.Header className="flex flex-col gap-4 px-6 pt-7 pb-2">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="
-                flex size-9 items-center justify-center rounded-xl bg-accent-soft text-sm
-                font-semibold text-accent-soft-foreground
-              "
-            >
-              M
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-base font-semibold tracking-tight text-foreground">
-                moelian
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <span
+                className="
+                  flex size-9 items-center justify-center rounded-xl bg-accent-soft text-sm
+                  font-semibold text-accent-soft-foreground
+                "
+              >
+                M
               </span>
-              <span className="text-xs font-medium text-accent">Studio</span>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-base font-semibold tracking-tight text-foreground">
+                  moelian
+                </span>
+                <span className="text-xs font-medium text-accent">Studio</span>
+              </div>
             </div>
+            <DevEnvBadge />
           </div>
           <Card.Title className="text-xl font-semibold tracking-tight text-foreground">
             登录工作室

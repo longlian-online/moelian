@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CosService } from '#infra/cos/cos.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { TagsMapper } from '#modules/tags/tags.mapper.ts';
@@ -28,19 +28,19 @@ describe('TagsService', () => {
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    const cos = {
+    const storage = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-      getPresignedUploadUrl: vi.fn<() => string>(),
+      getPresignedUploadUrl: vi.fn<() => Promise<string>>(),
       deleteObject: vi.fn<() => Promise<void>>(),
       deleteDirectory: vi.fn<() => Promise<void>>(),
-    } as unknown as CosService;
+    } as unknown as ObjectStorageService;
     const logger = {
       info: vi.fn<() => void>(),
       warn: vi.fn<() => void>(),
     } as unknown as AppLoggerService;
 
-    const resourcesService = new ResourcesService(testDb.db, cos, logger);
-    const mapper = new TagsMapper(new ResourceUrlService(cos));
+    const resourcesService = new ResourcesService(testDb.db, storage, logger);
+    const mapper = new TagsMapper(new ResourceUrlService(storage));
     service = new TagsService(testDb.db, mapper, resourcesService);
   }, 30_000);
 

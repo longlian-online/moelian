@@ -251,9 +251,9 @@ const API_JOB_NO_ROOT_PATTERNS = [
   },
 ];
 
-const API_INFRA_DB_COS_PATTERNS = expandPrefixedPatterns(API_LAYER_IMPORT_PREFIXES, [
+const API_INFRA_DB_STORAGE_PATTERNS = expandPrefixedPatterns(API_LAYER_IMPORT_PREFIXES, [
   'infra/db',
-  'infra/cos',
+  'infra/storage',
 ]);
 
 const API_NEST_EXCEPTION_NAMES = [
@@ -577,8 +577,9 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
                 'Controller 禁止直接导入 @moelian/db 或 Prisma，请经由本模块 Service 访问数据。',
             },
             {
-              group: API_INFRA_DB_COS_PATTERNS,
-              message: 'Controller 禁止直接导入 infra/db 或 infra/cos，请经由本模块 Service 编排。',
+              group: API_INFRA_DB_STORAGE_PATTERNS,
+              message:
+                'Controller 禁止直接导入 infra/db 或 infra/storage，请经由本模块 Service 编排。',
             },
           ],
         },
@@ -596,8 +597,8 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
             ...API_BASE_RESTRICTED_PATTERNS,
             ...API_MODULE_NO_UPPER_PATTERNS,
             {
-              group: API_INFRA_DB_COS_PATTERNS,
-              message: 'Mapper 禁止直接导入 infra/db 或 infra/cos，保持纯数据映射职责。',
+              group: API_INFRA_DB_STORAGE_PATTERNS,
+              message: 'Mapper 禁止直接导入 infra/db 或 infra/storage，保持纯数据映射职责。',
             },
           ],
         },
@@ -620,9 +621,9 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
                 'jobs 后台任务层禁止直接导入 @moelian/db 或 Prisma，请调用业务模块 Service。',
             },
             {
-              group: API_INFRA_DB_COS_PATTERNS,
+              group: API_INFRA_DB_STORAGE_PATTERNS,
               message:
-                'jobs 后台任务层禁止直接导入 infra/db 或 infra/cos，请调用业务模块 Service。',
+                'jobs 后台任务层禁止直接导入 infra/db 或 infra/storage，请调用业务模块 Service。',
             },
           ],
         },

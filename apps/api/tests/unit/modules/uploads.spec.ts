@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
-import { CosService } from '#infra/cos/cos.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { CosObjectStorageService } from '#infra/storage/cos-object-storage.service.ts';
+import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import type { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
 import { ChaptersService } from '#modules/chapters/chapters.service.ts';
@@ -55,11 +56,11 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     await testDb.close();
   });
 
-  const createServiceWithCos = (cos: Partial<CosService>) => {
+  const createServiceWithStorage = (storage: Partial<ObjectStorageService>) => {
     const logger = createMockLogger();
-    const cosInstance = cos as unknown as CosService;
-    const resourceUrlService = new ResourceUrlService(cosInstance);
-    const resourcesService = new ResourcesService(testDb.db, cosInstance, logger);
+    const storageInstance = storage as unknown as ObjectStorageService;
+    const resourceUrlService = new ResourceUrlService(storageInstance);
+    const resourcesService = new ResourcesService(testDb.db, storageInstance, logger);
     const analyticsQueryService = {} as unknown as AnalyticsQueryService;
     const tagsService = new TagsService(
       testDb.db,
@@ -77,7 +78,7 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     const chaptersService = new ChaptersService(
       testDb.db,
       new ChaptersMapper(),
-      cosInstance,
+      storageInstance,
       worksService,
       resourcesService,
       analyticsQueryService,
@@ -88,7 +89,7 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
       worksService,
       chaptersService,
       resourcesService,
-      cosInstance,
+      storageInstance,
       logger,
     );
     return { service, resourcesService, logger };
@@ -188,9 +189,9 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     const listDirectoryObjects =
       vi.fn<(prefix: string) => Promise<Array<{ readonly key: string; readonly size: number }>>>();
     const getPresignedUploadUrl = vi
-      .fn<(key: string) => string>()
-      .mockImplementation((key) => `https://cos.example.com/${key}?sign=1`);
-    const readTextObject = vi.fn<(key: string, maxBytes: number) => Promise<string>>();
+      .fn<(key: string) => Promise<string>>()
+      .mockImplementation((key) => Promise.resolve(`https://cos.example.com/${key}?sign=1`));
+    const readTextObject = vi.fn<(key: string, maxBytes: number) => Promise<string | null>>();
     const promoteDirectoryObjects = vi
       .fn<
         (
@@ -203,7 +204,7 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
         { key: `${destination}fig1.webp`, size: 500 },
       ]);
 
-    const { service } = createServiceWithCos({
+    const { service } = createServiceWithStorage({
       listDirectoryObjects,
       getPresignedUploadUrl,
       readTextObject,
@@ -319,7 +320,7 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     );
   });
 
-  it('CosService.promoteDirectoryObjects 透传候选产物续租抛出的 UPLOAD_STATE_CONFLICT (409)，不退化为 500', async () => {
+  it('ObjectStorageService.promoteDirectoryObjects 透传候选产物续租抛出的 UPLOAD_STATE_CONFLICT (409)，不退化为 500', async () => {
     const cosConfig = {
       cos: {
         secretId: 'id',
@@ -330,7 +331,7 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
         domain: 'cdn.example.com',
       },
     } as unknown as AppConfigService;
-    const realCos = new CosService(cosConfig, createMockLogger());
+    const realCos = new CosObjectStorageService(cosConfig, createMockLogger());
     const putObjectCopy = vi.fn<() => Promise<Record<string, never>>>().mockResolvedValue({});
     Reflect.set(realCos, 'client', { putObjectCopy });
 
@@ -436,7 +437,7 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
         throw new Error('COS transient error');
       }
     });
-    const { service } = createServiceWithCos({ deleteDirectory });
+    const { service } = createServiceWithStorage({ deleteDirectory });
     const cleaned = await service.cleanExpiredUploads();
 
     expect(cleaned).toBe(2);

@@ -34,7 +34,7 @@ PR 检查使用独立的 PostgreSQL 17 数据库运行反馈集成测试。本�
 
 ```sh
 docker compose exec -T postgres psql -U moelian -d postgres < docker/postgres/init-test-db.sql
-export FEEDBACK_TEST_DATABASE_URL="postgresql://moelian:moelian@127.0.0.1:${MOELIAN_DB_PORT:-5432}/moelian_feedback_test"
+export FEEDBACK_TEST_DATABASE_URL="postgresql://moelian:moelian@127.0.0.1:${MOELIAN_DB_PORT:-55432}/moelian_feedback_test"
 DATABASE_URL="$FEEDBACK_TEST_DATABASE_URL" pnpm exec prisma migrate deploy
 pnpm exec vitest run tests/integration/feedback.spec.ts
 ```

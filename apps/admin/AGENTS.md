@@ -6,8 +6,8 @@
 
 - **应用定位**：纯静态 CSR SPA，通过 `@orpc/client` 对接 `@moelian/api`，不引入 SSR 或 Nuxt/Vue 运行时。
 - **源码槽位（`src/`，单测镜像至 `tests/`）**：
-  - `src/app/`：根装配 `providers.tsx`、`router.tsx` 与插槽化壳层 `AppShell.tsx`（固定 5 项一级导航、`220px`/`64px` 侧栏、`56px` 顶栏三固定项与三大插槽）。
-  - `src/components/`：全站共享设计系统原语（`ConfirmDialog`、`EmptyState`、`ErrorState`、`IconBadge`、`StatCard`、`WorkCover`、`StatusBadge`、`PublishPulse`、`ChartContainer`、`ChartTooltip`、`Lightbox`），动效原语归口 `src/components/motion/`。
+  - `src/app/`：根装配 `providers.tsx`、`router.tsx` 与插槽化壳层 `AppShell.tsx`（固定 5 项一级导航、`220px`/`64px` 侧栏、`56px` 顶栏三固定项与四大插槽：`envBadgeSlot`、`uploadCapsuleSlot`、`memberSlot`、`overlaySlot`）。
+  - `src/components/`：全站共享设计系统原语（`ConfirmDialog`、`DevEnvBadge`、`EmptyState`、`ErrorState`、`IconBadge`、`StatCard`、`WorkCover`、`StatusBadge`、`PublishPulse`、`ChartContainer`、`ChartTooltip`、`Lightbox`），动效原语归口 `src/components/motion/`。
   - `src/features/<domain>/`：按业务域聚合视图、表单与领域内核（如 `features/upload/kernel/preview.ts` 的 `fitPreviewImage` 单一真源）。
   - `src/lib/`：基础设施适配（`orpc.ts` 客户端、`motion.ts` 动效参数单一真源、`tv.ts` 唯一 `tv`/`cn` 样式组合入口）。
   - `src/routes/`：TanStack Router 文件路由；`src/routeTree.gen.ts` 由 Vite 插件自动生成并入库，禁止手改。

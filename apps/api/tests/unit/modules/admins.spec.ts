@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CosService } from '#infra/cos/cos.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { AdminsMapper } from '#modules/admins/admins.mapper.ts';
 import { AdminsService } from '#modules/admins/admins.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
@@ -21,19 +21,19 @@ describe('AdminsService', () => {
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    const cos = {
+    const storage = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-      getPresignedUploadUrl: vi.fn<() => string>(),
+      getPresignedUploadUrl: vi.fn<() => Promise<string>>(),
       deleteObject: vi.fn<() => Promise<void>>(),
       deleteDirectory: vi.fn<() => Promise<void>>(),
-    } as unknown as CosService;
+    } as unknown as ObjectStorageService;
     const logger = {
       info: vi.fn<() => void>(),
       warn: vi.fn<() => void>(),
     } as unknown as AppLoggerService;
 
-    const resourceUrlService = new ResourceUrlService(cos);
-    const resourcesService = new ResourcesService(testDb.db, cos, logger);
+    const resourceUrlService = new ResourceUrlService(storage);
+    const resourcesService = new ResourcesService(testDb.db, storage, logger);
     const mapper = new AdminsMapper(resourceUrlService);
     service = new AdminsService(
       testDb.db,

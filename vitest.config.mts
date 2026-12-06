@@ -36,6 +36,15 @@ export default defineConfig({
           environment: 'node',
         },
       },
+      {
+        extends: false,
+        test: {
+          name: 'scripts',
+          root: fileURLToPath(new URL('.', import.meta.url)),
+          include: ['tests/scripts/**/*.spec.ts'],
+          environment: 'node',
+        },
+      },
     ],
   },
 });

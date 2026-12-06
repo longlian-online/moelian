@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { CosService, isCosNotFoundError } from '#infra/cos/cos.service.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
+import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { WorksService } from '#modules/works/works.service.ts';
@@ -57,7 +57,7 @@ export class ChaptersService {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly mapper: ChaptersMapper,
-    private readonly cos: CosService,
+    private readonly storage: ObjectStorageService,
     private readonly worksService: WorksService,
     private readonly resourcesService: ResourcesService,
     private readonly analyticsQueryService: AnalyticsQueryService,
@@ -81,11 +81,11 @@ export class ChaptersService {
     const indexChapters = await this.listVisibleForWorkIndex(chapter.work_id);
 
     if (chapter.work.content_type === ContentType.Manga) {
-      const urls = (await this.cos.getDirAllObjectUrls(resource.key)).toSorted();
+      const urls = (await this.storage.getDirAllObjectUrls(resource.key)).toSorted();
       return this.mapper.toPublicMangaContent(chapter, indexChapters, urls);
     }
 
-    const entries = await this.cos.getDirAllObjectUrlMap(resource.key);
+    const entries = await this.storage.getDirAllObjectUrlMap(resource.key);
     const urlMap: Record<string, string> = {};
     for (const entry of entries) {
       urlMap[entry.key] = entry.url;
@@ -140,14 +140,14 @@ export class ChaptersService {
     const resource = await this.requireActiveProductResource(chapter.product_id);
 
     if (chapter.work.content_type === ContentType.Manga) {
-      const urls = (await this.cos.getDirAllObjectUrls(resource.key)).toSorted();
+      const urls = (await this.storage.getDirAllObjectUrls(resource.key)).toSorted();
       return this.mapper.toAdminMangaPreview(chapter, urls);
     }
 
     const prefix = resource.key.endsWith('/') ? resource.key : `${resource.key}/`;
     const [rawText, urlEntries] = await Promise.all([
       this.readNovelIndexText(`${prefix}${NOVEL_INDEX_FILENAME}`),
-      this.cos.getDirAllObjectUrlMap(resource.key),
+      this.storage.getDirAllObjectUrlMap(resource.key),
     ]);
 
     let parsedBlocks;
@@ -475,14 +475,11 @@ export class ChaptersService {
   }
 
   private async readNovelIndexText(key: string): Promise<string> {
-    try {
-      return await this.cos.readTextObject(key, NOVEL_INDEX_MAX_BYTES);
-    } catch (error: unknown) {
-      if (isCosNotFoundError(error)) {
-        throw new AppError('RESOURCE_NOT_READY', '小说正文索引缺失', { cause: error });
-      }
-      throw error;
+    const rawText = await this.storage.readTextObject(key, NOVEL_INDEX_MAX_BYTES);
+    if (rawText === null) {
+      throw new AppError('RESOURCE_NOT_READY', '小说正文索引缺失');
     }
+    return rawText;
   }
 
   private async publishChaptersInTx(

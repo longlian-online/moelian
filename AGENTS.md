@@ -6,7 +6,7 @@
 
 Moelian 是基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3 的漫画与小说阅读站。服务端使用 Nitro/H3、PostgreSQL、Prisma 7、腾讯云 COS、Winston 和 OpenTelemetry v3。
 
-运行时版本以 `.node-version`（Node `26.13.1`）和 `package.json`（`engines` / `packageManager`，pnpm `12.21.0`）为准，并通过 `pnpm-workspace.yaml` 的 `engineStrict: true` 强制校验；依赖版本集中在 `pnpm-workspace.yaml` 的语义 `catalogs` 中管理。本地开发用 `pnpm install`（自动激活 Lefthook 钩子、生成 Prisma Client 并准备 Nuxt 类型）和 `pnpm dev`（先生成 Prisma Client 再启动开发服务）；需要本地 PostgreSQL 时可用 `pnpm run db:up` / `db:down` / `db:migrate`（`compose.yaml` 仅限本地开发）。项目采用 Nuxt 4 标准 `app/` 前端目录结构（`~` / `@` 指向 `app/`，`~~` / `@@` 指向仓库根目录）。
+运行时版本以 `.node-version`（Node `26.13.1`）和 `package.json`（`engines` / `packageManager`，pnpm `12.21.0`）为准，并通过 `pnpm-workspace.yaml` 的 `engineStrict: true` 强制校验；依赖版本集中在 `pnpm-workspace.yaml` 的语义 `catalogs` 中管理。本地开发用 `pnpm install`（自动激活 Lefthook 钩子、生成 Prisma Client 并准备 Nuxt 类型）后直接运行统一编排入口 `pnpm dev`（如 `pnpm dev --admin`、`pnpm dev --api`、`pnpm dev --admin --env sit`、`pnpm dev --admin --api sit`、`pnpm dev doctor`、`pnpm dev down`）；纯 `local` 模式零 `.env` 即可自动拉起本地 PostgreSQL 17（默认端口 `55432`）、同步迁移、空库幂等 Seed 并启用本地磁盘对象存储（`.local/storage/`），OrbStack 下自动挂载绿锁 `https://*.moelian.orb.local` 网关。个人本地覆写放 `.env.local`，连接远端 SIT 环境按 `.env.sit.example` 创建 `.env.sit.local`；独立数据库命令支持 `pnpm run db:up` / `db:down` / `db:migrate` / `db:seed` / `db:reset`（`compose.yaml` 仅限本地开发）。项目采用 Nuxt 4 标准 `app/` 前端目录结构（`~` / `@` 指向 `app/`，`~~` / `@@` 指向仓库根目录）。
 
 ## 交付前验证
 

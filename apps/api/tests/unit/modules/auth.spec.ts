@@ -1,12 +1,25 @@
+import { NodeAdapter } from '@nestjs/platform-node';
+import type { NestNodeApplication } from '@nestjs/platform-node';
+import { Test } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AppConfigService } from '#infra/config/app-config.service.ts';
-import type { CosService } from '#infra/cos/cos.service.ts';
+import { AppConfigModule } from '#infra/config/app-config.module.ts';
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { DbModule } from '#infra/db/db.module.ts';
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { ErrorsModule } from '#infra/errors/errors.module.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { ObservabilityModule } from '#infra/observability/observability.module.ts';
+import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
+import { SecurityModule } from '#infra/security/security.module.ts';
+import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import { StorageModule } from '#infra/storage/storage.module.ts';
 import { AdminsMapper } from '#modules/admins/admins.mapper.ts';
+import { AdminsModule } from '#modules/admins/admins.module.ts';
 import { AdminsService } from '#modules/admins/admins.service.ts';
 import { AuthMapper } from '#modules/auth/auth.mapper.ts';
+import { AuthModule } from '#modules/auth/auth.module.ts';
 import { AuthService } from '#modules/auth/auth.service.ts';
 import { TokenService } from '#modules/auth/token.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
@@ -14,10 +27,16 @@ import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
 import { AccountStatus, ResourceStatus, ResourceType } from '@moelian/db';
 
+import { configureApiApp } from '../../../src/app.module.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const TEST_JWT_SECRET = 'auth-unit-test-jwt-secret-at-least-32-characters';
+
+const readSetCookie = (headers: Readonly<Record<string, unknown>>): string => {
+  const raw = headers['set-cookie'];
+  return Array.isArray(raw) ? raw.join('; ') : typeof raw === 'string' ? raw : '';
+};
 
 describe('AuthService', () => {
   let testDb: PgliteTestDb;
@@ -29,13 +48,13 @@ describe('AuthService', () => {
     const config = {
       auth: { jwtSecret: TEST_JWT_SECRET },
     } as unknown as AppConfigService;
-    const cos = {
+    const storage = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-      getPresignedUploadUrl: vi.fn<() => string>(),
+      getPresignedUploadUrl: vi.fn<() => Promise<string>>(),
       deleteObject: vi.fn<() => Promise<void>>(),
       deleteDirectory: vi.fn<() => Promise<void>>(),
-    } as unknown as CosService;
-    const resourceUrlService = new ResourceUrlService(cos);
+    } as unknown as ObjectStorageService;
+    const resourceUrlService = new ResourceUrlService(storage);
     const sessionsService = new SessionsService(testDb.db);
 
     loggerWarn = vi.fn<() => void>();
@@ -45,7 +64,7 @@ describe('AuthService', () => {
       error: vi.fn<() => void>(),
     } as unknown as AppLoggerService;
 
-    const resourcesService = new ResourcesService(testDb.db, cos, logger);
+    const resourcesService = new ResourcesService(testDb.db, storage, logger);
     const adminsService = new AdminsService(
       testDb.db,
       sessionsService,
@@ -232,5 +251,84 @@ describe('AuthService', () => {
       code: 'UNAUTHORIZED',
       status: 401,
     });
+  });
+
+  it('AUTH_COOKIE_SECURE=auto 在受信 HTTPS 反代下发 Secure Cookie，普通 HTTP 下不下发且 logout 属性一致', async () => {
+    await seedAdmin({ username: 'cookie_admin', password: 'Password123' });
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        AppConfigModule.forRoot({
+          env: {
+            NODE_ENV: 'development',
+            DATABASE_URL: 'postgresql://moelian:moelian@127.0.0.1:5432/moelian_api_test',
+            JWT_SECRET: TEST_JWT_SECRET,
+            AUTH_COOKIE_SECURE: 'auto',
+            API_TRUST_PROXY: 'loopback',
+          },
+        }),
+        ObservabilityModule,
+        ErrorsModule,
+        DbModule,
+        StorageModule,
+        AppOrpcModule,
+        SecurityModule,
+        AdminsModule,
+        AuthModule,
+      ],
+    })
+      .overrideProvider(DB_CLIENT)
+      .useValue(testDb.db)
+      .compile();
+
+    const adapter = new NodeAdapter({ trustProxy: 'loopback' });
+    const app = moduleRef.createNestApplication<NestNodeApplication>(adapter, {
+      bodyParser: false,
+    });
+    configureApiApp(app, app.get(AppConfigService));
+    await app.init();
+
+    try {
+      const httpLogin = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        headers: { 'content-type': 'application/json' },
+        payload: JSON.stringify({ username: 'cookie_admin', password: 'Password123' }),
+      });
+      expect(httpLogin.statusCode).toBe(200);
+      const httpCookie = readSetCookie(httpLogin.headers);
+      expect(httpCookie).toContain('HttpOnly');
+      expect(httpCookie).toContain('SameSite=Lax');
+      expect(httpCookie).toContain('Path=/auth');
+      expect(httpCookie).not.toContain('Secure');
+
+      const httpsLogin = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-proto': 'https',
+        },
+        payload: JSON.stringify({ username: 'cookie_admin', password: 'Password123' }),
+      });
+      expect(httpsLogin.statusCode).toBe(200);
+      const httpsCookie = readSetCookie(httpsLogin.headers);
+      expect(httpsCookie).toContain('Secure');
+      expect(httpsCookie).toContain('HttpOnly');
+      expect(httpsCookie).toContain('SameSite=Lax');
+      expect(httpsCookie).toContain('Path=/auth');
+
+      const httpsLogout = await app.inject({
+        method: 'POST',
+        url: '/auth/logout',
+        headers: {
+          'x-forwarded-proto': 'https',
+        },
+      });
+      expect(httpsLogout.statusCode).toBe(204);
+      expect(readSetCookie(httpsLogout.headers)).toContain('Secure');
+    } finally {
+      await app.close();
+    }
   });
 });

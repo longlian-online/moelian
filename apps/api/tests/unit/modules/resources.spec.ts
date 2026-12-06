@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CosService } from '#infra/cos/cos.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { AdminResourceUploadType } from '@moelian/contracts/common';
@@ -28,10 +28,10 @@ describe('ResourceUrlService & ResourcesService', () => {
   });
 
   it('ResourceUrlService 统一返回真实可空 URL，不再伪造 Default/* 兜底路径', () => {
-    const cos = {
+    const storage = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-    } as unknown as CosService;
-    const urlService = new ResourceUrlService(cos);
+    } as unknown as ObjectStorageService;
+    const urlService = new ResourceUrlService(storage);
 
     expect(urlService.resolveOptionalUrl(null)).toBeNull();
     expect(urlService.resolveOptionalUrl(undefined)).toBeNull();
@@ -41,10 +41,10 @@ describe('ResourceUrlService & ResourcesService', () => {
   });
 
   it('创建资源记录落库 BigInt 大小与 Pending 状态，原子校验激活/交换/释放边界', async () => {
-    const cos = {
+    const storage = {
       getPresignedUploadUrl: vi
-        .fn<(key: string) => string>()
-        .mockReturnValue('https://cos.example.com/signed-put'),
+        .fn<(key: string) => Promise<string>>()
+        .mockResolvedValue('https://cos.example.com/signed-put'),
       deleteObject: vi.fn<() => Promise<void>>(),
       deleteDirectory: vi.fn<() => Promise<void>>(),
     };
@@ -55,7 +55,7 @@ describe('ResourceUrlService & ResourcesService', () => {
 
     const service = new ResourcesService(
       testDb.db,
-      cos as unknown as CosService,
+      storage as unknown as ObjectStorageService,
       logger as unknown as AppLoggerService,
     );
 
@@ -65,7 +65,7 @@ describe('ResourceUrlService & ResourcesService', () => {
       size: 4096,
     });
     expect(cover1.url).toBe('https://cos.example.com/signed-put');
-    expect(cos.getPresignedUploadUrl).toHaveBeenCalledWith(
+    expect(storage.getPresignedUploadUrl).toHaveBeenCalledWith(
       expect.stringMatching(COVER_WEBP_KEY_PATTERN),
     );
 
@@ -127,7 +127,7 @@ describe('ResourceUrlService & ResourcesService', () => {
       ResourceStatus.Active,
     );
 
-    cos.getPresignedUploadUrl.mockReturnValueOnce('');
+    storage.getPresignedUploadUrl.mockResolvedValueOnce('');
     await expect(
       service.create({ type: AdminResourceUploadType.Cover, ext: 'webp', size: 128 }),
     ).rejects.toThrow('获取预签名上传链接失败');
@@ -174,8 +174,8 @@ describe('ResourceUrlService & ResourcesService', () => {
       },
     });
 
-    const cos = {
-      getPresignedUploadUrl: vi.fn<() => string>(),
+    const storage = {
+      getPresignedUploadUrl: vi.fn<() => Promise<string>>(),
       deleteObject: vi.fn<(key: string) => Promise<void>>(async (key) => {
         if (key === 'Cover/a.png') {
           throw new Error('cos timeout');
@@ -190,17 +190,17 @@ describe('ResourceUrlService & ResourcesService', () => {
 
     const service = new ResourcesService(
       testDb.db,
-      cos as unknown as CosService,
+      storage as unknown as ObjectStorageService,
       logger as unknown as AppLoggerService,
     );
 
     const cleaned = await service.cleanExpiredResources();
     expect(cleaned).toBe(2);
-    expect(cos.deleteObject).toHaveBeenCalledTimes(2);
-    expect(cos.deleteObject).toHaveBeenCalledWith('Cover/a.png');
-    expect(cos.deleteObject).toHaveBeenCalledWith('Cover/c.png');
-    expect(cos.deleteDirectory).toHaveBeenCalledTimes(1);
-    expect(cos.deleteDirectory).toHaveBeenCalledWith('ExtractManga/b1/ch-1/');
+    expect(storage.deleteObject).toHaveBeenCalledTimes(2);
+    expect(storage.deleteObject).toHaveBeenCalledWith('Cover/a.png');
+    expect(storage.deleteObject).toHaveBeenCalledWith('Cover/c.png');
+    expect(storage.deleteDirectory).toHaveBeenCalledTimes(1);
+    expect(storage.deleteDirectory).toHaveBeenCalledWith('ExtractManga/b1/ch-1/');
     expect(logger.warn).toHaveBeenCalledTimes(1);
 
     const remainingA = await testDb.db.resource.findUnique({ where: { id: itemA.id } });

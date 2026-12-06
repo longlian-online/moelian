@@ -17,7 +17,7 @@ const CLI_OPTIONS = {
 
 export const formatCliHelp = (): string =>
   [
-    '用法: pnpm dev:api [选项]',
+    '用法: pnpm -F @moelian/api dev -- [选项]',
     '',
     '选项（优先级高于 .env 与环境变量）:',
     '  --docs / --no-docs            启用或关闭 /docs 与 /openapi.json（开发态默认启用）',

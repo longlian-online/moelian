@@ -9,6 +9,26 @@ import { defineConfig } from 'vite';
 const SRC_DIR = fileURLToPath(new URL('./src', import.meta.url));
 const API_PREFIX_RE = /^\/api/;
 
+const parseOptionalPort = (raw: string | undefined): number | undefined => {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const parsed = Number(trimmed);
+  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65_535 ? parsed : undefined;
+};
+
+const nonEmptyEnv = (raw: string | undefined): string | undefined => {
+  const trimmed = raw?.trim();
+  return trimmed !== undefined && trimmed.length > 0 ? trimmed : undefined;
+};
+
+const devHost = nonEmptyEnv(process.env.ADMIN_DEV_HOST);
+const devPort = parseOptionalPort(process.env.ADMIN_DEV_PORT) ?? 5173;
+const devHmrClientPort = parseOptionalPort(process.env.ADMIN_DEV_HMR_CLIENT_PORT);
+const devApiProxyTarget =
+  nonEmptyEnv(process.env.ADMIN_DEV_API_PROXY_TARGET) ?? 'http://127.0.0.1:3001';
+
 export default defineConfig({
   plugins: [
     tanstackRouter({
@@ -30,14 +50,20 @@ export default defineConfig({
     format: 'es',
   },
   server: {
-    port: 5173,
+    port: devPort,
     strictPort: true,
+    allowedHosts: ['.moelian.orb.local'],
+    ...(devHost !== undefined ? { host: devHost } : {}),
+    ...(devHmrClientPort !== undefined
+      ? { hmr: { clientPort: devHmrClientPort, protocol: 'wss' } }
+      : {}),
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:3001',
+        target: devApiProxyTarget,
         changeOrigin: true,
         rewrite: (path) => path.replace(API_PREFIX_RE, ''),
-        // apps/api 固定下发 Path=/auth，代理路径须重写为 /api/auth 浏览器才会随刷新请求回传 Cookie
+        // apps/api 固定下发 Path=/auth，代理路径与域名须重写为同源 /api/auth 浏览器才会随刷新请求回传 Cookie
+        cookieDomainRewrite: '',
         cookiePathRewrite: {
           '/auth': '/api/auth',
         },

@@ -2,6 +2,8 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 
 import { Inject, Injectable, NestMiddleware, Optional } from '@nestjs/common';
 
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { LOCAL_STORAGE_DEV_PATH_PREFIX } from '#infra/config/env.schema.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { ErrorHandlerService } from '#infra/errors/error-handler.service.ts';
 import { getRequestContext } from '#infra/observability/request-context.ts';
@@ -135,6 +137,8 @@ export class BoundedJsonMiddleware implements NestMiddleware {
     @Optional()
     @Inject(BOUNDED_JSON_ROUTES)
     routes?: ReadonlyArray<BoundedJsonRoute>,
+    @Optional()
+    private readonly config?: AppConfigService,
   ) {
     this.routes = (routes ?? DEFAULT_BOUNDED_JSON_ROUTES).map((route) => ({
       method: route.method.toUpperCase(),
@@ -151,6 +155,17 @@ export class BoundedJsonMiddleware implements NestMiddleware {
   ): Promise<void> {
     const method = (req.method ?? 'GET').toUpperCase();
     const path = normalizePath(req.originalUrl ?? req.url);
+
+    // 仅开发态本地盘驱动放行 /__dev/storage/* 二进制直传，生产及 COS 驱动保持全路由 JSON 门禁。
+    if (
+      method === 'PUT' &&
+      this.config?.isLocalStorageDevEnabled === true &&
+      path.startsWith(LOCAL_STORAGE_DEV_PATH_PREFIX)
+    ) {
+      next();
+      return;
+    }
+
     const matched = this.routes.find((route) => route.method === method && route.matches(path));
 
     if (!matched && !BODY_METHODS.has(method)) {

@@ -242,7 +242,7 @@ ruleTester.run('api-architecture', apiArchitecture, {
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {
-      filename: '/repo/apps/api/src/infra/cos/cos.service.ts',
+      filename: '/repo/apps/api/src/infra/storage/cos-object-storage.service.ts',
       code: "import { AppError } from '../errors/app-error.ts';\nexport const e = AppError;\n",
       errors: [{ messageId: 'preferSubpathImport' }],
     },
@@ -267,8 +267,8 @@ ruleTester.run('api-architecture', apiArchitecture, {
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {
-      filename: '/repo/apps/api/tests/unit/infra/cos.spec.ts',
-      code: "import { CosService } from '../../../src/infra/cos/cos.service.ts';\nexport const s = CosService;\n",
+      filename: '/repo/apps/api/tests/unit/infra/storage.spec.ts',
+      code: "import { ObjectStorageService } from '../../../src/infra/storage/object-storage.service.ts';\nexport const s = ObjectStorageService;\n",
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {
@@ -282,8 +282,8 @@ ruleTester.run('api-architecture', apiArchitecture, {
       errors: [{ messageId: 'preferSiblingRelativeImport' }],
     },
     {
-      filename: '/repo/apps/api/src/infra/cos/cos.module.ts',
-      code: "import { CosService } from '#infra/cos/cos.service.ts';\nexport const s = CosService;\n",
+      filename: '/repo/apps/api/src/infra/storage/storage.module.ts',
+      code: "import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';\nexport const s = ObjectStorageService;\n",
       errors: [{ messageId: 'preferSiblingRelativeImport' }],
     },
     {

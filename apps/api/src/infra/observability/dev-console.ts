@@ -81,12 +81,16 @@ const buildStartupBox = (
 ): Parameters<ConsolaInstance['box']>[0] => {
   const startupMs = typeof info.startup_ms === 'number' ? info.startup_ms : undefined;
   const url = typeof info.url === 'string' ? info.url : 'http://127.0.0.1:3001';
+  const publicUrl =
+    typeof info.public_url === 'string' && info.public_url.length > 0 ? info.public_url : undefined;
+  const storageDriver = typeof info.storage_driver === 'string' ? info.storage_driver : undefined;
   const bindHint = typeof info.bind_hint === 'string' ? ` (${info.bind_hint})` : '';
   const otelSignals = Array.isArray(info.otel_signals)
     ? info.otel_signals.filter((item): item is string => typeof item === 'string')
     : [];
 
   const lines = [
+    ...(publicUrl ? [`Public:   ${publicUrl}`] : []),
     `Local:    ${url}${bindHint}`,
     ...(info.docs_enabled === true && typeof info.docs_url === 'string'
       ? [
@@ -95,6 +99,7 @@ const buildStartupBox = (
         ]
       : ['Docs:     disabled (pass --docs to enable)']),
     ...(typeof info.health_url === 'string' ? [`Health:   ${info.health_url}`] : []),
+    ...(storageDriver ? [`Storage:  ${storageDriver}`] : []),
     `Mode:     ${typeof info.node_env === 'string' ? info.node_env : 'development'} · OTel ${otelSignals.length > 0 ? otelSignals.join('+') : 'off'} · Cron ${info.cron_enabled === true ? 'on' : 'off'}`,
   ];
 
@@ -203,7 +208,7 @@ export const logStartupError = (
       : undefined;
   if (code?.startsWith('ERR_PARSE_ARGS_')) {
     devConsole.error(
-      `Moelian API 启动失败：无效命令行参数（${error instanceof Error ? error.message : String(error)}）\n提示：运行 pnpm dev:api -- --help 查看可用选项`,
+      `Moelian API 启动失败：无效命令行参数（${error instanceof Error ? error.message : String(error)}）\n提示：运行 pnpm -F @moelian/api dev -- --help 查看可用选项`,
     );
     return;
   }

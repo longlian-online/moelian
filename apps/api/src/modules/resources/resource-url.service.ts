@@ -1,16 +1,16 @@
 import { Injectable } from '@nestjs/common';
 
-import { CosService } from '#infra/cos/cos.service.ts';
+import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import type { Resource } from '@moelian/db';
 
 @Injectable()
 export class ResourceUrlService {
-  constructor(private readonly cos: CosService) {}
+  constructor(private readonly storage: ObjectStorageService) {}
 
   resolveOptionalUrl(resource: Pick<Resource, 'key'> | null | undefined): string | null {
     if (!resource) {
       return null;
     }
-    return this.cos.getPublicReadUrl(resource.key);
+    return this.storage.getPublicReadUrl(resource.key);
   }
 }

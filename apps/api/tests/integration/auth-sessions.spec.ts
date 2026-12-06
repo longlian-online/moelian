@@ -6,13 +6,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { AppConfigModule } from '#infra/config/app-config.module.ts';
 import { AppConfigService } from '#infra/config/app-config.service.ts';
-import { CosModule } from '#infra/cos/cos.module.ts';
 import { DbModule } from '#infra/db/db.module.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { ErrorsModule } from '#infra/errors/errors.module.ts';
 import { ObservabilityModule } from '#infra/observability/observability.module.ts';
 import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
+import { StorageModule } from '#infra/storage/storage.module.ts';
 import { AdminsModule } from '#modules/admins/admins.module.ts';
 import { AuthModule } from '#modules/auth/auth.module.ts';
 import type { DbClient } from '@moelian/db';
@@ -57,7 +57,7 @@ describe.runIf(Boolean(TEST_DB_URL))(
           ObservabilityModule,
           ErrorsModule,
           DbModule,
-          CosModule,
+          StorageModule,
           AppOrpcModule,
           SecurityModule,
           AdminsModule,

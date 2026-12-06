@@ -1,5 +1,7 @@
 autoincrement
 bilibili
+citty
+clack
 conname
 connamespace
 conrelid
@@ -15,10 +17,15 @@ enumsortorder
 enumtypid
 esbuild
 eventloop
+execa
 fkey
 flushables
 healthz
 heroui
+hostaddr
+idat
+iend
+ihdr
 indexdef
 inhparent
 inhrelid
@@ -26,6 +33,8 @@ isready
 kaiti
 knip
 lefthook
+libpq
+linklocal
 longlian
 lucide
 materialdesignicons
@@ -42,12 +51,15 @@ nuxt
 nuxtrc
 oklab
 oklch
+orbstack
 oxfmt
 oxlint
 partialize
 pglite
+picocolors
 pinia
 pkey
+plte
 postflight
 protobufjs
 psql
@@ -61,6 +73,7 @@ schemaname
 setval
 songti
 ssot
+streamable
 tableoid
 tanstack
 tsdown
@@ -69,6 +82,7 @@ typname
 typnamespace
 typtype
 umami
+uniquelocal
 unrs
 unstub
 uuidv7

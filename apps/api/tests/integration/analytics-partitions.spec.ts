@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import type { CosService } from '#infra/cos/cos.service.ts';
+import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
@@ -18,11 +18,11 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
 
-    const cos = {
+    const storage = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-    } as unknown as CosService;
+    } as unknown as ObjectStorageService;
     const repository = new AnalyticsRepository(testDb.db);
-    const mapper = new AnalyticsMapper(new ResourceUrlService(cos));
+    const mapper = new AnalyticsMapper(new ResourceUrlService(storage));
     queryService = new AnalyticsQueryService(testDb.db, repository, mapper);
     metricsService = new AnalyticsMetricsService(testDb.db);
 

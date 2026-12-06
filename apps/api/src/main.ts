@@ -59,6 +59,7 @@ const bootstrap = async (): Promise<void> => {
   await app.listen(config.api.port, config.api.host);
   const logger = app.get(AppLoggerService);
   const { url: baseUrl, bindHint } = formatDisplayBaseUrl(config.api.host, config.api.port);
+  const displayUrl = config.api.publicUrl ?? baseUrl;
   const startupMs = Math.max(0, Math.round(performance.now() - BOOT_STARTED_AT));
 
   logger.info('Moelian API 服务已启动', {
@@ -66,15 +67,17 @@ const bootstrap = async (): Promise<void> => {
     host: config.api.host,
     port: config.api.port,
     url: baseUrl,
+    ...(config.api.publicUrl ? { public_url: config.api.publicUrl } : {}),
     ...(bindHint ? { bind_hint: bindHint } : {}),
-    health_url: `${baseUrl}/${HEALTHZ_ROUTE}`,
+    health_url: `${displayUrl}/${HEALTHZ_ROUTE}`,
     ...(config.docs.enabled
       ? {
-          docs_url: `${baseUrl}/${DOCS_ROUTE}`,
-          openapi_url: `${baseUrl}/${OPENAPI_ROUTE}`,
+          docs_url: `${displayUrl}/${DOCS_ROUTE}`,
+          openapi_url: `${displayUrl}/${OPENAPI_ROUTE}`,
         }
       : {}),
     node_env: config.nodeEnv,
+    storage_driver: config.storage.driver,
     docs_enabled: config.docs.enabled,
     cron_enabled: config.cron.enabled,
     otel_signals: resolveActiveOtelSignals(),

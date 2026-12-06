@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CosService } from '#infra/cos/cos.service.ts';
+import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { AnalyticsIngestService } from '#modules/analytics/analytics-ingest.service.ts';
 import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
@@ -30,12 +30,12 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    const cos = {
+    const storage = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-    } as unknown as CosService;
+    } as unknown as ObjectStorageService;
 
     const repository = new AnalyticsRepository(testDb.db);
-    const mapper = new AnalyticsMapper(new ResourceUrlService(cos));
+    const mapper = new AnalyticsMapper(new ResourceUrlService(storage));
     ingestService = new AnalyticsIngestService(testDb.db);
     metricsService = new AnalyticsMetricsService(testDb.db);
     queryService = new AnalyticsQueryService(testDb.db, repository, mapper);

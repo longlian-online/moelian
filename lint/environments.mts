@@ -22,6 +22,10 @@ export const ENVIRONMENT_OVERRIDES: Array<OxlintOverride> = [
     env: { node: true },
   },
   {
+    files: ['scripts/**/*.mts'],
+    env: { node: true },
+  },
+  {
     files: ['apps/main/observability/**/*.mjs'],
     env: { node: true },
     rules: {

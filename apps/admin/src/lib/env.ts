@@ -61,3 +61,17 @@ export const resolveMainSiteUrl = (
   }
   return isDev ? DEFAULT_DEV_MAIN_SITE_URL : DEFAULT_PROD_MAIN_SITE_URL;
 };
+
+export const resolveDevEnvBadge = (
+  rawBadge: string | undefined = import.meta.env.VITE_DEV_ENV_BADGE,
+  isDev: boolean = import.meta.env.DEV,
+): string | null => {
+  if (!isDev) {
+    return null;
+  }
+  const trimmed = rawBadge?.trim() ?? '';
+  if (trimmed.length === 0 || trimmed.toLowerCase() === 'local') {
+    return null;
+  }
+  return trimmed.toUpperCase();
+};

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CosService } from '#infra/cos/cos.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import type { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
 import { ChaptersService } from '#modules/chapters/chapters.service.ts';
@@ -37,19 +37,19 @@ describe('ReaderClassificationsModule 动态 Tag.kind 校验、幂等冲突与 a
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    const cos = {
+    const storage = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-      getPresignedUploadUrl: vi.fn<() => string>(),
+      getPresignedUploadUrl: vi.fn<() => Promise<string>>(),
       deleteObject: vi.fn<() => Promise<void>>(),
       deleteDirectory: vi.fn<() => Promise<void>>(),
-    } as unknown as CosService;
+    } as unknown as ObjectStorageService;
     const logger = {
       info: vi.fn<() => void>(),
       warn: vi.fn<() => void>(),
     } as unknown as AppLoggerService;
 
-    const resourceUrlService = new ResourceUrlService(cos);
-    const resourcesService = new ResourcesService(testDb.db, cos, logger);
+    const resourceUrlService = new ResourceUrlService(storage);
+    const resourcesService = new ResourcesService(testDb.db, storage, logger);
     const tagsService = new TagsService(
       testDb.db,
       new TagsMapper(resourceUrlService),
@@ -67,7 +67,7 @@ describe('ReaderClassificationsModule 动态 Tag.kind 校验、幂等冲突与 a
     const chaptersService = new ChaptersService(
       testDb.db,
       new ChaptersMapper(),
-      cos,
+      storage,
       worksService,
       resourcesService,
       analyticsQueryService,

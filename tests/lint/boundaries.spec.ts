@@ -183,27 +183,27 @@ describe('monorepo cross-package boundary lint rules', () => {
       expectedMessage: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入',
     },
     {
-      name: 'apps/api/src/infra/cos 反向导入 modules/',
-      dir: 'apps/api/src/infra/cos',
+      name: 'apps/api/src/infra/storage 反向导入 modules/',
+      dir: 'apps/api/src/infra/storage',
       code: "import { UploadsService } from '../../modules/uploads/uploads.service.ts';\nexport const ref = UploadsService;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
     {
-      name: 'apps/api/src/infra/cos 反向导入 jobs/',
-      dir: 'apps/api/src/infra/cos',
+      name: 'apps/api/src/infra/storage 反向导入 jobs/',
+      dir: 'apps/api/src/infra/storage',
       code: "import { CleanupScheduler } from '../../jobs/cleanup/cleanup.scheduler.ts';\nexport const ref = CleanupScheduler;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
     {
-      name: 'apps/api/src/infra/cos 导入 @moelian/db',
-      dir: 'apps/api/src/infra/cos',
+      name: 'apps/api/src/infra/storage 导入 @moelian/db',
+      dir: 'apps/api/src/infra/storage',
       code: "import { ResourceType } from '@moelian/db';\nexport const kind = ResourceType;\n",
       expectedMessage:
         'apps/api/src/infra 除 infra/db 与 infra/health 外禁止导入 @moelian/db 或 Prisma',
     },
     {
-      name: 'apps/api/src/infra/cos 子目录 override 仍保留前端框架拦截',
-      dir: 'apps/api/src/infra/cos',
+      name: 'apps/api/src/infra/storage 子目录 override 仍保留前端框架拦截',
+      dir: 'apps/api/src/infra/storage',
       code: "import { ref } from 'vue';\nexport const state = ref;\n",
       expectedMessage: 'apps/api 后端服务禁止导入前端模块或前端框架',
     },
@@ -252,24 +252,26 @@ describe('monorepo cross-package boundary lint rules', () => {
         'Controller 禁止直接导入 @moelian/db 或 Prisma，请经由本模块 Service 访问数据',
     },
     {
-      name: 'apps/api/src/modules/works/*.controller.ts 导入 infra/cos',
+      name: 'apps/api/src/modules/works/*.controller.ts 导入 infra/storage',
       dir: 'apps/api/src/modules/works',
       extension: '.controller.ts',
-      code: "import { CosService } from '../../infra/cos/cos.service.ts';\nexport const cos = CosService;\n",
-      expectedMessage: 'Controller 禁止直接导入 infra/db 或 infra/cos，请经由本模块 Service 编排',
+      code: "import { ObjectStorageService } from '../../infra/storage/object-storage.service.ts';\nexport const storage = ObjectStorageService;\n",
+      expectedMessage:
+        'Controller 禁止直接导入 infra/db 或 infra/storage，请经由本模块 Service 编排',
     },
     {
       name: 'apps/api/src/modules/works/*.mapper.ts 导入 infra/db',
       dir: 'apps/api/src/modules/works',
       extension: '.mapper.ts',
       code: "import { DB_CLIENT } from '../../infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
-      expectedMessage: 'Mapper 禁止直接导入 infra/db 或 infra/cos，保持纯数据映射职责',
+      expectedMessage: 'Mapper 禁止直接导入 infra/db 或 infra/storage，保持纯数据映射职责',
     },
     {
       name: 'apps/api/src/jobs/cleanup 导入 infra/db',
       dir: 'apps/api/src/jobs/cleanup',
       code: "import { DB_CLIENT } from '../../infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
-      expectedMessage: 'jobs 后台任务层禁止直接导入 infra/db 或 infra/cos，请调用业务模块 Service',
+      expectedMessage:
+        'jobs 后台任务层禁止直接导入 infra/db 或 infra/storage，请调用业务模块 Service',
     },
     {
       name: 'apps/api/src/jobs/cleanup 导入 @moelian/db',
@@ -284,14 +286,14 @@ describe('monorepo cross-package boundary lint rules', () => {
       expectedMessage: '业务模块与后台任务层禁止导入 NestJS Exception，请统一使用 AppError',
     },
     {
-      name: 'apps/api/src/infra/cos 通过 #modules 反向导入 modules/',
-      dir: 'apps/api/src/infra/cos',
+      name: 'apps/api/src/infra/storage 通过 #modules 反向导入 modules/',
+      dir: 'apps/api/src/infra/storage',
       code: "import { UploadsService } from '#modules/uploads/uploads.service.ts';\nexport const ref = UploadsService;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
     {
-      name: 'apps/api/src/infra/cos 通过 #jobs 反向导入 jobs/',
-      dir: 'apps/api/src/infra/cos',
+      name: 'apps/api/src/infra/storage 通过 #jobs 反向导入 jobs/',
+      dir: 'apps/api/src/infra/storage',
       code: "import { CleanupScheduler } from '#jobs/cleanup/cleanup.scheduler.ts';\nexport const ref = CleanupScheduler;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
@@ -302,24 +304,26 @@ describe('monorepo cross-package boundary lint rules', () => {
       expectedMessage: 'apps/api/src/modules 业务模块禁止反向依赖 jobs/ 后台任务层',
     },
     {
-      name: 'apps/api/src/modules/works/*.controller.ts 通过 #infra/cos 导入 infra/cos',
+      name: 'apps/api/src/modules/works/*.controller.ts 通过 #infra/storage 导入 infra/storage',
       dir: 'apps/api/src/modules/works',
       extension: '.controller.ts',
-      code: "import { CosService } from '#infra/cos/cos.service.ts';\nexport const cos = CosService;\n",
-      expectedMessage: 'Controller 禁止直接导入 infra/db 或 infra/cos，请经由本模块 Service 编排',
+      code: "import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';\nexport const storage = ObjectStorageService;\n",
+      expectedMessage:
+        'Controller 禁止直接导入 infra/db 或 infra/storage，请经由本模块 Service 编排',
     },
     {
       name: 'apps/api/src/modules/works/*.mapper.ts 通过 #infra/db 导入 infra/db',
       dir: 'apps/api/src/modules/works',
       extension: '.mapper.ts',
       code: "import { DB_CLIENT } from '#infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
-      expectedMessage: 'Mapper 禁止直接导入 infra/db 或 infra/cos，保持纯数据映射职责',
+      expectedMessage: 'Mapper 禁止直接导入 infra/db 或 infra/storage，保持纯数据映射职责',
     },
     {
       name: 'apps/api/src/jobs/cleanup 通过 #infra/db 导入 infra/db',
       dir: 'apps/api/src/jobs/cleanup',
       code: "import { DB_CLIENT } from '#infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
-      expectedMessage: 'jobs 后台任务层禁止直接导入 infra/db 或 infra/cos，请调用业务模块 Service',
+      expectedMessage:
+        'jobs 后台任务层禁止直接导入 infra/db 或 infra/storage，请调用业务模块 Service',
     },
     {
       name: 'apps/admin/src 导入 @moelian/db',

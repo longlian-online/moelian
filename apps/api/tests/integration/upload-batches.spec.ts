@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CosService } from '#infra/cos/cos.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
@@ -44,19 +44,19 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
     db = createPrismaClient({ connectionString: dbUrl });
     await db.$connect();
 
-    const mockCos = {
+    const mockStorage = {
       getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
       deleteObject: vi.fn<() => Promise<void>>().mockResolvedValue(),
       deleteDirectory: vi.fn<() => Promise<void>>().mockResolvedValue(),
-    } as unknown as CosService;
+    } as unknown as ObjectStorageService;
     const mockLogger = {
       info: vi.fn<(...args: Array<unknown>) => void>(),
       warn: vi.fn<(...args: Array<unknown>) => void>(),
       error: vi.fn<(...args: Array<unknown>) => void>(),
     } as unknown as AppLoggerService;
 
-    const resourceUrlService = new ResourceUrlService(mockCos);
-    resourcesService = new ResourcesService(db, mockCos, mockLogger);
+    const resourceUrlService = new ResourceUrlService(mockStorage);
+    resourcesService = new ResourcesService(db, mockStorage, mockLogger);
     const analyticsQueryService = new AnalyticsQueryService(
       db,
       new AnalyticsRepository(db),
@@ -74,7 +74,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
     chaptersService = new ChaptersService(
       db,
       new ChaptersMapper(),
-      mockCos,
+      mockStorage,
       worksService,
       resourcesService,
       analyticsQueryService,
@@ -85,7 +85,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
       worksService,
       chaptersService,
       resourcesService,
-      mockCos,
+      mockStorage,
       mockLogger,
     );
   });

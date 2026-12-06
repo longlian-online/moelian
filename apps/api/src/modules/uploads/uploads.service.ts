@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { uuidv7 } from 'uuidv7';
 
-import { CosService } from '#infra/cos/cos.service.ts';
-import type { CosDirectoryObject } from '#infra/cos/cos.service.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import type { StorageDirectoryObject } from '#infra/storage/object-storage.service.ts';
 import { ChaptersService } from '#modules/chapters/chapters.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { WorksService } from '#modules/works/works.service.ts';
@@ -57,7 +57,7 @@ export class UploadsService {
     private readonly worksService: WorksService,
     private readonly chaptersService: ChaptersService,
     private readonly resourcesService: ResourcesService,
-    private readonly cos: CosService,
+    private readonly storage: ObjectStorageService,
     private readonly logger: AppLoggerService,
   ) {}
 
@@ -290,15 +290,46 @@ export class UploadsService {
     const firstPending = pending[0];
     // 完整视图一次分页列出整个暂存目录，比逐章列目录请求更少；单章视图只列本章目录。
     const objects = firstPending
-      ? await this.cos.listDirectoryObjects(
+      ? await this.storage.listDirectoryObjects(
           clientId ? firstPending.prefix : `${UPLOAD_STAGING_PREFIX}${batch.id}/`,
         )
       : [];
     const sizes = new Map(objects.map((object) => [object.key, object.size]));
 
-    return this.mapper.toBatchView({ ...batch, expires_at: expiresAt }, entries, sizes, (key) =>
-      this.cos.getPresignedUploadUrl(key),
+    const parsedEntries = entries.map((entry) => ({
+      entry,
+      files: UploadManifestFilesSchema.parse(entry.files).map((file) => {
+        const objectKey = `${entry.prefix}${file.name}`;
+        const uploaded = entry.chapter_id !== null || sizes.get(objectKey) === file.size;
+        return {
+          name: file.name,
+          size: file.size,
+          objectKey,
+          uploaded,
+          needsUploadUrl: !uploaded && batch.status === UploadBatchStatus.Pending,
+        };
+      }),
+    }));
+
+    const keysToSign = parsedEntries.flatMap(({ files }) =>
+      files.filter((file) => file.needsUploadUrl).map((file) => file.objectKey),
     );
+    const presignedEntries = await Promise.all(
+      keysToSign.map(async (key) => [key, await this.storage.getPresignedUploadUrl(key)] as const),
+    );
+    const presignedUrls = new Map(presignedEntries);
+
+    const resolvedChapters = parsedEntries.map(({ entry, files }) => ({
+      entry,
+      files: files.map((file) => ({
+        name: file.name,
+        size: file.size,
+        uploaded: file.uploaded,
+        url: file.needsUploadUrl ? (presignedUrls.get(file.objectKey) ?? null) : null,
+      })),
+    }));
+
+    return this.mapper.toBatchView({ ...batch, expires_at: expiresAt }, resolvedChapters);
   }
 
   async completeUploadChapter(
@@ -322,7 +353,7 @@ export class UploadsService {
     }
 
     const files = UploadManifestFilesSchema.parse(entry.files);
-    const stagingObjects = await this.cos.listDirectoryObjects(entry.prefix);
+    const stagingObjects = await this.storage.listDirectoryObjects(entry.prefix);
     await this.validateProduct(entry.prefix, files, batch.content_type, stagingObjects);
 
     const extractDir = this.resourcesService.resolveExtractResourceType(batch.content_type);
@@ -335,7 +366,7 @@ export class UploadsService {
     );
 
     let refreshedAt = Date.now();
-    const copiedObjects = await this.cos.promoteDirectoryObjects(
+    const copiedObjects = await this.storage.promoteDirectoryObjects(
       entry.prefix,
       finalPrefix,
       files,
@@ -549,8 +580,8 @@ export class UploadsService {
       for (const chapter of batch.chapters) {
         // 这里只处理临时目录；正式目录由 Resource 的生命周期管理。
         if (!chapter.prefix.startsWith(UPLOAD_STAGING_PREFIX)) continue;
-        // oxlint-disable-next-line eslint/no-await-in-loop -- 定时清理按序删除暂存目录，失败时保留批次且避免并发触发 COS 限流
-        await this.cos.deleteDirectory(chapter.prefix);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- 定时清理按序删除暂存目录，失败时保留批次且避免并发触发对象存储限流
+        await this.storage.deleteDirectory(chapter.prefix);
       }
       await this.db.uploadBatch.update({
         where: { id: batch.id },
@@ -570,7 +601,7 @@ export class UploadsService {
     prefix: string,
     files: ReadonlyArray<UploadManifestFile>,
     contentType: ContentType,
-    objects: ReadonlyArray<CosDirectoryObject>,
+    objects: ReadonlyArray<StorageDirectoryObject>,
   ): Promise<number | null> {
     const sizes = new Map(objects.map((object) => [object.key, object.size]));
     if (
@@ -586,10 +617,13 @@ export class UploadsService {
         throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引过大或缺失');
       }
 
-      const rawText = await this.cos.readTextObject(
+      const rawText = await this.storage.readTextObject(
         `${prefix}${NOVEL_INDEX_FILENAME}`,
         NOVEL_INDEX_MAX_BYTES,
       );
+      if (rawText === null) {
+        throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引过大或缺失');
+      }
       let blocks;
       try {
         blocks = NovelIndexSchema.parse(JSON.parse(rawText));

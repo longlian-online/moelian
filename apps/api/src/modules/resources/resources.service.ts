@@ -1,10 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { uuidv7 } from 'uuidv7';
 
-import { CosService } from '#infra/cos/cos.service.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import type { AdminResourceCreateBody, AdminResourceCreateOutput } from '@moelian/contracts/admin';
 import type { DbClient, DbTransactionClient, Resource } from '@moelian/db';
 import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
@@ -36,13 +36,13 @@ const buildResourceKey = (id: string, type: ResourceType, ext: string): string =
 export class ResourcesService {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
-    private readonly cos: CosService,
+    private readonly storage: ObjectStorageService,
     private readonly logger: AppLoggerService,
   ) {}
 
   async create(input: AdminResourceCreateBody): Promise<AdminResourceCreateOutput> {
     const key = buildResourceKey(uuidv7(), input.type, input.ext);
-    const url = this.cos.getPresignedUploadUrl(key);
+    const url = await this.storage.getPresignedUploadUrl(key);
     if (!url) {
       throw new Error('获取预签名上传链接失败');
     }
@@ -219,13 +219,13 @@ export class ResourcesService {
         const claimed = await this.claimExpired(item.id, cutoff, now);
         if (!claimed) continue;
         if (isDirectoryResourceType(item.type)) {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保 COS 清理成功后再删 DB
-          await this.cos.deleteDirectory(item.key);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保对象存储清理成功后再删 DB
+          await this.storage.deleteDirectory(item.key);
         } else {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保 COS 清理成功后再删 DB
-          await this.cos.deleteObject(item.key);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保对象存储清理成功后再删 DB
+          await this.storage.deleteObject(item.key);
         }
-        // oxlint-disable-next-line eslint/no-await-in-loop -- 与 COS 删除严格串行
+        // oxlint-disable-next-line eslint/no-await-in-loop -- 与对象存储删除严格串行
         await this.db.resource.delete({ where: { id: item.id } });
         cleaned += 1;
         this.logger.info('过期资源清理成功', { resource_id: item.id, resource_key: item.key });

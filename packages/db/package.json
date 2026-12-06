@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./local-guard": "./src/local-guard.ts",
     "./migrations": "./src/migrations.ts"
   },
   "scripts": {

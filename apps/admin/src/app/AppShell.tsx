@@ -58,6 +58,7 @@ export interface AppShellProps {
   readonly onNavigate?: (path: AppNavPath) => void;
   readonly renderNavItem?: (context: AppNavRenderContext) => ReactNode;
   readonly uploadCapsuleSlot?: ReactNode;
+  readonly envBadgeSlot?: ReactNode;
   readonly memberSlot?: ReactNode;
   readonly renderMemberSlot?: (context: AppMemberRenderContext) => ReactNode;
   readonly overlaySlot?: ReactNode;
@@ -156,6 +157,7 @@ export const AppShell = ({
   onNavigate,
   renderNavItem,
   uploadCapsuleSlot,
+  envBadgeSlot,
   memberSlot,
   renderMemberSlot,
   overlaySlot,
@@ -338,6 +340,7 @@ export const AppShell = ({
               </div>
             ) : null}
             <h1 className="truncate text-base font-semibold text-foreground">{title}</h1>
+            {envBadgeSlot}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">

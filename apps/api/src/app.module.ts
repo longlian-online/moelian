@@ -5,7 +5,6 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AppConfigModule } from '#infra/config/app-config.module.ts';
 import type { AppConfigModuleOptions } from '#infra/config/app-config.module.ts';
 import { AppConfigService } from '#infra/config/app-config.service.ts';
-import { CosModule } from '#infra/cos/cos.module.ts';
 import { DbModule } from '#infra/db/db.module.ts';
 import { DocsModule } from '#infra/docs/docs.module.ts';
 import { ErrorsModule } from '#infra/errors/errors.module.ts';
@@ -15,6 +14,7 @@ import { ObservabilityModule } from '#infra/observability/observability.module.t
 import { createRequestTelemetryMiddleware } from '#infra/observability/request-telemetry.middleware.ts';
 import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
+import { StorageModule } from '#infra/storage/storage.module.ts';
 import { SystemModule } from '#infra/system/system.module.ts';
 import { CleanupModule } from '#jobs/cleanup/cleanup.module.ts';
 import { WorkMetricsModule } from '#jobs/work-metrics/work-metrics.module.ts';
@@ -36,7 +36,7 @@ import { WorksModule } from '#modules/works/works.module.ts';
     ObservabilityModule,
     ErrorsModule,
     DbModule,
-    CosModule,
+    StorageModule,
     AppOrpcModule,
     SecurityModule,
     DocsModule,

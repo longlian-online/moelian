@@ -59,6 +59,7 @@ describe('LoginPage', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     authRefresh.resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
@@ -168,6 +169,19 @@ describe('LoginPage', () => {
     expect(runtime.noopChannel.postSession).toHaveBeenCalledWith('fresh-access-token', MOCK_ADMIN);
     expect(toastSuccessSpy).toHaveBeenCalledWith('欢迎回来，编辑小莲');
   });
+
+  it('开发态配置 VITE_DEV_ENV_BADGE=sit 时登录页渲染环境徽章，local 或未配置时不渲染', () => {
+    vi.stubEnv('VITE_DEV_ENV_BADGE', 'sit');
+    const { unmount } = render(
+      <LoginPage onLoginSuccess={vi.fn<(response: AuthTokenResponse) => void>()} />,
+    );
+    expect(screen.getByTestId('dev-env-badge').textContent).toContain('SIT');
+    unmount();
+
+    vi.stubEnv('VITE_DEV_ENV_BADGE', 'local');
+    render(<LoginPage onLoginSuccess={vi.fn<(response: AuthTokenResponse) => void>()} />);
+    expect(screen.queryByTestId('dev-env-badge')).toBeNull();
+  });
 });
 
 describe('ProfileDialog', () => {
@@ -178,6 +192,7 @@ describe('ProfileDialog', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     authRefresh.resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();

@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import type { ErrorHandlerService } from '#infra/errors/error-handler.service.ts';
 import {
@@ -167,5 +168,63 @@ describe('BoundedJsonMiddleware & DEFAULT_BOUNDED_JSON_ROUTES', () => {
     await middleware.use(validReq, res, next);
     expect(next).toHaveBeenCalledTimes(1);
     expect(validReq.body).toEqual({ chapterIds: [1, 2, 3] });
+  });
+
+  it('仅在非生产且 STORAGE_DRIVER=local 时放行 PUT /__dev/storage/* 二进制直传', async () => {
+    const writeNodeErrorResponse =
+      vi.fn<(req: IncomingMessage, res: ServerResponse, error: unknown) => void>();
+    const errorHandler = {
+      writeNodeErrorResponse,
+    } as unknown as ErrorHandlerService;
+    const res = {} as ServerResponse;
+
+    const devLocalConfig = {
+      isLocalStorageDevEnabled: true,
+    } as unknown as AppConfigService;
+    const devLocalMiddleware = new BoundedJsonMiddleware(errorHandler, undefined, devLocalConfig);
+    const localNext = vi.fn<() => void>();
+    const binaryReq = createMockRequest({
+      method: 'PUT',
+      url: '/__dev/storage/Cover/sample.webp?expires=9999999999&sig=abc',
+      chunks: [new Uint8Array([0x52, 0x49, 0x46, 0x46])],
+      headers: { 'content-type': 'image/webp' },
+    });
+    await devLocalMiddleware.use(binaryReq, res, localNext);
+    expect(localNext).toHaveBeenCalledTimes(1);
+    expect(writeNodeErrorResponse).not.toHaveBeenCalled();
+
+    const devCosConfig = {
+      isLocalStorageDevEnabled: false,
+    } as unknown as AppConfigService;
+    const devCosMiddleware = new BoundedJsonMiddleware(errorHandler, undefined, devCosConfig);
+    const cosNext = vi.fn<() => void>();
+    const cosBinaryReq = createMockRequest({
+      method: 'PUT',
+      url: '/__dev/storage/Cover/sample.webp',
+      chunks: [new Uint8Array([0x52, 0x49, 0x46, 0x46])],
+      headers: { 'content-type': 'image/webp' },
+    });
+    await devCosMiddleware.use(cosBinaryReq, res, cosNext);
+    expect(cosNext).not.toHaveBeenCalled();
+    expect(writeNodeErrorResponse).toHaveBeenCalledTimes(1);
+    expect(writeNodeErrorResponse.mock.calls[0]?.[2]).toMatchObject({
+      status: 415,
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+    });
+
+    const prodConfig = {
+      isLocalStorageDevEnabled: false,
+    } as unknown as AppConfigService;
+    const prodMiddleware = new BoundedJsonMiddleware(errorHandler, undefined, prodConfig);
+    const prodNext = vi.fn<() => void>();
+    const prodBinaryReq = createMockRequest({
+      method: 'PUT',
+      url: '/__dev/storage/Cover/sample.webp',
+      chunks: [new Uint8Array([0x52, 0x49, 0x46, 0x46])],
+      headers: { 'content-type': 'image/webp' },
+    });
+    await prodMiddleware.use(prodBinaryReq, res, prodNext);
+    expect(prodNext).not.toHaveBeenCalled();
+    expect(writeNodeErrorResponse).toHaveBeenCalledTimes(2);
   });
 });

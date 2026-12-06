@@ -2,10 +2,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { domLayout, LazyMotion } from 'motion/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_NAV_ITEMS, AppShell, COLLABORATION_URL } from '@/app/AppShell';
 import type { AppNavPath } from '@/app/AppShell';
+import { DevEnvBadge } from '@/components/DevEnvBadge';
 import { useUiStore } from '@/stores/ui.store';
 
 const MAIN_SITE_LINK_RE = /前往主站/;
@@ -21,6 +22,10 @@ describe('AppShell', () => {
   beforeEach(() => {
     localStorage.clear();
     useUiStore.setState({ sidebarCollapsed: false });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('渲染 5 项一级导航、高亮当前项并响应导航切换', async () => {
@@ -90,5 +95,26 @@ describe('AppShell', () => {
 
     await user.click(screen.getByRole('button', { name: '展开侧边栏' }));
     expect(sidebar.getAttribute('data-collapsed')).toBe('false');
+  });
+
+  it('顶栏支持挂载开发态环境徽章插槽，未配置环境或 local 时不渲染徽章', () => {
+    vi.stubEnv('VITE_DEV_ENV_BADGE', 'sit');
+    const { unmount } = renderWithMotion(
+      <AppShell activePath="/" envBadgeSlot={<DevEnvBadge />} title="今日书房">
+        <div>正文</div>
+      </AppShell>,
+    );
+
+    const badge = screen.getByTestId('dev-env-badge');
+    expect(badge.textContent).toContain('SIT');
+    unmount();
+
+    vi.stubEnv('VITE_DEV_ENV_BADGE', 'local');
+    renderWithMotion(
+      <AppShell activePath="/" envBadgeSlot={<DevEnvBadge />} title="今日书房">
+        <div>正文</div>
+      </AppShell>,
+    );
+    expect(screen.queryByTestId('dev-env-badge')).toBeNull();
   });
 });
