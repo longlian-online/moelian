@@ -27,6 +27,7 @@ export default defineConfig({
     'oxlint-plugin-vize',
     '@e18e/eslint-plugin',
     'eslint-plugin-regexp',
+    { name: 'better-tailwindcss', specifier: 'eslint-plugin-better-tailwindcss' },
     { name: 'moelian', specifier: './lint/rules/index.mts' },
   ],
   env: {

@@ -259,7 +259,7 @@ export const ChangePasswordDialog = ({ isOpen, onOpenChange }: ChangePasswordDia
       onOpenChange={handleOpenChange}
     >
       <Modal.Container placement="center" size="sm">
-        <Modal.Dialog className="sm:max-w-[440px]">
+        <Modal.Dialog className="sm:max-w-110">
           <ChangePasswordForm
             key={openSession}
             isSubmitting={isSubmitting}

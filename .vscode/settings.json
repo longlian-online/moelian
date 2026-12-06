@@ -48,5 +48,15 @@
   "vitest.nodeEnv": {
     "NODE_PATH": "node_modules/.pnpm/node_modules"
   },
-  "js/ts.tsdk.path": "node_modules/typescript/lib"
+  "js/ts.tsdk.path": "node_modules/typescript/lib",
+  "css.customData": [".vscode/tailwind.json"],
+  "tailwindCSS.classFunctions": ["cn", "tv"],
+  "tailwindCSS.classAttributes": [
+    "class",
+    "className",
+    "contentClassName",
+    "headerClassName",
+    "cellClassName"
+  ],
+  "tailwindCSS.lint.suggestCanonicalClasses": "ignore"
 }

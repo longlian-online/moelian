@@ -319,6 +319,17 @@ const API_MODULE_NO_RAW_ERROR_PATHS = [
   },
 ];
 
+const ADMIN_RAW_STYLE_HELPER_PATTERNS = [
+  'tailwind-variants',
+  'tailwind-variants/*',
+  'tailwind-merge',
+  'tailwind-merge/*',
+  'clsx',
+  'clsx/*',
+  'class-variance-authority',
+  'class-variance-authority/*',
+];
+
 const ADMIN_BASE_RESTRICTED_PATTERNS = [
   {
     group: DATABASE_IMPORT_PATTERNS,
@@ -627,6 +638,27 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
   {
     files: ['apps/admin/src/**/*.{ts,tsx}'],
     env: { browser: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...ADMIN_BASE_RESTRICTED_PATTERNS,
+            {
+              group: NODE_BUILTIN_PATTERNS,
+              message: 'apps/admin/src 浏览器源码禁止导入 Node 内置模块。',
+            },
+            {
+              group: ADMIN_RAW_STYLE_HELPER_PATTERNS,
+              message: '禁止绕过 @/lib/tv 直接导入样式工具库，请统一从 @/lib/tv 导入 tv / cn。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/admin/src/lib/tv.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

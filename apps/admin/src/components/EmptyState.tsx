@@ -1,6 +1,7 @@
 import { BookOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { tv } from 'tailwind-variants';
+
+import { tv } from '@/lib/tv';
 
 export interface EmptyStateProps {
   readonly icon?: ReactNode;
@@ -14,8 +15,10 @@ export interface EmptyStateProps {
 const emptyStateVariants = tv({
   slots: {
     root: 'flex flex-col items-center justify-center text-center',
-    iconWrap:
-      'flex items-center justify-center rounded-full border border-border/70 bg-surface-secondary text-muted',
+    iconWrap: `
+      flex items-center justify-center rounded-full border border-border/70 bg-surface-secondary
+      text-muted
+    `,
     title: 'font-medium text-foreground',
     description: 'max-w-sm text-muted',
     action: 'mt-4',
@@ -26,13 +29,13 @@ const emptyStateVariants = tv({
         root: 'px-6 py-12',
         iconWrap: 'mb-3.5 size-12',
         title: 'text-base',
-        description: 'mt-1.5 text-sm leading-relaxed',
+        description: 'mt-1.5 text-sm/relaxed',
       },
       true: {
         root: 'px-4 py-7',
         iconWrap: 'mb-2.5 size-10',
         title: 'text-sm',
-        description: 'mt-1 text-xs leading-relaxed',
+        description: 'mt-1 text-xs/relaxed',
         action: 'mt-3',
       },
     },

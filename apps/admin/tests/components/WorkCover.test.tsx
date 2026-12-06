@@ -9,7 +9,7 @@ describe('WorkCover', () => {
 
     const { container } = render(<WorkCover alt="白夜回声" src="data:image/svg+xml,<svg/>" />);
     const root = container.firstElementChild;
-    expect(root?.className).toContain('aspect-[278/400]');
+    expect(root?.className).toContain('aspect-278/400');
   });
 
   it('无封面地址时渲染暖调占位图', () => {

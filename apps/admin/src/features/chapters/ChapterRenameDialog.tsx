@@ -195,7 +195,7 @@ export const ChapterRenameDialog = ({
       onOpenChange={handleOpenChange}
     >
       <Modal.Container placement="center" size="sm">
-        <Modal.Dialog className="sm:max-w-[420px]">
+        <Modal.Dialog className="sm:max-w-105">
           {target !== null ? (
             <ChapterRenameForm
               key={`${openSession}-${target.id}`}

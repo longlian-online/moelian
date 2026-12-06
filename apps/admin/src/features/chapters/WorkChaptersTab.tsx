@@ -100,13 +100,17 @@ const buildChapterColumns = (
         const copyId = `chapter-${chapter.id}`;
         const isCopied = ctx.copiedKey === copyId;
         return (
-          <div className="flex max-w-[260px] items-center gap-1.5">
+          <div className="flex max-w-65 items-center gap-1.5">
             <span className="truncate font-medium text-foreground" title={chapter.title}>
               {chapter.title}
             </span>
             <button
               aria-label={`复制章节标题 ${chapter.title}`}
-              className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+              className="
+                inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted
+                transition-colors
+                hover:bg-surface-secondary hover:text-foreground
+              "
               title="复制标题"
               type="button"
               onClick={() => ctx.onCopyTitle(copyId, chapter.title)}
@@ -617,7 +621,10 @@ export const WorkChaptersTab = ({
         <div className="flex flex-wrap items-center gap-2">
           <SearchField
             aria-label="搜索章节标题"
-            className="w-52 sm:w-64"
+            className="
+              w-52
+              sm:w-64
+            "
             value={searchDraft}
             variant="secondary"
             onChange={setSearchDraft}

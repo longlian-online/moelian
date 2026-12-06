@@ -13,6 +13,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { fitPreviewImage } from '@/features/upload/kernel/preview';
+import { cn } from '@/lib/tv';
 
 export interface LightboxImageItem {
   readonly id?: string;
@@ -96,7 +97,10 @@ const LightboxThumbnailStrip = ({ items, currentIndex, onSelect }: LightboxThumb
     <div
       ref={scrollRef}
       aria-label="页面缩略图快速跳转"
-      className="h-[74px] shrink-0 overflow-x-auto overflow-y-hidden border-t border-white/10 bg-black/30 px-4 py-1.5"
+      className="
+        h-18.5 shrink-0 overflow-x-auto overflow-y-hidden border-t border-on-scrim/10 bg-scrim/30
+        px-4 py-1.5
+      "
       data-testid="lightbox-virtual-thumbnails"
     >
       <div className="relative h-full" style={{ width: `${virtualizer.getTotalSize()}px` }}>
@@ -111,11 +115,19 @@ const LightboxThumbnailStrip = ({ items, currentIndex, onSelect }: LightboxThumb
               key={item.id ?? `${virtualItem.index}-${item.src}`}
               aria-current={isCurrent ? 'true' : undefined}
               aria-label={`跳转到第 ${virtualItem.index + 1} 页`}
-              className={`absolute top-0 left-0 flex h-[60px] w-12 flex-col items-center justify-center overflow-hidden rounded-md border transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${
+              className={cn(
+                `
+                  absolute top-0 left-0 flex h-15 w-12 flex-col items-center justify-center
+                  overflow-hidden rounded-md border transition-colors
+                  focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none
+                `,
                 isCurrent
                   ? 'border-accent ring-2 ring-accent/70'
-                  : 'border-white/15 opacity-70 hover:border-white/40 hover:opacity-100'
-              }`}
+                  : `
+                    border-on-scrim/15 opacity-70
+                    hover:border-on-scrim/40 hover:opacity-100
+                  `,
+              )}
               style={{ transform: `translateX(${virtualItem.start}px)` }}
               type="button"
               onClick={() => onSelect(virtualItem.index)}
@@ -130,9 +142,14 @@ const LightboxThumbnailStrip = ({ items, currentIndex, onSelect }: LightboxThumb
                   src={item.src}
                 />
               ) : (
-                <ImageOff aria-hidden="true" className="size-3.5 text-white/50" />
+                <ImageOff aria-hidden="true" className="size-3.5 text-on-scrim/50" />
               )}
-              <span className="pointer-events-none absolute right-0 bottom-0 left-0 bg-black/65 text-center text-[10px] leading-tight text-white tabular-nums">
+              <span
+                className="
+                  pointer-events-none absolute inset-x-0 bottom-0 bg-scrim/65 text-center
+                  text-2xs/tight text-on-scrim tabular-nums
+                "
+              >
                 {virtualItem.index + 1}
               </span>
             </button>
@@ -307,28 +324,41 @@ export const Lightbox = ({
       <Modal.Container placement="center" size="full">
         <Modal.Dialog
           aria-label="图片核验灯箱"
-          className="flex h-dvh w-screen flex-col rounded-none bg-foreground/94 p-0 text-white shadow-none"
+          className="
+            flex h-dvh w-screen flex-col rounded-none bg-foreground/94 p-0 text-on-scrim shadow-none
+          "
         >
-          <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-white/10 px-4 sm:px-6">
+          <header
+            className="
+              flex h-14 shrink-0 items-center justify-between gap-4 border-b border-on-scrim/10 px-4
+              sm:px-6
+            "
+          >
             <div className="flex min-w-0 items-center gap-3">
               <span
-                className="rounded-md bg-white/10 px-2 py-0.5 text-xs font-medium text-white/90 tabular-nums"
+                className="
+                  rounded-md bg-on-scrim/10 px-2 py-0.5 text-xs font-medium text-on-scrim/90
+                  tabular-nums
+                "
                 data-testid="lightbox-counter"
               >
                 {total > 0 ? `${safeIndex + 1} / ${total}` : '0 / 0'}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-white">
+                <p className="truncate text-sm font-medium text-on-scrim">
                   {currentItem?.title ?? currentItem?.alt ?? '图片核验'}
                 </p>
                 {currentItem?.subtitle ? (
-                  <p className="truncate text-xs text-white/60">{currentItem.subtitle}</p>
+                  <p className="truncate text-xs text-on-scrim/60">{currentItem.subtitle}</p>
                 ) : null}
               </div>
             </div>
             <Button
               aria-label="关闭灯箱"
-              className="text-white/85 hover:bg-white/10 hover:text-white"
+              className="
+                text-on-scrim/85
+                hover:bg-on-scrim/10 hover:text-on-scrim
+              "
               isIconOnly
               size="sm"
               variant="ghost"
@@ -344,12 +374,15 @@ export const Lightbox = ({
           >
             {currentItem === undefined || isImageFailed ? (
               <div
-                className="flex flex-col items-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-8 py-10 text-center"
+                className="
+                  flex flex-col items-center gap-2 rounded-2xl border border-on-scrim/15
+                  bg-on-scrim/5 px-8 py-10 text-center
+                "
                 data-testid="lightbox-fallback"
               >
-                <ImageOff aria-hidden="true" className="size-7 text-white/70" />
-                <p className="text-sm font-medium text-white">图片加载失败</p>
-                <p className="text-xs text-white/60">
+                <ImageOff aria-hidden="true" className="size-7 text-on-scrim/70" />
+                <p className="text-sm font-medium text-on-scrim">图片加载失败</p>
+                <p className="text-xs text-on-scrim/60">
                   {currentItem?.title ?? currentItem?.alt ?? '当前无可预览图片'}
                 </p>
               </div>
@@ -397,11 +430,23 @@ export const Lightbox = ({
             />
           ) : null}
 
-          <footer className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-white/10 px-4 py-3">
-            <div className="flex items-center gap-1 rounded-full border border-white/15 bg-black/35 px-2 py-1">
+          <footer
+            className="
+              flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-on-scrim/10
+              px-4 py-3
+            "
+          >
+            <div
+              className="
+                flex items-center gap-1 rounded-full border border-on-scrim/15 bg-scrim/35 px-2 py-1
+              "
+            >
               <Button
                 aria-label="上一张"
-                className="text-white/90 hover:bg-white/10"
+                className="
+                  text-on-scrim/90
+                  hover:bg-on-scrim/10
+                "
                 isDisabled={!canGoPrev}
                 isIconOnly
                 size="sm"
@@ -412,7 +457,10 @@ export const Lightbox = ({
               </Button>
               <Button
                 aria-label="下一张"
-                className="text-white/90 hover:bg-white/10"
+                className="
+                  text-on-scrim/90
+                  hover:bg-on-scrim/10
+                "
                 isDisabled={!canGoNext}
                 isIconOnly
                 size="sm"
@@ -423,10 +471,17 @@ export const Lightbox = ({
               </Button>
             </div>
 
-            <div className="flex items-center gap-1 rounded-full border border-white/15 bg-black/35 px-2 py-1">
+            <div
+              className="
+                flex items-center gap-1 rounded-full border border-on-scrim/15 bg-scrim/35 px-2 py-1
+              "
+            >
               <Button
                 aria-label="缩小"
-                className="text-white/90 hover:bg-white/10"
+                className="
+                  text-on-scrim/90
+                  hover:bg-on-scrim/10
+                "
                 isDisabled={zoom <= MIN_ZOOM}
                 isIconOnly
                 size="sm"
@@ -437,7 +492,11 @@ export const Lightbox = ({
               </Button>
               <button
                 aria-label="重置视图"
-                className="min-w-14 rounded-full px-2 py-1 text-center text-xs font-medium text-white/90 tabular-nums transition-colors hover:bg-white/10"
+                className="
+                  min-w-14 rounded-full px-2 py-1 text-center text-xs font-medium text-on-scrim/90
+                  tabular-nums transition-colors
+                  hover:bg-on-scrim/10
+                "
                 data-testid="lightbox-zoom-value"
                 type="button"
                 onClick={handleReset}
@@ -446,7 +505,10 @@ export const Lightbox = ({
               </button>
               <Button
                 aria-label="放大"
-                className="text-white/90 hover:bg-white/10"
+                className="
+                  text-on-scrim/90
+                  hover:bg-on-scrim/10
+                "
                 isDisabled={zoom >= MAX_ZOOM}
                 isIconOnly
                 size="sm"
@@ -457,10 +519,17 @@ export const Lightbox = ({
               </Button>
             </div>
 
-            <div className="flex items-center gap-1 rounded-full border border-white/15 bg-black/35 px-2 py-1">
+            <div
+              className="
+                flex items-center gap-1 rounded-full border border-on-scrim/15 bg-scrim/35 px-2 py-1
+              "
+            >
               <Button
                 aria-label="逆时针旋转 90°"
-                className="text-white/90 hover:bg-white/10"
+                className="
+                  text-on-scrim/90
+                  hover:bg-on-scrim/10
+                "
                 isIconOnly
                 size="sm"
                 variant="ghost"
@@ -469,14 +538,17 @@ export const Lightbox = ({
                 <RotateCcw className="size-4" />
               </Button>
               <span
-                className="min-w-10 text-center text-xs text-white/80 tabular-nums"
+                className="min-w-10 text-center text-xs text-on-scrim/80 tabular-nums"
                 data-testid="lightbox-rotation-value"
               >
                 {rotation}°
               </span>
               <Button
                 aria-label="顺时针旋转 90°"
-                className="text-white/90 hover:bg-white/10"
+                className="
+                  text-on-scrim/90
+                  hover:bg-on-scrim/10
+                "
                 isIconOnly
                 size="sm"
                 variant="ghost"
@@ -486,7 +558,12 @@ export const Lightbox = ({
               </Button>
             </div>
 
-            <span className="hidden text-[11px] text-white/50 md:inline">
+            <span
+              className="
+                hidden text-2xs text-on-scrim/50
+                md:inline
+              "
+            >
               ←/→ 翻页 · +/- 缩放 · 0 重置 · R 旋转 · ESC 关闭
             </span>
           </footer>

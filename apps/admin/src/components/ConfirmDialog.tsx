@@ -32,14 +32,14 @@ export const ConfirmDialog = () => {
       onOpenChange={handleOpenChange}
     >
       <AlertDialog.Container placement="center" size="sm">
-        <AlertDialog.Dialog className="sm:max-w-[420px]">
+        <AlertDialog.Dialog className="sm:max-w-105">
           <AlertDialog.Header>
             <AlertDialog.Icon status={tone} />
             <AlertDialog.Heading>{options?.title ?? ''}</AlertDialog.Heading>
           </AlertDialog.Header>
           {options?.description ? (
             <AlertDialog.Body>
-              <p className="text-sm leading-relaxed whitespace-pre-line text-muted">
+              <p className="text-sm/relaxed whitespace-pre-line text-muted">
                 {options.description}
               </p>
             </AlertDialog.Body>

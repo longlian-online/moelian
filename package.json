@@ -36,6 +36,7 @@
     "@vitest/coverage-v8": "catalog:test",
     "@vitest/ui": "catalog:test",
     "cspell": "catalog:lint",
+    "eslint-plugin-better-tailwindcss": "catalog:lint",
     "eslint-plugin-regexp": "catalog:lint",
     "knip": "catalog:lint",
     "lefthook": "catalog:lint",

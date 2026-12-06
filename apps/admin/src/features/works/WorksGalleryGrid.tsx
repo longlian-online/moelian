@@ -28,6 +28,7 @@ import {
 import { buildPaginationRange } from '@/components/DataTable';
 import { WorkCover } from '@/components/WorkCover';
 import { resolveMainSiteUrl } from '@/lib/env';
+import { cn } from '@/lib/tv';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
 
@@ -63,7 +64,12 @@ export interface WorksGalleryGridProps {
 const SKELETON_CARD_COUNT = 12;
 
 const renderContentTypePill = (work: AdminWorkListItem) => (
-  <span className="inline-flex items-center gap-1 rounded-md bg-foreground/78 px-1.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
+  <span
+    className="
+      inline-flex items-center gap-1 rounded-md bg-foreground/78 px-1.5 py-0.5 text-2xs font-medium
+      text-on-scrim backdrop-blur-xs
+    "
+  >
     {work.contentType === ContentType.Manga ? (
       <BookImage aria-hidden="true" className="size-2.5" strokeWidth={2} />
     ) : (
@@ -75,7 +81,12 @@ const renderContentTypePill = (work: AdminWorkListItem) => (
 
 const renderDraftBadge = (work: AdminWorkListItem) =>
   work.status === PublishStatus.Draft ? (
-    <span className="inline-flex items-center gap-1 rounded-md bg-surface/92 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-foreground shadow-xs ring-1 ring-border/70">
+    <span
+      className="
+        inline-flex items-center gap-1 rounded-md bg-surface/92 px-1.5 py-0.5 text-2xs font-medium
+        whitespace-nowrap text-foreground shadow-xs ring-1 ring-border/70
+      "
+    >
       <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
       <span>草稿</span>
     </span>
@@ -113,15 +124,22 @@ export const WorksGalleryGrid = ({
   return (
     <div aria-busy={loading || undefined} className="flex flex-col gap-5">
       <div
-        className={`grid grid-cols-2 gap-5 transition-opacity duration-150 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 ${
-          isRefetching ? 'opacity-60' : 'opacity-100'
-        }`}
+        className={cn(
+          `
+            grid grid-cols-2 gap-5 transition-opacity duration-state
+            sm:grid-cols-3
+            md:grid-cols-4
+            lg:grid-cols-5
+            xl:grid-cols-6
+          `,
+          isRefetching ? 'opacity-60' : 'opacity-100',
+        )}
         data-testid="works-gallery-grid"
       >
         {isInitialLoading
           ? Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => (
               <div key={`work-skeleton-${index}`} className="flex flex-col gap-2.5">
-                <Skeleton className="aspect-[278/400] w-full rounded-lg" />
+                <Skeleton className="aspect-278/400 w-full rounded-lg" />
                 <Skeleton className="h-4 w-4/5 rounded-md" />
                 <Skeleton className="h-3 w-3/5 rounded-md" />
                 <Skeleton className="h-3 w-full rounded-md" />
@@ -145,7 +163,10 @@ export const WorksGalleryGrid = ({
                   <div className="relative">
                     <Link
                       aria-label={`打开《${work.title}》工作室`}
-                      className="block w-full rounded-lg focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
+                      className="
+                        block w-full rounded-lg
+                        focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                      "
                       params={{ workId: String(work.id) }}
                       search={DEFAULT_WORK_STUDIO_SEARCH}
                       to="/works/$workId"
@@ -160,7 +181,15 @@ export const WorksGalleryGrid = ({
                       />
                     </Link>
 
-                    <div className="pointer-events-auto absolute inset-x-2 bottom-2 z-20 flex items-center justify-end gap-1 transition-opacity duration-150 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100">
+                    <div
+                      className="
+                        pointer-events-auto absolute inset-x-2 bottom-2 z-20 flex items-center
+                        justify-end gap-1 transition-opacity duration-state
+                        mouse:opacity-0
+                        mouse:group-focus-within:opacity-100
+                        mouse:group-hover:opacity-100
+                      "
+                    >
                       <Tooltip delay={150}>
                         <Tooltip.Trigger className="inline-flex" role="presentation" tabIndex={-1}>
                           <Link
@@ -326,7 +355,11 @@ export const WorksGalleryGrid = ({
 
                   <div className="flex min-w-0 flex-col gap-1 px-0.5">
                     <Link
-                      className="line-clamp-2 text-sm leading-snug font-medium text-foreground transition-colors hover:text-accent focus-visible:underline focus-visible:outline-none"
+                      className="
+                        line-clamp-2 text-sm/snug font-medium text-foreground transition-colors
+                        hover:text-accent
+                        focus-visible:underline focus-visible:outline-none
+                      "
                       params={{ workId: String(work.id) }}
                       search={DEFAULT_WORK_STUDIO_SEARCH}
                       title={work.title}
@@ -343,7 +376,11 @@ export const WorksGalleryGrid = ({
                       {SERIAL_STATUS_LABELS[work.serialStatus]}
                     </p>
 
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted tabular-nums">
+                    <div
+                      className="
+                        flex items-center justify-between gap-2 text-xs text-muted tabular-nums
+                      "
+                    >
                       <span className="inline-flex items-center gap-1">
                         <Layers
                           aria-hidden="true"
@@ -357,7 +394,9 @@ export const WorksGalleryGrid = ({
                           <Tooltip delay={150}>
                             <Tooltip.Trigger
                               aria-label={healthHint}
-                              className="inline-flex size-3 items-center justify-center rounded-full"
+                              className="
+                                inline-flex size-3 items-center justify-center rounded-full
+                              "
                             >
                               <span className="size-1.5 rounded-full bg-accent" />
                             </Tooltip.Trigger>
@@ -384,7 +423,12 @@ export const WorksGalleryGrid = ({
       </div>
 
       {total > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-surface px-4 py-2.5">
+        <div
+          className="
+            flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80
+            bg-surface px-4 py-2.5
+          "
+        >
           <Select
             aria-label="每页显示条数"
             className="w-28"

@@ -1,6 +1,8 @@
 import { Chip } from '@heroui/react';
 import type { ReactNode } from 'react';
 
+import { tv } from '@/lib/tv';
+
 export type StatusBadgeTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 
 export interface StatusBadgeProps {
@@ -24,13 +26,18 @@ const TONE_TO_CHIP_COLOR: Record<
   danger: 'danger',
 };
 
-const TONE_TO_DOT_CLASS: Record<StatusBadgeTone, string> = {
-  neutral: 'bg-muted',
-  accent: 'bg-accent',
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
-};
+const statusDotVariants = tv({
+  base: 'size-1.5 shrink-0 rounded-full',
+  variants: {
+    tone: {
+      neutral: 'bg-muted',
+      accent: 'bg-accent',
+      success: 'bg-success',
+      warning: 'bg-warning',
+      danger: 'bg-danger',
+    },
+  },
+});
 
 export const StatusBadge = ({
   tone = 'neutral',
@@ -43,11 +50,7 @@ export const StatusBadge = ({
 }: StatusBadgeProps) => (
   <Chip className={className} color={TONE_TO_CHIP_COLOR[tone]} size={size} variant={variant}>
     {dot ? (
-      <span
-        aria-hidden="true"
-        className={`size-1.5 shrink-0 rounded-full ${TONE_TO_DOT_CLASS[tone]}`}
-        data-slot="status-dot"
-      />
+      <span aria-hidden="true" className={statusDotVariants({ tone })} data-slot="status-dot" />
     ) : null}
     {icon}
     <Chip.Label>{children}</Chip.Label>

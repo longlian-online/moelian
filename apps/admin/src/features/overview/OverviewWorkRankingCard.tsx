@@ -54,7 +54,11 @@ const createRankingColumns = (
           <div className="flex min-w-0 items-center gap-2.5">
             <WorkCover alt={work.title} size="xs" src={work.coverUrl} />
             <Link
-              className="block max-w-44 truncate font-medium text-foreground transition-colors hover:text-accent focus-visible:underline focus-visible:outline-none"
+              className="
+                block max-w-44 truncate font-medium text-foreground transition-colors
+                hover:text-accent
+                focus-visible:underline focus-visible:outline-none
+              "
               params={{ workId: String(work.id) }}
               search={linkSearch}
               title={work.title}

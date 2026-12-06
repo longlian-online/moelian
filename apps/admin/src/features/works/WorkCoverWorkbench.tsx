@@ -253,14 +253,18 @@ export const WorkCoverWorkbench = ({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="mx-auto w-full max-w-[236px]">
+      <div className="mx-auto w-full max-w-59">
         <WorkCover alt={trimmedTitle || '作品封面预览'} size="fluid" src={displayCoverUrl} />
       </div>
 
-      <p className="text-center text-xs leading-relaxed text-muted">{caption}</p>
+      <p className="text-center text-xs/relaxed text-muted">{caption}</p>
 
       {uploadProgress !== null ? (
-        <div className="flex flex-col gap-2 rounded-xl border border-separator bg-surface-secondary/50 p-3">
+        <div
+          className="
+            flex flex-col gap-2 rounded-xl border border-separator bg-surface-secondary/50 p-3
+          "
+        >
           <ProgressBar
             aria-label="作品封面上传进度"
             color="accent"

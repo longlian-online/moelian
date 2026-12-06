@@ -3,6 +3,8 @@ import { Calendar, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode, SyntheticEvent } from 'react';
 
+import { cn } from '@/lib/tv';
+
 import { validateCustomDateRange } from './date-range';
 import type { AnalyticsDatePreset, ResolvedAnalyticsDateRange } from './date-range';
 
@@ -84,7 +86,13 @@ export const AnalyticsDateFilterBar = ({
 
   return (
     <div
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface px-3.5 py-3 ${className ?? ''}`}
+      className={cn(
+        `
+          flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80
+          bg-surface px-3.5 py-3
+        `,
+        className,
+      )}
     >
       <div className="flex flex-wrap items-center gap-2.5">
         <fieldset
@@ -97,11 +105,18 @@ export const AnalyticsDateFilterBar = ({
               <button
                 key={option.value}
                 aria-pressed={active}
-                className={`rounded-lg px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none ${
+                className={cn(
+                  `
+                    rounded-lg px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors
+                    focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                  `,
                   active
                     ? 'bg-surface text-foreground shadow-xs'
-                    : 'text-muted hover:text-foreground'
-                }`}
+                    : `
+                      text-muted
+                      hover:text-foreground
+                    `,
+                )}
                 type="button"
                 onClick={() => handleSelectPreset(option.value)}
               >
@@ -115,7 +130,11 @@ export const AnalyticsDateFilterBar = ({
           <form className="flex flex-wrap items-center gap-1.5" onSubmit={handleCustomSubmit}>
             <input
               aria-label="开始日期"
-              className="h-8 rounded-lg border border-border bg-surface-secondary/50 px-2.5 text-xs text-foreground tabular-nums focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
+              className="
+                h-8 rounded-lg border border-border bg-surface-secondary/50 px-2.5 text-xs
+                text-foreground tabular-nums
+                focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+              "
               type="date"
               value={draftStart}
               onChange={(event) =>
@@ -127,7 +146,11 @@ export const AnalyticsDateFilterBar = ({
             </span>
             <input
               aria-label="结束日期"
-              className="h-8 rounded-lg border border-border bg-surface-secondary/50 px-2.5 text-xs text-foreground tabular-nums focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
+              className="
+                h-8 rounded-lg border border-border bg-surface-secondary/50 px-2.5 text-xs
+                text-foreground tabular-nums
+                focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+              "
               type="date"
               value={draftEnd}
               onChange={(event) =>

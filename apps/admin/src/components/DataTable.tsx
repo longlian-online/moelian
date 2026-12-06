@@ -23,6 +23,7 @@ import type { MouseEvent, ReactNode } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
+import { cn, tv } from '@/lib/tv';
 
 interface DataTableColumnMeta {
   readonly align?: 'left' | 'center' | 'right';
@@ -97,17 +98,49 @@ const SELECTION_COLUMN_ID = '__select__';
 const INTERACTIVE_ROW_TARGET_SELECTOR =
   'button, a, input, select, textarea, label, [role="button"], [role="checkbox"], [role="switch"]';
 
-const ALIGN_CLASS_MAP: Readonly<Record<'left' | 'center' | 'right', string>> = {
-  left: 'text-left',
-  center: 'text-center',
-  right: 'text-right',
-};
+const tableHeaderCellVariants = tv({
+  base: 'font-medium whitespace-nowrap',
+  variants: {
+    align: {
+      left: 'text-left',
+      center: 'text-center',
+      right: 'text-right',
+    },
+    density: {
+      compact: 'px-3 py-2.5',
+      comfortable: 'px-4 py-3',
+    },
+  },
+});
 
-const SORT_BUTTON_JUSTIFY_MAP: Readonly<Record<'left' | 'center' | 'right', string>> = {
-  left: 'justify-start',
-  center: 'justify-center',
-  right: 'justify-end',
-};
+const tableCellVariants = tv({
+  variants: {
+    align: {
+      left: 'text-left',
+      center: 'text-center',
+      right: 'text-right',
+    },
+    density: {
+      compact: 'px-3 py-2',
+      comfortable: 'px-4 py-3',
+    },
+  },
+});
+
+const sortButtonVariants = tv({
+  base: `
+    inline-flex w-full items-center gap-1 rounded-md text-xs font-medium transition-colors
+    hover:text-foreground
+    focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+  `,
+  variants: {
+    align: {
+      left: 'justify-start',
+      center: 'justify-center',
+      right: 'justify-end',
+    },
+  },
+});
 
 export const buildPaginationRange = (
   currentPage: number,
@@ -285,8 +318,7 @@ export const DataTable = <TData extends RowData>({
   const isEmpty = !loading && !hasErrorWithoutData && data.length === 0;
   const isRefetching = loading && data.length > 0;
 
-  const headerPaddingClass = density === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3';
-  const cellPaddingClass = density === 'compact' ? 'px-3 py-2' : 'px-4 py-3';
+  const cellPaddingClass = tableCellVariants({ density });
   const columnCount = Math.max(1, table.getAllLeafColumns().length);
 
   const pageCount =
@@ -299,7 +331,7 @@ export const DataTable = <TData extends RowData>({
   return (
     <div
       aria-busy={loading || undefined}
-      className={`overflow-hidden rounded-xl border border-border bg-surface ${className ?? ''}`}
+      className={cn('overflow-hidden rounded-xl border border-border bg-surface', className)}
     >
       {hasErrorWithoutData ? (
         <ErrorState compact error={error} onRetry={onRetry} />
@@ -320,7 +352,9 @@ export const DataTable = <TData extends RowData>({
               {table.getHeaderGroups().map((headerGroup) => (
                 <tr
                   key={headerGroup.id}
-                  className="border-b border-separator bg-surface-secondary/60 text-xs font-medium text-muted"
+                  className="
+                    border-b border-separator bg-surface-secondary/60 text-xs font-medium text-muted
+                  "
                 >
                   {headerGroup.headers.map((header) => {
                     const meta = header.column.columnDef.meta;
@@ -331,13 +365,17 @@ export const DataTable = <TData extends RowData>({
                       <th
                         key={header.id}
                         aria-sort={canSort ? toAriaSort(sortDir) : undefined}
-                        className={`${headerPaddingClass} ${ALIGN_CLASS_MAP[align]} font-medium whitespace-nowrap ${meta?.headerClassName ?? ''}`}
+                        className={tableHeaderCellVariants({
+                          align,
+                          density,
+                          className: meta?.headerClassName,
+                        })}
                         colSpan={header.colSpan}
                         scope="col"
                       >
                         {header.isPlaceholder ? null : canSort ? (
                           <button
-                            className={`inline-flex w-full items-center gap-1 rounded-md text-xs font-medium transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none ${SORT_BUTTON_JUSTIFY_MAP[align]}`}
+                            className={sortButtonVariants({ align })}
                             type="button"
                             onClick={header.column.getToggleSortingHandler()}
                           >
@@ -375,9 +413,10 @@ export const DataTable = <TData extends RowData>({
             </thead>
 
             <tbody
-              className={`divide-y divide-separator/70 transition-opacity duration-150 ${
-                isRefetching ? 'opacity-60' : 'opacity-100'
-              }`}
+              className={cn(
+                'divide-y divide-separator/70 transition-opacity duration-state',
+                isRefetching ? 'opacity-60' : 'opacity-100',
+              )}
             >
               {isInitialLoading
                 ? Array.from({ length: skeletonRows }, (_, rowIndex) => (
@@ -395,9 +434,15 @@ export const DataTable = <TData extends RowData>({
                     return (
                       <tr
                         key={row.id}
-                        className={`transition-colors hover:bg-surface-secondary/45 ${
-                          isSelected ? 'bg-accent-soft/35' : ''
-                        } ${onRowClick !== undefined ? 'cursor-pointer' : ''} ${customRowClass}`}
+                        className={cn(
+                          `
+                            transition-colors
+                            hover:bg-surface-secondary/45
+                          `,
+                          isSelected && 'bg-accent-soft/35',
+                          onRowClick !== undefined && 'cursor-pointer',
+                          customRowClass,
+                        )}
                         data-selected={isSelected ? 'true' : undefined}
                         onClick={
                           onRowClick !== undefined
@@ -415,7 +460,11 @@ export const DataTable = <TData extends RowData>({
                           return (
                             <td
                               key={cell.id}
-                              className={`${cellPaddingClass} ${ALIGN_CLASS_MAP[align]} ${meta?.cellClassName ?? ''}`}
+                              className={tableCellVariants({
+                                align,
+                                density,
+                                className: meta?.cellClassName,
+                              })}
                             >
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
                             </td>
@@ -430,7 +479,12 @@ export const DataTable = <TData extends RowData>({
       )}
 
       {showFooter ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-separator bg-surface-secondary/35 px-4 py-2.5">
+        <div
+          className="
+            flex flex-wrap items-center justify-between gap-3 border-t border-separator
+            bg-surface-secondary/35 px-4 py-2.5
+          "
+        >
           <div className="flex flex-wrap items-center gap-3">
             {footerSlot}
             {showPagination &&

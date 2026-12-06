@@ -1,7 +1,8 @@
 import { BookOpen } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { tv } from 'tailwind-variants';
+
+import { tv } from '@/lib/tv';
 
 export const WORK_COVER_ASPECT_RATIO = 278 / 400;
 
@@ -17,9 +18,14 @@ export interface WorkCoverProps {
 
 const workCoverVariants = tv({
   slots: {
-    root: 'relative aspect-[278/400] shrink-0 overflow-hidden rounded-lg border border-border/60 bg-surface-secondary select-none',
-    fallback:
-      'flex size-full flex-col items-center justify-center gap-1.5 bg-linear-to-b from-surface-secondary to-surface-tertiary/80 text-muted',
+    root: `
+      relative aspect-278/400 shrink-0 overflow-hidden rounded-lg border border-border/60
+      bg-surface-secondary select-none
+    `,
+    fallback: `
+      flex size-full flex-col items-center justify-center gap-1.5 bg-linear-to-b
+      from-surface-secondary to-surface-tertiary/80 text-muted
+    `,
     icon: 'opacity-70',
     badgeLeft: 'pointer-events-none absolute z-10',
     badgeRight: 'pointer-events-none absolute z-10',
@@ -89,9 +95,7 @@ export const WorkCover = ({
             className="pointer-events-none absolute inset-y-0 left-1.5 w-px bg-border/50"
           />
           <BookOpen aria-hidden="true" className={styles.icon()} />
-          {showPlaceholderLabel ? (
-            <span className="text-[11px] text-muted/85">暂无封面</span>
-          ) : null}
+          {showPlaceholderLabel ? <span className="text-2xs text-muted/85">暂无封面</span> : null}
         </div>
       ) : (
         <img

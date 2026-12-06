@@ -320,7 +320,7 @@ const TagWorksBody = ({ tag, isSubmitting, onSubmittingChange, onClose }: TagWor
         <div className="flex flex-wrap items-center gap-2.5">
           <SearchField
             aria-label="搜索作品"
-            className="min-w-[220px] flex-1"
+            className="min-w-55 flex-1"
             name="tag-works-search"
             value={searchInput}
             variant="secondary"
@@ -504,7 +504,7 @@ export const TagWorksDialog = ({ open, tag, onOpenChange }: TagWorksDialogProps)
       }}
     >
       <Modal.Container placement="center" size="lg">
-        <Modal.Dialog className="sm:max-w-[920px]">
+        <Modal.Dialog className="sm:max-w-230">
           {tag !== null ? (
             <TagWorksBody
               key={`${openSession}-${tag.id}`}

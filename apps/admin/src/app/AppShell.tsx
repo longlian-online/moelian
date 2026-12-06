@@ -15,6 +15,7 @@ import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
+import { cn, tv } from '@/lib/tv';
 import { useUiStore } from '@/stores/ui.store';
 
 export const COLLABORATION_URL = 'https://oa.longlian.online/';
@@ -72,6 +73,26 @@ interface NavListProps {
   readonly renderNavItem?: (context: AppNavRenderContext) => ReactNode;
 }
 
+const navItemVariants = tv({
+  base: `
+    relative flex w-full studio-press items-center gap-2.5 rounded-xl px-3 py-2 text-sm
+    transition-colors
+  `,
+  variants: {
+    active: {
+      true: 'font-medium text-accent-soft-foreground',
+      false: `
+        text-muted
+        hover:bg-surface-secondary hover:text-foreground
+      `,
+    },
+    collapsed: {
+      true: 'justify-center px-0',
+      false: '',
+    },
+  },
+});
+
 const NavList = ({
   activePath,
   collapsed,
@@ -85,13 +106,7 @@ const NavList = ({
       const Icon = item.icon;
       const onSelect = () => onSelectPath(item.path);
 
-      const className = `studio-press relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
-        collapsed ? 'justify-center px-0' : ''
-      } ${
-        active
-          ? 'font-medium text-accent-soft-foreground'
-          : 'text-muted hover:bg-surface-secondary hover:text-foreground'
-      }`;
+      const className = navItemVariants({ active, collapsed });
 
       const content = (
         <>
@@ -181,19 +196,30 @@ export const AppShell = ({
   return (
     <div className="flex min-h-dvh w-full bg-background text-foreground">
       <aside
-        className={`studio-sidebar-width sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-separator bg-surface lg:flex ${
-          sidebarCollapsed ? 'w-16' : 'w-[220px]'
-        }`}
+        className={cn(
+          `
+            sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-separator bg-surface
+            studio-sidebar-width
+            lg:flex
+          `,
+          sidebarCollapsed ? 'w-16' : 'w-55',
+        )}
         data-collapsed={sidebarCollapsed}
         data-testid="desktop-sidebar"
       >
         <div
-          className={`flex h-14 shrink-0 items-center border-b border-separator/80 ${
-            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
-          }`}
+          className={cn(
+            'flex h-14 shrink-0 items-center border-b border-separator/80',
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4',
+          )}
         >
           {sidebarCollapsed ? (
-            <span className="flex size-8 items-center justify-center rounded-lg bg-accent-soft text-sm font-semibold text-accent-soft-foreground">
+            <span
+              className="
+                flex size-8 items-center justify-center rounded-lg bg-accent-soft text-sm
+                font-semibold text-accent-soft-foreground
+              "
+            >
               M
             </span>
           ) : (
@@ -251,8 +277,12 @@ export const AppShell = ({
 
       <Drawer.Backdrop isOpen={mobileNavOpen} variant="blur" onOpenChange={setMobileNavOpen}>
         <Drawer.Content placement="left">
-          <Drawer.Dialog className="w-[260px] max-w-[82vw] bg-surface p-0">
-            <Drawer.Header className="flex h-14 flex-row items-center justify-between border-b border-separator px-4">
+          <Drawer.Dialog className="w-65 max-w-[82vw] bg-surface p-0">
+            <Drawer.Header
+              className="
+                flex h-14 flex-row items-center justify-between border-b border-separator px-4
+              "
+            >
               <Drawer.Heading className="flex items-baseline gap-1.5">
                 <span className="text-base font-semibold tracking-tight text-foreground">
                   moelian
@@ -279,7 +309,13 @@ export const AppShell = ({
       </Drawer.Backdrop>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-separator bg-background/90 px-4 backdrop-blur-md lg:px-6">
+        <header
+          className="
+            sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b
+            border-separator bg-background/90 px-4 backdrop-blur-md
+            lg:px-6
+          "
+        >
           <div className="flex min-w-0 items-center gap-2.5">
             <Button
               aria-label="打开导航菜单"
@@ -291,14 +327,27 @@ export const AppShell = ({
             >
               <Menu className="size-4" strokeWidth={1.75} />
             </Button>
-            {breadcrumb ? <div className="hidden items-center sm:flex">{breadcrumb}</div> : null}
+            {breadcrumb ? (
+              <div
+                className="
+                  hidden items-center
+                  sm:flex
+                "
+              >
+                {breadcrumb}
+              </div>
+            ) : null}
             <h1 className="truncate text-base font-semibold text-foreground">{title}</h1>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
             {uploadCapsuleSlot}
             <a
-              className="studio-press inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+              className="
+                inline-flex h-8 studio-press items-center gap-1 rounded-lg px-2.5 text-xs
+                font-medium text-muted transition-colors
+                hover:bg-surface-secondary hover:text-foreground
+              "
               href={COLLABORATION_URL}
               rel="noopener noreferrer"
               target="_blank"
@@ -307,12 +356,23 @@ export const AppShell = ({
               <ExternalLink aria-hidden="true" className="size-3 opacity-70" strokeWidth={1.75} />
             </a>
             <a
-              className="studio-press inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+              className="
+                inline-flex h-8 studio-press items-center gap-1 rounded-lg px-2.5 text-xs
+                font-medium text-muted transition-colors
+                hover:bg-surface-secondary hover:text-foreground
+              "
               href={mainSiteUrl}
               rel="noopener noreferrer"
               target="_blank"
             >
-              <span className="hidden sm:inline">前往主站</span>
+              <span
+                className="
+                  hidden
+                  sm:inline
+                "
+              >
+                前往主站
+              </span>
               <span className="sm:hidden">主站</span>
               <ExternalLink aria-hidden="true" className="size-3 opacity-70" strokeWidth={1.75} />
             </a>

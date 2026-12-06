@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { MOTION_EASE, MOTION_SPRING, MOTION_TWEEN } from '@/lib/motion';
+import { cn } from '@/lib/tv';
 
 export interface PublishPulseProps {
   readonly pulseKey: string | number;
@@ -20,10 +21,7 @@ export const PublishPulse = ({ pulseKey, children, className }: PublishPulseProp
     setPulseCount((count) => count + 1);
   }
 
-  const rootClassName =
-    className === undefined
-      ? 'relative inline-flex items-center'
-      : `relative inline-flex items-center ${className}`;
+  const rootClassName = cn('relative inline-flex items-center', className);
 
   if (pulseCount === 0) {
     return <span className={rootClassName}>{children}</span>;
@@ -35,7 +33,9 @@ export const PublishPulse = ({ pulseKey, children, className }: PublishPulseProp
         key={`halo-${pulseCount}`}
         animate={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 1.26 }}
         aria-hidden="true"
-        className="pointer-events-none absolute -inset-1 rounded-full border border-accent/45 bg-accent/15"
+        className="
+          pointer-events-none absolute -inset-1 rounded-full border border-accent/45 bg-accent/15
+        "
         initial={shouldReduceMotion ? { opacity: 0.45 } : { opacity: 0.55, scale: 0.94 }}
         transition={{ duration: 0.44, ease: MOTION_EASE.out }}
       />

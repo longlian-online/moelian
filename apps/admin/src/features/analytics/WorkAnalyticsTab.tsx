@@ -216,7 +216,7 @@ export const WorkAnalyticsTab = ({
           {workDetailQuery.isPending && workSummary === undefined ? (
             <div className={metricGridClass} data-testid="work-analytics-metrics-loading">
               {skeletonKeys.map((key) => (
-                <Skeleton key={key} className="h-[118px] w-full rounded-2xl" />
+                <Skeleton key={key} className="h-29.5 w-full rounded-2xl" />
               ))}
             </div>
           ) : workSummary !== undefined ? (

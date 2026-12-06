@@ -52,15 +52,25 @@ export const OverviewMetricBand = ({
         </Card>
       ) : loading && overview === undefined ? (
         <div
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          className="
+            grid grid-cols-1 gap-4
+            sm:grid-cols-2
+            xl:grid-cols-4
+          "
           data-testid="overview-metrics-loading"
         >
           {METRIC_SKELETON_KEYS.map((key) => (
-            <Skeleton key={key} className="h-[126px] w-full rounded-2xl" />
+            <Skeleton key={key} className="h-31.5 w-full rounded-2xl" />
           ))}
         </div>
       ) : overview !== undefined ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div
+          className="
+            grid grid-cols-1 gap-4
+            sm:grid-cols-2
+            xl:grid-cols-4
+          "
+        >
           <StatCard
             icon={<Eye strokeWidth={1.75} />}
             label="作品详情访问"
@@ -106,7 +116,12 @@ export const OverviewMetricBand = ({
         >
           {readyDraftChapterCount > 0 ? (
             <Link
-              className="studio-press inline-flex items-center gap-2 rounded-full border border-warning/35 bg-warning-soft/55 px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-warning-soft"
+              className="
+                inline-flex studio-press items-center gap-2 rounded-full border border-warning/35
+                bg-warning-soft/55 px-3.5 py-1.5 text-xs font-medium text-foreground
+                transition-colors
+                hover:bg-warning-soft
+              "
               search={{ ...DEFAULT_WORKS_SEARCH, hasReadyDraft: true }}
               to="/works"
             >
@@ -121,7 +136,13 @@ export const OverviewMetricBand = ({
 
           {hasPulseError ? (
             <button
-              className="studio-press inline-flex items-center gap-1.5 rounded-full border border-danger/30 bg-danger-soft/50 px-3.5 py-1.5 text-xs font-medium text-danger-soft-foreground transition-colors hover:bg-danger-soft focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
+              className="
+                inline-flex studio-press items-center gap-1.5 rounded-full border border-danger/30
+                bg-danger-soft/50 px-3.5 py-1.5 text-xs font-medium text-danger-soft-foreground
+                transition-colors
+                hover:bg-danger-soft
+                focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+              "
               type="button"
               onClick={onRetryPulse}
             >
@@ -133,7 +154,12 @@ export const OverviewMetricBand = ({
 
           {classificationCount > 0 ? (
             <Link
-              className="studio-press inline-flex items-center gap-2 rounded-full border border-accent/25 bg-accent-soft/60 px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent-soft"
+              className="
+                inline-flex studio-press items-center gap-2 rounded-full border border-accent/25
+                bg-accent-soft/60 px-3.5 py-1.5 text-xs font-medium text-foreground
+                transition-colors
+                hover:bg-accent-soft
+              "
               search={{ ...DEFAULT_WORKS_SEARCH, hasClassification: true }}
               to="/works"
             >

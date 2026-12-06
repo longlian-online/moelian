@@ -20,6 +20,7 @@ import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
 import { StatusBadge } from '@/components/StatusBadge';
 import { resolveSortableMove } from '@/lib/dnd';
+import { cn } from '@/lib/tv';
 import { ContentType } from '@moelian/contracts/common';
 
 import { uploadFileName } from './kernel/drop';
@@ -138,20 +139,24 @@ const MangaPageCard = ({
     // 锁定态不挂载可拖拽 ref，避免 @dnd-kit 在无把手时将整卡标为 aria-disabled 阻塞预览。
     <div
       ref={isOrderLocked ? undefined : ref}
-      className={`flex flex-col overflow-hidden rounded-xl border bg-surface transition-shadow ${
+      className={cn(
+        'flex flex-col overflow-hidden rounded-xl border bg-surface transition-shadow',
         isDragging
           ? 'z-10 border-accent shadow-lg ring-2 ring-accent/35'
           : hasError
             ? 'border-danger/50 bg-danger/5'
-            : 'border-border/80'
-      }`}
+            : 'border-border/80',
+      )}
       data-page-index={index + 1}
       data-testid={`manga-page-card-${index + 1}`}
     >
-      <div className="relative aspect-[3/4] w-full overflow-hidden bg-surface-secondary">
+      <div className="relative aspect-3/4 w-full overflow-hidden bg-surface-secondary">
         <button
           aria-label={`预览第 ${index + 1} 页`}
-          className="group relative block size-full focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
+          className="
+            group relative block size-full
+            focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+          "
           type="button"
           onClick={() => onOpenLightbox(index)}
         >
@@ -167,15 +172,26 @@ const MangaPageCard = ({
           ) : (
             <div className="flex size-full flex-col items-center justify-center gap-1 text-muted">
               <ImageOff aria-hidden="true" className="size-5 opacity-70" />
-              <span className="text-[11px]">已释放缓存</span>
+              <span className="text-2xs">已释放缓存</span>
             </div>
           )}
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-opacity group-hover:bg-black/25 group-hover:opacity-100">
-            <Eye aria-hidden="true" className="size-5 text-white" strokeWidth={1.75} />
+          <span
+            className="
+              pointer-events-none absolute inset-0 flex items-center justify-center bg-scrim/0
+              opacity-0 transition-opacity
+              group-hover:bg-scrim/25 group-hover:opacity-100
+            "
+          >
+            <Eye aria-hidden="true" className="size-5 text-on-scrim" strokeWidth={1.75} />
           </span>
         </button>
 
-        <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
+        <span
+          className="
+            pointer-events-none absolute top-1.5 left-1.5 rounded-md bg-scrim/70 px-1.5 py-0.5
+            text-2xs font-medium text-on-scrim tabular-nums
+          "
+        >
           #{index + 1}
         </span>
 
@@ -183,20 +199,30 @@ const MangaPageCard = ({
           <button
             ref={handleRef}
             aria-label={`拖拽调整第 ${index + 1} 页顺序`}
-            className="absolute top-1.5 right-1.5 inline-flex size-6 cursor-grab items-center justify-center rounded-md bg-black/60 text-white/90 hover:bg-black/80 active:cursor-grabbing"
+            className="
+              absolute top-1.5 right-1.5 inline-flex size-6 cursor-grab items-center justify-center
+              rounded-md bg-scrim/60 text-on-scrim/90
+              hover:bg-scrim/80
+              active:cursor-grabbing
+            "
             type="button"
           >
             <GripVertical aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
           </button>
         ) : null}
 
-        <span className="pointer-events-none absolute right-1.5 bottom-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] text-white/95 tabular-nums">
+        <span
+          className="
+            pointer-events-none absolute right-1.5 bottom-1.5 rounded-md bg-scrim/65 px-1.5 py-0.5
+            text-2xs text-on-scrim/95 tabular-nums
+          "
+        >
           {formatSavingsLabel(file)}
         </span>
       </div>
 
       <div className="flex flex-col gap-1.5 p-2">
-        <div className="flex items-center justify-between gap-1 text-[11px]">
+        <div className="flex items-center justify-between gap-1 text-2xs">
           <span
             className="truncate font-medium text-foreground tabular-nums"
             title={uploadFileName(file.sourceName)}
@@ -213,7 +239,7 @@ const MangaPageCard = ({
         </div>
 
         {hasError ? (
-          <p className="line-clamp-2 text-[11px] leading-snug text-danger" title={errorText}>
+          <p className="line-clamp-2 text-2xs/snug text-danger" title={errorText}>
             <AlertTriangle aria-hidden="true" className="mr-1 inline size-3" />
             {errorText}
           </p>
@@ -250,7 +276,12 @@ const MangaPageCard = ({
                 <>
                   <button
                     aria-label={`前移第 ${index + 1} 页`}
-                    className="inline-flex size-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-35"
+                    className="
+                      inline-flex size-6 items-center justify-center rounded-md text-muted
+                      transition-colors
+                      hover:bg-surface-secondary hover:text-foreground
+                      disabled:opacity-35
+                    "
                     disabled={index === 0}
                     type="button"
                     onClick={() => onMoveTo(index, index - 1)}
@@ -259,7 +290,12 @@ const MangaPageCard = ({
                   </button>
                   <button
                     aria-label={`后移第 ${index + 1} 页`}
-                    className="inline-flex size-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-35"
+                    className="
+                      inline-flex size-6 items-center justify-center rounded-md text-muted
+                      transition-colors
+                      hover:bg-surface-secondary hover:text-foreground
+                      disabled:opacity-35
+                    "
                     disabled={index >= total - 1}
                     type="button"
                     onClick={() => onMoveTo(index, index + 1)}
@@ -269,7 +305,10 @@ const MangaPageCard = ({
                   {total > 2 ? (
                     <button
                       aria-label={`将第 ${index + 1} 页跳转到指定页序`}
-                      className="rounded-md px-1.5 py-0.5 text-[11px] text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+                      className="
+                        rounded-md px-1.5 py-0.5 text-2xs text-muted transition-colors
+                        hover:bg-surface-secondary hover:text-foreground
+                      "
                       type="button"
                       onClick={() => {
                         setJumpDraft(String(index + 1));
@@ -287,7 +326,11 @@ const MangaPageCard = ({
               {canMutateFiles && file.error !== undefined && file.error.length > 0 ? (
                 <button
                   aria-label={`重试转换第 ${index + 1} 页`}
-                  className="inline-flex size-6 items-center justify-center rounded-md text-accent transition-colors hover:bg-accent-soft"
+                  className="
+                    inline-flex size-6 items-center justify-center rounded-md text-accent
+                    transition-colors
+                    hover:bg-accent-soft
+                  "
                   title="重试转换"
                   type="button"
                   onClick={() => onRetryProcessing(file.sourceName)}
@@ -299,7 +342,11 @@ const MangaPageCard = ({
               {canMutateFiles && fileStatus?.state === 'Failed' ? (
                 <button
                   aria-label={`重试上传第 ${index + 1} 页`}
-                  className="inline-flex size-6 items-center justify-center rounded-md text-accent transition-colors hover:bg-accent-soft"
+                  className="
+                    inline-flex size-6 items-center justify-center rounded-md text-accent
+                    transition-colors
+                    hover:bg-accent-soft
+                  "
                   title="重试上传"
                   type="button"
                   onClick={() => onRetryUpload(index)}
@@ -320,7 +367,11 @@ const MangaPageCard = ({
                   />
                   <button
                     aria-label={`替换第 ${index + 1} 页`}
-                    className="inline-flex size-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+                    className="
+                      inline-flex size-6 items-center justify-center rounded-md text-muted
+                      transition-colors
+                      hover:bg-surface-secondary hover:text-foreground
+                    "
                     title="替换图片"
                     type="button"
                     onClick={() => replaceInputRef.current?.click()}
@@ -341,7 +392,10 @@ const MangaPageCard = ({
                     onChange={(event) => handleReplaceInput(event, true)}
                   />
                   <button
-                    className="rounded-md px-1 py-0.5 text-[10px] font-medium text-accent hover:bg-accent-soft"
+                    className="
+                      rounded-md px-1 py-0.5 text-2xs font-medium text-accent
+                      hover:bg-accent-soft
+                    "
                     type="button"
                     onClick={() => originalInputRef.current?.click()}
                   >
@@ -353,7 +407,11 @@ const MangaPageCard = ({
               {!isOrderLocked ? (
                 <button
                   aria-label={`删除第 ${index + 1} 页`}
-                  className="inline-flex size-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                  className="
+                    inline-flex size-6 items-center justify-center rounded-md text-muted
+                    transition-colors
+                    hover:bg-danger/10 hover:text-danger
+                  "
                   title="删除此页"
                   type="button"
                   onClick={() => onRemove(index)}
@@ -423,7 +481,7 @@ const MangaVirtualRows = ({
   return (
     <div
       ref={scrollRef}
-      className="max-h-[540px] overflow-y-auto pr-1"
+      className="max-h-135 overflow-y-auto pr-1"
       data-testid="manga-workbench-virtual-list"
     >
       <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>

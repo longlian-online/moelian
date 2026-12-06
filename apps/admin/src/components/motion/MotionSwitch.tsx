@@ -26,7 +26,14 @@ export const MotionSwitch = ({
         <m.div
           key={contentKey}
           animate={{ opacity: 1, y: 0 }}
-          className={className === undefined ? 'w-full min-w-0' : `w-full min-w-0 ${className}`}
+          className={
+            className === undefined
+              ? 'w-full min-w-0'
+              : `
+                w-full min-w-0
+                ${className}
+              `
+          }
           exit={
             shouldReduceMotion
               ? { opacity: 0, transition: MOTION_TWEEN.fade }

@@ -11,6 +11,7 @@ import { MotionIndicator } from '@/components/motion/MotionIndicator';
 import { WorkAnalyticsTab } from '@/features/analytics/WorkAnalyticsTab';
 import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
 import { extractOrpcErrorCode, orpc } from '@/lib/orpc';
+import { cn } from '@/lib/tv';
 import { PositiveIntIdParamSchema, PublishStatus } from '@moelian/contracts/common';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
@@ -74,7 +75,13 @@ const WorkStudioContent = ({
 
   if (workQuery.isPending) {
     return (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div
+        className="
+          mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6
+          sm:px-6
+          lg:px-8
+        "
+      >
         <Skeleton className="h-6 w-32 rounded-md" />
         <Skeleton className="h-36 w-full rounded-2xl" />
         <Skeleton className="h-80 w-full rounded-2xl" />
@@ -85,7 +92,13 @@ const WorkStudioContent = ({
   if (workQuery.isError) {
     const isNotFound = extractOrpcErrorCode(workQuery.error) === NOT_FOUND_CODE;
     return (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div
+        className="
+          mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6
+          sm:px-6
+          lg:px-8
+        "
+      >
         <Card className="border border-border/80 bg-surface">
           {isNotFound ? (
             <EmptyState
@@ -136,7 +149,13 @@ const WorkStudioContent = ({
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div
+      className="
+        mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6
+        sm:px-6
+        lg:px-8
+      "
+    >
       <WorkStudioHeader
         isTogglingStatus={isTogglingStatus}
         publishPulseKey={publishPulseKey}
@@ -149,7 +168,10 @@ const WorkStudioContent = ({
         <LayoutGroup id="work-studio-tabs">
           <div
             aria-label="单作工作区标签"
-            className="flex gap-1 overflow-x-auto border-b border-separator px-4 sm:px-5"
+            className="
+              flex gap-1 overflow-x-auto border-b border-separator px-4
+              sm:px-5
+            "
             role="tablist"
           >
             {STUDIO_TABS.map((tab) => {
@@ -160,9 +182,20 @@ const WorkStudioContent = ({
                 <button
                   key={tab.key}
                   aria-selected={active}
-                  className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-t-lg px-3.5 py-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none focus-visible:ring-inset ${
-                    active ? 'text-accent' : 'text-muted hover:text-foreground'
-                  }`}
+                  className={cn(
+                    `
+                      relative inline-flex shrink-0 items-center gap-1.5 rounded-t-lg px-3.5 py-3
+                      text-sm font-medium whitespace-nowrap transition-colors
+                      focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                      focus-visible:ring-inset
+                    `,
+                    active
+                      ? 'text-accent'
+                      : `
+                        text-muted
+                        hover:text-foreground
+                      `,
+                  )}
                   role="tab"
                   type="button"
                   onClick={() => {
@@ -171,10 +204,15 @@ const WorkStudioContent = ({
                     }
                   }}
                 >
-                  <Icon aria-hidden="true" className="size-[15px]" strokeWidth={1.75} />
+                  <Icon aria-hidden="true" className="size-4" strokeWidth={1.75} />
                   <span>{tab.label}</span>
                   {badge !== null ? (
-                    <span className="rounded-full bg-surface-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted tabular-nums">
+                    <span
+                      className="
+                        rounded-full bg-surface-secondary px-1.5 py-0.5 text-2xs font-medium
+                        text-muted tabular-nums
+                      "
+                    >
                       {badge}
                     </span>
                   ) : null}
@@ -190,7 +228,12 @@ const WorkStudioContent = ({
           </div>
         </LayoutGroup>
 
-        <div className="p-4 sm:p-5">
+        <div
+          className="
+            p-4
+            sm:p-5
+          "
+        >
           {search.tab === 'chapters' ? (
             <WorkChaptersTab
               key={work.id}
@@ -236,7 +279,13 @@ export const WorkStudioPageView = ({
   const parsedWorkIdResult = PositiveIntIdParamSchema.safeParse(rawWorkId);
   if (!parsedWorkIdResult.success) {
     return (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div
+        className="
+          mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6
+          sm:px-6
+          lg:px-8
+        "
+      >
         <Card className="border border-border/80 bg-surface">
           <EmptyState
             action={

@@ -2,6 +2,8 @@ import { Card, Tooltip } from '@heroui/react';
 import { Info, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { cn, tv } from '@/lib/tv';
+
 import { IconBadge } from './IconBadge';
 import type { IconBadgeTone } from './IconBadge';
 
@@ -29,19 +31,29 @@ export interface StatCardProps {
   readonly className?: string;
 }
 
-const TREND_STYLE: Record<StatCardTrendDirection, string> = {
-  up: 'bg-success-soft text-success-soft-foreground',
-  down: 'bg-danger-soft text-danger-soft-foreground',
-  flat: 'bg-surface-secondary text-muted',
-};
+const trendBadgeVariants = tv({
+  base: 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium tabular-nums',
+  variants: {
+    direction: {
+      up: 'bg-success-soft text-success-soft-foreground',
+      down: 'bg-danger-soft text-danger-soft-foreground',
+      flat: 'bg-surface-secondary text-muted',
+    },
+  },
+});
 
-const PROGRESS_BAR_STYLE: Record<IconBadgeTone, string> = {
-  neutral: 'bg-muted/70',
-  accent: 'bg-accent',
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
-};
+const progressBarVariants = tv({
+  base: 'h-full rounded-full',
+  variants: {
+    tone: {
+      neutral: 'bg-muted/70',
+      accent: 'bg-accent',
+      success: 'bg-success',
+      warning: 'bg-warning',
+      danger: 'bg-danger',
+    },
+  },
+});
 
 const clampPercent = (percent: number): number => Math.min(100, Math.max(0, percent));
 
@@ -71,7 +83,10 @@ export const StatCard = ({
 
   return (
     <Card
-      className={`flex flex-col justify-between gap-3 border border-border/80 bg-surface p-4 ${className ?? ''}`}
+      className={cn(
+        'flex flex-col justify-between gap-3 border border-border/80 bg-surface p-4',
+        className,
+      )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1.5 pt-0.5">
@@ -80,13 +95,17 @@ export const StatCard = ({
             <Tooltip delay={150}>
               <Tooltip.Trigger
                 aria-label={`${label}口径说明`}
-                className="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-muted/75 transition-colors hover:text-foreground"
+                className="
+                  inline-flex size-4 shrink-0 items-center justify-center rounded-full text-muted/75
+                  transition-colors
+                  hover:text-foreground
+                "
               >
                 <Info aria-hidden="true" className="size-3.5" />
               </Tooltip.Trigger>
               <Tooltip.Content showArrow>
                 <Tooltip.Arrow />
-                <p className="max-w-56 text-xs leading-relaxed">{hint}</p>
+                <p className="max-w-56 text-xs/relaxed">{hint}</p>
               </Tooltip.Content>
             </Tooltip>
           ) : null}
@@ -103,7 +122,7 @@ export const StatCard = ({
           <div className="flex flex-col gap-1.5">
             <div className="h-1 w-full overflow-hidden rounded-full bg-surface-tertiary">
               <div
-                className={`h-full rounded-full ${PROGRESS_BAR_STYLE[tone]}`}
+                className={progressBarVariants({ tone })}
                 style={{
                   transform: `scaleX(${clampedPercent / 100})`,
                   transformOrigin: 'left',
@@ -116,9 +135,7 @@ export const StatCard = ({
 
         {trend ? (
           <div className="flex items-center gap-1.5">
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${TREND_STYLE[trendDirection]}`}
-            >
+            <span className={trendBadgeVariants({ direction: trendDirection })}>
               {renderTrendIcon(trendDirection)}
               <span>{trend.label}</span>
             </span>

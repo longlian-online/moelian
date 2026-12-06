@@ -54,7 +54,12 @@ const createTagColumns = (
         const tag = row.original;
         if (tag.coverUrl === null) {
           return (
-            <div className="flex aspect-[4/3] w-20 items-center justify-center rounded-lg border border-border/60 bg-surface-secondary text-muted/60">
+            <div
+              className="
+                flex aspect-4/3 w-20 items-center justify-center rounded-lg border border-border/60
+                bg-surface-secondary text-muted/60
+              "
+            >
               <ImageOff aria-hidden="true" className="size-4" strokeWidth={1.5} />
             </div>
           );
@@ -62,7 +67,11 @@ const createTagColumns = (
         return (
           <button
             aria-label={`预览标签「${tag.name}」封面`}
-            className="group relative block aspect-[4/3] w-20 overflow-hidden rounded-lg border border-border/60 bg-surface-secondary transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
+            className="
+              group relative block aspect-4/3 w-20 overflow-hidden rounded-lg border
+              border-border/60 bg-surface-secondary transition-transform duration-state
+              focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+            "
             type="button"
             onClick={() =>
               actions.onPreviewCover({
@@ -76,7 +85,10 @@ const createTagColumns = (
           >
             <img
               alt={`${tag.name} 封面`}
-              className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
+              className="
+                size-full object-cover transition-transform duration-state
+                group-hover:scale-105
+              "
               src={tag.coverUrl}
             />
           </button>
@@ -159,7 +171,7 @@ const createTagColumns = (
                 </Tooltip.Trigger>
                 <Tooltip.Content showArrow>
                   <Tooltip.Arrow />
-                  <p className="max-w-56 text-xs leading-relaxed">
+                  <p className="max-w-56 text-xs/relaxed">
                     该标签下仍关联 {tag.workTotal} 部作品，请先在关联作品中解绑
                   </p>
                 </Tooltip.Content>
@@ -264,7 +276,13 @@ export const TagsPageView = ({ search, onSearchChange }: TagsPageViewProps) => {
   });
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div
+      className="
+        mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6
+        sm:px-6
+        lg:px-8
+      "
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <IconBadge icon={<Tag strokeWidth={1.75} />} size="sm" tone="accent" />
@@ -303,15 +321,15 @@ export const TagsPageView = ({ search, onSearchChange }: TagsPageViewProps) => {
         >
           <Tabs.ListContainer>
             <Tabs.List aria-label="按标签分类筛选" className="w-fit">
-              <Tabs.Tab className="whitespace-nowrap px-3.5" id="all">
+              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="all">
                 全部
                 <Tabs.Indicator />
               </Tabs.Tab>
-              <Tabs.Tab className="whitespace-nowrap px-3.5" id="Genre">
+              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Genre">
                 题材
                 <Tabs.Indicator />
               </Tabs.Tab>
-              <Tabs.Tab className="whitespace-nowrap px-3.5" id="Ending">
+              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Ending">
                 结局
                 <Tabs.Indicator />
               </Tabs.Tab>
@@ -321,7 +339,10 @@ export const TagsPageView = ({ search, onSearchChange }: TagsPageViewProps) => {
 
         <SearchField
           aria-label="搜索标签"
-          className="w-full sm:w-72"
+          className="
+            w-full
+            sm:w-72
+          "
           name="tags-search"
           value={draftQ}
           variant="secondary"

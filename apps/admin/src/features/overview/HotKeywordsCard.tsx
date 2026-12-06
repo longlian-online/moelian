@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { IconBadge } from '@/components/IconBadge';
 import { StatusBadge } from '@/components/StatusBadge';
 import { formatMetricCount } from '@/features/analytics/format';
+import { cn } from '@/lib/tv';
 import type { AnalyticsHotKeyword } from '@moelian/contracts/admin';
 
 export interface HotKeywordsCardProps {
@@ -51,11 +52,15 @@ export const HotKeywordsCard = ({ keywords, loading }: HotKeywordsCardProps) => 
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <span
-                        className={`inline-flex size-5 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold tabular-nums ${
+                        className={cn(
+                          `
+                            inline-flex size-5 shrink-0 items-center justify-center rounded-md
+                            text-2xs font-semibold tabular-nums
+                          `,
                           isTopThree
                             ? 'bg-accent-soft text-accent-soft-foreground'
-                            : 'bg-surface-secondary text-muted'
-                        }`}
+                            : 'bg-surface-secondary text-muted',
+                        )}
                       >
                         {rank}
                       </span>
@@ -70,7 +75,10 @@ export const HotKeywordsCard = ({ keywords, loading }: HotKeywordsCardProps) => 
 
                   <div className="h-1 w-full overflow-hidden rounded-full bg-surface-tertiary/80">
                     <div
-                      className={`h-full rounded-full ${isTopThree ? 'bg-accent/75' : 'bg-accent/40'}`}
+                      className={cn(
+                        'h-full rounded-full',
+                        isTopThree ? 'bg-accent/75' : 'bg-accent/40',
+                      )}
                       style={{ width: `${ratioPercent}%` }}
                     />
                   </div>

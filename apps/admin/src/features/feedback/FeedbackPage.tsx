@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { IconBadge } from '@/components/IconBadge';
 import { orpc } from '@/lib/orpc';
+import { cn } from '@/lib/tv';
 import { useDebouncedSearchValue } from '@/lib/ui-hooks';
 
 import { FeedbackCard } from './FeedbackCard';
@@ -55,7 +56,13 @@ export const FeedbackPageView = ({ search, onSearchChange }: FeedbackPageViewPro
     !feedbackQuery.isFetching && feedbackQuery.error !== null && items.length === 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div
+      className="
+        mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6
+        sm:px-6
+        lg:px-8
+      "
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <IconBadge icon={<Mail strokeWidth={1.75} />} size="sm" tone="accent" />
@@ -72,17 +79,25 @@ export const FeedbackPageView = ({ search, onSearchChange }: FeedbackPageViewPro
         >
           <RotateCw
             aria-hidden="true"
-            className={`size-3.5 ${feedbackQuery.isFetching ? 'animate-spin' : ''}`}
+            className={cn('size-3.5', feedbackQuery.isFetching && 'animate-spin')}
             strokeWidth={1.75}
           />
           刷新
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface px-4 py-3">
+      <div
+        className="
+          flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80
+          bg-surface px-4 py-3
+        "
+      >
         <SearchField
           aria-label="搜索读者来信"
-          className="w-full sm:max-w-sm sm:flex-1"
+          className="
+            w-full
+            sm:max-w-sm sm:flex-1
+          "
           name="feedback-search"
           value={draftQ}
           variant="secondary"
@@ -164,9 +179,10 @@ export const FeedbackPageView = ({ search, onSearchChange }: FeedbackPageViewPro
       ) : (
         <div
           aria-busy={isRefetching || undefined}
-          className={`flex flex-col gap-4 transition-opacity duration-150 ${
-            isRefetching ? 'opacity-60' : 'opacity-100'
-          }`}
+          className={cn(
+            'flex flex-col gap-4 transition-opacity duration-state',
+            isRefetching ? 'opacity-60' : 'opacity-100',
+          )}
         >
           {items.map((item) => (
             <FeedbackCard key={item.id} item={item} />

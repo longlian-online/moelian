@@ -20,6 +20,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { moveArrayItem, resolveSortableMove } from '@/lib/dnd';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
+import { cn } from '@/lib/tv';
 import type { AdminChapterListItem } from '@moelian/contracts/admin';
 import { PublishStatus, SortOrder } from '@moelian/contracts/common';
 import type { AppErrorCode } from '@moelian/contracts/errors';
@@ -62,9 +63,13 @@ const SortableChapterRow = ({
   return (
     <div
       ref={ref}
-      className={`flex items-center justify-between gap-3 rounded-xl border bg-surface px-3.5 py-2.5 transition-shadow ${
-        isDragging ? 'z-10 border-accent shadow-md ring-2 ring-accent/30' : 'border-border/80'
-      }`}
+      className={cn(
+        `
+          flex items-center justify-between gap-3 rounded-xl border bg-surface px-3.5 py-2.5
+          transition-shadow
+        `,
+        isDragging ? 'z-10 border-accent shadow-md ring-2 ring-accent/30' : 'border-border/80',
+      )}
       data-chapter-id={chapter.id}
       data-testid={`reorder-row-${index + 1}`}
     >
@@ -72,14 +77,25 @@ const SortableChapterRow = ({
         <button
           ref={handleRef}
           aria-label={`拖拽排序 ${chapter.title}`}
-          className="inline-flex size-7 shrink-0 cursor-grab items-center justify-center rounded-lg text-muted hover:bg-surface-secondary hover:text-foreground active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
+          className="
+            inline-flex size-7 shrink-0 cursor-grab items-center justify-center rounded-lg
+            text-muted
+            hover:bg-surface-secondary hover:text-foreground
+            active:cursor-grabbing
+            disabled:cursor-not-allowed disabled:opacity-40
+          "
           disabled={disabled}
           type="button"
         >
           <GripVertical aria-hidden="true" className="size-4" strokeWidth={1.75} />
         </button>
 
-        <span className="w-10 shrink-0 rounded-md bg-surface-secondary px-1.5 py-0.5 text-center text-xs font-medium text-muted tabular-nums">
+        <span
+          className="
+            w-10 shrink-0 rounded-md bg-surface-secondary px-1.5 py-0.5 text-center text-xs
+            font-medium text-muted tabular-nums
+          "
+        >
           #{index + 1}
         </span>
 
@@ -97,7 +113,11 @@ const SortableChapterRow = ({
       <div className="flex shrink-0 items-center gap-1">
         <button
           aria-label={`置顶 ${chapter.title}`}
-          className="inline-flex size-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-35"
+          className="
+            inline-flex size-7 items-center justify-center rounded-lg text-muted transition-colors
+            hover:bg-surface-secondary hover:text-foreground
+            disabled:opacity-35
+          "
           disabled={disabled || index === 0}
           title="移至第 1 话"
           type="button"
@@ -107,7 +127,11 @@ const SortableChapterRow = ({
         </button>
         <button
           aria-label={`上移 ${chapter.title}`}
-          className="inline-flex size-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-35"
+          className="
+            inline-flex size-7 items-center justify-center rounded-lg text-muted transition-colors
+            hover:bg-surface-secondary hover:text-foreground
+            disabled:opacity-35
+          "
           disabled={disabled || index === 0}
           title="上移一位"
           type="button"
@@ -117,7 +141,11 @@ const SortableChapterRow = ({
         </button>
         <button
           aria-label={`下移 ${chapter.title}`}
-          className="inline-flex size-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-35"
+          className="
+            inline-flex size-7 items-center justify-center rounded-lg text-muted transition-colors
+            hover:bg-surface-secondary hover:text-foreground
+            disabled:opacity-35
+          "
           disabled={disabled || index >= total - 1}
           title="下移一位"
           type="button"
@@ -232,7 +260,12 @@ export const ChapterReorderPanel = ({ workId, onExit }: ChapterReorderPanelProps
 
   return (
     <div className="flex flex-col gap-4" data-testid="chapter-reorder-panel">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent-soft/35 px-4 py-3">
+      <div
+        className="
+          flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30
+          bg-accent-soft/35 px-4 py-3
+        "
+      >
         <div className="flex items-center gap-2.5">
           <ListOrdered
             aria-hidden="true"

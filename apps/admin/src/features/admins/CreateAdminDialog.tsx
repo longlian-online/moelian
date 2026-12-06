@@ -199,7 +199,7 @@ export const CreateAdminDialog = ({ open, onOpenChange, onCreated }: CreateAdmin
       }}
     >
       <Modal.Container placement="center" size="sm">
-        <Modal.Dialog className="sm:max-w-[440px]">
+        <Modal.Dialog className="sm:max-w-110">
           <CreateAdminFormBody
             key={openSession}
             isSubmitting={isSubmitting}

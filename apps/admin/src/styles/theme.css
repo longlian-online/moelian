@@ -32,6 +32,9 @@
   --danger: oklch(0.57 0.175 24);
   --danger-foreground: var(--snow);
 
+  --scrim: var(--black);
+  --on-scrim: var(--white);
+
   --chart-1: var(--accent);
   --chart-2: oklch(0.6971 0.0711 27.96);
   --chart-3: oklch(0.62 0.078 155);
@@ -48,6 +51,18 @@
   --duration-drawer: 280ms;
 }
 
+@custom-variant mouse (@media (hover: hover) and (pointer: fine));
+
+@theme inline {
+  --color-scrim: var(--scrim);
+  --color-on-scrim: var(--on-scrim);
+}
+
+@theme {
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+}
+
 @layer base {
   table,
   time,
@@ -56,55 +71,79 @@
   }
 }
 
-@layer utilities {
-  .studio-cover-hover {
-    transition: transform var(--duration-state) var(--ease-out);
-  }
+@utility duration-press {
+  transition-duration: var(--duration-press);
+}
+
+@utility duration-state {
+  transition-duration: var(--duration-state);
+}
+
+@utility duration-size {
+  transition-duration: var(--duration-size);
+}
+
+@utility duration-drawer {
+  transition-duration: var(--duration-drawer);
+}
+
+@utility studio-cover-hover {
+  transition: transform var(--duration-state) var(--ease-out);
 
   @media (hover: hover) and (pointer: fine) {
-    .studio-cover-hover:hover {
+    &:hover {
       transform: translateY(-3px);
     }
   }
 
-  .studio-press {
-    transition: transform var(--duration-press) var(--ease-out);
-  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-state) ease;
 
-  .studio-press:active {
+    &:hover {
+      transform: none;
+    }
+  }
+}
+
+@utility studio-press {
+  transition: transform var(--duration-press) var(--ease-out);
+
+  &:active {
     transform: scale(0.97);
   }
 
-  .studio-dual-drawer {
-    transition:
-      translate 250ms var(--ease-drawer),
-      width var(--duration-drawer) var(--ease-drawer);
-  }
-
-  .studio-sidebar-width {
-    transition: width var(--duration-state) var(--ease-out);
-  }
-
-  .studio-fade-in {
-    opacity: 1;
-    transition: opacity var(--duration-state) var(--ease-out);
-
-    @starting-style {
-      opacity: 0;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .studio-cover-hover,
-    .studio-press,
-    .studio-dual-drawer,
-    .studio-sidebar-width {
-      transition: opacity var(--duration-state) ease;
-    }
+    transition: opacity var(--duration-state) ease;
 
-    .studio-cover-hover:hover,
-    .studio-press:active {
+    &:active {
       transform: none;
     }
+  }
+}
+
+@utility studio-dual-drawer {
+  transition:
+    translate var(--duration-drawer) var(--ease-drawer),
+    width var(--duration-drawer) var(--ease-drawer);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-state) ease;
+  }
+}
+
+@utility studio-sidebar-width {
+  transition: width var(--duration-state) var(--ease-out);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-state) ease;
+  }
+}
+
+@utility studio-fade-in {
+  opacity: 1;
+  transition: opacity var(--duration-state) var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
   }
 }

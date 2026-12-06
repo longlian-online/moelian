@@ -30,7 +30,12 @@ export const FeedbackCard = ({ item }: FeedbackCardProps) => {
 
   return (
     <Card className="border border-border/80 bg-surface p-0 shadow-xs">
-      <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-separator/70 bg-surface-secondary/35 px-5 py-3">
+      <Card.Header
+        className="
+          flex flex-row flex-wrap items-center justify-between gap-3 border-b border-separator/70
+          bg-surface-secondary/35 px-5 py-3
+        "
+      >
         <div className="flex items-center gap-2 text-xs text-muted">
           <Mail aria-hidden="true" className="size-3.5 shrink-0 text-accent" strokeWidth={1.75} />
           <time className="font-medium text-foreground/85 tabular-nums">
@@ -42,7 +47,13 @@ export const FeedbackCard = ({ item }: FeedbackCardProps) => {
         <div className="flex flex-wrap items-center gap-2">
           {hasContact ? (
             <>
-              <span className="max-w-xs truncate rounded-lg border border-border/70 bg-surface px-2.5 py-1 text-xs text-foreground select-all sm:max-w-sm">
+              <span
+                className="
+                  max-w-xs truncate rounded-lg border border-border/70 bg-surface px-2.5 py-1
+                  text-xs text-foreground select-all
+                  sm:max-w-sm
+                "
+              >
                 {contact}
               </span>
               <Button
@@ -76,7 +87,7 @@ export const FeedbackCard = ({ item }: FeedbackCardProps) => {
       </Card.Header>
 
       <Card.Content className="px-5 py-4">
-        <p className="text-[15px] leading-relaxed break-words whitespace-pre-line text-foreground">
+        <p className="text-base/relaxed wrap-break-word whitespace-pre-line text-foreground">
           {item.content}
         </p>
       </Card.Content>

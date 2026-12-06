@@ -53,7 +53,7 @@ export const OneTimePasswordDialog = ({ payload, onClose }: OneTimePasswordDialo
       onOpenChange={() => {}}
     >
       <Modal.Container placement="center" size="sm">
-        <Modal.Dialog className="sm:max-w-[460px]">
+        <Modal.Dialog className="sm:max-w-115">
           {payload !== null ? (
             <>
               <Modal.Header>
@@ -76,7 +76,12 @@ export const OneTimePasswordDialog = ({ payload, onClose }: OneTimePasswordDialo
                   </Alert.Content>
                 </Alert>
 
-                <div className="flex flex-col gap-3 rounded-2xl border border-separator bg-surface-secondary/60 p-4 tabular-nums">
+                <div
+                  className="
+                    flex flex-col gap-3 rounded-2xl border border-separator bg-surface-secondary/60
+                    p-4 tabular-nums
+                  "
+                >
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs text-muted">用户名</span>
                     <span className="font-mono text-sm font-medium text-foreground select-all">
@@ -89,10 +94,17 @@ export const OneTimePasswordDialog = ({ payload, onClose }: OneTimePasswordDialo
                       <span className="text-sm text-foreground">{payload.nickname}</span>
                     </div>
                   ) : null}
-                  <div className="flex items-center justify-between gap-3 border-t border-separator/80 pt-3">
+                  <div
+                    className="
+                      flex items-center justify-between gap-3 border-t border-separator/80 pt-3
+                    "
+                  >
                     <span className="text-xs text-muted">一次性随机密码</span>
                     <code
-                      className="rounded-lg border border-border/80 bg-surface px-2.5 py-1 font-mono text-base font-semibold tracking-wider text-foreground select-all"
+                      className="
+                        rounded-lg border border-border/80 bg-surface px-2.5 py-1 font-mono
+                        text-base font-semibold tracking-wider text-foreground select-all
+                      "
                       data-testid="one-time-password-value"
                     >
                       {payload.password}

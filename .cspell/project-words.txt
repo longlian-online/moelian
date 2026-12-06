@@ -29,6 +29,7 @@ lefthook
 longlian
 lucide
 materialdesignicons
+minmax
 mmdd
 moelian
 myqcloud
@@ -39,6 +40,7 @@ nums
 nuxi
 nuxt
 nuxtrc
+oklab
 oklch
 oxfmt
 oxlint
@@ -58,6 +60,7 @@ renako
 schemaname
 setval
 songti
+ssot
 tableoid
 tanstack
 tsdown

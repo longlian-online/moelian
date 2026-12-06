@@ -75,7 +75,11 @@ export const WorkStudioHeader = ({
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2 text-xs text-muted">
         <Link
-          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+          className="
+            inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-muted
+            transition-colors
+            hover:bg-surface-secondary hover:text-foreground
+          "
           search={DEFAULT_WORKS_SEARCH}
           to="/works"
         >
@@ -89,13 +93,18 @@ export const WorkStudioHeader = ({
       </div>
 
       <Card className="border border-border/80 bg-surface p-5">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+        <div
+          className="
+            flex flex-col gap-5
+            lg:flex-row lg:items-center lg:justify-between
+          "
+        >
           <div className="flex min-w-0 items-start gap-4">
             <WorkCover alt={work.title} size="md" src={work.coverUrl} />
 
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg leading-snug font-semibold tracking-tight text-foreground">
+                <h2 className="text-lg/snug font-semibold tracking-tight text-foreground">
                   {work.title}
                 </h2>
                 <PublishPulse pulseKey={publishPulseKey}>
@@ -127,14 +136,23 @@ export const WorkStudioHeader = ({
                 </StatusBadge>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted tabular-nums">
+              <div
+                className="
+                  flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted tabular-nums
+                "
+              >
                 <span className="inline-flex items-center gap-1">
                   <Layers aria-hidden="true" className="size-3.5 opacity-75" strokeWidth={1.75} />
                   <span>
                     {work.publishedChapterCount}/{work.totalChapterCount} 话已发布
                   </span>
                   {work.readyDraftChapterCount > 0 ? (
-                    <span className="ml-1 rounded-full bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent-soft-foreground">
+                    <span
+                      className="
+                        ml-1 rounded-full bg-accent-soft px-1.5 py-0.5 text-2xs font-medium
+                        text-accent-soft-foreground
+                      "
+                    >
                       待发草稿 {work.readyDraftChapterCount}
                     </span>
                   ) : null}
@@ -163,7 +181,12 @@ export const WorkStudioHeader = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          <div
+            className="
+              flex flex-wrap items-center gap-2
+              lg:shrink-0
+            "
+          >
             {isPublished ? (
               <a
                 className={buttonVariants({
@@ -214,7 +237,7 @@ export const WorkStudioHeader = ({
                 </Tooltip.Trigger>
                 <Tooltip.Content showArrow>
                   <Tooltip.Arrow />
-                  <p className="max-w-56 text-xs leading-relaxed">{WORK_PUBLISH_GUARD_TOOLTIP}</p>
+                  <p className="max-w-56 text-xs/relaxed">{WORK_PUBLISH_GUARD_TOOLTIP}</p>
                 </Tooltip.Content>
               </Tooltip>
             ) : (

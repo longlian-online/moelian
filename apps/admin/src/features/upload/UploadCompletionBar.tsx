@@ -122,7 +122,10 @@ export const UploadCompletionBar = ({ task }: UploadCompletionBarProps) => {
           return (
             <div
               key={chapter.clientId}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/75 bg-surface px-3 py-2 text-xs"
+              className="
+                flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/75
+                bg-surface px-3 py-2 text-xs
+              "
             >
               <div className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-medium text-foreground">{chapter.title}</span>
@@ -161,7 +164,11 @@ export const UploadCompletionBar = ({ task }: UploadCompletionBarProps) => {
       </div>
 
       {!allPublished ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-separator/80 pt-3">
+        <div
+          className="
+            flex flex-wrap items-center justify-between gap-3 border-t border-separator/80 pt-3
+          "
+        >
           {isWorkDraft ? (
             <Checkbox
               isDisabled={isPublishing}
@@ -205,7 +212,12 @@ export const UploadCompletionBar = ({ task }: UploadCompletionBarProps) => {
           </Button>
         </div>
       ) : (
-        <div className="flex items-center justify-between gap-2 border-t border-separator/80 pt-3 text-xs text-success">
+        <div
+          className="
+            flex items-center justify-between gap-2 border-t border-separator/80 pt-3 text-xs
+            text-success
+          "
+        >
           <span>
             {task.mode === 'replace' ? '章节内容已替换并同步上线' : '本批章节均已发布上线'}
           </span>

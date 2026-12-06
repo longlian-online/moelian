@@ -87,7 +87,11 @@ const createWorkTableColumns = (
             <WorkCover alt={work.title} size="xs" src={work.coverUrl} />
             <div className="min-w-0">
               <Link
-                className="block max-w-36 truncate font-medium text-foreground transition-colors hover:text-accent focus-visible:underline focus-visible:outline-none"
+                className="
+                  block max-w-36 truncate font-medium text-foreground transition-colors
+                  hover:text-accent
+                  focus-visible:underline focus-visible:outline-none
+                "
                 params={{ workId: String(work.id) }}
                 search={DEFAULT_WORK_STUDIO_SEARCH}
                 title={work.title}
@@ -119,9 +123,7 @@ const createWorkTableColumns = (
               </StatusBadge>
               <span className="text-xs text-muted">{LENGTH_TYPE_LABELS[work.lengthType]}</span>
             </div>
-            <span className="text-[11px] text-muted">
-              {SERIAL_STATUS_LABELS[work.serialStatus]}
-            </span>
+            <span className="text-2xs text-muted">{SERIAL_STATUS_LABELS[work.serialStatus]}</span>
           </div>
         );
       },
@@ -159,7 +161,7 @@ const createWorkTableColumns = (
                 </Tooltip.Trigger>
                 <Tooltip.Content showArrow>
                   <Tooltip.Arrow />
-                  <p className="max-w-56 text-xs leading-relaxed">
+                  <p className="max-w-56 text-xs/relaxed">
                     {overflowTags.map((tag) => tag.name).join('、')}
                   </p>
                 </Tooltip.Content>
@@ -233,7 +235,7 @@ const createWorkTableColumns = (
               {formatWorkCount(work.viewCount)}
             </span>
             <span
-              className="text-[11px] text-muted"
+              className="text-2xs text-muted"
               title={`章节阅读 ${work.chapterViewCount.toLocaleString('zh-CN')} 次`}
             >
               章 {formatWorkCount(work.chapterViewCount)}
@@ -254,10 +256,10 @@ const createWorkTableColumns = (
         const formatted = formatSiteDateTime(publishedAt, 'minute');
         const [datePart, timePart] = formatted.split(' ');
         return (
-          <time className="flex flex-col text-xs leading-tight whitespace-nowrap text-muted tabular-nums">
+          <time className="flex flex-col text-xs/tight whitespace-nowrap text-muted tabular-nums">
             <span>{datePart}</span>
             {timePart !== undefined ? (
-              <span className="text-[11px] opacity-80">{timePart}</span>
+              <span className="text-2xs opacity-80">{timePart}</span>
             ) : null}
           </time>
         );
@@ -347,7 +349,7 @@ const createWorkTableColumns = (
                 </Tooltip.Trigger>
                 <Tooltip.Content showArrow>
                   <Tooltip.Arrow />
-                  <p className="max-w-52 text-xs leading-relaxed">{WORK_PUBLISH_GUARD_TOOLTIP}</p>
+                  <p className="max-w-52 text-xs/relaxed">{WORK_PUBLISH_GUARD_TOOLTIP}</p>
                 </Tooltip.Content>
               </Tooltip>
             ) : (

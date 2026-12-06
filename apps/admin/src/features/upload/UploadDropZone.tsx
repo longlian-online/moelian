@@ -3,6 +3,7 @@ import { AlertCircle, CloudUpload, FileUp, FolderUp, RotateCcw } from 'lucide-re
 import { useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, InputHTMLAttributes } from 'react';
 
+import { cn } from '@/lib/tv';
 import { ContentType } from '@moelian/contracts/common';
 
 import { acceptsUploadFile, readDroppedFiles } from './kernel/drop';
@@ -98,7 +99,12 @@ export const UploadDropZone = ({
   return (
     <div className="flex flex-col gap-3">
       {task.replaceTarget !== null ? (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-accent/25 bg-accent-soft/45 px-3.5 py-2.5 text-xs text-accent-soft-foreground">
+        <div
+          className="
+            flex items-center justify-between gap-2 rounded-xl border border-accent/25
+            bg-accent-soft/45 px-3.5 py-2.5 text-xs text-accent-soft-foreground
+          "
+        >
           <span className="truncate font-medium">
             替换模式 · 目标章节：《{task.replaceTarget.title}》
           </span>
@@ -108,7 +114,10 @@ export const UploadDropZone = ({
 
       {task.recovery !== null ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-xs text-foreground"
+          className="
+            flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40
+            bg-warning/10 px-3.5 py-3 text-xs text-foreground
+          "
           data-testid="upload-recovery-banner"
         >
           <div className="flex min-w-0 flex-1 items-start gap-2">
@@ -138,11 +147,19 @@ export const UploadDropZone = ({
       ) : null}
 
       <div
-        className={`flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-5 py-6 text-center transition-colors ${
+        className={cn(
+          `
+            flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-5
+            py-6 text-center transition-colors
+          `,
           isDraggingOver
             ? 'border-accent bg-accent-soft/35'
-            : 'border-border bg-surface-secondary/45 hover:border-accent/50'
-        } ${isBusy ? 'pointer-events-none opacity-60' : ''}`}
+            : `
+              border-border bg-surface-secondary/45
+              hover:border-accent/50
+            `,
+          isBusy && 'pointer-events-none opacity-60',
+        )}
         data-testid="upload-dropzone"
         onDragLeave={handleDragLeave}
         onDragOver={(event) => {
@@ -153,7 +170,12 @@ export const UploadDropZone = ({
         }}
         onDrop={(event) => void handleDrop(event)}
       >
-        <div className="flex size-10 items-center justify-center rounded-xl bg-accent-soft text-accent-soft-foreground">
+        <div
+          className="
+            flex size-10 items-center justify-center rounded-xl bg-accent-soft
+            text-accent-soft-foreground
+          "
+        >
           <CloudUpload aria-hidden="true" className="size-5" strokeWidth={1.75} />
         </div>
 

@@ -59,7 +59,7 @@ const wrapWithLastActiveTooltip = (button: ReactNode, disabled: boolean): ReactN
       </Tooltip.Trigger>
       <Tooltip.Content showArrow>
         <Tooltip.Arrow />
-        <p className="max-w-56 text-xs leading-relaxed">{LAST_ACTIVE_TOOLTIP}</p>
+        <p className="max-w-56 text-xs/relaxed">{LAST_ACTIVE_TOOLTIP}</p>
       </Tooltip.Content>
     </Tooltip>
   );
@@ -366,7 +366,13 @@ export const AdminsPageView = ({ search, onSearchChange }: AdminsPageViewProps) 
   });
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div
+      className="
+        mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6
+        sm:px-6
+        lg:px-8
+      "
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <IconBadge icon={<Users strokeWidth={1.75} />} size="sm" tone="accent" />
@@ -396,15 +402,15 @@ export const AdminsPageView = ({ search, onSearchChange }: AdminsPageViewProps) 
         >
           <Tabs.ListContainer>
             <Tabs.List aria-label="按成员状态筛选" className="w-fit">
-              <Tabs.Tab className="whitespace-nowrap px-3.5" id="all">
+              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="all">
                 全部
                 <Tabs.Indicator />
               </Tabs.Tab>
-              <Tabs.Tab className="whitespace-nowrap px-3.5" id="Active">
+              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Active">
                 启用中
                 <Tabs.Indicator />
               </Tabs.Tab>
-              <Tabs.Tab className="whitespace-nowrap px-3.5" id="Disabled">
+              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Disabled">
                 已停用
                 <Tabs.Indicator />
               </Tabs.Tab>
@@ -414,7 +420,10 @@ export const AdminsPageView = ({ search, onSearchChange }: AdminsPageViewProps) 
 
         <SearchField
           aria-label="搜索成员"
-          className="w-full sm:w-72"
+          className="
+            w-full
+            sm:w-72
+          "
           name="admins-search"
           value={draftQ}
           variant="secondary"

@@ -96,7 +96,12 @@ export const NovelDraftPreviewDialog = ({
       onOpenChange={onOpenChange}
     >
       <Modal.Container placement="center" size="lg">
-        <Modal.Dialog className="flex max-h-[85dvh] flex-col sm:max-w-[720px]">
+        <Modal.Dialog
+          className="
+            flex max-h-[85dvh] flex-col
+            sm:max-w-180
+          "
+        >
           <Modal.CloseTrigger />
           <Modal.Header className="flex items-start justify-between gap-3 border-b border-separator pb-3">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -116,13 +121,17 @@ export const NovelDraftPreviewDialog = ({
 
           <Modal.Body className="min-h-0 flex-1 overflow-y-auto py-4">
             {currentPreview?.error !== null && currentPreview?.error !== undefined ? (
-              <p className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
+              <p
+                className="
+                  rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger
+                "
+              >
                 {currentPreview.error}
               </p>
             ) : currentPreview === null ? (
               <p className="py-8 text-center text-sm text-muted">正在加载正文块…</p>
             ) : (
-              <article className="flex flex-col gap-4 text-sm leading-7 text-foreground">
+              <article className="flex flex-col gap-4 text-sm/7 text-foreground">
                 {currentPreview.blocks.map(({ id, block }) => {
                   if (block.type === 'text') {
                     return (
@@ -137,12 +146,15 @@ export const NovelDraftPreviewDialog = ({
                   return (
                     <figure
                       key={id}
-                      className="flex flex-col items-center gap-1.5 rounded-xl border border-border/70 bg-surface-secondary/40 p-3"
+                      className="
+                        flex flex-col items-center gap-1.5 rounded-xl border border-border/70
+                        bg-surface-secondary/40 p-3
+                      "
                     >
                       {imageSrc !== null ? (
                         <img
                           alt={`正文插图 ${block.url}`}
-                          className="max-h-[420px] max-w-full rounded-lg object-contain"
+                          className="max-h-105 max-w-full rounded-lg object-contain"
                           decoding="async"
                           loading="lazy"
                           src={imageSrc}

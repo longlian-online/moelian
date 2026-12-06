@@ -184,7 +184,13 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
   const overviewFailedWithoutData = overviewQuery.isError && overviewQuery.data === undefined;
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div
+      className="
+        mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6
+        sm:px-6
+        lg:px-8
+      "
+    >
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-2.5">
           <IconBadge icon={<ChartColumn strokeWidth={1.75} />} size="sm" tone="accent" />
@@ -219,7 +225,12 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
         onRetryPulse={() => void pulseQuery.refetch()}
       />
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div
+        className="
+          grid grid-cols-1 gap-6
+          xl:grid-cols-[minmax(0,1fr)_340px]
+        "
+      >
         <div className="flex min-w-0 flex-col gap-6">
           {overviewFailedWithoutData ? null : (
             <OverviewTrendCard

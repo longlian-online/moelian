@@ -7,6 +7,7 @@ import { logoutSession } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
 import { ProfileDialog } from '@/features/auth/ProfileDialog';
+import { cn } from '@/lib/tv';
 import { resolveAdminAvatarInitial } from '@/lib/ui-hooks';
 import { useUiStore } from '@/stores/ui.store';
 
@@ -56,9 +57,14 @@ export const MemberMenu = ({ collapsed, onOpenProfile, onOpenPassword }: MemberM
       <Dropdown>
         <Dropdown.Trigger
           aria-label="当前站务成员菜单"
-          className={`studio-press flex w-full items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors hover:bg-surface-secondary ${
-            isCollapsed ? 'justify-center' : ''
-          }`}
+          className={cn(
+            `
+              flex w-full studio-press items-center gap-2.5 rounded-xl p-1.5 text-left
+              transition-colors
+              hover:bg-surface-secondary
+            `,
+            isCollapsed && 'justify-center',
+          )}
         >
           <Avatar className="shrink-0" color="accent" size="sm" variant="soft">
             {admin.avatarUrl !== null ? (
@@ -83,7 +89,7 @@ export const MemberMenu = ({ collapsed, onOpenProfile, onOpenPassword }: MemberM
           )}
         </Dropdown.Trigger>
 
-        <Dropdown.Popover className="min-w-[220px]" placement="top start">
+        <Dropdown.Popover className="min-w-55" placement="top start">
           <div className="px-3 pt-2.5 pb-1.5">
             <p className="truncate text-sm font-medium text-foreground">{admin.nickname}</p>
             <p className="truncate text-xs text-muted">@{admin.username}</p>

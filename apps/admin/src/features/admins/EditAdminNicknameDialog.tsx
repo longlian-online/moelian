@@ -162,7 +162,7 @@ export const EditAdminNicknameDialog = ({ admin, onClose }: EditAdminNicknameDia
       }}
     >
       <Modal.Container placement="center" size="sm">
-        <Modal.Dialog className="sm:max-w-[420px]">
+        <Modal.Dialog className="sm:max-w-105">
           {admin !== null ? (
             <EditNicknameBody
               key={`${openSession}-${admin.id}`}

@@ -129,7 +129,12 @@ const WorkInfoTabBody = ({ work, onDeleted, onNavigateChapters }: WorkInfoTabPro
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+      <div
+        className="
+          grid grid-cols-1 items-start gap-6
+          lg:grid-cols-[280px_minmax(0,1fr)]
+        "
+      >
         <div className="rounded-2xl border border-separator bg-background/50 p-4">
           <WorkCoverWorkbench
             {...submission.coverWorkbenchBindings}
@@ -159,7 +164,11 @@ const WorkInfoTabBody = ({ work, onDeleted, onNavigateChapters }: WorkInfoTabPro
 
           {bannerError !== null ? <FormAlertBanner message={bannerError} /> : null}
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-separator pt-4">
+          <div
+            className="
+              flex flex-wrap items-center justify-end gap-2.5 border-t border-separator pt-4
+            "
+          >
             <Button
               isDisabled={!isDirty || (submission.isSubmitting && !submission.isUploadingCover)}
               type="button"
@@ -200,14 +209,24 @@ const WorkInfoTabBody = ({ work, onDeleted, onNavigateChapters }: WorkInfoTabPro
       </div>
 
       <section className="rounded-2xl border border-danger/25 bg-danger-soft/20 p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className="
+            flex flex-col gap-4
+            sm:flex-row sm:items-center sm:justify-between
+          "
+        >
           <div className="flex items-start gap-3">
-            <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-danger-soft text-danger-soft-foreground">
+            <span
+              className="
+                mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-xl
+                bg-danger-soft text-danger-soft-foreground
+              "
+            >
               <AlertTriangle aria-hidden="true" className="size-4" strokeWidth={1.75} />
             </span>
             <div className="flex flex-col gap-1">
               <h3 className="text-sm font-semibold text-foreground">危险操作 · 删除作品</h3>
-              <p className="text-xs leading-relaxed text-muted">
+              <p className="text-xs/relaxed text-muted">
                 {hasChapters
                   ? `当前仍有 ${work.totalChapterCount} 话未删除章节，请先前往章节区清空后再删除。`
                   : '删除后将解除全部标签关联并释放封面资源，请确认不再需要本作。'}
@@ -215,7 +234,12 @@ const WorkInfoTabBody = ({ work, onDeleted, onNavigateChapters }: WorkInfoTabPro
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+          <div
+            className="
+              flex flex-wrap items-center gap-2
+              sm:shrink-0
+            "
+          >
             {hasChapters ? (
               <Button
                 className="whitespace-nowrap"

@@ -191,7 +191,12 @@ const ProfileDialogForm = ({
         </Modal.Header>
 
         <Modal.Body className="flex flex-col gap-5 py-4">
-          <div className="flex items-center gap-4 rounded-2xl border border-separator bg-surface-secondary/60 p-4">
+          <div
+            className="
+              flex items-center gap-4 rounded-2xl border border-separator bg-surface-secondary/60
+              p-4
+            "
+          >
             <Avatar className="size-14 shrink-0 text-base" color="accent" size="lg" variant="soft">
               {previewAvatarUrl !== null ? (
                 <Avatar.Image alt={displayNickname} src={previewAvatarUrl} />
@@ -379,7 +384,7 @@ export const ProfileDialog = ({ isOpen, onOpenChange }: ProfileDialogProps) => {
       onOpenChange={handleOpenChange}
     >
       <Modal.Container placement="center" size="sm">
-        <Modal.Dialog className="sm:max-w-[440px]">
+        <Modal.Dialog className="sm:max-w-110">
           {admin !== null ? (
             <ProfileDialogForm
               key={openSession}

@@ -98,7 +98,12 @@ const CoverCropDialogBody = ({
       </Modal.Header>
 
       <Modal.Body className="flex flex-col gap-4 py-4">
-        <div className="relative h-72 w-full overflow-hidden rounded-xl bg-foreground/92 sm:h-80">
+        <div
+          className="
+            relative h-72 w-full overflow-hidden rounded-xl bg-foreground/92
+            sm:h-80
+          "
+        >
           <Cropper
             aspect={aspect}
             crop={crop}
@@ -116,7 +121,12 @@ const CoverCropDialogBody = ({
           />
         </div>
 
-        <div className="flex flex-col gap-3 rounded-xl border border-separator bg-surface-secondary/50 px-3.5 py-3">
+        <div
+          className="
+            flex flex-col gap-3 rounded-xl border border-separator bg-surface-secondary/50 px-3.5
+            py-3
+          "
+        >
           <div className="flex items-center gap-2.5">
             <Button
               aria-label="缩小"
@@ -258,7 +268,7 @@ export const CoverCropDialog = ({
       }}
     >
       <Modal.Container placement="center" size="md">
-        <Modal.Dialog className="sm:max-w-[540px]">
+        <Modal.Dialog className="sm:max-w-135">
           {imageSrc !== null ? (
             <CoverCropDialogBody
               key={`${openSession}-${imageSrc}`}

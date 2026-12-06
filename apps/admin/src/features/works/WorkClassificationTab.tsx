@@ -11,6 +11,7 @@ import { StatCard } from '@/components/StatCard';
 import { StatusBadge } from '@/components/StatusBadge';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
+import { cn } from '@/lib/tv';
 import { confirm } from '@/stores/confirm.store';
 import type {
   AdminWorkApplyTagBody,
@@ -96,7 +97,12 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
     return (
       <div className="flex flex-col gap-4">
         <Skeleton className="h-16 w-full rounded-2xl" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div
+          className="
+            grid grid-cols-2 gap-3
+            lg:grid-cols-4
+          "
+        >
           <Skeleton className="h-24 rounded-2xl" />
           <Skeleton className="h-24 rounded-2xl" />
           <Skeleton className="h-24 rounded-2xl" />
@@ -167,7 +173,12 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator bg-background/60 px-4 py-3.5">
+      <div
+        className="
+          flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator
+          bg-background/60 px-4 py-3.5
+        "
+      >
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge className="whitespace-nowrap" tone="neutral">
@@ -180,11 +191,21 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {currentEnding !== null ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent-soft-foreground">
+              <span
+                className="
+                  inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent-soft
+                  px-2.5 py-0.5 text-xs font-medium text-accent-soft-foreground
+                "
+              >
                 <span>结局：{currentEnding.name}</span>
                 <button
                   aria-label={`取消正式结局 ${currentEnding.name}`}
-                  className="inline-flex size-4 items-center justify-center rounded-full transition-colors hover:bg-accent/15 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none disabled:opacity-50"
+                  className="
+                    inline-flex size-4 items-center justify-center rounded-full transition-colors
+                    hover:bg-accent/15
+                    focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                    disabled:opacity-50
+                  "
                   disabled={pendingTagId !== null}
                   type="button"
                   onClick={() => void handleClearEnding(currentEnding.id, currentEnding.name)}
@@ -199,12 +220,21 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
             {officialGenres.map((tag) => (
               <span
                 key={tag.id}
-                className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-surface px-2.5 py-0.5 text-xs font-medium text-foreground"
+                className="
+                  inline-flex items-center gap-1 rounded-full border border-border/80 bg-surface
+                  px-2.5 py-0.5 text-xs font-medium text-foreground
+                "
               >
                 <span>{tag.name}</span>
                 <button
                   aria-label={`移除正式题材 ${tag.name}`}
-                  className="inline-flex size-4 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none disabled:opacity-50"
+                  className="
+                    inline-flex size-4 items-center justify-center rounded-full text-muted
+                    transition-colors
+                    hover:bg-surface-secondary hover:text-foreground
+                    focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                    disabled:opacity-50
+                  "
                   disabled={pendingTagId !== null}
                   type="button"
                   onClick={() => void handleRemoveGenre(tag.id, tag.name)}
@@ -229,7 +259,12 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div
+        className="
+          grid grid-cols-2 gap-3
+          lg:grid-cols-4
+        "
+      >
         <StatCard
           icon={<Vote strokeWidth={1.75} />}
           label="有效提交总数"
@@ -268,18 +303,25 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
         {summary.endings.length === 0 ? (
           <p className="py-3 text-xs text-muted">暂无结局投票项</p>
         ) : (
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div
+            className="
+              grid grid-cols-1 gap-2.5
+              sm:grid-cols-2
+              lg:grid-cols-3
+            "
+          >
             {summary.endings.map((ending) => {
               const isBusy = pendingTagId === ending.tagId;
               const isLocked = pendingTagId !== null;
               return (
                 <div
                   key={ending.tagId}
-                  className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 ${
+                  className={cn(
+                    'flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3',
                     ending.adopted
                       ? 'border-accent/35 bg-accent-soft/35'
-                      : 'border-border/75 bg-background/40'
-                  }`}
+                      : 'border-border/75 bg-background/40',
+                  )}
                 >
                   <div className="flex min-w-0 flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -374,10 +416,14 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
           <div className="w-full min-w-0 overflow-x-auto rounded-xl border border-separator/80">
             <table
               aria-label="读者题材投票汇总表"
-              className="w-full min-w-[540px] border-collapse text-left text-sm tabular-nums"
+              className="w-full min-w-135 border-collapse text-left text-sm tabular-nums"
             >
               <thead>
-                <tr className="border-b border-separator bg-surface-secondary/60 text-xs font-medium text-muted">
+                <tr
+                  className="
+                    border-b border-separator bg-surface-secondary/60 text-xs font-medium text-muted
+                  "
+                >
                   <th className="px-4 py-2.5 font-medium" scope="col">
                     题材标签
                   </th>
@@ -405,7 +451,10 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
                   return (
                     <tr
                       key={genre.tagId}
-                      className="transition-colors hover:bg-surface-secondary/40"
+                      className="
+                        transition-colors
+                        hover:bg-surface-secondary/40
+                      "
                     >
                       <td className="px-4 py-2.5">
                         <div className="flex items-center gap-2">

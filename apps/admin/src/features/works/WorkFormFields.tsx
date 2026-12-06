@@ -19,6 +19,7 @@ import type { ReactNode } from 'react';
 
 import { StatusBadge } from '@/components/StatusBadge';
 import { orpc } from '@/lib/orpc';
+import { cn } from '@/lib/tv';
 import {
   ContentTypeSchema,
   LengthTypeSchema,
@@ -174,7 +175,12 @@ export const WorkFormFields = ({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)]">
+      <div
+        className="
+          grid grid-cols-1 gap-5
+          sm:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)]
+        "
+      >
         <form.Field name="contentType">
           {(field) => (
             <EnumRadioGroupField
@@ -247,7 +253,12 @@ export const WorkFormFields = ({
         </form.Field>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div
+        className="
+          grid grid-cols-1 gap-4
+          sm:grid-cols-2
+        "
+      >
         <form.Field name="title">
           {(field) => {
             const errorText = titleServerError ?? resolveFirstFormError(field.state.meta.errors);
@@ -367,9 +378,18 @@ export const WorkFormFields = ({
         }}
       </form.Field>
 
-      <div className="flex flex-col gap-5 rounded-2xl border border-separator bg-surface-secondary/35 p-4">
+      <div
+        className="
+          flex flex-col gap-5 rounded-2xl border border-separator bg-surface-secondary/35 p-4
+        "
+      >
         {tagsLoadError ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/25 bg-danger-soft/20 px-3 py-2.5 text-xs text-danger">
+          <div
+            className="
+              flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/25
+              bg-danger-soft/20 px-3 py-2.5 text-xs text-danger
+            "
+          >
             <span>标签列表加载失败，暂无法选择或调整标签</span>
             <Button
               size="sm"
@@ -423,11 +443,21 @@ export const WorkFormFields = ({
                           <button
                             key={tag.id}
                             aria-pressed={selected}
-                            className={`studio-press inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none disabled:opacity-50 ${
+                            className={cn(
+                              `
+                                inline-flex studio-press items-center rounded-full border px-3
+                                py-1.5 text-xs font-medium whitespace-nowrap transition-colors
+                                focus-visible:ring-2 focus-visible:ring-focus
+                                focus-visible:outline-none
+                                disabled:opacity-50
+                              `,
                               selected
                                 ? 'border-accent bg-accent text-accent-foreground shadow-xs'
-                                : 'border-border/80 bg-surface text-foreground hover:border-accent/50'
-                            }`}
+                                : `
+                                  border-border/80 bg-surface text-foreground
+                                  hover:border-accent/50
+                                `,
+                            )}
                             disabled={isSubmitting}
                             type="button"
                             onClick={() => {
@@ -462,7 +492,10 @@ export const WorkFormFields = ({
                       {genreTags.length > 0 ? (
                         <SearchField
                           aria-label="筛选题材标签"
-                          className="w-full sm:w-52"
+                          className="
+                            w-full
+                            sm:w-52
+                          "
                           name="work-genre-filter"
                           value={genreQuery}
                           variant="secondary"
@@ -497,11 +530,21 @@ export const WorkFormFields = ({
                             <button
                               key={tag.id}
                               aria-pressed={selected}
-                              className={`studio-press inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none disabled:opacity-50 ${
+                              className={cn(
+                                `
+                                  inline-flex studio-press items-center rounded-full border px-3
+                                  py-1.5 text-xs font-medium whitespace-nowrap transition-colors
+                                  focus-visible:ring-2 focus-visible:ring-focus
+                                  focus-visible:outline-none
+                                  disabled:opacity-50
+                                `,
                                 selected
                                   ? 'border-accent/40 bg-accent-soft text-accent-soft-foreground'
-                                  : 'border-border/80 bg-surface text-foreground hover:border-accent/40'
-                              }`}
+                                  : `
+                                    border-border/80 bg-surface text-foreground
+                                    hover:border-accent/40
+                                  `,
+                              )}
                               disabled={isSubmitting}
                               type="button"
                               onClick={() => {

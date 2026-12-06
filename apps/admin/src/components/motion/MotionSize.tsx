@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
 
 import { MOTION_EASE_CSS, MOTION_SIZE_DURATION_MS } from '@/lib/motion';
+import { cn } from '@/lib/tv';
 
 type MotionSizeAxis = 'height' | 'width' | 'both';
 
@@ -31,9 +32,6 @@ const readElementSize = (
 const isMotionDisabled = (): boolean =>
   MotionGlobalConfig.skipAnimations === true ||
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const joinClasses = (base: string, extra?: string): string =>
-  extra === undefined || extra.length === 0 ? base : `${base} ${extra}`;
 
 /** 内容驱动的 auto→auto 容器尺寸过渡原语；由 WAAPI 驱动且静息态保持原生 auto 与 overflow:visible。 */
 export const MotionSize = ({
@@ -139,12 +137,15 @@ export const MotionSize = ({
     };
   }, [axis, durationMs]);
 
-  const outerBaseClass = axis === 'width' ? 'inline-block align-middle' : 'min-w-0';
-  const innerBaseClass = axis === 'height' ? 'flow-root min-w-0' : 'w-max';
-
   return (
-    <div ref={outerRef} className={joinClasses(outerBaseClass, className)}>
-      <div ref={innerRef} className={joinClasses(innerBaseClass, contentClassName)}>
+    <div
+      ref={outerRef}
+      className={cn(axis === 'width' ? 'inline-block align-middle' : 'min-w-0', className)}
+    >
+      <div
+        ref={innerRef}
+        className={cn(axis === 'height' ? 'flow-root min-w-0' : 'w-max', contentClassName)}
+      >
         {children}
       </div>
     </div>

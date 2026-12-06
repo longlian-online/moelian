@@ -1,5 +1,7 @@
 import { use, useLayoutEffect, useRef } from 'react';
 
+import { cn } from '@/lib/tv';
+
 import { ChartSurfaceContext } from './chart-surface-context';
 
 export interface ChartTooltipPayloadItem {
@@ -99,14 +101,17 @@ export const ChartTooltip = ({
         ? labelFormatter(label)
         : String(label);
 
-  const positioningClass = isPortaled
-    ? 'pointer-events-none absolute top-0 left-0 z-30 will-change-transform'
-    : '';
-
   return (
     <div
       ref={tooltipRef}
-      className={`min-w-36 rounded-xl border border-border bg-overlay px-3.5 py-2.5 text-xs text-overlay-foreground shadow-[var(--overlay-shadow)] tabular-nums ${positioningClass} ${className ?? ''}`}
+      className={cn(
+        `
+          min-w-36 rounded-xl border border-border bg-overlay px-3.5 py-2.5 text-xs
+          text-overlay-foreground tabular-nums shadow-overlay
+        `,
+        isPortaled && 'pointer-events-none absolute top-0 left-0 z-30 will-change-transform',
+        className,
+      )}
       data-testid="chart-tooltip"
     >
       {formattedLabel !== null ? (

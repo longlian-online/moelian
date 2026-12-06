@@ -15,7 +15,16 @@ export interface MotionListItemProps {
 }
 
 export const MotionList = ({ children, className }: MotionListProps) => (
-  <div className={className === undefined ? 'relative' : `relative ${className}`}>
+  <div
+    className={
+      className === undefined
+        ? 'relative'
+        : `
+          relative
+          ${className}
+        `
+    }
+  >
     <AnimatePresence initial={false} mode="popLayout">
       {children}
     </AnimatePresence>

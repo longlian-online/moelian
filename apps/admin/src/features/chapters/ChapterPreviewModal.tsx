@@ -17,7 +17,12 @@ const PreviewNovelImage = ({ url, label }: { readonly url: string; readonly labe
 
   if (failedSrc === url) {
     return (
-      <div className="flex flex-col items-center gap-1.5 rounded-xl border border-border/70 bg-surface-secondary/50 px-6 py-8 text-xs text-muted">
+      <div
+        className="
+          flex flex-col items-center gap-1.5 rounded-xl border border-border/70
+          bg-surface-secondary/50 px-6 py-8 text-xs text-muted
+        "
+      >
         <ImageOff aria-hidden="true" className="size-5 opacity-70" />
         <span>插图加载失败（{label}）</span>
       </div>
@@ -28,7 +33,7 @@ const PreviewNovelImage = ({ url, label }: { readonly url: string; readonly labe
     <figure className="flex justify-center rounded-xl border border-border/70 bg-surface-secondary/35 p-3">
       <img
         alt={label}
-        className="max-h-[460px] max-w-full rounded-lg object-contain"
+        className="max-h-115 max-w-full rounded-lg object-contain"
         decoding="async"
         loading="lazy"
         src={url}
@@ -114,7 +119,10 @@ export const ChapterPreviewModal = ({ preview, onClose }: ChapterPreviewModalPro
       >
         <Modal.Container placement="center" size="lg">
           <Modal.Dialog
-            className="flex max-h-[86dvh] flex-col sm:max-w-[740px]"
+            className="
+              flex max-h-[86dvh] flex-col
+              sm:max-w-185
+            "
             data-testid="novel-chapter-preview-modal"
           >
             <Modal.CloseTrigger />
@@ -138,7 +146,7 @@ export const ChapterPreviewModal = ({ preview, onClose }: ChapterPreviewModalPro
               {keyedNovelBlocks.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted">该章节暂无正文内容。</p>
               ) : (
-                <article className="flex flex-col gap-4 text-sm leading-7 text-foreground">
+                <article className="flex flex-col gap-4 text-sm/7 text-foreground">
                   {keyedNovelBlocks.map(({ id, block, seq }) =>
                     block.type === 'text' ? (
                       <p key={id} className="whitespace-pre-wrap">

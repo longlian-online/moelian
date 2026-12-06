@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { tv } from 'tailwind-variants';
+
+import { tv } from '@/lib/tv';
 
 export type IconBadgeTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 type IconBadgeSize = 'sm' | 'md' | 'lg';
@@ -22,9 +23,18 @@ const iconBadgeVariants = tv({
       danger: 'border-danger/20 bg-danger-soft text-danger-soft-foreground',
     },
     size: {
-      sm: 'size-7 rounded-lg [&_svg]:size-3.5',
-      md: 'size-9 rounded-xl [&_svg]:size-4',
-      lg: 'size-11 rounded-2xl [&_svg]:size-5',
+      sm: `
+        size-7 rounded-lg
+        [&_svg]:size-3.5
+      `,
+      md: `
+        size-9 rounded-xl
+        [&_svg]:size-4
+      `,
+      lg: `
+        size-11 rounded-2xl
+        [&_svg]:size-5
+      `,
     },
   },
   defaultVariants: {

@@ -31,7 +31,10 @@ export const RecentFeedbackCard = ({ items, loading, error, onRetry }: RecentFee
           <Card.Title>最新读者来信</Card.Title>
         </div>
         <Link
-          className="inline-flex items-center gap-1 text-xs font-medium text-accent transition-opacity hover:opacity-80"
+          className="
+            inline-flex items-center gap-1 text-xs font-medium text-accent transition-opacity
+            hover:opacity-80
+          "
           search={DEFAULT_FEEDBACK_SEARCH}
           to="/feedback"
         >
@@ -59,7 +62,11 @@ export const RecentFeedbackCard = ({ items, loading, error, onRetry }: RecentFee
                 key={item.id}
                 className="rounded-xl border border-border/70 bg-background/70 p-3.5"
               >
-                <p className="line-clamp-3 text-sm leading-relaxed break-words whitespace-pre-line text-foreground">
+                <p
+                  className="
+                    line-clamp-3 text-sm/relaxed wrap-break-word whitespace-pre-line text-foreground
+                  "
+                >
                   {item.content}
                 </p>
                 <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-muted">

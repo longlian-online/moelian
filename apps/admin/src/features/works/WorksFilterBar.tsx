@@ -26,6 +26,7 @@ import { LayoutGroup } from 'motion/react';
 import { IconBadge } from '@/components/IconBadge';
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
 import { StatusBadge } from '@/components/StatusBadge';
+import { cn } from '@/lib/tv';
 import { useDebouncedSearchValue } from '@/lib/ui-hooks';
 import type { WorksViewMode } from '@/stores/ui.store';
 import type { AdminTagAllItem } from '@moelian/contracts/admin';
@@ -202,9 +203,19 @@ export const WorksFilterBar = ({
                   <button
                     key={tab.value}
                     aria-selected={active}
-                    className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none ${
-                      active ? 'text-foreground' : 'text-muted hover:text-foreground'
-                    }`}
+                    className={cn(
+                      `
+                        relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs
+                        font-medium whitespace-nowrap transition-colors
+                        focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                      `,
+                      active
+                        ? 'text-foreground'
+                        : `
+                          text-muted
+                          hover:text-foreground
+                        `,
+                    )}
                     role="tab"
                     type="button"
                     onClick={() => onViewModeChange(tab.value)}
@@ -233,10 +244,18 @@ export const WorksFilterBar = ({
       </div>
 
       <div className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-surface p-3.5">
-        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+        <div
+          className="
+            flex flex-col gap-2.5
+            lg:flex-row lg:items-center
+          "
+        >
           <SearchField
             aria-label="搜索作品"
-            className="w-full lg:min-w-52 lg:flex-1"
+            className="
+              w-full
+              lg:min-w-52 lg:flex-1
+            "
             name="works-search"
             value={draftQ}
             variant="secondary"
@@ -264,10 +283,19 @@ export const WorksFilterBar = ({
             </SearchField.Group>
           </SearchField>
 
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:shrink-0 lg:flex-nowrap">
+          <div
+            className="
+              grid grid-cols-2 gap-2
+              sm:flex sm:flex-wrap sm:items-center
+              lg:shrink-0 lg:flex-nowrap
+            "
+          >
             <EnumFilterSelect
               ariaLabel="按发布状态筛选"
-              className="w-full sm:w-24"
+              className="
+                w-full
+                sm:w-24
+              "
               options={PUBLISH_STATUS_OPTIONS}
               parseKey={(key) => {
                 const parsed = PublishStatusSchema.safeParse(key);
@@ -280,7 +308,10 @@ export const WorksFilterBar = ({
 
             <EnumFilterSelect
               ariaLabel="按作品类型筛选"
-              className="w-full sm:w-24"
+              className="
+                w-full
+                sm:w-24
+              "
               options={CONTENT_TYPE_OPTIONS}
               parseKey={(key) => {
                 const parsed = ContentTypeSchema.safeParse(key);
@@ -293,7 +324,10 @@ export const WorksFilterBar = ({
 
             <EnumFilterSelect
               ariaLabel="按篇幅筛选"
-              className="w-full sm:w-24"
+              className="
+                w-full
+                sm:w-24
+              "
               options={LENGTH_TYPE_OPTIONS}
               parseKey={(key) => {
                 const parsed = LengthTypeSchema.safeParse(key);
@@ -306,7 +340,10 @@ export const WorksFilterBar = ({
 
             <EnumFilterSelect
               ariaLabel="按连载态筛选"
-              className="w-full sm:w-26"
+              className="
+                w-full
+                sm:w-26
+              "
               options={SERIAL_STATUS_OPTIONS}
               parseKey={(key) => {
                 const parsed = SerialStatusSchema.safeParse(key);
@@ -319,7 +356,10 @@ export const WorksFilterBar = ({
 
             <Select
               aria-label="按标签筛选"
-              className="col-span-2 w-full sm:w-36"
+              className="
+                col-span-2 w-full
+                sm:w-36
+              "
               isDisabled={tagsLoading || tags.length === 0}
               placeholder={tagsLoading ? '加载标签…' : '标签（多选）'}
               selectionMode="multiple"
@@ -374,7 +414,11 @@ export const WorksFilterBar = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-separator/70 pt-2.5">
+        <div
+          className="
+            flex flex-wrap items-center justify-between gap-2.5 border-t border-separator/70 pt-2.5
+          "
+        >
           <div className="flex flex-wrap items-center gap-2">
             <Button
               aria-pressed={search.hasReadyDraft === true}

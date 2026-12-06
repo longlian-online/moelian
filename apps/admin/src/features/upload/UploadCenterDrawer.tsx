@@ -34,6 +34,7 @@ import type { StatusBadgeTone } from '@/components/StatusBadge';
 import { CONTENT_TYPE_LABELS } from '@/features/works/work-display';
 import { resolveSortableMove } from '@/lib/dnd';
 import { MOTION_TWEEN } from '@/lib/motion';
+import { cn } from '@/lib/tv';
 import { confirm } from '@/stores/confirm.store';
 import { ContentType } from '@moelian/contracts/common';
 
@@ -143,13 +144,14 @@ const ChapterDraftCard = ({
     // 单章或锁定态不挂载可拖拽 ref，避免 @dnd-kit 在无把手时将整卡标为 aria-disabled。
     <div
       ref={canDragChapter ? ref : undefined}
-      className={`flex flex-col gap-3 rounded-xl border bg-background/60 p-3.5 transition-shadow ${
+      className={cn(
+        'flex flex-col gap-3 rounded-xl border bg-background/60 p-3.5 transition-shadow',
         isDragging
           ? 'z-10 border-accent shadow-md ring-2 ring-accent/30'
           : hasError
             ? 'border-danger/45'
-            : 'border-border/80'
-      }`}
+            : 'border-border/80',
+      )}
       data-testid={`upload-chapter-card-${index + 1}`}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -157,20 +159,30 @@ const ChapterDraftCard = ({
           <button
             ref={handleRef}
             aria-label={`拖拽调整章节 ${chapter.title || index + 1} 顺序`}
-            className="inline-flex size-7 shrink-0 cursor-grab items-center justify-center rounded-lg text-muted hover:bg-surface-secondary hover:text-foreground active:cursor-grabbing"
+            className="
+              inline-flex size-7 shrink-0 cursor-grab items-center justify-center rounded-lg
+              text-muted
+              hover:bg-surface-secondary hover:text-foreground
+              active:cursor-grabbing
+            "
             type="button"
           >
             <GripVertical aria-hidden="true" className="size-4" strokeWidth={1.75} />
           </button>
         ) : null}
 
-        <span className="shrink-0 rounded-md bg-surface-secondary px-1.5 py-0.5 text-xs font-medium text-muted tabular-nums">
+        <span
+          className="
+            shrink-0 rounded-md bg-surface-secondary px-1.5 py-0.5 text-xs font-medium text-muted
+            tabular-nums
+          "
+        >
           #{index + 1}
         </span>
 
         <Input
           aria-label={`第 ${index + 1} 话章节标题`}
-          className="h-8 min-w-[140px] flex-1 text-sm"
+          className="h-8 min-w-35 flex-1 text-sm"
           disabled={isOrderLocked || task.replaceTarget !== null}
           maxLength={MAX_CHAPTER_TITLE_LENGTH}
           placeholder="请输入章节标题"
@@ -208,7 +220,11 @@ const ChapterDraftCard = ({
             <>
               <button
                 aria-label={`上移第 ${index + 1} 话`}
-                className="inline-flex size-7 items-center justify-center rounded-lg text-muted hover:bg-surface-secondary hover:text-foreground disabled:opacity-35"
+                className="
+                  inline-flex size-7 items-center justify-center rounded-lg text-muted
+                  hover:bg-surface-secondary hover:text-foreground
+                  disabled:opacity-35
+                "
                 disabled={index === 0}
                 type="button"
                 onClick={() => onMoveChapter(index, index - 1)}
@@ -217,7 +233,11 @@ const ChapterDraftCard = ({
               </button>
               <button
                 aria-label={`下移第 ${index + 1} 话`}
-                className="inline-flex size-7 items-center justify-center rounded-lg text-muted hover:bg-surface-secondary hover:text-foreground disabled:opacity-35"
+                className="
+                  inline-flex size-7 items-center justify-center rounded-lg text-muted
+                  hover:bg-surface-secondary hover:text-foreground
+                  disabled:opacity-35
+                "
                 disabled={index >= total - 1}
                 type="button"
                 onClick={() => onMoveChapter(index, index + 1)}
@@ -299,9 +319,10 @@ const ChapterDraftCard = ({
       {summary.progress > 0 || summary.state === 'Uploading' ? (
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-tertiary">
           <div
-            className={`h-full rounded-full transition-transform duration-200 ${
-              isCompleted ? 'bg-success' : 'bg-accent'
-            }`}
+            className={cn(
+              'h-full rounded-full transition-transform duration-state',
+              isCompleted ? 'bg-success' : 'bg-accent',
+            )}
             style={{
               transform: `scaleX(${isCompleted ? 1 : summary.progress / 100})`,
               transformOrigin: 'left',
@@ -311,7 +332,12 @@ const ChapterDraftCard = ({
       ) : null}
 
       {chapter.error !== undefined && chapter.error.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
+        <div
+          className="
+            flex flex-wrap items-center justify-between gap-2 rounded-lg border border-danger/30
+            bg-danger/10 px-3 py-2 text-xs text-danger
+          "
+        >
           <span className="inline-flex items-center gap-1.5">
             <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
             {chapter.error}
@@ -331,7 +357,12 @@ const ChapterDraftCard = ({
       ) : null}
 
       {chapter.uploadError !== undefined && chapter.uploadError.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground">
+        <div
+          className="
+            flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40
+            bg-warning/10 px-3 py-2 text-xs text-foreground
+          "
+        >
           <span>{chapter.uploadError}</span>
           {canMutateFiles ? (
             <Button
@@ -450,14 +481,21 @@ const UploadCenterDrawerBody = ({ onClose }: UploadCenterDrawerBodyProps) => {
     <>
       <Drawer.Dialog
         aria-label="全局上传中心"
-        className="studio-dual-drawer flex h-full max-w-none! flex-col rounded-none border-l border-border bg-surface p-0"
+        className="
+          flex h-full max-w-none! flex-col rounded-none border-l border-border bg-surface p-0
+          studio-dual-drawer
+        "
         data-drawer-mode={drawerMode}
         data-testid="upload-center-drawer"
         style={{
           width: isWorkbench ? 'min(90vw, 1280px)' : 'min(100vw, 680px)',
         }}
       >
-        <Drawer.Header className="flex flex-row items-center justify-between gap-3 border-b border-separator px-5 py-4">
+        <Drawer.Header
+          className="
+            flex flex-row items-center justify-between gap-3 border-b border-separator px-5 py-4
+          "
+        >
           <div className="flex min-w-0 items-center gap-3">
             <IconBadge icon={<CloudUpload strokeWidth={1.75} />} size="md" tone="accent" />
             <div className="min-w-0">
@@ -494,7 +532,10 @@ const UploadCenterDrawerBody = ({ onClose }: UploadCenterDrawerBodyProps) => {
         {orderedTasks.length > 0 ? (
           <div
             aria-label="上传任务托盘"
-            className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-separator bg-surface-secondary/45 px-4 py-2"
+            className="
+              flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-separator
+              bg-surface-secondary/45 px-4 py-2
+            "
           >
             <AnimatePresence initial={false}>
               {orderedTasks.map((task) => {
@@ -506,17 +547,27 @@ const UploadCenterDrawerBody = ({ onClose }: UploadCenterDrawerBodyProps) => {
                   <m.div
                     key={task.id}
                     animate={{ opacity: 1, y: 0 }}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                    className={cn(
+                      `
+                        inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1
+                        text-xs transition-colors
+                      `,
                       isSelected
                         ? 'border-accent/40 bg-surface font-medium text-foreground shadow-xs'
-                        : 'border-border/70 bg-background/70 text-muted hover:text-foreground'
-                    }`}
+                        : `
+                          border-border/70 bg-background/70 text-muted
+                          hover:text-foreground
+                        `,
+                    )}
                     exit={{ opacity: 0, transition: MOTION_TWEEN.exit }}
                     initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
                     transition={shouldReduceMotion ? MOTION_TWEEN.fade : MOTION_TWEEN.enter}
                   >
                     <button
-                      className="inline-flex max-w-[180px] items-center gap-1.5 text-left focus-visible:outline-none"
+                      className="
+                        inline-flex max-w-45 items-center gap-1.5 text-left
+                        focus-visible:outline-none
+                      "
                       type="button"
                       onClick={() => selectTask(task.id)}
                     >
@@ -529,7 +580,10 @@ const UploadCenterDrawerBody = ({ onClose }: UploadCenterDrawerBodyProps) => {
                     {canDismiss ? (
                       <button
                         aria-label={`移除任务 ${task.work.workTitle}`}
-                        className="inline-flex size-4 items-center justify-center rounded-full text-muted hover:bg-surface-secondary hover:text-foreground"
+                        className="
+                          inline-flex size-4 items-center justify-center rounded-full text-muted
+                          hover:bg-surface-secondary hover:text-foreground
+                        "
                         type="button"
                         onClick={() => dismissTask(task.id)}
                       >
@@ -552,7 +606,12 @@ const UploadCenterDrawerBody = ({ onClose }: UploadCenterDrawerBodyProps) => {
             />
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-separator bg-surface-secondary/50 px-3.5 py-2.5">
+              <div
+                className="
+                  flex flex-wrap items-center justify-between gap-2 rounded-xl border
+                  border-separator bg-surface-secondary/50 px-3.5 py-2.5
+                "
+              >
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="truncate text-sm font-semibold text-foreground">
                     {activeTask.work.workTitle}
@@ -673,7 +732,11 @@ const UploadCenterDrawerBody = ({ onClose }: UploadCenterDrawerBodyProps) => {
           )}
         </Drawer.Body>
 
-        <Drawer.Footer className="flex flex-wrap items-center justify-between gap-2 border-t border-separator px-5 py-3.5">
+        <Drawer.Footer
+          className="
+            flex flex-wrap items-center justify-between gap-2 border-t border-separator px-5 py-3.5
+          "
+        >
           <div className="flex items-center gap-2">
             {activeTask !== null && activeTask.status !== 'completed' ? (
               <>

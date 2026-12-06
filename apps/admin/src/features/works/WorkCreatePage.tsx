@@ -73,11 +73,21 @@ export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewPr
   });
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div
+      className="
+        mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6
+        sm:px-6
+        lg:px-8
+      "
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+            className="
+              inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted
+              transition-colors
+              hover:bg-surface-secondary hover:text-foreground
+            "
             search={DEFAULT_WORKS_SEARCH}
             to="/works"
           >
@@ -94,8 +104,18 @@ export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewPr
         </div>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
-        <Card className="border border-border/80 bg-surface p-5 lg:sticky lg:top-6">
+      <div
+        className="
+          grid grid-cols-1 items-start gap-6
+          lg:grid-cols-[300px_minmax(0,1fr)]
+        "
+      >
+        <Card
+          className="
+            border border-border/80 bg-surface p-5
+            lg:sticky lg:top-6
+          "
+        >
           <WorkCoverWorkbench
             {...submission.coverWorkbenchBindings}
             author={formValues.author}
@@ -105,7 +125,12 @@ export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewPr
           />
         </Card>
 
-        <Card className="border border-border/80 bg-surface p-5 sm:p-6">
+        <Card
+          className="
+            border border-border/80 bg-surface p-5
+            sm:p-6
+          "
+        >
           <form
             className="flex flex-col gap-6"
             noValidate
@@ -123,7 +148,11 @@ export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewPr
 
             {bannerError !== null ? <FormAlertBanner message={bannerError} /> : null}
 
-            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-separator pt-4">
+            <div
+              className="
+                flex flex-wrap items-center justify-end gap-2.5 border-t border-separator pt-4
+              "
+            >
               <Button
                 isDisabled={submission.isSubmitting && !submission.isUploadingCover}
                 type="button"

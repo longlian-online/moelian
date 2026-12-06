@@ -9,7 +9,7 @@
   - `src/app/`：根装配 `providers.tsx`、`router.tsx` 与插槽化壳层 `AppShell.tsx`（固定 5 项一级导航、`220px`/`64px` 侧栏、`56px` 顶栏三固定项与三大插槽）。
   - `src/components/`：全站共享设计系统原语（`ConfirmDialog`、`EmptyState`、`ErrorState`、`IconBadge`、`StatCard`、`WorkCover`、`StatusBadge`、`PublishPulse`、`ChartContainer`、`ChartTooltip`、`Lightbox`），动效原语归口 `src/components/motion/`。
   - `src/features/<domain>/`：按业务域聚合视图、表单与领域内核（如 `features/upload/kernel/preview.ts` 的 `fitPreviewImage` 单一真源）。
-  - `src/lib/`：基础设施适配（`orpc.ts` 客户端、`motion.ts` 动效参数单一真源）。
+  - `src/lib/`：基础设施适配（`orpc.ts` 客户端、`motion.ts` 动效参数单一真源、`tv.ts` 唯一 `tv`/`cn` 样式组合入口）。
   - `src/routes/`：TanStack Router 文件路由；`src/routeTree.gen.ts` 由 Vite 插件自动生成并入库，禁止手改。
   - `src/stores/`：Zustand 纯客户端状态（`ui.store.ts`、`confirm.store.ts` 及后续 `auth` / `upload`）。
   - `src/styles/`：仅允许 `app.css`（入口顺序）与 `theme.css`（语义 Token 与合成层工具类）。
@@ -19,7 +19,12 @@
 ## 视觉准则、图标语言与 HeroUI v3 氛围保真
 
 - **单浅色暖调主题**：`index.html` 固定 `lang="zh-CN" class="light" data-theme="light"`，全站仅维护浅色单主题，不添加 Dark Mode 或 `.dark` 分支。
-- **样式入口严格三行顺序**：`src/styles/app.css` 固定为 `@import "tailwindcss";` → `@import "@heroui/styles";` → `@import "./theme.css";`。`theme.css` 仅覆写 HeroUI v3 官方 `oklch` 语义变量（`--accent` 锚定主站 `#996866`，`--chart-2` 对应 `#c68d85`）与 `--chart-*` / `--ease-*` / `--duration-*` Token；保留 HeroUI v3 原生圆角、阴影与通透层次，不做 BEM 类大面积覆写，不叠复古纸纹底图。
+- **样式入口与语义化 Tailwind v4 Token 真源**：
+  - `src/styles/app.css` 固定三行顺序：`@import 'tailwindcss';` → `@import '@heroui/styles';` → `@import './theme.css';`。
+  - **色彩 SSOT（HeroUI 语义色）**：`theme.css` 覆写 HeroUI v3 官方 `oklch` 语义变量（`--accent` 锚定主站 `#996866`，`--chart-2` 对应 `#c68d85`）并基于 HeroUI 原语补充暗底叠层色 `--scrim` / `--on-scrim`（供灯箱与图片暗幕使用）；全站业务代码严禁使用 Tailwind 默认色板（含 `white` / `black`）与 arbitrary 色值。
+  - **设计规范层刻度 vs 业务容器尺寸**：复用 HeroUI + Tailwind 命名刻度（`text-2xs/xs/sm/base/lg/xl/2xl`、`rounded-none..3xl/full/field`、`shadow-none..2xl/surface/overlay/field`、`duration-press/state/size/drawer`），自定义交互原语（`studio-*`）与语义时长统一使用 Tailwind v4 `@utility`，精确指针悬浮变体使用 `@custom-variant mouse`（禁止遗留 `@layer utilities`）；严禁手写字体/圆角/阴影/动效任意值与裸数字 `duration-*`，业务容器局部几何尺寸（如 `w-55`、`max-w-[82vw]`、`lg:grid-cols-[280px_minmax(0,1fr)]`）不受此限且须遵循 v4 canonical 写法。
+  - **样式组合与静态门禁**：条件类名拼接与外部 `className` 透传统一从 `@/lib/tv` 导入 `cn()` / `tv()`（禁止模板字符串硬拼，且 `lint/boundaries.mts` 禁止绕过 `@/lib/tv` 直接导入 `tailwind-variants` / `clsx` / `tailwind-merge`）；类名排序、换行与规范校验由根 Oxlint 的 `eslint-plugin-better-tailwindcss` 作为唯一 SSOT 裁决。
+  - 保留 HeroUI v3 原生圆角、阴影与通透层次，不做 BEM 类大面积覆写，不叠复古纸纹底图。
 - **HeroUI v3（`v3.2.8`）实测 API 纪律**：
   - 全量采用复合组件与 `onPress` 回调，不使用 v2 的 `<HeroUIProvider>`、`addToast` 或扁平属性写法。
   - 即时提示统一由根 `AppProviders` 挂载 `<Toast.Provider placement="top end" />`，业务调用 `toast` / `toast.{info,success,warning,danger}`。

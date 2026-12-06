@@ -1,6 +1,7 @@
 import { Button } from '@heroui/react';
 import { AlertCircle, RotateCw } from 'lucide-react';
-import { tv } from 'tailwind-variants';
+
+import { tv } from '@/lib/tv';
 
 export interface ErrorStateProps {
   readonly title?: string;
@@ -35,8 +36,10 @@ const resolveErrorDescription = (description: string | undefined, error: unknown
 const errorStateVariants = tv({
   slots: {
     root: 'flex flex-col items-center justify-center text-center',
-    iconWrap:
-      'flex items-center justify-center rounded-full border border-danger/20 bg-danger-soft text-danger-soft-foreground',
+    iconWrap: `
+      flex items-center justify-center rounded-full border border-danger/20 bg-danger-soft
+      text-danger-soft-foreground
+    `,
     title: 'font-medium text-foreground',
     description: 'max-w-sm text-muted',
     action: 'mt-4',
@@ -47,13 +50,13 @@ const errorStateVariants = tv({
         root: 'px-6 py-12',
         iconWrap: 'mb-3.5 size-12',
         title: 'text-base',
-        description: 'mt-1.5 text-sm leading-relaxed',
+        description: 'mt-1.5 text-sm/relaxed',
       },
       true: {
         root: 'px-4 py-7',
         iconWrap: 'mb-2.5 size-10',
         title: 'text-sm',
-        description: 'mt-1 text-xs leading-relaxed',
+        description: 'mt-1 text-xs/relaxed',
         action: 'mt-3',
       },
     },

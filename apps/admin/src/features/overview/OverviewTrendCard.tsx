@@ -14,6 +14,7 @@ import {
 } from '@/features/analytics/format';
 import { ChartPortalCard, ReadingTrendChart } from '@/features/analytics/ReadingTrendChart';
 import { MOTION_CHART_DURATION_MS } from '@/lib/motion';
+import { cn } from '@/lib/tv';
 import type { AnalyticsDay } from '@moelian/contracts/admin';
 
 type TrendViewMode = 'reading' | 'stay';
@@ -49,9 +50,18 @@ export const OverviewTrendCard = ({ trend, loading }: OverviewTrendCardProps) =>
           <button
             key={tab.value}
             aria-selected={active}
-            className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none ${
-              active ? 'bg-surface text-foreground shadow-xs' : 'text-muted hover:text-foreground'
-            }`}
+            className={cn(
+              `
+                rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors
+                focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+              `,
+              active
+                ? 'bg-surface text-foreground shadow-xs'
+                : `
+                  text-muted
+                  hover:text-foreground
+                `,
+            )}
             role="tab"
             type="button"
             onClick={() => setViewMode(tab.value)}

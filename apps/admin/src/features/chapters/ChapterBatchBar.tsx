@@ -27,7 +27,10 @@ export const ChapterBatchBar = ({
   return (
     <div className="pointer-events-none sticky bottom-4 z-10 flex h-0 items-end justify-center">
       <MotionFloatBar
-        className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface/95 px-4 py-2.5 shadow-lg backdrop-blur-md"
+        className="
+          pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-border
+          bg-surface/95 px-4 py-2.5 shadow-lg backdrop-blur-md
+        "
         testId="chapter-batch-bar"
         visible={selectedCount > 0}
       >

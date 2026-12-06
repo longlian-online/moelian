@@ -305,8 +305,18 @@ const TagFormBody = ({
 
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-foreground">标签封面（可选，4:3）</span>
-            <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-separator bg-surface-secondary/50 p-3.5">
-              <div className="flex aspect-[4/3] w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border/70 bg-surface">
+            <div
+              className="
+                flex flex-wrap items-center gap-4 rounded-2xl border border-separator
+                bg-surface-secondary/50 p-3.5
+              "
+            >
+              <div
+                className="
+                  flex aspect-4/3 w-28 shrink-0 items-center justify-center overflow-hidden
+                  rounded-xl border border-border/70 bg-surface
+                "
+              >
                 {previewCoverUrl !== null ? (
                   <img
                     alt={name.trim() || '标签封面预览'}
@@ -319,7 +329,7 @@ const TagFormBody = ({
               </div>
 
               <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <p className="text-xs leading-relaxed text-muted">
+                <p className="text-xs/relaxed text-muted">
                   封面仅在点击保存后才直传对象存储，支持 WebP / PNG / JPG / AVIF（10MB 以内）。
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -487,7 +497,7 @@ export const TagFormDialog = ({
       onOpenChange={handleOpenChange}
     >
       <Modal.Container placement="center" size="md">
-        <Modal.Dialog className="sm:max-w-[500px]">
+        <Modal.Dialog className="sm:max-w-125">
           <TagFormBody
             key={`${openSession}-${editingTag?.id ?? defaultKind}`}
             defaultKind={defaultKind}

@@ -46,7 +46,12 @@ export const WorkAnalyticsTrendCards = ({
   }));
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <div
+      className="
+        grid grid-cols-1 gap-4
+        lg:grid-cols-2
+      "
+    >
       <ChartPortalCard
         icon={<TrendingUp strokeWidth={1.75} />}
         portalTestId="work-reading-tooltip-portal"
