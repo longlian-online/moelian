@@ -1,11 +1,10 @@
 import { Button, Card, Spinner, toast } from '@heroui/react';
 import { useSelector } from '@tanstack/react-form';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowLeft, BookPlus } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
-import { IconBadge } from '@/components/IconBadge';
+import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 
@@ -72,48 +71,58 @@ export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewPr
     allowNextNavigationRef.current = allowNextNavigation;
   });
 
-  return (
-    <div
-      className="
-        mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6
-        sm:px-6
-        lg:px-8
-      "
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link
-            className="
-              inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted
-              transition-colors
-              hover:bg-surface-secondary hover:text-foreground
-            "
-            search={DEFAULT_WORKS_SEARCH}
-            to="/works"
-          >
-            <ArrowLeft aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            返回书库
-          </Link>
-          <span aria-hidden="true" className="text-border">
-            /
-          </span>
-          <div className="flex items-center gap-2">
-            <IconBadge icon={<BookPlus strokeWidth={1.75} />} size="sm" tone="accent" />
-            <h2 className="text-lg font-semibold text-foreground">新书入库</h2>
-          </div>
-        </div>
-      </div>
+  const formId = 'work-create-form';
 
+  return (
+    <WorkspaceShell
+      footer={
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <Button
+            isDisabled={submission.isSubmitting && !submission.isUploadingCover}
+            size="sm"
+            type="button"
+            variant="tertiary"
+            onPress={() => {
+              if (submission.abortUpload()) {
+                return;
+              }
+              onCancel();
+            }}
+          >
+            {submission.isUploadingCover ? '取消上传' : '取消'}
+          </Button>
+          <Button
+            form={formId}
+            isPending={submission.isSubmitting}
+            size="sm"
+            type="submit"
+            variant="primary"
+          >
+            {({ isPending }) =>
+              isPending ? (
+                <>
+                  <Spinner color="current" size="sm" />
+                  <span>{submission.isUploadingCover ? '上传封面中…' : '入库中…'}</span>
+                </>
+              ) : (
+                '创建作品'
+              )
+            }
+          </Button>
+        </div>
+      }
+      maxWidth="6xl"
+    >
       <div
         className="
           grid grid-cols-1 items-start gap-6
-          lg:grid-cols-[300px_minmax(0,1fr)]
+          lg:grid-cols-[290px_minmax(0,1fr)]
         "
       >
         <Card
           className="
             border border-border/80 bg-surface p-5
-            lg:sticky lg:top-6
+            lg:sticky lg:top-0
           "
         >
           <WorkCoverWorkbench
@@ -133,6 +142,7 @@ export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewPr
         >
           <form
             className="flex flex-col gap-6"
+            id={formId}
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
@@ -147,42 +157,10 @@ export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewPr
             />
 
             {bannerError !== null ? <FormAlertBanner message={bannerError} /> : null}
-
-            <div
-              className="
-                flex flex-wrap items-center justify-end gap-2.5 border-t border-separator pt-4
-              "
-            >
-              <Button
-                isDisabled={submission.isSubmitting && !submission.isUploadingCover}
-                type="button"
-                variant="tertiary"
-                onPress={() => {
-                  if (submission.abortUpload()) {
-                    return;
-                  }
-                  onCancel();
-                }}
-              >
-                {submission.isUploadingCover ? '取消上传' : '取消'}
-              </Button>
-              <Button isPending={submission.isSubmitting} type="submit" variant="primary">
-                {({ isPending }) =>
-                  isPending ? (
-                    <>
-                      <Spinner color="current" size="sm" />
-                      <span>{submission.isUploadingCover ? '上传封面中…' : '入库中…'}</span>
-                    </>
-                  ) : (
-                    '创建作品'
-                  )
-                }
-              </Button>
-            </div>
           </form>
         </Card>
       </div>
-    </div>
+    </WorkspaceShell>
   );
 };
 

@@ -2,9 +2,9 @@ import { ListBox, Select } from '@heroui/react';
 import type { Key } from '@heroui/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ChartColumn } from 'lucide-react';
 
-import { IconBadge } from '@/components/IconBadge';
+import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
+import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { AnalyticsDateFilterBar } from '@/features/analytics/AnalyticsDateFilterBar';
 import {
   resolveAnalyticsDateRange,
@@ -58,8 +58,8 @@ const OverviewEnumSelect = <TValue extends string>({
     onChange={(key) => onSelect(parseKey(key))}
     onClear={() => onSelect(undefined)}
   >
-    <Select.Trigger className="h-8 min-h-8 text-xs">
-      <Select.Value className="truncate whitespace-nowrap" />
+    <Select.Trigger className={studioSelectTriggerVariants({ size: 'sm' })}>
+      <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
       <Select.ClearButton />
       <Select.Indicator />
     </Select.Trigger>
@@ -86,8 +86,8 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
   const effectiveOrder = search.order ?? DEFAULT_OVERVIEW_ORDER;
   const effectivePage = search.page ?? 1;
 
-  const overviewQuery = useQuery(
-    orpc.admin.analytics.overview.queryOptions({
+  const overviewQuery = useQuery({
+    ...orpc.admin.analytics.overview.queryOptions({
       input: {
         query: {
           start: resolvedRange.start,
@@ -97,7 +97,8 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
         },
       },
     }),
-  );
+    placeholderData: keepPreviousData,
+  });
 
   const pulseQuery = useQuery(orpc.admin.analytics.pulse.queryOptions());
 
@@ -184,20 +185,12 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
   const overviewFailedWithoutData = overviewQuery.isError && overviewQuery.data === undefined;
 
   return (
-    <div
-      className="
-        mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6
-        sm:px-6
-        lg:px-8
-      "
-    >
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-2.5">
-          <IconBadge icon={<ChartColumn strokeWidth={1.75} />} size="sm" tone="accent" />
-          <h2 className="text-lg font-semibold text-foreground">今日书房</h2>
-        </div>
-
+    <WorkspaceShell
+      bodyInnerClassName="flex flex-col gap-5"
+      maxWidth="wide"
+      toolbar={
         <AnalyticsDateFilterBar
+          bare
           extraFilters={extraFilters}
           range={resolvedRange}
           refreshing={isRefreshing}
@@ -212,29 +205,33 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
           }
           onRefresh={handleRefreshAll}
         />
-      </div>
-
+      }
+    >
       <OverviewMetricBand
         classificationCount={overviewQuery.data?.classificationCount ?? 0}
         error={overviewQuery.isError ? overviewQuery.error : undefined}
+        isPlaceholderData={overviewQuery.isPlaceholderData}
         loading={overviewQuery.isPending}
         overview={overviewQuery.data?.overview}
         pulse={pulseQuery.data}
         pulseError={pulseQuery.isError ? pulseQuery.error : undefined}
+        pulseLoading={pulseQuery.isPending}
+        trend={overviewQuery.data?.trend}
         onRetry={() => void overviewQuery.refetch()}
         onRetryPulse={() => void pulseQuery.refetch()}
       />
 
       <div
         className="
-          grid grid-cols-1 gap-6
-          xl:grid-cols-[minmax(0,1fr)_340px]
+          grid grid-cols-1 gap-5
+          @6xl:grid-cols-[minmax(0,1fr)_316px]
         "
       >
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-5">
           {overviewFailedWithoutData ? null : (
             <OverviewTrendCard
               loading={overviewQuery.isPending}
+              overview={overviewQuery.data?.overview}
               trend={overviewQuery.data?.trend ?? []}
             />
           )}
@@ -266,7 +263,13 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
           />
         </div>
 
-        <div className="flex min-w-0 flex-col gap-6">
+        <div
+          className="
+            grid min-w-0 grid-cols-1 gap-5
+            @2xl:grid-cols-2
+            @6xl:flex @6xl:flex-col
+          "
+        >
           <RecentFeedbackCard
             error={feedbacksQuery.isError ? feedbacksQuery.error : undefined}
             items={feedbacksQuery.data?.items ?? []}
@@ -282,7 +285,7 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
           )}
         </div>
       </div>
-    </div>
+    </WorkspaceShell>
   );
 };
 

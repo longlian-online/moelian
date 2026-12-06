@@ -8,6 +8,8 @@ import { z } from 'zod';
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTable';
 import { StatusBadge } from '@/components/StatusBadge';
+import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
+import { TruncatedText } from '@/components/TruncatedText';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import { useDebouncedSearchValue, useDialogOpenSession } from '@/lib/ui-hooks';
@@ -76,6 +78,7 @@ const createTagWorksColumns = (
       id: 'title',
       header: '作品',
       enableSorting: true,
+      meta: { skeleton: 'title-sub' },
       cell: ({ row }) => {
         const work = row.original;
         const existingEnding = work.tags.find((item) => item.kind === 'Ending');
@@ -88,12 +91,16 @@ const createTagWorksColumns = (
 
         return (
           <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="truncate font-medium text-foreground">{work.title}</span>
-              <span className="text-xs text-muted">#{work.id}</span>
+            <div className="flex items-center gap-1.5">
+              <TruncatedText
+                className="font-medium text-foreground"
+                text={work.title}
+                wrapperClassName="min-w-0"
+              />
+              <span className="shrink-0 text-xs text-muted">#{work.id}</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-              <span className="truncate">{work.author}</span>
+              <TruncatedText text={work.author} wrapperClassName="max-w-32 min-w-0" />
               {isEndingTag && existingEnding !== undefined ? (
                 <StatusBadge tone="neutral">当前结局：{existingEnding.name}</StatusBadge>
               ) : null}
@@ -109,6 +116,7 @@ const createTagWorksColumns = (
       id: 'contentType',
       header: '类型',
       enableSorting: false,
+      meta: { width: '84px', skeleton: 'badge' },
       cell: ({ row }) => (
         <StatusBadge
           icon={
@@ -128,6 +136,7 @@ const createTagWorksColumns = (
       id: 'bound',
       header: '关联状态',
       enableSorting: true,
+      meta: { width: '112px', skeleton: 'badge' },
       cell: ({ row }) => {
         const initialBound = isWorkBoundToTag(row.original, tag.id);
         const pendingValue = pendingChanges.get(row.original.id);
@@ -150,7 +159,7 @@ const createTagWorksColumns = (
       id: 'createdAt',
       header: '创建时间',
       enableSorting: true,
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '142px', skeleton: 'text' },
       cell: (info) => (
         <time className="text-xs whitespace-nowrap text-muted">
           {formatSiteDateTime(info.getValue(), 'minute')}
@@ -348,8 +357,8 @@ const TagWorksBody = ({ tag, isSubmitting, onSubmittingChange, onClose }: TagWor
               }
             }}
           >
-            <Select.Trigger>
-              <Select.Value />
+            <Select.Trigger className={studioSelectTriggerVariants({ size: 'md' })}>
+              <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
@@ -382,8 +391,8 @@ const TagWorksBody = ({ tag, isSubmitting, onSubmittingChange, onClose }: TagWor
               }
             }}
           >
-            <Select.Trigger>
-              <Select.Value />
+            <Select.Trigger className={studioSelectTriggerVariants({ size: 'md' })}>
+              <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
@@ -428,6 +437,7 @@ const TagWorksBody = ({ tag, isSubmitting, onSubmittingChange, onClose }: TagWor
             selectRowAriaLabel: (row) => `切换《${row.title}》关联状态`,
           }}
           skeletonRows={5}
+          tableClassName="min-w-145"
           sorting={sorting}
           onRetry={() => void worksQuery.refetch()}
           onSortingChange={(next) => {

@@ -303,6 +303,54 @@ describe('DataTable', () => {
     expect(screen.queryByText('网关超时')).toBeNull();
     expect(screen.getAllByTestId('data-table-skeleton-row')).toHaveLength(3);
   });
+
+  it('fillHeight 模式下锁定内部滚动并启用吸顶表头', () => {
+    const { container } = render(
+      <DataTable
+        ariaLabel="视口锁定表"
+        columns={SAMPLE_COLUMNS}
+        data={SAMPLE_ROWS}
+        fillHeight
+        getRowId={(row) => String(row.id)}
+      />,
+    );
+
+    const thead = container.querySelector('thead');
+    expect(thead?.className).toContain('sticky');
+    expect(thead?.className).toContain('top-0');
+  });
+
+  it('列定义声明 meta.width 时启用 table-fixed 并输出 colgroup 轨道，加载态预留分页底栏', () => {
+    const fixedColumns = columnHelper.columns([
+      columnHelper.accessor('name', {
+        header: '名称',
+        meta: { skeleton: 'title-sub' },
+        cell: (info) => info.getValue(),
+      }),
+      columnHelper.accessor('count', {
+        header: '数量',
+        meta: { align: 'right', width: '96px', skeleton: 'number' },
+        cell: (info) => `${info.getValue()} 部`,
+      }),
+    ]);
+
+    const { container } = render(
+      <DataTable
+        ariaLabel="定宽轨道表"
+        columns={fixedColumns}
+        data={[]}
+        getRowId={(row) => String(row.id)}
+        loading
+        pagination={{ page: 1, pageSize: 10, total: 0, onPageChange: () => {} }}
+      />,
+    );
+
+    const table = container.querySelector('table');
+    expect(table?.className).toContain('table-fixed');
+    const cols = container.querySelectorAll('colgroup col');
+    expect(cols).toHaveLength(2);
+    expect(cols[1]?.getAttribute('style')).toContain('width: 96px');
+  });
 });
 
 describe('copyToClipboard', () => {

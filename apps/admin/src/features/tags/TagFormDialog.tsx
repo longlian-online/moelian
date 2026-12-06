@@ -285,7 +285,7 @@ const TagFormBody = ({
             <div className="flex flex-wrap gap-5 pt-1">
               <Radio value="Genre">
                 <Radio.Content>
-                  <Radio.Control>
+                  <Radio.Control className="border border-border">
                     <Radio.Indicator />
                   </Radio.Control>
                   题材（Genre）
@@ -293,7 +293,7 @@ const TagFormBody = ({
               </Radio>
               <Radio value="Ending">
                 <Radio.Content>
-                  <Radio.Control>
+                  <Radio.Control className="border border-border">
                     <Radio.Indicator />
                   </Radio.Control>
                   结局（Ending）

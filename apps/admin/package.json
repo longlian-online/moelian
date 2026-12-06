@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@dnd-kit/react": "catalog:react",
+    "@fontsource-variable/noto-sans-sc": "catalog:react",
     "@heroui/react": "catalog:react",
     "@heroui/styles": "catalog:react",
     "@moelian/contracts": "workspace:*",

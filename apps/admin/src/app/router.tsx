@@ -12,6 +12,10 @@ import {
 } from '@/features/auth/redirect';
 import { useUploadCenterStore } from '@/features/upload/upload-center.store';
 import { orpcClient } from '@/lib/orpc';
+import {
+  createRouterViewTransitionOptions,
+  installUAVisualTransitionGuard,
+} from '@/lib/page-transition';
 import { queryClient } from '@/lib/query-client';
 import { RootNotFound } from '@/routes/__root';
 import { routeTree } from '@/routeTree.gen';
@@ -29,11 +33,14 @@ const notifyLogoutReason = (reason: AuthLogoutReason): void => {
   toast[notice.level](notice.text);
 };
 
+installUAVisualTransitionGuard();
+
 export const router = createRouter({
   routeTree,
   context: { queryClient },
   defaultNotFoundComponent: RootNotFound,
   defaultPreload: 'intent',
+  defaultViewTransition: createRouterViewTransitionOptions(),
 });
 
 // 在非懒加载入口同步注入认证运行时并启动跨 Tab 监听，确保早于首个 beforeLoad。

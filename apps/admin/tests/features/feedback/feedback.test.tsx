@@ -1,6 +1,6 @@
 import { toast } from '@heroui/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -164,5 +164,58 @@ describe('FeedbackPageView', () => {
 
     retryDeferred.resolve(jsonResponse({ items: SAMPLE_FEEDBACKS, total: 2 }));
     expect(await screen.findByText('reader@moelian.test')).toBeTruthy();
+  });
+
+  it('支持通过卡片或详情按钮打开来信详情弹窗，并支持上下封切换与复制正文/联系方式', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () => jsonResponse({ items: SAMPLE_FEEDBACKS, total: 2 })),
+    );
+    const copySpy = vi.spyOn(clipboardModule, 'copyToClipboard').mockResolvedValue(true);
+    const toastSuccessSpy = vi.spyOn(toast, 'success');
+
+    renderFeedbackView();
+    await screen.findByText('reader@moelian.test');
+
+    await user.click(screen.getByRole('button', { name: '查看第 21 条来信详情' }));
+    const dialog = await screen.findByTestId('feedback-detail-dialog');
+    const dialogQueries = within(dialog);
+
+    expect(dialogQueries.getByText('#21')).toBeTruthy();
+    expect(dialogQueries.getByText('本页第 1 / 2 封')).toBeTruthy();
+    expect(
+      dialogQueries.getByText(formatSiteDateTime('2026-11-18T12:30:00.000Z', 'second')),
+    ).toBeTruthy();
+    expect(dialogQueries.getByText('reader@moelian.test')).toBeTruthy();
+
+    const prevButton = dialogQueries.getByRole('button', { name: '上一封来信' });
+    const nextButton = dialogQueries.getByRole('button', { name: '下一封来信' });
+    expect(prevButton.hasAttribute('disabled')).toBe(true);
+    expect(nextButton.hasAttribute('disabled')).toBe(false);
+
+    await user.click(dialogQueries.getByRole('button', { name: '复制来信正文' }));
+    expect(copySpy).toHaveBeenCalledWith('非常喜欢白夜回声！\n希望能多更新几话。');
+    expect(toastSuccessSpy).toHaveBeenCalledWith('已复制来信正文');
+
+    await user.click(dialogQueries.getByRole('button', { name: '复制来信联系方式' }));
+    expect(copySpy).toHaveBeenCalledWith('reader@moelian.test');
+    expect(toastSuccessSpy).toHaveBeenCalledWith('已复制联系方式');
+
+    await user.click(nextButton);
+    expect(dialogQueries.getByText('#20')).toBeTruthy();
+    expect(dialogQueries.getByText('本页第 2 / 2 封')).toBeTruthy();
+    expect(dialogQueries.getByText('匿名来信（未留联系方式）')).toBeTruthy();
+    expect(nextButton.hasAttribute('disabled')).toBe(true);
+    expect(prevButton.hasAttribute('disabled')).toBe(false);
+
+    await user.click(dialogQueries.getByRole('button', { name: '关闭' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('feedback-detail-dialog')).toBeNull();
+    });
+
+    await user.click(screen.getByRole('button', { name: '打开第 20 条来信全文弹窗' }));
+    const reopenedDialog = await screen.findByTestId('feedback-detail-dialog');
+    expect(within(reopenedDialog).getByText('#20')).toBeTruthy();
   });
 });

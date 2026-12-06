@@ -127,7 +127,7 @@ const EnumRadioGroupField = <TValue extends string>({
       {options.map((option) => (
         <Radio key={option.value} className="whitespace-nowrap" value={option.value}>
           <Radio.Content>
-            <Radio.Control>
+            <Radio.Control className="border border-border">
               <Radio.Indicator />
             </Radio.Control>
             {option.label}
@@ -186,9 +186,9 @@ export const WorkFormFields = ({
             <EnumRadioGroupField
               description={
                 contentTypeLocked ? (
-                  <Description className="inline-flex items-center gap-1">
+                  <Description className="inline-flex items-center gap-1 whitespace-nowrap">
                     <Lock aria-hidden="true" className="size-3 shrink-0" strokeWidth={1.75} />
-                    <span>已有章节时不可切换漫画/小说类型</span>
+                    <span>已有章节时不可切换作品类型</span>
                   </Description>
                 ) : null
               }

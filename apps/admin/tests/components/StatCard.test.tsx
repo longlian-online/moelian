@@ -3,7 +3,7 @@ import { BookOpen, Clock, Eye } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 
 import { IconBadge } from '@/components/IconBadge';
-import { StatCard } from '@/components/StatCard';
+import { StatCard, StatCardSkeleton } from '@/components/StatCard';
 
 describe('IconBadge & StatCard', () => {
   it('IconBadge 按 tone 与 size 渲染装饰图标容器', () => {
@@ -22,6 +22,7 @@ describe('IconBadge & StatCard', () => {
         <StatCard
           icon={<Eye />}
           label="作品访问"
+          sparkline={{ data: [10, 24, 18, 32], stroke: 'var(--chart-1)' }}
           tone="accent"
           trend={{ direction: 'up', label: '较上周期 +12.4%' }}
           value={32_480}
@@ -56,5 +57,16 @@ describe('IconBadge & StatCard', () => {
 
     const progressFill = container.querySelector('[style*="scaleX(1)"]');
     expect(progressFill).toBeTruthy();
+
+    const sparklineSvg = container.querySelector('svg[viewBox="0 0 76 26"]');
+    expect(sparklineSvg).toBeTruthy();
+  });
+
+  it('StatCardSkeleton 渲染与实卡一致的三段结构骨架', () => {
+    const { container, rerender } = render(<StatCardSkeleton withSparkline />);
+    expect(container.querySelectorAll('.skeleton')).toHaveLength(5);
+
+    rerender(<StatCardSkeleton />);
+    expect(container.querySelectorAll('.skeleton')).toHaveLength(4);
   });
 });

@@ -2,17 +2,19 @@ import { Button, SearchField, Tabs, toast, Tooltip } from '@heroui/react';
 import { isDefinedError, safe } from '@orpc/client';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ImageOff, Link2, Pencil, Plus, Tag, Trash2 } from 'lucide-react';
+import { Link2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef } from '@/components/DataTable';
-import { IconBadge } from '@/components/IconBadge';
 import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
 import { StatusBadge } from '@/components/StatusBadge';
+import { TruncatedText } from '@/components/TruncatedText';
+import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
+import { cn } from '@/lib/tv';
 import { useDebouncedSearchValue } from '@/lib/ui-hooks';
 import { confirm } from '@/stores/confirm.store';
 import type { AdminTagListItem } from '@moelian/contracts/admin';
@@ -32,6 +34,15 @@ import { TagWorksDialog } from './TagWorksDialog';
 
 const TAG_IN_USE_CODE: AppErrorCode = 'TAG_IN_USE';
 const TAG_NOT_FOUND_CODE: AppErrorCode = 'TAG_NOT_FOUND';
+const GRAPHEME_SEGMENTER = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
+
+const getTagMonogram = (name: string): string => {
+  const trimmed = name.trim();
+  for (const part of GRAPHEME_SEGMENTER.segment(trimmed)) {
+    return part.segment;
+  }
+  return '#';
+};
 
 const columnHelper = createDataTableColumnHelper<AdminTagListItem>();
 
@@ -49,18 +60,26 @@ const createTagColumns = (
     columnHelper.display({
       id: 'cover',
       header: '封面',
-      meta: { headerClassName: 'w-28', cellClassName: 'w-28' },
+      meta: { width: '80px', skeleton: 'cover', headerClassName: 'w-20', cellClassName: 'w-20' },
       cell: ({ row }) => {
         const tag = row.original;
         if (tag.coverUrl === null) {
+          const initial = getTagMonogram(tag.name);
+          const isEnding = tag.kind === 'Ending';
           return (
             <div
-              className="
-                flex aspect-4/3 w-20 items-center justify-center rounded-lg border border-border/60
-                bg-surface-secondary text-muted/60
-              "
+              aria-hidden="true"
+              className={cn(
+                `
+                  flex aspect-4/3 w-14 items-center justify-center rounded-lg border text-sm
+                  font-semibold tracking-tight select-none
+                `,
+                isEnding
+                  ? 'border-accent/25 bg-accent-soft/60 text-accent-soft-foreground'
+                  : 'border-border/70 bg-surface-secondary text-muted',
+              )}
             >
-              <ImageOff aria-hidden="true" className="size-4" strokeWidth={1.5} />
+              {initial}
             </div>
           );
         }
@@ -68,7 +87,7 @@ const createTagColumns = (
           <button
             aria-label={`预览标签「${tag.name}」封面`}
             className="
-              group relative block aspect-4/3 w-20 overflow-hidden rounded-lg border
+              group relative block aspect-4/3 w-14 overflow-hidden rounded-lg border
               border-border/60 bg-surface-secondary transition-transform duration-state
               focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
             "
@@ -97,15 +116,17 @@ const createTagColumns = (
     }),
     columnHelper.accessor('name', {
       header: '标签名称',
+      meta: { skeleton: 'title-sub' },
       cell: ({ row }) => (
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="truncate font-medium text-foreground">{row.original.name}</span>
+          <TruncatedText className="font-medium text-foreground" text={row.original.name} />
           <span className="text-xs text-muted tabular-nums">#{row.original.id}</span>
         </div>
       ),
     }),
     columnHelper.accessor('kind', {
       header: '分类类型',
+      meta: { width: '96px', skeleton: 'badge' },
       cell: ({ row }) => (
         <StatusBadge
           className="shrink-0 whitespace-nowrap"
@@ -117,11 +138,12 @@ const createTagColumns = (
     }),
     columnHelper.accessor('workTotal', {
       header: '关联作品数',
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '108px', skeleton: 'number' },
       cell: (info) => <span className="font-medium tabular-nums">{info.getValue()} 部</span>,
     }),
     columnHelper.accessor('updatedAt', {
       header: '更新时间',
+      meta: { width: '152px', skeleton: 'text' },
       cell: (info) => (
         <time className="text-xs whitespace-nowrap text-muted">
           {formatSiteDateTime(info.getValue(), 'minute')}
@@ -131,7 +153,7 @@ const createTagColumns = (
     columnHelper.display({
       id: 'actions',
       header: '操作',
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '256px', skeleton: 'actions' },
       cell: ({ row }) => {
         const tag = row.original;
         const isInUse = tag.workTotal > 0;
@@ -276,90 +298,95 @@ export const TagsPageView = ({ search, onSearchChange }: TagsPageViewProps) => {
   });
 
   return (
-    <div
-      className="
-        mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6
-        sm:px-6
-        lg:px-8
-      "
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <IconBadge icon={<Tag strokeWidth={1.75} />} size="sm" tone="accent" />
-          <h2 className="text-lg font-semibold text-foreground">标签策展墙</h2>
-          <StatusBadge tone="neutral">{total} 个</StatusBadge>
+    <WorkspaceShell
+      contained
+      maxWidth="6xl"
+      toolbar={
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Tabs
+              className="w-fit"
+              selectedKey={search.kind}
+              onSelectionChange={(nextKey) => {
+                if (isTagKindFilter(nextKey) && nextKey !== search.kind) {
+                  onSearchChange({
+                    ...search,
+                    kind: nextKey,
+                    q: draftQ.trim() || undefined,
+                    page: 1,
+                  });
+                }
+              }}
+            >
+              <Tabs.ListContainer>
+                <Tabs.List aria-label="按标签分类筛选" className="w-fit">
+                  <Tabs.Tab className="px-3.5 whitespace-nowrap" id="all">
+                    全部
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                  <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Genre">
+                    题材
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                  <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Ending">
+                    结局
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                </Tabs.List>
+              </Tabs.ListContainer>
+            </Tabs>
+
+            <SearchField
+              aria-label="搜索标签"
+              className="
+                w-full
+                sm:w-64
+              "
+              name="tags-search"
+              value={draftQ}
+              variant="secondary"
+              onChange={setDraftQ}
+            >
+              <SearchField.Group className="h-8 min-h-8">
+                <SearchField.SearchIcon />
+                <SearchField.Input
+                  className="text-xs"
+                  maxLength={TAG_SEARCH_MAX_LENGTH}
+                  placeholder="按标签名称搜索…"
+                />
+                <SearchField.ClearButton />
+              </SearchField.Group>
+            </SearchField>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2.5">
+            <StatusBadge
+              className="min-w-14 justify-center whitespace-nowrap tabular-nums"
+              tone="neutral"
+            >
+              {tagsQuery.data === undefined ? '—' : `共 ${total} 个`}
+            </StatusBadge>
+            <Button
+              size="sm"
+              type="button"
+              variant="primary"
+              onPress={() => {
+                setEditingTag(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+              新建标签
+            </Button>
+          </div>
         </div>
-
-        <Button
-          size="sm"
-          type="button"
-          variant="primary"
-          onPress={() => {
-            setEditingTag(null);
-            setFormOpen(true);
-          }}
-        >
-          <Plus aria-hidden="true" className="size-4" strokeWidth={1.75} />
-          新建标签
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs
-          className="w-fit"
-          selectedKey={search.kind}
-          onSelectionChange={(nextKey) => {
-            if (isTagKindFilter(nextKey) && nextKey !== search.kind) {
-              onSearchChange({
-                ...search,
-                kind: nextKey,
-                q: draftQ.trim() || undefined,
-                page: 1,
-              });
-            }
-          }}
-        >
-          <Tabs.ListContainer>
-            <Tabs.List aria-label="按标签分类筛选" className="w-fit">
-              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="all">
-                全部
-                <Tabs.Indicator />
-              </Tabs.Tab>
-              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Genre">
-                题材
-                <Tabs.Indicator />
-              </Tabs.Tab>
-              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Ending">
-                结局
-                <Tabs.Indicator />
-              </Tabs.Tab>
-            </Tabs.List>
-          </Tabs.ListContainer>
-        </Tabs>
-
-        <SearchField
-          aria-label="搜索标签"
-          className="
-            w-full
-            sm:w-72
-          "
-          name="tags-search"
-          value={draftQ}
-          variant="secondary"
-          onChange={setDraftQ}
-        >
-          <SearchField.Group>
-            <SearchField.SearchIcon />
-            <SearchField.Input maxLength={TAG_SEARCH_MAX_LENGTH} placeholder="按标签名称搜索…" />
-            <SearchField.ClearButton />
-          </SearchField.Group>
-        </SearchField>
-      </div>
-
+      }
+    >
       <DataTable
         ariaLabel="标签列表"
         columns={columns}
         data={items}
+        density="compact"
         emptyAction={
           hasFilters ? (
             <Button
@@ -390,6 +417,7 @@ export const TagsPageView = ({ search, onSearchChange }: TagsPageViewProps) => {
         }
         emptyTitle={hasFilters ? '暂无匹配标签' : '还没有标签'}
         error={tagsQuery.error}
+        fillHeight
         getRowId={(row) => String(row.id)}
         loading={tagsQuery.isPending || tagsQuery.isFetching}
         pagination={{
@@ -403,6 +431,7 @@ export const TagsPageView = ({ search, onSearchChange }: TagsPageViewProps) => {
             }),
         }}
         skeletonRows={6}
+        tableClassName="min-w-200"
         onRetry={() => void tagsQuery.refetch()}
       />
 
@@ -439,7 +468,7 @@ export const TagsPageView = ({ search, onSearchChange }: TagsPageViewProps) => {
           }
         }}
       />
-    </div>
+    </WorkspaceShell>
   );
 };
 

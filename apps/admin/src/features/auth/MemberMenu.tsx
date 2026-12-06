@@ -1,6 +1,6 @@
 import { Avatar, Dropdown, Label, Separator } from '@heroui/react';
 import { ChevronUp, KeyRound, LogOut, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Key } from 'react';
 
 import { logoutSession } from '@/features/auth/auth-refresh';
@@ -20,8 +20,19 @@ export interface MemberMenuProps {
 export const MemberMenu = ({ collapsed, onOpenProfile, onOpenPassword }: MemberMenuProps) => {
   const admin = useAuthStore((state) => state.admin);
   const storeCollapsed = useUiStore((state) => state.sidebarCollapsed);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [localProfileOpen, setLocalProfileOpen] = useState(false);
   const [localPasswordOpen, setLocalPasswordOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const media = window.matchMedia('(min-width: 1024px)');
+    const handleChange = () => setMenuOpen(false);
+    media.addEventListener('change', handleChange);
+    return () => media.removeEventListener('change', handleChange);
+  }, []);
 
   if (admin === null) {
     return null;
@@ -54,7 +65,7 @@ export const MemberMenu = ({ collapsed, onOpenProfile, onOpenPassword }: MemberM
 
   return (
     <>
-      <Dropdown>
+      <Dropdown isOpen={menuOpen} onOpenChange={setMenuOpen}>
         <Dropdown.Trigger
           aria-label="当前站务成员菜单"
           className={cn(

@@ -1,4 +1,14 @@
-import { Button, ListBox, SearchField, Select, toast, Tooltip } from '@heroui/react';
+import {
+  Button,
+  Dropdown,
+  Label,
+  ListBox,
+  SearchField,
+  Select,
+  Separator,
+  toast,
+  Tooltip,
+} from '@heroui/react';
 import { safe } from '@orpc/client';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
@@ -10,6 +20,7 @@ import {
   Eye,
   EyeOff,
   ListOrdered,
+  MoreHorizontal,
   PenLine,
   RefreshCw,
   Sparkles,
@@ -21,6 +32,8 @@ import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef } from '@/components/DataTable';
 import { PublishPulse } from '@/components/PublishPulse';
 import { StatusBadge } from '@/components/StatusBadge';
+import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
+import { TruncatedText } from '@/components/TruncatedText';
 import { invalidateWorkChapterCaches } from '@/features/works/work-cache';
 import type { WorkStudioSearch } from '@/features/works/work-search-params';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
@@ -90,37 +103,50 @@ const buildChapterColumns = (
   columnHelper.columns([
     columnHelper.accessor('sortOrder', {
       header: '序号',
-      meta: { headerClassName: 'w-16', cellClassName: 'w-16 font-medium text-muted' },
+      meta: {
+        width: '68px',
+        skeleton: 'number',
+        headerClassName: 'w-17',
+        cellClassName: 'w-17 font-medium text-muted',
+      },
       cell: ({ getValue }) => `#${getValue()}`,
     }),
     columnHelper.accessor('title', {
       header: '章节标题',
+      meta: { skeleton: 'text' },
       cell: ({ row }) => {
         const chapter = row.original;
         const copyId = `chapter-${chapter.id}`;
         const isCopied = ctx.copiedKey === copyId;
         return (
-          <div className="flex max-w-65 items-center gap-1.5">
-            <span className="truncate font-medium text-foreground" title={chapter.title}>
-              {chapter.title}
-            </span>
-            <button
-              aria-label={`复制章节标题 ${chapter.title}`}
-              className="
-                inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted
-                transition-colors
-                hover:bg-surface-secondary hover:text-foreground
-              "
-              title="复制标题"
-              type="button"
-              onClick={() => ctx.onCopyTitle(copyId, chapter.title)}
-            >
-              {isCopied ? (
-                <Check aria-hidden="true" className="size-3 text-success" strokeWidth={2} />
-              ) : (
-                <Copy aria-hidden="true" className="size-3" strokeWidth={1.75} />
-              )}
-            </button>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <TruncatedText
+              className="font-medium text-foreground"
+              text={chapter.title}
+              wrapperClassName="min-w-0 flex-1"
+            />
+            <Tooltip delay={180}>
+              <button
+                aria-label={`复制章节标题 ${chapter.title}`}
+                className="
+                  inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted
+                  transition-colors
+                  hover:bg-surface-secondary hover:text-foreground
+                "
+                type="button"
+                onClick={() => ctx.onCopyTitle(copyId, chapter.title)}
+              >
+                {isCopied ? (
+                  <Check aria-hidden="true" className="size-3 text-success" strokeWidth={2} />
+                ) : (
+                  <Copy aria-hidden="true" className="size-3" strokeWidth={1.75} />
+                )}
+              </button>
+              <Tooltip.Content showArrow>
+                <Tooltip.Arrow />
+                <p className="text-xs">{isCopied ? '已复制' : '复制标题'}</p>
+              </Tooltip.Content>
+            </Tooltip>
           </div>
         );
       },
@@ -128,22 +154,23 @@ const buildChapterColumns = (
     columnHelper.display({
       id: 'size',
       header: ctx.contentType === ContentType.Manga ? '页数' : '字数',
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '88px', skeleton: 'number' },
       cell: ({ row }) => (
-        <span className="text-muted tabular-nums">
+        <span className="whitespace-nowrap text-muted tabular-nums">
           {formatChapterSizeMeta(ctx.contentType, row.original.pageCount, row.original.wordCount)}
         </span>
       ),
     }),
     columnHelper.accessor('viewCount', {
       header: '阅读量',
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '84px', skeleton: 'number' },
       cell: ({ getValue }) => (
         <span className="text-muted tabular-nums">{getValue().toLocaleString('zh-CN')}</span>
       ),
     }),
     columnHelper.accessor('productReady', {
       header: '资源',
+      meta: { width: '86px', skeleton: 'badge' },
       cell: ({ getValue }) =>
         getValue() ? (
           <StatusBadge className="whitespace-nowrap" tone="success">
@@ -157,6 +184,7 @@ const buildChapterColumns = (
     }),
     columnHelper.accessor('status', {
       header: '状态',
+      meta: { width: '92px', skeleton: 'badge' },
       cell: ({ row }) => {
         const chapter = row.original;
         const isPublished = chapter.status === PublishStatus.Published;
@@ -175,6 +203,7 @@ const buildChapterColumns = (
     }),
     columnHelper.accessor('publishedAt', {
       header: '发布时间',
+      meta: { width: '148px', skeleton: 'text' },
       cell: ({ getValue }) => {
         const value = getValue();
         return (
@@ -187,7 +216,7 @@ const buildChapterColumns = (
     columnHelper.display({
       id: 'actions',
       header: '操作',
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '196px', skeleton: 'actions' },
       cell: ({ row }) => {
         const chapter = row.original;
         const isPublished = chapter.status === PublishStatus.Published;
@@ -196,6 +225,7 @@ const buildChapterColumns = (
           <div className="inline-flex items-center justify-end gap-1">
             <Button
               aria-label={`预览 ${chapter.title}`}
+              className="whitespace-nowrap"
               isDisabled={ctx.previewPendingId !== null && ctx.previewPendingId !== chapter.id}
               isPending={ctx.previewPendingId === chapter.id}
               size="sm"
@@ -209,6 +239,7 @@ const buildChapterColumns = (
 
             <Button
               aria-label={isPublished ? `下架 ${chapter.title}` : `发布 ${chapter.title}`}
+              className="whitespace-nowrap"
               isDisabled={isRowBusy || (!isPublished && !chapter.productReady)}
               size="sm"
               type="button"
@@ -228,41 +259,57 @@ const buildChapterColumns = (
               )}
             </Button>
 
-            <Button
-              aria-label={`改名 ${chapter.title}`}
-              isDisabled={isRowBusy}
-              size="sm"
-              type="button"
-              variant="ghost"
-              onPress={() => ctx.onRename({ id: chapter.id, title: chapter.title })}
-            >
-              <PenLine aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              改名
-            </Button>
-
-            <Button
-              aria-label={`替换内容 ${chapter.title}`}
-              isDisabled={isRowBusy}
-              size="sm"
-              type="button"
-              variant="ghost"
-              onPress={() => ctx.onReplace(chapter)}
-            >
-              <RefreshCw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              替换内容
-            </Button>
-
-            <Button
-              aria-label={`删除 ${chapter.title}`}
-              isDisabled={isRowBusy}
-              isIconOnly
-              size="sm"
-              type="button"
-              variant="ghost"
-              onPress={() => ctx.onDelete(chapter)}
-            >
-              <Trash2 aria-hidden="true" className="size-3.5 text-danger" strokeWidth={1.75} />
-            </Button>
+            <Dropdown>
+              <Button
+                aria-label={`更多操作 ${chapter.title}`}
+                isDisabled={isRowBusy}
+                isIconOnly
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <MoreHorizontal aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+              </Button>
+              <Dropdown.Popover className="min-w-36" placement="bottom end">
+                <Dropdown.Menu
+                  onAction={(actionKey) => {
+                    if (actionKey === 'rename') {
+                      ctx.onRename({ id: chapter.id, title: chapter.title });
+                    } else if (actionKey === 'replace') {
+                      ctx.onReplace(chapter);
+                    } else if (actionKey === 'delete') {
+                      ctx.onDelete(chapter);
+                    }
+                  }}
+                >
+                  <Dropdown.Item id="rename" textValue="改名">
+                    <PenLine
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-muted"
+                      strokeWidth={1.75}
+                    />
+                    <Label>改名</Label>
+                  </Dropdown.Item>
+                  <Dropdown.Item id="replace" textValue="替换内容">
+                    <RefreshCw
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-muted"
+                      strokeWidth={1.75}
+                    />
+                    <Label>替换内容</Label>
+                  </Dropdown.Item>
+                  <Separator />
+                  <Dropdown.Item id="delete" textValue="删除" variant="danger">
+                    <Trash2
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-danger"
+                      strokeWidth={1.75}
+                    />
+                    <Label>删除</Label>
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
           </div>
         );
       },
@@ -616,8 +663,8 @@ export const WorkChaptersTab = ({
   );
 
   return (
-    <div className="flex flex-col gap-4" data-testid="work-chapters-tab">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+    <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="work-chapters-tab">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <SearchField
             aria-label="搜索章节标题"
@@ -642,13 +689,13 @@ export const WorkChaptersTab = ({
 
           <Select
             aria-label="筛选章节发布状态"
-            className="w-32"
+            className="w-30"
             value={currentStatus ?? ALL_STATUS_KEY}
             variant="secondary"
             onChange={handleStatusFilterChange}
           >
-            <Select.Trigger className="h-8 min-h-8 text-xs">
-              <Select.Value />
+            <Select.Trigger className={studioSelectTriggerVariants({ size: 'sm' })}>
+              <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
@@ -717,17 +764,6 @@ export const WorkChaptersTab = ({
             <Sparkles aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
             全部发布
           </Button>
-
-          <Button
-            className="whitespace-nowrap"
-            size="sm"
-            type="button"
-            variant="primary"
-            onPress={onRequestUpload}
-          >
-            <CloudUpload aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            上传章节
-          </Button>
         </div>
       </div>
 
@@ -736,6 +772,8 @@ export const WorkChaptersTab = ({
         columns={columns}
         data={chapters}
         density="compact"
+        fillHeight
+        tableClassName="min-w-230"
         emptyAction={
           hasFilters ? (
             <Button

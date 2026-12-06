@@ -1,5 +1,6 @@
 import { Activity, TrendingUp } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
+import { useMemo } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { CHART_COLORS, ChartContainer } from '@/components/ChartContainer';
@@ -35,15 +36,19 @@ export const WorkAnalyticsTrendCards = ({
   const showSinglePointDot = trend.length <= 1 ? { r: 3 } : false;
   const engagementEmpty = !hasEngagementTrendActivity(trend, isNovel);
 
-  const engagementSeries = trend.map((day) => ({
-    date: day.date,
-    completionRatePercent:
-      day.completionRate === null
-        ? null
-        : Number(clampCompletionRatePercent(day.completionRate).toFixed(1)),
-    shareClicks: day.shareClicks,
-    quoteClicks: day.quoteClicks,
-  }));
+  const engagementSeries = useMemo(
+    () =>
+      trend.map((day) => ({
+        date: day.date,
+        completionRatePercent:
+          day.completionRate === null
+            ? null
+            : Number(clampCompletionRatePercent(day.completionRate).toFixed(1)),
+        shareClicks: day.shareClicks,
+        quoteClicks: day.quoteClicks,
+      })),
+    [trend],
+  );
 
   return (
     <div
@@ -124,6 +129,7 @@ export const WorkAnalyticsTrendCards = ({
                     }
                   />
                 }
+                cursor={{ fill: 'var(--surface-secondary)', fillOpacity: 0.45 }}
                 portal={portalContainer}
               />
               <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />

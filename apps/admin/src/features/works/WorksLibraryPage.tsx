@@ -1,4 +1,4 @@
-import { Button, buttonVariants } from '@heroui/react';
+import { Button, buttonVariants, Skeleton } from '@heroui/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
+import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { orpc } from '@/lib/orpc';
 import { useUiStore } from '@/stores/ui.store';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
@@ -24,7 +25,7 @@ import {
 } from './work-search-params';
 import type { WorksListSearch } from './work-search-params';
 import { WorksFilterBar } from './WorksFilterBar';
-import { WorksGalleryGrid } from './WorksGalleryGrid';
+import { WorksGalleryGrid, WorksGalleryPaginationBar } from './WorksGalleryGrid';
 import { WorksTableView } from './WorksTableView';
 
 export interface WorksLibraryPageViewProps {
@@ -112,25 +113,51 @@ export const WorksLibraryPageView = ({
     }
   };
 
-  return (
-    <div
-      className="
-        mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6
-        sm:px-6
-        lg:px-8
-      "
-    >
-      <WorksFilterBar
-        search={search}
-        tags={tagsQuery.data ?? []}
-        tagsLoading={tagsQuery.isPending}
-        total={total}
-        viewMode={viewMode}
-        onClearFilters={handleClearFilters}
-        onSearchChange={onSearchChange}
-        onViewModeChange={setWorksViewMode}
-      />
+  const showGallery =
+    !hasErrorWithoutData && !isOutOfRangePage && !isEmpty && viewMode === 'gallery';
+  const showTable = !hasErrorWithoutData && !isOutOfRangePage && !isEmpty && viewMode === 'table';
+  const isGalleryInitialLoading = showGallery && isLoading && worksQuery.data === undefined;
 
+  return (
+    <WorkspaceShell
+      contained={showTable}
+      footer={
+        showGallery && total > 0 ? (
+          <WorksGalleryPaginationBar
+            page={currentPage}
+            pageSize={currentPageSize}
+            total={total}
+            onPageChange={(nextPage) =>
+              onSearchChange(normalizeWorksSearch({ ...search, page: nextPage }))
+            }
+            onPageSizeChange={(nextPageSize) =>
+              onSearchChange(normalizeWorksSearch({ ...search, pageSize: nextPageSize, page: 1 }))
+            }
+          />
+        ) : isGalleryInitialLoading ? (
+          <div className="flex h-8 w-full items-center justify-between gap-3">
+            <Skeleton className="h-8 w-28 rounded-lg" />
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-4 w-28 rounded-md" />
+              <Skeleton className="h-7 w-40 rounded-lg" />
+            </div>
+          </div>
+        ) : undefined
+      }
+      maxWidth="wide"
+      toolbar={
+        <WorksFilterBar
+          search={search}
+          tags={tagsQuery.data ?? []}
+          tagsLoading={tagsQuery.isPending}
+          total={worksQuery.data?.total}
+          viewMode={viewMode}
+          onClearFilters={handleClearFilters}
+          onSearchChange={onSearchChange}
+          onViewModeChange={setWorksViewMode}
+        />
+      }
+    >
       {hasErrorWithoutData ? (
         <div className="rounded-2xl border border-border/80 bg-surface">
           <ErrorState error={worksQuery.error} onRetry={() => void worksQuery.refetch()} />
@@ -173,21 +200,12 @@ export const WorksLibraryPageView = ({
             title={activeFilterCount > 0 ? '暂无符合条件的作品' : '藏书室还没有作品'}
           />
         </div>
-      ) : viewMode === 'gallery' ? (
+      ) : showGallery ? (
         <WorksGalleryGrid
           loading={isLoading}
-          page={currentPage}
-          pageSize={currentPageSize}
           pendingWorkId={pendingWorkId}
-          total={total}
           works={works}
           onDeleteWork={(work) => void handleDeleteWork(work)}
-          onPageChange={(nextPage) =>
-            onSearchChange(normalizeWorksSearch({ ...search, page: nextPage }))
-          }
-          onPageSizeChange={(nextPageSize) =>
-            onSearchChange(normalizeWorksSearch({ ...search, pageSize: nextPageSize, page: 1 }))
-          }
           onRequestUpload={openUploadForWork}
           onToggleStatus={(work) => void handleToggleStatus(work)}
         />
@@ -223,7 +241,7 @@ export const WorksLibraryPageView = ({
           onToggleStatus={(work) => void handleToggleStatus(work)}
         />
       )}
-    </div>
+    </WorkspaceShell>
   );
 };
 

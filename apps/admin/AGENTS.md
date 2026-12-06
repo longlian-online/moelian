@@ -7,7 +7,7 @@
 - **应用定位**：纯静态 CSR SPA，通过 `@orpc/client` 对接 `@moelian/api`，不引入 SSR 或 Nuxt/Vue 运行时。
 - **源码槽位（`src/`，单测镜像至 `tests/`）**：
   - `src/app/`：根装配 `providers.tsx`、`router.tsx` 与插槽化壳层 `AppShell.tsx`（固定 5 项一级导航、`220px`/`64px` 侧栏、`56px` 顶栏三固定项与四大插槽：`envBadgeSlot`、`uploadCapsuleSlot`、`memberSlot`、`overlaySlot`）。
-  - `src/components/`：全站共享设计系统原语（`ConfirmDialog`、`DevEnvBadge`、`EmptyState`、`ErrorState`、`IconBadge`、`StatCard`、`WorkCover`、`StatusBadge`、`PublishPulse`、`ChartContainer`、`ChartTooltip`、`Lightbox`），动效原语归口 `src/components/motion/`。
+  - `src/components/`：全站共享设计系统原语（`WorkspaceShell`、`StudioSelect`、`DataTable`、`ConfirmDialog`、`DevEnvBadge`、`EmptyState`、`ErrorState`、`IconBadge`、`StatCard` / `StatCardSkeleton`、`TruncatedText`、`OverflowBadgeList`、`WorkCover`、`StatusBadge`、`PublishPulse`、`ChartContainer`、`ChartTooltip`、`Lightbox`），动效原语归口 `src/components/motion/`。
   - `src/features/<domain>/`：按业务域聚合视图、表单与领域内核（如 `features/upload/kernel/preview.ts` 的 `fitPreviewImage` 单一真源）。
   - `src/lib/`：基础设施适配（`orpc.ts` 客户端、`motion.ts` 动效参数单一真源、`tv.ts` 唯一 `tv`/`cn` 样式组合入口）。
   - `src/routes/`：TanStack Router 文件路由；`src/routeTree.gen.ts` 由 Vite 插件自动生成并入库，禁止手改。
@@ -20,7 +20,7 @@
 
 - **单浅色暖调主题**：`index.html` 固定 `lang="zh-CN" class="light" data-theme="light"`，全站仅维护浅色单主题，不添加 Dark Mode 或 `.dark` 分支。
 - **样式入口与语义化 Tailwind v4 Token 真源**：
-  - `src/styles/app.css` 固定三行顺序：`@import 'tailwindcss';` → `@import '@heroui/styles';` → `@import './theme.css';`。
+  - `src/styles/app.css` 固定三行顺序：`@import 'tailwindcss';` → `@import '@heroui/styles';` → `@import './theme.css';`。全站无衬线字体统一自托管 `@fontsource-variable/noto-sans-sc`（在 `src/main.tsx` 先于 `app.css` 导入），并在 `theme.css` 的 `@theme` 中覆写 `--font-sans` 为单一真源（一次性随机密码沿用 `font-mono`，默认封面画布生成器沿用独立封面字体）。
   - **色彩 SSOT（HeroUI 语义色）**：`theme.css` 覆写 HeroUI v3 官方 `oklch` 语义变量（`--accent` 锚定主站 `#996866`，`--chart-2` 对应 `#c68d85`）并基于 HeroUI 原语补充暗底叠层色 `--scrim` / `--on-scrim`（供灯箱与图片暗幕使用）；全站业务代码严禁使用 Tailwind 默认色板（含 `white` / `black`）与 arbitrary 色值。
   - **设计规范层刻度 vs 业务容器尺寸**：复用 HeroUI + Tailwind 命名刻度（`text-2xs/xs/sm/base/lg/xl/2xl`、`rounded-none..3xl/full/field`、`shadow-none..2xl/surface/overlay/field`、`duration-press/state/size/drawer`），自定义交互原语（`studio-*`）与语义时长统一使用 Tailwind v4 `@utility`，精确指针悬浮变体使用 `@custom-variant mouse`（禁止遗留 `@layer utilities`）；严禁手写字体/圆角/阴影/动效任意值与裸数字 `duration-*`，业务容器局部几何尺寸（如 `w-55`、`max-w-[82vw]`、`lg:grid-cols-[280px_minmax(0,1fr)]`）不受此限且须遵循 v4 canonical 写法。
   - **样式组合与静态门禁**：条件类名拼接与外部 `className` 透传统一从 `@/lib/tv` 导入 `cn()` / `tv()`（禁止模板字符串硬拼，且 `lint/boundaries.mts` 禁止绕过 `@/lib/tv` 直接导入 `tailwind-variants` / `clsx` / `tailwind-merge`）；类名排序、换行与规范校验由根 Oxlint 的 `eslint-plugin-better-tailwindcss` 作为唯一 SSOT 裁决。
@@ -28,11 +28,21 @@
 - **HeroUI v3（`v3.2.8`）实测 API 纪律**：
   - 全量采用复合组件与 `onPress` 回调，不使用 v2 的 `<HeroUIProvider>`、`addToast` 或扁平属性写法。
   - 即时提示统一由根 `AppProviders` 挂载 `<Toast.Provider placement="top end" />`，业务调用 `toast` / `toast.{info,success,warning,danger}`。
-  - 受控 `AlertDialog`、`Drawer`、`Modal` 直接将 `isOpen` / `onOpenChange` 绑在 `*.Backdrop` 上（不套外层 `DialogTrigger`）；白色 `<Card>` 内的 `<Checkbox>` 使用 `variant="secondary"` 并给 `Checkbox.Control` 补 `border border-border` 保证未勾选态清晰可见。
+  - 受控 `AlertDialog`、`Drawer`、`Modal` 直接将 `isOpen` / `onOpenChange` 绑在 `*.Backdrop` 上（不套外层 `DialogTrigger`）；`<Card>` 默认含 `gap-3`，清空内边距做分栏/分割线卡片（`p-0`）时必须同步声明 `gap-0 overflow-hidden`（避免分割线下方多出 12px 幽灵间距）；白色 `<Card>` 内的 `<Checkbox>` 使用 `variant="secondary"`，`<Checkbox.Control>` 与 `<Radio.Control>` 统一补 `border border-border` 保证未选中态清晰可见；所有 `<Select>` 触发器与值节点一律消费 `StudioSelect`（`studioSelectTriggerVariants` + `STUDIO_SELECT_VALUE_CLASS`）消除默认 `py-2` 与行高截断偏移。
   - 破坏性二次确认统一走 `await confirm(...)`（`stores/confirm.store.ts` + `<ConfirmDialog>`），`tone: 'danger'` 自动禁用遮罩与 `ESC` 误关。
 - **图标点缀与低文本密度**：
   - 统一使用 `lucide-react`（常规 UI `strokeWidth={1.75}`，大尺寸空/错态 `1.5`）；区块头与 KPI 指标统一使用 `<IconBadge>` 与 `<StatCard>`，指标口径收敛进 `Info` `<Tooltip>`，省略冗余解释性副标题与重复单位文字。
   - 作品封面统一走 `<WorkCover>`（锁定主站 `278:400` 比例与断链暖调占位）；状态胶囊走 `<StatusBadge>`；大图核验走 `<Lightbox>`；全站数字、计数与时间开启 `tabular-nums`（`table`、`time`、`[data-tabular]`）；文案使用平静自然的编辑出版汉语。
+
+## 零抖动与空间契约（Spatial Contract Before Data）
+
+> 完整反抖动设计准则、原语用法与 Playwright 验收标尺见 [docs/engineering/admin-spatial-stability.md](../../docs/engineering/admin-spatial-stability.md)。
+
+- **视口锁定原语**：桌面端 `AppShell` 锁死 `lg:h-dvh lg:overflow-hidden`，业务页统一以 `<WorkspaceShell>` 承载「顶栏固定操作区 + 中间 `.studio-scrollbar`（含 `scrollbar-gutter: stable`）独立滚动区 + 底栏固定分页/提交区」，禁止页面最外层出现整页滚动条把分页器或提交按钮推离视口。
+- **命中目标不动点（零点击漂移）**：工具栏左对齐行内，高频交互控件永远锚定在最左侧，可变宽度的计数徽章（`共 N 条`）与条件复位按钮严禁置于交互按钮上游；状态切换按钮与操作槽锁定最小宽度（`min-w-*`）；首次加载（`data === undefined`）不得在计数徽章上伪造 `0`，统一展示 `—` 占位。
+- **表格固定轨道与单列一义**：`<DataTable>` 消费 `meta.width` 自动启用 `table-fixed` + `<colgroup>`，所有非主标题列（选择框、封面、序号、类型、篇幅、连载、状态、数字、时间、操作）必须声明确定宽度，仅 1–2 个主文本列弹性吸收剩余宽度；独立筛选维度必须一列一义，禁止把多个正交分类维度揉进同一单元格。
+- **溢出省略信息 Tooltip SSOT**：禁止在业务代码中使用浏览器原生 `title="..."` 承接溢出文本或数值展开。单/多行截断文本统一用 `<TruncatedText>`（仅在真实 `scrollWidth > clientWidth` / `scrollHeight > clientHeight` 时懒触发 HeroUI `<Tooltip>`），多徽章集合统一用单行 `<OverflowBadgeList>`（`+N` 悬停 HeroUI `<Tooltip>`），缩写数值展开统一用 HeroUI `<Tooltip>`。
+- **骨架屏 1:1 几何保真与 `keepPreviousData`**：禁止手写“估算高度的裸灰块”骨架；KPI 骨架统一用 `<StatCardSkeleton />`，表格骨架通过列 `meta.skeleton` 匹配行高与元素形态并预留底部分页栏高度，卡片列表骨架必须对齐真实条数与内边距；修改实态布局时同步更新对应骨架。所有带筛选/日期/分页参数的 `useQuery` 一律开启 `placeholderData: keepPreviousData`，禁止切换筛选闪回 Skeleton。
 
 ## 四层状态归属铁律
 
@@ -46,7 +56,7 @@
 - **性能分层（现代 CSS → 原生 WAAPI → 精准 FLIP）**：时长与曲线单一真源集中在 `src/styles/theme.css`（`--ease-out`、`--ease-drawer`、`--duration-*`）与 `src/lib/motion.ts`（`MOTION_EASE`、`MOTION_EASE_CSS`、`MOTION_SPRING`、`MOTION_TWEEN`、`MOTION_SIZE_DURATION_MS`）。
 - **根级严格约束**：`AppProviders` 统一包裹 `<MotionConfig reducedMotion="user">` 与 `<LazyMotion features={domLayout} strict>`（`domLayout` 仅含 `domAnimation` + 布局 FLIP，不含 `drag`/`pan` 以与 `@dnd-kit/react` 零冲突）。业务与组件只允许导入轻量 `m.*`，禁止导入 `motion.*`。
 - **按场景消费既定原语（优先复用 `src/components/motion/`，不散写临时动画壳）**：
-  - **L1 现代 CSS**：`.studio-cover-hover`（仅在 `@media (hover: hover) and (pointer: fine)` 生效）、`.studio-press`、`.studio-dual-drawer`（已知目标宽 `680px` ↔ `min(90vw, 1280px)`）、`.studio-sidebar-width`、`.studio-fade-in`（`@starting-style`）。禁止 `transition: all` 与 `ease-in`。
+  - **L1 现代 CSS 与原生 View Transitions**：`.studio-cover-hover`（仅在 `@media (hover: hover) and (pointer: fine)` 生效）、`.studio-press`、`.studio-dual-drawer`（已知目标宽 `680px` ↔ `min(90vw, 1280px)`）、`.studio-sidebar-width`、`.studio-fade-in`（`@starting-style`）；跨页路由切换统一由 `src/lib/page-transition.ts` + TanStack Router `defaultViewTransition` + `theme.css` View Transitions Level 2 原语承载（仅在激活瞬间经 `html:active-view-transition-type(...)` 赋予 `[data-studio-stage]` / `[data-studio-header]` 命名，桌面端锁在 `<main>` 并 `overflow: clip`，侧栏/顶栏/浮层纹丝不动，同路由筛选/分页/Tab 更改 `pathChanged === false` 严格跳过，`prefers-reduced-motion` 自动降级为 120ms `plus-lighter` 淡化）。禁止 `transition: all` 与 `ease-in`。
   - **L2 原生 WAAPI**：`<MotionSize axis="height" | "width" | "both">` 以 `ResizeObserver` + `outer.animate()` 驱动内容变化引发的 `auto → auto` 容器宽高过渡（零 React 重渲染、零同步回流、静息态回归原生 `auto` 与 `overflow: visible`、支持中途无缝打断）；搭配 `<MotionSwitch mode="popLayout">`（默认）实现 Tab 与视图切换零停顿同步；`<MotionFloatBar>` 挂载在零高度悬浮槽位（`h-0`）内避免批选撑动卡片高度；`<PublishPulse>` 用于上架/发布一次性微点亮。
   - **L3 精准 FLIP**：`<MotionList>` / `<MotionListItem>`（`AnimatePresence mode="popLayout"` + `layout="position"`）负责队列与列表增删重排位移；`<MotionIndicator>`（配合 `<LayoutGroup>` 共享 `layoutId`）负责侧栏、分段控制与 Tab 滑块。
 - **零冲突硬禁令**：

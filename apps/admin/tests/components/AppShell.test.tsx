@@ -117,4 +117,15 @@ describe('AppShell', () => {
     );
     expect(screen.queryByTestId('dev-env-badge')).toBeNull();
   });
+
+  it('顶栏支持挂载 breadcrumb 并在其与页面标题间渲染分隔符', () => {
+    renderWithMotion(
+      <AppShell activePath="/works" breadcrumb={<a href="/works">藏书室</a>} title="冬日茶话会">
+        <div>正文</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByRole('link', { name: '藏书室' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: '冬日茶话会' })).toBeTruthy();
+  });
 });

@@ -85,7 +85,7 @@ describe('WorkFormFields', () => {
     );
 
     expect(WORK_GROUP_MAX_LENGTH).toBe(32);
-    expect(screen.getByText('已有章节时不可切换漫画/小说类型')).toBeTruthy();
+    expect(screen.getByText('已有章节时不可切换作品类型')).toBeTruthy();
     const mangaRadio = screen.getByRole('radio', { name: '漫画' });
     const novelRadio = screen.getByRole('radio', { name: '小说' });
     expect(mangaRadio).toHaveProperty('disabled', true);

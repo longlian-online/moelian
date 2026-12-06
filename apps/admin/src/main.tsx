@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { AppProviders } from '@/app/providers';
 import { router } from '@/app/router';
 
+import '@fontsource-variable/noto-sans-sc/index.css';
 import './styles/app.css';
 
 const rootElement = document.getElementById('root');

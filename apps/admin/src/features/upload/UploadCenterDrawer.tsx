@@ -1,6 +1,7 @@
 import { DragDropProvider } from '@dnd-kit/react';
 import { useSortable } from '@dnd-kit/react/sortable';
-import { Button, Drawer, Input } from '@heroui/react';
+import { Button, Drawer, Input, SearchField } from '@heroui/react';
+import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowDown,
@@ -31,9 +32,11 @@ import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { IconBadge } from '@/components/IconBadge';
 import { StatusBadge } from '@/components/StatusBadge';
 import type { StatusBadgeTone } from '@/components/StatusBadge';
+import { WorkCover } from '@/components/WorkCover';
 import { CONTENT_TYPE_LABELS } from '@/features/works/work-display';
 import { resolveSortableMove } from '@/lib/dnd';
 import { MOTION_TWEEN } from '@/lib/motion';
+import { orpc } from '@/lib/orpc';
 import { cn } from '@/lib/tv';
 import { confirm } from '@/stores/confirm.store';
 import { ContentType } from '@moelian/contracts/common';
@@ -502,7 +505,9 @@ const UploadCenterDrawerBody = ({ onClose }: UploadCenterDrawerBodyProps) => {
               <Drawer.Heading className="text-base font-semibold text-foreground">
                 全局上传中心
               </Drawer.Heading>
-              <p className="mt-0.5 text-xs text-muted">单槽后台转码与直传，收起后逛站不中断</p>
+              <p className="mt-0.5 text-xs text-muted">
+                后台转码与直传，收起后可继续打理书库与来信
+              </p>
             </div>
           </div>
 
@@ -597,13 +602,9 @@ const UploadCenterDrawerBody = ({ onClose }: UploadCenterDrawerBodyProps) => {
           </div>
         ) : null}
 
-        <Drawer.Body className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
+        <Drawer.Body className="flex studio-scrollbar min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
           {activeTask === null ? (
-            <EmptyState
-              description="在「藏书室」或单作工作室顶部点击「上传章节」，或在章节列表点击「替换内容」，即可在此开启后台转码与直传。"
-              icon={<CloudUpload aria-hidden="true" className="size-5" strokeWidth={1.5} />}
-              title="当前暂无上传任务"
-            />
+            <UploadQuickWorkPicker />
           ) : (
             <>
               <div
@@ -623,12 +624,14 @@ const UploadCenterDrawerBody = ({ onClose }: UploadCenterDrawerBodyProps) => {
                     {TASK_STATUS_META[activeTask.status].label}
                   </StatusBadge>
                 </div>
-                <span className="text-xs text-muted tabular-nums">
-                  {activeTask.phase}
-                  {activeIsBusy && activeTask.total > 0
-                    ? `（${activeTask.progress}/${activeTask.total}）`
-                    : ''}
-                </span>
+                {activeTask.status === 'idle' ? null : (
+                  <span className="text-xs text-muted tabular-nums">
+                    {activeTask.phase}
+                    {activeIsBusy && activeTask.total > 0
+                      ? `（${activeTask.progress}/${activeTask.total}）`
+                      : ''}
+                  </span>
+                )}
               </div>
 
               {activeTask.error.length > 0 ? <FormAlertBanner message={activeTask.error} /> : null}
@@ -805,6 +808,109 @@ const UploadCenterDrawerBody = ({ onClose }: UploadCenterDrawerBodyProps) => {
         }}
       />
     </>
+  );
+};
+
+const QUICK_PICKER_LIMIT = 8;
+
+const UploadQuickWorkPicker = () => {
+  const [queryText, setQueryText] = useState('');
+  const openBatchImport = useUploadCenterStore((state) => state.openBatchImport);
+  const trimmed = queryText.trim();
+
+  const worksQuery = useQuery(
+    orpc.admin.works.list.queryOptions({
+      input: {
+        query: {
+          page: 1,
+          limit: QUICK_PICKER_LIMIT,
+          q: trimmed.length > 0 ? trimmed : undefined,
+        },
+      },
+    }),
+  );
+
+  const items = worksQuery.data?.items ?? [];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <EmptyState
+        compact
+        description="可直接下方选定目标作品开始批量传章，或在单作工作室与章节列表发起替换内容。"
+        icon={<CloudUpload aria-hidden="true" className="size-5" strokeWidth={1.5} />}
+        title="当前暂无上传任务"
+      />
+
+      <div
+        className="
+          flex flex-col gap-3 rounded-2xl border border-separator/80 bg-surface-secondary/35 p-4
+        "
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium text-foreground">快速选择作品开启传章</span>
+          <SearchField
+            aria-label="搜索目标作品"
+            className="
+              w-full
+              sm:w-56
+            "
+            name="upload-quick-work-search"
+            value={queryText}
+            variant="secondary"
+            onChange={setQueryText}
+          >
+            <SearchField.Group className="h-8 min-h-8">
+              <SearchField.SearchIcon />
+              <SearchField.Input className="text-xs" placeholder="搜索书名或作者…" />
+              <SearchField.ClearButton />
+            </SearchField.Group>
+          </SearchField>
+        </div>
+
+        {items.length > 0 ? (
+          <div
+            className="
+              grid grid-cols-1 gap-2
+              sm:grid-cols-2
+            "
+          >
+            {items.map((work) => (
+              <button
+                key={work.id}
+                className="
+                  flex items-center gap-2.5 rounded-xl border border-border/70 bg-surface p-2
+                  text-left transition-colors
+                  hover:border-accent/45 hover:bg-accent-soft/25
+                  focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                "
+                type="button"
+                onClick={() => {
+                  openBatchImport({
+                    workId: work.id,
+                    workTitle: work.title,
+                    contentType: work.contentType,
+                    workStatus: work.status,
+                  });
+                }}
+              >
+                <WorkCover alt={work.title} size="xs" src={work.coverUrl} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium text-foreground">{work.title}</p>
+                  <p className="mt-0.5 truncate text-2xs text-muted">
+                    {CONTENT_TYPE_LABELS[work.contentType]} · {work.publishedChapterCount}/
+                    {work.totalChapterCount} 话
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : worksQuery.isPending ? null : (
+          <p className="py-2 text-center text-xs text-muted">
+            {trimmed.length > 0 ? '未找到匹配的作品' : '可前往「藏书室」选择作品发起上传'}
+          </p>
+        )}
+      </div>
+    </div>
   );
 };
 

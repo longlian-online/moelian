@@ -1,4 +1,4 @@
-import { Card, Skeleton } from '@heroui/react';
+import { Card } from '@heroui/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { BookOpen, CircleCheck, Eye, ListOrdered, Quote, Share2 } from 'lucide-react';
 
@@ -6,9 +6,11 @@ import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTable';
 import { ErrorState } from '@/components/ErrorState';
 import { IconBadge } from '@/components/IconBadge';
-import { StatCard } from '@/components/StatCard';
+import { StatCard, StatCardSkeleton } from '@/components/StatCard';
 import { StatusBadge } from '@/components/StatusBadge';
+import { TruncatedText } from '@/components/TruncatedText';
 import { orpc } from '@/lib/orpc';
+import { cn } from '@/lib/tv';
 import { AnalyticsChapterSortKeySchema } from '@moelian/contracts/admin';
 import type { AnalyticsChapterRankItem, AnalyticsChapterSortKey } from '@moelian/contracts/admin';
 import { ContentType, SortOrder } from '@moelian/contracts/common';
@@ -44,7 +46,7 @@ const BASE_CHAPTER_COLUMNS: ReadonlyArray<DataTableColumnDef<AnalyticsChapterRan
       enableSorting: true,
       // 默认升序：首次点击应翻面至降序而非被 DataTable 的 sortDescFirst 直接清空回升序
       sortDescFirst: false,
-      meta: { headerClassName: 'w-20', cellClassName: 'w-20' },
+      meta: { width: '80px', skeleton: 'number', headerClassName: 'w-20', cellClassName: 'w-20' },
       cell: ({ row }) => (
         <span className="font-medium text-muted tabular-nums">{row.original.sortOrder}</span>
       ),
@@ -53,20 +55,16 @@ const BASE_CHAPTER_COLUMNS: ReadonlyArray<DataTableColumnDef<AnalyticsChapterRan
       id: 'title',
       header: '章节标题',
       enableSorting: true,
+      meta: { skeleton: 'text' },
       cell: ({ row }) => (
-        <span
-          className="block max-w-64 truncate font-medium text-foreground"
-          title={row.original.title}
-        >
-          {row.original.title}
-        </span>
+        <TruncatedText className="font-medium text-foreground" text={row.original.title} />
       ),
     }),
     columnHelper.accessor('chapterViews', {
       id: 'chapterViews',
       header: '章节阅读',
       enableSorting: true,
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '108px', skeleton: 'number' },
       cell: ({ row }) => (
         <span className="font-medium text-foreground">
           {formatMetricCount(row.original.chapterViews)}
@@ -77,14 +75,14 @@ const BASE_CHAPTER_COLUMNS: ReadonlyArray<DataTableColumnDef<AnalyticsChapterRan
       id: 'completions',
       header: '章节读完',
       enableSorting: true,
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '108px', skeleton: 'number' },
       cell: ({ row }) => formatMetricCount(row.original.completions),
     }),
     columnHelper.accessor('completionRate', {
       id: 'completionRate',
       header: '阅读完成率',
       enableSorting: true,
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '164px', skeleton: 'text' },
       cell: ({ row }) => <CompletionRateCell value={row.original.completionRate} />,
     }),
   ]);
@@ -96,7 +94,7 @@ const NOVEL_CHAPTER_COLUMNS: ReadonlyArray<DataTableColumnDef<AnalyticsChapterRa
       id: 'quoteClicks',
       header: '选段点击',
       enableSorting: true,
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '108px', skeleton: 'number' },
       cell: ({ row }) => formatMetricCount(row.original.quoteClicks),
     }),
   ]),
@@ -118,8 +116,8 @@ export const WorkAnalyticsTab = ({
   const effectiveOrder = search.analyticsOrder ?? DEFAULT_CHAPTER_ORDER;
   const effectivePage = search.analyticsPage ?? 1;
 
-  const workDetailQuery = useQuery(
-    orpc.admin.analytics.workDetail.queryOptions({
+  const workDetailQuery = useQuery({
+    ...orpc.admin.analytics.workDetail.queryOptions({
       input: {
         params: { id: workId },
         query: {
@@ -128,7 +126,8 @@ export const WorkAnalyticsTab = ({
         },
       },
     }),
-  );
+    placeholderData: keepPreviousData,
+  });
 
   const workChaptersQuery = useQuery({
     ...orpc.admin.analytics.workChapters.queryOptions({
@@ -184,8 +183,13 @@ export const WorkAnalyticsTab = ({
 
   const skeletonKeys = isNovel ? NOVEL_SKELETON_KEYS : MANGA_SKELETON_KEYS;
   const metricGridClass = isNovel
-    ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5'
-    : 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4';
+    ? 'grid grid-cols-1 gap-3 @xl:grid-cols-2 @5xl:grid-cols-5'
+    : 'grid grid-cols-1 gap-3 @xl:grid-cols-2 @5xl:grid-cols-4';
+
+  const trend = workDetailQuery.data?.trend ?? [];
+  const detailSeries = trend.map((day) => day.detailViews);
+  const chapterSeries = trend.map((day) => day.chapterViews);
+  const dayCount = Math.max(1, trend.length);
 
   return (
     <div className="flex flex-col gap-5">
@@ -215,25 +219,50 @@ export const WorkAnalyticsTab = ({
         <>
           {workDetailQuery.isPending && workSummary === undefined ? (
             <div className={metricGridClass} data-testid="work-analytics-metrics-loading">
-              {skeletonKeys.map((key) => (
-                <Skeleton key={key} className="h-29.5 w-full rounded-2xl" />
+              {skeletonKeys.map((key, index) => (
+                <StatCardSkeleton key={key} withSparkline={index < 2} />
               ))}
             </div>
           ) : workSummary !== undefined ? (
-            <div className={metricGridClass}>
+            <div
+              className={cn(
+                metricGridClass,
+                'transition-opacity duration-state',
+                workDetailQuery.isPlaceholderData ? 'opacity-65' : 'opacity-100',
+              )}
+            >
               <StatCard
+                footnote={
+                  <span>
+                    日均 {formatMetricCount(Math.round(workSummary.detailViews / dayCount))} 次
+                  </span>
+                }
                 icon={<Eye strokeWidth={1.75} />}
                 label="详情访问"
+                sparkline={detailSeries.length >= 2 ? { data: detailSeries } : undefined}
                 tone="accent"
                 value={formatMetricCount(workSummary.detailViews)}
               />
               <StatCard
+                footnote={
+                  <span>
+                    日均 {formatMetricCount(Math.round(workSummary.chapterViews / dayCount))} 次
+                  </span>
+                }
                 icon={<BookOpen strokeWidth={1.75} />}
                 label="章节阅读"
+                sparkline={
+                  chapterSeries.length >= 2
+                    ? { data: chapterSeries, stroke: 'var(--chart-2)' }
+                    : undefined
+                }
                 tone="accent"
                 value={formatMetricCount(workSummary.chapterViews)}
               />
               <StatCard
+                footnote={
+                  workSummary.completionRate === null ? <span>暂无完读样本</span> : undefined
+                }
                 icon={<CircleCheck strokeWidth={1.75} />}
                 label="阅读完成率"
                 progress={
@@ -248,6 +277,7 @@ export const WorkAnalyticsTab = ({
                 value={formatCompletionRate(workSummary.completionRate)}
               />
               <StatCard
+                footnote={<span>所选时间窗累计</span>}
                 icon={<Share2 strokeWidth={1.75} />}
                 label="分享点击"
                 tone="neutral"
@@ -255,6 +285,7 @@ export const WorkAnalyticsTab = ({
               />
               {isNovel ? (
                 <StatCard
+                  footnote={<span>小说金句互动</span>}
                   icon={<Quote strokeWidth={1.75} />}
                   label="选段点击"
                   tone="accent"
@@ -272,13 +303,13 @@ export const WorkAnalyticsTab = ({
         </>
       )}
 
-      <Card className="overflow-hidden border border-border/80 bg-surface p-0">
-        <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-2 px-5 pt-4 pb-3">
+      <Card className="gap-0 overflow-hidden border border-border/80 bg-surface p-0">
+        <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-2 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <IconBadge icon={<ListOrdered strokeWidth={1.75} />} size="sm" tone="neutral" />
             <Card.Title>分章阅读明细</Card.Title>
-            <StatusBadge className="tabular-nums" tone="neutral">
-              {workChaptersQuery.data?.total ?? 0} 话
+            <StatusBadge className="min-w-11 justify-center tabular-nums" tone="neutral">
+              {workChaptersQuery.data === undefined ? '—' : `${workChaptersQuery.data.total} 话`}
             </StatusBadge>
           </div>
         </Card.Header>
@@ -305,6 +336,7 @@ export const WorkAnalyticsTab = ({
               }),
           }}
           sorting={{ id: effectiveSort, desc: effectiveOrder === SortOrder.desc }}
+          tableClassName="min-w-170"
           onRetry={() => void workChaptersQuery.refetch()}
           onSortingChange={handleChapterSortingChange}
         />

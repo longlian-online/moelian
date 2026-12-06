@@ -12,7 +12,9 @@ import { BookOpen, ExternalLink, MoreHorizontal, Trash2, Upload } from 'lucide-r
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTable';
+import { OverflowBadgeList } from '@/components/OverflowBadgeList';
 import { StatusBadge } from '@/components/StatusBadge';
+import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
 import { resolveMainSiteUrl } from '@/lib/env';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
@@ -80,100 +82,92 @@ const createWorkTableColumns = (
       id: AdminWorkSortKey.title,
       header: '作品',
       enableSorting: true,
+      meta: { skeleton: 'media-title' },
       cell: ({ row }) => {
         const work = row.original;
+        const subtitleText = `${work.author}${work.group !== null ? ` · ${work.group}` : ''} #${work.id}`;
         return (
           <div className="flex min-w-0 items-center gap-2">
             <WorkCover alt={work.title} size="xs" src={work.coverUrl} />
-            <div className="min-w-0">
-              <Link
-                className="
-                  block max-w-36 truncate font-medium text-foreground transition-colors
-                  hover:text-accent
-                  focus-visible:underline focus-visible:outline-none
-                "
-                params={{ workId: String(work.id) }}
-                search={DEFAULT_WORK_STUDIO_SEARCH}
-                title={work.title}
-                to="/works/$workId"
-              >
-                {work.title}
-              </Link>
-              <p className="mt-0.5 max-w-36 truncate text-xs text-muted">
-                {work.author}
-                {work.group !== null ? ` · ${work.group}` : ''}
-                <span className="ml-1 opacity-70">#{work.id}</span>
-              </p>
+            <div className="min-w-0 flex-1">
+              <TruncatedText text={work.title}>
+                <Link
+                  className="
+                    block truncate font-medium text-foreground transition-colors
+                    hover:text-accent
+                    focus-visible:underline focus-visible:outline-none
+                  "
+                  params={{ workId: String(work.id) }}
+                  search={DEFAULT_WORK_STUDIO_SEARCH}
+                  to="/works/$workId"
+                >
+                  {work.title}
+                </Link>
+              </TruncatedText>
+              <TruncatedText className="mt-0.5 text-xs text-muted" text={subtitleText}>
+                <p className="mt-0.5 truncate text-xs text-muted">
+                  {work.author}
+                  {work.group !== null ? ` · ${work.group}` : ''}
+                  <span className="ml-1 opacity-70">#{work.id}</span>
+                </p>
+              </TruncatedText>
             </div>
           </div>
         );
       },
     }),
-    columnHelper.display({
-      id: 'meta',
-      header: '类型 / 连载',
+    columnHelper.accessor('contentType', {
+      id: 'contentType',
+      header: '类型',
       enableSorting: false,
-      cell: ({ row }) => {
-        const work = row.original;
-        return (
-          <div className="flex flex-col gap-0.5 whitespace-nowrap">
-            <div className="flex items-center gap-1.5">
-              <StatusBadge className="whitespace-nowrap" tone="accent">
-                {CONTENT_TYPE_LABELS[work.contentType]}
-              </StatusBadge>
-              <span className="text-xs text-muted">{LENGTH_TYPE_LABELS[work.lengthType]}</span>
-            </div>
-            <span className="text-2xs text-muted">{SERIAL_STATUS_LABELS[work.serialStatus]}</span>
-          </div>
-        );
-      },
+      meta: { width: '64px', skeleton: 'badge' },
+      cell: ({ getValue }) => (
+        <StatusBadge className="whitespace-nowrap" tone="accent">
+          {CONTENT_TYPE_LABELS[getValue()]}
+        </StatusBadge>
+      ),
+    }),
+    columnHelper.accessor('lengthType', {
+      id: 'lengthType',
+      header: '篇幅',
+      enableSorting: false,
+      meta: { width: '54px', skeleton: 'text' },
+      cell: ({ getValue }) => (
+        <span className="text-xs whitespace-nowrap text-muted">
+          {LENGTH_TYPE_LABELS[getValue()]}
+        </span>
+      ),
+    }),
+    columnHelper.accessor('serialStatus', {
+      id: 'serialStatus',
+      header: '连载',
+      enableSorting: false,
+      meta: { width: '68px', skeleton: 'text' },
+      cell: ({ getValue }) => (
+        <span className="text-xs whitespace-nowrap text-muted">
+          {SERIAL_STATUS_LABELS[getValue()]}
+        </span>
+      ),
     }),
     columnHelper.display({
       id: 'tags',
       header: '正式标签',
       enableSorting: false,
-      meta: { headerClassName: 'max-w-32' },
+      meta: { width: '200px', skeleton: 'badge' },
       cell: ({ row }) => {
         const { endingTags, genreTags } = splitClassificationTags(row.original.tags);
-        const orderedTags = [...endingTags, ...genreTags];
-        if (orderedTags.length === 0) {
-          return <span className="text-xs text-muted/70">未设标签</span>;
-        }
-        const visibleTags = orderedTags.slice(0, MAX_VISIBLE_TAGS);
-        const overflowTags = orderedTags.slice(MAX_VISIBLE_TAGS);
-        return (
-          <div className="flex flex-wrap items-center gap-1">
-            {visibleTags.map((tag) => (
-              <StatusBadge
-                key={tag.id}
-                className="whitespace-nowrap"
-                tone={tag.kind === TagKind.Ending ? 'accent' : 'neutral'}
-              >
-                {tag.name}
-              </StatusBadge>
-            ))}
-            {overflowTags.length > 0 ? (
-              <Tooltip delay={150}>
-                <Tooltip.Trigger className="inline-flex">
-                  <StatusBadge className="whitespace-nowrap" tone="neutral">
-                    +{overflowTags.length}
-                  </StatusBadge>
-                </Tooltip.Trigger>
-                <Tooltip.Content showArrow>
-                  <Tooltip.Arrow />
-                  <p className="max-w-56 text-xs/relaxed">
-                    {overflowTags.map((tag) => tag.name).join('、')}
-                  </p>
-                </Tooltip.Content>
-              </Tooltip>
-            ) : null}
-          </div>
-        );
+        const orderedItems = [...endingTags, ...genreTags].map((tag) => ({
+          id: tag.id,
+          label: tag.name,
+          tone: tag.kind === TagKind.Ending ? ('accent' as const) : ('neutral' as const),
+        }));
+        return <OverflowBadgeList items={orderedItems} maxVisible={MAX_VISIBLE_TAGS} />;
       },
     }),
     columnHelper.accessor('status', {
       header: '状态',
       enableSorting: false,
+      meta: { width: '82px', skeleton: 'badge' },
       cell: ({ row }) => {
         const meta = PUBLISH_STATUS_META[row.original.status];
         return (
@@ -187,7 +181,7 @@ const createWorkTableColumns = (
       id: 'chapters',
       header: '已发 / 总话',
       enableSorting: false,
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '84px', skeleton: 'number' },
       cell: ({ row }) => {
         const work = row.original;
         return (
@@ -216,31 +210,36 @@ const createWorkTableColumns = (
     columnHelper.accessor('classificationCount', {
       header: '投票',
       enableSorting: false,
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '52px', skeleton: 'number' },
       cell: (info) => <span className="tabular-nums">{info.getValue()}</span>,
     }),
     columnHelper.accessor('viewCount', {
       id: AdminWorkSortKey.viewCount,
       header: '累计阅读',
       enableSorting: true,
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '88px', skeleton: 'number' },
       cell: ({ row }) => {
         const work = row.original;
         return (
-          <div className="flex flex-col items-end tabular-nums">
-            <span
-              className="font-medium text-foreground"
-              title={`作品详情阅读 ${work.viewCount.toLocaleString('zh-CN')} 次`}
+          <Tooltip delay={180}>
+            <Tooltip.Trigger
+              className="inline-flex flex-col items-end tabular-nums"
+              role="presentation"
+              tabIndex={-1}
             >
-              {formatWorkCount(work.viewCount)}
-            </span>
-            <span
-              className="text-2xs text-muted"
-              title={`章节阅读 ${work.chapterViewCount.toLocaleString('zh-CN')} 次`}
-            >
-              章 {formatWorkCount(work.chapterViewCount)}
-            </span>
-          </div>
+              <span className="font-medium text-foreground">{formatWorkCount(work.viewCount)}</span>
+              <span className="text-2xs text-muted">
+                章 {formatWorkCount(work.chapterViewCount)}
+              </span>
+            </Tooltip.Trigger>
+            <Tooltip.Content showArrow>
+              <Tooltip.Arrow />
+              <p className="text-xs tabular-nums">
+                作品详情阅读 {work.viewCount.toLocaleString('zh-CN')} 次 · 章节阅读{' '}
+                {work.chapterViewCount.toLocaleString('zh-CN')} 次
+              </p>
+            </Tooltip.Content>
+          </Tooltip>
         );
       },
     }),
@@ -248,6 +247,7 @@ const createWorkTableColumns = (
       id: AdminWorkSortKey.lastChapterPublishedAt,
       header: '最近发章',
       enableSorting: true,
+      meta: { width: '96px', skeleton: 'title-sub' },
       cell: ({ row }) => {
         const publishedAt = row.original.lastChapterPublishedAt;
         if (publishedAt === null) {
@@ -269,7 +269,7 @@ const createWorkTableColumns = (
       id: 'actions',
       header: '操作',
       enableSorting: false,
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '178px', skeleton: 'actions' },
       cell: ({ row }) => {
         const work = row.original;
         const { isPublished, isZeroPublished, hasChapters } = getWorkActionGuards(work);
@@ -445,12 +445,13 @@ export const WorksTableView = ({
   };
 
   return (
-    <div data-testid="works-compact-table">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="works-compact-table">
       <DataTable
         ariaLabel="作品列表"
         columns={columns}
         data={works}
         density="compact"
+        fillHeight
         getRowId={(row) => String(row.id)}
         loading={loading}
         pagination={{
@@ -463,6 +464,7 @@ export const WorksTableView = ({
         }}
         skeletonRows={8}
         sorting={tableSorting}
+        tableClassName="min-w-290"
         onRowClick={(work) => onOpenStudio(work.id)}
         onSortingChange={(next) => {
           if (next === null) {

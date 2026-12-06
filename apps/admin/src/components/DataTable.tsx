@@ -19,14 +19,29 @@ import type {
   Updater,
 } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
+import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
 import { cn, tv } from '@/lib/tv';
+
+type DataTableSkeletonKind =
+  | 'text'
+  | 'title-sub'
+  | 'media-title'
+  | 'avatar-title'
+  | 'cover'
+  | 'badge'
+  | 'number'
+  | 'actions'
+  | 'checkbox';
 
 interface DataTableColumnMeta {
   readonly align?: 'left' | 'center' | 'right';
+  readonly width?: string;
+  readonly skeleton?: DataTableSkeletonKind;
   readonly headerClassName?: string;
   readonly cellClassName?: string;
 }
@@ -84,6 +99,8 @@ export interface DataTableProps<TData extends RowData> {
   readonly pagination?: DataTablePagination;
   readonly selection?: DataTableSelection<TData>;
   readonly density?: 'comfortable' | 'compact';
+  readonly fillHeight?: boolean;
+  readonly tableClassName?: string;
   readonly onRowClick?: (row: TData) => void;
   readonly rowClassName?: (row: TData) => string | undefined;
   readonly footerSlot?: ReactNode;
@@ -180,6 +197,49 @@ const toAriaSort = (sortDirection: false | 'asc' | 'desc'): 'ascending' | 'desce
 const isInteractiveEventTarget = (event: MouseEvent<HTMLTableRowElement>): boolean =>
   event.target instanceof Element && event.target.closest(INTERACTIVE_ROW_TARGET_SELECTOR) !== null;
 
+const SKELETON_CELL_RENDERERS: Readonly<
+  Record<DataTableSkeletonKind, (alignClass: string) => ReactNode>
+> = {
+  checkbox: () => <Skeleton className="mx-auto size-4 rounded-sm" />,
+  cover: () => <Skeleton className="aspect-4/3 w-14 rounded-lg" />,
+  'media-title': () => (
+    <div className="flex items-center gap-2.5">
+      <Skeleton className="h-10 w-7 shrink-0 rounded-md" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <Skeleton className="h-3.5 w-3/4 max-w-36 rounded-md" />
+        <Skeleton className="h-3 w-1/2 max-w-24 rounded-md" />
+      </div>
+    </div>
+  ),
+  'avatar-title': () => (
+    <div className="flex items-center gap-3">
+      <Skeleton className="size-9 shrink-0 rounded-full" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <Skeleton className="h-3.5 w-28 rounded-md" />
+        <Skeleton className="h-3 w-20 rounded-md" />
+      </div>
+    </div>
+  ),
+  'title-sub': () => (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Skeleton className="h-3.5 w-3/4 max-w-36 rounded-md" />
+      <Skeleton className="h-3 w-1/2 max-w-20 rounded-md" />
+    </div>
+  ),
+  badge: (alignClass) => <Skeleton className={cn('h-5 w-14 rounded-full', alignClass)} />,
+  number: (alignClass) => <Skeleton className={cn('h-4 w-10 rounded-md', alignClass)} />,
+  actions: (alignClass) => <Skeleton className={cn('h-7 w-24 rounded-lg', alignClass)} />,
+  text: (alignClass) => <Skeleton className={cn('h-4 w-3/4 max-w-28 rounded-md', alignClass)} />,
+};
+
+const renderSkeletonCell = (
+  kind: DataTableSkeletonKind,
+  align: 'left' | 'center' | 'right',
+): ReactNode => {
+  const alignClass = align === 'right' ? 'ml-auto' : align === 'center' ? 'mx-auto' : '';
+  return SKELETON_CELL_RENDERERS[kind](alignClass);
+};
+
 const createSelectionColumn = <TData extends RowData>(
   selection: DataTableSelection<TData>,
 ): DataTableColumnDef<TData> => ({
@@ -187,6 +247,8 @@ const createSelectionColumn = <TData extends RowData>(
   enableSorting: false,
   meta: {
     align: 'center',
+    width: '44px',
+    skeleton: 'checkbox',
     headerClassName: 'w-11',
     cellClassName: 'w-11',
   },
@@ -252,11 +314,63 @@ export const DataTable = <TData extends RowData>({
   pagination,
   selection,
   density = 'comfortable',
+  fillHeight = false,
+  tableClassName,
   onRowClick,
   rowClassName,
   footerSlot,
   className,
 }: DataTableProps<TData>) => {
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [scrollShadows, setScrollShadows] = useState<{
+    readonly left: boolean;
+    readonly right: boolean;
+  }>({ left: false, right: false });
+
+  const hasErrorWithoutData =
+    !loading && error !== undefined && error !== null && data.length === 0;
+  const isInitialLoading = loading && data.length === 0;
+  const isEmpty = !loading && !hasErrorWithoutData && data.length === 0;
+  const isRefetching = loading && data.length > 0;
+  const hasTableSurface = !hasErrorWithoutData && !isEmpty;
+
+  useEffect(() => {
+    if (!hasTableSurface) {
+      return undefined;
+    }
+    const node = scrollContainerRef.current;
+    if (node === null) {
+      return undefined;
+    }
+
+    const syncShadows = () => {
+      const nextLeft = node.scrollLeft > 1;
+      const nextRight = node.scrollLeft + node.clientWidth < node.scrollWidth - 1;
+      setScrollShadows((prev) =>
+        prev.left === nextLeft && prev.right === nextRight
+          ? prev
+          : { left: nextLeft, right: nextRight },
+      );
+    };
+
+    const rafId = window.requestAnimationFrame(syncShadows);
+    node.addEventListener('scroll', syncShadows, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(syncShadows);
+      observer.observe(node);
+      if (node.firstElementChild !== null) {
+        observer.observe(node.firstElementChild);
+      }
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      node.removeEventListener('scroll', syncShadows);
+      observer?.disconnect();
+    };
+  }, [hasTableSurface]);
+
   const tableData = [...data];
   const resolvedColumns: ReadonlyArray<DataTableColumnDef<TData>> =
     selection !== undefined ? [createSelectionColumn(selection), ...columns] : columns;
@@ -312,176 +426,240 @@ export const DataTable = <TData extends RowData>({
     onRowSelectionChange: handleSelectionUpdate,
   });
 
-  const hasErrorWithoutData =
-    !loading && error !== undefined && error !== null && data.length === 0;
-  const isInitialLoading = loading && data.length === 0;
-  const isEmpty = !loading && !hasErrorWithoutData && data.length === 0;
-  const isRefetching = loading && data.length > 0;
-
-  const cellPaddingClass = tableCellVariants({ density });
-  const columnCount = Math.max(1, table.getAllLeafColumns().length);
+  const leafColumns = table.getAllLeafColumns();
+  const hasFixedTracks = leafColumns.some((column) => column.columnDef.meta?.width !== undefined);
 
   const pageCount =
     pagination !== undefined && pagination.total > 0
       ? Math.max(1, Math.ceil(pagination.total / Math.max(1, pagination.pageSize)))
       : 0;
   const showPagination = pagination !== undefined && pagination.total > 0;
-  const showFooter = showPagination || footerSlot !== undefined;
+  const showLoadingFooter = isInitialLoading && pagination !== undefined;
+  const showFooter = showPagination || showLoadingFooter || footerSlot !== undefined;
 
   return (
     <div
       aria-busy={loading || undefined}
-      className={cn('overflow-hidden rounded-xl border border-border bg-surface', className)}
+      className={cn(
+        'overflow-hidden rounded-xl border border-border bg-surface',
+        fillHeight && 'flex min-h-0 flex-1 flex-col',
+        className,
+      )}
     >
       {hasErrorWithoutData ? (
-        <ErrorState compact error={error} onRetry={onRetry} />
+        <div className={cn(fillHeight && 'flex flex-1 items-center justify-center')}>
+          <ErrorState compact error={error} onRetry={onRetry} />
+        </div>
       ) : isEmpty ? (
-        <EmptyState
-          action={emptyAction}
-          compact
-          description={emptyDescription}
-          title={emptyTitle}
-        />
+        <div className={cn(fillHeight && 'flex flex-1 items-center justify-center')}>
+          <EmptyState
+            action={emptyAction}
+            compact
+            description={emptyDescription}
+            title={emptyTitle}
+          />
+        </div>
       ) : (
-        <div className="w-full min-w-0 overflow-x-auto">
-          <table
-            aria-label={ariaLabel}
-            className="w-full border-collapse text-left text-sm tabular-nums"
+        <div
+          className={cn('relative w-full min-w-0', fillHeight && 'flex min-h-0 flex-1 flex-col')}
+        >
+          {scrollShadows.left ? (
+            <div
+              aria-hidden="true"
+              className="
+                pointer-events-none absolute inset-y-0 left-0 z-20 w-5 bg-linear-to-r
+                from-foreground/8 to-transparent
+              "
+            />
+          ) : null}
+          {scrollShadows.right ? (
+            <div
+              aria-hidden="true"
+              className="
+                pointer-events-none absolute inset-y-0 right-0 z-20 w-6 bg-linear-to-l
+                from-foreground/10 to-transparent
+              "
+            />
+          ) : null}
+          <div
+            ref={scrollContainerRef}
+            className={cn(
+              'studio-scrollbar w-full min-w-0',
+              fillHeight ? 'min-h-0 flex-1 overflow-auto' : 'overflow-x-auto',
+            )}
           >
-            <thead>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <tr
-                  key={headerGroup.id}
-                  className="
-                    border-b border-separator bg-surface-secondary/60 text-xs font-medium text-muted
-                  "
-                >
-                  {headerGroup.headers.map((header) => {
-                    const meta = header.column.columnDef.meta;
-                    const align = meta?.align ?? 'left';
-                    const canSort = header.column.getCanSort();
-                    const sortDir = header.column.getIsSorted();
-                    return (
-                      <th
-                        key={header.id}
-                        aria-sort={canSort ? toAriaSort(sortDir) : undefined}
-                        className={tableHeaderCellVariants({
-                          align,
-                          density,
-                          className: meta?.headerClassName,
-                        })}
-                        colSpan={header.colSpan}
-                        scope="col"
-                      >
-                        {header.isPlaceholder ? null : canSort ? (
-                          <button
-                            className={sortButtonVariants({ align })}
-                            type="button"
-                            onClick={header.column.getToggleSortingHandler()}
-                          >
-                            <span>
-                              <table.FlexRender header={header} />
-                            </span>
-                            {sortDir === 'asc' ? (
-                              <ArrowUp
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0 text-accent"
-                                strokeWidth={1.75}
-                              />
-                            ) : sortDir === 'desc' ? (
-                              <ArrowDown
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0 text-accent"
-                                strokeWidth={1.75}
-                              />
-                            ) : (
-                              <ArrowUpDown
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0 text-muted/60"
-                                strokeWidth={1.75}
-                              />
-                            )}
-                          </button>
-                        ) : (
-                          <table.FlexRender header={header} />
-                        )}
-                      </th>
-                    );
-                  })}
-                </tr>
-              ))}
-            </thead>
-
-            <tbody
+            <table
+              aria-label={ariaLabel}
               className={cn(
-                'divide-y divide-separator/70 transition-opacity duration-state',
-                isRefetching ? 'opacity-60' : 'opacity-100',
+                'w-full border-collapse text-left text-sm tabular-nums',
+                hasFixedTracks && 'table-fixed',
+                tableClassName,
               )}
             >
-              {isInitialLoading
-                ? Array.from({ length: skeletonRows }, (_, rowIndex) => (
-                    <tr key={`skeleton-${rowIndex}`} data-testid="data-table-skeleton-row">
-                      {Array.from({ length: columnCount }, (__, colIndex) => (
-                        <td key={`skeleton-cell-${colIndex}`} className={cellPaddingClass}>
-                          <Skeleton className="h-4 w-full rounded-md" />
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                : table.getRowModel().rows.map((row) => {
-                    const customRowClass = rowClassName?.(row.original) ?? '';
-                    const isSelected = row.getIsSelected();
+              {hasFixedTracks ? (
+                <colgroup>
+                  {leafColumns.map((column) => {
+                    const colWidth = column.columnDef.meta?.width;
                     return (
-                      <tr
-                        key={row.id}
-                        className={cn(
-                          `
-                            transition-colors
-                            hover:bg-surface-secondary/45
-                          `,
-                          isSelected && 'bg-accent-soft/35',
-                          onRowClick !== undefined && 'cursor-pointer',
-                          customRowClass,
-                        )}
-                        data-selected={isSelected ? 'true' : undefined}
-                        onClick={
-                          onRowClick !== undefined
-                            ? (event) => {
-                                if (!isInteractiveEventTarget(event)) {
-                                  onRowClick(row.original);
-                                }
-                              }
-                            : undefined
-                        }
-                      >
-                        {row.getAllCells().map((cell) => {
-                          const meta = cell.column.columnDef.meta;
+                      <col
+                        key={column.id}
+                        style={colWidth !== undefined ? { width: colWidth } : undefined}
+                      />
+                    );
+                  })}
+                </colgroup>
+              ) : null}
+              <thead
+                className={cn(
+                  fillHeight && 'sticky top-0 z-10 bg-surface-secondary/95 backdrop-blur-xs',
+                )}
+              >
+                {table.getHeaderGroups().map((headerGroup) => (
+                  <tr
+                    key={headerGroup.id}
+                    className="
+                      border-b border-separator bg-surface-secondary/60 text-xs font-medium
+                      text-muted
+                    "
+                  >
+                    {headerGroup.headers.map((header) => {
+                      const meta = header.column.columnDef.meta;
+                      const align = meta?.align ?? 'left';
+                      const canSort = header.column.getCanSort();
+                      const sortDir = header.column.getIsSorted();
+                      return (
+                        <th
+                          key={header.id}
+                          aria-sort={canSort ? toAriaSort(sortDir) : undefined}
+                          className={tableHeaderCellVariants({
+                            align,
+                            density,
+                            className: meta?.headerClassName,
+                          })}
+                          colSpan={header.colSpan}
+                          scope="col"
+                        >
+                          {header.isPlaceholder ? null : canSort ? (
+                            <button
+                              className={sortButtonVariants({ align })}
+                              type="button"
+                              onClick={header.column.getToggleSortingHandler()}
+                            >
+                              <span>
+                                <table.FlexRender header={header} />
+                              </span>
+                              {sortDir === 'asc' ? (
+                                <ArrowUp
+                                  aria-hidden="true"
+                                  className="size-3.5 shrink-0 text-accent"
+                                  strokeWidth={1.75}
+                                />
+                              ) : sortDir === 'desc' ? (
+                                <ArrowDown
+                                  aria-hidden="true"
+                                  className="size-3.5 shrink-0 text-accent"
+                                  strokeWidth={1.75}
+                                />
+                              ) : (
+                                <ArrowUpDown
+                                  aria-hidden="true"
+                                  className="size-3.5 shrink-0 text-muted/60"
+                                  strokeWidth={1.75}
+                                />
+                              )}
+                            </button>
+                          ) : (
+                            <table.FlexRender header={header} />
+                          )}
+                        </th>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </thead>
+
+              <tbody
+                className={cn(
+                  'divide-y divide-separator/70 transition-opacity duration-state',
+                  isRefetching ? 'opacity-60' : 'opacity-100',
+                )}
+              >
+                {isInitialLoading
+                  ? Array.from({ length: skeletonRows }, (_, rowIndex) => (
+                      <tr key={`skeleton-${rowIndex}`} data-testid="data-table-skeleton-row">
+                        {leafColumns.map((column) => {
+                          const meta = column.columnDef.meta;
                           const align = meta?.align ?? 'left';
                           return (
                             <td
-                              key={cell.id}
+                              key={`skeleton-${column.id}`}
                               className={tableCellVariants({
                                 align,
                                 density,
                                 className: meta?.cellClassName,
                               })}
                             >
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                              {renderSkeletonCell(meta?.skeleton ?? 'text', align)}
                             </td>
                           );
                         })}
                       </tr>
-                    );
-                  })}
-            </tbody>
-          </table>
+                    ))
+                  : table.getRowModel().rows.map((row) => {
+                      const customRowClass = rowClassName?.(row.original) ?? '';
+                      const isSelected = row.getIsSelected();
+                      return (
+                        <tr
+                          key={row.id}
+                          className={cn(
+                            `
+                              transition-colors
+                              hover:bg-surface-secondary/45
+                            `,
+                            isSelected && 'bg-accent-soft/35',
+                            onRowClick !== undefined && 'cursor-pointer',
+                            customRowClass,
+                          )}
+                          data-selected={isSelected ? 'true' : undefined}
+                          onClick={
+                            onRowClick !== undefined
+                              ? (event) => {
+                                  if (!isInteractiveEventTarget(event)) {
+                                    onRowClick(row.original);
+                                  }
+                                }
+                              : undefined
+                          }
+                        >
+                          {row.getAllCells().map((cell) => {
+                            const meta = cell.column.columnDef.meta;
+                            const align = meta?.align ?? 'left';
+                            return (
+                              <td
+                                key={cell.id}
+                                className={tableCellVariants({
+                                  align,
+                                  density,
+                                  className: meta?.cellClassName,
+                                })}
+                              >
+                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {showFooter ? (
         <div
           className="
-            flex flex-wrap items-center justify-between gap-3 border-t border-separator
+            flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-separator
             bg-surface-secondary/35 px-4 py-2.5
           "
         >
@@ -505,8 +683,8 @@ export const DataTable = <TData extends RowData>({
                   }
                 }}
               >
-                <Select.Trigger className="h-8 min-h-8 text-xs">
-                  <Select.Value />
+                <Select.Trigger className={studioSelectTriggerVariants({ size: 'sm' })}>
+                  <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
                   <Select.Indicator />
                 </Select.Trigger>
                 <Select.Popover>
@@ -569,6 +747,11 @@ export const DataTable = <TData extends RowData>({
                 </Pagination.Content>
               ) : null}
             </Pagination>
+          ) : showLoadingFooter ? (
+            <div className="flex h-8 w-full items-center justify-between gap-3">
+              <Skeleton className="h-4 w-28 rounded-md" />
+              <Skeleton className="h-7 w-40 rounded-lg" />
+            </div>
           ) : null}
         </div>
       ) : null}

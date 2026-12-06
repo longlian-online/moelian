@@ -1,6 +1,6 @@
 import { DragDropProvider } from '@dnd-kit/react';
 import { useSortable } from '@dnd-kit/react/sortable';
-import { Button, Input } from '@heroui/react';
+import { Button, Input, Tooltip } from '@heroui/react';
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
 import {
   AlertTriangle,
@@ -19,6 +19,7 @@ import type { ChangeEvent } from 'react';
 import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
 import { StatusBadge } from '@/components/StatusBadge';
+import { TruncatedText } from '@/components/TruncatedText';
 import { resolveSortableMove } from '@/lib/dnd';
 import { cn } from '@/lib/tv';
 import { ContentType } from '@moelian/contracts/common';
@@ -223,12 +224,19 @@ const MangaPageCard = ({
 
       <div className="flex flex-col gap-1.5 p-2">
         <div className="flex items-center justify-between gap-1 text-2xs">
-          <span
-            className="truncate font-medium text-foreground tabular-nums"
-            title={uploadFileName(file.sourceName)}
-          >
-            {outputName}
-          </span>
+          <Tooltip delay={180}>
+            <Tooltip.Trigger
+              className="block min-w-0 truncate font-medium text-foreground tabular-nums"
+              role="presentation"
+              tabIndex={-1}
+            >
+              {outputName}
+            </Tooltip.Trigger>
+            <Tooltip.Content showArrow>
+              <Tooltip.Arrow />
+              <p className="max-w-64 text-xs wrap-break-word">{uploadFileName(file.sourceName)}</p>
+            </Tooltip.Content>
+          </Tooltip>
           {fileStatus?.state === 'Uploaded' ? (
             <StatusBadge tone="success">已传</StatusBadge>
           ) : fileStatus?.state === 'Uploading' ? (
@@ -239,10 +247,12 @@ const MangaPageCard = ({
         </div>
 
         {hasError ? (
-          <p className="line-clamp-2 text-2xs/snug text-danger" title={errorText}>
-            <AlertTriangle aria-hidden="true" className="mr-1 inline size-3" />
-            {errorText}
-          </p>
+          <TruncatedText lines={2} text={errorText}>
+            <p className="line-clamp-2 text-2xs/snug text-danger">
+              <AlertTriangle aria-hidden="true" className="mr-1 inline size-3" />
+              {errorText}
+            </p>
+          </TruncatedText>
         ) : null}
 
         {jumpOpen && !isOrderLocked ? (

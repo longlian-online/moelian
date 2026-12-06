@@ -1,14 +1,14 @@
 import { Button, Skeleton, toast, Tooltip } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, Check, Layers, Plus, RotateCw, Sparkles, Tag, Vote, X } from 'lucide-react';
+import { Check, Info, Plus, RotateCw, Tag, Vote, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { IconBadge } from '@/components/IconBadge';
-import { StatCard } from '@/components/StatCard';
 import { StatusBadge } from '@/components/StatusBadge';
+import { TruncatedText } from '@/components/TruncatedText';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import { cn } from '@/lib/tv';
@@ -96,19 +96,35 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
   if (summaryQuery.isPending) {
     return (
       <div className="flex flex-col gap-4">
-        <Skeleton className="h-16 w-full rounded-2xl" />
         <div
           className="
-            grid grid-cols-2 gap-3
-            lg:grid-cols-4
+            flex items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface
+            px-4 py-3
           "
         >
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-24 rounded-2xl" />
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-5 w-14 rounded-full" />
+            <Skeleton className="h-5 w-20 rounded-full" />
+            <Skeleton className="h-5 w-16 rounded-full" />
+          </div>
+          <Skeleton className="h-8 w-20 rounded-lg" />
         </div>
-        <Skeleton className="h-44 w-full rounded-2xl" />
+        <div
+          className="
+            grid grid-cols-2 divide-y divide-separator/70 rounded-2xl border border-border/80
+            bg-surface
+            sm:grid-cols-4 sm:divide-x sm:divide-y-0
+          "
+        >
+          {['all', 'first', 'serial', 'completed'].map((key) => (
+            <div key={key} className="flex items-center justify-between px-4 py-3">
+              <Skeleton className="h-3.5 w-16 rounded-md" />
+              <Skeleton className="h-5 w-8 rounded-md" />
+            </div>
+          ))}
+        </div>
+        <Skeleton className="h-32 w-full rounded-2xl" />
+        <Skeleton className="h-52 w-full rounded-2xl" />
       </div>
     );
   }
@@ -172,22 +188,36 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <div
         className="
-          flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator
-          bg-background/60 px-4 py-3.5
+          flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80
+          bg-surface px-4 py-3.5
         "
       >
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge className="whitespace-nowrap" tone="neutral">
-              {SERIAL_STATUS_LABELS[summary.serialStatus]}
-            </StatusBadge>
-            <span className="text-xs text-muted">
-              读者投票仅作参考，正式标签严格由站务人工采纳，绝不自动覆盖
-            </span>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge className="whitespace-nowrap" tone="neutral">
+            {SERIAL_STATUS_LABELS[summary.serialStatus]}
+          </StatusBadge>
+          <span className="text-xs font-medium text-muted">当前正式标签</span>
+          <Tooltip delay={150}>
+            <Tooltip.Trigger
+              aria-label="读者分类采纳口径说明"
+              className="
+                inline-flex size-4 items-center justify-center rounded-full text-muted/75
+                transition-colors
+                hover:text-foreground
+              "
+            >
+              <Info aria-hidden="true" className="size-3.5" />
+            </Tooltip.Trigger>
+            <Tooltip.Content showArrow>
+              <Tooltip.Arrow />
+              <p className="max-w-56 text-xs/relaxed">
+                读者投票仅作参考，正式标签严格由站务人工采纳，绝不自动覆盖。
+              </p>
+            </Tooltip.Content>
+          </Tooltip>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {currentEnding !== null ? (
@@ -221,8 +251,8 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
               <span
                 key={tag.id}
                 className="
-                  inline-flex items-center gap-1 rounded-full border border-border/80 bg-surface
-                  px-2.5 py-0.5 text-xs font-medium text-foreground
+                  inline-flex items-center gap-1 rounded-full border border-border/80
+                  bg-surface-secondary/60 px-2.5 py-0.5 text-xs font-medium text-foreground
                 "
               >
                 <span>{tag.name}</span>
@@ -261,34 +291,35 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
 
       <div
         className="
-          grid grid-cols-2 gap-3
-          lg:grid-cols-4
+          grid grid-cols-2 divide-y divide-separator/70 rounded-2xl border border-border/80
+          bg-surface
+          @2xl:grid-cols-4 @2xl:divide-x @2xl:divide-y-0
         "
       >
-        <StatCard
-          icon={<Vote strokeWidth={1.75} />}
-          label="有效提交总数"
-          tone="accent"
-          value={summary.totals.all}
-        />
-        <StatCard
-          icon={<BookOpen strokeWidth={1.75} />}
-          label="首章提交"
-          tone="neutral"
-          value={summary.totals.firstChapter}
-        />
-        <StatCard
-          icon={<Layers strokeWidth={1.75} />}
-          label="连载末章提交"
-          tone="neutral"
-          value={summary.totals.serialLatestChapter}
-        />
-        <StatCard
-          icon={<Sparkles strokeWidth={1.75} />}
-          label="已完结末章提交"
-          tone="success"
-          value={summary.totals.completedLastChapter}
-        />
+        <div className="flex items-baseline justify-between gap-2 px-4 py-3">
+          <span className="text-xs text-muted">有效提交总数</span>
+          <span className="text-lg font-semibold text-foreground tabular-nums">
+            {summary.totals.all}
+          </span>
+        </div>
+        <div className="flex items-baseline justify-between gap-2 px-4 py-3">
+          <span className="text-xs text-muted">首章提交</span>
+          <span className="text-lg font-semibold text-foreground tabular-nums">
+            {summary.totals.firstChapter}
+          </span>
+        </div>
+        <div className="flex items-baseline justify-between gap-2 px-4 py-3">
+          <span className="text-xs text-muted">连载末章提交</span>
+          <span className="text-lg font-semibold text-foreground tabular-nums">
+            {summary.totals.serialLatestChapter}
+          </span>
+        </div>
+        <div className="flex items-baseline justify-between gap-2 px-4 py-3">
+          <span className="text-xs text-muted">已完结末章提交</span>
+          <span className="text-lg font-semibold text-foreground tabular-nums">
+            {summary.totals.completedLastChapter}
+          </span>
+        </div>
       </div>
 
       <section className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-surface p-4">
@@ -346,7 +377,7 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
                     {ending.adopted ? (
                       <Button
                         aria-label={`取消结局 ${ending.name}`}
-                        className="whitespace-nowrap"
+                        className="min-w-26 whitespace-nowrap"
                         isDisabled={isLocked && !isBusy}
                         isPending={isBusy}
                         size="sm"
@@ -361,7 +392,7 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
                         <Tooltip.Trigger className="inline-flex" role="presentation">
                           <Button
                             aria-label={`将 ${ending.name} 设为正式结局`}
-                            className="whitespace-nowrap"
+                            className="min-w-26 whitespace-nowrap"
                             isDisabled
                             size="sm"
                             type="button"
@@ -378,7 +409,7 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
                     ) : (
                       <Button
                         aria-label={`将 ${ending.name} 设为正式结局`}
-                        className="whitespace-nowrap"
+                        className="min-w-26 whitespace-nowrap"
                         isDisabled={isLocked && !isBusy}
                         isPending={isBusy}
                         size="sm"
@@ -413,11 +444,25 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
             title="暂无题材投票记录"
           />
         ) : (
-          <div className="w-full min-w-0 overflow-x-auto rounded-xl border border-separator/80">
+          <div
+            className="
+              studio-scrollbar w-full min-w-0 overflow-x-auto rounded-xl border border-separator/80
+            "
+          >
             <table
               aria-label="读者题材投票汇总表"
-              className="w-full min-w-135 border-collapse text-left text-sm tabular-nums"
+              className="
+                w-full min-w-150 table-fixed border-collapse text-left text-sm tabular-nums
+              "
             >
+              <colgroup>
+                <col />
+                <col style={{ width: '84px' }} />
+                <col style={{ width: '84px' }} />
+                <col style={{ width: '96px' }} />
+                <col style={{ width: '108px' }} />
+                <col style={{ width: '164px' }} />
+              </colgroup>
               <thead>
                 <tr
                   className="
@@ -457,10 +502,14 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
                       "
                     >
                       <td className="px-4 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-foreground">{genre.name}</span>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <TruncatedText
+                            className="font-medium text-foreground"
+                            text={genre.name}
+                            wrapperClassName="min-w-0"
+                          />
                           {genre.deleted ? (
-                            <StatusBadge className="whitespace-nowrap" tone="danger">
+                            <StatusBadge className="shrink-0 whitespace-nowrap" tone="danger">
                               已删除
                             </StatusBadge>
                           ) : null}

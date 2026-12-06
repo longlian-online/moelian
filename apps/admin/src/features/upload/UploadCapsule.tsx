@@ -10,26 +10,26 @@ import { selectCapsuleSummary, useUploadCenterStore } from './upload-center.stor
 
 const uploadCapsuleVariants = tv({
   base: `
-    relative inline-flex h-8 studio-press items-center rounded-full border px-2.5 text-xs
+    relative inline-flex h-8 studio-press items-center border px-2.5 text-xs leading-none
     font-medium whitespace-nowrap transition-colors
     focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
   `,
   variants: {
     tone: {
       failed: `
-        border-warning/40 bg-warning/15 text-foreground
+        rounded-full border-warning/40 bg-warning/15 text-foreground
         hover:bg-warning/25
       `,
       ready: `
-          border-accent/30 bg-accent-soft text-accent-soft-foreground
-          hover:bg-accent-soft-hover
-        `,
+        rounded-full border-accent/30 bg-accent-soft text-accent-soft-foreground
+        hover:bg-accent-soft-hover
+      `,
       active: `
-        border-border bg-surface text-foreground shadow-xs
+        rounded-full border-border bg-surface text-foreground shadow-xs
         hover:bg-surface-secondary
       `,
       idle: `
-        border-transparent bg-transparent text-muted
+        rounded-lg border-transparent bg-transparent text-muted
         hover:bg-surface-secondary hover:text-foreground
       `,
     },
@@ -82,7 +82,7 @@ export const UploadCapsule = () => {
               initial={{ opacity: 0, scale: 0.96 }}
               transition={MOTION_TWEEN.enter}
             >
-              <CloudUpload aria-hidden="true" className="size-4" strokeWidth={1.75} />
+              <CloudUpload aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
               <span
                 className="
                   hidden

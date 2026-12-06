@@ -283,6 +283,30 @@ describe('OverviewPageView', () => {
     expect(screen.getByText('全站时间窗')).toBeTruthy();
   });
 
+  it('在概览「最新读者来信」点击任意来信可打开详情弹窗阅读完整内容并切换上下封', async () => {
+    const user = userEvent.setup();
+    stubDefaultOverviewFetch();
+
+    renderOverviewWithRouter();
+    await screen.findByText('很喜欢新上架的短篇合集，排版很舒服！');
+
+    await user.click(screen.getByRole('button', { name: '查看第 301 条读者来信详情' }));
+    const dialog = await screen.findByTestId('feedback-detail-dialog');
+    const dialogQueries = within(dialog);
+    expect(dialogQueries.getByText('#301')).toBeTruthy();
+    expect(dialogQueries.getByText('reader@moelian.test')).toBeTruthy();
+    expect(dialogQueries.getByText('最新第 1 / 2 封')).toBeTruthy();
+
+    await user.click(dialogQueries.getByRole('button', { name: '下一封来信' }));
+    expect(dialogQueries.getByText('#300')).toBeTruthy();
+    expect(dialogQueries.getByText('最新第 2 / 2 封')).toBeTruthy();
+
+    await user.click(dialogQueries.getByRole('button', { name: '关闭' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('feedback-detail-dialog')).toBeNull();
+    });
+  });
+
   it('无待发布草稿且无读者分类票时静默收起待办胶囊条', async () => {
     stubDefaultOverviewFetch({
       overview: { ...SAMPLE_OVERVIEW, classificationCount: 0 },
@@ -298,7 +322,7 @@ describe('OverviewPageView', () => {
     expect(screen.getByText('暂时还没有读者来信')).toBeTruthy();
   });
 
-  it('支持切换平均停留趋势视图、作品排行排序分页、行点击下钻与自定义日期透传', async () => {
+  it('支持默认四联趋势面板展示、作品排行排序分页、行点击下钻与自定义日期透传', async () => {
     const user = userEvent.setup();
     const searchChangeSpy = vi.fn<(next: OverviewSearch) => void>();
     const openWorkSpy = vi.fn<(workId: number, linkSearch: WorkStudioSearch) => void>();
@@ -325,10 +349,10 @@ describe('OverviewPageView', () => {
       '/works/18?tab=analytics&preset=custom&start=2026-11-01&end=2026-11-15',
     );
 
-    // 切换趋势视图至「平均停留（全站）」
-    const stayTab = screen.getByRole('tab', { name: '平均停留（全站）' });
-    await user.click(stayTab);
-    expect(stayTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('详情访问趋势')).toBeTruthy();
+    expect(screen.getByText('章节阅读趋势')).toBeTruthy();
+    expect(screen.getByText('章节读完趋势')).toBeTruthy();
+    expect(screen.getByText('平均活跃停留')).toBeTruthy();
 
     // 点击排行表行触发 onOpenWork 并携带已归一化的 linkSearch
     const rankingTable = screen.getByRole('table', { name: '作品阅读排行' });

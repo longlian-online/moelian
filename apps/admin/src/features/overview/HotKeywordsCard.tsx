@@ -4,6 +4,7 @@ import { Search } from 'lucide-react';
 import { EmptyState } from '@/components/EmptyState';
 import { IconBadge } from '@/components/IconBadge';
 import { StatusBadge } from '@/components/StatusBadge';
+import { TruncatedText } from '@/components/TruncatedText';
 import { formatMetricCount } from '@/features/analytics/format';
 import { cn } from '@/lib/tv';
 import type { AnalyticsHotKeyword } from '@moelian/contracts/admin';
@@ -35,7 +36,16 @@ export const HotKeywordsCard = ({ keywords, loading }: HotKeywordsCardProps) => 
         {loading && visibleKeywords.length === 0 ? (
           <div className="flex flex-col gap-2.5" data-testid="hot-keywords-loading">
             {KEYWORD_SKELETON_KEYS.map((key) => (
-              <Skeleton key={key} className="h-8 w-full rounded-lg" />
+              <div key={key} className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Skeleton className="size-5 rounded-md" />
+                    <Skeleton className="h-4 w-24 rounded-md" />
+                  </div>
+                  <Skeleton className="h-3.5 w-8 rounded-md" />
+                </div>
+                <Skeleton className="h-1 w-full rounded-full" />
+              </div>
             ))}
           </div>
         ) : visibleKeywords.length === 0 ? (
@@ -64,9 +74,11 @@ export const HotKeywordsCard = ({ keywords, loading }: HotKeywordsCardProps) => 
                       >
                         {rank}
                       </span>
-                      <span className="truncate text-sm text-foreground" title={item.keyword}>
-                        {item.keyword}
-                      </span>
+                      <TruncatedText
+                        className="text-sm text-foreground"
+                        text={item.keyword}
+                        wrapperClassName="min-w-0 flex-1"
+                      />
                     </div>
                     <span className="shrink-0 text-xs font-medium text-muted tabular-nums">
                       {formatMetricCount(item.count)}

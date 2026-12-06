@@ -20,6 +20,7 @@ eventloop
 execa
 fkey
 flushables
+fontsource
 healthz
 heroui
 hostaddr
@@ -72,6 +73,7 @@ renako
 schemaname
 setval
 songti
+sparkline
 ssot
 streamable
 tableoid

@@ -13,7 +13,7 @@ export interface RouterContext {
 }
 
 const RootLayout = () => (
-  <div className="min-h-dvh bg-background text-foreground">
+  <div className="min-h-dvh bg-background text-foreground" data-studio-auth-root="">
     <Outlet />
   </div>
 );

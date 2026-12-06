@@ -342,7 +342,8 @@ describe('WorkChaptersTab', () => {
       );
     });
 
-    await user.click(screen.getByRole('button', { name: '删除 唯一已发布话' }));
+    await user.click(screen.getByRole('button', { name: '更多操作 唯一已发布话' }));
+    await user.click(await screen.findByRole('menuitem', { name: '删除' }));
     expect(await screen.findByText(DOWNGRADE_WARNING_RE)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '确认删除并转为草稿' }));
 
@@ -442,7 +443,8 @@ describe('WorkChaptersTab', () => {
     render(<ChaptersTabHarness work={work} />);
     await screen.findByText('原名称');
 
-    await user.click(screen.getByRole('button', { name: '改名 原名称' }));
+    await user.click(screen.getByRole('button', { name: '更多操作 原名称' }));
+    await user.click(await screen.findByRole('menuitem', { name: '改名' }));
     const input = await screen.findByRole('textbox', { name: '章节标题' });
     await user.clear(input);
     await user.type(input, '重名标题');
@@ -527,7 +529,8 @@ describe('WorkChaptersTab', () => {
       expect(warningSpy).toHaveBeenCalledWith('该章节资源尚未就绪，暂无法执行此操作');
     });
 
-    await user.click(screen.getByRole('button', { name: '替换内容 草稿序章' }));
+    await user.click(screen.getByRole('button', { name: '更多操作 草稿序章' }));
+    await user.click(await screen.findByRole('menuitem', { name: '替换内容' }));
     const storeState = useUploadCenterStore.getState();
     expect(storeState.drawerOpen).toBe(true);
     const activeTask =

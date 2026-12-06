@@ -140,7 +140,7 @@ export const MotionSize = ({
   return (
     <div
       ref={outerRef}
-      className={cn(axis === 'width' ? 'inline-block align-middle' : 'min-w-0', className)}
+      className={cn(axis === 'width' ? 'inline-flex items-center' : 'min-w-0', className)}
     >
       <div
         ref={innerRef}

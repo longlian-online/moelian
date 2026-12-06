@@ -2,14 +2,15 @@ import { Avatar, Button, SearchField, Tabs, toast, Tooltip } from '@heroui/react
 import { safe } from '@orpc/client';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { KeyRound, Pencil, Power, Trash2, UserPlus, Users } from 'lucide-react';
+import { KeyRound, Pencil, Power, Trash2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef } from '@/components/DataTable';
-import { IconBadge } from '@/components/IconBadge';
 import { StatusBadge } from '@/components/StatusBadge';
+import { TruncatedText } from '@/components/TruncatedText';
+import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
@@ -71,6 +72,7 @@ const createAdminColumns = (
   columnHelper.columns([
     columnHelper.accessor('nickname', {
       header: '成员',
+      meta: { skeleton: 'avatar-title' },
       cell: ({ row }) => {
         const item = row.original;
         const isSelf = ctx.currentAdminId !== null && item.id === ctx.currentAdminId;
@@ -84,16 +86,20 @@ const createAdminColumns = (
                 {resolveAdminAvatarInitial(item.nickname, item.username)}
               </Avatar.Fallback>
             </Avatar>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="truncate font-medium text-foreground">{item.nickname}</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <TruncatedText
+                  className="font-medium text-foreground"
+                  text={item.nickname}
+                  wrapperClassName="min-w-0"
+                />
                 {isSelf ? (
                   <StatusBadge className="shrink-0 whitespace-nowrap" tone="accent">
                     当前账号
                   </StatusBadge>
                 ) : null}
               </div>
-              <p className="truncate text-xs text-muted">@{item.username}</p>
+              <TruncatedText className="text-xs text-muted" text={`@${item.username}`} />
             </div>
           </div>
         );
@@ -101,6 +107,7 @@ const createAdminColumns = (
     }),
     columnHelper.accessor('status', {
       header: '状态',
+      meta: { width: '104px', skeleton: 'badge' },
       cell: ({ row }) => {
         const isActive = row.original.status === 'Active';
         return (
@@ -116,6 +123,7 @@ const createAdminColumns = (
     }),
     columnHelper.accessor('createdAt', {
       header: '加入时间',
+      meta: { width: '156px', skeleton: 'text' },
       cell: (info) => (
         <time className="text-xs whitespace-nowrap text-muted">
           {formatSiteDateTime(info.getValue(), 'minute')}
@@ -125,7 +133,7 @@ const createAdminColumns = (
     columnHelper.display({
       id: 'actions',
       header: '操作',
-      meta: { align: 'right' },
+      meta: { align: 'right', width: '360px', skeleton: 'actions' },
       cell: ({ row }) => {
         const item = row.original;
         const isSelf = ctx.currentAdminId !== null && item.id === ctx.currentAdminId;
@@ -366,80 +374,81 @@ export const AdminsPageView = ({ search, onSearchChange }: AdminsPageViewProps) 
   });
 
   return (
-    <div
-      className="
-        mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6
-        sm:px-6
-        lg:px-8
-      "
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <IconBadge icon={<Users strokeWidth={1.75} />} size="sm" tone="accent" />
-          <h2 className="text-lg font-semibold text-foreground">站务小队</h2>
-          <StatusBadge tone="neutral">{total} 人</StatusBadge>
+    <WorkspaceShell
+      contained
+      maxWidth="6xl"
+      toolbar={
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Tabs
+              className="w-fit"
+              selectedKey={search.status}
+              onSelectionChange={(nextKey) => {
+                if (isAdminStatusFilter(nextKey) && nextKey !== search.status) {
+                  onSearchChange({
+                    ...search,
+                    status: nextKey,
+                    q: draftQ.trim() || undefined,
+                  });
+                }
+              }}
+            >
+              <Tabs.ListContainer>
+                <Tabs.List aria-label="按成员状态筛选" className="w-fit">
+                  <Tabs.Tab className="px-3.5 whitespace-nowrap" id="all">
+                    全部
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                  <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Active">
+                    启用中
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                  <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Disabled">
+                    已停用
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                </Tabs.List>
+              </Tabs.ListContainer>
+            </Tabs>
+
+            <SearchField
+              aria-label="搜索成员"
+              className="
+                w-full
+                sm:w-64
+              "
+              name="admins-search"
+              value={draftQ}
+              variant="secondary"
+              onChange={setDraftQ}
+            >
+              <SearchField.Group className="h-8 min-h-8">
+                <SearchField.SearchIcon />
+                <SearchField.Input
+                  className="text-xs"
+                  maxLength={ADMIN_SEARCH_MAX_LENGTH}
+                  placeholder="按用户名或昵称搜索…"
+                />
+                <SearchField.ClearButton />
+              </SearchField.Group>
+            </SearchField>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2.5">
+            <StatusBadge
+              className="min-w-14 justify-center whitespace-nowrap tabular-nums"
+              tone="neutral"
+            >
+              {listQuery.data === undefined ? '—' : `共 ${total} 人`}
+            </StatusBadge>
+            <Button size="sm" type="button" variant="primary" onPress={() => setCreateOpen(true)}>
+              <UserPlus aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+              新增成员
+            </Button>
+          </div>
         </div>
-
-        <Button size="sm" type="button" variant="primary" onPress={() => setCreateOpen(true)}>
-          <UserPlus aria-hidden="true" className="size-4" strokeWidth={1.75} />
-          新增成员
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs
-          className="w-fit"
-          selectedKey={search.status}
-          onSelectionChange={(nextKey) => {
-            if (isAdminStatusFilter(nextKey) && nextKey !== search.status) {
-              onSearchChange({
-                ...search,
-                status: nextKey,
-                q: draftQ.trim() || undefined,
-              });
-            }
-          }}
-        >
-          <Tabs.ListContainer>
-            <Tabs.List aria-label="按成员状态筛选" className="w-fit">
-              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="all">
-                全部
-                <Tabs.Indicator />
-              </Tabs.Tab>
-              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Active">
-                启用中
-                <Tabs.Indicator />
-              </Tabs.Tab>
-              <Tabs.Tab className="px-3.5 whitespace-nowrap" id="Disabled">
-                已停用
-                <Tabs.Indicator />
-              </Tabs.Tab>
-            </Tabs.List>
-          </Tabs.ListContainer>
-        </Tabs>
-
-        <SearchField
-          aria-label="搜索成员"
-          className="
-            w-full
-            sm:w-72
-          "
-          name="admins-search"
-          value={draftQ}
-          variant="secondary"
-          onChange={setDraftQ}
-        >
-          <SearchField.Group>
-            <SearchField.SearchIcon />
-            <SearchField.Input
-              maxLength={ADMIN_SEARCH_MAX_LENGTH}
-              placeholder="按用户名或昵称搜索…"
-            />
-            <SearchField.ClearButton />
-          </SearchField.Group>
-        </SearchField>
-      </div>
-
+      }
+    >
       <DataTable
         ariaLabel="站务成员名册"
         columns={columns}
@@ -459,9 +468,11 @@ export const AdminsPageView = ({ search, onSearchChange }: AdminsPageViewProps) 
         emptyDescription={hasFilters ? '当前筛选条件下未找到匹配成员' : '点击右上角新增站务成员'}
         emptyTitle={hasFilters ? '暂无匹配成员' : '还没有成员记录'}
         error={listQuery.error}
+        fillHeight
         getRowId={(row) => String(row.id)}
         loading={listQuery.isPending || listQuery.isFetching}
         skeletonRows={5}
+        tableClassName="min-w-200"
         onRetry={() => void listQuery.refetch()}
       />
 
@@ -481,7 +492,7 @@ export const AdminsPageView = ({ search, onSearchChange }: AdminsPageViewProps) 
       <EditAdminNicknameDialog admin={editingAdmin} onClose={() => setEditingAdmin(null)} />
 
       <OneTimePasswordDialog payload={oneTimePayload} onClose={() => setOneTimePayload(null)} />
-    </div>
+    </WorkspaceShell>
   );
 };
 

@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 
 import { buildPaginationRange } from '@/components/DataTable';
+import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
+import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
 import { resolveMainSiteUrl } from '@/lib/env';
 import { cn } from '@/lib/tv';
@@ -50,15 +52,18 @@ import { DEFAULT_WORK_STUDIO_SEARCH, WORKS_PAGE_SIZE_OPTIONS } from './work-sear
 export interface WorksGalleryGridProps {
   readonly works: ReadonlyArray<AdminWorkListItem>;
   readonly loading: boolean;
-  readonly page: number;
-  readonly pageSize: number;
-  readonly total: number;
   readonly pendingWorkId: number | null;
-  readonly onPageChange: (page: number) => void;
-  readonly onPageSizeChange: (pageSize: number) => void;
   readonly onRequestUpload: (work: WorkUploadTarget) => void;
   readonly onToggleStatus: (work: AdminWorkListItem) => void;
   readonly onDeleteWork: (work: AdminWorkListItem) => void;
+}
+
+export interface WorksGalleryPaginationBarProps {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly total: number;
+  readonly onPageChange: (page: number) => void;
+  readonly onPageSizeChange: (pageSize: number) => void;
 }
 
 const SKELETON_CARD_COUNT = 12;
@@ -103,15 +108,100 @@ const buildHealthHint = (work: AdminWorkListItem): string => {
   return hints.join(' · ');
 };
 
-export const WorksGalleryGrid = ({
-  works,
-  loading,
+export const WorksGalleryPaginationBar = ({
   page,
   pageSize,
   total,
-  pendingWorkId,
   onPageChange,
   onPageSizeChange,
+}: WorksGalleryPaginationBarProps) => {
+  const pageCount = total > 0 ? Math.max(1, Math.ceil(total / Math.max(1, pageSize))) : 0;
+  if (total <= 0) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <Select
+        aria-label="每页显示条数"
+        className="w-28"
+        value={String(pageSize)}
+        variant="secondary"
+        onChange={(nextKey) => {
+          if (typeof nextKey === 'string' || typeof nextKey === 'number') {
+            const parsed = Number(nextKey);
+            if (Number.isInteger(parsed) && parsed > 0) {
+              onPageSizeChange(parsed);
+            }
+          }
+        }}
+      >
+        <Select.Trigger className={studioSelectTriggerVariants({ size: 'sm' })}>
+          <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
+          <Select.Indicator />
+        </Select.Trigger>
+        <Select.Popover>
+          <ListBox>
+            {WORKS_PAGE_SIZE_OPTIONS.map((option) => (
+              <ListBox.Item key={option} id={String(option)} textValue={`${option} 条/页`}>
+                {option} 条/页
+                <ListBox.ItemIndicator />
+              </ListBox.Item>
+            ))}
+          </ListBox>
+        </Select.Popover>
+      </Select>
+
+      <Pagination className="w-auto flex-wrap justify-end gap-3" size="sm">
+        <Pagination.Summary className="text-xs text-muted tabular-nums">
+          共 {total} 部，第 {page} / {pageCount} 页
+        </Pagination.Summary>
+        {pageCount > 1 ? (
+          <Pagination.Content>
+            <Pagination.Item>
+              <Pagination.Previous
+                aria-label="上一页"
+                isDisabled={page <= 1}
+                onPress={() => onPageChange(page - 1)}
+              >
+                <Pagination.PreviousIcon />
+                <span>上一页</span>
+              </Pagination.Previous>
+            </Pagination.Item>
+
+            {buildPaginationRange(page, pageCount).map((item, index) => (
+              <Pagination.Item key={item === 'ellipsis' ? `ellipsis-${index}` : item}>
+                {item === 'ellipsis' ? (
+                  <Pagination.Ellipsis />
+                ) : (
+                  <Pagination.Link isActive={item === page} onPress={() => onPageChange(item)}>
+                    {item}
+                  </Pagination.Link>
+                )}
+              </Pagination.Item>
+            ))}
+
+            <Pagination.Item>
+              <Pagination.Next
+                aria-label="下一页"
+                isDisabled={page >= pageCount}
+                onPress={() => onPageChange(page + 1)}
+              >
+                <span>下一页</span>
+                <Pagination.NextIcon />
+              </Pagination.Next>
+            </Pagination.Item>
+          </Pagination.Content>
+        ) : null}
+      </Pagination>
+    </div>
+  );
+};
+
+export const WorksGalleryGrid = ({
+  works,
+  loading,
+  pendingWorkId,
   onRequestUpload,
   onToggleStatus,
   onDeleteWork,
@@ -119,18 +209,17 @@ export const WorksGalleryGrid = ({
   const mainSiteUrl = resolveMainSiteUrl();
   const isInitialLoading = loading && works.length === 0;
   const isRefetching = loading && works.length > 0;
-  const pageCount = total > 0 ? Math.max(1, Math.ceil(total / Math.max(1, pageSize))) : 0;
 
   return (
-    <div aria-busy={loading || undefined} className="flex flex-col gap-5">
+    <div aria-busy={loading || undefined} className="flex flex-col">
       <div
         className={cn(
           `
             grid grid-cols-2 gap-5 transition-opacity duration-state
-            sm:grid-cols-3
-            md:grid-cols-4
-            lg:grid-cols-5
-            xl:grid-cols-6
+            @sm:grid-cols-3
+            @2xl:grid-cols-4
+            @4xl:grid-cols-5
+            @6xl:grid-cols-6
           `,
           isRefetching ? 'opacity-60' : 'opacity-100',
         )}
@@ -354,27 +443,25 @@ export const WorksGalleryGrid = ({
                   </div>
 
                   <div className="flex min-w-0 flex-col gap-1 px-0.5">
-                    <Link
-                      className="
-                        line-clamp-2 text-sm/snug font-medium text-foreground transition-colors
-                        hover:text-accent
-                        focus-visible:underline focus-visible:outline-none
-                      "
-                      params={{ workId: String(work.id) }}
-                      search={DEFAULT_WORK_STUDIO_SEARCH}
-                      title={work.title}
-                      to="/works/$workId"
-                    >
-                      {work.title}
-                    </Link>
+                    <TruncatedText lines={2} text={work.title}>
+                      <Link
+                        className="
+                          line-clamp-2 text-sm/snug font-medium text-foreground transition-colors
+                          hover:text-accent
+                          focus-visible:underline focus-visible:outline-none
+                        "
+                        params={{ workId: String(work.id) }}
+                        search={DEFAULT_WORK_STUDIO_SEARCH}
+                        to="/works/$workId"
+                      >
+                        {work.title}
+                      </Link>
+                    </TruncatedText>
 
-                    <p
-                      className="truncate text-xs text-muted"
-                      title={`${work.author} · ${LENGTH_TYPE_LABELS[work.lengthType]} · ${SERIAL_STATUS_LABELS[work.serialStatus]}`}
-                    >
-                      {work.author} · {LENGTH_TYPE_LABELS[work.lengthType]} ·{' '}
-                      {SERIAL_STATUS_LABELS[work.serialStatus]}
-                    </p>
+                    <TruncatedText
+                      className="text-xs text-muted"
+                      text={`${work.author} · ${LENGTH_TYPE_LABELS[work.lengthType]} · ${SERIAL_STATUS_LABELS[work.serialStatus]}`}
+                    />
 
                     <div
                       className="
@@ -408,101 +495,32 @@ export const WorksGalleryGrid = ({
                         ) : null}
                       </span>
 
-                      <span
-                        className="inline-flex items-center gap-1"
-                        title={`作品详情阅读 ${work.viewCount.toLocaleString('zh-CN')} 次`}
-                      >
-                        <Eye aria-hidden="true" className="size-3 opacity-75" strokeWidth={1.75} />
-                        <span>{formatWorkCount(work.viewCount)}</span>
-                      </span>
+                      <Tooltip delay={180}>
+                        <Tooltip.Trigger
+                          className="inline-flex items-center gap-1"
+                          role="presentation"
+                          tabIndex={-1}
+                        >
+                          <Eye
+                            aria-hidden="true"
+                            className="size-3 opacity-75"
+                            strokeWidth={1.75}
+                          />
+                          <span>{formatWorkCount(work.viewCount)}</span>
+                        </Tooltip.Trigger>
+                        <Tooltip.Content showArrow>
+                          <Tooltip.Arrow />
+                          <p className="text-xs tabular-nums">
+                            作品详情阅读 {work.viewCount.toLocaleString('zh-CN')} 次
+                          </p>
+                        </Tooltip.Content>
+                      </Tooltip>
                     </div>
                   </div>
                 </article>
               );
             })}
       </div>
-
-      {total > 0 ? (
-        <div
-          className="
-            flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80
-            bg-surface px-4 py-2.5
-          "
-        >
-          <Select
-            aria-label="每页显示条数"
-            className="w-28"
-            value={String(pageSize)}
-            variant="secondary"
-            onChange={(nextKey) => {
-              if (typeof nextKey === 'string' || typeof nextKey === 'number') {
-                const parsed = Number(nextKey);
-                if (Number.isInteger(parsed) && parsed > 0) {
-                  onPageSizeChange(parsed);
-                }
-              }
-            }}
-          >
-            <Select.Trigger className="h-8 min-h-8 text-xs">
-              <Select.Value />
-              <Select.Indicator />
-            </Select.Trigger>
-            <Select.Popover>
-              <ListBox>
-                {WORKS_PAGE_SIZE_OPTIONS.map((option) => (
-                  <ListBox.Item key={option} id={String(option)} textValue={`${option} 条/页`}>
-                    {option} 条/页
-                    <ListBox.ItemIndicator />
-                  </ListBox.Item>
-                ))}
-              </ListBox>
-            </Select.Popover>
-          </Select>
-
-          <Pagination className="w-auto flex-wrap justify-end gap-3" size="sm">
-            <Pagination.Summary className="text-xs text-muted tabular-nums">
-              共 {total} 部，第 {page} / {pageCount} 页
-            </Pagination.Summary>
-            {pageCount > 1 ? (
-              <Pagination.Content>
-                <Pagination.Item>
-                  <Pagination.Previous
-                    aria-label="上一页"
-                    isDisabled={page <= 1}
-                    onPress={() => onPageChange(page - 1)}
-                  >
-                    <Pagination.PreviousIcon />
-                    <span>上一页</span>
-                  </Pagination.Previous>
-                </Pagination.Item>
-
-                {buildPaginationRange(page, pageCount).map((item, index) => (
-                  <Pagination.Item key={item === 'ellipsis' ? `ellipsis-${index}` : item}>
-                    {item === 'ellipsis' ? (
-                      <Pagination.Ellipsis />
-                    ) : (
-                      <Pagination.Link isActive={item === page} onPress={() => onPageChange(item)}>
-                        {item}
-                      </Pagination.Link>
-                    )}
-                  </Pagination.Item>
-                ))}
-
-                <Pagination.Item>
-                  <Pagination.Next
-                    aria-label="下一页"
-                    isDisabled={page >= pageCount}
-                    onPress={() => onPageChange(page + 1)}
-                  >
-                    <span>下一页</span>
-                    <Pagination.NextIcon />
-                  </Pagination.Next>
-                </Pagination.Item>
-              </Pagination.Content>
-            ) : null}
-          </Pagination>
-        </div>
-      ) : null}
     </div>
   );
 };

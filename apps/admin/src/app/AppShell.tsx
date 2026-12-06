@@ -18,9 +18,12 @@ import { MotionIndicator } from '@/components/motion/MotionIndicator';
 import { cn, tv } from '@/lib/tv';
 import { useUiStore } from '@/stores/ui.store';
 
-export const COLLABORATION_URL = 'https://oa.longlian.online/';
+import { APP_NAV_PATHS } from './nav';
+import type { AppNavPath } from './nav';
 
-export type AppNavPath = '/' | '/works' | '/tags' | '/feedback' | '/admins';
+export type { AppNavPath } from './nav';
+
+export const COLLABORATION_URL = 'https://oa.longlian.online/';
 
 export interface AppNavItem {
   readonly path: AppNavPath;
@@ -28,13 +31,22 @@ export interface AppNavItem {
   readonly icon: ComponentType<{ readonly className?: string; readonly strokeWidth?: number }>;
 }
 
-export const APP_NAV_ITEMS: ReadonlyArray<AppNavItem> = [
-  { path: '/', label: '概览', icon: LayoutDashboard },
-  { path: '/works', label: '书库', icon: BookOpen },
-  { path: '/tags', label: '标签', icon: Tags },
-  { path: '/feedback', label: '读者来信', icon: Mail },
-  { path: '/admins', label: '成员', icon: Users },
-];
+const APP_NAV_META: Readonly<Record<AppNavPath, Omit<AppNavItem, 'path'>>> = {
+  '/': { label: '概览', icon: LayoutDashboard },
+  '/works': { label: '书库', icon: BookOpen },
+  '/tags': { label: '标签', icon: Tags },
+  '/feedback': { label: '读者来信', icon: Mail },
+  '/admins': { label: '成员', icon: Users },
+};
+
+export const APP_NAV_ITEMS: ReadonlyArray<AppNavItem> = APP_NAV_PATHS.map((path) => {
+  const meta = APP_NAV_META[path];
+  return {
+    path,
+    label: meta.label,
+    icon: meta.icon,
+  };
+});
 
 interface AppNavRenderContext {
   readonly item: AppNavItem;
@@ -196,13 +208,18 @@ export const AppShell = ({
   };
 
   return (
-    <div className="flex min-h-dvh w-full bg-background text-foreground">
+    <div
+      className="
+        flex min-h-dvh w-full bg-background text-foreground
+        lg:h-dvh lg:overflow-hidden
+      "
+    >
       <aside
         className={cn(
           `
             sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-separator bg-surface
             studio-sidebar-width
-            lg:flex
+            lg:flex lg:h-full
           `,
           sidebarCollapsed ? 'w-16' : 'w-55',
         )}
@@ -216,32 +233,33 @@ export const AppShell = ({
           )}
         >
           {sidebarCollapsed ? (
-            <span
-              className="
-                flex size-8 items-center justify-center rounded-lg bg-accent-soft text-sm
-                font-semibold text-accent-soft-foreground
-              "
-            >
-              M
-            </span>
-          ) : (
-            <div className="flex min-w-0 items-baseline gap-1.5">
-              <span className="text-base font-semibold tracking-tight text-foreground">
-                moelian
-              </span>
-              <span className="text-xs font-medium text-accent">Studio</span>
-            </div>
-          )}
-          {sidebarCollapsed ? null : (
             <Button
-              aria-label="折叠侧边栏"
+              aria-label="展开侧边栏"
               isIconOnly
               size="sm"
               variant="ghost"
               onPress={toggleSidebar}
             >
-              <PanelLeftClose className="size-4 text-muted" strokeWidth={1.75} />
+              <PanelLeftOpen className="size-4 text-muted" strokeWidth={1.75} />
             </Button>
+          ) : (
+            <>
+              <div className="flex min-w-0 items-baseline gap-1.5">
+                <span className="text-base font-semibold tracking-tight text-foreground">
+                  moelian
+                </span>
+                <span className="text-xs font-medium text-accent">Studio</span>
+              </div>
+              <Button
+                aria-label="折叠侧边栏"
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                onPress={toggleSidebar}
+              >
+                <PanelLeftClose className="size-4 text-muted" strokeWidth={1.75} />
+              </Button>
+            </>
           )}
         </div>
 
@@ -254,20 +272,6 @@ export const AppShell = ({
             onSelectPath={handleDesktopSelect}
           />
         </LayoutGroup>
-
-        {sidebarCollapsed ? (
-          <div className="flex justify-center pb-2">
-            <Button
-              aria-label="展开侧边栏"
-              isIconOnly
-              size="sm"
-              variant="ghost"
-              onPress={toggleSidebar}
-            >
-              <PanelLeftOpen className="size-4 text-muted" strokeWidth={1.75} />
-            </Button>
-          </div>
-        ) : null}
 
         {hasMemberSlot ? (
           <div className="shrink-0">
@@ -310,15 +314,21 @@ export const AppShell = ({
         </Drawer.Content>
       </Drawer.Backdrop>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div
+        className="
+          flex min-w-0 flex-1 flex-col
+          lg:h-full lg:overflow-hidden
+        "
+      >
         <header
           className="
             sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b
-            border-separator bg-background/90 px-4 backdrop-blur-md
-            lg:px-6
+            border-separator bg-background/92 px-4 backdrop-blur-md
+            lg:px-7
           "
+          data-studio-still-header=""
         >
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <Button
               aria-label="打开导航菜单"
               className="lg:hidden"
@@ -329,26 +339,36 @@ export const AppShell = ({
             >
               <Menu className="size-4" strokeWidth={1.75} />
             </Button>
-            {breadcrumb ? (
-              <div
-                className="
-                  hidden items-center
-                  sm:flex
-                "
-              >
-                {breadcrumb}
-              </div>
-            ) : null}
-            <h1 className="truncate text-base font-semibold text-foreground">{title}</h1>
-            {envBadgeSlot}
+            <div className="flex min-w-0 flex-1 items-center gap-2" data-studio-header="">
+              {breadcrumb ? (
+                <div
+                  className="
+                    hidden items-center gap-1.5 text-sm text-muted
+                    sm:flex
+                  "
+                >
+                  {breadcrumb}
+                  <span aria-hidden="true" className="text-border">
+                    /
+                  </span>
+                </div>
+              ) : null}
+              <h1 className="truncate text-base font-semibold tracking-tight text-foreground">
+                {title}
+              </h1>
+              {envBadgeSlot}
+            </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1">
             {uploadCapsuleSlot}
+            {uploadCapsuleSlot ? (
+              <span aria-hidden="true" className="mx-1 h-3.5 w-px shrink-0 bg-separator" />
+            ) : null}
             <a
               className="
                 inline-flex h-8 studio-press items-center gap-1 rounded-lg px-2.5 text-xs
-                font-medium text-muted transition-colors
+                leading-none font-medium text-muted transition-colors
                 hover:bg-surface-secondary hover:text-foreground
               "
               href={COLLABORATION_URL}
@@ -356,12 +376,16 @@ export const AppShell = ({
               target="_blank"
             >
               <span>白箱</span>
-              <ExternalLink aria-hidden="true" className="size-3 opacity-70" strokeWidth={1.75} />
+              <ExternalLink
+                aria-hidden="true"
+                className="size-3 shrink-0 opacity-70"
+                strokeWidth={1.75}
+              />
             </a>
             <a
               className="
                 inline-flex h-8 studio-press items-center gap-1 rounded-lg px-2.5 text-xs
-                font-medium text-muted transition-colors
+                leading-none font-medium text-muted transition-colors
                 hover:bg-surface-secondary hover:text-foreground
               "
               href={mainSiteUrl}
@@ -377,12 +401,24 @@ export const AppShell = ({
                 前往主站
               </span>
               <span className="sm:hidden">主站</span>
-              <ExternalLink aria-hidden="true" className="size-3 opacity-70" strokeWidth={1.75} />
+              <ExternalLink
+                aria-hidden="true"
+                className="size-3 shrink-0 opacity-70"
+                strokeWidth={1.75}
+              />
             </a>
           </div>
         </header>
 
-        <main className="min-w-0 flex-1">{children}</main>
+        <main
+          className="
+            @container flex min-w-0 flex-1 flex-col
+            lg:min-h-0 lg:overflow-hidden
+          "
+          data-studio-stage=""
+        >
+          {children}
+        </main>
       </div>
 
       {overlaySlot}
