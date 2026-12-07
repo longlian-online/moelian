@@ -25,6 +25,9 @@ logs
 # Local dev runtime data (local object storage, etc.)
 .local/
 
+# Design workflow scratch & review artifacts
+.impeccable/
+
 # Local env files
 .env
 .env.*
