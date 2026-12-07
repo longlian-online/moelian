@@ -19,6 +19,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  FilePenLine,
   ListOrdered,
   MoreHorizontal,
   PenLine,
@@ -66,6 +67,8 @@ import { ChapterPreviewModal } from './ChapterPreviewModal';
 import { ChapterRenameDialog } from './ChapterRenameDialog';
 import type { ChapterRenameTarget } from './ChapterRenameDialog';
 import { ChapterReorderPanel } from './ChapterReorderPanel';
+import { NovelChapterEditDialog } from './NovelChapterEditDialog';
+import type { NovelChapterEditTarget } from './NovelChapterEditDialog';
 
 const ALL_STATUS_KEY = 'all';
 const CHAPTER_SEARCH_MAX_LENGTH = AdminChapterListQuerySchema.shape.q.unwrap().maxLength ?? 128;
@@ -93,6 +96,7 @@ interface ChapterColumnsContext {
   readonly onPreview: (chapter: AdminChapterListItem) => void;
   readonly onToggleStatus: (chapter: AdminChapterListItem) => void;
   readonly onRename: (target: ChapterRenameTarget) => void;
+  readonly onEditNovel: (chapter: AdminChapterListItem) => void;
   readonly onReplace: (chapter: AdminChapterListItem) => void;
   readonly onDelete: (chapter: AdminChapterListItem) => void;
 }
@@ -275,6 +279,8 @@ const buildChapterColumns = (
                   onAction={(actionKey) => {
                     if (actionKey === 'rename') {
                       ctx.onRename({ id: chapter.id, title: chapter.title });
+                    } else if (actionKey === 'edit-novel') {
+                      ctx.onEditNovel(chapter);
                     } else if (actionKey === 'replace') {
                       ctx.onReplace(chapter);
                     } else if (actionKey === 'delete') {
@@ -290,6 +296,20 @@ const buildChapterColumns = (
                     />
                     <Label>改名</Label>
                   </Dropdown.Item>
+                  {ctx.contentType === ContentType.Novel ? (
+                    <Dropdown.Item
+                      id="edit-novel"
+                      isDisabled={!chapter.productReady}
+                      textValue="编辑正文"
+                    >
+                      <FilePenLine
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0 text-muted"
+                        strokeWidth={1.75}
+                      />
+                      <Label>编辑正文</Label>
+                    </Dropdown.Item>
+                  ) : null}
                   <Dropdown.Item id="replace" textValue="替换内容">
                     <RefreshCw
                       aria-hidden="true"
@@ -332,7 +352,11 @@ export const WorkChaptersTab = ({
   const [previewPendingId, setPreviewPendingId] = useState<number | null>(null);
   const [isPublishingAll, setIsPublishingAll] = useState(false);
   const [renameTarget, setRenameTarget] = useState<ChapterRenameTarget | null>(null);
-  const [activePreview, setActivePreview] = useState<AdminChapterPreviewOutput | null>(null);
+  const [editNovelTarget, setEditNovelTarget] = useState<NovelChapterEditTarget | null>(null);
+  const [activePreviewState, setActivePreviewState] = useState<{
+    readonly preview: AdminChapterPreviewOutput;
+    readonly status: PublishStatus;
+  } | null>(null);
 
   const { copiedKey, copy } = useCopyFeedback<string>();
 
@@ -622,7 +646,7 @@ export const WorkChaptersTab = ({
       toast.danger(message);
       return;
     }
-    setActivePreview(data);
+    setActivePreviewState({ preview: data, status: chapter.status });
   };
 
   const canReorder = work.totalChapterCount > 1;
@@ -644,6 +668,8 @@ export const WorkChaptersTab = ({
         'row',
       ),
     onRename: setRenameTarget,
+    onEditNovel: (chapter) =>
+      setEditNovelTarget({ id: chapter.id, title: chapter.title, status: chapter.status }),
     onReplace: onReplaceChapter,
     onDelete: (chapter) => void executeDeleteMutation([chapter], 'row'),
   });
@@ -794,7 +820,7 @@ export const WorkChaptersTab = ({
         emptyDescription={
           hasFilters
             ? '没有符合当前关键词或状态条件的章节，可尝试调整筛选条件。'
-            : '上传漫画图集或小说 DOCX 后，可在此预览核验、调整章节顺序并一键发布上架。'
+            : '上传漫画图集/压缩包或小说 TXT/DOCX/EPUB 后，可在此预览核验、在线编辑小说正文、调整章节顺序并一键发布上架。'
         }
         emptyTitle={hasFilters ? '未找到匹配章节' : '这部作品还没有章节'}
         error={chaptersQuery.isError ? chaptersQuery.error : null}
@@ -840,7 +866,36 @@ export const WorkChaptersTab = ({
         }}
       />
 
-      <ChapterPreviewModal preview={activePreview} onClose={() => setActivePreview(null)} />
+      <NovelChapterEditDialog
+        chapter={editNovelTarget}
+        isOpen={editNovelTarget !== null}
+        workId={work.id}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditNovelTarget(null);
+          }
+        }}
+      />
+
+      <ChapterPreviewModal
+        preview={activePreviewState?.preview ?? null}
+        onClose={() => setActivePreviewState(null)}
+        onEditNovel={
+          work.contentType === ContentType.Novel
+            ? (chapterId) => {
+                const matched = chapters.find((item) => item.id === chapterId);
+                const fallbackStatus = activePreviewState?.status ?? PublishStatus.Draft;
+                const fallbackTitle = activePreviewState?.preview.title ?? '';
+                setActivePreviewState(null);
+                setEditNovelTarget({
+                  id: matched?.id ?? chapterId,
+                  title: matched?.title ?? fallbackTitle,
+                  status: matched?.status ?? fallbackStatus,
+                });
+              }
+            : undefined
+        }
+      />
     </div>
   );
 };

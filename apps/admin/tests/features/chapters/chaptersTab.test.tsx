@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { willChaptersActionUnpublishWork } from '@/features/chapters/chapter-guards';
 import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
-import { useUploadCenterStore } from '@/features/upload/upload-center.store';
+import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import { DEFAULT_WORK_STUDIO_SEARCH } from '@/features/works/work-search-params';
 import type { WorkStudioSearch } from '@/features/works/work-search-params';
 import { orpc } from '@/lib/orpc';
@@ -70,15 +70,13 @@ const ChaptersTabHarness = ({
           onReplaceChapter={
             onReplaceChapter ??
             ((chapter) => {
-              useUploadCenterStore.getState().openChapterReplace(
-                {
-                  workId: work.id,
-                  workTitle: work.title,
-                  contentType: work.contentType,
-                  workStatus: work.status,
-                },
-                { id: chapter.id, title: chapter.title, status: chapter.status },
-              );
+              useUploadDialogStore.getState().openForWork({
+                workId: work.id,
+                workTitle: work.title,
+                contentType: work.contentType,
+                workStatus: work.status,
+                replaceChapter: { id: chapter.id, title: chapter.title, status: chapter.status },
+              });
             })
           }
           onRequestUpload={onRequestUpload}
@@ -97,7 +95,7 @@ const ChaptersTabHarness = ({
 beforeEach(() => {
   queryClient.clear();
   useConfirmStore.getState().reset();
-  useUploadCenterStore.getState().resetForTest();
+  useUploadDialogStore.getState().close();
 });
 
 afterEach(async () => {
@@ -105,7 +103,7 @@ afterEach(async () => {
   await queryClient.cancelQueries();
   queryClient.clear();
   useConfirmStore.getState().reset();
-  useUploadCenterStore.getState().resetForTest();
+  useUploadDialogStore.getState().close();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -531,17 +529,20 @@ describe('WorkChaptersTab', () => {
 
     await user.click(screen.getByRole('button', { name: '更多操作 草稿序章' }));
     await user.click(await screen.findByRole('menuitem', { name: '替换内容' }));
-    const storeState = useUploadCenterStore.getState();
-    expect(storeState.drawerOpen).toBe(true);
-    const activeTask =
-      storeState.activeTaskId !== null ? storeState.tasks[storeState.activeTaskId] : undefined;
-    expect(activeTask?.mode).toBe('replace');
-    expect(activeTask?.replaceTarget).toEqual({
-      id: 601,
-      title: '草稿序章',
-      status: PublishStatus.Draft,
+    const dialogState = useUploadDialogStore.getState();
+    expect(dialogState.isOpen).toBe(true);
+    expect(dialogState.context).toEqual({
+      mode: 'work',
+      workId: 28,
+      workTitle: work.title,
+      contentType: ContentType.Novel,
+      workStatus: work.status,
+      replaceChapter: {
+        id: 601,
+        title: '草稿序章',
+        status: PublishStatus.Draft,
+      },
     });
-    expect(activeTask?.work.workId).toBe(28);
   });
 
   it('草稿作品点击全部发布弹出同步上架确认，提交 publishAll 并回调 onWorkPublished', async () => {

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { fitPreviewImage } from '@/features/upload/kernel/preview';
+import { fitPreviewImage } from '@/lib/image-preview';
 import { cn } from '@/lib/tv';
 
 export interface LightboxImageItem {

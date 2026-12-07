@@ -19,7 +19,6 @@ import type { ChangeEvent } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { CoverCropDialog, TAG_COVER_ASPECT_RATIO } from '@/features/media/CoverCropDialog';
-import { ADMIN_IMAGE_ACCEPT } from '@/features/media/upload-resource';
 import { useCoverCrop } from '@/features/media/useCoverCrop';
 import { useDeferredResourceUpload } from '@/features/media/useDeferredResourceUpload';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
@@ -31,6 +30,7 @@ import { TagKindSchema } from '@moelian/contracts/common';
 import type { TagKind } from '@moelian/contracts/common';
 import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
+import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
 
 const TAG_CONFLICT_CODE: AppErrorCode = 'TAG_CONFLICT';
 const TAG_KIND_LOCKED_CODE: AppErrorCode = 'TAG_KIND_LOCKED';
@@ -335,7 +335,7 @@ const TagFormBody = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     ref={fileInputRef}
-                    accept={ADMIN_IMAGE_ACCEPT}
+                    accept={ADMIN_ASSET_ACCEPT}
                     aria-label="选择标签封面"
                     className="hidden"
                     type="file"

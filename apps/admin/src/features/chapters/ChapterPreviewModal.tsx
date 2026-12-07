@@ -1,5 +1,5 @@
 import { Button, Modal } from '@heroui/react';
-import { BookText, ImageOff } from 'lucide-react';
+import { BookText, FilePenLine, ImageOff } from 'lucide-react';
 import { useState } from 'react';
 
 import { Lightbox } from '@/components/Lightbox';
@@ -10,6 +10,7 @@ import { ContentType } from '@moelian/contracts/common';
 export interface ChapterPreviewModalProps {
   readonly preview: AdminChapterPreviewOutput | null;
   readonly onClose: () => void;
+  readonly onEditNovel?: (chapterId: number) => void;
 }
 
 const PreviewNovelImage = ({ url, label }: { readonly url: string; readonly label: string }) => {
@@ -43,7 +44,11 @@ const PreviewNovelImage = ({ url, label }: { readonly url: string; readonly labe
   );
 };
 
-export const ChapterPreviewModal = ({ preview, onClose }: ChapterPreviewModalProps) => {
+export const ChapterPreviewModal = ({
+  preview,
+  onClose,
+  onEditNovel,
+}: ChapterPreviewModalProps) => {
   const [pageState, setPageState] = useState<{
     readonly chapterId: number;
     readonly index: number;
@@ -165,6 +170,17 @@ export const ChapterPreviewModal = ({ preview, onClose }: ChapterPreviewModalPro
             </Modal.Body>
 
             <Modal.Footer className="border-t border-separator pt-3">
+              {onEditNovel !== undefined && novelPreview !== null ? (
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                  onPress={() => onEditNovel(novelPreview.chapterId)}
+                >
+                  <FilePenLine aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                  编辑正文
+                </Button>
+              ) : null}
               <Button size="sm" type="button" variant="secondary" onPress={onClose}>
                 关闭预览
               </Button>

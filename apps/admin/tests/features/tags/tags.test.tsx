@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import * as coverEncode from '@/features/media/cover-encode';
-import * as uploadResourceModule from '@/features/media/upload-resource';
 import { TAGS_PAGE_SIZE, tagsSearchSchema } from '@/features/tags/search';
 import type { TagsSearch } from '@/features/tags/search';
 import { TagsPageView } from '@/features/tags/TagsPage';
+import { uploadEngine } from '@/features/upload/engine';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import type { AdminTagListItem, AdminWorkListItem } from '@moelian/contracts/admin';
@@ -154,14 +154,14 @@ describe('tagsSearchSchema', () => {
 });
 
 describe('TagsPageView', () => {
-  it('单步新建无封面标签零 COS 调用；带封面标签仅在提交时触发 uploadResource("Cover")', async () => {
+  it('单步新建无封面标签零 COS 调用；带封面标签仅在提交时触发 uploadEngine.uploadAsset("Cover")', async () => {
     const user = userEvent.setup();
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:tag-cover');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const croppedFile = new File(['webp'], 'tag-cropped.webp', { type: 'image/webp' });
     vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
     const uploadSpy = vi
-      .spyOn(uploadResourceModule, 'uploadResource')
+      .spyOn(uploadEngine, 'uploadAsset')
       .mockResolvedValue({ resourceId: 77, url: 'https://cos.test/tag-cover' });
 
     const createdPayloads: Array<unknown> = [];
@@ -204,7 +204,12 @@ describe('TagsPageView', () => {
     await waitFor(() => {
       expect(createdPayloads).toHaveLength(2);
     });
-    expect(uploadSpy).toHaveBeenCalledWith(croppedFile, 'Cover', expect.any(Object));
+    expect(uploadSpy).toHaveBeenCalledTimes(1);
+    expect(uploadSpy.mock.calls[0]?.[0]).toBe(croppedFile);
+    expect(uploadSpy.mock.calls[0]?.[1]?.kind).toBe('Cover');
+    expect(uploadSpy.mock.calls[0]?.[1]?.encodeWebp).toBe(false);
+    expect(typeof uploadSpy.mock.calls[0]?.[1]?.onProgress).toBe('function');
+    expect(uploadSpy.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
     expect(createdPayloads[1]).toEqual({ name: '奇幻', kind: 'Genre', coverId: 77 });
   });
 
@@ -215,7 +220,7 @@ describe('TagsPageView', () => {
     const croppedFile = new File(['webp'], 'retry-cropped.webp', { type: 'image/webp' });
     vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
     const uploadSpy = vi
-      .spyOn(uploadResourceModule, 'uploadResource')
+      .spyOn(uploadEngine, 'uploadAsset')
       .mockResolvedValue({ resourceId: 88, url: 'https://cos.test/retry-cover' });
 
     const createdPayloads: Array<unknown> = [];

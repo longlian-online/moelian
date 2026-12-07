@@ -1,7 +1,7 @@
 import { Skeleton, Spinner } from '@heroui/react';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link, Outlet, redirect, useRouterState } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { APP_NAV_ITEMS, AppShell } from '@/app/AppShell';
@@ -20,8 +20,9 @@ import {
 } from '@/features/auth/redirect';
 import { DEFAULT_FEEDBACK_SEARCH } from '@/features/feedback/search';
 import { DEFAULT_TAGS_SEARCH } from '@/features/tags/search';
+import { restoreAdminPendingUploads } from '@/features/upload/engine';
 import { UploadCapsule } from '@/features/upload/UploadCapsule';
-import { UploadCenterDrawer } from '@/features/upload/UploadCenterDrawer';
+import { UploadPreFlightDialog } from '@/features/upload/UploadPreFlightDialog';
 import { useUploadBeforeUnloadGuard } from '@/features/upload/useUploadBeforeUnloadGuard';
 import { DEFAULT_WORKS_SEARCH } from '@/features/works/work-search-params';
 import { resolveMainSiteUrl } from '@/lib/env';
@@ -168,8 +169,16 @@ const AuthenticatedPending = () => {
 const AuthenticatedLayout = () => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const adminId = useAuthStore((state) => state.admin?.id ?? null);
 
   useUploadBeforeUnloadGuard();
+
+  useEffect(() => {
+    if (adminId === null) {
+      return;
+    }
+    void restoreAdminPendingUploads();
+  }, [adminId]);
 
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
@@ -216,7 +225,7 @@ const AuthenticatedLayout = () => {
         <>
           <ProfileDialog isOpen={profileOpen} onOpenChange={setProfileOpen} />
           <ChangePasswordDialog isOpen={passwordOpen} onOpenChange={setPasswordOpen} />
-          <UploadCenterDrawer />
+          <UploadPreFlightDialog />
         </>
       }
       renderMemberSlot={({ collapsed, closeMobileDrawer }) => (

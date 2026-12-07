@@ -35,7 +35,13 @@ const config: KnipConfig = {
     },
     'apps/admin': {
       entry: ['src/routes/**/*.{ts,tsx}', 'src/workers/**/*.ts'],
-      ignore: ['src/routeTree.gen.ts'],
+      ignore: [
+        'src/routeTree.gen.ts',
+        // TODO(upload-engine, Slice 7): 过渡期暂留旧上传内核与单图工具，Slice 7 统一物理删除
+        'src/features/upload/kernel/**',
+        'src/features/upload/{blob-url-registry,types,upload-batch-executor,upload-center.store,upload-recovery,upload-runner,upload-worker-driver}.ts',
+        'src/features/media/upload-resource.ts',
+      ],
     },
     'packages/contracts': {
       entry: ['tests/**/*.spec.ts'],

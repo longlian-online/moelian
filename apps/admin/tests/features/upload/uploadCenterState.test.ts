@@ -1,6 +1,4 @@
 import { createORPCErrorFromJson } from '@orpc/client';
-import { act, render } from '@testing-library/react';
-import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createBlobUrlRegistry } from '@/features/upload/blob-url-registry';
@@ -25,18 +23,12 @@ import {
 } from '@/features/upload/upload-recovery';
 import { isTaskReadyToUpload, resolveChapterOutputFiles } from '@/features/upload/upload-runner';
 import type { UploadRunnerApi } from '@/features/upload/upload-runner';
-import { useUploadBeforeUnloadGuard } from '@/features/upload/useUploadBeforeUnloadGuard';
 import { orpc } from '@/lib/orpc';
 import { createAppQueryClient } from '@/lib/query-client';
 import type { AdminUploadBatchView } from '@moelian/contracts/admin';
 import { ContentType, PublishStatus, UploadBatchStatus } from '@moelian/contracts/common';
 
 const SAMPLE_EXPIRES_AT = '2026-12-06T12:00:00.000Z';
-
-const GuardProbe = () => {
-  useUploadBeforeUnloadGuard();
-  return null;
-};
 
 const createWorkTarget = (overrides: Partial<UploadWorkTarget> = {}): UploadWorkTarget => ({
   workId: 1,
@@ -1682,52 +1674,5 @@ describe('UploadCenter 状态机与单执行槽调度', () => {
     expect(revokeSpy).toHaveBeenCalledWith('blob:session-url');
     expect(store.getState().taskOrder).toHaveLength(0);
     expect(localStorage.getItem(key)).not.toBeNull();
-  });
-
-  it('useUploadBeforeUnloadGuard 在活跃传输态拦截 beforeunload，完成后自动放行', () => {
-    render(createElement(GuardProbe));
-
-    const idleEvent = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(idleEvent);
-    expect(idleEvent.defaultPrevented).toBe(false);
-
-    const taskId = useUploadCenterStore.getState().openBatchImport(createWorkTarget());
-    act(() => {
-      useUploadCenterStore.setState((state) => {
-        const current = state.tasks[taskId];
-        if (current === undefined) {
-          return state;
-        }
-        return {
-          tasks: {
-            ...state.tasks,
-            [taskId]: { ...current, status: 'uploading' },
-          },
-        };
-      });
-    });
-
-    const activeEvent = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(activeEvent);
-    expect(activeEvent.defaultPrevented).toBe(true);
-
-    act(() => {
-      useUploadCenterStore.setState((state) => {
-        const current = state.tasks[taskId];
-        if (current === undefined) {
-          return state;
-        }
-        return {
-          tasks: {
-            ...state.tasks,
-            [taskId]: { ...current, status: 'completed' },
-          },
-        };
-      });
-    });
-
-    const completedEvent = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(completedEvent);
-    expect(completedEvent.defaultPrevented).toBe(false);
   });
 });

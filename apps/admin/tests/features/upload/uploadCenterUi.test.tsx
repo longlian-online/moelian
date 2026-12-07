@@ -10,7 +10,6 @@ import { MangaWorkbenchGrid } from '@/features/upload/MangaWorkbenchGrid';
 import { NovelDraftPreviewDialog } from '@/features/upload/NovelDraftPreviewDialog';
 import type { PreparedImportChapter, UploadTask } from '@/features/upload/types';
 import { useUploadCenterStore } from '@/features/upload/upload-center.store';
-import { UploadCapsule } from '@/features/upload/UploadCapsule';
 import { UploadCenterDrawer } from '@/features/upload/UploadCenterDrawer';
 import { UploadCompletionBar } from '@/features/upload/UploadCompletionBar';
 import { queryClient } from '@/lib/query-client';
@@ -103,75 +102,24 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('UploadCapsule & UploadCenterDrawer', () => {
-  it('胶囊在空闲、传输排队与待发布状态间流转，抽屉支持标准态与理图台模式切换', async () => {
+describe('UploadCenterDrawer', () => {
+  it('抽屉支持标准态与理图台模式切换', async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       'fetch',
       vi.fn<typeof fetch>(async () => jsonResponse({}, 404)),
     );
-    renderWithProviders(
-      <>
-        <UploadCapsule />
-        <UploadCenterDrawer />
-      </>,
-    );
-
-    const capsule = screen.getByTestId('upload-capsule');
-    expect(capsule.getAttribute('data-mode')).toBe('idle');
-    expect(capsule.textContent).toContain('上传中心');
-
-    seedTask({
-      ...createSampleCompletedTask(PublishStatus.Draft),
-      id: 'uploading-task',
-      status: 'uploading',
-      progress: 1,
-      total: 2,
-      chapters: [
-        {
-          clientId: 'c1',
-          title: '第一话',
-          sourceName: '',
-          sourceHash: '',
-          files: [
-            { sourceName: '1.png', blob: null, size: 100, hash: 'a', sourceHash: 'a' },
-            { sourceName: '2.png', blob: null, size: 100, hash: 'b', sourceHash: 'b' },
-          ],
-        },
-      ],
-      work: {
-        workId: 1,
-        workTitle: '测试漫画',
-        contentType: ContentType.Manga,
-        workStatus: PublishStatus.Draft,
-      },
-      fileStates: {
-        'c1:000001.webp': { state: 'Uploaded', progress: 100 },
-        'c1:000002.webp': { state: 'Uploading', progress: 50 },
-      },
-    });
-    seedTask({
-      ...createSampleCompletedTask(PublishStatus.Draft),
-      id: 'queued-task',
-      status: 'queued-upload',
-    });
-
-    expect(capsule.getAttribute('data-mode')).toBe('active');
-    expect(capsule.textContent).toContain('75%');
-    expect(capsule.textContent).toContain('+1 排队');
+    renderWithProviders(<UploadCenterDrawer />);
 
     act(() => {
       useUploadCenterStore.setState({
         tasks: { done: createSampleCompletedTask(PublishStatus.Draft) },
         taskOrder: ['done'],
-        activeTaskId: null,
+        activeTaskId: 'done',
+        drawerOpen: true,
       });
     });
 
-    expect(capsule.getAttribute('data-mode')).toBe('attention');
-    expect(capsule.textContent).toContain('待发布 2 话');
-
-    await user.click(capsule);
     const drawer = await screen.findByTestId('upload-center-drawer');
     expect(drawer.getAttribute('data-drawer-mode')).toBe('standard');
     expect(drawer.textContent).toContain('标准抽屉视图');
@@ -487,15 +435,9 @@ describe('UploadCompletionBar', () => {
     };
     seedTask(replacedPublishedTask);
 
-    renderWithProviders(
-      <>
-        <UploadCapsule />
-        <UploadCompletionBar task={replacedPublishedTask} />
-      </>,
-    );
+    renderWithProviders(<UploadCompletionBar task={replacedPublishedTask} />);
 
     expect(screen.getByText('章节内容已替换并同步上线')).toBeTruthy();
     expect(screen.queryByRole('button', { name: PUBLISH_BATCH_BUTTON_RE })).toBeNull();
-    expect(screen.getByTestId('upload-capsule').getAttribute('data-mode')).toBe('idle');
   });
 });
