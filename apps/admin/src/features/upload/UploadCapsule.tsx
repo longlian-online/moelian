@@ -1,7 +1,9 @@
 import { Button, Popover, ProgressBar } from '@heroui/react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   CloudUpload,
   Loader2,
@@ -12,9 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { useState } from 'react';
 
 import { MotionSize } from '@/components/motion/MotionSize';
 import { TruncatedText } from '@/components/TruncatedText';
+import { DEFAULT_STAGING_SEARCH } from '@/features/staging/search';
+import { DEFAULT_WORK_STUDIO_SEARCH } from '@/features/works/work-search-params';
 import { MOTION_SIZE_DURATION_MS, MOTION_TWEEN } from '@/lib/motion';
 import { orpc } from '@/lib/orpc';
 import { tv } from '@/lib/tv';
@@ -101,6 +106,7 @@ const UploadJobTitle = ({ job }: { readonly job: UploadJobSnapshot }) => {
 };
 
 export const UploadCapsule = () => {
+  const [popoverOpen, setPopoverOpen] = useState(false);
   const snapshot = useUploadSnapshot();
   const { capsule } = snapshot;
 
@@ -140,7 +146,7 @@ export const UploadCapsule = () => {
         : 'completed';
 
   return (
-    <Popover>
+    <Popover isOpen={popoverOpen} onOpenChange={setPopoverOpen}>
       <Popover.Trigger
         aria-label="打开上传队列"
         className={uploadCapsuleVariants({ tone })}
@@ -324,6 +330,13 @@ export const UploadCapsule = () => {
                   const failedUnits = job.units.filter(
                     (unit) => unit.status === 'failed' && unit.error !== null,
                   );
+                  const sealedUnits = job.units.filter(
+                    (unit) => unit.status === 'ready' && unit.stagingUnitId !== null,
+                  );
+                  const isFinished = job.status === 'completed' || job.status === 'partial-failed';
+                  const showStagingCta = !job.autoPromote && isFinished && sealedUnits.length > 0;
+                  const singleSealedUnitId =
+                    sealedUnits.length === 1 ? (sealedUnits[0]?.stagingUnitId ?? null) : null;
                   const progressColor =
                     job.status === 'failed' || job.status === 'partial-failed'
                       ? 'danger'
@@ -391,6 +404,52 @@ export const UploadCapsule = () => {
                       ) : null}
 
                       <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
+                        {showStagingCta ? (
+                          <>
+                            <Link
+                              className="
+                                mr-auto inline-flex h-8 studio-press items-center gap-1 rounded-lg
+                                bg-accent-soft px-2.5 text-xs font-medium
+                                text-accent-soft-foreground transition-colors
+                                hover:bg-accent-soft-hover
+                              "
+                              data-testid={`upload-job-staging-cta-${job.jobId}`}
+                              search={
+                                singleSealedUnitId !== null
+                                  ? { ...DEFAULT_STAGING_SEARCH, unitId: singleSealedUnitId }
+                                  : DEFAULT_STAGING_SEARCH
+                              }
+                              to="/staging"
+                              onClick={() => setPopoverOpen(false)}
+                            >
+                              <span>
+                                {singleSealedUnitId !== null ? '前往收稿台整理' : '前往收稿台'}
+                              </span>
+                              <ArrowRight
+                                aria-hidden="true"
+                                className="size-3 shrink-0"
+                                strokeWidth={1.75}
+                              />
+                            </Link>
+                            {job.workId !== null ? (
+                              <Link
+                                className="
+                                  inline-flex h-8 studio-press items-center gap-1 rounded-lg border
+                                  border-separator bg-surface px-2 text-xs font-medium text-muted
+                                  transition-colors
+                                  hover:bg-surface-secondary hover:text-foreground
+                                "
+                                params={{ workId: String(job.workId) }}
+                                search={DEFAULT_WORK_STUDIO_SEARCH}
+                                to="/works/$workId"
+                                onClick={() => setPopoverOpen(false)}
+                              >
+                                查看作品
+                              </Link>
+                            ) : null}
+                          </>
+                        ) : null}
+
                         {job.capabilities.canPause ? (
                           <Button
                             size="sm"

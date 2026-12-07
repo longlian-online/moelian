@@ -2,6 +2,7 @@ import { Button, Drawer, Separator } from '@heroui/react';
 import {
   BookOpen,
   ExternalLink,
+  Inbox,
   LayoutDashboard,
   Mail,
   Menu,
@@ -31,8 +32,11 @@ export interface AppNavItem {
   readonly icon: ComponentType<{ readonly className?: string; readonly strokeWidth?: number }>;
 }
 
+const NAV_BADGE_MAX_DISPLAY = 99;
+
 const APP_NAV_META: Readonly<Record<AppNavPath, Omit<AppNavItem, 'path'>>> = {
   '/': { label: '概览', icon: LayoutDashboard },
+  '/staging': { label: '收稿台', icon: Inbox },
   '/works': { label: '书库', icon: BookOpen },
   '/tags': { label: '标签', icon: Tags },
   '/feedback': { label: '读者来信', icon: Mail },
@@ -67,6 +71,7 @@ export interface AppShellProps {
   readonly title: string;
   readonly breadcrumb?: ReactNode;
   readonly activePath: AppNavPath;
+  readonly navBadges?: Partial<Readonly<Record<AppNavPath, number>>>;
   readonly onNavigate?: (path: AppNavPath) => void;
   readonly renderNavItem?: (context: AppNavRenderContext) => ReactNode;
   readonly uploadCapsuleSlot?: ReactNode;
@@ -82,6 +87,7 @@ interface NavListProps {
   readonly activePath: AppNavPath;
   readonly collapsed: boolean;
   readonly indicatorId?: string;
+  readonly navBadges?: Partial<Readonly<Record<AppNavPath, number>>>;
   readonly onSelectPath: (path: AppNavPath) => void;
   readonly renderNavItem?: (context: AppNavRenderContext) => ReactNode;
 }
@@ -110,6 +116,7 @@ const NavList = ({
   activePath,
   collapsed,
   indicatorId,
+  navBadges,
   onSelectPath,
   renderNavItem,
 }: NavListProps) => (
@@ -118,6 +125,12 @@ const NavList = ({
       const active = item.path === activePath;
       const Icon = item.icon;
       const onSelect = () => onSelectPath(item.path);
+      const badgeCount = navBadges?.[item.path];
+      const hasBadge = badgeCount !== undefined && badgeCount > 0;
+      const badgeLabel =
+        hasBadge && badgeCount > NAV_BADGE_MAX_DISPLAY
+          ? `${NAV_BADGE_MAX_DISPLAY}+`
+          : String(badgeCount ?? '');
 
       const className = navItemVariants({ active, collapsed });
 
@@ -134,7 +147,32 @@ const NavList = ({
           <span className="relative z-10 inline-flex min-w-0 items-center gap-2.5">
             <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
             {collapsed ? null : <span className="truncate">{item.label}</span>}
+            {collapsed && hasBadge ? (
+              <span
+                aria-hidden="true"
+                className="
+                  absolute -top-1 -right-1 size-2 rounded-full bg-accent ring-2 ring-surface
+                "
+                data-testid={`nav-badge-dot-${item.path}`}
+              />
+            ) : null}
           </span>
+          {!collapsed && hasBadge ? (
+            <span
+              className={cn(
+                `
+                  relative z-10 ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-2xs leading-none
+                  font-semibold tabular-nums
+                `,
+                active
+                  ? 'bg-accent text-accent-foreground'
+                  : 'bg-accent-soft text-accent-soft-foreground',
+              )}
+              data-testid={`nav-badge-${item.path}`}
+            >
+              {badgeLabel}
+            </span>
+          ) : null}
         </>
       );
 
@@ -166,6 +204,7 @@ export const AppShell = ({
   title,
   breadcrumb,
   activePath,
+  navBadges,
   onNavigate,
   renderNavItem,
   uploadCapsuleSlot,
@@ -268,6 +307,7 @@ export const AppShell = ({
             activePath={activePath}
             collapsed={sidebarCollapsed}
             indicatorId="app-shell-nav-active"
+            navBadges={navBadges}
             renderNavItem={renderNavItem}
             onSelectPath={handleDesktopSelect}
           />
@@ -301,6 +341,7 @@ export const AppShell = ({
               <NavList
                 activePath={activePath}
                 collapsed={false}
+                navBadges={navBadges}
                 renderNavItem={renderNavItem}
                 onSelectPath={handleMobileSelect}
               />

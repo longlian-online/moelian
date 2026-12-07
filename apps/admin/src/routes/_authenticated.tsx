@@ -19,6 +19,8 @@ import {
   LOGIN_PATHNAME,
 } from '@/features/auth/redirect';
 import { DEFAULT_FEEDBACK_SEARCH } from '@/features/feedback/search';
+import { DEFAULT_STAGING_SEARCH } from '@/features/staging/search';
+import { createReadyStagingCountQueryOptions } from '@/features/staging/staging-helpers';
 import { DEFAULT_TAGS_SEARCH } from '@/features/tags/search';
 import { restoreAdminPendingUploads } from '@/features/upload/engine';
 import { UploadCapsule } from '@/features/upload/UploadCapsule';
@@ -37,6 +39,7 @@ const NAV_PREFIX_PATHS: ReadonlyArray<AppNavPath> = APP_NAV_ITEMS.map((item) => 
 
 const PAGE_TITLE_MAP: Readonly<Record<AppNavPath, string>> = {
   '/': '今日书房',
+  '/staging': '收稿整理台',
   '/works': '藏书室',
   '/tags': '标签策展墙',
   '/feedback': '读者来信',
@@ -57,6 +60,7 @@ const parseWorkStudioIdFromPath = (pathname: string): number | null => {
 
 const NAV_LINK_CONFIG = {
   '/': { to: '/', activeOptions: { exact: true } },
+  '/staging': { to: '/staging', search: DEFAULT_STAGING_SEARCH },
   '/works': { to: '/works', search: DEFAULT_WORKS_SEARCH },
   '/tags': { to: '/tags', search: DEFAULT_TAGS_SEARCH },
   '/feedback': { to: '/feedback', search: DEFAULT_FEEDBACK_SEARCH },
@@ -187,6 +191,9 @@ const AuthenticatedLayout = () => {
   const isWorkCreatePage = pathname === '/works/new';
   const activeWorkId = parseWorkStudioIdFromPath(pathname);
 
+  const readyStagingCountQuery = useQuery(createReadyStagingCountQueryOptions());
+  const readyStagingTotal = readyStagingCountQuery.data?.total ?? 0;
+
   const activeWorkQuery = useQuery({
     ...orpc.admin.works.get.queryOptions({
       input: { params: { id: activeWorkId ?? 1 } },
@@ -221,6 +228,7 @@ const AuthenticatedLayout = () => {
       breadcrumb={shellBreadcrumb}
       envBadgeSlot={<DevEnvBadge />}
       mainSiteUrl={resolveMainSiteUrl()}
+      navBadges={readyStagingTotal > 0 ? { '/staging': readyStagingTotal } : undefined}
       overlaySlot={
         <>
           <ProfileDialog isOpen={profileOpen} onOpenChange={setProfileOpen} />

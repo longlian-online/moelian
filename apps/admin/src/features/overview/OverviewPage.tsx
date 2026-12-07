@@ -10,6 +10,7 @@ import {
   resolveAnalyticsDateRange,
   toNormalizedDateSearchPatch,
 } from '@/features/analytics/date-range';
+import { createReadyStagingCountQueryOptions } from '@/features/staging/staging-helpers';
 import { CONTENT_TYPE_OPTIONS, LENGTH_TYPE_OPTIONS } from '@/features/works/work-display';
 import type { EnumOption } from '@/features/works/work-display';
 import type { WorkStudioSearch } from '@/features/works/work-search-params';
@@ -101,6 +102,7 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
   });
 
   const pulseQuery = useQuery(orpc.admin.analytics.pulse.queryOptions());
+  const stagingCountQuery = useQuery(createReadyStagingCountQueryOptions());
 
   const worksQuery = useQuery({
     ...orpc.admin.analytics.works.queryOptions({
@@ -134,6 +136,7 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
   const isRefreshing =
     overviewQuery.isFetching ||
     pulseQuery.isFetching ||
+    stagingCountQuery.isFetching ||
     worksQuery.isFetching ||
     feedbacksQuery.isFetching;
 
@@ -141,6 +144,7 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
     void Promise.all([
       overviewQuery.refetch(),
       pulseQuery.refetch(),
+      stagingCountQuery.refetch(),
       worksQuery.refetch(),
       feedbacksQuery.refetch(),
     ]);
@@ -216,6 +220,7 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
         pulse={pulseQuery.data}
         pulseError={pulseQuery.isError ? pulseQuery.error : undefined}
         pulseLoading={pulseQuery.isPending}
+        readyStagingCount={stagingCountQuery.data?.total ?? 0}
         trend={overviewQuery.data?.trend}
         onRetry={() => void overviewQuery.refetch()}
         onRetryPulse={() => void pulseQuery.refetch()}

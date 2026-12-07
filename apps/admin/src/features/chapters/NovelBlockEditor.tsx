@@ -52,6 +52,29 @@ const resolveFallbackImageKey = (rawUrl: string): string | null => {
   }
 };
 
+export const areEditableBlocksEqual = (
+  left: ReadonlyArray<NovelEditableBlock>,
+  right: ReadonlyArray<NovelEditableBlock>,
+): boolean => {
+  if (left.length !== right.length) {
+    return false;
+  }
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (a === undefined || b === undefined || a.type !== b.type) {
+      return false;
+    }
+    if (a.type === 'text' && b.type === 'text' && a.content !== b.content) {
+      return false;
+    }
+    if (a.type === 'img' && b.type === 'img' && a.imageKey !== b.imageKey) {
+      return false;
+    }
+  }
+  return true;
+};
+
 export const buildEditableBlocksFromPreview = (
   blocks: ReadonlyArray<AdminChapterPreviewNovelBlock>,
   keyPrefix = 'preview',

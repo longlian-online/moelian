@@ -1,6 +1,14 @@
 import { toast } from '@heroui/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { domLayout, LazyMotion } from 'motion/react';
 import { useState } from 'react';
@@ -15,8 +23,17 @@ import type { WorkStudioSearch } from '@/features/works/work-search-params';
 import { orpc } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
-import type { AdminChapterListItem, AdminWorkDetail } from '@moelian/contracts/admin';
-import { ContentType, PublishStatus, SortOrder } from '@moelian/contracts/common';
+import type {
+  AdminChapterListItem,
+  AdminStagingUnitListItem,
+  AdminWorkDetail,
+} from '@moelian/contracts/admin';
+import {
+  ContentType,
+  PublishStatus,
+  SortOrder,
+  StagingUnitStatus,
+} from '@moelian/contracts/common';
 
 import { jsonResponse, orpcErrorResponse } from '../auth/auth-test-helpers';
 import { createSampleWorkDetail, resolveRequestUrl } from '../works/works-test-helpers';
@@ -154,6 +171,9 @@ describe('WorkChaptersTab', () => {
       vi.fn<typeof fetch>(async (input) => {
         const url = resolveRequestUrl(input);
         requestedUrls.push(url);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/works/28/chapters')) {
           const isAsc = url.includes('order=asc');
           const c1 = createChapterItem({
@@ -203,6 +223,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input, init) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/works/28/chapters/status')) {
           if (typeof init?.body === 'string') {
             requestBodies.push(JSON.parse(init.body));
@@ -276,6 +299,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input, init) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/works/28/chapters/status')) {
           return jsonResponse({
             affectedCount: 1,
@@ -369,6 +395,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input, init) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/works/28/chapters/reorder')) {
           reorderCalls += 1;
           if (typeof init?.body === 'string') {
@@ -422,6 +451,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input, init) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/chapters/501') && init?.method === 'PATCH') {
           patchCount += 1;
           return orpcErrorResponse(
@@ -473,6 +505,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/chapters/601/preview')) {
           return jsonResponse({
             chapterId: 601,
@@ -562,6 +597,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input, init) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/works/28/chapters/publish-all')) {
           if (typeof init?.body === 'string') {
             publishAllBodies.push(JSON.parse(init.body));
@@ -615,6 +653,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/chapters/701/preview')) {
           return jsonResponse({
             chapterId: 701,
@@ -645,5 +686,152 @@ describe('WorkChaptersTab', () => {
     expect(await screen.findByTestId('lightbox-counter')).toBeTruthy();
     expect(screen.getByTestId('lightbox-counter').textContent).toBe('1 / 2');
     expect(screen.getByTestId('lightbox-virtual-thumbnails')).toBeTruthy();
+  });
+
+  it('挂载 WorkStagingSection 展示单作待整理暂存条、展开深链 /staging?unitId=... 与原地批量转正', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(toast, 'success').mockImplementation(() => '');
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const onWorkPublished = vi.fn<() => void>();
+    const unit1Id = '0195f400-0000-7000-8000-000000000001';
+    const unit2Id = '0195f400-0000-7000-8000-000000000002';
+
+    const stagingUnits: ReadonlyArray<AdminStagingUnitListItem> = [
+      {
+        id: unit1Id,
+        batchKey: null,
+        sourceBundleName: 'ch1.zip',
+        uploaderId: 1,
+        uploaderName: '编辑小莲',
+        contentType: ContentType.Manga,
+        status: StagingUnitStatus.Ready,
+        workId: 28,
+        workTitle: '晨星传',
+        targetChapterId: null,
+        promotedChapterId: null,
+        title: '第1话',
+        sortHint: 0,
+        suggestedMeta: null,
+        fileCount: 12,
+        keptCount: 12,
+        flaggedCount: 1,
+        totalSize: 512_000,
+        pageCount: 12,
+        wordCount: null,
+        version: 1,
+        expiresAt: '2026-12-20T00:00:00.000Z',
+        createdAt: '2026-12-08T01:00:00.000Z',
+        updatedAt: '2026-12-08T01:00:00.000Z',
+        previewUrl: null,
+      },
+      {
+        id: unit2Id,
+        batchKey: null,
+        sourceBundleName: 'ch2.zip',
+        uploaderId: 1,
+        uploaderName: '编辑小莲',
+        contentType: ContentType.Manga,
+        status: StagingUnitStatus.Ready,
+        workId: 28,
+        workTitle: '晨星传',
+        targetChapterId: null,
+        promotedChapterId: null,
+        title: '第2话',
+        sortHint: 1,
+        suggestedMeta: null,
+        fileCount: 14,
+        keptCount: 14,
+        flaggedCount: 0,
+        totalSize: 600_000,
+        pageCount: 14,
+        wordCount: null,
+        version: 1,
+        expiresAt: '2026-12-20T00:00:00.000Z',
+        createdAt: '2026-12-08T01:01:00.000Z',
+        updatedAt: '2026-12-08T01:01:00.000Z',
+        previewUrl: null,
+      },
+    ];
+
+    let batchPromoteCalled = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (input, init) => {
+        const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units/batch-promote') && init?.method === 'POST') {
+          batchPromoteCalled = true;
+          return jsonResponse({
+            workId: 28,
+            workStatus: PublishStatus.Published,
+            workAutoUnpublished: false,
+            lastChapterPublishedAt: '2026-12-08T01:25:00.000Z',
+            promoted: [
+              { unitId: unit1Id, chapterId: 901, title: '第1话', pageCount: 12, wordCount: null },
+              { unitId: unit2Id, chapterId: 902, title: '第2话', pageCount: 14, wordCount: null },
+            ],
+          });
+        }
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: stagingUnits, total: stagingUnits.length });
+        }
+        if (url.includes('/admin/works/28/chapters')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    const work = createSampleWorkDetail({
+      id: 28,
+      title: '晨星传',
+      status: PublishStatus.Draft,
+      totalChapterCount: 0,
+      publishedChapterCount: 0,
+      readyDraftChapterCount: 0,
+    });
+
+    const rootRoute = createRootRoute({ component: () => <Outlet /> });
+    const workRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/',
+      component: () => <ChaptersTabHarness work={work} onWorkPublished={onWorkPublished} />,
+    });
+    const stagingRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/staging',
+      component: () => <div>收稿整理台</div>,
+    });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([workRoute, stagingRoute]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+
+    render(<RouterProvider router={router} />);
+
+    const banner = await screen.findByTestId('work-staging-banner');
+    expect(banner.textContent).toContain('待整理暂存（2 话就绪）');
+
+    await user.click(within(banner).getByRole('button', { name: '展开清单' }));
+    const list = await screen.findByTestId('work-staging-list');
+    const unit1Row = within(list).getByTestId(`work-staging-item-${unit1Id}`);
+    const stagingLink = within(unit1Row).getByRole('link', { name: '前往收稿台整理' });
+    expect(stagingLink.getAttribute('href')).toBe(`/staging?unitId=${unit1Id}`);
+
+    await user.click(within(banner).getByRole('button', { name: '批量转正' }));
+    const dialog = await screen.findByTestId('batch-promote-dialog');
+    await user.click(within(dialog).getByRole('button', { name: '确认批量转正（2 话）' }));
+
+    await waitFor(() => {
+      expect(batchPromoteCalled).toBe(true);
+    });
+    expect(onWorkPublished).toHaveBeenCalledTimes(1);
+
+    const invalidated = invalidateSpy.mock.calls.map(([filters]) =>
+      JSON.stringify(filters?.queryKey),
+    );
+    expect(invalidated).toContain(JSON.stringify(orpc.admin.stagingUnits.key()));
+    expect(invalidated).toContain(
+      JSON.stringify(orpc.admin.chapters.list.key({ input: { params: { workId: 28 } } })),
+    );
   });
 });

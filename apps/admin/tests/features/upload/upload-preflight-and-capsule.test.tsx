@@ -1,4 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { domLayout, LazyMotion } from 'motion/react';
@@ -499,6 +507,45 @@ describe('UploadPreFlightDialog', () => {
     });
     expect(screen.queryByTestId('preflight-summary')).toBeNull();
   });
+
+  it('支持 openForInbox(initialInspection) 直入体检并一键提交全部传入暂存区', async () => {
+    const user = userEvent.setup();
+    const deferred = Promise.withResolvers<InspectionResult>();
+    const commitSpy = vi.spyOn(uploadEngine, 'commit').mockResolvedValueOnce('job-inbox-1');
+
+    act(() => {
+      useUploadDialogStore.getState().openForInbox(deferred.promise);
+    });
+    renderWithProviders(<UploadPreFlightDialog />);
+
+    expect(await screen.findByText('正在秒级扫描文件结构…')).toBeTruthy();
+
+    await act(async () => {
+      deferred.resolve(
+        createBaseInspection({
+          inspectionId: 'insp-inbox-drop',
+          context: { mode: 'inbox' },
+          paradigm: 'A_BUNDLE',
+        }),
+      );
+      await deferred.promise;
+    });
+
+    expect(await screen.findByTestId('preflight-summary')).toBeTruthy();
+    expect(screen.queryByTestId('preflight-delivery-options')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '全部传入暂存区' }));
+    await waitFor(() => {
+      expect(commitSpy).toHaveBeenCalledWith('insp-inbox-drop', {
+        selectedItemIds: ['item-1', 'item-2'],
+        conflictResolution: undefined,
+        txtSplitRegex: undefined,
+        autoPromote: false,
+        autoPublish: false,
+        publishWork: false,
+      });
+    });
+  });
 });
 
 describe('UploadCapsule & useUploadBeforeUnloadGuard', () => {
@@ -771,6 +818,190 @@ describe('UploadCapsule & useUploadBeforeUnloadGuard', () => {
     expect(controlSpy).toHaveBeenCalledWith('job-failed', 'retry');
     await user.click(screen.getByRole('button', { name: '移除' }));
     expect(controlSpy).toHaveBeenCalledWith('job-failed', 'dismiss');
+  });
+
+  it('暂存完结态在 Popover 底部渲染直达 /staging 或 /staging?unitId=... CTA 并点击关闭浮层', async () => {
+    const user = userEvent.setup();
+    const singleUnitId = '0195f500-0000-7000-8000-000000000001';
+    const multiUnit1Id = '0195f500-0000-7000-8000-000000000002';
+    const multiUnit2Id = '0195f500-0000-7000-8000-000000000003';
+
+    const singleStagedJob = createJobSnapshot({
+      jobId: 'job-single-staged',
+      mode: 'work',
+      workId: 28,
+      autoPromote: false,
+      status: 'completed',
+      progressPercent: 100,
+      completedUnits: 1,
+      totalUnits: 1,
+      units: [
+        {
+          unitClientId: 'u-single',
+          requestId: 'r-single',
+          stagingUnitId: singleUnitId,
+          version: 1,
+          title: '第一章',
+          contentType: ContentType.Novel,
+          sortHint: 0,
+          status: 'ready',
+          progressPercent: 100,
+          totalBytes: 500,
+          uploadedBytes: 500,
+          totalFiles: 1,
+          uploadedFiles: 1,
+          flaggedTailPageCount: 0,
+          chapterId: null,
+          pageCount: null,
+          wordCount: 800,
+          published: false,
+          needsReselect: false,
+          error: null,
+          capabilities: { canRetry: false, canCancel: false },
+        },
+      ],
+      capabilities: {
+        canPause: false,
+        canResume: false,
+        canRetry: false,
+        canCancel: false,
+        canDismiss: true,
+      },
+    });
+
+    const multiStagedJob = createJobSnapshot({
+      jobId: 'job-multi-staged',
+      mode: 'inbox',
+      workId: null,
+      autoPromote: false,
+      status: 'completed',
+      progressPercent: 100,
+      completedUnits: 2,
+      totalUnits: 2,
+      units: [
+        {
+          unitClientId: 'u-m1',
+          requestId: 'r-m1',
+          stagingUnitId: multiUnit1Id,
+          version: 1,
+          title: '第36话',
+          contentType: ContentType.Manga,
+          sortHint: 0,
+          status: 'ready',
+          progressPercent: 100,
+          totalBytes: 500,
+          uploadedBytes: 500,
+          totalFiles: 2,
+          uploadedFiles: 2,
+          flaggedTailPageCount: 0,
+          chapterId: null,
+          pageCount: 2,
+          wordCount: null,
+          published: false,
+          needsReselect: false,
+          error: null,
+          capabilities: { canRetry: false, canCancel: false },
+        },
+        {
+          unitClientId: 'u-m2',
+          requestId: 'r-m2',
+          stagingUnitId: multiUnit2Id,
+          version: 1,
+          title: '第37话',
+          contentType: ContentType.Manga,
+          sortHint: 1,
+          status: 'ready',
+          progressPercent: 100,
+          totalBytes: 500,
+          uploadedBytes: 500,
+          totalFiles: 2,
+          uploadedFiles: 2,
+          flaggedTailPageCount: 0,
+          chapterId: null,
+          pageCount: 2,
+          wordCount: null,
+          published: false,
+          needsReselect: false,
+          error: null,
+          capabilities: { canRetry: false, canCancel: false },
+        },
+      ],
+      capabilities: {
+        canPause: false,
+        canResume: false,
+        canRetry: false,
+        canCancel: false,
+        canDismiss: true,
+      },
+    });
+
+    vi.spyOn(engineModule, 'useUploadSnapshot').mockReturnValue(
+      createEmptySnapshot({
+        capsule: {
+          mode: 'attention',
+          focusJobId: 'job-single-staged',
+          activePhase: null,
+          progressPercent: 100,
+          completedUnits: 3,
+          totalUnits: 3,
+          queuedCount: 0,
+          failedJobCount: 0,
+          restoredPendingCount: 0,
+          completedJobCount: 2,
+          totalJobCount: 2,
+        },
+        jobs: [singleStagedJob, multiStagedJob],
+        completedJobs: [singleStagedJob, multiStagedJob],
+        hasActiveUploads: false,
+      }),
+    );
+
+    const rootRoute = createRootRoute({
+      component: () => (
+        <QueryClientProvider client={queryClient}>
+          <LazyMotion features={domLayout} strict>
+            <UploadCapsule />
+            <Outlet />
+          </LazyMotion>
+        </QueryClientProvider>
+      ),
+    });
+    const indexRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/',
+      component: () => <div>首页</div>,
+    });
+    const stagingRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/staging',
+      component: () => <div>收稿整理台目标页</div>,
+    });
+    const workRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/works/$workId',
+      component: () => <div>单作详情页</div>,
+    });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([indexRoute, stagingRoute, workRoute]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+
+    render(<RouterProvider router={router} />);
+
+    await user.click(await screen.findByTestId('upload-capsule'));
+    const singleCta = await screen.findByTestId('upload-job-staging-cta-job-single-staged');
+    expect(singleCta.textContent).toContain('前往收稿台整理');
+    expect(singleCta.getAttribute('href')).toBe(`/staging?unitId=${singleUnitId}`);
+
+    const multiCta = screen.getByTestId('upload-job-staging-cta-job-multi-staged');
+    expect(multiCta.textContent).toContain('前往收稿台');
+    expect(multiCta.getAttribute('href')).toBe('/staging');
+
+    await user.click(singleCta);
+    await screen.findByText('收稿整理台目标页');
+    await waitFor(() => {
+      expect(screen.queryByTestId('upload-queue-popover')).toBeNull();
+    });
   });
 
   it('useUploadBeforeUnloadGuard 严格随 hasActiveUploads 开关 beforeunload 拦截', () => {

@@ -62,6 +62,7 @@ export interface WorkFormFieldsProps {
   readonly form: WorkFormApi;
   readonly isSubmitting: boolean;
   readonly contentTypeLocked?: boolean;
+  readonly contentTypeLockedHint?: string;
   readonly titleServerError?: string | null;
   readonly onClearServerError?: () => void;
 }
@@ -156,6 +157,7 @@ export const WorkFormFields = ({
   form,
   isSubmitting,
   contentTypeLocked = false,
+  contentTypeLockedHint = '已有章节时不可切换作品类型',
   titleServerError = null,
   onClearServerError,
 }: WorkFormFieldsProps) => {
@@ -188,7 +190,7 @@ export const WorkFormFields = ({
                 contentTypeLocked ? (
                   <Description className="inline-flex items-center gap-1 whitespace-nowrap">
                     <Lock aria-hidden="true" className="size-3 shrink-0" strokeWidth={1.75} />
-                    <span>已有章节时不可切换作品类型</span>
+                    <span>{contentTypeLockedHint}</span>
                   </Description>
                 ) : null
               }

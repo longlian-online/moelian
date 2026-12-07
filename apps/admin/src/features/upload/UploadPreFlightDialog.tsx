@@ -9,7 +9,7 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, InputHTMLAttributes } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
@@ -112,20 +112,26 @@ const resolveDialogHeading = (context: UploadDialogContext): string => {
 };
 
 interface UploadPreFlightBodyProps {
+  readonly sessionId: number;
   readonly context: UploadDialogContext;
+  readonly initialInspection: Promise<InspectionResult> | null;
   readonly isBusy: boolean;
   readonly onBusyChange: (busy: boolean) => void;
+  readonly onInitialInspectionSettled: (sessionId: number) => void;
   readonly onClose: () => void;
 }
 
 const UploadPreFlightBody = ({
+  sessionId,
   context,
+  initialInspection,
   isBusy,
   onBusyChange,
+  onInitialInspectionSettled,
   onClose,
 }: UploadPreFlightBodyProps) => {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
-  const [isInspecting, setIsInspecting] = useState(false);
+  const [isInspecting, setIsInspecting] = useState(() => initialInspection !== null);
   const [isPreviewingTxt, setIsPreviewingTxt] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inspectError, setInspectError] = useState<string | null>(null);
@@ -158,22 +164,26 @@ const UploadPreFlightBody = ({
     ? resolveDeliveryOptions(context, rawAutoPromote, rawAutoPublish, rawPublishWork)
     : null;
 
-  const applyInspectionResult = (result: InspectionResult): void => {
-    setInspection(result);
-    const defaults = result.items
-      .filter((item) => item.selectedByDefault)
-      .map((item) => item.itemId);
-    setSelectedIds(new Set(isReplaceMode ? defaults.slice(0, 1) : defaults));
-    setConflictChoices({});
-    setTxtSplitPreview(result.txtSplitPreview);
-    setTxtPattern(result.txtSplitPreview?.pattern ?? DEFAULT_TXT_SPLIT_REGEX_SOURCE);
-    setRawAutoPromote(!(result.flaggedTailPageCount > 0 && !isReplaceMode));
-    setRawAutoPublish(false);
-    setRawPublishWork(true);
-  };
+  const applyInspectionResult = useCallback(
+    (result: InspectionResult): void => {
+      setInspection(result);
+      const defaults = result.items
+        .filter((item) => item.selectedByDefault)
+        .map((item) => item.itemId);
+      setSelectedIds(new Set(isReplaceMode ? defaults.slice(0, 1) : defaults));
+      setConflictChoices({});
+      setTxtSplitPreview(result.txtSplitPreview);
+      setTxtPattern(result.txtSplitPreview?.pattern ?? DEFAULT_TXT_SPLIT_REGEX_SOURCE);
+      setRawAutoPromote(!(result.flaggedTailPageCount > 0 && !isReplaceMode));
+      setRawAutoPublish(false);
+      setRawPublishWork(true);
+    },
+    [isReplaceMode],
+  );
 
   const resetInspection = (): void => {
     inspectSeqRef.current += 1;
+    onInitialInspectionSettled(sessionId);
     setIsPreviewingTxt(false);
     setInspection(null);
     setSelectedIds(new Set());
@@ -198,9 +208,37 @@ const UploadPreFlightBody = ({
     applyInspectionResult(data);
   };
 
+  useEffect(() => {
+    if (initialInspection === null) {
+      return undefined;
+    }
+    const seq = inspectSeqRef.current + 1;
+    inspectSeqRef.current = seq;
+    let active = true;
+    const settleInitial = async (): Promise<void> => {
+      const { data, error } = await safe(initialInspection);
+      if (!active || seq !== inspectSeqRef.current) {
+        return;
+      }
+      setIsInspecting(false);
+      onInitialInspectionSettled(sessionId);
+      if (error !== null) {
+        setInspectError(formatAdminUploadError(error));
+        return;
+      }
+      applyInspectionResult(data);
+    };
+    void settleInitial();
+    return () => {
+      active = false;
+      inspectSeqRef.current += 1;
+    };
+  }, [applyInspectionResult, initialInspection, onInitialInspectionSettled, sessionId]);
+
   const startInspect = (source: UploadInputSource): void => {
     const seq = inspectSeqRef.current + 1;
     inspectSeqRef.current = seq;
+    onInitialInspectionSettled(sessionId);
     setInspectError(null);
     setCommitError(null);
     setIsInspecting(true);
@@ -655,7 +693,7 @@ const UploadPreFlightBody = ({
             ) : (
               <>
                 <Sparkles aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                <span>开始上传</span>
+                <span>{isWorkMode ? '开始上传' : '全部传入暂存区'}</span>
               </>
             )
           }
@@ -669,8 +707,10 @@ export const UploadPreFlightDialog = () => {
   const isOpen = useUploadDialogStore((state) => state.isOpen);
   const sessionId = useUploadDialogStore((state) => state.sessionId);
   const context = useUploadDialogStore((state) => state.context);
+  const initialInspection = useUploadDialogStore((state) => state.initialInspection);
   const close = useUploadDialogStore((state) => state.close);
   const [busySessionId, setBusySessionId] = useState<number | null>(null);
+  const [settledInitialSessionId, setSettledInitialSessionId] = useState<number | null>(null);
   // 退出过渡期保活末次上下文，避免 HeroUI Modal 退场动画期间提前卸载弹窗内容。
   const [cachedContext, setCachedContext] = useState<UploadDialogContext | null>(context);
   if (context !== null && context !== cachedContext) {
@@ -679,7 +719,9 @@ export const UploadPreFlightDialog = () => {
 
   const effectiveOpen = isOpen && context !== null;
   const displayContext = context ?? cachedContext;
-  const isBusy = effectiveOpen && busySessionId === sessionId;
+  const isInitialInspecting =
+    effectiveOpen && initialInspection !== null && settledInitialSessionId !== sessionId;
+  const isBusy = effectiveOpen && (busySessionId === sessionId || isInitialInspecting);
 
   const handleOpenChange = (nextOpen: boolean): void => {
     if (!nextOpen && !isBusy) {
@@ -707,11 +749,14 @@ export const UploadPreFlightDialog = () => {
             <UploadPreFlightBody
               key={sessionId}
               context={displayContext}
+              initialInspection={initialInspection}
               isBusy={isBusy}
+              sessionId={sessionId}
               onBusyChange={(busy) =>
                 setBusySessionId((prev) => (busy ? sessionId : prev === sessionId ? null : prev))
               }
               onClose={close}
+              onInitialInspectionSettled={setSettledInitialSessionId}
             />
           ) : null}
         </Modal.Dialog>

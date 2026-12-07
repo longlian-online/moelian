@@ -28,9 +28,18 @@ describe('AppShell', () => {
     vi.unstubAllEnvs();
   });
 
-  it('渲染 5 项一级导航、高亮当前项并响应导航切换', async () => {
+  it('渲染 6 项一级导航（含第 2 位收稿台）、高亮当前项并响应导航切换', async () => {
     const user = userEvent.setup();
     const onNavigate = vi.fn<(path: AppNavPath) => void>();
+
+    expect(APP_NAV_ITEMS.map((item) => item.path)).toEqual([
+      '/',
+      '/staging',
+      '/works',
+      '/tags',
+      '/feedback',
+      '/admins',
+    ]);
 
     renderWithMotion(
       <AppShell activePath="/works" title="书库" onNavigate={onNavigate}>
@@ -45,8 +54,43 @@ describe('AppShell', () => {
     const activeButton = screen.getByRole('button', { name: '书库' });
     expect(activeButton.getAttribute('aria-current')).toBe('page');
 
+    await user.click(screen.getByRole('button', { name: '收稿台' }));
+    expect(onNavigate).toHaveBeenCalledWith('/staging');
+
     await user.click(screen.getByRole('button', { name: '读者来信' }));
     expect(onNavigate).toHaveBeenCalledWith('/feedback');
+  });
+
+  it('支持 navBadges 展开态暖色角标（含 99+ 封顶与 0 隐藏）及折叠态提示点', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderWithMotion(
+      <AppShell
+        activePath="/"
+        navBadges={{ '/staging': 12, '/works': 0, '/feedback': 120 }}
+        title="今日书房"
+      >
+        <div>正文</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByTestId('nav-badge-/staging').textContent).toBe('12');
+    expect(screen.getByTestId('nav-badge-/feedback').textContent).toBe('99+');
+    expect(screen.queryByTestId('nav-badge-/works')).toBeNull();
+    expect(screen.getByRole('button', { name: '书库' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: '折叠侧边栏' }));
+    expect(screen.queryByTestId('nav-badge-/staging')).toBeNull();
+    expect(screen.getByTestId('nav-badge-dot-/staging')).toBeTruthy();
+    expect(screen.queryByTestId('nav-badge-dot-/works')).toBeNull();
+
+    rerender(
+      <LazyMotion features={domLayout} strict>
+        <AppShell activePath="/staging" navBadges={{ '/staging': 0 }} title="收稿整理台">
+          <div>正文</div>
+        </AppShell>
+      </LazyMotion>,
+    );
+    expect(screen.queryByTestId('nav-badge-dot-/staging')).toBeNull();
   });
 
   it('顶栏固定输出白箱与主站外链并带安全 rel 属性', () => {

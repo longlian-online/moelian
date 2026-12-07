@@ -35,6 +35,8 @@ import { PublishPulse } from '@/components/PublishPulse';
 import { StatusBadge } from '@/components/StatusBadge';
 import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
 import { TruncatedText } from '@/components/TruncatedText';
+import { createWorkReadyStagingQueryOptions } from '@/features/staging/staging-helpers';
+import { WorkStagingSection } from '@/features/staging/WorkStagingSection';
 import { invalidateWorkChapterCaches } from '@/features/works/work-cache';
 import type { WorkStudioSearch } from '@/features/works/work-search-params';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
@@ -384,6 +386,13 @@ export const WorkChaptersTab = ({
     placeholderData: keepPreviousData,
   });
 
+  // 同层并行声明在 chaptersQuery 之后，既避免瀑布流布局抖动又保持首请求序稳定。
+  const workStagingQuery = useQuery({
+    ...createWorkReadyStagingQueryOptions(work.id),
+    enabled: !isReordering,
+    placeholderData: keepPreviousData,
+  });
+
   if (isReordering) {
     return <ChapterReorderPanel workId={work.id} onExit={() => setIsReordering(false)} />;
   }
@@ -690,6 +699,14 @@ export const WorkChaptersTab = ({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="work-chapters-tab">
+      <WorkStagingSection
+        hasError={workStagingQuery.isError && workStagingQuery.data === undefined}
+        items={workStagingQuery.data?.items ?? []}
+        total={workStagingQuery.data?.total ?? 0}
+        work={work}
+        onWorkPublished={onWorkPublished}
+      />
+
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <SearchField

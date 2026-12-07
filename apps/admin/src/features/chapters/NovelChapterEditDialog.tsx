@@ -18,6 +18,7 @@ import type { AppErrorCode } from '@moelian/contracts/errors';
 
 import { resolveChapterErrorMessage } from './chapter-guards';
 import {
+  areEditableBlocksEqual,
   buildEditableBlocksFromPreview,
   NovelBlockEditor,
   validateEditableNovelBlocks,
@@ -44,29 +45,6 @@ type SubmitErrorState =
   | { readonly kind: 'conflict'; readonly message: string }
   | { readonly kind: 'error'; readonly message: string }
   | null;
-
-const areBlocksEqual = (
-  left: ReadonlyArray<NovelEditableBlock>,
-  right: ReadonlyArray<NovelEditableBlock>,
-): boolean => {
-  if (left.length !== right.length) {
-    return false;
-  }
-  for (let index = 0; index < left.length; index += 1) {
-    const a = left[index];
-    const b = right[index];
-    if (a === undefined || b === undefined || a.type !== b.type) {
-      return false;
-    }
-    if (a.type === 'text' && b.type === 'text' && a.content !== b.content) {
-      return false;
-    }
-    if (a.type === 'img' && b.type === 'img' && a.imageKey !== b.imageKey) {
-      return false;
-    }
-  }
-  return true;
-};
 
 interface NovelChapterEditFormProps {
   readonly workId: number;
@@ -97,7 +75,7 @@ const NovelChapterEditForm = ({
   const [blocks, setBlocks] = useState<ReadonlyArray<NovelEditableBlock>>(() => initialBuild.items);
   const [submitError, setSubmitError] = useState<SubmitErrorState>(null);
 
-  const isDirty = !areBlocksEqual(blocks, initialBuild.items);
+  const isDirty = !areEditableBlocksEqual(blocks, initialBuild.items);
   const hasUnresolvedImages = initialBuild.unresolvedImageCount > 0;
   const isConflict = submitError?.kind === 'conflict';
 
@@ -106,7 +84,9 @@ const NovelChapterEditForm = ({
     if (submitError?.kind === 'error') {
       setSubmitError(null);
     }
-    dirtyFormKeyRef.current = !areBlocksEqual(nextBlocks, initialBuild.items) ? keyPrefix : null;
+    dirtyFormKeyRef.current = !areEditableBlocksEqual(nextBlocks, initialBuild.items)
+      ? keyPrefix
+      : null;
   };
 
   const handleSubmit = async (): Promise<void> => {
