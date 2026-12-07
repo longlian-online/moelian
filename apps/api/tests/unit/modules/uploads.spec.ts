@@ -95,6 +95,7 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
       testDb.db,
       new ChaptersMapper(),
       storage,
+      orchestrator,
       worksService,
       resourcesService,
       resourceUrlService,

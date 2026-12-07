@@ -394,9 +394,9 @@ describe('reader-classification', () => {
 });
 
 describe('errors and contract bases', () => {
-  it('导出 25 个领域错误并全部映射到明确 HTTP 状态码', () => {
-    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(25);
-    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(25);
+  it('导出 27 个领域错误并全部映射到明确 HTTP 状态码', () => {
+    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(27);
+    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(27);
     expect(DOMAIN_ERRORS).not.toHaveProperty('USER_DISABLED');
 
     for (const code of Object.keys(APP_ERRORS)) {
@@ -413,6 +413,10 @@ describe('errors and contract bases', () => {
     expect(DOMAIN_ERROR_STATUS_MAP.TAG_KIND_LOCKED).toBe(409);
     expect(DOMAIN_ERROR_STATUS_MAP.CHAPTER_ORDER_STALE).toBe(409);
     expect(DOMAIN_ERROR_STATUS_MAP.RESOURCE_INVALID).toBe(400);
+    expect(DOMAIN_ERROR_STATUS_MAP.STAGING_UNIT_EXPIRED).toBe(410);
+    expect(DOMAIN_ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
+    expect(ERROR_STATUS_MAP.STAGING_UNIT_EXPIRED).toBe(410);
+    expect(ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
     expect(ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
     expect(DOMAIN_ERRORS.WORK_HAS_CHAPTERS).toEqual({
       message: '该作品下仍存在章节，请先清空章节后再删除',

@@ -25,21 +25,27 @@ import {
   SerialStatus,
   UploadBatchStatus,
 } from '@moelian/db';
+import { createUploadStorageOrchestrator } from '@moelian/upload-engine/server';
+import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
-import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
+import { createFakeStorage, createInMemoryFakeStorage } from '../../helpers/fake-storage.ts';
 import type { FakeStorage } from '../../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
-describe('ChaptersService（7 端点、排章冲突、联动上架与末章自动降级）', () => {
+describe('ChaptersService（8 端点、排章冲突、在线改字、联动上架与末章自动降级）', () => {
   let testDb: PgliteTestDb;
   let service: ChaptersService;
   let storage: FakeStorage;
+  let orchestrator: UploadStorageOrchestrator;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
     storage = createFakeStorage();
-    const orchestrator = createFakeOrchestrator();
+    orchestrator = createUploadStorageOrchestrator(storage, {
+      copyRetryMinTimeoutMs: 0,
+      copyRetryMaxTimeoutMs: 0,
+    });
     const logger = {
       info: vi.fn<() => void>(),
       warn: vi.fn<() => void>(),
@@ -70,6 +76,7 @@ describe('ChaptersService（7 端点、排章冲突、联动上架与末章自�
       testDb.db,
       new ChaptersMapper(),
       storage,
+      orchestrator,
       worksService,
       resourcesService,
       resourceUrlService,
@@ -188,7 +195,11 @@ describe('ChaptersService（7 端点、排章冲突、联动上架与末章自�
       wordCount: 1200,
       blocks: [
         { type: 'text', content: '小说正文段落' },
-        { type: 'img', url: 'https://cdn.example.com/ExtractNovel/w2/c1/pic1.webp' },
+        {
+          type: 'img',
+          url: 'https://cdn.example.com/ExtractNovel/w2/c1/pic1.webp',
+          imageKey: 'pic1',
+        },
       ],
     });
 
@@ -368,5 +379,134 @@ describe('ChaptersService（7 端点、排章冲突、联动上架与末章自�
     expect((await testDb.db.resource.findUnique({ where: { id: prod1.id } }))?.status).toBe(
       ResourceStatus.Pending,
     );
+  });
+
+  it('updateNovelIndex 写时复制替换产物、保留插图、释放旧资源，并拦截类型/缺失插图/并发修改冲突', async () => {
+    const mangaWork = await seedWork(ContentType.Manga, '漫画作品', PublishStatus.Published);
+    const mangaProd = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/w1/c1/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const mangaChapter = await testDb.db.chapter.create({
+      data: {
+        work_id: mangaWork.id,
+        sort_order: 1,
+        title: '漫画第一话',
+        page_count: 1,
+        status: PublishStatus.Published,
+        product_id: mangaProd.id,
+        published_at: new Date(),
+      },
+    });
+
+    await expect(
+      service.updateNovelIndex(mangaChapter.id, {
+        blocks: [{ type: 'text', content: '漫画不能改字' }],
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST', status: 400 });
+
+    const novelWork = await seedWork(ContentType.Novel, '可改字小说', PublishStatus.Published);
+    const emptyNovelChapter = await testDb.db.chapter.create({
+      data: {
+        work_id: novelWork.id,
+        sort_order: 1,
+        title: '无产物章',
+        status: PublishStatus.Draft,
+        product_id: null,
+      },
+    });
+    await expect(
+      service.updateNovelIndex(emptyNovelChapter.id, {
+        blocks: [{ type: 'text', content: '正文' }],
+      }),
+    ).rejects.toMatchObject({ code: 'RESOURCE_NOT_READY', status: 409 });
+
+    const oldPrefix = 'ExtractNovel/u1/v1/';
+    const oldProd = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractNovel,
+        key: oldPrefix,
+        size: 520n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const novelChapter = await testDb.db.chapter.create({
+      data: {
+        work_id: novelWork.id,
+        sort_order: 2,
+        title: '第一章',
+        word_count: 10,
+        status: PublishStatus.Published,
+        product_id: oldProd.id,
+        published_at: new Date(),
+      },
+    });
+
+    const { storage: memStorage, objects } = createInMemoryFakeStorage([
+      [`${oldPrefix}index.json`, new TextEncoder().encode('[{"type":"text","content":"旧正文"}]')],
+      [`${oldPrefix}placeholder_1.webp`, new Uint8Array(400)],
+    ]);
+    storage.listDirectoryObjects.mockImplementation(memStorage.listDirectoryObjects);
+    storage.copyObject.mockImplementation(memStorage.copyObject);
+    storage.putObject.mockImplementation(memStorage.putObject);
+
+    await expect(
+      service.updateNovelIndex(novelChapter.id, {
+        blocks: [
+          { type: 'text', content: '改正文' },
+          { type: 'img', url: 'missing_img' },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: 'UPLOAD_PRODUCT_INVALID', status: 400 });
+
+    const updated = await service.updateNovelIndex(novelChapter.id, {
+      blocks: [
+        { type: 'text', content: '修改后的 新正文' },
+        { type: 'img', url: 'placeholder_1' },
+      ],
+    });
+    expect(updated.chapterId).toBe(novelChapter.id);
+    expect(updated.wordCount).toBe(7);
+    expect(updated.productId).not.toBe(oldProd.id);
+
+    const newProd = await testDb.db.resource.findUnique({ where: { id: updated.productId } });
+    const releasedOld = await testDb.db.resource.findUnique({ where: { id: oldProd.id } });
+    const freshChapter = await testDb.db.chapter.findUnique({ where: { id: novelChapter.id } });
+    expect(newProd?.status).toBe(ResourceStatus.Active);
+    expect(newProd?.key).toMatch(new RegExp(`^ExtractNovel/chapter-${novelChapter.id}/`));
+    expect(objects.has(`${newProd?.key}placeholder_1.webp`)).toBe(true);
+    expect(objects.has(`${newProd?.key}index.json`)).toBe(true);
+    expect(releasedOld?.status).toBe(ResourceStatus.Pending);
+    expect(freshChapter?.product_id).toBe(updated.productId);
+    expect(freshChapter?.word_count).toBe(7);
+
+    // 模拟并发切换 product_id 导致事务内复检失配返回 409 UPLOAD_STATE_CONFLICT
+    const concurrentProd = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractNovel,
+        key: 'ExtractNovel/concurrent/v2/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
+    });
+    storage.putObject.mockImplementationOnce(async (key, body) => {
+      const bytes =
+        typeof body === 'string' ? new TextEncoder().encode(body) : new Uint8Array(body);
+      objects.set(key, bytes);
+      await testDb.db.chapter.update({
+        where: { id: novelChapter.id },
+        data: { product_id: concurrentProd.id },
+      });
+    });
+
+    await expect(
+      service.updateNovelIndex(novelChapter.id, {
+        blocks: [{ type: 'text', content: '并发编辑正文' }],
+      }),
+    ).rejects.toMatchObject({ code: 'UPLOAD_STATE_CONFLICT', status: 409 });
   });
 });

@@ -124,9 +124,9 @@ describe('readBoundedJsonStream', () => {
 });
 
 describe('BoundedJsonMiddleware & DEFAULT_BOUNDED_JSON_ROUTES', () => {
-  it('直接从 @moelian/contracts 的 bodyLimit 元数据自动派生 7 条受限路由', () => {
+  it('直接从 @moelian/contracts 的 bodyLimit 元数据自动派生 10 条受限路由', () => {
     const expected = collectBoundedJsonRoutes(contract);
-    expect(expected).toHaveLength(7);
+    expect(expected).toHaveLength(10);
     expect(DEFAULT_BOUNDED_JSON_ROUTES).toEqual(expected);
   });
 
@@ -168,6 +168,38 @@ describe('BoundedJsonMiddleware & DEFAULT_BOUNDED_JSON_ROUTES', () => {
     await middleware.use(validReq, res, next);
     expect(next).toHaveBeenCalledTimes(1);
     expect(validReq.body).toEqual({ chapterIds: [1, 2, 3] });
+
+    const stagingIndexOversized = createMockRequest({
+      method: 'PUT',
+      url: '/admin/staging-units/01950000-0000-7000-8000-000000000001/novel-index',
+      chunks: ['{}'],
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(10 * 1024 * 1024 + 1),
+      },
+    });
+    await middleware.use(stagingIndexOversized, res, next);
+    expect(writeNodeErrorResponse).toHaveBeenCalledTimes(2);
+    expect(writeNodeErrorResponse.mock.calls[1]?.[2]).toMatchObject({
+      status: 413,
+      code: 'PAYLOAD_TOO_LARGE',
+    });
+
+    const chapterIndexOversized = createMockRequest({
+      method: 'PUT',
+      url: '/admin/chapters/42/novel-index',
+      chunks: ['{}'],
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(10 * 1024 * 1024 + 1),
+      },
+    });
+    await middleware.use(chapterIndexOversized, res, next);
+    expect(writeNodeErrorResponse).toHaveBeenCalledTimes(3);
+    expect(writeNodeErrorResponse.mock.calls[2]?.[2]).toMatchObject({
+      status: 413,
+      code: 'PAYLOAD_TOO_LARGE',
+    });
   });
 
   it('仅在非生产且 STORAGE_DRIVER=local 时放行 PUT /__dev/storage/* 二进制直传', async () => {

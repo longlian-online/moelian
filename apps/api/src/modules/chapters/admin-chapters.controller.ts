@@ -58,4 +58,11 @@ export class AdminChaptersController {
       this.chaptersService.batchDelete(input.params.workId, input.body),
     );
   }
+
+  @Implement(adminContract.chapters.updateNovelIndex)
+  updateNovelIndex() {
+    return implement(adminContract.chapters.updateNovelIndex).handler(({ input }) =>
+      this.chaptersService.updateNovelIndex(input.params.id, input.body),
+    );
+  }
 }

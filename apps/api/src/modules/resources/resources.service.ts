@@ -6,12 +6,25 @@ import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { UPLOAD_STORAGE_ORCHESTRATOR } from '#infra/storage/storage.tokens.ts';
-import type { AdminResourceCreateBody, AdminResourceCreateOutput } from '@moelian/contracts/admin';
+import type {
+  AdminResourceCreateBody,
+  AdminResourceCreateOutput,
+  AdminResourceVerifyOutput,
+} from '@moelian/contracts/admin';
 import type { DbClient, DbTransactionClient, Resource } from '@moelian/db';
 import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
-import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
+import {
+  UPLOAD_ORCHESTRATOR_ERROR_CODES,
+  UploadOrchestratorError,
+} from '@moelian/upload-engine/server';
+import type {
+  PromoteChapterInput,
+  PromoteChapterResult,
+  UploadStorageOrchestrator,
+} from '@moelian/upload-engine/server';
 
 const EXPIRED_RESOURCE_THRESHOLD_MS = 30 * 60 * 1000;
+const CANDIDATE_LEASE_REFRESH_INTERVAL_MS = 60_000;
 
 const EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE = {
   [ContentType.Manga]: ResourceType.ExtractManga,
@@ -63,6 +76,49 @@ export class ResourcesService {
     return {
       id: resource.id,
       url,
+    };
+  }
+
+  async verify(id: number): Promise<AdminResourceVerifyOutput> {
+    const resource = await this.db.resource.findUnique({ where: { id } });
+    if (!resource || isDirectoryResourceType(resource.type)) {
+      throw new AppError('NOT_FOUND', '资源不存在');
+    }
+    if (resource.cleanup_claimed_at !== null) {
+      throw new AppError('RESOURCE_NOT_UPLOADED', '资源已过期或正在清理，请重新上传');
+    }
+
+    const verification = await this.orchestrator.verifySingleAsset(
+      resource.key,
+      Number(resource.size),
+    );
+    if (!verification.ok) {
+      throw new AppError('RESOURCE_NOT_UPLOADED');
+    }
+
+    if (resource.status === ResourceStatus.Pending) {
+      const refreshed = await this.db.resource.updateMany({
+        where: { id, status: ResourceStatus.Pending, cleanup_claimed_at: null },
+        data: { updated_at: new Date() },
+      });
+      if (refreshed.count !== 1) {
+        const latest = await this.db.resource.findUnique({
+          where: { id },
+          select: { cleanup_claimed_at: true },
+        });
+        if (!latest) {
+          throw new AppError('RESOURCE_NOT_UPLOADED', '资源已过期或正在清理，请重新上传');
+        }
+        if (latest.cleanup_claimed_at !== null) {
+          throw new AppError('RESOURCE_NOT_UPLOADED', '资源已过期或正在清理，请重新上传');
+        }
+      }
+    }
+
+    return {
+      id: resource.id,
+      url: this.storage.getPublicReadUrl(resource.key),
+      verified: true,
     };
   }
 
@@ -164,6 +220,34 @@ export class ResourcesService {
     }
   }
 
+  /** 将源文件映射复制到候选产物目录，内置每 60s 租期续签并将校验异常收口为 UPLOAD_PRODUCT_INVALID。 */
+  async copyToProductCandidate(
+    candidateId: number,
+    input: Omit<PromoteChapterInput, 'onProgress'>,
+  ): Promise<PromoteChapterResult> {
+    let refreshedAt = Date.now();
+    try {
+      return await this.orchestrator.promoteChapter({
+        ...input,
+        onProgress: async () => {
+          if (Date.now() - refreshedAt > CANDIDATE_LEASE_REFRESH_INTERVAL_MS) {
+            await this.touchProductCandidate(candidateId);
+            refreshedAt = Date.now();
+          }
+        },
+      });
+    } catch (error: unknown) {
+      if (
+        error instanceof UploadOrchestratorError &&
+        (error.code === UPLOAD_ORCHESTRATOR_ERROR_CODES.PROMOTE_INVALID_PLAN ||
+          error.code === UPLOAD_ORCHESTRATOR_ERROR_CODES.PROMOTE_VERIFICATION_FAILED)
+      ) {
+        throw new AppError('UPLOAD_PRODUCT_INVALID', error.message, { cause: error });
+      }
+      throw error;
+    }
+  }
+
   async validateAndActivateProductCandidateInTx(
     candidateId: number,
     expectedPrefix: string,
@@ -173,11 +257,10 @@ export class ResourcesService {
     const candidate = await tx.resource.findFirst({
       where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
     });
-    if (
-      !candidate ||
-      !candidate.key.startsWith(expectedPrefix) ||
-      candidate.size !== BigInt(expectedSize)
-    ) {
+    if (!candidate) {
+      throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+    }
+    if (!candidate.key.startsWith(expectedPrefix) || candidate.size !== BigInt(expectedSize)) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '上传产物不属于当前批次');
     }
 

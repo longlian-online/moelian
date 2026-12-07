@@ -233,4 +233,119 @@ describe('ResourceUrlService & ResourcesService', () => {
     expect(remainingC).toBeNull();
     expect(remainingExtract).toBeNull();
   });
+
+  it('verify 核验单图存在与尺寸、续租 Pending、幂等放行 Active 并拦截清理中/缺失/目录资源', async () => {
+    const oldUpdatedAt = new Date(Date.now() - 20 * 60 * 1000);
+    const pendingCover = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.Cover,
+        key: 'Cover/pending.webp',
+        size: 2048n,
+        status: ResourceStatus.Pending,
+        updated_at: oldUpdatedAt,
+      },
+    });
+    const activeAvatar = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.Avatar,
+        key: 'Avatar/active.webp',
+        size: 1024n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const claimedCover = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.Cover,
+        key: 'Cover/claimed.webp',
+        size: 512n,
+        status: ResourceStatus.Pending,
+        cleanup_claimed_at: new Date(),
+      },
+    });
+    const mangaDir = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/u1/v1/',
+        size: 4096n,
+        status: ResourceStatus.Active,
+      },
+    });
+
+    const storage = createFakeStorage();
+    const orchestrator = createFakeOrchestrator();
+    const logger = {
+      info: vi.fn<() => void>(),
+      warn: vi.fn<() => void>(),
+    };
+    const service = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      logger as unknown as AppLoggerService,
+    );
+
+    orchestrator.verifySingleAsset.mockResolvedValueOnce({
+      ok: true,
+      key: pendingCover.key,
+      size: 2048,
+    });
+    const verifiedPending = await service.verify(pendingCover.id);
+    expect(verifiedPending).toEqual({
+      id: pendingCover.id,
+      url: 'https://cdn.example.com/Cover/pending.webp',
+      verified: true,
+    });
+    expect(orchestrator.verifySingleAsset).toHaveBeenCalledWith('Cover/pending.webp', 2048);
+    const refreshed = await testDb.db.resource.findUnique({ where: { id: pendingCover.id } });
+    expect(refreshed?.updated_at.getTime()).toBeGreaterThan(oldUpdatedAt.getTime());
+
+    orchestrator.verifySingleAsset.mockResolvedValueOnce({
+      ok: true,
+      key: activeAvatar.key,
+      size: 1024,
+    });
+    await expect(service.verify(activeAvatar.id)).resolves.toEqual({
+      id: activeAvatar.id,
+      url: 'https://cdn.example.com/Avatar/active.webp',
+      verified: true,
+    });
+
+    orchestrator.verifySingleAsset.mockResolvedValueOnce({
+      ok: false,
+      reason: 'missing',
+      key: pendingCover.key,
+      expectedSize: 2048,
+      actualSize: null,
+    });
+    await expect(service.verify(pendingCover.id)).rejects.toMatchObject({
+      code: 'RESOURCE_NOT_UPLOADED',
+      status: 400,
+    });
+
+    orchestrator.verifySingleAsset.mockResolvedValueOnce({
+      ok: false,
+      reason: 'size_mismatch',
+      key: pendingCover.key,
+      expectedSize: 2048,
+      actualSize: 1000,
+    });
+    await expect(service.verify(pendingCover.id)).rejects.toMatchObject({
+      code: 'RESOURCE_NOT_UPLOADED',
+      status: 400,
+    });
+
+    await expect(service.verify(claimedCover.id)).rejects.toMatchObject({
+      code: 'RESOURCE_NOT_UPLOADED',
+      status: 400,
+    });
+
+    await expect(service.verify(mangaDir.id)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+    });
+    await expect(service.verify(999_999)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+    });
+  });
 });

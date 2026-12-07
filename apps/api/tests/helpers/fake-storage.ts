@@ -43,6 +43,55 @@ export const createFakeStorage = (overrides: Partial<FakeStorage> = {}): FakeSto
     overrides.deleteObjects ?? vi.fn<ObjectStorageService['deleteObjects']>().mockResolvedValue(),
 });
 
+export const createInMemoryFakeStorage = (
+  initialObjects?: ReadonlyArray<readonly [string, Uint8Array]>,
+): {
+  readonly storage: FakeStorage;
+  readonly objects: Map<string, Uint8Array>;
+} => {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  const objects = new Map<string, Uint8Array>(initialObjects);
+
+  const storage = createFakeStorage({
+    headObject: vi.fn<ObjectStorageService['headObject']>(async (key) => {
+      const bytes = objects.get(key);
+      return bytes ? { size: bytes.byteLength } : null;
+    }),
+    putObject: vi.fn<ObjectStorageService['putObject']>(async (key, body) => {
+      const bytes = typeof body === 'string' ? encoder.encode(body) : new Uint8Array(body);
+      objects.set(key, bytes);
+    }),
+    listDirectoryObjects: vi.fn<ObjectStorageService['listDirectoryObjects']>(async (prefix) =>
+      [...objects.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, bytes]) => ({ key, size: bytes.byteLength }))
+        .toSorted((a, b) => a.key.localeCompare(b.key)),
+    ),
+    readTextObject: vi.fn<ObjectStorageService['readTextObject']>(async (key) => {
+      const bytes = objects.get(key);
+      return bytes ? decoder.decode(bytes) : null;
+    }),
+    copyObject: vi.fn<ObjectStorageService['copyObject']>(async (sourceKey, destinationKey) => {
+      const bytes = objects.get(sourceKey);
+      if (!bytes) {
+        throw new Error(`missing source ${sourceKey}`);
+      }
+      objects.set(destinationKey, new Uint8Array(bytes));
+    }),
+    deleteObject: vi.fn<ObjectStorageService['deleteObject']>(async (key) => {
+      objects.delete(key);
+    }),
+    deleteObjects: vi.fn<ObjectStorageService['deleteObjects']>(async (keys) => {
+      for (const key of keys) {
+        objects.delete(key);
+      }
+    }),
+  });
+
+  return { storage, objects };
+};
+
 export const createFakeOrchestrator = (
   overrides: Partial<FakeOrchestrator> = {},
 ): FakeOrchestrator => ({

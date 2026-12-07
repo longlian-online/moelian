@@ -16,4 +16,11 @@ export class AdminResourcesController {
       this.resourcesService.create(input.body),
     );
   }
+
+  @Implement(adminContract.resources.verify)
+  verify() {
+    return implement(adminContract.resources.verify).handler(({ input }) =>
+      this.resourcesService.verify(input.params.id),
+    );
+  }
 }

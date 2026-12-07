@@ -47,10 +47,20 @@ const EXPECTED_OPERATIONS: ReadonlyArray<readonly [`/${string}`, HttpMethod]> = 
   ['/admin/works/{workId}/chapters/status', 'patch'],
   ['/admin/works/{workId}/chapters/publish-all', 'post'],
   ['/admin/works/{workId}/chapters/batch-delete', 'post'],
+  ['/admin/chapters/{id}/novel-index', 'put'],
   ['/admin/upload-batches', 'post'],
   ['/admin/upload-batches/{id}', 'get'],
   ['/admin/upload-batches/{id}/chapters/{clientId}/complete', 'post'],
   ['/admin/upload-batches/cancel', 'post'],
+  ['/admin/staging-units', 'post'],
+  ['/admin/staging-units', 'get'],
+  ['/admin/staging-units/{id}', 'get'],
+  ['/admin/staging-units/{id}/seal', 'post'],
+  ['/admin/staging-units/{id}', 'patch'],
+  ['/admin/staging-units/{id}/novel-index', 'put'],
+  ['/admin/staging-units/{id}/promote', 'post'],
+  ['/admin/staging-units/batch-promote', 'post'],
+  ['/admin/staging-units/{id}', 'delete'],
   ['/admin/works/{id}/reader-classifications', 'get'],
   ['/admin/tags', 'get'],
   ['/admin/tags/all', 'get'],
@@ -60,10 +70,11 @@ const EXPECTED_OPERATIONS: ReadonlyArray<readonly [`/${string}`, HttpMethod]> = 
   ['/admin/tags/{id}', 'delete'],
   ['/admin/feedbacks', 'get'],
   ['/admin/resources', 'post'],
+  ['/admin/resources/{id}/verify', 'post'],
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 52 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 63 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -100,7 +111,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(52);
+    expect(expectedCount).toBe(63);
 
     const httpMethodSet: ReadonlySet<string> = new Set(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -111,7 +122,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(52);
+    expect(totalGeneratedCount).toBe(63);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();
@@ -150,6 +161,29 @@ describe('OpenAPI generation', () => {
     expect(paths['/admin/analytics/overview']?.get?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/admin/analytics/pulse']?.get?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/admin/resources']?.post?.responses).toHaveProperty('201');
+    expect(paths['/admin/resources/{id}/verify']?.post?.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths['/admin/resources/{id}/verify']?.post?.responses).toHaveProperty('400');
+    expect(paths['/admin/chapters/{id}/novel-index']?.put?.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths['/admin/chapters/{id}/novel-index']?.put?.responses).toHaveProperty('400');
+    expect(paths['/admin/chapters/{id}/novel-index']?.put?.responses).toHaveProperty('409');
+    expect(paths['/admin/staging-units']?.post?.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths['/admin/staging-units']?.post?.responses).toHaveProperty('201');
+    expect(paths['/admin/staging-units']?.post?.responses).toHaveProperty('409');
+    expect(paths['/admin/staging-units']?.get?.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths['/admin/staging-units/{id}']?.get?.responses).toHaveProperty('410');
+    expect(paths['/admin/staging-units/{id}/seal']?.post?.responses).toHaveProperty('410');
+    expect(paths['/admin/staging-units/{id}/seal']?.post?.responses).toHaveProperty('409');
+    expect(paths['/admin/staging-units/{id}/seal']?.post?.responses).toHaveProperty('400');
+    expect(paths['/admin/staging-units/{id}']?.patch?.responses).toHaveProperty('410');
+    expect(paths['/admin/staging-units/{id}']?.patch?.responses).toHaveProperty('409');
+    expect(paths['/admin/staging-units/{id}/novel-index']?.put?.responses).toHaveProperty('410');
+    expect(paths['/admin/staging-units/{id}/novel-index']?.put?.responses).toHaveProperty('409');
+    expect(paths['/admin/staging-units/{id}/novel-index']?.put?.responses).toHaveProperty('400');
+    expect(paths['/admin/staging-units/{id}/promote']?.post?.responses).toHaveProperty('410');
+    expect(paths['/admin/staging-units/{id}/promote']?.post?.responses).toHaveProperty('409');
+    expect(paths['/admin/staging-units/batch-promote']?.post?.responses).toHaveProperty('410');
+    expect(paths['/admin/staging-units/batch-promote']?.post?.responses).toHaveProperty('409');
+    expect(paths['/admin/staging-units/{id}']?.delete?.responses).toHaveProperty('409');
     expect(paths['/admin/tags']?.post?.responses).toHaveProperty('201');
     expect(paths['/admin/tags']?.post?.responses).toHaveProperty('409');
     expect(paths['/admin/tags/{id}']?.put?.responses).toHaveProperty('409');
@@ -200,6 +234,8 @@ describe('OpenAPI generation', () => {
     expect(schemas).toHaveProperty('TagKindLocked');
     expect(schemas).toHaveProperty('ResourceInvalid');
     expect(schemas).toHaveProperty('UploadBatchExpired');
+    expect(schemas).toHaveProperty('StagingUnitExpired');
+    expect(schemas).toHaveProperty('ResourceNotUploaded');
     expect(schemas).toHaveProperty('RequestIdConflict');
     expect(schemas).toHaveProperty('ClassificationTagStale');
   });

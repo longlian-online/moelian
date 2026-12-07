@@ -72,6 +72,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
       db,
       new ChaptersMapper(),
       mockStorage,
+      mockOrchestrator,
       worksService,
       resourcesService,
       resourceUrlService,

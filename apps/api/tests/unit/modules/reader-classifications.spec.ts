@@ -64,6 +64,7 @@ describe('ReaderClassificationsModule 动态 Tag.kind 校验、幂等冲突与 a
       testDb.db,
       new ChaptersMapper(),
       storage,
+      orchestrator,
       worksService,
       resourcesService,
       resourceUrlService,
