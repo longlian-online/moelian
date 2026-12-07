@@ -9,6 +9,7 @@ export default defineConfig({
       // TODO(MOE-45-phase4): 阶段 4 恢复 apps/main/vitest.config.mts 测试项目
       'apps/api/vitest.config.mts',
       'apps/admin/vitest.config.mts',
+      'packages/upload-engine/vitest.config.mts',
       {
         extends: false,
         test: {

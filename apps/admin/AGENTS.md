@@ -14,7 +14,7 @@
   - `src/stores/`：Zustand 纯客户端状态（`ui.store.ts`、`confirm.store.ts` 及后续 `auth` / `upload`）。
   - `src/styles/`：仅允许 `app.css`（入口顺序）与 `theme.css`（语义 Token 与合成层工具类）。
   - `src/workers/`：独立编译单元（`tsconfig.worker.json`），承载正式章节上传预处理 Worker（`chapter-upload.worker.ts`），隔离 DOM 与 WebWorker 全局类型。
-- **跨包导入边界**（`lint/boundaries.mts` 强制拦截）：仅允许导入 `@moelian/contracts/{auth,admin,common,errors}` 与浏览器安全依赖；禁止在 `src/` 导入 `@moelian/db`、`@moelian/main`、`@moelian/api`、`@moelian/contracts/public`、`vue`、`@nestjs/*`、跨工作区相对路径或 `node:*`。
+- **跨包导入边界**（`lint/boundaries.mts` 强制拦截）：仅允许导入 `@moelian/contracts/{auth,admin,common,errors}`、`@moelian/upload-engine/{client,core}` 与浏览器安全依赖；禁止在 `src/` 导入 `@moelian/db`、`@moelian/main`、`@moelian/api`、`@moelian/contracts/public`、`@moelian/upload-engine/server`、`vue`、`@nestjs/*`、跨工作区相对路径或 `node:*`。
 
 ## 视觉准则、图标语言与 HeroUI v3 氛围保真
 

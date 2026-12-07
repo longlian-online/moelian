@@ -15,6 +15,7 @@
     "@heroui/react": "catalog:react",
     "@heroui/styles": "catalog:react",
     "@moelian/contracts": "workspace:*",
+    "@moelian/upload-engine": "workspace:*",
     "@orpc/client": "catalog:orpc",
     "@orpc/contract": "catalog:orpc",
     "@orpc/openapi": "catalog:orpc",

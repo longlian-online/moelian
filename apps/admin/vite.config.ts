@@ -6,6 +6,8 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+import { UPLOAD_ENGINE_VITE_OPTIMIZE_DEPS_EXCLUDE } from '@moelian/upload-engine/core';
+
 const SRC_DIR = fileURLToPath(new URL('./src', import.meta.url));
 const API_PREFIX_RE = /^\/api/;
 
@@ -48,6 +50,9 @@ export default defineConfig({
   },
   worker: {
     format: 'es',
+  },
+  optimizeDeps: {
+    exclude: [...UPLOAD_ENGINE_VITE_OPTIMIZE_DEPS_EXCLUDE],
   },
   server: {
     port: devPort,

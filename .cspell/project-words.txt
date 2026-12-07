@@ -2,6 +2,7 @@ autoincrement
 bilibili
 citty
 clack
+comlink
 conname
 connamespace
 conrelid
@@ -12,6 +13,7 @@ datname
 deepseek
 dismissable
 echarts
+emscripten
 enumlabel
 enumsortorder
 enumtypid
@@ -31,10 +33,13 @@ indexdef
 inhparent
 inhrelid
 isready
+jschardet
+jsquash
 kaiti
 knip
 lefthook
 libpq
+libwebp
 linklocal
 longlian
 lucide
@@ -52,6 +57,7 @@ nuxt
 nuxtrc
 oklab
 oklch
+opfs
 orbstack
 oxfmt
 oxlint

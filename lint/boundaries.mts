@@ -30,6 +30,9 @@ const expandPrefixedFilePatterns = (
     files.flatMap((file) => [`${prefix}${file}`, `${prefix}${file}.ts`]),
   );
 
+const expandPackagePatterns = (packages: ReadonlyArray<string>): Array<string> =>
+  packages.flatMap((pkg) => [pkg, `${pkg}/**`]);
+
 const CROSS_PACKAGE_RELATIVE_PATTERNS = expandPrefixedPatterns(PARENT_RELATIVE_PREFIXES, [
   'apps',
   'packages',
@@ -58,6 +61,30 @@ const DB_SIBLING_CONTRACTS_RELATIVE_PATTERNS = expandPrefixedPatterns(PARENT_REL
   'contracts',
 ]);
 
+const SIBLING_UPLOAD_ENGINE_RELATIVE_PATTERNS = expandPrefixedPatterns(PARENT_RELATIVE_PREFIXES, [
+  'upload-engine',
+]);
+
+const UPLOAD_ENGINE_SIBLING_PACKAGE_RELATIVE_PATTERNS = expandPrefixedPatterns(
+  PARENT_RELATIVE_PREFIXES,
+  ['db', 'contracts', 'upload-engine'],
+);
+
+const UPLOAD_ENGINE_INTERNAL_CLIENT_RELATIVE_PATTERNS = expandPrefixedPatterns(
+  PARENT_RELATIVE_PREFIXES,
+  ['client', 'src/client'],
+);
+
+const UPLOAD_ENGINE_INTERNAL_SERVER_RELATIVE_PATTERNS = expandPrefixedPatterns(
+  PARENT_RELATIVE_PREFIXES,
+  ['server', 'src/server'],
+);
+
+const UPLOAD_ENGINE_CLIENT_WORKER_RELATIVE_PATTERNS = expandPrefixedPatterns(RELATIVE_PREFIXES, [
+  'workers',
+  'src/client/workers',
+]);
+
 const DATABASE_IMPORT_PATTERNS = [
   '@moelian/db',
   '@moelian/db/**',
@@ -72,6 +99,24 @@ const DATABASE_IMPORT_PATTERNS = [
 
 const CONTRACTS_IMPORT_PATTERNS = ['@moelian/contracts', '@moelian/contracts/**'];
 const CONTRACTS_PUBLIC_PATTERNS = ['@moelian/contracts/public', '@moelian/contracts/public/**'];
+const UPLOAD_ENGINE_IMPORT_PATTERNS = expandPackagePatterns(['@moelian/upload-engine']);
+const UPLOAD_ENGINE_CLIENT_PATTERNS = expandPackagePatterns(['@moelian/upload-engine/client']);
+const UPLOAD_ENGINE_SERVER_PATTERNS = expandPackagePatterns(['@moelian/upload-engine/server']);
+const UPLOAD_CLIENT_ONLY_PATTERNS = expandPackagePatterns([
+  '@zip.js/zip.js',
+  'jschardet',
+  'file-type',
+  'file-selector',
+  '@jsquash/*',
+  'fast-xml-parser',
+  'comlink',
+  'idb',
+]);
+const UPLOAD_RUNTIME_CONCURRENCY_PATTERNS = expandPackagePatterns(['p-queue', 'p-retry']);
+const UPLOAD_ENGINE_FORBIDDEN_VENDOR_PATTERNS = expandPackagePatterns([
+  'cos-nodejs-sdk-v5',
+  'zustand',
+]);
 
 const APP_PACKAGE_IMPORT_PATTERNS = [
   '@moelian/main',
@@ -216,6 +261,10 @@ const API_BASE_RESTRICTED_PATTERNS = [
     group: [...CROSS_PACKAGE_RELATIVE_PATTERNS, ...API_SIBLING_APP_RELATIVE_PATTERNS],
     message: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入。',
   },
+  {
+    group: UPLOAD_ENGINE_CLIENT_PATTERNS,
+    message: 'apps/api 后端服务禁止导入 @moelian/upload-engine/client 浏览器子入口。',
+  },
 ];
 
 const API_LAYER_IMPORT_PREFIXES = [...RELATIVE_PREFIXES, '#'];
@@ -351,6 +400,49 @@ const ADMIN_BASE_RESTRICTED_PATTERNS = [
     group: [...VUE_NUXT_FRAMEWORK_PATTERNS, ...BACKEND_FRAMEWORK_PATTERNS],
     message: 'apps/admin 为独立 React 管理端，禁止导入 Vue / Nuxt / NestJS 框架模块。',
   },
+  {
+    group: UPLOAD_ENGINE_SERVER_PATTERNS,
+    message: 'apps/admin 前端禁止导入 @moelian/upload-engine/server 服务端子入口。',
+  },
+];
+
+const UPLOAD_ENGINE_BASE_RESTRICTED_PATTERNS = [
+  {
+    group: APP_PACKAGE_IMPORT_PATTERNS,
+    message: 'packages/upload-engine 禁止反向依赖 apps/* 应用包。',
+  },
+  {
+    group: [...CROSS_PACKAGE_RELATIVE_PATTERNS, ...UPLOAD_ENGINE_SIBLING_PACKAGE_RELATIVE_PATTERNS],
+    message: 'packages/upload-engine 禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入。',
+  },
+  {
+    group: DATABASE_IMPORT_PATTERNS,
+    message: 'packages/upload-engine 禁止导入 @moelian/db 或 Prisma。',
+  },
+  {
+    group: [...FRONTEND_FRAMEWORK_PATTERNS, ...BACKEND_FRAMEWORK_PATTERNS],
+    message: 'packages/upload-engine 必须保持框架无关，禁止导入 Vue / Nuxt / React / NestJS。',
+  },
+  {
+    group: CONTRACTS_PUBLIC_PATTERNS,
+    message: 'packages/upload-engine 禁止导入 @moelian/contracts/public 公开站点契约。',
+  },
+  {
+    group: UPLOAD_ENGINE_FORBIDDEN_VENDOR_PATTERNS,
+    message: 'packages/upload-engine 禁止直接耦合云厂商 SDK（cos-nodejs-sdk-v5）或 zustand。',
+  },
+];
+
+const UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS = [
+  ...UPLOAD_ENGINE_BASE_RESTRICTED_PATTERNS,
+  {
+    group: NODE_BUILTIN_PATTERNS,
+    message: 'packages/upload-engine/src/client 浏览器源码禁止导入 Node 内置模块。',
+  },
+  {
+    group: [...UPLOAD_ENGINE_SERVER_PATTERNS, ...UPLOAD_ENGINE_INTERNAL_SERVER_RELATIVE_PATTERNS],
+    message: 'packages/upload-engine/src/client 禁止导入 server 子入口。',
+  },
 ];
 
 export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
@@ -477,6 +569,11 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
               group: [...FRONTEND_FRAMEWORK_PATTERNS, ...BACKEND_FRAMEWORK_PATTERNS],
               message: 'packages/contracts 禁止耦合 Vue / Nuxt / React / NestJS 等运行期框架。',
             },
+            {
+              group: [...UPLOAD_ENGINE_IMPORT_PATTERNS, ...SIBLING_UPLOAD_ENGINE_RELATIVE_PATTERNS],
+              message:
+                'packages/contracts 为底层静态契约真源，禁止反向依赖 @moelian/upload-engine。',
+            },
           ],
         },
       ],
@@ -505,6 +602,98 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
             {
               group: FRONTEND_FRAMEWORK_PATTERNS,
               message: 'packages/db 为纯服务端数据库包，禁止导入前端框架。',
+            },
+            {
+              group: [...UPLOAD_ENGINE_IMPORT_PATTERNS, ...SIBLING_UPLOAD_ENGINE_RELATIVE_PATTERNS],
+              message: 'packages/db 为纯数据库包，禁止反向依赖 @moelian/upload-engine。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/**/*.{ts,mts}'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: UPLOAD_ENGINE_BASE_RESTRICTED_PATTERNS }],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/core/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_BASE_RESTRICTED_PATTERNS,
+            {
+              group: NODE_BUILTIN_PATTERNS,
+              message: 'packages/upload-engine/src/core 必须保持纯同构，禁止导入 Node 内置模块。',
+            },
+            {
+              group: [
+                ...UPLOAD_ENGINE_CLIENT_PATTERNS,
+                ...UPLOAD_ENGINE_SERVER_PATTERNS,
+                ...UPLOAD_ENGINE_INTERNAL_CLIENT_RELATIVE_PATTERNS,
+                ...UPLOAD_ENGINE_INTERNAL_SERVER_RELATIVE_PATTERNS,
+              ],
+              message: 'packages/upload-engine/src/core 禁止反向依赖 client 或 server 子入口。',
+            },
+            {
+              group: [...UPLOAD_CLIENT_ONLY_PATTERNS, ...UPLOAD_RUNTIME_CONCURRENCY_PATTERNS],
+              message:
+                'packages/upload-engine/src/core 禁止导入客户端专属上传依赖或运行时并发调度依赖。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/client/**/*.ts'],
+    env: { browser: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS,
+            {
+              group: UPLOAD_ENGINE_CLIENT_WORKER_RELATIVE_PATTERNS,
+              message:
+                'packages/upload-engine/src/client 主线程源码禁止直接导入 workers/ 模块，请经由独立 RPC 类型文件隔离 DOM 与 WebWorker 编译域。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/client/workers/**/*.ts'],
+    env: { browser: true },
+    rules: {
+      'no-restricted-imports': ['error', { patterns: UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS }],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/server/**/*.ts'],
+    env: { node: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_BASE_RESTRICTED_PATTERNS,
+            {
+              group: [
+                ...UPLOAD_ENGINE_CLIENT_PATTERNS,
+                ...UPLOAD_ENGINE_INTERNAL_CLIENT_RELATIVE_PATTERNS,
+              ],
+              message: 'packages/upload-engine/src/server 禁止导入 client 子入口。',
+            },
+            {
+              group: UPLOAD_CLIENT_ONLY_PATTERNS,
+              message: 'packages/upload-engine/src/server 禁止导入客户端专属上传依赖。',
             },
           ],
         },
