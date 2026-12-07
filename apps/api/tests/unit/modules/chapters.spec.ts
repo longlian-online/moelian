@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
-import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
@@ -27,45 +26,27 @@ import {
   UploadBatchStatus,
 } from '@moelian/db';
 
+import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
+import type { FakeStorage } from '../../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('ChaptersService（7 端点、排章冲突、联动上架与末章自动降级）', () => {
   let testDb: PgliteTestDb;
   let service: ChaptersService;
-  let storage: {
-    getPublicReadUrl: ReturnType<typeof vi.fn<(key: string) => string>>;
-    getDirAllObjectUrls: ReturnType<typeof vi.fn<(prefix: string) => Promise<Array<string>>>>;
-    getDirAllObjectUrlMap: ReturnType<
-      typeof vi.fn<
-        (prefix: string) => Promise<Array<{ readonly key: string; readonly url: string }>>
-      >
-    >;
-    readTextObject: ReturnType<
-      typeof vi.fn<(key: string, maxBytes: number) => Promise<string | null>>
-    >;
-  };
+  let storage: FakeStorage;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    storage = {
-      getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-      getDirAllObjectUrls: vi.fn<(prefix: string) => Promise<Array<string>>>(),
-      getDirAllObjectUrlMap:
-        vi.fn<(prefix: string) => Promise<Array<{ readonly key: string; readonly url: string }>>>(),
-      readTextObject: vi.fn<(key: string, maxBytes: number) => Promise<string | null>>(),
-    };
+    storage = createFakeStorage();
+    const orchestrator = createFakeOrchestrator();
     const logger = {
       info: vi.fn<() => void>(),
       warn: vi.fn<() => void>(),
     } as unknown as AppLoggerService;
 
-    const resourceUrlService = new ResourceUrlService(storage as unknown as ObjectStorageService);
-    const resourcesService = new ResourcesService(
-      testDb.db,
-      storage as unknown as ObjectStorageService,
-      logger,
-    );
+    const resourceUrlService = new ResourceUrlService(storage);
+    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
     const analyticsQueryService = new AnalyticsQueryService(
       testDb.db,
       new AnalyticsRepository(testDb.db),
@@ -88,9 +69,10 @@ describe('ChaptersService（7 端点、排章冲突、联动上架与末章自�
     service = new ChaptersService(
       testDb.db,
       new ChaptersMapper(),
-      storage as unknown as ObjectStorageService,
+      storage,
       worksService,
       resourcesService,
+      resourceUrlService,
       analyticsQueryService,
     );
   }, 30_000);
@@ -150,9 +132,9 @@ describe('ChaptersService（7 端点、排章冲突、联动上架与末章自�
     });
 
     // 后台预览不限作品/章节状态
-    storage.getDirAllObjectUrls.mockResolvedValueOnce([
-      'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
-      'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
+    storage.listDirectoryObjects.mockResolvedValueOnce([
+      { key: 'ExtractManga/w1/c1/000002.webp', size: 200 },
+      { key: 'ExtractManga/w1/c1/000001.webp', size: 100 },
     ]);
     const mangaPreview = await service.preview(mangaChapter.id);
     expect(mangaPreview).toEqual({
@@ -192,9 +174,9 @@ describe('ChaptersService（7 端点、排章冲突、联动上架与末章自�
         { type: 'img', url: 'pic1' },
       ]),
     );
-    storage.getDirAllObjectUrlMap.mockResolvedValueOnce([
-      { key: 'index', url: 'https://cdn.example.com/ExtractNovel/w2/c1/index.json' },
-      { key: 'pic1', url: 'https://cdn.example.com/ExtractNovel/w2/c1/pic1.webp' },
+    storage.listDirectoryObjects.mockResolvedValueOnce([
+      { key: 'ExtractNovel/w2/c1/index.json', size: 120 },
+      { key: 'ExtractNovel/w2/c1/pic1.webp', size: 400 },
     ]);
 
     const novelPreview = await service.preview(novelChapter.id);
@@ -212,7 +194,7 @@ describe('ChaptersService（7 端点、排章冲突、联动上架与末章自�
 
     // 对象存储返回 null 时统一语义化为 RESOURCE_NOT_READY
     storage.readTextObject.mockResolvedValueOnce(null);
-    storage.getDirAllObjectUrlMap.mockResolvedValueOnce([]);
+    storage.listDirectoryObjects.mockResolvedValueOnce([]);
     await expect(service.preview(novelChapter.id)).rejects.toMatchObject({
       code: 'RESOURCE_NOT_READY',
       status: 409,

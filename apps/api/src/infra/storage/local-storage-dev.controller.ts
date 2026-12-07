@@ -86,11 +86,19 @@ export class LocalStorageDevController {
   @Get('*key')
   async getObject(
     @Param('key') rawKey: string | ReadonlyArray<string> | undefined,
+    @Req() req: NodeRequest,
     @Res({ passthrough: true }) res: NodeResponse,
   ): Promise<StreamableFile> {
     const storage = this.requireLocalStorage();
     const key = extractStorageKey(rawKey);
-    const found = await storage.openObjectForRead(key);
+    const searchParams = new URL(req.url ?? '/', 'http://localhost').searchParams;
+    const expiresParam = searchParams.get('expires');
+    const sigParam = searchParams.get('sig');
+    const readKey =
+      expiresParam !== null || sigParam !== null
+        ? storage.verifyReadSignature(key, expiresParam, sigParam)
+        : key;
+    const found = await storage.openObjectForRead(readKey);
     if (!found) {
       throw new AppError('NOT_FOUND');
     }

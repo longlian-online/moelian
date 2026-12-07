@@ -6,7 +6,6 @@ import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { CosObjectStorageService } from '#infra/storage/cos-object-storage.service.ts';
-import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import type { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
 import { ChaptersService } from '#modules/chapters/chapters.service.ts';
@@ -29,7 +28,15 @@ import {
   SerialStatus,
   UploadBatchStatus,
 } from '@moelian/db';
+import {
+  createUploadStorageOrchestrator,
+  UPLOAD_ORCHESTRATOR_ERROR_CODES,
+  UploadOrchestratorError,
+} from '@moelian/upload-engine/server';
+import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
+import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
+import type { FakeStorage } from '../../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
@@ -56,11 +63,20 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     await testDb.close();
   });
 
-  const createServiceWithStorage = (storage: Partial<ObjectStorageService>) => {
+  const createServiceWithStorage = (
+    storageOverrides?: Parameters<typeof createFakeStorage>[0],
+    orchestratorOverride?: UploadStorageOrchestrator,
+  ) => {
     const logger = createMockLogger();
-    const storageInstance = storage as unknown as ObjectStorageService;
-    const resourceUrlService = new ResourceUrlService(storageInstance);
-    const resourcesService = new ResourcesService(testDb.db, storageInstance, logger);
+    const storage: FakeStorage = createFakeStorage(storageOverrides);
+    const orchestrator =
+      orchestratorOverride ??
+      createUploadStorageOrchestrator(storage, {
+        copyRetryMinTimeoutMs: 0,
+        copyRetryMaxTimeoutMs: 0,
+      });
+    const resourceUrlService = new ResourceUrlService(storage);
+    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
     const analyticsQueryService = {} as unknown as AnalyticsQueryService;
     const tagsService = new TagsService(
       testDb.db,
@@ -78,9 +94,10 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     const chaptersService = new ChaptersService(
       testDb.db,
       new ChaptersMapper(),
-      storageInstance,
+      storage,
       worksService,
       resourcesService,
+      resourceUrlService,
       analyticsQueryService,
     );
     const service = new UploadsService(
@@ -89,10 +106,11 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
       worksService,
       chaptersService,
       resourcesService,
-      storageInstance,
+      storage,
+      orchestrator,
       logger,
     );
-    return { service, resourcesService, logger };
+    return { service, resourcesService, storage, orchestrator, logger };
   };
 
   const seedAdmin = (username = 'upload_owner') =>
@@ -192,23 +210,11 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
       .fn<(key: string) => Promise<string>>()
       .mockImplementation((key) => Promise.resolve(`https://cos.example.com/${key}?sign=1`));
     const readTextObject = vi.fn<(key: string, maxBytes: number) => Promise<string | null>>();
-    const promoteDirectoryObjects = vi
-      .fn<
-        (
-          source: string,
-          destination: string,
-        ) => Promise<Array<{ readonly key: string; readonly size: number }>>
-      >()
-      .mockImplementation(async (_source, destination) => [
-        { key: `${destination}index.json`, size: 120 },
-        { key: `${destination}fig1.webp`, size: 500 },
-      ]);
 
     const { service } = createServiceWithStorage({
       listDirectoryObjects,
       getPresignedUploadUrl,
       readTextObject,
-      promoteDirectoryObjects,
     });
 
     const created = await service.createUploadBatch(
@@ -264,11 +270,16 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     });
     expect(Number.isNaN(Date.parse(view.expiresAt))).toBe(false);
 
-    // 合法小说产物完成转正并权威计算 word_count（去除空白后 6 个字符）
-    listDirectoryObjects.mockResolvedValueOnce([
-      { key: `${stagingPrefix}index.json`, size: 120 },
-      { key: `${stagingPrefix}fig1.webp`, size: 500 },
-    ]);
+    // 合法小说产物经编排器完成转正并权威计算 word_count（去除空白后 6 个字符）
+    listDirectoryObjects
+      .mockResolvedValueOnce([
+        { key: `${stagingPrefix}index.json`, size: 120 },
+        { key: `${stagingPrefix}fig1.webp`, size: 500 },
+      ])
+      .mockImplementationOnce(async (destinationPrefix) => [
+        { key: `${destinationPrefix}index.json`, size: 120 },
+        { key: `${destinationPrefix}fig1.webp`, size: 500 },
+      ]);
     readTextObject.mockResolvedValue(
       JSON.stringify([
         { type: 'text', content: '正文 内容\n🌸！' },
@@ -320,7 +331,7 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     );
   });
 
-  it('ObjectStorageService.promoteDirectoryObjects 透传候选产物续租抛出的 UPLOAD_STATE_CONFLICT (409)，不退化为 500', async () => {
+  it('UploadStorageOrchestrator.promoteChapter 透传候选产物续租抛出的 UPLOAD_STATE_CONFLICT (409)，不退化为 500', async () => {
     const cosConfig = {
       cos: {
         secretId: 'id',
@@ -335,19 +346,25 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     const putObjectCopy = vi.fn<() => Promise<Record<string, never>>>().mockResolvedValue({});
     Reflect.set(realCos, 'client', { putObjectCopy });
 
+    const orchestrator = createUploadStorageOrchestrator(realCos, {
+      copyRetryMinTimeoutMs: 0,
+      copyRetryMaxTimeoutMs: 0,
+    });
+
     await expect(
-      realCos.promoteDirectoryObjects(
-        'UploadStaging/b1/c1/',
-        'ExtractManga/b1/c1-final/',
-        [{ name: '000001.webp', size: 123 }],
-        async () => {
+      orchestrator.promoteChapter({
+        sourcePrefix: 'UploadStaging/b1/c1/',
+        destinationPrefix: 'ExtractManga/b1/c1-final/',
+        files: [{ sourceName: '000001.webp', targetName: '000001.webp', expectedSize: 123 }],
+        onProgress: () => {
           throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
         },
-      ),
+      }),
     ).rejects.toMatchObject({
       code: 'UPLOAD_STATE_CONFLICT',
       status: 409,
     });
+    expect(putObjectCopy).toHaveBeenCalledTimes(1);
   });
 
   it('cleanExpiredUploads 同步回收 Expired/Completed/Cancelled 三态暂存目录并隔离单批失败', async () => {
@@ -432,16 +449,17 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
       },
     });
 
-    const deleteDirectory = vi.fn<(prefix: string) => Promise<void>>(async (prefix) => {
+    const deletePrefix = vi.fn<(prefix: string) => Promise<void>>(async (prefix) => {
       if (prefix === `UploadStaging/${failId}/c1/`) {
         throw new Error('COS transient error');
       }
     });
-    const { service } = createServiceWithStorage({ deleteDirectory });
+    const fakeOrchestrator = createFakeOrchestrator({ deletePrefix });
+    const { service } = createServiceWithStorage(undefined, fakeOrchestrator);
     const cleaned = await service.cleanExpiredUploads();
 
     expect(cleaned).toBe(2);
-    expect(deleteDirectory).toHaveBeenCalledTimes(3);
+    expect(deletePrefix).toHaveBeenCalledTimes(3);
     expect((await testDb.db.uploadBatch.findUnique({ where: { id: failId } }))?.cleaned_at).toBe(
       null,
     );
@@ -451,5 +469,182 @@ describe('UploadsModule 契约校验与真实 PGlite 事务流转', () => {
     expect(
       (await testDb.db.uploadBatch.findUnique({ where: { id: cancelledId } }))?.cleaned_at,
     ).not.toBeNull();
+  });
+
+  it('completeUploadChapter 精准翻译 verifyStagingObjects/PROMOTE_VERIFICATION_FAILED 为 400 UPLOAD_PRODUCT_INVALID，并原样透传 PROMOTE_COPY_FAILED', async () => {
+    const owner = await seedAdmin('error_map_owner');
+    const mangaWork = await seedWork(ContentType.Manga);
+    const novelWork = await seedWork(ContentType.Novel);
+
+    // 1. 暂存核验失败 -> 400 UPLOAD_PRODUCT_INVALID
+    const stagingFailOrchestrator = createFakeOrchestrator({
+      verifyStagingObjects: vi
+        .fn<UploadStorageOrchestrator['verifyStagingObjects']>()
+        .mockResolvedValue({
+          ok: false,
+          reason: 'missing_object',
+          message: '文件缺失或大小不符，请重试上传',
+          missingNames: ['000001.webp'],
+        }),
+    });
+    const { service: stagingFailService } = createServiceWithStorage(
+      undefined,
+      stagingFailOrchestrator,
+    );
+    const batch1 = await stagingFailService.createUploadBatch(
+      {
+        requestId: 'req-err-staging',
+        workId: mangaWork.id,
+        contentType: ContentType.Manga,
+        chapters: [
+          {
+            clientId: 'c1',
+            title: '第一话',
+            files: [{ name: '000001.webp', size: 120 }],
+          },
+        ],
+      },
+      owner.id,
+    );
+    await expect(
+      stagingFailService.completeUploadChapter(batch1.id, 'c1', owner.id),
+    ).rejects.toMatchObject({
+      code: 'UPLOAD_PRODUCT_INVALID',
+      status: 400,
+    });
+    expect(stagingFailOrchestrator.promoteChapter).not.toHaveBeenCalled();
+
+    // 2. promoteChapter 抛出 PROMOTE_VERIFICATION_FAILED -> 400 UPLOAD_PRODUCT_INVALID
+    const verifyErr = new UploadOrchestratorError(
+      UPLOAD_ORCHESTRATOR_ERROR_CODES.PROMOTE_VERIFICATION_FAILED,
+      '正式产物核验失败，文件缺失或大小不符',
+    );
+    const verifyFailOrchestrator = createFakeOrchestrator({
+      verifyStagingObjects: vi
+        .fn<UploadStorageOrchestrator['verifyStagingObjects']>()
+        .mockResolvedValue({
+          ok: true,
+          objects: [{ key: 'placeholder', size: 120 }],
+          totalBytes: 120,
+          pageCount: 1,
+          wordCount: null,
+        }),
+      promoteChapter: vi
+        .fn<UploadStorageOrchestrator['promoteChapter']>()
+        .mockRejectedValue(verifyErr),
+    });
+    const { service: verifyFailService } = createServiceWithStorage(
+      undefined,
+      verifyFailOrchestrator,
+    );
+    const batch2 = await verifyFailService.createUploadBatch(
+      {
+        requestId: 'req-err-verify',
+        workId: mangaWork.id,
+        contentType: ContentType.Manga,
+        chapters: [
+          {
+            clientId: 'c1',
+            title: '第二话',
+            files: [{ name: '000001.webp', size: 120 }],
+          },
+        ],
+      },
+      owner.id,
+    );
+    await expect(
+      verifyFailService.completeUploadChapter(batch2.id, 'c1', owner.id),
+    ).rejects.toMatchObject({
+      code: 'UPLOAD_PRODUCT_INVALID',
+      status: 400,
+      cause: verifyErr,
+    });
+
+    // 3. promoteChapter 抛出 PROMOTE_COPY_FAILED -> 非 AppError 原样透传
+    const copyErr = new UploadOrchestratorError(
+      UPLOAD_ORCHESTRATOR_ERROR_CODES.PROMOTE_COPY_FAILED,
+      '正式资源复制失败，请重试确认',
+    );
+    const copyFailOrchestrator = createFakeOrchestrator({
+      verifyStagingObjects: vi
+        .fn<UploadStorageOrchestrator['verifyStagingObjects']>()
+        .mockResolvedValue({
+          ok: true,
+          objects: [{ key: 'placeholder', size: 120 }],
+          totalBytes: 120,
+          pageCount: 1,
+          wordCount: null,
+        }),
+      promoteChapter: vi
+        .fn<UploadStorageOrchestrator['promoteChapter']>()
+        .mockRejectedValue(copyErr),
+    });
+    const { service: copyFailService } = createServiceWithStorage(undefined, copyFailOrchestrator);
+    const batch3 = await copyFailService.createUploadBatch(
+      {
+        requestId: 'req-err-copy',
+        workId: mangaWork.id,
+        contentType: ContentType.Manga,
+        chapters: [
+          {
+            clientId: 'c1',
+            title: '第三话',
+            files: [{ name: '000001.webp', size: 120 }],
+          },
+        ],
+      },
+      owner.id,
+    );
+    await expect(copyFailService.completeUploadChapter(batch3.id, 'c1', owner.id)).rejects.toBe(
+      copyErr,
+    );
+
+    // 4. 小说转正后二次核验失败 -> 400 UPLOAD_PRODUCT_INVALID
+    const novelFinalFailOrchestrator = createFakeOrchestrator({
+      verifyStagingObjects: vi
+        .fn<UploadStorageOrchestrator['verifyStagingObjects']>()
+        .mockResolvedValueOnce({
+          ok: true,
+          objects: [{ key: 'placeholder', size: 120 }],
+          totalBytes: 120,
+          pageCount: null,
+          wordCount: 5,
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          reason: 'invalid_novel_index_schema',
+          message: '小说索引格式错误',
+        }),
+      promoteChapter: vi.fn<UploadStorageOrchestrator['promoteChapter']>().mockResolvedValue({
+        objects: [{ key: 'final', size: 120 }],
+        totalBytes: 120,
+      }),
+    });
+    const { service: novelFinalFailService } = createServiceWithStorage(
+      undefined,
+      novelFinalFailOrchestrator,
+    );
+    const batch4 = await novelFinalFailService.createUploadBatch(
+      {
+        requestId: 'req-err-novel-final',
+        workId: novelWork.id,
+        contentType: ContentType.Novel,
+        chapters: [
+          {
+            clientId: 'c1',
+            title: '第一章',
+            files: [{ name: 'index.json', size: 120 }],
+          },
+        ],
+      },
+      owner.id,
+    );
+    await expect(
+      novelFinalFailService.completeUploadChapter(batch4.id, 'c1', owner.id),
+    ).rejects.toMatchObject({
+      code: 'UPLOAD_PRODUCT_INVALID',
+      status: 400,
+      message: '小说索引格式错误',
+    });
   });
 });

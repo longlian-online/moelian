@@ -5,9 +5,11 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import { UPLOAD_STORAGE_ORCHESTRATOR } from '#infra/storage/storage.tokens.ts';
 import type { AdminResourceCreateBody, AdminResourceCreateOutput } from '@moelian/contracts/admin';
 import type { DbClient, DbTransactionClient, Resource } from '@moelian/db';
 import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
+import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 const EXPIRED_RESOURCE_THRESHOLD_MS = 30 * 60 * 1000;
 
@@ -37,6 +39,8 @@ export class ResourcesService {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly storage: ObjectStorageService,
+    @Inject(UPLOAD_STORAGE_ORCHESTRATOR)
+    private readonly orchestrator: UploadStorageOrchestrator,
     private readonly logger: AppLoggerService,
   ) {}
 
@@ -220,7 +224,7 @@ export class ResourcesService {
         if (!claimed) continue;
         if (isDirectoryResourceType(item.type)) {
           // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保对象存储清理成功后再删 DB
-          await this.storage.deleteDirectory(item.key);
+          await this.orchestrator.deletePrefix(item.key);
         } else {
           // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保对象存储清理成功后再删 DB
           await this.storage.deleteObject(item.key);

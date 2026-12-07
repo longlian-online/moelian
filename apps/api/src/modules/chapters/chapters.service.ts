@@ -4,6 +4,7 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import type {
@@ -60,6 +61,7 @@ export class ChaptersService {
     private readonly storage: ObjectStorageService,
     private readonly worksService: WorksService,
     private readonly resourcesService: ResourcesService,
+    private readonly resourceUrlService: ResourceUrlService,
     private readonly analyticsQueryService: AnalyticsQueryService,
   ) {}
 
@@ -81,11 +83,11 @@ export class ChaptersService {
     const indexChapters = await this.listVisibleForWorkIndex(chapter.work_id);
 
     if (chapter.work.content_type === ContentType.Manga) {
-      const urls = (await this.storage.getDirAllObjectUrls(resource.key)).toSorted();
+      const urls = (await this.resourceUrlService.getDirAllObjectUrls(resource.key)).toSorted();
       return this.mapper.toPublicMangaContent(chapter, indexChapters, urls);
     }
 
-    const entries = await this.storage.getDirAllObjectUrlMap(resource.key);
+    const entries = await this.resourceUrlService.getDirAllObjectUrlMap(resource.key);
     const urlMap: Record<string, string> = {};
     for (const entry of entries) {
       urlMap[entry.key] = entry.url;
@@ -140,14 +142,14 @@ export class ChaptersService {
     const resource = await this.requireActiveProductResource(chapter.product_id);
 
     if (chapter.work.content_type === ContentType.Manga) {
-      const urls = (await this.storage.getDirAllObjectUrls(resource.key)).toSorted();
+      const urls = (await this.resourceUrlService.getDirAllObjectUrls(resource.key)).toSorted();
       return this.mapper.toAdminMangaPreview(chapter, urls);
     }
 
     const prefix = resource.key.endsWith('/') ? resource.key : `${resource.key}/`;
     const [rawText, urlEntries] = await Promise.all([
       this.readNovelIndexText(`${prefix}${NOVEL_INDEX_FILENAME}`),
-      this.storage.getDirAllObjectUrlMap(resource.key),
+      this.resourceUrlService.getDirAllObjectUrlMap(resource.key),
     ]);
 
     let parsedBlocks;

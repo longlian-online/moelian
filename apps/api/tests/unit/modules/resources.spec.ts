@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
-import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { AdminResourceUploadType } from '@moelian/contracts/common';
 import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
 
+import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
@@ -27,10 +27,19 @@ describe('ResourceUrlService & ResourcesService', () => {
     await testDb.close();
   });
 
-  it('ResourceUrlService 统一返回真实可空 URL，不再伪造 Default/* 兜底路径', () => {
-    const storage = {
-      getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-    } as unknown as ObjectStorageService;
+  it('ResourceUrlService 返回可空公开 URL，并过滤 0 字节对象解析目录 URL 列表与 stem 映射', async () => {
+    const storage = createFakeStorage();
+    storage.listDirectoryObjects
+      .mockResolvedValueOnce([
+        { key: 'ExtractManga/w1/c1/000001.webp', size: 512 },
+        { key: 'ExtractManga/w1/c1/empty.webp', size: 0 },
+        { key: 'ExtractManga/w1/c1/000002.webp', size: 1024 },
+      ])
+      .mockResolvedValueOnce([
+        { key: 'ExtractNovel/n1/index.json', size: 256 },
+        { key: 'ExtractNovel/n1/placeholder_1.webp', size: 512 },
+        { key: 'ExtractNovel/n1/empty.webp', size: 0 },
+      ]);
     const urlService = new ResourceUrlService(storage);
 
     expect(urlService.resolveOptionalUrl(null)).toBeNull();
@@ -38,16 +47,27 @@ describe('ResourceUrlService & ResourcesService', () => {
     expect(urlService.resolveOptionalUrl({ key: 'Cover/abc.webp' })).toBe(
       'https://cdn.example.com/Cover/abc.webp',
     );
+
+    await expect(urlService.getDirAllObjectUrls('ExtractManga/w1/c1/')).resolves.toEqual([
+      'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
+      'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
+    ]);
+    await expect(urlService.getDirAllObjectUrlMap('ExtractNovel/n1/')).resolves.toEqual([
+      { key: 'index', url: 'https://cdn.example.com/ExtractNovel/n1/index.json' },
+      {
+        key: 'placeholder_1',
+        url: 'https://cdn.example.com/ExtractNovel/n1/placeholder_1.webp',
+      },
+    ]);
   });
 
   it('创建资源记录落库 BigInt 大小与 Pending 状态，原子校验激活/交换/释放边界', async () => {
-    const storage = {
+    const storage = createFakeStorage({
       getPresignedUploadUrl: vi
         .fn<(key: string) => Promise<string>>()
         .mockResolvedValue('https://cos.example.com/signed-put'),
-      deleteObject: vi.fn<() => Promise<void>>(),
-      deleteDirectory: vi.fn<() => Promise<void>>(),
-    };
+    });
+    const orchestrator = createFakeOrchestrator();
     const logger = {
       info: vi.fn<() => void>(),
       warn: vi.fn<() => void>(),
@@ -55,7 +75,8 @@ describe('ResourceUrlService & ResourcesService', () => {
 
     const service = new ResourcesService(
       testDb.db,
-      storage as unknown as ObjectStorageService,
+      storage,
+      orchestrator,
       logger as unknown as AppLoggerService,
     );
 
@@ -133,7 +154,7 @@ describe('ResourceUrlService & ResourcesService', () => {
     ).rejects.toThrow('获取预签名上传链接失败');
   });
 
-  it('过期资源清理按类型分派单文件与目录删除，单条失败不阻断后续资源且保留未过期记录', async () => {
+  it('过期资源清理按类型分派单文件与编排器目录删除，单条失败不阻断后续资源且保留未过期记录', async () => {
     const expiredAt = new Date(Date.now() - 60 * 60 * 1000);
     const recentAt = new Date();
 
@@ -174,15 +195,14 @@ describe('ResourceUrlService & ResourcesService', () => {
       },
     });
 
-    const storage = {
-      getPresignedUploadUrl: vi.fn<() => Promise<string>>(),
+    const storage = createFakeStorage({
       deleteObject: vi.fn<(key: string) => Promise<void>>(async (key) => {
         if (key === 'Cover/a.png') {
           throw new Error('cos timeout');
         }
       }),
-      deleteDirectory: vi.fn<(prefix: string) => Promise<void>>().mockResolvedValue(),
-    };
+    });
+    const orchestrator = createFakeOrchestrator();
     const logger = {
       info: vi.fn<() => void>(),
       warn: vi.fn<() => void>(),
@@ -190,7 +210,8 @@ describe('ResourceUrlService & ResourcesService', () => {
 
     const service = new ResourcesService(
       testDb.db,
-      storage as unknown as ObjectStorageService,
+      storage,
+      orchestrator,
       logger as unknown as AppLoggerService,
     );
 
@@ -199,8 +220,8 @@ describe('ResourceUrlService & ResourcesService', () => {
     expect(storage.deleteObject).toHaveBeenCalledTimes(2);
     expect(storage.deleteObject).toHaveBeenCalledWith('Cover/a.png');
     expect(storage.deleteObject).toHaveBeenCalledWith('Cover/c.png');
-    expect(storage.deleteDirectory).toHaveBeenCalledTimes(1);
-    expect(storage.deleteDirectory).toHaveBeenCalledWith('ExtractManga/b1/ch-1/');
+    expect(orchestrator.deletePrefix).toHaveBeenCalledTimes(1);
+    expect(orchestrator.deletePrefix).toHaveBeenCalledWith('ExtractManga/b1/ch-1/');
     expect(logger.warn).toHaveBeenCalledTimes(1);
 
     const remainingA = await testDb.db.resource.findUnique({ where: { id: itemA.id } });

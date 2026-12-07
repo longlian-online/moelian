@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
-import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
@@ -26,6 +25,7 @@ import {
 } from '@moelian/db';
 import type { DbClient } from '@moelian/db';
 
+import { createFakeOrchestrator, createFakeStorage } from '../helpers/fake-storage.ts';
 import { assertIsolatedTestDb, resetApiTestDatabase } from '../helpers/test-db.ts';
 
 const TEST_DB_URL = process.env.API_TEST_DATABASE_URL?.trim();
@@ -44,11 +44,8 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
     db = createPrismaClient({ connectionString: dbUrl });
     await db.$connect();
 
-    const mockStorage = {
-      getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-      deleteObject: vi.fn<() => Promise<void>>().mockResolvedValue(),
-      deleteDirectory: vi.fn<() => Promise<void>>().mockResolvedValue(),
-    } as unknown as ObjectStorageService;
+    const mockStorage = createFakeStorage();
+    const mockOrchestrator = createFakeOrchestrator();
     const mockLogger = {
       info: vi.fn<(...args: Array<unknown>) => void>(),
       warn: vi.fn<(...args: Array<unknown>) => void>(),
@@ -56,7 +53,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
     } as unknown as AppLoggerService;
 
     const resourceUrlService = new ResourceUrlService(mockStorage);
-    resourcesService = new ResourcesService(db, mockStorage, mockLogger);
+    resourcesService = new ResourcesService(db, mockStorage, mockOrchestrator, mockLogger);
     const analyticsQueryService = new AnalyticsQueryService(
       db,
       new AnalyticsRepository(db),
@@ -77,6 +74,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
       mockStorage,
       worksService,
       resourcesService,
+      resourceUrlService,
       analyticsQueryService,
     );
     uploadsService = new UploadsService(
@@ -86,6 +84,7 @@ describe.runIf(Boolean(TEST_DB_URL))('PostgreSQL 17 集成测试：上传批次�
       chaptersService,
       resourcesService,
       mockStorage,
+      mockOrchestrator,
       mockLogger,
     );
   });

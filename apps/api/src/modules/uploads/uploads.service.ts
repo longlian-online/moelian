@@ -5,28 +5,27 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
-import type { StorageDirectoryObject } from '#infra/storage/object-storage.service.ts';
+import { UPLOAD_STORAGE_ORCHESTRATOR } from '#infra/storage/storage.tokens.ts';
 import { ChaptersService } from '#modules/chapters/chapters.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { WorksService } from '#modules/works/works.service.ts';
-import { FILE_EXT_PATTERN, UploadManifestFilesSchema } from '@moelian/contracts/admin';
+import { UploadManifestFilesSchema } from '@moelian/contracts/admin';
 import type {
   AdminUploadBatchCancelOutput,
   AdminUploadBatchCompleteOutput,
   AdminUploadBatchCreateBody,
   AdminUploadBatchCreateOutput,
   AdminUploadBatchView,
-  UploadManifestFile,
 } from '@moelian/contracts/admin';
-import {
-  countNovelWords,
-  DAY_MS,
-  NOVEL_INDEX_FILENAME,
-  NOVEL_INDEX_MAX_BYTES,
-  NovelIndexSchema,
-} from '@moelian/contracts/common';
+import { DAY_MS, UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient, Prisma } from '@moelian/db';
 import { ContentType, UploadBatchStatus } from '@moelian/db';
+import { isStagingPrefix } from '@moelian/upload-engine/core';
+import {
+  UPLOAD_ORCHESTRATOR_ERROR_CODES,
+  UploadOrchestratorError,
+} from '@moelian/upload-engine/server';
+import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 import { UPLOAD_STAGING_PREFIX } from './uploads.constants.ts';
 import { BATCH_INCLUDE, UploadsMapper } from './uploads.mapper.ts';
@@ -34,7 +33,6 @@ import type { UploadBatchRecord } from './uploads.mapper.ts';
 
 const BATCH_LEASE_MS = DAY_MS;
 const CANDIDATE_LEASE_REFRESH_INTERVAL_MS = 60_000;
-const STAGING_CLEANUP_GRACE_MS = 10 * 60 * 1000;
 
 const BATCH_HEADER_SELECT = {
   id: true,
@@ -58,6 +56,8 @@ export class UploadsService {
     private readonly chaptersService: ChaptersService,
     private readonly resourcesService: ResourcesService,
     private readonly storage: ObjectStorageService,
+    @Inject(UPLOAD_STORAGE_ORCHESTRATOR)
+    private readonly orchestrator: UploadStorageOrchestrator,
     private readonly logger: AppLoggerService,
   ) {}
 
@@ -353,8 +353,14 @@ export class UploadsService {
     }
 
     const files = UploadManifestFilesSchema.parse(entry.files);
-    const stagingObjects = await this.storage.listDirectoryObjects(entry.prefix);
-    await this.validateProduct(entry.prefix, files, batch.content_type, stagingObjects);
+    const stagingCheck = await this.orchestrator.verifyStagingObjects({
+      prefix: entry.prefix,
+      contentType: batch.content_type,
+      files,
+    });
+    if (!stagingCheck.ok) {
+      throw new AppError('UPLOAD_PRODUCT_INVALID', stagingCheck.message);
+    }
 
     const extractDir = this.resourcesService.resolveExtractResourceType(batch.content_type);
     const finalPrefix = `${extractDir}/${batch.id}/${entry.client_id}-${uuidv7()}/`;
@@ -362,28 +368,51 @@ export class UploadsService {
     const candidateId = await this.resourcesService.createProductCandidate(
       batch.content_type,
       finalPrefix,
-      files.reduce((sum, file) => sum + file.size, 0),
+      stagingCheck.totalBytes,
     );
 
     let refreshedAt = Date.now();
-    const copiedObjects = await this.storage.promoteDirectoryObjects(
-      entry.prefix,
-      finalPrefix,
-      files,
-      async () => {
-        if (Date.now() - refreshedAt > CANDIDATE_LEASE_REFRESH_INTERVAL_MS) {
-          await this.resourcesService.touchProductCandidate(candidateId);
-          refreshedAt = Date.now();
-        }
-      },
-    );
+    let promoted;
+    try {
+      promoted = await this.orchestrator.promoteChapter({
+        sourcePrefix: entry.prefix,
+        destinationPrefix: finalPrefix,
+        files: files.map((file) => ({
+          sourceName: file.name,
+          targetName: file.name,
+          expectedSize: file.size,
+        })),
+        onProgress: async () => {
+          if (Date.now() - refreshedAt > CANDIDATE_LEASE_REFRESH_INTERVAL_MS) {
+            await this.resourcesService.touchProductCandidate(candidateId);
+            refreshedAt = Date.now();
+          }
+        },
+      });
+    } catch (error: unknown) {
+      if (
+        error instanceof UploadOrchestratorError &&
+        error.code === UPLOAD_ORCHESTRATOR_ERROR_CODES.PROMOTE_VERIFICATION_FAILED
+      ) {
+        throw new AppError('UPLOAD_PRODUCT_INVALID', error.message, { cause: error });
+      }
+      throw error;
+    }
 
-    const wordCount = await this.validateProduct(
-      finalPrefix,
-      files,
-      batch.content_type,
-      copiedObjects,
-    );
+    let wordCount: number | null = null;
+    if (batch.content_type === ContentType.Novel) {
+      const finalCheck = await this.orchestrator.verifyStagingObjects({
+        prefix: finalPrefix,
+        contentType: batch.content_type,
+        files,
+        prefetchedObjects: promoted.objects,
+      });
+      if (!finalCheck.ok) {
+        throw new AppError('UPLOAD_PRODUCT_INVALID', finalCheck.message);
+      }
+      wordCount = finalCheck.wordCount;
+    }
+
     return this.commitUploadedChapter(id, clientId, ownerId, candidateId, wordCount);
   }
 
@@ -558,7 +587,7 @@ export class UploadsService {
           in: [UploadBatchStatus.Expired, UploadBatchStatus.Completed, UploadBatchStatus.Cancelled],
         },
         cleaned_at: null,
-        expires_at: { lt: new Date(now.getTime() - STAGING_CLEANUP_GRACE_MS) },
+        expires_at: { lt: new Date(now.getTime() - UPLOAD_LIMITS.STAGING_CLEANUP_GRACE_MS) },
       },
       include: BATCH_INCLUDE,
     });
@@ -579,9 +608,9 @@ export class UploadsService {
     try {
       for (const chapter of batch.chapters) {
         // 这里只处理临时目录；正式目录由 Resource 的生命周期管理。
-        if (!chapter.prefix.startsWith(UPLOAD_STAGING_PREFIX)) continue;
+        if (!isStagingPrefix(chapter.prefix)) continue;
         // oxlint-disable-next-line eslint/no-await-in-loop -- 定时清理按序删除暂存目录，失败时保留批次且避免并发触发对象存储限流
-        await this.storage.deleteDirectory(chapter.prefix);
+        await this.orchestrator.deletePrefix(chapter.prefix);
       }
       await this.db.uploadBatch.update({
         where: { id: batch.id },
@@ -595,54 +624,5 @@ export class UploadsService {
       });
       return false;
     }
-  }
-
-  private async validateProduct(
-    prefix: string,
-    files: ReadonlyArray<UploadManifestFile>,
-    contentType: ContentType,
-    objects: ReadonlyArray<StorageDirectoryObject>,
-  ): Promise<number | null> {
-    const sizes = new Map(objects.map((object) => [object.key, object.size]));
-    if (
-      objects.length !== files.length ||
-      files.some((file) => sizes.get(`${prefix}${file.name}`) !== file.size)
-    ) {
-      throw new AppError('UPLOAD_PRODUCT_INVALID', '文件缺失或大小不符，请重试上传');
-    }
-
-    if (contentType === ContentType.Novel) {
-      const indexFile = files.find((file) => file.name === NOVEL_INDEX_FILENAME);
-      if (!indexFile || indexFile.size > NOVEL_INDEX_MAX_BYTES) {
-        throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引过大或缺失');
-      }
-
-      const rawText = await this.storage.readTextObject(
-        `${prefix}${NOVEL_INDEX_FILENAME}`,
-        NOVEL_INDEX_MAX_BYTES,
-      );
-      if (rawText === null) {
-        throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引过大或缺失');
-      }
-      let blocks;
-      try {
-        blocks = NovelIndexSchema.parse(JSON.parse(rawText));
-      } catch {
-        throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引格式错误');
-      }
-
-      const imageNames = new Set(
-        files
-          .filter((file) => file.name !== NOVEL_INDEX_FILENAME)
-          .map((file) => file.name.replace(FILE_EXT_PATTERN, '')),
-      );
-      if (blocks.some((block) => block.type === 'img' && !imageNames.has(block.url))) {
-        throw new AppError('UPLOAD_PRODUCT_INVALID', '小说索引引用了不存在的插图');
-      }
-
-      return countNovelWords(blocks);
-    }
-
-    return null;
   }
 }
