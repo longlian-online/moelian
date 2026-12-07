@@ -5,29 +5,32 @@ import { adminBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import {
   ContentTypeSchema,
+  FILE_EXT_PATTERN,
   IsoDateTimeSchema,
+  MANGA_ALLOWED_EXTS,
   NOVEL_INDEX_FILENAME,
   NOVEL_INDEX_MAX_BYTES,
   PositiveIntIdSchema,
+  UPLOAD_FILE_NAME_PATTERN,
+  UPLOAD_IDENTIFIER_PATTERN,
+  UPLOAD_LIMITS,
   UploadBatchStatusSchema,
 } from '../common/index.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 
-const UPLOAD_IDENTIFIER_PATTERN = /^[\w-]{1,80}$/;
-const UPLOAD_FILE_NAME_PATTERN = /^[\w-]+\.(webp|png|jpg|jpeg|gif|bmp|avif|json)$/i;
-export const FILE_EXT_PATTERN = /\.[^.]+$/;
 const JSON_EXT_PATTERN = /\.json$/i;
-const MANGA_ALLOWED_EXTS = ['webp', 'png', 'jpg', 'jpeg', 'bmp', 'avif'] as const;
+
+// TODO(upload-engine, Slice 7): 过渡再导出以兼容旧上传消费方，待 Slice 7 删除本文件一并退场
+export { FILE_EXT_PATTERN };
 
 export const UploadIdentifierSchema = z.string().regex(UPLOAD_IDENTIFIER_PATTERN, '上传标识无效');
 
 export const UploadFileSchema = z.object({
-  name: z.string().max(128).regex(UPLOAD_FILE_NAME_PATTERN, '文件名无效'),
-  size: z
-    .number()
-    .int()
-    .positive()
-    .max(50 * 1024 * 1024, '单文件不能超过50MB'),
+  name: z
+    .string()
+    .max(UPLOAD_LIMITS.MAX_STORAGE_FILE_NAME_LENGTH)
+    .regex(UPLOAD_FILE_NAME_PATTERN, '文件名无效'),
+  size: z.number().int().positive().max(UPLOAD_LIMITS.MAX_FILE_BYTES, '单文件不能超过50MB'),
 });
 export type UploadManifestFile = z.infer<typeof UploadFileSchema>;
 
@@ -35,9 +38,9 @@ export const UploadManifestFilesSchema = z.array(UploadFileSchema);
 
 export const AdminUploadBatchChapterInputSchema = z.object({
   clientId: UploadIdentifierSchema,
-  title: z.string().trim().min(1).max(128),
+  title: z.string().trim().min(1).max(UPLOAD_LIMITS.MAX_CHAPTER_TITLE_LENGTH),
   chapterId: PositiveIntIdSchema.optional(),
-  files: z.array(UploadFileSchema).min(1).max(1000),
+  files: z.array(UploadFileSchema).min(1).max(UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER),
 });
 
 export const AdminUploadBatchCreateBodySchema = z
@@ -45,7 +48,10 @@ export const AdminUploadBatchCreateBodySchema = z
     requestId: UploadIdentifierSchema,
     workId: PositiveIntIdSchema,
     contentType: ContentTypeSchema,
-    chapters: z.array(AdminUploadBatchChapterInputSchema).min(1).max(100),
+    chapters: z
+      .array(AdminUploadBatchChapterInputSchema)
+      .min(1)
+      .max(UPLOAD_LIMITS.MAX_CHAPTERS_PER_IMPORT),
   })
   .superRefine((data, ctx) => {
     const titles = new Set<string>();
@@ -89,7 +95,9 @@ export const AdminUploadBatchCreateBodySchema = z
         if (
           data.contentType === 'Manga' &&
           !MANGA_ALLOWED_EXTS.some(
-            (ext) => file.name === `${String(fileIndex + 1).padStart(6, '0')}.${ext}`,
+            (ext) =>
+              file.name ===
+              `${String(fileIndex + 1).padStart(UPLOAD_LIMITS.MANGA_PAGE_PAD_LENGTH, '0')}.${ext}`,
           )
         ) {
           error('漫画文件必须按页序连续命名');
@@ -112,7 +120,7 @@ export const AdminUploadBatchCreateBodySchema = z
       }
     });
 
-    if (totalBytes > 2 * 1024 ** 3 - 1 || totalFiles > 10_000) {
+    if (totalBytes > UPLOAD_LIMITS.MAX_BATCH_BYTES || totalFiles > UPLOAD_LIMITS.MAX_BATCH_FILES) {
       ctx.addIssue({
         code: 'custom',
         message: '单批次不能超过2GB或10000个文件',

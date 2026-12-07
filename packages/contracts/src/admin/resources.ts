@@ -2,10 +2,15 @@ import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
 import { adminBase } from '../base.ts';
-import { AdminResourceUploadTypeSchema, PositiveIntIdSchema } from '../common/index.ts';
+import {
+  AdminResourceUploadTypeSchema,
+  PositiveIntIdSchema,
+  SINGLE_ASSET_ALLOWED_EXTS,
+  UPLOAD_LIMITS,
+} from '../common/index.ts';
 
-export const ADMIN_RESOURCE_ALLOWED_EXTS = ['webp', 'png', 'jpg', 'jpeg', 'avif'] as const;
-export const ADMIN_RESOURCE_MAX_BYTES = 10 * 1024 * 1024;
+export const ADMIN_RESOURCE_ALLOWED_EXTS = SINGLE_ASSET_ALLOWED_EXTS;
+export const ADMIN_RESOURCE_MAX_BYTES = UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES;
 
 export const AdminResourceCreateBodySchema = z.object({
   type: AdminResourceUploadTypeSchema,

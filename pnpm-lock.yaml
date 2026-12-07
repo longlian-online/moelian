@@ -1078,6 +1078,9 @@ importers:
       '@jsquash/webp':
         specifier: catalog:upload
         version: 1.5.0
+      '@moelian/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@zip.js/zip.js':
         specifier: catalog:upload
         version: 2.25.1

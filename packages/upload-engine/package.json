@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@jsquash/webp": "catalog:upload",
+    "@moelian/contracts": "workspace:*",
     "@zip.js/zip.js": "catalog:upload",
     "comlink": "catalog:upload"
   },

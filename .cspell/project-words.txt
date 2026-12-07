@@ -57,6 +57,7 @@ nuxt
 nuxtrc
 oklab
 oklch
+omake
 opfs
 orbstack
 oxfmt
