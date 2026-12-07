@@ -31,7 +31,8 @@ const KNOWN_SOURCE_EXT_SET: ReadonlySet<string> = new Set([
   ...NOVEL_SOURCE_EXTS,
 ]);
 
-const DEFAULT_FALLBACK_TITLE = '未命名章节';
+export const DEFAULT_FALLBACK_TITLE = '未命名章节';
+export const LINE_BREAK_PATTERN = /\r\n|\r/g;
 const MAX_INFERRED_AUTHOR_CODE_POINTS = 32;
 
 const GROUP_KEYWORD_PATTERN = /汉化|漢化|翻译|翻譯|工房|字幕组|字幕組|制作组|製作組/;
@@ -140,7 +141,7 @@ export interface CleanedReleaseInfo {
   readonly suggestedMeta: SuggestedWorkMeta;
 }
 
-const truncateSafe = (value: string, maxLength: number): string => {
+export const truncateSafe = (value: string, maxLength: number): string => {
   const trimmed = value.trim();
   if (trimmed.length <= maxLength) {
     return trimmed;

@@ -48,7 +48,7 @@ const config: KnipConfig = {
       ],
     },
     'packages/upload-engine': {
-      entry: ['src/client/workers/**/*.ts', 'tests/**/*.spec.ts'],
+      entry: ['src/client/workers/**/*.worker.ts', 'tests/**/*.spec.ts'],
     },
   },
 };
