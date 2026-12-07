@@ -1199,4 +1199,48 @@ describe('Gate 2: createUploadEngine end-to-end headless lifecycle', () => {
       await restoreEngine.dispose();
     }
   });
+
+  it('Regression: replaceChapterId autoPromote omits title so concurrent chapter renames are preserved', async () => {
+    const transport = createInMemoryTransport();
+    const engine = createUploadEngine({
+      transport,
+      idbStore: createMemoryIdbStore(),
+      opfsStore: createMemoryOpfsStore({ available: true }),
+      processorOverride: getNodeTestProcessor(),
+      retryMinTimeoutMs: 5,
+    });
+
+    try {
+      const png = createSyntheticPng(32, 32);
+      const inspection = await engine.inspect([createFileFromBytes(png, '001.png')], {
+        mode: 'work',
+        workId: 77,
+        contentType: ContentType.Manga,
+        replaceChapterId: 404,
+        replaceChapterTitle: '替换前旧快照标题',
+      });
+      const jobId = await engine.commit(inspection.inspectionId, {
+        selectedItemIds: [inspection.items[0]?.itemId ?? ''],
+        autoPromote: true,
+        autoPublish: false,
+        publishWork: false,
+      });
+
+      const finalJob = await waitForJobState(engine, jobId, (job) => job.status === 'completed');
+      expect(finalJob.units[0]?.chapterId).toBe(404);
+
+      const promoteCalls = transport.getPromoteCalls();
+      expect(promoteCalls).toHaveLength(1);
+      expect(promoteCalls[0]?.input).toEqual({
+        version: 2,
+        workId: 77,
+        targetChapterId: 404,
+        autoPublish: false,
+        publishWork: false,
+      });
+      expect('title' in (promoteCalls[0]?.input ?? {})).toBe(false);
+    } finally {
+      await engine.dispose();
+    }
+  });
 });

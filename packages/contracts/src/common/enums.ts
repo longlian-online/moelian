@@ -76,15 +76,6 @@ export type ReaderClassificationScene =
   (typeof ReaderClassificationScene)[keyof typeof ReaderClassificationScene];
 export const ReaderClassificationSceneSchema = z.enum(ReaderClassificationScene);
 
-export const UploadBatchStatus = {
-  Pending: 'Pending',
-  Completed: 'Completed',
-  Cancelled: 'Cancelled',
-  Expired: 'Expired',
-} as const;
-export type UploadBatchStatus = (typeof UploadBatchStatus)[keyof typeof UploadBatchStatus];
-export const UploadBatchStatusSchema = z.enum(UploadBatchStatus);
-
 export const StagingUnitStatus = {
   Uploading: 'Uploading',
   Ready: 'Ready',

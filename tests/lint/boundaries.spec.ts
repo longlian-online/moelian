@@ -185,7 +185,7 @@ describe('monorepo cross-package boundary lint rules', () => {
     {
       name: 'apps/api/src/infra/storage 反向导入 modules/',
       dir: 'apps/api/src/infra/storage',
-      code: "import { UploadsService } from '../../modules/uploads/uploads.service.ts';\nexport const ref = UploadsService;\n",
+      code: "import { StagingUnitsService } from '../../modules/uploads/staging-units.service.ts';\nexport const ref = StagingUnitsService;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
     {
@@ -288,7 +288,7 @@ describe('monorepo cross-package boundary lint rules', () => {
     {
       name: 'apps/api/src/infra/storage 通过 #modules 反向导入 modules/',
       dir: 'apps/api/src/infra/storage',
-      code: "import { UploadsService } from '#modules/uploads/uploads.service.ts';\nexport const ref = UploadsService;\n",
+      code: "import { StagingUnitsService } from '#modules/uploads/staging-units.service.ts';\nexport const ref = StagingUnitsService;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
     {

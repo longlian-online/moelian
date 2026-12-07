@@ -42,7 +42,7 @@ describe('dev console (consola bridge)', () => {
     expect(shouldSuppressNestStartupLog('warn', 'RouterExplorer', 'info')).toBe(false);
     expect(shouldSuppressNestStartupLog('error', 'InstanceLoader', 'info')).toBe(false);
     expect(shouldSuppressNestStartupLog('info', 'RouterExplorer', 'debug')).toBe(false);
-    expect(shouldSuppressNestStartupLog('info', 'UploadsService', 'info')).toBe(false);
+    expect(shouldSuppressNestStartupLog('info', 'StagingUnitsService', 'info')).toBe(false);
   });
 
   it('归一化通配监听地址与 IPv6 为可点击 URL', () => {

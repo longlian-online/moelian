@@ -212,7 +212,6 @@ const update = adminBase
   )
   .errors({
     CHAPTER_TITLE_CONFLICT: DOMAIN_ERRORS.CHAPTER_TITLE_CONFLICT,
-    CHAPTER_UPLOADING: DOMAIN_ERRORS.CHAPTER_UPLOADING,
   })
   .input(
     z.object({

@@ -261,7 +261,7 @@ export class ResourcesService {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
     }
     if (!candidate.key.startsWith(expectedPrefix) || candidate.size !== BigInt(expectedSize)) {
-      throw new AppError('UPLOAD_STATE_CONFLICT', '上传产物不属于当前批次');
+      throw new AppError('UPLOAD_STATE_CONFLICT', '上传产物不属于当前暂存单元');
     }
 
     const activated = await tx.resource.updateMany({

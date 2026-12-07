@@ -1,20 +1,15 @@
+import { APP_ERROR_MESSAGES } from '@moelian/contracts/common';
 import type {
   AdminResourceUploadType,
+  AppErrorCode,
   ContentType,
   SingleAssetAllowedExt,
   StagingFileEntry,
+  StagingUnitStatus,
   SuggestedWorkMeta,
 } from '@moelian/contracts/common';
 
 import { isUploadAbortError } from './xhr-put.ts';
-
-// TODO(upload-engine, Slice 4): StagingUnit 状态与 DTO 在 Slice 4 落齐服务端契约后对齐收口。
-export type StagingUnitTransportStatus =
-  | 'Uploading'
-  | 'Ready'
-  | 'Promoted'
-  | 'Discarded'
-  | 'Expired';
 
 export interface CreateStagingUnitInput {
   readonly requestId: string;
@@ -39,7 +34,7 @@ export interface StagingUnitUploadFileSlot {
 
 export interface StagingUnitTransportView {
   readonly id: string;
-  readonly status: StagingUnitTransportStatus;
+  readonly status: StagingUnitStatus;
   readonly version: number;
   readonly expiresAt: string;
   readonly files: ReadonlyArray<StagingUnitUploadFileSlot>;
@@ -50,7 +45,7 @@ export type GetStagingUnitOutput = StagingUnitTransportView;
 
 export interface SealStagingUnitOutput {
   readonly id: string;
-  readonly status: StagingUnitTransportStatus;
+  readonly status: StagingUnitStatus;
   readonly version: number;
   readonly expiresAt: string;
   readonly pageCount: number | null;
@@ -145,41 +140,32 @@ const HTTP_CLIENT_ERROR_MIN = 400;
 const HTTP_CLIENT_ERROR_MAX = 499;
 const RETRYABLE_CLIENT_ERROR_STATUSES: ReadonlySet<number> = new Set([408, 429]);
 
-// 为保持 src/client 彻底零 @orpc/* 类型依赖，键集与 @moelian/contracts/errors 的编译期及运行期子集校验放在 tests/client/ 守护。
-export const CONTRACT_NON_RETRYABLE_ERROR_MESSAGES = {
-  UPLOAD_STATE_CONFLICT: '暂存单元状态已变更，请刷新后重试',
-  REQUEST_ID_CONFLICT: '上传请求标识冲突，请重新发起上传',
-  UPLOAD_PRODUCT_INVALID: '上传产物校验未通过，请检查文件后重试',
-  CHAPTER_TITLE_CONFLICT: '章节标题与已有章节冲突',
-  UNAUTHORIZED: '登录状态已失效，请重新登录',
-  FORBIDDEN: '当前账号无权执行该上传操作',
-  ADMIN_DISABLED: '当前管理员账号已被停用',
-  BAD_REQUEST: '上传请求参数无效',
-  PAYLOAD_TOO_LARGE: '上传内容超出服务端允许上限',
-  NOT_FOUND: '目标资源或作品不存在',
-} as const;
+const NON_RETRYABLE_DOMAIN_CODE_LIST = [
+  'UPLOAD_STATE_CONFLICT',
+  'REQUEST_ID_CONFLICT',
+  'UPLOAD_PRODUCT_INVALID',
+  'CHAPTER_TITLE_CONFLICT',
+  'STAGING_UNIT_EXPIRED',
+  'RESOURCE_NOT_UPLOADED',
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'ADMIN_DISABLED',
+  'BAD_REQUEST',
+  'PAYLOAD_TOO_LARGE',
+  'NOT_FOUND',
+] as const satisfies ReadonlyArray<AppErrorCode>;
 
-// TODO(upload-engine, Slice 4): 将 STAGING_UNIT_EXPIRED 与 RESOURCE_NOT_UPLOADED 收口至 @moelian/contracts/errors。
-const PENDING_STAGING_NON_RETRYABLE_ERROR_MESSAGES = {
-  STAGING_UNIT_EXPIRED: '暂存上传已过期，请重新选择文件上传',
-  RESOURCE_NOT_UPLOADED: '资源文件尚未上传完成或大小不符',
-} as const;
-
-const NON_RETRYABLE_DOMAIN_CODE_MESSAGES = {
-  ...CONTRACT_NON_RETRYABLE_ERROR_MESSAGES,
-  ...PENDING_STAGING_NON_RETRYABLE_ERROR_MESSAGES,
-} as const;
-
-type NonRetryableDomainCode = keyof typeof NON_RETRYABLE_DOMAIN_CODE_MESSAGES;
+type NonRetryableDomainCode = (typeof NON_RETRYABLE_DOMAIN_CODE_LIST)[number];
 
 export const NON_RETRYABLE_DOMAIN_CODES: ReadonlySet<string> = new Set(
-  Object.keys(NON_RETRYABLE_DOMAIN_CODE_MESSAGES),
+  NON_RETRYABLE_DOMAIN_CODE_LIST,
 );
 
 const SENSITIVE_URL_PATTERN = /(?:https?:)?\/\/\S+/gi;
 const SENSITIVE_QUERY_SECRET_PATTERN =
   /([?&]?(?:q-signature|q-ak|q-sign-time|q-key-time|q-header-list|q-url-param-list|x-cos-security-token|x-amz-signature|x-amz-credential|x-amz-security-token|token|signature)=)[^&\s]+/gi;
-const DEFAULT_ERROR_MESSAGE = '上传操作失败，请稍后重试';
+export const DEFAULT_UPLOAD_ERROR_MESSAGE = '上传操作失败，请稍后重试';
+export const UPLOAD_CANCELLED_MESSAGE = '上传已取消';
 
 export class UploadEngineLocalError extends Error {
   readonly nonRetryable = true;
@@ -260,7 +246,7 @@ export const normalizeTransportError = (error: unknown): Error => {
     const rawMessage =
       typeof error.message === 'string' && error.message.trim().length > 0
         ? error.message.trim()
-        : DEFAULT_ERROR_MESSAGE;
+        : DEFAULT_UPLOAD_ERROR_MESSAGE;
     return new NormalizedTransportError(rawMessage, {
       cause: error,
       code: extractTransportErrorCode(error),
@@ -268,7 +254,9 @@ export const normalizeTransportError = (error: unknown): Error => {
     });
   }
   return new Error(
-    typeof error === 'string' && error.trim().length > 0 ? error.trim() : DEFAULT_ERROR_MESSAGE,
+    typeof error === 'string' && error.trim().length > 0
+      ? error.trim()
+      : DEFAULT_UPLOAD_ERROR_MESSAGE,
     {
       cause: error,
     },
@@ -307,15 +295,15 @@ export const isNonRetryableTransportError = (
 
 export const defaultFormatErrorMessage = (error: unknown): string => {
   if (isUploadAbortError(error)) {
-    return '上传已取消';
+    return UPLOAD_CANCELLED_MESSAGE;
   }
   if (error instanceof UploadEngineLocalError) {
     const sanitized = sanitizeErrorMessage(error.message);
-    return sanitized.length > 0 ? sanitized : DEFAULT_ERROR_MESSAGE;
+    return sanitized.length > 0 ? sanitized : DEFAULT_UPLOAD_ERROR_MESSAGE;
   }
   const code = extractTransportErrorCode(error);
   if (code !== undefined && isNonRetryableDomainCode(code)) {
-    return NON_RETRYABLE_DOMAIN_CODE_MESSAGES[code];
+    return APP_ERROR_MESSAGES[code];
   }
   const rawMessage =
     error instanceof Error
@@ -324,5 +312,5 @@ export const defaultFormatErrorMessage = (error: unknown): string => {
         ? error.message
         : '';
   const sanitized = sanitizeErrorMessage(rawMessage);
-  return sanitized.length > 0 ? sanitized : DEFAULT_ERROR_MESSAGE;
+  return sanitized.length > 0 ? sanitized : DEFAULT_UPLOAD_ERROR_MESSAGE;
 };

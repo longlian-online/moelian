@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { ContentType } from './enums.ts';
+import { NOVEL_INDEX_FILENAME, NOVEL_INDEX_MAX_BYTES } from './novel.ts';
 import { MAX_INT32 } from './primitives.ts';
 import { DAY_MS } from './time.ts';
 
@@ -76,8 +78,6 @@ export const UPLOAD_FILE_NAME_PATTERN = new RegExp(
   `^[\\w-]+\\.(?:${UPLOAD_FILE_NAME_ALLOWED_EXTS.join('|')}|json)$`,
   'i',
 );
-// TODO(upload-engine, Slice 7): 兼容旧 UploadBatch 链路，新代码统一用 /core 的 extractFileStem/extractFileExtension
-export const FILE_EXT_PATTERN = /\.[^.]+$/;
 
 export const StagingFileEntrySchema = z.object({
   fileId: z.string().regex(UPLOAD_IDENTIFIER_PATTERN, '文件标识无效'),
@@ -110,3 +110,254 @@ export const SuggestedWorkMetaSchema = z.object({
   rawSourceName: z.string().trim().min(1).max(UPLOAD_RAW_NAME_MAX_LENGTH).optional(),
 });
 export type SuggestedWorkMeta = z.infer<typeof SuggestedWorkMetaSchema>;
+
+const extractBaseName = (keyOrName: string): string =>
+  keyOrName
+    .replaceAll('\\', '/')
+    .split('/')
+    .findLast((segment) => segment.length > 0) ?? '';
+
+export const extractFileStem = (keyOrName: string): string => {
+  const baseName = extractBaseName(keyOrName);
+  const dotIndex = baseName.lastIndexOf('.');
+  return dotIndex <= 0 ? baseName : baseName.slice(0, dotIndex);
+};
+
+export const extractFileExtension = (keyOrName: string): string => {
+  const baseName = extractBaseName(keyOrName);
+  const dotIndex = baseName.lastIndexOf('.');
+  if (dotIndex <= 0 || dotIndex === baseName.length - 1) {
+    return '';
+  }
+  return baseName.slice(dotIndex + 1).toLowerCase();
+};
+
+export const MANGA_DISALLOWED_EXT_MESSAGE = '漫画章节仅允许受支持的图片格式' as const;
+export const NOVEL_INDEX_TOO_LARGE_MESSAGE = '小说索引不能超过10MB' as const;
+
+export type ManifestValidationIssueCode =
+  | 'EMPTY_FILES'
+  | 'TOO_MANY_FILES'
+  | 'INVALID_ENTRY'
+  | 'DUPLICATE_FILE_ID'
+  | 'DUPLICATE_STORAGE_NAME'
+  | 'DUPLICATE_FILE_STEM'
+  | 'DISALLOWED_EXTENSION'
+  | 'NO_KEPT_FILES'
+  | 'MISSING_NOVEL_INDEX'
+  | 'NOVEL_INDEX_TOO_LARGE'
+  | 'NOVEL_INDEX_NOT_KEPT'
+  | 'EXTRA_JSON_FILE';
+
+export interface ManifestValidationIssue {
+  readonly code: ManifestValidationIssueCode;
+  readonly message: string;
+  readonly index?: number;
+  readonly fileId?: string;
+  readonly storageName?: string;
+}
+
+export interface ValidateStagingManifestOptions {
+  readonly requireKept?: boolean;
+}
+
+export interface ManifestValidationResult {
+  readonly valid: boolean;
+  readonly issues: ReadonlyArray<ManifestValidationIssue>;
+  readonly totalBytes: number;
+  readonly keptCount: number;
+}
+
+const assertValidContentType = (contentType: ContentType): void => {
+  switch (contentType) {
+    case ContentType.Manga:
+    case ContentType.Novel:
+      return;
+  }
+  const exhaustive: never = contentType;
+  throw new RangeError(`不支持的内容类型: ${String(exhaustive)}`);
+};
+
+const createFileIssue = (
+  code: ManifestValidationIssueCode,
+  message: string,
+  index: number,
+  fileId: string,
+  storageName: string,
+): ManifestValidationIssue => ({
+  code,
+  message,
+  index,
+  fileId,
+  storageName,
+});
+
+export const validateStagingManifest = (
+  contentType: ContentType,
+  files: ReadonlyArray<StagingFileEntry>,
+  options?: ValidateStagingManifestOptions,
+): ManifestValidationResult => {
+  assertValidContentType(contentType);
+  const requireKept = options?.requireKept ?? true;
+
+  if (files.length === 0) {
+    return {
+      valid: false,
+      issues: [{ code: 'EMPTY_FILES', message: '暂存文件清单不能为空' }],
+      totalBytes: 0,
+      keptCount: 0,
+    };
+  }
+
+  if (files.length > UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER) {
+    return {
+      valid: false,
+      issues: [
+        {
+          code: 'TOO_MANY_FILES',
+          message: `单章文件数不能超过 ${UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER}`,
+        },
+      ],
+      totalBytes: 0,
+      keptCount: 0,
+    };
+  }
+
+  const issues: Array<ManifestValidationIssue> = [];
+  const seenFileIds = new Set<string>();
+  const seenStorageNames = new Set<string>();
+  const seenStems = new Set<string>();
+  let totalBytes = 0;
+  let keptCount = 0;
+  let novelIndexCount = 0;
+
+  for (let index = 0; index < files.length; index += 1) {
+    const rawFile = files[index];
+    const parsed = StagingFileEntrySchema.safeParse(rawFile);
+    if (!parsed.success) {
+      issues.push({
+        code: 'INVALID_ENTRY',
+        message: parsed.error.issues[0]?.message ?? '暂存文件条目无效',
+        index,
+      });
+      continue;
+    }
+
+    const file = parsed.data;
+    if (seenFileIds.has(file.fileId)) {
+      issues.push(
+        createFileIssue('DUPLICATE_FILE_ID', '文件标识重复', index, file.fileId, file.storageName),
+      );
+    } else {
+      seenFileIds.add(file.fileId);
+    }
+
+    const lowerStorageName = file.storageName.toLowerCase();
+    const lowerStem = extractFileStem(file.storageName).toLowerCase();
+    if (seenStorageNames.has(lowerStorageName)) {
+      issues.push(
+        createFileIssue(
+          'DUPLICATE_STORAGE_NAME',
+          '存储文件名重复',
+          index,
+          file.fileId,
+          file.storageName,
+        ),
+      );
+    } else if (seenStems.has(lowerStem)) {
+      issues.push(
+        createFileIssue(
+          'DUPLICATE_FILE_STEM',
+          '文件基础名重复',
+          index,
+          file.fileId,
+          file.storageName,
+        ),
+      );
+    }
+    seenStorageNames.add(lowerStorageName);
+    seenStems.add(lowerStem);
+
+    const ext = extractFileExtension(file.storageName);
+    if (contentType === ContentType.Manga) {
+      if (!isAllowedMangaExt(ext)) {
+        issues.push(
+          createFileIssue(
+            'DISALLOWED_EXTENSION',
+            MANGA_DISALLOWED_EXT_MESSAGE,
+            index,
+            file.fileId,
+            file.storageName,
+          ),
+        );
+      }
+    } else if (file.storageName === NOVEL_INDEX_FILENAME) {
+      novelIndexCount += 1;
+      if (file.size > NOVEL_INDEX_MAX_BYTES) {
+        issues.push(
+          createFileIssue(
+            'NOVEL_INDEX_TOO_LARGE',
+            NOVEL_INDEX_TOO_LARGE_MESSAGE,
+            index,
+            file.fileId,
+            file.storageName,
+          ),
+        );
+      }
+      if (!file.kept) {
+        issues.push(
+          createFileIssue(
+            'NOVEL_INDEX_NOT_KEPT',
+            `小说索引 ${NOVEL_INDEX_FILENAME} 必须保持保留状态`,
+            index,
+            file.fileId,
+            file.storageName,
+          ),
+        );
+      }
+    } else if (ext === 'json') {
+      issues.push(
+        createFileIssue(
+          'EXTRA_JSON_FILE',
+          `小说只允许 ${NOVEL_INDEX_FILENAME} 索引`,
+          index,
+          file.fileId,
+          file.storageName,
+        ),
+      );
+    } else if (!isAllowedNovelImageExt(ext)) {
+      issues.push(
+        createFileIssue(
+          'DISALLOWED_EXTENSION',
+          '小说插图仅允许受支持的图片格式',
+          index,
+          file.fileId,
+          file.storageName,
+        ),
+      );
+    }
+
+    if (file.kept) {
+      keptCount += 1;
+      totalBytes += file.size;
+    }
+  }
+
+  if (contentType === ContentType.Manga) {
+    if (requireKept && keptCount === 0) {
+      issues.push({ code: 'NO_KEPT_FILES', message: '漫画章节至少保留 1 页有效图片' });
+    }
+  } else if (novelIndexCount !== 1) {
+    issues.push({
+      code: 'MISSING_NOVEL_INDEX',
+      message: `小说缺少 ${NOVEL_INDEX_FILENAME}`,
+    });
+  }
+
+  return {
+    valid: issues.length === 0,
+    issues,
+    totalBytes,
+    keptCount,
+  };
+};

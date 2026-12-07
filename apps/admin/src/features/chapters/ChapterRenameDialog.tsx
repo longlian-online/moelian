@@ -13,7 +13,6 @@ import type { AppErrorCode } from '@moelian/contracts/errors';
 import { resolveChapterErrorMessage } from './chapter-guards';
 
 const CHAPTER_TITLE_CONFLICT_CODE: AppErrorCode = 'CHAPTER_TITLE_CONFLICT';
-const CHAPTER_UPLOADING_CODE: AppErrorCode = 'CHAPTER_UPLOADING';
 
 export interface ChapterRenameTarget {
   readonly id: number;
@@ -95,11 +94,6 @@ const ChapterRenameForm = ({
       const message = resolveChapterErrorMessage(error, '修改章节标题失败，请稍后重试');
       if (code === CHAPTER_TITLE_CONFLICT_CODE) {
         setTitleError(message);
-        return;
-      }
-      if (code === CHAPTER_UPLOADING_CODE) {
-        setFormError(message);
-        toast.warning(message);
         return;
       }
       setFormError(message);

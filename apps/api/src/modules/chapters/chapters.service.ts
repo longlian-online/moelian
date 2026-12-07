@@ -37,7 +37,6 @@ import {
   Prisma,
   PublishStatus,
   ResourceStatus,
-  UploadBatchStatus,
 } from '@moelian/db';
 import {
   extractChapterPrefix,
@@ -191,7 +190,7 @@ export class ChaptersService {
     return this.mapper.toAdminNovelPreview(chapter, blocks);
   }
 
-  /** 更新章节标题，持 Work FOR UPDATE 锁与活跃重名及上传批次预留互斥。 */
+  /** 更新章节标题，持 Work FOR UPDATE 锁与活跃重名互斥。 */
   async update(id: number, input: AdminChapterUpdateBody): Promise<void> {
     try {
       await this.db.$transaction(async (tx) => {
@@ -226,22 +225,6 @@ export class ChaptersService {
           });
           if (duplicateCount > 0) {
             throw new AppError('CHAPTER_TITLE_CONFLICT');
-          }
-
-          const reserved = await tx.uploadBatchChapter.findFirst({
-            where: {
-              title: input.title,
-              chapter_id: null,
-              batch: {
-                work_id: chapter.work_id,
-                status: UploadBatchStatus.Pending,
-                expires_at: { gt: new Date() },
-              },
-            },
-            select: { id: true },
-          });
-          if (reserved !== null) {
-            throw new AppError('CHAPTER_UPLOADING');
           }
         }
 

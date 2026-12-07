@@ -306,6 +306,7 @@ describe('StagingUnitsService（9 端点全生命周期、乐观锁与 24h/14d/1
       title: '第 1 话 整理版',
       pageCount: 2,
     });
+    expect((await service.get(created.id)).flaggedCount).toBe(0);
 
     // 旧 version 再次 update 触发 409 UPLOAD_STATE_CONFLICT
     await expect(
@@ -486,6 +487,52 @@ describe('StagingUnitsService（9 端点全生命周期、乐观锁与 24h/14d/1
     });
     expect(promotedNew.wordCount).toBe(10);
     expect(promotedNew.chapterId).not.toBe(existingChapter.id);
+
+    // 单章替换未传 body.title 时保留目标章节并发重命名后的最新标题
+    const replaceIdxBytes = TEXT_ENCODER.encode(
+      JSON.stringify([{ type: 'text', content: '替换正文' }]),
+    );
+    const replaceUnit = await service.create(
+      {
+        requestId: 'req-novel-replace-keep-title',
+        contentType: ContentType.Novel,
+        workId: novelWork.id,
+        targetChapterId: existingChapter.id,
+        title: '旧快照标题',
+        sortHint: 1,
+        files: [
+          {
+            fileId: 'idx',
+            storageName: 'index.json',
+            originalName: 'index.json',
+            size: replaceIdxBytes.byteLength,
+            kept: true,
+          },
+        ],
+      },
+      uploader.id,
+    );
+    objects.set(`${stagingPrefix(replaceUnit.id)}index.json`, replaceIdxBytes);
+    const sealedReplace = await service.seal(replaceUnit.id);
+    await testDb.db.chapter.update({
+      where: { id: existingChapter.id },
+      data: { title: '序章并发改名版' },
+    });
+    const promotedReplace = await promoteService.promote(replaceUnit.id, {
+      version: sealedReplace.version,
+      workId: novelWork.id,
+      autoPublish: false,
+      publishWork: false,
+    });
+    expect(promotedReplace.chapterId).toBe(existingChapter.id);
+    expect(promotedReplace.title).toBe('序章并发改名版');
+    expect((await testDb.db.chapter.findUnique({ where: { id: existingChapter.id } }))?.title).toBe(
+      '序章并发改名版',
+    );
+    await testDb.db.chapter.update({
+      where: { id: existingChapter.id },
+      data: { title: '序章' },
+    });
 
     // batchPromote 前置校验 + 按顺序落库 sort_order + 仅末章上架作品
     const createReadyNovelUnit = async (reqId: string, title: string, text: string) => {

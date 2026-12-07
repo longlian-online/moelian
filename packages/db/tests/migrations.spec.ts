@@ -26,7 +26,15 @@ const EXPECTED_ENUMS = Object.entries($Enums)
   .map(([name, members]) => [name, Object.values(members)] as const)
   .toSorted(([a], [b]) => a.localeCompare(b));
 
-const RETIRED_TABLES = ['DeadMessage', 'RefreshSession', 'User', 'WorkTags', 'WorkType'];
+const RETIRED_TABLES = [
+  'DeadMessage',
+  'RefreshSession',
+  'UploadBatch',
+  'UploadBatchChapter',
+  'User',
+  'WorkTags',
+  'WorkType',
+];
 
 const EXPECTED_PARTIAL_UNIQUE_INDEXES = [
   'Admin_username_active_key',
@@ -43,10 +51,12 @@ const EXPECTED_CHECK_CONSTRAINTS = [
 ];
 
 describe('packages/db migrations replay', () => {
-  it('按时间顺序完整回放全部 13 个迁移，终态 15 表、11 枚举值顺序、伴生约束与分区全部就位', async () => {
+  it('按时间顺序完整回放全部 14 个迁移，终态 13 表、10 枚举值顺序、伴生约束与分区全部就位', async () => {
     const names = await listMigrationNames();
-    expect(names).toHaveLength(13);
+    expect(names).toHaveLength(14);
     expect(names.indexOf(SCHEMA_V2_UPGRADE_MIGRATION)).toBe(11);
+    expect(EXPECTED_CORE_TABLES).toHaveLength(13);
+    expect(EXPECTED_ENUMS).toHaveLength(10);
 
     await withPglite(async (db) => {
       for (const name of names) {
@@ -79,6 +89,9 @@ describe('packages/db migrations replay', () => {
          GROUP BY t.typname
          ORDER BY t.typname`,
       );
+      const enumNames = enumsResult.rows.map((row) => row.name);
+      expect(enumNames).not.toContain('UploadBatchStatus');
+      expect(enumNames).toContain('StagingUnitStatus');
       expect(enumsResult.rows.map((row) => [row.name, row.values])).toEqual(EXPECTED_ENUMS);
 
       const partialUniqueResult = await db.query<{ indexname: string }>(

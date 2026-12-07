@@ -3,6 +3,7 @@ import {
   countNovelWords,
   NOVEL_INDEX_FILENAME,
   NovelIndexSchema,
+  StagingUnitStatus,
   UPLOAD_LIMITS,
 } from '@moelian/contracts/common';
 import type { StagingFileEntry } from '@moelian/contracts/common';
@@ -18,7 +19,6 @@ import type {
   PromoteStagingUnitOutput,
   PutObjectInput,
   SealStagingUnitOutput,
-  StagingUnitTransportStatus,
   StagingUnitUploadFileSlot,
   UploadTransport,
   VerifyAssetResourceOutput,
@@ -31,7 +31,7 @@ interface StoredStagingUnit {
   readonly id: string;
   readonly requestId: string;
   readonly input: CreateStagingUnitInput;
-  status: StagingUnitTransportStatus;
+  status: StagingUnitStatus;
   version: number;
   readonly expiresAt: string;
   readonly objects: Map<string, Uint8Array>;
@@ -182,7 +182,7 @@ export const createInMemoryTransport = (
         size: file.size,
         uploaded,
         url:
-          unit.status === 'Uploading' && !uploaded
+          unit.status === StagingUnitStatus.Uploading && !uploaded
             ? issueStagingUrl(unit.id, file.storageName)
             : null,
       };
@@ -218,7 +218,7 @@ export const createInMemoryTransport = (
       id,
       requestId: input.requestId,
       input,
-      status: 'Uploading',
+      status: StagingUnitStatus.Uploading,
       version: 1,
       expiresAt: new Date(now() + UPLOAD_LIMITS.STAGING_UPLOADING_TTL_MS).toISOString(),
       objects: new Map(),
@@ -303,7 +303,7 @@ export const createInMemoryTransport = (
     const bytes = new Uint8Array(await input.blob.arrayBuffer());
     if (meta.kind === 'staging' && meta.unitId !== undefined && meta.storageName !== undefined) {
       const stored = unitsById.get(meta.unitId);
-      if (stored?.status !== 'Uploading') {
+      if (stored?.status !== StagingUnitStatus.Uploading) {
         throw new InMemoryDomainError('STAGING_UNIT_EXPIRED', '暂存单元已不可写', 410);
       }
       stored.objects.set(meta.storageName, bytes);
@@ -333,7 +333,7 @@ export const createInMemoryTransport = (
     if (stored === undefined) {
       throw new InMemoryDomainError('NOT_FOUND', `暂存单元 ${unitId} 不存在`, 404);
     }
-    if (stored.status !== 'Uploading') {
+    if (stored.status !== StagingUnitStatus.Uploading) {
       throw new InMemoryDomainError('UPLOAD_STATE_CONFLICT', '暂存单元状态不允许封口', 409);
     }
 
@@ -361,7 +361,7 @@ export const createInMemoryTransport = (
       stored.wordCount = countNovelWords(parsedBlocks);
     }
 
-    stored.status = 'Ready';
+    stored.status = StagingUnitStatus.Ready;
     stored.version += 1;
     return {
       id: stored.id,
@@ -391,11 +391,11 @@ export const createInMemoryTransport = (
     if (stored === undefined) {
       throw new InMemoryDomainError('NOT_FOUND', `暂存单元 ${unitId} 不存在`, 404);
     }
-    if (stored.status !== 'Ready' || stored.version !== input.version) {
+    if (stored.status !== StagingUnitStatus.Ready || stored.version !== input.version) {
       throw new InMemoryDomainError('UPLOAD_STATE_CONFLICT', '乐观锁版本冲突或状态不可转正', 409);
     }
 
-    stored.status = 'Promoted';
+    stored.status = StagingUnitStatus.Promoted;
     stored.version += 1;
     chapterSeq += 1;
     const chapterId = input.targetChapterId ?? chapterSeq;
@@ -421,7 +421,7 @@ export const createInMemoryTransport = (
     }
     const stored = unitsById.get(unitId);
     if (stored !== undefined) {
-      stored.status = 'Discarded';
+      stored.status = StagingUnitStatus.Discarded;
       stored.version += 1;
     }
     discardedUnitIds.push(unitId);

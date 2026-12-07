@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
@@ -16,14 +14,12 @@ import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import {
-  AccountStatus,
   ContentType,
   LengthType,
   PublishStatus,
   ResourceStatus,
   ResourceType,
   SerialStatus,
-  UploadBatchStatus,
 } from '@moelian/db';
 import { createUploadStorageOrchestrator } from '@moelian/upload-engine/server';
 import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
@@ -213,14 +209,6 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
   });
 
   it('覆盖改名互斥、reorder 防并发冲突、batchUpdateStatus/publishAll 联动与末章自动降级及 batchDelete', async () => {
-    const owner = await testDb.db.admin.create({
-      data: {
-        username: 'chapter_owner',
-        nickname: '章节操作员',
-        password: 'hash',
-        status: AccountStatus.Active,
-      },
-    });
     const work = await seedWork(ContentType.Manga, '编目作品', PublishStatus.Draft);
     const prod1 = await testDb.db.resource.create({
       data: {
@@ -336,35 +324,9 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       [ch1.id, 3],
     ]);
 
-    // 改名冲突与上传预留互斥
+    // 改名冲突互斥
     await expect(service.update(ch1.id, { title: '第二话' })).rejects.toMatchObject({
       code: 'CHAPTER_TITLE_CONFLICT',
-      status: 409,
-    });
-    await testDb.db.uploadBatch.create({
-      data: {
-        id: randomUUID(),
-        request_id: 'req-reserve',
-        owner_id: owner.id,
-        work_id: work.id,
-        content_type: ContentType.Manga,
-        status: UploadBatchStatus.Pending,
-        expires_at: new Date(Date.now() + 60_000),
-        chapters: {
-          create: [
-            {
-              client_id: 'c1',
-              title: '预留第四话',
-              sort_order: 4,
-              prefix: 'UploadStaging/reserve/c1/',
-              files: [{ name: '000001.webp', size: 100 }],
-            },
-          ],
-        },
-      },
-    });
-    await expect(service.update(ch1.id, { title: '预留第四话' })).rejects.toMatchObject({
-      code: 'CHAPTER_UPLOADING',
       status: 409,
     });
 

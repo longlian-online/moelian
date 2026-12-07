@@ -43,7 +43,7 @@ const extractRefreshCookie = (headers: {
   return REFRESH_COOKIE_PATTERN.exec(headerStr)?.[1];
 };
 
-describe('Full AppModule E2E 契约与安全验收（11 域 63 端点，PGlite 真实库）', () => {
+describe('Full AppModule E2E 契约与安全验收（11 域 59 端点，PGlite 真实库）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication | undefined;
 
@@ -162,7 +162,7 @@ describe('Full AppModule E2E 契约与安全验收（11 域 63 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部 11 个业务域与 63 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部 11 个业务域与 59 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -188,7 +188,7 @@ describe('Full AppModule E2E 契约与安全验收（11 域 63 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(63);
+    expect(operationCount).toBe(59);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -847,17 +847,28 @@ describe('Full AppModule E2E 契约与安全验收（11 域 63 端点，PGlite �
     expect(emptyWorkRes.statusCode).toBe(400);
     expect(emptyWorkRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
 
-    const emptyBatchRes = await instance.inject({
+    const emptyStagingRes = await instance.inject({
       method: 'POST',
-      url: '/admin/upload-batches',
+      url: '/admin/staging-units',
       headers: {
         authorization: `Bearer ${adminToken}`,
         'content-type': 'application/json',
       },
       payload: '',
     });
-    expect(emptyBatchRes.statusCode).toBe(400);
-    expect(emptyBatchRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
+    expect(emptyStagingRes.statusCode).toBe(400);
+    expect(emptyStagingRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
+
+    const retiredBatchRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/upload-batches',
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        'content-type': 'application/json',
+      },
+      payload: '{}',
+    });
+    expect(retiredBatchRes.statusCode).toBe(404);
 
     expect(errorSpy).not.toHaveBeenCalled();
   });

@@ -3,7 +3,11 @@ import type { SingleAssetAllowedExt } from '@moelian/contracts/common';
 
 import { resolveImageContentType } from '../core/mime.ts';
 import { MAX_PERCENT, toBlobFromBytes } from './engine-state.ts';
-import { sanitizeErrorMessage, UploadEngineLocalError } from './transport.ts';
+import {
+  DEFAULT_UPLOAD_ERROR_MESSAGE,
+  sanitizeErrorMessage,
+  UploadEngineLocalError,
+} from './transport.ts';
 import type { PutObjectInput, UploadTransport } from './transport.ts';
 import type { UploadAssetOptions, UploadAssetResult } from './types.ts';
 import type { TransportRetrier } from './unit-runner.ts';
@@ -33,7 +37,7 @@ const sanitizeThrownAssetError = (error: unknown, signal: AbortSignal): unknown 
   if (error instanceof Error) {
     const cleaned = sanitizeErrorMessage(error.message);
     if (cleaned !== error.message) {
-      return new UploadEngineLocalError(cleaned || '上传操作失败，请稍后重试', { cause: error });
+      return new UploadEngineLocalError(cleaned || DEFAULT_UPLOAD_ERROR_MESSAGE, { cause: error });
     }
   }
   return error;

@@ -3,23 +3,11 @@ import { Injectable } from '@nestjs/common';
 import type {
   AdminStagingUnitDetail,
   AdminStagingUnitListItem,
-  AdminUploadBatchView,
-  AdminUploadFileView,
   StagingUnitFileDetail,
 } from '@moelian/contracts/admin';
 import { SuggestedWorkMetaSchema } from '@moelian/contracts/common';
 import type { StagingFileEntry, StagingUnitStatus } from '@moelian/contracts/common';
-import type { Prisma, UploadBatchChapter } from '@moelian/db';
-
-export const BATCH_INCLUDE = {
-  chapters: {
-    orderBy: { id: 'asc' },
-  },
-} satisfies Prisma.UploadBatchInclude;
-
-export type UploadBatchRecord = Prisma.UploadBatchGetPayload<{
-  include: typeof BATCH_INCLUDE;
-}>;
+import type { Prisma } from '@moelian/db';
 
 export const STAGING_UNIT_INCLUDE = {
   uploader: {
@@ -55,11 +43,6 @@ const EMPTY_NOVEL_DETAIL_PAYLOAD: StagingUnitNovelDetailPayload = {
   novelImageUrls: null,
 };
 
-export interface ResolvedUploadBatchChapter {
-  readonly entry: UploadBatchChapter;
-  readonly files: ReadonlyArray<AdminUploadFileView>;
-}
-
 const summarizeStagingFiles = (files: ReadonlyArray<StagingFileEntry>) => {
   let keptCount = 0;
   let flaggedCount = 0;
@@ -69,9 +52,10 @@ const summarizeStagingFiles = (files: ReadonlyArray<StagingFileEntry>) => {
     totalSize += file.size;
     if (file.kept) {
       keptCount += 1;
-    }
-    if (file.flaggedReason !== undefined) {
-      flaggedCount += 1;
+      // 仅统计仍保留（kept: true）的疑似尾页，避免已剔除项继续触发转正告警。
+      if (file.flaggedReason !== undefined) {
+        flaggedCount += 1;
+      }
     }
   }
 
@@ -85,27 +69,6 @@ const summarizeStagingFiles = (files: ReadonlyArray<StagingFileEntry>) => {
 
 @Injectable()
 export class UploadsMapper {
-  toBatchView(
-    batch: Pick<UploadBatchRecord, 'id' | 'work_id' | 'content_type' | 'status' | 'expires_at'>,
-    chapters: ReadonlyArray<ResolvedUploadBatchChapter>,
-  ): AdminUploadBatchView {
-    return {
-      id: batch.id,
-      workId: batch.work_id,
-      contentType: batch.content_type,
-      status: batch.status,
-      expiresAt: batch.expires_at.toISOString(),
-      chapters: chapters.map(({ entry, files }) => ({
-        clientId: entry.client_id,
-        title: entry.title,
-        sortOrder: entry.sort_order,
-        targetChapterId: entry.target_chapter_id,
-        chapterId: entry.chapter_id,
-        files: [...files],
-      })),
-    };
-  }
-
   toStagingUnitFileDetail(
     file: StagingFileEntry,
     state: StagingUnitFileDetailState,

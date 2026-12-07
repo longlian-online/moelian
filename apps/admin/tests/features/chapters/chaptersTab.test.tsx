@@ -437,7 +437,7 @@ describe('WorkChaptersTab', () => {
     expect(warningSpy).toHaveBeenCalledWith(expect.stringContaining('章节列表已变更'));
   });
 
-  it('单话改名处理 CHAPTER_TITLE_CONFLICT 与 CHAPTER_UPLOADING 错误提示', async () => {
+  it('单话改名处理 CHAPTER_TITLE_CONFLICT 字段冲突与通用 BAD_REQUEST 横幅错误', async () => {
     const user = userEvent.setup();
     let patchCount = 0;
     const work = createSampleWorkDetail({
@@ -456,9 +456,7 @@ describe('WorkChaptersTab', () => {
         }
         if (url.includes('/admin/chapters/501') && init?.method === 'PATCH') {
           patchCount += 1;
-          return orpcErrorResponse(
-            patchCount === 1 ? 'CHAPTER_TITLE_CONFLICT' : 'CHAPTER_UPLOADING',
-          );
+          return orpcErrorResponse(patchCount === 1 ? 'CHAPTER_TITLE_CONFLICT' : 'BAD_REQUEST');
         }
         if (url.includes('/admin/works/28/chapters')) {
           return jsonResponse({
@@ -483,10 +481,10 @@ describe('WorkChaptersTab', () => {
     expect(await screen.findByText('章节标题重复')).toBeTruthy();
 
     await user.clear(input);
-    await user.type(input, '上传中标题');
+    await user.type(input, '异常标题');
     await user.click(screen.getByRole('button', { name: '保存标题' }));
 
-    expect(await screen.findByText('章节正在上传中')).toBeTruthy();
+    expect(await screen.findByText('请求参数异常')).toBeTruthy();
   });
 
   it('支持漫画与小说草稿预览、409 RESOURCE_NOT_READY 提示及单话替换入口接线', async () => {

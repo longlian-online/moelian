@@ -13,6 +13,8 @@ import {
 import type { MangaAllowedExt, NovelImageAllowedExt } from '@moelian/contracts/common';
 
 export {
+  extractFileExtension,
+  extractFileStem,
   isAllowedMangaExt,
   isAllowedNovelImageExt,
   isAllowedSingleAssetExt,
@@ -22,12 +24,6 @@ const INVALID_STORAGE_PATH_MESSAGE = '非法对象存储路径';
 const ADMIN_RESOURCE_UPLOAD_TYPE_SET: ReadonlySet<string> = new Set(
   Object.values(AdminResourceUploadType),
 );
-
-const extractBaseName = (keyOrName: string): string =>
-  keyOrName
-    .replaceAll('\\', '/')
-    .split('/')
-    .findLast((segment) => segment.length > 0) ?? '';
 
 const assertSafeSegments = (segments: ReadonlyArray<string>): void => {
   if (segments.length === 0) {
@@ -70,21 +66,6 @@ const extractResourcePrefix = (
   assertValidIdentifier(ownerKey, '资源归属标识');
   assertValidIdentifier(token, '资源令牌');
   return `${resourceType}/${ownerKey}/${token}/`;
-};
-
-export const extractFileStem = (keyOrName: string): string => {
-  const baseName = extractBaseName(keyOrName);
-  const dotIndex = baseName.lastIndexOf('.');
-  return dotIndex <= 0 ? baseName : baseName.slice(0, dotIndex);
-};
-
-export const extractFileExtension = (keyOrName: string): string => {
-  const baseName = extractBaseName(keyOrName);
-  const dotIndex = baseName.lastIndexOf('.');
-  if (dotIndex <= 0 || dotIndex === baseName.length - 1) {
-    return '';
-  }
-  return baseName.slice(dotIndex + 1).toLowerCase();
 };
 
 export const normalizeStorageKey = (rawKey: string): string => {

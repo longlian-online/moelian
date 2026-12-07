@@ -203,7 +203,7 @@ export const CloudMangaWorkbench = ({
 
   let keptCount = 0;
   let keptTotalSize = 0;
-  let flaggedCount = 0;
+  let totalFlaggedCount = 0;
   let flaggedKeptCount = 0;
   const keptOutputNumbers: Array<number | null> = [];
 
@@ -216,7 +216,7 @@ export const CloudMangaWorkbench = ({
       keptOutputNumbers.push(null);
     }
     if (file.flaggedReason !== undefined && file.flaggedReason.length > 0) {
-      flaggedCount += 1;
+      totalFlaggedCount += 1;
       if (file.kept) {
         flaggedKeptCount += 1;
       }
@@ -264,7 +264,7 @@ export const CloudMangaWorkbench = ({
   };
 
   const handleToggleAllFlagged = (): void => {
-    if (flaggedCount === 0) {
+    if (totalFlaggedCount === 0) {
       return;
     }
     if (flaggedKeptCount > 0) {
@@ -484,7 +484,7 @@ export const CloudMangaWorkbench = ({
         </div>
       </div>
 
-      {flaggedCount > 0 ? (
+      {totalFlaggedCount > 0 ? (
         <div
           className="
             flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-warning/30
@@ -499,7 +499,8 @@ export const CloudMangaWorkbench = ({
               strokeWidth={1.75}
             />
             <span className="tabular-nums">
-              检测到 {flaggedCount} 页疑似汉化组尾页或招募页（当前仍保留 {flaggedKeptCount} 页）
+              检测到 {totalFlaggedCount} 页疑似汉化组尾页或招募页（当前仍保留 {flaggedKeptCount}{' '}
+              页）
             </span>
           </div>
           <Button

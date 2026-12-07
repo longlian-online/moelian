@@ -1,7 +1,12 @@
 import PQueue from 'p-queue';
 import pRetry from 'p-retry';
 
-import { ContentType, NOVEL_INDEX_FILENAME, UPLOAD_LIMITS } from '@moelian/contracts/common';
+import {
+  ContentType,
+  NOVEL_INDEX_FILENAME,
+  StagingUnitStatus,
+  UPLOAD_LIMITS,
+} from '@moelian/contracts/common';
 import type { StagingFileEntry } from '@moelian/contracts/common';
 
 import {
@@ -23,7 +28,6 @@ import type {
   CreateStagingUnitInput,
   PromoteStagingUnitInput,
   PutObjectInput,
-  StagingUnitTransportStatus,
   StagingUnitUploadFileSlot,
   UploadTransport,
 } from './transport.ts';
@@ -316,17 +320,29 @@ const buildCreateStagingUnitInput = (
   return input;
 };
 
+type SealedStagingStatus = typeof StagingUnitStatus.Ready | typeof StagingUnitStatus.Promoted;
+
+const resolveRemoteSealedStatus = (status: StagingUnitStatus): SealedStagingStatus | null => {
+  if (status === StagingUnitStatus.Expired || status === StagingUnitStatus.Discarded) {
+    throw createExpiredStagingError();
+  }
+  if (status === StagingUnitStatus.Ready || status === StagingUnitStatus.Promoted) {
+    return status;
+  }
+  return null;
+};
+
 const syncSealedStatusFromServer = async (
   deps: UnitRunnerDeps,
   job: MutableJobState,
   unit: MutableUnitState,
-  serverStatus: Extract<StagingUnitTransportStatus, 'Ready' | 'Promoted'>,
+  serverStatus: SealedStagingStatus,
 ): Promise<void> => {
   await deps.opfsStore.deleteUnit(job.namespace, unit.unitClientId).catch(() => undefined);
   unit.opfsStaged = false;
   unit.sealed = true;
   unit.needsReselect = false;
-  unit.status = serverStatus === 'Promoted' ? 'promoted' : 'ready';
+  unit.status = serverStatus === StagingUnitStatus.Promoted ? 'promoted' : 'ready';
   await deps.commitUnitState(job, { persist: true });
 };
 
@@ -338,7 +354,6 @@ const uploadUnitToStaging = async (
 ): Promise<void> => {
   let slotMap = new Map<string, StagingUnitUploadFileSlot>();
   let signedAt = deps.now();
-  let serverStatus: StagingUnitTransportStatus = 'Uploading';
 
   const syncSlotsFromServer = (
     files: ReadonlyArray<StagingUnitUploadFileSlot>,
@@ -360,14 +375,11 @@ const uploadUnitToStaging = async (
       signal,
     );
     unit.version = fetched.version;
-    serverStatus = fetched.status;
     syncSlotsFromServer(fetched.files, deps.now());
 
-    if (serverStatus === 'Expired' || serverStatus === 'Discarded') {
-      throw createExpiredStagingError();
-    }
-    if (serverStatus === 'Promoted' || serverStatus === 'Ready') {
-      await syncSealedStatusFromServer(deps, job, unit, serverStatus);
+    const sealedStatus = resolveRemoteSealedStatus(fetched.status);
+    if (sealedStatus !== null) {
+      await syncSealedStatusFromServer(deps, job, unit, sealedStatus);
       return;
     }
     await deps.commitUnitState(job, { persist: true });
@@ -387,14 +399,11 @@ const uploadUnitToStaging = async (
     );
     unit.stagingUnitId = created.id;
     unit.version = created.version;
-    serverStatus = created.status;
     syncSlotsFromServer(created.files, deps.now());
 
-    if (serverStatus === 'Expired' || serverStatus === 'Discarded') {
-      throw createExpiredStagingError();
-    }
-    if (serverStatus === 'Promoted' || serverStatus === 'Ready') {
-      await syncSealedStatusFromServer(deps, job, unit, serverStatus);
+    const sealedStatus = resolveRemoteSealedStatus(created.status);
+    if (sealedStatus !== null) {
+      await syncSealedStatusFromServer(deps, job, unit, sealedStatus);
       return;
     }
     await deps.commitUnitState(job, { persist: true });
@@ -409,11 +418,8 @@ const uploadUnitToStaging = async (
 
   // 章级 single-flight 续签合并，防止 3 路并发同时命中 60s 阈值产生续签风暴。
   let refreshInFlight: Promise<void> | null = null;
-  let remoteSealedStatus: Extract<StagingUnitTransportStatus, 'Ready' | 'Promoted'> | null = null;
-  const readRemoteSealedStatus = (): Extract<
-    StagingUnitTransportStatus,
-    'Ready' | 'Promoted'
-  > | null => remoteSealedStatus;
+  let remoteSealedStatus: SealedStagingStatus | null = null;
+  const readRemoteSealedStatus = (): SealedStagingStatus | null => remoteSealedStatus;
 
   const refreshSlotsSingleFlight = (): Promise<void> => {
     if (refreshInFlight !== null) {
@@ -422,13 +428,10 @@ const uploadUnitToStaging = async (
     refreshInFlight = (async () => {
       const latest = await deps.transport.getStagingUnit(stagingUnitId, unitPutController.signal);
       unit.version = latest.version;
-      serverStatus = latest.status;
-      if (latest.status === 'Expired' || latest.status === 'Discarded') {
-        throw createExpiredStagingError();
-      }
+      const sealedStatus = resolveRemoteSealedStatus(latest.status);
       syncSlotsFromServer(latest.files, deps.now());
-      if (latest.status === 'Ready' || latest.status === 'Promoted') {
-        remoteSealedStatus = latest.status;
+      if (sealedStatus !== null) {
+        remoteSealedStatus = sealedStatus;
         for (const file of unit.files) {
           markFileUploaded(unit, file.storageName);
         }
@@ -605,31 +608,26 @@ const promoteUnit = async (
   ).length;
   const shouldPublishWork = job.publishWork && !hasFailedOtherUnit && remainingToPromote === 0;
 
-  const promoteInput: {
-    version: number;
-    workId: number;
-    title: string;
-    targetChapterId?: number;
-    autoPublish: boolean;
-    publishWork: boolean;
-  } = {
-    version,
-    workId: targetWorkId,
-    title: unit.title,
-    autoPublish: job.autoPublish,
-    publishWork: shouldPublishWork,
-  };
-  if (job.replaceChapterId !== null) {
-    promoteInput.targetChapterId = job.replaceChapterId;
-  }
+  // 单章替换省略 title，保留服务端目标章节最新标题防止覆盖并发改名。
+  const promoteInput: PromoteStagingUnitInput =
+    job.replaceChapterId !== null
+      ? {
+          version,
+          workId: targetWorkId,
+          targetChapterId: job.replaceChapterId,
+          autoPublish: job.autoPublish,
+          publishWork: shouldPublishWork,
+        }
+      : {
+          version,
+          workId: targetWorkId,
+          title: unit.title,
+          autoPublish: job.autoPublish,
+          publishWork: shouldPublishWork,
+        };
 
   const promoted = await deps.retryTransportCall(
-    () =>
-      deps.transport.promoteStagingUnit(
-        stagingUnitId,
-        promoteInput satisfies PromoteStagingUnitInput,
-        signal,
-      ),
+    () => deps.transport.promoteStagingUnit(stagingUnitId, promoteInput, signal),
     signal,
   );
 

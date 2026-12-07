@@ -15,7 +15,7 @@ import type {
   AdminStagingUnitPromoteOutput,
   AdminWorkChapterSync,
 } from '@moelian/contracts/admin';
-import type { Chapter, DbClient, DbTransactionClient } from '@moelian/db';
+import type { Chapter, DbClient } from '@moelian/db';
 import {
   ContentType,
   isUniqueConstraintError,
@@ -31,7 +31,11 @@ import {
 import type { PromoteFilePlan } from '@moelian/upload-engine/core';
 import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
-import { assertStagingUnitReady, parseStagingFiles } from './staging-units.helper.ts';
+import {
+  assertStagingUnitReady,
+  lockStagingUnitRow,
+  parseStagingFiles,
+} from './staging-units.helper.ts';
 
 interface PreparedPromoteStage {
   readonly plan: PromoteFilePlan;
@@ -39,10 +43,6 @@ interface PreparedPromoteStage {
   readonly finalPrefix: string;
   readonly resolvedWordCount: number | null;
 }
-
-const lockStagingUnitRow = async (tx: DbTransactionClient, id: string): Promise<void> => {
-  await tx.$queryRaw`SELECT "id" FROM "StagingUnit" WHERE "id" = ${id}::uuid FOR UPDATE`;
-};
 
 @Injectable()
 export class StagingPromoteService {
@@ -265,7 +265,6 @@ export class StagingPromoteService {
           throw new AppError('BAD_REQUEST', '暂存单元与目标作品内容类型不匹配');
         }
 
-        const resolvedTitle = body.title ?? freshUnit.title;
         const effectiveTargetChapterId =
           body.targetChapterId !== undefined
             ? body.targetChapterId
@@ -293,6 +292,10 @@ export class StagingPromoteService {
             );
           }
         }
+
+        // 单章替换未显式指定新标题时保留目标章节最新标题，避免覆盖并发重命名。
+        const resolvedTitle =
+          target !== null ? (body.title ?? target.title) : (body.title ?? freshUnit.title);
 
         if (target === null || target.title !== resolvedTitle) {
           const duplicateCount = await tx.chapter.count({

@@ -68,8 +68,6 @@ export const TRUNCATE_TABLES = [
   'ReaderClassificationSubmission',
   'Feedback',
   'StagingUnit',
-  'UploadBatchChapter',
-  'UploadBatch',
   'Chapter',
   'WorkTag',
   'Work',

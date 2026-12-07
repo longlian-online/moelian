@@ -1,6 +1,11 @@
 export { createUploadEngine } from './engine.ts';
 export type { UploadIdbStore } from './idb-store.ts';
 export type { UploadOpfsStore } from './opfs-store.ts';
+export {
+  DEFAULT_UPLOAD_ERROR_MESSAGE,
+  sanitizeErrorMessage,
+  UPLOAD_CANCELLED_MESSAGE,
+} from './transport.ts';
 export type {
   CreateAssetResourceInput,
   CreateAssetResourceOutput,
@@ -13,7 +18,6 @@ export type {
   PutObjectInput,
   PutProgressEvent,
   SealStagingUnitOutput,
-  StagingUnitTransportStatus,
   StagingUnitTransportView,
   StagingUnitUploadFileSlot,
   UploadTransport,

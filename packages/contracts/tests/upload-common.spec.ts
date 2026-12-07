@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  FILE_EXT_PATTERN as ADMIN_FILE_EXT_PATTERN,
   ADMIN_RESOURCE_ALLOWED_EXTS,
   ADMIN_RESOURCE_MAX_BYTES,
-  AdminUploadBatchCreateBodySchema,
+  AdminStagingUnitCreateBodySchema,
 } from '../src/admin';
 import {
   ARCHIVE_ALLOWED_EXTS,
   DAY_MS,
-  FILE_EXT_PATTERN,
   isAllowedMangaExt,
   isAllowedNovelImageExt,
   isAllowedSingleAssetExt,
@@ -60,7 +58,7 @@ describe('upload common SSOT', () => {
     expect(SUGGESTED_WORK_META_TEXT_MAX_LENGTH).toBe(128);
   });
 
-  it('导出 5 组格式白名单、真源后缀守卫并与 admin/resources.ts 及 admin/upload-batches.ts 共享真源', () => {
+  it('导出 5 组格式白名单、真源后缀守卫并与 admin/resources.ts 共享真源', () => {
     expect(MANGA_ALLOWED_EXTS).toEqual(['webp', 'png', 'jpg', 'jpeg', 'bmp', 'avif']);
     expect(NOVEL_IMAGE_ALLOWED_EXTS).toEqual(['webp', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'avif']);
     expect(SINGLE_ASSET_ALLOWED_EXTS).toEqual(['webp', 'png', 'jpg', 'jpeg', 'avif']);
@@ -77,11 +75,10 @@ describe('upload common SSOT', () => {
 
     expect(ADMIN_RESOURCE_ALLOWED_EXTS).toBe(SINGLE_ASSET_ALLOWED_EXTS);
     expect(ADMIN_RESOURCE_MAX_BYTES).toBe(UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES);
-    expect(ADMIN_FILE_EXT_PATTERN).toBe(FILE_EXT_PATTERN);
     expect(UPLOAD_STAGING_PREFIX).toBe('UploadStaging/');
   });
 
-  it('校验 UPLOAD_IDENTIFIER_PATTERN、UPLOAD_FILE_NAME_PATTERN 与 FILE_EXT_PATTERN 边界', () => {
+  it('校验 UPLOAD_IDENTIFIER_PATTERN 与 UPLOAD_FILE_NAME_PATTERN 边界', () => {
     expect(UPLOAD_IDENTIFIER_PATTERN.test('unit_01-abc')).toBe(true);
     expect(UPLOAD_IDENTIFIER_PATTERN.test('a'.repeat(80))).toBe(true);
     expect(UPLOAD_IDENTIFIER_PATTERN.test('')).toBe(false);
@@ -98,10 +95,6 @@ describe('upload common SSOT', () => {
     expect(UPLOAD_FILE_NAME_PATTERN.test('script.svg')).toBe(false);
     expect(UPLOAD_FILE_NAME_PATTERN.test('archive.zip')).toBe(false);
     expect(UPLOAD_FILE_NAME_PATTERN.test('.webp')).toBe(false);
-
-    expect('000001.webp'.replace(FILE_EXT_PATTERN, '')).toBe('000001');
-    expect('a.b.png'.replace(FILE_EXT_PATTERN, '')).toBe('a.b');
-    expect('no-ext'.replace(FILE_EXT_PATTERN, '')).toBe('no-ext');
   });
 
   it('校验 StagingFileEntrySchema、StagingFilesSchema 与 SuggestedWorkMetaSchema 合法与非法边界', () => {
@@ -185,34 +178,35 @@ describe('upload common SSOT', () => {
     ).toBe(false);
   });
 
-  it('保持 AdminUploadBatchCreateBodySchema 消费 UPLOAD_LIMITS 真源后的校验行为不变', () => {
-    const validMangaBatch = AdminUploadBatchCreateBodySchema.parse({
+  it('保持 AdminStagingUnitCreateBodySchema 消费 UPLOAD_LIMITS 真源后的校验行为一致', () => {
+    const validUnit = AdminStagingUnitCreateBodySchema.parse({
       requestId: 'req-01',
-      workId: 1,
       contentType: 'Manga',
-      chapters: [
+      title: '第一话',
+      files: [
         {
-          clientId: 'ch-1',
-          title: '第一话',
-          files: [
-            { name: '000001.webp', size: 1024 },
-            { name: '000002.png', size: 2048 },
-          ],
+          fileId: 'f1',
+          storageName: '000001.webp',
+          originalName: '001.webp',
+          size: 1024,
+          kept: true,
         },
       ],
     });
-    expect(validMangaBatch.chapters).toHaveLength(1);
+    expect(validUnit.files).toHaveLength(1);
 
     expect(
-      AdminUploadBatchCreateBodySchema.safeParse({
+      AdminStagingUnitCreateBodySchema.safeParse({
         requestId: 'req-02',
-        workId: 1,
         contentType: 'Manga',
-        chapters: [
+        title: '第一话',
+        files: [
           {
-            clientId: 'ch-1',
-            title: '第一话',
-            files: [{ name: '000002.webp', size: 1024 }],
+            fileId: 'f1',
+            storageName: '000001.webp',
+            originalName: '001.webp',
+            size: UPLOAD_LIMITS.MAX_FILE_BYTES + 1,
+            kept: true,
           },
         ],
       }).success,

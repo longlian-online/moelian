@@ -13,8 +13,12 @@ import {
 } from '@moelian/contracts/common';
 import type { StagingFileEntry, SuggestedWorkMeta } from '@moelian/contracts/common';
 import { containsFilter, StagingUnitStatus } from '@moelian/db';
-import type { ContentType, Prisma, StagingUnit } from '@moelian/db';
+import type { ContentType, DbTransactionClient, Prisma, StagingUnit } from '@moelian/db';
 import { validateStagingManifest } from '@moelian/upload-engine/core';
+
+export const lockStagingUnitRow = async (tx: DbTransactionClient, id: string): Promise<void> => {
+  await tx.$queryRaw`SELECT "id" FROM "StagingUnit" WHERE "id" = ${id}::uuid FOR UPDATE`;
+};
 
 export const parseStagingFiles = (raw: Prisma.JsonValue): Array<StagingFileEntry> =>
   StagingFilesSchema.parse(raw);

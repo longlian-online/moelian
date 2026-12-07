@@ -217,8 +217,6 @@ const TABLE_WRITE_OWNERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   resource: ['resources'],
   analyticsEvent: ['analytics'],
   workHourlyMetric: ['analytics'],
-  uploadBatch: ['uploads'],
-  uploadBatchChapter: ['uploads'],
   stagingUnit: ['uploads'],
   feedback: ['feedbacks'],
   readerClassificationSubmission: ['reader-classifications'],
@@ -483,7 +481,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(63);
+    expect(procedures.size).toBe(59);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];

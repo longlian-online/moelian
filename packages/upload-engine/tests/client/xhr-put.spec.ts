@@ -1,16 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_ERRORS } from '@moelian/contracts/errors';
-import type { AppErrorCode } from '@moelian/contracts/errors';
 
 import {
-  CONTRACT_NON_RETRYABLE_ERROR_MESSAGES,
   defaultFormatErrorMessage,
   extractTransportErrorCode,
   extractTransportErrorStatus,
   isNonRetryableTransportError,
   NON_RETRYABLE_DOMAIN_CODES,
   normalizeTransportError,
+  sanitizeErrorMessage,
 } from '../../src/client/transport.ts';
 import type { PutProgressEvent } from '../../src/client/transport.ts';
 import { ADMIN_ASSET_ACCEPT, DEFAULT_TXT_SPLIT_REGEX_SOURCE } from '../../src/client/types.ts';
@@ -246,7 +245,15 @@ describe('xhrPutObject and transport helpers', () => {
     expect(
       defaultFormatErrorMessage(new Error('Failed PUT https://cos.example.com/a?token=xyz')),
     ).toBe('Failed PUT [已脱敏链接]');
-    expect(defaultFormatErrorMessage({ code: 'STAGING_UNIT_EXPIRED' })).toContain('已过期');
+    expect(sanitizeErrorMessage('retry failed q-signature=abc123&token=secret999')).toBe(
+      'retry failed q-signature=[已脱敏]&token=[已脱敏]',
+    );
+    expect(sanitizeErrorMessage('x-cos-security-token=sec_xyz')).toBe(
+      'x-cos-security-token=[已脱敏]',
+    );
+    expect(defaultFormatErrorMessage({ code: 'STAGING_UNIT_EXPIRED' })).toBe(
+      APP_ERRORS.STAGING_UNIT_EXPIRED.message,
+    );
 
     expect(formatTransferSpeed(0)).toBe('0 B/s');
     expect(formatTransferSpeed(512)).toBe('512.00 B/s');
@@ -256,11 +263,7 @@ describe('xhrPutObject and transport helpers', () => {
     expect(ADMIN_ASSET_ACCEPT).toBe('image/webp,image/png,image/jpeg,image/avif');
     expect(new RegExp(DEFAULT_TXT_SPLIT_REGEX_SOURCE).test('第一章 起始')).toBe(true);
 
-    // 守护 transport.ts 不可重试契约错误码为 @moelian/contracts/errors 真源的严格子集，防止漂移同时保持 src/client 零 @orpc/* 类型依赖。
-    const contractSubset = CONTRACT_NON_RETRYABLE_ERROR_MESSAGES satisfies Partial<
-      Record<AppErrorCode, string>
-    >;
-    for (const code of Object.keys(contractSubset)) {
+    for (const code of NON_RETRYABLE_DOMAIN_CODES) {
       expect(Object.hasOwn(APP_ERRORS, code)).toBe(true);
     }
   });

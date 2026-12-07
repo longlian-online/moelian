@@ -59,12 +59,12 @@ import {
   SortOrder,
   SortOrderSchema,
   splitClassificationTags,
+  StagingUnitStatus,
+  StagingUnitStatusSchema,
   TagKind,
   TagKindSchema,
   TagMatchMode,
   TagMatchModeSchema,
-  UploadBatchStatus,
-  UploadBatchStatusSchema,
   UsernameSchema,
   WorkTagBadgeSchema,
 } from '../src/common';
@@ -103,10 +103,11 @@ describe('enums', () => {
       'SerialLatestChapter',
       'CompletedLastChapter',
     ]);
-    expect(Object.values(UploadBatchStatus)).toEqual([
-      'Pending',
-      'Completed',
-      'Cancelled',
+    expect(Object.values(StagingUnitStatus)).toEqual([
+      'Uploading',
+      'Ready',
+      'Promoted',
+      'Discarded',
       'Expired',
     ]);
     expect(Object.values(SortOrder)).toEqual(['asc', 'desc']);
@@ -134,7 +135,7 @@ describe('enums', () => {
     expect(AdminResourceUploadTypeSchema.safeParse('ExtractManga').success).toBe(false);
     expect(ResourceStatusSchema.parse('Pending')).toBe('Pending');
     expect(ReaderClassificationSceneSchema.parse('FirstChapter')).toBe('FirstChapter');
-    expect(UploadBatchStatusSchema.parse('Cancelled')).toBe('Cancelled');
+    expect(StagingUnitStatusSchema.parse('Ready')).toBe('Ready');
     expect(SortOrderSchema.parse('desc')).toBe('desc');
     expect(TagMatchModeSchema.parse('ALL')).toBe('ALL');
     expect(PublicWorkSortSchema.parse('UPDATE')).toBe('UPDATE');
@@ -394,10 +395,12 @@ describe('reader-classification', () => {
 });
 
 describe('errors and contract bases', () => {
-  it('导出 27 个领域错误并全部映射到明确 HTTP 状态码', () => {
-    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(27);
-    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(27);
+  it('导出 25 个领域错误并全部映射到明确 HTTP 状态码', () => {
+    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(25);
+    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(25);
     expect(DOMAIN_ERRORS).not.toHaveProperty('USER_DISABLED');
+    expect(DOMAIN_ERRORS).not.toHaveProperty('UPLOAD_BATCH_EXPIRED');
+    expect(DOMAIN_ERRORS).not.toHaveProperty('CHAPTER_UPLOADING');
 
     for (const code of Object.keys(APP_ERRORS)) {
       expect(resolveErrorStatus(code, -1)).not.toBe(-1);

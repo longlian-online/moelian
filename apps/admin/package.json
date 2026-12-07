@@ -26,7 +26,6 @@
     "@tanstack/react-table": "catalog:tanstack",
     "@tanstack/react-virtual": "catalog:tanstack",
     "lucide-react": "catalog:react",
-    "mammoth": "catalog:utils",
     "motion": "catalog:react",
     "react": "catalog:react",
     "react-dom": "catalog:react",

@@ -396,7 +396,7 @@ export class WorksService {
     });
   }
 
-  /** 按全站统一锁序加锁活跃作品行（Work FOR UPDATE -> UploadBatch -> Chapter）。 */
+  /** 按全站统一锁序加锁活跃作品行（Work FOR UPDATE -> StagingUnit -> Chapter）。 */
   async lockWorkInTx(workId: number, tx: DbTransactionClient): Promise<boolean> {
     const rows = await tx.$queryRaw<Array<{ id: number }>>`
       SELECT "id" FROM "Work" WHERE "id" = ${workId} AND "deleted_at" IS NULL FOR UPDATE

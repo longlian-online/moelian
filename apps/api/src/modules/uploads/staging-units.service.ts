@@ -27,7 +27,7 @@ import {
   UPLOAD_LIMITS,
 } from '@moelian/contracts/common';
 import type { StagingFileEntry } from '@moelian/contracts/common';
-import type { DbClient, DbTransactionClient, StagingUnit } from '@moelian/db';
+import type { DbClient, StagingUnit } from '@moelian/db';
 import { ContentType, isUniqueConstraintError, StagingUnitStatus } from '@moelian/db';
 import {
   extractFileStem,
@@ -44,6 +44,7 @@ import {
   buildStagingUnitListWhere,
   isSameCreatePayload,
   isStagingUnitExpired,
+  lockStagingUnitRow,
   parseStagingFiles,
   resolveEffectiveStagingUnitStatus,
   updateNovelIndexFileSize,
@@ -52,10 +53,6 @@ import { STAGING_UNIT_INCLUDE, UploadsMapper } from './uploads.mapper.ts';
 import type { StagingUnitRecord } from './uploads.mapper.ts';
 
 const NOVEL_INDEX_TX_TIMEOUT_MS = 30_000;
-
-const lockStagingUnitRow = async (tx: DbTransactionClient, id: string): Promise<void> => {
-  await tx.$queryRaw`SELECT "id" FROM "StagingUnit" WHERE "id" = ${id}::uuid FOR UPDATE`;
-};
 
 const signKeys = async (
   keys: ReadonlyArray<string>,

@@ -3,7 +3,7 @@ import type { KnipConfig } from 'knip';
 const config: KnipConfig = {
   // TODO(MOE-45-phase4): 阶段 4 移除 ignoreWorkspaces 恢复 apps/main 检查
   ignoreWorkspaces: ['apps/main'],
-  // TODO(upload-engine, MOE-45-phase4): catalogs.upload 按 Slice 0/2/3 渐进消费，且 apps/main 阶段 4 恢复纳检后一并移除
+  // TODO(MOE-45-phase4): apps/main 暂未纳检，阶段 4 恢复全仓扫描后移除
   ignoreIssues: {
     'pnpm-workspace.yaml': ['catalog'],
   },
@@ -34,14 +34,7 @@ const config: KnipConfig = {
       entry: ['tests/smoke/**/*.mjs'],
     },
     'apps/admin': {
-      entry: ['src/routes/**/*.{ts,tsx}', 'src/workers/**/*.ts'],
-      ignore: [
-        'src/routeTree.gen.ts',
-        // TODO(upload-engine, Slice 7): 过渡期暂留旧上传内核与单图工具，Slice 7 统一物理删除
-        'src/features/upload/kernel/**',
-        'src/features/upload/{blob-url-registry,types,upload-batch-executor,upload-center.store,upload-recovery,upload-runner,upload-worker-driver}.ts',
-        'src/features/media/upload-resource.ts',
-      ],
+      entry: ['src/routes/**/*.{ts,tsx}'],
     },
     'packages/contracts': {
       entry: ['tests/**/*.spec.ts'],

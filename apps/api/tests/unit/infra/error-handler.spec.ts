@@ -44,16 +44,16 @@ describe('AppError & ErrorHandlerService 统一错误处理', () => {
     expect(conflict.status).toBe(409);
     expect(conflict.message).toBe(DOMAIN_ERRORS.WORK_TITLE_CONFLICT.message);
 
-    const expired = new AppError('UPLOAD_BATCH_EXPIRED', '批次已失效', {
+    const expired = new AppError('STAGING_UNIT_EXPIRED', '暂存单元已失效', {
       data: { attemptsRemaining: 3 },
     });
     expect(expired.status).toBe(410);
-    expect(expired.message).toBe('批次已失效');
+    expect(expired.message).toBe('暂存单元已失效');
 
     const orpcError = handler.translateForOrpc(expired);
     expect(orpcError).toBeInstanceOf(ORPCError);
-    expect(orpcError.code).toBe('UPLOAD_BATCH_EXPIRED');
-    expect(orpcError.message).toBe('批次已失效');
+    expect(orpcError.code).toBe('STAGING_UNIT_EXPIRED');
+    expect(orpcError.message).toBe('暂存单元已失效');
     expect(orpcError.data).toEqual({ attemptsRemaining: 3 });
     expect(resolveErrorStatus(orpcError.code)).toBe(410);
   });
