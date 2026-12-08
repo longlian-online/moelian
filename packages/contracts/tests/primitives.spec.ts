@@ -5,38 +5,50 @@ import { z } from 'zod';
 
 import { adminBase, authBase, publicBase } from '../src/base';
 import {
+  AccountStatus,
+  AccountStatusSchema,
+  AdminResourceUploadType,
+  AdminResourceUploadTypeSchema,
   AdminWorkSortKey,
   AdminWorkSortKeySchema,
   ContentType,
   ContentTypeSchema,
+  countNovelWords,
   createPaginatedSchema,
   createPaginationQuerySchema,
   DAY_MS,
   formatSiteDate,
   formatSiteDateTime,
-  isEndingTagName,
   IsoDateTimeSchema,
   isValidSiteDate,
   LengthType,
   LengthTypeSchema,
   MAX_INT32,
   MAX_READER_CLASSIFICATION_GENRES,
+  MIN_COMPLETE_ENDING_TAGS,
   MIN_READER_CLASSIFICATION_GENRES,
-  normalizeEndingTagName,
+  NOVEL_INDEX_FILENAME,
+  NOVEL_INDEX_MAX_BYTES,
+  NovelIndexBlockSchema,
+  NovelIndexSchema,
+  parsePositiveInt32,
   PasswordSchema,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
   PublicWorkSort,
   PublicWorkSortSchema,
+  PublishStatus,
+  PublishStatusSchema,
   QueryBooleanSchema,
+  QueryPositiveIntArraySchema,
   QueryStringArraySchema,
   ReaderClassificationScene,
   ReaderClassificationSceneSchema,
   resolveReaderClassificationScene,
+  ResourceStatus,
+  ResourceStatusSchema,
   ResourceType,
   ResourceTypeSchema,
-  Role,
-  RoleSchema,
   sceneRequiresEnding,
   SerialStatus,
   SerialStatusSchema,
@@ -47,13 +59,14 @@ import {
   SortOrder,
   SortOrderSchema,
   splitClassificationTags,
-  Status,
-  StatusSchema,
+  StagingUnitStatus,
+  StagingUnitStatusSchema,
+  TagKind,
+  TagKindSchema,
   TagMatchMode,
   TagMatchModeSchema,
-  UploadBatchStatus,
-  UploadBatchStatusSchema,
   UsernameSchema,
+  WorkTagBadgeSchema,
 } from '../src/common';
 import {
   APP_ERRORS,
@@ -70,50 +83,64 @@ import {
 } from '../src/errors';
 
 describe('enums', () => {
-  it('导出与 Prisma 保持一致的枚举字面量及 Zod Schema', () => {
+  it('导出与终态 Prisma 保持一致的枚举字面量及 Zod Schema', () => {
+    expect(Object.values(AccountStatus)).toEqual(['Active', 'Disabled']);
     expect(Object.values(ContentType)).toEqual(['Manga', 'Novel']);
     expect(Object.values(LengthType)).toEqual(['Short', 'Medium', 'Long']);
     expect(Object.values(SerialStatus)).toEqual(['Serializing', 'Completed']);
-    expect(Object.values(Status)).toEqual(['Disable', 'Enable']);
-    expect(Object.values(Role)).toEqual(['Normal', 'SuperAdmin']);
+    expect(Object.values(PublishStatus)).toEqual(['Draft', 'Published']);
+    expect(Object.values(TagKind)).toEqual(['Genre', 'Ending']);
     expect(Object.values(ResourceType)).toEqual([
       'Avatar',
       'Cover',
-      'Manga',
-      'Novel',
       'ExtractManga',
       'ExtractNovel',
     ]);
+    expect(Object.values(AdminResourceUploadType)).toEqual(['Avatar', 'Cover']);
+    expect(Object.values(ResourceStatus)).toEqual(['Pending', 'Active']);
     expect(Object.values(ReaderClassificationScene)).toEqual([
       'FirstChapter',
       'SerialLatestChapter',
       'CompletedLastChapter',
     ]);
-    expect(Object.values(UploadBatchStatus)).toEqual(['Pending', 'Completed', 'Expired']);
+    expect(Object.values(StagingUnitStatus)).toEqual([
+      'Uploading',
+      'Ready',
+      'Promoted',
+      'Discarded',
+      'Expired',
+    ]);
     expect(Object.values(SortOrder)).toEqual(['asc', 'desc']);
     expect(Object.values(TagMatchMode)).toEqual(['ANY', 'ALL']);
     expect(Object.values(PublicWorkSort)).toEqual(['UPDATE', 'PUBLISH']);
     expect(Object.values(AdminWorkSortKey)).toEqual([
-      'id',
+      'createdAt',
+      'lastChapterPublishedAt',
+      'updatedAt',
       'title',
-      'contentType',
-      'author',
+      'viewCount',
+      'chapterViewCount',
       'bound',
     ]);
 
+    expect(AccountStatusSchema.parse('Active')).toBe('Active');
     expect(ContentTypeSchema.parse('Manga')).toBe('Manga');
     expect(LengthTypeSchema.parse('Medium')).toBe('Medium');
     expect(SerialStatusSchema.parse('Completed')).toBe('Completed');
-    expect(StatusSchema.parse('Enable')).toBe('Enable');
-    expect(RoleSchema.parse('SuperAdmin')).toBe('SuperAdmin');
+    expect(PublishStatusSchema.parse('Published')).toBe('Published');
+    expect(TagKindSchema.parse('Ending')).toBe('Ending');
     expect(ResourceTypeSchema.parse('ExtractNovel')).toBe('ExtractNovel');
+    expect(ResourceTypeSchema.safeParse('Manga').success).toBe(false);
+    expect(AdminResourceUploadTypeSchema.parse('Cover')).toBe('Cover');
+    expect(AdminResourceUploadTypeSchema.safeParse('ExtractManga').success).toBe(false);
+    expect(ResourceStatusSchema.parse('Pending')).toBe('Pending');
     expect(ReaderClassificationSceneSchema.parse('FirstChapter')).toBe('FirstChapter');
-    expect(UploadBatchStatusSchema.parse('Pending')).toBe('Pending');
+    expect(StagingUnitStatusSchema.parse('Ready')).toBe('Ready');
     expect(SortOrderSchema.parse('desc')).toBe('desc');
     expect(TagMatchModeSchema.parse('ALL')).toBe('ALL');
     expect(PublicWorkSortSchema.parse('UPDATE')).toBe('UPDATE');
-    expect(AdminWorkSortKeySchema.parse('contentType')).toBe('contentType');
-    expect(AdminWorkSortKeySchema.safeParse('content_type').success).toBe(false);
+    expect(AdminWorkSortKeySchema.parse('lastChapterPublishedAt')).toBe('lastChapterPublishedAt');
+    expect(AdminWorkSortKeySchema.safeParse('contentType').success).toBe(false);
   });
 });
 
@@ -142,14 +169,34 @@ describe('primitives', () => {
     });
   });
 
-  it('校验单值/数组 query 与布尔 query', () => {
+  it('校验单值/数组 query（含正整数数组）、布尔 query 与作品标签徽标', () => {
     expect(QueryStringArraySchema.parse('校园')).toEqual(['校园']);
     expect(QueryStringArraySchema.parse(['校园', '古风'])).toEqual(['校园', '古风']);
+
+    expect(QueryPositiveIntArraySchema.parse(7)).toEqual([7]);
+    expect(QueryPositiveIntArraySchema.parse('7')).toEqual([7]);
+    expect(QueryPositiveIntArraySchema.parse(['1', '2'])).toEqual([1, 2]);
+    expect(QueryPositiveIntArraySchema.parse([3, 4])).toEqual([3, 4]);
+    expect(QueryPositiveIntArraySchema.safeParse('0').success).toBe(false);
+    expect(QueryPositiveIntArraySchema.safeParse(['1', 'abc']).success).toBe(false);
 
     expect(QueryBooleanSchema.parse(true)).toBe(true);
     expect(QueryBooleanSchema.parse('true')).toBe(true);
     expect(QueryBooleanSchema.parse('false')).toBe(false);
     expect(QueryBooleanSchema.safeParse('yes').success).toBe(false);
+
+    expect(WorkTagBadgeSchema.parse({ id: 1, name: 'HE', kind: 'Ending' })).toEqual({
+      id: 1,
+      name: 'HE',
+      kind: 'Ending',
+    });
+    expect(NOVEL_INDEX_FILENAME).toBe('index.json');
+    expect(MIN_COMPLETE_ENDING_TAGS).toBe(2);
+    expect(parsePositiveInt32('1')).toBe(1);
+    expect(parsePositiveInt32(String(MAX_INT32))).toBe(MAX_INT32);
+    expect(parsePositiveInt32(String(MAX_INT32 + 1))).toBeNull();
+    expect(parsePositiveInt32('0')).toBeNull();
+    expect(parsePositiveInt32('01')).toBeNull();
   });
 
   it('修正用户名校验规则与报错文案，不再误提示密码规则', () => {
@@ -185,6 +232,27 @@ describe('primitives', () => {
     expect(tooLong.success).toBe(false);
     const tooLongMessage = tooLong.success ? undefined : tooLong.error.issues[0]?.message;
     expect(tooLongMessage).toBe('密码不能多于18个字符');
+  });
+});
+
+describe('novel', () => {
+  it('校验小说索引结构并按去空白 Unicode 码位精确统计正文字数', () => {
+    expect(NOVEL_INDEX_MAX_BYTES).toBe(10 * 1024 * 1024);
+
+    const blocks = NovelIndexSchema.parse([
+      { type: 'text', content: '  第一段\t文字\n  ' },
+      { type: 'img', url: 'img_001' },
+      { type: 'text', content: 'Hi 🌸 12' },
+    ]);
+    expect(blocks).toHaveLength(3);
+    // '第一段文字'(5) + 'Hi'(2) + '🌸'(1 Unicode code point) + '12'(2) = 10
+    expect(countNovelWords(blocks)).toBe(10);
+    expect(countNovelWords([{ type: 'img', url: 'only_img' }])).toBe(0);
+
+    expect(NovelIndexBlockSchema.safeParse({ type: 'img', url: '../evil.png' }).success).toBe(
+      false,
+    );
+    expect(NovelIndexSchema.safeParse([]).success).toBe(false);
   });
 });
 
@@ -274,31 +342,32 @@ describe('time', () => {
 });
 
 describe('reader-classification', () => {
-  it('正确分离 HE/BE 结局标签与题材标签', () => {
+  it('按 Tag.kind 动态分离结局标签与题材标签并判断结局完备性', () => {
     expect(MIN_READER_CLASSIFICATION_GENRES).toBe(1);
     expect(MAX_READER_CLASSIFICATION_GENRES).toBe(3);
-    expect(normalizeEndingTagName(' he ')).toBe('HE');
-    expect(normalizeEndingTagName('BE')).toBe('BE');
-    expect(normalizeEndingTagName('校园')).toBeNull();
-    expect(isEndingTagName('be')).toBe(true);
-    expect(isEndingTagName('校园')).toBe(false);
 
-    const result = splitClassificationTags([
-      { id: 1, content: '校园' },
-      { id: 2, content: ' be ' },
-      { id: 3, content: '古风' },
-      { id: 4, content: 'HE' },
+    const complete = splitClassificationTags([
+      { id: 1, name: '校园', kind: TagKind.Genre },
+      { id: 2, name: 'OE', kind: TagKind.Ending },
+      { id: 3, name: '古风', kind: TagKind.Genre },
+      { id: 4, name: '自定义好结局', kind: TagKind.Ending },
     ]);
 
-    expect(result.genreTags).toEqual([
-      { id: 1, content: '校园' },
-      { id: 3, content: '古风' },
+    expect(complete.genreTags).toEqual([
+      { id: 1, name: '校园', kind: TagKind.Genre },
+      { id: 3, name: '古风', kind: TagKind.Genre },
     ]);
-    expect(result.endingTags).toEqual([
-      { id: 4, content: 'HE' },
-      { id: 2, content: ' be ' },
+    expect(complete.endingTags).toEqual([
+      { id: 2, name: 'OE', kind: TagKind.Ending },
+      { id: 4, name: '自定义好结局', kind: TagKind.Ending },
     ]);
-    expect(result.hasCompleteEndings).toBe(true);
+    expect(complete.hasCompleteEndings).toBe(true);
+
+    const incomplete = splitClassificationTags([
+      { id: 1, name: '校园', kind: TagKind.Genre },
+      { id: 2, name: 'HE', kind: TagKind.Ending },
+    ]);
+    expect(incomplete.hasCompleteEndings).toBe(false);
   });
 
   it('基于章节位置与连载状态判定采集场景', () => {
@@ -326,14 +395,35 @@ describe('reader-classification', () => {
 });
 
 describe('errors and contract bases', () => {
-  it('所有公共与领域错误均映射到明确 HTTP 状态码且修正历史错别字', () => {
+  it('导出 25 个领域错误并全部映射到明确 HTTP 状态码', () => {
+    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(25);
+    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(25);
+    expect(DOMAIN_ERRORS).not.toHaveProperty('USER_DISABLED');
+    expect(DOMAIN_ERRORS).not.toHaveProperty('UPLOAD_BATCH_EXPIRED');
+    expect(DOMAIN_ERRORS).not.toHaveProperty('CHAPTER_UPLOADING');
+
     for (const code of Object.keys(APP_ERRORS)) {
       expect(resolveErrorStatus(code, -1)).not.toBe(-1);
     }
 
-    expect(DOMAIN_ERROR_STATUS_MAP.USER_DISABLED).toBe(403);
-    expect(DOMAIN_ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
+    expect(DOMAIN_ERROR_STATUS_MAP.ADMIN_DISABLED).toBe(403);
+    expect(DOMAIN_ERROR_STATUS_MAP.CURRENT_PASSWORD_INVALID).toBe(400);
+    expect(DOMAIN_ERROR_STATUS_MAP.ADMIN_SELF_ACTION_FORBIDDEN).toBe(403);
+    expect(DOMAIN_ERROR_STATUS_MAP.LAST_ACTIVE_ADMIN_REQUIRED).toBe(409);
+    expect(DOMAIN_ERROR_STATUS_MAP.WORK_NO_PUBLISHED_CHAPTERS).toBe(409);
+    expect(DOMAIN_ERROR_STATUS_MAP.WORK_CONTENT_TYPE_LOCKED).toBe(409);
+    expect(DOMAIN_ERROR_STATUS_MAP.MULTIPLE_ENDING_TAGS).toBe(409);
+    expect(DOMAIN_ERROR_STATUS_MAP.TAG_KIND_LOCKED).toBe(409);
+    expect(DOMAIN_ERROR_STATUS_MAP.CHAPTER_ORDER_STALE).toBe(409);
+    expect(DOMAIN_ERROR_STATUS_MAP.RESOURCE_INVALID).toBe(400);
+    expect(DOMAIN_ERROR_STATUS_MAP.STAGING_UNIT_EXPIRED).toBe(410);
+    expect(DOMAIN_ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
+    expect(ERROR_STATUS_MAP.STAGING_UNIT_EXPIRED).toBe(410);
+    expect(ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
     expect(ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
+    expect(DOMAIN_ERRORS.WORK_HAS_CHAPTERS).toEqual({
+      message: '该作品下仍存在章节，请先清空章节后再删除',
+    });
     expect(DOMAIN_ERRORS.TAG_IN_USE).toEqual({ message: '该标签下仍关联作品，无法删除' });
     expect(PUBLIC_ERRORS).not.toHaveProperty('INTERNAL_SERVER_ERROR');
     expect(APP_ERRORS).not.toHaveProperty('INTERNAL_SERVER_ERROR');

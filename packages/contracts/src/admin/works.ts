@@ -11,11 +11,12 @@ import {
   LengthTypeSchema,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
+  PublishStatusSchema,
   QueryBooleanSchema,
-  QueryStringArraySchema,
+  QueryPositiveIntArraySchema,
   SerialStatusSchema,
   SortOrderSchema,
-  StatusSchema,
+  WorkTagBadgeSchema,
 } from '../common/index.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 
@@ -30,103 +31,123 @@ const AdminWorkGroupSchema = z
   .max(32, '汉化组名最多32个字符')
   .transform((value) => value || null)
   .nullable()
-  .optional();
+  .default(null);
+
+const AdminWorkTagIdsSchema = z
+  .array(PositiveIntIdSchema)
+  .max(50, '标签最多选择50个')
+  .transform((ids) => [...new Set(ids)]);
 
 export const AdminWorkListQuerySchema = createPaginationQuerySchema({
   defaultPage: 1,
-  defaultLimit: 20,
+  defaultLimit: 24,
   maxLimit: 100,
 })
   .extend({
-    id: PositiveIntIdParamSchema.optional(),
+    q: z.string().trim().min(1).max(100).optional(),
+    status: PublishStatusSchema.optional(),
     contentType: ContentTypeSchema.optional(),
     lengthType: LengthTypeSchema.optional(),
-    status: StatusSchema.optional(),
-    typeId: PositiveIntIdParamSchema.optional(),
     serialStatus: SerialStatusSchema.optional(),
-    author: z.string().min(1, '作者名不能为空').max(32, '作者名最多32个字符').optional(),
-    title: z.string().min(1, '标题不能为空').max(64, '标题最多64个字符').optional(),
-    tags: QueryStringArraySchema.optional(),
-    sortBy: AdminWorkSortKeySchema.optional(),
-    sortOrder: SortOrderSchema.optional(),
+    tagIds: QueryPositiveIntArraySchema.optional(),
+    hasReadyDraft: QueryBooleanSchema.optional(),
+    hasClassification: QueryBooleanSchema.optional(),
     boundToTagId: PositiveIntIdParamSchema.optional(),
     boundToTag: QueryBooleanSchema.optional(),
+    sort: AdminWorkSortKeySchema.optional(),
+    order: SortOrderSchema.optional(),
   })
   .strict();
 export type AdminWorkListQuery = z.infer<typeof AdminWorkListQuerySchema>;
 
 export const AdminWorkListItemSchema = z.object({
   id: PositiveIntIdSchema,
-  bizNo: z.string().min(1),
   title: z.string(),
   author: z.string(),
   group: z.string().nullable(),
   contentType: ContentTypeSchema,
   lengthType: LengthTypeSchema,
   serialStatus: SerialStatusSchema,
-  status: StatusSchema,
+  status: PublishStatusSchema,
   description: z.string(),
-  coverUrl: z.string(),
-  tags: z.array(z.string()),
+  coverUrl: z.string().nullable(),
+  tags: z.array(WorkTagBadgeSchema),
+  publishedChapterCount: z.number().int().nonnegative(),
+  totalChapterCount: z.number().int().nonnegative(),
+  readyDraftChapterCount: z.number().int().nonnegative(),
+  classificationCount: z.number().int().nonnegative(),
   viewCount: z.number().int().nonnegative(),
   chapterViewCount: z.number().int().nonnegative(),
+  publishedAt: IsoDateTimeSchema.nullable(),
+  lastChapterPublishedAt: IsoDateTimeSchema.nullable(),
   createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
 });
 export type AdminWorkListItem = z.infer<typeof AdminWorkListItemSchema>;
 
 export const AdminWorkDetailSchema = AdminWorkListItemSchema.extend({
-  typeId: PositiveIntIdSchema.nullable(),
   coverId: PositiveIntIdSchema.nullable(),
-  tagIds: z.array(PositiveIntIdSchema),
-  updatedAt: IsoDateTimeSchema.nullable(),
 });
 export type AdminWorkDetail = z.infer<typeof AdminWorkDetailSchema>;
 
 export const AdminWorkListOutputSchema = createPaginatedSchema(AdminWorkListItemSchema);
 export type AdminWorkListOutput = z.infer<typeof AdminWorkListOutputSchema>;
 
-export const AdminWorkCreateBodySchema = z.object({
-  title: z.string().min(1, '标题不能为空').max(64, '标题最多64个字符'),
-  typeId: PositiveIntIdSchema.optional(),
+const AdminWorkBaseBodyShape = {
+  title: z.string().trim().min(1, '标题不能为空').max(64, '标题最多64个字符'),
   contentType: ContentTypeSchema,
-  author: z.string().min(1, '作者不能为空').max(32, '作者名最多32个字符'),
+  author: z.string().trim().min(1, '作者不能为空').max(32, '作者名最多32个字符'),
   group: AdminWorkGroupSchema,
-  description: z.string().min(1, '描述不能为空').max(512, '描述最多512个字符'),
+  description: z.string().trim().max(512, '描述最多512个字符').default(''),
   lengthType: LengthTypeSchema,
+};
+
+export const AdminWorkCreateBodySchema = z.object({
+  ...AdminWorkBaseBodyShape,
+  serialStatus: SerialStatusSchema.default('Serializing'),
+  coverId: PositiveIntIdSchema.nullable().optional(),
+  tagIds: AdminWorkTagIdsSchema.default([]),
 });
 export type AdminWorkCreateBody = z.infer<typeof AdminWorkCreateBodySchema>;
 
 export const AdminWorkCreateOutputSchema = z.object({
   id: PositiveIntIdSchema,
-  bizNo: z.string().min(1),
 });
 export type AdminWorkCreateOutput = z.infer<typeof AdminWorkCreateOutputSchema>;
 
-export const AdminWorkUpdateBodySchema = AdminWorkCreateBodySchema.extend({
+export const AdminWorkUpdateBodySchema = z.object({
+  ...AdminWorkBaseBodyShape,
   serialStatus: SerialStatusSchema,
+  coverId: PositiveIntIdSchema.nullable(),
+  tagIds: AdminWorkTagIdsSchema,
 });
 export type AdminWorkUpdateBody = z.infer<typeof AdminWorkUpdateBodySchema>;
 
-export const AdminWorkUpdateCoverBodySchema = z.object({
-  coverId: PositiveIntIdSchema,
-});
-export type AdminWorkUpdateCoverBody = z.infer<typeof AdminWorkUpdateCoverBodySchema>;
-
 export const AdminWorkUpdateStatusBodySchema = z.object({
-  status: StatusSchema,
+  status: PublishStatusSchema,
 });
 export type AdminWorkUpdateStatusBody = z.infer<typeof AdminWorkUpdateStatusBodySchema>;
 
-export const AdminWorkUpdateTagsBodySchema = z.object({
-  tagIds: z.array(PositiveIntIdSchema),
-});
-export type AdminWorkUpdateTagsBody = z.infer<typeof AdminWorkUpdateTagsBodySchema>;
+export const AdminWorkApplyTagBodySchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('addGenre'),
+    tagId: PositiveIntIdSchema,
+  }),
+  z.object({
+    action: z.literal('removeGenre'),
+    tagId: PositiveIntIdSchema,
+  }),
+  z.object({
+    action: z.literal('setEnding'),
+    tagId: PositiveIntIdSchema.nullable(),
+  }),
+]);
+export type AdminWorkApplyTagBody = z.infer<typeof AdminWorkApplyTagBodySchema>;
 
-export const AdminWorkPublishAllOutputSchema = z.object({
-  published: z.number().int().nonnegative(),
-  skipped: z.number().int().nonnegative(),
+export const AdminWorkApplyTagOutputSchema = z.object({
+  tags: z.array(WorkTagBadgeSchema),
 });
-export type AdminWorkPublishAllOutput = z.infer<typeof AdminWorkPublishAllOutputSchema>;
+export type AdminWorkApplyTagOutput = z.infer<typeof AdminWorkApplyTagOutputSchema>;
 
 const list = adminBase
   .meta(
@@ -169,12 +190,15 @@ const create = adminBase
       path: '/admin/works',
       inputStructure: 'detailed',
       successStatus: 201,
-      summary: '创建作品',
+      summary: '单步原子创建作品',
       tags: ['Admin / Works'],
     }),
   )
   .errors({
     WORK_TITLE_CONFLICT: DOMAIN_ERRORS.WORK_TITLE_CONFLICT,
+    TAG_NOT_FOUND: DOMAIN_ERRORS.TAG_NOT_FOUND,
+    MULTIPLE_ENDING_TAGS: DOMAIN_ERRORS.MULTIPLE_ENDING_TAGS,
+    RESOURCE_INVALID: DOMAIN_ERRORS.RESOURCE_INVALID,
   })
   .input(
     z.object({
@@ -190,36 +214,21 @@ const update = adminBase
       path: '/admin/works/{id}',
       inputStructure: 'detailed',
       successStatus: 204,
-      summary: '更新作品信息',
+      summary: '原子保存作品信息、封面与标签',
       tags: ['Admin / Works'],
     }),
   )
   .errors({
     WORK_TITLE_CONFLICT: DOMAIN_ERRORS.WORK_TITLE_CONFLICT,
+    WORK_CONTENT_TYPE_LOCKED: DOMAIN_ERRORS.WORK_CONTENT_TYPE_LOCKED,
+    TAG_NOT_FOUND: DOMAIN_ERRORS.TAG_NOT_FOUND,
+    MULTIPLE_ENDING_TAGS: DOMAIN_ERRORS.MULTIPLE_ENDING_TAGS,
+    RESOURCE_INVALID: DOMAIN_ERRORS.RESOURCE_INVALID,
   })
   .input(
     z.object({
       params: AdminWorkIdParamsSchema,
       body: AdminWorkUpdateBodySchema,
-    }),
-  )
-  .output(z.void());
-
-const updateCover = adminBase
-  .meta(
-    openapi({
-      method: 'PATCH',
-      path: '/admin/works/{id}/cover',
-      inputStructure: 'detailed',
-      successStatus: 204,
-      summary: '更新作品封面',
-      tags: ['Admin / Works'],
-    }),
-  )
-  .input(
-    z.object({
-      params: AdminWorkIdParamsSchema,
-      body: AdminWorkUpdateCoverBodySchema,
     }),
   )
   .output(z.void());
@@ -231,10 +240,13 @@ const updateStatus = adminBase
       path: '/admin/works/{id}/status',
       inputStructure: 'detailed',
       successStatus: 204,
-      summary: '更新作品启用状态',
+      summary: '更新作品上下架状态',
       tags: ['Admin / Works'],
     }),
   )
+  .errors({
+    WORK_NO_PUBLISHED_CHAPTERS: DOMAIN_ERRORS.WORK_NO_PUBLISHED_CHAPTERS,
+  })
   .input(
     z.object({
       params: AdminWorkIdParamsSchema,
@@ -243,31 +255,13 @@ const updateStatus = adminBase
   )
   .output(z.void());
 
-const publishAll = adminBase
-  .meta(
-    openapi({
-      method: 'POST',
-      path: '/admin/works/{id}/publish-all',
-      inputStructure: 'detailed',
-      summary: '一键发布作品下全部可发布章节',
-      tags: ['Admin / Works'],
-    }),
-  )
-  .input(
-    z.object({
-      params: AdminWorkIdParamsSchema,
-    }),
-  )
-  .output(AdminWorkPublishAllOutputSchema);
-
-const updateTags = adminBase
+const applyTag = adminBase
   .meta(
     openapi({
       method: 'PATCH',
-      path: '/admin/works/{id}/tags',
+      path: '/admin/works/{id}/tags/apply',
       inputStructure: 'detailed',
-      successStatus: 204,
-      summary: '更新作品标签绑定',
+      summary: '原地采纳或调整作品题材与结局标签',
       tags: ['Admin / Works'],
     }),
   )
@@ -277,10 +271,10 @@ const updateTags = adminBase
   .input(
     z.object({
       params: AdminWorkIdParamsSchema,
-      body: AdminWorkUpdateTagsBodySchema,
+      body: AdminWorkApplyTagBodySchema,
     }),
   )
-  .output(z.void());
+  .output(AdminWorkApplyTagOutputSchema);
 
 const remove = adminBase
   .meta(
@@ -308,9 +302,7 @@ export const adminWorksContract = {
   get,
   create,
   update,
-  updateCover,
   updateStatus,
-  publishAll,
-  updateTags,
+  applyTag,
   delete: remove,
 };

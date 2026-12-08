@@ -1,25 +1,36 @@
 import { Injectable } from '@nestjs/common';
 
-import { CosService } from '#infra/cos/cos.service.ts';
-import type { ResourceType } from '@moelian/contracts/common';
+import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import type { Resource } from '@moelian/db';
+import { extractFileStem } from '@moelian/upload-engine/core';
 
 @Injectable()
 export class ResourceUrlService {
-  constructor(private readonly cos: CosService) {}
+  constructor(private readonly storage: ObjectStorageService) {}
 
-  defaultKey(type: ResourceType): string {
-    return `Default/${type}`;
-  }
-
-  resolveDefaultUrl(type: ResourceType): string {
-    return this.cos.getPublicReadUrl(this.defaultKey(type));
-  }
-
-  resolveUrl(resource: Pick<Resource, 'key'> | null | undefined, type: ResourceType): string {
+  resolveOptionalUrl(resource: Pick<Resource, 'key'> | null | undefined): string | null {
     if (!resource) {
-      return this.resolveDefaultUrl(type);
+      return null;
     }
-    return this.cos.getPublicReadUrl(resource.key);
+    return this.storage.getPublicReadUrl(resource.key);
+  }
+
+  async getDirAllObjectUrls(prefix: string): Promise<Array<string>> {
+    const objects = await this.storage.listDirectoryObjects(prefix);
+    return objects
+      .filter((object) => object.size > 0)
+      .map((object) => this.storage.getPublicReadUrl(object.key));
+  }
+
+  async getDirAllObjectUrlMap(
+    prefix: string,
+  ): Promise<Array<{ readonly key: string; readonly url: string }>> {
+    const objects = await this.storage.listDirectoryObjects(prefix);
+    return objects
+      .filter((object) => object.size > 0)
+      .map((object) => ({
+        key: extractFileStem(object.key),
+        url: this.storage.getPublicReadUrl(object.key),
+      }));
   }
 }

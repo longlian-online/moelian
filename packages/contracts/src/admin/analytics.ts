@@ -7,6 +7,7 @@ import {
   createPaginatedSchema,
   createPositiveIntParamSchema,
   DAY_MS,
+  LengthTypeSchema,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
   SiteDateSchema,
@@ -14,10 +15,14 @@ import {
   SortOrderSchema,
 } from '../common/index.ts';
 
-const BaseAnalyticsFilterSchema = z.object({
+const BaseDateRangeSchema = z.object({
   start: SiteDateSchema,
   end: SiteDateSchema,
+});
+
+const BaseAnalyticsFilterSchema = BaseDateRangeSchema.extend({
   contentType: ContentTypeSchema.optional(),
+  lengthType: LengthTypeSchema.optional(),
 });
 
 const applyDateRangeCheck = <T extends z.ZodType<{ start: string; end: string }>>(schema: T) =>
@@ -41,7 +46,7 @@ export const AnalyticsWorkSortKeySchema = z.enum([
 export type AnalyticsWorkSortKey = z.infer<typeof AnalyticsWorkSortKeySchema>;
 
 export const AnalyticsChapterSortKeySchema = z.enum([
-  'no',
+  'sortOrder',
   'title',
   'chapterViews',
   'completions',
@@ -56,8 +61,11 @@ const paginationShape = {
   order: SortOrderSchema.optional(),
 };
 
-export const AdminAnalyticsQuerySchema = applyDateRangeCheck(BaseAnalyticsFilterSchema);
-export type AdminAnalyticsQuery = z.infer<typeof AdminAnalyticsQuerySchema>;
+export const AdminAnalyticsDateRangeQuerySchema = applyDateRangeCheck(BaseDateRangeSchema);
+export type AdminAnalyticsDateRangeQuery = z.infer<typeof AdminAnalyticsDateRangeQuerySchema>;
+
+export const AdminAnalyticsOverviewQuerySchema = applyDateRangeCheck(BaseAnalyticsFilterSchema);
+export type AdminAnalyticsOverviewQuery = z.infer<typeof AdminAnalyticsOverviewQuerySchema>;
 
 export const AdminAnalyticsWorksQuerySchema = applyDateRangeCheck(
   BaseAnalyticsFilterSchema.extend({
@@ -68,7 +76,7 @@ export const AdminAnalyticsWorksQuerySchema = applyDateRangeCheck(
 export type AdminAnalyticsWorksQuery = z.infer<typeof AdminAnalyticsWorksQuerySchema>;
 
 export const AdminAnalyticsChaptersQuerySchema = applyDateRangeCheck(
-  BaseAnalyticsFilterSchema.extend({
+  BaseDateRangeSchema.extend({
     ...paginationShape,
     sort: AnalyticsChapterSortKeySchema.optional(),
   }),
@@ -92,24 +100,43 @@ export const AnalyticsMetricsSchema = z.object({
 });
 export type AnalyticsMetrics = z.infer<typeof AnalyticsMetricsSchema>;
 
-export const AnalyticsDaySchema = AnalyticsMetricsSchema.extend({
+export const AnalyticsWorkDaySchema = AnalyticsMetricsSchema.extend({
   date: SiteDateSchema,
+});
+export type AnalyticsWorkDay = z.infer<typeof AnalyticsWorkDaySchema>;
+
+export const AnalyticsDaySchema = AnalyticsWorkDaySchema.extend({
   averageStayMs: z.number().nonnegative().nullable(),
 });
 export type AnalyticsDay = z.infer<typeof AnalyticsDaySchema>;
+
+export const AnalyticsHotKeywordSchema = z.object({
+  keyword: z.string(),
+  count: z.number().int().nonnegative(),
+});
+export type AnalyticsHotKeyword = z.infer<typeof AnalyticsHotKeywordSchema>;
 
 export const AnalyticsOverviewOutputSchema = z.object({
   overview: AnalyticsMetricsSchema.extend({
     averageStayMs: z.number().nonnegative().nullable(),
   }),
   trend: z.array(AnalyticsDaySchema),
+  hotKeywords: z.array(AnalyticsHotKeywordSchema),
+  classificationCount: z.number().int().nonnegative(),
 });
 export type AnalyticsOverviewOutput = z.infer<typeof AnalyticsOverviewOutputSchema>;
+
+export const AnalyticsPulseOutputSchema = z.object({
+  readyDraftChapterCount: z.number().int().nonnegative(),
+  worksWithReadyDraftCount: z.number().int().nonnegative(),
+});
+export type AnalyticsPulseOutput = z.infer<typeof AnalyticsPulseOutputSchema>;
 
 export const AnalyticsWorkSummarySchema = AnalyticsMetricsSchema.extend({
   id: PositiveIntIdSchema,
   title: z.string(),
   contentType: ContentTypeSchema,
+  lengthType: LengthTypeSchema,
 });
 export type AnalyticsWorkSummary = z.infer<typeof AnalyticsWorkSummarySchema>;
 
@@ -123,14 +150,14 @@ export type AnalyticsWorksOutput = z.infer<typeof AnalyticsWorksOutputSchema>;
 
 export const AnalyticsWorkDetailOutputSchema = z.object({
   work: AnalyticsWorkSummarySchema,
-  trend: z.array(AnalyticsDaySchema),
+  trend: z.array(AnalyticsWorkDaySchema),
 });
 export type AnalyticsWorkDetailOutput = z.infer<typeof AnalyticsWorkDetailOutputSchema>;
 
 export const AnalyticsChapterRankItemSchema = AnalyticsMetricsSchema.extend({
   id: PositiveIntIdSchema,
   title: z.string(),
-  no: z.number().int(),
+  sortOrder: z.number().int().positive(),
 });
 export type AnalyticsChapterRankItem = z.infer<typeof AnalyticsChapterRankItemSchema>;
 
@@ -145,16 +172,28 @@ const overview = adminBase
       method: 'GET',
       path: '/admin/analytics/overview',
       inputStructure: 'detailed',
-      summary: '查询全站阅读数据总览与按日趋势',
+      summary: '查询全站阅读数据总览、按日趋势与热搜词',
       tags: ['Admin / Analytics'],
     }),
   )
   .input(
     z.object({
-      query: AdminAnalyticsQuerySchema,
+      query: AdminAnalyticsOverviewQuerySchema,
     }),
   )
   .output(AnalyticsOverviewOutputSchema);
+
+const pulse = adminBase
+  .meta(
+    openapi({
+      method: 'GET',
+      path: '/admin/analytics/pulse',
+      inputStructure: 'detailed',
+      summary: '查询实时待发布章节与待处理作品计数',
+      tags: ['Admin / Analytics'],
+    }),
+  )
+  .output(AnalyticsPulseOutputSchema);
 
 const works = adminBase
   .meta(
@@ -186,7 +225,7 @@ const workDetail = adminBase
   .input(
     z.object({
       params: AdminAnalyticsWorkIdParamsSchema,
-      query: AdminAnalyticsQuerySchema,
+      query: AdminAnalyticsDateRangeQuerySchema,
     }),
   )
   .output(AnalyticsWorkDetailOutputSchema);
@@ -211,6 +250,7 @@ const workChapters = adminBase
 
 export const adminAnalyticsContract = {
   overview,
+  pulse,
   works,
   workDetail,
   workChapters,

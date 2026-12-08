@@ -16,6 +16,11 @@ const findPackageRoot = (startDir: string): string | undefined => {
   }
 };
 
+export const resolveRepoRoot = (moduleUrl: string = import.meta.url): string | undefined => {
+  const apiRoot = findPackageRoot(dirname(fileURLToPath(moduleUrl)));
+  return apiRoot ? resolve(apiRoot, '../..') : undefined;
+};
+
 /**
  * 兼容源码与 tsdown dist 路径深度，先定位 apps/api 包根再依次构造包内与仓库根 .env 路径，
  * 避免产物运行期跳过 apps/api/.env 或越界读取仓库外目录。

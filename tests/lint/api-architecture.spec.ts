@@ -208,18 +208,16 @@ const flattenPropertyAccess = (expr: ts.Expression): Array<string> | null => {
 };
 
 const TABLE_WRITE_OWNERS: Readonly<Record<string, ReadonlyArray<string>>> = {
-  user: ['users'],
-  refreshSession: ['sessions'],
+  admin: ['admins'],
+  adminRefreshSession: ['sessions'],
   work: ['works'],
-  workType: ['works'],
   tag: ['tags'],
-  workTags: ['tags', 'works'],
+  workTag: ['tags', 'works'],
   chapter: ['chapters'],
   resource: ['resources'],
-  deadMessage: [],
   analyticsEvent: ['analytics'],
-  uploadBatch: ['uploads'],
-  uploadBatchChapter: ['uploads'],
+  workHourlyMetric: ['analytics'],
+  stagingUnit: ['uploads'],
   feedback: ['feedbacks'],
   readerClassificationSubmission: ['reader-classifications'],
   readerClassificationSubmissionTag: ['reader-classifications'],
@@ -483,7 +481,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(48);
+    expect(procedures.size).toBe(61);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];

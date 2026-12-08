@@ -13,7 +13,14 @@ export class AdminChaptersController {
   @Implement(adminContract.chapters.list)
   list() {
     return implement(adminContract.chapters.list).handler(({ input }) =>
-      this.chaptersService.listForAdmin(input.query),
+      this.chaptersService.listForAdmin(input.params.workId, input.query),
+    );
+  }
+
+  @Implement(adminContract.chapters.preview)
+  preview() {
+    return implement(adminContract.chapters.preview).handler(({ input }) =>
+      this.chaptersService.preview(input.params.id),
     );
   }
 
@@ -24,17 +31,38 @@ export class AdminChaptersController {
     });
   }
 
-  @Implement(adminContract.chapters.updateStatus)
-  updateStatus() {
-    return implement(adminContract.chapters.updateStatus).handler(async ({ input }) => {
-      await this.chaptersService.updateStatus(input.params.id, input.body.status);
+  @Implement(adminContract.chapters.reorder)
+  reorder() {
+    return implement(adminContract.chapters.reorder).handler(async ({ input }) => {
+      await this.chaptersService.reorder(input.params.workId, input.body.chapterIds);
     });
   }
 
-  @Implement(adminContract.chapters.delete)
-  remove() {
-    return implement(adminContract.chapters.delete).handler(async ({ input }) => {
-      await this.chaptersService.delete(input.params.id);
-    });
+  @Implement(adminContract.chapters.batchUpdateStatus)
+  batchUpdateStatus() {
+    return implement(adminContract.chapters.batchUpdateStatus).handler(({ input }) =>
+      this.chaptersService.batchUpdateStatus(input.params.workId, input.body),
+    );
+  }
+
+  @Implement(adminContract.chapters.publishAll)
+  publishAll() {
+    return implement(adminContract.chapters.publishAll).handler(({ input }) =>
+      this.chaptersService.publishAll(input.params.workId, input.body),
+    );
+  }
+
+  @Implement(adminContract.chapters.batchDelete)
+  batchDelete() {
+    return implement(adminContract.chapters.batchDelete).handler(({ input }) =>
+      this.chaptersService.batchDelete(input.params.workId, input.body),
+    );
+  }
+
+  @Implement(adminContract.chapters.updateNovelIndex)
+  updateNovelIndex() {
+    return implement(adminContract.chapters.updateNovelIndex).handler(({ input }) =>
+      this.chaptersService.updateNovelIndex(input.params.id, input.body),
+    );
   }
 }

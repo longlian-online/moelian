@@ -8,6 +8,7 @@ import {
   IsoDateTimeSchema,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
+  TagKindSchema,
 } from '../common/index.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 
@@ -22,18 +23,21 @@ export const AdminTagListQuerySchema = createPaginationQuerySchema({
   maxLimit: 100,
 })
   .extend({
-    id: PositiveIntIdParamSchema.optional(),
-    content: z.string().min(1).optional(),
+    kind: TagKindSchema.optional(),
+    q: z.string().trim().min(1).max(64).optional(),
   })
   .strict();
 export type AdminTagListQuery = z.infer<typeof AdminTagListQuerySchema>;
 
 export const AdminTagListItemSchema = z.object({
   id: PositiveIntIdSchema,
-  content: z.string(),
-  coverUrl: z.string(),
+  kind: TagKindSchema,
+  name: z.string(),
+  coverId: PositiveIntIdSchema.nullable(),
+  coverUrl: z.string().nullable(),
+  workTotal: z.number().int().nonnegative(),
   createdAt: IsoDateTimeSchema,
-  updatedAt: IsoDateTimeSchema.nullable(),
+  updatedAt: IsoDateTimeSchema,
 });
 export type AdminTagListItem = z.infer<typeof AdminTagListItemSchema>;
 
@@ -42,18 +46,33 @@ export type AdminTagListOutput = z.infer<typeof AdminTagListOutputSchema>;
 
 export const AdminTagAllItemSchema = z.object({
   id: PositiveIntIdSchema,
-  content: z.string(),
-  coverUrl: z.string(),
+  kind: TagKindSchema,
+  name: z.string(),
+  coverUrl: z.string().nullable(),
   workTotal: z.number().int().nonnegative(),
   createdAt: IsoDateTimeSchema,
 });
 export type AdminTagAllItem = z.infer<typeof AdminTagAllItemSchema>;
 
-export const AdminTagSaveBodySchema = z.object({
-  content: z.string().trim().min(1, '标签名称不能为空'),
+const AdminTagNameSchema = z
+  .string()
+  .trim()
+  .min(1, '标签名称不能为空')
+  .max(32, '标签名称最多32个字符');
+
+export const AdminTagCreateBodySchema = z.object({
+  name: AdminTagNameSchema,
+  kind: TagKindSchema.default('Genre'),
   coverId: PositiveIntIdSchema.nullable().optional(),
 });
-export type AdminTagSaveBody = z.infer<typeof AdminTagSaveBodySchema>;
+export type AdminTagCreateBody = z.infer<typeof AdminTagCreateBodySchema>;
+
+export const AdminTagUpdateBodySchema = z.object({
+  name: AdminTagNameSchema,
+  kind: TagKindSchema.optional(),
+  coverId: PositiveIntIdSchema.nullable().optional(),
+});
+export type AdminTagUpdateBody = z.infer<typeof AdminTagUpdateBodySchema>;
 
 export const AdminTagCreateOutputSchema = z.object({
   id: PositiveIntIdSchema,
@@ -122,10 +141,11 @@ const create = adminBase
   )
   .errors({
     TAG_CONFLICT: DOMAIN_ERRORS.TAG_CONFLICT,
+    RESOURCE_INVALID: DOMAIN_ERRORS.RESOURCE_INVALID,
   })
   .input(
     z.object({
-      body: AdminTagSaveBodySchema,
+      body: AdminTagCreateBodySchema,
     }),
   )
   .output(AdminTagCreateOutputSchema);
@@ -144,11 +164,13 @@ const update = adminBase
   .errors({
     TAG_CONFLICT: DOMAIN_ERRORS.TAG_CONFLICT,
     TAG_NOT_FOUND: DOMAIN_ERRORS.TAG_NOT_FOUND,
+    TAG_KIND_LOCKED: DOMAIN_ERRORS.TAG_KIND_LOCKED,
+    RESOURCE_INVALID: DOMAIN_ERRORS.RESOURCE_INVALID,
   })
   .input(
     z.object({
       params: AdminTagIdParamsSchema,
-      body: AdminTagSaveBodySchema,
+      body: AdminTagUpdateBodySchema,
     }),
   )
   .output(z.void());

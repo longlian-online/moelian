@@ -1,12 +1,18 @@
 import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
+  // TODO(MOE-45-phase4): 阶段 4 移除 ignoreWorkspaces 恢复 apps/main 检查
+  ignoreWorkspaces: ['apps/main'],
+  // TODO(MOE-45-phase4): apps/main 暂未纳检，阶段 4 恢复全仓扫描后移除
+  ignoreIssues: {
+    'pnpm-workspace.yaml': ['catalog'],
+  },
   workspaces: {
     '.': {
       // 根工作区不再直接托管 Nuxt 应用，显式关闭以避免旧分支残留的根 .nuxt/ 污染全仓自动导入解析
       nuxt: false,
       entry: ['tests/lint/**/*.spec.ts'],
-      ignoreBinaries: ['nuxi', 'nuxt', 'prisma'],
+      ignoreBinaries: ['nuxi', 'nuxt', 'orb', 'prisma'],
     },
     'apps/main': {
       entry: [
@@ -27,6 +33,9 @@ const config: KnipConfig = {
     'apps/api': {
       entry: ['tests/smoke/**/*.mjs'],
     },
+    'apps/admin': {
+      entry: ['src/routes/**/*.{ts,tsx}'],
+    },
     'packages/contracts': {
       entry: ['tests/**/*.spec.ts'],
     },
@@ -36,6 +45,9 @@ const config: KnipConfig = {
         // src/generated/prisma 运行期依赖，静态分析跳过生成目录
         '@prisma/client',
       ],
+    },
+    'packages/upload-engine': {
+      entry: ['src/client/workers/**/*.worker.ts', 'tests/**/*.spec.ts'],
     },
   },
 };

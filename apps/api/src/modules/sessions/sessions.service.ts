@@ -4,26 +4,26 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { DAY_MS } from '@moelian/contracts/common';
-import type { DbClient, DbTransactionClient, RefreshSession } from '@moelian/db';
+import type { AdminRefreshSession, DbClient, DbTransactionClient } from '@moelian/db';
 import { notFilter } from '@moelian/db';
 
 const REFRESH_RETENTION_MS = 7 * DAY_MS;
 
 export type RefreshSessionClientMeta = Readonly<
-  Partial<Pick<RefreshSession, 'user_agent' | 'ip_address'>>
+  Partial<Pick<AdminRefreshSession, 'user_agent' | 'ip_address'>>
 >;
 
 export type CreateRefreshSessionInput = Readonly<
-  Pick<RefreshSession, 'user_id' | 'token_hash' | 'expires_at'> &
-    Partial<Pick<RefreshSession, 'family_id'>>
+  Pick<AdminRefreshSession, 'admin_id' | 'token_hash' | 'expires_at'> &
+    Partial<Pick<AdminRefreshSession, 'family_id'>>
 > &
   RefreshSessionClientMeta;
 
 export type RotateRefreshSessionInput = Readonly<
-  Pick<RefreshSession, 'user_id' | 'family_id' | 'token_hash' | 'expires_at'>
+  Pick<AdminRefreshSession, 'admin_id' | 'family_id' | 'token_hash' | 'expires_at'>
 > &
   RefreshSessionClientMeta & {
-    readonly currentSessionId: RefreshSession['id'];
+    readonly currentSessionId: AdminRefreshSession['id'];
     readonly now: Date;
   };
 
@@ -31,11 +31,11 @@ export type RotateRefreshSessionInput = Readonly<
 export class SessionsService {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
 
-  async create(input: CreateRefreshSessionInput): Promise<RefreshSession> {
-    return this.db.refreshSession.create({
+  async create(input: CreateRefreshSessionInput): Promise<AdminRefreshSession> {
+    return this.db.adminRefreshSession.create({
       data: {
         id: randomUUID(),
-        user_id: input.user_id,
+        admin_id: input.admin_id,
         family_id: input.family_id ?? randomUUID(),
         token_hash: input.token_hash,
         expires_at: input.expires_at,
@@ -45,8 +45,8 @@ export class SessionsService {
     });
   }
 
-  async findByTokenHash(tokenHash: string): Promise<RefreshSession | null> {
-    return this.db.refreshSession.findUnique({
+  async findByTokenHash(tokenHash: string): Promise<AdminRefreshSession | null> {
+    return this.db.adminRefreshSession.findUnique({
       where: { token_hash: tokenHash },
     });
   }
@@ -55,17 +55,17 @@ export class SessionsService {
   async rotate(input: RotateRefreshSessionInput): Promise<boolean> {
     const nextSessionId = randomUUID();
     return this.db.$transaction(async (tx: DbTransactionClient) => {
-      const updated = await tx.refreshSession.updateMany({
+      const updated = await tx.adminRefreshSession.updateMany({
         where: { id: input.currentSessionId, revoked_at: null },
         data: { revoked_at: input.now, replaced_by_id: nextSessionId },
       });
       if (updated.count === 0) {
         return false;
       }
-      await tx.refreshSession.create({
+      await tx.adminRefreshSession.create({
         data: {
           id: nextSessionId,
-          user_id: input.user_id,
+          admin_id: input.admin_id,
           family_id: input.family_id,
           token_hash: input.token_hash,
           expires_at: input.expires_at,
@@ -78,28 +78,28 @@ export class SessionsService {
   }
 
   async revokeById(id: string, now: Date): Promise<void> {
-    await this.db.refreshSession.updateMany({
+    await this.db.adminRefreshSession.updateMany({
       where: { id, revoked_at: null },
       data: { revoked_at: now },
     });
   }
 
   async revokeFamily(familyId: string, now: Date): Promise<void> {
-    await this.db.refreshSession.updateMany({
+    await this.db.adminRefreshSession.updateMany({
       where: { family_id: familyId, revoked_at: null },
       data: { revoked_at: now },
     });
   }
 
-  async revokeAllForUserInTx(
+  async revokeAllForAdminInTx(
     client: DbClient | DbTransactionClient,
-    userId: number,
+    adminId: number,
     now: Date,
     exceptSessionId?: string,
   ): Promise<number> {
-    const result = await client.refreshSession.updateMany({
+    const result = await client.adminRefreshSession.updateMany({
       where: {
-        user_id: userId,
+        admin_id: adminId,
         revoked_at: null,
         id: notFilter(exceptSessionId),
       },
@@ -110,7 +110,7 @@ export class SessionsService {
 
   async cleanExpired(): Promise<number> {
     const cutoff = new Date(Date.now() - REFRESH_RETENTION_MS);
-    const result = await this.db.refreshSession.deleteMany({
+    const result = await this.db.adminRefreshSession.deleteMany({
       where: {
         OR: [
           { expires_at: { lt: cutoff } },

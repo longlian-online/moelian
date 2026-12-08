@@ -1,63 +1,19 @@
 import type { ErrorMap } from '@orpc/contract';
 import { COMMON_ERROR_STATUS_MAP } from '@orpc/openapi';
 
-export const PUBLIC_ERRORS = {
-  BAD_REQUEST: {
-    message: '请求参数异常',
-  },
-  NOT_FOUND: {
-    message: '资源不存在',
-  },
-  PAYLOAD_TOO_LARGE: {
-    message: '请求内容过大',
-  },
-  UNSUPPORTED_MEDIA_TYPE: {
-    message: '不支持的媒体类型',
-  },
-  TOO_MANY_REQUESTS: {
-    message: '请求过于频繁，请稍后再试',
-  },
-} as const satisfies ErrorMap;
+import {
+  AUTH_ERROR_SPECS,
+  COMMON_ERROR_SPECS,
+  DOMAIN_ERROR_SPECS,
+  PUBLIC_ERROR_SPECS,
+} from './common/error-specs.ts';
+import type { AppErrorCode, CommonErrorCode, DomainErrorCode } from './common/error-specs.ts';
 
-export const AUTH_ERRORS = {
-  UNAUTHORIZED: {
-    message: '未授权访问',
-  },
-  FORBIDDEN: {
-    message: '无权执行此操作',
-  },
-} as const satisfies ErrorMap;
+export type { AppErrorCode, CommonErrorCode, DomainErrorCode } from './common/error-specs.ts';
 
-export const COMMON_ERRORS = {
-  ...PUBLIC_ERRORS,
-  ...AUTH_ERRORS,
-} as const satisfies ErrorMap;
-
-interface DomainErrorSpec {
-  readonly status: number;
-  readonly message: string;
-}
-
-const DOMAIN_ERROR_SPECS = {
-  INVALID_CREDENTIALS: { status: 401, message: '账号或密码错误' },
-  USER_DISABLED: { status: 403, message: '用户已被禁用' },
-  USERNAME_CONFLICT: { status: 409, message: '用户名已存在' },
-  WORK_TITLE_CONFLICT: { status: 409, message: '作品标题重复' },
-  WORK_HAS_CHAPTERS: { status: 409, message: '该作品下存在章节，无法删除' },
-  CHAPTER_TITLE_CONFLICT: { status: 409, message: '章节标题重复' },
-  CHAPTER_UPLOADING: { status: 409, message: '章节正在上传中' },
-  TAG_IN_USE: { status: 409, message: '该标签下仍关联作品，无法删除' },
-  TAG_CONFLICT: { status: 409, message: '标签已存在' },
-  TAG_NOT_FOUND: { status: 404, message: '标签不存在' },
-  RESOURCE_NOT_READY: { status: 409, message: '相关资源未准备好' },
-  UPLOAD_BATCH_EXPIRED: { status: 410, message: '上传批次已过期' },
-  UPLOAD_STATE_CONFLICT: { status: 409, message: '上传批次状态冲突，请重试' },
-  UPLOAD_PRODUCT_INVALID: { status: 400, message: '上传产物校验失败' },
-  REQUEST_ID_CONFLICT: { status: 409, message: '同一个请求 ID 不能用于不同的提交内容' },
-  CLASSIFICATION_TAG_STALE: { status: 409, message: '部分分类已更新，请重新确认后再提交' },
-} as const satisfies Record<string, DomainErrorSpec>;
-
-export type DomainErrorCode = keyof typeof DOMAIN_ERROR_SPECS;
+export const PUBLIC_ERRORS = PUBLIC_ERROR_SPECS satisfies ErrorMap;
+export const AUTH_ERRORS = AUTH_ERROR_SPECS satisfies ErrorMap;
+export const COMMON_ERRORS = COMMON_ERROR_SPECS satisfies ErrorMap;
 
 type DomainErrorMap = {
   readonly [K in DomainErrorCode]: {
@@ -83,8 +39,6 @@ export const APP_ERRORS = {
   ...DOMAIN_ERRORS,
 } as const satisfies ErrorMap;
 
-export type CommonErrorCode = keyof typeof COMMON_ERRORS;
-export type AppErrorCode = keyof typeof APP_ERRORS;
 export type StandardErrorCode = keyof typeof COMMON_ERROR_STATUS_MAP;
 
 export const INTERNAL_SERVER_ERROR_CODE =

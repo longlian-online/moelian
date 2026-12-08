@@ -2,27 +2,24 @@ import { Injectable } from '@nestjs/common';
 
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type {
-  AdminAnalyticsQuery,
+  AdminAnalyticsDateRangeQuery,
   AnalyticsDay,
+  AnalyticsHotKeyword,
   AnalyticsMetrics,
   AnalyticsOverviewOutput,
+  AnalyticsWorkDay,
   AnalyticsWorkDetailOutput,
   AnalyticsWorkRankItem,
 } from '@moelian/contracts/admin';
-import { DAY_MS, formatSiteDate, ResourceType, siteDayRange } from '@moelian/contracts/common';
-import type { Prisma } from '@moelian/db';
+import { DAY_MS, formatSiteDate, siteDayRange } from '@moelian/contracts/common';
 
-import type { DailyMetricRow, MetricRow, StayRow, WorkRankRow } from './analytics.repository.ts';
-
-export const ANALYTICS_WORK_SELECT = {
-  id: true,
-  title: true,
-  content_type: true,
-} satisfies Prisma.WorkSelect;
-
-export type AnalyticsWorkHeader = Prisma.WorkGetPayload<{
-  select: typeof ANALYTICS_WORK_SELECT;
-}>;
+import type {
+  AnalyticsWorkHeader,
+  DailyMetricRow,
+  MetricRow,
+  StayRow,
+  WorkRankRow,
+} from './analytics.repository.ts';
 
 const createEmptyMetrics = (): AnalyticsMetrics => ({
   detailViews: 0,
@@ -83,42 +80,56 @@ export class AnalyticsMapper {
     return sum / visits.size;
   }
 
-  buildTrend(
-    query: AdminAnalyticsQuery,
+  buildWorkTrend(
+    query: AdminAnalyticsDateRangeQuery,
     rows: ReadonlyArray<DailyMetricRow>,
-    stays: ReadonlyArray<StayRow> = [],
-  ): Array<AnalyticsDay> {
+  ): Array<AnalyticsWorkDay> {
     const { start, end } = siteDayRange(query.start, query.end);
     const rowsByDate = groupRows(rows, (row) => row.date);
-    const staysByDate = groupRows(stays, (row) => row.date);
-    const result: Array<AnalyticsDay> = [];
+    const result: Array<AnalyticsWorkDay> = [];
     for (let time = start.getTime(); time < end.getTime(); time += DAY_MS) {
       const date = formatSiteDate(time);
       result.push({
         date,
         ...this.aggregateMetrics(rowsByDate.get(date) ?? []),
-        averageStayMs: this.computeAverageStayMs(staysByDate.get(date) ?? []),
       });
     }
     return result;
   }
 
-  toOverviewOutput(
-    query: AdminAnalyticsQuery,
+  buildOverviewTrend(
+    query: AdminAnalyticsDateRangeQuery,
     rows: ReadonlyArray<DailyMetricRow>,
     stays: ReadonlyArray<StayRow>,
+  ): Array<AnalyticsDay> {
+    const staysByDate = groupRows(stays, (row) => row.date);
+    return this.buildWorkTrend(query, rows).map((day) =>
+      Object.assign(day, {
+        averageStayMs: this.computeAverageStayMs(staysByDate.get(day.date) ?? []),
+      }),
+    );
+  }
+
+  toOverviewOutput(
+    query: AdminAnalyticsDateRangeQuery,
+    rows: ReadonlyArray<DailyMetricRow>,
+    stays: ReadonlyArray<StayRow>,
+    hotKeywords: ReadonlyArray<AnalyticsHotKeyword>,
+    classificationCount: number,
   ): AnalyticsOverviewOutput {
     return {
       overview: {
         ...this.aggregateMetrics(rows),
         averageStayMs: this.computeAverageStayMs(stays),
       },
-      trend: this.buildTrend(query, rows, stays),
+      trend: this.buildOverviewTrend(query, rows, stays),
+      hotKeywords: [...hotKeywords],
+      classificationCount,
     };
   }
 
   toWorkDetailOutput(
-    query: AdminAnalyticsQuery,
+    query: AdminAnalyticsDateRangeQuery,
     work: AnalyticsWorkHeader,
     rows: ReadonlyArray<DailyMetricRow>,
   ): AnalyticsWorkDetailOutput {
@@ -127,9 +138,10 @@ export class AnalyticsMapper {
         id: work.id,
         title: work.title,
         contentType: work.content_type,
+        lengthType: work.length_type,
         ...this.aggregateMetrics(rows),
       },
-      trend: this.buildTrend(query, rows),
+      trend: this.buildWorkTrend(query, rows),
     };
   }
 
@@ -137,9 +149,7 @@ export class AnalyticsMapper {
     const { coverKey, ...rest } = row;
     return {
       ...rest,
-      coverUrl: coverKey
-        ? this.resourceUrlService.resolveUrl({ key: coverKey }, ResourceType.Cover)
-        : null,
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(coverKey ? { key: coverKey } : null),
     };
   }
 }

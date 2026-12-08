@@ -5,16 +5,17 @@ import { AppError } from '#infra/errors/app-error.ts';
 import { ChaptersService } from '#modules/chapters/chapters.service.ts';
 import { TagsService } from '#modules/tags/tags.service.ts';
 import type { AdminWorkReaderClassificationSummaryOutput } from '@moelian/contracts/admin';
-import {
-  isEndingTagName,
-  resolveReaderClassificationScene,
-  sceneRequiresEnding,
-} from '@moelian/contracts/common';
+import { resolveReaderClassificationScene, sceneRequiresEnding } from '@moelian/contracts/common';
 import type {
   PublicReaderClassificationSubmitBody,
   PublicReaderClassificationSubmitOutput,
 } from '@moelian/contracts/public';
-import { isUniqueConstraintError, ReaderClassificationScene, Status } from '@moelian/db';
+import {
+  isUniqueConstraintError,
+  PublishStatus,
+  ReaderClassificationScene,
+  TagKind,
+} from '@moelian/db';
 import type { DbClient, Prisma } from '@moelian/db';
 
 import {
@@ -28,7 +29,7 @@ const SUBMISSION_WITH_TAGS_SELECT = {
   chapter_id: true,
   scene: true,
   ending_tag_id: true,
-  Tags: { select: { tag_id: true } },
+  tags: { select: { tag_id: true } },
 } satisfies Prisma.ReaderClassificationSubmissionSelect;
 
 type StoredClassificationSubmission = Prisma.ReaderClassificationSubmissionGetPayload<{
@@ -50,7 +51,7 @@ const matchesExistingSubmission = (
   existing.chapter_id === input.chapterId &&
   existing.ending_tag_id === input.endingTagId &&
   sameSortedNumbers(
-    existing.Tags.map((item) => item.tag_id),
+    existing.tags.map((item) => item.tag_id),
     input.genreTagIds,
   );
 
@@ -83,7 +84,7 @@ export class ReaderClassificationsService {
     }
 
     const work = await this.db.work.findFirst({
-      where: { id: input.workId, status: Status.Enable, deleted_at: null },
+      where: { id: input.workId, status: PublishStatus.Published, deleted_at: null },
       select: { id: true, serial_status: true },
     });
     if (!work) {
@@ -119,14 +120,14 @@ export class ReaderClassificationsService {
 
     for (const genreTagId of input.genreTagIds) {
       const tag = tagMap.get(genreTagId);
-      if (!tag || isEndingTagName(tag.content)) {
+      if (!tag || tag.kind !== TagKind.Genre) {
         throw new AppError('CLASSIFICATION_TAG_STALE');
       }
     }
 
     if (input.endingTagId !== null) {
       const endingTag = tagMap.get(input.endingTagId);
-      if (!endingTag || !isEndingTagName(endingTag.content)) {
+      if (!endingTag || endingTag.kind !== TagKind.Ending) {
         throw new AppError('CLASSIFICATION_TAG_STALE');
       }
     }
@@ -139,7 +140,7 @@ export class ReaderClassificationsService {
           scene,
           ending_tag_id: input.endingTagId,
           request_id: input.requestId,
-          Tags: {
+          tags: {
             create: input.genreTagIds.map((tagId) => ({ tag_id: tagId })),
           },
         },
@@ -186,7 +187,7 @@ export class ReaderClassificationsService {
       this.db.$queryRaw<Array<GenreSummarySqlRow>>`
         SELECT
           t."id" AS tag_id,
-          t."content" AS content,
+          t."name" AS name,
           t."deleted_at" AS deleted_at,
           s."scene" AS scene,
           COUNT(*)::int AS count
@@ -194,7 +195,7 @@ export class ReaderClassificationsService {
         JOIN "ReaderClassificationSubmission" s ON s."id" = st."submission_id"
         JOIN "Tag" t ON t."id" = st."tag_id"
         WHERE s."work_id" = ${workId}
-        GROUP BY t."id", t."content", t."deleted_at", s."scene"
+        GROUP BY t."id", t."name", t."deleted_at", s."scene"
       `,
     ]);
 
@@ -203,13 +204,13 @@ export class ReaderClassificationsService {
         ? [{ endingTagId: group.ending_tag_id, count: group._count._all }]
         : [],
     );
-    const endingTagContents = await this.tagsService.findTagContentsByIds(
+    const endingTags = await this.tagsService.listEndingTagsForSummary(
       endingTagGroups.map((group) => group.endingTagId),
     );
 
     return this.mapper.toAdminSummaryOutput(
       { work, sceneGroups, endingTagGroups, genreRows },
-      endingTagContents,
+      endingTags,
     );
   }
 

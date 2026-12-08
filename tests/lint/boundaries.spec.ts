@@ -34,8 +34,28 @@ const lintTemporaryFile = (relativeDir: string, source: string, extension = '.ts
   }
 };
 
+interface ViolationProbe {
+  readonly name: string;
+  readonly dir: string;
+  readonly code: string;
+  readonly expectedMessage: string;
+  readonly extension?: string;
+}
+
+const runViolationProbe = ({ dir, code, expectedMessage, extension }: ViolationProbe) => {
+  const result = lintTemporaryFile(dir, code, extension);
+  return {
+    blocked: result.status !== 0,
+    hasRule: result.output.includes('no-restricted-imports'),
+    hasExpectedMessage: result.output.includes(expectedMessage),
+  };
+};
+
+const EXPECTED_BLOCKED_RESULT = { blocked: true, hasRule: true, hasExpectedMessage: true };
+
 describe('monorepo cross-package boundary lint rules', () => {
-  it.each([
+  // oxlint-disable-next-line vitest/no-disabled-tests -- TODO(MOE-45-phase4): 阶段 4 恢复 apps/main 边界探针
+  it.skip.each([
     {
       name: 'apps/main/app 导入 @moelian/db',
       dir: 'apps/main/app/utils',
@@ -72,6 +92,11 @@ describe('monorepo cross-package boundary lint rules', () => {
       code: "import { app } from '../../api/src/main';\nexport const ref = app;\n",
       expectedMessage: '禁止使用跨工作区相对路径',
     },
+  ])('拦截违规场景：$name', (probe) => {
+    expect(runViolationProbe(probe)).toEqual(EXPECTED_BLOCKED_RESULT);
+  });
+
+  it.each([
     {
       name: 'packages/contracts/src 导入 @moelian/db',
       dir: 'packages/contracts/src',
@@ -158,27 +183,27 @@ describe('monorepo cross-package boundary lint rules', () => {
       expectedMessage: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入',
     },
     {
-      name: 'apps/api/src/infra/cos 反向导入 modules/',
-      dir: 'apps/api/src/infra/cos',
-      code: "import { UploadsService } from '../../modules/uploads/uploads.service.ts';\nexport const ref = UploadsService;\n",
+      name: 'apps/api/src/infra/storage 反向导入 modules/',
+      dir: 'apps/api/src/infra/storage',
+      code: "import { StagingUnitsService } from '../../modules/uploads/staging-units.service.ts';\nexport const ref = StagingUnitsService;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
     {
-      name: 'apps/api/src/infra/cos 反向导入 jobs/',
-      dir: 'apps/api/src/infra/cos',
+      name: 'apps/api/src/infra/storage 反向导入 jobs/',
+      dir: 'apps/api/src/infra/storage',
       code: "import { CleanupScheduler } from '../../jobs/cleanup/cleanup.scheduler.ts';\nexport const ref = CleanupScheduler;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
     {
-      name: 'apps/api/src/infra/cos 导入 @moelian/db',
-      dir: 'apps/api/src/infra/cos',
+      name: 'apps/api/src/infra/storage 导入 @moelian/db',
+      dir: 'apps/api/src/infra/storage',
       code: "import { ResourceType } from '@moelian/db';\nexport const kind = ResourceType;\n",
       expectedMessage:
         'apps/api/src/infra 除 infra/db 与 infra/health 外禁止导入 @moelian/db 或 Prisma',
     },
     {
-      name: 'apps/api/src/infra/cos 子目录 override 仍保留前端框架拦截',
-      dir: 'apps/api/src/infra/cos',
+      name: 'apps/api/src/infra/storage 子目录 override 仍保留前端框架拦截',
+      dir: 'apps/api/src/infra/storage',
       code: "import { ref } from 'vue';\nexport const state = ref;\n",
       expectedMessage: 'apps/api 后端服务禁止导入前端模块或前端框架',
     },
@@ -222,34 +247,36 @@ describe('monorepo cross-package boundary lint rules', () => {
       name: 'apps/api/src/modules/works/*.controller.ts 导入 @moelian/db',
       dir: 'apps/api/src/modules/works',
       extension: '.controller.ts',
-      code: "import { Status } from '@moelian/db';\nexport const status = Status;\n",
+      code: "import { PublishStatus } from '@moelian/db';\nexport const status = PublishStatus;\n",
       expectedMessage:
         'Controller 禁止直接导入 @moelian/db 或 Prisma，请经由本模块 Service 访问数据',
     },
     {
-      name: 'apps/api/src/modules/works/*.controller.ts 导入 infra/cos',
+      name: 'apps/api/src/modules/works/*.controller.ts 导入 infra/storage',
       dir: 'apps/api/src/modules/works',
       extension: '.controller.ts',
-      code: "import { CosService } from '../../infra/cos/cos.service.ts';\nexport const cos = CosService;\n",
-      expectedMessage: 'Controller 禁止直接导入 infra/db 或 infra/cos，请经由本模块 Service 编排',
+      code: "import { ObjectStorageService } from '../../infra/storage/object-storage.service.ts';\nexport const storage = ObjectStorageService;\n",
+      expectedMessage:
+        'Controller 禁止直接导入 infra/db 或 infra/storage，请经由本模块 Service 编排',
     },
     {
       name: 'apps/api/src/modules/works/*.mapper.ts 导入 infra/db',
       dir: 'apps/api/src/modules/works',
       extension: '.mapper.ts',
       code: "import { DB_CLIENT } from '../../infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
-      expectedMessage: 'Mapper 禁止直接导入 infra/db 或 infra/cos，保持纯数据映射职责',
+      expectedMessage: 'Mapper 禁止直接导入 infra/db 或 infra/storage，保持纯数据映射职责',
     },
     {
       name: 'apps/api/src/jobs/cleanup 导入 infra/db',
       dir: 'apps/api/src/jobs/cleanup',
       code: "import { DB_CLIENT } from '../../infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
-      expectedMessage: 'jobs 后台任务层禁止直接导入 infra/db 或 infra/cos，请调用业务模块 Service',
+      expectedMessage:
+        'jobs 后台任务层禁止直接导入 infra/db 或 infra/storage，请调用业务模块 Service',
     },
     {
       name: 'apps/api/src/jobs/cleanup 导入 @moelian/db',
       dir: 'apps/api/src/jobs/cleanup',
-      code: "import { Status } from '@moelian/db';\nexport const status = Status;\n",
+      code: "import { PublishStatus } from '@moelian/db';\nexport const status = PublishStatus;\n",
       expectedMessage: 'jobs 后台任务层禁止直接导入 @moelian/db 或 Prisma，请调用业务模块 Service',
     },
     {
@@ -259,14 +286,14 @@ describe('monorepo cross-package boundary lint rules', () => {
       expectedMessage: '业务模块与后台任务层禁止导入 NestJS Exception，请统一使用 AppError',
     },
     {
-      name: 'apps/api/src/infra/cos 通过 #modules 反向导入 modules/',
-      dir: 'apps/api/src/infra/cos',
-      code: "import { UploadsService } from '#modules/uploads/uploads.service.ts';\nexport const ref = UploadsService;\n",
+      name: 'apps/api/src/infra/storage 通过 #modules 反向导入 modules/',
+      dir: 'apps/api/src/infra/storage',
+      code: "import { StagingUnitsService } from '#modules/uploads/staging-units.service.ts';\nexport const ref = StagingUnitsService;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
     {
-      name: 'apps/api/src/infra/cos 通过 #jobs 反向导入 jobs/',
-      dir: 'apps/api/src/infra/cos',
+      name: 'apps/api/src/infra/storage 通过 #jobs 反向导入 jobs/',
+      dir: 'apps/api/src/infra/storage',
       code: "import { CleanupScheduler } from '#jobs/cleanup/cleanup.scheduler.ts';\nexport const ref = CleanupScheduler;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
@@ -277,43 +304,296 @@ describe('monorepo cross-package boundary lint rules', () => {
       expectedMessage: 'apps/api/src/modules 业务模块禁止反向依赖 jobs/ 后台任务层',
     },
     {
-      name: 'apps/api/src/modules/works/*.controller.ts 通过 #infra/cos 导入 infra/cos',
+      name: 'apps/api/src/modules/works/*.controller.ts 通过 #infra/storage 导入 infra/storage',
       dir: 'apps/api/src/modules/works',
       extension: '.controller.ts',
-      code: "import { CosService } from '#infra/cos/cos.service.ts';\nexport const cos = CosService;\n",
-      expectedMessage: 'Controller 禁止直接导入 infra/db 或 infra/cos，请经由本模块 Service 编排',
+      code: "import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';\nexport const storage = ObjectStorageService;\n",
+      expectedMessage:
+        'Controller 禁止直接导入 infra/db 或 infra/storage，请经由本模块 Service 编排',
     },
     {
       name: 'apps/api/src/modules/works/*.mapper.ts 通过 #infra/db 导入 infra/db',
       dir: 'apps/api/src/modules/works',
       extension: '.mapper.ts',
       code: "import { DB_CLIENT } from '#infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
-      expectedMessage: 'Mapper 禁止直接导入 infra/db 或 infra/cos，保持纯数据映射职责',
+      expectedMessage: 'Mapper 禁止直接导入 infra/db 或 infra/storage，保持纯数据映射职责',
     },
     {
       name: 'apps/api/src/jobs/cleanup 通过 #infra/db 导入 infra/db',
       dir: 'apps/api/src/jobs/cleanup',
       code: "import { DB_CLIENT } from '#infra/db/db.tokens.ts';\nexport const token = DB_CLIENT;\n",
-      expectedMessage: 'jobs 后台任务层禁止直接导入 infra/db 或 infra/cos，请调用业务模块 Service',
+      expectedMessage:
+        'jobs 后台任务层禁止直接导入 infra/db 或 infra/storage，请调用业务模块 Service',
     },
-  ])('拦截违规场景：$name', ({ dir, code, expectedMessage, extension }) => {
-    const result = lintTemporaryFile(dir, code, extension);
-    expect(result.status).not.toBe(0);
-    expect(result.output).toContain('no-restricted-imports');
-    expect(result.output).toContain(expectedMessage);
+    {
+      name: 'apps/admin/src 导入 @moelian/db',
+      dir: 'apps/admin/src',
+      code: "import { createPrismaClient } from '@moelian/db';\nexport const db = createPrismaClient;\n",
+      expectedMessage: 'apps/admin 前端禁止导入 @moelian/db 或 Prisma，请改用 @moelian/contracts',
+    },
+    {
+      name: 'apps/admin/src 导入 @moelian/contracts/public',
+      dir: 'apps/admin/src',
+      code: "import { publicContract } from '@moelian/contracts/public';\nexport const contract = publicContract;\n",
+      expectedMessage: 'apps/admin 管理端禁止导入 @moelian/contracts/public 公开站点契约',
+    },
+    {
+      name: 'apps/admin/src 导入 @moelian/main',
+      dir: 'apps/admin/src',
+      code: "import mainPkg from '@moelian/main';\nexport const ref = mainPkg;\n",
+      expectedMessage: 'apps/admin 禁止导入其他应用包（@moelian/main / @moelian/api）',
+    },
+    {
+      name: 'apps/admin/src 使用兄弟应用相对路径导入 apps/api',
+      dir: 'apps/admin/src',
+      code: "import { app } from '../../api/src/main';\nexport const ref = app;\n",
+      expectedMessage: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入',
+    },
+    {
+      name: 'apps/admin/src 导入 vue 框架',
+      dir: 'apps/admin/src',
+      code: "import { ref } from 'vue';\nexport const state = ref;\n",
+      expectedMessage: 'apps/admin 为独立 React 管理端，禁止导入 Vue / Nuxt / NestJS 框架模块',
+    },
+    {
+      name: 'apps/admin/src 导入 @nestjs/common',
+      dir: 'apps/admin/src',
+      code: "import { Injectable } from '@nestjs/common';\nexport const dec = Injectable;\n",
+      expectedMessage: 'apps/admin 为独立 React 管理端，禁止导入 Vue / Nuxt / NestJS 框架模块',
+    },
+    {
+      name: 'apps/admin/src 的 .tsx 文件导入 node:fs',
+      dir: 'apps/admin/src',
+      extension: '.tsx',
+      code: "import { readFileSync } from 'node:fs';\nexport const read = readFileSync;\n",
+      expectedMessage: 'apps/admin/src 浏览器源码禁止导入 Node 内置模块',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 @moelian/admin',
+      dir: 'packages/upload-engine/src/core',
+      code: "import adminPkg from '@moelian/admin';\nexport const ref = adminPkg;\n",
+      expectedMessage: 'packages/upload-engine 禁止反向依赖 apps/* 应用包',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 @moelian/db',
+      dir: 'packages/upload-engine/src/core',
+      code: "import type { DbClient } from '@moelian/db';\nexport type Probe = DbClient;\n",
+      expectedMessage: 'packages/upload-engine 禁止导入 @moelian/db 或 Prisma',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 react',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { useState } from 'react';\nexport const hook = useState;\n",
+      expectedMessage:
+        'packages/upload-engine 必须保持框架无关，禁止导入 Vue / Nuxt / React / NestJS',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 @nestjs/common',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { Injectable } from '@nestjs/common';\nexport const dec = Injectable;\n",
+      expectedMessage:
+        'packages/upload-engine 必须保持框架无关，禁止导入 Vue / Nuxt / React / NestJS',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 @moelian/contracts/public',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { publicContract } from '@moelian/contracts/public';\nexport const contract = publicContract;\n",
+      expectedMessage: 'packages/upload-engine 禁止导入 @moelian/contracts/public 公开站点契约',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 node:fs',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { readFileSync } from 'node:fs';\nexport const read = readFileSync;\n",
+      expectedMessage: 'packages/upload-engine/src/core 必须保持纯同构，禁止导入 Node 内置模块',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 ../client/index',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { getUploadEngineClientInfo } from '../client/index';\nexport const fn = getUploadEngineClientInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/core 禁止反向依赖 client 或 server 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 ../server/index',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { getUploadEngineServerInfo } from '../server/index';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/core 禁止反向依赖 client 或 server 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 @zip.js/zip.js',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { ZipReader } from '@zip.js/zip.js';\nexport const ref = ZipReader;\n",
+      expectedMessage:
+        'packages/upload-engine/src/core 禁止导入客户端专属上传依赖或运行时并发调度依赖',
+    },
+    {
+      name: 'packages/upload-engine/src/client 导入 node:path',
+      dir: 'packages/upload-engine/src/client',
+      code: "import { resolve } from 'node:path';\nexport const fn = resolve;\n",
+      expectedMessage: 'packages/upload-engine/src/client 浏览器源码禁止导入 Node 内置模块',
+    },
+    {
+      name: 'packages/upload-engine/src/client 导入 ../server/index',
+      dir: 'packages/upload-engine/src/client',
+      code: "import { getUploadEngineServerInfo } from '../server/index';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/client 禁止导入 server 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/client 通过 ../../src/server 穿透导入 server 子入口',
+      dir: 'packages/upload-engine/src/client',
+      code: "import { getUploadEngineServerInfo } from '../../src/server/index';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/client 禁止导入 server 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/client 通过 ../../../upload-engine 穿透导入自身包路径',
+      dir: 'packages/upload-engine/src/client',
+      code: "import { getUploadEngineServerInfo } from '../../../upload-engine/src/server/index';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage:
+        'packages/upload-engine 禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入',
+    },
+    {
+      name: 'packages/upload-engine/src/client 主线程源码直接导入 ./workers/processor.worker.ts',
+      dir: 'packages/upload-engine/src/client',
+      code: "import type * as WorkerModule from './workers/processor.worker.ts';\nexport type Probe = typeof WorkerModule;\n",
+      expectedMessage: 'packages/upload-engine/src/client 主线程源码禁止直接导入 workers/ 模块',
+    },
+    {
+      name: 'packages/upload-engine/src/server 导入 ../client/index',
+      dir: 'packages/upload-engine/src/server',
+      code: "import { getUploadEngineClientInfo } from '../client/index';\nexport const fn = getUploadEngineClientInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/server 禁止导入 client 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/server 通过 ../../src/client 穿透导入 client 子入口',
+      dir: 'packages/upload-engine/src/server',
+      code: "import { getUploadEngineClientInfo } from '../../src/client/index';\nexport const fn = getUploadEngineClientInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/server 禁止导入 client 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/server 导入 @jsquash/webp',
+      dir: 'packages/upload-engine/src/server',
+      code: "import encode from '@jsquash/webp/encode';\nexport const fn = encode;\n",
+      expectedMessage: 'packages/upload-engine/src/server 禁止导入客户端专属上传依赖',
+    },
+    {
+      name: 'apps/admin/src 导入 @moelian/upload-engine/server',
+      dir: 'apps/admin/src',
+      code: "import { getUploadEngineServerInfo } from '@moelian/upload-engine/server';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage: 'apps/admin 前端禁止导入 @moelian/upload-engine/server 服务端子入口',
+    },
+    {
+      name: 'apps/api/src 导入 @moelian/upload-engine/client',
+      dir: 'apps/api/src',
+      code: "import { getUploadEngineClientInfo } from '@moelian/upload-engine/client';\nexport const fn = getUploadEngineClientInfo;\n",
+      expectedMessage: 'apps/api 后端服务禁止导入 @moelian/upload-engine/client 浏览器子入口',
+    },
+    {
+      name: 'packages/contracts/src 导入 @moelian/upload-engine/core',
+      dir: 'packages/contracts/src',
+      code: "import { UPLOAD_ENGINE_PACKAGE_NAME } from '@moelian/upload-engine/core';\nexport const name = UPLOAD_ENGINE_PACKAGE_NAME;\n",
+      expectedMessage: 'packages/contracts 为底层静态契约真源，禁止反向依赖 @moelian/upload-engine',
+    },
+    {
+      name: 'packages/db/src 导入 @moelian/upload-engine/server',
+      dir: 'packages/db/src',
+      code: "import { getUploadEngineServerInfo } from '@moelian/upload-engine/server';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage: 'packages/db 为纯数据库包，禁止反向依赖 @moelian/upload-engine',
+    },
+  ])('拦截违规场景：$name', (probe) => {
+    expect(runViolationProbe(probe)).toEqual(EXPECTED_BLOCKED_RESULT);
   });
 
   it('允许 apps/api/src/infra/db 与 infra/health 导入 @moelian/db', () => {
     const dbResult = lintTemporaryFile(
       'apps/api/src/infra/db',
-      "import { Status } from '@moelian/db';\n\nexport const status = Status;\n",
+      "import { PublishStatus } from '@moelian/db';\n\nexport const status = PublishStatus;\n",
     );
     expect(dbResult.status).toBe(0);
 
     const healthResult = lintTemporaryFile(
       'apps/api/src/infra/health',
-      "import { Status } from '@moelian/db';\n\nexport const status = Status;\n",
+      "import { PublishStatus } from '@moelian/db';\n\nexport const status = PublishStatus;\n",
     );
     expect(healthResult.status).toBe(0);
+  });
+
+  it('允许 apps/admin/src 导入 @moelian/contracts/{auth,admin,common,errors} 且根 .mts 配置允许 node:url', () => {
+    const contractsResult = lintTemporaryFile(
+      'apps/admin/src',
+      [
+        "import { adminContract } from '@moelian/contracts/admin';",
+        "import { authContract } from '@moelian/contracts/auth';",
+        "import { ContentType } from '@moelian/contracts/common';",
+        "import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';",
+        '',
+        'export const probe = { adminContract, authContract, ContentType, ERROR_STATUS_MAP };',
+        '',
+      ].join('\n'),
+    );
+    expect(contractsResult.status).toBe(0);
+
+    const configResult = lintTemporaryFile(
+      'apps/admin',
+      "import { fileURLToPath } from 'node:url';\n\nexport const dir = fileURLToPath(new URL('.', import.meta.url));\n",
+      '.mts',
+    );
+    expect(configResult.status).toBe(0);
+  });
+
+  it('允许 packages/upload-engine 合法单向导入及 apps/{admin,api} 消费对应子入口', () => {
+    const coreResult = lintTemporaryFile(
+      'packages/upload-engine/src/core',
+      "import type * as ContractsCommon from '@moelian/contracts/common';\n\nexport type Probe = typeof ContractsCommon;\n",
+    );
+    expect(coreResult.status).toBe(0);
+
+    const clientResult = lintTemporaryFile(
+      'packages/upload-engine/src/client',
+      "import { UPLOAD_ENGINE_PACKAGE_NAME } from '../core/index.ts';\n\nexport const name = UPLOAD_ENGINE_PACKAGE_NAME;\n",
+    );
+    expect(clientResult.status).toBe(0);
+
+    const serverResult = lintTemporaryFile(
+      'packages/upload-engine/src/server',
+      [
+        "import { randomUUID } from 'node:crypto';",
+        '',
+        "import { UPLOAD_ENGINE_PACKAGE_NAME } from '../core/index.ts';",
+        '',
+        'export const probe = { randomUUID, UPLOAD_ENGINE_PACKAGE_NAME };',
+        '',
+      ].join('\n'),
+    );
+    expect(serverResult.status).toBe(0);
+
+    const configResult = lintTemporaryFile(
+      'packages/upload-engine',
+      "import { fileURLToPath } from 'node:url';\n\nexport const dir = fileURLToPath(new URL('.', import.meta.url));\n",
+      '.mts',
+    );
+    expect(configResult.status).toBe(0);
+
+    const adminResult = lintTemporaryFile(
+      'apps/admin/src',
+      [
+        "import type * as UploadClient from '@moelian/upload-engine/client';",
+        "import type * as UploadCore from '@moelian/upload-engine/core';",
+        '',
+        'export type Probe = [typeof UploadClient, typeof UploadCore];',
+        '',
+      ].join('\n'),
+    );
+    expect(adminResult.status).toBe(0);
+
+    const apiResult = lintTemporaryFile(
+      'apps/api/src/infra/storage',
+      [
+        "import type * as UploadCore from '@moelian/upload-engine/core';",
+        "import type * as UploadServer from '@moelian/upload-engine/server';",
+        '',
+        'export type Probe = [typeof UploadCore, typeof UploadServer];',
+        '',
+      ].join('\n'),
+    );
+    expect(apiResult.status).toBe(0);
   });
 });

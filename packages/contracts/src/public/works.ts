@@ -15,6 +15,7 @@ import {
   QueryStringArraySchema,
   SerialStatusSchema,
   TagMatchModeSchema,
+  WorkTagBadgeSchema,
 } from '../common/index.ts';
 
 export const PublicWorkIdParamsSchema = z.object({
@@ -28,7 +29,7 @@ export const PublicWorkListQuerySchema = createPaginationQuerySchema({
   maxLimit: 100,
 }).extend({
   contentType: ContentTypeSchema,
-  key: z.string().max(100).optional(),
+  key: z.string().trim().max(100).optional(),
   tags: QueryStringArraySchema.optional(),
   tagMatchMode: TagMatchModeSchema.optional(),
   sortType: PublicWorkSortSchema.default('UPDATE'),
@@ -43,23 +44,25 @@ export type PublicWorkRecommendQuery = z.infer<typeof PublicWorkRecommendQuerySc
 export const PublicWorkSummarySchema = z.object({
   id: PositiveIntIdSchema,
   title: z.string(),
-  coverUrl: z.string(),
+  coverUrl: z.string().nullable(),
   author: z.string(),
   group: z.string().nullable(),
   contentType: ContentTypeSchema,
   lengthType: LengthTypeSchema,
   serialStatus: SerialStatusSchema,
   description: z.string(),
-  tags: z.array(z.string()),
-  lastChapterNo: z.number().int().positive().nullable(),
-  chapterUpdatedAt: IsoDateTimeSchema.nullable(),
+  tags: z.array(WorkTagBadgeSchema),
+  lastChapterSortOrder: z.number().int().positive().nullable(),
+  lastChapterPublishedAt: IsoDateTimeSchema.nullable(),
 });
 export type PublicWorkSummary = z.infer<typeof PublicWorkSummarySchema>;
 
 export const PublicWorkChapterItemSchema = z.object({
   id: PositiveIntIdSchema,
   title: z.string(),
-  no: z.number().int(),
+  sortOrder: z.number().int().positive(),
+  pageCount: z.number().int().nonnegative().nullable(),
+  wordCount: z.number().int().nonnegative().nullable(),
 });
 export type PublicWorkChapterItem = z.infer<typeof PublicWorkChapterItemSchema>;
 

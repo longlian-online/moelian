@@ -5,13 +5,12 @@ import { jwtVerify } from 'jose';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
-import { RoleSchema } from '@moelian/contracts/common';
+import { parsePositiveInt32 } from '@moelian/contracts/common';
 
-import { IS_PUBLIC_KEY, setRequestUser } from './auth.decorators.ts';
-import type { AuthUser } from './auth.decorators.ts';
+import { IS_PUBLIC_KEY, setRequestAdmin } from './auth.decorators.ts';
+import type { AuthAdmin } from './auth.decorators.ts';
 
 const BEARER_HEADER_PATTERN = /^Bearer[ \t]+(\S+)$/i;
-const POSITIVE_INT_STRING_PATTERN = /^[1-9]\d*$/;
 
 const extractBearerToken = (req: NodeRequest): string | undefined => {
   const header = req.headers.authorization;
@@ -20,21 +19,18 @@ const extractBearerToken = (req: NodeRequest): string | undefined => {
   return match?.[1];
 };
 
-const parseAuthUserFromPayload = (
+const parseAuthAdminFromPayload = (
   payload: Readonly<Record<string, unknown>>,
-): AuthUser | undefined => {
+): AuthAdmin | undefined => {
   const sub = payload.sub;
   const username = payload.username;
-  const roleResult = RoleSchema.safeParse(payload.role);
-  if (typeof sub !== 'string' || !POSITIVE_INT_STRING_PATTERN.test(sub)) return undefined;
+  if (typeof sub !== 'string') return undefined;
   if (typeof username !== 'string' || username.trim().length === 0) return undefined;
-  if (!roleResult.success) return undefined;
-  const id = Number(sub);
-  if (!Number.isSafeInteger(id) || id <= 0) return undefined;
+  const id = parsePositiveInt32(sub);
+  if (id === null) return undefined;
   return {
     id,
     username,
-    role: roleResult.data,
   };
 };
 
@@ -72,11 +68,11 @@ export class JwtAuthGuard implements CanActivate {
       const { payload } = await jwtVerify(token, this.secretKey, {
         algorithms: ['HS256'],
       });
-      const user = parseAuthUserFromPayload(payload);
-      if (!user) {
+      const admin = parseAuthAdminFromPayload(payload);
+      if (!admin) {
         throw new AppError('UNAUTHORIZED');
       }
-      setRequestUser(req, user);
+      setRequestAdmin(req, admin);
       return true;
     } catch (error: unknown) {
       if (error instanceof AppError) {

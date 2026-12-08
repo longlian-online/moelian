@@ -8,6 +8,11 @@ describe('Prisma 过滤辅助函数', () => {
     expect(containsFilter('')).toBeUndefined();
     expect(containsFilter(' ')).toEqual({ contains: ' ' });
     expect(containsFilter('moelian')).toEqual({ contains: 'moelian' });
+    expect(containsFilter('moelian', 'insensitive')).toEqual({
+      contains: 'moelian',
+      mode: 'insensitive',
+    });
+    expect(containsFilter('', 'insensitive')).toBeUndefined();
   });
 
   test('notFilter 仅在 undefined 时返回 undefined，保留假值语义', () => {

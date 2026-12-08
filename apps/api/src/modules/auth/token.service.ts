@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { SignJWT } from 'jose';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
-import type { AuthUser } from '#infra/security/auth.decorators.ts';
+import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 
 import { ACCESS_TOKEN_TTL_SECONDS } from './auth.constants.ts';
 
@@ -21,11 +21,10 @@ export class TokenService {
     this.secretKey = new TextEncoder().encode(config.auth.jwtSecret);
   }
 
-  async signAccessToken(subject: AuthUser): Promise<string> {
+  async signAccessToken(subject: AuthAdmin): Promise<string> {
     const nowSeconds = Math.floor(Date.now() / 1000);
     return new SignJWT({
       username: subject.username,
-      role: subject.role,
     })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(String(subject.id))

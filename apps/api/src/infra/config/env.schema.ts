@@ -1,4 +1,8 @@
+import { resolve } from 'node:path';
+
 import { z } from 'zod';
+
+import { resolveRepoRoot } from './env-loader.ts';
 
 const BOOLEAN_TRUE_VALUES = new Set(['true', '1', 'yes', 'on']);
 const BOOLEAN_FALSE_VALUES = new Set(['false', '0', 'no', 'off', '']);
@@ -9,6 +13,11 @@ const MIN_JWT_SECRET_LENGTH = 32;
 const DEFAULT_DEV_CORS_ORIGINS = ['http://localhost:3000', 'http://localhost:5173'] as const;
 const LOG_LEVELS = ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly'] as const;
 const LOG_FORMATS = ['auto', 'json', 'pretty'] as const;
+const STORAGE_DRIVERS = ['cos', 'local'] as const;
+const AUTH_COOKIE_SECURE_MODES = ['auto', 'true', 'false'] as const;
+
+export const LOCAL_STORAGE_DEV_ROUTE = '__dev/storage';
+export const LOCAL_STORAGE_DEV_PATH_PREFIX = `/${LOCAL_STORAGE_DEV_ROUTE}/`;
 
 const optionalBooleanFlagSchema = () =>
   z
@@ -31,9 +40,6 @@ const optionalBooleanFlagSchema = () =>
       });
       return z.NEVER;
     });
-
-const booleanFlagSchema = (defaultValue: boolean) =>
-  optionalBooleanFlagSchema().transform((value) => value ?? defaultValue);
 
 const TrustProxySchema = z
   .string()
@@ -72,23 +78,35 @@ const TrustProxySchema = z
     return entries.length === 1 ? (entries[0] ?? false) : Object.freeze(entries);
   });
 
-const LogLevelSchema = z
-  .string()
-  .optional()
-  .transform((raw) => {
-    const trimmed = raw?.trim().toLowerCase();
-    return trimmed && trimmed.length > 0 ? trimmed : 'info';
-  })
-  .pipe(z.enum(LOG_LEVELS, `LOG_LEVEL 必须为 ${LOG_LEVELS.join('/')} 之一`));
+const enumEnvSchema = <const T extends readonly [string, ...Array<string>]>(
+  envName: string,
+  values: T,
+  defaultValue: T[number],
+) =>
+  z
+    .string()
+    .optional()
+    .transform((raw) => {
+      const trimmed = raw?.trim().toLowerCase();
+      return trimmed && trimmed.length > 0 ? trimmed : defaultValue;
+    })
+    .pipe(z.enum(values, `${envName} 必须为 ${values.join('/')} 之一`));
 
-const LogFormatSchema = z
-  .string()
-  .optional()
-  .transform((raw) => {
-    const trimmed = raw?.trim().toLowerCase();
-    return trimmed && trimmed.length > 0 ? trimmed : 'auto';
-  })
-  .pipe(z.enum(LOG_FORMATS, `LOG_FORMAT 必须为 ${LOG_FORMATS.join('/')} 之一`));
+const LogLevelSchema = enumEnvSchema('LOG_LEVEL', LOG_LEVELS, 'info');
+const LogFormatSchema = enumEnvSchema('LOG_FORMAT', LOG_FORMATS, 'auto');
+const StorageDriverSchema = enumEnvSchema('STORAGE_DRIVER', STORAGE_DRIVERS, 'cos');
+const AuthCookieSecureSchema = enumEnvSchema(
+  'AUTH_COOKIE_SECURE',
+  AUTH_COOKIE_SECURE_MODES,
+  'auto',
+);
+
+const resolveLocalStorageDirPath = (rawDir: string | undefined): string => {
+  const baseDir = resolveRepoRoot() ?? process.cwd();
+  return rawDir && rawDir.length > 0
+    ? resolve(baseDir, rawDir)
+    : resolve(baseDir, '.local', 'storage');
+};
 
 const parseOriginList = (
   raw: string | undefined,
@@ -113,16 +131,23 @@ const AppConfigSchema = z
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
     API_HOST: z.string().trim().min(1).default('127.0.0.1'),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+    API_PUBLIC_URL: z.string().trim().optional(),
     API_TRUST_PROXY: TrustProxySchema,
     DATABASE_URL: z.string().trim().min(1, '必须提供 DATABASE_URL'),
     JWT_SECRET: z.string().optional(),
     NUXT_APP_SECRET: z.string().optional(),
     AUTH_COOKIE_DOMAIN: z.string().trim().optional(),
+    AUTH_COOKIE_SECURE: AuthCookieSecureSchema,
     CORS_ALLOWED_ORIGINS: z.string().optional(),
     LOG_LEVEL: LogLevelSchema,
     LOG_FORMAT: LogFormatSchema,
     DOCS_ENABLED: optionalBooleanFlagSchema(),
-    CLEANUP_CRON_ENABLED: booleanFlagSchema(false),
+    CRON_ENABLED: optionalBooleanFlagSchema(),
+    // TODO(MOE-45-phase4): 阶段 4 切流稳定后移除旧 CLEANUP_CRON_ENABLED 兼容回退
+    CLEANUP_CRON_ENABLED: optionalBooleanFlagSchema(),
+    STORAGE_DRIVER: StorageDriverSchema,
+    LOCAL_STORAGE_DIR: z.string().trim().optional(),
+    LOCAL_STORAGE_PUBLIC_BASE_URL: z.string().trim().optional(),
     COS_SECRET_ID: z.string().optional(),
     COS_SECRET_KEY: z.string().optional(),
     COS_BUCKET: z.string().optional(),
@@ -149,8 +174,36 @@ const AppConfigSchema = z
       return z.NEVER;
     }
 
+    if (isProduction && env.STORAGE_DRIVER === 'local') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_DRIVER'],
+        message: '生产环境禁止启用 STORAGE_DRIVER=local，请配置对象存储驱动（cos）',
+      });
+      return z.NEVER;
+    }
+
+    if (isProduction && env.AUTH_COOKIE_SECURE === 'false') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_COOKIE_SECURE'],
+        message: '生产环境禁止设置 AUTH_COOKIE_SECURE=false，Refresh Cookie 必须启用 Secure',
+      });
+      return z.NEVER;
+    }
+
     const defaultOrigins = isProduction ? [] : DEFAULT_DEV_CORS_ORIGINS;
     const allowedOrigins = parseOriginList(env.CORS_ALLOWED_ORIGINS, defaultOrigins);
+    const publicUrl =
+      env.API_PUBLIC_URL && env.API_PUBLIC_URL.length > 0
+        ? env.API_PUBLIC_URL.replace(TRAILING_SLASHES_PATTERN, '')
+        : undefined;
+    const localDir = resolveLocalStorageDirPath(env.LOCAL_STORAGE_DIR);
+    const localPublicBaseUrl = (
+      env.LOCAL_STORAGE_PUBLIC_BASE_URL && env.LOCAL_STORAGE_PUBLIC_BASE_URL.length > 0
+        ? env.LOCAL_STORAGE_PUBLIC_BASE_URL
+        : (publicUrl ?? `http://localhost:${env.API_PORT}`)
+    ).replace(TRAILING_SLASHES_PATTERN, '');
 
     return Object.freeze({
       nodeEnv: env.NODE_ENV,
@@ -158,6 +211,7 @@ const AppConfigSchema = z
       api: Object.freeze({
         host: env.API_HOST,
         port: env.API_PORT,
+        publicUrl,
         trustProxy: env.API_TRUST_PROXY,
       }),
       database: Object.freeze({
@@ -169,9 +223,15 @@ const AppConfigSchema = z
           env.AUTH_COOKIE_DOMAIN && env.AUTH_COOKIE_DOMAIN.length > 0
             ? env.AUTH_COOKIE_DOMAIN
             : undefined,
+        refreshCookieSecure: isProduction ? 'true' : env.AUTH_COOKIE_SECURE,
       }),
       cors: Object.freeze({
         allowedOrigins,
+      }),
+      storage: Object.freeze({
+        driver: env.STORAGE_DRIVER,
+        localDir,
+        localPublicBaseUrl,
       }),
       cos: Object.freeze({
         secretId: readWithFallback(env.COS_SECRET_ID, env.NUXT_STORAGE_COS_SECRET_ID),
@@ -191,8 +251,8 @@ const AppConfigSchema = z
       docs: Object.freeze({
         enabled: env.DOCS_ENABLED ?? env.NODE_ENV === 'development',
       }),
-      cleanup: Object.freeze({
-        cronEnabled: env.CLEANUP_CRON_ENABLED,
+      cron: Object.freeze({
+        enabled: env.CRON_ENABLED ?? env.CLEANUP_CRON_ENABLED ?? false,
       }),
     });
   });

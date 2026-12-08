@@ -5,10 +5,11 @@ import { adminBase, authBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 import {
+  AuthAdminSchema,
   AuthChangePasswordBodySchema,
   AuthLoginBodySchema,
   AuthTokenResponseSchema,
-  AuthUserSchema,
+  AuthUpdateProfileBodySchema,
 } from './schemas.ts';
 
 const login = authBase
@@ -24,7 +25,7 @@ const login = authBase
   )
   .errors({
     INVALID_CREDENTIALS: DOMAIN_ERRORS.INVALID_CREDENTIALS,
-    USER_DISABLED: DOMAIN_ERRORS.USER_DISABLED,
+    ADMIN_DISABLED: DOMAIN_ERRORS.ADMIN_DISABLED,
   })
   .input(
     z.object({
@@ -44,7 +45,7 @@ const refresh = authBase
     }),
   )
   .errors({
-    USER_DISABLED: DOMAIN_ERRORS.USER_DISABLED,
+    ADMIN_DISABLED: DOMAIN_ERRORS.ADMIN_DISABLED,
   })
   .output(AuthTokenResponseSchema);
 
@@ -71,7 +72,31 @@ const me = adminBase
       tags: ['Auth'],
     }),
   )
-  .output(AuthUserSchema);
+  .errors({
+    ADMIN_DISABLED: DOMAIN_ERRORS.ADMIN_DISABLED,
+  })
+  .output(AuthAdminSchema);
+
+const updateProfile = adminBase
+  .meta(
+    openapi({
+      method: 'PATCH',
+      path: '/auth/me',
+      inputStructure: 'detailed',
+      summary: '更新当前登录管理员资料',
+      tags: ['Auth'],
+    }),
+  )
+  .errors({
+    ADMIN_DISABLED: DOMAIN_ERRORS.ADMIN_DISABLED,
+    RESOURCE_INVALID: DOMAIN_ERRORS.RESOURCE_INVALID,
+  })
+  .input(
+    z.object({
+      body: AuthUpdateProfileBodySchema,
+    }),
+  )
+  .output(AuthAdminSchema);
 
 const changePassword = adminBase
   .meta(
@@ -83,7 +108,12 @@ const changePassword = adminBase
       summary: '修改当前管理员密码',
       tags: ['Auth'],
     }),
+    bodyLimit({ maxBytes: 16 * 1024 }),
   )
+  .errors({
+    CURRENT_PASSWORD_INVALID: DOMAIN_ERRORS.CURRENT_PASSWORD_INVALID,
+    ADMIN_DISABLED: DOMAIN_ERRORS.ADMIN_DISABLED,
+  })
   .input(
     z.object({
       body: AuthChangePasswordBodySchema,
@@ -96,6 +126,7 @@ export const authContract = {
   refresh,
   logout,
   me,
+  updateProfile,
   changePassword,
 };
 

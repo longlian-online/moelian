@@ -4,9 +4,8 @@ import type {
   AdminWorkClassificationGenreItem,
   AdminWorkReaderClassificationSummaryOutput,
 } from '@moelian/contracts/admin';
-import { ENDING_TAG_NAMES, normalizeEndingTagName } from '@moelian/contracts/common';
-import type { EndingTagName, ReaderClassificationScene } from '@moelian/contracts/common';
-import type { Prisma } from '@moelian/db';
+import type { ReaderClassificationScene } from '@moelian/contracts/common';
+import type { Prisma, Tag } from '@moelian/db';
 
 export const WORK_CLASSIFICATION_SUMMARY_SELECT = {
   id: true,
@@ -14,7 +13,8 @@ export const WORK_CLASSIFICATION_SUMMARY_SELECT = {
   serial_status: true,
   workTags: {
     where: { tag: { deleted_at: null } },
-    select: { tag: { select: { content: true } } },
+    select: { tag: { select: { id: true, name: true, kind: true } } },
+    orderBy: { tag_id: 'asc' },
   },
 } satisfies Prisma.WorkSelect;
 
@@ -24,7 +24,7 @@ type WorkClassificationSummaryWork = Prisma.WorkGetPayload<{
 
 export interface GenreSummarySqlRow {
   readonly tag_id: number;
-  readonly content: string;
+  readonly name: string;
   readonly deleted_at: Date | null;
   readonly scene: ReaderClassificationScene;
   readonly count: number;
@@ -55,8 +55,11 @@ const SCENE_COUNT_KEY: Readonly<Record<ReaderClassificationScene, SceneCountKey>
 export class ReaderClassificationsMapper {
   toAdminSummaryOutput(
     raw: WorkClassificationSummaryInput,
-    endingTagContents: ReadonlyMap<number, string>,
+    endingTags: ReadonlyArray<Pick<Tag, 'id' | 'name' | 'deleted_at'>>,
   ): AdminWorkReaderClassificationSummaryOutput {
+    const officialTags = raw.work.workTags.map((item) => item.tag);
+    const officialTagIds = new Set(officialTags.map((tag) => tag.id));
+
     const totals = {
       all: 0,
       firstChapter: 0,
@@ -69,14 +72,9 @@ export class ReaderClassificationsMapper {
       totals[SCENE_COUNT_KEY[item.scene]] += item._count._all;
     }
 
-    const endingCounts = new Map<EndingTagName, number>();
+    const endingCounts = new Map<number, number>();
     for (const group of raw.endingTagGroups) {
-      const content = endingTagContents.get(group.endingTagId);
-      if (!content) continue;
-      const normalized = normalizeEndingTagName(content);
-      if (normalized) {
-        endingCounts.set(normalized, (endingCounts.get(normalized) ?? 0) + group.count);
-      }
+      endingCounts.set(group.endingTagId, (endingCounts.get(group.endingTagId) ?? 0) + group.count);
     }
 
     const genreMap = new Map<number, AdminWorkClassificationGenreItem>();
@@ -85,12 +83,13 @@ export class ReaderClassificationsMapper {
       if (!entry) {
         entry = {
           tagId: row.tag_id,
-          content: row.content,
+          name: row.name,
           deleted: row.deleted_at !== null,
           total: 0,
           firstChapter: 0,
           serialLatestChapter: 0,
           completedLastChapter: 0,
+          adopted: officialTagIds.has(row.tag_id),
         };
         genreMap.set(row.tag_id, entry);
       }
@@ -106,11 +105,14 @@ export class ReaderClassificationsMapper {
       workId: raw.work.id,
       title: raw.work.title,
       serialStatus: raw.work.serial_status,
-      officialTags: raw.work.workTags.map((item) => item.tag.content),
+      officialTags,
       totals,
-      endings: ENDING_TAG_NAMES.map((name) => ({
-        content: name,
-        count: endingCounts.get(name) ?? 0,
+      endings: endingTags.map((tag) => ({
+        tagId: tag.id,
+        name: tag.name,
+        deleted: tag.deleted_at !== null,
+        count: endingCounts.get(tag.id) ?? 0,
+        adopted: officialTagIds.has(tag.id),
       })),
       genres,
     };

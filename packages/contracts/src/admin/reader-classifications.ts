@@ -3,10 +3,10 @@ import { z } from 'zod';
 
 import { adminBase } from '../base.ts';
 import {
-  ENDING_TAG_NAMES,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
   SerialStatusSchema,
+  WorkTagBadgeSchema,
 } from '../common/index.ts';
 
 export const AdminWorkReaderClassificationParamsSchema = z.object({
@@ -17,8 +17,11 @@ export type AdminWorkReaderClassificationParams = z.infer<
 >;
 
 export const AdminWorkClassificationEndingItemSchema = z.object({
-  content: z.enum(ENDING_TAG_NAMES),
+  tagId: PositiveIntIdSchema,
+  name: z.string(),
+  deleted: z.boolean(),
   count: z.number().int().nonnegative(),
+  adopted: z.boolean(),
 });
 export type AdminWorkClassificationEndingItem = z.infer<
   typeof AdminWorkClassificationEndingItemSchema
@@ -26,12 +29,13 @@ export type AdminWorkClassificationEndingItem = z.infer<
 
 export const AdminWorkClassificationGenreItemSchema = z.object({
   tagId: PositiveIntIdSchema,
-  content: z.string(),
+  name: z.string(),
   deleted: z.boolean(),
   total: z.number().int().nonnegative(),
   firstChapter: z.number().int().nonnegative(),
   serialLatestChapter: z.number().int().nonnegative(),
   completedLastChapter: z.number().int().nonnegative(),
+  adopted: z.boolean(),
 });
 export type AdminWorkClassificationGenreItem = z.infer<
   typeof AdminWorkClassificationGenreItemSchema
@@ -41,7 +45,7 @@ export const AdminWorkReaderClassificationSummaryOutputSchema = z.object({
   workId: PositiveIntIdSchema,
   title: z.string(),
   serialStatus: SerialStatusSchema,
-  officialTags: z.array(z.string()),
+  officialTags: z.array(WorkTagBadgeSchema),
   totals: z.object({
     all: z.number().int().nonnegative(),
     firstChapter: z.number().int().nonnegative(),

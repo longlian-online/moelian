@@ -1,7 +1,15 @@
 import { z } from 'zod';
 
+import { TagKindSchema } from './enums.ts';
+
 export const MAX_INT32 = 2_147_483_647;
-const POSITIVE_INT_PATTERN = /^[1-9]\d*$/;
+export const POSITIVE_INT_PATTERN = /^[1-9]\d*$/;
+
+export const parsePositiveInt32 = (raw: string): number | null => {
+  if (!POSITIVE_INT_PATTERN.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= MAX_INT32 ? parsed : null;
+};
 
 export const PositiveIntIdSchema = z.number().int().min(1).max(MAX_INT32);
 
@@ -21,10 +29,22 @@ export const QueryStringArraySchema = z.union([
   z.string().transform((value) => [value]),
 ]);
 
+export const QueryPositiveIntArraySchema = z.union([
+  z.array(PositiveIntIdParamSchema),
+  PositiveIntIdParamSchema.transform((value) => [value]),
+]);
+
 export const QueryBooleanSchema = z.union([
   z.boolean(),
   z.enum(['true', 'false']).transform((value) => value === 'true'),
 ]);
+
+export const WorkTagBadgeSchema = z.object({
+  id: PositiveIntIdSchema,
+  name: z.string(),
+  kind: TagKindSchema,
+});
+export type WorkTagBadge = z.infer<typeof WorkTagBadgeSchema>;
 
 export const UsernameSchema = z
   .string()

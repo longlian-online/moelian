@@ -268,7 +268,7 @@ export const apiArchitecture: OxlintRule = {
         (scope.layer === 'modules' && targetLayer === 'jobs') ||
         ((isController || isMapper || scope.layer === 'jobs') &&
           targetLayer === 'infra' &&
-          (targetRest.startsWith('db/') || targetRest.startsWith('cos/')));
+          (targetRest.startsWith('db/') || targetRest.startsWith('storage/')));
       if (isForbiddenLayerDirection) {
         return;
       }

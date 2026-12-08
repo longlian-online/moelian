@@ -3,11 +3,21 @@ import { Injectable } from '@nestjs/common';
 import type { WorkVisitCount } from '#modules/analytics/analytics-query.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type { AdminWorkDetail, AdminWorkListItem } from '@moelian/contracts/admin';
-import { ResourceType } from '@moelian/contracts/common';
 import type { PublicWorkDetail, PublicWorkSummary } from '@moelian/contracts/public';
-import type { Chapter } from '@moelian/db';
 
-import type { WorkWithCoverAndTags } from './works.repository.ts';
+import type {
+  LatestPublishedChapterSummary,
+  PublicChapterIndexRow,
+  WorkHealthCounts,
+  WorkWithCoverAndTags,
+} from './works.repository.ts';
+
+const EMPTY_HEALTH: WorkHealthCounts = {
+  publishedChapterCount: 0,
+  totalChapterCount: 0,
+  readyDraftChapterCount: 0,
+  classificationCount: 0,
+};
 
 @Injectable()
 export class WorksMapper {
@@ -15,44 +25,51 @@ export class WorksMapper {
 
   toPublicSummary(
     work: WorkWithCoverAndTags,
-    latestChapter: Pick<Chapter, 'no' | 'created_at'> | undefined,
+    latestChapter: Pick<LatestPublishedChapterSummary, 'sort_order'> | undefined,
   ): PublicWorkSummary {
     return {
       id: work.id,
       title: work.title,
-      coverUrl: this.resourceUrlService.resolveUrl(work.Cover, ResourceType.Cover),
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover),
       author: work.author,
       group: work.group,
       contentType: work.content_type,
       lengthType: work.length_type,
       serialStatus: work.serial_status,
       description: work.description,
-      tags: work.workTags.map((wt) => wt.tag.content),
-      lastChapterNo: latestChapter?.no ?? null,
-      chapterUpdatedAt: latestChapter ? latestChapter.created_at.toISOString() : null,
+      tags: work.workTags.map((wt) => wt.tag),
+      lastChapterSortOrder: latestChapter?.sort_order ?? null,
+      lastChapterPublishedAt: work.last_chapter_published_at
+        ? work.last_chapter_published_at.toISOString()
+        : null,
     };
   }
 
   toPublicDetail(
     work: WorkWithCoverAndTags,
-    latestChapter: Pick<Chapter, 'no' | 'title' | 'created_at'> | null,
-    chapters: ReadonlyArray<Pick<Chapter, 'id' | 'title' | 'no'>>,
+    chapters: ReadonlyArray<PublicChapterIndexRow>,
   ): PublicWorkDetail {
+    const latestChapter = chapters.at(-1);
     return {
-      ...this.toPublicSummary(work, latestChapter ?? undefined),
+      ...this.toPublicSummary(work, latestChapter),
       lastChapterTitle: latestChapter?.title ?? null,
       chapters: chapters.map((chapter) => ({
         id: chapter.id,
         title: chapter.title,
-        no: chapter.no,
+        sortOrder: chapter.sort_order,
+        pageCount: chapter.page_count,
+        wordCount: chapter.word_count,
       })),
     };
   }
 
-  toAdminListItem(work: WorkWithCoverAndTags, visitCount?: WorkVisitCount): AdminWorkListItem {
+  toAdminListItem(
+    work: WorkWithCoverAndTags,
+    health: WorkHealthCounts = EMPTY_HEALTH,
+    visitCount?: WorkVisitCount,
+  ): AdminWorkListItem {
     return {
       id: work.id,
-      bizNo: work.biz_no,
       title: work.title,
       author: work.author,
       group: work.group,
@@ -61,21 +78,31 @@ export class WorksMapper {
       serialStatus: work.serial_status,
       status: work.status,
       description: work.description,
-      coverUrl: this.resourceUrlService.resolveUrl(work.Cover, ResourceType.Cover),
-      tags: work.workTags.map((wt) => wt.tag.content),
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover),
+      tags: work.workTags.map((wt) => wt.tag),
+      publishedChapterCount: health.publishedChapterCount,
+      totalChapterCount: health.totalChapterCount,
+      readyDraftChapterCount: health.readyDraftChapterCount,
+      classificationCount: health.classificationCount,
       viewCount: visitCount?.viewCount ?? 0,
       chapterViewCount: visitCount?.chapterViewCount ?? 0,
+      publishedAt: work.published_at ? work.published_at.toISOString() : null,
+      lastChapterPublishedAt: work.last_chapter_published_at
+        ? work.last_chapter_published_at.toISOString()
+        : null,
       createdAt: work.created_at.toISOString(),
+      updatedAt: work.updated_at.toISOString(),
     };
   }
 
-  toAdminDetail(work: WorkWithCoverAndTags, visitCount?: WorkVisitCount): AdminWorkDetail {
+  toAdminDetail(
+    work: WorkWithCoverAndTags,
+    health: WorkHealthCounts = EMPTY_HEALTH,
+    visitCount?: WorkVisitCount,
+  ): AdminWorkDetail {
     return {
-      ...this.toAdminListItem(work, visitCount),
-      typeId: work.type_id,
+      ...this.toAdminListItem(work, health, visitCount),
       coverId: work.cover_id,
-      tagIds: work.workTags.map((wt) => wt.tag.id),
-      updatedAt: work.updated_at ? work.updated_at.toISOString() : null,
     };
   }
 }

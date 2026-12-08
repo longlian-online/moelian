@@ -36,6 +36,14 @@ export class AppConfigService {
     return this.config.cors;
   }
 
+  get storage(): AppConfig['storage'] {
+    return this.config.storage;
+  }
+
+  get isLocalStorageDevEnabled(): boolean {
+    return !this.config.isProduction && this.config.storage.driver === 'local';
+  }
+
   get cos(): AppConfig['cos'] {
     return this.config.cos;
   }
@@ -48,7 +56,7 @@ export class AppConfigService {
     return this.config.docs;
   }
 
-  get cleanup(): AppConfig['cleanup'] {
-    return this.config.cleanup;
+  get cron(): AppConfig['cron'] {
+    return this.config.cron;
   }
 }

@@ -42,7 +42,7 @@ describe('dev console (consola bridge)', () => {
     expect(shouldSuppressNestStartupLog('warn', 'RouterExplorer', 'info')).toBe(false);
     expect(shouldSuppressNestStartupLog('error', 'InstanceLoader', 'info')).toBe(false);
     expect(shouldSuppressNestStartupLog('info', 'RouterExplorer', 'debug')).toBe(false);
-    expect(shouldSuppressNestStartupLog('info', 'UploadsService', 'info')).toBe(false);
+    expect(shouldSuppressNestStartupLog('info', 'StagingUnitsService', 'info')).toBe(false);
   });
 
   it('归一化通配监听地址与 IPv6 为可点击 URL', () => {
@@ -80,6 +80,28 @@ describe('dev console (consola bridge)', () => {
     expect(records[0]?.args[0]).toContain('http://127.0.0.1:3001/docs');
     expect(records[0]?.args[0]).toContain('http://127.0.0.1:3001/openapi.json');
     expect(records[0]?.args[0]).toContain('http://127.0.0.1:3001/healthz');
+
+    emitDevLog(
+      instance,
+      {
+        event: 'api.started',
+        url: 'http://localhost:3001',
+        public_url: 'https://api.moelian.orb.local',
+        bind_hint: '0.0.0.0:3001',
+        docs_url: 'https://api.moelian.orb.local/docs',
+        health_url: 'https://api.moelian.orb.local/healthz',
+        storage_driver: 'local',
+        docs_enabled: true,
+        node_env: 'development',
+        cron_enabled: false,
+        otel_signals: [],
+        startup_ms: 35,
+      },
+      'info',
+    );
+    expect(records).toHaveLength(2);
+    expect(records[1]?.args[0]).toContain('Public:   https://api.moelian.orb.local');
+    expect(records[1]?.args[0]).toContain('Storage:  local');
   });
 
   it('按 HTTP 状态码路由请求日志级别，并透传上下文与脱敏错误给 consola', () => {

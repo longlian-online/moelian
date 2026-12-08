@@ -43,9 +43,11 @@ export default defineConfig({
     '**/.nuxt/**',
     '**/.output/**',
     '**/generated/**',
+    '**/routeTree.gen.ts',
     'packages/db/prisma/migrations/**',
     'pnpm-lock.yaml',
     '.agents/**',
+    '_notes/**',
     '**/*.tsbuildinfo',
   ],
 });

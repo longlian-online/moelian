@@ -8,6 +8,7 @@ import {
   PositiveIntIdSchema,
   SerialStatusSchema,
 } from '../common/index.ts';
+import { DOMAIN_ERRORS } from '../errors.ts';
 import { PublicWorkChapterItemSchema } from './works.ts';
 
 export const PublicChapterIdParamsSchema = z.object({
@@ -18,6 +19,8 @@ export type PublicChapterIdParams = z.infer<typeof PublicChapterIdParamsSchema>;
 export const PublicChapterContentSchema = z.object({
   chapterId: PositiveIntIdSchema,
   contentType: ContentTypeSchema,
+  pageCount: z.number().int().nonnegative().nullable(),
+  wordCount: z.number().int().nonnegative().nullable(),
   work: z.object({
     id: PositiveIntIdSchema,
     title: z.string(),
@@ -31,8 +34,7 @@ export const PublicChapterContentSchema = z.object({
     .optional(),
   novel: z
     .object({
-      url: z.string().optional(),
-      urlMap: z.record(z.string(), z.string()).optional(),
+      urlMap: z.record(z.string(), z.string()),
     })
     .optional(),
   chapters: z.array(PublicWorkChapterItemSchema),
@@ -45,10 +47,13 @@ const getContent = publicBase
       method: 'GET',
       path: '/public/chapters/{id}/content',
       inputStructure: 'detailed',
-      summary: '获取公开章节阅读内容（兼容漫画与小说新旧双存储格式）',
+      summary: '获取公开章节阅读内容',
       tags: ['Public / Chapters'],
     }),
   )
+  .errors({
+    RESOURCE_NOT_READY: DOMAIN_ERRORS.RESOURCE_NOT_READY,
+  })
   .input(
     z.object({
       params: PublicChapterIdParamsSchema,

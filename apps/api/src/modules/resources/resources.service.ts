@@ -1,15 +1,30 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { uuidv7 } from 'uuidv7';
 
-import { CosService } from '#infra/cos/cos.service.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
-import type { AdminResourceCreateBody, AdminResourceCreateOutput } from '@moelian/contracts/admin';
+import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import { UPLOAD_STORAGE_ORCHESTRATOR } from '#infra/storage/storage.tokens.ts';
+import type {
+  AdminResourceCreateBody,
+  AdminResourceCreateOutput,
+  AdminResourceVerifyOutput,
+} from '@moelian/contracts/admin';
 import type { DbClient, DbTransactionClient, Resource } from '@moelian/db';
-import { ContentType, ResourceType, Status } from '@moelian/db';
+import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
+import {
+  UPLOAD_ORCHESTRATOR_ERROR_CODES,
+  UploadOrchestratorError,
+} from '@moelian/upload-engine/server';
+import type {
+  PromoteChapterInput,
+  PromoteChapterResult,
+  UploadStorageOrchestrator,
+} from '@moelian/upload-engine/server';
 
 const EXPIRED_RESOURCE_THRESHOLD_MS = 30 * 60 * 1000;
+const CANDIDATE_LEASE_REFRESH_INTERVAL_MS = 60_000;
 
 const EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE = {
   [ContentType.Manga]: ResourceType.ExtractManga,
@@ -23,29 +38,28 @@ const isDirectoryResourceType = (type: ResourceType): boolean => {
       return true;
     case ResourceType.Avatar:
     case ResourceType.Cover:
-    case ResourceType.Manga:
-    case ResourceType.Novel:
       return false;
   }
   const exhaustive: never = type;
   throw new Error(`未知资源类型: ${String(exhaustive)}`);
 };
 
-const buildResourceKey = (name: string, type: ResourceType, ext: string): string =>
-  `${type}/${name}.${ext}`;
+const buildResourceKey = (id: string, type: ResourceType, ext: string): string =>
+  `${type}/${id}.${ext}`;
 
 @Injectable()
 export class ResourcesService {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
-    private readonly cos: CosService,
+    private readonly storage: ObjectStorageService,
+    @Inject(UPLOAD_STORAGE_ORCHESTRATOR)
+    private readonly orchestrator: UploadStorageOrchestrator,
     private readonly logger: AppLoggerService,
   ) {}
 
   async create(input: AdminResourceCreateBody): Promise<AdminResourceCreateOutput> {
-    const name = uuidv7();
-    const key = buildResourceKey(name, input.type, input.ext);
-    const url = this.cos.getPresignedUploadUrl(key);
+    const key = buildResourceKey(uuidv7(), input.type, input.ext);
+    const url = await this.storage.getPresignedUploadUrl(key);
     if (!url) {
       throw new Error('获取预签名上传链接失败');
     }
@@ -54,9 +68,8 @@ export class ResourcesService {
       data: {
         type: input.type,
         key,
-        name,
-        ext: input.ext,
-        size: input.size,
+        size: BigInt(input.size),
+        status: ResourceStatus.Pending,
       },
     });
 
@@ -66,7 +79,50 @@ export class ResourcesService {
     };
   }
 
-  async findById(id: number, status?: Status): Promise<Resource | null> {
+  async verify(id: number): Promise<AdminResourceVerifyOutput> {
+    const resource = await this.db.resource.findUnique({ where: { id } });
+    if (!resource || isDirectoryResourceType(resource.type)) {
+      throw new AppError('NOT_FOUND', '资源不存在');
+    }
+    if (resource.cleanup_claimed_at !== null) {
+      throw new AppError('RESOURCE_NOT_UPLOADED', '资源已过期或正在清理，请重新上传');
+    }
+
+    const verification = await this.orchestrator.verifySingleAsset(
+      resource.key,
+      Number(resource.size),
+    );
+    if (!verification.ok) {
+      throw new AppError('RESOURCE_NOT_UPLOADED');
+    }
+
+    if (resource.status === ResourceStatus.Pending) {
+      const refreshed = await this.db.resource.updateMany({
+        where: { id, status: ResourceStatus.Pending, cleanup_claimed_at: null },
+        data: { updated_at: new Date() },
+      });
+      if (refreshed.count !== 1) {
+        const latest = await this.db.resource.findUnique({
+          where: { id },
+          select: { cleanup_claimed_at: true },
+        });
+        if (!latest) {
+          throw new AppError('RESOURCE_NOT_UPLOADED', '资源已过期或正在清理，请重新上传');
+        }
+        if (latest.cleanup_claimed_at !== null) {
+          throw new AppError('RESOURCE_NOT_UPLOADED', '资源已过期或正在清理，请重新上传');
+        }
+      }
+    }
+
+    return {
+      id: resource.id,
+      url: this.storage.getPublicReadUrl(resource.key),
+      verified: true,
+    };
+  }
+
+  async findById(id: number, status?: ResourceStatus): Promise<Resource | null> {
     return this.db.resource.findFirst({
       where: {
         id,
@@ -75,25 +131,43 @@ export class ResourcesService {
     });
   }
 
-  async enableInTx(id: number, tx: DbTransactionClient): Promise<void> {
-    await tx.resource.update({
-      where: { id },
-      data: { status: Status.Enable },
+  /** 原子校验资源存在、类型匹配、处于 Pending 且未被 GC 抢占后置为 Active，否则抛 RESOURCE_INVALID。 */
+  async activateInTx(
+    id: number,
+    expectedType: ResourceType,
+    tx: DbTransactionClient,
+  ): Promise<void> {
+    const updated = await tx.resource.updateMany({
+      where: {
+        id,
+        type: expectedType,
+        status: ResourceStatus.Pending,
+        cleanup_claimed_at: null,
+      },
+      data: {
+        status: ResourceStatus.Active,
+      },
     });
+    if (updated.count !== 1) {
+      throw new AppError('RESOURCE_INVALID');
+    }
   }
 
-  async disableInTx(
+  async releaseInTx(
     ids: ReadonlyArray<number | null | undefined>,
     tx: DbTransactionClient,
-    touchUpdatedAt?: Date,
+    now: Date = new Date(),
   ): Promise<void> {
-    const validIds = ids.filter((value): value is number => typeof value === 'number');
+    const validIds = [
+      ...new Set(ids.filter((value): value is number => typeof value === 'number')),
+    ];
     if (validIds.length === 0) return;
     await tx.resource.updateMany({
       where: { id: { in: validIds } },
       data: {
-        status: Status.Disable,
-        updated_at: touchUpdatedAt,
+        status: ResourceStatus.Pending,
+        cleanup_claimed_at: null,
+        updated_at: now,
       },
     });
   }
@@ -101,13 +175,18 @@ export class ResourcesService {
   async swapResourceInTx(
     nextId: number | null | undefined,
     previousId: number | null | undefined,
+    expectedType: ResourceType,
     tx: DbTransactionClient,
+    now: Date = new Date(),
   ): Promise<void> {
-    if (typeof nextId === 'number' && nextId !== previousId) {
-      await this.enableInTx(nextId, tx);
+    if (nextId === undefined || nextId === previousId) {
+      return;
     }
-    if (typeof previousId === 'number' && nextId !== undefined && previousId !== nextId) {
-      await this.disableInTx([previousId], tx);
+    if (typeof nextId === 'number') {
+      await this.activateInTx(nextId, expectedType, tx);
+    }
+    if (typeof previousId === 'number') {
+      await this.releaseInTx([previousId], tx, now);
     }
   }
 
@@ -124,10 +203,8 @@ export class ResourcesService {
       data: {
         type: this.resolveExtractResourceType(contentType),
         key: prefix,
-        name: prefix,
-        ext: '',
-        size,
-        status: Status.Disable,
+        size: BigInt(size),
+        status: ResourceStatus.Pending,
       },
     });
     return resource.id;
@@ -135,11 +212,39 @@ export class ResourcesService {
 
   async touchProductCandidate(id: number): Promise<void> {
     const result = await this.db.resource.updateMany({
-      where: { id, status: Status.Disable, cleanup_claimed_at: null },
+      where: { id, status: ResourceStatus.Pending, cleanup_claimed_at: null },
       data: { updated_at: new Date() },
     });
     if (result.count !== 1) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+    }
+  }
+
+  /** 将源文件映射复制到候选产物目录，内置每 60s 租期续签并将校验异常收口为 UPLOAD_PRODUCT_INVALID。 */
+  async copyToProductCandidate(
+    candidateId: number,
+    input: Omit<PromoteChapterInput, 'onProgress'>,
+  ): Promise<PromoteChapterResult> {
+    let refreshedAt = Date.now();
+    try {
+      return await this.orchestrator.promoteChapter({
+        ...input,
+        onProgress: async () => {
+          if (Date.now() - refreshedAt > CANDIDATE_LEASE_REFRESH_INTERVAL_MS) {
+            await this.touchProductCandidate(candidateId);
+            refreshedAt = Date.now();
+          }
+        },
+      });
+    } catch (error: unknown) {
+      if (
+        error instanceof UploadOrchestratorError &&
+        (error.code === UPLOAD_ORCHESTRATOR_ERROR_CODES.PROMOTE_INVALID_PLAN ||
+          error.code === UPLOAD_ORCHESTRATOR_ERROR_CODES.PROMOTE_VERIFICATION_FAILED)
+      ) {
+        throw new AppError('UPLOAD_PRODUCT_INVALID', error.message, { cause: error });
+      }
+      throw error;
     }
   }
 
@@ -150,19 +255,18 @@ export class ResourcesService {
     tx: DbTransactionClient,
   ): Promise<void> {
     const candidate = await tx.resource.findFirst({
-      where: { id: candidateId, status: Status.Disable, cleanup_claimed_at: null },
+      where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
     });
-    if (
-      !candidate ||
-      !candidate.key.startsWith(expectedPrefix) ||
-      candidate.size !== expectedSize
-    ) {
-      throw new AppError('UPLOAD_STATE_CONFLICT', '上传产物不属于当前批次');
+    if (!candidate) {
+      throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+    }
+    if (!candidate.key.startsWith(expectedPrefix) || candidate.size !== BigInt(expectedSize)) {
+      throw new AppError('UPLOAD_STATE_CONFLICT', '上传产物不属于当前暂存单元');
     }
 
     const activated = await tx.resource.updateMany({
-      where: { id: candidateId, status: Status.Disable, cleanup_claimed_at: null },
-      data: { status: Status.Enable },
+      where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
+      data: { status: ResourceStatus.Active },
     });
     if (activated.count !== 1) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
@@ -174,7 +278,7 @@ export class ResourcesService {
     const result = await this.db.resource.updateMany({
       where: {
         id,
-        status: Status.Disable,
+        status: ResourceStatus.Pending,
         updated_at: { lt: cutoff },
       },
       data: {
@@ -189,7 +293,7 @@ export class ResourcesService {
     const cutoff = new Date(Date.now() - EXPIRED_RESOURCE_THRESHOLD_MS);
     const resources = await this.db.resource.findMany({
       where: {
-        status: Status.Disable,
+        status: ResourceStatus.Pending,
         updated_at: { lt: cutoff },
       },
     });
@@ -202,13 +306,13 @@ export class ResourcesService {
         const claimed = await this.claimExpired(item.id, cutoff, now);
         if (!claimed) continue;
         if (isDirectoryResourceType(item.type)) {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保 COS 清理成功后再删 DB
-          await this.cos.deleteDirectory(item.key);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保对象存储清理成功后再删 DB
+          await this.orchestrator.deletePrefix(item.key);
         } else {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保 COS 清理成功后再删 DB
-          await this.cos.deleteObject(item.key);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保对象存储清理成功后再删 DB
+          await this.storage.deleteObject(item.key);
         }
-        // oxlint-disable-next-line eslint/no-await-in-loop -- 与 COS 删除严格串行
+        // oxlint-disable-next-line eslint/no-await-in-loop -- 与对象存储删除严格串行
         await this.db.resource.delete({ where: { id: item.id } });
         cleaned += 1;
         this.logger.info('过期资源清理成功', { resource_id: item.id, resource_key: item.key });

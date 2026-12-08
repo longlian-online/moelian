@@ -4,16 +4,19 @@ import bcrypt from 'bcrypt';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { AdminsService } from '#modules/admins/admins.service.ts';
+import type { AdminWithAvatar } from '#modules/admins/admins.service.ts';
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
 import type { RefreshSessionClientMeta } from '#modules/sessions/sessions.service.ts';
-import { UsersService } from '#modules/users/users.service.ts';
 import type {
+  AuthAdmin as AuthAdminDto,
+  AuthChangePasswordBody,
   AuthLoginBody,
   AuthTokenResponse,
-  AuthUser as AuthUserDto,
+  AuthUpdateProfileBody,
 } from '@moelian/contracts/auth';
-import type { DbClient } from '@moelian/db';
-import { Status } from '@moelian/db';
+import type { DbClient, DbTransactionClient } from '@moelian/db';
+import { AccountStatus } from '@moelian/db';
 
 import { REFRESH_TOKEN_TTL_MS } from './auth.constants.ts';
 import { AuthMapper } from './auth.mapper.ts';
@@ -31,25 +34,25 @@ export class AuthService {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly sessionsService: SessionsService,
-    private readonly usersService: UsersService,
+    private readonly adminsService: AdminsService,
     private readonly tokenService: TokenService,
     private readonly mapper: AuthMapper,
     private readonly logger: AppLoggerService,
   ) {}
 
   async login(input: AuthLoginBody, meta: AuthClientMeta): Promise<AuthIssuedSession> {
-    const user = await this.usersService.findActiveByUsernameWithAvatar(input.username);
-    if (!user) {
+    const admin = await this.adminsService.findByUsernameWithAvatar(input.username);
+    if (!admin) {
       throw new AppError('INVALID_CREDENTIALS');
     }
 
-    const matched = await bcrypt.compare(input.password, user.password);
+    const matched = await bcrypt.compare(input.password, admin.password);
     if (!matched) {
       throw new AppError('INVALID_CREDENTIALS');
     }
 
-    if (user.status === Status.Disable) {
-      throw new AppError('USER_DISABLED');
+    if (admin.status === AccountStatus.Disabled) {
+      throw new AppError('ADMIN_DISABLED');
     }
 
     const { rawToken, tokenHash } = this.tokenService.generateRefreshToken();
@@ -57,22 +60,21 @@ export class AuthService {
     const expiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_MS);
 
     await this.sessionsService.create({
-      user_id: user.id,
+      admin_id: admin.id,
       token_hash: tokenHash,
       expires_at: expiresAt,
       ...meta,
     });
 
     const accessToken = await this.tokenService.signAccessToken({
-      id: user.id,
-      username: user.username,
-      role: user.role,
+      id: admin.id,
+      username: admin.username,
     });
 
     return {
       response: {
         accessToken,
-        user: this.mapper.toAuthUser(user),
+        admin: this.mapper.toAuthAdmin(admin),
       },
       refreshToken: rawToken,
     };
@@ -100,7 +102,7 @@ export class AuthService {
         await this.sessionsService.revokeFamily(session.family_id, now);
         this.logger.warn('检测到刷新令牌重放，已吊销整条会话链', {
           event: 'auth.refresh.replay_detected',
-          user_id: session.user_id,
+          admin_id: session.admin_id,
           family_id: session.family_id,
         });
       }
@@ -112,15 +114,15 @@ export class AuthService {
       throw new AppError('UNAUTHORIZED');
     }
 
-    const user = await this.usersService.findActiveByIdWithAvatar(session.user_id);
-    if (!user) {
+    const admin = await this.adminsService.findByIdWithAvatar(session.admin_id);
+    if (!admin) {
       await this.sessionsService.revokeFamily(session.family_id, now);
       throw new AppError('UNAUTHORIZED');
     }
 
-    if (user.status === Status.Disable) {
+    if (admin.status === AccountStatus.Disabled) {
       await this.sessionsService.revokeFamily(session.family_id, now);
-      throw new AppError('USER_DISABLED');
+      throw new AppError('ADMIN_DISABLED');
     }
 
     const { rawToken: nextRawToken, tokenHash: nextTokenHash } =
@@ -129,7 +131,7 @@ export class AuthService {
 
     const rotated = await this.sessionsService.rotate({
       currentSessionId: session.id,
-      user_id: user.id,
+      admin_id: admin.id,
       family_id: session.family_id,
       token_hash: nextTokenHash,
       expires_at: nextExpiresAt,
@@ -141,22 +143,21 @@ export class AuthService {
       await this.sessionsService.revokeFamily(session.family_id, now);
       this.logger.warn('检测到并发刷新令牌重放，已吊销整条会话链', {
         event: 'auth.refresh.concurrent_replay_detected',
-        user_id: session.user_id,
+        admin_id: session.admin_id,
         family_id: session.family_id,
       });
       throw new AppError('UNAUTHORIZED');
     }
 
     const accessToken = await this.tokenService.signAccessToken({
-      id: user.id,
-      username: user.username,
-      role: user.role,
+      id: admin.id,
+      username: admin.username,
     });
 
     return {
       response: {
         accessToken,
-        user: this.mapper.toAuthUser(user),
+        admin: this.mapper.toAuthAdmin(admin),
       },
       refreshToken: nextRawToken,
     };
@@ -170,22 +171,32 @@ export class AuthService {
     await this.sessionsService.revokeById(session.id, new Date());
   }
 
-  async me(userId: number): Promise<AuthUserDto> {
-    const user = await this.usersService.findActiveByIdWithAvatar(userId);
-    if (!user) {
-      throw new AppError('UNAUTHORIZED');
-    }
-    if (user.status === Status.Disable) {
-      throw new AppError('USER_DISABLED');
-    }
-    return this.mapper.toAuthUser(user);
+  async me(adminId: number): Promise<AuthAdminDto> {
+    const admin = await this.requireEnabledAdmin(adminId);
+    return this.mapper.toAuthAdmin(admin);
+  }
+
+  async updateProfile(adminId: number, input: AuthUpdateProfileBody): Promise<AuthAdminDto> {
+    const now = new Date();
+    const updated = await this.db.$transaction(async (tx) => {
+      const admin = await this.requireEnabledAdmin(adminId, tx);
+      return this.adminsService.updateProfileInTx(admin.id, admin.avatar_id, input, tx, now);
+    });
+    return this.mapper.toAuthAdmin(updated);
   }
 
   async changePassword(
-    userId: number,
-    newPassword: string,
+    adminId: number,
+    input: AuthChangePasswordBody,
     currentRawRefreshToken?: string,
   ): Promise<void> {
+    const admin = await this.requireEnabledAdmin(adminId);
+
+    const matched = await bcrypt.compare(input.currentPassword, admin.password);
+    if (!matched) {
+      throw new AppError('CURRENT_PASSWORD_INVALID');
+    }
+
     const now = new Date();
     let keepSessionId: string | undefined;
 
@@ -193,7 +204,7 @@ export class AuthService {
       const tokenHash = this.tokenService.hashRefreshToken(currentRawRefreshToken);
       const currentSession = await this.sessionsService.findByTokenHash(tokenHash);
       if (
-        currentSession?.user_id === userId &&
+        currentSession?.admin_id === adminId &&
         currentSession.revoked_at === null &&
         currentSession.expires_at > now
       ) {
@@ -201,11 +212,25 @@ export class AuthService {
       }
     }
 
-    const passwordHash = await this.usersService.preparePasswordChange(userId, newPassword);
+    const passwordHash = await bcrypt.hash(input.newPassword, await bcrypt.genSalt());
 
     await this.db.$transaction(async (tx) => {
-      await this.usersService.updatePasswordInTx(userId, passwordHash, tx);
-      await this.sessionsService.revokeAllForUserInTx(tx, userId, now, keepSessionId);
+      await this.adminsService.updatePasswordInTx(adminId, passwordHash, tx);
+      await this.sessionsService.revokeAllForAdminInTx(tx, adminId, now, keepSessionId);
     });
+  }
+
+  private async requireEnabledAdmin(
+    adminId: number,
+    tx?: DbTransactionClient,
+  ): Promise<AdminWithAvatar> {
+    const admin = await this.adminsService.findByIdWithAvatar(adminId, tx);
+    if (!admin) {
+      throw new AppError('UNAUTHORIZED');
+    }
+    if (admin.status === AccountStatus.Disabled) {
+      throw new AppError('ADMIN_DISABLED');
+    }
+    return admin;
   }
 }

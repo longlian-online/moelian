@@ -24,15 +24,17 @@ describe('parseEnv', () => {
     expect(config.api).toEqual({
       host: '127.0.0.1',
       port: 3001,
+      publicUrl: undefined,
       trustProxy: 'loopback',
     });
     expect(config.auth).toEqual({
       jwtSecret: BASE_ENV.JWT_SECRET,
       refreshCookieDomain: undefined,
+      refreshCookieSecure: 'auto',
     });
     expect(config.log).toEqual({ level: 'info', format: 'auto' });
     expect(config.docs.enabled).toBe(true);
-    expect(config.cleanup.cronEnabled).toBe(false);
+    expect(config.cron.enabled).toBe(false);
     expect(config.cors.allowedOrigins).toEqual(['http://localhost:3000', 'http://localhost:5173']);
 
     expect(Object.isFrozen(config)).toBe(true);
@@ -40,6 +42,7 @@ describe('parseEnv', () => {
     expect(Object.isFrozen(config.auth)).toBe(true);
     expect(Object.isFrozen(config.cors.allowedOrigins)).toBe(true);
     expect(Object.isFrozen(config.log)).toBe(true);
+    expect(Object.isFrozen(config.cron)).toBe(true);
   });
 
   it('拒绝 API_TRUST_PROXY 传入数字跳数，接受网段列表与布尔开关', () => {
@@ -89,21 +92,27 @@ describe('parseEnv', () => {
       ...BASE_ENV,
       NODE_ENV: 'production',
       DOCS_ENABLED: 'true',
-      CLEANUP_CRON_ENABLED: 'true',
+      CRON_ENABLED: 'true',
     });
     expect(prodConfig.isProduction).toBe(true);
     expect(prodConfig.cors.allowedOrigins).toEqual([]);
     expect(prodConfig.docs.enabled).toBe(true);
-    expect(prodConfig.cleanup.cronEnabled).toBe(true);
+    expect(prodConfig.cron.enabled).toBe(true);
   });
 
-  it('校验布尔标志、日志级别与日志格式，拒绝非法拼写', () => {
-    expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'YES', CLEANUP_CRON_ENABLED: '0' })).toMatchObject(
-      {
-        docs: { enabled: true },
-        cleanup: { cronEnabled: false },
-      },
-    );
+  it('CRON_ENABLED 优先于旧 CLEANUP_CRON_ENABLED 回退，且校验布尔、日志级别与日志格式', () => {
+    expect(parseEnv({ ...BASE_ENV, CLEANUP_CRON_ENABLED: 'true' }).cron.enabled).toBe(true);
+    expect(
+      parseEnv({ ...BASE_ENV, CRON_ENABLED: 'false', CLEANUP_CRON_ENABLED: 'true' }).cron.enabled,
+    ).toBe(false);
+    expect(
+      parseEnv({ ...BASE_ENV, CRON_ENABLED: 'true', CLEANUP_CRON_ENABLED: 'false' }).cron.enabled,
+    ).toBe(true);
+
+    expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'YES', CRON_ENABLED: '0' })).toMatchObject({
+      docs: { enabled: true },
+      cron: { enabled: false },
+    });
     expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: '' }).docs.enabled).toBe(false);
     expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'false' }).docs.enabled).toBe(false);
     expect(() => parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'maybe' })).toThrow('布尔环境变量值无效');
@@ -134,6 +143,71 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...BASE_ENV, AUTH_COOKIE_DOMAIN: '   ' }).auth.refreshCookieDomain).toBe(
       undefined,
     );
+  });
+
+  it('支持 STORAGE_DRIVER（默认 cos、开发态允许 local、生产环境拒绝 local）及本地路径配置', () => {
+    const defaultConfig = parseEnv(BASE_ENV);
+    expect(defaultConfig.storage.driver).toBe('cos');
+    expect(defaultConfig.storage.localPublicBaseUrl).toBe('http://localhost:3001');
+    expect(Object.isFrozen(defaultConfig.storage)).toBe(true);
+
+    const localConfig = parseEnv({
+      ...BASE_ENV,
+      STORAGE_DRIVER: ' LOCAL ',
+      LOCAL_STORAGE_DIR: '/tmp/moelian-local-test',
+      LOCAL_STORAGE_PUBLIC_BASE_URL: 'https://api.moelian.orb.local/',
+    });
+    expect(localConfig.storage).toEqual({
+      driver: 'local',
+      localDir: '/tmp/moelian-local-test',
+      localPublicBaseUrl: 'https://api.moelian.orb.local',
+    });
+
+    const derivedFromPublicUrl = parseEnv({
+      ...BASE_ENV,
+      STORAGE_DRIVER: 'local',
+      LOCAL_STORAGE_DIR: '.local/custom-storage',
+      API_PUBLIC_URL: 'https://api.moelian.orb.local/',
+    });
+    expect(derivedFromPublicUrl.storage.localPublicBaseUrl).toBe('https://api.moelian.orb.local');
+    expect(derivedFromPublicUrl.storage.localDir.endsWith('/.local/custom-storage')).toBe(true);
+    expect(derivedFromPublicUrl.storage.localDir.includes('/apps/api/')).toBe(false);
+
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+        STORAGE_DRIVER: 'local',
+      }),
+    ).toThrow('生产环境禁止启用 STORAGE_DRIVER=local');
+
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        STORAGE_DRIVER: 's3',
+      }),
+    ).toThrow('STORAGE_DRIVER 必须为');
+  });
+
+  it('支持 AUTH_COOKIE_SECURE（生产强制 true 并拒绝 false）与 API_PUBLIC_URL 规范化', () => {
+    expect(parseEnv({ ...BASE_ENV, AUTH_COOKIE_SECURE: 'true' }).auth.refreshCookieSecure).toBe(
+      'true',
+    );
+    expect(parseEnv({ ...BASE_ENV, AUTH_COOKIE_SECURE: 'false' }).auth.refreshCookieSecure).toBe(
+      'false',
+    );
+    expect(parseEnv({ ...BASE_ENV, NODE_ENV: 'production' }).auth.refreshCookieSecure).toBe('true');
+    expect(() =>
+      parseEnv({ ...BASE_ENV, NODE_ENV: 'production', AUTH_COOKIE_SECURE: 'false' }),
+    ).toThrow('生产环境禁止设置 AUTH_COOKIE_SECURE=false');
+    expect(() => parseEnv({ ...BASE_ENV, AUTH_COOKIE_SECURE: 'invalid' })).toThrow(
+      'AUTH_COOKIE_SECURE 必须为',
+    );
+
+    expect(
+      parseEnv({ ...BASE_ENV, API_PUBLIC_URL: 'https://api.moelian.orb.local///' }).api.publicUrl,
+    ).toBe('https://api.moelian.orb.local');
+    expect(parseEnv({ ...BASE_ENV, API_PUBLIC_URL: '   ' }).api.publicUrl).toBeUndefined();
   });
 });
 
@@ -184,6 +258,7 @@ describe('env-loader & AppConfigModule', () => {
     const service = moduleRef.get(AppConfigService);
     expect(service.value).toBe(preParsed);
     expect(service.log.level).toBe('warn');
+    expect(service.cron.enabled).toBe(false);
     expect(loadSpy).not.toHaveBeenCalled();
 
     await moduleRef.close();
@@ -209,7 +284,7 @@ describe('parseCliArgs', () => {
       DOCS_ENABLED: 'false',
       LOG_LEVEL: 'debug',
       LOG_FORMAT: 'json',
-      CLEANUP_CRON_ENABLED: 'true',
+      CRON_ENABLED: 'true',
       API_PORT: '3005',
       API_HOST: '0.0.0.0',
     });
@@ -222,7 +297,7 @@ describe('parseCliArgs', () => {
       envOverrides: {
         DOCS_ENABLED: 'true',
         LOG_FORMAT: 'pretty',
-        CLEANUP_CRON_ENABLED: 'false',
+        CRON_ENABLED: 'false',
       },
     });
     expect(parseCliArgs(['--help']).help).toBe(true);

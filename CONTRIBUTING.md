@@ -6,9 +6,9 @@
 
 1. 安装项目要求的 **Node.js 26.13.1**（见 `.node-version`）和 **pnpm 12.21.0**（见 `package.json#packageManager`）。
 2. 安装依赖：`pnpm install`（安装完成后会通过根目录 `prepare` 自动激活 Lefthook Git 钩子、生成 Prisma Client 并准备 Nuxt 类型，打开 VS Code 或运行 `pnpm run check` 可直接零报错使用）。
-3. 复制 `.env.example` 为 `.env`，填写本地 PostgreSQL、会话密钥 `NUXT_APP_SECRET`（建议 `openssl rand -base64 32`）和腾讯云 COS 配置。
-4. 如需一键启动本地开发数据库，执行 `pnpm run db:up` 与 `pnpm run db:migrate`。
-5. 启动开发服务器：`pnpm dev`（手机局域网联调可使用 `pnpm dev --host 0.0.0.0`）。
+3. 零配置启动本地全栈：`pnpm dev --admin`（自动拉起本地 PostgreSQL 17、同步迁移、空库灌入样板数据与内置账号 `admin / admin123`，并启用 `.local/storage/` 本地磁盘对象存储；OrbStack 下自动挂载绿锁 `https://*.moelian.orb.local`，非 OrbStack 环境自动降级至 `http://localhost:5173`）。
+4. 个人本地端口或已有本机 PostgreSQL 覆写可放在 `.env.local`；如需连接远端 SIT 环境，按 `.env.sit.example` 创建 `.env.sit.local` 后运行 `pnpm dev --admin --env sit` 或 `pnpm dev --admin --api sit`。
+5. 独立数据库命令支持 `pnpm run db:up`、`pnpm run db:down`、`pnpm run db:migrate`、`pnpm run db:seed` 与 `pnpm run db:reset`；执行 `pnpm dev --help` 或 `pnpm dev doctor` 可查看编排器选项与本机环境状态。
 
 请勿提交 `.env`、真实凭据、数据库导出文件、用户数据或运行日志。
 

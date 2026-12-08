@@ -1,42 +1,37 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
 
 import { AppError } from '#infra/errors/app-error.ts';
-import { Role } from '@moelian/contracts/common';
 
 export const IS_PUBLIC_KEY = 'moelian:isPublic';
-export const REQUIRE_SUPER_ADMIN_KEY = 'moelian:requireSuperAdmin';
-const REQUEST_USERS = new WeakMap<object, AuthUser>();
+const REQUEST_ADMINS = new WeakMap<object, AuthAdmin>();
 
-export interface AuthUser {
+export interface AuthAdmin {
   readonly id: number;
   readonly username: string;
-  readonly role: Role;
 }
 
 export const Public = () => SetMetadata(IS_PUBLIC_KEY, true);
 
-export const RequireSuperAdmin = () => SetMetadata(REQUIRE_SUPER_ADMIN_KEY, true);
-
-export const setRequestUser = (request: object, user: AuthUser): void => {
-  REQUEST_USERS.set(request, user);
+export const setRequestAdmin = (request: object, admin: AuthAdmin): void => {
+  REQUEST_ADMINS.set(request, admin);
 };
 
-export const getRequestUser = (request: object): AuthUser | undefined => REQUEST_USERS.get(request);
+const getRequestAdmin = (request: object): AuthAdmin | undefined => REQUEST_ADMINS.get(request);
 
-export const CurrentUser = createParamDecorator(
-  (_data: unknown, ctx: ExecutionContext): AuthUser | undefined => {
+export const CurrentAdmin = createParamDecorator(
+  (_data: unknown, ctx: ExecutionContext): AuthAdmin | undefined => {
     const request = ctx.switchToHttp().getRequest<object>();
-    return getRequestUser(request);
+    return getRequestAdmin(request);
   },
 );
 
-export const RequiredCurrentUser = createParamDecorator(
-  (_data: unknown, ctx: ExecutionContext): AuthUser => {
+export const RequiredCurrentAdmin = createParamDecorator(
+  (_data: unknown, ctx: ExecutionContext): AuthAdmin => {
     const request = ctx.switchToHttp().getRequest<object>();
-    const user = getRequestUser(request);
-    if (!user) {
+    const admin = getRequestAdmin(request);
+    if (!admin) {
       throw new AppError('UNAUTHORIZED');
     }
-    return user;
+    return admin;
   },
 );

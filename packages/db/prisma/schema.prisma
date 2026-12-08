@@ -1,9 +1,4 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
+// 伴生约束（4 条部分唯一索引、4 条 CHECK）与 AnalyticsEvent 月分区定义见 prisma/migrations/20261205000000_v2_terminal_schema/migration.sql。
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
@@ -14,29 +9,34 @@ datasource db {
   provider = "postgresql"
 }
 
-model User {
-  id              Int              @id @default(autoincrement())
-  created_at      DateTime         @default(now())
-  updated_at      DateTime?        @updatedAt
-  deleted_at      DateTime?
-  username        String           @unique
-  nickname        String
-  password        String
-  avatar_id       Int?             @unique
-  Avatar          Resource?        @relation(fields: [avatar_id], references: [id])
-  status          Status           @default(Disable)
-  Work            Work[]
-  Chapters        Chapter[]
-  RefreshSessions RefreshSession[]
-  role            Role
-
-  @@index([username])
+enum AccountStatus {
+  Active
+  Disabled
 }
 
-model RefreshSession {
+model Admin {
+  id         Int           @id @default(autoincrement())
+  username   String
+  nickname   String
+  password   String
+  avatar_id  Int?          @unique
+  status     AccountStatus @default(Active)
+  created_at DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at DateTime      @updatedAt @db.Timestamptz(3)
+  deleted_at DateTime?     @db.Timestamptz(3)
+
+  avatar           Resource?             @relation(fields: [avatar_id], references: [id], onDelete: SetNull)
+  refreshSessions  AdminRefreshSession[]
+  createdWorks     Work[]
+  uploadedChapters Chapter[]
+  stagingUnits     StagingUnit[]
+
+  @@index([deleted_at, status])
+}
+
+model AdminRefreshSession {
   id             String    @id @db.Uuid
-  user_id        Int
-  User           User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  admin_id       Int
   family_id      String    @db.Uuid
   token_hash     String    @unique
   expires_at     DateTime  @db.Timestamptz(3)
@@ -46,49 +46,21 @@ model RefreshSession {
   ip_address     String?
   created_at     DateTime  @default(now()) @db.Timestamptz(3)
 
-  @@index([user_id, revoked_at])
+  admin Admin @relation(fields: [admin_id], references: [id], onDelete: Cascade)
+
+  @@index([admin_id, revoked_at])
   @@index([family_id])
   @@index([expires_at])
 }
 
-enum Role {
-  Normal
-  SuperAdmin
-}
-
-model Work {
-  id                              Int                              @id @default(autoincrement())
-  biz_no                          String                           @unique
-  title                           String
-  type                            WorkType?                        @relation(fields: [type_id], references: [id])
-  type_id                         Int?
-  content_type                    ContentType
-  author                          String
-  group                           String?
-  description                     String
-  status                          Status                           @default(Disable)
-  serial_status                   SerialStatus                     @default(Serializing)
-  length_type                     LengthType
-  created_at                      DateTime                         @default(now())
-  updated_at                      DateTime?                        @updatedAt
-  deleted_at                      DateTime?
-  creator_id                      Int?
-  creator                         User?                            @relation(fields: [creator_id], references: [id])
-  Chapters                        Chapter[]
-  Cover                           Resource?                        @relation(fields: [cover_id], references: [id])
-  cover_id                        Int?                             @unique
-  workTags                        WorkTags[]
-  readerClassificationSubmissions ReaderClassificationSubmission[]
+enum ContentType {
+  Manga
+  Novel
 }
 
 enum SerialStatus {
   Serializing
   Completed
-}
-
-enum Status {
-  Disable
-  Enable
 }
 
 enum LengthType {
@@ -97,97 +69,177 @@ enum LengthType {
   Long
 }
 
-enum ContentType {
-  Manga
-  Novel
+enum PublishStatus {
+  Draft
+  Published
 }
 
-model WorkType {
-  id    Int    @id @default(autoincrement())
-  label String
-  Work  Work[]
+enum TagKind {
+  Genre
+  Ending
 }
 
-model Tag {
-  id                           Int                                 @id @default(autoincrement())
-  content                      String                              @unique // 标签名唯一
-  cover_id                     Int?
-  Cover                        Resource?                           @relation(fields: [cover_id], references: [id]) // 关联Resource表
-  created_at                   DateTime                            @default(now())
-  updated_at                   DateTime?
-  deleted_at                   DateTime?
-  workTags                     WorkTags[]
-  endingClassifications        ReaderClassificationSubmission[]    @relation("ReaderClassificationEndingTag")
-  classificationSubmissionTags ReaderClassificationSubmissionTag[]
-}
+model Work {
+  id                        Int           @id @default(autoincrement())
+  title                     String
+  content_type              ContentType
+  author                    String
+  group                     String?
+  description               String        @default("")
+  serial_status             SerialStatus  @default(Serializing)
+  length_type               LengthType
+  status                    PublishStatus @default(Draft)
+  published_at              DateTime?     @db.Timestamptz(3)
+  last_chapter_published_at DateTime?     @db.Timestamptz(3)
+  cover_id                  Int?          @unique
+  creator_id                Int?
+  created_at                DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at                DateTime      @updatedAt @db.Timestamptz(3)
+  deleted_at                DateTime?     @db.Timestamptz(3)
 
-model WorkTags {
-  id         Int      @id @default(autoincrement())
-  work_id    Int
-  tag_id     Int
-  created_at DateTime @default(now())
+  cover                           Resource?                        @relation(fields: [cover_id], references: [id], onDelete: SetNull)
+  creator                         Admin?                           @relation(fields: [creator_id], references: [id], onDelete: SetNull)
+  chapters                        Chapter[]
+  workTags                        WorkTag[]
+  stagingUnits                    StagingUnit[]
+  readerClassificationSubmissions ReaderClassificationSubmission[]
 
-  work Work @relation(fields: [work_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  tag  Tag  @relation(fields: [tag_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
-
-  @@unique([work_id, tag_id])
+  @@index([content_type, status, deleted_at, last_chapter_published_at(sort: Desc)])
+  @@index([content_type, status, deleted_at, created_at(sort: Desc)])
+  @@index([deleted_at, status, content_type, serial_status, length_type])
+  @@index([creator_id])
 }
 
 model Chapter {
-  id                              Int                              @id @default(autoincrement())
-  biz_no                          String                           @unique
-  work_id                         Int
-  no                              Int
-  priority                        Int                              @default(0)
-  Work                            Work                             @relation(fields: [work_id], references: [id])
-  title                           String
-  total_page                      Int? // 总页数，漫画专用
-  product_id                      Int?                             @unique // 处理后的资源id,漫画解压后的资源
-  Product                         Resource?                        @relation("product", fields: [product_id], references: [id], map: "product_pk")
-  content_type                    ContentType
-  status                          Status                           @default(Disable)
-  uploader                        User?                            @relation(fields: [uploader_id], references: [id])
-  uploader_id                     Int?
-  created_at                      DateTime                         @default(now())
-  updated_at                      DateTime?                        @updatedAt
-  deleted_at                      DateTime?
-  content_id                      Int?                             @unique
-  Content                         Resource?                        @relation("content", fields: [content_id], references: [id], map: "content_pk")
+  id           Int           @id @default(autoincrement())
+  work_id      Int
+  title        String
+  sort_order   Int
+  page_count   Int?
+  word_count   Int?
+  product_id   Int?          @unique
+  status       PublishStatus @default(Draft)
+  published_at DateTime?     @db.Timestamptz(3)
+  uploader_id  Int?
+  created_at   DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at   DateTime      @updatedAt @db.Timestamptz(3)
+  deleted_at   DateTime?     @db.Timestamptz(3)
+
+  work                            Work                             @relation(fields: [work_id], references: [id], onDelete: Restrict)
+  product                         Resource?                        @relation(fields: [product_id], references: [id], onDelete: SetNull)
+  uploader                        Admin?                           @relation(fields: [uploader_id], references: [id], onDelete: SetNull)
   readerClassificationSubmissions ReaderClassificationSubmission[]
+  targetedStagingUnits            StagingUnit[]                    @relation("StagingTargetChapter")
+  promotedStagingUnits            StagingUnit[]                    @relation("StagingPromotedChapter")
+
+  @@index([work_id, deleted_at, status, sort_order, id])
+  @@index([work_id, deleted_at, published_at(sort: Desc)])
+  @@index([uploader_id])
+}
+
+model Tag {
+  id         Int       @id @default(autoincrement())
+  kind       TagKind   @default(Genre)
+  name       String
+  cover_id   Int?      @unique
+  created_at DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at DateTime  @updatedAt @db.Timestamptz(3)
+  deleted_at DateTime? @db.Timestamptz(3)
+
+  cover                        Resource?                           @relation(fields: [cover_id], references: [id], onDelete: SetNull)
+  workTags                     WorkTag[]
+  endingClassifications        ReaderClassificationSubmission[]    @relation("ReaderClassificationEndingTag")
+  classificationSubmissionTags ReaderClassificationSubmissionTag[]
+
+  @@index([deleted_at, kind])
+}
+
+model WorkTag {
+  work_id    Int
+  tag_id     Int
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  work Work @relation(fields: [work_id], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tag_id], references: [id], onDelete: Cascade)
+
+  @@id([work_id, tag_id])
+  @@index([tag_id])
 }
 
 enum ResourceType {
   Avatar
   Cover
-  Manga
-  Novel
   ExtractManga
   ExtractNovel
 }
 
-model Resource {
-  id                 Int          @id @default(autoincrement())
-  type               ResourceType
-  key                String
-  name               String
-  ext                String
-  size               Int
-  created_at         DateTime     @default(now())
-  updated_at         DateTime     @updatedAt
-  status             Status       @default(Disable)
-  cleanup_claimed_at DateTime?
-  User               User?
-  Work               Work?
-  Chapter            Chapter?     @relation("content")
-  Product            Chapter?     @relation("product")
-  tags               Tag[]
+enum ResourceStatus {
+  Pending
+  Active
 }
 
-model DeadMessage {
-  id         Int      @id @default(autoincrement())
-  subject    String
-  created_at DateTime @default(now())
-  data       String
+model Resource {
+  id                 Int            @id @default(autoincrement())
+  type               ResourceType
+  key                String         @unique
+  size               BigInt
+  status             ResourceStatus @default(Pending)
+  cleanup_claimed_at DateTime?      @db.Timestamptz(3)
+  created_at         DateTime       @default(now()) @db.Timestamptz(3)
+  updated_at         DateTime       @updatedAt @db.Timestamptz(3)
+
+  admin   Admin?
+  work    Work?
+  tag     Tag?
+  chapter Chapter?
+
+  @@index([status, updated_at])
+}
+
+enum StagingUnitStatus {
+  Uploading
+  Ready
+  Promoted
+  Discarded
+  Expired
+}
+
+model StagingUnit {
+  id                  String            @id @db.Uuid
+  request_id          String
+  batch_key           String?           @db.Uuid
+  source_bundle_name  String?
+  uploader_id         Int
+  content_type        ContentType
+  status              StagingUnitStatus @default(Uploading)
+  work_id             Int?
+  target_chapter_id   Int?
+  // 替换章节时的乐观锁快照，刻意不建外键以避免阻塞旧产物资源 GC 回收。
+  original_product_id Int?
+  promoted_chapter_id Int?
+  title               String
+  sort_hint           Int               @default(0)
+  suggested_meta      Json?
+  prefix              String            @unique
+  files               Json
+  page_count          Int?
+  word_count          Int?
+  version             Int               @default(1)
+  created_at          DateTime          @default(now()) @db.Timestamptz(3)
+  updated_at          DateTime          @updatedAt @db.Timestamptz(3)
+  expires_at          DateTime          @db.Timestamptz(3)
+  cleaned_at          DateTime?         @db.Timestamptz(3)
+
+  uploader        Admin    @relation(fields: [uploader_id], references: [id], onDelete: Restrict)
+  work            Work?    @relation(fields: [work_id], references: [id], onDelete: SetNull)
+  targetChapter   Chapter? @relation("StagingTargetChapter", fields: [target_chapter_id], references: [id], onDelete: SetNull)
+  promotedChapter Chapter? @relation("StagingPromotedChapter", fields: [promoted_chapter_id], references: [id], onDelete: SetNull)
+
+  @@unique([uploader_id, request_id])
+  @@index([status, expires_at])
+  @@index([status, created_at(sort: Desc)])
+  @@index([work_id, status])
+  @@index([batch_key])
 }
 
 model AnalyticsEvent {
@@ -212,52 +264,15 @@ model AnalyticsEvent {
   @@index([chapter_id, event_type])
 }
 
-// 短期上传清单独立于正式章节，避免未完整上传的资源被发布。
-model UploadBatch {
-  id           String               @id
-  request_id   String
-  owner_id     Int
-  work_id      Int
-  content_type ContentType
-  status       UploadBatchStatus    @default(Pending)
-  created_at   DateTime             @default(now())
-  expires_at   DateTime
-  cleaned_at   DateTime?
-  Chapters     UploadBatchChapter[]
+model WorkHourlyMetric {
+  stat_hour           DateTime @db.Timestamptz(0)
+  work_id             Int
+  detail_views        BigInt
+  chapter_views       BigInt
+  chapter_completions BigInt
+  updated_at          DateTime @default(now()) @db.Timestamptz(3)
 
-  @@unique([owner_id, request_id])
-  @@index([status, expires_at])
-  @@index([work_id])
-}
-
-model UploadBatchChapter {
-  id                  Int         @id @default(autoincrement())
-  batch_id            String
-  Batch               UploadBatch @relation(fields: [batch_id], references: [id], onDelete: Cascade)
-  client_id           String
-  title               String
-  no                  Int
-  target_chapter_id   Int?
-  original_product_id Int?
-  original_content_id Int?
-  chapter_id          Int?
-  prefix              String      @unique
-  files               Json
-
-  @@unique([batch_id, client_id])
-}
-
-enum UploadBatchStatus {
-  Pending
-  Completed
-  Expired
-}
-
-model Feedback {
-  id         Int      @id @default(autoincrement())
-  content    String
-  contact    String?
-  created_at DateTime @default(now())
+  @@id([stat_hour, work_id])
 }
 
 enum ReaderClassificationScene {
@@ -275,22 +290,32 @@ model ReaderClassificationSubmission {
   request_id    String                    @unique @db.Uuid
   created_at    DateTime                  @default(now()) @db.Timestamptz(3)
 
-  Work      Work                                @relation(fields: [work_id], references: [id])
-  Chapter   Chapter                             @relation(fields: [chapter_id], references: [id])
-  EndingTag Tag?                                @relation("ReaderClassificationEndingTag", fields: [ending_tag_id], references: [id])
-  Tags      ReaderClassificationSubmissionTag[]
+  work      Work                                @relation(fields: [work_id], references: [id], onDelete: Restrict)
+  chapter   Chapter                             @relation(fields: [chapter_id], references: [id], onDelete: Restrict)
+  endingTag Tag?                                @relation("ReaderClassificationEndingTag", fields: [ending_tag_id], references: [id], onDelete: Restrict)
+  tags      ReaderClassificationSubmissionTag[]
 
   @@index([work_id, scene])
   @@index([chapter_id])
+  @@index([ending_tag_id])
 }
 
 model ReaderClassificationSubmissionTag {
   submission_id Int
   tag_id        Int
 
-  Submission ReaderClassificationSubmission @relation(fields: [submission_id], references: [id], onDelete: Cascade)
-  Tag        Tag                            @relation(fields: [tag_id], references: [id])
+  submission ReaderClassificationSubmission @relation(fields: [submission_id], references: [id], onDelete: Cascade)
+  tag        Tag                            @relation(fields: [tag_id], references: [id], onDelete: Restrict)
 
   @@id([submission_id, tag_id])
   @@index([tag_id])
+}
+
+model Feedback {
+  id         Int      @id @default(autoincrement())
+  content    String
+  contact    String?
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([created_at(sort: Desc)])
 }

@@ -48,43 +48,51 @@
 
 ## 本地开发
 
-使用 **Node.js 26.13.1**（见 `.node-version`）和 **pnpm 12.21.0**（见 `package.json#packageManager`）。
+使用 **Node.js 26.13.1**（见 `.node-version`）和 **pnpm 12.21.0**（见 `package.json#packageManager`）；macOS 推荐安装 [OrbStack](https://orbstack.dev/)（`brew install --cask orbstack`），开箱获得本地 PostgreSQL 17 与绿锁 HTTPS 本地域名（`https://admin.moelian.orb.local`、`https://api.moelian.orb.local`、`https://moelian.orb.local`）；非 OrbStack 环境会自动优雅降级为 `http://localhost:5173`。
+
+### 3 步零密钥冷启动
 
 ```bash
+git clone <repo-url> && cd moelian
 pnpm install
-cp .env.example .env
+pnpm dev --admin
 ```
 
-`pnpm install` 会自动激活 Lefthook Git 钩子。按 `.env.example` 填写本地 PostgreSQL、会话密钥 `NUXT_APP_SECRET`（建议 `openssl rand -base64 32`）和腾讯云 COS 配置。
+- `pnpm install` 保持纯静态、零 Docker 依赖，自动激活 Lefthook Git 钩子并准备 Prisma Client。
+- `pnpm dev --admin` 无需手工创建 `.env` 或申请腾讯云 COS 密钥：自动拉起本地 PostgreSQL 17（默认宿主机端口 `55432`）、同步迁移、在空库幂等灌入内置账号（`admin / admin123`）与轻量样板数据、启用本地磁盘对象存储（`.local/storage/`）并并发启动 `api + admin`。
+- 若需连接远端 SIT 环境，先执行 `cp .env.sit.example .env.sit.local` 并填入凭据，再按需切换参数；个人本地端口或已有本机 PG 覆盖可放在 `.env.local`。
 
-若本地未安装 PostgreSQL，可使用根目录纯本地开发用 `compose.yaml`（`postgres:17-alpine`）一键启停容器（仅绑定 `127.0.0.1`，默认端口 `5432`，可通过 `MOELIAN_DB_PORT` 调整）：
+### 环境切换速查表
 
-```bash
-pnpm run db:up
-pnpm run db:migrate
-pnpm dev
-```
+| 场景                                       | 命令                                | 说明                                                                         |
+| ------------------------------------------ | ----------------------------------- | ---------------------------------------------------------------------------- |
+| 零配置本地全栈开发（推荐）                 | `pnpm dev --admin`                  | 本地 PG 17 + 幂等 Seed + `.local/storage` + API + Admin                      |
+| 交互式菜单选择服务与环境                   | `pnpm dev`                          | TTY 终端两步选择目标应用与 `local` / `sit` 档位                              |
+| 本地后端直连 SIT 数据库与 COS              | `pnpm dev --admin --env sit`        | 读取 `.env.sit.local`，强制 COS 驱动，锁定禁止自动迁移/重置                  |
+| 纯前端经代理连远端 SIT API（免 Docker/DB） | `pnpm dev --admin --api sit`        | 读取 `.env.sit.local` 的 `SIT_API_URL`，经 Vite `/api` 代理转发并保活 Cookie |
+| 仅启动本地 API                             | `pnpm dev --api`                    | 本地 PG 17 + API 服务 + Scalar `/docs`                                       |
+| 清空并重建本地样板数据                     | `pnpm dev --admin --reset`          | 仅 `--env local` 允许，经白名单护栏保护远端库                                |
+| 跳过 OrbStack HTTPS 网关                   | `pnpm dev --admin --no-gateway`     | 强制走 `http://localhost:5173` 与 Vite `/api` 代理                           |
+| 环境体检 / 停止容器                        | `pnpm dev doctor` / `pnpm dev down` | 检查工具链与端口状态 / 关闭本地 PG 与 Caddy 网关容器                         |
 
-`pnpm dev` 会先生成 Prisma Client，随后直接启动 Nuxt 开发服务；手机局域网联调可使用 `pnpm dev --host 0.0.0.0`。停止本地数据库容器使用 `pnpm run db:down`（保留命名数据卷，不清理本地数据）。
+| 命令                                     | 用途                                                                  |
+| ---------------------------------------- | --------------------------------------------------------------------- |
+| `pnpm dev [选项]`                        | 统一本地开发编排入口（运行 `pnpm dev --help` 查看完整选项）           |
+| `pnpm run check`                         | 全量静态门禁（`fmt:check` + `spell` + `lint` + `typecheck` + `knip`） |
+| `pnpm run fmt` / `pnpm run fmt:check`    | Oxfmt 格式化 / 格式校验                                               |
+| `pnpm run lint`                          | Oxlint + Vize 静态检查（含 Type-Aware 与跨端边界）                    |
+| `pnpm run spell`                         | CSpell 全仓拼写检查                                                   |
+| `pnpm run typecheck`                     | TS 6 与 TS 7 原生 `tsc` 双重类型检查                                  |
+| `pnpm run knip`                          | Knip 死文件、死导出与死依赖检查                                       |
+| `pnpm test`                              | 执行全仓 Vitest 测试                                                  |
+| `pnpm exec vitest run <测试文件>`        | 执行指定测试                                                          |
+| `pnpm build:api` / `pnpm build:admin`    | 分别构建独立后端与管理后台生产产物                                    |
+| `pnpm run db:up` / `pnpm run db:down`    | 启动 / 停止本地开发 PostgreSQL 容器                                   |
+| `pnpm run db:migrate`                    | 执行本地开发数据库迁移（`prisma migrate dev`）                        |
+| `pnpm run db:seed` / `pnpm run db:reset` | 幂等初始化 / 重置本地样板数据（带本地库白名单护栏）                   |
+| `pnpm run db:generate`                   | 单独生成 Prisma Client                                                |
 
-| 命令                                  | 用途                                                                  |
-| ------------------------------------- | --------------------------------------------------------------------- |
-| `pnpm dev`                            | 生成 Prisma Client 并启动开发服务                                     |
-| `pnpm run check`                      | 全量静态门禁（`fmt:check` + `spell` + `lint` + `typecheck` + `knip`） |
-| `pnpm run fmt` / `pnpm run fmt:check` | Oxfmt 格式化 / 格式校验                                               |
-| `pnpm run lint`                       | Oxlint + Vize 静态检查（含 Type-Aware 与跨端边界）                    |
-| `pnpm run spell`                      | CSpell 全仓拼写检查                                                   |
-| `pnpm run typecheck`                  | TS 6 `vue-tsc` 与 TS 7 原生 `tsc` 双重类型检查                        |
-| `pnpm run knip`                       | Knip 死文件、死导出与死依赖检查                                       |
-| `pnpm test`                           | 执行测试                                                              |
-| `pnpm exec vitest run <测试文件>`     | 执行指定测试                                                          |
-| `pnpm build`                          | 生成 Prisma Client 并执行生产构建                                     |
-| `pnpm preview`                        | 预览生产构建                                                          |
-| `pnpm run db:up` / `pnpm run db:down` | 启动 / 停止本地开发 PostgreSQL 容器                                   |
-| `pnpm run db:migrate`                 | 执行本地开发数据库迁移（`prisma migrate dev`）                        |
-| `pnpm run db:generate`                | 单独生成 Prisma Client                                                |
-
-上传批次数据库集成测试只在显式配置独立本机测试库 `UPLOAD_TEST_DATABASE_URL` 时执行，未配置时跳过。`compose.yaml` 首次初始化数据卷时会自动附建空的 `moelian_upload_test` 隔离库（与 `.env.example` 注释示例一致）；首次运行集成测试前需先对测试库执行 `DATABASE_URL="$UPLOAD_TEST_DATABASE_URL" pnpm exec prisma migrate deploy`。该测试会清空测试库数据，请先阅读 `tests/integration/upload-batches.spec.ts` 中的限制，切勿指向开发库。
+后端数据库集成测试只在显式配置独立本机测试库 `API_TEST_DATABASE_URL` 时执行，未配置时跳过。`compose.yaml` 首次初始化数据卷时会自动附建空的 `moelian_api_test` 隔离库（与 `.env.example` 注释示例一致）；首次运行集成测试前需先对测试库执行 `DATABASE_URL="$API_TEST_DATABASE_URL" pnpm -F @moelian/db migrate:deploy`。该测试会清空测试库数据，请先阅读 `apps/api/tests/integration/` 中的限制，切勿指向开发库。
 
 反馈的 PostgreSQL 集成测试在 PR 检查中运行。本地可使用独立的 `moelian_feedback_test` 库，运行方法见[意见反馈文档](docs/engineering/feedback.md)。
 

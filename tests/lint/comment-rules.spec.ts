@@ -84,6 +84,7 @@ ruleTester.run('single-line-jsdoc', singleLineJsdoc, {
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const OXLINT_BIN = resolve(REPO_ROOT, 'node_modules/oxlint/bin/oxlint');
+const PROBE_DIR = 'tests/lint';
 
 const lintTemporaryFile = (relativeDir: string, source: string, extension = '.ts') => {
   const probePath = resolve(
@@ -113,7 +114,7 @@ const lintTemporaryFile = (relativeDir: string, source: string, extension = '.ts
 describe('comment lint rules CLI integration', () => {
   it('flags >2 consecutive line comments in .ts files', () => {
     const result = lintTemporaryFile(
-      'apps/main/app/utils',
+      PROBE_DIR,
       '// line 1\n// line 2\n// line 3\nexport const probeValue = 1;\n',
     );
     expect(result.status).not.toBe(0);
@@ -122,7 +123,7 @@ describe('comment lint rules CLI integration', () => {
 
   it('flags multi-line single-prose JSDoc in .vue <script setup>', () => {
     const result = lintTemporaryFile(
-      'apps/main/app/utils',
+      PROBE_DIR,
       '<script setup lang="ts">\n/**\n * Single prose line.\n */\nexport const probeValue = 1;\n</script>\n<template><div /></template>\n',
       '.vue',
     );
@@ -132,14 +133,14 @@ describe('comment lint rules CLI integration', () => {
 
   it('flags FIXME/XXX markers while allowing structured TODO(owner, trigger)', () => {
     const bad = lintTemporaryFile(
-      'apps/main/app/utils',
+      PROBE_DIR,
       '// FIXME: remove later\nexport const probeValue = 1;\n',
     );
     expect(bad.status).not.toBe(0);
     expect(bad.output).toContain('eslint(no-warning-comments)');
 
     const good = lintTemporaryFile(
-      'apps/main/app/utils',
+      PROBE_DIR,
       '// TODO(MOE-45-phase4): remove transition rule\nexport const probeValue = 1;\n',
     );
     expect(good.status).toBe(0);

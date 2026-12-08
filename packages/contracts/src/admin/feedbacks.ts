@@ -7,13 +7,19 @@ import {
   createPaginationQuerySchema,
   IsoDateTimeSchema,
   PositiveIntIdSchema,
+  QueryBooleanSchema,
 } from '../common/index.ts';
 
 export const AdminFeedbackListQuerySchema = createPaginationQuerySchema({
   defaultPage: 1,
   defaultLimit: 20,
   maxLimit: 100,
-}).strict();
+})
+  .extend({
+    q: z.string().trim().min(1).max(100).optional(),
+    hasContact: QueryBooleanSchema.optional(),
+  })
+  .strict();
 export type AdminFeedbackListQuery = z.infer<typeof AdminFeedbackListQuerySchema>;
 
 export const AdminFeedbackListItemSchema = z.object({

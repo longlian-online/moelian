@@ -24,22 +24,21 @@ const ruleTester = new RuleTester({
 ruleTester.run('api-architecture', apiArchitecture, {
   valid: [
     {
-      filename: '/repo/apps/api/src/modules/works/works.service.ts',
+      filename: '/repo/apps/api/src/modules/chapters/chapters.service.ts',
       code: [
         "import { AppError } from '#infra/errors/app-error.ts';",
-        "import { ChaptersService } from '#modules/chapters/chapters.service.ts';",
-        "import { WorksMapper } from './works.mapper.ts';",
-        "import { WORK_INCLUDE, WorksRepository } from './works.repository.ts';",
-        'export const refs = [AppError, ChaptersService, WorksMapper, WorksRepository, WORK_INCLUDE];',
+        "import { WorksService } from '#modules/works/works.service.ts';",
+        "import { ChaptersMapper } from './chapters.mapper.ts';",
+        'export const refs = [AppError, WorksService, ChaptersMapper];',
       ].join('\n'),
     },
     {
-      filename: '/repo/apps/api/src/modules/works/works.module.ts',
+      filename: '/repo/apps/api/src/modules/chapters/chapters.module.ts',
       code: [
         "import { Module } from '@nestjs/common';",
-        "import { ChaptersModule } from '#modules/chapters/chapters.module.ts';",
-        '@Module({ imports: [ChaptersModule] })',
-        'export class WorksModule {}',
+        "import { WorksModule } from '#modules/works/works.module.ts';",
+        '@Module({ imports: [WorksModule] })',
+        'export class ChaptersModule {}',
       ].join('\n'),
     },
     {
@@ -70,8 +69,8 @@ ruleTester.run('api-architecture', apiArchitecture, {
       filename: '/repo/apps/api/src/jobs/cleanup/cleanup.scheduler.ts',
       code: [
         "import { SessionsService } from '#modules/sessions/sessions.service.ts';",
-        "import { UploadsService } from '#modules/uploads/uploads.service.ts';",
-        'export const refs = [SessionsService, UploadsService];',
+        "import { StagingUnitsService } from '#modules/uploads/staging-units.service.ts';",
+        'export const refs = [SessionsService, StagingUnitsService];',
       ].join('\n'),
     },
     {
@@ -198,12 +197,12 @@ ruleTester.run('api-architecture', apiArchitecture, {
       errors: [{ messageId: 'controllerMustUseOrpc' }],
     },
     {
-      filename: '/repo/apps/api/src/modules/uploads/uploads.constants.ts',
+      filename: '/repo/apps/api/src/modules/auth/auth.constants.ts',
       code: '@Injectable()\nexport class BadConstants {}\n',
       errors: [{ messageId: 'noInjectableInPureSlot' }],
     },
     {
-      filename: '/repo/apps/api/src/modules/uploads/upload-priority.helper.ts',
+      filename: '/repo/apps/api/src/modules/uploads/staging-units.helper.ts',
       code: '@Injectable()\nexport class BadHelper {}\n',
       errors: [{ messageId: 'noInjectableInPureSlot' }],
     },
@@ -243,13 +242,13 @@ ruleTester.run('api-architecture', apiArchitecture, {
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {
-      filename: '/repo/apps/api/src/infra/cos/cos.service.ts',
+      filename: '/repo/apps/api/src/infra/storage/cos-object-storage.service.ts',
       code: "import { AppError } from '../errors/app-error.ts';\nexport const e = AppError;\n",
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {
-      filename: '/repo/apps/api/src/modules/works/works.service.ts',
-      code: "import { ChaptersService } from '../chapters/chapters.service.ts';\nexport const s = ChaptersService;\n",
+      filename: '/repo/apps/api/src/modules/chapters/chapters.service.ts',
+      code: "import { WorksService } from '../works/works.service.ts';\nexport const s = WorksService;\n",
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {
@@ -263,13 +262,13 @@ ruleTester.run('api-architecture', apiArchitecture, {
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {
-      filename: '/repo/apps/api/tests/unit/modules/uploads.spec.ts',
-      code: "import { UploadsService } from '../../../src/modules/uploads/uploads.service.ts';\nexport const s = UploadsService;\n",
+      filename: '/repo/apps/api/tests/unit/modules/staging-units.spec.ts',
+      code: "import { StagingUnitsService } from '../../../src/modules/uploads/staging-units.service.ts';\nexport const s = StagingUnitsService;\n",
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {
-      filename: '/repo/apps/api/tests/unit/infra/cos.spec.ts',
-      code: "import { CosService } from '../../../src/infra/cos/cos.service.ts';\nexport const s = CosService;\n",
+      filename: '/repo/apps/api/tests/unit/infra/storage.spec.ts',
+      code: "import { ObjectStorageService } from '../../../src/infra/storage/object-storage.service.ts';\nexport const s = ObjectStorageService;\n",
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {
@@ -283,8 +282,8 @@ ruleTester.run('api-architecture', apiArchitecture, {
       errors: [{ messageId: 'preferSiblingRelativeImport' }],
     },
     {
-      filename: '/repo/apps/api/src/infra/cos/cos.module.ts',
-      code: "import { CosService } from '#infra/cos/cos.service.ts';\nexport const s = CosService;\n",
+      filename: '/repo/apps/api/src/infra/storage/storage.module.ts',
+      code: "import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';\nexport const s = ObjectStorageService;\n",
       errors: [{ messageId: 'preferSiblingRelativeImport' }],
     },
     {
