@@ -67,6 +67,7 @@ export const CloudNovelStagingEditor = ({
   const [submitError, setSubmitError] = useState<ScopedWorkbenchError | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [paperFormatSignal, setPaperFormatSignal] = useState(0);
 
   const baseBlocks = buildEditableBlocksFromStaging(
     unit.novelBlocks,
@@ -117,6 +118,7 @@ export const CloudNovelStagingEditor = ({
   };
 
   const handleCleanEmptyParagraphs = (): void => {
+    setPaperFormatSignal((prev) => prev + 1);
     const cleaned = effectiveBlocks.filter(
       (item) => item.type === 'img' || item.content.trim().length > 0,
     );
@@ -371,8 +373,13 @@ export const CloudNovelStagingEditor = ({
         </div>
       </div>
 
-      <div className="studio-scrollbar min-h-0 flex-1 overflow-y-auto p-5">
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
+      <div
+        className="
+          studio-scrollbar min-h-0 flex-1 overflow-y-auto p-6
+          sm:p-8
+        "
+      >
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
           <StagingWorkbenchAlert
             error={activeError}
             isRefreshing={isRefreshing}
@@ -380,6 +387,7 @@ export const CloudNovelStagingEditor = ({
           />
 
           <NovelBlockEditor
+            formatSignal={paperFormatSignal}
             isDisabled={isDisabled}
             isDirty={isDirty}
             items={effectiveBlocks}

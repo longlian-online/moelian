@@ -8,6 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import {
+  buildNovelPaperSegments,
+  parsePaperTextToParagraphs,
+  replacePaperTextRun,
+} from '@/features/chapters/novel-paper';
+import {
   buildEditableBlocksFromPreview,
   toNovelIndexBlocks,
   validateEditableNovelBlocks,
@@ -18,6 +23,7 @@ import { DEFAULT_WORK_STUDIO_SEARCH } from '@/features/works/work-search-params'
 import { orpc } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
+import { useUiStore } from '@/stores/ui.store';
 import type { AdminChapterListItem } from '@moelian/contracts/admin';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
 
@@ -56,6 +62,8 @@ const createNovelChapterItem = (
 beforeEach(() => {
   queryClient.clear();
   useConfirmStore.getState().reset();
+  localStorage.clear();
+  useUiStore.setState({ novelEditorMode: 'paper' });
 });
 
 afterEach(async () => {
@@ -63,6 +71,7 @@ afterEach(async () => {
   await queryClient.cancelQueries();
   queryClient.clear();
   useConfirmStore.getState().reset();
+  useUiStore.setState({ novelEditorMode: 'paper' });
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -98,10 +107,150 @@ describe('NovelBlockEditor 纯函数契约', () => {
     expect(validated.ok).toBe(true);
     expect(validated.ok ? validated.wordCount : -1).toBe(3);
   });
+
+  it('稿纸纯函数按插图分片并用空行拼接段落，写回时保留原 ID 且全清空兜底保留 1 段', () => {
+    const items = [
+      { id: 'b-0', type: 'text' as const, content: '第一段' },
+      { id: 'b-1', type: 'text' as const, content: '第二段' },
+      { id: 'b-2', type: 'img' as const, imageKey: 'img_001', previewUrl: 'https://cdn/1.webp' },
+      { id: 'b-3', type: 'text' as const, content: '第三段' },
+    ];
+
+    const segments = buildNovelPaperSegments(items);
+    expect(segments).toEqual([
+      {
+        kind: 'text-run',
+        key: 'run-b-0',
+        ordinal: 1,
+        startIndex: 0,
+        endIndex: 2,
+        text: '第一段\n\n第二段',
+        blockCount: 2,
+      },
+      {
+        kind: 'image',
+        key: 'img-b-2',
+        itemIndex: 2,
+        imageKey: 'img_001',
+        previewUrl: 'https://cdn/1.webp',
+      },
+      {
+        kind: 'text-run',
+        key: 'run-b-3',
+        ordinal: 2,
+        startIndex: 3,
+        endIndex: 4,
+        text: '第三段',
+        blockCount: 1,
+      },
+    ]);
+
+    expect(parsePaperTextToParagraphs('  甲 \r\n\r\n  乙  \n\n\n 丙 ')).toEqual(['甲', '乙', '丙']);
+    expect(parsePaperTextToParagraphs(' \n\n  ')).toEqual(['']);
+
+    const firstRun = segments[0];
+    expect(firstRun?.kind).toBe('text-run');
+    if (firstRun?.kind !== 'text-run') {
+      return;
+    }
+    let seq = 0;
+    const replaced = replacePaperTextRun(
+      items,
+      firstRun,
+      '修订一\n\n修订二\n\n新增三',
+      () => `new-${++seq}`,
+    );
+    expect(replaced).toEqual([
+      { id: 'b-0', type: 'text', content: '修订一' },
+      { id: 'b-1', type: 'text', content: '修订二' },
+      { id: 'new-1', type: 'text', content: '新增三' },
+      { id: 'b-2', type: 'img', imageKey: 'img_001', previewUrl: 'https://cdn/1.webp' },
+      { id: 'b-3', type: 'text', content: '第三段' },
+    ]);
+
+    const cleared = replacePaperTextRun(items, firstRun, '   ', () => `new-${++seq}`);
+    expect(cleared).toEqual([
+      { id: 'b-0', type: 'text', content: '' },
+      { id: 'b-2', type: 'img', imageKey: 'img_001', previewUrl: 'https://cdn/1.webp' },
+      { id: 'b-3', type: 'text', content: '第三段' },
+    ]);
+  });
 });
 
 describe('NovelChapterEditDialog', () => {
-  it('加载正文与锁定插图 stem，支持改字、追加与移动，保存时仅回传 imageKey 并失效缓存', async () => {
+  it('默认以稿纸模式编辑并支持空行拆段、回车草稿保真，切至逐段不误脏且保存正确 blocks', async () => {
+    const user = userEvent.setup();
+    const savedBodies: Array<unknown> = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (input, init) => {
+        const url = resolveRequestUrl(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (url.includes('/admin/chapters/701/preview') && method === 'GET') {
+          return jsonResponse({
+            chapterId: 701,
+            workId: 28,
+            title: '第一章 雨夜',
+            contentType: ContentType.Novel,
+            wordCount: 6,
+            blocks: [
+              { type: 'text', content: '第一段' },
+              { type: 'text', content: '第二段' },
+            ],
+          });
+        }
+        if (url.includes('/admin/chapters/701/novel-index') && method === 'PUT') {
+          savedBodies.push(typeof init?.body === 'string' ? JSON.parse(init.body) : undefined);
+          return jsonResponse({ chapterId: 701, wordCount: 9, productId: 901 });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderWithProviders(
+      <NovelChapterEditDialog
+        chapter={{ id: 701, title: '第一章 雨夜', status: PublishStatus.Draft }}
+        isOpen
+        workId={28}
+        onOpenChange={() => undefined}
+      />,
+    );
+
+    const paper = await screen.findByLabelText('小说正文稿纸');
+    expect(paper).toHaveProperty('value', '第一段\n\n第二段');
+    expect(screen.queryByText('有未保存修改')).toBeNull();
+
+    // 仅切换模式不会误判为有未保存修改
+    await user.click(screen.getByRole('tab', { name: '逐段' }));
+    expect(screen.getByLabelText('第 1 段正文')).toHaveProperty('value', '第一段');
+    expect(screen.queryByText('有未保存修改')).toBeNull();
+    await user.click(screen.getByRole('tab', { name: '稿纸' }));
+
+    // 稿纸内末尾连续回车应被保留，且紧接着输入新段落可正确分块
+    const paperAgain = screen.getByLabelText('小说正文稿纸');
+    await user.type(paperAgain, '{Enter}{Enter}');
+    expect(paperAgain).toHaveProperty('value', '第一段\n\n第二段\n\n');
+    expect(screen.queryByText('有未保存修改')).toBeNull();
+
+    await user.type(paperAgain, '第三段');
+    expect(screen.getByText('有未保存修改')).toBeTruthy();
+    expect(screen.getByTestId('novel-editor-word-count').textContent).toBe('共 9 字');
+
+    await user.click(screen.getByRole('button', { name: '保存正文' }));
+    await waitFor(() => {
+      expect(savedBodies).toHaveLength(1);
+    });
+    expect(savedBodies[0]).toEqual({
+      blocks: [
+        { type: 'text', content: '第一段' },
+        { type: 'text', content: '第二段' },
+        { type: 'text', content: '第三段' },
+      ],
+    });
+  });
+
+  it('加载正文与锁定插图 stem，切至逐段模式支持改字、追加与移动，保存时仅回传 imageKey 并失效缓存', async () => {
     const user = userEvent.setup();
     const savedBodies: Array<unknown> = [];
     const toastSuccessSpy = vi.spyOn(toast, 'success');
@@ -153,6 +302,7 @@ describe('NovelChapterEditDialog', () => {
     expect(screen.getByText('插图 · placeholder_1')).toBeTruthy();
     expect(screen.getByTestId('novel-editor-word-count').textContent).toBe('共 6 字');
 
+    await user.click(screen.getByRole('tab', { name: '逐段' }));
     const firstTextarea = screen.getByLabelText('第 1 段正文');
     await user.clear(firstTextarea);
     await user.type(firstTextarea, '修订后的正文');
@@ -244,8 +394,10 @@ describe('NovelChapterEditDialog', () => {
     await user.click(screen.getByRole('button', { name: '移除插图 placeholder_1' }));
     expect(screen.queryByText('插图 · placeholder_1')).toBeNull();
 
-    // 仅剩 1 块时删除按钮禁用
+    // 切至逐段模式验证仅剩 1 块时删除按钮禁用，再切回稿纸模式验证锁定与重载恢复
+    await user.click(screen.getByRole('tab', { name: '逐段' }));
     expect(screen.getByRole('button', { name: '删除第 1 块' }).hasAttribute('disabled')).toBe(true);
+    await user.click(screen.getByRole('tab', { name: '稿纸' }));
 
     // 脏关闭触发确认，点击继续编辑保留当前修改
     await user.click(screen.getByRole('button', { name: '取消' }));
@@ -256,11 +408,11 @@ describe('NovelChapterEditDialog', () => {
     // 首次保存触发 409 冲突：编辑器立即锁定且重载按钮保持可见，杜绝状态死锁
     await user.click(screen.getByRole('button', { name: '保存正文' }));
     expect(await screen.findByText('章节正文已被其他操作更新，请重新加载后再编辑')).toBeTruthy();
-    expect(screen.getByLabelText('第 1 段正文').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByLabelText('小说正文稿纸').hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: '保存正文' }).hasAttribute('disabled')).toBe(true);
 
     await user.click(screen.getByRole('button', { name: '重新加载最新正文' }));
-    const refreshedInput = await screen.findByLabelText('第 1 段正文');
+    const refreshedInput = await screen.findByLabelText('小说正文稿纸');
     expect(refreshedInput).toHaveProperty('value', '最新服务端正文');
     expect(refreshedInput.hasAttribute('disabled')).toBe(false);
 
@@ -310,7 +462,7 @@ describe('NovelChapterEditDialog', () => {
       />,
     );
 
-    await screen.findByLabelText('第 1 段正文');
+    await screen.findByLabelText('小说正文稿纸');
     await user.click(screen.getByRole('button', { name: '保存正文' }));
     expect(putSpy).not.toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -353,7 +505,7 @@ describe('NovelChapterEditDialog', () => {
       />,
     );
 
-    const firstInput = await screen.findByLabelText('第 1 段正文');
+    const firstInput = await screen.findByLabelText('小说正文稿纸');
     expect(firstInput).toHaveProperty('value', '版本A正文');
 
     await user.clear(firstInput);
@@ -393,7 +545,7 @@ describe('NovelChapterEditDialog', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('第 1 段正文')).toHaveProperty('value', '版本B最新正文');
+      expect(screen.getByLabelText('小说正文稿纸')).toHaveProperty('value', '版本B最新正文');
     });
   });
 });

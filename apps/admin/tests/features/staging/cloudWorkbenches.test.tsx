@@ -1,7 +1,9 @@
 import { toast } from '@heroui/react';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { domLayout, LazyMotion } from 'motion/react';
 import { createRef } from 'react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CloudMangaWorkbench } from '@/features/staging/CloudMangaWorkbench';
@@ -14,6 +16,7 @@ import type {
   WorkbenchSaveHandle,
 } from '@/features/staging/staging-helpers';
 import { queryClient } from '@/lib/query-client';
+import { useUiStore } from '@/stores/ui.store';
 import type { AdminStagingUnitDetail } from '@moelian/contracts/admin';
 import { ContentType, StagingUnitStatus } from '@moelian/contracts/common';
 import { TAIL_PAGE_FLAG_REASONS } from '@moelian/upload-engine/core';
@@ -157,8 +160,17 @@ const createNovelUnit = (overrides?: Partial<AdminStagingUnitDetail>): AdminStag
   ...overrides,
 });
 
+const renderWithMotion = (node: ReactNode) =>
+  render(
+    <LazyMotion features={domLayout} strict>
+      {node}
+    </LazyMotion>,
+  );
+
 beforeEach(() => {
   queryClient.clear();
+  localStorage.clear();
+  useUiStore.setState({ novelEditorMode: 'paper' });
   vi.stubGlobal('ResizeObserver', undefined);
 });
 
@@ -166,6 +178,7 @@ afterEach(async () => {
   cleanup();
   await queryClient.cancelQueries();
   queryClient.clear();
+  useUiStore.setState({ novelEditorMode: 'paper' });
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -448,7 +461,7 @@ describe('CloudNovelStagingEditor', () => {
       }),
     );
 
-    render(
+    renderWithMotion(
       <CloudNovelStagingEditor
         unit={createNovelUnit({ version: 1 })}
         onRequestRefresh={async () => undefined}
@@ -463,9 +476,10 @@ describe('CloudNovelStagingEditor', () => {
     await user.click(screen.getByRole('button', { name: '清理空白段' }));
     expect(screen.getByAltText('插图 placeholder_1')).toBeTruthy();
 
-    const textArea = screen.getByLabelText('第 1 段正文');
-    await user.clear(textArea);
-    await user.type(textArea, '夏末的风穿过走廊，吹起洁白窗帘。');
+    const paperArea = screen.getByLabelText('小说正文稿纸');
+    expect(paperArea).toHaveProperty('value', '夏末的风穿过走廊。');
+    await user.clear(paperArea);
+    await user.type(paperArea, '夏末的风穿过走廊，吹起洁白窗帘。');
     expect(screen.getByTestId('novel-editor-word-count').textContent).toContain('16');
 
     const titleInput = screen.getByLabelText('小说暂存章节标题');
@@ -493,6 +507,65 @@ describe('CloudNovelStagingEditor', () => {
       title: '第一章 雨停之后（校对）',
     });
     expect(toastSuccessSpy).toHaveBeenCalledWith('已保存小说暂存修改（共 16 字）');
+  });
+
+  it('稿纸与逐段切换无缝互通，插图移除后前后稿纸自动合并且支持还原与空行规整', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(toast, 'info').mockImplementation(() => '');
+
+    renderWithMotion(
+      <CloudNovelStagingEditor
+        unit={createNovelUnit({
+          version: 1,
+          novelBlocks: [
+            { type: 'text', content: '上文第一段' },
+            { type: 'img', url: 'placeholder_1' },
+            { type: 'text', content: '下文第二段' },
+          ],
+        })}
+        onRequestRefresh={async () => undefined}
+      />,
+    );
+
+    expect(screen.getByLabelText('小说正文稿纸（第 1 部分）')).toHaveProperty(
+      'value',
+      '上文第一段',
+    );
+    expect(screen.getByLabelText('小说正文稿纸（第 2 部分）')).toHaveProperty(
+      'value',
+      '下文第二段',
+    );
+
+    // 移除中间插图后，前后两段正文自动合并为一张连贯稿纸
+    await user.click(screen.getByRole('button', { name: '移除插图 placeholder_1' }));
+    const mergedPaper = screen.getByLabelText('小说正文稿纸');
+    expect(mergedPaper).toHaveProperty('value', '上文第一段\n\n下文第二段');
+
+    // 输入多余空行与新段落，点清理空白段可立即规整为标准双换行
+    await user.type(mergedPaper, '{Enter}{Enter}{Enter}追加第三段');
+    expect(mergedPaper).toHaveProperty('value', '上文第一段\n\n下文第二段\n\n\n追加第三段');
+    await user.click(screen.getByRole('button', { name: '清理空白段' }));
+    expect(screen.getByLabelText('小说正文稿纸')).toHaveProperty(
+      'value',
+      '上文第一段\n\n下文第二段\n\n追加第三段',
+    );
+
+    // 切换至逐段模式可见 3 个段落卡片
+    await user.click(screen.getByRole('tab', { name: '逐段' }));
+    expect(screen.getByLabelText('第 3 段正文')).toHaveProperty('value', '追加第三段');
+
+    // 切回稿纸并点击还原，草稿与插图同步恢复初始状态
+    await user.click(screen.getByRole('tab', { name: '稿纸' }));
+    await user.click(screen.getByRole('button', { name: '还原' }));
+    expect(screen.getByLabelText('小说正文稿纸（第 1 部分）')).toHaveProperty(
+      'value',
+      '上文第一段',
+    );
+    expect(screen.getByLabelText('小说正文稿纸（第 2 部分）')).toHaveProperty(
+      'value',
+      '下文第二段',
+    );
+    expect(screen.getByAltText('插图 placeholder_1')).toBeTruthy();
   });
 
   it('链式保存正文成功而标题失败时保留未保存标题与报错条，重按保存仅以新 version 重试标题', async () => {
@@ -537,13 +610,14 @@ describe('CloudNovelStagingEditor', () => {
       }),
     );
 
-    const { rerender } = render(
+    const { rerender } = renderWithMotion(
       <CloudNovelStagingEditor
         unit={createNovelUnit({ version: 1 })}
         onRequestRefresh={async () => undefined}
       />,
     );
 
+    await user.click(screen.getByRole('tab', { name: '逐段' }));
     await user.type(screen.getByLabelText('第 1 段正文'), '追加正文。');
     const titleInput = screen.getByLabelText('小说暂存章节标题');
     await user.clear(titleInput);
@@ -557,17 +631,19 @@ describe('CloudNovelStagingEditor', () => {
 
     // 模拟缓存失效后 unitQuery 带回 version: 2，标题草稿与报错条仍不被吞没
     rerender(
-      <CloudNovelStagingEditor
-        unit={createNovelUnit({
-          version: 2,
-          novelBlocks: [
-            { type: 'text', content: '夏末的风穿过走廊。追加正文。' },
-            { type: 'text', content: '   ' },
-            { type: 'img', url: 'placeholder_1' },
-          ],
-        })}
-        onRequestRefresh={async () => undefined}
-      />,
+      <LazyMotion features={domLayout} strict>
+        <CloudNovelStagingEditor
+          unit={createNovelUnit({
+            version: 2,
+            novelBlocks: [
+              { type: 'text', content: '夏末的风穿过走廊。追加正文。' },
+              { type: 'text', content: '   ' },
+              { type: 'img', url: 'placeholder_1' },
+            ],
+          })}
+          onRequestRefresh={async () => undefined}
+        />
+      </LazyMotion>,
     );
     expect(screen.getByText(PARTIAL_TITLE_ERROR_RE)).toBeTruthy();
     expect(screen.getByDisplayValue('第一章 修订标题')).toBeTruthy();
@@ -592,14 +668,14 @@ describe('CloudNovelStagingEditor', () => {
       vi.fn(async () => orpcErrorResponse('UPLOAD_STATE_CONFLICT')),
     );
 
-    render(
+    renderWithMotion(
       <CloudNovelStagingEditor
         unit={createNovelUnit({ version: 1 })}
         onRequestRefresh={onRequestRefresh}
       />,
     );
 
-    await user.type(screen.getByLabelText('第 1 段正文'), '追加一句');
+    await user.type(screen.getByLabelText('小说正文稿纸'), '{Enter}{Enter}追加一句');
     await user.click(screen.getByRole('button', { name: '保存修改' }));
 
     expect(await screen.findByText('版本冲突（409）')).toBeTruthy();

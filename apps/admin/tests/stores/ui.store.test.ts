@@ -5,7 +5,11 @@ import { UI_STORAGE_KEY, useUiStore } from '@/stores/ui.store';
 describe('useUiStore', () => {
   beforeEach(() => {
     localStorage.clear();
-    useUiStore.setState({ sidebarCollapsed: false, worksViewMode: 'gallery' });
+    useUiStore.setState({
+      sidebarCollapsed: false,
+      worksViewMode: 'gallery',
+      novelEditorMode: 'paper',
+    });
   });
 
   it('默认展开侧栏并支持切换与显式设置', () => {
@@ -27,7 +31,7 @@ describe('useUiStore', () => {
     const raw = localStorage.getItem(UI_STORAGE_KEY);
     expect(raw).not.toBeNull();
     expect(JSON.parse(raw ?? '{}')).toMatchObject({
-      state: { sidebarCollapsed: false, worksViewMode: 'table' },
+      state: { sidebarCollapsed: false, worksViewMode: 'table', novelEditorMode: 'paper' },
     });
 
     useUiStore.setState({ worksViewMode: 'gallery' });
@@ -36,16 +40,38 @@ describe('useUiStore', () => {
     expect(useUiStore.getState().worksViewMode).toBe('table');
   });
 
-  it('将 sidebarCollapsed 持久化至 localStorage 并兼容旧版无 worksViewMode 的持久化记录', async () => {
+  it('默认小说编辑模式为 paper，支持切换至 blocks 并持久化至 localStorage', async () => {
+    expect(useUiStore.getState().novelEditorMode).toBe('paper');
+
+    useUiStore.getState().setNovelEditorMode('blocks');
+    expect(useUiStore.getState().novelEditorMode).toBe('blocks');
+
+    const raw = localStorage.getItem(UI_STORAGE_KEY);
+    expect(raw).not.toBeNull();
+    expect(JSON.parse(raw ?? '{}')).toMatchObject({
+      state: { sidebarCollapsed: false, worksViewMode: 'gallery', novelEditorMode: 'blocks' },
+    });
+
+    useUiStore.setState({ novelEditorMode: 'paper' });
+    localStorage.setItem(UI_STORAGE_KEY, raw ?? '');
+    await useUiStore.persist.rehydrate();
+    expect(useUiStore.getState().novelEditorMode).toBe('blocks');
+  });
+
+  it('将 sidebarCollapsed 持久化至 localStorage 并兼容旧版缺失新字段的持久化记录', async () => {
     useUiStore.getState().setSidebarCollapsed(true);
 
     const raw = localStorage.getItem(UI_STORAGE_KEY);
     expect(raw).not.toBeNull();
     expect(JSON.parse(raw ?? '{}')).toMatchObject({
-      state: { sidebarCollapsed: true, worksViewMode: 'gallery' },
+      state: { sidebarCollapsed: true, worksViewMode: 'gallery', novelEditorMode: 'paper' },
     });
 
-    useUiStore.setState({ sidebarCollapsed: false, worksViewMode: 'gallery' });
+    useUiStore.setState({
+      sidebarCollapsed: false,
+      worksViewMode: 'gallery',
+      novelEditorMode: 'paper',
+    });
     localStorage.setItem(
       UI_STORAGE_KEY,
       JSON.stringify({ state: { sidebarCollapsed: true }, version: 0 }),
@@ -53,5 +79,6 @@ describe('useUiStore', () => {
     await useUiStore.persist.rehydrate();
     expect(useUiStore.getState().sidebarCollapsed).toBe(true);
     expect(useUiStore.getState().worksViewMode).toBe('gallery');
+    expect(useUiStore.getState().novelEditorMode).toBe('paper');
   });
 });
