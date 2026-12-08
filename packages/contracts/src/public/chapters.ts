@@ -16,6 +16,18 @@ export const PublicChapterIdParamsSchema = z.object({
 });
 export type PublicChapterIdParams = z.infer<typeof PublicChapterIdParamsSchema>;
 
+export const PublicChapterNovelBlockSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('text'),
+    content: z.string(),
+  }),
+  z.object({
+    type: z.literal('img'),
+    url: z.string(),
+  }),
+]);
+export type PublicChapterNovelBlock = z.infer<typeof PublicChapterNovelBlockSchema>;
+
 export const PublicChapterContentSchema = z.object({
   chapterId: PositiveIntIdSchema,
   contentType: ContentTypeSchema,
@@ -34,7 +46,7 @@ export const PublicChapterContentSchema = z.object({
     .optional(),
   novel: z
     .object({
-      urlMap: z.record(z.string(), z.string()),
+      blocks: z.array(PublicChapterNovelBlockSchema),
     })
     .optional(),
   chapters: z.array(PublicWorkChapterItemSchema),

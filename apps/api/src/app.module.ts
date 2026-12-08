@@ -26,6 +26,7 @@ import { FeedbacksModule } from '#modules/feedbacks/feedbacks.module.ts';
 import { ReaderClassificationsModule } from '#modules/reader-classifications/reader-classifications.module.ts';
 import { ResourcesModule } from '#modules/resources/resources.module.ts';
 import { SessionsModule } from '#modules/sessions/sessions.module.ts';
+import { SitemapModule } from '#modules/sitemap/sitemap.module.ts';
 import { TagsModule } from '#modules/tags/tags.module.ts';
 import { UploadsModule } from '#modules/uploads/uploads.module.ts';
 import { WorksModule } from '#modules/works/works.module.ts';
@@ -44,6 +45,7 @@ import { WorksModule } from '#modules/works/works.module.ts';
     SystemModule,
     ResourcesModule,
     SessionsModule,
+    SitemapModule,
     TagsModule,
     AdminsModule,
     AuthModule,
@@ -86,6 +88,7 @@ export const configureApiApp = (app: NestNodeApplication, config: AppConfigServi
       callback(null, false);
     },
     credentials: true,
+    exposedHeaders: ['Retry-After', 'X-Request-Id'],
   });
   app.enableShutdownHooks();
 };

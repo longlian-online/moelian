@@ -3,12 +3,17 @@ import { Injectable } from '@nestjs/common';
 import type { WorkVisitCount } from '#modules/analytics/analytics-query.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type { AdminWorkDetail, AdminWorkListItem } from '@moelian/contracts/admin';
-import type { PublicWorkDetail, PublicWorkSummary } from '@moelian/contracts/public';
+import type {
+  PublicWorkDetail,
+  PublicWorkSuggestion,
+  PublicWorkSummary,
+} from '@moelian/contracts/public';
 
 import type {
   LatestPublishedChapterSummary,
   PublicChapterIndexRow,
   WorkHealthCounts,
+  WorkSuggestionRow,
   WorkWithCoverAndTags,
 } from './works.repository.ts';
 
@@ -25,7 +30,9 @@ export class WorksMapper {
 
   toPublicSummary(
     work: WorkWithCoverAndTags,
-    latestChapter: Pick<LatestPublishedChapterSummary, 'sort_order'> | undefined,
+    latestChapter:
+      | Pick<LatestPublishedChapterSummary, 'sort_order' | 'published_count'>
+      | undefined,
   ): PublicWorkSummary {
     return {
       id: work.id,
@@ -38,6 +45,7 @@ export class WorksMapper {
       serialStatus: work.serial_status,
       description: work.description,
       tags: work.workTags.map((wt) => wt.tag),
+      publishedChapterCount: latestChapter?.published_count ?? 0,
       lastChapterSortOrder: latestChapter?.sort_order ?? null,
       lastChapterPublishedAt: work.last_chapter_published_at
         ? work.last_chapter_published_at.toISOString()
@@ -51,7 +59,12 @@ export class WorksMapper {
   ): PublicWorkDetail {
     const latestChapter = chapters.at(-1);
     return {
-      ...this.toPublicSummary(work, latestChapter),
+      ...this.toPublicSummary(
+        work,
+        latestChapter
+          ? { sort_order: latestChapter.sort_order, published_count: chapters.length }
+          : undefined,
+      ),
       lastChapterTitle: latestChapter?.title ?? null,
       chapters: chapters.map((chapter) => ({
         id: chapter.id,
@@ -60,6 +73,17 @@ export class WorksMapper {
         pageCount: chapter.page_count,
         wordCount: chapter.word_count,
       })),
+    };
+  }
+
+  toPublicSuggestion(work: WorkSuggestionRow): PublicWorkSuggestion {
+    return {
+      id: work.id,
+      title: work.title,
+      author: work.author,
+      group: work.group,
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover),
+      contentType: work.content_type,
     };
   }
 

@@ -143,8 +143,6 @@ const AppConfigSchema = z
     LOG_FORMAT: LogFormatSchema,
     DOCS_ENABLED: optionalBooleanFlagSchema(),
     CRON_ENABLED: optionalBooleanFlagSchema(),
-    // TODO(MOE-45-phase4): 阶段 4 切流稳定后移除旧 CLEANUP_CRON_ENABLED 兼容回退
-    CLEANUP_CRON_ENABLED: optionalBooleanFlagSchema(),
     STORAGE_DRIVER: StorageDriverSchema,
     LOCAL_STORAGE_DIR: z.string().trim().optional(),
     LOCAL_STORAGE_PUBLIC_BASE_URL: z.string().trim().optional(),
@@ -252,7 +250,7 @@ const AppConfigSchema = z
         enabled: env.DOCS_ENABLED ?? env.NODE_ENV === 'development',
       }),
       cron: Object.freeze({
-        enabled: env.CRON_ENABLED ?? env.CLEANUP_CRON_ENABLED ?? false,
+        enabled: env.CRON_ENABLED ?? false,
       }),
     });
   });

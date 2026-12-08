@@ -314,10 +314,19 @@ describe('foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)',
     );
     const throttledRes = await instance.inject({ method: 'GET', url: '/smoke/throttled' });
     expect(throttledRes.statusCode).toBe(429);
-    expect(throttledRes.json()).toEqual({
+    expect(Number(throttledRes.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    const throttledBody = throttledRes.json<{
+      defined: boolean;
+      code: string;
+      message: string;
+      data?: { retryAfterSeconds?: number };
+    }>();
+    expect(throttledBody.data?.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+    expect(throttledBody).toEqual({
       defined: true,
       code: 'TOO_MANY_REQUESTS',
       message: '请求过于频繁，请稍后再试',
+      data: { retryAfterSeconds: throttledBody.data?.retryAfterSeconds },
     });
 
     const missingRes = await instance.inject({ method: 'GET', url: '/smoke/not-exists' });

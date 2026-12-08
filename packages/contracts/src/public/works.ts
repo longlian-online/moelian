@@ -28,7 +28,7 @@ export const PublicWorkListQuerySchema = createPaginationQuerySchema({
   defaultLimit: 24,
   maxLimit: 100,
 }).extend({
-  contentType: ContentTypeSchema,
+  contentType: ContentTypeSchema.optional(),
   key: z.string().trim().max(100).optional(),
   tags: QueryStringArraySchema.optional(),
   tagMatchMode: TagMatchModeSchema.optional(),
@@ -36,10 +36,27 @@ export const PublicWorkListQuerySchema = createPaginationQuerySchema({
 });
 export type PublicWorkListQuery = z.infer<typeof PublicWorkListQuerySchema>;
 
-export const PublicWorkRecommendQuerySchema = z.object({
+export const PublicWorkPopularQuerySchema = z.object({
+  contentType: ContentTypeSchema.optional(),
+  excludeId: PositiveIntIdParamSchema.optional(),
   limit: createPositiveIntParamSchema(20).default(4),
 });
-export type PublicWorkRecommendQuery = z.infer<typeof PublicWorkRecommendQuerySchema>;
+export type PublicWorkPopularQuery = z.infer<typeof PublicWorkPopularQuerySchema>;
+
+export const PublicWorkSuggestQuerySchema = z.object({
+  key: z.string().trim().min(1).max(100),
+});
+export type PublicWorkSuggestQuery = z.infer<typeof PublicWorkSuggestQuerySchema>;
+
+export const PublicWorkSuggestionSchema = z.object({
+  id: PositiveIntIdSchema,
+  title: z.string(),
+  author: z.string(),
+  group: z.string().nullable(),
+  coverUrl: z.string().nullable(),
+  contentType: ContentTypeSchema,
+});
+export type PublicWorkSuggestion = z.infer<typeof PublicWorkSuggestionSchema>;
 
 export const PublicWorkSummarySchema = z.object({
   id: PositiveIntIdSchema,
@@ -52,6 +69,7 @@ export const PublicWorkSummarySchema = z.object({
   serialStatus: SerialStatusSchema,
   description: z.string(),
   tags: z.array(WorkTagBadgeSchema),
+  publishedChapterCount: z.number().int().nonnegative(),
   lastChapterSortOrder: z.number().int().positive().nullable(),
   lastChapterPublishedAt: IsoDateTimeSchema.nullable(),
 });
@@ -92,6 +110,40 @@ const list = publicBase
   )
   .output(PublicWorkListOutputSchema);
 
+const popular = publicBase
+  .meta(
+    openapi({
+      method: 'GET',
+      path: '/public/works/popular',
+      inputStructure: 'detailed',
+      summary: '获取近 24 小时热门作品列表',
+      tags: ['Public / Works'],
+    }),
+  )
+  .input(
+    z.object({
+      query: PublicWorkPopularQuerySchema,
+    }),
+  )
+  .output(z.array(PublicWorkSummarySchema));
+
+const suggest = publicBase
+  .meta(
+    openapi({
+      method: 'GET',
+      path: '/public/works/suggest',
+      inputStructure: 'detailed',
+      summary: '获取作品关键词搜索联想',
+      tags: ['Public / Works'],
+    }),
+  )
+  .input(
+    z.object({
+      query: PublicWorkSuggestQuerySchema,
+    }),
+  )
+  .output(z.array(PublicWorkSuggestionSchema));
+
 const get = publicBase
   .meta(
     openapi({
@@ -109,26 +161,9 @@ const get = publicBase
   )
   .output(PublicWorkDetailSchema);
 
-const recommend = publicBase
-  .meta(
-    openapi({
-      method: 'GET',
-      path: '/public/works/{id}/recommendations',
-      inputStructure: 'detailed',
-      summary: '获取相关作品推荐',
-      tags: ['Public / Works'],
-    }),
-  )
-  .input(
-    z.object({
-      params: PublicWorkIdParamsSchema,
-      query: PublicWorkRecommendQuerySchema,
-    }),
-  )
-  .output(PublicWorkListOutputSchema);
-
 export const publicWorksContract = {
   list,
+  popular,
+  suggest,
   get,
-  recommend,
 };

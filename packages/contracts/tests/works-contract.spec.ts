@@ -34,11 +34,13 @@ import {
   PublicAnalyticsEventBodySchema,
   PublicChapterContentSchema,
   publicContract,
+  PublicSitemapOutputSchema,
   PublicTagItemSchema,
   PublicWorkDetailSchema,
   PublicWorkListOutputSchema,
   PublicWorkListQuerySchema,
-  PublicWorkRecommendQuerySchema,
+  PublicWorkPopularQuerySchema,
+  PublicWorkSuggestQuerySchema,
 } from '../src/public';
 
 describe('auth contracts', () => {
@@ -136,10 +138,20 @@ describe('auth contracts', () => {
 });
 
 describe('public contracts', () => {
-  it('声明 3 个公开作品契约的路由元数据并校准全部公开响应字段', () => {
+  it('声明 4 个公开作品契约与 sitemap 契约并校准全部公开响应字段', () => {
     expect(getOpenAPIMeta(publicContract.works.list)).toMatchObject({
       method: 'GET',
       path: '/public/works',
+      inputStructure: 'detailed',
+    });
+    expect(getOpenAPIMeta(publicContract.works.popular)).toMatchObject({
+      method: 'GET',
+      path: '/public/works/popular',
+      inputStructure: 'detailed',
+    });
+    expect(getOpenAPIMeta(publicContract.works.suggest)).toMatchObject({
+      method: 'GET',
+      path: '/public/works/suggest',
       inputStructure: 'detailed',
     });
     expect(getOpenAPIMeta(publicContract.works.get)).toMatchObject({
@@ -147,12 +159,17 @@ describe('public contracts', () => {
       path: '/public/works/{id}',
       inputStructure: 'detailed',
     });
-    expect(getOpenAPIMeta(publicContract.works.recommend)).toMatchObject({
+    expect(getOpenAPIMeta(publicContract.sitemap.get)).toMatchObject({
       method: 'GET',
-      path: '/public/works/{id}/recommendations',
+      path: '/public/sitemap',
       inputStructure: 'detailed',
     });
 
+    expect(PublicWorkListQuerySchema.parse({})).toEqual({
+      page: 1,
+      limit: 24,
+      sortType: 'UPDATE',
+    });
     expect(PublicWorkListQuerySchema.parse({ contentType: 'Manga' })).toEqual({
       page: 1,
       limit: 24,
@@ -177,8 +194,13 @@ describe('public contracts', () => {
       sortType: 'PUBLISH',
     });
     expect(PublicWorkListQuerySchema.safeParse({ contentType: 'Unknown' }).success).toBe(false);
-    expect(PublicWorkRecommendQuerySchema.parse({})).toEqual({ limit: 4 });
-    expect(PublicWorkRecommendQuerySchema.safeParse({ limit: 21 }).success).toBe(false);
+    expect(PublicWorkPopularQuerySchema.parse({})).toEqual({ limit: 4 });
+    expect(
+      PublicWorkPopularQuerySchema.parse({ contentType: 'Manga', excludeId: '10', limit: '8' }),
+    ).toEqual({ contentType: 'Manga', excludeId: 10, limit: 8 });
+    expect(PublicWorkPopularQuerySchema.safeParse({ limit: 21 }).success).toBe(false);
+    expect(PublicWorkSuggestQuerySchema.parse({ key: '  校园  ' })).toEqual({ key: '校园' });
+    expect(PublicWorkSuggestQuerySchema.safeParse({ key: '   ' }).success).toBe(false);
 
     const summary = {
       id: 10,
@@ -191,6 +213,7 @@ describe('public contracts', () => {
       serialStatus: 'Serializing' as const,
       description: '简介',
       tags: [{ id: 1, name: '校园', kind: 'Genre' as const }],
+      publishedChapterCount: 3,
       lastChapterSortOrder: 3,
       lastChapterPublishedAt: '2026-11-29T12:00:00.000Z',
     };
@@ -213,10 +236,22 @@ describe('public contracts', () => {
         pageCount: null,
         wordCount: 3200,
         work: { id: 10, title: '测试作品', author: '作者', serialStatus: 'Serializing' },
-        novel: { urlMap: { 'index.json': 'https://cdn.example.com/index.json' } },
+        novel: {
+          blocks: [
+            { type: 'text', content: '第一章正文' },
+            { type: 'img', url: 'https://cdn.example.com/pic1.webp' },
+          ],
+        },
         chapters: [{ id: 101, title: '第一章', sortOrder: 1, pageCount: null, wordCount: 3200 }],
       }).wordCount,
     ).toBe(3200);
+
+    expect(
+      PublicSitemapOutputSchema.parse({
+        works: [{ id: 10, contentType: 'Manga', updatedAt: '2026-11-29T12:00:00.000Z' }],
+        tags: [{ id: 1, updatedAt: '2026-11-29T12:00:00.000Z' }],
+      }).works,
+    ).toHaveLength(1);
 
     expect(
       PublicTagItemSchema.parse({

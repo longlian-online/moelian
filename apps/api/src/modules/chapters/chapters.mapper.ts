@@ -5,7 +5,11 @@ import type {
   AdminChapterPreviewNovelBlock,
   AdminChapterPreviewOutput,
 } from '@moelian/contracts/admin';
-import type { PublicChapterContent, PublicWorkChapterItem } from '@moelian/contracts/public';
+import type {
+  PublicChapterContent,
+  PublicChapterNovelBlock,
+  PublicWorkChapterItem,
+} from '@moelian/contracts/public';
 import type { Chapter, Prisma } from '@moelian/db';
 import { ContentType } from '@moelian/db';
 
@@ -109,7 +113,7 @@ export class ChaptersMapper {
   toPublicNovelContent(
     chapter: ChapterWithWork,
     indexChapters: ReadonlyArray<PublicChapterIndexItemRow>,
-    urlMap: Record<string, string>,
+    blocks: Array<PublicChapterNovelBlock>,
   ): PublicChapterContent {
     return {
       chapterId: chapter.id,
@@ -122,7 +126,7 @@ export class ChaptersMapper {
         author: chapter.work.author,
         serialStatus: chapter.work.serial_status,
       },
-      novel: { urlMap },
+      novel: { blocks },
       chapters: indexChapters.map((item) => this.toPublicIndexItem(item)),
     };
   }
