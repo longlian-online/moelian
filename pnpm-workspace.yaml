@@ -25,8 +25,6 @@ catalogs:
     vue-router: ^5.5.1
     pinia: ^4.1.0
     '@pinia/nuxt': ^1.0.3
-    nuxt-api-shield: ^2.0.0
-    nuxt-auth-utils: ^0.6.2
 
   nest:
     '@nestjs/common': ^12.6.3
@@ -81,8 +79,6 @@ catalogs:
     vuetify: 3.10.0
     vuetify-nuxt-module: 0.16.1
     '@mdi/font': ^7.4.47
-    echarts: ^6.1.0
-    vue-advanced-cropper: 2.8.9
     sass-embedded: ^1.108.2
 
   prisma:
@@ -110,11 +106,8 @@ catalogs:
     bcrypt: ^6.0.0
     consola: ^3.4.2
     cos-nodejs-sdk-v5: ^3.0.0
-    dayjs: ^1.11.23
     jose: ^6.2.18
-    mammoth: ^1.13.0
     qrcode: ^1.5.4
-    radash: ^12.1.1
     uuidv7: ^1.2.1
     winston: ^3.19.0
     zod: ^4.6.7

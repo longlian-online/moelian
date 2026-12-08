@@ -3,7 +3,6 @@ defineSlots<{ default(): unknown }>();
 defineOptions({ name: 'DefaultLayout' });
 
 const { isMobile } = useDevice();
-const { dialogState, handleGlobalConfirm } = useConfirm();
 const drawer = ref(false);
 const toggleDrawer = () => {
   drawer.value = !drawer.value;
@@ -55,14 +54,6 @@ watch(
     </v-main>
     <BackToTop v-if="!route.meta.baseNav && !route.meta.readerTheme" />
     <Tip />
-    <ConfirmDialog
-      v-model="dialogState.isVisible"
-      :title="dialogState.title"
-      :message="dialogState.message"
-      :prepend-icon="dialogState.icon"
-      :confirm-text="dialogState.confirmText"
-      @confirm="handleGlobalConfirm"
-    />
     <DesktopFooter v-if="!$route.meta.hideFooter" />
   </v-app>
 </template>
