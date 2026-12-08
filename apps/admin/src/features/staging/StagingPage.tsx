@@ -53,6 +53,7 @@ import {
   flattenClusterUnitIds,
   groupStagingUnitsIntoClusters,
   invalidateStagingCaches,
+  prefetchStagingUnitDetail,
   resolveAdjacentUnitId,
   STAGING_STATUS_OPTIONS,
   summarizeBatchStagingResults,
@@ -175,6 +176,10 @@ export const StagingPageView = ({ search, onSearchChange }: StagingPageViewProps
 
   // 桌面端自动选中队列首条就绪话直接铺开画布；窄屏依赖显式 URL unitId 在队列/画布间切换。
   const effectiveActiveUnitId = search.unitId ?? (isDesktop ? firstDefaultUnitId : null);
+  const activeUnitSummary =
+    effectiveActiveUnitId !== null
+      ? (items.find((item) => item.id === effectiveActiveUnitId) ?? null)
+      : null;
   const prevUnitId = resolveAdjacentUnitId(orderedUnitIds, effectiveActiveUnitId, 'prev');
   const nextUnitId = resolveAdjacentUnitId(orderedUnitIds, effectiveActiveUnitId, 'next');
 
@@ -632,6 +637,7 @@ export const StagingPageView = ({ search, onSearchChange }: StagingPageViewProps
             onDiscardUnits={(units) => void handleDiscardUnits(units)}
             onOpenInboxDrop={openForInbox}
             onPageChange={(nextPage) => updateSearch({ page: nextPage })}
+            onPrefetchUnit={(unitId) => prefetchStagingUnitDetail(queryClient, unitId)}
             onPromoteUnits={(workId, workTitle, units) =>
               setBatchPromoteRequest({ workId, workTitle, units })
             }
@@ -659,6 +665,7 @@ export const StagingPageView = ({ search, onSearchChange }: StagingPageViewProps
 
           <StagingUnitCanvas
             activeUnitId={effectiveActiveUnitId}
+            activeUnitSummary={activeUnitSummary}
             className={
               hasNarrowActiveUnit
                 ? 'flex min-w-0'

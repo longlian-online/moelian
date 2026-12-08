@@ -1,4 +1,4 @@
-import { Button, Popover, Skeleton, Spinner, Switch, toast, Tooltip } from '@heroui/react';
+import { Button, Popover, Spinner, Switch, toast, Tooltip } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -28,22 +28,27 @@ import { TruncatedText } from '@/components/TruncatedText';
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
 import { CONTENT_TYPE_LABELS } from '@/features/works/work-display';
 import { DEFAULT_WORK_STUDIO_SEARCH } from '@/features/works/work-search-params';
-import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
+import { isSessionInvalidatedError, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import { cn } from '@/lib/tv';
+import { useDelayedPending } from '@/lib/ui-hooks';
 import { confirm } from '@/stores/confirm.store';
+import type { AdminStagingUnitListItem } from '@moelian/contracts/admin';
 import { ContentType, formatSiteDateTime, StagingUnitStatus } from '@moelian/contracts/common';
 import type { SuggestedWorkMeta } from '@moelian/contracts/common';
 import type { InspectionResult } from '@moelian/upload-engine/client';
 
 import { CloudMangaWorkbench } from './CloudMangaWorkbench';
 import { CloudNovelStagingEditor } from './CloudNovelStagingEditor';
+import { useCloudGridColumns } from './manga-grid';
 import type { QuickCreateWorkRequest } from './QuickCreateWorkDrawer';
 import {
+  createStagingUnitDetailQueryOptions,
   describeStagingExpiry,
   invalidateStagingCaches,
   isStagingConflictError,
   isStagingExpiredError,
+  prefetchStagingUnitDetail,
   STAGING_STATUS_META,
 } from './staging-helpers';
 import type {
@@ -51,7 +56,14 @@ import type {
   StagingWorkbenchDirtyEvent,
   WorkbenchSaveHandle,
 } from './staging-helpers';
+import {
+  StagingColdLoadingCanvas,
+  StagingMangaPendingBody,
+  StagingNovelPendingBody,
+} from './StagingCanvasSkeleton';
 import { WorkClaimPanel } from './WorkClaimPanel';
+
+const NEXT_UNIT_PREFETCH_DELAY_MS = 250;
 
 const isEditableOrDialogEvent = (target: EventTarget | null): boolean => {
   if (
@@ -66,6 +78,7 @@ const isEditableOrDialogEvent = (target: EventTarget | null): boolean => {
 
 export interface StagingUnitCanvasProps {
   readonly activeUnitId: string | null;
+  readonly activeUnitSummary?: AdminStagingUnitListItem | null;
   readonly hasQueueItems: boolean;
   readonly prevUnitId: string | null;
   readonly nextUnitId: string | null;
@@ -84,6 +97,7 @@ export interface StagingUnitCanvasProps {
 
 export const StagingUnitCanvas = ({
   activeUnitId,
+  activeUnitSummary = null,
   hasQueueItems,
   prevUnitId,
   nextUnitId,
@@ -104,18 +118,19 @@ export const StagingUnitCanvas = ({
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [isAdvancing, setIsAdvancing] = useState(false);
   const [isDraggingEmpty, setIsDraggingEmpty] = useState(false);
+  const [canvasElement, setCanvasElement] = useState<HTMLElement | null>(null);
 
   const saveHandleRef = useRef<WorkbenchSaveHandle | null>(null);
+  const mangaColumns = useCloudGridColumns(canvasElement);
 
   const unitQuery = useQuery({
-    ...orpc.admin.stagingUnits.get.queryOptions({
-      input: { params: { id: activeUnitId ?? '' } },
-    }),
+    ...createStagingUnitDetailQueryOptions(activeUnitId ?? ''),
     enabled: activeUnitId !== null,
-    retry: false,
   });
 
   const unit = unitQuery.data ?? null;
+  const isDetailLoading = activeUnitId !== null && unitQuery.isPending && unit === null;
+  const showBodySkeleton = useDelayedPending(isDetailLoading, activeUnitId);
   const isDirty =
     unit !== null &&
     dirtyEvent !== null &&
@@ -124,6 +139,16 @@ export const StagingUnitCanvas = ({
     dirtyEvent.dirty;
   const isClaimOpen = activeUnitId !== null && claimPanelUnitId === activeUnitId;
   const isActionBusy = isPromoting || isDiscarding || isAdvancing;
+
+  useEffect(() => {
+    if (unit === null || nextUnitId === null) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      prefetchStagingUnitDetail(queryClient, nextUnitId);
+    }, NEXT_UNIT_PREFETCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [nextUnitId, unit]);
 
   const handleDirtyChange = (event: StagingWorkbenchDirtyEvent): void => {
     setDirtyEvent(event);
@@ -376,44 +401,11 @@ export const StagingUnitCanvas = ({
     );
   }
 
-  if (unitQuery.isPending && unit === null) {
-    return (
-      <section
-        aria-label="全画布编审工作区"
-        className={cn('flex min-h-0 flex-1 flex-col bg-background', className)}
-        data-testid="staging-unit-canvas-loading"
-      >
-        <div
-          className="
-            flex shrink-0 items-center justify-between border-b border-separator bg-surface px-5
-            py-3
-          "
-        >
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-6 w-20 rounded-full" />
-            <Skeleton className="h-6 w-36 rounded-md" />
-          </div>
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-8 w-24 rounded-lg" />
-            <Skeleton className="h-8 w-28 rounded-lg" />
-          </div>
-        </div>
-        <div
-          className="
-            grid grid-cols-2 gap-3 p-5
-            sm:grid-cols-4
-            lg:grid-cols-5
-          "
-        >
-          {[1, 2, 3, 4, 5].map((item) => (
-            <Skeleton key={item} className="aspect-3/4 w-full rounded-xl" />
-          ))}
-        </div>
-      </section>
-    );
+  if (isDetailLoading && activeUnitSummary === null) {
+    return <StagingColdLoadingCanvas className={className} showBodySkeleton={showBodySkeleton} />;
   }
 
-  if (unitQuery.isError || unit === null) {
+  if (unitQuery.isError || (unit === null && activeUnitSummary === null)) {
     const expired = isStagingExpiredError(unitQuery.error);
     return (
       <section
@@ -445,18 +437,25 @@ export const StagingUnitCanvas = ({
     );
   }
 
-  const isReady = unit.status === StagingUnitStatus.Ready;
-  const statusMeta = STAGING_STATUS_META[unit.status];
-  const expiry = describeStagingExpiry(unit.expiresAt);
-  const currentUnitTarget: StagingBindTarget = { id: unit.id, version: unit.version };
+  const headerUnit = unit ?? activeUnitSummary;
+  if (headerUnit === null) {
+    return null;
+  }
+
+  const isReady = headerUnit.status === StagingUnitStatus.Ready;
+  const statusMeta = STAGING_STATUS_META[headerUnit.status];
+  const expiry = describeStagingExpiry(headerUnit.expiresAt);
+  const currentUnitTarget: StagingBindTarget = { id: headerUnit.id, version: headerUnit.version };
   const mergedClusterTargets: ReadonlyArray<StagingBindTarget> =
-    unit.workId === null && clusterClaimTargets.length > 0
-      ? clusterClaimTargets.map((target) => (target.id === unit.id ? currentUnitTarget : target))
+    headerUnit.workId === null && clusterClaimTargets.length > 0
+      ? clusterClaimTargets.map((target) =>
+          target.id === headerUnit.id ? currentUnitTarget : target,
+        )
       : [];
   const effectiveSuggestedMeta =
-    unit.workId === null && clusterSuggestedMeta !== null
+    headerUnit.workId === null && clusterSuggestedMeta !== null
       ? clusterSuggestedMeta
-      : unit.suggestedMeta;
+      : headerUnit.suggestedMeta;
 
   const prepareTargetsWithFreshVersion = async (
     selectedUnits: ReadonlyArray<StagingBindTarget>,
@@ -469,7 +468,7 @@ export const StagingUnitCanvas = ({
       return null;
     }
     return selectedUnits.map((target) =>
-      target.id === unit.id ? { id: target.id, version: savedVersion } : target,
+      target.id === headerUnit.id ? { id: target.id, version: savedVersion } : target,
     );
   };
 
@@ -482,7 +481,7 @@ export const StagingUnitCanvas = ({
     }
     setClaimPanelUnitId(null);
     onOpenQuickCreate({
-      contentType: unit.contentType,
+      contentType: headerUnit.contentType,
       suggestedMeta: effectiveSuggestedMeta,
       targetUnits: preparedUnits,
     });
@@ -490,9 +489,10 @@ export const StagingUnitCanvas = ({
 
   return (
     <section
+      ref={setCanvasElement}
       aria-label="全画布编审工作区"
       className={cn('flex min-h-0 flex-1 flex-col overflow-hidden bg-background', className)}
-      data-testid="staging-unit-canvas"
+      data-testid={unit !== null ? 'staging-unit-canvas' : 'staging-unit-canvas-loading'}
     >
       <div
         className="
@@ -513,13 +513,13 @@ export const StagingUnitCanvas = ({
               返回队列
             </Button>
 
-            <StatusBadge tone="neutral">{CONTENT_TYPE_LABELS[unit.contentType]}</StatusBadge>
+            <StatusBadge tone="neutral">{CONTENT_TYPE_LABELS[headerUnit.contentType]}</StatusBadge>
             <StatusBadge dot tone={statusMeta.tone}>
               {statusMeta.label}
             </StatusBadge>
 
-            {unit.targetChapterId !== null ? (
-              <StatusBadge tone="accent">原位替换章节 #{unit.targetChapterId}</StatusBadge>
+            {headerUnit.targetChapterId !== null ? (
+              <StatusBadge tone="accent">原位替换章节 #{headerUnit.targetChapterId}</StatusBadge>
             ) : null}
 
             <Tooltip delay={150}>
@@ -544,30 +544,34 @@ export const StagingUnitCanvas = ({
               <Tooltip.Content showArrow>
                 <Tooltip.Arrow />
                 <p className="text-xs tabular-nums">
-                  过期时间：{formatSiteDateTime(unit.expiresAt)}
+                  过期时间：{formatSiteDateTime(headerUnit.expiresAt)}
                 </p>
               </Tooltip.Content>
             </Tooltip>
 
             <span className="inline-flex items-center gap-1 text-xs text-muted">
               <User aria-hidden="true" className="size-3 shrink-0" strokeWidth={1.75} />
-              <span>{unit.uploaderName}</span>
+              <span>{headerUnit.uploaderName}</span>
             </span>
 
-            {unit.sourceBundleName !== null ? (
-              <TruncatedText className="max-w-44 text-xs text-muted" text={unit.sourceBundleName} />
+            {headerUnit.sourceBundleName !== null ? (
+              <TruncatedText
+                className="max-w-44 text-xs text-muted"
+                text={headerUnit.sourceBundleName}
+              />
             ) : null}
 
             {isReady ? (
               <button
-                aria-expanded={isClaimOpen}
+                aria-expanded={unit !== null ? isClaimOpen : undefined}
                 className={cn(
                   `
                     inline-flex studio-press items-center gap-1.5 rounded-full border px-2.5 py-1
                     text-xs font-medium transition-colors
                     focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                    disabled:cursor-default disabled:opacity-75
                   `,
-                  unit.workId !== null
+                  headerUnit.workId !== null
                     ? `
                       border-accent/30 bg-accent-soft/55 text-accent-soft-foreground
                       hover:bg-accent-soft
@@ -577,20 +581,23 @@ export const StagingUnitCanvas = ({
                       hover:bg-warning-soft
                     `,
                 )}
-                data-testid="canvas-work-claim-trigger"
+                data-testid={unit !== null ? 'canvas-work-claim-trigger' : undefined}
+                disabled={isDetailLoading}
                 type="button"
-                onClick={() => setClaimPanelUnitId((prev) => (prev === unit.id ? null : unit.id))}
+                onClick={() =>
+                  setClaimPanelUnitId((prev) => (prev === headerUnit.id ? null : headerUnit.id))
+                }
               >
                 <Link2 aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
                 <span className="max-w-44 truncate">
-                  {unit.workId !== null
-                    ? `归属：${unit.workTitle ?? `作品 #${unit.workId}`}`
+                  {headerUnit.workId !== null
+                    ? `归属：${headerUnit.workTitle ?? `作品 #${headerUnit.workId}`}`
                     : '待认领作品 · 点击绑定'}
                 </span>
               </button>
-            ) : unit.workId !== null ? (
+            ) : headerUnit.workId !== null ? (
               <StatusBadge tone="accent">
-                归属：{unit.workTitle ?? `作品 #${unit.workId}`}
+                归属：{headerUnit.workTitle ?? `作品 #${headerUnit.workId}`}
               </StatusBadge>
             ) : null}
           </div>
@@ -599,7 +606,7 @@ export const StagingUnitCanvas = ({
             {isReady ? (
               <>
                 <Button
-                  isDisabled={isActionBusy}
+                  isDisabled={isDetailLoading || isActionBusy}
                   isPending={isDiscarding}
                   size="sm"
                   type="button"
@@ -612,7 +619,7 @@ export const StagingUnitCanvas = ({
 
                 <div className="flex items-center gap-1">
                   <Button
-                    isDisabled={isActionBusy}
+                    isDisabled={isDetailLoading || isActionBusy}
                     isPending={isPromoting}
                     size="sm"
                     type="button"
@@ -629,7 +636,7 @@ export const StagingUnitCanvas = ({
                         <>
                           <Rocket aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
                           <span>
-                            {unit.targetChapterId !== null
+                            {headerUnit.targetChapterId !== null
                               ? isDirty
                                 ? '保存并替换入库'
                                 : '替换入库'
@@ -645,7 +652,7 @@ export const StagingUnitCanvas = ({
                   <Popover>
                     <Button
                       aria-label="配置转正发布选项"
-                      isDisabled={isActionBusy}
+                      isDisabled={isDetailLoading || isActionBusy}
                       isIconOnly
                       size="sm"
                       type="button"
@@ -743,7 +750,7 @@ export const StagingUnitCanvas = ({
           </div>
         </div>
 
-        {isReady && isClaimOpen ? (
+        {unit !== null && isReady && isClaimOpen ? (
           <div className="studio-scrollbar max-h-[50dvh] overflow-y-auto">
             <WorkClaimPanel
               key={`${unit.id}-${unit.workId ?? 'unbound'}`}
@@ -766,52 +773,67 @@ export const StagingUnitCanvas = ({
       </div>
 
       {isReady ? (
-        unit.contentType === ContentType.Manga ? (
-          <CloudMangaWorkbench
-            key={unit.id}
-            saveHandleRef={saveHandleRef}
-            unit={unit}
-            onDirtyChange={handleDirtyChange}
-            onRequestRefresh={handleRefreshUnit}
-          />
-        ) : (
-          <CloudNovelStagingEditor
-            key={unit.id}
-            saveHandleRef={saveHandleRef}
-            unit={unit}
-            onDirtyChange={handleDirtyChange}
-            onRequestRefresh={handleRefreshUnit}
-          />
-        )
-      ) : unit.status === StagingUnitStatus.Promoted ? (
-        <div className="flex flex-1 items-center justify-center p-6">
+        unit !== null ? (
+          unit.contentType === ContentType.Manga ? (
+            <CloudMangaWorkbench
+              key={unit.id}
+              columns={mangaColumns}
+              saveHandleRef={saveHandleRef}
+              unit={unit}
+              onDirtyChange={handleDirtyChange}
+              onRequestRefresh={handleRefreshUnit}
+            />
+          ) : (
+            <CloudNovelStagingEditor
+              key={unit.id}
+              saveHandleRef={saveHandleRef}
+              unit={unit}
+              onDirtyChange={handleDirtyChange}
+              onRequestRefresh={handleRefreshUnit}
+            />
+          )
+        ) : activeUnitSummary !== null ? (
+          activeUnitSummary.contentType === ContentType.Manga ? (
+            <StagingMangaPendingBody
+              columns={mangaColumns}
+              showSkeleton={showBodySkeleton}
+              summary={activeUnitSummary}
+            />
+          ) : (
+            <StagingNovelPendingBody showSkeleton={showBodySkeleton} summary={activeUnitSummary} />
+          )
+        ) : null
+      ) : headerUnit.status === StagingUnitStatus.Promoted ? (
+        <div className="flex flex-1 studio-content-reveal items-center justify-center p-6">
           <EmptyState
             action={
-              unit.workId !== null ? (
+              headerUnit.workId !== null ? (
                 <Link
                   className="
                     inline-flex studio-press items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2
                     text-xs font-medium text-accent-foreground transition-colors
                     hover:bg-accent/90
                   "
-                  params={{ workId: String(unit.workId) }}
+                  params={{ workId: String(headerUnit.workId) }}
                   search={DEFAULT_WORK_STUDIO_SEARCH}
                   to="/works/$workId"
                 >
-                  <span>前往《{unit.workTitle ?? `作品 #${unit.workId}`}》查看章节</span>
+                  <span>
+                    前往《{headerUnit.workTitle ?? `作品 #${headerUnit.workId}`}》查看章节
+                  </span>
                   <ExternalLink aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
                 </Link>
               ) : undefined
             }
-            description={`章节《${unit.title}》已转正入库，暂存目录已收口。`}
+            description={`章节《${headerUnit.title}》已转正入库，暂存目录已收口。`}
             icon={
               <CheckCircle2 aria-hidden="true" className="size-5 text-success" strokeWidth={1.6} />
             }
             title="该话已转正入库"
           />
         </div>
-      ) : unit.status === StagingUnitStatus.Uploading ? (
-        <div className="flex flex-1 items-center justify-center p-6">
+      ) : headerUnit.status === StagingUnitStatus.Uploading ? (
+        <div className="flex flex-1 studio-content-reveal items-center justify-center p-6">
           <EmptyState
             description="该暂存话仍在上传封板中，可在顶栏「上传队列」胶囊查看实时进度。"
             icon={<Spinner color="accent" size="md" />}
@@ -819,7 +841,7 @@ export const StagingUnitCanvas = ({
           />
         </div>
       ) : (
-        <div className="flex flex-1 items-center justify-center p-6">
+        <div className="flex flex-1 studio-content-reveal items-center justify-center p-6">
           <EmptyState
             action={
               <Button

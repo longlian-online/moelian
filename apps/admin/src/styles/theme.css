@@ -192,6 +192,47 @@
   }
 }
 
+@utility studio-content-reveal {
+  animation: studio-content-emerge var(--duration-state) var(--ease-out);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: studio-page-fade-in var(--duration-page-fade) var(--ease-out);
+  }
+}
+
+/* 容器级同步扫光：压低大面积骨架墨水浓度，由单道共享高光同频掠过子骨架元素。 */
+@utility studio-skeleton-group {
+  position: relative;
+  overflow: hidden;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    translate: -100% 0;
+    animation: var(--animate-skeleton);
+    background: linear-gradient(90deg, transparent 0%, oklch(1 0 0 / 0.65) 50%, transparent 100%);
+    mix-blend-mode: overlay;
+  }
+
+  & .skeleton {
+    background-color: color-mix(in oklch, var(--surface-tertiary) 65%, transparent);
+
+    &::after {
+      content: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      display: none;
+      animation: none;
+    }
+  }
+}
+
 /* 仅在 View Transition 激活瞬间赋予命名，静息态保持 view-transition-name: none 以免制造常驻层叠上下文。 */
 @media (min-width: 64rem) {
   html:active-view-transition-type(page-studio) [data-studio-stage] {
@@ -342,6 +383,13 @@ html:active-view-transition-type(page-fade)::view-transition-new(studio-stage) {
   }
 }
 
+@keyframes studio-content-emerge {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
 @keyframes studio-page-drift-out {
   to {
     translate: var(--page-exit-x) var(--page-exit-y);
@@ -361,6 +409,12 @@ html:active-view-transition-type(page-fade)::view-transition-new(studio-stage) {
     --duration-page-exit: 120ms;
     --duration-page-fade: 120ms;
     --delay-page-enter: 0ms;
+  }
+
+  .skeleton--shimmer::before,
+  .skeleton--shimmer::after,
+  .skeleton--pulse {
+    animation: none;
   }
 
   ::view-transition-old(studio-stage) {

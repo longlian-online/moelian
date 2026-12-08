@@ -3,7 +3,7 @@ import { Button, Input, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
 import { AlertTriangle, RotateCcw, Save, Sparkles } from 'lucide-react';
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useImperativeHandle, useRef, useState } from 'react';
 
 import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
@@ -21,6 +21,7 @@ import {
   formatOutputPageNumber,
   MIN_KEPT_PAGE_MESSAGE,
 } from './CloudMangaPageCard';
+import { useCloudGridColumns } from './manga-grid';
 import {
   classifyStagingSaveError,
   invalidateStagingCaches,
@@ -36,17 +37,6 @@ import { StagingWorkbenchAlert } from './StagingWorkbenchAlert';
 const VIRTUAL_ROW_ESTIMATE_PX = 286;
 const VIRTUAL_ROW_OVERSCAN = 3;
 const INITIAL_GRID_RECT = { width: 880, height: 560 };
-const DEFAULT_CONTAINER_WIDTH = 960;
-const MIN_COLUMN_COUNT = 2;
-const MAX_COLUMN_COUNT = 7;
-const COLUMN_PITCH_PX = 166;
-const COLUMN_GAP_PX = 10;
-
-const resolveCloudGridColumns = (width: number): number =>
-  Math.max(
-    MIN_COLUMN_COUNT,
-    Math.min(MAX_COLUMN_COUNT, Math.floor((width + COLUMN_GAP_PX) / COLUMN_PITCH_PX)),
-  );
 
 const areMangaFilesEqual = (
   left: ReadonlyArray<StagingUnitFileDetail>,
@@ -119,7 +109,10 @@ const CloudMangaVirtualRows = ({
       className="studio-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-4"
       data-testid="cloud-manga-virtual-list"
     >
-      <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+      <div
+        className="relative w-full studio-content-reveal"
+        style={{ height: `${virtualizer.getTotalSize()}px` }}
+      >
         {virtualizer.getVirtualItems().map((virtualRow) => {
           const rowStart = virtualRow.index * columns;
           const rowFiles = files.slice(rowStart, rowStart + columns);
@@ -161,6 +154,7 @@ const CloudMangaVirtualRows = ({
 
 export const CloudMangaWorkbench = ({
   unit,
+  columns: controlledColumns,
   onRequestRefresh,
   onDirtyChange,
   saveHandleRef,
@@ -170,24 +164,11 @@ export const CloudMangaWorkbench = ({
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null);
-  const [columns, setColumns] = useState(() => resolveCloudGridColumns(DEFAULT_CONTAINER_WIDTH));
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (containerElement === null || typeof ResizeObserver !== 'function') {
-      return undefined;
-    }
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width;
-      if (width !== undefined && width > 0) {
-        setColumns(resolveCloudGridColumns(Math.floor(width)));
-      }
-    });
-    observer.observe(containerElement);
-    return () => {
-      observer.disconnect();
-    };
-  }, [containerElement]);
+  const measuredColumns = useCloudGridColumns(
+    controlledColumns === undefined ? containerElement : null,
+  );
+  const columns = controlledColumns ?? measuredColumns;
 
   const activeDraft =
     draft !== null && draft.unitId === unit.id && draft.baseVersion === unit.version ? draft : null;

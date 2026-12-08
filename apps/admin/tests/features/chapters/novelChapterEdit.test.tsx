@@ -299,7 +299,7 @@ describe('NovelChapterEditDialog', () => {
     expect(
       await screen.findByText('当前章节已发布上线，保存后读者端将即时呈现最新正文。'),
     ).toBeTruthy();
-    expect(screen.getByText('插图 · placeholder_1')).toBeTruthy();
+    expect(await screen.findByText('插图 · placeholder_1')).toBeTruthy();
     expect(screen.getByTestId('novel-editor-word-count').textContent).toBe('共 6 字');
 
     await user.click(screen.getByRole('tab', { name: '逐段' }));
@@ -547,6 +547,56 @@ describe('NovelChapterEditDialog', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('小说正文稿纸')).toHaveProperty('value', '版本B最新正文');
     });
+  });
+
+  it('正文加载期间锚定已发布提示与底栏按钮，120ms 后按稿纸/逐段模式同构骨架并无缝承接正文', async () => {
+    const user = userEvent.setup();
+    useUiStore.setState({ novelEditorMode: 'paper' });
+    const previewDeferred = Promise.withResolvers<Response>();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (input) => {
+        const url = resolveRequestUrl(input);
+        if (url.includes('/admin/chapters/701/preview')) {
+          return previewDeferred.promise;
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderWithProviders(
+      <NovelChapterEditDialog
+        chapter={{ id: 701, title: '第一章 雨夜', status: PublishStatus.Published }}
+        isOpen
+        workId={28}
+        onOpenChange={() => undefined}
+      />,
+    );
+
+    expect(
+      await screen.findByText('当前章节已发布上线，保存后读者端将即时呈现最新正文。'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: '保存正文' })).toHaveProperty('disabled', true);
+    expect(screen.getByTestId('novel-editor-pending-blank')).toBeTruthy();
+
+    expect(await screen.findByTestId('novel-editor-skeleton-paper')).toBeTruthy();
+    await user.click(screen.getByRole('tab', { name: '逐段' }));
+    expect(screen.getByTestId('novel-editor-skeleton-blocks')).toBeTruthy();
+
+    previewDeferred.resolve(
+      jsonResponse({
+        chapterId: 701,
+        workId: 28,
+        title: '第一章 雨夜',
+        contentType: ContentType.Novel,
+        wordCount: 6,
+        blocks: [{ type: 'text', content: '窗外细雨绵绵' }],
+      }),
+    );
+
+    expect(await screen.findByTestId('novel-block-editor')).toBeTruthy();
+    expect(screen.getByLabelText('第 1 段正文')).toHaveProperty('value', '窗外细雨绵绵');
   });
 });
 

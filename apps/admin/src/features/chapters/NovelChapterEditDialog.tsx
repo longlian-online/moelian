@@ -1,4 +1,4 @@
-import { Button, Modal, Skeleton, Spinner, toast } from '@heroui/react';
+import { Button, Modal, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { useQuery } from '@tanstack/react-query';
 import { FilePenLine, Info, RotateCw } from 'lucide-react';
@@ -10,7 +10,7 @@ import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { invalidateWorkChapterCaches } from '@/features/works/work-cache';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
-import { useDialogOpenSession } from '@/lib/ui-hooks';
+import { useDelayedPending, useDialogOpenSession } from '@/lib/ui-hooks';
 import { confirm } from '@/stores/confirm.store';
 import type { AdminChapterPreviewNovelBlock } from '@moelian/contracts/admin';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
@@ -24,9 +24,21 @@ import {
   validateEditableNovelBlocks,
 } from './NovelBlockEditor';
 import type { NovelEditableBlock } from './NovelBlockEditor';
+import { NovelEditorSkeleton } from './NovelEditorSkeleton';
 
 const UPLOAD_STATE_CONFLICT_CODE: AppErrorCode = 'UPLOAD_STATE_CONFLICT';
-const SKELETON_ROWS: ReadonlyArray<number> = [1, 2, 3];
+
+const PublishedChapterNotice = () => (
+  <div
+    className="
+      flex items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft/45 px-3.5 py-2.5
+      text-xs text-accent-soft-foreground
+    "
+  >
+    <Info aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+    <span>当前章节已发布上线，保存后读者端将即时呈现最新正文。</span>
+  </div>
+);
 
 export interface NovelChapterEditTarget {
   readonly id: number;
@@ -147,17 +159,7 @@ const NovelChapterEditForm = ({
     <>
       <Modal.Body className="studio-scrollbar py-4">
         <div className="flex flex-col gap-4">
-          {chapter.status === PublishStatus.Published ? (
-            <div
-              className="
-                flex items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft/45 px-3.5
-                py-2.5 text-xs text-accent-soft-foreground
-              "
-            >
-              <Info aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-              <span>当前章节已发布上线，保存后读者端将即时呈现最新正文。</span>
-            </div>
-          ) : null}
+          {chapter.status === PublishStatus.Published ? <PublishedChapterNotice /> : null}
 
           {hasUnresolvedImages ? (
             <FormAlertBanner
@@ -249,6 +251,10 @@ export const NovelChapterEditDialog = ({
       : null;
 
   const isLoadingPreview = previewQuery.isPending || previewQuery.isFetching;
+  const showPreviewSkeleton = useDelayedPending(
+    isLoadingPreview,
+    chapter !== null ? `${openSession}-${chapter.id}` : null,
+  );
   const activeFormKey =
     chapter !== null && novelPreview !== null
       ? `${openSession}-${chapter.id}-${previewQuery.dataUpdatedAt}`
@@ -311,14 +317,27 @@ export const NovelChapterEditDialog = ({
           </Modal.Header>
 
           {isLoadingPreview ? (
-            <Modal.Body className="studio-scrollbar py-5">
-              <div className="flex flex-col gap-3">
-                <Skeleton className="h-9 w-full rounded-xl" />
-                {SKELETON_ROWS.map((row) => (
-                  <Skeleton key={row} className="h-24 w-full rounded-xl" />
-                ))}
-              </div>
-            </Modal.Body>
+            <>
+              <Modal.Body className="studio-scrollbar py-4">
+                <div className="flex flex-col gap-4">
+                  {chapter?.status === PublishStatus.Published ? <PublishedChapterNotice /> : null}
+                  <NovelEditorSkeleton paragraphCount={3} showSkeleton={showPreviewSkeleton} />
+                </div>
+              </Modal.Body>
+              <Modal.Footer className="border-t border-separator pt-3">
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="tertiary"
+                  onPress={() => void requestClose()}
+                >
+                  取消
+                </Button>
+                <Button isDisabled size="sm" type="button" variant="primary">
+                  保存正文
+                </Button>
+              </Modal.Footer>
+            </>
           ) : previewQuery.isError ? (
             <Modal.Body className="py-4">
               <ErrorState

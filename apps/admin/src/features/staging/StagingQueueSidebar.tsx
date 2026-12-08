@@ -13,7 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 
 import { MotionFloatBar } from '@/components/motion/MotionFloatBar';
@@ -36,6 +36,8 @@ import {
 import type { StagingWorkCluster } from './staging-helpers';
 
 const SKELETON_CLUSTERS = [1, 2, 3] as const;
+const SKELETON_CLUSTER_ROWS = [1, 2] as const;
+const PREFETCH_HOVER_DELAY_MS = 65;
 
 export interface StagingQueueSidebarProps {
   readonly clusters: ReadonlyArray<StagingWorkCluster>;
@@ -51,6 +53,7 @@ export interface StagingQueueSidebarProps {
   readonly onToggleClusterSelection: (unitIds: ReadonlyArray<string>, selected: boolean) => void;
   readonly onClearSelection: () => void;
   readonly onPageChange: (nextPage: number) => void;
+  readonly onPrefetchUnit?: (unitId: string) => void;
   readonly onOpenInboxDrop: (initialInspection?: Promise<InspectionResult>) => void;
   readonly onClaimUnits: (units: ReadonlyArray<AdminStagingUnitListItem>) => void;
   readonly onPromoteUnits: (
@@ -75,6 +78,7 @@ export const StagingQueueSidebar = ({
   onToggleClusterSelection,
   onClearSelection,
   onPageChange,
+  onPrefetchUnit,
   onOpenInboxDrop,
   onClaimUnits,
   onPromoteUnits,
@@ -83,6 +87,38 @@ export const StagingQueueSidebar = ({
   const [collapsedKeys, setCollapsedKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [failedPreviewUrls, setFailedPreviewUrls] = useState<ReadonlySet<string>>(() => new Set());
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (prefetchTimerRef.current !== null) {
+        clearTimeout(prefetchTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const cancelScheduledPrefetch = (): void => {
+    if (prefetchTimerRef.current !== null) {
+      clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
+  };
+
+  const scheduleUnitPrefetch = (unitId: string, immediate = false): void => {
+    if (onPrefetchUnit === undefined || unitId === activeUnitId) {
+      return;
+    }
+    cancelScheduledPrefetch();
+    if (immediate) {
+      onPrefetchUnit(unitId);
+      return;
+    }
+    prefetchTimerRef.current = setTimeout(() => {
+      prefetchTimerRef.current = null;
+      onPrefetchUnit(unitId);
+    }, PREFETCH_HOVER_DELAY_MS);
+  };
 
   const allUnits = clusters.flatMap((cluster) => cluster.units);
   const selectedUnits = allUnits.filter((unit) => selectedUnitIds.has(unit.id));
@@ -211,20 +247,44 @@ export const StagingQueueSidebar = ({
             )}
           >
             {isLoading && clusters.length === 0 ? (
-              <div className="flex flex-col gap-2.5">
+              <output
+                aria-busy="true"
+                aria-label="正在加载收稿队列"
+                className="studio-skeleton-group flex flex-col gap-2.5 studio-fade-in"
+                data-testid="staging-queue-skeleton"
+              >
                 {SKELETON_CLUSTERS.map((idx) => (
                   <div
                     key={idx}
-                    className="
-                      flex flex-col gap-2 rounded-xl border border-separator bg-surface p-2.5
-                    "
+                    className="overflow-hidden rounded-xl border border-separator bg-surface"
                   >
-                    <Skeleton className="h-4 w-2/3 rounded-sm" />
-                    <Skeleton className="h-12 w-full rounded-lg" />
-                    <Skeleton className="h-12 w-full rounded-lg" />
+                    <div
+                      className="
+                        flex items-center gap-2 border-b border-separator/70 bg-surface-secondary/45
+                        px-2.5 py-2
+                      "
+                    >
+                      <Skeleton className="size-4 shrink-0 rounded-sm" />
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <Skeleton className="h-3.5 w-2/3 rounded-sm" />
+                        <Skeleton className="h-2.5 w-1/3 rounded-sm" />
+                      </div>
+                      <Skeleton className="h-5 w-10 shrink-0 rounded-md" />
+                    </div>
+                    <div className="flex flex-col divide-y divide-separator/60">
+                      {SKELETON_CLUSTER_ROWS.map((row) => (
+                        <div key={row} className="flex items-center gap-2.5 px-2.5 py-2">
+                          <Skeleton className="h-11 w-8.5 shrink-0 rounded-md" />
+                          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                            <Skeleton className="h-3.5 w-4/5 rounded-sm" />
+                            <Skeleton className="h-3 w-1/3 rounded-sm" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ))}
-              </div>
+              </output>
             ) : clusters.length === 0 ? (
               <div
                 className="
@@ -447,6 +507,17 @@ export const StagingQueueSidebar = ({
                                 "
                                 type="button"
                                 onClick={() => onSelectUnit(unit.id)}
+                                onFocus={() => {
+                                  if (isReady) {
+                                    scheduleUnitPrefetch(unit.id, true);
+                                  }
+                                }}
+                                onPointerEnter={() => {
+                                  if (isReady) {
+                                    scheduleUnitPrefetch(unit.id);
+                                  }
+                                }}
+                                onPointerLeave={cancelScheduledPrefetch}
                               >
                                 <span
                                   className="

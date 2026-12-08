@@ -958,4 +958,138 @@ describe('StagingPageView Master-Detail', () => {
     fireEvent.doubleClick(resizer);
     expect(useUiStore.getState().stagingSidebarWidth).toBe(STAGING_SIDEBAR_DEFAULT_WIDTH);
   });
+
+  it('切章期间真数据先行展示两层壳层、120ms 防闪屏按类型/模式同构骨架、非就绪态直显空态且支持悬停预取', async () => {
+    const user = userEvent.setup();
+    useUiStore.setState({ novelEditorMode: 'paper' });
+
+    const novelUnit = createListItem({
+      id: UNIT_36_ID,
+      title: '吸血鬼小姐-第二章',
+      contentType: ContentType.Novel,
+      fileCount: 1,
+      keptCount: 1,
+      flaggedCount: 0,
+      pageCount: null,
+      wordCount: 3024,
+      totalSize: 12_400,
+      previewUrl: null,
+    });
+    const mangaUnit = createListItem({
+      id: UNIT_37_ID,
+      title: '拾荒少女-第37话',
+      contentType: ContentType.Manga,
+      fileCount: 3,
+      keptCount: 3,
+      flaggedCount: 1,
+      pageCount: 3,
+      wordCount: null,
+      sortHint: 1,
+    });
+    const promotedUnit = createListItem({
+      id: UNIT_38_ID,
+      title: '已入库番外',
+      contentType: ContentType.Novel,
+      status: StagingUnitStatus.Promoted,
+      workId: 42,
+      workTitle: '拾荒少女',
+      fileCount: 1,
+      keptCount: 1,
+      pageCount: null,
+      wordCount: 1200,
+      previewUrl: null,
+      sortHint: 2,
+    });
+
+    const novelDeferred = Promise.withResolvers<Response>();
+    const mangaDeferred = Promise.withResolvers<Response>();
+    const promotedDeferred = Promise.withResolvers<Response>();
+    const detailRequests: Array<string> = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = resolveRequestUrl(input);
+        const match = UNIT_ID_PATH_RE.exec(url);
+        if (match?.[1] !== undefined) {
+          detailRequests.push(match[1]);
+          if (match[1] === UNIT_36_ID) {
+            return novelDeferred.promise;
+          }
+          if (match[1] === UNIT_37_ID) {
+            return mangaDeferred.promise;
+          }
+          if (match[1] === UNIT_38_ID) {
+            return promotedDeferred.promise;
+          }
+        }
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [novelUnit, mangaUnit, promotedUnit], total: 3 });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderStagingPage({ ...DEFAULT_STAGING_SEARCH, unitId: UNIT_36_ID });
+
+    // 列表返回后，即便小说详情仍在 pending，顶栏与章节名/字数立即真数据直出且不闪漫画卡片
+    const novelPendingBody = await screen.findByTestId('staging-novel-pending-body');
+    expect(novelPendingBody.textContent).toContain('吸血鬼小姐-第二章');
+    expect(novelPendingBody.textContent).toContain('共 3,024 字');
+    expect(screen.getByTestId('novel-editor-pending-blank')).toBeTruthy();
+    expect(screen.queryByTestId('novel-editor-skeleton-paper')).toBeNull();
+    expect(screen.queryByTestId('staging-manga-skeleton-grid')).toBeNull();
+
+    // 超过 120ms 防闪屏阈值后浮现稿纸线条骨架，加载期切「逐段」立即同构切为段落卡骨架
+    expect(await screen.findByTestId('novel-editor-skeleton-paper')).toBeTruthy();
+    await user.click(screen.getByRole('tab', { name: '逐段' }));
+    expect(screen.getByTestId('novel-editor-skeleton-blocks')).toBeTruthy();
+
+    // 小说详情返回后落位真实编辑画布
+    novelDeferred.resolve(
+      jsonResponse({
+        ...novelUnit,
+        requestId: 'req-novel-36',
+        files: [],
+        novelBlocks: [{ type: 'text', content: '夜色温柔地落在窗台。' }],
+        novelImageUrls: {},
+      }),
+    );
+    expect(await screen.findByTestId('cloud-novel-staging-editor')).toBeTruthy();
+
+    // 聚焦侧栏漫画条目应触发意图预取，尚未点击即已发出详情请求
+    const mangaItemButton = within(
+      screen.getByTestId(`staging-queue-item-${UNIT_37_ID}`),
+    ).getByRole('button');
+    fireEvent.focus(mangaItemButton);
+    await waitFor(() => {
+      expect(detailRequests).toContain(UNIT_37_ID);
+    });
+
+    // 切至漫画章：立即展示真实页数与疑似尾页提示，120ms 后按真实 fileCount=3 渲染 3 张骨架卡
+    await user.click(mangaItemButton);
+    const mangaPendingBody = await screen.findByTestId('staging-manga-pending-body');
+    expect(mangaPendingBody.textContent).toContain('保留 3 / 3 页');
+    expect(mangaPendingBody.textContent).toContain('检测到 1 页疑似汉化组尾页或招募页');
+    const mangaSkeletonGrid = await screen.findByTestId('staging-manga-skeleton-grid');
+    expect(mangaSkeletonGrid.children).toHaveLength(3);
+
+    // 切至已转正章节：直接展示转正状态视图，不经过内容骨架
+    await user.click(
+      within(screen.getByTestId(`staging-queue-item-${UNIT_38_ID}`)).getByRole('button'),
+    );
+    expect(await screen.findByText('该话已转正入库')).toBeTruthy();
+    expect(screen.queryByTestId('staging-novel-pending-body')).toBeNull();
+
+    mangaDeferred.resolve(jsonResponse(toUnitDetail(mangaUnit)));
+    promotedDeferred.resolve(
+      jsonResponse({
+        ...promotedUnit,
+        requestId: 'req-promoted-38',
+        files: [],
+        novelBlocks: null,
+        novelImageUrls: null,
+      }),
+    );
+  });
 });

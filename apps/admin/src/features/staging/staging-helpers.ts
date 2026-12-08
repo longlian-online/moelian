@@ -83,6 +83,17 @@ export const createWorkReadyStagingQueryOptions = (workId: number) => ({
   retry: false as const,
 });
 
+export const createStagingUnitDetailQueryOptions = (unitId: string) => ({
+  ...orpc.admin.stagingUnits.get.queryOptions({
+    input: { params: { id: unitId } },
+  }),
+  retry: false as const,
+});
+
+export const prefetchStagingUnitDetail = (client: QueryClient, unitId: string): void => {
+  void client.query(createStagingUnitDetailQueryOptions(unitId)).catch(() => undefined);
+};
+
 interface StagingWorkClusterBase {
   readonly key: string;
   readonly displayTitle: string;
@@ -463,6 +474,7 @@ export interface StagingWorkbenchDirtyEvent {
 
 export interface StagingWorkbenchProps {
   readonly unit: AdminStagingUnitDetail;
+  readonly columns?: number;
   readonly onRequestRefresh: () => Promise<void>;
   readonly onDirtyChange?: (event: StagingWorkbenchDirtyEvent) => void;
   readonly saveHandleRef?: RefObject<WorkbenchSaveHandle | null>;

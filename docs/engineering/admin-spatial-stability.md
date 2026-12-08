@@ -40,7 +40,9 @@
 
 ### 5. 骨架屏 1:1 几何保真与 `keepPreviousData`
 
-- **结构一致**：KPI 卡片加载统一使用 `<StatCardSkeleton />`（与 `<StatCard>` 共享完全一致的三段高度盒模型）；表格骨架通过列 `meta.skeleton`（`media-title`、`avatar-title`、`cover`、`badge`、`number`、`actions` 等）对齐真实行高，并预留底部分页栏高度；卡片列表骨架（如首页「最新读者来信」5 条）须与请求 `limit` 保持一致。
+- **真数据先行（Summary-First Chrome）**：主从视图切换详情时（如 `/staging` 收稿整理台），凡列表摘要已掌握的元信息与两层工具栏（类型、状态、归属、章节名、字数/页数统计、编辑模式切换）一律直接渲染真实壳层并仅守卫写操作，禁止整屏抹白退回裸骨架；仅对真正异步缺失的正文/图页载荷渲染骨架。
+- **结构与模式同构**：KPI 卡片加载统一使用 `<StatCardSkeleton />`（与 `<StatCard>` 共享完全一致的三段高度盒模型）；表格骨架通过列 `meta.skeleton` 对齐真实行高并预留底部分页栏高度；小说编辑区共用 `<NovelEditorSkeleton />` 随 `novelEditorMode` 在稿纸线条流与逐段卡片间 1:1 同构；漫画网格骨架复用 `useCloudGridColumns` 真实列数与卡片盒模型。
+- **防闪屏延迟、同步扫光与柔和浮现**：高频切换详情场景通过 `useDelayedPending`（默认 `120ms`）在快网下免闪骨架；多元素骨架容器统一挂载 `.studio-skeleton-group` 实现低墨水浓度的 HeroUI 容器级同步扫光（`prefers-reduced-motion: reduce` 自动静默）；异步内容落位挂载 `.studio-content-reveal` 柔和浮现，配合悬停/邻章轻量预取减少可见等待。
 - **动态区平滑展开**：加载前不确定是否存在的轻量条带（如首页待办胶囊条），须等待相关查询均就绪后通过 `<MotionSize axis="height">` 一次性平滑展开，避免多接口竞态连续下砸主内容区。
 - **硬刷新壳层承接**：认证路由守卫 `AuthenticatedPending` 渲染与当前侧栏折叠状态一致的 `AppShell` 暖调静态轮廓，避免硬刷新全白闪帧。
 - **切换筛选零回退**：所有依赖筛选、搜索、排序、日期或分页参数的 `useQuery` 必须开启 `placeholderData: keepPreviousData`，以柔和 `opacity-60` / `opacity-65` 过渡而非销毁旧数据闪回骨架。

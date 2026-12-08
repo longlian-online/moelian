@@ -1,5 +1,5 @@
 import { useSortable } from '@dnd-kit/react/sortable';
-import { Button, Input, Tooltip } from '@heroui/react';
+import { Button, Input, Skeleton, Tooltip } from '@heroui/react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -53,6 +53,7 @@ export const CloudMangaPageCard = ({
   });
 
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [jumpOpen, setJumpOpen] = useState(false);
   const [jumpDraft, setJumpDraft] = useState(String(index + 1));
 
@@ -60,6 +61,7 @@ export const CloudMangaPageCard = ({
   const isLastKeptPage = file.kept && keptCount <= 1;
   const previewSrc =
     file.previewUrl !== null && failedSrc !== file.previewUrl ? file.previewUrl : null;
+  const isImageLoaded = previewSrc !== null && loadedSrc === previewSrc;
   const dimensionText =
     file.width !== undefined && file.height !== undefined ? `${file.width}×${file.height}` : null;
 
@@ -99,18 +101,43 @@ export const CloudMangaPageCard = ({
           onClick={() => onOpenLightbox(index)}
         >
           {previewSrc !== null ? (
-            <img
-              alt={`第 ${index + 1} 页 ${file.originalName}`}
-              className={cn(
-                'size-full object-cover transition-opacity',
-                !file.kept ? 'opacity-45 grayscale' : null,
-              )}
-              decoding="async"
-              draggable={false}
-              loading="lazy"
-              src={previewSrc}
-              onError={() => setFailedSrc(file.previewUrl)}
-            />
+            <>
+              {!isImageLoaded ? (
+                <span
+                  aria-hidden="true"
+                  className="studio-skeleton-group pointer-events-none absolute inset-0"
+                >
+                  <Skeleton className="size-full rounded-none" />
+                </span>
+              ) : null}
+              <img
+                ref={(node) => {
+                  if (
+                    node !== null &&
+                    node.complete &&
+                    node.naturalWidth > 0 &&
+                    loadedSrc !== previewSrc
+                  ) {
+                    setLoadedSrc(previewSrc);
+                  }
+                }}
+                alt={`第 ${index + 1} 页 ${file.originalName}`}
+                className={cn(
+                  'size-full object-cover transition-opacity duration-state',
+                  !isImageLoaded
+                    ? 'opacity-0'
+                    : !file.kept
+                      ? 'opacity-45 grayscale'
+                      : 'opacity-100',
+                )}
+                decoding="async"
+                draggable={false}
+                loading="lazy"
+                src={previewSrc}
+                onError={() => setFailedSrc(file.previewUrl)}
+                onLoad={() => setLoadedSrc(previewSrc)}
+              />
+            </>
           ) : (
             <span className="flex size-full flex-col items-center justify-center gap-1 text-muted">
               <ImageOff aria-hidden="true" className="size-5 opacity-70" strokeWidth={1.5} />
