@@ -133,36 +133,38 @@ const QuickCreateWorkForm = ({
         <Drawer.CloseTrigger className="static" isDisabled={submission.isSubmitting} />
       </Drawer.Header>
 
-      <Drawer.Body className="flex studio-scrollbar min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
-        <div className="rounded-2xl border border-separator bg-surface-secondary/30 p-4">
-          <WorkCoverWorkbench
-            {...submission.coverWorkbenchBindings}
-            author={formValues.author}
-            isSubmitting={submission.isSubmitting}
-            submitActionLabel="创建"
-            title={formValues.title}
-          />
-        </div>
+      <Drawer.Body className="studio-scrollbar p-5">
+        <div className="flex flex-col gap-5">
+          <div className="rounded-2xl border border-separator bg-surface-secondary/30 p-4">
+            <WorkCoverWorkbench
+              {...submission.coverWorkbenchBindings}
+              author={formValues.author}
+              isSubmitting={submission.isSubmitting}
+              submitActionLabel="创建"
+              title={formValues.title}
+            />
+          </div>
 
-        <form
-          className="flex flex-col gap-5"
-          id={formId}
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void form.handleSubmit();
-          }}
-        >
-          <WorkFormFields
-            contentTypeLocked
-            contentTypeLockedHint="已按暂存内容锁定作品类型"
-            form={form}
-            isSubmitting={submission.isSubmitting}
-            titleServerError={submission.titleServerError}
-            onClearServerError={submission.clearServerErrors}
-          />
-          {bannerError !== null ? <FormAlertBanner message={bannerError} /> : null}
-        </form>
+          <form
+            className="flex flex-col gap-5"
+            id={formId}
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void form.handleSubmit();
+            }}
+          >
+            <WorkFormFields
+              contentTypeLocked
+              contentTypeLockedHint="已按暂存内容锁定作品类型"
+              form={form}
+              isSubmitting={submission.isSubmitting}
+              titleServerError={submission.titleServerError}
+              onClearServerError={submission.clearServerErrors}
+            />
+            {bannerError !== null ? <FormAlertBanner message={bannerError} /> : null}
+          </form>
+        </div>
       </Drawer.Body>
 
       <Drawer.Footer className="flex flex-row items-center justify-end gap-2 border-t border-separator px-5 py-3">

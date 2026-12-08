@@ -224,6 +224,7 @@ const TagFormBody = ({
   return (
     <>
       <form
+        className="flex min-h-0 flex-1 flex-col"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -238,187 +239,195 @@ const TagFormBody = ({
           <Modal.Heading>{isEditing ? '编辑标签' : '新建标签'}</Modal.Heading>
         </Modal.Header>
 
-        <Modal.Body className="flex flex-col gap-5 py-4">
-          <TextField
-            fullWidth
-            isDisabled={isSubmitting}
-            isInvalid={nameError !== null}
-            name="tag-name"
-            value={name}
-            onChange={(value) => {
-              setName(value);
-              if (nameError !== null) {
-                setNameError(null);
-              }
-              if (formError !== null) {
-                setFormError(null);
-              }
-            }}
-          >
-            <Label>标签名称</Label>
-            <Input placeholder="例如：校园、奇幻、HE（最多 32 个字符）" variant="secondary" />
-            {nameError !== null ? <FieldError>{nameError}</FieldError> : null}
-          </TextField>
-
-          <RadioGroup
-            isDisabled={isSubmitting || isKindLocked}
-            isInvalid={kindError !== null}
-            name="tag-kind"
-            orientation="horizontal"
-            value={kind}
-            variant="secondary"
-            onChange={(nextValue) => {
-              if (isTagKind(nextValue)) {
-                setKind(nextValue);
-                if (kindError !== null) {
-                  setKindError(null);
+        <Modal.Body className="studio-scrollbar py-4">
+          <div className="flex flex-col gap-5">
+            <TextField
+              fullWidth
+              isDisabled={isSubmitting}
+              isInvalid={nameError !== null}
+              name="tag-name"
+              value={name}
+              onChange={(value) => {
+                setName(value);
+                if (nameError !== null) {
+                  setNameError(null);
                 }
-              }
-            }}
-          >
-            <Label>分类类型</Label>
-            {isKindLocked ? (
-              <Description>已有关联作品（{editingTag.workTotal} 部），不可变更分类类型</Description>
-            ) : (
-              <Description>题材可多选挂接，结局在单部作品中保持互斥单选</Description>
-            )}
-            <div className="flex flex-wrap gap-5 pt-1">
-              <Radio value="Genre">
-                <Radio.Content>
-                  <Radio.Control className="border border-border">
-                    <Radio.Indicator />
-                  </Radio.Control>
-                  题材（Genre）
-                </Radio.Content>
-              </Radio>
-              <Radio value="Ending">
-                <Radio.Content>
-                  <Radio.Control className="border border-border">
-                    <Radio.Indicator />
-                  </Radio.Control>
-                  结局（Ending）
-                </Radio.Content>
-              </Radio>
-            </div>
-            {kindError !== null ? <FieldError>{kindError}</FieldError> : null}
-          </RadioGroup>
-
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-foreground">标签封面（可选，4:3）</span>
-            <div
-              className="
-                flex flex-wrap items-center gap-4 rounded-2xl border border-separator
-                bg-surface-secondary/50 p-3.5
-              "
+                if (formError !== null) {
+                  setFormError(null);
+                }
+              }}
             >
+              <Label>标签名称</Label>
+              <Input placeholder="例如：校园、奇幻、HE（最多 32 个字符）" variant="secondary" />
+              {nameError !== null ? <FieldError>{nameError}</FieldError> : null}
+            </TextField>
+
+            <RadioGroup
+              isDisabled={isSubmitting || isKindLocked}
+              isInvalid={kindError !== null}
+              name="tag-kind"
+              orientation="horizontal"
+              value={kind}
+              variant="secondary"
+              onChange={(nextValue) => {
+                if (isTagKind(nextValue)) {
+                  setKind(nextValue);
+                  if (kindError !== null) {
+                    setKindError(null);
+                  }
+                }
+              }}
+            >
+              <Label>分类类型</Label>
+              {isKindLocked ? (
+                <Description>
+                  已有关联作品（{editingTag.workTotal} 部），不可变更分类类型
+                </Description>
+              ) : (
+                <Description>题材可多选挂接，结局在单部作品中保持互斥单选</Description>
+              )}
+              <div className="flex flex-wrap gap-5 pt-1">
+                <Radio value="Genre">
+                  <Radio.Content>
+                    <Radio.Control className="border border-border">
+                      <Radio.Indicator />
+                    </Radio.Control>
+                    题材（Genre）
+                  </Radio.Content>
+                </Radio>
+                <Radio value="Ending">
+                  <Radio.Content>
+                    <Radio.Control className="border border-border">
+                      <Radio.Indicator />
+                    </Radio.Control>
+                    结局（Ending）
+                  </Radio.Content>
+                </Radio>
+              </div>
+              {kindError !== null ? <FieldError>{kindError}</FieldError> : null}
+            </RadioGroup>
+
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium text-foreground">标签封面（可选，4:3）</span>
               <div
                 className="
-                  flex aspect-4/3 w-28 shrink-0 items-center justify-center overflow-hidden
-                  rounded-xl border border-border/70 bg-surface
+                  flex flex-wrap items-center gap-4 rounded-2xl border border-separator
+                  bg-surface-secondary/50 p-3.5
                 "
               >
-                {previewCoverUrl !== null ? (
-                  <img
-                    alt={name.trim() || '标签封面预览'}
-                    className="size-full object-cover"
-                    src={previewCoverUrl}
-                  />
-                ) : (
-                  <ImageOff aria-hidden="true" className="size-5 text-muted/60" strokeWidth={1.5} />
-                )}
-              </div>
+                <div
+                  className="
+                    flex aspect-4/3 w-28 shrink-0 items-center justify-center overflow-hidden
+                    rounded-xl border border-border/70 bg-surface
+                  "
+                >
+                  {previewCoverUrl !== null ? (
+                    <img
+                      alt={name.trim() || '标签封面预览'}
+                      className="size-full object-cover"
+                      src={previewCoverUrl}
+                    />
+                  ) : (
+                    <ImageOff
+                      aria-hidden="true"
+                      className="size-5 text-muted/60"
+                      strokeWidth={1.5}
+                    />
+                  )}
+                </div>
 
-              <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <p className="text-xs/relaxed text-muted">
-                  封面仅在点击保存后才直传对象存储，支持 WebP / PNG / JPG / AVIF（10MB 以内）。
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    ref={fileInputRef}
-                    accept={ADMIN_ASSET_ACCEPT}
-                    aria-label="选择标签封面"
-                    className="hidden"
-                    type="file"
-                    onChange={handleFileChange}
-                  />
-                  <Button
-                    isDisabled={isSubmitting}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                    onPress={() => fileInputRef.current?.click()}
-                  >
-                    <ImagePlus aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                    {previewCoverUrl !== null ? '更换封面' : '选择封面'}
-                  </Button>
-
-                  {coverCrop.coverFile !== null ? (
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <p className="text-xs/relaxed text-muted">
+                    封面仅在点击保存后才直传对象存储，支持 WebP / PNG / JPG / AVIF（10MB 以内）。
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={fileInputRef}
+                      accept={ADMIN_ASSET_ACCEPT}
+                      aria-label="选择标签封面"
+                      className="hidden"
+                      type="file"
+                      onChange={handleFileChange}
+                    />
                     <Button
                       isDisabled={isSubmitting}
                       size="sm"
                       type="button"
-                      variant="tertiary"
-                      onPress={() => {
-                        deferredUpload.invalidateCache();
-                        coverCrop.clearCover();
-                        setFormError(null);
-                      }}
+                      variant="secondary"
+                      onPress={() => fileInputRef.current?.click()}
                     >
-                      <Undo2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                      撤销新封面
+                      <ImagePlus aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                      {previewCoverUrl !== null ? '更换封面' : '选择封面'}
                     </Button>
-                  ) : existingCoverUrl !== null ? (
-                    coverRemoved ? (
+
+                    {coverCrop.coverFile !== null ? (
                       <Button
                         isDisabled={isSubmitting}
                         size="sm"
                         type="button"
                         variant="tertiary"
                         onPress={() => {
-                          setCoverRemoved(false);
+                          deferredUpload.invalidateCache();
+                          coverCrop.clearCover();
                           setFormError(null);
                         }}
                       >
-                        <RotateCcw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                        撤销移除
+                        <Undo2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                        撤销新封面
                       </Button>
-                    ) : (
-                      <Button
-                        isDisabled={isSubmitting}
-                        size="sm"
-                        type="button"
-                        variant="tertiary"
-                        onPress={() => {
-                          setCoverRemoved(true);
-                          setFormError(null);
-                        }}
-                      >
-                        <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                        移除封面
-                      </Button>
-                    )
-                  ) : null}
+                    ) : existingCoverUrl !== null ? (
+                      coverRemoved ? (
+                        <Button
+                          isDisabled={isSubmitting}
+                          size="sm"
+                          type="button"
+                          variant="tertiary"
+                          onPress={() => {
+                            setCoverRemoved(false);
+                            setFormError(null);
+                          }}
+                        >
+                          <RotateCcw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                          撤销移除
+                        </Button>
+                      ) : (
+                        <Button
+                          isDisabled={isSubmitting}
+                          size="sm"
+                          type="button"
+                          variant="tertiary"
+                          onPress={() => {
+                            setCoverRemoved(true);
+                            setFormError(null);
+                          }}
+                        >
+                          <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                          移除封面
+                        </Button>
+                      )
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </div>
+
+            {uploadProgress !== null ? (
+              <ProgressBar
+                aria-label="标签封面上传进度"
+                color="accent"
+                size="sm"
+                value={uploadProgress.percent}
+              >
+                <Label className="text-xs text-muted">正在上传封面（{uploadProgress.speed}）</Label>
+                <ProgressBar.Output className="text-xs tabular-nums" />
+                <ProgressBar.Track>
+                  <ProgressBar.Fill />
+                </ProgressBar.Track>
+              </ProgressBar>
+            ) : null}
+
+            {formError !== null ? <FormAlertBanner message={formError} /> : null}
           </div>
-
-          {uploadProgress !== null ? (
-            <ProgressBar
-              aria-label="标签封面上传进度"
-              color="accent"
-              size="sm"
-              value={uploadProgress.percent}
-            >
-              <Label className="text-xs text-muted">正在上传封面（{uploadProgress.speed}）</Label>
-              <ProgressBar.Output className="text-xs tabular-nums" />
-              <ProgressBar.Track>
-                <ProgressBar.Fill />
-              </ProgressBar.Track>
-            </ProgressBar>
-          ) : null}
-
-          {formError !== null ? <FormAlertBanner message={formError} /> : null}
         </Modal.Body>
 
         <Modal.Footer>

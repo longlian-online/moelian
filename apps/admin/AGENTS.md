@@ -37,7 +37,7 @@
 
 > 完整反抖动设计准则、原语用法与 Playwright 验收标尺见 [docs/engineering/admin-spatial-stability.md](../../docs/engineering/admin-spatial-stability.md)。
 
-- **视口锁定原语**：桌面端 `AppShell` 锁死 `lg:h-dvh lg:overflow-hidden`，业务页统一以 `<WorkspaceShell>` 承载「顶栏固定操作区 + 中间 `.studio-scrollbar`（含 `scrollbar-gutter: stable`）独立滚动区 + 底栏固定分页/提交区」，禁止页面最外层出现整页滚动条把分页器或提交按钮推离视口。
+- **视口锁定原语与滚动分离**：桌面端 `AppShell` 锁死 `lg:h-dvh lg:overflow-hidden`，业务页统一以 `<WorkspaceShell>` 承载「顶栏固定操作区 + 中间 `.studio-scrollbar`（含 `scrollbar-gutter: stable`）独立滚动区 + 底栏固定分页/提交区」，禁止页面最外层出现整页滚动条把分页器或提交按钮推离视口。纵向滚动容器（含 HeroUI `Modal.Body` / `Drawer.Body` / `AlertDialog.Body`）一律保持块级并在内层另包无高度上界的 `flex flex-col` 排版容器，弹窗内包裹 `*.Body` 的 `<form>` 必须声明 `flex min-h-0 flex-1 flex-col`（均由 `moelian/no-flex-scroll-container` 强制拦截）。
 - **命中目标不动点（零点击漂移）**：工具栏左对齐行内，高频交互控件永远锚定在最左侧，可变宽度的计数徽章（`共 N 条`）与条件复位按钮严禁置于交互按钮上游；状态切换按钮与操作槽锁定最小宽度（`min-w-*`）；首次加载（`data === undefined`）不得在计数徽章上伪造 `0`，统一展示 `—` 占位。
 - **表格固定轨道与单列一义**：`<DataTable>` 消费 `meta.width` 自动启用 `table-fixed` + `<colgroup>`，所有非主标题列（选择框、封面、序号、类型、篇幅、连载、状态、数字、时间、操作）必须声明确定宽度，仅 1–2 个主文本列弹性吸收剩余宽度；独立筛选维度必须一列一义，禁止把多个正交分类维度揉进同一单元格。
 - **溢出省略信息 Tooltip SSOT**：禁止在业务代码中使用浏览器原生 `title="..."` 承接溢出文本或数值展开。单/多行截断文本统一用 `<TruncatedText>`（仅在真实 `scrollWidth > clientWidth` / `scrollHeight > clientHeight` 时懒触发 HeroUI `<Tooltip>`），多徽章集合统一用单行 `<OverflowBadgeList>`（`+N` 悬停 HeroUI `<Tooltip>`），缩写数值展开统一用 HeroUI `<Tooltip>`。

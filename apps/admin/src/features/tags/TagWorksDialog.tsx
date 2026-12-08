@@ -313,138 +313,140 @@ const TagWorksBody = ({ tag, isSubmitting, onSubmittingChange, onClose }: TagWor
         </div>
       </Modal.Header>
 
-      <Modal.Body className="flex flex-col gap-4 py-4">
-        {isEndingTag ? (
-          <Alert status="warning">
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Title>结局标签互斥替换提示</Alert.Title>
-              <Alert.Description>
-                「{tag.name}」为结局标签，为作品绑定此标签时将原子替换目标作品原有的其他结局标签。
-              </Alert.Description>
-            </Alert.Content>
-          </Alert>
-        ) : null}
+      <Modal.Body className="studio-scrollbar py-4">
+        <div className="flex flex-col gap-4">
+          {isEndingTag ? (
+            <Alert status="warning">
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Title>结局标签互斥替换提示</Alert.Title>
+                <Alert.Description>
+                  「{tag.name}」为结局标签，为作品绑定此标签时将原子替换目标作品原有的其他结局标签。
+                </Alert.Description>
+              </Alert.Content>
+            </Alert>
+          ) : null}
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <SearchField
-            aria-label="搜索作品"
-            className="min-w-55 flex-1"
-            name="tag-works-search"
-            value={searchInput}
-            variant="secondary"
-            onChange={setSearchInput}
-          >
-            <SearchField.Group>
-              <SearchField.SearchIcon />
-              <SearchField.Input
-                maxLength={WORK_SEARCH_MAX_LENGTH}
-                placeholder="按作品名、作者、汉化组或 ID 搜索…"
-              />
-              <SearchField.ClearButton />
-            </SearchField.Group>
-          </SearchField>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SearchField
+              aria-label="搜索作品"
+              className="min-w-55 flex-1"
+              name="tag-works-search"
+              value={searchInput}
+              variant="secondary"
+              onChange={setSearchInput}
+            >
+              <SearchField.Group>
+                <SearchField.SearchIcon />
+                <SearchField.Input
+                  maxLength={WORK_SEARCH_MAX_LENGTH}
+                  placeholder="按作品名、作者、汉化组或 ID 搜索…"
+                />
+                <SearchField.ClearButton />
+              </SearchField.Group>
+            </SearchField>
 
-          <Select
-            aria-label="按内容类型筛选"
-            className="w-32"
-            value={contentType}
-            variant="secondary"
-            onChange={(nextKey) => {
-              if (isContentTypeFilter(nextKey)) {
-                setContentType(nextKey);
-                setPage(1);
-              }
+            <Select
+              aria-label="按内容类型筛选"
+              className="w-32"
+              value={contentType}
+              variant="secondary"
+              onChange={(nextKey) => {
+                if (isContentTypeFilter(nextKey)) {
+                  setContentType(nextKey);
+                  setPage(1);
+                }
+              }}
+            >
+              <Select.Trigger className={studioSelectTriggerVariants({ size: 'md' })}>
+                <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
+                <Select.Indicator />
+              </Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item id="all" textValue="全部类型">
+                    全部类型
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                  <ListBox.Item id="Manga" textValue="漫画">
+                    漫画
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                  <ListBox.Item id="Novel" textValue="小说">
+                    小说
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                </ListBox>
+              </Select.Popover>
+            </Select>
+
+            <Select
+              aria-label="按绑定状态筛选"
+              className="w-32"
+              value={boundFilter}
+              variant="secondary"
+              onChange={(nextKey) => {
+                if (nextKey === 'all' || nextKey === 'bound' || nextKey === 'unbound') {
+                  setBoundFilter(nextKey);
+                  setPage(1);
+                }
+              }}
+            >
+              <Select.Trigger className={studioSelectTriggerVariants({ size: 'md' })}>
+                <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
+                <Select.Indicator />
+              </Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item id="all" textValue="全部状态">
+                    全部状态
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                  <ListBox.Item id="bound" textValue="已关联">
+                    已关联
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                  <ListBox.Item id="unbound" textValue="未关联">
+                    未关联
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                </ListBox>
+              </Select.Popover>
+            </Select>
+          </div>
+
+          <DataTable
+            ariaLabel={`「${tag.name}」可关联作品列表`}
+            columns={columns}
+            data={works}
+            density="compact"
+            emptyDescription="尝试更换关键词或筛选条件"
+            emptyTitle="暂无符合条件的作品"
+            error={worksQuery.error}
+            getRowId={(row) => String(row.id)}
+            loading={worksQuery.isPending || worksQuery.isFetching}
+            pagination={{
+              page,
+              pageSize: TAG_WORKS_PAGE_SIZE,
+              total,
+              onPageChange: setPage,
             }}
-          >
-            <Select.Trigger className={studioSelectTriggerVariants({ size: 'md' })}>
-              <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
-              <Select.Indicator />
-            </Select.Trigger>
-            <Select.Popover>
-              <ListBox>
-                <ListBox.Item id="all" textValue="全部类型">
-                  全部类型
-                  <ListBox.ItemIndicator />
-                </ListBox.Item>
-                <ListBox.Item id="Manga" textValue="漫画">
-                  漫画
-                  <ListBox.ItemIndicator />
-                </ListBox.Item>
-                <ListBox.Item id="Novel" textValue="小说">
-                  小说
-                  <ListBox.ItemIndicator />
-                </ListBox.Item>
-              </ListBox>
-            </Select.Popover>
-          </Select>
-
-          <Select
-            aria-label="按绑定状态筛选"
-            className="w-32"
-            value={boundFilter}
-            variant="secondary"
-            onChange={(nextKey) => {
-              if (nextKey === 'all' || nextKey === 'bound' || nextKey === 'unbound') {
-                setBoundFilter(nextKey);
-                setPage(1);
-              }
+            selection={{
+              selectedIds,
+              onSelectionChange: handleSelectionChange,
+              selectAllAriaLabel: '全选当前页作品',
+              selectRowAriaLabel: (row) => `切换《${row.title}》关联状态`,
             }}
-          >
-            <Select.Trigger className={studioSelectTriggerVariants({ size: 'md' })}>
-              <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
-              <Select.Indicator />
-            </Select.Trigger>
-            <Select.Popover>
-              <ListBox>
-                <ListBox.Item id="all" textValue="全部状态">
-                  全部状态
-                  <ListBox.ItemIndicator />
-                </ListBox.Item>
-                <ListBox.Item id="bound" textValue="已关联">
-                  已关联
-                  <ListBox.ItemIndicator />
-                </ListBox.Item>
-                <ListBox.Item id="unbound" textValue="未关联">
-                  未关联
-                  <ListBox.ItemIndicator />
-                </ListBox.Item>
-              </ListBox>
-            </Select.Popover>
-          </Select>
+            skeletonRows={5}
+            tableClassName="min-w-145"
+            sorting={sorting}
+            onRetry={() => void worksQuery.refetch()}
+            onSortingChange={(next) => {
+              setSorting(next);
+              setPage(1);
+            }}
+          />
         </div>
-
-        <DataTable
-          ariaLabel={`「${tag.name}」可关联作品列表`}
-          columns={columns}
-          data={works}
-          density="compact"
-          emptyDescription="尝试更换关键词或筛选条件"
-          emptyTitle="暂无符合条件的作品"
-          error={worksQuery.error}
-          getRowId={(row) => String(row.id)}
-          loading={worksQuery.isPending || worksQuery.isFetching}
-          pagination={{
-            page,
-            pageSize: TAG_WORKS_PAGE_SIZE,
-            total,
-            onPageChange: setPage,
-          }}
-          selection={{
-            selectedIds,
-            onSelectionChange: handleSelectionChange,
-            selectAllAriaLabel: '全选当前页作品',
-            selectRowAriaLabel: (row) => `切换《${row.title}》关联状态`,
-          }}
-          skeletonRows={5}
-          tableClassName="min-w-145"
-          sorting={sorting}
-          onRetry={() => void worksQuery.refetch()}
-          onSortingChange={(next) => {
-            setSorting(next);
-            setPage(1);
-          }}
-        />
       </Modal.Body>
 
       <Modal.Footer className="flex flex-wrap items-center justify-between gap-3">

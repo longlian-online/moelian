@@ -84,6 +84,7 @@ postflight
 protobufjs
 psql
 qrcode
+quasis
 radash
 readyz
 regclass

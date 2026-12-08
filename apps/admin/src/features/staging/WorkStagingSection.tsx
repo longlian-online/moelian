@@ -228,7 +228,8 @@ export const WorkStagingSection = ({
             {expanded && readyUnits.length > 0 ? (
               <div
                 className="
-                  flex flex-col divide-y divide-separator/70 border-t border-accent/20 bg-surface
+                  studio-scrollbar max-h-64 divide-y divide-separator/70 overflow-y-auto border-t
+                  border-accent/20 bg-surface
                 "
                 data-testid="work-staging-list"
               >

@@ -173,11 +173,13 @@ export const ChapterReorderPanel = ({ workId, onExit }: ChapterReorderPanelProps
 
   if (ascChaptersQuery.isPending) {
     return (
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-14 w-full rounded-xl" />
-        <Skeleton className="h-12 w-full rounded-xl" />
-        <Skeleton className="h-12 w-full rounded-xl" />
-        <Skeleton className="h-12 w-full rounded-xl" />
+      <div className="studio-scrollbar min-h-0 flex-1 overflow-y-auto">
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-14 w-full rounded-xl" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+        </div>
       </div>
     );
   }
@@ -259,11 +261,11 @@ export const ChapterReorderPanel = ({ workId, onExit }: ChapterReorderPanelProps
   };
 
   return (
-    <div className="flex flex-col gap-4" data-testid="chapter-reorder-panel">
+    <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="chapter-reorder-panel">
       <div
         className="
-          flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30
-          bg-accent-soft/35 px-4 py-3
+          flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border
+          border-accent/30 bg-accent-soft/35 px-4 py-3
         "
       >
         <div className="flex items-center gap-2.5">
@@ -332,17 +334,19 @@ export const ChapterReorderPanel = ({ workId, onExit }: ChapterReorderPanelProps
           }
         }}
       >
-        <div className="flex flex-col gap-2">
-          {orderedChapters.map((chapter, index) => (
-            <SortableChapterRow
-              key={chapter.id}
-              chapter={chapter}
-              disabled={isSaving}
-              index={index}
-              total={orderedChapters.length}
-              onMove={handleMove}
-            />
-          ))}
+        <div className="studio-scrollbar min-h-0 flex-1 overflow-y-auto">
+          <div className="flex flex-col gap-2 pb-1">
+            {orderedChapters.map((chapter, index) => (
+              <SortableChapterRow
+                key={chapter.id}
+                chapter={chapter}
+                disabled={isSaving}
+                index={index}
+                total={orderedChapters.length}
+                onMove={handleMove}
+              />
+            ))}
+          </div>
         </div>
       </DragDropProvider>
     </div>

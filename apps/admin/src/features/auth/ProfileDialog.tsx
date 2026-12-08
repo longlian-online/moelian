@@ -176,6 +176,7 @@ const ProfileDialogForm = ({
   return (
     <>
       <form
+        className="flex min-h-0 flex-1 flex-col"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -190,127 +191,134 @@ const ProfileDialogForm = ({
           <Modal.Heading>个人资料</Modal.Heading>
         </Modal.Header>
 
-        <Modal.Body className="flex flex-col gap-5 py-4">
-          <div
-            className="
-              flex items-center gap-4 rounded-2xl border border-separator bg-surface-secondary/60
-              p-4
-            "
-          >
-            <Avatar className="size-14 shrink-0 text-base" color="accent" size="lg" variant="soft">
-              {previewAvatarUrl !== null ? (
-                <Avatar.Image alt={displayNickname} src={previewAvatarUrl} />
-              ) : null}
-              <Avatar.Fallback>
-                {resolveAdminAvatarInitial(displayNickname, admin.username)}
-              </Avatar.Fallback>
-            </Avatar>
+        <Modal.Body className="studio-scrollbar py-4">
+          <div className="flex flex-col gap-5">
+            <div
+              className="
+                flex items-center gap-4 rounded-2xl border border-separator bg-surface-secondary/60
+                p-4
+              "
+            >
+              <Avatar
+                className="size-14 shrink-0 text-base"
+                color="accent"
+                size="lg"
+                variant="soft"
+              >
+                {previewAvatarUrl !== null ? (
+                  <Avatar.Image alt={displayNickname} src={previewAvatarUrl} />
+                ) : null}
+                <Avatar.Fallback>
+                  {resolveAdminAvatarInitial(displayNickname, admin.username)}
+                </Avatar.Fallback>
+              </Avatar>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-foreground">{displayNickname}</p>
-                <p className="truncate text-xs text-muted">@{admin.username}</p>
-              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-foreground">{displayNickname}</p>
+                  <p className="truncate text-xs text-muted">@{admin.username}</p>
+                </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  accept={ADMIN_ASSET_ACCEPT}
-                  aria-label="选择头像文件"
-                  className="hidden"
-                  type="file"
-                  onChange={handleFileChange}
-                />
-                <Button
-                  isDisabled={isSubmitting}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  onPress={() => fileInputRef.current?.click()}
-                >
-                  <ImagePlus aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                  更换头像
-                </Button>
-
-                {coverCrop.coverFile !== null ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    accept={ADMIN_ASSET_ACCEPT}
+                    aria-label="选择头像文件"
+                    className="hidden"
+                    type="file"
+                    onChange={handleFileChange}
+                  />
                   <Button
                     isDisabled={isSubmitting}
                     size="sm"
                     type="button"
-                    variant="tertiary"
-                    onPress={() => {
-                      deferredUpload.invalidateCache();
-                      coverCrop.clearCover();
-                      setFormError(null);
-                    }}
+                    variant="secondary"
+                    onPress={() => fileInputRef.current?.click()}
                   >
-                    <Undo2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                    撤销新头像
+                    <ImagePlus aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                    更换头像
                   </Button>
-                ) : admin.avatarUrl !== null ? (
-                  clearRequested ? (
+
+                  {coverCrop.coverFile !== null ? (
                     <Button
                       isDisabled={isSubmitting}
                       size="sm"
                       type="button"
                       variant="tertiary"
                       onPress={() => {
-                        setClearRequested(false);
+                        deferredUpload.invalidateCache();
+                        coverCrop.clearCover();
                         setFormError(null);
                       }}
                     >
-                      <RotateCcw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                      撤销清除
+                      <Undo2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                      撤销新头像
                     </Button>
-                  ) : (
-                    <Button
-                      isDisabled={isSubmitting}
-                      size="sm"
-                      type="button"
-                      variant="tertiary"
-                      onPress={() => {
-                        setClearRequested(true);
-                        setFormError(null);
-                      }}
-                    >
-                      <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                      清除头像
-                    </Button>
-                  )
-                ) : null}
+                  ) : admin.avatarUrl !== null ? (
+                    clearRequested ? (
+                      <Button
+                        isDisabled={isSubmitting}
+                        size="sm"
+                        type="button"
+                        variant="tertiary"
+                        onPress={() => {
+                          setClearRequested(false);
+                          setFormError(null);
+                        }}
+                      >
+                        <RotateCcw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                        撤销清除
+                      </Button>
+                    ) : (
+                      <Button
+                        isDisabled={isSubmitting}
+                        size="sm"
+                        type="button"
+                        variant="tertiary"
+                        onPress={() => {
+                          setClearRequested(true);
+                          setFormError(null);
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                        清除头像
+                      </Button>
+                    )
+                  ) : null}
+                </div>
               </div>
             </div>
-          </div>
 
-          {uploadProgress !== null ? (
-            <ProgressBar
-              aria-label="头像上传进度"
-              color="accent"
-              size="sm"
-              value={uploadProgress.percent}
+            {uploadProgress !== null ? (
+              <ProgressBar
+                aria-label="头像上传进度"
+                color="accent"
+                size="sm"
+                value={uploadProgress.percent}
+              >
+                <Label className="text-xs text-muted">正在上传头像（{uploadProgress.speed}）</Label>
+                <ProgressBar.Output className="text-xs tabular-nums" />
+                <ProgressBar.Track>
+                  <ProgressBar.Fill />
+                </ProgressBar.Track>
+              </ProgressBar>
+            ) : null}
+
+            <TextField
+              fullWidth
+              isDisabled={isSubmitting}
+              isInvalid={nicknameError !== null}
+              name="nickname"
+              value={nickname}
+              onChange={handleNicknameChange}
             >
-              <Label className="text-xs text-muted">正在上传头像（{uploadProgress.speed}）</Label>
-              <ProgressBar.Output className="text-xs tabular-nums" />
-              <ProgressBar.Track>
-                <ProgressBar.Fill />
-              </ProgressBar.Track>
-            </ProgressBar>
-          ) : null}
+              <Label>显示昵称</Label>
+              <Input placeholder="请输入显示昵称（最多 32 个字符）" variant="secondary" />
+              {nicknameError !== null ? <FieldError>{nicknameError}</FieldError> : null}
+            </TextField>
 
-          <TextField
-            fullWidth
-            isDisabled={isSubmitting}
-            isInvalid={nicknameError !== null}
-            name="nickname"
-            value={nickname}
-            onChange={handleNicknameChange}
-          >
-            <Label>显示昵称</Label>
-            <Input placeholder="请输入显示昵称（最多 32 个字符）" variant="secondary" />
-            {nicknameError !== null ? <FieldError>{nicknameError}</FieldError> : null}
-          </TextField>
-
-          {formError !== null ? <FormAlertBanner message={formError} /> : null}
+            {formError !== null ? <FormAlertBanner message={formError} /> : null}
+          </div>
         </Modal.Body>
 
         <Modal.Footer>

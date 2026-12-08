@@ -744,22 +744,24 @@ export const StagingUnitCanvas = ({
         </div>
 
         {isReady && isClaimOpen ? (
-          <WorkClaimPanel
-            key={`${unit.id}-${unit.workId ?? 'unbound'}`}
-            clusterUnits={mergedClusterTargets.length > 1 ? mergedClusterTargets : undefined}
-            contentType={unit.contentType}
-            currentWorkId={unit.workId}
-            suggestedMeta={effectiveSuggestedMeta}
-            targetUnits={[currentUnitTarget]}
-            onBeforeBind={prepareTargetsWithFreshVersion}
-            onBound={() => {
-              setClaimPanelUnitId(null);
-            }}
-            onClose={() => setClaimPanelUnitId(null)}
-            onOpenQuickCreate={(selectedUnits) =>
-              void handleOpenQuickCreateFromClaim(selectedUnits)
-            }
-          />
+          <div className="studio-scrollbar max-h-[50dvh] overflow-y-auto">
+            <WorkClaimPanel
+              key={`${unit.id}-${unit.workId ?? 'unbound'}`}
+              clusterUnits={mergedClusterTargets.length > 1 ? mergedClusterTargets : undefined}
+              contentType={unit.contentType}
+              currentWorkId={unit.workId}
+              suggestedMeta={effectiveSuggestedMeta}
+              targetUnits={[currentUnitTarget]}
+              onBeforeBind={prepareTargetsWithFreshVersion}
+              onBound={() => {
+                setClaimPanelUnitId(null);
+              }}
+              onClose={() => setClaimPanelUnitId(null)}
+              onOpenQuickCreate={(selectedUnits) =>
+                void handleOpenQuickCreateFromClaim(selectedUnits)
+              }
+            />
+          </div>
         ) : null}
       </div>
 

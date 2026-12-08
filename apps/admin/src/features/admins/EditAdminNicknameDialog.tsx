@@ -81,6 +81,7 @@ const EditNicknameBody = ({
 
   return (
     <form
+      className="flex min-h-0 flex-1 flex-col"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -98,29 +99,31 @@ const EditNicknameBody = ({
         </div>
       </Modal.Header>
 
-      <Modal.Body className="flex flex-col gap-4 py-4">
-        <TextField
-          fullWidth
-          isDisabled={isSubmitting}
-          isInvalid={nicknameError !== null}
-          name="edit-admin-nickname"
-          value={nickname}
-          onChange={(value) => {
-            setNickname(value);
-            if (nicknameError !== null) {
-              setNicknameError(null);
-            }
-            if (formError !== null) {
-              setFormError(null);
-            }
-          }}
-        >
-          <Label>显示昵称</Label>
-          <Input placeholder="请输入显示昵称（最多 32 个字符）" variant="secondary" />
-          {nicknameError !== null ? <FieldError>{nicknameError}</FieldError> : null}
-        </TextField>
+      <Modal.Body className="studio-scrollbar py-4">
+        <div className="flex flex-col gap-4">
+          <TextField
+            fullWidth
+            isDisabled={isSubmitting}
+            isInvalid={nicknameError !== null}
+            name="edit-admin-nickname"
+            value={nickname}
+            onChange={(value) => {
+              setNickname(value);
+              if (nicknameError !== null) {
+                setNicknameError(null);
+              }
+              if (formError !== null) {
+                setFormError(null);
+              }
+            }}
+          >
+            <Label>显示昵称</Label>
+            <Input placeholder="请输入显示昵称（最多 32 个字符）" variant="secondary" />
+            {nicknameError !== null ? <FieldError>{nicknameError}</FieldError> : null}
+          </TextField>
 
-        {formError !== null ? <FormAlertBanner message={formError} /> : null}
+          {formError !== null ? <FormAlertBanner message={formError} /> : null}
+        </div>
       </Modal.Body>
 
       <Modal.Footer>

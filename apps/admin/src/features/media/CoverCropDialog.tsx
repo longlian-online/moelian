@@ -97,119 +97,123 @@ const CoverCropDialogBody = ({
         <Modal.Heading>{title}</Modal.Heading>
       </Modal.Header>
 
-      <Modal.Body className="flex flex-col gap-4 py-4">
-        <div
-          className="
-            relative h-72 w-full overflow-hidden rounded-xl bg-foreground/92
-            sm:h-80
-          "
-        >
-          <Cropper
-            aspect={aspect}
-            crop={crop}
-            cropShape={cropShape}
-            image={imageSrc}
-            maxZoom={MAX_ZOOM}
-            minZoom={MIN_ZOOM}
-            rotation={rotation}
-            showGrid={cropShape === 'rect'}
-            zoom={zoom}
-            onCropChange={setCrop}
-            onCropComplete={(_area, areaPixels) => setCroppedAreaPixels(areaPixels)}
-            onRotationChange={setRotation}
-            onZoomChange={setZoom}
-          />
-        </div>
-
-        <div
-          className="
-            flex flex-col gap-3 rounded-xl border border-separator bg-surface-secondary/50 px-3.5
-            py-3
-          "
-        >
-          <div className="flex items-center gap-2.5">
-            <Button
-              aria-label="缩小"
-              isDisabled={processing || zoom <= MIN_ZOOM}
-              isIconOnly
-              size="sm"
-              type="button"
-              variant="ghost"
-              onPress={() => setZoom((prev) => clampZoom(prev - ZOOM_BUTTON_STEP))}
-            >
-              <ZoomOut aria-hidden="true" className="size-4" strokeWidth={1.75} />
-            </Button>
-
-            <Slider
-              aria-label="缩放比例"
-              className="flex-1"
-              isDisabled={processing}
-              maxValue={MAX_ZOOM}
-              minValue={MIN_ZOOM}
-              step={ZOOM_STEP}
-              value={zoom}
-              onChange={(nextValue) => {
-                const resolved = Array.isArray(nextValue) ? (nextValue[0] ?? MIN_ZOOM) : nextValue;
-                setZoom(clampZoom(resolved));
-              }}
-            >
-              <Slider.Track>
-                <Slider.Fill />
-                <Slider.Thumb />
-              </Slider.Track>
-            </Slider>
-
-            <Button
-              aria-label="放大"
-              isDisabled={processing || zoom >= MAX_ZOOM}
-              isIconOnly
-              size="sm"
-              type="button"
-              variant="ghost"
-              onPress={() => setZoom((prev) => clampZoom(prev + ZOOM_BUTTON_STEP))}
-            >
-              <ZoomIn aria-hidden="true" className="size-4" strokeWidth={1.75} />
-            </Button>
-
-            <span className="w-11 text-right text-xs font-medium text-muted tabular-nums">
-              {Math.round(zoom * 100)}%
-            </span>
+      <Modal.Body className="studio-scrollbar py-4">
+        <div className="flex flex-col gap-4">
+          <div
+            className="
+              relative h-72 w-full overflow-hidden rounded-xl bg-foreground/92
+              sm:h-80
+            "
+          >
+            <Cropper
+              aspect={aspect}
+              crop={crop}
+              cropShape={cropShape}
+              image={imageSrc}
+              maxZoom={MAX_ZOOM}
+              minZoom={MIN_ZOOM}
+              rotation={rotation}
+              showGrid={cropShape === 'rect'}
+              zoom={zoom}
+              onCropChange={setCrop}
+              onCropComplete={(_area, areaPixels) => setCroppedAreaPixels(areaPixels)}
+              onRotationChange={setRotation}
+              onZoomChange={setZoom}
+            />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
+          <div
+            className="
+              flex flex-col gap-3 rounded-xl border border-separator bg-surface-secondary/50 px-3.5
+              py-3
+            "
+          >
+            <div className="flex items-center gap-2.5">
               <Button
-                isDisabled={processing}
+                aria-label="缩小"
+                isDisabled={processing || zoom <= MIN_ZOOM}
+                isIconOnly
                 size="sm"
                 type="button"
-                variant="secondary"
-                onPress={() => setRotation((prev) => normalizeRotation(prev - 90))}
+                variant="ghost"
+                onPress={() => setZoom((prev) => clampZoom(prev - ZOOM_BUTTON_STEP))}
               >
-                <RotateCcw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                左转 90°
+                <ZoomOut aria-hidden="true" className="size-4" strokeWidth={1.75} />
               </Button>
-              <Button
+
+              <Slider
+                aria-label="缩放比例"
+                className="flex-1"
                 isDisabled={processing}
+                maxValue={MAX_ZOOM}
+                minValue={MIN_ZOOM}
+                step={ZOOM_STEP}
+                value={zoom}
+                onChange={(nextValue) => {
+                  const resolved = Array.isArray(nextValue)
+                    ? (nextValue[0] ?? MIN_ZOOM)
+                    : nextValue;
+                  setZoom(clampZoom(resolved));
+                }}
+              >
+                <Slider.Track>
+                  <Slider.Fill />
+                  <Slider.Thumb />
+                </Slider.Track>
+              </Slider>
+
+              <Button
+                aria-label="放大"
+                isDisabled={processing || zoom >= MAX_ZOOM}
+                isIconOnly
                 size="sm"
                 type="button"
-                variant="secondary"
-                onPress={() => setRotation((prev) => normalizeRotation(prev + 90))}
+                variant="ghost"
+                onPress={() => setZoom((prev) => clampZoom(prev + ZOOM_BUTTON_STEP))}
               >
-                <RotateCw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                右转 90°
+                <ZoomIn aria-hidden="true" className="size-4" strokeWidth={1.75} />
               </Button>
+
+              <span className="w-11 text-right text-xs font-medium text-muted tabular-nums">
+                {Math.round(zoom * 100)}%
+              </span>
             </div>
 
-            <Button
-              isDisabled={processing}
-              size="sm"
-              type="button"
-              variant="tertiary"
-              onPress={handleReset}
-            >
-              <Undo2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              重置
-            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  isDisabled={processing}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                  onPress={() => setRotation((prev) => normalizeRotation(prev - 90))}
+                >
+                  <RotateCcw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                  左转 90°
+                </Button>
+                <Button
+                  isDisabled={processing}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                  onPress={() => setRotation((prev) => normalizeRotation(prev + 90))}
+                >
+                  <RotateCw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                  右转 90°
+                </Button>
+              </div>
+
+              <Button
+                isDisabled={processing}
+                size="sm"
+                type="button"
+                variant="tertiary"
+                onPress={handleReset}
+              >
+                <Undo2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                重置
+              </Button>
+            </div>
           </div>
         </div>
       </Modal.Body>

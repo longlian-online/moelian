@@ -110,6 +110,7 @@ const ChapterRenameForm = ({
 
   return (
     <form
+      className="flex min-h-0 flex-1 flex-col"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -124,21 +125,23 @@ const ChapterRenameForm = ({
         <Modal.Heading>重命名章节</Modal.Heading>
       </Modal.Header>
 
-      <Modal.Body className="flex flex-col gap-4 py-4">
-        <TextField
-          fullWidth
-          isDisabled={isSubmitting}
-          isInvalid={titleError !== null}
-          name="title"
-          value={title}
-          onChange={handleTitleChange}
-        >
-          <Label>章节标题</Label>
-          <Input placeholder="请输入章节标题（1 至 128 个字符）" variant="secondary" />
-          {titleError !== null ? <FieldError>{titleError}</FieldError> : null}
-        </TextField>
+      <Modal.Body className="studio-scrollbar py-4">
+        <div className="flex flex-col gap-4">
+          <TextField
+            fullWidth
+            isDisabled={isSubmitting}
+            isInvalid={titleError !== null}
+            name="title"
+            value={title}
+            onChange={handleTitleChange}
+          >
+            <Label>章节标题</Label>
+            <Input placeholder="请输入章节标题（1 至 128 个字符）" variant="secondary" />
+            {titleError !== null ? <FieldError>{titleError}</FieldError> : null}
+          </TextField>
 
-        {formError !== null ? <FormAlertBanner message={formError} /> : null}
+          {formError !== null ? <FormAlertBanner message={formError} /> : null}
+        </div>
       </Modal.Body>
 
       <Modal.Footer>

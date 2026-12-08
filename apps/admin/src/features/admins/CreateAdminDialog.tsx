@@ -99,6 +99,7 @@ const CreateAdminFormBody = ({
 
   return (
     <form
+      className="flex min-h-0 flex-1 flex-col"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -113,51 +114,53 @@ const CreateAdminFormBody = ({
         <Modal.Heading>新增站务成员</Modal.Heading>
       </Modal.Header>
 
-      <Modal.Body className="flex flex-col gap-4 py-4">
-        <TextField
-          fullWidth
-          isDisabled={isSubmitting}
-          isInvalid={usernameError !== null}
-          name="admin-username"
-          value={username}
-          onChange={(value) => {
-            setUsername(value);
-            if (usernameError !== null) {
-              setUsernameError(null);
-            }
-            if (formError !== null) {
-              setFormError(null);
-            }
-          }}
-        >
-          <Label>登录用户名</Label>
-          <Input autoComplete="off" placeholder="例如：studio_editor" variant="secondary" />
-          {usernameError !== null ? (
-            <FieldError>{usernameError}</FieldError>
-          ) : (
-            <Description>6 至 18 位英文字母或下划线（_），创建后将生成 12 位随机密码</Description>
-          )}
-        </TextField>
+      <Modal.Body className="studio-scrollbar py-4">
+        <div className="flex flex-col gap-4">
+          <TextField
+            fullWidth
+            isDisabled={isSubmitting}
+            isInvalid={usernameError !== null}
+            name="admin-username"
+            value={username}
+            onChange={(value) => {
+              setUsername(value);
+              if (usernameError !== null) {
+                setUsernameError(null);
+              }
+              if (formError !== null) {
+                setFormError(null);
+              }
+            }}
+          >
+            <Label>登录用户名</Label>
+            <Input autoComplete="off" placeholder="例如：studio_editor" variant="secondary" />
+            {usernameError !== null ? (
+              <FieldError>{usernameError}</FieldError>
+            ) : (
+              <Description>6 至 18 位英文字母或下划线（_），创建后将生成 12 位随机密码</Description>
+            )}
+          </TextField>
 
-        <TextField
-          fullWidth
-          isDisabled={isSubmitting}
-          isInvalid={nicknameError !== null}
-          name="admin-nickname"
-          value={nickname}
-          onChange={(value) => {
-            setNickname(value);
-            if (nicknameError !== null) {
-              setNicknameError(null);
-            }
-          }}
-        >
-          <Label>显示昵称（可选）</Label>
-          <Input placeholder="留空则默认与用户名相同（最多 32 个字符）" variant="secondary" />
-          {nicknameError !== null ? <FieldError>{nicknameError}</FieldError> : null}
-        </TextField>
+          <TextField
+            fullWidth
+            isDisabled={isSubmitting}
+            isInvalid={nicknameError !== null}
+            name="admin-nickname"
+            value={nickname}
+            onChange={(value) => {
+              setNickname(value);
+              if (nicknameError !== null) {
+                setNicknameError(null);
+              }
+            }}
+          >
+            <Label>显示昵称（可选）</Label>
+            <Input placeholder="留空则默认与用户名相同（最多 32 个字符）" variant="secondary" />
+            {nicknameError !== null ? <FieldError>{nicknameError}</FieldError> : null}
+          </TextField>
 
-        {formError !== null ? <FormAlertBanner message={formError} /> : null}
+          {formError !== null ? <FormAlertBanner message={formError} /> : null}
+        </div>
       </Modal.Body>
 
       <Modal.Footer>

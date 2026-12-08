@@ -120,7 +120,7 @@ const NavList = ({
   onSelectPath,
   renderNavItem,
 }: NavListProps) => (
-  <nav aria-label="主导航" className="flex flex-1 flex-col gap-1 px-2.5 py-3">
+  <nav aria-label="主导航" className="flex flex-col gap-1 px-2.5 py-3">
     {APP_NAV_ITEMS.map((item) => {
       const active = item.path === activePath;
       const Icon = item.icon;
@@ -302,16 +302,18 @@ export const AppShell = ({
           )}
         </div>
 
-        <LayoutGroup id="app-shell-desktop-nav">
-          <NavList
-            activePath={activePath}
-            collapsed={sidebarCollapsed}
-            indicatorId="app-shell-nav-active"
-            navBadges={navBadges}
-            renderNavItem={renderNavItem}
-            onSelectPath={handleDesktopSelect}
-          />
-        </LayoutGroup>
+        <div className="studio-scrollbar min-h-0 flex-1 overflow-y-auto">
+          <LayoutGroup id="app-shell-desktop-nav">
+            <NavList
+              activePath={activePath}
+              collapsed={sidebarCollapsed}
+              indicatorId="app-shell-nav-active"
+              navBadges={navBadges}
+              renderNavItem={renderNavItem}
+              onSelectPath={handleDesktopSelect}
+            />
+          </LayoutGroup>
+        </div>
 
         {hasMemberSlot ? (
           <div className="shrink-0">
@@ -337,7 +339,7 @@ export const AppShell = ({
               </Drawer.Heading>
               <Drawer.CloseTrigger className="static" />
             </Drawer.Header>
-            <Drawer.Body className="flex flex-col p-0">
+            <Drawer.Body className="studio-scrollbar p-0">
               <NavList
                 activePath={activePath}
                 collapsed={false}

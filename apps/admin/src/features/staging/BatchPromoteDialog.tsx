@@ -298,119 +298,121 @@ const BatchPromoteDialogContent = ({
         </div>
       </Modal.Header>
 
-      <Modal.Body className="flex studio-scrollbar min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto py-4">
-        {skippedReplaceCount > 0 ? (
-          <div
-            className="
-              flex items-center gap-2 rounded-xl border border-warning/30 bg-warning-soft/50 px-3
-              py-2 text-xs text-warning-soft-foreground
-            "
-            data-testid="batch-promote-skipped-replace"
-          >
-            <AlertTriangle
-              aria-hidden="true"
-              className="size-4 shrink-0 text-warning"
-              strokeWidth={1.75}
-            />
-            <span className="tabular-nums">
-              已自动跳过 {skippedReplaceCount} 话「单章替换」暂存项，请点击该话单独执行替换转正。
-            </span>
-          </div>
-        ) : null}
-
-        {items.length === 0 ? (
-          <div
-            className="
-              rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted
-            "
-          >
-            当前没有可批量新建章节的就绪暂存单元。
-          </div>
-        ) : (
-          <DragDropProvider
-            onDragEnd={(event) => {
-              if (isSubmitting) {
-                return;
-              }
-              const moved = resolveSortableMove(event);
-              if (moved !== null) {
-                handleMoveTo(moved.from, moved.to);
-              }
-            }}
-          >
-            <div className="flex flex-col gap-2">
-              {items.map((item, index) => (
-                <SortablePromoteRow
-                  key={item.id}
-                  disabled={isSubmitting}
-                  index={index}
-                  item={item}
-                  total={items.length}
-                  onInspectUnit={
-                    onInspectUnit !== undefined
-                      ? (unitId) => {
-                          onClose();
-                          onInspectUnit(unitId);
-                        }
-                      : undefined
-                  }
-                  onMoveTo={handleMoveTo}
-                  onTitleChange={handleTitleChange}
-                />
-              ))}
+      <Modal.Body className="studio-scrollbar py-4">
+        <div className="flex flex-col gap-3.5">
+          {skippedReplaceCount > 0 ? (
+            <div
+              className="
+                flex items-center gap-2 rounded-xl border border-warning/30 bg-warning-soft/50 px-3
+                py-2 text-xs text-warning-soft-foreground
+              "
+              data-testid="batch-promote-skipped-replace"
+            >
+              <AlertTriangle
+                aria-hidden="true"
+                className="size-4 shrink-0 text-warning"
+                strokeWidth={1.75}
+              />
+              <span className="tabular-nums">
+                已自动跳过 {skippedReplaceCount} 话「单章替换」暂存项，请点击该话单独执行替换转正。
+              </span>
             </div>
-          </DragDropProvider>
-        )}
+          ) : null}
 
-        <div
-          className="
-            flex flex-col gap-2.5 rounded-xl border border-separator bg-surface-secondary/35 p-3.5
-          "
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-foreground">入库发布选项</span>
-            <StatusBadge tone={autoPublish ? 'success' : 'neutral'}>
-              {autoPublish ? '转正即发布' : '入库为草稿'}
-            </StatusBadge>
-          </div>
+          {items.length === 0 ? (
+            <div
+              className="
+                rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted
+              "
+            >
+              当前没有可批量新建章节的就绪暂存单元。
+            </div>
+          ) : (
+            <DragDropProvider
+              onDragEnd={(event) => {
+                if (isSubmitting) {
+                  return;
+                }
+                const moved = resolveSortableMove(event);
+                if (moved !== null) {
+                  handleMoveTo(moved.from, moved.to);
+                }
+              }}
+            >
+              <div className="flex flex-col gap-2">
+                {items.map((item, index) => (
+                  <SortablePromoteRow
+                    key={item.id}
+                    disabled={isSubmitting}
+                    index={index}
+                    item={item}
+                    total={items.length}
+                    onInspectUnit={
+                      onInspectUnit !== undefined
+                        ? (unitId) => {
+                            onClose();
+                            onInspectUnit(unitId);
+                          }
+                        : undefined
+                    }
+                    onMoveTo={handleMoveTo}
+                    onTitleChange={handleTitleChange}
+                  />
+                ))}
+              </div>
+            </DragDropProvider>
+          )}
 
-          <Switch
-            isDisabled={isSubmitting}
-            isSelected={autoPublish}
-            size="sm"
-            onChange={(selected) => {
-              setAutoPublish(selected);
-              if (!selected) {
-                setPublishWork(false);
-              }
-            }}
+          <div
+            className="
+              flex flex-col gap-2.5 rounded-xl border border-separator bg-surface-secondary/35 p-3.5
+            "
           >
-            <Switch.Content>
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
-              <span className="text-xs text-foreground">转正后立即发布所选章节</span>
-            </Switch.Content>
-          </Switch>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-foreground">入库发布选项</span>
+              <StatusBadge tone={autoPublish ? 'success' : 'neutral'}>
+                {autoPublish ? '转正即发布' : '入库为草稿'}
+              </StatusBadge>
+            </div>
 
-          {canPublishWork ? (
             <Switch
-              isDisabled={isSubmitting || !autoPublish}
-              isSelected={effectivePublishWork}
+              isDisabled={isSubmitting}
+              isSelected={autoPublish}
               size="sm"
-              onChange={setPublishWork}
+              onChange={(selected) => {
+                setAutoPublish(selected);
+                if (!selected) {
+                  setPublishWork(false);
+                }
+              }}
             >
               <Switch.Content>
                 <Switch.Control>
                   <Switch.Thumb />
                 </Switch.Control>
-                <span className="text-xs text-foreground">若作品为草稿则同步上架作品</span>
+                <span className="text-xs text-foreground">转正后立即发布所选章节</span>
               </Switch.Content>
             </Switch>
-          ) : null}
-        </div>
 
-        {submitError !== null ? <FormAlertBanner message={submitError} /> : null}
+            {canPublishWork ? (
+              <Switch
+                isDisabled={isSubmitting || !autoPublish}
+                isSelected={effectivePublishWork}
+                size="sm"
+                onChange={setPublishWork}
+              >
+                <Switch.Content>
+                  <Switch.Control>
+                    <Switch.Thumb />
+                  </Switch.Control>
+                  <span className="text-xs text-foreground">若作品为草稿则同步上架作品</span>
+                </Switch.Content>
+              </Switch>
+            ) : null}
+          </div>
+
+          {submitError !== null ? <FormAlertBanner message={submitError} /> : null}
+        </div>
       </Modal.Body>
 
       <Modal.Footer className="border-t border-separator pt-3">

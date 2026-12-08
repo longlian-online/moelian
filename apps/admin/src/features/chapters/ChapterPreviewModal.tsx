@@ -147,7 +147,7 @@ export const ChapterPreviewModal = ({
               </div>
             </Modal.Header>
 
-            <Modal.Body className="min-h-0 flex-1 overflow-y-auto py-4">
+            <Modal.Body className="studio-scrollbar py-4">
               {keyedNovelBlocks.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted">该章节暂无正文内容。</p>
               ) : (

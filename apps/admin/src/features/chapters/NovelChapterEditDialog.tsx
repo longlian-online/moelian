@@ -145,45 +145,47 @@ const NovelChapterEditForm = ({
 
   return (
     <>
-      <Modal.Body className="flex studio-scrollbar min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-4">
-        {chapter.status === PublishStatus.Published ? (
-          <div
-            className="
-              flex items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft/45 px-3.5
-              py-2.5 text-xs text-accent-soft-foreground
-            "
-          >
-            <Info aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-            <span>当前章节已发布上线，保存后读者端将即时呈现最新正文。</span>
-          </div>
-        ) : null}
+      <Modal.Body className="studio-scrollbar py-4">
+        <div className="flex flex-col gap-4">
+          {chapter.status === PublishStatus.Published ? (
+            <div
+              className="
+                flex items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft/45 px-3.5
+                py-2.5 text-xs text-accent-soft-foreground
+              "
+            >
+              <Info aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+              <span>当前章节已发布上线，保存后读者端将即时呈现最新正文。</span>
+            </div>
+          ) : null}
 
-        {hasUnresolvedImages ? (
-          <FormAlertBanner
-            message={`检测到 ${initialBuild.unresolvedImageCount} 张存量插图缺少有效标识，为防止破坏插图链接已禁用在线保存，请使用「替换内容」更新章节。`}
+          {hasUnresolvedImages ? (
+            <FormAlertBanner
+              message={`检测到 ${initialBuild.unresolvedImageCount} 张存量插图缺少有效标识，为防止破坏插图链接已禁用在线保存，请使用「替换内容」更新章节。`}
+            />
+          ) : null}
+
+          <NovelBlockEditor
+            isDirty={isDirty}
+            isDisabled={isSubmitting || hasUnresolvedImages || isConflict}
+            items={blocks}
+            onChange={handleBlocksChange}
           />
-        ) : null}
 
-        <NovelBlockEditor
-          isDirty={isDirty}
-          isDisabled={isSubmitting || hasUnresolvedImages || isConflict}
-          items={blocks}
-          onChange={handleBlocksChange}
-        />
-
-        {submitError !== null ? (
-          <div className="flex flex-col gap-2">
-            <FormAlertBanner message={submitError.message} />
-            {submitError.kind === 'conflict' ? (
-              <div className="flex justify-end">
-                <Button size="sm" type="button" variant="secondary" onPress={onReloadLatest}>
-                  <RotateCw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                  重新加载最新正文
-                </Button>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+          {submitError !== null ? (
+            <div className="flex flex-col gap-2">
+              <FormAlertBanner message={submitError.message} />
+              {submitError.kind === 'conflict' ? (
+                <div className="flex justify-end">
+                  <Button size="sm" type="button" variant="secondary" onPress={onReloadLatest}>
+                    <RotateCw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                    重新加载最新正文
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </Modal.Body>
 
       <Modal.Footer className="border-t border-separator pt-3">
@@ -309,11 +311,13 @@ export const NovelChapterEditDialog = ({
           </Modal.Header>
 
           {isLoadingPreview ? (
-            <Modal.Body className="flex flex-col gap-3 py-5">
-              <Skeleton className="h-9 w-full rounded-xl" />
-              {SKELETON_ROWS.map((row) => (
-                <Skeleton key={row} className="h-24 w-full rounded-xl" />
-              ))}
+            <Modal.Body className="studio-scrollbar py-5">
+              <div className="flex flex-col gap-3">
+                <Skeleton className="h-9 w-full rounded-xl" />
+                {SKELETON_ROWS.map((row) => (
+                  <Skeleton key={row} className="h-24 w-full rounded-xl" />
+                ))}
+              </div>
             </Modal.Body>
           ) : previewQuery.isError ? (
             <Modal.Body className="py-4">

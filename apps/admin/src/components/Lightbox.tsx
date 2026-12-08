@@ -368,14 +368,11 @@ export const Lightbox = ({
             </Button>
           </header>
 
-          <div
-            ref={setStageElement}
-            className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-6"
-          >
+          <div ref={setStageElement} className="relative flex min-h-0 flex-1 overflow-auto p-6">
             {currentItem === undefined || isImageFailed ? (
               <div
                 className="
-                  flex flex-col items-center gap-2 rounded-2xl border border-on-scrim/15
+                  m-auto flex flex-col items-center gap-2 rounded-2xl border border-on-scrim/15
                   bg-on-scrim/5 px-8 py-10 text-center
                 "
                 data-testid="lightbox-fallback"
@@ -388,7 +385,7 @@ export const Lightbox = ({
               </div>
             ) : (
               <div
-                className="relative flex shrink-0 items-center justify-center"
+                className="relative m-auto flex shrink-0 items-center justify-center"
                 data-rotation={rotation}
                 data-testid="lightbox-stage-frame"
                 data-zoom={zoom}

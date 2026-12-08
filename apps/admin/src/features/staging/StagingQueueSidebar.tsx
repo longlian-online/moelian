@@ -145,7 +145,7 @@ export const StagingQueueSidebar = ({
       aria-label="收稿队列侧栏"
       className={cn(
         `
-          relative flex min-h-0 flex-1 flex-col bg-surface
+          flex min-h-0 flex-1 flex-col bg-surface
           lg:w-84 lg:flex-none lg:shrink-0 lg:border-r lg:border-separator/80
         `,
         className,
@@ -194,406 +194,428 @@ export const StagingQueueSidebar = ({
         </div>
       </div>
 
-      <div
-        aria-busy={isRefetching || undefined}
-        className={cn(
-          'flex studio-scrollbar min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3',
-          selectedUnits.length > 0 ? 'pb-28' : null,
-          isRefetching ? 'opacity-75 transition-opacity' : null,
-        )}
-        data-testid="staging-queue-list"
-      >
-        {isLoading && clusters.length === 0 ? (
-          <div className="flex flex-col gap-2.5">
-            {SKELETON_CLUSTERS.map((idx) => (
-              <div
-                key={idx}
-                className="flex flex-col gap-2 rounded-xl border border-separator bg-surface p-2.5"
-              >
-                <Skeleton className="h-4 w-2/3 rounded-sm" />
-                <Skeleton className="h-12 w-full rounded-lg" />
-                <Skeleton className="h-12 w-full rounded-lg" />
-              </div>
-            ))}
-          </div>
-        ) : clusters.length === 0 ? (
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          aria-busy={isRefetching || undefined}
+          className={cn(
+            'studio-scrollbar min-h-0 flex-1 overflow-y-auto',
+            isRefetching ? 'opacity-75 transition-opacity' : null,
+          )}
+          data-testid="staging-queue-list"
+        >
           <div
-            className="
-              flex flex-1 flex-col items-center justify-center gap-2 px-4 py-10 text-center
-            "
+            className={cn(
+              'flex min-h-full flex-col gap-2.5 p-3',
+              selectedUnits.length > 0 ? 'pb-28' : null,
+            )}
           >
-            <FolderOpen
-              aria-hidden="true"
-              className="size-6 text-muted opacity-70"
-              strokeWidth={1.5}
-            />
-            <p className="text-xs font-medium text-foreground">当前筛选下暂无暂存稿件</p>
-            <p className="text-2xs text-muted">可拖入新发布包，或调整上方筛选条件查看历史记录</p>
-          </div>
-        ) : (
-          clusters.map((cluster) => {
-            const collapsed = collapsedKeys.has(cluster.key);
-            const selectableUnits = cluster.units.filter(
-              (unit) => unit.status === StagingUnitStatus.Ready,
-            );
-            const selectableIds = selectableUnits.map((unit) => unit.id);
-            const selectedInClusterCount = selectableIds.filter((id) =>
-              selectedUnitIds.has(id),
-            ).length;
-            const allClusterSelected =
-              selectableIds.length > 0 && selectedInClusterCount === selectableIds.length;
-            const someClusterSelected =
-              selectedInClusterCount > 0 && selectedInClusterCount < selectableIds.length;
-            const clusterExpiry = describeStagingExpiry(cluster.earliestExpiresAt);
-            const hasPromotableInCluster =
-              cluster.bound && selectableUnits.some((unit) => unit.targetChapterId === null);
-
-            return (
-              <section
-                key={cluster.key}
-                className="overflow-hidden rounded-xl border border-separator bg-surface"
-                data-testid={`staging-cluster-${cluster.key}`}
-              >
-                <div
-                  className="
-                    flex items-center gap-1.5 border-b border-separator/70 bg-surface-secondary/45
-                    px-2.5 py-2
-                  "
-                >
-                  <button
-                    aria-expanded={!collapsed}
-                    aria-label={
-                      collapsed ? `展开 ${cluster.displayTitle}` : `收起 ${cluster.displayTitle}`
-                    }
+            {isLoading && clusters.length === 0 ? (
+              <div className="flex flex-col gap-2.5">
+                {SKELETON_CLUSTERS.map((idx) => (
+                  <div
+                    key={idx}
                     className="
-                      inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted
-                      hover:bg-surface-secondary hover:text-foreground
-                      focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                      flex flex-col gap-2 rounded-xl border border-separator bg-surface p-2.5
                     "
-                    type="button"
-                    onClick={() => toggleClusterCollapsed(cluster.key)}
                   >
-                    {collapsed ? (
-                      <ChevronRight aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                    ) : (
-                      <ChevronDown aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                    )}
-                  </button>
+                    <Skeleton className="h-4 w-2/3 rounded-sm" />
+                    <Skeleton className="h-12 w-full rounded-lg" />
+                    <Skeleton className="h-12 w-full rounded-lg" />
+                  </div>
+                ))}
+              </div>
+            ) : clusters.length === 0 ? (
+              <div
+                className="
+                  flex flex-1 flex-col items-center justify-center gap-2 px-4 py-10 text-center
+                "
+              >
+                <FolderOpen
+                  aria-hidden="true"
+                  className="size-6 text-muted opacity-70"
+                  strokeWidth={1.5}
+                />
+                <p className="text-xs font-medium text-foreground">当前筛选下暂无暂存稿件</p>
+                <p className="text-2xs text-muted">
+                  可拖入新发布包，或调整上方筛选条件查看历史记录
+                </p>
+              </div>
+            ) : (
+              clusters.map((cluster) => {
+                const collapsed = collapsedKeys.has(cluster.key);
+                const selectableUnits = cluster.units.filter(
+                  (unit) => unit.status === StagingUnitStatus.Ready,
+                );
+                const selectableIds = selectableUnits.map((unit) => unit.id);
+                const selectedInClusterCount = selectableIds.filter((id) =>
+                  selectedUnitIds.has(id),
+                ).length;
+                const allClusterSelected =
+                  selectableIds.length > 0 && selectedInClusterCount === selectableIds.length;
+                const someClusterSelected =
+                  selectedInClusterCount > 0 && selectedInClusterCount < selectableIds.length;
+                const clusterExpiry = describeStagingExpiry(cluster.earliestExpiresAt);
+                const hasPromotableInCluster =
+                  cluster.bound && selectableUnits.some((unit) => unit.targetChapterId === null);
 
-                  {selectableIds.length > 0 ? (
-                    <Checkbox
-                      aria-label={`选择聚类 ${cluster.displayTitle}`}
-                      isIndeterminate={someClusterSelected}
-                      isSelected={allClusterSelected}
-                      variant="secondary"
-                      onChange={(checked) => onToggleClusterSelection(selectableIds, checked)}
-                    >
-                      <Checkbox.Content>
-                        <Checkbox.Control className="border border-border">
-                          <Checkbox.Indicator />
-                        </Checkbox.Control>
-                      </Checkbox.Content>
-                    </Checkbox>
-                  ) : null}
-
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className="
-                          inline-flex shrink-0 items-center rounded-sm bg-surface px-1 py-0.5
-                          text-2xs font-medium text-muted ring-1 ring-border/70
-                        "
-                      >
-                        {CONTENT_TYPE_SHORT_LABELS[cluster.contentType]}
-                      </span>
-                      <TruncatedText
-                        className="text-xs font-semibold text-foreground"
-                        text={cluster.displayTitle}
-                        wrapperClassName="min-w-0 flex-1"
-                      />
-                    </div>
+                return (
+                  <section
+                    key={cluster.key}
+                    className="overflow-hidden rounded-xl border border-separator bg-surface"
+                    data-testid={`staging-cluster-${cluster.key}`}
+                  >
                     <div
                       className="
-                        flex flex-wrap items-center gap-1.5 text-2xs text-muted tabular-nums
+                        flex items-center gap-1.5 border-b border-separator/70
+                        bg-surface-secondary/45 px-2.5 py-2
                       "
                     >
-                      <span>{cluster.units.length} 话</span>
-                      <span>·</span>
-                      <span>{formatByteSize(cluster.totalSize)}</span>
-                      {cluster.totalFlaggedCount > 0 ? (
-                        <span className="font-medium text-warning">
-                          · 尾页 {cluster.totalFlaggedCount}
-                        </span>
+                      <button
+                        aria-expanded={!collapsed}
+                        aria-label={
+                          collapsed
+                            ? `展开 ${cluster.displayTitle}`
+                            : `收起 ${cluster.displayTitle}`
+                        }
+                        className="
+                          inline-flex size-5 shrink-0 items-center justify-center rounded-md
+                          text-muted
+                          hover:bg-surface-secondary hover:text-foreground
+                          focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                        "
+                        type="button"
+                        onClick={() => toggleClusterCollapsed(cluster.key)}
+                      >
+                        {collapsed ? (
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="size-3.5"
+                            strokeWidth={1.75}
+                          />
+                        ) : (
+                          <ChevronDown aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                        )}
+                      </button>
+
+                      {selectableIds.length > 0 ? (
+                        <Checkbox
+                          aria-label={`选择聚类 ${cluster.displayTitle}`}
+                          isIndeterminate={someClusterSelected}
+                          isSelected={allClusterSelected}
+                          variant="secondary"
+                          onChange={(checked) => onToggleClusterSelection(selectableIds, checked)}
+                        >
+                          <Checkbox.Content>
+                            <Checkbox.Control className="border border-border">
+                              <Checkbox.Indicator />
+                            </Checkbox.Control>
+                          </Checkbox.Content>
+                        </Checkbox>
                       ) : null}
-                      {clusterExpiry.urgent ? (
-                        <Tooltip delay={150}>
-                          <Tooltip.Trigger
-                            className={cn(
-                              'inline-flex items-center gap-0.5 font-medium',
-                              clusterExpiry.tone === 'danger' ? 'text-danger' : 'text-warning',
-                            )}
-                            role="presentation"
-                            tabIndex={-1}
+
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="
+                              inline-flex shrink-0 items-center rounded-sm bg-surface px-1 py-0.5
+                              text-2xs font-medium text-muted ring-1 ring-border/70
+                            "
                           >
-                            <Clock aria-hidden="true" className="size-3" strokeWidth={1.75} />
-                            <span>{clusterExpiry.label}</span>
-                          </Tooltip.Trigger>
-                          <Tooltip.Content showArrow>
-                            <Tooltip.Arrow />
-                            <p className="text-xs tabular-nums">
-                              最早过期：{formatSiteDateTime(cluster.earliestExpiresAt)}
-                            </p>
-                          </Tooltip.Content>
-                        </Tooltip>
+                            {CONTENT_TYPE_SHORT_LABELS[cluster.contentType]}
+                          </span>
+                          <TruncatedText
+                            className="text-xs font-semibold text-foreground"
+                            text={cluster.displayTitle}
+                            wrapperClassName="min-w-0 flex-1"
+                          />
+                        </div>
+                        <div
+                          className="
+                            flex flex-wrap items-center gap-1.5 text-2xs text-muted tabular-nums
+                          "
+                        >
+                          <span>{cluster.units.length} 话</span>
+                          <span>·</span>
+                          <span>{formatByteSize(cluster.totalSize)}</span>
+                          {cluster.totalFlaggedCount > 0 ? (
+                            <span className="font-medium text-warning">
+                              · 尾页 {cluster.totalFlaggedCount}
+                            </span>
+                          ) : null}
+                          {clusterExpiry.urgent ? (
+                            <Tooltip delay={150}>
+                              <Tooltip.Trigger
+                                className={cn(
+                                  'inline-flex items-center gap-0.5 font-medium',
+                                  clusterExpiry.tone === 'danger' ? 'text-danger' : 'text-warning',
+                                )}
+                                role="presentation"
+                                tabIndex={-1}
+                              >
+                                <Clock aria-hidden="true" className="size-3" strokeWidth={1.75} />
+                                <span>{clusterExpiry.label}</span>
+                              </Tooltip.Trigger>
+                              <Tooltip.Content showArrow>
+                                <Tooltip.Arrow />
+                                <p className="text-xs tabular-nums">
+                                  最早过期：{formatSiteDateTime(cluster.earliestExpiresAt)}
+                                </p>
+                              </Tooltip.Content>
+                            </Tooltip>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {!cluster.bound && !cluster.isUnclassified && selectableUnits.length > 0 ? (
+                        <button
+                          className="
+                            shrink-0 rounded-md bg-warning-soft/80 px-1.5 py-1 text-2xs font-medium
+                            text-warning-soft-foreground transition-colors
+                            hover:bg-warning-soft
+                            focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                          "
+                          type="button"
+                          onClick={() => onClaimUnits(selectableUnits)}
+                        >
+                          认领
+                        </button>
+                      ) : cluster.bound && hasPromotableInCluster ? (
+                        <button
+                          className="
+                            shrink-0 rounded-md bg-accent-soft px-1.5 py-1 text-2xs font-medium
+                            text-accent-soft-foreground transition-colors
+                            hover:bg-accent-soft/80
+                            focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                          "
+                          type="button"
+                          onClick={() =>
+                            onPromoteUnits(cluster.workId, cluster.displayTitle, selectableUnits)
+                          }
+                        >
+                          转正
+                        </button>
                       ) : null}
                     </div>
-                  </div>
 
-                  {!cluster.bound && !cluster.isUnclassified && selectableUnits.length > 0 ? (
-                    <button
-                      className="
-                        shrink-0 rounded-md bg-warning-soft/80 px-1.5 py-1 text-2xs font-medium
-                        text-warning-soft-foreground transition-colors
-                        hover:bg-warning-soft
-                        focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
-                      "
-                      type="button"
-                      onClick={() => onClaimUnits(selectableUnits)}
-                    >
-                      认领
-                    </button>
-                  ) : cluster.bound && hasPromotableInCluster ? (
-                    <button
-                      className="
-                        shrink-0 rounded-md bg-accent-soft px-1.5 py-1 text-2xs font-medium
-                        text-accent-soft-foreground transition-colors
-                        hover:bg-accent-soft/80
-                        focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
-                      "
-                      type="button"
-                      onClick={() =>
-                        onPromoteUnits(cluster.workId, cluster.displayTitle, selectableUnits)
-                      }
-                    >
-                      转正
-                    </button>
-                  ) : null}
-                </div>
+                    {!collapsed ? (
+                      <div className="flex flex-col divide-y divide-separator/60">
+                        {cluster.units.map((unit) => {
+                          const isActive = unit.id === activeUnitId;
+                          const isReady = unit.status === StagingUnitStatus.Ready;
+                          const isSelected = selectedUnitIds.has(unit.id);
+                          const expiry = describeStagingExpiry(unit.expiresAt);
+                          const statusMeta = STAGING_STATUS_META[unit.status];
+                          const previewUrl =
+                            unit.contentType === ContentType.Manga &&
+                            unit.previewUrl !== null &&
+                            !failedPreviewUrls.has(unit.previewUrl)
+                              ? unit.previewUrl
+                              : null;
 
-                {!collapsed ? (
-                  <div className="flex flex-col divide-y divide-separator/60">
-                    {cluster.units.map((unit) => {
-                      const isActive = unit.id === activeUnitId;
-                      const isReady = unit.status === StagingUnitStatus.Ready;
-                      const isSelected = selectedUnitIds.has(unit.id);
-                      const expiry = describeStagingExpiry(unit.expiresAt);
-                      const statusMeta = STAGING_STATUS_META[unit.status];
-                      const previewUrl =
-                        unit.contentType === ContentType.Manga &&
-                        unit.previewUrl !== null &&
-                        !failedPreviewUrls.has(unit.previewUrl)
-                          ? unit.previewUrl
-                          : null;
-
-                      return (
-                        <div
-                          key={unit.id}
-                          className={cn(
-                            'flex items-center gap-2 px-2.5 py-2 transition-colors',
-                            isActive ? 'bg-accent-soft/65' : 'hover:bg-surface-secondary/50',
-                          )}
-                          data-active={isActive ? 'true' : 'false'}
-                          data-testid={`staging-queue-item-${unit.id}`}
-                        >
-                          {isReady ? (
-                            <Checkbox
-                              aria-label={`选择暂存话 ${unit.title}`}
-                              isSelected={isSelected}
-                              variant="secondary"
-                              onChange={(checked) => onToggleUnitSelection(unit.id, checked)}
-                            >
-                              <Checkbox.Content>
-                                <Checkbox.Control className="border border-border">
-                                  <Checkbox.Indicator />
-                                </Checkbox.Control>
-                              </Checkbox.Content>
-                            </Checkbox>
-                          ) : null}
-
-                          <button
-                            aria-current={isActive ? 'true' : undefined}
-                            className="
-                              flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left
-                              focus-visible:ring-2 focus-visible:ring-focus
-                              focus-visible:outline-none
-                            "
-                            type="button"
-                            onClick={() => onSelectUnit(unit.id)}
-                          >
-                            <span
-                              className="
-                                flex h-11 w-8.5 shrink-0 items-center justify-center overflow-hidden
-                                rounded-md border border-border/70 bg-surface-secondary text-muted
-                              "
-                            >
-                              {previewUrl !== null ? (
-                                <img
-                                  alt={unit.title}
-                                  className="size-full object-cover"
-                                  decoding="async"
-                                  loading="lazy"
-                                  src={previewUrl}
-                                  onError={() => markPreviewFailed(previewUrl)}
-                                />
-                              ) : unit.contentType === ContentType.Novel ? (
-                                <FileText
-                                  aria-hidden="true"
-                                  className="size-4 opacity-75"
-                                  strokeWidth={1.6}
-                                />
-                              ) : (
-                                <BookOpen
-                                  aria-hidden="true"
-                                  className="size-4 opacity-75"
-                                  strokeWidth={1.6}
-                                />
+                          return (
+                            <div
+                              key={unit.id}
+                              className={cn(
+                                'flex items-center gap-2 px-2.5 py-2 transition-colors',
+                                isActive ? 'bg-accent-soft/65' : 'hover:bg-surface-secondary/50',
                               )}
-                            </span>
+                              data-active={isActive ? 'true' : 'false'}
+                              data-testid={`staging-queue-item-${unit.id}`}
+                            >
+                              {isReady ? (
+                                <Checkbox
+                                  aria-label={`选择暂存话 ${unit.title}`}
+                                  isSelected={isSelected}
+                                  variant="secondary"
+                                  onChange={(checked) => onToggleUnitSelection(unit.id, checked)}
+                                >
+                                  <Checkbox.Content>
+                                    <Checkbox.Control className="border border-border">
+                                      <Checkbox.Indicator />
+                                    </Checkbox.Control>
+                                  </Checkbox.Content>
+                                </Checkbox>
+                              ) : null}
 
-                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                              <span className="flex items-center gap-1.5">
-                                <TruncatedText
-                                  className={cn(
-                                    'text-xs font-medium',
-                                    isActive ? 'text-accent-soft-foreground' : 'text-foreground',
-                                  )}
-                                  text={unit.title}
-                                  wrapperClassName="min-w-0 flex-1"
-                                />
-                                {unit.targetChapterId !== null ? (
-                                  <StatusBadge className="shrink-0" tone="accent">
-                                    替换
-                                  </StatusBadge>
-                                ) : null}
-                              </span>
-
-                              <span
+                              <button
+                                aria-current={isActive ? 'true' : undefined}
                                 className="
-                                  flex flex-wrap items-center gap-1.5 text-2xs text-muted
-                                  tabular-nums
+                                  flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left
+                                  focus-visible:ring-2 focus-visible:ring-focus
+                                  focus-visible:outline-none
                                 "
+                                type="button"
+                                onClick={() => onSelectUnit(unit.id)}
                               >
-                                <span>{formatStagingUnitSize(unit)}</span>
-                                {unit.flaggedCount > 0 ? (
+                                <span
+                                  className="
+                                    flex h-11 w-8.5 shrink-0 items-center justify-center
+                                    overflow-hidden rounded-md border border-border/70
+                                    bg-surface-secondary text-muted
+                                  "
+                                >
+                                  {previewUrl !== null ? (
+                                    <img
+                                      alt={unit.title}
+                                      className="size-full object-cover"
+                                      decoding="async"
+                                      loading="lazy"
+                                      src={previewUrl}
+                                      onError={() => markPreviewFailed(previewUrl)}
+                                    />
+                                  ) : unit.contentType === ContentType.Novel ? (
+                                    <FileText
+                                      aria-hidden="true"
+                                      className="size-4 opacity-75"
+                                      strokeWidth={1.6}
+                                    />
+                                  ) : (
+                                    <BookOpen
+                                      aria-hidden="true"
+                                      className="size-4 opacity-75"
+                                      strokeWidth={1.6}
+                                    />
+                                  )}
+                                </span>
+
+                                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                  <span className="flex items-center gap-1.5">
+                                    <TruncatedText
+                                      className={cn(
+                                        'text-xs font-medium',
+                                        isActive
+                                          ? 'text-accent-soft-foreground'
+                                          : 'text-foreground',
+                                      )}
+                                      text={unit.title}
+                                      wrapperClassName="min-w-0 flex-1"
+                                    />
+                                    {unit.targetChapterId !== null ? (
+                                      <StatusBadge className="shrink-0" tone="accent">
+                                        替换
+                                      </StatusBadge>
+                                    ) : null}
+                                  </span>
+
                                   <span
                                     className="
-                                      inline-flex items-center gap-0.5 font-medium text-warning
+                                      flex flex-wrap items-center gap-1.5 text-2xs text-muted
+                                      tabular-nums
                                     "
-                                    data-testid={`staging-flagged-dot-${unit.id}`}
                                   >
-                                    <AlertTriangle
-                                      aria-hidden="true"
-                                      className="size-3"
-                                      strokeWidth={1.75}
-                                    />
-                                    尾页×{unit.flaggedCount}
+                                    <span>{formatStagingUnitSize(unit)}</span>
+                                    {unit.flaggedCount > 0 ? (
+                                      <span
+                                        className="
+                                          inline-flex items-center gap-0.5 font-medium text-warning
+                                        "
+                                        data-testid={`staging-flagged-dot-${unit.id}`}
+                                      >
+                                        <AlertTriangle
+                                          aria-hidden="true"
+                                          className="size-3"
+                                          strokeWidth={1.75}
+                                        />
+                                        尾页×{unit.flaggedCount}
+                                      </span>
+                                    ) : null}
+                                    {unit.status !== StagingUnitStatus.Ready ? (
+                                      <StatusBadge tone={statusMeta.tone}>
+                                        {statusMeta.label}
+                                      </StatusBadge>
+                                    ) : expiry.urgent ? (
+                                      <span
+                                        className={cn(
+                                          'font-medium',
+                                          expiry.tone === 'danger' ? 'text-danger' : 'text-warning',
+                                        )}
+                                      >
+                                        {expiry.label}
+                                      </span>
+                                    ) : null}
                                   </span>
-                                ) : null}
-                                {unit.status !== StagingUnitStatus.Ready ? (
-                                  <StatusBadge tone={statusMeta.tone}>
-                                    {statusMeta.label}
-                                  </StatusBadge>
-                                ) : expiry.urgent ? (
-                                  <span
-                                    className={cn(
-                                      'font-medium',
-                                      expiry.tone === 'danger' ? 'text-danger' : 'text-warning',
-                                    )}
-                                  >
-                                    {expiry.label}
-                                  </span>
-                                ) : null}
-                              </span>
-                            </span>
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </section>
-            );
-          })
-        )}
-      </div>
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </section>
+                );
+              })
+            )}
+          </div>
+        </div>
 
-      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10">
-        <MotionFloatBar
-          className="
-            pointer-events-auto flex flex-col gap-2 rounded-2xl border border-accent/30 bg-surface
-            p-2.5 shadow-overlay
-          "
-          testId="staging-selection-float-bar"
-          visible={selectedUnits.length > 0}
-        >
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-foreground tabular-nums">
-              已选 {selectedUnits.length} 话
-            </span>
-            <button
-              aria-label="清空多选"
-              className="
-                inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-2xs text-muted
-                hover:bg-surface-secondary hover:text-foreground
-                focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
-              "
-              type="button"
-              onClick={onClearSelection}
-            >
-              <X aria-hidden="true" className="size-3" strokeWidth={1.75} />
-              清空
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              isDisabled={!sameContentType}
-              size="sm"
-              type="button"
-              variant="secondary"
-              onPress={() => onClaimUnits(selectedReadyUnits)}
-            >
-              <Link2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              批量认领
-            </Button>
-            <Button
-              isDisabled={!hasPromotableSelected}
-              size="sm"
-              type="button"
-              variant="primary"
-              onPress={() => {
-                if (firstSelectedReady !== undefined && firstSelectedReady.workId !== null) {
-                  onPromoteUnits(
-                    firstSelectedReady.workId,
-                    firstSelectedReady.workTitle ?? `作品 #${firstSelectedReady.workId}`,
-                    selectedReadyUnits,
-                  );
-                }
-              }}
-            >
-              <Rocket aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              批量转正入库
-            </Button>
-            <Button
-              size="sm"
-              type="button"
-              variant="danger-soft"
-              onPress={() => onDiscardUnits(selectedUnits)}
-            >
-              <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              放弃
-            </Button>
-          </div>
-        </MotionFloatBar>
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10">
+          <MotionFloatBar
+            className="
+              pointer-events-auto flex flex-col gap-2 rounded-2xl border border-accent/30 bg-surface
+              p-2.5 shadow-overlay
+            "
+            testId="staging-selection-float-bar"
+            visible={selectedUnits.length > 0}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-foreground tabular-nums">
+                已选 {selectedUnits.length} 话
+              </span>
+              <button
+                aria-label="清空多选"
+                className="
+                  inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-2xs text-muted
+                  hover:bg-surface-secondary hover:text-foreground
+                  focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                "
+                type="button"
+                onClick={onClearSelection}
+              >
+                <X aria-hidden="true" className="size-3" strokeWidth={1.75} />
+                清空
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                isDisabled={!sameContentType}
+                size="sm"
+                type="button"
+                variant="secondary"
+                onPress={() => onClaimUnits(selectedReadyUnits)}
+              >
+                <Link2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                批量认领
+              </Button>
+              <Button
+                isDisabled={!hasPromotableSelected}
+                size="sm"
+                type="button"
+                variant="primary"
+                onPress={() => {
+                  if (firstSelectedReady !== undefined && firstSelectedReady.workId !== null) {
+                    onPromoteUnits(
+                      firstSelectedReady.workId,
+                      firstSelectedReady.workTitle ?? `作品 #${firstSelectedReady.workId}`,
+                      selectedReadyUnits,
+                    );
+                  }
+                }}
+              >
+                <Rocket aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                批量转正入库
+              </Button>
+              <Button
+                size="sm"
+                type="button"
+                variant="danger-soft"
+                onPress={() => onDiscardUnits(selectedUnits)}
+              >
+                <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                放弃
+              </Button>
+            </div>
+          </MotionFloatBar>
+        </div>
       </div>
 
       {total > STAGING_PAGE_LIMIT ? (

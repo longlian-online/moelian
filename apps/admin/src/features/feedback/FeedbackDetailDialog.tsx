@@ -135,76 +135,73 @@ export const FeedbackDetailDialog = ({
                 </div>
               </Modal.Header>
 
-              <Modal.Body
-                className="
-                  m-0 mt-0! flex studio-scrollbar min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-0
-                  py-4
-                "
-              >
-                <article className="rounded-2xl border border-border/70 bg-background/70 px-5 py-4">
-                  <p
+              <Modal.Body className="m-0 mt-0! studio-scrollbar px-0 py-4">
+                <div className="flex flex-col gap-4">
+                  <article className="rounded-2xl border border-border/70 bg-background/70 px-5 py-4">
+                    <p
+                      className="
+                        text-sm/7 wrap-break-word whitespace-pre-wrap text-foreground select-text
+                      "
+                    >
+                      {displayItem.content}
+                    </p>
+                  </article>
+
+                  <div
                     className="
-                      text-sm/7 wrap-break-word whitespace-pre-wrap text-foreground select-text
+                      flex flex-wrap items-center justify-between gap-3 rounded-xl border
+                      border-border/70 bg-surface-secondary/35 px-4 py-3
                     "
                   >
-                    {displayItem.content}
-                  </p>
-                </article>
-
-                <div
-                  className="
-                    flex flex-wrap items-center justify-between gap-3 rounded-xl border
-                    border-border/70 bg-surface-secondary/35 px-4 py-3
-                  "
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <UserRound
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-muted"
-                      strokeWidth={1.75}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs text-muted">联系方式</p>
-                      {hasContact ? (
-                        <p
-                          className="
-                            mt-0.5 text-sm font-medium break-all text-foreground select-all
-                          "
-                        >
-                          {contact}
-                        </p>
-                      ) : (
-                        <p className="mt-0.5 text-sm text-muted">匿名来信（未留联系方式）</p>
-                      )}
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <UserRound
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-muted"
+                        strokeWidth={1.75}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs text-muted">联系方式</p>
+                        {hasContact ? (
+                          <p
+                            className="
+                              mt-0.5 text-sm font-medium break-all text-foreground select-all
+                            "
+                          >
+                            {contact}
+                          </p>
+                        ) : (
+                          <p className="mt-0.5 text-sm text-muted">匿名来信（未留联系方式）</p>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  {hasContact ? (
-                    <Button
-                      aria-label="复制来信联系方式"
-                      className="min-w-28 justify-center"
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                      onPress={() => void handleCopyContact()}
-                    >
-                      {contactCopied ? (
-                        <>
-                          <Check
-                            aria-hidden="true"
-                            className="size-3.5 text-success"
-                            strokeWidth={1.75}
-                          />
-                          已复制
-                        </>
-                      ) : (
-                        <>
-                          <Copy aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                          复制联系方式
-                        </>
-                      )}
-                    </Button>
-                  ) : null}
+                    {hasContact ? (
+                      <Button
+                        aria-label="复制来信联系方式"
+                        className="min-w-28 justify-center"
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        onPress={() => void handleCopyContact()}
+                      >
+                        {contactCopied ? (
+                          <>
+                            <Check
+                              aria-hidden="true"
+                              className="size-3.5 text-success"
+                              strokeWidth={1.75}
+                            />
+                            已复制
+                          </>
+                        ) : (
+                          <>
+                            <Copy aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                            复制联系方式
+                          </>
+                        )}
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               </Modal.Body>
 

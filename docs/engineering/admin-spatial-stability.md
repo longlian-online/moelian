@@ -12,6 +12,9 @@
 
 - 桌面端由 `AppShell`（`lg:h-dvh lg:overflow-hidden`）与 `WorkspaceShell` 统一锁定视口高度，顶栏筛选与底栏分页/提交常驻视口，仅中间列表或画布容器内部滚动。
 - 滚动容器统一使用 `.studio-scrollbar`（内置 `scrollbar-gutter: stable`），防止筛选导致滚动条显隐时整块内容水平横移。
+- **滚动视口与 Flex 排版栈分离（`moelian/no-flex-scroll-container` 强制门禁）**：禁止在同一元素上同时声明 `flex-col` 与纵向滚动（含 HeroUI `Modal.Body` / `Drawer.Body` / `AlertDialog.Body` 默认自带的 `overflow-y: auto`）。在有界高度的 `flex-col` 容器中，带 `overflow-hidden`（如圆角卡片、`<DataTable>`、裁剪画布）或空内容固定高度（如 `<Skeleton>`）的子项自动最小高度为 `0`，会被默认 `flex-shrink: 1` 压扁裁切而不触发滚动条。正确做法是外层保持块级滚动视口（`studio-scrollbar min-h-0 flex-1 overflow-y-auto`），内层用高度无上界的 `<div className="flex min-h-full flex-col gap-*">` 承载纵向排布与空态居中。
+- **弹窗内 `<form>` 滚动链连续性**：若在 `Modal.Dialog` / `Drawer.Dialog` 内用 `<form>` 包裹 `Modal.Header` + `Modal.Body` + `Modal.Footer`，`<form>` 必须声明 `flex min-h-0 flex-1 flex-col`，否则高度约束在 `<form>` 处断裂，短视口下底栏会被外层 `overflow-clip` 裁切。
+- **`WorkspaceShell contained` 下的子视图与展开区块**：在 `contained` 模式（`lg:overflow-hidden`）下，任何整页切换子视图（如章节排章面板）必须自带 `min-h-0 flex-1` 独立块级滚动区；顶部可展开面板（如单作待整理暂存清单、收稿台内联认领面板）须设置 `max-h-* overflow-y-auto` 上限，避免展开后把下方主表格或画布压扁至 `0px`。
 
 ### 2. 命中目标不动点（零点击漂移）
 

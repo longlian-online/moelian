@@ -406,270 +406,274 @@ const UploadPreFlightBody = ({
         </div>
       </Modal.Header>
 
-      <Modal.Body className="flex studio-scrollbar min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-4">
-        {replaceChapter !== undefined ? (
-          <div
-            className="
-              flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/25
-              bg-accent-soft/45 px-3.5 py-2.5 text-xs text-accent-soft-foreground
-            "
-            data-testid="preflight-replace-banner"
-          >
-            <span className="font-medium">
-              替换目标：《{replaceChapter.title}》 · 保留原章节 ID 与阅读记录
-            </span>
-          </div>
-        ) : null}
-
-        {inspection === null ? (
-          <div className="flex flex-col gap-3">
+      <Modal.Body className="studio-scrollbar py-4">
+        <div className="flex flex-col gap-4">
+          {replaceChapter !== undefined ? (
             <div
-              className={cn(
-                `
-                  flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed
-                  px-5 py-8 text-center transition-colors
-                `,
-                isDraggingOver
-                  ? 'border-accent bg-accent-soft/35'
-                  : `
-                    border-border bg-surface-secondary/45
-                    hover:border-accent/50
-                  `,
-                isBusy && 'pointer-events-none opacity-70',
-              )}
-              data-testid="upload-dropzone"
-              onDragLeave={handleDragLeave}
-              onDragOver={(event) => {
-                event.preventDefault();
-                if (!isBusy) {
-                  setIsDraggingOver(true);
-                }
-              }}
-              onDrop={handleDrop}
+              className="
+                flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/25
+                bg-accent-soft/45 px-3.5 py-2.5 text-xs text-accent-soft-foreground
+              "
+              data-testid="preflight-replace-banner"
             >
+              <span className="font-medium">
+                替换目标：《{replaceChapter.title}》 · 保留原章节 ID 与阅读记录
+              </span>
+            </div>
+          ) : null}
+
+          {inspection === null ? (
+            <div className="flex flex-col gap-3">
+              <div
+                className={cn(
+                  `
+                    flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed
+                    px-5 py-8 text-center transition-colors
+                  `,
+                  isDraggingOver
+                    ? 'border-accent bg-accent-soft/35'
+                    : `
+                      border-border bg-surface-secondary/45
+                      hover:border-accent/50
+                    `,
+                  isBusy && 'pointer-events-none opacity-70',
+                )}
+                data-testid="upload-dropzone"
+                onDragLeave={handleDragLeave}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  if (!isBusy) {
+                    setIsDraggingOver(true);
+                  }
+                }}
+                onDrop={handleDrop}
+              >
+                <div
+                  className="
+                    flex size-11 items-center justify-center rounded-xl bg-accent-soft
+                    text-accent-soft-foreground
+                  "
+                >
+                  {isInspecting ? (
+                    <Spinner color="accent" size="sm" />
+                  ) : (
+                    <CloudUpload aria-hidden="true" className="size-5" strokeWidth={1.75} />
+                  )}
+                </div>
+
+                <div className="flex max-w-md flex-col gap-1">
+                  <p className="text-sm font-medium text-foreground">
+                    {isInspecting
+                      ? '正在秒级扫描文件结构…'
+                      : '拖入稿件到此，或选择本地文件与文件夹'}
+                  </p>
+                  <p className="text-xs/relaxed text-muted">{resolveDropHint(context)}</p>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    accept={fileAccept}
+                    aria-label="选择上传文件"
+                    className="hidden"
+                    data-testid="upload-file-input"
+                    multiple={!isSingleNovelReplace}
+                    type="file"
+                    onChange={handleFileInputChange}
+                  />
+                  <Button
+                    isDisabled={isBusy}
+                    size="sm"
+                    type="button"
+                    variant="primary"
+                    onPress={() => fileInputRef.current?.click()}
+                  >
+                    <FileUp aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                    选择文件
+                  </Button>
+
+                  {!isSingleNovelReplace ? (
+                    <>
+                      <input
+                        ref={folderInputRef}
+                        {...FOLDER_INPUT_ATTRS}
+                        aria-label="选择上传文件夹"
+                        className="hidden"
+                        data-testid="upload-folder-input"
+                        multiple
+                        type="file"
+                        onChange={handleFileInputChange}
+                      />
+                      <Button
+                        isDisabled={isBusy}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        onPress={() => folderInputRef.current?.click()}
+                      >
+                        <FolderUp aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                        选择文件夹
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+
+              {inspectError !== null ? <FormAlertBanner message={inspectError} /> : null}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
               <div
                 className="
-                  flex size-11 items-center justify-center rounded-xl bg-accent-soft
-                  text-accent-soft-foreground
+                  flex flex-wrap items-center justify-between gap-3 rounded-xl border
+                  border-separator bg-surface-secondary/50 px-3.5 py-3
                 "
+                data-testid="preflight-summary"
               >
-                {isInspecting ? (
-                  <Spinner color="accent" size="sm" />
-                ) : (
-                  <CloudUpload aria-hidden="true" className="size-5" strokeWidth={1.75} />
-                )}
-              </div>
+                <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                  {inspection.paradigm !== null ? (
+                    <span
+                      className="
+                        rounded-full bg-accent-soft px-2.5 py-0.5 font-medium
+                        text-accent-soft-foreground
+                      "
+                    >
+                      {PARADIGM_LABELS[inspection.paradigm]}
+                    </span>
+                  ) : null}
+                  {inspection.sourceBundleName !== undefined ? (
+                    <TruncatedText
+                      className="max-w-52 font-medium text-foreground"
+                      text={inspection.sourceBundleName}
+                    />
+                  ) : null}
+                  <span className="text-muted tabular-nums">
+                    {txtSplitPreview !== null
+                      ? `${txtSplitPreview.chapters.length} 章`
+                      : `${inspection.items.length} 话`}{' '}
+                    · {inspection.totalFiles} 个文件 · {formatByteSize(inspection.totalBytes)}
+                  </span>
+                </div>
 
-              <div className="flex max-w-md flex-col gap-1">
-                <p className="text-sm font-medium text-foreground">
-                  {isInspecting ? '正在秒级扫描文件结构…' : '拖入稿件到此，或选择本地文件与文件夹'}
-                </p>
-                <p className="text-xs/relaxed text-muted">{resolveDropHint(context)}</p>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  accept={fileAccept}
-                  aria-label="选择上传文件"
-                  className="hidden"
-                  data-testid="upload-file-input"
-                  multiple={!isSingleNovelReplace}
-                  type="file"
-                  onChange={handleFileInputChange}
-                />
                 <Button
                   isDisabled={isBusy}
                   size="sm"
                   type="button"
-                  variant="primary"
-                  onPress={() => fileInputRef.current?.click()}
+                  variant="tertiary"
+                  onPress={resetInspection}
                 >
-                  <FileUp aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                  选择文件
+                  <RotateCcw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                  重新选择
                 </Button>
+              </div>
 
-                {!isSingleNovelReplace ? (
-                  <>
-                    <input
-                      ref={folderInputRef}
-                      {...FOLDER_INPUT_ATTRS}
-                      aria-label="选择上传文件夹"
-                      className="hidden"
-                      data-testid="upload-folder-input"
-                      multiple
-                      type="file"
-                      onChange={handleFileInputChange}
+              {inspection.ignoredSystemFilesCount > 0 ? (
+                <p className="text-xs text-muted tabular-nums">
+                  已静默过滤 {inspection.ignoredSystemFilesCount} 个系统噪音文件
+                </p>
+              ) : null}
+
+              {inspection.errors.length > 0 ? (
+                <div
+                  className="
+                    flex flex-col gap-1.5 rounded-xl border border-danger/25 bg-danger-soft px-3.5
+                    py-3 text-xs text-danger-soft-foreground
+                  "
+                  data-testid="preflight-errors"
+                  role="alert"
+                >
+                  <div className="flex items-center gap-1.5 font-medium">
+                    <XCircle aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+                    <span>发现 {inspection.errors.length} 项阻断问题，无法继续提交</span>
+                  </div>
+                  <ul className="list-disc space-y-1 pl-5">
+                    {inspection.errors.map((issue, idx) => (
+                      <li key={`${issue.code}-${issue.path ?? idx}`}>
+                        {issue.message}
+                        {issue.path !== undefined ? (
+                          <span className="ml-1 opacity-75">（{issue.path}）</span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {visibleWarnings.length > 0 ? (
+                <div
+                  className="
+                    flex flex-col gap-1.5 rounded-xl border border-warning/35 bg-warning/10 px-3.5
+                    py-2.5 text-xs text-foreground
+                  "
+                >
+                  <div className="flex items-center gap-1.5 font-medium text-warning">
+                    <AlertTriangle
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0"
+                      strokeWidth={1.75}
                     />
-                    <Button
-                      isDisabled={isBusy}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                      onPress={() => folderInputRef.current?.click()}
-                    >
-                      <FolderUp aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                      选择文件夹
-                    </Button>
-                  </>
-                ) : null}
-              </div>
-            </div>
-
-            {inspectError !== null ? <FormAlertBanner message={inspectError} /> : null}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <div
-              className="
-                flex flex-wrap items-center justify-between gap-3 rounded-xl border border-separator
-                bg-surface-secondary/50 px-3.5 py-3
-              "
-              data-testid="preflight-summary"
-            >
-              <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-                {inspection.paradigm !== null ? (
-                  <span
-                    className="
-                      rounded-full bg-accent-soft px-2.5 py-0.5 font-medium
-                      text-accent-soft-foreground
-                    "
-                  >
-                    {PARADIGM_LABELS[inspection.paradigm]}
-                  </span>
-                ) : null}
-                {inspection.sourceBundleName !== undefined ? (
-                  <TruncatedText
-                    className="max-w-52 font-medium text-foreground"
-                    text={inspection.sourceBundleName}
-                  />
-                ) : null}
-                <span className="text-muted tabular-nums">
-                  {txtSplitPreview !== null
-                    ? `${txtSplitPreview.chapters.length} 章`
-                    : `${inspection.items.length} 话`}{' '}
-                  · {inspection.totalFiles} 个文件 · {formatByteSize(inspection.totalBytes)}
-                </span>
-              </div>
-
-              <Button
-                isDisabled={isBusy}
-                size="sm"
-                type="button"
-                variant="tertiary"
-                onPress={resetInspection}
-              >
-                <RotateCcw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                重新选择
-              </Button>
-            </div>
-
-            {inspection.ignoredSystemFilesCount > 0 ? (
-              <p className="text-xs text-muted tabular-nums">
-                已静默过滤 {inspection.ignoredSystemFilesCount} 个系统噪音文件
-              </p>
-            ) : null}
-
-            {inspection.errors.length > 0 ? (
-              <div
-                className="
-                  flex flex-col gap-1.5 rounded-xl border border-danger/25 bg-danger-soft px-3.5
-                  py-3 text-xs text-danger-soft-foreground
-                "
-                data-testid="preflight-errors"
-                role="alert"
-              >
-                <div className="flex items-center gap-1.5 font-medium">
-                  <XCircle aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-                  <span>发现 {inspection.errors.length} 项阻断问题，无法继续提交</span>
+                    <span>体检提醒（{visibleWarnings.length}）</span>
+                  </div>
+                  <ul className="list-disc space-y-0.5 pl-5 text-muted">
+                    {visibleWarnings.map((warning, idx) => (
+                      <li key={`${warning.code}-${warning.path ?? idx}`}>{warning.message}</li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className="list-disc space-y-1 pl-5">
-                  {inspection.errors.map((issue, idx) => (
-                    <li key={`${issue.code}-${issue.path ?? idx}`}>
-                      {issue.message}
-                      {issue.path !== undefined ? (
-                        <span className="ml-1 opacity-75">（{issue.path}）</span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
+              ) : null}
 
-            {visibleWarnings.length > 0 ? (
-              <div
-                className="
-                  flex flex-col gap-1.5 rounded-xl border border-warning/35 bg-warning/10 px-3.5
-                  py-2.5 text-xs text-foreground
-                "
-              >
-                <div className="flex items-center gap-1.5 font-medium text-warning">
-                  <AlertTriangle
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0"
-                    strokeWidth={1.75}
-                  />
-                  <span>体检提醒（{visibleWarnings.length}）</span>
-                </div>
-                <ul className="list-disc space-y-0.5 pl-5 text-muted">
-                  {visibleWarnings.map((warning, idx) => (
-                    <li key={`${warning.code}-${warning.path ?? idx}`}>{warning.message}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
+              {inspection.conflicts.length > 0 ? (
+                <DualFormatConflictPanel
+                  choices={conflictChoices}
+                  conflicts={inspection.conflicts}
+                  isBusy={isBusy}
+                  onResolveAll={handleResolveAllConflicts}
+                  onResolveOne={(conflictId, choice) =>
+                    setConflictChoices((prev) => ({ ...prev, [conflictId]: choice }))
+                  }
+                />
+              ) : null}
 
-            {inspection.conflicts.length > 0 ? (
-              <DualFormatConflictPanel
-                choices={conflictChoices}
-                conflicts={inspection.conflicts}
-                isBusy={isBusy}
-                onResolveAll={handleResolveAllConflicts}
-                onResolveOne={(conflictId, choice) =>
-                  setConflictChoices((prev) => ({ ...prev, [conflictId]: choice }))
-                }
-              />
-            ) : null}
+              {txtSplitPreview !== null ? (
+                <TxtSplitPreviewPanel
+                  isBusy={isBusy}
+                  isPatternDirty={isTxtPatternDirty}
+                  isPreviewing={isPreviewingTxt}
+                  pattern={txtPattern}
+                  preview={txtSplitPreview}
+                  onPatternChange={setTxtPattern}
+                  onPreviewPattern={(pattern) => void runPreviewTxtSplit(pattern)}
+                />
+              ) : null}
 
-            {txtSplitPreview !== null ? (
-              <TxtSplitPreviewPanel
-                isBusy={isBusy}
-                isPatternDirty={isTxtPatternDirty}
-                isPreviewing={isPreviewingTxt}
-                pattern={txtPattern}
-                preview={txtSplitPreview}
-                onPatternChange={setTxtPattern}
-                onPreviewPattern={(pattern) => void runPreviewTxtSplit(pattern)}
-              />
-            ) : null}
+              {inspection.items.length > 0 && txtSplitPreview === null ? (
+                <InspectionItemsList
+                  isBusy={isBusy}
+                  isInboxMode={!isWorkMode}
+                  isReplaceMode={isReplaceMode}
+                  items={inspection.items}
+                  selectedIds={selectedIds}
+                  onToggleAll={handleToggleAllItems}
+                  onToggleItem={handleToggleItem}
+                />
+              ) : null}
 
-            {inspection.items.length > 0 && txtSplitPreview === null ? (
-              <InspectionItemsList
-                isBusy={isBusy}
-                isInboxMode={!isWorkMode}
-                isReplaceMode={isReplaceMode}
-                items={inspection.items}
-                selectedIds={selectedIds}
-                onToggleAll={handleToggleAllItems}
-                onToggleItem={handleToggleItem}
-              />
-            ) : null}
+              {isWorkMode && delivery !== null ? (
+                <DeliveryOptionsPanel
+                  context={context}
+                  delivery={delivery}
+                  flaggedTailPageCount={inspection.flaggedTailPageCount}
+                  isBusy={isBusy}
+                  onAutoPromoteChange={setRawAutoPromote}
+                  onAutoPublishChange={setRawAutoPublish}
+                  onPublishWorkChange={setRawPublishWork}
+                />
+              ) : null}
 
-            {isWorkMode && delivery !== null ? (
-              <DeliveryOptionsPanel
-                context={context}
-                delivery={delivery}
-                flaggedTailPageCount={inspection.flaggedTailPageCount}
-                isBusy={isBusy}
-                onAutoPromoteChange={setRawAutoPromote}
-                onAutoPublishChange={setRawAutoPublish}
-                onPublishWorkChange={setRawPublishWork}
-              />
-            ) : null}
-
-            {commitError !== null ? <FormAlertBanner message={commitError} /> : null}
-          </div>
-        )}
+              {commitError !== null ? <FormAlertBanner message={commitError} /> : null}
+            </div>
+          )}
+        </div>
       </Modal.Body>
 
       <Modal.Footer className="border-t border-separator pt-3">

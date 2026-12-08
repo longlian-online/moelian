@@ -136,6 +136,7 @@ const ChangePasswordForm = ({
 
   return (
     <form
+      className="flex min-h-0 flex-1 flex-col"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -150,72 +151,74 @@ const ChangePasswordForm = ({
         <Modal.Heading>修改密码</Modal.Heading>
       </Modal.Header>
 
-      <Modal.Body className="flex flex-col gap-4 py-4">
-        <PasswordField
-          autoComplete="current-password"
-          error={currentError}
-          isDisabled={isSubmitting}
-          label="当前密码"
-          name="currentPassword"
-          placeholder="请输入当前密码"
-          toggleHideLabel="隐藏当前密码"
-          toggleShowLabel="显示当前密码"
-          value={currentPassword}
-          onChange={(nextValue) => {
-            setCurrentPassword(nextValue);
-            if (currentError !== null) {
-              setCurrentError(null);
-            }
-            if (formError !== null) {
-              setFormError(null);
-            }
-          }}
-        />
+      <Modal.Body className="studio-scrollbar py-4">
+        <div className="flex flex-col gap-4">
+          <PasswordField
+            autoComplete="current-password"
+            error={currentError}
+            isDisabled={isSubmitting}
+            label="当前密码"
+            name="currentPassword"
+            placeholder="请输入当前密码"
+            toggleHideLabel="隐藏当前密码"
+            toggleShowLabel="显示当前密码"
+            value={currentPassword}
+            onChange={(nextValue) => {
+              setCurrentPassword(nextValue);
+              if (currentError !== null) {
+                setCurrentError(null);
+              }
+              if (formError !== null) {
+                setFormError(null);
+              }
+            }}
+          />
 
-        <PasswordField
-          autoComplete="new-password"
-          description={PASSWORD_RULE_HINT}
-          error={newError}
-          isDisabled={isSubmitting}
-          label="新密码"
-          name="newPassword"
-          placeholder="请输入新密码"
-          toggleHideLabel="隐藏新密码"
-          toggleShowLabel="显示新密码"
-          value={newPassword}
-          onChange={(nextValue) => {
-            setNewPassword(nextValue);
-            if (newError !== null) {
-              setNewError(null);
-            }
-            if (formError !== null) {
-              setFormError(null);
-            }
-          }}
-        />
+          <PasswordField
+            autoComplete="new-password"
+            description={PASSWORD_RULE_HINT}
+            error={newError}
+            isDisabled={isSubmitting}
+            label="新密码"
+            name="newPassword"
+            placeholder="请输入新密码"
+            toggleHideLabel="隐藏新密码"
+            toggleShowLabel="显示新密码"
+            value={newPassword}
+            onChange={(nextValue) => {
+              setNewPassword(nextValue);
+              if (newError !== null) {
+                setNewError(null);
+              }
+              if (formError !== null) {
+                setFormError(null);
+              }
+            }}
+          />
 
-        <PasswordField
-          autoComplete="new-password"
-          error={confirmError}
-          isDisabled={isSubmitting}
-          label="确认新密码"
-          name="confirmPassword"
-          placeholder="请再次输入新密码"
-          toggleHideLabel="隐藏确认密码"
-          toggleShowLabel="显示确认密码"
-          value={confirmPassword}
-          onChange={(nextValue) => {
-            setConfirmPassword(nextValue);
-            if (confirmError !== null) {
-              setConfirmError(null);
-            }
-            if (formError !== null) {
-              setFormError(null);
-            }
-          }}
-        />
+          <PasswordField
+            autoComplete="new-password"
+            error={confirmError}
+            isDisabled={isSubmitting}
+            label="确认新密码"
+            name="confirmPassword"
+            placeholder="请再次输入新密码"
+            toggleHideLabel="隐藏确认密码"
+            toggleShowLabel="显示确认密码"
+            value={confirmPassword}
+            onChange={(nextValue) => {
+              setConfirmPassword(nextValue);
+              if (confirmError !== null) {
+                setConfirmError(null);
+              }
+              if (formError !== null) {
+                setFormError(null);
+              }
+            }}
+          />
 
-        {formError !== null ? <FormAlertBanner message={formError} /> : null}
+          {formError !== null ? <FormAlertBanner message={formError} /> : null}
+        </div>
       </Modal.Body>
 
       <Modal.Footer>
