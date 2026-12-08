@@ -170,7 +170,7 @@ export const CloudMangaWorkbench = ({
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null);
-  const [containerWidth, setContainerWidth] = useState(DEFAULT_CONTAINER_WIDTH);
+  const [columns, setColumns] = useState(() => resolveCloudGridColumns(DEFAULT_CONTAINER_WIDTH));
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   useEffect(() => {
@@ -180,7 +180,7 @@ export const CloudMangaWorkbench = ({
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width;
       if (width !== undefined && width > 0) {
-        setContainerWidth(Math.floor(width));
+        setColumns(resolveCloudGridColumns(Math.floor(width)));
       }
     });
     observer.observe(containerElement);
@@ -379,8 +379,6 @@ export const CloudMangaWorkbench = ({
   useImperativeHandle(saveHandleRef, () => ({
     save: handleSave,
   }));
-
-  const columns = resolveCloudGridColumns(containerWidth);
 
   const lightboxItems: ReadonlyArray<LightboxImageItem> =
     lightboxIndex !== null

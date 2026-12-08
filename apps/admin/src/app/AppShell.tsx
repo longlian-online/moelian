@@ -16,8 +16,14 @@ import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
+import { ResizeHandle } from '@/components/ResizeHandle';
 import { cn, tv } from '@/lib/tv';
-import { useUiStore } from '@/stores/ui.store';
+import {
+  APP_SIDEBAR_DEFAULT_WIDTH,
+  APP_SIDEBAR_MAX_WIDTH,
+  APP_SIDEBAR_MIN_WIDTH,
+  useUiStore,
+} from '@/stores/ui.store';
 
 import { APP_NAV_PATHS } from './nav';
 import type { AppNavPath } from './nav';
@@ -33,6 +39,8 @@ export interface AppNavItem {
 }
 
 const NAV_BADGE_MAX_DISPLAY = 99;
+const APP_SIDEBAR_WIDTH_CSS_VAR = '--app-sidebar-w' as const;
+const APP_MAIN_MIN_WIDTH = 720;
 
 const APP_NAV_META: Readonly<Record<AppNavPath, Omit<AppNavItem, 'path'>>> = {
   '/': { label: '概览', icon: LayoutDashboard },
@@ -216,8 +224,17 @@ export const AppShell = ({
   children,
 }: AppShellProps) => {
   const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
+  const sidebarWidth = useUiStore((state) => state.sidebarWidth);
   const toggleSidebar = useUiStore((state) => state.toggleSidebar);
+  const setSidebarWidth = useUiStore((state) => state.setSidebarWidth);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const isResizingDesktopSidebar = isResizingSidebar && !sidebarCollapsed;
+
+  const handleToggleSidebar = () => {
+    setIsResizingSidebar(false);
+    toggleSidebar();
+  };
 
   const hasMemberSlot = renderMemberSlot !== undefined || memberSlot !== undefined;
   const desktopMemberContent =
@@ -256,11 +273,13 @@ export const AppShell = ({
       <aside
         className={cn(
           `
-            sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-separator bg-surface
-            studio-sidebar-width
+            sticky top-0 hidden h-dvh shrink-0 flex-col bg-surface
             lg:flex lg:h-full
           `,
-          sidebarCollapsed ? 'w-16' : 'w-55',
+          !isResizingDesktopSidebar && 'studio-sidebar-width',
+          sidebarCollapsed
+            ? 'w-16 border-r border-separator'
+            : 'w-(--app-sidebar-w,13.75rem) max-w-[min(320px,calc(100%-720px))] min-w-45',
         )}
         data-collapsed={sidebarCollapsed}
         data-testid="desktop-sidebar"
@@ -277,7 +296,7 @@ export const AppShell = ({
               isIconOnly
               size="sm"
               variant="ghost"
-              onPress={toggleSidebar}
+              onPress={handleToggleSidebar}
             >
               <PanelLeftOpen className="size-4 text-muted" strokeWidth={1.75} />
             </Button>
@@ -294,7 +313,7 @@ export const AppShell = ({
                 isIconOnly
                 size="sm"
                 variant="ghost"
-                onPress={toggleSidebar}
+                onPress={handleToggleSidebar}
               >
                 <PanelLeftClose className="size-4 text-muted" strokeWidth={1.75} />
               </Button>
@@ -322,6 +341,26 @@ export const AppShell = ({
           </div>
         ) : null}
       </aside>
+
+      {!sidebarCollapsed ? (
+        <ResizeHandle
+          aria-label="调整主导航侧栏宽度"
+          className="
+            hidden bg-separator
+            lg:z-30 lg:flex
+          "
+          cssVar={APP_SIDEBAR_WIDTH_CSS_VAR}
+          defaultValue={APP_SIDEBAR_DEFAULT_WIDTH}
+          edge="right"
+          max={APP_SIDEBAR_MAX_WIDTH}
+          min={APP_SIDEBAR_MIN_WIDTH}
+          minSiblingSize={APP_MAIN_MIN_WIDTH}
+          testId="app-sidebar-resizer"
+          value={sidebarWidth}
+          onCommit={setSidebarWidth}
+          onResizingChange={setIsResizingSidebar}
+        />
+      ) : null}
 
       <Drawer.Backdrop isOpen={mobileNavOpen} variant="blur" onOpenChange={setMobileNavOpen}>
         <Drawer.Content placement="left">

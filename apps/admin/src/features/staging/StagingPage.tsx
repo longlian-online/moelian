@@ -9,6 +9,7 @@ import { useState, useSyncExternalStore } from 'react';
 
 import { ErrorState } from '@/components/ErrorState';
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
+import { ResizeHandle } from '@/components/ResizeHandle';
 import { StatusBadge } from '@/components/StatusBadge';
 import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
@@ -21,6 +22,12 @@ import { queryClient } from '@/lib/query-client';
 import { cn } from '@/lib/tv';
 import { useDebouncedSearchValue, useDialogOpenSession } from '@/lib/ui-hooks';
 import { confirm } from '@/stores/confirm.store';
+import {
+  STAGING_SIDEBAR_DEFAULT_WIDTH,
+  STAGING_SIDEBAR_MAX_WIDTH,
+  STAGING_SIDEBAR_MIN_WIDTH,
+  useUiStore,
+} from '@/stores/ui.store';
 import type { AdminStagingUnitListItem } from '@moelian/contracts/admin';
 import {
   ContentTypeSchema,
@@ -56,6 +63,8 @@ import { StagingUnitCanvas } from './StagingUnitCanvas';
 import { WorkClaimPanel } from './WorkClaimPanel';
 
 const DESKTOP_BREAKPOINT_QUERY = '(min-width: 1024px)';
+const STAGING_SIDEBAR_WIDTH_CSS_VAR = '--staging-sidebar-w' as const;
+const STAGING_CANVAS_MIN_WIDTH = 520;
 
 const parseContentTypeKey = (key: Key | null) => {
   const parsed = ContentTypeSchema.safeParse(key);
@@ -100,6 +109,8 @@ export interface StagingPageViewProps {
 export const StagingPageView = ({ search, onSearchChange }: StagingPageViewProps) => {
   const currentAdminId = useAuthStore((state) => state.admin?.id ?? null);
   const openForInbox = useUploadDialogStore((state) => state.openForInbox);
+  const stagingSidebarWidth = useUiStore((state) => state.stagingSidebarWidth);
+  const setStagingSidebarWidth = useUiStore((state) => state.setStagingSidebarWidth);
   const isDesktop = useIsDesktopViewport();
 
   const [selectedUnitIds, setSelectedUnitIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -355,10 +366,6 @@ export const StagingPageView = ({ search, onSearchChange }: StagingPageViewProps
         sm:px-0
         lg:px-0
       "
-      bodyInnerClassName="
-        flex min-h-0 flex-1 flex-col
-        lg:flex-row
-      "
       contained
       maxWidth="full"
       toolbar={
@@ -598,7 +605,12 @@ export const StagingPageView = ({ search, onSearchChange }: StagingPageViewProps
           />
         </div>
       ) : (
-        <>
+        <div
+          className="
+            flex min-h-0 flex-1 flex-col
+            lg:flex-row
+          "
+        >
           <StagingQueueSidebar
             activeUnitId={effectiveActiveUnitId}
             className={
@@ -628,13 +640,30 @@ export const StagingPageView = ({ search, onSearchChange }: StagingPageViewProps
             onToggleUnitSelection={handleToggleUnitSelection}
           />
 
+          <ResizeHandle
+            aria-label="调整收稿队列侧栏宽度"
+            className="
+              hidden
+              lg:flex
+            "
+            cssVar={STAGING_SIDEBAR_WIDTH_CSS_VAR}
+            defaultValue={STAGING_SIDEBAR_DEFAULT_WIDTH}
+            edge="right"
+            max={STAGING_SIDEBAR_MAX_WIDTH}
+            min={STAGING_SIDEBAR_MIN_WIDTH}
+            minSiblingSize={STAGING_CANVAS_MIN_WIDTH}
+            testId="staging-sidebar-resizer"
+            value={stagingSidebarWidth}
+            onCommit={setStagingSidebarWidth}
+          />
+
           <StagingUnitCanvas
             activeUnitId={effectiveActiveUnitId}
             className={
               hasNarrowActiveUnit
-                ? 'flex'
+                ? 'flex min-w-0'
                 : `
-                  hidden
+                  hidden min-w-0
                   lg:flex
                 `
             }
@@ -649,7 +678,7 @@ export const StagingPageView = ({ search, onSearchChange }: StagingPageViewProps
             onOpenInboxDrop={openForInbox}
             onOpenQuickCreate={setQuickCreateRequest}
           />
-        </>
+        </div>
       )}
 
       <Modal.Backdrop

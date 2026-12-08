@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { domLayout, LazyMotion } from 'motion/react';
 import type { ReactNode } from 'react';
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_NAV_ITEMS, AppShell, COLLABORATION_URL } from '@/app/AppShell';
 import type { AppNavPath } from '@/app/AppShell';
 import { DevEnvBadge } from '@/components/DevEnvBadge';
-import { useUiStore } from '@/stores/ui.store';
+import { APP_SIDEBAR_DEFAULT_WIDTH, useUiStore } from '@/stores/ui.store';
 
 const MAIN_SITE_LINK_RE = /前往主站/;
 
@@ -21,7 +21,10 @@ const renderWithMotion = (node: ReactNode) =>
 describe('AppShell', () => {
   beforeEach(() => {
     localStorage.clear();
-    useUiStore.setState({ sidebarCollapsed: false });
+    useUiStore.setState({
+      sidebarCollapsed: false,
+      sidebarWidth: APP_SIDEBAR_DEFAULT_WIDTH,
+    });
   });
 
   afterEach(() => {
@@ -171,5 +174,32 @@ describe('AppShell', () => {
 
     expect(screen.getByRole('link', { name: '藏书室' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: '冬日茶话会' })).toBeTruthy();
+  });
+
+  it('主导航侧栏展开态支持拖拽调宽与双击复位，折叠态隐藏拖拽手柄且重展保留宽度', async () => {
+    const user = userEvent.setup();
+    renderWithMotion(
+      <AppShell activePath="/" title="今日书房">
+        <div>正文</div>
+      </AppShell>,
+    );
+
+    const resizer = screen.getByRole('separator', { name: '调整主导航侧栏宽度' });
+    expect(resizer.getAttribute('aria-valuenow')).toBe(String(APP_SIDEBAR_DEFAULT_WIDTH));
+
+    fireEvent.pointerDown(resizer, { button: 0, pointerId: 1, clientX: 220 });
+    fireEvent.pointerMove(resizer, { pointerId: 1, clientX: 280 });
+    fireEvent.pointerUp(resizer, { pointerId: 1, clientX: 280 });
+    expect(useUiStore.getState().sidebarWidth).toBe(280);
+
+    await user.click(screen.getByRole('button', { name: '折叠侧边栏' }));
+    expect(screen.queryByRole('separator', { name: '调整主导航侧栏宽度' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '展开侧边栏' }));
+    const restoredResizer = screen.getByRole('separator', { name: '调整主导航侧栏宽度' });
+    expect(restoredResizer.getAttribute('aria-valuenow')).toBe('280');
+
+    fireEvent.doubleClick(restoredResizer);
+    expect(useUiStore.getState().sidebarWidth).toBe(APP_SIDEBAR_DEFAULT_WIDTH);
   });
 });

@@ -23,6 +23,7 @@ import { uploadEngine } from '@/features/upload/engine';
 import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
+import { STAGING_SIDEBAR_DEFAULT_WIDTH, useUiStore } from '@/stores/ui.store';
 import type {
   AdminChapterListOutput,
   AdminStagingUnitDetail,
@@ -233,9 +234,11 @@ const renderStagingPage = (
 };
 
 beforeEach(() => {
+  localStorage.clear();
   queryClient.clear();
   useConfirmStore.getState().reset();
   useUploadDialogStore.getState().close();
+  useUiStore.setState({ stagingSidebarWidth: STAGING_SIDEBAR_DEFAULT_WIDTH });
   useAuthStore.getState().setSession('token-1', MOCK_ADMIN);
   vi.stubGlobal('ResizeObserver', undefined);
 });
@@ -932,5 +935,27 @@ describe('StagingPageView Master-Detail', () => {
     await waitFor(() => {
       expect(patchVersions).toEqual([1, 2, 3]);
     });
+  });
+
+  it('拖拽收稿队列侧栏分割线可实时更新宽度并持久化，双击恢复默认宽', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => jsonResponse({ items: [], total: 0 })),
+    );
+
+    renderStagingPage();
+
+    const resizer = await screen.findByRole('separator', { name: '调整收稿队列侧栏宽度' });
+    expect(resizer.getAttribute('aria-valuenow')).toBe(String(STAGING_SIDEBAR_DEFAULT_WIDTH));
+
+    fireEvent.pointerDown(resizer, { button: 0, pointerId: 1, clientX: 336 });
+    fireEvent.pointerMove(resizer, { pointerId: 1, clientX: 436 });
+    fireEvent.pointerUp(resizer, { pointerId: 1, clientX: 436 });
+
+    expect(useUiStore.getState().stagingSidebarWidth).toBe(436);
+    expect(resizer.getAttribute('aria-valuenow')).toBe('436');
+
+    fireEvent.doubleClick(resizer);
+    expect(useUiStore.getState().stagingSidebarWidth).toBe(STAGING_SIDEBAR_DEFAULT_WIDTH);
   });
 });
