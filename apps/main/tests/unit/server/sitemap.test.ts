@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContentType } from '@moelian/contracts/common';
 import type { PublicSitemapOutput } from '@moelian/contracts/public';
 
+import sitemapHandler, { buildSitemapXml, escapeXml } from '../../../server/routes/sitemap.xml';
+
 const { setResponseHeaderMock, useRuntimeConfigMock, getRequestURLMock } = vi.hoisted(() => {
   const setResponseHeader = vi.fn<(event: unknown, name: string, value: string) => void>();
   const useRuntimeConfig = vi.fn<() => unknown>();
@@ -21,8 +23,6 @@ const { setResponseHeaderMock, useRuntimeConfigMock, getRequestURLMock } = vi.ho
 vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: useRuntimeConfigMock,
 }));
-
-import sitemapHandler, { buildSitemapXml, escapeXml } from '../../../server/routes/sitemap.xml';
 
 describe('sitemap.xml', () => {
   afterEach(() => {
@@ -86,7 +86,13 @@ describe('sitemap.xml', () => {
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [requestUrl, requestInit] = fetchSpy.mock.calls[0] ?? [];
-    expect(String(requestUrl)).toBe('http://127.0.0.1:3001/public/sitemap');
+    const actualUrl =
+      requestUrl instanceof Request
+        ? requestUrl.url
+        : requestUrl instanceof URL
+          ? requestUrl.href
+          : requestUrl;
+    expect(actualUrl).toBe('http://127.0.0.1:3001/public/sitemap');
     expect(requestInit?.credentials).toBe('omit');
     expect(setResponseHeaderMock).toHaveBeenCalledWith(
       fakeEvent,

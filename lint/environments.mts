@@ -11,7 +11,7 @@ const PLAIN_JS_UNSAFE_RULES: DummyRuleMap = {
 
 export const ENVIRONMENT_OVERRIDES: Array<OxlintOverride> = [
   {
-    files: ['apps/main/app/workers/**/*.ts', 'packages/upload-engine/src/client/workers/**/*.ts'],
+    files: ['packages/upload-engine/src/client/workers/**/*.ts'],
     rules: {
       // DedicatedWorkerGlobalScope.postMessage(message, transfer?) 不存在 targetOrigin 参数
       'unicorn/require-post-message-target-origin': 'off',
@@ -26,14 +26,7 @@ export const ENVIRONMENT_OVERRIDES: Array<OxlintOverride> = [
     env: { node: true },
   },
   {
-    files: ['apps/main/observability/**/*.mjs'],
-    env: { node: true },
-    rules: {
-      ...PLAIN_JS_UNSAFE_RULES,
-    },
-  },
-  {
-    files: ['apps/main/tests/smoke/**/*.mjs', 'apps/api/tests/smoke/**/*.mjs'],
+    files: ['apps/api/tests/smoke/**/*.mjs'],
     env: { node: true },
     rules: {
       // 独立 CLI 冒烟脚本直接向 stdout 输出校验摘要

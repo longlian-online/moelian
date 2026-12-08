@@ -54,43 +54,72 @@ const runViolationProbe = ({ dir, code, expectedMessage, extension }: ViolationP
 const EXPECTED_BLOCKED_RESULT = { blocked: true, hasRule: true, hasExpectedMessage: true };
 
 describe('monorepo cross-package boundary lint rules', () => {
-  // oxlint-disable-next-line vitest/no-disabled-tests -- TODO(MOE-45-phase4): 阶段 4 恢复 apps/main 边界探针
-  it.skip.each([
+  it.each([
     {
       name: 'apps/main/app 导入 @moelian/db',
       dir: 'apps/main/app/utils',
       code: "import { createPrismaClient } from '@moelian/db';\nexport const db = createPrismaClient;\n",
-      expectedMessage: '前端代码禁止导入 @moelian/db 或 Prisma',
+      expectedMessage: 'apps/main 禁止导入 @moelian/db 或 Prisma',
     },
     {
-      name: 'apps/main/tests/unit/client 导入 @moelian/db',
-      dir: 'apps/main/tests/unit/client',
-      code: "import { createPrismaClient } from '@moelian/db';\nexport const db = createPrismaClient;\n",
-      expectedMessage: '前端代码禁止导入 @moelian/db 或 Prisma',
+      name: 'apps/main/app 导入 @moelian/contracts/admin',
+      dir: 'apps/main/app/utils',
+      code: "import { adminContract } from '@moelian/contracts/admin';\nexport const contract = adminContract;\n",
+      expectedMessage: 'apps/main 公开主站禁止导入 @moelian/contracts/{admin,auth}',
     },
     {
-      name: 'apps/main/shared 导入 @moelian/db',
-      dir: 'apps/main/shared',
-      code: "import type { DbClient } from '@moelian/db';\nexport type Probe = DbClient;\n",
-      expectedMessage: 'shared/ 跨端模块禁止导入 @moelian/db 或 Prisma',
+      name: 'apps/main/app 导入 @moelian/contracts/auth',
+      dir: 'apps/main/app/utils',
+      code: "import { authContract } from '@moelian/contracts/auth';\nexport const contract = authContract;\n",
+      expectedMessage: 'apps/main 公开主站禁止导入 @moelian/contracts/{admin,auth}',
     },
     {
-      name: 'apps/main/tests/unit/shared 导入 @moelian/db',
-      dir: 'apps/main/tests/unit/shared',
-      code: "import type { DbClient } from '@moelian/db';\nexport type Probe = DbClient;\n",
-      expectedMessage: 'shared/ 跨端模块禁止导入 @moelian/db 或 Prisma',
-    },
-    {
-      name: 'apps/main/tests/unit/server 导入前端模块',
-      dir: 'apps/main/tests/unit/server',
-      code: "import { useWebWorkStore } from '~/stores/web-works';\nexport const store = useWebWorkStore;\n",
-      expectedMessage: '服务端代码禁止导入前端模块',
+      name: 'apps/main/app 导入 @moelian/upload-engine/client',
+      dir: 'apps/main/app/utils',
+      code: "import { getUploadEngineClientInfo } from '@moelian/upload-engine/client';\nexport const fn = getUploadEngineClientInfo;\n",
+      expectedMessage: 'apps/main 公开主站禁止导入 @moelian/upload-engine 上传引擎',
     },
     {
       name: 'apps/main/app 使用兄弟应用相对路径导入 apps/api',
       dir: 'apps/main/app',
       code: "import { app } from '../../api/src/main';\nexport const ref = app;\n",
       expectedMessage: '禁止使用跨工作区相对路径',
+    },
+    {
+      name: 'apps/main/server 导入 @moelian/db',
+      dir: 'apps/main/server/routes',
+      code: "import { PublishStatus } from '@moelian/db';\nexport const status = PublishStatus;\n",
+      expectedMessage: 'apps/main 禁止导入 @moelian/db 或 Prisma',
+    },
+    {
+      name: 'apps/main/server 导入 @moelian/contracts/admin',
+      dir: 'apps/main/server/routes',
+      code: "import { adminContract } from '@moelian/contracts/admin';\nexport const contract = adminContract;\n",
+      expectedMessage: 'apps/main 公开主站禁止导入 @moelian/contracts/{admin,auth}',
+    },
+    {
+      name: 'apps/main/server 导入前端模块',
+      dir: 'apps/main/server/routes',
+      code: "import { useWebWorkStore } from '~/stores/web-works';\nexport const store = useWebWorkStore;\n",
+      expectedMessage: '服务端代码禁止导入前端模块',
+    },
+    {
+      name: 'apps/main/tests/unit/client 导入 @moelian/db',
+      dir: 'apps/main/tests/unit/client',
+      code: "import { createPrismaClient } from '@moelian/db';\nexport const db = createPrismaClient;\n",
+      expectedMessage: 'apps/main 禁止导入 @moelian/db 或 Prisma',
+    },
+    {
+      name: 'apps/main/tests/unit/client 导入 apps/main/server 模块',
+      dir: 'apps/main/tests/unit/client',
+      code: "import { buildSitemapXml } from '../../../server/routes/sitemap.xml';\nexport const build = buildSitemapXml;\n",
+      expectedMessage: '前端代码禁止导入 apps/main/server 模块',
+    },
+    {
+      name: 'apps/main/tests/unit/server 导入前端模块',
+      dir: 'apps/main/tests/unit/server',
+      code: "import { useWebWorkStore } from '~/stores/web-works';\nexport const store = useWebWorkStore;\n",
+      expectedMessage: '服务端代码禁止导入前端模块',
     },
   ])('拦截违规场景：$name', (probe) => {
     expect(runViolationProbe(probe)).toEqual(EXPECTED_BLOCKED_RESULT);

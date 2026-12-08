@@ -14,7 +14,6 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  loading: false,
   height: 400,
   width: 260,
   spineWidth: 50,

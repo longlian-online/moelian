@@ -23,7 +23,7 @@ export const fetchWorkPage = async (
         page: query.page,
         limit: query.limit,
         contentType: query.contentType,
-        key: trimmedKey ? trimmedKey : undefined,
+        key: trimmedKey && trimmedKey.length > 0 ? trimmedKey : undefined,
         tags: filteredTags && filteredTags.length > 0 ? filteredTags : undefined,
         tagMatchMode: query.tagMatchMode,
         sortType: query.sortType,

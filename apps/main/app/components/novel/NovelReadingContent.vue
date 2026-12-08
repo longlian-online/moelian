@@ -28,7 +28,7 @@ defineEmits<{ retry: []; share: [quote: string] }>();
       <NovelContentSkeleton v-else-if="loading" />
       <div
         v-for="(block, index) in loadedContent"
-        :key="index"
+        :key="block.id"
         :data-reading-block="index"
         class="novel-reading-block"
       >

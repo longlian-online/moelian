@@ -6,7 +6,7 @@ import { OpenAPILink } from '@orpc/openapi/fetch';
 import { resolveErrorStatus } from '@moelian/contracts/errors';
 import { publicContract } from '@moelian/contracts/public';
 
-export interface PublicApiCallContext {
+interface PublicApiCallContext {
   readonly keepalive?: boolean;
 }
 
@@ -28,6 +28,7 @@ const DEFAULT_PUBLIC_API_BASE_URL = 'http://localhost:3001';
 const ABSOLUTE_HTTP_URL_RE = /^https?:\/\//i;
 const LEADING_SLASH_RE = /^\/+/;
 const TRAILING_SLASH_RE = /\/+$/;
+const POSITIVE_INT_STRING_RE = /^\d+$/;
 
 const clientCacheByNuxtApp = new WeakMap<object, PublicApiClient>();
 
@@ -57,11 +58,14 @@ export const resolvePublicApiBaseUrl = (
   config: PublicApiRuntimeConfig,
   isServer: boolean,
 ): string => {
-  const internalUrl = config.apiInternalBaseUrl?.trim();
-  const publicUrl = config.public.apiBaseUrl?.trim();
-  if (isServer && internalUrl && internalUrl.length > 0) {
-    return internalUrl;
+  // 仅服务端读取私有键，避免 Nuxt 客户端 runtimeConfig Proxy 抛出 NUXT_E1003 警告。
+  if (isServer) {
+    const internalUrl = config.apiInternalBaseUrl?.trim();
+    if (internalUrl && internalUrl.length > 0) {
+      return internalUrl;
+    }
   }
+  const publicUrl = config.public.apiBaseUrl?.trim();
   if (publicUrl && publicUrl.length > 0) {
     return publicUrl;
   }
@@ -83,7 +87,7 @@ export const createPublicApiClient = (
       executeFetch(requestUrl, {
         ...init,
         credentials: 'omit',
-        ...(options.context?.keepalive === true ? { keepalive: true } : {}),
+        ...(options.context.keepalive === true ? { keepalive: true } : {}),
       }),
   });
 
@@ -124,7 +128,7 @@ export const extractOrpcErrorStatus = (error: unknown): number | undefined => {
     if (error.cause instanceof ResponseError) {
       return error.cause.response.status;
     }
-    return resolveErrorStatus(error.code);
+    return typeof error.code === 'string' ? resolveErrorStatus(error.code) : undefined;
   }
   if (isORPCErrorJson(error)) {
     return resolveErrorStatus(error.code);
@@ -149,7 +153,7 @@ const parsePositiveSeconds = (value: unknown): number | null => {
   }
   if (typeof value === 'string') {
     const trimmed = value.trim();
-    if (/^\d+$/.test(trimmed)) {
+    if (POSITIVE_INT_STRING_RE.test(trimmed)) {
       const parsed = Number(trimmed);
       if (Number.isFinite(parsed) && parsed > 0) {
         return Math.ceil(parsed);

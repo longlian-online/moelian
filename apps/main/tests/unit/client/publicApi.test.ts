@@ -22,6 +22,16 @@ describe('usePublicApi', () => {
       'https://api.moelian.orb.local',
     );
     expect(resolvePublicApiBaseUrl({ public: {} }, false)).toBe('http://localhost:3001');
+
+    const guardedClientConfig = {
+      get apiInternalBaseUrl(): string {
+        throw new Error('client must not read private apiInternalBaseUrl');
+      },
+      public: { apiBaseUrl: 'https://api.moelian.orb.local' },
+    };
+    expect(resolvePublicApiBaseUrl(guardedClientConfig, false)).toBe(
+      'https://api.moelian.orb.local',
+    );
   });
 
   it('发送请求固定 credentials: omit 并按 context.keepalive 透传 keepalive', async () => {

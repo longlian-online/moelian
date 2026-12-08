@@ -81,15 +81,18 @@ const chapterData = computed(() => chapterResponse.value ?? null);
 const loadedContent = computed<Array<NovelReadingBlock>>(() => {
   const rawBlocks = chapterData.value?.novel?.blocks ?? [];
   let imageCounter = 1;
-  return rawBlocks.map((block): NovelReadingBlock => {
+  return rawBlocks.map((block, index): NovelReadingBlock => {
     if (block.type === 'img') {
+      const currentImage = imageCounter++;
       return {
+        id: `img-${currentImage}-${block.url}`,
         type: 'img',
         url: block.url,
-        label: `插画1-${imageCounter++}`,
+        label: `插画1-${currentImage}`,
       };
     }
     return {
+      id: `text-${index}`,
       type: 'text',
       content: block.content,
     };

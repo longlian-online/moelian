@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/moelian-logo.png" alt="moelian" width="480" />
+  <img src="apps/main/public/moelian-logo.png" alt="moelian" width="480" />
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@
 - **iPhone / iPad**：在 Safari 打开网站，选择「分享 → 添加到主屏幕」；若出现「作为网页 App 打开」，保持开启。
 - **Android / 桌面浏览器**：在浏览器菜单中选择「安装应用」或「添加到主屏幕」，具体入口以浏览器显示为准。
 
-配置位于 `public/manifest.json`，图标位于 `public/icons/`，iOS 主屏幕元信息位于 `nuxt.config.ts`。正式环境使用 HTTPS；手机访问局域网 HTTP 开发地址时，安装效果可能不同。
+配置位于 `apps/main/public/manifest.json`，图标位于 `apps/main/public/icons/`，iOS 主屏幕元信息位于 `apps/main/nuxt.config.ts`。正式环境使用 HTTPS；手机访问局域网 HTTP 开发地址时，安装效果可能不同。
 
 浏览器默认探测的 `/apple-touch-icon.png` 会通过 301 跳转到 `/icons/apple-touch-icon.png`，复用同一份 iOS 图标。
 
@@ -37,13 +37,12 @@
 
 | 层级           | 技术                                                                           |
 | -------------- | ------------------------------------------------------------------------------ |
-| 页面与交互     | Nuxt 4、Vue 3、TypeScript（TS 6 / TS 7 并存，strict）                          |
-| 界面与状态     | Vuetify 3、Pinia 4                                                             |
-| 服务端         | Nitro / H3                                                                     |
-| 数据库         | PostgreSQL、Prisma 7（`@prisma/adapter-pg`）                                   |
-| 文件存储       | 腾讯云 COS                                                                     |
-| 日志与可观测性 | Winston、OpenTelemetry v3                                                      |
-| 规范与测试     | Oxfmt、Oxlint（Type-Aware + Vize）、CSpell、Knip、Vitest 5                     |
+| 公开阅读主站   | `apps/main`：Nuxt 4、Vue 3、Vuetify 3、Pinia 4、oRPC Client（原生 SSR）        |
+| 独立管理后台   | `apps/admin`：Vite、React 19、React Compiler、HeroUI v3、TanStack Router/Query |
+| 独立后端服务   | `apps/api`：NestJS 12、oRPC v2、Scalar OpenAPI 文档、Winston、OpenTelemetry v3 |
+| 契约与共享内核 | `packages/contracts`（oRPC + Zod v4）、`packages/upload-engine`                |
+| 数据库与存储   | `packages/db`（PostgreSQL 17、Prisma 7 `@prisma/adapter-pg`）、腾讯云 COS      |
+| 规范与测试     | Oxfmt、Oxlint（Type-Aware + Vize）、CSpell、Knip、Vitest 5、TS 6 / TS 7        |
 | 构建与交付     | pnpm 12、Docker、GitHub Actions、Lefthook、Renovate（`.github/renovate.json`） |
 
 ## 本地开发
@@ -64,37 +63,37 @@ pnpm dev --admin
 
 ### 环境切换速查表
 
-| 场景                                       | 命令                                | 说明                                                                         |
-| ------------------------------------------ | ----------------------------------- | ---------------------------------------------------------------------------- |
-| 零配置本地全栈开发（推荐）                 | `pnpm dev --admin`                  | 本地 PG 17 + 幂等 Seed + `.local/storage` + API + Admin                      |
-| 交互式菜单选择服务与环境                   | `pnpm dev`                          | TTY 终端两步选择目标应用与 `local` / `sit` 档位                              |
-| 本地后端直连 SIT 数据库与 COS              | `pnpm dev --admin --env sit`        | 读取 `.env.sit.local`，强制 COS 驱动，锁定禁止自动迁移/重置                  |
-| 纯前端经代理连远端 SIT API（免 Docker/DB） | `pnpm dev --admin --api sit`        | 读取 `.env.sit.local` 的 `SIT_API_URL`，经 Vite `/api` 代理转发并保活 Cookie |
-| 仅启动本地 API                             | `pnpm dev --api`                    | 本地 PG 17 + API 服务 + Scalar `/docs`                                       |
-| 清空并重建本地样板数据                     | `pnpm dev --admin --reset`          | 仅 `--env local` 允许，经白名单护栏保护远端库                                |
-| 跳过 OrbStack HTTPS 网关                   | `pnpm dev --admin --no-gateway`     | 强制走 `http://localhost:5173` 与 Vite `/api` 代理                           |
-| 环境体检 / 停止容器                        | `pnpm dev doctor` / `pnpm dev down` | 检查工具链与端口状态 / 关闭本地 PG 与 Caddy 网关容器                         |
+| 场景                                    | 命令                                | 说明                                                                   |
+| --------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------- |
+| 零配置本地全栈开发（主站 + 后台 + API） | `pnpm dev --admin --main`           | 本地 PG 17 + 幂等 Seed + `.local/storage` + API + Admin + Main         |
+| 零配置本地主站开发                      | `pnpm dev --main`                   | 本地 PG 17 + 幂等 Seed + `.local/storage` + API + Main                 |
+| 零配置本地后台开发                      | `pnpm dev --admin`                  | 本地 PG 17 + 幂等 Seed + `.local/storage` + API + Admin                |
+| 交互式菜单选择服务与环境                | `pnpm dev`                          | TTY 终端两步选择目标应用与 `local` / `sit` 档位                        |
+| 本地后端直连 SIT 数据库与 COS           | `pnpm dev --admin --env sit`        | 读取 `.env.sit.local`，强制 COS 驱动，锁定禁止自动迁移/重置            |
+| 纯前端连远端 SIT API（免 Docker/DB）    | `pnpm dev --main --api sit`         | 读取 `.env.sit.local` 的 `SIT_API_URL`（同样支持 `--admin --api sit`） |
+| 仅启动本地 API                          | `pnpm dev --api`                    | 本地 PG 17 + API 服务 + Scalar `/docs`                                 |
+| 清空并重建本地样板数据                  | `pnpm dev --admin --reset`          | 仅 `--env local` 允许，经白名单护栏保护远端库                          |
+| 跳过 OrbStack HTTPS 网关                | `pnpm dev --admin --no-gateway`     | 强制走 `localhost` 端口开发                                            |
+| 环境体检 / 停止容器                     | `pnpm dev doctor` / `pnpm dev down` | 检查工具链与端口状态 / 关闭本地 PG 与 Caddy 网关容器                   |
 
-| 命令                                     | 用途                                                                  |
-| ---------------------------------------- | --------------------------------------------------------------------- |
-| `pnpm dev [选项]`                        | 统一本地开发编排入口（运行 `pnpm dev --help` 查看完整选项）           |
-| `pnpm run check`                         | 全量静态门禁（`fmt:check` + `spell` + `lint` + `typecheck` + `knip`） |
-| `pnpm run fmt` / `pnpm run fmt:check`    | Oxfmt 格式化 / 格式校验                                               |
-| `pnpm run lint`                          | Oxlint + Vize 静态检查（含 Type-Aware 与跨端边界）                    |
-| `pnpm run spell`                         | CSpell 全仓拼写检查                                                   |
-| `pnpm run typecheck`                     | TS 6 与 TS 7 原生 `tsc` 双重类型检查                                  |
-| `pnpm run knip`                          | Knip 死文件、死导出与死依赖检查                                       |
-| `pnpm test`                              | 执行全仓 Vitest 测试                                                  |
-| `pnpm exec vitest run <测试文件>`        | 执行指定测试                                                          |
-| `pnpm build:api` / `pnpm build:admin`    | 分别构建独立后端与管理后台生产产物                                    |
-| `pnpm run db:up` / `pnpm run db:down`    | 启动 / 停止本地开发 PostgreSQL 容器                                   |
-| `pnpm run db:migrate`                    | 执行本地开发数据库迁移（`prisma migrate dev`）                        |
-| `pnpm run db:seed` / `pnpm run db:reset` | 幂等初始化 / 重置本地样板数据（带本地库白名单护栏）                   |
-| `pnpm run db:generate`                   | 单独生成 Prisma Client                                                |
+| 命令                                            | 用途                                                                  |
+| ----------------------------------------------- | --------------------------------------------------------------------- |
+| `pnpm dev [选项]`                               | 统一本地开发编排入口（运行 `pnpm dev --help` 查看完整选项）           |
+| `pnpm run check`                                | 全量静态门禁（`fmt:check` + `spell` + `lint` + `typecheck` + `knip`） |
+| `pnpm run fmt` / `pnpm run fmt:check`           | Oxfmt 格式化 / 格式校验                                               |
+| `pnpm run lint`                                 | Oxlint + Vize 静态检查（含 Type-Aware 与跨端边界）                    |
+| `pnpm run spell`                                | CSpell 全仓拼写检查                                                   |
+| `pnpm run typecheck`                            | TS 6 与 TS 7 原生 `tsc` 双重类型检查                                  |
+| `pnpm run knip`                                 | Knip 死文件、死导出、死依赖与 catalog 检查                            |
+| `pnpm test`                                     | 执行全仓 Vitest 测试                                                  |
+| `pnpm exec vitest run <测试文件>`               | 执行指定测试                                                          |
+| `pnpm build:api` / `build:admin` / `build:main` | 分别构建后端服务、独立管理后台与公开阅读主站生产产物                  |
+| `pnpm run db:up` / `pnpm run db:down`           | 启动 / 停止本地开发 PostgreSQL 容器                                   |
+| `pnpm run db:migrate`                           | 执行本地开发数据库迁移（`prisma migrate dev`）                        |
+| `pnpm run db:seed` / `pnpm run db:reset`        | 幂等初始化 / 重置本地样板数据（带本地库白名单护栏）                   |
+| `pnpm run db:generate`                          | 单独生成 Prisma Client                                                |
 
 后端数据库集成测试只在显式配置独立本机测试库 `API_TEST_DATABASE_URL` 时执行，未配置时跳过。`compose.yaml` 首次初始化数据卷时会自动附建空的 `moelian_api_test` 隔离库（与 `.env.example` 注释示例一致）；首次运行集成测试前需先对测试库执行 `DATABASE_URL="$API_TEST_DATABASE_URL" pnpm -F @moelian/db migrate:deploy`。该测试会清空测试库数据，请先阅读 `apps/api/tests/integration/` 中的限制，切勿指向开发库。
-
-反馈的 PostgreSQL 集成测试在 PR 检查中运行。本地可使用独立的 `moelian_feedback_test` 库，运行方法见[意见反馈文档](docs/engineering/feedback.md)。
 
 ## 部署
 
@@ -119,39 +118,33 @@ node .output/server/index.mjs
 
 > moelian，专注百合漫画与小说阅读，陪你在一页页故事里研究一辈子女女关系。
 
-- **默认元信息**：`app/utils/siteMeta.ts` 统一名称和简介，`app/app.vue` 输出默认描述、Open Graph、Twitter Card 和 `WebSite` 结构化数据。漫画、小说首页复用同一简介。
-- **页面元信息**：作品详情和章节页提供对应的标题与简介；这些页面保留自己的内容描述。
+- **默认元信息**：`apps/main/app/utils/siteMeta.ts` 统一名称和简介，`apps/main/app/app.vue` 输出默认描述、Open Graph、Twitter Card 和 `WebSite` 结构化数据。漫画、小说首页复用同一简介。
+- **页面元信息**：作品详情、搜索页和章节页提供对应的标题与简介；小说阅读页由服务端原生 SSR 直出正文。
 - **规范地址**：页面 canonical 地址由 `NUXT_PUBLIC_SITE_URL` 与当前路径生成，不带查询参数。
-- **站点地图**：`/sitemap.xml` 包含漫画、小说、分类入口，以及已发布且未删除的作品和未删除的标签分类页；当前不包含章节阅读页。
-- **抓取规则**：`/robots.txt` 声明站点地图，并禁止抓取 `/admin/`、`/login` 和 `/api/`。
-- **渲染方式**：普通内容页面使用现有 SSR 策略，管理后台与登录页为客户端渲染。
+- **站点地图**：`/sitemap.xml` 通过 `apps/api` 的 `GET /public/sitemap` 汇总漫画、小说、分类入口，以及已发布且未删除的作品和未删除的标签分类页；当前不包含章节阅读页。
+- **抓取规则**：`/robots.txt` 声明站点地图并放行公开页面；主站不包含 `/admin` 与 `/login` 路由，直接访问返回 `404`。
+- **渲染方式**：公开阅读主站全程采用 SSR 渲染；独立管理后台部署在独立子域 `apps/admin`。
 
 更换域名后，应检查 canonical、`/robots.txt` 和 `/sitemap.xml` 中的地址是否一致。SEO 元信息、PWA 安装信息与 README 简介应在修改品牌文案时同步维护。
 
 ## 目录结构
 
 ```text
-app/              Nuxt 4 前端源码（~ / @ 指向此处）
-  components/     阅读器、书架、作品详情等组件
-  pages/          漫画、小说、分类及后台路由
-  composables/    阅读进度、上传、交互等组合式逻辑
-  stores/         Pinia 状态
-  layouts/        页面布局
-  middleware/     路由中间件
-  plugins/        Nuxt 插件
-  utils/          通用辅助逻辑
-  workers/        浏览器端 Web Worker
-server/           服务端代码（#server）
-  api/            请求入口与校验
-  service/        业务规则与流程
-  repository/     数据查询与持久化
-  routes/         robots.txt、sitemap.xml 等站点路由
-shared/           前后端共享 DTO、校验与类型（#shared）
-prisma/           数据模型与迁移
-observability/    OpenTelemetry 遥测预加载与初始化
-lint/             Oxlint 分域规则配置
-public/           Logo、图标、manifest 等静态资源
-tests/            单元测试、集成测试与生产冒烟脚本
+apps/
+  main/             公开阅读主站（Nuxt 4，无 DB、无登录态）
+    app/            页面、组件、组合式函数、Pinia 状态、纯前端类型与工具
+    server/routes/  轻量 SEO 路由（robots.txt、sitemap.xml）
+    public/         Logo、图标、manifest 等静态资源
+    tests/          客户端与 SEO 路由单元测试
+  admin/            独立内容管理后台（Vite + React 19 + HeroUI v3）
+  api/              唯一后端服务（NestJS 12 + oRPC v2 + OTel/Winston）
+packages/
+  contracts/        跨端 oRPC 接口契约、错误与时区单一真源
+  db/               Prisma 7 Schema、迁移与数据库客户端封装
+  upload-engine/    跨端漫画/小说上传预处理与暂存转正引擎
+lint/               Oxlint 分域与跨包边界规则配置
+scripts/            本地开发编排、Seed 与准备脚本
+tests/              跨包边界、规则与工程脚本测试
 ```
 
 ## 参与贡献

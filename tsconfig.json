@@ -5,7 +5,7 @@
     { "path": "./packages/contracts" },
     { "path": "./packages/db" },
     { "path": "./packages/upload-engine" },
-    // TODO(MOE-45-phase4): 阶段 4 恢复 ./apps/main 引用及 package.json static-check*
+    { "path": "./apps/main" },
     { "path": "./apps/api" },
     { "path": "./apps/admin" }
   ]
