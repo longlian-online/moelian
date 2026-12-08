@@ -29,7 +29,7 @@ model Admin {
   refreshSessions  AdminRefreshSession[]
   createdWorks     Work[]
   uploadedChapters Chapter[]
-  uploadBatches    UploadBatch[]
+  stagingUnits     StagingUnit[]
 
   @@index([deleted_at, status])
 }
@@ -101,7 +101,7 @@ model Work {
   creator                         Admin?                           @relation(fields: [creator_id], references: [id], onDelete: SetNull)
   chapters                        Chapter[]
   workTags                        WorkTag[]
-  uploadBatches                   UploadBatch[]
+  stagingUnits                    StagingUnit[]
   readerClassificationSubmissions ReaderClassificationSubmission[]
 
   @@index([content_type, status, deleted_at, last_chapter_published_at(sort: Desc)])
@@ -129,8 +129,8 @@ model Chapter {
   product                         Resource?                        @relation(fields: [product_id], references: [id], onDelete: SetNull)
   uploader                        Admin?                           @relation(fields: [uploader_id], references: [id], onDelete: SetNull)
   readerClassificationSubmissions ReaderClassificationSubmission[]
-  targetedUploadChapters          UploadBatchChapter[]             @relation("UploadTargetChapter")
-  createdUploadChapters           UploadBatchChapter[]             @relation("UploadCreatedChapter")
+  targetedStagingUnits            StagingUnit[]                    @relation("StagingTargetChapter")
+  promotedStagingUnits            StagingUnit[]                    @relation("StagingPromotedChapter")
 
   @@index([work_id, deleted_at, status, sort_order, id])
   @@index([work_id, deleted_at, published_at(sort: Desc)])
@@ -196,53 +196,50 @@ model Resource {
   @@index([status, updated_at])
 }
 
-enum UploadBatchStatus {
-  Pending
-  Completed
-  Cancelled
+enum StagingUnitStatus {
+  Uploading
+  Ready
+  Promoted
+  Discarded
   Expired
 }
 
-model UploadBatch {
-  id           String            @id @db.Uuid
-  request_id   String
-  owner_id     Int
-  work_id      Int
-  content_type ContentType
-  status       UploadBatchStatus @default(Pending)
-  created_at   DateTime          @default(now()) @db.Timestamptz(3)
-  expires_at   DateTime          @db.Timestamptz(3)
-  cleaned_at   DateTime?         @db.Timestamptz(3)
-
-  owner    Admin                @relation(fields: [owner_id], references: [id], onDelete: Restrict)
-  work     Work                 @relation(fields: [work_id], references: [id], onDelete: Restrict)
-  chapters UploadBatchChapter[]
-
-  @@unique([owner_id, request_id])
-  @@index([status, expires_at])
-  @@index([work_id, status])
-}
-
-model UploadBatchChapter {
-  id                  Int     @id @default(autoincrement())
-  batch_id            String  @db.Uuid
-  client_id           String
-  title               String
-  sort_order          Int
+model StagingUnit {
+  id                  String            @id @db.Uuid
+  request_id          String
+  batch_key           String?           @db.Uuid
+  source_bundle_name  String?
+  uploader_id         Int
+  content_type        ContentType
+  status              StagingUnitStatus @default(Uploading)
+  work_id             Int?
   target_chapter_id   Int?
   // 替换章节时的乐观锁快照，刻意不建外键以避免阻塞旧产物资源 GC 回收。
   original_product_id Int?
-  chapter_id          Int?
-  prefix              String  @unique
+  promoted_chapter_id Int?
+  title               String
+  sort_hint           Int               @default(0)
+  suggested_meta      Json?
+  prefix              String            @unique
   files               Json
+  page_count          Int?
+  word_count          Int?
+  version             Int               @default(1)
+  created_at          DateTime          @default(now()) @db.Timestamptz(3)
+  updated_at          DateTime          @updatedAt @db.Timestamptz(3)
+  expires_at          DateTime          @db.Timestamptz(3)
+  cleaned_at          DateTime?         @db.Timestamptz(3)
 
-  batch          UploadBatch @relation(fields: [batch_id], references: [id], onDelete: Cascade)
-  targetChapter  Chapter?    @relation("UploadTargetChapter", fields: [target_chapter_id], references: [id], onDelete: SetNull)
-  createdChapter Chapter?    @relation("UploadCreatedChapter", fields: [chapter_id], references: [id], onDelete: SetNull)
+  uploader        Admin    @relation(fields: [uploader_id], references: [id], onDelete: Restrict)
+  work            Work?    @relation(fields: [work_id], references: [id], onDelete: SetNull)
+  targetChapter   Chapter? @relation("StagingTargetChapter", fields: [target_chapter_id], references: [id], onDelete: SetNull)
+  promotedChapter Chapter? @relation("StagingPromotedChapter", fields: [promoted_chapter_id], references: [id], onDelete: SetNull)
 
-  @@unique([batch_id, client_id])
-  @@index([target_chapter_id])
-  @@index([chapter_id])
+  @@unique([uploader_id, request_id])
+  @@index([status, expires_at])
+  @@index([status, created_at(sort: Desc)])
+  @@index([work_id, status])
+  @@index([batch_key])
 }
 
 model AnalyticsEvent {

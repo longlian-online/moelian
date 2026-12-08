@@ -19,7 +19,6 @@ import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { commitProfileUpdate } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { AVATAR_ASPECT_RATIO, CoverCropDialog } from '@/features/media/CoverCropDialog';
-import { ADMIN_IMAGE_ACCEPT } from '@/features/media/upload-resource';
 import { useCoverCrop } from '@/features/media/useCoverCrop';
 import { useDeferredResourceUpload } from '@/features/media/useDeferredResourceUpload';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
@@ -29,6 +28,7 @@ import { AuthUpdateProfileBodySchema } from '@moelian/contracts/auth';
 import type { AuthAdmin, AuthUpdateProfileBody } from '@moelian/contracts/auth';
 import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
+import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
 
 const RESOURCE_INVALID_CODE: AppErrorCode = 'RESOURCE_INVALID';
 
@@ -215,7 +215,7 @@ const ProfileDialogForm = ({
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   ref={fileInputRef}
-                  accept={ADMIN_IMAGE_ACCEPT}
+                  accept={ADMIN_ASSET_ACCEPT}
                   aria-label="选择头像文件"
                   className="hidden"
                   type="file"

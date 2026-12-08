@@ -17,6 +17,7 @@
   "dependencies": {
     "@moelian/contracts": "workspace:*",
     "@moelian/db": "workspace:*",
+    "@moelian/upload-engine": "workspace:*",
     "@nestjs/common": "catalog:nest",
     "@nestjs/core": "catalog:nest",
     "@nestjs/platform-node": "catalog:nest",

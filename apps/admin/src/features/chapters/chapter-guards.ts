@@ -1,8 +1,7 @@
 import { isDefinedError, ORPCError } from '@orpc/client';
 
-import { extractOrpcErrorCode } from '@/lib/orpc';
+import { APP_ERROR_MESSAGE_MAP, extractOrpcErrorCode } from '@/lib/orpc';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
-import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 interface ChapterDowngradeCheckInput {
@@ -14,10 +13,6 @@ interface ChapterDowngradeCheckInput {
 const CHAPTER_ERROR_OVERRIDES: ReadonlyMap<string, string> = new Map<AppErrorCode, string>([
   ['RESOURCE_NOT_READY', '该章节资源尚未就绪，暂无法执行此操作'],
 ]);
-
-const KNOWN_APP_ERROR_MESSAGES: ReadonlyMap<string, string> = new Map<string, string>(
-  Object.entries(APP_ERRORS).map(([code, spec]) => [code, spec.message]),
-);
 
 export const formatChapterSizeMeta = (
   contentType: ContentType,
@@ -65,7 +60,7 @@ export const resolveChapterErrorMessage = (
       if (overridden !== undefined) {
         return overridden;
       }
-      const mapped = KNOWN_APP_ERROR_MESSAGES.get(code);
+      const mapped = APP_ERROR_MESSAGE_MAP.get(code);
       if (mapped !== undefined) {
         return mapped;
       }

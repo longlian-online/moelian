@@ -1,10 +1,17 @@
+import { safe } from '@orpc/client';
 import { useEffect, useRef, useState } from 'react';
 
+import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
 import { isSessionInvalidatedError } from '@/lib/orpc';
 import type { AdminResourceUploadType } from '@moelian/contracts/common';
+import { formatTransferSpeed, isUploadAbortError } from '@moelian/upload-engine/client';
 
-import { uploadResource } from './upload-resource';
-import type { UploadProgress } from './upload-resource';
+export interface UploadProgress {
+  readonly percent: number;
+  readonly speed: string;
+  readonly loaded: number;
+  readonly total: number;
+}
 
 interface CachedUpload {
   readonly file: File;
@@ -49,6 +56,7 @@ export const useDeferredResourceUpload = (
     }
     uploadAbortRef.current.abort();
     uploadAbortRef.current = null;
+    setUploadProgress(null);
     return true;
   };
 
@@ -66,31 +74,52 @@ export const useDeferredResourceUpload = (
 
     const controller = new AbortController();
     uploadAbortRef.current = controller;
-    setUploadProgress({ percent: 0, speed: '0 B/s', loaded: 0, total: file.size });
+    setUploadProgress({
+      percent: 0,
+      speed: formatTransferSpeed(0),
+      loaded: 0,
+      total: file.size,
+    });
 
-    try {
-      const uploaded = await uploadResource(file, bizType, {
+    const { data, error } = await safe(
+      uploadEngine.uploadAsset(file, {
+        kind: bizType,
+        encodeWebp: false,
         signal: controller.signal,
-        onProgress: (progress) => setUploadProgress(progress),
-      });
+        onProgress: (percent, detail) => {
+          if (uploadAbortRef.current !== controller) {
+            return;
+          }
+          setUploadProgress({
+            percent,
+            speed: formatTransferSpeed(detail.bytesPerSecond),
+            loaded: detail.loaded,
+            total: detail.total,
+          });
+        },
+      }),
+    );
+
+    if (uploadAbortRef.current === controller) {
       uploadAbortRef.current = null;
       setUploadProgress(null);
-      cachedUploadRef.current = { file, resourceId: uploaded.resourceId };
-      return { status: 'uploaded', resourceId: uploaded.resourceId };
-    } catch (uploadError: unknown) {
-      uploadAbortRef.current = null;
-      setUploadProgress(null);
-      if (isSessionInvalidatedError(uploadError)) {
+    }
+
+    if (error !== null) {
+      if (isSessionInvalidatedError(error)) {
         return { status: 'session-invalidated' };
       }
-      if (controller.signal.aborted) {
+      if (isUploadAbortError(error, controller.signal)) {
         return { status: 'aborted' };
       }
       return {
         status: 'error',
-        message: uploadError instanceof Error ? uploadError.message : fallbackErrorMessage,
+        message: formatAdminUploadError(error, fallbackErrorMessage),
       };
     }
+
+    cachedUploadRef.current = { file, resourceId: data.resourceId };
+    return { status: 'uploaded', resourceId: data.resourceId };
   };
 
   return {

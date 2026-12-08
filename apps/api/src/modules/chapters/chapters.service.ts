@@ -1,9 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { uuidv7 } from 'uuidv7';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import { UPLOAD_STORAGE_ORCHESTRATOR } from '#infra/storage/storage.tokens.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import type {
@@ -17,6 +20,8 @@ import type {
   AdminChapterPublishAllBody,
   AdminChapterStatusMutationOutput,
   AdminChapterUpdateBody,
+  AdminChapterUpdateNovelIndexBody,
+  AdminChapterUpdateNovelIndexOutput,
 } from '@moelian/contracts/admin';
 import {
   NOVEL_INDEX_FILENAME,
@@ -32,8 +37,14 @@ import {
   Prisma,
   PublishStatus,
   ResourceStatus,
-  UploadBatchStatus,
 } from '@moelian/db';
+import {
+  extractChapterPrefix,
+  extractFileStem,
+  normalizeStoragePrefix,
+  validateNovelIndexBlocks,
+} from '@moelian/upload-engine/core';
+import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 import { CHAPTER_WITH_WORK_INCLUDE, ChaptersMapper } from './chapters.mapper.ts';
 import type { PublicChapterIndexItemRow } from './chapters.mapper.ts';
@@ -43,6 +54,8 @@ export type CreateUploadedChapterInput = Readonly<
 > & {
   readonly product_id: number;
   readonly uploader_id: number;
+  readonly status?: PublishStatus;
+  readonly published_at?: Date | null;
 };
 
 export type ReplaceUploadedChapterInput = Readonly<
@@ -50,6 +63,8 @@ export type ReplaceUploadedChapterInput = Readonly<
 > & {
   readonly product_id: number;
   readonly uploader_id: number;
+  readonly status?: PublishStatus;
+  readonly published_at?: Date | null;
 };
 
 @Injectable()
@@ -58,8 +73,11 @@ export class ChaptersService {
     @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly mapper: ChaptersMapper,
     private readonly storage: ObjectStorageService,
+    @Inject(UPLOAD_STORAGE_ORCHESTRATOR)
+    private readonly orchestrator: UploadStorageOrchestrator,
     private readonly worksService: WorksService,
     private readonly resourcesService: ResourcesService,
+    private readonly resourceUrlService: ResourceUrlService,
     private readonly analyticsQueryService: AnalyticsQueryService,
   ) {}
 
@@ -81,11 +99,11 @@ export class ChaptersService {
     const indexChapters = await this.listVisibleForWorkIndex(chapter.work_id);
 
     if (chapter.work.content_type === ContentType.Manga) {
-      const urls = (await this.storage.getDirAllObjectUrls(resource.key)).toSorted();
+      const urls = (await this.resourceUrlService.getDirAllObjectUrls(resource.key)).toSorted();
       return this.mapper.toPublicMangaContent(chapter, indexChapters, urls);
     }
 
-    const entries = await this.storage.getDirAllObjectUrlMap(resource.key);
+    const entries = await this.resourceUrlService.getDirAllObjectUrlMap(resource.key);
     const urlMap: Record<string, string> = {};
     for (const entry of entries) {
       urlMap[entry.key] = entry.url;
@@ -140,14 +158,14 @@ export class ChaptersService {
     const resource = await this.requireActiveProductResource(chapter.product_id);
 
     if (chapter.work.content_type === ContentType.Manga) {
-      const urls = (await this.storage.getDirAllObjectUrls(resource.key)).toSorted();
+      const urls = (await this.resourceUrlService.getDirAllObjectUrls(resource.key)).toSorted();
       return this.mapper.toAdminMangaPreview(chapter, urls);
     }
 
     const prefix = resource.key.endsWith('/') ? resource.key : `${resource.key}/`;
     const [rawText, urlEntries] = await Promise.all([
       this.readNovelIndexText(`${prefix}${NOVEL_INDEX_FILENAME}`),
-      this.storage.getDirAllObjectUrlMap(resource.key),
+      this.resourceUrlService.getDirAllObjectUrlMap(resource.key),
     ]);
 
     let parsedBlocks;
@@ -166,13 +184,13 @@ export class ChaptersService {
       if (!resolvedUrl) {
         throw new AppError('RESOURCE_NOT_READY', '小说插图资源缺失');
       }
-      return { type: 'img', url: resolvedUrl };
+      return { type: 'img', url: resolvedUrl, imageKey: block.url };
     });
 
     return this.mapper.toAdminNovelPreview(chapter, blocks);
   }
 
-  /** 更新章节标题，持 Work FOR UPDATE 锁与活跃重名及上传批次预留互斥。 */
+  /** 更新章节标题，持 Work FOR UPDATE 锁与活跃重名互斥。 */
   async update(id: number, input: AdminChapterUpdateBody): Promise<void> {
     try {
       await this.db.$transaction(async (tx) => {
@@ -207,22 +225,6 @@ export class ChaptersService {
           });
           if (duplicateCount > 0) {
             throw new AppError('CHAPTER_TITLE_CONFLICT');
-          }
-
-          const reserved = await tx.uploadBatchChapter.findFirst({
-            where: {
-              title: input.title,
-              chapter_id: null,
-              batch: {
-                work_id: chapter.work_id,
-                status: UploadBatchStatus.Pending,
-                expires_at: { gt: new Date() },
-              },
-            },
-            select: { id: true },
-          });
-          if (reserved !== null) {
-            throw new AppError('CHAPTER_UPLOADING');
           }
         }
 
@@ -405,6 +407,128 @@ export class ChaptersService {
     });
   }
 
+  /** 写时复制更新已入库小说章节正文索引，事务内严格持 Work -> Chapter 行锁防覆盖。 */
+  async updateNovelIndex(
+    id: number,
+    input: AdminChapterUpdateNovelIndexBody,
+  ): Promise<AdminChapterUpdateNovelIndexOutput> {
+    const chapter = await this.db.chapter.findFirst({
+      where: {
+        id,
+        deleted_at: null,
+        work: { deleted_at: null },
+      },
+      select: {
+        id: true,
+        work_id: true,
+        product_id: true,
+        work: { select: { content_type: true } },
+      },
+    });
+    if (!chapter) {
+      throw new AppError('NOT_FOUND');
+    }
+    if (chapter.work.content_type !== ContentType.Novel) {
+      throw new AppError('BAD_REQUEST', '仅小说章节支持在线编辑正文');
+    }
+
+    const currentResource = await this.requireActiveProductResource(chapter.product_id);
+    const oldPrefix = normalizeStoragePrefix(currentResource.key);
+    const existingObjects = await this.storage.listDirectoryObjects(oldPrefix);
+    const imageFiles: Array<{ readonly name: string; readonly size: number }> = [];
+    const existingImageStems = new Set<string>();
+    let imageBytes = 0;
+
+    for (const object of existingObjects) {
+      if (object.size <= 0 || !object.key.startsWith(oldPrefix)) continue;
+      const relativeName = object.key.slice(oldPrefix.length);
+      if (
+        relativeName.length === 0 ||
+        relativeName.includes('/') ||
+        relativeName === NOVEL_INDEX_FILENAME
+      ) {
+        continue;
+      }
+      imageFiles.push({ name: relativeName, size: object.size });
+      existingImageStems.add(extractFileStem(relativeName));
+      imageBytes += object.size;
+    }
+
+    const validated = validateNovelIndexBlocks(input.blocks, existingImageStems);
+    if (!validated.valid) {
+      throw new AppError('UPLOAD_PRODUCT_INVALID', validated.message);
+    }
+
+    const chapterScope = `chapter-${chapter.id}`;
+    const newPrefix = extractChapterPrefix(ContentType.Novel, chapterScope, uuidv7());
+    const totalBytes = validated.byteLength + imageBytes;
+    const candidateId = await this.resourcesService.createProductCandidate(
+      ContentType.Novel,
+      newPrefix,
+      totalBytes,
+    );
+
+    if (imageFiles.length > 0) {
+      await this.resourcesService.copyToProductCandidate(candidateId, {
+        sourcePrefix: oldPrefix,
+        destinationPrefix: newPrefix,
+        files: imageFiles.map((file) => ({
+          sourceName: file.name,
+          targetName: file.name,
+          expectedSize: file.size,
+        })),
+      });
+    }
+
+    const written = await this.orchestrator.writeNovelIndex(
+      newPrefix,
+      input.blocks,
+      existingImageStems,
+    );
+    if (!written.ok) {
+      throw new AppError('UPLOAD_PRODUCT_INVALID', written.message);
+    }
+
+    await this.db.$transaction(async (tx) => {
+      if (!(await this.worksService.lockWorkInTx(chapter.work_id, tx))) {
+        throw new AppError('NOT_FOUND');
+      }
+      await this.lockInTx(tx, id, chapter.work_id);
+
+      const fresh = await tx.chapter.findFirst({
+        where: { id, work_id: chapter.work_id, deleted_at: null },
+        select: { id: true, product_id: true },
+      });
+      if (!fresh) {
+        throw new AppError('NOT_FOUND');
+      }
+      if (fresh.product_id !== currentResource.id) {
+        throw new AppError('UPLOAD_STATE_CONFLICT', '章节内容已被其他操作更新，请刷新后重试');
+      }
+
+      await this.resourcesService.validateAndActivateProductCandidateInTx(
+        candidateId,
+        newPrefix,
+        totalBytes,
+        tx,
+      );
+      await tx.chapter.update({
+        where: { id },
+        data: {
+          product_id: candidateId,
+          word_count: written.wordCount,
+        },
+      });
+      await this.resourcesService.releaseInTx([currentResource.id], tx, new Date());
+    });
+
+    return {
+      chapterId: id,
+      wordCount: written.wordCount,
+      productId: candidateId,
+    };
+  }
+
   async listReadableIdsForWork(workId: number): Promise<Array<{ id: number }>> {
     return this.db.chapter.findMany({
       where: {
@@ -418,7 +542,13 @@ export class ChaptersService {
     });
   }
 
-  async lockInTx(tx: DbTransactionClient, chapterId: number): Promise<void> {
+  async lockInTx(tx: DbTransactionClient, chapterId: number, workId?: number): Promise<void> {
+    if (workId !== undefined) {
+      await tx.$queryRaw`
+        SELECT "id" FROM "Chapter" WHERE "id" = ${chapterId} AND "work_id" = ${workId} FOR UPDATE
+      `;
+      return;
+    }
     await tx.$queryRaw`SELECT "id" FROM "Chapter" WHERE "id" = ${chapterId} FOR UPDATE`;
   }
 
@@ -429,7 +559,8 @@ export class ChaptersService {
     return tx.chapter.create({
       data: {
         ...input,
-        status: PublishStatus.Draft,
+        status: input.status ?? PublishStatus.Draft,
+        published_at: input.published_at ?? null,
       },
     });
   }

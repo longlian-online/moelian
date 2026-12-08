@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
 
-import { selectHasActiveTransfer, useUploadCenterStore } from './upload-center.store';
+import { useUploadSnapshot } from './engine';
 
 export const useUploadBeforeUnloadGuard = (): void => {
-  const hasActiveTransfer = useUploadCenterStore(selectHasActiveTransfer);
+  const { hasActiveUploads } = useUploadSnapshot();
 
   useEffect(() => {
-    if (!hasActiveTransfer) {
+    if (!hasActiveUploads) {
       return undefined;
     }
     const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
@@ -16,5 +16,5 @@ export const useUploadBeforeUnloadGuard = (): void => {
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [hasActiveTransfer]);
+  }, [hasActiveUploads]);
 };

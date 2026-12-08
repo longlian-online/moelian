@@ -1,4 +1,4 @@
-import { useUploadCenterStore } from '@/features/upload/upload-center.store';
+import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import type { AdminChapterListItem, AdminWorkListItem } from '@moelian/contracts/admin';
 
 export type WorkUploadTarget = Pick<AdminWorkListItem, 'id' | 'title' | 'contentType' | 'status'>;
@@ -10,12 +10,11 @@ export interface WorkUploadEntry {
 }
 
 export const useWorkUploadEntry = (): WorkUploadEntry => {
-  const openBatchImport = useUploadCenterStore((state) => state.openBatchImport);
-  const openChapterReplace = useUploadCenterStore((state) => state.openChapterReplace);
+  const openForWork = useUploadDialogStore((state) => state.openForWork);
 
   return {
     openUploadForWork: (target) => {
-      openBatchImport({
+      openForWork({
         workId: target.id,
         workTitle: target.title,
         contentType: target.contentType,
@@ -23,19 +22,17 @@ export const useWorkUploadEntry = (): WorkUploadEntry => {
       });
     },
     openReplaceForChapter: (target, chapter) => {
-      openChapterReplace(
-        {
-          workId: target.id,
-          workTitle: target.title,
-          contentType: target.contentType,
-          workStatus: target.status,
-        },
-        {
+      openForWork({
+        workId: target.id,
+        workTitle: target.title,
+        contentType: target.contentType,
+        workStatus: target.status,
+        replaceChapter: {
           id: chapter.id,
           title: chapter.title,
           status: chapter.status,
         },
-      );
+      });
     },
   };
 };

@@ -12,7 +12,7 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { MemberMenu } from '@/features/auth/MemberMenu';
 import { ProfileDialog } from '@/features/auth/ProfileDialog';
 import * as coverEncode from '@/features/media/cover-encode';
-import * as uploadResourceModule from '@/features/media/upload-resource';
+import { uploadEngine } from '@/features/upload/engine';
 import { useUiStore } from '@/stores/ui.store';
 import type { AuthAdmin, AuthTokenResponse } from '@moelian/contracts/auth';
 import { APP_ERRORS } from '@moelian/contracts/errors';
@@ -230,7 +230,7 @@ describe('ProfileDialog', () => {
     const croppedFile = new File(['webp'], 'avatar-cropped.webp', { type: 'image/webp' });
     vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
     const uploadSpy = vi
-      .spyOn(uploadResourceModule, 'uploadResource')
+      .spyOn(uploadEngine, 'uploadAsset')
       .mockResolvedValue({ resourceId: 88, url: 'https://cos.test/avatar-put' });
 
     const clearedAdmin: AuthAdmin = { ...MOCK_ADMIN, avatarUrl: null };
@@ -290,7 +290,12 @@ describe('ProfileDialog', () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
-    expect(uploadSpy).toHaveBeenCalledWith(croppedFile, 'Avatar', expect.any(Object));
+    expect(uploadSpy).toHaveBeenCalledTimes(1);
+    expect(uploadSpy.mock.calls[0]?.[0]).toBe(croppedFile);
+    expect(uploadSpy.mock.calls[0]?.[1]?.kind).toBe('Avatar');
+    expect(uploadSpy.mock.calls[0]?.[1]?.encodeWebp).toBe(false);
+    expect(typeof uploadSpy.mock.calls[0]?.[1]?.onProgress).toBe('function');
+    expect(uploadSpy.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
     expect(parseJsonBody(fetchMock.mock.calls[1]?.[1])).toEqual({
       nickname: '编辑小莲',
       avatarId: 88,
@@ -306,7 +311,7 @@ describe('ProfileDialog', () => {
     const croppedFile = new File(['webp'], 'avatar-cropped.webp', { type: 'image/webp' });
     vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
     const uploadSpy = vi
-      .spyOn(uploadResourceModule, 'uploadResource')
+      .spyOn(uploadEngine, 'uploadAsset')
       .mockResolvedValue({ resourceId: 88, url: 'https://cos.test/avatar-put' });
     vi.stubGlobal(
       'fetch',

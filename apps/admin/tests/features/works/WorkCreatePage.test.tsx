@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import * as coverCanvas from '@/features/media/cover-canvas';
 import * as coverEncode from '@/features/media/cover-encode';
-import * as uploadResourceModule from '@/features/media/upload-resource';
+import { uploadEngine } from '@/features/upload/engine';
 import { WorkCreatePageView } from '@/features/works/WorkCreatePage';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
@@ -127,8 +127,8 @@ describe('WorkCreatePageView', () => {
       .spyOn(coverCanvas, 'generateDefaultCoverFile')
       .mockResolvedValue(generatedFile);
 
-    const uploadSpy = vi.spyOn(uploadResourceModule, 'uploadResource').mockImplementation(() => {
-      callOrder.push('uploadResource');
+    const uploadSpy = vi.spyOn(uploadEngine, 'uploadAsset').mockImplementation(() => {
+      callOrder.push('uploadAsset');
       return Promise.resolve({ resourceId: 88, url: 'https://cos.example/put' });
     });
 
@@ -182,10 +182,13 @@ describe('WorkCreatePageView', () => {
       expect(onCreated).toHaveBeenCalledWith(501);
     });
 
-    expect(callOrder).toEqual(['uploadResource', 'works.create']);
+    expect(callOrder).toEqual(['uploadAsset', 'works.create']);
     expect(uploadSpy).toHaveBeenCalledTimes(1);
     expect(uploadSpy.mock.calls[0]?.[0]).toBe(generatedFile);
-    expect(uploadSpy.mock.calls[0]?.[1]).toBe('Cover');
+    expect(uploadSpy.mock.calls[0]?.[1]?.kind).toBe('Cover');
+    expect(uploadSpy.mock.calls[0]?.[1]?.encodeWebp).toBe(false);
+    expect(typeof uploadSpy.mock.calls[0]?.[1]?.onProgress).toBe('function');
+    expect(uploadSpy.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
     expect(createdBodies[0]).toEqual({
       title: '白夜回声',
       contentType: 'Manga',
@@ -212,7 +215,7 @@ describe('WorkCreatePageView', () => {
     vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
 
     const uploadSpy = vi
-      .spyOn(uploadResourceModule, 'uploadResource')
+      .spyOn(uploadEngine, 'uploadAsset')
       .mockResolvedValue({ resourceId: 99, url: 'https://cos.example/put' });
 
     const createdCoverIds: Array<number | null | undefined> = [];
@@ -295,7 +298,7 @@ describe('WorkCreatePageView', () => {
       });
 
     const uploadSpy = vi
-      .spyOn(uploadResourceModule, 'uploadResource')
+      .spyOn(uploadEngine, 'uploadAsset')
       .mockResolvedValue({ resourceId: 105, url: 'https://cos.example/fresh' });
 
     vi.stubGlobal(

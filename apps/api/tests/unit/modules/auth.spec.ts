@@ -13,7 +13,6 @@ import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ObservabilityModule } from '#infra/observability/observability.module.ts';
 import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
-import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { StorageModule } from '#infra/storage/storage.module.ts';
 import { AdminsMapper } from '#modules/admins/admins.mapper.ts';
 import { AdminsModule } from '#modules/admins/admins.module.ts';
@@ -28,6 +27,7 @@ import { SessionsService } from '#modules/sessions/sessions.service.ts';
 import { AccountStatus, ResourceStatus, ResourceType } from '@moelian/db';
 
 import { configureApiApp } from '../../../src/app.module.ts';
+import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
@@ -48,12 +48,8 @@ describe('AuthService', () => {
     const config = {
       auth: { jwtSecret: TEST_JWT_SECRET },
     } as unknown as AppConfigService;
-    const storage = {
-      getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-      getPresignedUploadUrl: vi.fn<() => Promise<string>>(),
-      deleteObject: vi.fn<() => Promise<void>>(),
-      deleteDirectory: vi.fn<() => Promise<void>>(),
-    } as unknown as ObjectStorageService;
+    const storage = createFakeStorage();
+    const orchestrator = createFakeOrchestrator();
     const resourceUrlService = new ResourceUrlService(storage);
     const sessionsService = new SessionsService(testDb.db);
 
@@ -64,7 +60,7 @@ describe('AuthService', () => {
       error: vi.fn<() => void>(),
     } as unknown as AppLoggerService;
 
-    const resourcesService = new ResourcesService(testDb.db, storage, logger);
+    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
     const adminsService = new AdminsService(
       testDb.db,
       sessionsService,

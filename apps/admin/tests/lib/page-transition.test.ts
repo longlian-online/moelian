@@ -65,6 +65,8 @@ describe('classifyPageTransition', () => {
 
   it('一级侧栏路由之间按菜单垂直顺序返回 page-down / page-up', () => {
     const cases: ReadonlyArray<readonly [string, string, PageTransitionType]> = [
+      ['/', '/staging', 'page-down'],
+      ['/staging', '/works', 'page-down'],
       ['/', '/works', 'page-down'],
       ['/works', '/tags', 'page-down'],
       ['/tags', '/feedback', 'page-down'],
@@ -72,6 +74,8 @@ describe('classifyPageTransition', () => {
       ['/', '/admins', 'page-down'],
       ['/admins', '/feedback', 'page-up'],
       ['/feedback', '/works', 'page-up'],
+      ['/works', '/staging', 'page-up'],
+      ['/staging', '/', 'page-up'],
       ['/works', '/', 'page-up'],
     ];
 

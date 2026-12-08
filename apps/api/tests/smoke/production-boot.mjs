@@ -112,7 +112,7 @@ const runCase = async ({ docsEnabled, otlp }) => {
         (sum, methods) => sum + Object.keys(methods).length,
         0,
       );
-      assert.equal(opCount, 52, `生产构建 /openapi.json 应覆盖全部 52 个端点，实际为 ${opCount}`);
+      assert.equal(opCount, 59, `生产构建 /openapi.json 应覆盖全部 59 个端点，实际为 ${opCount}`);
       assert.equal(docsRes.status, 200);
       const html = await docsRes.text();
       assert.ok(html.toLowerCase().includes('scalar'), 'Scalar 文档页应渲染成功');

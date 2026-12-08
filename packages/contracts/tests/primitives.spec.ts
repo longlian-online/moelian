@@ -59,12 +59,12 @@ import {
   SortOrder,
   SortOrderSchema,
   splitClassificationTags,
+  StagingUnitStatus,
+  StagingUnitStatusSchema,
   TagKind,
   TagKindSchema,
   TagMatchMode,
   TagMatchModeSchema,
-  UploadBatchStatus,
-  UploadBatchStatusSchema,
   UsernameSchema,
   WorkTagBadgeSchema,
 } from '../src/common';
@@ -103,10 +103,11 @@ describe('enums', () => {
       'SerialLatestChapter',
       'CompletedLastChapter',
     ]);
-    expect(Object.values(UploadBatchStatus)).toEqual([
-      'Pending',
-      'Completed',
-      'Cancelled',
+    expect(Object.values(StagingUnitStatus)).toEqual([
+      'Uploading',
+      'Ready',
+      'Promoted',
+      'Discarded',
       'Expired',
     ]);
     expect(Object.values(SortOrder)).toEqual(['asc', 'desc']);
@@ -134,7 +135,7 @@ describe('enums', () => {
     expect(AdminResourceUploadTypeSchema.safeParse('ExtractManga').success).toBe(false);
     expect(ResourceStatusSchema.parse('Pending')).toBe('Pending');
     expect(ReaderClassificationSceneSchema.parse('FirstChapter')).toBe('FirstChapter');
-    expect(UploadBatchStatusSchema.parse('Cancelled')).toBe('Cancelled');
+    expect(StagingUnitStatusSchema.parse('Ready')).toBe('Ready');
     expect(SortOrderSchema.parse('desc')).toBe('desc');
     expect(TagMatchModeSchema.parse('ALL')).toBe('ALL');
     expect(PublicWorkSortSchema.parse('UPDATE')).toBe('UPDATE');
@@ -398,6 +399,8 @@ describe('errors and contract bases', () => {
     expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(25);
     expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(25);
     expect(DOMAIN_ERRORS).not.toHaveProperty('USER_DISABLED');
+    expect(DOMAIN_ERRORS).not.toHaveProperty('UPLOAD_BATCH_EXPIRED');
+    expect(DOMAIN_ERRORS).not.toHaveProperty('CHAPTER_UPLOADING');
 
     for (const code of Object.keys(APP_ERRORS)) {
       expect(resolveErrorStatus(code, -1)).not.toBe(-1);
@@ -413,6 +416,10 @@ describe('errors and contract bases', () => {
     expect(DOMAIN_ERROR_STATUS_MAP.TAG_KIND_LOCKED).toBe(409);
     expect(DOMAIN_ERROR_STATUS_MAP.CHAPTER_ORDER_STALE).toBe(409);
     expect(DOMAIN_ERROR_STATUS_MAP.RESOURCE_INVALID).toBe(400);
+    expect(DOMAIN_ERROR_STATUS_MAP.STAGING_UNIT_EXPIRED).toBe(410);
+    expect(DOMAIN_ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
+    expect(ERROR_STATUS_MAP.STAGING_UNIT_EXPIRED).toBe(410);
+    expect(ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
     expect(ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
     expect(DOMAIN_ERRORS.WORK_HAS_CHAPTERS).toEqual({
       message: '该作品下仍存在章节，请先清空章节后再删除',

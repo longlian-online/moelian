@@ -185,7 +185,7 @@ describe('monorepo cross-package boundary lint rules', () => {
     {
       name: 'apps/api/src/infra/storage 反向导入 modules/',
       dir: 'apps/api/src/infra/storage',
-      code: "import { UploadsService } from '../../modules/uploads/uploads.service.ts';\nexport const ref = UploadsService;\n",
+      code: "import { StagingUnitsService } from '../../modules/uploads/staging-units.service.ts';\nexport const ref = StagingUnitsService;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
     {
@@ -288,7 +288,7 @@ describe('monorepo cross-package boundary lint rules', () => {
     {
       name: 'apps/api/src/infra/storage 通过 #modules 反向导入 modules/',
       dir: 'apps/api/src/infra/storage',
-      code: "import { UploadsService } from '#modules/uploads/uploads.service.ts';\nexport const ref = UploadsService;\n",
+      code: "import { StagingUnitsService } from '#modules/uploads/staging-units.service.ts';\nexport const ref = StagingUnitsService;\n",
       expectedMessage: 'apps/api/src/infra 基础设施层禁止反向依赖 modules/ 或 jobs/',
     },
     {
@@ -368,6 +368,136 @@ describe('monorepo cross-package boundary lint rules', () => {
       code: "import { readFileSync } from 'node:fs';\nexport const read = readFileSync;\n",
       expectedMessage: 'apps/admin/src 浏览器源码禁止导入 Node 内置模块',
     },
+    {
+      name: 'packages/upload-engine/src/core 导入 @moelian/admin',
+      dir: 'packages/upload-engine/src/core',
+      code: "import adminPkg from '@moelian/admin';\nexport const ref = adminPkg;\n",
+      expectedMessage: 'packages/upload-engine 禁止反向依赖 apps/* 应用包',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 @moelian/db',
+      dir: 'packages/upload-engine/src/core',
+      code: "import type { DbClient } from '@moelian/db';\nexport type Probe = DbClient;\n",
+      expectedMessage: 'packages/upload-engine 禁止导入 @moelian/db 或 Prisma',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 react',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { useState } from 'react';\nexport const hook = useState;\n",
+      expectedMessage:
+        'packages/upload-engine 必须保持框架无关，禁止导入 Vue / Nuxt / React / NestJS',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 @nestjs/common',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { Injectable } from '@nestjs/common';\nexport const dec = Injectable;\n",
+      expectedMessage:
+        'packages/upload-engine 必须保持框架无关，禁止导入 Vue / Nuxt / React / NestJS',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 @moelian/contracts/public',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { publicContract } from '@moelian/contracts/public';\nexport const contract = publicContract;\n",
+      expectedMessage: 'packages/upload-engine 禁止导入 @moelian/contracts/public 公开站点契约',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 node:fs',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { readFileSync } from 'node:fs';\nexport const read = readFileSync;\n",
+      expectedMessage: 'packages/upload-engine/src/core 必须保持纯同构，禁止导入 Node 内置模块',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 ../client/index',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { getUploadEngineClientInfo } from '../client/index';\nexport const fn = getUploadEngineClientInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/core 禁止反向依赖 client 或 server 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 ../server/index',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { getUploadEngineServerInfo } from '../server/index';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/core 禁止反向依赖 client 或 server 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 @zip.js/zip.js',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { ZipReader } from '@zip.js/zip.js';\nexport const ref = ZipReader;\n",
+      expectedMessage:
+        'packages/upload-engine/src/core 禁止导入客户端专属上传依赖或运行时并发调度依赖',
+    },
+    {
+      name: 'packages/upload-engine/src/client 导入 node:path',
+      dir: 'packages/upload-engine/src/client',
+      code: "import { resolve } from 'node:path';\nexport const fn = resolve;\n",
+      expectedMessage: 'packages/upload-engine/src/client 浏览器源码禁止导入 Node 内置模块',
+    },
+    {
+      name: 'packages/upload-engine/src/client 导入 ../server/index',
+      dir: 'packages/upload-engine/src/client',
+      code: "import { getUploadEngineServerInfo } from '../server/index';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/client 禁止导入 server 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/client 通过 ../../src/server 穿透导入 server 子入口',
+      dir: 'packages/upload-engine/src/client',
+      code: "import { getUploadEngineServerInfo } from '../../src/server/index';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/client 禁止导入 server 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/client 通过 ../../../upload-engine 穿透导入自身包路径',
+      dir: 'packages/upload-engine/src/client',
+      code: "import { getUploadEngineServerInfo } from '../../../upload-engine/src/server/index';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage:
+        'packages/upload-engine 禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入',
+    },
+    {
+      name: 'packages/upload-engine/src/client 主线程源码直接导入 ./workers/processor.worker.ts',
+      dir: 'packages/upload-engine/src/client',
+      code: "import type * as WorkerModule from './workers/processor.worker.ts';\nexport type Probe = typeof WorkerModule;\n",
+      expectedMessage: 'packages/upload-engine/src/client 主线程源码禁止直接导入 workers/ 模块',
+    },
+    {
+      name: 'packages/upload-engine/src/server 导入 ../client/index',
+      dir: 'packages/upload-engine/src/server',
+      code: "import { getUploadEngineClientInfo } from '../client/index';\nexport const fn = getUploadEngineClientInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/server 禁止导入 client 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/server 通过 ../../src/client 穿透导入 client 子入口',
+      dir: 'packages/upload-engine/src/server',
+      code: "import { getUploadEngineClientInfo } from '../../src/client/index';\nexport const fn = getUploadEngineClientInfo;\n",
+      expectedMessage: 'packages/upload-engine/src/server 禁止导入 client 子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/server 导入 @jsquash/webp',
+      dir: 'packages/upload-engine/src/server',
+      code: "import encode from '@jsquash/webp/encode';\nexport const fn = encode;\n",
+      expectedMessage: 'packages/upload-engine/src/server 禁止导入客户端专属上传依赖',
+    },
+    {
+      name: 'apps/admin/src 导入 @moelian/upload-engine/server',
+      dir: 'apps/admin/src',
+      code: "import { getUploadEngineServerInfo } from '@moelian/upload-engine/server';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage: 'apps/admin 前端禁止导入 @moelian/upload-engine/server 服务端子入口',
+    },
+    {
+      name: 'apps/api/src 导入 @moelian/upload-engine/client',
+      dir: 'apps/api/src',
+      code: "import { getUploadEngineClientInfo } from '@moelian/upload-engine/client';\nexport const fn = getUploadEngineClientInfo;\n",
+      expectedMessage: 'apps/api 后端服务禁止导入 @moelian/upload-engine/client 浏览器子入口',
+    },
+    {
+      name: 'packages/contracts/src 导入 @moelian/upload-engine/core',
+      dir: 'packages/contracts/src',
+      code: "import { UPLOAD_ENGINE_PACKAGE_NAME } from '@moelian/upload-engine/core';\nexport const name = UPLOAD_ENGINE_PACKAGE_NAME;\n",
+      expectedMessage: 'packages/contracts 为底层静态契约真源，禁止反向依赖 @moelian/upload-engine',
+    },
+    {
+      name: 'packages/db/src 导入 @moelian/upload-engine/server',
+      dir: 'packages/db/src',
+      code: "import { getUploadEngineServerInfo } from '@moelian/upload-engine/server';\nexport const fn = getUploadEngineServerInfo;\n",
+      expectedMessage: 'packages/db 为纯数据库包，禁止反向依赖 @moelian/upload-engine',
+    },
   ])('拦截违规场景：$name', (probe) => {
     expect(runViolationProbe(probe)).toEqual(EXPECTED_BLOCKED_RESULT);
   });
@@ -407,5 +537,63 @@ describe('monorepo cross-package boundary lint rules', () => {
       '.mts',
     );
     expect(configResult.status).toBe(0);
+  });
+
+  it('允许 packages/upload-engine 合法单向导入及 apps/{admin,api} 消费对应子入口', () => {
+    const coreResult = lintTemporaryFile(
+      'packages/upload-engine/src/core',
+      "import type * as ContractsCommon from '@moelian/contracts/common';\n\nexport type Probe = typeof ContractsCommon;\n",
+    );
+    expect(coreResult.status).toBe(0);
+
+    const clientResult = lintTemporaryFile(
+      'packages/upload-engine/src/client',
+      "import { UPLOAD_ENGINE_PACKAGE_NAME } from '../core/index.ts';\n\nexport const name = UPLOAD_ENGINE_PACKAGE_NAME;\n",
+    );
+    expect(clientResult.status).toBe(0);
+
+    const serverResult = lintTemporaryFile(
+      'packages/upload-engine/src/server',
+      [
+        "import { randomUUID } from 'node:crypto';",
+        '',
+        "import { UPLOAD_ENGINE_PACKAGE_NAME } from '../core/index.ts';",
+        '',
+        'export const probe = { randomUUID, UPLOAD_ENGINE_PACKAGE_NAME };',
+        '',
+      ].join('\n'),
+    );
+    expect(serverResult.status).toBe(0);
+
+    const configResult = lintTemporaryFile(
+      'packages/upload-engine',
+      "import { fileURLToPath } from 'node:url';\n\nexport const dir = fileURLToPath(new URL('.', import.meta.url));\n",
+      '.mts',
+    );
+    expect(configResult.status).toBe(0);
+
+    const adminResult = lintTemporaryFile(
+      'apps/admin/src',
+      [
+        "import type * as UploadClient from '@moelian/upload-engine/client';",
+        "import type * as UploadCore from '@moelian/upload-engine/core';",
+        '',
+        'export type Probe = [typeof UploadClient, typeof UploadCore];',
+        '',
+      ].join('\n'),
+    );
+    expect(adminResult.status).toBe(0);
+
+    const apiResult = lintTemporaryFile(
+      'apps/api/src/infra/storage',
+      [
+        "import type * as UploadCore from '@moelian/upload-engine/core';",
+        "import type * as UploadServer from '@moelian/upload-engine/server';",
+        '',
+        'export type Probe = [typeof UploadCore, typeof UploadServer];',
+        '',
+      ].join('\n'),
+    );
+    expect(apiResult.status).toBe(0);
   });
 });

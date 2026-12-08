@@ -12,7 +12,7 @@ import type { InvalidateSessionOptions, RefreshSessionOptions } from '@/features
 import { useAuthStore } from '@/features/auth/auth.store';
 import { adminContract } from '@moelian/contracts/admin';
 import { authContract } from '@moelian/contracts/auth';
-import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
+import { APP_ERRORS, ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 import { resolveApiEndpoint } from './env';
@@ -23,6 +23,10 @@ const AUTH_LOGOUT_PROCEDURE = 'auth.logout';
 const ADMIN_DISABLED_CODE: AppErrorCode = 'ADMIN_DISABLED';
 const UNAUTHORIZED_CODE: AppErrorCode = 'UNAUTHORIZED';
 const BEARER_HEADER_RE = /^Bearer[ \t]+(\S+)$/i;
+
+export const APP_ERROR_MESSAGE_MAP: ReadonlyMap<string, string> = new Map<string, string>(
+  Object.entries(APP_ERRORS).map(([code, spec]) => [code, spec.message]),
+);
 
 export const extractOrpcErrorCode = (error: unknown): string | undefined =>
   error instanceof ORPCError && typeof error.code === 'string' ? error.code : undefined;

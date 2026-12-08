@@ -118,6 +118,20 @@ catalogs:
     zod: ^4.6.7
     zustand: ^5.1.0
 
+  upload:
+    '@jsquash/jpeg': ^1.6.0
+    '@jsquash/png': ^3.1.1
+    '@jsquash/webp': ^1.5.0
+    '@zip.js/zip.js': ^2.25.1
+    comlink: ^4.4.2
+    fast-xml-parser: ^5.12.1
+    file-selector: ^5.0.3
+    file-type: ^22.3.0
+    idb: ^8.0.4
+    jschardet: ^4.1.0
+    p-queue: ^10.0.0
+    p-retry: ^9.0.0
+
   build:
     '@oxc-node/core': ^1.0.3
     tsdown: ^0.23.7

@@ -9,6 +9,7 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { sanitizeLogValue } from '#infra/observability/log-sanitizer.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
+import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import {
   AccountStatus,
   ContentType,
@@ -19,9 +20,11 @@ import {
   SerialStatus,
   TagKind,
 } from '@moelian/db';
+import { stagingPrefix } from '@moelian/upload-engine/core';
 
 import { AppModule, configureApiApp } from '../../src/app.module.ts';
 import { signTestAccessToken } from '../helpers/auth.ts';
+import { createInMemoryFakeStorage } from '../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../helpers/pglite-db.ts';
 
@@ -40,7 +43,7 @@ const extractRefreshCookie = (headers: {
   return REFRESH_COOKIE_PATTERN.exec(headerStr)?.[1];
 };
 
-describe('Full AppModule E2E 契约与安全验收（11 域 52 端点，PGlite 真实库）', () => {
+describe('Full AppModule E2E 契约与安全验收（11 域 59 端点，PGlite 真实库）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication | undefined;
 
@@ -64,7 +67,10 @@ describe('Full AppModule E2E 契约与安全验收（11 域 52 端点，PGlite �
     await testDb.close();
   });
 
-  const bootFullApp = async (options?: { readonly docsEnabled?: boolean }) => {
+  const bootFullApp = async (options?: {
+    readonly docsEnabled?: boolean;
+    readonly storage?: ObjectStorageService;
+  }) => {
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('DATABASE_URL', 'postgresql://e2e:e2e@127.0.0.1:5432/moelian_api_test');
     vi.stubEnv('JWT_SECRET', TEST_JWT_SECRET);
@@ -72,12 +78,15 @@ describe('Full AppModule E2E 契约与安全验收（11 域 52 端点，PGlite �
     vi.stubEnv('CRON_ENABLED', 'false');
     vi.stubEnv('COS_URL', 'https://cdn.example.com');
 
-    const moduleRef = await Test.createTestingModule({
+    const builder = Test.createTestingModule({
       imports: [AppModule.forRoot()],
     })
       .overrideProvider(DB_CLIENT)
-      .useValue(testDb.db)
-      .compile();
+      .useValue(testDb.db);
+    if (options?.storage) {
+      builder.overrideProvider(ObjectStorageService).useValue(options.storage);
+    }
+    const moduleRef = await builder.compile();
 
     const adapter = new NodeAdapter({ trustProxy: 'loopback' });
     const instance = moduleRef.createNestApplication<NestNodeApplication>(adapter, {
@@ -153,7 +162,7 @@ describe('Full AppModule E2E 契约与安全验收（11 域 52 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部 11 个业务域与 52 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部 11 个业务域与 59 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -179,7 +188,7 @@ describe('Full AppModule E2E 契约与安全验收（11 域 52 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(52);
+    expect(operationCount).toBe(59);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -838,18 +847,435 @@ describe('Full AppModule E2E 契约与安全验收（11 域 52 端点，PGlite �
     expect(emptyWorkRes.statusCode).toBe(400);
     expect(emptyWorkRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
 
-    const emptyBatchRes = await instance.inject({
+    const emptyStagingRes = await instance.inject({
       method: 'POST',
-      url: '/admin/upload-batches',
+      url: '/admin/staging-units',
       headers: {
         authorization: `Bearer ${adminToken}`,
         'content-type': 'application/json',
       },
       payload: '',
     });
-    expect(emptyBatchRes.statusCode).toBe(400);
-    expect(emptyBatchRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
+    expect(emptyStagingRes.statusCode).toBe(400);
+    expect(emptyStagingRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
+
+    const retiredBatchRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/upload-batches',
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        'content-type': 'application/json',
+      },
+      payload: '{}',
+    });
+    expect(retiredBatchRes.statusCode).toBe(404);
 
     expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('覆盖 resources.verify、stagingUnits 全链路、chapters.updateNovelIndex 与 2MB 流式 413 拒收', async () => {
+    const encoder = new TextEncoder();
+    const { storage, objects } = createInMemoryFakeStorage();
+
+    const admin = await testDb.db.admin.create({
+      data: {
+        username: 'staging_e2e_admin',
+        nickname: '收稿站务',
+        password: 'hash',
+        status: AccountStatus.Active,
+      },
+    });
+    const mangaWork = await testDb.db.work.create({
+      data: {
+        title: 'E2E 漫画作品',
+        content_type: ContentType.Manga,
+        author: '作者',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+    });
+    const novelWork = await testDb.db.work.create({
+      data: {
+        title: 'E2E 小说作品',
+        content_type: ContentType.Novel,
+        author: '作者',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+    });
+
+    const { app: instance } = await bootFullApp({ storage });
+    const token = await signToken({ id: admin.id, username: admin.username });
+    const jsonHeaders = {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+    };
+
+    // 1. 单图直传创建与 verify 核验（未上传 400 -> 写对象后 200）
+    const createRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/resources',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ type: 'Cover', ext: 'webp', size: 256 }),
+    });
+    expect(createRes.statusCode).toBe(201);
+    const createdResource = createRes.json<{ id: number; url: string }>();
+
+    const verifyMissing = await instance.inject({
+      method: 'POST',
+      url: `/admin/resources/${createdResource.id}/verify`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(verifyMissing.statusCode).toBe(400);
+    expect(verifyMissing.json()).toMatchObject({ code: 'RESOURCE_NOT_UPLOADED' });
+
+    const storedRes = await testDb.db.resource.findUnique({ where: { id: createdResource.id } });
+    expect(storedRes?.key).toBeTruthy();
+    objects.set(storedRes?.key ?? '', new Uint8Array(256));
+
+    const verifyOk = await instance.inject({
+      method: 'POST',
+      url: `/admin/resources/${createdResource.id}/verify`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(verifyOk.statusCode).toBe(200);
+    expect(verifyOk.json()).toMatchObject({ id: createdResource.id, verified: true });
+
+    // 2. 漫画 StagingUnit 完整 HTTP 链路
+    const mangaCreateRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/staging-units',
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        requestId: 'e2e-manga-unit-1',
+        contentType: ContentType.Manga,
+        title: '第一话',
+        sortHint: 1,
+        files: [
+          {
+            fileId: 'p1',
+            storageName: 'raw_1.webp',
+            originalName: '01.jpg',
+            size: 120,
+            kept: true,
+          },
+          {
+            fileId: 'p2',
+            storageName: 'raw_2.webp',
+            originalName: '999_tail.jpg',
+            size: 60,
+            kept: true,
+            flaggedReason: 'suspicious_tail_name',
+          },
+        ],
+      }),
+    });
+    expect(mangaCreateRes.statusCode).toBe(201);
+    const mangaUnit = mangaCreateRes.json<{ id: string; version: number }>();
+    const mangaPrefix = stagingPrefix(mangaUnit.id);
+    objects.set(`${mangaPrefix}raw_1.webp`, new Uint8Array(120));
+    objects.set(`${mangaPrefix}raw_2.webp`, new Uint8Array(60));
+
+    const sealRes = await instance.inject({
+      method: 'POST',
+      url: `/admin/staging-units/${mangaUnit.id}/seal`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(sealRes.statusCode).toBe(200);
+    const sealed = sealRes.json<{ version: number; status: string; pageCount: number }>();
+    expect(sealed).toMatchObject({ status: 'Ready', pageCount: 2 });
+
+    const listRes = await instance.inject({
+      method: 'GET',
+      url: '/admin/staging-units?status=Ready&unboundOnly=true&page=1&limit=20',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(listRes.statusCode).toBe(200);
+    const listBody = listRes.json<{
+      items: Array<{ id: string; flaggedCount: number; previewUrl: string | null }>;
+      total: number;
+    }>();
+    expect(listBody.total).toBe(1);
+    expect(listBody.items[0]).toMatchObject({ id: mangaUnit.id, flaggedCount: 1 });
+    expect(listBody.items[0]?.previewUrl).toContain('raw_1.webp');
+
+    const getRes = await instance.inject({
+      method: 'GET',
+      url: `/admin/staging-units/${mangaUnit.id}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(getRes.statusCode).toBe(200);
+
+    const patchRes = await instance.inject({
+      method: 'PATCH',
+      url: `/admin/staging-units/${mangaUnit.id}`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        version: sealed.version,
+        workId: mangaWork.id,
+        files: [
+          { fileId: 'p1', kept: true },
+          { fileId: 'p2', kept: false },
+        ],
+      }),
+    });
+    expect(patchRes.statusCode).toBe(200);
+    const patched = patchRes.json<{ version: number; pageCount: number }>();
+    expect(patched.pageCount).toBe(1);
+
+    const stalePatchRes = await instance.inject({
+      method: 'PATCH',
+      url: `/admin/staging-units/${mangaUnit.id}`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({ version: sealed.version, title: '过期版本' }),
+    });
+    expect(stalePatchRes.statusCode).toBe(409);
+    expect(stalePatchRes.json()).toMatchObject({ code: 'UPLOAD_STATE_CONFLICT' });
+
+    const promoteRes = await instance.inject({
+      method: 'POST',
+      url: `/admin/staging-units/${mangaUnit.id}/promote`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        version: patched.version,
+        workId: mangaWork.id,
+        autoPublish: true,
+        publishWork: true,
+      }),
+    });
+    expect(promoteRes.statusCode).toBe(200);
+    const promoted = promoteRes.json<{
+      chapterId: number;
+      chapterStatus: string;
+      workStatus: string;
+    }>();
+    expect(promoted).toMatchObject({
+      chapterStatus: PublishStatus.Published,
+      workStatus: PublishStatus.Published,
+    });
+    const promotedChapter = await testDb.db.chapter.findUnique({
+      where: { id: promoted.chapterId },
+      include: { product: true },
+    });
+    expect(objects.has(`${promotedChapter?.product?.key ?? ''}000001.webp`)).toBe(true);
+    expect(objects.has(`${promotedChapter?.product?.key ?? ''}000002.webp`)).toBe(false);
+
+    // 3. 小说暂存改字 -> 转正 -> 预览透出 imageKey -> 已入库写时复制改字
+    const initNovelBytes = encoder.encode(
+      JSON.stringify([
+        { type: 'text', content: '初稿正文' },
+        { type: 'img', url: 'placeholder_1' },
+      ]),
+    );
+    const novelCreateRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/staging-units',
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        requestId: 'e2e-novel-unit-1',
+        contentType: ContentType.Novel,
+        title: '小说第一章',
+        files: [
+          {
+            fileId: 'idx',
+            storageName: 'index.json',
+            originalName: 'index.json',
+            size: initNovelBytes.byteLength,
+            kept: true,
+          },
+          {
+            fileId: 'img1',
+            storageName: 'placeholder_1.webp',
+            originalName: '1.webp',
+            size: 180,
+            kept: true,
+          },
+        ],
+      }),
+    });
+    expect(novelCreateRes.statusCode).toBe(201);
+    const novelUnit = novelCreateRes.json<{ id: string }>();
+    const novelPrefix = stagingPrefix(novelUnit.id);
+    objects.set(`${novelPrefix}index.json`, initNovelBytes);
+    objects.set(`${novelPrefix}placeholder_1.webp`, new Uint8Array(180));
+
+    const novelSealRes = await instance.inject({
+      method: 'POST',
+      url: `/admin/staging-units/${novelUnit.id}/seal`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(novelSealRes.statusCode).toBe(200);
+    const novelSealed = novelSealRes.json<{ version: number }>();
+
+    const stagingEditRes = await instance.inject({
+      method: 'PUT',
+      url: `/admin/staging-units/${novelUnit.id}/novel-index`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        version: novelSealed.version,
+        blocks: [
+          { type: 'text', content: '暂存修订正文' },
+          { type: 'img', url: 'placeholder_1' },
+        ],
+      }),
+    });
+    expect(stagingEditRes.statusCode).toBe(200);
+    const stagingEdited = stagingEditRes.json<{ version: number; wordCount: number }>();
+    expect(stagingEdited.wordCount).toBe(6);
+
+    const novelPromoteRes = await instance.inject({
+      method: 'POST',
+      url: `/admin/staging-units/${novelUnit.id}/promote`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        version: stagingEdited.version,
+        workId: novelWork.id,
+        autoPublish: false,
+        publishWork: false,
+      }),
+    });
+    expect(novelPromoteRes.statusCode).toBe(200);
+    const novelPromoted = novelPromoteRes.json<{ chapterId: number }>();
+    const oldChapterBeforeEdit = await testDb.db.chapter.findUnique({
+      where: { id: novelPromoted.chapterId },
+      select: { product_id: true },
+    });
+
+    const previewRes = await instance.inject({
+      method: 'GET',
+      url: `/admin/chapters/${novelPromoted.chapterId}/preview`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(previewRes.statusCode).toBe(200);
+    expect(previewRes.json()).toMatchObject({
+      contentType: ContentType.Novel,
+      blocks: [
+        { type: 'text', content: '暂存修订正文' },
+        {
+          type: 'img',
+          imageKey: 'placeholder_1',
+        },
+      ],
+    });
+
+    const chapterEditRes = await instance.inject({
+      method: 'PUT',
+      url: `/admin/chapters/${novelPromoted.chapterId}/novel-index`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        blocks: [
+          { type: 'text', content: '已入库在线改字后的正文' },
+          { type: 'img', url: 'placeholder_1' },
+        ],
+      }),
+    });
+    expect(chapterEditRes.statusCode).toBe(200);
+    const chapterEdited = chapterEditRes.json<{
+      chapterId: number;
+      wordCount: number;
+      productId: number;
+    }>();
+    expect(chapterEdited.wordCount).toBe(11);
+    expect(chapterEdited.productId).not.toBe(oldChapterBeforeEdit?.product_id);
+    const oldProdAfter = await testDb.db.resource.findUnique({
+      where: { id: oldChapterBeforeEdit?.product_id ?? 0 },
+    });
+    expect(oldProdAfter?.status).toBe(ResourceStatus.Pending);
+
+    // 4. batchPromote 与 discard
+    const batchUnitRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/staging-units',
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        requestId: 'e2e-batch-unit-1',
+        contentType: ContentType.Novel,
+        title: '小说第二章',
+        files: [
+          {
+            fileId: 'idx',
+            storageName: 'index.json',
+            originalName: 'index.json',
+            size: encoder.encode('[{"type":"text","content":"第二章"}]').byteLength,
+            kept: true,
+          },
+        ],
+      }),
+    });
+    expect(batchUnitRes.statusCode).toBe(201);
+    const batchUnit = batchUnitRes.json<{ id: string }>();
+    objects.set(
+      `${stagingPrefix(batchUnit.id)}index.json`,
+      encoder.encode('[{"type":"text","content":"第二章"}]'),
+    );
+    const batchSeal = await instance.inject({
+      method: 'POST',
+      url: `/admin/staging-units/${batchUnit.id}/seal`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const batchSealed = batchSeal.json<{ version: number }>();
+
+    const batchPromoteRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/staging-units/batch-promote',
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        workId: novelWork.id,
+        units: [{ id: batchUnit.id, version: batchSealed.version }],
+        autoPublish: true,
+        publishWork: true,
+      }),
+    });
+    expect(batchPromoteRes.statusCode).toBe(200);
+    expect(batchPromoteRes.json()).toMatchObject({
+      workId: novelWork.id,
+      workStatus: PublishStatus.Published,
+    });
+
+    const discardTargetRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/staging-units',
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        requestId: 'e2e-discard-unit',
+        contentType: ContentType.Manga,
+        title: '待放弃单元',
+        files: [
+          {
+            fileId: 'p1',
+            storageName: '000001.webp',
+            originalName: '01.jpg',
+            size: 100,
+            kept: true,
+          },
+        ],
+      }),
+    });
+    expect(discardTargetRes.statusCode).toBe(201);
+    const discardId = discardTargetRes.json<{ id: string }>().id;
+    const discardRes = await instance.inject({
+      method: 'DELETE',
+      url: `/admin/staging-units/${discardId}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(discardRes.statusCode).toBe(200);
+    expect(discardRes.json()).toEqual({ id: discardId, discarded: true });
+
+    // 5. POST /admin/staging-units 超 2MB 载荷流式 413 拦截
+    const oversizedRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/staging-units',
+      headers: {
+        ...jsonHeaders,
+        'content-length': String(2 * 1024 * 1024 + 1),
+      },
+      payload: '{}',
+    });
+    expect(oversizedRes.statusCode).toBe(413);
+    expect(oversizedRes.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
   });
 });

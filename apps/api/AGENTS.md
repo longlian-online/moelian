@@ -12,7 +12,7 @@
   - `src/jobs/<job>/`：承载非 HTTP 触发的后台编排任务（当前为 `jobs/cleanup/`、`jobs/work-metrics/`）。目录内仅允许 `<job>.module.ts`、`<job>.scheduler.ts`、`*.job.ts`；全局 `ScheduleModule.forRoot()` 统一注册在 `AppModule`，不在具体任务模块中私自调用。
 - **底座纯度与 `@Global()` 边界**：
   - 仅技术底座模块可标注 `@Global()`（当前为 `AppConfigModule`、`ObservabilityModule`、`ErrorsModule`、`DbModule`、`StorageModule`、`AppOrpcModule`、`SecurityModule`；平台端点模块 `DocsModule`、`HealthModule`、`SystemModule` 不标 `@Global()`）；`src/modules/` 与 `src/jobs/` 严禁 `@Global()`，跨模块依赖必须显式写入 `imports`。
-  - 除 `src/infra/db/` 与 `src/infra/health/` 外，整个 `src/infra/` 禁止导入 `@moelian/db` 或 Prisma；`src/infra/db/` 仅保留连接生命周期（`db.module.ts`、`db.tokens.ts`）；`src/infra/storage/` 仅提供厂商无关的对象存储抽象 `ObjectStorageService` 及双驱动（`CosObjectStorageService` 供生产/SIT、`LocalObjectStorageService` + `/__dev/storage/*` 仅限非生产本地开发，零业务前缀或枚举知识）。
+  - 除 `src/infra/db/` 与 `src/infra/health/` 外，整个 `src/infra/` 禁止导入 `@moelian/db` 或 Prisma；`src/infra/db/` 仅保留连接生命周期（`db.module.ts`、`db.tokens.ts`）；`src/infra/storage/` 定义抽象 DI 令牌基类 `ObjectStorageService`（实现 `@moelian/upload-engine/server` 的 `ObjectStoragePort`）并提供双驱动实现：`CosObjectStorageService`（供生产/SIT，零业务前缀、枚举或 `AppError` 知识）与 `LocalObjectStorageService`（仅非生产本地开发，存储原语零业务前缀/枚举知识，仅在 `/__dev/storage/*` 本地验签与流式读写边界抛 `AppError`），并通过 `storage.tokens.ts` 在 `@Global()` `StorageModule` 导出 `UPLOAD_STORAGE_ORCHESTRATOR`；`modules/uploads/` 负责 `StagingUnit` 生命周期与转正事务（`StagingUnitsService` 与 `StagingPromoteService`）。
   - `src/modules/` 与 `src/jobs/` 禁止直接访问 `process.env`（一律注入 `AppConfigService`）；`*.constants.ts` 与 `*.helper.ts` 仅承载无状态常量或纯函数，禁止 `@Injectable()`。
 - **模块封装与层内流向**：
   - 跨模块及 `jobs/` 引用 `modules/<B>/*` 时，仅允许导入 `*.module.ts` 或 `*.service.ts`，且每个 `*.module.ts` 的 `exports` 仅允许导出 `*Service`。

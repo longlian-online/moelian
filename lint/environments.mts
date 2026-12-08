@@ -11,14 +11,14 @@ const PLAIN_JS_UNSAFE_RULES: DummyRuleMap = {
 
 export const ENVIRONMENT_OVERRIDES: Array<OxlintOverride> = [
   {
-    files: ['apps/main/app/workers/**/*.ts', 'apps/admin/src/workers/**/*.ts'],
+    files: ['apps/main/app/workers/**/*.ts', 'packages/upload-engine/src/client/workers/**/*.ts'],
     rules: {
       // DedicatedWorkerGlobalScope.postMessage(message, transfer?) 不存在 targetOrigin 参数
       'unicorn/require-post-message-target-origin': 'off',
     },
   },
   {
-    files: ['apps/admin/vite.config.ts', 'apps/admin/*.mts'],
+    files: ['apps/admin/vite.config.ts', 'apps/admin/*.mts', 'packages/upload-engine/*.mts'],
     env: { node: true },
   },
   {

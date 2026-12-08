@@ -1,0 +1,566 @@
+import { DragDropProvider } from '@dnd-kit/react';
+import { Button, Input, Spinner, toast } from '@heroui/react';
+import { safe } from '@orpc/client';
+import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
+import { AlertTriangle, RotateCcw, Save, Sparkles } from 'lucide-react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+
+import { Lightbox } from '@/components/Lightbox';
+import type { LightboxImageItem } from '@/components/Lightbox';
+import { StatusBadge } from '@/components/StatusBadge';
+import { formatAdminUploadError } from '@/features/upload/engine';
+import { moveArrayItem, resolveSortableMove } from '@/lib/dnd';
+import { formatByteSize } from '@/lib/format';
+import { orpcClient } from '@/lib/orpc';
+import { queryClient } from '@/lib/query-client';
+import type { StagingUnitFileDetail } from '@moelian/contracts/admin';
+import { UPLOAD_LIMITS } from '@moelian/contracts/common';
+
+import {
+  CloudMangaPageCard,
+  formatOutputPageNumber,
+  MIN_KEPT_PAGE_MESSAGE,
+} from './CloudMangaPageCard';
+import {
+  classifyStagingSaveError,
+  invalidateStagingCaches,
+  resolveActiveWorkbenchError,
+} from './staging-helpers';
+import type {
+  ScopedWorkbenchError,
+  StagingWorkbenchProps,
+  WorkbenchSaveOptions,
+} from './staging-helpers';
+import { StagingWorkbenchAlert } from './StagingWorkbenchAlert';
+
+const VIRTUAL_ROW_ESTIMATE_PX = 286;
+const VIRTUAL_ROW_OVERSCAN = 3;
+const INITIAL_GRID_RECT = { width: 880, height: 560 };
+const DEFAULT_CONTAINER_WIDTH = 960;
+const MIN_COLUMN_COUNT = 2;
+const MAX_COLUMN_COUNT = 7;
+const COLUMN_PITCH_PX = 166;
+const COLUMN_GAP_PX = 10;
+
+const resolveCloudGridColumns = (width: number): number =>
+  Math.max(
+    MIN_COLUMN_COUNT,
+    Math.min(MAX_COLUMN_COUNT, Math.floor((width + COLUMN_GAP_PX) / COLUMN_PITCH_PX)),
+  );
+
+const areMangaFilesEqual = (
+  left: ReadonlyArray<StagingUnitFileDetail>,
+  right: ReadonlyArray<StagingUnitFileDetail>,
+): boolean => {
+  if (left.length !== right.length) {
+    return false;
+  }
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (a === undefined || b === undefined || a.fileId !== b.fileId || a.kept !== b.kept) {
+      return false;
+    }
+  }
+  return true;
+};
+
+interface MangaWorkbenchDraft {
+  readonly unitId: string;
+  readonly baseVersion: number;
+  readonly title: string;
+  readonly files: ReadonlyArray<StagingUnitFileDetail>;
+}
+
+interface CloudMangaVirtualRowsProps {
+  readonly files: ReadonlyArray<StagingUnitFileDetail>;
+  readonly keptOutputNumbers: ReadonlyArray<number | null>;
+  readonly keptCount: number;
+  readonly columns: number;
+  readonly disabled: boolean;
+  readonly onOpenLightbox: (index: number) => void;
+  readonly onMoveTo: (from: number, to: number) => void;
+  readonly onToggleKept: (index: number) => void;
+}
+
+const CloudMangaVirtualRows = ({
+  files,
+  keptOutputNumbers,
+  keptCount,
+  columns,
+  disabled,
+  onOpenLightbox,
+  onMoveTo,
+  onToggleKept,
+}: CloudMangaVirtualRowsProps) => {
+  'use no memo';
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const rowCount = Math.ceil(files.length / columns);
+
+  // oxlint-disable-next-line react/incompatible-library -- 独立叶组件已声明 'use no memo' 隔离 TanStack Virtual 可变实例
+  const virtualizer = useVirtualizer({
+    count: rowCount,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => VIRTUAL_ROW_ESTIMATE_PX,
+    overscan: VIRTUAL_ROW_OVERSCAN,
+    initialRect: INITIAL_GRID_RECT,
+    observeElementRect: (instance, cb) =>
+      observeElementRect(instance, (rect) => {
+        if (rect.width > 0 || rect.height > 0) {
+          cb(rect);
+        }
+      }),
+  });
+
+  return (
+    <div
+      ref={scrollRef}
+      className="studio-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-4"
+      data-testid="cloud-manga-virtual-list"
+    >
+      <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const rowStart = virtualRow.index * columns;
+          const rowFiles = files.slice(rowStart, rowStart + columns);
+          return (
+            <div
+              key={virtualRow.key}
+              ref={virtualizer.measureElement}
+              className="absolute top-0 left-0 grid w-full gap-2.5 pb-2.5"
+              data-index={virtualRow.index}
+              style={{
+                transform: `translateY(${virtualRow.start}px)`,
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+              }}
+            >
+              {rowFiles.map((file, colIndex) => {
+                const absoluteIndex = rowStart + colIndex;
+                return (
+                  <CloudMangaPageCard
+                    key={file.fileId}
+                    disabled={disabled}
+                    file={file}
+                    index={absoluteIndex}
+                    keptCount={keptCount}
+                    keptOutputNumber={keptOutputNumbers[absoluteIndex] ?? null}
+                    total={files.length}
+                    onMoveTo={onMoveTo}
+                    onOpenLightbox={onOpenLightbox}
+                    onToggleKept={onToggleKept}
+                  />
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export const CloudMangaWorkbench = ({
+  unit,
+  onRequestRefresh,
+  onDirtyChange,
+  saveHandleRef,
+}: StagingWorkbenchProps) => {
+  const [draft, setDraft] = useState<MangaWorkbenchDraft | null>(null);
+  const [submitError, setSubmitError] = useState<ScopedWorkbenchError | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState(DEFAULT_CONTAINER_WIDTH);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (containerElement === null || typeof ResizeObserver !== 'function') {
+      return undefined;
+    }
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (width !== undefined && width > 0) {
+        setContainerWidth(Math.floor(width));
+      }
+    });
+    observer.observe(containerElement);
+    return () => {
+      observer.disconnect();
+    };
+  }, [containerElement]);
+
+  const activeDraft =
+    draft !== null && draft.unitId === unit.id && draft.baseVersion === unit.version ? draft : null;
+  const activeError = resolveActiveWorkbenchError(submitError, unit.id, unit.version);
+
+  const effectiveTitle = activeDraft?.title ?? unit.title;
+  const effectiveFiles = activeDraft?.files ?? unit.files;
+  const titleDirty = effectiveTitle.trim() !== unit.title.trim();
+  const filesDirty = !areMangaFilesEqual(effectiveFiles, unit.files);
+  const isDirty = titleDirty || filesDirty;
+  const isConflict = activeError?.kind === 'conflict' || activeError?.kind === 'expired';
+  const isDisabled = isSaving || isRefreshing || isConflict;
+
+  let keptCount = 0;
+  let keptTotalSize = 0;
+  let totalFlaggedCount = 0;
+  let flaggedKeptCount = 0;
+  const keptOutputNumbers: Array<number | null> = [];
+
+  for (const file of effectiveFiles) {
+    if (file.kept) {
+      keptCount += 1;
+      keptTotalSize += file.size;
+      keptOutputNumbers.push(keptCount);
+    } else {
+      keptOutputNumbers.push(null);
+    }
+    if (file.flaggedReason !== undefined && file.flaggedReason.length > 0) {
+      totalFlaggedCount += 1;
+      if (file.kept) {
+        flaggedKeptCount += 1;
+      }
+    }
+  }
+
+  const updateDraft = (
+    nextTitle: string,
+    nextFiles: ReadonlyArray<StagingUnitFileDetail>,
+  ): void => {
+    setDraft({
+      unitId: unit.id,
+      baseVersion: unit.version,
+      title: nextTitle,
+      files: nextFiles,
+    });
+    if (activeError?.kind === 'error') {
+      setSubmitError(null);
+    }
+    const nextDirty =
+      nextTitle.trim() !== unit.title.trim() || !areMangaFilesEqual(nextFiles, unit.files);
+    onDirtyChange?.({ unitId: unit.id, version: unit.version, dirty: nextDirty });
+  };
+
+  const handleMovePage = (from: number, to: number): void => {
+    const moved = moveArrayItem(effectiveFiles, from, to);
+    if (moved !== effectiveFiles) {
+      updateDraft(effectiveTitle, moved);
+    }
+  };
+
+  const handleToggleKept = (index: number): void => {
+    const target = effectiveFiles[index];
+    if (target === undefined) {
+      return;
+    }
+    if (target.kept && keptCount <= 1) {
+      toast.warning(MIN_KEPT_PAGE_MESSAGE);
+      return;
+    }
+    const nextFiles = effectiveFiles.map((file, idx) =>
+      idx === index ? { ...file, kept: !file.kept } : file,
+    );
+    updateDraft(effectiveTitle, nextFiles);
+  };
+
+  const handleToggleAllFlagged = (): void => {
+    if (totalFlaggedCount === 0) {
+      return;
+    }
+    if (flaggedKeptCount > 0) {
+      const deselected = effectiveFiles.map((file) =>
+        file.flaggedReason !== undefined && file.flaggedReason.length > 0
+          ? { ...file, kept: false }
+          : file,
+      );
+      if (deselected.every((file) => !file.kept)) {
+        const guarded = deselected.map((file, index) =>
+          index === 0 ? { ...file, kept: true } : file,
+        );
+        updateDraft(effectiveTitle, guarded);
+        toast.warning(MIN_KEPT_PAGE_MESSAGE);
+        return;
+      }
+      updateDraft(effectiveTitle, deselected);
+      return;
+    }
+    const restored = effectiveFiles.map((file) =>
+      file.flaggedReason !== undefined && file.flaggedReason.length > 0
+        ? { ...file, kept: true }
+        : file,
+    );
+    updateDraft(effectiveTitle, restored);
+  };
+
+  const handleReset = (): void => {
+    setDraft(null);
+    setSubmitError(null);
+    onDirtyChange?.({ unitId: unit.id, version: unit.version, dirty: false });
+  };
+
+  const handleRefreshLatest = async (): Promise<void> => {
+    setIsRefreshing(true);
+    const { error } = await safe(onRequestRefresh());
+    setIsRefreshing(false);
+    if (error !== null) {
+      toast.danger(formatAdminUploadError(error, '刷新暂存单元失败，请稍后重试'));
+      return;
+    }
+    setDraft(null);
+    setSubmitError(null);
+    onDirtyChange?.({ unitId: unit.id, version: unit.version, dirty: false });
+  };
+
+  const handleSave = async (options?: WorkbenchSaveOptions): Promise<number | null> => {
+    if (isDisabled) {
+      return null;
+    }
+    if (!isDirty) {
+      return unit.version;
+    }
+    const trimmedTitle = effectiveTitle.trim();
+    if (trimmedTitle.length === 0) {
+      setSubmitError({
+        unitId: unit.id,
+        baseVersion: unit.version,
+        error: { kind: 'error', message: '章节标题不能为空', isSessionInvalidated: false },
+      });
+      return null;
+    }
+    if (keptCount < 1) {
+      setSubmitError({
+        unitId: unit.id,
+        baseVersion: unit.version,
+        error: { kind: 'error', message: MIN_KEPT_PAGE_MESSAGE, isSessionInvalidated: false },
+      });
+      return null;
+    }
+
+    setSubmitError(null);
+    setIsSaving(true);
+    const { data, error } = await safe(
+      orpcClient.admin.stagingUnits.update({
+        params: { id: unit.id },
+        body: {
+          version: unit.version,
+          title: titleDirty ? trimmedTitle : undefined,
+          files: filesDirty
+            ? effectiveFiles.map(({ fileId, kept }) => ({ fileId, kept }))
+            : undefined,
+        },
+      }),
+    );
+    setIsSaving(false);
+
+    if (error !== null) {
+      const classified = classifyStagingSaveError(error, '保存理图修改失败，请稍后重试');
+      if (classified.isSessionInvalidated) {
+        return null;
+      }
+      setSubmitError({ unitId: unit.id, baseVersion: unit.version, error: classified });
+      if (classified.kind === 'expired') {
+        invalidateStagingCaches(queryClient, unit.workId);
+      }
+      return null;
+    }
+
+    setDraft(null);
+    setSubmitError(null);
+    onDirtyChange?.({ unitId: unit.id, version: data.version, dirty: false });
+    if (options?.deferInvalidate !== true) {
+      invalidateStagingCaches(queryClient, unit.workId);
+    }
+    if (options?.silentToast !== true) {
+      toast.success(filesDirty ? `已保存理图修改（保留 ${keptCount} 页）` : '已保存章节标题修改');
+    }
+    return data.version;
+  };
+
+  useImperativeHandle(saveHandleRef, () => ({
+    save: handleSave,
+  }));
+
+  const columns = resolveCloudGridColumns(containerWidth);
+
+  const lightboxItems: ReadonlyArray<LightboxImageItem> =
+    lightboxIndex !== null
+      ? effectiveFiles.map((file, idx) => {
+          const outputNum = keptOutputNumbers[idx] ?? null;
+          const outputTag = outputNum !== null ? formatOutputPageNumber(outputNum) : '不入库';
+          const flagSuffix =
+            file.flaggedReason !== undefined && file.flaggedReason.length > 0
+              ? ` · ${file.flaggedReason}`
+              : '';
+          return {
+            id: file.fileId,
+            src: file.previewUrl ?? '',
+            alt: `第 ${idx + 1} 页 ${file.originalName}`,
+            title: `${outputTag} · ${file.originalName}`,
+            subtitle: `${formatByteSize(file.size)}${flagSuffix}`,
+          };
+        })
+      : [];
+
+  return (
+    <div
+      ref={setContainerElement}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      data-columns={columns}
+      data-testid="cloud-manga-workbench"
+    >
+      <div
+        className="
+          flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-separator/80
+          bg-surface-secondary/30 px-5 py-3
+        "
+      >
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+          <div
+            className="
+              flex min-w-52 flex-1 items-center gap-2
+              sm:max-w-96
+            "
+          >
+            <label
+              className="shrink-0 text-xs font-medium text-muted"
+              htmlFor={`staging-manga-title-${unit.id}`}
+            >
+              章节名
+            </label>
+            <Input
+              aria-label="漫画暂存章节标题"
+              className="h-8 min-w-0 flex-1 text-sm"
+              disabled={isDisabled}
+              id={`staging-manga-title-${unit.id}`}
+              maxLength={UPLOAD_LIMITS.MAX_CHAPTER_TITLE_LENGTH}
+              value={effectiveTitle}
+              variant="secondary"
+              onChange={(event) => updateDraft(event.target.value, effectiveFiles)}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted tabular-nums">
+            <StatusBadge tone={isDirty ? 'warning' : 'neutral'}>
+              保留 {keptCount} / {effectiveFiles.length} 页
+            </StatusBadge>
+            <span>{formatByteSize(keptTotalSize)}</span>
+            {isDirty ? <span className="font-medium text-warning">有未保存修改</span> : null}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            isDisabled={!isDirty || isDisabled}
+            size="sm"
+            type="button"
+            variant="tertiary"
+            onPress={handleReset}
+          >
+            <RotateCcw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+            还原
+          </Button>
+          <Button
+            isDisabled={!isDirty || isConflict}
+            isPending={isSaving}
+            size="sm"
+            type="button"
+            variant="primary"
+            onPress={() => void handleSave()}
+          >
+            {({ isPending }) =>
+              isPending ? (
+                <>
+                  <Spinner color="current" size="sm" />
+                  <span>保存中…</span>
+                </>
+              ) : (
+                <>
+                  <Save aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                  <span>保存修改</span>
+                </>
+              )
+            }
+          </Button>
+        </div>
+      </div>
+
+      {totalFlaggedCount > 0 ? (
+        <div
+          className="
+            flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-warning/30
+            bg-warning-soft/55 px-5 py-2 text-xs
+          "
+          data-testid="manga-flagged-banner"
+        >
+          <div className="flex items-center gap-2 text-warning-soft-foreground">
+            <AlertTriangle
+              aria-hidden="true"
+              className="size-4 shrink-0 text-warning"
+              strokeWidth={1.75}
+            />
+            <span className="tabular-nums">
+              检测到 {totalFlaggedCount} 页疑似汉化组尾页或招募页（当前仍保留 {flaggedKeptCount}{' '}
+              页）
+            </span>
+          </div>
+          <Button
+            isDisabled={isDisabled}
+            size="sm"
+            type="button"
+            variant="secondary"
+            onPress={handleToggleAllFlagged}
+          >
+            <Sparkles aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+            {flaggedKeptCount > 0 ? '一键反选全部疑似尾页' : '恢复全部疑似尾页'}
+          </Button>
+        </div>
+      ) : null}
+
+      {activeError !== null ? (
+        <div className="shrink-0 border-b border-separator/80 bg-surface px-5 py-3">
+          <StagingWorkbenchAlert
+            error={activeError}
+            isRefreshing={isRefreshing}
+            onRefresh={() => void handleRefreshLatest()}
+          />
+        </div>
+      ) : null}
+
+      <DragDropProvider
+        onDragEnd={(event) => {
+          if (isDisabled) {
+            return;
+          }
+          const moved = resolveSortableMove(event);
+          if (moved !== null) {
+            handleMovePage(moved.from, moved.to);
+          }
+        }}
+      >
+        <CloudMangaVirtualRows
+          columns={columns}
+          disabled={isDisabled}
+          files={effectiveFiles}
+          keptCount={keptCount}
+          keptOutputNumbers={keptOutputNumbers}
+          onMoveTo={handleMovePage}
+          onOpenLightbox={setLightboxIndex}
+          onToggleKept={handleToggleKept}
+        />
+      </DragDropProvider>
+
+      <Lightbox
+        index={lightboxIndex ?? 0}
+        items={lightboxItems}
+        open={lightboxIndex !== null}
+        showVirtualThumbnails
+        onIndexChange={setLightboxIndex}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setLightboxIndex(null);
+          }
+        }}
+      />
+    </div>
+  );
+};

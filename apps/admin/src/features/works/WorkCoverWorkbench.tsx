@@ -6,9 +6,9 @@ import type { ChangeEvent } from 'react';
 import { WORK_COVER_ASPECT_RATIO, WorkCover } from '@/components/WorkCover';
 import { generateDefaultCoverFile } from '@/features/media/cover-canvas';
 import { CoverCropDialog } from '@/features/media/CoverCropDialog';
-import { ADMIN_IMAGE_ACCEPT } from '@/features/media/upload-resource';
-import type { UploadProgress } from '@/features/media/upload-resource';
 import { useCoverCrop } from '@/features/media/useCoverCrop';
+import type { UploadProgress } from '@/features/media/useDeferredResourceUpload';
+import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
 
 export type PendingCoverState =
   | { readonly kind: 'unchanged' }
@@ -295,7 +295,7 @@ export const WorkCoverWorkbench = ({
       <div className="flex flex-col gap-2">
         <input
           ref={fileInputRef}
-          accept={ADMIN_IMAGE_ACCEPT}
+          accept={ADMIN_ASSET_ACCEPT}
           aria-label="选择作品封面"
           className="hidden"
           type="file"

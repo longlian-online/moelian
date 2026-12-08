@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,6 +15,8 @@ import { SecurityModule } from '#infra/security/security.module.ts';
 import { LocalObjectStorageService } from '#infra/storage/local-object-storage.service.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { StorageModule } from '#infra/storage/storage.module.ts';
+import { UPLOAD_STORAGE_ORCHESTRATOR } from '#infra/storage/storage.tokens.ts';
+import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 import { configureApiApp } from '../../../src/app.module.ts';
 
@@ -71,6 +73,7 @@ describe('LocalObjectStorageService 与 /__dev/storage/* 开发态端点', () =>
       LOCAL_STORAGE_PUBLIC_BASE_URL: 'https://api.moelian.orb.local',
     });
     const storage = app.get(ObjectStorageService);
+    const orchestrator = app.get<UploadStorageOrchestrator>(UPLOAD_STORAGE_ORCHESTRATOR);
     expect(storage).toBeInstanceOf(LocalObjectStorageService);
 
     const longStagingPrefix =
@@ -145,15 +148,30 @@ describe('LocalObjectStorageService 与 /__dev/storage/* 开发态端点', () =>
       status: 400,
     });
 
-    // 校验转正（3 路并发复制）与目录列表、文本读取、URL 映射
-    const promoted = await storage.promoteDirectoryObjects(longStagingPrefix, longFinalPrefix, [
-      { name: 'index.json', size: Buffer.byteLength(indexJson, 'utf8') },
-      { name: 'fig1.webp', size: imageBytes.byteLength },
-    ]);
-    expect(promoted).toEqual([
-      { key: `${longFinalPrefix}fig1.webp`, size: imageBytes.byteLength },
-      { key: `${longFinalPrefix}index.json`, size: Buffer.byteLength(indexJson, 'utf8') },
-    ]);
+    // 校验经编排器重排转正（sourceName -> targetName）与目录列举、文本读取
+    const promoted = await orchestrator.promoteChapter({
+      sourcePrefix: longStagingPrefix,
+      destinationPrefix: longFinalPrefix,
+      files: [
+        {
+          sourceName: 'index.json',
+          targetName: 'index.json',
+          expectedSize: Buffer.byteLength(indexJson, 'utf8'),
+        },
+        {
+          sourceName: 'fig1.webp',
+          targetName: 'placeholder_1.webp',
+          expectedSize: imageBytes.byteLength,
+        },
+      ],
+    });
+    expect(promoted).toEqual({
+      objects: [
+        { key: `${longFinalPrefix}index.json`, size: Buffer.byteLength(indexJson, 'utf8') },
+        { key: `${longFinalPrefix}placeholder_1.webp`, size: imageBytes.byteLength },
+      ],
+      totalBytes: Buffer.byteLength(indexJson, 'utf8') + imageBytes.byteLength,
+    });
 
     await expect(storage.readTextObject(`${longFinalPrefix}index.json`, 4096)).resolves.toBe(
       indexJson,
@@ -163,20 +181,13 @@ describe('LocalObjectStorageService 与 /__dev/storage/* 开发态端点', () =>
     ).resolves.toBeNull();
     await expect(storage.readTextObject('ExtractNovel', 4096)).resolves.toBeNull();
 
-    const urlMap = await storage.getDirAllObjectUrlMap(longFinalPrefix);
-    expect(urlMap).toEqual([
-      {
-        key: 'fig1',
-        url: `https://api.moelian.orb.local/__dev/storage/${longFinalPrefix}fig1.webp`,
-      },
-      {
-        key: 'index',
-        url: `https://api.moelian.orb.local/__dev/storage/${longFinalPrefix}index.json`,
-      },
+    await expect(storage.listDirectoryObjects(longFinalPrefix)).resolves.toEqual([
+      { key: `${longFinalPrefix}index.json`, size: Buffer.byteLength(indexJson, 'utf8') },
+      { key: `${longFinalPrefix}placeholder_1.webp`, size: imageBytes.byteLength },
     ]);
 
     // GET 读取返回正确 MIME 与 Cross-Origin-Resource-Policy: same-site
-    const getImageUrl = new URL(storage.getPublicReadUrl(`${longFinalPrefix}fig1.webp`));
+    const getImageUrl = new URL(storage.getPublicReadUrl(`${longFinalPrefix}placeholder_1.webp`));
     const getImageRes = await app.inject({
       method: 'GET',
       url: getImageUrl.pathname,
@@ -200,8 +211,8 @@ describe('LocalObjectStorageService 与 /__dev/storage/* 开发态端点', () =>
     });
     expect(oversizeRes.statusCode).toBe(413);
 
-    // 删除暂存目录后列举为空、读取返回 404
-    await storage.deleteDirectory(longStagingPrefix);
+    // 通过编排器 deletePrefix 删除暂存目录后列举为空、读取返回 404
+    await orchestrator.deletePrefix(longStagingPrefix);
     await expect(storage.listDirectoryObjects(longStagingPrefix)).resolves.toEqual([]);
     const deletedGetRes = await app.inject({
       method: 'GET',
@@ -229,5 +240,98 @@ describe('LocalObjectStorageService 与 /__dev/storage/* 开发态端点', () =>
       payload: '{}',
     });
     expect(putRes.statusCode).toBe(404);
+  });
+
+  it('StorageModule 装配 UPLOAD_STORAGE_ORCHESTRATOR 并支持 headObject / putObject 原子写与读写签名域隔离', async () => {
+    app = await createStorageTestApp({
+      STORAGE_DRIVER: 'local',
+      LOCAL_STORAGE_DIR: tempDir,
+      LOCAL_STORAGE_PUBLIC_BASE_URL: 'https://api.moelian.orb.local',
+    });
+    const storage = app.get(ObjectStorageService);
+    const orchestrator = app.get<UploadStorageOrchestrator>(UPLOAD_STORAGE_ORCHESTRATOR);
+    expect(typeof orchestrator.verifyStagingObjects).toBe('function');
+    expect(typeof orchestrator.promoteChapter).toBe('function');
+    expect(typeof orchestrator.verifySingleAsset).toBe('function');
+    expect(typeof orchestrator.writeNovelIndex).toBe('function');
+    expect(typeof orchestrator.deletePrefix).toBe('function');
+
+    // putObject 原子写入与覆写，零 .tmp 残留
+    const key = 'UploadStaging/unit-1/index.json';
+    await storage.putObject(key, '{"v":1}', 'application/json');
+    await storage.putObject(key, new TextEncoder().encode('{"v":"更新🌸"}'), 'application/json');
+    const expectedSize = Buffer.byteLength('{"v":"更新🌸"}', 'utf8');
+
+    const tmpFiles = await readdir(join(tempDir, '.tmp'));
+    expect(tmpFiles).toEqual([]);
+
+    // headObject 覆盖存在、缺失、目录与路径穿越
+    await expect(storage.headObject(key)).resolves.toEqual({ size: expectedSize });
+    await expect(storage.headObject('UploadStaging/unit-1/missing.json')).resolves.toBeNull();
+    await expect(storage.headObject('UploadStaging/unit-1')).resolves.toBeNull();
+    await expect(storage.headObject('../escape.json')).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      status: 400,
+    });
+    await expect(storage.putObject('../escape.json', 'x', 'text/plain')).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      status: 400,
+    });
+    await expect(storage.getPresignedReadUrl('../escape.json')).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      status: 400,
+    });
+
+    // getPresignedReadUrl 合法读 200，篡改/过期/单缺参数均 403
+    const readSignedUrl = new URL(await storage.getPresignedReadUrl(key));
+    const okReadRes = await app.inject({
+      method: 'GET',
+      url: `${readSignedUrl.pathname}${readSignedUrl.search}`,
+    });
+    expect(okReadRes.statusCode).toBe(200);
+    expect(okReadRes.body).toBe('{"v":"更新🌸"}');
+
+    const tamperedReadRes = await app.inject({
+      method: 'GET',
+      url: `${readSignedUrl.pathname}?expires=9999999999&sig=${'a'.repeat(64)}`,
+    });
+    expect(tamperedReadRes.statusCode).toBe(403);
+
+    const missingSigRes = await app.inject({
+      method: 'GET',
+      url: `${readSignedUrl.pathname}?expires=9999999999`,
+    });
+    expect(missingSigRes.statusCode).toBe(403);
+
+    const expiredReadUrl = new URL(await storage.getPresignedReadUrl(key, -10));
+    const expiredReadRes = await app.inject({
+      method: 'GET',
+      url: `${expiredReadUrl.pathname}${expiredReadUrl.search}`,
+    });
+    expect(expiredReadRes.statusCode).toBe(403);
+
+    // 读写签名作用域严格隔离：读签名不能用于 PUT，PUT 签名不能用于 GET
+    const putWithReadSigRes = await app.inject({
+      method: 'PUT',
+      url: `${readSignedUrl.pathname}${readSignedUrl.search}`,
+      headers: { 'content-type': 'application/json' },
+      payload: '{"hijack":true}',
+    });
+    expect(putWithReadSigRes.statusCode).toBe(403);
+
+    const uploadSignedUrl = new URL(await storage.getPresignedUploadUrl(key));
+    const getWithPutSigRes = await app.inject({
+      method: 'GET',
+      url: `${uploadSignedUrl.pathname}${uploadSignedUrl.search}`,
+    });
+    expect(getWithPutSigRes.statusCode).toBe(403);
+
+    // 无签名参数的公开读保持兼容
+    const publicReadRes = await app.inject({
+      method: 'GET',
+      url: readSignedUrl.pathname,
+    });
+    expect(publicReadRes.statusCode).toBe(200);
+    expect(publicReadRes.body).toBe('{"v":"更新🌸"}');
   });
 });

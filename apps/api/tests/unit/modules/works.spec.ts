@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
-import type { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
@@ -27,6 +26,7 @@ import {
   TagKind,
 } from '@moelian/db';
 
+import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
@@ -36,19 +36,15 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + WorkHourl
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    const storage = {
-      getPublicReadUrl: vi.fn<(key: string) => string>((key) => `https://cdn.example.com/${key}`),
-      getPresignedUploadUrl: vi.fn<() => Promise<string>>(),
-      deleteObject: vi.fn<() => Promise<void>>(),
-      deleteDirectory: vi.fn<() => Promise<void>>(),
-    } as unknown as ObjectStorageService;
+    const storage = createFakeStorage();
+    const orchestrator = createFakeOrchestrator();
     const logger = {
       info: vi.fn<() => void>(),
       warn: vi.fn<() => void>(),
     } as unknown as AppLoggerService;
 
     const resourceUrlService = new ResourceUrlService(storage);
-    const resourcesService = new ResourcesService(testDb.db, storage, logger);
+    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
     const analyticsQueryService = new AnalyticsQueryService(
       testDb.db,
       new AnalyticsRepository(testDb.db),

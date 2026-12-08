@@ -6,6 +6,9 @@ import { bodyLimit } from '../body-limit.ts';
 import {
   createPaginatedSchema,
   IsoDateTimeSchema,
+  NOVEL_IMAGE_NAME_PATTERN,
+  NOVEL_INDEX_MAX_BYTES,
+  NovelIndexSchema,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
   PublishStatusSchema,
@@ -60,6 +63,7 @@ export const AdminChapterPreviewNovelBlockSchema = z.discriminatedUnion('type', 
   z.object({
     type: z.literal('img'),
     url: z.string().min(1),
+    imageKey: z.string().regex(NOVEL_IMAGE_NAME_PATTERN).optional(),
   }),
 ]);
 export type AdminChapterPreviewNovelBlock = z.infer<typeof AdminChapterPreviewNovelBlockSchema>;
@@ -141,6 +145,22 @@ export const AdminChapterBatchDeleteOutputSchema = AdminWorkChapterSyncSchema.ex
 });
 export type AdminChapterBatchDeleteOutput = z.infer<typeof AdminChapterBatchDeleteOutputSchema>;
 
+export const AdminChapterUpdateNovelIndexBodySchema = z.object({
+  blocks: NovelIndexSchema,
+});
+export type AdminChapterUpdateNovelIndexBody = z.infer<
+  typeof AdminChapterUpdateNovelIndexBodySchema
+>;
+
+export const AdminChapterUpdateNovelIndexOutputSchema = z.object({
+  chapterId: PositiveIntIdSchema,
+  wordCount: z.number().int().nonnegative(),
+  productId: PositiveIntIdSchema,
+});
+export type AdminChapterUpdateNovelIndexOutput = z.infer<
+  typeof AdminChapterUpdateNovelIndexOutputSchema
+>;
+
 const list = adminBase
   .meta(
     openapi({
@@ -192,7 +212,6 @@ const update = adminBase
   )
   .errors({
     CHAPTER_TITLE_CONFLICT: DOMAIN_ERRORS.CHAPTER_TITLE_CONFLICT,
-    CHAPTER_UPLOADING: DOMAIN_ERRORS.CHAPTER_UPLOADING,
   })
   .input(
     z.object({
@@ -282,6 +301,30 @@ const batchDelete = adminBase
   )
   .output(AdminChapterBatchDeleteOutputSchema);
 
+const updateNovelIndex = adminBase
+  .meta(
+    openapi({
+      method: 'PUT',
+      path: '/admin/chapters/{id}/novel-index',
+      inputStructure: 'detailed',
+      summary: '写时复制在线更新已入库小说章节正文索引',
+      tags: ['Admin / Chapters'],
+    }),
+    bodyLimit({ maxBytes: NOVEL_INDEX_MAX_BYTES }),
+  )
+  .errors({
+    RESOURCE_NOT_READY: DOMAIN_ERRORS.RESOURCE_NOT_READY,
+    UPLOAD_STATE_CONFLICT: DOMAIN_ERRORS.UPLOAD_STATE_CONFLICT,
+    UPLOAD_PRODUCT_INVALID: DOMAIN_ERRORS.UPLOAD_PRODUCT_INVALID,
+  })
+  .input(
+    z.object({
+      params: AdminChapterIdParamsSchema,
+      body: AdminChapterUpdateNovelIndexBodySchema,
+    }),
+  )
+  .output(AdminChapterUpdateNovelIndexOutputSchema);
+
 export const adminChaptersContract = {
   list,
   preview,
@@ -290,4 +333,5 @@ export const adminChaptersContract = {
   batchUpdateStatus,
   publishAll,
   batchDelete,
+  updateNovelIndex,
 };

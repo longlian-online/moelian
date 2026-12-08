@@ -4,8 +4,8 @@ import { adminChaptersContract } from './chapters.ts';
 import { adminFeedbacksContract } from './feedbacks.ts';
 import { adminReaderClassificationsContract } from './reader-classifications.ts';
 import { adminResourcesContract } from './resources.ts';
+import { adminStagingUnitsContract } from './staging-units.ts';
 import { adminTagsContract } from './tags.ts';
-import { adminUploadBatchesContract } from './upload-batches.ts';
 import { adminWorksContract } from './works.ts';
 
 export const adminContract = {
@@ -15,8 +15,8 @@ export const adminContract = {
   feedbacks: adminFeedbacksContract,
   readerClassifications: adminReaderClassificationsContract,
   resources: adminResourcesContract,
+  stagingUnits: adminStagingUnitsContract,
   tags: adminTagsContract,
-  uploadBatches: adminUploadBatchesContract,
   works: adminWorksContract,
 };
 
@@ -26,6 +26,6 @@ export * from './chapters.ts';
 export * from './feedbacks.ts';
 export * from './reader-classifications.ts';
 export * from './resources.ts';
+export * from './staging-units.ts';
 export * from './tags.ts';
-export * from './upload-batches.ts';
 export * from './works.ts';

@@ -10,7 +10,8 @@ import {
   LOGIN_PATHNAME,
   sanitizeRedirectPath,
 } from '@/features/auth/redirect';
-import { useUploadCenterStore } from '@/features/upload/upload-center.store';
+import { uploadEngine } from '@/features/upload/engine';
+import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import { orpcClient } from '@/lib/orpc';
 import {
   createRouterViewTransitionOptions,
@@ -48,7 +49,8 @@ configureAuthRuntime({
   executeRefresh: () => orpcClient.auth.refresh(),
   executeLogout: () => orpcClient.auth.logout(),
   clearQueryCache: () => {
-    useUploadCenterStore.getState().resetSession();
+    useUploadDialogStore.getState().close();
+    void uploadEngine.resetSession({ purgeStorage: false });
     queryClient.clear();
   },
   navigateToLogin: ({ preserveRedirect }) => {

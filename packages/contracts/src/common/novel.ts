@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const NOVEL_INDEX_FILENAME = 'index.json';
 export const NOVEL_INDEX_MAX_BYTES = 10 * 1024 * 1024;
-const NOVEL_IMAGE_NAME_PATTERN = /^[\w-]+$/;
+export const NOVEL_IMAGE_NAME_PATTERN = /^[\w-]+$/;
 
 export const NovelIndexBlockSchema = z.discriminatedUnion('type', [
   z.object({

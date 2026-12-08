@@ -1,6 +1,14 @@
 import { toast } from '@heroui/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { domLayout, LazyMotion } from 'motion/react';
 import { useState } from 'react';
@@ -9,14 +17,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { willChaptersActionUnpublishWork } from '@/features/chapters/chapter-guards';
 import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
-import { useUploadCenterStore } from '@/features/upload/upload-center.store';
+import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import { DEFAULT_WORK_STUDIO_SEARCH } from '@/features/works/work-search-params';
 import type { WorkStudioSearch } from '@/features/works/work-search-params';
 import { orpc } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
-import type { AdminChapterListItem, AdminWorkDetail } from '@moelian/contracts/admin';
-import { ContentType, PublishStatus, SortOrder } from '@moelian/contracts/common';
+import type {
+  AdminChapterListItem,
+  AdminStagingUnitListItem,
+  AdminWorkDetail,
+} from '@moelian/contracts/admin';
+import {
+  ContentType,
+  PublishStatus,
+  SortOrder,
+  StagingUnitStatus,
+} from '@moelian/contracts/common';
 
 import { jsonResponse, orpcErrorResponse } from '../auth/auth-test-helpers';
 import { createSampleWorkDetail, resolveRequestUrl } from '../works/works-test-helpers';
@@ -70,15 +87,13 @@ const ChaptersTabHarness = ({
           onReplaceChapter={
             onReplaceChapter ??
             ((chapter) => {
-              useUploadCenterStore.getState().openChapterReplace(
-                {
-                  workId: work.id,
-                  workTitle: work.title,
-                  contentType: work.contentType,
-                  workStatus: work.status,
-                },
-                { id: chapter.id, title: chapter.title, status: chapter.status },
-              );
+              useUploadDialogStore.getState().openForWork({
+                workId: work.id,
+                workTitle: work.title,
+                contentType: work.contentType,
+                workStatus: work.status,
+                replaceChapter: { id: chapter.id, title: chapter.title, status: chapter.status },
+              });
             })
           }
           onRequestUpload={onRequestUpload}
@@ -97,7 +112,7 @@ const ChaptersTabHarness = ({
 beforeEach(() => {
   queryClient.clear();
   useConfirmStore.getState().reset();
-  useUploadCenterStore.getState().resetForTest();
+  useUploadDialogStore.getState().close();
 });
 
 afterEach(async () => {
@@ -105,7 +120,7 @@ afterEach(async () => {
   await queryClient.cancelQueries();
   queryClient.clear();
   useConfirmStore.getState().reset();
-  useUploadCenterStore.getState().resetForTest();
+  useUploadDialogStore.getState().close();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -156,6 +171,9 @@ describe('WorkChaptersTab', () => {
       vi.fn<typeof fetch>(async (input) => {
         const url = resolveRequestUrl(input);
         requestedUrls.push(url);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/works/28/chapters')) {
           const isAsc = url.includes('order=asc');
           const c1 = createChapterItem({
@@ -205,6 +223,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input, init) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/works/28/chapters/status')) {
           if (typeof init?.body === 'string') {
             requestBodies.push(JSON.parse(init.body));
@@ -278,6 +299,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input, init) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/works/28/chapters/status')) {
           return jsonResponse({
             affectedCount: 1,
@@ -371,6 +395,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input, init) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/works/28/chapters/reorder')) {
           reorderCalls += 1;
           if (typeof init?.body === 'string') {
@@ -410,7 +437,7 @@ describe('WorkChaptersTab', () => {
     expect(warningSpy).toHaveBeenCalledWith(expect.stringContaining('章节列表已变更'));
   });
 
-  it('单话改名处理 CHAPTER_TITLE_CONFLICT 与 CHAPTER_UPLOADING 错误提示', async () => {
+  it('单话改名处理 CHAPTER_TITLE_CONFLICT 字段冲突与通用 BAD_REQUEST 横幅错误', async () => {
     const user = userEvent.setup();
     let patchCount = 0;
     const work = createSampleWorkDetail({
@@ -424,11 +451,12 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input, init) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/chapters/501') && init?.method === 'PATCH') {
           patchCount += 1;
-          return orpcErrorResponse(
-            patchCount === 1 ? 'CHAPTER_TITLE_CONFLICT' : 'CHAPTER_UPLOADING',
-          );
+          return orpcErrorResponse(patchCount === 1 ? 'CHAPTER_TITLE_CONFLICT' : 'BAD_REQUEST');
         }
         if (url.includes('/admin/works/28/chapters')) {
           return jsonResponse({
@@ -453,10 +481,10 @@ describe('WorkChaptersTab', () => {
     expect(await screen.findByText('章节标题重复')).toBeTruthy();
 
     await user.clear(input);
-    await user.type(input, '上传中标题');
+    await user.type(input, '异常标题');
     await user.click(screen.getByRole('button', { name: '保存标题' }));
 
-    expect(await screen.findByText('章节正在上传中')).toBeTruthy();
+    expect(await screen.findByText('请求参数异常')).toBeTruthy();
   });
 
   it('支持漫画与小说草稿预览、409 RESOURCE_NOT_READY 提示及单话替换入口接线', async () => {
@@ -475,6 +503,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/chapters/601/preview')) {
           return jsonResponse({
             chapterId: 601,
@@ -531,17 +562,20 @@ describe('WorkChaptersTab', () => {
 
     await user.click(screen.getByRole('button', { name: '更多操作 草稿序章' }));
     await user.click(await screen.findByRole('menuitem', { name: '替换内容' }));
-    const storeState = useUploadCenterStore.getState();
-    expect(storeState.drawerOpen).toBe(true);
-    const activeTask =
-      storeState.activeTaskId !== null ? storeState.tasks[storeState.activeTaskId] : undefined;
-    expect(activeTask?.mode).toBe('replace');
-    expect(activeTask?.replaceTarget).toEqual({
-      id: 601,
-      title: '草稿序章',
-      status: PublishStatus.Draft,
+    const dialogState = useUploadDialogStore.getState();
+    expect(dialogState.isOpen).toBe(true);
+    expect(dialogState.context).toEqual({
+      mode: 'work',
+      workId: 28,
+      workTitle: work.title,
+      contentType: ContentType.Novel,
+      workStatus: work.status,
+      replaceChapter: {
+        id: 601,
+        title: '草稿序章',
+        status: PublishStatus.Draft,
+      },
     });
-    expect(activeTask?.work.workId).toBe(28);
   });
 
   it('草稿作品点击全部发布弹出同步上架确认，提交 publishAll 并回调 onWorkPublished', async () => {
@@ -561,6 +595,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input, init) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/works/28/chapters/publish-all')) {
           if (typeof init?.body === 'string') {
             publishAllBodies.push(JSON.parse(init.body));
@@ -614,6 +651,9 @@ describe('WorkChaptersTab', () => {
       'fetch',
       vi.fn<typeof fetch>(async (input) => {
         const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
         if (url.includes('/admin/chapters/701/preview')) {
           return jsonResponse({
             chapterId: 701,
@@ -644,5 +684,152 @@ describe('WorkChaptersTab', () => {
     expect(await screen.findByTestId('lightbox-counter')).toBeTruthy();
     expect(screen.getByTestId('lightbox-counter').textContent).toBe('1 / 2');
     expect(screen.getByTestId('lightbox-virtual-thumbnails')).toBeTruthy();
+  });
+
+  it('挂载 WorkStagingSection 展示单作待整理暂存条、展开深链 /staging?unitId=... 与原地批量转正', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(toast, 'success').mockImplementation(() => '');
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const onWorkPublished = vi.fn<() => void>();
+    const unit1Id = '0195f400-0000-7000-8000-000000000001';
+    const unit2Id = '0195f400-0000-7000-8000-000000000002';
+
+    const stagingUnits: ReadonlyArray<AdminStagingUnitListItem> = [
+      {
+        id: unit1Id,
+        batchKey: null,
+        sourceBundleName: 'ch1.zip',
+        uploaderId: 1,
+        uploaderName: '编辑小莲',
+        contentType: ContentType.Manga,
+        status: StagingUnitStatus.Ready,
+        workId: 28,
+        workTitle: '晨星传',
+        targetChapterId: null,
+        promotedChapterId: null,
+        title: '第1话',
+        sortHint: 0,
+        suggestedMeta: null,
+        fileCount: 12,
+        keptCount: 12,
+        flaggedCount: 1,
+        totalSize: 512_000,
+        pageCount: 12,
+        wordCount: null,
+        version: 1,
+        expiresAt: '2026-12-20T00:00:00.000Z',
+        createdAt: '2026-12-08T01:00:00.000Z',
+        updatedAt: '2026-12-08T01:00:00.000Z',
+        previewUrl: null,
+      },
+      {
+        id: unit2Id,
+        batchKey: null,
+        sourceBundleName: 'ch2.zip',
+        uploaderId: 1,
+        uploaderName: '编辑小莲',
+        contentType: ContentType.Manga,
+        status: StagingUnitStatus.Ready,
+        workId: 28,
+        workTitle: '晨星传',
+        targetChapterId: null,
+        promotedChapterId: null,
+        title: '第2话',
+        sortHint: 1,
+        suggestedMeta: null,
+        fileCount: 14,
+        keptCount: 14,
+        flaggedCount: 0,
+        totalSize: 600_000,
+        pageCount: 14,
+        wordCount: null,
+        version: 1,
+        expiresAt: '2026-12-20T00:00:00.000Z',
+        createdAt: '2026-12-08T01:01:00.000Z',
+        updatedAt: '2026-12-08T01:01:00.000Z',
+        previewUrl: null,
+      },
+    ];
+
+    let batchPromoteCalled = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (input, init) => {
+        const url = resolveRequestUrl(input);
+        if (url.includes('/admin/staging-units/batch-promote') && init?.method === 'POST') {
+          batchPromoteCalled = true;
+          return jsonResponse({
+            workId: 28,
+            workStatus: PublishStatus.Published,
+            workAutoUnpublished: false,
+            lastChapterPublishedAt: '2026-12-08T01:25:00.000Z',
+            promoted: [
+              { unitId: unit1Id, chapterId: 901, title: '第1话', pageCount: 12, wordCount: null },
+              { unitId: unit2Id, chapterId: 902, title: '第2话', pageCount: 14, wordCount: null },
+            ],
+          });
+        }
+        if (url.includes('/admin/staging-units')) {
+          return jsonResponse({ items: stagingUnits, total: stagingUnits.length });
+        }
+        if (url.includes('/admin/works/28/chapters')) {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    const work = createSampleWorkDetail({
+      id: 28,
+      title: '晨星传',
+      status: PublishStatus.Draft,
+      totalChapterCount: 0,
+      publishedChapterCount: 0,
+      readyDraftChapterCount: 0,
+    });
+
+    const rootRoute = createRootRoute({ component: () => <Outlet /> });
+    const workRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/',
+      component: () => <ChaptersTabHarness work={work} onWorkPublished={onWorkPublished} />,
+    });
+    const stagingRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/staging',
+      component: () => <div>收稿整理台</div>,
+    });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([workRoute, stagingRoute]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+
+    render(<RouterProvider router={router} />);
+
+    const banner = await screen.findByTestId('work-staging-banner');
+    expect(banner.textContent).toContain('待整理暂存（2 话就绪）');
+
+    await user.click(within(banner).getByRole('button', { name: '展开清单' }));
+    const list = await screen.findByTestId('work-staging-list');
+    const unit1Row = within(list).getByTestId(`work-staging-item-${unit1Id}`);
+    const stagingLink = within(unit1Row).getByRole('link', { name: '前往收稿台整理' });
+    expect(stagingLink.getAttribute('href')).toBe(`/staging?unitId=${unit1Id}`);
+
+    await user.click(within(banner).getByRole('button', { name: '批量转正' }));
+    const dialog = await screen.findByTestId('batch-promote-dialog');
+    await user.click(within(dialog).getByRole('button', { name: '确认批量转正（2 话）' }));
+
+    await waitFor(() => {
+      expect(batchPromoteCalled).toBe(true);
+    });
+    expect(onWorkPublished).toHaveBeenCalledTimes(1);
+
+    const invalidated = invalidateSpy.mock.calls.map(([filters]) =>
+      JSON.stringify(filters?.queryKey),
+    );
+    expect(invalidated).toContain(JSON.stringify(orpc.admin.stagingUnits.key()));
+    expect(invalidated).toContain(
+      JSON.stringify(orpc.admin.chapters.list.key({ input: { params: { workId: 28 } } })),
+    );
   });
 });

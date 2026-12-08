@@ -1,5 +1,15 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { copyFile, mkdir, open, readdir, rename, rm, rmdir, stat } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  open,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
@@ -9,17 +19,22 @@ import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { LOCAL_STORAGE_DEV_PATH_PREFIX } from '#infra/config/env.schema.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { DEFAULT_PRESIGNED_EXPIRES_SECONDS } from '@moelian/upload-engine/server';
+import type {
+  StorageDirectoryObject,
+  StorageObjectHead,
+  StoragePutBody,
+} from '@moelian/upload-engine/server';
 
-import {
-  DEFAULT_PRESIGNED_EXPIRES_SECONDS,
-  ObjectStorageService,
-} from './object-storage.service.ts';
-import type { StorageDirectoryObject } from './object-storage.service.ts';
+import { ObjectStorageService } from './object-storage.service.ts';
 
 const TEMP_DIR_NAME = '.tmp';
-const SIGNATURE_SCOPE = 'moelian-local-storage-put-v1';
+const PUT_SIGNATURE_SCOPE = 'moelian-local-storage-put-v1';
+const READ_SIGNATURE_SCOPE = 'moelian-local-storage-get-v1';
 const POSITIVE_INT_PATTERN = /^\d+$/;
 const HEX_DIGEST_PATTERN = /^[0-9a-f]{64}$/;
+
+type SignatureScope = typeof PUT_SIGNATURE_SCOPE | typeof READ_SIGNATURE_SCOPE;
 
 const isNodeErrorCode = (error: unknown, code: string): boolean =>
   error instanceof Error && 'code' in error && error.code === code;
@@ -92,20 +107,25 @@ export class LocalObjectStorageService extends ObjectStorageService {
     return target;
   }
 
-  private computeSignature(normalizedKey: string, expiresEpochSec: number): string {
+  private computeSignature(
+    scope: SignatureScope,
+    normalizedKey: string,
+    expiresEpochSec: number,
+  ): string {
     return createHmac('sha256', this.config.auth.jwtSecret)
-      .update(`${SIGNATURE_SCOPE}\n${normalizedKey}\n${expiresEpochSec}`)
+      .update(`${scope}\n${normalizedKey}\n${expiresEpochSec}`)
       .digest('hex');
   }
 
-  getPresignedUploadUrl(
+  private buildPresignedUrl(
+    scope: SignatureScope,
     key: string,
-    expiresInSeconds: number = DEFAULT_PRESIGNED_EXPIRES_SECONDS,
+    expiresInSeconds: number,
   ): Promise<string> {
     try {
       const normalizedKey = normalizeObjectKey(key);
       const expires = Math.floor(Date.now() / 1000) + expiresInSeconds;
-      const sig = this.computeSignature(normalizedKey, expires);
+      const sig = this.computeSignature(scope, normalizedKey, expires);
       const encoded = encodeKeyForUrl(normalizedKey);
       return Promise.resolve(
         `${this.config.storage.localPublicBaseUrl}${LOCAL_STORAGE_DEV_PATH_PREFIX}${encoded}?expires=${expires}&sig=${sig}`,
@@ -113,6 +133,49 @@ export class LocalObjectStorageService extends ObjectStorageService {
     } catch (error: unknown) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
+  }
+
+  private verifyScopedSignature(
+    scope: SignatureScope,
+    rawKey: string,
+    expiresParam: string | null,
+    sigParam: string | null,
+    failureMessage: string,
+  ): string {
+    const normalizedKey = normalizeObjectKey(rawKey);
+    if (
+      !expiresParam ||
+      !POSITIVE_INT_PATTERN.test(expiresParam) ||
+      !sigParam ||
+      !HEX_DIGEST_PATTERN.test(sigParam)
+    ) {
+      throw new AppError('FORBIDDEN', failureMessage);
+    }
+    const expires = Number(expiresParam);
+    if (!Number.isSafeInteger(expires) || expires < Math.floor(Date.now() / 1000)) {
+      throw new AppError('FORBIDDEN', failureMessage);
+    }
+    const expected = this.computeSignature(scope, normalizedKey, expires);
+    const expectedBuf = Buffer.from(expected, 'hex');
+    const actualBuf = Buffer.from(sigParam, 'hex');
+    if (expectedBuf.length !== actualBuf.length || !timingSafeEqual(expectedBuf, actualBuf)) {
+      throw new AppError('FORBIDDEN', failureMessage);
+    }
+    return normalizedKey;
+  }
+
+  getPresignedUploadUrl(
+    key: string,
+    expiresInSeconds: number = DEFAULT_PRESIGNED_EXPIRES_SECONDS,
+  ): Promise<string> {
+    return this.buildPresignedUrl(PUT_SIGNATURE_SCOPE, key, expiresInSeconds);
+  }
+
+  getPresignedReadUrl(
+    key: string,
+    expiresInSeconds: number = DEFAULT_PRESIGNED_EXPIRES_SECONDS,
+  ): Promise<string> {
+    return this.buildPresignedUrl(READ_SIGNATURE_SCOPE, key, expiresInSeconds);
   }
 
   getPublicReadUrl(key: string): string {
@@ -125,26 +188,53 @@ export class LocalObjectStorageService extends ObjectStorageService {
     expiresParam: string | null,
     sigParam: string | null,
   ): string {
-    const normalizedKey = normalizeObjectKey(rawKey);
-    if (
-      !expiresParam ||
-      !POSITIVE_INT_PATTERN.test(expiresParam) ||
-      !sigParam ||
-      !HEX_DIGEST_PATTERN.test(sigParam)
-    ) {
-      throw new AppError('FORBIDDEN', '上传签名无效或已过期');
+    return this.verifyScopedSignature(
+      PUT_SIGNATURE_SCOPE,
+      rawKey,
+      expiresParam,
+      sigParam,
+      '上传签名无效或已过期',
+    );
+  }
+
+  verifyReadSignature(
+    rawKey: string,
+    expiresParam: string | null,
+    sigParam: string | null,
+  ): string {
+    return this.verifyScopedSignature(
+      READ_SIGNATURE_SCOPE,
+      rawKey,
+      expiresParam,
+      sigParam,
+      '读取签名无效或已过期',
+    );
+  }
+
+  async headObject(key: string): Promise<StorageObjectHead | null> {
+    const found = await this.openObjectForRead(key);
+    if (!found) {
+      return null;
     }
-    const expires = Number(expiresParam);
-    if (!Number.isSafeInteger(expires) || expires < Math.floor(Date.now() / 1000)) {
-      throw new AppError('FORBIDDEN', '上传签名无效或已过期');
+    return { size: found.size };
+  }
+
+  async putObject(key: string, body: StoragePutBody, _contentType: string): Promise<void> {
+    const normalizedKey = normalizeObjectKey(key);
+    const targetPath = this.resolveSafePath(normalizedKey);
+    const tmpDir = join(this.rootDir, TEMP_DIR_NAME);
+    const tmpPath = join(tmpDir, randomUUID());
+    await mkdir(tmpDir, { recursive: true });
+    try {
+      await writeFile(tmpPath, body);
+      await mkdir(dirname(targetPath), { recursive: true });
+      await rename(tmpPath, targetPath);
+    } catch (error: unknown) {
+      await rm(tmpPath, { force: true }).catch(() => {
+        // pass
+      });
+      throw error;
     }
-    const expected = this.computeSignature(normalizedKey, expires);
-    const expectedBuf = Buffer.from(expected, 'hex');
-    const actualBuf = Buffer.from(sigParam, 'hex');
-    if (expectedBuf.length !== actualBuf.length || !timingSafeEqual(expectedBuf, actualBuf)) {
-      throw new AppError('FORBIDDEN', '上传签名无效或已过期');
-    }
-    return normalizedKey;
   }
 
   async writeObjectFromStream(
