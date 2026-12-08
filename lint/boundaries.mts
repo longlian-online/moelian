@@ -379,6 +379,8 @@ const ADMIN_RAW_STYLE_HELPER_PATTERNS = [
   'class-variance-authority/*',
 ];
 
+const ADMIN_RAW_DND_PATTERNS = ['@dnd-kit/*', '@dnd-kit/*/**'];
+
 const ADMIN_BASE_RESTRICTED_PATTERNS = [
   {
     group: DATABASE_IMPORT_PATTERNS,
@@ -841,6 +843,40 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
             {
               group: ADMIN_RAW_STYLE_HELPER_PATTERNS,
               message: '禁止绕过 @/lib/tv 直接导入样式工具库，请统一从 @/lib/tv 导入 tv / cn。',
+            },
+            {
+              group: ADMIN_RAW_DND_PATTERNS,
+              message:
+                '禁止绕过 @/components/dnd 直接导入 @dnd-kit/*，请统一使用 SortableProvider / useSortableItem。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/admin/src/components/dnd/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...ADMIN_BASE_RESTRICTED_PATTERNS,
+            {
+              group: NODE_BUILTIN_PATTERNS,
+              message: 'apps/admin/src 浏览器源码禁止导入 Node 内置模块。',
+            },
+            {
+              group: ADMIN_RAW_STYLE_HELPER_PATTERNS,
+              message: '禁止绕过 @/lib/tv 直接导入样式工具库，请统一从 @/lib/tv 导入 tv / cn。',
+            },
+          ],
+          paths: [
+            {
+              name: '@dnd-kit/dom/sortable',
+              importNames: ['OptimisticSortingPlugin'],
+              message:
+                '禁止在 React 应用中导入 OptimisticSortingPlugin，避免命令式搬运 DOM 引发 removeChild 崩溃。',
             },
           ],
         },

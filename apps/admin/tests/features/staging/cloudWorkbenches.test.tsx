@@ -503,6 +503,94 @@ describe('CloudMangaWorkbench', () => {
     await user.upload(screen.getByTestId('manga-append-input'), appendFile);
     expect(await screen.findByText('版本冲突（409）')).toBeTruthy();
   });
+
+  it('多行漫画理图台采用单父容器扁平网格（零行包裹层），跨行重排不触发卸载崩溃且长章节保持行窗口虚拟化', async () => {
+    const user = userEvent.setup();
+    const nineFiles = Array.from({ length: 9 }, (_item, index) => ({
+      fileId: `p${index + 1}`,
+      storageName: `${String(index + 1).padStart(6, '0')}.webp`,
+      originalName: `${String(index + 105)}.jpg`,
+      size: 100_000,
+      width: 1350,
+      height: 1938,
+      kept: true,
+      uploaded: true,
+      uploadUrl: null,
+      previewUrl: `https://cdn.moelian.test/staging/p${index + 1}.webp`,
+    }));
+
+    const { rerender } = render(
+      <CloudMangaWorkbench
+        columns={7}
+        unit={createMangaUnit({ fileCount: 9, keptCount: 9, pageCount: 9, files: nineFiles })}
+        onRequestRefresh={async () => undefined}
+      />,
+    );
+
+    const flatGrid = screen.getByTestId('cloud-manga-flat-grid');
+    // 全部 9 张卡片必须是同一扁平 CSS Grid 父容器的直接子元素（无行级 wrapper div）
+    expect(flatGrid.children.length).toBe(9);
+    for (const file of nineFiles) {
+      expect(screen.getByTestId(`cloud-manga-card-${file.fileId}`).parentElement).toBe(flatGrid);
+    }
+
+    // 所有拖拽把手均声明 touch-none
+    const firstHandle = screen.getByRole('button', { name: '拖拽调整第 1 页顺序' });
+    expect(firstHandle.className).toContain('touch-none');
+
+    // 将第 2 行第 1 张（p8，第 8 页）跨行跳转至第 1 行第 2 位（第 2 页）
+    await user.click(screen.getByRole('button', { name: '将第 8 页跳转到指定页序' }));
+    const jumpInput = screen.getByLabelText('将第 8 页移至页码');
+    await user.clear(jumpInput);
+    await user.type(jumpInput, '2{Enter}');
+
+    const reorderedIds = Array.from(flatGrid.children, (el) => el.getAttribute('data-testid'));
+    expect(reorderedIds).toEqual([
+      'cloud-manga-card-p1',
+      'cloud-manga-card-p8',
+      'cloud-manga-card-p2',
+      'cloud-manga-card-p3',
+      'cloud-manga-card-p4',
+      'cloud-manga-card-p5',
+      'cloud-manga-card-p6',
+      'cloud-manga-card-p7',
+      'cloud-manga-card-p9',
+    ]);
+    expect(screen.getByTestId('cloud-manga-card-p8').parentElement).toBe(flatGrid);
+
+    // 60 页长章节验证仍按可视行窗口虚拟化渲染，而非全量挂载 60 张卡片
+    const sixtyFiles = Array.from({ length: 60 }, (_item, index) => ({
+      fileId: `long-${index + 1}`,
+      storageName: `${String(index + 1).padStart(6, '0')}.webp`,
+      originalName: `${String(index + 1).padStart(3, '0')}.jpg`,
+      size: 100_000,
+      width: 1350,
+      height: 1938,
+      kept: true,
+      uploaded: true,
+      uploadUrl: null,
+      previewUrl: `https://cdn.moelian.test/staging/long-${index + 1}.webp`,
+    }));
+
+    rerender(
+      <CloudMangaWorkbench
+        columns={7}
+        unit={createMangaUnit({
+          id: '0195f200-0000-7000-8000-000000000099',
+          fileCount: 60,
+          keptCount: 60,
+          pageCount: 60,
+          files: sixtyFiles,
+        })}
+        onRequestRefresh={async () => undefined}
+      />,
+    );
+
+    const longGrid = screen.getByTestId('cloud-manga-flat-grid');
+    expect(longGrid.children.length).toBeGreaterThan(0);
+    expect(longGrid.children.length).toBeLessThan(60);
+    expect(Number.parseInt(longGrid.style.paddingBottom, 10)).toBeGreaterThan(0);
+  });
 });
 
 describe('CloudNovelStagingEditor', () => {

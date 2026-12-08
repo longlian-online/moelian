@@ -10,6 +10,8 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
+    "@dnd-kit/collision": "catalog:react",
+    "@dnd-kit/dom": "catalog:react",
     "@dnd-kit/react": "catalog:react",
     "@fontsource-variable/noto-sans-sc": "catalog:react",
     "@heroui/react": "catalog:react",

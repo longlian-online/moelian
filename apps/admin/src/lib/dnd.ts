@@ -1,14 +1,13 @@
-import type { DragDropProvider } from '@dnd-kit/react';
-import { isSortable } from '@dnd-kit/react/sortable';
-import type { ComponentProps } from 'react';
-
-type DragDropEndEvent = Parameters<
-  NonNullable<ComponentProps<typeof DragDropProvider>['onDragEnd']>
->[0];
+export type SortableId = string | number;
 
 export interface SortableMoveIndices {
   readonly from: number;
   readonly to: number;
+}
+
+export interface SortableReorderResult<T> {
+  readonly items: ReadonlyArray<T>;
+  readonly move: SortableMoveIndices | null;
 }
 
 export const moveArrayItem = <T>(
@@ -33,15 +32,41 @@ export const moveArrayItem = <T>(
   return next;
 };
 
-export const resolveSortableMove = (event: DragDropEndEvent): SortableMoveIndices | null => {
-  if (event.canceled) {
+export const buildSortableOrderKey = <T>(
+  items: ReadonlyArray<T>,
+  getItemId: (item: T) => SortableId,
+): string => items.map((item) => String(getItemId(item))).join('\0');
+
+export const moveSortableItemById = <T>(
+  items: ReadonlyArray<T>,
+  getItemId: (item: T) => SortableId,
+  sourceId: SortableId,
+  targetId: SortableId,
+): SortableReorderResult<T> => {
+  if (sourceId === targetId) {
+    return { items, move: null };
+  }
+  const from = items.findIndex((item) => getItemId(item) === sourceId);
+  const to = items.findIndex((item) => getItemId(item) === targetId);
+  if (from === -1 || to === -1 || from === to) {
+    return { items, move: null };
+  }
+  return {
+    items: moveArrayItem(items, from, to),
+    move: { from, to },
+  };
+};
+
+export const resolveCommittedSortableMove = <T>(
+  baseItems: ReadonlyArray<T>,
+  previewItems: ReadonlyArray<T>,
+  getItemId: (item: T) => SortableId,
+  activeId: SortableId,
+): SortableMoveIndices | null => {
+  const from = baseItems.findIndex((item) => getItemId(item) === activeId);
+  const to = previewItems.findIndex((item) => getItemId(item) === activeId);
+  if (from === -1 || to === -1 || from === to) {
     return null;
   }
-  const { source } = event.operation;
-  if (source === null || !isSortable(source)) {
-    return null;
-  }
-  const from = source.sortable.initialIndex;
-  const to = source.sortable.index;
-  return from !== to ? { from, to } : null;
+  return { from, to };
 };

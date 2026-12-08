@@ -7,13 +7,13 @@
 - **应用定位**：纯静态 CSR SPA，通过 `@orpc/client` 对接 `@moelian/api`，不引入 SSR 或 Nuxt/Vue 运行时。
 - **源码槽位（`src/`，单测镜像至 `tests/`）**：
   - `src/app/`：根装配 `providers.tsx`、`router.tsx` 与插槽化壳层 `AppShell.tsx`（固定 6 项一级导航 `['/', '/staging', '/works', '/tags', '/feedback', '/admins']`，含 `/staging` 收稿台与未整理计数角标并与 `/` 概览待办轻带共享缓存联动；`220px`/`64px` 侧栏、`56px` 顶栏三固定项与四大插槽：`envBadgeSlot`、`uploadCapsuleSlot`、`memberSlot`、`overlaySlot`）。
-  - `src/components/`：全站共享设计系统原语（`WorkspaceShell`、`StudioSelect`、`DataTable`、`ConfirmDialog`、`DevEnvBadge`、`EmptyState`、`ErrorState`、`IconBadge`、`StatCard` / `StatCardSkeleton`、`TruncatedText`、`OverflowBadgeList`、`WorkCover`、`StatusBadge`、`PublishPulse`、`ChartContainer`、`ChartTooltip`、`Lightbox`），动效原语归口 `src/components/motion/`。
+  - `src/components/`：全站共享设计系统原语（`WorkspaceShell`、`StudioSelect`、`DataTable`、`ConfirmDialog`、`DevEnvBadge`、`EmptyState`、`ErrorState`、`IconBadge`、`StatCard` / `StatCardSkeleton`、`TruncatedText`、`OverflowBadgeList`、`WorkCover`、`StatusBadge`、`PublishPulse`、`ChartContainer`、`ChartTooltip`、`Lightbox`），动效原语归口 `src/components/motion/`，受控拖拽排序原语归口 `src/components/dnd/`。
   - `src/features/<domain>/`：按业务域聚合视图与表单；`features/upload/` 仅保留对接 `@moelian/upload-engine/client` 的薄适配器与体检/胶囊组件（`transport.ts`、`engine.ts`、`upload-dialog.store.ts`、`UploadPreFlightDialog.tsx`、`UploadPreFlightPanels.tsx`、`UploadCapsule.tsx`、`useUploadBeforeUnloadGuard.ts`），`features/staging/` 承载左队列侧栏 + 右全画布 Master-Detail 收稿整理台，WebWorker 与 WASM 预处理统一封装在 `@moelian/upload-engine/client`。
   - `src/lib/`：基础设施适配（`orpc.ts` 客户端与域错误映射、`motion.ts` 动效参数单一真源、`tv.ts` 唯一 `tv`/`cn` 样式组合入口、`image-preview.ts` `fitPreviewImage` 单一真源、`format.ts` `formatByteSize` 单一真源）。
   - `src/routes/`：TanStack Router 文件路由；`src/routeTree.gen.ts` 由 Vite 插件自动生成并入库，禁止手改。
   - `src/stores/`：Zustand 纯客户端状态（`ui.store.ts`、`confirm.store.ts`；认证会话在 `features/auth/auth.store.ts`，体检弹窗开关上下文在 `features/upload/upload-dialog.store.ts`；上传任务状态归口 `@moelian/upload-engine/client` 并经 `useSyncExternalStore` 订阅）。
   - `src/styles/`：仅允许 `app.css`（入口顺序）与 `theme.css`（语义 Token 与合成层工具类）。
-- **跨包导入边界**（`lint/boundaries.mts` 强制拦截）：仅允许导入 `@moelian/contracts/{auth,admin,common,errors}`、`@moelian/upload-engine/{client,core}` 与浏览器安全依赖；禁止在 `src/` 导入 `@moelian/db`、`@moelian/main`、`@moelian/api`、`@moelian/contracts/public`、`@moelian/upload-engine/server`、`vue`、`@nestjs/*`、跨工作区相对路径或 `node:*`。
+- **跨包导入边界**（`lint/boundaries.mts` 强制拦截）：仅允许导入 `@moelian/contracts/{auth,admin,common,errors}`、`@moelian/upload-engine/{client,core}` 与浏览器安全依赖；禁止在 `src/` 导入 `@moelian/db`、`@moelian/main`、`@moelian/api`、`@moelian/contracts/public`、`@moelian/upload-engine/server`、`vue`、`@nestjs/*`、跨工作区相对路径或 `node:*`；禁止业务代码绕过 `@/components/dnd` 直接导入 `@dnd-kit/*`。
 
 ## 视觉准则、图标语言与 HeroUI v3 氛围保真
 
@@ -60,7 +60,8 @@
   - **L3 精准 FLIP**：`<MotionList>` / `<MotionListItem>`（`AnimatePresence mode="popLayout"` + `layout="position"`）负责队列与列表增删重排位移；`<MotionIndicator>`（配合 `<LayoutGroup>` 共享 `layoutId`）负责侧栏、分段控制与 Tab 滑块。
 - **零冲突硬禁令**：
   - 禁止在 HeroUI `Modal` / `Drawer` / `AlertDialog` / `Popover` / `Tooltip` 浮层外叠套 `AnimatePresence`（交由 HeroUI / React Aria 原生过渡）。
-  - 禁止对双宽抽屉外框、画廊长网格或 `@dnd-kit/react` 拖拽节点挂载 Motion `layout`。
+  - 禁止对双宽抽屉外框、画廊长网格或 `@dnd-kit/react` 拖拽节点挂载 Motion `layout`（由 `moelian/no-unsafe-dnd` 强制拦截）。
+  - **受控拖拽排序契约**（完整规范见 [docs/engineering/admin-dnd.md](../../docs/engineering/admin-dnd.md)）：全站所有排序列表与网格必须经 `@/components/dnd/SortableProvider`（`SortableProvider` + `useSortableItem`）接入，强制禁用 `OptimisticSortingPlugin`、强制挂载 `<DragOverlay>` 并由 React 独占 DOM 父子拓扑；二维虚拟网格使用单父容器扁平 CSS Grid 配合 `paddingTop`/`paddingBottom` 窗口裁剪（严禁 `getVirtualItems().map` 按行包 `<div>`）；`ref` 稳定绑定且把手声明 `touch-none`（均由 `lint/boundaries.mts` 与 `moelian/no-unsafe-dnd` 静态门禁强制校验）。
   - 禁止在高频滚动/拖拽表面、大表虚拟滚动或 `<ChartContainer>`（`ResponsiveContainer`）外层包裹 `<MotionSize>`（图表保持固定高度，避免 `ResizeObserver` 回路）。
   - 全部新增动效必须完整响应 `prefers-reduced-motion: reduce`。
 

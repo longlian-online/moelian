@@ -55,6 +55,8 @@ catalogs:
     motion: ^15.0.1
     lucide-react: ^1.87.0
     recharts: ^3.11.3
+    '@dnd-kit/collision': ^0.5.3
+    '@dnd-kit/dom': ^0.5.3
     '@dnd-kit/react': ^0.5.3
     react-easy-crop: ^6.2.5
 

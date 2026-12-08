@@ -1,4 +1,3 @@
-import { DragDropProvider } from '@dnd-kit/react';
 import { Button, Input, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
@@ -6,11 +5,13 @@ import { AlertTriangle, ImagePlus, RotateCcw, Save, Sparkles } from 'lucide-reac
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
 
+import { SortableProvider } from '@/components/dnd/SortableProvider';
 import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
 import { StatusBadge } from '@/components/StatusBadge';
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
-import { moveArrayItem, resolveSortableMove } from '@/lib/dnd';
+import { moveArrayItem } from '@/lib/dnd';
+import type { SortableId } from '@/lib/dnd';
 import { formatByteSize } from '@/lib/format';
 import { orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
@@ -25,6 +26,7 @@ import type {
 
 import {
   CloudMangaPageCard,
+  CloudMangaPageCardOverlay,
   formatOutputPageNumber,
   MIN_KEPT_PAGE_MESSAGE,
 } from './CloudMangaPageCard';
@@ -41,10 +43,26 @@ import type {
 } from './staging-helpers';
 import { StagingWorkbenchAlert } from './StagingWorkbenchAlert';
 
-const VIRTUAL_ROW_ESTIMATE_PX = 286;
+const VIRTUAL_CARD_HEIGHT_ESTIMATE_PX = 276;
+const VIRTUAL_GRID_GAP_PX = 10;
 const VIRTUAL_ROW_OVERSCAN = 3;
 const INITIAL_GRID_RECT = { width: 880, height: 560 };
 const MANGA_APPEND_ACCEPT = MANGA_ALLOWED_EXTS.map((ext) => `.${ext}`).join(',');
+
+const getMangaFileId = (file: StagingUnitFileDetail): SortableId => file.fileId;
+
+const computeKeptOutputNumbers = (
+  files: ReadonlyArray<StagingUnitFileDetail>,
+): Array<number | null> => {
+  let keptCounter = 0;
+  return files.map((file) => {
+    if (!file.kept) {
+      return null;
+    }
+    keptCounter += 1;
+    return keptCounter;
+  });
+};
 
 const hasExternalFiles = (event: DragEvent<HTMLElement>): boolean =>
   [...event.dataTransfer.types].includes('Files');
@@ -91,12 +109,13 @@ interface ScopedAppendedHighlight {
   readonly fileIds: ReadonlySet<string>;
 }
 
-interface CloudMangaVirtualRowsProps {
+interface CloudMangaVirtualGridProps {
   readonly files: ReadonlyArray<StagingUnitFileDetail>;
   readonly keptOutputNumbers: ReadonlyArray<number | null>;
   readonly keptCount: number;
   readonly columns: number;
   readonly disabled: boolean;
+  readonly activeDragIndex: number;
   readonly highlightedFileIds: ReadonlySet<string> | null;
   readonly scrollToEndToken: number;
   readonly onOpenLightbox: (index: number) => void;
@@ -104,28 +123,60 @@ interface CloudMangaVirtualRowsProps {
   readonly onToggleKept: (index: number) => void;
 }
 
-const CloudMangaVirtualRows = ({
+interface RenderedMangaCardEntry {
+  readonly file: StagingUnitFileDetail;
+  readonly index: number;
+  readonly isOffscreenActive: boolean;
+}
+
+const CloudMangaVirtualGrid = ({
   files,
   keptOutputNumbers,
   keptCount,
   columns,
   disabled,
+  activeDragIndex,
   highlightedFileIds,
   scrollToEndToken,
   onOpenLightbox,
   onMoveTo,
   onToggleKept,
-}: CloudMangaVirtualRowsProps) => {
+}: CloudMangaVirtualGridProps) => {
   'use no memo';
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [measuredCardHeight, setMeasuredCardHeight] = useState(VIRTUAL_CARD_HEIGHT_ESTIMATE_PX);
+  const [firstCardNode, setFirstCardNode] = useState<HTMLDivElement | null>(null);
   const rowCount = Math.ceil(files.length / columns);
+  const rowPitch = measuredCardHeight + VIRTUAL_GRID_GAP_PX;
+
+  useEffect(() => {
+    if (firstCardNode === null || typeof ResizeObserver !== 'function') {
+      return undefined;
+    }
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry === undefined) {
+        return;
+      }
+      const rawHeight =
+        entry.borderBoxSize[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
+      const nextHeight = Math.round(rawHeight);
+      if (nextHeight > 0) {
+        setMeasuredCardHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+      }
+    });
+    observer.observe(firstCardNode);
+    return () => {
+      observer.disconnect();
+    };
+  }, [firstCardNode]);
 
   // oxlint-disable-next-line react/incompatible-library -- 独立叶组件已声明 'use no memo' 隔离 TanStack Virtual 可变实例
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => VIRTUAL_ROW_ESTIMATE_PX,
+    estimateSize: () => rowPitch,
     overscan: VIRTUAL_ROW_OVERSCAN,
     initialRect: INITIAL_GRID_RECT,
     observeElementRect: (instance, cb) =>
@@ -137,10 +188,41 @@ const CloudMangaVirtualRows = ({
   });
 
   useEffect(() => {
+    virtualizer.measure();
+  }, [columns, rowPitch, virtualizer]);
+
+  useEffect(() => {
     if (scrollToEndToken > 0 && rowCount > 0) {
       virtualizer.scrollToIndex(rowCount - 1, { align: 'end' });
     }
   }, [rowCount, scrollToEndToken, virtualizer]);
+
+  const virtualItems = virtualizer.getVirtualItems();
+  const firstVirtualRow = virtualItems[0];
+  const lastVirtualRow = virtualItems.at(-1);
+  const visibleStart = firstVirtualRow !== undefined ? firstVirtualRow.index * columns : 0;
+  const visibleEnd =
+    lastVirtualRow !== undefined ? Math.min(files.length, (lastVirtualRow.index + 1) * columns) : 0;
+  const paddingTop = firstVirtualRow?.start ?? 0;
+  const paddingBottom =
+    lastVirtualRow !== undefined ? Math.max(0, virtualizer.getTotalSize() - lastVirtualRow.end) : 0;
+
+  const renderedEntries: Array<RenderedMangaCardEntry> = [];
+  const activeFile =
+    activeDragIndex >= 0 && activeDragIndex < files.length ? files[activeDragIndex] : undefined;
+
+  if (activeFile !== undefined && activeDragIndex < visibleStart) {
+    renderedEntries.push({ file: activeFile, index: activeDragIndex, isOffscreenActive: true });
+  }
+  for (let index = visibleStart; index < visibleEnd; index += 1) {
+    const file = files[index];
+    if (file !== undefined) {
+      renderedEntries.push({ file, index, isOffscreenActive: false });
+    }
+  }
+  if (activeFile !== undefined && activeDragIndex >= visibleEnd) {
+    renderedEntries.push({ file: activeFile, index: activeDragIndex, isOffscreenActive: true });
+  }
 
   return (
     <div
@@ -148,45 +230,33 @@ const CloudMangaVirtualRows = ({
       className="studio-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-4"
       data-testid="cloud-manga-virtual-list"
     >
+      {/* 单父容器扁平 CSS Grid + paddingTop/Bottom 行窗口裁剪，确保跨行拖拽零跨父节点重排与零卸载重建。 */}
       <div
-        className="relative w-full studio-content-reveal"
-        style={{ height: `${virtualizer.getTotalSize()}px` }}
+        className="grid w-full studio-content-reveal gap-2.5"
+        data-testid="cloud-manga-flat-grid"
+        style={{
+          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+          paddingTop: `${paddingTop}px`,
+          paddingBottom: `${paddingBottom}px`,
+        }}
       >
-        {virtualizer.getVirtualItems().map((virtualRow) => {
-          const rowStart = virtualRow.index * columns;
-          const rowFiles = files.slice(rowStart, rowStart + columns);
-          return (
-            <div
-              key={virtualRow.key}
-              ref={virtualizer.measureElement}
-              className="absolute top-0 left-0 grid w-full gap-2.5 pb-2.5"
-              data-index={virtualRow.index}
-              style={{
-                transform: `translateY(${virtualRow.start}px)`,
-                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-              }}
-            >
-              {rowFiles.map((file, colIndex) => {
-                const absoluteIndex = rowStart + colIndex;
-                return (
-                  <CloudMangaPageCard
-                    key={file.fileId}
-                    disabled={disabled}
-                    file={file}
-                    index={absoluteIndex}
-                    isNewlyAppended={highlightedFileIds?.has(file.fileId) ?? false}
-                    keptCount={keptCount}
-                    keptOutputNumber={keptOutputNumbers[absoluteIndex] ?? null}
-                    total={files.length}
-                    onMoveTo={onMoveTo}
-                    onOpenLightbox={onOpenLightbox}
-                    onToggleKept={onToggleKept}
-                  />
-                );
-              })}
-            </div>
-          );
-        })}
+        {renderedEntries.map(({ file, index, isOffscreenActive }) => (
+          <CloudMangaPageCard
+            key={file.fileId}
+            disabled={disabled}
+            file={file}
+            index={index}
+            isNewlyAppended={highlightedFileIds?.has(file.fileId) ?? false}
+            isOffscreenActive={isOffscreenActive}
+            keptCount={keptCount}
+            keptOutputNumber={keptOutputNumbers[index] ?? null}
+            measureRef={!isOffscreenActive && index === visibleStart ? setFirstCardNode : undefined}
+            total={files.length}
+            onMoveTo={onMoveTo}
+            onOpenLightbox={onOpenLightbox}
+            onToggleKept={onToggleKept}
+          />
+        ))}
       </div>
     </div>
   );
@@ -743,30 +813,47 @@ export const CloudMangaWorkbench = ({
         onDragOver={handleCanvasDragOver}
         onDrop={handleCanvasDrop}
       >
-        <DragDropProvider
-          onDragEnd={(event) => {
-            if (isDisabled) {
-              return;
-            }
-            const moved = resolveSortableMove(event);
-            if (moved !== null) {
-              handleMovePage(moved.from, moved.to);
+        <SortableProvider
+          disabled={isDisabled}
+          dragSurface="card"
+          getItemId={getMangaFileId}
+          items={effectiveFiles}
+          renderOverlay={(file, index, displayFiles) => (
+            <CloudMangaPageCardOverlay
+              file={file}
+              index={index}
+              keptOutputNumber={computeKeptOutputNumbers(displayFiles)[index] ?? null}
+            />
+          )}
+          onCommit={(nextFiles) => {
+            if (!isDisabled) {
+              updateDraft(effectiveTitle, nextFiles);
             }
           }}
         >
-          <CloudMangaVirtualRows
-            columns={columns}
-            disabled={isDisabled}
-            files={effectiveFiles}
-            highlightedFileIds={highlightedFileIds}
-            keptCount={keptCount}
-            keptOutputNumbers={keptOutputNumbers}
-            scrollToEndToken={scrollToEndToken}
-            onMoveTo={handleMovePage}
-            onOpenLightbox={setLightboxIndex}
-            onToggleKept={handleToggleKept}
-          />
-        </DragDropProvider>
+          {({ items: displayFiles, activeIndex }) => {
+            const displayKeptOutputNumbers =
+              displayFiles === effectiveFiles
+                ? keptOutputNumbers
+                : computeKeptOutputNumbers(displayFiles);
+
+            return (
+              <CloudMangaVirtualGrid
+                activeDragIndex={activeIndex}
+                columns={columns}
+                disabled={isDisabled}
+                files={displayFiles}
+                highlightedFileIds={highlightedFileIds}
+                keptCount={keptCount}
+                keptOutputNumbers={displayKeptOutputNumbers}
+                scrollToEndToken={scrollToEndToken}
+                onMoveTo={handleMovePage}
+                onOpenLightbox={setLightboxIndex}
+                onToggleKept={handleToggleKept}
+              />
+            );
+          }}
+        </SortableProvider>
 
         {isDraggingFiles ? (
           <div

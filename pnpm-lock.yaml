@@ -375,6 +375,12 @@ catalogs:
       specifier: ^7.10.1
       version: 7.10.1
   react:
+    '@dnd-kit/collision':
+      specifier: ^0.5.3
+      version: 0.5.3
+    '@dnd-kit/dom':
+      specifier: ^0.5.3
+      version: 0.5.3
     '@dnd-kit/react':
       specifier: ^0.5.3
       version: 0.5.3
@@ -671,6 +677,12 @@ importers:
 
   apps/admin:
     dependencies:
+      '@dnd-kit/collision':
+        specifier: catalog:react
+        version: 0.5.3
+      '@dnd-kit/dom':
+        specifier: catalog:react
+        version: 0.5.3
       '@dnd-kit/react':
         specifier: catalog:react
         version: 0.5.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

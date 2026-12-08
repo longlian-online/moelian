@@ -13,6 +13,7 @@ cpio
 datname
 deepseek
 dismissable
+dragover
 echarts
 emscripten
 enumlabel
@@ -79,6 +80,7 @@ pglite
 picocolors
 pinia
 pkey
+pointercancel
 plte
 postflight
 presign

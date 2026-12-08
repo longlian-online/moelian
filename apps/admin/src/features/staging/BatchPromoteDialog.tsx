@@ -1,14 +1,14 @@
-import { DragDropProvider } from '@dnd-kit/react';
-import { useSortable } from '@dnd-kit/react/sortable';
 import { Button, Input, Modal, Spinner, Switch, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { AlertTriangle, ArrowDown, ArrowUp, GripVertical, Rocket, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 
+import { SortableProvider, useSortableItem } from '@/components/dnd/SortableProvider';
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { StatusBadge } from '@/components/StatusBadge';
 import { formatAdminUploadError } from '@/features/upload/engine';
-import { moveArrayItem, resolveSortableMove } from '@/lib/dnd';
+import { moveArrayItem } from '@/lib/dnd';
+import type { SortableId } from '@/lib/dnd';
 import { isSessionInvalidatedError, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import { cn } from '@/lib/tv';
@@ -46,6 +46,43 @@ interface EditablePromoteItem {
   readonly flaggedCount: number;
 }
 
+const getPromoteItemId = (item: EditablePromoteItem): SortableId => item.id;
+
+interface PromoteRowOverlayProps {
+  readonly item: EditablePromoteItem;
+  readonly index: number;
+}
+
+const PromoteRowOverlay = ({ item, index }: PromoteRowOverlayProps) => (
+  <div
+    className="
+      pointer-events-none flex w-full flex-col gap-2 rounded-xl border border-accent bg-surface
+      p-2.5 shadow-xl ring-2 ring-accent/30 select-none
+    "
+    data-testid="batch-promote-drag-overlay"
+  >
+    <div className="flex items-center gap-2">
+      <span
+        className="
+          inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-accent-soft
+          text-accent-soft-foreground
+        "
+      >
+        <GripVertical aria-hidden="true" className="size-4" strokeWidth={1.75} />
+      </span>
+      <span className="w-7 shrink-0 text-center text-xs font-semibold text-accent tabular-nums">
+        #{index + 1}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+        {item.title}
+      </span>
+      <span className="shrink-0 text-xs text-muted tabular-nums">
+        {formatStagingUnitSize(item)}
+      </span>
+    </div>
+  </div>
+);
+
 interface SortablePromoteRowProps {
   readonly item: EditablePromoteItem;
   readonly index: number;
@@ -65,7 +102,7 @@ const SortablePromoteRow = ({
   onMoveTo,
   onInspectUnit,
 }: SortablePromoteRowProps) => {
-  const { ref, handleRef, isDragging } = useSortable({
+  const { ref, handleRef, isDragSource } = useSortableItem({
     id: item.id,
     index,
     disabled,
@@ -73,20 +110,28 @@ const SortablePromoteRow = ({
 
   return (
     <div
-      ref={disabled ? undefined : ref}
+      ref={ref}
       className={cn(
-        'flex flex-col gap-2 rounded-xl border bg-surface p-2.5 transition-shadow',
-        isDragging ? 'z-10 border-accent shadow-md ring-2 ring-accent/30' : 'border-separator',
+        'flex flex-col gap-2 rounded-xl border p-2.5 transition-colors',
+        isDragSource
+          ? 'border-dashed border-accent/70 bg-accent-soft/20'
+          : 'border-separator bg-surface',
       )}
+      data-drag-source={isDragSource ? 'true' : 'false'}
       data-testid={`batch-promote-row-${item.id}`}
     >
-      <div className="flex items-center gap-2">
+      <div
+        className={cn(
+          'flex items-center gap-2 transition-opacity duration-press',
+          isDragSource ? 'opacity-25' : null,
+        )}
+      >
         <button
           ref={handleRef}
           aria-label={`拖拽调整第 ${index + 1} 话转正顺序`}
           className="
-            inline-flex size-7 shrink-0 cursor-grab items-center justify-center rounded-md
-            text-muted
+            inline-flex size-7 shrink-0 cursor-grab touch-none items-center justify-center
+            rounded-md text-muted
             hover:bg-surface-secondary hover:text-foreground
             focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
             active:cursor-grabbing
@@ -150,10 +195,13 @@ const SortablePromoteRow = ({
 
       {item.flaggedCount > 0 ? (
         <div
-          className="
-            flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warning-soft/50 px-2.5
-            py-1.5 text-2xs text-warning-soft-foreground
-          "
+          className={cn(
+            `
+              flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warning-soft/50 px-2.5
+              py-1.5 text-2xs text-warning-soft-foreground transition-opacity duration-press
+            `,
+            isDragSource ? 'opacity-25' : null,
+          )}
         >
           <span className="inline-flex items-center gap-1 tabular-nums">
             <AlertTriangle
@@ -328,39 +376,41 @@ const BatchPromoteDialogContent = ({
               当前没有可批量新建章节的就绪暂存单元。
             </div>
           ) : (
-            <DragDropProvider
-              onDragEnd={(event) => {
-                if (isSubmitting) {
-                  return;
-                }
-                const moved = resolveSortableMove(event);
-                if (moved !== null) {
-                  handleMoveTo(moved.from, moved.to);
+            <SortableProvider
+              disabled={isSubmitting}
+              getItemId={getPromoteItemId}
+              items={items}
+              renderOverlay={(item, index) => <PromoteRowOverlay index={index} item={item} />}
+              onCommit={(nextItems) => {
+                if (!isSubmitting) {
+                  setItems(nextItems);
                 }
               }}
             >
-              <div className="flex flex-col gap-2">
-                {items.map((item, index) => (
-                  <SortablePromoteRow
-                    key={item.id}
-                    disabled={isSubmitting}
-                    index={index}
-                    item={item}
-                    total={items.length}
-                    onInspectUnit={
-                      onInspectUnit !== undefined
-                        ? (unitId) => {
-                            onClose();
-                            onInspectUnit(unitId);
-                          }
-                        : undefined
-                    }
-                    onMoveTo={handleMoveTo}
-                    onTitleChange={handleTitleChange}
-                  />
-                ))}
-              </div>
-            </DragDropProvider>
+              {({ items: displayItems }) => (
+                <div className="flex flex-col gap-2">
+                  {displayItems.map((item, index) => (
+                    <SortablePromoteRow
+                      key={item.id}
+                      disabled={isSubmitting}
+                      index={index}
+                      item={item}
+                      total={displayItems.length}
+                      onInspectUnit={
+                        onInspectUnit !== undefined
+                          ? (unitId) => {
+                              onClose();
+                              onInspectUnit(unitId);
+                            }
+                          : undefined
+                      }
+                      onMoveTo={handleMoveTo}
+                      onTitleChange={handleTitleChange}
+                    />
+                  ))}
+                </div>
+              )}
+            </SortableProvider>
           )}
 
           <div

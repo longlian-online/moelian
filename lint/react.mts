@@ -106,6 +106,7 @@ export const REACT_OVERRIDES: Array<OxlintOverride> = [
     rules: {
       ...BETTER_TAILWIND_RULES,
       'moelian/no-flex-scroll-container': 'error',
+      'moelian/no-unsafe-dnd': 'error',
     },
   },
 ];

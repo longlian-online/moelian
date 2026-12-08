@@ -1,5 +1,3 @@
-import { DragDropProvider } from '@dnd-kit/react';
-import { useSortable } from '@dnd-kit/react/sortable';
 import { Button, Skeleton, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { useQuery } from '@tanstack/react-query';
@@ -14,10 +12,12 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { SortableProvider, useSortableItem } from '@/components/dnd/SortableProvider';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { StatusBadge } from '@/components/StatusBadge';
-import { moveArrayItem, resolveSortableMove } from '@/lib/dnd';
+import { moveArrayItem } from '@/lib/dnd';
+import type { SortableId } from '@/lib/dnd';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import { cn } from '@/lib/tv';
@@ -39,6 +39,50 @@ interface DraftOrderState {
   readonly ids: Array<number>;
 }
 
+const getChapterId = (chapter: AdminChapterListItem): SortableId => chapter.id;
+
+interface ChapterRowOverlayProps {
+  readonly chapter: AdminChapterListItem;
+  readonly index: number;
+}
+
+const ChapterRowOverlay = ({ chapter, index }: ChapterRowOverlayProps) => (
+  <div
+    className="
+      pointer-events-none flex w-full items-center justify-between gap-3 rounded-xl border
+      border-accent bg-surface px-3.5 py-2.5 shadow-xl ring-2 ring-accent/30 select-none
+    "
+    data-testid="chapter-reorder-drag-overlay"
+  >
+    <div className="flex min-w-0 items-center gap-2.5">
+      <span
+        className="
+          inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft
+          text-accent-soft-foreground
+        "
+      >
+        <GripVertical aria-hidden="true" className="size-4" strokeWidth={1.75} />
+      </span>
+      <span
+        className="
+          w-10 shrink-0 rounded-md bg-accent-soft px-1.5 py-0.5 text-center text-xs font-medium
+          text-accent-soft-foreground tabular-nums
+        "
+      >
+        #{index + 1}
+      </span>
+      <span className="truncate text-sm font-medium text-foreground">{chapter.title}</span>
+      <StatusBadge
+        className="shrink-0 whitespace-nowrap"
+        dot
+        tone={chapter.status === PublishStatus.Published ? 'success' : 'neutral'}
+      >
+        {chapter.status === PublishStatus.Published ? '已发布' : '草稿'}
+      </StatusBadge>
+    </div>
+  </div>
+);
+
 interface SortableChapterRowProps {
   readonly chapter: AdminChapterListItem;
   readonly index: number;
@@ -54,7 +98,7 @@ const SortableChapterRow = ({
   disabled,
   onMove,
 }: SortableChapterRowProps) => {
-  const { ref, handleRef, isDragging } = useSortable({
+  const { ref, handleRef, isDragSource } = useSortableItem({
     id: chapter.id,
     index,
     disabled,
@@ -64,22 +108,27 @@ const SortableChapterRow = ({
     <div
       ref={ref}
       className={cn(
-        `
-          flex items-center justify-between gap-3 rounded-xl border bg-surface px-3.5 py-2.5
-          transition-shadow
-        `,
-        isDragging ? 'z-10 border-accent shadow-md ring-2 ring-accent/30' : 'border-border/80',
+        'flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-colors',
+        isDragSource
+          ? 'border-dashed border-accent/70 bg-accent-soft/20'
+          : 'border-border/80 bg-surface',
       )}
       data-chapter-id={chapter.id}
+      data-drag-source={isDragSource ? 'true' : 'false'}
       data-testid={`reorder-row-${index + 1}`}
     >
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-2.5 transition-opacity duration-press',
+          isDragSource ? 'opacity-25' : null,
+        )}
+      >
         <button
           ref={handleRef}
           aria-label={`拖拽排序 ${chapter.title}`}
           className="
-            inline-flex size-7 shrink-0 cursor-grab items-center justify-center rounded-lg
-            text-muted
+            inline-flex size-7 shrink-0 cursor-grab touch-none items-center justify-center
+            rounded-lg text-muted
             hover:bg-surface-secondary hover:text-foreground
             active:cursor-grabbing
             disabled:cursor-not-allowed disabled:opacity-40
@@ -110,7 +159,12 @@ const SortableChapterRow = ({
         </StatusBadge>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
+      <div
+        className={cn(
+          'flex shrink-0 items-center gap-1 transition-opacity duration-press',
+          isDragSource ? 'opacity-25' : null,
+        )}
+      >
         <button
           aria-label={`置顶 ${chapter.title}`}
           className="
@@ -323,32 +377,34 @@ export const ChapterReorderPanel = ({ workId, onExit }: ChapterReorderPanelProps
         </div>
       </div>
 
-      <DragDropProvider
-        onDragEnd={(event) => {
-          if (isSaving) {
-            return;
-          }
-          const moved = resolveSortableMove(event);
-          if (moved !== null) {
-            handleMove(moved.from, moved.to);
+      <SortableProvider
+        disabled={isSaving}
+        getItemId={getChapterId}
+        items={orderedChapters}
+        renderOverlay={(chapter, index) => <ChapterRowOverlay chapter={chapter} index={index} />}
+        onCommit={(nextChapters) => {
+          if (!isSaving) {
+            setDraftOrder({ baseKey, ids: nextChapters.map((item) => item.id) });
           }
         }}
       >
-        <div className="studio-scrollbar min-h-0 flex-1 overflow-y-auto">
-          <div className="flex flex-col gap-2 pb-1">
-            {orderedChapters.map((chapter, index) => (
-              <SortableChapterRow
-                key={chapter.id}
-                chapter={chapter}
-                disabled={isSaving}
-                index={index}
-                total={orderedChapters.length}
-                onMove={handleMove}
-              />
-            ))}
+        {({ items: displayChapters }) => (
+          <div className="studio-scrollbar min-h-0 flex-1 overflow-y-auto">
+            <div className="flex flex-col gap-2 pb-1">
+              {displayChapters.map((chapter, index) => (
+                <SortableChapterRow
+                  key={chapter.id}
+                  chapter={chapter}
+                  disabled={isSaving}
+                  index={index}
+                  total={displayChapters.length}
+                  onMove={handleMove}
+                />
+              ))}
+            </div>
           </div>
-        </div>
-      </DragDropProvider>
+        )}
+      </SortableProvider>
     </div>
   );
 };
