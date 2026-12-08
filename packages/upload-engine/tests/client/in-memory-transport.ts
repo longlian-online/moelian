@@ -9,12 +9,16 @@ import {
 import type { StagingFileEntry } from '@moelian/contracts/common';
 
 import type {
+  CommitAppendStagingFilesInput,
+  CommitAppendStagingFilesOutput,
   CreateAssetResourceInput,
   CreateAssetResourceOutput,
   CreateStagingUnitInput,
   CreateStagingUnitOutput,
   DiscardStagingUnitOutput,
   GetStagingUnitOutput,
+  PresignAppendStagingFilesInput,
+  PresignAppendStagingFilesOutput,
   PromoteStagingUnitInput,
   PromoteStagingUnitOutput,
   PutObjectInput,
@@ -31,6 +35,7 @@ interface StoredStagingUnit {
   readonly id: string;
   readonly requestId: string;
   readonly input: CreateStagingUnitInput;
+  files: Array<StagingFileEntry>;
   status: StagingUnitStatus;
   version: number;
   readonly expiresAt: string;
@@ -48,7 +53,7 @@ interface StoredAssetResource {
 }
 
 interface SignedTokenMeta {
-  readonly kind: 'staging' | 'asset';
+  readonly kind: 'staging' | 'staging-append' | 'asset';
   readonly unitId?: string;
   readonly storageName?: string;
   readonly resourceId?: number;
@@ -56,7 +61,7 @@ interface SignedTokenMeta {
 }
 
 interface PutHookContext {
-  readonly kind: 'staging' | 'asset';
+  readonly kind: 'staging' | 'staging-append' | 'asset';
   readonly unitId?: string;
   readonly storageName?: string;
   readonly resourceId?: number;
@@ -147,14 +152,19 @@ export const createInMemoryTransport = (
   let unitSeq = 0;
   let chapterSeq = 100;
   let assetSeq = 1;
+  let appendSeq = 0;
   let tokenSeq = 0;
   let totalNetworkCalls = 0;
 
-  const issueStagingUrl = (unitId: string, storageName: string): string => {
+  const issueStagingUrl = (
+    unitId: string,
+    storageName: string,
+    kind: 'staging' | 'staging-append' = 'staging',
+  ): string => {
     tokenSeq += 1;
     const url = `https://inmemory-cos.test/staging/${unitId}/${storageName}?tok=${tokenSeq}`;
     signedUrls.set(url, {
-      kind: 'staging',
+      kind,
       unitId,
       storageName,
       issuedAt: now(),
@@ -174,7 +184,7 @@ export const createInMemoryTransport = (
   };
 
   const buildUploadSlots = (unit: StoredStagingUnit): ReadonlyArray<StagingUnitUploadFileSlot> =>
-    unit.input.files.map((file: StagingFileEntry) => {
+    unit.files.map((file: StagingFileEntry) => {
       const uploaded = unit.objects.has(file.storageName);
       return {
         fileId: file.fileId,
@@ -218,6 +228,7 @@ export const createInMemoryTransport = (
       id,
       requestId: input.requestId,
       input,
+      files: [...input.files],
       status: StagingUnitStatus.Uploading,
       version: 1,
       expiresAt: new Date(now() + UPLOAD_LIMITS.STAGING_UPLOADING_TTL_MS).toISOString(),
@@ -273,7 +284,7 @@ export const createInMemoryTransport = (
     }
 
     const countKey =
-      meta.kind === 'staging'
+      meta.kind === 'staging' || meta.kind === 'staging-append'
         ? `${meta.unitId ?? ''}:${meta.storageName ?? ''}`
         : `asset:${meta.resourceId ?? 0}`;
     const attempt = (putAttemptsByKey.get(countKey) ?? 0) + 1;
@@ -305,6 +316,16 @@ export const createInMemoryTransport = (
       const stored = unitsById.get(meta.unitId);
       if (stored?.status !== StagingUnitStatus.Uploading) {
         throw new InMemoryDomainError('STAGING_UNIT_EXPIRED', '暂存单元已不可写', 410);
+      }
+      stored.objects.set(meta.storageName, bytes);
+    } else if (
+      meta.kind === 'staging-append' &&
+      meta.unitId !== undefined &&
+      meta.storageName !== undefined
+    ) {
+      const stored = unitsById.get(meta.unitId);
+      if (stored?.status !== StagingUnitStatus.Ready) {
+        throw new InMemoryDomainError('STAGING_UNIT_EXPIRED', '暂存单元已不可补页', 410);
       }
       stored.objects.set(meta.storageName, bytes);
     } else if (meta.kind === 'asset' && meta.resourceId !== undefined) {
@@ -428,6 +449,89 @@ export const createInMemoryTransport = (
     return { id: unitId, discarded: true };
   };
 
+  const presignAppendStagingFiles = async (
+    unitId: string,
+    input: PresignAppendStagingFilesInput,
+    signal?: AbortSignal,
+  ): Promise<PresignAppendStagingFilesOutput> => {
+    totalNetworkCalls += 1;
+    if (signal?.aborted) {
+      throw createAbortError(signal);
+    }
+    const stored = unitsById.get(unitId);
+    if (stored === undefined) {
+      throw new InMemoryDomainError('NOT_FOUND', `暂存单元 ${unitId} 不存在`, 404);
+    }
+    if (stored.input.contentType !== ContentType.Manga) {
+      throw new InMemoryDomainError('BAD_REQUEST', '仅漫画暂存单元支持原地补页', 400);
+    }
+    if (stored.status !== StagingUnitStatus.Ready || stored.version !== input.version) {
+      throw new InMemoryDomainError('UPLOAD_STATE_CONFLICT', '乐观锁版本冲突或状态不可补页', 409);
+    }
+    if (stored.files.length + input.files.length > UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER) {
+      throw new InMemoryDomainError('BAD_REQUEST', '补页后单章文件数超过上限', 400);
+    }
+
+    return {
+      id: stored.id,
+      version: stored.version,
+      files: input.files.map((item) => {
+        appendSeq += 1;
+        const fileId = `append_${appendSeq}`;
+        const storageName = `${fileId}.${item.ext}`;
+        return {
+          fileId,
+          storageName,
+          size: item.size,
+          uploaded: false,
+          url: issueStagingUrl(stored.id, storageName, 'staging-append'),
+        };
+      }),
+    };
+  };
+
+  const commitAppendStagingFiles = async (
+    unitId: string,
+    input: CommitAppendStagingFilesInput,
+    signal?: AbortSignal,
+  ): Promise<CommitAppendStagingFilesOutput> => {
+    totalNetworkCalls += 1;
+    if (signal?.aborted) {
+      throw createAbortError(signal);
+    }
+    const stored = unitsById.get(unitId);
+    if (stored === undefined) {
+      throw new InMemoryDomainError('NOT_FOUND', `暂存单元 ${unitId} 不存在`, 404);
+    }
+    if (stored.input.contentType !== ContentType.Manga) {
+      throw new InMemoryDomainError('BAD_REQUEST', '仅漫画暂存单元支持原地补页', 400);
+    }
+    if (stored.status !== StagingUnitStatus.Ready || stored.version !== input.version) {
+      throw new InMemoryDomainError('UPLOAD_STATE_CONFLICT', '乐观锁版本冲突或状态不可补页', 409);
+    }
+    for (const file of input.files) {
+      const obj = stored.objects.get(file.storageName);
+      if (obj === undefined || obj.byteLength !== file.size) {
+        throw new InMemoryDomainError(
+          'UPLOAD_PRODUCT_INVALID',
+          '部分补页图片未上传或大小不符',
+          400,
+        );
+      }
+    }
+    stored.files.push(...input.files);
+    stored.pageCount = stored.files.filter((file) => file.kept).length;
+    stored.version += 1;
+    return {
+      id: stored.id,
+      status: stored.status,
+      version: stored.version,
+      pageCount: stored.pageCount,
+      appendedFiles: [...input.files],
+      updatedAt: new Date(now()).toISOString(),
+    };
+  };
+
   const createAssetResource = async (
     input: CreateAssetResourceInput,
     signal?: AbortSignal,
@@ -481,6 +585,8 @@ export const createInMemoryTransport = (
     sealStagingUnit,
     promoteStagingUnit,
     discardStagingUnit,
+    presignAppendStagingFiles,
+    commitAppendStagingFiles,
     createAssetResource,
     verifyAssetResource,
     putObject,

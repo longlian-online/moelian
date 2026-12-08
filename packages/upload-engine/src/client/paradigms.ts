@@ -178,6 +178,7 @@ const toBundleMetaOptions = (bundleName: string | undefined): ParseReleaseNameOp
   const bundleMeta = parseBundleMeta(bundleName);
   return {
     fallbackGroup: bundleMeta.group,
+    fallbackAuthor: bundleMeta.author,
     fallbackWorkTitle: bundleMeta.workTitle,
   };
 };
@@ -769,11 +770,31 @@ const inspectChapterArchives = async (
   return { drafts, ignoredCount };
 };
 
+const resolveInboxParadigm = (
+  drafts: ReadonlyArray<InternalChapterDraft>,
+  options: { readonly isMultiArchiveOrMixedBundle: boolean },
+): InputParadigm => {
+  if (options.isMultiArchiveOrMixedBundle) {
+    return 'A_BUNDLE';
+  }
+  if (drafts.length > 0 && drafts.every((draft) => draft.contentType === ContentType.Novel)) {
+    return 'D_NOVEL';
+  }
+  if (drafts.length === 1 && drafts[0]?.contentType === ContentType.Manga) {
+    return 'C_MANGA_SINGLE';
+  }
+  if (drafts.length > 1 && drafts.every((draft) => draft.contentType === ContentType.Manga)) {
+    return 'B_MANGA_MULTI';
+  }
+  return 'A_BUNDLE';
+};
+
 const inspectInboxMode = async (
   files: ReadonlyArray<RawInputFile>,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
   warnings: Array<InspectionIssue<InspectionWarningCode>>,
 ): Promise<{
+  readonly paradigm: InputParadigm;
   readonly drafts: Array<InternalChapterDraft>;
   readonly ignoredCount: number;
   readonly sourceBundleName?: string;
@@ -782,6 +803,9 @@ const inspectInboxMode = async (
     const outerArchive = files[0];
     const outcome = await inspectOuterZipBundle(outerArchive, 'auto', true, errors, warnings);
     return {
+      paradigm: resolveInboxParadigm(outcome.drafts, {
+        isMultiArchiveOrMixedBundle: outcome.isMultiChapterStructure,
+      }),
       drafts: outcome.drafts,
       ignoredCount: outcome.ignoredCount,
       sourceBundleName: outerArchive.name,
@@ -802,22 +826,53 @@ const inspectInboxMode = async (
       code: INSPECTION_ERROR_CODES.MIXED_DIRECTORY_STRUCTURE,
       message: '合集目录同时混放了散文件与子目录或子压缩包',
     });
-    return { drafts: [], ignoredCount: 0, sourceBundleName };
+    return { paradigm: 'A_BUNDLE', drafts: [], ignoredCount: 0, sourceBundleName };
   }
 
   if (rootArchives.length === 0 && subDirs.size === 0) {
     if (rootLooseFiles.length > 0 && rootLooseFiles.every((file) => isNovelSourceExt(file.ext))) {
       return {
+        paradigm: 'D_NOVEL',
         drafts: buildNovelDraftsFromEntries(toRawNovelSourceEntries(rootLooseFiles), metaOptions),
         ignoredCount: 0,
         sourceBundleName,
       };
     }
+
+    if (partition.wrapperDir !== null && rootLooseFiles.length > 0) {
+      if (rootLooseFiles.some((file) => isAllowedMangaExt(file.ext))) {
+        const draft = buildMangaChapterFromFiles(
+          partition.wrapperDir,
+          rootLooseFiles,
+          errors,
+          metaOptions,
+        );
+        return {
+          paradigm: 'C_MANGA_SINGLE',
+          drafts: draft !== null ? [draft] : [],
+          ignoredCount: 0,
+          sourceBundleName,
+        };
+      }
+    }
+
+    if (
+      partition.wrapperDir === null &&
+      rootLooseFiles.length > 0 &&
+      rootLooseFiles.every((file) => isAllowedMangaExt(file.ext))
+    ) {
+      errors.push({
+        code: INSPECTION_ERROR_CODES.INVALID_PARADIGM_INPUT,
+        message: '收稿台暂不支持直接上传裸散图，请放入章节文件夹后上传，或进入漫画理图台原地补页',
+      });
+      return { paradigm: 'C_MANGA_SINGLE', drafts: [], ignoredCount: 0, sourceBundleName };
+    }
+
     errors.push({
       code: INSPECTION_ERROR_CODES.INVALID_PARADIGM_INPUT,
-      message: '收件箱仅支持合集压缩包、多个单章压缩包或按章节分文件夹的目录',
+      message: '收稿台仅支持合集/单话压缩包、单话或多话漫画目录，以及小说文档（.txt/.docx/.epub）',
     });
-    return { drafts: [], ignoredCount: 0, sourceBundleName };
+    return { paradigm: 'A_BUNDLE', drafts: [], ignoredCount: 0, sourceBundleName };
   }
 
   const archiveOutcome = await inspectChapterArchives(
@@ -841,7 +896,14 @@ const inspectInboxMode = async (
     }
   }
 
-  return { drafts, ignoredCount: archiveOutcome.ignoredCount, sourceBundleName };
+  return {
+    paradigm: resolveInboxParadigm(drafts, {
+      isMultiArchiveOrMixedBundle: rootArchives.length > 0,
+    }),
+    drafts,
+    ignoredCount: archiveOutcome.ignoredCount,
+    sourceBundleName,
+  };
 };
 
 const inspectWorkMangaMode = async (
@@ -1115,8 +1177,8 @@ export const inspectUploadInput = async (
 
   if (errors.length === 0) {
     if (context.mode === 'inbox') {
-      paradigm = 'A_BUNDLE';
       const outcome = await inspectInboxMode(collected.files, errors, warnings);
+      paradigm = outcome.paradigm;
       drafts = outcome.drafts;
       ignoredSystemFilesCount += outcome.ignoredCount;
       sourceBundleName = outcome.sourceBundleName;

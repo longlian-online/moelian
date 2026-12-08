@@ -54,7 +54,7 @@ const FOLDER_INPUT_ATTRS: InputHTMLAttributes<HTMLInputElement> & {
 };
 
 const PARADIGM_LABELS: Readonly<Record<InputParadigm, string>> = {
-  A_BUNDLE: '范式 A · 合集压缩包',
+  A_BUNDLE: '范式 A · 发布合集',
   B_MANGA_MULTI: '范式 B · 多话漫画',
   C_MANGA_SINGLE: '范式 C · 单话漫画',
   D_NOVEL: '范式 D · 小说章节',
@@ -89,7 +89,7 @@ const buildFileAccept = (context: UploadDialogContext): string => {
 
 const resolveDropHint = (context: UploadDialogContext): string => {
   if (context.mode === 'inbox') {
-    return '支持拖入或选择合集 ZIP/CBZ、多话文件夹或小说 TXT/DOCX/EPUB，体检后送入暂存收稿台。';
+    return '支持拖入或选择合集/单话 ZIP/CBZ、单话或多话漫画目录，以及小说 TXT/DOCX/EPUB，体检后送入暂存收稿台。';
   }
   if (context.contentType === ContentType.Manga) {
     return context.replaceChapter !== undefined

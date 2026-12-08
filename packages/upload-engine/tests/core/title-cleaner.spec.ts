@@ -45,7 +45,7 @@ describe('title-cleaner', () => {
     }
   });
 
-  it('parseBundleMeta 精确区分真实汉化组合集包与单作小说包', () => {
+  it('parseBundleMeta 精确区分真实汉化组合集包、单作小说包与带括号作品目录名', () => {
     expect(parseBundleMeta('汉化工房九九组261202发布.zip')).toEqual({
       group: '汉化工房九九组',
       rawSourceName: '汉化工房九九组261202发布.zip',
@@ -53,6 +53,32 @@ describe('title-cleaner', () => {
     expect(parseBundleMeta('吸血鬼小姐的终极修罗场.zip')).toEqual({
       workTitle: '吸血鬼小姐的终极修罗场',
       rawSourceName: '吸血鬼小姐的终极修罗场.zip',
+    });
+    expect(parseBundleMeta('【汉化工房九九组】[北斗すい]指尖')).toEqual({
+      workTitle: '指尖',
+      author: '北斗すい',
+      group: '汉化工房九九组',
+      rawSourceName: '【汉化工房九九组】[北斗すい]指尖',
+    });
+    expect(parseBundleMeta('【汉化工房九九组】261202发布.zip')).toEqual({
+      group: '汉化工房九九组',
+      rawSourceName: '【汉化工房九九组】261202发布.zip',
+    });
+    expect(
+      parseReleaseName('第1话', {
+        fallbackGroup: '汉化工房九九组',
+        fallbackAuthor: '北斗すい',
+        fallbackWorkTitle: '指尖',
+      }),
+    ).toEqual({
+      cleanTitle: '第1话',
+      chapterTitle: '第1话',
+      suggestedMeta: {
+        workTitle: '指尖',
+        author: '北斗すい',
+        group: '汉化工房九九组',
+        rawSourceName: '第1话',
+      },
     });
     expect(SuggestedWorkMetaSchema.parse(parseBundleMeta('汉化工房九九组261202发布.zip'))).toEqual({
       group: '汉化工房九九组',

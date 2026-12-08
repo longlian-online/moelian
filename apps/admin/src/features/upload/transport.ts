@@ -6,7 +6,7 @@ export interface OrpcUploadClient {
   readonly admin: {
     readonly stagingUnits: Pick<
       typeof orpcClient.admin.stagingUnits,
-      'create' | 'get' | 'seal' | 'promote' | 'discard'
+      'create' | 'get' | 'seal' | 'promote' | 'discard' | 'presignAppendFiles' | 'commitAppendFiles'
     >;
     readonly resources: Pick<typeof orpcClient.admin.resources, 'create' | 'verify'>;
   };
@@ -87,6 +87,30 @@ export const createOrpcUploadTransport = (
 
   discardStagingUnit: (unitId, signal) =>
     client.admin.stagingUnits.discard({ params: { id: unitId } }, buildCallOptions(signal)),
+
+  presignAppendStagingFiles: (unitId, input, signal) =>
+    client.admin.stagingUnits.presignAppendFiles(
+      {
+        params: { id: unitId },
+        body: {
+          version: input.version,
+          files: [...input.files],
+        },
+      },
+      buildCallOptions(signal),
+    ),
+
+  commitAppendStagingFiles: (unitId, input, signal) =>
+    client.admin.stagingUnits.commitAppendFiles(
+      {
+        params: { id: unitId },
+        body: {
+          version: input.version,
+          files: [...input.files],
+        },
+      },
+      buildCallOptions(signal),
+    ),
 
   createAssetResource: (input, signal) =>
     client.admin.resources.create(

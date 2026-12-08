@@ -7,12 +7,16 @@ import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { UPLOAD_STORAGE_ORCHESTRATOR } from '#infra/storage/storage.tokens.ts';
 import type {
+  AdminStagingUnitCommitAppendFilesBody,
+  AdminStagingUnitCommitAppendFilesOutput,
   AdminStagingUnitCreateBody,
   AdminStagingUnitCreateOutput,
   AdminStagingUnitDetail,
   AdminStagingUnitDiscardOutput,
   AdminStagingUnitListOutput,
   AdminStagingUnitListQuery,
+  AdminStagingUnitPresignAppendFilesBody,
+  AdminStagingUnitPresignAppendFilesOutput,
   AdminStagingUnitSealOutput,
   AdminStagingUnitUpdateBody,
   AdminStagingUnitUpdateNovelIndexBody,
@@ -45,6 +49,7 @@ import {
   isSameCreatePayload,
   isStagingUnitExpired,
   lockStagingUnitRow,
+  mergeAppendedMangaFiles,
   parseStagingFiles,
   resolveEffectiveStagingUnitStatus,
   updateNovelIndexFileSize,
@@ -344,6 +349,134 @@ export class StagingUnitsService {
       pageCount: nextPageCount ?? unit.page_count,
       wordCount: unit.word_count,
       updatedAt: updatedAt.toISOString(),
+    };
+  }
+
+  async presignAppendFiles(
+    id: string,
+    body: AdminStagingUnitPresignAppendFilesBody,
+  ): Promise<AdminStagingUnitPresignAppendFilesOutput> {
+    const unit = await this.db.stagingUnit.findUnique({ where: { id } });
+    if (!unit) {
+      throw new AppError('NOT_FOUND', '暂存上传单元不存在');
+    }
+    if (unit.content_type !== ContentType.Manga) {
+      throw new AppError('BAD_REQUEST', '仅漫画暂存单元支持原地补页');
+    }
+
+    assertStagingUnitReady(unit, body.version, new Date());
+
+    const existingFiles = parseStagingFiles(unit.files);
+    if (existingFiles.length + body.files.length > UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER) {
+      throw new AppError(
+        'BAD_REQUEST',
+        `补页后单章文件数超过上限（最多 ${UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER} 个）`,
+      );
+    }
+
+    const allocated = body.files.map((item) => {
+      const fileId = `append_${uuidv7()}`;
+      return {
+        fileId,
+        storageName: `${fileId}.${item.ext}`,
+        size: item.size,
+      };
+    });
+    const signed = await signKeys(
+      allocated.map((file) => `${unit.prefix}${file.storageName}`),
+      (key) => this.storage.getPresignedUploadUrl(key),
+    );
+
+    return {
+      id: unit.id,
+      version: unit.version,
+      files: allocated.map((file) => ({
+        fileId: file.fileId,
+        storageName: file.storageName,
+        size: file.size,
+        uploaded: false,
+        url: signed.get(`${unit.prefix}${file.storageName}`) ?? null,
+      })),
+    };
+  }
+
+  async commitAppendFiles(
+    id: string,
+    body: AdminStagingUnitCommitAppendFilesBody,
+  ): Promise<AdminStagingUnitCommitAppendFilesOutput> {
+    const unit = await this.db.stagingUnit.findUnique({ where: { id } });
+    if (!unit) {
+      throw new AppError('NOT_FOUND', '暂存上传单元不存在');
+    }
+    if (unit.content_type !== ContentType.Manga) {
+      throw new AppError('BAD_REQUEST', '仅漫画暂存单元支持原地补页');
+    }
+
+    assertStagingUnitReady(unit, body.version, new Date());
+    mergeAppendedMangaFiles(parseStagingFiles(unit.files), body.files);
+
+    const verifications = await Promise.all(
+      body.files.map((file) =>
+        this.orchestrator.verifySingleAsset(`${unit.prefix}${file.storageName}`, file.size),
+      ),
+    );
+    if (verifications.some((result) => !result.ok)) {
+      throw new AppError('UPLOAD_PRODUCT_INVALID', '部分补页图片未上传或大小不符，请重试');
+    }
+
+    const committed = await this.db.$transaction(async (tx) => {
+      await lockStagingUnitRow(tx, id);
+      const freshUnit = await tx.stagingUnit.findUnique({ where: { id } });
+      if (!freshUnit) {
+        throw new AppError('NOT_FOUND', '暂存上传单元不存在');
+      }
+      if (freshUnit.content_type !== ContentType.Manga) {
+        throw new AppError('BAD_REQUEST', '仅漫画暂存单元支持原地补页');
+      }
+
+      const now = new Date();
+      assertStagingUnitReady(freshUnit, body.version, now);
+
+      const nextFiles = mergeAppendedMangaFiles(parseStagingFiles(freshUnit.files), body.files);
+      const nextPageCount = nextFiles.filter((file) => file.kept).length;
+
+      await tx.stagingUnit.update({
+        where: { id },
+        data: {
+          files: nextFiles,
+          page_count: nextPageCount,
+          version: { increment: 1 },
+          updated_at: now,
+        },
+      });
+
+      return {
+        prefix: freshUnit.prefix,
+        version: freshUnit.version + 1,
+        pageCount: nextPageCount,
+        updatedAt: now,
+      };
+    });
+
+    const signed = await signKeys(
+      body.files.map((file) => `${committed.prefix}${file.storageName}`),
+      (key) => this.storage.getPresignedReadUrl(key),
+    );
+    const appendedFiles = body.files.map((file) =>
+      this.mapper.toStagingUnitFileDetail(file, {
+        uploaded: true,
+        uploadUrl: null,
+        previewUrl: signed.get(`${committed.prefix}${file.storageName}`) ?? null,
+      }),
+    );
+
+    return {
+      id,
+      status: StagingUnitStatus.Ready,
+      version: committed.version,
+      pageCount: committed.pageCount,
+      appendedFiles,
+      updatedAt: committed.updatedAt.toISOString(),
     };
   }
 

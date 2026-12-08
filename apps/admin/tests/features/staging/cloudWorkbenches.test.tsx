@@ -1,5 +1,6 @@
 import { toast } from '@heroui/react';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { ORPCError } from '@orpc/client';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { domLayout, LazyMotion } from 'motion/react';
 import { createRef } from 'react';
@@ -15,6 +16,7 @@ import type {
   StagingWorkbenchDirtyEvent,
   WorkbenchSaveHandle,
 } from '@/features/staging/staging-helpers';
+import { uploadEngine } from '@/features/upload/engine';
 import { queryClient } from '@/lib/query-client';
 import { useUiStore } from '@/stores/ui.store';
 import type { AdminStagingUnitDetail } from '@moelian/contracts/admin';
@@ -402,6 +404,105 @@ describe('CloudMangaWorkbench', () => {
     await user.click(screen.getByRole('button', { name: '刷新最新版本' }));
     expect(onRequestRefresh).toHaveBeenCalledTimes(1);
   });
+
+  it('支持按钮选择与画布拖入散图原地补页，脏草稿先静默保存并高亮新补页，409 冲突展示恢复横幅', async () => {
+    const user = userEvent.setup();
+    const toastSuccessSpy = vi.spyOn(toast, 'success').mockImplementation(() => '');
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const appendSpy = vi
+      .spyOn(uploadEngine, 'appendStagingPages')
+      .mockImplementationOnce(async (_unitId, _input, options) => {
+        const nextVersion = (await options.beforePresign?.()) ?? options.version;
+        expect(nextVersion).toBe(2);
+        return {
+          unitId: MANGA_UNIT_ID,
+          version: 3,
+          pageCount: 3,
+          appendedCount: 1,
+          appendedFileIds: ['p4'],
+          flaggedCount: 0,
+          skippedZeroByteCount: 0,
+        };
+      });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          return jsonResponse({
+            id: MANGA_UNIT_ID,
+            status: StagingUnitStatus.Ready,
+            version: 2,
+            workId: null,
+            title: '第36话',
+            pageCount: 2,
+            wordCount: null,
+            updatedAt: '2026-12-08T01:05:00.000Z',
+          });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    const baseUnit = createMangaUnit({ version: 1 });
+    const { rerender } = render(
+      <CloudMangaWorkbench unit={baseUnit} onRequestRefresh={async () => undefined} />,
+    );
+
+    // 非文件拖拽不展示补页遮罩
+    const dropzone = screen.getByTestId('manga-append-dropzone');
+    fireEvent.dragOver(dropzone, { dataTransfer: { types: ['text/plain'], dropEffect: 'none' } });
+    expect(screen.queryByTestId('manga-append-drop-overlay')).toBeNull();
+
+    // 先制造脏草稿（剔除尾页），再拖入图片：应触发遮罩并先静默保存再补页
+    await user.click(screen.getByRole('button', { name: '一键反选全部疑似尾页' }));
+    fireEvent.dragOver(dropzone, { dataTransfer: { types: ['Files'], dropEffect: 'none' } });
+    expect(screen.getByTestId('manga-append-drop-overlay')).toBeTruthy();
+
+    fireEvent.drop(dropzone, {
+      dataTransfer: { types: ['Files'], items: [], files: [] },
+    });
+    expect(screen.queryByTestId('manga-append-drop-overlay')).toBeNull();
+    expect(appendSpy).toHaveBeenCalledTimes(1);
+
+    await waitFor(() => {
+      expect(toastSuccessSpy).toHaveBeenCalledWith('已补入 1 页图片');
+    });
+    expect(invalidateSpy).toHaveBeenCalled();
+
+    // 重新渲染包含新补入 p4 的 unit 后应高亮显示「新补页」徽标
+    rerender(
+      <CloudMangaWorkbench
+        unit={createMangaUnit({
+          version: 3,
+          files: [
+            ...baseUnit.files,
+            {
+              fileId: 'p4',
+              storageName: 'append_1.webp',
+              originalName: '109-fix.jpg',
+              size: 88_000,
+              width: 1200,
+              height: 1700,
+              kept: true,
+              uploaded: true,
+              uploadUrl: null,
+              previewUrl: 'https://cdn.moelian.test/staging/p4.webp',
+            },
+          ],
+        })}
+        onRequestRefresh={async () => undefined}
+      />,
+    );
+    expect(screen.getByTestId('cloud-manga-card-p4').getAttribute('data-appended')).toBe('true');
+    expect(within(screen.getByTestId('cloud-manga-card-p4')).getByText('新补页')).toBeTruthy();
+
+    // 按钮选择补页遇到 409 冲突时展示版本冲突恢复条
+    appendSpy.mockRejectedValueOnce(new ORPCError('UPLOAD_STATE_CONFLICT'));
+    const appendFile = new File(['img'], '110.png', { type: 'image/png' });
+    await user.upload(screen.getByTestId('manga-append-input'), appendFile);
+    expect(await screen.findByText('版本冲突（409）')).toBeTruthy();
+  });
 });
 
 describe('CloudNovelStagingEditor', () => {
@@ -681,5 +782,104 @@ describe('CloudNovelStagingEditor', () => {
     expect(await screen.findByText('版本冲突（409）')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '刷新最新版本' }));
     expect(onRequestRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('支持按钮选择与画布拖入散图原地补页，脏草稿先静默保存并高亮新补页，409 冲突展示恢复横幅', async () => {
+    const user = userEvent.setup();
+    const toastSuccessSpy = vi.spyOn(toast, 'success').mockImplementation(() => '');
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const appendSpy = vi
+      .spyOn(uploadEngine, 'appendStagingPages')
+      .mockImplementationOnce(async (_unitId, _input, options) => {
+        const nextVersion = (await options.beforePresign?.()) ?? options.version;
+        expect(nextVersion).toBe(2);
+        return {
+          unitId: MANGA_UNIT_ID,
+          version: 3,
+          pageCount: 3,
+          appendedCount: 1,
+          appendedFileIds: ['p4'],
+          flaggedCount: 0,
+          skippedZeroByteCount: 0,
+        };
+      });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          return jsonResponse({
+            id: MANGA_UNIT_ID,
+            status: StagingUnitStatus.Ready,
+            version: 2,
+            workId: null,
+            title: '第36话',
+            pageCount: 2,
+            wordCount: null,
+            updatedAt: '2026-12-08T01:05:00.000Z',
+          });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    const baseUnit = createMangaUnit({ version: 1 });
+    const { rerender } = render(
+      <CloudMangaWorkbench unit={baseUnit} onRequestRefresh={async () => undefined} />,
+    );
+
+    // 非文件拖拽不展示补页遮罩
+    const dropzone = screen.getByTestId('manga-append-dropzone');
+    fireEvent.dragOver(dropzone, { dataTransfer: { types: ['text/plain'], dropEffect: 'none' } });
+    expect(screen.queryByTestId('manga-append-drop-overlay')).toBeNull();
+
+    // 先制造脏草稿（剔除尾页），再拖入图片：应触发遮罩并先静默保存再补页
+    await user.click(screen.getByRole('button', { name: '一键反选全部疑似尾页' }));
+    fireEvent.dragOver(dropzone, { dataTransfer: { types: ['Files'], dropEffect: 'none' } });
+    expect(screen.getByTestId('manga-append-drop-overlay')).toBeTruthy();
+
+    fireEvent.drop(dropzone, {
+      dataTransfer: { types: ['Files'], items: [], files: [] },
+    });
+    expect(screen.queryByTestId('manga-append-drop-overlay')).toBeNull();
+    expect(appendSpy).toHaveBeenCalledTimes(1);
+
+    await waitFor(() => {
+      expect(toastSuccessSpy).toHaveBeenCalledWith('已补入 1 页图片');
+    });
+    expect(invalidateSpy).toHaveBeenCalled();
+
+    // 重新渲染包含新补入 p4 的 unit 后应高亮显示「新补页」徽标
+    rerender(
+      <CloudMangaWorkbench
+        unit={createMangaUnit({
+          version: 3,
+          files: [
+            ...baseUnit.files,
+            {
+              fileId: 'p4',
+              storageName: 'append_1.webp',
+              originalName: '109-fix.jpg',
+              size: 88_000,
+              width: 1200,
+              height: 1700,
+              kept: true,
+              uploaded: true,
+              uploadUrl: null,
+              previewUrl: 'https://cdn.moelian.test/staging/p4.webp',
+            },
+          ],
+        })}
+        onRequestRefresh={async () => undefined}
+      />,
+    );
+    expect(screen.getByTestId('cloud-manga-card-p4').getAttribute('data-appended')).toBe('true');
+    expect(within(screen.getByTestId('cloud-manga-card-p4')).getByText('新补页')).toBeTruthy();
+
+    // 按钮选择补页遇到 409 冲突时展示版本冲突恢复条
+    appendSpy.mockRejectedValueOnce(new ORPCError('UPLOAD_STATE_CONFLICT'));
+    const appendFile = new File(['img'], '110.png', { type: 'image/png' });
+    await user.upload(screen.getByTestId('manga-append-input'), appendFile);
+    expect(await screen.findByText('版本冲突（409）')).toBeTruthy();
   });
 });

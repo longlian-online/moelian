@@ -10,10 +10,11 @@ import {
   NOVEL_INDEX_FILENAME,
   StagingFilesSchema,
   SuggestedWorkMetaSchema,
+  UPLOAD_LIMITS,
 } from '@moelian/contracts/common';
 import type { StagingFileEntry, SuggestedWorkMeta } from '@moelian/contracts/common';
-import { containsFilter, StagingUnitStatus } from '@moelian/db';
-import type { ContentType, DbTransactionClient, Prisma, StagingUnit } from '@moelian/db';
+import { containsFilter, ContentType, StagingUnitStatus } from '@moelian/db';
+import type { DbTransactionClient, Prisma, StagingUnit } from '@moelian/db';
 import { validateStagingManifest } from '@moelian/upload-engine/core';
 
 export const lockStagingUnitRow = async (tx: DbTransactionClient, id: string): Promise<void> => {
@@ -131,6 +132,24 @@ export const applyStagingFilePatch = (
     throw new AppError('BAD_REQUEST', validation.issues[0]?.message ?? '暂存文件清单无效');
   }
 
+  return nextFiles;
+};
+
+export const mergeAppendedMangaFiles = (
+  existingFiles: ReadonlyArray<StagingFileEntry>,
+  appendedFiles: ReadonlyArray<StagingFileEntry>,
+): Array<StagingFileEntry> => {
+  if (existingFiles.length + appendedFiles.length > UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER) {
+    throw new AppError(
+      'BAD_REQUEST',
+      `补页后单章文件数超过上限（最多 ${UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER} 个）`,
+    );
+  }
+  const nextFiles = [...existingFiles, ...appendedFiles];
+  const validation = validateStagingManifest(ContentType.Manga, nextFiles, { requireKept: true });
+  if (!validation.valid) {
+    throw new AppError('BAD_REQUEST', validation.issues[0]?.message ?? '暂存文件清单无效');
+  }
   return nextFiles;
 };
 

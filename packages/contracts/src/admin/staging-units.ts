@@ -4,10 +4,12 @@ import { z } from 'zod';
 import { adminBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import {
+  ContentType,
   ContentTypeSchema,
   createPaginatedSchema,
   createPaginationQuerySchema,
   IsoDateTimeSchema,
+  MANGA_ALLOWED_EXTS,
   MAX_INT32,
   NOVEL_IMAGE_NAME_PATTERN,
   NOVEL_INDEX_MAX_BYTES,
@@ -246,6 +248,65 @@ export const AdminStagingUnitUpdateOutputSchema = z.object({
 });
 export type AdminStagingUnitUpdateOutput = z.infer<typeof AdminStagingUnitUpdateOutputSchema>;
 
+export const StagingAppendFileRequestSchema = z.object({
+  ext: z.enum(MANGA_ALLOWED_EXTS),
+  size: StagingFileEntrySchema.shape.size,
+});
+export type StagingAppendFileRequest = z.infer<typeof StagingAppendFileRequestSchema>;
+
+export const AdminStagingUnitPresignAppendFilesBodySchema = z.object({
+  version: StagingUnitVersionSchema,
+  files: z
+    .array(StagingAppendFileRequestSchema)
+    .min(1, '请至少上传 1 张图片')
+    .max(UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER),
+});
+export type AdminStagingUnitPresignAppendFilesBody = z.infer<
+  typeof AdminStagingUnitPresignAppendFilesBodySchema
+>;
+
+export const AdminStagingUnitPresignAppendFilesOutputSchema = z.object({
+  id: z.uuid(),
+  version: StagingUnitVersionSchema,
+  files: z.array(StagingUnitFileUploadSlotSchema),
+});
+export type AdminStagingUnitPresignAppendFilesOutput = z.infer<
+  typeof AdminStagingUnitPresignAppendFilesOutputSchema
+>;
+
+export const AdminStagingUnitCommitAppendFilesBodySchema = z
+  .object({
+    version: StagingUnitVersionSchema,
+    files: StagingFilesSchema,
+  })
+  .superRefine((data, ctx) => {
+    const validation = validateStagingManifest(ContentType.Manga, data.files, {
+      requireKept: false,
+    });
+    for (const issue of validation.issues) {
+      ctx.addIssue({
+        code: 'custom',
+        path: resolveManifestIssuePath(issue),
+        message: issue.message,
+      });
+    }
+  });
+export type AdminStagingUnitCommitAppendFilesBody = z.infer<
+  typeof AdminStagingUnitCommitAppendFilesBodySchema
+>;
+
+export const AdminStagingUnitCommitAppendFilesOutputSchema = z.object({
+  id: z.uuid(),
+  status: StagingUnitStatusSchema,
+  version: StagingUnitVersionSchema,
+  pageCount: z.number().int().nonnegative(),
+  appendedFiles: z.array(StagingUnitFileDetailSchema),
+  updatedAt: IsoDateTimeSchema,
+});
+export type AdminStagingUnitCommitAppendFilesOutput = z.infer<
+  typeof AdminStagingUnitCommitAppendFilesOutputSchema
+>;
+
 export const AdminStagingUnitUpdateNovelIndexBodySchema = z.object({
   version: StagingUnitVersionSchema,
   blocks: NovelIndexSchema,
@@ -444,6 +505,52 @@ const update = adminBase
   )
   .output(AdminStagingUnitUpdateOutputSchema);
 
+const presignAppendFiles = adminBase
+  .meta(
+    openapi({
+      method: 'POST',
+      path: '/admin/staging-units/{id}/files/presign',
+      inputStructure: 'detailed',
+      summary: '为就绪态漫画暂存单元原地补页签发直传链接',
+      tags: ['Admin / Staging'],
+    }),
+  )
+  .errors({
+    STAGING_UNIT_EXPIRED: DOMAIN_ERRORS.STAGING_UNIT_EXPIRED,
+    UPLOAD_STATE_CONFLICT: DOMAIN_ERRORS.UPLOAD_STATE_CONFLICT,
+  })
+  .input(
+    z.object({
+      params: StagingUnitIdParamsSchema,
+      body: AdminStagingUnitPresignAppendFilesBodySchema,
+    }),
+  )
+  .output(AdminStagingUnitPresignAppendFilesOutputSchema);
+
+const commitAppendFiles = adminBase
+  .meta(
+    openapi({
+      method: 'POST',
+      path: '/admin/staging-units/{id}/files/commit',
+      inputStructure: 'detailed',
+      summary: '核验补页对象并原子追加至就绪态漫画暂存单元',
+      tags: ['Admin / Staging'],
+    }),
+    bodyLimit({ maxBytes: STAGING_UNIT_CREATE_MAX_BYTES }),
+  )
+  .errors({
+    STAGING_UNIT_EXPIRED: DOMAIN_ERRORS.STAGING_UNIT_EXPIRED,
+    UPLOAD_STATE_CONFLICT: DOMAIN_ERRORS.UPLOAD_STATE_CONFLICT,
+    UPLOAD_PRODUCT_INVALID: DOMAIN_ERRORS.UPLOAD_PRODUCT_INVALID,
+  })
+  .input(
+    z.object({
+      params: StagingUnitIdParamsSchema,
+      body: AdminStagingUnitCommitAppendFilesBodySchema,
+    }),
+  )
+  .output(AdminStagingUnitCommitAppendFilesOutputSchema);
+
 const updateNovelIndex = adminBase
   .meta(
     openapi({
@@ -541,6 +648,8 @@ export const adminStagingUnitsContract = {
   get,
   seal,
   update,
+  presignAppendFiles,
+  commitAppendFiles,
   updateNovelIndex,
   promote,
   batchPromote,

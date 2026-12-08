@@ -43,7 +43,7 @@ const extractRefreshCookie = (headers: {
   return REFRESH_COOKIE_PATTERN.exec(headerStr)?.[1];
 };
 
-describe('Full AppModule E2E 契约与安全验收（11 域 59 端点，PGlite 真实库）', () => {
+describe('Full AppModule E2E 契约与安全验收（11 域 61 端点，PGlite 真实库）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication | undefined;
 
@@ -162,7 +162,7 @@ describe('Full AppModule E2E 契约与安全验收（11 域 59 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部 11 个业务域与 59 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部 11 个业务域与 61 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -188,7 +188,7 @@ describe('Full AppModule E2E 契约与安全验收（11 域 59 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(59);
+    expect(operationCount).toBe(61);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -1036,12 +1036,53 @@ describe('Full AppModule E2E 契约与安全验收（11 域 59 端点，PGlite �
     expect(stalePatchRes.statusCode).toBe(409);
     expect(stalePatchRes.json()).toMatchObject({ code: 'UPLOAD_STATE_CONFLICT' });
 
+    const presignAppendRes = await instance.inject({
+      method: 'POST',
+      url: `/admin/staging-units/${mangaUnit.id}/files/presign`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        version: patched.version,
+        files: [{ ext: 'webp', size: 96 }],
+      }),
+    });
+    expect(presignAppendRes.statusCode).toBe(200);
+    const presignedAppend = presignAppendRes.json<{
+      version: number;
+      files: Array<{ fileId: string; storageName: string; size: number; url: string | null }>;
+    }>();
+    const appendSlot = presignedAppend.files[0];
+    expect(appendSlot?.url).not.toBeNull();
+    if (appendSlot !== undefined) {
+      objects.set(`${mangaPrefix}${appendSlot.storageName}`, new Uint8Array(96));
+    }
+
+    const commitAppendRes = await instance.inject({
+      method: 'POST',
+      url: `/admin/staging-units/${mangaUnit.id}/files/commit`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        version: patched.version,
+        files: [
+          {
+            fileId: appendSlot?.fileId ?? '',
+            storageName: appendSlot?.storageName ?? '',
+            originalName: '003-fix.webp',
+            size: 96,
+            kept: true,
+          },
+        ],
+      }),
+    });
+    expect(commitAppendRes.statusCode).toBe(200);
+    const committedAppend = commitAppendRes.json<{ version: number; pageCount: number }>();
+    expect(committedAppend.pageCount).toBe(2);
+
     const promoteRes = await instance.inject({
       method: 'POST',
       url: `/admin/staging-units/${mangaUnit.id}/promote`,
       headers: jsonHeaders,
       payload: JSON.stringify({
-        version: patched.version,
+        version: committedAppend.version,
         workId: mangaWork.id,
         autoPublish: true,
         publishWork: true,
@@ -1062,7 +1103,8 @@ describe('Full AppModule E2E 契约与安全验收（11 域 59 端点，PGlite �
       include: { product: true },
     });
     expect(objects.has(`${promotedChapter?.product?.key ?? ''}000001.webp`)).toBe(true);
-    expect(objects.has(`${promotedChapter?.product?.key ?? ''}000002.webp`)).toBe(false);
+    expect(objects.has(`${promotedChapter?.product?.key ?? ''}000002.webp`)).toBe(true);
+    expect(objects.has(`${promotedChapter?.product?.key ?? ''}000003.webp`)).toBe(false);
 
     // 3. 小说暂存改字 -> 转正 -> 预览透出 imageKey -> 已入库写时复制改字
     const initNovelBytes = encoder.encode(

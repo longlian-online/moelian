@@ -51,6 +51,20 @@ export class AdminUploadsController {
     );
   }
 
+  @Implement(adminStagingUnitsContract.presignAppendFiles)
+  presignAppendStagingUnitFiles() {
+    return implement(adminStagingUnitsContract.presignAppendFiles).handler(({ input }) =>
+      this.stagingUnitsService.presignAppendFiles(input.params.id, input.body),
+    );
+  }
+
+  @Implement(adminStagingUnitsContract.commitAppendFiles)
+  commitAppendStagingUnitFiles() {
+    return implement(adminStagingUnitsContract.commitAppendFiles).handler(({ input }) =>
+      this.stagingUnitsService.commitAppendFiles(input.params.id, input.body),
+    );
+  }
+
   @Implement(adminStagingUnitsContract.updateNovelIndex)
   updateStagingUnitNovelIndex() {
     return implement(adminStagingUnitsContract.updateNovelIndex).handler(({ input }) =>

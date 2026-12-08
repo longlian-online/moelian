@@ -46,7 +46,7 @@ const createMockLogger = () => {
   return { logger, warn };
 };
 
-describe('StagingUnitsService（9 端点全生命周期、乐观锁与 24h/14d/10min 定时回收）', () => {
+describe('StagingUnitsService（11 端点全生命周期、乐观锁与 24h/14d/10min 定时回收）', () => {
   let testDb: PgliteTestDb;
 
   beforeAll(async () => {
@@ -866,5 +866,150 @@ describe('StagingUnitsService（9 端点全生命周期、乐观锁与 24h/14d/1
     const settledDetail = await service.get(racingUnit.id);
     expect(settledDetail.status).toBe(StagingUnitStatus.Ready);
     expect(settledDetail.files[0]?.previewUrl).not.toBeNull();
+  });
+
+  it('支持就绪态漫画暂存单元原地补页（预签、核验、原子追加与转正重排），并拦截小说、脏版本与缺失对象', async () => {
+    const { service, promoteService, objects } = createHarness();
+    const uploader = await seedAdmin('append_uploader', '补页测试员');
+    const mangaWork = await seedWork(ContentType.Manga, '补页漫画', PublishStatus.Draft);
+
+    const created = await service.create(
+      {
+        requestId: 'req-append-manga',
+        contentType: ContentType.Manga,
+        title: '补页第一话',
+        sortHint: 0,
+        files: [
+          {
+            fileId: 'p1',
+            storageName: '000001.webp',
+            originalName: '001.jpg',
+            size: 120,
+            kept: true,
+          },
+        ],
+      },
+      uploader.id,
+    );
+    const prefix = stagingPrefix(created.id);
+    objects.set(`${prefix}000001.webp`, new Uint8Array(120));
+    const sealed = await service.seal(created.id);
+
+    const presigned = await service.presignAppendFiles(created.id, {
+      version: sealed.version,
+      files: [
+        { ext: 'webp', size: 80 },
+        { ext: 'png', size: 64 },
+      ],
+    });
+    expect(presigned.files).toHaveLength(2);
+    expect(presigned.files.every((slot) => slot.url !== null && !slot.uploaded)).toBe(true);
+
+    const firstSlot = presigned.files[0];
+    const secondSlot = presigned.files[1];
+    expect(firstSlot).toBeDefined();
+    expect(secondSlot).toBeDefined();
+    if (!firstSlot || !secondSlot) {
+      return;
+    }
+
+    // 未上传对象直接 commit -> 400 UPLOAD_PRODUCT_INVALID
+    await expect(
+      service.commitAppendFiles(created.id, {
+        version: sealed.version,
+        files: [
+          {
+            fileId: firstSlot.fileId,
+            storageName: firstSlot.storageName,
+            originalName: '002.jpg',
+            size: 80,
+            kept: true,
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: 'UPLOAD_PRODUCT_INVALID' });
+
+    objects.set(`${prefix}${firstSlot.storageName}`, new Uint8Array(80));
+    objects.set(`${prefix}${secondSlot.storageName}`, new Uint8Array(64));
+
+    const committed = await service.commitAppendFiles(created.id, {
+      version: sealed.version,
+      files: [
+        {
+          fileId: firstSlot.fileId,
+          storageName: firstSlot.storageName,
+          originalName: '002.jpg',
+          size: 80,
+          width: 1200,
+          height: 1700,
+          kept: true,
+        },
+        {
+          fileId: secondSlot.fileId,
+          storageName: secondSlot.storageName,
+          originalName: '999-promo.png',
+          size: 64,
+          kept: true,
+          flaggedReason: '疑似招募/推广尾页',
+        },
+      ],
+    });
+    expect(committed.version).toBe(sealed.version + 1);
+    expect(committed.pageCount).toBe(3);
+    expect(committed.appendedFiles).toHaveLength(2);
+    expect(committed.appendedFiles[0]?.previewUrl).not.toBeNull();
+
+    // 过期版本拦截 409
+    await expect(
+      service.presignAppendFiles(created.id, {
+        version: sealed.version,
+        files: [{ ext: 'webp', size: 32 }],
+      }),
+    ).rejects.toMatchObject({ code: 'UPLOAD_STATE_CONFLICT' });
+
+    // 转正后连续编号至 ExtractManga/000001..000003
+    const promoted = await promoteService.promote(created.id, {
+      version: committed.version,
+      workId: mangaWork.id,
+      autoPublish: false,
+      publishWork: false,
+    });
+    expect(promoted.pageCount).toBe(3);
+    const chapter = await testDb.db.chapter.findUnique({
+      where: { id: promoted.chapterId },
+      include: { product: true },
+    });
+    expect(objects.has(`${chapter?.product?.key ?? ''}000001.webp`)).toBe(true);
+    expect(objects.has(`${chapter?.product?.key ?? ''}000002.webp`)).toBe(true);
+    expect(objects.has(`${chapter?.product?.key ?? ''}000003.png`)).toBe(true);
+
+    // 小说单元拒绝原地补页
+    const idxBytes = TEXT_ENCODER.encode(JSON.stringify([{ type: 'text', content: '正文' }]));
+    const novelUnit = await service.create(
+      {
+        requestId: 'req-append-novel-reject',
+        contentType: ContentType.Novel,
+        title: '小说拒绝补页',
+        sortHint: 0,
+        files: [
+          {
+            fileId: 'idx',
+            storageName: 'index.json',
+            originalName: 'index.json',
+            size: idxBytes.byteLength,
+            kept: true,
+          },
+        ],
+      },
+      uploader.id,
+    );
+    objects.set(`${stagingPrefix(novelUnit.id)}index.json`, idxBytes);
+    const sealedNovel = await service.seal(novelUnit.id);
+    await expect(
+      service.presignAppendFiles(novelUnit.id, {
+        version: sealedNovel.version,
+        files: [{ ext: 'webp', size: 64 }],
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 });

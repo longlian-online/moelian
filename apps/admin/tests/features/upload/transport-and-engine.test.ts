@@ -35,6 +35,9 @@ const createMockOrpcClient = () => {
   const sealStaging = vi.fn<OrpcUploadClient['admin']['stagingUnits']['seal']>();
   const promoteStaging = vi.fn<OrpcUploadClient['admin']['stagingUnits']['promote']>();
   const discardStaging = vi.fn<OrpcUploadClient['admin']['stagingUnits']['discard']>();
+  const presignAppendFiles =
+    vi.fn<OrpcUploadClient['admin']['stagingUnits']['presignAppendFiles']>();
+  const commitAppendFiles = vi.fn<OrpcUploadClient['admin']['stagingUnits']['commitAppendFiles']>();
   const createResource = vi.fn<OrpcUploadClient['admin']['resources']['create']>();
   const verifyResource = vi.fn<OrpcUploadClient['admin']['resources']['verify']>();
 
@@ -46,6 +49,8 @@ const createMockOrpcClient = () => {
         seal: sealStaging,
         promote: promoteStaging,
         discard: discardStaging,
+        presignAppendFiles,
+        commitAppendFiles,
       },
       resources: {
         create: createResource,
@@ -61,6 +66,8 @@ const createMockOrpcClient = () => {
     sealStaging,
     promoteStaging,
     discardStaging,
+    presignAppendFiles,
+    commitAppendFiles,
     createResource,
     verifyResource,
   };
@@ -91,7 +98,7 @@ afterEach(() => {
 });
 
 describe('createOrpcUploadTransport', () => {
-  it('完整映射 7 个控制面方法，并透传 AbortSignal、uploadUrl -> url 与发布布尔位', async () => {
+  it('完整映射 9 个控制面方法，并透传 AbortSignal、uploadUrl -> url 与发布布尔位', async () => {
     const mocks = createMockOrpcClient();
     const transport = createOrpcUploadTransport(mocks.client);
     const controller = new AbortController();
@@ -291,6 +298,102 @@ describe('createOrpcUploadTransport', () => {
       id: UNIT_ID,
       discarded: true,
     });
+
+    mocks.presignAppendFiles.mockResolvedValueOnce({
+      id: UNIT_ID,
+      version: 3,
+      files: [
+        {
+          fileId: 'append_1',
+          storageName: 'append_1.webp',
+          size: 512,
+          uploaded: false,
+          url: 'https://cos.example.test/append-put',
+        },
+      ],
+    });
+    await expect(
+      transport.presignAppendStagingFiles(
+        UNIT_ID,
+        { version: 3, files: [{ ext: 'webp', size: 512 }] },
+        controller.signal,
+      ),
+    ).resolves.toEqual({
+      id: UNIT_ID,
+      version: 3,
+      files: [
+        {
+          fileId: 'append_1',
+          storageName: 'append_1.webp',
+          size: 512,
+          uploaded: false,
+          url: 'https://cos.example.test/append-put',
+        },
+      ],
+    });
+    expect(mocks.presignAppendFiles).toHaveBeenCalledWith(
+      {
+        params: { id: UNIT_ID },
+        body: { version: 3, files: [{ ext: 'webp', size: 512 }] },
+      },
+      { signal: controller.signal },
+    );
+
+    mocks.commitAppendFiles.mockResolvedValueOnce({
+      id: UNIT_ID,
+      status: StagingUnitStatus.Ready,
+      version: 4,
+      pageCount: 2,
+      appendedFiles: [
+        {
+          fileId: 'append_1',
+          storageName: 'append_1.webp',
+          originalName: '002.png',
+          size: 512,
+          kept: true,
+          uploaded: true,
+          uploadUrl: null,
+          previewUrl: 'https://cos.example.test/append-read',
+        },
+      ],
+      updatedAt: '2026-12-08T01:10:00.000Z',
+    });
+    const appended = await transport.commitAppendStagingFiles(
+      UNIT_ID,
+      {
+        version: 3,
+        files: [
+          {
+            fileId: 'append_1',
+            storageName: 'append_1.webp',
+            originalName: '002.png',
+            size: 512,
+            kept: true,
+          },
+        ],
+      },
+      controller.signal,
+    );
+    expect(appended.version).toBe(4);
+    expect(appended.pageCount).toBe(2);
+    expect(mocks.commitAppendFiles).toHaveBeenCalledWith(
+      {
+        params: { id: UNIT_ID },
+        body: {
+          version: 3,
+          files: [
+            {
+              fileId: 'append_1',
+              storageName: 'append_1.webp',
+              originalName: '002.png',
+              size: 512,
+              kept: true,
+            },
+          ],
+        },
+      },
+      { signal: controller.signal },
+    );
 
     mocks.createResource.mockResolvedValueOnce({
       id: 99,

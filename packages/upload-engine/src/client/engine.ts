@@ -21,11 +21,14 @@ import { createUploadIdbStore } from './idb-store.ts';
 import type { UploadIdbStore } from './idb-store.ts';
 import { createUploadOpfsStore, hasBrowserOpfsApi } from './opfs-store.ts';
 import type { UploadOpfsStore } from './opfs-store.ts';
+import { appendStagingUnitPages } from './page-appender.ts';
 import { inspectUploadInput } from './paradigms.ts';
 import type { InspectionSessionData } from './paradigms.ts';
 import { defaultFormatErrorMessage } from './transport.ts';
 import { splitTxtWithRegex } from './txt-split.ts';
 import type {
+  AppendStagingPagesOptions,
+  AppendStagingPagesResult,
   CommitSelection,
   InspectionContext,
   InspectionResult,
@@ -665,6 +668,27 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     }
   };
 
+  const appendStagingPages = async (
+    unitId: string,
+    input: UploadInputSource,
+    options: AppendStagingPagesOptions,
+  ): Promise<AppendStagingPagesResult> => {
+    activeAssetUploads += 1;
+    emitSnapshot();
+    try {
+      return await appendStagingUnitPages(
+        { transport, putObject, retryTransportCall, ensureWorkerPool, workerConcurrency },
+        unitId,
+        input,
+        options,
+        sessionAbortController.signal,
+      );
+    } finally {
+      activeAssetUploads = Math.max(0, activeAssetUploads - 1);
+      emitSnapshot();
+    }
+  };
+
   const restorePendingJobs = async (options?: { readonly autoResume?: boolean }): Promise<void> => {
     const restoreEpoch = sessionEpoch;
     const autoResume = options?.autoResume ?? true;
@@ -909,6 +933,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     commit,
     control,
     uploadAsset,
+    appendStagingPages,
     subscribe,
     getSnapshot,
     restorePendingJobs,

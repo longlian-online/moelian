@@ -376,4 +376,94 @@ describe('Lazy VFS and 4 standard input paradigms', () => {
       ),
     ).toBe(true);
   });
+
+  it('supports single-chapter & multi-chapter manga directories in inbox mode while rejecting naked loose images', async () => {
+    const png = createSyntheticPng(16, 16);
+
+    const singleDirFiles = [
+      createFileFromBytes(png, '002.png', {
+        relativePath: '【汉化工房九九组】[北斗すい]指尖/002.png',
+      }),
+      createFileFromBytes(png, '001.png', {
+        relativePath: '【汉化工房九九组】[北斗すい]指尖/001.png',
+      }),
+    ];
+    const singleDirRes = await inspectUploadInput('inbox-single-dir', singleDirFiles, {
+      mode: 'inbox',
+    });
+    expect(singleDirRes.result.canCommit).toBe(true);
+    expect(singleDirRes.result.paradigm).toBe('C_MANGA_SINGLE');
+    expect(singleDirRes.result.sourceBundleName).toBe('【汉化工房九九组】[北斗すい]指尖');
+    expect(singleDirRes.result.items).toHaveLength(1);
+    expect(singleDirRes.result.items[0]).toMatchObject({
+      title: '指尖',
+      contentType: ContentType.Manga,
+      fileCount: 2,
+      suggestedMeta: {
+        workTitle: '指尖',
+        author: '北斗すい',
+        group: '汉化工房九九组',
+        rawSourceName: '【汉化工房九九组】[北斗すい]指尖',
+      },
+    });
+
+    const singleZip = createFileFromBytes(
+      buildRawZip([
+        { name: '【汉化工房九九组】[北斗すい]指尖/001.png', data: png },
+        { name: '【汉化工房九九组】[北斗すい]指尖/002.png', data: png },
+      ]),
+      '【汉化工房九九组】[北斗すい]指尖.zip',
+      { type: 'application/zip' },
+    );
+    const singleZipRes = await inspectUploadInput('inbox-single-zip', [singleZip], {
+      mode: 'inbox',
+    });
+    expect(singleZipRes.result.canCommit).toBe(true);
+    expect(singleZipRes.result.paradigm).toBe('C_MANGA_SINGLE');
+    expect(singleZipRes.result.items[0]?.suggestedMeta).toMatchObject({
+      workTitle: '指尖',
+      author: '北斗すい',
+      group: '汉化工房九九组',
+    });
+
+    const multiDirFiles = [
+      createFileFromBytes(png, '001.png', {
+        relativePath: '【汉化工房九九组】[北斗すい]指尖/第1话/001.png',
+      }),
+      createFileFromBytes(png, '001.png', {
+        relativePath: '【汉化工房九九组】[北斗すい]指尖/第2话/001.png',
+      }),
+    ];
+    const multiDirRes = await inspectUploadInput('inbox-multi-dir', multiDirFiles, {
+      mode: 'inbox',
+    });
+    expect(multiDirRes.result.canCommit).toBe(true);
+    expect(multiDirRes.result.paradigm).toBe('B_MANGA_MULTI');
+    expect(multiDirRes.result.items.map((item) => item.title)).toEqual(['第1话', '第2话']);
+    expect(multiDirRes.result.items[0]?.suggestedMeta).toMatchObject({
+      workTitle: '指尖',
+      author: '北斗すい',
+      group: '汉化工房九九组',
+    });
+
+    const nakedLoose = [createFileFromBytes(png, '001.png'), createFileFromBytes(png, '002.png')];
+    const nakedRes = await inspectUploadInput('inbox-naked-loose', nakedLoose, { mode: 'inbox' });
+    expect(nakedRes.result.canCommit).toBe(false);
+    expect(nakedRes.result.errors[0]?.code).toBe(INSPECTION_ERROR_CODES.INVALID_PARADIGM_INPUT);
+    expect(nakedRes.result.errors[0]?.message).toContain('原地补页');
+
+    const mixedSingleDir = [
+      createFileFromBytes(png, '001.png', { relativePath: '单话/001.png' }),
+      createFileFromBytes(new TextEncoder().encode('说明'), 'readme.txt', {
+        relativePath: '单话/readme.txt',
+      }),
+    ];
+    const mixedSingleRes = await inspectUploadInput('inbox-mixed-single', mixedSingleDir, {
+      mode: 'inbox',
+    });
+    expect(mixedSingleRes.result.canCommit).toBe(false);
+    expect(mixedSingleRes.result.errors[0]?.code).toBe(
+      INSPECTION_ERROR_CODES.UNSUPPORTED_FILE_FORMAT,
+    );
+  });
 });

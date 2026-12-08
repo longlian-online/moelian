@@ -30,6 +30,7 @@ export interface CloudMangaPageCardProps {
   readonly keptOutputNumber: number | null;
   readonly keptCount: number;
   readonly disabled: boolean;
+  readonly isNewlyAppended?: boolean;
   readonly onOpenLightbox: (index: number) => void;
   readonly onMoveTo: (from: number, to: number) => void;
   readonly onToggleKept: (index: number) => void;
@@ -42,6 +43,7 @@ export const CloudMangaPageCard = ({
   keptOutputNumber,
   keptCount,
   disabled,
+  isNewlyAppended = false,
   onOpenLightbox,
   onMoveTo,
   onToggleKept,
@@ -80,11 +82,14 @@ export const CloudMangaPageCard = ({
         'flex flex-col overflow-hidden rounded-xl border bg-surface transition-shadow',
         isDragging
           ? 'z-10 border-accent shadow-lg ring-2 ring-accent/35'
-          : isFlagged
-            ? 'border-warning/60 bg-warning-soft/20'
-            : 'border-border/80',
+          : isNewlyAppended
+            ? 'border-accent/65 ring-1 ring-accent/25'
+            : isFlagged
+              ? 'border-warning/60 bg-warning-soft/20'
+              : 'border-border/80',
         !file.kept ? 'opacity-70' : null,
       )}
+      data-appended={isNewlyAppended ? 'true' : 'false'}
       data-flagged={isFlagged ? 'true' : 'false'}
       data-kept={file.kept ? 'true' : 'false'}
       data-page-index={index + 1}
@@ -155,19 +160,28 @@ export const CloudMangaPageCard = ({
           </span>
         </button>
 
-        <span
-          className={cn(
-            `
-              pointer-events-none absolute top-1.5 left-1.5 rounded-md px-1.5 py-0.5 text-2xs
-              font-medium tabular-nums
-            `,
-            keptOutputNumber !== null
-              ? 'bg-scrim/70 text-on-scrim'
-              : 'bg-surface/90 text-muted ring-1 ring-border/80',
-          )}
-        >
-          {keptOutputNumber !== null ? formatOutputPageNumber(keptOutputNumber) : '不入库'}
-        </span>
+        <div className="pointer-events-none absolute top-1.5 left-1.5 flex items-center gap-1">
+          <span
+            className={cn(
+              'rounded-md px-1.5 py-0.5 text-2xs font-medium tabular-nums',
+              keptOutputNumber !== null
+                ? 'bg-scrim/70 text-on-scrim'
+                : 'bg-surface/90 text-muted ring-1 ring-border/80',
+            )}
+          >
+            {keptOutputNumber !== null ? formatOutputPageNumber(keptOutputNumber) : '不入库'}
+          </span>
+          {isNewlyAppended ? (
+            <span
+              className="
+                rounded-md bg-accent px-1.5 py-0.5 text-2xs font-medium text-accent-foreground
+                shadow-xs
+              "
+            >
+              新补页
+            </span>
+          ) : null}
+        </div>
 
         {!disabled ? (
           <button

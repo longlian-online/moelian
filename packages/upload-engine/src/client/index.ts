@@ -7,12 +7,16 @@ export {
   UPLOAD_CANCELLED_MESSAGE,
 } from './transport.ts';
 export type {
+  CommitAppendStagingFilesInput,
+  CommitAppendStagingFilesOutput,
   CreateAssetResourceInput,
   CreateAssetResourceOutput,
   CreateStagingUnitInput,
   CreateStagingUnitOutput,
   DiscardStagingUnitOutput,
   GetStagingUnitOutput,
+  PresignAppendStagingFilesInput,
+  PresignAppendStagingFilesOutput,
   PromoteStagingUnitInput,
   PromoteStagingUnitOutput,
   PutObjectInput,
@@ -30,6 +34,9 @@ export {
   INSPECTION_WARNING_CODES,
 } from './types.ts';
 export type {
+  AppendStagingPagesOptions,
+  AppendStagingPagesProgress,
+  AppendStagingPagesResult,
   AssetUploadProgressDetail,
   CommitSelection,
   ConflictFormatChoice,

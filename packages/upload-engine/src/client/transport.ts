@@ -3,6 +3,7 @@ import type {
   AdminResourceUploadType,
   AppErrorCode,
   ContentType,
+  MangaAllowedExt,
   SingleAssetAllowedExt,
   StagingFileEntry,
   StagingUnitStatus,
@@ -75,6 +76,34 @@ export interface DiscardStagingUnitOutput {
   readonly discarded: boolean;
 }
 
+export interface PresignAppendStagingFilesInput {
+  readonly version: number;
+  readonly files: ReadonlyArray<{
+    readonly ext: MangaAllowedExt;
+    readonly size: number;
+  }>;
+}
+
+export interface PresignAppendStagingFilesOutput {
+  readonly id: string;
+  readonly version: number;
+  readonly files: ReadonlyArray<StagingUnitUploadFileSlot>;
+}
+
+export interface CommitAppendStagingFilesInput {
+  readonly version: number;
+  readonly files: ReadonlyArray<StagingFileEntry>;
+}
+
+export interface CommitAppendStagingFilesOutput {
+  readonly id: string;
+  readonly status: StagingUnitStatus;
+  readonly version: number;
+  readonly pageCount: number;
+  readonly appendedFiles: ReadonlyArray<StagingFileEntry>;
+  readonly updatedAt: string;
+}
+
 export interface CreateAssetResourceInput {
   readonly type: AdminResourceUploadType;
   readonly ext: SingleAssetAllowedExt;
@@ -125,6 +154,16 @@ export interface UploadTransport {
     unitId: string,
     signal?: AbortSignal,
   ) => Promise<DiscardStagingUnitOutput>;
+  readonly presignAppendStagingFiles: (
+    unitId: string,
+    input: PresignAppendStagingFilesInput,
+    signal?: AbortSignal,
+  ) => Promise<PresignAppendStagingFilesOutput>;
+  readonly commitAppendStagingFiles: (
+    unitId: string,
+    input: CommitAppendStagingFilesInput,
+    signal?: AbortSignal,
+  ) => Promise<CommitAppendStagingFilesOutput>;
   readonly createAssetResource: (
     input: CreateAssetResourceInput,
     signal?: AbortSignal,

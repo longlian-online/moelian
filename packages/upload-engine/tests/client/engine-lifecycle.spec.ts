@@ -1243,4 +1243,89 @@ describe('Gate 2: createUploadEngine end-to-end headless lifecycle', () => {
       await engine.dispose();
     }
   });
+
+  it('appendStagingPages encodes, sorts, flags tails, runs beforePresign after validation, and rejects non-image inputs before touching state', async () => {
+    const transport = createInMemoryTransport();
+    const engine = createUploadEngine({
+      transport,
+      idbStore: createMemoryIdbStore(),
+      opfsStore: createMemoryOpfsStore({ available: true }),
+      processorOverride: getNodeTestProcessor(),
+      retryMinTimeoutMs: 5,
+    });
+
+    try {
+      const png = createSyntheticPng(32, 32);
+      const inspection = await engine.inspect(
+        [createFileFromBytes(png, '001.png', { relativePath: '补页测试话/001.png' })],
+        { mode: 'inbox' },
+      );
+      const jobId = await engine.commit(inspection.inspectionId, {
+        selectedItemIds: [inspection.items[0]?.itemId ?? ''],
+      });
+      const doneJob = await waitForJobState(engine, jobId, (job) => job.status === 'completed');
+      const unitId = doneJob.units[0]?.stagingUnitId ?? '';
+      expect(unitId.length).toBeGreaterThan(0);
+
+      const beforePresignOnInvalid = vi.fn<() => Promise<number | null>>(async () => 2);
+      const zipInput = createFileFromBytes(buildRawZip([{ name: '001.png', data: png }]), 'a.zip');
+      await expect(
+        engine.appendStagingPages(unitId, [zipInput], {
+          version: 2,
+          beforePresign: beforePresignOnInvalid,
+        }),
+      ).rejects.toThrow('原地补页仅支持图片文件');
+      expect(beforePresignOnInvalid).not.toHaveBeenCalled();
+
+      const folderInput = createFileFromBytes(png, '002.png', { relativePath: '某目录/002.png' });
+      await expect(
+        engine.appendStagingPages(unitId, [folderInput], {
+          version: 2,
+          beforePresign: beforePresignOnInvalid,
+        }),
+      ).rejects.toThrow('导入文件夹请拖入左侧收稿队列');
+      expect(beforePresignOnInvalid).not.toHaveBeenCalled();
+
+      const phases: Array<string> = [];
+      const beforePresign = vi.fn<() => Promise<number | null>>(async () => 2);
+      const result = await engine.appendStagingPages(
+        unitId,
+        [
+          createFileFromBytes(png, '999-promo.png'),
+          createFileFromBytes(png, '10.png'),
+          createFileFromBytes(png, '2.png'),
+        ],
+        {
+          version: 1,
+          existingFileCount: 1,
+          beforePresign,
+          onProgress: (progress) => {
+            phases.push(progress.phase);
+          },
+        },
+      );
+
+      expect(beforePresign).toHaveBeenCalledTimes(1);
+      expect(result.unitId).toBe(unitId);
+      expect(result.version).toBe(3);
+      expect(result.pageCount).toBe(4);
+      expect(result.appendedCount).toBe(3);
+      expect(result.flaggedCount).toBe(1);
+      expect(result.appendedFileIds).toHaveLength(3);
+      expect(phases).toContain('processing');
+      expect(phases).toContain('uploading');
+      expect(phases).toContain('committing');
+
+      const stored = transport.getUnit(unitId);
+      expect(stored?.files.map((file) => file.originalName)).toEqual([
+        '001.png',
+        '2.png',
+        '10.png',
+        '999-promo.png',
+      ]);
+      expect(stored?.files.at(-1)?.flaggedReason).toBeDefined();
+    } finally {
+      await engine.dispose();
+    }
+  });
 });

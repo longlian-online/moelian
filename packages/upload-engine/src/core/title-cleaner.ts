@@ -132,6 +132,7 @@ const CONTENT_PREFIX_GUARD_PATTERN = new RegExp(
 
 export interface ParseReleaseNameOptions {
   readonly fallbackGroup?: string;
+  readonly fallbackAuthor?: string;
   readonly fallbackWorkTitle?: string;
 }
 
@@ -313,46 +314,6 @@ export const isOsJunkPath = (relativePath: string): boolean => {
   return lastSegment !== undefined && isOsJunkFileName(lastSegment);
 };
 
-export const parseBundleMeta = (bundleFileName: string): SuggestedWorkMeta => {
-  const baseName =
-    normalizeUnicodeName(bundleFileName)
-      .replaceAll('\\', '/')
-      .split('/')
-      .findLast((segment) => segment.length > 0)
-      ?.trim() ?? '';
-  if (baseName.length === 0) {
-    return {};
-  }
-
-  const suggestedMeta: SuggestedWorkMeta = {};
-  assignMetaField(suggestedMeta, 'rawSourceName', baseName, UPLOAD_RAW_NAME_MAX_LENGTH);
-
-  const withoutArchiveExt = stripAllowedExtension(baseName, ARCHIVE_EXT_SET);
-  const withoutReleaseSuffix = collapseAndTrimSeparators(
-    withoutArchiveExt.replace(BUNDLE_RELEASE_SUFFIX_PATTERN, ''),
-  );
-  if (withoutReleaseSuffix.length === 0) {
-    return suggestedMeta;
-  }
-
-  if (isGroupName(withoutReleaseSuffix)) {
-    assignMetaField(
-      suggestedMeta,
-      'group',
-      withoutReleaseSuffix,
-      SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
-    );
-  } else {
-    assignMetaField(
-      suggestedMeta,
-      'workTitle',
-      withoutReleaseSuffix,
-      SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
-    );
-  }
-  return suggestedMeta;
-};
-
 interface BracketSpan {
   readonly start: number;
   readonly end: number;
@@ -360,13 +321,14 @@ interface BracketSpan {
   readonly isSquare: boolean;
 }
 
-export const parseReleaseName = (
-  rawName: string,
-  options?: ParseReleaseNameOptions,
-): CleanedReleaseInfo => {
-  const normalizedRaw = normalizeUnicodeName(rawName).trim();
-  const withoutExt = stripAllowedExtension(normalizedRaw, KNOWN_SOURCE_EXT_SET).trim();
-
+const extractBracketedMetadata = (
+  withoutExt: string,
+): {
+  readonly extractedGroup?: string;
+  readonly extractedAuthor?: string;
+  readonly remainingText: string;
+  readonly hasBrackets: boolean;
+} => {
   const spans: Array<BracketSpan> = [];
   for (const match of withoutExt.matchAll(BRACKET_BLOCK_PATTERN)) {
     const start = match.index;
@@ -457,11 +419,100 @@ export const parseReleaseName = (
   rebuilt += withoutExt.slice(cursor);
 
   const afterBrackets = collapseAndTrimSeparators(rebuilt);
-  const afterEdgeWords = collapseAndTrimSeparators(stripEdgeWorkflowWords(afterBrackets));
+  const remainingText = collapseAndTrimSeparators(stripEdgeWorkflowWords(afterBrackets));
+  return {
+    extractedGroup,
+    extractedAuthor,
+    remainingText,
+    hasBrackets: spans.length > 0,
+  };
+};
+
+export const parseBundleMeta = (bundleFileName: string): SuggestedWorkMeta => {
+  const baseName =
+    normalizeUnicodeName(bundleFileName)
+      .replaceAll('\\', '/')
+      .split('/')
+      .findLast((segment) => segment.length > 0)
+      ?.trim() ?? '';
+  if (baseName.length === 0) {
+    return {};
+  }
+
+  const suggestedMeta: SuggestedWorkMeta = {};
+  assignMetaField(suggestedMeta, 'rawSourceName', baseName, UPLOAD_RAW_NAME_MAX_LENGTH);
+
+  const withoutArchiveExt = stripAllowedExtension(baseName, ARCHIVE_EXT_SET);
+  const withoutReleaseSuffix = collapseAndTrimSeparators(
+    withoutArchiveExt.replace(BUNDLE_RELEASE_SUFFIX_PATTERN, ''),
+  );
+  if (withoutReleaseSuffix.length === 0) {
+    return suggestedMeta;
+  }
+
+  const parsedBrackets = extractBracketedMetadata(withoutReleaseSuffix);
+  if (parsedBrackets.hasBrackets) {
+    const remainingSplit =
+      parsedBrackets.remainingText.length > 0
+        ? splitWorkAndChapter(parsedBrackets.remainingText)
+        : undefined;
+    const candidateWorkTitle =
+      remainingSplit?.workTitle ??
+      (parsedBrackets.remainingText.length > 0 && !isGroupName(parsedBrackets.remainingText)
+        ? parsedBrackets.remainingText
+        : undefined);
+    const resolvedGroup =
+      parsedBrackets.extractedGroup ??
+      (parsedBrackets.remainingText.length > 0 && isGroupName(parsedBrackets.remainingText)
+        ? parsedBrackets.remainingText
+        : undefined);
+
+    assignMetaField(
+      suggestedMeta,
+      'workTitle',
+      candidateWorkTitle,
+      SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
+    );
+    assignMetaField(
+      suggestedMeta,
+      'author',
+      parsedBrackets.extractedAuthor,
+      SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
+    );
+    assignMetaField(suggestedMeta, 'group', resolvedGroup, SUGGESTED_WORK_META_TEXT_MAX_LENGTH);
+    return suggestedMeta;
+  }
+
+  if (isGroupName(withoutReleaseSuffix)) {
+    assignMetaField(
+      suggestedMeta,
+      'group',
+      withoutReleaseSuffix,
+      SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
+    );
+  } else {
+    assignMetaField(
+      suggestedMeta,
+      'workTitle',
+      withoutReleaseSuffix,
+      SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
+    );
+  }
+  return suggestedMeta;
+};
+
+export const parseReleaseName = (
+  rawName: string,
+  options?: ParseReleaseNameOptions,
+): CleanedReleaseInfo => {
+  const normalizedRaw = normalizeUnicodeName(rawName).trim();
+  const withoutExt = stripAllowedExtension(normalizedRaw, KNOWN_SOURCE_EXT_SET).trim();
+
+  const { extractedGroup, extractedAuthor, remainingText } = extractBracketedMetadata(withoutExt);
 
   const resolvedClean =
-    afterEdgeWords.length > 0
-      ? afterEdgeWords
+    remainingText.length > 0
+      ? remainingText
       : withoutExt.length > 0
         ? withoutExt
         : DEFAULT_FALLBACK_TITLE;
@@ -477,12 +528,18 @@ export const parseReleaseName = (
     options?.fallbackWorkTitle !== undefined
       ? normalizeUnicodeName(options.fallbackWorkTitle).trim()
       : undefined;
+  const fallbackAuthor =
+    options?.fallbackAuthor !== undefined
+      ? normalizeUnicodeName(options.fallbackAuthor).trim()
+      : undefined;
   const fallbackGroup =
     options?.fallbackGroup !== undefined
       ? normalizeUnicodeName(options.fallbackGroup).trim()
       : undefined;
   const nonEmptyFallbackWorkTitle =
     fallbackWorkTitle !== undefined && fallbackWorkTitle.length > 0 ? fallbackWorkTitle : undefined;
+  const nonEmptyFallbackAuthor =
+    fallbackAuthor !== undefined && fallbackAuthor.length > 0 ? fallbackAuthor : undefined;
   const nonEmptyFallbackGroup =
     fallbackGroup !== undefined && fallbackGroup.length > 0 ? fallbackGroup : undefined;
 
@@ -493,7 +550,12 @@ export const parseReleaseName = (
     split.workTitle ?? nonEmptyFallbackWorkTitle,
     SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
   );
-  assignMetaField(suggestedMeta, 'author', extractedAuthor, SUGGESTED_WORK_META_TEXT_MAX_LENGTH);
+  assignMetaField(
+    suggestedMeta,
+    'author',
+    extractedAuthor ?? nonEmptyFallbackAuthor,
+    SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
+  );
   assignMetaField(
     suggestedMeta,
     'group',

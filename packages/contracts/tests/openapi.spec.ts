@@ -53,6 +53,8 @@ const EXPECTED_OPERATIONS: ReadonlyArray<readonly [`/${string}`, HttpMethod]> = 
   ['/admin/staging-units/{id}', 'get'],
   ['/admin/staging-units/{id}/seal', 'post'],
   ['/admin/staging-units/{id}', 'patch'],
+  ['/admin/staging-units/{id}/files/presign', 'post'],
+  ['/admin/staging-units/{id}/files/commit', 'post'],
   ['/admin/staging-units/{id}/novel-index', 'put'],
   ['/admin/staging-units/{id}/promote', 'post'],
   ['/admin/staging-units/batch-promote', 'post'],
@@ -70,7 +72,7 @@ const EXPECTED_OPERATIONS: ReadonlyArray<readonly [`/${string}`, HttpMethod]> = 
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 59 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 61 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -107,7 +109,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(59);
+    expect(expectedCount).toBe(61);
 
     const httpMethodSet: ReadonlySet<string> = new Set(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -118,7 +120,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(59);
+    expect(totalGeneratedCount).toBe(61);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();

@@ -2,19 +2,26 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { Button, Input, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
-import { AlertTriangle, RotateCcw, Save, Sparkles } from 'lucide-react';
-import { useImperativeHandle, useRef, useState } from 'react';
+import { AlertTriangle, ImagePlus, RotateCcw, Save, Sparkles } from 'lucide-react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { ChangeEvent, DragEvent } from 'react';
 
 import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
 import { StatusBadge } from '@/components/StatusBadge';
-import { formatAdminUploadError } from '@/features/upload/engine';
+import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
 import { moveArrayItem, resolveSortableMove } from '@/lib/dnd';
 import { formatByteSize } from '@/lib/format';
 import { orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import type { StagingUnitFileDetail } from '@moelian/contracts/admin';
-import { UPLOAD_LIMITS } from '@moelian/contracts/common';
+import { MANGA_ALLOWED_EXTS, UPLOAD_LIMITS } from '@moelian/contracts/common';
+import { isUploadAbortError } from '@moelian/upload-engine/client';
+import type {
+  AppendStagingPagesProgress,
+  AppendStagingPagesResult,
+  UploadInputSource,
+} from '@moelian/upload-engine/client';
 
 import {
   CloudMangaPageCard,
@@ -37,6 +44,23 @@ import { StagingWorkbenchAlert } from './StagingWorkbenchAlert';
 const VIRTUAL_ROW_ESTIMATE_PX = 286;
 const VIRTUAL_ROW_OVERSCAN = 3;
 const INITIAL_GRID_RECT = { width: 880, height: 560 };
+const MANGA_APPEND_ACCEPT = MANGA_ALLOWED_EXTS.map((ext) => `.${ext}`).join(',');
+
+const hasExternalFiles = (event: DragEvent<HTMLElement>): boolean =>
+  [...event.dataTransfer.types].includes('Files');
+
+const formatAppendProgressLabel = (progress: AppendStagingPagesProgress | null): string => {
+  if (progress === null) {
+    return '补页中…';
+  }
+  if (progress.phase === 'processing') {
+    return `处理中 ${progress.percent}%`;
+  }
+  if (progress.phase === 'uploading') {
+    return `上传中 ${progress.percent}%`;
+  }
+  return '核验中…';
+};
 
 const areMangaFilesEqual = (
   left: ReadonlyArray<StagingUnitFileDetail>,
@@ -62,12 +86,19 @@ interface MangaWorkbenchDraft {
   readonly files: ReadonlyArray<StagingUnitFileDetail>;
 }
 
+interface ScopedAppendedHighlight {
+  readonly unitId: string;
+  readonly fileIds: ReadonlySet<string>;
+}
+
 interface CloudMangaVirtualRowsProps {
   readonly files: ReadonlyArray<StagingUnitFileDetail>;
   readonly keptOutputNumbers: ReadonlyArray<number | null>;
   readonly keptCount: number;
   readonly columns: number;
   readonly disabled: boolean;
+  readonly highlightedFileIds: ReadonlySet<string> | null;
+  readonly scrollToEndToken: number;
   readonly onOpenLightbox: (index: number) => void;
   readonly onMoveTo: (from: number, to: number) => void;
   readonly onToggleKept: (index: number) => void;
@@ -79,6 +110,8 @@ const CloudMangaVirtualRows = ({
   keptCount,
   columns,
   disabled,
+  highlightedFileIds,
+  scrollToEndToken,
   onOpenLightbox,
   onMoveTo,
   onToggleKept,
@@ -102,6 +135,12 @@ const CloudMangaVirtualRows = ({
         }
       }),
   });
+
+  useEffect(() => {
+    if (scrollToEndToken > 0 && rowCount > 0) {
+      virtualizer.scrollToIndex(rowCount - 1, { align: 'end' });
+    }
+  }, [rowCount, scrollToEndToken, virtualizer]);
 
   return (
     <div
@@ -135,6 +174,7 @@ const CloudMangaVirtualRows = ({
                     disabled={disabled}
                     file={file}
                     index={absoluteIndex}
+                    isNewlyAppended={highlightedFileIds?.has(file.fileId) ?? false}
                     keptCount={keptCount}
                     keptOutputNumber={keptOutputNumbers[absoluteIndex] ?? null}
                     total={files.length}
@@ -163,8 +203,25 @@ export const CloudMangaWorkbench = ({
   const [submitError, setSubmitError] = useState<ScopedWorkbenchError | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isAppending, setIsAppending] = useState(false);
+  const [appendProgress, setAppendProgress] = useState<AppendStagingPagesProgress | null>(null);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [appendedHighlight, setAppendedHighlight] = useState<ScopedAppendedHighlight | null>(null);
+  const [scrollToEndToken, setScrollToEndToken] = useState(0);
   const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const appendInputRef = useRef<HTMLInputElement | null>(null);
+  const appendSeqRef = useRef(0);
+  const appendAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(
+    () => () => {
+      appendSeqRef.current += 1;
+      appendAbortRef.current?.abort();
+    },
+    [],
+  );
+
   const measuredColumns = useCloudGridColumns(
     controlledColumns === undefined ? containerElement : null,
   );
@@ -173,6 +230,10 @@ export const CloudMangaWorkbench = ({
   const activeDraft =
     draft !== null && draft.unitId === unit.id && draft.baseVersion === unit.version ? draft : null;
   const activeError = resolveActiveWorkbenchError(submitError, unit.id, unit.version);
+  const highlightedFileIds =
+    appendedHighlight !== null && appendedHighlight.unitId === unit.id
+      ? appendedHighlight.fileIds
+      : null;
 
   const effectiveTitle = activeDraft?.title ?? unit.title;
   const effectiveFiles = activeDraft?.files ?? unit.files;
@@ -180,7 +241,7 @@ export const CloudMangaWorkbench = ({
   const filesDirty = !areMangaFilesEqual(effectiveFiles, unit.files);
   const isDirty = titleDirty || filesDirty;
   const isConflict = activeError?.kind === 'conflict' || activeError?.kind === 'expired';
-  const isDisabled = isSaving || isRefreshing || isConflict;
+  const isDisabled = isSaving || isRefreshing || isAppending || isConflict;
 
   let keptCount = 0;
   let keptTotalSize = 0;
@@ -208,6 +269,7 @@ export const CloudMangaWorkbench = ({
     nextTitle: string,
     nextFiles: ReadonlyArray<StagingUnitFileDetail>,
   ): void => {
+    setAppendedHighlight(null);
     setDraft({
       unitId: unit.id,
       baseVersion: unit.version,
@@ -275,6 +337,7 @@ export const CloudMangaWorkbench = ({
 
   const handleReset = (): void => {
     setDraft(null);
+    setAppendedHighlight(null);
     setSubmitError(null);
     onDirtyChange?.({ unitId: unit.id, version: unit.version, dirty: false });
   };
@@ -292,8 +355,15 @@ export const CloudMangaWorkbench = ({
     onDirtyChange?.({ unitId: unit.id, version: unit.version, dirty: false });
   };
 
-  const handleSave = async (options?: WorkbenchSaveOptions): Promise<number | null> => {
-    if (isDisabled) {
+  const handleSave = async (
+    options?: WorkbenchSaveOptions & { readonly allowWhileAppending?: boolean },
+  ): Promise<number | null> => {
+    if (
+      isSaving ||
+      isRefreshing ||
+      isConflict ||
+      (isAppending && options?.allowWhileAppending !== true)
+    ) {
       return null;
     }
     if (!isDirty) {
@@ -360,6 +430,135 @@ export const CloudMangaWorkbench = ({
   useImperativeHandle(saveHandleRef, () => ({
     save: handleSave,
   }));
+
+  const settleAppendPages = async (
+    seq: number,
+    pending: Promise<AppendStagingPagesResult>,
+    savedDraftBeforeAppend: { value: boolean },
+  ): Promise<void> => {
+    const { data, error } = await safe(pending);
+    if (seq !== appendSeqRef.current) {
+      return;
+    }
+    setIsAppending(false);
+    setAppendProgress(null);
+
+    if (error !== null) {
+      if (savedDraftBeforeAppend.value) {
+        invalidateStagingCaches(queryClient, unit.workId);
+      }
+      if (isUploadAbortError(error)) {
+        return;
+      }
+      const classified = classifyStagingSaveError(error, '补页上传失败，请稍后重试');
+      if (classified.isSessionInvalidated) {
+        return;
+      }
+      if (classified.kind === 'conflict' || classified.kind === 'expired') {
+        setSubmitError({ unitId: unit.id, baseVersion: unit.version, error: classified });
+        if (classified.kind === 'expired') {
+          invalidateStagingCaches(queryClient, unit.workId);
+        }
+        return;
+      }
+      toast.danger(classified.message);
+      return;
+    }
+
+    setAppendedHighlight({
+      unitId: unit.id,
+      fileIds: new Set(data.appendedFileIds),
+    });
+    setScrollToEndToken((prev) => prev + 1);
+    invalidateStagingCaches(queryClient, unit.workId);
+    toast.success(
+      data.flaggedCount > 0
+        ? `已补入 ${data.appendedCount} 页图片（其中 ${data.flaggedCount} 页标记为疑似尾页）`
+        : `已补入 ${data.appendedCount} 页图片`,
+    );
+  };
+
+  const runAppendPages = (source: UploadInputSource): void => {
+    if (isDisabled) {
+      return;
+    }
+    const seq = appendSeqRef.current + 1;
+    appendSeqRef.current = seq;
+    appendAbortRef.current?.abort();
+    const controller = new AbortController();
+    appendAbortRef.current = controller;
+
+    setSubmitError(null);
+    setIsAppending(true);
+    setAppendProgress(null);
+
+    const savedDraftBeforeAppend = { value: false };
+    // 必须在首个 await 前同步调用，确保拖放事件的 DataTransfer 完整捕获。
+    const pending = uploadEngine.appendStagingPages(unit.id, source, {
+      version: unit.version,
+      existingFileCount: effectiveFiles.length,
+      beforePresign: isDirty
+        ? async () => {
+            const nextVersion = await handleSave({
+              silentToast: true,
+              deferInvalidate: true,
+              allowWhileAppending: true,
+            });
+            if (nextVersion !== null) {
+              savedDraftBeforeAppend.value = true;
+            }
+            return nextVersion;
+          }
+        : undefined,
+      onProgress: (progress) => {
+        if (seq === appendSeqRef.current) {
+          setAppendProgress(progress);
+        }
+      },
+      signal: controller.signal,
+    });
+
+    void settleAppendPages(seq, pending, savedDraftBeforeAppend);
+  };
+
+  const handleAppendInputChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    const files = [...(event.currentTarget.files ?? [])];
+    event.currentTarget.value = '';
+    if (files.length === 0 || isDisabled) {
+      return;
+    }
+    runAppendPages(files);
+  };
+
+  const handleCanvasDragOver = (event: DragEvent<HTMLDivElement>): void => {
+    if (!hasExternalFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = isDisabled ? 'none' : 'copy';
+    if (!isDisabled) {
+      setIsDraggingFiles(true);
+    }
+  };
+
+  const handleCanvasDragLeave = (event: DragEvent<HTMLDivElement>): void => {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
+      return;
+    }
+    setIsDraggingFiles(false);
+  };
+
+  const handleCanvasDrop = (event: DragEvent<HTMLDivElement>): void => {
+    if (!hasExternalFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    setIsDraggingFiles(false);
+    if (isDisabled) {
+      return;
+    }
+    runAppendPages(event.nativeEvent);
+  };
 
   const lightboxItems: ReadonlyArray<LightboxImageItem> =
     lightboxIndex !== null
@@ -428,6 +627,38 @@ export const CloudMangaWorkbench = ({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          <input
+            ref={appendInputRef}
+            accept={MANGA_APPEND_ACCEPT}
+            aria-label="选择补页图片"
+            className="hidden"
+            data-testid="manga-append-input"
+            multiple
+            type="file"
+            onChange={handleAppendInputChange}
+          />
+          <Button
+            isDisabled={isDisabled}
+            isPending={isAppending}
+            size="sm"
+            type="button"
+            variant="secondary"
+            onPress={() => appendInputRef.current?.click()}
+          >
+            {({ isPending }) =>
+              isPending ? (
+                <>
+                  <Spinner color="current" size="sm" />
+                  <span className="tabular-nums">{formatAppendProgressLabel(appendProgress)}</span>
+                </>
+              ) : (
+                <>
+                  <ImagePlus aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                  <span>补页</span>
+                </>
+              )
+            }
+          </Button>
           <Button
             isDisabled={!isDirty || isDisabled}
             size="sm"
@@ -439,7 +670,7 @@ export const CloudMangaWorkbench = ({
             还原
           </Button>
           <Button
-            isDisabled={!isDirty || isConflict}
+            isDisabled={!isDirty || isDisabled}
             isPending={isSaving}
             size="sm"
             type="button"
@@ -505,28 +736,62 @@ export const CloudMangaWorkbench = ({
         </div>
       ) : null}
 
-      <DragDropProvider
-        onDragEnd={(event) => {
-          if (isDisabled) {
-            return;
-          }
-          const moved = resolveSortableMove(event);
-          if (moved !== null) {
-            handleMovePage(moved.from, moved.to);
-          }
-        }}
+      <div
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        data-testid="manga-append-dropzone"
+        onDragLeave={handleCanvasDragLeave}
+        onDragOver={handleCanvasDragOver}
+        onDrop={handleCanvasDrop}
       >
-        <CloudMangaVirtualRows
-          columns={columns}
-          disabled={isDisabled}
-          files={effectiveFiles}
-          keptCount={keptCount}
-          keptOutputNumbers={keptOutputNumbers}
-          onMoveTo={handleMovePage}
-          onOpenLightbox={setLightboxIndex}
-          onToggleKept={handleToggleKept}
-        />
-      </DragDropProvider>
+        <DragDropProvider
+          onDragEnd={(event) => {
+            if (isDisabled) {
+              return;
+            }
+            const moved = resolveSortableMove(event);
+            if (moved !== null) {
+              handleMovePage(moved.from, moved.to);
+            }
+          }}
+        >
+          <CloudMangaVirtualRows
+            columns={columns}
+            disabled={isDisabled}
+            files={effectiveFiles}
+            highlightedFileIds={highlightedFileIds}
+            keptCount={keptCount}
+            keptOutputNumbers={keptOutputNumbers}
+            scrollToEndToken={scrollToEndToken}
+            onMoveTo={handleMovePage}
+            onOpenLightbox={setLightboxIndex}
+            onToggleKept={handleToggleKept}
+          />
+        </DragDropProvider>
+
+        {isDraggingFiles ? (
+          <div
+            className="
+              pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-center
+              gap-2 rounded-2xl border-2 border-dashed border-accent bg-surface/90 p-6 text-center
+              backdrop-blur-xs
+            "
+            data-testid="manga-append-drop-overlay"
+          >
+            <div
+              className="
+                flex size-11 items-center justify-center rounded-xl bg-accent-soft
+                text-accent-soft-foreground
+              "
+            >
+              <ImagePlus aria-hidden="true" className="size-5" strokeWidth={1.75} />
+            </div>
+            <p className="text-sm font-semibold text-foreground">松手将图片补入当前章节</p>
+            <p className="text-xs text-muted">
+              支持 JPG / PNG / WebP / BMP / AVIF，补入后排在末尾并支持拖拽调序
+            </p>
+          </div>
+        ) : null}
+      </div>
 
       <Lightbox
         index={lightboxIndex ?? 0}

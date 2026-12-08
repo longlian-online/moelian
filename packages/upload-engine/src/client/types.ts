@@ -285,6 +285,31 @@ export interface UploadAssetResult {
   readonly url: string;
 }
 
+export interface AppendStagingPagesProgress {
+  readonly phase: 'processing' | 'uploading' | 'committing';
+  readonly completedFiles: number;
+  readonly totalFiles: number;
+  readonly percent: number;
+}
+
+export interface AppendStagingPagesOptions {
+  readonly version: number;
+  readonly existingFileCount?: number;
+  readonly beforePresign?: () => Promise<number | null>;
+  readonly onProgress?: (progress: AppendStagingPagesProgress) => void;
+  readonly signal?: AbortSignal;
+}
+
+export interface AppendStagingPagesResult {
+  readonly unitId: string;
+  readonly version: number;
+  readonly pageCount: number;
+  readonly appendedCount: number;
+  readonly appendedFileIds: ReadonlyArray<string>;
+  readonly flaggedCount: number;
+  readonly skippedZeroByteCount: number;
+}
+
 export interface UnitSealedEvent {
   readonly jobId: string;
   readonly unitClientId: string;
@@ -358,6 +383,11 @@ export interface UploadEngine {
   readonly commit: (inspectionId: string, selection: CommitSelection) => Promise<string>;
   readonly control: (jobId: string, action: UploadJobControlAction) => Promise<void>;
   readonly uploadAsset: (file: File, options: UploadAssetOptions) => Promise<UploadAssetResult>;
+  readonly appendStagingPages: (
+    unitId: string,
+    input: UploadInputSource,
+    options: AppendStagingPagesOptions,
+  ) => Promise<AppendStagingPagesResult>;
   readonly subscribe: (listener: () => void) => () => void;
   readonly getSnapshot: () => UploadEngineSnapshot;
   readonly restorePendingJobs: (options?: { readonly autoResume?: boolean }) => Promise<void>;
