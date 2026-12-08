@@ -248,7 +248,11 @@ export const runDevProcesses = async (profile: ResolvedDevProfile): Promise<void
     }
 
     if (!isShuttingDown() && profile.plan.apps.includes('main')) {
-      spawnManaged('main', ['-F', '@moelian/main', 'dev'], profile.mainEnv);
+      const mainProc = spawnManaged('main', ['-F', '@moelian/main', 'dev'], profile.mainEnv);
+      await waitForProcessReady(mainProc, `http://127.0.0.1:${profile.ports.main}/`, {
+        timeoutMs: 60_000,
+        acceptAnyResponse: true,
+      });
     }
 
     if (!isShuttingDown()) {

@@ -183,6 +183,15 @@ describe('resolveDevProfile', () => {
       VITE_MAIN_SITE_URL: ORBSTACK_DOMAINS.main,
     });
     expect(profile.adminEnv.VITE_DEV_ENV_BADGE).toBeUndefined();
+    expect(profile.mainEnv).toEqual({
+      PORT: '3000',
+      HOST: '0.0.0.0',
+      NUXT_PUBLIC_SITE_URL: ORBSTACK_DOMAINS.main,
+      NUXT_PUBLIC_API_BASE_URL: ORBSTACK_DOMAINS.api,
+      NUXT_API_INTERNAL_BASE_URL: 'http://127.0.0.1:3001',
+      MAIN_DEV_HMR_CLIENT_PORT: '443',
+    });
+    expect(profile.mainEnv.DATABASE_URL).toBeUndefined();
   });
 
   it('.env.local 覆盖 ADMIN_PORT 时完整透传 ADMIN_DEV_PORT、CORS 与预览地址', () => {
@@ -230,6 +239,15 @@ describe('resolveDevProfile', () => {
     expect(profile.apiEnv.API_PUBLIC_URL).toBeUndefined();
     expect(profile.adminEnv.VITE_API_BASE_URL).toBeUndefined();
     expect(profile.adminEnv.ADMIN_DEV_HMR_CLIENT_PORT).toBeUndefined();
+    expect(profile.mainEnv).toEqual({
+      PORT: '3000',
+      HOST: '127.0.0.1',
+      NUXT_PUBLIC_SITE_URL: 'http://localhost:3000',
+      NUXT_PUBLIC_API_BASE_URL: 'http://localhost:3001',
+      NUXT_API_INTERNAL_BASE_URL: 'http://127.0.0.1:3001',
+    });
+    expect(profile.mainEnv.MAIN_DEV_HMR_CLIENT_PORT).toBeUndefined();
+    expect(profile.mainEnv.DATABASE_URL).toBeUndefined();
   });
 
   it('.env.local 覆盖本地 DATABASE_URL 时跳过 Docker PG，但拒绝在 --env local 填入远端地址', () => {
@@ -320,5 +338,13 @@ describe('resolveDevProfile', () => {
     expect(frontendOnly.adminEnv.ADMIN_DEV_API_PROXY_TARGET).toBe('https://sit-api.example.com');
     expect(frontendOnly.adminEnv.VITE_API_BASE_URL).toBeUndefined();
     expect(frontendOnly.adminEnv.VITE_DEV_ENV_BADGE).toBe('sit');
+    expect(frontendOnly.mainEnv).toEqual({
+      PORT: '3000',
+      HOST: '127.0.0.1',
+      NUXT_PUBLIC_SITE_URL: 'http://localhost:3000',
+      NUXT_PUBLIC_API_BASE_URL: 'https://sit-api.example.com',
+      NUXT_API_INTERNAL_BASE_URL: 'https://sit-api.example.com',
+    });
+    expect(frontendOnly.mainEnv.DATABASE_URL).toBeUndefined();
   });
 });

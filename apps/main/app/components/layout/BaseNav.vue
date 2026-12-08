@@ -4,15 +4,13 @@ const router = useRouter();
 const store = useWebWorkStore();
 const { isMobile } = useDevice();
 const compact = ref(isMobile);
-const searchOpen = ref(false);
+const searchFocused = ref(false);
 const headerVisible = useScrollReveal(true, {
   showAtTop: () => barHeight.value,
-  alwaysVisible: searchOpen,
+  alwaysVisible: searchFocused,
   clampToDocument: true,
   animationFrame: true,
 });
-const searchField = useTemplateRef<{ focus: () => void }>('searchField');
-const searchId = `nav-search-${useId()}`;
 const toggleDrawer = inject<() => void>('toggle-drawer-fn', () => {});
 const currentInputKey = ref(String(route.query.key ?? ''));
 const links = [
@@ -22,7 +20,7 @@ const links = [
   { to: '/contact', label: '反馈' },
 ];
 const isActive = (path: string) => route.path === path || route.path.startsWith(`${path}/`);
-const barHeight = computed(() => (compact.value ? 56 + (searchOpen.value ? 56 : 0) : 64));
+const barHeight = computed(() => (compact.value ? 56 : 64));
 const currentLoading = computed(() =>
   route.path.startsWith('/novel') ? store.novelIsLoading : store.mangaIsLoading,
 );
@@ -38,19 +36,12 @@ onMounted(() => {
   const media = window.matchMedia('(max-width: 760px)');
   const update = () => {
     compact.value = media.matches;
-    if (!compact.value) searchOpen.value = false;
   };
   update();
   media.addEventListener('change', update);
   onBeforeUnmount(() => media.removeEventListener('change', update));
 });
 
-const openSearch = async () => {
-  headerVisible.value = true;
-  searchOpen.value = true;
-  await nextTick();
-  searchField.value?.focus();
-};
 const navigateToSearch = (keyword?: string) => {
   const path = route.path.startsWith('/novel')
     ? '/novel'
@@ -78,8 +69,8 @@ const handleClearSearch = () => {
     class="journal-bar"
     color="#fffaf1"
     :height="barHeight"
-    :class="{ 'journal-bar--hidden': !headerVisible && !searchOpen }"
-    :inert="!headerVisible && !searchOpen"
+    :class="{ 'journal-bar--hidden': !headerVisible && !searchFocused }"
+    :inert="!headerVisible && !searchFocused"
     :elevation="0"
   >
     <div class="journal-header" :class="{ 'journal-header--compact': compact }">
@@ -104,29 +95,20 @@ const handleClearSearch = () => {
             >{{ link.label }}</NuxtLink
           >
         </nav>
-        <v-btn
-          v-if="compact"
-          class="journal-icon journal-search-toggle"
-          icon="mdi-magnify"
-          variant="text"
-          aria-label="展开搜索"
-          :aria-expanded="searchOpen"
-          :aria-controls="searchId"
-          @click="searchOpen ? (searchOpen = false) : openSearch()"
-        />
         <form
-          v-if="!compact"
           class="journal-search"
           role="search"
           aria-label="站内搜索"
           @submit.prevent="handleSearchSubmit"
+          @focusin="searchFocused = true"
+          @focusout="searchFocused = false"
         >
           <v-text-field
             v-model="currentInputKey"
             class="journal-search-field"
             :loading="currentLoading"
-            prepend-inner-icon="mdi-magnify"
-            label="搜索漫画、小说"
+            :prepend-inner-icon="compact ? undefined : 'mdi-magnify'"
+            label="漫画、小说"
             variant="outlined"
             density="compact"
             hide-details
@@ -134,55 +116,21 @@ const handleClearSearch = () => {
             clearable
             @click:clear="handleClearSearch"
           >
-            <template #append-inner
-              ><v-btn type="submit" variant="text" size="small" @click.stop>搜索</v-btn></template
-            >
+            <template #append-inner>
+              <v-btn
+                v-if="compact"
+                type="submit"
+                icon="mdi-magnify"
+                variant="text"
+                size="small"
+                aria-label="搜索"
+                @click.stop
+              />
+              <v-btn v-else type="submit" variant="text" size="small" @click.stop>搜索</v-btn>
+            </template>
           </v-text-field>
         </form>
       </div>
-      <form
-        v-if="compact && searchOpen"
-        :id="searchId"
-        class="journal-search journal-mobile-search"
-        role="search"
-        aria-label="移动端站内搜索"
-        @submit.prevent="handleSearchSubmit"
-      >
-        <v-text-field
-          ref="searchField"
-          v-model="currentInputKey"
-          class="journal-search-field"
-          :loading="currentLoading"
-          label="搜索漫画、小说"
-          variant="outlined"
-          density="compact"
-          hide-details
-          single-line
-          clearable
-          @click:clear="handleClearSearch"
-          @keydown.esc="searchOpen = false"
-        >
-          <template #append-inner
-            ><v-btn
-              type="submit"
-              icon="mdi-magnify"
-              variant="text"
-              size="small"
-              aria-label="搜索"
-              @click.stop
-              @keydown.esc="searchOpen = false"
-          /></template>
-        </v-text-field>
-        <v-btn
-          type="button"
-          icon="mdi-close"
-          variant="text"
-          size="small"
-          aria-label="关闭搜索"
-          @click="searchOpen = false"
-          @keydown.esc="searchOpen = false"
-        />
-      </form>
     </div>
   </v-app-bar>
 </template>
@@ -283,26 +231,32 @@ const handleClearSearch = () => {
   color: #92755f;
 }
 .journal-header--compact {
-  padding-inline: 12px;
+  padding-inline: 10px;
 }
 .journal-header--compact .journal-top {
   height: 56px;
-  gap: 8px;
+  gap: 6px;
 }
-.journal-header--compact .journal-top :deep(.nav-brand) {
-  margin-inline: auto;
+.journal-header--compact .journal-icon {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
 }
-.journal-mobile-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  height: 56px;
-  width: 100%;
+.journal-header--compact .journal-search {
+  flex: 1 1 0;
+  max-width: 176px;
+  margin-left: auto;
 }
-.journal-mobile-search .journal-search-field {
-  flex: 1;
-  min-width: 0;
+.journal-header--compact .journal-search-field :deep(.v-field) {
+  font-size: 12px;
+  --v-field-padding-start: 10px;
+  --v-field-padding-end: 4px;
+}
+@media (max-width: 360px) {
+  .journal-header--compact :deep(.brand-moelian) {
+    width: 74px;
+    height: 28px;
+  }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
   .journal-header {

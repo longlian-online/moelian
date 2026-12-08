@@ -1,5 +1,16 @@
 import { fileURLToPath } from 'node:url';
 
+const parseOptionalPort = (raw: string | undefined): number | undefined => {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const parsed = Number(trimmed);
+  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65_535 ? parsed : undefined;
+};
+
+const devHmrClientPort = parseOptionalPort(process.env.MAIN_DEV_HMR_CLIENT_PORT);
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-05-15',
   components: [
@@ -102,8 +113,18 @@ export default defineNuxtConfig({
     transpile: ['vuetify'],
   },
 
+  vite: {
+    server: {
+      allowedHosts: ['.moelian.orb.local'],
+      ...(devHmrClientPort !== undefined
+        ? { hmr: { clientPort: devHmrClientPort, protocol: 'wss' } }
+        : {}),
+    },
+  },
+
   runtimeConfig: {
     privateRoute: ['/api/admin'],
+    apiInternalBaseUrl: process.env.NUXT_API_INTERNAL_BASE_URL ?? '',
     public: {
       appName: 'moelian',
       umamiWebsiteId: '',
@@ -111,9 +132,7 @@ export default defineNuxtConfig({
         process.env.NUXT_PUBLIC_SITE_URL && process.env.NUXT_PUBLIC_SITE_URL.length > 0
           ? process.env.NUXT_PUBLIC_SITE_URL
           : 'https://moelian.longlian.online',
-      logoUrl: 'https://storage.moelian.longlian.online/Public/logo.png',
-      defaultAvatar: 'https://storage.moelian.longlian.online/Default/Avatar',
-      defaultCover: 'https://storage.moelian.longlian.online/Default/Cover',
+      apiBaseUrl: process.env.NUXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001',
     },
     storage: {
       cos: {

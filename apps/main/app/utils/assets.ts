@@ -8,12 +8,9 @@ export const publicAssets = {
   error: '/error.webp',
   shareHands: '/novel-share-yuri-hands.webp',
   logo: '/moelian-logo.png',
-  loginLogo: '/logo2.png',
   orangeLogo: '/moelian-orange.png',
-  bilibiliQr: '/community/bilibili.svg',
-  yamiboQr: '/community/yamibo.svg',
   qqChatQr: '/community/qq-chat.png',
-  qqJoinQr: '/community/qq-join.svg',
+  qqFeedbackQr: '/community/qq-feedback.svg',
   artworks: Array.from(
     { length: 13 },
     (_, index) => `/bookmarks/art-${String(index + 1).padStart(2, '0')}.webp`,
