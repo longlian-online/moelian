@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { uuidv7 } from 'uuidv7';
 
-import type { TagWebItem } from '#shared/dto/web/tag';
-import { ErrorMap } from '#shared/errors';
 import {
   MAX_READER_CLASSIFICATION_GENRES,
   MIN_READER_CLASSIFICATION_GENRES,
   sceneRequiresEnding,
   splitClassificationTags,
-} from '#shared/readerClassification';
-import type { ApiResponse } from '#shared/types/api';
+} from '@moelian/contracts/common';
 import type { ReaderClassificationScene } from '@moelian/contracts/common';
+import type { PublicTagItem } from '@moelian/contracts/public';
 
 const props = defineProps<{
   workId: number;
@@ -26,7 +24,11 @@ const emit = defineEmits<{
 defineOptions({ name: 'ReaderClassificationPrompt' });
 
 const { $tip } = useNuxtApp();
-const cachedTags = useState<Array<TagWebItem> | null>('reader-classification:web-tags', () => null);
+const publicApi = usePublicApi();
+const cachedTags = useState<Array<PublicTagItem> | null>(
+  'reader-classification:web-tags',
+  () => null,
+);
 const loadingTags = ref(false);
 const tagsLoadFailed = ref(false);
 const dismissed = ref(false);
@@ -80,11 +82,7 @@ const loadTags = async (force = false) => {
   loadingTags.value = true;
   tagsLoadFailed.value = false;
   try {
-    const response = await $fetch<ApiResponse<Array<TagWebItem>>>('/api/web/tag/all');
-    if (response.code !== 0 || !Array.isArray(response.data)) {
-      throw new Error('分类加载失败');
-    }
-    cachedTags.value = response.data;
+    cachedTags.value = await publicApi.tags.listAll();
     pruneInvalidSelections();
   } catch {
     tagsLoadFailed.value = true;
@@ -179,7 +177,7 @@ const handleSubmit = async () => {
 
   const endingId = showEndingSection.value ? selectedEndingId.value : null;
   if (showEndingSection.value && endingId === null) {
-    validationMessage.value = '请选择作品结局（HE 或 BE）';
+    validationMessage.value = '请选择作品结局';
     return;
   }
 
@@ -187,45 +185,31 @@ const handleSubmit = async () => {
   submitting.value = true;
   try {
     const requestId = getStableRequestId(genreIds, endingId);
-    const response = await $fetch.raw<ApiResponse<{ scene: ReaderClassificationScene }>>(
-      '/api/web/reader-classification',
-      {
-        method: 'POST',
-        body: {
-          workId: props.workId,
-          chapterId: props.chapterId,
-          genreTagIds: genreIds,
-          endingTagId: endingId,
-          requestId,
-        },
-        ignoreResponseError: true,
+    await publicApi.readerClassifications.submit({
+      body: {
+        workId: props.workId,
+        chapterId: props.chapterId,
+        genreTagIds: genreIds,
+        endingTagId: endingId,
+        requestId,
       },
-    );
-
-    if (response.ok && response._data?.code === 0) {
-      pendingRequest = undefined;
-      markReaderClassificationSubmitted(props.workId, props.chapterId, props.scene);
-      dismissed.value = true;
-      emit('dismiss');
-      $tip('感谢你的补充！', { color: 'success' });
+    });
+    pendingRequest = undefined;
+    markReaderClassificationSubmitted(props.workId, props.chapterId, props.scene);
+    dismissed.value = true;
+    emit('dismiss');
+    $tip('感谢你的补充！', { color: 'success' });
+  } catch (error: unknown) {
+    const code = extractOrpcErrorCode(error);
+    if (code === 'TOO_MANY_REQUESTS' || extractOrpcErrorStatus(error) === 429) {
+      $tip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
+        color: 'error',
+        icon: 'mdi-alert-circle',
+      });
       return;
     }
 
-    if (response.status === 429) {
-      const body: unknown = response._data;
-      const bodyRetryAfter =
-        body && typeof body === 'object' && 'retryAfter' in body ? body.retryAfter : undefined;
-      const seconds = Number(response.headers.get('Retry-After') ?? bodyRetryAfter);
-      const wait = seconds >= 60 ? `约 ${Math.ceil(seconds / 60)} 分钟` : `${seconds} 秒`;
-      const message =
-        Number.isSafeInteger(seconds) && seconds > 0
-          ? `提交过于频繁，请${wait}后重试。`
-          : '提交过于频繁，请稍后再试。';
-      $tip(message, { color: 'error', icon: 'mdi-alert-circle' });
-      return;
-    }
-
-    if (response._data?.code === ErrorMap.CLASSIFICATION_TAG_STALE.code) {
+    if (code === 'CLASSIFICATION_TAG_STALE') {
       pendingRequest = undefined;
       await loadTags(true);
       staleNotice.value = '部分分类已更新，已为你保留仍有效的选择，请重新确认后再提交。';
@@ -233,8 +217,6 @@ const handleSubmit = async () => {
       return;
     }
 
-    $tip('似乎出了些问题...', { color: 'error', icon: 'mdi-alert-circle' });
-  } catch {
     $tip('似乎出了些问题...', { color: 'error', icon: 'mdi-alert-circle' });
   } finally {
     submitting.value = false;
@@ -294,7 +276,7 @@ const handleSubmit = async () => {
                 :aria-pressed="selectedGenreIds.includes(tag.id)"
                 @click="toggleGenre(tag.id)"
               >
-                {{ tag.content }}
+                {{ tag.name }}
               </v-chip>
             </div>
           </div>
@@ -316,7 +298,7 @@ const handleSubmit = async () => {
                 role="radio"
                 @click="selectEnding(tag.id)"
               >
-                {{ tag.content }}
+                {{ tag.name }}
               </v-chip>
             </div>
           </div>

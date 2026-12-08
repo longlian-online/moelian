@@ -193,3 +193,11 @@ export const extractRetryAfterSeconds = (error: unknown): number | null => {
 
   return null;
 };
+
+export const formatRetryAfterMessage = (seconds: number | null): string => {
+  if (seconds === null) {
+    return '提交过于频繁，请稍后再试。';
+  }
+  const wait = seconds >= 60 ? `约 ${Math.ceil(seconds / 60)} 分钟` : `${seconds} 秒`;
+  return `提交过于频繁，请${wait}后重试。`;
+};

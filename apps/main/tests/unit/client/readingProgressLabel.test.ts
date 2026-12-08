@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ReadingProgress } from '#shared/types/reading-progress';
+import type { ReadingProgress } from '~/types/reading-progress';
 import { formatReadingProgressLabel } from '~/utils/readingProgressLabel';
 
 const progress: ReadingProgress = {

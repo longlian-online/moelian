@@ -1,4 +1,4 @@
-import type { ReadingProgress } from '#shared/types/reading-progress';
+import type { ReadingProgress } from '~/types/reading-progress';
 
 export const formatReadingProgressLabel = (
   progress: ReadingProgress | null,

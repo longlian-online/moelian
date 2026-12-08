@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { WorkListRes } from '#shared/dto/web/work';
+import type { PublicWorkSummary } from '@moelian/contracts/public';
 
 defineProps<{
-  works: WorkListRes['list'];
+  works: Array<PublicWorkSummary>;
   contentType: 'manga' | 'novel';
   title: string;
   mobile?: boolean;
@@ -79,11 +79,11 @@ const emit = defineEmits<{ retry: [] }>();
                 <span
                   class="recommendation-status-tag"
                   :class="{
-                    'recommendation-status-tag--finished': card.serialType !== 'Serializing',
+                    'recommendation-status-tag--finished': card.serialStatus !== 'Serializing',
                   }"
-                  >{{ card.serialType === 'Serializing' ? '连载中' : '已完结' }}</span
+                  >{{ card.serialStatus === 'Serializing' ? '连载中' : '已完结' }}</span
                 >
-                <span>共 {{ card.lastNo ?? 0 }} 章</span>
+                <span>共 {{ card.publishedChapterCount }} 章</span>
               </div>
             </div>
           </div>

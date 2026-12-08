@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { WorkDetailChapterItem } from '#shared/dto/web/work';
+import type { PublicWorkChapterItem } from '@moelian/contracts/public';
 
 const propsList = withDefaults(
   defineProps<{
     data: Array<string>;
-    chapters: Array<WorkDetailChapterItem>;
+    chapters: Array<PublicWorkChapterItem>;
     sortedUrls?: Array<string>;
     initialPageIndex?: number;
   }>(),

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { z } from 'zod';
 
-import { FeedbackSubmitReq } from '#shared/dto/feedback';
+import { PublicFeedbackSubmitBodySchema } from '@moelian/contracts/public';
 
 defineOptions({ name: 'SiteFeedbackPage' });
 useHead({ title: '意见反馈 - moelian' });
 
 const { $tip } = useNuxtApp();
+const publicApi = usePublicApi();
 const contentId = `feedback-content-${useId()}`;
 const contactId = `feedback-contact-${useId()}`;
 const content = ref('');
@@ -14,7 +15,7 @@ const contact = ref('');
 const attempted = ref(false);
 const submitting = ref(false);
 const validation = computed(() =>
-  FeedbackSubmitReq.safeParse({ content: content.value, contact: contact.value }),
+  PublicFeedbackSubmitBodySchema.safeParse({ content: content.value, contact: contact.value }),
 );
 const errors = computed(() =>
   attempted.value && !validation.value.success
@@ -30,28 +31,22 @@ const submit = async () => {
 
   submitting.value = true;
   try {
-    const response = await $fetch.raw('/api/web/feedback', {
-      method: 'POST',
-      body: result.data,
-      ignoreResponseError: true,
-    });
-    if (response.status === 429) {
-      const seconds = Number(response.headers.get('Retry-After'));
-      const wait = seconds >= 60 ? `约 ${Math.ceil(seconds / 60)} 分钟` : `${seconds} 秒`;
-      const message =
-        Number.isSafeInteger(seconds) && seconds > 0
-          ? `提交过于频繁，请${wait}后重试。`
-          : '提交过于频繁，请稍后再试。';
-      $tip(message, { color: 'error', icon: 'mdi-alert-circle' });
-      return;
-    }
-    if (!response.ok || response._data?.code !== 0) throw new Error('意见反馈保存失败');
-
+    await publicApi.feedbacks.submit({ body: result.data });
     attempted.value = false;
     content.value = '';
     contact.value = '';
     $tip('感谢您提供的意见！', { color: 'success' });
-  } catch {
+  } catch (error: unknown) {
+    if (
+      extractOrpcErrorCode(error) === 'TOO_MANY_REQUESTS' ||
+      extractOrpcErrorStatus(error) === 429
+    ) {
+      $tip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
+        color: 'error',
+        icon: 'mdi-alert-circle',
+      });
+      return;
+    }
     $tip('似乎出了些问题...', { color: 'error', icon: 'mdi-alert-circle' });
   } finally {
     submitting.value = false;

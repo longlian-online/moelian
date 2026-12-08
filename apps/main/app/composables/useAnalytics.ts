@@ -1,9 +1,12 @@
 import { uuidv7 } from 'uuidv7';
 
-import type { CustomEventRequest, WorkEventRequest } from '#shared/dto/web/analyticsEvent';
+import { CUSTOM_ANALYTICS_EVENT_CODES } from '@moelian/contracts/public';
+import type {
+  PublicAnalyticsEventBody,
+  PublicWorkAnalyticsEventBody,
+} from '@moelian/contracts/public';
+import type { PublicApiClient } from '~/composables/usePublicApi';
 import type { ReadingSession } from '~/utils/readingAnalytics';
-
-type AnalyticsEventInput = Omit<WorkEventRequest, 'eventId'> | Omit<CustomEventRequest, 'eventId'>;
 
 declare global {
   interface Window {
@@ -23,18 +26,14 @@ const trackUmami = async (...event: [name: string, data?: Record<string, string 
   }
 };
 
-const reportAnalyticsEvent = async (input: AnalyticsEventInput) => {
+const reportAnalyticsEvent = async (
+  body: PublicAnalyticsEventBody,
+  client: PublicApiClient = usePublicApi(),
+) => {
   if (import.meta.server) return;
 
-  const id = uuidv7();
-  const body = { ...input, eventId: id };
   try {
-    await $fetch('/api/web/analytics', {
-      method: 'POST',
-      body,
-      keepalive: true,
-      retry: 0,
-    });
+    await client.analytics.record({ body }, { context: { keepalive: true } });
   } catch {
     // pass
   }
@@ -43,9 +42,10 @@ const reportAnalyticsEvent = async (input: AnalyticsEventInput) => {
 /** 详情加载成功且数据匹配当前路由时记录一次访问，刷新或重新进入会另记一次。 */
 export const useWorkDetailAnalytics = (
   getLoadedId: () => number | undefined,
-  getProperties?: () => WorkEventRequest['properties'],
+  getProperties?: () => PublicWorkAnalyticsEventBody['properties'],
 ) => {
   const route = useRoute();
+  const publicApi = usePublicApi();
 
   onMounted(() => {
     let reported = false;
@@ -56,11 +56,15 @@ export const useWorkDetailAnalytics = (
         if (reported || !id || id !== Number(route.params.id)) return;
         reported = true;
 
-        void reportAnalyticsEvent({
-          kind: 'detail',
-          id,
-          properties: getProperties?.(),
-        });
+        void reportAnalyticsEvent(
+          {
+            eventId: uuidv7(),
+            kind: 'detail',
+            id,
+            properties: getProperties?.(),
+          },
+          publicApi,
+        );
       },
       { immediate: true, flush: 'post' },
     );
@@ -78,6 +82,7 @@ interface LoadedChapter {
  */
 export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | undefined) => {
   const route = useRoute();
+  const publicApi = usePublicApi();
   // 同一标签页切章会重新创建页面组件，会话状态需要跨页面保留。
   const session = useState<ReadingSession | null>('analytics:reading-session', () => null);
   let attempt:
@@ -97,12 +102,16 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
       readingAttemptId: uuidv7(),
       readingSessionId: current.id,
     };
-    void reportAnalyticsEvent({
-      kind: 'chapter',
-      id: attempt.chapterId,
-      readingAttemptId: attempt.readingAttemptId,
-      readingSessionId: attempt.readingSessionId,
-    });
+    void reportAnalyticsEvent(
+      {
+        eventId: uuidv7(),
+        kind: 'chapter',
+        id: attempt.chapterId,
+        readingAttemptId: attempt.readingAttemptId,
+        readingSessionId: attempt.readingSessionId,
+      },
+      publicApi,
+    );
     return attempt;
   };
 
@@ -120,12 +129,16 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
     if (!atEnd || completed) return;
 
     completed = true;
-    void reportAnalyticsEvent({
-      kind: 'chapter_complete',
-      id: current.chapterId,
-      readingAttemptId: current.readingAttemptId,
-      readingSessionId: current.readingSessionId,
-    });
+    void reportAnalyticsEvent(
+      {
+        eventId: uuidv7(),
+        kind: 'chapter_complete',
+        id: current.chapterId,
+        readingAttemptId: current.readingAttemptId,
+        readingSessionId: current.readingSessionId,
+      },
+      publicApi,
+    );
   };
 
   return { recordProgress };
@@ -134,8 +147,11 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
 export const trackWorkShare = (workId: number, chapterId?: number) => {
   void trackUmami('work_share_click', { workId });
   void reportAnalyticsEvent({
+    eventId: uuidv7(),
     kind: 'custom',
-    eventCode: 'moelian.work_share_click',
+    eventCode: CUSTOM_ANALYTICS_EVENT_CODES.workShareClick,
+    workId,
+    chapterId,
     properties: chapterId === undefined ? { workId } : { workId, chapterId },
   });
 };
@@ -144,8 +160,11 @@ export const trackWorkShare = (workId: number, chapterId?: number) => {
 export const trackNovelQuoteShare = (workId: number, chapterId: number) => {
   void trackUmami('novel_quote_share_click', { workId, chapterId });
   void reportAnalyticsEvent({
+    eventId: uuidv7(),
     kind: 'custom',
-    eventCode: 'moelian.novel_quote_share_click',
+    eventCode: CUSTOM_ANALYTICS_EVENT_CODES.novelQuoteShareClick,
+    workId,
+    chapterId,
     properties: { workId, chapterId },
   });
 };
@@ -155,29 +174,35 @@ export const trackFooterEmailCopy = () => {
 };
 
 export const trackSearchSubmit = (keyword: string) => {
-  if (!keyword) return;
-  void trackUmami('search_submit', { keyword });
+  const trimmed = keyword.trim();
+  if (!trimmed) return;
+  void trackUmami('search_submit', { keyword: trimmed });
   void reportAnalyticsEvent({
+    eventId: uuidv7(),
     kind: 'custom',
-    eventCode: 'moelian.search_submit',
-    properties: { keyword },
+    eventCode: CUSTOM_ANALYTICS_EVENT_CODES.searchSubmit,
+    properties: { keyword: trimmed },
   });
 };
 
 /** 一次页面加载共用一个访问 ID，站内路由跳转继续累加前台活跃时间。 */
 export const useSiteStayAnalytics = () => {
-  const route = useRoute();
+  const publicApi = usePublicApi();
   let cleanup: (() => void) | undefined;
 
   onMounted(() => {
     const siteVisitId = uuidv7();
     const timer = createSiteStayTimer(
       (durationMs) => {
-        void reportAnalyticsEvent({
-          kind: 'custom',
-          eventCode: 'moelian.site_stay',
-          properties: { siteVisitId, durationMs },
-        });
+        void reportAnalyticsEvent(
+          {
+            eventId: uuidv7(),
+            kind: 'custom',
+            eventCode: CUSTOM_ANALYTICS_EVENT_CODES.siteStay,
+            properties: { siteVisitId, durationMs },
+          },
+          publicApi,
+        );
       },
       () => performance.now(),
     );
@@ -185,10 +210,7 @@ export const useSiteStayAnalytics = () => {
 
     const activityEvents = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
 
-    const canTrack = () => {
-      const admin = route.path === '/admin' || route.path.startsWith('/admin/');
-      return pageActive && !admin && document.visibilityState === 'visible';
-    };
+    const canTrack = () => pageActive && document.visibilityState === 'visible';
 
     const syncVisibility = () => {
       if (!canTrack()) timer.pause();
@@ -208,7 +230,6 @@ export const useSiteStayAnalytics = () => {
       syncVisibility();
     };
 
-    const stopWatch = watch(() => route.path, syncVisibility);
     document.addEventListener('visibilitychange', syncVisibility);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('pageshow', onPageShow);
@@ -222,7 +243,6 @@ export const useSiteStayAnalytics = () => {
     cleanup = () => {
       timer.pause();
       window.clearInterval(interval);
-      stopWatch();
       document.removeEventListener('visibilitychange', syncVisibility);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);

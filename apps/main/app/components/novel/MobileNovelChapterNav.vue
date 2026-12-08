@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import type { WorkDetailChapterItem } from '#shared/dto/web/work';
+import type { PublicWorkChapterItem } from '@moelian/contracts/public';
 
 defineProps<{
-  chapters: Array<WorkDetailChapterItem>;
+  chapters: Array<PublicWorkChapterItem>;
   selectedChapterId: number | null;
   isFirstChapter: boolean;
   isLastChapter: boolean;
-  prevChapter: WorkDetailChapterItem | null;
-  nextChapter: WorkDetailChapterItem | null;
-  navigateToChapter: (chapter: WorkDetailChapterItem) => void;
+  prevChapter: PublicWorkChapterItem | null;
+  nextChapter: PublicWorkChapterItem | null;
+  navigateToChapter: (chapter: PublicWorkChapterItem) => void;
 }>();
 defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
 </script>

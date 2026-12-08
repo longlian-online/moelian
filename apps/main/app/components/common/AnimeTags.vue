@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import type { WorkTagBadge } from '@moelian/contracts/common';
+
 type TagSize = 'small' | 'medium' | 'large';
 type TagPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 interface Props {
-  tags?: Array<string>;
+  tags?: ReadonlyArray<WorkTagBadge>;
   size?: TagSize;
   position?: TagPosition;
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  tags: () => ['百合', '校园', '治愈'],
+  tags: () => [],
   size: 'medium',
   position: 'top-left',
 });
@@ -86,13 +88,13 @@ const getTagStyle = (tag: string) => {
     <div class="book-tags-container" :style="containerStyle">
       <div
         v-for="tag in visibleTags"
-        :key="tag"
+        :key="tag.id"
         class="book-tag"
         :class="sizeClass"
-        :style="getTagStyle(tag)"
+        :style="getTagStyle(tag.name)"
       >
         <div class="breathing-light" :class="`breathing-light-${size}`" />
-        <span class="tag-text" :class="`tag-text-${size}`">{{ tag }}</span>
+        <span class="tag-text" :class="`tag-text-${size}`">{{ tag.name }}</span>
       </div>
     </div>
   </div>

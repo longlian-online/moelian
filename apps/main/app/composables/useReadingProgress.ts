@@ -4,7 +4,7 @@ import type {
   ReadingContentType,
   ReadingProgress,
   ReadingProgressStore,
-} from '#shared/types/reading-progress';
+} from '~/types/reading-progress';
 
 const STORAGE_KEY = 'moelian:reading-progress:v1';
 const STORE_VERSION = 1 as const;

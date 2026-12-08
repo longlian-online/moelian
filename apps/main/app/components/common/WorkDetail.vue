@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import dayjs from 'dayjs';
-
-import type { WorkDetailRes, WorkListRes } from '#shared/dto/web/work';
-import type { ApiResponse } from '#shared/types/api';
-import type { ReadingProgress } from '#shared/types/reading-progress';
+import { ContentType, formatSiteDateTime } from '@moelian/contracts/common';
+import type { PublicWorkDetail } from '@moelian/contracts/public';
+import type { ReadingProgress } from '~/types/reading-progress';
 
 const props = defineProps<{
   mobile?: boolean;
@@ -56,15 +54,19 @@ const showShareDialog = ref(false);
 const requestUrl = useRequestURL();
 const shareUrl = computed(() => `${requestUrl.origin}/${props.contentType}/${workId.value}`);
 
-const { data, pending, status, error, refresh } = await useFetch<ApiResponse<WorkDetailRes>>(
-  () => `/api/web/work/${workId.value}`,
-  {
-    method: 'GET',
-    lazy: true,
-  },
+const publicApi = usePublicApi();
+const { data, pending, status, error, refresh } = await useAsyncData(
+  () => `work-detail:${workId.value}`,
+  () => publicApi.works.get({ params: { id: workId.value } }),
+  { lazy: true },
 );
-const workDetail = computed(() => (data.value?.code === 0 ? data.value.data : undefined));
+const workDetail = computed<PublicWorkDetail | undefined>(() => data.value ?? undefined);
 const group = computed(() => workDetail.value?.group?.trim());
+const formattedUpdatedAt = computed(() =>
+  workDetail.value?.lastChapterPublishedAt
+    ? formatSiteDateTime(workDetail.value.lastChapterPublishedAt, 'second')
+    : '暂无更新',
+);
 const openWorkShare = () => {
   const work = workDetail.value;
   if (!work) return;
@@ -74,7 +76,11 @@ const openWorkShare = () => {
 };
 
 const responseStatus = computed(() =>
-  getWorkDetailStatus(data.value, error.value, pending.value || status.value === 'idle'),
+  getWorkDetailStatus(
+    Boolean(workDetail.value),
+    error.value,
+    pending.value || status.value === 'idle',
+  ),
 );
 useWorkDetailAnalytics(() => (responseStatus.value === 200 ? workDetail.value?.id : undefined));
 const requestEvent = useRequestEvent();
@@ -86,7 +92,7 @@ if (import.meta.server && requestEvent) {
 
 onMounted(() => {
   watch(
-    () => workDetail.value?.chapterList,
+    () => workDetail.value?.chapters,
     (chapters) => {
       continueProgress.value = chapters
         ? findLatestProgress(
@@ -108,27 +114,30 @@ const primaryReadTo = computed(() => {
   return chapterId ? `/${props.contentType}/chapter/${chapterId}` : undefined;
 });
 
-const sortedChapterList = computed(() => workDetail.value?.chapterList.slice() ?? []);
+const sortedChapterList = computed(() => workDetail.value?.chapters.slice() ?? []);
 
 // 独立加载推荐，不占用书架列表状态，也不阻塞客户端导航。
+const popularContentType = computed(() =>
+  props.contentType === 'manga' ? ContentType.Manga : ContentType.Novel,
+);
 const {
-  data: recommendationResponse,
+  data: recommendationList,
   pending: recommendationPending,
   error: recommendationError,
   refresh: refreshRecommendations,
-} = await useApiFetch<WorkListRes>('/api/web/work', {
-  lazy: true,
-  query: computed(() => ({
-    type: props.contentType === 'manga' ? 'Manga' : 'Novel',
-    page: 1,
-    sortType: 'UPDATE',
-  })),
-});
-const recommendationsData = computed(() =>
-  (recommendationResponse.value?.data?.list ?? [])
-    .filter((work) => work.id !== workId.value)
-    .slice(0, 4),
+} = await useAsyncData(
+  () => `work-popular:${props.contentType}:${workId.value}`,
+  () =>
+    publicApi.works.popular({
+      query: {
+        contentType: popularContentType.value,
+        excludeId: workId.value,
+        limit: 4,
+      },
+    }),
+  { lazy: true },
 );
+const recommendationsData = computed(() => recommendationList.value ?? []);
 
 const handleCoverClick = () => {
   const firstChapterId = sortedChapterList.value[0]?.id;
@@ -147,7 +156,7 @@ useSeoMeta({
       : '在线查看作品简介与最新章节。',
   ogTitle: () => workDetail.value?.title,
   ogDescription: () => workDetail.value?.description,
-  ogImage: () => workDetail.value?.coverUrl,
+  ogImage: () => workDetail.value?.coverUrl ?? `${requestUrl.origin}${publicAssets.defaultCover}`,
 });
 </script>
 
@@ -195,9 +204,9 @@ useSeoMeta({
               />
               <Book3D
                 homepage
-                :cover-url="workDetail?.coverUrl || ''"
-                :title="workDetail?.title || ''"
-                :author="workDetail?.author || ''"
+                :cover-url="workDetail.coverUrl"
+                :title="workDetail.title"
+                :author="workDetail.author"
                 :height="400"
                 :width="280"
                 :spine-width="50"
@@ -206,7 +215,7 @@ useSeoMeta({
                 @click="handleCoverClick"
               >
                 <template #overlay>
-                  <AnimeTags :tags="workDetail?.tags || []" position="bottom-left" />
+                  <AnimeTags :tags="workDetail.tags" position="bottom-left" />
                 </template>
               </Book3D>
             </div>
@@ -302,10 +311,10 @@ useSeoMeta({
                   <span
                     class="yuri-tag"
                     :class="
-                      workDetail.serialType === 'Serializing' ? 'serializing-tag' : 'finished-tag'
+                      workDetail.serialStatus === 'Serializing' ? 'serializing-tag' : 'finished-tag'
                     "
                   >
-                    {{ workDetail.serialType === 'Serializing' ? '连载中' : '已完结' }}
+                    {{ workDetail.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
                   </span>
                 </div>
               </div>
@@ -313,11 +322,11 @@ useSeoMeta({
               <div class="color-purple detail-info-item detail-info-item-full">
                 <span class="info-label">LAST</span>
                 <span
-                  v-copy="workDetail.lastChapterName || '暂无'"
-                  v-tooltip="workDetail.lastChapterName || '暂无'"
+                  v-copy="workDetail.lastChapterTitle || '暂无'"
+                  v-tooltip="workDetail.lastChapterTitle || '暂无'"
                   class="info-content"
                 >
-                  {{ workDetail.lastChapterName || '暂无' }}
+                  {{ workDetail.lastChapterTitle || '暂无' }}
                 </span>
                 <div class="info-underline" />
               </div>
@@ -325,23 +334,11 @@ useSeoMeta({
               <div class="color-cyan detail-info-item detail-info-item-full">
                 <span class="info-label">UPDATE</span>
                 <span
-                  v-copy="
-                    workDetail.chapterUpdatedAt
-                      ? dayjs(workDetail.chapterUpdatedAt).format('YYYY-MM-DD HH:mm:ss')
-                      : '暂无更新'
-                  "
-                  v-tooltip="
-                    workDetail.chapterUpdatedAt
-                      ? dayjs(workDetail.chapterUpdatedAt).format('YYYY-MM-DD HH:mm:ss')
-                      : '暂无更新'
-                  "
+                  v-copy="formattedUpdatedAt"
+                  v-tooltip="formattedUpdatedAt"
                   class="info-content"
                 >
-                  {{
-                    workDetail.chapterUpdatedAt
-                      ? dayjs(workDetail.chapterUpdatedAt).format('YYYY-MM-DD HH:mm:ss')
-                      : '暂无更新'
-                  }}
+                  {{ formattedUpdatedAt }}
                 </span>
                 <div class="info-underline" />
               </div>
@@ -371,13 +368,13 @@ useSeoMeta({
                     </svg>
                     <span class="yuri-concentration-text">章节数</span>
                   </div>
-                  <span class="yuri-concentration-value">{{ workDetail.chapterList.length }}</span>
+                  <span class="yuri-concentration-value">{{ workDetail.chapters.length }}</span>
                 </div>
                 <div class="yuri-progress-bar">
                   <div
                     class="yuri-progress-fill"
                     :style="{
-                      width: `${Math.min(100, workDetail.chapterList.length)}%`,
+                      width: `${Math.min(100, workDetail.chapters.length)}%`,
                     }"
                   />
                 </div>

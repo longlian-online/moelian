@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { WorkDetailChapterItem } from '#shared/dto/web/work';
+import type { PublicWorkChapterItem } from '@moelian/contracts/public';
 
 const props = defineProps<{
   modelValue: boolean;
-  chapters: Array<WorkDetailChapterItem>;
+  chapters: Array<PublicWorkChapterItem>;
 }>();
 
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();

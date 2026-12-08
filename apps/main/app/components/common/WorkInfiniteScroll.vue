@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { WorkLoadEvent } from '#shared/types/work-pagination';
+import type { WorkLoadEvent } from '~/types/work-pagination';
 
 withDefaults(
   defineProps<{

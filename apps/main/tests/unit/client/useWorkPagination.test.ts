@@ -1,31 +1,34 @@
 import { describe, expect, it, vi } from 'vitest';
 import { effectScope, ref } from 'vue';
 
-import type { WorkListRes } from '#shared/dto/web/work';
-import type { WorkLoadEvent } from '#shared/types/work-pagination';
+import type { PublicWorkListOutput, PublicWorkSummary } from '@moelian/contracts/public';
 import { useWorkPagination } from '~/composables/useWorkPagination';
+import type { WorkLoadEvent } from '~/types/work-pagination';
 
-const item = (id: number): WorkListRes['list'][number] => ({
+const item = (id: number): PublicWorkSummary => ({
   id,
   title: `作品${id}`,
   author: '',
   group: null,
-  coverUrl: '',
+  coverUrl: null,
   description: '',
   lengthType: 'Short',
-  serialType: 'Serializing',
-  lastNo: null,
-  chapterUpdatedAt: null,
+  serialStatus: 'Serializing',
+  publishedChapterCount: 0,
+  lastChapterSortOrder: null,
+  lastChapterPublishedAt: null,
   tags: [],
-  type: 'Manga',
+  contentType: 'Manga',
 });
-const page = (ids: Array<number>, total = 4): WorkListRes => ({
+const page = (ids: Array<number>, total = 4): PublicWorkListOutput => ({
   total,
-  list: ids.map(item),
+  items: ids.map(item),
 });
-const setup = (requestPage: (page: number, signal: AbortSignal) => Promise<WorkListRes>) => {
+const setup = (
+  requestPage: (page: number, signal: AbortSignal) => Promise<PublicWorkListOutput>,
+) => {
   const scope = effectScope();
-  const firstPage = ref<WorkListRes | null>(page([1, 2]));
+  const firstPage = ref<PublicWorkListOutput | null>(page([1, 2]));
   const key = ref('first');
   const pagination = scope.run(() => useWorkPagination({ firstPage, resetKey: key, requestPage }));
   if (!pagination) throw new Error('expected pagination to be initialized');
@@ -42,7 +45,7 @@ describe('作品追加分页', () => {
   });
   it('失败后重试相同页码，成功后继续下一页', async () => {
     const request = vi
-      .fn<(page: number, signal: AbortSignal) => Promise<WorkListRes>>()
+      .fn<(page: number, signal: AbortSignal) => Promise<PublicWorkListOutput>>()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(page([3], 5))
       .mockResolvedValueOnce(page([4], 5));
@@ -57,7 +60,7 @@ describe('作品追加分页', () => {
     context.stop();
   });
   it('筛选切换时取消追加且忽略晚到的旧结果', async () => {
-    let finish!: (value: WorkListRes) => void;
+    let finish!: (value: PublicWorkListOutput) => void;
     let signal!: AbortSignal;
     const context = setup((_, nextSignal) => {
       signal = nextSignal;
