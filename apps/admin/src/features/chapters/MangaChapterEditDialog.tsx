@@ -945,7 +945,7 @@ const MangaChapterEditForm = ({
                   <span>{busyLabel ?? '保存中…'}</span>
                 </>
               ) : (
-                '保存页面'
+                '保存修改'
               )
             }
           </Button>
@@ -1057,7 +1057,7 @@ export const MangaChapterEditDialog = ({
                 <Images aria-hidden="true" className="size-4" strokeWidth={1.75} />
               </Modal.Icon>
               <Modal.Heading className="truncate">
-                编辑页面{chapter !== null ? ` · ${chapter.title}` : ''}
+                整理图片{chapter !== null ? ` · ${chapter.title}` : ''}
               </Modal.Heading>
             </div>
           </Modal.Header>
@@ -1080,7 +1080,7 @@ export const MangaChapterEditDialog = ({
                   取消
                 </Button>
                 <Button isDisabled size="sm" type="button" variant="primary">
-                  保存页面
+                  保存修改
                 </Button>
               </Modal.Footer>
             </>

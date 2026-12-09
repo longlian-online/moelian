@@ -200,7 +200,7 @@ describe('MangaChapterEditDialog', () => {
     // 将第 1 页后移到第 2 位，再剔除第 3 页（000003.webp）
     await user.click(screen.getByRole('button', { name: '后移第 1 页' }));
     await user.click(screen.getByRole('button', { name: '剔除第 3 页 000003.webp' }));
-    await user.click(screen.getByRole('button', { name: '保存页面' }));
+    await user.click(screen.getByRole('button', { name: '保存修改' }));
 
     await waitFor(() => {
       expect(savedBodies).toHaveLength(1);
@@ -319,7 +319,7 @@ describe('MangaChapterEditDialog', () => {
     await screen.findByText('page1_fixed.png');
     expect(screen.getByText('已替换')).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: '保存页面' }));
+    await user.click(screen.getByRole('button', { name: '保存修改' }));
     const reloadButton = await screen.findByRole('button', { name: '重新加载最新画页' });
     await user.click(reloadButton);
     await screen.findByText('000001.webp');
@@ -337,7 +337,7 @@ describe('MangaChapterEditDialog', () => {
     await screen.findByText('p2_extra.png');
     expect(screen.getByText('新补页')).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: '保存页面' }));
+    await user.click(screen.getByRole('button', { name: '保存修改' }));
 
     await waitFor(() => {
       expect(saveBodies).toHaveLength(1);
@@ -364,7 +364,7 @@ describe('MangaChapterEditDialog', () => {
 });
 
 describe('WorkChaptersTab & ChapterPreviewModal 漫画理图台入口接线', () => {
-  it('漫画行菜单展示编辑页面（未就绪禁用），灯箱预览顶栏支持一键进入编辑页面', async () => {
+  it('漫画行菜单展示整理图片（未就绪禁用），灯箱预览顶栏支持一键进入整理图片', async () => {
     const user = userEvent.setup();
     const readyChapter = createMangaChapterItem({
       id: 801,
@@ -423,16 +423,16 @@ describe('WorkChaptersTab & ChapterPreviewModal 漫画理图台入口接线', ()
     await screen.findByText('第一话 星海');
 
     await user.click(screen.getByRole('button', { name: '更多操作 第二话 待就绪' }));
-    const disabledItem = await screen.findByRole('menuitem', { name: '编辑页面' });
+    const disabledItem = await screen.findByRole('menuitem', { name: '整理图片' });
     expect(disabledItem.getAttribute('aria-disabled')).toBe('true');
 
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: '预览 第一话 星海' }));
     expect(await screen.findByTestId('lightbox-counter')).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: '编辑页面' }));
+    await user.click(screen.getByRole('button', { name: '整理图片' }));
     const editDialog = await screen.findByTestId('manga-chapter-edit-dialog');
-    expect(editDialog.textContent).toContain('编辑页面 · 第一话 星海');
+    expect(editDialog.textContent).toContain('整理图片 · 第一话 星海');
     await screen.findByText('000001.webp');
   });
 });

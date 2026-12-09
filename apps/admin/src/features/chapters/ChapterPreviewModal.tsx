@@ -111,7 +111,7 @@ export const ChapterPreviewModal = ({
               onPress={() => onEditManga(mangaPreview.chapterId)}
             >
               <Images aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              编辑页面
+              整理图片
             </Button>
           ) : undefined
         }
