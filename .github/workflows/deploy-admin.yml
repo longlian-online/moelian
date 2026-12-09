@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - v2
+      - feat/api-dockerfile_1209
     paths:
       - 'apps/admin/**'
       - 'packages/contracts/**'
