@@ -8,6 +8,7 @@ on:
       - 'apps/admin/**'
       - 'packages/contracts/**'
       - 'packages/upload-engine/**'
+      - '.node-version'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
@@ -23,18 +24,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  trigger-edgeone:
-    name: Trigger EdgeOne Pages Deploy
+  build-and-deploy:
+    name: Build & Deploy Admin to EdgeOne
     runs-on: ubuntu-latest
 
     steps:
-      - name: Trigger EdgeOne Deploy Hook
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter @moelian/admin...
+
+      - name: Build Admin
+        run: pnpm build:admin
+
+      - name: Deploy to EdgeOne Makers
         env:
-          EDGEONE_DEPLOY_HOOK: ${{ secrets.EDGEONE_ADMIN_DEPLOY_HOOK }}
+          EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
+          EDGEONE_PROJECT_NAME: ${{ vars.EDGEONE_ADMIN_PROJECT_NAME || 'moelian-admin' }}
         run: |
-          if [ -z "$EDGEONE_DEPLOY_HOOK" ]; then
-            echo "::error::Missing repository secret EDGEONE_ADMIN_DEPLOY_HOOK"
+          if [ -z "$EDGEONE_API_TOKEN" ]; then
+            echo "::error::Missing repository secret EDGEONE_API_TOKEN"
             exit 1
           fi
-          curl --fail-with-body -sS --max-time 30 -X POST "$EDGEONE_DEPLOY_HOOK"
-          echo ""
+          npx --yes edgeone makers deploy apps/admin/dist -n "$EDGEONE_PROJECT_NAME" -t "$EDGEONE_API_TOKEN" -e production
