@@ -15,6 +15,7 @@ deepseek
 dismissable
 dragover
 echarts
+edgeone
 emscripten
 enumlabel
 enumsortorder

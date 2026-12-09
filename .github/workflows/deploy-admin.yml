@@ -1,0 +1,40 @@
+name: Deploy Admin (EdgeOne)
+
+on:
+  push:
+    branches:
+      - v2
+    paths:
+      - 'apps/admin/**'
+      - 'packages/contracts/**'
+      - 'packages/upload-engine/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+      - '.github/workflows/deploy-admin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-admin-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  trigger-edgeone:
+    name: Trigger EdgeOne Pages Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger EdgeOne Deploy Hook
+        env:
+          EDGEONE_DEPLOY_HOOK: ${{ secrets.EDGEONE_ADMIN_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$EDGEONE_DEPLOY_HOOK" ]; then
+            echo "::error::Missing repository secret EDGEONE_ADMIN_DEPLOY_HOOK"
+            exit 1
+          fi
+          curl --fail-with-body -sS --max-time 30 -X POST "$EDGEONE_DEPLOY_HOOK"
+          echo ""
