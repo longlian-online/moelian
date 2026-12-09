@@ -1,0 +1,123 @@
+name: Deploy API
+
+on:
+  push:
+    branches:
+      - v2
+    tags:
+      - 'api/v*'
+    paths:
+      - 'apps/api/**'
+      - 'packages/contracts/**'
+      - 'packages/db/**'
+      - 'packages/upload-engine/**'
+      - '.node-version'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+      - '.dockerignore'
+      - '.github/workflows/deploy-api.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-api-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GHCR_IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+  # CNB 制品库挂在 CNB 代码仓库下，路径无法从 github.repository 派生
+  CNB_IMAGE_PREFIX: docker.cnb.cool/longlian.online/moelian
+
+jobs:
+  build-and-push:
+    name: Build & Push (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: runtime
+            image: api
+          - target: migrate
+            image: migrate
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve build metadata
+        id: meta-inputs
+        shell: bash
+        run: |
+          NODE_VERSION="$(tr -d '[:space:]' < .node-version)"
+          echo "node_version=${NODE_VERSION}" >> "$GITHUB_OUTPUT"
+
+          IS_TAG=false
+          IS_STABLE=false
+          SEMVER=""
+          if [[ "${GITHUB_REF}" == refs/tags/api/v* ]]; then
+            SEMVER="${GITHUB_REF#refs/tags/api/v}"
+            if [[ ! "$SEMVER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Invalid API release tag: ${GITHUB_REF_NAME}"
+              exit 1
+            fi
+            IS_TAG=true
+            if [[ "$SEMVER" != *-* ]]; then
+              IS_STABLE=true
+            fi
+          fi
+
+          echo "is_tag=${IS_TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_stable=${IS_STABLE}" >> "$GITHUB_OUTPUT"
+          echo "semver=${SEMVER}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to CNB Registry
+        uses: docker/login-action@v4
+        with:
+          registry: docker.cnb.cool
+          username: cnb
+          password: ${{ secrets.CNB_TOKEN }}
+
+      - name: Extract metadata (tags/labels)
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: |
+            ${{ env.GHCR_IMAGE_PREFIX }}/${{ matrix.image }}
+            ${{ env.CNB_IMAGE_PREFIX }}/${{ matrix.image }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}},value=${{ steps.meta-inputs.outputs.semver }},enable=${{ steps.meta-inputs.outputs.is_tag == 'true' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.meta-inputs.outputs.semver }},enable=${{ steps.meta-inputs.outputs.is_stable == 'true' }}
+            type=raw,value=latest,enable=${{ steps.meta-inputs.outputs.is_stable == 'true' }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./apps/api/Dockerfile
+          target: ${{ matrix.target }}
+          build-args: |
+            NODE_VERSION=${{ steps.meta-inputs.outputs.node_version }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=api-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=api-${{ matrix.image }}

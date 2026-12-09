@@ -33,15 +33,6 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "同步追踪 Dockerfile 中全局安装的 pnpm 版本，与 package.json#packageManager 保持一致",
-      "managerFilePatterns": ["/(^|/)Dockerfile$/"],
-      "matchStrings": ["npm install -g pnpm@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
-      "depNameTemplate": "pnpm",
-      "depTypeTemplate": "packageManager",
-      "datasourceTemplate": "npm"
-    },
-    {
-      "customType": "regex",
       "description": "同步追踪 OpenCodeReview 工作流中的 ocr_version，与 action 版本标签保持一致",
       "managerFilePatterns": ["/(^|/)\\.github/workflows/code-review\\.yml$/"],
       "matchStrings": ["ocr_version:\\s*'(?<currentValue>\\d+\\.\\d+\\.\\d+)'"],
@@ -58,11 +49,46 @@
       "commitMessageExtra": ""
     },
     {
-      "description": "框架核心（Nuxt / Vue / Router / Pinia / 认证）minor/patch 分组更新",
-      "matchDepTypes": ["pnpm.catalog.framework"],
+      "description": "Nuxt 主站核心依赖（Nuxt / Vue / Router / Pinia）minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.nuxt"],
       "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "框架核心依赖",
-      "groupSlug": "framework"
+      "groupName": "Nuxt 前端依赖",
+      "groupSlug": "nuxt"
+    },
+    {
+      "description": "NestJS 后端框架依赖 minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.nest"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "NestJS 后端依赖",
+      "groupSlug": "nest"
+    },
+    {
+      "description": "React 后台核心与 TanStack 生态 minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.react", "pnpm.catalog.tanstack"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "React 后台依赖",
+      "groupSlug": "react-admin"
+    },
+    {
+      "description": "oRPC 接口契约与通信套件 minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.orpc"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "oRPC 通信依赖",
+      "groupSlug": "orpc"
+    },
+    {
+      "description": "上传预处理引擎依赖 minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.upload"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "上传引擎依赖",
+      "groupSlug": "upload"
+    },
+    {
+      "description": "构建与脚本 CLI 工具依赖 minor/patch 分组更新",
+      "matchDepTypes": ["pnpm.catalog.build", "pnpm.catalog.cli"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "构建与脚本工具",
+      "groupSlug": "build-cli"
     },
     {
       "description": "界面与图表组件（Vuetify / ECharts 等）minor/patch 分组更新",
@@ -148,7 +174,7 @@
       "groupSlug": "nodejs"
     },
     {
-      "description": "pnpm 版本（package.json#packageManager 与 Dockerfile）成组同步更新",
+      "description": "pnpm 版本以 package.json#packageManager 为唯一真源（Dockerfile 构建期自动派生）",
       "matchDepTypes": ["packageManager"],
       "matchPackageNames": ["pnpm"],
       "groupName": "pnpm 包管理器",

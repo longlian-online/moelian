@@ -1,0 +1,54 @@
+name: Deploy to EdgeOne (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: 目标应用目录名（apps/<app>）
+        required: true
+        type: string
+      project-name:
+        description: EdgeOne Makers 项目名
+        required: true
+        type: string
+      environment:
+        description: EdgeOne 部署环境（production 或 preview）
+        required: false
+        type: string
+        default: production
+    secrets:
+      EDGEONE_API_TOKEN:
+        description: EdgeOne Makers API Token
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build & Deploy (${{ inputs.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup toolchain
+        uses: ./.github/actions/setup-toolchain
+
+      - name: Deploy to EdgeOne Makers
+        working-directory: apps/${{ inputs.app }}
+        env:
+          EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
+          EDGEONE_PROJECT_NAME: ${{ inputs.project-name }}
+          EDGEONE_ENV: ${{ inputs.environment }}
+        run: |
+          if [ -z "$EDGEONE_API_TOKEN" ]; then
+            echo "::error::Missing repository secret EDGEONE_API_TOKEN"
+            exit 1
+          fi
+          npx --yes edgeone makers deploy \
+            -n "$EDGEONE_PROJECT_NAME" \
+            -t "$EDGEONE_API_TOKEN" \
+            -e "$EDGEONE_ENV"

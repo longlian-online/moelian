@@ -97,20 +97,13 @@ pnpm dev --admin
 
 ## 部署
 
-项目的 EdgeOne 测试服和 1Panel 生产发布流程见 [开发说明](docs/开发说明.md#分支与环境)。
+v2 三端分别独立部署，完整拓扑、环境变量、容器构建与 CI/CD 流水线规范见 [部署与 CI/CD 架构](docs/engineering/deployment.md)：
 
-构建后启动 Nuxt 服务：
+- **公开阅读主站（`apps/main`）**：通过 `apps/main/edgeone.json` 与 `.github/workflows/deploy-main.yml` 部署至 EdgeOne Makers（Nuxt 4 原生 SSR + 边缘静态 CDN），运行期在控制台注入 `NUXT_PUBLIC_API_BASE_URL`、`NUXT_PUBLIC_SITE_URL` 与可选 `NUXT_PUBLIC_UMAMI_WEBSITE_ID`。
+- **独立管理后台（`apps/admin`）**：通过 `apps/admin/edgeone.json` 与 `.github/workflows/deploy-admin.yml` 部署至 EdgeOne Makers（纯静态 SPA，自动回退 `index.html`），构建期拉取控制台 `VITE_API_BASE_URL` 与 `VITE_MAIN_SITE_URL`。
+- **唯一后端与数据库迁移（`apps/api` + `packages/db`）**：通过多阶段 `apps/api/Dockerfile`（`runtime` 与 `migrate` 双目标）和 `.github/workflows/deploy-api.yml` 构建并推送至 GHCR 与 CNB，部署在 K8s 集群中（连接 PostgreSQL 17 与腾讯云 COS，默认监听 `3001`，探针为 `/healthz` 与 `/readyz`）。
 
-```bash
-pnpm build
-node .output/server/index.mjs
-```
-
-生产环境需注入环境变量（含 `NUXT_APP_SECRET`、`DATABASE_URL` 及 COS 配置）并提供 PostgreSQL 和 COS 服务；直接启动构建产物时，应由部署平台注入配置。仓库也提供 `Dockerfile`（默认通过 `--import ./observability/telemetry.mjs` 预加载遥测），镜像默认监听 3000 端口。数据库迁移作为部署步骤单独执行（`pnpm exec prisma migrate deploy`）。
-
-部署时将 `NUXT_PUBLIC_SITE_URL` 设置为站点的正式 HTTPS 地址。可选的 `NUXT_PUBLIC_UMAMI_WEBSITE_ID` 留空时关闭 Umami 统计。
-
-旧版 COS 解压回调入口和 NATS 消息处理已移除，不再需要部署 NATS 或配置 COS 工作流回调。管理端继续通过浏览器处理文件、直传 COS 和上传批次确认完成内容入库；历史 COS 资源和阅读接口保持不变，详见 [管理端章节上传](docs/engineering/admin-upload.md)。
+旧版单体根 `Dockerfile`、COS 解压回调入口和 NATS 消息处理均已移除，详见 [管理端章节上传](docs/engineering/admin-upload.md)。
 
 ## SEO 与站点信息
 

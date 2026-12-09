@@ -1,0 +1,47 @@
+name: Deploy Main (EdgeOne)
+
+on:
+  push:
+    branches:
+      - v2
+    tags:
+      - 'main/v*'
+    paths:
+      - 'apps/main/**'
+      - 'packages/contracts/**'
+      - '.node-version'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+      - '.github/actions/setup-toolchain/**'
+      - '.github/workflows/_deploy-edgeone.yml'
+      - '.github/workflows/deploy-main.yml'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: EdgeOne 部署环境
+        required: false
+        type: choice
+        default: production
+        options:
+          - production
+          - preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-main-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Main to EdgeOne
+    uses: ./.github/workflows/_deploy-edgeone.yml
+    with:
+      app: main
+      project-name: ${{ vars.EDGEONE_MAIN_PROJECT_NAME || 'moelian-main' }}
+      environment: ${{ inputs.environment || 'production' }}
+    secrets:
+      EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}

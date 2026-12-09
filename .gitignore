@@ -1,5 +1,6 @@
-# Nuxt dev/build outputs
+# Nuxt & EdgeOne dev/build outputs
 .output
+.edgeone
 .data
 .nuxt
 .nuxtrc
