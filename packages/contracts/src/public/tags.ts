@@ -2,7 +2,12 @@ import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
 import { publicBase } from '../base.ts';
-import { PositiveIntIdSchema, TagKindSchema } from '../common/index.ts';
+import { PositiveIntIdParamSchema, PositiveIntIdSchema, TagKindSchema } from '../common/index.ts';
+
+export const PublicTagIdParamsSchema = z.object({
+  tagId: PositiveIntIdParamSchema,
+});
+export type PublicTagIdParams = z.infer<typeof PublicTagIdParamsSchema>;
 
 export const PublicTagItemSchema = z.object({
   id: PositiveIntIdSchema,

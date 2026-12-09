@@ -8,6 +8,23 @@ import {
   extractRetryAfterSeconds,
   resolvePublicApiBaseUrl,
 } from '~/composables/usePublicApi';
+import { getWorkDetailStatus } from '~/utils/workDetailStatus';
+
+const simulateNuxtPayloadError = (thrown: unknown) => {
+  const record =
+    typeof thrown === 'object' && thrown !== null ? (thrown as Record<string, unknown>) : {};
+  const statusCode =
+    typeof record.statusCode === 'number'
+      ? record.statusCode
+      : typeof record.status === 'number'
+        ? record.status
+        : 500;
+  const message = typeof record.message === 'string' ? record.message : '';
+  return JSON.parse(JSON.stringify({ message, statusCode })) as {
+    message: string;
+    statusCode: number;
+  };
+};
 
 describe('usePublicApi', () => {
   it('按运行端正确解析 SSR 内网地址与浏览器公网地址', () => {
@@ -117,5 +134,50 @@ describe('usePublicApi', () => {
     });
     expect(extractOrpcErrorStatus(headerOnly429)).toBe(429);
     expect(extractRetryAfterSeconds(headerOnly429)).toBe(18);
+  });
+
+  it('在客户端出口补齐 statusCode，经 Nuxt useAsyncData 序列化后 404/409 仍可准确识别', async () => {
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ defined: true, code: 'NOT_FOUND', message: '资源不存在' }), {
+          status: 404,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ defined: true, code: 'RESOURCE_NOT_READY', message: '资源处理中' }),
+          {
+            status: 409,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+      );
+    const client = createPublicApiClient('http://127.0.0.1:3001', mockFetch);
+
+    let notFoundError: unknown;
+    try {
+      await client.works.get({ params: { id: 999999 } });
+    } catch (error) {
+      notFoundError = error;
+    }
+    expect(notFoundError).toBeInstanceOf(ORPCError);
+    expect(extractOrpcErrorStatus(notFoundError)).toBe(404);
+    const serialized404 = simulateNuxtPayloadError(notFoundError);
+    expect(serialized404).toEqual({ message: '资源不存在', statusCode: 404 });
+    expect(extractOrpcErrorStatus(serialized404)).toBe(404);
+    expect(getWorkDetailStatus(false, serialized404, false)).toBe(404);
+
+    let notReadyError: unknown;
+    try {
+      await client.chapters.getContent({ params: { id: 999999 } });
+    } catch (error) {
+      notReadyError = error;
+    }
+    expect(notReadyError).toBeInstanceOf(ORPCError);
+    const serialized409 = simulateNuxtPayloadError(notReadyError);
+    expect(serialized409).toEqual({ message: '资源处理中', statusCode: 409 });
+    expect(getWorkDetailStatus(false, serialized409, false)).toBe(503);
   });
 });

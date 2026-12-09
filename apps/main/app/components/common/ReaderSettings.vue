@@ -8,6 +8,12 @@ defineEmits<{ close: [] }>();
 const settingsStore = useSettingsStore();
 const { isMobile } = useDevice();
 const { pageLayout, scrollDirection, readingMode, showEndingTags } = storeToRefs(settingsStore);
+const effectivePageLayout = computed({
+  get: () => !isMobile.value && pageLayout.value,
+  set: (value: boolean) => {
+    pageLayout.value = value;
+  },
+});
 const tab = ref(props.initialTab ?? 'manga');
 const tabOrder = ['manga', 'novel', 'display'];
 const tabTransition = ref('settings-slide-down');
@@ -44,7 +50,7 @@ watch(tab, (next, previous) => {
               <v-card flat>
                 <v-card-text>
                   <BooleanSettingTabs
-                    v-model="pageLayout"
+                    v-model="effectivePageLayout"
                     title="页面设置"
                     :options="[
                       { value: false, label: '单页' },
@@ -56,7 +62,7 @@ watch(tab, (next, previous) => {
                     class="mt-3"
                     title="阅读模式"
                     :options="[
-                      { value: false, label: '上下滚动', disabled: pageLayout },
+                      { value: false, label: '上下滚动', disabled: effectivePageLayout },
                       { value: true, label: '左右滚动' },
                     ]"
                   />
@@ -68,9 +74,13 @@ watch(tab, (next, previous) => {
                       {
                         value: false,
                         label: '普通模式',
-                        disabled: !pageLayout && !scrollDirection,
+                        disabled: !effectivePageLayout && !scrollDirection,
                       },
-                      { value: true, label: '日漫模式', disabled: !pageLayout && !scrollDirection },
+                      {
+                        value: true,
+                        label: '日漫模式',
+                        disabled: !effectivePageLayout && !scrollDirection,
+                      },
                     ]"
                   />
                 </v-card-text>

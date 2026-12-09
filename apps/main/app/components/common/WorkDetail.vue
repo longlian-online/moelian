@@ -4,14 +4,18 @@ import type { PublicWorkDetail } from '@moelian/contracts/public';
 import type { ReadingProgress } from '~/types/reading-progress';
 
 const props = defineProps<{
+  workId: number | null;
   mobile?: boolean;
   recommendedTitle: string;
   contentType: 'manga' | 'novel';
 }>();
 
 const router = useRouter();
-const route = useRoute();
-const workId = computed(() => Number(route.params.id));
+const validWorkId = computed(() => props.workId !== null);
+const workId = computed(() => props.workId ?? 0);
+const expectedContentType = computed(() =>
+  props.contentType === 'manga' ? ContentType.Manga : ContentType.Novel,
+);
 const pickArtwork = useRandomArtwork();
 const notebookArtwork = computed(() =>
   ['cover', 'info'].map((page) => pickArtwork(`${props.contentType}/${workId.value}:${page}`)),
@@ -58,7 +62,10 @@ const publicApi = usePublicApi();
 const { data, pending, status, error, refresh } = await useAsyncData(
   () => `work-detail:${workId.value}`,
   () => publicApi.works.get({ params: { id: workId.value } }),
-  { lazy: true },
+  { lazy: true, immediate: validWorkId.value },
+);
+const isDetailLoading = computed(
+  () => validWorkId.value && (pending.value || status.value === 'idle'),
 );
 const workDetail = computed<PublicWorkDetail | undefined>(() => data.value ?? undefined);
 const group = computed(() => workDetail.value?.group?.trim());
@@ -75,13 +82,11 @@ const openWorkShare = () => {
   trackWorkShare(work.id);
 };
 
-const responseStatus = computed(() =>
-  getWorkDetailStatus(
-    Boolean(workDetail.value),
-    error.value,
-    pending.value || status.value === 'idle',
-  ),
-);
+const responseStatus = computed(() => {
+  if (!validWorkId.value) return 404;
+  if (workDetail.value && workDetail.value.contentType !== expectedContentType.value) return 404;
+  return getWorkDetailStatus(Boolean(workDetail.value), error.value, isDetailLoading.value);
+});
 useWorkDetailAnalytics(() => (responseStatus.value === 200 ? workDetail.value?.id : undefined));
 const requestEvent = useRequestEvent();
 if (import.meta.server && requestEvent) {
@@ -116,10 +121,6 @@ const primaryReadTo = computed(() => {
 
 const sortedChapterList = computed(() => workDetail.value?.chapters.slice() ?? []);
 
-// 独立加载推荐，不占用书架列表状态，也不阻塞客户端导航。
-const popularContentType = computed(() =>
-  props.contentType === 'manga' ? ContentType.Manga : ContentType.Novel,
-);
 const {
   data: recommendationList,
   pending: recommendationPending,
@@ -130,12 +131,12 @@ const {
   () =>
     publicApi.works.popular({
       query: {
-        contentType: popularContentType.value,
+        contentType: expectedContentType.value,
         excludeId: workId.value,
         limit: 4,
       },
     }),
-  { lazy: true },
+  { lazy: true, immediate: validWorkId.value },
 );
 const recommendationsData = computed(() => recommendationList.value ?? []);
 
@@ -147,8 +148,13 @@ const handleCoverClick = () => {
 };
 
 useSeoMeta({
+  robots: () =>
+    responseStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
   title: () =>
-    [workDetail.value?.title, workDetail.value?.author].filter(Boolean).join(' - ') || 'moelian',
+    responseStatus.value === 404
+      ? `作品不存在 - ${siteMeta.name}`
+      : [workDetail.value?.title, workDetail.value?.author].filter(Boolean).join(' - ') ||
+        siteMeta.name,
   description: () =>
     workDetail.value
       ? workDetail.value.description ||
@@ -161,283 +167,277 @@ useSeoMeta({
 </script>
 
 <template>
-  <div class="detail-main-container" :class="{ 'detail-main-container--mobile': props.mobile }">
-    <NotFoundState v-if="responseStatus === 404" @home="navigateTo(`/${props.contentType}`)" />
-    <NetworkErrorState
-      v-else-if="responseStatus === 503"
-      :retrying="pending"
-      @retry="refresh()"
-      @home="navigateTo(`/${props.contentType}`)"
-    />
-    <template v-else>
-      <main class="detail-left-panel">
-        <section
-          :key="workId"
-          ref="notebookElement"
-          class="detail-main-card"
-          :class="{
-            'notebook-opening': notebookOpened,
-            'detail-loading-card': pending || !workDetail,
-          }"
-        >
-          <div class="detail-cover-wrapper">
-            <NuxtLink
-              :to="`/${props.contentType}`"
-              class="detail-back-button"
-              aria-label="返回主页"
-              title="返回书架"
-            >
-              <svg viewBox="0 0 36 24" fill="none" aria-hidden="true">
-                <path
-                  d="M31 13C23 11.5 15 12.7 5 12M12 5C9.5 7.2 7.4 9.7 4.5 12.1C7.5 14 9.2 16.9 12.5 19"
-                />
-              </svg>
-              <span>书架</span>
-            </NuxtLink>
-            <div v-if="workDetail && !pending" class="detail-cover-inner">
-              <span
-                v-for="corner in ['tl', 'tr', 'bl', 'br']"
-                :key="corner"
-                class="photo-corner"
-                :class="`photo-corner--${corner}`"
-                aria-hidden="true"
+  <NotFoundState v-if="responseStatus === 404" @home="navigateTo(`/${props.contentType}`)" />
+  <NetworkErrorState
+    v-else-if="responseStatus === 503"
+    :retrying="pending"
+    @retry="refresh()"
+    @home="navigateTo(`/${props.contentType}`)"
+  />
+  <div
+    v-else
+    class="detail-main-container"
+    :class="{ 'detail-main-container--mobile': props.mobile }"
+  >
+    <main class="detail-left-panel">
+      <section
+        :key="workId"
+        ref="notebookElement"
+        class="detail-main-card"
+        :class="{
+          'notebook-opening': notebookOpened,
+          'detail-loading-card': pending || !workDetail,
+        }"
+      >
+        <div class="detail-cover-wrapper">
+          <NuxtLink
+            :to="`/${props.contentType}`"
+            class="detail-back-button"
+            aria-label="返回主页"
+            title="返回书架"
+          >
+            <svg viewBox="0 0 36 24" fill="none" aria-hidden="true">
+              <path
+                d="M31 13C23 11.5 15 12.7 5 12M12 5C9.5 7.2 7.4 9.7 4.5 12.1C7.5 14 9.2 16.9 12.5 19"
               />
-              <Book3D
-                homepage
-                :cover-url="workDetail.coverUrl"
-                :title="workDetail.title"
-                :author="workDetail.author"
-                :height="400"
-                :width="280"
-                :spine-width="50"
-                :show-title="false"
-                show-spine-text
-                @click="handleCoverClick"
+            </svg>
+            <span>书架</span>
+          </NuxtLink>
+          <div v-if="workDetail && !pending" class="detail-cover-inner">
+            <span
+              v-for="corner in ['tl', 'tr', 'bl', 'br']"
+              :key="corner"
+              class="photo-corner"
+              :class="`photo-corner--${corner}`"
+              aria-hidden="true"
+            />
+            <Book3D
+              homepage
+              :cover-url="workDetail.coverUrl"
+              :title="workDetail.title"
+              :author="workDetail.author"
+              :height="400"
+              :width="280"
+              :spine-width="50"
+              :show-title="false"
+              show-spine-text
+              @click="handleCoverClick"
+            >
+              <template #overlay>
+                <AnimeTags :tags="workDetail.tags" position="bottom-left" />
+              </template>
+            </Book3D>
+          </div>
+          <div v-else class="detail-loading-cover" aria-hidden="true" />
+          <img
+            v-if="workDetail && !pending"
+            class="notebook-doodle notebook-doodle--cover"
+            :src="notebookArtwork[0]"
+            alt=""
+            aria-hidden="true"
+            width="600"
+            height="600"
+          />
+          <div v-if="workDetail && !pending" class="notebook-page-footer" aria-hidden="true">
+            <img :src="publicAssets.logo" class="notebook-logo" alt="" />
+            <span class="notebook-page-number">01</span>
+          </div>
+        </div>
+
+        <div class="notebook-binding" aria-hidden="true">
+          <svg
+            v-for="ring in 7"
+            :key="ring"
+            class="notebook-ring"
+            viewBox="0 0 64 38"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle cx="7" cy="29" r="5.5" fill="#b98b88" />
+            <circle cx="57" cy="29" r="5.5" fill="#b98b88" />
+            <path
+              d="M7 28C-2 0 66 0 57 28"
+              fill="none"
+              stroke="#cda9a0"
+              stroke-width="7"
+              stroke-linecap="round"
+              transform="translate(0 1.5)"
+            />
+            <path
+              d="M7 28C-2 0 66 0 57 28"
+              fill="none"
+              stroke="#fff9ee"
+              stroke-width="6"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <div class="detail-info-wrapper">
+          <div v-if="workDetail && !pending" class="detail-info-content">
+            <div class="detail-title-row">
+              <h1 v-copy="workDetail.title" v-tooltip="workDetail.title" class="yuri-title">
+                {{ workDetail.title }}
+              </h1>
+              <v-btn
+                prepend-icon="mdi-share"
+                variant="text"
+                size="small"
+                class="share-btn"
+                @click="openWorkShare"
               >
-                <template #overlay>
-                  <AnimeTags :tags="workDetail.tags" position="bottom-left" />
-                </template>
-              </Book3D>
+                分享
+              </v-btn>
             </div>
-            <div v-else class="detail-loading-cover" aria-hidden="true" />
+
+            <div class="detail-info-row">
+              <div class="detail-credits">
+                <div class="color-pink detail-info-item">
+                  <span class="info-label">BY</span>
+                  <span v-copy="workDetail.author" v-tooltip="'右键复制作者'" class="info-content">
+                    {{ workDetail.author }}
+                  </span>
+                  <div class="info-underline" />
+                </div>
+                <div v-if="group" class="color-orange detail-info-item">
+                  <span class="info-label">STAFF</span>
+                  <span class="info-content">{{ group }}</span>
+                  <div class="info-underline" />
+                </div>
+              </div>
+              <div class="detail-tags-group">
+                <span class="yuri-tag length-tag">
+                  {{
+                    workDetail.lengthType === 'Long'
+                      ? '长篇'
+                      : workDetail.lengthType === 'Medium'
+                        ? '中篇'
+                        : '短篇'
+                  }}{{ props.contentType === 'manga' ? '漫画' : '小说' }}
+                </span>
+                <span
+                  class="yuri-tag"
+                  :class="
+                    workDetail.serialStatus === 'Serializing' ? 'serializing-tag' : 'finished-tag'
+                  "
+                >
+                  {{ workDetail.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
+                </span>
+              </div>
+            </div>
+
+            <div class="color-purple detail-info-item detail-info-item-full">
+              <span class="info-label">LAST</span>
+              <span
+                v-copy="workDetail.lastChapterTitle || '暂无'"
+                v-tooltip="workDetail.lastChapterTitle || '暂无'"
+                class="info-content"
+              >
+                {{ workDetail.lastChapterTitle || '暂无' }}
+              </span>
+              <div class="info-underline" />
+            </div>
+
+            <div class="color-cyan detail-info-item detail-info-item-full">
+              <span class="info-label">UPDATE</span>
+              <span v-copy="formattedUpdatedAt" v-tooltip="formattedUpdatedAt" class="info-content">
+                {{ formattedUpdatedAt }}
+              </span>
+              <div class="info-underline" />
+            </div>
+
+            <div class="detail-description">
+              <p class="line-clamp-4">
+                <strong class="description-label">简介：</strong>
+                <span v-tooltip="workDetail.description" v-copy="workDetail.description">
+                  {{ workDetail.description }}
+                </span>
+              </p>
+            </div>
+
+            <div class="yuri-concentration-box">
+              <div class="yuri-concentration-header">
+                <div class="yuri-concentration-label">
+                  <svg
+                    class="yuri-heart-icon"
+                    fill="currentColor"
+                    viewBox="0 0 20 20"
+                    width="16"
+                    height="16"
+                  >
+                    <path
+                      d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z"
+                    />
+                  </svg>
+                  <span class="yuri-concentration-text">章节数</span>
+                </div>
+                <span class="yuri-concentration-value">{{ workDetail.chapters.length }}</span>
+              </div>
+              <div class="yuri-progress-bar">
+                <div
+                  class="yuri-progress-fill"
+                  :style="{
+                    width: `${Math.min(100, workDetail.chapters.length)}%`,
+                  }"
+                />
+              </div>
+            </div>
+          </div>
+
+          <v-skeleton-loader v-else type="heading, text, text, paragraph, paragraph, button" />
+          <div v-if="workDetail && !pending" class="detail-action-button">
+            <div class="read-action-content">
+              <v-btn
+                class="start-read-btn"
+                :class="{ 'has-progress': continueProgress }"
+                :to="primaryReadTo"
+                :disabled="!primaryReadTo"
+                :aria-describedby="readCopyrightId"
+              >
+                <div v-if="continueProgress" class="continue-read-content">
+                  <span>继续阅读</span>
+                  <span class="continue-read-progress">
+                    <span class="continue-read-label">READ</span>
+                    <span>{{ continueProgressLabel }}</span>
+                    <span class="continue-read-underline" />
+                  </span>
+                </div>
+                <template v-else>开始阅读</template>
+              </v-btn>
+              <p :id="readCopyrightId" class="read-copyright">
+                仅个人学习，禁止转载。<br />
+                原作版权归作者，有条件请支持原作者。
+              </p>
+            </div>
             <img
-              v-if="workDetail && !pending"
-              class="notebook-doodle notebook-doodle--cover"
-              :src="notebookArtwork[0]"
+              class="notebook-doodle notebook-doodle--info"
+              :src="notebookArtwork[1]"
               alt=""
               aria-hidden="true"
               width="600"
               height="600"
             />
-            <div v-if="workDetail && !pending" class="notebook-page-footer" aria-hidden="true">
-              <img :src="publicAssets.logo" class="notebook-logo" alt="" />
-              <span class="notebook-page-number">01</span>
-            </div>
           </div>
+        </div>
+      </section>
 
-          <div class="notebook-binding" aria-hidden="true">
-            <svg
-              v-for="ring in 7"
-              :key="ring"
-              class="notebook-ring"
-              viewBox="0 0 64 38"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <circle cx="7" cy="29" r="5.5" fill="#b98b88" />
-              <circle cx="57" cy="29" r="5.5" fill="#b98b88" />
-              <path
-                d="M7 28C-2 0 66 0 57 28"
-                fill="none"
-                stroke="#cda9a0"
-                stroke-width="7"
-                stroke-linecap="round"
-                transform="translate(0 1.5)"
-              />
-              <path
-                d="M7 28C-2 0 66 0 57 28"
-                fill="none"
-                stroke="#fff9ee"
-                stroke-width="6"
-                stroke-linecap="round"
-              />
-            </svg>
-          </div>
-          <div class="detail-info-wrapper">
-            <div v-if="workDetail && !pending" class="detail-info-content">
-              <div class="detail-title-row">
-                <h1 v-copy="workDetail.title" v-tooltip="workDetail.title" class="yuri-title">
-                  {{ workDetail.title }}
-                </h1>
-                <v-btn
-                  prepend-icon="mdi-share"
-                  variant="text"
-                  size="small"
-                  class="share-btn"
-                  @click="openWorkShare"
-                >
-                  分享
-                </v-btn>
-              </div>
-
-              <div class="detail-info-row">
-                <div class="detail-credits">
-                  <div class="color-pink detail-info-item">
-                    <span class="info-label">BY</span>
-                    <span
-                      v-copy="workDetail.author"
-                      v-tooltip="'右键复制作者'"
-                      class="info-content"
-                    >
-                      {{ workDetail.author }}
-                    </span>
-                    <div class="info-underline" />
-                  </div>
-                  <div v-if="group" class="color-orange detail-info-item">
-                    <span class="info-label">STAFF</span>
-                    <span class="info-content">{{ group }}</span>
-                    <div class="info-underline" />
-                  </div>
-                </div>
-                <div class="detail-tags-group">
-                  <span class="yuri-tag length-tag">
-                    {{
-                      workDetail.lengthType === 'Long'
-                        ? '长篇'
-                        : workDetail.lengthType === 'Medium'
-                          ? '中篇'
-                          : '短篇'
-                    }}{{ props.contentType === 'manga' ? '漫画' : '小说' }}
-                  </span>
-                  <span
-                    class="yuri-tag"
-                    :class="
-                      workDetail.serialStatus === 'Serializing' ? 'serializing-tag' : 'finished-tag'
-                    "
-                  >
-                    {{ workDetail.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
-                  </span>
-                </div>
-              </div>
-
-              <div class="color-purple detail-info-item detail-info-item-full">
-                <span class="info-label">LAST</span>
-                <span
-                  v-copy="workDetail.lastChapterTitle || '暂无'"
-                  v-tooltip="workDetail.lastChapterTitle || '暂无'"
-                  class="info-content"
-                >
-                  {{ workDetail.lastChapterTitle || '暂无' }}
-                </span>
-                <div class="info-underline" />
-              </div>
-
-              <div class="color-cyan detail-info-item detail-info-item-full">
-                <span class="info-label">UPDATE</span>
-                <span
-                  v-copy="formattedUpdatedAt"
-                  v-tooltip="formattedUpdatedAt"
-                  class="info-content"
-                >
-                  {{ formattedUpdatedAt }}
-                </span>
-                <div class="info-underline" />
-              </div>
-
-              <div class="detail-description">
-                <p class="line-clamp-4">
-                  <strong class="description-label">简介：</strong>
-                  <span v-tooltip="workDetail.description" v-copy="workDetail.description">
-                    {{ workDetail.description }}
-                  </span>
-                </p>
-              </div>
-
-              <div class="yuri-concentration-box">
-                <div class="yuri-concentration-header">
-                  <div class="yuri-concentration-label">
-                    <svg
-                      class="yuri-heart-icon"
-                      fill="currentColor"
-                      viewBox="0 0 20 20"
-                      width="16"
-                      height="16"
-                    >
-                      <path
-                        d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z"
-                      />
-                    </svg>
-                    <span class="yuri-concentration-text">章节数</span>
-                  </div>
-                  <span class="yuri-concentration-value">{{ workDetail.chapters.length }}</span>
-                </div>
-                <div class="yuri-progress-bar">
-                  <div
-                    class="yuri-progress-fill"
-                    :style="{
-                      width: `${Math.min(100, workDetail.chapters.length)}%`,
-                    }"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <v-skeleton-loader v-else type="heading, text, text, paragraph, paragraph, button" />
-            <div v-if="workDetail && !pending" class="detail-action-button">
-              <div class="read-action-content">
-                <v-btn
-                  class="start-read-btn"
-                  :class="{ 'has-progress': continueProgress }"
-                  :to="primaryReadTo"
-                  :disabled="!primaryReadTo"
-                  :aria-describedby="readCopyrightId"
-                >
-                  <div v-if="continueProgress" class="continue-read-content">
-                    <span>继续阅读</span>
-                    <span class="continue-read-progress">
-                      <span class="continue-read-label">READ</span>
-                      <span>{{ continueProgressLabel }}</span>
-                      <span class="continue-read-underline" />
-                    </span>
-                  </div>
-                  <template v-else>开始阅读</template>
-                </v-btn>
-                <p :id="readCopyrightId" class="read-copyright">
-                  仅个人学习，禁止转载。<br />
-                  原作版权归作者，有条件请支持原作者。
-                </p>
-              </div>
-              <img
-                class="notebook-doodle notebook-doodle--info"
-                :src="notebookArtwork[1]"
-                alt=""
-                aria-hidden="true"
-                width="600"
-                height="600"
-              />
-            </div>
-          </div>
-        </section>
-
-        <WorkChapterList
-          v-if="workDetail && !pending"
-          :key="workId"
-          :chapters="sortedChapterList"
-          :content-type="props.contentType"
-          :mobile="props.mobile"
-        />
-        <v-skeleton-loader v-else type="heading, list-item-three-line" />
-      </main>
-
-      <WorkRecommendations
-        :works="recommendationsData"
+      <WorkChapterList
+        v-if="workDetail && !pending"
+        :key="workId"
+        :chapters="sortedChapterList"
         :content-type="props.contentType"
-        :title="props.recommendedTitle"
         :mobile="props.mobile"
-        :pending="recommendationPending"
-        :error="recommendationError"
-        @retry="refreshRecommendations()"
       />
-    </template>
+      <v-skeleton-loader v-else type="heading, list-item-three-line" />
+    </main>
+
+    <WorkRecommendations
+      :works="recommendationsData"
+      :content-type="props.contentType"
+      :title="props.recommendedTitle"
+      :mobile="props.mobile"
+      :pending="recommendationPending"
+      :error="recommendationError"
+      @retry="refreshRecommendations()"
+    />
   </div>
 
   <WorkShareDialog v-model="showShareDialog" :work="workDetail" :share-url />
@@ -867,10 +867,6 @@ useSeoMeta({
   .detail-right-panel {
     width: 100%;
     padding-left: 0;
-  }
-
-  .detail-main-card {
-    flex-direction: column;
   }
 
   .detail-cover-wrapper {

@@ -2,8 +2,7 @@
 const route = useRoute();
 const router = useRouter();
 const store = useWebWorkStore();
-const { isMobile } = useDevice();
-const compact = ref(isMobile);
+const { isMobile: compact } = useDevice();
 const searchFocused = ref(false);
 const headerVisible = useScrollReveal(true, {
   showAtTop: () => barHeight.value,
@@ -27,17 +26,6 @@ const barHeight = computed(() => (compact.value ? 56 : 64));
 const currentLoading = computed(() =>
   route.path.startsWith('/novel') ? store.novelIsLoading : store.mangaIsLoading,
 );
-
-// SSR 先按设备判断；挂载后响应窗口宽度，首轮水合结构保持一致。
-onMounted(() => {
-  const media = window.matchMedia('(max-width: 760px)');
-  const update = () => {
-    compact.value = media.matches;
-  };
-  update();
-  media.addEventListener('change', update);
-  onBeforeUnmount(() => media.removeEventListener('change', update));
-});
 
 const isListPage = computed(
   () =>

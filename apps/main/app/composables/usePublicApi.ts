@@ -72,6 +72,23 @@ export const resolvePublicApiBaseUrl = (
   return DEFAULT_PUBLIC_API_BASE_URL;
 };
 
+const attachHttpStatusCode = (error: unknown): unknown => {
+  if (!(error instanceof ORPCError) && !(error instanceof ResponseError)) {
+    return error;
+  }
+  const statusCode = extractOrpcErrorStatus(error);
+  if (statusCode !== undefined) {
+    // oRPC v2 错误不含 statusCode，补齐后 Nuxt useAsyncData 经 h3 createError 序列化时可保真 404/429 等状态。
+    Object.defineProperty(error, 'statusCode', {
+      value: statusCode,
+      configurable: true,
+      enumerable: false,
+      writable: true,
+    });
+  }
+  return error;
+};
+
 export const createPublicApiClient = (
   baseUrl: string,
   baseFetch?: typeof fetch,
@@ -83,6 +100,15 @@ export const createPublicApiClient = (
   const link = new OpenAPILink<PublicApiCallContext>(publicContract, {
     ...(endpoint.origin !== undefined ? { origin: endpoint.origin } : {}),
     url: endpoint.url,
+    interceptors: [
+      async (options) => {
+        try {
+          return await options.next();
+        } catch (error) {
+          throw attachHttpStatusCode(error);
+        }
+      },
+    ],
     fetch: (requestUrl, init, options) =>
       executeFetch(requestUrl, {
         ...init,

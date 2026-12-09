@@ -11,7 +11,7 @@ interface ClassifyTagCard {
 }
 
 useHead({
-  title: '作品分类 - 夢怜龍華',
+  title: `作品分类 - ${siteMeta.name}`,
   meta: [
     {
       name: 'description',

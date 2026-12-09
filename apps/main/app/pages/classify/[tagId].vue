@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import type { TagMatchMode } from '@moelian/contracts/common';
+import { PublicTagIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkListOutput } from '@moelian/contracts/public';
 
 const route = useRoute();
 const router = useRouter();
 const publicApi = usePublicApi();
+const parsedTagParams = computed(() => PublicTagIdParamsSchema.safeParse(route.params));
+const validTagId = computed(() => parsedTagParams.value.success);
+const routeTagId = computed<number | null>(() =>
+  parsedTagParams.value.success ? parsedTagParams.value.data.tagId : null,
+);
 const clearFilters = () =>
   router.push({
     path: route.path,
@@ -22,16 +28,45 @@ const {
   status: tagStatus,
   error: tagError,
   refresh: refreshTags,
-} = await useAsyncData('public-tags', () => publicApi.tags.listAll(), { lazy: true });
-const tagPending = computed(() => tagStatus.value === 'idle' || tagStatus.value === 'pending');
-const waitingForRouteTag = computed(() => route.query.tags === undefined && !tagData.value);
+} = await useAsyncData('public-tags', () => publicApi.tags.listAll(), {
+  lazy: true,
+  immediate: validTagId.value,
+});
+const tagPending = computed(
+  () => validTagId.value && (tagStatus.value === 'idle' || tagStatus.value === 'pending'),
+);
+const routeTag = computed(() =>
+  routeTagId.value === null
+    ? undefined
+    : tagData.value?.find((item) => item.id === routeTagId.value),
+);
+const pageStatus = computed<200 | 404>(() => {
+  if (!validTagId.value) return 404;
+  if (
+    route.query.tags === undefined &&
+    !tagPending.value &&
+    !tagError.value &&
+    tagData.value !== undefined &&
+    !routeTag.value
+  ) {
+    return 404;
+  }
+  return 200;
+});
+const requestEvent = useRequestEvent();
+if (import.meta.server && requestEvent) {
+  watch(pageStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });
+}
+const waitingForRouteTag = computed(
+  () => validTagId.value && route.query.tags === undefined && !tagData.value,
+);
+const skipCategoryFetch = computed(() => pageStatus.value === 404 || waitingForRouteTag.value);
 const selectedTags = computed(() => {
   if (route.query.tags !== undefined) {
     const raw = route.query.tags;
     return (Array.isArray(raw) ? raw : [raw]).filter((tag): tag is string => Boolean(tag));
   }
-  const tag = tagData.value?.find((item) => item.id === Number(route.params.tagId));
-  return tag ? [tag.name] : [];
+  return routeTag.value ? [routeTag.value.name] : [];
 });
 const filterListProps = { class: 'category-filter-list py-0', bgColor: '#fcf5e8' };
 const typeOptions = [
@@ -76,7 +111,7 @@ const tagMatchMode = computed<TagMatchMode>({
 
 const filterKey = computed(() =>
   JSON.stringify([
-    waitingForRouteTag.value ? null : selectedTags.value,
+    skipCategoryFetch.value ? null : selectedTags.value,
     route.query.key,
     selectedType.value,
     tagMatchMode.value,
@@ -114,10 +149,12 @@ const {
 } = await useAsyncData(
   () => `category-works:${filterKey.value}`,
   (_, { signal }) =>
-    waitingForRouteTag.value ? Promise.resolve({ total: 0, items: [] }) : requestPage(1, signal),
-  { lazy: true },
+    skipCategoryFetch.value ? Promise.resolve({ total: 0, items: [] }) : requestPage(1, signal),
+  { lazy: true, immediate: validTagId.value },
 );
-const loading = computed(() => tagPending.value || pending.value || status.value === 'idle');
+const loading = computed(
+  () => pageStatus.value === 200 && (tagPending.value || pending.value || status.value === 'idle'),
+);
 const {
   works,
   revision: listRevision,
@@ -133,13 +170,20 @@ const retryResults = async () => {
   await refresh();
 };
 useSeoMeta({
-  title: () => `${selectedTags.value.join('、') || '全部作品'} - moelian`,
+  robots: () =>
+    pageStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
+  title: () =>
+    pageStatus.value === 404
+      ? `分类不存在 - ${siteMeta.name}`
+      : `${selectedTags.value.join('、') || '全部作品'} - ${siteMeta.name}`,
   description: () => `浏览${selectedTags.value.join('、') || '全部'}相关的漫画与小说。`,
 });
 </script>
 
 <template>
+  <NotFoundState v-if="pageStatus === 404" @home="navigateTo('/classify')" />
   <div
+    v-else
     class="category-results"
     :class="{
       'category-results--empty': loading || error || tagError || !works.length,

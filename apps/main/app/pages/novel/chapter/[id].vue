@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { resolveReaderClassificationScene } from '@moelian/contracts/common';
+import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkChapterItem, PublicWorkDetail } from '@moelian/contracts/public';
 import type { NovelReadingBlock } from '~/types/novel-content';
@@ -101,6 +101,7 @@ const loadedContent = computed<Array<NovelReadingBlock>>(() => {
 // 区分章节不存在与临时请求失败，便于 SSR 输出正确状态码。
 const chapterResponseStatus = computed(() => {
   if (!validChapterId.value) return 404;
+  if (chapterData.value && chapterData.value.contentType !== ContentType.Novel) return 404;
   return getWorkDetailStatus(Boolean(chapterData.value), chapterError.value, isLoading.value);
 });
 const loadFailed = computed(
@@ -296,7 +297,15 @@ onMounted(() => {
     pendingNovelPosition = saved.position;
     isRestoringProgress.value = true;
   }
-  if (!isMobile) window.addEventListener('scroll', handleNovelScroll, { passive: true });
+  watch(
+    isMobile,
+    (mobile, _, onCleanup) => {
+      if (mobile) return;
+      window.addEventListener('scroll', handleNovelScroll, { passive: true });
+      onCleanup(() => window.removeEventListener('scroll', handleNovelScroll));
+    },
+    { immediate: true },
+  );
   watch(
     () => loadedContent.value.length,
     async (length) => {
@@ -402,15 +411,15 @@ const items = computed(() => {
 });
 
 const chapterSeoTitle = computed(() => {
-  if (chapterResponseStatus.value === 404) return '章节不存在 - moelian';
+  if (chapterResponseStatus.value === 404) return `章节不存在 - ${siteMeta.name}`;
   const chapter = currentChapter.value;
   const work = chapterData.value?.work;
-  if (!work || chapter.id === 0) return 'moelian';
+  if (!work || chapter.id === 0) return siteMeta.name;
   return `${formatChapterTitle(chapter.title, chapter.sortOrder, 'novel')} - ${work.title}`;
 });
 const chapterSeoDescription = computed(() => {
   const work = chapterData.value?.work;
-  return work ? `${chapterSeoTitle.value}。作者：${work.author}。` : 'moelian';
+  return work ? `${chapterSeoTitle.value}。作者：${work.author}。` : siteMeta.name;
 });
 useSeoMeta({
   robots: () =>

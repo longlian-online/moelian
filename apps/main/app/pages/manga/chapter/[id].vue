@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { resolveReaderClassificationScene } from '@moelian/contracts/common';
+import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkDetail } from '@moelian/contracts/public';
 
@@ -30,6 +30,7 @@ const loading = computed(
 );
 const chapterStatus = computed(() => {
   if (!validChapterId.value) return 404;
+  if (chapter.value && chapter.value.contentType !== ContentType.Manga) return 404;
   const responseStatus = getWorkDetailStatus(Boolean(chapter.value), error.value, loading.value);
   return responseStatus === 200 && !loading.value && !chapterList.value.length
     ? 404
@@ -121,10 +122,11 @@ const showPageBoundary = (edge: 'start' | 'end') => {
 const settingsStore = useSettingsStore();
 const { pageLayout, scrollDirection, readingMode } = storeToRefs(settingsStore);
 
-const verticalReader = computed(() => !pageLayout.value && !scrollDirection.value);
+const doublePageActive = computed(() => pageLayout.value && !isMobile.value);
+const verticalReader = computed(() => !doublePageActive.value && !scrollDirection.value);
 type ReadingGuideMode = 'vertical' | 'horizontal' | 'double';
 const readingGuideMode = computed<ReadingGuideMode>(() => {
-  if (pageLayout.value) return 'double';
+  if (doublePageActive.value) return 'double';
   return verticalReader.value ? 'vertical' : 'horizontal';
 });
 const seenReadingGuides = useCookie<Array<ReadingGuideMode>>('manga-reading-guides', {
@@ -143,10 +145,12 @@ const showReadingGuide = computed({
   },
 });
 
-const readerWidth = computed(() => (isMobile ? '100%' : pageLayout.value ? '80%' : '50%'));
+const readerWidth = computed(() =>
+  isMobile.value ? '100%' : doublePageActive.value ? '80%' : '50%',
+);
 provide('mangaReaderWidth', readerWidth);
 
-provide('pageLayout', pageLayout);
+provide('pageLayout', doublePageActive);
 provide('scrollDirection', scrollDirection);
 provide('readingMode', readingMode);
 
@@ -203,7 +207,7 @@ const classificationScene = computed(() =>
 const isAtChapterEnd = computed(
   () =>
     sortedUrls.value.length > 0 &&
-    isMangaChapterEnd(currentPageIndex.value, sortedUrls.value.length, pageLayout.value),
+    isMangaChapterEnd(currentPageIndex.value, sortedUrls.value.length, doublePageActive.value),
 );
 const showFloatingClassification = computed(
   () =>
@@ -221,7 +225,7 @@ const showFloatingClassification = computed(
 onMounted(() => {
   window.addEventListener('pagehide', handlePageHide);
   watch(
-    [currentPageIndex, sortedUrls, pageLayout, hasSeenReadingGuide],
+    [currentPageIndex, sortedUrls, doublePageActive, hasSeenReadingGuide],
     ([pageIndex, urls, doublePage, guideSeen]) => {
       if (guideSeen && urls.length) {
         const atEnd = isMangaChapterEnd(pageIndex, urls.length, doublePage);
@@ -239,16 +243,19 @@ onBeforeUnmount(() => {
 });
 
 const chapterSeoTitle = computed(() => {
+  if (chapterStatus.value === 404) return `章节不存在 - ${siteMeta.name}`;
   const activeChapter = currentChapter.value;
   const work = chapterWork.value;
-  if (!activeChapter || !work) return 'moelian';
+  if (!activeChapter || !work) return siteMeta.name;
   return `${formatChapterTitle(activeChapter.title, activeChapter.sortOrder, 'manga')} - ${work.title}`;
 });
 const chapterSeoDescription = computed(() => {
   const work = chapterWork.value;
-  return work ? `${chapterSeoTitle.value}。作者：${work.author}。` : 'moelian';
+  return work ? `${chapterSeoTitle.value}。作者：${work.author}。` : siteMeta.name;
 });
 useSeoMeta({
+  robots: () =>
+    chapterStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
   title: () => chapterSeoTitle.value,
   description: () => chapterSeoDescription.value,
   ogTitle: () => chapterSeoTitle.value,
@@ -306,7 +313,7 @@ useSeoMeta({
     />
     <div :key="String($route.params.id)" class="manga-reader-surface">
       <TwoPageReader
-        v-if="pageLayout"
+        v-if="doublePageActive"
         :data="chapterList"
         :chapters
         :sorted-urls
@@ -315,7 +322,7 @@ useSeoMeta({
         @page-boundary="showPageBoundary"
       />
       <OnePageReader
-        v-if="!pageLayout && !scrollDirection"
+        v-if="!doublePageActive && !scrollDirection"
         :data="chapterList"
         :chapters
         :sorted-urls
@@ -339,7 +346,7 @@ useSeoMeta({
         </template>
       </OnePageReader>
       <SinglePageReader
-        v-if="!pageLayout && scrollDirection"
+        v-if="!doublePageActive && scrollDirection"
         :data="chapterList"
         :chapters
         :sorted-urls

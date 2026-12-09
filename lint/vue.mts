@@ -76,6 +76,12 @@ export const VUE_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
+    files: ['apps/main/app/**/*.{ts,vue}'],
+    rules: {
+      'moelian/main-ssr-safety': 'error',
+    },
+  },
+  {
     files: ['apps/main/app/layouts/**/*.vue', 'apps/main/app/pages/**/*.vue'],
     rules: {
       // 动态路由参数段 [param].vue / [...slug].vue 允许 camelCase（对应 route.params）
