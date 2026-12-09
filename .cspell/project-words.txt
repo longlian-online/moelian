@@ -60,6 +60,7 @@ mozjpeg
 myqcloud
 nitropack
 nodenv
+nosniff
 nspname
 nums
 nuxi
@@ -97,6 +98,7 @@ rels
 renako
 rootfile
 rootfiles
+sameorigin
 schemaname
 setval
 songti

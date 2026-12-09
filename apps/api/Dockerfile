@@ -26,14 +26,14 @@ COPY packages/upload-engine/package.json ./packages/upload-engine/
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
   npm pkg delete scripts.prepare \
   && pnpm config set store-dir /pnpm/store \
-  && pnpm install --frozen-lockfile --filter @moelian/api...
+  && pnpm install --frozen-lockfile -F @moelian/api...
 
 # ===== 生产依赖裁剪阶段（与源码构建解耦，避免业务代码变更破坏依赖层缓存） =====
 FROM deps AS prod-deps
 
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
   pnpm config set store-dir /pnpm/store \
-  && pnpm --filter @moelian/api deploy --prod --legacy /prod/api
+  && pnpm -F @moelian/api deploy --prod --legacy /prod/api
 
 # ===== 构建阶段 =====
 FROM deps AS builder
@@ -53,6 +53,18 @@ RUN rm -rf packages/db/src/generated/prisma \
   && pnpm -F @moelian/db generate \
   && pnpm -F @moelian/api build
 
+# ===== 迁移专用依赖阶段（仅裁剪 @moelian/db 依赖，剥离根工具链与应用依赖以缩减体积） =====
+FROM pnpm-base AS migrate-deps
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/db/package.json ./packages/db/
+
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+  npm pkg delete scripts.prepare \
+  && pnpm config set store-dir /pnpm/store \
+  && pnpm install --frozen-lockfile -F @moelian/db \
+  && pnpm -F @moelian/db deploy --legacy /prod/migrate
+
 # ===== 数据库迁移镜像阶段（--target migrate） =====
 FROM node:${NODE_VERSION}-alpine AS migrate
 
@@ -60,13 +72,11 @@ WORKDIR /app
 
 RUN apk add --no-cache openssl
 
-COPY --from=deps --chown=node:node /app/node_modules ./node_modules
-COPY --from=deps --chown=node:node /app/packages/db/node_modules ./packages/db/node_modules
-COPY --chown=node:node packages/db/package.json packages/db/prisma.config.mts ./packages/db/
-COPY --chown=node:node packages/db/prisma ./packages/db/prisma
-COPY --chown=node:node packages/db/src/local-guard.ts ./packages/db/src/local-guard.ts
+COPY --from=migrate-deps --chown=node:node /prod/migrate/node_modules ./node_modules
+COPY --chown=node:node packages/db/package.json packages/db/prisma.config.mts ./
+COPY --chown=node:node packages/db/prisma ./prisma
+COPY --chown=node:node packages/db/src/local-guard.ts ./src/local-guard.ts
 
-WORKDIR /app/packages/db
 USER node
 
 ENV NODE_ENV=production

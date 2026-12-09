@@ -1,4 +1,34 @@
 {
-  "installCommand": "npx --yes pnpm@12.21.0 install --frozen-lockfile",
-  "buildCommand": "npx --yes pnpm@12.21.0 build"
+  "$schema": "https://cdnstatic.tencentcs.com/edgeone/pages/docs/edgeone.schema.json",
+  "nodeVersion": "24.18.0",
+  "installCommand": "pnpm install --frozen-lockfile -F @moelian/main...",
+  "buildCommand": "pnpm build",
+  "headers": [
+    {
+      "source": "/*",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        }
+      ]
+    },
+    {
+      "source": "/icons/*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000"
+        }
+      ]
+    }
+  ]
 }

@@ -1,6 +1,7 @@
 node_modules
 .nuxt
 .output
+.edgeone
 generated
 packages/db/src/generated
 apps/api/dist

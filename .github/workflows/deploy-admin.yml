@@ -42,13 +42,8 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter @moelian/admin...
-
-      - name: Build Admin
-        run: pnpm build:admin
-
       - name: Deploy to EdgeOne Makers
+        working-directory: apps/admin
         env:
           EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
           EDGEONE_PROJECT_NAME: ${{ vars.EDGEONE_ADMIN_PROJECT_NAME || 'moelian-admin' }}
@@ -57,4 +52,4 @@ jobs:
             echo "::error::Missing repository secret EDGEONE_API_TOKEN"
             exit 1
           fi
-          npx --yes edgeone makers deploy apps/admin/dist -n "$EDGEONE_PROJECT_NAME" -t "$EDGEONE_API_TOKEN" -e production
+          npx --yes edgeone makers deploy -n "$EDGEONE_PROJECT_NAME" -t "$EDGEONE_API_TOKEN" -e production
