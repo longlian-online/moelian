@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import type { WorkDetailChapterItem } from '#shared/dto/web/work';
-import type { NovelReadingBlock } from '#shared/types/novel-content';
+import type { PublicWorkChapterItem } from '@moelian/contracts/public';
+import type { NovelReadingBlock } from '~/types/novel-content';
 
 const props = defineProps<{
   loading?: boolean;
   loadFailed?: boolean;
   loadedContent: Array<NovelReadingBlock>;
-  chapters: Array<WorkDetailChapterItem>;
+  chapters: Array<PublicWorkChapterItem>;
   selectedChapterId: number | null;
   isFirstChapter: boolean;
   isLastChapter: boolean;
-  prevChapter: WorkDetailChapterItem | null;
-  nextChapter: WorkDetailChapterItem | null;
-  currentChapter: WorkDetailChapterItem | { id: number; no: number; title: string };
+  prevChapter: PublicWorkChapterItem | null;
+  nextChapter: PublicWorkChapterItem | null;
+  currentChapter: PublicWorkChapterItem | { id: number; sortOrder: number; title: string };
   breadcrumbItems: Array<{ title: string; disabled: boolean; to: string }>;
-  navigateToChapter: (chapter: WorkDetailChapterItem) => void;
+  navigateToChapter: (chapter: PublicWorkChapterItem) => void;
 }>();
 
 defineEmits<{
@@ -68,7 +68,7 @@ watch([catalogVisible, () => props.currentChapter.id, () => props.chapters.lengt
   void syncCatalogScroll();
 });
 onBeforeUnmount(cancelCatalogScroll);
-const selectCatalogChapter = (chapter: WorkDetailChapterItem) => {
+const selectCatalogChapter = (chapter: PublicWorkChapterItem) => {
   catalogVisible.value = false;
   props.navigateToChapter(chapter);
 };

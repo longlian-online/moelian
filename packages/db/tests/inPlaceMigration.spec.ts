@@ -17,7 +17,7 @@ const readSqlScript = (filename: string) => readFile(new URL(filename, PRISMA_SC
 const replayLegacyMigrations = async (db: PGlite) => {
   const allNames = await listMigrationNames();
   const upgradeIndex = allNames.indexOf(SCHEMA_V2_UPGRADE_MIGRATION);
-  expect(upgradeIndex).toBe(11);
+  expect(upgradeIndex).toBe(12);
 
   for (const name of allNames.slice(0, upgradeIndex)) {
     await db.exec(await readMigrationSql(name));
@@ -688,20 +688,10 @@ describe('packages/db v2 in-place migration regression', () => {
     });
   }, 30000);
 
-  it('用例 3：已预先存在 WorkHourlyMetric 时幂等保护生效且热榜数据零丢失', async () => {
+  it('用例 3：1.2.16（含 WorkHourlyMetric 存量行）升级 v2 时幂等保护生效且热榜数据零丢失', async () => {
     await withPglite(async (db) => {
       await replayLegacyMigrations(db);
       await db.exec(`
-        CREATE TABLE "WorkHourlyMetric" (
-          "stat_hour" TIMESTAMPTZ(0) NOT NULL,
-          "work_id" INTEGER NOT NULL,
-          "detail_views" BIGINT NOT NULL,
-          "chapter_views" BIGINT NOT NULL,
-          "chapter_completions" BIGINT NOT NULL,
-          "updated_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          CONSTRAINT "WorkHourlyMetric_pkey" PRIMARY KEY ("stat_hour", "work_id")
-        );
-
         INSERT INTO "WorkHourlyMetric" ("stat_hour", "work_id", "detail_views", "chapter_views", "chapter_completions")
         VALUES
           ('2026-12-05T10:00:00Z', 101, 42, 128, 88),

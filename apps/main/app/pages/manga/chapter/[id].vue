@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { WorkContentRes, WorkDetailRes } from '#shared/dto/web/work';
-import { resolveReaderClassificationScene } from '#shared/readerClassification';
-import type { ApiResponse } from '#shared/types/api';
+import { resolveReaderClassificationScene } from '@moelian/contracts/common';
+import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
+import type { PublicWorkDetail } from '@moelian/contracts/public';
 
 defineOptions({
   name: 'MangaChapterReaderPage',
@@ -14,21 +14,23 @@ definePageMeta({
   baseNav: true,
 });
 const route = useRoute();
-const chapterId = computed(() => Number(route.params.id));
-const validChapterId =
-  /^\d+$/.test(String(route.params.id)) && chapterId.value > 0 && chapterId.value <= 2_147_483_647;
-const { data, error, status, refresh } = await useFetch<ApiResponse<WorkContentRes>>(
-  `/api/web/work/chapter/${chapterId.value}/content`,
-  { lazy: true, immediate: validChapterId },
+const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.params));
+const validChapterId = computed(() => parsedParams.value.success);
+const chapterId = computed(() => (parsedParams.value.success ? parsedParams.value.data.id : 0));
+const publicApi = usePublicApi();
+const { data, error, status, refresh } = await useAsyncData(
+  () => `manga-chapter:${chapterId.value}`,
+  () => publicApi.chapters.getContent({ params: { id: chapterId.value } }),
+  { lazy: true, immediate: validChapterId.value },
 );
-const chapter = computed(() => (data.value?.code === 0 ? data.value.data : undefined));
+const chapter = computed(() => data.value ?? undefined);
 const chapterList = computed(() => chapter.value?.manga?.urls ?? []);
 const loading = computed(
-  () => validChapterId && (status.value === 'idle' || status.value === 'pending'),
+  () => validChapterId.value && (status.value === 'idle' || status.value === 'pending'),
 );
 const chapterStatus = computed(() => {
-  if (!validChapterId) return 404;
-  const responseStatus = getWorkDetailStatus(data.value, error.value, loading.value);
+  if (!validChapterId.value) return 404;
+  const responseStatus = getWorkDetailStatus(Boolean(chapter.value), error.value, loading.value);
   return responseStatus === 200 && !loading.value && !chapterList.value.length
     ? 404
     : responseStatus;
@@ -57,7 +59,7 @@ watch(
   },
   { flush: 'sync' },
 );
-const shareWork = ref<WorkDetailRes | null>(null);
+const shareWork = ref<PublicWorkDetail | null>(null);
 const shareUrl = ref('');
 const chapterWork = computed(() => chapter.value?.work);
 const workPath = computed(() => (chapterWork.value ? `/manga/${chapterWork.value.id}` : '/manga'));
@@ -68,11 +70,7 @@ const openShare = async () => {
   sharing = true;
   trackWorkShare(chapterWork.value.id, chapterId.value);
   try {
-    const response = await $fetch<{ code: number; data?: WorkDetailRes }>(
-      `/api/web/work/${chapterWork.value.id}`,
-    );
-    if (response.code !== 0 || !response.data) throw new Error('作品详情加载失败');
-    shareWork.value = response.data;
+    shareWork.value = await publicApi.works.get({ params: { id: chapterWork.value.id } });
     shareUrl.value = new URL(workPath.value, window.location.origin).href;
     shareOpen.value = true;
   } catch {
@@ -175,7 +173,7 @@ const persistPageProgress = () => {
   if (!currentChapter.value || !sortedUrls.value.length) return;
   saveMangaProgress({
     chapterId: chapterId.value,
-    chapterNo: currentChapter.value.no,
+    chapterNo: currentChapter.value.sortOrder,
     pageIndex: currentPageIndex.value,
     totalPages: sortedUrls.value.length,
   });
@@ -244,7 +242,7 @@ const chapterSeoTitle = computed(() => {
   const activeChapter = currentChapter.value;
   const work = chapterWork.value;
   if (!activeChapter || !work) return 'moelian';
-  return `${formatChapterTitle(activeChapter.title, activeChapter.no, 'manga')} - ${work.title}`;
+  return `${formatChapterTitle(activeChapter.title, activeChapter.sortOrder, 'manga')} - ${work.title}`;
 });
 const chapterSeoDescription = computed(() => {
   const work = chapterWork.value;

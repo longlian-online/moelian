@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { WorkDetailChapterItem } from '#shared/dto/web/work';
-import type { NovelReadingBlock } from '#shared/types/novel-content';
+import type { PublicWorkChapterItem } from '@moelian/contracts/public';
+import type { NovelReadingBlock } from '~/types/novel-content';
 
 const props = defineProps<{
   workTitle?: string;
@@ -10,13 +10,13 @@ const props = defineProps<{
   loading?: boolean;
   loadFailed?: boolean;
   loadedContent: Array<NovelReadingBlock>;
-  chapters: Array<WorkDetailChapterItem>;
+  chapters: Array<PublicWorkChapterItem>;
   selectedChapterId: number | null;
   isFirstChapter: boolean;
   isLastChapter: boolean;
-  prevChapter: WorkDetailChapterItem | null;
-  nextChapter: WorkDetailChapterItem | null;
-  navigateToChapter: (chapter: WorkDetailChapterItem) => void;
+  prevChapter: PublicWorkChapterItem | null;
+  nextChapter: PublicWorkChapterItem | null;
+  navigateToChapter: (chapter: PublicWorkChapterItem) => void;
 }>();
 
 defineEmits<{

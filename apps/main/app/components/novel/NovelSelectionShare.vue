@@ -121,27 +121,29 @@ onBeforeUnmount(() => {
   <div ref="container" class="novel-selection-share">
     <slot />
   </div>
-  <Teleport to="body">
-    <v-fade-transition>
-      <div
-        v-if="isMenuVisible"
-        ref="menu"
-        class="novel-selection-share__menu"
-        :class="{
-          'novel-selection-share__menu--above': menuPosition.above,
-          'novel-selection-share__menu--dark': isDark,
-        }"
-        :style="menuStyle"
-        @pointerdown.prevent
-      >
-        <button type="button" class="quote-card-action" @click="shareSelection">
-          <v-icon icon="mdi-card-text-outline" size="18" />
-          <span>安利选段</span>
-          <v-icon class="quote-card-action__arrow" icon="mdi-arrow-right" size="16" />
-        </button>
-      </div>
-    </v-fade-transition>
-  </Teleport>
+  <ClientOnly>
+    <Teleport to="body">
+      <v-fade-transition>
+        <div
+          v-if="isMenuVisible"
+          ref="menu"
+          class="novel-selection-share__menu"
+          :class="{
+            'novel-selection-share__menu--above': menuPosition.above,
+            'novel-selection-share__menu--dark': isDark,
+          }"
+          :style="menuStyle"
+          @pointerdown.prevent
+        >
+          <button type="button" class="quote-card-action" @click="shareSelection">
+            <v-icon icon="mdi-card-text-outline" size="18" />
+            <span>安利选段</span>
+            <v-icon class="quote-card-action__arrow" icon="mdi-arrow-right" size="16" />
+          </button>
+        </div>
+      </v-fade-transition>
+    </Teleport>
+  </ClientOnly>
 </template>
 
 <style scoped>

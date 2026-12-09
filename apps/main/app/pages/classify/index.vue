@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { TagWebItem } from '#shared/dto/web/tag';
-
 defineOptions({
   name: 'ClassifyIndexPage',
 });
@@ -22,27 +20,18 @@ useHead({
   ],
 });
 
-const { data: tagListData, pending: isPending } =
-  useApiFetch<Array<TagWebItem>>('/api/web/tag/all');
+const publicApi = usePublicApi();
+const { data: tagListData, pending: isPending } = useAsyncData('public-tags', () =>
+  publicApi.tags.listAll(),
+);
 
-const tagList = ref<Array<ClassifyTagCard>>([]);
-
-watch(
-  () => tagListData.value?.data,
-  (newData) => {
-    if (!newData || !Array.isArray(newData)) {
-      tagList.value = [];
-      return;
-    }
-
-    tagList.value = newData.map((tag) => ({
-      id: tag.id,
-      content: tag.content,
-      cover: tag.cover,
-      workCount: tag.workTotal ?? 0,
-    }));
-  },
-  { immediate: true },
+const tagList = computed<Array<ClassifyTagCard>>(() =>
+  (tagListData.value ?? []).map((tag) => ({
+    id: tag.id,
+    content: tag.name,
+    cover: tag.coverUrl,
+    workCount: tag.workTotal,
+  })),
 );
 
 const handleTagClick = (tag: ClassifyTagCard) => {

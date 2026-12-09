@@ -1,33 +1,17 @@
 import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
-  // TODO(MOE-45-phase4): 阶段 4 移除 ignoreWorkspaces 恢复 apps/main 检查
-  ignoreWorkspaces: ['apps/main'],
-  // TODO(MOE-45-phase4): apps/main 暂未纳检，阶段 4 恢复全仓扫描后移除
-  ignoreIssues: {
-    'pnpm-workspace.yaml': ['catalog'],
-  },
   workspaces: {
     '.': {
       // 根工作区不再直接托管 Nuxt 应用，显式关闭以避免旧分支残留的根 .nuxt/ 污染全仓自动导入解析
       nuxt: false,
       entry: ['tests/lint/**/*.spec.ts'],
-      ignoreBinaries: ['nuxi', 'nuxt', 'orb', 'prisma'],
+      ignoreBinaries: ['orb'],
     },
     'apps/main': {
-      entry: [
-        // Dockerfile CMD 预加载及兼容入口（同时被子进程遥测测试动态导入）
-        'observability/telemetry.mjs',
-        'observability/logs.mjs',
-        'observability/telemetry.d.mts',
-        'shared/types/auth.d.ts',
-        'tests/smoke/otel-production.mjs',
-      ],
       ignoreDependencies: [
         // 由 vuetify-nuxt-module 按 icons.defaultSet: 'mdi' 配置动态加载
         '@mdi/font',
-        // 由 Nuxt 内置导出并映射于 .nuxt/tsconfig.*.json，无需直接声明 nitropack 依赖
-        'nitropack',
       ],
     },
     'apps/api': {

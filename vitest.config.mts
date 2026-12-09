@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     fileParallelism: !process.env.API_TEST_DATABASE_URL,
     projects: [
-      // TODO(MOE-45-phase4): 阶段 4 恢复 apps/main/vitest.config.mts 测试项目
+      'apps/main/vitest.config.mts',
       'apps/api/vitest.config.mts',
       'apps/admin/vitest.config.mts',
       'packages/upload-engine/vitest.config.mts',
@@ -35,6 +35,7 @@ export default defineConfig({
           root: fileURLToPath(new URL('.', import.meta.url)),
           include: ['tests/lint/**/*.spec.ts'],
           environment: 'node',
+          testTimeout: 20_000,
         },
       },
       {

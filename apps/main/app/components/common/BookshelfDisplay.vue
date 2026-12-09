@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import type { WorkListRes } from '#shared/dto/web/work';
+import type { PublicWorkSummary } from '@moelian/contracts/public';
 
-type ShelfWork = WorkListRes['list'][number] & { type?: string };
 interface ShelfRow {
   key: string;
-  items: Array<ShelfWork | null>;
+  items: Array<PublicWorkSummary | null>;
 }
 
 const props = withDefaults(
   defineProps<{
-    works: Array<ShelfWork>;
+    works: Array<PublicWorkSummary>;
     loading?: boolean;
     mobile?: boolean;
     contentType?: 'manga' | 'novel';
@@ -36,7 +35,8 @@ const shelves = computed<Array<ShelfRow>>(() => {
   }
   return rows;
 });
-const bookUrl = (work: ShelfWork) => `/${work.type === 'Novel' ? 'novel' : 'manga'}/${work.id}`;
+const bookUrl = (work: PublicWorkSummary) =>
+  `/${work.contentType === 'Novel' ? 'novel' : 'manga'}/${work.id}`;
 </script>
 
 <template>
@@ -66,7 +66,8 @@ const bookUrl = (work: ShelfWork) => `/${work.type === 'Novel' ? 'novel' : 'mang
                 <div class="book-preview">
                   <Book3D
                     homepage
-                    :cover-url="card?.coverUrl ?? ''"
+                    :cover-url="card?.coverUrl ?? null"
+                    :loading="props.loading || !card"
                     :title="card?.title ?? ''"
                     :author="card?.author ?? ''"
                     :spine-width="50"
@@ -90,8 +91,8 @@ const bookUrl = (work: ShelfWork) => `/${work.type === 'Novel' ? 'novel' : 'mang
                   <div class="shelf-tooltip-title">{{ card.title }}</div>
                   <div>作者：{{ card.author || '未知' }}</div>
                   <div>
-                    {{ card.serialType === 'Serializing' ? '连载中' : '已完结' }}
-                    · {{ card.lastNo ?? 0 }} 章
+                    {{ card.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
+                    · {{ card.publishedChapterCount }} 章
                   </div>
                 </v-tooltip>
               </v-card>

@@ -1,18 +1,18 @@
-import type { WorkListRes } from '#shared/dto/web/work';
-import type { WorkLoadEvent } from '#shared/types/work-pagination';
+import type { PublicWorkListOutput, PublicWorkSummary } from '@moelian/contracts/public';
+import type { WorkLoadEvent } from '~/types/work-pagination';
 
 export const useWorkPagination = (options: {
-  firstPage: MaybeRefOrGetter<WorkListRes | null | undefined>;
+  firstPage: MaybeRefOrGetter<PublicWorkListOutput | null | undefined>;
   resetKey: MaybeRefOrGetter<unknown>;
   pending?: MaybeRefOrGetter<boolean>;
-  requestPage: (page: number, signal: AbortSignal) => Promise<WorkListRes>;
+  requestPage: (page: number, signal: AbortSignal) => Promise<PublicWorkListOutput>;
 }) => {
-  const additions = ref<WorkListRes['list']>([]);
+  const additions = ref<Array<PublicWorkSummary>>([]);
   const revision = ref(0);
   let page = 1;
   let exhausted = false;
   let request: AbortController | null = null;
-  const works = computed(() => [...(toValue(options.firstPage)?.list ?? []), ...additions.value]);
+  const works = computed(() => [...(toValue(options.firstPage)?.items ?? []), ...additions.value]);
   const reset = () => {
     request?.abort();
     request = null;
@@ -47,14 +47,14 @@ export const useWorkPagination = (options: {
         return;
       }
       const ids = new Set(works.value.map((work) => work.id));
-      const next = result.list.filter((work) => {
+      const next = result.items.filter((work) => {
         if (ids.has(work.id)) return false;
         ids.add(work.id);
         return true;
       });
       additions.value.push(...next);
       page++;
-      exhausted = result.list.length === 0 || works.value.length >= result.total;
+      exhausted = result.items.length === 0 || works.value.length >= result.total;
       done(exhausted ? 'empty' : 'ok');
     } catch {
       done(controller.signal.aborted ? 'empty' : 'error');

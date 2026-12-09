@@ -15,9 +15,11 @@ const EXPECTED_OPERATIONS: ReadonlyArray<readonly [`/${string}`, HttpMethod]> = 
   ['/auth/me', 'patch'],
   ['/auth/password', 'patch'],
   ['/public/works', 'get'],
+  ['/public/works/popular', 'get'],
+  ['/public/works/suggest', 'get'],
   ['/public/works/{id}', 'get'],
-  ['/public/works/{id}/recommendations', 'get'],
   ['/public/chapters/{id}/content', 'get'],
+  ['/public/sitemap', 'get'],
   ['/public/tags', 'get'],
   ['/public/analytics/events', 'post'],
   ['/public/feedbacks', 'post'],
@@ -72,7 +74,7 @@ const EXPECTED_OPERATIONS: ReadonlyArray<readonly [`/${string}`, HttpMethod]> = 
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 61 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 63 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -109,7 +111,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(61);
+    expect(expectedCount).toBe(63);
 
     const httpMethodSet: ReadonlySet<string> = new Set(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -120,7 +122,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(61);
+    expect(totalGeneratedCount).toBe(63);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();
@@ -204,6 +206,9 @@ describe('OpenAPI generation', () => {
     expect(paths['/auth/password']?.patch?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/auth/password']?.patch?.responses).toHaveProperty('400');
     expect(paths['/public/works']?.get?.security).toBeUndefined();
+    expect(paths['/public/works/popular']?.get?.security).toBeUndefined();
+    expect(paths['/public/works/suggest']?.get?.security).toBeUndefined();
+    expect(paths['/public/sitemap']?.get?.security).toBeUndefined();
 
     const schemas = document.components?.schemas ?? {};
     expect(schemas).toHaveProperty('InvalidCredentials');

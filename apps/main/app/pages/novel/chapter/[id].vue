@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import mammoth from 'mammoth';
-
-import type { WorkContentRes, WorkDetailChapterItem, WorkDetailRes } from '#shared/dto/web/work';
-import { resolveReaderClassificationScene } from '#shared/readerClassification';
-import type { ApiResponse } from '#shared/types/api';
+import { resolveReaderClassificationScene } from '@moelian/contracts/common';
+import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
+import type { PublicWorkChapterItem, PublicWorkDetail } from '@moelian/contracts/public';
+import type { NovelReadingBlock } from '~/types/novel-content';
+import type { NovelReadingPosition } from '~/types/reading-progress';
 import type { NovelShareData } from '~/utils/novelShare';
 
 defineOptions({
@@ -18,27 +18,17 @@ definePageMeta({
 });
 
 const route = useRoute();
-const chapterId = computed(() => Number(route.params.id));
-const docxUrl = ref('');
-const urlMap = ref<Record<string, string> | null>(null);
-const rawChapters = ref<Array<WorkDetailChapterItem>>([]);
-const loadedContent = ref<
-  Array<{
-    content: string;
-    isCenter: boolean;
-    type?: 'text' | 'img';
-    label?: string;
-  }>
->([]);
-const isLoading = ref(true);
-const loadFailed = ref(false);
-const selectedChapterId = ref<number | null>(null);
+const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.params));
+const validChapterId = computed(() => parsedParams.value.success);
+const chapterId = computed(() => (parsedParams.value.success ? parsedParams.value.data.id : 0));
+const publicApi = usePublicApi();
+const selectedChapterId = ref<number | null>(validChapterId.value ? chapterId.value : null);
 const isNavbarVisible = inject<Ref<boolean> | undefined>('isNavbarVisible', undefined);
 const { isMobile } = useDevice();
 const isChangeTheme = ref(false);
 const isShareDialog = ref(false);
 const isWorkShareDialog = ref(false);
-const workShareDetail = ref<WorkDetailRes | null>(null);
+const workShareDetail = ref<PublicWorkDetail | null>(null);
 const workShareUrl = ref('');
 const { $tip } = useNuxtApp();
 let loadingWorkShare = false;
@@ -48,11 +38,7 @@ const openWorkShare = async () => {
   trackWorkShare(work.id, chapterId.value);
   loadingWorkShare = true;
   try {
-    const response = await $fetch<{ code: number; data?: WorkDetailRes }>(
-      `/api/web/work/${work.id}`,
-    );
-    if (response.code !== 0 || !response.data) throw new Error('分享加载失败');
-    workShareDetail.value = response.data;
+    workShareDetail.value = await publicApi.works.get({ params: { id: work.id } });
     workShareUrl.value = `${window.location.origin}/novel/${work.id}`;
     isWorkShareDialog.value = true;
   } catch {
@@ -67,160 +53,14 @@ const quoteShareCardRef = useTemplateRef<{ generateCard: () => Promise<void> }>(
   'quoteShareCardRef',
 );
 const { getProgress, saveNovelProgress } = useReadingProgress();
-const savedProgress = getProgress('novel', chapterId.value);
-const initialNovelPosition =
-  savedProgress?.position.kind === 'novel' ? savedProgress.position : null;
-const isRestoringProgress = ref(Boolean(initialNovelPosition));
+let initialNovelPosition: NovelReadingPosition | null = null;
+const isRestoringProgress = ref(false);
 let progressSaveTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingNovelPosition = initialNovelPosition ?? {
-  kind: 'novel' as const,
+let pendingNovelPosition: NovelReadingPosition = {
+  kind: 'novel',
   percentage: 0,
   anchorIndex: 0,
   offsetRatio: 0,
-};
-
-interface MammothMarkdownModule {
-  convertToMarkdown: (
-    input: { arrayBuffer: ArrayBuffer },
-    options?: { styleMap?: Array<string> },
-  ) => Promise<{ value: string }>;
-}
-
-const hasConvertToMarkdown = (mod: unknown): mod is MammothMarkdownModule =>
-  typeof mod === 'object' &&
-  mod !== null &&
-  'convertToMarkdown' in mod &&
-  typeof mod.convertToMarkdown === 'function';
-
-interface NovelIndexItem {
-  type: 'text' | 'img';
-  content?: string;
-  url?: string;
-}
-
-const isNovelIndexItem = (value: unknown): value is NovelIndexItem =>
-  typeof value === 'object' &&
-  value !== null &&
-  'type' in value &&
-  (value.type === 'text' || value.type === 'img') &&
-  (!('content' in value) || value.content === undefined || typeof value.content === 'string') &&
-  (!('url' in value) || value.url === undefined || typeof value.url === 'string');
-
-const parseDocx = async (url: string) => {
-  isLoading.value = true;
-  loadFailed.value = false;
-  loadedContent.value = [];
-
-  try {
-    const response = await fetch(url, {
-      headers: {
-        'Cache-Control': 'public, max-age=3600',
-        Pragma: 'public',
-      },
-    });
-    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-    const arrayBuffer = await response.arrayBuffer();
-
-    if (!hasConvertToMarkdown(mammoth)) {
-      throw new Error('DOCX 解析器不可用');
-    }
-    const result = await mammoth.convertToMarkdown(
-      { arrayBuffer },
-      {
-        styleMap: ["p[align='center'] => p[CENTER]"],
-      },
-    );
-
-    loadedContent.value = processMammothOutput(result.value);
-    if (!loadedContent.value.length) throw new Error('正文内容为空');
-  } catch {
-    loadFailed.value = true;
-  } finally {
-    isLoading.value = false;
-  }
-};
-
-const parseUrlMap = async (map: Record<string, string>) => {
-  isLoading.value = true;
-  loadFailed.value = false;
-  loadedContent.value = [];
-
-  try {
-    const indexUrl = map.index;
-    if (!indexUrl) throw new Error('未找到 index.json 地址');
-
-    const response = await fetch(indexUrl);
-    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-
-    const rawIndexData: unknown = await response.json();
-    if (!Array.isArray(rawIndexData)) throw new Error('章节索引格式无效');
-    const indexData = rawIndexData.filter(isNovelIndexItem);
-
-    let imageCounter = 1;
-    loadedContent.value = indexData.map((item) => {
-      if (item.type === 'img') {
-        let realUrl = '';
-        if (item.url) {
-          // 兼容历史 index.json：item.url 可能是 urlMap 的 key，也可能是完整 URL。
-          realUrl = map[item.url] ?? '';
-
-          if (!realUrl && item.url.startsWith('http')) {
-            realUrl = item.url;
-          }
-        }
-
-        const label = `插画1-${imageCounter++}`;
-
-        return {
-          content: realUrl,
-          isCenter: true,
-          type: 'img' as const,
-          label,
-        };
-      }
-      return {
-        content: item.content ?? '',
-        isCenter: false,
-        type: 'text' as const,
-      };
-    });
-    if (!loadedContent.value.length) throw new Error('正文内容为空');
-  } catch {
-    loadFailed.value = true;
-  } finally {
-    isLoading.value = false;
-  }
-};
-
-const MARKDOWN_LIST_PREFIX_RE = /^[#*-]\s*/;
-
-const processMammothOutput = (markdown: string) => {
-  const CENTER_TAG = '[CENTER]';
-  const result: Array<{ content: string; isCenter: boolean }> = [];
-
-  for (const line of markdown.split('\n')) {
-    if (!line.trim()) continue;
-
-    let content = line.trim();
-    let isCenter = false;
-
-    if (content.includes(CENTER_TAG)) {
-      isCenter = true;
-      content = content.replace(CENTER_TAG, '').trim();
-    }
-
-    content = content
-      .replace(/(\*\*|__|\*|_)/g, '')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(MARKDOWN_LIST_PREFIX_RE, '')
-      .replace(/\\./g, '.')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    if (content) result.push({ content, isCenter });
-  }
-
-  return result;
 };
 
 const {
@@ -229,20 +69,45 @@ const {
   pending: chapterPending,
   status: chapterRequestStatus,
   refresh: refreshChapter,
-} = await useFetch<ApiResponse<WorkContentRes>>(
-  () => `/api/web/work/chapter/${chapterId.value}/content`,
-  { lazy: true },
+} = await useAsyncData(
+  () => `novel-chapter:${chapterId.value}`,
+  () => publicApi.chapters.getContent({ params: { id: chapterId.value } }),
+  { lazy: true, immediate: validChapterId.value },
 );
-// 保留业务错误码，才能区分章节不存在与临时请求失败。
-const chapterResponseStatus = computed(() =>
-  getWorkDetailStatus(
-    chapterResponse.value,
-    chapterError.value,
-    chapterPending.value || chapterRequestStatus.value === 'idle',
-  ),
+const isLoading = computed(
+  () => validChapterId.value && (chapterPending.value || chapterRequestStatus.value === 'idle'),
 );
-const chapterData = computed(() =>
-  chapterResponse.value?.code === 0 ? chapterResponse.value.data : null,
+const chapterData = computed(() => chapterResponse.value ?? null);
+const loadedContent = computed<Array<NovelReadingBlock>>(() => {
+  const rawBlocks = chapterData.value?.novel?.blocks ?? [];
+  let imageCounter = 1;
+  return rawBlocks.map((block, index): NovelReadingBlock => {
+    if (block.type === 'img') {
+      const currentImage = imageCounter++;
+      return {
+        id: `img-${currentImage}-${block.url}`,
+        type: 'img',
+        url: block.url,
+        label: `插画1-${currentImage}`,
+      };
+    }
+    return {
+      id: `text-${index}`,
+      type: 'text',
+      content: block.content,
+    };
+  });
+});
+// 区分章节不存在与临时请求失败，便于 SSR 输出正确状态码。
+const chapterResponseStatus = computed(() => {
+  if (!validChapterId.value) return 404;
+  return getWorkDetailStatus(Boolean(chapterData.value), chapterError.value, isLoading.value);
+});
+const loadFailed = computed(
+  () =>
+    !isLoading.value &&
+    chapterResponseStatus.value !== 404 &&
+    (chapterResponseStatus.value !== 200 || loadedContent.value.length === 0),
 );
 const requestEvent = useRequestEvent();
 if (import.meta.server && requestEvent) {
@@ -250,38 +115,6 @@ if (import.meta.server && requestEvent) {
     immediate: true,
   });
 }
-
-watch(
-  [chapterData, chapterRequestStatus],
-  async ([newVal, status]) => {
-    if (status === 'idle' || status === 'pending') return;
-    if (newVal) {
-      docxUrl.value = newVal.novel?.url ?? '';
-      urlMap.value = newVal.novel?.urlMap ?? null;
-      rawChapters.value = newVal.chapters;
-      selectedChapterId.value = chapterId.value;
-
-      if (import.meta.client) {
-        if (urlMap.value) {
-          await parseUrlMap(urlMap.value);
-        } else if (docxUrl.value) {
-          await parseDocx(docxUrl.value);
-        } else {
-          loadFailed.value = true;
-          isLoading.value = false;
-        }
-      }
-    } else {
-      docxUrl.value = '';
-      urlMap.value = null;
-      rawChapters.value = [];
-      loadedContent.value = [];
-      loadFailed.value = true;
-      isLoading.value = false;
-    }
-  },
-  { immediate: true },
-);
 
 const { recordProgress } = useChapterAnalytics(() => {
   const chapter = chapterData.value;
@@ -296,24 +129,9 @@ const { recordProgress } = useChapterAnalytics(() => {
   return { chapterId: chapter.chapterId, workId: chapter.work.id };
 });
 
-const hasChapterSource = () => Boolean(docxUrl.value || urlMap.value);
-
 const retryContent = async () => {
   if (isLoading.value) return;
-  if (urlMap.value) await parseUrlMap(urlMap.value);
-  else if (docxUrl.value) await parseDocx(docxUrl.value);
-  else {
-    isLoading.value = true;
-    loadFailed.value = false;
-    try {
-      await refreshChapter();
-    } finally {
-      if (!hasChapterSource()) {
-        isLoading.value = false;
-        loadFailed.value = true;
-      }
-    }
-  }
+  await refreshChapter();
 };
 
 watch(selectedChapterId, (id) => {
@@ -322,13 +140,15 @@ watch(selectedChapterId, (id) => {
   }
 });
 
-const chapters = computed(() => rawChapters.value.slice());
+const chapters = computed<Array<PublicWorkChapterItem>>(() =>
+  (chapterData.value?.chapters ?? []).slice(),
+);
 
 const currentChapter = computed(
   () =>
     chapters.value.find((c) => c.id === chapterId.value) ?? {
       id: 0,
-      no: 0,
+      sortOrder: 0,
       title: '正在加载',
     },
 );
@@ -376,7 +196,7 @@ const persistNovelProgress = () => {
   if (currentChapter.value.id === 0) return;
   saveNovelProgress({
     chapterId: chapterId.value,
-    chapterNo: currentChapter.value.no,
+    chapterNo: currentChapter.value.sortOrder,
     percentage: pendingNovelPosition.percentage,
     anchorIndex: pendingNovelPosition.anchorIndex,
     offsetRatio: pendingNovelPosition.offsetRatio,
@@ -463,16 +283,6 @@ const restoreNovelProgress = () => {
 };
 
 let restoreTimer: ReturnType<typeof setTimeout> | undefined;
-watch(
-  () => loadedContent.value.length,
-  async (length) => {
-    if (!length || !initialNovelPosition) return;
-    await nextTick();
-    restoreNovelProgress();
-    clearTimeout(restoreTimer);
-    restoreTimer = setTimeout(restoreNovelProgress, 500);
-  },
-);
 
 const handleNovelPageHide = () => {
   if (!isRestoringProgress.value) measureNovelPosition();
@@ -480,7 +290,24 @@ const handleNovelPageHide = () => {
 };
 
 onMounted(() => {
+  const saved = getProgress('novel', chapterId.value);
+  if (saved?.position.kind === 'novel') {
+    initialNovelPosition = saved.position;
+    pendingNovelPosition = saved.position;
+    isRestoringProgress.value = true;
+  }
   if (!isMobile) window.addEventListener('scroll', handleNovelScroll, { passive: true });
+  watch(
+    () => loadedContent.value.length,
+    async (length) => {
+      if (!length || !initialNovelPosition) return;
+      await nextTick();
+      restoreNovelProgress();
+      clearTimeout(restoreTimer);
+      restoreTimer = setTimeout(restoreNovelProgress, 500);
+    },
+    { immediate: true, flush: 'post' },
+  );
   watch(
     () => !isLoading.value && !loadFailed.value && loadedContent.value.length > 0,
     (ready) => {
@@ -516,7 +343,7 @@ const nextChapter = computed(() => {
   return chapters.value[currentIndex.value + 1] ?? null;
 });
 
-const navigateToChapter = (chapter: WorkDetailChapterItem) => {
+const navigateToChapter = (chapter: PublicWorkChapterItem) => {
   void navigateTo(`/novel/chapter/${chapter.id}`);
 };
 
@@ -529,7 +356,7 @@ const openSharePoster = (quote: string) => {
     quote,
     title: work.title,
     author: work.author,
-    chapterNo: chapter.no,
+    chapterNo: chapter.sortOrder,
     chapterTitle: chapter.title,
     shareUrl: `${window.location.origin}${route.fullPath}`,
   });
@@ -579,7 +406,7 @@ const chapterSeoTitle = computed(() => {
   const chapter = currentChapter.value;
   const work = chapterData.value?.work;
   if (!work || chapter.id === 0) return 'moelian';
-  return `${formatChapterTitle(chapter.title, chapter.no, 'novel')} - ${work.title}`;
+  return `${formatChapterTitle(chapter.title, chapter.sortOrder, 'novel')} - ${work.title}`;
 });
 const chapterSeoDescription = computed(() => {
   const work = chapterData.value?.work;

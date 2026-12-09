@@ -1,7 +1,8 @@
 <script setup lang="ts">
 interface Props {
   homepage?: boolean;
-  coverUrl: string;
+  coverUrl: string | null;
+  loading?: boolean;
   title: string;
   author: string;
   height?: number;
@@ -28,13 +29,16 @@ defineSlots<{ overlay?(): unknown }>();
 
 const linkComponent = computed(() => (props.to ? resolveComponent('NuxtLink') : 'div'));
 
-const imagePending = ref(true);
-watch(
-  () => props.coverUrl,
-  () => {
-    imagePending.value = true;
-  },
-);
+const resolvedCoverUrl = computed(() => {
+  if (props.loading) return '';
+  const trimmed = props.coverUrl?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : publicAssets.defaultCover;
+});
+
+const imagePending = ref(props.loading || Boolean(props.coverUrl?.trim()));
+watch([() => props.loading, () => props.coverUrl], ([loading, coverUrl]) => {
+  imagePending.value = loading || Boolean(coverUrl?.trim());
+});
 
 const calculatedWidth = ref<number>(props.width);
 const containerStyle = computed(() => ({
@@ -92,7 +96,7 @@ const handleClick = (event?: Event) => {
           <div
             class="book-spine"
             :style="{
-              backgroundImage: coverUrl ? `url(${coverUrl})` : undefined,
+              backgroundImage: resolvedCoverUrl ? `url(${resolvedCoverUrl})` : undefined,
             }"
           >
             <div v-if="showSpineText && !homepage" class="book-spine-content">
@@ -130,8 +134,8 @@ const handleClick = (event?: Event) => {
               </div>
             </Transition>
             <v-img
-              v-if="coverUrl"
-              :src="coverUrl"
+              v-if="resolvedCoverUrl"
+              :src="resolvedCoverUrl"
               :alt="title"
               class="book-cover-image"
               :height="height + 'px'"

@@ -3,7 +3,6 @@ defineSlots<{ default(): unknown }>();
 defineOptions({ name: 'DefaultLayout' });
 
 const { isMobile } = useDevice();
-const { dialogState, handleGlobalConfirm } = useConfirm();
 const drawer = ref(false);
 const toggleDrawer = () => {
   drawer.value = !drawer.value;
@@ -41,6 +40,7 @@ watch(
       'bookshelf-layout': ['manga', 'novel'].includes(String(route.name)),
       'classify-layout': route.path.startsWith('/classify'),
       'contact-layout': route.name === 'contact',
+      'search-layout': route.name === 'search',
       'mobile-novel-reader-layout': isMobile && route.meta.readerTheme === 'novel',
       'manga-reader-layout': route.meta.readerTheme === 'manga',
     }"
@@ -54,14 +54,6 @@ watch(
     </v-main>
     <BackToTop v-if="!route.meta.baseNav && !route.meta.readerTheme" />
     <Tip />
-    <ConfirmDialog
-      v-model="dialogState.isVisible"
-      :title="dialogState.title"
-      :message="dialogState.message"
-      :prepend-icon="dialogState.icon"
-      :confirm-text="dialogState.confirmText"
-      @confirm="handleGlobalConfirm"
-    />
     <DesktopFooter v-if="!$route.meta.hideFooter" />
   </v-app>
 </template>
@@ -96,6 +88,10 @@ watch(
 .contact-layout .v-main {
   padding-bottom: 0;
   background: #fdfaf8;
+}
+.search-layout .v-main {
+  padding-bottom: 0;
+  background: #f9f5ee;
 }
 .classify-layout .v-application__wrap {
   background: #eef0e9;

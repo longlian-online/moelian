@@ -43,7 +43,7 @@ const extractRefreshCookie = (headers: {
   return REFRESH_COOKIE_PATTERN.exec(headerStr)?.[1];
 };
 
-describe('Full AppModule E2E 契约与安全验收（11 域 61 端点，PGlite 真实库）', () => {
+describe('Full AppModule E2E 契约与安全验收（12 域 63 端点，PGlite 真实库）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication | undefined;
 
@@ -162,7 +162,7 @@ describe('Full AppModule E2E 契约与安全验收（11 域 61 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部 11 个业务域与 61 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部 12 个业务域与 63 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -188,7 +188,7 @@ describe('Full AppModule E2E 契约与安全验收（11 域 61 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(61);
+    expect(operationCount).toBe(63);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -270,11 +270,23 @@ describe('Full AppModule E2E 契约与安全验收（11 域 61 端点，PGlite �
     const throttledRes = await instance.inject({
       method: 'POST',
       url: '/public/feedbacks',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://localhost:3000',
+      },
       payload: JSON.stringify({ content: '第 4 条触发限流的反馈内容' }),
     });
     expect(throttledRes.statusCode).toBe(429);
-    expect(throttledRes.json()).toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+    expect(Number(throttledRes.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    const exposeHeaders = throttledRes.headers['access-control-expose-headers'] ?? '';
+    expect(exposeHeaders).toContain('Retry-After');
+    expect(exposeHeaders).toContain('X-Request-Id');
+    const throttledBody = throttledRes.json<{
+      code: string;
+      data?: { retryAfterSeconds?: number };
+    }>();
+    expect(throttledBody.code).toBe('TOO_MANY_REQUESTS');
+    expect(throttledBody.data?.retryAfterSeconds).toBeGreaterThanOrEqual(1);
 
     const unauthRes = await instance.inject({ method: 'GET', url: '/admin/feedbacks' });
     expect(unauthRes.statusCode).toBe(401);
@@ -628,7 +640,7 @@ describe('Full AppModule E2E 契约与安全验收（11 域 61 端点，PGlite �
     });
     expect(reorderRes.statusCode).toBe(204);
 
-    // 公开端终态契约校验（作品列表、详情、推荐、标签）
+    // 公开端终态契约校验（作品列表、详情、热榜、联想、sitemap、标签，且静态路径不被 {id} 抢占）
     const publicWorksRes = await instance.inject({
       method: 'GET',
       url: '/public/works?contentType=Manga&sortType=UPDATE&page=1&limit=10',
@@ -641,10 +653,49 @@ describe('Full AppModule E2E 契约与安全验收（11 域 61 端点，PGlite �
           id: work.id,
           title: '全量契约测试作品',
           coverUrl: null,
+          publishedChapterCount: 1,
           lastChapterSortOrder: 2,
         },
       ],
     });
+
+    const publicPopularRes = await instance.inject({
+      method: 'GET',
+      url: '/public/works/popular?limit=5',
+    });
+    expect(publicPopularRes.statusCode).toBe(200);
+    expect(publicPopularRes.json()).toMatchObject([
+      {
+        id: work.id,
+        title: '全量契约测试作品',
+        publishedChapterCount: 1,
+      },
+    ]);
+
+    const publicSuggestRes = await instance.inject({
+      method: 'GET',
+      url: `/public/works/suggest?key=${encodeURIComponent('全量契约')}`,
+    });
+    expect(publicSuggestRes.statusCode).toBe(200);
+    expect(publicSuggestRes.json()).toEqual([
+      {
+        id: work.id,
+        title: '全量契约测试作品',
+        author: '作者',
+        group: null,
+        coverUrl: null,
+        contentType: ContentType.Manga,
+      },
+    ]);
+
+    const publicSitemapRes = await instance.inject({ method: 'GET', url: '/public/sitemap' });
+    expect(publicSitemapRes.statusCode).toBe(200);
+    const sitemapBody = publicSitemapRes.json<{
+      works: Array<{ id: number; contentType: string; updatedAt: string }>;
+      tags: Array<{ id: number; updatedAt: string }>;
+    }>();
+    expect(sitemapBody.works).toMatchObject([{ id: work.id, contentType: ContentType.Manga }]);
+    expect(sitemapBody.tags.map((item) => item.id)).toContain(tagDaily.id);
 
     const publicDetailRes = await instance.inject({
       method: 'GET',
@@ -653,6 +704,7 @@ describe('Full AppModule E2E 契约与安全验收（11 域 61 端点，PGlite �
     expect(publicDetailRes.statusCode).toBe(200);
     expect(publicDetailRes.json()).toMatchObject({
       id: work.id,
+      publishedChapterCount: 1,
       lastChapterTitle: '第一话',
       tags: [
         { id: tagDaily.id, name: '日常', kind: TagKind.Genre },
@@ -674,12 +726,11 @@ describe('Full AppModule E2E 契约与安全验收（11 域 61 端点，PGlite �
       ]),
     );
 
-    const publicRecommendRes = await instance.inject({
+    const retiredRecommendRes = await instance.inject({
       method: 'GET',
       url: `/public/works/${work.id}/recommendations?limit=5`,
     });
-    expect(publicRecommendRes.statusCode).toBe(200);
-    expect(publicRecommendRes.json()).toEqual({ items: [], total: 0 });
+    expect(retiredRecommendRes.statusCode).toBe(404);
 
     // 下架最后 1 话触发作品自动降为 Draft，随后 batch-delete 清理草稿
     const unpublishLastRes = await instance.inject({
@@ -1273,9 +1324,29 @@ describe('Full AppModule E2E 契约与安全验收（11 域 61 端点，PGlite �
       }),
     });
     expect(batchPromoteRes.statusCode).toBe(200);
-    expect(batchPromoteRes.json()).toMatchObject({
+    const batchPromoted = batchPromoteRes.json<{
+      workId: number;
+      workStatus: string;
+      promoted: Array<{ chapterId: number }>;
+    }>();
+    expect(batchPromoted).toMatchObject({
       workId: novelWork.id,
       workStatus: PublishStatus.Published,
+    });
+
+    const publicNovelChapterId = batchPromoted.promoted[0]?.chapterId;
+    expect(publicNovelChapterId).toBeDefined();
+    const publicNovelContentRes = await instance.inject({
+      method: 'GET',
+      url: `/public/chapters/${publicNovelChapterId}/content`,
+    });
+    expect(publicNovelContentRes.statusCode).toBe(200);
+    expect(publicNovelContentRes.json()).toMatchObject({
+      chapterId: publicNovelChapterId,
+      contentType: ContentType.Novel,
+      novel: {
+        blocks: [{ type: 'text', content: '第二章' }],
+      },
     });
 
     const discardTargetRes = await instance.inject({

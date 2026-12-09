@@ -2,7 +2,7 @@
 import QRCode from 'qrcode';
 
 const props = defineProps<{
-  coverUrl?: string;
+  coverUrl?: string | null;
   shareUrl: string;
   title?: string;
   author?: string;

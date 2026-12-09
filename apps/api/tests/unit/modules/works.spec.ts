@@ -384,7 +384,18 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + WorkHourl
     });
     expect(byUpdate.items.map((item) => item.id)).toEqual([workOld.id, workMid.id]);
     expect(byUpdate.items[0]?.lastChapterSortOrder).toBe(2);
+    expect(byUpdate.items[0]?.publishedChapterCount).toBe(1);
     expect(byUpdate.items[0]?.coverUrl).toBeNull();
+
+    // 跨类型（省略 contentType）且按汉化组 group 关键词检索
+    const byGroup = await service.listPublic({
+      key: '星辉汉化组',
+      sortType: 'UPDATE',
+      page: 1,
+      limit: 10,
+    });
+    expect(byGroup.items.map((item) => item.id)).toEqual([workMid.id]);
+    expect(byGroup.items[0]?.publishedChapterCount).toBe(1);
 
     const byViewCount = await service.listAdmin({
       page: 1,
@@ -441,5 +452,154 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + WorkHourl
       boundToTag: false,
     });
     expect(unboundOnly.items.map((item) => item.id)).toEqual([workMid.id]);
+  });
+
+  it('验证公开 24h 热榜（popular）窗口排序、过滤排除与搜索联想（suggest）跨字段上限', async () => {
+    const now = new Date('2026-12-08T12:30:00.000Z');
+    const inWindowHour = new Date('2026-12-08T10:00:00.000Z');
+    const expiredHour = new Date('2026-12-07T11:00:00.000Z');
+    const currentHour = new Date('2026-12-08T12:00:00.000Z');
+
+    const prod1 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/pop1/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const prod2 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/pop2/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const mangaA = await testDb.db.work.create({
+      data: {
+        title: '热榜漫画甲',
+        content_type: ContentType.Manga,
+        author: '作者甲',
+        group: '星尘汉化组',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+        last_chapter_published_at: new Date('2026-12-01T00:00:00.000Z'),
+      },
+    });
+    const mangaB = await testDb.db.work.create({
+      data: {
+        title: '热榜漫画乙',
+        content_type: ContentType.Manga,
+        author: '作者乙',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+        last_chapter_published_at: new Date('2026-12-08T00:00:00.000Z'),
+      },
+    });
+    const novelC = await testDb.db.work.create({
+      data: {
+        title: '热榜小说丙',
+        content_type: ContentType.Novel,
+        author: '星尘老师',
+        description: '',
+        length_type: LengthType.Long,
+        serial_status: SerialStatus.Completed,
+        status: PublishStatus.Published,
+        last_chapter_published_at: new Date('2026-12-02T00:00:00.000Z'),
+      },
+    });
+    await testDb.db.work.create({
+      data: {
+        title: '星尘草稿作品',
+        content_type: ContentType.Manga,
+        author: '草稿作者',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+    });
+
+    await testDb.db.chapter.createMany({
+      data: [
+        {
+          work_id: mangaA.id,
+          sort_order: 1,
+          title: '第一话',
+          status: PublishStatus.Published,
+          product_id: prod1.id,
+          published_at: new Date('2026-12-01T00:00:00.000Z'),
+        },
+        {
+          work_id: mangaA.id,
+          sort_order: 2,
+          title: '第二话',
+          status: PublishStatus.Published,
+          product_id: prod2.id,
+          published_at: new Date('2026-12-01T01:00:00.000Z'),
+        },
+      ],
+    });
+
+    await testDb.db.workHourlyMetric.createMany({
+      data: [
+        // mangaA 近 24h 阅读 30 / 完读 10
+        {
+          stat_hour: inWindowHour,
+          work_id: mangaA.id,
+          detail_views: 5n,
+          chapter_views: 30n,
+          chapter_completions: 10n,
+        },
+        // novelC 同为 30 阅读但完读 25，应排在 mangaA 前
+        {
+          stat_hour: inWindowHour,
+          work_id: novelC.id,
+          detail_views: 5n,
+          chapter_views: 30n,
+          chapter_completions: 25n,
+        },
+        // mangaB 的指标全部落在窗口外（超 24h 及当前未闭合小时），热度计 0，按最新章节时间排第 3
+        {
+          stat_hour: expiredHour,
+          work_id: mangaB.id,
+          detail_views: 100n,
+          chapter_views: 999n,
+          chapter_completions: 500n,
+        },
+        {
+          stat_hour: currentHour,
+          work_id: mangaB.id,
+          detail_views: 100n,
+          chapter_views: 999n,
+          chapter_completions: 500n,
+        },
+      ],
+    });
+
+    const allPopular = await service.listPopularPublic({ limit: 4 }, now);
+    expect(allPopular.map((item) => item.id)).toEqual([novelC.id, mangaA.id, mangaB.id]);
+    expect(allPopular[1]?.publishedChapterCount).toBe(2);
+
+    const mangaOnlyExcluded = await service.listPopularPublic(
+      { contentType: ContentType.Manga, excludeId: mangaA.id, limit: 4 },
+      now,
+    );
+    expect(mangaOnlyExcluded.map((item) => item.id)).toEqual([mangaB.id]);
+
+    const suggestions = await service.suggestPublic('星尘');
+    expect(suggestions.map((item) => item.id)).toEqual([novelC.id, mangaA.id]);
+    expect(suggestions[1]).toMatchObject({
+      id: mangaA.id,
+      title: '热榜漫画甲',
+      group: '星尘汉化组',
+      contentType: ContentType.Manga,
+      coverUrl: null,
+    });
   });
 });

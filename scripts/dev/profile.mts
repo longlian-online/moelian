@@ -60,6 +60,9 @@ export const MANAGED_CHILD_ENV_KEYS = [
   'VITE_MAIN_SITE_URL',
   'VITE_DEV_ENV_BADGE',
   'NUXT_PUBLIC_SITE_URL',
+  'NUXT_PUBLIC_API_BASE_URL',
+  'NUXT_API_INTERNAL_BASE_URL',
+  'MAIN_DEV_HMR_CLIENT_PORT',
 ] as const;
 
 const REQUIRED_SIT_DB_ENV_KEYS = [
@@ -452,9 +455,14 @@ export const resolveDevProfile = (input: ResolveDevProfileInput): ResolvedDevPro
     PORT: String(ports.main),
     HOST: useGateway ? '0.0.0.0' : '127.0.0.1',
     NUXT_PUBLIC_SITE_URL: urls.main,
+    NUXT_PUBLIC_API_BASE_URL: urls.api,
+    NUXT_API_INTERNAL_BASE_URL:
+      plan.apiMode === 'sit' && sitApiUrl !== undefined
+        ? sitApiUrl
+        : `http://127.0.0.1:${ports.api}`,
   };
-  if (databaseUrl !== undefined) {
-    mainEnv.DATABASE_URL = databaseUrl;
+  if (useGateway) {
+    mainEnv.MAIN_DEV_HMR_CLIENT_PORT = '443';
   }
 
   return {

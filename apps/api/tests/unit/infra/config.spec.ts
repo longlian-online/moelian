@@ -100,14 +100,10 @@ describe('parseEnv', () => {
     expect(prodConfig.cron.enabled).toBe(true);
   });
 
-  it('CRON_ENABLED 优先于旧 CLEANUP_CRON_ENABLED 回退，且校验布尔、日志级别与日志格式', () => {
-    expect(parseEnv({ ...BASE_ENV, CLEANUP_CRON_ENABLED: 'true' }).cron.enabled).toBe(true);
-    expect(
-      parseEnv({ ...BASE_ENV, CRON_ENABLED: 'false', CLEANUP_CRON_ENABLED: 'true' }).cron.enabled,
-    ).toBe(false);
-    expect(
-      parseEnv({ ...BASE_ENV, CRON_ENABLED: 'true', CLEANUP_CRON_ENABLED: 'false' }).cron.enabled,
-    ).toBe(true);
+  it('仅识别 CRON_ENABLED（不再回退旧 CLEANUP_CRON_ENABLED），且校验布尔、日志级别与日志格式', () => {
+    expect(parseEnv({ ...BASE_ENV, CLEANUP_CRON_ENABLED: 'true' }).cron.enabled).toBe(false);
+    expect(parseEnv({ ...BASE_ENV, CRON_ENABLED: 'true' }).cron.enabled).toBe(true);
+    expect(parseEnv({ ...BASE_ENV, CRON_ENABLED: 'false' }).cron.enabled).toBe(false);
 
     expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'YES', CRON_ENABLED: '0' })).toMatchObject({
       docs: { enabled: true },

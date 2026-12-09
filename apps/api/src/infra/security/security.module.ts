@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import type { ThrottlerLimitDetail } from '@nestjs/throttler';
 
 import { AppError } from '#infra/errors/app-error.ts';
 
@@ -20,8 +21,14 @@ import { JwtAuthGuard } from './jwt-auth.guard.ts';
 
 @Injectable()
 class AppThrottlerGuard extends ThrottlerGuard {
-  protected override async throwThrottlingException(_context: ExecutionContext): Promise<void> {
-    throw new AppError('TOO_MANY_REQUESTS');
+  protected override async throwThrottlingException(
+    _context: ExecutionContext,
+    throttlerLimitDetail: ThrottlerLimitDetail,
+  ): Promise<void> {
+    const retryAfterSeconds = Math.max(1, Math.ceil(throttlerLimitDetail.timeToBlockExpire));
+    throw new AppError('TOO_MANY_REQUESTS', undefined, {
+      data: { retryAfterSeconds },
+    });
   }
 }
 

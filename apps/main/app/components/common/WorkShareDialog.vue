@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { WorkDetailRes } from '#shared/dto/web/work';
+import type { PublicWorkDetail } from '@moelian/contracts/public';
 
 const props = defineProps<{
-  work?: Pick<WorkDetailRes, 'coverUrl' | 'title' | 'author' | 'group'> | null;
+  work?: Pick<PublicWorkDetail, 'coverUrl' | 'title' | 'author' | 'group'> | null;
   shareUrl: string;
 }>();
 const visible = defineModel<boolean>({ default: false });

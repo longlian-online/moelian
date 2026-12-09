@@ -99,6 +99,12 @@ const DATABASE_IMPORT_PATTERNS = [
 
 const CONTRACTS_IMPORT_PATTERNS = ['@moelian/contracts', '@moelian/contracts/**'];
 const CONTRACTS_PUBLIC_PATTERNS = ['@moelian/contracts/public', '@moelian/contracts/public/**'];
+const CONTRACTS_ADMIN_AUTH_PATTERNS = [
+  '@moelian/contracts/admin',
+  '@moelian/contracts/admin/**',
+  '@moelian/contracts/auth',
+  '@moelian/contracts/auth/**',
+];
 const UPLOAD_ENGINE_IMPORT_PATTERNS = expandPackagePatterns(['@moelian/upload-engine']);
 const UPLOAD_ENGINE_CLIENT_PATTERNS = expandPackagePatterns(['@moelian/upload-engine/client']);
 const UPLOAD_ENGINE_SERVER_PATTERNS = expandPackagePatterns(['@moelian/upload-engine/server']);
@@ -229,22 +235,43 @@ const NODE_BUILTIN_PATTERNS = [
   'zlib',
 ];
 
-const MAIN_CLIENT_RESTRICTED_PATTERNS = [
+const MAIN_BASE_RESTRICTED_PATTERNS = [
   {
     group: DATABASE_IMPORT_PATTERNS,
-    message: '前端代码禁止导入 @moelian/db 或 Prisma，请改用 @moelian/contracts。',
+    message:
+      'apps/main 禁止导入 @moelian/db 或 Prisma，请通过 @moelian/contracts/public 调用后端 API。',
   },
   {
-    group: SERVER_IMPORT_PATTERNS,
-    message: '前端代码禁止导入 apps/main/server 模块。',
+    group: CONTRACTS_ADMIN_AUTH_PATTERNS,
+    message: 'apps/main 公开主站禁止导入 @moelian/contracts/{admin,auth} 管理或鉴权契约。',
+  },
+  {
+    group: UPLOAD_ENGINE_IMPORT_PATTERNS,
+    message: 'apps/main 公开主站禁止导入 @moelian/upload-engine 上传引擎。',
   },
   {
     group: NON_MAIN_APP_PACKAGE_PATTERNS,
-    message: 'apps/main 前端禁止直接导入其他应用包（@moelian/api / @moelian/admin）。',
+    message: 'apps/main 禁止直接导入其他应用包（@moelian/api / @moelian/admin）。',
   },
   {
     group: [...CROSS_PACKAGE_RELATIVE_PATTERNS, ...MAIN_SIBLING_APP_RELATIVE_PATTERNS],
     message: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入。',
+  },
+];
+
+const MAIN_CLIENT_RESTRICTED_PATTERNS = [
+  ...MAIN_BASE_RESTRICTED_PATTERNS,
+  {
+    group: SERVER_IMPORT_PATTERNS,
+    message: '前端代码禁止导入 apps/main/server 模块。',
+  },
+];
+
+const MAIN_SERVER_RESTRICTED_PATTERNS = [
+  ...MAIN_BASE_RESTRICTED_PATTERNS,
+  {
+    group: CLIENT_IMPORT_PATTERNS,
+    message: '服务端代码禁止导入前端模块。',
   },
 ];
 
@@ -462,64 +489,10 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
-    files: ['apps/main/shared/**/*.{ts,mts}', 'apps/main/tests/unit/shared/**/*.{ts,mts}'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: DATABASE_IMPORT_PATTERNS,
-              message:
-                'shared/ 跨端模块禁止导入 @moelian/db 或 Prisma，请改用 @moelian/contracts。',
-            },
-            {
-              group: [...CLIENT_IMPORT_PATTERNS, ...SERVER_IMPORT_PATTERNS],
-              message: 'shared/ 跨端模块禁止导入客户端或服务端专属实现。',
-            },
-            {
-              group: NON_MAIN_APP_PACKAGE_PATTERNS,
-              message: 'apps/main/shared 禁止直接导入其他应用包。',
-            },
-            {
-              group: [...CROSS_PACKAGE_RELATIVE_PATTERNS, ...MAIN_SIBLING_APP_RELATIVE_PATTERNS],
-              message: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入。',
-            },
-          ],
-        },
-      ],
-    },
-  },
-
-  // TODO(MOE-45-phase4): 阶段 4 移除 apps/main/server 与 apps/main/tests/{unit/server,integration} 后，
-  // 连同此处的 @moelian/db 过渡豁免及 apps/main/package.json 中的 @moelian/db 依赖一并删除。
-  {
-    files: [
-      'apps/main/server/**/*.{ts,mts}',
-      'apps/main/tests/unit/server/**/*.{ts,mts}',
-      'apps/main/tests/integration/**/*.{ts,mts}',
-    ],
+    files: ['apps/main/server/**/*.{ts,mts}', 'apps/main/tests/unit/server/**/*.{ts,mts}'],
     env: { node: true },
     rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: CLIENT_IMPORT_PATTERNS,
-              message: '服务端代码禁止导入前端模块。',
-            },
-            {
-              group: NON_MAIN_APP_PACKAGE_PATTERNS,
-              message: 'apps/main 服务端禁止直接导入其他应用包。',
-            },
-            {
-              group: [...CROSS_PACKAGE_RELATIVE_PATTERNS, ...MAIN_SIBLING_APP_RELATIVE_PATTERNS],
-              message: '禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入。',
-            },
-          ],
-        },
-      ],
+      'no-restricted-imports': ['error', { patterns: MAIN_SERVER_RESTRICTED_PATTERNS }],
     },
   },
 

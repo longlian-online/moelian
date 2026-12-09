@@ -1,0 +1,121 @@
+import { ORPCError, ResponseError } from '@orpc/client';
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  createPublicApiClient,
+  extractOrpcErrorCode,
+  extractOrpcErrorStatus,
+  extractRetryAfterSeconds,
+  resolvePublicApiBaseUrl,
+} from '~/composables/usePublicApi';
+
+describe('usePublicApi', () => {
+  it('按运行端正确解析 SSR 内网地址与浏览器公网地址', () => {
+    const config = {
+      apiInternalBaseUrl: 'http://127.0.0.1:3001',
+      public: { apiBaseUrl: 'https://api.moelian.orb.local' },
+    };
+
+    expect(resolvePublicApiBaseUrl(config, true)).toBe('http://127.0.0.1:3001');
+    expect(resolvePublicApiBaseUrl(config, false)).toBe('https://api.moelian.orb.local');
+    expect(resolvePublicApiBaseUrl({ apiInternalBaseUrl: '  ', public: config.public }, true)).toBe(
+      'https://api.moelian.orb.local',
+    );
+    expect(resolvePublicApiBaseUrl({ public: {} }, false)).toBe('http://localhost:3001');
+
+    const guardedClientConfig = {
+      get apiInternalBaseUrl(): string {
+        throw new Error('client must not read private apiInternalBaseUrl');
+      },
+      public: { apiBaseUrl: 'https://api.moelian.orb.local' },
+    };
+    expect(resolvePublicApiBaseUrl(guardedClientConfig, false)).toBe(
+      'https://api.moelian.orb.local',
+    );
+  });
+
+  it('发送请求固定 credentials: omit 并按 context.keepalive 透传 keepalive', async () => {
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => new Response(null, { status: 204 }));
+    const client = createPublicApiClient('https://api.moelian.orb.local', mockFetch);
+
+    await client.analytics.record(
+      {
+        body: {
+          kind: 'custom',
+          eventId: '0195d10e-7b23-7a11-8f55-1234567890ab',
+          eventCode: 'moelian.search_submit',
+          properties: { keywordLength: 4 },
+        },
+      },
+      { context: { keepalive: true } },
+    );
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const [calledUrl, calledInit] = mockFetch.mock.calls[0] ?? [];
+    expect(calledUrl).toBe('https://api.moelian.orb.local/public/analytics/events');
+    expect(calledInit).toMatchObject({
+      method: 'POST',
+      credentials: 'omit',
+      keepalive: true,
+    });
+
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ works: [], tags: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const sitemap = await client.sitemap.get();
+    expect(sitemap).toEqual({ works: [], tags: [] });
+    const [, secondInit] = mockFetch.mock.calls[1] ?? [];
+    expect(secondInit?.credentials).toBe('omit');
+    expect(secondInit?.keepalive).toBeUndefined();
+  });
+
+  it('准确提取 404/409/429 错误码、状态码与 retryAfterSeconds', async () => {
+    const mockFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          defined: true,
+          code: 'TOO_MANY_REQUESTS',
+          message: '请求过于频繁，请稍后再试',
+          data: { retryAfterSeconds: 42 },
+        }),
+        {
+          status: 429,
+          headers: {
+            'content-type': 'application/json',
+            'retry-after': '42',
+          },
+        },
+      ),
+    );
+    const client = createPublicApiClient('http://127.0.0.1:3001', mockFetch);
+
+    let caught: unknown;
+    try {
+      await client.feedbacks.submit({ body: { content: '测试反馈内容' } });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(extractOrpcErrorCode(caught)).toBe('TOO_MANY_REQUESTS');
+    expect(extractOrpcErrorStatus(caught)).toBe(429);
+    expect(extractRetryAfterSeconds(caught)).toBe(42);
+
+    const notFoundErr = new ORPCError('NOT_FOUND', { message: '资源不存在' });
+    expect(extractOrpcErrorCode(notFoundErr)).toBe('NOT_FOUND');
+    expect(extractOrpcErrorStatus(notFoundErr)).toBe(404);
+    expect(extractRetryAfterSeconds(notFoundErr)).toBeNull();
+
+    const headerOnly429 = new ORPCError('TOO_MANY_REQUESTS', {
+      cause: new ResponseError({
+        response: { status: 429, headers: { 'retry-after': '18' }, body: undefined },
+      }),
+    });
+    expect(extractOrpcErrorStatus(headerOnly429)).toBe(429);
+    expect(extractRetryAfterSeconds(headerOnly429)).toBe(18);
+  });
+});

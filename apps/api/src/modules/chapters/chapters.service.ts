@@ -26,9 +26,10 @@ import type {
 import {
   NOVEL_INDEX_FILENAME,
   NOVEL_INDEX_MAX_BYTES,
-  NovelIndexSchema,
+  NOVEL_LEGACY_IMAGE_URL_PATTERN,
+  ReadableNovelIndexSchema,
 } from '@moelian/contracts/common';
-import type { PublicChapterContent } from '@moelian/contracts/public';
+import type { PublicChapterContent, PublicChapterNovelBlock } from '@moelian/contracts/public';
 import type { Chapter, DbClient, DbTransactionClient } from '@moelian/db';
 import {
   containsFilter,
@@ -103,12 +104,13 @@ export class ChaptersService {
       return this.mapper.toPublicMangaContent(chapter, indexChapters, urls);
     }
 
-    const entries = await this.resourceUrlService.getDirAllObjectUrlMap(resource.key);
-    const urlMap: Record<string, string> = {};
-    for (const entry of entries) {
-      urlMap[entry.key] = entry.url;
-    }
-    return this.mapper.toPublicNovelContent(chapter, indexChapters, urlMap);
+    const resolvedBlocks = await this.readResolvedNovelBlocks(resource.key);
+    const blocks: Array<PublicChapterNovelBlock> = resolvedBlocks.map((block) =>
+      block.type === 'text'
+        ? { type: 'text', content: block.content }
+        : { type: 'img', url: block.url },
+    );
+    return this.mapper.toPublicNovelContent(chapter, indexChapters, blocks);
   }
 
   async listForAdmin(
@@ -162,31 +164,7 @@ export class ChaptersService {
       return this.mapper.toAdminMangaPreview(chapter, urls);
     }
 
-    const prefix = resource.key.endsWith('/') ? resource.key : `${resource.key}/`;
-    const [rawText, urlEntries] = await Promise.all([
-      this.readNovelIndexText(`${prefix}${NOVEL_INDEX_FILENAME}`),
-      this.resourceUrlService.getDirAllObjectUrlMap(resource.key),
-    ]);
-
-    let parsedBlocks;
-    try {
-      parsedBlocks = NovelIndexSchema.parse(JSON.parse(rawText));
-    } catch {
-      throw new AppError('RESOURCE_NOT_READY', '小说正文索引损坏或不可读');
-    }
-
-    const urlMap = new Map(urlEntries.map((entry) => [entry.key, entry.url]));
-    const blocks: Array<AdminChapterPreviewNovelBlock> = parsedBlocks.map((block) => {
-      if (block.type === 'text') {
-        return { type: 'text', content: block.content };
-      }
-      const resolvedUrl = urlMap.get(block.url);
-      if (!resolvedUrl) {
-        throw new AppError('RESOURCE_NOT_READY', '小说插图资源缺失');
-      }
-      return { type: 'img', url: resolvedUrl, imageKey: block.url };
-    });
-
+    const blocks = await this.readResolvedNovelBlocks(resource.key);
     return this.mapper.toAdminNovelPreview(chapter, blocks);
   }
 
@@ -603,6 +581,38 @@ export class ChaptersService {
       throw new AppError('RESOURCE_NOT_READY');
     }
     return resource;
+  }
+
+  private async readResolvedNovelBlocks(
+    resourceKey: string,
+  ): Promise<Array<AdminChapterPreviewNovelBlock>> {
+    const prefix = normalizeStoragePrefix(resourceKey);
+    const [rawText, urlEntries] = await Promise.all([
+      this.readNovelIndexText(`${prefix}${NOVEL_INDEX_FILENAME}`),
+      this.resourceUrlService.getDirAllObjectUrlMap(resourceKey),
+    ]);
+
+    let parsedBlocks;
+    try {
+      parsedBlocks = ReadableNovelIndexSchema.parse(JSON.parse(rawText));
+    } catch {
+      throw new AppError('RESOURCE_NOT_READY', '小说正文索引损坏或不可读');
+    }
+
+    const urlMap = new Map(urlEntries.map((entry) => [entry.key, entry.url]));
+    return parsedBlocks.map((block) => {
+      if (block.type === 'text') {
+        return { type: 'text', content: block.content };
+      }
+      const resolvedUrl = urlMap.get(block.url);
+      if (resolvedUrl) {
+        return { type: 'img', url: resolvedUrl, imageKey: block.url };
+      }
+      if (NOVEL_LEGACY_IMAGE_URL_PATTERN.test(block.url)) {
+        return { type: 'img', url: block.url };
+      }
+      throw new AppError('RESOURCE_NOT_READY', '小说插图资源缺失');
+    });
   }
 
   private async readNovelIndexText(key: string): Promise<string> {

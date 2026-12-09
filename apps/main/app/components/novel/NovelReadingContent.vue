@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { NovelReadingBlock } from '#shared/types/novel-content';
+import type { NovelReadingBlock } from '~/types/novel-content';
 
 defineProps<{
   loadedContent: Array<NovelReadingBlock>;
@@ -27,19 +27,19 @@ defineEmits<{ retry: []; share: [quote: string] }>();
       />
       <NovelContentSkeleton v-else-if="loading" />
       <div
-        v-for="({ content, isCenter, type, label }, index) in loadedContent"
-        :key="index"
+        v-for="(block, index) in loadedContent"
+        :key="block.id"
         :data-reading-block="index"
         class="novel-reading-block"
       >
-        <template v-if="type === 'img'">
+        <template v-if="block.type === 'img'">
           <div :class="['d-flex flex-column align-center w-100', mobile ? 'my-6' : 'my-8']">
             <v-card
               elevation="4"
               :class="['lily-frame', mobile ? 'pa-2 rounded-lg' : 'pa-3 rounded-xl']"
               :max-width="mobile ? '92%' : '85%'"
             >
-              <v-img :src="content" width="100%" class="rounded-lg">
+              <v-img :src="block.url" width="100%" class="rounded-lg">
                 <template #placeholder>
                   <v-skeleton-loader
                     type="image"
@@ -62,7 +62,9 @@ defineEmits<{ retry: []; share: [quote: string] }>();
               >
                 <path d="M50 10 C60 40 90 50 50 90 C10 50 40 40 50 10" fill="#ff6b9d" />
               </svg>
-              <span v-if="label" :class="['lily-text', mobile ? 'mx-2' : 'mx-3']">{{ label }}</span>
+              <span v-if="block.label" :class="['lily-text', mobile ? 'mx-2' : 'mx-3']">{{
+                block.label
+              }}</span>
               <svg
                 class="lily-icon"
                 viewBox="0 0 100 100"
@@ -76,8 +78,8 @@ defineEmits<{ retry: []; share: [quote: string] }>();
           </div>
         </template>
         <template v-else>
-          <p class="my-content" :style="{ textAlign: isCenter ? 'center' : 'left' }">
-            <span>{{ content }}</span>
+          <p class="my-content">
+            <span>{{ block.content }}</span>
           </p>
         </template>
       </div>

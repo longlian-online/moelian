@@ -19,17 +19,25 @@ export class PublicWorksController {
     );
   }
 
+  // 静态子路径须注册于 {id} 之前，避免被动态参数抢占。
+  @Implement(publicContract.works.popular)
+  popular() {
+    return implement(publicContract.works.popular).handler(({ input }) =>
+      this.worksService.listPopularPublic(input.query),
+    );
+  }
+
+  @Implement(publicContract.works.suggest)
+  suggest() {
+    return implement(publicContract.works.suggest).handler(({ input }) =>
+      this.worksService.suggestPublic(input.query.key),
+    );
+  }
+
   @Implement(publicContract.works.get)
   get() {
     return implement(publicContract.works.get).handler(({ input }) =>
       this.worksService.getPublicDetail(input.params.id),
-    );
-  }
-
-  @Implement(publicContract.works.recommend)
-  recommend() {
-    return implement(publicContract.works.recommend).handler(({ input }) =>
-      this.worksService.recommendPublic(input.params.id, input.query.limit),
     );
   }
 }

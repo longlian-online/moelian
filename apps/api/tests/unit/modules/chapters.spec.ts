@@ -206,6 +206,60 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       code: 'RESOURCE_NOT_READY',
       status: 409,
     });
+
+    // 发布小说章后，公开阅读直出 blocks（剥离 imageKey），同时读侧无损兼容历史完整 http(s):// 插图 URL
+    await testDb.db.chapter.update({
+      where: { id: novelChapter.id },
+      data: { status: PublishStatus.Published, published_at: new Date() },
+    });
+    const legacyBlocksJson = JSON.stringify([
+      { type: 'text', content: '公开首段' },
+      { type: 'img', url: 'pic1' },
+      { type: 'img', url: 'https://legacy.cdn.example.com/old-pic.webp' },
+    ]);
+    const novelDirObjects = [
+      { key: 'ExtractNovel/w2/c1/index.json', size: 120 },
+      { key: 'ExtractNovel/w2/c1/pic1.webp', size: 400 },
+    ];
+    storage.readTextObject.mockResolvedValueOnce(legacyBlocksJson);
+    storage.listDirectoryObjects.mockResolvedValueOnce(novelDirObjects);
+    const publicNovel = await service.getPublicContent(novelChapter.id);
+    expect(publicNovel.novel).toEqual({
+      blocks: [
+        { type: 'text', content: '公开首段' },
+        { type: 'img', url: 'https://cdn.example.com/ExtractNovel/w2/c1/pic1.webp' },
+        { type: 'img', url: 'https://legacy.cdn.example.com/old-pic.webp' },
+      ],
+    });
+
+    // 后台预览同样兼容历史完整 URL（不输出 imageKey），而短名插图保留 imageKey
+    storage.readTextObject.mockResolvedValueOnce(legacyBlocksJson);
+    storage.listDirectoryObjects.mockResolvedValueOnce(novelDirObjects);
+    const legacyPreview = await service.preview(novelChapter.id);
+    expect(legacyPreview).toMatchObject({
+      contentType: ContentType.Novel,
+      blocks: [
+        { type: 'text', content: '公开首段' },
+        {
+          type: 'img',
+          url: 'https://cdn.example.com/ExtractNovel/w2/c1/pic1.webp',
+          imageKey: 'pic1',
+        },
+        { type: 'img', url: 'https://legacy.cdn.example.com/old-pic.webp' },
+      ],
+    });
+
+    // 短名插图在目录中缺失时抛 RESOURCE_NOT_READY
+    storage.readTextObject.mockResolvedValueOnce(
+      JSON.stringify([{ type: 'img', url: 'missing_pic' }]),
+    );
+    storage.listDirectoryObjects.mockResolvedValueOnce([
+      { key: 'ExtractNovel/w2/c1/index.json', size: 80 },
+    ]);
+    await expect(service.getPublicContent(novelChapter.id)).rejects.toMatchObject({
+      code: 'RESOURCE_NOT_READY',
+      status: 409,
+    });
   });
 
   it('覆盖改名互斥、reorder 防并发冲突、batchUpdateStatus/publishAll 联动与末章自动降级及 batchDelete', async () => {

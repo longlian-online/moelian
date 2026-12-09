@@ -2,11 +2,27 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type { AdminWorkListItem, AdminWorkListQuery } from '@moelian/contracts/admin';
-import { parsePositiveInt32 } from '@moelian/contracts/common';
+import { DAY_MS, parsePositiveInt32 } from '@moelian/contracts/common';
 import type { AdminWorkSortKey, SortOrder } from '@moelian/contracts/common';
-import type { PublicWorkListQuery } from '@moelian/contracts/public';
+import type { PublicWorkListQuery, PublicWorkPopularQuery } from '@moelian/contracts/public';
 import type { Chapter, DbClient } from '@moelian/db';
 import { containsFilter, Prisma, PublishStatus } from '@moelian/db';
+
+const HOUR_MS = 60 * 60 * 1000;
+const PUBLIC_SUGGEST_LIMIT = 8;
+
+const WORK_SUGGESTION_SELECT = {
+  id: true,
+  title: true,
+  author: true,
+  group: true,
+  content_type: true,
+  cover: true,
+} satisfies Prisma.WorkSelect;
+
+export type WorkSuggestionRow = Prisma.WorkGetPayload<{
+  select: typeof WORK_SUGGESTION_SELECT;
+}>;
 
 export const WORK_INCLUDE = {
   cover: true,
@@ -34,7 +50,9 @@ export type WorkHealthCounts = Readonly<
 
 export type LatestPublishedChapterSummary = Readonly<
   Pick<Chapter, 'id' | 'work_id' | 'title' | 'sort_order'>
->;
+> & {
+  readonly published_count: number;
+};
 
 export type PublicChapterIndexRow = Readonly<
   Pick<Chapter, 'id' | 'title' | 'sort_order' | 'page_count' | 'word_count'>
@@ -160,7 +178,7 @@ export class WorksRepository {
 
     const keyFilter = containsFilter(params.key, 'insensitive');
     if (keyFilter) {
-      where.OR = [{ title: keyFilter }, { author: keyFilter }];
+      where.OR = [{ title: keyFilter }, { author: keyFilter }, { group: keyFilter }];
     }
 
     const tags = params.tags;
@@ -204,34 +222,64 @@ export class WorksRepository {
     return { items, total };
   }
 
-  async listRecommendationsByTags(
-    workId: number,
-    limit: number,
+  async listPopularForPublic(
+    params: PublicWorkPopularQuery,
+    now: Date = new Date(),
   ): Promise<Array<WorkWithCoverAndTags>> {
-    const tags = await this.db.workTag.findMany({
-      where: { work_id: workId },
-      select: { tag_id: true },
-    });
-    if (tags.length === 0) return [];
-    const tagIds = tags.map((item) => item.tag_id);
+    const currentHourMs = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
+    const currentHourStart = new Date(currentHourMs);
+    const windowStart = new Date(currentHourMs - DAY_MS);
+    const typeFilter = params.contentType
+      ? Prisma.sql`AND w."content_type" = ${params.contentType}::"ContentType"`
+      : Prisma.empty;
+    const excludeFilter =
+      params.excludeId !== undefined ? Prisma.sql`AND w."id" <> ${params.excludeId}` : Prisma.empty;
 
-    const similarWorks = await this.db.workTag.groupBy({
-      by: ['work_id'],
+    const rows = await this.db.$queryRaw<Array<{ readonly id: number }>>(Prisma.sql`
+      WITH candidates AS (
+        SELECT w."id", w."last_chapter_published_at"
+        FROM "Work" w
+        WHERE w."status" = ${PublishStatus.Published}::"PublishStatus"
+          AND w."deleted_at" IS NULL
+          ${typeFilter}
+          ${excludeFilter}
+      )
+      SELECT w."id"::integer AS id
+      FROM candidates w
+      LEFT JOIN (
+        SELECT m."work_id",
+               SUM(m."chapter_views") AS chapter_views,
+               SUM(m."chapter_completions") AS chapter_completions
+        FROM "WorkHourlyMetric" m
+        JOIN candidates candidate ON candidate."id" = m."work_id"
+        WHERE m."stat_hour" >= ${windowStart}
+          AND m."stat_hour" < ${currentHourStart}
+        GROUP BY m."work_id"
+      ) stats ON stats."work_id" = w."id"
+      ORDER BY COALESCE(stats.chapter_views, 0) DESC,
+               COALESCE(stats.chapter_completions, 0) DESC,
+               w."last_chapter_published_at" DESC NULLS LAST,
+               w."id" DESC
+      LIMIT ${params.limit}
+    `);
+    if (rows.length === 0) return [];
+
+    return this.findByOrderedIds(rows.map((row) => row.id));
+  }
+
+  async suggestForPublic(key: string): Promise<Array<WorkSuggestionRow>> {
+    const keyFilter = containsFilter(key, 'insensitive');
+    if (!keyFilter) return [];
+    return this.db.work.findMany({
       where: {
-        tag_id: { in: tagIds },
-        work_id: { not: workId },
-        work: {
-          deleted_at: null,
-          status: PublishStatus.Published,
-        },
+        status: PublishStatus.Published,
+        deleted_at: null,
+        OR: [{ title: keyFilter }, { author: keyFilter }, { group: keyFilter }],
       },
-      _count: { tag_id: true },
-      orderBy: { _count: { tag_id: 'desc' } },
-      take: limit,
+      select: WORK_SUGGESTION_SELECT,
+      orderBy: { id: 'desc' },
+      take: PUBLIC_SUGGEST_LIMIT,
     });
-    if (similarWorks.length === 0) return [];
-
-    return this.findAdminByOrderedIds(similarWorks.map((item) => item.work_id));
   }
 
   async listLatestPublishedChaptersByWorkIds(
@@ -244,7 +292,8 @@ export class WorksRepository {
         "id"::integer AS id,
         "work_id"::integer AS work_id,
         "title",
-        "sort_order"::integer AS sort_order
+        "sort_order"::integer AS sort_order,
+        COUNT(*) OVER (PARTITION BY "work_id")::integer AS published_count
       FROM "Chapter"
       WHERE "work_id" = ANY(${ids}::integer[])
         AND "status" = 'Published'
@@ -322,9 +371,7 @@ export class WorksRepository {
     return candidates.map((item) => item.id);
   }
 
-  async findAdminByOrderedIds(
-    orderedIds: ReadonlyArray<number>,
-  ): Promise<Array<WorkWithCoverAndTags>> {
+  async findByOrderedIds(orderedIds: ReadonlyArray<number>): Promise<Array<WorkWithCoverAndTags>> {
     if (orderedIds.length === 0) return [];
     const orderMap = new Map(orderedIds.map((id, index) => [id, index]));
     const items = await this.db.work.findMany({

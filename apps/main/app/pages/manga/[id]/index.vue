@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { WorkDetailParams } from '#shared/dto/web/work';
+import { PublicWorkIdParamsSchema } from '@moelian/contracts/public';
 
 defineOptions({
   name: 'MangaDetailPage',
 });
 
 definePageMeta({
-  validate: (route) => WorkDetailParams.safeParse(route.params).success,
+  validate: (route) => PublicWorkIdParamsSchema.safeParse(route.params).success,
 });
 const { isMobile } = useDevice();
 </script>

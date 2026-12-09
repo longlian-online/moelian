@@ -22,7 +22,7 @@ const {
     fetchWorkPage(
       {
         page,
-        type: workState.value.type,
+        contentType: workState.value.contentType,
         key: workState.value.searchKey,
         tags: [...workState.value.tags],
         sortType: 'UPDATE',

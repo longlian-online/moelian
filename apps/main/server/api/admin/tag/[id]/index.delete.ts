@@ -1,9 +1,0 @@
-import { deleteById } from '#server/service/tag';
-import { TagDeleteReq } from '#shared/dto/admin/tag';
-
-export default defineWrappedResponseHandler(async (event) => {
-  const tagId = getId(event);
-
-  const validateQuery = TagDeleteReq.parse({ id: tagId });
-  await deleteById(validateQuery.id);
-});

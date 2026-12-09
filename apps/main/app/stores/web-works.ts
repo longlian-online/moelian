@@ -1,12 +1,14 @@
-import type { WorkListReq, WorkListRes } from '#shared/dto/web/work';
 import { ContentType } from '@moelian/contracts/common';
+import type { PublicWorkListOutput, PublicWorkSummary } from '@moelian/contracts/public';
+import type { FetchWorkPageQuery } from '~/utils/workList';
+
 // 后端写死的每页限制：24
 const HARDCODED_LIMIT = 24;
 
 interface WorkListState {
   page: number;
-  type: ContentType;
-  data: WorkListRes | null;
+  contentType: ContentType;
+  data: PublicWorkListOutput | null;
   isLoading: boolean;
   error: string | null;
   searchKey: string;
@@ -17,7 +19,7 @@ interface WorkListState {
 export const useWebWorkStore = defineStore('web-work', () => {
   const mangaState = reactive<WorkListState>({
     page: 1,
-    type: ContentType.Manga,
+    contentType: ContentType.Manga,
     data: null,
     isLoading: false,
     error: null,
@@ -28,7 +30,7 @@ export const useWebWorkStore = defineStore('web-work', () => {
 
   const novelState = reactive<WorkListState>({
     page: 1,
-    type: ContentType.Novel,
+    contentType: ContentType.Novel,
     data: null,
     isLoading: false,
     error: null,
@@ -45,9 +47,9 @@ export const useWebWorkStore = defineStore('web-work', () => {
     requests.set(state, controller);
     state.isLoading = true;
     state.error = null;
-    const query: WorkListReq = {
+    const query: FetchWorkPageQuery = {
       page: state.page,
-      type: state.type,
+      contentType: state.contentType,
       key: state.searchKey,
       sortType: 'UPDATE',
       tags: [...state.tags],
@@ -93,21 +95,21 @@ export const useWebWorkStore = defineStore('web-work', () => {
     void getAllNovel();
   };
 
-  const mangaList = computed(() => mangaState.data?.list ?? []);
+  const mangaList = computed(() => mangaState.data?.items ?? []);
   const mangaTotalItems = computed(() => mangaState.data?.total ?? 0);
   const mangaPageCount = computed(() => Math.ceil(mangaTotalItems.value / HARDCODED_LIMIT) || 1);
 
-  const novelList = computed(() => novelState.data?.list ?? []);
+  const novelList = computed(() => novelState.data?.items ?? []);
   const novelTotalItems = computed(() => novelState.data?.total ?? 0);
   const novelPageCount = computed(() => Math.ceil(novelTotalItems.value / HARDCODED_LIMIT) || 1);
 
   const mangaIsLoading = computed(() => mangaState.isLoading);
   const novelIsLoading = computed(() => novelState.isLoading);
 
-  const getMangaRecommendations = (workId: number): WorkListRes['list'] =>
+  const getMangaRecommendations = (workId: number): Array<PublicWorkSummary> =>
     mangaList.value.filter((work) => work.id !== workId).slice(0, 4);
 
-  const getNovelRecommendations = (workId: number): WorkListRes['list'] =>
+  const getNovelRecommendations = (workId: number): Array<PublicWorkSummary> =>
     novelList.value.filter((work) => work.id !== workId).slice(0, 4);
 
   return {

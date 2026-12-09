@@ -20,6 +20,9 @@ import type {
   PublicWorkDetail,
   PublicWorkListOutput,
   PublicWorkListQuery,
+  PublicWorkPopularQuery,
+  PublicWorkSuggestion,
+  PublicWorkSummary,
 } from '@moelian/contracts/public';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
 import {
@@ -32,6 +35,7 @@ import {
 
 import { WorksMapper } from './works.mapper.ts';
 import { WORK_INCLUDE, WorksRepository } from './works.repository.ts';
+import type { WorkWithCoverAndTags } from './works.repository.ts';
 
 export interface WorkChapterSyncOptions {
   readonly publishWork?: boolean;
@@ -51,16 +55,8 @@ export class WorksService {
 
   async listPublic(query: PublicWorkListQuery): Promise<PublicWorkListOutput> {
     const { items, total } = await this.repository.listForPublic(query);
-    if (items.length === 0) {
-      return { items: [], total };
-    }
-
-    const latestByWorkId = await this.repository.listLatestPublishedChaptersByWorkIds(
-      items.map((item) => item.id),
-    );
-
     return {
-      items: items.map((item) => this.mapper.toPublicSummary(item, latestByWorkId.get(item.id))),
+      items: await this.toPublicSummaries(items),
       total,
     };
   }
@@ -78,20 +74,17 @@ export class WorksService {
     return this.mapper.toPublicDetail(work, chapters);
   }
 
-  async recommendPublic(workId: number, limit: number): Promise<PublicWorkListOutput> {
-    const works = await this.repository.listRecommendationsByTags(workId, limit);
-    if (works.length === 0) {
-      return { items: [], total: 0 };
-    }
+  async listPopularPublic(
+    query: PublicWorkPopularQuery,
+    now?: Date,
+  ): Promise<Array<PublicWorkSummary>> {
+    const works = await this.repository.listPopularForPublic(query, now);
+    return this.toPublicSummaries(works);
+  }
 
-    const latestByWorkId = await this.repository.listLatestPublishedChaptersByWorkIds(
-      works.map((item) => item.id),
-    );
-
-    const items = works.map((item) =>
-      this.mapper.toPublicSummary(item, latestByWorkId.get(item.id)),
-    );
-    return { items, total: items.length };
+  async suggestPublic(key: string): Promise<Array<PublicWorkSuggestion>> {
+    const works = await this.repository.suggestForPublic(key);
+    return works.map((item) => this.mapper.toPublicSuggestion(item));
   }
 
   async listAdmin(query: AdminWorkListQuery): Promise<AdminWorkListOutput> {
@@ -114,7 +107,7 @@ export class WorksService {
       }
 
       const [items, healthMap] = await Promise.all([
-        this.repository.findAdminByOrderedIds(ids),
+        this.repository.findByOrderedIds(ids),
         this.repository.summarizeWorkHealth(ids),
       ]);
       return {
@@ -461,6 +454,18 @@ export class WorksService {
       workStatus: nextStatus,
       lastChapterPublishedAt: lastChapterPublishedAt ? lastChapterPublishedAt.toISOString() : null,
     };
+  }
+
+  private async toPublicSummaries(
+    items: ReadonlyArray<WorkWithCoverAndTags>,
+  ): Promise<Array<PublicWorkSummary>> {
+    if (items.length === 0) {
+      return [];
+    }
+    const latestByWorkId = await this.repository.listLatestPublishedChaptersByWorkIds(
+      items.map((item) => item.id),
+    );
+    return items.map((item) => this.mapper.toPublicSummary(item, latestByWorkId.get(item.id)));
   }
 
   private async countByTitleInTx(

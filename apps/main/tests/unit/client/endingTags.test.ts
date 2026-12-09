@@ -1,29 +1,34 @@
 import { describe, expect, it } from 'vitest';
 
+import { TagKind } from '@moelian/contracts/common';
+import type { WorkTagBadge } from '@moelian/contracts/common';
 import { filterEndingTags, isEndingTag } from '~/utils/endingTags';
+
+const genre = (id: number, name: string): WorkTagBadge => ({ id, name, kind: TagKind.Genre });
+const ending = (id: number, name: string): WorkTagBadge => ({ id, name, kind: TagKind.Ending });
 
 describe('结局标签过滤', () => {
   it('开启时保留全部标签', () => {
-    expect(filterEndingTags(['校园', 'HE', 'BE'], true)).toEqual(['校园', 'HE', 'BE']);
+    const tags = [genre(1, '校园'), ending(2, 'HE'), ending(3, 'OE')];
+    expect(filterEndingTags(tags, true)).toEqual(tags);
   });
 
-  it('关闭时移除 HE / BE，其余不变', () => {
-    expect(filterEndingTags(['校园', 'BE', 'HE', '治愈'], false)).toEqual(['校园', '治愈']);
+  it('关闭时按 kind === Ending 过滤任意结局标签（含新增 OE）', () => {
+    const school = genre(1, '校园');
+    const heal = genre(4, '治愈');
+    const tags = [school, ending(2, 'BE'), ending(3, 'HE'), ending(5, 'OE'), heal];
+    expect(filterEndingTags(tags, false)).toEqual([school, heal]);
   });
 
-  it('忽略大小写与首尾空白', () => {
-    expect(isEndingTag(' he ')).toBe(true);
-    expect(isEndingTag('be')).toBe(true);
-  });
-
-  it('不误伤包含子串的普通标签', () => {
-    expect(isEndingTag('Theme')).toBe(false);
-    expect(isEndingTag('百合')).toBe(false);
+  it('按标签分类枚举判断而非硬编码名称', () => {
+    expect(isEndingTag({ kind: TagKind.Ending })).toBe(true);
+    expect(isEndingTag({ kind: TagKind.Genre })).toBe(false);
   });
 
   it('不修改原数组', () => {
-    const tags = ['校园', 'HE'];
+    const tags = [genre(1, '校园'), ending(2, 'HE')];
+    const snapshot = [...tags];
     filterEndingTags(tags, false);
-    expect(tags).toEqual(['校园', 'HE']);
+    expect(tags).toEqual(snapshot);
   });
 });

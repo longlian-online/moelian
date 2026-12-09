@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { WorkDetailChapterItem } from '#shared/dto/web/work';
+import type { PublicWorkChapterItem } from '@moelian/contracts/public';
 
 const props = defineProps<{
-  chapters: Array<WorkDetailChapterItem>;
+  chapters: Array<PublicWorkChapterItem>;
   contentType: 'manga' | 'novel';
   mobile?: boolean;
 }>();

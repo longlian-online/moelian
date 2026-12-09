@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { TagWebItem } from '#shared/dto/web';
-import type { TagMatchMode, WorkListRes } from '#shared/dto/web/work';
+import type { TagMatchMode } from '@moelian/contracts/common';
+import type { PublicWorkListOutput } from '@moelian/contracts/public';
 
 const route = useRoute();
 const router = useRouter();
+const publicApi = usePublicApi();
 const clearFilters = () =>
   router.push({
     path: route.path,
@@ -21,16 +22,16 @@ const {
   status: tagStatus,
   error: tagError,
   refresh: refreshTags,
-} = await useApiFetch<Array<TagWebItem>>('/api/web/tag/all', { lazy: true });
+} = await useAsyncData('public-tags', () => publicApi.tags.listAll(), { lazy: true });
 const tagPending = computed(() => tagStatus.value === 'idle' || tagStatus.value === 'pending');
-const waitingForRouteTag = computed(() => route.query.tags === undefined && !tagData.value?.data);
+const waitingForRouteTag = computed(() => route.query.tags === undefined && !tagData.value);
 const selectedTags = computed(() => {
   if (route.query.tags !== undefined) {
     const raw = route.query.tags;
     return (Array.isArray(raw) ? raw : [raw]).filter((tag): tag is string => Boolean(tag));
   }
-  const tag = tagData.value?.data?.find((item) => item.id === Number(route.params.tagId));
-  return tag ? [tag.content] : [];
+  const tag = tagData.value?.find((item) => item.id === Number(route.params.tagId));
+  return tag ? [tag.name] : [];
 });
 const filterListProps = { class: 'category-filter-list py-0', bgColor: '#fcf5e8' };
 const typeOptions = [
@@ -48,7 +49,7 @@ const selectedType = computed({
     });
   },
 });
-const tagOptions = computed(() => tagData.value?.data?.map((tag) => tag.content) ?? []);
+const tagOptions = computed(() => tagData.value?.map((tag) => tag.name) ?? []);
 const tagSelection = computed({
   get: () => selectedTags.value,
   set: (value: Array<string> | null) => {
@@ -86,23 +87,22 @@ const query = computed(() => ({
   tags: selectedTags.value,
   key: String(route.query.key ?? ''),
   tagMatchMode: tagMatchMode.value,
-  sortType: 'UPDATE',
+  sortType: 'UPDATE' as const,
 }));
-const requestPage = async (page: number, signal?: AbortSignal): Promise<WorkListRes> => {
-  const types: Array<'Manga' | 'Novel'> =
-    selectedType.value === 'all'
-      ? ['Manga', 'Novel']
-      : selectedType.value === 'Novel'
-        ? ['Novel']
-        : ['Manga'];
-  const snapshot = query.value;
-  const results = await Promise.all(
-    types.map((type) => fetchWorkPage({ ...snapshot, page, type, sortType: 'UPDATE' }, signal)),
+const requestPage = async (page: number, signal?: AbortSignal): Promise<PublicWorkListOutput> => {
+  const contentType =
+    selectedType.value === 'Manga' || selectedType.value === 'Novel'
+      ? selectedType.value
+      : undefined;
+  return fetchWorkPage(
+    {
+      ...query.value,
+      page,
+      contentType,
+      sortType: 'UPDATE',
+    },
+    signal,
   );
-  return {
-    total: results.reduce((total, result) => total + result.total, 0),
-    list: results.flatMap((result) => result.list),
-  };
 };
 // 首屏作为一个整体失败或成功，避免把半份分类结果当成完整结果。
 const {
@@ -114,12 +114,12 @@ const {
 } = await useAsyncData(
   () => `category-works:${filterKey.value}`,
   (_, { signal }) =>
-    waitingForRouteTag.value ? Promise.resolve({ total: 0, list: [] }) : requestPage(1, signal),
+    waitingForRouteTag.value ? Promise.resolve({ total: 0, items: [] }) : requestPage(1, signal),
   { lazy: true },
 );
 const loading = computed(() => tagPending.value || pending.value || status.value === 'idle');
 const {
-  works: loadedWorks,
+  works,
   revision: listRevision,
   loadMore,
 } = useWorkPagination({
@@ -128,12 +128,6 @@ const {
   pending,
   requestPage,
 });
-const works = computed(() =>
-  loadedWorks.value.toSorted(
-    (a, b) =>
-      new Date(b.chapterUpdatedAt ?? 0).getTime() - new Date(a.chapterUpdatedAt ?? 0).getTime(),
-  ),
-);
 const retryResults = async () => {
   if (tagError.value) await refreshTags();
   await refresh();
