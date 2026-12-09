@@ -145,10 +145,23 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       workId: draftWork.id,
       title: '第一话',
       contentType: ContentType.Manga,
+      productId: mangaRes.id,
       pageCount: 2,
       urls: [
         'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
         'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
+      ],
+      pages: [
+        {
+          storageName: '000001.webp',
+          url: 'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
+          size: 100,
+        },
+        {
+          storageName: '000002.webp',
+          url: 'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
+          size: 200,
+        },
       ],
     });
 

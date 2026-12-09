@@ -20,7 +20,6 @@ import {
   SerialStatus,
   TagKind,
 } from '@moelian/db';
-import { stagingPrefix } from '@moelian/upload-engine/core';
 
 import { AppModule, configureApiApp } from '../../src/app.module.ts';
 import { signTestAccessToken } from '../helpers/auth.ts';
@@ -43,7 +42,7 @@ const extractRefreshCookie = (headers: {
   return REFRESH_COOKIE_PATTERN.exec(headerStr)?.[1];
 };
 
-describe('Full AppModule E2E 契约与安全验收（12 域 63 端点，PGlite 真实库）', () => {
+describe('Full AppModule E2E 契约与安全验收（10 域 57 端点，PGlite 真实库）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication | undefined;
 
@@ -162,7 +161,7 @@ describe('Full AppModule E2E 契约与安全验收（12 域 63 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部 12 个业务域与 63 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部 10 个业务域与 57 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -188,7 +187,7 @@ describe('Full AppModule E2E 契约与安全验收（12 域 63 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(63);
+    expect(operationCount).toBe(57);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -898,17 +897,28 @@ describe('Full AppModule E2E 契约与安全验收（12 域 63 端点，PGlite �
     expect(emptyWorkRes.statusCode).toBe(400);
     expect(emptyWorkRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
 
-    const emptyStagingRes = await instance.inject({
+    const emptyUploadInitRes = await instance.inject({
       method: 'POST',
-      url: '/admin/staging-units',
+      url: '/admin/works/1/chapters/uploads',
       headers: {
         authorization: `Bearer ${adminToken}`,
         'content-type': 'application/json',
       },
       payload: '',
     });
-    expect(emptyStagingRes.statusCode).toBe(400);
-    expect(emptyStagingRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
+    expect(emptyUploadInitRes.statusCode).toBe(400);
+    expect(emptyUploadInitRes.json()).toMatchObject({ code: 'BAD_REQUEST' });
+
+    const retiredStagingRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/staging-units',
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        'content-type': 'application/json',
+      },
+      payload: '{}',
+    });
+    expect(retiredStagingRes.statusCode).toBe(404);
 
     const retiredBatchRes = await instance.inject({
       method: 'POST',
@@ -924,42 +934,17 @@ describe('Full AppModule E2E 契约与安全验收（12 域 63 端点，PGlite �
     expect(errorSpy).not.toHaveBeenCalled();
   });
 
-  it('覆盖 resources.verify、stagingUnits 全链路、chapters.updateNovelIndex 与 2MB 流式 413 拒收', async () => {
-    const encoder = new TextEncoder();
+  it('覆盖 resources.verify、单作直传（initUpload / presignUpload / commitUpload）、单章替换、小说在线改字 COW 与 512KB 流式 413 限制', async () => {
     const { storage, objects } = createInMemoryFakeStorage();
-
+    const { app: instance } = await bootFullApp({ storage });
     const admin = await testDb.db.admin.create({
       data: {
-        username: 'staging_e2e_admin',
-        nickname: '收稿站务',
+        username: 'direct_upload_admin',
+        nickname: '直传站务',
         password: 'hash',
         status: AccountStatus.Active,
       },
     });
-    const mangaWork = await testDb.db.work.create({
-      data: {
-        title: 'E2E 漫画作品',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
-    });
-    const novelWork = await testDb.db.work.create({
-      data: {
-        title: 'E2E 小说作品',
-        content_type: ContentType.Novel,
-        author: '作者',
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
-    });
-
-    const { app: instance } = await bootFullApp({ storage });
     const token = await signToken({ id: admin.id, username: admin.username });
     const jsonHeaders = {
       authorization: `Bearer ${token}`,
@@ -996,268 +981,204 @@ describe('Full AppModule E2E 契约与安全验收（12 域 63 端点，PGlite �
     expect(verifyOk.statusCode).toBe(200);
     expect(verifyOk.json()).toMatchObject({ id: createdResource.id, verified: true });
 
-    // 2. 漫画 StagingUnit 完整 HTTP 链路
-    const mangaCreateRes = await instance.inject({
+    const mangaWork = await testDb.db.work.create({
+      data: {
+        title: 'E2E 直传漫画',
+        content_type: ContentType.Manga,
+        author: '作者',
+        description: '简介',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+    });
+    const novelWork = await testDb.db.work.create({
+      data: {
+        title: 'E2E 直传小说',
+        content_type: ContentType.Novel,
+        author: '作者',
+        description: '简介',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+    });
+
+    // 2. 漫画直传全链路（initUpload -> presignUpload -> commitUpload）
+    const mangaFiles = [
+      { storageName: '000001.webp', size: 128 },
+      { storageName: '000002.webp', size: 256 },
+    ];
+    const initRes = await instance.inject({
       method: 'POST',
-      url: '/admin/staging-units',
+      url: `/admin/works/${mangaWork.id}/chapters/uploads`,
       headers: jsonHeaders,
-      payload: JSON.stringify({
-        requestId: 'e2e-manga-unit-1',
-        contentType: ContentType.Manga,
-        title: '第一话',
-        sortHint: 1,
-        files: [
-          {
-            fileId: 'p1',
-            storageName: 'raw_1.webp',
-            originalName: '01.jpg',
-            size: 120,
-            kept: true,
-          },
-          {
-            fileId: 'p2',
-            storageName: 'raw_2.webp',
-            originalName: '999_tail.jpg',
-            size: 60,
-            kept: true,
-            flaggedReason: 'suspicious_tail_name',
-          },
-        ],
-      }),
+      payload: JSON.stringify({ title: '直传第一话', files: mangaFiles }),
     });
-    expect(mangaCreateRes.statusCode).toBe(201);
-    const mangaUnit = mangaCreateRes.json<{ id: string; version: number }>();
-    const mangaPrefix = stagingPrefix(mangaUnit.id);
-    objects.set(`${mangaPrefix}raw_1.webp`, new Uint8Array(120));
-    objects.set(`${mangaPrefix}raw_2.webp`, new Uint8Array(60));
-
-    const sealRes = await instance.inject({
-      method: 'POST',
-      url: `/admin/staging-units/${mangaUnit.id}/seal`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(sealRes.statusCode).toBe(200);
-    const sealed = sealRes.json<{ version: number; status: string; pageCount: number }>();
-    expect(sealed).toMatchObject({ status: 'Ready', pageCount: 2 });
-
-    const listRes = await instance.inject({
-      method: 'GET',
-      url: '/admin/staging-units?status=Ready&unboundOnly=true&page=1&limit=20',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(listRes.statusCode).toBe(200);
-    const listBody = listRes.json<{
-      items: Array<{ id: string; flaggedCount: number; previewUrl: string | null }>;
-      total: number;
+    expect(initRes.statusCode).toBe(201);
+    const initBody = initRes.json<{
+      resourceId: number;
+      originalProductId: number | null;
+      files: Array<{ storageName: string; size: number; url: string }>;
     }>();
-    expect(listBody.total).toBe(1);
-    expect(listBody.items[0]).toMatchObject({ id: mangaUnit.id, flaggedCount: 1 });
-    expect(listBody.items[0]?.previewUrl).toContain('raw_1.webp');
+    expect(initBody.originalProductId).toBeNull();
+    expect(initBody.files).toHaveLength(2);
 
-    const getRes = await instance.inject({
-      method: 'GET',
-      url: `/admin/staging-units/${mangaUnit.id}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(getRes.statusCode).toBe(200);
-
-    const patchRes = await instance.inject({
-      method: 'PATCH',
-      url: `/admin/staging-units/${mangaUnit.id}`,
-      headers: jsonHeaders,
-      payload: JSON.stringify({
-        version: sealed.version,
-        workId: mangaWork.id,
-        files: [
-          { fileId: 'p1', kept: true },
-          { fileId: 'p2', kept: false },
-        ],
-      }),
-    });
-    expect(patchRes.statusCode).toBe(200);
-    const patched = patchRes.json<{ version: number; pageCount: number }>();
-    expect(patched.pageCount).toBe(1);
-
-    const stalePatchRes = await instance.inject({
-      method: 'PATCH',
-      url: `/admin/staging-units/${mangaUnit.id}`,
-      headers: jsonHeaders,
-      payload: JSON.stringify({ version: sealed.version, title: '过期版本' }),
-    });
-    expect(stalePatchRes.statusCode).toBe(409);
-    expect(stalePatchRes.json()).toMatchObject({ code: 'UPLOAD_STATE_CONFLICT' });
-
-    const presignAppendRes = await instance.inject({
+    const presignRes = await instance.inject({
       method: 'POST',
-      url: `/admin/staging-units/${mangaUnit.id}/files/presign`,
+      url: `/admin/works/${mangaWork.id}/chapters/uploads/${initBody.resourceId}/presign`,
       headers: jsonHeaders,
-      payload: JSON.stringify({
-        version: patched.version,
-        files: [{ ext: 'webp', size: 96 }],
-      }),
+      payload: JSON.stringify({ storageNames: ['000002.webp'] }),
     });
-    expect(presignAppendRes.statusCode).toBe(200);
-    const presignedAppend = presignAppendRes.json<{
-      version: number;
-      files: Array<{ fileId: string; storageName: string; size: number; url: string | null }>;
-    }>();
-    const appendSlot = presignedAppend.files[0];
-    expect(appendSlot?.url).not.toBeNull();
-    if (appendSlot !== undefined) {
-      objects.set(`${mangaPrefix}${appendSlot.storageName}`, new Uint8Array(96));
-    }
-
-    const commitAppendRes = await instance.inject({
-      method: 'POST',
-      url: `/admin/staging-units/${mangaUnit.id}/files/commit`,
-      headers: jsonHeaders,
-      payload: JSON.stringify({
-        version: patched.version,
-        files: [
-          {
-            fileId: appendSlot?.fileId ?? '',
-            storageName: appendSlot?.storageName ?? '',
-            originalName: '003-fix.webp',
-            size: 96,
-            kept: true,
-          },
-        ],
-      }),
+    expect(presignRes.statusCode).toBe(200);
+    expect(presignRes.json()).toMatchObject({
+      resourceId: initBody.resourceId,
+      files: [{ storageName: '000002.webp' }],
     });
-    expect(commitAppendRes.statusCode).toBe(200);
-    const committedAppend = commitAppendRes.json<{ version: number; pageCount: number }>();
-    expect(committedAppend.pageCount).toBe(2);
 
-    const promoteRes = await instance.inject({
+    const mangaRes = await testDb.db.resource.findUnique({ where: { id: initBody.resourceId } });
+    const mangaPrefix = mangaRes?.key ?? '';
+    expect(mangaPrefix.startsWith(`ExtractManga/work-${mangaWork.id}/`)).toBe(true);
+    objects.set(`${mangaPrefix}000001.webp`, new Uint8Array(128));
+    objects.set(`${mangaPrefix}000002.webp`, new Uint8Array(256));
+
+    const commitRes = await instance.inject({
       method: 'POST',
-      url: `/admin/staging-units/${mangaUnit.id}/promote`,
+      url: `/admin/works/${mangaWork.id}/chapters/uploads/${initBody.resourceId}/commit`,
       headers: jsonHeaders,
       payload: JSON.stringify({
-        version: committedAppend.version,
-        workId: mangaWork.id,
+        title: '直传第一话',
+        files: mangaFiles,
         autoPublish: true,
         publishWork: true,
       }),
     });
-    expect(promoteRes.statusCode).toBe(200);
-    const promoted = promoteRes.json<{
+    expect(commitRes.statusCode).toBe(200);
+    const committed = commitRes.json<{
       chapterId: number;
       chapterStatus: string;
       workStatus: string;
+      pageCount: number | null;
     }>();
-    expect(promoted).toMatchObject({
+    expect(committed).toMatchObject({
       chapterStatus: PublishStatus.Published,
       workStatus: PublishStatus.Published,
+      pageCount: 2,
     });
-    const promotedChapter = await testDb.db.chapter.findUnique({
-      where: { id: promoted.chapterId },
-      include: { product: true },
-    });
-    expect(objects.has(`${promotedChapter?.product?.key ?? ''}000001.webp`)).toBe(true);
-    expect(objects.has(`${promotedChapter?.product?.key ?? ''}000002.webp`)).toBe(true);
-    expect(objects.has(`${promotedChapter?.product?.key ?? ''}000003.webp`)).toBe(false);
 
-    // 3. 小说暂存改字 -> 转正 -> 预览透出 imageKey -> 已入库写时复制改字
-    const initNovelBytes = encoder.encode(
+    // 3. 单章替换与并发 originalProductId 冲突检查
+    const replaceFiles = [{ storageName: '000001.webp', size: 96 }];
+    const replaceInitRes = await instance.inject({
+      method: 'POST',
+      url: `/admin/works/${mangaWork.id}/chapters/uploads`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({ targetChapterId: committed.chapterId, files: replaceFiles }),
+    });
+    expect(replaceInitRes.statusCode).toBe(201);
+    const replaceInit = replaceInitRes.json<{
+      resourceId: number;
+      originalProductId: number | null;
+    }>();
+    expect(replaceInit.originalProductId).toBe(initBody.resourceId);
+
+    const replaceResRow = await testDb.db.resource.findUnique({
+      where: { id: replaceInit.resourceId },
+    });
+    objects.set(`${replaceResRow?.key ?? ''}000001.webp`, new Uint8Array(96));
+
+    const staleCommitRes = await instance.inject({
+      method: 'POST',
+      url: `/admin/works/${mangaWork.id}/chapters/uploads/${replaceInit.resourceId}/commit`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        targetChapterId: committed.chapterId,
+        originalProductId: initBody.resourceId + 999,
+        files: replaceFiles,
+      }),
+    });
+    expect(staleCommitRes.statusCode).toBe(409);
+    expect(staleCommitRes.json()).toMatchObject({ code: 'UPLOAD_STATE_CONFLICT' });
+
+    const replaceCommitRes = await instance.inject({
+      method: 'POST',
+      url: `/admin/works/${mangaWork.id}/chapters/uploads/${replaceInit.resourceId}/commit`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({
+        targetChapterId: committed.chapterId,
+        originalProductId: replaceInit.originalProductId,
+        files: replaceFiles,
+      }),
+    });
+    expect(replaceCommitRes.statusCode).toBe(200);
+    expect(replaceCommitRes.json()).toMatchObject({
+      chapterId: committed.chapterId,
+      title: '直传第一话',
+      pageCount: 1,
+      chapterStatus: PublishStatus.Published,
+    });
+    const replacedOldResource = await testDb.db.resource.findUnique({
+      where: { id: initBody.resourceId },
+    });
+    expect(replacedOldResource?.status).toBe(ResourceStatus.Pending);
+
+    // 4. 小说直传 -> 预览透出 imageKey -> 已入库在线改字 COW -> 公开阅读直出
+    const encoder = new TextEncoder();
+    const novelIndexBytes = encoder.encode(
       JSON.stringify([
-        { type: 'text', content: '初稿正文' },
+        { type: 'text', content: '直传小说正文' },
         { type: 'img', url: 'placeholder_1' },
       ]),
     );
-    const novelCreateRes = await instance.inject({
+    const novelFiles = [
+      { storageName: 'index.json', size: novelIndexBytes.byteLength },
+      { storageName: 'placeholder_1.webp', size: 150 },
+    ];
+    const novelInitRes = await instance.inject({
       method: 'POST',
-      url: '/admin/staging-units',
+      url: `/admin/works/${novelWork.id}/chapters/uploads`,
+      headers: jsonHeaders,
+      payload: JSON.stringify({ title: '直传第一章', files: novelFiles }),
+    });
+    expect(novelInitRes.statusCode).toBe(201);
+    const novelInit = novelInitRes.json<{ resourceId: number }>();
+    const novelResRow = await testDb.db.resource.findUnique({
+      where: { id: novelInit.resourceId },
+    });
+    objects.set(`${novelResRow?.key ?? ''}index.json`, novelIndexBytes);
+    objects.set(`${novelResRow?.key ?? ''}placeholder_1.webp`, new Uint8Array(150));
+
+    const novelCommitRes = await instance.inject({
+      method: 'POST',
+      url: `/admin/works/${novelWork.id}/chapters/uploads/${novelInit.resourceId}/commit`,
       headers: jsonHeaders,
       payload: JSON.stringify({
-        requestId: 'e2e-novel-unit-1',
-        contentType: ContentType.Novel,
-        title: '小说第一章',
-        files: [
-          {
-            fileId: 'idx',
-            storageName: 'index.json',
-            originalName: 'index.json',
-            size: initNovelBytes.byteLength,
-            kept: true,
-          },
-          {
-            fileId: 'img1',
-            storageName: 'placeholder_1.webp',
-            originalName: '1.webp',
-            size: 180,
-            kept: true,
-          },
-        ],
+        title: '直传第一章',
+        files: novelFiles,
+        autoPublish: true,
+        publishWork: true,
       }),
     });
-    expect(novelCreateRes.statusCode).toBe(201);
-    const novelUnit = novelCreateRes.json<{ id: string }>();
-    const novelPrefix = stagingPrefix(novelUnit.id);
-    objects.set(`${novelPrefix}index.json`, initNovelBytes);
-    objects.set(`${novelPrefix}placeholder_1.webp`, new Uint8Array(180));
-
-    const novelSealRes = await instance.inject({
-      method: 'POST',
-      url: `/admin/staging-units/${novelUnit.id}/seal`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(novelSealRes.statusCode).toBe(200);
-    const novelSealed = novelSealRes.json<{ version: number }>();
-
-    const stagingEditRes = await instance.inject({
-      method: 'PUT',
-      url: `/admin/staging-units/${novelUnit.id}/novel-index`,
-      headers: jsonHeaders,
-      payload: JSON.stringify({
-        version: novelSealed.version,
-        blocks: [
-          { type: 'text', content: '暂存修订正文' },
-          { type: 'img', url: 'placeholder_1' },
-        ],
-      }),
-    });
-    expect(stagingEditRes.statusCode).toBe(200);
-    const stagingEdited = stagingEditRes.json<{ version: number; wordCount: number }>();
-    expect(stagingEdited.wordCount).toBe(6);
-
-    const novelPromoteRes = await instance.inject({
-      method: 'POST',
-      url: `/admin/staging-units/${novelUnit.id}/promote`,
-      headers: jsonHeaders,
-      payload: JSON.stringify({
-        version: stagingEdited.version,
-        workId: novelWork.id,
-        autoPublish: false,
-        publishWork: false,
-      }),
-    });
-    expect(novelPromoteRes.statusCode).toBe(200);
-    const novelPromoted = novelPromoteRes.json<{ chapterId: number }>();
-    const oldChapterBeforeEdit = await testDb.db.chapter.findUnique({
-      where: { id: novelPromoted.chapterId },
-      select: { product_id: true },
-    });
+    expect(novelCommitRes.statusCode).toBe(200);
+    const novelCommitted = novelCommitRes.json<{ chapterId: number; wordCount: number | null }>();
+    expect(novelCommitted.wordCount).toBe(6);
 
     const previewRes = await instance.inject({
       method: 'GET',
-      url: `/admin/chapters/${novelPromoted.chapterId}/preview`,
+      url: `/admin/chapters/${novelCommitted.chapterId}/preview`,
       headers: { authorization: `Bearer ${token}` },
     });
     expect(previewRes.statusCode).toBe(200);
     expect(previewRes.json()).toMatchObject({
       contentType: ContentType.Novel,
       blocks: [
-        { type: 'text', content: '暂存修订正文' },
-        {
-          type: 'img',
-          imageKey: 'placeholder_1',
-        },
+        { type: 'text', content: '直传小说正文' },
+        { type: 'img', imageKey: 'placeholder_1' },
       ],
     });
 
     const chapterEditRes = await instance.inject({
       method: 'PUT',
-      url: `/admin/chapters/${novelPromoted.chapterId}/novel-index`,
+      url: `/admin/chapters/${novelCommitted.chapterId}/novel-index`,
       headers: jsonHeaders,
       payload: JSON.stringify({
         blocks: [
@@ -1273,122 +1194,45 @@ describe('Full AppModule E2E 契约与安全验收（12 域 63 端点，PGlite �
       productId: number;
     }>();
     expect(chapterEdited.wordCount).toBe(11);
-    expect(chapterEdited.productId).not.toBe(oldChapterBeforeEdit?.product_id);
-    const oldProdAfter = await testDb.db.resource.findUnique({
-      where: { id: oldChapterBeforeEdit?.product_id ?? 0 },
+    expect(chapterEdited.productId).not.toBe(novelInit.resourceId);
+    const oldNovelProd = await testDb.db.resource.findUnique({
+      where: { id: novelInit.resourceId },
     });
-    expect(oldProdAfter?.status).toBe(ResourceStatus.Pending);
+    expect(oldNovelProd?.status).toBe(ResourceStatus.Pending);
 
-    // 4. batchPromote 与 discard
-    const batchUnitRes = await instance.inject({
-      method: 'POST',
-      url: '/admin/staging-units',
-      headers: jsonHeaders,
-      payload: JSON.stringify({
-        requestId: 'e2e-batch-unit-1',
-        contentType: ContentType.Novel,
-        title: '小说第二章',
-        files: [
-          {
-            fileId: 'idx',
-            storageName: 'index.json',
-            originalName: 'index.json',
-            size: encoder.encode('[{"type":"text","content":"第二章"}]').byteLength,
-            kept: true,
-          },
-        ],
-      }),
+    const editedNovelProd = await testDb.db.resource.findUnique({
+      where: { id: chapterEdited.productId },
     });
-    expect(batchUnitRes.statusCode).toBe(201);
-    const batchUnit = batchUnitRes.json<{ id: string }>();
-    objects.set(
-      `${stagingPrefix(batchUnit.id)}index.json`,
-      encoder.encode('[{"type":"text","content":"第二章"}]'),
-    );
-    const batchSeal = await instance.inject({
-      method: 'POST',
-      url: `/admin/staging-units/${batchUnit.id}/seal`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    const batchSealed = batchSeal.json<{ version: number }>();
-
-    const batchPromoteRes = await instance.inject({
-      method: 'POST',
-      url: '/admin/staging-units/batch-promote',
-      headers: jsonHeaders,
-      payload: JSON.stringify({
-        workId: novelWork.id,
-        units: [{ id: batchUnit.id, version: batchSealed.version }],
-        autoPublish: true,
-        publishWork: true,
-      }),
-    });
-    expect(batchPromoteRes.statusCode).toBe(200);
-    const batchPromoted = batchPromoteRes.json<{
-      workId: number;
-      workStatus: string;
-      promoted: Array<{ chapterId: number }>;
-    }>();
-    expect(batchPromoted).toMatchObject({
-      workId: novelWork.id,
-      workStatus: PublishStatus.Published,
-    });
-
-    const publicNovelChapterId = batchPromoted.promoted[0]?.chapterId;
-    expect(publicNovelChapterId).toBeDefined();
-    const publicNovelContentRes = await instance.inject({
+    const publicContentRes = await instance.inject({
       method: 'GET',
-      url: `/public/chapters/${publicNovelChapterId}/content`,
+      url: `/public/chapters/${novelCommitted.chapterId}/content`,
     });
-    expect(publicNovelContentRes.statusCode).toBe(200);
-    expect(publicNovelContentRes.json()).toMatchObject({
-      chapterId: publicNovelChapterId,
+    expect(publicContentRes.statusCode).toBe(200);
+    expect(publicContentRes.json()).toMatchObject({
+      chapterId: novelCommitted.chapterId,
       contentType: ContentType.Novel,
       novel: {
-        blocks: [{ type: 'text', content: '第二章' }],
+        blocks: [
+          { type: 'text', content: '已入库在线改字后的正文' },
+          {
+            type: 'img',
+            url: `https://cdn.example.com/${editedNovelProd?.key ?? ''}placeholder_1.webp`,
+          },
+        ],
       },
     });
 
-    const discardTargetRes = await instance.inject({
+    // 5. POST /admin/works/{workId}/chapters/uploads 超 512KB 流式 413 拦截
+    const oversizedInitRes = await instance.inject({
       method: 'POST',
-      url: '/admin/staging-units',
-      headers: jsonHeaders,
-      payload: JSON.stringify({
-        requestId: 'e2e-discard-unit',
-        contentType: ContentType.Manga,
-        title: '待放弃单元',
-        files: [
-          {
-            fileId: 'p1',
-            storageName: '000001.webp',
-            originalName: '01.jpg',
-            size: 100,
-            kept: true,
-          },
-        ],
-      }),
-    });
-    expect(discardTargetRes.statusCode).toBe(201);
-    const discardId = discardTargetRes.json<{ id: string }>().id;
-    const discardRes = await instance.inject({
-      method: 'DELETE',
-      url: `/admin/staging-units/${discardId}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(discardRes.statusCode).toBe(200);
-    expect(discardRes.json()).toEqual({ id: discardId, discarded: true });
-
-    // 5. POST /admin/staging-units 超 2MB 载荷流式 413 拦截
-    const oversizedRes = await instance.inject({
-      method: 'POST',
-      url: '/admin/staging-units',
+      url: `/admin/works/${mangaWork.id}/chapters/uploads`,
       headers: {
         ...jsonHeaders,
-        'content-length': String(2 * 1024 * 1024 + 1),
+        'content-length': String(512 * 1024 + 1),
       },
       payload: '{}',
     });
-    expect(oversizedRes.statusCode).toBe(413);
-    expect(oversizedRes.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
+    expect(oversizedInitRes.statusCode).toBe(413);
+    expect(oversizedInitRes.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
   });
 });

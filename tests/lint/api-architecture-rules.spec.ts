@@ -68,9 +68,9 @@ ruleTester.run('api-architecture', apiArchitecture, {
     {
       filename: '/repo/apps/api/src/jobs/cleanup/cleanup.scheduler.ts',
       code: [
+        "import { ResourcesService } from '#modules/resources/resources.service.ts';",
         "import { SessionsService } from '#modules/sessions/sessions.service.ts';",
-        "import { StagingUnitsService } from '#modules/uploads/staging-units.service.ts';",
-        'export const refs = [SessionsService, StagingUnitsService];',
+        'export const refs = [ResourcesService, SessionsService];',
       ].join('\n'),
     },
     {
@@ -202,7 +202,7 @@ ruleTester.run('api-architecture', apiArchitecture, {
       errors: [{ messageId: 'noInjectableInPureSlot' }],
     },
     {
-      filename: '/repo/apps/api/src/modules/uploads/staging-units.helper.ts',
+      filename: '/repo/apps/api/src/modules/chapters/chapter-upload.helper.ts',
       code: '@Injectable()\nexport class BadHelper {}\n',
       errors: [{ messageId: 'noInjectableInPureSlot' }],
     },
@@ -262,8 +262,8 @@ ruleTester.run('api-architecture', apiArchitecture, {
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {
-      filename: '/repo/apps/api/tests/unit/modules/staging-units.spec.ts',
-      code: "import { StagingUnitsService } from '../../../src/modules/uploads/staging-units.service.ts';\nexport const s = StagingUnitsService;\n",
+      filename: '/repo/apps/api/tests/unit/modules/chapter-uploads.spec.ts',
+      code: "import { ChapterUploadService } from '../../../src/modules/chapters/chapter-upload.service.ts';\nexport const s = ChapterUploadService;\n",
       errors: [{ messageId: 'preferSubpathImport' }],
     },
     {

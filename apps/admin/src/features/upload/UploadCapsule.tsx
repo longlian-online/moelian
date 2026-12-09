@@ -1,9 +1,7 @@
 import { Button, Popover, ProgressBar } from '@heroui/react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import {
   AlertTriangle,
-  ArrowRight,
   CheckCircle2,
   CloudUpload,
   Loader2,
@@ -18,8 +16,6 @@ import { useState } from 'react';
 
 import { MotionSize } from '@/components/motion/MotionSize';
 import { TruncatedText } from '@/components/TruncatedText';
-import { DEFAULT_STAGING_SEARCH } from '@/features/staging/search';
-import { DEFAULT_WORK_STUDIO_SEARCH } from '@/features/works/work-search-params';
 import { MOTION_SIZE_DURATION_MS, MOTION_TWEEN } from '@/lib/motion';
 import { orpc } from '@/lib/orpc';
 import { tv } from '@/lib/tv';
@@ -66,17 +62,13 @@ const JOB_STATUS_LABELS: Readonly<Record<UploadJobStatus, string>> = {
   cancelled: '已取消',
 };
 
-const resolveJobModeLabel = (job: UploadJobSnapshot): string => {
-  if (job.replaceChapterId !== null) {
-    return '单章替换';
-  }
-  return job.autoPromote ? '直传入库' : '传至暂存';
-};
+const resolveJobModeLabel = (job: UploadJobSnapshot): string =>
+  job.replaceChapterId !== null ? '单章替换' : '直传入库';
 
 const handleCancelJob = async (job: UploadJobSnapshot): Promise<void> => {
   const confirmed = await confirm({
     title: '取消当前上传任务？',
-    description: '将中止未完成的上传并清理云端未封板暂存分片，已完成的章节不受影响。',
+    description: '将中止未完成的上传，未提交的文件将由系统自动清理，已入库章节不受影响。',
     confirmLabel: '确认取消',
     cancelLabel: '继续上传',
     tone: 'danger',
@@ -90,7 +82,7 @@ const UploadJobTitle = ({ job }: { readonly job: UploadJobSnapshot }) => {
   // enabled: false 仅响应式订阅作品详情缓存，不额外发网络请求。
   const cachedWorkQuery = useQuery({
     ...orpc.admin.works.get.queryOptions({
-      input: { params: { id: job.workId ?? 1 } },
+      input: { params: { id: job.workId } },
     }),
     enabled: false,
   });
@@ -98,9 +90,7 @@ const UploadJobTitle = ({ job }: { readonly job: UploadJobSnapshot }) => {
   const title =
     job.sourceBundleName !== null && job.sourceBundleName.trim().length > 0
       ? job.sourceBundleName
-      : job.workId !== null
-        ? (cachedWorkQuery.data?.title ?? `作品 #${job.workId}`)
-        : (job.units[0]?.title ?? '批量上传任务');
+      : (cachedWorkQuery.data?.title ?? `作品 #${job.workId}`);
 
   return <TruncatedText className="text-xs font-medium text-foreground" text={title} />;
 };
@@ -110,40 +100,23 @@ export const UploadCapsule = () => {
   const snapshot = useUploadSnapshot();
   const { capsule } = snapshot;
 
-  const restoredJobs = snapshot.jobs.filter(
-    (job) => job.restored && job.status === 'paused' && job.capabilities.canResume,
-  );
-  const manuallyPausedCount = snapshot.jobs.filter(
-    (job) => !job.restored && job.status === 'paused' && job.capabilities.canResume,
+  const pausedCount = snapshot.jobs.filter(
+    (job) => job.status === 'paused' && job.capabilities.canResume,
   ).length;
 
   const hasFailures = capsule.failedJobCount > 0;
-  const restoredPendingCount = capsule.restoredPendingCount;
-  const hasRestoredPending = restoredPendingCount > 0;
-  const hasManuallyPaused = manuallyPausedCount > 0;
+  const hasPaused = pausedCount > 0;
 
   const tone =
     capsule.mode === 'attention'
-      ? hasFailures || hasRestoredPending || hasManuallyPaused
+      ? hasFailures || hasPaused
         ? 'failed'
         : 'ready'
       : capsule.mode === 'active'
         ? 'active'
         : 'idle';
 
-  const handleResumeRestored = (): void => {
-    for (const job of restoredJobs) {
-      void uploadEngine.control(job.jobId, 'resume');
-    }
-  };
-
-  const attentionKey = hasFailures
-    ? 'failed'
-    : hasRestoredPending
-      ? 'restored'
-      : hasManuallyPaused
-        ? 'paused'
-        : 'completed';
+  const attentionKey = hasFailures ? 'failed' : hasPaused ? 'paused' : 'completed';
 
   return (
     <Popover isOpen={popoverOpen} onOpenChange={setPopoverOpen}>
@@ -246,23 +219,14 @@ export const UploadCapsule = () => {
                     />
                     <span className="tabular-nums">有失败项</span>
                   </>
-                ) : hasRestoredPending ? (
-                  <>
-                    <RotateCcw
-                      aria-hidden="true"
-                      className="size-3.5 text-warning"
-                      strokeWidth={1.75}
-                    />
-                    <span className="tabular-nums">待续传 {restoredPendingCount} 项</span>
-                  </>
-                ) : hasManuallyPaused ? (
+                ) : hasPaused ? (
                   <>
                     <Pause
                       aria-hidden="true"
                       className="size-3.5 text-warning"
                       strokeWidth={1.75}
                     />
-                    <span className="tabular-nums">已暂停 {manuallyPausedCount} 项</span>
+                    <span className="tabular-nums">已暂停 {pausedCount} 项</span>
                   </>
                 ) : (
                   <>
@@ -294,33 +258,6 @@ export const UploadCapsule = () => {
             ) : null}
           </div>
 
-          {!snapshot.opfsAvailable ? (
-            <div
-              className="
-                border-b border-separator bg-warning/10 px-4 py-2 text-2xs/relaxed text-foreground
-              "
-            >
-              当前浏览器不支持 OPFS 断点缓存，刷新页面后需重新选择原文件。
-            </div>
-          ) : null}
-
-          {hasRestoredPending ? (
-            <div
-              className="
-                flex items-center justify-between gap-2 border-b border-warning/30 bg-warning/10
-                px-4 py-2.5 text-xs
-              "
-              data-testid="upload-restore-banner"
-            >
-              <span className="min-w-0 flex-1 text-foreground">
-                检测到 {restoredPendingCount} 项待续传任务，可直接原地继续。
-              </span>
-              <Button size="sm" type="button" variant="primary" onPress={handleResumeRestored}>
-                全部继续上传
-              </Button>
-            </div>
-          ) : null}
-
           <div className="studio-scrollbar max-h-96 overflow-y-auto p-3">
             {snapshot.jobs.length === 0 ? (
               <p className="py-8 text-center text-xs text-muted">暂无进行中的上传任务</p>
@@ -330,13 +267,6 @@ export const UploadCapsule = () => {
                   const failedUnits = job.units.filter(
                     (unit) => unit.status === 'failed' && unit.error !== null,
                   );
-                  const sealedUnits = job.units.filter(
-                    (unit) => unit.status === 'ready' && unit.stagingUnitId !== null,
-                  );
-                  const isFinished = job.status === 'completed' || job.status === 'partial-failed';
-                  const showStagingCta = !job.autoPromote && isFinished && sealedUnits.length > 0;
-                  const singleSealedUnitId =
-                    sealedUnits.length === 1 ? (sealedUnits[0]?.stagingUnitId ?? null) : null;
                   const progressColor =
                     job.status === 'failed' || job.status === 'partial-failed'
                       ? 'danger'
@@ -404,52 +334,6 @@ export const UploadCapsule = () => {
                       ) : null}
 
                       <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
-                        {showStagingCta ? (
-                          <>
-                            <Link
-                              className="
-                                mr-auto inline-flex h-8 studio-press items-center gap-1 rounded-lg
-                                bg-accent-soft px-2.5 text-xs font-medium
-                                text-accent-soft-foreground transition-colors
-                                hover:bg-accent-soft-hover
-                              "
-                              data-testid={`upload-job-staging-cta-${job.jobId}`}
-                              search={
-                                singleSealedUnitId !== null
-                                  ? { ...DEFAULT_STAGING_SEARCH, unitId: singleSealedUnitId }
-                                  : DEFAULT_STAGING_SEARCH
-                              }
-                              to="/staging"
-                              onClick={() => setPopoverOpen(false)}
-                            >
-                              <span>
-                                {singleSealedUnitId !== null ? '前往收稿台整理' : '前往收稿台'}
-                              </span>
-                              <ArrowRight
-                                aria-hidden="true"
-                                className="size-3 shrink-0"
-                                strokeWidth={1.75}
-                              />
-                            </Link>
-                            {job.workId !== null ? (
-                              <Link
-                                className="
-                                  inline-flex h-8 studio-press items-center gap-1 rounded-lg border
-                                  border-separator bg-surface px-2 text-xs font-medium text-muted
-                                  transition-colors
-                                  hover:bg-surface-secondary hover:text-foreground
-                                "
-                                params={{ workId: String(job.workId) }}
-                                search={DEFAULT_WORK_STUDIO_SEARCH}
-                                to="/works/$workId"
-                                onClick={() => setPopoverOpen(false)}
-                              >
-                                查看作品
-                              </Link>
-                            ) : null}
-                          </>
-                        ) : null}
-
                         {job.capabilities.canPause ? (
                           <Button
                             size="sm"

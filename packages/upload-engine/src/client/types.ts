@@ -1,11 +1,9 @@
 import type {
   AdminResourceUploadType,
   ContentType,
-  SuggestedWorkMeta,
+  MangaAllowedExt,
 } from '@moelian/contracts/common';
 
-import type { UploadIdbStore } from './idb-store.ts';
-import type { UploadOpfsStore } from './opfs-store.ts';
 import type { UploadTransport } from './transport.ts';
 import type { ProcessorWorkerApi } from './worker-types.ts';
 
@@ -26,17 +24,15 @@ export interface DragEventInput {
 
 export type UploadInputSource = DragEvent | DragEventInput | FileList | ReadonlyArray<File>;
 
-export type InspectionContext =
-  | { readonly mode: 'inbox' }
-  | {
-      readonly mode: 'work';
-      readonly workId: number;
-      readonly contentType: ContentType;
-      readonly replaceChapterId?: number;
-      readonly replaceChapterTitle?: string;
-    };
+export interface InspectionContext {
+  readonly mode: 'work';
+  readonly workId: number;
+  readonly contentType: ContentType;
+  readonly replaceChapterId?: number;
+  readonly replaceChapterTitle?: string;
+}
 
-export type InputParadigm = 'A_BUNDLE' | 'B_MANGA_MULTI' | 'C_MANGA_SINGLE' | 'D_NOVEL';
+export type InputParadigm = 'B_MANGA_MULTI' | 'C_MANGA_SINGLE' | 'D_NOVEL';
 
 export const INSPECTION_ERROR_CODES = {
   EMPTY_INPUT: 'EMPTY_INPUT',
@@ -62,7 +58,6 @@ export type InspectionErrorCode =
 export const INSPECTION_WARNING_CODES = {
   ZERO_BYTE_FILE_SKIPPED: 'ZERO_BYTE_FILE_SKIPPED',
   DUAL_FORMAT_CONFLICT: 'DUAL_FORMAT_CONFLICT',
-  TAIL_PAGE_FLAGGED: 'TAIL_PAGE_FLAGGED',
 } as const;
 
 export type InspectionWarningCode =
@@ -113,8 +108,6 @@ export interface InspectionItem {
   readonly fileCount: number;
   readonly totalBytes: number;
   readonly sortHint: number;
-  readonly flaggedTailPageCount: number;
-  readonly suggestedMeta?: SuggestedWorkMeta;
   readonly conflictId?: string;
   readonly selectedByDefault: boolean;
 }
@@ -130,7 +123,6 @@ export interface InspectionResult {
   readonly errors: ReadonlyArray<InspectionIssue<InspectionErrorCode>>;
   readonly warnings: ReadonlyArray<InspectionIssue<InspectionWarningCode>>;
   readonly ignoredSystemFilesCount: number;
-  readonly flaggedTailPageCount: number;
   readonly totalFiles: number;
   readonly totalBytes: number;
   readonly canCommit: boolean;
@@ -143,7 +135,6 @@ export interface CommitSelection {
     readonly perConflictId?: Readonly<Record<string, ConflictFormatChoice>>;
   };
   readonly txtSplitRegex?: string;
-  readonly autoPromote?: boolean;
   readonly autoPublish?: boolean;
   readonly publishWork?: boolean;
 }
@@ -163,10 +154,8 @@ export type UploadUnitStatus =
   | 'queued'
   | 'preparing'
   | 'uploading'
-  | 'sealing'
-  | 'ready'
-  | 'promoting'
-  | 'promoted'
+  | 'committing'
+  | 'completed'
   | 'failed'
   | 'cancelled';
 
@@ -177,19 +166,16 @@ export interface UploadUnitCapabilities {
 
 export interface UploadUnitCoreFields {
   readonly unitClientId: string;
-  readonly requestId: string;
-  readonly stagingUnitId: string | null;
-  readonly version: number | null;
+  readonly resourceId: number | null;
+  readonly originalProductId: number | null;
   readonly title: string;
   readonly contentType: ContentType;
   readonly sortHint: number;
-  readonly suggestedMeta?: SuggestedWorkMeta;
   readonly status: UploadUnitStatus;
   readonly chapterId: number | null;
   readonly pageCount: number | null;
   readonly wordCount: number | null;
   readonly published: boolean;
-  readonly needsReselect: boolean;
   readonly error: string | null;
 }
 
@@ -199,7 +185,6 @@ export interface UploadUnitSnapshot extends UploadUnitCoreFields {
   readonly uploadedBytes: number;
   readonly totalFiles: number;
   readonly uploadedFiles: number;
-  readonly flaggedTailPageCount: number;
   readonly capabilities: UploadUnitCapabilities;
 }
 
@@ -211,14 +196,11 @@ export interface UploadJobCapabilities {
   readonly canDismiss: boolean;
 }
 
-export interface UploadJobCoreFields {
+interface UploadJobCoreFields {
   readonly jobId: string;
-  readonly mode: 'inbox' | 'work';
-  readonly batchKey: string | null;
   readonly sourceBundleName: string | null;
-  readonly workId: number | null;
+  readonly workId: number;
   readonly replaceChapterId: number | null;
-  readonly autoPromote: boolean;
   readonly autoPublish: boolean;
   readonly publishWork: boolean;
   readonly createdAt: number;
@@ -233,7 +215,6 @@ export interface UploadJobSnapshot extends UploadJobCoreFields {
   readonly completedUnits: number;
   readonly failedUnits: number;
   readonly totalUnits: number;
-  readonly restored: boolean;
   readonly units: ReadonlyArray<UploadUnitSnapshot>;
   readonly capabilities: UploadJobCapabilities;
 }
@@ -250,7 +231,6 @@ export interface UploadCapsuleSnapshot {
   readonly totalUnits: number;
   readonly queuedCount: number;
   readonly failedJobCount: number;
-  readonly restoredPendingCount: number;
   readonly completedJobCount: number;
   readonly totalJobCount: number;
 }
@@ -262,8 +242,6 @@ export interface UploadEngineSnapshot {
   readonly completedJobs: ReadonlyArray<UploadJobSnapshot>;
   readonly failedJobs: ReadonlyArray<UploadJobSnapshot>;
   readonly hasActiveUploads: boolean;
-  readonly opfsAvailable: boolean;
-  readonly restoredPendingCount: number;
 }
 
 export interface AssetUploadProgressDetail {
@@ -285,47 +263,42 @@ export interface UploadAssetResult {
   readonly url: string;
 }
 
-export interface AppendStagingPagesProgress {
-  readonly phase: 'processing' | 'uploading' | 'committing';
-  readonly completedFiles: number;
-  readonly totalFiles: number;
-  readonly percent: number;
+export interface ProcessedMangaImage {
+  readonly originalName: string;
+  readonly blob: Blob;
+  readonly ext: MangaAllowedExt;
+  readonly mimeType: string;
+  readonly size: number;
+  readonly width: number;
+  readonly height: number;
 }
 
-export interface AppendStagingPagesOptions {
-  readonly version: number;
-  readonly existingFileCount?: number;
-  readonly beforePresign?: () => Promise<number | null>;
-  readonly onProgress?: (progress: AppendStagingPagesProgress) => void;
+export interface ProcessMangaImagesProgress {
+  readonly completedFiles: number;
+  readonly totalFiles: number;
+}
+
+export interface ProcessMangaImagesOptions {
+  readonly onProgress?: (progress: ProcessMangaImagesProgress) => void;
   readonly signal?: AbortSignal;
 }
 
-export interface AppendStagingPagesResult {
-  readonly unitId: string;
-  readonly version: number;
-  readonly pageCount: number;
-  readonly appendedCount: number;
-  readonly appendedFileIds: ReadonlyArray<string>;
-  readonly flaggedCount: number;
-  readonly skippedZeroByteCount: number;
+export interface PresignedUploadObject {
+  readonly url: string;
+  readonly blob: Blob;
+  readonly contentType: string;
 }
 
-export interface UnitSealedEvent {
-  readonly jobId: string;
-  readonly unitClientId: string;
-  readonly stagingUnitId: string;
-  readonly version: number;
-  readonly workId: number | null;
-  readonly title: string;
-  readonly contentType: ContentType;
-  readonly pageCount: number | null;
-  readonly wordCount: number | null;
+export interface UploadPresignedObjectsOptions {
+  readonly concurrency?: number;
+  readonly onProgress?: (percent: number) => void;
+  readonly signal?: AbortSignal;
 }
 
-export interface UnitPromotedEvent {
+export interface UnitCompletedEvent {
   readonly jobId: string;
   readonly unitClientId: string;
-  readonly stagingUnitId: string;
+  readonly resourceId: number;
   readonly workId: number;
   readonly chapterId: number;
   readonly title: string;
@@ -338,19 +311,16 @@ export interface UnitPromotedEvent {
 
 export interface JobCompletedEvent {
   readonly jobId: string;
-  readonly mode: 'inbox' | 'work';
   readonly status: Extract<
     UploadJobStatus,
     'completed' | 'partial-failed' | 'failed' | 'cancelled'
   >;
-  readonly workId: number | null;
+  readonly workId: number;
   readonly replaceChapterId: number | null;
-  readonly autoPromote: boolean;
   readonly autoPublish: boolean;
   readonly completedUnits: number;
   readonly failedUnits: number;
   readonly totalUnits: number;
-  readonly promotedCount: number;
   readonly publishedCount: number;
   readonly fatalAuthError: boolean;
   readonly error: string | null;
@@ -358,11 +328,9 @@ export interface JobCompletedEvent {
 
 export interface UploadEngineDeps {
   readonly transport: UploadTransport;
-  readonly getSessionNamespace?: () => string;
   readonly isFatalAuthError?: (error: unknown) => boolean;
   readonly formatErrorMessage?: (error: unknown) => string;
-  readonly onUnitSealed?: (event: UnitSealedEvent) => void;
-  readonly onUnitPromoted?: (event: UnitPromotedEvent) => void;
+  readonly onUnitCompleted?: (event: UnitCompletedEvent) => void;
   readonly onJobCompleted?: (event: JobCompletedEvent) => void;
   readonly workerConcurrency?: number;
   readonly retryMinTimeoutMs?: number;
@@ -370,8 +338,6 @@ export interface UploadEngineDeps {
   readonly now?: () => number;
   readonly processorOverride?: ProcessorWorkerApi;
   readonly createWorker?: () => Worker;
-  readonly idbStore?: UploadIdbStore;
-  readonly opfsStore?: UploadOpfsStore;
 }
 
 export interface UploadEngine {
@@ -383,14 +349,16 @@ export interface UploadEngine {
   readonly commit: (inspectionId: string, selection: CommitSelection) => Promise<string>;
   readonly control: (jobId: string, action: UploadJobControlAction) => Promise<void>;
   readonly uploadAsset: (file: File, options: UploadAssetOptions) => Promise<UploadAssetResult>;
-  readonly appendStagingPages: (
-    unitId: string,
-    input: UploadInputSource,
-    options: AppendStagingPagesOptions,
-  ) => Promise<AppendStagingPagesResult>;
+  readonly processMangaImages: (
+    files: ReadonlyArray<File>,
+    options?: ProcessMangaImagesOptions,
+  ) => Promise<ReadonlyArray<ProcessedMangaImage>>;
+  readonly uploadPresignedObjects: (
+    items: ReadonlyArray<PresignedUploadObject>,
+    options?: UploadPresignedObjectsOptions,
+  ) => Promise<void>;
   readonly subscribe: (listener: () => void) => () => void;
   readonly getSnapshot: () => UploadEngineSnapshot;
-  readonly restorePendingJobs: (options?: { readonly autoResume?: boolean }) => Promise<void>;
-  readonly resetSession: (options?: { readonly purgeStorage?: boolean }) => Promise<void>;
+  readonly resetSession: () => Promise<void>;
   readonly dispose: () => Promise<void>;
 }

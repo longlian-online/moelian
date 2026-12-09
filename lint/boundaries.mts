@@ -116,7 +116,6 @@ const UPLOAD_CLIENT_ONLY_PATTERNS = expandPackagePatterns([
   '@jsquash/*',
   'fast-xml-parser',
   'comlink',
-  'idb',
 ]);
 const UPLOAD_RUNTIME_CONCURRENCY_PATTERNS = expandPackagePatterns(['p-queue', 'p-retry']);
 const UPLOAD_ENGINE_FORBIDDEN_VENDOR_PATTERNS = expandPackagePatterns([

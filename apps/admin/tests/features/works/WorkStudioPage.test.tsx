@@ -66,14 +66,8 @@ const renderStudioWithRouter = (
     component: StudioHarness,
   });
 
-  const stagingRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/staging',
-    component: () => <div>收稿整理台</div>,
-  });
-
   const router = createRouter({
-    routeTree: rootRoute.addChildren([worksIndexRoute, studioRoute, stagingRoute]),
+    routeTree: rootRoute.addChildren([worksIndexRoute, studioRoute]),
     history: createMemoryHistory({ initialEntries: [`/works/${rawWorkId}`] }),
   });
 
@@ -155,9 +149,6 @@ describe('WorkStudioPageView', () => {
             },
             trend: [],
           });
-        }
-        if (url.includes('/admin/staging-units')) {
-          return jsonResponse({ items: [], total: 0 });
         }
         if (url.includes('/admin/works/28/chapters')) {
           return jsonResponse({ items: [], total: 0 });

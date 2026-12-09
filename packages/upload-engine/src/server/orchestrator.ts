@@ -45,7 +45,7 @@ export const UPLOAD_ORCHESTRATOR_ERROR_CODES = {
 export type UploadOrchestratorErrorCode =
   (typeof UPLOAD_ORCHESTRATOR_ERROR_CODES)[keyof typeof UPLOAD_ORCHESTRATOR_ERROR_CODES];
 
-const VERIFY_STAGING_FAILURE_REASONS = {
+const VERIFY_CHAPTER_FAILURE_REASONS = {
   EMPTY_MANIFEST: 'empty_manifest',
   MISSING_OBJECT: 'missing_object',
   SIZE_MISMATCH: 'size_mismatch',
@@ -57,8 +57,8 @@ const VERIFY_STAGING_FAILURE_REASONS = {
   MISSING_NOVEL_IMAGE_REF: 'missing_novel_image_ref',
 } as const;
 
-export type VerifyStagingFailureReason =
-  (typeof VERIFY_STAGING_FAILURE_REASONS)[keyof typeof VERIFY_STAGING_FAILURE_REASONS];
+export type VerifyChapterFailureReason =
+  (typeof VERIFY_CHAPTER_FAILURE_REASONS)[keyof typeof VERIFY_CHAPTER_FAILURE_REASONS];
 
 const VERIFY_SINGLE_ASSET_FAILURE_REASONS = {
   MISSING: 'missing',
@@ -77,12 +77,12 @@ const WRITE_NOVEL_INDEX_FAILURE_REASONS = {
 export type WriteNovelIndexFailureReason =
   (typeof WRITE_NOVEL_INDEX_FAILURE_REASONS)[keyof typeof WRITE_NOVEL_INDEX_FAILURE_REASONS];
 
-const STAGING_NOVEL_ISSUE_REASON_MAP = {
-  INVALID_JSON: VERIFY_STAGING_FAILURE_REASONS.INVALID_NOVEL_INDEX_JSON,
-  INVALID_SCHEMA: VERIFY_STAGING_FAILURE_REASONS.INVALID_NOVEL_INDEX_SCHEMA,
-  INDEX_TOO_LARGE: VERIFY_STAGING_FAILURE_REASONS.NOVEL_INDEX_TOO_LARGE,
-  MISSING_IMAGE_REF: VERIFY_STAGING_FAILURE_REASONS.MISSING_NOVEL_IMAGE_REF,
-} as const satisfies Readonly<Record<NovelIndexValidationIssueCode, VerifyStagingFailureReason>>;
+const CHAPTER_NOVEL_ISSUE_REASON_MAP = {
+  INVALID_JSON: VERIFY_CHAPTER_FAILURE_REASONS.INVALID_NOVEL_INDEX_JSON,
+  INVALID_SCHEMA: VERIFY_CHAPTER_FAILURE_REASONS.INVALID_NOVEL_INDEX_SCHEMA,
+  INDEX_TOO_LARGE: VERIFY_CHAPTER_FAILURE_REASONS.NOVEL_INDEX_TOO_LARGE,
+  MISSING_IMAGE_REF: VERIFY_CHAPTER_FAILURE_REASONS.MISSING_NOVEL_IMAGE_REF,
+} as const satisfies Readonly<Record<NovelIndexValidationIssueCode, VerifyChapterFailureReason>>;
 
 const WRITE_NOVEL_ISSUE_REASON_MAP = {
   INVALID_JSON: WRITE_NOVEL_INDEX_FAILURE_REASONS.INVALID_SCHEMA,
@@ -128,14 +128,14 @@ export interface ExpectedStorageFile {
   readonly size: number;
 }
 
-export interface VerifyStagingObjectsInput {
+export interface VerifyChapterObjectsInput {
   readonly prefix: string;
   readonly contentType: ContentType;
   readonly files: ReadonlyArray<ExpectedStorageFile>;
   readonly prefetchedObjects?: ReadonlyArray<StorageDirectoryObject>;
 }
 
-export interface VerifyStagingSuccess {
+export interface VerifyChapterSuccess {
   readonly ok: true;
   readonly objects: ReadonlyArray<StorageDirectoryObject>;
   readonly totalBytes: number;
@@ -143,16 +143,16 @@ export interface VerifyStagingSuccess {
   readonly wordCount: number | null;
 }
 
-export interface VerifyStagingFailure {
+export interface VerifyChapterFailure {
   readonly ok: false;
-  readonly reason: VerifyStagingFailureReason;
+  readonly reason: VerifyChapterFailureReason;
   readonly message: string;
   readonly missingNames?: ReadonlyArray<string>;
   readonly mismatchedNames?: ReadonlyArray<string>;
   readonly missingImageRefs?: ReadonlyArray<string>;
 }
 
-export type VerifyStagingObjectsResult = VerifyStagingSuccess | VerifyStagingFailure;
+export type VerifyChapterObjectsResult = VerifyChapterSuccess | VerifyChapterFailure;
 
 export interface PromoteProgressEvent {
   readonly completedCount: number;
@@ -164,6 +164,7 @@ export interface PromoteChapterInput {
   readonly sourcePrefix: string;
   readonly destinationPrefix: string;
   readonly files: ReadonlyArray<PromoteFileMapping>;
+  readonly preExistingFiles?: ReadonlyArray<ExpectedStorageFile>;
   readonly onProgress?: (event: PromoteProgressEvent) => Promise<void> | void;
   readonly signal?: AbortSignal;
 }
@@ -204,7 +205,7 @@ export type WriteNovelIndexResult =
     };
 
 export interface UploadStorageOrchestrator {
-  verifyStagingObjects(input: VerifyStagingObjectsInput): Promise<VerifyStagingObjectsResult>;
+  verifyChapterObjects(input: VerifyChapterObjectsInput): Promise<VerifyChapterObjectsResult>;
   promoteChapter(input: PromoteChapterInput): Promise<PromoteChapterResult>;
   verifySingleAsset(key: string, expectedSize: number): Promise<VerifySingleAssetResult>;
   writeNovelIndex(
@@ -345,6 +346,7 @@ const assertValidPromotePlan = (
   sourcePrefix: string,
   destinationPrefix: string,
   files: ReadonlyArray<PromoteFileMapping>,
+  preExistingFiles: ReadonlyArray<ExpectedStorageFile> = [],
 ): void => {
   if (sourcePrefix === destinationPrefix) {
     throw new UploadOrchestratorError(
@@ -381,6 +383,23 @@ const assertValidPromotePlan = (
     }
     seenTargets.add(lowerTarget);
   }
+
+  for (const file of preExistingFiles) {
+    if (!isSafeFileName(file.name) || !Number.isSafeInteger(file.size) || file.size < 0) {
+      throw new UploadOrchestratorError(
+        UPLOAD_ORCHESTRATOR_ERROR_CODES.PROMOTE_INVALID_PLAN,
+        '转正预置文件清单包含非法文件名或大小',
+      );
+    }
+    const lowerTarget = file.name.toLowerCase();
+    if (seenTargets.has(lowerTarget)) {
+      throw new UploadOrchestratorError(
+        UPLOAD_ORCHESTRATOR_ERROR_CODES.PROMOTE_INVALID_PLAN,
+        '转正目标文件名重复',
+      );
+    }
+    seenTargets.add(lowerTarget);
+  }
 };
 
 export const createUploadStorageOrchestrator = (
@@ -405,16 +424,16 @@ export const createUploadStorageOrchestrator = (
     throw new RangeError('重试退避时间配置非法');
   }
 
-  const verifyStagingObjects = async (
-    input: VerifyStagingObjectsInput,
-  ): Promise<VerifyStagingObjectsResult> => {
+  const verifyChapterObjects = async (
+    input: VerifyChapterObjectsInput,
+  ): Promise<VerifyChapterObjectsResult> => {
     const normalizedPrefix = normalizeStoragePrefix(input.prefix);
     assertValidContentType(input.contentType);
 
     if (input.files.length === 0) {
       return {
         ok: false,
-        reason: VERIFY_STAGING_FAILURE_REASONS.EMPTY_MANIFEST,
+        reason: VERIFY_CHAPTER_FAILURE_REASONS.EMPTY_MANIFEST,
         message: '待核验文件清单不能为空',
       };
     }
@@ -428,7 +447,7 @@ export const createUploadStorageOrchestrator = (
     if (reconciled.missingNames.length > 0) {
       return {
         ok: false,
-        reason: VERIFY_STAGING_FAILURE_REASONS.MISSING_OBJECT,
+        reason: VERIFY_CHAPTER_FAILURE_REASONS.MISSING_OBJECT,
         message: OBJECT_MISMATCH_MESSAGE,
         missingNames: reconciled.missingNames,
         ...(reconciled.mismatchedNames.length > 0
@@ -440,7 +459,7 @@ export const createUploadStorageOrchestrator = (
     if (reconciled.mismatchedNames.length > 0) {
       return {
         ok: false,
-        reason: VERIFY_STAGING_FAILURE_REASONS.SIZE_MISMATCH,
+        reason: VERIFY_CHAPTER_FAILURE_REASONS.SIZE_MISMATCH,
         message: OBJECT_MISMATCH_MESSAGE,
         mismatchedNames: reconciled.mismatchedNames,
       };
@@ -449,7 +468,7 @@ export const createUploadStorageOrchestrator = (
     if (reconciled.hasCountMismatch) {
       return {
         ok: false,
-        reason: VERIFY_STAGING_FAILURE_REASONS.OBJECT_COUNT_MISMATCH,
+        reason: VERIFY_CHAPTER_FAILURE_REASONS.OBJECT_COUNT_MISMATCH,
         message: '目录对象数量与清单不一致，请重试上传',
       };
     }
@@ -468,14 +487,14 @@ export const createUploadStorageOrchestrator = (
     if (!indexFile) {
       return {
         ok: false,
-        reason: VERIFY_STAGING_FAILURE_REASONS.MISSING_NOVEL_INDEX,
+        reason: VERIFY_CHAPTER_FAILURE_REASONS.MISSING_NOVEL_INDEX,
         message: NOVEL_INDEX_MISSING_MESSAGE,
       };
     }
     if (indexFile.size > NOVEL_INDEX_MAX_BYTES) {
       return {
         ok: false,
-        reason: VERIFY_STAGING_FAILURE_REASONS.NOVEL_INDEX_TOO_LARGE,
+        reason: VERIFY_CHAPTER_FAILURE_REASONS.NOVEL_INDEX_TOO_LARGE,
         message: NOVEL_INDEX_TOO_LARGE_MESSAGE,
       };
     }
@@ -487,7 +506,7 @@ export const createUploadStorageOrchestrator = (
     if (rawText === null) {
       return {
         ok: false,
-        reason: VERIFY_STAGING_FAILURE_REASONS.MISSING_NOVEL_INDEX,
+        reason: VERIFY_CHAPTER_FAILURE_REASONS.MISSING_NOVEL_INDEX,
         message: NOVEL_INDEX_MISSING_MESSAGE,
       };
     }
@@ -499,7 +518,7 @@ export const createUploadStorageOrchestrator = (
     );
     const validated = parseAndValidateNovelIndex(rawText, imageStems);
     if (!validated.valid) {
-      return mapNovelIndexFailure(validated, STAGING_NOVEL_ISSUE_REASON_MAP);
+      return mapNovelIndexFailure(validated, CHAPTER_NOVEL_ISSUE_REASON_MAP);
     }
 
     return {
@@ -514,7 +533,8 @@ export const createUploadStorageOrchestrator = (
   const promoteChapter = async (input: PromoteChapterInput): Promise<PromoteChapterResult> => {
     const sourcePrefix = normalizeStoragePrefix(input.sourcePrefix);
     const destinationPrefix = normalizeStoragePrefix(input.destinationPrefix);
-    assertValidPromotePlan(sourcePrefix, destinationPrefix, input.files);
+    const preExistingFiles = input.preExistingFiles ?? [];
+    assertValidPromotePlan(sourcePrefix, destinationPrefix, input.files, preExistingFiles);
 
     const externalSignal = input.signal;
     if (externalSignal?.aborted) {
@@ -609,10 +629,13 @@ export const createUploadStorageOrchestrator = (
     }
 
     const destinationObjects = await storage.listDirectoryObjects(destinationPrefix);
-    const expectedFiles = input.files.map((file) => ({
-      name: file.targetName,
-      size: file.expectedSize,
-    }));
+    const expectedFiles: Array<ExpectedStorageFile> = [
+      ...input.files.map((file) => ({
+        name: file.targetName,
+        size: file.expectedSize,
+      })),
+      ...preExistingFiles,
+    ];
     const reconciled = reconcileDirectoryObjects(
       destinationPrefix,
       expectedFiles,
@@ -630,7 +653,7 @@ export const createUploadStorageOrchestrator = (
         {
           details: {
             destinationPrefix,
-            expectedCount: input.files.length,
+            expectedCount: expectedFiles.length,
             actualCount: destinationObjects.length,
             missingTargets: reconciled.missingNames,
             mismatchedTargets: reconciled.mismatchedNames,
@@ -717,7 +740,7 @@ export const createUploadStorageOrchestrator = (
   };
 
   return {
-    verifyStagingObjects,
+    verifyChapterObjects,
     promoteChapter,
     verifySingleAsset,
     writeNovelIndex,

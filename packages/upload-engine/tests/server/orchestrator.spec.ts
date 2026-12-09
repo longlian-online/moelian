@@ -30,23 +30,77 @@ const sleep = (ms: number): Promise<void> =>
   });
 
 describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
-  describe('verifyStagingObjects', () => {
-    it('校验漫画暂存目录成功，并在缺失、大小不符、多余文件与空清单时返回结构化失败', async () => {
+  describe('verifyChapterObjects', () => {
+    it('支持直接核验 ExtractManga/ 与 ExtractNovel/ 直传产物目录', async () => {
       const storage = new InMemoryStoragePort();
-      const prefix = 'UploadStaging/unit-manga-1/';
+      const orchestrator = createFastOrchestrator(storage);
+
+      const mangaPrefix = 'ExtractManga/work-7/token-1/';
+      storage.seed(`${mangaPrefix}000001.webp`, new Uint8Array(64), 'image/webp');
+      storage.seed(`${mangaPrefix}000002.webp`, new Uint8Array(96), 'image/webp');
+
+      await expect(
+        orchestrator.verifyChapterObjects({
+          prefix: mangaPrefix,
+          contentType: ContentType.Manga,
+          files: [
+            { name: '000001.webp', size: 64 },
+            { name: '000002.webp', size: 96 },
+          ],
+        }),
+      ).resolves.toEqual({
+        ok: true,
+        objects: [
+          { key: `${mangaPrefix}000001.webp`, size: 64 },
+          { key: `${mangaPrefix}000002.webp`, size: 96 },
+        ],
+        totalBytes: 160,
+        pageCount: 2,
+        wordCount: null,
+      });
+
+      const novelPrefix = 'ExtractNovel/work-8/token-1/';
+      const indexJson = JSON.stringify([
+        { type: 'text', content: '直传正文' },
+        { type: 'img', url: 'placeholder_1' },
+      ]);
+      const indexBytes = Buffer.byteLength(indexJson, 'utf8');
+      storage.seed(`${novelPrefix}${NOVEL_INDEX_FILENAME}`, indexJson, 'application/json');
+      storage.seed(`${novelPrefix}placeholder_1.webp`, new Uint8Array(320), 'image/webp');
+
+      await expect(
+        orchestrator.verifyChapterObjects({
+          prefix: novelPrefix,
+          contentType: ContentType.Novel,
+          files: [
+            { name: NOVEL_INDEX_FILENAME, size: indexBytes },
+            { name: 'placeholder_1.webp', size: 320 },
+          ],
+        }),
+      ).resolves.toMatchObject({
+        ok: true,
+        totalBytes: indexBytes + 320,
+        pageCount: null,
+        wordCount: 4,
+      });
+    });
+
+    it('校验漫画章节目录成功，并在缺失、大小不符、多余文件与空清单时返回结构化失败', async () => {
+      const storage = new InMemoryStoragePort();
+      const prefix = 'ExtractManga/work-1/chapter-manga-1/';
       storage.seed(`${prefix}000001.webp`, new Uint8Array(120), 'image/webp');
       storage.seed(`${prefix}000002.webp`, new Uint8Array(240), 'image/webp');
 
       const orchestrator = createFastOrchestrator(storage);
 
-      const emptyResult = await orchestrator.verifyStagingObjects({
+      const emptyResult = await orchestrator.verifyChapterObjects({
         prefix,
         contentType: ContentType.Manga,
         files: [],
       });
       expect(emptyResult).toMatchObject({ ok: false, reason: 'empty_manifest' });
 
-      const okResult = await orchestrator.verifyStagingObjects({
+      const okResult = await orchestrator.verifyChapterObjects({
         prefix,
         contentType: ContentType.Manga,
         files: [
@@ -65,7 +119,7 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
         wordCount: null,
       });
 
-      const missingResult = await orchestrator.verifyStagingObjects({
+      const missingResult = await orchestrator.verifyChapterObjects({
         prefix,
         contentType: ContentType.Manga,
         files: [
@@ -79,7 +133,7 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
         missingNames: ['000003.webp'],
       });
 
-      const mismatchResult = await orchestrator.verifyStagingObjects({
+      const mismatchResult = await orchestrator.verifyChapterObjects({
         prefix,
         contentType: ContentType.Manga,
         files: [
@@ -94,7 +148,7 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       });
 
       storage.seed(`${prefix}extra.webp`, new Uint8Array(10), 'image/webp');
-      const countMismatchResult = await orchestrator.verifyStagingObjects({
+      const countMismatchResult = await orchestrator.verifyChapterObjects({
         prefix,
         contentType: ContentType.Manga,
         files: [
@@ -110,11 +164,11 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
 
     it('支持 prefetchedObjects 免重复列举，并拦截非法存储前缀', async () => {
       const storage = new InMemoryStoragePort();
-      const prefix = 'UploadStaging/unit-prefetch/';
+      const prefix = 'ExtractManga/work-1/chapter-prefetch/';
       const orchestrator = createFastOrchestrator(storage);
 
       const prefetched = [{ key: `${prefix}000001.webp`, size: 64 }];
-      const result = await orchestrator.verifyStagingObjects({
+      const result = await orchestrator.verifyChapterObjects({
         prefix,
         contentType: ContentType.Manga,
         files: [{ name: '000001.webp', size: 64 }],
@@ -131,7 +185,7 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       expect(storage.listCalls).toHaveLength(0);
 
       await expect(
-        orchestrator.verifyStagingObjects({
+        orchestrator.verifyChapterObjects({
           prefix: '../escape/',
           contentType: ContentType.Manga,
           files: [{ name: '000001.webp', size: 64 }],
@@ -139,7 +193,7 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       ).rejects.toThrow(RangeError);
 
       await expect(
-        orchestrator.verifyStagingObjects({
+        orchestrator.verifyChapterObjects({
           prefix,
           contentType: ContentType.Manga,
           files: [{ name: '../evil.webp', size: 64 }],
@@ -147,7 +201,7 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       ).rejects.toThrow(RangeError);
 
       await expect(
-        orchestrator.verifyStagingObjects({
+        orchestrator.verifyChapterObjects({
           prefix,
           contentType: ContentType.Manga,
           files: [{ name: '000001.webp', size: -1 }],
@@ -155,12 +209,12 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       ).rejects.toThrow(RangeError);
     });
 
-    it('校验小说暂存目录：精确统计多字节 Emoji 字数，并精准拦截缺索引/超 10MB/坏 JSON/坏 Schema/缺失插图', async () => {
+    it('校验小说章节目录：精确统计多字节 Emoji 字数，并精准拦截缺索引/超 10MB/坏 JSON/坏 Schema/缺失插图', async () => {
       const storage = new InMemoryStoragePort();
       const orchestrator = createFastOrchestrator(storage);
 
       // 合法小说（含多字节 Emoji 与插图）
-      const okPrefix = 'UploadStaging/unit-novel-ok/';
+      const okPrefix = 'ExtractNovel/work-1/novel-ok/';
       const validJson = JSON.stringify([
         { type: 'text', content: '正文 内容\n🌸！' },
         { type: 'img', url: 'placeholder_1' },
@@ -169,7 +223,7 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       storage.seed(`${okPrefix}${NOVEL_INDEX_FILENAME}`, validJson, 'application/json');
       storage.seed(`${okPrefix}placeholder_1.webp`, new Uint8Array(500), 'image/webp');
 
-      const okResult = await orchestrator.verifyStagingObjects({
+      const okResult = await orchestrator.verifyChapterObjects({
         prefix: okPrefix,
         contentType: ContentType.Novel,
         files: [
@@ -185,10 +239,10 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       });
 
       // 缺少 index.json
-      const noIndexPrefix = 'UploadStaging/unit-novel-no-index/';
+      const noIndexPrefix = 'ExtractNovel/work-1/novel-no-index/';
       storage.seed(`${noIndexPrefix}placeholder_1.webp`, new Uint8Array(10), 'image/webp');
       await expect(
-        orchestrator.verifyStagingObjects({
+        orchestrator.verifyChapterObjects({
           prefix: noIndexPrefix,
           contentType: ContentType.Novel,
           files: [{ name: 'placeholder_1.webp', size: 10 }],
@@ -198,13 +252,13 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       // index.json 超过 10MB（借助 prefetchedObjects 避免分配 10MB 真实内存）
       const oversizedSize = NOVEL_INDEX_MAX_BYTES + 1;
       await expect(
-        orchestrator.verifyStagingObjects({
-          prefix: 'UploadStaging/unit-novel-oversize/',
+        orchestrator.verifyChapterObjects({
+          prefix: 'ExtractNovel/work-1/novel-oversize/',
           contentType: ContentType.Novel,
           files: [{ name: NOVEL_INDEX_FILENAME, size: oversizedSize }],
           prefetchedObjects: [
             {
-              key: `UploadStaging/unit-novel-oversize/${NOVEL_INDEX_FILENAME}`,
+              key: `ExtractNovel/work-1/novel-oversize/${NOVEL_INDEX_FILENAME}`,
               size: oversizedSize,
             },
           ],
@@ -212,11 +266,11 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       ).resolves.toMatchObject({ ok: false, reason: 'novel_index_too_large' });
 
       // 非法 JSON
-      const badJsonPrefix = 'UploadStaging/unit-novel-bad-json/';
+      const badJsonPrefix = 'ExtractNovel/work-1/novel-bad-json/';
       const badJson = '{broken';
       storage.seed(`${badJsonPrefix}${NOVEL_INDEX_FILENAME}`, badJson);
       await expect(
-        orchestrator.verifyStagingObjects({
+        orchestrator.verifyChapterObjects({
           prefix: badJsonPrefix,
           contentType: ContentType.Novel,
           files: [{ name: NOVEL_INDEX_FILENAME, size: Buffer.byteLength(badJson, 'utf8') }],
@@ -224,11 +278,11 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       ).resolves.toMatchObject({ ok: false, reason: 'invalid_novel_index_json' });
 
       // 非法 Schema
-      const badSchemaPrefix = 'UploadStaging/unit-novel-bad-schema/';
+      const badSchemaPrefix = 'ExtractNovel/work-1/novel-bad-schema/';
       const badSchema = JSON.stringify([{ type: 'unknown', content: 'abc' }]);
       storage.seed(`${badSchemaPrefix}${NOVEL_INDEX_FILENAME}`, badSchema);
       await expect(
-        orchestrator.verifyStagingObjects({
+        orchestrator.verifyChapterObjects({
           prefix: badSchemaPrefix,
           contentType: ContentType.Novel,
           files: [{ name: NOVEL_INDEX_FILENAME, size: Buffer.byteLength(badSchema, 'utf8') }],
@@ -236,14 +290,14 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       ).resolves.toMatchObject({ ok: false, reason: 'invalid_novel_index_schema' });
 
       // 引用不存在插图
-      const missingImgPrefix = 'UploadStaging/unit-novel-missing-img/';
+      const missingImgPrefix = 'ExtractNovel/work-1/novel-missing-img/';
       const missingImgJson = JSON.stringify([
         { type: 'text', content: '正文' },
         { type: 'img', url: 'placeholder_99' },
       ]);
       storage.seed(`${missingImgPrefix}${NOVEL_INDEX_FILENAME}`, missingImgJson);
       await expect(
-        orchestrator.verifyStagingObjects({
+        orchestrator.verifyChapterObjects({
           prefix: missingImgPrefix,
           contentType: ContentType.Novel,
           files: [{ name: NOVEL_INDEX_FILENAME, size: Buffer.byteLength(missingImgJson, 'utf8') }],
@@ -563,6 +617,54 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
           destinationPrefix,
           mismatchedTargets: ['000001.webp'],
         },
+      });
+    });
+
+    it('支持结合 preExistingFiles 联合核验拷贝旧页与直传新页，并拦截槽位冲突或缺失', async () => {
+      const storage = new InMemoryStoragePort();
+      const sourcePrefix = 'ExtractManga/work-1/old/';
+      const destinationPrefix = 'ExtractManga/chapter-9/new/';
+      storage.seed(`${sourcePrefix}000001.webp`, new Uint8Array(100), 'image/webp');
+      storage.seed(`${sourcePrefix}000002.webp`, new Uint8Array(200), 'image/webp');
+      storage.seed(`${destinationPrefix}000002.webp`, new Uint8Array(150), 'image/webp');
+
+      const orchestrator = createFastOrchestrator(storage);
+
+      // 槽位重名立即拒绝 PROMOTE_INVALID_PLAN
+      await expect(
+        orchestrator.promoteChapter({
+          sourcePrefix,
+          destinationPrefix,
+          files: [{ sourceName: '000001.webp', targetName: '000002.webp', expectedSize: 100 }],
+          preExistingFiles: [{ name: '000002.webp', size: 150 }],
+        }),
+      ).rejects.toMatchObject({ code: UPLOAD_ORCHESTRATOR_ERROR_CODES.PROMOTE_INVALID_PLAN });
+
+      // 合法计划：旧页拷贝到 000001 & 000003，直传新页已落位 000002，总大小 = 450
+      const result = await orchestrator.promoteChapter({
+        sourcePrefix,
+        destinationPrefix,
+        files: [
+          { sourceName: '000001.webp', targetName: '000001.webp', expectedSize: 100 },
+          { sourceName: '000002.webp', targetName: '000003.webp', expectedSize: 200 },
+        ],
+        preExistingFiles: [{ name: '000002.webp', size: 150 }],
+      });
+      expect(result.totalBytes).toBe(450);
+      expect(result.objects).toHaveLength(3);
+
+      // 缺失预置新页触发 PROMOTE_VERIFICATION_FAILED
+      const destMissing = 'ExtractManga/chapter-9/missing/';
+      await expect(
+        orchestrator.promoteChapter({
+          sourcePrefix,
+          destinationPrefix: destMissing,
+          files: [{ sourceName: '000001.webp', targetName: '000001.webp', expectedSize: 100 }],
+          preExistingFiles: [{ name: '000002.webp', size: 150 }],
+        }),
+      ).rejects.toMatchObject({
+        code: UPLOAD_ORCHESTRATOR_ERROR_CODES.PROMOTE_VERIFICATION_FAILED,
+        details: { missingTargets: ['000002.webp'] },
       });
     });
   });

@@ -14,7 +14,6 @@ import type {
 import type { WorkUploadDialogContext } from './upload-dialog.store';
 
 export interface DerivedDeliveryOptions {
-  readonly autoPromote: boolean;
   readonly autoPublish: boolean;
   readonly publishWork: boolean;
   readonly isReplacingPublished: boolean;
@@ -22,21 +21,16 @@ export interface DerivedDeliveryOptions {
 
 export const resolveDeliveryOptions = (
   context: WorkUploadDialogContext,
-  rawAutoPromote: boolean,
   rawAutoPublish: boolean,
   rawPublishWork: boolean,
 ): DerivedDeliveryOptions => {
   const isReplacingPublished = context.replaceChapter?.status === PublishStatus.Published;
-  const autoPromote = rawAutoPromote;
-  const autoPublish = autoPromote ? (isReplacingPublished ? true : rawAutoPublish) : false;
+  const autoPublish = isReplacingPublished ? true : rawAutoPublish;
   const publishWork =
-    autoPromote &&
-    !isReplacingPublished &&
-    autoPublish &&
-    context.workStatus === PublishStatus.Draft
+    !isReplacingPublished && autoPublish && context.workStatus === PublishStatus.Draft
       ? rawPublishWork
       : false;
-  return { autoPromote, autoPublish, publishWork, isReplacingPublished };
+  return { autoPublish, publishWork, isReplacingPublished };
 };
 
 const isConflictChoice = (value: string): value is ConflictFormatChoice =>
@@ -263,7 +257,6 @@ export const TxtSplitPreviewPanel = ({
 export interface InspectionItemsListProps {
   readonly items: ReadonlyArray<InspectionItem>;
   readonly selectedIds: ReadonlySet<string>;
-  readonly isInboxMode: boolean;
   readonly isReplaceMode: boolean;
   readonly isBusy: boolean;
   readonly onToggleAll: (checked: boolean) => void;
@@ -273,7 +266,6 @@ export interface InspectionItemsListProps {
 export const InspectionItemsList = ({
   items,
   selectedIds,
-  isInboxMode,
   isReplaceMode,
   isBusy,
   onToggleAll,
@@ -312,12 +304,6 @@ export const InspectionItemsList = ({
             item.contentType === ContentType.Manga
               ? `${item.fileCount} 页`
               : `${item.fileCount} 文件`;
-          const metaSummary =
-            isInboxMode && item.suggestedMeta !== undefined
-              ? [item.suggestedMeta.workTitle, item.suggestedMeta.author, item.suggestedMeta.group]
-                  .filter((part): part is string => part !== undefined)
-                  .join(' · ')
-              : '';
           return (
             <div
               key={item.itemId}
@@ -345,22 +331,10 @@ export const InspectionItemsList = ({
 
                 <div className="min-w-0 flex-1">
                   <TruncatedText className="font-medium text-foreground" text={item.title} />
-                  {metaSummary.length > 0 ? (
-                    <TruncatedText className="mt-0.5 text-2xs text-muted" text={metaSummary} />
-                  ) : null}
                 </div>
               </div>
 
               <div className="flex shrink-0 items-center gap-2 tabular-nums">
-                {item.flaggedTailPageCount > 0 ? (
-                  <span
-                    className="
-                      rounded-full bg-warning/15 px-2 py-0.5 text-2xs font-medium text-warning
-                    "
-                  >
-                    疑似尾页 {item.flaggedTailPageCount}
-                  </span>
-                ) : null}
                 <span className="text-muted">
                   {unitCountLabel} · {formatByteSize(item.totalBytes)}
                 </span>
@@ -376,9 +350,7 @@ export const InspectionItemsList = ({
 export interface DeliveryOptionsPanelProps {
   readonly context: WorkUploadDialogContext;
   readonly delivery: DerivedDeliveryOptions;
-  readonly flaggedTailPageCount: number;
   readonly isBusy: boolean;
-  readonly onAutoPromoteChange: (next: boolean) => void;
   readonly onAutoPublishChange: (next: boolean) => void;
   readonly onPublishWorkChange: (next: boolean) => void;
 }
@@ -386,9 +358,7 @@ export interface DeliveryOptionsPanelProps {
 export const DeliveryOptionsPanel = ({
   context,
   delivery,
-  flaggedTailPageCount,
   isBusy,
-  onAutoPromoteChange,
   onAutoPublishChange,
   onPublishWorkChange,
 }: DeliveryOptionsPanelProps) => (
@@ -396,79 +366,44 @@ export const DeliveryOptionsPanel = ({
     className="flex flex-col gap-3 rounded-xl border border-separator bg-surface-secondary/35 p-3.5"
     data-testid="preflight-delivery-options"
   >
-    <RadioGroup
-      isDisabled={isBusy}
-      name="delivery-mode"
-      orientation="horizontal"
-      value={delivery.autoPromote ? 'direct' : 'staging'}
-      variant="secondary"
-      onChange={(nextValue) => onAutoPromoteChange(nextValue === 'direct')}
-    >
-      <Label className="text-xs font-semibold text-foreground">交付方式</Label>
-      <div className="flex flex-wrap gap-5 pt-1 text-xs">
-        <Radio value="direct">
-          <Radio.Content>
-            <Radio.Control className="border border-border">
-              <Radio.Indicator />
-            </Radio.Control>
-            无误直接入库
-          </Radio.Content>
-        </Radio>
-        <Radio value="staging">
-          <Radio.Content>
-            <Radio.Control className="border border-border">
-              <Radio.Indicator />
-            </Radio.Control>
-            先传暂存再核对
-          </Radio.Content>
-        </Radio>
+    <span className="text-xs font-semibold text-foreground">发布设置</span>
+
+    {delivery.isReplacingPublished ? (
+      <p className="text-xs text-muted">目标章节已发布，替换入库后将同步保持线上可见。</p>
+    ) : (
+      <div className="flex flex-col gap-2 pl-1">
+        <Checkbox
+          isDisabled={isBusy}
+          isSelected={delivery.autoPublish}
+          variant="secondary"
+          onChange={onAutoPublishChange}
+        >
+          <Checkbox.Content className="text-xs text-foreground">
+            <Checkbox.Control className="border border-border">
+              <Checkbox.Indicator />
+            </Checkbox.Control>
+            入库后立即发布章节
+          </Checkbox.Content>
+        </Checkbox>
+
+        {delivery.autoPublish && context.workStatus === PublishStatus.Draft ? (
+          <div className="pl-6">
+            <Checkbox
+              isDisabled={isBusy}
+              isSelected={delivery.publishWork}
+              variant="secondary"
+              onChange={onPublishWorkChange}
+            >
+              <Checkbox.Content className="text-xs text-foreground">
+                <Checkbox.Control className="border border-border">
+                  <Checkbox.Indicator />
+                </Checkbox.Control>
+                同时点亮上架《{context.workTitle}》
+              </Checkbox.Content>
+            </Checkbox>
+          </div>
+        ) : null}
       </div>
-    </RadioGroup>
-
-    {flaggedTailPageCount > 0 && context.replaceChapter === undefined ? (
-      <p className="text-xs text-muted">
-        因检测到疑似尾页，已默认选中「先传暂存再核对」，方便入库前云端快速剔除。
-      </p>
-    ) : null}
-
-    {delivery.autoPromote ? (
-      delivery.isReplacingPublished ? (
-        <p className="text-xs text-muted">目标章节已发布，替换入库后将同步保持线上可见。</p>
-      ) : (
-        <div className="flex flex-col gap-2 pl-1">
-          <Checkbox
-            isDisabled={isBusy}
-            isSelected={delivery.autoPublish}
-            variant="secondary"
-            onChange={onAutoPublishChange}
-          >
-            <Checkbox.Content className="text-xs text-foreground">
-              <Checkbox.Control className="border border-border">
-                <Checkbox.Indicator />
-              </Checkbox.Control>
-              入库后立即发布章节
-            </Checkbox.Content>
-          </Checkbox>
-
-          {delivery.autoPublish && context.workStatus === PublishStatus.Draft ? (
-            <div className="pl-6">
-              <Checkbox
-                isDisabled={isBusy}
-                isSelected={delivery.publishWork}
-                variant="secondary"
-                onChange={onPublishWorkChange}
-              >
-                <Checkbox.Content className="text-xs text-foreground">
-                  <Checkbox.Control className="border border-border">
-                    <Checkbox.Indicator />
-                  </Checkbox.Control>
-                  同时点亮上架《{context.workTitle}》
-                </Checkbox.Content>
-              </Checkbox>
-            </div>
-          ) : null}
-        </div>
-      )
-    ) : null}
+    )}
   </section>
 );

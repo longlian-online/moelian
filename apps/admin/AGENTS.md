@@ -6,9 +6,9 @@
 
 - **应用定位**：纯静态 CSR SPA，通过 `@orpc/client` 对接 `@moelian/api`，不引入 SSR 或 Nuxt/Vue 运行时。
 - **源码槽位（`src/`，单测镜像至 `tests/`）**：
-  - `src/app/`：根装配 `providers.tsx`、`router.tsx` 与插槽化壳层 `AppShell.tsx`（固定 6 项一级导航 `['/', '/staging', '/works', '/tags', '/feedback', '/admins']`，含 `/staging` 收稿台与未整理计数角标并与 `/` 概览待办轻带共享缓存联动；`220px`/`64px` 侧栏、`56px` 顶栏三固定项与四大插槽：`envBadgeSlot`、`uploadCapsuleSlot`、`memberSlot`、`overlaySlot`）。
+  - `src/app/`：根装配 `providers.tsx`、`router.tsx` 与插槽化壳层 `AppShell.tsx`（固定 5 项一级导航 `['/', '/works', '/tags', '/feedback', '/admins']`；`220px`/`64px` 侧栏、`56px` 顶栏三固定项与四大插槽：`envBadgeSlot`、`uploadCapsuleSlot`、`memberSlot`、`overlaySlot`）。
   - `src/components/`：全站共享设计系统原语（`WorkspaceShell`、`StudioSelect`、`DataTable`、`ConfirmDialog`、`DevEnvBadge`、`EmptyState`、`ErrorState`、`IconBadge`、`StatCard` / `StatCardSkeleton`、`TruncatedText`、`OverflowBadgeList`、`WorkCover`、`StatusBadge`、`PublishPulse`、`ChartContainer`、`ChartTooltip`、`Lightbox`），动效原语归口 `src/components/motion/`，受控拖拽排序原语归口 `src/components/dnd/`。
-  - `src/features/<domain>/`：按业务域聚合视图与表单；`features/upload/` 仅保留对接 `@moelian/upload-engine/client` 的薄适配器与体检/胶囊组件（`transport.ts`、`engine.ts`、`upload-dialog.store.ts`、`UploadPreFlightDialog.tsx`、`UploadPreFlightPanels.tsx`、`UploadCapsule.tsx`、`useUploadBeforeUnloadGuard.ts`），`features/staging/` 承载左队列侧栏 + 右全画布 Master-Detail 收稿整理台，WebWorker 与 WASM 预处理统一封装在 `@moelian/upload-engine/client`。
+  - `src/features/<domain>/`：按业务域聚合视图与表单；`features/upload/` 仅保留对接 `@moelian/upload-engine/client` 的薄适配器与体检/胶囊组件（`transport.ts`、`engine.ts`、`upload-dialog.store.ts`、`UploadPreFlightDialog.tsx`、`UploadPreFlightPanels.tsx`、`UploadCapsule.tsx`、`useUploadBeforeUnloadGuard.ts`），WebWorker 与 WASM 预处理统一封装在 `@moelian/upload-engine/client`。
   - `src/lib/`：基础设施适配（`orpc.ts` 客户端与域错误映射、`motion.ts` 动效参数单一真源、`tv.ts` 唯一 `tv`/`cn` 样式组合入口、`image-preview.ts` `fitPreviewImage` 单一真源、`format.ts` `formatByteSize` 单一真源）。
   - `src/routes/`：TanStack Router 文件路由；`src/routeTree.gen.ts` 由 Vite 插件自动生成并入库，禁止手改。
   - `src/stores/`：Zustand 纯客户端状态（`ui.store.ts`、`confirm.store.ts`；认证会话在 `features/auth/auth.store.ts`，体检弹窗开关上下文在 `features/upload/upload-dialog.store.ts`；上传任务状态归口 `@moelian/upload-engine/client` 并经 `useSyncExternalStore` 订阅）。

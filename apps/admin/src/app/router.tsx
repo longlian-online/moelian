@@ -50,7 +50,7 @@ configureAuthRuntime({
   executeLogout: () => orpcClient.auth.logout(),
   clearQueryCache: () => {
     useUploadDialogStore.getState().close();
-    void uploadEngine.resetSession({ purgeStorage: false });
+    void uploadEngine.resetSession();
     queryClient.clear();
   },
   navigateToLogin: ({ preserveRedirect }) => {

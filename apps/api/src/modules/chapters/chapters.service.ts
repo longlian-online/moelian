@@ -15,6 +15,7 @@ import type {
   AdminChapterBatchStatusBody,
   AdminChapterListOutput,
   AdminChapterListQuery,
+  AdminChapterPreviewMangaPage,
   AdminChapterPreviewNovelBlock,
   AdminChapterPreviewOutput,
   AdminChapterPublishAllBody,
@@ -160,8 +161,8 @@ export class ChaptersService {
     const resource = await this.requireActiveProductResource(chapter.product_id);
 
     if (chapter.work.content_type === ContentType.Manga) {
-      const urls = (await this.resourceUrlService.getDirAllObjectUrls(resource.key)).toSorted();
-      return this.mapper.toAdminMangaPreview(chapter, urls);
+      const pages = await this.readMangaPreviewPages(resource.key);
+      return this.mapper.toAdminMangaPreview(chapter, resource.id, pages);
     }
 
     const blocks = await this.readResolvedNovelBlocks(resource.key);
@@ -581,6 +582,22 @@ export class ChaptersService {
       throw new AppError('RESOURCE_NOT_READY');
     }
     return resource;
+  }
+
+  private async readMangaPreviewPages(
+    resourceKey: string,
+  ): Promise<Array<AdminChapterPreviewMangaPage>> {
+    const prefix = normalizeStoragePrefix(resourceKey);
+    const objects = await this.storage.listDirectoryObjects(prefix);
+    return objects
+      .filter((object) => object.size > 0 && object.key.startsWith(prefix))
+      .map((object) => ({
+        storageName: object.key.slice(prefix.length),
+        url: this.storage.getPublicReadUrl(object.key),
+        size: object.size,
+      }))
+      .filter((page) => page.storageName.length > 0 && !page.storageName.includes('/'))
+      .toSorted((left, right) => left.storageName.localeCompare(right.storageName));
   }
 
   private async readResolvedNovelBlocks(

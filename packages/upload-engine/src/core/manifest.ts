@@ -1,33 +1,10 @@
 import {
-  ContentType,
   countNovelWords,
-  MANGA_DISALLOWED_EXT_MESSAGE,
-  NOVEL_INDEX_FILENAME,
   NOVEL_INDEX_MAX_BYTES,
   NOVEL_INDEX_TOO_LARGE_MESSAGE,
   NovelIndexSchema,
-  validateStagingManifest,
 } from '@moelian/contracts/common';
-import type {
-  ManifestValidationIssue,
-  NovelIndexBlock,
-  StagingFileEntry,
-} from '@moelian/contracts/common';
-
-import {
-  extractFileExtension,
-  extractFileStem,
-  formatMangaPageName,
-  isAllowedMangaExt,
-} from './key-layout.ts';
-
-export { validateStagingManifest } from '@moelian/contracts/common';
-export type {
-  ManifestValidationIssue,
-  ManifestValidationIssueCode,
-  ManifestValidationResult,
-  ValidateStagingManifestOptions,
-} from '@moelian/contracts/common';
+import type { NovelIndexBlock } from '@moelian/contracts/common';
 
 const NOVEL_INDEX_INVALID_MESSAGE = '小说索引格式错误';
 
@@ -35,12 +12,6 @@ export interface PromoteFileMapping {
   readonly sourceName: string;
   readonly targetName: string;
   readonly expectedSize: number;
-}
-
-export interface PromoteFilePlan {
-  readonly files: ReadonlyArray<PromoteFileMapping>;
-  readonly totalBytes: number;
-  readonly pageCount: number | null;
 }
 
 export type NovelIndexValidationResult =
@@ -68,20 +39,6 @@ export type NovelIndexValidationIssueCode = Extract<
   { readonly valid: false }
 >['code'];
 
-export class ManifestValidationError extends Error {
-  readonly issues: ReadonlyArray<ManifestValidationIssue>;
-
-  constructor(
-    issues: ReadonlyArray<ManifestValidationIssue>,
-    message?: string,
-    options?: ErrorOptions,
-  ) {
-    super(message ?? issues[0]?.message ?? '暂存文件清单校验失败', options);
-    this.name = 'ManifestValidationError';
-    this.issues = issues;
-  }
-}
-
 export const utf8ByteLength = (text: string): number => {
   let bytes = 0;
   for (const ch of text) {
@@ -100,64 +57,6 @@ export const utf8ByteLength = (text: string): number => {
     }
   }
   return bytes;
-};
-
-export const buildPromoteFilePlan = (
-  contentType: ContentType,
-  files: ReadonlyArray<StagingFileEntry>,
-): PromoteFilePlan => {
-  const validation = validateStagingManifest(contentType, files, { requireKept: true });
-  if (!validation.valid) {
-    throw new ManifestValidationError(validation.issues);
-  }
-
-  const keptFiles = files.filter((file) => file.kept);
-  if (contentType === ContentType.Manga) {
-    const mappings: Array<PromoteFileMapping> = [];
-    for (let index = 0; index < keptFiles.length; index += 1) {
-      const file = keptFiles[index];
-      if (file === undefined) {
-        continue;
-      }
-      const ext = extractFileExtension(file.storageName);
-      if (!isAllowedMangaExt(ext)) {
-        throw new RangeError(MANGA_DISALLOWED_EXT_MESSAGE);
-      }
-      mappings.push({
-        sourceName: file.storageName,
-        targetName: formatMangaPageName(index, ext),
-        expectedSize: file.size,
-      });
-    }
-    return {
-      files: mappings,
-      totalBytes: validation.totalBytes,
-      pageCount: mappings.length,
-    };
-  }
-
-  const mappings: Array<PromoteFileMapping> = keptFiles.map((file) => ({
-    sourceName: file.storageName,
-    targetName: file.storageName,
-    expectedSize: file.size,
-  }));
-  return {
-    files: mappings,
-    totalBytes: validation.totalBytes,
-    pageCount: null,
-  };
-};
-
-export const extractNovelImageStems = (
-  files: ReadonlyArray<Pick<StagingFileEntry, 'storageName' | 'kept'>>,
-): ReadonlySet<string> => {
-  const stems = new Set<string>();
-  for (const file of files) {
-    if (file.kept && file.storageName !== NOVEL_INDEX_FILENAME) {
-      stems.add(extractFileStem(file.storageName));
-    }
-  }
-  return stems;
 };
 
 /** 校验小说索引块、规范化 JSON 字节上限与插图引用闭合；byteLength 为 JSON.stringify(blocks) 的 UTF-8 字节数。 */

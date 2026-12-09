@@ -2,106 +2,66 @@ import { APP_ERROR_MESSAGES } from '@moelian/contracts/common';
 import type {
   AdminResourceUploadType,
   AppErrorCode,
-  ContentType,
-  MangaAllowedExt,
+  ChapterUploadFile,
   SingleAssetAllowedExt,
-  StagingFileEntry,
-  StagingUnitStatus,
-  SuggestedWorkMeta,
 } from '@moelian/contracts/common';
 
 import { isUploadAbortError } from './xhr-put.ts';
 
-export interface CreateStagingUnitInput {
-  readonly requestId: string;
-  readonly batchKey?: string;
-  readonly sourceBundleName?: string;
-  readonly contentType: ContentType;
-  readonly workId?: number;
+export interface InitChapterUploadInput {
+  readonly workId: number;
   readonly targetChapterId?: number;
-  readonly title: string;
-  readonly sortHint?: number;
-  readonly suggestedMeta?: SuggestedWorkMeta;
-  readonly files: ReadonlyArray<StagingFileEntry>;
+  readonly title?: string;
+  readonly files: ReadonlyArray<ChapterUploadFile>;
 }
 
-export interface StagingUnitUploadFileSlot {
-  readonly fileId: string;
+export interface ChapterUploadFileSlot {
   readonly storageName: string;
   readonly size: number;
-  readonly uploaded: boolean;
-  readonly url: string | null;
+  readonly url: string;
 }
 
-export interface StagingUnitTransportView {
-  readonly id: string;
-  readonly status: StagingUnitStatus;
-  readonly version: number;
-  readonly expiresAt: string;
-  readonly files: ReadonlyArray<StagingUnitUploadFileSlot>;
+export interface InitChapterUploadOutput {
+  readonly resourceId: number;
+  readonly originalProductId: number | null;
+  readonly files: ReadonlyArray<ChapterUploadFileSlot>;
 }
 
-export type CreateStagingUnitOutput = StagingUnitTransportView;
-export type GetStagingUnitOutput = StagingUnitTransportView;
-
-export interface SealStagingUnitOutput {
-  readonly id: string;
-  readonly status: StagingUnitStatus;
-  readonly version: number;
-  readonly expiresAt: string;
-  readonly pageCount: number | null;
-  readonly wordCount: number | null;
-}
-
-export interface PromoteStagingUnitInput {
-  readonly version: number;
+export interface PresignChapterUploadInput {
   readonly workId: number;
+  readonly resourceId: number;
+  readonly storageNames: ReadonlyArray<string>;
+}
+
+export interface PresignedChapterUploadSlot {
+  readonly storageName: string;
+  readonly url: string;
+}
+
+export interface PresignChapterUploadOutput {
+  readonly resourceId: number;
+  readonly files: ReadonlyArray<PresignedChapterUploadSlot>;
+}
+
+export interface CommitChapterUploadInput {
+  readonly workId: number;
+  readonly resourceId: number;
   readonly title?: string;
   readonly targetChapterId?: number;
+  readonly originalProductId?: number | null;
+  readonly files: ReadonlyArray<ChapterUploadFile>;
   readonly autoPublish?: boolean;
   readonly publishWork?: boolean;
 }
 
-export interface PromoteStagingUnitOutput {
-  readonly unitId: string;
+export interface CommitChapterUploadOutput {
   readonly chapterId: number;
+  readonly workId: number;
+  readonly title: string;
   readonly pageCount: number | null;
   readonly wordCount: number | null;
   readonly published: boolean;
   readonly workPublished: boolean;
-}
-
-export interface DiscardStagingUnitOutput {
-  readonly id: string;
-  readonly discarded: boolean;
-}
-
-export interface PresignAppendStagingFilesInput {
-  readonly version: number;
-  readonly files: ReadonlyArray<{
-    readonly ext: MangaAllowedExt;
-    readonly size: number;
-  }>;
-}
-
-export interface PresignAppendStagingFilesOutput {
-  readonly id: string;
-  readonly version: number;
-  readonly files: ReadonlyArray<StagingUnitUploadFileSlot>;
-}
-
-export interface CommitAppendStagingFilesInput {
-  readonly version: number;
-  readonly files: ReadonlyArray<StagingFileEntry>;
-}
-
-export interface CommitAppendStagingFilesOutput {
-  readonly id: string;
-  readonly status: StagingUnitStatus;
-  readonly version: number;
-  readonly pageCount: number;
-  readonly appendedFiles: ReadonlyArray<StagingFileEntry>;
-  readonly updatedAt: string;
 }
 
 export interface CreateAssetResourceInput {
@@ -136,34 +96,18 @@ export interface PutObjectInput {
 }
 
 export interface UploadTransport {
-  readonly createStagingUnit: (
-    input: CreateStagingUnitInput,
+  readonly initChapterUpload: (
+    input: InitChapterUploadInput,
     signal?: AbortSignal,
-  ) => Promise<CreateStagingUnitOutput>;
-  readonly getStagingUnit: (unitId: string, signal?: AbortSignal) => Promise<GetStagingUnitOutput>;
-  readonly sealStagingUnit: (
-    unitId: string,
+  ) => Promise<InitChapterUploadOutput>;
+  readonly presignChapterUpload: (
+    input: PresignChapterUploadInput,
     signal?: AbortSignal,
-  ) => Promise<SealStagingUnitOutput>;
-  readonly promoteStagingUnit: (
-    unitId: string,
-    input: PromoteStagingUnitInput,
+  ) => Promise<PresignChapterUploadOutput>;
+  readonly commitChapterUpload: (
+    input: CommitChapterUploadInput,
     signal?: AbortSignal,
-  ) => Promise<PromoteStagingUnitOutput>;
-  readonly discardStagingUnit: (
-    unitId: string,
-    signal?: AbortSignal,
-  ) => Promise<DiscardStagingUnitOutput>;
-  readonly presignAppendStagingFiles: (
-    unitId: string,
-    input: PresignAppendStagingFilesInput,
-    signal?: AbortSignal,
-  ) => Promise<PresignAppendStagingFilesOutput>;
-  readonly commitAppendStagingFiles: (
-    unitId: string,
-    input: CommitAppendStagingFilesInput,
-    signal?: AbortSignal,
-  ) => Promise<CommitAppendStagingFilesOutput>;
+  ) => Promise<CommitChapterUploadOutput>;
   readonly createAssetResource: (
     input: CreateAssetResourceInput,
     signal?: AbortSignal,
@@ -181,10 +125,8 @@ const RETRYABLE_CLIENT_ERROR_STATUSES: ReadonlySet<number> = new Set([408, 429])
 
 const NON_RETRYABLE_DOMAIN_CODE_LIST = [
   'UPLOAD_STATE_CONFLICT',
-  'REQUEST_ID_CONFLICT',
   'UPLOAD_PRODUCT_INVALID',
   'CHAPTER_TITLE_CONFLICT',
-  'STAGING_UNIT_EXPIRED',
   'RESOURCE_NOT_UPLOADED',
   'UNAUTHORIZED',
   'FORBIDDEN',

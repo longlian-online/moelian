@@ -95,8 +95,8 @@ export const createInMemoryFakeStorage = (
 export const createFakeOrchestrator = (
   overrides: Partial<FakeOrchestrator> = {},
 ): FakeOrchestrator => ({
-  verifyStagingObjects:
-    overrides.verifyStagingObjects ?? vi.fn<UploadStorageOrchestrator['verifyStagingObjects']>(),
+  verifyChapterObjects:
+    overrides.verifyChapterObjects ?? vi.fn<UploadStorageOrchestrator['verifyChapterObjects']>(),
   promoteChapter: overrides.promoteChapter ?? vi.fn<UploadStorageOrchestrator['promoteChapter']>(),
   verifySingleAsset:
     overrides.verifySingleAsset ?? vi.fn<UploadStorageOrchestrator['verifySingleAsset']>(),

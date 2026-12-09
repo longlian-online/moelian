@@ -21,7 +21,6 @@
     "fast-xml-parser": "catalog:upload",
     "file-selector": "catalog:upload",
     "file-type": "catalog:upload",
-    "idb": "catalog:upload",
     "jschardet": "catalog:upload",
     "p-queue": "catalog:upload",
     "p-retry": "catalog:upload",

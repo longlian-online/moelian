@@ -14,7 +14,6 @@ import {
   formatShortSiteDate,
   formatStayDuration,
 } from '@/features/analytics/format';
-import { DEFAULT_STAGING_SEARCH } from '@/features/staging/search';
 import { DEFAULT_WORKS_SEARCH } from '@/features/works/work-search-params';
 import { cn } from '@/lib/tv';
 import type {
@@ -27,7 +26,6 @@ export interface OverviewMetricBandProps {
   readonly overview?: AnalyticsOverviewOutput['overview'];
   readonly trend?: ReadonlyArray<AnalyticsDay>;
   readonly classificationCount: number;
-  readonly readyStagingCount?: number;
   readonly pulse?: AnalyticsPulseOutput;
   readonly pulseError?: unknown;
   readonly pulseLoading?: boolean;
@@ -70,7 +68,6 @@ export const OverviewMetricBand = ({
   overview,
   trend = EMPTY_TREND,
   classificationCount,
-  readyStagingCount = 0,
   pulse,
   pulseError,
   pulseLoading = false,
@@ -83,8 +80,7 @@ export const OverviewMetricBand = ({
   const readyDraftChapterCount = pulse?.readyDraftChapterCount ?? 0;
   const worksWithReadyDraftCount = pulse?.worksWithReadyDraftCount ?? 0;
   const hasPulseError = pulseError !== undefined && pulseError !== null && pulse === undefined;
-  const hasTodoCapsules =
-    readyStagingCount > 0 || readyDraftChapterCount > 0 || classificationCount > 0 || hasPulseError;
+  const hasTodoCapsules = readyDraftChapterCount > 0 || classificationCount > 0 || hasPulseError;
   const showTodoCapsules = !loading && !pulseLoading && hasTodoCapsules;
   const hasErrorWithoutData =
     !loading && error !== undefined && error !== null && overview === undefined;
@@ -210,23 +206,6 @@ export const OverviewMetricBand = ({
             className="flex flex-wrap items-center gap-2 pt-3"
             data-testid="overview-todo-strip"
           >
-            {readyStagingCount > 0 ? (
-              <Link
-                className="
-                  inline-flex studio-press items-center gap-2 rounded-full border border-accent/35
-                  bg-accent-soft/75 px-3 py-1 text-xs font-medium text-foreground transition-colors
-                  hover:bg-accent-soft
-                "
-                data-testid="overview-staging-todo-link"
-                search={DEFAULT_STAGING_SEARCH}
-                to="/staging"
-              >
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent" />
-                <span className="tabular-nums">当前有 {readyStagingCount} 话待整理暂存稿</span>
-                <ArrowRight aria-hidden="true" className="size-3.5 text-muted" strokeWidth={1.75} />
-              </Link>
-            ) : null}
-
             {readyDraftChapterCount > 0 ? (
               <Link
                 className="

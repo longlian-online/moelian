@@ -2,13 +2,19 @@ import { Controller } from '@nestjs/common';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
+import { RequiredCurrentAdmin } from '#infra/security/auth.decorators.ts';
+import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { adminContract } from '@moelian/contracts/admin';
 
+import { ChapterUploadService } from './chapter-upload.service.ts';
 import { ChaptersService } from './chapters.service.ts';
 
 @Controller()
 export class AdminChaptersController {
-  constructor(private readonly chaptersService: ChaptersService) {}
+  constructor(
+    private readonly chaptersService: ChaptersService,
+    private readonly chapterUploadService: ChapterUploadService,
+  ) {}
 
   @Implement(adminContract.chapters.list)
   list() {
@@ -63,6 +69,50 @@ export class AdminChaptersController {
   updateNovelIndex() {
     return implement(adminContract.chapters.updateNovelIndex).handler(({ input }) =>
       this.chaptersService.updateNovelIndex(input.params.id, input.body),
+    );
+  }
+
+  @Implement(adminContract.chapters.initMangaPagesUpload)
+  initMangaPagesUpload() {
+    return implement(adminContract.chapters.initMangaPagesUpload).handler(({ input }) =>
+      this.chapterUploadService.initMangaPagesUpload(input.params.id, input.body),
+    );
+  }
+
+  @Implement(adminContract.chapters.updateMangaPages)
+  updateMangaPages(@RequiredCurrentAdmin() admin: AuthAdmin) {
+    return implement(adminContract.chapters.updateMangaPages).handler(({ input }) =>
+      this.chapterUploadService.updateMangaPages(input.params.id, input.body, admin.id),
+    );
+  }
+
+  @Implement(adminContract.chapters.initUpload)
+  initUpload() {
+    return implement(adminContract.chapters.initUpload).handler(({ input }) =>
+      this.chapterUploadService.initUpload(input.params.workId, input.body),
+    );
+  }
+
+  @Implement(adminContract.chapters.presignUpload)
+  presignUpload() {
+    return implement(adminContract.chapters.presignUpload).handler(({ input }) =>
+      this.chapterUploadService.presignUpload(
+        input.params.workId,
+        input.params.resourceId,
+        input.body,
+      ),
+    );
+  }
+
+  @Implement(adminContract.chapters.commitUpload)
+  commitUpload(@RequiredCurrentAdmin() admin: AuthAdmin) {
+    return implement(adminContract.chapters.commitUpload).handler(({ input }) =>
+      this.chapterUploadService.commitUpload(
+        input.params.workId,
+        input.params.resourceId,
+        input.body,
+        admin.id,
+      ),
     );
   }
 }

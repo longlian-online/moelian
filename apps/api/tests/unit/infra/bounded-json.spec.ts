@@ -124,9 +124,9 @@ describe('readBoundedJsonStream', () => {
 });
 
 describe('BoundedJsonMiddleware & DEFAULT_BOUNDED_JSON_ROUTES', () => {
-  it('直接从 @moelian/contracts 的 bodyLimit 元数据自动派生 10 条受限路由', () => {
+  it('直接从 @moelian/contracts 的 bodyLimit 元数据自动派生 12 条受限路由', () => {
     const expected = collectBoundedJsonRoutes(contract);
-    expect(expected).toHaveLength(10);
+    expect(expected).toHaveLength(12);
     expect(DEFAULT_BOUNDED_JSON_ROUTES).toEqual(expected);
   });
 
@@ -169,16 +169,16 @@ describe('BoundedJsonMiddleware & DEFAULT_BOUNDED_JSON_ROUTES', () => {
     expect(next).toHaveBeenCalledTimes(1);
     expect(validReq.body).toEqual({ chapterIds: [1, 2, 3] });
 
-    const stagingIndexOversized = createMockRequest({
-      method: 'PUT',
-      url: '/admin/staging-units/01950000-0000-7000-8000-000000000001/novel-index',
+    const uploadInitOversized = createMockRequest({
+      method: 'POST',
+      url: '/admin/works/42/chapters/uploads',
       chunks: ['{}'],
       headers: {
         'content-type': 'application/json',
-        'content-length': String(10 * 1024 * 1024 + 1),
+        'content-length': String(512 * 1024 + 1),
       },
     });
-    await middleware.use(stagingIndexOversized, res, next);
+    await middleware.use(uploadInitOversized, res, next);
     expect(writeNodeErrorResponse).toHaveBeenCalledTimes(2);
     expect(writeNodeErrorResponse.mock.calls[1]?.[2]).toMatchObject({
       status: 413,

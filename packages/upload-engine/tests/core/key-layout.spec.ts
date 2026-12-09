@@ -14,12 +14,9 @@ import {
   isAllowedMangaExt,
   isAllowedNovelImageExt,
   isAllowedSingleAssetExt,
-  isStagingPrefix,
   normalizeStorageKey,
   normalizeStoragePrefix,
   singleAssetObjectKey,
-  stagingObjectKey,
-  stagingPrefix,
 } from '../../src/core/index.ts';
 
 describe('key-layout', () => {
@@ -29,8 +26,10 @@ describe('key-layout', () => {
     );
     expect(normalizeStorageKey('/Cover/asset_1.webp')).toBe('Cover/asset_1.webp');
 
-    expect(normalizeStoragePrefix('UploadStaging/unit-1')).toBe('UploadStaging/unit-1/');
-    expect(normalizeStoragePrefix('/UploadStaging/unit-1/')).toBe('UploadStaging/unit-1/');
+    expect(normalizeStoragePrefix('ExtractManga/work-1/tok-1')).toBe('ExtractManga/work-1/tok-1/');
+    expect(normalizeStoragePrefix('/ExtractManga/work-1/tok-1/')).toBe(
+      'ExtractManga/work-1/tok-1/',
+    );
     expect(normalizeStoragePrefix('ExtractNovel/w1/t1/')).toBe('ExtractNovel/w1/t1/');
 
     const invalidKeys = [
@@ -51,41 +50,20 @@ describe('key-layout', () => {
     const invalidPrefixes = [
       '',
       '/',
-      '//UploadStaging/u1/',
-      'UploadStaging/u1//',
-      'UploadStaging//u1/',
-      'UploadStaging/../ExtractManga/',
-      'UploadStaging/./u1/',
-      'UploadStaging\\u1/',
-      'UploadStaging/u1\0/',
+      '//ExtractManga/u1/',
+      'ExtractManga/u1//',
+      'ExtractManga//u1/',
+      'ExtractManga/../ExtractNovel/',
+      'ExtractManga/./u1/',
+      'ExtractManga\\u1/',
+      'ExtractManga/u1\0/',
     ];
     for (const invalidPrefix of invalidPrefixes) {
       expect(() => normalizeStoragePrefix(invalidPrefix)).toThrow(RangeError);
     }
   });
 
-  it('isStagingPrefix 准确识别暂存子目录并安全拒绝根前缀与非法路径', () => {
-    expect(isStagingPrefix('UploadStaging/unit-1/')).toBe(true);
-    expect(isStagingPrefix('/UploadStaging/unit-1')).toBe(true);
-    expect(isStagingPrefix('UploadStaging/batch-1/ch-1/')).toBe(true);
-
-    expect(isStagingPrefix('UploadStaging/')).toBe(false);
-    expect(isStagingPrefix('UploadStaging')).toBe(false);
-    expect(isStagingPrefix('ExtractManga/w1/t1/')).toBe(false);
-    expect(isStagingPrefix('UploadStaging/../ExtractManga/w1/')).toBe(false);
-    expect(isStagingPrefix('')).toBe(false);
-    expect(isStagingPrefix('UploadStaging\\unit-1/')).toBe(false);
-  });
-
-  it('构造暂存前缀、对象键、章节目录前缀与单图资源键并校验参数边界', () => {
-    expect(stagingPrefix('unit_01-abc')).toBe('UploadStaging/unit_01-abc/');
-    expect(stagingObjectKey('unit_01-abc', '000001.webp')).toBe(
-      'UploadStaging/unit_01-abc/000001.webp',
-    );
-    expect(stagingObjectKey('unit_01-abc', 'index.json')).toBe(
-      'UploadStaging/unit_01-abc/index.json',
-    );
-
+  it('构造章节目录前缀与单图资源键并校验参数边界', () => {
     expect(extractMangaPrefix('work-1', 'tok_2')).toBe('ExtractManga/work-1/tok_2/');
     expect(extractNovelPrefix('work-1', 'tok_2')).toBe('ExtractNovel/work-1/tok_2/');
     expect(extractChapterPrefix(ContentType.Manga, 'w1', 't1')).toBe('ExtractManga/w1/t1/');
@@ -98,12 +76,6 @@ describe('key-layout', () => {
       'Avatar/asset_2.png',
     );
 
-    expect(() => stagingPrefix('../bad')).toThrow(RangeError);
-    expect(() => stagingObjectKey('unit_01', '../000001.webp')).toThrow(RangeError);
-    expect(() => stagingObjectKey('unit_01', 'bad.svg')).toThrow(RangeError);
-    expect(() =>
-      stagingObjectKey('unit_01', `${'a'.repeat(UPLOAD_LIMITS.MAX_STORAGE_FILE_NAME_LENGTH)}.webp`),
-    ).toThrow(RangeError);
     expect(() => extractMangaPrefix('', 'tok')).toThrow(RangeError);
     expect(() => extractNovelPrefix('w1', 'bad/tok')).toThrow(RangeError);
     expect(() => singleAssetObjectKey(AdminResourceUploadType.Cover, 'a1', 'gif')).toThrow(

@@ -76,14 +76,12 @@ describe('LocalObjectStorageService 与 /__dev/storage/* 开发态端点', () =>
     const orchestrator = app.get<UploadStorageOrchestrator>(UPLOAD_STORAGE_ORCHESTRATOR);
     expect(storage).toBeInstanceOf(LocalObjectStorageService);
 
-    const longStagingPrefix =
-      'UploadStaging/019abcde-1234-5678-9abc-def012345678/ch-1-019abcde-1234-5678-9abc-def012345678/';
-    const longFinalPrefix =
-      'ExtractNovel/019abcde-1234-5678-9abc-def012345678/ch-1-019abcde-1234-5678-9abc-def012345678/';
+    const longSourcePrefix = 'ExtractNovel/work-1/019abcde-1234-5678-9abc-def012345678/';
+    const longFinalPrefix = 'ExtractNovel/work-1/019abcde-1234-5678-9abc-def012345679/';
 
     const indexJson = JSON.stringify([{ type: 'text', content: '本地存储正文测试' }]);
-    const indexKey = `${longStagingPrefix}index.json`;
-    const imageKey = `${longStagingPrefix}fig1.webp`;
+    const indexKey = `${longSourcePrefix}index.json`;
+    const imageKey = `${longSourcePrefix}fig1.webp`;
     const imageBytes = Buffer.from([
       0x52, 0x49, 0x46, 0x46, 0x18, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
     ]);
@@ -150,7 +148,7 @@ describe('LocalObjectStorageService 与 /__dev/storage/* 开发态端点', () =>
 
     // 校验经编排器重排转正（sourceName -> targetName）与目录列举、文本读取
     const promoted = await orchestrator.promoteChapter({
-      sourcePrefix: longStagingPrefix,
+      sourcePrefix: longSourcePrefix,
       destinationPrefix: longFinalPrefix,
       files: [
         {
@@ -211,9 +209,9 @@ describe('LocalObjectStorageService 与 /__dev/storage/* 开发态端点', () =>
     });
     expect(oversizeRes.statusCode).toBe(413);
 
-    // 通过编排器 deletePrefix 删除暂存目录后列举为空、读取返回 404
-    await orchestrator.deletePrefix(longStagingPrefix);
-    await expect(storage.listDirectoryObjects(longStagingPrefix)).resolves.toEqual([]);
+    // 通过编排器 deletePrefix 删除源目录后列举为空、读取返回 404
+    await orchestrator.deletePrefix(longSourcePrefix);
+    await expect(storage.listDirectoryObjects(longSourcePrefix)).resolves.toEqual([]);
     const deletedGetRes = await app.inject({
       method: 'GET',
       url: indexSignedUrl.pathname,
@@ -250,14 +248,14 @@ describe('LocalObjectStorageService 与 /__dev/storage/* 开发态端点', () =>
     });
     const storage = app.get(ObjectStorageService);
     const orchestrator = app.get<UploadStorageOrchestrator>(UPLOAD_STORAGE_ORCHESTRATOR);
-    expect(typeof orchestrator.verifyStagingObjects).toBe('function');
+    expect(typeof orchestrator.verifyChapterObjects).toBe('function');
     expect(typeof orchestrator.promoteChapter).toBe('function');
     expect(typeof orchestrator.verifySingleAsset).toBe('function');
     expect(typeof orchestrator.writeNovelIndex).toBe('function');
     expect(typeof orchestrator.deletePrefix).toBe('function');
 
     // putObject 原子写入与覆写，零 .tmp 残留
-    const key = 'UploadStaging/unit-1/index.json';
+    const key = 'ExtractNovel/work-1/unit-1/index.json';
     await storage.putObject(key, '{"v":1}', 'application/json');
     await storage.putObject(key, new TextEncoder().encode('{"v":"更新🌸"}'), 'application/json');
     const expectedSize = Buffer.byteLength('{"v":"更新🌸"}', 'utf8');
@@ -267,8 +265,8 @@ describe('LocalObjectStorageService 与 /__dev/storage/* 开发态端点', () =>
 
     // headObject 覆盖存在、缺失、目录与路径穿越
     await expect(storage.headObject(key)).resolves.toEqual({ size: expectedSize });
-    await expect(storage.headObject('UploadStaging/unit-1/missing.json')).resolves.toBeNull();
-    await expect(storage.headObject('UploadStaging/unit-1')).resolves.toBeNull();
+    await expect(storage.headObject('ExtractNovel/work-1/unit-1/missing.json')).resolves.toBeNull();
+    await expect(storage.headObject('ExtractNovel/work-1/unit-1')).resolves.toBeNull();
     await expect(storage.headObject('../escape.json')).rejects.toMatchObject({
       code: 'BAD_REQUEST',
       status: 400,

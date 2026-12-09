@@ -2,7 +2,6 @@ import { toast } from '@heroui/react';
 import { ORPCError } from '@orpc/client';
 import { useSyncExternalStore } from 'react';
 
-import { useAuthStore } from '@/features/auth/auth.store';
 import { invalidateWorkChapterCaches } from '@/features/works/work-cache';
 import {
   APP_ERROR_MESSAGE_MAP,
@@ -20,7 +19,7 @@ import {
 } from '@moelian/upload-engine/client';
 import type {
   JobCompletedEvent,
-  UnitPromotedEvent,
+  UnitCompletedEvent,
   UploadEngine,
   UploadEngineSnapshot,
 } from '@moelian/upload-engine/client';
@@ -62,18 +61,13 @@ export const formatAdminUploadError = (
   return fallback;
 };
 
-export const handleUploadUnitSealed = (): void => {
-  void queryClient.invalidateQueries({ queryKey: orpc.admin.stagingUnits.list.key() });
-};
-
-export const handleUploadUnitPromoted = (
-  event: Pick<UnitPromotedEvent, 'workId' | 'chapterId'>,
+export const handleUploadUnitCompleted = (
+  event: Pick<UnitCompletedEvent, 'workId' | 'chapterId'>,
 ): void => {
   invalidateWorkChapterCaches(queryClient, event.workId);
   void queryClient.invalidateQueries({
     queryKey: orpc.admin.chapters.preview.key({ input: { params: { id: event.chapterId } } }),
   });
-  void queryClient.invalidateQueries({ queryKey: orpc.admin.stagingUnits.list.key() });
 };
 
 export const notifyUploadJobCompleted = (event: JobCompletedEvent): void => {
@@ -81,19 +75,15 @@ export const notifyUploadJobCompleted = (event: JobCompletedEvent): void => {
     return;
   }
   if (event.status === 'completed') {
-    if (event.autoPromote) {
-      if (event.replaceChapterId !== null) {
-        toast.success('章节内容已替换并入库');
-        return;
-      }
-      toast.success(
-        event.publishedCount > 0
-          ? `已完成 ${event.completedUnits} 话上传并发布`
-          : `已完成 ${event.completedUnits} 话上传入库`,
-      );
+    if (event.replaceChapterId !== null) {
+      toast.success('章节内容已替换并入库');
       return;
     }
-    toast.success(`已完成 ${event.completedUnits} 话上传，已进入云端暂存区`);
+    toast.success(
+      event.publishedCount > 0
+        ? `已完成 ${event.completedUnits} 话上传并发布`
+        : `已完成 ${event.completedUnits} 话上传入库`,
+    );
     return;
   }
   if (event.status === 'partial-failed') {
@@ -109,19 +99,11 @@ export const notifyUploadJobCompleted = (event: JobCompletedEvent): void => {
 
 export const uploadEngine: UploadEngine = createUploadEngine({
   transport: createOrpcUploadTransport(),
-  getSessionNamespace: () => {
-    const adminId = useAuthStore.getState().admin?.id;
-    return adminId !== undefined ? `admin-${adminId}` : 'anonymous';
-  },
   isFatalAuthError: isSessionInvalidatedError,
   formatErrorMessage: formatAdminUploadError,
-  onUnitSealed: handleUploadUnitSealed,
-  onUnitPromoted: handleUploadUnitPromoted,
+  onUnitCompleted: handleUploadUnitCompleted,
   onJobCompleted: notifyUploadJobCompleted,
 });
 
 export const useUploadSnapshot = (): UploadEngineSnapshot =>
   useSyncExternalStore(uploadEngine.subscribe, uploadEngine.getSnapshot, uploadEngine.getSnapshot);
-
-export const restoreAdminPendingUploads = (): Promise<void> =>
-  uploadEngine.restorePendingJobs({ autoResume: false });

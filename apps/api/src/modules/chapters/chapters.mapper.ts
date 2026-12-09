@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import type {
   AdminChapterListItem,
+  AdminChapterPreviewMangaPage,
   AdminChapterPreviewNovelBlock,
   AdminChapterPreviewOutput,
 } from '@moelian/contracts/admin';
@@ -54,14 +55,20 @@ export class ChaptersMapper {
     };
   }
 
-  toAdminMangaPreview(chapter: ChapterWithWork, urls: Array<string>): AdminChapterPreviewOutput {
+  toAdminMangaPreview(
+    chapter: ChapterWithWork,
+    productId: number,
+    pages: Array<AdminChapterPreviewMangaPage>,
+  ): AdminChapterPreviewOutput {
     return {
       chapterId: chapter.id,
       workId: chapter.work_id,
       title: chapter.title,
       contentType: ContentType.Manga,
-      pageCount: chapter.page_count ?? urls.length,
-      urls,
+      productId,
+      pageCount: chapter.page_count ?? pages.length,
+      urls: pages.map((page) => page.url),
+      pages,
     };
   }
 

@@ -11,6 +11,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { fitPreviewImage } from '@/lib/image-preview';
 import { cn } from '@/lib/tv';
@@ -30,6 +31,7 @@ export interface LightboxProps {
   readonly onIndexChange: (nextIndex: number) => void;
   readonly onOpenChange: (open: boolean) => void;
   readonly showVirtualThumbnails?: boolean;
+  readonly headerActions?: ReactNode;
 }
 
 interface ViewTransformState {
@@ -167,6 +169,7 @@ export const Lightbox = ({
   onIndexChange,
   onOpenChange,
   showVirtualThumbnails = false,
+  headerActions,
 }: LightboxProps) => {
   const total = items.length;
   const safeIndex = total === 0 ? 0 : Math.min(Math.max(index, 0), total - 1);
@@ -353,19 +356,22 @@ export const Lightbox = ({
                 ) : null}
               </div>
             </div>
-            <Button
-              aria-label="关闭灯箱"
-              className="
-                text-on-scrim/85
-                hover:bg-on-scrim/10 hover:text-on-scrim
-              "
-              isIconOnly
-              size="sm"
-              variant="ghost"
-              onPress={() => onOpenChange(false)}
-            >
-              <X className="size-4" />
-            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              {headerActions}
+              <Button
+                aria-label="关闭灯箱"
+                className="
+                  text-on-scrim/85
+                  hover:bg-on-scrim/10 hover:text-on-scrim
+                "
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                onPress={() => onOpenChange(false)}
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
           </header>
 
           <div ref={setStageElement} className="relative flex min-h-0 flex-1 overflow-auto p-6">

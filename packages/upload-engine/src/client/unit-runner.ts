@@ -4,34 +4,28 @@ import pRetry from 'p-retry';
 import {
   ContentType,
   NOVEL_INDEX_FILENAME,
-  StagingUnitStatus,
   UPLOAD_LIMITS,
+  validateChapterUploadManifest,
 } from '@moelian/contracts/common';
-import type { StagingFileEntry } from '@moelian/contracts/common';
+import type { ChapterUploadFile } from '@moelian/contracts/common';
 
-import {
-  detectSuspiciousTailPage,
-  extractFileExtension,
-  formatMangaPageName,
-  validateStagingManifest,
-} from '../core/index.ts';
+import { extractFileExtension, formatMangaPageName } from '../core/index.ts';
 import { NOVEL_INDEX_CONTENT_TYPE, resolveStorageContentType } from '../core/mime.ts';
 import { isUnitCompleted, toBlobFromBytes } from './engine-state.ts';
 import type { MutableJobState, MutableUnitState } from './engine-state.ts';
-import type { UploadOpfsStore } from './opfs-store.ts';
 import {
+  extractTransportErrorCode,
   isNonRetryableTransportError,
   normalizeTransportError,
   UploadEngineLocalError,
 } from './transport.ts';
 import type {
-  CreateStagingUnitInput,
-  PromoteStagingUnitInput,
+  CommitChapterUploadInput,
+  InitChapterUploadInput,
   PutObjectInput,
-  StagingUnitUploadFileSlot,
   UploadTransport,
 } from './transport.ts';
-import type { UnitPromotedEvent, UnitSealedEvent } from './types.ts';
+import type { UnitCompletedEvent } from './types.ts';
 import { isNovelSourceExt } from './vfs.ts';
 import type { UploadWorkerPool } from './worker-pool.ts';
 import type { ProcessImageResult } from './worker-types.ts';
@@ -40,6 +34,7 @@ import { createAbortError } from './xhr-put.ts';
 const COS_UPLOAD_CONCURRENCY = 3;
 const DEFAULT_PUT_RETRIES = 2;
 const RETRY_BACKOFF_FACTOR = 2;
+const UPLOAD_STATE_CONFLICT_CODE = 'UPLOAD_STATE_CONFLICT';
 
 export type TransportRetrier = <TResult>(
   fn: (attemptNumber: number) => Promise<TResult>,
@@ -78,49 +73,60 @@ export interface UnitRunnerDeps {
   readonly transport: UploadTransport;
   readonly putObject: (input: PutObjectInput) => Promise<void>;
   readonly retryTransportCall: TransportRetrier;
-  readonly opfsStore: UploadOpfsStore;
   readonly ensureWorkerPool: () => UploadWorkerPool;
   readonly workerConcurrency: number;
   readonly signatureRefreshIntervalMs: number;
   readonly now: () => number;
-  readonly commitUnitState: (
-    job: MutableJobState,
-    options?: { readonly persist?: boolean },
-  ) => Promise<void>;
-  readonly onUnitSealed?: (event: UnitSealedEvent) => void;
-  readonly onUnitPromoted?: (event: UnitPromotedEvent) => void;
+  readonly emitState: () => void;
+  readonly onUnitCompleted?: (event: UnitCompletedEvent) => void;
+}
+
+class PendingSessionExpiredError extends Error {
+  constructor(cause: unknown) {
+    super('上传会话已过期', { cause });
+    this.name = 'PendingSessionExpiredError';
+  }
 }
 
 const isSignalAborted = (signal: AbortSignal): boolean => signal.aborted;
-const isUnitSealed = (unit: MutableUnitState): boolean => unit.sealed;
-
-const createExpiredStagingError = (): UploadEngineLocalError =>
-  new UploadEngineLocalError('暂存上传已过期或已取消，请重新选择文件上传', {
-    code: 'STAGING_UNIT_EXPIRED',
-  });
 
 const markFileUploaded = (unit: MutableUnitState, storageName: string): void => {
   unit.uploadedFileNames.add(storageName);
   unit.inFlightBytes.delete(storageName);
+  unit.blobs.delete(storageName);
 };
 
-const stageUnitToOpfs = async (
+const getPendingFiles = (unit: MutableUnitState): Array<ChapterUploadFile> =>
+  unit.files.filter((file) => !unit.uploadedFileNames.has(file.storageName));
+
+const hasAllPendingBlobs = (unit: MutableUnitState): boolean =>
+  unit.files.length > 0 && getPendingFiles(unit).every((file) => unit.blobs.has(file.storageName));
+
+const resetUnitUploadSession = (unit: MutableUnitState): void => {
+  unit.resourceId = null;
+  unit.originalProductId = null;
+  unit.uploadedFileNames.clear();
+  unit.inFlightBytes.clear();
+  unit.blobs.clear();
+  unit.files = [];
+};
+
+const prepareUnitBlobs = async (
   deps: UnitRunnerDeps,
-  job: MutableJobState,
   unit: MutableUnitState,
   signal: AbortSignal,
 ): Promise<void> => {
   const reader = unit.sourceReader;
   if (reader === undefined) {
-    unit.needsReselect = true;
-    throw new UploadEngineLocalError('缺少原始文件来源且本地断点已失效，请重新选择文件');
+    throw new UploadEngineLocalError('缺少原始文件来源，请重新选择文件上传');
   }
 
   unit.status = 'preparing';
-  await deps.commitUnitState(job, { persist: false });
+  deps.emitState();
 
   const pool = deps.ensureWorkerPool();
-  const manifestFiles: Array<StagingFileEntry> = [];
+  const manifestFiles: Array<ChapterUploadFile> = [];
+  const stagedBlobs = new Map<string, Blob>();
   const contentSession = await reader.open(signal);
 
   try {
@@ -161,45 +167,17 @@ const stageUnitToOpfs = async (
 
         let pageIndex = 0;
         for (let idx = 0; idx < sourceEntries.length; idx += 1) {
-          const entry = sourceEntries[idx];
           const processed = processedByIndex[idx];
-          if (!entry || !processed) {
+          if (!processed) {
             continue;
           }
-          const tailResult = detectSuspiciousTailPage(entry.name, {
-            totalPages: sourceEntries.length,
-          });
           for (const slice of processed.slices) {
             const storageName = formatMangaPageName(pageIndex, slice.ext);
-            const blob = toBlobFromBytes(slice.bytes, slice.mimeType);
-            // oxlint-disable-next-line eslint/no-await-in-loop -- 顺序写入 OPFS 切片避免同时持有大量转码缓冲
-            await deps.opfsStore.writeFile(job.namespace, unit.unitClientId, storageName, blob);
-            const manifestEntry: {
-              fileId: string;
-              storageName: string;
-              originalName: string;
-              size: number;
-              width?: number;
-              height?: number;
-              kept: boolean;
-              flaggedReason?: string;
-            } = {
-              fileId: `file_${pageIndex + 1}`,
+            stagedBlobs.set(storageName, toBlobFromBytes(slice.bytes, slice.mimeType));
+            manifestFiles.push({
               storageName,
-              originalName: entry.name,
               size: slice.bytes.byteLength,
-              kept: true,
-            };
-            if (slice.width > 0) {
-              manifestEntry.width = slice.width;
-            }
-            if (slice.height > 0) {
-              manifestEntry.height = slice.height;
-            }
-            if (tailResult.flaggedReason !== undefined) {
-              manifestEntry.flaggedReason = tailResult.flaggedReason;
-            }
-            manifestFiles.push(manifestEntry);
+            });
             pageIndex += 1;
           }
         }
@@ -219,38 +197,20 @@ const stageUnitToOpfs = async (
           fileName: entry.name,
         });
 
-        await deps.opfsStore.writeFile(
-          job.namespace,
-          unit.unitClientId,
+        stagedBlobs.set(
           NOVEL_INDEX_FILENAME,
           toBlobFromBytes(parsed.indexJsonBytes, NOVEL_INDEX_CONTENT_TYPE),
         );
         manifestFiles.push({
-          fileId: 'novel_index',
           storageName: NOVEL_INDEX_FILENAME,
-          originalName: NOVEL_INDEX_FILENAME,
           size: parsed.indexJsonBytes.byteLength,
-          kept: true,
         });
 
-        for (let idx = 0; idx < parsed.images.length; idx += 1) {
-          const image = parsed.images[idx];
-          if (!image) {
-            continue;
-          }
-          // oxlint-disable-next-line eslint/no-await-in-loop -- 按插图序号顺序落盘至 OPFS
-          await deps.opfsStore.writeFile(
-            job.namespace,
-            unit.unitClientId,
-            image.storageName,
-            toBlobFromBytes(image.bytes, image.mimeType),
-          );
+        for (const image of parsed.images) {
+          stagedBlobs.set(image.storageName, toBlobFromBytes(image.bytes, image.mimeType));
           manifestFiles.push({
-            fileId: `novel_img_${idx + 1}`,
             storageName: image.storageName,
-            originalName: image.originalName,
             size: image.bytes.byteLength,
-            kept: true,
           });
         }
       }
@@ -258,158 +218,109 @@ const stageUnitToOpfs = async (
       await contentSession.close();
     }
 
-    const validation = validateStagingManifest(unit.contentType, manifestFiles, {
-      requireKept: true,
-    });
+    const validation = validateChapterUploadManifest(unit.contentType, manifestFiles);
     if (!validation.valid) {
-      throw new UploadEngineLocalError(validation.issues[0]?.message ?? '暂存文件清单校验未通过');
+      throw new UploadEngineLocalError(validation.issues[0]?.message ?? '章节文件清单校验未通过');
     }
 
     unit.files = manifestFiles;
     unit.totalBytes = validation.totalBytes;
-    unit.flaggedTailPageCount = manifestFiles.filter(
-      (file) => file.flaggedReason !== undefined,
-    ).length;
-    unit.opfsStaged = true;
-    await deps.commitUnitState(job, { persist: true });
-    unit.sourceReader = undefined;
+    unit.blobs.clear();
+    for (const [storageName, blob] of stagedBlobs) {
+      unit.blobs.set(storageName, blob);
+    }
+    deps.emitState();
   } catch (error: unknown) {
-    unit.opfsStaged = false;
-    await deps.opfsStore.deleteUnit(job.namespace, unit.unitClientId).catch(() => undefined);
+    stagedBlobs.clear();
+    unit.blobs.clear();
     throw error;
   }
 };
 
-const buildCreateStagingUnitInput = (
-  job: MutableJobState,
-  unit: MutableUnitState,
-): CreateStagingUnitInput => {
-  const input: {
-    requestId: string;
-    batchKey?: string;
-    sourceBundleName?: string;
-    contentType: MutableUnitState['contentType'];
-    workId?: number;
-    targetChapterId?: number;
-    title: string;
-    sortHint: number;
-    suggestedMeta?: MutableUnitState['suggestedMeta'];
-    files: ReadonlyArray<StagingFileEntry>;
-  } = {
-    requestId: unit.requestId,
-    contentType: unit.contentType,
-    title: unit.title,
-    sortHint: unit.sortHint,
-    files: [...unit.files],
-  };
-  if (job.batchKey !== null) {
-    input.batchKey = job.batchKey;
-  }
-  if (job.sourceBundleName !== null) {
-    input.sourceBundleName = job.sourceBundleName;
-  }
-  if (job.workId !== null) {
-    input.workId = job.workId;
-  }
-  if (job.replaceChapterId !== null) {
-    input.targetChapterId = job.replaceChapterId;
-  }
-  if (unit.suggestedMeta !== undefined) {
-    input.suggestedMeta = unit.suggestedMeta;
-  }
-  return input;
-};
+const buildInitInput = (job: MutableJobState, unit: MutableUnitState): InitChapterUploadInput =>
+  job.replaceChapterId !== null
+    ? {
+        workId: job.workId,
+        targetChapterId: job.replaceChapterId,
+        files: [...unit.files],
+      }
+    : {
+        workId: job.workId,
+        title: unit.title,
+        files: [...unit.files],
+      };
 
-type SealedStagingStatus = typeof StagingUnitStatus.Ready | typeof StagingUnitStatus.Promoted;
-
-const resolveRemoteSealedStatus = (status: StagingUnitStatus): SealedStagingStatus | null => {
-  if (status === StagingUnitStatus.Expired || status === StagingUnitStatus.Discarded) {
-    throw createExpiredStagingError();
-  }
-  if (status === StagingUnitStatus.Ready || status === StagingUnitStatus.Promoted) {
-    return status;
-  }
-  return null;
-};
-
-const syncSealedStatusFromServer = async (
-  deps: UnitRunnerDeps,
-  job: MutableJobState,
-  unit: MutableUnitState,
-  serverStatus: SealedStagingStatus,
-): Promise<void> => {
-  await deps.opfsStore.deleteUnit(job.namespace, unit.unitClientId).catch(() => undefined);
-  unit.opfsStaged = false;
-  unit.sealed = true;
-  unit.needsReselect = false;
-  unit.status = serverStatus === StagingUnitStatus.Promoted ? 'promoted' : 'ready';
-  await deps.commitUnitState(job, { persist: true });
-};
-
-const uploadUnitToStaging = async (
+const uploadUnitFilesOnce = async (
   deps: UnitRunnerDeps,
   job: MutableJobState,
   unit: MutableUnitState,
   signal: AbortSignal,
 ): Promise<void> => {
-  let slotMap = new Map<string, StagingUnitUploadFileSlot>();
+  const urlMap = new Map<string, string>();
   let signedAt = deps.now();
 
-  const syncSlotsFromServer = (
-    files: ReadonlyArray<StagingUnitUploadFileSlot>,
-    timestamp: number,
-  ): void => {
-    signedAt = timestamp;
-    slotMap = new Map(files.map((slot) => [slot.storageName, slot]));
-    for (const slot of files) {
-      if (slot.uploaded) {
-        markFileUploaded(unit, slot.storageName);
+  if (unit.resourceId === null) {
+    if (!hasAllPendingBlobs(unit)) {
+      await prepareUnitBlobs(deps, unit, signal);
+    }
+    unit.status = 'uploading';
+    deps.emitState();
+
+    const initialized = await deps.retryTransportCall(
+      () => deps.transport.initChapterUpload(buildInitInput(job, unit), signal),
+      signal,
+    );
+    unit.resourceId = initialized.resourceId;
+    unit.originalProductId = initialized.originalProductId;
+    signedAt = deps.now();
+    for (const slot of initialized.files) {
+      urlMap.set(slot.storageName, slot.url);
+    }
+    deps.emitState();
+  } else {
+    const remainingFiles = getPendingFiles(unit);
+    if (remainingFiles.length === 0) {
+      return;
+    }
+    if (!hasAllPendingBlobs(unit)) {
+      throw new PendingSessionExpiredError(new Error('内存缓存缺失，需重新预处理'));
+    }
+
+    unit.status = 'uploading';
+    deps.emitState();
+
+    const existingResourceId = unit.resourceId;
+    try {
+      const presigned = await deps.retryTransportCall(
+        () =>
+          deps.transport.presignChapterUpload(
+            {
+              workId: job.workId,
+              resourceId: existingResourceId,
+              storageNames: remainingFiles.map((file) => file.storageName),
+            },
+            signal,
+          ),
+        signal,
+      );
+      signedAt = deps.now();
+      for (const slot of presigned.files) {
+        urlMap.set(slot.storageName, slot.url);
       }
+    } catch (error: unknown) {
+      if (extractTransportErrorCode(error) === UPLOAD_STATE_CONFLICT_CODE) {
+        throw new PendingSessionExpiredError(error);
+      }
+      throw error;
     }
-  };
-
-  if (unit.stagingUnitId !== null) {
-    const existingUnitId = unit.stagingUnitId;
-    const fetched = await deps.retryTransportCall(
-      () => deps.transport.getStagingUnit(existingUnitId, signal),
-      signal,
-    );
-    unit.version = fetched.version;
-    syncSlotsFromServer(fetched.files, deps.now());
-
-    const sealedStatus = resolveRemoteSealedStatus(fetched.status);
-    if (sealedStatus !== null) {
-      await syncSealedStatusFromServer(deps, job, unit, sealedStatus);
-      return;
-    }
-    await deps.commitUnitState(job, { persist: true });
   }
 
-  if (!unit.opfsStaged) {
-    await stageUnitToOpfs(deps, job, unit, signal);
+  const pendingFiles = getPendingFiles(unit);
+  if (pendingFiles.length === 0) {
+    return;
   }
 
-  unit.status = 'uploading';
-  await deps.commitUnitState(job, { persist: false });
-
-  if (unit.stagingUnitId === null) {
-    const created = await deps.retryTransportCall(
-      () => deps.transport.createStagingUnit(buildCreateStagingUnitInput(job, unit), signal),
-      signal,
-    );
-    unit.stagingUnitId = created.id;
-    unit.version = created.version;
-    syncSlotsFromServer(created.files, deps.now());
-
-    const sealedStatus = resolveRemoteSealedStatus(created.status);
-    if (sealedStatus !== null) {
-      await syncSealedStatusFromServer(deps, job, unit, sealedStatus);
-      return;
-    }
-    await deps.commitUnitState(job, { persist: true });
-  }
-
-  const stagingUnitId = unit.stagingUnitId;
+  const resourceId = unit.resourceId;
   const unitPutController = new AbortController();
   const onParentAbort = (): void => {
     unitPutController.abort(signal.reason);
@@ -418,23 +329,34 @@ const uploadUnitToStaging = async (
 
   // 章级 single-flight 续签合并，防止 3 路并发同时命中 60s 阈值产生续签风暴。
   let refreshInFlight: Promise<void> | null = null;
-  let remoteSealedStatus: SealedStagingStatus | null = null;
-  const readRemoteSealedStatus = (): SealedStagingStatus | null => remoteSealedStatus;
 
-  const refreshSlotsSingleFlight = (): Promise<void> => {
+  const refreshUrlsSingleFlight = (): Promise<void> => {
     if (refreshInFlight !== null) {
       return refreshInFlight;
     }
     refreshInFlight = (async () => {
-      const latest = await deps.transport.getStagingUnit(stagingUnitId, unitPutController.signal);
-      unit.version = latest.version;
-      const sealedStatus = resolveRemoteSealedStatus(latest.status);
-      syncSlotsFromServer(latest.files, deps.now());
-      if (sealedStatus !== null) {
-        remoteSealedStatus = sealedStatus;
-        for (const file of unit.files) {
-          markFileUploaded(unit, file.storageName);
+      const storageNames = getPendingFiles(unit).map((file) => file.storageName);
+      if (storageNames.length === 0) {
+        return;
+      }
+      try {
+        const refreshed = await deps.transport.presignChapterUpload(
+          {
+            workId: job.workId,
+            resourceId,
+            storageNames,
+          },
+          unitPutController.signal,
+        );
+        signedAt = deps.now();
+        for (const slot of refreshed.files) {
+          urlMap.set(slot.storageName, slot.url);
         }
+      } catch (error: unknown) {
+        if (extractTransportErrorCode(error) === UPLOAD_STATE_CONFLICT_CODE) {
+          throw new PendingSessionExpiredError(error);
+        }
+        throw error;
       }
     })().finally(() => {
       refreshInFlight = null;
@@ -443,57 +365,41 @@ const uploadUnitToStaging = async (
   };
 
   const putQueue = new PQueue({ concurrency: COS_UPLOAD_CONCURRENCY });
-  const pendingFiles = unit.files.filter((file) => !unit.uploadedFileNames.has(file.storageName));
   const failureBox: { error?: { readonly value: unknown } } = {};
 
   const putTasks = pendingFiles.map((file) =>
     putQueue.add(async () => {
-      if (isSignalAborted(unitPutController.signal) || readRemoteSealedStatus() !== null) {
+      if (isSignalAborted(unitPutController.signal)) {
         return;
       }
       try {
-        const blob = await deps.opfsStore.readFile(
-          job.namespace,
-          unit.unitClientId,
-          file.storageName,
-        );
-        if (blob === null) {
-          unit.needsReselect = true;
-          throw new UploadEngineLocalError('本地断点文件缺失，请重新选择原文件上传');
+        const blob = unit.blobs.get(file.storageName);
+        if (blob === undefined) {
+          throw new UploadEngineLocalError('待上传文件缓冲缺失，请重新选择文件上传');
         }
 
         await deps.retryTransportCall(async (attemptNumber) => {
           if (isSignalAborted(unitPutController.signal)) {
             throw createAbortError(unitPutController.signal);
           }
-          if (readRemoteSealedStatus() !== null || unit.uploadedFileNames.has(file.storageName)) {
+          if (unit.uploadedFileNames.has(file.storageName)) {
             return;
           }
           if (attemptNumber > 1 || deps.now() - signedAt >= deps.signatureRefreshIntervalMs) {
-            await refreshSlotsSingleFlight();
+            await refreshUrlsSingleFlight();
           }
-          if (readRemoteSealedStatus() !== null || unit.uploadedFileNames.has(file.storageName)) {
+          if (unit.uploadedFileNames.has(file.storageName)) {
             return;
           }
 
-          let slot = slotMap.get(file.storageName);
-          if (slot?.uploaded === true) {
-            markFileUploaded(unit, file.storageName);
-            return;
-          }
-          let uploadUrl = slot?.url ?? null;
-          if (uploadUrl === null) {
-            await refreshSlotsSingleFlight();
-            if (readRemoteSealedStatus() !== null || unit.uploadedFileNames.has(file.storageName)) {
+          let uploadUrl = urlMap.get(file.storageName);
+          if (uploadUrl === undefined) {
+            await refreshUrlsSingleFlight();
+            if (unit.uploadedFileNames.has(file.storageName)) {
               return;
             }
-            slot = slotMap.get(file.storageName);
-            if (slot?.uploaded === true) {
-              markFileUploaded(unit, file.storageName);
-              return;
-            }
-            uploadUrl = slot?.url ?? null;
-            if (uploadUrl === null) {
+            uploadUrl = urlMap.get(file.storageName);
+            if (uploadUrl === undefined) {
               throw new Error(`文件 ${file.storageName} 缺少有效预签名上传地址`);
             }
           }
@@ -505,16 +411,16 @@ const uploadUnitToStaging = async (
             signal: unitPutController.signal,
             onProgress: ({ loaded }) => {
               unit.inFlightBytes.set(file.storageName, Math.min(loaded, file.size));
-              void deps.commitUnitState(job, { persist: false });
+              deps.emitState();
             },
           });
         }, unitPutController.signal);
 
-        if (isSignalAborted(unitPutController.signal) || readRemoteSealedStatus() !== null) {
+        if (isSignalAborted(unitPutController.signal)) {
           return;
         }
         markFileUploaded(unit, file.storageName);
-        await deps.commitUnitState(job, { persist: true });
+        deps.emitState();
       } catch (error: unknown) {
         if (!isSignalAborted(unitPutController.signal)) {
           failureBox.error ??= { value: error };
@@ -536,141 +442,102 @@ const uploadUnitToStaging = async (
   if (failureBox.error !== undefined) {
     throw failureBox.error.value;
   }
-  const finalRemoteSealed = readRemoteSealedStatus();
-  if (finalRemoteSealed !== null) {
-    await syncSealedStatusFromServer(deps, job, unit, finalRemoteSealed);
-  }
 };
 
-const sealUnit = async (
+const commitUnit = async (
   deps: UnitRunnerDeps,
   job: MutableJobState,
   unit: MutableUnitState,
   signal: AbortSignal,
 ): Promise<void> => {
-  const stagingUnitId = unit.stagingUnitId;
-  if (stagingUnitId === null) {
-    throw new UploadEngineLocalError('暂存单元标识缺失，无法执行封存');
+  const resourceId = unit.resourceId;
+  if (resourceId === null) {
+    throw new UploadEngineLocalError('上传会话标识缺失，无法提交章节入库');
   }
 
-  unit.status = 'sealing';
-  await deps.commitUnitState(job, { persist: false });
-
-  const sealed = await deps.retryTransportCall(
-    () => deps.transport.sealStagingUnit(stagingUnitId, signal),
-    signal,
-  );
-  unit.version = sealed.version;
-  unit.pageCount = sealed.pageCount;
-  unit.wordCount = sealed.wordCount;
-  unit.sealed = true;
-  unit.opfsStaged = false;
-  unit.status = 'ready';
-
-  // 先持久化 sealed: true 再删 OPFS，确保两步间崩溃时仍可单调恢复至 promote。
-  await deps.commitUnitState(job, { persist: true });
-  await deps.opfsStore.deleteUnit(job.namespace, unit.unitClientId).catch(() => undefined);
-
-  deps.onUnitSealed?.({
-    jobId: job.jobId,
-    unitClientId: unit.unitClientId,
-    stagingUnitId,
-    version: sealed.version,
-    workId: job.workId,
-    title: unit.title,
-    contentType: unit.contentType,
-    pageCount: sealed.pageCount,
-    wordCount: sealed.wordCount,
-  });
-};
-
-const promoteUnit = async (
-  deps: UnitRunnerDeps,
-  job: MutableJobState,
-  unit: MutableUnitState,
-  signal: AbortSignal,
-): Promise<void> => {
-  const stagingUnitId = unit.stagingUnitId;
-  const version = unit.version;
-  const targetWorkId = job.workId;
-  if (stagingUnitId === null || version === null || targetWorkId === null) {
-    throw new UploadEngineLocalError('暂存单元状态不完整，无法转正入库');
-  }
-
-  unit.status = 'promoting';
-  await deps.commitUnitState(job, { persist: false });
+  unit.status = 'committing';
+  deps.emitState();
 
   const hasFailedOtherUnit = job.units.some(
     (other) => other !== unit && (other.status === 'failed' || other.status === 'cancelled'),
   );
-  const remainingToPromote = job.units.filter(
-    (other) => other !== unit && other.status !== 'promoted',
+  const remainingToCommit = job.units.filter(
+    (other) => other !== unit && other.status !== 'completed',
   ).length;
-  const shouldPublishWork = job.publishWork && !hasFailedOtherUnit && remainingToPromote === 0;
+  const shouldPublishWork = job.publishWork && !hasFailedOtherUnit && remainingToCommit === 0;
 
   // 单章替换省略 title，保留服务端目标章节最新标题防止覆盖并发改名。
-  const promoteInput: PromoteStagingUnitInput =
+  const commitInput: CommitChapterUploadInput =
     job.replaceChapterId !== null
       ? {
-          version,
-          workId: targetWorkId,
+          workId: job.workId,
+          resourceId,
           targetChapterId: job.replaceChapterId,
+          originalProductId: unit.originalProductId,
+          files: [...unit.files],
           autoPublish: job.autoPublish,
           publishWork: shouldPublishWork,
         }
       : {
-          version,
-          workId: targetWorkId,
+          workId: job.workId,
+          resourceId,
           title: unit.title,
+          files: [...unit.files],
           autoPublish: job.autoPublish,
           publishWork: shouldPublishWork,
         };
 
-  const promoted = await deps.retryTransportCall(
-    () => deps.transport.promoteStagingUnit(stagingUnitId, promoteInput, signal),
+  const committed = await deps.retryTransportCall(
+    () => deps.transport.commitChapterUpload(commitInput, signal),
     signal,
   );
 
-  unit.chapterId = promoted.chapterId;
-  unit.pageCount = promoted.pageCount;
-  unit.wordCount = promoted.wordCount;
-  unit.published = promoted.published;
-  unit.status = 'promoted';
-  await deps.commitUnitState(job, { persist: true });
+  unit.chapterId = committed.chapterId;
+  unit.pageCount = committed.pageCount;
+  unit.wordCount = committed.wordCount;
+  unit.published = committed.published;
+  unit.status = 'completed';
+  unit.blobs.clear();
+  unit.sourceReader = undefined;
+  deps.emitState();
 
-  deps.onUnitPromoted?.({
+  deps.onUnitCompleted?.({
     jobId: job.jobId,
     unitClientId: unit.unitClientId,
-    stagingUnitId,
-    workId: targetWorkId,
-    chapterId: promoted.chapterId,
-    title: unit.title,
+    resourceId,
+    workId: job.workId,
+    chapterId: committed.chapterId,
+    title: committed.title,
     contentType: unit.contentType,
-    pageCount: promoted.pageCount,
-    wordCount: promoted.wordCount,
-    published: promoted.published,
-    workPublished: promoted.workPublished,
+    pageCount: committed.pageCount,
+    wordCount: committed.wordCount,
+    published: committed.published,
+    workPublished: committed.workPublished,
   });
 };
 
-export const runStagingUnit = async (
+export const runChapterUploadUnit = async (
   deps: UnitRunnerDeps,
   job: MutableJobState,
   unit: MutableUnitState,
   signal: AbortSignal,
 ): Promise<void> => {
-  if (isUnitCompleted(unit, job.autoPromote)) {
+  if (isUnitCompleted(unit)) {
     return;
   }
 
-  if (!isUnitSealed(unit)) {
-    await uploadUnitToStaging(deps, job, unit, signal);
-    if (!isUnitSealed(unit)) {
-      await sealUnit(deps, job, unit, signal);
+  try {
+    await uploadUnitFilesOnce(deps, job, unit, signal);
+  } catch (error: unknown) {
+    if (error instanceof PendingSessionExpiredError && unit.sourceReader !== undefined) {
+      resetUnitUploadSession(unit);
+      await uploadUnitFilesOnce(deps, job, unit, signal);
+    } else if (error instanceof PendingSessionExpiredError) {
+      throw error.cause instanceof Error ? error.cause : error;
+    } else {
+      throw error;
     }
   }
 
-  if (job.autoPromote && job.workId !== null && unit.status !== 'promoted') {
-    await promoteUnit(deps, job, unit, signal);
-  }
+  await commitUnit(deps, job, unit, signal);
 };

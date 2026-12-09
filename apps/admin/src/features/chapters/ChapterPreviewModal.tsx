@@ -1,5 +1,5 @@
 import { Button, Modal } from '@heroui/react';
-import { BookText, FilePenLine, ImageOff } from 'lucide-react';
+import { BookText, FilePenLine, ImageOff, Images } from 'lucide-react';
 import { useState } from 'react';
 
 import { Lightbox } from '@/components/Lightbox';
@@ -11,6 +11,7 @@ export interface ChapterPreviewModalProps {
   readonly preview: AdminChapterPreviewOutput | null;
   readonly onClose: () => void;
   readonly onEditNovel?: (chapterId: number) => void;
+  readonly onEditManga?: (chapterId: number) => void;
 }
 
 const PreviewNovelImage = ({ url, label }: { readonly url: string; readonly label: string }) => {
@@ -48,6 +49,7 @@ export const ChapterPreviewModal = ({
   preview,
   onClose,
   onEditNovel,
+  onEditManga,
 }: ChapterPreviewModalProps) => {
   const [pageState, setPageState] = useState<{
     readonly chapterId: number;
@@ -96,6 +98,23 @@ export const ChapterPreviewModal = ({
   return (
     <>
       <Lightbox
+        headerActions={
+          onEditManga !== undefined && mangaPreview !== null ? (
+            <Button
+              className="
+                border border-on-scrim/20 bg-on-scrim/10 text-on-scrim
+                hover:bg-on-scrim/20
+              "
+              size="sm"
+              type="button"
+              variant="ghost"
+              onPress={() => onEditManga(mangaPreview.chapterId)}
+            >
+              <Images aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+              编辑页面
+            </Button>
+          ) : undefined
+        }
         index={currentMangaIndex}
         items={mangaItems}
         open={isMangaOpen}

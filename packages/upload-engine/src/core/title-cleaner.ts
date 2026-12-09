@@ -1,11 +1,4 @@
-import {
-  ARCHIVE_ALLOWED_EXTS,
-  NOVEL_SOURCE_EXTS,
-  SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
-  UPLOAD_LIMITS,
-  UPLOAD_RAW_NAME_MAX_LENGTH,
-} from '@moelian/contracts/common';
-import type { SuggestedWorkMeta } from '@moelian/contracts/common';
+import { ARCHIVE_ALLOWED_EXTS, NOVEL_SOURCE_EXTS, UPLOAD_LIMITS } from '@moelian/contracts/common';
 
 import {
   CHAPTER_UNIT_CLASS,
@@ -25,7 +18,6 @@ export const OS_JUNK_DIR_NAMES = ['__macosx'] as const;
 
 const OS_JUNK_FILE_NAME_SET: ReadonlySet<string> = new Set(OS_JUNK_FILE_NAMES);
 const OS_JUNK_DIR_NAME_SET: ReadonlySet<string> = new Set(OS_JUNK_DIR_NAMES);
-const ARCHIVE_EXT_SET: ReadonlySet<string> = new Set(ARCHIVE_ALLOWED_EXTS);
 const KNOWN_SOURCE_EXT_SET: ReadonlySet<string> = new Set([
   ...ARCHIVE_ALLOWED_EXTS,
   ...NOVEL_SOURCE_EXTS,
@@ -37,8 +29,6 @@ const MAX_INFERRED_AUTHOR_CODE_POINTS = 32;
 
 const GROUP_KEYWORD_PATTERN = /汉化|漢化|翻译|翻譯|工房|字幕组|字幕組|制作组|製作組/;
 const GROUP_SUFFIX_PATTERN = /[组組社]$/;
-const BUNDLE_RELEASE_SUFFIX_PATTERN =
-  /[\s_-]*(?:(?:\d{6,8}|\d{4}[.-]\d{2}[.-]\d{2})[\s_-]*)?(?:发布包?|發佈包?)\s*$/;
 
 const BRACKET_BLOCK_PATTERN = /\[([^[\]]+)\]|【([^【】]+)】|\(([^()]+)\)|（([^（）]+)）/g;
 
@@ -130,16 +120,9 @@ const CONTENT_PREFIX_GUARD_PATTERN = new RegExp(
   'i',
 );
 
-export interface ParseReleaseNameOptions {
-  readonly fallbackGroup?: string;
-  readonly fallbackAuthor?: string;
-  readonly fallbackWorkTitle?: string;
-}
-
 export interface CleanedReleaseInfo {
   readonly cleanTitle: string;
   readonly chapterTitle: string;
-  readonly suggestedMeta: SuggestedWorkMeta;
 }
 
 export const truncateSafe = (value: string, maxLength: number): string => {
@@ -272,21 +255,6 @@ const splitWorkAndChapter = (
   return { chapterTitle: cleanTitle };
 };
 
-const assignMetaField = (
-  target: SuggestedWorkMeta,
-  key: keyof SuggestedWorkMeta,
-  value: string | undefined,
-  maxLength: number,
-): void => {
-  if (value === undefined) {
-    return;
-  }
-  const truncated = truncateSafe(value, maxLength);
-  if (truncated.length > 0) {
-    target[key] = truncated;
-  }
-};
-
 export const normalizeUnicodeName = (raw: string): string => raw.normalize('NFC');
 
 export const isOsJunkFileName = (fileName: string): boolean => {
@@ -321,14 +289,7 @@ interface BracketSpan {
   readonly isSquare: boolean;
 }
 
-const extractBracketedMetadata = (
-  withoutExt: string,
-): {
-  readonly extractedGroup?: string;
-  readonly extractedAuthor?: string;
-  readonly remainingText: string;
-  readonly hasBrackets: boolean;
-} => {
+const extractBracketedMetadata = (withoutExt: string): string => {
   const spans: Array<BracketSpan> = [];
   for (const match of withoutExt.matchAll(BRACKET_BLOCK_PATTERN)) {
     const start = match.index;
@@ -344,8 +305,7 @@ const extractBracketedMetadata = (
     });
   }
 
-  let extractedGroup: string | undefined;
-  let extractedAuthor: string | undefined;
+  let hasExtractedAuthor = false;
   const stripSpanIndices = new Set<number>();
   let lastGroupSpanIndex = -1;
 
@@ -367,15 +327,14 @@ const extractBracketedMetadata = (
     const authorMatch = EXPLICIT_AUTHOR_PATTERN.exec(span.inner);
     if (authorMatch?.[1] !== undefined) {
       const candidateAuthor = authorMatch[1].trim();
-      if (candidateAuthor.length > 0 && extractedAuthor === undefined) {
-        extractedAuthor = candidateAuthor;
+      if (candidateAuthor.length > 0) {
+        hasExtractedAuthor = true;
       }
       stripSpanIndices.add(index);
       continue;
     }
 
     if (isGroupName(span.inner)) {
-      extractedGroup ??= span.inner;
       stripSpanIndices.add(index);
       lastGroupSpanIndex = index;
       continue;
@@ -389,14 +348,14 @@ const extractBracketedMetadata = (
     if (
       span.isSquare &&
       followsGroupImmediately &&
-      extractedAuthor === undefined &&
+      !hasExtractedAuthor &&
       countCodePoints(span.inner) <= MAX_INFERRED_AUTHOR_CODE_POINTS &&
       !CHAPTER_LIKE_BRACKET_PATTERN.test(span.inner) &&
       !PURE_DIGITS_PATTERN.test(span.inner)
     ) {
       const remainingAfter = collapseAndTrimSeparators(withoutExt.slice(span.end));
       if (remainingAfter.length > 0 && !isWorkflowJunkText(remainingAfter)) {
-        extractedAuthor = span.inner;
+        hasExtractedAuthor = true;
         stripSpanIndices.add(index);
       }
     }
@@ -419,96 +378,14 @@ const extractBracketedMetadata = (
   rebuilt += withoutExt.slice(cursor);
 
   const afterBrackets = collapseAndTrimSeparators(rebuilt);
-  const remainingText = collapseAndTrimSeparators(stripEdgeWorkflowWords(afterBrackets));
-  return {
-    extractedGroup,
-    extractedAuthor,
-    remainingText,
-    hasBrackets: spans.length > 0,
-  };
+  return collapseAndTrimSeparators(stripEdgeWorkflowWords(afterBrackets));
 };
 
-export const parseBundleMeta = (bundleFileName: string): SuggestedWorkMeta => {
-  const baseName =
-    normalizeUnicodeName(bundleFileName)
-      .replaceAll('\\', '/')
-      .split('/')
-      .findLast((segment) => segment.length > 0)
-      ?.trim() ?? '';
-  if (baseName.length === 0) {
-    return {};
-  }
-
-  const suggestedMeta: SuggestedWorkMeta = {};
-  assignMetaField(suggestedMeta, 'rawSourceName', baseName, UPLOAD_RAW_NAME_MAX_LENGTH);
-
-  const withoutArchiveExt = stripAllowedExtension(baseName, ARCHIVE_EXT_SET);
-  const withoutReleaseSuffix = collapseAndTrimSeparators(
-    withoutArchiveExt.replace(BUNDLE_RELEASE_SUFFIX_PATTERN, ''),
-  );
-  if (withoutReleaseSuffix.length === 0) {
-    return suggestedMeta;
-  }
-
-  const parsedBrackets = extractBracketedMetadata(withoutReleaseSuffix);
-  if (parsedBrackets.hasBrackets) {
-    const remainingSplit =
-      parsedBrackets.remainingText.length > 0
-        ? splitWorkAndChapter(parsedBrackets.remainingText)
-        : undefined;
-    const candidateWorkTitle =
-      remainingSplit?.workTitle ??
-      (parsedBrackets.remainingText.length > 0 && !isGroupName(parsedBrackets.remainingText)
-        ? parsedBrackets.remainingText
-        : undefined);
-    const resolvedGroup =
-      parsedBrackets.extractedGroup ??
-      (parsedBrackets.remainingText.length > 0 && isGroupName(parsedBrackets.remainingText)
-        ? parsedBrackets.remainingText
-        : undefined);
-
-    assignMetaField(
-      suggestedMeta,
-      'workTitle',
-      candidateWorkTitle,
-      SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
-    );
-    assignMetaField(
-      suggestedMeta,
-      'author',
-      parsedBrackets.extractedAuthor,
-      SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
-    );
-    assignMetaField(suggestedMeta, 'group', resolvedGroup, SUGGESTED_WORK_META_TEXT_MAX_LENGTH);
-    return suggestedMeta;
-  }
-
-  if (isGroupName(withoutReleaseSuffix)) {
-    assignMetaField(
-      suggestedMeta,
-      'group',
-      withoutReleaseSuffix,
-      SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
-    );
-  } else {
-    assignMetaField(
-      suggestedMeta,
-      'workTitle',
-      withoutReleaseSuffix,
-      SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
-    );
-  }
-  return suggestedMeta;
-};
-
-export const parseReleaseName = (
-  rawName: string,
-  options?: ParseReleaseNameOptions,
-): CleanedReleaseInfo => {
+export const parseReleaseName = (rawName: string): CleanedReleaseInfo => {
   const normalizedRaw = normalizeUnicodeName(rawName).trim();
   const withoutExt = stripAllowedExtension(normalizedRaw, KNOWN_SOURCE_EXT_SET).trim();
 
-  const { extractedGroup, extractedAuthor, remainingText } = extractBracketedMetadata(withoutExt);
+  const remainingText = extractBracketedMetadata(withoutExt);
 
   const resolvedClean =
     remainingText.length > 0
@@ -524,50 +401,9 @@ export const parseReleaseName = (
     UPLOAD_LIMITS.MAX_CHAPTER_TITLE_LENGTH,
   );
 
-  const fallbackWorkTitle =
-    options?.fallbackWorkTitle !== undefined
-      ? normalizeUnicodeName(options.fallbackWorkTitle).trim()
-      : undefined;
-  const fallbackAuthor =
-    options?.fallbackAuthor !== undefined
-      ? normalizeUnicodeName(options.fallbackAuthor).trim()
-      : undefined;
-  const fallbackGroup =
-    options?.fallbackGroup !== undefined
-      ? normalizeUnicodeName(options.fallbackGroup).trim()
-      : undefined;
-  const nonEmptyFallbackWorkTitle =
-    fallbackWorkTitle !== undefined && fallbackWorkTitle.length > 0 ? fallbackWorkTitle : undefined;
-  const nonEmptyFallbackAuthor =
-    fallbackAuthor !== undefined && fallbackAuthor.length > 0 ? fallbackAuthor : undefined;
-  const nonEmptyFallbackGroup =
-    fallbackGroup !== undefined && fallbackGroup.length > 0 ? fallbackGroup : undefined;
-
-  const suggestedMeta: SuggestedWorkMeta = {};
-  assignMetaField(
-    suggestedMeta,
-    'workTitle',
-    split.workTitle ?? nonEmptyFallbackWorkTitle,
-    SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
-  );
-  assignMetaField(
-    suggestedMeta,
-    'author',
-    extractedAuthor ?? nonEmptyFallbackAuthor,
-    SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
-  );
-  assignMetaField(
-    suggestedMeta,
-    'group',
-    extractedGroup ?? nonEmptyFallbackGroup,
-    SUGGESTED_WORK_META_TEXT_MAX_LENGTH,
-  );
-  assignMetaField(suggestedMeta, 'rawSourceName', normalizedRaw, UPLOAD_RAW_NAME_MAX_LENGTH);
-
   return {
     cleanTitle,
     chapterTitle,
-    suggestedMeta,
   };
 };
 

@@ -29,7 +29,6 @@ import type {
 import { jsonResponse } from '../auth/auth-test-helpers';
 import { resolveRequestUrl } from '../works/works-test-helpers';
 
-const READY_STAGING_LINK_RE = /当前有 3 话待整理暂存稿/;
 const READY_DRAFT_LINK_RE = /当前有 5 话已就绪待发布草稿（2 部作品）/;
 const CLASSIFICATION_LINK_RE = /近期新增 14 条读者分类票/;
 const ALL_FEEDBACK_LINK_RE = /全部来信/;
@@ -144,7 +143,6 @@ const stubDefaultOverviewFetch = (
     readonly pulse?: AnalyticsPulseOutput;
     readonly works?: AnalyticsWorksOutput;
     readonly feedbacks?: AdminFeedbackListOutput;
-    readonly stagingTotal?: number;
   },
   onRequest?: (url: string) => void,
 ) => {
@@ -158,9 +156,6 @@ const stubDefaultOverviewFetch = (
       }
       if (url.includes('/admin/analytics/pulse')) {
         return jsonResponse(overrides?.pulse ?? SAMPLE_PULSE);
-      }
-      if (url.includes('/admin/staging-units')) {
-        return jsonResponse({ items: [], total: overrides?.stagingTotal ?? 0 });
       }
       if (url.includes('/admin/analytics/works')) {
         return jsonResponse(overrides?.works ?? SAMPLE_WORKS_RANKING);
@@ -208,12 +203,6 @@ const renderOverviewWithRouter = (
     component: OverviewHarness,
   });
 
-  const stagingRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/staging',
-    component: () => <div>收稿整理台</div>,
-  });
-
   const worksRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/works',
@@ -233,13 +222,7 @@ const renderOverviewWithRouter = (
   });
 
   const router = createRouter({
-    routeTree: rootRoute.addChildren([
-      indexRoute,
-      stagingRoute,
-      worksRoute,
-      workStudioRoute,
-      feedbackRoute,
-    ]),
+    routeTree: rootRoute.addChildren([indexRoute, worksRoute, workStudioRoute, feedbackRoute]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   });
 
@@ -322,24 +305,6 @@ describe('OverviewPageView', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('feedback-detail-dialog')).toBeNull();
     });
-  });
-
-  it('待整理暂存计数大于 0 时渲染第 3 枚待办轻胶囊并点击直达 /staging', async () => {
-    const user = userEvent.setup();
-    stubDefaultOverviewFetch({
-      overview: { ...SAMPLE_OVERVIEW, classificationCount: 0 },
-      pulse: { readyDraftChapterCount: 0, worksWithReadyDraftCount: 0 },
-      stagingTotal: 3,
-    });
-
-    renderOverviewWithRouter();
-
-    const stagingTodoLink = await screen.findByTestId('overview-staging-todo-link');
-    expect(stagingTodoLink.textContent).toMatch(READY_STAGING_LINK_RE);
-    expect(stagingTodoLink.getAttribute('href')).toBe('/staging');
-
-    await user.click(stagingTodoLink);
-    await screen.findByText('收稿整理台');
   });
 
   it('无待发布草稿且无读者分类票时静默收起待办胶囊条', async () => {
@@ -457,9 +422,6 @@ describe('OverviewPageView', () => {
             return jsonResponse({ message: '待办统计暂不可用' }, 500);
           }
           return jsonResponse(SAMPLE_PULSE);
-        }
-        if (url.includes('/admin/staging-units')) {
-          return jsonResponse({ items: [], total: 0 });
         }
         if (url.includes('/admin/analytics/works')) {
           return jsonResponse(SAMPLE_WORKS_RANKING);

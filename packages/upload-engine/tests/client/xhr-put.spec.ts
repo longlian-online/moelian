@@ -224,15 +224,15 @@ describe('xhrPutObject and transport helpers', () => {
   });
 
   it('classifies domain codes, normalizes non-Error values, and exposes asset accept/speed utils', () => {
-    expect(NON_RETRYABLE_DOMAIN_CODES.has('STAGING_UNIT_EXPIRED')).toBe(true);
+    expect(NON_RETRYABLE_DOMAIN_CODES.has('UPLOAD_STATE_CONFLICT')).toBe(true);
     expect(NON_RETRYABLE_DOMAIN_CODES.has('RESOURCE_NOT_UPLOADED')).toBe(true);
-    expect(extractTransportErrorCode({ code: 'STAGING_UNIT_EXPIRED' })).toBe(
-      'STAGING_UNIT_EXPIRED',
+    expect(extractTransportErrorCode({ code: 'UPLOAD_STATE_CONFLICT' })).toBe(
+      'UPLOAD_STATE_CONFLICT',
     );
     expect(extractTransportErrorCode({ data: { code: 'RESOURCE_NOT_UPLOADED' } })).toBe(
       'RESOURCE_NOT_UPLOADED',
     );
-    expect(isNonRetryableTransportError({ code: 'STAGING_UNIT_EXPIRED' })).toBe(true);
+    expect(isNonRetryableTransportError({ code: 'UPLOAD_STATE_CONFLICT' })).toBe(true);
     expect(isNonRetryableTransportError({ status: 408 })).toBe(false);
     expect(isNonRetryableTransportError({ status: 429 })).toBe(false);
     expect(isNonRetryableTransportError({ status: 400 })).toBe(true);
@@ -251,8 +251,8 @@ describe('xhrPutObject and transport helpers', () => {
     expect(sanitizeErrorMessage('x-cos-security-token=sec_xyz')).toBe(
       'x-cos-security-token=[已脱敏]',
     );
-    expect(defaultFormatErrorMessage({ code: 'STAGING_UNIT_EXPIRED' })).toBe(
-      APP_ERRORS.STAGING_UNIT_EXPIRED.message,
+    expect(defaultFormatErrorMessage({ code: 'UPLOAD_STATE_CONFLICT' })).toBe(
+      APP_ERRORS.UPLOAD_STATE_CONFLICT.message,
     );
 
     expect(formatTransferSpeed(0)).toBe('0 B/s');

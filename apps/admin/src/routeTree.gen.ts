@@ -14,7 +14,6 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAdminsRouteImport } from './routes/_authenticated/admins'
 import { Route as AuthenticatedFeedbackRouteImport } from './routes/_authenticated/feedback'
-import { Route as AuthenticatedStagingRouteImport } from './routes/_authenticated/staging'
 import { Route as AuthenticatedTagsRouteImport } from './routes/_authenticated/tags'
 import { Route as AuthenticatedWorksIndexRouteImport } from './routes/_authenticated/works/index'
 import { Route as AuthenticatedWorksWorkIdRouteImport } from './routes/_authenticated/works/$workId'
@@ -44,11 +43,6 @@ const AuthenticatedFeedbackRoute = AuthenticatedFeedbackRouteImport.update({
   path: '/feedback',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedStagingRoute = AuthenticatedStagingRouteImport.update({
-  id: '/staging',
-  path: '/staging',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedTagsRoute = AuthenticatedTagsRouteImport.update({
   id: '/tags',
   path: '/tags',
@@ -76,7 +70,6 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/admins': typeof AuthenticatedAdminsRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
-  '/staging': typeof AuthenticatedStagingRoute
   '/tags': typeof AuthenticatedTagsRoute
   '/works/$workId': typeof AuthenticatedWorksWorkIdRoute
   '/works/new': typeof AuthenticatedWorksNewRoute
@@ -86,7 +79,6 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/admins': typeof AuthenticatedAdminsRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
-  '/staging': typeof AuthenticatedStagingRoute
   '/tags': typeof AuthenticatedTagsRoute
   '/': typeof AuthenticatedIndexRoute
   '/works/$workId': typeof AuthenticatedWorksWorkIdRoute
@@ -99,7 +91,6 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_authenticated/admins': typeof AuthenticatedAdminsRoute
   '/_authenticated/feedback': typeof AuthenticatedFeedbackRoute
-  '/_authenticated/staging': typeof AuthenticatedStagingRoute
   '/_authenticated/tags': typeof AuthenticatedTagsRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/works/$workId': typeof AuthenticatedWorksWorkIdRoute
@@ -113,7 +104,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/admins'
     | '/feedback'
-    | '/staging'
     | '/tags'
     | '/works/$workId'
     | '/works/new'
@@ -123,7 +113,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/admins'
     | '/feedback'
-    | '/staging'
     | '/tags'
     | '/'
     | '/works/$workId'
@@ -135,7 +124,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/_authenticated/admins'
     | '/_authenticated/feedback'
-    | '/_authenticated/staging'
     | '/_authenticated/tags'
     | '/_authenticated/'
     | '/_authenticated/works/$workId'
@@ -185,13 +173,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFeedbackRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/staging': {
-      id: '/_authenticated/staging'
-      path: '/staging'
-      fullPath: '/staging'
-      preLoaderRoute: typeof AuthenticatedStagingRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/tags': {
       id: '/_authenticated/tags'
       path: '/tags'
@@ -226,7 +207,6 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteChildren {
   AuthenticatedAdminsRoute: typeof AuthenticatedAdminsRoute
   AuthenticatedFeedbackRoute: typeof AuthenticatedFeedbackRoute
-  AuthenticatedStagingRoute: typeof AuthenticatedStagingRoute
   AuthenticatedTagsRoute: typeof AuthenticatedTagsRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedWorksWorkIdRoute: typeof AuthenticatedWorksWorkIdRoute
@@ -237,7 +217,6 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminsRoute: AuthenticatedAdminsRoute,
   AuthenticatedFeedbackRoute: AuthenticatedFeedbackRoute,
-  AuthenticatedStagingRoute: AuthenticatedStagingRoute,
   AuthenticatedTagsRoute: AuthenticatedTagsRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedWorksWorkIdRoute: AuthenticatedWorksWorkIdRoute,

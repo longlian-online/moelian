@@ -1,13 +1,11 @@
-import type { StagingFileEntry } from '@moelian/contracts/common';
+import type { ChapterUploadFile } from '@moelian/contracts/common';
 
-import type { PersistedUploadJobRecord, PersistedUploadUnitRecord } from './idb-store.ts';
 import type {
   JobCompletedEvent,
   UploadCapsuleMode,
   UploadCapsulePhase,
   UploadCapsuleSnapshot,
   UploadEngineSnapshot,
-  UploadJobCoreFields,
   UploadJobSnapshot,
   UploadJobStatus,
   UploadUnitCoreFields,
@@ -28,44 +26,34 @@ export interface RunAbortContext {
 
 export interface MutableUnitState {
   readonly unitClientId: string;
-  readonly requestId: string;
-  stagingUnitId: string | null;
-  version: number | null;
+  resourceId: number | null;
+  originalProductId: number | null;
   readonly title: string;
   readonly contentType: UploadUnitCoreFields['contentType'];
   readonly sortHint: number;
-  readonly suggestedMeta?: UploadUnitCoreFields['suggestedMeta'];
-  sealed: boolean;
-  opfsStaged: boolean;
-  files: ReadonlyArray<StagingFileEntry>;
+  files: ReadonlyArray<ChapterUploadFile>;
+  readonly blobs: Map<string, Blob>;
   readonly uploadedFileNames: Set<string>;
   readonly inFlightBytes: Map<string, number>;
   status: UploadUnitStatus;
   totalBytes: number;
-  flaggedTailPageCount: number;
   chapterId: number | null;
   pageCount: number | null;
   wordCount: number | null;
   published: boolean;
-  needsReselect: boolean;
   error: string | null;
   sourceReader?: LazyChapterContentReader;
 }
 
 export interface MutableJobState {
   readonly jobId: string;
-  readonly namespace: string;
-  readonly mode: UploadJobCoreFields['mode'];
-  readonly batchKey: string | null;
   readonly sourceBundleName: string | null;
-  readonly workId: number | null;
+  readonly workId: number;
   readonly replaceChapterId: number | null;
-  readonly autoPromote: boolean;
   readonly autoPublish: boolean;
   readonly publishWork: boolean;
   readonly createdAt: number;
   status: UploadJobStatus;
-  restored: boolean;
   error: string | null;
   fatalAuthError: boolean;
   activeRunContext: RunAbortContext | null;
@@ -80,22 +68,18 @@ export const toBlobFromBytes = (bytes: Uint8Array, mimeType: string): Blob => {
   return new Blob([copy], { type: mimeType });
 };
 
-export const isUnitCompleted = (
-  unit: Pick<MutableUnitState, 'status'>,
-  autoPromote: boolean,
-): boolean =>
-  autoPromote ? unit.status === 'promoted' : unit.status === 'ready' || unit.status === 'promoted';
+export const isUnitCompleted = (unit: Pick<MutableUnitState, 'status'>): boolean =>
+  unit.status === 'completed';
 
 const computeUnitBytes = (
   unit: MutableUnitState,
-  autoPromote: boolean,
 ): {
   readonly totalBytes: number;
   readonly uploadedBytes: number;
   readonly progressPercent: number;
 } => {
   const totalBytes = unit.totalBytes;
-  if (isUnitCompleted(unit, autoPromote)) {
+  if (isUnitCompleted(unit)) {
     return {
       totalBytes,
       uploadedBytes: totalBytes,
@@ -114,48 +98,43 @@ const computeUnitBytes = (
   return { totalBytes, uploadedBytes, progressPercent };
 };
 
-const buildUnitSnapshot = (unit: MutableUnitState, autoPromote: boolean): UploadUnitSnapshot => {
-  const { totalBytes, uploadedBytes, progressPercent } = computeUnitBytes(unit, autoPromote);
+const buildUnitSnapshot = (unit: MutableUnitState): UploadUnitSnapshot => {
+  const { totalBytes, uploadedBytes, progressPercent } = computeUnitBytes(unit);
   return {
     unitClientId: unit.unitClientId,
-    requestId: unit.requestId,
-    stagingUnitId: unit.stagingUnitId,
-    version: unit.version,
+    resourceId: unit.resourceId,
+    originalProductId: unit.originalProductId,
     title: unit.title,
     contentType: unit.contentType,
     sortHint: unit.sortHint,
-    suggestedMeta: unit.suggestedMeta,
     status: unit.status,
     progressPercent,
     totalBytes,
     uploadedBytes,
     totalFiles: unit.files.length,
     uploadedFiles: unit.uploadedFileNames.size,
-    flaggedTailPageCount: unit.flaggedTailPageCount,
     chapterId: unit.chapterId,
     pageCount: unit.pageCount,
     wordCount: unit.wordCount,
     published: unit.published,
-    needsReselect: unit.needsReselect,
     error: unit.error,
     capabilities: {
-      canRetry: unit.status === 'failed' && !unit.needsReselect,
+      canRetry: unit.status === 'failed',
       canCancel:
         unit.status === 'queued' ||
         unit.status === 'preparing' ||
         unit.status === 'uploading' ||
-        unit.status === 'sealing',
+        unit.status === 'committing',
     },
   };
 };
 
 const buildJobSnapshot = (job: MutableJobState): UploadJobSnapshot => {
-  const units = job.units.map((unit) => buildUnitSnapshot(unit, job.autoPromote));
+  const units = job.units.map(buildUnitSnapshot);
   let totalBytes = 0;
   let uploadedBytes = 0;
   let completedUnits = 0;
   let failedUnits = 0;
-  let hasRetryableFailedUnit = false;
 
   for (let index = 0; index < job.units.length; index += 1) {
     const unit = job.units[index];
@@ -165,13 +144,10 @@ const buildJobSnapshot = (job: MutableJobState): UploadJobSnapshot => {
     }
     totalBytes += snap.totalBytes;
     uploadedBytes += snap.uploadedBytes;
-    if (isUnitCompleted(unit, job.autoPromote)) {
+    if (isUnitCompleted(unit)) {
       completedUnits += 1;
     } else if (unit.status === 'failed') {
       failedUnits += 1;
-      if (!unit.needsReselect) {
-        hasRetryableFailedUnit = true;
-      }
     }
   }
 
@@ -191,12 +167,9 @@ const buildJobSnapshot = (job: MutableJobState): UploadJobSnapshot => {
 
   return {
     jobId: job.jobId,
-    mode: job.mode,
-    batchKey: job.batchKey,
     sourceBundleName: job.sourceBundleName,
     workId: job.workId,
     replaceChapterId: job.replaceChapterId,
-    autoPromote: job.autoPromote,
     autoPublish: job.autoPublish,
     publishWork: job.publishWork,
     status: job.status,
@@ -207,13 +180,12 @@ const buildJobSnapshot = (job: MutableJobState): UploadJobSnapshot => {
     completedUnits,
     failedUnits,
     totalUnits: units.length,
-    restored: job.restored,
     error: job.error,
     units,
     capabilities: {
       canPause: isActive,
       canResume: isPaused,
-      canRetry: isFailed && hasRetryableFailedUnit,
+      canRetry: isFailed && failedUnits > 0,
       canCancel: isActive || isPaused,
       canDismiss: isTerminal,
     },
@@ -225,7 +197,6 @@ const buildCapsuleSnapshot = (
   activeJobs: ReadonlyArray<UploadJobSnapshot>,
   completedJobs: ReadonlyArray<UploadJobSnapshot>,
   failedJobs: ReadonlyArray<UploadJobSnapshot>,
-  restoredPendingCount: number,
 ): UploadCapsuleSnapshot => {
   const pausedJobs = jobs.filter((job) => job.status === 'paused');
 
@@ -256,12 +227,7 @@ const buildCapsuleSnapshot = (
       totalBytes > 0
         ? computeInFlightPercent(uploadedBytes, totalBytes)
         : computeInFlightPercent(completedUnits, totalUnits);
-  } else if (
-    failedJobs.length > 0 ||
-    restoredPendingCount > 0 ||
-    pausedJobs.length > 0 ||
-    completedJobs.length > 0
-  ) {
+  } else if (failedJobs.length > 0 || pausedJobs.length > 0 || completedJobs.length > 0) {
     mode = 'attention';
     focusJobId = failedJobs[0]?.jobId ?? pausedJobs[0]?.jobId ?? completedJobs[0]?.jobId ?? null;
     for (const job of jobs) {
@@ -283,7 +249,6 @@ const buildCapsuleSnapshot = (
     totalUnits,
     queuedCount: Math.max(0, activeJobs.length - 1),
     failedJobCount: failedJobs.length,
-    restoredPendingCount,
     completedJobCount: completedJobs.length,
     totalJobCount: jobs.length,
   };
@@ -292,7 +257,6 @@ const buildCapsuleSnapshot = (
 export const buildEngineSnapshot = (
   jobs: Iterable<MutableJobState>,
   activeAssetUploads: number,
-  opfsAvailable: boolean,
 ): UploadEngineSnapshot => {
   const jobSnapshots = Array.from(jobs, buildJobSnapshot);
   const activeJobs = jobSnapshots.filter(
@@ -302,90 +266,38 @@ export const buildEngineSnapshot = (
   const failedJobs = jobSnapshots.filter(
     (job) => job.status === 'failed' || job.status === 'partial-failed',
   );
-  const restoredPendingCount = jobSnapshots.filter(
-    (job) => job.restored && job.status === 'paused',
-  ).length;
   const hasActiveUploads =
     jobSnapshots.some(
       (job) => job.status === 'queued' || job.status === 'running' || job.status === 'paused',
     ) || activeAssetUploads > 0;
 
   return {
-    capsule: buildCapsuleSnapshot(
-      jobSnapshots,
-      activeJobs,
-      completedJobs,
-      failedJobs,
-      restoredPendingCount,
-    ),
+    capsule: buildCapsuleSnapshot(jobSnapshots, activeJobs, completedJobs, failedJobs),
     jobs: jobSnapshots,
     activeJobs,
     completedJobs,
     failedJobs,
     hasActiveUploads,
-    opfsAvailable,
-    restoredPendingCount,
   };
 };
-
-export const toPersistedJobRecord = (job: MutableJobState): PersistedUploadJobRecord => ({
-  jobId: job.jobId,
-  namespace: job.namespace,
-  mode: job.mode,
-  batchKey: job.batchKey,
-  sourceBundleName: job.sourceBundleName,
-  workId: job.workId,
-  replaceChapterId: job.replaceChapterId,
-  autoPromote: job.autoPromote,
-  autoPublish: job.autoPublish,
-  publishWork: job.publishWork,
-  createdAt: job.createdAt,
-  status: job.status,
-  error: job.error,
-  units: job.units.map((unit): PersistedUploadUnitRecord => ({
-    unitClientId: unit.unitClientId,
-    requestId: unit.requestId,
-    stagingUnitId: unit.stagingUnitId,
-    version: unit.version,
-    title: unit.title,
-    contentType: unit.contentType,
-    sortHint: unit.sortHint,
-    suggestedMeta: unit.suggestedMeta,
-    sealed: unit.sealed,
-    opfsStaged: unit.opfsStaged,
-    files: unit.files,
-    uploadedFileNames: [...unit.uploadedFileNames],
-    status: unit.status,
-    chapterId: unit.chapterId,
-    pageCount: unit.pageCount,
-    wordCount: unit.wordCount,
-    published: unit.published,
-    needsReselect: unit.needsReselect,
-    error: unit.error,
-  })),
-});
 
 export const buildJobCompletedEvent = (
   job: MutableJobState,
   status: JobCompletedEvent['status'],
 ): JobCompletedEvent => {
-  const completedUnits = job.units.filter((unit) => isUnitCompleted(unit, job.autoPromote)).length;
+  const completedUnits = job.units.filter(isUnitCompleted).length;
   const failedUnits = job.units.filter((unit) => unit.status === 'failed').length;
-  const promotedCount = job.units.filter((unit) => unit.status === 'promoted').length;
   const publishedCount = job.units.filter((unit) => unit.published).length;
 
   return {
     jobId: job.jobId,
-    mode: job.mode,
     status,
     workId: job.workId,
     replaceChapterId: job.replaceChapterId,
-    autoPromote: job.autoPromote,
     autoPublish: job.autoPublish,
     completedUnits,
     failedUnits,
     totalUnits: job.units.length,
-    promotedCount,
     publishedCount,
     fatalAuthError: status === 'cancelled' ? false : job.fatalAuthError,
     error: status === 'cancelled' ? null : job.error,

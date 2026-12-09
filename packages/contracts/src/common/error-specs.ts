@@ -45,7 +45,6 @@ export const DOMAIN_ERROR_SPECS = {
   UPLOAD_PRODUCT_INVALID: { status: 400, message: '上传产物校验失败' },
   REQUEST_ID_CONFLICT: { status: 409, message: '同一个请求 ID 不能用于不同的提交内容' },
   CLASSIFICATION_TAG_STALE: { status: 409, message: '部分分类已更新，请重新确认后再提交' },
-  STAGING_UNIT_EXPIRED: { status: 410, message: '暂存上传单元已过期' },
   RESOURCE_NOT_UPLOADED: { status: 400, message: '资源文件尚未完成上传或大小不符' },
 } as const satisfies Record<string, DomainErrorSpec>;
 

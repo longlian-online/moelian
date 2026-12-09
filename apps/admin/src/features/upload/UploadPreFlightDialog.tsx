@@ -9,7 +9,7 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, InputHTMLAttributes } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
@@ -38,7 +38,7 @@ import type {
 
 import { formatAdminUploadError, uploadEngine } from './engine';
 import { useUploadDialogStore } from './upload-dialog.store';
-import type { UploadDialogContext } from './upload-dialog.store';
+import type { WorkUploadDialogContext } from './upload-dialog.store';
 import {
   DeliveryOptionsPanel,
   DualFormatConflictPanel,
@@ -54,30 +54,22 @@ const FOLDER_INPUT_ATTRS: InputHTMLAttributes<HTMLInputElement> & {
 };
 
 const PARADIGM_LABELS: Readonly<Record<InputParadigm, string>> = {
-  A_BUNDLE: '范式 A · 发布合集',
   B_MANGA_MULTI: '范式 B · 多话漫画',
   C_MANGA_SINGLE: '范式 C · 单话漫画',
   D_NOVEL: '范式 D · 小说章节',
 };
 
-const toInspectionContext = (context: UploadDialogContext): InspectionContext => {
-  if (context.mode === 'inbox') {
-    return { mode: 'inbox' };
-  }
-  return {
-    mode: 'work',
-    workId: context.workId,
-    contentType: context.contentType,
-    replaceChapterId: context.replaceChapter?.id,
-    replaceChapterTitle: context.replaceChapter?.title,
-  };
-};
+const toInspectionContext = (context: WorkUploadDialogContext): InspectionContext => ({
+  mode: 'work',
+  workId: context.workId,
+  contentType: context.contentType,
+  replaceChapterId: context.replaceChapter?.id,
+  replaceChapterTitle: context.replaceChapter?.title,
+});
 
-const buildFileAccept = (context: UploadDialogContext): string => {
+const buildFileAccept = (context: WorkUploadDialogContext): string => {
   let exts: ReadonlyArray<string>;
-  if (context.mode === 'inbox') {
-    exts = [...ARCHIVE_ALLOWED_EXTS, ...NOVEL_SOURCE_EXTS];
-  } else if (context.contentType === ContentType.Manga) {
+  if (context.contentType === ContentType.Manga) {
     exts = [...ARCHIVE_ALLOWED_EXTS, ...MANGA_ALLOWED_EXTS];
   } else if (context.replaceChapter !== undefined) {
     exts = NOVEL_SOURCE_EXTS;
@@ -87,24 +79,18 @@ const buildFileAccept = (context: UploadDialogContext): string => {
   return exts.map((ext) => `.${ext}`).join(',');
 };
 
-const resolveDropHint = (context: UploadDialogContext): string => {
-  if (context.mode === 'inbox') {
-    return '支持拖入或选择合集/单话 ZIP/CBZ、单话或多话漫画目录，以及小说 TXT/DOCX/EPUB，体检后送入暂存收稿台。';
-  }
+const resolveDropHint = (context: WorkUploadDialogContext): string => {
   if (context.contentType === ContentType.Manga) {
     return context.replaceChapter !== undefined
       ? '支持拖入或选择单话漫画 ZIP/CBZ、图片文件夹或散图，原位替换目标章节。'
-      : '支持拖入或选择多话/单话漫画 ZIP/CBZ、章节文件夹或散图，自动按自然序号排序并标记疑似尾页。';
+      : '支持拖入或选择多话/单话漫画 ZIP/CBZ、章节文件夹或散图，自动按自然序号排序。';
   }
   return context.replaceChapter !== undefined
     ? '支持拖入或选择单个 TXT / DOCX / EPUB 文件，原位替换目标章节正文与插图。'
     : '支持拖入或选择多个 TXT / DOCX / EPUB、长篇单 TXT 或小说 ZIP 压缩包，自动解析分章与内嵌插图。';
 };
 
-const resolveDialogHeading = (context: UploadDialogContext): string => {
-  if (context.mode === 'inbox') {
-    return '上传发布包至暂存收稿台';
-  }
+const resolveDialogHeading = (context: WorkUploadDialogContext): string => {
   if (context.replaceChapter !== undefined) {
     return '替换章节内容';
   }
@@ -112,26 +98,20 @@ const resolveDialogHeading = (context: UploadDialogContext): string => {
 };
 
 interface UploadPreFlightBodyProps {
-  readonly sessionId: number;
-  readonly context: UploadDialogContext;
-  readonly initialInspection: Promise<InspectionResult> | null;
+  readonly context: WorkUploadDialogContext;
   readonly isBusy: boolean;
   readonly onBusyChange: (busy: boolean) => void;
-  readonly onInitialInspectionSettled: (sessionId: number) => void;
   readonly onClose: () => void;
 }
 
 const UploadPreFlightBody = ({
-  sessionId,
   context,
-  initialInspection,
   isBusy,
   onBusyChange,
-  onInitialInspectionSettled,
   onClose,
 }: UploadPreFlightBodyProps) => {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
-  const [isInspecting, setIsInspecting] = useState(() => initialInspection !== null);
+  const [isInspecting, setIsInspecting] = useState(false);
   const [isPreviewingTxt, setIsPreviewingTxt] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inspectError, setInspectError] = useState<string | null>(null);
@@ -145,7 +125,6 @@ const UploadPreFlightBody = ({
   const [txtSplitPreview, setTxtSplitPreview] = useState<TxtSplitPreview | null>(null);
   const [txtPattern, setTxtPattern] = useState(DEFAULT_TXT_SPLIT_REGEX_SOURCE);
 
-  const [rawAutoPromote, setRawAutoPromote] = useState(true);
   const [rawAutoPublish, setRawAutoPublish] = useState(false);
   const [rawPublishWork, setRawPublishWork] = useState(true);
 
@@ -153,37 +132,28 @@ const UploadPreFlightBody = ({
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const inspectSeqRef = useRef(0);
 
-  const isWorkMode = context.mode === 'work';
-  const replaceChapter = isWorkMode ? context.replaceChapter : undefined;
+  const replaceChapter = context.replaceChapter;
   const isReplaceMode = replaceChapter !== undefined;
-  const isSingleNovelReplace =
-    isWorkMode && context.contentType === ContentType.Novel && isReplaceMode;
+  const isSingleNovelReplace = context.contentType === ContentType.Novel && isReplaceMode;
   const fileAccept = buildFileAccept(context);
 
-  const delivery = isWorkMode
-    ? resolveDeliveryOptions(context, rawAutoPromote, rawAutoPublish, rawPublishWork)
-    : null;
+  const delivery = resolveDeliveryOptions(context, rawAutoPublish, rawPublishWork);
 
-  const applyInspectionResult = useCallback(
-    (result: InspectionResult): void => {
-      setInspection(result);
-      const defaults = result.items
-        .filter((item) => item.selectedByDefault)
-        .map((item) => item.itemId);
-      setSelectedIds(new Set(isReplaceMode ? defaults.slice(0, 1) : defaults));
-      setConflictChoices({});
-      setTxtSplitPreview(result.txtSplitPreview);
-      setTxtPattern(result.txtSplitPreview?.pattern ?? DEFAULT_TXT_SPLIT_REGEX_SOURCE);
-      setRawAutoPromote(!(result.flaggedTailPageCount > 0 && !isReplaceMode));
-      setRawAutoPublish(false);
-      setRawPublishWork(true);
-    },
-    [isReplaceMode],
-  );
+  const applyInspectionResult = (result: InspectionResult): void => {
+    setInspection(result);
+    const defaults = result.items
+      .filter((item) => item.selectedByDefault)
+      .map((item) => item.itemId);
+    setSelectedIds(new Set(isReplaceMode ? defaults.slice(0, 1) : defaults));
+    setConflictChoices({});
+    setTxtSplitPreview(result.txtSplitPreview);
+    setTxtPattern(result.txtSplitPreview?.pattern ?? DEFAULT_TXT_SPLIT_REGEX_SOURCE);
+    setRawAutoPublish(false);
+    setRawPublishWork(true);
+  };
 
   const resetInspection = (): void => {
     inspectSeqRef.current += 1;
-    onInitialInspectionSettled(sessionId);
     setIsPreviewingTxt(false);
     setInspection(null);
     setSelectedIds(new Set());
@@ -208,37 +178,9 @@ const UploadPreFlightBody = ({
     applyInspectionResult(data);
   };
 
-  useEffect(() => {
-    if (initialInspection === null) {
-      return undefined;
-    }
-    const seq = inspectSeqRef.current + 1;
-    inspectSeqRef.current = seq;
-    let active = true;
-    const settleInitial = async (): Promise<void> => {
-      const { data, error } = await safe(initialInspection);
-      if (!active || seq !== inspectSeqRef.current) {
-        return;
-      }
-      setIsInspecting(false);
-      onInitialInspectionSettled(sessionId);
-      if (error !== null) {
-        setInspectError(formatAdminUploadError(error));
-        return;
-      }
-      applyInspectionResult(data);
-    };
-    void settleInitial();
-    return () => {
-      active = false;
-      inspectSeqRef.current += 1;
-    };
-  }, [applyInspectionResult, initialInspection, onInitialInspectionSettled, sessionId]);
-
   const startInspect = (source: UploadInputSource): void => {
     const seq = inspectSeqRef.current + 1;
     inspectSeqRef.current = seq;
-    onInitialInspectionSettled(sessionId);
     setInspectError(null);
     setCommitError(null);
     setIsInspecting(true);
@@ -378,9 +320,8 @@ const UploadPreFlightBody = ({
       conflictResolution:
         activeConflicts.length > 0 ? { perConflictId: conflictChoices } : undefined,
       txtSplitRegex: txtSplitPreview !== null ? txtSplitPreview.pattern : undefined,
-      autoPromote: delivery?.autoPromote ?? false,
-      autoPublish: delivery?.autoPublish ?? false,
-      publishWork: delivery?.publishWork ?? false,
+      autoPublish: delivery.autoPublish,
+      publishWork: delivery.publishWork,
     };
 
     const { error } = await safe(uploadEngine.commit(inspection.inspectionId, selection));
@@ -649,7 +590,6 @@ const UploadPreFlightBody = ({
               {inspection.items.length > 0 && txtSplitPreview === null ? (
                 <InspectionItemsList
                   isBusy={isBusy}
-                  isInboxMode={!isWorkMode}
                   isReplaceMode={isReplaceMode}
                   items={inspection.items}
                   selectedIds={selectedIds}
@@ -658,17 +598,13 @@ const UploadPreFlightBody = ({
                 />
               ) : null}
 
-              {isWorkMode && delivery !== null ? (
-                <DeliveryOptionsPanel
-                  context={context}
-                  delivery={delivery}
-                  flaggedTailPageCount={inspection.flaggedTailPageCount}
-                  isBusy={isBusy}
-                  onAutoPromoteChange={setRawAutoPromote}
-                  onAutoPublishChange={setRawAutoPublish}
-                  onPublishWorkChange={setRawPublishWork}
-                />
-              ) : null}
+              <DeliveryOptionsPanel
+                context={context}
+                delivery={delivery}
+                isBusy={isBusy}
+                onAutoPublishChange={setRawAutoPublish}
+                onPublishWorkChange={setRawPublishWork}
+              />
 
               {commitError !== null ? <FormAlertBanner message={commitError} /> : null}
             </div>
@@ -697,7 +633,7 @@ const UploadPreFlightBody = ({
             ) : (
               <>
                 <Sparkles aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                <span>{isWorkMode ? '开始上传' : '全部传入暂存区'}</span>
+                <span>开始上传</span>
               </>
             )
           }
@@ -711,21 +647,17 @@ export const UploadPreFlightDialog = () => {
   const isOpen = useUploadDialogStore((state) => state.isOpen);
   const sessionId = useUploadDialogStore((state) => state.sessionId);
   const context = useUploadDialogStore((state) => state.context);
-  const initialInspection = useUploadDialogStore((state) => state.initialInspection);
   const close = useUploadDialogStore((state) => state.close);
   const [busySessionId, setBusySessionId] = useState<number | null>(null);
-  const [settledInitialSessionId, setSettledInitialSessionId] = useState<number | null>(null);
   // 退出过渡期保活末次上下文，避免 HeroUI Modal 退场动画期间提前卸载弹窗内容。
-  const [cachedContext, setCachedContext] = useState<UploadDialogContext | null>(context);
+  const [cachedContext, setCachedContext] = useState<WorkUploadDialogContext | null>(context);
   if (context !== null && context !== cachedContext) {
     setCachedContext(context);
   }
 
   const effectiveOpen = isOpen && context !== null;
   const displayContext = context ?? cachedContext;
-  const isInitialInspecting =
-    effectiveOpen && initialInspection !== null && settledInitialSessionId !== sessionId;
-  const isBusy = effectiveOpen && (busySessionId === sessionId || isInitialInspecting);
+  const isBusy = effectiveOpen && busySessionId === sessionId;
 
   const handleOpenChange = (nextOpen: boolean): void => {
     if (!nextOpen && !isBusy) {
@@ -753,14 +685,11 @@ export const UploadPreFlightDialog = () => {
             <UploadPreFlightBody
               key={sessionId}
               context={displayContext}
-              initialInspection={initialInspection}
               isBusy={isBusy}
-              sessionId={sessionId}
               onBusyChange={(busy) =>
                 setBusySessionId((prev) => (busy ? sessionId : prev === sessionId ? null : prev))
               }
               onClose={close}
-              onInitialInspectionSettled={setSettledInitialSessionId}
             />
           ) : null}
         </Modal.Dialog>

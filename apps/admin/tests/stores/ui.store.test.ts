@@ -4,9 +4,6 @@ import {
   APP_SIDEBAR_DEFAULT_WIDTH,
   APP_SIDEBAR_MAX_WIDTH,
   APP_SIDEBAR_MIN_WIDTH,
-  STAGING_SIDEBAR_DEFAULT_WIDTH,
-  STAGING_SIDEBAR_MAX_WIDTH,
-  STAGING_SIDEBAR_MIN_WIDTH,
   UI_STORAGE_KEY,
   useUiStore,
 } from '@/stores/ui.store';
@@ -19,7 +16,6 @@ describe('useUiStore', () => {
       sidebarWidth: APP_SIDEBAR_DEFAULT_WIDTH,
       worksViewMode: 'gallery',
       novelEditorMode: 'paper',
-      stagingSidebarWidth: STAGING_SIDEBAR_DEFAULT_WIDTH,
     });
   });
 
@@ -47,7 +43,6 @@ describe('useUiStore', () => {
         sidebarWidth: APP_SIDEBAR_DEFAULT_WIDTH,
         worksViewMode: 'table',
         novelEditorMode: 'paper',
-        stagingSidebarWidth: STAGING_SIDEBAR_DEFAULT_WIDTH,
       },
     });
 
@@ -71,7 +66,6 @@ describe('useUiStore', () => {
         sidebarWidth: APP_SIDEBAR_DEFAULT_WIDTH,
         worksViewMode: 'gallery',
         novelEditorMode: 'blocks',
-        stagingSidebarWidth: STAGING_SIDEBAR_DEFAULT_WIDTH,
       },
     });
 
@@ -81,20 +75,16 @@ describe('useUiStore', () => {
     expect(useUiStore.getState().novelEditorMode).toBe('blocks');
   });
 
-  it('将主导航与收稿侧栏宽度持久化至 localStorage 并对越界与非法值做夹紧与兜底', async () => {
+  it('将主导航侧栏宽度持久化至 localStorage 并对越界与非法值做夹紧与兜底', async () => {
     expect(useUiStore.getState().sidebarWidth).toBe(APP_SIDEBAR_DEFAULT_WIDTH);
-    expect(useUiStore.getState().stagingSidebarWidth).toBe(STAGING_SIDEBAR_DEFAULT_WIDTH);
 
     useUiStore.getState().setSidebarWidth(268.6);
     expect(useUiStore.getState().sidebarWidth).toBe(269);
 
-    useUiStore.getState().setStagingSidebarWidth(442.4);
-    expect(useUiStore.getState().stagingSidebarWidth).toBe(442);
-
     const raw = localStorage.getItem(UI_STORAGE_KEY);
     expect(raw).not.toBeNull();
     expect(JSON.parse(raw ?? '{}')).toMatchObject({
-      state: { sidebarWidth: 269, stagingSidebarWidth: 442 },
+      state: { sidebarWidth: 269 },
     });
 
     useUiStore.getState().setSidebarWidth(100);
@@ -106,22 +96,12 @@ describe('useUiStore', () => {
     useUiStore.getState().setSidebarWidth(Number.NaN);
     expect(useUiStore.getState().sidebarWidth).toBe(APP_SIDEBAR_DEFAULT_WIDTH);
 
-    useUiStore.getState().setStagingSidebarWidth(100);
-    expect(useUiStore.getState().stagingSidebarWidth).toBe(STAGING_SIDEBAR_MIN_WIDTH);
-
-    useUiStore.getState().setStagingSidebarWidth(999);
-    expect(useUiStore.getState().stagingSidebarWidth).toBe(STAGING_SIDEBAR_MAX_WIDTH);
-
-    useUiStore.getState().setStagingSidebarWidth(Number.NaN);
-    expect(useUiStore.getState().stagingSidebarWidth).toBe(STAGING_SIDEBAR_DEFAULT_WIDTH);
-
     localStorage.setItem(
       UI_STORAGE_KEY,
       JSON.stringify({ state: { sidebarWidth: 50, stagingSidebarWidth: 9999 }, version: 0 }),
     );
     await useUiStore.persist.rehydrate();
     expect(useUiStore.getState().sidebarWidth).toBe(APP_SIDEBAR_MIN_WIDTH);
-    expect(useUiStore.getState().stagingSidebarWidth).toBe(STAGING_SIDEBAR_MAX_WIDTH);
   });
 
   it('将 sidebarCollapsed 持久化至 localStorage 并兼容旧版缺失新字段的持久化记录', async () => {
@@ -135,7 +115,6 @@ describe('useUiStore', () => {
         sidebarWidth: APP_SIDEBAR_DEFAULT_WIDTH,
         worksViewMode: 'gallery',
         novelEditorMode: 'paper',
-        stagingSidebarWidth: STAGING_SIDEBAR_DEFAULT_WIDTH,
       },
     });
 
@@ -144,7 +123,6 @@ describe('useUiStore', () => {
       sidebarWidth: APP_SIDEBAR_DEFAULT_WIDTH,
       worksViewMode: 'gallery',
       novelEditorMode: 'paper',
-      stagingSidebarWidth: STAGING_SIDEBAR_DEFAULT_WIDTH,
     });
     localStorage.setItem(
       UI_STORAGE_KEY,
@@ -155,6 +133,5 @@ describe('useUiStore', () => {
     expect(useUiStore.getState().sidebarWidth).toBe(APP_SIDEBAR_DEFAULT_WIDTH);
     expect(useUiStore.getState().worksViewMode).toBe('gallery');
     expect(useUiStore.getState().novelEditorMode).toBe('paper');
-    expect(useUiStore.getState().stagingSidebarWidth).toBe(STAGING_SIDEBAR_DEFAULT_WIDTH);
   });
 });

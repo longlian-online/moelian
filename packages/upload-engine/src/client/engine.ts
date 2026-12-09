@@ -9,7 +9,6 @@ import {
   buildJobCompletedEvent,
   isUnitCompleted,
   toBlobFromBytes,
-  toPersistedJobRecord,
 } from './engine-state.ts';
 import type {
   JobControlIntent,
@@ -17,22 +16,19 @@ import type {
   MutableUnitState,
   RunAbortContext,
 } from './engine-state.ts';
-import { createUploadIdbStore } from './idb-store.ts';
-import type { UploadIdbStore } from './idb-store.ts';
-import { createUploadOpfsStore, hasBrowserOpfsApi } from './opfs-store.ts';
-import type { UploadOpfsStore } from './opfs-store.ts';
-import { appendStagingUnitPages } from './page-appender.ts';
+import { processMangaImageFiles, uploadPresignedObjectBatch } from './manga-pages.ts';
 import { inspectUploadInput } from './paradigms.ts';
 import type { InspectionSessionData } from './paradigms.ts';
 import { defaultFormatErrorMessage } from './transport.ts';
 import { splitTxtWithRegex } from './txt-split.ts';
 import type {
-  AppendStagingPagesOptions,
-  AppendStagingPagesResult,
   CommitSelection,
   InspectionContext,
   InspectionResult,
   JobCompletedEvent,
+  PresignedUploadObject,
+  ProcessedMangaImage,
+  ProcessMangaImagesOptions,
   TxtSplitPreview,
   UploadAssetOptions,
   UploadAssetResult,
@@ -42,8 +38,9 @@ import type {
   UploadInputSource,
   UploadJobControlAction,
   UploadJobStatus,
+  UploadPresignedObjectsOptions,
 } from './types.ts';
-import { createTransportRetrier, runStagingUnit } from './unit-runner.ts';
+import { createTransportRetrier, runChapterUploadUnit } from './unit-runner.ts';
 import type { LazyChapterContentReader } from './vfs.ts';
 import { createWorkerPool, resolveDefaultWorkerConcurrency } from './worker-pool.ts';
 import type { UploadWorkerPool } from './worker-pool.ts';
@@ -51,10 +48,8 @@ import { createAbortError, xhrPutObject } from './xhr-put.ts';
 
 const DEFAULT_SIGNATURE_REFRESH_INTERVAL_MS = 60_000;
 const DEFAULT_RETRY_MIN_TIMEOUT_MS = 500;
-const DEFAULT_SESSION_NAMESPACE = 'default';
 const MAX_INSPECTION_SESSIONS = 20;
 const TEXT_ENCODER = new TextEncoder();
-const LOST_OPFS_CACHE_MESSAGE = '本地断点缓存已丢失，请重新选择原文件上传';
 
 const createInMemoryTxtChapterReader = (title: string, text: string): LazyChapterContentReader => {
   const bytes = TEXT_ENCODER.encode(text);
@@ -75,9 +70,6 @@ const createInMemoryTxtChapterReader = (title: string, text: string): LazyChapte
   };
 };
 
-const detectInitialOpfsHint = (injectedStore: UploadOpfsStore | undefined): boolean =>
-  injectedStore !== undefined || hasBrowserOpfsApi();
-
 // 经函数读取并发变更的运行中止意图，避免 TS 跨 await 将其误收窄为初始 null。
 const readRunIntent = (runContext: RunAbortContext): JobControlIntent => runContext.intent;
 
@@ -87,36 +79,35 @@ const enqueueJobControl = (job: MutableJobState, task: () => Promise<void>): Pro
   return next;
 };
 
+const releaseUnitResources = (unit: MutableUnitState): void => {
+  unit.blobs.clear();
+  unit.inFlightBytes.clear();
+  unit.sourceReader = undefined;
+};
+
 const createInitialUnitState = (init: {
   readonly title: string;
   readonly contentType: ContentType;
   readonly sortHint: number;
-  readonly suggestedMeta?: MutableUnitState['suggestedMeta'];
   readonly totalBytes: number;
-  readonly flaggedTailPageCount: number;
   readonly sourceReader: LazyChapterContentReader;
 }): MutableUnitState => ({
   unitClientId: uuidv7(),
-  requestId: uuidv7(),
-  stagingUnitId: null,
-  version: null,
+  resourceId: null,
+  originalProductId: null,
   title: init.title,
   contentType: init.contentType,
   sortHint: init.sortHint,
-  suggestedMeta: init.suggestedMeta,
-  sealed: false,
-  opfsStaged: false,
   files: [],
+  blobs: new Map(),
   uploadedFileNames: new Set(),
   inFlightBytes: new Map(),
   status: 'queued',
   totalBytes: init.totalBytes,
-  flaggedTailPageCount: init.flaggedTailPageCount,
   chapterId: null,
   pageCount: null,
   wordCount: null,
   published: false,
-  needsReselect: false,
   error: null,
   sourceReader: init.sourceReader,
 });
@@ -130,17 +121,10 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
   const signatureRefreshIntervalMs =
     deps.signatureRefreshIntervalMs ?? DEFAULT_SIGNATURE_REFRESH_INTERVAL_MS;
   const workerConcurrency = deps.workerConcurrency ?? resolveDefaultWorkerConcurrency();
-  const idbStore: UploadIdbStore = deps.idbStore ?? createUploadIdbStore();
-  const opfsStore: UploadOpfsStore = deps.opfsStore ?? createUploadOpfsStore();
   const retryTransportCall = createTransportRetrier({
     retryMinTimeoutMs,
     isFatalAuthError: deps.isFatalAuthError,
   });
-
-  const getNamespace = (): string => {
-    const raw = deps.getSessionNamespace?.().trim();
-    return raw !== undefined && raw.length > 0 ? raw : DEFAULT_SESSION_NAMESPACE;
-  };
 
   let workerPool: UploadWorkerPool | null = null;
   const ensureWorkerPool = (): UploadWorkerPool => {
@@ -157,59 +141,31 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
   const listeners = new Set<() => void>();
 
   let sessionAbortController = new AbortController();
-  let sessionEpoch = 0;
   let activeAssetUploads = 0;
-  let opfsAvailable = detectInitialOpfsHint(deps.opfsStore);
-  let opfsProbed = false;
 
-  let cachedSnapshot: UploadEngineSnapshot = buildEngineSnapshot(
-    jobs.values(),
-    activeAssetUploads,
-    opfsAvailable,
-  );
+  let cachedSnapshot: UploadEngineSnapshot = buildEngineSnapshot(jobs.values(), activeAssetUploads);
 
   const emitSnapshot = (): void => {
-    cachedSnapshot = buildEngineSnapshot(jobs.values(), activeAssetUploads, opfsAvailable);
+    cachedSnapshot = buildEngineSnapshot(jobs.values(), activeAssetUploads);
     for (const listener of listeners) {
       listener();
     }
-  };
-
-  const commitJobState = async (
-    job: MutableJobState,
-    options?: { readonly persist?: boolean },
-  ): Promise<void> => {
-    if (options?.persist === true) {
-      await idbStore.putJob(toPersistedJobRecord(job));
-    }
-    emitSnapshot();
   };
 
   const emitJobCompleted = (job: MutableJobState, status: JobCompletedEvent['status']): void => {
     deps.onJobCompleted?.(buildJobCompletedEvent(job, status));
   };
 
-  const ensureOpfsAvailabilityProbed = async (): Promise<void> => {
-    const available = await opfsStore.isAvailable();
-    if (!opfsProbed || available !== opfsAvailable) {
-      opfsProbed = true;
-      opfsAvailable = available;
-      emitSnapshot();
-    }
-  };
-
   const unitRunnerDeps = {
     transport,
     putObject,
     retryTransportCall,
-    opfsStore,
     ensureWorkerPool,
     workerConcurrency,
     signatureRefreshIntervalMs,
     now,
-    commitUnitState: commitJobState,
-    onUnitSealed: deps.onUnitSealed,
-    onUnitPromoted: deps.onUnitPromoted,
+    emitState: emitSnapshot,
+    onUnitCompleted: deps.onUnitCompleted,
   };
 
   const runJob = (job: MutableJobState): Promise<void> => {
@@ -229,27 +185,26 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
           if (readRunIntent(runContext) !== null || job.fatalAuthError) {
             return;
           }
-          if (isUnitCompleted(unit, job.autoPromote) || unit.status === 'failed') {
+          if (isUnitCompleted(unit) || unit.status === 'failed') {
             return;
           }
           try {
-            await runStagingUnit(unitRunnerDeps, job, unit, runContext.controller.signal);
+            await runChapterUploadUnit(unitRunnerDeps, job, unit, runContext.controller.signal);
           } catch (error: unknown) {
             const intent = readRunIntent(runContext);
             if (intent === 'reset') {
-              // 会话重置/模拟崩溃：保留 IDB 与 OPFS 检查点原样退出，不污染单元状态。
               return;
             }
             if (intent === 'pause') {
               unit.inFlightBytes.clear();
-              if (!isUnitCompleted(unit, job.autoPromote)) {
-                unit.status = unit.sealed ? 'ready' : 'queued';
+              if (!isUnitCompleted(unit)) {
+                unit.status = 'queued';
               }
               return;
             }
             if (intent === 'cancel') {
-              unit.inFlightBytes.clear();
-              if (!isUnitCompleted(unit, job.autoPromote)) {
+              releaseUnitResources(unit);
+              if (!isUnitCompleted(unit)) {
                 unit.status = 'cancelled';
               }
               return;
@@ -263,21 +218,19 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
               job.error = unit.error;
               runContext.controller.abort(error);
             }
-            await commitJobState(job, { persist: true });
+            emitSnapshot();
           }
         }),
       );
 
       await Promise.all(tasks);
 
-      // pause / cancel / reset 的终态落盘与快照发布由对应控制入口单出口完成，避免重复记账。
+      // pause / cancel / reset 的终态更新由对应控制入口单出口完成，避免重复发布。
       if (readRunIntent(runContext) !== null) {
         return;
       }
 
-      const completedCount = job.units.filter((unit) =>
-        isUnitCompleted(unit, job.autoPromote),
-      ).length;
+      const completedCount = job.units.filter(isUnitCompleted).length;
       const failedCount = job.units.filter((unit) => unit.status === 'failed').length;
 
       let finalStatus: Extract<UploadJobStatus, 'completed' | 'partial-failed' | 'failed'>;
@@ -285,14 +238,12 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
         finalStatus = 'completed';
         job.error = null;
         job.status = finalStatus;
-        await idbStore.deleteJob(job.jobId);
       } else {
         finalStatus = completedCount > 0 && failedCount > 0 ? 'partial-failed' : 'failed';
         job.error =
           job.units.find((unit) => unit.error !== null)?.error ??
           (finalStatus === 'partial-failed' ? '部分章节上传失败' : '上传失败');
         job.status = finalStatus;
-        await idbStore.putJob(toPersistedJobRecord(job));
       }
 
       emitSnapshot();
@@ -353,7 +304,6 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
   };
 
   const commit = async (inspectionId: string, selection: CommitSelection): Promise<string> => {
-    const commitEpoch = sessionEpoch;
     const session = inspectionSessions.get(inspectionId);
     if (session === undefined) {
       throw new Error('体检会话不存在或已提交');
@@ -375,21 +325,10 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
       return entry;
     });
 
-    const autoPromote = selection.autoPromote ?? false;
     const autoPublish = selection.autoPublish ?? false;
     const publishWork = selection.publishWork ?? false;
 
-    if (autoPromote && session.context.mode !== 'work') {
-      throw new Error('仅单作品模式支持自动转正入库');
-    }
-    if ((autoPublish || publishWork) && !(session.context.mode === 'work' && autoPromote)) {
-      throw new Error('开启自动发布或作品上架必须同时启用自动转正');
-    }
-    if (
-      session.context.mode === 'work' &&
-      session.context.replaceChapterId !== undefined &&
-      selectedEntries.length !== 1
-    ) {
+    if (session.context.replaceChapterId !== undefined && selectedEntries.length !== 1) {
       throw new Error('单章替换模式仅允许提交 1 个章节');
     }
 
@@ -427,7 +366,6 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
             contentType: ContentType.Novel,
             sortHint: chapter.index,
             totalBytes: TEXT_ENCODER.encode(chapter.text).byteLength,
-            flaggedTailPageCount: 0,
             sourceReader: createInMemoryTxtChapterReader(chapter.title, chapter.text),
           }),
         );
@@ -459,38 +397,23 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
             title: entry.item.title,
             contentType: entry.item.contentType,
             sortHint: entry.item.sortHint,
-            suggestedMeta: entry.item.suggestedMeta,
             totalBytes: entry.item.totalBytes,
-            flaggedTailPageCount: entry.item.flaggedTailPageCount,
             sourceReader: resolvedReader,
           }),
         );
       }
     }
 
-    await ensureOpfsAvailabilityProbed();
-    if (commitEpoch !== sessionEpoch) {
-      throw createAbortError('会话已重置');
-    }
-
     const jobId = uuidv7();
-    const namespace = getNamespace();
-    const batchKey = session.context.mode === 'inbox' || units.length > 1 ? uuidv7() : null;
     const job: MutableJobState = {
       jobId,
-      namespace,
-      mode: session.context.mode,
-      batchKey,
       sourceBundleName: session.sourceBundleName ?? null,
-      workId: session.context.mode === 'work' ? session.context.workId : null,
-      replaceChapterId:
-        session.context.mode === 'work' ? (session.context.replaceChapterId ?? null) : null,
-      autoPromote,
+      workId: session.context.workId,
+      replaceChapterId: session.context.replaceChapterId ?? null,
       autoPublish,
       publishWork,
       createdAt: now(),
       status: 'queued',
-      restored: false,
       error: null,
       fatalAuthError: false,
       activeRunContext: null,
@@ -500,12 +423,6 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     };
 
     inspectionSessions.delete(inspectionId);
-    await idbStore.putJob(toPersistedJobRecord(job));
-    if (commitEpoch !== sessionEpoch) {
-      await idbStore.deleteJob(jobId).catch(() => undefined);
-      throw createAbortError('会话已重置');
-    }
-
     jobs.set(jobId, job);
     emitSnapshot();
     void runJob(job);
@@ -539,7 +456,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
             return;
           }
           job.status = 'paused';
-          await commitJobState(job, { persist: true });
+          emitSnapshot();
           return;
         }
 
@@ -547,7 +464,6 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
           if (job.status !== 'paused') {
             return;
           }
-          job.restored = false;
           void runJob(job);
           return;
         }
@@ -558,8 +474,8 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
           }
           let resetCount = 0;
           for (const unit of job.units) {
-            if (unit.status === 'failed' && !unit.needsReselect) {
-              unit.status = unit.sealed ? 'ready' : 'queued';
+            if (unit.status === 'failed') {
+              unit.status = 'queued';
               unit.error = null;
               unit.inFlightBytes.clear();
               resetCount += 1;
@@ -568,12 +484,8 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
           if (resetCount === 0) {
             return;
           }
-          job.restored = false;
           job.error = null;
-          await idbStore.putJob(toPersistedJobRecord(job));
-          if (jobs.get(jobId) !== job) {
-            return;
-          }
+          emitSnapshot();
           void runJob(job);
           return;
         }
@@ -582,7 +494,6 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
           if (job.status !== 'queued' && job.status !== 'running' && job.status !== 'paused') {
             return;
           }
-          job.restored = false;
           if (job.activeRunContext !== null) {
             job.activeRunContext.intent = 'cancel';
             job.activeRunContext.controller.abort(createAbortError('任务已取消'));
@@ -594,31 +505,11 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
             return;
           }
 
-          const discardPromises: Array<Promise<unknown>> = [];
           for (const unit of job.units) {
-            if (
-              unit.stagingUnitId !== null &&
-              !unit.sealed &&
-              unit.status !== 'ready' &&
-              unit.status !== 'promoted'
-            ) {
-              discardPromises.push(
-                transport.discardStagingUnit(unit.stagingUnitId).catch(() => undefined),
-              );
-            }
-            discardPromises.push(
-              opfsStore.deleteUnit(job.namespace, unit.unitClientId).catch(() => undefined),
-            );
-            if (!isUnitCompleted(unit, job.autoPromote) && unit.status !== 'failed') {
+            releaseUnitResources(unit);
+            if (!isUnitCompleted(unit) && unit.status !== 'failed') {
               unit.status = 'cancelled';
-              unit.inFlightBytes.clear();
             }
-            unit.opfsStaged = false;
-          }
-          await Promise.all(discardPromises);
-          await idbStore.deleteJob(job.jobId);
-          if (jobs.get(jobId) !== job) {
-            return;
           }
           job.status = 'cancelled';
           emitSnapshot();
@@ -630,12 +521,9 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
           if (job.status === 'queued' || job.status === 'running') {
             return;
           }
-          await Promise.all(
-            job.units.map((unit) =>
-              opfsStore.deleteUnit(job.namespace, unit.unitClientId).catch(() => undefined),
-            ),
-          );
-          await idbStore.deleteJob(job.jobId);
+          for (const unit of job.units) {
+            releaseUnitResources(unit);
+          }
           jobs.delete(job.jobId);
           emitSnapshot();
           return;
@@ -668,18 +556,27 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     }
   };
 
-  const appendStagingPages = async (
-    unitId: string,
-    input: UploadInputSource,
-    options: AppendStagingPagesOptions,
-  ): Promise<AppendStagingPagesResult> => {
+  const processMangaImages = (
+    files: ReadonlyArray<File>,
+    options?: ProcessMangaImagesOptions,
+  ): Promise<ReadonlyArray<ProcessedMangaImage>> =>
+    processMangaImageFiles(
+      { ensureWorkerPool, workerConcurrency },
+      files,
+      options,
+      sessionAbortController.signal,
+    );
+
+  const uploadPresignedObjects = async (
+    items: ReadonlyArray<PresignedUploadObject>,
+    options?: UploadPresignedObjectsOptions,
+  ): Promise<void> => {
     activeAssetUploads += 1;
     emitSnapshot();
     try {
-      return await appendStagingUnitPages(
-        { transport, putObject, retryTransportCall, ensureWorkerPool, workerConcurrency },
-        unitId,
-        input,
+      await uploadPresignedObjectBatch(
+        { putObject, retryTransportCall },
+        items,
         options,
         sessionAbortController.signal,
       );
@@ -689,194 +586,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     }
   };
 
-  const restorePendingJobs = async (options?: { readonly autoResume?: boolean }): Promise<void> => {
-    const restoreEpoch = sessionEpoch;
-    const autoResume = options?.autoResume ?? true;
-    await ensureOpfsAvailabilityProbed();
-    if (restoreEpoch !== sessionEpoch) {
-      return;
-    }
-
-    const namespace = getNamespace();
-    const persistedRecords = await idbStore.listJobsByNamespace(namespace);
-    if (restoreEpoch !== sessionEpoch) {
-      return;
-    }
-
-    const jobsToResume: Array<MutableJobState> = [];
-    for (const record of persistedRecords) {
-      if (restoreEpoch !== sessionEpoch) {
-        return;
-      }
-      if (
-        jobs.has(record.jobId) ||
-        record.status === 'completed' ||
-        record.status === 'cancelled'
-      ) {
-        continue;
-      }
-
-      const units: Array<MutableUnitState> = [];
-      let completedCount = 0;
-      let resumableCount = 0;
-      let failedCount = 0;
-
-      for (const persistedUnit of record.units) {
-        const uploadedSet = new Set(persistedUnit.uploadedFileNames);
-        const totalBytes = persistedUnit.files.reduce((sum, file) => sum + file.size, 0);
-        const flaggedCount = persistedUnit.files.filter(
-          (file) => file.flaggedReason !== undefined,
-        ).length;
-        const unitSealed =
-          persistedUnit.sealed ||
-          persistedUnit.status === 'ready' ||
-          persistedUnit.status === 'promoted';
-
-        const unit: MutableUnitState = {
-          unitClientId: persistedUnit.unitClientId,
-          requestId: persistedUnit.requestId,
-          stagingUnitId: persistedUnit.stagingUnitId,
-          version: persistedUnit.version,
-          title: persistedUnit.title,
-          contentType: persistedUnit.contentType,
-          sortHint: persistedUnit.sortHint,
-          suggestedMeta: persistedUnit.suggestedMeta,
-          sealed: unitSealed,
-          opfsStaged: persistedUnit.opfsStaged,
-          files: persistedUnit.files,
-          uploadedFileNames: uploadedSet,
-          inFlightBytes: new Map(),
-          status: persistedUnit.status,
-          totalBytes,
-          flaggedTailPageCount: flaggedCount,
-          chapterId: persistedUnit.chapterId,
-          pageCount: persistedUnit.pageCount,
-          wordCount: persistedUnit.wordCount,
-          published: persistedUnit.published,
-          needsReselect: persistedUnit.needsReselect,
-          error: persistedUnit.error,
-        };
-
-        if (isUnitCompleted(unit, record.autoPromote)) {
-          completedCount += 1;
-          units.push(unit);
-          continue;
-        }
-
-        const remainingFiles = unit.files
-          .filter((file) => !uploadedSet.has(file.storageName))
-          .map((file) => file.storageName);
-
-        // 先前已终态失败的单元保留 failed 状态交由站务按需手动重试，避免刷新后静默重打必败请求。
-        if (persistedUnit.status === 'failed') {
-          if (!unit.sealed && !unit.needsReselect) {
-            const opfsReady =
-              unit.opfsStaged &&
-              unit.files.length > 0 &&
-              // oxlint-disable-next-line eslint/no-await-in-loop -- 逐单元核对 OPFS 断点完整性
-              (await opfsStore.hasAllFiles(record.namespace, unit.unitClientId, remainingFiles));
-            if (!opfsReady) {
-              unit.needsReselect = true;
-              unit.error = LOST_OPFS_CACHE_MESSAGE;
-            }
-          }
-          failedCount += 1;
-          units.push(unit);
-          continue;
-        }
-
-        if (unit.sealed && record.autoPromote && unit.stagingUnitId !== null) {
-          unit.status = 'ready';
-          unit.needsReselect = false;
-          unit.error = null;
-          resumableCount += 1;
-          units.push(unit);
-          continue;
-        }
-
-        const opfsReady =
-          unit.opfsStaged &&
-          unit.files.length > 0 &&
-          // oxlint-disable-next-line eslint/no-await-in-loop -- 逐单元核对 OPFS 断点完整性
-          (await opfsStore.hasAllFiles(record.namespace, unit.unitClientId, remainingFiles));
-
-        if (opfsReady) {
-          unit.status = 'queued';
-          unit.needsReselect = false;
-          unit.error = null;
-          resumableCount += 1;
-        } else {
-          unit.status = 'failed';
-          unit.needsReselect = true;
-          unit.error = LOST_OPFS_CACHE_MESSAGE;
-          failedCount += 1;
-        }
-        units.push(unit);
-      }
-
-      if (restoreEpoch !== sessionEpoch) {
-        return;
-      }
-
-      // 崩溃发生在全部单元完成之后、删除 IDB 记录之前：直接清理陈旧记录，不误标为 failed。
-      if (completedCount === units.length && failedCount === 0 && resumableCount === 0) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- 按顺序清理已完成残留记录
-        await idbStore.deleteJob(record.jobId);
-        continue;
-      }
-
-      const firstError =
-        units.find((unit) => unit.error !== null)?.error ?? LOST_OPFS_CACHE_MESSAGE;
-      let restoredStatus: UploadJobStatus;
-      if (resumableCount > 0) {
-        restoredStatus = autoResume ? 'running' : 'paused';
-      } else if (completedCount > 0 && failedCount > 0) {
-        restoredStatus = 'partial-failed';
-      } else {
-        restoredStatus = 'failed';
-      }
-
-      const restoredJob: MutableJobState = {
-        jobId: record.jobId,
-        namespace: record.namespace,
-        mode: record.mode,
-        batchKey: record.batchKey,
-        sourceBundleName: record.sourceBundleName,
-        workId: record.workId,
-        replaceChapterId: record.replaceChapterId,
-        autoPromote: record.autoPromote,
-        autoPublish: record.autoPublish,
-        publishWork: record.publishWork,
-        createdAt: record.createdAt,
-        status: restoredStatus,
-        restored: resumableCount > 0 && !autoResume,
-        error: resumableCount > 0 ? null : firstError,
-        fatalAuthError: false,
-        activeRunContext: null,
-        activeRun: null,
-        controlChain: Promise.resolve(),
-        units,
-      };
-
-      jobs.set(restoredJob.jobId, restoredJob);
-      if (resumableCount > 0 && autoResume) {
-        jobsToResume.push(restoredJob);
-      }
-    }
-
-    if (restoreEpoch !== sessionEpoch) {
-      return;
-    }
-
-    emitSnapshot();
-    for (const job of jobsToResume) {
-      void runJob(job);
-    }
-  };
-
-  const resetSession = async (options?: { readonly purgeStorage?: boolean }): Promise<void> => {
-    sessionEpoch += 1;
-    const namespace = getNamespace();
+  const resetSession = async (): Promise<void> => {
     sessionAbortController.abort(createAbortError('会话已重置'));
     sessionAbortController = new AbortController();
 
@@ -894,6 +604,11 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
       await Promise.allSettled(activeRuns);
     }
 
+    for (const job of jobs.values()) {
+      for (const unit of job.units) {
+        releaseUnitResources(unit);
+      }
+    }
     inspectionSessions.clear();
     jobs.clear();
 
@@ -902,20 +617,12 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
       workerPool = null;
     }
 
-    if (options?.purgeStorage === true) {
-      await Promise.all([
-        idbStore.clearNamespace(namespace).catch(() => undefined),
-        opfsStore.clearNamespace(namespace).catch(() => undefined),
-      ]);
-    }
-
     emitSnapshot();
   };
 
   const dispose = async (): Promise<void> => {
-    await resetSession({ purgeStorage: false });
+    await resetSession();
     listeners.clear();
-    await idbStore.close();
   };
 
   const subscribe = (listener: () => void): (() => void) => {
@@ -933,10 +640,10 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     commit,
     control,
     uploadAsset,
-    appendStagingPages,
+    processMangaImages,
+    uploadPresignedObjects,
     subscribe,
     getSnapshot,
-    restorePendingJobs,
     resetSession,
     dispose,
   };

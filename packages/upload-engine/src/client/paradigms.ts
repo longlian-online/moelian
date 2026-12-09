@@ -1,16 +1,12 @@
 import { ContentType, isAllowedMangaExt, UPLOAD_LIMITS } from '@moelian/contracts/common';
-import type { SuggestedWorkMeta } from '@moelian/contracts/common';
 
 import {
   compareChapterTitles,
   compareCjkNatural,
-  detectSuspiciousTailPage,
   extractFileStem,
   normalizeUnicodeName,
-  parseBundleMeta,
   parseReleaseName,
 } from '../core/index.ts';
-import type { ParseReleaseNameOptions } from '../core/index.ts';
 import { DEFAULT_FALLBACK_TITLE } from '../core/title-cleaner.ts';
 import { decodeBytes } from './encoding.ts';
 import {
@@ -110,8 +106,6 @@ interface InternalChapterDraft {
   readonly contentType: ContentType;
   readonly fileCount: number;
   readonly totalBytes: number;
-  readonly flaggedTailPageCount: number;
-  readonly suggestedMeta?: SuggestedWorkMeta;
   readonly reader: LazyChapterContentReader;
   readonly conflict?: ChapterConflictInfo;
 }
@@ -171,69 +165,31 @@ const partitionDirectoryTree = <TItem extends { readonly ext: string }>(
   return { wrapperDir: stripped.wrapperDir, rootArchives, rootLoose, subDirs };
 };
 
-const toBundleMetaOptions = (bundleName: string | undefined): ParseReleaseNameOptions => {
-  if (bundleName === undefined) {
-    return {};
-  }
-  const bundleMeta = parseBundleMeta(bundleName);
-  return {
-    fallbackGroup: bundleMeta.group,
-    fallbackAuthor: bundleMeta.author,
-    fallbackWorkTitle: bundleMeta.workTitle,
-  };
-};
-
-const countTailPages = (names: ReadonlyArray<string>): number => {
-  const totalPages = names.length;
-  let flagged = 0;
-  for (const name of names) {
-    if (detectSuspiciousTailPage(name, { totalPages }).flaggedReason !== undefined) {
-      flagged += 1;
-    }
-  }
-  return flagged;
-};
-
 const sortByNaturalPath = <T extends { readonly relativePath: string }>(
   items: ReadonlyArray<T>,
 ): Array<T> => [...items].toSorted((a, b) => compareCjkNatural(a.relativePath, b.relativePath));
 
 const createNovelChapterDraft = (
   entry: NovelSourceEntry,
-  metaOptions: ParseReleaseNameOptions | undefined,
   titleOverride: string | undefined,
   conflict?: ChapterConflictInfo,
 ): InternalChapterDraft => {
-  const release = parseReleaseName(entry.name, metaOptions);
+  const release = parseReleaseName(entry.name);
   return {
     title: clampChapterTitle(titleOverride ?? release.cleanTitle),
     rawSourceName: entry.name,
     contentType: ContentType.Novel,
     fileCount: 1,
     totalBytes: conflict !== undefined ? Math.max(conflict.txtSize, conflict.docxSize) : entry.size,
-    flaggedTailPageCount: 0,
-    suggestedMeta: release.suggestedMeta,
     reader: entry.reader,
     conflict,
   };
 };
 
-const toRawNovelSourceEntries = (files: ReadonlyArray<RawInputFile>): Array<NovelSourceEntry> =>
-  files.map((file) => ({
-    name: file.name,
-    relativePath: file.relativePath,
-    ext: file.ext,
-    size: file.size,
-    reader: createFilesChapterReader([
-      { file: file.file, relativePath: file.relativePath, name: file.name },
-    ]),
-  }));
-
 const buildMangaChapterFromFiles = (
   chapterName: string,
   files: ReadonlyArray<RawInputFile>,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
-  options?: ParseReleaseNameOptions,
   titleOverride?: string,
 ): InternalChapterDraft | null => {
   const stripped = stripSingleWrapperDir(files.map((item) => item.relativePath));
@@ -286,8 +242,7 @@ const buildMangaChapterFromFiles = (
 
   const sorted = sortByNaturalPath(mappedFiles);
   const totalBytes = sorted.reduce((sum, item) => sum + item.size, 0);
-  const flaggedTailPageCount = countTailPages(sorted.map((item) => item.name));
-  const release = parseReleaseName(chapterName, options);
+  const release = parseReleaseName(chapterName);
 
   return {
     title: clampChapterTitle(titleOverride ?? release.cleanTitle),
@@ -295,15 +250,12 @@ const buildMangaChapterFromFiles = (
     contentType: ContentType.Manga,
     fileCount: sorted.length,
     totalBytes,
-    flaggedTailPageCount,
-    suggestedMeta: release.suggestedMeta,
     reader: createFilesChapterReader(sorted),
   };
 };
 
 const buildNovelDraftsFromEntries = (
   entries: ReadonlyArray<NovelSourceEntry>,
-  metaOptions?: ParseReleaseNameOptions,
   titleOverride?: string,
 ): Array<InternalChapterDraft> => {
   const byStem = new Map<string, Array<NovelSourceEntry>>();
@@ -323,7 +275,7 @@ const buildNovelDraftsFromEntries = (
     if (txtEntry !== undefined && docxEntry !== undefined) {
       const stem = normalizeUnicodeName(extractFileStem(docxEntry.name));
       drafts.push(
-        createNovelChapterDraft(docxEntry, metaOptions, titleOverride, {
+        createNovelChapterDraft(docxEntry, titleOverride, {
           stem,
           txtFileName: txtEntry.name,
           txtSize: txtEntry.size,
@@ -335,14 +287,14 @@ const buildNovelDraftsFromEntries = (
       );
       for (const other of group) {
         if (other !== txtEntry && other !== docxEntry) {
-          drafts.push(createNovelChapterDraft(other, metaOptions, titleOverride));
+          drafts.push(createNovelChapterDraft(other, titleOverride));
         }
       }
       continue;
     }
 
     for (const entry of group) {
-      drafts.push(createNovelChapterDraft(entry, metaOptions, titleOverride));
+      drafts.push(createNovelChapterDraft(entry, titleOverride));
     }
   }
 
@@ -354,8 +306,7 @@ const buildChapterFromZipEntries = (
   entries: ReadonlyArray<IndexedZipEntryMeta>,
   createReader: (selections: ReadonlyArray<ZipEntrySelection>) => LazyChapterContentReader,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
-  allowedContentType: ContentType | 'auto',
-  metaOptions?: ParseReleaseNameOptions,
+  allowedContentType: ContentType,
   titleOverride?: string,
 ): Array<InternalChapterDraft> => {
   if (entries.length === 0) {
@@ -389,7 +340,7 @@ const buildChapterFromZipEntries = (
   const allManga = flattened.every((item) => isAllowedMangaExt(item.entry.ext));
   const allNovel = flattened.every((item) => isNovelSourceExt(item.entry.ext));
 
-  if (allowedContentType === ContentType.Manga || (allowedContentType === 'auto' && allManga)) {
+  if (allowedContentType === ContentType.Manga) {
     if (!allManga) {
       const invalid = flattened.find((item) => !isAllowedMangaExt(item.entry.ext));
       errors.push({
@@ -406,7 +357,7 @@ const buildChapterFromZipEntries = (
       relativePath: item.relPath,
       size: item.entry.uncompressedSize,
     }));
-    const release = parseReleaseName(chapterName, metaOptions);
+    const release = parseReleaseName(chapterName);
     return [
       {
         title: clampChapterTitle(titleOverride ?? release.cleanTitle),
@@ -414,45 +365,35 @@ const buildChapterFromZipEntries = (
         contentType: ContentType.Manga,
         fileCount: selections.length,
         totalBytes: selections.reduce((sum, item) => sum + item.size, 0),
-        flaggedTailPageCount: countTailPages(selections.map((item) => item.name)),
-        suggestedMeta: release.suggestedMeta,
         reader: createReader(selections),
       },
     ];
   }
 
-  if (allowedContentType === ContentType.Novel || allNovel) {
-    if (!allNovel) {
-      const invalid = flattened.find((item) => !isNovelSourceExt(item.entry.ext));
-      errors.push({
-        code: INSPECTION_ERROR_CODES.UNSUPPORTED_FILE_FORMAT,
-        message: `小说章节 ${chapterName} 包含不支持的文件：${invalid?.entry.name ?? ''}`,
-        path: invalid?.entry.normalizedPath,
-      });
-      return [];
-    }
-    const novelEntries: Array<NovelSourceEntry> = flattened.map((item) => ({
-      name: item.entry.name,
-      relativePath: item.relPath,
-      ext: item.entry.ext,
-      size: item.entry.uncompressedSize,
-      reader: createReader([
-        {
-          rawPath: item.entry.rawPath,
-          name: item.entry.name,
-          relativePath: item.relPath,
-          size: item.entry.uncompressedSize,
-        },
-      ]),
-    }));
-    return buildNovelDraftsFromEntries(novelEntries, metaOptions, titleOverride);
+  if (!allNovel) {
+    const invalid = flattened.find((item) => !isNovelSourceExt(item.entry.ext));
+    errors.push({
+      code: INSPECTION_ERROR_CODES.UNSUPPORTED_FILE_FORMAT,
+      message: `小说章节 ${chapterName} 包含不支持的文件：${invalid?.entry.name ?? ''}`,
+      path: invalid?.entry.normalizedPath,
+    });
+    return [];
   }
-
-  errors.push({
-    code: INSPECTION_ERROR_CODES.UNSUPPORTED_FILE_FORMAT,
-    message: `章节 ${chapterName} 混合或包含不受支持的文件格式`,
-  });
-  return [];
+  const novelEntries: Array<NovelSourceEntry> = flattened.map((item) => ({
+    name: item.entry.name,
+    relativePath: item.relPath,
+    ext: item.entry.ext,
+    size: item.entry.uncompressedSize,
+    reader: createReader([
+      {
+        rawPath: item.entry.rawPath,
+        name: item.entry.name,
+        relativePath: item.relPath,
+        size: item.entry.uncompressedSize,
+      },
+    ]),
+  }));
+  return buildNovelDraftsFromEntries(novelEntries, titleOverride);
 };
 
 const inspectFlatNovelEntries = <
@@ -526,7 +467,6 @@ const inspectFlatNovelEntries = <
 
   const drafts = buildNovelDraftsFromEntries(
     novelEntries,
-    undefined,
     options.isReplace ? options.replaceTitle : undefined,
   );
   const singleEntry =
@@ -550,8 +490,7 @@ const inspectFlatNovelEntries = <
 const inspectInnerZipEntry = async (
   outerBlob: Blob,
   innerEntry: IndexedZipEntryMeta,
-  allowedContentType: ContentType | 'auto',
-  metaOptions: ParseReleaseNameOptions | undefined,
+  allowedContentType: ContentType,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
   warnings: Array<InspectionIssue<InspectionWarningCode>>,
 ): Promise<{ readonly drafts: Array<InternalChapterDraft>; readonly ignoredCount: number }> => {
@@ -611,14 +550,13 @@ const inspectInnerZipEntry = async (
     createReader,
     errors,
     allowedContentType,
-    metaOptions,
   );
   return { drafts, ignoredCount: indexed.ignoredSystemFilesCount };
 };
 
 const inspectOuterZipBundle = async (
   archiveFile: RawInputFile,
-  allowedContentType: ContentType | 'auto',
+  allowedContentType: ContentType,
   allowMultiChapter: boolean,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
   warnings: Array<InspectionIssue<InspectionWarningCode>>,
@@ -642,7 +580,6 @@ const inspectOuterZipBundle = async (
     return { drafts: [], ignoredCount, isMultiChapterStructure: false };
   }
 
-  const metaOptions = toBundleMetaOptions(archiveFile.name);
   const partition = partitionDirectoryTree(
     indexed.entries,
     (entry) => entry.normalizedPath,
@@ -653,14 +590,13 @@ const inspectOuterZipBundle = async (
   if (subDirs.size === 0 && rootArchives.length === 0 && rootNonArchives.length > 0) {
     const allNovel = rootNonArchives.every((entry) => isNovelSourceExt(entry.ext));
     const allManga = rootNonArchives.every((entry) => isAllowedMangaExt(entry.ext));
-    if (allNovel && (allowedContentType === ContentType.Novel || allowedContentType === 'auto')) {
+    if (allNovel && allowedContentType === ContentType.Novel) {
       const drafts = buildChapterFromZipEntries(
         archiveFile.name,
         rootNonArchives,
         (selections) => createZipEntriesChapterReader(archiveFile.file, selections),
         errors,
         ContentType.Novel,
-        metaOptions,
         titleOverride,
       );
       return {
@@ -669,14 +605,13 @@ const inspectOuterZipBundle = async (
         isMultiChapterStructure: drafts.length > 1 || rootNonArchives.length > 1,
       };
     }
-    if (allManga && (allowedContentType === ContentType.Manga || allowedContentType === 'auto')) {
+    if (allManga && allowedContentType === ContentType.Manga) {
       const drafts = buildChapterFromZipEntries(
         archiveFile.name,
         rootNonArchives,
         (selections) => createZipEntriesChapterReader(archiveFile.file, selections),
         errors,
         ContentType.Manga,
-        metaOptions,
         titleOverride,
       );
       return { drafts, ignoredCount, isMultiChapterStructure: false };
@@ -712,7 +647,6 @@ const inspectOuterZipBundle = async (
       archiveFile.file,
       innerZip,
       allowedContentType,
-      metaOptions,
       errors,
       warnings,
     );
@@ -727,7 +661,6 @@ const inspectOuterZipBundle = async (
       (selections) => createZipEntriesChapterReader(archiveFile.file, selections),
       errors,
       allowedContentType,
-      metaOptions,
     );
     drafts.push(...subDrafts);
   }
@@ -737,8 +670,7 @@ const inspectOuterZipBundle = async (
 
 const inspectChapterArchives = async (
   archives: ReadonlyArray<RawInputFile>,
-  allowedContentType: ContentType | 'auto',
-  metaOptions: ParseReleaseNameOptions | undefined,
+  allowedContentType: ContentType,
   titleOverride: string | undefined,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
   warnings: Array<InspectionIssue<InspectionWarningCode>>,
@@ -760,7 +692,6 @@ const inspectChapterArchives = async (
           (selections) => createZipEntriesChapterReader(archive.file, selections),
           errors,
           allowedContentType,
-          metaOptions,
           titleOverride,
         ),
       );
@@ -768,142 +699,6 @@ const inspectChapterArchives = async (
   }
 
   return { drafts, ignoredCount };
-};
-
-const resolveInboxParadigm = (
-  drafts: ReadonlyArray<InternalChapterDraft>,
-  options: { readonly isMultiArchiveOrMixedBundle: boolean },
-): InputParadigm => {
-  if (options.isMultiArchiveOrMixedBundle) {
-    return 'A_BUNDLE';
-  }
-  if (drafts.length > 0 && drafts.every((draft) => draft.contentType === ContentType.Novel)) {
-    return 'D_NOVEL';
-  }
-  if (drafts.length === 1 && drafts[0]?.contentType === ContentType.Manga) {
-    return 'C_MANGA_SINGLE';
-  }
-  if (drafts.length > 1 && drafts.every((draft) => draft.contentType === ContentType.Manga)) {
-    return 'B_MANGA_MULTI';
-  }
-  return 'A_BUNDLE';
-};
-
-const inspectInboxMode = async (
-  files: ReadonlyArray<RawInputFile>,
-  errors: Array<InspectionIssue<InspectionErrorCode>>,
-  warnings: Array<InspectionIssue<InspectionWarningCode>>,
-): Promise<{
-  readonly paradigm: InputParadigm;
-  readonly drafts: Array<InternalChapterDraft>;
-  readonly ignoredCount: number;
-  readonly sourceBundleName?: string;
-}> => {
-  if (files.length === 1 && files[0] !== undefined && isArchiveExt(files[0].ext)) {
-    const outerArchive = files[0];
-    const outcome = await inspectOuterZipBundle(outerArchive, 'auto', true, errors, warnings);
-    return {
-      paradigm: resolveInboxParadigm(outcome.drafts, {
-        isMultiArchiveOrMixedBundle: outcome.isMultiChapterStructure,
-      }),
-      drafts: outcome.drafts,
-      ignoredCount: outcome.ignoredCount,
-      sourceBundleName: outerArchive.name,
-    };
-  }
-
-  const partition = partitionDirectoryTree(
-    files,
-    (file) => file.relativePath,
-    (file, relPath) => ({ ...file, relativePath: relPath }),
-  );
-  const sourceBundleName = partition.wrapperDir ?? undefined;
-  const metaOptions = toBundleMetaOptions(sourceBundleName);
-  const { rootArchives, rootLoose: rootLooseFiles, subDirs } = partition;
-
-  if (rootLooseFiles.length > 0 && (rootArchives.length > 0 || subDirs.size > 0)) {
-    errors.push({
-      code: INSPECTION_ERROR_CODES.MIXED_DIRECTORY_STRUCTURE,
-      message: '合集目录同时混放了散文件与子目录或子压缩包',
-    });
-    return { paradigm: 'A_BUNDLE', drafts: [], ignoredCount: 0, sourceBundleName };
-  }
-
-  if (rootArchives.length === 0 && subDirs.size === 0) {
-    if (rootLooseFiles.length > 0 && rootLooseFiles.every((file) => isNovelSourceExt(file.ext))) {
-      return {
-        paradigm: 'D_NOVEL',
-        drafts: buildNovelDraftsFromEntries(toRawNovelSourceEntries(rootLooseFiles), metaOptions),
-        ignoredCount: 0,
-        sourceBundleName,
-      };
-    }
-
-    if (partition.wrapperDir !== null && rootLooseFiles.length > 0) {
-      if (rootLooseFiles.some((file) => isAllowedMangaExt(file.ext))) {
-        const draft = buildMangaChapterFromFiles(
-          partition.wrapperDir,
-          rootLooseFiles,
-          errors,
-          metaOptions,
-        );
-        return {
-          paradigm: 'C_MANGA_SINGLE',
-          drafts: draft !== null ? [draft] : [],
-          ignoredCount: 0,
-          sourceBundleName,
-        };
-      }
-    }
-
-    if (
-      partition.wrapperDir === null &&
-      rootLooseFiles.length > 0 &&
-      rootLooseFiles.every((file) => isAllowedMangaExt(file.ext))
-    ) {
-      errors.push({
-        code: INSPECTION_ERROR_CODES.INVALID_PARADIGM_INPUT,
-        message: '收稿台暂不支持直接上传裸散图，请放入章节文件夹后上传，或进入漫画理图台原地补页',
-      });
-      return { paradigm: 'C_MANGA_SINGLE', drafts: [], ignoredCount: 0, sourceBundleName };
-    }
-
-    errors.push({
-      code: INSPECTION_ERROR_CODES.INVALID_PARADIGM_INPUT,
-      message: '收稿台仅支持合集/单话压缩包、单话或多话漫画目录，以及小说文档（.txt/.docx/.epub）',
-    });
-    return { paradigm: 'A_BUNDLE', drafts: [], ignoredCount: 0, sourceBundleName };
-  }
-
-  const archiveOutcome = await inspectChapterArchives(
-    rootArchives,
-    'auto',
-    metaOptions,
-    undefined,
-    errors,
-    warnings,
-  );
-  const drafts: Array<InternalChapterDraft> = [...archiveOutcome.drafts];
-
-  for (const [dirName, group] of subDirs.entries()) {
-    if (group.every((item) => isNovelSourceExt(item.ext))) {
-      drafts.push(...buildNovelDraftsFromEntries(toRawNovelSourceEntries(group), metaOptions));
-    } else {
-      const draft = buildMangaChapterFromFiles(dirName, group, errors, metaOptions);
-      if (draft !== null) {
-        drafts.push(draft);
-      }
-    }
-  }
-
-  return {
-    paradigm: resolveInboxParadigm(drafts, {
-      isMultiArchiveOrMixedBundle: rootArchives.length > 0,
-    }),
-    drafts,
-    ignoredCount: archiveOutcome.ignoredCount,
-    sourceBundleName,
-  };
 };
 
 const inspectWorkMangaMode = async (
@@ -971,7 +766,6 @@ const inspectWorkMangaMode = async (
       chapterName,
       rootImages,
       errors,
-      undefined,
       effectiveReplaceTitle,
     );
     return {
@@ -993,7 +787,6 @@ const inspectWorkMangaMode = async (
     const outcome = await inspectChapterArchives(
       rootArchives,
       ContentType.Manga,
-      undefined,
       effectiveReplaceTitle,
       errors,
       warnings,
@@ -1016,13 +809,7 @@ const inspectWorkMangaMode = async (
 
   const drafts: Array<InternalChapterDraft> = [];
   for (const [dirName, group] of subDirs.entries()) {
-    const draft = buildMangaChapterFromFiles(
-      dirName,
-      group,
-      errors,
-      undefined,
-      effectiveReplaceTitle,
-    );
+    const draft = buildMangaChapterFromFiles(dirName, group, errors, effectiveReplaceTitle);
     if (draft !== null) {
       drafts.push(draft);
     }
@@ -1136,12 +923,8 @@ const inspectWorkNovelMode = async (
   };
 };
 
-const resolveMagicModality = (context: InspectionContext): InputMagicModality => {
-  if (context.mode === 'inbox') {
-    return 'any';
-  }
-  return context.contentType === ContentType.Manga ? 'manga' : 'novel';
-};
+const resolveMagicModality = (context: InspectionContext): InputMagicModality =>
+  context.contentType === ContentType.Manga ? 'manga' : 'novel';
 
 export const inspectUploadInput = async (
   inspectionId: string,
@@ -1176,13 +959,7 @@ export const inspectUploadInput = async (
   let singleTxtFile: SingleTxtSource | undefined;
 
   if (errors.length === 0) {
-    if (context.mode === 'inbox') {
-      const outcome = await inspectInboxMode(collected.files, errors, warnings);
-      paradigm = outcome.paradigm;
-      drafts = outcome.drafts;
-      ignoredSystemFilesCount += outcome.ignoredCount;
-      sourceBundleName = outcome.sourceBundleName;
-    } else if (context.contentType === ContentType.Manga) {
+    if (context.contentType === ContentType.Manga) {
       const outcome = await inspectWorkMangaMode(
         collected.files,
         context.replaceChapterId,
@@ -1231,7 +1008,6 @@ export const inspectUploadInput = async (
   const conflicts: Array<DualFormatConflict> = [];
   let totalFiles = 0;
   let totalBytes = 0;
-  let flaggedTailPageCount = 0;
 
   for (let index = 0; index < sortedDrafts.length; index += 1) {
     const draft = sortedDrafts[index];
@@ -1287,8 +1063,6 @@ export const inspectUploadInput = async (
       fileCount: draft.fileCount,
       totalBytes: draft.totalBytes,
       sortHint: index,
-      flaggedTailPageCount: draft.flaggedTailPageCount,
-      suggestedMeta: draft.suggestedMeta,
       conflictId,
       selectedByDefault: true,
     };
@@ -1303,14 +1077,6 @@ export const inspectUploadInput = async (
 
     totalFiles += draft.fileCount;
     totalBytes += draft.totalBytes;
-    flaggedTailPageCount += draft.flaggedTailPageCount;
-  }
-
-  if (flaggedTailPageCount > 0) {
-    warnings.push({
-      code: INSPECTION_WARNING_CODES.TAIL_PAGE_FLAGGED,
-      message: `检测到 ${flaggedTailPageCount} 页疑似汉化组招募/推广尾页，已保留并标记供云端整理台一键剔除`,
-    });
   }
 
   let txtSplitPreview: TxtSplitPreview | null = null;
@@ -1352,7 +1118,6 @@ export const inspectUploadInput = async (
     errors,
     warnings,
     ignoredSystemFilesCount,
-    flaggedTailPageCount,
     totalFiles,
     totalBytes,
     canCommit,

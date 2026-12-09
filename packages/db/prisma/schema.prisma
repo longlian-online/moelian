@@ -29,7 +29,6 @@ model Admin {
   refreshSessions  AdminRefreshSession[]
   createdWorks     Work[]
   uploadedChapters Chapter[]
-  stagingUnits     StagingUnit[]
 
   @@index([deleted_at, status])
 }
@@ -101,7 +100,6 @@ model Work {
   creator                         Admin?                           @relation(fields: [creator_id], references: [id], onDelete: SetNull)
   chapters                        Chapter[]
   workTags                        WorkTag[]
-  stagingUnits                    StagingUnit[]
   readerClassificationSubmissions ReaderClassificationSubmission[]
 
   @@index([content_type, status, deleted_at, last_chapter_published_at(sort: Desc)])
@@ -129,8 +127,6 @@ model Chapter {
   product                         Resource?                        @relation(fields: [product_id], references: [id], onDelete: SetNull)
   uploader                        Admin?                           @relation(fields: [uploader_id], references: [id], onDelete: SetNull)
   readerClassificationSubmissions ReaderClassificationSubmission[]
-  targetedStagingUnits            StagingUnit[]                    @relation("StagingTargetChapter")
-  promotedStagingUnits            StagingUnit[]                    @relation("StagingPromotedChapter")
 
   @@index([work_id, deleted_at, status, sort_order, id])
   @@index([work_id, deleted_at, published_at(sort: Desc)])
@@ -194,52 +190,6 @@ model Resource {
   chapter Chapter?
 
   @@index([status, updated_at])
-}
-
-enum StagingUnitStatus {
-  Uploading
-  Ready
-  Promoted
-  Discarded
-  Expired
-}
-
-model StagingUnit {
-  id                  String            @id @db.Uuid
-  request_id          String
-  batch_key           String?           @db.Uuid
-  source_bundle_name  String?
-  uploader_id         Int
-  content_type        ContentType
-  status              StagingUnitStatus @default(Uploading)
-  work_id             Int?
-  target_chapter_id   Int?
-  // 替换章节时的乐观锁快照，刻意不建外键以避免阻塞旧产物资源 GC 回收。
-  original_product_id Int?
-  promoted_chapter_id Int?
-  title               String
-  sort_hint           Int               @default(0)
-  suggested_meta      Json?
-  prefix              String            @unique
-  files               Json
-  page_count          Int?
-  word_count          Int?
-  version             Int               @default(1)
-  created_at          DateTime          @default(now()) @db.Timestamptz(3)
-  updated_at          DateTime          @updatedAt @db.Timestamptz(3)
-  expires_at          DateTime          @db.Timestamptz(3)
-  cleaned_at          DateTime?         @db.Timestamptz(3)
-
-  uploader        Admin    @relation(fields: [uploader_id], references: [id], onDelete: Restrict)
-  work            Work?    @relation(fields: [work_id], references: [id], onDelete: SetNull)
-  targetChapter   Chapter? @relation("StagingTargetChapter", fields: [target_chapter_id], references: [id], onDelete: SetNull)
-  promotedChapter Chapter? @relation("StagingPromotedChapter", fields: [promoted_chapter_id], references: [id], onDelete: SetNull)
-
-  @@unique([uploader_id, request_id])
-  @@index([status, expires_at])
-  @@index([status, created_at(sort: Desc)])
-  @@index([work_id, status])
-  @@index([batch_key])
 }
 
 model AnalyticsEvent {

@@ -151,7 +151,7 @@ const lintTemporaryAdminFile = (relativeDir: string, source: string) => {
 describe('admin DnD lint guardrails CLI integration', { timeout: 15_000 }, () => {
   it('拦截业务层绕过 @/components/dnd 直接导入 @dnd-kit/*', () => {
     const result = lintTemporaryAdminFile(
-      'apps/admin/src/features/staging',
+      'apps/admin/src/features/chapters',
       [
         "import { useSortable } from '@dnd-kit/react/sortable';",
         '',
@@ -184,7 +184,7 @@ describe('admin DnD lint guardrails CLI integration', { timeout: 15_000 }, () =>
 
   it('拦截 Sortable 节点条件解绑 ref、把手缺失 touch-none 与行包裹虚拟列表', () => {
     const result = lintTemporaryAdminFile(
-      'apps/admin/src/features/staging',
+      'apps/admin/src/features/chapters',
       [
         "import { useSortableItem } from '@/components/dnd/SortableProvider';",
         '',
@@ -205,7 +205,7 @@ describe('admin DnD lint guardrails CLI integration', { timeout: 15_000 }, () =>
 
   it('放行符合受控契约的 SortableProvider + useSortableItem 写法', () => {
     const result = lintTemporaryAdminFile(
-      'apps/admin/src/features/staging',
+      'apps/admin/src/features/chapters',
       [
         "import { useSortableItem } from '@/components/dnd/SortableProvider';",
         '',

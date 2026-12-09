@@ -5,10 +5,8 @@ import {
   isAllowedNovelImageExt,
   isAllowedSingleAssetExt,
   ResourceType,
-  UPLOAD_FILE_NAME_PATTERN,
   UPLOAD_IDENTIFIER_PATTERN,
   UPLOAD_LIMITS,
-  UPLOAD_STAGING_PREFIX,
 } from '@moelian/contracts/common';
 import type { MangaAllowedExt, NovelImageAllowedExt } from '@moelian/contracts/common';
 
@@ -86,34 +84,6 @@ export const normalizeStoragePrefix = (rawPrefix: string): string => {
   const segments = withoutTrailing.split('/');
   assertSafeSegments(segments);
   return `${segments.join('/')}/`;
-};
-
-export const isStagingPrefix = (prefix: string): boolean => {
-  try {
-    const normalized = normalizeStoragePrefix(prefix);
-    // 排除根暂存目录本身，防止清理守护误删全部暂存单元
-    return (
-      normalized.startsWith(UPLOAD_STAGING_PREFIX) &&
-      normalized.length > UPLOAD_STAGING_PREFIX.length
-    );
-  } catch {
-    return false;
-  }
-};
-
-export const stagingPrefix = (unitId: string): string => {
-  assertValidIdentifier(unitId, '暂存单元标识');
-  return `${UPLOAD_STAGING_PREFIX}${unitId}/`;
-};
-
-export const stagingObjectKey = (unitId: string, storageName: string): string => {
-  if (
-    storageName.length > UPLOAD_LIMITS.MAX_STORAGE_FILE_NAME_LENGTH ||
-    !UPLOAD_FILE_NAME_PATTERN.test(storageName)
-  ) {
-    throw new RangeError('无效的暂存文件名');
-  }
-  return `${stagingPrefix(unitId)}${storageName}`;
 };
 
 export const extractMangaPrefix = (ownerKey: string, token: string): string =>

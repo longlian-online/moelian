@@ -44,18 +44,18 @@ describe('AppError & ErrorHandlerService 统一错误处理', () => {
     expect(conflict.status).toBe(409);
     expect(conflict.message).toBe(DOMAIN_ERRORS.WORK_TITLE_CONFLICT.message);
 
-    const expired = new AppError('STAGING_UNIT_EXPIRED', '暂存单元已失效', {
+    const stateConflict = new AppError('UPLOAD_STATE_CONFLICT', '上传状态已失效', {
       data: { attemptsRemaining: 3 },
     });
-    expect(expired.status).toBe(410);
-    expect(expired.message).toBe('暂存单元已失效');
+    expect(stateConflict.status).toBe(409);
+    expect(stateConflict.message).toBe('上传状态已失效');
 
-    const orpcError = handler.translateForOrpc(expired);
+    const orpcError = handler.translateForOrpc(stateConflict);
     expect(orpcError).toBeInstanceOf(ORPCError);
-    expect(orpcError.code).toBe('STAGING_UNIT_EXPIRED');
-    expect(orpcError.message).toBe('暂存单元已失效');
+    expect(orpcError.code).toBe('UPLOAD_STATE_CONFLICT');
+    expect(orpcError.message).toBe('上传状态已失效');
     expect(orpcError.data).toEqual({ attemptsRemaining: 3 });
-    expect(resolveErrorStatus(orpcError.code)).toBe(410);
+    expect(resolveErrorStatus(orpcError.code)).toBe(409);
   });
 
   it('translateForOrpc 对 4xx 仅写 errorCode 不报警，对未知异常与未定义 5xx ORPCError 统一脱敏且只记录一次', () => {

@@ -253,6 +253,7 @@ export class ResourcesService {
     expectedPrefix: string,
     expectedSize: number,
     tx: DbTransactionClient,
+    finalSize?: number,
   ): Promise<void> {
     const candidate = await tx.resource.findFirst({
       where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
@@ -261,12 +262,15 @@ export class ResourcesService {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
     }
     if (!candidate.key.startsWith(expectedPrefix) || candidate.size !== BigInt(expectedSize)) {
-      throw new AppError('UPLOAD_STATE_CONFLICT', '上传产物不属于当前暂存单元');
+      throw new AppError('UPLOAD_STATE_CONFLICT', '上传产物与当前会话不匹配');
     }
 
     const activated = await tx.resource.updateMany({
       where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
-      data: { status: ResourceStatus.Active },
+      data: {
+        status: ResourceStatus.Active,
+        size: finalSize !== undefined ? BigInt(finalSize) : undefined,
+      },
     });
     if (activated.count !== 1) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');

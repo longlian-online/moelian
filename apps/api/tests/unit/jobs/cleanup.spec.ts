@@ -6,7 +6,6 @@ import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { CleanupScheduler } from '#jobs/cleanup/cleanup.scheduler.ts';
 import type { ResourcesService } from '#modules/resources/resources.service.ts';
 import type { SessionsService } from '#modules/sessions/sessions.service.ts';
-import type { StagingUnitsService } from '#modules/uploads/staging-units.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 
 const createMockLogger = (): AppLoggerService =>
@@ -39,13 +38,11 @@ describe('CleanupScheduler 定时清理调度', () => {
   });
 
   it('cron.enabled 为 false 时跳过定时触发', async () => {
-    const cleanExpiredStagingUnits = vi.fn<() => Promise<number>>().mockResolvedValue(5);
     const cleanExpiredResources = vi.fn<() => Promise<number>>().mockResolvedValue(2);
     const cleanExpired = vi.fn<() => Promise<number>>().mockResolvedValue(3);
 
     const scheduler = new CleanupScheduler(
       { cron: { enabled: false } } as unknown as AppConfigService,
-      { cleanExpiredStagingUnits } as unknown as StagingUnitsService,
       { cleanExpiredResources } as unknown as ResourcesService,
       { cleanExpired } as unknown as SessionsService,
       createMockLogger(),
@@ -53,20 +50,15 @@ describe('CleanupScheduler 定时清理调度', () => {
 
     const result = await scheduler.handleDailyCleanup();
     expect(result).toBeNull();
-    expect(cleanExpiredStagingUnits).not.toHaveBeenCalled();
     expect(cleanExpiredResources).not.toHaveBeenCalled();
     expect(cleanExpired).not.toHaveBeenCalled();
   });
 
-  it('cron.enabled 为 true 时严格串行执行三项清理，并隔离单步异常', async () => {
+  it('cron.enabled 为 true 时严格串行执行两项清理，并隔离单步异常', async () => {
     const order: Array<string> = [];
-    const cleanExpiredStagingUnits = vi.fn<() => Promise<number>>().mockImplementation(async () => {
-      order.push('stagingUnits');
-      throw new Error('staging units cleanup boom');
-    });
     const cleanExpiredResources = vi.fn<() => Promise<number>>().mockImplementation(async () => {
       order.push('resources');
-      return 4;
+      throw new Error('resources cleanup boom');
     });
     const cleanExpired = vi.fn<() => Promise<number>>().mockImplementation(async () => {
       order.push('sessions');
@@ -82,19 +74,17 @@ describe('CleanupScheduler 定时清理调度', () => {
 
     const scheduler = new CleanupScheduler(
       { cron: { enabled: true } } as unknown as AppConfigService,
-      { cleanExpiredStagingUnits } as unknown as StagingUnitsService,
       { cleanExpiredResources } as unknown as ResourcesService,
       { cleanExpired } as unknown as SessionsService,
       logger,
     );
 
     const result = await scheduler.handleDailyCleanup();
-    expect(order).toEqual(['stagingUnits', 'resources', 'sessions']);
+    expect(order).toEqual(['resources', 'sessions']);
     expect(result).toEqual({
-      stagingUnitsCleaned: 0,
-      resourcesCleaned: 4,
+      resourcesCleaned: 0,
       sessionsCleaned: 7,
-      failures: ['stagingUnits'],
+      failures: ['resources'],
     });
     expect(warn).toHaveBeenCalledTimes(1);
   });

@@ -2,7 +2,6 @@ import { Button, Drawer, Separator } from '@heroui/react';
 import {
   BookOpen,
   ExternalLink,
-  Inbox,
   LayoutDashboard,
   Mail,
   Menu,
@@ -44,7 +43,6 @@ const APP_MAIN_MIN_WIDTH = 720;
 
 const APP_NAV_META: Readonly<Record<AppNavPath, Omit<AppNavItem, 'path'>>> = {
   '/': { label: '概览', icon: LayoutDashboard },
-  '/staging': { label: '收稿台', icon: Inbox },
   '/works': { label: '书库', icon: BookOpen },
   '/tags': { label: '标签', icon: Tags },
   '/feedback': { label: '读者来信', icon: Mail },

@@ -16,7 +16,6 @@ import {
 import {
   EXPECTED_ANALYTICS_PARENT_INDEX_COUNT,
   EXPECTED_ANALYTICS_PARTITIONS,
-  PG_ERROR_CODE,
   withPglite,
 } from './migration-test-helpers';
 
@@ -29,6 +28,7 @@ const EXPECTED_ENUMS = Object.entries($Enums)
 const RETIRED_TABLES = [
   'DeadMessage',
   'RefreshSession',
+  'StagingUnit',
   'UploadBatch',
   'UploadBatchChapter',
   'User',
@@ -51,12 +51,12 @@ const EXPECTED_CHECK_CONSTRAINTS = [
 ];
 
 describe('packages/db migrations replay', () => {
-  it('按时间顺序完整回放全部 15 个迁移，终态 13 表、10 枚举值顺序、伴生约束与分区全部就位', async () => {
+  it('按时间顺序完整回放全部 16 个迁移，终态 12 表、9 枚举值顺序、伴生约束与分区全部就位', async () => {
     const names = await listMigrationNames();
-    expect(names).toHaveLength(15);
+    expect(names).toHaveLength(16);
     expect(names.indexOf(SCHEMA_V2_UPGRADE_MIGRATION)).toBe(12);
-    expect(EXPECTED_CORE_TABLES).toHaveLength(13);
-    expect(EXPECTED_ENUMS).toHaveLength(10);
+    expect(EXPECTED_CORE_TABLES).toHaveLength(12);
+    expect(EXPECTED_ENUMS).toHaveLength(9);
 
     await withPglite(async (db) => {
       for (const name of names) {
@@ -91,7 +91,7 @@ describe('packages/db migrations replay', () => {
       );
       const enumNames = enumsResult.rows.map((row) => row.name);
       expect(enumNames).not.toContain('UploadBatchStatus');
-      expect(enumNames).toContain('StagingUnitStatus');
+      expect(enumNames).not.toContain('StagingUnitStatus');
       expect(enumsResult.rows.map((row) => [row.name, row.values])).toEqual(EXPECTED_ENUMS);
 
       const partialUniqueResult = await db.query<{ indexname: string }>(
@@ -135,76 +135,6 @@ describe('packages/db migrations replay', () => {
         `SELECT count(*)::integer AS count FROM pg_indexes WHERE tablename = 'AnalyticsEvent'`,
       );
       expect(parentIndexesResult.rows[0]?.count).toBe(EXPECTED_ANALYTICS_PARENT_INDEX_COUNT);
-
-      const adminRes = await db.query<{ id: number }>(
-        `INSERT INTO "Admin" ("username", "nickname", "password", "updated_at")
-         VALUES ('staging_tester', 'Staging Tester', 'hash', CURRENT_TIMESTAMP)
-         RETURNING "id"`,
-      );
-      const adminId = adminRes.rows[0]?.id;
-      expect(adminId).toBeDefined();
-
-      const workRes = await db.query<{ id: number }>(
-        `INSERT INTO "Work" ("title", "content_type", "author", "length_type", "updated_at")
-         VALUES ('Staging Work', 'Manga', 'Author', 'Short', CURRENT_TIMESTAMP)
-         RETURNING "id"`,
-      );
-      const workId = workRes.rows[0]?.id;
-      expect(workId).toBeDefined();
-
-      const unitId1 = '01950000-0000-7000-8000-000000000001';
-      const unitId2 = '01950000-0000-7000-8000-000000000002';
-      const unitId3 = '01950000-0000-7000-8000-000000000003';
-      await db.query(
-        `INSERT INTO "StagingUnit" (
-           "id", "request_id", "uploader_id", "content_type", "work_id",
-           "title", "prefix", "files", "updated_at", "expires_at"
-         ) VALUES (
-           $1::uuid, 'req-1', $2, 'Manga', $3,
-           '第 1 话', 'UploadStaging/01950000-0000-7000-8000-000000000001/', '[]'::jsonb,
-           CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '1 day'
-         )`,
-        [unitId1, adminId, workId],
-      );
-
-      await expect(
-        db.query(
-          `INSERT INTO "StagingUnit" (
-             "id", "request_id", "uploader_id", "content_type",
-             "title", "prefix", "files", "updated_at", "expires_at"
-           ) VALUES (
-             $1::uuid, 'req-1', $2, 'Manga',
-             '重复请求', 'UploadStaging/01950000-0000-7000-8000-000000000002/', '[]'::jsonb,
-             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '1 day'
-           )`,
-          [unitId2, adminId],
-        ),
-      ).rejects.toMatchObject({ code: PG_ERROR_CODE.UNIQUE_VIOLATION });
-
-      await expect(
-        db.query(
-          `INSERT INTO "StagingUnit" (
-             "id", "request_id", "uploader_id", "content_type",
-             "title", "prefix", "files", "updated_at", "expires_at"
-           ) VALUES (
-             $1::uuid, 'req-2', $2, 'Manga',
-             '重复前缀', 'UploadStaging/01950000-0000-7000-8000-000000000001/', '[]'::jsonb,
-             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '1 day'
-           )`,
-          [unitId3, adminId],
-        ),
-      ).rejects.toMatchObject({ code: PG_ERROR_CODE.UNIQUE_VIOLATION });
-
-      await db.query(`DELETE FROM "Work" WHERE "id" = $1`, [workId]);
-      const afterWorkDelete = await db.query<{ work_id: number | null }>(
-        `SELECT "work_id" FROM "StagingUnit" WHERE "id" = $1::uuid`,
-        [unitId1],
-      );
-      expect(afterWorkDelete.rows[0]?.work_id).toBeNull();
-
-      await expect(
-        db.query(`DELETE FROM "Admin" WHERE "id" = $1`, [adminId]),
-      ).rejects.toMatchObject({ code: PG_ERROR_CODE.RESTRICT_VIOLATION });
     });
   }, 30000);
 });

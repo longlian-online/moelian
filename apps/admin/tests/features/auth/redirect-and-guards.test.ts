@@ -78,8 +78,6 @@ describe('redirect sanitization', () => {
 describe('resolveActiveNavPath', () => {
   it.each([
     ['/', '/'],
-    ['/staging', '/staging'],
-    ['/staging/sub-view', '/staging'],
     ['/works', '/works'],
     ['/works/new', '/works'],
     ['/works/42', '/works'],

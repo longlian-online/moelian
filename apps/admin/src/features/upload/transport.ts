@@ -4,9 +4,9 @@ import type { UploadTransport } from '@moelian/upload-engine/client';
 
 export interface OrpcUploadClient {
   readonly admin: {
-    readonly stagingUnits: Pick<
-      typeof orpcClient.admin.stagingUnits,
-      'create' | 'get' | 'seal' | 'promote' | 'discard' | 'presignAppendFiles' | 'commitAppendFiles'
+    readonly chapters: Pick<
+      typeof orpcClient.admin.chapters,
+      'initUpload' | 'presignUpload' | 'commitUpload'
     >;
     readonly resources: Pick<typeof orpcClient.admin.resources, 'create' | 'verify'>;
   };
@@ -18,99 +18,55 @@ const buildCallOptions = (signal?: AbortSignal): { readonly signal: AbortSignal 
 export const createOrpcUploadTransport = (
   client: OrpcUploadClient = orpcClient,
 ): UploadTransport => ({
-  createStagingUnit: (input, signal) =>
-    client.admin.stagingUnits.create(
+  initChapterUpload: (input, signal) =>
+    client.admin.chapters.initUpload(
       {
+        params: { workId: input.workId },
         body: {
-          requestId: input.requestId,
-          batchKey: input.batchKey,
-          sourceBundleName: input.sourceBundleName,
-          contentType: input.contentType,
-          workId: input.workId,
           targetChapterId: input.targetChapterId,
           title: input.title,
-          sortHint: input.sortHint,
-          suggestedMeta: input.suggestedMeta,
           files: [...input.files],
         },
       },
       buildCallOptions(signal),
     ),
 
-  getStagingUnit: async (unitId, signal) => {
-    const detail = await client.admin.stagingUnits.get(
-      { params: { id: unitId } },
-      buildCallOptions(signal),
-    );
-    return {
-      id: detail.id,
-      status: detail.status,
-      version: detail.version,
-      expiresAt: detail.expiresAt,
-      files: detail.files.map((file) => ({
-        fileId: file.fileId,
-        storageName: file.storageName,
-        size: file.size,
-        uploaded: file.uploaded,
-        url: file.uploadUrl,
-      })),
-    };
-  },
-
-  sealStagingUnit: (unitId, signal) =>
-    client.admin.stagingUnits.seal({ params: { id: unitId } }, buildCallOptions(signal)),
-
-  promoteStagingUnit: async (unitId, input, signal) => {
-    const result = await client.admin.stagingUnits.promote(
+  presignChapterUpload: (input, signal) =>
+    client.admin.chapters.presignUpload(
       {
-        params: { id: unitId },
+        params: { workId: input.workId, resourceId: input.resourceId },
         body: {
-          version: input.version,
-          workId: input.workId,
+          storageNames: [...input.storageNames],
+        },
+      },
+      buildCallOptions(signal),
+    ),
+
+  commitChapterUpload: async (input, signal) => {
+    const result = await client.admin.chapters.commitUpload(
+      {
+        params: { workId: input.workId, resourceId: input.resourceId },
+        body: {
           title: input.title,
           targetChapterId: input.targetChapterId,
-          autoPublish: input.autoPublish,
-          publishWork: input.publishWork,
+          originalProductId: input.originalProductId,
+          files: [...input.files],
+          autoPublish: input.autoPublish ?? false,
+          publishWork: input.publishWork ?? false,
         },
       },
       buildCallOptions(signal),
     );
     return {
-      unitId: result.unitId,
       chapterId: result.chapterId,
+      workId: result.workId,
+      title: result.title,
       pageCount: result.pageCount,
       wordCount: result.wordCount,
       published: result.chapterStatus === PublishStatus.Published,
       workPublished: result.workStatus === PublishStatus.Published,
     };
   },
-
-  discardStagingUnit: (unitId, signal) =>
-    client.admin.stagingUnits.discard({ params: { id: unitId } }, buildCallOptions(signal)),
-
-  presignAppendStagingFiles: (unitId, input, signal) =>
-    client.admin.stagingUnits.presignAppendFiles(
-      {
-        params: { id: unitId },
-        body: {
-          version: input.version,
-          files: [...input.files],
-        },
-      },
-      buildCallOptions(signal),
-    ),
-
-  commitAppendStagingFiles: (unitId, input, signal) =>
-    client.admin.stagingUnits.commitAppendFiles(
-      {
-        params: { id: unitId },
-        body: {
-          version: input.version,
-          files: [...input.files],
-        },
-      },
-      buildCallOptions(signal),
-    ),
 
   createAssetResource: (input, signal) =>
     client.admin.resources.create(
