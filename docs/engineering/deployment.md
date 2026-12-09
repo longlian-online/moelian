@@ -44,7 +44,7 @@ flowchart LR
 | ----------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Node.js 开发/容器版本   | `.node-version`                                                                       | `.github/actions/setup-toolchain` 直接读取；`deploy-api.yml` 读取并通过 `--build-arg NODE_VERSION` 注入 Docker；`apps/api/Dockerfile` 默认值由 Renovate 与 `.node-version` 成组同步 |
 | pnpm 包管理器版本       | `package.json#packageManager`                                                         | `pnpm/action-setup` 自动读取；`apps/api/Dockerfile` 构建期通过 `--mount=type=bind` 直接解析该字段，零手写重复版本                                                                   |
-| EdgeOne 运行时与响应头  | `apps/main/edgeone.json`、`apps/admin/edgeone.json`                                   | EdgeOne CLI 在子目录无参部署时自动校验、读取构建命令并将 `edgeone.json` 打包进 `.edgeone/`                                                                                          |
+| EdgeOne 构建与响应头    | `apps/main/edgeone.json`、`apps/admin/edgeone.json`                                   | EdgeOne CLI 在子目录无参部署时自动校验、读取构建命令并将 `edgeone.json` 打包进 `.edgeone/`                                                                                          |
 | CI 工具链与前端部署逻辑 | `.github/actions/setup-toolchain/action.yml`、`.github/workflows/_deploy-edgeone.yml` | `pr-validation.yml`、`deploy-main.yml`、`deploy-admin.yml` 统一复用                                                                                                                 |
 | 应用环境变量（前端）    | EdgeOne Makers 控制台环境变量                                                         | CLI 无参部署自动拉取控制台变量注入构建期（`apps/admin`）与运行期（`apps/main`），GitHub Actions 不硬编码业务域名                                                                    |
 | 应用环境变量（后端）    | K8s ConfigMap / Secret                                                                | 容器固定 `NODE_ENV=production`、`MOELIAN_SKIP_DOTENV=true`、`API_HOST=0.0.0.0`、`API_PORT=3001`                                                                                     |
@@ -76,7 +76,7 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 
 - **`apps/main/edgeone.json`**：面向 Nuxt 4 SSR。省略 `outputDirectory`，由 CLI 内置的 `@edgeone/nuxt-pages` 自动将 Nitro 重定向至 `.edgeone/assets`（静态 CDN，含 `/_nuxt/*` 1 年 `immutable` 缓存）与 `.edgeone/cloud-functions/ssr-node`（SSR 云函数），并附带安全响应头与 `/icons/*` 缓存策略。
 - **`apps/admin/edgeone.json`**：面向 Vite + React 19 SPA。声明 `outputDirectory: "dist"`，CLI 自动打包至 `.edgeone/assets` 并识别 SPA 回退（深层路由自动回退 `index.html`），附带 `X-Frame-Options: DENY`、`X-Robots-Tag: noindex, nofollow` 安全头与 `/assets/*` 长期强缓存。
-- **`nodeVersion: "24.18.0"`**：受限于 EdgeOne Makers 平台当前最高预装版本，对齐仓库 `package.json#engines.node`（`>=24.18.0`）。
+- **不声明 `nodeVersion`**：`edgeone.json` 中的 `nodeVersion` 仅在 EdgeOne 云端 Git 托管构建时生效，在当前 GitHub Actions + EdgeOne CLI 直传模式下不生效。目前前端**构建期** Node.js 版本由 `.github/actions/setup-toolchain` 读取根 `.node-version` 决定，**运行期**（`moelian-main` 的 `ssr-node` 云函数）由 EdgeOne 平台托管运行时决定，请勿再在 `edgeone.json` 中重复配置该字段。
 
 > 切勿传 `apps/main/.output` 或 `apps/admin/dist` 目录参数给 `edgeone makers deploy`：传目录参数会跳过框架适配（导致 Nuxt SSR 404）并丢弃 `edgeone.json` 响应头配置。
 
