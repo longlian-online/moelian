@@ -28,6 +28,13 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
   && pnpm config set store-dir /pnpm/store \
   && pnpm install --frozen-lockfile --filter @moelian/api...
 
+# ===== 生产依赖裁剪阶段（与源码构建解耦，避免业务代码变更破坏依赖层缓存） =====
+FROM deps AS prod-deps
+
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+  pnpm config set store-dir /pnpm/store \
+  && pnpm --filter @moelian/api deploy --prod --legacy /prod/api
+
 # ===== 构建阶段 =====
 FROM deps AS builder
 
@@ -45,12 +52,6 @@ COPY apps/api/tsconfig.json apps/api/tsdown.config.mts ./apps/api/
 RUN rm -rf packages/db/src/generated/prisma \
   && pnpm -F @moelian/db generate \
   && pnpm -F @moelian/api build
-
-# 导出仅含运行时生产依赖的独立部署目录（剥离 devDependencies 与无关工作区）
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-  pnpm config set store-dir /pnpm/store \
-  && pnpm --filter @moelian/api deploy --prod --legacy /prod/api \
-  && rm -rf /prod/api/src /prod/api/tsconfig.json /prod/api/tsdown.config.mts /prod/api/vitest.config.mts
 
 # ===== 数据库迁移镜像阶段（--target migrate） =====
 FROM node:${NODE_VERSION}-alpine AS migrate
@@ -77,7 +78,7 @@ FROM node:${NODE_VERSION}-alpine AS runtime
 
 WORKDIR /app
 
-COPY --from=builder --chown=node:node /prod/api ./
+COPY --from=prod-deps --chown=node:node /prod/api ./
 COPY --from=builder --chown=node:node /app/apps/api/dist ./dist
 
 USER node
@@ -92,4 +93,4 @@ EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.API_PORT || 3001) + '/healthz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-CMD ["node", "--import", "./dist/instrumentation.mjs", "./dist/main.mjs"]
+CMD ["node", "--enable-source-maps", "--import", "./dist/instrumentation.mjs", "./dist/main.mjs"]
