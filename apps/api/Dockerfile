@@ -1,17 +1,18 @@
 # syntax=docker/dockerfile:1
 # cspell:ignore dotenv
 
+# 默认值与根 .node-version 保持一致（CI 通过 --build-arg 从 .node-version 注入）
 ARG NODE_VERSION=26.13.1
-ARG PNPM_VERSION=12.21.0
 
 # ===== 公共 pnpm 基础阶段 =====
 FROM node:${NODE_VERSION}-alpine AS pnpm-base
 
-ARG PNPM_VERSION
-
 WORKDIR /app
 
-RUN npm install -g "pnpm@${PNPM_VERSION}" \
+# 从根 package.json#packageManager 派生 pnpm 版本，避免跨文件重复维护
+RUN --mount=type=bind,source=package.json,target=/run/package.json \
+  PNPM_VERSION="$(node -e "const pm = JSON.parse(require('node:fs').readFileSync('/run/package.json', 'utf8')).packageManager; const m = /^pnpm@([^+]+)/.exec(pm); if (!m) process.exit(1); process.stdout.write(m[1]);")" \
+  && npm install -g "pnpm@${PNPM_VERSION}" \
   && rm -rf /root/.npm /root/.cache /tmp/*
 
 # ===== 依赖预取阶段（仅绑定 lockfile 与工作区清单，最大化层缓存） =====

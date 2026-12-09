@@ -4,7 +4,8 @@ on:
   push:
     branches:
       - v2
-      - feat/api-dockerfile_1209
+    tags:
+      - 'admin/v*'
     paths:
       - 'apps/admin/**'
       - 'packages/contracts/**'
@@ -14,8 +15,19 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'tsconfig.base.json'
+      - '.github/actions/setup-toolchain/**'
+      - '.github/workflows/_deploy-edgeone.yml'
       - '.github/workflows/deploy-admin.yml'
   workflow_dispatch:
+    inputs:
+      environment:
+        description: EdgeOne 部署环境
+        required: false
+        type: choice
+        default: production
+        options:
+          - production
+          - preview
 
 permissions:
   contents: read
@@ -25,31 +37,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
-    name: Build & Deploy Admin to EdgeOne
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - name: Deploy to EdgeOne Makers
-        working-directory: apps/admin
-        env:
-          EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
-          EDGEONE_PROJECT_NAME: ${{ vars.EDGEONE_ADMIN_PROJECT_NAME || 'moelian-admin' }}
-        run: |
-          if [ -z "$EDGEONE_API_TOKEN" ]; then
-            echo "::error::Missing repository secret EDGEONE_API_TOKEN"
-            exit 1
-          fi
-          npx --yes edgeone makers deploy -n "$EDGEONE_PROJECT_NAME" -t "$EDGEONE_API_TOKEN" -e production
+  deploy:
+    name: Deploy Admin to EdgeOne
+    uses: ./.github/workflows/_deploy-edgeone.yml
+    with:
+      app: admin
+      project-name: ${{ vars.EDGEONE_ADMIN_PROJECT_NAME || 'moelian-admin' }}
+      environment: ${{ inputs.environment || 'production' }}
+    secrets:
+      EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}

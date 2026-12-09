@@ -1,0 +1,14 @@
+name: Setup Toolchain
+description: 按仓库 .node-version 与 package.json#packageManager 统一安装 pnpm 与 Node.js
+
+runs:
+  using: composite
+  steps:
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .node-version
+        cache: pnpm

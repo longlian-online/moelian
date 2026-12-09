@@ -4,7 +4,8 @@ on:
   push:
     branches:
       - v2
-      - feat/api-dockerfile_1209
+    tags:
+      - 'api/v*'
     paths:
       - 'apps/api/**'
       - 'packages/contracts/**'
@@ -36,6 +37,7 @@ jobs:
   build-and-push:
     name: Build & Push (${{ matrix.image }})
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -48,6 +50,32 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Resolve build metadata
+        id: meta-inputs
+        shell: bash
+        run: |
+          NODE_VERSION="$(tr -d '[:space:]' < .node-version)"
+          echo "node_version=${NODE_VERSION}" >> "$GITHUB_OUTPUT"
+
+          IS_TAG=false
+          IS_STABLE=false
+          SEMVER=""
+          if [[ "${GITHUB_REF}" == refs/tags/api/v* ]]; then
+            SEMVER="${GITHUB_REF#refs/tags/api/v}"
+            if [[ ! "$SEMVER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Invalid API release tag: ${GITHUB_REF_NAME}"
+              exit 1
+            fi
+            IS_TAG=true
+            if [[ "$SEMVER" != *-* ]]; then
+              IS_STABLE=true
+            fi
+          fi
+
+          echo "is_tag=${IS_TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_stable=${IS_STABLE}" >> "$GITHUB_OUTPUT"
+          echo "semver=${SEMVER}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -76,6 +104,9 @@ jobs:
           tags: |
             type=ref,event=branch
             type=sha,prefix=sha-
+            type=semver,pattern={{version}},value=${{ steps.meta-inputs.outputs.semver }},enable=${{ steps.meta-inputs.outputs.is_tag == 'true' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.meta-inputs.outputs.semver }},enable=${{ steps.meta-inputs.outputs.is_stable == 'true' }}
+            type=raw,value=latest,enable=${{ steps.meta-inputs.outputs.is_stable == 'true' }}
 
       - name: Build and push
         uses: docker/build-push-action@v7
@@ -83,6 +114,8 @@ jobs:
           context: .
           file: ./apps/api/Dockerfile
           target: ${{ matrix.target }}
+          build-args: |
+            NODE_VERSION=${{ steps.meta-inputs.outputs.node_version }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
