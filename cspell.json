@@ -41,7 +41,7 @@
   "overrides": [
     {
       "filename": ".vscode/**",
-      "words": ["dbaeumer", "esbenp", "streetsidesoftware"]
+      "words": ["dbaeumer", "esbenp", "streetsidesoftware", "unocss"]
     },
     {
       "filename": "**/tests/**",

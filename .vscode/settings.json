@@ -1,4 +1,5 @@
 {
+  "unocss.disable": true,
   "prettier.enable": false,
   "eslint.enable": false,
   "oxc.enable": true,
