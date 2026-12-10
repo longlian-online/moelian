@@ -104,8 +104,16 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 
 ### 所需 GitHub Actions Secrets / Variables
 
-- **Secrets**：`CNB_TOKEN`（CNB 制品库推送）、`EDGEONE_API_TOKEN`（EdgeOne Makers CLI 部署）、`GITHUB_TOKEN`（GHCR 自动注入）。
-- **Variables（可选覆盖默认项目名）**：`EDGEONE_MAIN_PROJECT_NAME`（默认 `moelian-main`）、`EDGEONE_ADMIN_PROJECT_NAME`（默认 `moelian-admin`）。
+- **Secrets**：
+  - `CNB_TOKEN`（CNB 制品库推送）
+  - `EDGEONE_API_TOKEN`（EdgeOne Makers CLI 部署）
+  - `GITHUB_TOKEN`（GHCR 自动注入）
+  - `DEPLOY_DISPATCH_TOKEN`（可选，向外部私有部署仓库发送 `repository_dispatch` 所需的 Fine-grained PAT，仅需目标仓库 `Contents: Write` 权限；配置 `DEPLOY_REPO` 时必填）
+- **Variables（可选）**：
+  - `EDGEONE_MAIN_PROJECT_NAME`（默认 `moelian-main`）
+  - `EDGEONE_ADMIN_PROJECT_NAME`（默认 `moelian-admin`）
+  - `DEPLOY_REPO`（外部私有部署仓库，格式 `owner/repo`；未配置时 `deploy-api.yml` 跳过外部触发步骤）
+  - `DEPLOY_EVENT_TYPE`（外部触发事件名，默认 `moelian-api-built`）
 
 ## 六、上线顺序与回滚约定
 
