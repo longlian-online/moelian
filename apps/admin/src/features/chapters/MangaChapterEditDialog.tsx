@@ -13,13 +13,14 @@ import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
 import { invalidateWorkChapterCaches } from '@/features/works/work-cache';
+import { useDelayedPending } from '@/hooks/useDelayedPending';
+import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { moveArrayItem } from '@/lib/dnd';
 import type { SortableId } from '@/lib/dnd';
 import { formatByteSize } from '@/lib/format';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import { cn } from '@/lib/tv';
-import { useDelayedPending, useDialogOpenSession } from '@/lib/ui-hooks';
 import { confirm } from '@/stores/confirm.store';
 import type { AdminChapterPreviewMangaPage } from '@moelian/contracts/admin';
 import {

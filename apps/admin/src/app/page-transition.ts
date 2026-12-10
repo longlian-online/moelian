@@ -1,7 +1,10 @@
 import type { AnyRouter } from '@tanstack/react-router';
 
-import { APP_NAV_PATHS } from '@/app/nav';
 import { LOGIN_PATHNAME } from '@/features/auth/redirect';
+
+export const APP_NAV_PATHS = ['/', '/works', '/tags', '/feedback', '/admins'] as const;
+
+export type AppNavPath = (typeof APP_NAV_PATHS)[number];
 
 type RouterViewTransitionOptions = Exclude<
   NonNullable<AnyRouter['options']['defaultViewTransition']>,

@@ -4,11 +4,11 @@ import { AlertTriangle, Layers, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
+import { useDirtyLeaveBlocker } from '@/hooks/useDirtyLeaveBlocker';
 import { orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import type { AdminWorkDetail } from '@moelian/contracts/admin';
 
-import { useDirtyLeaveBlocker } from './useDirtyLeaveBlocker';
 import { useWorkFormSubmission } from './useWorkFormSubmission';
 import { deleteWorkWithConfirm, getWorkActionGuards } from './work-actions';
 import {

@@ -13,7 +13,6 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { fitPreviewImage } from '@/lib/image-preview';
 import { cn } from '@/lib/tv';
 
 export interface LightboxImageItem {
@@ -58,6 +57,22 @@ const DEFAULT_IMAGE_HEIGHT = 1150;
 const clampZoom = (zoom: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 
 const normalizeRotation = (rotation: number): number => ((rotation % 360) + 360) % 360;
+
+const isQuarterTurnRotation = (rotation: number): boolean => Math.abs(rotation % 180) === 90;
+
+const fitPreviewImage = (
+  width: number,
+  height: number,
+  availableWidth: number,
+  availableHeight: number,
+  rotated: boolean,
+): { width: number; height: number } => {
+  const scale = Math.min(
+    availableWidth / (rotated ? height : width),
+    availableHeight / (rotated ? width : height),
+  );
+  return { width: width * scale, height: height * scale };
+};
 
 const THUMBNAIL_SLOT_WIDTH = 56;
 const THUMBNAIL_OVERSCAN = 6;
@@ -309,16 +324,16 @@ export const Lightbox = ({
     imageDimensions?.src === currentSrc ? imageDimensions.width : DEFAULT_IMAGE_WIDTH;
   const naturalHeight =
     imageDimensions?.src === currentSrc ? imageDimensions.height : DEFAULT_IMAGE_HEIGHT;
+  const isRotatedQuarter = isQuarterTurnRotation(rotation);
   const fitted = fitPreviewImage(
     naturalWidth,
     naturalHeight,
     stageSize.width,
     stageSize.height,
-    rotation,
+    isRotatedQuarter,
   );
   const renderedWidth = Math.max(1, Math.round((fitted.width * zoom) / 100));
   const renderedHeight = Math.max(1, Math.round((fitted.height * zoom) / 100));
-  const isRotatedQuarter = Math.abs(rotation % 180) === 90;
   const visualWidth = isRotatedQuarter ? renderedHeight : renderedWidth;
   const visualHeight = isRotatedQuarter ? renderedWidth : renderedHeight;
 

@@ -3,12 +3,12 @@ import { ChevronUp, KeyRound, LogOut, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Key } from 'react';
 
+import { resolveAdminAvatarInitial } from '@/features/auth/admin-avatar';
 import { logoutSession } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
 import { ProfileDialog } from '@/features/auth/ProfileDialog';
 import { cn } from '@/lib/tv';
-import { resolveAdminAvatarInitial } from '@/lib/ui-hooks';
 import { useUiStore } from '@/stores/ui.store';
 
 export interface MemberMenuProps {

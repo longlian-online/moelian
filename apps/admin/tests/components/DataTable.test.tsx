@@ -17,7 +17,6 @@ import type {
   DataTableSelection,
   DataTableSortState,
 } from '@/components/DataTable';
-import { copyToClipboard } from '@/lib/clipboard';
 
 interface SampleRow {
   id: number;
@@ -350,27 +349,5 @@ describe('DataTable', () => {
     const cols = container.querySelectorAll('colgroup col');
     expect(cols).toHaveLength(2);
     expect(cols[1]?.getAttribute('style')).toContain('width: 96px');
-  });
-});
-
-describe('copyToClipboard', () => {
-  it('剪贴板可用时写入文本并返回 true，不可用或拒绝时返回 false', async () => {
-    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    });
-
-    await expect(copyToClipboard('contact@moelian.test')).resolves.toBe(true);
-    expect(writeText).toHaveBeenCalledWith('contact@moelian.test');
-
-    writeText.mockRejectedValueOnce(new Error('Permission denied'));
-    await expect(copyToClipboard('denied')).resolves.toBe(false);
-
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: undefined,
-    });
-    await expect(copyToClipboard('unsupported')).resolves.toBe(false);
   });
 });

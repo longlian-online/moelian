@@ -527,6 +527,72 @@ describe('monorepo cross-package boundary lint rules', () => {
       code: "import { getUploadEngineServerInfo } from '@moelian/upload-engine/server';\nexport const fn = getUploadEngineServerInfo;\n",
       expectedMessage: 'packages/db 为纯数据库包，禁止反向依赖 @moelian/upload-engine',
     },
+    {
+      name: 'apps/admin/src/lib 导入 react',
+      dir: 'apps/admin/src/lib',
+      code: "import { useState } from 'react';\nexport const hook = useState;\n",
+      expectedMessage: 'apps/admin/src/lib 为纯非 React 基础设施叶子',
+    },
+    {
+      name: 'apps/admin/src/lib 反向导入 @/features/auth',
+      dir: 'apps/admin/src/lib',
+      code: "import { useAuthStore } from '@/features/auth/auth.store';\nexport const store = useAuthStore;\n",
+      expectedMessage: 'apps/admin/src/lib 禁止反向依赖上层模块',
+    },
+    {
+      name: 'apps/admin/src/lib 相对路径反向导入 ../app',
+      dir: 'apps/admin/src/lib',
+      code: "import { router } from '../app/router';\nexport const r = router;\n",
+      expectedMessage: 'apps/admin/src/lib 禁止反向依赖上层模块',
+    },
+    {
+      name: 'apps/admin/src/stores 导入 react',
+      dir: 'apps/admin/src/stores',
+      code: "import { useState } from 'react';\nexport const hook = useState;\n",
+      expectedMessage: 'apps/admin/src/stores 为纯客户端状态层',
+    },
+    {
+      name: 'apps/admin/src/stores 反向导入 @/hooks',
+      dir: 'apps/admin/src/stores',
+      code: "import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';\nexport const fn = useDialogOpenSession;\n",
+      expectedMessage: 'apps/admin/src/stores 禁止反向依赖上层模块',
+    },
+    {
+      name: 'apps/admin/src/hooks 反向导入 @/features',
+      dir: 'apps/admin/src/hooks',
+      code: "import { useAuthStore } from '@/features/auth/auth.store';\nexport const store = useAuthStore;\n",
+      expectedMessage: 'apps/admin/src/hooks 为跨业务域通用 Hook 层',
+    },
+    {
+      name: 'apps/admin/src/hooks 反向导入 @/components',
+      dir: 'apps/admin/src/hooks',
+      code: "import { EmptyState } from '@/components/EmptyState';\nexport const ui = EmptyState;\n",
+      expectedMessage: 'apps/admin/src/hooks 为跨业务域通用 Hook 层',
+    },
+    {
+      name: 'apps/admin/src/components 反向导入 @/features',
+      dir: 'apps/admin/src/components',
+      code: "import { useAuthStore } from '@/features/auth/auth.store';\nexport const store = useAuthStore;\n",
+      expectedMessage: 'apps/admin/src/components 为领域无关设计系统原语',
+    },
+    {
+      name: 'apps/admin/src/components/dnd 特化块仍禁止反向导入 @/app',
+      dir: 'apps/admin/src/components/dnd',
+      code: "import { router } from '@/app/router';\nexport const r = router;\n",
+      expectedMessage: 'apps/admin/src/components 为领域无关设计系统原语',
+    },
+    {
+      name: 'apps/admin/src/features 反向导入 @/app',
+      dir: 'apps/admin/src/features/tags',
+      code: "import { AppShell } from '@/app/AppShell';\nexport const shell = AppShell;\n",
+      expectedMessage: 'apps/admin/src/features 业务域层禁止反向依赖 app / routes 或应用入口',
+    },
+    {
+      name: 'apps/admin/src/features 反向导入 @/routes',
+      dir: 'apps/admin/src/features/tags',
+      code: "import { RootNotFound } from '@/routes/__root';\nexport const nf = RootNotFound;\n",
+      expectedMessage: 'apps/admin/src/features 业务域层禁止反向依赖 app / routes 或应用入口',
+    },
   ])('拦截违规场景：$name', (probe) => {
     expect(runViolationProbe(probe)).toEqual(EXPECTED_BLOCKED_RESULT);
   });
@@ -624,5 +690,34 @@ describe('monorepo cross-package boundary lint rules', () => {
       ].join('\n'),
     );
     expect(apiResult.status).toBe(0);
+  });
+
+  it('允许 apps/admin/src 合法单向 DAG 依赖（hooks -> stores/lib、components -> hooks/stores/lib）', () => {
+    const hookResult = lintTemporaryFile(
+      'apps/admin/src/hooks',
+      [
+        "import { useState } from 'react';",
+        '',
+        "import { resolveApiEndpoint } from '@/lib/env';",
+        "import { confirm } from '@/stores/confirm.store';",
+        '',
+        'export const probe = { useState, resolveApiEndpoint, confirm };',
+        '',
+      ].join('\n'),
+    );
+    expect(hookResult.status).toBe(0);
+
+    const componentResult = lintTemporaryFile(
+      'apps/admin/src/components',
+      [
+        "import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';",
+        "import { cn } from '@/lib/tv';",
+        "import { useConfirmStore } from '@/stores/confirm.store';",
+        '',
+        'export const probe = { useDialogOpenSession, cn, useConfirmStore };',
+        '',
+      ].join('\n'),
+    );
+    expect(componentResult.status).toBe(0);
   });
 });

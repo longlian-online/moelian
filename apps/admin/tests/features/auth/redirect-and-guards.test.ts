@@ -12,6 +12,7 @@ import {
   LoginSearchSchema,
   sanitizeRedirectPath,
 } from '@/features/auth/redirect';
+import { resetOrpcAuthForTests } from '@/lib/orpc';
 import { createAppQueryClient } from '@/lib/query-client';
 import { resolveActiveNavPath } from '@/routes/_authenticated';
 import { routeTree } from '@/routeTree.gen';
@@ -96,6 +97,7 @@ describe('route beforeLoad guards', () => {
   let navigateToLogin: ReturnType<typeof vi.fn<(options: { preserveRedirect: boolean }) => void>>;
 
   beforeEach(() => {
+    resetOrpcAuthForTests();
     resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
     executeRefresh = vi.fn<() => Promise<AuthTokenResponse>>();
@@ -104,6 +106,7 @@ describe('route beforeLoad guards', () => {
   });
 
   afterEach(() => {
+    resetOrpcAuthForTests();
     resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
   });

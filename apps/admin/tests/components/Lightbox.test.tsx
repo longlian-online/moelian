@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
@@ -100,4 +100,63 @@ describe('Lightbox', () => {
     await user.click(screen.getByRole('button', { name: '跳转到第 2 页' }));
     expect(screen.getByTestId('lightbox-counter').textContent).toBe('2 / 2');
   });
+
+  it('按舞台可用尺寸与 0°/90°/180°/270° 旋转角等比拟合竖页与横页并同步交换视觉外框', async () => {
+    // 禁用 happy-dom 默认 0x0 ResizeObserver，稳定落在默认舞台尺寸 920x600 下验证几何拟合。
+    vi.stubGlobal('ResizeObserver', undefined);
+    const user = userEvent.setup();
+    render(<LightboxHarness />);
+
+    const image = await screen.findByRole('img', { name: '第 1 页' });
+    const stageFrame = screen.getByTestId('lightbox-stage-frame');
+
+    const loadNaturalSize = (width: number, height: number): void => {
+      Object.defineProperty(image, 'naturalWidth', { configurable: true, value: width });
+      Object.defineProperty(image, 'naturalHeight', { configurable: true, value: height });
+      fireEvent.load(image);
+    };
+
+    // 竖页 1000x2000 在 920x600 舞台下：0°/180° 贴高 -> 300x600；90°/270° 贴宽 -> 渲染 460x920、视觉框 920x460。
+    loadNaturalSize(1000, 2000);
+    expect(image.style.width).toBe('300px');
+    expect(image.style.height).toBe('600px');
+    expect(stageFrame.style.width).toBe('300px');
+    expect(stageFrame.style.height).toBe('600px');
+
+    await user.click(screen.getByRole('button', { name: '顺时针旋转 90°' }));
+    expect(image.style.width).toBe('460px');
+    expect(image.style.height).toBe('920px');
+    expect(stageFrame.style.width).toBe('920px');
+    expect(stageFrame.style.height).toBe('460px');
+
+    await user.click(screen.getByRole('button', { name: '顺时针旋转 90°' }));
+    expect(image.style.width).toBe('300px');
+    expect(image.style.height).toBe('600px');
+    expect(stageFrame.style.width).toBe('300px');
+    expect(stageFrame.style.height).toBe('600px');
+
+    await user.click(screen.getByRole('button', { name: '顺时针旋转 90°' }));
+    expect(image.style.width).toBe('460px');
+    expect(image.style.height).toBe('920px');
+    expect(stageFrame.style.width).toBe('920px');
+    expect(stageFrame.style.height).toBe('460px');
+
+    // 逆时针归 0° 后再测横页 1840x920：0° 贴宽 -> 920x460；逆时针 -90°(270°) 贴高 -> 渲染 600x300、视觉框 300x600。
+    await user.click(screen.getByRole('button', { name: '重置视图' }));
+    loadNaturalSize(1840, 920);
+    expect(image.style.width).toBe('920px');
+    expect(image.style.height).toBe('460px');
+    expect(stageFrame.style.width).toBe('920px');
+    expect(stageFrame.style.height).toBe('460px');
+
+    await user.click(screen.getByRole('button', { name: '逆时针旋转 90°' }));
+    expect(image.style.width).toBe('600px');
+    expect(image.style.height).toBe('300px');
+    expect(stageFrame.style.width).toBe('300px');
+    expect(stageFrame.style.height).toBe('600px');
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });

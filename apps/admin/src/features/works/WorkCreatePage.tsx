@@ -5,10 +5,10 @@ import { useEffect, useRef } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
+import { useDirtyLeaveBlocker } from '@/hooks/useDirtyLeaveBlocker';
 import { orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 
-import { useDirtyLeaveBlocker } from './useDirtyLeaveBlocker';
 import { useWorkFormSubmission } from './useWorkFormSubmission';
 import {
   areWorkFormValuesEqual,

@@ -16,14 +16,15 @@ import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
+import { resolveAdminAvatarInitial } from '@/features/auth/admin-avatar';
 import { commitProfileUpdate } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { AVATAR_ASPECT_RATIO, CoverCropDialog } from '@/features/media/CoverCropDialog';
 import { useCoverCrop } from '@/features/media/useCoverCrop';
 import { useDeferredResourceUpload } from '@/features/media/useDeferredResourceUpload';
+import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
-import { resolveAdminAvatarInitial, useDialogOpenSession } from '@/lib/ui-hooks';
 import { AuthUpdateProfileBodySchema } from '@moelian/contracts/auth';
 import type { AuthAdmin, AuthUpdateProfileBody } from '@moelian/contracts/auth';
 import { APP_ERRORS } from '@moelian/contracts/errors';

@@ -401,6 +401,26 @@ const ADMIN_RAW_STYLE_HELPER_PATTERNS = [
 
 const ADMIN_RAW_DND_PATTERNS = ['@dnd-kit/*', '@dnd-kit/*/**'];
 
+const ADMIN_LAYER_IMPORT_PREFIXES = ['@/', ...PARENT_RELATIVE_PREFIXES];
+
+const ADMIN_REACT_UI_PATTERNS = [
+  'react',
+  'react/**',
+  'react-dom',
+  'react-dom/**',
+  '@heroui/react',
+  '@heroui/react/**',
+  'lucide-react',
+  'lucide-react/**',
+  'motion',
+  'motion/**',
+];
+
+const ADMIN_ROOT_ENTRY_PATTERNS = [
+  ...expandPrefixedFilePatterns(ADMIN_LAYER_IMPORT_PREFIXES, ['main', 'routeTree.gen']),
+  ...ADMIN_LAYER_IMPORT_PREFIXES.map((prefix) => `${prefix}main.tsx`),
+];
+
 const ADMIN_BASE_RESTRICTED_PATTERNS = [
   {
     group: DATABASE_IMPORT_PATTERNS,
@@ -425,6 +445,111 @@ const ADMIN_BASE_RESTRICTED_PATTERNS = [
   {
     group: UPLOAD_ENGINE_SERVER_PATTERNS,
     message: 'apps/admin 前端禁止导入 @moelian/upload-engine/server 服务端子入口。',
+  },
+];
+
+const ADMIN_SRC_COMMON_PATTERNS = [
+  ...ADMIN_BASE_RESTRICTED_PATTERNS,
+  {
+    group: NODE_BUILTIN_PATTERNS,
+    message: 'apps/admin/src 浏览器源码禁止导入 Node 内置模块。',
+  },
+];
+
+const ADMIN_RAW_STYLE_RESTRICTED_PATTERN = {
+  group: ADMIN_RAW_STYLE_HELPER_PATTERNS,
+  message: '禁止绕过 @/lib/tv 直接导入样式工具库，请统一从 @/lib/tv 导入 tv / cn。',
+};
+
+const ADMIN_RAW_DND_RESTRICTED_PATTERN = {
+  group: ADMIN_RAW_DND_PATTERNS,
+  message:
+    '禁止绕过 @/components/dnd 直接导入 @dnd-kit/*，请统一使用 SortableProvider / useSortableItem。',
+};
+
+const ADMIN_SRC_DEFAULT_PATTERNS = [
+  ...ADMIN_SRC_COMMON_PATTERNS,
+  ADMIN_RAW_STYLE_RESTRICTED_PATTERN,
+  ADMIN_RAW_DND_RESTRICTED_PATTERN,
+];
+
+const ADMIN_LIB_DAG_PATTERNS = [
+  {
+    group: ADMIN_REACT_UI_PATTERNS,
+    message: 'apps/admin/src/lib 为纯非 React 基础设施叶子，禁止导入 React 或 UI 视图库。',
+  },
+  {
+    group: [
+      ...expandPrefixedPatterns(ADMIN_LAYER_IMPORT_PREFIXES, [
+        'features',
+        'app',
+        'routes',
+        'components',
+        'hooks',
+        'stores',
+      ]),
+      ...ADMIN_ROOT_ENTRY_PATTERNS,
+    ],
+    message:
+      'apps/admin/src/lib 禁止反向依赖上层模块（features / app / routes / components / hooks / stores / 入口）。',
+  },
+];
+
+const ADMIN_STORES_DAG_PATTERNS = [
+  {
+    group: ADMIN_REACT_UI_PATTERNS,
+    message: 'apps/admin/src/stores 为纯客户端状态层，禁止导入 React 或 UI 视图库。',
+  },
+  {
+    group: [
+      ...expandPrefixedPatterns(ADMIN_LAYER_IMPORT_PREFIXES, [
+        'features',
+        'app',
+        'routes',
+        'components',
+        'hooks',
+      ]),
+      ...ADMIN_ROOT_ENTRY_PATTERNS,
+    ],
+    message:
+      'apps/admin/src/stores 禁止反向依赖上层模块（features / app / routes / components / hooks / 入口）。',
+  },
+];
+
+const ADMIN_HOOKS_DAG_PATTERNS = [
+  {
+    group: [
+      ...expandPrefixedPatterns(ADMIN_LAYER_IMPORT_PREFIXES, [
+        'features',
+        'app',
+        'routes',
+        'components',
+      ]),
+      ...ADMIN_ROOT_ENTRY_PATTERNS,
+    ],
+    message:
+      'apps/admin/src/hooks 为跨业务域通用 Hook 层，禁止反向依赖 features / app / routes / components 或入口。',
+  },
+];
+
+const ADMIN_COMPONENTS_DAG_PATTERNS = [
+  {
+    group: [
+      ...expandPrefixedPatterns(ADMIN_LAYER_IMPORT_PREFIXES, ['features', 'app', 'routes']),
+      ...ADMIN_ROOT_ENTRY_PATTERNS,
+    ],
+    message:
+      'apps/admin/src/components 为领域无关设计系统原语，禁止反向依赖 features / app / routes 或入口。',
+  },
+];
+
+const ADMIN_FEATURES_DAG_PATTERNS = [
+  {
+    group: [
+      ...expandPrefixedPatterns(ADMIN_LAYER_IMPORT_PREFIXES, ['app', 'routes']),
+      ...ADMIN_ROOT_ENTRY_PATTERNS,
+    ],
+    message: 'apps/admin/src/features 业务域层禁止反向依赖 app / routes 或应用入口。',
   },
 ];
 
@@ -797,26 +922,57 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     files: ['apps/admin/src/**/*.{ts,tsx}'],
     env: { browser: true },
     rules: {
+      'no-restricted-imports': ['error', { patterns: ADMIN_SRC_DEFAULT_PATTERNS }],
+    },
+  },
+  {
+    files: ['apps/admin/src/lib/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [...ADMIN_SRC_DEFAULT_PATTERNS, ...ADMIN_LIB_DAG_PATTERNS] },
+      ],
+    },
+  },
+  {
+    files: ['apps/admin/src/lib/tv.ts'],
+    rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
-            ...ADMIN_BASE_RESTRICTED_PATTERNS,
-            {
-              group: NODE_BUILTIN_PATTERNS,
-              message: 'apps/admin/src 浏览器源码禁止导入 Node 内置模块。',
-            },
-            {
-              group: ADMIN_RAW_STYLE_HELPER_PATTERNS,
-              message: '禁止绕过 @/lib/tv 直接导入样式工具库，请统一从 @/lib/tv 导入 tv / cn。',
-            },
-            {
-              group: ADMIN_RAW_DND_PATTERNS,
-              message:
-                '禁止绕过 @/components/dnd 直接导入 @dnd-kit/*，请统一使用 SortableProvider / useSortableItem。',
-            },
+            ...ADMIN_SRC_COMMON_PATTERNS,
+            ADMIN_RAW_DND_RESTRICTED_PATTERN,
+            ...ADMIN_LIB_DAG_PATTERNS,
           ],
         },
+      ],
+    },
+  },
+  {
+    files: ['apps/admin/src/stores/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [...ADMIN_SRC_DEFAULT_PATTERNS, ...ADMIN_STORES_DAG_PATTERNS] },
+      ],
+    },
+  },
+  {
+    files: ['apps/admin/src/hooks/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [...ADMIN_SRC_DEFAULT_PATTERNS, ...ADMIN_HOOKS_DAG_PATTERNS] },
+      ],
+    },
+  },
+  {
+    files: ['apps/admin/src/components/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [...ADMIN_SRC_DEFAULT_PATTERNS, ...ADMIN_COMPONENTS_DAG_PATTERNS] },
       ],
     },
   },
@@ -827,15 +983,9 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
         'error',
         {
           patterns: [
-            ...ADMIN_BASE_RESTRICTED_PATTERNS,
-            {
-              group: NODE_BUILTIN_PATTERNS,
-              message: 'apps/admin/src 浏览器源码禁止导入 Node 内置模块。',
-            },
-            {
-              group: ADMIN_RAW_STYLE_HELPER_PATTERNS,
-              message: '禁止绕过 @/lib/tv 直接导入样式工具库，请统一从 @/lib/tv 导入 tv / cn。',
-            },
+            ...ADMIN_SRC_COMMON_PATTERNS,
+            ADMIN_RAW_STYLE_RESTRICTED_PATTERN,
+            ...ADMIN_COMPONENTS_DAG_PATTERNS,
           ],
           paths: [
             {
@@ -850,19 +1000,11 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
-    files: ['apps/admin/src/lib/tv.ts'],
+    files: ['apps/admin/src/features/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
-        {
-          patterns: [
-            ...ADMIN_BASE_RESTRICTED_PATTERNS,
-            {
-              group: NODE_BUILTIN_PATTERNS,
-              message: 'apps/admin/src 浏览器源码禁止导入 Node 内置模块。',
-            },
-          ],
-        },
+        { patterns: [...ADMIN_SRC_DEFAULT_PATTERNS, ...ADMIN_FEATURES_DAG_PATTERNS] },
       ],
     },
   },

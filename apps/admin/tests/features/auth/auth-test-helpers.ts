@@ -1,8 +1,15 @@
 import { vi } from 'vitest';
 
 import type { AuthChannel, AuthLogoutReason } from '@/features/auth/auth-channel';
-import { configureAuthRuntime } from '@/features/auth/auth-refresh';
+import {
+  clearLoginDisabledSession,
+  configureAuthRuntime,
+  invalidateSession,
+  refreshSession,
+} from '@/features/auth/auth-refresh';
 import type { AuthRuntimeHandlers } from '@/features/auth/auth-refresh';
+import { useAuthStore } from '@/features/auth/auth.store';
+import { configureOrpcAuth } from '@/lib/orpc';
 import type { AuthAdmin, AuthTokenResponse } from '@moelian/contracts/auth';
 import { APP_ERRORS, ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
@@ -59,6 +66,14 @@ export const setupTestAuthRuntime = (overrides?: Partial<AuthRuntimeHandlers>) =
     overrides?.navigateToLogin ?? vi.fn<(options: { preserveRedirect: boolean }) => void>();
   const navigateAfterPeerLogin = overrides?.navigateAfterPeerLogin ?? vi.fn<() => void>();
   const notify = overrides?.notify ?? vi.fn<(reason: AuthLogoutReason) => void>();
+
+  configureOrpcAuth({
+    getAccessToken: () => useAuthStore.getState().accessToken,
+    isUnauthenticated: () => useAuthStore.getState().authStatus === 'unauthenticated',
+    refreshSession,
+    invalidateSession,
+    clearLoginDisabledState: clearLoginDisabledSession,
+  });
 
   configureAuthRuntime({
     executeRefresh,

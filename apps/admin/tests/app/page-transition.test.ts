@@ -7,8 +7,8 @@ import {
   installUAVisualTransitionGuard,
   isTypedViewTransitionSupported,
   resolveViewTransitionTypeList,
-} from '@/lib/page-transition';
-import type { PageTransitionLocationInput, PageTransitionType } from '@/lib/page-transition';
+} from '@/app/page-transition';
+import type { PageTransitionLocationInput, PageTransitionType } from '@/app/page-transition';
 
 const createLocation = (pathname: string): ParsedLocation => ({
   href: pathname,

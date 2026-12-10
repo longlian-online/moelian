@@ -13,6 +13,7 @@ import { MemberMenu } from '@/features/auth/MemberMenu';
 import { ProfileDialog } from '@/features/auth/ProfileDialog';
 import * as coverEncode from '@/features/media/cover-encode';
 import { uploadEngine } from '@/features/upload/engine';
+import { resetOrpcAuthForTests } from '@/lib/orpc';
 import { useUiStore } from '@/stores/ui.store';
 import type { AuthAdmin, AuthTokenResponse } from '@moelian/contracts/auth';
 import { APP_ERRORS } from '@moelian/contracts/errors';
@@ -53,6 +54,7 @@ const parseJsonBody = (init?: RequestInit): unknown =>
 
 describe('LoginPage', () => {
   beforeEach(() => {
+    resetOrpcAuthForTests();
     authRefresh.resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
   });
@@ -61,6 +63,7 @@ describe('LoginPage', () => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    resetOrpcAuthForTests();
     authRefresh.resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
   });
@@ -186,6 +189,7 @@ describe('LoginPage', () => {
 
 describe('ProfileDialog', () => {
   beforeEach(() => {
+    resetOrpcAuthForTests();
     authRefresh.resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().setSession('active-token', MOCK_ADMIN);
   });
@@ -194,6 +198,7 @@ describe('ProfileDialog', () => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    resetOrpcAuthForTests();
     authRefresh.resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
   });

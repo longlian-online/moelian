@@ -10,9 +10,10 @@ import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTa
 import { StatusBadge } from '@/components/StatusBadge';
 import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
 import { TruncatedText } from '@/components/TruncatedText';
+import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
+import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
-import { useDebouncedSearchValue, useDialogOpenSession } from '@/lib/ui-hooks';
 import { AdminTagSyncWorksBodySchema, AdminWorkListQuerySchema } from '@moelian/contracts/admin';
 import type { AdminTagListItem, AdminWorkListItem } from '@moelian/contracts/admin';
 import {

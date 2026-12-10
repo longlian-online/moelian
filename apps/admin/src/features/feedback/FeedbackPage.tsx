@@ -9,9 +9,9 @@ import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { StatusBadge } from '@/components/StatusBadge';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
+import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
 import { orpc } from '@/lib/orpc';
 import { cn } from '@/lib/tv';
-import { useDebouncedSearchValue } from '@/lib/ui-hooks';
 
 import { FeedbackCard } from './FeedbackCard';
 import { FeedbackDetailDialog } from './FeedbackDetailDialog';

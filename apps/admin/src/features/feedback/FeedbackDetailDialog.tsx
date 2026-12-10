@@ -3,7 +3,7 @@ import { Check, ChevronLeft, ChevronRight, Clock, Copy, Mail, UserRound } from '
 import { useState } from 'react';
 
 import { StatusBadge } from '@/components/StatusBadge';
-import { useCopyFeedback } from '@/lib/ui-hooks';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import type { AdminFeedbackListItem } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
 

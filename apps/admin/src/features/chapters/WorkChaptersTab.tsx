@@ -38,9 +38,10 @@ import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/compon
 import { TruncatedText } from '@/components/TruncatedText';
 import { invalidateWorkChapterCaches } from '@/features/works/work-cache';
 import type { WorkStudioSearch } from '@/features/works/work-search-params';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
-import { useCopyFeedback, useDebouncedSearchValue } from '@/lib/ui-hooks';
 import { confirm } from '@/stores/confirm.store';
 import { AdminChapterListQuerySchema } from '@moelian/contracts/admin';
 import type {

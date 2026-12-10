@@ -10,7 +10,7 @@ import { ADMINS_PAGE_LIMIT, adminsSearchSchema } from '@/features/admins/search'
 import type { AdminsSearch } from '@/features/admins/search';
 import * as authRefresh from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
-import * as clipboardModule from '@/lib/clipboard';
+import { resetOrpcAuthForTests } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import type { AdminListItem } from '@moelian/contracts/admin';
@@ -70,6 +70,7 @@ const renderAdminsView = (
 
 beforeEach(() => {
   queryClient.clear();
+  resetOrpcAuthForTests();
   authRefresh.resetAuthRefreshRuntimeForTests();
   useAuthStore.getState().setSession('active-token', MOCK_ADMIN);
   useConfirmStore.getState().reset();
@@ -81,6 +82,7 @@ afterEach(async () => {
   queryClient.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  resetOrpcAuthForTests();
   authRefresh.resetAuthRefreshRuntimeForTests();
   useAuthStore.getState().reset();
   useConfirmStore.getState().reset();
@@ -159,7 +161,7 @@ describe('AdminsPageView', () => {
 
   it('新增成员与重置密码弹出防误关的一次性 12 位密码卡片并支持一键复制', async () => {
     const user = userEvent.setup();
-    const copySpy = vi.spyOn(clipboardModule, 'copyToClipboard').mockResolvedValue(true);
+    const copySpy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     const toastSuccessSpy = vi.spyOn(toast, 'success');
 
     let createPayload: unknown = null;

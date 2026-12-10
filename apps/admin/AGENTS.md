@@ -6,14 +6,15 @@
 
 - **应用定位**：纯静态 CSR SPA，通过 `@orpc/client` 对接 `@moelian/api`，不引入 SSR 或 Nuxt/Vue 运行时。
 - **源码槽位（`src/`，单测镜像至 `tests/`）**：
-  - `src/app/`：根装配 `providers.tsx`、`router.tsx` 与插槽化壳层 `AppShell.tsx`（固定 5 项一级导航 `['/', '/works', '/tags', '/feedback', '/admins']`；`220px`/`64px` 侧栏、`56px` 顶栏三固定项与四大插槽：`envBadgeSlot`、`uploadCapsuleSlot`、`memberSlot`、`overlaySlot`）。
+  - `src/app/`：根装配 `providers.tsx`、`router.tsx`（同步注入 `configureOrpcAuth` 与 `configureAuthRuntime`）、路由转场策略 `page-transition.ts` 与插槽化壳层 `AppShell.tsx`（固定 5 项一级导航 `['/', '/works', '/tags', '/feedback', '/admins']`；`220px`/`64px` 侧栏、`56px` 顶栏三固定项与四大插槽：`envBadgeSlot`、`uploadCapsuleSlot`、`memberSlot`、`overlaySlot`）。
+  - `src/hooks/`：跨业务域通用 React / Router / DOM Hook（`useCopyFeedback`、`useDebouncedSearchValue`、`useDelayedPending`、`useDialogOpenSession`、`useDirtyLeaveBlocker`），严禁依赖 `features/`、`app/`、`routes/`、`components/`。
   - `src/components/`：全站共享设计系统原语（`WorkspaceShell`、`StudioSelect`、`DataTable`、`ConfirmDialog`、`DevEnvBadge`、`EmptyState`、`ErrorState`、`IconBadge`、`StatCard` / `StatCardSkeleton`、`TruncatedText`、`OverflowBadgeList`、`WorkCover`、`StatusBadge`、`PublishPulse`、`ChartContainer`、`ChartTooltip`、`Lightbox`），动效原语归口 `src/components/motion/`，受控拖拽排序原语归口 `src/components/dnd/`。
   - `src/features/<domain>/`：按业务域聚合视图与表单；`features/upload/` 仅保留对接 `@moelian/upload-engine/client` 的薄适配器与体检/胶囊组件（`transport.ts`、`engine.ts`、`upload-dialog.store.ts`、`UploadPreFlightDialog.tsx`、`UploadPreFlightPanels.tsx`、`UploadCapsule.tsx`、`useUploadBeforeUnloadGuard.ts`），WebWorker 与 WASM 预处理统一封装在 `@moelian/upload-engine/client`。
-  - `src/lib/`：基础设施适配（`orpc.ts` 客户端与域错误映射、`motion.ts` 动效参数单一真源、`tv.ts` 唯一 `tv`/`cn` 样式组合入口、`image-preview.ts` `fitPreviewImage` 单一真源、`format.ts` `formatByteSize` 单一真源）。
+  - `src/lib/`：纯非 React 基础设施叶子（`orpc.ts` 客户端/认证端口与域错误映射、`query-client.ts`、`env.ts`、`motion.ts` 动效参数单一真源、`tv.ts` 唯一 `tv`/`cn` 样式组合入口、`format.ts` `formatByteSize` 单一真源、`dnd.ts`），严禁导入 React 或任何上层模块。
   - `src/routes/`：TanStack Router 文件路由；`src/routeTree.gen.ts` 由 Vite 插件自动生成并入库，禁止手改。
   - `src/stores/`：Zustand 纯客户端状态（`ui.store.ts`、`confirm.store.ts`；认证会话在 `features/auth/auth.store.ts`，体检弹窗开关上下文在 `features/upload/upload-dialog.store.ts`；上传任务状态归口 `@moelian/upload-engine/client` 并经 `useSyncExternalStore` 订阅）。
   - `src/styles/`：仅允许 `app.css`（入口顺序）与 `theme.css`（语义 Token 与合成层工具类）。
-- **跨包导入边界**（`lint/boundaries.mts` 强制拦截）：仅允许导入 `@moelian/contracts/{auth,admin,common,errors}`、`@moelian/upload-engine/{client,core}` 与浏览器安全依赖；禁止在 `src/` 导入 `@moelian/db`、`@moelian/main`、`@moelian/api`、`@moelian/contracts/public`、`@moelian/upload-engine/server`、`vue`、`@nestjs/*`、跨工作区相对路径或 `node:*`；禁止业务代码绕过 `@/components/dnd` 直接导入 `@dnd-kit/*`。
+- **跨包与内部 DAG 边界**（`lint/boundaries.mts` 强制拦截）：仅允许导入 `@moelian/contracts/{auth,admin,common,errors}`、`@moelian/upload-engine/{client,core}` 与浏览器安全依赖；禁止在 `src/` 导入 `@moelian/db`、`@moelian/main`、`@moelian/api`、`@moelian/contracts/public`、`@moelian/upload-engine/server`、`vue`、`@nestjs/*`、跨工作区相对路径或 `node:*`；禁止业务代码绕过 `@/components/dnd` 直接导入 `@dnd-kit/*`；内部严格执行单向 DAG：`lib/` ← `stores/` ← `hooks/` ← `components/` ← `features/` ← `app/` & `routes/`。
 
 ## 视觉准则、图标语言与 HeroUI v3 氛围保真
 
@@ -55,7 +56,7 @@
 - **性能分层（现代 CSS → 原生 WAAPI → 精准 FLIP）**：时长与曲线单一真源集中在 `src/styles/theme.css`（`--ease-out`、`--ease-drawer`、`--duration-*`）与 `src/lib/motion.ts`（`MOTION_EASE`、`MOTION_EASE_CSS`、`MOTION_SPRING`、`MOTION_TWEEN`、`MOTION_SIZE_DURATION_MS`）。
 - **根级严格约束**：`AppProviders` 统一包裹 `<MotionConfig reducedMotion="user">` 与 `<LazyMotion features={domLayout} strict>`（`domLayout` 仅含 `domAnimation` + 布局 FLIP，不含 `drag`/`pan` 以与 `@dnd-kit/react` 零冲突）。业务与组件只允许导入轻量 `m.*`，禁止导入 `motion.*`。
 - **按场景消费既定原语（优先复用 `src/components/motion/`，不散写临时动画壳）**：
-  - **L1 现代 CSS 与原生 View Transitions**：`.studio-cover-hover`（仅在 `@media (hover: hover) and (pointer: fine)` 生效）、`.studio-press`、`.studio-dual-drawer`（已知目标宽 `680px` ↔ `min(90vw, 1280px)`）、`.studio-sidebar-width`、`.studio-fade-in`（`@starting-style`）；跨页路由切换统一由 `src/lib/page-transition.ts` + TanStack Router `defaultViewTransition` + `theme.css` View Transitions Level 2 原语承载（仅在激活瞬间经 `html:active-view-transition-type(...)` 赋予 `[data-studio-stage]` / `[data-studio-header]` 命名，桌面端锁在 `<main>` 并 `overflow: clip`，侧栏/顶栏/浮层纹丝不动，同路由筛选/分页/Tab 更改 `pathChanged === false` 严格跳过，`prefers-reduced-motion` 自动降级为 120ms `plus-lighter` 淡化）。禁止 `transition: all` 与 `ease-in`。
+  - **L1 现代 CSS 与原生 View Transitions**：`.studio-cover-hover`（仅在 `@media (hover: hover) and (pointer: fine)` 生效）、`.studio-press`、`.studio-dual-drawer`（已知目标宽 `680px` ↔ `min(90vw, 1280px)`）、`.studio-sidebar-width`、`.studio-fade-in`（`@starting-style`）；跨页路由切换统一由 `src/app/page-transition.ts` + TanStack Router `defaultViewTransition` + `theme.css` View Transitions Level 2 原语承载（仅在激活瞬间经 `html:active-view-transition-type(...)` 赋予 `[data-studio-stage]` / `[data-studio-header]` 命名，桌面端锁在 `<main>` 并 `overflow: clip`，侧栏/顶栏/浮层纹丝不动，同路由筛选/分页/Tab 更改 `pathChanged === false` 严格跳过，`prefers-reduced-motion` 自动降级为 120ms `plus-lighter` 淡化）。禁止 `transition: all` 与 `ease-in`。
   - **L2 原生 WAAPI**：`<MotionSize axis="height" | "width" | "both">` 以 `ResizeObserver` + `outer.animate()` 驱动内容变化引发的 `auto → auto` 容器宽高过渡（零 React 重渲染、零同步回流、静息态回归原生 `auto` 与 `overflow: visible`、支持中途无缝打断）；搭配 `<MotionSwitch mode="popLayout">`（默认）实现 Tab 与视图切换零停顿同步；`<MotionFloatBar>` 挂载在零高度悬浮槽位（`h-0`）内避免批选撑动卡片高度；`<PublishPulse>` 用于上架/发布一次性微点亮。
   - **L3 精准 FLIP**：`<MotionList>` / `<MotionListItem>`（`AnimatePresence mode="popLayout"` + `layout="position"`）负责队列与列表增删重排位移；`<MotionIndicator>`（配合 `<LayoutGroup>` 共享 `layoutId`）负责侧栏、分段控制与 Tab 滑块。
 - **零冲突硬禁令**：

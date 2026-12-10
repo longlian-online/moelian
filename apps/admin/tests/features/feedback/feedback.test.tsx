@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeedbackPageView } from '@/features/feedback/FeedbackPage';
 import { FEEDBACK_PAGE_SIZE, feedbackSearchSchema } from '@/features/feedback/search';
 import type { FeedbackSearch } from '@/features/feedback/search';
-import * as clipboardModule from '@/lib/clipboard';
 import { queryClient } from '@/lib/query-client';
 import type { AdminFeedbackListItem } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
@@ -91,10 +90,10 @@ describe('FeedbackPageView', () => {
       'fetch',
       vi.fn<typeof fetch>(async () => jsonResponse({ items: SAMPLE_FEEDBACKS, total: 2 })),
     );
-    const copySpy = vi
-      .spyOn(clipboardModule, 'copyToClipboard')
-      .mockResolvedValueOnce(true)
-      .mockResolvedValueOnce(false);
+    const writeTextSpy = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Permission denied'));
     const toastSuccessSpy = vi.spyOn(toast, 'success');
     const toastDangerSpy = vi.spyOn(toast, 'danger');
     const onSearchChange = vi.fn<(next: FeedbackSearch) => void>();
@@ -110,7 +109,7 @@ describe('FeedbackPageView', () => {
 
     const copyBtn = screen.getByRole('button', { name: '复制第 21 条来信联系方式' });
     await user.click(copyBtn);
-    expect(copySpy).toHaveBeenCalledWith('reader@moelian.test');
+    expect(writeTextSpy).toHaveBeenCalledWith('reader@moelian.test');
     expect(toastSuccessSpy).toHaveBeenCalledWith('已复制联系方式');
 
     await user.click(copyBtn);
@@ -172,7 +171,7 @@ describe('FeedbackPageView', () => {
       'fetch',
       vi.fn<typeof fetch>(async () => jsonResponse({ items: SAMPLE_FEEDBACKS, total: 2 })),
     );
-    const copySpy = vi.spyOn(clipboardModule, 'copyToClipboard').mockResolvedValue(true);
+    const copySpy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     const toastSuccessSpy = vi.spyOn(toast, 'success');
 
     renderFeedbackView();

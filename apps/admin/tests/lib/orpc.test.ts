@@ -1,4 +1,4 @@
-import { isDefinedError, safe } from '@orpc/client';
+import { createORPCErrorFromJson, isDefinedError, safe } from '@orpc/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -8,7 +8,14 @@ import {
 } from '@/features/auth/auth-refresh';
 import type { InvalidateSessionOptions, RefreshSessionOptions } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
-import { AUTH_REFRESH_EXEMPT_PROCEDURES, createAdminOrpcFetch, orpcClient } from '@/lib/orpc';
+import {
+  AUTH_REFRESH_EXEMPT_PROCEDURES,
+  configureOrpcAuth,
+  createAdminOrpcFetch,
+  isSessionInvalidatedError,
+  orpcClient,
+  resetOrpcAuthForTests,
+} from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
 import type { AuthTokenResponse } from '@moelian/contracts/auth';
 import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
@@ -29,19 +36,56 @@ const resolveRequestUrl = (input: Parameters<typeof fetch>[0]): string => {
 
 describe('orpc production interceptor', () => {
   beforeEach(() => {
+    resetOrpcAuthForTests();
     resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
     queryClient.clear();
   });
 
   afterEach(() => {
+    resetOrpcAuthForTests();
     resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
     queryClient.clear();
     vi.unstubAllGlobals();
   });
 
+  it('未注入 auth adapter 时采用安全匿名默认态，且仅 ADMIN_DISABLED 被判为会话失效', async () => {
+    let observedAuth: string | null = 'unset';
+    const mockFetch = vi.fn<typeof fetch>(async (_input, init) => {
+      observedAuth = new Headers(init?.headers).get('authorization');
+      return orpcErrorResponse('UNAUTHORIZED');
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const { error } = await safe(orpcClient.auth.me());
+
+    expect(observedAuth).toBeNull();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(isSessionInvalidatedError(error)).toBe(false);
+    expect(
+      isSessionInvalidatedError(
+        createORPCErrorFromJson({
+          defined: true,
+          code: 'ADMIN_DISABLED',
+          message: '账号已停用',
+          data: undefined,
+        }),
+      ),
+    ).toBe(true);
+
+    configureOrpcAuth({
+      getAccessToken: () => null,
+      isUnauthenticated: () => true,
+      refreshSession: () => Promise.resolve(null),
+      invalidateSession: () => undefined,
+      clearLoginDisabledState: () => undefined,
+    });
+    expect(isSessionInvalidatedError(error)).toBe(true);
+  });
+
   it('全量透传 credentials: include，且豁免端点不附带旧 Authorization 头', async () => {
+    setupTestAuthRuntime();
     useAuthStore.getState().setSession('stale-access-token', MOCK_ADMIN);
 
     const observed: Array<{

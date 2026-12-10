@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Cropper from 'react-easy-crop';
 import type { Area, Point } from 'react-easy-crop';
 
-import { useDialogOpenSession } from '@/lib/ui-hooks';
+import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 
 import { cropImageToWebpFile } from './cover-encode';
 

@@ -13,9 +13,9 @@ import { UserPlus } from 'lucide-react';
 import { useState } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
+import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
-import { useDialogOpenSession } from '@/lib/ui-hooks';
 import { AdminCreateBodySchema } from '@moelian/contracts/admin';
 import type { AdminCreateOutput } from '@moelian/contracts/admin';
 import { APP_ERRORS } from '@moelian/contracts/errors';

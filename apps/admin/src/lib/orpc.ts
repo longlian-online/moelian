@@ -3,13 +3,6 @@ import type { ContractRouterClient } from '@orpc/contract';
 import { OpenAPILink } from '@orpc/openapi/fetch';
 import { createTanstackQueryUtils } from '@orpc/tanstack-query';
 
-import {
-  clearLoginDisabledSession,
-  invalidateSession,
-  refreshSession,
-} from '@/features/auth/auth-refresh';
-import type { InvalidateSessionOptions, RefreshSessionOptions } from '@/features/auth/auth-refresh';
-import { useAuthStore } from '@/features/auth/auth.store';
 import { adminContract } from '@moelian/contracts/admin';
 import { authContract } from '@moelian/contracts/auth';
 import { APP_ERRORS, ERROR_STATUS_MAP } from '@moelian/contracts/errors';
@@ -24,6 +17,41 @@ const ADMIN_DISABLED_CODE: AppErrorCode = 'ADMIN_DISABLED';
 const UNAUTHORIZED_CODE: AppErrorCode = 'UNAUTHORIZED';
 const BEARER_HEADER_RE = /^Bearer[ \t]+(\S+)$/i;
 
+interface OrpcRefreshSessionOptions {
+  failedToken?: string | null;
+}
+
+interface OrpcInvalidateSessionOptions {
+  reason: 'disabled' | 'expired';
+  broadcast: boolean;
+}
+
+export interface OrpcAuthAdapter {
+  getAccessToken: () => string | null;
+  isUnauthenticated: () => boolean;
+  refreshSession: (options?: OrpcRefreshSessionOptions) => Promise<string | null>;
+  invalidateSession: (options: OrpcInvalidateSessionOptions) => void;
+  clearLoginDisabledState: () => void;
+}
+
+const DEFAULT_ORPC_AUTH_ADAPTER: Readonly<OrpcAuthAdapter> = {
+  getAccessToken: () => null,
+  isUnauthenticated: () => false,
+  refreshSession: () => Promise.resolve(null),
+  invalidateSession: () => undefined,
+  clearLoginDisabledState: () => undefined,
+};
+
+let activeAuthAdapter: Readonly<OrpcAuthAdapter> = DEFAULT_ORPC_AUTH_ADAPTER;
+
+export const configureOrpcAuth = (adapter: OrpcAuthAdapter): void => {
+  activeAuthAdapter = adapter;
+};
+
+export const resetOrpcAuthForTests = (): void => {
+  activeAuthAdapter = DEFAULT_ORPC_AUTH_ADAPTER;
+};
+
 export const APP_ERROR_MESSAGE_MAP: ReadonlyMap<string, string> = new Map<string, string>(
   Object.entries(APP_ERRORS).map(([code, spec]) => [code, spec.message]),
 );
@@ -36,7 +64,7 @@ export const isSessionInvalidatedError = (error: unknown): boolean => {
   if (code === ADMIN_DISABLED_CODE) {
     return true;
   }
-  return code === UNAUTHORIZED_CODE && useAuthStore.getState().authStatus === 'unauthenticated';
+  return code === UNAUTHORIZED_CODE && activeAuthAdapter.isUnauthenticated();
 };
 
 export const AUTH_REFRESH_EXEMPT_PROCEDURES: ReadonlySet<string> = new Set([
@@ -45,11 +73,11 @@ export const AUTH_REFRESH_EXEMPT_PROCEDURES: ReadonlySet<string> = new Set([
   AUTH_LOGOUT_PROCEDURE,
 ]);
 
-export interface AdminOrpcFetchDeps {
+export interface AdminOrpcFetchDeps extends Pick<
+  OrpcAuthAdapter,
+  'refreshSession' | 'invalidateSession' | 'clearLoginDisabledState'
+> {
   baseFetch?: typeof fetch;
-  refreshSession: (options?: RefreshSessionOptions) => Promise<string | null>;
-  invalidateSession: (options: InvalidateSessionOptions) => void;
-  clearLoginDisabledState: () => void;
 }
 
 const apiContract = {
@@ -162,15 +190,15 @@ const link = new OpenAPILink(apiContract, {
     if (AUTH_REFRESH_EXEMPT_PROCEDURES.has(path.join('.'))) {
       return {};
     }
-    const accessToken = useAuthStore.getState().accessToken;
+    const accessToken = activeAuthAdapter.getAccessToken();
     return accessToken !== null && accessToken.length > 0
       ? { Authorization: `Bearer ${accessToken}` }
       : {};
   },
   fetch: createAdminOrpcFetch({
-    refreshSession,
-    invalidateSession,
-    clearLoginDisabledState: clearLoginDisabledSession,
+    refreshSession: (options) => activeAuthAdapter.refreshSession(options),
+    invalidateSession: (options) => activeAuthAdapter.invalidateSession(options),
+    clearLoginDisabledState: () => activeAuthAdapter.clearLoginDisabledState(),
   }),
 });
 

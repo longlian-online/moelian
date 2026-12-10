@@ -24,10 +24,10 @@ import {
   useUiStore,
 } from '@/stores/ui.store';
 
-import { APP_NAV_PATHS } from './nav';
-import type { AppNavPath } from './nav';
+import { APP_NAV_PATHS } from './page-transition';
+import type { AppNavPath } from './page-transition';
 
-export type { AppNavPath } from './nav';
+export type { AppNavPath } from './page-transition';
 
 export const COLLABORATION_URL = 'https://oa.longlian.online/';
 

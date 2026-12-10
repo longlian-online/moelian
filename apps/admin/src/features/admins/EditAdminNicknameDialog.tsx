@@ -6,9 +6,9 @@ import { useState } from 'react';
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { commitProfileUpdate } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
+import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
 import { queryClient } from '@/lib/query-client';
-import { useDialogOpenSession } from '@/lib/ui-hooks';
 import { AdminUpdateBodySchema } from '@moelian/contracts/admin';
 import type { AdminListItem } from '@moelian/contracts/admin';
 

@@ -2,8 +2,8 @@ import { Button, Card, toast } from '@heroui/react';
 import { Check, Copy, Mail, Maximize2 } from 'lucide-react';
 
 import { TruncatedText } from '@/components/TruncatedText';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { cn } from '@/lib/tv';
-import { useCopyFeedback } from '@/lib/ui-hooks';
 import type { AdminFeedbackListItem } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
 

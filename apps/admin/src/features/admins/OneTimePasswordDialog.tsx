@@ -1,7 +1,7 @@
 import { Alert, Button, Modal, toast } from '@heroui/react';
 import { Check, Copy, KeyRound } from 'lucide-react';
 
-import { useCopyFeedback } from '@/lib/ui-hooks';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 
 export interface OneTimePasswordPayload {
   mode: 'create' | 'reset';

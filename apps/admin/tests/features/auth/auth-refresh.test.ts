@@ -12,7 +12,7 @@ import {
 } from '@/features/auth/auth-refresh';
 import type { AuthRuntimeHandlers } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
-import { orpcClient } from '@/lib/orpc';
+import { orpcClient, resetOrpcAuthForTests } from '@/lib/orpc';
 import type { AuthTokenResponse } from '@moelian/contracts/auth';
 
 import { MOCK_ADMIN, orpcErrorResponse, setupTestAuthRuntime } from './auth-test-helpers';
@@ -73,11 +73,13 @@ const setupRefreshRuntime = (overrides?: Partial<AuthRuntimeHandlers>) => {
 
 describe('auth-refresh', () => {
   beforeEach(() => {
+    resetOrpcAuthForTests();
     resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
   });
 
   afterEach(() => {
+    resetOrpcAuthForTests();
     resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
     vi.unstubAllGlobals();

@@ -5,8 +5,8 @@ import { useState } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { PasswordField } from '@/features/auth/auth-form-ui';
+import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { extractOrpcErrorCode, isSessionInvalidatedError, orpcClient } from '@/lib/orpc';
-import { useDialogOpenSession } from '@/lib/ui-hooks';
 import { AuthChangePasswordBodySchema } from '@moelian/contracts/auth';
 import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
