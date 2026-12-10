@@ -1,6 +1,6 @@
 import { Card } from '@heroui/react';
 import { useReducedMotion } from 'motion/react';
-import { useId, useMemo, useState } from 'react';
+import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 
@@ -13,13 +13,13 @@ import type { AnalyticsMetrics } from '@moelian/contracts/admin';
 import { formatMetricCount, formatShortSiteDate, hasReadingTrendActivity } from './format';
 
 export interface ChartPortalCardProps {
-  readonly icon: ReactNode;
-  readonly title: string;
-  readonly titleSuffix?: ReactNode;
-  readonly headerAction?: ReactNode;
-  readonly portalTestId: string;
-  readonly compact?: boolean;
-  readonly children: (portalContainer: HTMLDivElement | null) => ReactNode;
+  icon: ReactNode;
+  title: string;
+  titleSuffix?: ReactNode;
+  headerAction?: ReactNode;
+  portalTestId: string;
+  compact?: boolean;
+  children: (portalContainer: HTMLDivElement | null) => ReactNode;
 }
 
 export const ChartPortalCard = ({
@@ -67,7 +67,7 @@ interface ReadingTrendDatum extends Pick<
   AnalyticsMetrics,
   'detailViews' | 'chapterViews' | 'completions'
 > {
-  readonly date: string;
+  date: string;
 }
 
 type ReadingSeriesKey = 'detailViews' | 'chapterViews' | 'completions';
@@ -86,12 +86,12 @@ const AREA_ANIMATION_MS = 420;
 const DENSE_DOT_THRESHOLD = 14;
 
 export interface ReadingTrendChartProps {
-  readonly data: ReadonlyArray<ReadingTrendDatum>;
-  readonly height: number;
-  readonly loading: boolean;
-  readonly emptyTitle: string;
-  readonly emptyDescription: string;
-  readonly portalContainer: HTMLDivElement | null;
+  data: Array<ReadingTrendDatum>;
+  height: number;
+  loading: boolean;
+  emptyTitle: string;
+  emptyDescription: string;
+  portalContainer: HTMLDivElement | null;
 }
 
 export const ReadingTrendChart = ({
@@ -104,9 +104,8 @@ export const ReadingTrendChart = ({
 }: ReadingTrendChartProps) => {
   const shouldReduceMotion = useReducedMotion();
   const gradientPrefix = useId();
-  const [hiddenKeys, setHiddenKeys] = useState<ReadonlySet<ReadingSeriesKey>>(() => new Set());
+  const [hiddenKeys, setHiddenKeys] = useState<Set<ReadingSeriesKey>>(() => new Set());
   const animateChart = shouldReduceMotion !== true;
-  const chartData = useMemo(() => [...data], [data]);
   const showPoints = data.length <= DENSE_DOT_THRESHOLD;
 
   const toggleSeries = (key: ReadingSeriesKey): void => {
@@ -130,7 +129,7 @@ export const ReadingTrendChart = ({
         height={height}
         loading={loading}
       >
-        <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 2 }}>
+        <AreaChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 2 }}>
           <defs>
             {READING_SERIES.map((series) => (
               <linearGradient

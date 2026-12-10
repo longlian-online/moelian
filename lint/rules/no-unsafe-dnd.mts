@@ -26,7 +26,7 @@ const MESSAGES = {
 const isAstRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object';
 
-const expressionReferencesAny = (node: unknown, names: ReadonlySet<string>): boolean => {
+const expressionReferencesAny = (node: unknown, names: Set<string>): boolean => {
   if (!isAstRecord(node)) {
     return false;
   }

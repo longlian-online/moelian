@@ -14,8 +14,8 @@ const SPEED_UNITS = ['B/s', 'KB/s', 'MB/s', 'GB/s'] as const;
 export type XhrUploadErrorKind = 'http' | 'network' | 'timeout';
 
 export interface XhrUploadErrorOptions extends ErrorOptions {
-  readonly kind: XhrUploadErrorKind;
-  readonly status?: number;
+  kind: XhrUploadErrorKind;
+  status?: number;
 }
 
 export class XhrUploadError extends Error {

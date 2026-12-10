@@ -9,34 +9,34 @@ import type { NovelIndexBlock } from '@moelian/contracts/common';
 const NOVEL_INDEX_INVALID_MESSAGE = '小说索引格式错误';
 
 export interface PromoteFileMapping {
-  readonly sourceName: string;
-  readonly targetName: string;
-  readonly expectedSize: number;
+  sourceName: string;
+  targetName: string;
+  expectedSize: number;
 }
 
 export type NovelIndexValidationResult =
   | {
-      readonly valid: true;
-      readonly blocks: ReadonlyArray<NovelIndexBlock>;
-      readonly wordCount: number;
-      readonly byteLength: number;
-      readonly referencedImageStems: ReadonlyArray<string>;
+      valid: true;
+      blocks: Array<NovelIndexBlock>;
+      wordCount: number;
+      byteLength: number;
+      referencedImageStems: Array<string>;
     }
   | {
-      readonly valid: false;
-      readonly code: 'INVALID_JSON' | 'INVALID_SCHEMA' | 'INDEX_TOO_LARGE';
-      readonly message: string;
+      valid: false;
+      code: 'INVALID_JSON' | 'INVALID_SCHEMA' | 'INDEX_TOO_LARGE';
+      message: string;
     }
   | {
-      readonly valid: false;
-      readonly code: 'MISSING_IMAGE_REF';
-      readonly message: string;
-      readonly missingImageStems: ReadonlyArray<string>;
+      valid: false;
+      code: 'MISSING_IMAGE_REF';
+      message: string;
+      missingImageStems: Array<string>;
     };
 
 export type NovelIndexValidationIssueCode = Extract<
   NovelIndexValidationResult,
-  { readonly valid: false }
+  { valid: false }
 >['code'];
 
 export const utf8ByteLength = (text: string): number => {
@@ -62,7 +62,7 @@ export const utf8ByteLength = (text: string): number => {
 /** 校验小说索引块、规范化 JSON 字节上限与插图引用闭合；byteLength 为 JSON.stringify(blocks) 的 UTF-8 字节数。 */
 export const validateNovelIndexBlocks = (
   rawBlocks: unknown,
-  availableImageStems: ReadonlySet<string>,
+  availableImageStems: Set<string>,
 ): NovelIndexValidationResult => {
   const parsed = NovelIndexSchema.safeParse(rawBlocks);
   if (!parsed.success) {
@@ -123,7 +123,7 @@ export const validateNovelIndexBlocks = (
 /** 先按 rawText UTF-8 字节预拦超限再解析，成功返回的 byteLength 为规范化 JSON.stringify(blocks) 字节数。 */
 export const parseAndValidateNovelIndex = (
   rawText: string,
-  availableImageStems: ReadonlySet<string>,
+  availableImageStems: Set<string>,
 ): NovelIndexValidationResult => {
   if (utf8ByteLength(rawText) > NOVEL_INDEX_MAX_BYTES) {
     return {

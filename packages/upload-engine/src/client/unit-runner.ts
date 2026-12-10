@@ -42,8 +42,8 @@ export type TransportRetrier = <TResult>(
 ) => Promise<TResult>;
 
 export const createTransportRetrier = (options: {
-  readonly retryMinTimeoutMs: number;
-  readonly isFatalAuthError?: (error: unknown) => boolean;
+  retryMinTimeoutMs: number;
+  isFatalAuthError?: (error: unknown) => boolean;
 }): TransportRetrier => {
   const { retryMinTimeoutMs, isFatalAuthError } = options;
   return <TResult>(
@@ -70,15 +70,15 @@ export const createTransportRetrier = (options: {
 };
 
 export interface UnitRunnerDeps {
-  readonly transport: UploadTransport;
-  readonly putObject: (input: PutObjectInput) => Promise<void>;
-  readonly retryTransportCall: TransportRetrier;
-  readonly ensureWorkerPool: () => UploadWorkerPool;
-  readonly workerConcurrency: number;
-  readonly signatureRefreshIntervalMs: number;
-  readonly now: () => number;
-  readonly emitState: () => void;
-  readonly onUnitCompleted?: (event: UnitCompletedEvent) => void;
+  transport: UploadTransport;
+  putObject: (input: PutObjectInput) => Promise<void>;
+  retryTransportCall: TransportRetrier;
+  ensureWorkerPool: () => UploadWorkerPool;
+  workerConcurrency: number;
+  signatureRefreshIntervalMs: number;
+  now: () => number;
+  emitState: () => void;
+  onUnitCompleted?: (event: UnitCompletedEvent) => void;
 }
 
 class PendingSessionExpiredError extends Error {
@@ -242,12 +242,12 @@ const buildInitInput = (job: MutableJobState, unit: MutableUnitState): InitChapt
     ? {
         workId: job.workId,
         targetChapterId: job.replaceChapterId,
-        files: [...unit.files],
+        files: unit.files,
       }
     : {
         workId: job.workId,
         title: unit.title,
-        files: [...unit.files],
+        files: unit.files,
       };
 
 const uploadUnitFilesOnce = async (
@@ -365,7 +365,7 @@ const uploadUnitFilesOnce = async (
   };
 
   const putQueue = new PQueue({ concurrency: COS_UPLOAD_CONCURRENCY });
-  const failureBox: { error?: { readonly value: unknown } } = {};
+  const failureBox: { error?: { value: unknown } } = {};
 
   const putTasks = pendingFiles.map((file) =>
     putQueue.add(async () => {
@@ -474,7 +474,7 @@ const commitUnit = async (
           resourceId,
           targetChapterId: job.replaceChapterId,
           originalProductId: unit.originalProductId,
-          files: [...unit.files],
+          files: unit.files,
           autoPublish: job.autoPublish,
           publishWork: shouldPublishWork,
         }
@@ -482,7 +482,7 @@ const commitUnit = async (
           workId: job.workId,
           resourceId,
           title: unit.title,
-          files: [...unit.files],
+          files: unit.files,
           autoPublish: job.autoPublish,
           publishWork: shouldPublishWork,
         };

@@ -50,7 +50,7 @@ afterEach(() => {
 
 describe('classifyPageTransition', () => {
   it('同路由筛选/分页变更、首次进入或归一化后相同路径均跳过过渡', () => {
-    const skippedCases: ReadonlyArray<PageTransitionLocationInput> = [
+    const skippedCases: Array<PageTransitionLocationInput> = [
       { fromPathname: '/works', toPathname: '/works', pathChanged: false },
       { fromPathname: undefined, toPathname: '/', pathChanged: true },
       { fromPathname: '/works/', toPathname: '/works', pathChanged: true },
@@ -64,7 +64,7 @@ describe('classifyPageTransition', () => {
   });
 
   it('一级侧栏路由之间按菜单垂直顺序返回 page-down / page-up', () => {
-    const cases: ReadonlyArray<readonly [string, string, PageTransitionType]> = [
+    const cases: Array<[string, string, PageTransitionType]> = [
       ['/', '/works', 'page-down'],
       ['/works', '/tags', 'page-down'],
       ['/tags', '/feedback', 'page-down'],

@@ -2,13 +2,13 @@ import type { ContentType, PublicWorkSort, TagMatchMode } from '@moelian/contrac
 import type { PublicWorkListOutput } from '@moelian/contracts/public';
 
 export interface FetchWorkPageQuery {
-  readonly page?: number;
-  readonly limit?: number;
-  readonly contentType?: ContentType;
-  readonly key?: string;
-  readonly tags?: ReadonlyArray<string>;
-  readonly tagMatchMode?: TagMatchMode;
-  readonly sortType?: PublicWorkSort;
+  page?: number;
+  limit?: number;
+  contentType?: ContentType;
+  key?: string;
+  tags?: Array<string>;
+  tagMatchMode?: TagMatchMode;
+  sortType?: PublicWorkSort;
 }
 
 export const fetchWorkPage = async (

@@ -23,17 +23,17 @@ export type PageTransitionType =
   | 'page-auth';
 
 export interface PageTransitionLocationInput {
-  readonly fromPathname?: string;
-  readonly toPathname: string;
-  readonly pathChanged: boolean;
+  fromPathname?: string;
+  toPathname: string;
+  pathChanged: boolean;
 }
 
 type RouteLocationDescriptor =
-  | { readonly kind: 'auth' }
-  | { readonly kind: 'top'; readonly index: number }
-  | { readonly kind: 'work-create' }
-  | { readonly kind: 'work-studio' }
-  | { readonly kind: 'unknown' };
+  | { kind: 'auth' }
+  | { kind: 'top'; index: number }
+  | { kind: 'work-create' }
+  | { kind: 'work-studio' }
+  | { kind: 'unknown' };
 
 const TOP_NAV_INDEX_MAP: ReadonlyMap<string, number> = new Map(
   APP_NAV_PATHS.map((path, index) => [path, index]),

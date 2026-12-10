@@ -39,10 +39,10 @@ type SignatureScope = typeof PUT_SIGNATURE_SCOPE | typeof READ_SIGNATURE_SCOPE;
 const isNodeErrorCode = (error: unknown, code: string): boolean =>
   error instanceof Error && 'code' in error && error.code === code;
 
-const firstHeaderValue = (value: string | ReadonlyArray<string> | undefined): string | undefined =>
+const firstHeaderValue = (value: string | Array<string> | undefined): string | undefined =>
   typeof value === 'string' ? value : value?.[0];
 
-const validatePathSegments = (segments: ReadonlyArray<string>): void => {
+const validatePathSegments = (segments: Array<string>): void => {
   if (segments.length === 0) {
     throw new AppError('BAD_REQUEST', '非法对象存储路径');
   }
@@ -82,8 +82,8 @@ const encodeKeyForUrl = (normalizedKey: string): string =>
   normalizedKey.split('/').map(encodeURIComponent).join('/');
 
 export interface LocalStorageReadableObject {
-  readonly path: string;
-  readonly size: number;
+  path: string;
+  size: number;
 }
 
 @Injectable()
@@ -383,7 +383,7 @@ export class LocalObjectStorageService extends ObjectStorageService {
     await this.pruneEmptyParentDirs(dirname(targetPath));
   }
 
-  async deleteObjects(keys: ReadonlyArray<string>): Promise<void> {
+  async deleteObjects(keys: Array<string>): Promise<void> {
     await Promise.all(keys.map((key) => this.deleteObject(key)));
   }
 

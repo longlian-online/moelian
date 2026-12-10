@@ -25,8 +25,8 @@ import { TokenService } from './token.service.ts';
 export type AuthClientMeta = RefreshSessionClientMeta;
 
 export interface AuthIssuedSession {
-  readonly response: AuthTokenResponse;
-  readonly refreshToken: string;
+  response: AuthTokenResponse;
+  refreshToken: string;
 }
 
 @Injectable()

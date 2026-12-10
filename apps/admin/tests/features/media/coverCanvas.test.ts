@@ -9,13 +9,13 @@ import {
 import type { GenerateDefaultCoverOptions } from '@/features/media/cover-canvas';
 
 interface MockCanvasEnv {
-  readonly loadedSources: Array<string>;
-  readonly drawImage: ReturnType<typeof vi.fn>;
-  readonly fillRect: ReturnType<typeof vi.fn>;
-  readonly strokeText: ReturnType<typeof vi.fn>;
-  readonly fillText: ReturnType<typeof vi.fn>;
-  readonly toBlob: ReturnType<typeof vi.fn>;
-  readonly canvasSizes: Array<{ width: number; height: number }>;
+  loadedSources: Array<string>;
+  drawImage: ReturnType<typeof vi.fn>;
+  fillRect: ReturnType<typeof vi.fn>;
+  strokeText: ReturnType<typeof vi.fn>;
+  fillText: ReturnType<typeof vi.fn>;
+  toBlob: ReturnType<typeof vi.fn>;
+  canvasSizes: Array<{ width: number; height: number }>;
   fillStyles: Array<string>;
 }
 
@@ -25,8 +25,8 @@ const ORIGINAL_GET_CONTEXT_DESCRIPTOR = Object.getOwnPropertyDescriptor(
 );
 
 const setupMockCanvasEnv = (options: {
-  readonly imageOutcome: 'load' | 'error';
-  readonly blobResult: Blob | null;
+  imageOutcome: 'load' | 'error';
+  blobResult: Blob | null;
 }): MockCanvasEnv => {
   const loadedSources: Array<string> = [];
   const drawImage = vi.fn<(...args: Array<unknown>) => void>();

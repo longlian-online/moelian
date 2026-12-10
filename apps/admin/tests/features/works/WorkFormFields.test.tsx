@@ -20,9 +20,9 @@ const TITLE_LABEL_RE = /书名/;
 const AUTHOR_LABEL_RE = /作者/;
 
 interface FormHarnessProps {
-  readonly defaultValues?: WorkFormValues;
-  readonly contentTypeLocked?: boolean;
-  readonly onSubmit: (values: WorkFormValues) => void;
+  defaultValues?: WorkFormValues;
+  contentTypeLocked?: boolean;
+  onSubmit: (values: WorkFormValues) => void;
 }
 
 const WorkFormHarness = ({

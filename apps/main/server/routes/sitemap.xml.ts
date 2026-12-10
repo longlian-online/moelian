@@ -28,13 +28,12 @@ const createSitemapApiClient = (
   rawBaseUrl: string,
 ): ContractRouterClient<typeof publicSitemapContract> => {
   const target = rawBaseUrl.trim() || DEFAULT_API_BASE_URL;
-  const endpoint: { readonly origin?: string; readonly url: StandardUrl } =
-    ABSOLUTE_HTTP_URL_RE.test(target)
-      ? (() => {
-          const parsed = new URL(target);
-          return { origin: parsed.origin, url: normalizePath(parsed.pathname) };
-        })()
-      : { url: normalizePath(target) };
+  const endpoint: { origin?: string; url: StandardUrl } = ABSOLUTE_HTTP_URL_RE.test(target)
+    ? (() => {
+        const parsed = new URL(target);
+        return { origin: parsed.origin, url: normalizePath(parsed.pathname) };
+      })()
+    : { url: normalizePath(target) };
 
   return createORPCClient(
     new OpenAPILink(publicSitemapContract, {

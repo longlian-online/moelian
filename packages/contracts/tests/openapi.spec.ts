@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { contract, ERROR_STATUS_MAP } from '../src';
 
 type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
-const HTTP_METHODS: ReadonlyArray<HttpMethod> = ['get', 'post', 'put', 'patch', 'delete'];
+const HTTP_METHODS: Array<HttpMethod> = ['get', 'post', 'put', 'patch', 'delete'];
 
-const EXPECTED_OPERATIONS: ReadonlyArray<readonly [`/${string}`, HttpMethod]> = [
+const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/auth/login', 'post'],
   ['/auth/refresh', 'post'],
   ['/auth/logout', 'post'],
@@ -107,9 +107,9 @@ describe('OpenAPI generation', () => {
     }
     expect(expectedCount).toBe(57);
 
-    const httpMethodSet: ReadonlySet<string> = new Set(HTTP_METHODS);
+    const httpMethodSet = new Set<string>(HTTP_METHODS);
     let totalGeneratedCount = 0;
-    const pathValues: ReadonlyArray<unknown> = Object.values(paths);
+    const pathValues: Array<unknown> = Object.values(paths);
     for (const pathItem of pathValues) {
       if (typeof pathItem !== 'object' || pathItem === null) continue;
       for (const key of Object.keys(pathItem)) {

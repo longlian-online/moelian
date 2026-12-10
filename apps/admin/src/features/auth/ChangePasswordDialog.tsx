@@ -14,20 +14,20 @@ import type { AppErrorCode } from '@moelian/contracts/errors';
 const CURRENT_PASSWORD_INVALID_CODE: AppErrorCode = 'CURRENT_PASSWORD_INVALID';
 
 export interface ChangePasswordDialogProps {
-  readonly isOpen: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 interface PasswordFieldErrors {
-  readonly currentPassword: string | null;
-  readonly newPassword: string | null;
-  readonly confirmPassword: string | null;
+  currentPassword: string | null;
+  newPassword: string | null;
+  confirmPassword: string | null;
 }
 
 interface ChangePasswordFormProps {
-  readonly isSubmitting: boolean;
-  readonly onSubmittingChange: (submitting: boolean) => void;
-  readonly onClose: () => void;
+  isSubmitting: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
+  onClose: () => void;
 }
 
 const PASSWORD_RULE_HINT = '6 至 18 位，须含大小写字母与数字，仅允许字母、数字与点号（.）';

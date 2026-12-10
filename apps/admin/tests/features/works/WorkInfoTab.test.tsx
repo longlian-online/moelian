@@ -30,9 +30,9 @@ const renderInfoTabWithRouter = ({
   onDeleted = vi.fn<() => void>(),
   onNavigateChapters = vi.fn<() => void>(),
 }: {
-  readonly initialWork: AdminWorkDetail;
-  readonly onDeleted?: () => void;
-  readonly onNavigateChapters?: () => void;
+  initialWork: AdminWorkDetail;
+  onDeleted?: () => void;
+  onNavigateChapters?: () => void;
 }) => {
   let setWorkExternal: ((next: AdminWorkDetail) => void) | null = null;
 

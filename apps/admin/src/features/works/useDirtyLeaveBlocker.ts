@@ -4,12 +4,12 @@ import { useEffect, useRef } from 'react';
 import { confirm } from '@/stores/confirm.store';
 
 export interface UseDirtyLeaveBlockerOptions {
-  readonly isDirty: boolean;
-  readonly disabled?: boolean;
+  isDirty: boolean;
+  disabled?: boolean;
 }
 
 export interface UseDirtyLeaveBlockerReturn {
-  readonly allowNextNavigation: () => void;
+  allowNextNavigation: () => void;
 }
 
 export const useDirtyLeaveBlocker = ({

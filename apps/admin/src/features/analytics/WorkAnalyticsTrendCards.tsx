@@ -18,9 +18,9 @@ import {
 import { ChartPortalCard, ReadingTrendChart } from './ReadingTrendChart';
 
 export interface WorkAnalyticsTrendCardsProps {
-  readonly trend: ReadonlyArray<AnalyticsWorkDay>;
-  readonly contentType: ContentType;
-  readonly loading: boolean;
+  trend: Array<AnalyticsWorkDay>;
+  contentType: ContentType;
+  loading: boolean;
 }
 
 const CHART_HEIGHT = 250;

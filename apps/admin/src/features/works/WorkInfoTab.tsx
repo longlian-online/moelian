@@ -21,9 +21,9 @@ import { WorkCoverWorkbench } from './WorkCoverWorkbench';
 import { resolveFirstFormError, useWorkForm, WorkFormFields } from './WorkFormFields';
 
 export interface WorkInfoTabProps {
-  readonly work: AdminWorkDetail;
-  readonly onDeleted: () => void;
-  readonly onNavigateChapters: () => void;
+  work: AdminWorkDetail;
+  onDeleted: () => void;
+  onNavigateChapters: () => void;
 }
 
 const WorkInfoTabBody = ({ work, onDeleted, onNavigateChapters }: WorkInfoTabProps) => {

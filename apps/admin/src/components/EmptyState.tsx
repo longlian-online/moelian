@@ -4,12 +4,12 @@ import type { ReactNode } from 'react';
 import { tv } from '@/lib/tv';
 
 export interface EmptyStateProps {
-  readonly icon?: ReactNode;
-  readonly title: string;
-  readonly description?: string;
-  readonly action?: ReactNode;
-  readonly compact?: boolean;
-  readonly className?: string;
+  icon?: ReactNode;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+  compact?: boolean;
+  className?: string;
 }
 
 const emptyStateVariants = tv({

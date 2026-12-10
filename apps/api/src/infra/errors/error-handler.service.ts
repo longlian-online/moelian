@@ -20,8 +20,8 @@ import type { AppErrorCode, CommonErrorCode } from '@moelian/contracts/errors';
 import { AppError } from './app-error.ts';
 
 export interface ResolvedHttpError {
-  readonly status: number;
-  readonly body: Readonly<ORPCErrorJSON<string, unknown>>;
+  status: number;
+  body: ORPCErrorJSON<string, unknown>;
 }
 
 const BAD_REQUEST_CODE: CommonErrorCode = 'BAD_REQUEST';
@@ -32,7 +32,7 @@ const buildErrorBody = (
   code: string,
   message: string,
   data?: unknown,
-): Readonly<ORPCErrorJSON<string, unknown>> => ({
+): ORPCErrorJSON<string, unknown> => ({
   defined,
   code,
   message,
@@ -138,8 +138,8 @@ export class ErrorHandlerService {
   }
 
   resolveOrpcHttpException(exception: ORPCHttpException): {
-    readonly status: number;
-    readonly body: unknown;
+    status: number;
+    body: unknown;
   } {
     const status = exception.getStatus();
     const response = exception.getResponse();
@@ -189,10 +189,10 @@ export class ErrorHandlerService {
   }
 
   private observeError(params: {
-    readonly originalError: unknown;
-    readonly errorCode: string;
-    readonly status: number;
-    readonly defined: boolean;
+    originalError: unknown;
+    errorCode: string;
+    status: number;
+    defined: boolean;
   }): void {
     const requestContext = getRequestContext();
     // 仅已建模错误与 5xx 写入 errorCode，避免未匹配路由 404/405 污染 business_rejection 指标分桶。

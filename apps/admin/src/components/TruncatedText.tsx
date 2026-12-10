@@ -8,13 +8,13 @@ const OVERFLOW_TOLERANCE_PX = 1;
 const DEFAULT_TOOLTIP_DELAY_MS = 180;
 
 export interface TruncatedTextProps {
-  readonly text: string;
-  readonly tooltip?: ReactNode;
-  readonly lines?: 1 | 2;
-  readonly className?: string;
-  readonly wrapperClassName?: string;
-  readonly tooltipClassName?: string;
-  readonly children?: ReactNode;
+  text: string;
+  tooltip?: ReactNode;
+  lines?: 1 | 2;
+  className?: string;
+  wrapperClassName?: string;
+  tooltipClassName?: string;
+  children?: ReactNode;
 }
 
 const isElementOverflowing = (node: Element | null): boolean => {

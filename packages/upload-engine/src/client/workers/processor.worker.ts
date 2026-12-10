@@ -5,7 +5,7 @@ import { createProcessorApi } from './processor.ts';
 
 const coreApi = createProcessorApi();
 
-const collectUniqueBuffers = (views: ReadonlyArray<Uint8Array>): Array<ArrayBuffer> => {
+const collectUniqueBuffers = (views: Array<Uint8Array>): Array<ArrayBuffer> => {
   const unique = new Set<ArrayBuffer>();
   for (const view of views) {
     if (view.buffer instanceof ArrayBuffer) {

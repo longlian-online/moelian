@@ -29,12 +29,9 @@ import { WorksGalleryGrid, WorksGalleryPaginationBar } from './WorksGalleryGrid'
 import { WorksTableView } from './WorksTableView';
 
 export interface WorksLibraryPageViewProps {
-  readonly search: WorksListSearch;
-  readonly onSearchChange: (
-    next: WorksListSearch,
-    options?: { readonly replace?: boolean },
-  ) => void;
-  readonly onOpenStudio: (workId: number) => void;
+  search: WorksListSearch;
+  onSearchChange: (next: WorksListSearch, options?: { replace?: boolean }) => void;
+  onOpenStudio: (workId: number) => void;
 }
 
 export const WorksLibraryPageView = ({

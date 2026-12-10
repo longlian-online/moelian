@@ -34,7 +34,7 @@ export const COLLABORATION_URL = 'https://oa.longlian.online/';
 export interface AppNavItem {
   readonly path: AppNavPath;
   readonly label: string;
-  readonly icon: ComponentType<{ readonly className?: string; readonly strokeWidth?: number }>;
+  readonly icon: ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 
 const NAV_BADGE_MAX_DISPLAY = 99;
@@ -59,43 +59,43 @@ export const APP_NAV_ITEMS: ReadonlyArray<AppNavItem> = APP_NAV_PATHS.map((path)
 });
 
 interface AppNavRenderContext {
-  readonly item: AppNavItem;
-  readonly active: boolean;
-  readonly collapsed: boolean;
-  readonly className: string;
-  readonly content: ReactNode;
-  readonly onSelect: () => void;
+  item: AppNavItem;
+  active: boolean;
+  collapsed: boolean;
+  className: string;
+  content: ReactNode;
+  onSelect: () => void;
 }
 
 interface AppMemberRenderContext {
-  readonly collapsed: boolean;
-  readonly isMobileDrawer: boolean;
-  readonly closeMobileDrawer: () => void;
+  collapsed: boolean;
+  isMobileDrawer: boolean;
+  closeMobileDrawer: () => void;
 }
 
 export interface AppShellProps {
-  readonly title: string;
-  readonly breadcrumb?: ReactNode;
-  readonly activePath: AppNavPath;
-  readonly navBadges?: Partial<Readonly<Record<AppNavPath, number>>>;
-  readonly onNavigate?: (path: AppNavPath) => void;
-  readonly renderNavItem?: (context: AppNavRenderContext) => ReactNode;
-  readonly uploadCapsuleSlot?: ReactNode;
-  readonly envBadgeSlot?: ReactNode;
-  readonly memberSlot?: ReactNode;
-  readonly renderMemberSlot?: (context: AppMemberRenderContext) => ReactNode;
-  readonly overlaySlot?: ReactNode;
-  readonly mainSiteUrl?: string;
-  readonly children: ReactNode;
+  title: string;
+  breadcrumb?: ReactNode;
+  activePath: AppNavPath;
+  navBadges?: Partial<Record<AppNavPath, number>>;
+  onNavigate?: (path: AppNavPath) => void;
+  renderNavItem?: (context: AppNavRenderContext) => ReactNode;
+  uploadCapsuleSlot?: ReactNode;
+  envBadgeSlot?: ReactNode;
+  memberSlot?: ReactNode;
+  renderMemberSlot?: (context: AppMemberRenderContext) => ReactNode;
+  overlaySlot?: ReactNode;
+  mainSiteUrl?: string;
+  children: ReactNode;
 }
 
 interface NavListProps {
-  readonly activePath: AppNavPath;
-  readonly collapsed: boolean;
-  readonly indicatorId?: string;
-  readonly navBadges?: Partial<Readonly<Record<AppNavPath, number>>>;
-  readonly onSelectPath: (path: AppNavPath) => void;
-  readonly renderNavItem?: (context: AppNavRenderContext) => ReactNode;
+  activePath: AppNavPath;
+  collapsed: boolean;
+  indicatorId?: string;
+  navBadges?: Partial<Record<AppNavPath, number>>;
+  onSelectPath: (path: AppNavPath) => void;
+  renderNavItem?: (context: AppNavRenderContext) => ReactNode;
 }
 
 const navItemVariants = tv({

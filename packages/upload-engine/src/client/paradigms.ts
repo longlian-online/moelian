@@ -52,86 +52,86 @@ import type {
 } from './vfs.ts';
 
 interface ConflictSourceReaders {
-  readonly conflictId: string;
-  readonly txtName: string;
-  readonly txtReader: LazyChapterContentReader;
-  readonly docxName: string;
-  readonly docxReader: LazyChapterContentReader;
+  conflictId: string;
+  txtName: string;
+  txtReader: LazyChapterContentReader;
+  docxName: string;
+  docxReader: LazyChapterContentReader;
 }
 
 interface InspectedChapterItem {
-  readonly item: InspectionItem;
-  readonly reader: LazyChapterContentReader;
-  readonly conflictSources?: ConflictSourceReaders;
+  item: InspectionItem;
+  reader: LazyChapterContentReader;
+  conflictSources?: ConflictSourceReaders;
 }
 
 interface TxtSplitSessionSource {
-  readonly itemId: string;
-  readonly sourceFileName: string;
-  readonly detectedEncoding: string;
-  readonly fullText: string;
-  readonly currentPattern: string;
+  itemId: string;
+  sourceFileName: string;
+  detectedEncoding: string;
+  fullText: string;
+  currentPattern: string;
 }
 
 export interface InspectionSessionData {
-  readonly inspectionId: string;
-  readonly context: InspectionContext;
-  readonly paradigm: InputParadigm | null;
-  readonly sourceBundleName?: string;
-  readonly items: ReadonlyMap<string, InspectedChapterItem>;
-  readonly orderedItemIds: ReadonlyArray<string>;
-  readonly conflicts: ReadonlyArray<DualFormatConflict>;
-  readonly canCommit: boolean;
-  readonly txtSplitSource?: TxtSplitSessionSource;
+  inspectionId: string;
+  context: InspectionContext;
+  paradigm: InputParadigm | null;
+  sourceBundleName?: string;
+  items: Map<string, InspectedChapterItem>;
+  orderedItemIds: Array<string>;
+  conflicts: Array<DualFormatConflict>;
+  canCommit: boolean;
+  txtSplitSource?: TxtSplitSessionSource;
 }
 
 export interface InspectInputOutcome {
-  readonly result: InspectionResult;
-  readonly session: InspectionSessionData;
+  result: InspectionResult;
+  session: InspectionSessionData;
 }
 
 interface ChapterConflictInfo {
-  readonly stem: string;
-  readonly txtFileName: string;
-  readonly txtSize: number;
-  readonly txtReader: LazyChapterContentReader;
-  readonly docxFileName: string;
-  readonly docxSize: number;
-  readonly docxReader: LazyChapterContentReader;
+  stem: string;
+  txtFileName: string;
+  txtSize: number;
+  txtReader: LazyChapterContentReader;
+  docxFileName: string;
+  docxSize: number;
+  docxReader: LazyChapterContentReader;
 }
 
 interface InternalChapterDraft {
-  readonly title: string;
-  readonly rawSourceName: string;
-  readonly contentType: ContentType;
-  readonly fileCount: number;
-  readonly totalBytes: number;
-  readonly reader: LazyChapterContentReader;
-  readonly conflict?: ChapterConflictInfo;
+  title: string;
+  rawSourceName: string;
+  contentType: ContentType;
+  fileCount: number;
+  totalBytes: number;
+  reader: LazyChapterContentReader;
+  conflict?: ChapterConflictInfo;
 }
 
 interface NovelSourceEntry {
-  readonly name: string;
-  readonly relativePath: string;
-  readonly ext: string;
-  readonly size: number;
-  readonly reader: LazyChapterContentReader;
+  name: string;
+  relativePath: string;
+  ext: string;
+  size: number;
+  reader: LazyChapterContentReader;
 }
 
 interface SingleTxtSource {
-  readonly name: string;
-  readonly readBytes: () => Promise<Uint8Array>;
+  name: string;
+  readBytes: () => Promise<Uint8Array>;
 }
 
 interface DirectoryPartition<TItem> {
-  readonly wrapperDir: string | null;
-  readonly rootArchives: Array<TItem>;
-  readonly rootLoose: Array<TItem>;
-  readonly subDirs: Map<string, Array<TItem>>;
+  wrapperDir: string | null;
+  rootArchives: Array<TItem>;
+  rootLoose: Array<TItem>;
+  subDirs: Map<string, Array<TItem>>;
 }
 
-const partitionDirectoryTree = <TItem extends { readonly ext: string }>(
-  items: ReadonlyArray<TItem>,
+const partitionDirectoryTree = <TItem extends { ext: string }>(
+  items: Array<TItem>,
   getPath: (item: TItem) => string,
   withRelPath: (item: TItem, relPath: string) => TItem,
 ): DirectoryPartition<TItem> => {
@@ -165,9 +165,8 @@ const partitionDirectoryTree = <TItem extends { readonly ext: string }>(
   return { wrapperDir: stripped.wrapperDir, rootArchives, rootLoose, subDirs };
 };
 
-const sortByNaturalPath = <T extends { readonly relativePath: string }>(
-  items: ReadonlyArray<T>,
-): Array<T> => [...items].toSorted((a, b) => compareCjkNatural(a.relativePath, b.relativePath));
+const sortByNaturalPath = <T extends { relativePath: string }>(items: Array<T>): Array<T> =>
+  items.toSorted((a, b) => compareCjkNatural(a.relativePath, b.relativePath));
 
 const createNovelChapterDraft = (
   entry: NovelSourceEntry,
@@ -188,17 +187,17 @@ const createNovelChapterDraft = (
 
 const buildMangaChapterFromFiles = (
   chapterName: string,
-  files: ReadonlyArray<RawInputFile>,
+  files: Array<RawInputFile>,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
   titleOverride?: string,
 ): InternalChapterDraft | null => {
   const stripped = stripSingleWrapperDir(files.map((item) => item.relativePath));
   const mappedFiles: Array<{
-    readonly file: File;
-    readonly relativePath: string;
-    readonly name: string;
-    readonly ext: string;
-    readonly size: number;
+    file: File;
+    relativePath: string;
+    name: string;
+    ext: string;
+    size: number;
   }> = [];
 
   for (let idx = 0; idx < files.length; idx += 1) {
@@ -255,7 +254,7 @@ const buildMangaChapterFromFiles = (
 };
 
 const buildNovelDraftsFromEntries = (
-  entries: ReadonlyArray<NovelSourceEntry>,
+  entries: Array<NovelSourceEntry>,
   titleOverride?: string,
 ): Array<InternalChapterDraft> => {
   const byStem = new Map<string, Array<NovelSourceEntry>>();
@@ -303,8 +302,8 @@ const buildNovelDraftsFromEntries = (
 
 const buildChapterFromZipEntries = (
   chapterName: string,
-  entries: ReadonlyArray<IndexedZipEntryMeta>,
-  createReader: (selections: ReadonlyArray<ZipEntrySelection>) => LazyChapterContentReader,
+  entries: Array<IndexedZipEntryMeta>,
+  createReader: (selections: Array<ZipEntrySelection>) => LazyChapterContentReader,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
   allowedContentType: ContentType,
   titleOverride?: string,
@@ -318,7 +317,7 @@ const buildChapterFromZipEntries = (
   }
 
   const stripped = stripSingleWrapperDir(entries.map((entry) => entry.normalizedPath));
-  const flattened: Array<{ readonly entry: IndexedZipEntryMeta; readonly relPath: string }> = [];
+  const flattened: Array<{ entry: IndexedZipEntryMeta; relPath: string }> = [];
 
   for (let idx = 0; idx < entries.length; idx += 1) {
     const entry = entries[idx];
@@ -350,7 +349,7 @@ const buildChapterFromZipEntries = (
       });
       return [];
     }
-    const sorted = [...flattened].toSorted((a, b) => compareCjkNatural(a.relPath, b.relPath));
+    const sorted = flattened.toSorted((a, b) => compareCjkNatural(a.relPath, b.relPath));
     const selections: Array<ZipEntrySelection> = sorted.map((item) => ({
       rawPath: item.entry.rawPath,
       name: item.entry.name,
@@ -398,28 +397,25 @@ const buildChapterFromZipEntries = (
 
 const inspectFlatNovelEntries = <
   TSource extends {
-    readonly name: string;
-    readonly ext: string;
-    readonly size: number;
-    readonly originalPath: string;
+    name: string;
+    ext: string;
+    size: number;
+    originalPath: string;
   },
 >(
-  items: ReadonlyArray<TSource>,
+  items: Array<TSource>,
   options: {
-    readonly nestedErrorPrefix: string;
-    readonly isReplace: boolean;
-    readonly replaceTitle?: string;
-    readonly createReader: (item: TSource, relPath: string) => LazyChapterContentReader;
-    readonly createSingleTxtReader: (
-      item: TSource,
-      entry: NovelSourceEntry,
-    ) => () => Promise<Uint8Array>;
+    nestedErrorPrefix: string;
+    isReplace: boolean;
+    replaceTitle?: string;
+    createReader: (item: TSource, relPath: string) => LazyChapterContentReader;
+    createSingleTxtReader: (item: TSource, entry: NovelSourceEntry) => () => Promise<Uint8Array>;
   },
   errors: Array<InspectionIssue<InspectionErrorCode>>,
 ): {
-  readonly drafts: Array<InternalChapterDraft>;
-  readonly wrapperDir: string | null;
-  readonly singleTxtFile?: SingleTxtSource;
+  drafts: Array<InternalChapterDraft>;
+  wrapperDir: string | null;
+  singleTxtFile?: SingleTxtSource;
 } => {
   const stripped = stripSingleWrapperDir(items.map((item) => item.originalPath));
   const novelEntries: Array<NovelSourceEntry> = [];
@@ -493,7 +489,7 @@ const inspectInnerZipEntry = async (
   allowedContentType: ContentType,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
   warnings: Array<InspectionIssue<InspectionWarningCode>>,
-): Promise<{ readonly drafts: Array<InternalChapterDraft>; readonly ignoredCount: number }> => {
+): Promise<{ drafts: Array<InternalChapterDraft>; ignoredCount: number }> => {
   const zeroCopyBlob = await sliceStoredZipEntryBlob(outerBlob, innerEntry);
   let innerBlob: Blob;
   let isStoredZeroCopy = false;
@@ -539,7 +535,7 @@ const inspectInnerZipEntry = async (
     return { drafts: [], ignoredCount: indexed.ignoredSystemFilesCount };
   }
 
-  const createReader = (selections: ReadonlyArray<ZipEntrySelection>): LazyChapterContentReader =>
+  const createReader = (selections: Array<ZipEntrySelection>): LazyChapterContentReader =>
     isStoredZeroCopy
       ? createZipEntriesChapterReader(innerBlob, selections)
       : createNestedDeflateZipChapterReader(outerBlob, innerEntry.rawPath, selections);
@@ -562,9 +558,9 @@ const inspectOuterZipBundle = async (
   warnings: Array<InspectionIssue<InspectionWarningCode>>,
   titleOverride?: string,
 ): Promise<{
-  readonly drafts: Array<InternalChapterDraft>;
-  readonly ignoredCount: number;
-  readonly isMultiChapterStructure: boolean;
+  drafts: Array<InternalChapterDraft>;
+  ignoredCount: number;
+  isMultiChapterStructure: boolean;
 }> => {
   const indexed = await indexZipArchive(archiveFile.file, 1);
   warnings.push(...indexed.warnings);
@@ -669,12 +665,12 @@ const inspectOuterZipBundle = async (
 };
 
 const inspectChapterArchives = async (
-  archives: ReadonlyArray<RawInputFile>,
+  archives: Array<RawInputFile>,
   allowedContentType: ContentType,
   titleOverride: string | undefined,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
   warnings: Array<InspectionIssue<InspectionWarningCode>>,
-): Promise<{ readonly drafts: Array<InternalChapterDraft>; readonly ignoredCount: number }> => {
+): Promise<{ drafts: Array<InternalChapterDraft>; ignoredCount: number }> => {
   const drafts: Array<InternalChapterDraft> = [];
   let ignoredCount = 0;
 
@@ -702,16 +698,16 @@ const inspectChapterArchives = async (
 };
 
 const inspectWorkMangaMode = async (
-  files: ReadonlyArray<RawInputFile>,
+  files: Array<RawInputFile>,
   replaceChapterId: number | undefined,
   replaceChapterTitle: string | undefined,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
   warnings: Array<InspectionIssue<InspectionWarningCode>>,
 ): Promise<{
-  readonly paradigm: 'B_MANGA_MULTI' | 'C_MANGA_SINGLE';
-  readonly drafts: Array<InternalChapterDraft>;
-  readonly ignoredCount: number;
-  readonly sourceBundleName?: string;
+  paradigm: 'B_MANGA_MULTI' | 'C_MANGA_SINGLE';
+  drafts: Array<InternalChapterDraft>;
+  ignoredCount: number;
+  sourceBundleName?: string;
 }> => {
   const isReplace = replaceChapterId !== undefined;
   const effectiveReplaceTitle = isReplace ? replaceChapterTitle : undefined;
@@ -824,16 +820,16 @@ const inspectWorkMangaMode = async (
 };
 
 const inspectWorkNovelMode = async (
-  files: ReadonlyArray<RawInputFile>,
+  files: Array<RawInputFile>,
   replaceChapterId: number | undefined,
   replaceChapterTitle: string | undefined,
   errors: Array<InspectionIssue<InspectionErrorCode>>,
   warnings: Array<InspectionIssue<InspectionWarningCode>>,
 ): Promise<{
-  readonly drafts: Array<InternalChapterDraft>;
-  readonly ignoredCount: number;
-  readonly sourceBundleName?: string;
-  readonly singleTxtFile?: SingleTxtSource;
+  drafts: Array<InternalChapterDraft>;
+  ignoredCount: number;
+  sourceBundleName?: string;
+  singleTxtFile?: SingleTxtSource;
 }> => {
   const isReplace = replaceChapterId !== undefined;
   const effectiveReplaceTitle = isReplace ? replaceChapterTitle : undefined;
@@ -932,8 +928,7 @@ export const inspectUploadInput = async (
   context: InspectionContext,
 ): Promise<InspectInputOutcome> => {
   const collected = await collectInputFiles(input);
-  const errors: Array<InspectionIssue<InspectionErrorCode>> = [...collected.errors];
-  const warnings: Array<InspectionIssue<InspectionWarningCode>> = [...collected.warnings];
+  const { errors, warnings } = collected;
   let ignoredSystemFilesCount = collected.ignoredSystemFilesCount;
 
   if (collected.files.length === 0 && errors.length === 0) {
@@ -987,7 +982,7 @@ export const inspectUploadInput = async (
     }
   }
 
-  const sortedDrafts = [...drafts].toSorted((a, b) => compareChapterTitles(a.title, b.title));
+  const sortedDrafts = drafts.toSorted((a, b) => compareChapterTitles(a.title, b.title));
 
   if (errors.length === 0 && sortedDrafts.length === 0) {
     errors.push({

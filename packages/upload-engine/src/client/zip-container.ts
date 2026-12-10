@@ -29,8 +29,8 @@ export const isZipFileEntry = (entry: Entry): entry is FileEntry =>
   !entry.directory && 'getData' in entry && typeof entry.getData === 'function';
 
 export interface OpenedZipArchive {
-  readonly entries: ReadonlyArray<Entry>;
-  readonly close: () => Promise<void>;
+  entries: Array<Entry>;
+  close: () => Promise<void>;
 }
 
 export const openZipEntries = async (source: Blob | Uint8Array): Promise<OpenedZipArchive> => {
@@ -64,14 +64,12 @@ export const openZipEntries = async (source: Blob | Uint8Array): Promise<OpenedZ
 type ZipSafetyViolationKind = 'encrypted' | 'bomb';
 
 export interface ZipSafetyViolation {
-  readonly kind: ZipSafetyViolationKind;
-  readonly message: string;
-  readonly path?: string;
+  kind: ZipSafetyViolationKind;
+  message: string;
+  path?: string;
 }
 
-export const inspectZipEntriesSafety = (
-  entries: ReadonlyArray<Entry>,
-): ZipSafetyViolation | null => {
+export const inspectZipEntriesSafety = (entries: Array<Entry>): ZipSafetyViolation | null => {
   if (entries.length > UPLOAD_LIMITS.MAX_BATCH_FILES) {
     return {
       kind: 'bomb',

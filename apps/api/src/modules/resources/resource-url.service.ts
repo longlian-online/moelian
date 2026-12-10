@@ -22,9 +22,7 @@ export class ResourceUrlService {
       .map((object) => this.storage.getPublicReadUrl(object.key));
   }
 
-  async getDirAllObjectUrlMap(
-    prefix: string,
-  ): Promise<Array<{ readonly key: string; readonly url: string }>> {
+  async getDirAllObjectUrlMap(prefix: string): Promise<Array<{ key: string; url: string }>> {
     const objects = await this.storage.listDirectoryObjects(prefix);
     return objects
       .filter((object) => object.size > 0)

@@ -3,17 +3,17 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
 
 export interface PasswordFieldProps {
-  readonly name: string;
-  readonly label: string;
-  readonly placeholder: string;
-  readonly autoComplete: 'current-password' | 'new-password';
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-  readonly isDisabled?: boolean;
-  readonly error?: string | null;
-  readonly description?: string;
-  readonly toggleShowLabel: string;
-  readonly toggleHideLabel: string;
+  name: string;
+  label: string;
+  placeholder: string;
+  autoComplete: 'current-password' | 'new-password';
+  value: string;
+  onChange: (value: string) => void;
+  isDisabled?: boolean;
+  error?: string | null;
+  description?: string;
+  toggleShowLabel: string;
+  toggleHideLabel: string;
 }
 
 export const PasswordField = ({

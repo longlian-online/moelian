@@ -8,9 +8,9 @@ import { SessionsService } from '#modules/sessions/sessions.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 
 export interface CleanupRunResult {
-  readonly resourcesCleaned: number;
-  readonly sessionsCleaned: number;
-  readonly failures: Array<'resources' | 'sessions'>;
+  resourcesCleaned: number;
+  sessionsCleaned: number;
+  failures: Array<'resources' | 'sessions'>;
 }
 
 @Injectable()

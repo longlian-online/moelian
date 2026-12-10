@@ -6,7 +6,7 @@ defineOptions({ name: 'WorkSearchPage' });
 
 type SearchTab = 'all' | 'manga' | 'novel';
 
-const tabs: ReadonlyArray<{ value: SearchTab; label: string }> = [
+const tabs: Array<{ value: SearchTab; label: string }> = [
   { value: 'all', label: '漫画&小说' },
   { value: 'manga', label: '漫画' },
   { value: 'novel', label: '小说' },

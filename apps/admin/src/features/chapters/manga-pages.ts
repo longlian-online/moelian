@@ -22,49 +22,49 @@ export const formatOutputPageNumber = (pageNumber: number): string =>
   `#${String(pageNumber).padStart(PAGE_NUMBER_PAD_LENGTH, '0')}`;
 
 export interface ExistingMangaEditablePage {
-  readonly kind: 'existing';
-  readonly pageId: string;
-  readonly storageName: string;
-  readonly previewUrl: string;
-  readonly displayName: string;
-  readonly size: number;
-  readonly kept: boolean;
+  kind: 'existing';
+  pageId: string;
+  storageName: string;
+  previewUrl: string;
+  displayName: string;
+  size: number;
+  kept: boolean;
 }
 
 export interface LocalMangaEditablePage {
-  readonly kind: 'added' | 'replaced';
-  readonly pageId: string;
-  readonly previewUrl: string;
-  readonly displayName: string;
-  readonly size: number;
-  readonly width: number;
-  readonly height: number;
-  readonly blob: Blob;
-  readonly ext: MangaAllowedExt;
-  readonly mimeType: string;
-  readonly kept: boolean;
+  kind: 'added' | 'replaced';
+  pageId: string;
+  previewUrl: string;
+  displayName: string;
+  size: number;
+  width: number;
+  height: number;
+  blob: Blob;
+  ext: MangaAllowedExt;
+  mimeType: string;
+  kept: boolean;
 }
 
 export type MangaEditablePage = ExistingMangaEditablePage | LocalMangaEditablePage;
 
 interface PlannedMangaPageUpload {
-  readonly storageName: string;
-  readonly size: number;
-  readonly blob: Blob;
-  readonly contentType: string;
+  storageName: string;
+  size: number;
+  blob: Blob;
+  contentType: string;
 }
 
 export interface MangaPagesSavePlan {
-  readonly keptCount: number;
-  readonly totalBytes: number;
-  readonly uploadFiles: ReadonlyArray<PlannedMangaPageUpload>;
-  readonly requestPages: ReadonlyArray<AdminChapterMangaPageItem>;
+  keptCount: number;
+  totalBytes: number;
+  uploadFiles: Array<PlannedMangaPageUpload>;
+  requestPages: Array<AdminChapterMangaPageItem>;
 }
 
 export const buildInitialMangaPages = (
-  pages: ReadonlyArray<AdminChapterPreviewMangaPage>,
+  pages: Array<AdminChapterPreviewMangaPage>,
   keyPrefix = 'page',
-): ReadonlyArray<ExistingMangaEditablePage> =>
+): Array<ExistingMangaEditablePage> =>
   pages.map((page, index) => ({
     kind: 'existing',
     pageId: `${keyPrefix}:existing:${index}:${page.storageName}`,
@@ -76,11 +76,11 @@ export const buildInitialMangaPages = (
   }));
 
 export const createLocalMangaPages = (
-  processed: ReadonlyArray<ProcessedMangaImage>,
+  processed: Array<ProcessedMangaImage>,
   kind: 'added' | 'replaced',
   createPageId: () => string,
   createPreviewUrl: (blob: Blob) => string,
-): ReadonlyArray<LocalMangaEditablePage> =>
+): Array<LocalMangaEditablePage> =>
   processed.map((image, index) => ({
     kind: index === 0 ? kind : 'added',
     pageId: createPageId(),
@@ -95,9 +95,7 @@ export const createLocalMangaPages = (
     kept: true,
   }));
 
-export const computeKeptOutputNumbers = (
-  pages: ReadonlyArray<MangaEditablePage>,
-): ReadonlyArray<number | null> => {
+export const computeKeptOutputNumbers = (pages: Array<MangaEditablePage>): Array<number | null> => {
   let keptCounter = 0;
   return pages.map((page) => {
     if (!page.kept) {
@@ -109,8 +107,8 @@ export const computeKeptOutputNumbers = (
 };
 
 export const areMangaPagesEqual = (
-  current: ReadonlyArray<MangaEditablePage>,
-  initial: ReadonlyArray<ExistingMangaEditablePage>,
+  current: Array<MangaEditablePage>,
+  initial: Array<ExistingMangaEditablePage>,
 ): boolean => {
   if (current.length !== initial.length) {
     return false;
@@ -133,10 +131,8 @@ export const areMangaPagesEqual = (
 };
 
 export const buildMangaPagesSavePlan = (
-  pages: ReadonlyArray<MangaEditablePage>,
-):
-  | { readonly ok: true; readonly plan: MangaPagesSavePlan }
-  | { readonly ok: false; readonly message: string } => {
+  pages: Array<MangaEditablePage>,
+): { ok: true; plan: MangaPagesSavePlan } | { ok: false; message: string } => {
   const keptPages = pages.filter((page) => page.kept);
   if (keptPages.length === 0) {
     return { ok: false, message: MIN_KEPT_PAGE_MESSAGE };

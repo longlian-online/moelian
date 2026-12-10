@@ -9,22 +9,24 @@ import { notFilter } from '@moelian/db';
 
 const REFRESH_RETENTION_MS = 7 * DAY_MS;
 
-export type RefreshSessionClientMeta = Readonly<
-  Partial<Pick<AdminRefreshSession, 'user_agent' | 'ip_address'>>
+export type RefreshSessionClientMeta = Partial<
+  Pick<AdminRefreshSession, 'user_agent' | 'ip_address'>
 >;
 
-export type CreateRefreshSessionInput = Readonly<
-  Pick<AdminRefreshSession, 'admin_id' | 'token_hash' | 'expires_at'> &
-    Partial<Pick<AdminRefreshSession, 'family_id'>>
+export type CreateRefreshSessionInput = Pick<
+  AdminRefreshSession,
+  'admin_id' | 'token_hash' | 'expires_at'
 > &
+  Partial<Pick<AdminRefreshSession, 'family_id'>> &
   RefreshSessionClientMeta;
 
-export type RotateRefreshSessionInput = Readonly<
-  Pick<AdminRefreshSession, 'admin_id' | 'family_id' | 'token_hash' | 'expires_at'>
+export type RotateRefreshSessionInput = Pick<
+  AdminRefreshSession,
+  'admin_id' | 'family_id' | 'token_hash' | 'expires_at'
 > &
   RefreshSessionClientMeta & {
-    readonly currentSessionId: AdminRefreshSession['id'];
-    readonly now: Date;
+    currentSessionId: AdminRefreshSession['id'];
+    now: Date;
   };
 
 @Injectable()

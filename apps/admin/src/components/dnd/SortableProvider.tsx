@@ -89,7 +89,7 @@ const CARD_SENSORS = [
 ];
 
 interface SortableConfigContextValue {
-  readonly disabled: boolean;
+  disabled: boolean;
 }
 
 const SortableConfigContext = createContext<SortableConfigContextValue>({
@@ -97,43 +97,43 @@ const SortableConfigContext = createContext<SortableConfigContextValue>({
 });
 
 interface DragSession<T> {
-  readonly activeId: SortableId;
-  readonly baseKey: string;
-  readonly baseItems: ReadonlyArray<T>;
-  readonly previewItems: ReadonlyArray<T>;
+  activeId: SortableId;
+  baseKey: string;
+  baseItems: Array<T>;
+  previewItems: Array<T>;
 }
 
 interface SortableRenderState<T> {
-  readonly items: ReadonlyArray<T>;
-  readonly activeId: SortableId | null;
-  readonly activeIndex: number;
-  readonly isDragging: boolean;
+  items: Array<T>;
+  activeId: SortableId | null;
+  activeIndex: number;
+  isDragging: boolean;
 }
 
 export interface SortableProviderProps<T> {
-  readonly items: ReadonlyArray<T>;
-  readonly getItemId: (item: T) => SortableId;
-  readonly disabled?: boolean;
-  readonly dragSurface?: SortableDragSurface;
-  readonly overlayClassName?: string;
-  readonly onCommit: (nextItems: ReadonlyArray<T>, moved: SortableMoveIndices) => void;
-  readonly renderOverlay: (item: T, index: number, items: ReadonlyArray<T>) => ReactNode;
-  readonly children: (state: SortableRenderState<T>) => ReactNode;
+  items: Array<T>;
+  getItemId: (item: T) => SortableId;
+  disabled?: boolean;
+  dragSurface?: SortableDragSurface;
+  overlayClassName?: string;
+  onCommit: (nextItems: Array<T>, moved: SortableMoveIndices) => void;
+  renderOverlay: (item: T, index: number, items: Array<T>) => ReactNode;
+  children: (state: SortableRenderState<T>) => ReactNode;
 }
 
 export interface UseSortableItemInput {
-  readonly id: SortableId;
-  readonly index: number;
-  readonly disabled?: boolean;
+  id: SortableId;
+  index: number;
+  disabled?: boolean;
 }
 
 export interface UseSortableItemResult {
-  readonly ref: (element: Element | null) => void;
-  readonly handleRef: (element: Element | null) => void;
-  readonly isDragging: boolean;
-  readonly isDragSource: boolean;
-  readonly isDropping: boolean;
-  readonly isDropTarget: boolean;
+  ref: (element: Element | null) => void;
+  handleRef: (element: Element | null) => void;
+  isDragging: boolean;
+  isDragSource: boolean;
+  isDropping: boolean;
+  isDropTarget: boolean;
 }
 
 export const useSortableItem = ({

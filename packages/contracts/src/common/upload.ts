@@ -51,7 +51,7 @@ const MANGA_ALLOWED_EXT_SET: ReadonlySet<string> = new Set(MANGA_ALLOWED_EXTS);
 const NOVEL_IMAGE_ALLOWED_EXT_SET: ReadonlySet<string> = new Set(NOVEL_IMAGE_ALLOWED_EXTS);
 const SINGLE_ASSET_ALLOWED_EXT_SET: ReadonlySet<string> = new Set(SINGLE_ASSET_ALLOWED_EXTS);
 
-const UPLOAD_FILE_NAME_ALLOWED_EXTS: ReadonlyArray<string> = [
+const UPLOAD_FILE_NAME_ALLOWED_EXTS = [
   ...new Set([...MANGA_ALLOWED_EXTS, ...NOVEL_IMAGE_ALLOWED_EXTS, ...SINGLE_ASSET_ALLOWED_EXTS]),
 ];
 
@@ -141,16 +141,16 @@ export type ChapterUploadManifestIssueCode =
   | 'EXTRA_JSON_FILE';
 
 export interface ChapterUploadManifestIssue {
-  readonly code: ChapterUploadManifestIssueCode;
-  readonly message: string;
-  readonly index?: number;
-  readonly storageName?: string;
+  code: ChapterUploadManifestIssueCode;
+  message: string;
+  index?: number;
+  storageName?: string;
 }
 
 export interface ChapterUploadManifestResult {
-  readonly valid: boolean;
-  readonly issues: ReadonlyArray<ChapterUploadManifestIssue>;
-  readonly totalBytes: number;
+  valid: boolean;
+  issues: Array<ChapterUploadManifestIssue>;
+  totalBytes: number;
 }
 
 const createChapterUploadFileIssue = (
@@ -198,7 +198,7 @@ export const isValidChapterUploadStorageName = (
 
 export const validateChapterUploadManifest = (
   contentType: ContentType,
-  files: ReadonlyArray<ChapterUploadFile>,
+  files: Array<ChapterUploadFile>,
 ): ChapterUploadManifestResult => {
   assertValidContentType(contentType);
 

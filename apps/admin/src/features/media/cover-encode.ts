@@ -1,8 +1,8 @@
 export interface PixelCropArea {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export const COVER_WEBP_QUALITY = 0.9;

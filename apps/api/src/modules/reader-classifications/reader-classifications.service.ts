@@ -36,7 +36,7 @@ type StoredClassificationSubmission = Prisma.ReaderClassificationSubmissionGetPa
   select: typeof SUBMISSION_WITH_TAGS_SELECT;
 }>;
 
-const sameSortedNumbers = (left: ReadonlyArray<number>, right: ReadonlyArray<number>): boolean => {
+const sameSortedNumbers = (left: Array<number>, right: Array<number>): boolean => {
   if (left.length !== right.length) return false;
   const sortedLeft = left.toSorted((a, b) => a - b);
   const sortedRight = right.toSorted((a, b) => a - b);

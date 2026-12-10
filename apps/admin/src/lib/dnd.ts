@@ -1,20 +1,16 @@
 export type SortableId = string | number;
 
 export interface SortableMoveIndices {
-  readonly from: number;
-  readonly to: number;
+  from: number;
+  to: number;
 }
 
 export interface SortableReorderResult<T> {
-  readonly items: ReadonlyArray<T>;
-  readonly move: SortableMoveIndices | null;
+  items: Array<T>;
+  move: SortableMoveIndices | null;
 }
 
-export const moveArrayItem = <T>(
-  items: ReadonlyArray<T>,
-  from: number,
-  to: number,
-): ReadonlyArray<T> => {
+export const moveArrayItem = <T>(items: Array<T>, from: number, to: number): Array<T> => {
   if (
     !Number.isInteger(from) ||
     !Number.isInteger(to) ||
@@ -33,12 +29,12 @@ export const moveArrayItem = <T>(
 };
 
 export const buildSortableOrderKey = <T>(
-  items: ReadonlyArray<T>,
+  items: Array<T>,
   getItemId: (item: T) => SortableId,
 ): string => items.map((item) => String(getItemId(item))).join('\0');
 
 export const moveSortableItemById = <T>(
-  items: ReadonlyArray<T>,
+  items: Array<T>,
   getItemId: (item: T) => SortableId,
   sourceId: SortableId,
   targetId: SortableId,
@@ -58,8 +54,8 @@ export const moveSortableItemById = <T>(
 };
 
 export const resolveCommittedSortableMove = <T>(
-  baseItems: ReadonlyArray<T>,
-  previewItems: ReadonlyArray<T>,
+  baseItems: Array<T>,
+  previewItems: Array<T>,
   getItemId: (item: T) => SortableId,
   activeId: SortableId,
 ): SortableMoveIndices | null => {

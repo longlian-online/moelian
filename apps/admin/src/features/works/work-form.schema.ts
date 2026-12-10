@@ -17,15 +17,15 @@ import type { WorkTagBadge } from '@moelian/contracts/common';
 export type WorkFormMode = 'create' | 'update';
 
 export interface WorkFormValues {
-  readonly title: string;
-  readonly contentType: ContentType;
-  readonly lengthType: LengthType;
-  readonly serialStatus: SerialStatus;
-  readonly author: string;
-  readonly group: string;
-  readonly description: string;
-  readonly genreTagIds: Array<number>;
-  readonly endingTagId: number | null;
+  title: string;
+  contentType: ContentType;
+  lengthType: LengthType;
+  serialStatus: SerialStatus;
+  author: string;
+  group: string;
+  description: string;
+  genreTagIds: Array<number>;
+  endingTagId: number | null;
 }
 
 export const WORK_TITLE_MAX_LENGTH = AdminWorkCreateBodySchema.shape.title.maxLength ?? 64;
@@ -48,7 +48,7 @@ export const DEFAULT_CREATE_WORK_VALUES: WorkFormValues = {
 };
 
 export const assembleWorkTagIds = (
-  genreTagIds: ReadonlyArray<number>,
+  genreTagIds: Array<number>,
   endingTagId: number | null,
 ): Array<number> => {
   const combined = endingTagId !== null ? [...genreTagIds, endingTagId] : [...genreTagIds];
@@ -56,10 +56,10 @@ export const assembleWorkTagIds = (
 };
 
 export const splitWorkTagsToForm = (
-  tags: ReadonlyArray<WorkTagBadge>,
+  tags: Array<WorkTagBadge>,
 ): {
-  readonly genreTagIds: Array<number>;
-  readonly endingTagId: number | null;
+  genreTagIds: Array<number>;
+  endingTagId: number | null;
 } => {
   const { genreTags, endingTags } = splitClassificationTags(tags);
   return {
@@ -83,7 +83,7 @@ export const workDetailToFormValues = (work: AdminWorkDetail): WorkFormValues =>
   };
 };
 
-const areIdListsEqual = (a: ReadonlyArray<number>, b: ReadonlyArray<number>): boolean => {
+const areIdListsEqual = (a: Array<number>, b: Array<number>): boolean => {
   if (a.length !== b.length) {
     return false;
   }

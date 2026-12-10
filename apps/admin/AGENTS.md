@@ -71,7 +71,7 @@
 - **时间与时区单一真源**：日期与时间格式化统一从 `@moelian/contracts/common` 导入 `SITE_TIME_ZONE`、`formatSiteDate`、`formatSiteDateTime`，不引入外部日期库，不硬编码 `'Asia/Shanghai'`。
 - **React Compiler 与全仓风格纪律**：
   - 避免在 `useEffect` 内调用 `setState`（优先用派生状态如 `WorkCover` 的 `failedSrc === src`，或命令式 DOM 写入），避免在组件/Hook 中写 `try/finally` 触发 React Compiler bailout。
-  - 全量服从根仓库门禁：`func-style: expression`（组件与 Hook 用 `export const X = (...) => ...`）、`Array<T>` / `ReadonlyArray<T>`、对象契约优先 `interface`、禁 `any` 与无依据 `as`、原生 `<button>` 显式声明 `type`、注释正文 ≤2 行且单行 JSDoc 写在同一行。
+  - 全量服从根仓库门禁：`func-style: expression`（组件与 Hook 用 `export const X = (...) => ...`）、`Array<T>`（仅在满足根规范所有权边界原则时使用 `ReadonlyArray<T>`）、对象契约优先 `interface`、禁 `any` 与无依据 `as`、原生 `<button>` 显式声明 `type`、注释正文 ≤2 行且单行 JSDoc 写在同一行。
 
 ## 前端单测与交付前验证
 

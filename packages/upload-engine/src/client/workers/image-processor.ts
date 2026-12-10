@@ -82,14 +82,14 @@ const toEmscriptenModuleOpts = (
 };
 
 interface EmscriptenInitModule {
-  readonly init: (moduleOptionOverrides?: Record<string, unknown>) => Promise<unknown>;
+  init: (moduleOptionOverrides?: Record<string, unknown>) => Promise<unknown>;
 }
 
 interface CodecLoader {
-  readonly encodeWebp: (imageData: ImageData, quality: number) => Promise<Uint8Array>;
-  readonly decodeWebp: (bytes: Uint8Array) => Promise<ImageData>;
-  readonly decodeJpeg: (bytes: Uint8Array) => Promise<ImageData>;
-  readonly decodePng: (bytes: Uint8Array) => Promise<ImageData>;
+  encodeWebp: (imageData: ImageData, quality: number) => Promise<Uint8Array>;
+  decodeWebp: (bytes: Uint8Array) => Promise<ImageData>;
+  decodeJpeg: (bytes: Uint8Array) => Promise<ImageData>;
+  decodePng: (bytes: Uint8Array) => Promise<ImageData>;
 }
 
 const createLazyCodecLoader = (initWasm?: WasmInitializer): CodecLoader => {
@@ -220,7 +220,7 @@ const sliceLongStripRgba = (imageData: ImageData, maxSliceHeight: number): Array
 };
 
 export interface ImageProcessor {
-  readonly processImage: (request: ProcessImageRequest) => Promise<ProcessImageResult>;
+  processImage: (request: ProcessImageRequest) => Promise<ProcessImageResult>;
 }
 
 export const createImageProcessor = (initWasm?: WasmInitializer): ImageProcessor => {

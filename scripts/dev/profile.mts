@@ -96,66 +96,66 @@ export class DevCliError extends Error {
 }
 
 export interface ParsedDevCliOptions {
-  readonly admin: boolean;
-  readonly api: boolean;
-  readonly main: boolean;
-  readonly apiTarget?: string;
-  readonly noApi: boolean;
-  readonly env: string;
-  readonly reset: boolean;
-  readonly noGateway: boolean;
-  readonly verbose: boolean;
+  admin: boolean;
+  api: boolean;
+  main: boolean;
+  apiTarget?: string;
+  noApi: boolean;
+  env: string;
+  reset: boolean;
+  noGateway: boolean;
+  verbose: boolean;
 }
 
 export interface TargetPlan {
-  readonly apps: ReadonlyArray<DevAppName>;
-  readonly apiMode: DevApiMode;
-  readonly env: DevEnvName;
-  readonly needsLocalDb: boolean;
-  readonly reset: boolean;
-  readonly verbose: boolean;
+  apps: Array<DevAppName>;
+  apiMode: DevApiMode;
+  env: DevEnvName;
+  needsLocalDb: boolean;
+  reset: boolean;
+  verbose: boolean;
 }
 
 export interface DevPorts {
-  readonly api: number;
-  readonly admin: number;
-  readonly main: number;
-  readonly db: number;
+  api: number;
+  admin: number;
+  main: number;
+  db: number;
 }
 
 export interface ResolvedDevProfile {
-  readonly repoRoot: string;
-  readonly plan: TargetPlan;
-  readonly useGateway: boolean;
-  readonly needsDockerPostgres: boolean;
-  readonly usesExternalLocalDb: boolean;
-  readonly ports: DevPorts;
-  readonly databaseUrl?: string;
-  readonly localStorageDir: string;
-  readonly apiEnv: Readonly<Record<string, string>>;
-  readonly adminEnv: Readonly<Record<string, string>>;
-  readonly mainEnv: Readonly<Record<string, string>>;
-  readonly urls: {
-    readonly admin: string;
-    readonly api: string;
-    readonly docs: string;
-    readonly main: string;
+  repoRoot: string;
+  plan: TargetPlan;
+  useGateway: boolean;
+  needsDockerPostgres: boolean;
+  usesExternalLocalDb: boolean;
+  ports: DevPorts;
+  databaseUrl?: string;
+  localStorageDir: string;
+  apiEnv: Record<string, string>;
+  adminEnv: Record<string, string>;
+  mainEnv: Record<string, string>;
+  urls: {
+    admin: string;
+    api: string;
+    docs: string;
+    main: string;
   };
-  readonly sitSummary?: {
-    readonly dbHost?: string;
-    readonly cosBucket?: string;
-    readonly apiUrl?: string;
+  sitSummary?: {
+    dbHost?: string;
+    cosBucket?: string;
+    apiUrl?: string;
   };
 }
 
 export interface ResolveDevProfileInput {
-  readonly repoRoot: string;
-  readonly plan: TargetPlan;
-  readonly containerRuntime: ContainerRuntime;
-  readonly orbstackHttpsEnabled?: boolean;
-  readonly noGateway?: boolean;
-  readonly localEnvOverrides?: Readonly<Record<string, string>> | null;
-  readonly sitEnvVars?: Readonly<Record<string, string>> | null;
+  repoRoot: string;
+  plan: TargetPlan;
+  containerRuntime: ContainerRuntime;
+  orbstackHttpsEnabled?: boolean;
+  noGateway?: boolean;
+  localEnvOverrides?: Record<string, string> | null;
+  sitEnvVars?: Record<string, string> | null;
 }
 
 const parsePort = (raw: string | undefined, fallback: number): number => {
@@ -177,9 +177,7 @@ const redactHost = (rawUrl: string): string => {
   }
 };
 
-export const resolveConfiguredPorts = (
-  localOverrides: Readonly<Record<string, string>> = {},
-): DevPorts => ({
+export const resolveConfiguredPorts = (localOverrides: Record<string, string> = {}): DevPorts => ({
   api: parsePort(localOverrides.API_PORT, DEFAULT_PORTS.api),
   admin: parsePort(localOverrides.ADMIN_PORT, DEFAULT_PORTS.admin),
   main: parsePort(localOverrides.MAIN_PORT, DEFAULT_PORTS.main),
@@ -187,7 +185,7 @@ export const resolveConfiguredPorts = (
 });
 
 /** 归一化并校验用户 CLI 参数（含 --api [local|sit]、--no-api、--no-gateway），拒绝未知选项。 */
-export const normalizeDevArgv = (rawArgv: ReadonlyArray<string>): Array<string> => {
+export const normalizeDevArgv = (rawArgv: Array<string>): Array<string> => {
   if (rawArgv.length > 0 && rawArgv[0] !== undefined && SUBCOMMANDS.has(rawArgv[0])) {
     const extra = rawArgv.slice(1).filter((token) => token !== '-h' && token !== '--help');
     if (extra.length > 0) {

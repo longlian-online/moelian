@@ -52,27 +52,27 @@ const MESSAGES = {
 
 type FileScope =
   | {
-      readonly layer: 'modules';
-      readonly domain: string;
-      readonly file: string;
-      readonly virtualDir: string;
+      layer: 'modules';
+      domain: string;
+      file: string;
+      virtualDir: string;
     }
   | {
-      readonly layer: 'jobs';
-      readonly job: string;
-      readonly file: string;
-      readonly virtualDir: string;
+      layer: 'jobs';
+      job: string;
+      file: string;
+      virtualDir: string;
     }
   | {
-      readonly layer: 'infra';
-      readonly cap: string;
-      readonly file: string;
-      readonly virtualDir: string;
+      layer: 'infra';
+      cap: string;
+      file: string;
+      virtualDir: string;
     }
   | {
-      readonly layer: 'root' | 'tests';
-      readonly file: string;
-      readonly virtualDir: string;
+      layer: 'root' | 'tests';
+      file: string;
+      virtualDir: string;
     };
 
 const parseFileScope = (filename: string): FileScope | null => {
@@ -113,8 +113,8 @@ const parseFileScope = (filename: string): FileScope | null => {
 };
 
 interface ResolvedApiSpecifier {
-  readonly kind: 'relative' | 'subpath';
-  readonly resolved: string;
+  kind: 'relative' | 'subpath';
+  resolved: string;
 }
 
 const resolveApiSpecifier = (

@@ -13,15 +13,15 @@ import { AdminUpdateBodySchema } from '@moelian/contracts/admin';
 import type { AdminListItem } from '@moelian/contracts/admin';
 
 export interface EditAdminNicknameDialogProps {
-  readonly admin: AdminListItem | null;
-  readonly onClose: () => void;
+  admin: AdminListItem | null;
+  onClose: () => void;
 }
 
 interface EditNicknameBodyProps {
-  readonly admin: AdminListItem;
-  readonly isSubmitting: boolean;
-  readonly onSubmittingChange: (submitting: boolean) => void;
-  readonly onClose: () => void;
+  admin: AdminListItem;
+  isSubmitting: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
+  onClose: () => void;
 }
 
 const EditNicknameBody = ({

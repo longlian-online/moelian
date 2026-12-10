@@ -60,7 +60,7 @@ const loadCompiledWasm = (specifier: string): Promise<WebAssembly.Module> => {
   return cached;
 };
 
-const getEmscriptenWasmSpecifiers = (): Readonly<Record<EmscriptenCodecKind, string>> => ({
+const getEmscriptenWasmSpecifiers = (): Record<EmscriptenCodecKind, string> => ({
   'webp-encode': WebAssembly.validate(WASM_SIMD_PROBE)
     ? '@jsquash/webp/codec/enc/webp_enc_simd.wasm'
     : '@jsquash/webp/codec/enc/webp_enc.wasm',

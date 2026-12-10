@@ -53,12 +53,12 @@ export const formatShortSiteDate = (date: string): string =>
   date.length >= SITE_DATE_FULL_LENGTH ? date.slice(5, SITE_DATE_FULL_LENGTH) : date;
 
 export const hasReadingTrendActivity = (
-  days: ReadonlyArray<Pick<AnalyticsMetrics, 'detailViews' | 'chapterViews' | 'completions'>>,
+  days: Array<Pick<AnalyticsMetrics, 'detailViews' | 'chapterViews' | 'completions'>>,
 ): boolean =>
   days.some((day) => day.detailViews > 0 || day.chapterViews > 0 || day.completions > 0);
 
 export const hasEngagementTrendActivity = (
-  days: ReadonlyArray<Pick<AnalyticsMetrics, 'completionRate' | 'shareClicks' | 'quoteClicks'>>,
+  days: Array<Pick<AnalyticsMetrics, 'completionRate' | 'shareClicks' | 'quoteClicks'>>,
   isNovel: boolean,
 ): boolean =>
   days.some(
@@ -66,7 +66,7 @@ export const hasEngagementTrendActivity = (
   );
 
 export const hasTrendActivity = (
-  days: ReadonlyArray<
+  days: Array<
     Pick<
       AnalyticsMetrics,
       'detailViews' | 'chapterViews' | 'completions' | 'shareClicks' | 'quoteClicks'
@@ -82,6 +82,5 @@ export const hasTrendActivity = (
       day.quoteClicks > 0,
   );
 
-export const hasStayActivity = (
-  days: ReadonlyArray<Pick<AnalyticsDay, 'averageStayMs'>>,
-): boolean => days.some((day) => day.averageStayMs !== null && day.averageStayMs > 0);
+export const hasStayActivity = (days: Array<Pick<AnalyticsDay, 'averageStayMs'>>): boolean =>
+  days.some((day) => day.averageStayMs !== null && day.averageStayMs > 0);

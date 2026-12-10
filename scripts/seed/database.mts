@@ -77,67 +77,67 @@ export const TRUNCATE_TABLES = [
 ] as const;
 
 export interface SeedDevDatabaseOptions {
-  readonly mode?: 'if-empty' | 'reset';
-  readonly storageDir?: string;
-  readonly bcryptRounds?: number;
-  readonly now?: Date;
+  mode?: 'if-empty' | 'reset';
+  storageDir?: string;
+  bcryptRounds?: number;
+  now?: Date;
 }
 
 export interface SeedDevDatabaseResult {
-  readonly status: 'seeded' | 'skipped';
-  readonly accounts: typeof DEV_SEED_ACCOUNTS;
-  readonly counts?: {
-    readonly admins: number;
-    readonly tags: number;
-    readonly works: number;
-    readonly chapters: number;
-    readonly feedbacks: number;
-    readonly classifications: number;
-    readonly analyticsEvents: number;
+  status: 'seeded' | 'skipped';
+  accounts: typeof DEV_SEED_ACCOUNTS;
+  counts?: {
+    admins: number;
+    tags: number;
+    works: number;
+    chapters: number;
+    feedbacks: number;
+    classifications: number;
+    analyticsEvents: number;
   };
 }
 
 interface SeedWorkSpec {
-  readonly slug: string;
-  readonly title: string;
-  readonly contentType: ContentType;
-  readonly author: string;
-  readonly group?: string;
-  readonly description: string;
-  readonly serialStatus: SerialStatus;
-  readonly lengthType: LengthType;
-  readonly status: PublishStatus;
-  readonly hasCover: boolean;
-  readonly coverKey?: string;
-  readonly publishedChapters: number;
-  readonly draftChapters: number;
-  readonly createdDaysAgo: number;
-  readonly endingTag?: 'HE' | 'BE' | 'OE';
-  readonly genreTags: ReadonlyArray<string>;
-  readonly trafficTier: 'flagship' | 'high' | 'medium' | 'low' | 'none';
+  slug: string;
+  title: string;
+  contentType: ContentType;
+  author: string;
+  group?: string;
+  description: string;
+  serialStatus: SerialStatus;
+  lengthType: LengthType;
+  status: PublishStatus;
+  hasCover: boolean;
+  coverKey?: string;
+  publishedChapters: number;
+  draftChapters: number;
+  createdDaysAgo: number;
+  endingTag?: 'HE' | 'BE' | 'OE';
+  genreTags: Array<string>;
+  trafficTier: 'flagship' | 'high' | 'medium' | 'low' | 'none';
 }
 
 interface PendingChapterRecord {
-  readonly workIndex: number;
-  readonly title: string;
-  readonly sortOrder: number;
-  readonly pageCount: number | null;
-  readonly wordCount: number | null;
-  readonly productKey: string;
-  readonly status: PublishStatus;
-  readonly publishedAt: Date | null;
-  readonly uploaderIndex: number;
+  workIndex: number;
+  title: string;
+  sortOrder: number;
+  pageCount: number | null;
+  wordCount: number | null;
+  productKey: string;
+  status: PublishStatus;
+  publishedAt: Date | null;
+  uploaderIndex: number;
 }
 
 interface SeedAdminSpec {
-  readonly username: string;
-  readonly nickname: string;
-  readonly status: AccountStatus;
-  readonly useAdminPassword: boolean;
-  readonly avatarKey?: string;
+  username: string;
+  nickname: string;
+  status: AccountStatus;
+  useAdminPassword: boolean;
+  avatarKey?: string;
 }
 
-const ADMIN_SPECS: ReadonlyArray<SeedAdminSpec> = [
+const ADMIN_SPECS: Array<SeedAdminSpec> = [
   {
     username: DEV_SEED_ACCOUNTS.admin.username,
     nickname: DEV_SEED_ACCOUNTS.admin.nickname,
@@ -207,7 +207,7 @@ const GENRE_TAGS = [
 
 const TAG_COVER_COUNT = 6;
 
-const WORK_SPECS: ReadonlyArray<SeedWorkSpec> = [
+const WORK_SPECS: Array<SeedWorkSpec> = [
   {
     slug: 'seed-manga',
     title: '晴空下的图书馆',
@@ -774,9 +774,9 @@ const WORK_SPECS: ReadonlyArray<SeedWorkSpec> = [
   },
 ];
 
-const FEEDBACK_SEEDS: ReadonlyArray<{
-  readonly content: string;
-  readonly contact: string | null;
+const FEEDBACK_SEEDS: Array<{
+  content: string;
+  contact: string | null;
 }> = [
   { content: '手机端单页切换很顺手，顺便催更一下雨夜便利店～', contact: '@moelian_reader' },
   { content: '小说阅读页的暖色调很护眼，希望能增加更多冬日治愈中篇。', contact: null },
@@ -843,7 +843,7 @@ const FEEDBACK_SEEDS: ReadonlyArray<{
   { content: '从朋友推荐过来的，一口气收藏了七八部治愈短篇，宝藏站点！', contact: null },
 ];
 
-const FLAGSHIP_MANGA_TITLES: ReadonlyArray<string> = [
+const FLAGSHIP_MANGA_TITLES: Array<string> = [
   '遗落的借阅卡',
   '窗边的薄荷糖',
   '雨后的旧书架',
@@ -870,7 +870,7 @@ const FLAGSHIP_MANGA_TITLES: ReadonlyArray<string> = [
   '春分特别番外（待发）',
 ];
 
-const FLAGSHIP_NOVEL_TITLES: ReadonlyArray<string> = [
+const FLAGSHIP_NOVEL_TITLES: Array<string> = [
   '雾气与红茶',
   '初雪与归途',
   '阁楼里的铜风铃',
@@ -913,7 +913,7 @@ const buildNovelBlocks = (
   chapterTitle: string,
   chapterOrder: number,
   includeIllustration: boolean,
-): ReadonlyArray<NovelIndexBlock> => {
+): Array<NovelIndexBlock> => {
   if (workTitle === '冬日茶话会' && chapterOrder === 1) {
     return [
       {
@@ -1242,10 +1242,7 @@ export const seedDevDatabase = async (
         select: { id: true, work_id: true, sort_order: true, status: true },
       });
 
-      const publishedChaptersByWork = new Map<
-        number,
-        Array<{ readonly id: number; readonly sortOrder: number }>
-      >();
+      const publishedChaptersByWork = new Map<number, Array<{ id: number; sortOrder: number }>>();
       for (const ch of createdChapters) {
         if (ch.status !== PublishStatus.Published) continue;
         const list = publishedChaptersByWork.get(ch.work_id) ?? [];
@@ -1264,11 +1261,11 @@ export const seedDevDatabase = async (
 
       // 为前 8 部已上架作品生成覆盖全部 3 种场景的读者分类提交，便于验证筛选与投票统计。
       const classificationSpecs: Array<{
-        readonly workIndex: number;
-        readonly scene: ReaderClassificationScene;
-        readonly endingTag?: 'HE' | 'BE' | 'OE';
-        readonly tags: ReadonlyArray<string>;
-        readonly daysAgo: number;
+        workIndex: number;
+        scene: ReaderClassificationScene;
+        endingTag?: 'HE' | 'BE' | 'OE';
+        tags: Array<string>;
+        daysAgo: number;
       }> = [
         {
           workIndex: 0,
@@ -1363,7 +1360,7 @@ export const seedDevDatabase = async (
 
       const classificationPayloads: Array<Prisma.ReaderClassificationSubmissionCreateManyInput> =
         [];
-      const classificationTagNames: Array<ReadonlyArray<string>> = [];
+      const classificationTagNames: Array<Array<string>> = [];
       for (const spec of classificationSpecs) {
         const work = createdWorks[spec.workIndex];
         if (!work) continue;

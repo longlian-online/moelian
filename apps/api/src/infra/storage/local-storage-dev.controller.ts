@@ -31,7 +31,7 @@ const CONTENT_TYPE_BY_EXT: Readonly<Record<string, string>> = {
 const resolveContentType = (filePath: string): string =>
   CONTENT_TYPE_BY_EXT[extname(filePath).toLowerCase()] ?? 'application/octet-stream';
 
-const isStringArray = (value: unknown): value is ReadonlyArray<string> =>
+const isStringArray = (value: unknown): value is Array<string> =>
   Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 const extractStorageKey = (rawKey: unknown): string => {
@@ -68,9 +68,9 @@ export class LocalStorageDevController {
 
   @Put('*key')
   async uploadObject(
-    @Param('key') rawKey: string | ReadonlyArray<string> | undefined,
+    @Param('key') rawKey: string | Array<string> | undefined,
     @Req() req: NodeRequest,
-  ): Promise<{ readonly ok: true }> {
+  ): Promise<{ ok: true }> {
     const storage = this.requireLocalStorage();
     const key = extractStorageKey(rawKey);
     const searchParams = new URL(req.url ?? '/', 'http://localhost').searchParams;
@@ -85,7 +85,7 @@ export class LocalStorageDevController {
 
   @Get('*key')
   async getObject(
-    @Param('key') rawKey: string | ReadonlyArray<string> | undefined,
+    @Param('key') rawKey: string | Array<string> | undefined,
     @Req() req: NodeRequest,
     @Res({ passthrough: true }) res: NodeResponse,
   ): Promise<StreamableFile> {

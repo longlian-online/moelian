@@ -17,17 +17,17 @@ export const AnalyticsDatePresetSchema = z.enum(['7d', '30d', 'custom']);
 export type AnalyticsDatePreset = z.infer<typeof AnalyticsDatePresetSchema>;
 
 export interface SiteDateRange {
-  readonly start: string;
-  readonly end: string;
+  start: string;
+  end: string;
 }
 
 export interface ResolvedAnalyticsDateRange extends SiteDateRange {
-  readonly preset: AnalyticsDatePreset;
+  preset: AnalyticsDatePreset;
 }
 
 export type CustomDateRangeValidationResult =
-  | { readonly valid: true; readonly start: string; readonly end: string }
-  | { readonly valid: false; readonly message: string };
+  | { valid: true; start: string; end: string }
+  | { valid: false; message: string };
 
 export const DEFAULT_ANALYTICS_PRESET: AnalyticsDatePreset = '7d';
 
@@ -39,9 +39,9 @@ export const createAnalyticsDateRangeSearchFields = () => ({
 export const toNormalizedDateSearchPatch = (
   range: ResolvedAnalyticsDateRange,
 ): {
-  readonly preset: AnalyticsDatePreset;
-  readonly start: string | undefined;
-  readonly end: string | undefined;
+  preset: AnalyticsDatePreset;
+  start: string | undefined;
+  end: string | undefined;
 } => ({
   preset: range.preset,
   start: range.preset === 'custom' ? range.start : undefined,
@@ -71,9 +71,9 @@ export const validateCustomDateRange = (
 
 export const resolveAnalyticsDateRange = (
   input: {
-    readonly preset?: AnalyticsDatePreset;
-    readonly start?: string;
-    readonly end?: string;
+    preset?: AnalyticsDatePreset;
+    start?: string;
+    end?: string;
   },
   now: Date = new Date(),
 ): ResolvedAnalyticsDateRange => {

@@ -5,7 +5,7 @@ type TagSize = 'small' | 'medium' | 'large';
 type TagPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 interface Props {
-  tags?: ReadonlyArray<WorkTagBadge>;
+  tags?: Array<WorkTagBadge>;
   size?: TagSize;
   position?: TagPosition;
 }

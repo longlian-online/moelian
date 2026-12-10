@@ -51,22 +51,21 @@ import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 import { CHAPTER_WITH_WORK_INCLUDE, ChaptersMapper } from './chapters.mapper.ts';
 import type { PublicChapterIndexItemRow } from './chapters.mapper.ts';
 
-export type CreateUploadedChapterInput = Readonly<
-  Pick<Chapter, 'work_id' | 'title' | 'sort_order' | 'page_count' | 'word_count'>
+export type CreateUploadedChapterInput = Pick<
+  Chapter,
+  'work_id' | 'title' | 'sort_order' | 'page_count' | 'word_count'
 > & {
-  readonly product_id: number;
-  readonly uploader_id: number;
-  readonly status?: PublishStatus;
-  readonly published_at?: Date | null;
+  product_id: number;
+  uploader_id: number;
+  status?: PublishStatus;
+  published_at?: Date | null;
 };
 
-export type ReplaceUploadedChapterInput = Readonly<
-  Pick<Chapter, 'title' | 'page_count' | 'word_count'>
-> & {
-  readonly product_id: number;
-  readonly uploader_id: number;
-  readonly status?: PublishStatus;
-  readonly published_at?: Date | null;
+export type ReplaceUploadedChapterInput = Pick<Chapter, 'title' | 'page_count' | 'word_count'> & {
+  product_id: number;
+  uploader_id: number;
+  status?: PublishStatus;
+  published_at?: Date | null;
 };
 
 @Injectable()
@@ -220,7 +219,7 @@ export class ChaptersService {
     }
   }
 
-  async reorder(workId: number, chapterIds: ReadonlyArray<number>): Promise<void> {
+  async reorder(workId: number, chapterIds: Array<number>): Promise<void> {
     await this.db.$transaction(async (tx) => {
       if (!(await this.worksService.lockWorkInTx(workId, tx))) {
         throw new AppError('NOT_FOUND');
@@ -264,7 +263,7 @@ export class ChaptersService {
 
       const targets = await tx.chapter.findMany({
         where: {
-          id: { in: [...input.chapterIds] },
+          id: { in: input.chapterIds },
           work_id: workId,
           deleted_at: null,
         },
@@ -354,7 +353,7 @@ export class ChaptersService {
 
       const targets = await tx.chapter.findMany({
         where: {
-          id: { in: [...input.chapterIds] },
+          id: { in: input.chapterIds },
           work_id: workId,
           deleted_at: null,
         },
@@ -414,7 +413,7 @@ export class ChaptersService {
     const currentResource = await this.requireActiveProductResource(chapter.product_id);
     const oldPrefix = normalizeStoragePrefix(currentResource.key);
     const existingObjects = await this.storage.listDirectoryObjects(oldPrefix);
-    const imageFiles: Array<{ readonly name: string; readonly size: number }> = [];
+    const imageFiles: Array<{ name: string; size: number }> = [];
     const existingImageStems = new Set<string>();
     let imageBytes = 0;
 
@@ -641,7 +640,7 @@ export class ChaptersService {
   }
 
   private async publishChaptersInTx(
-    chapters: ReadonlyArray<{ readonly id: number; readonly published_at: Date | null }>,
+    chapters: Array<{ id: number; published_at: Date | null }>,
     now: Date,
     tx: DbTransactionClient,
   ): Promise<void> {

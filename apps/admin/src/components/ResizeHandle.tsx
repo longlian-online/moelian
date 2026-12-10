@@ -110,9 +110,9 @@ const resizeHandleVariants = tv({
 });
 
 export interface ResizeHandleProps extends UseEdgeResizeOptions {
-  readonly 'aria-label': string;
-  readonly className?: string;
-  readonly testId?: string;
+  'aria-label': string;
+  className?: string;
+  testId?: string;
 }
 
 /** 1D 边缘拖拽分割线组件；交互状态机由 useEdgeResize 驱动，本文件仅负责统一视觉呈现。 */

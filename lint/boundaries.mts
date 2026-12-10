@@ -16,21 +16,15 @@ const PARENT_RELATIVE_PREFIXES = RELATIVE_PREFIXES.filter((prefix) => prefix !==
 // 拦截 ../../{admin,api} 既能堵住兄弟应用越界，又不误伤包内同级子目录（如 ../admin）。
 const DEEP_PARENT_RELATIVE_PREFIXES = PARENT_RELATIVE_PREFIXES.filter((prefix) => prefix !== '../');
 
-const expandPrefixedPatterns = (
-  prefixes: ReadonlyArray<string>,
-  dirs: ReadonlyArray<string>,
-): Array<string> =>
+const expandPrefixedPatterns = (prefixes: Array<string>, dirs: Array<string>): Array<string> =>
   prefixes.flatMap((prefix) => dirs.flatMap((dir) => [`${prefix}${dir}`, `${prefix}${dir}/**`]));
 
-const expandPrefixedFilePatterns = (
-  prefixes: ReadonlyArray<string>,
-  files: ReadonlyArray<string>,
-): Array<string> =>
+const expandPrefixedFilePatterns = (prefixes: Array<string>, files: Array<string>): Array<string> =>
   prefixes.flatMap((prefix) =>
     files.flatMap((file) => [`${prefix}${file}`, `${prefix}${file}.ts`]),
   );
 
-const expandPackagePatterns = (packages: ReadonlyArray<string>): Array<string> =>
+const expandPackagePatterns = (packages: Array<string>): Array<string> =>
   packages.flatMap((pkg) => [pkg, `${pkg}/**`]);
 
 const CROSS_PACKAGE_RELATIVE_PATTERNS = expandPrefixedPatterns(PARENT_RELATIVE_PREFIXES, [

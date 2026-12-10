@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { StatusBadge } from '@/components/StatusBadge';
 import type { StatusBadgeTone } from '@/components/StatusBadge';
 
-const ALL_TONES: ReadonlyArray<{ readonly tone: StatusBadgeTone; readonly label: string }> = [
+const ALL_TONES: Array<{ tone: StatusBadgeTone; label: string }> = [
   { tone: 'neutral', label: '草稿' },
   { tone: 'accent', label: '连载中' },
   { tone: 'success', label: '已上架' },

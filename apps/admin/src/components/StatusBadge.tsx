@@ -6,13 +6,13 @@ import { tv } from '@/lib/tv';
 export type StatusBadgeTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 
 export interface StatusBadgeProps {
-  readonly tone?: StatusBadgeTone;
-  readonly variant?: 'primary' | 'secondary' | 'tertiary' | 'soft';
-  readonly size?: 'sm' | 'md' | 'lg';
-  readonly dot?: boolean;
-  readonly icon?: ReactNode;
-  readonly children: ReactNode;
-  readonly className?: string;
+  tone?: StatusBadgeTone;
+  variant?: 'primary' | 'secondary' | 'tertiary' | 'soft';
+  size?: 'sm' | 'md' | 'lg';
+  dot?: boolean;
+  icon?: ReactNode;
+  children: ReactNode;
+  className?: string;
 }
 
 const TONE_TO_CHIP_COLOR: Record<

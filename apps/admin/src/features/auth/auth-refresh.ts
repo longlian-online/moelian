@@ -13,27 +13,27 @@ const DEFAULT_BROADCAST_FLUSH_MS = 25;
 const ADMIN_DISABLED_CODE: AppErrorCode = 'ADMIN_DISABLED';
 
 export interface AuthRuntimeHandlers {
-  readonly executeRefresh: () => Promise<AuthTokenResponse>;
-  readonly executeLogout: () => Promise<void>;
-  readonly clearQueryCache: () => void;
-  readonly navigateToLogin: (options: { readonly preserveRedirect: boolean }) => void;
-  readonly navigateAfterPeerLogin: () => void;
-  readonly notify: (reason: AuthLogoutReason) => void;
-  readonly channel?: AuthChannel;
-  readonly broadcastFlushMs?: number;
+  executeRefresh: () => Promise<AuthTokenResponse>;
+  executeLogout: () => Promise<void>;
+  clearQueryCache: () => void;
+  navigateToLogin: (options: { preserveRedirect: boolean }) => void;
+  navigateAfterPeerLogin: () => void;
+  notify: (reason: AuthLogoutReason) => void;
+  channel?: AuthChannel;
+  broadcastFlushMs?: number;
 }
 
 export interface RefreshSessionOptions {
-  readonly failedToken?: string | null;
+  failedToken?: string | null;
 }
 
 export interface InvalidateSessionOptions {
-  readonly reason: AuthLogoutReason;
-  readonly broadcast: boolean;
+  reason: AuthLogoutReason;
+  broadcast: boolean;
 }
 
 interface InFlightRefreshState {
-  readonly promise: Promise<string | null>;
+  promise: Promise<string | null>;
   committedToken: string | null;
 }
 

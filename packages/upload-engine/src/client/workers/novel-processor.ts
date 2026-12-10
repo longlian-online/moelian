@@ -95,11 +95,9 @@ const XHTML_INLINE_TAGS: ReadonlySet<string> = new Set([
   'wbr',
 ]);
 
-type OrderedXmlNode = Readonly<Record<string, unknown>>;
+type OrderedXmlNode = Record<string, unknown>;
 
-type DocumentFlowToken =
-  | { readonly kind: 'text'; readonly value: string }
-  | { readonly kind: 'image'; readonly target: string };
+type DocumentFlowToken = { kind: 'text'; value: string } | { kind: 'image'; target: string };
 
 const isRecord = (value: unknown): value is OrderedXmlNode =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -124,7 +122,7 @@ const getNodeTagName = (node: OrderedXmlNode): string | null => {
   return null;
 };
 
-const getNodeChildren = (node: OrderedXmlNode, tagName: string): ReadonlyArray<OrderedXmlNode> => {
+const getNodeChildren = (node: OrderedXmlNode, tagName: string): Array<OrderedXmlNode> => {
   const raw = node[tagName];
   if (!Array.isArray(raw)) {
     return [];
@@ -138,7 +136,7 @@ const getNodeChildren = (node: OrderedXmlNode, tagName: string): ReadonlyArray<O
   return result;
 };
 
-const parseOrderedXml = (xmlText: string): ReadonlyArray<OrderedXmlNode> => {
+const parseOrderedXml = (xmlText: string): Array<OrderedXmlNode> => {
   const parsed: unknown = ORDERED_XML_PARSER.parse(xmlText);
   if (!Array.isArray(parsed)) {
     return [];
@@ -205,7 +203,7 @@ const cleanParagraphLines = (raw: string): Array<string> => {
 
 const withZipFileMap = async <TResult>(
   bytes: Uint8Array,
-  runner: (entryMap: ReadonlyMap<string, FileEntry>) => Promise<TResult>,
+  runner: (entryMap: Map<string, FileEntry>) => Promise<TResult>,
 ): Promise<TResult> => {
   const archive = await openZipEntries(bytes);
   try {
@@ -229,23 +227,18 @@ const withZipFileMap = async <TResult>(
   }
 };
 
-const lookupZipEntry = (
-  map: ReadonlyMap<string, FileEntry>,
-  targetPath: string,
-): FileEntry | undefined => map.get(targetPath) ?? map.get(targetPath.toLowerCase());
+const lookupZipEntry = (map: Map<string, FileEntry>, targetPath: string): FileEntry | undefined =>
+  map.get(targetPath) ?? map.get(targetPath.toLowerCase());
 
 interface NovelExtractionCollector {
-  readonly blocks: Array<NovelIndexBlock>;
-  readonly images: Array<ProcessNovelImage>;
-  readonly pushText: (rawText: string) => void;
-  readonly registerImage: (
-    zipPath: string,
-    entryMap: ReadonlyMap<string, FileEntry>,
-  ) => Promise<void>;
-  readonly flushTokens: (
-    tokens: ReadonlyArray<DocumentFlowToken>,
+  blocks: Array<NovelIndexBlock>;
+  images: Array<ProcessNovelImage>;
+  pushText: (rawText: string) => void;
+  registerImage: (zipPath: string, entryMap: Map<string, FileEntry>) => Promise<void>;
+  flushTokens: (
+    tokens: Array<DocumentFlowToken>,
     resolveImagePath: (target: string) => string | undefined,
-    entryMap: ReadonlyMap<string, FileEntry>,
+    entryMap: Map<string, FileEntry>,
   ) => Promise<void>;
 }
 
@@ -262,7 +255,7 @@ const createNovelCollector = (): NovelExtractionCollector => {
 
   const registerImage = async (
     zipPath: string,
-    entryMap: ReadonlyMap<string, FileEntry>,
+    entryMap: Map<string, FileEntry>,
   ): Promise<void> => {
     const existingStem = imageStemByZipPath.get(zipPath);
     if (existingStem !== undefined) {
@@ -303,9 +296,9 @@ const createNovelCollector = (): NovelExtractionCollector => {
   };
 
   const flushTokens = async (
-    tokens: ReadonlyArray<DocumentFlowToken>,
+    tokens: Array<DocumentFlowToken>,
     resolveImagePath: (target: string) => string | undefined,
-    entryMap: ReadonlyMap<string, FileEntry>,
+    entryMap: Map<string, FileEntry>,
   ): Promise<void> => {
     let textBuffer = '';
     for (const token of tokens) {
@@ -331,10 +324,10 @@ const createNovelCollector = (): NovelExtractionCollector => {
   return { blocks, images, pushText, registerImage, flushTokens };
 };
 
-const parseDocxRels = (relsXml: string): ReadonlyMap<string, string> => {
+const parseDocxRels = (relsXml: string): Map<string, string> => {
   const nodes = parseOrderedXml(relsXml);
   const relMap = new Map<string, string>();
-  const walk = (list: ReadonlyArray<OrderedXmlNode>): void => {
+  const walk = (list: Array<OrderedXmlNode>): void => {
     for (const node of list) {
       const tag = getNodeTagName(node);
       if (tag === null) {
@@ -356,7 +349,7 @@ const parseDocxRels = (relsXml: string): ReadonlyMap<string, string> => {
 };
 
 const collectDocxParagraphTokens = (
-  nodes: ReadonlyArray<OrderedXmlNode>,
+  nodes: Array<OrderedXmlNode>,
   tokens: Array<DocumentFlowToken>,
 ): void => {
   for (const node of nodes) {
@@ -410,8 +403,8 @@ const collectDocxParagraphTokens = (
 const parseDocxBytes = (
   bytes: Uint8Array,
 ): Promise<{
-  readonly blocks: ReadonlyArray<NovelIndexBlock>;
-  readonly images: ReadonlyArray<ProcessNovelImage>;
+  blocks: Array<NovelIndexBlock>;
+  images: Array<ProcessNovelImage>;
 }> =>
   withZipFileMap(bytes, async (entryMap) => {
     const docEntry = lookupZipEntry(entryMap, 'word/document.xml');
@@ -426,7 +419,7 @@ const parseDocxBytes = (
         : new Map<string, string>();
 
     const collector = createNovelCollector();
-    const walkContainer = async (nodes: ReadonlyArray<OrderedXmlNode>): Promise<void> => {
+    const walkContainer = async (nodes: Array<OrderedXmlNode>): Promise<void> => {
       for (const node of nodes) {
         const tag = getNodeTagName(node);
         if (tag === null) {
@@ -456,7 +449,7 @@ const parseDocxBytes = (
   });
 
 const findFirstTagRecursive = (
-  nodes: ReadonlyArray<OrderedXmlNode>,
+  nodes: Array<OrderedXmlNode>,
   targetLocalName: string,
 ): OrderedXmlNode | null => {
   for (const node of nodes) {
@@ -476,7 +469,7 @@ const findFirstTagRecursive = (
 };
 
 const collectXhtmlInlineTokens = (
-  nodes: ReadonlyArray<OrderedXmlNode>,
+  nodes: Array<OrderedXmlNode>,
   tokens: Array<DocumentFlowToken>,
 ): void => {
   for (const node of nodes) {
@@ -517,8 +510,8 @@ const collectXhtmlInlineTokens = (
 const parseEpubBytes = (
   bytes: Uint8Array,
 ): Promise<{
-  readonly blocks: ReadonlyArray<NovelIndexBlock>;
-  readonly images: ReadonlyArray<ProcessNovelImage>;
+  blocks: Array<NovelIndexBlock>;
+  images: Array<ProcessNovelImage>;
 }> =>
   withZipFileMap(bytes, async (entryMap) => {
     const containerEntry = lookupZipEntry(entryMap, 'META-INF/container.xml');
@@ -541,7 +534,7 @@ const parseEpubBytes = (
 
     const manifestMap = new Map<string, string>();
     const spineIds: Array<string> = [];
-    const walkOpf = (nodes: ReadonlyArray<OrderedXmlNode>): void => {
+    const walkOpf = (nodes: Array<OrderedXmlNode>): void => {
       for (const node of nodes) {
         const tag = getNodeTagName(node);
         if (tag === null) {
@@ -567,10 +560,7 @@ const parseEpubBytes = (
 
     const collector = createNovelCollector();
 
-    const walkXhtmlBody = async (
-      nodes: ReadonlyArray<OrderedXmlNode>,
-      xhtmlDir: string,
-    ): Promise<void> => {
+    const walkXhtmlBody = async (nodes: Array<OrderedXmlNode>, xhtmlDir: string): Promise<void> => {
       const resolveImg = (src: string): string => resolveRelativeZipPath(xhtmlDir, src);
       const looseTokens: Array<DocumentFlowToken> = [];
       const flushLoose = async (): Promise<void> => {
@@ -659,8 +649,8 @@ const parseEpubBytes = (
 export const processNovelDocument = async (
   request: ProcessNovelRequest,
 ): Promise<ProcessNovelResult> => {
-  let rawBlocks: ReadonlyArray<NovelIndexBlock>;
-  let images: ReadonlyArray<ProcessNovelImage> = [];
+  let rawBlocks: Array<NovelIndexBlock>;
+  let images: Array<ProcessNovelImage> = [];
   let detectedEncoding: string | undefined;
 
   switch (request.format) {

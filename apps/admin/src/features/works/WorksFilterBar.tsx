@@ -57,27 +57,24 @@ import {
 import type { WorksListSearch } from './work-search-params';
 
 export interface WorksFilterBarProps {
-  readonly search: WorksListSearch;
-  readonly total: number | undefined;
-  readonly tags: ReadonlyArray<AdminTagAllItem>;
-  readonly tagsLoading: boolean;
-  readonly viewMode: WorksViewMode;
-  readonly onViewModeChange: (mode: WorksViewMode) => void;
-  readonly onSearchChange: (
-    next: WorksListSearch,
-    options?: { readonly replace?: boolean },
-  ) => void;
-  readonly onClearFilters: () => void;
+  search: WorksListSearch;
+  total: number | undefined;
+  tags: Array<AdminTagAllItem>;
+  tagsLoading: boolean;
+  viewMode: WorksViewMode;
+  onViewModeChange: (mode: WorksViewMode) => void;
+  onSearchChange: (next: WorksListSearch, options?: { replace?: boolean }) => void;
+  onClearFilters: () => void;
 }
 
 interface EnumFilterSelectProps<TValue extends string> {
-  readonly ariaLabel: string;
-  readonly className: string;
-  readonly placeholder: string;
-  readonly value: TValue | undefined;
-  readonly options: ReadonlyArray<EnumOption<TValue>>;
-  readonly parseKey: (key: Key | null) => TValue | undefined;
-  readonly onSelect: (nextValue: TValue | undefined) => void;
+  ariaLabel: string;
+  className: string;
+  placeholder: string;
+  value: TValue | undefined;
+  options: ReadonlyArray<EnumOption<TValue>>;
+  parseKey: (key: Key | null) => TValue | undefined;
+  onSelect: (nextValue: TValue | undefined) => void;
 }
 
 const EnumFilterSelect = <TValue extends string>({

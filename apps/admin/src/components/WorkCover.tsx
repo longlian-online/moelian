@@ -7,13 +7,13 @@ import { tv } from '@/lib/tv';
 export const WORK_COVER_ASPECT_RATIO = 278 / 400;
 
 export interface WorkCoverProps {
-  readonly src?: string | null;
-  readonly alt: string;
-  readonly size?: 'xs' | 'sm' | 'md' | 'fluid';
-  readonly badgeTopLeft?: ReactNode;
-  readonly badgeTopRight?: ReactNode;
-  readonly hoverLift?: boolean;
-  readonly className?: string;
+  src?: string | null;
+  alt: string;
+  size?: 'xs' | 'sm' | 'md' | 'fluid';
+  badgeTopLeft?: ReactNode;
+  badgeTopRight?: ReactNode;
+  hoverLift?: boolean;
+  className?: string;
 }
 
 const workCoverVariants = tv({

@@ -69,7 +69,7 @@ export class AnalyticsIngestService {
 
   private async resolveWorkTarget(
     event: PublicWorkAnalyticsEventBody,
-  ): Promise<{ readonly workId: number; readonly chapterId: number | null }> {
+  ): Promise<{ workId: number; chapterId: number | null }> {
     if (event.kind === 'detail') {
       const work = await this.db.work.findFirst({
         where: { id: event.id, status: PublishStatus.Published, deleted_at: null },

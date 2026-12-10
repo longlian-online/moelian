@@ -8,13 +8,13 @@ import type { AdminFeedbackListItem } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
 
 export interface FeedbackDetailDialogProps {
-  readonly item: AdminFeedbackListItem | null;
-  readonly onClose: () => void;
-  readonly positionLabel?: string;
-  readonly canPrev?: boolean;
-  readonly canNext?: boolean;
-  readonly onPrev?: () => void;
-  readonly onNext?: () => void;
+  item: AdminFeedbackListItem | null;
+  onClose: () => void;
+  positionLabel?: string;
+  canPrev?: boolean;
+  canNext?: boolean;
+  onPrev?: () => void;
+  onNext?: () => void;
 }
 
 const countUnicodeChars = (value: string): number => {

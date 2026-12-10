@@ -3,28 +3,28 @@ import { create } from 'zustand';
 export type ConfirmTone = 'accent' | 'warning' | 'danger';
 
 export interface ConfirmOptions {
-  readonly title: string;
-  readonly description?: string;
-  readonly confirmLabel?: string;
-  readonly cancelLabel?: string;
-  readonly tone?: ConfirmTone;
+  title: string;
+  description?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: ConfirmTone;
 }
 
 interface ResolvedConfirmOptions {
-  readonly title: string;
-  readonly description?: string;
-  readonly confirmLabel: string;
-  readonly cancelLabel: string;
-  readonly tone: ConfirmTone;
+  title: string;
+  description?: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  tone: ConfirmTone;
 }
 
 interface ConfirmState {
-  readonly open: boolean;
-  readonly options: ResolvedConfirmOptions | null;
-  readonly resolver: ((confirmed: boolean) => void) | null;
-  readonly openConfirm: (options: ConfirmOptions) => Promise<boolean>;
-  readonly resolveConfirm: (confirmed: boolean) => void;
-  readonly reset: () => void;
+  open: boolean;
+  options: ResolvedConfirmOptions | null;
+  resolver: ((confirmed: boolean) => void) | null;
+  openConfirm: (options: ConfirmOptions) => Promise<boolean>;
+  resolveConfirm: (confirmed: boolean) => void;
+  reset: () => void;
 }
 
 const DEFAULT_CONFIRM_LABEL = '确认';

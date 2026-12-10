@@ -3,8 +3,8 @@ import { cn } from '@/lib/tv';
 import { clampCompletionRatePercent, formatCompletionRate } from './format';
 
 export interface CompletionRateCellProps {
-  readonly value: number | null;
-  readonly className?: string;
+  value: number | null;
+  className?: string;
 }
 
 export const CompletionRateCell = ({ value, className }: CompletionRateCellProps) => {

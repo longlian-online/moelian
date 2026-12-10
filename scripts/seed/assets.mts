@@ -5,32 +5,32 @@ import { deflateSync } from 'node:zlib';
 import { countNovelWords, NOVEL_INDEX_FILENAME } from '@moelian/contracts/common';
 import type { NovelIndexBlock } from '@moelian/contracts/common';
 
-type RgbColor = readonly [number, number, number];
-type CoverPalette = readonly [RgbColor, RgbColor, RgbColor, RgbColor];
+type RgbColor = [number, number, number];
+type CoverPalette = [RgbColor, RgbColor, RgbColor, RgbColor];
 
 export interface SeedAssetFile {
-  readonly key: string;
-  readonly content: Buffer;
-  readonly size: number;
+  key: string;
+  content: Buffer;
+  size: number;
 }
 
 export interface SeedMangaChapterAsset {
-  readonly prefix: string;
-  readonly files: ReadonlyArray<SeedAssetFile>;
-  readonly pageCount: number;
-  readonly totalBytes: number;
+  prefix: string;
+  files: Array<SeedAssetFile>;
+  pageCount: number;
+  totalBytes: number;
 }
 
 export interface SeedNovelChapterAsset {
-  readonly prefix: string;
-  readonly files: ReadonlyArray<SeedAssetFile>;
-  readonly wordCount: number;
-  readonly totalBytes: number;
+  prefix: string;
+  files: Array<SeedAssetFile>;
+  wordCount: number;
+  totalBytes: number;
 }
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-const COVER_PALETTES: ReadonlyArray<CoverPalette> = [
+const COVER_PALETTES: Array<CoverPalette> = [
   [
     [242, 232, 224],
     [153, 104, 102],
@@ -81,7 +81,7 @@ const COVER_PALETTES: ReadonlyArray<CoverPalette> = [
   ],
 ];
 
-const MANGA_TINTS: ReadonlyArray<RgbColor> = [
+const MANGA_TINTS: Array<RgbColor> = [
   [219, 186, 179],
   [206, 179, 170],
   [214, 198, 178],
@@ -90,7 +90,7 @@ const MANGA_TINTS: ReadonlyArray<RgbColor> = [
   [194, 206, 222],
 ];
 
-const AVATAR_PALETTES: ReadonlyArray<readonly [RgbColor, RgbColor, RgbColor]> = [
+const AVATAR_PALETTES: Array<[RgbColor, RgbColor, RgbColor]> = [
   [
     [244, 234, 228],
     [153, 104, 102],
@@ -143,7 +143,7 @@ const makePngChunk = (type: string, data: Buffer): Buffer => {
 const encodeIndexedPng = (
   width: number,
   height: number,
-  palette: ReadonlyArray<RgbColor>,
+  palette: Array<RgbColor>,
   paintPixelIndex: (x: number, y: number) => number,
 ): Buffer => {
   const stride = width + 1;
@@ -205,7 +205,7 @@ const renderCoverPng = (palette: CoverPalette, bandOffset: number): Buffer =>
     return 0;
   });
 
-const renderAvatarPng = (palette: readonly [RgbColor, RgbColor, RgbColor]): Buffer =>
+const renderAvatarPng = (palette: [RgbColor, RgbColor, RgbColor]): Buffer =>
   encodeIndexedPng(128, 128, palette, (x, y) => {
     const dx = x - 64;
     const dy = y - 50;
@@ -218,7 +218,7 @@ const renderAvatarPng = (palette: readonly [RgbColor, RgbColor, RgbColor]): Buff
 
 // 生成 800x1150 漫画样板页，按页序变换分镜矩形排布便于在阅读器与预览中直观区分页次。
 const renderMangaPagePng = (pageIndex: number, tint: RgbColor): Buffer => {
-  const palette: ReadonlyArray<RgbColor> = [[249, 246, 240], [62, 54, 50], [238, 232, 224], tint];
+  const palette: Array<RgbColor> = [[249, 246, 240], [62, 54, 50], [238, 232, 224], tint];
   const splitY = 390 + (pageIndex % 3) * 70;
   const splitX = 330 + (pageIndex % 2) * 140;
 
@@ -251,7 +251,7 @@ const renderMangaPagePng = (pageIndex: number, tint: RgbColor): Buffer => {
 };
 
 const renderIllustrationPng = (): Buffer => {
-  const palette: ReadonlyArray<RgbColor> = [
+  const palette: Array<RgbColor> = [
     [235, 222, 212],
     [204, 155, 143],
     [139, 101, 96],
@@ -273,10 +273,10 @@ const makeAsset = (key: string, content: Buffer): SeedAssetFile => ({
 
 // 惰性缓存程序化模板字节，避免为数十部作品与上百话重复执行 PNG 压缩。
 let cachedTemplates: {
-  readonly covers: ReadonlyArray<Buffer>;
-  readonly avatars: ReadonlyArray<Buffer>;
-  readonly mangaPages: ReadonlyArray<Buffer>;
-  readonly illustration: Buffer;
+  covers: Array<Buffer>;
+  avatars: Array<Buffer>;
+  mangaPages: Array<Buffer>;
+  illustration: Buffer;
 } | null = null;
 
 const getTemplates = () => {
@@ -335,8 +335,8 @@ export const createMangaChapterAsset = (
 
 export const createNovelChapterAsset = (
   prefix: string,
-  blocks: ReadonlyArray<NovelIndexBlock>,
-  illustrationNames: ReadonlyArray<string> = [],
+  blocks: Array<NovelIndexBlock>,
+  illustrationNames: Array<string> = [],
 ): SeedNovelChapterAsset => {
   const { illustration } = getTemplates();
   const indexBuffer = Buffer.from(JSON.stringify(blocks), 'utf8');
@@ -354,8 +354,8 @@ export const createNovelChapterAsset = (
 
 export const writeSeedAssets = async (
   storageDir: string,
-  files: ReadonlyArray<SeedAssetFile>,
-  options?: { readonly overwrite?: boolean },
+  files: Array<SeedAssetFile>,
+  options?: { overwrite?: boolean },
 ): Promise<void> => {
   const overwrite = options?.overwrite ?? true;
   const rootDir = resolve(storageDir);

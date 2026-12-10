@@ -41,34 +41,34 @@ const PublishedChapterNotice = () => (
 );
 
 export interface NovelChapterEditTarget {
-  readonly id: number;
-  readonly title: string;
-  readonly status: PublishStatus;
+  id: number;
+  title: string;
+  status: PublishStatus;
 }
 
 export interface NovelChapterEditDialogProps {
-  readonly workId: number;
-  readonly chapter: NovelChapterEditTarget | null;
-  readonly isOpen: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+  workId: number;
+  chapter: NovelChapterEditTarget | null;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 type SubmitErrorState =
-  | { readonly kind: 'conflict'; readonly message: string }
-  | { readonly kind: 'error'; readonly message: string }
+  | { kind: 'conflict'; message: string }
+  | { kind: 'error'; message: string }
   | null;
 
 interface NovelChapterEditFormProps {
-  readonly workId: number;
-  readonly chapter: NovelChapterEditTarget;
-  readonly previewBlocks: ReadonlyArray<AdminChapterPreviewNovelBlock>;
-  readonly keyPrefix: string;
-  readonly isSubmitting: boolean;
-  readonly dirtyFormKeyRef: RefObject<string | null>;
-  readonly onSubmittingChange: (submitting: boolean) => void;
-  readonly onRequestClose: () => void;
-  readonly onForceClose: () => void;
-  readonly onReloadLatest: () => void;
+  workId: number;
+  chapter: NovelChapterEditTarget;
+  previewBlocks: Array<AdminChapterPreviewNovelBlock>;
+  keyPrefix: string;
+  isSubmitting: boolean;
+  dirtyFormKeyRef: RefObject<string | null>;
+  onSubmittingChange: (submitting: boolean) => void;
+  onRequestClose: () => void;
+  onForceClose: () => void;
+  onReloadLatest: () => void;
 }
 
 const NovelChapterEditForm = ({
@@ -84,14 +84,14 @@ const NovelChapterEditForm = ({
   onReloadLatest,
 }: NovelChapterEditFormProps) => {
   const [initialBuild] = useState(() => buildEditableBlocksFromPreview(previewBlocks, keyPrefix));
-  const [blocks, setBlocks] = useState<ReadonlyArray<NovelEditableBlock>>(() => initialBuild.items);
+  const [blocks, setBlocks] = useState<Array<NovelEditableBlock>>(() => initialBuild.items);
   const [submitError, setSubmitError] = useState<SubmitErrorState>(null);
 
   const isDirty = !areEditableBlocksEqual(blocks, initialBuild.items);
   const hasUnresolvedImages = initialBuild.unresolvedImageCount > 0;
   const isConflict = submitError?.kind === 'conflict';
 
-  const handleBlocksChange = (nextBlocks: ReadonlyArray<NovelEditableBlock>): void => {
+  const handleBlocksChange = (nextBlocks: Array<NovelEditableBlock>): void => {
     setBlocks(nextBlocks);
     if (submitError?.kind === 'error') {
       setSubmitError(null);

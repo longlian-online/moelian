@@ -43,16 +43,16 @@ const isContentTypeFilter = (value: unknown): value is ContentTypeFilter =>
   ContentTypeFilterSchema.safeParse(value).success;
 
 export interface TagWorksDialogProps {
-  readonly open: boolean;
-  readonly tag: AdminTagListItem | null;
-  readonly onOpenChange: (open: boolean) => void;
+  open: boolean;
+  tag: AdminTagListItem | null;
+  onOpenChange: (open: boolean) => void;
 }
 
 interface TagWorksBodyProps {
-  readonly tag: AdminTagListItem;
-  readonly isSubmitting: boolean;
-  readonly onSubmittingChange: (submitting: boolean) => void;
-  readonly onClose: () => void;
+  tag: AdminTagListItem;
+  isSubmitting: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
+  onClose: () => void;
 }
 
 const isWorkBoundToTag = (work: AdminWorkListItem, tagId: number): boolean =>
@@ -70,8 +70,8 @@ const columnHelper = createDataTableColumnHelper<AdminWorkListItem>();
 
 const createTagWorksColumns = (
   tag: AdminTagListItem,
-  pendingChanges: ReadonlyMap<number, boolean>,
-): ReadonlyArray<DataTableColumnDef<AdminWorkListItem>> => {
+  pendingChanges: Map<number, boolean>,
+): Array<DataTableColumnDef<AdminWorkListItem>> => {
   const isEndingTag = tag.kind === 'Ending';
   return columnHelper.columns([
     columnHelper.accessor('title', {
@@ -178,9 +178,7 @@ const TagWorksBody = ({ tag, isSubmitting, onSubmittingChange, onClose }: TagWor
     desc: true,
   });
   const [page, setPage] = useState(1);
-  const [pendingChanges, setPendingChanges] = useState<ReadonlyMap<number, boolean>>(
-    () => new Map(),
-  );
+  const [pendingChanges, setPendingChanges] = useState<Map<number, boolean>>(() => new Map());
 
   const [searchInput, setSearchInput] = useDebouncedSearchValue(committedQ, (nextQ) => {
     setCommittedQ(nextQ?.slice(0, WORK_SEARCH_MAX_LENGTH));

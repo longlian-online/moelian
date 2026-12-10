@@ -13,12 +13,10 @@ import type {
 import { ObjectStorageService } from './object-storage.service.ts';
 
 // COS SDK 的 .d.ts 将 XML 数组字段标为必选，但空目录或全成功响应在运行时可能省略对应节点。
-const cosContents = (result: {
-  Contents?: ReadonlyArray<COS.CosObject>;
-}): ReadonlyArray<COS.CosObject> => result.Contents ?? [];
+const cosContents = (result: { Contents?: Array<COS.CosObject> }): Array<COS.CosObject> =>
+  result.Contents ?? [];
 
-const cosErrors = (result: { Error?: ReadonlyArray<unknown> }): ReadonlyArray<unknown> =>
-  result.Error ?? [];
+const cosErrors = (result: { Error?: Array<unknown> }): Array<unknown> => result.Error ?? [];
 
 const isCosNotFoundError = (error: unknown): boolean => {
   if (typeof error !== 'object' || error === null) return false;
@@ -51,7 +49,7 @@ const toCosError = (error: unknown, fallbackMessage: string): Error => {
 const stripLeadingSlash = (key: string): string => (key.startsWith('/') ? key.slice(1) : key);
 
 const readHeader = (
-  headers: Readonly<Record<string, unknown>> | undefined,
+  headers: Record<string, unknown> | undefined,
   targetName: string,
 ): string | undefined => {
   if (!headers) {
@@ -291,7 +289,7 @@ export class CosObjectStorageService extends ObjectStorageService {
     }
   }
 
-  async deleteObjects(keys: ReadonlyArray<string>): Promise<void> {
+  async deleteObjects(keys: Array<string>): Promise<void> {
     if (keys.length === 0) {
       return;
     }

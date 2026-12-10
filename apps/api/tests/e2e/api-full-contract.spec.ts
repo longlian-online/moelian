@@ -35,7 +35,7 @@ const signToken = (admin: AuthAdmin): Promise<string> =>
   signTestAccessToken(admin, TEST_JWT_SECRET);
 
 const extractRefreshCookie = (headers: {
-  readonly 'set-cookie'?: string | number | ReadonlyArray<string>;
+  'set-cookie'?: string | number | Array<string>;
 }): string | undefined => {
   const raw = headers['set-cookie'];
   const headerStr = Array.isArray(raw) ? raw.join('; ') : typeof raw === 'string' ? raw : '';
@@ -67,8 +67,8 @@ describe('Full AppModule E2E 契约与安全验收（10 域 57 端点，PGlite �
   });
 
   const bootFullApp = async (options?: {
-    readonly docsEnabled?: boolean;
-    readonly storage?: ObjectStorageService;
+    docsEnabled?: boolean;
+    storage?: ObjectStorageService;
   }) => {
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('DATABASE_URL', 'postgresql://e2e:e2e@127.0.0.1:5432/moelian_api_test');
@@ -485,7 +485,7 @@ describe('Full AppModule E2E 契约与安全验收（10 域 57 端点，PGlite �
         meta.event === 'server.error',
     );
     expect(serverErrorCalls).toHaveLength(1);
-    const loggedMeta = serverErrorCalls[0]?.[1] as { readonly error?: unknown };
+    const loggedMeta = serverErrorCalls[0]?.[1] as { error?: unknown };
     expect(loggedMeta.error).toBe(boom);
     const sanitized = sanitizeLogValue(loggedMeta.error) as Record<string, unknown>;
     expect(sanitized.name).toBe('TypeError');

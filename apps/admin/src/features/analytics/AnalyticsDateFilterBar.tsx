@@ -9,25 +9,25 @@ import { validateCustomDateRange } from './date-range';
 import type { AnalyticsDatePreset, ResolvedAnalyticsDateRange } from './date-range';
 
 interface AnalyticsDateRangeChange {
-  readonly preset: AnalyticsDatePreset;
-  readonly start?: string;
-  readonly end?: string;
+  preset: AnalyticsDatePreset;
+  start?: string;
+  end?: string;
 }
 
 export interface AnalyticsDateFilterBarProps {
-  readonly range: ResolvedAnalyticsDateRange;
-  readonly onDateRangeChange: (next: AnalyticsDateRangeChange) => void;
-  readonly extraFilters?: ReactNode;
-  readonly onRefresh?: () => void;
-  readonly refreshing?: boolean;
-  readonly bare?: boolean;
-  readonly className?: string;
+  range: ResolvedAnalyticsDateRange;
+  onDateRangeChange: (next: AnalyticsDateRangeChange) => void;
+  extraFilters?: ReactNode;
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  bare?: boolean;
+  className?: string;
 }
 
 interface CustomDateDraft {
-  readonly baseKey: string;
-  readonly start: string;
-  readonly end: string;
+  baseKey: string;
+  start: string;
+  end: string;
 }
 
 const PRESET_OPTIONS: ReadonlyArray<{

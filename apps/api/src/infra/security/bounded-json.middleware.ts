@@ -26,7 +26,7 @@ export const DEFAULT_BOUNDED_JSON_ROUTES: ReadonlyArray<BoundedJsonRoute> =
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const REGEX_ESCAPE_PATTERN = /[.*+?^${}()|[\]\\]/g;
 
-const firstHeaderValue = (value: string | ReadonlyArray<string> | undefined): string | undefined =>
+const firstHeaderValue = (value: string | Array<string> | undefined): string | undefined =>
   typeof value === 'string' ? value : value?.[0];
 
 const normalizePath = (rawUrl: string | undefined): string => {
@@ -40,10 +40,10 @@ const normalizePath = (rawUrl: string | undefined): string => {
 };
 
 interface CompiledBoundedJsonRoute {
-  readonly method: string;
-  readonly matches: (path: string) => boolean;
-  readonly maxBytes: number;
-  readonly strict: boolean;
+  method: string;
+  matches: (path: string) => boolean;
+  maxBytes: number;
+  strict: boolean;
 }
 
 const compilePathMatcher = (template: string): ((path: string) => boolean) => {
@@ -64,7 +64,7 @@ const compilePathMatcher = (template: string): ((path: string) => boolean) => {
 };
 
 export interface ReadBoundedJsonOptions {
-  readonly allowEmptyBody?: boolean;
+  allowEmptyBody?: boolean;
 }
 
 export const readBoundedJsonStream = async (
@@ -130,7 +130,7 @@ export interface BoundedJsonRequest extends IncomingMessage {
 
 @Injectable()
 export class BoundedJsonMiddleware implements NestMiddleware {
-  private readonly routes: ReadonlyArray<CompiledBoundedJsonRoute>;
+  private readonly routes: Array<CompiledBoundedJsonRoute>;
 
   constructor(
     private readonly errorHandler: ErrorHandlerService,

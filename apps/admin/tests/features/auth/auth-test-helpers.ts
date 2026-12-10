@@ -20,10 +20,7 @@ export const jsonResponse = (body: unknown, status = 200): Response =>
     headers: { 'content-type': 'application/json' },
   });
 
-export const orpcErrorResponse = (
-  code: AppErrorCode,
-  options?: { readonly defined?: boolean },
-): Response =>
+export const orpcErrorResponse = (code: AppErrorCode, options?: { defined?: boolean }): Response =>
   jsonResponse(
     {
       defined: options?.defined ?? true,
@@ -34,7 +31,7 @@ export const orpcErrorResponse = (
     ERROR_STATUS_MAP[code],
   );
 
-const createNoopChannel = (options?: { readonly supported?: boolean }) => {
+const createNoopChannel = (options?: { supported?: boolean }) => {
   const postSession = vi.fn<(accessToken: string, admin: AuthAdmin) => void>();
   const postProfile = vi.fn<(admin: AuthAdmin) => void>();
   const postLogout = vi.fn<(reason: AuthLogoutReason) => void>();
@@ -59,8 +56,7 @@ export const setupTestAuthRuntime = (overrides?: Partial<AuthRuntimeHandlers>) =
     overrides?.executeLogout ?? vi.fn<() => Promise<void>>().mockResolvedValue();
   const clearQueryCache = overrides?.clearQueryCache ?? vi.fn<() => void>();
   const navigateToLogin =
-    overrides?.navigateToLogin ??
-    vi.fn<(options: { readonly preserveRedirect: boolean }) => void>();
+    overrides?.navigateToLogin ?? vi.fn<(options: { preserveRedirect: boolean }) => void>();
   const navigateAfterPeerLogin = overrides?.navigateAfterPeerLogin ?? vi.fn<() => void>();
   const notify = overrides?.notify ?? vi.fn<(reason: AuthLogoutReason) => void>();
 

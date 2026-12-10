@@ -14,9 +14,9 @@ import type {
 import type { WorkUploadDialogContext } from './upload-dialog.store';
 
 export interface DerivedDeliveryOptions {
-  readonly autoPublish: boolean;
-  readonly publishWork: boolean;
-  readonly isReplacingPublished: boolean;
+  autoPublish: boolean;
+  publishWork: boolean;
+  isReplacingPublished: boolean;
 }
 
 export const resolveDeliveryOptions = (
@@ -37,11 +37,11 @@ const isConflictChoice = (value: string): value is ConflictFormatChoice =>
   value === 'docx' || value === 'txt';
 
 export interface DualFormatConflictPanelProps {
-  readonly conflicts: ReadonlyArray<DualFormatConflict>;
-  readonly choices: Readonly<Record<string, ConflictFormatChoice>>;
-  readonly isBusy: boolean;
-  readonly onResolveAll: (choice: ConflictFormatChoice) => void;
-  readonly onResolveOne: (conflictId: string, choice: ConflictFormatChoice) => void;
+  conflicts: Array<DualFormatConflict>;
+  choices: Record<string, ConflictFormatChoice>;
+  isBusy: boolean;
+  onResolveAll: (choice: ConflictFormatChoice) => void;
+  onResolveOne: (conflictId: string, choice: ConflictFormatChoice) => void;
 }
 
 export const DualFormatConflictPanel = ({
@@ -133,13 +133,13 @@ export const DualFormatConflictPanel = ({
 );
 
 export interface TxtSplitPreviewPanelProps {
-  readonly preview: TxtSplitPreview;
-  readonly pattern: string;
-  readonly isPatternDirty: boolean;
-  readonly isBusy: boolean;
-  readonly isPreviewing: boolean;
-  readonly onPatternChange: (pattern: string) => void;
-  readonly onPreviewPattern: (pattern: string) => void;
+  preview: TxtSplitPreview;
+  pattern: string;
+  isPatternDirty: boolean;
+  isBusy: boolean;
+  isPreviewing: boolean;
+  onPatternChange: (pattern: string) => void;
+  onPreviewPattern: (pattern: string) => void;
 }
 
 export const TxtSplitPreviewPanel = ({
@@ -255,12 +255,12 @@ export const TxtSplitPreviewPanel = ({
 );
 
 export interface InspectionItemsListProps {
-  readonly items: ReadonlyArray<InspectionItem>;
-  readonly selectedIds: ReadonlySet<string>;
-  readonly isReplaceMode: boolean;
-  readonly isBusy: boolean;
-  readonly onToggleAll: (checked: boolean) => void;
-  readonly onToggleItem: (itemId: string, checked: boolean) => void;
+  items: Array<InspectionItem>;
+  selectedIds: Set<string>;
+  isReplaceMode: boolean;
+  isBusy: boolean;
+  onToggleAll: (checked: boolean) => void;
+  onToggleItem: (itemId: string, checked: boolean) => void;
 }
 
 export const InspectionItemsList = ({
@@ -348,11 +348,11 @@ export const InspectionItemsList = ({
 };
 
 export interface DeliveryOptionsPanelProps {
-  readonly context: WorkUploadDialogContext;
-  readonly delivery: DerivedDeliveryOptions;
-  readonly isBusy: boolean;
-  readonly onAutoPublishChange: (next: boolean) => void;
-  readonly onPublishWorkChange: (next: boolean) => void;
+  context: WorkUploadDialogContext;
+  delivery: DerivedDeliveryOptions;
+  isBusy: boolean;
+  onAutoPublishChange: (next: boolean) => void;
+  onPublishWorkChange: (next: boolean) => void;
 }
 
 export const DeliveryOptionsPanel = ({

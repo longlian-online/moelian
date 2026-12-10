@@ -17,13 +17,13 @@ export const CHART_COLORS = [
 ] as const;
 
 export interface ChartContainerProps {
-  readonly height?: number;
-  readonly loading?: boolean;
-  readonly empty?: boolean;
-  readonly emptyTitle?: string;
-  readonly emptyDescription?: string;
-  readonly className?: string;
-  readonly children: ReactNode;
+  height?: number;
+  loading?: boolean;
+  empty?: boolean;
+  emptyTitle?: string;
+  emptyDescription?: string;
+  className?: string;
+  children: ReactNode;
 }
 
 const DEFAULT_CHART_HEIGHT = 280;

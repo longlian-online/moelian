@@ -15,7 +15,7 @@ afterEach(() => {
 describe('useDeferredResourceUpload', () => {
   it('经 uploadEngine.uploadAsset 实时格式化速率、缓存同 File 重试，并支持 invalidateCache 重新上传', async () => {
     const file = new File(['webp-data'], 'cover.webp', { type: 'image/webp' });
-    const deferred = Promise.withResolvers<{ readonly resourceId: number; readonly url: string }>();
+    const deferred = Promise.withResolvers<{ resourceId: number; url: string }>();
 
     const uploadSpy = vi
       .spyOn(uploadEngine, 'uploadAsset')

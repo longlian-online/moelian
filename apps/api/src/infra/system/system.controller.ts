@@ -5,10 +5,10 @@ import { DOCS_ROUTE, OPENAPI_ROUTE } from '#infra/docs/docs.controller.ts';
 import { Public } from '#infra/security/auth.decorators.ts';
 
 interface WelcomePayload {
-  readonly service: 'moelian-api';
-  readonly message: string;
-  readonly docs?: string;
-  readonly openapi?: string;
+  service: 'moelian-api';
+  message: string;
+  docs?: string;
+  openapi?: string;
 }
 
 @Controller()

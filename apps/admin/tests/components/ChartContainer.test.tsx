@@ -58,7 +58,7 @@ describe('ChartTooltip', () => {
     const { rerender } = render(<ChartTooltip active={false} label="12-05" payload={[]} />);
     expect(screen.queryByTestId('chart-tooltip')).toBeNull();
 
-    const samplePayload: ReadonlyArray<ChartTooltipPayloadItem> = [
+    const samplePayload: Array<ChartTooltipPayloadItem> = [
       { dataKey: 'reads', name: '章节阅读', value: 1280, color: CHART_COLORS[0] },
       { dataKey: 'completes', name: '读完次数', value: 842, color: CHART_COLORS[1] },
     ];

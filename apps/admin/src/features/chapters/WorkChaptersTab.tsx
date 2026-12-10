@@ -80,34 +80,34 @@ const RESOURCE_NOT_READY_CODE: AppErrorCode = 'RESOURCE_NOT_READY';
 const columnHelper = createDataTableColumnHelper<AdminChapterListItem>();
 
 export interface WorkChaptersTabProps {
-  readonly work: AdminWorkDetail;
-  readonly search: WorkStudioSearch;
-  readonly onSearchChange: (next: WorkStudioSearch) => void;
-  readonly onRequestUpload: () => void;
-  readonly onReplaceChapter: (chapter: AdminChapterListItem) => void;
-  readonly onWorkPublished?: () => void;
+  work: AdminWorkDetail;
+  search: WorkStudioSearch;
+  onSearchChange: (next: WorkStudioSearch) => void;
+  onRequestUpload: () => void;
+  onReplaceChapter: (chapter: AdminChapterListItem) => void;
+  onWorkPublished?: () => void;
 }
 
 interface ChapterColumnsContext {
-  readonly contentType: ContentType;
-  readonly copiedKey: string | null;
-  readonly pulseMap: Readonly<Record<number, number>>;
-  readonly rowPendingId: number | null;
-  readonly batchPending: ChapterBatchAction | null;
-  readonly previewPendingId: number | null;
-  readonly onCopyTitle: (copyId: string, title: string) => void;
-  readonly onPreview: (chapter: AdminChapterListItem) => void;
-  readonly onToggleStatus: (chapter: AdminChapterListItem) => void;
-  readonly onRename: (target: ChapterRenameTarget) => void;
-  readonly onEditManga: (chapter: AdminChapterListItem) => void;
-  readonly onEditNovel: (chapter: AdminChapterListItem) => void;
-  readonly onReplace: (chapter: AdminChapterListItem) => void;
-  readonly onDelete: (chapter: AdminChapterListItem) => void;
+  contentType: ContentType;
+  copiedKey: string | null;
+  pulseMap: Record<number, number>;
+  rowPendingId: number | null;
+  batchPending: ChapterBatchAction | null;
+  previewPendingId: number | null;
+  onCopyTitle: (copyId: string, title: string) => void;
+  onPreview: (chapter: AdminChapterListItem) => void;
+  onToggleStatus: (chapter: AdminChapterListItem) => void;
+  onRename: (target: ChapterRenameTarget) => void;
+  onEditManga: (chapter: AdminChapterListItem) => void;
+  onEditNovel: (chapter: AdminChapterListItem) => void;
+  onReplace: (chapter: AdminChapterListItem) => void;
+  onDelete: (chapter: AdminChapterListItem) => void;
 }
 
 const buildChapterColumns = (
   ctx: ChapterColumnsContext,
-): ReadonlyArray<DataTableColumnDef<AdminChapterListItem>> =>
+): Array<DataTableColumnDef<AdminChapterListItem>> =>
   columnHelper.columns([
     columnHelper.accessor('sortOrder', {
       header: '序号',
@@ -375,8 +375,8 @@ export const WorkChaptersTab = ({
   const [editMangaTarget, setEditMangaTarget] = useState<MangaChapterEditTarget | null>(null);
   const [editNovelTarget, setEditNovelTarget] = useState<NovelChapterEditTarget | null>(null);
   const [activePreviewState, setActivePreviewState] = useState<{
-    readonly preview: AdminChapterPreviewOutput;
-    readonly status: PublishStatus;
+    preview: AdminChapterPreviewOutput;
+    status: PublishStatus;
   } | null>(null);
 
   const { copiedKey, copy } = useCopyFeedback<string>();
@@ -414,7 +414,7 @@ export const WorkChaptersTab = ({
   const activeSelectedIds = new Set([...selectedIds].filter((id) => visibleIdSet.has(id)));
   const selectedChapters = chapters.filter((chapter) => activeSelectedIds.has(String(chapter.id)));
 
-  const bumpPublishedPulse = (chapterIds: ReadonlyArray<number>): void => {
+  const bumpPublishedPulse = (chapterIds: Array<number>): void => {
     if (chapterIds.length === 0) {
       return;
     }
@@ -446,7 +446,7 @@ export const WorkChaptersTab = ({
   };
 
   const executeStatusMutation = async (
-    targets: ReadonlyArray<AdminChapterListItem>,
+    targets: Array<AdminChapterListItem>,
     nextStatus: PublishStatus,
     source: 'row' | 'batch',
   ): Promise<void> => {
@@ -523,7 +523,7 @@ export const WorkChaptersTab = ({
   };
 
   const executeDeleteMutation = async (
-    targets: ReadonlyArray<AdminChapterListItem>,
+    targets: Array<AdminChapterListItem>,
     source: 'row' | 'batch',
   ): Promise<void> => {
     if (targets.length === 0) {

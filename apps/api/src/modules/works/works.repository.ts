@@ -41,28 +41,28 @@ export type WorkWithCoverAndTags = Prisma.WorkGetPayload<{
   include: typeof WORK_INCLUDE;
 }>;
 
-export type WorkHealthCounts = Readonly<
-  Pick<
-    AdminWorkListItem,
-    'publishedChapterCount' | 'totalChapterCount' | 'readyDraftChapterCount' | 'classificationCount'
-  >
+export type WorkHealthCounts = Pick<
+  AdminWorkListItem,
+  'publishedChapterCount' | 'totalChapterCount' | 'readyDraftChapterCount' | 'classificationCount'
 >;
 
-export type LatestPublishedChapterSummary = Readonly<
-  Pick<Chapter, 'id' | 'work_id' | 'title' | 'sort_order'>
+export type LatestPublishedChapterSummary = Pick<
+  Chapter,
+  'id' | 'work_id' | 'title' | 'sort_order'
 > & {
-  readonly published_count: number;
+  published_count: number;
 };
 
-export type PublicChapterIndexRow = Readonly<
-  Pick<Chapter, 'id' | 'title' | 'sort_order' | 'page_count' | 'word_count'>
+export type PublicChapterIndexRow = Pick<
+  Chapter,
+  'id' | 'title' | 'sort_order' | 'page_count' | 'word_count'
 >;
 
 interface ChapterHealthSqlRow {
-  readonly work_id: number;
-  readonly total_count: number;
-  readonly published_count: number;
-  readonly ready_draft_count: number;
+  work_id: number;
+  total_count: number;
+  published_count: number;
+  ready_draft_count: number;
 }
 
 const READY_DRAFT_CHAPTER_WHERE: Prisma.ChapterWhereInput = {
@@ -168,7 +168,7 @@ export class WorksRepository {
 
   async listForPublic(
     params: PublicWorkListQuery,
-  ): Promise<{ readonly items: Array<WorkWithCoverAndTags>; readonly total: number }> {
+  ): Promise<{ items: Array<WorkWithCoverAndTags>; total: number }> {
     const tagMatchMode = params.tagMatchMode ?? 'ALL';
     const where: Prisma.WorkWhereInput = {
       content_type: params.contentType,
@@ -235,7 +235,7 @@ export class WorksRepository {
     const excludeFilter =
       params.excludeId !== undefined ? Prisma.sql`AND w."id" <> ${params.excludeId}` : Prisma.empty;
 
-    const rows = await this.db.$queryRaw<Array<{ readonly id: number }>>(Prisma.sql`
+    const rows = await this.db.$queryRaw<Array<{ id: number }>>(Prisma.sql`
       WITH candidates AS (
         SELECT w."id", w."last_chapter_published_at"
         FROM "Work" w
@@ -283,10 +283,9 @@ export class WorksRepository {
   }
 
   async listLatestPublishedChaptersByWorkIds(
-    workIds: ReadonlyArray<number>,
+    workIds: Array<number>,
   ): Promise<Map<number, LatestPublishedChapterSummary>> {
     if (workIds.length === 0) return new Map();
-    const ids = [...workIds];
     const rows = await this.db.$queryRaw<Array<LatestPublishedChapterSummary>>(Prisma.sql`
       SELECT DISTINCT ON ("work_id")
         "id"::integer AS id,
@@ -295,7 +294,7 @@ export class WorksRepository {
         "sort_order"::integer AS sort_order,
         COUNT(*) OVER (PARTITION BY "work_id")::integer AS published_count
       FROM "Chapter"
-      WHERE "work_id" = ANY(${ids}::integer[])
+      WHERE "work_id" = ANY(${workIds}::integer[])
         AND "status" = 'Published'
         AND "deleted_at" IS NULL
       ORDER BY "work_id", "sort_order" DESC, "id" DESC
@@ -321,11 +320,8 @@ export class WorksRepository {
     });
   }
 
-  async summarizeWorkHealth(
-    workIds: ReadonlyArray<number>,
-  ): Promise<Map<number, WorkHealthCounts>> {
+  async summarizeWorkHealth(workIds: Array<number>): Promise<Map<number, WorkHealthCounts>> {
     if (workIds.length === 0) return new Map();
-    const ids = [...workIds];
     const [chapterRows, classificationGroups] = await Promise.all([
       this.db.$queryRaw<Array<ChapterHealthSqlRow>>(Prisma.sql`
         SELECT
@@ -334,13 +330,13 @@ export class WorksRepository {
           count(*) FILTER (WHERE "status" = 'Published')::integer AS published_count,
           count(*) FILTER (WHERE "status" = 'Draft' AND "product_id" IS NOT NULL)::integer AS ready_draft_count
         FROM "Chapter"
-        WHERE "work_id" = ANY(${ids}::integer[])
+        WHERE "work_id" = ANY(${workIds}::integer[])
           AND "deleted_at" IS NULL
         GROUP BY "work_id"
       `),
       this.db.readerClassificationSubmission.groupBy({
         by: ['work_id'],
-        where: { work_id: { in: ids } },
+        where: { work_id: { in: workIds } },
         _count: { _all: true },
       }),
     ]);
@@ -371,11 +367,11 @@ export class WorksRepository {
     return candidates.map((item) => item.id);
   }
 
-  async findByOrderedIds(orderedIds: ReadonlyArray<number>): Promise<Array<WorkWithCoverAndTags>> {
+  async findByOrderedIds(orderedIds: Array<number>): Promise<Array<WorkWithCoverAndTags>> {
     if (orderedIds.length === 0) return [];
     const orderMap = new Map(orderedIds.map((id, index) => [id, index]));
     const items = await this.db.work.findMany({
-      where: { id: { in: [...orderedIds] } },
+      where: { id: { in: orderedIds } },
       include: WORK_INCLUDE,
     });
     return items.toSorted((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0));
@@ -383,7 +379,7 @@ export class WorksRepository {
 
   async listForAdmin(
     params: AdminWorkListQuery,
-  ): Promise<{ readonly items: Array<WorkWithCoverAndTags>; readonly total: number }> {
+  ): Promise<{ items: Array<WorkWithCoverAndTags>; total: number }> {
     const where = buildAdminWhere(params);
     const skip = (params.page - 1) * params.limit;
     const take = params.limit;
@@ -415,12 +411,12 @@ export class WorksRepository {
   }
 
   private async listForAdminOrderByBinding(params: {
-    readonly where: Prisma.WorkWhereInput;
-    readonly tagId: number;
-    readonly order: SortOrder;
-    readonly skip: number;
-    readonly take: number;
-  }): Promise<{ readonly items: Array<WorkWithCoverAndTags>; readonly total: number }> {
+    where: Prisma.WorkWhereInput;
+    tagId: number;
+    order: SortOrder;
+    skip: number;
+    take: number;
+  }): Promise<{ items: Array<WorkWithCoverAndTags>; total: number }> {
     const boundWhere: Prisma.WorkWhereInput = {
       AND: [params.where, { workTags: { some: { tag_id: params.tagId } } }],
     };
@@ -444,9 +440,9 @@ export class WorksRepository {
           ];
 
     const segments: Array<{
-      readonly where: Prisma.WorkWhereInput;
-      readonly skip: number;
-      readonly take: number;
+      where: Prisma.WorkWhereInput;
+      skip: number;
+      take: number;
     }> = [];
     let offset = params.skip;
     let remaining = params.take;

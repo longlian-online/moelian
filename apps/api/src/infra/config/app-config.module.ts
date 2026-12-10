@@ -6,8 +6,8 @@ import type { AppConfig } from './env.schema.ts';
 import { parseEnv } from './env.schema.ts';
 
 export type AppConfigModuleOptions =
-  | { readonly config: AppConfig; readonly env?: never }
-  | { readonly env: Readonly<Record<string, string | undefined>>; readonly config?: never };
+  | { config: AppConfig; env?: never }
+  | { env: Record<string, string | undefined>; config?: never };
 
 @Global()
 @Module({})

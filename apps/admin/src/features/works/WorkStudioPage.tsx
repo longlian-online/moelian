@@ -45,17 +45,17 @@ const buildTabNavigationSearch = (nextTab: WorkStudioTab): WorkStudioSearch =>
   WorkStudioSearchSchema.parse({ tab: nextTab });
 
 export interface WorkStudioPageViewProps {
-  readonly rawWorkId: string;
-  readonly search: WorkStudioSearch;
-  readonly onSearchChange: (nextSearch: WorkStudioSearch) => void;
-  readonly onDeleted: () => void;
+  rawWorkId: string;
+  search: WorkStudioSearch;
+  onSearchChange: (nextSearch: WorkStudioSearch) => void;
+  onDeleted: () => void;
 }
 
 interface WorkStudioContentProps {
-  readonly workId: number;
-  readonly search: WorkStudioSearch;
-  readonly onSearchChange: (nextSearch: WorkStudioSearch) => void;
-  readonly onDeleted: () => void;
+  workId: number;
+  search: WorkStudioSearch;
+  onSearchChange: (nextSearch: WorkStudioSearch) => void;
+  onDeleted: () => void;
 }
 
 const WorkStudioContent = ({

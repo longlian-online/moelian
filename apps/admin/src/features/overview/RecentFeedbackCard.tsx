@@ -13,10 +13,10 @@ import type { AdminFeedbackListItem } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
 
 export interface RecentFeedbackCardProps {
-  readonly items: ReadonlyArray<AdminFeedbackListItem>;
-  readonly loading: boolean;
-  readonly error?: unknown;
-  readonly onRetry?: () => void;
+  items: Array<AdminFeedbackListItem>;
+  loading: boolean;
+  error?: unknown;
+  onRetry?: () => void;
 }
 
 const FEEDBACK_SKELETON_KEYS = ['s1', 's2', 's3', 's4', 's5'] as const;

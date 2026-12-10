@@ -98,7 +98,7 @@ export class ChaptersMapper {
 
   toPublicMangaContent(
     chapter: ChapterWithWork,
-    indexChapters: ReadonlyArray<PublicChapterIndexItemRow>,
+    indexChapters: Array<PublicChapterIndexItemRow>,
     urls: Array<string>,
   ): PublicChapterContent {
     return {
@@ -119,7 +119,7 @@ export class ChaptersMapper {
 
   toPublicNovelContent(
     chapter: ChapterWithWork,
-    indexChapters: ReadonlyArray<PublicChapterIndexItemRow>,
+    indexChapters: Array<PublicChapterIndexItemRow>,
     blocks: Array<PublicChapterNovelBlock>,
   ): PublicChapterContent {
     return {

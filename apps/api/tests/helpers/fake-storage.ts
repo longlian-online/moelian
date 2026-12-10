@@ -5,11 +5,11 @@ import type { ObjectStorageService } from '#infra/storage/object-storage.service
 import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 export type FakeStorage = {
-  readonly [K in keyof ObjectStorageService]: Mock<ObjectStorageService[K]>;
+  [K in keyof ObjectStorageService]: Mock<ObjectStorageService[K]>;
 };
 
 type FakeOrchestrator = {
-  readonly [K in keyof UploadStorageOrchestrator]: Mock<UploadStorageOrchestrator[K]>;
+  [K in keyof UploadStorageOrchestrator]: Mock<UploadStorageOrchestrator[K]>;
 };
 
 export const createFakeStorage = (overrides: Partial<FakeStorage> = {}): FakeStorage => ({
@@ -44,10 +44,10 @@ export const createFakeStorage = (overrides: Partial<FakeStorage> = {}): FakeSto
 });
 
 export const createInMemoryFakeStorage = (
-  initialObjects?: ReadonlyArray<readonly [string, Uint8Array]>,
+  initialObjects?: Array<[string, Uint8Array]>,
 ): {
-  readonly storage: FakeStorage;
-  readonly objects: Map<string, Uint8Array>;
+  storage: FakeStorage;
+  objects: Map<string, Uint8Array>;
 } => {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();

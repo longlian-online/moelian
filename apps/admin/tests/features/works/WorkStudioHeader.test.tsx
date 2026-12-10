@@ -31,10 +31,10 @@ import { createSampleWorkDetail, resolveRequestUrl } from './works-test-helpers'
 const BASE_WORK = createSampleWorkDetail();
 
 interface HeaderHarnessProps {
-  readonly initialWork: AdminWorkDetail;
-  readonly mainSiteUrl?: string;
-  readonly onRequestUpload?: () => void;
-  readonly onPulse?: (nextKey: number) => void;
+  initialWork: AdminWorkDetail;
+  mainSiteUrl?: string;
+  onRequestUpload?: () => void;
+  onPulse?: (nextKey: number) => void;
 }
 
 const WorkStudioHeaderHarness = ({

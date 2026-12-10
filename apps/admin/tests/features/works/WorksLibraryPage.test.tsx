@@ -34,9 +34,9 @@ const renderLibraryWithRouter = ({
   onOpenStudio = vi.fn<(workId: number) => void>(),
   onSearchSpy = vi.fn<(next: WorksListSearch) => void>(),
 }: {
-  readonly initialSearch?: WorksListSearch;
-  readonly onOpenStudio?: (workId: number) => void;
-  readonly onSearchSpy?: (next: WorksListSearch) => void;
+  initialSearch?: WorksListSearch;
+  onOpenStudio?: (workId: number) => void;
+  onSearchSpy?: (next: WorksListSearch) => void;
 } = {}) => {
   const Harness = () => {
     const [search, setSearch] = useState<WorksListSearch>(initialSearch);
@@ -109,7 +109,7 @@ describe('WorksLibraryPageView', () => {
     const user = userEvent.setup();
     const onOpenStudio = vi.fn<(workId: number) => void>();
 
-    const works: ReadonlyArray<AdminWorkListItem> = [
+    const works: Array<AdminWorkListItem> = [
       createSampleWorkListItem({
         id: 11,
         title: '零话草稿漫',

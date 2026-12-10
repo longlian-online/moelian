@@ -52,7 +52,7 @@ const createWinstonLogger = (config: AppConfigService): Logger => {
 const formatNestMessage = (message: unknown): string =>
   typeof message === 'string' ? message : JSON.stringify(sanitizeLogValue(message));
 
-const extractMeta = (optionalParams: ReadonlyArray<unknown>): Record<string, unknown> => {
+const extractMeta = (optionalParams: Array<unknown>): Record<string, unknown> => {
   if (optionalParams.length === 0) return {};
   if (optionalParams.length === 1) {
     const first = optionalParams[0];

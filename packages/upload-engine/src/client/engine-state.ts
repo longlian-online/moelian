@@ -31,7 +31,7 @@ export interface MutableUnitState {
   readonly title: string;
   readonly contentType: UploadUnitCoreFields['contentType'];
   readonly sortHint: number;
-  files: ReadonlyArray<ChapterUploadFile>;
+  files: Array<ChapterUploadFile>;
   readonly blobs: Map<string, Blob>;
   readonly uploadedFileNames: Set<string>;
   readonly inFlightBytes: Map<string, number>;
@@ -74,9 +74,9 @@ export const isUnitCompleted = (unit: Pick<MutableUnitState, 'status'>): boolean
 const computeUnitBytes = (
   unit: MutableUnitState,
 ): {
-  readonly totalBytes: number;
-  readonly uploadedBytes: number;
-  readonly progressPercent: number;
+  totalBytes: number;
+  uploadedBytes: number;
+  progressPercent: number;
 } => {
   const totalBytes = unit.totalBytes;
   if (isUnitCompleted(unit)) {
@@ -193,10 +193,10 @@ const buildJobSnapshot = (job: MutableJobState): UploadJobSnapshot => {
 };
 
 const buildCapsuleSnapshot = (
-  jobs: ReadonlyArray<UploadJobSnapshot>,
-  activeJobs: ReadonlyArray<UploadJobSnapshot>,
-  completedJobs: ReadonlyArray<UploadJobSnapshot>,
-  failedJobs: ReadonlyArray<UploadJobSnapshot>,
+  jobs: Array<UploadJobSnapshot>,
+  activeJobs: Array<UploadJobSnapshot>,
+  completedJobs: Array<UploadJobSnapshot>,
+  failedJobs: Array<UploadJobSnapshot>,
 ): UploadCapsuleSnapshot => {
   const pausedJobs = jobs.filter((job) => job.status === 'paused');
 

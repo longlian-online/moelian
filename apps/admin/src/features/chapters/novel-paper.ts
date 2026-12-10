@@ -1,10 +1,10 @@
 export type NovelEditableBlock =
-  | { readonly id: string; readonly type: 'text'; readonly content: string }
+  | { id: string; type: 'text'; content: string }
   | {
-      readonly id: string;
-      readonly type: 'img';
-      readonly imageKey: string;
-      readonly previewUrl: string | null;
+      id: string;
+      type: 'img';
+      imageKey: string;
+      previewUrl: string | null;
     };
 
 const PAPER_PARAGRAPH_SEPARATOR = '\n\n';
@@ -12,8 +12,8 @@ const PAPER_PARAGRAPH_SEPARATOR = '\n\n';
 const CR_LINE_BREAK_RE = /\r\n?/g;
 
 export const areEditableBlocksEqual = (
-  left: ReadonlyArray<NovelEditableBlock>,
-  right: ReadonlyArray<NovelEditableBlock>,
+  left: Array<NovelEditableBlock>,
+  right: Array<NovelEditableBlock>,
 ): boolean => {
   if (left.length !== right.length) {
     return false;
@@ -35,27 +35,27 @@ export const areEditableBlocksEqual = (
 };
 
 export interface NovelPaperTextRunSegment {
-  readonly kind: 'text-run';
-  readonly key: string;
-  readonly ordinal: number;
-  readonly startIndex: number;
-  readonly endIndex: number;
-  readonly text: string;
-  readonly blockCount: number;
+  kind: 'text-run';
+  key: string;
+  ordinal: number;
+  startIndex: number;
+  endIndex: number;
+  text: string;
+  blockCount: number;
 }
 
 interface NovelPaperImageSegment {
-  readonly kind: 'image';
-  readonly key: string;
-  readonly itemIndex: number;
-  readonly imageKey: string;
-  readonly previewUrl: string | null;
+  kind: 'image';
+  key: string;
+  itemIndex: number;
+  imageKey: string;
+  previewUrl: string | null;
 }
 
 export type NovelPaperSegment = NovelPaperTextRunSegment | NovelPaperImageSegment;
 
 export const buildNovelPaperSegments = (
-  items: ReadonlyArray<NovelEditableBlock>,
+  items: Array<NovelEditableBlock>,
 ): Array<NovelPaperSegment> => {
   const segments: Array<NovelPaperSegment> = [];
   let runStart = -1;
@@ -118,7 +118,7 @@ export const parsePaperTextToParagraphs = (rawText: string): Array<string> => {
 };
 
 export const replacePaperTextRun = (
-  items: ReadonlyArray<NovelEditableBlock>,
+  items: Array<NovelEditableBlock>,
   segment: NovelPaperTextRunSegment,
   rawText: string,
   createNextBlockId: () => string,

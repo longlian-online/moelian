@@ -158,7 +158,7 @@ export class TagsService {
   /** 事务内按 id 升序锁目标 Work 行以对齐全站写锁序，兼校验作品存在且不形成反向模块依赖。 */
   async syncWorks(
     tagId: number,
-    bindings: ReadonlyArray<AdminTagWorkBinding>,
+    bindings: Array<AdminTagWorkBinding>,
   ): Promise<AdminTagSyncWorksOutput> {
     const deduplicated = new Map<number, boolean>();
     for (const binding of bindings) {
@@ -259,11 +259,11 @@ export class TagsService {
     });
   }
 
-  async findActiveTagsByIds(ids: ReadonlyArray<number>): Promise<Array<Tag>> {
+  async findActiveTagsByIds(ids: Array<number>): Promise<Array<Tag>> {
     if (ids.length === 0) return [];
     return this.db.tag.findMany({
       where: {
-        id: { in: [...ids] },
+        id: { in: ids },
         deleted_at: null,
       },
     });
@@ -276,10 +276,10 @@ export class TagsService {
     });
   }
 
-  async listEndingTagsForSummary(extraIds: ReadonlyArray<number> = []): Promise<Array<Tag>> {
+  async listEndingTagsForSummary(extraIds: Array<number> = []): Promise<Array<Tag>> {
     const orConditions: Array<Prisma.TagWhereInput> = [{ deleted_at: null, kind: TagKind.Ending }];
     if (extraIds.length > 0) {
-      orConditions.push({ id: { in: [...extraIds] } });
+      orConditions.push({ id: { in: extraIds } });
     }
     return this.db.tag.findMany({
       where: { OR: orConditions },

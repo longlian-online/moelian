@@ -4,15 +4,15 @@ import { Check, Copy, KeyRound } from 'lucide-react';
 import { useCopyFeedback } from '@/lib/ui-hooks';
 
 export interface OneTimePasswordPayload {
-  readonly mode: 'create' | 'reset';
-  readonly username: string;
-  readonly nickname?: string;
-  readonly password: string;
+  mode: 'create' | 'reset';
+  username: string;
+  nickname?: string;
+  password: string;
 }
 
 export interface OneTimePasswordDialogProps {
-  readonly payload: OneTimePasswordPayload | null;
-  readonly onClose: () => void;
+  payload: OneTimePasswordPayload | null;
+  onClose: () => void;
 }
 
 type CopiedTarget = 'all' | 'password';

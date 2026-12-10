@@ -6,8 +6,8 @@ export const IS_PUBLIC_KEY = 'moelian:isPublic';
 const REQUEST_ADMINS = new WeakMap<object, AuthAdmin>();
 
 export interface AuthAdmin {
-  readonly id: number;
-  readonly username: string;
+  id: number;
+  username: string;
 }
 
 export const Public = () => SetMetadata(IS_PUBLIC_KEY, true);

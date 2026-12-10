@@ -188,7 +188,7 @@ describe('admin DnD lint guardrails CLI integration', { timeout: 15_000 }, () =>
       [
         "import { useSortableItem } from '@/components/dnd/SortableProvider';",
         '',
-        'export const Probe = ({ disabled }: { readonly disabled: boolean }) => {',
+        'export const Probe = ({ disabled }: { disabled: boolean }) => {',
         '  const { ref, handleRef } = useSortableItem({ id: "a", index: 0, disabled });',
         '  return (',
         '    <div ref={disabled ? undefined : ref}>',
@@ -209,7 +209,7 @@ describe('admin DnD lint guardrails CLI integration', { timeout: 15_000 }, () =>
       [
         "import { useSortableItem } from '@/components/dnd/SortableProvider';",
         '',
-        'export const Probe = ({ disabled }: { readonly disabled: boolean }) => {',
+        'export const Probe = ({ disabled }: { disabled: boolean }) => {',
         '  const { ref, handleRef } = useSortableItem({ id: "a", index: 0, disabled });',
         '  return (',
         '    <div ref={ref}>',

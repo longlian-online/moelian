@@ -9,114 +9,114 @@ import type {
 import { isUploadAbortError } from './xhr-put.ts';
 
 export interface InitChapterUploadInput {
-  readonly workId: number;
-  readonly targetChapterId?: number;
-  readonly title?: string;
-  readonly files: ReadonlyArray<ChapterUploadFile>;
+  workId: number;
+  targetChapterId?: number;
+  title?: string;
+  files: Array<ChapterUploadFile>;
 }
 
 export interface ChapterUploadFileSlot {
-  readonly storageName: string;
-  readonly size: number;
-  readonly url: string;
+  storageName: string;
+  size: number;
+  url: string;
 }
 
 export interface InitChapterUploadOutput {
-  readonly resourceId: number;
-  readonly originalProductId: number | null;
-  readonly files: ReadonlyArray<ChapterUploadFileSlot>;
+  resourceId: number;
+  originalProductId: number | null;
+  files: Array<ChapterUploadFileSlot>;
 }
 
 export interface PresignChapterUploadInput {
-  readonly workId: number;
-  readonly resourceId: number;
-  readonly storageNames: ReadonlyArray<string>;
+  workId: number;
+  resourceId: number;
+  storageNames: Array<string>;
 }
 
 export interface PresignedChapterUploadSlot {
-  readonly storageName: string;
-  readonly url: string;
+  storageName: string;
+  url: string;
 }
 
 export interface PresignChapterUploadOutput {
-  readonly resourceId: number;
-  readonly files: ReadonlyArray<PresignedChapterUploadSlot>;
+  resourceId: number;
+  files: Array<PresignedChapterUploadSlot>;
 }
 
 export interface CommitChapterUploadInput {
-  readonly workId: number;
-  readonly resourceId: number;
-  readonly title?: string;
-  readonly targetChapterId?: number;
-  readonly originalProductId?: number | null;
-  readonly files: ReadonlyArray<ChapterUploadFile>;
-  readonly autoPublish?: boolean;
-  readonly publishWork?: boolean;
+  workId: number;
+  resourceId: number;
+  title?: string;
+  targetChapterId?: number;
+  originalProductId?: number | null;
+  files: Array<ChapterUploadFile>;
+  autoPublish?: boolean;
+  publishWork?: boolean;
 }
 
 export interface CommitChapterUploadOutput {
-  readonly chapterId: number;
-  readonly workId: number;
-  readonly title: string;
-  readonly pageCount: number | null;
-  readonly wordCount: number | null;
-  readonly published: boolean;
-  readonly workPublished: boolean;
+  chapterId: number;
+  workId: number;
+  title: string;
+  pageCount: number | null;
+  wordCount: number | null;
+  published: boolean;
+  workPublished: boolean;
 }
 
 export interface CreateAssetResourceInput {
-  readonly type: AdminResourceUploadType;
-  readonly ext: SingleAssetAllowedExt;
-  readonly size: number;
+  type: AdminResourceUploadType;
+  ext: SingleAssetAllowedExt;
+  size: number;
 }
 
 export interface CreateAssetResourceOutput {
-  readonly id: number;
-  readonly url: string;
+  id: number;
+  url: string;
 }
 
 export interface VerifyAssetResourceOutput {
-  readonly id: number;
-  readonly url: string;
-  readonly verified: true;
+  id: number;
+  url: string;
+  verified: true;
 }
 
 export interface PutProgressEvent {
-  readonly loaded: number;
-  readonly total: number;
+  loaded: number;
+  total: number;
 }
 
 export interface PutObjectInput {
-  readonly url: string;
-  readonly blob: Blob;
-  readonly contentType: string;
-  readonly timeoutMs?: number;
-  readonly signal?: AbortSignal;
-  readonly onProgress?: (event: PutProgressEvent) => void;
+  url: string;
+  blob: Blob;
+  contentType: string;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  onProgress?: (event: PutProgressEvent) => void;
 }
 
 export interface UploadTransport {
-  readonly initChapterUpload: (
+  initChapterUpload: (
     input: InitChapterUploadInput,
     signal?: AbortSignal,
   ) => Promise<InitChapterUploadOutput>;
-  readonly presignChapterUpload: (
+  presignChapterUpload: (
     input: PresignChapterUploadInput,
     signal?: AbortSignal,
   ) => Promise<PresignChapterUploadOutput>;
-  readonly commitChapterUpload: (
+  commitChapterUpload: (
     input: CommitChapterUploadInput,
     signal?: AbortSignal,
   ) => Promise<CommitChapterUploadOutput>;
-  readonly createAssetResource: (
+  createAssetResource: (
     input: CreateAssetResourceInput,
     signal?: AbortSignal,
   ) => Promise<CreateAssetResourceOutput>;
-  readonly verifyAssetResource: (
+  verifyAssetResource: (
     resourceId: number,
     signal?: AbortSignal,
   ) => Promise<VerifyAssetResourceOutput>;
-  readonly putObject?: (input: PutObjectInput) => Promise<void>;
+  putObject?: (input: PutObjectInput) => Promise<void>;
 }
 
 const HTTP_CLIENT_ERROR_MIN = 400;
@@ -152,7 +152,7 @@ export class UploadEngineLocalError extends Error {
   readonly nonRetryable = true;
   readonly code?: string;
 
-  constructor(message: string, options?: ErrorOptions & { readonly code?: string }) {
+  constructor(message: string, options?: ErrorOptions & { code?: string }) {
     super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = 'UploadEngineLocalError';
     if (options?.code !== undefined) {
@@ -165,10 +165,7 @@ class NormalizedTransportError extends Error {
   readonly code?: string;
   readonly status?: number;
 
-  constructor(
-    message: string,
-    options: { readonly cause: unknown; readonly code?: string; readonly status?: number },
-  ) {
+  constructor(message: string, options: { cause: unknown; code?: string; status?: number }) {
     super(message, { cause: options.cause });
     this.name = 'NormalizedTransportError';
     if (options.code !== undefined) {
@@ -180,7 +177,7 @@ class NormalizedTransportError extends Error {
   }
 }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
 const isNonRetryableDomainCode = (code: string): code is NonRetryableDomainCode =>

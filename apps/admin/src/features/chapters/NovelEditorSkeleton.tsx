@@ -100,12 +100,12 @@ const BLOCK_CARD_SPECS: ReadonlyArray<SkeletonGroupSpec> = [
 ];
 
 export interface NovelEditorHeaderBarProps {
-  readonly textBlockCount: number | null;
-  readonly imageBlockCount: number | null;
-  readonly wordCount: number | null;
-  readonly isDirty?: boolean;
-  readonly mode: NovelEditorMode;
-  readonly onModeChange: (mode: NovelEditorMode) => void;
+  textBlockCount: number | null;
+  imageBlockCount: number | null;
+  wordCount: number | null;
+  isDirty?: boolean;
+  mode: NovelEditorMode;
+  onModeChange: (mode: NovelEditorMode) => void;
 }
 
 export const NovelEditorHeaderBar = ({
@@ -193,10 +193,10 @@ export const NovelEditorHeaderBar = ({
 };
 
 export interface NovelEditorSkeletonProps {
-  readonly wordCount?: number | null;
-  readonly paragraphCount?: number;
-  readonly showSkeleton?: boolean;
-  readonly className?: string;
+  wordCount?: number | null;
+  paragraphCount?: number;
+  showSkeleton?: boolean;
+  className?: string;
 }
 
 export const NovelEditorSkeleton = ({

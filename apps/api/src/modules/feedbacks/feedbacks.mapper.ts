@@ -14,7 +14,7 @@ type FeedbackListRow = Prisma.FeedbackGetPayload<{ select: typeof FEEDBACK_LIST_
 
 @Injectable()
 export class FeedbacksMapper {
-  toAdminListOutput(rows: ReadonlyArray<FeedbackListRow>, total: number): AdminFeedbackListOutput {
+  toAdminListOutput(rows: Array<FeedbackListRow>, total: number): AdminFeedbackListOutput {
     return {
       total,
       items: rows.map((row) => ({

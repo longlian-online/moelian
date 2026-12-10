@@ -5,7 +5,7 @@ export const isEndingTag = (tag: Pick<WorkTagBadge, 'kind'>): boolean =>
   tag.kind === TagKind.Ending;
 
 export const filterEndingTags = <T extends Pick<WorkTagBadge, 'kind'>>(
-  tags: ReadonlyArray<T>,
+  tags: Array<T>,
   show: boolean,
 ): Array<T> => {
   if (show) return [...tags];

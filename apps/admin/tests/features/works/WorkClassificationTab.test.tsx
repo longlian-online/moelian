@@ -22,7 +22,7 @@ const REPLACE_ENDING_DESC_RE = /本作当前正式结局为「OE」，确认替�
 
 const createSummaryState = (
   initialEndingTagId: number | null,
-  initialGenreIds: ReadonlyArray<number>,
+  initialGenreIds: Array<number>,
 ): AdminWorkReaderClassificationSummaryOutput => {
   const genreSet = new Set(initialGenreIds);
   const officialTags = [

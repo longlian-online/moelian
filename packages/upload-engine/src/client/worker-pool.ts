@@ -19,17 +19,17 @@ const DEFAULT_HARDWARE_CONCURRENCY = 4;
 const UNKNOWN_IMAGE_ESTIMATED_PIXELS = 4_000_000;
 
 export interface WorkerPoolOptions {
-  readonly concurrency?: number;
-  readonly maxInFlightPixels?: number;
-  readonly processorOverride?: ProcessorWorkerApi;
-  readonly createWorker?: () => Worker;
+  concurrency?: number;
+  maxInFlightPixels?: number;
+  processorOverride?: ProcessorWorkerApi;
+  createWorker?: () => Worker;
 }
 
 export interface UploadWorkerPool {
-  readonly processImage: (request: ProcessImageRequest) => Promise<ProcessImageResult>;
-  readonly processNovelDocument: (request: ProcessNovelRequest) => Promise<ProcessNovelResult>;
-  readonly getInFlightPixels: () => number;
-  readonly dispose: () => void;
+  processImage: (request: ProcessImageRequest) => Promise<ProcessImageResult>;
+  processNovelDocument: (request: ProcessNovelRequest) => Promise<ProcessNovelResult>;
+  getInFlightPixels: () => number;
+  dispose: () => void;
 }
 
 interface WorkerSlot {
@@ -42,10 +42,10 @@ interface WorkerSlot {
 }
 
 interface PendingBudgetWaiter {
-  readonly pixels: number;
-  readonly exclusive: boolean;
-  readonly resolve: () => void;
-  readonly reject: (error: unknown) => void;
+  pixels: number;
+  exclusive: boolean;
+  resolve: () => void;
+  reject: (error: unknown) => void;
 }
 
 export const resolveDefaultWorkerConcurrency = (): number => {
@@ -63,7 +63,7 @@ const createDefaultWorker = (): Worker =>
     type: 'module',
   });
 
-const prepareTransferableRequest = <TRequest extends { readonly bytes: Uint8Array }>(
+const prepareTransferableRequest = <TRequest extends { bytes: Uint8Array }>(
   request: TRequest,
   isRemote: boolean,
 ): TRequest => {
@@ -82,8 +82,8 @@ export const createWorkerPool = (options: WorkerPoolOptions = {}): UploadWorkerP
   const slots: Array<WorkerSlot> = [];
   const budgetWaiters: Array<PendingBudgetWaiter> = [];
   const slotWaiters: Array<{
-    readonly resolve: () => void;
-    readonly reject: (error: unknown) => void;
+    resolve: () => void;
+    reject: (error: unknown) => void;
   }> = [];
 
   let disposed = false;

@@ -11,7 +11,7 @@ export const toErrorRules = (rules: Record<string, unknown> | undefined): DummyR
     } else if (entry === 'error' || entry === 2) {
       result[name] = 'error';
     } else if (Array.isArray(entry)) {
-      const items: ReadonlyArray<unknown> = entry;
+      const items: Array<unknown> = entry;
       const [level, ...rest] = items;
       if (level === 'off' || level === 0) {
         result[name] = 'off';

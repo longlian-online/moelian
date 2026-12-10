@@ -1,7 +1,7 @@
 import { AlertCircle } from 'lucide-react';
 
 export interface FormAlertBannerProps {
-  readonly message: string;
+  message: string;
 }
 
 export const FormAlertBanner = ({ message }: FormAlertBannerProps) => (

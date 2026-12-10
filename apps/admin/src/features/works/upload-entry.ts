@@ -5,8 +5,8 @@ export type WorkUploadTarget = Pick<AdminWorkListItem, 'id' | 'title' | 'content
 type ChapterReplaceSource = Pick<AdminChapterListItem, 'id' | 'title' | 'status'>;
 
 export interface WorkUploadEntry {
-  readonly openUploadForWork: (target: WorkUploadTarget) => void;
-  readonly openReplaceForChapter: (target: WorkUploadTarget, chapter: ChapterReplaceSource) => void;
+  openUploadForWork: (target: WorkUploadTarget) => void;
+  openReplaceForChapter: (target: WorkUploadTarget, chapter: ChapterReplaceSource) => void;
 }
 
 export const useWorkUploadEntry = (): WorkUploadEntry => {

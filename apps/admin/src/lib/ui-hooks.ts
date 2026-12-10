@@ -32,7 +32,7 @@ export const useDebouncedSearchValue = (
   urlValue: string | undefined,
   onCommit: (nextValue: string | undefined) => void,
   delayMs = DEFAULT_SEARCH_DEBOUNCE_MS,
-): readonly [string, (nextDraft: string) => void] => {
+): [string, (nextDraft: string) => void] => {
   const normalizedUrlValue = urlValue ?? '';
   const [draft, setDraft] = useState(normalizedUrlValue);
   const [syncedUrlValue, setSyncedUrlValue] = useState(normalizedUrlValue);
@@ -58,13 +58,13 @@ export const useDebouncedSearchValue = (
     return () => clearTimeout(timer);
   }, [delayMs, draft, normalizedUrlValue]);
 
-  return [draft, setDraft] as const;
+  return [draft, setDraft];
 };
 
 export interface UseCopyFeedbackReturn<TKey extends string> {
-  readonly copiedKey: TKey | null;
-  readonly copy: (key: TKey, text: string) => Promise<boolean>;
-  readonly reset: () => void;
+  copiedKey: TKey | null;
+  copy: (key: TKey, text: string) => Promise<boolean>;
+  reset: () => void;
 }
 
 export const useCopyFeedback = <TKey extends string>(

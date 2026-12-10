@@ -4,13 +4,13 @@ import { AlertCircle, RotateCw } from 'lucide-react';
 import { tv } from '@/lib/tv';
 
 export interface ErrorStateProps {
-  readonly title?: string;
-  readonly description?: string;
-  readonly error?: unknown;
-  readonly onRetry?: () => void;
-  readonly retryLabel?: string;
-  readonly compact?: boolean;
-  readonly className?: string;
+  title?: string;
+  description?: string;
+  error?: unknown;
+  onRetry?: () => void;
+  retryLabel?: string;
+  compact?: boolean;
+  className?: string;
 }
 
 const DEFAULT_TITLE = '加载失败';

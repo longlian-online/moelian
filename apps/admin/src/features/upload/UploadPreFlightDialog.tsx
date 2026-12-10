@@ -48,7 +48,7 @@ import {
 } from './UploadPreFlightPanels';
 
 const FOLDER_INPUT_ATTRS: InputHTMLAttributes<HTMLInputElement> & {
-  readonly webkitdirectory?: string;
+  webkitdirectory?: string;
 } = {
   webkitdirectory: '',
 };
@@ -98,10 +98,10 @@ const resolveDialogHeading = (context: WorkUploadDialogContext): string => {
 };
 
 interface UploadPreFlightBodyProps {
-  readonly context: WorkUploadDialogContext;
-  readonly isBusy: boolean;
-  readonly onBusyChange: (busy: boolean) => void;
-  readonly onClose: () => void;
+  context: WorkUploadDialogContext;
+  isBusy: boolean;
+  onBusyChange: (busy: boolean) => void;
+  onClose: () => void;
 }
 
 const UploadPreFlightBody = ({
@@ -118,10 +118,8 @@ const UploadPreFlightBody = ({
   const [commitError, setCommitError] = useState<string | null>(null);
 
   const [inspection, setInspection] = useState<InspectionResult | null>(null);
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [conflictChoices, setConflictChoices] = useState<
-    Readonly<Record<string, ConflictFormatChoice>>
-  >({});
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [conflictChoices, setConflictChoices] = useState<Record<string, ConflictFormatChoice>>({});
   const [txtSplitPreview, setTxtSplitPreview] = useState<TxtSplitPreview | null>(null);
   const [txtPattern, setTxtPattern] = useState(DEFAULT_TXT_SPLIT_REGEX_SOURCE);
 

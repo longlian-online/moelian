@@ -33,12 +33,12 @@ import {
 } from './work-display';
 
 export interface WorkStudioHeaderProps {
-  readonly work: AdminWorkDetail;
-  readonly mainSiteUrl?: string;
-  readonly publishPulseKey: number;
-  readonly isTogglingStatus: boolean;
-  readonly onToggleStatus: () => void;
-  readonly onRequestUpload: () => void;
+  work: AdminWorkDetail;
+  mainSiteUrl?: string;
+  publishPulseKey: number;
+  isTogglingStatus: boolean;
+  onToggleStatus: () => void;
+  onRequestUpload: () => void;
 }
 
 export const WorkStudioHeader = ({

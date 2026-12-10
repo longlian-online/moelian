@@ -38,19 +38,19 @@ const TAG_NOT_FOUND_CODE: AppErrorCode = 'TAG_NOT_FOUND';
 const RESOURCE_INVALID_CODE: AppErrorCode = 'RESOURCE_INVALID';
 
 export interface TagFormDialogProps {
-  readonly open: boolean;
-  readonly editingTag: AdminTagListItem | null;
-  readonly defaultKind?: TagKind;
-  readonly onOpenChange: (open: boolean) => void;
+  open: boolean;
+  editingTag: AdminTagListItem | null;
+  defaultKind?: TagKind;
+  onOpenChange: (open: boolean) => void;
 }
 
 interface TagFormBodyProps {
-  readonly editingTag: AdminTagListItem | null;
-  readonly defaultKind: TagKind;
-  readonly isSubmitting: boolean;
-  readonly onSubmittingChange: (submitting: boolean) => void;
-  readonly onCropOpenChange: (open: boolean) => void;
-  readonly onClose: () => void;
+  editingTag: AdminTagListItem | null;
+  defaultKind: TagKind;
+  isSubmitting: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
+  onCropOpenChange: (open: boolean) => void;
+  onClose: () => void;
 }
 
 const isTagKind = (value: string): value is TagKind => TagKindSchema.safeParse(value).success;

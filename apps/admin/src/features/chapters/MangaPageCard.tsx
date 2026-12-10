@@ -21,26 +21,26 @@ import { formatOutputPageNumber, MIN_KEPT_PAGE_MESSAGE } from './manga-pages';
 import type { MangaEditablePage } from './manga-pages';
 
 export interface MangaPageCardProps {
-  readonly page: MangaEditablePage;
-  readonly index: number;
-  readonly total: number;
-  readonly keptOutputNumber: number | null;
-  readonly keptCount: number;
-  readonly disabled: boolean;
-  readonly isHighlighted?: boolean;
-  readonly isOffscreenActive?: boolean;
-  readonly measureRef?: (element: HTMLDivElement | null) => void;
-  readonly onOpenLightbox: (index: number) => void;
-  readonly onMoveTo: (from: number, to: number) => void;
-  readonly onRequestReplace: (pageId: string) => void;
-  readonly onToggleKept: (index: number) => void;
-  readonly onRemoveAdded: (index: number) => void;
+  page: MangaEditablePage;
+  index: number;
+  total: number;
+  keptOutputNumber: number | null;
+  keptCount: number;
+  disabled: boolean;
+  isHighlighted?: boolean;
+  isOffscreenActive?: boolean;
+  measureRef?: (element: HTMLDivElement | null) => void;
+  onOpenLightbox: (index: number) => void;
+  onMoveTo: (from: number, to: number) => void;
+  onRequestReplace: (pageId: string) => void;
+  onToggleKept: (index: number) => void;
+  onRemoveAdded: (index: number) => void;
 }
 
 export interface MangaPageCardOverlayProps {
-  readonly page: MangaEditablePage;
-  readonly index: number;
-  readonly keptOutputNumber: number | null;
+  page: MangaEditablePage;
+  index: number;
+  keptOutputNumber: number | null;
 }
 
 const formatPageDimensionMeta = (page: MangaEditablePage): string => {

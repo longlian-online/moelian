@@ -3,15 +3,15 @@ import type { RouterContract } from '@orpc/contract';
 import { getOpenAPIMeta } from '@orpc/openapi';
 
 export interface BodyLimitMeta {
-  readonly maxBytes: number;
-  readonly strict?: boolean;
+  maxBytes: number;
+  strict?: boolean;
 }
 
 export interface BoundedJsonRoute {
-  readonly path: string;
-  readonly method: string;
-  readonly maxBytes: number;
-  readonly strict?: boolean;
+  path: string;
+  method: string;
+  maxBytes: number;
+  strict?: boolean;
 }
 
 export const [bodyLimit, getBodyLimitMeta] = defineMeta(
@@ -21,7 +21,7 @@ export const [bodyLimit, getBodyLimitMeta] = defineMeta(
 
 const visitRouter = (
   node: RouterContract,
-  segments: ReadonlyArray<string>,
+  segments: Array<string>,
   routes: Array<BoundedJsonRoute>,
 ): void => {
   if (node instanceof ProcedureContract) {
@@ -48,9 +48,7 @@ const visitRouter = (
   }
 };
 
-export const collectBoundedJsonRoutes = (
-  router: RouterContract,
-): ReadonlyArray<BoundedJsonRoute> => {
+export const collectBoundedJsonRoutes = (router: RouterContract): Array<BoundedJsonRoute> => {
   const routes: Array<BoundedJsonRoute> = [];
   visitRouter(router, [], routes);
   return routes;

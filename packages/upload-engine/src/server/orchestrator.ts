@@ -91,15 +91,15 @@ const WRITE_NOVEL_ISSUE_REASON_MAP = {
   MISSING_IMAGE_REF: WRITE_NOVEL_INDEX_FAILURE_REASONS.MISSING_IMAGE_REF,
 } as const satisfies Readonly<Record<NovelIndexValidationIssueCode, WriteNovelIndexFailureReason>>;
 
-type NovelIndexValidationFailure = Extract<NovelIndexValidationResult, { readonly valid: false }>;
+type NovelIndexValidationFailure = Extract<NovelIndexValidationResult, { valid: false }>;
 
 export interface UploadOrchestratorErrorOptions extends ErrorOptions {
-  readonly details?: Readonly<Record<string, unknown>>;
+  details?: Record<string, unknown>;
 }
 
 export class UploadOrchestratorError extends Error {
   readonly code: UploadOrchestratorErrorCode;
-  readonly details?: Readonly<Record<string, unknown>>;
+  readonly details?: Record<string, unknown>;
 
   constructor(
     code: UploadOrchestratorErrorCode,
@@ -116,92 +116,92 @@ export class UploadOrchestratorError extends Error {
 }
 
 export interface UploadStorageOrchestratorOptions {
-  readonly promoteConcurrency?: number;
-  readonly deleteBatchLimit?: number;
-  readonly copyRetries?: number;
-  readonly copyRetryMinTimeoutMs?: number;
-  readonly copyRetryMaxTimeoutMs?: number;
+  promoteConcurrency?: number;
+  deleteBatchLimit?: number;
+  copyRetries?: number;
+  copyRetryMinTimeoutMs?: number;
+  copyRetryMaxTimeoutMs?: number;
 }
 
 export interface ExpectedStorageFile {
-  readonly name: string;
-  readonly size: number;
+  name: string;
+  size: number;
 }
 
 export interface VerifyChapterObjectsInput {
-  readonly prefix: string;
-  readonly contentType: ContentType;
-  readonly files: ReadonlyArray<ExpectedStorageFile>;
-  readonly prefetchedObjects?: ReadonlyArray<StorageDirectoryObject>;
+  prefix: string;
+  contentType: ContentType;
+  files: Array<ExpectedStorageFile>;
+  prefetchedObjects?: Array<StorageDirectoryObject>;
 }
 
 export interface VerifyChapterSuccess {
-  readonly ok: true;
-  readonly objects: ReadonlyArray<StorageDirectoryObject>;
-  readonly totalBytes: number;
-  readonly pageCount: number | null;
-  readonly wordCount: number | null;
+  ok: true;
+  objects: Array<StorageDirectoryObject>;
+  totalBytes: number;
+  pageCount: number | null;
+  wordCount: number | null;
 }
 
 export interface VerifyChapterFailure {
-  readonly ok: false;
-  readonly reason: VerifyChapterFailureReason;
-  readonly message: string;
-  readonly missingNames?: ReadonlyArray<string>;
-  readonly mismatchedNames?: ReadonlyArray<string>;
-  readonly missingImageRefs?: ReadonlyArray<string>;
+  ok: false;
+  reason: VerifyChapterFailureReason;
+  message: string;
+  missingNames?: Array<string>;
+  mismatchedNames?: Array<string>;
+  missingImageRefs?: Array<string>;
 }
 
 export type VerifyChapterObjectsResult = VerifyChapterSuccess | VerifyChapterFailure;
 
 export interface PromoteProgressEvent {
-  readonly completedCount: number;
-  readonly totalCount: number;
-  readonly file: PromoteFileMapping;
+  completedCount: number;
+  totalCount: number;
+  file: PromoteFileMapping;
 }
 
 export interface PromoteChapterInput {
-  readonly sourcePrefix: string;
-  readonly destinationPrefix: string;
-  readonly files: ReadonlyArray<PromoteFileMapping>;
-  readonly preExistingFiles?: ReadonlyArray<ExpectedStorageFile>;
-  readonly onProgress?: (event: PromoteProgressEvent) => Promise<void> | void;
-  readonly signal?: AbortSignal;
+  sourcePrefix: string;
+  destinationPrefix: string;
+  files: Array<PromoteFileMapping>;
+  preExistingFiles?: Array<ExpectedStorageFile>;
+  onProgress?: (event: PromoteProgressEvent) => Promise<void> | void;
+  signal?: AbortSignal;
 }
 
 export interface PromoteChapterResult {
-  readonly objects: ReadonlyArray<StorageDirectoryObject>;
-  readonly totalBytes: number;
+  objects: Array<StorageDirectoryObject>;
+  totalBytes: number;
 }
 
 export type VerifySingleAssetResult =
   | {
-      readonly ok: true;
-      readonly key: string;
-      readonly size: number;
-      readonly contentType?: string;
-      readonly etag?: string;
+      ok: true;
+      key: string;
+      size: number;
+      contentType?: string;
+      etag?: string;
     }
   | {
-      readonly ok: false;
-      readonly reason: VerifySingleAssetFailureReason;
-      readonly key: string;
-      readonly expectedSize: number;
-      readonly actualSize: number | null;
+      ok: false;
+      reason: VerifySingleAssetFailureReason;
+      key: string;
+      expectedSize: number;
+      actualSize: number | null;
     };
 
 export type WriteNovelIndexResult =
   | {
-      readonly ok: true;
-      readonly key: string;
-      readonly size: number;
-      readonly wordCount: number;
+      ok: true;
+      key: string;
+      size: number;
+      wordCount: number;
     }
   | {
-      readonly ok: false;
-      readonly reason: WriteNovelIndexFailureReason;
-      readonly message: string;
-      readonly missingImageRefs?: ReadonlyArray<string>;
+      ok: false;
+      reason: WriteNovelIndexFailureReason;
+      message: string;
+      missingImageRefs?: Array<string>;
     };
 
 export interface UploadStorageOrchestrator {
@@ -210,18 +210,18 @@ export interface UploadStorageOrchestrator {
   verifySingleAsset(key: string, expectedSize: number): Promise<VerifySingleAssetResult>;
   writeNovelIndex(
     prefix: string,
-    blocks: ReadonlyArray<NovelIndexBlock>,
-    existingImageStems: ReadonlySet<string>,
+    blocks: Array<NovelIndexBlock>,
+    existingImageStems: Set<string>,
   ): Promise<WriteNovelIndexResult>;
   deletePrefix(prefix: string): Promise<void>;
 }
 
 interface DirectoryReconciliation {
-  readonly totalBytes: number;
-  readonly missingNames: ReadonlyArray<string>;
-  readonly mismatchedNames: ReadonlyArray<string>;
-  readonly extraKeys: ReadonlyArray<string>;
-  readonly hasCountMismatch: boolean;
+  totalBytes: number;
+  missingNames: Array<string>;
+  mismatchedNames: Array<string>;
+  extraKeys: Array<string>;
+  hasCountMismatch: boolean;
 }
 
 const assertPositiveInteger = (value: number, label: string): void => {
@@ -282,10 +282,10 @@ const mapNovelIndexFailure = <TReason extends string>(
   failure: NovelIndexValidationFailure,
   reasonMap: Readonly<Record<NovelIndexValidationIssueCode, TReason>>,
 ): {
-  readonly ok: false;
-  readonly reason: TReason;
-  readonly message: string;
-  readonly missingImageRefs?: ReadonlyArray<string>;
+  ok: false;
+  reason: TReason;
+  message: string;
+  missingImageRefs?: Array<string>;
 } => ({
   ok: false,
   reason: reasonMap[failure.code],
@@ -295,8 +295,8 @@ const mapNovelIndexFailure = <TReason extends string>(
 
 const reconcileDirectoryObjects = (
   normalizedPrefix: string,
-  expectedFiles: ReadonlyArray<ExpectedStorageFile>,
-  actualObjects: ReadonlyArray<StorageDirectoryObject>,
+  expectedFiles: Array<ExpectedStorageFile>,
+  actualObjects: Array<StorageDirectoryObject>,
 ): DirectoryReconciliation => {
   const objectSizes = new Map(actualObjects.map((object) => [object.key, object.size]));
   const expectedKeys = new Set<string>();
@@ -333,7 +333,7 @@ const reconcileDirectoryObjects = (
   };
 };
 
-const assertValidExpectedFiles = (files: ReadonlyArray<ExpectedStorageFile>): void => {
+const assertValidExpectedFiles = (files: Array<ExpectedStorageFile>): void => {
   for (const file of files) {
     if (!isSafeFileName(file.name)) {
       throw new RangeError('待核验文件包含非法文件名');
@@ -345,8 +345,8 @@ const assertValidExpectedFiles = (files: ReadonlyArray<ExpectedStorageFile>): vo
 const assertValidPromotePlan = (
   sourcePrefix: string,
   destinationPrefix: string,
-  files: ReadonlyArray<PromoteFileMapping>,
-  preExistingFiles: ReadonlyArray<ExpectedStorageFile> = [],
+  files: Array<PromoteFileMapping>,
+  preExistingFiles: Array<ExpectedStorageFile> = [],
 ): void => {
   if (sourcePrefix === destinationPrefix) {
     throw new UploadOrchestratorError(
@@ -550,8 +550,8 @@ export const createUploadStorageOrchestrator = (
     const queue = new PQueue({ concurrency: promoteConcurrency });
     let completedCount = 0;
     const failureState: {
-      progressError?: { readonly value: unknown };
-      copyError?: { readonly value: unknown };
+      progressError?: { value: unknown };
+      copyError?: { value: unknown };
     } = {};
 
     // 不调用 queue.clear()，靠 controller.signal 在入口短路，保证 Promise.all 在途收敛且永不悬挂。
@@ -706,8 +706,8 @@ export const createUploadStorageOrchestrator = (
 
   const writeNovelIndex = async (
     prefix: string,
-    blocks: ReadonlyArray<NovelIndexBlock>,
-    existingImageStems: ReadonlySet<string>,
+    blocks: Array<NovelIndexBlock>,
+    existingImageStems: Set<string>,
   ): Promise<WriteNovelIndexResult> => {
     const normalizedPrefix = normalizeStoragePrefix(prefix);
     const validated = validateNovelIndexBlocks(blocks, existingImageStems);

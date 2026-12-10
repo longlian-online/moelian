@@ -154,7 +154,7 @@ export class ResourcesService {
   }
 
   async releaseInTx(
-    ids: ReadonlyArray<number | null | undefined>,
+    ids: Array<number | null | undefined>,
     tx: DbTransactionClient,
     now: Date = new Date(),
   ): Promise<void> {

@@ -25,9 +25,7 @@ export const resolveRepoRoot = (moduleUrl: string = import.meta.url): string | u
  * 兼容源码与 tsdown dist 路径深度，先定位 apps/api 包根再依次构造包内与仓库根 .env 路径，
  * 避免产物运行期跳过 apps/api/.env 或越界读取仓库外目录。
  */
-export const resolveLocalEnvCandidates = (
-  moduleUrl: string = import.meta.url,
-): ReadonlyArray<string> => {
+export const resolveLocalEnvCandidates = (moduleUrl: string = import.meta.url): Array<string> => {
   const apiRoot = findPackageRoot(dirname(fileURLToPath(moduleUrl)));
   if (!apiRoot) {
     return [];

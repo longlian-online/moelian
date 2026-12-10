@@ -17,7 +17,7 @@ import { getTelemetryState } from './instrumentation.ts';
 
 const BOOT_STARTED_AT = performance.now();
 
-const resolveActiveOtelSignals = (): ReadonlyArray<string> => {
+const resolveActiveOtelSignals = (): Array<string> => {
   const telemetry = getTelemetryState();
   const signals: Array<string> = [];
   if (telemetry.logsEnabled) signals.push('logs');

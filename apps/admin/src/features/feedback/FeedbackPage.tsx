@@ -21,8 +21,8 @@ import type { FeedbackSearch } from './search';
 const SKELETON_CARD_COUNT = 6;
 
 export interface FeedbackPageViewProps {
-  readonly search: FeedbackSearch;
-  readonly onSearchChange: (next: FeedbackSearch) => void;
+  search: FeedbackSearch;
+  onSearchChange: (next: FeedbackSearch) => void;
 }
 
 export const FeedbackPageView = ({ search, onSearchChange }: FeedbackPageViewProps) => {

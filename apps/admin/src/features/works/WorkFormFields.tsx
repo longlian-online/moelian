@@ -39,9 +39,9 @@ import {
 import type { WorkFormMode, WorkFormValues } from './work-form.schema';
 
 export interface UseWorkFormOptions {
-  readonly defaultValues: WorkFormValues;
-  readonly mode: WorkFormMode;
-  readonly onSubmit: (values: WorkFormValues) => Promise<void> | void;
+  defaultValues: WorkFormValues;
+  mode: WorkFormMode;
+  onSubmit: (values: WorkFormValues) => Promise<void> | void;
 }
 
 export const useWorkForm = ({ defaultValues, mode, onSubmit }: UseWorkFormOptions) =>
@@ -59,19 +59,19 @@ export const useWorkForm = ({ defaultValues, mode, onSubmit }: UseWorkFormOption
 type WorkFormApi = ReturnType<typeof useWorkForm>;
 
 export interface WorkFormFieldsProps {
-  readonly form: WorkFormApi;
-  readonly isSubmitting: boolean;
-  readonly contentTypeLocked?: boolean;
-  readonly contentTypeLockedHint?: string;
-  readonly titleServerError?: string | null;
-  readonly onClearServerError?: () => void;
+  form: WorkFormApi;
+  isSubmitting: boolean;
+  contentTypeLocked?: boolean;
+  contentTypeLockedHint?: string;
+  titleServerError?: string | null;
+  onClearServerError?: () => void;
 }
 
 const CONTENT_TYPE_OPTIONS: ReadonlyArray<ContentType> = ContentTypeSchema.options;
 const LENGTH_TYPE_OPTIONS: ReadonlyArray<LengthType> = LengthTypeSchema.options;
 const SERIAL_STATUS_OPTIONS: ReadonlyArray<SerialStatus> = SerialStatusSchema.options;
 
-export const resolveFirstFormError = (errors: ReadonlyArray<unknown>): string | null => {
+export const resolveFirstFormError = (errors: Array<unknown>): string | null => {
   for (const item of errors) {
     if (typeof item === 'string' && item.trim().length > 0) {
       return item;
@@ -86,15 +86,15 @@ interface EnumRadioOption<TValue extends string> {
 }
 
 interface EnumRadioGroupFieldProps<TValue extends string> {
-  readonly label: string;
-  readonly name: string;
-  readonly value: TValue;
-  readonly options: ReadonlyArray<EnumRadioOption<TValue>>;
-  readonly isDisabled: boolean;
-  readonly errorText: string | null;
-  readonly description?: ReactNode;
-  readonly parseValue: (raw: string) => TValue | null;
-  readonly onSelect: (nextValue: TValue) => void;
+  label: string;
+  name: string;
+  value: TValue;
+  options: ReadonlyArray<EnumRadioOption<TValue>>;
+  isDisabled: boolean;
+  errorText: string | null;
+  description?: ReactNode;
+  parseValue: (raw: string) => TValue | null;
+  onSelect: (nextValue: TValue) => void;
 }
 
 const EnumRadioGroupField = <TValue extends string>({

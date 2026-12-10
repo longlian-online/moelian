@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
 
-const SAMPLE_ITEMS: ReadonlyArray<LightboxImageItem> = [
+const SAMPLE_ITEMS: Array<LightboxImageItem> = [
   {
     id: 'p1',
     src: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200"/>',
@@ -26,9 +26,9 @@ const LightboxHarness = ({
   items = SAMPLE_ITEMS,
   showVirtualThumbnails,
 }: {
-  readonly initialOpen?: boolean;
-  readonly items?: ReadonlyArray<LightboxImageItem>;
-  readonly showVirtualThumbnails?: boolean;
+  initialOpen?: boolean;
+  items?: Array<LightboxImageItem>;
+  showVirtualThumbnails?: boolean;
 }) => {
   const [open, setOpen] = useState(initialOpen);
   const [index, setIndex] = useState(0);

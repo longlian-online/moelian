@@ -257,5 +257,5 @@ const AppConfigSchema = z
 
 export type AppConfig = z.output<typeof AppConfigSchema>;
 
-export const parseEnv = (rawEnv: Readonly<Record<string, string | undefined>>): AppConfig =>
+export const parseEnv = (rawEnv: Record<string, string | undefined>): AppConfig =>
   AppConfigSchema.parse(rawEnv);

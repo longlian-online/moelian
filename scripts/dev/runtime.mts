@@ -6,13 +6,13 @@ import { execa } from 'execa';
 export type ContainerRuntime = 'orbstack' | 'docker' | 'none';
 
 export interface RuntimeProbeResult {
-  readonly containerRuntime: ContainerRuntime;
-  readonly dockerAvailable: boolean;
-  readonly composeAvailable: boolean;
-  readonly orbstackCliAvailable: boolean;
-  readonly orbstackHttpsEnabled: boolean;
-  readonly nodeVersion: string;
-  readonly pnpmVersion: string | null;
+  containerRuntime: ContainerRuntime;
+  dockerAvailable: boolean;
+  composeAvailable: boolean;
+  orbstackCliAvailable: boolean;
+  orbstackHttpsEnabled: boolean;
+  nodeVersion: string;
+  pnpmVersion: string | null;
 }
 
 export const isHostnameResolvable = async (hostname: string): Promise<boolean> => {
@@ -69,12 +69,12 @@ const sleepWithAbort = (ms: number, signal?: AbortSignal): Promise<void> =>
   });
 
 export const waitForHttpReady = async (
-  target: string | ReadonlyArray<string>,
+  target: string | Array<string>,
   options: {
-    readonly timeoutMs?: number;
-    readonly intervalMs?: number;
-    readonly signal?: AbortSignal;
-    readonly acceptAnyResponse?: boolean;
+    timeoutMs?: number;
+    intervalMs?: number;
+    signal?: AbortSignal;
+    acceptAnyResponse?: boolean;
   } = {},
 ): Promise<void> => {
   const urls = typeof target === 'string' ? [target] : target;

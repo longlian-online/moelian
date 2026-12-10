@@ -24,26 +24,26 @@ import {
 } from './search';
 
 export interface OverviewWorkRankingCardProps {
-  readonly items: ReadonlyArray<AnalyticsWorkRankItem>;
-  readonly total: number;
-  readonly loading: boolean;
-  readonly error?: unknown;
-  readonly onRetry?: () => void;
-  readonly sort: AnalyticsWorkSortKey;
-  readonly order: SortOrder;
-  readonly page: number;
-  readonly pageSize: number;
-  readonly range: ResolvedAnalyticsDateRange;
-  readonly onSortingChange: (sort: AnalyticsWorkSortKey, order: SortOrder) => void;
-  readonly onPageChange: (page: number) => void;
-  readonly onOpenWork?: (workId: number, linkSearch: WorkStudioSearch) => void;
+  items: Array<AnalyticsWorkRankItem>;
+  total: number;
+  loading: boolean;
+  error?: unknown;
+  onRetry?: () => void;
+  sort: AnalyticsWorkSortKey;
+  order: SortOrder;
+  page: number;
+  pageSize: number;
+  range: ResolvedAnalyticsDateRange;
+  onSortingChange: (sort: AnalyticsWorkSortKey, order: SortOrder) => void;
+  onPageChange: (page: number) => void;
+  onOpenWork?: (workId: number, linkSearch: WorkStudioSearch) => void;
 }
 
 const columnHelper = createDataTableColumnHelper<AnalyticsWorkRankItem>();
 
 const createRankingColumns = (
   linkSearch: WorkStudioSearch,
-): ReadonlyArray<DataTableColumnDef<AnalyticsWorkRankItem>> =>
+): Array<DataTableColumnDef<AnalyticsWorkRankItem>> =>
   columnHelper.columns([
     columnHelper.accessor('title', {
       id: 'title',

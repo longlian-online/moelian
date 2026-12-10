@@ -3,16 +3,16 @@ import { PublishStatus } from '@moelian/contracts/common';
 import type { UploadTransport } from '@moelian/upload-engine/client';
 
 export interface OrpcUploadClient {
-  readonly admin: {
-    readonly chapters: Pick<
+  admin: {
+    chapters: Pick<
       typeof orpcClient.admin.chapters,
       'initUpload' | 'presignUpload' | 'commitUpload'
     >;
-    readonly resources: Pick<typeof orpcClient.admin.resources, 'create' | 'verify'>;
+    resources: Pick<typeof orpcClient.admin.resources, 'create' | 'verify'>;
   };
 }
 
-const buildCallOptions = (signal?: AbortSignal): { readonly signal: AbortSignal } | undefined =>
+const buildCallOptions = (signal?: AbortSignal): { signal: AbortSignal } | undefined =>
   signal !== undefined ? { signal } : undefined;
 
 export const createOrpcUploadTransport = (
@@ -25,7 +25,7 @@ export const createOrpcUploadTransport = (
         body: {
           targetChapterId: input.targetChapterId,
           title: input.title,
-          files: [...input.files],
+          files: input.files,
         },
       },
       buildCallOptions(signal),
@@ -36,7 +36,7 @@ export const createOrpcUploadTransport = (
       {
         params: { workId: input.workId, resourceId: input.resourceId },
         body: {
-          storageNames: [...input.storageNames],
+          storageNames: input.storageNames,
         },
       },
       buildCallOptions(signal),
@@ -50,7 +50,7 @@ export const createOrpcUploadTransport = (
           title: input.title,
           targetChapterId: input.targetChapterId,
           originalProductId: input.originalProductId,
-          files: [...input.files],
+          files: input.files,
           autoPublish: input.autoPublish ?? false,
           publishWork: input.publishWork ?? false,
         },

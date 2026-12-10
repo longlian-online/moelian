@@ -20,7 +20,7 @@ export class HealthController {
   ) {}
 
   @Get(HEALTHZ_ROUTE)
-  healthz(): { readonly status: 'ok'; readonly uptime: number } {
+  healthz(): { status: 'ok'; uptime: number } {
     return {
       status: 'ok',
       uptime: Math.floor(process.uptime()),

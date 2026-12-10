@@ -53,7 +53,7 @@ describe('useDevice', () => {
     const listeners = new Set<() => void>();
     const matchMedia = vi.fn<
       (query: string) => {
-        readonly matches: boolean;
+        matches: boolean;
         addEventListener: (event: string, listener: () => void) => void;
         removeEventListener: (event: string, listener: () => void) => void;
       }

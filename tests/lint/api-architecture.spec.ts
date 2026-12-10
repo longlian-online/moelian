@@ -62,8 +62,8 @@ const getDecoratorIdentifierName = (decorator: ts.Decorator): string | null => {
 
 const isImplementDecorator = (
   decorator: ts.Decorator,
-  localNames: ReadonlySet<string>,
-  namespaceNames: ReadonlySet<string>,
+  localNames: Set<string>,
+  namespaceNames: Set<string>,
 ): boolean => {
   const target = ts.isCallExpression(decorator.expression)
     ? decorator.expression.expression
@@ -118,10 +118,10 @@ const resolveApiLocalSpecifier = (relDir: string, specifier: string): string | n
   return null;
 };
 
-const countGraphEdges = (graph: ReadonlyMap<string, ReadonlySet<string>>): number =>
+const countGraphEdges = (graph: Map<string, Set<string>>): number =>
   [...graph.values()].reduce((total, targets) => total + targets.size, 0);
 
-const detectGraphCycles = (graph: ReadonlyMap<string, ReadonlySet<string>>): Array<string> => {
+const detectGraphCycles = (graph: Map<string, Set<string>>): Array<string> => {
   const state = new Map<string, 0 | 1 | 2>();
   const stack: Array<string> = [];
   const cycles: Array<string> = [];
@@ -163,7 +163,7 @@ const loadRuntimeContractCatalog = async () => {
   const procedures = new Set<string>();
   const objectToPrefix = new WeakMap<object, string>();
 
-  const walk = (node: unknown, segments: ReadonlyArray<string>): void => {
+  const walk = (node: unknown, segments: Array<string>): void => {
     if (!isRecordObject(node)) return;
     const joined = segments.join('.');
     objectToPrefix.set(node, joined);
@@ -207,7 +207,7 @@ const flattenPropertyAccess = (expr: ts.Expression): Array<string> | null => {
   return null;
 };
 
-const TABLE_WRITE_OWNERS: Readonly<Record<string, ReadonlyArray<string>>> = {
+const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   admin: ['admins'],
   adminRefreshSession: ['sessions'],
   work: ['works'],

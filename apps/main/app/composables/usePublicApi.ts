@@ -7,21 +7,21 @@ import { resolveErrorStatus } from '@moelian/contracts/errors';
 import { publicContract } from '@moelian/contracts/public';
 
 interface PublicApiCallContext {
-  readonly keepalive?: boolean;
+  keepalive?: boolean;
 }
 
 export type PublicApiClient = ContractRouterClient<typeof publicContract, PublicApiCallContext>;
 
 interface PublicApiRuntimeConfig {
-  readonly apiInternalBaseUrl?: string;
-  readonly public: {
-    readonly apiBaseUrl?: string;
+  apiInternalBaseUrl?: string;
+  public: {
+    apiBaseUrl?: string;
   };
 }
 
 interface ResolvedPublicApiEndpoint {
-  readonly origin?: string;
-  readonly url: StandardUrl;
+  origin?: string;
+  url: StandardUrl;
 }
 
 const DEFAULT_PUBLIC_API_BASE_URL = 'http://localhost:3001';

@@ -41,12 +41,12 @@ const LAST_ACTIVE_TOOLTIP = APP_ERRORS.LAST_ACTIVE_ADMIN_REQUIRED.message;
 const columnHelper = createDataTableColumnHelper<AdminListItem>();
 
 interface AdminColumnsContext {
-  readonly currentAdminId: number | null;
-  readonly siteActiveAdminCount: number;
-  readonly onEditNickname: (admin: AdminListItem) => void;
-  readonly onToggleStatus: (admin: AdminListItem) => void;
-  readonly onResetPassword: (admin: AdminListItem) => void;
-  readonly onDelete: (admin: AdminListItem) => void;
+  currentAdminId: number | null;
+  siteActiveAdminCount: number;
+  onEditNickname: (admin: AdminListItem) => void;
+  onToggleStatus: (admin: AdminListItem) => void;
+  onResetPassword: (admin: AdminListItem) => void;
+  onDelete: (admin: AdminListItem) => void;
 }
 
 const wrapWithLastActiveTooltip = (button: ReactNode, disabled: boolean): ReactNode => {
@@ -66,9 +66,7 @@ const wrapWithLastActiveTooltip = (button: ReactNode, disabled: boolean): ReactN
   );
 };
 
-const createAdminColumns = (
-  ctx: AdminColumnsContext,
-): ReadonlyArray<DataTableColumnDef<AdminListItem>> =>
+const createAdminColumns = (ctx: AdminColumnsContext): Array<DataTableColumnDef<AdminListItem>> =>
   columnHelper.columns([
     columnHelper.accessor('nickname', {
       header: '成员',
@@ -275,8 +273,8 @@ const handleDeleteAdmin = async (target: AdminListItem): Promise<void> => {
 };
 
 export interface AdminsPageViewProps {
-  readonly search: AdminsSearch;
-  readonly onSearchChange: (next: AdminsSearch) => void;
+  search: AdminsSearch;
+  onSearchChange: (next: AdminsSearch) => void;
 }
 
 export const AdminsPageView = ({ search, onSearchChange }: AdminsPageViewProps) => {

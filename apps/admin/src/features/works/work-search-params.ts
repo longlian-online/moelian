@@ -46,7 +46,7 @@ const createOptionalQueryTextSchema = (target: z.ZodOptional<z.ZodString>) =>
     .pipe(target)
     .catch(undefined);
 
-const normalizeTagIds = (ids: ReadonlyArray<number> | undefined): Array<number> | undefined => {
+const normalizeTagIds = (ids: Array<number> | undefined): Array<number> | undefined => {
   if (ids === undefined || ids.length === 0) {
     return undefined;
   }

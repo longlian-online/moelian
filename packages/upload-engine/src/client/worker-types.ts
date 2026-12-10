@@ -9,57 +9,57 @@ import type {
 type ImageTargetScope = 'manga' | 'single-asset';
 
 export interface ProcessImageRequest {
-  readonly bytes: Uint8Array;
-  readonly fileName: string;
-  readonly scope: ImageTargetScope;
-  readonly encodeWebp: boolean;
-  readonly allowSlicing: boolean;
-  readonly maxOutputBytes: number;
+  bytes: Uint8Array;
+  fileName: string;
+  scope: ImageTargetScope;
+  encodeWebp: boolean;
+  allowSlicing: boolean;
+  maxOutputBytes: number;
 }
 
 export interface ProcessImageSlice {
-  readonly bytes: Uint8Array;
-  readonly ext: MangaAllowedExt | SingleAssetAllowedExt;
-  readonly mimeType: string;
-  readonly width: number;
-  readonly height: number;
-  readonly usedOriginal: boolean;
+  bytes: Uint8Array;
+  ext: MangaAllowedExt | SingleAssetAllowedExt;
+  mimeType: string;
+  width: number;
+  height: number;
+  usedOriginal: boolean;
 }
 
 export interface ProcessImageResult {
-  readonly slices: ReadonlyArray<ProcessImageSlice>;
-  readonly originalWidth: number;
-  readonly originalHeight: number;
+  slices: Array<ProcessImageSlice>;
+  originalWidth: number;
+  originalHeight: number;
 }
 
 export interface ProcessNovelRequest {
-  readonly format: NovelSourceExt;
-  readonly bytes: Uint8Array;
-  readonly fileName: string;
+  format: NovelSourceExt;
+  bytes: Uint8Array;
+  fileName: string;
 }
 
 export interface ProcessNovelImage {
-  readonly stem: string;
-  readonly storageName: string;
-  readonly ext: NovelImageAllowedExt;
-  readonly mimeType: string;
-  readonly bytes: Uint8Array;
-  readonly originalName: string;
+  stem: string;
+  storageName: string;
+  ext: NovelImageAllowedExt;
+  mimeType: string;
+  bytes: Uint8Array;
+  originalName: string;
 }
 
 export interface ProcessNovelResult {
-  readonly blocks: ReadonlyArray<NovelIndexBlock>;
-  readonly indexJsonBytes: Uint8Array;
-  readonly wordCount: number;
-  readonly images: ReadonlyArray<ProcessNovelImage>;
-  readonly detectedEncoding?: string;
+  blocks: Array<NovelIndexBlock>;
+  indexJsonBytes: Uint8Array;
+  wordCount: number;
+  images: Array<ProcessNovelImage>;
+  detectedEncoding?: string;
 }
 
 export type EmscriptenCodecKind = 'webp-encode' | 'webp-decode' | 'jpeg-decode';
 
 export interface EmscriptenCodecInitOptions {
-  readonly locateFile?: (path: string, prefix?: string) => string;
-  readonly instantiateWasm?: (
+  locateFile?: (path: string, prefix?: string) => string;
+  instantiateWasm?: (
     imports: WebAssembly.Imports,
     successCallback: (instance: WebAssembly.Instance) => void,
   ) => WebAssembly.Exports;
@@ -68,13 +68,13 @@ export interface EmscriptenCodecInitOptions {
 type PngWasmInitInput = URL | BufferSource | WebAssembly.Module | string;
 
 export interface WasmInitializer {
-  readonly initEmscriptenCodec?: (
+  initEmscriptenCodec?: (
     codec: EmscriptenCodecKind,
   ) => Promise<EmscriptenCodecInitOptions | undefined>;
-  readonly initPngCodec?: () => Promise<PngWasmInitInput | undefined>;
+  initPngCodec?: () => Promise<PngWasmInitInput | undefined>;
 }
 
 export interface ProcessorWorkerApi {
-  readonly processImage: (request: ProcessImageRequest) => Promise<ProcessImageResult>;
-  readonly processNovelDocument: (request: ProcessNovelRequest) => Promise<ProcessNovelResult>;
+  processImage: (request: ProcessImageRequest) => Promise<ProcessImageResult>;
+  processNovelDocument: (request: ProcessNovelRequest) => Promise<ProcessNovelResult>;
 }

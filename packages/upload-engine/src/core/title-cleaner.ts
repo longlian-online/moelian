@@ -121,8 +121,8 @@ const CONTENT_PREFIX_GUARD_PATTERN = new RegExp(
 );
 
 export interface CleanedReleaseInfo {
-  readonly cleanTitle: string;
-  readonly chapterTitle: string;
+  cleanTitle: string;
+  chapterTitle: string;
 }
 
 export const truncateSafe = (value: string, maxLength: number): string => {
@@ -214,7 +214,7 @@ const trySplitTrailingToken = (
   cleanTitle: string,
   suffix: string,
   suffixStart: number,
-): { readonly workTitle?: string; readonly chapterTitle: string } | null => {
+): { workTitle?: string; chapterTitle: string } | null => {
   const candidateWork = collapseAndTrimSeparators(cleanTitle.slice(0, suffixStart));
   if (candidateWork.length > 0 && !CONTENT_PREFIX_GUARD_PATTERN.test(candidateWork)) {
     return { workTitle: candidateWork, chapterTitle: suffix };
@@ -222,9 +222,7 @@ const trySplitTrailingToken = (
   return null;
 };
 
-const splitWorkAndChapter = (
-  cleanTitle: string,
-): { readonly workTitle?: string; readonly chapterTitle: string } => {
+const splitWorkAndChapter = (cleanTitle: string): { workTitle?: string; chapterTitle: string } => {
   const explicitMatch = CHAPTER_SUFFIX_PATTERN.exec(cleanTitle);
   if (explicitMatch?.[1] !== undefined) {
     return (
@@ -283,10 +281,10 @@ export const isOsJunkPath = (relativePath: string): boolean => {
 };
 
 interface BracketSpan {
-  readonly start: number;
-  readonly end: number;
-  readonly inner: string;
-  readonly isSquare: boolean;
+  start: number;
+  end: number;
+  inner: string;
+  isSquare: boolean;
 }
 
 const extractBracketedMetadata = (withoutExt: string): string => {

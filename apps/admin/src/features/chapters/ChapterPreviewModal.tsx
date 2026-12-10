@@ -8,13 +8,13 @@ import type { AdminChapterPreviewOutput } from '@moelian/contracts/admin';
 import { ContentType } from '@moelian/contracts/common';
 
 export interface ChapterPreviewModalProps {
-  readonly preview: AdminChapterPreviewOutput | null;
-  readonly onClose: () => void;
-  readonly onEditNovel?: (chapterId: number) => void;
-  readonly onEditManga?: (chapterId: number) => void;
+  preview: AdminChapterPreviewOutput | null;
+  onClose: () => void;
+  onEditNovel?: (chapterId: number) => void;
+  onEditManga?: (chapterId: number) => void;
 }
 
-const PreviewNovelImage = ({ url, label }: { readonly url: string; readonly label: string }) => {
+const PreviewNovelImage = ({ url, label }: { url: string; label: string }) => {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   if (failedSrc === url) {
@@ -52,8 +52,8 @@ export const ChapterPreviewModal = ({
   onEditManga,
 }: ChapterPreviewModalProps) => {
   const [pageState, setPageState] = useState<{
-    readonly chapterId: number;
-    readonly index: number;
+    chapterId: number;
+    index: number;
   }>({ chapterId: 0, index: 0 });
   // 退出过渡期保留末次预览快照，避免过早卸载 Modal/Lightbox 打断 HeroUI 退场动画与焦点恢复。
   const [cachedPreview, setCachedPreview] = useState<AdminChapterPreviewOutput | null>(preview);
@@ -74,7 +74,7 @@ export const ChapterPreviewModal = ({
       ? displayPreview
       : null;
 
-  const mangaItems: ReadonlyArray<LightboxImageItem> =
+  const mangaItems: Array<LightboxImageItem> =
     mangaPreview !== null
       ? mangaPreview.urls.map((url, index) => ({
           id: `${mangaPreview.chapterId}-${index}`,

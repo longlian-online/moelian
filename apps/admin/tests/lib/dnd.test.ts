@@ -8,7 +8,7 @@ import {
 } from '@/lib/dnd';
 
 interface SampleItem {
-  readonly id: string;
+  id: string;
 }
 
 const getId = (item: SampleItem): string => item.id;
@@ -26,7 +26,7 @@ describe('dnd pure helpers', () => {
   });
 
   it('moveSortableItemById 基于唯一标识重排并忽略同位或不存在标识', () => {
-    const items: ReadonlyArray<SampleItem> = [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }];
+    const items: Array<SampleItem> = [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }];
 
     const moved = moveSortableItemById(items, getId, 'p3', 'p1');
     expect(moved.move).toEqual({ from: 2, to: 0 });
@@ -42,8 +42,8 @@ describe('dnd pure helpers', () => {
   });
 
   it('resolveCommittedSortableMove 对比拖拽前后基线与预览态并返回最终位移', () => {
-    const base: ReadonlyArray<SampleItem> = [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }];
-    const preview: ReadonlyArray<SampleItem> = [{ id: 'p2' }, { id: 'p3' }, { id: 'p1' }];
+    const base: Array<SampleItem> = [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }];
+    const preview: Array<SampleItem> = [{ id: 'p2' }, { id: 'p3' }, { id: 'p1' }];
 
     expect(resolveCommittedSortableMove(base, preview, getId, 'p1')).toEqual({ from: 0, to: 2 });
     expect(resolveCommittedSortableMove(base, base, getId, 'p1')).toBeNull();
@@ -51,9 +51,9 @@ describe('dnd pure helpers', () => {
   });
 
   it('buildSortableOrderKey 对顺序变化敏感且对相同序列输出一致键', () => {
-    const a: ReadonlyArray<SampleItem> = [{ id: 'p1' }, { id: 'p2' }];
-    const b: ReadonlyArray<SampleItem> = [{ id: 'p1' }, { id: 'p2' }];
-    const c: ReadonlyArray<SampleItem> = [{ id: 'p2' }, { id: 'p1' }];
+    const a: Array<SampleItem> = [{ id: 'p1' }, { id: 'p2' }];
+    const b: Array<SampleItem> = [{ id: 'p1' }, { id: 'p2' }];
+    const c: Array<SampleItem> = [{ id: 'p2' }, { id: 'p1' }];
 
     expect(buildSortableOrderKey(a, getId)).toBe(buildSortableOrderKey(b, getId));
     expect(buildSortableOrderKey(a, getId)).not.toBe(buildSortableOrderKey(c, getId));

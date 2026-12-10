@@ -51,9 +51,9 @@ const CJK_ENCODINGS: ReadonlySet<string> = new Set([
 ]);
 
 export interface DecodedTextResult {
-  readonly text: string;
-  readonly encoding: string;
-  readonly hadBom: boolean;
+  text: string;
+  encoding: string;
+  hadBom: boolean;
 }
 
 const hasPrefix = (raw: Uint8Array, prefix: ReadonlyArray<number>): boolean =>

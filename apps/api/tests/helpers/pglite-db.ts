@@ -8,10 +8,10 @@ import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
 import { resetApiTestDatabase } from './test-db.ts';
 
 export interface PgliteTestDb {
-  readonly db: DbClient;
-  readonly pg: PGlite;
-  readonly reset: () => Promise<void>;
-  readonly close: () => Promise<void>;
+  db: DbClient;
+  pg: PGlite;
+  reset: () => Promise<void>;
+  close: () => Promise<void>;
 }
 
 const patchPgliteParseForPrisma = (pgConfig: ReturnType<typeof createPgConfig>): void => {

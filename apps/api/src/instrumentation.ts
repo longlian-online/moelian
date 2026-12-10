@@ -40,13 +40,13 @@ interface ManagedInstrumentation {
 
 export interface TelemetryState {
   sdk?: NodeSDK;
-  instrumentations?: ReadonlyArray<ManagedInstrumentation>;
+  instrumentations?: Array<ManagedInstrumentation>;
   logsEnabled?: boolean;
   tracesEnabled?: boolean;
   metricsEnabled?: boolean;
   tracer?: Tracer;
   meter?: Meter;
-  flushables?: ReadonlyArray<FlushableProcessor>;
+  flushables?: Array<FlushableProcessor>;
   shutdown?: Promise<void>;
 }
 

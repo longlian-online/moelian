@@ -11,12 +11,13 @@ import { Prisma } from '@moelian/db';
 const HOUR_MS = 60 * 60 * 1000;
 
 export interface WorkHourlyMetricRefreshResult {
-  readonly statHour: Date;
-  readonly workCount: number;
+  statHour: Date;
+  workCount: number;
 }
 
-type HourlyMetricAggregateRow = Readonly<
-  Pick<WorkHourlyMetric, 'work_id' | 'detail_views' | 'chapter_views' | 'chapter_completions'>
+type HourlyMetricAggregateRow = Pick<
+  WorkHourlyMetric,
+  'work_id' | 'detail_views' | 'chapter_views' | 'chapter_completions'
 >;
 
 const resolveTargetStatHour = (targetHour?: Date): Date => {

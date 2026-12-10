@@ -122,12 +122,12 @@ export class AnalyticsQueryService {
     return { items, total };
   }
 
-  async workVisitCounts(workIds: ReadonlyArray<number>): Promise<Map<number, WorkVisitCount>> {
+  async workVisitCounts(workIds: Array<number>): Promise<Map<number, WorkVisitCount>> {
     if (workIds.length === 0) return new Map();
     const rows = await this.db.workHourlyMetric.groupBy({
       by: ['work_id'],
       where: {
-        work_id: { in: [...workIds] },
+        work_id: { in: workIds },
       },
       _sum: {
         detail_views: true,
@@ -147,14 +147,14 @@ export class AnalyticsQueryService {
   }
 
   async rankWorkIdsByMetrics(params: {
-    readonly candidateIds: ReadonlyArray<number>;
-    readonly metric: 'viewCount' | 'chapterViewCount';
-    readonly order: SortOrder;
-    readonly skip: number;
-    readonly take: number;
+    candidateIds: Array<number>;
+    metric: 'viewCount' | 'chapterViewCount';
+    order: SortOrder;
+    skip: number;
+    take: number;
   }): Promise<{
-    readonly ids: Array<number>;
-    readonly visits: Map<number, WorkVisitCount>;
+    ids: Array<number>;
+    visits: Map<number, WorkVisitCount>;
   }> {
     const rows = await this.repository.rankWorkIdsByMetrics(params);
     const ids: Array<number> = [];
@@ -169,12 +169,12 @@ export class AnalyticsQueryService {
     return { ids, visits };
   }
 
-  async chapterVisitCounts(chapterIds: ReadonlyArray<number>): Promise<Map<number, number>> {
+  async chapterVisitCounts(chapterIds: Array<number>): Promise<Map<number, number>> {
     if (chapterIds.length === 0) return new Map();
     const rows = await this.db.analyticsEvent.groupBy({
       by: ['chapter_id'],
       where: {
-        chapter_id: { in: [...chapterIds] },
+        chapter_id: { in: chapterIds },
         event_type: WORK_ANALYTICS_EVENT_TYPES.chapter,
       },
       _count: { _all: true },

@@ -10,8 +10,8 @@ import { cn } from '@/lib/tv';
 import type { AnalyticsHotKeyword } from '@moelian/contracts/admin';
 
 export interface HotKeywordsCardProps {
-  readonly keywords: ReadonlyArray<AnalyticsHotKeyword>;
-  readonly loading: boolean;
+  keywords: Array<AnalyticsHotKeyword>;
+  loading: boolean;
 }
 
 const MAX_KEYWORDS = 10;

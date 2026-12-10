@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 interface WorkspacePrepareTarget {
   workspaceDir: string;
-  requiredFiles: ReadonlyArray<string>;
+  requiredFiles: Array<string>;
   packageName: string;
   binName: string;
-  args: ReadonlyArray<string>;
+  args: Array<string>;
   env?: Record<string, string>;
 }
 

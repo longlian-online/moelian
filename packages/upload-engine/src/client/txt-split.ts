@@ -27,16 +27,16 @@ const CJK_HEADING_MARKERS = CJK_SECTION_MARKER_TERMS.filter(
 export const DEFAULT_TXT_SPLIT_REGEX_SOURCE = `^\\s*(?:第[0-9${CHINESE_NUMERAL_CLASS}]+[${CHAPTER_UNIT_CLASS}${VOLUME_UNIT_CLASS}]|(?:${CJK_HEADING_MARKERS.join('|')}|Chapter\\s+\\d+)).*$`;
 
 interface TxtSplitChapter {
-  readonly index: number;
-  readonly title: string;
-  readonly text: string;
-  readonly charCount: number;
-  readonly previewText: string;
+  index: number;
+  title: string;
+  text: string;
+  charCount: number;
+  previewText: string;
 }
 
 export interface TxtSplitResult {
-  readonly preview: TxtSplitPreview;
-  readonly chapters: ReadonlyArray<TxtSplitChapter>;
+  preview: TxtSplitPreview;
+  chapters: Array<TxtSplitChapter>;
 }
 
 export const clampChapterTitle = (title: string, fallback = DEFAULT_FALLBACK_TITLE): string => {
@@ -114,8 +114,7 @@ export const splitTxtWithRegex = (
     };
   }
 
-  const matches: Array<{ readonly index: number; readonly end: number; readonly heading: string }> =
-    [];
+  const matches: Array<{ index: number; end: number; heading: string }> = [];
   for (let match = regex.exec(normalizedText); match !== null; match = regex.exec(normalizedText)) {
     const heading = match[0].trim();
     if (heading.length > 0) {

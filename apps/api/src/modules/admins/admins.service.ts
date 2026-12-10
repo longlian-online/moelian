@@ -56,8 +56,8 @@ const generateCompliantPassword = (): string => {
 };
 
 const generatePasswordPair = async (): Promise<{
-  readonly rawPassword: string;
-  readonly passwordHash: string;
+  rawPassword: string;
+  passwordHash: string;
 }> => {
   const rawPassword = generateCompliantPassword();
   const passwordHash = await bcrypt.hash(rawPassword, await bcrypt.genSalt());
@@ -161,7 +161,7 @@ export class AdminsService {
   async updateProfileInTx(
     id: number,
     previousAvatarId: number | null,
-    input: { readonly nickname?: string; readonly avatarId?: number | null },
+    input: { nickname?: string; avatarId?: number | null },
     tx: DbTransactionClient,
     now: Date,
   ): Promise<AdminWithAvatar> {

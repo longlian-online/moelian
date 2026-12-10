@@ -9,9 +9,9 @@ import type {
 } from '../../src/server/index.ts';
 
 interface StoredEntry {
-  readonly bytes: Uint8Array;
-  readonly contentType: string;
-  readonly etag: string;
+  bytes: Uint8Array;
+  contentType: string;
+  etag: string;
 }
 
 export interface InMemoryStorageHooks {
@@ -27,7 +27,7 @@ export interface InMemoryStorageHooks {
     store: InMemoryStoragePort,
   ) => Promise<void> | void;
   onPutObject?: (key: string, body: StoragePutBody, contentType: string) => Promise<void> | void;
-  onDeleteObjects?: (keys: ReadonlyArray<string>, callIndex: number) => Promise<void> | void;
+  onDeleteObjects?: (keys: Array<string>, callIndex: number) => Promise<void> | void;
 }
 
 const TEXT_ENCODER = new TextEncoder();
@@ -52,13 +52,13 @@ export class InMemoryStoragePort implements ObjectStoragePort {
   private readonly copyAttempts = new Map<string, number>();
 
   readonly listCalls: Array<string> = [];
-  readonly copyCalls: Array<{ readonly sourceKey: string; readonly destinationKey: string }> = [];
+  readonly copyCalls: Array<{ sourceKey: string; destinationKey: string }> = [];
   readonly putCalls: Array<{
-    readonly key: string;
-    readonly contentType: string;
-    readonly size: number;
+    key: string;
+    contentType: string;
+    size: number;
   }> = [];
-  readonly deleteBatchCalls: Array<ReadonlyArray<string>> = [];
+  readonly deleteBatchCalls: Array<Array<string>> = [];
 
   hooks: InMemoryStorageHooks = {};
 
@@ -181,7 +181,7 @@ export class InMemoryStoragePort implements ObjectStoragePort {
     return Promise.resolve();
   }
 
-  async deleteObjects(keys: ReadonlyArray<string>): Promise<void> {
+  async deleteObjects(keys: Array<string>): Promise<void> {
     const callIndex = this.deleteBatchCalls.length + 1;
     this.deleteBatchCalls.push([...keys]);
     await this.hooks.onDeleteObjects?.(keys, callIndex);

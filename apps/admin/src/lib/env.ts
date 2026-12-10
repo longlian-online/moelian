@@ -1,8 +1,8 @@
 import type { StandardUrl } from '@orpc/client';
 
 export interface ApiEndpoint {
-  readonly origin?: string;
-  readonly url: StandardUrl;
+  origin?: string;
+  url: StandardUrl;
 }
 
 const DEFAULT_API_BASE_URL: StandardUrl = '/api';

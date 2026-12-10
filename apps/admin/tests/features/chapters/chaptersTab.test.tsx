@@ -41,12 +41,12 @@ const createChapterItem = (
 });
 
 interface HarnessProps {
-  readonly work: AdminWorkDetail;
-  readonly initialSearch?: WorkStudioSearch;
-  readonly onSearchSpy?: (next: WorkStudioSearch) => void;
-  readonly onRequestUpload?: () => void;
-  readonly onReplaceChapter?: (chapter: AdminChapterListItem) => void;
-  readonly onWorkPublished?: () => void;
+  work: AdminWorkDetail;
+  initialSearch?: WorkStudioSearch;
+  onSearchSpy?: (next: WorkStudioSearch) => void;
+  onRequestUpload?: () => void;
+  onReplaceChapter?: (chapter: AdminChapterListItem) => void;
+  onWorkPublished?: () => void;
 }
 
 const NOOP_UPLOAD = (): void => undefined;

@@ -6,9 +6,9 @@ import { MOTION_EASE, MOTION_SPRING, MOTION_TWEEN } from '@/lib/motion';
 import { cn } from '@/lib/tv';
 
 export interface PublishPulseProps {
-  readonly pulseKey: string | number;
-  readonly children: ReactNode;
-  readonly className?: string;
+  pulseKey: string | number;
+  children: ReactNode;
+  className?: string;
 }
 
 export const PublishPulse = ({ pulseKey, children, className }: PublishPulseProps) => {

@@ -55,7 +55,7 @@ export class WorksMapper {
 
   toPublicDetail(
     work: WorkWithCoverAndTags,
-    chapters: ReadonlyArray<PublicChapterIndexRow>,
+    chapters: Array<PublicChapterIndexRow>,
   ): PublicWorkDetail {
     const latestChapter = chapters.at(-1);
     return {

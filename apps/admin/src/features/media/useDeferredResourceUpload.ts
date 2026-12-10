@@ -7,31 +7,28 @@ import type { AdminResourceUploadType } from '@moelian/contracts/common';
 import { formatTransferSpeed, isUploadAbortError } from '@moelian/upload-engine/client';
 
 export interface UploadProgress {
-  readonly percent: number;
-  readonly speed: string;
-  readonly loaded: number;
-  readonly total: number;
+  percent: number;
+  speed: string;
+  loaded: number;
+  total: number;
 }
 
 interface CachedUpload {
-  readonly file: File;
-  readonly resourceId: number;
+  file: File;
+  resourceId: number;
 }
 
 type DeferredUploadResult =
-  | { readonly status: 'uploaded'; readonly resourceId: number }
-  | { readonly status: 'aborted' }
-  | { readonly status: 'session-invalidated' }
-  | { readonly status: 'error'; readonly message: string };
+  | { status: 'uploaded'; resourceId: number }
+  | { status: 'aborted' }
+  | { status: 'session-invalidated' }
+  | { status: 'error'; message: string };
 
 export interface UseDeferredResourceUploadReturn {
-  readonly uploadProgress: UploadProgress | null;
-  readonly uploadIfNeeded: (
-    file: File,
-    fallbackErrorMessage: string,
-  ) => Promise<DeferredUploadResult>;
-  readonly abortUpload: () => boolean;
-  readonly invalidateCache: () => void;
+  uploadProgress: UploadProgress | null;
+  uploadIfNeeded: (file: File, fallbackErrorMessage: string) => Promise<DeferredUploadResult>;
+  abortUpload: () => boolean;
+  invalidateCache: () => void;
 }
 
 /** 按 File 实例缓存已传 resourceId，避免表单重试提交重复直传遗留孤儿对象。 */

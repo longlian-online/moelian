@@ -93,15 +93,13 @@ describe('resolveActiveNavPath', () => {
 
 describe('route beforeLoad guards', () => {
   let executeRefresh: ReturnType<typeof vi.fn<() => Promise<AuthTokenResponse>>>;
-  let navigateToLogin: ReturnType<
-    typeof vi.fn<(options: { readonly preserveRedirect: boolean }) => void>
-  >;
+  let navigateToLogin: ReturnType<typeof vi.fn<(options: { preserveRedirect: boolean }) => void>>;
 
   beforeEach(() => {
     resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
     executeRefresh = vi.fn<() => Promise<AuthTokenResponse>>();
-    navigateToLogin = vi.fn<(options: { readonly preserveRedirect: boolean }) => void>();
+    navigateToLogin = vi.fn<(options: { preserveRedirect: boolean }) => void>();
     setupTestAuthRuntime({ executeRefresh, navigateToLogin });
   });
 

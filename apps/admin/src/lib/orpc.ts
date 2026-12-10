@@ -46,10 +46,10 @@ export const AUTH_REFRESH_EXEMPT_PROCEDURES: ReadonlySet<string> = new Set([
 ]);
 
 export interface AdminOrpcFetchDeps {
-  readonly baseFetch?: typeof fetch;
-  readonly refreshSession: (options?: RefreshSessionOptions) => Promise<string | null>;
-  readonly invalidateSession: (options: InvalidateSessionOptions) => void;
-  readonly clearLoginDisabledState: () => void;
+  baseFetch?: typeof fetch;
+  refreshSession: (options?: RefreshSessionOptions) => Promise<string | null>;
+  invalidateSession: (options: InvalidateSessionOptions) => void;
+  clearLoginDisabledState: () => void;
 }
 
 const apiContract = {

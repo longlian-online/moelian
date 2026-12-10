@@ -28,7 +28,7 @@ vi.mock('react-easy-crop', () => ({
   default: ({
     onCropComplete,
   }: {
-    readonly onCropComplete?: (
+    onCropComplete?: (
       area: { x: number; y: number; width: number; height: number },
       areaPixels: { x: number; y: number; width: number; height: number },
     ) => void;

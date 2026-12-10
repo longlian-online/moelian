@@ -23,7 +23,7 @@ const ADMIN_RESOURCE_UPLOAD_TYPE_SET: ReadonlySet<string> = new Set(
   Object.values(AdminResourceUploadType),
 );
 
-const assertSafeSegments = (segments: ReadonlyArray<string>): void => {
+const assertSafeSegments = (segments: Array<string>): void => {
   if (segments.length === 0) {
     throw new RangeError(INVALID_STORAGE_PATH_MESSAGE);
   }

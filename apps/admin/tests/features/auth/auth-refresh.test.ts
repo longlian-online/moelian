@@ -18,9 +18,9 @@ import type { AuthTokenResponse } from '@moelian/contracts/auth';
 import { MOCK_ADMIN, orpcErrorResponse, setupTestAuthRuntime } from './auth-test-helpers';
 
 interface FakeChannelHarness {
-  readonly channel: AuthChannel;
-  readonly posted: Array<AuthChannelMessage>;
-  readonly emitFromPeer: (message: AuthChannelMessage) => void;
+  channel: AuthChannel;
+  posted: Array<AuthChannelMessage>;
+  emitFromPeer: (message: AuthChannelMessage) => void;
 }
 
 const createFakeChannel = (supported = true): FakeChannelHarness => {

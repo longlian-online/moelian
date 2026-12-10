@@ -20,7 +20,7 @@ const renderWithStrictMotion = (node: ReactNode) =>
   );
 
 const ListHarness = () => {
-  const [items, setItems] = useState<ReadonlyArray<string>>(['任务 1', '任务 2']);
+  const [items, setItems] = useState<Array<string>>(['任务 1', '任务 2']);
 
   return (
     <div>

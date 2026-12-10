@@ -13,8 +13,8 @@ import type { DevAppName, ResolvedDevProfile } from './profile.mts';
 import { isPortInUse, waitForHttpReady } from './runtime.mts';
 
 interface ManagedProcess {
-  readonly app: DevAppName;
-  readonly child: ResultPromise;
+  app: DevAppName;
+  child: ResultPromise;
   exited: boolean;
 }
 
@@ -37,7 +37,7 @@ const pipePrefixedLines = (
   });
 };
 
-const buildCleanChildEnv = (envOverrides: Readonly<Record<string, string>>): NodeJS.ProcessEnv => {
+const buildCleanChildEnv = (envOverrides: Record<string, string>): NodeJS.ProcessEnv => {
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
   // 清除宿主 Shell 可能残留的受管环境变量，避免在 --no-gateway 或切换 local/sit 时串味。
   for (const key of MANAGED_CHILD_ENV_KEYS) {
@@ -113,7 +113,7 @@ const signalProcessTree = (proc: ManagedProcess, signal: NodeJS.Signals): void =
   proc.child.kill(signal);
 };
 
-const terminateChildren = async (processes: ReadonlyArray<ManagedProcess>): Promise<void> => {
+const terminateChildren = async (processes: Array<ManagedProcess>): Promise<void> => {
   for (const proc of processes) {
     signalProcessTree(proc, 'SIGTERM');
   }
@@ -153,10 +153,10 @@ export const runDevProcesses = async (profile: ResolvedDevProfile): Promise<void
 
   const spawnManaged = (
     app: DevAppName,
-    args: ReadonlyArray<string>,
-    envOverrides: Readonly<Record<string, string>>,
+    args: Array<string>,
+    envOverrides: Record<string, string>,
   ): ManagedProcess => {
-    const child = execa('pnpm', [...args], {
+    const child = execa('pnpm', args, {
       cwd: profile.repoRoot,
       env: buildCleanChildEnv(envOverrides),
       stdin: 'ignore',
@@ -180,8 +180,8 @@ export const runDevProcesses = async (profile: ResolvedDevProfile): Promise<void
   // 使用局部 probeSettled 标志确保就绪后或终止期间不会因悬空 Promise 抛出未捕获拒绝。
   const waitForProcessReady = async (
     proc: ManagedProcess,
-    probeTarget: string | ReadonlyArray<string>,
-    options: { readonly timeoutMs: number; readonly acceptAnyResponse?: boolean },
+    probeTarget: string | Array<string>,
+    options: { timeoutMs: number; acceptAnyResponse?: boolean },
   ): Promise<void> => {
     let probeSettled = false;
     const watchEarlyExit = async (): Promise<void> => {

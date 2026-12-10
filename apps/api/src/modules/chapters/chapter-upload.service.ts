@@ -556,7 +556,7 @@ export class ChapterUploadService {
   private async requireOwnedChapterPendingCandidate(
     chapterId: number,
     resourceId: number,
-  ): Promise<{ readonly resource: Resource; readonly prefix: string }> {
+  ): Promise<{ resource: Resource; prefix: string }> {
     const resource = await this.resourcesService.findById(resourceId);
     const expectedType = this.resourcesService.resolveExtractResourceType(ContentType.Manga);
     const expectedChapterPrefix = `${expectedType}/chapter-${chapterId}/`;
@@ -620,7 +620,7 @@ export class ChapterUploadService {
   private async requireOwnedPendingCandidate(
     work: Pick<Work, 'id' | 'content_type'>,
     resourceId: number,
-  ): Promise<{ readonly resource: Resource; readonly prefix: string }> {
+  ): Promise<{ resource: Resource; prefix: string }> {
     const resource = await this.resourcesService.findById(resourceId);
     const expectedType = this.resourcesService.resolveExtractResourceType(work.content_type);
     const expectedWorkPrefix = `${expectedType}/work-${work.id}/`;

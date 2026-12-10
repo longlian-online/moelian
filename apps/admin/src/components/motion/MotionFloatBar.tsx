@@ -4,10 +4,10 @@ import type { ReactNode } from 'react';
 import { MOTION_SPRING, MOTION_TWEEN } from '@/lib/motion';
 
 export interface MotionFloatBarProps {
-  readonly visible: boolean;
-  readonly children: ReactNode;
-  readonly className?: string;
-  readonly testId?: string;
+  visible: boolean;
+  children: ReactNode;
+  className?: string;
+  testId?: string;
 }
 
 export const MotionFloatBar = ({ visible, children, className, testId }: MotionFloatBarProps) => {

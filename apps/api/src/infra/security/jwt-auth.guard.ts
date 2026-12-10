@@ -19,9 +19,7 @@ const extractBearerToken = (req: NodeRequest): string | undefined => {
   return match?.[1];
 };
 
-const parseAuthAdminFromPayload = (
-  payload: Readonly<Record<string, unknown>>,
-): AuthAdmin | undefined => {
+const parseAuthAdminFromPayload = (payload: Record<string, unknown>): AuthAdmin | undefined => {
   const sub = payload.sub;
   const username = payload.username;
   if (typeof sub !== 'string') return undefined;

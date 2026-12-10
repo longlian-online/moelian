@@ -25,20 +25,20 @@ import { DEFAULT_OVERVIEW_ORDER, DEFAULT_OVERVIEW_SORT, OVERVIEW_WORKS_PAGE_SIZE
 import type { OverviewSearch } from './search';
 
 export interface OverviewPageViewProps {
-  readonly search: OverviewSearch;
-  readonly onSearchChange: (nextSearch: OverviewSearch) => void;
-  readonly onOpenWork?: (workId: number, linkSearch: WorkStudioSearch) => void;
+  search: OverviewSearch;
+  onSearchChange: (nextSearch: OverviewSearch) => void;
+  onOpenWork?: (workId: number, linkSearch: WorkStudioSearch) => void;
 }
 
 const RECENT_FEEDBACK_LIMIT = 5;
 
 interface OverviewEnumSelectProps<TValue extends string> {
-  readonly ariaLabel: string;
-  readonly placeholder: string;
-  readonly value: TValue | undefined;
-  readonly options: ReadonlyArray<EnumOption<TValue>>;
-  readonly parseKey: (key: Key | null) => TValue | undefined;
-  readonly onSelect: (nextValue: TValue | undefined) => void;
+  ariaLabel: string;
+  placeholder: string;
+  value: TValue | undefined;
+  options: ReadonlyArray<EnumOption<TValue>>;
+  parseKey: (key: Key | null) => TValue | undefined;
+  onSelect: (nextValue: TValue | undefined) => void;
 }
 
 const OverviewEnumSelect = <TValue extends string>({

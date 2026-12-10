@@ -33,16 +33,16 @@ import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
 const RESOURCE_INVALID_CODE: AppErrorCode = 'RESOURCE_INVALID';
 
 export interface ProfileDialogProps {
-  readonly isOpen: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 interface ProfileDialogFormProps {
-  readonly admin: AuthAdmin;
-  readonly isSubmitting: boolean;
-  readonly onSubmittingChange: (submitting: boolean) => void;
-  readonly onCropOpenChange: (open: boolean) => void;
-  readonly onClose: () => void;
+  admin: AuthAdmin;
+  isSubmitting: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
+  onCropOpenChange: (open: boolean) => void;
+  onClose: () => void;
 }
 
 const ProfileDialogForm = ({

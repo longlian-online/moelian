@@ -8,8 +8,8 @@ import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 export type ConsoleLogFormat = 'json' | 'pretty';
 
 export interface DisplayBaseUrl {
-  readonly url: string;
-  readonly bindHint?: string;
+  url: string;
+  bindHint?: string;
 }
 
 const SHORT_ID_LENGTH = 8;
@@ -76,9 +76,7 @@ export const formatDisplayBaseUrl = (host: string, port: number): DisplayBaseUrl
 
 export const createDevConsole = (): ConsolaInstance => createConsola({ level: LogLevels.trace });
 
-const buildStartupBox = (
-  info: Readonly<Record<string, unknown>>,
-): Parameters<ConsolaInstance['box']>[0] => {
+const buildStartupBox = (info: Record<string, unknown>): Parameters<ConsolaInstance['box']>[0] => {
   const startupMs = typeof info.startup_ms === 'number' ? info.startup_ms : undefined;
   const url = typeof info.url === 'string' ? info.url : 'http://127.0.0.1:3001';
   const publicUrl =
@@ -110,7 +108,7 @@ const buildStartupBox = (
   };
 };
 
-const toSanitizedError = (info: Readonly<Record<string, unknown>>): Error | undefined => {
+const toSanitizedError = (info: Record<string, unknown>): Error | undefined => {
   const source = isRecord(info.error) ? info.error : info;
   const stack = typeof source.stack === 'string' ? source.stack : undefined;
   const message =
@@ -125,7 +123,7 @@ const toSanitizedError = (info: Readonly<Record<string, unknown>>): Error | unde
 
 export const emitDevLog = (
   devConsole: ConsolaInstance,
-  info: Readonly<Record<string, unknown>>,
+  info: Record<string, unknown>,
   configuredLevel: string,
 ): void => {
   const level = typeof info.level === 'string' ? info.level : 'info';

@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 
 export interface UseCoverCropReturn {
-  readonly coverFile: File | null;
-  readonly previewUrl: string | null;
-  readonly cropDialogOpen: boolean;
-  readonly cropSourceUrl: string | null;
-  readonly sourceFileName: string;
-  readonly selectFile: (file: File | null) => void;
-  readonly confirmCrop: (file: File) => void;
-  readonly cancelCrop: () => void;
-  readonly clearCover: () => void;
+  coverFile: File | null;
+  previewUrl: string | null;
+  cropDialogOpen: boolean;
+  cropSourceUrl: string | null;
+  sourceFileName: string;
+  selectFile: (file: File | null) => void;
+  confirmCrop: (file: File) => void;
+  cancelCrop: () => void;
+  clearCover: () => void;
 }
 
 /** 封面选择与裁剪结果分离，严格回收原图与预览 ObjectURL。 */

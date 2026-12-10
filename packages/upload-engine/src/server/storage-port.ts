@@ -1,14 +1,14 @@
 export const DEFAULT_PRESIGNED_EXPIRES_SECONDS = 300;
 
 export interface StorageDirectoryObject {
-  readonly key: string;
-  readonly size: number;
+  key: string;
+  size: number;
 }
 
 export interface StorageObjectHead {
-  readonly size: number;
-  readonly contentType?: string;
-  readonly etag?: string;
+  size: number;
+  contentType?: string;
+  etag?: string;
 }
 
 export type StoragePutBody = string | Uint8Array;
@@ -27,5 +27,5 @@ export interface ObjectStoragePort {
   copyObject(sourceKey: string, destinationKey: string): Promise<void>;
   deleteObject(key: string): Promise<void>;
   /** 空数组为空操作；单次批量删除上限由编排器按 1000 分片控制。 */
-  deleteObjects(keys: ReadonlyArray<string>): Promise<void>;
+  deleteObjects(keys: Array<string>): Promise<void>;
 }

@@ -4,11 +4,11 @@ import type { ReactNode } from 'react';
 import { MOTION_TWEEN } from '@/lib/motion';
 
 export interface MotionSwitchProps {
-  readonly contentKey: string | number;
-  readonly children: ReactNode;
-  readonly mode?: 'wait' | 'popLayout';
-  readonly distance?: number;
-  readonly className?: string;
+  contentKey: string | number;
+  children: ReactNode;
+  mode?: 'wait' | 'popLayout';
+  distance?: number;
+  className?: string;
 }
 
 export const MotionSwitch = ({

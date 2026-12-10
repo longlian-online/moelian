@@ -5,9 +5,7 @@ export const MIN_READER_CLASSIFICATION_GENRES = 1;
 export const MAX_READER_CLASSIFICATION_GENRES = 3;
 export const MIN_COMPLETE_ENDING_TAGS = 2;
 
-export const splitClassificationTags = <T extends { readonly kind: TagKind }>(
-  tags: ReadonlyArray<T>,
-) => {
+export const splitClassificationTags = <T extends { kind: TagKind }>(tags: ReadonlyArray<T>) => {
   const genreTags: Array<T> = [];
   const endingTags: Array<T> = [];
 
@@ -28,7 +26,7 @@ export const splitClassificationTags = <T extends { readonly kind: TagKind }>(
 
 /** 采集场景判定规则见 docs/engineering/reader-classification.md；单章作品按末章规则处理。 */
 export const resolveReaderClassificationScene = (
-  chapters: ReadonlyArray<{ id: number }>,
+  chapters: Array<{ id: number }>,
   chapterId: number,
   serialStatus: SerialStatus | undefined,
 ): ReaderClassificationScene | null => {

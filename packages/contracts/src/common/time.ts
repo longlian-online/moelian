@@ -87,7 +87,7 @@ export const siteDayStart = (day: string): Date => new Date(`${day}T00:00:00${SI
 export const siteDayRange = (
   startDay: string,
   endDay: string = startDay,
-): { readonly start: Date; readonly end: Date } => ({
+): { start: Date; end: Date } => ({
   start: siteDayStart(startDay),
   end: new Date(siteDayStart(endDay).getTime() + DAY_MS),
 });

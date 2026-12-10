@@ -17,26 +17,26 @@ export { areEditableBlocksEqual } from './novel-paper';
 export type { NovelEditableBlock } from './novel-paper';
 
 export interface NovelBlockEditorProps {
-  readonly items: ReadonlyArray<NovelEditableBlock>;
-  readonly isDirty: boolean;
-  readonly isDisabled?: boolean;
-  readonly formatSignal?: number;
-  readonly onChange: (nextItems: ReadonlyArray<NovelEditableBlock>) => void;
+  items: Array<NovelEditableBlock>;
+  isDirty: boolean;
+  isDisabled?: boolean;
+  formatSignal?: number;
+  onChange: (nextItems: Array<NovelEditableBlock>) => void;
 }
 
 export interface PreviewBlocksBuildResult {
-  readonly items: Array<NovelEditableBlock>;
-  readonly unresolvedImageCount: number;
+  items: Array<NovelEditableBlock>;
+  unresolvedImageCount: number;
 }
 
 export type NovelBlocksValidationResult =
   | {
-      readonly ok: true;
-      readonly blocks: Array<NovelIndexBlock>;
-      readonly wordCount: number;
-      readonly byteLength: number;
+      ok: true;
+      blocks: Array<NovelIndexBlock>;
+      wordCount: number;
+      byteLength: number;
     }
-  | { readonly ok: false; readonly message: string };
+  | { ok: false; message: string };
 
 const resolveFallbackImageKey = (rawUrl: string): string | null => {
   try {
@@ -53,7 +53,7 @@ const resolveFallbackImageKey = (rawUrl: string): string | null => {
 };
 
 export const buildEditableBlocksFromPreview = (
-  blocks: ReadonlyArray<AdminChapterPreviewNovelBlock>,
+  blocks: Array<AdminChapterPreviewNovelBlock>,
   keyPrefix = 'preview',
 ): PreviewBlocksBuildResult => {
   const items: Array<NovelEditableBlock> = [];
@@ -84,9 +84,7 @@ export const buildEditableBlocksFromPreview = (
   return { items, unresolvedImageCount };
 };
 
-export const toNovelIndexBlocks = (
-  items: ReadonlyArray<NovelEditableBlock>,
-): Array<NovelIndexBlock> =>
+export const toNovelIndexBlocks = (items: Array<NovelEditableBlock>): Array<NovelIndexBlock> =>
   items.map((item) =>
     item.type === 'text'
       ? { type: 'text', content: item.content }
@@ -94,7 +92,7 @@ export const toNovelIndexBlocks = (
   );
 
 export const validateEditableNovelBlocks = (
-  items: ReadonlyArray<NovelEditableBlock>,
+  items: Array<NovelEditableBlock>,
 ): NovelBlocksValidationResult => {
   const blocks = toNovelIndexBlocks(items);
   const availableImageStems = new Set(
@@ -106,7 +104,7 @@ export const validateEditableNovelBlocks = (
   }
   return {
     ok: true,
-    blocks: [...result.blocks],
+    blocks: result.blocks,
     wordCount: result.wordCount,
     byteLength: result.byteLength,
   };

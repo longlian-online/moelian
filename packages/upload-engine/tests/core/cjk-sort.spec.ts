@@ -9,7 +9,7 @@ import {
 
 describe('cjk-sort', () => {
   it('parseChineseNumeral 覆盖零至万、简繁体、口语略位、纯位串及非法输入矩阵', () => {
-    const validCases: ReadonlyArray<readonly [string, number]> = [
+    const validCases: Array<[string, number]> = [
       ['零', 0],
       ['〇', 0],
       ['○', 0],

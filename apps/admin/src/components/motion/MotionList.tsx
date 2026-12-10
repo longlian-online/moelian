@@ -4,14 +4,14 @@ import type { ReactNode, Ref } from 'react';
 import { MOTION_SPRING, MOTION_TWEEN } from '@/lib/motion';
 
 export interface MotionListProps {
-  readonly children: ReactNode;
-  readonly className?: string;
+  children: ReactNode;
+  className?: string;
 }
 
 export interface MotionListItemProps {
-  readonly ref?: Ref<HTMLDivElement>;
-  readonly children: ReactNode;
-  readonly className?: string;
+  ref?: Ref<HTMLDivElement>;
+  children: ReactNode;
+  className?: string;
 }
 
 export const MotionList = ({ children, className }: MotionListProps) => (

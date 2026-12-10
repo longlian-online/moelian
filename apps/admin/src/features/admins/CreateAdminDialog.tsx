@@ -24,16 +24,16 @@ import type { AppErrorCode } from '@moelian/contracts/errors';
 const USERNAME_CONFLICT_CODE: AppErrorCode = 'USERNAME_CONFLICT';
 
 export interface CreateAdminDialogProps {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onCreated: (created: AdminCreateOutput) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated: (created: AdminCreateOutput) => void;
 }
 
 interface CreateAdminFormBodyProps {
-  readonly isSubmitting: boolean;
-  readonly onSubmittingChange: (submitting: boolean) => void;
-  readonly onClose: () => void;
-  readonly onCreated: (created: AdminCreateOutput) => void;
+  isSubmitting: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
+  onClose: () => void;
+  onCreated: (created: AdminCreateOutput) => void;
 }
 
 const CreateAdminFormBody = ({

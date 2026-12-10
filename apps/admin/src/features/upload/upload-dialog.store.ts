@@ -3,26 +3,26 @@ import { create } from 'zustand';
 import type { ContentType, PublishStatus } from '@moelian/contracts/common';
 
 interface WorkUploadReplaceChapter {
-  readonly id: number;
-  readonly title: string;
-  readonly status: PublishStatus;
+  id: number;
+  title: string;
+  status: PublishStatus;
 }
 
 export interface WorkUploadDialogContext {
-  readonly mode: 'work';
-  readonly workId: number;
-  readonly workTitle: string;
-  readonly contentType: ContentType;
-  readonly workStatus: PublishStatus;
-  readonly replaceChapter?: WorkUploadReplaceChapter;
+  mode: 'work';
+  workId: number;
+  workTitle: string;
+  contentType: ContentType;
+  workStatus: PublishStatus;
+  replaceChapter?: WorkUploadReplaceChapter;
 }
 
 interface UploadDialogState {
-  readonly isOpen: boolean;
-  readonly sessionId: number;
-  readonly context: WorkUploadDialogContext | null;
-  readonly openForWork: (context: Omit<WorkUploadDialogContext, 'mode'>) => void;
-  readonly close: () => void;
+  isOpen: boolean;
+  sessionId: number;
+  context: WorkUploadDialogContext | null;
+  openForWork: (context: Omit<WorkUploadDialogContext, 'mode'>) => void;
+  close: () => void;
 }
 
 export const useUploadDialogStore = create<UploadDialogState>()((set) => ({

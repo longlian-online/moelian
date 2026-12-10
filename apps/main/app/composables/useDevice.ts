@@ -29,7 +29,7 @@ export const bindDeviceViewport = (): (() => void) => {
   return () => media.removeEventListener('change', sync);
 };
 
-export const useDevice = (): { readonly isMobile: Readonly<Ref<boolean>> } => {
+export const useDevice = (): { isMobile: Readonly<Ref<boolean>> } => {
   const state = useState<boolean>(MOBILE_STATE_KEY, detectInitialMobile);
   return {
     isMobile: readonly(state),

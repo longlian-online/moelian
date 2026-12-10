@@ -14,12 +14,12 @@ import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 export interface LoginPageProps {
-  readonly onLoginSuccess: (response: AuthTokenResponse) => void;
+  onLoginSuccess: (response: AuthTokenResponse) => void;
 }
 
 interface LoginFieldErrors {
-  readonly username: string | null;
-  readonly password: string | null;
+  username: string | null;
+  password: string | null;
 }
 
 const LOGIN_ERROR_MESSAGES: Partial<Readonly<Record<AppErrorCode, string>>> = {

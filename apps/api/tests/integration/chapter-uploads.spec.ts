@@ -133,11 +133,11 @@ describe.runIf(Boolean(TEST_DB_URL))(
     });
 
     const prepareDirectUpload = async (options: {
-      readonly title?: string;
-      readonly targetChapterId?: number;
-      readonly files?: ReadonlyArray<{ readonly storageName: string; readonly size: number }>;
+      title?: string;
+      targetChapterId?: number;
+      files?: Array<{ storageName: string; size: number }>;
     }) => {
-      const files = [...(options.files ?? SINGLE_MANGA_FILES)];
+      const files = options.files ?? [...SINGLE_MANGA_FILES];
       const initialized = await chapterUploadService.initUpload(workId, {
         title: options.title,
         targetChapterId: options.targetChapterId,

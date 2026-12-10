@@ -5,9 +5,9 @@ export const DEFAULT_COVER_HEIGHT = 400;
 export const DEFAULT_COVER_BACKGROUND_URL = '/default-cover.webp';
 
 export interface GenerateDefaultCoverOptions {
-  readonly author: string;
-  readonly title: string;
-  readonly backgroundUrl?: string;
+  author: string;
+  title: string;
+  backgroundUrl?: string;
 }
 
 const FALLBACK_BG_COLOR = '#fef08a';

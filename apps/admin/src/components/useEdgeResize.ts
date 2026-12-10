@@ -55,10 +55,10 @@ const EDGE_META: Readonly<Record<ResizeEdge, EdgeMeta>> = {
 };
 
 interface DragSession {
-  readonly pointerId: number;
-  readonly startCoord: number;
-  readonly startSize: number;
-  readonly effectiveMax: number;
+  pointerId: number;
+  startCoord: number;
+  startSize: number;
+  effectiveMax: number;
   currentSize: number;
   hasMoved: boolean;
 }
@@ -118,18 +118,18 @@ const safeReleasePointerCapture = (element: HTMLElement, pointerId: number): voi
 };
 
 export interface UseEdgeResizeOptions {
-  readonly edge: ResizeEdge;
-  readonly value: number;
-  readonly defaultValue: number;
-  readonly min: number;
-  readonly max: number;
-  readonly minSiblingSize?: number;
-  readonly step?: number;
-  readonly shiftStep?: number;
-  readonly cssVar: `--${string}`;
-  readonly containerRef?: RefObject<HTMLElement | null>;
-  readonly onCommit: (nextSize: number) => void;
-  readonly onResizingChange?: (resizing: boolean) => void;
+  edge: ResizeEdge;
+  value: number;
+  defaultValue: number;
+  min: number;
+  max: number;
+  minSiblingSize?: number;
+  step?: number;
+  shiftStep?: number;
+  cssVar: `--${string}`;
+  containerRef?: RefObject<HTMLElement | null>;
+  onCommit: (nextSize: number) => void;
+  onResizingChange?: (resizing: boolean) => void;
 }
 
 /** 1D 边缘拖拽无头 Hook；拖拽期直写 CSS 变量零重渲染，松手或键盘操作提交尺寸。 */

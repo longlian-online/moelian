@@ -15,7 +15,7 @@ import type { BoundedJsonRequest } from '#infra/security/bounded-json.middleware
 import { collectBoundedJsonRoutes, contract } from '@moelian/contracts';
 
 const createMockRequest = (options: {
-  chunks?: ReadonlyArray<Uint8Array | string>;
+  chunks?: Array<Uint8Array | string>;
   headers?: Record<string, string>;
   method?: string;
   url?: string;

@@ -2,7 +2,7 @@ import { APP_ERRORS, ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 export interface AppErrorOptions extends ErrorOptions {
-  readonly data?: unknown;
+  data?: unknown;
 }
 
 export class AppError extends Error {

@@ -1,12 +1,12 @@
 export type NovelReadingBlock =
   | {
-      readonly id: string;
-      readonly type: 'text';
-      readonly content: string;
+      id: string;
+      type: 'text';
+      content: string;
     }
   | {
-      readonly id: string;
-      readonly type: 'img';
-      readonly url: string;
-      readonly label: string;
+      id: string;
+      type: 'img';
+      url: string;
+      label: string;
     };

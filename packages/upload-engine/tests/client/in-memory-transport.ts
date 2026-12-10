@@ -19,13 +19,13 @@ import { createAbortError, XhrUploadError } from '../../src/client/xhr-put.ts';
 const PRESIGNED_TTL_MS = 300_000;
 
 interface StoredChapterUploadSession {
-  readonly resourceId: number;
-  readonly workId: number;
-  readonly targetChapterId: number | null;
-  readonly originalProductId: number | null;
-  readonly title: string | undefined;
-  readonly files: ReadonlyArray<ChapterUploadFile>;
-  readonly objects: Map<string, Uint8Array>;
+  resourceId: number;
+  workId: number;
+  targetChapterId: number | null;
+  originalProductId: number | null;
+  title: string | undefined;
+  files: Array<ChapterUploadFile>;
+  objects: Map<string, Uint8Array>;
   status: 'Pending' | 'Active' | 'Expired';
   chapterId: number | null;
   pageCount: number | null;
@@ -33,75 +33,68 @@ interface StoredChapterUploadSession {
 }
 
 interface StoredAssetResource {
-  readonly id: number;
-  readonly input: CreateAssetResourceInput;
-  readonly key: string;
+  id: number;
+  input: CreateAssetResourceInput;
+  key: string;
   bytes: Uint8Array | null;
   verified: boolean;
 }
 
 interface SignedTokenMeta {
-  readonly kind: 'chapter' | 'asset';
-  readonly resourceId: number;
-  readonly storageName?: string;
-  readonly issuedAt: number;
+  kind: 'chapter' | 'asset';
+  resourceId: number;
+  storageName?: string;
+  issuedAt: number;
 }
 
 interface PutHookContext {
-  readonly kind: 'chapter' | 'asset';
-  readonly resourceId: number;
-  readonly storageName?: string;
-  readonly attempt: number;
-  readonly url: string;
-  readonly blob: Blob;
-  readonly signal?: AbortSignal;
+  kind: 'chapter' | 'asset';
+  resourceId: number;
+  storageName?: string;
+  attempt: number;
+  url: string;
+  blob: Blob;
+  signal?: AbortSignal;
 }
 
 interface CommitCallRecord {
-  readonly input: CommitChapterUploadInput;
-  readonly chapterId: number;
+  input: CommitChapterUploadInput;
+  chapterId: number;
 }
 
 interface PresignCallRecord {
-  readonly input: PresignChapterUploadInput;
+  input: PresignChapterUploadInput;
 }
 
 export interface InMemoryTransportOptions {
-  readonly now?: () => number;
-  readonly onBeforeInit?: (input: InitChapterUploadInput) => Promise<void> | void;
-  readonly onBeforePresign?: (
+  now?: () => number;
+  onBeforeInit?: (input: InitChapterUploadInput) => Promise<void> | void;
+  onBeforePresign?: (
     input: PresignChapterUploadInput,
     signal?: AbortSignal,
   ) => Promise<void> | void;
-  readonly onBeforePut?: (ctx: PutHookContext) => Promise<void> | void;
-  readonly onAfterPut?: (ctx: PutHookContext) => Promise<void> | void;
-  readonly onBeforeCommit?: (
-    input: CommitChapterUploadInput,
-    signal?: AbortSignal,
-  ) => Promise<void> | void;
+  onBeforePut?: (ctx: PutHookContext) => Promise<void> | void;
+  onAfterPut?: (ctx: PutHookContext) => Promise<void> | void;
+  onBeforeCommit?: (input: CommitChapterUploadInput, signal?: AbortSignal) => Promise<void> | void;
 }
 
 export interface InMemoryUploadTransport extends UploadTransport {
-  readonly getSession: (resourceId: number) => StoredChapterUploadSession | undefined;
-  readonly getAllSessions: () => ReadonlyArray<StoredChapterUploadSession>;
-  readonly getInitCalls: () => ReadonlyArray<InitChapterUploadInput>;
-  readonly getPresignCalls: (resourceId?: number) => ReadonlyArray<PresignCallRecord>;
-  readonly getCommitCalls: () => ReadonlyArray<CommitCallRecord>;
-  readonly getPutCallCount: (resourceId?: number, storageName?: string) => number;
-  readonly getTotalNetworkCalls: () => number;
-  readonly expireSession: (resourceId: number) => void;
-  readonly setPutInterceptor: (
-    hook: ((ctx: PutHookContext) => Promise<void> | void) | undefined,
-  ) => void;
-  readonly setAfterPutHook: (
-    hook: ((ctx: PutHookContext) => Promise<void> | void) | undefined,
-  ) => void;
-  readonly setPresignInterceptor: (
+  getSession: (resourceId: number) => StoredChapterUploadSession | undefined;
+  getAllSessions: () => Array<StoredChapterUploadSession>;
+  getInitCalls: () => Array<InitChapterUploadInput>;
+  getPresignCalls: (resourceId?: number) => Array<PresignCallRecord>;
+  getCommitCalls: () => Array<CommitCallRecord>;
+  getPutCallCount: (resourceId?: number, storageName?: string) => number;
+  getTotalNetworkCalls: () => number;
+  expireSession: (resourceId: number) => void;
+  setPutInterceptor: (hook: ((ctx: PutHookContext) => Promise<void> | void) | undefined) => void;
+  setAfterPutHook: (hook: ((ctx: PutHookContext) => Promise<void> | void) | undefined) => void;
+  setPresignInterceptor: (
     hook:
       | ((input: PresignChapterUploadInput, signal?: AbortSignal) => Promise<void> | void)
       | undefined,
   ) => void;
-  readonly setCommitInterceptor: (
+  setCommitInterceptor: (
     hook:
       | ((input: CommitChapterUploadInput, signal?: AbortSignal) => Promise<void> | void)
       | undefined,

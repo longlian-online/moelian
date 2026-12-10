@@ -12,9 +12,9 @@ import { resolveAdminAvatarInitial } from '@/lib/ui-hooks';
 import { useUiStore } from '@/stores/ui.store';
 
 export interface MemberMenuProps {
-  readonly collapsed?: boolean;
-  readonly onOpenProfile?: () => void;
-  readonly onOpenPassword?: () => void;
+  collapsed?: boolean;
+  onOpenProfile?: () => void;
+  onOpenPassword?: () => void;
 }
 
 export const MemberMenu = ({ collapsed, onOpenProfile, onOpenPassword }: MemberMenuProps) => {

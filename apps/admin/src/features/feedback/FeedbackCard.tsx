@@ -8,8 +8,8 @@ import type { AdminFeedbackListItem } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
 
 export interface FeedbackCardProps {
-  readonly item: AdminFeedbackListItem;
-  readonly onOpenDetail?: (item: AdminFeedbackListItem) => void;
+  item: AdminFeedbackListItem;
+  onOpenDetail?: (item: AdminFeedbackListItem) => void;
 }
 
 export const FeedbackCard = ({ item, onOpenDetail }: FeedbackCardProps) => {

@@ -11,31 +11,31 @@ import type { IconBadgeTone } from './IconBadge';
 type StatCardTrendDirection = 'up' | 'down' | 'flat';
 
 interface StatCardTrend {
-  readonly label: string;
-  readonly direction?: StatCardTrendDirection;
+  label: string;
+  direction?: StatCardTrendDirection;
 }
 
 interface StatCardProgress {
-  readonly percent: number;
-  readonly label: string;
+  percent: number;
+  label: string;
 }
 
 interface StatCardSparkline {
-  readonly data: ReadonlyArray<number>;
-  readonly stroke?: string;
+  data: Array<number>;
+  stroke?: string;
 }
 
 export interface StatCardProps {
-  readonly label: string;
-  readonly value: string | number;
-  readonly icon: ReactNode;
-  readonly tone?: IconBadgeTone;
-  readonly hint?: string;
-  readonly trend?: StatCardTrend;
-  readonly progress?: StatCardProgress;
-  readonly sparkline?: StatCardSparkline;
-  readonly footnote?: ReactNode;
-  readonly className?: string;
+  label: string;
+  value: string | number;
+  icon: ReactNode;
+  tone?: IconBadgeTone;
+  hint?: string;
+  trend?: StatCardTrend;
+  progress?: StatCardProgress;
+  sparkline?: StatCardSparkline;
+  footnote?: ReactNode;
+  className?: string;
 }
 
 const trendBadgeVariants = tv({
@@ -78,9 +78,7 @@ const renderTrendIcon = (direction: StatCardTrendDirection) => {
   return <Minus aria-hidden="true" className="size-3" />;
 };
 
-const buildSparklinePaths = (
-  data: ReadonlyArray<number>,
-): { readonly line: string; readonly area: string } | null => {
+const buildSparklinePaths = (data: Array<number>): { line: string; area: string } | null => {
   if (data.length < 2) {
     return null;
   }
@@ -229,8 +227,8 @@ export const StatCard = ({
 };
 
 export interface StatCardSkeletonProps {
-  readonly withSparkline?: boolean;
-  readonly className?: string;
+  withSparkline?: boolean;
+  className?: string;
 }
 
 export const StatCardSkeleton = ({ withSparkline = false, className }: StatCardSkeletonProps) => (

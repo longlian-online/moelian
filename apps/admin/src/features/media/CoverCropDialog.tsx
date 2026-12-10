@@ -12,14 +12,14 @@ export const AVATAR_ASPECT_RATIO = 1;
 export const TAG_COVER_ASPECT_RATIO = 4 / 3;
 
 export interface CoverCropDialogProps {
-  readonly open: boolean;
-  readonly imageSrc: string | null;
-  readonly fileName: string;
-  readonly aspect?: number;
-  readonly cropShape?: 'rect' | 'round';
-  readonly title?: string;
-  readonly onConfirm: (file: File) => void;
-  readonly onCancel: () => void;
+  open: boolean;
+  imageSrc: string | null;
+  fileName: string;
+  aspect?: number;
+  cropShape?: 'rect' | 'round';
+  title?: string;
+  onConfirm: (file: File) => void;
+  onCancel: () => void;
 }
 
 const MIN_ZOOM = 1;
@@ -34,15 +34,15 @@ const clampZoom = (zoom: number): number =>
 const normalizeRotation = (rotation: number): number => ((rotation % 360) + 360) % 360;
 
 interface CoverCropDialogBodyProps {
-  readonly imageSrc: string;
-  readonly fileName: string;
-  readonly aspect: number;
-  readonly cropShape: 'rect' | 'round';
-  readonly title: string;
-  readonly processing: boolean;
-  readonly onProcessingChange: (processing: boolean) => void;
-  readonly onConfirm: (file: File) => void;
-  readonly onCancel: () => void;
+  imageSrc: string;
+  fileName: string;
+  aspect: number;
+  cropShape: 'rect' | 'round';
+  title: string;
+  processing: boolean;
+  onProcessingChange: (processing: boolean) => void;
+  onConfirm: (file: File) => void;
+  onCancel: () => void;
 }
 
 const CoverCropDialogBody = ({

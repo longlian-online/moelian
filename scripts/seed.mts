@@ -21,7 +21,7 @@ const parsePort = (raw: string | undefined): number | undefined => {
   return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65_535 ? parsed : undefined;
 };
 
-const resolveSeedTarget = (): { readonly databaseUrl: string; readonly storageDir: string } => {
+const resolveSeedTarget = (): { databaseUrl: string; storageDir: string } => {
   const localOverrides = loadEnvFileIfExists(resolve(REPO_ROOT, '.env.local')) ?? {};
   const explicitUrl =
     nonEmptyEnv(process.env.DATABASE_URL) ?? nonEmptyEnv(localOverrides.DATABASE_URL);

@@ -5,22 +5,22 @@ import { cn } from '@/lib/tv';
 import { ChartSurfaceContext } from './chart-surface-context';
 
 export interface ChartTooltipPayloadItem {
-  readonly name?: string | number;
-  readonly value?: number | string | ReadonlyArray<number | string>;
-  readonly color?: string;
-  readonly dataKey?: string | number;
-  readonly unit?: string;
+  name?: string | number;
+  value?: number | string | Array<number | string>;
+  color?: string;
+  dataKey?: string | number;
+  unit?: string;
 }
 
 export interface ChartTooltipProps {
-  readonly active?: boolean;
-  readonly label?: string | number;
-  readonly payload?: ReadonlyArray<ChartTooltipPayloadItem>;
-  readonly coordinate?: { readonly x?: number; readonly y?: number };
-  readonly portal?: HTMLElement | null;
-  readonly labelFormatter?: (label: string | number) => string;
-  readonly valueFormatter?: (value: number | string, item: ChartTooltipPayloadItem) => string;
-  readonly className?: string;
+  active?: boolean;
+  label?: string | number;
+  payload?: Array<ChartTooltipPayloadItem>;
+  coordinate?: { x?: number; y?: number };
+  portal?: HTMLElement | null;
+  labelFormatter?: (label: string | number) => string;
+  valueFormatter?: (value: number | string, item: ChartTooltipPayloadItem) => string;
+  className?: string;
 }
 
 const PORTAL_OFFSET_X = 14;
@@ -37,11 +37,10 @@ const formatRawValue = (
   if (Array.isArray(raw)) {
     return raw.map((part) => String(part)).join(' ~ ');
   }
-  const scalar = raw as number | string;
   if (valueFormatter !== undefined) {
-    return valueFormatter(scalar, item);
+    return valueFormatter(raw, item);
   }
-  const formatted = typeof scalar === 'number' ? scalar.toLocaleString('zh-CN') : scalar;
+  const formatted = typeof raw === 'number' ? raw.toLocaleString('zh-CN') : raw;
   return item.unit ? `${formatted}${item.unit}` : formatted;
 };
 

@@ -6,15 +6,15 @@ import { ResizeHandle } from '@/components/ResizeHandle';
 import type { ResizeEdge } from '@/components/ResizeHandle';
 
 interface HarnessProps {
-  readonly edge?: ResizeEdge;
-  readonly initialValue?: number;
-  readonly defaultValue?: number;
-  readonly min?: number;
-  readonly max?: number;
-  readonly minSiblingSize?: number;
-  readonly useExplicitContainerRef?: boolean;
-  readonly onCommit?: (nextSize: number) => void;
-  readonly onResizingChange?: (resizing: boolean) => void;
+  edge?: ResizeEdge;
+  initialValue?: number;
+  defaultValue?: number;
+  min?: number;
+  max?: number;
+  minSiblingSize?: number;
+  useExplicitContainerRef?: boolean;
+  onCommit?: (nextSize: number) => void;
+  onResizingChange?: (resizing: boolean) => void;
 }
 
 const ResizeHarness = ({

@@ -12,20 +12,20 @@ import {
 import type { NovelEditableBlock, NovelPaperTextRunSegment } from './novel-paper';
 
 export interface NovelPaperEditorProps {
-  readonly items: ReadonlyArray<NovelEditableBlock>;
-  readonly isDisabled: boolean;
-  readonly canDelete: boolean;
-  readonly formatSignal: number;
-  readonly createNextBlockId: () => string;
-  readonly onChange: (nextItems: ReadonlyArray<NovelEditableBlock>) => void;
-  readonly onRemoveImage: (index: number) => void;
-  readonly onAppendParagraph: () => void;
+  items: Array<NovelEditableBlock>;
+  isDisabled: boolean;
+  canDelete: boolean;
+  formatSignal: number;
+  createNextBlockId: () => string;
+  onChange: (nextItems: Array<NovelEditableBlock>) => void;
+  onRemoveImage: (index: number) => void;
+  onAppendParagraph: () => void;
 }
 
 interface PaperDraftSnapshot {
-  readonly syncedItems: ReadonlyArray<NovelEditableBlock>;
-  readonly formatSignal: number;
-  readonly textsByRunKey: Readonly<Record<string, string>>;
+  syncedItems: Array<NovelEditableBlock>;
+  formatSignal: number;
+  textsByRunKey: Record<string, string>;
 }
 
 const PAPER_TEXT_BASE_CLASS =
@@ -35,8 +35,8 @@ export const NovelImageThumbnail = ({
   previewUrl,
   imageKey,
 }: {
-  readonly previewUrl: string | null;
-  readonly imageKey: string;
+  previewUrl: string | null;
+  imageKey: string;
 }) => {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 

@@ -33,7 +33,7 @@ import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const TEST_JWT_SECRET = 'auth-unit-test-jwt-secret-at-least-32-characters';
 
-const readSetCookie = (headers: Readonly<Record<string, unknown>>): string => {
+const readSetCookie = (headers: Record<string, unknown>): string => {
   const raw = headers['set-cookie'];
   return Array.isArray(raw) ? raw.join('; ') : typeof raw === 'string' ? raw : '';
 };
@@ -87,9 +87,9 @@ describe('AuthService', () => {
   });
 
   const seedAdmin = async (overrides?: {
-    readonly username?: string;
-    readonly password?: string;
-    readonly status?: AccountStatus;
+    username?: string;
+    password?: string;
+    status?: AccountStatus;
   }) =>
     testDb.db.admin.create({
       data: {

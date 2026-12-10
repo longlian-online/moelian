@@ -14,7 +14,7 @@ import { formatSiteDateTime } from '@moelian/contracts/common';
 
 import { jsonResponse } from '../auth/auth-test-helpers';
 
-const SAMPLE_FEEDBACKS: ReadonlyArray<AdminFeedbackListItem> = [
+const SAMPLE_FEEDBACKS: Array<AdminFeedbackListItem> = [
   {
     id: 21,
     content: '非常喜欢白夜回声！\n希望能多更新几话。',

@@ -32,20 +32,20 @@ const AuthChannelMessageSchema = z.discriminatedUnion('type', [
 export type AuthChannelMessage = z.infer<typeof AuthChannelMessageSchema>;
 
 export interface AuthChannelOptions {
-  readonly channelName?: string;
-  readonly tabId?: string;
-  readonly lazy?: boolean;
-  readonly createChannel?: (name: string) => BroadcastChannel | null;
+  channelName?: string;
+  tabId?: string;
+  lazy?: boolean;
+  createChannel?: (name: string) => BroadcastChannel | null;
 }
 
 export interface AuthChannel {
-  readonly tabId: string;
-  readonly supported: boolean;
-  readonly postSession: (accessToken: string, admin: AuthAdmin) => void;
-  readonly postProfile: (admin: AuthAdmin) => void;
-  readonly postLogout: (reason: AuthLogoutReason) => void;
-  readonly subscribe: (listener: (message: AuthChannelMessage) => void) => () => void;
-  readonly close: () => void;
+  tabId: string;
+  supported: boolean;
+  postSession: (accessToken: string, admin: AuthAdmin) => void;
+  postProfile: (admin: AuthAdmin) => void;
+  postLogout: (reason: AuthLogoutReason) => void;
+  subscribe: (listener: (message: AuthChannelMessage) => void) => () => void;
+  close: () => void;
 }
 
 const createTabId = (): string => {

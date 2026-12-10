@@ -23,24 +23,24 @@ type WorkClassificationSummaryWork = Prisma.WorkGetPayload<{
 }>;
 
 export interface GenreSummarySqlRow {
-  readonly tag_id: number;
-  readonly name: string;
-  readonly deleted_at: Date | null;
-  readonly scene: ReaderClassificationScene;
-  readonly count: number;
+  tag_id: number;
+  name: string;
+  deleted_at: Date | null;
+  scene: ReaderClassificationScene;
+  count: number;
 }
 
 export interface WorkClassificationSummaryInput {
-  readonly work: WorkClassificationSummaryWork;
-  readonly sceneGroups: ReadonlyArray<{
-    readonly scene: ReaderClassificationScene;
-    readonly _count: { readonly _all: number };
+  work: WorkClassificationSummaryWork;
+  sceneGroups: Array<{
+    scene: ReaderClassificationScene;
+    _count: { _all: number };
   }>;
-  readonly endingTagGroups: ReadonlyArray<{
-    readonly endingTagId: number;
-    readonly count: number;
+  endingTagGroups: Array<{
+    endingTagId: number;
+    count: number;
   }>;
-  readonly genreRows: ReadonlyArray<GenreSummarySqlRow>;
+  genreRows: Array<GenreSummarySqlRow>;
 }
 
 type SceneCountKey = 'firstChapter' | 'serialLatestChapter' | 'completedLastChapter';
@@ -55,7 +55,7 @@ const SCENE_COUNT_KEY: Readonly<Record<ReaderClassificationScene, SceneCountKey>
 export class ReaderClassificationsMapper {
   toAdminSummaryOutput(
     raw: WorkClassificationSummaryInput,
-    endingTags: ReadonlyArray<Pick<Tag, 'id' | 'name' | 'deleted_at'>>,
+    endingTags: Array<Pick<Tag, 'id' | 'name' | 'deleted_at'>>,
   ): AdminWorkReaderClassificationSummaryOutput {
     const officialTags = raw.work.workTags.map((item) => item.tag);
     const officialTagIds = new Set(officialTags.map((tag) => tag.id));

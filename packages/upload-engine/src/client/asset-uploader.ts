@@ -21,11 +21,11 @@ import {
 } from './xhr-put.ts';
 
 export interface AssetUploaderDeps {
-  readonly transport: UploadTransport;
-  readonly putObject: (input: PutObjectInput) => Promise<void>;
-  readonly retryTransportCall: TransportRetrier;
-  readonly ensureWorkerPool: () => UploadWorkerPool;
-  readonly now: () => number;
+  transport: UploadTransport;
+  putObject: (input: PutObjectInput) => Promise<void>;
+  retryTransportCall: TransportRetrier;
+  ensureWorkerPool: () => UploadWorkerPool;
+  now: () => number;
 }
 
 const isSignalAborted = (signal: AbortSignal): boolean => signal.aborted;

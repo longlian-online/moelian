@@ -86,11 +86,11 @@ const releaseUnitResources = (unit: MutableUnitState): void => {
 };
 
 const createInitialUnitState = (init: {
-  readonly title: string;
-  readonly contentType: ContentType;
-  readonly sortHint: number;
-  readonly totalBytes: number;
-  readonly sourceReader: LazyChapterContentReader;
+  title: string;
+  contentType: ContentType;
+  sortHint: number;
+  totalBytes: number;
+  sourceReader: LazyChapterContentReader;
 }): MutableUnitState => ({
   unitClientId: uuidv7(),
   resourceId: null,
@@ -557,9 +557,9 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
   };
 
   const processMangaImages = (
-    files: ReadonlyArray<File>,
+    files: Array<File>,
     options?: ProcessMangaImagesOptions,
-  ): Promise<ReadonlyArray<ProcessedMangaImage>> =>
+  ): Promise<Array<ProcessedMangaImage>> =>
     processMangaImageFiles(
       { ensureWorkerPool, workerConcurrency },
       files,
@@ -568,7 +568,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     );
 
   const uploadPresignedObjects = async (
-    items: ReadonlyArray<PresignedUploadObject>,
+    items: Array<PresignedUploadObject>,
     options?: UploadPresignedObjectsOptions,
   ): Promise<void> => {
     activeAssetUploads += 1;

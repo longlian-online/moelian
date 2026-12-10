@@ -26,9 +26,9 @@ describe('CleanupScheduler 定时清理调度', () => {
     if (typeof handler !== 'function') return;
 
     const cronOptions = new Reflector().get<{
-      readonly name?: string;
-      readonly timeZone?: string;
-      readonly cronTime?: string;
+      name?: string;
+      timeZone?: string;
+      cronTime?: string;
     }>('SCHEDULE_CRON_OPTIONS', handler);
     expect(cronOptions).toEqual({
       name: 'moelian-daily-cleanup',

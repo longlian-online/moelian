@@ -9,8 +9,8 @@ import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { ACCESS_TOKEN_TTL_SECONDS } from './auth.constants.ts';
 
 export interface GeneratedRefreshToken {
-  readonly rawToken: string;
-  readonly tokenHash: string;
+  rawToken: string;
+  tokenHash: string;
 }
 
 @Injectable()

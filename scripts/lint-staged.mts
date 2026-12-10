@@ -4,7 +4,7 @@ const GLOB_META_PATTERN = /[*?[\]{}]/;
 const OXLINT_ENTRY = 'node_modules/oxlint/bin/oxlint';
 const OXLINT_VIZE_ENTRY = 'node_modules/oxlint-plugin-vize/bin/oxlint-vize';
 
-const runLinter = (entry: string, targets: ReadonlyArray<string>): number => {
+const runLinter = (entry: string, targets: Array<string>): number => {
   if (targets.length === 0) {
     return 0;
   }

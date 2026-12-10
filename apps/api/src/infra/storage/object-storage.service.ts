@@ -15,5 +15,5 @@ export abstract class ObjectStorageService implements ObjectStoragePort {
   abstract readTextObject(key: string, maxBytes: number): Promise<string | null>;
   abstract copyObject(sourceKey: string, destinationKey: string): Promise<void>;
   abstract deleteObject(key: string): Promise<void>;
-  abstract deleteObjects(keys: ReadonlyArray<string>): Promise<void>;
+  abstract deleteObjects(keys: Array<string>): Promise<void>;
 }

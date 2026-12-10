@@ -31,10 +31,10 @@ import {
 const DEFAULT_PRESIGNED_UPLOAD_CONCURRENCY = 3;
 
 export interface MangaPageHelperDeps {
-  readonly putObject: (input: PutObjectInput) => Promise<void>;
-  readonly retryTransportCall: TransportRetrier;
-  readonly ensureWorkerPool: () => UploadWorkerPool;
-  readonly workerConcurrency: number;
+  putObject: (input: PutObjectInput) => Promise<void>;
+  retryTransportCall: TransportRetrier;
+  ensureWorkerPool: () => UploadWorkerPool;
+  workerConcurrency: number;
 }
 
 const isSignalAborted = (signal: AbortSignal): boolean => signal.aborted;
@@ -57,10 +57,10 @@ const sanitizeHelperError = (error: unknown, signal: AbortSignal): unknown => {
 
 export const processMangaImageFiles = async (
   deps: Pick<MangaPageHelperDeps, 'ensureWorkerPool' | 'workerConcurrency'>,
-  files: ReadonlyArray<File>,
+  files: Array<File>,
   options: ProcessMangaImagesOptions | undefined,
   sessionSignal: AbortSignal,
-): Promise<ReadonlyArray<ProcessedMangaImage>> => {
+): Promise<Array<ProcessedMangaImage>> => {
   if (files.length === 0) {
     return [];
   }
@@ -76,7 +76,7 @@ export const processMangaImageFiles = async (
   const sortedFiles =
     files.length > 1
       ? files.toSorted((left, right) => compareCjkNatural(left.name, right.name))
-      : [...files];
+      : files;
   const maxSizeLabel = formatByteLimit(UPLOAD_LIMITS.MAX_FILE_BYTES);
 
   try {
@@ -200,7 +200,7 @@ export const processMangaImageFiles = async (
 
 export const uploadPresignedObjectBatch = async (
   deps: Pick<MangaPageHelperDeps, 'putObject' | 'retryTransportCall'>,
-  items: ReadonlyArray<PresignedUploadObject>,
+  items: Array<PresignedUploadObject>,
   options: UploadPresignedObjectsOptions | undefined,
   sessionSignal: AbortSignal,
 ): Promise<void> => {

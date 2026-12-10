@@ -3,7 +3,7 @@ import { createImageProcessor } from './image-processor.ts';
 import { processNovelDocument } from './novel-processor.ts';
 
 export interface CreateProcessorApiOptions {
-  readonly initWasm?: WasmInitializer;
+  initWasm?: WasmInitializer;
 }
 
 export const createProcessorApi = (options?: CreateProcessorApiOptions): ProcessorWorkerApi => {

@@ -21,46 +21,46 @@ import { ChartPortalCard } from '@/features/analytics/ReadingTrendChart';
 import type { AnalyticsDay, AnalyticsOverviewOutput } from '@moelian/contracts/admin';
 
 export interface OverviewTrendCardProps {
-  readonly trend: ReadonlyArray<AnalyticsDay>;
-  readonly overview?: AnalyticsOverviewOutput['overview'];
-  readonly loading: boolean;
+  trend: Array<AnalyticsDay>;
+  overview?: AnalyticsOverviewOutput['overview'];
+  loading: boolean;
 }
 
 type TrendMetricKey = 'detailViews' | 'chapterViews' | 'completions' | 'averageStayMs';
 
 interface HoveredTrendState {
-  readonly sourceKey: TrendMetricKey;
-  readonly date: string;
+  sourceKey: TrendMetricKey;
+  date: string;
 }
 
 interface LinkedReadout {
-  readonly date: string;
-  readonly value: string;
+  date: string;
+  value: string;
 }
 
 interface TrendMetricPanelProps {
-  readonly icon: ReactNode;
-  readonly title: string;
-  readonly titleSuffix?: ReactNode;
-  readonly summaryLabel?: string;
-  readonly linkedReadout: LinkedReadout | null;
-  readonly showTooltipPopover: boolean;
-  readonly portalTestId: string;
-  readonly data: Array<AnalyticsDay>;
-  readonly dataKey: TrendMetricKey;
-  readonly seriesName: string;
-  readonly color: string;
-  readonly averageValue: number | null;
-  readonly loading: boolean;
-  readonly empty: boolean;
-  readonly emptyTitle: string;
-  readonly emptyDescription: string;
-  readonly animate: boolean;
-  readonly connectNulls?: boolean;
-  readonly yAxisTickFormatter?: (value: number) => string;
-  readonly valueFormatter: (value: number | string, item: ChartTooltipPayloadItem) => string;
-  readonly onHoverDate: (sourceKey: TrendMetricKey, date: string) => void;
-  readonly onLeavePanel: (sourceKey: TrendMetricKey) => void;
+  icon: ReactNode;
+  title: string;
+  titleSuffix?: ReactNode;
+  summaryLabel?: string;
+  linkedReadout: LinkedReadout | null;
+  showTooltipPopover: boolean;
+  portalTestId: string;
+  data: Array<AnalyticsDay>;
+  dataKey: TrendMetricKey;
+  seriesName: string;
+  color: string;
+  averageValue: number | null;
+  loading: boolean;
+  empty: boolean;
+  emptyTitle: string;
+  emptyDescription: string;
+  animate: boolean;
+  connectNulls?: boolean;
+  yAxisTickFormatter?: (value: number) => string;
+  valueFormatter: (value: number | string, item: ChartTooltipPayloadItem) => string;
+  onHoverDate: (sourceKey: TrendMetricKey, date: string) => void;
+  onLeavePanel: (sourceKey: TrendMetricKey) => void;
 }
 
 const OVERVIEW_SYNC_ID = 'overview-trend';
@@ -84,7 +84,7 @@ const formatLinkedMetricValue = (day: AnalyticsDay, key: TrendMetricKey): string
 };
 
 const computeCountAverage = (
-  trend: ReadonlyArray<AnalyticsDay>,
+  trend: Array<AnalyticsDay>,
   key: 'detailViews' | 'chapterViews' | 'completions',
 ): number | null => {
   if (trend.length === 0) {
@@ -94,7 +94,7 @@ const computeCountAverage = (
   return total > 0 ? total / trend.length : null;
 };
 
-const computeStayAverage = (trend: ReadonlyArray<AnalyticsDay>): number | null => {
+const computeStayAverage = (trend: Array<AnalyticsDay>): number | null => {
   const valid = trend
     .map((day) => day.averageStayMs)
     .filter((value): value is number => value !== null);
@@ -269,7 +269,6 @@ const TrendMetricPanel = ({
 export const OverviewTrendCard = ({ trend, overview, loading }: OverviewTrendCardProps) => {
   const shouldReduceMotion = useReducedMotion();
   const animateChart = shouldReduceMotion !== true;
-  const chartData = useMemo(() => [...trend], [trend]);
   const [hovered, setHovered] = useState<HoveredTrendState | null>(null);
 
   const hoveredDay = useMemo(
@@ -320,7 +319,7 @@ export const OverviewTrendCard = ({ trend, overview, loading }: OverviewTrendCar
         animate={animateChart}
         averageValue={detailAvg}
         color={CHART_COLORS[0]}
-        data={chartData}
+        data={trend}
         dataKey="detailViews"
         empty={detailEmpty}
         emptyDescription="调整时间范围或等待新的作品访问记录。"
@@ -344,7 +343,7 @@ export const OverviewTrendCard = ({ trend, overview, loading }: OverviewTrendCar
         animate={animateChart}
         averageValue={chapterAvg}
         color={CHART_COLORS[1]}
-        data={chartData}
+        data={trend}
         dataKey="chapterViews"
         empty={chapterEmpty}
         emptyDescription="调整时间范围或等待新的章节阅读记录。"
@@ -368,7 +367,7 @@ export const OverviewTrendCard = ({ trend, overview, loading }: OverviewTrendCar
         animate={animateChart}
         averageValue={completionAvg}
         color={CHART_COLORS[2]}
-        data={chartData}
+        data={trend}
         dataKey="completions"
         empty={completionEmpty}
         emptyDescription="等待新的章节完读记录产生。"
@@ -397,7 +396,7 @@ export const OverviewTrendCard = ({ trend, overview, loading }: OverviewTrendCar
         averageValue={stayAvg}
         color={CHART_COLORS[3]}
         connectNulls={false}
-        data={chartData}
+        data={trend}
         dataKey="averageStayMs"
         empty={stayEmpty}
         emptyDescription="等待主站上报新的活跃停留事件后绘制。"

@@ -36,27 +36,25 @@ export type AnalyticsWorkHeader = Prisma.WorkGetPayload<{
   select: typeof ANALYTICS_WORK_SELECT;
 }>;
 
-export type MetricRow = Readonly<Omit<AnalyticsMetrics, 'completionRate'>>;
+export type MetricRow = Omit<AnalyticsMetrics, 'completionRate'>;
 
 export type DailyMetricRow = MetricRow & {
-  readonly date: string;
+  date: string;
 };
 
-export type WorkRankRow = Readonly<Omit<AnalyticsWorkRankItem, 'coverUrl'>> & {
-  readonly coverKey: string | null;
+export type WorkRankRow = Omit<AnalyticsWorkRankItem, 'coverUrl'> & {
+  coverKey: string | null;
 };
 
 export interface StayRow {
-  readonly date: string;
-  readonly visitId: string;
-  readonly durationMs: number;
+  date: string;
+  visitId: string;
+  durationMs: number;
 }
 
-export type WorkVisitCount = Readonly<Pick<AdminWorkListItem, 'viewCount' | 'chapterViewCount'>>;
+export type WorkVisitCount = Pick<AdminWorkListItem, 'viewCount' | 'chapterViewCount'>;
 
-export type RankedWorkMetricRow = Readonly<
-  Pick<AdminWorkListItem, 'id' | 'viewCount' | 'chapterViewCount'>
->;
+export type RankedWorkMetricRow = Pick<AdminWorkListItem, 'id' | 'viewCount' | 'chapterViewCount'>;
 
 const WORK_METRIC_EVENT_TYPES: ReadonlyArray<string> = [
   ...WORK_ANALYTICS_EVENT_TYPE_LIST,
@@ -285,14 +283,13 @@ export class AnalyticsRepository {
 
   /** 按 WorkHourlyMetric 累计口径对候选作品集单次排序分页，同时带回双计数避免二次聚合。 */
   async rankWorkIdsByMetrics(params: {
-    readonly candidateIds: ReadonlyArray<number>;
-    readonly metric: 'viewCount' | 'chapterViewCount';
-    readonly order: SortOrder;
-    readonly skip: number;
-    readonly take: number;
+    candidateIds: Array<number>;
+    metric: 'viewCount' | 'chapterViewCount';
+    order: SortOrder;
+    skip: number;
+    take: number;
   }): Promise<Array<RankedWorkMetricRow>> {
     if (params.candidateIds.length === 0) return [];
-    const ids = [...params.candidateIds];
     const orderCol =
       params.metric === 'viewCount'
         ? Prisma.sql`COALESCE(m.detail_views, 0)`
@@ -304,13 +301,13 @@ export class AnalyticsRepository {
         c.id::integer AS id,
         COALESCE(m.detail_views, 0)::float8 AS "viewCount",
         COALESCE(m.chapter_views, 0)::float8 AS "chapterViewCount"
-      FROM unnest(${ids}::integer[]) AS c(id)
+      FROM unnest(${params.candidateIds}::integer[]) AS c(id)
       LEFT JOIN (
         SELECT "work_id",
           SUM("detail_views") AS detail_views,
           SUM("chapter_views") AS chapter_views
         FROM "WorkHourlyMetric"
-        WHERE "work_id" = ANY(${ids}::integer[])
+        WHERE "work_id" = ANY(${params.candidateIds}::integer[])
         GROUP BY "work_id"
       ) m ON m."work_id" = c.id
       ORDER BY ${orderCol} ${dirSql}, c.id DESC

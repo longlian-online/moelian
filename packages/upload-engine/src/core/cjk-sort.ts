@@ -128,20 +128,18 @@ const VOLUME_PROLOGUE_PATTERN = /序章|序言|序\s*$/;
 const ARABIC_NUMBER_PATTERN = /^\d+(?:\.\d+)?$/;
 const DIGIT_PATTERN = /\d/;
 
-type NaturalToken =
-  | { readonly type: 'num'; readonly value: number }
-  | { readonly type: 'text'; readonly value: string };
+type NaturalToken = { type: 'num'; value: number } | { type: 'text'; value: string };
 
 export interface ChapterSortKey {
-  readonly sectionRank: number;
-  readonly volume: number | null;
-  readonly volumeSubRank: number;
-  readonly chapter: number | null;
-  readonly part: number;
-  readonly normalized: string;
+  sectionRank: number;
+  volume: number | null;
+  volumeSubRank: number;
+  chapter: number | null;
+  part: number;
+  normalized: string;
 }
 
-const parseUnderWan = (chars: ReadonlyArray<string>): number | null => {
+const parseUnderWan = (chars: Array<string>): number | null => {
   let total = 0;
   let currentDigit: number | null = null;
   let lastUnit = Number.POSITIVE_INFINITY;
@@ -305,7 +303,7 @@ const pushTextToken = (tokens: Array<NaturalToken>, value: string): void => {
   tokens.push({ type: 'text', value });
 };
 
-const tokenizeSegment = (segment: string): ReadonlyArray<NaturalToken> => {
+const tokenizeSegment = (segment: string): Array<NaturalToken> => {
   const tokens: Array<NaturalToken> = [];
   let cursor = 0;
 
@@ -348,10 +346,7 @@ const tokenizeSegment = (segment: string): ReadonlyArray<NaturalToken> => {
   return tokens;
 };
 
-const compareTokenArrays = (
-  aTokens: ReadonlyArray<NaturalToken>,
-  bTokens: ReadonlyArray<NaturalToken>,
-): number => {
+const compareTokenArrays = (aTokens: Array<NaturalToken>, bTokens: Array<NaturalToken>): number => {
   const limit = Math.min(aTokens.length, bTokens.length);
   for (let index = 0; index < limit; index += 1) {
     const tokenA = aTokens[index];
@@ -464,7 +459,7 @@ const resolveWordPart = (
   return WORD_PART_ORDER.NONE;
 };
 
-const parsePartMarker = (text: string): { readonly part: number; readonly stripped: string } => {
+const parsePartMarker = (text: string): { part: number; stripped: string } => {
   const qiMatch = PART_QI_PATTERN.exec(text);
   if (qiMatch?.[1] !== undefined) {
     const parsed = parseFlexibleNumber(qiMatch[1]);

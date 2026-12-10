@@ -8,11 +8,11 @@ import { cn } from '@/lib/tv';
 type MotionSizeAxis = 'height' | 'width' | 'both';
 
 export interface MotionSizeProps {
-  readonly children: ReactNode;
-  readonly axis?: MotionSizeAxis;
-  readonly durationMs?: number;
-  readonly className?: string;
-  readonly contentClassName?: string;
+  children: ReactNode;
+  axis?: MotionSizeAxis;
+  durationMs?: number;
+  className?: string;
+  contentClassName?: string;
 }
 
 const SIZE_EPSILON_PX = 1;
@@ -20,7 +20,7 @@ const SIZE_EPSILON_PX = 1;
 const readElementSize = (
   element: HTMLElement,
   entry?: ResizeObserverEntry,
-): { readonly width: number; readonly height: number } => {
+): { width: number; height: number } => {
   const box = entry?.borderBoxSize[0];
   if (box !== undefined) {
     return { width: box.inlineSize, height: box.blockSize };

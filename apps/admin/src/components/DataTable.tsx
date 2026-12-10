@@ -39,11 +39,11 @@ type DataTableSkeletonKind =
   | 'checkbox';
 
 interface DataTableColumnMeta {
-  readonly align?: 'left' | 'center' | 'right';
-  readonly width?: string;
-  readonly skeleton?: DataTableSkeletonKind;
-  readonly headerClassName?: string;
-  readonly cellClassName?: string;
+  align?: 'left' | 'center' | 'right';
+  width?: string;
+  skeleton?: DataTableSkeletonKind;
+  headerClassName?: string;
+  cellClassName?: string;
 }
 
 export const DATA_TABLE_FEATURES = tableFeatures({
@@ -61,50 +61,50 @@ export const createDataTableColumnHelper = <TData extends RowData>() =>
   createColumnHelper<DataTableFeatures, TData>();
 
 export interface DataTableSortState {
-  readonly id: string;
-  readonly desc: boolean;
+  id: string;
+  desc: boolean;
 }
 
 export interface DataTablePagination {
-  readonly page: number;
-  readonly pageSize: number;
-  readonly total: number;
-  readonly onPageChange: (page: number) => void;
-  readonly pageSizeOptions?: ReadonlyArray<number>;
-  readonly onPageSizeChange?: (pageSize: number) => void;
+  page: number;
+  pageSize: number;
+  total: number;
+  onPageChange: (page: number) => void;
+  pageSizeOptions?: ReadonlyArray<number>;
+  onPageSizeChange?: (pageSize: number) => void;
 }
 
 export interface DataTableSelection<TData> {
-  readonly selectedIds: ReadonlySet<string>;
-  readonly onSelectionChange: (nextSelectedIds: Set<string>, selectedRows: Array<TData>) => void;
-  readonly isRowSelectable?: (row: TData) => boolean;
-  readonly selectAllAriaLabel?: string;
-  readonly selectRowAriaLabel?: (row: TData) => string;
+  selectedIds: Set<string>;
+  onSelectionChange: (nextSelectedIds: Set<string>, selectedRows: Array<TData>) => void;
+  isRowSelectable?: (row: TData) => boolean;
+  selectAllAriaLabel?: string;
+  selectRowAriaLabel?: (row: TData) => string;
 }
 
 export interface DataTableProps<TData extends RowData> {
-  readonly data: ReadonlyArray<TData>;
-  readonly columns: ReadonlyArray<DataTableColumnDef<TData>>;
-  readonly getRowId: (row: TData, index: number) => string;
-  readonly ariaLabel: string;
-  readonly loading?: boolean;
-  readonly skeletonRows?: number;
-  readonly error?: unknown;
-  readonly onRetry?: () => void;
-  readonly emptyTitle?: string;
-  readonly emptyDescription?: string;
-  readonly emptyAction?: ReactNode;
-  readonly sorting?: DataTableSortState | null;
-  readonly onSortingChange?: (next: DataTableSortState | null) => void;
-  readonly pagination?: DataTablePagination;
-  readonly selection?: DataTableSelection<TData>;
-  readonly density?: 'comfortable' | 'compact';
-  readonly fillHeight?: boolean;
-  readonly tableClassName?: string;
-  readonly onRowClick?: (row: TData) => void;
-  readonly rowClassName?: (row: TData) => string | undefined;
-  readonly footerSlot?: ReactNode;
-  readonly className?: string;
+  data: Array<TData>;
+  columns: Array<DataTableColumnDef<TData>>;
+  getRowId: (row: TData, index: number) => string;
+  ariaLabel: string;
+  loading?: boolean;
+  skeletonRows?: number;
+  error?: unknown;
+  onRetry?: () => void;
+  emptyTitle?: string;
+  emptyDescription?: string;
+  emptyAction?: ReactNode;
+  sorting?: DataTableSortState | null;
+  onSortingChange?: (next: DataTableSortState | null) => void;
+  pagination?: DataTablePagination;
+  selection?: DataTableSelection<TData>;
+  density?: 'comfortable' | 'compact';
+  fillHeight?: boolean;
+  tableClassName?: string;
+  onRowClick?: (row: TData) => void;
+  rowClassName?: (row: TData) => string | undefined;
+  footerSlot?: ReactNode;
+  className?: string;
 }
 
 type PaginationRangeItem = number | 'ellipsis';
@@ -162,7 +162,7 @@ const sortButtonVariants = tv({
 export const buildPaginationRange = (
   currentPage: number,
   pageCount: number,
-): ReadonlyArray<PaginationRangeItem> => {
+): Array<PaginationRangeItem> => {
   if (pageCount <= MAX_VISIBLE_PAGES) {
     return Array.from({ length: pageCount }, (_, index) => index + 1);
   }
@@ -176,7 +176,7 @@ export const buildPaginationRange = (
   return [1, 'ellipsis', safePage - 1, safePage, safePage + 1, 'ellipsis', pageCount];
 };
 
-const toRowSelectionState = (selectedIds: ReadonlySet<string>): RowSelectionState => {
+const toRowSelectionState = (selectedIds: Set<string>): RowSelectionState => {
   const next: RowSelectionState = {};
   for (const id of selectedIds) {
     next[id] = true;
@@ -323,8 +323,8 @@ export const DataTable = <TData extends RowData>({
 }: DataTableProps<TData>) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [scrollShadows, setScrollShadows] = useState<{
-    readonly left: boolean;
-    readonly right: boolean;
+    left: boolean;
+    right: boolean;
   }>({ left: false, right: false });
 
   const hasErrorWithoutData =
@@ -371,8 +371,7 @@ export const DataTable = <TData extends RowData>({
     };
   }, [hasTableSurface]);
 
-  const tableData = [...data];
-  const resolvedColumns: ReadonlyArray<DataTableColumnDef<TData>> =
+  const resolvedColumns: Array<DataTableColumnDef<TData>> =
     selection !== undefined ? [createSelectionColumn(selection), ...columns] : columns;
 
   const sortingState: SortingState =
@@ -406,7 +405,7 @@ export const DataTable = <TData extends RowData>({
 
   const table = useTable({
     features: DATA_TABLE_FEATURES,
-    data: tableData,
+    data,
     columns: resolvedColumns,
     getRowId,
     manualSorting: true,

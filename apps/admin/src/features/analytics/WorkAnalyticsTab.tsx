@@ -23,10 +23,10 @@ import { clampCompletionRatePercent, formatCompletionRate, formatMetricCount } f
 import { WorkAnalyticsTrendCards } from './WorkAnalyticsTrendCards';
 
 export interface WorkAnalyticsTabProps {
-  readonly workId: number;
-  readonly contentType: ContentType;
-  readonly search: WorkAnalyticsSearch;
-  readonly onSearchChange: (patch: Partial<WorkAnalyticsSearch>) => void;
+  workId: number;
+  contentType: ContentType;
+  search: WorkAnalyticsSearch;
+  onSearchChange: (patch: Partial<WorkAnalyticsSearch>) => void;
 }
 
 const DEFAULT_CHAPTER_SORT: AnalyticsChapterSortKey = 'sortOrder';
@@ -38,7 +38,7 @@ const NOVEL_SKELETON_KEYS = ['detail', 'chapter', 'rate', 'share', 'quote'] as c
 
 const columnHelper = createDataTableColumnHelper<AnalyticsChapterRankItem>();
 
-const BASE_CHAPTER_COLUMNS: ReadonlyArray<DataTableColumnDef<AnalyticsChapterRankItem>> =
+const BASE_CHAPTER_COLUMNS: Array<DataTableColumnDef<AnalyticsChapterRankItem>> =
   columnHelper.columns([
     columnHelper.accessor('sortOrder', {
       id: 'sortOrder',
@@ -87,7 +87,7 @@ const BASE_CHAPTER_COLUMNS: ReadonlyArray<DataTableColumnDef<AnalyticsChapterRan
     }),
   ]);
 
-const NOVEL_CHAPTER_COLUMNS: ReadonlyArray<DataTableColumnDef<AnalyticsChapterRankItem>> = [
+const NOVEL_CHAPTER_COLUMNS: Array<DataTableColumnDef<AnalyticsChapterRankItem>> = [
   ...BASE_CHAPTER_COLUMNS,
   ...columnHelper.columns([
     columnHelper.accessor('quoteClicks', {

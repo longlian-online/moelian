@@ -50,20 +50,20 @@ import {
 import { DEFAULT_WORK_STUDIO_SEARCH, WORKS_PAGE_SIZE_OPTIONS } from './work-search-params';
 
 export interface WorksGalleryGridProps {
-  readonly works: ReadonlyArray<AdminWorkListItem>;
-  readonly loading: boolean;
-  readonly pendingWorkId: number | null;
-  readonly onRequestUpload: (work: WorkUploadTarget) => void;
-  readonly onToggleStatus: (work: AdminWorkListItem) => void;
-  readonly onDeleteWork: (work: AdminWorkListItem) => void;
+  works: Array<AdminWorkListItem>;
+  loading: boolean;
+  pendingWorkId: number | null;
+  onRequestUpload: (work: WorkUploadTarget) => void;
+  onToggleStatus: (work: AdminWorkListItem) => void;
+  onDeleteWork: (work: AdminWorkListItem) => void;
 }
 
 export interface WorksGalleryPaginationBarProps {
-  readonly page: number;
-  readonly pageSize: number;
-  readonly total: number;
-  readonly onPageChange: (page: number) => void;
-  readonly onPageSizeChange: (pageSize: number) => void;
+  page: number;
+  pageSize: number;
+  total: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
 }
 
 const SKELETON_CARD_COUNT = 12;

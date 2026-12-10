@@ -6,10 +6,10 @@ export type IconBadgeTone = 'neutral' | 'accent' | 'success' | 'warning' | 'dang
 type IconBadgeSize = 'sm' | 'md' | 'lg';
 
 export interface IconBadgeProps {
-  readonly icon: ReactNode;
-  readonly tone?: IconBadgeTone;
-  readonly size?: IconBadgeSize;
-  readonly className?: string;
+  icon: ReactNode;
+  tone?: IconBadgeTone;
+  size?: IconBadgeSize;
+  className?: string;
 }
 
 const iconBadgeVariants = tv({

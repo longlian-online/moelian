@@ -6,12 +6,12 @@ import { MotionFloatBar } from '@/components/motion/MotionFloatBar';
 export type ChapterBatchAction = 'publish' | 'unpublish' | 'delete';
 
 export interface ChapterBatchBarProps {
-  readonly selectedCount: number;
-  readonly pendingAction: ChapterBatchAction | null;
-  readonly onBatchPublish: () => void;
-  readonly onBatchUnpublish: () => void;
-  readonly onBatchDelete: () => void;
-  readonly onClearSelection: () => void;
+  selectedCount: number;
+  pendingAction: ChapterBatchAction | null;
+  onBatchPublish: () => void;
+  onBatchUnpublish: () => void;
+  onBatchDelete: () => void;
+  onClearSelection: () => void;
 }
 
 export const ChapterBatchBar = ({

@@ -8,16 +8,16 @@ const DEFAULT_MAX_VISIBLE = 2;
 const DEFAULT_TOOLTIP_DELAY_MS = 180;
 
 interface OverflowBadgeItem {
-  readonly id: string | number;
-  readonly label: string;
-  readonly tone?: StatusBadgeTone;
+  id: string | number;
+  label: string;
+  tone?: StatusBadgeTone;
 }
 
 export interface OverflowBadgeListProps {
-  readonly items: ReadonlyArray<OverflowBadgeItem>;
-  readonly maxVisible?: number;
-  readonly emptyLabel?: string;
-  readonly className?: string;
+  items: Array<OverflowBadgeItem>;
+  maxVisible?: number;
+  emptyLabel?: string;
+  className?: string;
 }
 
 export const OverflowBadgeList = ({

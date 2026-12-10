@@ -25,9 +25,7 @@ const TEST_DB_URL = process.env.API_TEST_DATABASE_URL?.trim();
 const TEST_JWT_SECRET = 'integration-test-jwt-secret-at-least-32-characters';
 const REFRESH_COOKIE_PATTERN = /moelian_refresh=([^;]+)/;
 
-const extractRefreshCookie = (headers: {
-  readonly 'set-cookie'?: string | number | ReadonlyArray<string>;
-}) => {
+const extractRefreshCookie = (headers: { 'set-cookie'?: string | number | Array<string> }) => {
   const raw = headers['set-cookie'];
   const headerStr = Array.isArray(raw) ? raw.join('; ') : typeof raw === 'string' ? raw : '';
   const match = REFRESH_COOKIE_PATTERN.exec(headerStr);

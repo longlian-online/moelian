@@ -11,23 +11,23 @@ import type { UploadProgress } from '@/features/media/useDeferredResourceUpload'
 import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
 
 export type PendingCoverState =
-  | { readonly kind: 'unchanged' }
-  | { readonly kind: 'cropped'; readonly file: File; readonly previewUrl: string }
+  | { kind: 'unchanged' }
+  | { kind: 'cropped'; file: File; previewUrl: string }
   | {
-      readonly kind: 'generated';
-      readonly file: File;
-      readonly previewUrl: string;
-      readonly renderedTitle: string;
-      readonly renderedAuthor: string;
+      kind: 'generated';
+      file: File;
+      previewUrl: string;
+      renderedTitle: string;
+      renderedAuthor: string;
     }
-  | { readonly kind: 'cleared' };
+  | { kind: 'cleared' };
 
 export interface UsePendingWorkCoverReturn {
-  readonly pendingCover: PendingCoverState;
-  readonly setCroppedFile: (file: File) => void;
-  readonly setGeneratedFile: (file: File, renderedTitle: string, renderedAuthor: string) => void;
-  readonly clearExistingCover: () => void;
-  readonly resetToUnchanged: () => void;
+  pendingCover: PendingCoverState;
+  setCroppedFile: (file: File) => void;
+  setGeneratedFile: (file: File, renderedTitle: string, renderedAuthor: string) => void;
+  clearExistingCover: () => void;
+  resetToUnchanged: () => void;
 }
 
 const AUTO_REDRAW_DEBOUNCE_MS = 300;
@@ -88,22 +88,18 @@ export const usePendingWorkCover = (): UsePendingWorkCoverReturn => {
 };
 
 export interface WorkCoverWorkbenchProps {
-  readonly title: string;
-  readonly author: string;
-  readonly existingCoverUrl?: string | null;
-  readonly pendingCover: PendingCoverState;
-  readonly uploadProgress: UploadProgress | null;
-  readonly isSubmitting: boolean;
-  readonly submitActionLabel?: string;
-  readonly onSelectCroppedFile: (file: File) => void;
-  readonly onSelectGeneratedFile: (
-    file: File,
-    renderedTitle: string,
-    renderedAuthor: string,
-  ) => void;
-  readonly onClearCover: () => void;
-  readonly onResetCover: () => void;
-  readonly onAbortUpload?: () => void;
+  title: string;
+  author: string;
+  existingCoverUrl?: string | null;
+  pendingCover: PendingCoverState;
+  uploadProgress: UploadProgress | null;
+  isSubmitting: boolean;
+  submitActionLabel?: string;
+  onSelectCroppedFile: (file: File) => void;
+  onSelectGeneratedFile: (file: File, renderedTitle: string, renderedAuthor: string) => void;
+  onClearCover: () => void;
+  onResetCover: () => void;
+  onAbortUpload?: () => void;
 }
 
 const resolveStatusCaption = (
@@ -144,9 +140,9 @@ export const WorkCoverWorkbench = ({
   const requestSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const [activeGeneration, setActiveGeneration] = useState<{
-    readonly seq: number;
-    readonly title: string;
-    readonly author: string;
+    seq: number;
+    title: string;
+    author: string;
   } | null>(null);
 
   const {

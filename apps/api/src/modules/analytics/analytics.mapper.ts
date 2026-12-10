@@ -32,7 +32,7 @@ const createEmptyMetrics = (): AnalyticsMetrics => ({
   quoteClicks: 0,
 });
 
-const groupRows = <T, K>(rows: ReadonlyArray<T>, keyOf: (row: T) => K): Map<K, Array<T>> => {
+const groupRows = <T, K>(rows: Array<T>, keyOf: (row: T) => K): Map<K, Array<T>> => {
   const grouped = new Map<K, Array<T>>();
   for (const row of rows) {
     const key = keyOf(row);
@@ -50,7 +50,7 @@ const groupRows = <T, K>(rows: ReadonlyArray<T>, keyOf: (row: T) => K): Map<K, A
 export class AnalyticsMapper {
   constructor(private readonly resourceUrlService: ResourceUrlService) {}
 
-  aggregateMetrics(rows: ReadonlyArray<MetricRow>): AnalyticsMetrics {
+  aggregateMetrics(rows: Array<MetricRow>): AnalyticsMetrics {
     const total = createEmptyMetrics();
     for (const row of rows) {
       total.detailViews += row.detailViews;
@@ -65,7 +65,7 @@ export class AnalyticsMapper {
     return total;
   }
 
-  computeAverageStayMs(rows: ReadonlyArray<StayRow>): number | null {
+  computeAverageStayMs(rows: Array<StayRow>): number | null {
     const visits = new Map<string, number>();
     for (const row of rows) {
       if (row.durationMs > 0) {
@@ -82,7 +82,7 @@ export class AnalyticsMapper {
 
   buildWorkTrend(
     query: AdminAnalyticsDateRangeQuery,
-    rows: ReadonlyArray<DailyMetricRow>,
+    rows: Array<DailyMetricRow>,
   ): Array<AnalyticsWorkDay> {
     const { start, end } = siteDayRange(query.start, query.end);
     const rowsByDate = groupRows(rows, (row) => row.date);
@@ -99,8 +99,8 @@ export class AnalyticsMapper {
 
   buildOverviewTrend(
     query: AdminAnalyticsDateRangeQuery,
-    rows: ReadonlyArray<DailyMetricRow>,
-    stays: ReadonlyArray<StayRow>,
+    rows: Array<DailyMetricRow>,
+    stays: Array<StayRow>,
   ): Array<AnalyticsDay> {
     const staysByDate = groupRows(stays, (row) => row.date);
     return this.buildWorkTrend(query, rows).map((day) =>
@@ -112,9 +112,9 @@ export class AnalyticsMapper {
 
   toOverviewOutput(
     query: AdminAnalyticsDateRangeQuery,
-    rows: ReadonlyArray<DailyMetricRow>,
-    stays: ReadonlyArray<StayRow>,
-    hotKeywords: ReadonlyArray<AnalyticsHotKeyword>,
+    rows: Array<DailyMetricRow>,
+    stays: Array<StayRow>,
+    hotKeywords: Array<AnalyticsHotKeyword>,
     classificationCount: number,
   ): AnalyticsOverviewOutput {
     return {
@@ -123,7 +123,7 @@ export class AnalyticsMapper {
         averageStayMs: this.computeAverageStayMs(stays),
       },
       trend: this.buildOverviewTrend(query, rows, stays),
-      hotKeywords: [...hotKeywords],
+      hotKeywords,
       classificationCount,
     };
   }
@@ -131,7 +131,7 @@ export class AnalyticsMapper {
   toWorkDetailOutput(
     query: AdminAnalyticsDateRangeQuery,
     work: AnalyticsWorkHeader,
-    rows: ReadonlyArray<DailyMetricRow>,
+    rows: Array<DailyMetricRow>,
   ): AnalyticsWorkDetailOutput {
     return {
       work: {

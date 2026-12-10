@@ -107,7 +107,7 @@ describe('auth-channel', () => {
     const received: Array<AuthChannelMessage> = [];
     receiver.subscribe((message) => received.push(message));
 
-    const malformedPayloads: ReadonlyArray<unknown> = [
+    const malformedPayloads: Array<unknown> = [
       null,
       'plain-text',
       { type: 'unknown', senderId: 'x', sentAt: 1 },

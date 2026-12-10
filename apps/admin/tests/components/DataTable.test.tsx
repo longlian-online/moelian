@@ -20,13 +20,13 @@ import type {
 import { copyToClipboard } from '@/lib/clipboard';
 
 interface SampleRow {
-  readonly id: number;
-  readonly name: string;
-  readonly count: number;
-  readonly locked?: boolean;
+  id: number;
+  name: string;
+  count: number;
+  locked?: boolean;
 }
 
-const SAMPLE_ROWS: ReadonlyArray<SampleRow> = [
+const SAMPLE_ROWS: Array<SampleRow> = [
   { id: 1, name: '校园', count: 12 },
   { id: 2, name: '奇幻', count: 4, locked: true },
   { id: 3, name: 'HE', count: 9 },
@@ -34,7 +34,7 @@ const SAMPLE_ROWS: ReadonlyArray<SampleRow> = [
 
 const columnHelper = createDataTableColumnHelper<SampleRow>();
 
-const SAMPLE_COLUMNS: ReadonlyArray<DataTableColumnDef<SampleRow>> = columnHelper.columns([
+const SAMPLE_COLUMNS: Array<DataTableColumnDef<SampleRow>> = columnHelper.columns([
   columnHelper.accessor('name', {
     header: '名称',
     enableSorting: true,

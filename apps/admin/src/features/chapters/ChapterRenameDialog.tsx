@@ -15,25 +15,25 @@ import { resolveChapterErrorMessage } from './chapter-guards';
 const CHAPTER_TITLE_CONFLICT_CODE: AppErrorCode = 'CHAPTER_TITLE_CONFLICT';
 
 export interface ChapterRenameTarget {
-  readonly id: number;
-  readonly title: string;
+  id: number;
+  title: string;
 }
 
 export interface ChapterRenameDialogProps {
-  readonly workId: number;
-  readonly target: ChapterRenameTarget | null;
-  readonly isOpen: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onRenamed?: (chapterId: number, nextTitle: string) => void;
+  workId: number;
+  target: ChapterRenameTarget | null;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  onRenamed?: (chapterId: number, nextTitle: string) => void;
 }
 
 interface ChapterRenameFormProps {
-  readonly workId: number;
-  readonly target: ChapterRenameTarget;
-  readonly isSubmitting: boolean;
-  readonly onSubmittingChange: (submitting: boolean) => void;
-  readonly onClose: () => void;
-  readonly onRenamed?: (chapterId: number, nextTitle: string) => void;
+  workId: number;
+  target: ChapterRenameTarget;
+  isSubmitting: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
+  onClose: () => void;
+  onRenamed?: (chapterId: number, nextTitle: string) => void;
 }
 
 const ChapterRenameForm = ({

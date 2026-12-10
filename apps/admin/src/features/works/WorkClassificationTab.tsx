@@ -28,7 +28,7 @@ import { extractWorkErrorMessage, SERIAL_STATUS_LABELS } from './work-display';
 const TAG_NOT_FOUND_CODE: AppErrorCode = 'TAG_NOT_FOUND';
 
 export interface WorkClassificationTabProps {
-  readonly workId: number;
+  workId: number;
 }
 
 export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) => {

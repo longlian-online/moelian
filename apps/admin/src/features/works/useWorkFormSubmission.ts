@@ -21,16 +21,13 @@ const TAG_NOT_FOUND_CODE: AppErrorCode = 'TAG_NOT_FOUND';
 const RESOURCE_INVALID_CODE: AppErrorCode = 'RESOURCE_INVALID';
 
 interface ExecuteWorkSubmitOptions<TResult> {
-  readonly values: WorkFormValues;
-  readonly initialCoverId: number | null | undefined;
-  readonly fallbackErrorMessage: string;
-  readonly externalBusy?: boolean;
-  readonly submitRequest: (
-    values: WorkFormValues,
-    coverId: number | null | undefined,
-  ) => Promise<TResult>;
-  readonly onContentTypeLocked?: () => void;
-  readonly onSuccess: (result: TResult, values: WorkFormValues) => Promise<void> | void;
+  values: WorkFormValues;
+  initialCoverId: number | null | undefined;
+  fallbackErrorMessage: string;
+  externalBusy?: boolean;
+  submitRequest: (values: WorkFormValues, coverId: number | null | undefined) => Promise<TResult>;
+  onContentTypeLocked?: () => void;
+  onSuccess: (result: TResult, values: WorkFormValues) => Promise<void> | void;
 }
 
 type WorkCoverWorkbenchBindings = Pick<
@@ -45,16 +42,16 @@ type WorkCoverWorkbenchBindings = Pick<
 >;
 
 export interface UseWorkFormSubmissionReturn {
-  readonly pendingCover: PendingCoverState;
-  readonly isSubmitting: boolean;
-  readonly isUploadingCover: boolean;
-  readonly titleServerError: string | null;
-  readonly formError: string | null;
-  readonly coverWorkbenchBindings: WorkCoverWorkbenchBindings;
-  readonly clearServerErrors: () => void;
-  readonly abortUpload: () => boolean;
-  readonly resetCoverSession: () => void;
-  readonly executeSubmit: <TResult>(options: ExecuteWorkSubmitOptions<TResult>) => Promise<boolean>;
+  pendingCover: PendingCoverState;
+  isSubmitting: boolean;
+  isUploadingCover: boolean;
+  titleServerError: string | null;
+  formError: string | null;
+  coverWorkbenchBindings: WorkCoverWorkbenchBindings;
+  clearServerErrors: () => void;
+  abortUpload: () => boolean;
+  resetCoverSession: () => void;
+  executeSubmit: <TResult>(options: ExecuteWorkSubmitOptions<TResult>) => Promise<boolean>;
 }
 
 /** 统一编排新建/编辑作品的延迟封面上传、过期默认封面冲刷与领域错误映射。 */

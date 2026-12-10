@@ -23,7 +23,7 @@ import { configureApiApp } from '../../../src/app.module.ts';
 const TEST_JWT_SECRET = 'local-storage-test-jwt-secret-at-least-32-characters';
 const TEST_DB_URL = 'postgresql://moelian:moelian@127.0.0.1:5432/moelian_api_test';
 
-const createStorageTestApp = async (envOverrides: Readonly<Record<string, string>>) => {
+const createStorageTestApp = async (envOverrides: Record<string, string>) => {
   const moduleRef = await Test.createTestingModule({
     imports: [
       AppConfigModule.forRoot({

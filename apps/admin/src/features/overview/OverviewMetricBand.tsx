@@ -23,25 +23,25 @@ import type {
 } from '@moelian/contracts/admin';
 
 export interface OverviewMetricBandProps {
-  readonly overview?: AnalyticsOverviewOutput['overview'];
-  readonly trend?: ReadonlyArray<AnalyticsDay>;
-  readonly classificationCount: number;
-  readonly pulse?: AnalyticsPulseOutput;
-  readonly pulseError?: unknown;
-  readonly pulseLoading?: boolean;
-  readonly onRetryPulse?: () => void;
-  readonly loading: boolean;
-  readonly isPlaceholderData?: boolean;
-  readonly error?: unknown;
-  readonly onRetry?: () => void;
+  overview?: AnalyticsOverviewOutput['overview'];
+  trend?: Array<AnalyticsDay>;
+  classificationCount: number;
+  pulse?: AnalyticsPulseOutput;
+  pulseError?: unknown;
+  pulseLoading?: boolean;
+  onRetryPulse?: () => void;
+  loading: boolean;
+  isPlaceholderData?: boolean;
+  error?: unknown;
+  onRetry?: () => void;
 }
 
 const METRIC_SKELETON_KEYS = ['detail', 'chapter', 'completion', 'stay'] as const;
 
 const summarizeDailyPeak = (
-  trend: ReadonlyArray<AnalyticsDay>,
+  trend: Array<AnalyticsDay>,
   pick: (day: AnalyticsDay) => number,
-): { readonly avg: number; readonly peakDate: string | null } => {
+): { avg: number; peakDate: string | null } => {
   if (trend.length === 0) {
     return { avg: 0, peakDate: null };
   }
@@ -62,7 +62,7 @@ const summarizeDailyPeak = (
   };
 };
 
-const EMPTY_TREND: ReadonlyArray<AnalyticsDay> = [];
+const EMPTY_TREND: Array<AnalyticsDay> = [];
 
 export const OverviewMetricBand = ({
   overview,

@@ -29,9 +29,9 @@ const runV2UpgradeMigration = async (db: PGlite) => {
 };
 
 const findCheckRows = (
-  results: ReadonlyArray<{ readonly rows: ReadonlyArray<unknown> }>,
+  results: Array<{ rows: Array<unknown> }>,
   checkId: string,
-): ReadonlyArray<Record<string, unknown>> => {
+): Array<Record<string, unknown>> => {
   for (const result of results) {
     const first = result.rows[0];
     if (

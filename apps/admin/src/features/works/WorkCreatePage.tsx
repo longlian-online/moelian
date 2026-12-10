@@ -21,8 +21,8 @@ import { WorkCoverWorkbench } from './WorkCoverWorkbench';
 import { resolveFirstFormError, useWorkForm, WorkFormFields } from './WorkFormFields';
 
 export interface WorkCreatePageViewProps {
-  readonly onCreated: (workId: number) => void;
-  readonly onCancel: () => void;
+  onCreated: (workId: number) => void;
+  onCancel: () => void;
 }
 
 export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewProps) => {

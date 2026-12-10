@@ -664,8 +664,8 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         type: 'image/png',
       });
       const progressPoints: Array<{
-        readonly pct: number;
-        readonly detail: AssetUploadProgressDetail;
+        pct: number;
+        detail: AssetUploadProgressDetail;
       }> = [];
       let sawActiveDuringAsset = false;
 
@@ -746,9 +746,9 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         workId: 1,
         contentType: ContentType.Manga,
       };
-      const cases: ReadonlyArray<{
-        readonly files: ReadonlyArray<File>;
-        readonly context: InspectionContext;
+      const cases: Array<{
+        files: Array<File>;
+        context: InspectionContext;
       }> = [
         { files: [createThreeLevelNestedZipFixture()], context: mangaCtx },
         { files: [createFakeRarAsZipFixture()], context: mangaCtx },

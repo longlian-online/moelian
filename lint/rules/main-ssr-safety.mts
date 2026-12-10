@@ -37,7 +37,7 @@ const getStaticPropertyName = (
 const extractStaticString = (node: {
   type: string;
   value?: unknown;
-  quasis?: ReadonlyArray<{ value: { cooked?: string | null; raw: string } }>;
+  quasis?: Array<{ value: { cooked?: string | null; raw: string } }>;
 }): string | null => {
   if (node.type === 'Literal' && typeof node.value === 'string') {
     return node.value;

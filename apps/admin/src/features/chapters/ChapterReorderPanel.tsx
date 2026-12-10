@@ -30,20 +30,20 @@ import { resolveChapterErrorMessage } from './chapter-guards';
 const CHAPTER_ORDER_STALE_CODE: AppErrorCode = 'CHAPTER_ORDER_STALE';
 
 export interface ChapterReorderPanelProps {
-  readonly workId: number;
-  readonly onExit: () => void;
+  workId: number;
+  onExit: () => void;
 }
 
 interface DraftOrderState {
-  readonly baseKey: string;
-  readonly ids: Array<number>;
+  baseKey: string;
+  ids: Array<number>;
 }
 
 const getChapterId = (chapter: AdminChapterListItem): SortableId => chapter.id;
 
 interface ChapterRowOverlayProps {
-  readonly chapter: AdminChapterListItem;
-  readonly index: number;
+  chapter: AdminChapterListItem;
+  index: number;
 }
 
 const ChapterRowOverlay = ({ chapter, index }: ChapterRowOverlayProps) => (
@@ -84,11 +84,11 @@ const ChapterRowOverlay = ({ chapter, index }: ChapterRowOverlayProps) => (
 );
 
 interface SortableChapterRowProps {
-  readonly chapter: AdminChapterListItem;
-  readonly index: number;
-  readonly total: number;
-  readonly disabled: boolean;
-  readonly onMove: (from: number, to: number) => void;
+  chapter: AdminChapterListItem;
+  index: number;
+  total: number;
+  disabled: boolean;
+  onMove: (from: number, to: number) => void;
 }
 
 const SortableChapterRow = ({
@@ -274,7 +274,7 @@ export const ChapterReorderPanel = ({ workId, onExit }: ChapterReorderPanelProps
     if (nextIds === effectiveIds) {
       return;
     }
-    setDraftOrder({ baseKey, ids: [...nextIds] });
+    setDraftOrder({ baseKey, ids: nextIds });
   };
 
   const handleSave = async (): Promise<void> => {

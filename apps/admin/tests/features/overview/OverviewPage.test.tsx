@@ -139,10 +139,10 @@ const SAMPLE_FEEDBACKS: AdminFeedbackListOutput = {
 
 const stubDefaultOverviewFetch = (
   overrides?: {
-    readonly overview?: AnalyticsOverviewOutput;
-    readonly pulse?: AnalyticsPulseOutput;
-    readonly works?: AnalyticsWorksOutput;
-    readonly feedbacks?: AdminFeedbackListOutput;
+    overview?: AnalyticsOverviewOutput;
+    pulse?: AnalyticsPulseOutput;
+    works?: AnalyticsWorksOutput;
+    feedbacks?: AdminFeedbackListOutput;
   },
   onRequest?: (url: string) => void,
 ) => {
@@ -171,8 +171,8 @@ const stubDefaultOverviewFetch = (
 const renderOverviewWithRouter = (
   initialSearch: OverviewSearch = OverviewSearchSchema.parse({}),
   options?: {
-    readonly onSearchChange?: (next: OverviewSearch) => void;
-    readonly onOpenWork?: (workId: number, linkSearch: WorkStudioSearch) => void;
+    onSearchChange?: (next: OverviewSearch) => void;
+    onOpenWork?: (workId: number, linkSearch: WorkStudioSearch) => void;
   },
 ) => {
   const OverviewHarness = () => {

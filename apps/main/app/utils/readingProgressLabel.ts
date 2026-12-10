@@ -2,7 +2,7 @@ import type { ReadingProgress } from '~/types/reading-progress';
 
 export const formatReadingProgressLabel = (
   progress: ReadingProgress | null,
-  chapters: ReadonlyArray<{ id: number }>,
+  chapters: Array<{ id: number }>,
 ): string => {
   if (!progress) return '';
   // 历史入库编号及本地缓存可能有空洞，阅读序号以当前公开目录为准。

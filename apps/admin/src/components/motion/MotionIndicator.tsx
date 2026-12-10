@@ -3,8 +3,8 @@ import { m, useReducedMotion } from 'motion/react';
 import { MOTION_SPRING, MOTION_TWEEN } from '@/lib/motion';
 
 export interface MotionIndicatorProps {
-  readonly layoutId: string;
-  readonly className: string;
+  layoutId: string;
+  className: string;
 }
 
 export const MotionIndicator = ({ layoutId, className }: MotionIndicatorProps) => {

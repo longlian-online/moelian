@@ -63,12 +63,12 @@ const NAV_LINK_CONFIG = {
 } as const;
 
 interface NavLinkRenderArgs {
-  readonly item: AppNavItem;
-  readonly active: boolean;
-  readonly collapsed: boolean;
-  readonly className: string;
-  readonly content: ReactNode;
-  readonly onSelect: () => void;
+  item: AppNavItem;
+  active: boolean;
+  collapsed: boolean;
+  className: string;
+  content: ReactNode;
+  onSelect: () => void;
 }
 
 const renderShellNavItem = ({

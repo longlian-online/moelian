@@ -35,11 +35,11 @@ const lintTemporaryFile = (relativeDir: string, source: string, extension = '.ts
 };
 
 interface ViolationProbe {
-  readonly name: string;
-  readonly dir: string;
-  readonly code: string;
-  readonly expectedMessage: string;
-  readonly extension?: string;
+  name: string;
+  dir: string;
+  code: string;
+  expectedMessage: string;
+  extension?: string;
 }
 
 const runViolationProbe = ({ dir, code, expectedMessage, extension }: ViolationProbe) => {

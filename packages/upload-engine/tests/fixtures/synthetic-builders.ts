@@ -24,7 +24,7 @@ const crc32 = (bytes: Uint8Array): number => {
   return (crc ^ 0xffffffff) >>> 0;
 };
 
-const concatBytes = (parts: ReadonlyArray<Uint8Array>): Uint8Array => {
+const concatBytes = (parts: Array<Uint8Array>): Uint8Array => {
   const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
   const out = new Uint8Array(total);
   let offset = 0;
@@ -49,8 +49,8 @@ const makePngChunk = (type: string, data: Uint8Array): Uint8Array => {
 };
 
 export interface SyntheticPngOptions {
-  readonly pattern?: 'gradient' | 'bands' | 'solid' | 'checkerboard';
-  readonly bandHeight?: number;
+  pattern?: 'gradient' | 'bands' | 'solid' | 'checkerboard';
+  bandHeight?: number;
 }
 
 export const createSyntheticPng = (
@@ -76,7 +76,7 @@ export const createSyntheticPng = (
   const raw = new Uint8Array(stride * height);
 
   if (pattern === 'bands') {
-    const bandPalette: ReadonlyArray<readonly [number, number, number]> = [
+    const bandPalette: Array<[number, number, number]> = [
       [220, 60, 60],
       [60, 180, 75],
       [65, 105, 225],
@@ -174,14 +174,14 @@ const MINIMAL_BASELINE_JPEG_BYTES = new Uint8Array([
 export const createSyntheticJpeg = (): Uint8Array => new Uint8Array(MINIMAL_BASELINE_JPEG_BYTES);
 
 export interface RawZipEntrySpec {
-  readonly name?: string;
-  readonly rawNameBytes?: Uint8Array;
-  readonly data: Uint8Array;
-  readonly compression?: 'store' | 'deflate';
-  readonly utf8Flag?: boolean;
-  readonly unicodePathExtra?: string;
-  readonly encryptedFlag?: boolean;
-  readonly declaredUncompressedSizeOverride?: number;
+  name?: string;
+  rawNameBytes?: Uint8Array;
+  data: Uint8Array;
+  compression?: 'store' | 'deflate';
+  utf8Flag?: boolean;
+  unicodePathExtra?: string;
+  encryptedFlag?: boolean;
+  declaredUncompressedSizeOverride?: number;
 }
 
 const buildUnicodePathExtraField = (rawNameBytes: Uint8Array, unicodeName: string): Uint8Array => {
@@ -197,7 +197,7 @@ const buildUnicodePathExtraField = (rawNameBytes: Uint8Array, unicodeName: strin
   return field;
 };
 
-export const buildRawZip = (entries: ReadonlyArray<RawZipEntrySpec>): Uint8Array => {
+export const buildRawZip = (entries: Array<RawZipEntrySpec>): Uint8Array => {
   const localParts: Array<Uint8Array> = [];
   const centralParts: Array<Uint8Array> = [];
   let offset = 0;
@@ -283,7 +283,7 @@ export const buildRawZip = (entries: ReadonlyArray<RawZipEntrySpec>): Uint8Array
 export const createFileFromBytes = (
   bytes: Uint8Array,
   name: string,
-  options?: { readonly type?: string; readonly relativePath?: string },
+  options?: { type?: string; relativePath?: string },
 ): File => {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
@@ -376,7 +376,7 @@ export const createReleaseBundleZipFixture = (): File => {
 
 // 样本 2：UTF-16 LE BOM + CRLF + \u3000 中文数字乱序小说包
 export const createUtf16NovelBundleFixture = (): File => {
-  const chapters: ReadonlyArray<readonly [string, string]> = [
+  const chapters: Array<[string, string]> = [
     ['第二十二章.txt', '\u3000\u3000终局之夜降临。\r\n\r\n\u3000\u3000月光照亮了塔顶。'],
     ['第一章.txt', '\u3000\u3000吸血鬼小姐推开了古堡的大门。\r\n\u3000\u3000故事由此开始。'],
     ['第十章.txt', '\u3000\u3000十日之约已经过半。\r\n\u3000\u3000众人齐聚大厅。'],
@@ -439,7 +439,7 @@ export const createIllustratedDocxFixture = (fileName = '第一章.docx'): File 
 };
 
 // 样本 3：同章 .txt + .docx 双格式冲突
-export const createDualFormatConflictFixture = (): ReadonlyArray<File> => [
+export const createDualFormatConflictFixture = (): Array<File> => [
   createFileFromBytes(TEXT_ENCODER.encode('第一章纯文本版本内容。'), '第一章.txt', {
     type: 'text/plain',
   }),

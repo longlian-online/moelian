@@ -45,9 +45,9 @@ describe('orpc production interceptor', () => {
     useAuthStore.getState().setSession('stale-access-token', MOCK_ADMIN);
 
     const observed: Array<{
-      readonly url: string;
-      readonly credentials: RequestCredentials | undefined;
-      readonly authorization: string | null;
+      url: string;
+      credentials: RequestCredentials | undefined;
+      authorization: string | null;
     }> = [];
 
     const mockFetch = vi.fn<typeof fetch>(async (input, init) => {

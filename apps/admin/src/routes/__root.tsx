@@ -9,7 +9,7 @@ import { ErrorState } from '@/components/ErrorState';
 import { DEFAULT_WORKS_SEARCH } from '@/features/works/work-search-params';
 
 export interface RouterContext {
-  readonly queryClient: QueryClient;
+  queryClient: QueryClient;
 }
 
 const RootLayout = () => (

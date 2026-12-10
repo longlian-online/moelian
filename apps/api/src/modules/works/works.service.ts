@@ -38,8 +38,8 @@ import { WORK_INCLUDE, WorksRepository } from './works.repository.ts';
 import type { WorkWithCoverAndTags } from './works.repository.ts';
 
 export interface WorkChapterSyncOptions {
-  readonly publishWork?: boolean;
-  readonly now?: Date;
+  publishWork?: boolean;
+  now?: Date;
 }
 
 @Injectable()
@@ -457,7 +457,7 @@ export class WorksService {
   }
 
   private async toPublicSummaries(
-    items: ReadonlyArray<WorkWithCoverAndTags>,
+    items: Array<WorkWithCoverAndTags>,
   ): Promise<Array<PublicWorkSummary>> {
     if (items.length === 0) {
       return [];
@@ -484,11 +484,11 @@ export class WorksService {
 
   private async assertValidWorkTagsInTx(
     tx: DbTransactionClient,
-    uniqueTagIds: ReadonlyArray<number>,
+    uniqueTagIds: Array<number>,
   ): Promise<void> {
     if (uniqueTagIds.length === 0) return;
     const activeTags = await tx.tag.findMany({
-      where: { id: { in: [...uniqueTagIds] }, deleted_at: null },
+      where: { id: { in: uniqueTagIds }, deleted_at: null },
       select: { id: true, kind: true },
     });
     if (activeTags.length !== uniqueTagIds.length) {

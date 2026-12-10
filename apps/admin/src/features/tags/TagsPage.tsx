@@ -47,15 +47,15 @@ const getTagMonogram = (name: string): string => {
 const columnHelper = createDataTableColumnHelper<AdminTagListItem>();
 
 interface TagColumnsActions {
-  readonly onPreviewCover: (item: LightboxImageItem) => void;
-  readonly onOpenWorks: (tag: AdminTagListItem) => void;
-  readonly onEdit: (tag: AdminTagListItem) => void;
-  readonly onDelete: (tag: AdminTagListItem) => void;
+  onPreviewCover: (item: LightboxImageItem) => void;
+  onOpenWorks: (tag: AdminTagListItem) => void;
+  onEdit: (tag: AdminTagListItem) => void;
+  onDelete: (tag: AdminTagListItem) => void;
 }
 
 const createTagColumns = (
   actions: TagColumnsActions,
-): ReadonlyArray<DataTableColumnDef<AdminTagListItem>> =>
+): Array<DataTableColumnDef<AdminTagListItem>> =>
   columnHelper.columns([
     columnHelper.display({
       id: 'cover',
@@ -208,8 +208,8 @@ const createTagColumns = (
   ]);
 
 export interface TagsPageViewProps {
-  readonly search: TagsSearch;
-  readonly onSearchChange: (next: TagsSearch) => void;
+  search: TagsSearch;
+  onSearchChange: (next: TagsSearch) => void;
 }
 
 export const TagsPageView = ({ search, onSearchChange }: TagsPageViewProps) => {

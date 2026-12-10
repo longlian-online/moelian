@@ -5,13 +5,13 @@ import type { AuthAdmin } from '@moelian/contracts/auth';
 export type AuthStatus = 'unknown' | 'authenticated' | 'unauthenticated';
 
 export interface AuthState {
-  readonly authStatus: AuthStatus;
-  readonly accessToken: string | null;
-  readonly admin: AuthAdmin | null;
-  readonly setSession: (accessToken: string, admin: AuthAdmin) => void;
-  readonly updateAdmin: (admin: AuthAdmin) => void;
-  readonly clearSession: (nextStatus?: Exclude<AuthStatus, 'authenticated'>) => void;
-  readonly reset: () => void;
+  authStatus: AuthStatus;
+  accessToken: string | null;
+  admin: AuthAdmin | null;
+  setSession: (accessToken: string, admin: AuthAdmin) => void;
+  updateAdmin: (admin: AuthAdmin) => void;
+  clearSession: (nextStatus?: Exclude<AuthStatus, 'authenticated'>) => void;
+  reset: () => void;
 }
 
 const INITIAL_AUTH_SNAPSHOT = {

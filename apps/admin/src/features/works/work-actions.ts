@@ -23,9 +23,9 @@ export type WorkActionTarget = Pick<
 >;
 
 export interface WorkActionGuards {
-  readonly isPublished: boolean;
-  readonly isZeroPublished: boolean;
-  readonly hasChapters: boolean;
+  isPublished: boolean;
+  isZeroPublished: boolean;
+  hasChapters: boolean;
 }
 
 export const getWorkActionGuards = (work: WorkActionTarget): WorkActionGuards => {
@@ -38,8 +38,8 @@ export const getWorkActionGuards = (work: WorkActionTarget): WorkActionGuards =>
 };
 
 export type ToggleWorkStatusResult =
-  | { readonly outcome: 'updated'; readonly nextStatus: PublishStatus }
-  | { readonly outcome: 'cancelled' | 'blocked' | 'error' };
+  | { outcome: 'updated'; nextStatus: PublishStatus }
+  | { outcome: 'cancelled' | 'blocked' | 'error' };
 
 export const toggleWorkPublishStatus = async (
   work: WorkActionTarget,

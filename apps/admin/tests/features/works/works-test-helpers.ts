@@ -7,7 +7,7 @@ export const resolveRequestUrl = (input: RequestInfo | URL): string => {
   return input instanceof URL ? input.toString() : input.url;
 };
 
-export const SAMPLE_WORK_TAGS: ReadonlyArray<AdminTagAllItem> = [
+export const SAMPLE_WORK_TAGS: Array<AdminTagAllItem> = [
   {
     id: 1,
     kind: 'Genre',

@@ -5,9 +5,9 @@ import { ContentType, PublishStatus } from '@moelian/contracts/common';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 interface ChapterDowngradeCheckInput {
-  readonly workStatus: PublishStatus;
-  readonly workPublishedChapterCount: number;
-  readonly targetChapters: ReadonlyArray<{ readonly status: PublishStatus }>;
+  workStatus: PublishStatus;
+  workPublishedChapterCount: number;
+  targetChapters: Array<{ status: PublishStatus }>;
 }
 
 const CHAPTER_ERROR_OVERRIDES: ReadonlyMap<string, string> = new Map<AppErrorCode, string>([

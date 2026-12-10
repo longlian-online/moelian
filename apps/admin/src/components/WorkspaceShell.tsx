@@ -5,16 +5,16 @@ import { cn, tv } from '@/lib/tv';
 type WorkspaceMaxWidth = '4xl' | '6xl' | '7xl' | 'wide' | 'full';
 
 export interface WorkspaceShellProps {
-  readonly toolbar?: ReactNode;
-  readonly footer?: ReactNode;
-  readonly children: ReactNode;
-  readonly maxWidth?: WorkspaceMaxWidth;
-  readonly contained?: boolean;
-  readonly className?: string;
-  readonly toolbarClassName?: string;
-  readonly bodyClassName?: string;
-  readonly bodyInnerClassName?: string;
-  readonly footerClassName?: string;
+  toolbar?: ReactNode;
+  footer?: ReactNode;
+  children: ReactNode;
+  maxWidth?: WorkspaceMaxWidth;
+  contained?: boolean;
+  className?: string;
+  toolbarClassName?: string;
+  bodyClassName?: string;
+  bodyInnerClassName?: string;
+  footerClassName?: string;
 }
 
 const maxWidthVariants = tv({

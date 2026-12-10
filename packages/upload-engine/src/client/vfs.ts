@@ -74,60 +74,60 @@ const SPLIT_ARCHIVE_NAME_PATTERN =
 export type InputMagicModality = 'manga' | 'novel' | 'any';
 
 export interface RawInputFile {
-  readonly file: File;
-  readonly name: string;
-  readonly relativePath: string;
-  readonly ext: string;
-  readonly size: number;
+  file: File;
+  name: string;
+  relativePath: string;
+  ext: string;
+  size: number;
 }
 
 export interface CollectedInputFiles {
-  readonly files: ReadonlyArray<RawInputFile>;
-  readonly ignoredSystemFilesCount: number;
-  readonly warnings: Array<InspectionIssue<InspectionWarningCode>>;
-  readonly errors: Array<InspectionIssue<InspectionErrorCode>>;
+  files: Array<RawInputFile>;
+  ignoredSystemFilesCount: number;
+  warnings: Array<InspectionIssue<InspectionWarningCode>>;
+  errors: Array<InspectionIssue<InspectionErrorCode>>;
 }
 
 export interface DetectedMagicResult {
-  readonly ext: string;
-  readonly mime: string;
+  ext: string;
+  mime: string;
 }
 
 export interface IndexedZipEntryMeta {
-  readonly rawPath: string;
-  readonly normalizedPath: string;
-  readonly name: string;
-  readonly ext: string;
-  readonly uncompressedSize: number;
-  readonly compressedSize: number;
-  readonly compressionMethod: number;
-  readonly offset: number;
-  readonly encrypted: boolean;
+  rawPath: string;
+  normalizedPath: string;
+  name: string;
+  ext: string;
+  uncompressedSize: number;
+  compressedSize: number;
+  compressionMethod: number;
+  offset: number;
+  encrypted: boolean;
 }
 
 export interface IndexedZipArchive {
-  readonly entries: ReadonlyArray<IndexedZipEntryMeta>;
-  readonly ignoredSystemFilesCount: number;
-  readonly warnings: Array<InspectionIssue<InspectionWarningCode>>;
-  readonly errors: Array<InspectionIssue<InspectionErrorCode>>;
-  readonly totalUncompressedBytes: number;
+  entries: Array<IndexedZipEntryMeta>;
+  ignoredSystemFilesCount: number;
+  warnings: Array<InspectionIssue<InspectionWarningCode>>;
+  errors: Array<InspectionIssue<InspectionErrorCode>>;
+  totalUncompressedBytes: number;
 }
 
 interface LazyFileReader {
-  readonly name: string;
-  readonly relativePath: string;
-  readonly size: number;
-  readonly readBytes: (signal?: AbortSignal) => Promise<Uint8Array>;
-  readonly readBlob: (signal?: AbortSignal) => Promise<Blob>;
+  name: string;
+  relativePath: string;
+  size: number;
+  readBytes: (signal?: AbortSignal) => Promise<Uint8Array>;
+  readBlob: (signal?: AbortSignal) => Promise<Blob>;
 }
 
 interface ChapterContentSession {
-  readonly entries: ReadonlyArray<LazyFileReader>;
-  readonly close: () => Promise<void>;
+  entries: Array<LazyFileReader>;
+  close: () => Promise<void>;
 }
 
 export interface LazyChapterContentReader {
-  readonly open: (signal?: AbortSignal) => Promise<ChapterContentSession>;
+  open: (signal?: AbortSignal) => Promise<ChapterContentSession>;
 }
 
 export const isArchiveExt = (ext: string): boolean => ARCHIVE_EXT_SET.has(ext);
@@ -159,8 +159,8 @@ const normalizeInputPath = (rawPath: string): string | null => {
 };
 
 export const stripSingleWrapperDir = (
-  paths: ReadonlyArray<string>,
-): { readonly wrapperDir: string | null; readonly strippedPaths: ReadonlyArray<string> } => {
+  paths: Array<string>,
+): { wrapperDir: string | null; strippedPaths: Array<string> } => {
   if (paths.length === 0) {
     return { wrapperDir: null, strippedPaths: [] };
   }
@@ -224,10 +224,7 @@ const readFileRelativePath = (file: File): string => {
   return file.name;
 };
 
-const isReadonlyFileArray = (input: UploadInputSource): input is ReadonlyArray<File> =>
-  Array.isArray(input);
-
-const extractFileList = async (input: UploadInputSource): Promise<ReadonlyArray<File>> => {
+const extractFileList = async (input: UploadInputSource): Promise<Array<File>> => {
   if (isDragEventInput(input)) {
     const extracted = await fromEvent(input);
     const files: Array<File> = [];
@@ -238,7 +235,7 @@ const extractFileList = async (input: UploadInputSource): Promise<ReadonlyArray<
     }
     return files;
   }
-  if (isReadonlyFileArray(input)) {
+  if (Array.isArray(input)) {
     return input;
   }
   const list = input;
@@ -583,10 +580,10 @@ export const extractSingleZipEntryBlob = async (
 };
 
 export const createFilesChapterReader = (
-  files: ReadonlyArray<{
-    readonly file: File;
-    readonly relativePath: string;
-    readonly name: string;
+  files: Array<{
+    file: File;
+    relativePath: string;
+    name: string;
   }>,
 ): LazyChapterContentReader => ({
   open: async () => ({
@@ -602,15 +599,15 @@ export const createFilesChapterReader = (
 });
 
 export interface ZipEntrySelection {
-  readonly rawPath: string;
-  readonly name: string;
-  readonly relativePath: string;
-  readonly size: number;
+  rawPath: string;
+  name: string;
+  relativePath: string;
+  size: number;
 }
 
 export const createZipEntriesChapterReader = (
   archiveBlob: Blob,
-  selections: ReadonlyArray<ZipEntrySelection>,
+  selections: Array<ZipEntrySelection>,
 ): LazyChapterContentReader => ({
   open: async () => {
     const archive = await openZipEntries(archiveBlob);
@@ -655,7 +652,7 @@ export const createZipEntriesChapterReader = (
 export const createNestedDeflateZipChapterReader = (
   outerArchiveBlob: Blob,
   innerRawPath: string,
-  selections: ReadonlyArray<ZipEntrySelection>,
+  selections: Array<ZipEntrySelection>,
 ): LazyChapterContentReader => ({
   open: async (signal) => {
     const innerBlob = await extractSingleZipEntryBlob(outerArchiveBlob, innerRawPath, signal);

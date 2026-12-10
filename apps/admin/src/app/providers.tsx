@@ -7,7 +7,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { queryClient } from '@/lib/query-client';
 
 export interface AppProvidersProps {
-  readonly children: ReactNode;
+  children: ReactNode;
 }
 
 export const AppProviders = ({ children }: AppProvidersProps) => (

@@ -9,8 +9,8 @@ import { SortableProvider, useSortableItem } from '@/components/dnd/SortableProv
 import type { SortableMoveIndices } from '@/lib/dnd';
 
 interface DemoItem {
-  readonly id: string;
-  readonly label: string;
+  id: string;
+  label: string;
 }
 
 const getDemoId = (item: DemoItem): string => item.id;
@@ -18,7 +18,7 @@ const getDemoId = (item: DemoItem): string => item.id;
 const ManagerCapture = ({
   onCapture,
 }: {
-  readonly onCapture: (manager: DragDropManager | null) => void;
+  onCapture: (manager: DragDropManager | null) => void;
 }) => {
   onCapture(useDragDropManager());
   return null;
@@ -29,9 +29,9 @@ const DemoRow = ({
   index,
   disabled,
 }: {
-  readonly item: DemoItem;
-  readonly index: number;
-  readonly disabled: boolean;
+  item: DemoItem;
+  index: number;
+  disabled: boolean;
 }) => {
   const { ref, handleRef, isDragSource } = useSortableItem({
     id: item.id,
@@ -59,12 +59,12 @@ const DemoHarness = ({
   onCommit,
   onCaptureManager,
 }: {
-  readonly initialItems: ReadonlyArray<DemoItem>;
-  readonly disabled?: boolean;
-  readonly onCommit?: (nextItems: ReadonlyArray<DemoItem>, moved: SortableMoveIndices) => void;
-  readonly onCaptureManager: (manager: DragDropManager | null) => void;
+  initialItems: Array<DemoItem>;
+  disabled?: boolean;
+  onCommit?: (nextItems: Array<DemoItem>, moved: SortableMoveIndices) => void;
+  onCaptureManager: (manager: DragDropManager | null) => void;
 }) => {
-  const [items, setItems] = useState<ReadonlyArray<DemoItem>>(initialItems);
+  const [items, setItems] = useState<Array<DemoItem>>(initialItems);
 
   return (
     <SortableProvider
@@ -93,7 +93,7 @@ const DemoHarness = ({
   );
 };
 
-const INITIAL_ITEMS: ReadonlyArray<DemoItem> = [
+const INITIAL_ITEMS: Array<DemoItem> = [
   { id: 'a', label: '第一项' },
   { id: 'b', label: '第二项' },
   { id: 'c', label: '第三项' },
@@ -115,8 +115,7 @@ const requireManager = (manager: DragDropManager | null): DragDropManager => {
 describe('SortableProvider', () => {
   it('彻底禁用 OptimisticSortingPlugin、保持单父容器 DOM 拓扑、渲染 DragOverlay 并按 React 受控提交', async () => {
     let manager: DragDropManager | null = null;
-    const onCommit =
-      vi.fn<(nextItems: ReadonlyArray<DemoItem>, moved: SortableMoveIndices) => void>();
+    const onCommit = vi.fn<(nextItems: Array<DemoItem>, moved: SortableMoveIndices) => void>();
 
     render(
       <DemoHarness
@@ -180,8 +179,7 @@ describe('SortableProvider', () => {
 
   it('拖拽取消（ESC / canceled=true）时由 React 回滚预览顺序且不触发 onCommit', async () => {
     let manager: DragDropManager | null = null;
-    const onCommit =
-      vi.fn<(nextItems: ReadonlyArray<DemoItem>, moved: SortableMoveIndices) => void>();
+    const onCommit = vi.fn<(nextItems: Array<DemoItem>, moved: SortableMoveIndices) => void>();
 
     render(
       <DemoHarness

@@ -78,7 +78,7 @@ const handleCancelJob = async (job: UploadJobSnapshot): Promise<void> => {
   }
 };
 
-const UploadJobTitle = ({ job }: { readonly job: UploadJobSnapshot }) => {
+const UploadJobTitle = ({ job }: { job: UploadJobSnapshot }) => {
   // enabled: false 仅响应式订阅作品详情缓存，不额外发网络请求。
   const cachedWorkQuery = useQuery({
     ...orpc.admin.works.get.queryOptions({

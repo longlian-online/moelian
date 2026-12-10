@@ -17,33 +17,33 @@ import { fitPreviewImage } from '@/lib/image-preview';
 import { cn } from '@/lib/tv';
 
 export interface LightboxImageItem {
-  readonly id?: string;
-  readonly src: string;
-  readonly alt: string;
-  readonly title?: string;
-  readonly subtitle?: string;
+  id?: string;
+  src: string;
+  alt: string;
+  title?: string;
+  subtitle?: string;
 }
 
 export interface LightboxProps {
-  readonly open: boolean;
-  readonly items: ReadonlyArray<LightboxImageItem>;
-  readonly index: number;
-  readonly onIndexChange: (nextIndex: number) => void;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly showVirtualThumbnails?: boolean;
-  readonly headerActions?: ReactNode;
+  open: boolean;
+  items: Array<LightboxImageItem>;
+  index: number;
+  onIndexChange: (nextIndex: number) => void;
+  onOpenChange: (open: boolean) => void;
+  showVirtualThumbnails?: boolean;
+  headerActions?: ReactNode;
 }
 
 interface ViewTransformState {
-  readonly index: number;
-  readonly zoom: number;
-  readonly rotation: number;
+  index: number;
+  zoom: number;
+  rotation: number;
 }
 
 interface ImageDimensionState {
-  readonly src: string;
-  readonly width: number;
-  readonly height: number;
+  src: string;
+  width: number;
+  height: number;
 }
 
 const MIN_ZOOM = 25;
@@ -64,9 +64,9 @@ const THUMBNAIL_OVERSCAN = 6;
 const INITIAL_STRIP_RECT = { width: 640, height: 64 };
 
 interface LightboxThumbnailStripProps {
-  readonly items: ReadonlyArray<LightboxImageItem>;
-  readonly currentIndex: number;
-  readonly onSelect: (index: number) => void;
+  items: Array<LightboxImageItem>;
+  currentIndex: number;
+  onSelect: (index: number) => void;
 }
 
 const LightboxThumbnailStrip = ({ items, currentIndex, onSelect }: LightboxThumbnailStripProps) => {

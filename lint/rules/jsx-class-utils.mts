@@ -5,11 +5,11 @@ export type JSXElementNode = Parameters<NonNullable<RuleVisitor['JSXElement']>>[
 export type JSXOpeningElementNode = Parameters<NonNullable<RuleVisitor['JSXOpeningElement']>>[0];
 export type JSXAttributeNode = Extract<
   JSXOpeningElementNode['attributes'][number],
-  { readonly type: 'JSXAttribute' }
+  { type: 'JSXAttribute' }
 >;
 type ExpressionNode = Extract<
   NonNullable<JSXAttributeNode['value']>,
-  { readonly type: 'JSXExpressionContainer' }
+  { type: 'JSXExpressionContainer' }
 >['expression'];
 
 const MAX_BRANCH_COMBINATIONS = 16;
@@ -22,8 +22,8 @@ const splitTokens = (raw: string): Array<string> =>
     .filter((token) => token.length > 0);
 
 const combineBranches = (
-  left: ReadonlyArray<ReadonlyArray<string>>,
-  right: ReadonlyArray<ReadonlyArray<string>>,
+  left: Array<Array<string>>,
+  right: Array<Array<string>>,
 ): Array<Array<string>> => {
   const result: Array<Array<string>> = [];
   for (const l of left) {

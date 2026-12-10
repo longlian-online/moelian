@@ -26,15 +26,15 @@ const normalizeBoundedWidth = (
 };
 
 export interface UiState {
-  readonly sidebarCollapsed: boolean;
-  readonly sidebarWidth: number;
-  readonly worksViewMode: WorksViewMode;
-  readonly novelEditorMode: NovelEditorMode;
-  readonly toggleSidebar: () => void;
-  readonly setSidebarCollapsed: (collapsed: boolean) => void;
-  readonly setSidebarWidth: (width: number) => void;
-  readonly setWorksViewMode: (mode: WorksViewMode) => void;
-  readonly setNovelEditorMode: (mode: NovelEditorMode) => void;
+  sidebarCollapsed: boolean;
+  sidebarWidth: number;
+  worksViewMode: WorksViewMode;
+  novelEditorMode: NovelEditorMode;
+  toggleSidebar: () => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  setSidebarWidth: (width: number) => void;
+  setWorksViewMode: (mode: WorksViewMode) => void;
+  setNovelEditorMode: (mode: NovelEditorMode) => void;
 }
 
 export const useUiStore = create<UiState>()(

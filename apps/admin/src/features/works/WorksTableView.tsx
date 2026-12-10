@@ -45,29 +45,29 @@ import type { WorkLibrarySortKey } from './work-display';
 import { DEFAULT_WORK_STUDIO_SEARCH, WORKS_PAGE_SIZE_OPTIONS } from './work-search-params';
 
 export interface WorksTableViewProps {
-  readonly works: ReadonlyArray<AdminWorkListItem>;
-  readonly loading: boolean;
-  readonly page: number;
-  readonly pageSize: number;
-  readonly total: number;
-  readonly sort: WorkLibrarySortKey;
-  readonly order: SortOrder;
-  readonly pendingWorkId: number | null;
-  readonly onPageChange: (page: number) => void;
-  readonly onPageSizeChange: (pageSize: number) => void;
-  readonly onSortingChange: (sort: WorkLibrarySortKey, order: SortOrder) => void;
-  readonly onOpenStudio: (workId: number) => void;
-  readonly onRequestUpload: (work: WorkUploadTarget) => void;
-  readonly onToggleStatus: (work: AdminWorkListItem) => void;
-  readonly onDeleteWork: (work: AdminWorkListItem) => void;
+  works: Array<AdminWorkListItem>;
+  loading: boolean;
+  page: number;
+  pageSize: number;
+  total: number;
+  sort: WorkLibrarySortKey;
+  order: SortOrder;
+  pendingWorkId: number | null;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
+  onSortingChange: (sort: WorkLibrarySortKey, order: SortOrder) => void;
+  onOpenStudio: (workId: number) => void;
+  onRequestUpload: (work: WorkUploadTarget) => void;
+  onToggleStatus: (work: AdminWorkListItem) => void;
+  onDeleteWork: (work: AdminWorkListItem) => void;
 }
 
 interface WorkTableColumnActions {
-  readonly mainSiteUrl: string;
-  readonly pendingWorkId: number | null;
-  readonly onRequestUpload: (work: WorkUploadTarget) => void;
-  readonly onToggleStatus: (work: AdminWorkListItem) => void;
-  readonly onDeleteWork: (work: AdminWorkListItem) => void;
+  mainSiteUrl: string;
+  pendingWorkId: number | null;
+  onRequestUpload: (work: WorkUploadTarget) => void;
+  onToggleStatus: (work: AdminWorkListItem) => void;
+  onDeleteWork: (work: AdminWorkListItem) => void;
 }
 
 const MAX_VISIBLE_TAGS = 3;
@@ -76,7 +76,7 @@ const columnHelper = createDataTableColumnHelper<AdminWorkListItem>();
 
 const createWorkTableColumns = (
   actions: WorkTableColumnActions,
-): ReadonlyArray<DataTableColumnDef<AdminWorkListItem>> =>
+): Array<DataTableColumnDef<AdminWorkListItem>> =>
   columnHelper.columns([
     columnHelper.accessor('title', {
       id: AdminWorkSortKey.title,

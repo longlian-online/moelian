@@ -68,7 +68,7 @@ const PublishedMangaNotice = () => (
   </div>
 );
 
-const MangaEditorSkeleton = ({ showSkeleton }: { readonly showSkeleton: boolean }) => (
+const MangaEditorSkeleton = ({ showSkeleton }: { showSkeleton: boolean }) => (
   <div
     aria-hidden="true"
     className={cn(
@@ -96,49 +96,49 @@ const MangaEditorSkeleton = ({ showSkeleton }: { readonly showSkeleton: boolean 
 );
 
 export interface MangaChapterEditTarget {
-  readonly id: number;
-  readonly title: string;
-  readonly status: PublishStatus;
+  id: number;
+  title: string;
+  status: PublishStatus;
 }
 
 export interface MangaChapterEditDialogProps {
-  readonly workId: number;
-  readonly chapter: MangaChapterEditTarget | null;
-  readonly isOpen: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+  workId: number;
+  chapter: MangaChapterEditTarget | null;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 type SubmitErrorState =
-  | { readonly kind: 'conflict'; readonly message: string }
-  | { readonly kind: 'error'; readonly message: string }
+  | { kind: 'conflict'; message: string }
+  | { kind: 'error'; message: string }
   | null;
 
 type BusyPhaseState =
-  | { readonly kind: 'processing'; readonly label: string }
-  | { readonly kind: 'uploading'; readonly percent: number }
-  | { readonly kind: 'saving' }
+  | { kind: 'processing'; label: string }
+  | { kind: 'uploading'; percent: number }
+  | { kind: 'saving' }
   | null;
 
 interface MangaVirtualGridProps {
-  readonly pages: ReadonlyArray<MangaEditablePage>;
-  readonly keptOutputNumbers: ReadonlyArray<number | null>;
-  readonly keptCount: number;
-  readonly columns: number;
-  readonly disabled: boolean;
-  readonly activeDragIndex: number;
-  readonly highlightedPageIds: ReadonlySet<string> | null;
-  readonly scrollToEndToken: number;
-  readonly onOpenLightbox: (index: number) => void;
-  readonly onMoveTo: (from: number, to: number) => void;
-  readonly onRequestReplace: (pageId: string) => void;
-  readonly onToggleKept: (index: number) => void;
-  readonly onRemoveAdded: (index: number) => void;
+  pages: Array<MangaEditablePage>;
+  keptOutputNumbers: Array<number | null>;
+  keptCount: number;
+  columns: number;
+  disabled: boolean;
+  activeDragIndex: number;
+  highlightedPageIds: Set<string> | null;
+  scrollToEndToken: number;
+  onOpenLightbox: (index: number) => void;
+  onMoveTo: (from: number, to: number) => void;
+  onRequestReplace: (pageId: string) => void;
+  onToggleKept: (index: number) => void;
+  onRemoveAdded: (index: number) => void;
 }
 
 interface RenderedMangaCardEntry {
-  readonly page: MangaEditablePage;
-  readonly index: number;
-  readonly isOffscreenActive: boolean;
+  page: MangaEditablePage;
+  index: number;
+  isOffscreenActive: boolean;
 }
 
 const MangaVirtualGrid = ({
@@ -279,18 +279,18 @@ const MangaVirtualGrid = ({
 };
 
 interface MangaChapterEditFormProps {
-  readonly workId: number;
-  readonly chapter: MangaChapterEditTarget;
-  readonly originalProductId: number;
-  readonly previewPages: ReadonlyArray<AdminChapterPreviewMangaPage>;
-  readonly keyPrefix: string;
-  readonly isBusy: boolean;
-  readonly dirtyFormKeyRef: RefObject<string | null>;
-  readonly onBusyChange: (busy: boolean) => void;
-  readonly onLightboxOpenChange: (open: boolean) => void;
-  readonly onRequestClose: () => void;
-  readonly onForceClose: () => void;
-  readonly onReloadLatest: () => void;
+  workId: number;
+  chapter: MangaChapterEditTarget;
+  originalProductId: number;
+  previewPages: Array<AdminChapterPreviewMangaPage>;
+  keyPrefix: string;
+  isBusy: boolean;
+  dirtyFormKeyRef: RefObject<string | null>;
+  onBusyChange: (busy: boolean) => void;
+  onLightboxOpenChange: (open: boolean) => void;
+  onRequestClose: () => void;
+  onForceClose: () => void;
+  onReloadLatest: () => void;
 }
 
 const MangaChapterEditForm = ({
@@ -308,11 +308,11 @@ const MangaChapterEditForm = ({
   onReloadLatest,
 }: MangaChapterEditFormProps) => {
   const [initialPages] = useState(() => buildInitialMangaPages(previewPages, keyPrefix));
-  const [pages, setPages] = useState<ReadonlyArray<MangaEditablePage>>(() => initialPages);
+  const [pages, setPages] = useState<Array<MangaEditablePage>>(() => initialPages);
   const [busyPhase, setBusyPhase] = useState<BusyPhaseState>(null);
   const [submitError, setSubmitError] = useState<SubmitErrorState>(null);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
-  const [highlightedPageIds, setHighlightedPageIds] = useState<ReadonlySet<string> | null>(null);
+  const [highlightedPageIds, setHighlightedPageIds] = useState<Set<string> | null>(null);
   const [scrollToEndToken, setScrollToEndToken] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [gridContainer, setGridContainer] = useState<HTMLDivElement | null>(null);
@@ -358,7 +358,7 @@ const MangaChapterEditForm = ({
     }
   };
 
-  const updatePages = (nextPages: ReadonlyArray<MangaEditablePage>): void => {
+  const updatePages = (nextPages: Array<MangaEditablePage>): void => {
     setPages(nextPages);
     if (submitError?.kind === 'error') {
       setSubmitError(null);
@@ -383,7 +383,7 @@ const MangaChapterEditForm = ({
     updatePages(moveArrayItem(pages, from, to));
   };
 
-  const handleReorder = (nextPages: ReadonlyArray<MangaEditablePage>): void => {
+  const handleReorder = (nextPages: Array<MangaEditablePage>): void => {
     if (isBusy || isConflict) {
       return;
     }
@@ -433,8 +433,8 @@ const MangaChapterEditForm = ({
   };
 
   const processIncomingFiles = async (
-    rawFiles: ReadonlyArray<File>,
-    mode: { readonly kind: 'append' } | { readonly kind: 'replace'; readonly pageId: string },
+    rawFiles: Array<File>,
+    mode: { kind: 'append' } | { kind: 'replace'; pageId: string },
   ): Promise<void> => {
     if (isBusy || isConflict || rawFiles.length === 0) {
       return;
@@ -664,9 +664,9 @@ const MangaChapterEditForm = ({
         initResult.data.files.map((slot) => [slot.storageName, slot.url]),
       );
       const batchItems: Array<{
-        readonly url: string;
-        readonly blob: Blob;
-        readonly contentType: string;
+        url: string;
+        blob: Blob;
+        contentType: string;
       }> = [];
       for (const file of plan.uploadFiles) {
         const url = uploadUrlByName.get(file.storageName);
@@ -705,7 +705,7 @@ const MangaChapterEditForm = ({
         body: {
           originalProductId,
           resourceId,
-          pages: [...plan.requestPages],
+          pages: plan.requestPages,
         },
       }),
     );
@@ -727,7 +727,7 @@ const MangaChapterEditForm = ({
     onForceClose();
   };
 
-  const lightboxItems: ReadonlyArray<LightboxImageItem> = pages.map((page, index) => {
+  const lightboxItems: Array<LightboxImageItem> = pages.map((page, index) => {
     const outNum = keptOutputNumbers[index];
     const orderTag =
       outNum !== null && outNum !== undefined ? `输出 #${outNum}` : '已剔除（不入库）';

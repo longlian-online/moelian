@@ -27,5 +27,5 @@ export const loadEnvFileIfExists = (filePath: string): Record<string, string> | 
 
 export const resolveLocalStorageDir = (
   repoRoot: string,
-  localOverrides: Readonly<Record<string, string>> = {},
+  localOverrides: Record<string, string> = {},
 ): string => resolve(repoRoot, nonEmptyEnv(localOverrides.LOCAL_STORAGE_DIR) ?? '.local/storage');
