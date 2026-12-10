@@ -105,6 +105,7 @@ export const REACT_OVERRIDES: Array<OxlintOverride> = [
     files: ['apps/admin/src/**/*.{ts,tsx}'],
     rules: {
       ...BETTER_TAILWIND_RULES,
+      'moelian/admin-architecture': 'error',
       'moelian/no-flex-scroll-container': 'error',
       'moelian/no-unsafe-dnd': 'error',
     },

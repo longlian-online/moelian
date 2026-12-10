@@ -9,12 +9,14 @@ import { describe, expect, it } from 'vitest';
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const OXLINT_BIN = resolve(REPO_ROOT, 'node_modules/oxlint/bin/oxlint');
 
-const lintTemporaryFile = (relativeDir: string, source: string, extension = '.ts') => {
-  const probePath = resolve(
-    REPO_ROOT,
-    relativeDir,
-    `__boundary_probe_${process.pid}_${randomUUID().slice(0, 8)}${extension}`,
-  );
+const lintTemporaryFile = (
+  relativeDir: string,
+  source: string,
+  extension = '.ts',
+  filePrefix = '__boundary_probe_',
+) => {
+  const token = `${process.pid}${randomUUID().slice(0, 8).replaceAll('-', '')}`;
+  const probePath = resolve(REPO_ROOT, relativeDir, `${filePrefix}${token}${extension}`);
 
   writeFileSync(probePath, source, 'utf8');
   try {
@@ -593,6 +595,18 @@ describe('monorepo cross-package boundary lint rules', () => {
       code: "import { RootNotFound } from '@/routes/__root';\nexport const nf = RootNotFound;\n",
       expectedMessage: 'apps/admin/src/features 业务域层禁止反向依赖 app / routes 或应用入口',
     },
+    {
+      name: 'apps/admin/src/routes 直接导入 auth-refresh 拼装鉴权守卫',
+      dir: 'apps/admin/src/routes',
+      code: "import { refreshSession } from '@/features/auth/auth-refresh';\nexport const fn = refreshSession;\n",
+      expectedMessage: '路由文件禁止直接导入 auth-refresh 或 auth.store 拼装鉴权守卫',
+    },
+    {
+      name: 'apps/admin/src/routes 直接导入 auth.store 拼装鉴权守卫',
+      dir: 'apps/admin/src/routes',
+      code: "import { useAuthStore } from '@/features/auth/auth.store';\nexport const store = useAuthStore;\n",
+      expectedMessage: '路由文件禁止直接导入 auth-refresh 或 auth.store 拼装鉴权守卫',
+    },
   ])('拦截违规场景：$name', (probe) => {
     expect(runViolationProbe(probe)).toEqual(EXPECTED_BLOCKED_RESULT);
   });
@@ -704,6 +718,8 @@ describe('monorepo cross-package boundary lint rules', () => {
         'export const probe = { useState, resolveApiEndpoint, confirm };',
         '',
       ].join('\n'),
+      '.ts',
+      'useBoundaryProbe',
     );
     expect(hookResult.status).toBe(0);
 

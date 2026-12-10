@@ -553,6 +553,17 @@ const ADMIN_FEATURES_DAG_PATTERNS = [
   },
 ];
 
+const ADMIN_ROUTES_GUARD_PATTERNS = [
+  {
+    group: expandPrefixedFilePatterns(ADMIN_LAYER_IMPORT_PREFIXES, [
+      'features/auth/auth-refresh',
+      'features/auth/auth.store',
+    ]),
+    message:
+      '路由文件禁止直接导入 auth-refresh 或 auth.store 拼装鉴权守卫，请统一复用 @/features/auth/auth-guards。',
+  },
+];
+
 const UPLOAD_ENGINE_BASE_RESTRICTED_PATTERNS = [
   {
     group: APP_PACKAGE_IMPORT_PATTERNS,
@@ -1005,6 +1016,15 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
       'no-restricted-imports': [
         'error',
         { patterns: [...ADMIN_SRC_DEFAULT_PATTERNS, ...ADMIN_FEATURES_DAG_PATTERNS] },
+      ],
+    },
+  },
+  {
+    files: ['apps/admin/src/routes/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [...ADMIN_SRC_DEFAULT_PATTERNS, ...ADMIN_ROUTES_GUARD_PATTERNS] },
       ],
     },
   },

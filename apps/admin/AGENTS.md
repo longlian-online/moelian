@@ -14,7 +14,11 @@
   - `src/routes/`：TanStack Router 薄文件路由（`validateSearch`、纯标量 `staticData`、统一鉴权守卫 `features/auth/auth-guards.ts`、经 `warmQuery` 非阻塞预热的 `loader` 与 `component`）；`src/routeTree.gen.ts` 由 Vite 插件自动生成并入库，禁止手改。
   - `src/stores/`：Zustand 纯客户端状态（`ui.store.ts`、`confirm.store.ts`；认证会话在 `features/auth/auth.store.ts`，体检弹窗开关上下文在 `features/upload/upload-dialog.store.ts`；上传任务状态归口 `@moelian/upload-engine/client` 并经 `useSyncExternalStore` 订阅）。
   - `src/styles/`：仅允许 `app.css`（入口顺序）与 `theme.css`（语义 Token 与合成层工具类）。
-- **跨包与内部 DAG 边界**（`lint/boundaries.mts` 强制拦截）：仅允许导入 `@moelian/contracts/{auth,admin,common,errors}`、`@moelian/upload-engine/{client,core}` 与浏览器安全依赖；禁止在 `src/` 导入 `@moelian/db`、`@moelian/main`、`@moelian/api`、`@moelian/contracts/public`、`@moelian/upload-engine/server`、`vue`、`@nestjs/*`、跨工作区相对路径或 `node:*`；禁止业务代码绕过 `@/components/dnd` 直接导入 `@dnd-kit/*`；内部严格执行单向 DAG：`lib/` ← `stores/` ← `hooks/` ← `components/` ← `features/` ← `app/` & `routes/`。
+- **跨包与内部 DAG 边界**（`lint/boundaries.mts` 与 `moelian/admin-architecture` 强制拦截）：仅允许导入 `@moelian/contracts/{auth,admin,common,errors}`、`@moelian/upload-engine/{client,core}` 与浏览器安全依赖；禁止在 `src/` 导入 `@moelian/db`、`@moelian/main`、`@moelian/api`、`@moelian/contracts/public`、`@moelian/upload-engine/server`、`vue`、`@nestjs/*`、跨工作区相对路径或 `node:*`；禁止业务代码绕过 `@/components/dnd` 直接导入 `@dnd-kit/*`；内部严格执行单向 DAG：`lib/` ← `stores/` ← `hooks/` ← `components/` ← `features/` ← `app/` & `routes/`。
+- **模块落点与新增页面铁律**（由 `moelian/admin-architecture` + `lint/boundaries.mts` 静态门禁锁定）：
+  - **归属速查**：跨 ≥ 2 域纯非 React 设施放 `src/lib/`（禁导 React/UI 与上层）；跨业务域通用 Hook 放 `src/hooks/useXxx.ts`（一 Hook 一文件、禁止 `.tsx`）；无业务语义 UI 原语放 `src/components/`；仅 1 处调用的内部数学/适配就地内聚回消费方（不为单测硬拆 `lib/` 文件）；领域专属 Hook 留在所属 `features/<domain>/`。
+  - **组合根唯一性**：`configureOrpcAuth` 与 `configureAuthRuntime` 仅允许在 `src/app/router.tsx` 调用；`OpenAPILink` / `createORPCClient` 仅允许在 `src/lib/orpc.ts` 构造；生产源码 `src/` 严禁导入 `*ForTests` 测试复位函数。
+  - **薄路由与新增页面 4 步清单**：(1) 在 `features/<domain>/search.ts` 定义 Zod Search Schema 与共享 `build*QueryOptions(search)`（供路由 `loader` 与页面 `useQuery` 共享单一 query key）；(2) 在 `src/routes/` 声明 `validateSearch`、**纯标量** `staticData`（`title`、`navPath`、`transition`、可选 `breadcrumb`，禁放 JSX/函数/外部变量以守住 `autoCodeSplitting`）与同步非阻塞 `loader`（统一用 `warmQuery(context.queryClient, ...)`，严禁 `async loader` 或 `ensureQueryData` / `fetchQuery` / `prefetchQuery`）；(3) 路由鉴权守卫统一复用 `@/features/auth/auth-guards`，路由文件禁止直引 `auth-refresh` / `auth.store`；(4) 业务页仅导出单一 `*Page`（禁止再拆仅服务单测的 `*PageView`），单测经 `tests/router-test-helpers.tsx` 直测真实路由组件。
 
 ## 视觉准则、图标语言与 HeroUI v3 氛围保真
 
