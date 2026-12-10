@@ -1,20 +1,18 @@
 import { toast } from '@heroui/react';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ConfirmDialog } from '@/components/ConfirmDialog';
 import * as coverEncode from '@/features/media/cover-encode';
 import { TAGS_PAGE_SIZE, tagsSearchSchema } from '@/features/tags/search';
-import type { TagsSearch } from '@/features/tags/search';
-import { TagsPageView } from '@/features/tags/TagsPage';
+import { TagsPage } from '@/features/tags/TagsPage';
 import { uploadEngine } from '@/features/upload/engine';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import type { AdminTagListItem, AdminWorkListItem } from '@moelian/contracts/admin';
 import { APP_ERRORS } from '@moelian/contracts/errors';
 
+import { renderAdminPage } from '../../router-test-helpers';
 import { jsonResponse, orpcErrorResponse } from '../auth/auth-test-helpers';
 
 vi.mock('react-easy-crop', () => ({
@@ -107,16 +105,12 @@ const resolveRequestUrl = (input: RequestInfo | URL): string => {
 const parseRequestBody = (init?: RequestInit): unknown =>
   typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
 
-const renderTagsView = (
-  search: TagsSearch = { kind: 'all', page: 1 },
-  onSearchChange: (next: TagsSearch) => void = vi.fn<(next: TagsSearch) => void>(),
-) =>
-  render(
-    <QueryClientProvider client={queryClient}>
-      <TagsPageView search={search} onSearchChange={onSearchChange} />
-      <ConfirmDialog />
-    </QueryClientProvider>,
-  );
+const renderTagsView = (initialUrl = '/tags') =>
+  renderAdminPage({
+    route: 'tags',
+    component: TagsPage,
+    initialUrl,
+  });
 
 beforeEach(() => {
   queryClient.clear();
@@ -153,7 +147,7 @@ describe('tagsSearchSchema', () => {
   });
 });
 
-describe('TagsPageView', () => {
+describe('TagsPage', () => {
   it('单步新建无封面标签零 COS 调用；带封面标签仅在提交时触发 uploadEngine.uploadAsset("Cover")', async () => {
     const user = userEvent.setup();
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:tag-cover');

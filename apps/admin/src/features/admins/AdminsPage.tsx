@@ -29,7 +29,8 @@ import { OneTimePasswordDialog } from './OneTimePasswordDialog';
 import type { OneTimePasswordPayload } from './OneTimePasswordDialog';
 import {
   ADMIN_SEARCH_MAX_LENGTH,
-  ADMINS_PAGE_LIMIT,
+  buildActiveAdminsCountQueryOptions,
+  buildAdminsListQueryOptions,
   DEFAULT_ADMINS_SEARCH,
   isAdminStatusFilter,
 } from './search';
@@ -273,12 +274,14 @@ const handleDeleteAdmin = async (target: AdminListItem): Promise<void> => {
   void queryClient.invalidateQueries({ queryKey: orpc.admin.admins.key() });
 };
 
-export interface AdminsPageViewProps {
-  search: AdminsSearch;
-  onSearchChange: (next: AdminsSearch) => void;
-}
+export const AdminsPage = () => {
+  const search = useSearch({ from: '/_authenticated/admins' });
+  const navigate = useNavigate({ from: '/admins' });
 
-export const AdminsPageView = ({ search, onSearchChange }: AdminsPageViewProps) => {
+  const onSearchChange = (next: AdminsSearch): void => {
+    void navigate({ search: next });
+  };
+
   const currentAdminId = useAuthStore((state) => state.admin?.id ?? null);
 
   const [draftQ, setDraftQ] = useDebouncedSearchValue(search.q, (nextQ) => {
@@ -293,30 +296,13 @@ export const AdminsPageView = ({ search, onSearchChange }: AdminsPageViewProps) 
   const [oneTimePayload, setOneTimePayload] = useState<OneTimePasswordPayload | null>(null);
 
   const listQuery = useQuery({
-    ...orpc.admin.admins.list.queryOptions({
-      input: {
-        query: {
-          page: 1,
-          limit: ADMINS_PAGE_LIMIT,
-          status: search.status === 'all' ? undefined : search.status,
-          q: search.q,
-        },
-      },
-    }),
+    ...buildAdminsListQueryOptions(search),
     placeholderData: keepPreviousData,
   });
 
   // 独立订阅全站 Active 总数，避免搜索或状态筛选后将局部唯一行误判为全站末位。
   const activeCountQuery = useQuery({
-    ...orpc.admin.admins.list.queryOptions({
-      input: {
-        query: {
-          page: 1,
-          limit: 1,
-          status: 'Active',
-        },
-      },
-    }),
+    ...buildActiveAdminsCountQueryOptions(),
     placeholderData: keepPreviousData,
   });
 
@@ -492,21 +478,5 @@ export const AdminsPageView = ({ search, onSearchChange }: AdminsPageViewProps) 
 
       <OneTimePasswordDialog payload={oneTimePayload} onClose={() => setOneTimePayload(null)} />
     </WorkspaceShell>
-  );
-};
-
-export const AdminsPage = () => {
-  const search = useSearch({ from: '/_authenticated/admins' });
-  const navigate = useNavigate({ from: '/admins' });
-
-  return (
-    <AdminsPageView
-      search={search}
-      onSearchChange={(next) => {
-        void navigate({
-          search: next,
-        });
-      }}
-    />
   );
 };

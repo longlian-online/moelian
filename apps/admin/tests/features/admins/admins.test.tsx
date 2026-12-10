@@ -1,13 +1,10 @@
 import { toast } from '@heroui/react';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { AdminsPageView } from '@/features/admins/AdminsPage';
+import { AdminsPage } from '@/features/admins/AdminsPage';
 import { ADMINS_PAGE_LIMIT, adminsSearchSchema } from '@/features/admins/search';
-import type { AdminsSearch } from '@/features/admins/search';
 import * as authRefresh from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { resetOrpcAuthForTests } from '@/lib/orpc';
@@ -15,6 +12,7 @@ import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import type { AdminListItem } from '@moelian/contracts/admin';
 
+import { renderAdminPage } from '../../router-test-helpers';
 import { jsonResponse, MOCK_ADMIN, setupTestAuthRuntime } from '../auth/auth-test-helpers';
 
 const SELF_ADMIN_ROW: AdminListItem = {
@@ -57,16 +55,12 @@ const resolveRequestUrl = (input: RequestInfo | URL): string => {
 const parseRequestBody = (init?: RequestInit): unknown =>
   typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
 
-const renderAdminsView = (
-  search: AdminsSearch = { status: 'all' },
-  onSearchChange: (next: AdminsSearch) => void = vi.fn<(next: AdminsSearch) => void>(),
-) =>
-  render(
-    <QueryClientProvider client={queryClient}>
-      <AdminsPageView search={search} onSearchChange={onSearchChange} />
-      <ConfirmDialog />
-    </QueryClientProvider>,
-  );
+const renderAdminsView = (initialUrl = '/admins') =>
+  renderAdminPage({
+    route: 'admins',
+    component: AdminsPage,
+    initialUrl,
+  });
 
 beforeEach(() => {
   queryClient.clear();
@@ -102,7 +96,7 @@ describe('adminsSearchSchema', () => {
   });
 });
 
-describe('AdminsPageView', () => {
+describe('AdminsPage', () => {
   it('彻底无 Role/角色展示，并隐藏当前登录账号的停用/重置/删除按钮', async () => {
     vi.stubGlobal(
       'fetch',
@@ -150,7 +144,7 @@ describe('AdminsPageView', () => {
       }),
     );
 
-    renderAdminsView({ status: 'Active', q: 'alice' });
+    renderAdminsView('/admins?status=Active&q=alice');
     expect(await screen.findByText('编辑小雪')).toBeTruthy();
 
     const disablePeer = screen.getByRole('button', { name: '停用成员 编辑小雪' });

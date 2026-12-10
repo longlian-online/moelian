@@ -23,6 +23,7 @@ import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 import {
+  buildTagsListQueryOptions,
   DEFAULT_TAGS_SEARCH,
   isTagKindFilter,
   TAG_SEARCH_MAX_LENGTH,
@@ -207,12 +208,14 @@ const createTagColumns = (
     }),
   ]);
 
-export interface TagsPageViewProps {
-  search: TagsSearch;
-  onSearchChange: (next: TagsSearch) => void;
-}
+export const TagsPage = () => {
+  const search = useSearch({ from: '/_authenticated/tags' });
+  const navigate = useNavigate({ from: '/tags' });
 
-export const TagsPageView = ({ search, onSearchChange }: TagsPageViewProps) => {
+  const onSearchChange = (next: TagsSearch): void => {
+    void navigate({ search: next });
+  };
+
   const [draftQ, setDraftQ] = useDebouncedSearchValue(search.q, (nextQ) => {
     onSearchChange({
       ...search,
@@ -227,16 +230,7 @@ export const TagsPageView = ({ search, onSearchChange }: TagsPageViewProps) => {
   const [lightboxItem, setLightboxItem] = useState<LightboxImageItem | null>(null);
 
   const tagsQuery = useQuery({
-    ...orpc.admin.tags.list.queryOptions({
-      input: {
-        query: {
-          page: search.page,
-          limit: TAGS_PAGE_SIZE,
-          kind: search.kind === 'all' ? undefined : search.kind,
-          q: search.q,
-        },
-      },
-    }),
+    ...buildTagsListQueryOptions(search),
     placeholderData: keepPreviousData,
   });
 
@@ -469,21 +463,5 @@ export const TagsPageView = ({ search, onSearchChange }: TagsPageViewProps) => {
         }}
       />
     </WorkspaceShell>
-  );
-};
-
-export const TagsPage = () => {
-  const search = useSearch({ from: '/_authenticated/tags' });
-  const navigate = useNavigate({ from: '/tags' });
-
-  return (
-    <TagsPageView
-      search={search}
-      onSearchChange={(next) => {
-        void navigate({
-          search: next,
-        });
-      }}
-    />
   );
 };

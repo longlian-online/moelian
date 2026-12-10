@@ -6,14 +6,10 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { AnalyticsDateFilterBar } from '@/features/analytics/AnalyticsDateFilterBar';
-import {
-  resolveAnalyticsDateRange,
-  toNormalizedDateSearchPatch,
-} from '@/features/analytics/date-range';
+import { toNormalizedDateSearchPatch } from '@/features/analytics/date-range';
 import { CONTENT_TYPE_OPTIONS, LENGTH_TYPE_OPTIONS } from '@/features/works/work-display';
 import type { EnumOption } from '@/features/works/work-display';
 import type { WorkStudioSearch } from '@/features/works/work-search-params';
-import { orpc } from '@/lib/orpc';
 import { ContentTypeSchema, LengthTypeSchema } from '@moelian/contracts/common';
 
 import { HotKeywordsCard } from './HotKeywordsCard';
@@ -21,16 +17,13 @@ import { OverviewMetricBand } from './OverviewMetricBand';
 import { OverviewTrendCard } from './OverviewTrendCard';
 import { OverviewWorkRankingCard } from './OverviewWorkRankingCard';
 import { RecentFeedbackCard } from './RecentFeedbackCard';
-import { DEFAULT_OVERVIEW_ORDER, DEFAULT_OVERVIEW_SORT, OVERVIEW_WORKS_PAGE_SIZE } from './search';
+import {
+  buildOverviewPageQueries,
+  DEFAULT_OVERVIEW_ORDER,
+  DEFAULT_OVERVIEW_SORT,
+  OVERVIEW_WORKS_PAGE_SIZE,
+} from './search';
 import type { OverviewSearch } from './search';
-
-export interface OverviewPageViewProps {
-  search: OverviewSearch;
-  onSearchChange: (nextSearch: OverviewSearch) => void;
-  onOpenWork?: (workId: number, linkSearch: WorkStudioSearch) => void;
-}
-
-const RECENT_FEEDBACK_LIMIT = 5;
 
 interface OverviewEnumSelectProps<TValue extends string> {
   ariaLabel: string;
@@ -76,60 +69,37 @@ const OverviewEnumSelect = <TValue extends string>({
   </Select>
 );
 
-export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: OverviewPageViewProps) => {
-  const resolvedRange = resolveAnalyticsDateRange({
-    preset: search.preset,
-    start: search.start,
-    end: search.end,
-  });
+export const OverviewPage = () => {
+  const search = useSearch({ from: '/_authenticated/' });
+  const navigate = useNavigate({ from: '/' });
+
+  const queries = buildOverviewPageQueries(search);
+  const { resolvedRange } = queries;
   const effectiveSort = search.sort ?? DEFAULT_OVERVIEW_SORT;
   const effectiveOrder = search.order ?? DEFAULT_OVERVIEW_ORDER;
   const effectivePage = search.page ?? 1;
 
   const overviewQuery = useQuery({
-    ...orpc.admin.analytics.overview.queryOptions({
-      input: {
-        query: {
-          start: resolvedRange.start,
-          end: resolvedRange.end,
-          contentType: search.contentType,
-          lengthType: search.lengthType,
-        },
-      },
-    }),
+    ...queries.overview,
     placeholderData: keepPreviousData,
   });
 
-  const pulseQuery = useQuery(orpc.admin.analytics.pulse.queryOptions());
+  const pulseQuery = useQuery(queries.pulse);
 
   const worksQuery = useQuery({
-    ...orpc.admin.analytics.works.queryOptions({
-      input: {
-        query: {
-          start: resolvedRange.start,
-          end: resolvedRange.end,
-          contentType: search.contentType,
-          lengthType: search.lengthType,
-          sort: effectiveSort,
-          order: effectiveOrder,
-          page: effectivePage,
-          limit: OVERVIEW_WORKS_PAGE_SIZE,
-        },
-      },
-    }),
+    ...queries.works,
     placeholderData: keepPreviousData,
   });
 
-  const feedbacksQuery = useQuery(
-    orpc.admin.feedbacks.list.queryOptions({
-      input: {
-        query: {
-          page: 1,
-          limit: RECENT_FEEDBACK_LIMIT,
-        },
-      },
-    }),
-  );
+  const feedbacksQuery = useQuery(queries.recentFeedbacks);
+
+  const handleOpenWork = (workId: number, linkSearch: WorkStudioSearch): void => {
+    void navigate({
+      to: '/works/$workId',
+      params: { workId: String(workId) },
+      search: linkSearch,
+    });
+  };
 
   const isRefreshing =
     overviewQuery.isFetching ||
@@ -147,10 +117,13 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
   };
 
   const updateOverviewSearch = (patch: Partial<OverviewSearch>): void => {
-    onSearchChange({
-      ...search,
-      ...toNormalizedDateSearchPatch(resolvedRange),
-      ...patch,
+    void navigate({
+      search: {
+        ...search,
+        ...toNormalizedDateSearchPatch(resolvedRange),
+        ...patch,
+      },
+      replace: true,
     });
   };
 
@@ -194,15 +167,18 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
           extraFilters={extraFilters}
           range={resolvedRange}
           refreshing={isRefreshing}
-          onDateRangeChange={(next) =>
-            onSearchChange({
-              ...search,
-              preset: next.preset,
-              start: next.preset === 'custom' ? next.start : undefined,
-              end: next.preset === 'custom' ? next.end : undefined,
-              page: undefined,
-            })
-          }
+          onDateRangeChange={(next) => {
+            void navigate({
+              search: {
+                ...search,
+                preset: next.preset,
+                start: next.preset === 'custom' ? next.start : undefined,
+                end: next.preset === 'custom' ? next.end : undefined,
+                page: undefined,
+              },
+              replace: true,
+            });
+          }}
           onRefresh={handleRefreshAll}
         />
       }
@@ -246,7 +222,7 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
             range={resolvedRange}
             sort={effectiveSort}
             total={worksQuery.data?.total ?? 0}
-            onOpenWork={onOpenWork}
+            onOpenWork={handleOpenWork}
             onPageChange={(nextPage) =>
               updateOverviewSearch({ page: nextPage > 1 ? nextPage : undefined })
             }
@@ -286,26 +262,5 @@ export const OverviewPageView = ({ search, onSearchChange, onOpenWork }: Overvie
         </div>
       </div>
     </WorkspaceShell>
-  );
-};
-
-export const OverviewPage = () => {
-  const search = useSearch({ from: '/_authenticated/' });
-  const navigate = useNavigate({ from: '/' });
-
-  return (
-    <OverviewPageView
-      search={search}
-      onOpenWork={(workId, linkSearch) => {
-        void navigate({
-          to: '/works/$workId',
-          params: { workId: String(workId) },
-          search: linkSearch,
-        });
-      }}
-      onSearchChange={(nextSearch) => {
-        void navigate({ search: nextSearch, replace: true });
-      }}
-    />
   );
 };

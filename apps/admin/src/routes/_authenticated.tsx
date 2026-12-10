@@ -1,109 +1,40 @@
 import { Skeleton, Spinner } from '@heroui/react';
 import { useQuery } from '@tanstack/react-query';
-import { createFileRoute, Link, Outlet, redirect, useRouterState } from '@tanstack/react-router';
+import { createFileRoute, Link, Outlet, useMatch, useMatches } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { APP_NAV_ITEMS, AppShell } from '@/app/AppShell';
-import type { AppNavItem, AppNavPath } from '@/app/AppShell';
+import type { AppNavPath } from '@/app/AppShell';
+import type { RouteBreadcrumbStaticData } from '@/app/page-transition';
 import { DevEnvBadge } from '@/components/DevEnvBadge';
-import { DEFAULT_ADMINS_SEARCH } from '@/features/admins/search';
-import { getLastInvalidationReason, refreshSession } from '@/features/auth/auth-refresh';
-import { useAuthStore } from '@/features/auth/auth.store';
+import { requireAuthenticatedBeforeLoad } from '@/features/auth/auth-guards';
 import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
 import { MemberMenu } from '@/features/auth/MemberMenu';
 import { ProfileDialog } from '@/features/auth/ProfileDialog';
-import {
-  buildLoginRedirect,
-  DEFAULT_AUTHENTICATED_PATH,
-  LOGIN_PATHNAME,
-} from '@/features/auth/redirect';
-import { DEFAULT_FEEDBACK_SEARCH } from '@/features/feedback/search';
-import { DEFAULT_TAGS_SEARCH } from '@/features/tags/search';
 import { UploadCapsule } from '@/features/upload/UploadCapsule';
 import { UploadPreFlightDialog } from '@/features/upload/UploadPreFlightDialog';
 import { useUploadBeforeUnloadGuard } from '@/features/upload/useUploadBeforeUnloadGuard';
-import { DEFAULT_WORKS_SEARCH } from '@/features/works/work-search-params';
+import {
+  buildWorkDetailQueryOptions,
+  DEFAULT_WORKS_SEARCH,
+} from '@/features/works/work-search-params';
 import { resolveMainSiteUrl } from '@/lib/env';
-import { orpc } from '@/lib/orpc';
 import { cn } from '@/lib/tv';
 import { useUiStore } from '@/stores/ui.store';
 import { PositiveIntIdParamSchema } from '@moelian/contracts/common';
 
-const NAV_PREFIX_PATHS: ReadonlyArray<AppNavPath> = APP_NAV_ITEMS.map((item) => item.path).filter(
-  (path) => path !== DEFAULT_AUTHENTICATED_PATH,
-);
-
-const PAGE_TITLE_MAP: Readonly<Record<AppNavPath, string>> = {
-  '/': '今日书房',
-  '/works': '藏书室',
-  '/tags': '标签策展墙',
-  '/feedback': '读者来信',
-  '/admins': '站务成员',
-};
-
-const WORK_STUDIO_PATH_RE = /^\/works\/([^/]+)$/;
-
-const parseWorkStudioIdFromPath = (pathname: string): number | null => {
-  const match = WORK_STUDIO_PATH_RE.exec(pathname);
-  const rawSegment = match?.[1];
-  if (rawSegment === undefined || rawSegment === 'new') {
-    return null;
-  }
-  const parsed = PositiveIntIdParamSchema.safeParse(rawSegment);
-  return parsed.success ? parsed.data : null;
-};
-
-const NAV_LINK_CONFIG = {
-  '/': { to: '/', activeOptions: { exact: true } },
-  '/works': { to: '/works', search: DEFAULT_WORKS_SEARCH },
-  '/tags': { to: '/tags', search: DEFAULT_TAGS_SEARCH },
-  '/feedback': { to: '/feedback', search: DEFAULT_FEEDBACK_SEARCH },
-  '/admins': { to: '/admins', search: DEFAULT_ADMINS_SEARCH },
-} as const;
-
-interface NavLinkRenderArgs {
-  item: AppNavItem;
-  active: boolean;
-  collapsed: boolean;
-  className: string;
-  content: ReactNode;
-  onSelect: () => void;
+interface ShellRouteMeta {
+  title: string;
+  navPath: AppNavPath | null;
+  breadcrumb?: RouteBreadcrumbStaticData;
 }
 
-const renderShellNavItem = ({
-  item,
-  active,
-  collapsed,
-  className,
-  content,
-  onSelect,
-}: NavLinkRenderArgs): ReactNode => {
-  const linkConfig = NAV_LINK_CONFIG[item.path];
+const DEFAULT_SHELL_TITLE = '今日书房';
 
-  return (
-    <Link
-      {...linkConfig}
-      aria-current={active ? 'page' : undefined}
-      className={className}
-      title={collapsed ? item.label : undefined}
-      onClick={onSelect}
-    >
-      {content}
-    </Link>
-  );
-};
-
-export const resolveActiveNavPath = (pathname: string): AppNavPath => {
-  if (pathname === DEFAULT_AUTHENTICATED_PATH) {
-    return DEFAULT_AUTHENTICATED_PATH;
-  }
-  for (const prefix of NAV_PREFIX_PATHS) {
-    if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
-      return prefix;
-    }
-  }
-  return DEFAULT_AUTHENTICATED_PATH;
+const WorkStudioShellTitle = ({ workId, fallback }: { workId: number; fallback: string }) => {
+  const workQuery = useQuery(buildWorkDetailQueryOptions(workId));
+  return workQuery.data?.title ?? fallback;
 };
 
 const AuthenticatedPending = () => {
@@ -171,44 +102,63 @@ const AuthenticatedLayout = () => {
 
   useUploadBeforeUnloadGuard();
 
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
-  });
-  const activePath = resolveActiveNavPath(pathname);
-  const isWorkCreatePage = pathname === '/works/new';
-  const activeWorkId = parseWorkStudioIdFromPath(pathname);
+  const shellMeta: ShellRouteMeta = useMatches({
+    select: (matches) => {
+      let title = DEFAULT_SHELL_TITLE;
+      let navPath: AppNavPath | null = null;
+      let breadcrumb: RouteBreadcrumbStaticData | undefined;
 
-  const activeWorkQuery = useQuery({
-    ...orpc.admin.works.get.queryOptions({
-      input: { params: { id: activeWorkId ?? 1 } },
-    }),
-    enabled: activeWorkId !== null,
+      for (const match of matches) {
+        const data = match.staticData;
+        if (data.title !== undefined) {
+          title = data.title;
+        }
+        if (data.navPath !== undefined) {
+          navPath = data.navPath;
+        }
+        if (data.breadcrumb !== undefined) {
+          breadcrumb = data.breadcrumb;
+        }
+      }
+
+      return { title, navPath, breadcrumb };
+    },
   });
 
-  const worksBreadcrumb = (
-    <Link
-      className="
-        rounded-md px-1.5 py-0.5 text-sm font-medium text-muted transition-colors
-        hover:bg-surface-secondary hover:text-foreground
-      "
-      search={DEFAULT_WORKS_SEARCH}
-      to="/works"
-    >
-      藏书室
-    </Link>
-  );
+  const workStudioMatch = useMatch({
+    from: '/_authenticated/works/$workId',
+    shouldThrow: false,
+  });
+  const parsedWorkId =
+    workStudioMatch !== undefined
+      ? PositiveIntIdParamSchema.safeParse(workStudioMatch.params.workId)
+      : null;
+  const activeWorkId = parsedWorkId?.success ? parsedWorkId.data : null;
 
   const shellBreadcrumb: ReactNode =
-    isWorkCreatePage || activeWorkId !== null ? worksBreadcrumb : undefined;
-  const shellTitle = isWorkCreatePage
-    ? '新书入库'
-    : activeWorkId !== null
-      ? (activeWorkQuery.data?.title ?? '单作工作室')
-      : PAGE_TITLE_MAP[activePath];
+    shellMeta.breadcrumb !== undefined ? (
+      <Link
+        className="
+          rounded-md px-1.5 py-0.5 text-sm font-medium text-muted transition-colors
+          hover:bg-surface-secondary hover:text-foreground
+        "
+        search={DEFAULT_WORKS_SEARCH}
+        to={shellMeta.breadcrumb.to}
+      >
+        {shellMeta.breadcrumb.label}
+      </Link>
+    ) : undefined;
+
+  const shellTitle: ReactNode =
+    activeWorkId !== null ? (
+      <WorkStudioShellTitle fallback={shellMeta.title} workId={activeWorkId} />
+    ) : (
+      shellMeta.title
+    );
 
   return (
     <AppShell
-      activePath={activePath}
+      activePath={shellMeta.navPath}
       breadcrumb={shellBreadcrumb}
       envBadgeSlot={<DevEnvBadge />}
       mainSiteUrl={resolveMainSiteUrl()}
@@ -232,7 +182,6 @@ const AuthenticatedLayout = () => {
           }}
         />
       )}
-      renderNavItem={renderShellNavItem}
       title={shellTitle}
       uploadCapsuleSlot={<UploadCapsule />}
     >
@@ -242,28 +191,7 @@ const AuthenticatedLayout = () => {
 };
 
 export const Route = createFileRoute('/_authenticated')({
-  beforeLoad: async ({ location }) => {
-    const { authStatus } = useAuthStore.getState();
-    if (authStatus === 'authenticated') {
-      return;
-    }
-
-    let preserveRedirect = true;
-    if (authStatus === 'unknown') {
-      const token = await refreshSession();
-      if (token !== null || useAuthStore.getState().authStatus === 'authenticated') {
-        return;
-      }
-      preserveRedirect = getLastInvalidationReason() !== 'disabled';
-    }
-
-    // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router beforeLoad 通过抛出 Redirect 响应触发重定向
-    throw redirect({
-      to: LOGIN_PATHNAME,
-      search: { redirect: preserveRedirect ? buildLoginRedirect(location.href) : undefined },
-      replace: true,
-    });
-  },
+  beforeLoad: ({ location }) => requireAuthenticatedBeforeLoad(location.href),
   pendingComponent: AuthenticatedPending,
   component: AuthenticatedLayout,
 });

@@ -10,22 +10,28 @@ import { ErrorState } from '@/components/ErrorState';
 import { StatusBadge } from '@/components/StatusBadge';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
-import { orpc } from '@/lib/orpc';
 import { cn } from '@/lib/tv';
 
 import { FeedbackCard } from './FeedbackCard';
 import { FeedbackDetailDialog } from './FeedbackDetailDialog';
-import { DEFAULT_FEEDBACK_SEARCH, FEEDBACK_PAGE_SIZE, FEEDBACK_SEARCH_MAX_LENGTH } from './search';
+import {
+  buildFeedbackListQueryOptions,
+  DEFAULT_FEEDBACK_SEARCH,
+  FEEDBACK_PAGE_SIZE,
+  FEEDBACK_SEARCH_MAX_LENGTH,
+} from './search';
 import type { FeedbackSearch } from './search';
 
 const SKELETON_CARD_COUNT = 6;
 
-export interface FeedbackPageViewProps {
-  search: FeedbackSearch;
-  onSearchChange: (next: FeedbackSearch) => void;
-}
+export const FeedbackPage = () => {
+  const search = useSearch({ from: '/_authenticated/feedback' });
+  const navigate = useNavigate({ from: '/feedback' });
 
-export const FeedbackPageView = ({ search, onSearchChange }: FeedbackPageViewProps) => {
+  const onSearchChange = (next: FeedbackSearch): void => {
+    void navigate({ search: next });
+  };
+
   const [activeFeedbackId, setActiveFeedbackId] = useState<number | null>(null);
   const [draftQ, setDraftQ] = useDebouncedSearchValue(search.q, (nextQ) => {
     onSearchChange({
@@ -36,16 +42,7 @@ export const FeedbackPageView = ({ search, onSearchChange }: FeedbackPageViewPro
   });
 
   const feedbackQuery = useQuery({
-    ...orpc.admin.feedbacks.list.queryOptions({
-      input: {
-        query: {
-          page: search.page,
-          limit: FEEDBACK_PAGE_SIZE,
-          q: search.q,
-          hasContact: search.hasContact,
-        },
-      },
-    }),
+    ...buildFeedbackListQueryOptions(search),
     placeholderData: keepPreviousData,
   });
 
@@ -295,21 +292,5 @@ export const FeedbackPageView = ({ search, onSearchChange }: FeedbackPageViewPro
         }}
       />
     </WorkspaceShell>
-  );
-};
-
-export const FeedbackPage = () => {
-  const search = useSearch({ from: '/_authenticated/feedback' });
-  const navigate = useNavigate({ from: '/feedback' });
-
-  return (
-    <FeedbackPageView
-      search={search}
-      onSearchChange={(next) => {
-        void navigate({
-          search: next,
-        });
-      }}
-    />
   );
 };

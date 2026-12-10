@@ -1,9 +1,24 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { AdminsPage } from '@/features/admins/AdminsPage';
-import { adminsSearchSchema } from '@/features/admins/search';
+import {
+  adminsSearchSchema,
+  buildActiveAdminsCountQueryOptions,
+  buildAdminsListQueryOptions,
+} from '@/features/admins/search';
+import { warmQuery } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_authenticated/admins')({
   validateSearch: adminsSearchSchema,
+  staticData: {
+    title: '站务成员',
+    navPath: '/admins',
+    transition: { kind: 'top', index: 4 },
+  },
+  loaderDeps: ({ search }) => search,
+  loader: ({ context, deps }) => {
+    warmQuery(context.queryClient, buildAdminsListQueryOptions(deps));
+    warmQuery(context.queryClient, buildActiveAdminsCountQueryOptions());
+  },
   component: AdminsPage,
 });

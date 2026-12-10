@@ -1,7 +1,6 @@
 import { toast } from '@heroui/react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { domLayout, LazyMotion } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppShell } from '@/app/AppShell';
@@ -18,6 +17,7 @@ import { useUiStore } from '@/stores/ui.store';
 import type { AuthAdmin, AuthTokenResponse } from '@moelian/contracts/auth';
 import { APP_ERRORS } from '@moelian/contracts/errors';
 
+import { renderWithAppRouter } from '../../router-test-helpers';
 import {
   jsonResponse,
   MOCK_ADMIN,
@@ -440,30 +440,42 @@ describe('MemberMenu', () => {
     useUiStore.setState({ sidebarCollapsed: false });
   });
 
-  it('适配侧栏展开与折叠态，并可打开资料弹窗、改密弹窗及触发退出登录', async () => {
+  it('按受控 collapsed 适配展开/折叠态，并向壳层发出打开资料、改密意图及触发退出登录', async () => {
     const user = userEvent.setup();
     const logoutSpy = vi.spyOn(authRefresh, 'logoutSession').mockResolvedValue();
+    const onOpenProfile = vi.fn<() => void>();
+    const onOpenPassword = vi.fn<() => void>();
 
-    const { rerender } = render(<MemberMenu />);
+    const { rerender } = render(
+      <MemberMenu
+        collapsed={false}
+        onOpenPassword={onOpenPassword}
+        onOpenProfile={onOpenProfile}
+      />,
+    );
     expect(screen.getByText('编辑小莲')).toBeTruthy();
     expect(screen.getByText('@studio_admin')).toBeTruthy();
 
-    useUiStore.setState({ sidebarCollapsed: true });
-    rerender(<MemberMenu />);
+    rerender(
+      <MemberMenu collapsed onOpenPassword={onOpenPassword} onOpenProfile={onOpenProfile} />,
+    );
     expect(screen.queryByText('@studio_admin')).toBeNull();
 
-    useUiStore.setState({ sidebarCollapsed: false });
-    rerender(<MemberMenu />);
+    rerender(
+      <MemberMenu
+        collapsed={false}
+        onOpenPassword={onOpenPassword}
+        onOpenProfile={onOpenProfile}
+      />,
+    );
 
     await user.click(screen.getByRole('button', { name: '当前站务成员菜单' }));
     await user.click(await screen.findByRole('menuitem', { name: '个人资料' }));
-    expect(await screen.findByRole('heading', { name: '个人资料' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: '取消' }));
+    expect(onOpenProfile).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: '当前站务成员菜单' }));
     await user.click(await screen.findByRole('menuitem', { name: '修改密码' }));
-    expect(await screen.findByRole('heading', { name: '修改密码' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: '取消' }));
+    expect(onOpenPassword).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: '当前站务成员菜单' }));
     await user.click(await screen.findByRole('menuitem', { name: '退出登录' }));
@@ -475,28 +487,27 @@ describe('MemberMenu', () => {
     useUiStore.setState({ sidebarCollapsed: true });
     const onOpenProfile = vi.fn<() => void>();
 
-    render(
-      <LazyMotion features={domLayout} strict>
-        <AppShell
-          activePath="/"
-          renderMemberSlot={({ collapsed, closeMobileDrawer }) => (
-            <MemberMenu
-              collapsed={collapsed}
-              onOpenPassword={vi.fn<() => void>()}
-              onOpenProfile={() => {
-                closeMobileDrawer();
-                onOpenProfile();
-              }}
-            />
-          )}
-          title="今日书房"
-        >
-          <div>内容</div>
-        </AppShell>
-      </LazyMotion>,
+    renderWithAppRouter(
+      <AppShell
+        activePath="/"
+        renderMemberSlot={({ collapsed, closeMobileDrawer }) => (
+          <MemberMenu
+            collapsed={collapsed}
+            onOpenPassword={vi.fn<() => void>()}
+            onOpenProfile={() => {
+              closeMobileDrawer();
+              onOpenProfile();
+            }}
+          />
+        )}
+        title="今日书房"
+      >
+        <div>内容</div>
+      </AppShell>,
     );
 
     // 桌面侧栏折叠态不展示 @studio_admin；打开移动端抽屉后应始终以展开态渲染完整成员卡。
+    await screen.findByRole('button', { name: '打开导航菜单' });
     expect(screen.queryByText('@studio_admin')).toBeNull();
     await user.click(screen.getByRole('button', { name: '打开导航菜单' }));
     expect(await screen.findByText('@studio_admin')).toBeTruthy();

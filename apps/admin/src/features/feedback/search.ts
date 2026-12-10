@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { orpc } from '@/lib/orpc';
 import { AdminFeedbackListQuerySchema } from '@moelian/contracts/admin';
 import { QueryBooleanSchema } from '@moelian/contracts/common';
 
@@ -25,3 +26,15 @@ export const feedbackSearchSchema = createFeedbackSearchSchema();
 export type FeedbackSearch = z.infer<typeof feedbackSearchSchema>;
 
 export const DEFAULT_FEEDBACK_SEARCH: FeedbackSearch = feedbackSearchSchema.parse({});
+
+export const buildFeedbackListQueryOptions = (search: FeedbackSearch) =>
+  orpc.admin.feedbacks.list.queryOptions({
+    input: {
+      query: {
+        page: search.page,
+        limit: FEEDBACK_PAGE_SIZE,
+        q: search.q,
+        hasContact: search.hasContact,
+      },
+    },
+  });

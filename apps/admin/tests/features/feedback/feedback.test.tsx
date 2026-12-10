@@ -1,16 +1,15 @@
 import { toast } from '@heroui/react';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FeedbackPageView } from '@/features/feedback/FeedbackPage';
+import { FeedbackPage } from '@/features/feedback/FeedbackPage';
 import { FEEDBACK_PAGE_SIZE, feedbackSearchSchema } from '@/features/feedback/search';
-import type { FeedbackSearch } from '@/features/feedback/search';
 import { queryClient } from '@/lib/query-client';
 import type { AdminFeedbackListItem } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
 
+import { renderAdminPage } from '../../router-test-helpers';
 import { jsonResponse } from '../auth/auth-test-helpers';
 
 const SAMPLE_FEEDBACKS: Array<AdminFeedbackListItem> = [
@@ -28,15 +27,12 @@ const SAMPLE_FEEDBACKS: Array<AdminFeedbackListItem> = [
   },
 ];
 
-const renderFeedbackView = (
-  search: FeedbackSearch = { page: 1 },
-  onSearchChange: (next: FeedbackSearch) => void = vi.fn<(next: FeedbackSearch) => void>(),
-) =>
-  render(
-    <QueryClientProvider client={queryClient}>
-      <FeedbackPageView search={search} onSearchChange={onSearchChange} />
-    </QueryClientProvider>,
-  );
+const renderFeedbackView = (initialUrl = '/feedback') =>
+  renderAdminPage({
+    route: 'feedback',
+    component: FeedbackPage,
+    initialUrl,
+  });
 
 beforeEach(() => {
   queryClient.clear();
@@ -66,7 +62,7 @@ describe('feedbackSearchSchema', () => {
   });
 });
 
-describe('FeedbackPageView', () => {
+describe('FeedbackPage', () => {
   it('渲染温暖留白卡片流、多行来信正文与站点时区时间，且无工单状态或删除按钮', async () => {
     vi.stubGlobal(
       'fetch',
@@ -96,15 +92,16 @@ describe('FeedbackPageView', () => {
       .mockRejectedValueOnce(new Error('Permission denied'));
     const toastSuccessSpy = vi.spyOn(toast, 'success');
     const toastDangerSpy = vi.spyOn(toast, 'danger');
-    const onSearchChange = vi.fn<(next: FeedbackSearch) => void>();
 
-    renderFeedbackView({ page: 2 }, onSearchChange);
+    const { router } = renderFeedbackView('/feedback?page=2');
     expect(await screen.findByText('reader@moelian.test')).toBeTruthy();
 
     await user.click(screen.getByRole('switch'));
-    expect(onSearchChange).toHaveBeenCalledWith({
-      hasContact: true,
-      page: 1,
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({
+        hasContact: true,
+        page: 1,
+      });
     });
 
     const copyBtn = screen.getByRole('button', { name: '复制第 21 条来信联系方式' });
@@ -122,16 +119,16 @@ describe('FeedbackPageView', () => {
       'fetch',
       vi.fn<typeof fetch>(async () => jsonResponse({ items: [], total: 0 })),
     );
-    const onSearchChange = vi.fn<(next: FeedbackSearch) => void>();
-
-    renderFeedbackView({ q: '不存在', hasContact: true, page: 1 }, onSearchChange);
+    const { router } = renderFeedbackView(
+      `/feedback?q=${encodeURIComponent('不存在')}&hasContact=true&page=1`,
+    );
     expect(await screen.findByText('暂无匹配的来信')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: '清空筛选' }));
-    expect(onSearchChange).toHaveBeenCalledWith({
-      q: undefined,
-      hasContact: undefined,
-      page: 1,
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({
+        page: 1,
+      });
     });
   });
 

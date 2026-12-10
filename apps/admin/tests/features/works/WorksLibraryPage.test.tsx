@@ -1,27 +1,14 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  Outlet,
-  RouterProvider,
-} from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { domLayout, LazyMotion } from 'motion/react';
-import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { DEFAULT_WORKS_SEARCH } from '@/features/works/work-search-params';
-import type { WorksListSearch } from '@/features/works/work-search-params';
-import { WorksLibraryPageView } from '@/features/works/WorksLibraryPage';
+import { WorksLibraryPage } from '@/features/works/WorksLibraryPage';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import { useUiStore } from '@/stores/ui.store';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
 
+import { renderAdminPage } from '../../router-test-helpers';
 import { jsonResponse } from '../auth/auth-test-helpers';
 import {
   createSampleWorkListItem,
@@ -29,65 +16,12 @@ import {
   SAMPLE_WORK_TAGS,
 } from './works-test-helpers';
 
-const renderLibraryWithRouter = ({
-  initialSearch = DEFAULT_WORKS_SEARCH,
-  onOpenStudio = vi.fn<(workId: number) => void>(),
-  onSearchSpy = vi.fn<(next: WorksListSearch) => void>(),
-}: {
-  initialSearch?: WorksListSearch;
-  onOpenStudio?: (workId: number) => void;
-  onSearchSpy?: (next: WorksListSearch) => void;
-} = {}) => {
-  const Harness = () => {
-    const [search, setSearch] = useState<WorksListSearch>(initialSearch);
-    return (
-      <WorksLibraryPageView
-        search={search}
-        onOpenStudio={onOpenStudio}
-        onSearchChange={(next) => {
-          onSearchSpy(next);
-          setSearch(next);
-        }}
-      />
-    );
-  };
-
-  const rootRoute = createRootRoute({
-    component: () => (
-      <QueryClientProvider client={queryClient}>
-        <LazyMotion features={domLayout} strict>
-          <Outlet />
-          <ConfirmDialog />
-        </LazyMotion>
-      </QueryClientProvider>
-    ),
+const renderLibraryWithRouter = (initialUrl = '/works') =>
+  renderAdminPage({
+    route: 'works',
+    component: WorksLibraryPage,
+    initialUrl,
   });
-
-  const worksRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/works',
-    component: Harness,
-  });
-
-  const workNewRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/works/new',
-    component: () => <div>新建作品页</div>,
-  });
-
-  const workStudioRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/works/$workId',
-    component: () => <div>工作室页</div>,
-  });
-
-  const router = createRouter({
-    routeTree: rootRoute.addChildren([worksRoute, workNewRoute, workStudioRoute]),
-    history: createMemoryHistory({ initialEntries: ['/works'] }),
-  });
-
-  return render(<RouterProvider router={router} />);
-};
 
 beforeEach(() => {
   queryClient.clear();
@@ -104,10 +38,9 @@ afterEach(async () => {
   useConfirmStore.getState().reset();
 });
 
-describe('WorksLibraryPageView', () => {
+describe('WorksLibraryPage', () => {
   it('支持画廊/紧凑表切换；画廊纯图标链接可触发 Tooltip；紧凑表点击 0 话禁用上架按钮不穿透触发行跳转', async () => {
     const user = userEvent.setup();
-    const onOpenStudio = vi.fn<(workId: number) => void>();
 
     const works: Array<AdminWorkListItem> = [
       createSampleWorkListItem({
@@ -148,7 +81,7 @@ describe('WorksLibraryPageView', () => {
       }),
     );
 
-    renderLibraryWithRouter({ onOpenStudio });
+    const { router } = renderLibraryWithRouter();
 
     await screen.findByText('零话草稿漫');
     expect(screen.getByTestId('works-gallery-grid')).toBeTruthy();
@@ -178,17 +111,15 @@ describe('WorksLibraryPageView', () => {
     if (publishTrigger instanceof HTMLElement) {
       await user.click(publishTrigger);
     }
-    expect(onOpenStudio).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe('/works');
 
     await user.click(screen.getByText('0/0'));
-    expect(onOpenStudio).toHaveBeenCalledWith(11);
-    await user.click(screen.getByText('已上架小说'));
-    await screen.findByText('工作室页');
+    await screen.findByTestId('route-stub-work-studio');
+    expect(router.state.location.pathname).toBe('/works/11');
   });
 
   it('页码越界（total > 0 且当前页为空）时展示「当前页没有作品」并提供回到第 1 页', async () => {
     const user = userEvent.setup();
-    const onSearchSpy = vi.fn<(next: WorksListSearch) => void>();
 
     vi.stubGlobal(
       'fetch',
@@ -204,21 +135,19 @@ describe('WorksLibraryPageView', () => {
       }),
     );
 
-    renderLibraryWithRouter({
-      initialSearch: { ...DEFAULT_WORKS_SEARCH, page: 99 },
-      onSearchSpy,
-    });
+    const { router } = renderLibraryWithRouter('/works?page=99');
 
     await screen.findByText('当前页没有作品');
     expect(screen.queryByText('藏书室还没有作品')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: '回到第 1 页' }));
-    expect(onSearchSpy).toHaveBeenCalledWith(expect.objectContaining({ page: undefined }));
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({});
+    });
   });
 
   it('删除第 2 页最后一条作品后自动回退到第 1 页', async () => {
     const user = userEvent.setup();
-    const onSearchSpy = vi.fn<(next: WorksListSearch) => void>();
     const soleWorkOnPage2 = createSampleWorkListItem({
       id: 40,
       title: '末页独苗',
@@ -254,10 +183,7 @@ describe('WorksLibraryPageView', () => {
       }),
     );
 
-    renderLibraryWithRouter({
-      initialSearch: { ...DEFAULT_WORKS_SEARCH, page: 2 },
-      onSearchSpy,
-    });
+    const { router } = renderLibraryWithRouter('/works?page=2');
 
     await screen.findByText('末页独苗');
     await user.click(screen.getByRole('button', { name: '《末页独苗》更多操作' }));
@@ -266,7 +192,7 @@ describe('WorksLibraryPageView', () => {
     await user.click(screen.getByRole('button', { name: '确认删除' }));
 
     await waitFor(() => {
-      expect(onSearchSpy).toHaveBeenCalledWith(expect.objectContaining({ page: undefined }));
+      expect(router.state.location.search).toEqual({});
     });
   });
 });

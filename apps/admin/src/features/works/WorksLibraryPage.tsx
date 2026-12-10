@@ -14,6 +14,7 @@ import type { AdminWorkListItem } from '@moelian/contracts/admin';
 import { useWorkUploadEntry } from './upload-entry';
 import { deleteWorkWithConfirm, toggleWorkPublishStatus } from './work-actions';
 import {
+  buildWorksListQueryOptions,
   countActiveWorkFilters,
   DEFAULT_WORK_STUDIO_SEARCH,
   DEFAULT_WORKS_ORDER,
@@ -21,34 +22,37 @@ import {
   DEFAULT_WORKS_SEARCH,
   DEFAULT_WORKS_SORT,
   normalizeWorksSearch,
-  toAdminWorkListQuery,
 } from './work-search-params';
 import type { WorksListSearch } from './work-search-params';
 import { WorksFilterBar } from './WorksFilterBar';
 import { WorksGalleryGrid, WorksGalleryPaginationBar } from './WorksGalleryGrid';
 import { WorksTableView } from './WorksTableView';
 
-export interface WorksLibraryPageViewProps {
-  search: WorksListSearch;
-  onSearchChange: (next: WorksListSearch, options?: { replace?: boolean }) => void;
-  onOpenStudio: (workId: number) => void;
-}
-
-export const WorksLibraryPageView = ({
-  search,
-  onSearchChange,
-  onOpenStudio,
-}: WorksLibraryPageViewProps) => {
+export const WorksLibraryPage = () => {
+  const search = useSearch({ from: '/_authenticated/works/' });
+  const navigate = useNavigate({ from: '/works/' });
   const viewMode = useUiStore((state) => state.worksViewMode);
   const setWorksViewMode = useUiStore((state) => state.setWorksViewMode);
   const { openUploadForWork } = useWorkUploadEntry();
   const [pendingWorkId, setPendingWorkId] = useState<number | null>(null);
 
-  const listQueryInput = toAdminWorkListQuery(search);
+  const handleSearchChange = (next: WorksListSearch, options?: { replace?: boolean }): void => {
+    void navigate({
+      search: next,
+      replace: options?.replace,
+    });
+  };
+
+  const handleOpenStudio = (workId: number): void => {
+    void navigate({
+      to: '/works/$workId',
+      params: { workId: String(workId) },
+      search: DEFAULT_WORK_STUDIO_SEARCH,
+    });
+  };
+
   const worksQuery = useQuery({
-    ...orpc.admin.works.list.queryOptions({
-      input: { query: listQueryInput },
-    }),
+    ...buildWorksListQueryOptions(search),
     placeholderData: keepPreviousData,
   });
 
@@ -67,7 +71,7 @@ export const WorksLibraryPageView = ({
   const isOutOfRangePage = isEmpty && total > 0 && currentPage > 1;
 
   const handleClearFilters = (): void => {
-    onSearchChange(
+    handleSearchChange(
       normalizeWorksSearch({
         ...DEFAULT_WORKS_SEARCH,
         sort: search.sort,
@@ -78,7 +82,7 @@ export const WorksLibraryPageView = ({
   };
 
   const handleBackToFirstPage = (): void => {
-    onSearchChange(
+    handleSearchChange(
       normalizeWorksSearch({
         ...search,
         page: 1,
@@ -101,7 +105,7 @@ export const WorksLibraryPageView = ({
       setPendingWorkId(pending ? work.id : null),
     );
     if (outcome === 'deleted' && works.length === 1 && currentPage > 1) {
-      onSearchChange(
+      handleSearchChange(
         normalizeWorksSearch({
           ...search,
           page: currentPage - 1,
@@ -125,10 +129,12 @@ export const WorksLibraryPageView = ({
             pageSize={currentPageSize}
             total={total}
             onPageChange={(nextPage) =>
-              onSearchChange(normalizeWorksSearch({ ...search, page: nextPage }))
+              handleSearchChange(normalizeWorksSearch({ ...search, page: nextPage }))
             }
             onPageSizeChange={(nextPageSize) =>
-              onSearchChange(normalizeWorksSearch({ ...search, pageSize: nextPageSize, page: 1 }))
+              handleSearchChange(
+                normalizeWorksSearch({ ...search, pageSize: nextPageSize, page: 1 }),
+              )
             }
           />
         ) : isGalleryInitialLoading ? (
@@ -150,7 +156,7 @@ export const WorksLibraryPageView = ({
           total={worksQuery.data?.total}
           viewMode={viewMode}
           onClearFilters={handleClearFilters}
-          onSearchChange={onSearchChange}
+          onSearchChange={handleSearchChange}
           onViewModeChange={setWorksViewMode}
         />
       }
@@ -217,16 +223,16 @@ export const WorksLibraryPageView = ({
           total={total}
           works={works}
           onDeleteWork={(work) => void handleDeleteWork(work)}
-          onOpenStudio={onOpenStudio}
+          onOpenStudio={handleOpenStudio}
           onPageChange={(nextPage) =>
-            onSearchChange(normalizeWorksSearch({ ...search, page: nextPage }))
+            handleSearchChange(normalizeWorksSearch({ ...search, page: nextPage }))
           }
           onPageSizeChange={(nextPageSize) =>
-            onSearchChange(normalizeWorksSearch({ ...search, pageSize: nextPageSize, page: 1 }))
+            handleSearchChange(normalizeWorksSearch({ ...search, pageSize: nextPageSize, page: 1 }))
           }
           onRequestUpload={openUploadForWork}
           onSortingChange={(nextSort, nextOrder) =>
-            onSearchChange(
+            handleSearchChange(
               normalizeWorksSearch({
                 ...search,
                 sort: nextSort,
@@ -239,29 +245,5 @@ export const WorksLibraryPageView = ({
         />
       )}
     </WorkspaceShell>
-  );
-};
-
-export const WorksLibraryPage = () => {
-  const search = useSearch({ from: '/_authenticated/works/' });
-  const navigate = useNavigate({ from: '/works/' });
-
-  return (
-    <WorksLibraryPageView
-      search={search}
-      onOpenStudio={(workId) => {
-        void navigate({
-          to: '/works/$workId',
-          params: { workId: String(workId) },
-          search: DEFAULT_WORK_STUDIO_SEARCH,
-        });
-      }}
-      onSearchChange={(next, options) => {
-        void navigate({
-          search: next,
-          replace: options?.replace,
-        });
-      }}
-    />
   );
 };

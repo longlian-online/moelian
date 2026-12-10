@@ -1,3 +1,4 @@
+import { createMemoryHistory, createRouter } from '@tanstack/react-router';
 import type { ParsedLocation } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,9 +7,16 @@ import {
   createRouterViewTransitionOptions,
   installUAVisualTransitionGuard,
   isTypedViewTransitionSupported,
+  resolveRouteTransitionDescriptor,
   resolveViewTransitionTypeList,
 } from '@/app/page-transition';
-import type { PageTransitionLocationInput, PageTransitionType } from '@/app/page-transition';
+import type {
+  PageTransitionInput,
+  PageTransitionType,
+  RouteTransitionDescriptor,
+} from '@/app/page-transition';
+import { createAppQueryClient } from '@/lib/query-client';
+import { routeTree } from '@/routeTree.gen';
 
 const createLocation = (pathname: string): ParsedLocation => ({
   href: pathname,
@@ -20,6 +28,13 @@ const createLocation = (pathname: string): ParsedLocation => ({
   hash: '',
   external: false,
 });
+
+const createTestAppRouter = () =>
+  createRouter({
+    routeTree,
+    context: { queryClient: createAppQueryClient() },
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  });
 
 const stubTypedViewTransitionSupport = (supported: boolean): void => {
   Object.defineProperty(document, 'startViewTransition', {
@@ -50,11 +65,38 @@ afterEach(() => {
 
 describe('classifyPageTransition', () => {
   it('同路由筛选/分页变更、首次进入或归一化后相同路径均跳过过渡', () => {
-    const skippedCases: Array<PageTransitionLocationInput> = [
-      { fromPathname: '/works', toPathname: '/works', pathChanged: false },
-      { fromPathname: undefined, toPathname: '/', pathChanged: true },
-      { fromPathname: '/works/', toPathname: '/works', pathChanged: true },
-      { fromPathname: '', toPathname: '/', pathChanged: true },
+    const topWorks: RouteTransitionDescriptor = { kind: 'top', index: 1 };
+    const topHome: RouteTransitionDescriptor = { kind: 'top', index: 0 };
+
+    const skippedCases: Array<PageTransitionInput> = [
+      {
+        fromPathname: '/works',
+        toPathname: '/works',
+        pathChanged: false,
+        fromDescriptor: topWorks,
+        toDescriptor: topWorks,
+      },
+      {
+        fromPathname: undefined,
+        toPathname: '/',
+        pathChanged: true,
+        fromDescriptor: { kind: 'unknown' },
+        toDescriptor: topHome,
+      },
+      {
+        fromPathname: '/works/',
+        toPathname: '/works',
+        pathChanged: true,
+        fromDescriptor: topWorks,
+        toDescriptor: topWorks,
+      },
+      {
+        fromPathname: '',
+        toPathname: '/',
+        pathChanged: true,
+        fromDescriptor: topHome,
+        toDescriptor: topHome,
+      },
     ];
 
     for (const input of skippedCases) {
@@ -63,7 +105,8 @@ describe('classifyPageTransition', () => {
     }
   });
 
-  it('一级侧栏路由之间按菜单垂直顺序返回 page-down / page-up', () => {
+  it('一级侧栏路由之间按 staticData 菜单顺序返回 page-down / page-up', () => {
+    const router = createTestAppRouter();
     const cases: Array<[string, string, PageTransitionType]> = [
       ['/', '/works', 'page-down'],
       ['/works', '/tags', 'page-down'],
@@ -76,84 +119,60 @@ describe('classifyPageTransition', () => {
     ];
 
     for (const [fromPathname, toPathname, expected] of cases) {
-      expect(classifyPageTransition({ fromPathname, toPathname, pathChanged: true })).toBe(
-        expected,
-      );
-      expect(
-        resolveViewTransitionTypeList({ fromPathname, toPathname, pathChanged: true }),
-      ).toEqual(['page-studio', expected]);
+      const input: PageTransitionInput = {
+        fromPathname,
+        toPathname,
+        pathChanged: true,
+        fromDescriptor: resolveRouteTransitionDescriptor(router, fromPathname),
+        toDescriptor: resolveRouteTransitionDescriptor(router, toPathname),
+      };
+      expect(classifyPageTransition(input)).toBe(expected);
+      expect(resolveViewTransitionTypeList(input)).toEqual(['page-studio', expected]);
     }
   });
 
-  it('层级下钻与返回返回 page-forward / page-back，二级同层切换与未知路由返回 page-fade', () => {
-    expect(
+  it('经真实 routeTree 解析 staticData：下钻/返回、二级同层与未知路由分类准确', () => {
+    const router = createTestAppRouter();
+    const classify = (fromPathname: string, toPathname: string) =>
       classifyPageTransition({
-        fromPathname: '/works',
-        toPathname: '/works/18',
+        fromPathname,
+        toPathname,
         pathChanged: true,
-      }),
-    ).toBe('page-forward');
-    expect(
-      classifyPageTransition({ fromPathname: '/', toPathname: '/works/18', pathChanged: true }),
-    ).toBe('page-forward');
-    expect(
-      classifyPageTransition({
-        fromPathname: '/works',
-        toPathname: '/works/new',
-        pathChanged: true,
-      }),
-    ).toBe('page-forward');
-    expect(
-      classifyPageTransition({
-        fromPathname: '/works/new',
-        toPathname: '/works/35',
-        pathChanged: true,
-      }),
-    ).toBe('page-forward');
+        fromDescriptor: resolveRouteTransitionDescriptor(router, fromPathname),
+        toDescriptor: resolveRouteTransitionDescriptor(router, toPathname),
+      });
 
-    expect(
-      classifyPageTransition({
-        fromPathname: '/works/18',
-        toPathname: '/works',
-        pathChanged: true,
-      }),
-    ).toBe('page-back');
-    expect(
-      classifyPageTransition({
-        fromPathname: '/works/new',
-        toPathname: '/works',
-        pathChanged: true,
-      }),
-    ).toBe('page-back');
-    expect(
-      classifyPageTransition({ fromPathname: '/works/18', toPathname: '/tags', pathChanged: true }),
-    ).toBe('page-back');
+    expect(classify('/works', '/works/18')).toBe('page-forward');
+    expect(classify('/', '/works/18')).toBe('page-forward');
+    expect(classify('/works', '/works/new')).toBe('page-forward');
+    expect(classify('/works/new', '/works/35')).toBe('page-forward');
 
-    expect(
-      classifyPageTransition({
-        fromPathname: '/works/18',
-        toPathname: '/works/24',
-        pathChanged: true,
-      }),
-    ).toBe('page-fade');
-    expect(
-      classifyPageTransition({
-        fromPathname: '/works',
-        toPathname: '/unknown-route',
-        pathChanged: true,
-      }),
-    ).toBe('page-fade');
+    expect(classify('/works/18', '/works')).toBe('page-back');
+    expect(classify('/works/new', '/works')).toBe('page-back');
+    expect(classify('/works/18', '/tags')).toBe('page-back');
+
+    expect(classify('/works/18', '/works/24')).toBe('page-fade');
+    expect(classify('/works', '/unknown-route')).toBe('page-fade');
   });
 
   it('登录页与工作台之间切换返回独立整屏 page-auth', () => {
+    const router = createTestAppRouter();
     expect(
-      resolveViewTransitionTypeList({ fromPathname: '/login', toPathname: '/', pathChanged: true }),
+      resolveViewTransitionTypeList({
+        fromPathname: '/login',
+        toPathname: '/',
+        pathChanged: true,
+        fromDescriptor: resolveRouteTransitionDescriptor(router, '/login'),
+        toDescriptor: resolveRouteTransitionDescriptor(router, '/'),
+      }),
     ).toEqual(['page-auth']);
     expect(
       resolveViewTransitionTypeList({
         fromPathname: '/works/18',
         toPathname: '/login',
         pathChanged: true,
+        fromDescriptor: resolveRouteTransitionDescriptor(router, '/works/18'),
+        toDescriptor: resolveRouteTransitionDescriptor(router, '/login'),
       }),
     ).toEqual(['page-auth']);
   });
@@ -161,16 +180,18 @@ describe('classifyPageTransition', () => {
 
 describe('createRouterViewTransitionOptions', () => {
   it('浏览器不支持 Level 2 active-view-transition-type 时返回 false 静默回退', () => {
+    const router = createTestAppRouter();
     stubTypedViewTransitionSupport(false);
     expect(isTypedViewTransitionSupported()).toBe(false);
-    expect(createRouterViewTransitionOptions()).toBe(false);
+    expect(createRouterViewTransitionOptions(() => router)).toBe(false);
   });
 
-  it('支持时按路由解析 types，并拦截隐藏标签页与系统手势预览', () => {
+  it('支持时按路由 staticData 解析 types，并拦截隐藏标签页与系统手势预览', () => {
+    const router = createTestAppRouter();
     stubTypedViewTransitionSupport(true);
     expect(isTypedViewTransitionSupported()).toBe(true);
 
-    const options = createRouterViewTransitionOptions();
+    const options = createRouterViewTransitionOptions(() => router);
     expect(options).not.toBe(false);
     if (options === false || typeof options.types !== 'function') {
       throw new Error('Expected ViewTransitionOptions with types callback');

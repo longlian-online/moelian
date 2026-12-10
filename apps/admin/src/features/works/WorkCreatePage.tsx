@@ -20,12 +20,8 @@ import { DEFAULT_WORK_STUDIO_SEARCH, DEFAULT_WORKS_SEARCH } from './work-search-
 import { WorkCoverWorkbench } from './WorkCoverWorkbench';
 import { resolveFirstFormError, useWorkForm, WorkFormFields } from './WorkFormFields';
 
-export interface WorkCreatePageViewProps {
-  onCreated: (workId: number) => void;
-  onCancel: () => void;
-}
-
-export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewProps) => {
+export const WorkCreatePage = () => {
+  const navigate = useNavigate({ from: '/works/new' });
   const submission = useWorkFormSubmission();
   const allowNextNavigationRef = useRef<() => void>(() => undefined);
 
@@ -43,7 +39,11 @@ export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewPr
         toast.success('新书已入库', {
           description: '现在上传第一章，完成后即可上架作品。',
         });
-        onCreated(created.id);
+        void navigate({
+          to: '/works/$workId',
+          params: { workId: String(created.id) },
+          search: DEFAULT_WORK_STUDIO_SEARCH,
+        });
       },
     });
   };
@@ -86,7 +86,7 @@ export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewPr
               if (submission.abortUpload()) {
                 return;
               }
-              onCancel();
+              void navigate({ to: '/works', search: DEFAULT_WORKS_SEARCH });
             }}
           >
             {submission.isUploadingCover ? '取消上传' : '取消'}
@@ -161,22 +161,5 @@ export const WorkCreatePageView = ({ onCreated, onCancel }: WorkCreatePageViewPr
         </Card>
       </div>
     </WorkspaceShell>
-  );
-};
-
-export const WorkCreatePage = () => {
-  const navigate = useNavigate({ from: '/works/new' });
-
-  return (
-    <WorkCreatePageView
-      onCancel={() => void navigate({ to: '/works', search: DEFAULT_WORKS_SEARCH })}
-      onCreated={(workId) =>
-        void navigate({
-          to: '/works/$workId',
-          params: { workId: String(workId) },
-          search: DEFAULT_WORK_STUDIO_SEARCH,
-        })
-      }
-    />
   );
 };

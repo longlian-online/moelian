@@ -11,7 +11,7 @@ import { MotionIndicator } from '@/components/motion/MotionIndicator';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { WorkAnalyticsTab } from '@/features/analytics/WorkAnalyticsTab';
 import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
-import { extractOrpcErrorCode, orpc } from '@/lib/orpc';
+import { extractOrpcErrorCode } from '@/lib/orpc';
 import { cn } from '@/lib/tv';
 import { PositiveIntIdParamSchema, PublishStatus } from '@moelian/contracts/common';
 import type { AppErrorCode } from '@moelian/contracts/errors';
@@ -19,6 +19,7 @@ import type { AppErrorCode } from '@moelian/contracts/errors';
 import { useWorkUploadEntry } from './upload-entry';
 import { toggleWorkPublishStatus } from './work-actions';
 import {
+  buildWorkDetailQueryOptions,
   DEFAULT_WORK_STUDIO_SEARCH,
   DEFAULT_WORKS_SEARCH,
   WorkStudioSearchSchema,
@@ -44,13 +45,6 @@ const STUDIO_TABS: ReadonlyArray<{
 const buildTabNavigationSearch = (nextTab: WorkStudioTab): WorkStudioSearch =>
   WorkStudioSearchSchema.parse({ tab: nextTab });
 
-export interface WorkStudioPageViewProps {
-  rawWorkId: string;
-  search: WorkStudioSearch;
-  onSearchChange: (nextSearch: WorkStudioSearch) => void;
-  onDeleted: () => void;
-}
-
 interface WorkStudioContentProps {
   workId: number;
   search: WorkStudioSearch;
@@ -68,11 +62,7 @@ const WorkStudioContent = ({
   const [publishPulseKey, setPublishPulseKey] = useState(0);
   const [isTogglingStatus, setIsTogglingStatus] = useState(false);
 
-  const workQuery = useQuery(
-    orpc.admin.works.get.queryOptions({
-      input: { params: { id: workId } },
-    }),
-  );
+  const workQuery = useQuery(buildWorkDetailQueryOptions(workId));
 
   if (workQuery.isPending) {
     return (
@@ -309,13 +299,12 @@ const WorkStudioContent = ({
   );
 };
 
-export const WorkStudioPageView = ({
-  rawWorkId,
-  search,
-  onSearchChange,
-  onDeleted,
-}: WorkStudioPageViewProps) => {
-  const parsedWorkIdResult = PositiveIntIdParamSchema.safeParse(rawWorkId);
+export const WorkStudioPage = () => {
+  const { workId } = useParams({ from: '/_authenticated/works/$workId' });
+  const search = useSearch({ from: '/_authenticated/works/$workId' });
+  const navigate = useNavigate({ from: '/works/$workId' });
+
+  const parsedWorkIdResult = PositiveIntIdParamSchema.safeParse(workId);
   if (!parsedWorkIdResult.success) {
     return (
       <div
@@ -348,21 +337,6 @@ export const WorkStudioPageView = ({
     <WorkStudioContent
       search={search}
       workId={parsedWorkIdResult.data}
-      onDeleted={onDeleted}
-      onSearchChange={onSearchChange}
-    />
-  );
-};
-
-export const WorkStudioPage = () => {
-  const { workId } = useParams({ from: '/_authenticated/works/$workId' });
-  const search = useSearch({ from: '/_authenticated/works/$workId' });
-  const navigate = useNavigate({ from: '/works/$workId' });
-
-  return (
-    <WorkStudioPageView
-      rawWorkId={workId}
-      search={search}
       onDeleted={() =>
         void navigate({
           to: '/works',

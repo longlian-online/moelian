@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { WorkAnalyticsSearchFields } from '@/features/analytics/date-range';
+import { orpc } from '@/lib/orpc';
 import { AdminChapterListQuerySchema, AdminWorkListQuerySchema } from '@moelian/contracts/admin';
 import type { AdminWorkListQuery } from '@moelian/contracts/admin';
 import {
@@ -166,3 +167,13 @@ export const WorkStudioSearchSchema = createWorkStudioSearchSchema();
 export type WorkStudioSearch = z.infer<typeof WorkStudioSearchSchema>;
 
 export const DEFAULT_WORK_STUDIO_SEARCH: WorkStudioSearch = WorkStudioSearchSchema.parse({});
+
+export const buildWorksListQueryOptions = (search: WorksListSearch) =>
+  orpc.admin.works.list.queryOptions({
+    input: { query: toAdminWorkListQuery(search) },
+  });
+
+export const buildWorkDetailQueryOptions = (workId: number) =>
+  orpc.admin.works.get.queryOptions({
+    input: { params: { id: workId } },
+  });

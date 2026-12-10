@@ -14,12 +14,11 @@ import {
 } from '@/features/auth/redirect';
 import { resetOrpcAuthForTests } from '@/lib/orpc';
 import { createAppQueryClient } from '@/lib/query-client';
-import { resolveActiveNavPath } from '@/routes/_authenticated';
 import { routeTree } from '@/routeTree.gen';
 import type { AuthTokenResponse } from '@moelian/contracts/auth';
 import { APP_ERRORS } from '@moelian/contracts/errors';
 
-import { MOCK_ADMIN, setupTestAuthRuntime } from './auth-test-helpers';
+import { jsonResponse, MOCK_ADMIN, setupTestAuthRuntime } from './auth-test-helpers';
 
 const loadRouteAt = async (initialUrl: string) => {
   const queryClient = createAppQueryClient();
@@ -76,19 +75,55 @@ describe('redirect sanitization', () => {
   });
 });
 
-describe('resolveActiveNavPath', () => {
+describe('route staticData topology & loaders', () => {
   it.each([
-    ['/', '/'],
-    ['/works', '/works'],
-    ['/works/new', '/works'],
-    ['/works/42', '/works'],
-    ['/tags', '/tags'],
-    ['/tags/1', '/tags'],
-    ['/feedback', '/feedback'],
-    ['/admins', '/admins'],
-    ['/unknown-path', '/'],
-  ] as const)('路径 %s 映射到一级导航 %s', (pathname, expected) => {
-    expect(resolveActiveNavPath(pathname)).toBe(expected);
+    ['/', '/', '今日书房'],
+    ['/works', '/works', '藏书室'],
+    ['/works/new', '/works', '新书入库'],
+    ['/works/42', '/works', '单作工作室'],
+    ['/tags', '/tags', '标签策展墙'],
+    ['/feedback', '/feedback', '读者来信'],
+    ['/admins', '/admins', '站务成员'],
+  ] as const)(
+    '路径 %s 通过路由树 staticData 映射到侧栏 %s 与标题 %s',
+    (pathname, navPath, title) => {
+      const router = createRouter({
+        routeTree,
+        context: { queryClient: createAppQueryClient() },
+        history: createMemoryHistory({ initialEntries: ['/'] }),
+      });
+      const [, , foundRoute] = router.getMatchedRoutes(pathname);
+      expect(foundRoute?.options.staticData?.navPath).toBe(navPath);
+      expect(foundRoute?.options.staticData?.title).toBe(title);
+    },
+  );
+
+  it('未知路径 404 不匹配任何一级侧栏导航（不误亮首页 /）', () => {
+    const router = createRouter({
+      routeTree,
+      context: { queryClient: createAppQueryClient() },
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+    const [, , foundRoute] = router.getMatchedRoutes('/unknown-path');
+    expect(foundRoute).toBeUndefined();
+  });
+
+  it('/works/$workId loader 对合法正整数 ID 预热缓存，非法 ID 零请求早退', async () => {
+    resetOrpcAuthForTests();
+    resetAuthRefreshRuntimeForTests();
+    useAuthStore.getState().setSession('active-token', MOCK_ADMIN);
+
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse({ id: 42, title: '雪夜来信' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await loadRouteAt('/works/abc');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await loadRouteAt('/works/42');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.unstubAllGlobals();
+    useAuthStore.getState().reset();
   });
 });
 
@@ -100,12 +135,17 @@ describe('route beforeLoad guards', () => {
     resetOrpcAuthForTests();
     resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () => jsonResponse({ items: [], total: 0 })),
+    );
     executeRefresh = vi.fn<() => Promise<AuthTokenResponse>>();
     navigateToLogin = vi.fn<(options: { preserveRedirect: boolean }) => void>();
     setupTestAuthRuntime({ executeRefresh, navigateToLogin });
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     resetOrpcAuthForTests();
     resetAuthRefreshRuntimeForTests();
     useAuthStore.getState().reset();

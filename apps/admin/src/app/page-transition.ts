@@ -1,10 +1,18 @@
 import type { AnyRouter } from '@tanstack/react-router';
 
-import { LOGIN_PATHNAME } from '@/features/auth/redirect';
+export type AppNavPath = '/' | '/works' | '/tags' | '/feedback' | '/admins';
 
-export const APP_NAV_PATHS = ['/', '/works', '/tags', '/feedback', '/admins'] as const;
+export type RouteTransitionDescriptor =
+  | { kind: 'auth' }
+  | { kind: 'top'; index: number }
+  | { kind: 'work-create' }
+  | { kind: 'work-studio' }
+  | { kind: 'unknown' };
 
-export type AppNavPath = (typeof APP_NAV_PATHS)[number];
+export interface RouteBreadcrumbStaticData {
+  label: string;
+  to: '/works';
+}
 
 type RouterViewTransitionOptions = Exclude<
   NonNullable<AnyRouter['options']['defaultViewTransition']>,
@@ -13,8 +21,6 @@ type RouterViewTransitionOptions = Exclude<
 
 const STUDIO_TRANSITION_SCOPE = 'page-studio';
 const UA_TRANSITION_GUARD_WINDOW_MS = 150;
-const WORK_CREATE_PATH = '/works/new';
-const WORK_STUDIO_PREFIX = '/works/';
 const TRAILING_SLASH_RE = /\/+$/;
 
 export type PageTransitionType =
@@ -25,22 +31,13 @@ export type PageTransitionType =
   | 'page-fade'
   | 'page-auth';
 
-export interface PageTransitionLocationInput {
+export interface PageTransitionInput {
   fromPathname?: string;
   toPathname: string;
   pathChanged: boolean;
+  fromDescriptor: RouteTransitionDescriptor;
+  toDescriptor: RouteTransitionDescriptor;
 }
-
-type RouteLocationDescriptor =
-  | { kind: 'auth' }
-  | { kind: 'top'; index: number }
-  | { kind: 'work-create' }
-  | { kind: 'work-studio' }
-  | { kind: 'unknown' };
-
-const TOP_NAV_INDEX_MAP: ReadonlyMap<string, number> = new Map(
-  APP_NAV_PATHS.map((path, index) => [path, index]),
-);
 
 const normalizePathname = (pathname: string): string => {
   if (pathname === '' || pathname === '/') {
@@ -50,23 +47,19 @@ const normalizePathname = (pathname: string): string => {
   return trimmed === '' ? '/' : trimmed;
 };
 
-const describeRouteLocation = (pathname: string): RouteLocationDescriptor => {
-  const normalized = normalizePathname(pathname);
-  if (normalized === LOGIN_PATHNAME) {
-    return { kind: 'auth' };
+export const resolveRouteTransitionDescriptor = (
+  router: Pick<AnyRouter, 'getMatchedRoutes'>,
+  pathname: string,
+): RouteTransitionDescriptor => {
+  const [matchedRoutes, , foundRoute] = router.getMatchedRoutes(normalizePathname(pathname));
+  if (foundRoute === undefined) {
+    return { kind: 'unknown' };
   }
-  const topIndex = TOP_NAV_INDEX_MAP.get(normalized);
-  if (topIndex !== undefined) {
-    return { kind: 'top', index: topIndex };
-  }
-  if (normalized === WORK_CREATE_PATH) {
-    return { kind: 'work-create' };
-  }
-  if (
-    normalized.startsWith(WORK_STUDIO_PREFIX) &&
-    !normalized.slice(WORK_STUDIO_PREFIX.length).includes('/')
-  ) {
-    return { kind: 'work-studio' };
+  for (let index = matchedRoutes.length - 1; index >= 0; index -= 1) {
+    const transition = matchedRoutes[index]?.options.staticData?.transition;
+    if (transition !== undefined) {
+      return transition;
+    }
   }
   return { kind: 'unknown' };
 };
@@ -75,7 +68,9 @@ export const classifyPageTransition = ({
   fromPathname,
   toPathname,
   pathChanged,
-}: PageTransitionLocationInput): PageTransitionType | false => {
+  fromDescriptor,
+  toDescriptor,
+}: PageTransitionInput): PageTransitionType | false => {
   if (!pathChanged || fromPathname === undefined) {
     return false;
   }
@@ -86,32 +81,29 @@ export const classifyPageTransition = ({
     return false;
   }
 
-  const from = describeRouteLocation(normalizedFrom);
-  const to = describeRouteLocation(normalizedTo);
-
-  if (from.kind === 'auth' || to.kind === 'auth') {
+  if (fromDescriptor.kind === 'auth' || toDescriptor.kind === 'auth') {
     return 'page-auth';
   }
-  if (from.kind === 'unknown' || to.kind === 'unknown') {
+  if (fromDescriptor.kind === 'unknown' || toDescriptor.kind === 'unknown') {
     return 'page-fade';
   }
-  if (from.kind === 'top' && to.kind === 'top') {
-    return to.index > from.index ? 'page-down' : 'page-up';
+  if (fromDescriptor.kind === 'top' && toDescriptor.kind === 'top') {
+    return toDescriptor.index > fromDescriptor.index ? 'page-down' : 'page-up';
   }
-  if (from.kind === 'top') {
+  if (fromDescriptor.kind === 'top') {
     return 'page-forward';
   }
-  if (to.kind === 'top') {
+  if (toDescriptor.kind === 'top') {
     return 'page-back';
   }
-  if (from.kind === 'work-create' && to.kind === 'work-studio') {
+  if (fromDescriptor.kind === 'work-create' && toDescriptor.kind === 'work-studio') {
     return 'page-forward';
   }
   return 'page-fade';
 };
 
 export const resolveViewTransitionTypeList = (
-  input: PageTransitionLocationInput,
+  input: PageTransitionInput,
 ): Array<string> | false => {
   const type = classifyPageTransition(input);
   if (type === false) {
@@ -155,7 +147,9 @@ const consumeUAVisualTransitionSkip = (): boolean => {
   return elapsed >= 0 && elapsed <= UA_TRANSITION_GUARD_WINDOW_MS;
 };
 
-export const createRouterViewTransitionOptions = (): RouterViewTransitionOptions | false => {
+export const createRouterViewTransitionOptions = (
+  getRouter: () => Pick<AnyRouter, 'getMatchedRoutes'> | null,
+): RouterViewTransitionOptions | false => {
   if (!isTypedViewTransitionSupported()) {
     return false;
   }
@@ -164,10 +158,19 @@ export const createRouterViewTransitionOptions = (): RouterViewTransitionOptions
       if (document.visibilityState === 'hidden' || consumeUAVisualTransitionSkip()) {
         return false;
       }
+      if (!pathChanged || fromLocation === undefined) {
+        return false;
+      }
+      const router = getRouter();
+      if (router === null) {
+        return false;
+      }
       return resolveViewTransitionTypeList({
-        fromPathname: fromLocation?.pathname,
+        fromPathname: fromLocation.pathname,
         toPathname: toLocation.pathname,
         pathChanged,
+        fromDescriptor: resolveRouteTransitionDescriptor(router, fromLocation.pathname),
+        toDescriptor: resolveRouteTransitionDescriptor(router, toLocation.pathname),
       });
     },
   };

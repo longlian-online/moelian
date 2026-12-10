@@ -1,25 +1,16 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  Outlet,
-  RouterProvider,
-} from '@tanstack/react-router';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ConfirmDialog } from '@/components/ConfirmDialog';
 import * as coverCanvas from '@/features/media/cover-canvas';
 import * as coverEncode from '@/features/media/cover-encode';
 import { uploadEngine } from '@/features/upload/engine';
-import { WorkCreatePageView } from '@/features/works/WorkCreatePage';
+import { WorkCreatePage } from '@/features/works/WorkCreatePage';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import { AdminWorkCreateBodySchema } from '@moelian/contracts/admin';
 
+import { renderAdminPage } from '../../router-test-helpers';
 import { jsonResponse, orpcErrorResponse } from '../auth/auth-test-helpers';
 import { resolveRequestUrl, SAMPLE_WORK_TAGS } from './works-test-helpers';
 
@@ -52,45 +43,12 @@ const AUTHOR_LABEL_RE = /作者/;
 const STAGED_CROP_COVER_RE = /已暂存裁剪封面/;
 const GENERATED_COVER_RE = /已生成默认 WebP 封面/;
 
-const renderCreatePageWithRouter = (onCreated: (workId: number) => void) => {
-  const rootRoute = createRootRoute({
-    component: () => (
-      <QueryClientProvider client={queryClient}>
-        <Outlet />
-        <ConfirmDialog />
-      </QueryClientProvider>
-    ),
+const renderCreatePageWithRouter = () =>
+  renderAdminPage({
+    route: 'workCreate',
+    component: WorkCreatePage,
+    initialUrl: '/works/new',
   });
-
-  const worksIndexRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/works',
-    component: () => <div data-testid="works-list-stub">书库页</div>,
-  });
-
-  const workCreateRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/works/new',
-    component: () => (
-      <WorkCreatePageView
-        onCancel={() => void router.navigate({ to: '/works' })}
-        onCreated={(workId) => {
-          onCreated(workId);
-          void router.navigate({ to: '/works' });
-        }}
-      />
-    ),
-  });
-
-  const routeTree = rootRoute.addChildren([worksIndexRoute, workCreateRoute]);
-  const router = createRouter({
-    routeTree,
-    history: createMemoryHistory({ initialEntries: ['/works/new'] }),
-  });
-
-  render(<RouterProvider router={router} />);
-  return { router };
-};
 
 beforeEach(() => {
   queryClient.clear();
@@ -106,7 +64,7 @@ afterEach(async () => {
   useConfirmStore.getState().reset();
 });
 
-describe('WorkCreatePageView', () => {
+describe('WorkCreatePage', () => {
   it('选图裁剪与生成默认封面阶段零上传；提交时按序直传再原子建书并跳过离开拦截', async () => {
     const user = userEvent.setup();
     const callOrder: Array<string> = [];
@@ -149,8 +107,7 @@ describe('WorkCreatePageView', () => {
       }),
     );
 
-    const onCreated = vi.fn<(workId: number) => void>();
-    renderCreatePageWithRouter(onCreated);
+    const { router } = renderCreatePageWithRouter();
 
     await screen.findByRole('button', { name: '校园' });
 
@@ -179,7 +136,7 @@ describe('WorkCreatePageView', () => {
     await user.click(screen.getByRole('button', { name: '创建作品' }));
 
     await waitFor(() => {
-      expect(onCreated).toHaveBeenCalledWith(501);
+      expect(router.state.location.pathname).toBe('/works/501');
     });
 
     expect(callOrder).toEqual(['uploadAsset', 'works.create']);
@@ -244,8 +201,7 @@ describe('WorkCreatePageView', () => {
       }),
     );
 
-    const onCreated = vi.fn<(workId: number) => void>();
-    renderCreatePageWithRouter(onCreated);
+    const { router } = renderCreatePageWithRouter();
 
     await screen.findByLabelText(TITLE_LABEL_RE);
     const titleInput = screen.getByLabelText(TITLE_LABEL_RE);
@@ -268,7 +224,7 @@ describe('WorkCreatePageView', () => {
     await user.click(screen.getByRole('button', { name: '创建作品' }));
 
     await waitFor(() => {
-      expect(onCreated).toHaveBeenCalledWith(502);
+      expect(router.state.location.pathname).toBe('/works/502');
     });
     expect(uploadSpy).toHaveBeenCalledTimes(1);
     expect(createdCoverIds).toEqual([99, 99]);
@@ -316,8 +272,7 @@ describe('WorkCreatePageView', () => {
       }),
     );
 
-    const onCreated = vi.fn<(workId: number) => void>();
-    renderCreatePageWithRouter(onCreated);
+    const { router } = renderCreatePageWithRouter();
 
     await screen.findByLabelText(TITLE_LABEL_RE);
     const titleInput = screen.getByLabelText(TITLE_LABEL_RE);
@@ -357,7 +312,7 @@ describe('WorkCreatePageView', () => {
     await user.click(screen.getByRole('button', { name: '创建作品' }));
 
     await waitFor(() => {
-      expect(onCreated).toHaveBeenCalledWith(503);
+      expect(router.state.location.pathname).toBe('/works/503');
     });
     expect(generateSpy).toHaveBeenLastCalledWith({ author: '作者乙', title: '最新书名' });
     expect(uploadSpy).toHaveBeenCalledTimes(1);
@@ -377,7 +332,7 @@ describe('WorkCreatePageView', () => {
       }),
     );
 
-    renderCreatePageWithRouter(vi.fn<(workId: number) => void>());
+    renderCreatePageWithRouter();
 
     await screen.findByLabelText(TITLE_LABEL_RE);
     await user.type(screen.getByLabelText(TITLE_LABEL_RE), '未保存草稿');
@@ -395,6 +350,6 @@ describe('WorkCreatePageView', () => {
     await screen.findByText('离开当前页面？');
 
     await user.click(screen.getByRole('button', { name: '放弃并离开' }));
-    await screen.findByTestId('works-list-stub');
+    await screen.findByTestId('route-stub-works');
   });
 });

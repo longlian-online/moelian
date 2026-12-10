@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { orpc } from '@/lib/orpc';
 import { AdminTagListQuerySchema } from '@moelian/contracts/admin';
 import { TagKindSchema } from '@moelian/contracts/common';
 
@@ -30,3 +31,15 @@ export const tagsSearchSchema = createTagsSearchSchema();
 export type TagsSearch = z.infer<typeof tagsSearchSchema>;
 
 export const DEFAULT_TAGS_SEARCH: TagsSearch = tagsSearchSchema.parse({});
+
+export const buildTagsListQueryOptions = (search: TagsSearch) =>
+  orpc.admin.tags.list.queryOptions({
+    input: {
+      query: {
+        page: search.page,
+        limit: TAGS_PAGE_SIZE,
+        kind: search.kind === 'all' ? undefined : search.kind,
+        q: search.q,
+      },
+    },
+  });

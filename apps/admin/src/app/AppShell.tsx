@@ -1,4 +1,5 @@
 import { Button, Drawer, Separator } from '@heroui/react';
+import { Link } from '@tanstack/react-router';
 import {
   BookOpen,
   ExternalLink,
@@ -16,6 +17,10 @@ import type { ComponentType, ReactNode } from 'react';
 
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
 import { ResizeHandle } from '@/components/ResizeHandle';
+import { DEFAULT_ADMINS_SEARCH } from '@/features/admins/search';
+import { DEFAULT_FEEDBACK_SEARCH } from '@/features/feedback/search';
+import { DEFAULT_TAGS_SEARCH } from '@/features/tags/search';
+import { DEFAULT_WORKS_SEARCH } from '@/features/works/work-search-params';
 import { cn, tv } from '@/lib/tv';
 import {
   APP_SIDEBAR_DEFAULT_WIDTH,
@@ -24,7 +29,6 @@ import {
   useUiStore,
 } from '@/stores/ui.store';
 
-import { APP_NAV_PATHS } from './page-transition';
 import type { AppNavPath } from './page-transition';
 
 export type { AppNavPath } from './page-transition';
@@ -37,52 +41,36 @@ export interface AppNavItem {
   readonly icon: ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 
-const NAV_BADGE_MAX_DISPLAY = 99;
 const APP_SIDEBAR_WIDTH_CSS_VAR = '--app-sidebar-w' as const;
 const APP_MAIN_MIN_WIDTH = 720;
 
-const APP_NAV_META: Readonly<Record<AppNavPath, Omit<AppNavItem, 'path'>>> = {
-  '/': { label: '概览', icon: LayoutDashboard },
-  '/works': { label: '书库', icon: BookOpen },
-  '/tags': { label: '标签', icon: Tags },
-  '/feedback': { label: '读者来信', icon: Mail },
-  '/admins': { label: '成员', icon: Users },
-};
+const APP_NAV_LINK_CONFIG = {
+  '/': { to: '/', activeOptions: { exact: true } },
+  '/works': { to: '/works', search: DEFAULT_WORKS_SEARCH },
+  '/tags': { to: '/tags', search: DEFAULT_TAGS_SEARCH },
+  '/feedback': { to: '/feedback', search: DEFAULT_FEEDBACK_SEARCH },
+  '/admins': { to: '/admins', search: DEFAULT_ADMINS_SEARCH },
+} as const;
 
-export const APP_NAV_ITEMS: ReadonlyArray<AppNavItem> = APP_NAV_PATHS.map((path) => {
-  const meta = APP_NAV_META[path];
-  return {
-    path,
-    label: meta.label,
-    icon: meta.icon,
-  };
-});
-
-interface AppNavRenderContext {
-  item: AppNavItem;
-  active: boolean;
-  collapsed: boolean;
-  className: string;
-  content: ReactNode;
-  onSelect: () => void;
-}
+export const APP_NAV_ITEMS: ReadonlyArray<AppNavItem> = [
+  { path: '/', label: '概览', icon: LayoutDashboard },
+  { path: '/works', label: '书库', icon: BookOpen },
+  { path: '/tags', label: '标签', icon: Tags },
+  { path: '/feedback', label: '读者来信', icon: Mail },
+  { path: '/admins', label: '成员', icon: Users },
+];
 
 interface AppMemberRenderContext {
   collapsed: boolean;
-  isMobileDrawer: boolean;
   closeMobileDrawer: () => void;
 }
 
 export interface AppShellProps {
-  title: string;
+  title: ReactNode;
   breadcrumb?: ReactNode;
-  activePath: AppNavPath;
-  navBadges?: Partial<Record<AppNavPath, number>>;
-  onNavigate?: (path: AppNavPath) => void;
-  renderNavItem?: (context: AppNavRenderContext) => ReactNode;
+  activePath: AppNavPath | null;
   uploadCapsuleSlot?: ReactNode;
   envBadgeSlot?: ReactNode;
-  memberSlot?: ReactNode;
   renderMemberSlot?: (context: AppMemberRenderContext) => ReactNode;
   overlaySlot?: ReactNode;
   mainSiteUrl?: string;
@@ -90,12 +78,10 @@ export interface AppShellProps {
 }
 
 interface NavListProps {
-  activePath: AppNavPath;
+  activePath: AppNavPath | null;
   collapsed: boolean;
   indicatorId?: string;
-  navBadges?: Partial<Record<AppNavPath, number>>;
-  onSelectPath: (path: AppNavPath) => void;
-  renderNavItem?: (context: AppNavRenderContext) => ReactNode;
+  onSelect?: () => void;
 }
 
 const navItemVariants = tv({
@@ -118,89 +104,36 @@ const navItemVariants = tv({
   },
 });
 
-const NavList = ({
-  activePath,
-  collapsed,
-  indicatorId,
-  navBadges,
-  onSelectPath,
-  renderNavItem,
-}: NavListProps) => (
+const NavList = ({ activePath, collapsed, indicatorId, onSelect }: NavListProps) => (
   <nav aria-label="主导航" className="flex flex-col gap-1 px-2.5 py-3">
     {APP_NAV_ITEMS.map((item) => {
       const active = item.path === activePath;
       const Icon = item.icon;
-      const onSelect = () => onSelectPath(item.path);
-      const badgeCount = navBadges?.[item.path];
-      const hasBadge = badgeCount !== undefined && badgeCount > 0;
-      const badgeLabel =
-        hasBadge && badgeCount > NAV_BADGE_MAX_DISPLAY
-          ? `${NAV_BADGE_MAX_DISPLAY}+`
-          : String(badgeCount ?? '');
-
-      const className = navItemVariants({ active, collapsed });
-
-      const content = (
-        <>
-          {active && indicatorId !== undefined ? (
-            <MotionIndicator
-              className="absolute inset-0 rounded-xl bg-accent-soft"
-              layoutId={indicatorId}
-            />
-          ) : active ? (
-            <span aria-hidden="true" className="absolute inset-0 rounded-xl bg-accent-soft" />
-          ) : null}
-          <span className="relative z-10 inline-flex min-w-0 items-center gap-2.5">
-            <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-            {collapsed ? null : <span className="truncate">{item.label}</span>}
-            {collapsed && hasBadge ? (
-              <span
-                aria-hidden="true"
-                className="
-                  absolute -top-1 -right-1 size-2 rounded-full bg-accent ring-2 ring-surface
-                "
-                data-testid={`nav-badge-dot-${item.path}`}
-              />
-            ) : null}
-          </span>
-          {!collapsed && hasBadge ? (
-            <span
-              className={cn(
-                `
-                  relative z-10 ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-2xs leading-none
-                  font-semibold tabular-nums
-                `,
-                active
-                  ? 'bg-accent text-accent-foreground'
-                  : 'bg-accent-soft text-accent-soft-foreground',
-              )}
-              data-testid={`nav-badge-${item.path}`}
-            >
-              {badgeLabel}
-            </span>
-          ) : null}
-        </>
-      );
-
-      if (renderNavItem !== undefined) {
-        return (
-          <div key={item.path}>
-            {renderNavItem({ item, active, collapsed, className, content, onSelect })}
-          </div>
-        );
-      }
+      const linkConfig = APP_NAV_LINK_CONFIG[item.path];
 
       return (
-        <button
-          key={item.path}
-          aria-current={active ? 'page' : undefined}
-          className={className}
-          title={collapsed ? item.label : undefined}
-          type="button"
-          onClick={onSelect}
-        >
-          {content}
-        </button>
+        <div key={item.path}>
+          <Link
+            {...linkConfig}
+            aria-current={active ? 'page' : undefined}
+            className={navItemVariants({ active, collapsed })}
+            title={collapsed ? item.label : undefined}
+            onClick={onSelect}
+          >
+            {active && indicatorId !== undefined ? (
+              <MotionIndicator
+                className="absolute inset-0 rounded-xl bg-accent-soft"
+                layoutId={indicatorId}
+              />
+            ) : active ? (
+              <span aria-hidden="true" className="absolute inset-0 rounded-xl bg-accent-soft" />
+            ) : null}
+            <span className="relative z-10 inline-flex min-w-0 items-center gap-2.5">
+              <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+              {collapsed ? null : <span className="truncate">{item.label}</span>}
+            </span>
+          </Link>
+        </div>
       );
     })}
   </nav>
@@ -210,12 +143,8 @@ export const AppShell = ({
   title,
   breadcrumb,
   activePath,
-  navBadges,
-  onNavigate,
-  renderNavItem,
   uploadCapsuleSlot,
   envBadgeSlot,
-  memberSlot,
   renderMemberSlot,
   overlaySlot,
   mainSiteUrl = '/',
@@ -234,32 +163,17 @@ export const AppShell = ({
     toggleSidebar();
   };
 
-  const hasMemberSlot = renderMemberSlot !== undefined || memberSlot !== undefined;
+  const hasMemberSlot = renderMemberSlot !== undefined;
   const desktopMemberContent =
-    renderMemberSlot !== undefined
-      ? renderMemberSlot({
-          collapsed: sidebarCollapsed,
-          isMobileDrawer: false,
-          closeMobileDrawer: () => undefined,
-        })
-      : memberSlot;
+    renderMemberSlot?.({
+      collapsed: sidebarCollapsed,
+      closeMobileDrawer: () => undefined,
+    }) ?? null;
   const mobileMemberContent =
-    renderMemberSlot !== undefined
-      ? renderMemberSlot({
-          collapsed: false,
-          isMobileDrawer: true,
-          closeMobileDrawer: () => setMobileNavOpen(false),
-        })
-      : memberSlot;
-
-  const handleDesktopSelect = (path: AppNavPath) => {
-    onNavigate?.(path);
-  };
-
-  const handleMobileSelect = (path: AppNavPath) => {
-    onNavigate?.(path);
-    setMobileNavOpen(false);
-  };
+    renderMemberSlot?.({
+      collapsed: false,
+      closeMobileDrawer: () => setMobileNavOpen(false),
+    }) ?? null;
 
   return (
     <div
@@ -325,9 +239,6 @@ export const AppShell = ({
               activePath={activePath}
               collapsed={sidebarCollapsed}
               indicatorId="app-shell-nav-active"
-              navBadges={navBadges}
-              renderNavItem={renderNavItem}
-              onSelectPath={handleDesktopSelect}
             />
           </LayoutGroup>
         </div>
@@ -380,9 +291,7 @@ export const AppShell = ({
               <NavList
                 activePath={activePath}
                 collapsed={false}
-                navBadges={navBadges}
-                renderNavItem={renderNavItem}
-                onSelectPath={handleMobileSelect}
+                onSelect={() => setMobileNavOpen(false)}
               />
             </Drawer.Body>
             {hasMemberSlot ? (

@@ -1,5 +1,6 @@
 import { toast } from '@heroui/react';
 import { createRouter } from '@tanstack/react-router';
+import type { AnyRouter } from '@tanstack/react-router';
 
 import type { AuthLogoutReason } from '@/features/auth/auth-channel';
 import {
@@ -28,6 +29,11 @@ import {
   createRouterViewTransitionOptions,
   installUAVisualTransitionGuard,
 } from './page-transition';
+import type {
+  AppNavPath,
+  RouteBreadcrumbStaticData,
+  RouteTransitionDescriptor,
+} from './page-transition';
 
 const AUTH_LOGOUT_NOTICES: Readonly<
   Record<AuthLogoutReason, { readonly level: 'danger' | 'warning' | 'info'; readonly text: string }>
@@ -44,13 +50,19 @@ const notifyLogoutReason = (reason: AuthLogoutReason): void => {
 
 installUAVisualTransitionGuard();
 
+let transitionRouter: Pick<AnyRouter, 'getMatchedRoutes'> | null = null;
+
 export const router = createRouter({
   routeTree,
   context: { queryClient },
   defaultNotFoundComponent: RootNotFound,
   defaultPreload: 'intent',
-  defaultViewTransition: createRouterViewTransitionOptions(),
+  defaultPreloadStaleTime: 0,
+  defaultPreloadDelay: 100,
+  defaultViewTransition: createRouterViewTransitionOptions(() => transitionRouter),
 });
+
+transitionRouter = router;
 
 // 在非懒加载入口同步注入认证适配与运行时并启动跨 Tab 监听，确保早于首个 beforeLoad。
 configureOrpcAuth({
@@ -98,5 +110,11 @@ startAuthSync();
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router;
+  }
+  interface StaticDataRouteOption {
+    title?: string;
+    navPath?: AppNavPath;
+    breadcrumb?: RouteBreadcrumbStaticData;
+    transition?: RouteTransitionDescriptor;
   }
 }

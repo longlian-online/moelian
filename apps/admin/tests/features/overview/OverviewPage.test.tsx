@@ -1,5 +1,4 @@
 import { toast } from '@heroui/react';
-import { QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -10,13 +9,9 @@ import {
 } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { OverviewPageView } from '@/features/overview/OverviewPage';
-import { OverviewSearchSchema } from '@/features/overview/search';
-import type { OverviewSearch } from '@/features/overview/search';
-import type { WorkStudioSearch } from '@/features/works/work-search-params';
+import { OverviewPage } from '@/features/overview/OverviewPage';
 import { queryClient } from '@/lib/query-client';
 import { RootNotFound } from '@/routes/__root';
 import type {
@@ -26,6 +21,7 @@ import type {
   AnalyticsWorksOutput,
 } from '@moelian/contracts/admin';
 
+import { renderAdminPage } from '../../router-test-helpers';
 import { jsonResponse } from '../auth/auth-test-helpers';
 import { resolveRequestUrl } from '../works/works-test-helpers';
 
@@ -168,66 +164,12 @@ const stubDefaultOverviewFetch = (
   );
 };
 
-const renderOverviewWithRouter = (
-  initialSearch: OverviewSearch = OverviewSearchSchema.parse({}),
-  options?: {
-    onSearchChange?: (next: OverviewSearch) => void;
-    onOpenWork?: (workId: number, linkSearch: WorkStudioSearch) => void;
-  },
-) => {
-  const OverviewHarness = () => {
-    const [search, setSearch] = useState<OverviewSearch>(initialSearch);
-    return (
-      <OverviewPageView
-        search={search}
-        onOpenWork={options?.onOpenWork}
-        onSearchChange={(next) => {
-          options?.onSearchChange?.(next);
-          setSearch(next);
-        }}
-      />
-    );
-  };
-
-  const rootRoute = createRootRoute({
-    component: () => (
-      <QueryClientProvider client={queryClient}>
-        <Outlet />
-      </QueryClientProvider>
-    ),
+const renderOverviewWithRouter = (initialUrl = '/') =>
+  renderAdminPage({
+    route: 'overview',
+    component: OverviewPage,
+    initialUrl,
   });
-
-  const indexRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/',
-    component: OverviewHarness,
-  });
-
-  const worksRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/works',
-    component: () => <div>书库页</div>,
-  });
-
-  const workStudioRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/works/$workId',
-    component: () => <div>单作工作室</div>,
-  });
-
-  const feedbackRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/feedback',
-    component: () => <div>读者来信页</div>,
-  });
-
-  const router = createRouter({
-    routeTree: rootRoute.addChildren([indexRoute, worksRoute, workStudioRoute, feedbackRoute]),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
-  });
-
-  return render(<RouterProvider router={router} />);
-};
 
 beforeEach(() => {
   queryClient.clear();
@@ -242,7 +184,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('OverviewPageView', () => {
+describe('OverviewPage', () => {
   it('渲染 4 项温和指标、全站口径标注、待办直达链接、作品排行链接、最新来信与热搜词', async () => {
     stubDefaultOverviewFetch();
 
@@ -324,25 +266,13 @@ describe('OverviewPageView', () => {
 
   it('支持默认四联趋势面板展示、作品排行排序分页、行点击下钻与自定义日期透传', async () => {
     const user = userEvent.setup();
-    const searchChangeSpy = vi.fn<(next: OverviewSearch) => void>();
-    const openWorkSpy = vi.fn<(workId: number, linkSearch: WorkStudioSearch) => void>();
     const requestedUrls: Array<string> = [];
 
     stubDefaultOverviewFetch({ works: { ...SAMPLE_WORKS_RANKING, total: 24 } }, (url) =>
       requestedUrls.push(url),
     );
 
-    renderOverviewWithRouter(
-      OverviewSearchSchema.parse({
-        preset: 'custom',
-        start: '2026-11-01',
-        end: '2026-11-15',
-      }),
-      {
-        onSearchChange: searchChangeSpy,
-        onOpenWork: openWorkSpy,
-      },
-    );
+    const { router } = renderOverviewWithRouter('/?preset=custom&start=2026-11-01&end=2026-11-15');
 
     const mangaWorkLink = await screen.findByRole('link', { name: '雨季列车停靠站' });
     expect(mangaWorkLink.getAttribute('href')).toBe(
@@ -354,41 +284,24 @@ describe('OverviewPageView', () => {
     expect(screen.getByText('章节读完趋势')).toBeTruthy();
     expect(screen.getByText('平均活跃停留')).toBeTruthy();
 
-    // 点击排行表行触发 onOpenWork 并携带已归一化的 linkSearch
+    // 点击列头排序与翻页，验证 URL search 参数同步与重新请求
     const rankingTable = screen.getByRole('table', { name: '作品阅读排行' });
-    await user.click(within(rankingTable).getByText('长篇'));
-    expect(openWorkSpy).toHaveBeenCalledWith(
-      18,
-      expect.objectContaining({
-        tab: 'analytics',
+    await user.click(within(rankingTable).getByRole('button', { name: '阅读完成率' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({
         preset: 'custom',
         start: '2026-11-01',
         end: '2026-11-15',
-      }),
-    );
-
-    // 点击列头排序与翻页
-    await user.click(within(rankingTable).getByRole('button', { name: '阅读完成率' }));
-    await waitFor(() => {
-      expect(searchChangeSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          preset: 'custom',
-          start: '2026-11-01',
-          end: '2026-11-15',
-          sort: 'completionRate',
-          order: 'desc',
-          page: undefined,
-        }),
-      );
+        sort: 'completionRate',
+        order: 'desc',
+      });
     });
 
     await user.click(screen.getByRole('button', { name: '下一页' }));
     await waitFor(() => {
-      expect(searchChangeSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          page: 2,
-        }),
-      );
+      expect(router.state.location.search).toMatchObject({
+        page: 2,
+      });
     });
     expect(
       requestedUrls.some(
@@ -398,6 +311,17 @@ describe('OverviewPageView', () => {
           url.includes('page=2'),
       ),
     ).toBe(true);
+
+    // 点击排行表行直接经 Router 导航至单作分析 Tab 并透传已归一化的日期参数
+    await user.click(within(rankingTable).getByText('长篇'));
+    await screen.findByTestId('route-stub-work-studio');
+    expect(router.state.location.pathname).toBe('/works/18');
+    expect(router.state.location.search).toMatchObject({
+      tab: 'analytics',
+      preset: 'custom',
+      start: '2026-11-01',
+      end: '2026-11-15',
+    });
   });
 
   it('overview 接口异常时展示单一 ErrorState 并支持重试，pulse 异常展示可重试提示胶囊', async () => {
@@ -450,36 +374,23 @@ describe('OverviewPageView', () => {
   it('自定义日期非法时弹出 danger 提示且不污染 URL，脏 custom URL 后续交互时自动归一回写 7d', async () => {
     const user = userEvent.setup();
     const toastDangerSpy = vi.spyOn(toast, 'danger').mockImplementation(() => '');
-    const searchChangeSpy = vi.fn<(next: OverviewSearch) => void>();
 
     stubDefaultOverviewFetch();
 
     // 模拟手改倒挂 custom URL：静默回落 7d，随后排序写回时自动清理脏 custom 参数
-    renderOverviewWithRouter(
-      OverviewSearchSchema.parse({
-        preset: 'custom',
-        start: '2026-12-10',
-        end: '2026-12-01',
-      }),
-      { onSearchChange: searchChangeSpy },
-    );
+    const { router } = renderOverviewWithRouter('/?preset=custom&start=2026-12-10&end=2026-12-01');
 
     await screen.findByText('3,240');
     const rankingTable = screen.getByRole('table', { name: '作品阅读排行' });
     await user.click(within(rankingTable).getByRole('button', { name: '详情访问' }));
     await waitFor(() => {
-      expect(searchChangeSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          preset: '7d',
-          start: undefined,
-          end: undefined,
-          sort: 'detailViews',
-          order: 'desc',
-        }),
-      );
+      expect(router.state.location.search).toEqual({
+        preset: '7d',
+        sort: 'detailViews',
+        order: 'desc',
+      });
     });
 
-    searchChangeSpy.mockClear();
     await user.click(screen.getByRole('button', { name: '自定义' }));
 
     const startInput = screen.getByLabelText('开始日期');
@@ -490,21 +401,24 @@ describe('OverviewPageView', () => {
     await user.click(screen.getByRole('button', { name: '应用' }));
 
     expect(toastDangerSpy).toHaveBeenCalledWith('开始日期不能晚于结束日期');
-    expect(searchChangeSpy).not.toHaveBeenCalled();
+    expect(router.state.location.search).toEqual({
+      preset: '7d',
+      sort: 'detailViews',
+      order: 'desc',
+    });
 
     fireEvent.change(startInput, { target: { value: '2026-11-01' } });
     fireEvent.change(endInput, { target: { value: '2026-11-15' } });
     await user.click(screen.getByRole('button', { name: '应用' }));
 
     await waitFor(() => {
-      expect(searchChangeSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          preset: 'custom',
-          start: '2026-11-01',
-          end: '2026-11-15',
-          page: undefined,
-        }),
-      );
+      expect(router.state.location.search).toEqual({
+        preset: 'custom',
+        start: '2026-11-01',
+        end: '2026-11-15',
+        sort: 'detailViews',
+        order: 'desc',
+      });
     });
   });
 

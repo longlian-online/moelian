@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { orpc } from '@/lib/orpc';
 import { AdminListQuerySchema } from '@moelian/contracts/admin';
 import { AccountStatusSchema } from '@moelian/contracts/common';
 
@@ -29,3 +30,26 @@ export const adminsSearchSchema = createAdminsSearchSchema();
 export type AdminsSearch = z.infer<typeof adminsSearchSchema>;
 
 export const DEFAULT_ADMINS_SEARCH: AdminsSearch = adminsSearchSchema.parse({});
+
+export const buildAdminsListQueryOptions = (search: AdminsSearch) =>
+  orpc.admin.admins.list.queryOptions({
+    input: {
+      query: {
+        page: 1,
+        limit: ADMINS_PAGE_LIMIT,
+        status: search.status === 'all' ? undefined : search.status,
+        q: search.q,
+      },
+    },
+  });
+
+export const buildActiveAdminsCountQueryOptions = () =>
+  orpc.admin.admins.list.queryOptions({
+    input: {
+      query: {
+        page: 1,
+        limit: 1,
+        status: 'Active',
+      },
+    },
+  });

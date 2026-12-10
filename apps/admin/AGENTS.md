@@ -6,12 +6,12 @@
 
 - **应用定位**：纯静态 CSR SPA，通过 `@orpc/client` 对接 `@moelian/api`，不引入 SSR 或 Nuxt/Vue 运行时。
 - **源码槽位（`src/`，单测镜像至 `tests/`）**：
-  - `src/app/`：根装配 `providers.tsx`、`router.tsx`（同步注入 `configureOrpcAuth` 与 `configureAuthRuntime`）、路由转场策略 `page-transition.ts` 与插槽化壳层 `AppShell.tsx`（固定 5 项一级导航 `['/', '/works', '/tags', '/feedback', '/admins']`；`220px`/`64px` 侧栏、`56px` 顶栏三固定项与四大插槽：`envBadgeSlot`、`uploadCapsuleSlot`、`memberSlot`、`overlaySlot`）。
+  - `src/app/`：根装配 `providers.tsx`、`router.tsx`（同步注入 `configureOrpcAuth` 与 `configureAuthRuntime`，配置 `defaultPreload: 'intent'`、`defaultPreloadStaleTime: 0`、`defaultPreloadDelay: 100` 与 `StaticDataRouteOption`）、路由转场策略 `page-transition.ts`（经 `router.getMatchedRoutes()` 消费路由 `staticData`）与壳层 `AppShell.tsx`（内聚 5 项一级导航 `<Link>`；`220px`/`64px` 侧栏、`56px` 顶栏三固定项与四大真实插槽：`envBadgeSlot`、`uploadCapsuleSlot`、`renderMemberSlot`、`overlaySlot`）。
   - `src/hooks/`：跨业务域通用 React / Router / DOM Hook（`useCopyFeedback`、`useDebouncedSearchValue`、`useDelayedPending`、`useDialogOpenSession`、`useDirtyLeaveBlocker`），严禁依赖 `features/`、`app/`、`routes/`、`components/`。
   - `src/components/`：全站共享设计系统原语（`WorkspaceShell`、`StudioSelect`、`DataTable`、`ConfirmDialog`、`DevEnvBadge`、`EmptyState`、`ErrorState`、`IconBadge`、`StatCard` / `StatCardSkeleton`、`TruncatedText`、`OverflowBadgeList`、`WorkCover`、`StatusBadge`、`PublishPulse`、`ChartContainer`、`ChartTooltip`、`Lightbox`），动效原语归口 `src/components/motion/`，受控拖拽排序原语归口 `src/components/dnd/`。
   - `src/features/<domain>/`：按业务域聚合视图与表单；`features/upload/` 仅保留对接 `@moelian/upload-engine/client` 的薄适配器与体检/胶囊组件（`transport.ts`、`engine.ts`、`upload-dialog.store.ts`、`UploadPreFlightDialog.tsx`、`UploadPreFlightPanels.tsx`、`UploadCapsule.tsx`、`useUploadBeforeUnloadGuard.ts`），WebWorker 与 WASM 预处理统一封装在 `@moelian/upload-engine/client`。
   - `src/lib/`：纯非 React 基础设施叶子（`orpc.ts` 客户端/认证端口与域错误映射、`query-client.ts`、`env.ts`、`motion.ts` 动效参数单一真源、`tv.ts` 唯一 `tv`/`cn` 样式组合入口、`format.ts` `formatByteSize` 单一真源、`dnd.ts`），严禁导入 React 或任何上层模块。
-  - `src/routes/`：TanStack Router 文件路由；`src/routeTree.gen.ts` 由 Vite 插件自动生成并入库，禁止手改。
+  - `src/routes/`：TanStack Router 薄文件路由（`validateSearch`、纯标量 `staticData`、统一鉴权守卫 `features/auth/auth-guards.ts`、经 `warmQuery` 非阻塞预热的 `loader` 与 `component`）；`src/routeTree.gen.ts` 由 Vite 插件自动生成并入库，禁止手改。
   - `src/stores/`：Zustand 纯客户端状态（`ui.store.ts`、`confirm.store.ts`；认证会话在 `features/auth/auth.store.ts`，体检弹窗开关上下文在 `features/upload/upload-dialog.store.ts`；上传任务状态归口 `@moelian/upload-engine/client` 并经 `useSyncExternalStore` 订阅）。
   - `src/styles/`：仅允许 `app.css`（入口顺序）与 `theme.css`（语义 Token 与合成层工具类）。
 - **跨包与内部 DAG 边界**（`lint/boundaries.mts` 强制拦截）：仅允许导入 `@moelian/contracts/{auth,admin,common,errors}`、`@moelian/upload-engine/{client,core}` 与浏览器安全依赖；禁止在 `src/` 导入 `@moelian/db`、`@moelian/main`、`@moelian/api`、`@moelian/contracts/public`、`@moelian/upload-engine/server`、`vue`、`@nestjs/*`、跨工作区相对路径或 `node:*`；禁止业务代码绕过 `@/components/dnd` 直接导入 `@dnd-kit/*`；内部严格执行单向 DAG：`lib/` ← `stores/` ← `hooks/` ← `components/` ← `features/` ← `app/` & `routes/`。
@@ -76,7 +76,7 @@
 
 ## 前端单测与交付前验证
 
-- **行为测试约定**：单测运行在 Vitest 5 + `happy-dom` + `@testing-library/react` + `@testing-library/user-event`（`apps/admin/vitest.config.mts`），优先按无障碍角色、标签与用户可见文本断言，不耦合组件内部类名。
+- **行为测试约定**：单测运行在 Vitest 5 + `happy-dom` + `@testing-library/react` + `@testing-library/user-event`（`apps/admin/vitest.config.mts`），优先按无障碍角色、标签与用户可见文本断言，不耦合组件内部类名；页面单测经 `tests/router-test-helpers.tsx` 直测真实 `*Page` 出口与 `validateSearch`，不拆仅服务单测的 `*PageView`。
 - **`happy-dom` 环境约束**：
   - `tests/setup.ts` 全局设置 `MotionGlobalConfig.skipAnimations = true`，规避 `happy-dom@21` WAAPI mock 在 `cancel()` 后仍派发 `finish` 与未捕获 `AbortError` 的缺陷；渲染含 `m.*` 的组件单测须外包 `<LazyMotion features={domLayout} strict>`。
   - `happy-dom` 内建的 `ResizeObserver` 桩返回 `0×0` 会覆盖 Recharts `initialDimension`，图表渲染单测须在用例中 `vi.stubGlobal('ResizeObserver', undefined)` 并在 `afterEach` 调用 `vi.unstubAllGlobals()` 还原。

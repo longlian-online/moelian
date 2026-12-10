@@ -1,25 +1,12 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  Outlet,
-  RouterProvider,
-} from '@tanstack/react-router';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { domLayout, LazyMotion } from 'motion/react';
-import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { DEFAULT_WORK_STUDIO_SEARCH } from '@/features/works/work-search-params';
-import type { WorkStudioSearch } from '@/features/works/work-search-params';
-import { WorkStudioPageView } from '@/features/works/WorkStudioPage';
+import { WorkStudioPage } from '@/features/works/WorkStudioPage';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 
+import { renderAdminPage } from '../../router-test-helpers';
 import { jsonResponse, orpcErrorResponse } from '../auth/auth-test-helpers';
 import { createSampleWorkDetail, resolveRequestUrl, SAMPLE_WORK_TAGS } from './works-test-helpers';
 
@@ -27,52 +14,12 @@ const CHAPTERS_TAB_RE = /章节/;
 const INFO_TAB_RE = /资料与标签/;
 const ANALYTICS_TAB_RE = /阅读数据/;
 
-const renderStudioWithRouter = (
-  rawWorkId: string,
-  initialSearch: WorkStudioSearch = DEFAULT_WORK_STUDIO_SEARCH,
-) => {
-  const StudioHarness = () => {
-    const [search, setSearch] = useState<WorkStudioSearch>(initialSearch);
-    return (
-      <WorkStudioPageView
-        rawWorkId={rawWorkId}
-        search={search}
-        onDeleted={vi.fn<() => void>()}
-        onSearchChange={setSearch}
-      />
-    );
-  };
-
-  const rootRoute = createRootRoute({
-    component: () => (
-      <QueryClientProvider client={queryClient}>
-        <LazyMotion features={domLayout} strict>
-          <Outlet />
-          <ConfirmDialog />
-        </LazyMotion>
-      </QueryClientProvider>
-    ),
+const renderStudioWithRouter = (rawWorkId: string) =>
+  renderAdminPage({
+    route: 'workStudio',
+    component: WorkStudioPage,
+    initialUrl: `/works/${rawWorkId}`,
   });
-
-  const worksIndexRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/works',
-    component: () => <div>书库页</div>,
-  });
-
-  const studioRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/works/$workId',
-    component: StudioHarness,
-  });
-
-  const router = createRouter({
-    routeTree: rootRoute.addChildren([worksIndexRoute, studioRoute]),
-    history: createMemoryHistory({ initialEntries: [`/works/${rawWorkId}`] }),
-  });
-
-  return render(<RouterProvider router={router} />);
-};
 
 beforeEach(() => {
   queryClient.clear();
@@ -89,7 +36,7 @@ afterEach(async () => {
   useConfirmStore.getState().reset();
 });
 
-describe('WorkStudioPageView', () => {
+describe('WorkStudioPage', () => {
   it('非法 workId 直接展示「作品编号无效」，且绝不发起任何作品查询请求', async () => {
     const fetchSpy = vi.fn<() => Promise<Response>>(async () => jsonResponse({}, 404));
     vi.stubGlobal('fetch', fetchSpy);
