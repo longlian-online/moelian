@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - v2
-    tags:
-      - 'main/v*'
     paths:
       - 'apps/main/**'
       - 'packages/contracts/**'

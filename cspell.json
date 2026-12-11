@@ -40,6 +40,10 @@
   "ignoreRegExpList": ["/\\b[0-9a-f]{32}\\b/i"],
   "overrides": [
     {
+      "filename": ".github/workflows/**",
+      "words": ["argjson", "mktemp"]
+    },
+    {
       "filename": ".vscode/**",
       "words": ["dbaeumer", "esbenp", "streetsidesoftware", "unocss"]
     },
