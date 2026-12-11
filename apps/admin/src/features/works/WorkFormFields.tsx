@@ -11,7 +11,6 @@ import {
   TextArea,
   TextField,
 } from '@heroui/react';
-import { revalidateLogic, useForm } from '@tanstack/react-form';
 import { useQuery } from '@tanstack/react-query';
 import { Lock, RotateCw, X } from 'lucide-react';
 import { useState } from 'react';
@@ -28,35 +27,15 @@ import {
 } from '@moelian/contracts/common';
 import type { ContentType, LengthType, SerialStatus } from '@moelian/contracts/common';
 
+import type { WorkFormApi } from './hooks/useWorkForm';
 import { CONTENT_TYPE_LABELS, LENGTH_TYPE_LABELS, SERIAL_STATUS_LABELS } from './work-display';
 import {
-  validateWorkFormValues,
+  resolveFirstFormError,
   WORK_AUTHOR_MAX_LENGTH,
   WORK_DESCRIPTION_MAX_LENGTH,
   WORK_GROUP_MAX_LENGTH,
   WORK_TITLE_MAX_LENGTH,
 } from './work-form.schema';
-import type { WorkFormMode, WorkFormValues } from './work-form.schema';
-
-export interface UseWorkFormOptions {
-  defaultValues: WorkFormValues;
-  mode: WorkFormMode;
-  onSubmit: (values: WorkFormValues) => Promise<void> | void;
-}
-
-export const useWorkForm = ({ defaultValues, mode, onSubmit }: UseWorkFormOptions) =>
-  useForm({
-    defaultValues,
-    validationLogic: revalidateLogic(),
-    validators: {
-      onDynamic: ({ value }) => validateWorkFormValues(value, mode),
-    },
-    onSubmit: async ({ value }) => {
-      await onSubmit(value);
-    },
-  });
-
-type WorkFormApi = ReturnType<typeof useWorkForm>;
 
 export interface WorkFormFieldsProps {
   form: WorkFormApi;
@@ -70,15 +49,6 @@ export interface WorkFormFieldsProps {
 const CONTENT_TYPE_OPTIONS: ReadonlyArray<ContentType> = ContentTypeSchema.options;
 const LENGTH_TYPE_OPTIONS: ReadonlyArray<LengthType> = LengthTypeSchema.options;
 const SERIAL_STATUS_OPTIONS: ReadonlyArray<SerialStatus> = SerialStatusSchema.options;
-
-export const resolveFirstFormError = (errors: Array<unknown>): string | null => {
-  for (const item of errors) {
-    if (typeof item === 'string' && item.trim().length > 0) {
-      return item;
-    }
-  }
-  return null;
-};
 
 interface EnumRadioOption<TValue extends string> {
   readonly value: TValue;

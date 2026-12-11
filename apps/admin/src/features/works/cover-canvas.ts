@@ -1,7 +1,8 @@
-import { encodeCanvasToWebpFile, loadImageElement } from './cover-encode';
+import { encodeCanvasToWebpFile, loadImageElement } from '@/features/media/cover-encode';
+import { WORK_COVER_DIMENSIONS } from '@/features/media/media-presets';
 
-export const DEFAULT_COVER_WIDTH = 278;
-export const DEFAULT_COVER_HEIGHT = 400;
+export const DEFAULT_COVER_WIDTH = WORK_COVER_DIMENSIONS.width;
+export const DEFAULT_COVER_HEIGHT = WORK_COVER_DIMENSIONS.height;
 export const DEFAULT_COVER_BACKGROUND_URL = '/default-cover.webp';
 
 export interface GenerateDefaultCoverOptions {

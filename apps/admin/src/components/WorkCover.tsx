@@ -4,8 +4,6 @@ import type { ReactNode } from 'react';
 
 import { tv } from '@/lib/tv';
 
-export const WORK_COVER_ASPECT_RATIO = 278 / 400;
-
 export interface WorkCoverProps {
   src?: string | null;
   alt: string;

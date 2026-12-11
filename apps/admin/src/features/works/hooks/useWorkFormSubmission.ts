@@ -2,22 +2,43 @@ import { toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import type { ChangeEvent } from 'react';
 
-import { generateDefaultCoverFile } from '@/features/media/cover-canvas';
-import { useDeferredResourceUpload } from '@/features/media/useDeferredResourceUpload';
+import { useStagedMedia } from '@/features/media/useStagedMedia';
+import type {
+  StagedCropDialogBindings,
+  StagedMediaState,
+  UploadProgress,
+} from '@/features/media/useStagedMedia';
 import { isSessionInvalidatedError, orpc } from '@/lib/orpc/client';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
-import type { WorkFormValues } from './work-form.schema';
-import { usePendingWorkCover } from './WorkCoverWorkbench';
-import type { PendingCoverState, WorkCoverWorkbenchProps } from './WorkCoverWorkbench';
+import { generateDefaultCoverFile } from '../cover-canvas';
+import type { WorkFormValues } from '../work-form.schema';
 
 const WORK_TITLE_CONFLICT_CODE: AppErrorCode = 'WORK_TITLE_CONFLICT';
 const WORK_CONTENT_TYPE_LOCKED_CODE: AppErrorCode = 'WORK_CONTENT_TYPE_LOCKED';
 const MULTIPLE_ENDING_TAGS_CODE: AppErrorCode = 'MULTIPLE_ENDING_TAGS';
 const TAG_NOT_FOUND_CODE: AppErrorCode = 'TAG_NOT_FOUND';
 const RESOURCE_INVALID_CODE: AppErrorCode = 'RESOURCE_INVALID';
+
+type WorkCoverMeta =
+  | { source: 'cropped' }
+  | { source: 'generated'; renderedTitle: string; renderedAuthor: string };
+
+export type PendingCoverState = StagedMediaState<WorkCoverMeta>;
+
+export interface WorkCoverWorkbenchBindings {
+  pendingCover: PendingCoverState;
+  uploadProgress: UploadProgress | null;
+  cropDialogProps: StagedCropDialogBindings;
+  onFileInputChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  onAbortUpload: () => void;
+  onClearCover: () => void;
+  onResetCover: () => void;
+  onSelectGeneratedFile: (file: File, renderedTitle: string, renderedAuthor: string) => void;
+}
 
 interface ExecuteWorkSubmitOptions<TResult> {
   values: WorkFormValues;
@@ -29,18 +50,7 @@ interface ExecuteWorkSubmitOptions<TResult> {
   onSuccess: (result: TResult, values: WorkFormValues) => Promise<void> | void;
 }
 
-type WorkCoverWorkbenchBindings = Pick<
-  WorkCoverWorkbenchProps,
-  | 'pendingCover'
-  | 'uploadProgress'
-  | 'onAbortUpload'
-  | 'onClearCover'
-  | 'onResetCover'
-  | 'onSelectCroppedFile'
-  | 'onSelectGeneratedFile'
->;
-
-export interface UseWorkFormSubmissionReturn {
+interface UseWorkFormSubmissionReturn {
   pendingCover: PendingCoverState;
   isSubmitting: boolean;
   isUploadingCover: boolean;
@@ -60,18 +70,19 @@ export const useWorkFormSubmission = (): UseWorkFormSubmissionReturn => {
   const [titleServerError, setTitleServerError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const pendingCoverCtrl = usePendingWorkCover();
-  const deferredUpload = useDeferredResourceUpload('Cover');
-
   const clearServerErrors = (): void => {
     setTitleServerError((prev) => (prev !== null ? null : prev));
     setFormError((prev) => (prev !== null ? null : prev));
   };
 
+  const media = useStagedMedia<WorkCoverMeta>({
+    preset: 'workCover',
+    createCroppedMeta: () => ({ source: 'cropped' }),
+    onChange: clearServerErrors,
+  });
+
   const resetCoverSession = (): void => {
-    deferredUpload.invalidateCache();
-    pendingCoverCtrl.resetToUnchanged();
-    clearServerErrors();
+    media.reset();
   };
 
   const executeSubmit = async <TResult>({
@@ -92,49 +103,39 @@ export const useWorkFormSubmission = (): UseWorkFormSubmissionReturn => {
     setIsSubmitting(true);
 
     const runSubmit = async (): Promise<boolean> => {
-      let nextCoverId = initialCoverId;
-      const { pendingCover } = pendingCoverCtrl;
-
-      if (pendingCover.kind === 'cropped' || pendingCover.kind === 'generated') {
-        let fileToUpload = pendingCover.file;
-
-        if (pendingCover.kind === 'generated') {
-          const trimmedTitle = values.title.trim();
-          const trimmedAuthor = values.author.trim();
-          if (
-            pendingCover.renderedTitle !== trimmedTitle ||
-            pendingCover.renderedAuthor !== trimmedAuthor
-          ) {
-            fileToUpload = await generateDefaultCoverFile({
-              author: trimmedAuthor,
-              title: trimmedTitle,
-            });
-            deferredUpload.invalidateCache();
-            pendingCoverCtrl.setGeneratedFile(fileToUpload, trimmedTitle, trimmedAuthor);
-          }
+      if (media.state.kind === 'staged' && media.state.meta?.source === 'generated') {
+        const trimmedTitle = values.title.trim();
+        const trimmedAuthor = values.author.trim();
+        if (
+          media.state.meta.renderedTitle !== trimmedTitle ||
+          media.state.meta.renderedAuthor !== trimmedAuthor
+        ) {
+          const refreshedFile = await generateDefaultCoverFile({
+            author: trimmedAuthor,
+            title: trimmedTitle,
+          });
+          media.stageFile(refreshedFile, {
+            source: 'generated',
+            renderedTitle: trimmedTitle,
+            renderedAuthor: trimmedAuthor,
+          });
         }
-
-        const uploadResult = await deferredUpload.uploadIfNeeded(
-          fileToUpload,
-          '封面上传失败，请稍后重试',
-        );
-        if (uploadResult.status !== 'uploaded') {
-          if (uploadResult.status === 'session-invalidated') {
-            return false;
-          }
-          if (uploadResult.status === 'aborted') {
-            toast.info('已取消封面上传');
-            return false;
-          }
-          setFormError(uploadResult.message);
-          return false;
-        }
-        nextCoverId = uploadResult.resourceId;
-      } else if (pendingCover.kind === 'cleared') {
-        nextCoverId = null;
       }
 
-      const { data, error } = await safe(submitRequest(values, nextCoverId));
+      const uploadResult = await media.resolveForSubmit(initialCoverId);
+      if (uploadResult.status !== 'ready') {
+        if (uploadResult.status === 'session-invalidated') {
+          return false;
+        }
+        if (uploadResult.status === 'aborted') {
+          toast.info(media.presetConfig.uploadCancelledMessage);
+          return false;
+        }
+        setFormError(uploadResult.message);
+        return false;
+      }
+
+      const { data, error } = await safe(submitRequest(values, uploadResult.resourceId));
 
       if (error !== null) {
         if (isSessionInvalidatedError(error)) {
@@ -153,7 +154,7 @@ export const useWorkFormSubmission = (): UseWorkFormSubmissionReturn => {
           return false;
         }
         if (code === RESOURCE_INVALID_CODE) {
-          deferredUpload.invalidateCache();
+          media.invalidateUploadCache();
           setFormError(message);
           toast.danger(message);
           return false;
@@ -174,8 +175,7 @@ export const useWorkFormSubmission = (): UseWorkFormSubmissionReturn => {
       }
 
       await onSuccess(data, values);
-      deferredUpload.invalidateCache();
-      pendingCoverCtrl.resetToUnchanged();
+      media.reset();
       return true;
     };
 
@@ -194,42 +194,33 @@ export const useWorkFormSubmission = (): UseWorkFormSubmissionReturn => {
   };
 
   const coverWorkbenchBindings: WorkCoverWorkbenchBindings = {
-    pendingCover: pendingCoverCtrl.pendingCover,
-    uploadProgress: deferredUpload.uploadProgress,
+    pendingCover: media.state,
+    uploadProgress: media.uploadProgress,
+    cropDialogProps: media.cropDialogProps,
+    onFileInputChange: media.handleFileInputChange,
     onAbortUpload: () => {
-      deferredUpload.abortUpload();
+      media.abortUpload();
     },
-    onClearCover: () => {
-      deferredUpload.invalidateCache();
-      pendingCoverCtrl.clearExistingCover();
-      clearServerErrors();
-    },
-    onResetCover: () => {
-      deferredUpload.invalidateCache();
-      pendingCoverCtrl.resetToUnchanged();
-      clearServerErrors();
-    },
-    onSelectCroppedFile: (file) => {
-      deferredUpload.invalidateCache();
-      pendingCoverCtrl.setCroppedFile(file);
-      clearServerErrors();
-    },
+    onClearCover: media.markCleared,
+    onResetCover: media.reset,
     onSelectGeneratedFile: (file, renderedTitle, renderedAuthor) => {
-      deferredUpload.invalidateCache();
-      pendingCoverCtrl.setGeneratedFile(file, renderedTitle, renderedAuthor);
-      clearServerErrors();
+      media.stageFile(file, {
+        source: 'generated',
+        renderedTitle,
+        renderedAuthor,
+      });
     },
   };
 
   return {
-    pendingCover: pendingCoverCtrl.pendingCover,
+    pendingCover: media.state,
     isSubmitting,
-    isUploadingCover: deferredUpload.uploadProgress !== null,
+    isUploadingCover: media.uploadProgress !== null,
     titleServerError,
     formError,
     coverWorkbenchBindings,
     clearServerErrors,
-    abortUpload: deferredUpload.abortUpload,
+    abortUpload: media.abortUpload,
     resetCoverSession,
     executeSubmit,
   };

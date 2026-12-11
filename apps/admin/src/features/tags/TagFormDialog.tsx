@@ -5,7 +5,6 @@ import {
   Input,
   Label,
   Modal,
-  ProgressBar,
   Radio,
   RadioGroup,
   Spinner,
@@ -16,12 +15,11 @@ import { safe } from '@orpc/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { ImageOff, ImagePlus, RotateCcw, Tag, Trash2, Undo2 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import type { ChangeEvent } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
-import { CoverCropDialog, TAG_COVER_ASPECT_RATIO } from '@/features/media/CoverCropDialog';
-import { useCoverCrop } from '@/features/media/useCoverCrop';
-import { useDeferredResourceUpload } from '@/features/media/useDeferredResourceUpload';
+import { CoverCropDialog } from '@/features/media/CoverCropDialog';
+import { MediaUploadProgress } from '@/features/media/MediaUploadProgress';
+import { useStagedMedia } from '@/features/media/useStagedMedia';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
@@ -69,32 +67,23 @@ const TagFormBody = ({
 
   const [name, setName] = useState(editingTag?.name ?? '');
   const [kind, setKind] = useState<TagKind>(editingTag?.kind ?? defaultKind);
-  const [coverRemoved, setCoverRemoved] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [kindError, setKindError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const coverCrop = useCoverCrop();
-  const deferredUpload = useDeferredResourceUpload('Cover');
-  const { uploadProgress } = deferredUpload;
+  const media = useStagedMedia({
+    preset: 'tagCover',
+    onCropOpenChange,
+    onChange: () => setFormError(null),
+  });
+  const { uploadProgress } = media;
 
   const existingCoverUrl = editingTag?.coverUrl ?? null;
-  const previewCoverUrl = coverCrop.previewUrl ?? (coverRemoved ? null : existingCoverUrl);
-
-  const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
-    const file = event.currentTarget.files?.[0] ?? null;
-    event.currentTarget.value = '';
-    if (file === null) {
-      return;
-    }
-    setFormError(null);
-    coverCrop.selectFile(file);
-    onCropOpenChange(true);
-  };
+  const previewCoverUrl = media.resolvePreviewUrl(existingCoverUrl);
 
   const handleCancelPress = (): void => {
-    if (deferredUpload.abortUpload()) {
+    if (media.abortUpload()) {
       return;
     }
     if (!isSubmitting) {
@@ -135,26 +124,19 @@ const TagFormBody = ({
     setFormError(null);
     onSubmittingChange(true);
 
-    let uploadedCoverId: number | undefined;
-    if (coverCrop.coverFile !== null) {
-      const uploadResult = await deferredUpload.uploadIfNeeded(
-        coverCrop.coverFile,
-        '封面上传失败，请稍后重试',
-      );
-      if (uploadResult.status !== 'uploaded') {
-        onSubmittingChange(false);
-        if (uploadResult.status === 'session-invalidated') {
-          onClose();
-          return;
-        }
-        if (uploadResult.status === 'aborted') {
-          toast.info('已取消封面上传');
-          return;
-        }
-        setFormError(uploadResult.message);
+    const uploadResult = await media.resolveForSubmit(isEditing ? editingTag.coverId : undefined);
+    if (uploadResult.status !== 'ready') {
+      onSubmittingChange(false);
+      if (uploadResult.status === 'session-invalidated') {
+        onClose();
         return;
       }
-      uploadedCoverId = uploadResult.resourceId;
+      if (uploadResult.status === 'aborted') {
+        toast.info(media.presetConfig.uploadCancelledMessage);
+        return;
+      }
+      setFormError(uploadResult.message);
+      return;
     }
 
     const result = isEditing
@@ -164,7 +146,7 @@ const TagFormBody = ({
             body: {
               name: parsed.data.name,
               ...(isKindLocked ? {} : { kind }),
-              coverId: uploadedCoverId ?? (coverRemoved ? null : editingTag.coverId),
+              coverId: uploadResult.resourceId ?? null,
             },
           }),
         )
@@ -173,7 +155,9 @@ const TagFormBody = ({
             body: {
               name: parsed.data.name,
               kind,
-              ...(uploadedCoverId !== undefined ? { coverId: uploadedCoverId } : {}),
+              ...(uploadResult.resourceId !== undefined && uploadResult.resourceId !== null
+                ? { coverId: uploadResult.resourceId }
+                : {}),
             },
           }),
         );
@@ -200,7 +184,7 @@ const TagFormBody = ({
         return;
       }
       if (code === RESOURCE_INVALID_CODE) {
-        deferredUpload.invalidateCache();
+        media.invalidateUploadCache();
         setFormError(message);
         toast.danger(message);
         return;
@@ -215,8 +199,7 @@ const TagFormBody = ({
       return;
     }
 
-    deferredUpload.invalidateCache();
-    coverCrop.clearCover();
+    media.reset();
     void queryClient.invalidateQueries({ queryKey: orpc.admin.tags.key() });
     toast.success(isEditing ? '标签已更新' : '标签已创建');
     onClose();
@@ -348,7 +331,7 @@ const TagFormBody = ({
                       aria-label="选择标签封面"
                       className="hidden"
                       type="file"
-                      onChange={handleFileChange}
+                      onChange={media.handleFileInputChange}
                     />
                     <Button
                       isDisabled={isSubmitting}
@@ -361,32 +344,25 @@ const TagFormBody = ({
                       {previewCoverUrl !== null ? '更换封面' : '选择封面'}
                     </Button>
 
-                    {coverCrop.coverFile !== null ? (
+                    {media.state.kind === 'staged' ? (
                       <Button
                         isDisabled={isSubmitting}
                         size="sm"
                         type="button"
                         variant="tertiary"
-                        onPress={() => {
-                          deferredUpload.invalidateCache();
-                          coverCrop.clearCover();
-                          setFormError(null);
-                        }}
+                        onPress={media.reset}
                       >
                         <Undo2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
                         撤销新封面
                       </Button>
                     ) : existingCoverUrl !== null ? (
-                      coverRemoved ? (
+                      media.state.kind === 'cleared' ? (
                         <Button
                           isDisabled={isSubmitting}
                           size="sm"
                           type="button"
                           variant="tertiary"
-                          onPress={() => {
-                            setCoverRemoved(false);
-                            setFormError(null);
-                          }}
+                          onPress={media.reset}
                         >
                           <RotateCcw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
                           撤销移除
@@ -397,10 +373,7 @@ const TagFormBody = ({
                           size="sm"
                           type="button"
                           variant="tertiary"
-                          onPress={() => {
-                            setCoverRemoved(true);
-                            setFormError(null);
-                          }}
+                          onPress={media.markCleared}
                         >
                           <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
                           移除封面
@@ -412,20 +385,11 @@ const TagFormBody = ({
               </div>
             </div>
 
-            {uploadProgress !== null ? (
-              <ProgressBar
-                aria-label="标签封面上传进度"
-                color="accent"
-                size="sm"
-                value={uploadProgress.percent}
-              >
-                <Label className="text-xs text-muted">正在上传封面（{uploadProgress.speed}）</Label>
-                <ProgressBar.Output className="text-xs tabular-nums" />
-                <ProgressBar.Track>
-                  <ProgressBar.Fill />
-                </ProgressBar.Track>
-              </ProgressBar>
-            ) : null}
+            <MediaUploadProgress
+              ariaLabel={media.presetConfig.uploadProgressAriaLabel}
+              label={media.presetConfig.uploadProgressLabel}
+              progress={uploadProgress}
+            />
 
             {formError !== null ? <FormAlertBanner message={formError} /> : null}
           </div>
@@ -457,25 +421,7 @@ const TagFormBody = ({
         </Modal.Footer>
       </form>
 
-      <CoverCropDialog
-        aspect={TAG_COVER_ASPECT_RATIO}
-        cropShape="rect"
-        fileName={coverCrop.sourceFileName}
-        imageSrc={coverCrop.cropSourceUrl}
-        open={coverCrop.cropDialogOpen}
-        title="裁剪标签封面"
-        onCancel={() => {
-          coverCrop.cancelCrop();
-          onCropOpenChange(false);
-        }}
-        onConfirm={(croppedFile) => {
-          deferredUpload.invalidateCache();
-          setCoverRemoved(false);
-          setFormError(null);
-          coverCrop.confirmCrop(croppedFile);
-          onCropOpenChange(false);
-        }}
-      />
+      <CoverCropDialog {...media.cropDialogProps} />
     </>
   );
 };

@@ -9,16 +9,18 @@ import { useDirtyLeaveBlocker } from '@/hooks/useDirtyLeaveBlocker';
 import { orpc, orpcClient } from '@/lib/orpc/client';
 import type { AdminWorkDetail } from '@moelian/contracts/admin';
 
-import { useWorkFormSubmission } from './useWorkFormSubmission';
+import { useWorkForm } from './hooks/useWorkForm';
+import { useWorkFormSubmission } from './hooks/useWorkFormSubmission';
 import { deleteWorkWithConfirm, getWorkActionGuards } from './work-actions';
 import {
   areWorkFormValuesEqual,
+  resolveFirstFormError,
   toWorkUpdateBody,
   workDetailToFormValues,
 } from './work-form.schema';
 import type { WorkFormValues } from './work-form.schema';
 import { WorkCoverWorkbench } from './WorkCoverWorkbench';
-import { resolveFirstFormError, useWorkForm, WorkFormFields } from './WorkFormFields';
+import { WorkFormFields } from './WorkFormFields';
 
 export interface WorkInfoTabProps {
   work: AdminWorkDetail;

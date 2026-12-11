@@ -5,8 +5,8 @@ import {
   DEFAULT_COVER_HEIGHT,
   DEFAULT_COVER_WIDTH,
   generateDefaultCoverFile,
-} from '@/features/media/cover-canvas';
-import type { GenerateDefaultCoverOptions } from '@/features/media/cover-canvas';
+} from '@/features/works/cover-canvas';
+import type { GenerateDefaultCoverOptions } from '@/features/works/cover-canvas';
 
 interface MockCanvasEnv {
   loadedSources: Array<string>;

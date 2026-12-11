@@ -1,8 +1,12 @@
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+
 import type { OxlintRule } from './comment-utils.mts';
 
 const ADMIN_SRC_FILE_RE = /(?:^|\/)apps\/admin\/src\/(.+)$/;
 const VALID_HOOK_FILE_RE = /^hooks\/use[A-Z][A-Za-z0-9]*\.ts$/;
 const PAGE_VIEW_EXPORT_RE = /PageView(?:Props)?$/;
+const HOOK_EXPORT_RE = /^use[A-Z][A-Za-z0-9]*$/;
 const TEST_ONLY_RESET_RE = /ForTests$/;
 
 const ORPC_FILE = 'lib/orpc/client.ts';
@@ -23,6 +27,10 @@ const MESSAGES = {
   noTestResetInProd: '生产源码 apps/admin/src/ 禁止导入测试复位函数 {{symbol}}。',
   noDirectOrpcClient:
     '管理端禁止绕过 @/lib/orpc/client 直接构造 {{symbol}}，请统一复用 orpc / orpcClient 以确保认证注入与 401 单飞续期生效。',
+  noFeatureHookInTsx:
+    '业务域视图文件（.tsx）禁止导出 React Hook {{symbol}}，请抽离至独立 useXxx.ts 保持逻辑与视图单向分离。',
+  noTsImportTsxValue:
+    '非视图 .ts 模块禁止运行期值导入 .tsx 视图（{{source}}）；请将共享契约或 Hook 抽离至 .ts，或仅保留编译期擦除的 import type。',
   routeMustDeclareStaticData:
     '薄路由文件必须在 createFileRoute(...) 配置中声明 staticData（缺少：{{missing}}），保持 TanStack Router 为唯一拓扑真源。',
   routeStaticDataMustBePureScalar:
@@ -154,6 +162,26 @@ const collectForbiddenLoaderCalls = (
   visit(root);
 };
 
+const resolvesToTsxModule = (
+  currentFilePath: string,
+  adminSrcRoot: string,
+  specifier: string,
+): boolean => {
+  if (specifier.endsWith('.tsx')) {
+    return true;
+  }
+  let targetBase: string | null = null;
+  if (specifier.startsWith('@/')) {
+    targetBase = resolve(adminSrcRoot, specifier.slice(2));
+  } else if (specifier.startsWith('./') || specifier.startsWith('../')) {
+    targetBase = resolve(dirname(currentFilePath), specifier);
+  }
+  if (targetBase === null) {
+    return false;
+  }
+  return !existsSync(`${targetBase}.ts`) && existsSync(`${targetBase}.tsx`);
+};
+
 export const adminArchitecture: OxlintRule = {
   meta: {
     docs: {
@@ -176,22 +204,33 @@ export const adminArchitecture: OxlintRule = {
       return {};
     }
 
+    const adminSrcRoot = normalized.slice(0, normalized.length - relativePath.length);
     const isHooksFile = relativePath.startsWith('hooks/');
     const isFeatureFile = relativePath.startsWith('features/');
+    const isFeatureTsxFile = isFeatureFile && relativePath.endsWith('.tsx');
+    const isPlainTsFile = relativePath.endsWith('.ts') && !relativePath.endsWith('.d.ts');
     const isRouteFile = relativePath.startsWith('routes/');
     const isAuthenticatedLeafRoute = relativePath.startsWith('routes/_authenticated/');
     const isLoginRoute = relativePath === 'routes/login.tsx';
     const isOrpcFile = relativePath === ORPC_FILE;
     const isRouterFile = relativePath === ROUTER_FILE;
 
-    const reportIfPageView = (
+    const reportFeatureExport = (
       targetNode: NonNullable<Parameters<typeof context.report>[0]['node']>,
       name: string,
+      isValueExport: boolean,
     ): void => {
       if (PAGE_VIEW_EXPORT_RE.test(name)) {
         context.report({
           node: targetNode,
           messageId: 'noPageViewExport',
+          data: { symbol: name },
+        });
+      }
+      if (isValueExport && isFeatureTsxFile && HOOK_EXPORT_RE.test(name)) {
+        context.report({
+          node: targetNode,
+          messageId: 'noFeatureHookInTsx',
           data: { symbol: name },
         });
       }
@@ -211,6 +250,23 @@ export const adminArchitecture: OxlintRule = {
         if (node.importKind === 'type') {
           return;
         }
+        const hasValueImport =
+          node.specifiers.length === 0 ||
+          node.specifiers.some(
+            (specifier) => specifier.type !== 'ImportSpecifier' || specifier.importKind !== 'type',
+          );
+        if (
+          isPlainTsFile &&
+          hasValueImport &&
+          resolvesToTsxModule(normalized, adminSrcRoot, node.source.value)
+        ) {
+          context.report({
+            node: node.source,
+            messageId: 'noTsImportTsxValue',
+            data: { source: node.source.value },
+          });
+        }
+
         for (const specifier of node.specifiers) {
           if (specifier.type !== 'ImportSpecifier' || specifier.importKind === 'type') {
             continue;
@@ -251,21 +307,22 @@ export const adminArchitecture: OxlintRule = {
           return;
         }
 
+        const isDeclarationTypeOnly = node.exportKind === 'type';
         const declaration = node.declaration;
         if (declaration !== null) {
           if (declaration.type === 'VariableDeclaration') {
             for (const declarator of declaration.declarations) {
               if (declarator.id.type === 'Identifier') {
-                reportIfPageView(declarator.id, declarator.id.name);
+                reportFeatureExport(declarator.id, declarator.id.name, !isDeclarationTypeOnly);
               }
             }
+          } else if (declaration.type === 'FunctionDeclaration' && declaration.id !== null) {
+            reportFeatureExport(declaration.id, declaration.id.name, !isDeclarationTypeOnly);
           } else if (
-            (declaration.type === 'FunctionDeclaration' ||
-              declaration.type === 'TSInterfaceDeclaration' ||
-              declaration.type === 'TSTypeAliasDeclaration') &&
-            declaration.id !== null
+            declaration.type === 'TSInterfaceDeclaration' ||
+            declaration.type === 'TSTypeAliasDeclaration'
           ) {
-            reportIfPageView(declaration.id, declaration.id.name);
+            reportFeatureExport(declaration.id, declaration.id.name, false);
           }
         }
 
@@ -274,7 +331,8 @@ export const adminArchitecture: OxlintRule = {
             specifier.exported.type === 'Identifier'
               ? specifier.exported.name
               : specifier.exported.value;
-          reportIfPageView(specifier, exportedName);
+          const isValueSpecifier = !isDeclarationTypeOnly && specifier.exportKind !== 'type';
+          reportFeatureExport(specifier, exportedName, isValueSpecifier);
         }
       },
 

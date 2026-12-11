@@ -186,3 +186,12 @@ export const validateWorkFormValues = (
     fields,
   };
 };
+
+export const resolveFirstFormError = (errors: Array<unknown>): string | null => {
+  for (const item of errors) {
+    if (typeof item === 'string' && item.trim().length > 0) {
+      return item;
+    }
+  }
+  return null;
+};

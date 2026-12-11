@@ -9,16 +9,18 @@ import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { useDirtyLeaveBlocker } from '@/hooks/useDirtyLeaveBlocker';
 import { orpc, orpcClient } from '@/lib/orpc/client';
 
-import { useWorkFormSubmission } from './useWorkFormSubmission';
+import { useWorkForm } from './hooks/useWorkForm';
+import { useWorkFormSubmission } from './hooks/useWorkFormSubmission';
 import {
   areWorkFormValuesEqual,
   DEFAULT_CREATE_WORK_VALUES,
+  resolveFirstFormError,
   toWorkCreateBody,
 } from './work-form.schema';
 import type { WorkFormValues } from './work-form.schema';
 import { DEFAULT_WORK_STUDIO_SEARCH, DEFAULT_WORKS_SEARCH } from './work-search-params';
 import { WorkCoverWorkbench } from './WorkCoverWorkbench';
-import { resolveFirstFormError, useWorkForm, WorkFormFields } from './WorkFormFields';
+import { WorkFormFields } from './WorkFormFields';
 
 export const WorkCreatePage = () => {
   const queryClient = useQueryClient();

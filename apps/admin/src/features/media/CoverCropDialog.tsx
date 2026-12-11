@@ -7,20 +7,9 @@ import type { Area, Point } from 'react-easy-crop';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 
 import { cropImageToWebpFile } from './cover-encode';
+import type { StagedCropDialogBindings } from './useStagedMedia';
 
-export const AVATAR_ASPECT_RATIO = 1;
-export const TAG_COVER_ASPECT_RATIO = 4 / 3;
-
-export interface CoverCropDialogProps {
-  open: boolean;
-  imageSrc: string | null;
-  fileName: string;
-  aspect?: number;
-  cropShape?: 'rect' | 'round';
-  title?: string;
-  onConfirm: (file: File) => void;
-  onCancel: () => void;
-}
+export type CoverCropDialogProps = StagedCropDialogBindings;
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
@@ -249,9 +238,9 @@ export const CoverCropDialog = ({
   open,
   imageSrc,
   fileName,
-  aspect = TAG_COVER_ASPECT_RATIO,
-  cropShape = 'rect',
-  title = '裁剪图片',
+  aspect,
+  cropShape,
+  title,
   onConfirm,
   onCancel,
 }: CoverCropDialogProps) => {

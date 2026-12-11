@@ -13,6 +13,9 @@ RuleTester.describe = describe;
 RuleTester.it = it;
 RuleTester.itOnly = it.only;
 
+const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const OXLINT_BIN = resolve(REPO_ROOT, 'node_modules/oxlint/bin/oxlint');
+
 const ruleTester = new RuleTester({
   languageOptions: {
     parserOptions: {
@@ -77,6 +80,17 @@ ruleTester.run('admin-architecture', adminArchitecture, {
         'export const refs = [configureOrpcAuth, resetOrpcAuthForTests];',
       ].join('\n'),
     },
+    {
+      filename: '/repo/apps/admin/src/components/dnd/SortableProvider.tsx',
+      code: 'export const useSortableItem = () => ({ isDragging: false });',
+    },
+    {
+      filename: resolve(REPO_ROOT, 'apps/admin/src/features/works/work-display.ts'),
+      code: [
+        "import type { StatusBadgeTone } from '@/components/StatusBadge';",
+        'export type Tone = StatusBadgeTone;',
+      ].join('\n'),
+    },
   ],
   invalid: [
     {
@@ -114,6 +128,27 @@ ruleTester.run('admin-architecture', adminArchitecture, {
       filename: '/repo/apps/admin/src/lib/orpc/error.ts',
       code: "import { OpenAPILink } from '@orpc/openapi/fetch';\nexport const link = OpenAPILink;",
       errors: [{ messageId: 'noDirectOrpcClient' }],
+    },
+    {
+      filename: '/repo/apps/admin/src/features/works/WorkCoverWorkbench.tsx',
+      code: 'export const usePendingWorkCover = () => ({ kind: "unchanged" });',
+      errors: [{ messageId: 'noFeatureHookInTsx' }],
+    },
+    {
+      filename: resolve(REPO_ROOT, 'apps/admin/src/features/works/hooks/useProbe.ts'),
+      code: [
+        "import { WorkCoverWorkbench } from '../WorkCoverWorkbench';",
+        'export const ref = WorkCoverWorkbench;',
+      ].join('\n'),
+      errors: [{ messageId: 'noTsImportTsxValue' }],
+    },
+    {
+      filename: '/repo/apps/admin/src/features/works/hooks/useProbe.ts',
+      code: [
+        "import { WorkCoverWorkbench } from '../WorkCoverWorkbench.tsx';",
+        'export const ref = WorkCoverWorkbench;',
+      ].join('\n'),
+      errors: [{ messageId: 'noTsImportTsxValue' }],
     },
     {
       filename: '/repo/apps/admin/src/routes/_authenticated/tags.tsx',
@@ -168,9 +203,6 @@ ruleTester.run('admin-architecture', adminArchitecture, {
   ],
 });
 
-const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const OXLINT_BIN = resolve(REPO_ROOT, 'node_modules/oxlint/bin/oxlint');
-
 describe('admin-architecture CLI integration', () => {
   it('在真实 Oxlint 配置下拦截 apps/admin/src/features 导出 *PageView', () => {
     const probePath = resolve(
@@ -190,6 +222,51 @@ describe('admin-architecture CLI integration', () => {
       expect(output).toContain('SamplePageView');
     } finally {
       rmSync(probePath, { force: true });
+    }
+  });
+
+  it('在真实 Oxlint 配置下拦截 .ts 值导入 .tsx 与 features/**/*.tsx 导出 useXxx Hook', () => {
+    const tsProbePath = resolve(
+      REPO_ROOT,
+      'apps/admin/src/features/works/hooks',
+      `__admin_arch_ts_probe_${process.pid}_${randomUUID().slice(0, 8)}.ts`,
+    );
+    const tsxHookProbePath = resolve(
+      REPO_ROOT,
+      'apps/admin/src/features/works',
+      `__admin_arch_tsx_probe_${process.pid}_${randomUUID().slice(0, 8)}.tsx`,
+    );
+    writeFileSync(
+      tsProbePath,
+      "import { WorkCoverWorkbench } from '../WorkCoverWorkbench';\nexport const ref = WorkCoverWorkbench;\n",
+      'utf8',
+    );
+    writeFileSync(tsxHookProbePath, 'export const useLeakyFeatureHook = () => 1;\n', 'utf8');
+    try {
+      const tsResult = spawnSync(process.execPath, [OXLINT_BIN, '--deny-warnings', tsProbePath], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+      });
+      const tsOutput = `${tsResult.stdout}\n${tsResult.stderr}`;
+      expect(tsResult.status).not.toBe(0);
+      expect(tsOutput).toContain('moelian(admin-architecture)');
+      expect(tsOutput).toContain('../WorkCoverWorkbench');
+
+      const tsxResult = spawnSync(
+        process.execPath,
+        [OXLINT_BIN, '--deny-warnings', tsxHookProbePath],
+        {
+          cwd: REPO_ROOT,
+          encoding: 'utf8',
+        },
+      );
+      const tsxOutput = `${tsxResult.stdout}\n${tsxResult.stderr}`;
+      expect(tsxResult.status).not.toBe(0);
+      expect(tsxOutput).toContain('moelian(admin-architecture)');
+      expect(tsxOutput).toContain('useLeakyFeatureHook');
+    } finally {
+      rmSync(tsProbePath, { force: true });
+      rmSync(tsxHookProbePath, { force: true });
     }
   });
 });

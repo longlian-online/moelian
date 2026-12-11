@@ -1,4 +1,3 @@
-import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -7,8 +6,6 @@ import {
   renderCroppedImageToCanvas,
 } from '@/features/media/cover-encode';
 import type { PixelCropArea } from '@/features/media/cover-encode';
-import { useCoverCrop } from '@/features/media/useCoverCrop';
-import type { UseCoverCropReturn } from '@/features/media/useCoverCrop';
 
 const ORIGINAL_GET_CONTEXT_DESCRIPTOR = Object.getOwnPropertyDescriptor(
   HTMLCanvasElement.prototype,
@@ -27,7 +24,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('cover-encode & useCoverCrop', () => {
+describe('cover-encode', () => {
   it('裁剪结果以质量 90 输出 WebP 并使用匹配的扩展名', async () => {
     const toBlob = vi.fn<HTMLCanvasElement['toBlob']>((callback) =>
       callback(new Blob(['webp'], { type: 'image/webp' })),
@@ -50,64 +47,6 @@ describe('cover-encode & useCoverCrop', () => {
         'cover.jpg',
       ),
     ).rejects.toThrow('当前浏览器不支持 WebP 编码');
-  });
-
-  it('选择后等待确认才产生可上传封面，取消、清空与卸载均回收 ObjectURL', () => {
-    let urlCounter = 0;
-    const createSpy = vi
-      .spyOn(URL, 'createObjectURL')
-      .mockImplementation(() => `blob:cover-${++urlCounter}`);
-    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-
-    const { result, unmount } = renderHook<UseCoverCropReturn, undefined>(() => useCoverCrop());
-
-    act(() => {
-      result.current.selectFile(new File(['original'], 'cover.png', { type: 'image/png' }));
-    });
-    expect(result.current.cropDialogOpen).toBe(true);
-    expect(result.current.cropSourceUrl).toBe('blob:cover-1');
-    expect(result.current.sourceFileName).toBe('cover.png');
-    expect(result.current.coverFile).toBeNull();
-    expect(result.current.previewUrl).toBeNull();
-
-    const cropped = new File(['converted'], 'cover-cropped.webp', { type: 'image/webp' });
-    act(() => {
-      result.current.confirmCrop(cropped);
-    });
-    expect(result.current.coverFile).toBe(cropped);
-    expect(result.current.previewUrl).toBe('blob:cover-2');
-    expect(result.current.cropDialogOpen).toBe(false);
-    expect(result.current.cropSourceUrl).toBeNull();
-    expect(revokeSpy).toHaveBeenCalledWith('blob:cover-1');
-
-    act(() => {
-      result.current.selectFile(new File(['second'], 'second.png', { type: 'image/png' }));
-    });
-    expect(result.current.cropSourceUrl).toBe('blob:cover-3');
-
-    act(() => {
-      result.current.cancelCrop();
-    });
-    expect(result.current.cropDialogOpen).toBe(false);
-    expect(result.current.cropSourceUrl).toBeNull();
-    expect(revokeSpy).toHaveBeenCalledWith('blob:cover-3');
-    expect(result.current.coverFile).toBe(cropped);
-
-    act(() => {
-      result.current.clearCover();
-    });
-    expect(result.current.coverFile).toBeNull();
-    expect(result.current.previewUrl).toBeNull();
-    expect(revokeSpy).toHaveBeenCalledWith('blob:cover-2');
-
-    act(() => {
-      result.current.selectFile(new File(['third'], 'third.png', { type: 'image/png' }));
-    });
-    expect(result.current.cropSourceUrl).toBe('blob:cover-4');
-    expect(createSpy).toHaveBeenCalledTimes(4);
-
-    unmount();
-    expect(revokeSpy).toHaveBeenCalledWith('blob:cover-4');
   });
 
   it('90 度旋转裁切按旋转包围盒计算中间画布并准确导出 WebP', async () => {

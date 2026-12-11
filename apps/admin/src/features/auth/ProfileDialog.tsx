@@ -5,7 +5,6 @@ import {
   Input,
   Label,
   Modal,
-  ProgressBar,
   Spinner,
   TextField,
   toast,
@@ -14,15 +13,14 @@ import { safe } from '@orpc/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, RotateCcw, Trash2, Undo2, UserRound } from 'lucide-react';
 import { useRef, useState } from 'react';
-import type { ChangeEvent } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { resolveAdminAvatarInitial } from '@/features/auth/admin-avatar';
 import { commitProfileUpdate } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
-import { AVATAR_ASPECT_RATIO, CoverCropDialog } from '@/features/media/CoverCropDialog';
-import { useCoverCrop } from '@/features/media/useCoverCrop';
-import { useDeferredResourceUpload } from '@/features/media/useDeferredResourceUpload';
+import { CoverCropDialog } from '@/features/media/CoverCropDialog';
+import { MediaUploadProgress } from '@/features/media/MediaUploadProgress';
+import { useStagedMedia } from '@/features/media/useStagedMedia';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
@@ -55,16 +53,18 @@ const ProfileDialogForm = ({
 }: ProfileDialogFormProps) => {
   const queryClient = useQueryClient();
   const [nickname, setNickname] = useState(admin.nickname);
-  const [clearRequested, setClearRequested] = useState(false);
   const [nicknameError, setNicknameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const coverCrop = useCoverCrop();
-  const deferredUpload = useDeferredResourceUpload('Avatar');
-  const { uploadProgress } = deferredUpload;
+  const media = useStagedMedia({
+    preset: 'avatar',
+    onCropOpenChange,
+    onChange: () => setFormError(null),
+  });
+  const { uploadProgress } = media;
 
-  const previewAvatarUrl = coverCrop.previewUrl ?? (clearRequested ? null : admin.avatarUrl);
+  const previewAvatarUrl = media.resolvePreviewUrl(admin.avatarUrl);
   const displayNickname = nickname.trim() || admin.nickname;
 
   const handleNicknameChange = (nextValue: string): void => {
@@ -77,19 +77,8 @@ const ProfileDialogForm = ({
     }
   };
 
-  const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
-    const file = event.currentTarget.files?.[0] ?? null;
-    event.currentTarget.value = '';
-    if (file === null) {
-      return;
-    }
-    setFormError(null);
-    coverCrop.selectFile(file);
-    onCropOpenChange(true);
-  };
-
   const handleCancelPress = (): void => {
-    if (deferredUpload.abortUpload()) {
+    if (media.abortUpload()) {
       return;
     }
     if (!isSubmitting) {
@@ -119,33 +108,24 @@ const ProfileDialogForm = ({
     setFormError(null);
     onSubmittingChange(true);
 
-    let avatarIdToSubmit: number | null | undefined;
-    if (coverCrop.coverFile !== null) {
-      const uploadResult = await deferredUpload.uploadIfNeeded(
-        coverCrop.coverFile,
-        '头像上传失败，请稍后重试',
-      );
-      if (uploadResult.status !== 'uploaded') {
-        onSubmittingChange(false);
-        if (uploadResult.status === 'session-invalidated') {
-          onClose();
-          return;
-        }
-        if (uploadResult.status === 'aborted') {
-          toast.info('已取消头像上传');
-          return;
-        }
-        setFormError(uploadResult.message);
+    const uploadResult = await media.resolveForSubmit(undefined);
+    if (uploadResult.status !== 'ready') {
+      onSubmittingChange(false);
+      if (uploadResult.status === 'session-invalidated') {
+        onClose();
         return;
       }
-      avatarIdToSubmit = uploadResult.resourceId;
-    } else if (clearRequested) {
-      avatarIdToSubmit = null;
+      if (uploadResult.status === 'aborted') {
+        toast.info(media.presetConfig.uploadCancelledMessage);
+        return;
+      }
+      setFormError(uploadResult.message);
+      return;
     }
 
     const body: AuthUpdateProfileBody =
-      avatarIdToSubmit !== undefined
-        ? { nickname: parsed.data.nickname, avatarId: avatarIdToSubmit }
+      uploadResult.resourceId !== undefined
+        ? { nickname: parsed.data.nickname, avatarId: uploadResult.resourceId }
         : { nickname: parsed.data.nickname };
 
     const { data, error } = await safe(orpcClient.auth.updateProfile({ body }));
@@ -158,7 +138,7 @@ const ProfileDialogForm = ({
       }
       const message = resolveOrpcErrorMessage(error, '保存个人资料失败，请稍后重试');
       if (extractOrpcErrorCode(error) === RESOURCE_INVALID_CODE) {
-        deferredUpload.invalidateCache();
+        media.invalidateUploadCache();
         setFormError(message);
         toast.danger(message);
         return;
@@ -167,11 +147,10 @@ const ProfileDialogForm = ({
       return;
     }
 
-    deferredUpload.invalidateCache();
+    media.reset();
     commitProfileUpdate(data);
     void queryClient.invalidateQueries({ queryKey: orpc.auth.me.key() });
     void queryClient.invalidateQueries({ queryKey: orpc.admin.admins.list.key() });
-    coverCrop.clearCover();
     toast.success('个人资料已更新');
     onClose();
   };
@@ -229,7 +208,7 @@ const ProfileDialogForm = ({
                     aria-label="选择头像文件"
                     className="hidden"
                     type="file"
-                    onChange={handleFileChange}
+                    onChange={media.handleFileInputChange}
                   />
                   <Button
                     isDisabled={isSubmitting}
@@ -242,32 +221,25 @@ const ProfileDialogForm = ({
                     更换头像
                   </Button>
 
-                  {coverCrop.coverFile !== null ? (
+                  {media.state.kind === 'staged' ? (
                     <Button
                       isDisabled={isSubmitting}
                       size="sm"
                       type="button"
                       variant="tertiary"
-                      onPress={() => {
-                        deferredUpload.invalidateCache();
-                        coverCrop.clearCover();
-                        setFormError(null);
-                      }}
+                      onPress={media.reset}
                     >
                       <Undo2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
                       撤销新头像
                     </Button>
                   ) : admin.avatarUrl !== null ? (
-                    clearRequested ? (
+                    media.state.kind === 'cleared' ? (
                       <Button
                         isDisabled={isSubmitting}
                         size="sm"
                         type="button"
                         variant="tertiary"
-                        onPress={() => {
-                          setClearRequested(false);
-                          setFormError(null);
-                        }}
+                        onPress={media.reset}
                       >
                         <RotateCcw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
                         撤销清除
@@ -278,10 +250,7 @@ const ProfileDialogForm = ({
                         size="sm"
                         type="button"
                         variant="tertiary"
-                        onPress={() => {
-                          setClearRequested(true);
-                          setFormError(null);
-                        }}
+                        onPress={media.markCleared}
                       >
                         <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
                         清除头像
@@ -292,20 +261,11 @@ const ProfileDialogForm = ({
               </div>
             </div>
 
-            {uploadProgress !== null ? (
-              <ProgressBar
-                aria-label="头像上传进度"
-                color="accent"
-                size="sm"
-                value={uploadProgress.percent}
-              >
-                <Label className="text-xs text-muted">正在上传头像（{uploadProgress.speed}）</Label>
-                <ProgressBar.Output className="text-xs tabular-nums" />
-                <ProgressBar.Track>
-                  <ProgressBar.Fill />
-                </ProgressBar.Track>
-              </ProgressBar>
-            ) : null}
+            <MediaUploadProgress
+              ariaLabel={media.presetConfig.uploadProgressAriaLabel}
+              label={media.presetConfig.uploadProgressLabel}
+              progress={uploadProgress}
+            />
 
             <TextField
               fullWidth
@@ -348,25 +308,7 @@ const ProfileDialogForm = ({
         </Modal.Footer>
       </form>
 
-      <CoverCropDialog
-        aspect={AVATAR_ASPECT_RATIO}
-        cropShape="round"
-        fileName={coverCrop.sourceFileName}
-        imageSrc={coverCrop.cropSourceUrl}
-        open={coverCrop.cropDialogOpen}
-        title="裁剪头像"
-        onCancel={() => {
-          coverCrop.cancelCrop();
-          onCropOpenChange(false);
-        }}
-        onConfirm={(croppedFile) => {
-          deferredUpload.invalidateCache();
-          setClearRequested(false);
-          setFormError(null);
-          coverCrop.confirmCrop(croppedFile);
-          onCropOpenChange(false);
-        }}
-      />
+      <CoverCropDialog {...media.cropDialogProps} />
     </>
   );
 };

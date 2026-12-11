@@ -1,12 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { WORK_COVER_ASPECT_RATIO, WorkCover } from '@/components/WorkCover';
+import { WorkCover } from '@/components/WorkCover';
 
 describe('WorkCover', () => {
-  it('导出 278/400 纸书比例常量并在容器保留比例样式', () => {
-    expect(WORK_COVER_ASPECT_RATIO).toBeCloseTo(278 / 400);
-
+  it('在容器保留 278/400 纸书比例样式', () => {
     const { container } = render(<WorkCover alt="白夜回声" src="data:image/svg+xml,<svg/>" />);
     const root = container.firstElementChild;
     expect(root?.className).toContain('aspect-278/400');

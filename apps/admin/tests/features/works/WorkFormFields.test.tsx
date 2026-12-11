@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useWorkForm } from '@/features/works/hooks/useWorkForm';
 import {
   assembleWorkTagIds,
   DEFAULT_CREATE_WORK_VALUES,
@@ -10,7 +11,7 @@ import {
   WORK_GROUP_MAX_LENGTH,
 } from '@/features/works/work-form.schema';
 import type { WorkFormValues } from '@/features/works/work-form.schema';
-import { useWorkForm, WorkFormFields } from '@/features/works/WorkFormFields';
+import { WorkFormFields } from '@/features/works/WorkFormFields';
 import { queryClient } from '@/lib/query-client';
 
 import { jsonResponse } from '../auth/auth-test-helpers';
