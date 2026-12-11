@@ -1,5 +1,5 @@
 import { toast } from '@heroui/react';
-import { ORPCError } from '@orpc/client';
+import { createORPCErrorFromJson, ORPCError } from '@orpc/client';
 import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,7 +15,7 @@ import { createOrpcUploadTransport } from '@/features/upload/transport';
 import type { OrpcUploadClient } from '@/features/upload/transport';
 import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import type { WorkUploadDialogContext } from '@/features/upload/upload-dialog.store';
-import { orpc } from '@/lib/orpc';
+import { orpc } from '@/lib/orpc/client';
 import { queryClient } from '@/lib/query-client';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
 import { APP_ERRORS } from '@moelian/contracts/errors';
@@ -227,11 +227,19 @@ describe('formatAdminUploadError、缓存失效、通知与登出清理', () => 
     );
     expect(
       formatAdminUploadError(
-        new ORPCError('UPLOAD_STATE_CONFLICT', {
+        createORPCErrorFromJson({
+          defined: true,
+          code: 'UPLOAD_STATE_CONFLICT',
           message: '目标章节内容已被其他操作更新，请刷新后重试',
+          data: undefined,
         }),
       ),
     ).toBe('目标章节内容已被其他操作更新，请刷新后重试');
+    expect(
+      formatAdminUploadError(
+        new ORPCError('INTERNAL_SERVER_ERROR', { message: 'raw postgres detail' }),
+      ),
+    ).toBe('上传操作失败，请稍后重试');
 
     const leakedMessage = formatAdminUploadError(
       new Error(
@@ -300,10 +308,10 @@ describe('formatAdminUploadError、缓存失效、通知与登出清理', () => 
 
     await import('@/app/router');
     useUploadDialogStore.getState().openForWork({
-      workId: 7,
-      workTitle: '月夜物语',
+      id: 7,
+      title: '月夜物语',
       contentType: ContentType.Manga,
-      workStatus: PublishStatus.Draft,
+      status: PublishStatus.Draft,
     });
     const resetSpy = vi.spyOn(uploadEngine, 'resetSession').mockResolvedValueOnce();
     const clearCacheSpy = vi.spyOn(queryClient, 'clear');
@@ -320,7 +328,6 @@ describe('formatAdminUploadError、缓存失效、通知与登出清理', () => 
 describe('useUploadDialogStore', () => {
   it('支持单作品（含替换）开关切换、递增 sessionId 并在 close 时清空上下文', () => {
     const expectedWorkContext: WorkUploadDialogContext = {
-      mode: 'work',
       workId: 7,
       workTitle: '月夜物语',
       contentType: ContentType.Manga,
@@ -333,17 +340,19 @@ describe('useUploadDialogStore', () => {
     };
 
     const initialSession = useUploadDialogStore.getState().sessionId;
-    useUploadDialogStore.getState().openForWork({
-      workId: 7,
-      workTitle: '月夜物语',
-      contentType: ContentType.Manga,
-      workStatus: PublishStatus.Draft,
-      replaceChapter: {
+    useUploadDialogStore.getState().openForWork(
+      {
+        id: 7,
+        title: '月夜物语',
+        contentType: ContentType.Manga,
+        status: PublishStatus.Draft,
+      },
+      {
         id: 21,
         title: '第一话',
         status: PublishStatus.Published,
       },
-    });
+    );
     expect(useUploadDialogStore.getState().isOpen).toBe(true);
     expect(useUploadDialogStore.getState().sessionId).toBe(initialSession + 1);
     expect(useUploadDialogStore.getState().context).toEqual(expectedWorkContext);

@@ -1,4 +1,3 @@
-import { isDefinedError, ORPCError } from '@orpc/client';
 import type { z } from 'zod';
 
 import type { StatusBadgeTone } from '@/components/StatusBadge';
@@ -135,14 +134,4 @@ export const buildMainSiteWorkUrl = (
   const baseUrl = mainSiteUrl.trim().replace(TRAILING_SLASH_RE, '');
   const segment = contentType === ContentType.Manga ? 'manga' : 'novel';
   return `${baseUrl}/${segment}/${workId}`;
-};
-
-export const extractWorkErrorMessage = (error: unknown, fallback: string): string => {
-  if (error instanceof ORPCError && isDefinedError(error)) {
-    const message = error.message.trim();
-    if (message.length > 0) {
-      return message;
-    }
-  }
-  return fallback;
 };

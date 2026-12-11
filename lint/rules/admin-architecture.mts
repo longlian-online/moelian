@@ -5,7 +5,7 @@ const VALID_HOOK_FILE_RE = /^hooks\/use[A-Z][A-Za-z0-9]*\.ts$/;
 const PAGE_VIEW_EXPORT_RE = /PageView(?:Props)?$/;
 const TEST_ONLY_RESET_RE = /ForTests$/;
 
-const ORPC_FILE = 'lib/orpc.ts';
+const ORPC_FILE = 'lib/orpc/client.ts';
 const ROUTER_FILE = 'app/router.tsx';
 const GENERATED_ROUTE_TREE_FILE = 'routeTree.gen.ts';
 
@@ -22,7 +22,7 @@ const MESSAGES = {
     '{{symbol}} 仅允许在组合根 apps/admin/src/app/router.tsx 中调用，禁止在业务或工具模块散落装配。',
   noTestResetInProd: '生产源码 apps/admin/src/ 禁止导入测试复位函数 {{symbol}}。',
   noDirectOrpcClient:
-    '管理端禁止绕过 @/lib/orpc 直接构造 {{symbol}}，请统一复用 orpc / orpcClient 以确保认证注入与 401 单飞续期生效。',
+    '管理端禁止绕过 @/lib/orpc/client 直接构造 {{symbol}}，请统一复用 orpc / orpcClient 以确保认证注入与 401 单飞续期生效。',
   routeMustDeclareStaticData:
     '薄路由文件必须在 createFileRoute(...) 配置中声明 staticData（缺少：{{missing}}），保持 TanStack Router 为唯一拓扑真源。',
   routeStaticDataMustBePureScalar:

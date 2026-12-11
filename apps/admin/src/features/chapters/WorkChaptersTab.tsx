@@ -10,7 +10,7 @@ import {
   Tooltip,
 } from '@heroui/react';
 import { safe } from '@orpc/client';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
@@ -36,12 +36,11 @@ import { PublishPulse } from '@/components/PublishPulse';
 import { StatusBadge } from '@/components/StatusBadge';
 import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
 import { TruncatedText } from '@/components/TruncatedText';
-import { invalidateWorkChapterCaches } from '@/features/works/work-cache';
-import type { WorkStudioSearch } from '@/features/works/work-search-params';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode } from '@/lib/orpc/error';
+import { invalidateWorkChapterCaches } from '@/lib/query-keys';
 import { confirm } from '@/stores/confirm.store';
 import { AdminChapterListQuerySchema } from '@moelian/contracts/admin';
 import type {
@@ -80,10 +79,16 @@ const RESOURCE_NOT_READY_CODE: AppErrorCode = 'RESOURCE_NOT_READY';
 
 const columnHelper = createDataTableColumnHelper<AdminChapterListItem>();
 
+interface WorkChaptersSearch {
+  q?: string;
+  status?: PublishStatus;
+  order?: SortOrder;
+}
+
 export interface WorkChaptersTabProps {
   work: AdminWorkDetail;
-  search: WorkStudioSearch;
-  onSearchChange: (next: WorkStudioSearch) => void;
+  search: WorkChaptersSearch;
+  onSearchChange: (patch: Partial<WorkChaptersSearch>) => void;
   onRequestUpload: () => void;
   onReplaceChapter: (chapter: AdminChapterListItem) => void;
   onWorkPublished?: () => void;
@@ -365,6 +370,7 @@ export const WorkChaptersTab = ({
   onReplaceChapter,
   onWorkPublished,
 }: WorkChaptersTabProps) => {
+  const queryClient = useQueryClient();
   const [isReordering, setIsReordering] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [pulseMap, setPulseMap] = useState<Record<number, number>>({});
@@ -388,7 +394,7 @@ export const WorkChaptersTab = ({
     (search.q !== undefined && search.q.trim().length > 0) || currentStatus !== undefined;
 
   const [searchDraft, setSearchDraft] = useDebouncedSearchValue(search.q, (nextQ) => {
-    onSearchChange({ ...search, q: nextQ });
+    onSearchChange({ q: nextQ });
   });
 
   const chaptersQuery = useQuery({
@@ -431,18 +437,17 @@ export const WorkChaptersTab = ({
   const handleToggleOrder = (): void => {
     const nextOrder = currentOrder === SortOrder.desc ? SortOrder.asc : SortOrder.desc;
     onSearchChange({
-      ...search,
       order: nextOrder === SortOrder.desc ? undefined : nextOrder,
     });
   };
 
   const handleStatusFilterChange = (nextKey: string | number | null): void => {
     if (nextKey === null || nextKey === ALL_STATUS_KEY) {
-      onSearchChange({ ...search, status: undefined });
+      onSearchChange({ status: undefined });
       return;
     }
     if (nextKey === PublishStatus.Published || nextKey === PublishStatus.Draft) {
-      onSearchChange({ ...search, status: nextKey });
+      onSearchChange({ status: nextKey });
     }
   };
 
@@ -830,7 +835,7 @@ export const WorkChaptersTab = ({
               size="sm"
               type="button"
               variant="secondary"
-              onPress={() => onSearchChange({ ...search, q: undefined, status: undefined })}
+              onPress={() => onSearchChange({ q: undefined, status: undefined })}
             >
               清空筛选
             </Button>

@@ -156,10 +156,10 @@ describe('UploadPreFlightDialog', () => {
 
     act(() => {
       useUploadDialogStore.getState().openForWork({
-        workId: 12,
-        workTitle: '晨星传',
+        id: 12,
+        title: '晨星传',
         contentType: ContentType.Manga,
-        workStatus: PublishStatus.Draft,
+        status: PublishStatus.Draft,
       });
     });
 
@@ -220,10 +220,10 @@ describe('UploadPreFlightDialog', () => {
 
     act(() => {
       useUploadDialogStore.getState().openForWork({
-        workId: 12,
-        workTitle: '晨星传',
+        id: 12,
+        title: '晨星传',
         contentType: ContentType.Manga,
-        workStatus: PublishStatus.Draft,
+        status: PublishStatus.Draft,
       });
     });
 
@@ -267,13 +267,15 @@ describe('UploadPreFlightDialog', () => {
     const replaceCommitSpy = vi.spyOn(uploadEngine, 'commit').mockResolvedValueOnce('job-rep-1');
 
     act(() => {
-      useUploadDialogStore.getState().openForWork({
-        workId: 12,
-        workTitle: '晨星传',
-        contentType: ContentType.Novel,
-        workStatus: PublishStatus.Published,
-        replaceChapter: { id: 99, title: '第一章', status: PublishStatus.Published },
-      });
+      useUploadDialogStore.getState().openForWork(
+        {
+          id: 12,
+          title: '晨星传',
+          contentType: ContentType.Novel,
+          status: PublishStatus.Published,
+        },
+        { id: 99, title: '第一章', status: PublishStatus.Published },
+      );
     });
 
     expect(await screen.findByTestId('preflight-replace-banner')).toBeTruthy();
@@ -309,10 +311,10 @@ describe('UploadPreFlightDialog', () => {
 
     act(() => {
       useUploadDialogStore.getState().openForWork({
-        workId: 15,
-        workTitle: '夜航记',
+        id: 15,
+        title: '夜航记',
         contentType: ContentType.Novel,
-        workStatus: PublishStatus.Draft,
+        status: PublishStatus.Draft,
       });
     });
 
@@ -434,10 +436,10 @@ describe('UploadPreFlightDialog', () => {
 
     act(() => {
       useUploadDialogStore.getState().openForWork({
-        workId: 12,
-        workTitle: '作品A',
+        id: 12,
+        title: '作品A',
         contentType: ContentType.Manga,
-        workStatus: PublishStatus.Draft,
+        status: PublishStatus.Draft,
       });
     });
     renderWithProviders(<UploadPreFlightDialog />);
@@ -450,10 +452,10 @@ describe('UploadPreFlightDialog', () => {
     act(() => {
       useUploadDialogStore.getState().close();
       useUploadDialogStore.getState().openForWork({
-        workId: 99,
-        workTitle: '作品B',
+        id: 99,
+        title: '作品B',
         contentType: ContentType.Manga,
-        workStatus: PublishStatus.Draft,
+        status: PublishStatus.Draft,
       });
     });
 

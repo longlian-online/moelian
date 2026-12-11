@@ -12,7 +12,8 @@ import {
   TextField,
   toast,
 } from '@heroui/react';
-import { isDefinedError, safe } from '@orpc/client';
+import { safe } from '@orpc/client';
+import { useQueryClient } from '@tanstack/react-query';
 import { ImageOff, ImagePlus, RotateCcw, Tag, Trash2, Undo2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
@@ -22,13 +23,12 @@ import { CoverCropDialog, TAG_COVER_ASPECT_RATIO } from '@/features/media/CoverC
 import { useCoverCrop } from '@/features/media/useCoverCrop';
 import { useDeferredResourceUpload } from '@/features/media/useDeferredResourceUpload';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { AdminTagCreateBodySchema, AdminTagUpdateBodySchema } from '@moelian/contracts/admin';
 import type { AdminTagListItem } from '@moelian/contracts/admin';
 import { TagKindSchema } from '@moelian/contracts/common';
 import type { TagKind } from '@moelian/contracts/common';
-import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
 
@@ -63,6 +63,7 @@ const TagFormBody = ({
   onCropOpenChange,
   onClose,
 }: TagFormBodyProps) => {
+  const queryClient = useQueryClient();
   const isEditing = editingTag !== null;
   const isKindLocked = isEditing && editingTag.workTotal > 0;
 
@@ -184,33 +185,33 @@ const TagFormBody = ({
         onClose();
         return;
       }
-      const code = isDefinedError(result.error)
-        ? result.error.code
-        : extractOrpcErrorCode(result.error);
+      const code = extractOrpcErrorCode(result.error);
+      const message = resolveOrpcErrorMessage(
+        result.error,
+        isEditing ? '更新标签失败，请稍后重试' : '创建标签失败，请稍后重试',
+      );
       if (code === TAG_CONFLICT_CODE) {
-        setNameError(APP_ERRORS.TAG_CONFLICT.message);
+        setNameError(message);
         return;
       }
       if (code === TAG_KIND_LOCKED_CODE) {
-        const message = APP_ERRORS.TAG_KIND_LOCKED.message;
         setKindError(message);
         toast.warning(message);
         return;
       }
       if (code === RESOURCE_INVALID_CODE) {
         deferredUpload.invalidateCache();
-        const message = APP_ERRORS.RESOURCE_INVALID.message;
         setFormError(message);
         toast.danger(message);
         return;
       }
       if (code === TAG_NOT_FOUND_CODE) {
-        toast.warning(APP_ERRORS.TAG_NOT_FOUND.message);
+        toast.warning(message);
         void queryClient.invalidateQueries({ queryKey: orpc.admin.tags.key() });
         onClose();
         return;
       }
-      setFormError(isEditing ? '更新标签失败，请稍后重试' : '创建标签失败，请稍后重试');
+      setFormError(message);
       return;
     }
 

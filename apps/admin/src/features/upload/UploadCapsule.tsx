@@ -17,7 +17,7 @@ import { useState } from 'react';
 import { MotionSize } from '@/components/motion/MotionSize';
 import { TruncatedText } from '@/components/TruncatedText';
 import { MOTION_SIZE_DURATION_MS, MOTION_TWEEN } from '@/lib/motion';
-import { orpc } from '@/lib/orpc';
+import { orpc } from '@/lib/orpc/client';
 import { tv } from '@/lib/tv';
 import { confirm } from '@/stores/confirm.store';
 import type { UploadJobSnapshot, UploadJobStatus } from '@moelian/upload-engine/client';

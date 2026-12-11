@@ -12,7 +12,7 @@ import {
   LoginSearchSchema,
   sanitizeRedirectPath,
 } from '@/features/auth/redirect';
-import { resetOrpcAuthForTests } from '@/lib/orpc';
+import { resetOrpcAuthForTests } from '@/lib/orpc/client';
 import { createAppQueryClient } from '@/lib/query-client';
 import { routeTree } from '@/routeTree.gen';
 import type { AuthTokenResponse } from '@moelian/contracts/auth';

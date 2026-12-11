@@ -15,7 +15,7 @@ import {
   isSessionInvalidatedError,
   orpcClient,
   resetOrpcAuthForTests,
-} from '@/lib/orpc';
+} from '@/lib/orpc/client';
 import { queryClient } from '@/lib/query-client';
 import type { AuthTokenResponse } from '@moelian/contracts/auth';
 import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
@@ -25,7 +25,7 @@ import {
   MOCK_ADMIN,
   orpcErrorResponse,
   setupTestAuthRuntime,
-} from '../features/auth/auth-test-helpers';
+} from '../../features/auth/auth-test-helpers';
 
 const resolveRequestUrl = (input: Parameters<typeof fetch>[0]): string => {
   if (typeof input === 'string') {

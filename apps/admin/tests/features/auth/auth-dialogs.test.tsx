@@ -1,6 +1,8 @@
 import { toast } from '@heroui/react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppShell } from '@/app/AppShell';
@@ -12,7 +14,8 @@ import { MemberMenu } from '@/features/auth/MemberMenu';
 import { ProfileDialog } from '@/features/auth/ProfileDialog';
 import * as coverEncode from '@/features/media/cover-encode';
 import { uploadEngine } from '@/features/upload/engine';
-import { resetOrpcAuthForTests } from '@/lib/orpc';
+import { resetOrpcAuthForTests } from '@/lib/orpc/client';
+import { createAppQueryClient } from '@/lib/query-client';
 import { useUiStore } from '@/stores/ui.store';
 import type { AuthAdmin, AuthTokenResponse } from '@moelian/contracts/auth';
 import { APP_ERRORS } from '@moelian/contracts/errors';
@@ -187,6 +190,17 @@ describe('LoginPage', () => {
   });
 });
 
+const renderWithIsolatedQueryClient = (ui: ReactElement) => {
+  const client = createAppQueryClient();
+  const result = render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return {
+    ...result,
+    client,
+    rerender: (nextUi: ReactElement) =>
+      result.rerender(<QueryClientProvider client={client}>{nextUi}</QueryClientProvider>),
+  };
+};
+
 describe('ProfileDialog', () => {
   beforeEach(() => {
     resetOrpcAuthForTests();
@@ -212,7 +226,7 @@ describe('ProfileDialog', () => {
     const toastSuccessSpy = vi.spyOn(toast, 'success');
     const onOpenChange = vi.fn<(open: boolean) => void>();
 
-    render(<ProfileDialog isOpen onOpenChange={onOpenChange} />);
+    renderWithIsolatedQueryClient(<ProfileDialog isOpen onOpenChange={onOpenChange} />);
 
     const nicknameInput = screen.getByLabelText('显示昵称');
     await user.clear(nicknameInput);
@@ -250,7 +264,9 @@ describe('ProfileDialog', () => {
     vi.stubGlobal('fetch', fetchMock);
     const onOpenChange = vi.fn<(open: boolean) => void>();
 
-    const { rerender } = render(<ProfileDialog isOpen onOpenChange={onOpenChange} />);
+    const { rerender } = renderWithIsolatedQueryClient(
+      <ProfileDialog isOpen onOpenChange={onOpenChange} />,
+    );
 
     await user.click(screen.getByRole('button', { name: '清除头像' }));
     expect(screen.getByRole('button', { name: '撤销清除' })).toBeTruthy();
@@ -325,7 +341,7 @@ describe('ProfileDialog', () => {
     const toastDangerSpy = vi.spyOn(toast, 'danger');
     const onOpenChange = vi.fn<(open: boolean) => void>();
 
-    render(<ProfileDialog isOpen onOpenChange={onOpenChange} />);
+    renderWithIsolatedQueryClient(<ProfileDialog isOpen onOpenChange={onOpenChange} />);
 
     const fileInput = screen.getByLabelText('选择头像文件');
     await user.upload(fileInput, new File(['raw'], 'raw.png', { type: 'image/png' }));

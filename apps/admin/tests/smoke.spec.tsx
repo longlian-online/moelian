@@ -9,7 +9,7 @@ import {
   resolveApiEndpoint,
   resolveMainSiteUrl,
 } from '@/lib/env';
-import { orpc, orpcClient } from '@/lib/orpc';
+import { orpc, orpcClient } from '@/lib/orpc/client';
 import { createAppQueryClient } from '@/lib/query-client';
 
 const CounterProbe = () => {

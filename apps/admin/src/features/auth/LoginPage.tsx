@@ -7,10 +7,10 @@ import { DevEnvBadge } from '@/components/DevEnvBadge';
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { PasswordField } from '@/features/auth/auth-form-ui';
 import { commitLoginSession } from '@/features/auth/auth-refresh';
-import { extractOrpcErrorCode, orpcClient } from '@/lib/orpc';
+import { orpcClient } from '@/lib/orpc/client';
+import { resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { AuthLoginBodySchema } from '@moelian/contracts/auth';
 import type { AuthTokenResponse } from '@moelian/contracts/auth';
-import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 export interface LoginPageProps {
@@ -22,11 +22,11 @@ interface LoginFieldErrors {
   password: string | null;
 }
 
-const LOGIN_ERROR_MESSAGES: Partial<Readonly<Record<AppErrorCode, string>>> = {
-  INVALID_CREDENTIALS: APP_ERRORS.INVALID_CREDENTIALS.message,
-  ADMIN_DISABLED: APP_ERRORS.ADMIN_DISABLED.message,
-  TOO_MANY_REQUESTS: APP_ERRORS.TOO_MANY_REQUESTS.message,
-};
+const LOGIN_ALLOWED_ERROR_CODES: ReadonlyArray<AppErrorCode> = [
+  'INVALID_CREDENTIALS',
+  'ADMIN_DISABLED',
+  'TOO_MANY_REQUESTS',
+];
 
 const extractLoginFieldErrors = (zodError: z.ZodError): LoginFieldErrors => {
   let username: string | null = null;
@@ -40,17 +40,6 @@ const extractLoginFieldErrors = (zodError: z.ZodError): LoginFieldErrors => {
     }
   }
   return { username, password };
-};
-
-const resolveLoginErrorMessage = (error: unknown): string => {
-  const code = extractOrpcErrorCode(error);
-  if (code !== undefined && Object.hasOwn(LOGIN_ERROR_MESSAGES, code)) {
-    const mapped: unknown = Reflect.get(LOGIN_ERROR_MESSAGES, code);
-    if (typeof mapped === 'string') {
-      return mapped;
-    }
-  }
-  return '登录失败，请稍后重试';
 };
 
 export const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
@@ -106,7 +95,11 @@ export const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
     setIsSubmitting(false);
 
     if (error !== null) {
-      setFormError(resolveLoginErrorMessage(error));
+      setFormError(
+        resolveOrpcErrorMessage(error, '登录失败，请稍后重试', {
+          allowCodes: LOGIN_ALLOWED_ERROR_CODES,
+        }),
+      );
       return;
     }
 

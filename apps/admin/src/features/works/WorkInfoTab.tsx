@@ -1,12 +1,12 @@
 import { Button, Spinner, toast } from '@heroui/react';
 import { useSelector } from '@tanstack/react-form';
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Layers, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { useDirtyLeaveBlocker } from '@/hooks/useDirtyLeaveBlocker';
-import { orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { orpc, orpcClient } from '@/lib/orpc/client';
 import type { AdminWorkDetail } from '@moelian/contracts/admin';
 
 import { useWorkFormSubmission } from './useWorkFormSubmission';
@@ -27,6 +27,7 @@ export interface WorkInfoTabProps {
 }
 
 const WorkInfoTabBody = ({ work, onDeleted, onNavigateChapters }: WorkInfoTabProps) => {
+  const queryClient = useQueryClient();
   const serverValues = workDetailToFormValues(work);
   const [baselineValues, setBaselineValues] = useState<WorkFormValues>(serverValues);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -120,7 +121,7 @@ const WorkInfoTabBody = ({ work, onDeleted, onNavigateChapters }: WorkInfoTabPro
     if (isDeleting || submission.isSubmitting) {
       return;
     }
-    const outcome = await deleteWorkWithConfirm(work, setIsDeleting);
+    const outcome = await deleteWorkWithConfirm(queryClient, work, setIsDeleting);
     if (outcome === 'deleted') {
       allowNextNavigation();
       onDeleted();

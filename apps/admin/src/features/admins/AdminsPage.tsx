@@ -1,6 +1,7 @@
 import { Avatar, Button, SearchField, Tabs, toast, Tooltip } from '@heroui/react';
 import { safe } from '@orpc/client';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { KeyRound, Pencil, Power, Trash2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
@@ -14,8 +15,8 @@ import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { resolveAdminAvatarInitial } from '@/features/auth/admin-avatar';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { confirm } from '@/stores/confirm.store';
 import type { AdminListItem } from '@moelian/contracts/admin';
 import type { AccountStatus } from '@moelian/contracts/common';
@@ -205,25 +206,28 @@ const createAdminColumns = (ctx: AdminColumnsContext): Array<DataTableColumnDef<
     }),
   ]);
 
-const handleAdminMutationError = (error: unknown, fallbackMessage: string): void => {
+const handleAdminMutationError = (
+  queryClient: QueryClient,
+  error: unknown,
+  fallbackMessage: string,
+): void => {
   if (isSessionInvalidatedError(error)) {
     return;
   }
   const code = extractOrpcErrorCode(error);
-  if (code === SELF_ACTION_FORBIDDEN_CODE) {
-    toast.warning(APP_ERRORS.ADMIN_SELF_ACTION_FORBIDDEN.message);
+  const message = resolveOrpcErrorMessage(error, fallbackMessage);
+  if (code === SELF_ACTION_FORBIDDEN_CODE || code === LAST_ACTIVE_REQUIRED_CODE) {
+    toast.warning(message);
     void queryClient.invalidateQueries({ queryKey: orpc.admin.admins.key() });
     return;
   }
-  if (code === LAST_ACTIVE_REQUIRED_CODE) {
-    toast.warning(APP_ERRORS.LAST_ACTIVE_ADMIN_REQUIRED.message);
-    void queryClient.invalidateQueries({ queryKey: orpc.admin.admins.key() });
-    return;
-  }
-  toast.danger(fallbackMessage);
+  toast.danger(message);
 };
 
-const handleToggleAdminStatus = async (target: AdminListItem): Promise<void> => {
+const handleToggleAdminStatus = async (
+  queryClient: QueryClient,
+  target: AdminListItem,
+): Promise<void> => {
   const nextStatus: AccountStatus = target.status === 'Active' ? 'Disabled' : 'Active';
   const isDisabling = nextStatus === 'Disabled';
   const agreed = await confirm({
@@ -245,7 +249,7 @@ const handleToggleAdminStatus = async (target: AdminListItem): Promise<void> => 
     }),
   );
   if (error !== null) {
-    handleAdminMutationError(error, '更新成员状态失败，请稍后重试');
+    handleAdminMutationError(queryClient, error, '更新成员状态失败，请稍后重试');
     return;
   }
 
@@ -253,7 +257,10 @@ const handleToggleAdminStatus = async (target: AdminListItem): Promise<void> => 
   void queryClient.invalidateQueries({ queryKey: orpc.admin.admins.key() });
 };
 
-const handleDeleteAdmin = async (target: AdminListItem): Promise<void> => {
+const handleDeleteAdmin = async (
+  queryClient: QueryClient,
+  target: AdminListItem,
+): Promise<void> => {
   const agreed = await confirm({
     title: '删除管理员账号',
     description: `确认删除「${target.nickname}（@${target.username}）」吗？删除后将释放头像并立即吊销全部登录会话。`,
@@ -266,7 +273,7 @@ const handleDeleteAdmin = async (target: AdminListItem): Promise<void> => {
 
   const { error } = await safe(orpcClient.admin.admins.delete({ params: { id: target.id } }));
   if (error !== null) {
-    handleAdminMutationError(error, '删除成员失败，请稍后重试');
+    handleAdminMutationError(queryClient, error, '删除成员失败，请稍后重试');
     return;
   }
 
@@ -275,6 +282,7 @@ const handleDeleteAdmin = async (target: AdminListItem): Promise<void> => {
 };
 
 export const AdminsPage = () => {
+  const queryClient = useQueryClient();
   const search = useSearch({ from: '/_authenticated/admins' });
   const navigate = useNavigate({ from: '/admins' });
 
@@ -330,7 +338,7 @@ export const AdminsPage = () => {
       }),
     );
     if (error !== null) {
-      handleAdminMutationError(error, '重置密码失败，请稍后重试');
+      handleAdminMutationError(queryClient, error, '重置密码失败，请稍后重试');
       return;
     }
 
@@ -348,13 +356,13 @@ export const AdminsPage = () => {
     siteActiveAdminCount,
     onEditNickname: setEditingAdmin,
     onToggleStatus: (admin) => {
-      void handleToggleAdminStatus(admin);
+      void handleToggleAdminStatus(queryClient, admin);
     },
     onResetPassword: (admin) => {
       void handleResetPassword(admin);
     },
     onDelete: (admin) => {
-      void handleDeleteAdmin(admin);
+      void handleDeleteAdmin(queryClient, admin);
     },
   });
 

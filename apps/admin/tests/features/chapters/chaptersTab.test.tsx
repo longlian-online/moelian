@@ -12,7 +12,7 @@ import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
 import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import { DEFAULT_WORK_STUDIO_SEARCH } from '@/features/works/work-search-params';
 import type { WorkStudioSearch } from '@/features/works/work-search-params';
-import { orpc } from '@/lib/orpc';
+import { orpc } from '@/lib/orpc/client';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import type { AdminChapterListItem, AdminWorkDetail } from '@moelian/contracts/admin';
@@ -70,17 +70,12 @@ const ChaptersTabHarness = ({
           onReplaceChapter={
             onReplaceChapter ??
             ((chapter) => {
-              useUploadDialogStore.getState().openForWork({
-                workId: work.id,
-                workTitle: work.title,
-                contentType: work.contentType,
-                workStatus: work.status,
-                replaceChapter: { id: chapter.id, title: chapter.title, status: chapter.status },
-              });
+              useUploadDialogStore.getState().openForWork(work, chapter);
             })
           }
           onRequestUpload={onRequestUpload}
-          onSearchChange={(next) => {
+          onSearchChange={(patch) => {
+            const next = { ...search, ...patch };
             setSearch(next);
             onSearchSpy?.(next);
           }}
@@ -530,7 +525,6 @@ describe('WorkChaptersTab', () => {
     const dialogState = useUploadDialogStore.getState();
     expect(dialogState.isOpen).toBe(true);
     expect(dialogState.context).toEqual({
-      mode: 'work',
       workId: 28,
       workTitle: work.title,
       contentType: ContentType.Novel,

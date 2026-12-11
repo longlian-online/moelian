@@ -1,5 +1,6 @@
 import { Button, FieldError, Input, Label, Modal, Spinner, TextField, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
+import { useQueryClient } from '@tanstack/react-query';
 import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 
@@ -7,8 +8,8 @@ import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { commitProfileUpdate } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
-import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { AdminUpdateBodySchema } from '@moelian/contracts/admin';
 import type { AdminListItem } from '@moelian/contracts/admin';
 
@@ -30,6 +31,7 @@ const EditNicknameBody = ({
   onSubmittingChange,
   onClose,
 }: EditNicknameBodyProps) => {
+  const queryClient = useQueryClient();
   const [nickname, setNickname] = useState(admin.nickname);
   const [nicknameError, setNicknameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -62,7 +64,7 @@ const EditNicknameBody = ({
         onClose();
         return;
       }
-      setFormError('更新昵称失败，请稍后重试');
+      setFormError(resolveOrpcErrorMessage(error, '更新昵称失败，请稍后重试'));
       return;
     }
 

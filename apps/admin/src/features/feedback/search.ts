@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { orpc } from '@/lib/orpc';
+import { orpc } from '@/lib/orpc/client';
 import { AdminFeedbackListQuerySchema } from '@moelian/contracts/admin';
 import { QueryBooleanSchema } from '@moelian/contracts/common';
 

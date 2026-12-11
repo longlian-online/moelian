@@ -1,8 +1,6 @@
-import { isDefinedError, ORPCError } from '@orpc/client';
-
-import { APP_ERROR_MESSAGE_MAP, extractOrpcErrorCode } from '@/lib/orpc';
+import { resolveOrpcErrorMessage } from '@/lib/orpc/error';
+import type { OrpcErrorOverrides } from '@/lib/orpc/error';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
-import type { AppErrorCode } from '@moelian/contracts/errors';
 
 interface ChapterDowngradeCheckInput {
   workStatus: PublishStatus;
@@ -10,9 +8,9 @@ interface ChapterDowngradeCheckInput {
   targetChapters: Array<{ status: PublishStatus }>;
 }
 
-const CHAPTER_ERROR_OVERRIDES: ReadonlyMap<string, string> = new Map<AppErrorCode, string>([
-  ['RESOURCE_NOT_READY', '该章节资源尚未就绪，暂无法执行此操作'],
-]);
+export const CHAPTER_ERROR_OVERRIDES: OrpcErrorOverrides = {
+  RESOURCE_NOT_READY: '该章节资源尚未就绪，暂无法执行此操作',
+};
 
 export const formatChapterSizeMeta = (
   contentType: ContentType,
@@ -52,23 +50,4 @@ export const formatDowngradeConfirmMessage = (
 export const resolveChapterErrorMessage = (
   error: unknown,
   fallback = '操作失败，请稍后重试',
-): string => {
-  if (error instanceof ORPCError && isDefinedError(error)) {
-    const code = extractOrpcErrorCode(error);
-    if (code !== undefined) {
-      const overridden = CHAPTER_ERROR_OVERRIDES.get(code);
-      if (overridden !== undefined) {
-        return overridden;
-      }
-      const mapped = APP_ERROR_MESSAGE_MAP.get(code);
-      if (mapped !== undefined) {
-        return mapped;
-      }
-    }
-    const trimmed = error.message.trim();
-    if (trimmed.length > 0) {
-      return trimmed;
-    }
-  }
-  return fallback;
-};
+): string => resolveOrpcErrorMessage(error, fallback, { overrides: CHAPTER_ERROR_OVERRIDES });

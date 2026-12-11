@@ -596,6 +596,30 @@ describe('monorepo cross-package boundary lint rules', () => {
       expectedMessage: 'apps/admin/src/features 业务域层禁止反向依赖 app / routes 或应用入口',
     },
     {
+      name: 'apps/admin/src/features/upload 反向导入 @/features/works',
+      dir: 'apps/admin/src/features/upload',
+      code: "import { formatWorkCount } from '@/features/works/work-display';\nexport const fn = formatWorkCount;\n",
+      expectedMessage: 'features/upload 与 features/chapters 禁止反向依赖 features/works',
+    },
+    {
+      name: 'apps/admin/src/features/chapters 反向类型导入 @/features/works',
+      dir: 'apps/admin/src/features/chapters',
+      code: "import type { WorkStudioSearch } from '@/features/works/work-search-params';\nexport type Probe = WorkStudioSearch;\n",
+      expectedMessage: 'features/upload 与 features/chapters 禁止反向依赖 features/works',
+    },
+    {
+      name: 'apps/admin/src/features 直接导入 ORPCError / isDefinedError 拼装错误解析',
+      dir: 'apps/admin/src/features/tags',
+      code: "import { isDefinedError, ORPCError } from '@orpc/client';\nexport const refs = [isDefinedError, ORPCError];\n",
+      expectedMessage: '业务域禁止直接导入 ORPCError / isDefinedError 拼装平行错误解析',
+    },
+    {
+      name: 'apps/admin/src/features 视图直接导入全局 queryClient 单例',
+      dir: 'apps/admin/src/features/tags',
+      code: "import { queryClient } from '@/lib/query-client';\nexport const qc = queryClient;\n",
+      expectedMessage: '业务域禁止直接导入全局 queryClient 单例',
+    },
+    {
       name: 'apps/admin/src/routes 直接导入 auth-refresh 拼装鉴权守卫',
       dir: 'apps/admin/src/routes',
       code: "import { refreshSession } from '@/features/auth/auth-refresh';\nexport const fn = refreshSession;\n",
@@ -727,13 +751,33 @@ describe('monorepo cross-package boundary lint rules', () => {
       'apps/admin/src/components',
       [
         "import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';",
+        "import { resolveOrpcErrorMessage } from '@/lib/orpc/error';",
         "import { cn } from '@/lib/tv';",
         "import { useConfirmStore } from '@/stores/confirm.store';",
         '',
-        'export const probe = { useDialogOpenSession, cn, useConfirmStore };',
+        'export const probe = { useDialogOpenSession, resolveOrpcErrorMessage, cn, useConfirmStore };',
         '',
       ].join('\n'),
     );
     expect(componentResult.status).toBe(0);
+
+    const chapterFeatureResult = lintTemporaryFile(
+      'apps/admin/src/features/chapters',
+      [
+        "import { safe } from '@orpc/client';",
+        '',
+        "import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';",
+        "import { invalidateWorkChapterCaches } from '@/lib/query-keys';",
+        '',
+        'export const probe = {',
+        '  safe,',
+        '  extractOrpcErrorCode,',
+        '  resolveOrpcErrorMessage,',
+        '  invalidateWorkChapterCaches,',
+        '};',
+        '',
+      ].join('\n'),
+    );
+    expect(chapterFeatureResult.status).toBe(0);
   });
 });

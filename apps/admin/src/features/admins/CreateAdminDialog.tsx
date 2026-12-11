@@ -8,17 +8,17 @@ import {
   Spinner,
   TextField,
 } from '@heroui/react';
-import { isDefinedError, safe } from '@orpc/client';
+import { safe } from '@orpc/client';
+import { useQueryClient } from '@tanstack/react-query';
 import { UserPlus } from 'lucide-react';
 import { useState } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { AdminCreateBodySchema } from '@moelian/contracts/admin';
 import type { AdminCreateOutput } from '@moelian/contracts/admin';
-import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 const USERNAME_CONFLICT_CODE: AppErrorCode = 'USERNAME_CONFLICT';
@@ -42,6 +42,7 @@ const CreateAdminFormBody = ({
   onClose,
   onCreated,
 }: CreateAdminFormBodyProps) => {
+  const queryClient = useQueryClient();
   const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
   const [usernameError, setUsernameError] = useState<string | null>(null);
@@ -83,12 +84,12 @@ const CreateAdminFormBody = ({
         onClose();
         return;
       }
-      const code = isDefinedError(error) ? error.code : extractOrpcErrorCode(error);
-      if (code === USERNAME_CONFLICT_CODE) {
-        setUsernameError(APP_ERRORS.USERNAME_CONFLICT.message);
+      const message = resolveOrpcErrorMessage(error, '创建成员失败，请稍后重试');
+      if (extractOrpcErrorCode(error) === USERNAME_CONFLICT_CODE) {
+        setUsernameError(message);
         return;
       }
-      setFormError('创建成员失败，请稍后重试');
+      setFormError(message);
       return;
     }
 

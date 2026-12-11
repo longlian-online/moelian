@@ -18,7 +18,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { StatusBadge } from '@/components/StatusBadge';
-import { orpc } from '@/lib/orpc';
+import { orpc } from '@/lib/orpc/client';
 import { cn } from '@/lib/tv';
 import {
   ContentTypeSchema,

@@ -1,27 +1,24 @@
 import { create } from 'zustand';
 
+import type { AdminChapterListItem, AdminWorkListItem } from '@moelian/contracts/admin';
 import type { ContentType, PublishStatus } from '@moelian/contracts/common';
 
-interface WorkUploadReplaceChapter {
-  id: number;
-  title: string;
-  status: PublishStatus;
-}
+type WorkUploadTarget = Pick<AdminWorkListItem, 'id' | 'title' | 'contentType' | 'status'>;
+type ChapterReplaceTarget = Pick<AdminChapterListItem, 'id' | 'title' | 'status'>;
 
 export interface WorkUploadDialogContext {
-  mode: 'work';
   workId: number;
   workTitle: string;
   contentType: ContentType;
   workStatus: PublishStatus;
-  replaceChapter?: WorkUploadReplaceChapter;
+  replaceChapter?: ChapterReplaceTarget;
 }
 
 interface UploadDialogState {
   isOpen: boolean;
   sessionId: number;
   context: WorkUploadDialogContext | null;
-  openForWork: (context: Omit<WorkUploadDialogContext, 'mode'>) => void;
+  openForWork: (work: WorkUploadTarget, replaceChapter?: ChapterReplaceTarget) => void;
   close: () => void;
 }
 
@@ -29,11 +26,25 @@ export const useUploadDialogStore = create<UploadDialogState>()((set) => ({
   isOpen: false,
   sessionId: 0,
   context: null,
-  openForWork: (context) =>
+  openForWork: (work, replaceChapter) =>
     set((state) => ({
       isOpen: true,
       sessionId: state.sessionId + 1,
-      context: { mode: 'work', ...context },
+      context: {
+        workId: work.id,
+        workTitle: work.title,
+        contentType: work.contentType,
+        workStatus: work.status,
+        ...(replaceChapter !== undefined
+          ? {
+              replaceChapter: {
+                id: replaceChapter.id,
+                title: replaceChapter.title,
+                status: replaceChapter.status,
+              },
+            }
+          : {}),
+      },
     })),
   close: () =>
     set({

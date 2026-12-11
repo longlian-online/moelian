@@ -1,15 +1,14 @@
 import { toast } from '@heroui/react';
 import { safe } from '@orpc/client';
+import type { QueryClient } from '@tanstack/react-query';
 
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { confirm } from '@/stores/confirm.store';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
 import { PublishStatus } from '@moelian/contracts/common';
 import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
-
-import { extractWorkErrorMessage } from './work-display';
 
 const WORK_NO_PUBLISHED_CHAPTERS_CODE: AppErrorCode = 'WORK_NO_PUBLISHED_CHAPTERS';
 const WORK_HAS_CHAPTERS_CODE: AppErrorCode = 'WORK_HAS_CHAPTERS';
@@ -42,6 +41,7 @@ export type ToggleWorkStatusResult =
   | { outcome: 'cancelled' | 'blocked' | 'error' };
 
 export const toggleWorkPublishStatus = async (
+  queryClient: QueryClient,
   work: WorkActionTarget,
   onPendingChange?: (pending: boolean) => void,
 ): Promise<ToggleWorkStatusResult> => {
@@ -78,13 +78,13 @@ export const toggleWorkPublishStatus = async (
     if (isSessionInvalidatedError(error)) {
       return { outcome: 'error' };
     }
-    const code = extractOrpcErrorCode(error);
-    if (code === WORK_NO_PUBLISHED_CHAPTERS_CODE) {
-      toast.warning(extractWorkErrorMessage(error, WORK_PUBLISH_GUARD_TOOLTIP));
+    const message = resolveOrpcErrorMessage(error, '更新作品状态失败，请稍后重试');
+    if (extractOrpcErrorCode(error) === WORK_NO_PUBLISHED_CHAPTERS_CODE) {
+      toast.warning(message);
       void queryClient.invalidateQueries({ queryKey: orpc.admin.works.key() });
       return { outcome: 'error' };
     }
-    toast.danger(extractWorkErrorMessage(error, '更新作品状态失败，请稍后重试'));
+    toast.danger(message);
     return { outcome: 'error' };
   }
 
@@ -100,6 +100,7 @@ export const toggleWorkPublishStatus = async (
 export type DeleteWorkResult = 'deleted' | 'cancelled' | 'blocked' | 'error';
 
 export const deleteWorkWithConfirm = async (
+  queryClient: QueryClient,
   work: WorkActionTarget,
   onPendingChange?: (pending: boolean) => void,
 ): Promise<DeleteWorkResult> => {
@@ -128,13 +129,13 @@ export const deleteWorkWithConfirm = async (
     if (isSessionInvalidatedError(error)) {
       return 'error';
     }
-    const code = extractOrpcErrorCode(error);
-    if (code === WORK_HAS_CHAPTERS_CODE) {
-      toast.warning(extractWorkErrorMessage(error, APP_ERRORS.WORK_HAS_CHAPTERS.message));
+    const message = resolveOrpcErrorMessage(error, '删除作品失败，请稍后重试');
+    if (extractOrpcErrorCode(error) === WORK_HAS_CHAPTERS_CODE) {
+      toast.warning(message);
       void queryClient.invalidateQueries({ queryKey: orpc.admin.works.key() });
       return 'error';
     }
-    toast.danger(extractWorkErrorMessage(error, '删除作品失败，请稍后重试'));
+    toast.danger(message);
     return 'error';
   }
 

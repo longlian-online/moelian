@@ -11,6 +11,7 @@ import {
   toast,
 } from '@heroui/react';
 import { safe } from '@orpc/client';
+import { useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, RotateCcw, Trash2, Undo2, UserRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
@@ -23,11 +24,10 @@ import { AVATAR_ASPECT_RATIO, CoverCropDialog } from '@/features/media/CoverCrop
 import { useCoverCrop } from '@/features/media/useCoverCrop';
 import { useDeferredResourceUpload } from '@/features/media/useDeferredResourceUpload';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { AuthUpdateProfileBodySchema } from '@moelian/contracts/auth';
 import type { AuthAdmin, AuthUpdateProfileBody } from '@moelian/contracts/auth';
-import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
 
@@ -53,6 +53,7 @@ const ProfileDialogForm = ({
   onCropOpenChange,
   onClose,
 }: ProfileDialogFormProps) => {
+  const queryClient = useQueryClient();
   const [nickname, setNickname] = useState(admin.nickname);
   const [clearRequested, setClearRequested] = useState(false);
   const [nicknameError, setNicknameError] = useState<string | null>(null);
@@ -155,13 +156,14 @@ const ProfileDialogForm = ({
         onClose();
         return;
       }
+      const message = resolveOrpcErrorMessage(error, '保存个人资料失败，请稍后重试');
       if (extractOrpcErrorCode(error) === RESOURCE_INVALID_CODE) {
         deferredUpload.invalidateCache();
-        setFormError(APP_ERRORS.RESOURCE_INVALID.message);
-        toast.danger(APP_ERRORS.RESOURCE_INVALID.message);
+        setFormError(message);
+        toast.danger(message);
         return;
       }
-      setFormError('保存个人资料失败，请稍后重试');
+      setFormError(message);
       return;
     }
 

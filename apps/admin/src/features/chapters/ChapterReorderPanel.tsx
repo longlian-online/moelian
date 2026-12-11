@@ -1,6 +1,6 @@
 import { Button, Skeleton, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDown,
   ArrowUp,
@@ -18,8 +18,8 @@ import { ErrorState } from '@/components/ErrorState';
 import { StatusBadge } from '@/components/StatusBadge';
 import { moveArrayItem } from '@/lib/dnd';
 import type { SortableId } from '@/lib/dnd';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode } from '@/lib/orpc/error';
 import { cn } from '@/lib/tv';
 import type { AdminChapterListItem } from '@moelian/contracts/admin';
 import { PublishStatus, SortOrder } from '@moelian/contracts/common';
@@ -213,6 +213,7 @@ const SortableChapterRow = ({
 };
 
 export const ChapterReorderPanel = ({ workId, onExit }: ChapterReorderPanelProps) => {
+  const queryClient = useQueryClient();
   const [draftOrder, setDraftOrder] = useState<DraftOrderState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 

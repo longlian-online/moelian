@@ -1,5 +1,5 @@
 import { buttonVariants, Card, Skeleton } from '@heroui/react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ChartColumn, FileText, Layers, Vote } from 'lucide-react';
 import { LayoutGroup } from 'motion/react';
@@ -11,12 +11,12 @@ import { MotionIndicator } from '@/components/motion/MotionIndicator';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { WorkAnalyticsTab } from '@/features/analytics/WorkAnalyticsTab';
 import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
-import { extractOrpcErrorCode } from '@/lib/orpc';
+import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
+import { extractOrpcErrorCode } from '@/lib/orpc/error';
 import { cn } from '@/lib/tv';
 import { PositiveIntIdParamSchema, PublishStatus } from '@moelian/contracts/common';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
-import { useWorkUploadEntry } from './upload-entry';
 import { toggleWorkPublishStatus } from './work-actions';
 import {
   buildWorkDetailQueryOptions,
@@ -58,7 +58,8 @@ const WorkStudioContent = ({
   onSearchChange,
   onDeleted,
 }: WorkStudioContentProps) => {
-  const { openUploadForWork, openReplaceForChapter } = useWorkUploadEntry();
+  const queryClient = useQueryClient();
+  const openForWork = useUploadDialogStore((state) => state.openForWork);
   const [publishPulseKey, setPublishPulseKey] = useState(0);
   const [isTogglingStatus, setIsTogglingStatus] = useState(false);
 
@@ -159,14 +160,14 @@ const WorkStudioContent = ({
     if (isTogglingStatus) {
       return;
     }
-    const result = await toggleWorkPublishStatus(work, setIsTogglingStatus);
+    const result = await toggleWorkPublishStatus(queryClient, work, setIsTogglingStatus);
     if (result.outcome === 'updated' && result.nextStatus === PublishStatus.Published) {
       setPublishPulseKey((count) => count + 1);
     }
   };
 
   const handleRequestUpload = (): void => {
-    openUploadForWork(work);
+    openForWork(work);
   };
 
   const getTabBadge = (tabKey: WorkStudioTab): number | null => {
@@ -263,9 +264,9 @@ const WorkStudioContent = ({
           key={work.id}
           search={search}
           work={work}
-          onReplaceChapter={(chapter) => openReplaceForChapter(work, chapter)}
+          onReplaceChapter={(chapter) => openForWork(work, chapter)}
           onRequestUpload={handleRequestUpload}
-          onSearchChange={onSearchChange}
+          onSearchChange={(patch) => onSearchChange({ ...search, ...patch })}
           onWorkPublished={() => setPublishPulseKey((count) => count + 1)}
         />
       ) : null}

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { WorkAnalyticsSearchFields } from '@/features/analytics/date-range';
-import { orpc } from '@/lib/orpc';
+import { orpc } from '@/lib/orpc/client';
 import { AdminChapterListQuerySchema, AdminWorkListQuerySchema } from '@moelian/contracts/admin';
 import type { AdminWorkListQuery } from '@moelian/contracts/admin';
 import {

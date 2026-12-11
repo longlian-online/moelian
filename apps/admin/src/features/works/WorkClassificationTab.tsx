@@ -1,6 +1,6 @@
 import { Button, Skeleton, toast, Tooltip } from '@heroui/react';
 import { safe } from '@orpc/client';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Info, Plus, RotateCw, Tag, Vote, X } from 'lucide-react';
 import { useState } from 'react';
 
@@ -9,8 +9,8 @@ import { ErrorState } from '@/components/ErrorState';
 import { IconBadge } from '@/components/IconBadge';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TruncatedText } from '@/components/TruncatedText';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { cn } from '@/lib/tv';
 import { confirm } from '@/stores/confirm.store';
 import type {
@@ -20,10 +20,9 @@ import type {
   AdminWorkDetail,
 } from '@moelian/contracts/admin';
 import { splitClassificationTags } from '@moelian/contracts/common';
-import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
-import { extractWorkErrorMessage, SERIAL_STATUS_LABELS } from './work-display';
+import { SERIAL_STATUS_LABELS } from './work-display';
 
 const TAG_NOT_FOUND_CODE: AppErrorCode = 'TAG_NOT_FOUND';
 
@@ -32,6 +31,7 @@ export interface WorkClassificationTabProps {
 }
 
 export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) => {
+  const queryClient = useQueryClient();
   const [pendingTagId, setPendingTagId] = useState<number | null>(null);
 
   const summaryQuery = useQuery(
@@ -74,13 +74,13 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
       if (isSessionInvalidatedError(error)) {
         return;
       }
-      const code = extractOrpcErrorCode(error);
-      if (code === TAG_NOT_FOUND_CODE) {
-        toast.warning(extractWorkErrorMessage(error, APP_ERRORS.TAG_NOT_FOUND.message));
+      const message = resolveOrpcErrorMessage(error, '更新作品标签失败，请稍后重试');
+      if (extractOrpcErrorCode(error) === TAG_NOT_FOUND_CODE) {
+        toast.warning(message);
         invalidateAfterApply();
         return;
       }
-      toast.danger(extractWorkErrorMessage(error, '更新作品标签失败，请稍后重试'));
+      toast.danger(message);
       return;
     }
 

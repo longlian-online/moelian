@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { orpc } from '@/lib/orpc';
+import { orpc } from '@/lib/orpc/client';
 import { AdminTagListQuerySchema } from '@moelian/contracts/admin';
 import { TagKindSchema } from '@moelian/contracts/common';
 

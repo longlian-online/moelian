@@ -1,5 +1,4 @@
-import { ORPCError } from '@orpc/client';
-
+import { extractOrpcErrorCode } from '@/lib/orpc/error';
 import type { AuthAdmin, AuthTokenResponse } from '@moelian/contracts/auth';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
@@ -74,7 +73,7 @@ const isTokenAlreadyFresh = (
   currentToken !== null && (failedToken === undefined || currentToken !== failedToken);
 
 const isAdminDisabledError = (error: unknown): boolean =>
-  error instanceof ORPCError && error.code === ADMIN_DISABLED_CODE;
+  extractOrpcErrorCode(error) === ADMIN_DISABLED_CODE;
 
 export const getLastInvalidationReason = (): AuthLogoutReason | null => lastInvalidationReason;
 

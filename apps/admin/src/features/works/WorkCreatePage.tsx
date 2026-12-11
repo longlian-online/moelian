@@ -1,13 +1,13 @@
 import { Button, Card, Spinner, toast } from '@heroui/react';
 import { useSelector } from '@tanstack/react-form';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { useDirtyLeaveBlocker } from '@/hooks/useDirtyLeaveBlocker';
-import { orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { orpc, orpcClient } from '@/lib/orpc/client';
 
 import { useWorkFormSubmission } from './useWorkFormSubmission';
 import {
@@ -21,6 +21,7 @@ import { WorkCoverWorkbench } from './WorkCoverWorkbench';
 import { resolveFirstFormError, useWorkForm, WorkFormFields } from './WorkFormFields';
 
 export const WorkCreatePage = () => {
+  const queryClient = useQueryClient();
   const navigate = useNavigate({ from: '/works/new' });
   const submission = useWorkFormSubmission();
   const allowNextNavigationRef = useRef<() => void>(() => undefined);

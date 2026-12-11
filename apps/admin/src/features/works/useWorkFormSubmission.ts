@@ -1,15 +1,14 @@
 import { toast } from '@heroui/react';
 import { safe } from '@orpc/client';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { generateDefaultCoverFile } from '@/features/media/cover-canvas';
 import { useDeferredResourceUpload } from '@/features/media/useDeferredResourceUpload';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
-import { APP_ERRORS } from '@moelian/contracts/errors';
+import { isSessionInvalidatedError, orpc } from '@/lib/orpc/client';
+import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
-import { extractWorkErrorMessage } from './work-display';
 import type { WorkFormValues } from './work-form.schema';
 import { usePendingWorkCover } from './WorkCoverWorkbench';
 import type { PendingCoverState, WorkCoverWorkbenchProps } from './WorkCoverWorkbench';
@@ -56,6 +55,7 @@ export interface UseWorkFormSubmissionReturn {
 
 /** 统一编排新建/编辑作品的延迟封面上传、过期默认封面冲刷与领域错误映射。 */
 export const useWorkFormSubmission = (): UseWorkFormSubmissionReturn => {
+  const queryClient = useQueryClient();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [titleServerError, setTitleServerError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -141,17 +141,12 @@ export const useWorkFormSubmission = (): UseWorkFormSubmissionReturn => {
           return false;
         }
         const code = extractOrpcErrorCode(error);
+        const message = resolveOrpcErrorMessage(error, fallbackErrorMessage);
         if (code === WORK_TITLE_CONFLICT_CODE) {
-          setTitleServerError(
-            extractWorkErrorMessage(error, APP_ERRORS.WORK_TITLE_CONFLICT.message),
-          );
+          setTitleServerError(message);
           return false;
         }
         if (code === WORK_CONTENT_TYPE_LOCKED_CODE) {
-          const message = extractWorkErrorMessage(
-            error,
-            APP_ERRORS.WORK_CONTENT_TYPE_LOCKED.message,
-          );
           setFormError(message);
           toast.warning(message);
           onContentTypeLocked?.();
@@ -159,25 +154,22 @@ export const useWorkFormSubmission = (): UseWorkFormSubmissionReturn => {
         }
         if (code === RESOURCE_INVALID_CODE) {
           deferredUpload.invalidateCache();
-          const message = extractWorkErrorMessage(error, APP_ERRORS.RESOURCE_INVALID.message);
           setFormError(message);
           toast.danger(message);
           return false;
         }
         if (code === TAG_NOT_FOUND_CODE) {
           void queryClient.invalidateQueries({ queryKey: orpc.admin.tags.key() });
-          const message = extractWorkErrorMessage(error, APP_ERRORS.TAG_NOT_FOUND.message);
           setFormError(message);
           toast.danger(message);
           return false;
         }
         if (code === MULTIPLE_ENDING_TAGS_CODE) {
-          const message = extractWorkErrorMessage(error, APP_ERRORS.MULTIPLE_ENDING_TAGS.message);
           setFormError(message);
           toast.danger(message);
           return false;
         }
-        setFormError(extractWorkErrorMessage(error, fallbackErrorMessage));
+        setFormError(message);
         return false;
       }
 

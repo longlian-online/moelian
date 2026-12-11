@@ -1,6 +1,7 @@
 import { Button } from '@heroui/react';
 import { AlertCircle, RotateCw } from 'lucide-react';
 
+import { resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { tv } from '@/lib/tv';
 
 export interface ErrorStateProps {
@@ -18,19 +19,21 @@ const DEFAULT_DESCRIPTION = '请稍后重试';
 const DEFAULT_RETRY_LABEL = '重试';
 const MAX_ERROR_MESSAGE_LENGTH = 160;
 
+const truncateErrorMessage = (message: string): string => {
+  const firstLine = message.split('\n')[0]?.trim() ?? '';
+  if (firstLine.length === 0) {
+    return DEFAULT_DESCRIPTION;
+  }
+  return firstLine.length > MAX_ERROR_MESSAGE_LENGTH
+    ? `${firstLine.slice(0, MAX_ERROR_MESSAGE_LENGTH)}…`
+    : firstLine;
+};
+
 const resolveErrorDescription = (description: string | undefined, error: unknown): string => {
   if (description !== undefined && description.trim().length > 0) {
     return description;
   }
-  if (error instanceof Error) {
-    const firstLine = error.message.split('\n')[0]?.trim() ?? '';
-    if (firstLine.length > 0) {
-      return firstLine.length > MAX_ERROR_MESSAGE_LENGTH
-        ? `${firstLine.slice(0, MAX_ERROR_MESSAGE_LENGTH)}…`
-        : firstLine;
-    }
-  }
-  return DEFAULT_DESCRIPTION;
+  return truncateErrorMessage(resolveOrpcErrorMessage(error, DEFAULT_DESCRIPTION));
 };
 
 const errorStateVariants = tv({

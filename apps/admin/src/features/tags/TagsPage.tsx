@@ -1,6 +1,6 @@
 import { Button, SearchField, Tabs, toast, Tooltip } from '@heroui/react';
-import { isDefinedError, safe } from '@orpc/client';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { safe } from '@orpc/client';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Link2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -13,13 +13,12 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { cn } from '@/lib/tv';
 import { confirm } from '@/stores/confirm.store';
 import type { AdminTagListItem } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
-import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 import {
@@ -209,6 +208,7 @@ const createTagColumns = (
   ]);
 
 export const TagsPage = () => {
+  const queryClient = useQueryClient();
   const search = useSearch({ from: '/_authenticated/tags' });
   const navigate = useNavigate({ from: '/tags' });
 
@@ -254,18 +254,14 @@ export const TagsPage = () => {
       if (isSessionInvalidatedError(error)) {
         return;
       }
-      const code = isDefinedError(error) ? error.code : extractOrpcErrorCode(error);
-      if (code === TAG_IN_USE_CODE) {
-        toast.warning(APP_ERRORS.TAG_IN_USE.message);
+      const code = extractOrpcErrorCode(error);
+      const message = resolveOrpcErrorMessage(error, '删除标签失败，请稍后重试');
+      if (code === TAG_IN_USE_CODE || code === TAG_NOT_FOUND_CODE) {
+        toast.warning(message);
         void queryClient.invalidateQueries({ queryKey: orpc.admin.tags.key() });
         return;
       }
-      if (code === TAG_NOT_FOUND_CODE) {
-        toast.warning(APP_ERRORS.TAG_NOT_FOUND.message);
-        void queryClient.invalidateQueries({ queryKey: orpc.admin.tags.key() });
-        return;
-      }
-      toast.danger('删除标签失败，请稍后重试');
+      toast.danger(message);
       return;
     }
 

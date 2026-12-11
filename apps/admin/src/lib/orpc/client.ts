@@ -1,14 +1,15 @@
-import { createORPCClient, isORPCErrorJson, ORPCError } from '@orpc/client';
+import { createORPCClient, isORPCErrorJson } from '@orpc/client';
 import type { ContractRouterClient } from '@orpc/contract';
 import { OpenAPILink } from '@orpc/openapi/fetch';
 import { createTanstackQueryUtils } from '@orpc/tanstack-query';
 
 import { adminContract } from '@moelian/contracts/admin';
 import { authContract } from '@moelian/contracts/auth';
-import { APP_ERRORS, ERROR_STATUS_MAP } from '@moelian/contracts/errors';
+import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
-import { resolveApiEndpoint } from './env';
+import { resolveApiEndpoint } from '../env';
+import { extractOrpcErrorCode } from './error';
 
 const AUTH_LOGIN_PROCEDURE = 'auth.login';
 const AUTH_REFRESH_PROCEDURE = 'auth.refresh';
@@ -51,13 +52,6 @@ export const configureOrpcAuth = (adapter: OrpcAuthAdapter): void => {
 export const resetOrpcAuthForTests = (): void => {
   activeAuthAdapter = DEFAULT_ORPC_AUTH_ADAPTER;
 };
-
-export const APP_ERROR_MESSAGE_MAP: ReadonlyMap<string, string> = new Map<string, string>(
-  Object.entries(APP_ERRORS).map(([code, spec]) => [code, spec.message]),
-);
-
-export const extractOrpcErrorCode = (error: unknown): string | undefined =>
-  error instanceof ORPCError && typeof error.code === 'string' ? error.code : undefined;
 
 export const isSessionInvalidatedError = (error: unknown): boolean => {
   const code = extractOrpcErrorCode(error);

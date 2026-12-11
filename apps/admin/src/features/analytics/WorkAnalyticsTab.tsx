@@ -9,7 +9,7 @@ import { IconBadge } from '@/components/IconBadge';
 import { StatCard, StatCardSkeleton } from '@/components/StatCard';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TruncatedText } from '@/components/TruncatedText';
-import { orpc } from '@/lib/orpc';
+import { orpc } from '@/lib/orpc/client';
 import { cn } from '@/lib/tv';
 import { AnalyticsChapterSortKeySchema } from '@moelian/contracts/admin';
 import type { AnalyticsChapterRankItem, AnalyticsChapterSortKey } from '@moelian/contracts/admin';

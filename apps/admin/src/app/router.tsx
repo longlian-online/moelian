@@ -20,7 +20,7 @@ import {
 } from '@/features/auth/redirect';
 import { uploadEngine } from '@/features/upload/engine';
 import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
-import { configureOrpcAuth, orpcClient } from '@/lib/orpc';
+import { configureOrpcAuth, orpcClient } from '@/lib/orpc/client';
 import { queryClient } from '@/lib/query-client';
 import { RootNotFound } from '@/routes/__root';
 import { routeTree } from '@/routeTree.gen';

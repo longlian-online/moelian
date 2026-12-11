@@ -1,5 +1,5 @@
 import { Button, buttonVariants, Skeleton } from '@heroui/react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -7,11 +7,11 @@ import { useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
-import { orpc } from '@/lib/orpc';
+import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
+import { orpc } from '@/lib/orpc/client';
 import { useUiStore } from '@/stores/ui.store';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
 
-import { useWorkUploadEntry } from './upload-entry';
 import { deleteWorkWithConfirm, toggleWorkPublishStatus } from './work-actions';
 import {
   buildWorksListQueryOptions,
@@ -29,11 +29,12 @@ import { WorksGalleryGrid, WorksGalleryPaginationBar } from './WorksGalleryGrid'
 import { WorksTableView } from './WorksTableView';
 
 export const WorksLibraryPage = () => {
+  const queryClient = useQueryClient();
   const search = useSearch({ from: '/_authenticated/works/' });
   const navigate = useNavigate({ from: '/works/' });
   const viewMode = useUiStore((state) => state.worksViewMode);
   const setWorksViewMode = useUiStore((state) => state.setWorksViewMode);
-  const { openUploadForWork } = useWorkUploadEntry();
+  const openForWork = useUploadDialogStore((state) => state.openForWork);
   const [pendingWorkId, setPendingWorkId] = useState<number | null>(null);
 
   const handleSearchChange = (next: WorksListSearch, options?: { replace?: boolean }): void => {
@@ -94,14 +95,16 @@ export const WorksLibraryPage = () => {
     if (pendingWorkId !== null) {
       return;
     }
-    await toggleWorkPublishStatus(work, (pending) => setPendingWorkId(pending ? work.id : null));
+    await toggleWorkPublishStatus(queryClient, work, (pending) =>
+      setPendingWorkId(pending ? work.id : null),
+    );
   };
 
   const handleDeleteWork = async (work: AdminWorkListItem): Promise<void> => {
     if (pendingWorkId !== null) {
       return;
     }
-    const outcome = await deleteWorkWithConfirm(work, (pending) =>
+    const outcome = await deleteWorkWithConfirm(queryClient, work, (pending) =>
       setPendingWorkId(pending ? work.id : null),
     );
     if (outcome === 'deleted' && works.length === 1 && currentPage > 1) {
@@ -209,7 +212,7 @@ export const WorksLibraryPage = () => {
           pendingWorkId={pendingWorkId}
           works={works}
           onDeleteWork={(work) => void handleDeleteWork(work)}
-          onRequestUpload={openUploadForWork}
+          onRequestUpload={(work) => openForWork(work)}
           onToggleStatus={(work) => void handleToggleStatus(work)}
         />
       ) : (
@@ -230,7 +233,7 @@ export const WorksLibraryPage = () => {
           onPageSizeChange={(nextPageSize) =>
             handleSearchChange(normalizeWorksSearch({ ...search, pageSize: nextPageSize, page: 1 }))
           }
-          onRequestUpload={openUploadForWork}
+          onRequestUpload={(work) => openForWork(work)}
           onSortingChange={(nextSort, nextOrder) =>
             handleSearchChange(
               normalizeWorksSearch({

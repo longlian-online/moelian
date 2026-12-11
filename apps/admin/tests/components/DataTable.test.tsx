@@ -1,4 +1,5 @@
 import { Button } from '@heroui/react';
+import { createORPCErrorFromJson } from '@orpc/client';
 import { createColumnHelper } from '@tanstack/react-table';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -273,17 +274,24 @@ describe('DataTable', () => {
     expect(screen.getByText('换个关键词试试')).toBeTruthy();
     expect(screen.getByRole('button', { name: '去新增' })).toBeTruthy();
 
+    const definedError = createORPCErrorFromJson({
+      defined: true,
+      code: 'BAD_REQUEST',
+      message: '查询条件异常，请重试',
+      data: undefined,
+    });
+
     rerender(
       <DataTable
         ariaLabel="状态表"
         columns={SAMPLE_COLUMNS}
         data={[]}
-        error={new Error('网关超时')}
+        error={definedError}
         getRowId={(row) => String(row.id)}
         onRetry={onRetry}
       />,
     );
-    expect(screen.getByText('网关超时')).toBeTruthy();
+    expect(screen.getByText('查询条件异常，请重试')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '重试' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
 
@@ -292,14 +300,14 @@ describe('DataTable', () => {
         ariaLabel="状态表"
         columns={SAMPLE_COLUMNS}
         data={[]}
-        error={new Error('网关超时')}
+        error={definedError}
         getRowId={(row) => String(row.id)}
         loading
         skeletonRows={3}
         onRetry={onRetry}
       />,
     );
-    expect(screen.queryByText('网关超时')).toBeNull();
+    expect(screen.queryByText('查询条件异常，请重试')).toBeNull();
     expect(screen.getAllByTestId('data-table-skeleton-row')).toHaveLength(3);
   });
 

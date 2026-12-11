@@ -1,4 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -33,6 +34,7 @@ export interface RenderAdminPageOptions {
   route: AdminRouteKey;
   component: RouteComponent;
   initialUrl: string;
+  queryClient?: QueryClient;
 }
 
 const createRouteStub = (testId: string, label: string): RouteComponent => {
@@ -40,10 +42,15 @@ const createRouteStub = (testId: string, label: string): RouteComponent => {
   return Stub;
 };
 
-export const renderAdminPage = ({ route, component, initialUrl }: RenderAdminPageOptions) => {
+export const renderAdminPage = ({
+  route,
+  component,
+  initialUrl,
+  queryClient = defaultQueryClient,
+}: RenderAdminPageOptions) => {
   const rootRoute = createRootRoute({
     component: () => (
-      <QueryClientProvider client={defaultQueryClient}>
+      <QueryClientProvider client={queryClient}>
         <LazyMotion features={domLayout} strict>
           <Outlet />
           <ConfirmDialog />

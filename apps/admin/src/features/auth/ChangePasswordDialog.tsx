@@ -6,9 +6,9 @@ import { useState } from 'react';
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { PasswordField } from '@/features/auth/auth-form-ui';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpcClient } from '@/lib/orpc';
+import { isSessionInvalidatedError, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { AuthChangePasswordBodySchema } from '@moelian/contracts/auth';
-import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 const CURRENT_PASSWORD_INVALID_CODE: AppErrorCode = 'CURRENT_PASSWORD_INVALID';
@@ -119,14 +119,14 @@ const ChangePasswordForm = ({
 
     if (error !== null) {
       if (extractOrpcErrorCode(error) === CURRENT_PASSWORD_INVALID_CODE) {
-        setCurrentError(APP_ERRORS.CURRENT_PASSWORD_INVALID.message);
+        setCurrentError(resolveOrpcErrorMessage(error, '修改密码失败，请稍后重试'));
         return;
       }
       if (isSessionInvalidatedError(error)) {
         onClose();
         return;
       }
-      setFormError('修改密码失败，请稍后重试');
+      setFormError(resolveOrpcErrorMessage(error, '修改密码失败，请稍后重试'));
       return;
     }
 

@@ -1,6 +1,6 @@
 import { Alert, Button, ListBox, Modal, SearchField, Select, Spinner, toast } from '@heroui/react';
-import { isDefinedError, safe } from '@orpc/client';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { safe } from '@orpc/client';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookImage, Feather, Link2, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { z } from 'zod';
@@ -12,8 +12,8 @@ import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/compon
 import { TruncatedText } from '@/components/TruncatedText';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { AdminTagSyncWorksBodySchema, AdminWorkListQuerySchema } from '@moelian/contracts/admin';
 import type { AdminTagListItem, AdminWorkListItem } from '@moelian/contracts/admin';
 import {
@@ -22,7 +22,6 @@ import {
   formatSiteDateTime,
 } from '@moelian/contracts/common';
 import type { AdminWorkSortKey } from '@moelian/contracts/common';
-import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 const TAG_WORKS_PAGE_SIZE = 10;
@@ -171,6 +170,7 @@ const createTagWorksColumns = (
 };
 
 const TagWorksBody = ({ tag, isSubmitting, onSubmittingChange, onClose }: TagWorksBodyProps) => {
+  const queryClient = useQueryClient();
   const [committedQ, setCommittedQ] = useState<string | undefined>(undefined);
   const [contentType, setContentType] = useState<ContentTypeFilter>('all');
   const [boundFilter, setBoundFilter] = useState<BoundFilter>('all');
@@ -276,14 +276,14 @@ const TagWorksBody = ({ tag, isSubmitting, onSubmittingChange, onClose }: TagWor
         onClose();
         return;
       }
-      const code = isDefinedError(error) ? error.code : extractOrpcErrorCode(error);
-      if (code === TAG_NOT_FOUND_CODE) {
-        toast.warning(APP_ERRORS.TAG_NOT_FOUND.message);
+      const message = resolveOrpcErrorMessage(error, '保存关联作品失败，请稍后重试');
+      if (extractOrpcErrorCode(error) === TAG_NOT_FOUND_CODE) {
+        toast.warning(message);
         void queryClient.invalidateQueries({ queryKey: orpc.admin.tags.key() });
         onClose();
         return;
       }
-      toast.danger('保存关联作品失败，请稍后重试');
+      toast.danger(message);
       return;
     }
 

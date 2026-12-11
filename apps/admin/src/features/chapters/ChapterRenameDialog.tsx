@@ -1,12 +1,13 @@
 import { Button, FieldError, Input, Label, Modal, Spinner, TextField, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
+import { useQueryClient } from '@tanstack/react-query';
 import { PenLine } from 'lucide-react';
 import { useState } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode } from '@/lib/orpc/error';
 import { AdminChapterUpdateBodySchema } from '@moelian/contracts/admin';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
@@ -44,6 +45,7 @@ const ChapterRenameForm = ({
   onClose,
   onRenamed,
 }: ChapterRenameFormProps) => {
+  const queryClient = useQueryClient();
   const [title, setTitle] = useState(target.title);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);

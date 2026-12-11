@@ -5,7 +5,7 @@ import {
   WorksListSearchSchema,
 } from '@/features/works/work-search-params';
 import { WorksLibraryPage } from '@/features/works/WorksLibraryPage';
-import { orpc } from '@/lib/orpc';
+import { orpc } from '@/lib/orpc/client';
 import { warmQuery } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_authenticated/works/')({

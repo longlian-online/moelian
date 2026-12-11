@@ -34,7 +34,6 @@ import { cn } from '@/lib/tv';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
 
-import type { WorkUploadTarget } from './upload-entry';
 import {
   getWorkActionGuards,
   WORK_MAIN_SITE_DRAFT_TOOLTIP,
@@ -53,7 +52,7 @@ export interface WorksGalleryGridProps {
   works: Array<AdminWorkListItem>;
   loading: boolean;
   pendingWorkId: number | null;
-  onRequestUpload: (work: WorkUploadTarget) => void;
+  onRequestUpload: (work: AdminWorkListItem) => void;
   onToggleStatus: (work: AdminWorkListItem) => void;
   onDeleteWork: (work: AdminWorkListItem) => void;
 }

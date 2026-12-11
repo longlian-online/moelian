@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -43,12 +43,13 @@ const WorkStudioHeaderHarness = ({
   onRequestUpload = vi.fn<() => void>(),
   onPulse,
 }: HeaderHarnessProps) => {
+  const client = useQueryClient();
   const [work, setWork] = useState<AdminWorkDetail>(initialWork);
   const [pulseKey, setPulseKey] = useState(0);
   const [isToggling, setIsToggling] = useState(false);
 
   const handleToggle = async (): Promise<void> => {
-    const result = await toggleWorkPublishStatus(work, setIsToggling);
+    const result = await toggleWorkPublishStatus(client, work, setIsToggling);
     if (result.outcome === 'updated') {
       setWork((prev) => ({ ...prev, status: result.nextStatus }));
       if (result.nextStatus === PublishStatus.Published) {

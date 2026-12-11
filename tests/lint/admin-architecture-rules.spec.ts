@@ -32,7 +32,7 @@ ruleTester.run('admin-architecture', adminArchitecture, {
       code: 'export const TagsPage = () => <div />;',
     },
     {
-      filename: '/repo/apps/admin/src/lib/orpc.ts',
+      filename: '/repo/apps/admin/src/lib/orpc/client.ts',
       code: [
         "import { createORPCClient } from '@orpc/client';",
         "import { OpenAPILink } from '@orpc/openapi/fetch';",
@@ -43,7 +43,7 @@ ruleTester.run('admin-architecture', adminArchitecture, {
       filename: '/repo/apps/admin/src/app/router.tsx',
       code: [
         "import { configureAuthRuntime } from '@/features/auth/auth-refresh';",
-        "import { configureOrpcAuth } from '@/lib/orpc';",
+        "import { configureOrpcAuth } from '@/lib/orpc/client';",
         'export const refs = [configureAuthRuntime, configureOrpcAuth];',
       ].join('\n'),
     },
@@ -71,9 +71,9 @@ ruleTester.run('admin-architecture', adminArchitecture, {
       ].join('\n'),
     },
     {
-      filename: '/repo/apps/admin/tests/lib/orpc.test.ts',
+      filename: '/repo/apps/admin/tests/lib/orpc/client.test.ts',
       code: [
-        "import { configureOrpcAuth, resetOrpcAuthForTests } from '@/lib/orpc';",
+        "import { configureOrpcAuth, resetOrpcAuthForTests } from '@/lib/orpc/client';",
         'export const refs = [configureOrpcAuth, resetOrpcAuthForTests];',
       ].join('\n'),
     },
@@ -100,7 +100,7 @@ ruleTester.run('admin-architecture', adminArchitecture, {
     {
       filename: '/repo/apps/admin/src/features/tags/TagsPage.tsx',
       code: [
-        "import { configureOrpcAuth, resetOrpcAuthForTests } from '@/lib/orpc';",
+        "import { configureOrpcAuth, resetOrpcAuthForTests } from '@/lib/orpc/client';",
         "import { createORPCClient } from '@orpc/client';",
         'export const refs = [configureOrpcAuth, resetOrpcAuthForTests, createORPCClient];',
       ].join('\n'),
@@ -109,6 +109,11 @@ ruleTester.run('admin-architecture', adminArchitecture, {
         { messageId: 'noTestResetInProd' },
         { messageId: 'noDirectOrpcClient' },
       ],
+    },
+    {
+      filename: '/repo/apps/admin/src/lib/orpc/error.ts',
+      code: "import { OpenAPILink } from '@orpc/openapi/fetch';\nexport const link = OpenAPILink;",
+      errors: [{ messageId: 'noDirectOrpcClient' }],
     },
     {
       filename: '/repo/apps/admin/src/routes/_authenticated/tags.tsx',

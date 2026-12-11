@@ -1,17 +1,17 @@
 import { Button, Modal, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FilePenLine, Info, RotateCw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
 import { ErrorState } from '@/components/ErrorState';
 import { FormAlertBanner } from '@/components/FormAlertBanner';
-import { invalidateWorkChapterCaches } from '@/features/works/work-cache';
 import { useDelayedPending } from '@/hooks/useDelayedPending';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode } from '@/lib/orpc/error';
+import { invalidateWorkChapterCaches } from '@/lib/query-keys';
 import { confirm } from '@/stores/confirm.store';
 import type { AdminChapterPreviewNovelBlock } from '@moelian/contracts/admin';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
@@ -84,6 +84,7 @@ const NovelChapterEditForm = ({
   onForceClose,
   onReloadLatest,
 }: NovelChapterEditFormProps) => {
+  const queryClient = useQueryClient();
   const [initialBuild] = useState(() => buildEditableBlocksFromPreview(previewBlocks, keyPrefix));
   const [blocks, setBlocks] = useState<Array<NovelEditableBlock>>(() => initialBuild.items);
   const [submitError, setSubmitError] = useState<SubmitErrorState>(null);
@@ -148,10 +149,7 @@ const NovelChapterEditForm = ({
     }
 
     dirtyFormKeyRef.current = null;
-    invalidateWorkChapterCaches(queryClient, workId);
-    void queryClient.invalidateQueries({
-      queryKey: orpc.admin.chapters.preview.key({ input: { params: { id: chapter.id } } }),
-    });
+    invalidateWorkChapterCaches(queryClient, workId, chapter.id);
     toast.success(`正文已保存（共 ${data.wordCount.toLocaleString('zh-CN')} 字）`);
     onForceClose();
   };

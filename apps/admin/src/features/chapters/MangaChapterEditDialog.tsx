@@ -1,6 +1,6 @@
 import { Button, Modal, Skeleton, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
 import { ImagePlus, Images, Info, RotateCcw, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -12,14 +12,14 @@ import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
-import { invalidateWorkChapterCaches } from '@/features/works/work-cache';
 import { useDelayedPending } from '@/hooks/useDelayedPending';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { moveArrayItem } from '@/lib/dnd';
 import type { SortableId } from '@/lib/dnd';
 import { formatByteSize } from '@/lib/format';
-import { extractOrpcErrorCode, isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc';
-import { queryClient } from '@/lib/query-client';
+import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { extractOrpcErrorCode } from '@/lib/orpc/error';
+import { invalidateWorkChapterCaches } from '@/lib/query-keys';
 import { cn } from '@/lib/tv';
 import { confirm } from '@/stores/confirm.store';
 import type { AdminChapterPreviewMangaPage } from '@moelian/contracts/admin';
@@ -32,7 +32,7 @@ import {
 import type { AppErrorCode } from '@moelian/contracts/errors';
 import { isUploadAbortError } from '@moelian/upload-engine/client';
 
-import { resolveChapterErrorMessage } from './chapter-guards';
+import { CHAPTER_ERROR_OVERRIDES, resolveChapterErrorMessage } from './chapter-guards';
 import {
   areMangaPagesEqual,
   buildInitialMangaPages,
@@ -308,6 +308,7 @@ const MangaChapterEditForm = ({
   onForceClose,
   onReloadLatest,
 }: MangaChapterEditFormProps) => {
+  const queryClient = useQueryClient();
   const [initialPages] = useState(() => buildInitialMangaPages(previewPages, keyPrefix));
   const [pages, setPages] = useState<Array<MangaEditablePage>>(() => initialPages);
   const [busyPhase, setBusyPhase] = useState<BusyPhaseState>(null);
@@ -639,7 +640,7 @@ const MangaChapterEditForm = ({
       }
       setSubmitError({
         kind: 'error',
-        message: resolveChapterErrorMessage(error, formatAdminUploadError(error) || fallback),
+        message: formatAdminUploadError(error, fallback, CHAPTER_ERROR_OVERRIDES),
       });
     };
 
@@ -720,10 +721,7 @@ const MangaChapterEditForm = ({
     setBusyPhase(null);
     onBusyChange(false);
     dirtyFormKeyRef.current = null;
-    invalidateWorkChapterCaches(queryClient, workId);
-    void queryClient.invalidateQueries({
-      queryKey: orpc.admin.chapters.preview.key({ input: { params: { id: chapter.id } } }),
-    });
+    invalidateWorkChapterCaches(queryClient, workId, chapter.id);
     toast.success(`画页已保存（共 ${updateResult.data.pageCount} 页）`);
     onForceClose();
   };

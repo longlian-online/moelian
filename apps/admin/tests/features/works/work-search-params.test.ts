@@ -1,11 +1,6 @@
-import { createORPCErrorFromJson, ORPCError } from '@orpc/client';
 import { describe, expect, it } from 'vitest';
 
-import {
-  buildMainSiteWorkUrl,
-  extractWorkErrorMessage,
-  formatWorkCount,
-} from '@/features/works/work-display';
+import { buildMainSiteWorkUrl, formatWorkCount } from '@/features/works/work-display';
 import {
   countActiveWorkFilters,
   DEFAULT_WORKS_PAGE_SIZE,
@@ -17,7 +12,6 @@ import {
   WorkStudioTabSchema,
 } from '@/features/works/work-search-params';
 import { AdminWorkListQuerySchema } from '@moelian/contracts/admin';
-import { APP_ERRORS } from '@moelian/contracts/errors';
 
 describe('WorksListSearchSchema', () => {
   it('解析合法全维筛选、排序与分页参数并支持裸数字 ID 与单值/数组 tagIds', () => {
@@ -257,25 +251,5 @@ describe('work-display 工具函数', () => {
     expect(formatWorkCount(99_950)).toBe('100k');
     expect(formatWorkCount(999_500)).toBe('1.0m');
     expect(formatWorkCount(999_950_000)).toBe('1.0b');
-  });
-
-  it('优先返回 isDefinedError 的域文案，未知错误安全回退至 fallback', () => {
-    const definedError = createORPCErrorFromJson({
-      defined: true,
-      code: 'WORK_NO_PUBLISHED_CHAPTERS',
-      message: APP_ERRORS.WORK_NO_PUBLISHED_CHAPTERS.message,
-      data: undefined,
-    });
-    expect(extractWorkErrorMessage(definedError, '操作失败')).toBe(
-      APP_ERRORS.WORK_NO_PUBLISHED_CHAPTERS.message,
-    );
-
-    const undefinedOrpcError = new ORPCError('INTERNAL_SERVER_ERROR', {
-      message: 'internal detail',
-    });
-    expect(extractWorkErrorMessage(undefinedOrpcError, '操作失败')).toBe('操作失败');
-
-    const internalError = new Error('raw database stack trace');
-    expect(extractWorkErrorMessage(internalError, '操作失败')).toBe('操作失败');
   });
 });

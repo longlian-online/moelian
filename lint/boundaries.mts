@@ -553,6 +553,29 @@ const ADMIN_FEATURES_DAG_PATTERNS = [
   },
 ];
 
+const ADMIN_FEATURES_NO_RAW_ORPC_ERROR_PATHS = [
+  {
+    name: '@orpc/client',
+    importNames: ['ORPCError', 'isDefinedError'],
+    message:
+      '业务域禁止直接导入 ORPCError / isDefinedError 拼装平行错误解析，请统一复用 @/lib/orpc/error。',
+  },
+];
+
+const ADMIN_FEATURES_NO_GLOBAL_QUERY_CLIENT_PATTERN = {
+  group: expandPrefixedFilePatterns(ADMIN_LAYER_IMPORT_PREFIXES, ['lib/query-client']),
+  message:
+    '业务域禁止直接导入全局 queryClient 单例，React 视图请使用 useQueryClient()，非 React 动作请显式传入 QueryClient 参数。',
+};
+
+const ADMIN_NO_WORKS_FEATURE_PATTERNS = [
+  {
+    group: expandPrefixedPatterns(ADMIN_LAYER_IMPORT_PREFIXES, ['features/works', 'works']),
+    message:
+      'features/upload 与 features/chapters 禁止反向依赖 features/works 以防跨业务域循环依赖，共享缓存失效请走 @/lib/query-keys。',
+  },
+];
+
 const ADMIN_ROUTES_GUARD_PATTERNS = [
   {
     group: expandPrefixedFilePatterns(ADMIN_LAYER_IMPORT_PREFIXES, [
@@ -1015,7 +1038,50 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [...ADMIN_SRC_DEFAULT_PATTERNS, ...ADMIN_FEATURES_DAG_PATTERNS] },
+        {
+          paths: ADMIN_FEATURES_NO_RAW_ORPC_ERROR_PATHS,
+          patterns: [
+            ...ADMIN_SRC_DEFAULT_PATTERNS,
+            ...ADMIN_FEATURES_DAG_PATTERNS,
+            ADMIN_FEATURES_NO_GLOBAL_QUERY_CLIENT_PATTERN,
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: [
+      'apps/admin/src/features/upload/**/*.{ts,tsx}',
+      'apps/admin/src/features/chapters/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ADMIN_FEATURES_NO_RAW_ORPC_ERROR_PATHS,
+          patterns: [
+            ...ADMIN_SRC_DEFAULT_PATTERNS,
+            ...ADMIN_FEATURES_DAG_PATTERNS,
+            ADMIN_FEATURES_NO_GLOBAL_QUERY_CLIENT_PATTERN,
+            ...ADMIN_NO_WORKS_FEATURE_PATTERNS,
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/admin/src/features/upload/engine.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ADMIN_FEATURES_NO_RAW_ORPC_ERROR_PATHS,
+          patterns: [
+            ...ADMIN_SRC_DEFAULT_PATTERNS,
+            ...ADMIN_FEATURES_DAG_PATTERNS,
+            ...ADMIN_NO_WORKS_FEATURE_PATTERNS,
+          ],
+        },
       ],
     },
   },

@@ -2,7 +2,7 @@ import { safe } from '@orpc/client';
 import { useEffect, useRef, useState } from 'react';
 
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
-import { isSessionInvalidatedError } from '@/lib/orpc';
+import { isSessionInvalidatedError } from '@/lib/orpc/client';
 import type { AdminResourceUploadType } from '@moelian/contracts/common';
 import { formatTransferSpeed, isUploadAbortError } from '@moelian/upload-engine/client';
 

@@ -10,7 +10,7 @@ import {
 import type { ResolvedAnalyticsDateRange } from '@/features/analytics/date-range';
 import { WorkStudioSearchSchema } from '@/features/works/work-search-params';
 import type { WorkStudioSearch } from '@/features/works/work-search-params';
-import { orpc } from '@/lib/orpc';
+import { orpc } from '@/lib/orpc/client';
 import { AnalyticsWorkSortKeySchema } from '@moelian/contracts/admin';
 import type { AnalyticsWorkSortKey } from '@moelian/contracts/admin';
 import {

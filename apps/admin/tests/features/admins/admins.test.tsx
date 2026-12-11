@@ -7,7 +7,7 @@ import { AdminsPage } from '@/features/admins/AdminsPage';
 import { ADMINS_PAGE_LIMIT, adminsSearchSchema } from '@/features/admins/search';
 import * as authRefresh from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
-import { resetOrpcAuthForTests } from '@/lib/orpc';
+import { resetOrpcAuthForTests } from '@/lib/orpc/client';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import type { AdminListItem } from '@moelian/contracts/admin';

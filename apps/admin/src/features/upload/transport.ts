@@ -1,4 +1,4 @@
-import { orpcClient } from '@/lib/orpc';
+import { orpcClient } from '@/lib/orpc/client';
 import { PublishStatus } from '@moelian/contracts/common';
 import type { UploadTransport } from '@moelian/upload-engine/client';
 
