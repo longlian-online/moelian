@@ -13,7 +13,7 @@ description: 当用户要求在 PR 合并后发布 Moelian、打分应用版本 
 
 - 采用**分应用前缀 Tag**：`api/vX.Y.Z`、`main/vX.Y.Z`、`admin/vX.Y.Z`，统一由 `.github/workflows/release.yml` 接管（先校验 SemVer 格式、目标提交属于 `origin/main`、且与 `apps/<app>/package.json#version` 一致，再同步 Tag 至 CNB 仓库）。
 - `api/vX.Y.Z`：并发构建并推送 `api`（`runtime`）与 `migrate` 双镜像至 `ghcr.io/longlian-online/moelian/{api,migrate}` 与 `docker.cnb.cool/longlian.online/moelian/{api,migrate}`；稳定版产生 `X.Y.Z`、`X.Y`、`latest`、`sha-*` 标签，预发布版不更新 `latest`；如配置 `DEPLOY_REPO` 则触发外部部署仓库 `repository_dispatch`。
-- `admin/vX.Y.Z`：构建管理端静态文件 `apps/admin/dist`，打包为 `moelian-admin-vX.Y.Z.tar.gz` 与 `.sha256` 校验文件，创建/更新 CNB Release 并上传附件。
+- `admin/vX.Y.Z`：构建管理端静态文件 `apps/admin/dist`，打包为 `moelian-admin-vX.Y.Z.tar.gz` 与 `.sha256` 校验文件上传至 CNB Release，同时复用 `_deploy-edgeone.yml` 部署至 EdgeOne Makers 生产环境（`moelian-admin`）。
 - `main/vX.Y.Z`：复用 `_deploy-edgeone.yml`，通过 EdgeOne CLI 自动构建 `.edgeone/` 并部署至 EdgeOne Makers 生产环境。
 - CI 依赖 `GITHUB_TOKEN`、`CNB_TOKEN` 与 `EDGEONE_API_TOKEN`。只检查配置或报错状态，不读取、打印或复制密钥。
 
@@ -46,6 +46,6 @@ description: 当用户要求在 PR 合并后发布 Moelian、打分应用版本 
 
 1. 通过 `gh` 查找该 tag 和 SHA 对应的 `release.yml` run，持续回报有意义的进度，避免高频轮询。
 2. `api` 发布确认 `api` 与 `migrate` 双镜像均完成 GHCR + CNB 双推；若未执行 K8s 升级，明确报告「镜像已发布，K8s 集群更新与迁移尚未验证」。
-3. `admin` 发布确认静态包 `.tar.gz` 与 `.sha256` 已成功上传至对应 CNB Release。
+3. `admin` 发布确认静态包 `.tar.gz` 与 `.sha256` 已上传至对应 CNB Release，且 EdgeOne 部署成功并核验响应状态。
 4. `main` 发布确认 EdgeOne 部署成功并核验响应状态后，才可声称已上线。
 5. 失败时读取失败日志定位阶段。临时网络/runner 故障可重跑原 run 一次；代码问题或缺少 secret 时停止并报告。绝不删除或移动已推送 tag。

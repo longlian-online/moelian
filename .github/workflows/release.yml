@@ -365,6 +365,18 @@ jobs:
           upload_asset "${ARCHIVE}"
           upload_asset "${ARCHIVE}.sha256"
 
+  release-admin-edgeone:
+    name: Deploy Admin to EdgeOne
+    needs: [verify, sync-cnb-tag]
+    if: ${{ needs.verify.outputs.app == 'admin' }}
+    uses: ./.github/workflows/_deploy-edgeone.yml
+    with:
+      app: admin
+      project-name: ${{ vars.EDGEONE_ADMIN_PROJECT_NAME || 'moelian-admin' }}
+      environment: production
+    secrets:
+      EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
+
   release-main:
     name: Deploy Main to EdgeOne
     needs: [verify, sync-cnb-tag]
