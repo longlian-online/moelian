@@ -13,11 +13,11 @@ import {
 import { useState } from 'react';
 
 import { SortableProvider, useSortableItem } from '@/components/dnd/SortableProvider';
+import type { SortableId } from '@/components/dnd/SortableProvider';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { StatusBadge } from '@/components/StatusBadge';
-import { moveArrayItem } from '@/lib/dnd';
-import type { SortableId } from '@/lib/dnd';
+import { moveArrayItem } from '@/lib/array';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode } from '@/lib/orpc/error';
 import { cn } from '@/lib/tv';

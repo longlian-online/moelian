@@ -1,11 +1,16 @@
 import { render, screen } from '@testing-library/react';
+import { createPortal } from 'react-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { CHART_COLORS, ChartContainer } from '@/components/ChartContainer';
-import { ChartTooltip } from '@/components/ChartTooltip';
-import type { ChartTooltipPayloadItem } from '@/components/ChartTooltip';
+import { CHART_COLORS } from '@/components/chart/chart-colors';
+import { ChartContainer } from '@/components/chart/ChartContainer';
+import { ChartPortalCard } from '@/components/chart/ChartPortalCard';
+import { ChartTooltip } from '@/components/chart/ChartTooltip';
+import type { ChartTooltipPayloadItem } from '@/components/chart/ChartTooltip';
 
-describe('ChartContainer', () => {
+const TRANSLATE_3D_RE = /^translate3d\(-?\d+px, -?\d+px, 0\)$/;
+
+describe('CHART_COLORS & ChartContainer', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -53,7 +58,11 @@ describe('ChartContainer', () => {
   });
 });
 
-describe('ChartTooltip', () => {
+describe('ChartPortalCard & ChartTooltip', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('未激活或无数据时不渲染，激活后格式化标题与多系列数值', () => {
     const { rerender } = render(<ChartTooltip active={false} label="12-05" payload={[]} />);
     expect(screen.queryByTestId('chart-tooltip')).toBeNull();
@@ -77,5 +86,47 @@ describe('ChartTooltip', () => {
     expect(screen.getByText('1,280')).toBeTruthy();
     expect(screen.getByText('读完次数')).toBeTruthy();
     expect(screen.getByText('842')).toBeTruthy();
+  });
+
+  it('ChartPortalCard 提供同级 overflow-visible Portal 容器并与 ChartContainer / ChartTooltip 联动定位', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+
+    render(
+      <ChartPortalCard
+        headerAction={<span data-testid="card-action">近 7 天</span>}
+        icon={<span aria-hidden="true">icon</span>}
+        portalTestId="demo-chart-portal"
+        title="阅读趋势"
+        titleSuffix={<span data-testid="card-suffix">日度</span>}
+      >
+        {(portalContainer) => (
+          <ChartContainer height={220}>
+            <div data-testid="portal-chart-body">
+              {portalContainer !== null
+                ? createPortal(
+                    <ChartTooltip
+                      active
+                      coordinate={{ x: 120, y: 80 }}
+                      label="12-05"
+                      payload={[{ dataKey: 'reads', name: '阅读', value: 320 }]}
+                      portal={portalContainer}
+                    />,
+                    portalContainer,
+                  )
+                : null}
+            </div>
+          </ChartContainer>
+        )}
+      </ChartPortalCard>,
+    );
+
+    expect(screen.getByText('阅读趋势')).toBeTruthy();
+    expect(screen.getByTestId('card-suffix').textContent).toBe('日度');
+    expect(screen.getByTestId('card-action').textContent).toBe('近 7 天');
+
+    const portalHost = screen.getByTestId('demo-chart-portal');
+    const tooltip = screen.getByTestId('chart-tooltip');
+    expect(portalHost.contains(tooltip)).toBe(true);
+    expect(tooltip.style.transform).toMatch(TRANSLATE_3D_RE);
   });
 });

@@ -1,4 +1,4 @@
-import { Checkbox, ListBox, Pagination, Select, Skeleton } from '@heroui/react';
+import { Checkbox, Skeleton } from '@heroui/react';
 import {
   createColumnHelper,
   flexRender,
@@ -24,7 +24,7 @@ import type { MouseEvent, ReactNode } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
-import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
+import { PaginationBar } from '@/components/PaginationBar';
 import { cn, tv } from '@/lib/tv';
 
 type DataTableSkeletonKind =
@@ -107,10 +107,7 @@ export interface DataTableProps<TData extends RowData> {
   className?: string;
 }
 
-type PaginationRangeItem = number | 'ellipsis';
-
 const DEFAULT_SKELETON_ROWS = 5;
-const MAX_VISIBLE_PAGES = 7;
 const SELECTION_COLUMN_ID = '__select__';
 const INTERACTIVE_ROW_TARGET_SELECTOR =
   'button, a, input, select, textarea, label, [role="button"], [role="checkbox"], [role="switch"]';
@@ -158,23 +155,6 @@ const sortButtonVariants = tv({
     },
   },
 });
-
-export const buildPaginationRange = (
-  currentPage: number,
-  pageCount: number,
-): Array<PaginationRangeItem> => {
-  if (pageCount <= MAX_VISIBLE_PAGES) {
-    return Array.from({ length: pageCount }, (_, index) => index + 1);
-  }
-  const safePage = Math.min(Math.max(1, currentPage), pageCount);
-  if (safePage <= 4) {
-    return [1, 2, 3, 4, 5, 'ellipsis', pageCount];
-  }
-  if (safePage >= pageCount - 3) {
-    return [1, 'ellipsis', pageCount - 4, pageCount - 3, pageCount - 2, pageCount - 1, pageCount];
-  }
-  return [1, 'ellipsis', safePage - 1, safePage, safePage + 1, 'ellipsis', pageCount];
-};
 
 const toRowSelectionState = (selectedIds: Set<string>): RowSelectionState => {
   const next: RowSelectionState = {};
@@ -428,10 +408,6 @@ export const DataTable = <TData extends RowData>({
   const leafColumns = table.getAllLeafColumns();
   const hasFixedTracks = leafColumns.some((column) => column.columnDef.meta?.width !== undefined);
 
-  const pageCount =
-    pagination !== undefined && pagination.total > 0
-      ? Math.max(1, Math.ceil(pagination.total / Math.max(1, pagination.pageSize)))
-      : 0;
   const showPagination = pagination !== undefined && pagination.total > 0;
   const showLoadingFooter = isInitialLoading && pagination !== undefined;
   const showFooter = showPagination || showLoadingFooter || footerSlot !== undefined;
@@ -662,96 +638,20 @@ export const DataTable = <TData extends RowData>({
             bg-surface-secondary/35 px-4 py-2.5
           "
         >
-          <div className="flex flex-wrap items-center gap-3">
-            {footerSlot}
-            {showPagination &&
-            pagination.pageSizeOptions !== undefined &&
-            pagination.pageSizeOptions.length > 0 &&
-            pagination.onPageSizeChange !== undefined ? (
-              <Select
-                aria-label="每页显示条数"
-                className="w-28"
-                value={String(pagination.pageSize)}
-                variant="secondary"
-                onChange={(nextKey) => {
-                  if (typeof nextKey === 'string' || typeof nextKey === 'number') {
-                    const parsed = Number(nextKey);
-                    if (Number.isInteger(parsed) && parsed > 0) {
-                      pagination.onPageSizeChange?.(parsed);
-                    }
-                  }
-                }}
-              >
-                <Select.Trigger className={studioSelectTriggerVariants({ size: 'sm' })}>
-                  <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {pagination.pageSizeOptions.map((option) => (
-                      <ListBox.Item key={option} id={String(option)} textValue={`${option} 条/页`}>
-                        {option} 条/页
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-            ) : null}
-          </div>
-
-          {showPagination ? (
-            <Pagination className="w-auto flex-wrap justify-end gap-3" size="sm">
-              <Pagination.Summary className="text-xs text-muted tabular-nums">
-                共 {pagination.total} 条，第 {pagination.page} / {pageCount} 页
-              </Pagination.Summary>
-              {pageCount > 1 ? (
-                <Pagination.Content>
-                  <Pagination.Item>
-                    <Pagination.Previous
-                      aria-label="上一页"
-                      isDisabled={pagination.page <= 1}
-                      onPress={() => pagination.onPageChange(pagination.page - 1)}
-                    >
-                      <Pagination.PreviousIcon />
-                      <span>上一页</span>
-                    </Pagination.Previous>
-                  </Pagination.Item>
-
-                  {buildPaginationRange(pagination.page, pageCount).map((item, index) => (
-                    <Pagination.Item key={item === 'ellipsis' ? `ellipsis-${index}` : item}>
-                      {item === 'ellipsis' ? (
-                        <Pagination.Ellipsis />
-                      ) : (
-                        <Pagination.Link
-                          isActive={item === pagination.page}
-                          onPress={() => pagination.onPageChange(item)}
-                        >
-                          {item}
-                        </Pagination.Link>
-                      )}
-                    </Pagination.Item>
-                  ))}
-
-                  <Pagination.Item>
-                    <Pagination.Next
-                      aria-label="下一页"
-                      isDisabled={pagination.page >= pageCount}
-                      onPress={() => pagination.onPageChange(pagination.page + 1)}
-                    >
-                      <span>下一页</span>
-                      <Pagination.NextIcon />
-                    </Pagination.Next>
-                  </Pagination.Item>
-                </Pagination.Content>
-              ) : null}
-            </Pagination>
-          ) : showLoadingFooter ? (
-            <div className="flex h-8 w-full items-center justify-between gap-3">
-              <Skeleton className="h-4 w-28 rounded-md" />
-              <Skeleton className="h-7 w-40 rounded-lg" />
-            </div>
-          ) : null}
+          {pagination !== undefined ? (
+            <PaginationBar
+              leadingSlot={footerSlot}
+              loading={isInitialLoading}
+              page={pagination.page}
+              pageSize={pagination.pageSize}
+              pageSizeOptions={pagination.pageSizeOptions}
+              total={pagination.total}
+              onPageChange={pagination.onPageChange}
+              onPageSizeChange={pagination.onPageSizeChange}
+            />
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">{footerSlot}</div>
+          )}
         </div>
       ) : null}
     </div>

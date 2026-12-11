@@ -631,6 +631,30 @@ describe('monorepo cross-package boundary lint rules', () => {
       code: "import { useAuthStore } from '@/features/auth/auth.store';\nexport const store = useAuthStore;\n",
       expectedMessage: '路由文件禁止直接导入 auth-refresh 或 auth.store 拼装鉴权守卫',
     },
+    {
+      name: 'apps/admin/src/features 越权导入 components/chart 私有 chart-surface-context',
+      dir: 'apps/admin/src/features/overview',
+      code: "import { ChartSurfaceContext } from '@/components/chart/chart-surface-context';\nexport const ctx = ChartSurfaceContext;\n",
+      expectedMessage: 'chart-surface-context 为 components/chart 私有内部上下文',
+    },
+    {
+      name: 'apps/admin/src/components 根目录相对路径越权导入 chart/chart-surface-context',
+      dir: 'apps/admin/src/components',
+      code: "import { ChartSurfaceContext } from './chart/chart-surface-context';\nexport const ctx = ChartSurfaceContext;\n",
+      expectedMessage: 'chart-surface-context 为 components/chart 私有内部上下文',
+    },
+    {
+      name: 'apps/admin/src/features 越权导入 components/dnd 私有 sortable-order',
+      dir: 'apps/admin/src/features/chapters',
+      code: "import { buildSortableOrderKey } from '@/components/dnd/sortable-order';\nexport const fn = buildSortableOrderKey;\n",
+      expectedMessage: 'sortable-order 为 components/dnd 私有排序算法',
+    },
+    {
+      name: 'apps/admin/src/app 越权导入 components/resize 私有 useEdgeResize',
+      dir: 'apps/admin/src/app',
+      code: "import { useEdgeResize } from '@/components/resize/useEdgeResize';\nexport const hook = useEdgeResize;\n",
+      expectedMessage: 'useEdgeResize 为 components/resize 私有交互状态机',
+    },
   ])('拦截违规场景：$name', (probe) => {
     expect(runViolationProbe(probe)).toEqual(EXPECTED_BLOCKED_RESULT);
   });
@@ -779,5 +803,23 @@ describe('monorepo cross-package boundary lint rules', () => {
       ].join('\n'),
     );
     expect(chapterFeatureResult.status).toBe(0);
+
+    const chartInternalResult = lintTemporaryFile(
+      'apps/admin/src/components/chart',
+      "import { ChartSurfaceContext } from './chart-surface-context';\n\nexport const probe = ChartSurfaceContext;\n",
+    );
+    expect(chartInternalResult.status).toBe(0);
+
+    const dndInternalResult = lintTemporaryFile(
+      'apps/admin/src/components/dnd',
+      "import { buildSortableOrderKey } from './sortable-order';\n\nexport const probe = buildSortableOrderKey;\n",
+    );
+    expect(dndInternalResult.status).toBe(0);
+
+    const resizeInternalResult = lintTemporaryFile(
+      'apps/admin/src/components/resize',
+      "import { useEdgeResize } from './useEdgeResize';\n\nexport const probe = useEdgeResize;\n",
+    );
+    expect(resizeInternalResult.status).toBe(0);
   });
 });

@@ -16,7 +16,7 @@ import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
-import { ResizeHandle } from '@/components/ResizeHandle';
+import { ResizeHandle } from '@/components/resize/ResizeHandle';
 import { DEFAULT_ADMINS_SEARCH } from '@/features/admins/search';
 import { DEFAULT_FEEDBACK_SEARCH } from '@/features/feedback/search';
 import { DEFAULT_TAGS_SEARCH } from '@/features/tags/search';

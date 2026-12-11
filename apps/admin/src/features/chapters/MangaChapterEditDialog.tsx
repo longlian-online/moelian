@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, RefObject } from 'react';
 
 import { SortableProvider } from '@/components/dnd/SortableProvider';
+import type { SortableId } from '@/components/dnd/SortableProvider';
 import { ErrorState } from '@/components/ErrorState';
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { Lightbox } from '@/components/Lightbox';
@@ -14,8 +15,7 @@ import type { LightboxImageItem } from '@/components/Lightbox';
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
 import { useDelayedPending } from '@/hooks/useDelayedPending';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
-import { moveArrayItem } from '@/lib/dnd';
-import type { SortableId } from '@/lib/dnd';
+import { moveArrayItem } from '@/lib/array';
 import { formatByteSize } from '@/lib/format';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode } from '@/lib/orpc/error';

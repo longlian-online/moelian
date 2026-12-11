@@ -7,10 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MotionFloatBar } from '@/components/motion/MotionFloatBar';
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
-import { MotionList, MotionListItem } from '@/components/motion/MotionList';
 import { MotionSize } from '@/components/motion/MotionSize';
-import { MotionSwitch } from '@/components/motion/MotionSwitch';
-import { PublishPulse } from '@/components/PublishPulse';
+import { PublishPulse } from '@/components/motion/PublishPulse';
 
 const renderWithStrictMotion = (node: ReactNode) =>
   render(
@@ -19,27 +17,7 @@ const renderWithStrictMotion = (node: ReactNode) =>
     </LazyMotion>,
   );
 
-const ListHarness = () => {
-  const [items, setItems] = useState<Array<string>>(['任务 1', '任务 2']);
-
-  return (
-    <div>
-      <button type="button" onClick={() => setItems((prev) => ['新任务', ...prev])}>
-        头部插入
-      </button>
-      <button type="button" onClick={() => setItems((prev) => prev.slice(1))}>
-        移除首项
-      </button>
-      <MotionList>
-        {items.map((item) => (
-          <MotionListItem key={item}>{item}</MotionListItem>
-        ))}
-      </MotionList>
-    </div>
-  );
-};
-
-const SwitchHarness = () => {
+const IndicatorTabsHarness = () => {
   const [tab, setTab] = useState<'a' | 'b'>('a');
 
   return (
@@ -54,9 +32,7 @@ const SwitchHarness = () => {
           {tab === 'b' ? <MotionIndicator className="h-0.5 bg-accent" layoutId="tab-pill" /> : null}
         </button>
       </LayoutGroup>
-      <MotionSwitch contentKey={tab}>
-        <div>{tab === 'a' ? '面板 A 内容' : '面板 B 内容'}</div>
-      </MotionSwitch>
+      <div>{tab === 'a' ? '面板 A 内容' : '面板 B 内容'}</div>
     </div>
   );
 };
@@ -67,25 +43,9 @@ describe('Motion primitives under LazyMotion(domLayout, strict)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('MotionList 与 MotionListItem 支持头部插入与移除', async () => {
+  it('MotionIndicator 在 LayoutGroup 中随激活标签切换渲染', async () => {
     const user = userEvent.setup();
-    renderWithStrictMotion(<ListHarness />);
-
-    expect(screen.getByText('任务 1')).toBeTruthy();
-    expect(screen.getByText('任务 2')).toBeTruthy();
-
-    await user.click(screen.getByRole('button', { name: '头部插入' }));
-    expect(screen.getByText('新任务')).toBeTruthy();
-
-    await user.click(screen.getByRole('button', { name: '移除首项' }));
-    await waitFor(() => {
-      expect(screen.queryByText('新任务')).toBeNull();
-    });
-  });
-
-  it('MotionIndicator 与 MotionSwitch 协同切换视图内容', async () => {
-    const user = userEvent.setup();
-    renderWithStrictMotion(<SwitchHarness />);
+    renderWithStrictMotion(<IndicatorTabsHarness />);
 
     expect(screen.getByText('面板 A 内容')).toBeTruthy();
 

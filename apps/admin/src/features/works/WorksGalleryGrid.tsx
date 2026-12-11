@@ -4,9 +4,6 @@ import {
   Description,
   Dropdown,
   Label,
-  ListBox,
-  Pagination,
-  Select,
   Separator,
   Skeleton,
   Tooltip,
@@ -25,8 +22,6 @@ import {
   Upload,
 } from 'lucide-react';
 
-import { buildPaginationRange } from '@/components/DataTable';
-import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
 import { resolveMainSiteUrl } from '@/lib/env';
@@ -46,7 +41,7 @@ import {
   LENGTH_TYPE_LABELS,
   SERIAL_STATUS_LABELS,
 } from './work-display';
-import { DEFAULT_WORK_STUDIO_SEARCH, WORKS_PAGE_SIZE_OPTIONS } from './work-search-params';
+import { DEFAULT_WORK_STUDIO_SEARCH } from './work-search-params';
 
 export interface WorksGalleryGridProps {
   works: Array<AdminWorkListItem>;
@@ -55,14 +50,6 @@ export interface WorksGalleryGridProps {
   onRequestUpload: (work: AdminWorkListItem) => void;
   onToggleStatus: (work: AdminWorkListItem) => void;
   onDeleteWork: (work: AdminWorkListItem) => void;
-}
-
-export interface WorksGalleryPaginationBarProps {
-  page: number;
-  pageSize: number;
-  total: number;
-  onPageChange: (page: number) => void;
-  onPageSizeChange: (pageSize: number) => void;
 }
 
 const SKELETON_CARD_COUNT = 12;
@@ -105,96 +92,6 @@ const buildHealthHint = (work: AdminWorkListItem): string => {
     hints.push(`读者分类投票 ${work.classificationCount} 条`);
   }
   return hints.join(' · ');
-};
-
-export const WorksGalleryPaginationBar = ({
-  page,
-  pageSize,
-  total,
-  onPageChange,
-  onPageSizeChange,
-}: WorksGalleryPaginationBarProps) => {
-  const pageCount = total > 0 ? Math.max(1, Math.ceil(total / Math.max(1, pageSize))) : 0;
-  if (total <= 0) {
-    return null;
-  }
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <Select
-        aria-label="每页显示条数"
-        className="w-28"
-        value={String(pageSize)}
-        variant="secondary"
-        onChange={(nextKey) => {
-          if (typeof nextKey === 'string' || typeof nextKey === 'number') {
-            const parsed = Number(nextKey);
-            if (Number.isInteger(parsed) && parsed > 0) {
-              onPageSizeChange(parsed);
-            }
-          }
-        }}
-      >
-        <Select.Trigger className={studioSelectTriggerVariants({ size: 'sm' })}>
-          <Select.Value className={STUDIO_SELECT_VALUE_CLASS} />
-          <Select.Indicator />
-        </Select.Trigger>
-        <Select.Popover>
-          <ListBox>
-            {WORKS_PAGE_SIZE_OPTIONS.map((option) => (
-              <ListBox.Item key={option} id={String(option)} textValue={`${option} 条/页`}>
-                {option} 条/页
-                <ListBox.ItemIndicator />
-              </ListBox.Item>
-            ))}
-          </ListBox>
-        </Select.Popover>
-      </Select>
-
-      <Pagination className="w-auto flex-wrap justify-end gap-3" size="sm">
-        <Pagination.Summary className="text-xs text-muted tabular-nums">
-          共 {total} 部，第 {page} / {pageCount} 页
-        </Pagination.Summary>
-        {pageCount > 1 ? (
-          <Pagination.Content>
-            <Pagination.Item>
-              <Pagination.Previous
-                aria-label="上一页"
-                isDisabled={page <= 1}
-                onPress={() => onPageChange(page - 1)}
-              >
-                <Pagination.PreviousIcon />
-                <span>上一页</span>
-              </Pagination.Previous>
-            </Pagination.Item>
-
-            {buildPaginationRange(page, pageCount).map((item, index) => (
-              <Pagination.Item key={item === 'ellipsis' ? `ellipsis-${index}` : item}>
-                {item === 'ellipsis' ? (
-                  <Pagination.Ellipsis />
-                ) : (
-                  <Pagination.Link isActive={item === page} onPress={() => onPageChange(item)}>
-                    {item}
-                  </Pagination.Link>
-                )}
-              </Pagination.Item>
-            ))}
-
-            <Pagination.Item>
-              <Pagination.Next
-                aria-label="下一页"
-                isDisabled={page >= pageCount}
-                onPress={() => onPageChange(page + 1)}
-              >
-                <span>下一页</span>
-                <Pagination.NextIcon />
-              </Pagination.Next>
-            </Pagination.Item>
-          </Pagination.Content>
-        ) : null}
-      </Pagination>
-    </div>
-  );
 };
 
 export const WorksGalleryGrid = ({

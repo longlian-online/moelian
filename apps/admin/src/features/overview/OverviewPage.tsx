@@ -3,7 +3,7 @@ import type { Key } from '@heroui/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 
-import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
+import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/studio-select';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { AnalyticsDateFilterBar } from '@/features/analytics/AnalyticsDateFilterBar';
 import { toNormalizedDateSearchPatch } from '@/features/analytics/date-range';

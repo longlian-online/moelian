@@ -2,7 +2,7 @@ import { Card } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
 import { AlertCircle, ArrowRight, BookOpen, CircleCheck, Clock, Eye, RotateCw } from 'lucide-react';
 
-import { CHART_COLORS } from '@/components/ChartContainer';
+import { CHART_COLORS } from '@/components/chart/chart-colors';
 import { ErrorState } from '@/components/ErrorState';
 import { MotionSize } from '@/components/motion/MotionSize';
 import { StatCard, StatCardSkeleton } from '@/components/StatCard';

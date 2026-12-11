@@ -402,6 +402,34 @@ const ADMIN_RAW_STYLE_HELPER_PATTERNS = [
 const ADMIN_RAW_DND_PATTERNS = ['@dnd-kit/*', '@dnd-kit/*/**'];
 
 const ADMIN_LAYER_IMPORT_PREFIXES = ['@/', ...PARENT_RELATIVE_PREFIXES];
+const ADMIN_PRIMITIVE_INTERNAL_PREFIXES = ['@/', ...RELATIVE_PREFIXES];
+
+const ADMIN_PRIMITIVE_INTERNAL_PATTERNS = [
+  {
+    group: expandPrefixedFilePatterns(ADMIN_PRIMITIVE_INTERNAL_PREFIXES, [
+      'components/chart/chart-surface-context',
+      'chart/chart-surface-context',
+    ]),
+    message:
+      'chart-surface-context 为 components/chart 私有内部上下文，禁止从目录外直接导入，请通过 ChartContainer / ChartTooltip 接入。',
+  },
+  {
+    group: expandPrefixedFilePatterns(ADMIN_PRIMITIVE_INTERNAL_PREFIXES, [
+      'components/dnd/sortable-order',
+      'dnd/sortable-order',
+    ]),
+    message:
+      'sortable-order 为 components/dnd 私有排序算法，禁止从目录外直接导入；通用数组位移请改用 @/lib/array，排序类型请从 @/components/dnd/SortableProvider 导入。',
+  },
+  {
+    group: expandPrefixedFilePatterns(ADMIN_PRIMITIVE_INTERNAL_PREFIXES, [
+      'components/resize/useEdgeResize',
+      'resize/useEdgeResize',
+    ]),
+    message:
+      'useEdgeResize 为 components/resize 私有交互状态机，禁止从目录外直接导入，请统一使用 ResizeHandle。',
+  },
+];
 
 const ADMIN_REACT_UI_PATTERNS = [
   'react',
@@ -450,6 +478,7 @@ const ADMIN_BASE_RESTRICTED_PATTERNS = [
 
 const ADMIN_SRC_COMMON_PATTERNS = [
   ...ADMIN_BASE_RESTRICTED_PATTERNS,
+  ...ADMIN_PRIMITIVE_INTERNAL_PATTERNS,
   {
     group: NODE_BUILTIN_PATTERNS,
     message: 'apps/admin/src 浏览器源码禁止导入 Node 内置模块。',

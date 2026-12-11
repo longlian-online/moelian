@@ -3,8 +3,10 @@ import { useReducedMotion } from 'motion/react';
 import { useMemo } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
 
-import { CHART_COLORS, ChartContainer } from '@/components/ChartContainer';
-import { ChartTooltip } from '@/components/ChartTooltip';
+import { CHART_COLORS } from '@/components/chart/chart-colors';
+import { ChartContainer } from '@/components/chart/ChartContainer';
+import { ChartPortalCard } from '@/components/chart/ChartPortalCard';
+import { ChartTooltip } from '@/components/chart/ChartTooltip';
 import { MOTION_CHART_DURATION_MS } from '@/lib/motion';
 import type { AnalyticsWorkDay } from '@moelian/contracts/admin';
 import { ContentType } from '@moelian/contracts/common';
@@ -15,7 +17,7 @@ import {
   formatShortSiteDate,
   hasEngagementTrendActivity,
 } from './format';
-import { ChartPortalCard, ReadingTrendChart } from './ReadingTrendChart';
+import { ReadingTrendChart } from './ReadingTrendChart';
 
 export interface WorkAnalyticsTrendCardsProps {
   trend: Array<AnalyticsWorkDay>;

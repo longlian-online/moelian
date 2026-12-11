@@ -8,13 +8,16 @@ import { useSortable } from '@dnd-kit/react/sortable';
 import { createContext, useContext, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { MOTION_EASE_CSS } from '@/lib/motion';
+
 import {
   buildSortableOrderKey,
   moveSortableItemById,
   resolveCommittedSortableMove,
-} from '@/lib/dnd';
-import type { SortableId, SortableMoveIndices } from '@/lib/dnd';
-import { MOTION_EASE_CSS } from '@/lib/motion';
+} from './sortable-order';
+import type { SortableId, SortableMoveIndices } from './sortable-order';
+
+export type { SortableId, SortableMoveIndices } from './sortable-order';
 
 type SortableDragSurface = 'handle' | 'card';
 

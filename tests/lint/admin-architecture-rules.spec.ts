@@ -82,7 +82,14 @@ ruleTester.run('admin-architecture', adminArchitecture, {
     },
     {
       filename: '/repo/apps/admin/src/components/dnd/SortableProvider.tsx',
-      code: 'export const useSortableItem = () => ({ isDragging: false });',
+      code: [
+        'export const useSortableItem = () => ({ isDragging: false });',
+        'export const SortableProvider = () => <div />;',
+      ].join('\n'),
+    },
+    {
+      filename: '/repo/apps/admin/src/components/FragmentView.tsx',
+      code: 'export const FragmentView = () => <>ok</>;',
     },
     {
       filename: resolve(REPO_ROOT, 'apps/admin/src/features/works/work-display.ts'),
@@ -117,6 +124,7 @@ ruleTester.run('admin-architecture', adminArchitecture, {
         "import { configureOrpcAuth, resetOrpcAuthForTests } from '@/lib/orpc/client';",
         "import { createORPCClient } from '@orpc/client';",
         'export const refs = [configureOrpcAuth, resetOrpcAuthForTests, createORPCClient];',
+        'export const TagsPage = () => <div />;',
       ].join('\n'),
       errors: [
         { messageId: 'compositionRootOnly' },
@@ -131,8 +139,16 @@ ruleTester.run('admin-architecture', adminArchitecture, {
     },
     {
       filename: '/repo/apps/admin/src/features/works/WorkCoverWorkbench.tsx',
-      code: 'export const usePendingWorkCover = () => ({ kind: "unchanged" });',
+      code: [
+        'export const usePendingWorkCover = () => ({ kind: "unchanged" });',
+        'export const WorkCoverWorkbench = () => <div />;',
+      ].join('\n'),
       errors: [{ messageId: 'noFeatureHookInTsx' }],
+    },
+    {
+      filename: '/repo/apps/admin/src/components/StudioSelect.tsx',
+      code: "export const STUDIO_SELECT_VALUE_CLASS = 'text-xs';",
+      errors: [{ messageId: 'noJsxFreeTsx' }],
     },
     {
       filename: resolve(REPO_ROOT, 'apps/admin/src/features/works/hooks/useProbe.ts'),
@@ -241,7 +257,17 @@ describe('admin-architecture CLI integration', () => {
       "import { WorkCoverWorkbench } from '../WorkCoverWorkbench';\nexport const ref = WorkCoverWorkbench;\n",
       'utf8',
     );
-    writeFileSync(tsxHookProbePath, 'export const useLeakyFeatureHook = () => 1;\n', 'utf8');
+    writeFileSync(
+      tsxHookProbePath,
+      'export const useLeakyFeatureHook = () => 1;\nexport const ProbeView = () => <div />;\n',
+      'utf8',
+    );
+    const jsxFreeProbePath = resolve(
+      REPO_ROOT,
+      'apps/admin/src/components',
+      `__admin_arch_no_jsx_probe_${process.pid}_${randomUUID().slice(0, 8)}.tsx`,
+    );
+    writeFileSync(jsxFreeProbePath, "export const PURE_CLASS = 'text-xs';\n", 'utf8');
     try {
       const tsResult = spawnSync(process.execPath, [OXLINT_BIN, '--deny-warnings', tsProbePath], {
         cwd: REPO_ROOT,
@@ -264,9 +290,23 @@ describe('admin-architecture CLI integration', () => {
       expect(tsxResult.status).not.toBe(0);
       expect(tsxOutput).toContain('moelian(admin-architecture)');
       expect(tsxOutput).toContain('useLeakyFeatureHook');
+
+      const jsxFreeResult = spawnSync(
+        process.execPath,
+        [OXLINT_BIN, '--deny-warnings', jsxFreeProbePath],
+        {
+          cwd: REPO_ROOT,
+          encoding: 'utf8',
+        },
+      );
+      const jsxFreeOutput = `${jsxFreeResult.stdout}\n${jsxFreeResult.stderr}`;
+      expect(jsxFreeResult.status).not.toBe(0);
+      expect(jsxFreeOutput).toContain('moelian(admin-architecture)');
+      expect(jsxFreeOutput).toContain('非路由 .tsx 文件必须包含 JSX 视图语法');
     } finally {
       rmSync(tsProbePath, { force: true });
       rmSync(tsxHookProbePath, { force: true });
+      rmSync(jsxFreeProbePath, { force: true });
     }
   });
 });

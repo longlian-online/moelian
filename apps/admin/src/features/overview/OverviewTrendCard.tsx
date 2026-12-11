@@ -5,9 +5,11 @@ import type { ReactNode } from 'react';
 import { Area, AreaChart, CartesianGrid, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
 import type { MouseHandlerDataParam } from 'recharts';
 
-import { CHART_COLORS, ChartContainer } from '@/components/ChartContainer';
-import { ChartTooltip } from '@/components/ChartTooltip';
-import type { ChartTooltipPayloadItem } from '@/components/ChartTooltip';
+import { CHART_COLORS } from '@/components/chart/chart-colors';
+import { ChartContainer } from '@/components/chart/ChartContainer';
+import { ChartPortalCard } from '@/components/chart/ChartPortalCard';
+import { ChartTooltip } from '@/components/chart/ChartTooltip';
+import type { ChartTooltipPayloadItem } from '@/components/chart/ChartTooltip';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
   formatCompletionRate,
@@ -17,7 +19,7 @@ import {
   formatStayDuration,
   hasStayActivity,
 } from '@/features/analytics/format';
-import { ChartPortalCard } from '@/features/analytics/ReadingTrendChart';
+import { MOTION_CHART_DURATION_MS } from '@/lib/motion';
 import type { AnalyticsDay, AnalyticsOverviewOutput } from '@moelian/contracts/admin';
 
 export interface OverviewTrendCardProps {
@@ -65,7 +67,6 @@ interface TrendMetricPanelProps {
 
 const OVERVIEW_SYNC_ID = 'overview-trend';
 const PANEL_CHART_HEIGHT = 186;
-const PANEL_ANIMATION_MS = 420;
 const DENSE_DOT_THRESHOLD = 14;
 
 const renderNoTooltipContent = (): null => null;
@@ -243,7 +244,7 @@ const TrendMetricPanel = ({
                 stroke: 'var(--surface)',
                 strokeWidth: 2,
               }}
-              animationDuration={PANEL_ANIMATION_MS}
+              animationDuration={MOTION_CHART_DURATION_MS}
               animationEasing="ease-out"
               connectNulls={connectNulls}
               dataKey={dataKey}

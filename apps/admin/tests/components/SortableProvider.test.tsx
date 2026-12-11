@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { SortableProvider, useSortableItem } from '@/components/dnd/SortableProvider';
-import type { SortableMoveIndices } from '@/lib/dnd';
+import type { SortableMoveIndices } from '@/components/dnd/SortableProvider';
 
 interface DemoItem {
   id: string;
@@ -215,5 +215,112 @@ describe('SortableProvider', () => {
 
     expect(onCommit).not.toHaveBeenCalled();
     expect(readDomOrder(list)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('多步预览回到原位或未发生位移时不触发 onCommit', async () => {
+    let manager: DragDropManager | null = null;
+    const onCommit = vi.fn<(nextItems: Array<DemoItem>, moved: SortableMoveIndices) => void>();
+
+    render(
+      <DemoHarness
+        initialItems={INITIAL_ITEMS}
+        onCaptureManager={(instance) => {
+          manager = instance;
+        }}
+        onCommit={onCommit}
+      />,
+    );
+
+    const activeManager = requireManager(manager);
+    const list = screen.getByTestId('demo-list');
+
+    await act(async () => {
+      activeManager.actions.start({
+        source: 'a',
+        coordinates: { x: 10, y: 10 },
+        event: new Event('pointerdown'),
+      });
+    });
+
+    let dropTargetPromise: Promise<boolean> | undefined;
+    await act(async () => {
+      dropTargetPromise = activeManager.actions.setDropTarget('c');
+    });
+    await dropTargetPromise;
+    expect(readDomOrder(list)).toEqual(['b', 'c', 'a']);
+
+    await act(async () => {
+      dropTargetPromise = activeManager.actions.setDropTarget('b');
+    });
+    await dropTargetPromise;
+    expect(readDomOrder(list)).toEqual(['a', 'b', 'c']);
+
+    await act(async () => {
+      activeManager.actions.stop({ event: new Event('pointerup'), canceled: false });
+    });
+
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(readDomOrder(list)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('拖拽期间外部列表顺序变更时自动失效当前会话且不误提交陈旧顺序', async () => {
+    let manager: DragDropManager | null = null;
+    const onCommit = vi.fn<(nextItems: Array<DemoItem>, moved: SortableMoveIndices) => void>();
+
+    const ControlledHarness = ({ items }: { items: Array<DemoItem> }) => (
+      <SortableProvider
+        getItemId={getDemoId}
+        items={items}
+        renderOverlay={(item) => <div data-testid="demo-overlay">{item.id}</div>}
+        onCommit={onCommit}
+      >
+        {({ items: displayItems }) => (
+          <div data-testid="demo-list">
+            <ManagerCapture
+              onCapture={(instance) => {
+                manager = instance;
+              }}
+            />
+            {displayItems.map((item, index) => (
+              <DemoRow key={item.id} disabled={false} index={index} item={item} />
+            ))}
+          </div>
+        )}
+      </SortableProvider>
+    );
+
+    const { rerender } = render(<ControlledHarness items={INITIAL_ITEMS} />);
+    const activeManager = requireManager(manager);
+    const list = screen.getByTestId('demo-list');
+
+    await act(async () => {
+      activeManager.actions.start({
+        source: 'a',
+        coordinates: { x: 10, y: 10 },
+        event: new Event('pointerdown'),
+      });
+    });
+
+    let dropTargetPromise: Promise<boolean> | undefined;
+    await act(async () => {
+      dropTargetPromise = activeManager.actions.setDropTarget('c');
+    });
+    await dropTargetPromise;
+    expect(readDomOrder(list)).toEqual(['b', 'c', 'a']);
+
+    const externalItems: Array<DemoItem> = [
+      { id: 'c', label: '第三项' },
+      { id: 'b', label: '第二项' },
+      { id: 'a', label: '第一项' },
+    ];
+    rerender(<ControlledHarness items={externalItems} />);
+    expect(readDomOrder(list)).toEqual(['c', 'b', 'a']);
+
+    await act(async () => {
+      activeManager.actions.stop({ event: new Event('pointerup'), canceled: false });
+    });
+
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(readDomOrder(list)).toEqual(['c', 'b', 'a']);
   });
 });

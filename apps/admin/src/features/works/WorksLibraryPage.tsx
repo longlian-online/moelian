@@ -1,4 +1,4 @@
-import { Button, buttonVariants, Skeleton } from '@heroui/react';
+import { Button, buttonVariants } from '@heroui/react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
+import { PaginationBar } from '@/components/PaginationBar';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import { orpc } from '@/lib/orpc/client';
@@ -22,10 +23,11 @@ import {
   DEFAULT_WORKS_SEARCH,
   DEFAULT_WORKS_SORT,
   normalizeWorksSearch,
+  WORKS_PAGE_SIZE_OPTIONS,
 } from './work-search-params';
 import type { WorksListSearch } from './work-search-params';
 import { WorksFilterBar } from './WorksFilterBar';
-import { WorksGalleryGrid, WorksGalleryPaginationBar } from './WorksGalleryGrid';
+import { WorksGalleryGrid } from './WorksGalleryGrid';
 import { WorksTableView } from './WorksTableView';
 
 export const WorksLibraryPage = () => {
@@ -126,11 +128,14 @@ export const WorksLibraryPage = () => {
     <WorkspaceShell
       contained={showTable}
       footer={
-        showGallery && total > 0 ? (
-          <WorksGalleryPaginationBar
+        showGallery && (total > 0 || isGalleryInitialLoading) ? (
+          <PaginationBar
+            loading={isGalleryInitialLoading}
             page={currentPage}
             pageSize={currentPageSize}
+            pageSizeOptions={WORKS_PAGE_SIZE_OPTIONS}
             total={total}
+            unitLabel="部"
             onPageChange={(nextPage) =>
               handleSearchChange(normalizeWorksSearch({ ...search, page: nextPage }))
             }
@@ -140,14 +145,6 @@ export const WorksLibraryPage = () => {
               )
             }
           />
-        ) : isGalleryInitialLoading ? (
-          <div className="flex h-8 w-full items-center justify-between gap-3">
-            <Skeleton className="h-8 w-28 rounded-lg" />
-            <div className="flex items-center gap-3">
-              <Skeleton className="h-4 w-28 rounded-md" />
-              <Skeleton className="h-7 w-40 rounded-lg" />
-            </div>
-          </div>
         ) : undefined
       }
       maxWidth="wide"

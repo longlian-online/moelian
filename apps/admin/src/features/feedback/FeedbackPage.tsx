@@ -1,12 +1,12 @@
-import { Button, Card, Pagination, SearchField, Skeleton, Switch } from '@heroui/react';
+import { Button, Card, SearchField, Skeleton, Switch } from '@heroui/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Mail, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 
-import { buildPaginationRange } from '@/components/DataTable';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
+import { PaginationBar } from '@/components/PaginationBar';
 import { StatusBadge } from '@/components/StatusBadge';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
@@ -51,7 +51,6 @@ export const FeedbackPage = () => {
   const activeFeedbackIndex =
     activeFeedbackId !== null ? items.findIndex((entry) => entry.id === activeFeedbackId) : -1;
   const activeFeedback = activeFeedbackIndex >= 0 ? (items[activeFeedbackIndex] ?? null) : null;
-  const pageCount = Math.max(1, Math.ceil(total / FEEDBACK_PAGE_SIZE));
   const hasFilters = (search.q?.length ?? 0) > 0 || search.hasContact !== undefined;
   const isInitialLoading =
     (feedbackQuery.isPending || feedbackQuery.isFetching) && items.length === 0;
@@ -60,72 +59,20 @@ export const FeedbackPage = () => {
     !feedbackQuery.isFetching && feedbackQuery.error !== null && items.length === 0;
 
   const footerPagination =
-    total > 0 ? (
-      <Pagination className="w-full flex-wrap justify-between gap-3" size="sm">
-        <Pagination.Summary className="text-xs text-muted tabular-nums">
-          共 {total} 封来信，第 {search.page} / {pageCount} 页
-        </Pagination.Summary>
-        {pageCount > 1 ? (
-          <Pagination.Content>
-            <Pagination.Item>
-              <Pagination.Previous
-                aria-label="上一页"
-                isDisabled={search.page <= 1}
-                onPress={() =>
-                  onSearchChange({
-                    ...search,
-                    page: search.page - 1,
-                  })
-                }
-              >
-                <Pagination.PreviousIcon />
-                <span>上一页</span>
-              </Pagination.Previous>
-            </Pagination.Item>
-
-            {buildPaginationRange(search.page, pageCount).map((entry, index) => (
-              <Pagination.Item key={entry === 'ellipsis' ? `ellipsis-${index}` : entry}>
-                {entry === 'ellipsis' ? (
-                  <Pagination.Ellipsis />
-                ) : (
-                  <Pagination.Link
-                    isActive={entry === search.page}
-                    onPress={() =>
-                      onSearchChange({
-                        ...search,
-                        page: entry,
-                      })
-                    }
-                  >
-                    {entry}
-                  </Pagination.Link>
-                )}
-              </Pagination.Item>
-            ))}
-
-            <Pagination.Item>
-              <Pagination.Next
-                aria-label="下一页"
-                isDisabled={search.page >= pageCount}
-                onPress={() =>
-                  onSearchChange({
-                    ...search,
-                    page: search.page + 1,
-                  })
-                }
-              >
-                <span>下一页</span>
-                <Pagination.NextIcon />
-              </Pagination.Next>
-            </Pagination.Item>
-          </Pagination.Content>
-        ) : null}
-      </Pagination>
-    ) : isInitialLoading ? (
-      <div className="flex h-8 w-full items-center justify-between gap-3">
-        <Skeleton className="h-4 w-32 rounded-md" />
-        <Skeleton className="h-7 w-40 rounded-lg" />
-      </div>
+    total > 0 || isInitialLoading ? (
+      <PaginationBar
+        loading={isInitialLoading}
+        page={search.page}
+        pageSize={FEEDBACK_PAGE_SIZE}
+        total={total}
+        unitLabel="封来信"
+        onPageChange={(nextPage) =>
+          onSearchChange({
+            ...search,
+            page: nextPage,
+          })
+        }
+      />
     ) : undefined;
 
   return (

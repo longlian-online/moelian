@@ -29,6 +29,7 @@ const MESSAGES = {
     '管理端禁止绕过 @/lib/orpc/client 直接构造 {{symbol}}，请统一复用 orpc / orpcClient 以确保认证注入与 401 单飞续期生效。',
   noFeatureHookInTsx:
     '业务域视图文件（.tsx）禁止导出 React Hook {{symbol}}，请抽离至独立 useXxx.ts 保持逻辑与视图单向分离。',
+  noJsxFreeTsx: '非路由 .tsx 文件必须包含 JSX 视图语法；纯逻辑、Hook 或样式常量请改用 .ts 后缀。',
   noTsImportTsxValue:
     '非视图 .ts 模块禁止运行期值导入 .tsx 视图（{{source}}）；请将共享契约或 Hook 抽离至 .ts，或仅保留编译期擦除的 import type。',
   routeMustDeclareStaticData:
@@ -209,11 +210,14 @@ export const adminArchitecture: OxlintRule = {
     const isFeatureFile = relativePath.startsWith('features/');
     const isFeatureTsxFile = isFeatureFile && relativePath.endsWith('.tsx');
     const isPlainTsFile = relativePath.endsWith('.ts') && !relativePath.endsWith('.d.ts');
+    const isTsxFile = relativePath.endsWith('.tsx');
     const isRouteFile = relativePath.startsWith('routes/');
     const isAuthenticatedLeafRoute = relativePath.startsWith('routes/_authenticated/');
     const isLoginRoute = relativePath === 'routes/login.tsx';
     const isOrpcFile = relativePath === ORPC_FILE;
     const isRouterFile = relativePath === ROUTER_FILE;
+    const requiresJsx = isTsxFile && !isHooksFile && !isRouteFile && !isRouterFile;
+    let hasJsx = false;
 
     const reportFeatureExport = (
       targetNode: NonNullable<Parameters<typeof context.report>[0]['node']>,
@@ -242,6 +246,23 @@ export const adminArchitecture: OxlintRule = {
           context.report({
             node,
             messageId: 'hooksFileNaming',
+          });
+        }
+      },
+
+      JSXElement() {
+        hasJsx = true;
+      },
+
+      JSXFragment() {
+        hasJsx = true;
+      },
+
+      'Program:exit'(node) {
+        if (requiresJsx && !hasJsx) {
+          context.report({
+            node,
+            messageId: 'noJsxFreeTsx',
           });
         }
       },

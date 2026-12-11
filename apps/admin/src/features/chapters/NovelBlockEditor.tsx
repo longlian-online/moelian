@@ -2,7 +2,7 @@ import { Button, TextArea } from '@heroui/react';
 import { ArrowDown, ArrowUp, Lock, Plus, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
 
-import { moveArrayItem } from '@/lib/dnd';
+import { moveArrayItem } from '@/lib/array';
 import { useUiStore } from '@/stores/ui.store';
 import type { AdminChapterPreviewNovelBlock } from '@moelian/contracts/admin';
 import { countNovelWords, NOVEL_IMAGE_NAME_PATTERN } from '@moelian/contracts/common';

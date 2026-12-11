@@ -3,18 +3,10 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { ResponsiveContainer } from 'recharts';
 
+import { EmptyState } from '@/components/EmptyState';
 import { cn } from '@/lib/tv';
 
 import { ChartSurfaceContext } from './chart-surface-context';
-import { EmptyState } from './EmptyState';
-
-export const CHART_COLORS = [
-  'var(--chart-1)',
-  'var(--chart-2)',
-  'var(--chart-3)',
-  'var(--chart-4)',
-  'var(--chart-5)',
-] as const;
 
 export interface ChartContainerProps {
   height?: number;

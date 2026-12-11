@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTable';
 import { StatusBadge } from '@/components/StatusBadge';
-import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
+import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/studio-select';
 import { TruncatedText } from '@/components/TruncatedText';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';

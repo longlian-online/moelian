@@ -24,7 +24,7 @@ import { LayoutGroup } from 'motion/react';
 
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
 import { StatusBadge } from '@/components/StatusBadge';
-import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
+import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/studio-select';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
 import { cn } from '@/lib/tv';
 import type { WorksViewMode } from '@/stores/ui.store';

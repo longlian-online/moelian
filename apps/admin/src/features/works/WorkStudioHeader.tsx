@@ -10,7 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 
-import { PublishPulse } from '@/components/PublishPulse';
+import { PublishPulse } from '@/components/motion/PublishPulse';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';

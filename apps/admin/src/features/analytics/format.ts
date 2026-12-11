@@ -65,22 +65,5 @@ export const hasEngagementTrendActivity = (
     (day) => day.completionRate !== null || day.shareClicks > 0 || (isNovel && day.quoteClicks > 0),
   );
 
-export const hasTrendActivity = (
-  days: Array<
-    Pick<
-      AnalyticsMetrics,
-      'detailViews' | 'chapterViews' | 'completions' | 'shareClicks' | 'quoteClicks'
-    >
-  >,
-): boolean =>
-  days.some(
-    (day) =>
-      day.detailViews > 0 ||
-      day.chapterViews > 0 ||
-      day.completions > 0 ||
-      day.shareClicks > 0 ||
-      day.quoteClicks > 0,
-  );
-
 export const hasStayActivity = (days: Array<Pick<AnalyticsDay, 'averageStayMs'>>): boolean =>
   days.some((day) => day.averageStayMs !== null && day.averageStayMs > 0);

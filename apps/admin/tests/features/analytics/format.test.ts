@@ -10,7 +10,6 @@ import {
   hasEngagementTrendActivity,
   hasReadingTrendActivity,
   hasStayActivity,
-  hasTrendActivity,
 } from '@/features/analytics/format';
 
 describe('formatStayDuration & formatStayAxisTick', () => {
@@ -67,12 +66,7 @@ describe('trend activity predicates', () => {
     quoteClicks: 0,
   };
 
-  it('区分总趋势、阅读三线趋势与互动/完读率趋势的空态判定', () => {
-    expect(hasTrendActivity([])).toBe(false);
-    expect(hasTrendActivity([zeroDay])).toBe(false);
-    expect(hasTrendActivity([zeroDay, { ...zeroDay, detailViews: 1 }])).toBe(true);
-    expect(hasTrendActivity([zeroDay, { ...zeroDay, quoteClicks: 2 }])).toBe(true);
-
+  it('区分阅读三线趋势与互动/完读率趋势的空态判定', () => {
     expect(hasReadingTrendActivity([zeroDay, { ...zeroDay, shareClicks: 5 }])).toBe(false);
     expect(hasReadingTrendActivity([zeroDay, { ...zeroDay, chapterViews: 1 }])).toBe(true);
 

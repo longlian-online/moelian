@@ -1,3 +1,5 @@
+import { moveArrayItem } from '@/lib/array';
+
 export type SortableId = string | number;
 
 export interface SortableMoveIndices {
@@ -5,28 +7,10 @@ export interface SortableMoveIndices {
   to: number;
 }
 
-export interface SortableReorderResult<T> {
+interface SortableReorderResult<T> {
   items: Array<T>;
   move: SortableMoveIndices | null;
 }
-
-export const moveArrayItem = <T>(items: Array<T>, from: number, to: number): Array<T> => {
-  if (
-    !Number.isInteger(from) ||
-    !Number.isInteger(to) ||
-    from < 0 ||
-    to < 0 ||
-    from >= items.length ||
-    to >= items.length ||
-    from === to
-  ) {
-    return items;
-  }
-  const next = [...items];
-  const moved = next.splice(from, 1);
-  next.splice(to, 0, ...moved);
-  return next;
-};
 
 export const buildSortableOrderKey = <T>(
   items: Array<T>,

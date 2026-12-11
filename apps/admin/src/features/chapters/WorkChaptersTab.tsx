@@ -32,9 +32,9 @@ import { useState } from 'react';
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef } from '@/components/DataTable';
-import { PublishPulse } from '@/components/PublishPulse';
+import { PublishPulse } from '@/components/motion/PublishPulse';
 import { StatusBadge } from '@/components/StatusBadge';
-import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/StudioSelect';
+import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/studio-select';
 import { TruncatedText } from '@/components/TruncatedText';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
