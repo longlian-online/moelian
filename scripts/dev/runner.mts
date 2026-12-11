@@ -91,7 +91,6 @@ const renderSummaryCard = (profile: ResolvedDevProfile): void => {
   if (profile.plan.apps.includes('api')) {
     const storagePath = relative(profile.repoRoot, profile.localStorageDir) || '.';
     lines.push(`Storage:  local (${storagePath})`);
-    lines.push(`Codes:    ${profile.apiEnv.REDIS_URL ? 'Redis' : 'PostgreSQL'}`);
     if (profile.apiEnv.MAIL_DRIVER === 'file') {
       lines.push('Mail:     .local/mail/ (development inbox)');
     } else if (profile.apiEnv.MAIL_DRIVER === 'smtp') {

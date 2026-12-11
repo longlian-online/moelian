@@ -31,7 +31,6 @@ const RETIRED_TABLES = [
   'StagingUnit',
   'UploadBatch',
   'UploadBatchChapter',
-  'User',
   'WorkTags',
   'WorkType',
 ];
@@ -47,10 +46,10 @@ const EXPECTED_CHECK_CONSTRAINTS = [
   'Chapter_counts_non_negative_check',
   'Chapter_published_requires_product_check',
   'Chapter_sort_order_positive_check',
-  'ReaderEmailVerification_attempts_nonnegative',
-  'Reader_email_normalized',
-  'Reader_username_normalized',
   'Resource_size_non_negative_check',
+  'UserEmailVerification_attempts_nonnegative',
+  'User_email_normalized',
+  'User_username_normalized',
 ];
 
 describe('packages/db migrations replay', () => {

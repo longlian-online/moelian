@@ -1,4 +1,4 @@
-import type { ReaderProfile } from '@moelian/contracts/reader';
+import type { ReaderAuthResponse, ReaderProfile } from '@moelian/contracts/reader';
 
 export const useReaderAuth = () => {
   const api = useReaderApi();
@@ -7,7 +7,15 @@ export const useReaderAuth = () => {
   const loading = useState('reader-loading', () => false);
   const version = useState('reader-session-version', () => 0);
 
-  const accept = (profile: ReaderProfile | null) => {
+  const accept = (auth: ReaderAuthResponse | null) => {
+    version.value += 1;
+    writeReaderToken(auth?.token ?? null);
+    reader.value = auth?.reader ?? null;
+    ready.value = true;
+    loading.value = false;
+  };
+
+  const acceptProfile = (profile: ReaderProfile) => {
     version.value += 1;
     reader.value = profile;
     ready.value = true;
@@ -16,11 +24,15 @@ export const useReaderAuth = () => {
 
   const refresh = async (force = false) => {
     if (!import.meta.client || loading.value || (ready.value && !force)) return;
+    if (!readReaderToken()) {
+      accept(null);
+      return;
+    }
     const requestVersion = version.value;
     loading.value = true;
     try {
       const profile = await api.me();
-      if (version.value === requestVersion) accept(profile);
+      if (version.value === requestVersion) acceptProfile(profile);
     } catch (error: unknown) {
       if (version.value === requestVersion && extractOrpcErrorStatus(error) === 401) accept(null);
     } finally {

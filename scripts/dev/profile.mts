@@ -34,7 +34,6 @@ export const MANAGED_CHILD_ENV_KEYS = [
   'AUTH_COOKIE_DOMAIN',
   'AUTH_COOKIE_SECURE',
   'CORS_ALLOWED_ORIGINS',
-  'REDIS_URL',
   'MAIL_DRIVER',
   'SMTP_HOST',
   'SMTP_PORT',
@@ -420,14 +419,7 @@ export const resolveDevProfile = (input: ResolveDevProfileInput): ResolvedDevPro
   const readerOverrides = plan.env === 'sit' ? sitVars : localOverrides;
   apiEnv.MAIL_DRIVER =
     nonEmptyEnv(readerOverrides?.MAIL_DRIVER) ?? (plan.env === 'local' ? 'file' : 'disabled');
-  for (const key of [
-    'REDIS_URL',
-    'SMTP_HOST',
-    'SMTP_PORT',
-    'SMTP_USER',
-    'SMTP_PASSWORD',
-    'MAIL_FROM',
-  ]) {
+  for (const key of ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASSWORD', 'MAIL_FROM']) {
     const value = nonEmptyEnv(readerOverrides?.[key]);
     if (value !== undefined) apiEnv[key] = value;
   }

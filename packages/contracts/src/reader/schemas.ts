@@ -25,6 +25,7 @@ const ReaderLoginPasswordSchema = z
 export const ReaderPasswordSchema = ReaderLoginPasswordSchema.min(8, '密码至少 8 个字符');
 
 export const ReaderCodeBodySchema = z.object({ email: ReaderEmailSchema });
+export type ReaderCodeBody = z.infer<typeof ReaderCodeBodySchema>;
 
 export const ReaderRegisterBodySchema = z.object({
   username: ReaderUsernameSchema,
@@ -42,13 +43,17 @@ export const ReaderRegistrationCheckBodySchema = ReaderRegisterBodySchema.pick({
   email: true,
 })
   .partial()
-  .refine(({ username, email }) => username !== undefined || email !== undefined);
+  .refine(
+    ({ username, email }) => username !== undefined || email !== undefined,
+    '请至少提供用户名或邮箱',
+  );
 export type ReaderRegistrationCheckBody = z.infer<typeof ReaderRegistrationCheckBodySchema>;
 
 export const ReaderRegistrationConflictsSchema = z.object({
   username: z.boolean(),
   email: z.boolean(),
 });
+export type ReaderRegistrationConflicts = z.infer<typeof ReaderRegistrationConflictsSchema>;
 
 export const ReaderLoginBodySchema = z.object({
   identifier: z.string().trim().toLowerCase().min(1, '请输入用户名或邮箱').max(254),
@@ -61,6 +66,12 @@ export const ReaderProfileSchema = z.object({
   username: z.string(),
 });
 export type ReaderProfile = z.infer<typeof ReaderProfileSchema>;
+
+export const ReaderAuthResponseSchema = z.object({
+  token: z.string().min(1),
+  reader: ReaderProfileSchema,
+});
+export type ReaderAuthResponse = z.infer<typeof ReaderAuthResponseSchema>;
 
 export const ReaderCodeResponseSchema = z.object({
   delivery: z.enum(['file', 'smtp']),

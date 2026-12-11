@@ -31,11 +31,7 @@ flushables
 fontsource
 healthz
 heroui
-hget
-hincrby
-hmget
 hostaddr
-hset
 idat
 idbp
 idref
@@ -44,7 +40,6 @@ ihdr
 indexdef
 inhparent
 inhrelid
-ioredis
 isready
 jfif
 jschardet
@@ -83,7 +78,6 @@ orbstack
 oxfmt
 oxlint
 partialize
-pexpire
 pglite
 picocolors
 pinia
@@ -94,12 +88,10 @@ postflight
 presign
 protobufjs
 psql
-pttl
 qrcode
 quasis
 radash
 readyz
-rediss
 regclass
 relname
 rels

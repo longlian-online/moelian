@@ -2,9 +2,9 @@
 import { z } from 'zod';
 
 import { ReaderLoginBodySchema } from '@moelian/contracts/reader';
-import type { ReaderProfile } from '@moelian/contracts/reader';
+import type { ReaderAuthResponse } from '@moelian/contracts/reader';
 
-const emit = defineEmits<{ authenticated: [profile: ReaderProfile] }>();
+const emit = defineEmits<{ authenticated: [auth: ReaderAuthResponse] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 const api = useReaderApi();
 const identifier = ref('');
@@ -31,9 +31,9 @@ const submit = async () => {
   busy.value = true;
   formError.value = '';
   try {
-    const profile = await api.login({ body: result.data });
+    const auth = await api.login({ body: result.data });
     password.value = '';
-    emit('authenticated', profile);
+    emit('authenticated', auth);
   } catch (error: unknown) {
     formError.value = readerErrorMessage(error);
   } finally {

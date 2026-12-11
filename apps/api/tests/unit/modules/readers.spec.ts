@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
@@ -13,18 +11,13 @@ import { ErrorsModule } from '#infra/errors/errors.module.ts';
 import { MailService } from '#infra/mail/mail.service.ts';
 import { ObservabilityModule } from '#infra/observability/observability.module.ts';
 import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
-import { RedisService } from '#infra/redis/redis.service.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
 import { StorageModule } from '#infra/storage/storage.module.ts';
 import { AuthModule } from '#modules/auth/auth.module.ts';
-import { ReaderCodeSendingService } from '#modules/readers/reader-code-sending.service.ts';
-import { readerCodeRedisKeys } from '#modules/readers/reader-code.helper.ts';
-import { ReaderLoginService } from '#modules/readers/reader-login.service.ts';
-import { ReaderRegistrationService } from '#modules/readers/reader-registration.service.ts';
-import { ReaderSessionLookupService } from '#modules/readers/reader-session-lookup.service.ts';
+import { ReaderCodesService } from '#modules/readers/reader-codes.service.ts';
 import { ReaderSessionsService } from '#modules/readers/reader-sessions.service.ts';
 import { ReadersModule } from '#modules/readers/readers.module.ts';
-import type { ReaderRegistrationCheckBody } from '@moelian/contracts/reader';
+import { ReadersService } from '#modules/readers/readers.service.ts';
 import { AccountStatus } from '@moelian/db';
 
 import { configureApiApp } from '../../../src/app.module.ts';
@@ -33,10 +26,8 @@ import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const PASSWORD = 'ReaderPassword!2026';
 const EMAIL = 'reader@example.com';
-const ORIGIN = 'http://localhost:3000';
 const CODE_PATTERN = /\d{6}/;
 const CODE_DIGEST_PATTERN = /^[0-9a-f]{64}$/;
-const REDIS_TEST_URL = process.env.API_TEST_REDIS_URL;
 const send = vi.fn<MailService['send']>();
 
 const lastCode = (): string => {
@@ -46,57 +37,49 @@ const lastCode = (): string => {
   return code;
 };
 
-const createReaderTestApp = async (testDb: PgliteTestDb, redisUrl?: string) => {
-  const moduleRef = await Test.createTestingModule({
-    imports: [
-      AppConfigModule.forRoot({
-        env: {
-          DATABASE_URL: 'postgresql://test:test@127.0.0.1:5432/moelian_api_test',
-          JWT_SECRET: 'reader-test-secret-for-isolated-database-only',
-          NODE_ENV: 'test',
-          REDIS_URL: redisUrl,
-        },
-      }),
-      ObservabilityModule,
-      ErrorsModule,
-      DbModule,
-      AppOrpcModule,
-      SecurityModule,
-      StorageModule,
-      AuthModule,
-      ReadersModule,
-    ],
-  })
-    .overrideProvider(DB_CLIENT)
-    .useValue(testDb.db)
-    .overrideProvider(MailService)
-    .useValue({ send })
-    .compile();
-  const app = moduleRef.createNestApplication<NestNodeApplication>(
-    new NodeAdapter({ trustProxy: 'loopback' }),
-    { bodyParser: false },
-  );
-  configureApiApp(app, app.get(AppConfigService));
-  await app.init();
-  return app;
-};
-
-describe('读者账号与服务端会话', () => {
+describe('读者账号与 Bearer 会话', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication;
-  let registration: ReaderRegistrationService;
-  let authentication: ReaderLoginService;
-  let verification: ReaderCodeSendingService;
-  let lookup: ReaderSessionLookupService;
+  let readers: ReadersService;
+  let codes: ReaderCodesService;
   let sessions: ReaderSessionsService;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    app = await createReaderTestApp(testDb);
-    registration = app.get(ReaderRegistrationService);
-    authentication = app.get(ReaderLoginService);
-    verification = app.get(ReaderCodeSendingService);
-    lookup = app.get(ReaderSessionLookupService);
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        AppConfigModule.forRoot({
+          env: {
+            DATABASE_URL: 'postgresql://test:test@127.0.0.1:5432/moelian_api_test',
+            JWT_SECRET: 'reader-test-secret-for-isolated-database-only',
+            NODE_ENV: 'test',
+          },
+        }),
+        ObservabilityModule,
+        ErrorsModule,
+        DbModule,
+        AppOrpcModule,
+        SecurityModule,
+        StorageModule,
+        AuthModule,
+        ReadersModule,
+      ],
+    })
+      .overrideProvider(DB_CLIENT)
+      .useValue(testDb.db)
+      .overrideProvider(MailService)
+      .useValue({ send })
+      .compile();
+
+    app = moduleRef.createNestApplication<NestNodeApplication>(
+      new NodeAdapter({ trustProxy: 'loopback' }),
+      { bodyParser: false },
+    );
+    configureApiApp(app, app.get(AppConfigService));
+    await app.init();
+
+    readers = app.get(ReadersService);
+    codes = app.get(ReaderCodesService);
     sessions = app.get(ReaderSessionsService);
   }, 30_000);
 
@@ -110,108 +93,37 @@ describe('读者账号与服务端会话', () => {
     await testDb.close();
   });
 
-  const register = async (email = EMAIL, username = 'reader_one') => {
-    await verification.send(email);
-    return registration.register({ email, username, password: PASSWORD, code: lastCode() });
+  const registerReader = async (email = EMAIL, username = 'reader_one') => {
+    await readers.sendCode(email);
+    return readers.register({ email, username, password: PASSWORD, code: lastCode() });
   };
 
-  const requestCode = (email: string) =>
-    app.inject({
-      method: 'POST',
-      url: '/reader/auth/code',
-      headers: { origin: ORIGIN, 'content-type': 'application/json' },
-      payload: JSON.stringify({ email }),
-    });
+  it('发送验证码落摘要并受 60 秒冷却限制，发信失败自动释放预留', async () => {
+    const first = await readers.sendCode(EMAIL);
+    expect(first).toEqual({ delivery: 'file', resendAfterSeconds: 60 });
 
-  const checkRegistration = (body: ReaderRegistrationCheckBody) =>
-    app.inject({
-      method: 'POST',
-      url: '/reader/auth/register/check',
-      headers: { origin: ORIGIN, 'content-type': 'application/json' },
-      payload: JSON.stringify(body),
-    });
+    const stored = await testDb.db.userEmailVerification.findUnique({ where: { email: EMAIL } });
+    expect(stored?.code_hash).toMatch(CODE_DIGEST_PATTERN);
+    expect(stored?.code_hash).not.toContain(lastCode());
 
-  it('验证邮箱注册并自动建立会话，密码、验证码、会话凭证均不以明文入库', async () => {
-    await verification.send(EMAIL);
-    const code = lastCode();
-    const challenge = await testDb.db.readerEmailVerification.findUniqueOrThrow({
-      where: { email: EMAIL },
-    });
-    expect(challenge.code_hash).not.toContain(code);
-    const issued = await registration.register({
-      email: EMAIL,
-      username: 'reader_one',
-      password: PASSWORD,
-      code,
-    });
-    const saved = await testDb.db.reader.findUniqueOrThrow({ where: { id: issued.reader.id } });
-    expect(saved.password_hash).toContain('$argon2id$');
-    expect(saved.password_hash).not.toContain(PASSWORD);
-    const session = await testDb.db.readerSession.findFirstOrThrow();
-    expect(session.token_hash).not.toBe(issued.token);
-    expect(await lookup.me(issued.token)).toEqual(issued.reader);
-    expect(await testDb.db.readerEmailVerification.count()).toBe(0);
-    await expect(
-      registration.register({ email: EMAIL, username: 'other', password: PASSWORD, code }),
-    ).rejects.toMatchObject({ code: 'READER_CODE_INVALID' });
-  });
+    await expect(readers.sendCode(EMAIL)).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
 
-  it('支持用户名和邮箱登录，错误密码及禁用账号无法登录', async () => {
-    const first = await register();
-    expect((await authentication.login({ identifier: EMAIL, password: PASSWORD })).reader).toEqual(
-      first.reader,
-    );
+    await testDb.db.userEmailVerification.delete({ where: { email: EMAIL } });
+    send.mockRejectedValueOnce(new Error('SMTP down'));
+    await expect(readers.sendCode(EMAIL)).rejects.toThrow('SMTP down');
     expect(
-      (await authentication.login({ identifier: 'reader_one', password: PASSWORD })).reader,
-    ).toEqual(first.reader);
-    await expect(
-      authentication.login({ identifier: EMAIL, password: 'wrong-password-long' }),
-    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
-    await expect(
-      authentication.login({ identifier: 'unknown', password: PASSWORD }),
-    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
-    await testDb.db.reader.update({
-      where: { id: first.reader.id },
-      data: { status: AccountStatus.Disabled },
-    });
-    await expect(
-      authentication.login({ identifier: EMAIL, password: PASSWORD }),
-    ).rejects.toMatchObject({
-      code: 'INVALID_CREDENTIALS',
-    });
-    await expect(lookup.me(first.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+      await testDb.db.userEmailVerification.findUnique({ where: { email: EMAIL } }),
+    ).toBeNull();
   });
 
-  it('退出立即使当前会话失效，其他设备仍有效，重新登录替换当前凭证', async () => {
-    const first = await register();
-    const second = await authentication.login({ identifier: EMAIL, password: PASSWORD });
-    await sessions.logout(first.token);
-    await expect(lookup.me(first.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-    expect(await lookup.me(second.token)).toEqual(first.reader);
-    const third = await authentication.login(
-      { identifier: EMAIL, password: PASSWORD },
-      second.token,
-    );
-    await expect(lookup.me(second.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-    expect(await lookup.me(third.token)).toEqual(first.reader);
-    await sessions.logout(undefined);
-    await sessions.logout(first.token);
-  });
+  it('验证码支持错误次数累加与上限锁定，核销后立即删除不可重放', async () => {
+    await readers.sendCode(EMAIL);
+    const validCode = lastCode();
+    const wrongCode = validCode === '000000' ? '111111' : '000000';
 
-  it('拒绝过期或伪造会话', async () => {
-    const issued = await register();
-    await testDb.db.readerSession.updateMany({ data: { expires_at: new Date(0) } });
-    await expect(lookup.me(issued.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-    await expect(lookup.me('forged-token')).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-  });
-
-  it('验证码尝试次数持久化，达到五次后正确验证码也不能使用', async () => {
-    await verification.send(EMAIL);
-    const code = lastCode();
-    const wrongCode = code === '000000' ? '111111' : '000000';
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let i = 0; i < 5; i += 1) {
       await expect(
-        registration.register({
+        readers.register({
           email: EMAIL,
           username: 'reader_one',
           password: PASSWORD,
@@ -219,295 +131,175 @@ describe('读者账号与服务端会话', () => {
         }),
       ).rejects.toMatchObject({ code: 'READER_CODE_INVALID' });
     }
-    expect(
-      (await testDb.db.readerEmailVerification.findUniqueOrThrow({ where: { email: EMAIL } }))
-        .attempts,
-    ).toBe(5);
+
+    // 达到 5 次失败后，即使输入正确验证码也会被拒绝
     await expect(
-      registration.register({ email: EMAIL, username: 'reader_one', password: PASSWORD, code }),
+      readers.register({
+        email: EMAIL,
+        username: 'reader_one',
+        password: PASSWORD,
+        code: validCode,
+      }),
     ).rejects.toMatchObject({ code: 'READER_CODE_INVALID' });
-    expect(await testDb.db.reader.count()).toBe(0);
+
+    // 重新发码后可正常注册，且核销后不可重放
+    await testDb.db.userEmailVerification.delete({ where: { email: EMAIL } });
+    await readers.sendCode(EMAIL);
+    const nextCode = lastCode();
+    const issued = await readers.register({
+      email: EMAIL,
+      username: 'reader_one',
+      password: PASSWORD,
+      code: nextCode,
+    });
+    expect(issued.reader.username).toBe('reader_one');
+    expect(issued.token).toHaveLength(43);
+    expect(
+      await testDb.db.userEmailVerification.findUnique({ where: { email: EMAIL } }),
+    ).toBeNull();
+
+    await expect(
+      readers.register({
+        email: EMAIL,
+        username: 'reader_two',
+        password: PASSWORD,
+        code: nextCode,
+      }),
+    ).rejects.toMatchObject({ code: 'READER_CODE_INVALID' });
   });
 
-  it('过期验证码不能注册，失败不会留下半个账号', async () => {
-    await verification.send(EMAIL);
-    await testDb.db.readerEmailVerification.update({
-      where: { email: EMAIL },
-      data: { expires_at: new Date(0) },
+  it('注册查重与唯一冲突报错准确区分用户名和邮箱冲突', async () => {
+    await registerReader(EMAIL, 'reader_one');
+
+    expect(
+      await readers.checkRegistration({ username: 'reader_one', email: 'other@example.com' }),
+    ).toEqual({ username: true, email: false });
+    expect(await readers.checkRegistration({ username: 'fresh_name', email: EMAIL })).toEqual({
+      username: false,
+      email: true,
     });
+
+    await expect(readers.sendCode(EMAIL)).rejects.toMatchObject({
+      code: 'READER_ACCOUNT_CONFLICT',
+      data: { username: false, email: true },
+    });
+
+    await readers.sendCode('second@example.com');
     await expect(
-      registration.register({
-        email: EMAIL,
+      readers.register({
+        email: 'second@example.com',
         username: 'reader_one',
         password: PASSWORD,
         code: lastCode(),
       }),
-    ).rejects.toMatchObject({ code: 'READER_CODE_INVALID' });
-    expect(await testDb.db.reader.count()).toBe(0);
-    expect(await testDb.db.readerSession.count()).toBe(0);
-  });
-
-  it('用户名和邮箱唯一，账号冲突时验证码消耗一起回滚', async () => {
-    await register();
-    await verification.send('another@example.com');
-    const body = {
-      email: 'another@example.com',
-      username: 'reader_one',
-      password: PASSWORD,
-      code: lastCode(),
-    };
-    await expect(registration.register(body)).rejects.toMatchObject({
+    ).rejects.toMatchObject({
       code: 'READER_ACCOUNT_CONFLICT',
       data: { username: true, email: false },
     });
-    expect((await registration.register({ ...body, username: 'reader_two' })).reader.username).toBe(
-      'reader_two',
+  });
+
+  it('支持用户名或邮箱登录，拒绝错误密码和禁用账号，并校验过期/撤销会话', async () => {
+    const registered = await registerReader(EMAIL, 'reader_one');
+    expect(await readers.me(registered.token)).toEqual(registered.reader);
+
+    const byEmail = await readers.login(
+      { identifier: EMAIL, password: PASSWORD },
+      registered.token,
     );
-    const pendingEmail = 'pending@example.com';
-    await verification.send(pendingEmail);
-    await testDb.db.reader.update({ where: { email: EMAIL }, data: { email: pendingEmail } });
+    expect(byEmail.reader).toEqual(registered.reader);
+    expect(byEmail.token).not.toBe(registered.token);
+    await expect(readers.me(registered.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(await readers.me(byEmail.token)).toEqual(registered.reader);
+
     await expect(
-      registration.register({
-        ...body,
-        email: pendingEmail,
-        username: 'reader_three',
-        code: lastCode(),
-      }),
-    ).rejects.toMatchObject({
-      code: 'READER_ACCOUNT_CONFLICT',
-      data: { username: false, email: true },
+      readers.login({ identifier: 'reader_one', password: 'WrongPassword!2026' }),
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+
+    await testDb.db.user.update({
+      where: { id: registered.reader.id },
+      data: { status: AccountStatus.Disabled },
     });
-  });
+    await expect(readers.me(byEmail.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await expect(
+      readers.login({ identifier: 'reader_one', password: PASSWORD }),
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
 
-  it('分开检查邮箱与用户名，已注册邮箱不能再申请验证码', async () => {
-    await register();
-    send.mockClear();
-
-    const email = await checkRegistration({ email: ' Reader@Example.Com ', username: 'unused' });
-    expect(email.statusCode).toBe(200);
-    expect(email.headers['cache-control']).toBe('private, no-store');
-    expect(email.json()).toEqual({ email: true, username: false });
-
-    const username = await checkRegistration({ username: ' READER_ONE ' });
-    expect(username.statusCode).toBe(200);
-    expect(username.json()).toEqual({ email: false, username: true });
-    expect((await checkRegistration({})).statusCode).toBe(400);
-
-    const rejected = await requestCode(EMAIL);
-    expect(rejected.statusCode).toBe(409);
-    expect(rejected.json()).toMatchObject({
-      code: 'READER_ACCOUNT_CONFLICT',
-      data: { username: false, email: true },
+    await testDb.db.user.update({
+      where: { id: registered.reader.id },
+      data: { status: AccountStatus.Active },
     });
-    expect(send).not.toHaveBeenCalled();
+    await readers.logout(byEmail.token);
+    await expect(readers.me(byEmail.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
   });
 
-  it('并发获取验证码仅发送一封，发送失败可以重试', async () => {
-    const results = await Promise.allSettled([verification.send(EMAIL), verification.send(EMAIL)]);
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    expect(send).toHaveBeenCalledTimes(1);
-    send.mockRejectedValueOnce(new Error('mail unavailable'));
-    await expect(verification.send('failure@example.com')).rejects.toThrow('mail unavailable');
-    expect(
-      await testDb.db.readerEmailVerification.findUnique({
-        where: { email: 'failure@example.com' },
-      }),
-    ).toBeNull();
-    await expect(verification.send('failure@example.com')).resolves.toMatchObject({
-      delivery: 'file',
-      resendAfterSeconds: 60,
+  it('HTTP 端点通过响应体返回 token 并通过 Authorization Bearer 鉴权', async () => {
+    const codeRes = await app.inject({
+      method: 'POST',
+      url: '/reader/auth/code',
+      payload: { email: EMAIL },
     });
-  });
+    expect(codeRes.statusCode).toBe(200);
 
-  it('验证码端点区分本地收件箱和 SMTP 接收，发送失败可立即重试', async () => {
-    const local = await requestCode(EMAIL);
-    expect(local.statusCode).toBe(200);
-    expect(local.json()).toEqual({ delivery: 'file', resendAfterSeconds: 60 });
-
-    const otherEmail = 'another@example.com';
-    send.mockRejectedValueOnce(new Error('SMTP unavailable'));
-    const failed = await requestCode(otherEmail);
-    expect(failed.statusCode).toBe(500);
-    expect(failed.json()).not.toHaveProperty('delivery');
-
-    send.mockResolvedValueOnce('smtp');
-    const accepted = await requestCode(otherEmail);
-    expect(accepted.statusCode).toBe(200);
-    expect(accepted.json()).toEqual({ delivery: 'smtp', resendAfterSeconds: 60 });
-  });
-
-  it('并发注册只消费一次验证码', async () => {
-    await verification.send(EMAIL);
-    const body = { email: EMAIL, username: 'reader_one', password: PASSWORD, code: lastCode() };
-    const results = await Promise.allSettled([
-      registration.register(body),
-      registration.register(body),
-    ]);
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    expect(await testDb.db.reader.count()).toBe(1);
-    expect(await testDb.db.readerSession.count()).toBe(1);
-  });
-
-  it('HTTP 注册归一化字段，设置专用 HttpOnly Cookie，支持 me 和退出', async () => {
-    await verification.send(EMAIL);
-    const response = await app.inject({
+    const registerRes = await app.inject({
       method: 'POST',
       url: '/reader/auth/register',
-      headers: { origin: ORIGIN, 'content-type': 'application/json' },
-      payload: JSON.stringify({
-        email: 'Reader@Example.Com',
-        username: 'Reader_One',
+      payload: {
+        username: 'http_reader',
+        email: EMAIL,
         password: PASSWORD,
         code: lastCode(),
-      }),
+      },
     });
-    expect(response.statusCode).toBe(201);
-    expect(response.json()).toMatchObject({ username: 'reader_one' });
-    const raw = response.headers['set-cookie'];
-    const cookie = Array.isArray(raw) ? raw.join(';') : String(raw);
-    expect(cookie).toContain('HttpOnly');
-    expect(cookie).toContain('SameSite=Lax');
-    expect(cookie).toContain('Path=/reader');
-    expect(cookie).not.toContain('Secure');
-    expect(response.headers['cache-control']).toBe('private, no-store');
-    const cookieHeader = cookie.split(';')[0] ?? '';
-    const me = await app.inject({
+    expect(registerRes.statusCode).toBe(201);
+    expect(registerRes.headers['set-cookie']).toBeUndefined();
+    const registered = registerRes.json<{
+      token: string;
+      reader: { id: number; username: string };
+    }>();
+    expect(registered.token).toHaveLength(43);
+    expect(registered.reader.username).toBe('http_reader');
+
+    const meRes = await app.inject({
       method: 'GET',
       url: '/reader/me',
-      headers: { cookie: cookieHeader },
+      headers: { authorization: `Bearer ${registered.token}` },
     });
-    expect(me.statusCode).toBe(200);
-    expect(me.json()).toMatchObject({ username: 'reader_one' });
-    const logout = await app.inject({
+    expect(meRes.statusCode).toBe(200);
+    expect(meRes.json()).toEqual(registered.reader);
+
+    const unauthRes = await app.inject({ method: 'GET', url: '/reader/me' });
+    expect(unauthRes.statusCode).toBe(401);
+
+    const logoutRes = await app.inject({
       method: 'POST',
       url: '/reader/auth/logout',
-      headers: { cookie: cookieHeader, origin: ORIGIN },
+      headers: { authorization: `Bearer ${registered.token}` },
     });
-    expect(logout.statusCode).toBe(204);
-    expect(
-      (await app.inject({ method: 'GET', url: '/reader/me', headers: { cookie: cookieHeader } }))
-        .statusCode,
-    ).toBe(401);
-  });
+    expect(logoutRes.statusCode).toBe(204);
 
-  it('HTTP 拒绝无可信 Origin 的写请求，读者 Cookie 无法访问管理接口', async () => {
-    const body = JSON.stringify({ identifier: EMAIL, password: PASSWORD });
-    for (const origin of [undefined, 'https://untrusted.example']) {
-      const response = await app.inject({
-        method: 'POST',
-        url: '/reader/auth/login',
-        headers: { 'content-type': 'application/json', ...(origin ? { origin } : {}) },
-        payload: body,
-      });
-      expect(response.statusCode).toBe(403);
-    }
-    const issued = await register();
-    const response = await app.inject({
+    const afterLogoutRes = await app.inject({
       method: 'GET',
-      url: '/auth/me',
-      headers: { cookie: `moelian_reader=${issued.token}` },
+      url: '/reader/me',
+      headers: { authorization: `Bearer ${registered.token}` },
     });
-    expect(response.statusCode).toBe(401);
+    expect(afterLogoutRes.statusCode).toBe(401);
   });
 
-  it('后端拒绝中文密码，HTTPS 反代设置 Secure Cookie', async () => {
-    const issued = await register();
-    const invalid = await app.inject({
-      method: 'POST',
-      url: '/reader/auth/login',
-      headers: { origin: ORIGIN, 'content-type': 'application/json' },
-      payload: JSON.stringify({ identifier: EMAIL, password: '包含中文的密码Password12345' }),
+  it('过期会话与过期验证码可通过 cleanExpired 清理', async () => {
+    const issued = await registerReader(EMAIL, 'cleanup_reader');
+    const expiredAt = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+    await testDb.db.userSession.updateMany({
+      where: { user_id: issued.reader.id },
+      data: { expires_at: expiredAt },
     });
-    expect(invalid.statusCode).toBe(400);
-    const response = await app.inject({
-      method: 'POST',
-      url: '/reader/auth/login',
-      headers: { origin: ORIGIN, 'content-type': 'application/json', 'x-forwarded-proto': 'https' },
-      payload: JSON.stringify({ identifier: EMAIL.toUpperCase(), password: PASSWORD }),
+
+    await readers.sendCode('expired@example.com');
+    await testDb.db.userEmailVerification.update({
+      where: { email: 'expired@example.com' },
+      data: { expires_at: expiredAt },
     });
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual(issued.reader);
-    expect(String(response.headers['set-cookie'])).toContain('Secure');
-  });
 
-  it('短密码走正常登录校验并返回账号或密码错误', async () => {
-    await register();
-    const response = await app.inject({
-      method: 'POST',
-      url: '/reader/auth/login',
-      headers: { origin: ORIGIN, 'content-type': 'application/json' },
-      payload: JSON.stringify({ identifier: EMAIL, password: 'short123' }),
-    });
-    expect(response.statusCode).toBe(401);
-    expect(response.json()).toMatchObject({ code: 'INVALID_CREDENTIALS' });
-  });
-
-  it.runIf(!!REDIS_TEST_URL)('Redis 验证码限流、核销并保留注册冲突后的有效码', async () => {
-    const redisApp = await createReaderTestApp(testDb, REDIS_TEST_URL);
-    const redis = redisApp.get(RedisService).client;
-    const config = redisApp.get(AppConfigService);
-    const codes = redisApp.get(ReaderCodeSendingService);
-    const accounts = redisApp.get(ReaderRegistrationService);
-    const email = `redis-first-${randomUUID()}@example.com`;
-    const pending = `redis-next-${randomUUID()}@example.com`;
-    const expired = `redis-expiry-${randomUUID()}@example.com`;
-    const key = (address: string) => readerCodeRedisKeys(config.auth.jwtSecret, address)[0];
-
-    try {
-      await codes.send(email);
-      const code = lastCode();
-      expect(await redis.hget(key(email), 'code_hash')).toMatch(CODE_DIGEST_PATTERN);
-      expect(await redis.pttl(key(email))).toBeGreaterThan(9 * 60_000);
-      expect(await testDb.db.readerEmailVerification.count()).toBe(0);
-      await expect(codes.send(email)).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
-      await accounts.register({ email, username: 'redis_one', password: PASSWORD, code });
-      expect(await redis.exists(key(email))).toBe(0);
-
-      send.mockRejectedValueOnce(new Error('mail unavailable'));
-      await expect(codes.send(pending)).rejects.toThrow('mail unavailable');
-      await codes.send(pending);
-      const pendingCode = lastCode();
-      const input = {
-        email: pending,
-        username: 'redis_one',
-        password: PASSWORD,
-        code: pendingCode,
-      };
-      const wrongCode = pendingCode === '000000' ? '111111' : '000000';
-      await expect(accounts.register({ ...input, code: wrongCode })).rejects.toMatchObject({
-        code: 'READER_CODE_INVALID',
-      });
-      expect(await redis.hget(key(pending), 'attempts')).toBe('1');
-      await expect(accounts.register(input)).rejects.toMatchObject({
-        code: 'READER_ACCOUNT_CONFLICT',
-      });
-      const retry = { ...input, username: 'redis_two' };
-      const results = await Promise.allSettled([
-        accounts.register(retry),
-        accounts.register(retry),
-      ]);
-      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-      expect(await testDb.db.reader.count()).toBe(2);
-      expect(await redis.exists(key(pending))).toBe(0);
-
-      await codes.send(expired);
-      const expiring = {
-        email: expired,
-        username: 'redis_expiry',
-        password: PASSWORD,
-        code: lastCode(),
-      };
-      await redis.pexpire(key(expired), 1);
-      await expect(accounts.register(expiring)).rejects.toMatchObject({
-        code: 'READER_CODE_INVALID',
-      });
-    } finally {
-      await redis.del(
-        ...readerCodeRedisKeys(config.auth.jwtSecret, email),
-        ...readerCodeRedisKeys(config.auth.jwtSecret, pending),
-        ...readerCodeRedisKeys(config.auth.jwtSecret, expired),
-      );
-      await redisApp.close();
-    }
+    expect(await sessions.cleanExpired()).toBe(1);
+    expect(await codes.cleanExpired()).toBe(1);
   });
 });

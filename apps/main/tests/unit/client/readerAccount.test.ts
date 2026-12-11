@@ -5,7 +5,7 @@ import { createReaderApiClient } from '~/composables/usePublicApi';
 import { useReaderRegistrationChecks } from '~/composables/useReaderRegistrationChecks';
 import { readerReturnPath } from '~/utils/readerAccount';
 
-it('读者会话检查发送 Cookie 且不读写浏览器缓存', async () => {
+it('读者会话检查不带 Cookie 且不读写浏览器缓存', async () => {
   const fetcher = vi
     .fn<typeof fetch>()
     .mockResolvedValue(Response.json({ id: 1, username: 'reader' }));
@@ -14,7 +14,7 @@ it('读者会话检查发送 Cookie 且不读写浏览器缓存', async () => {
   await expect(client.me()).resolves.toEqual({ id: 1, username: 'reader' });
   expect(fetcher).toHaveBeenCalledExactlyOnceWith(
     'https://api.example.com/reader/me',
-    expect.objectContaining({ credentials: 'include', cache: 'no-store' }),
+    expect.objectContaining({ credentials: 'omit', cache: 'no-store' }),
   );
 });
 

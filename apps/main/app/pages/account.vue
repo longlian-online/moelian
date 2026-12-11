@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ReaderProfile } from '@moelian/contracts/reader';
+import type { ReaderAuthResponse } from '@moelian/contracts/reader';
 
 defineOptions({ name: 'ReaderAccountPage' });
 const route = useRoute();
@@ -12,8 +12,8 @@ useHead(() => ({
   title: `${reader.value ? '我的账号' : mode.value === 'login' ? '登录' : '注册'} - moelian`,
   meta: [{ name: 'robots', content: 'noindex, nofollow' }],
 }));
-const authenticated = async (profile: ReaderProfile, kind: 'login' | 'register') => {
-  accept(profile);
+const authenticated = async (auth: ReaderAuthResponse, kind: 'login' | 'register') => {
+  accept(auth);
   $tip(kind === 'register' ? '注册成功' : '登录成功', { color: 'success' });
   await navigateTo(readerReturnPath(route.query.redirect));
 };

@@ -28,10 +28,6 @@ export class AppConfigService {
     return this.config.database;
   }
 
-  get redisUrl(): AppConfig['redisUrl'] {
-    return this.config.redisUrl;
-  }
-
   get auth(): AppConfig['auth'] {
     return this.config.auth;
   }

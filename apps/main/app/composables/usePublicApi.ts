@@ -136,14 +136,50 @@ export const usePublicApi = (): PublicApiClient => {
   return client;
 };
 
+const READER_TOKEN_STORAGE_KEY = 'moelian_reader_token';
+
+export const readReaderToken = (): string | null => {
+  if (!import.meta.client) return null;
+  try {
+    const token = window.localStorage.getItem(READER_TOKEN_STORAGE_KEY);
+    return token && token.length > 0 ? token : null;
+  } catch {
+    return null;
+  }
+};
+
+export const writeReaderToken = (token: string | null): void => {
+  if (!import.meta.client) return;
+  try {
+    if (token) {
+      window.localStorage.setItem(READER_TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(READER_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // pass
+  }
+};
+
 export const createReaderApiClient = (
   baseUrl: string,
   baseFetch: typeof fetch = globalThis.fetch,
 ): ReaderApiClient => {
   const link = new OpenAPILink(readerContract, {
     ...resolvePublicApiEndpoint(baseUrl),
-    fetch: (requestUrl, init) =>
-      baseFetch(requestUrl, { ...init, credentials: 'include', cache: 'no-store' }),
+    fetch: (requestUrl, init) => {
+      const headers = new Headers(init.headers);
+      const token = readReaderToken();
+      if (token && !headers.has('authorization')) {
+        headers.set('authorization', `Bearer ${token}`);
+      }
+      return baseFetch(requestUrl, {
+        ...init,
+        headers,
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+    },
   });
   return createORPCClient(link);
 };

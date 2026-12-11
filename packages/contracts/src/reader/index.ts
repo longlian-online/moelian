@@ -1,10 +1,11 @@
 import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
-import { authBase } from '../base.ts';
+import { authBase, publicBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 import {
+  ReaderAuthResponseSchema,
   ReaderCodeBodySchema,
   ReaderCodeResponseSchema,
   ReaderLoginBodySchema,
@@ -19,7 +20,7 @@ const registrationConflict = {
   data: ReaderRegistrationConflictsSchema,
 };
 
-const checkRegistration = authBase
+const checkRegistration = publicBase
   .meta(
     openapi({
       method: 'POST',
@@ -28,12 +29,12 @@ const checkRegistration = authBase
       tags: ['Reader'],
       summary: '检查用户名和邮箱是否已注册',
     }),
-    bodyLimit({ maxBytes: 4096 }),
+    bodyLimit({ maxBytes: 4 * 1024 }),
   )
   .input(z.object({ body: ReaderRegistrationCheckBodySchema }))
   .output(ReaderRegistrationConflictsSchema);
 
-const sendCode = authBase
+const sendCode = publicBase
   .meta(
     openapi({
       method: 'POST',
@@ -42,13 +43,13 @@ const sendCode = authBase
       tags: ['Reader'],
       summary: '发送注册验证码',
     }),
-    bodyLimit({ maxBytes: 4096 }),
+    bodyLimit({ maxBytes: 4 * 1024 }),
   )
   .errors({ READER_ACCOUNT_CONFLICT: registrationConflict })
   .input(z.object({ body: ReaderCodeBodySchema }))
   .output(ReaderCodeResponseSchema);
 
-const register = authBase
+const register = publicBase
   .meta(
     openapi({
       method: 'POST',
@@ -58,16 +59,16 @@ const register = authBase
       summary: '读者注册',
       successStatus: 201,
     }),
-    bodyLimit({ maxBytes: 4096 }),
+    bodyLimit({ maxBytes: 4 * 1024 }),
   )
   .errors({
     READER_CODE_INVALID: DOMAIN_ERRORS.READER_CODE_INVALID,
     READER_ACCOUNT_CONFLICT: registrationConflict,
   })
   .input(z.object({ body: ReaderRegisterBodySchema }))
-  .output(ReaderProfileSchema);
+  .output(ReaderAuthResponseSchema);
 
-const login = authBase
+const login = publicBase
   .meta(
     openapi({
       method: 'POST',
@@ -76,11 +77,11 @@ const login = authBase
       tags: ['Reader'],
       summary: '读者登录',
     }),
-    bodyLimit({ maxBytes: 4096 }),
+    bodyLimit({ maxBytes: 4 * 1024 }),
   )
   .errors({ INVALID_CREDENTIALS: DOMAIN_ERRORS.INVALID_CREDENTIALS })
   .input(z.object({ body: ReaderLoginBodySchema }))
-  .output(ReaderProfileSchema);
+  .output(ReaderAuthResponseSchema);
 
 const me = authBase
   .meta(
@@ -90,6 +91,10 @@ const me = authBase
       inputStructure: 'detailed',
       tags: ['Reader'],
       summary: '当前读者',
+      spec: (current) => ({
+        ...current,
+        security: [{ bearerAuth: [] }],
+      }),
     }),
   )
   .output(ReaderProfileSchema);
@@ -103,6 +108,10 @@ const logout = authBase
       tags: ['Reader'],
       summary: '读者退出登录',
       successStatus: 204,
+      spec: (current) => ({
+        ...current,
+        security: [{ bearerAuth: [] }],
+      }),
     }),
   )
   .output(z.void());

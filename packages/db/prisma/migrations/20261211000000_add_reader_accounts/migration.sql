@@ -1,4 +1,4 @@
-CREATE TABLE "Reader" (
+CREATE TABLE "User" (
     "id" SERIAL NOT NULL,
     "username" TEXT NOT NULL,
     "email" TEXT NOT NULL,
@@ -6,40 +6,40 @@ CREATE TABLE "Reader" (
     "status" "AccountStatus" NOT NULL DEFAULT 'Active',
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ(3) NOT NULL,
-    CONSTRAINT "Reader_pkey" PRIMARY KEY ("id"),
-    CONSTRAINT "Reader_username_normalized" CHECK ("username" = LOWER("username")),
-    CONSTRAINT "Reader_email_normalized" CHECK ("email" = LOWER("email"))
+    CONSTRAINT "User_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "User_username_normalized" CHECK ("username" = LOWER("username")),
+    CONSTRAINT "User_email_normalized" CHECK ("email" = LOWER("email"))
 );
 
-CREATE UNIQUE INDEX "Reader_username_key" ON "Reader"("username");
-CREATE UNIQUE INDEX "Reader_email_key" ON "Reader"("email");
+CREATE UNIQUE INDEX "User_username_key" ON "User"("username");
+CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
 
-CREATE TABLE "ReaderSession" (
+CREATE TABLE "UserSession" (
     "id" UUID NOT NULL,
-    "reader_id" INTEGER NOT NULL,
+    "user_id" INTEGER NOT NULL,
     "token_hash" TEXT NOT NULL,
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "expires_at" TIMESTAMPTZ(3) NOT NULL,
     "revoked_at" TIMESTAMPTZ(3),
-    CONSTRAINT "ReaderSession_pkey" PRIMARY KEY ("id"),
-    CONSTRAINT "ReaderSession_reader_id_fkey" FOREIGN KEY ("reader_id")
-        REFERENCES "Reader"("id") ON DELETE CASCADE ON UPDATE CASCADE
+    CONSTRAINT "UserSession_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "UserSession_user_id_fkey" FOREIGN KEY ("user_id")
+        REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
-CREATE UNIQUE INDEX "ReaderSession_token_hash_key" ON "ReaderSession"("token_hash");
-CREATE INDEX "ReaderSession_reader_id_revoked_at_idx" ON "ReaderSession"("reader_id", "revoked_at");
-CREATE INDEX "ReaderSession_expires_at_idx" ON "ReaderSession"("expires_at");
+CREATE UNIQUE INDEX "UserSession_token_hash_key" ON "UserSession"("token_hash");
+CREATE INDEX "UserSession_user_id_revoked_at_idx" ON "UserSession"("user_id", "revoked_at");
+CREATE INDEX "UserSession_expires_at_idx" ON "UserSession"("expires_at");
 
-CREATE TABLE "ReaderEmailVerification" (
+CREATE TABLE "UserEmailVerification" (
     "email" TEXT NOT NULL,
     "id" UUID NOT NULL,
     "code_hash" TEXT NOT NULL,
     "attempts" INTEGER NOT NULL DEFAULT 0,
     "sent_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "expires_at" TIMESTAMPTZ(3) NOT NULL,
-    CONSTRAINT "ReaderEmailVerification_pkey" PRIMARY KEY ("email"),
-    CONSTRAINT "ReaderEmailVerification_attempts_nonnegative" CHECK ("attempts" >= 0)
+    CONSTRAINT "UserEmailVerification_pkey" PRIMARY KEY ("email"),
+    CONSTRAINT "UserEmailVerification_attempts_nonnegative" CHECK ("attempts" >= 0)
 );
 
-CREATE UNIQUE INDEX "ReaderEmailVerification_id_key" ON "ReaderEmailVerification"("id");
-CREATE INDEX "ReaderEmailVerification_expires_at_idx" ON "ReaderEmailVerification"("expires_at");
+CREATE UNIQUE INDEX "UserEmailVerification_id_key" ON "UserEmailVerification"("id");
+CREATE INDEX "UserEmailVerification_expires_at_idx" ON "UserEmailVerification"("expires_at");

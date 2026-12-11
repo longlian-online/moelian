@@ -14,7 +14,7 @@ enum AccountStatus {
   Disabled
 }
 
-model Reader {
+model User {
   id            Int           @id @default(autoincrement())
   username      String        @unique
   email         String        @unique
@@ -23,24 +23,24 @@ model Reader {
   created_at    DateTime      @default(now()) @db.Timestamptz(3)
   updated_at    DateTime      @updatedAt @db.Timestamptz(3)
 
-  sessions ReaderSession[]
+  sessions UserSession[]
 }
 
-model ReaderSession {
+model UserSession {
   id         String    @id @db.Uuid
-  reader_id  Int
+  user_id    Int
   token_hash String    @unique
   created_at DateTime  @default(now()) @db.Timestamptz(3)
   expires_at DateTime  @db.Timestamptz(3)
   revoked_at DateTime? @db.Timestamptz(3)
 
-  reader Reader @relation(fields: [reader_id], references: [id], onDelete: Cascade)
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
-  @@index([reader_id, revoked_at])
+  @@index([user_id, revoked_at])
   @@index([expires_at])
 }
 
-model ReaderEmailVerification {
+model UserEmailVerification {
   email      String   @id
   id         String   @unique @db.Uuid
   code_hash  String

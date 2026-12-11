@@ -312,16 +312,3 @@ describe('parseCliArgs', () => {
     expect(() => parseCliArgs(['--unknown-flag'])).toThrow('Unknown option');
   });
 });
-
-it('Redis 连接配置允许留空或使用 redis 和 rediss 地址', () => {
-  expect(parseEnv({ ...BASE_ENV, REDIS_URL: ' ' }).redisUrl).toBeUndefined();
-  expect(parseEnv({ ...BASE_ENV, REDIS_URL: 'redis://127.0.0.1:6379' }).redisUrl).toBe(
-    'redis://127.0.0.1:6379',
-  );
-  expect(parseEnv({ ...BASE_ENV, REDIS_URL: 'rediss://redis.example.com:6380' }).redisUrl).toBe(
-    'rediss://redis.example.com:6380',
-  );
-  expect(() => parseEnv({ ...BASE_ENV, REDIS_URL: 'http://redis.example.com' })).toThrow(
-    'REDIS_URL',
-  );
-});

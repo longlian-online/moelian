@@ -6,9 +6,9 @@ import {
   ReaderPasswordSchema,
   ReaderRegisterBodySchema,
 } from '@moelian/contracts/reader';
-import type { ReaderCodeResponse, ReaderProfile } from '@moelian/contracts/reader';
+import type { ReaderAuthResponse, ReaderCodeResponse } from '@moelian/contracts/reader';
 
-const emit = defineEmits<{ authenticated: [profile: ReaderProfile] }>();
+const emit = defineEmits<{ authenticated: [auth: ReaderAuthResponse] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 const api = useReaderApi();
 const schema = ReaderRegisterBodySchema.extend({ confirmation: z.string() }).refine(
@@ -102,10 +102,10 @@ const submit = async () => {
   formError.value = '';
   try {
     const { username, email, password, code } = result.data;
-    const profile = await api.register({ body: { username, email, password, code } });
+    const auth = await api.register({ body: { username, email, password, code } });
     fields.password = '';
     fields.confirmation = '';
-    emit('authenticated', profile);
+    emit('authenticated', auth);
   } catch (error: unknown) {
     if (!applyConflict(error)) formError.value = readerErrorMessage(error);
   } finally {

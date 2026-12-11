@@ -13,9 +13,9 @@ export const assertIsolatedTestDb = (connectionString: string): void => {
 };
 
 export const resetApiTestDatabase = async (db: DbClient): Promise<void> => {
-  await db.readerSession.deleteMany();
-  await db.readerEmailVerification.deleteMany();
-  await db.reader.deleteMany();
+  await db.userSession.deleteMany();
+  await db.userEmailVerification.deleteMany();
+  await db.user.deleteMany();
   await db.analyticsEvent.deleteMany();
   await db.workHourlyMetric.deleteMany();
   await db.readerClassificationSubmissionTag.deleteMany();

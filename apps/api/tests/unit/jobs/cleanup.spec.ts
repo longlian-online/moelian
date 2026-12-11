@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { CleanupScheduler } from '#jobs/cleanup/cleanup.scheduler.ts';
+import type { ReaderCodesService } from '#modules/readers/reader-codes.service.ts';
+import type { ReaderSessionsService } from '#modules/readers/reader-sessions.service.ts';
 import type { ResourcesService } from '#modules/resources/resources.service.ts';
 import type { SessionsService } from '#modules/sessions/sessions.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
@@ -40,11 +42,15 @@ describe('CleanupScheduler 定时清理调度', () => {
   it('cron.enabled 为 false 时跳过定时触发', async () => {
     const cleanExpiredResources = vi.fn<() => Promise<number>>().mockResolvedValue(2);
     const cleanExpired = vi.fn<() => Promise<number>>().mockResolvedValue(3);
+    const cleanReaderSessions = vi.fn<() => Promise<number>>().mockResolvedValue(4);
+    const cleanReaderCodes = vi.fn<() => Promise<number>>().mockResolvedValue(5);
 
     const scheduler = new CleanupScheduler(
       { cron: { enabled: false } } as unknown as AppConfigService,
       { cleanExpiredResources } as unknown as ResourcesService,
       { cleanExpired } as unknown as SessionsService,
+      { cleanExpired: cleanReaderSessions } as unknown as ReaderSessionsService,
+      { cleanExpired: cleanReaderCodes } as unknown as ReaderCodesService,
       createMockLogger(),
     );
 
@@ -52,9 +58,11 @@ describe('CleanupScheduler 定时清理调度', () => {
     expect(result).toBeNull();
     expect(cleanExpiredResources).not.toHaveBeenCalled();
     expect(cleanExpired).not.toHaveBeenCalled();
+    expect(cleanReaderSessions).not.toHaveBeenCalled();
+    expect(cleanReaderCodes).not.toHaveBeenCalled();
   });
 
-  it('cron.enabled 为 true 时严格串行执行两项清理，并隔离单步异常', async () => {
+  it('cron.enabled 为 true 时严格串行执行四项清理，并隔离单步异常', async () => {
     const order: Array<string> = [];
     const cleanExpiredResources = vi.fn<() => Promise<number>>().mockImplementation(async () => {
       order.push('resources');
@@ -63,6 +71,14 @@ describe('CleanupScheduler 定时清理调度', () => {
     const cleanExpired = vi.fn<() => Promise<number>>().mockImplementation(async () => {
       order.push('sessions');
       return 7;
+    });
+    const cleanReaderSessions = vi.fn<() => Promise<number>>().mockImplementation(async () => {
+      order.push('readerSessions');
+      return 2;
+    });
+    const cleanReaderCodes = vi.fn<() => Promise<number>>().mockImplementation(async () => {
+      order.push('readerCodes');
+      return 4;
     });
     const warn = vi.fn<(...args: Array<unknown>) => void>();
     const logger = {
@@ -76,14 +92,18 @@ describe('CleanupScheduler 定时清理调度', () => {
       { cron: { enabled: true } } as unknown as AppConfigService,
       { cleanExpiredResources } as unknown as ResourcesService,
       { cleanExpired } as unknown as SessionsService,
+      { cleanExpired: cleanReaderSessions } as unknown as ReaderSessionsService,
+      { cleanExpired: cleanReaderCodes } as unknown as ReaderCodesService,
       logger,
     );
 
     const result = await scheduler.handleDailyCleanup();
-    expect(order).toEqual(['resources', 'sessions']);
+    expect(order).toEqual(['resources', 'sessions', 'readerSessions', 'readerCodes']);
     expect(result).toEqual({
       resourcesCleaned: 0,
       sessionsCleaned: 7,
+      readerSessionsCleaned: 2,
+      readerCodesCleaned: 4,
       failures: ['resources'],
     });
     expect(warn).toHaveBeenCalledTimes(1);

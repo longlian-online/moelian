@@ -45,7 +45,6 @@
     "bcrypt": "catalog:utils",
     "consola": "catalog:utils",
     "cos-nodejs-sdk-v5": "catalog:utils",
-    "ioredis": "catalog:utils",
     "jose": "catalog:utils",
     "nodemailer": "catalog:utils",
     "reflect-metadata": "catalog:nest",

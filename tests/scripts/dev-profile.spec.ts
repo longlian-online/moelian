@@ -214,20 +214,6 @@ describe('resolveDevProfile', () => {
     expect(profile.apiEnv.CORS_ALLOWED_ORIGINS).toContain('http://localhost:5174');
   });
 
-  it('开发编排只把 REDIS_URL 注入 API', () => {
-    const plan = resolveTargetPlan({ ...BASE_CLI_OPTIONS, main: true, admin: true });
-    const redisUrl = 'redis://127.0.0.1:6379';
-    const profile = resolveDevProfile({
-      repoRoot: REPO_ROOT,
-      plan,
-      containerRuntime: 'docker',
-      localEnvOverrides: { REDIS_URL: redisUrl },
-    });
-    expect(profile.apiEnv.REDIS_URL).toBe(redisUrl);
-    expect(profile.mainEnv.REDIS_URL).toBeUndefined();
-    expect(profile.adminEnv.REDIS_URL).toBeUndefined();
-  });
-
   it('OrbStack 关闭 network.https 或显式 --no-gateway 时优雅降级为 localhost 与 Vite /api 代理模式', () => {
     const plan = resolveTargetPlan({ ...BASE_CLI_OPTIONS, admin: true });
     const disabledHttps = resolveDevProfile({

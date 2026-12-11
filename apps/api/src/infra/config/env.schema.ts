@@ -126,17 +126,6 @@ const parseOriginList = (
 const readWithFallback = (primary: string | undefined, fallback: string | undefined): string =>
   (primary ?? fallback ?? '').trim();
 
-const RedisUrlSchema = z
-  .string()
-  .trim()
-  .optional()
-  .transform((value) => (value === '' ? undefined : value))
-  .refine((value) => {
-    if (value === undefined) return true;
-    const url = URL.parse(value);
-    return !!url?.hostname && (url.protocol === 'redis:' || url.protocol === 'rediss:');
-  }, 'REDIS_URL 必须是 redis:// 或 rediss:// 连接地址');
-
 const AppConfigSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -145,7 +134,6 @@ const AppConfigSchema = z
     API_PUBLIC_URL: z.string().trim().optional(),
     API_TRUST_PROXY: TrustProxySchema,
     DATABASE_URL: z.string().trim().min(1, '必须提供 DATABASE_URL'),
-    REDIS_URL: RedisUrlSchema,
     JWT_SECRET: z.string().optional(),
     NUXT_APP_SECRET: z.string().optional(),
     AUTH_COOKIE_DOMAIN: z.string().trim().optional(),
@@ -252,7 +240,6 @@ const AppConfigSchema = z
       database: Object.freeze({
         url: env.DATABASE_URL,
       }),
-      redisUrl: env.REDIS_URL,
       auth: Object.freeze({
         jwtSecret,
         refreshCookieDomain:
