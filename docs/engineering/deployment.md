@@ -95,19 +95,19 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 分支集成部署与分应用正式发布分离：
 
 - **分支持续部署（`deploy-{api,main,admin}.yml`）**：监听分支推送（当前为 `v2`，切流后迁移至 `sit`）与手动 `workflow_dispatch`，按路径依赖传导触发。
-- **分应用正式发布（`release.yml`）**：统一监听 `api/v*`、`main/v*`、`admin/v*` 标签推送；前置校验 SemVer 格式、目标提交位于 `origin/main` 分支，且与对应 `apps/<app>/package.json#version` 一致，并将标签同步至 CNB 代码仓库。
+- **分应用正式发布（`release.yml`）**：统一监听 `api/v*`、`main/v*`、`admin/v*` 标签推送；前置校验 SemVer 格式、目标提交位于 `origin/main` 分支，且与对应 `apps/<app>/package.json#version` 一致，仅构建并同步对应产物（不同步 Git 代码或标签至 CNB）。
 
-| 工作流             | 触发分支 / 标签                 | 监听路径（含 `packages/*` 依赖传导）                                               | 产物与发布策略                                                                                                                                                                                                                                       |
-| ------------------ | ------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `release.yml`      | `api/v*`、`main/v*`、`admin/v*` | 无路径过滤（全量校验）                                                             | 校验 `main` 祖先与 `package.json#version` 后同步 Tag 至 CNB：`api` 推双镜像至 GHCR + CNB（`:X.Y.Z`、`:X.Y`、`:latest`、`:sha-*`）；`admin` 构建静态包上传至 CNB Release 并部署至 EdgeOne `moelian-admin`；`main` 构建并部署至 EdgeOne `moelian-main` |
-| `deploy-api.yml`   | `v2`、`workflow_dispatch`       | `apps/api/**`、`packages/{contracts,db,upload-engine}/**`、根配置、`.dockerignore` | 并发构建推送 `api` 与 `migrate` 至 GHCR + CNB（`:<branch>` + `:sha-*`），可选触发外部部署仓库                                                                                                                                                        |
-| `deploy-main.yml`  | `v2`、`workflow_dispatch`       | `apps/main/**`、`packages/contracts/**`、根配置、共享工作流                        | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `sit-moelian-main`                                                                                                                                                                          |
-| `deploy-admin.yml` | `v2`、`workflow_dispatch`       | `apps/admin/**`、`packages/{contracts,upload-engine}/**`、根配置、共享工作流       | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `sit-moelian-admin`                                                                                                                                                                         |
+| 工作流             | 触发分支 / 标签                 | 监听路径（含 `packages/*` 依赖传导）                                               | 产物与发布策略                                                                                                                                                                                                                                                |
+| ------------------ | ------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `release.yml`      | `api/v*`、`main/v*`、`admin/v*` | 无路径过滤（全量校验）                                                             | 校验 `main` 祖先与 `package.json#version` 后：`api` 推双镜像至 GHCR + CNB Docker（`:X.Y.Z`、`:X.Y`、`:latest`、`:sha-*`）；`admin` 打包静态产物推至 CNB OCI（`oci.cnb.cool/.../admin`）并部署至 EdgeOne `moelian-admin`；`main` 部署至 EdgeOne `moelian-main` |
+| `deploy-api.yml`   | `v2`、`workflow_dispatch`       | `apps/api/**`、`packages/{contracts,db,upload-engine}/**`、根配置、`.dockerignore` | 并发构建推送 `api` 与 `migrate` 至 GHCR + CNB（`:<branch>` + `:sha-*`），可选触发外部部署仓库                                                                                                                                                                 |
+| `deploy-main.yml`  | `v2`、`workflow_dispatch`       | `apps/main/**`、`packages/contracts/**`、根配置、共享工作流                        | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `sit-moelian-main`                                                                                                                                                                                   |
+| `deploy-admin.yml` | `v2`、`workflow_dispatch`       | `apps/admin/**`、`packages/{contracts,upload-engine}/**`、根配置、共享工作流       | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `sit-moelian-admin`                                                                                                                                                                                  |
 
 ### 所需 GitHub Actions Secrets / Variables
 
 - **Secrets**：
-  - `CNB_TOKEN`（CNB Git 标签同步、Docker 制品库推送与 CNB Release 附件上传）
+  - `CNB_TOKEN`（CNB Docker 与 OCI 制品库推送，仅需制品库权限，无需代码仓库写权限）
   - `EDGEONE_API_TOKEN`（EdgeOne Makers CLI 部署）
   - `GITHUB_TOKEN`（GHCR 自动注入）
   - `DEPLOY_DISPATCH_TOKEN`（可选，向外部私有部署仓库发送 `repository_dispatch` 所需的 Fine-grained PAT，仅需目标仓库 `Contents: Write` 权限；配置 `DEPLOY_REPO` 时必填）

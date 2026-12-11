@@ -41,7 +41,7 @@
   "overrides": [
     {
       "filename": ".github/workflows/**",
-      "words": ["argjson", "mktemp"]
+      "words": ["oras"]
     },
     {
       "filename": ".vscode/**",
