@@ -7,16 +7,9 @@ import type {
   UserRegistrationCheckBody,
   UserRegistrationConflicts,
 } from '@moelian/contracts/user';
-import type { Prisma, User } from '@moelian/db';
+import type { User } from '@moelian/db';
 
-export const USER_PROFILE_SELECT = {
-  id: true,
-  username: true,
-} satisfies Prisma.UserSelect;
-
-export type UserProfileRow = Prisma.UserGetPayload<{
-  select: typeof USER_PROFILE_SELECT;
-}>;
+import type { UserProfileRow } from './users.repository.ts';
 
 @Injectable()
 export class UsersMapper {
