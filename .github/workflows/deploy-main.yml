@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - v2
-    tags:
-      - 'main/v*'
     paths:
       - 'apps/main/**'
       - 'packages/contracts/**'
@@ -41,7 +39,7 @@ jobs:
     uses: ./.github/workflows/_deploy-edgeone.yml
     with:
       app: main
-      project-name: ${{ vars.EDGEONE_MAIN_PROJECT_NAME || 'moelian-main' }}
+      project-name: ${{ vars.EDGEONE_SIT_MAIN_PROJECT_NAME || 'sit-moelian-main' }}
       environment: ${{ inputs.environment || 'production' }}
     secrets:
       EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
