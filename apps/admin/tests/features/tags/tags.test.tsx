@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as coverEncode from '@/features/media/cover-encode';
-import { TAGS_PAGE_SIZE, tagsSearchSchema } from '@/features/tags/search';
+import { TAGS_PAGE_SIZE, TagsSearchSchema } from '@/features/tags/search';
 import { TagsPage } from '@/features/tags/TagsPage';
 import { uploadEngine } from '@/features/upload/engine';
 import { queryClient } from '@/lib/query-client';
@@ -126,20 +126,30 @@ afterEach(async () => {
   useConfirmStore.getState().reset();
 });
 
-describe('tagsSearchSchema', () => {
-  it('校验合法参数并将非法 kind、超长 q 或非正整数 page 回退至安全默认值', () => {
+describe('TagsSearchSchema', () => {
+  it('校验合法参数（含数字/布尔 q），并将非法 kind、超长 q 或非正整数 page 回退至安全默认值', () => {
     expect(TAGS_PAGE_SIZE).toBe(20);
-    expect(tagsSearchSchema.parse({ kind: 'Ending', q: '  HE  ', page: '2' })).toEqual({
+    expect(TagsSearchSchema.parse({ kind: 'Ending', q: '  HE  ', page: '2' })).toEqual({
       kind: 'Ending',
       q: 'HE',
       page: 2,
     });
-    expect(tagsSearchSchema.parse({ kind: 'InvalidKind', q: 'a'.repeat(65), page: '-3' })).toEqual({
+    expect(TagsSearchSchema.parse({ q: 123 })).toEqual({
+      kind: 'all',
+      q: '123',
+      page: 1,
+    });
+    expect(TagsSearchSchema.parse({ q: true })).toEqual({
+      kind: 'all',
+      q: 'true',
+      page: 1,
+    });
+    expect(TagsSearchSchema.parse({ kind: 'InvalidKind', q: 'a'.repeat(65), page: '-3' })).toEqual({
       kind: 'all',
       q: undefined,
       page: 1,
     });
-    expect(tagsSearchSchema.parse({ q: '   ' })).toEqual({
+    expect(TagsSearchSchema.parse({ q: '   ' })).toEqual({
       kind: 'all',
       q: undefined,
       page: 1,

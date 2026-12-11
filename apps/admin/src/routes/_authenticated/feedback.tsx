@@ -1,11 +1,18 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, stripSearchParams } from '@tanstack/react-router';
 
 import { FeedbackPage } from '@/features/feedback/FeedbackPage';
-import { buildFeedbackListQueryOptions, feedbackSearchSchema } from '@/features/feedback/search';
+import {
+  buildFeedbackListQueryOptions,
+  FEEDBACK_SEARCH_DEFAULTS,
+  FeedbackSearchSchema,
+} from '@/features/feedback/search';
 import { warmQuery } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_authenticated/feedback')({
-  validateSearch: feedbackSearchSchema,
+  validateSearch: FeedbackSearchSchema,
+  search: {
+    middlewares: [stripSearchParams(FEEDBACK_SEARCH_DEFAULTS)],
+  },
   staticData: {
     title: '读者来信',
     navPath: '/feedback',

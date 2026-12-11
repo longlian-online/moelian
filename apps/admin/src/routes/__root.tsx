@@ -6,7 +6,6 @@ import { Compass } from 'lucide-react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
-import { DEFAULT_WORKS_SEARCH } from '@/features/works/work-search-params';
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -46,11 +45,7 @@ export const RootNotFound = () => (
               <Link className={buttonVariants({ size: 'sm', variant: 'primary' })} to="/">
                 返回概览
               </Link>
-              <Link
-                className={buttonVariants({ size: 'sm', variant: 'secondary' })}
-                search={DEFAULT_WORKS_SEARCH}
-                to="/works"
-              >
+              <Link className={buttonVariants({ size: 'sm', variant: 'secondary' })} to="/works">
                 前往书库
               </Link>
             </div>

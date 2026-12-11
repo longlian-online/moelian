@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  AnalyticsDatePresetSchema,
   getRecentSiteDateRange,
   resolveAnalyticsDateRange,
   toNormalizedDateSearchPatch,
   validateCustomDateRange,
 } from '@/features/analytics/date-range';
-import { buildWorkAnalyticsLinkSearch, OverviewSearchSchema } from '@/features/overview/search';
 
 describe('getRecentSiteDateRange', () => {
   it('按站点 Asia/Shanghai 时区跨 UTC 日界线正确计算 7 天与 30 天闭区间', () => {
@@ -89,12 +87,6 @@ describe('resolveAnalyticsDateRange & link helpers', () => {
       end: '2026-11-15',
     });
 
-    expect(buildWorkAnalyticsLinkSearch(customRange)).toMatchObject({
-      tab: 'analytics',
-      preset: 'custom',
-      start: '2026-11-01',
-      end: '2026-11-15',
-    });
     expect(
       toNormalizedDateSearchPatch({ preset: '7d', start: '2026-11-29', end: '2026-12-05' }),
     ).toEqual({
@@ -117,66 +109,6 @@ describe('resolveAnalyticsDateRange & link helpers', () => {
       preset: '7d',
       start: '2026-11-29',
       end: '2026-12-05',
-    });
-  });
-});
-
-describe('OverviewSearchSchema', () => {
-  it('锁定日期预设枚举并保留合法查询参数，畸形参数安全容错回落', () => {
-    expect(AnalyticsDatePresetSchema.options).toEqual(['7d', '30d', 'custom']);
-    expect(OverviewSearchSchema.parse({})).toEqual({
-      preset: '7d',
-      start: undefined,
-      end: undefined,
-      contentType: undefined,
-      lengthType: undefined,
-      sort: undefined,
-      order: undefined,
-      page: undefined,
-    });
-
-    expect(
-      OverviewSearchSchema.parse({
-        preset: 'custom',
-        start: '2026-11-01',
-        end: '2026-11-20',
-        contentType: 'Novel',
-        lengthType: 'Long',
-        sort: 'completionRate',
-        order: 'asc',
-        page: '3',
-      }),
-    ).toEqual({
-      preset: 'custom',
-      start: '2026-11-01',
-      end: '2026-11-20',
-      contentType: 'Novel',
-      lengthType: 'Long',
-      sort: 'completionRate',
-      order: 'asc',
-      page: 3,
-    });
-
-    expect(
-      OverviewSearchSchema.parse({
-        preset: '90d',
-        start: 'not-a-date',
-        end: '2026-02-30',
-        contentType: 'Audio',
-        lengthType: 'Huge',
-        sort: 'unknown',
-        order: 'sideways',
-        page: '-2',
-      }),
-    ).toEqual({
-      preset: '7d',
-      start: undefined,
-      end: undefined,
-      contentType: undefined,
-      lengthType: undefined,
-      sort: undefined,
-      order: undefined,
-      page: undefined,
     });
   });
 });

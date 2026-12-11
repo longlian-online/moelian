@@ -8,15 +8,15 @@ import {
   toNormalizedDateSearchPatch,
 } from '@/features/analytics/date-range';
 import type { ResolvedAnalyticsDateRange } from '@/features/analytics/date-range';
-import { WorkStudioSearchSchema } from '@/features/works/work-search-params';
-import type { WorkStudioSearch } from '@/features/works/work-search-params';
+import { WorkStudioSearchSchema } from '@/features/works/search';
+import type { WorkStudioSearch } from '@/features/works/search';
 import { orpc } from '@/lib/orpc/client';
+import { createPageSearchSchema } from '@/lib/search-params';
 import { AnalyticsWorkSortKeySchema } from '@moelian/contracts/admin';
 import type { AnalyticsWorkSortKey } from '@moelian/contracts/admin';
 import {
   ContentTypeSchema,
   LengthTypeSchema,
-  PositiveIntIdParamSchema,
   SortOrder,
   SortOrderSchema,
 } from '@moelian/contracts/common';
@@ -26,6 +26,13 @@ export const DEFAULT_OVERVIEW_ORDER: SortOrder = SortOrder.desc;
 export const OVERVIEW_WORKS_PAGE_SIZE = 10;
 const RECENT_FEEDBACK_LIMIT = 5;
 
+export const OVERVIEW_SEARCH_DEFAULTS = {
+  preset: DEFAULT_ANALYTICS_PRESET,
+  sort: DEFAULT_OVERVIEW_SORT,
+  order: DEFAULT_OVERVIEW_ORDER,
+  page: 1,
+} as const;
+
 const createOverviewSearchSchema = () =>
   z.object({
     preset:
@@ -33,9 +40,9 @@ const createOverviewSearchSchema = () =>
     ...createAnalyticsDateRangeSearchFields(),
     contentType: ContentTypeSchema.optional().catch(undefined),
     lengthType: LengthTypeSchema.optional().catch(undefined),
-    sort: AnalyticsWorkSortKeySchema.optional().catch(undefined),
-    order: SortOrderSchema.optional().catch(undefined),
-    page: PositiveIntIdParamSchema.optional().catch(undefined),
+    sort: AnalyticsWorkSortKeySchema.default(DEFAULT_OVERVIEW_SORT).catch(DEFAULT_OVERVIEW_SORT),
+    order: SortOrderSchema.default(DEFAULT_OVERVIEW_ORDER).catch(DEFAULT_OVERVIEW_ORDER),
+    page: createPageSearchSchema(),
   });
 
 export const OverviewSearchSchema = createOverviewSearchSchema();
@@ -73,9 +80,9 @@ export const buildOverviewPageQueries = (search: OverviewSearch) => {
           end: resolvedRange.end,
           contentType: search.contentType,
           lengthType: search.lengthType,
-          sort: search.sort ?? DEFAULT_OVERVIEW_SORT,
-          order: search.order ?? DEFAULT_OVERVIEW_ORDER,
-          page: search.page ?? 1,
+          sort: search.sort,
+          order: search.order,
+          page: search.page,
           limit: OVERVIEW_WORKS_PAGE_SIZE,
         },
       },

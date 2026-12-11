@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminsPage } from '@/features/admins/AdminsPage';
-import { ADMINS_PAGE_LIMIT, adminsSearchSchema } from '@/features/admins/search';
+import { ADMINS_PAGE_LIMIT, AdminsSearchSchema } from '@/features/admins/search';
 import * as authRefresh from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { resetOrpcAuthForTests } from '@/lib/orpc/client';
@@ -82,14 +82,22 @@ afterEach(async () => {
   useConfirmStore.getState().reset();
 });
 
-describe('adminsSearchSchema', () => {
-  it('校验合法 status 与 q 并将非法值回退默认值', () => {
+describe('AdminsSearchSchema', () => {
+  it('校验合法 status 与 q（含数字与布尔），并将非法值回退默认值', () => {
     expect(ADMINS_PAGE_LIMIT).toBe(100);
-    expect(adminsSearchSchema.parse({ status: 'Active', q: '  editor  ' })).toEqual({
+    expect(AdminsSearchSchema.parse({ status: 'Active', q: '  editor  ' })).toEqual({
       status: 'Active',
       q: 'editor',
     });
-    expect(adminsSearchSchema.parse({ status: 'SuperAdmin', q: 'x'.repeat(101) })).toEqual({
+    expect(AdminsSearchSchema.parse({ q: 123 })).toEqual({
+      status: 'all',
+      q: '123',
+    });
+    expect(AdminsSearchSchema.parse({ q: true })).toEqual({
+      status: 'all',
+      q: 'true',
+    });
+    expect(AdminsSearchSchema.parse({ status: 'SuperAdmin', q: 'x'.repeat(101) })).toEqual({
       status: 'all',
       q: undefined,
     });

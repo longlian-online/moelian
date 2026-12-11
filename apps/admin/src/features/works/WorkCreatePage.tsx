@@ -18,7 +18,6 @@ import {
   toWorkCreateBody,
 } from './work-form.schema';
 import type { WorkFormValues } from './work-form.schema';
-import { DEFAULT_WORK_STUDIO_SEARCH, DEFAULT_WORKS_SEARCH } from './work-search-params';
 import { WorkCoverWorkbench } from './WorkCoverWorkbench';
 import { WorkFormFields } from './WorkFormFields';
 
@@ -45,7 +44,6 @@ export const WorkCreatePage = () => {
         void navigate({
           to: '/works/$workId',
           params: { workId: String(created.id) },
-          search: DEFAULT_WORK_STUDIO_SEARCH,
         });
       },
     });
@@ -89,7 +87,7 @@ export const WorkCreatePage = () => {
               if (submission.abortUpload()) {
                 return;
               }
-              void navigate({ to: '/works', search: DEFAULT_WORKS_SEARCH });
+              void navigate({ to: '/works' });
             }}
           >
             {submission.isUploadingCover ? '取消上传' : '取消'}

@@ -15,10 +15,7 @@ import { ProfileDialog } from '@/features/auth/ProfileDialog';
 import { UploadCapsule } from '@/features/upload/UploadCapsule';
 import { UploadPreFlightDialog } from '@/features/upload/UploadPreFlightDialog';
 import { useUploadBeforeUnloadGuard } from '@/features/upload/useUploadBeforeUnloadGuard';
-import {
-  buildWorkDetailQueryOptions,
-  DEFAULT_WORKS_SEARCH,
-} from '@/features/works/work-search-params';
+import { buildWorkDetailQueryOptions } from '@/features/works/search';
 import { resolveMainSiteUrl } from '@/lib/env';
 import { cn } from '@/lib/tv';
 import { useUiStore } from '@/stores/ui.store';
@@ -142,7 +139,6 @@ const AuthenticatedLayout = () => {
           rounded-md px-1.5 py-0.5 text-sm font-medium text-muted transition-colors
           hover:bg-surface-secondary hover:text-foreground
         "
-        search={DEFAULT_WORKS_SEARCH}
         to={shellMeta.breadcrumb.to}
       >
         {shellMeta.breadcrumb.label}

@@ -1,14 +1,17 @@
 import { z } from 'zod';
 
-import { WorkAnalyticsSearchFields } from '@/features/analytics/date-range';
+import {
+  DEFAULT_ANALYTICS_PRESET,
+  WorkAnalyticsSearchFields,
+} from '@/features/analytics/date-range';
 import { orpc } from '@/lib/orpc/client';
+import { createOptionalQueryTextSchema, createPageSearchSchema } from '@/lib/search-params';
 import { AdminChapterListQuerySchema, AdminWorkListQuerySchema } from '@moelian/contracts/admin';
 import type { AdminWorkListQuery } from '@moelian/contracts/admin';
 import {
   AdminWorkSortKey,
   ContentTypeSchema,
   LengthTypeSchema,
-  PositiveIntIdParamSchema,
   PublishStatusSchema,
   QueryBooleanSchema,
   QueryPositiveIntArraySchema,
@@ -31,21 +34,12 @@ export const DEFAULT_WORKS_ORDER: SortOrder = SortOrder.desc;
 
 export const WORK_SEARCH_MAX_LENGTH = AdminWorkListQuerySchema.shape.q.unwrap().maxLength ?? 100;
 
-const normalizeQueryText = (value: string | number | undefined): string | undefined => {
-  if (value === undefined) {
-    return undefined;
-  }
-  const trimmed = String(value).trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-};
-
-const createOptionalQueryTextSchema = (target: z.ZodOptional<z.ZodString>) =>
-  z
-    .union([z.string(), z.number()])
-    .optional()
-    .transform(normalizeQueryText)
-    .pipe(target)
-    .catch(undefined);
+export const WORKS_LIST_SEARCH_DEFAULTS = {
+  sort: DEFAULT_WORKS_SORT,
+  order: DEFAULT_WORKS_ORDER,
+  page: 1,
+  pageSize: DEFAULT_WORKS_PAGE_SIZE,
+} as const;
 
 const normalizeTagIds = (ids: Array<number> | undefined): Array<number> | undefined => {
   if (ids === undefined || ids.length === 0) {
@@ -64,24 +58,26 @@ const createWorksListSearchSchema = () =>
     tagIds: QueryPositiveIntArraySchema.optional().transform(normalizeTagIds).catch(undefined),
     hasReadyDraft: QueryBooleanSchema.optional().catch(undefined),
     hasClassification: QueryBooleanSchema.optional().catch(undefined),
-    sort: WorkLibrarySortKeySchema.optional().catch(undefined),
-    order: SortOrderSchema.optional().catch(undefined),
-    page: PositiveIntIdParamSchema.optional().catch(undefined),
-    pageSize: AdminWorkListQuerySchema.shape.limit.unwrap().optional().catch(undefined),
+    sort: WorkLibrarySortKeySchema.default(DEFAULT_WORKS_SORT).catch(DEFAULT_WORKS_SORT),
+    order: SortOrderSchema.default(DEFAULT_WORKS_ORDER).catch(DEFAULT_WORKS_ORDER),
+    page: createPageSearchSchema(),
+    pageSize: AdminWorkListQuerySchema.shape.limit
+      .unwrap()
+      .default(DEFAULT_WORKS_PAGE_SIZE)
+      .catch(DEFAULT_WORKS_PAGE_SIZE),
   });
 
 export const WorksListSearchSchema = createWorksListSearchSchema();
 export type WorksListSearch = z.infer<typeof WorksListSearchSchema>;
-
-export const DEFAULT_WORKS_SEARCH: WorksListSearch = WorksListSearchSchema.parse({});
+export type WorksListSearchInput = z.input<typeof WorksListSearchSchema>;
 
 export const toAdminWorkListQuery = (search: WorksListSearch): AdminWorkListQuery => {
   const normalizedQ = search.q?.trim();
   const normalizedTagIds = normalizeTagIds(search.tagIds);
 
   return {
-    page: search.page ?? 1,
-    limit: search.pageSize ?? DEFAULT_WORKS_PAGE_SIZE,
+    page: search.page,
+    limit: search.pageSize,
     q: normalizedQ !== undefined && normalizedQ.length > 0 ? normalizedQ : undefined,
     status: search.status,
     contentType: search.contentType,
@@ -90,35 +86,8 @@ export const toAdminWorkListQuery = (search: WorksListSearch): AdminWorkListQuer
     tagIds: normalizedTagIds,
     hasReadyDraft: search.hasReadyDraft,
     hasClassification: search.hasClassification,
-    sort: search.sort ?? DEFAULT_WORKS_SORT,
-    order: search.order ?? DEFAULT_WORKS_ORDER,
-  };
-};
-
-export const normalizeWorksSearch = (search: WorksListSearch): WorksListSearch => {
-  const q = search.q?.trim();
-  const tagIds = normalizeTagIds(search.tagIds);
-  const effectiveSort = search.sort ?? DEFAULT_WORKS_SORT;
-  const effectiveOrder = search.order ?? DEFAULT_WORKS_ORDER;
-  const isDefaultSortOrder =
-    effectiveSort === DEFAULT_WORKS_SORT && effectiveOrder === DEFAULT_WORKS_ORDER;
-
-  return {
-    q: q !== undefined && q.length > 0 ? q : undefined,
-    status: search.status,
-    contentType: search.contentType,
-    lengthType: search.lengthType,
-    serialStatus: search.serialStatus,
-    tagIds,
-    hasReadyDraft: search.hasReadyDraft,
-    hasClassification: search.hasClassification,
-    sort: isDefaultSortOrder ? undefined : effectiveSort,
-    order: isDefaultSortOrder ? undefined : effectiveOrder,
-    page: search.page !== undefined && search.page > 1 ? search.page : undefined,
-    pageSize:
-      search.pageSize !== undefined && search.pageSize !== DEFAULT_WORKS_PAGE_SIZE
-        ? search.pageSize
-        : undefined,
+    sort: search.sort,
+    order: search.order,
   };
 };
 
@@ -154,9 +123,16 @@ export const countActiveWorkFilters = (search: WorksListSearch): number => {
 export const WorkStudioTabSchema = z.enum(['chapters', 'info', 'classification', 'analytics']);
 export type WorkStudioTab = z.infer<typeof WorkStudioTabSchema>;
 
+export const WORK_STUDIO_SEARCH_DEFAULTS = {
+  tab: 'chapters',
+  preset: DEFAULT_ANALYTICS_PRESET,
+} as const;
+
 const createWorkStudioSearchSchema = () =>
   z.object({
-    tab: WorkStudioTabSchema.catch('chapters'),
+    tab: WorkStudioTabSchema.default(WORK_STUDIO_SEARCH_DEFAULTS.tab).catch(
+      WORK_STUDIO_SEARCH_DEFAULTS.tab,
+    ),
     q: createOptionalQueryTextSchema(AdminChapterListQuerySchema.shape.q),
     status: PublishStatusSchema.optional().catch(undefined),
     order: SortOrderSchema.optional().catch(undefined),
@@ -165,8 +141,7 @@ const createWorkStudioSearchSchema = () =>
 
 export const WorkStudioSearchSchema = createWorkStudioSearchSchema();
 export type WorkStudioSearch = z.infer<typeof WorkStudioSearchSchema>;
-
-export const DEFAULT_WORK_STUDIO_SEARCH: WorkStudioSearch = WorkStudioSearchSchema.parse({});
+export type WorkStudioSearchInput = z.input<typeof WorkStudioSearchSchema>;
 
 export const buildWorksListQueryOptions = (search: WorksListSearch) =>
   orpc.admin.works.list.queryOptions({

@@ -5,13 +5,14 @@ import type { z } from 'zod';
 
 import { DevEnvBadge } from '@/components/DevEnvBadge';
 import { FormAlertBanner } from '@/components/FormAlertBanner';
-import { PasswordField } from '@/features/auth/auth-form-ui';
 import { commitLoginSession } from '@/features/auth/auth-refresh';
 import { orpcClient } from '@/lib/orpc/client';
 import { resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { AuthLoginBodySchema } from '@moelian/contracts/auth';
 import type { AuthTokenResponse } from '@moelian/contracts/auth';
 import type { AppErrorCode } from '@moelian/contracts/errors';
+
+import { PasswordField } from './PasswordField';
 
 export interface LoginPageProps {
   onLoginSuccess: (response: AuthTokenResponse) => void;

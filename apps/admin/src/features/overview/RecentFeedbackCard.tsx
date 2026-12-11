@@ -8,7 +8,6 @@ import { ErrorState } from '@/components/ErrorState';
 import { IconBadge } from '@/components/IconBadge';
 import { StatusBadge } from '@/components/StatusBadge';
 import { FeedbackDetailDialog } from '@/features/feedback/FeedbackDetailDialog';
-import { DEFAULT_FEEDBACK_SEARCH } from '@/features/feedback/search';
 import type { AdminFeedbackListItem } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
 
@@ -41,7 +40,6 @@ export const RecentFeedbackCard = ({ items, loading, error, onRetry }: RecentFee
             inline-flex items-center gap-1 text-xs font-medium text-accent transition-opacity
             hover:opacity-80
           "
-          search={DEFAULT_FEEDBACK_SEARCH}
           to="/feedback"
         >
           <span>全部来信</span>

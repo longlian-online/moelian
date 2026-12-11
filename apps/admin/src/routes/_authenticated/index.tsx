@@ -1,11 +1,18 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, stripSearchParams } from '@tanstack/react-router';
 
 import { OverviewPage } from '@/features/overview/OverviewPage';
-import { buildOverviewPageQueries, OverviewSearchSchema } from '@/features/overview/search';
+import {
+  buildOverviewPageQueries,
+  OVERVIEW_SEARCH_DEFAULTS,
+  OverviewSearchSchema,
+} from '@/features/overview/search';
 import { warmQuery } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_authenticated/')({
   validateSearch: OverviewSearchSchema,
+  search: {
+    middlewares: [stripSearchParams(OVERVIEW_SEARCH_DEFAULTS)],
+  },
   staticData: {
     title: '今日书房',
     navPath: '/',

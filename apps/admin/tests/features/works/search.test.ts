@@ -1,22 +1,31 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildMainSiteWorkUrl, formatWorkCount } from '@/features/works/work-display';
 import {
   countActiveWorkFilters,
+  DEFAULT_WORKS_ORDER,
   DEFAULT_WORKS_PAGE_SIZE,
-  normalizeWorksSearch,
+  DEFAULT_WORKS_SORT,
   toAdminWorkListQuery,
+  WORK_STUDIO_SEARCH_DEFAULTS,
+  WORKS_LIST_SEARCH_DEFAULTS,
   WORKS_PAGE_SIZE_OPTIONS,
   WorksListSearchSchema,
   WorkStudioSearchSchema,
   WorkStudioTabSchema,
-} from '@/features/works/work-search-params';
+} from '@/features/works/search';
+import { buildMainSiteWorkUrl, formatWorkCount } from '@/features/works/work-display';
 import { AdminWorkListQuerySchema } from '@moelian/contracts/admin';
 
 describe('WorksListSearchSchema', () => {
-  it('解析合法全维筛选、排序与分页参数并支持裸数字 ID 与单值/数组 tagIds', () => {
+  it('解析合法全维筛选、排序与分页参数并支持裸数字/布尔 q 与单值/数组 tagIds', () => {
     expect(DEFAULT_WORKS_PAGE_SIZE).toBe(24);
     expect(WORKS_PAGE_SIZE_OPTIONS).toEqual([24, 48, 96]);
+    expect(WORKS_LIST_SEARCH_DEFAULTS).toEqual({
+      sort: DEFAULT_WORKS_SORT,
+      order: DEFAULT_WORKS_ORDER,
+      page: 1,
+      pageSize: DEFAULT_WORKS_PAGE_SIZE,
+    });
 
     expect(
       WorksListSearchSchema.parse({
@@ -52,9 +61,10 @@ describe('WorksListSearchSchema', () => {
       q: '42',
       tagIds: [7],
     });
+    expect(WorksListSearchSchema.parse({ q: true }).q).toBe('true');
   });
 
-  it('非法枚举、超长关键词、越界 pageSize 与空白输入均安全降级为 undefined', () => {
+  it('非法枚举、超长关键词、越界 pageSize 与空白输入均安全降级为默认值或 undefined', () => {
     expect(
       WorksListSearchSchema.parse({
         q: '   ',
@@ -79,10 +89,10 @@ describe('WorksListSearchSchema', () => {
       tagIds: undefined,
       hasReadyDraft: undefined,
       hasClassification: undefined,
-      sort: undefined,
-      order: undefined,
-      page: undefined,
-      pageSize: undefined,
+      sort: DEFAULT_WORKS_SORT,
+      order: DEFAULT_WORKS_ORDER,
+      page: 1,
+      pageSize: DEFAULT_WORKS_PAGE_SIZE,
     });
 
     expect(WorksListSearchSchema.parse({ q: 'a'.repeat(101) }).q).toBeUndefined();
@@ -115,27 +125,8 @@ describe('WorksListSearchSchema', () => {
     expect(AdminWorkListQuerySchema.safeParse(query).success).toBe(true);
   });
 
-  it('normalizeWorksSearch 清理默认值保持 URL 干净，countActiveWorkFilters 仅统计生效筛选维度', () => {
-    const defaultSearch = WorksListSearchSchema.parse({
-      page: 1,
-      pageSize: 24,
-      sort: 'createdAt',
-      order: 'desc',
-    });
-    expect(normalizeWorksSearch(defaultSearch)).toEqual({
-      q: undefined,
-      status: undefined,
-      contentType: undefined,
-      lengthType: undefined,
-      serialStatus: undefined,
-      tagIds: undefined,
-      hasReadyDraft: undefined,
-      hasClassification: undefined,
-      sort: undefined,
-      order: undefined,
-      page: undefined,
-      pageSize: undefined,
-    });
+  it('countActiveWorkFilters 仅统计生效筛选维度，忽略排序与分页默认值', () => {
+    const defaultSearch = WorksListSearchSchema.parse({});
     expect(countActiveWorkFilters(defaultSearch)).toBe(0);
 
     const filteredSearch = WorksListSearchSchema.parse({
@@ -147,19 +138,12 @@ describe('WorksListSearchSchema', () => {
       order: 'desc',
     });
     expect(countActiveWorkFilters(filteredSearch)).toBe(4);
-    expect(normalizeWorksSearch(filteredSearch)).toMatchObject({
-      q: '百合',
-      status: 'Draft',
-      tagIds: [1, 2],
-      hasClassification: true,
-      sort: 'chapterViewCount',
-      order: 'desc',
-    });
   });
 });
 
 describe('WorkStudioSearchSchema', () => {
-  it('默认落入 chapters Tab 并原样透传 Slice 7 与 Slice 8 子查询参数', () => {
+  it('默认落入 chapters Tab 并原样透传子查询参数', () => {
+    expect(WORK_STUDIO_SEARCH_DEFAULTS).toEqual({ tab: 'chapters', preset: '7d' });
     expect(WorkStudioTabSchema.options).toEqual([
       'chapters',
       'info',

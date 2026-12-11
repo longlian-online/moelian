@@ -19,10 +19,10 @@
   - **归属速查**：跨 ≥ 2 域纯非 React 设施放 `src/lib/`（禁导 React/UI 与上层；按主题拆目录时保持无 `index.ts` barrel 显式子路径导入，如 `lib/orpc/{client,error}.ts`）；跨业务域通用 Hook 放 `src/hooks/useXxx.ts`（一 Hook 一文件、禁止 `.tsx`）；无业务语义 UI 原语放 `src/components/`；仅 1 处调用的内部数学/适配就地内聚回消费方（不为单测硬拆 `lib/` 文件）；领域专属 Hook 留在所属 `features/<domain>/`。
   - **组合根与单一错误/缓存入口**：`configureOrpcAuth` 与 `configureAuthRuntime` 仅允许在 `src/app/router.tsx` 调用；`OpenAPILink` / `createORPCClient` 仅允许在 `src/lib/orpc/client.ts` 构造；生产源码 `src/` 严禁导入 `*ForTests` 测试复位函数；`features/` 禁止直接从 `@orpc/client` 导入 `ORPCError` / `isDefinedError`（统一复用 `@/lib/orpc/error` 的 `extractOrpcErrorCode` 与 `resolveOrpcErrorMessage`，仅放行 `safe`）；`features/` 禁止直引全局 `@/lib/query-client` 单例（仅豁免非 React 上传引擎单例 `features/upload/engine.ts`）。
   - **`.ts` 与 `.tsx` 分界公理（视图—逻辑单向原则，`moelian/admin-architecture` 强制拦截）**：
-    - **后缀判定**：含 JSX 语法或属于 TanStack Router 路由装配文件（`src/routes/**/*.tsx` 与 `src/app/router.tsx`）用 `.tsx`（其余非路由 `.tsx` 若无 JSX 由 `moelian/admin-architecture` 直接拦截）；调用 React Hook 且不含 JSX 的模块用 `useXxx.ts`；纯数据/契约/工具/样式常量/Store 用 `kebab-case.ts`（零 JSX、零 `react` 导入）。
+    - **后缀与命名判定**：含 JSX 语法或属于 TanStack Router 路由装配文件（`src/routes/**/*.tsx` 与 `src/app/router.tsx`）用 `.tsx`（其余非路由 `.tsx` 若无 JSX 由 `moelian/admin-architecture` 直接拦截）；`src/components/` 与 `src/features/` 下全部 `.tsx` 组件文件必须为 `PascalCase.tsx`；调用 React Hook 且不含 JSX 的模块用 `useXxx.ts`；纯数据/契约/工具/样式常量/Store 用 `kebab-case.ts`（`src/features/` 下非 `use*.ts` 的 `.ts` 文件禁止运行期导入 `react` / `react-dom`，仅放行 `import type`）。
     - **依赖重力**：视图依赖逻辑（`.tsx ──▶ .ts`），严禁非视图 `.ts` 对 `.tsx` 的运行期值导入（仅审慎放行编译期擦除的纯 `import type`，且不得由 `.ts` Hook 通过 `Pick<ViewProps>` 倒挂定义自身返回契约）。
-    - **导出边界**：仅服务单组件的私有 helper 与 `tv(...)` 留在 `.tsx` 内部；跨文件共享的非 JSX 常量、纯函数、契约与 Hook 一律落入 `.ts`（`src/features/**/*.tsx` 严禁导出 `useXxx` Hook；仅 `src/components/` 下与 `<XxxProvider>` 共享私有 Context 的极薄配套原语如 `useSortableItem` 为合法例外）。
-  - **薄路由与新增页面 4 步清单**：(1) 在 `features/<domain>/search.ts` 定义 Zod Search Schema 与共享 `build*QueryOptions(search)`（供路由 `loader` 与页面 `useQuery` 共享单一 query key）；(2) 在 `src/routes/` 声明 `validateSearch`、**纯标量** `staticData`（`title`、`navPath`、`transition`、可选 `breadcrumb`，禁放 JSX/函数/外部变量以守住 `autoCodeSplitting`）与同步非阻塞 `loader`（统一用 `warmQuery(context.queryClient, ...)`，严禁 `async loader` 或 `ensureQueryData` / `fetchQuery` / `prefetchQuery`）；(3) 路由鉴权守卫统一复用 `@/features/auth/auth-guards`，路由文件禁止直引 `auth-refresh` / `auth.store`；(4) 业务页仅导出单一 `*Page`（禁止再拆仅服务单测的 `*PageView`），单测经 `tests/router-test-helpers.tsx` 直测真实路由组件。
+    - **导出与分形边界**：仅服务单组件的私有 helper 与 `tv(...)` 留在 `.tsx` 内部；跨文件共享的非 JSX 常量、纯函数、契约与 Hook 一律落入 `.ts`（`src/features/**/*.tsx` 严禁导出 `useXxx` Hook；仅 `src/components/` 下与 `<XxxProvider>` 共享私有 Context 的极薄配套原语如 `useSortableItem` 为合法例外）；多媒介复杂域按子域分形（如 `features/chapters/{manga,novel}/` + 共享 `ChapterEditDialogShell`）。
+  - **薄路由与新增页面 4 步清单**：(1) 在 `features/<domain>/search.ts` 基于 `@/lib/search-params` 定义 Zod Search Schema、`stripSearchParams` 中间件与共享 `build*QueryOptions(search)`（供路由 `loader` 与页面 `useQuery` 共享单一 query key，跨层不导出 `DEFAULT_*_SEARCH`）；(2) 在 `src/routes/` 声明 `validateSearch`、`search: { middlewares: [...] }`、**纯标量** `staticData`（`title`、`navPath`、`transition`、可选 `breadcrumb`，禁放 JSX/函数/外部变量以守住 `autoCodeSplitting`）与同步非阻塞 `loader`（统一用 `warmQuery(context.queryClient, ...)`，严禁 `async loader` 或 `ensureQueryData` / `fetchQuery` / `prefetchQuery`）；(3) 路由鉴权守卫统一复用 `@/features/auth/auth-guards`，路由文件禁止直引 `auth-refresh` / `auth.store`；(4) 业务页仅导出单一 `*Page`（禁止再拆仅服务单测的 `*PageView`），单测经 `tests/router-test-helpers.tsx` 直测真实路由组件。
 
 ## 视觉准则、图标语言与 HeroUI v3 氛围保真
 
@@ -55,7 +55,7 @@
 ## 四层状态归属铁律
 
 - **服务端状态 → TanStack Query**：列表、详情、统计全部经 `orpc.*.queryOptions()` / `mutationOptions()` 驱动，禁止把接口返回数据拷贝进 Zustand；React 组件与 Hook 统一经 `useQueryClient()` 获取客户端，非 React 动作函数显式接收 `QueryClient` 参数，跨多域协同缓存失效归口 `@/lib/query-keys`。
-- **视图/筛选/排序/分页/Tab 状态 → TanStack Router Search Params**：统一用 Zod v4 校验 URL 查询参数，保持刷新与分享链接可还原。
+- **视图/筛选/排序/分页/Tab 状态 → TanStack Router Search Params**：统一经 `@/lib/search-params` 的 `createListSearchSchema` / `createSearchMiddleware` 与 Zod v4 `.catch(...)` 校验，并在路由 `search.middlewares` 注册 TanStack Router `stripSearchParams` 自动剥离与默认值相等的参数（含 `?q=` 兼容数字型搜索词、空字符串归一化后剥离）；跨层 `<Link>` 直接传 `search={{}}`，不向外导出 `DEFAULT_*_SEARCH`。
 - **表单状态 → TanStack Form**：直接复用 `@moelian/contracts` 导出的具名 Zod 写接口 Schema 校验，不手写平行校验表。
 - **全局纯客户端状态 → Zustand / 引擎外置状态**：Zustand 仅承接内存认证会话（`accessToken` 与当前用户，禁止写入 `localStorage` / `sessionStorage`）、经 `partialize` 白名单持久化的 UI 偏好（`ui.store.ts`）、指令式确认弹窗（`confirm.store.ts`）与轻薄体检弹窗上下文（`upload-dialog.store.ts`）；上传任务状态统一归口 `@moelian/upload-engine/client` 并经 `useSyncExternalStore` 订阅。
 
@@ -84,7 +84,7 @@
 
 ## 前端单测与交付前验证
 
-- **行为测试约定**：单测运行在 Vitest 5 + `happy-dom` + `@testing-library/react` + `@testing-library/user-event`（`apps/admin/vitest.config.mts`），优先按无障碍角色、标签与用户可见文本断言，不耦合组件内部类名；页面单测经 `tests/router-test-helpers.tsx` 直测真实 `*Page` 出口与 `validateSearch`，不拆仅服务单测的 `*PageView`。
+- **行为测试约定**：单测运行在 Vitest 5 + `happy-dom` + `@testing-library/react` + `@testing-library/user-event`（`apps/admin/vitest.config.mts`），测试路径与 `src/` 保持 1:1 镜像（`tests/lib/`、`tests/features/<domain>/`、`tests/pages/`）；优先按无障碍角色、标签与用户可见文本断言，不耦合组件内部类名；页面单测经 `tests/router-test-helpers.tsx` 直测真实 `*Page` 出口与 `validateSearch`，不拆仅服务单测的 `*PageView`。
 - **`happy-dom` 环境约束**：
   - `tests/setup.ts` 全局设置 `MotionGlobalConfig.skipAnimations = true`，规避 `happy-dom@21` WAAPI mock 在 `cancel()` 后仍派发 `finish` 与未捕获 `AbortError` 的缺陷；渲染含 `m.*` 的组件单测须外包 `<LazyMotion features={domLayout} strict>`。
   - `happy-dom` 内建的 `ResizeObserver` 桩返回 `0×0` 会覆盖 Recharts `initialDimension`，图表渲染单测须在用例中 `vi.stubGlobal('ResizeObserver', undefined)` 并在 `afterEach` 调用 `vi.unstubAllGlobals()` 还原。

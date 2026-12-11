@@ -7,6 +7,7 @@ import {
   createRouter,
   Outlet,
   RouterProvider,
+  stripSearchParams,
 } from '@tanstack/react-router';
 import type { RouteComponent } from '@tanstack/react-router';
 import { render } from '@testing-library/react';
@@ -14,11 +15,16 @@ import { domLayout, LazyMotion } from 'motion/react';
 import type { ReactNode } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { adminsSearchSchema } from '@/features/admins/search';
-import { feedbackSearchSchema } from '@/features/feedback/search';
-import { OverviewSearchSchema } from '@/features/overview/search';
-import { tagsSearchSchema } from '@/features/tags/search';
-import { WorksListSearchSchema, WorkStudioSearchSchema } from '@/features/works/work-search-params';
+import { ADMINS_SEARCH_DEFAULTS, AdminsSearchSchema } from '@/features/admins/search';
+import { FEEDBACK_SEARCH_DEFAULTS, FeedbackSearchSchema } from '@/features/feedback/search';
+import { OVERVIEW_SEARCH_DEFAULTS, OverviewSearchSchema } from '@/features/overview/search';
+import { TAGS_SEARCH_DEFAULTS, TagsSearchSchema } from '@/features/tags/search';
+import {
+  WORK_STUDIO_SEARCH_DEFAULTS,
+  WORKS_LIST_SEARCH_DEFAULTS,
+  WorksListSearchSchema,
+  WorkStudioSearchSchema,
+} from '@/features/works/search';
 import { queryClient as defaultQueryClient } from '@/lib/query-client';
 
 type AdminRouteKey =
@@ -69,6 +75,9 @@ export const renderAdminPage = ({
     getParentRoute: () => authLayoutRoute,
     path: '/',
     validateSearch: OverviewSearchSchema,
+    search: {
+      middlewares: [stripSearchParams(OVERVIEW_SEARCH_DEFAULTS)],
+    },
     component: route === 'overview' ? component : createRouteStub('route-stub-overview', '概览页'),
   });
 
@@ -76,6 +85,9 @@ export const renderAdminPage = ({
     getParentRoute: () => authLayoutRoute,
     path: '/works/',
     validateSearch: WorksListSearchSchema,
+    search: {
+      middlewares: [stripSearchParams(WORKS_LIST_SEARCH_DEFAULTS)],
+    },
     component: route === 'works' ? component : createRouteStub('route-stub-works', '书库页'),
   });
 
@@ -90,6 +102,9 @@ export const renderAdminPage = ({
     getParentRoute: () => authLayoutRoute,
     path: '/works/$workId',
     validateSearch: WorkStudioSearchSchema,
+    search: {
+      middlewares: [stripSearchParams(WORK_STUDIO_SEARCH_DEFAULTS)],
+    },
     component:
       route === 'workStudio' ? component : createRouteStub('route-stub-work-studio', '工作室页'),
   });
@@ -97,14 +112,20 @@ export const renderAdminPage = ({
   const tagsRoute = createRoute({
     getParentRoute: () => authLayoutRoute,
     path: '/tags',
-    validateSearch: tagsSearchSchema,
+    validateSearch: TagsSearchSchema,
+    search: {
+      middlewares: [stripSearchParams(TAGS_SEARCH_DEFAULTS)],
+    },
     component: route === 'tags' ? component : createRouteStub('route-stub-tags', '标签页'),
   });
 
   const feedbackRoute = createRoute({
     getParentRoute: () => authLayoutRoute,
     path: '/feedback',
-    validateSearch: feedbackSearchSchema,
+    validateSearch: FeedbackSearchSchema,
+    search: {
+      middlewares: [stripSearchParams(FEEDBACK_SEARCH_DEFAULTS)],
+    },
     component:
       route === 'feedback' ? component : createRouteStub('route-stub-feedback', '读者来信页'),
   });
@@ -112,7 +133,10 @@ export const renderAdminPage = ({
   const adminsRoute = createRoute({
     getParentRoute: () => authLayoutRoute,
     path: '/admins',
-    validateSearch: adminsSearchSchema,
+    validateSearch: AdminsSearchSchema,
+    search: {
+      middlewares: [stripSearchParams(ADMINS_SEARCH_DEFAULTS)],
+    },
     component: route === 'admins' ? component : createRouteStub('route-stub-admins', '成员页'),
   });
 

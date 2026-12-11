@@ -14,7 +14,6 @@ import {
   formatShortSiteDate,
   formatStayDuration,
 } from '@/features/analytics/format';
-import { DEFAULT_WORKS_SEARCH } from '@/features/works/work-search-params';
 import { cn } from '@/lib/tv';
 import type {
   AnalyticsDay,
@@ -213,7 +212,7 @@ export const OverviewMetricBand = ({
                   bg-warning-soft/55 px-3 py-1 text-xs font-medium text-foreground transition-colors
                   hover:bg-warning-soft
                 "
-                search={{ ...DEFAULT_WORKS_SEARCH, hasReadyDraft: true }}
+                search={{ hasReadyDraft: true }}
                 to="/works"
               >
                 <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warning" />
@@ -250,7 +249,7 @@ export const OverviewMetricBand = ({
                   bg-accent-soft/60 px-3 py-1 text-xs font-medium text-foreground transition-colors
                   hover:bg-accent-soft
                 "
-                search={{ ...DEFAULT_WORKS_SEARCH, hasClassification: true }}
+                search={{ hasClassification: true }}
                 to="/works"
               >
                 <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent" />

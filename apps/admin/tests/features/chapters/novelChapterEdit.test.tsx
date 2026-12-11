@@ -8,18 +8,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import {
+  buildEditableBlocksFromPreview,
   buildNovelPaperSegments,
   parsePaperTextToParagraphs,
   replacePaperTextRun,
-} from '@/features/chapters/novel-paper';
-import {
-  buildEditableBlocksFromPreview,
   toNovelIndexBlocks,
   validateEditableNovelBlocks,
-} from '@/features/chapters/NovelBlockEditor';
-import { NovelChapterEditDialog } from '@/features/chapters/NovelChapterEditDialog';
+} from '@/features/chapters/novel/novel-blocks';
+import { NovelChapterEditDialog } from '@/features/chapters/novel/NovelChapterEditDialog';
 import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
-import { DEFAULT_WORK_STUDIO_SEARCH } from '@/features/works/work-search-params';
+import { WorkStudioSearchSchema } from '@/features/works/search';
 import { orpc } from '@/lib/orpc/client';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
@@ -654,7 +652,7 @@ describe('WorkChaptersTab & ChapterPreviewModal 小说改字入口接线', () =>
 
     const { unmount } = renderWithProviders(
       <WorkChaptersTab
-        search={DEFAULT_WORK_STUDIO_SEARCH}
+        search={WorkStudioSearchSchema.parse({})}
         work={novelWork}
         onReplaceChapter={() => undefined}
         onRequestUpload={() => undefined}
@@ -686,7 +684,7 @@ describe('WorkChaptersTab & ChapterPreviewModal 小说改字入口接线', () =>
     });
     renderWithProviders(
       <WorkChaptersTab
-        search={DEFAULT_WORK_STUDIO_SEARCH}
+        search={WorkStudioSearchSchema.parse({})}
         work={mangaWork}
         onReplaceChapter={() => undefined}
         onRequestUpload={() => undefined}

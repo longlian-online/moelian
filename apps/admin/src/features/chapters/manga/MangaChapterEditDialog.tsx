@@ -1,27 +1,21 @@
 import { Button, Modal, Skeleton, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
-import { ImagePlus, Images, Info, RotateCcw, RotateCw } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ImagePlus, Images, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, RefObject } from 'react';
 
 import { SortableProvider } from '@/components/dnd/SortableProvider';
 import type { SortableId } from '@/components/dnd/SortableProvider';
-import { ErrorState } from '@/components/ErrorState';
-import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
-import { useDelayedPending } from '@/hooks/useDelayedPending';
-import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { moveArrayItem } from '@/lib/array';
 import { formatByteSize } from '@/lib/format';
-import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
+import { isSessionInvalidatedError, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode } from '@/lib/orpc/error';
 import { invalidateWorkChapterCaches } from '@/lib/query-keys';
 import { cn } from '@/lib/tv';
-import { confirm } from '@/stores/confirm.store';
 import type { AdminChapterPreviewMangaPage } from '@moelian/contracts/admin';
 import {
   ContentType,
@@ -32,23 +26,26 @@ import {
 import type { AppErrorCode } from '@moelian/contracts/errors';
 import { isUploadAbortError } from '@moelian/upload-engine/client';
 
-import { CHAPTER_ERROR_OVERRIDES, resolveChapterErrorMessage } from './chapter-guards';
+import { CHAPTER_ERROR_OVERRIDES } from '../chapter-guards';
+import {
+  ChapterEditDialogShell,
+  ChapterSubmitErrorBanner,
+  PublishedChapterNotice,
+} from '../ChapterEditDialogShell';
+import type { ChapterEditTarget, ChapterSubmitErrorState } from '../ChapterEditDialogShell';
 import {
   areMangaPagesEqual,
   buildInitialMangaPages,
   buildMangaPagesSavePlan,
   computeKeptOutputNumbers,
   createLocalMangaPages,
-  useMangaGridColumns,
 } from './manga-pages';
 import type { MangaEditablePage } from './manga-pages';
-import { MangaPageCard, MangaPageCardOverlay } from './MangaPageCard';
+import { MangaPageCardOverlay } from './MangaPageCard';
+import { MangaVirtualGrid } from './MangaVirtualGrid';
+import { useMangaGridColumns } from './useMangaGridColumns';
 
 const UPLOAD_STATE_CONFLICT_CODE: AppErrorCode = 'UPLOAD_STATE_CONFLICT';
-const VIRTUAL_CARD_HEIGHT_ESTIMATE_PX = 296;
-const VIRTUAL_GRID_GAP_PX = 12;
-const VIRTUAL_ROW_OVERSCAN = 3;
-const INITIAL_GRID_RECT = { width: 960, height: 540 };
 const MANGA_IMAGE_ACCEPT = MANGA_ALLOWED_EXTS.map((ext) => `.${ext}`).join(',');
 const SKELETON_CARD_KEYS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10'];
 
@@ -56,18 +53,6 @@ const getMangaPageId = (page: MangaEditablePage): SortableId => page.pageId;
 
 const hasExternalFiles = (event: DragEvent<HTMLElement>): boolean =>
   [...event.dataTransfer.types].includes('Files');
-
-const PublishedMangaNotice = () => (
-  <div
-    className="
-      flex items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft/45 px-3.5 py-2.5
-      text-xs text-accent-soft-foreground
-    "
-  >
-    <Info aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-    <span>当前章节已发布上线，保存后读者端将即时呈现最新画页。</span>
-  </div>
-);
 
 const MangaEditorSkeleton = ({ showSkeleton }: { showSkeleton: boolean }) => (
   <div
@@ -96,23 +81,12 @@ const MangaEditorSkeleton = ({ showSkeleton }: { showSkeleton: boolean }) => (
   </div>
 );
 
-export interface MangaChapterEditTarget {
-  id: number;
-  title: string;
-  status: PublishStatus;
-}
-
 export interface MangaChapterEditDialogProps {
   workId: number;
-  chapter: MangaChapterEditTarget | null;
+  chapter: ChapterEditTarget | null;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
 }
-
-type SubmitErrorState =
-  | { kind: 'conflict'; message: string }
-  | { kind: 'error'; message: string }
-  | null;
 
 type BusyPhaseState =
   | { kind: 'processing'; label: string }
@@ -120,168 +94,9 @@ type BusyPhaseState =
   | { kind: 'saving' }
   | null;
 
-interface MangaVirtualGridProps {
-  pages: Array<MangaEditablePage>;
-  keptOutputNumbers: Array<number | null>;
-  keptCount: number;
-  columns: number;
-  disabled: boolean;
-  activeDragIndex: number;
-  highlightedPageIds: Set<string> | null;
-  scrollToEndToken: number;
-  onOpenLightbox: (index: number) => void;
-  onMoveTo: (from: number, to: number) => void;
-  onRequestReplace: (pageId: string) => void;
-  onToggleKept: (index: number) => void;
-  onRemoveAdded: (index: number) => void;
-}
-
-interface RenderedMangaCardEntry {
-  page: MangaEditablePage;
-  index: number;
-  isOffscreenActive: boolean;
-}
-
-const MangaVirtualGrid = ({
-  pages,
-  keptOutputNumbers,
-  keptCount,
-  columns,
-  disabled,
-  activeDragIndex,
-  highlightedPageIds,
-  scrollToEndToken,
-  onOpenLightbox,
-  onMoveTo,
-  onRequestReplace,
-  onToggleKept,
-  onRemoveAdded,
-}: MangaVirtualGridProps) => {
-  'use no memo';
-
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [measuredCardHeight, setMeasuredCardHeight] = useState(VIRTUAL_CARD_HEIGHT_ESTIMATE_PX);
-  const [firstCardNode, setFirstCardNode] = useState<HTMLDivElement | null>(null);
-  const rowCount = Math.ceil(pages.length / columns);
-  const rowPitch = measuredCardHeight + VIRTUAL_GRID_GAP_PX;
-
-  useEffect(() => {
-    if (firstCardNode === null || typeof ResizeObserver !== 'function') {
-      return undefined;
-    }
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry === undefined) {
-        return;
-      }
-      const rawHeight =
-        entry.borderBoxSize[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
-      const nextHeight = Math.round(rawHeight);
-      if (nextHeight > 0) {
-        setMeasuredCardHeight((prev) => (prev === nextHeight ? prev : nextHeight));
-      }
-    });
-    observer.observe(firstCardNode);
-    return () => {
-      observer.disconnect();
-    };
-  }, [firstCardNode]);
-
-  // oxlint-disable-next-line react/incompatible-library -- 独立叶组件已声明 'use no memo' 隔离 TanStack Virtual 可变实例
-  const virtualizer = useVirtualizer({
-    count: rowCount,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => rowPitch,
-    overscan: VIRTUAL_ROW_OVERSCAN,
-    initialRect: INITIAL_GRID_RECT,
-    observeElementRect: (instance, cb) =>
-      observeElementRect(instance, (rect) => {
-        if (rect.width > 0 || rect.height > 0) {
-          cb(rect);
-        }
-      }),
-  });
-
-  useEffect(() => {
-    virtualizer.measure();
-  }, [columns, rowPitch, virtualizer]);
-
-  useEffect(() => {
-    if (scrollToEndToken > 0 && rowCount > 0) {
-      virtualizer.scrollToIndex(rowCount - 1, { align: 'end' });
-    }
-  }, [rowCount, scrollToEndToken, virtualizer]);
-
-  const virtualItems = virtualizer.getVirtualItems();
-  const firstVirtualRow = virtualItems[0];
-  const lastVirtualRow = virtualItems.at(-1);
-  const visibleStart = firstVirtualRow !== undefined ? firstVirtualRow.index * columns : 0;
-  const visibleEnd =
-    lastVirtualRow !== undefined ? Math.min(pages.length, (lastVirtualRow.index + 1) * columns) : 0;
-  const paddingTop = firstVirtualRow?.start ?? 0;
-  const paddingBottom =
-    lastVirtualRow !== undefined ? Math.max(0, virtualizer.getTotalSize() - lastVirtualRow.end) : 0;
-
-  const renderedEntries: Array<RenderedMangaCardEntry> = [];
-  const activePage =
-    activeDragIndex >= 0 && activeDragIndex < pages.length ? pages[activeDragIndex] : undefined;
-
-  if (activePage !== undefined && activeDragIndex < visibleStart) {
-    renderedEntries.push({ page: activePage, index: activeDragIndex, isOffscreenActive: true });
-  }
-  for (let index = visibleStart; index < visibleEnd; index += 1) {
-    const page = pages[index];
-    if (page !== undefined) {
-      renderedEntries.push({ page, index, isOffscreenActive: false });
-    }
-  }
-  if (activePage !== undefined && activeDragIndex >= visibleEnd) {
-    renderedEntries.push({ page: activePage, index: activeDragIndex, isOffscreenActive: true });
-  }
-
-  return (
-    <div
-      ref={scrollRef}
-      className="studio-scrollbar min-h-0 flex-1 overflow-y-auto p-1"
-      data-testid="manga-editor-virtual-list"
-    >
-      {/* 单父容器扁平 CSS Grid + padding 行窗口裁剪，保证跨行拖拽零跨父重排与零卸载重建。 */}
-      <div
-        className="grid w-full studio-content-reveal gap-3"
-        data-testid="manga-editor-flat-grid"
-        style={{
-          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-          paddingTop: `${paddingTop}px`,
-          paddingBottom: `${paddingBottom}px`,
-        }}
-      >
-        {renderedEntries.map(({ page, index, isOffscreenActive }) => (
-          <MangaPageCard
-            key={page.pageId}
-            disabled={disabled}
-            index={index}
-            isHighlighted={highlightedPageIds?.has(page.pageId) ?? false}
-            isOffscreenActive={isOffscreenActive}
-            keptCount={keptCount}
-            keptOutputNumber={keptOutputNumbers[index] ?? null}
-            measureRef={!isOffscreenActive && index === visibleStart ? setFirstCardNode : undefined}
-            page={page}
-            total={pages.length}
-            onMoveTo={onMoveTo}
-            onOpenLightbox={onOpenLightbox}
-            onRemoveAdded={onRemoveAdded}
-            onRequestReplace={onRequestReplace}
-            onToggleKept={onToggleKept}
-          />
-        ))}
-      </div>
-    </div>
-  );
-};
-
 interface MangaChapterEditFormProps {
   workId: number;
-  chapter: MangaChapterEditTarget;
+  chapter: ChapterEditTarget;
   originalProductId: number;
   previewPages: Array<AdminChapterPreviewMangaPage>;
   keyPrefix: string;
@@ -312,7 +127,7 @@ const MangaChapterEditForm = ({
   const [initialPages] = useState(() => buildInitialMangaPages(previewPages, keyPrefix));
   const [pages, setPages] = useState<Array<MangaEditablePage>>(() => initialPages);
   const [busyPhase, setBusyPhase] = useState<BusyPhaseState>(null);
-  const [submitError, setSubmitError] = useState<SubmitErrorState>(null);
+  const [submitError, setSubmitError] = useState<ChapterSubmitErrorState>(null);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [highlightedPageIds, setHighlightedPageIds] = useState<Set<string> | null>(null);
   const [scrollToEndToken, setScrollToEndToken] = useState(0);
@@ -770,7 +585,9 @@ const MangaChapterEditForm = ({
 
       <Modal.Body className="min-h-0 flex-1 overflow-hidden py-3">
         <div className="flex h-full min-h-0 flex-col gap-3">
-          {chapter.status === PublishStatus.Published ? <PublishedMangaNotice /> : null}
+          {chapter.status === PublishStatus.Published ? (
+            <PublishedChapterNotice contentNoun="画页" />
+          ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted tabular-nums">
@@ -822,19 +639,11 @@ const MangaChapterEditForm = ({
             </div>
           </div>
 
-          {submitError !== null ? (
-            <div className="flex flex-col gap-2">
-              <FormAlertBanner message={submitError.message} />
-              {submitError.kind === 'conflict' ? (
-                <div className="flex justify-end">
-                  <Button size="sm" type="button" variant="secondary" onPress={onReloadLatest}>
-                    <RotateCw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                    重新加载最新画页
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+          <ChapterSubmitErrorBanner
+            error={submitError}
+            reloadLabel="重新加载最新画页"
+            onReloadLatest={onReloadLatest}
+          />
 
           <div
             ref={setGridContainer}
@@ -975,145 +784,63 @@ export const MangaChapterEditDialog = ({
 }: MangaChapterEditDialogProps) => {
   const [isBusy, setIsBusy] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const dirtyFormKeyRef = useRef<string | null>(null);
-
-  const effectiveOpen = isOpen && chapter !== null;
-  const openSession = useDialogOpenSession(effectiveOpen);
-
-  const previewQuery = useQuery({
-    ...orpc.admin.chapters.preview.queryOptions({
-      input: { params: { id: chapter?.id ?? 1 } },
-    }),
-    enabled: effectiveOpen,
-    staleTime: 0,
-    refetchOnReconnect: false,
-  });
-
-  const mangaPreview =
-    previewQuery.data !== undefined && previewQuery.data.contentType === ContentType.Manga
-      ? previewQuery.data
-      : null;
-
-  const isLoadingPreview = previewQuery.isPending || previewQuery.isFetching;
-  const showPreviewSkeleton = useDelayedPending(
-    isLoadingPreview,
-    chapter !== null ? `${openSession}-${chapter.id}` : null,
-  );
-  const activeFormKey =
-    chapter !== null && mangaPreview !== null
-      ? `${openSession}-${chapter.id}-${mangaPreview.productId}-${previewQuery.dataUpdatedAt}`
-      : '';
-
-  const forceClose = (): void => {
-    dirtyFormKeyRef.current = null;
-    setIsLightboxOpen(false);
-    onOpenChange(false);
-  };
-
-  const requestClose = async (): Promise<void> => {
-    if (isBusy) {
-      return;
-    }
-    if (activeFormKey.length > 0 && dirtyFormKeyRef.current === activeFormKey) {
-      const confirmed = await confirm({
-        title: '放弃未保存的画页修改？',
-        description: '当前章节仍有未保存的调序、删页或新增图片，关闭后将丢失本次修改。',
-        confirmLabel: '放弃修改',
-        cancelLabel: '继续整理',
-        tone: 'warning',
-      });
-      if (!confirmed) {
-        return;
-      }
-    }
-    forceClose();
-  };
 
   return (
-    <Modal.Backdrop
-      isDismissable={!isBusy && !isLightboxOpen}
-      isKeyboardDismissDisabled={isBusy || isLightboxOpen}
-      isOpen={effectiveOpen}
-      variant="blur"
+    <ChapterEditDialogShell
+      chapter={chapter}
+      contentNoun="画页"
+      dialogClassName="
+        flex h-[90dvh] w-full flex-col
+        sm:max-w-280
+      "
+      dialogTestId="manga-chapter-edit-dialog"
+      discardConfirm={{
+        title: '放弃未保存的画页修改？',
+        description: '当前章节仍有未保存的调序、删页或新增图片，关闭后将丢失本次修改。',
+        cancelLabel: '继续整理',
+      }}
+      errorFallbackMessage="加载章节画页失败，请稍后重试"
+      errorTitle="无法加载画页列表"
+      extractPreview={(data) => (data.contentType === ContentType.Manga ? data : null)}
+      getPreviewVersion={(preview) => preview.productId}
+      icon={<Images aria-hidden="true" className="size-4" strokeWidth={1.75} />}
+      isBusy={isBusy}
+      isOpen={isOpen}
+      isOverlayOpen={isLightboxOpen}
+      loadingBodyClassName="min-h-0 flex-1"
+      renderEditor={({
+        chapter: activeChapter,
+        preview,
+        formKey,
+        dirtyFormKeyRef,
+        onRequestClose,
+        onForceClose,
+        onReloadLatest,
+      }) => (
+        <MangaChapterEditForm
+          chapter={activeChapter}
+          dirtyFormKeyRef={dirtyFormKeyRef}
+          isBusy={isBusy}
+          keyPrefix={formKey}
+          originalProductId={preview.productId}
+          previewPages={preview.pages}
+          workId={workId}
+          onBusyChange={setIsBusy}
+          onForceClose={onForceClose}
+          onLightboxOpenChange={setIsLightboxOpen}
+          onReloadLatest={onReloadLatest}
+          onRequestClose={onRequestClose}
+        />
+      )}
+      renderSkeleton={(showSkeleton) => <MangaEditorSkeleton showSkeleton={showSkeleton} />}
+      saveButtonLabel="保存修改"
+      titlePrefix="整理图片"
       onOpenChange={(nextOpen) => {
         if (!nextOpen) {
-          void requestClose();
+          setIsLightboxOpen(false);
         }
+        onOpenChange(nextOpen);
       }}
-    >
-      <Modal.Container placement="center" size="lg">
-        <Modal.Dialog
-          className="
-            flex h-[90dvh] w-full flex-col
-            sm:max-w-280
-          "
-          data-testid="manga-chapter-edit-dialog"
-        >
-          <Modal.CloseTrigger isDisabled={isBusy} />
-          <Modal.Header className="flex flex-row items-center gap-3 border-b border-separator pb-3">
-            <div className="flex min-w-0 flex-1 items-center gap-2.5 pr-8">
-              <Modal.Icon className="shrink-0 bg-accent-soft text-accent-soft-foreground">
-                <Images aria-hidden="true" className="size-4" strokeWidth={1.75} />
-              </Modal.Icon>
-              <Modal.Heading className="truncate">
-                整理图片{chapter !== null ? ` · ${chapter.title}` : ''}
-              </Modal.Heading>
-            </div>
-          </Modal.Header>
-
-          {isLoadingPreview ? (
-            <>
-              <Modal.Body className="studio-scrollbar min-h-0 flex-1 py-4">
-                <div className="flex flex-col gap-4">
-                  {chapter?.status === PublishStatus.Published ? <PublishedMangaNotice /> : null}
-                  <MangaEditorSkeleton showSkeleton={showPreviewSkeleton} />
-                </div>
-              </Modal.Body>
-              <Modal.Footer className="border-t border-separator pt-3">
-                <Button
-                  size="sm"
-                  type="button"
-                  variant="tertiary"
-                  onPress={() => void requestClose()}
-                >
-                  取消
-                </Button>
-                <Button isDisabled size="sm" type="button" variant="primary">
-                  保存修改
-                </Button>
-              </Modal.Footer>
-            </>
-          ) : previewQuery.isError ? (
-            <Modal.Body className="py-4">
-              <ErrorState
-                compact
-                description={resolveChapterErrorMessage(
-                  previewQuery.error,
-                  '加载章节画页失败，请稍后重试',
-                )}
-                title="无法加载画页列表"
-                onRetry={() => void previewQuery.refetch()}
-              />
-            </Modal.Body>
-          ) : chapter !== null && mangaPreview !== null ? (
-            <MangaChapterEditForm
-              key={activeFormKey}
-              chapter={chapter}
-              dirtyFormKeyRef={dirtyFormKeyRef}
-              isBusy={isBusy}
-              keyPrefix={activeFormKey}
-              originalProductId={mangaPreview.productId}
-              previewPages={mangaPreview.pages}
-              workId={workId}
-              onBusyChange={setIsBusy}
-              onForceClose={forceClose}
-              onLightboxOpenChange={setIsLightboxOpen}
-              onReloadLatest={() => void previewQuery.refetch()}
-              onRequestClose={() => void requestClose()}
-            />
-          ) : null}
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop>
+    />
   );
 };

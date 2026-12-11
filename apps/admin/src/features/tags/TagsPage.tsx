@@ -23,12 +23,11 @@ import type { AppErrorCode } from '@moelian/contracts/errors';
 
 import {
   buildTagsListQueryOptions,
-  DEFAULT_TAGS_SEARCH,
   isTagKindFilter,
   TAG_SEARCH_MAX_LENGTH,
   TAGS_PAGE_SIZE,
 } from './search';
-import type { TagsSearch } from './search';
+import type { TagsSearchInput } from './search';
 import { TagFormDialog } from './TagFormDialog';
 import { TagWorksDialog } from './TagWorksDialog';
 
@@ -212,16 +211,19 @@ export const TagsPage = () => {
   const search = useSearch({ from: '/_authenticated/tags' });
   const navigate = useNavigate({ from: '/tags' });
 
-  const onSearchChange = (next: TagsSearch): void => {
-    void navigate({ search: next });
+  const onSearchChange = (next: TagsSearchInput, options?: { replace?: boolean }): void => {
+    void navigate({ search: next, replace: options?.replace });
   };
 
   const [draftQ, setDraftQ] = useDebouncedSearchValue(search.q, (nextQ) => {
-    onSearchChange({
-      ...search,
-      q: nextQ,
-      page: 1,
-    });
+    onSearchChange(
+      {
+        ...search,
+        q: nextQ,
+        page: 1,
+      },
+      { replace: true },
+    );
   });
 
   const [formOpen, setFormOpen] = useState(false);
@@ -379,12 +381,7 @@ export const TagsPage = () => {
         density="compact"
         emptyAction={
           hasFilters ? (
-            <Button
-              size="sm"
-              type="button"
-              variant="secondary"
-              onPress={() => onSearchChange(DEFAULT_TAGS_SEARCH)}
-            >
+            <Button size="sm" type="button" variant="secondary" onPress={() => onSearchChange({})}>
               清空筛选
             </Button>
           ) : (

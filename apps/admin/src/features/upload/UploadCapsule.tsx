@@ -22,7 +22,8 @@ import { tv } from '@/lib/tv';
 import { confirm } from '@/stores/confirm.store';
 import type { UploadJobSnapshot, UploadJobStatus } from '@moelian/upload-engine/client';
 
-import { uploadEngine, useUploadSnapshot } from './engine';
+import { uploadEngine } from './engine';
+import { useUploadSnapshot } from './useUploadSnapshot';
 
 const uploadCapsuleVariants = tv({
   base: `

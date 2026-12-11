@@ -26,6 +26,7 @@ import {
   TagKind,
 } from '@moelian/contracts/common';
 
+import { WORKS_PAGE_SIZE_OPTIONS } from './search';
 import {
   getWorkActionGuards,
   WORK_MAIN_SITE_DRAFT_TOOLTIP,
@@ -41,7 +42,6 @@ import {
   SERIAL_STATUS_LABELS,
 } from './work-display';
 import type { WorkLibrarySortKey } from './work-display';
-import { DEFAULT_WORK_STUDIO_SEARCH, WORKS_PAGE_SIZE_OPTIONS } from './work-search-params';
 
 export interface WorksTableViewProps {
   works: Array<AdminWorkListItem>;
@@ -97,7 +97,6 @@ const createWorkTableColumns = (
                     focus-visible:underline focus-visible:outline-none
                   "
                   params={{ workId: String(work.id) }}
-                  search={DEFAULT_WORK_STUDIO_SEARCH}
                   to="/works/$workId"
                 >
                   {work.title}
@@ -308,7 +307,6 @@ const createWorkTableColumns = (
                     variant: 'ghost',
                   })}
                   params={{ workId: String(work.id) }}
-                  search={DEFAULT_WORK_STUDIO_SEARCH}
                   to="/works/$workId"
                 >
                   <BookOpen aria-hidden="true" className="size-3.5" strokeWidth={1.75} />

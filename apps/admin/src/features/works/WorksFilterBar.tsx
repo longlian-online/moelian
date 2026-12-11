@@ -38,6 +38,8 @@ import {
   splitClassificationTags,
 } from '@moelian/contracts/common';
 
+import { countActiveWorkFilters, WORK_SEARCH_MAX_LENGTH } from './search';
+import type { WorksListSearch, WorksListSearchInput } from './search';
 import {
   CONTENT_TYPE_OPTIONS,
   isWorkLibrarySortKey,
@@ -47,14 +49,6 @@ import {
   WORK_SORT_OPTIONS,
 } from './work-display';
 import type { EnumOption } from './work-display';
-import {
-  countActiveWorkFilters,
-  DEFAULT_WORKS_ORDER,
-  DEFAULT_WORKS_SORT,
-  normalizeWorksSearch,
-  WORK_SEARCH_MAX_LENGTH,
-} from './work-search-params';
-import type { WorksListSearch } from './work-search-params';
 
 export interface WorksFilterBarProps {
   search: WorksListSearch;
@@ -63,7 +57,7 @@ export interface WorksFilterBarProps {
   tagsLoading: boolean;
   viewMode: WorksViewMode;
   onViewModeChange: (mode: WorksViewMode) => void;
-  onSearchChange: (next: WorksListSearch, options?: { replace?: boolean }) => void;
+  onSearchChange: (next: WorksListSearchInput, options?: { replace?: boolean }) => void;
   onClearFilters: () => void;
 }
 
@@ -146,32 +140,28 @@ export const WorksFilterBar = ({
     search.q,
     (nextQ) => {
       onSearchChange(
-        normalizeWorksSearch({
+        {
           ...search,
           q: nextQ,
-          page: undefined,
-        }),
+          page: 1,
+        },
         { replace: true },
       );
     },
     SEARCH_DEBOUNCE_MS,
   );
 
-  const effectiveSort = search.sort ?? DEFAULT_WORKS_SORT;
-  const effectiveOrder = search.order ?? DEFAULT_WORKS_ORDER;
   const activeFilterCount = countActiveWorkFilters(search);
   const { genreTags, endingTags } = splitClassificationTags(tags);
   const selectedTagKeys = (search.tagIds ?? []).map(String);
 
   const updateFilter = (patch: Partial<WorksListSearch>): void => {
-    onSearchChange(
-      normalizeWorksSearch({
-        ...search,
-        ...patch,
-        q: draftQ.trim() || undefined,
-        page: undefined,
-      }),
-    );
+    onSearchChange({
+      ...search,
+      ...patch,
+      q: draftQ.trim() || undefined,
+      page: 1,
+    });
   };
 
   return (
@@ -195,11 +185,11 @@ export const WorksFilterBar = ({
             setDraftQ(value);
             if (value === '' && search.q !== undefined) {
               onSearchChange(
-                normalizeWorksSearch({
+                {
                   ...search,
                   q: undefined,
-                  page: undefined,
-                }),
+                  page: 1,
+                },
                 { replace: true },
               );
             }
@@ -412,7 +402,7 @@ export const WorksFilterBar = ({
             <Select
               aria-label="排序字段"
               className="w-30"
-              value={effectiveSort}
+              value={search.sort}
               variant="secondary"
               onChange={(key) => {
                 if (typeof key === 'string' && isWorkLibrarySortKey(key)) {
@@ -445,12 +435,12 @@ export const WorksFilterBar = ({
                 variant="secondary"
                 onPress={() =>
                   updateFilter({
-                    sort: effectiveSort,
-                    order: effectiveOrder === SortOrder.desc ? SortOrder.asc : SortOrder.desc,
+                    sort: search.sort,
+                    order: search.order === SortOrder.desc ? SortOrder.asc : SortOrder.desc,
                   })
                 }
               >
-                {effectiveOrder === SortOrder.desc ? (
+                {search.order === SortOrder.desc ? (
                   <ArrowDownWideNarrow aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
                 ) : (
                   <ArrowUpNarrowWide aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
@@ -459,7 +449,7 @@ export const WorksFilterBar = ({
               <Tooltip.Content showArrow>
                 <Tooltip.Arrow />
                 <p className="text-xs">
-                  当前：{effectiveOrder === SortOrder.desc ? '降序' : '升序'}（点击切换）
+                  当前：{search.order === SortOrder.desc ? '降序' : '升序'}（点击切换）
                 </p>
               </Tooltip.Content>
             </Tooltip>

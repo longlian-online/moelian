@@ -10,8 +10,8 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { willChaptersActionUnpublishWork } from '@/features/chapters/chapter-guards';
 import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
 import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
-import { DEFAULT_WORK_STUDIO_SEARCH } from '@/features/works/work-search-params';
-import type { WorkStudioSearch } from '@/features/works/work-search-params';
+import { WorkStudioSearchSchema } from '@/features/works/search';
+import type { WorkStudioSearch } from '@/features/works/search';
 import { orpc } from '@/lib/orpc/client';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
@@ -51,10 +51,11 @@ interface HarnessProps {
 
 const NOOP_UPLOAD = (): void => undefined;
 const DOWNGRADE_WARNING_RE = /转为草稿（从主站下架）/;
+const DEFAULT_STUDIO_SEARCH: WorkStudioSearch = WorkStudioSearchSchema.parse({});
 
 const ChaptersTabHarness = ({
   work,
-  initialSearch = DEFAULT_WORK_STUDIO_SEARCH,
+  initialSearch = DEFAULT_STUDIO_SEARCH,
   onSearchSpy,
   onRequestUpload = NOOP_UPLOAD,
   onReplaceChapter,
@@ -312,7 +313,7 @@ describe('WorkChaptersTab', () => {
     render(
       <ChaptersTabHarness
         initialSearch={{
-          ...DEFAULT_WORK_STUDIO_SEARCH,
+          ...DEFAULT_STUDIO_SEARCH,
           q: '唯一',
           status: PublishStatus.Published,
         }}

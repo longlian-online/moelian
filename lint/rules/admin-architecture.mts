@@ -5,6 +5,9 @@ import type { OxlintRule } from './comment-utils.mts';
 
 const ADMIN_SRC_FILE_RE = /(?:^|\/)apps\/admin\/src\/(.+)$/;
 const VALID_HOOK_FILE_RE = /^hooks\/use[A-Z][A-Za-z0-9]*\.ts$/;
+const FEATURE_HOOK_BASENAME_RE = /^use[A-Z][A-Za-z0-9]*\.ts$/;
+const PASCAL_CASE_TSX_BASENAME_RE = /^[A-Z][A-Za-z0-9]*\.tsx$/;
+const REACT_RUNTIME_MODULE_RE = /^react(?:-dom)?(?:\/|$)/;
 const PAGE_VIEW_EXPORT_RE = /PageView(?:Props)?$/;
 const HOOK_EXPORT_RE = /^use[A-Z][A-Za-z0-9]*$/;
 const TEST_ONLY_RESET_RE = /ForTests$/;
@@ -32,6 +35,10 @@ const MESSAGES = {
   noJsxFreeTsx: '非路由 .tsx 文件必须包含 JSX 视图语法；纯逻辑、Hook 或样式常量请改用 .ts 后缀。',
   noTsImportTsxValue:
     '非视图 .ts 模块禁止运行期值导入 .tsx 视图（{{source}}）；请将共享契约或 Hook 抽离至 .ts，或仅保留编译期擦除的 import type。',
+  noReactInPlainFeatureTs:
+    '业务域纯逻辑文件（非 useXxx.ts）禁止运行期导入 {{source}}；请将 React Hook 抽离至独立 useXxx.ts 文件。',
+  componentTsxFileNaming:
+    '共享原语与业务域视图文件必须使用 PascalCase.tsx 命名（当前：{{filename}}）。',
   routeMustDeclareStaticData:
     '薄路由文件必须在 createFileRoute(...) 配置中声明 staticData（缺少：{{missing}}），保持 TanStack Router 为唯一拓扑真源。',
   routeStaticDataMustBePureScalar:
@@ -206,11 +213,16 @@ export const adminArchitecture: OxlintRule = {
     }
 
     const adminSrcRoot = normalized.slice(0, normalized.length - relativePath.length);
+    const basename = relativePath.slice(relativePath.lastIndexOf('/') + 1);
     const isHooksFile = relativePath.startsWith('hooks/');
+    const isComponentFile = relativePath.startsWith('components/');
     const isFeatureFile = relativePath.startsWith('features/');
     const isFeatureTsxFile = isFeatureFile && relativePath.endsWith('.tsx');
     const isPlainTsFile = relativePath.endsWith('.ts') && !relativePath.endsWith('.d.ts');
+    const isPlainFeatureTsFile =
+      isFeatureFile && isPlainTsFile && !FEATURE_HOOK_BASENAME_RE.test(basename);
     const isTsxFile = relativePath.endsWith('.tsx');
+    const requiresPascalCaseTsx = isTsxFile && (isComponentFile || isFeatureFile);
     const isRouteFile = relativePath.startsWith('routes/');
     const isAuthenticatedLeafRoute = relativePath.startsWith('routes/_authenticated/');
     const isLoginRoute = relativePath === 'routes/login.tsx';
@@ -248,6 +260,13 @@ export const adminArchitecture: OxlintRule = {
             messageId: 'hooksFileNaming',
           });
         }
+        if (requiresPascalCaseTsx && !PASCAL_CASE_TSX_BASENAME_RE.test(basename)) {
+          context.report({
+            node,
+            messageId: 'componentTsxFileNaming',
+            data: { filename: basename },
+          });
+        }
       },
 
       JSXElement() {
@@ -276,6 +295,18 @@ export const adminArchitecture: OxlintRule = {
           node.specifiers.some(
             (specifier) => specifier.type !== 'ImportSpecifier' || specifier.importKind !== 'type',
           );
+        if (
+          isPlainFeatureTsFile &&
+          hasValueImport &&
+          REACT_RUNTIME_MODULE_RE.test(node.source.value)
+        ) {
+          context.report({
+            node: node.source,
+            messageId: 'noReactInPlainFeatureTs',
+            data: { source: node.source.value },
+          });
+        }
+
         if (
           isPlainTsFile &&
           hasValueImport &&

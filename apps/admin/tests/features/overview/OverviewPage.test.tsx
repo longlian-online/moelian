@@ -207,17 +207,17 @@ describe('OverviewPage', () => {
     expect(classificationLink.getAttribute('href')).toBe('/works?hasClassification=true');
 
     const mangaWorkLink = await screen.findByRole('link', { name: '雨季列车停靠站' });
-    expect(mangaWorkLink.getAttribute('href')).toBe('/works/18?tab=analytics&preset=7d');
+    expect(mangaWorkLink.getAttribute('href')).toBe('/works/18?tab=analytics');
 
     const novelWorkLink = screen.getByRole('link', { name: '夏末信笺' });
-    expect(novelWorkLink.getAttribute('href')).toBe('/works/24?tab=analytics&preset=7d');
+    expect(novelWorkLink.getAttribute('href')).toBe('/works/24?tab=analytics');
     expect(screen.getByText('185')).toBeTruthy();
 
     expect(screen.getByText('很喜欢新上架的短篇合集，排版很舒服！')).toBeTruthy();
     expect(screen.getByText('2026-12-05 10:15')).toBeTruthy();
     expect(screen.getByText('留有联系方式')).toBeTruthy();
     expect(screen.getByRole('link', { name: ALL_FEEDBACK_LINK_RE }).getAttribute('href')).toBe(
-      '/feedback?page=1',
+      '/feedback',
     );
 
     expect(screen.getByText('校园百合')).toBeTruthy();
@@ -288,12 +288,11 @@ describe('OverviewPage', () => {
     const rankingTable = screen.getByRole('table', { name: '作品阅读排行' });
     await user.click(within(rankingTable).getByRole('button', { name: '阅读完成率' }));
     await waitFor(() => {
-      expect(router.state.location.search).toMatchObject({
+      expect(router.state.location.search).toEqual({
         preset: 'custom',
         start: '2026-11-01',
         end: '2026-11-15',
         sort: 'completionRate',
-        order: 'desc',
       });
     });
 
@@ -385,9 +384,7 @@ describe('OverviewPage', () => {
     await user.click(within(rankingTable).getByRole('button', { name: '详情访问' }));
     await waitFor(() => {
       expect(router.state.location.search).toEqual({
-        preset: '7d',
         sort: 'detailViews',
-        order: 'desc',
       });
     });
 
@@ -402,9 +399,7 @@ describe('OverviewPage', () => {
 
     expect(toastDangerSpy).toHaveBeenCalledWith('开始日期不能晚于结束日期');
     expect(router.state.location.search).toEqual({
-      preset: '7d',
       sort: 'detailViews',
-      order: 'desc',
     });
 
     fireEvent.change(startInput, { target: { value: '2026-11-01' } });
@@ -417,7 +412,6 @@ describe('OverviewPage', () => {
         start: '2026-11-01',
         end: '2026-11-15',
         sort: 'detailViews',
-        order: 'desc',
       });
     });
   });

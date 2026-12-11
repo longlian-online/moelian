@@ -32,10 +32,9 @@ import {
   ADMIN_SEARCH_MAX_LENGTH,
   buildActiveAdminsCountQueryOptions,
   buildAdminsListQueryOptions,
-  DEFAULT_ADMINS_SEARCH,
   isAdminStatusFilter,
 } from './search';
-import type { AdminsSearch } from './search';
+import type { AdminsSearchInput } from './search';
 
 const SELF_ACTION_FORBIDDEN_CODE: AppErrorCode = 'ADMIN_SELF_ACTION_FORBIDDEN';
 const LAST_ACTIVE_REQUIRED_CODE: AppErrorCode = 'LAST_ACTIVE_ADMIN_REQUIRED';
@@ -286,17 +285,20 @@ export const AdminsPage = () => {
   const search = useSearch({ from: '/_authenticated/admins' });
   const navigate = useNavigate({ from: '/admins' });
 
-  const onSearchChange = (next: AdminsSearch): void => {
-    void navigate({ search: next });
+  const onSearchChange = (next: AdminsSearchInput, options?: { replace?: boolean }): void => {
+    void navigate({ search: next, replace: options?.replace });
   };
 
   const currentAdminId = useAuthStore((state) => state.admin?.id ?? null);
 
   const [draftQ, setDraftQ] = useDebouncedSearchValue(search.q, (nextQ) => {
-    onSearchChange({
-      ...search,
-      q: nextQ,
-    });
+    onSearchChange(
+      {
+        ...search,
+        q: nextQ,
+      },
+      { replace: true },
+    );
   });
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -448,12 +450,7 @@ export const AdminsPage = () => {
         data={items}
         emptyAction={
           hasFilters ? (
-            <Button
-              size="sm"
-              type="button"
-              variant="secondary"
-              onPress={() => onSearchChange(DEFAULT_ADMINS_SEARCH)}
-            >
+            <Button size="sm" type="button" variant="secondary" onPress={() => onSearchChange({})}>
               清空筛选
             </Button>
           ) : undefined

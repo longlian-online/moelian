@@ -98,6 +98,14 @@ ruleTester.run('admin-architecture', adminArchitecture, {
         'export type Tone = StatusBadgeTone;',
       ].join('\n'),
     },
+    {
+      filename: '/repo/apps/admin/src/features/upload/useUploadSnapshot.ts',
+      code: "import { useSyncExternalStore } from 'react';\nexport const ref = useSyncExternalStore;",
+    },
+    {
+      filename: '/repo/apps/admin/src/features/works/work-display.ts',
+      code: "import type { ReactNode } from 'react';\nexport type Slot = ReactNode;",
+    },
   ],
   invalid: [
     {
@@ -215,6 +223,21 @@ ruleTester.run('admin-architecture', adminArchitecture, {
         '});',
       ].join('\n'),
       errors: [{ messageId: 'routeLoaderForbiddenMethod' }],
+    },
+    {
+      filename: '/repo/apps/admin/src/features/chapters/manga/manga-pages.ts',
+      code: "import { useState } from 'react';\nexport const useCols = () => useState(4);",
+      errors: [{ messageId: 'noReactInPlainFeatureTs' }],
+    },
+    {
+      filename: '/repo/apps/admin/src/features/auth/auth-form-ui.tsx',
+      code: 'export const PasswordField = () => <div />;',
+      errors: [{ messageId: 'componentTsxFileNaming' }],
+    },
+    {
+      filename: '/repo/apps/admin/src/components/bad-button.tsx',
+      code: 'export const BadButton = () => <button type="button" />;',
+      errors: [{ messageId: 'componentTsxFileNaming' }],
     },
   ],
 });

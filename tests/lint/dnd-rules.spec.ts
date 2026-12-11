@@ -127,7 +127,7 @@ const lintTemporaryAdminFile = (relativeDir: string, source: string) => {
   const probePath = resolve(
     REPO_ROOT,
     relativeDir,
-    `__dnd_probe_${process.pid}_${randomUUID().slice(0, 8)}.tsx`,
+    `TempDndProbe${process.pid}${randomUUID().replaceAll('-', '').slice(0, 8)}.tsx`,
   );
 
   writeFileSync(probePath, source, 'utf8');

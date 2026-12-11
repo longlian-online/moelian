@@ -64,14 +64,13 @@ import {
 } from './chapter-guards';
 import { ChapterBatchBar } from './ChapterBatchBar';
 import type { ChapterBatchAction } from './ChapterBatchBar';
+import type { ChapterEditTarget } from './ChapterEditDialogShell';
 import { ChapterPreviewModal } from './ChapterPreviewModal';
 import { ChapterRenameDialog } from './ChapterRenameDialog';
 import type { ChapterRenameTarget } from './ChapterRenameDialog';
 import { ChapterReorderPanel } from './ChapterReorderPanel';
-import { MangaChapterEditDialog } from './MangaChapterEditDialog';
-import type { MangaChapterEditTarget } from './MangaChapterEditDialog';
-import { NovelChapterEditDialog } from './NovelChapterEditDialog';
-import type { NovelChapterEditTarget } from './NovelChapterEditDialog';
+import { MangaChapterEditDialog } from './manga/MangaChapterEditDialog';
+import { NovelChapterEditDialog } from './novel/NovelChapterEditDialog';
 
 const ALL_STATUS_KEY = 'all';
 const CHAPTER_SEARCH_MAX_LENGTH = AdminChapterListQuerySchema.shape.q.unwrap().maxLength ?? 128;
@@ -379,8 +378,8 @@ export const WorkChaptersTab = ({
   const [previewPendingId, setPreviewPendingId] = useState<number | null>(null);
   const [isPublishingAll, setIsPublishingAll] = useState(false);
   const [renameTarget, setRenameTarget] = useState<ChapterRenameTarget | null>(null);
-  const [editMangaTarget, setEditMangaTarget] = useState<MangaChapterEditTarget | null>(null);
-  const [editNovelTarget, setEditNovelTarget] = useState<NovelChapterEditTarget | null>(null);
+  const [editMangaTarget, setEditMangaTarget] = useState<ChapterEditTarget | null>(null);
+  const [editNovelTarget, setEditNovelTarget] = useState<ChapterEditTarget | null>(null);
   const [activePreviewState, setActivePreviewState] = useState<{
     preview: AdminChapterPreviewOutput;
     status: PublishStatus;
