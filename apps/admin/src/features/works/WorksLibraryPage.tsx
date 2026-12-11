@@ -1,0 +1,249 @@
+import { Button, buttonVariants } from '@heroui/react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import { Plus } from 'lucide-react';
+import { useState } from 'react';
+
+import { EmptyState } from '@/components/EmptyState';
+import { ErrorState } from '@/components/ErrorState';
+import { PaginationBar } from '@/components/PaginationBar';
+import { WorkspaceShell } from '@/components/WorkspaceShell';
+import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
+import { orpc } from '@/lib/orpc/client';
+import { useUiStore } from '@/stores/ui.store';
+import type { AdminWorkListItem } from '@moelian/contracts/admin';
+
+import { deleteWorkWithConfirm, toggleWorkPublishStatus } from './work-actions';
+import {
+  buildWorksListQueryOptions,
+  countActiveWorkFilters,
+  DEFAULT_WORK_STUDIO_SEARCH,
+  DEFAULT_WORKS_ORDER,
+  DEFAULT_WORKS_PAGE_SIZE,
+  DEFAULT_WORKS_SEARCH,
+  DEFAULT_WORKS_SORT,
+  normalizeWorksSearch,
+  WORKS_PAGE_SIZE_OPTIONS,
+} from './work-search-params';
+import type { WorksListSearch } from './work-search-params';
+import { WorksFilterBar } from './WorksFilterBar';
+import { WorksGalleryGrid } from './WorksGalleryGrid';
+import { WorksTableView } from './WorksTableView';
+
+export const WorksLibraryPage = () => {
+  const queryClient = useQueryClient();
+  const search = useSearch({ from: '/_authenticated/works/' });
+  const navigate = useNavigate({ from: '/works/' });
+  const viewMode = useUiStore((state) => state.worksViewMode);
+  const setWorksViewMode = useUiStore((state) => state.setWorksViewMode);
+  const openForWork = useUploadDialogStore((state) => state.openForWork);
+  const [pendingWorkId, setPendingWorkId] = useState<number | null>(null);
+
+  const handleSearchChange = (next: WorksListSearch, options?: { replace?: boolean }): void => {
+    void navigate({
+      search: next,
+      replace: options?.replace,
+    });
+  };
+
+  const handleOpenStudio = (workId: number): void => {
+    void navigate({
+      to: '/works/$workId',
+      params: { workId: String(workId) },
+      search: DEFAULT_WORK_STUDIO_SEARCH,
+    });
+  };
+
+  const worksQuery = useQuery({
+    ...buildWorksListQueryOptions(search),
+    placeholderData: keepPreviousData,
+  });
+
+  const tagsQuery = useQuery(orpc.admin.tags.listAll.queryOptions());
+
+  const works = worksQuery.data?.items ?? [];
+  const total = worksQuery.data?.total ?? 0;
+  const currentPage = search.page ?? 1;
+  const currentPageSize = search.pageSize ?? DEFAULT_WORKS_PAGE_SIZE;
+  const effectiveSort = search.sort ?? DEFAULT_WORKS_SORT;
+  const effectiveOrder = search.order ?? DEFAULT_WORKS_ORDER;
+  const activeFilterCount = countActiveWorkFilters(search);
+  const isLoading = worksQuery.isPending || worksQuery.isFetching;
+  const hasErrorWithoutData = !isLoading && worksQuery.error !== null && works.length === 0;
+  const isEmpty = !isLoading && !hasErrorWithoutData && works.length === 0;
+  const isOutOfRangePage = isEmpty && total > 0 && currentPage > 1;
+
+  const handleClearFilters = (): void => {
+    handleSearchChange(
+      normalizeWorksSearch({
+        ...DEFAULT_WORKS_SEARCH,
+        sort: search.sort,
+        order: search.order,
+        pageSize: search.pageSize,
+      }),
+    );
+  };
+
+  const handleBackToFirstPage = (): void => {
+    handleSearchChange(
+      normalizeWorksSearch({
+        ...search,
+        page: 1,
+      }),
+    );
+  };
+
+  const handleToggleStatus = async (work: AdminWorkListItem): Promise<void> => {
+    if (pendingWorkId !== null) {
+      return;
+    }
+    await toggleWorkPublishStatus(queryClient, work, (pending) =>
+      setPendingWorkId(pending ? work.id : null),
+    );
+  };
+
+  const handleDeleteWork = async (work: AdminWorkListItem): Promise<void> => {
+    if (pendingWorkId !== null) {
+      return;
+    }
+    const outcome = await deleteWorkWithConfirm(queryClient, work, (pending) =>
+      setPendingWorkId(pending ? work.id : null),
+    );
+    if (outcome === 'deleted' && works.length === 1 && currentPage > 1) {
+      handleSearchChange(
+        normalizeWorksSearch({
+          ...search,
+          page: currentPage - 1,
+        }),
+      );
+    }
+  };
+
+  const showGallery =
+    !hasErrorWithoutData && !isOutOfRangePage && !isEmpty && viewMode === 'gallery';
+  const showTable = !hasErrorWithoutData && !isOutOfRangePage && !isEmpty && viewMode === 'table';
+  const isGalleryInitialLoading = showGallery && isLoading && worksQuery.data === undefined;
+
+  return (
+    <WorkspaceShell
+      contained={showTable}
+      footer={
+        showGallery && (total > 0 || isGalleryInitialLoading) ? (
+          <PaginationBar
+            loading={isGalleryInitialLoading}
+            page={currentPage}
+            pageSize={currentPageSize}
+            pageSizeOptions={WORKS_PAGE_SIZE_OPTIONS}
+            total={total}
+            unitLabel="部"
+            onPageChange={(nextPage) =>
+              handleSearchChange(normalizeWorksSearch({ ...search, page: nextPage }))
+            }
+            onPageSizeChange={(nextPageSize) =>
+              handleSearchChange(
+                normalizeWorksSearch({ ...search, pageSize: nextPageSize, page: 1 }),
+              )
+            }
+          />
+        ) : undefined
+      }
+      maxWidth="wide"
+      toolbar={
+        <WorksFilterBar
+          search={search}
+          tags={tagsQuery.data ?? []}
+          tagsLoading={tagsQuery.isPending}
+          total={worksQuery.data?.total}
+          viewMode={viewMode}
+          onClearFilters={handleClearFilters}
+          onSearchChange={handleSearchChange}
+          onViewModeChange={setWorksViewMode}
+        />
+      }
+    >
+      {hasErrorWithoutData ? (
+        <div className="rounded-2xl border border-border/80 bg-surface">
+          <ErrorState error={worksQuery.error} onRetry={() => void worksQuery.refetch()} />
+        </div>
+      ) : isOutOfRangePage ? (
+        <div className="rounded-2xl border border-border/80 bg-surface">
+          <EmptyState
+            action={
+              <Button size="sm" type="button" variant="secondary" onPress={handleBackToFirstPage}>
+                回到第 1 页
+              </Button>
+            }
+            description={`当前共 ${total} 部作品，第 ${currentPage} 页已超出范围。`}
+            title="当前页没有作品"
+          />
+        </div>
+      ) : isEmpty ? (
+        <div className="rounded-2xl border border-border/80 bg-surface">
+          <EmptyState
+            action={
+              activeFilterCount > 0 ? (
+                <Button size="sm" type="button" variant="secondary" onPress={handleClearFilters}>
+                  清空筛选
+                </Button>
+              ) : (
+                <Link
+                  className={buttonVariants({ size: 'sm', variant: 'primary' })}
+                  to="/works/new"
+                >
+                  <Plus aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                  新建第一部作品
+                </Link>
+              )
+            }
+            description={
+              activeFilterCount > 0
+                ? '当前筛选条件下未找到匹配作品，可调整条件或清空筛选查看全库'
+                : '从第一部漫画或小说开始装帧建档吧'
+            }
+            title={activeFilterCount > 0 ? '暂无符合条件的作品' : '藏书室还没有作品'}
+          />
+        </div>
+      ) : showGallery ? (
+        <WorksGalleryGrid
+          loading={isLoading}
+          pendingWorkId={pendingWorkId}
+          works={works}
+          onDeleteWork={(work) => void handleDeleteWork(work)}
+          onRequestUpload={(work) => openForWork(work)}
+          onToggleStatus={(work) => void handleToggleStatus(work)}
+        />
+      ) : (
+        <WorksTableView
+          loading={isLoading}
+          order={effectiveOrder}
+          page={currentPage}
+          pageSize={currentPageSize}
+          pendingWorkId={pendingWorkId}
+          sort={effectiveSort}
+          total={total}
+          works={works}
+          onDeleteWork={(work) => void handleDeleteWork(work)}
+          onOpenStudio={handleOpenStudio}
+          onPageChange={(nextPage) =>
+            handleSearchChange(normalizeWorksSearch({ ...search, page: nextPage }))
+          }
+          onPageSizeChange={(nextPageSize) =>
+            handleSearchChange(normalizeWorksSearch({ ...search, pageSize: nextPageSize, page: 1 }))
+          }
+          onRequestUpload={(work) => openForWork(work)}
+          onSortingChange={(nextSort, nextOrder) =>
+            handleSearchChange(
+              normalizeWorksSearch({
+                ...search,
+                sort: nextSort,
+                order: nextOrder,
+                page: 1,
+              }),
+            )
+          }
+          onToggleStatus={(work) => void handleToggleStatus(work)}
+        />
+      )}
+    </WorkspaceShell>
+  );
+};

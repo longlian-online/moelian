@@ -1,0 +1,190 @@
+import { useReducedMotion } from 'motion/react';
+import { useId, useState } from 'react';
+import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
+
+import { CHART_COLORS } from '@/components/chart/chart-colors';
+import { ChartContainer } from '@/components/chart/ChartContainer';
+import { ChartTooltip } from '@/components/chart/ChartTooltip';
+import { MOTION_CHART_DURATION_MS } from '@/lib/motion';
+import { cn } from '@/lib/tv';
+import type { AnalyticsMetrics } from '@moelian/contracts/admin';
+
+import { formatMetricCount, formatShortSiteDate, hasReadingTrendActivity } from './format';
+
+interface ReadingTrendDatum extends Pick<
+  AnalyticsMetrics,
+  'detailViews' | 'chapterViews' | 'completions'
+> {
+  date: string;
+}
+
+type ReadingSeriesKey = 'detailViews' | 'chapterViews' | 'completions';
+
+const READING_SERIES: ReadonlyArray<{
+  readonly key: ReadingSeriesKey;
+  readonly label: string;
+  readonly color: string;
+}> = [
+  { key: 'detailViews', label: '详情访问', color: CHART_COLORS[0] },
+  { key: 'chapterViews', label: '章节阅读', color: CHART_COLORS[1] },
+  { key: 'completions', label: '章节读完', color: CHART_COLORS[2] },
+];
+
+const DENSE_DOT_THRESHOLD = 14;
+
+export interface ReadingTrendChartProps {
+  data: Array<ReadingTrendDatum>;
+  height: number;
+  loading: boolean;
+  emptyTitle: string;
+  emptyDescription: string;
+  portalContainer: HTMLDivElement | null;
+}
+
+export const ReadingTrendChart = ({
+  data,
+  height,
+  loading,
+  emptyTitle,
+  emptyDescription,
+  portalContainer,
+}: ReadingTrendChartProps) => {
+  const shouldReduceMotion = useReducedMotion();
+  const gradientPrefix = useId();
+  const [hiddenKeys, setHiddenKeys] = useState<Set<ReadingSeriesKey>>(() => new Set());
+  const animateChart = shouldReduceMotion !== true;
+  const showPoints = data.length <= DENSE_DOT_THRESHOLD;
+
+  const toggleSeries = (key: ReadingSeriesKey): void => {
+    setHiddenKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else if (next.size < READING_SERIES.length - 1) {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <ChartContainer
+        empty={!hasReadingTrendActivity(data)}
+        emptyDescription={emptyDescription}
+        emptyTitle={emptyTitle}
+        height={height}
+        loading={loading}
+      >
+        <AreaChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 2 }}>
+          <defs>
+            {READING_SERIES.map((series) => (
+              <linearGradient
+                key={series.key}
+                id={`${gradientPrefix}-${series.key}`}
+                x1="0"
+                x2="0"
+                y1="0"
+                y2="1"
+              >
+                <stop offset="0%" stopColor={series.color} stopOpacity={0.2} />
+                <stop offset="90%" stopColor={series.color} stopOpacity={0.01} />
+                <stop offset="100%" stopColor={series.color} stopOpacity={0} />
+              </linearGradient>
+            ))}
+          </defs>
+          <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
+          <XAxis
+            axisLine={false}
+            dataKey="date"
+            minTickGap={18}
+            stroke="var(--chart-axis)"
+            tick={{ fontSize: 11 }}
+            tickFormatter={formatShortSiteDate}
+            tickLine={false}
+          />
+          <YAxis
+            allowDecimals={false}
+            axisLine={false}
+            stroke="var(--chart-axis)"
+            tick={{ fontSize: 11 }}
+            tickLine={false}
+            width={44}
+          />
+          <Tooltip
+            content={
+              <ChartTooltip valueFormatter={(val) => `${formatMetricCount(Number(val))} 次`} />
+            }
+            cursor={{ stroke: 'var(--border)', strokeDasharray: '3 3', strokeWidth: 1 }}
+            portal={portalContainer}
+          />
+          {READING_SERIES.map((series) => {
+            const hidden = hiddenKeys.has(series.key);
+            return (
+              <Area
+                key={series.key}
+                activeDot={{
+                  fill: series.color,
+                  r: 4.5,
+                  stroke: 'var(--surface)',
+                  strokeWidth: 2,
+                }}
+                animationDuration={MOTION_CHART_DURATION_MS}
+                animationEasing="ease-out"
+                dataKey={series.key}
+                dot={
+                  showPoints
+                    ? { fill: 'var(--surface)', r: 2.5, stroke: series.color, strokeWidth: 1.75 }
+                    : false
+                }
+                fill={`url(#${gradientPrefix}-${series.key})`}
+                hide={hidden}
+                isAnimationActive={animateChart}
+                name={series.label}
+                stroke={series.color}
+                strokeWidth={2}
+                type="monotone"
+              />
+            );
+          })}
+        </AreaChart>
+      </ChartContainer>
+
+      {!loading && hasReadingTrendActivity(data) ? (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {READING_SERIES.map((series) => {
+            const hidden = hiddenKeys.has(series.key);
+            return (
+              <button
+                key={series.key}
+                aria-pressed={!hidden}
+                className={cn(
+                  `
+                    inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs
+                    transition-colors
+                    focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+                  `,
+                  hidden
+                    ? 'border-border/50 bg-transparent text-muted/55 line-through'
+                    : `
+                      border-border/75 bg-surface-secondary/65 text-foreground
+                      hover:bg-surface-secondary
+                    `,
+                )}
+                type="button"
+                onClick={() => toggleSeries(series.key)}
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: series.color, opacity: hidden ? 0.35 : 1 }}
+                />
+                <span>{series.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+};

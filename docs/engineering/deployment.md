@@ -1,0 +1,132 @@
+# 部署与 CI/CD 架构（v2）
+
+本文是 Moelian Monorepo 三端部署、容器化、EdgeOne Makers 配置与 GitHub Actions 流水线的单一架构真源。
+
+## 一、三端部署拓扑
+
+```mermaid
+flowchart LR
+  User["公网用户 / 站务"] -->|"HTTPS"| MainEO["EdgeOne Makers\nmoelian-main (Nuxt 4 SSR)"]
+  User -->|"HTTPS"| AdminEO["EdgeOne Makers\nmoelian-admin (Vite SPA)"]
+  User -->|"HTTPS"| Ingress["K8s Ingress"]
+
+  MainEO -->|"SSR 公开只读请求"| Ingress
+  AdminEO -->|"凭据 API 请求"| Ingress
+  AdminEO -.->|"预签名直传 PUT"| COS
+
+  subgraph K8s["K8s 集群"]
+    Ingress --> Api["moelian-api\nNestJS 12 :3001"]
+    Migrate["moelian-migrate\nInitContainer / Job"]
+  end
+
+  subgraph Infra["外部基础设施"]
+    PG[("PostgreSQL 17")]
+    COS[("腾讯云 COS")]
+    OTel["OTLP Collector（可选）"]
+  end
+
+  Api --> PG
+  Api --> COS
+  Api -.->|"可选 OTLP/HTTP"| OTel
+  Migrate --> PG
+```
+
+| 应用          | 部署载体       | 产物与入口                                                           | 状态 / 密钥归属                               |
+| ------------- | -------------- | -------------------------------------------------------------------- | --------------------------------------------- |
+| `apps/main`   | EdgeOne Makers | CLI 自动构建 `.edgeone/`（`assets` + `cloud-functions/ssr-node`）    | 无 DB、无登录态、无密钥                       |
+| `apps/admin`  | EdgeOne Makers | CLI 自动构建 `.edgeone/assets`（纯静态 SPA，自动回退 `index.html`）  | 无 DB、无服务端密钥                           |
+| `apps/api`    | K8s 常驻容器   | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）            | 唯一有状态服务（PG 17、COS 密钥、Cron、OTel） |
+| `packages/db` | K8s 迁移任务   | `apps/api/Dockerfile`（`--target migrate`，`prisma migrate deploy`） | 仅需 `DATABASE_URL`                           |
+
+## 二、配置单一事实来源（SSOT）总表
+
+| 配置事实                | 唯一真源                                                                              | 消费与同步方式                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js 开发/容器版本   | `.node-version`                                                                       | `.github/actions/setup-toolchain` 直接读取；`deploy-api.yml` 读取并通过 `--build-arg NODE_VERSION` 注入 Docker；`apps/api/Dockerfile` 默认值由 Renovate 与 `.node-version` 成组同步 |
+| pnpm 包管理器版本       | `package.json#packageManager`                                                         | `pnpm/action-setup` 自动读取；`apps/api/Dockerfile` 构建期通过 `--mount=type=bind` 直接解析该字段，零手写重复版本                                                                   |
+| EdgeOne 构建与响应头    | `apps/main/edgeone.json`、`apps/admin/edgeone.json`                                   | EdgeOne CLI 在子目录无参部署时自动校验、读取构建命令并将 `edgeone.json` 打包进 `.edgeone/`                                                                                          |
+| CI 工具链与前端部署逻辑 | `.github/actions/setup-toolchain/action.yml`、`.github/workflows/_deploy-edgeone.yml` | `pr-validation.yml`、`deploy-main.yml`、`deploy-admin.yml` 统一复用                                                                                                                 |
+| 应用环境变量（前端）    | EdgeOne Makers 控制台环境变量                                                         | CLI 无参部署自动拉取控制台变量注入构建期（`apps/admin`）与运行期（`apps/main`），GitHub Actions 不硬编码业务域名                                                                    |
+| 应用环境变量（后端）    | K8s ConfigMap / Secret                                                                | 容器固定 `NODE_ENV=production`、`MOELIAN_SKIP_DOTENV=true`、`API_HOST=0.0.0.0`、`API_PORT=3001`                                                                                     |
+| Docker 构建上下文过滤   | `.dockerignore`（仓库根）                                                             | `apps/api/Dockerfile` 以仓库根目录为 `context: .`，统一排除宿主机产物与敏感文件                                                                                                     |
+| 本地开发基础设施        | `compose.yaml` + `docker/`                                                            | 仅限本地开发（PG 17 与 OrbStack Caddy 网关），不参与生产部署                                                                                                                        |
+
+## 三、后端容器与数据库迁移（`apps/api/Dockerfile`）
+
+以仓库根目录为构建上下文，提供两个独立目标：
+
+- **`runtime`（默认目标）**：基于 `node:<NODE_VERSION>-alpine`，通过 `pnpm -F @moelian/api deploy --prod --legacy` 剥离开发依赖与无关工作区，仅包含生产依赖层与 `tsdown` 打包后的 `dist/{main,instrumentation}.mjs`，非 root `node` 用户运行，内置 `GET /healthz` 健康检查，启动命令为 `node --enable-source-maps --import ./dist/instrumentation.mjs ./dist/main.mjs`。
+- **`migrate`（`--target migrate`）**：独立 `migrate-deps` 阶段通过 `pnpm -F @moelian/db deploy --legacy` 仅保留 `@moelian/db` 所需依赖，安装 `openssl` 运行 Prisma 7 Schema Engine，启动命令为 `./node_modules/.bin/prisma migrate deploy`。
+
+```bash
+# 本地验证后端运行镜像与迁移镜像
+docker build --load -f apps/api/Dockerfile --target runtime -t moelian-api:local .
+docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:local .
+```
+
+### 后端核心生产环境变量
+
+- **必填**：`DATABASE_URL`（PostgreSQL 17）、`JWT_SECRET`（>= 32 字符）、`CORS_ALLOWED_ORIGINS`（完整 Origin 逗号列表）、`API_TRUST_PROXY`（`true` / 代理 IP / 集群 CIDR，禁止纯数字）、`STORAGE_DRIVER=cos`、`COS_SECRET_ID` / `COS_SECRET_KEY` / `COS_BUCKET` / `COS_REGION` / `COS_URL`。
+- **可选**：`COS_DOMAIN`、`CRON_ENABLED`（默认 `false`，多副本仅 1 台开启）、`DOCS_ENABLED`（默认 `false`）、`LOG_LEVEL` / `LOG_FORMAT`、`OTEL_*`（默认 `none` 关闭远程导出）。
+- **探针**：存活探针 `GET /healthz`，就绪探针 `GET /readyz`（含数据库 `SELECT 1` 探测）。
+
+## 四、前端 EdgeOne Makers 配置
+
+两个前端应用统一采用「**进入 `apps/<app>` 目录 + 不传目录参数**」调用 `npx --yes edgeone makers deploy`：
+
+- **`apps/main/edgeone.json`**：面向 Nuxt 4 SSR。省略 `outputDirectory`，由 CLI 内置的 `@edgeone/nuxt-pages` 自动将 Nitro 重定向至 `.edgeone/assets`（静态 CDN，含 `/_nuxt/*` 1 年 `immutable` 缓存）与 `.edgeone/cloud-functions/ssr-node`（SSR 云函数），并附带安全响应头与 `/icons/*` 缓存策略。
+- **`apps/admin/edgeone.json`**：面向 Vite + React 19 SPA。声明 `outputDirectory: "dist"`，CLI 自动打包至 `.edgeone/assets` 并识别 SPA 回退（深层路由自动回退 `index.html`），附带 `X-Frame-Options: DENY`、`X-Robots-Tag: noindex, nofollow` 安全头与 `/assets/*` 长期强缓存。
+- **不声明 `nodeVersion`**：`edgeone.json` 中的 `nodeVersion` 仅在 EdgeOne 云端 Git 托管构建时生效，在当前 GitHub Actions + EdgeOne CLI 直传模式下不生效。目前前端**构建期** Node.js 版本由 `.github/actions/setup-toolchain` 读取根 `.node-version` 决定，**运行期**（`moelian-main` 的 `ssr-node` 云函数）由 EdgeOne 平台托管运行时决定，请勿再在 `edgeone.json` 中重复配置该字段。
+
+> 切勿传 `apps/main/.output` 或 `apps/admin/dist` 目录参数给 `edgeone makers deploy`：传目录参数会跳过框架适配（导致 Nuxt SSR 404）并丢弃 `edgeone.json` 响应头配置。
+
+### EdgeOne 控制台环境变量
+
+| EdgeOne 项目    | 环境变量                       | 生效阶段       | 说明                                                        |
+| --------------- | ------------------------------ | -------------- | ----------------------------------------------------------- |
+| `moelian-main`  | `NUXT_PUBLIC_API_BASE_URL`     | 运行期         | 公开阅读主站调用后端的公网 HTTPS 地址                       |
+| `moelian-main`  | `NUXT_PUBLIC_SITE_URL`         | 运行期         | 站点公开地址，用于 `robots.txt`、`sitemap.xml` 与 canonical |
+| `moelian-main`  | `NUXT_PUBLIC_UMAMI_WEBSITE_ID` | 运行期（可选） | Umami 统计站点 ID，留空关闭                                 |
+| `moelian-admin` | `VITE_API_BASE_URL`            | 构建期         | 站务后台调用后端的公网 HTTPS 地址（修改后需重跑部署）       |
+| `moelian-admin` | `VITE_MAIN_SITE_URL`           | 构建期         | 后台预览跳转主站地址（修改后需重跑部署）                    |
+
+## 五、CI/CD 流水线与路径依赖矩阵
+
+分支集成部署与分应用正式发布分离：
+
+- **分支持续部署（`deploy-{api,main,admin}.yml`）**：监听分支推送（当前为 `v2`，切流后迁移至 `sit`）与手动 `workflow_dispatch`，按路径依赖传导触发。
+- **分应用正式发布（`release.yml`）**：统一监听 `api/v*`、`main/v*`、`admin/v*` 标签推送；前置校验 SemVer 格式、目标提交位于 `origin/main` 分支，且与对应 `apps/<app>/package.json#version` 一致，并将标签同步至 CNB 代码仓库。
+
+| 工作流             | 触发分支 / 标签                 | 监听路径（含 `packages/*` 依赖传导）                                               | 产物与发布策略                                                                                                                                                                                                                                       |
+| ------------------ | ------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `release.yml`      | `api/v*`、`main/v*`、`admin/v*` | 无路径过滤（全量校验）                                                             | 校验 `main` 祖先与 `package.json#version` 后同步 Tag 至 CNB：`api` 推双镜像至 GHCR + CNB（`:X.Y.Z`、`:X.Y`、`:latest`、`:sha-*`）；`admin` 构建静态包上传至 CNB Release 并部署至 EdgeOne `moelian-admin`；`main` 构建并部署至 EdgeOne `moelian-main` |
+| `deploy-api.yml`   | `v2`、`workflow_dispatch`       | `apps/api/**`、`packages/{contracts,db,upload-engine}/**`、根配置、`.dockerignore` | 并发构建推送 `api` 与 `migrate` 至 GHCR + CNB（`:<branch>` + `:sha-*`），可选触发外部部署仓库                                                                                                                                                        |
+| `deploy-main.yml`  | `v2`、`workflow_dispatch`       | `apps/main/**`、`packages/contracts/**`、根配置、共享工作流                        | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `sit-moelian-main`                                                                                                                                                                          |
+| `deploy-admin.yml` | `v2`、`workflow_dispatch`       | `apps/admin/**`、`packages/{contracts,upload-engine}/**`、根配置、共享工作流       | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `sit-moelian-admin`                                                                                                                                                                         |
+
+### 所需 GitHub Actions Secrets / Variables
+
+- **Secrets**：
+  - `CNB_TOKEN`（CNB Git 标签同步、Docker 制品库推送与 CNB Release 附件上传）
+  - `EDGEONE_API_TOKEN`（EdgeOne Makers CLI 部署）
+  - `GITHUB_TOKEN`（GHCR 自动注入）
+  - `DEPLOY_DISPATCH_TOKEN`（可选，向外部私有部署仓库发送 `repository_dispatch` 所需的 Fine-grained PAT，仅需目标仓库 `Contents: Write` 权限；配置 `DEPLOY_REPO` 时必填）
+- **Variables（可选）**：
+  - `CNB_REPO`（CNB 目标仓库路径，默认 `longlian.online/moelian`）
+  - `EDGEONE_MAIN_PROJECT_NAME`（正式环境主站，默认 `moelian-main`）
+  - `EDGEONE_ADMIN_PROJECT_NAME`（正式环境后台，默认 `moelian-admin`）
+  - `EDGEONE_SIT_MAIN_PROJECT_NAME`（测试环境主站，默认 `sit-moelian-main`）
+  - `EDGEONE_SIT_ADMIN_PROJECT_NAME`（测试环境后台，默认 `sit-moelian-admin`）
+  - `VITE_API_BASE_URL` / `VITE_MAIN_SITE_URL`（`release.yml` 构建管理端静态包时可选注入的构建期变量）
+  - `DEPLOY_REPO`（外部私有部署仓库，格式 `owner/repo`；未配置时 `deploy-api.yml` 跳过外部触发步骤）
+  - `DEPLOY_EVENT_TYPE`（外部触发事件名，默认 `moelian-api-built`）
+
+## 六、上线顺序与回滚约定
+
+涉及数据库迁移或 `packages/contracts` 跨端接口契约变更时，固定遵循以下顺序：
+
+1. **数据库迁移**：在 K8s 运行目标版本的 `migrate` 镜像执行 `prisma migrate deploy`（保持向后兼容，先增不急删）。
+2. **后端升级**：升级 `moelian-api` 至目标版本，确认 `/healthz` 与 `/readyz` 就绪。
+3. **前端发布**：再触发或打标签发布 `apps/main`（`main/v*`）与 `apps/admin`（`admin/v*`），避免前端提前调用后端尚未上线的新接口。
+
+回滚时，后端在 K8s 切回上一不可变镜像版本；前端在 EdgeOne Makers 控制台回滚至上一条成功部署记录（或重跑历史标签对应的部署）。

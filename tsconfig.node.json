@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [
+    "knip.config.mts",
+    "lint/**/*.mts",
+    "oxfmt.config.mts",
+    "oxlint.config.mts",
+    "scripts/**/*.mts",
+    "tests/**/*.ts",
+    "vitest.config.mts"
+  ]
+}

@@ -1,0 +1,487 @@
+import { getOpenAPIMeta } from '@orpc/openapi';
+import { describe, expect, it } from 'vitest';
+
+import {
+  AdminChapterBatchDeleteBodySchema,
+  AdminChapterBatchStatusBodySchema,
+  AdminChapterListQuerySchema,
+  AdminChapterPreviewOutputSchema,
+  AdminChapterPublishAllBodySchema,
+  AdminChapterReorderBodySchema,
+  AdminChapterStatusMutationOutputSchema,
+  AdminChapterUpdateBodySchema,
+  adminContract,
+  AdminCreateBodySchema,
+  AdminListQuerySchema,
+  AdminResourceCreateBodySchema,
+  AdminWorkApplyTagBodySchema,
+  AdminWorkCreateBodySchema,
+  AdminWorkDetailSchema,
+  AdminWorkListOutputSchema,
+  AdminWorkListQuerySchema,
+  AdminWorkUpdateBodySchema,
+  AdminWorkUpdateStatusBodySchema,
+} from '../src/admin';
+import {
+  AuthAdminSchema,
+  AuthChangePasswordBodySchema,
+  authContract,
+  AuthLoginBodySchema,
+  AuthTokenResponseSchema,
+  AuthUpdateProfileBodySchema,
+} from '../src/auth';
+import {
+  PublicAnalyticsEventBodySchema,
+  PublicChapterContentSchema,
+  publicContract,
+  PublicSitemapOutputSchema,
+  PublicTagItemSchema,
+  PublicWorkDetailSchema,
+  PublicWorkListOutputSchema,
+  PublicWorkListQuerySchema,
+  PublicWorkPopularQuerySchema,
+  PublicWorkSuggestQuerySchema,
+} from '../src/public';
+
+describe('auth contracts', () => {
+  it('声明全部 6 个鉴权契约的路由与业务错误', () => {
+    expect(getOpenAPIMeta(authContract.login)).toMatchObject({
+      method: 'POST',
+      path: '/auth/login',
+      inputStructure: 'detailed',
+    });
+    expect(getOpenAPIMeta(authContract.refresh)).toMatchObject({
+      method: 'POST',
+      path: '/auth/refresh',
+      inputStructure: 'detailed',
+    });
+    expect(getOpenAPIMeta(authContract.logout)).toMatchObject({
+      method: 'POST',
+      path: '/auth/logout',
+      successStatus: 204,
+    });
+    expect(getOpenAPIMeta(authContract.me)).toMatchObject({
+      method: 'GET',
+      path: '/auth/me',
+    });
+    expect(getOpenAPIMeta(authContract.updateProfile)).toMatchObject({
+      method: 'PATCH',
+      path: '/auth/me',
+    });
+    expect(getOpenAPIMeta(authContract.changePassword)).toMatchObject({
+      method: 'PATCH',
+      path: '/auth/password',
+      successStatus: 204,
+    });
+
+    expect(authContract.login['~orpc'].errorMap).toHaveProperty('INVALID_CREDENTIALS');
+    expect(authContract.login['~orpc'].errorMap).toHaveProperty('ADMIN_DISABLED');
+    expect(authContract.refresh['~orpc'].errorMap).toHaveProperty('ADMIN_DISABLED');
+    expect(authContract.me['~orpc'].errorMap).toHaveProperty('ADMIN_DISABLED');
+    expect(authContract.updateProfile['~orpc'].errorMap).toHaveProperty('ADMIN_DISABLED');
+    expect(authContract.updateProfile['~orpc'].errorMap).toHaveProperty('RESOURCE_INVALID');
+    expect(authContract.changePassword['~orpc'].errorMap).toHaveProperty(
+      'CURRENT_PASSWORD_INVALID',
+    );
+    expect(authContract.changePassword['~orpc'].errorMap).toHaveProperty('ADMIN_DISABLED');
+  });
+
+  it('校验登录、管理员资料、修改资料与改密 Schema', () => {
+    expect(AuthLoginBodySchema.parse({ username: 'a', password: 'legacy-password' })).toEqual({
+      username: 'a',
+      password: 'legacy-password',
+    });
+    expect(AuthLoginBodySchema.safeParse({ username: '', password: '123' }).success).toBe(false);
+    expect(
+      AuthLoginBodySchema.safeParse({ username: 'a'.repeat(19), password: '123' }).success,
+    ).toBe(false);
+
+    const admin = AuthAdminSchema.parse({
+      id: 1,
+      username: 'admin_user',
+      nickname: '管理员',
+      avatarUrl: null,
+    });
+    expect(AuthTokenResponseSchema.parse({ accessToken: 'jwt-token', admin })).toEqual({
+      accessToken: 'jwt-token',
+      admin,
+    });
+
+    expect(AuthUpdateProfileBodySchema.parse({ nickname: '  新昵称  ', avatarId: null })).toEqual({
+      nickname: '新昵称',
+      avatarId: null,
+    });
+    expect(AuthUpdateProfileBodySchema.parse({ nickname: '新昵称' })).toEqual({
+      nickname: '新昵称',
+    });
+    expect(AuthUpdateProfileBodySchema.safeParse({ nickname: '   ' }).success).toBe(false);
+
+    expect(
+      AuthChangePasswordBodySchema.parse({
+        currentPassword: 'OldPassword1',
+        newPassword: 'Abc123456789012345',
+      }),
+    ).toEqual({
+      currentPassword: 'OldPassword1',
+      newPassword: 'Abc123456789012345',
+    });
+    expect(
+      AuthChangePasswordBodySchema.safeParse({ newPassword: 'Abc123456789012345' }).success,
+    ).toBe(false);
+    expect(
+      AuthChangePasswordBodySchema.safeParse({
+        currentPassword: 'OldPassword1',
+        newPassword: 'weak',
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('public contracts', () => {
+  it('声明 4 个公开作品契约与 sitemap 契约并校准全部公开响应字段', () => {
+    expect(getOpenAPIMeta(publicContract.works.list)).toMatchObject({
+      method: 'GET',
+      path: '/public/works',
+      inputStructure: 'detailed',
+    });
+    expect(getOpenAPIMeta(publicContract.works.popular)).toMatchObject({
+      method: 'GET',
+      path: '/public/works/popular',
+      inputStructure: 'detailed',
+    });
+    expect(getOpenAPIMeta(publicContract.works.suggest)).toMatchObject({
+      method: 'GET',
+      path: '/public/works/suggest',
+      inputStructure: 'detailed',
+    });
+    expect(getOpenAPIMeta(publicContract.works.get)).toMatchObject({
+      method: 'GET',
+      path: '/public/works/{id}',
+      inputStructure: 'detailed',
+    });
+    expect(getOpenAPIMeta(publicContract.sitemap.get)).toMatchObject({
+      method: 'GET',
+      path: '/public/sitemap',
+      inputStructure: 'detailed',
+    });
+
+    expect(PublicWorkListQuerySchema.parse({})).toEqual({
+      page: 1,
+      limit: 24,
+      sortType: 'UPDATE',
+    });
+    expect(PublicWorkListQuerySchema.parse({ contentType: 'Manga' })).toEqual({
+      page: 1,
+      limit: 24,
+      contentType: 'Manga',
+      sortType: 'UPDATE',
+    });
+    expect(
+      PublicWorkListQuerySchema.parse({
+        page: '2',
+        limit: '12',
+        contentType: 'Novel',
+        tags: '校园',
+        tagMatchMode: 'ANY',
+        sortType: 'PUBLISH',
+      }),
+    ).toEqual({
+      page: 2,
+      limit: 12,
+      contentType: 'Novel',
+      tags: ['校园'],
+      tagMatchMode: 'ANY',
+      sortType: 'PUBLISH',
+    });
+    expect(PublicWorkListQuerySchema.safeParse({ contentType: 'Unknown' }).success).toBe(false);
+    expect(PublicWorkPopularQuerySchema.parse({})).toEqual({ limit: 4 });
+    expect(
+      PublicWorkPopularQuerySchema.parse({ contentType: 'Manga', excludeId: '10', limit: '8' }),
+    ).toEqual({ contentType: 'Manga', excludeId: 10, limit: 8 });
+    expect(PublicWorkPopularQuerySchema.safeParse({ limit: 21 }).success).toBe(false);
+    expect(PublicWorkSuggestQuerySchema.parse({ key: '  校园  ' })).toEqual({ key: '校园' });
+    expect(PublicWorkSuggestQuerySchema.safeParse({ key: '   ' }).success).toBe(false);
+
+    const summary = {
+      id: 10,
+      title: '测试作品',
+      coverUrl: null,
+      author: '作者',
+      group: null,
+      contentType: 'Manga' as const,
+      lengthType: 'Short' as const,
+      serialStatus: 'Serializing' as const,
+      description: '简介',
+      tags: [{ id: 1, name: '校园', kind: 'Genre' as const }],
+      publishedChapterCount: 3,
+      lastChapterSortOrder: 3,
+      lastChapterPublishedAt: '2026-11-29T12:00:00.000Z',
+    };
+    expect(PublicWorkListOutputSchema.parse({ items: [summary], total: 1 })).toEqual({
+      items: [summary],
+      total: 1,
+    });
+    expect(
+      PublicWorkDetailSchema.parse({
+        ...summary,
+        lastChapterTitle: '第三话',
+        chapters: [{ id: 101, title: '第一话', sortOrder: 1, pageCount: 24, wordCount: null }],
+      }).chapters,
+    ).toHaveLength(1);
+
+    expect(
+      PublicChapterContentSchema.parse({
+        chapterId: 101,
+        contentType: 'Novel',
+        pageCount: null,
+        wordCount: 3200,
+        work: { id: 10, title: '测试作品', author: '作者', serialStatus: 'Serializing' },
+        novel: {
+          blocks: [
+            { type: 'text', content: '第一章正文' },
+            { type: 'img', url: 'https://cdn.example.com/pic1.webp' },
+          ],
+        },
+        chapters: [{ id: 101, title: '第一章', sortOrder: 1, pageCount: null, wordCount: 3200 }],
+      }).wordCount,
+    ).toBe(3200);
+
+    expect(
+      PublicSitemapOutputSchema.parse({
+        works: [{ id: 10, contentType: 'Manga', updatedAt: '2026-11-29T12:00:00.000Z' }],
+        tags: [{ id: 1, updatedAt: '2026-11-29T12:00:00.000Z' }],
+      }).works,
+    ).toHaveLength(1);
+
+    expect(
+      PublicTagItemSchema.parse({
+        id: 1,
+        kind: 'Ending',
+        name: 'HE',
+        coverUrl: null,
+        workTotal: 5,
+      }).name,
+    ).toBe('HE');
+
+    expect(
+      PublicAnalyticsEventBodySchema.parse({
+        kind: 'custom',
+        eventId: '0195d10e-7b23-7a11-8f55-1234567890ab',
+        eventCode: 'moelian.novel_quote_share_click',
+        workId: 10,
+        chapterId: 101,
+      }),
+    ).toMatchObject({ workId: 10, chapterId: 101 });
+  });
+});
+
+describe('admin.works, admin.chapters and admin.admins contracts', () => {
+  it('声明全部 7 个管理端作品契约的路由、状态码与业务错误', () => {
+    expect(getOpenAPIMeta(adminContract.works.list)).toMatchObject({
+      method: 'GET',
+      path: '/admin/works',
+    });
+    expect(getOpenAPIMeta(adminContract.works.get)).toMatchObject({
+      method: 'GET',
+      path: '/admin/works/{id}',
+    });
+    expect(getOpenAPIMeta(adminContract.works.create)).toMatchObject({
+      method: 'POST',
+      path: '/admin/works',
+      successStatus: 201,
+    });
+    expect(getOpenAPIMeta(adminContract.works.update)).toMatchObject({
+      method: 'PUT',
+      path: '/admin/works/{id}',
+      successStatus: 204,
+    });
+    expect(getOpenAPIMeta(adminContract.works.updateStatus)).toMatchObject({
+      method: 'PATCH',
+      path: '/admin/works/{id}/status',
+      successStatus: 204,
+    });
+    expect(getOpenAPIMeta(adminContract.works.applyTag)).toMatchObject({
+      method: 'PATCH',
+      path: '/admin/works/{id}/tags/apply',
+    });
+    expect(getOpenAPIMeta(adminContract.works.delete)).toMatchObject({
+      method: 'DELETE',
+      path: '/admin/works/{id}',
+      successStatus: 204,
+    });
+
+    expect(adminContract.works.create['~orpc'].errorMap).toHaveProperty('WORK_TITLE_CONFLICT');
+    expect(adminContract.works.create['~orpc'].errorMap).toHaveProperty('MULTIPLE_ENDING_TAGS');
+    expect(adminContract.works.create['~orpc'].errorMap).toHaveProperty('RESOURCE_INVALID');
+    expect(adminContract.works.update['~orpc'].errorMap).toHaveProperty('WORK_CONTENT_TYPE_LOCKED');
+    expect(adminContract.works.updateStatus['~orpc'].errorMap).toHaveProperty(
+      'WORK_NO_PUBLISHED_CHAPTERS',
+    );
+    expect(adminContract.works.applyTag['~orpc'].errorMap).toHaveProperty('TAG_NOT_FOUND');
+    expect(adminContract.works.delete['~orpc'].errorMap).toHaveProperty('WORK_HAS_CHAPTERS');
+  });
+
+  it('校验管理端作品查询、单步建改书、applyTag 与健康度字段', () => {
+    expect(AdminWorkListQuerySchema.parse({})).toEqual({ page: 1, limit: 24 });
+    expect(
+      AdminWorkListQuerySchema.parse({
+        page: '1',
+        limit: '24',
+        q: '  测试  ',
+        tagIds: ['1', '2'],
+        hasReadyDraft: 'true',
+        hasClassification: 'false',
+        sort: 'viewCount',
+        order: 'desc',
+        boundToTagId: '5',
+        boundToTag: 'true',
+      }),
+    ).toEqual({
+      page: 1,
+      limit: 24,
+      q: '测试',
+      tagIds: [1, 2],
+      hasReadyDraft: true,
+      hasClassification: false,
+      sort: 'viewCount',
+      order: 'desc',
+      boundToTagId: 5,
+      boundToTag: true,
+    });
+    expect(AdminWorkListQuerySchema.safeParse({ sortBy: 'id' }).success).toBe(false);
+
+    expect(
+      AdminWorkCreateBodySchema.parse({
+        title: '新作品',
+        contentType: 'Novel',
+        author: '作者A',
+        group: '   ',
+        lengthType: 'Long',
+      }),
+    ).toEqual({
+      title: '新作品',
+      contentType: 'Novel',
+      author: '作者A',
+      group: null,
+      description: '',
+      lengthType: 'Long',
+      serialStatus: 'Serializing',
+      tagIds: [],
+    });
+
+    expect(
+      AdminWorkUpdateBodySchema.parse({
+        title: '新作品',
+        contentType: 'Novel',
+        author: '作者A',
+        group: '  某汉化组  ',
+        description: '作品简介',
+        lengthType: 'Long',
+        serialStatus: 'Completed',
+        coverId: null,
+        tagIds: [1, 1, 2],
+      }),
+    ).toMatchObject({
+      group: '某汉化组',
+      coverId: null,
+      tagIds: [1, 2],
+    });
+
+    expect(AdminWorkUpdateStatusBodySchema.parse({ status: 'Published' })).toEqual({
+      status: 'Published',
+    });
+    expect(AdminWorkApplyTagBodySchema.parse({ action: 'setEnding', tagId: null })).toEqual({
+      action: 'setEnding',
+      tagId: null,
+    });
+
+    const listItem = {
+      id: 1,
+      title: '作品一',
+      author: '作者一',
+      group: null,
+      contentType: 'Manga' as const,
+      lengthType: 'Medium' as const,
+      serialStatus: 'Serializing' as const,
+      status: 'Published' as const,
+      description: '简介',
+      coverUrl: null,
+      tags: [{ id: 1, name: '百合', kind: 'Genre' as const }],
+      publishedChapterCount: 3,
+      totalChapterCount: 4,
+      readyDraftChapterCount: 1,
+      classificationCount: 8,
+      viewCount: 100,
+      chapterViewCount: 200,
+      publishedAt: '2026-11-29T10:00:00.000Z',
+      lastChapterPublishedAt: '2026-11-29T12:00:00.000Z',
+      createdAt: '2026-11-29T10:00:00.000Z',
+      updatedAt: '2026-11-29T12:00:00.000Z',
+    };
+    expect(AdminWorkListOutputSchema.parse({ items: [listItem], total: 1 }).total).toBe(1);
+    expect(AdminWorkDetailSchema.parse({ ...listItem, coverId: 12 }).coverId).toBe(12);
+  });
+
+  it('声明并校验管理端章节 7 端点、管理员与资源契约', () => {
+    expect(AdminChapterListQuerySchema.parse({})).toEqual({ order: 'desc' });
+    expect(AdminChapterUpdateBodySchema.parse({ title: '  第一话  ' })).toEqual({
+      title: '第一话',
+    });
+    expect(AdminChapterReorderBodySchema.parse({ chapterIds: [2, 1] })).toEqual({
+      chapterIds: [2, 1],
+    });
+    expect(AdminChapterReorderBodySchema.safeParse({ chapterIds: [1, 1] }).success).toBe(false);
+    expect(
+      AdminChapterBatchStatusBodySchema.parse({
+        chapterIds: [1, 1, 2],
+        status: 'Published',
+        publishWork: true,
+      }),
+    ).toEqual({ chapterIds: [1, 2], status: 'Published', publishWork: true });
+    expect(AdminChapterPublishAllBodySchema.parse({})).toEqual({});
+    expect(AdminChapterBatchDeleteBodySchema.parse({ chapterIds: [3, 3] })).toEqual({
+      chapterIds: [3],
+    });
+    expect(
+      AdminChapterStatusMutationOutputSchema.parse({
+        affectedCount: 2,
+        skippedCount: 0,
+        workAutoUnpublished: true,
+        workStatus: 'Draft',
+        lastChapterPublishedAt: null,
+      }).workAutoUnpublished,
+    ).toBe(true);
+    expect(
+      AdminChapterPreviewOutputSchema.parse({
+        chapterId: 1,
+        workId: 2,
+        title: '第一章',
+        contentType: 'Novel',
+        wordCount: 1024,
+        blocks: [
+          { type: 'text', content: '正文内容' },
+          { type: 'img', url: 'https://cdn.example.com/a.webp' },
+        ],
+      }).contentType,
+    ).toBe('Novel');
+
+    expect(AdminListQuerySchema.parse({})).toEqual({ page: 1, limit: 100 });
+    expect(AdminCreateBodySchema.parse({ username: 'editor_a', nickname: '   ' })).toEqual({
+      username: 'editor_a',
+      nickname: undefined,
+    });
+    expect(
+      AdminResourceCreateBodySchema.parse({ type: 'Cover', ext: '  JPG ', size: 1024 }),
+    ).toEqual({ type: 'Cover', ext: 'jpg', size: 1024 });
+    expect(
+      AdminResourceCreateBodySchema.safeParse({ type: 'Cover', ext: 'gif', size: 1024 }).success,
+    ).toBe(false);
+    expect(
+      AdminResourceCreateBodySchema.safeParse({
+        type: 'Cover',
+        ext: 'webp',
+        size: 10 * 1024 * 1024 + 1,
+      }).success,
+    ).toBe(false);
+  });
+});

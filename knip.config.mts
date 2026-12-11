@@ -1,26 +1,39 @@
 import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
-  entry: [
-    // Dockerfile CMD 预加载及兼容入口（同时被子进程遥测测试动态导入）
-    'observability/telemetry.mjs',
-    'observability/logs.mjs',
-    'observability/telemetry.d.mts',
-    // package.json#prepare 通过 node -e 动态导入（script/lint-staged.mts 已由内置 lefthook 插件自动识别）
-    'script/prepare-hooks.mts',
-    // nuxt-auth-utils 模块类型增强声明
-    'shared/types/auth.d.ts',
-    // 独立生产构建遥测冒烟脚本
-    'tests/smoke/otel-production.mjs',
-  ],
-  ignoreDependencies: [
-    // 由 vuetify-nuxt-module 按 icons.defaultSet: 'mdi' 配置动态加载
-    '@mdi/font',
-    // generated/prisma 运行期依赖，静态分析不会扫描生成目录
-    '@prisma/client',
-    // 由 Nuxt 内置导出并映射于 .nuxt/tsconfig.*.json，无需直接声明 nitropack 依赖
-    'nitropack',
-  ],
+  workspaces: {
+    '.': {
+      // 根工作区不再直接托管 Nuxt 应用，显式关闭以避免旧分支残留的根 .nuxt/ 污染全仓自动导入解析
+      nuxt: false,
+      entry: ['tests/lint/**/*.spec.ts'],
+      ignoreBinaries: ['orb'],
+    },
+    'apps/main': {
+      ignoreDependencies: [
+        // 由 vuetify-nuxt-module 按 icons.defaultSet: 'mdi' 配置动态加载
+        '@mdi/font',
+      ],
+    },
+    'apps/api': {
+      entry: ['tests/smoke/**/*.mjs'],
+    },
+    'apps/admin': {
+      entry: ['src/routes/**/*.{ts,tsx}'],
+    },
+    'packages/contracts': {
+      entry: ['tests/**/*.spec.ts'],
+    },
+    'packages/db': {
+      entry: ['tests/**/*.spec.ts'],
+      ignoreDependencies: [
+        // src/generated/prisma 运行期依赖，静态分析跳过生成目录
+        '@prisma/client',
+      ],
+    },
+    'packages/upload-engine': {
+      entry: ['src/client/workers/**/*.worker.ts', 'tests/**/*.spec.ts'],
+    },
+  },
 };
 
 export default config;

@@ -1,0 +1,12 @@
+export const getRandomArtwork = (): string => {
+  const index = Math.floor(Math.random() * publicAssets.artworks.length);
+  return publicAssets.artworks[index] ?? publicAssets.artworks[0] ?? '';
+};
+
+/** 选图结果写入可序列化状态，同一位置在水合和重渲染时复用。 */
+export const createRandomArtworkPicker =
+  (state: Record<string, string>) =>
+  (slot: string): string => {
+    if (!Object.hasOwn(state, slot)) state[slot] = getRandomArtwork();
+    return state[slot] ?? getRandomArtwork();
+  };

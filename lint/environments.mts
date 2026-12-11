@@ -11,30 +11,31 @@ const PLAIN_JS_UNSAFE_RULES: DummyRuleMap = {
 
 export const ENVIRONMENT_OVERRIDES: Array<OxlintOverride> = [
   {
-    files: ['app/workers/**/*.ts'],
+    files: ['packages/upload-engine/src/client/workers/**/*.ts'],
     rules: {
       // DedicatedWorkerGlobalScope.postMessage(message, transfer?) 不存在 targetOrigin 参数
       'unicorn/require-post-message-target-origin': 'off',
     },
   },
   {
-    files: ['observability/**/*.mjs'],
+    files: ['apps/admin/vite.config.ts', 'apps/admin/*.mts', 'packages/upload-engine/*.mts'],
     env: { node: true },
-    rules: {
-      ...PLAIN_JS_UNSAFE_RULES,
-    },
   },
   {
-    files: ['tests/smoke/**/*.mjs'],
+    files: ['scripts/**/*.mts'],
+    env: { node: true },
+  },
+  {
+    files: ['apps/api/tests/smoke/**/*.mjs'],
     env: { node: true },
     rules: {
-      // 独立 CLI 冒烟脚本直接向 stdout 输出校验摘要，且为纯 JS ESM 脚本
+      // 独立 CLI 冒烟脚本直接向 stdout 输出校验摘要
       'no-console': 'off',
       ...PLAIN_JS_UNSAFE_RULES,
     },
   },
   {
-    files: ['tests/**/*.{ts,mjs}'],
+    files: ['tests/**/*.ts', '{apps,packages}/*/tests/**/*.{ts,tsx,mjs}'],
     plugins: ['vitest'],
     env: { node: true },
     rules: {

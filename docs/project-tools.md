@@ -11,8 +11,8 @@
 
 ## 站点与管理端
 
-- **正式服** 面向读者开放。[打开正式服](https://moelian.longlian.online/)
-- **测试服** 用于验收 `sit` 分支的改动，推送后由 EdgeOne 自动部署。[打开测试服](https://sit.moelian.longlian.online/)
-- **测试服管理端** 在站点域名后加 `/admin` 即可访问，登录后按账号权限操作。[打开测试服管理端](https://sit.moelian.longlian.online/admin)
+- **公开阅读主站（正式服）** 面向读者开放。[打开正式服](https://moelian.longlian.online/)
+- **公开阅读主站（测试服）** 用于验收测试环境改动。[打开测试服](https://sit.moelian.longlian.online/)
+- **独立管理后台** 部署在独立子域（主站不含 `/admin` 路由）。
 
-分支、测试服部署和正式发布的具体步骤见[开发说明](开发说明.md#分支与环境)。
+部署架构、CI/CD 与发布流程见 [部署与 CI/CD 架构](engineering/deployment.md) 与 [开发说明](开发说明.md#分支与环境)。

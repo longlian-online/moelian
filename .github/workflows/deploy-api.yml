@@ -1,0 +1,154 @@
+name: Deploy API
+
+on:
+  push:
+    branches:
+      - v2
+    paths:
+      - 'apps/api/**'
+      - 'packages/contracts/**'
+      - 'packages/db/**'
+      - 'packages/upload-engine/**'
+      - '.node-version'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+      - '.dockerignore'
+      - '.github/workflows/deploy-api.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-api-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GHCR_IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+  # CNB 制品库挂在 CNB 代码仓库下，路径无法从 github.repository 派生
+  CNB_IMAGE_PREFIX: docker.cnb.cool/longlian.online/moelian
+
+jobs:
+  build-and-push:
+    name: Build & Push (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: runtime
+            image: api
+          - target: migrate
+            image: migrate
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve build metadata
+        id: meta-inputs
+        shell: bash
+        run: |
+          NODE_VERSION="$(tr -d '[:space:]' < .node-version)"
+          echo "node_version=${NODE_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to CNB Registry
+        uses: docker/login-action@v4
+        with:
+          registry: docker.cnb.cool
+          username: cnb
+          password: ${{ secrets.CNB_TOKEN }}
+
+      - name: Extract metadata (tags/labels)
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: |
+            ${{ env.GHCR_IMAGE_PREFIX }}/${{ matrix.image }}
+            ${{ env.CNB_IMAGE_PREFIX }}/${{ matrix.image }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=sha-
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./apps/api/Dockerfile
+          target: ${{ matrix.target }}
+          build-args: |
+            NODE_VERSION=${{ steps.meta-inputs.outputs.node_version }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=api-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=api-${{ matrix.image }}
+
+  notify-deploy:
+    name: Trigger External Deploy
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    if: ${{ vars.DEPLOY_REPO != '' }}
+
+    steps:
+      - name: Dispatch to external deploy repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
+          DEPLOY_REPO: ${{ vars.DEPLOY_REPO }}
+          DEPLOY_EVENT_TYPE: ${{ vars.DEPLOY_EVENT_TYPE || 'moelian-api-built' }}
+          GHCR_IMAGE_PREFIX: ${{ env.GHCR_IMAGE_PREFIX }}
+          CNB_IMAGE_PREFIX: ${{ env.CNB_IMAGE_PREFIX }}
+        run: |
+          if [[ -z "${GH_TOKEN}" ]]; then
+            echo "::error::DEPLOY_REPO (${DEPLOY_REPO}) is set, but secrets.DEPLOY_DISPATCH_TOKEN is missing."
+            exit 1
+          fi
+
+          SHORT_TAG="sha-${GITHUB_SHA::7}"
+          RELEASE_VERSION=""
+
+          GHCR_PREFIX_LOWER="${GHCR_IMAGE_PREFIX,,}"
+
+          jq -n \
+            --arg event_type "${DEPLOY_EVENT_TYPE}" \
+            --arg image_tag "${SHORT_TAG}" \
+            --arg release_version "${RELEASE_VERSION}" \
+            --arg ref "${GITHUB_REF}" \
+            --arg ref_name "${GITHUB_REF_NAME}" \
+            --arg sha "${GITHUB_SHA}" \
+            --arg api_image_ghcr "${GHCR_PREFIX_LOWER}/api" \
+            --arg migrate_image_ghcr "${GHCR_PREFIX_LOWER}/migrate" \
+            --arg api_image_cnb "${CNB_IMAGE_PREFIX}/api" \
+            --arg migrate_image_cnb "${CNB_IMAGE_PREFIX}/migrate" \
+            '{
+              event_type: $event_type,
+              client_payload: {
+                image_tag: $image_tag,
+                release_version: $release_version,
+                ref: $ref,
+                ref_name: $ref_name,
+                sha: $sha,
+                api_image_ghcr: $api_image_ghcr,
+                migrate_image_ghcr: $migrate_image_ghcr,
+                api_image_cnb: $api_image_cnb,
+                migrate_image_cnb: $migrate_image_cnb
+              }
+            }' | gh api "repos/${DEPLOY_REPO}/dispatches" --method POST --input -

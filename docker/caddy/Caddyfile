@@ -1,0 +1,28 @@
+{
+  auto_https off
+  admin off
+}
+
+http://admin.moelian.orb.local {
+  reverse_proxy host.orb.internal:{$ADMIN_PORT:5173} {
+    header_up X-Forwarded-Proto https
+  }
+}
+
+http://api.moelian.orb.local {
+  reverse_proxy host.orb.internal:{$API_PORT:3001} {
+    header_up X-Forwarded-Proto https
+  }
+}
+
+http://moelian.orb.local {
+  reverse_proxy host.orb.internal:{$MAIN_PORT:3000} {
+    header_up X-Forwarded-Proto https
+  }
+}
+
+:8080 {
+  handle /healthz {
+    respond "ok" 200
+  }
+}

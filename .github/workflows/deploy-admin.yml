@@ -1,0 +1,46 @@
+name: Deploy Admin (EdgeOne)
+
+on:
+  push:
+    branches:
+      - v2
+    paths:
+      - 'apps/admin/**'
+      - 'packages/contracts/**'
+      - 'packages/upload-engine/**'
+      - '.node-version'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+      - '.github/actions/setup-toolchain/**'
+      - '.github/workflows/_deploy-edgeone.yml'
+      - '.github/workflows/deploy-admin.yml'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: EdgeOne 部署环境
+        required: false
+        type: choice
+        default: production
+        options:
+          - production
+          - preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-admin-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Admin to EdgeOne
+    uses: ./.github/workflows/_deploy-edgeone.yml
+    with:
+      app: admin
+      project-name: ${{ vars.EDGEONE_SIT_ADMIN_PROJECT_NAME || 'sit-moelian-admin' }}
+      environment: ${{ inputs.environment || 'production' }}
+    secrets:
+      EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}

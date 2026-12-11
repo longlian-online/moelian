@@ -1,0 +1,429 @@
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  --background: oklch(0.985 0.004 56);
+  --foreground: oklch(0.24 0.014 55);
+  --surface: oklch(1 0 0);
+  --surface-foreground: var(--foreground);
+  --surface-secondary: oklch(0.966 0.006 58);
+  --surface-secondary-foreground: var(--foreground);
+  --surface-tertiary: oklch(0.946 0.009 55);
+  --surface-tertiary-foreground: var(--foreground);
+  --overlay: oklch(1 0 0);
+  --overlay-foreground: var(--foreground);
+  --muted: oklch(0.515 0.022 55);
+  --default: oklch(0.942 0.008 55);
+  --default-foreground: var(--foreground);
+  --field-foreground: var(--foreground);
+  --segment-foreground: var(--foreground);
+  --border: oklch(0.888 0.014 58);
+  --separator: oklch(0.922 0.009 58);
+
+  --accent: oklch(0.5681 0.0636 21.85);
+  --accent-foreground: var(--snow);
+  --focus: var(--accent);
+  --link: var(--accent);
+
+  --success: oklch(0.54 0.115 152);
+  --success-foreground: var(--snow);
+  --warning: oklch(0.76 0.135 76);
+  --warning-foreground: var(--foreground);
+  --danger: oklch(0.57 0.175 24);
+  --danger-foreground: var(--snow);
+
+  --scrim: var(--black);
+  --on-scrim: var(--white);
+
+  --chart-1: var(--accent);
+  --chart-2: oklch(0.6971 0.0711 27.96);
+  --chart-3: oklch(0.62 0.078 155);
+  --chart-4: oklch(0.72 0.095 78);
+  --chart-5: oklch(0.58 0.058 278);
+  --chart-grid: var(--separator);
+  --chart-axis: var(--muted);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-press: 140ms;
+  --duration-state: 180ms;
+  --duration-size: 260ms;
+  --duration-drawer: 280ms;
+  --duration-page-enter: 200ms;
+  --duration-page-drill: 220ms;
+  --duration-page-exit: 110ms;
+  --duration-page-fade: 180ms;
+  --delay-page-enter: 25ms;
+  --page-enter-x: 0px;
+  --page-enter-y: 0px;
+  --page-exit-x: 0px;
+  --page-exit-y: 0px;
+  --page-enter-duration: var(--duration-page-enter);
+}
+
+@custom-variant mouse (@media (hover: hover) and (pointer: fine));
+
+@theme inline {
+  --color-scrim: var(--scrim);
+  --color-on-scrim: var(--on-scrim);
+}
+
+@theme {
+  --font-sans:
+    'Noto Sans SC Variable', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    'Segoe UI Symbol', 'Noto Color Emoji';
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+}
+
+@layer base {
+  table,
+  time,
+  [data-tabular] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+}
+
+@utility studio-scrollbar {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: oklch(0.76 0.018 55 / 0.55) transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: oklch(0.76 0.018 55 / 0.5);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: oklch(0.64 0.025 55 / 0.72);
+  }
+}
+
+@utility duration-press {
+  transition-duration: var(--duration-press);
+}
+
+@utility duration-state {
+  transition-duration: var(--duration-state);
+}
+
+@utility duration-size {
+  transition-duration: var(--duration-size);
+}
+
+@utility duration-drawer {
+  transition-duration: var(--duration-drawer);
+}
+
+@utility studio-cover-hover {
+  transition: transform var(--duration-state) var(--ease-out);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      transform: translateY(-3px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-state) ease;
+
+    &:hover {
+      transform: none;
+    }
+  }
+}
+
+@utility studio-press {
+  transition: transform var(--duration-press) var(--ease-out);
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-state) ease;
+
+    &:active {
+      transform: none;
+    }
+  }
+}
+
+@utility studio-dual-drawer {
+  transition:
+    translate var(--duration-drawer) var(--ease-drawer),
+    width var(--duration-drawer) var(--ease-drawer);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-state) ease;
+  }
+}
+
+@utility studio-sidebar-width {
+  transition: width var(--duration-state) var(--ease-out);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-state) ease;
+  }
+}
+
+@utility studio-fade-in {
+  opacity: 1;
+  transition: opacity var(--duration-state) var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+@utility studio-content-reveal {
+  animation: studio-content-emerge var(--duration-state) var(--ease-out);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: studio-page-fade-in var(--duration-page-fade) var(--ease-out);
+  }
+}
+
+/* 容器级同步扫光：压低大面积骨架墨水浓度，由单道共享高光同频掠过子骨架元素。 */
+@utility studio-skeleton-group {
+  position: relative;
+  overflow: hidden;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    translate: -100% 0;
+    animation: var(--animate-skeleton);
+    background: linear-gradient(90deg, transparent 0%, oklch(1 0 0 / 0.65) 50%, transparent 100%);
+    mix-blend-mode: overlay;
+  }
+
+  & .skeleton {
+    background-color: color-mix(in oklch, var(--surface-tertiary) 65%, transparent);
+
+    &::after {
+      content: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      display: none;
+      animation: none;
+    }
+  }
+}
+
+/* 仅在 View Transition 激活瞬间赋予命名，静息态保持 view-transition-name: none 以免制造常驻层叠上下文。 */
+@media (min-width: 64rem) {
+  html:active-view-transition-type(page-studio) [data-studio-stage] {
+    view-transition-name: studio-stage;
+  }
+
+  html:active-view-transition-type(page-studio) [data-studio-header] {
+    view-transition-name: studio-header;
+  }
+}
+
+@media (max-width: 63.999rem) {
+  html:active-view-transition-type(page-studio) {
+    view-transition-name: studio-stage;
+  }
+
+  html:active-view-transition-type(page-studio) [data-studio-still-header] {
+    view-transition-name: studio-still-header;
+  }
+}
+
+html:active-view-transition-type(page-auth) [data-studio-auth-root] {
+  view-transition-name: studio-auth;
+}
+
+html:active-view-transition-type(page-down) {
+  --page-enter-x: 0px;
+  --page-enter-y: 10px;
+  --page-exit-x: 0px;
+  --page-exit-y: -6px;
+  --page-enter-duration: var(--duration-page-enter);
+}
+
+html:active-view-transition-type(page-up) {
+  --page-enter-x: 0px;
+  --page-enter-y: -10px;
+  --page-exit-x: 0px;
+  --page-exit-y: 6px;
+  --page-enter-duration: var(--duration-page-enter);
+}
+
+html:active-view-transition-type(page-forward) {
+  --page-enter-x: 16px;
+  --page-enter-y: 0px;
+  --page-exit-x: -8px;
+  --page-exit-y: 0px;
+  --page-enter-duration: var(--duration-page-drill);
+}
+
+html:active-view-transition-type(page-back) {
+  --page-enter-x: -16px;
+  --page-enter-y: 0px;
+  --page-exit-x: 8px;
+  --page-exit-y: 0px;
+  --page-enter-duration: var(--duration-page-drill);
+}
+
+::view-transition-group(studio-still-header) {
+  animation: none;
+}
+
+::view-transition-old(studio-still-header) {
+  display: none;
+}
+
+::view-transition-new(studio-still-header) {
+  animation: none;
+}
+
+::view-transition-group(studio-header) {
+  animation: none;
+  overflow: clip;
+}
+
+::view-transition-image-pair(studio-header) {
+  isolation: isolate;
+}
+
+::view-transition-old(studio-header) {
+  animation: studio-page-fade-out var(--duration-page-exit) var(--ease-out) both;
+  mix-blend-mode: plus-lighter;
+}
+
+::view-transition-new(studio-header) {
+  animation: studio-page-fade-in var(--duration-page-fade) var(--ease-out) both;
+  mix-blend-mode: plus-lighter;
+}
+
+::view-transition-group(studio-stage) {
+  animation: none;
+  overflow: clip;
+}
+
+::view-transition-image-pair(studio-stage) {
+  isolation: isolate;
+}
+
+::view-transition-old(studio-stage) {
+  animation:
+    studio-page-fade-out var(--duration-page-exit) var(--ease-out) both,
+    studio-page-drift-out var(--duration-page-exit) var(--ease-out) both;
+}
+
+::view-transition-new(studio-stage) {
+  animation:
+    studio-page-fade-in var(--page-enter-duration) var(--ease-out) var(--delay-page-enter) both,
+    studio-page-drift-in var(--page-enter-duration) var(--ease-out) var(--delay-page-enter) both;
+}
+
+/* 自定义动画会覆盖 UA 默认混合模式，纯交叉淡化须补回 plus-lighter 防止中段透出底色闪烁。 */
+html:active-view-transition-type(page-fade)::view-transition-old(studio-stage) {
+  animation: studio-page-fade-out var(--duration-page-fade) var(--ease-out) both;
+  mix-blend-mode: plus-lighter;
+}
+
+html:active-view-transition-type(page-fade)::view-transition-new(studio-stage) {
+  animation: studio-page-fade-in var(--duration-page-fade) var(--ease-out) both;
+  mix-blend-mode: plus-lighter;
+}
+
+::view-transition-group(studio-auth) {
+  animation: none;
+}
+
+::view-transition-image-pair(studio-auth) {
+  isolation: isolate;
+}
+
+::view-transition-old(studio-auth) {
+  animation: studio-page-fade-out var(--duration-page-fade) var(--ease-out) both;
+  mix-blend-mode: plus-lighter;
+}
+
+::view-transition-new(studio-auth) {
+  animation: studio-page-fade-in var(--duration-page-fade) var(--ease-out) both;
+  mix-blend-mode: plus-lighter;
+}
+
+@keyframes studio-page-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes studio-page-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes studio-content-emerge {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@keyframes studio-page-drift-out {
+  to {
+    translate: var(--page-exit-x) var(--page-exit-y);
+  }
+}
+
+@keyframes studio-page-drift-in {
+  from {
+    translate: var(--page-enter-x) var(--page-enter-y);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-page-enter: 120ms;
+    --duration-page-drill: 120ms;
+    --duration-page-exit: 120ms;
+    --duration-page-fade: 120ms;
+    --delay-page-enter: 0ms;
+  }
+
+  .skeleton--shimmer::before,
+  .skeleton--shimmer::after,
+  .skeleton--pulse {
+    animation: none;
+  }
+
+  ::view-transition-old(studio-stage) {
+    animation: studio-page-fade-out var(--duration-page-fade) var(--ease-out) both;
+    mix-blend-mode: plus-lighter;
+  }
+
+  ::view-transition-new(studio-stage) {
+    animation: studio-page-fade-in var(--duration-page-fade) var(--ease-out) both;
+    mix-blend-mode: plus-lighter;
+  }
+}

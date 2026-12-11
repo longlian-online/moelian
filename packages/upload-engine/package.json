@@ -1,0 +1,34 @@
+{
+  "name": "@moelian/upload-engine",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client": "./src/client/index.ts",
+    "./core": "./src/core/index.ts",
+    "./server": "./src/server/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --config ./vitest.config.mts",
+    "typecheck": "tsc -b --noEmit"
+  },
+  "dependencies": {
+    "@jsquash/jpeg": "catalog:upload",
+    "@jsquash/png": "catalog:upload",
+    "@jsquash/webp": "catalog:upload",
+    "@moelian/contracts": "workspace:*",
+    "@zip.js/zip.js": "catalog:upload",
+    "comlink": "catalog:upload",
+    "fast-xml-parser": "catalog:upload",
+    "file-selector": "catalog:upload",
+    "file-type": "catalog:upload",
+    "jschardet": "catalog:upload",
+    "p-queue": "catalog:upload",
+    "p-retry": "catalog:upload",
+    "uuidv7": "catalog:utils"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:types",
+    "typescript": "catalog:types",
+    "vitest": "catalog:test"
+  }
+}

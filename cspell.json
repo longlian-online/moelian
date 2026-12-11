@@ -6,17 +6,20 @@
   "ignorePaths": [
     ".git/**",
     "node_modules/**",
-    ".nuxt/**",
-    ".output/**",
-    "dist/**",
-    "generated/**",
-    "prisma/migrations/**",
+    "**/.nuxt/**",
+    "**/.output/**",
+    "**/dist/**",
+    "**/generated/**",
+    "**/routeTree.gen.ts",
+    "packages/db/prisma/migrations/**",
     "pnpm-lock.yaml",
     ".agents/**",
+    "_notes/**",
+    "**/*.tsbuildinfo",
     ".cspell/**",
     "cspell.json",
     ".cspellcache",
-    "public/**",
+    "**/public/**",
     "*.svg",
     "*.png",
     "*.webp",
@@ -37,13 +40,17 @@
   "ignoreRegExpList": ["/\\b[0-9a-f]{32}\\b/i"],
   "overrides": [
     {
-      "filename": ".vscode/**",
-      "words": ["dbaeumer", "esbenp", "streetsidesoftware"]
+      "filename": ".github/workflows/**",
+      "words": ["argjson", "mktemp"]
     },
     {
-      "filename": "tests/**",
+      "filename": ".vscode/**",
+      "words": ["dbaeumer", "esbenp", "streetsidesoftware", "unocss"]
+    },
+    {
+      "filename": "**/tests/**",
       "words": ["EdgiOS", "KHTML", "testuser", "wrongpassword"]
     }
   ],
-  "words": []
+  "words": ["ENOENT"]
 }

@@ -1,0 +1,303 @@
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { Test } from '@nestjs/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { AppConfigModule } from '#infra/config/app-config.module.ts';
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { formatCliHelp, parseCliArgs } from '#infra/config/cli-args.ts';
+import { loadLocalEnv, resolveLocalEnvCandidates } from '#infra/config/env-loader.ts';
+import { parseEnv } from '#infra/config/env.schema.ts';
+
+const BASE_ENV = {
+  DATABASE_URL: 'postgresql://moelian:moelian@127.0.0.1:5432/moelian_api_test',
+  JWT_SECRET: 'test-jwt-secret-must-be-at-least-32-characters-long',
+};
+
+describe('parseEnv', () => {
+  it('解析默认配置并生成深层只读配置对象', () => {
+    const config = parseEnv(BASE_ENV);
+
+    expect(config.nodeEnv).toBe('development');
+    expect(config.isProduction).toBe(false);
+    expect(config.api).toEqual({
+      host: '127.0.0.1',
+      port: 3001,
+      publicUrl: undefined,
+      trustProxy: 'loopback',
+    });
+    expect(config.auth).toEqual({
+      jwtSecret: BASE_ENV.JWT_SECRET,
+      refreshCookieDomain: undefined,
+      refreshCookieSecure: 'auto',
+    });
+    expect(config.log).toEqual({ level: 'info', format: 'auto' });
+    expect(config.docs.enabled).toBe(true);
+    expect(config.cron.enabled).toBe(false);
+    expect(config.cors.allowedOrigins).toEqual(['http://localhost:3000', 'http://localhost:5173']);
+
+    expect(Object.isFrozen(config)).toBe(true);
+    expect(Object.isFrozen(config.api)).toBe(true);
+    expect(Object.isFrozen(config.auth)).toBe(true);
+    expect(Object.isFrozen(config.cors.allowedOrigins)).toBe(true);
+    expect(Object.isFrozen(config.log)).toBe(true);
+    expect(Object.isFrozen(config.cron)).toBe(true);
+  });
+
+  it('拒绝 API_TRUST_PROXY 传入数字跳数，接受网段列表与布尔开关', () => {
+    expect(() => parseEnv({ ...BASE_ENV, API_TRUST_PROXY: '1' })).toThrow('数字跳数');
+    expect(() => parseEnv({ ...BASE_ENV, API_TRUST_PROXY: 'loopback, 2' })).toThrow('数字跳数');
+
+    expect(parseEnv({ ...BASE_ENV, API_TRUST_PROXY: 'false' }).api.trustProxy).toBe(false);
+    expect(parseEnv({ ...BASE_ENV, API_TRUST_PROXY: 'true' }).api.trustProxy).toBe(true);
+
+    const listProxy = parseEnv({ ...BASE_ENV, API_TRUST_PROXY: 'loopback, 10.0.0.0/8' }).api
+      .trustProxy;
+    expect(listProxy).toEqual(['loopback', '10.0.0.0/8']);
+    expect(Object.isFrozen(listProxy)).toBe(true);
+  });
+
+  it('生产环境禁止 JWT_SECRET 回退 NUXT_APP_SECRET 且默认清空 CORS 白名单', () => {
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'production',
+        DATABASE_URL: BASE_ENV.DATABASE_URL,
+        NUXT_APP_SECRET: 'fallback-secret-must-be-at-least-32-characters',
+      }),
+    ).toThrow('JWT_SECRET');
+
+    const devFallback = parseEnv({
+      NODE_ENV: 'development',
+      DATABASE_URL: BASE_ENV.DATABASE_URL,
+      NUXT_APP_SECRET: 'fallback-secret-must-be-at-least-32-characters',
+    });
+    expect(devFallback.auth.jwtSecret).toBe('fallback-secret-must-be-at-least-32-characters');
+
+    const prodDefaultConfig = parseEnv({
+      ...BASE_ENV,
+      NODE_ENV: 'production',
+    });
+    expect(prodDefaultConfig.isProduction).toBe(true);
+    expect(prodDefaultConfig.cors.allowedOrigins).toEqual([]);
+    expect(prodDefaultConfig.docs.enabled).toBe(false);
+
+    const testDefaultConfig = parseEnv({
+      ...BASE_ENV,
+      NODE_ENV: 'test',
+    });
+    expect(testDefaultConfig.docs.enabled).toBe(false);
+
+    const prodConfig = parseEnv({
+      ...BASE_ENV,
+      NODE_ENV: 'production',
+      DOCS_ENABLED: 'true',
+      CRON_ENABLED: 'true',
+    });
+    expect(prodConfig.isProduction).toBe(true);
+    expect(prodConfig.cors.allowedOrigins).toEqual([]);
+    expect(prodConfig.docs.enabled).toBe(true);
+    expect(prodConfig.cron.enabled).toBe(true);
+  });
+
+  it('仅识别 CRON_ENABLED（不再回退旧 CLEANUP_CRON_ENABLED），且校验布尔、日志级别与日志格式', () => {
+    expect(parseEnv({ ...BASE_ENV, CLEANUP_CRON_ENABLED: 'true' }).cron.enabled).toBe(false);
+    expect(parseEnv({ ...BASE_ENV, CRON_ENABLED: 'true' }).cron.enabled).toBe(true);
+    expect(parseEnv({ ...BASE_ENV, CRON_ENABLED: 'false' }).cron.enabled).toBe(false);
+
+    expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'YES', CRON_ENABLED: '0' })).toMatchObject({
+      docs: { enabled: true },
+      cron: { enabled: false },
+    });
+    expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: '' }).docs.enabled).toBe(false);
+    expect(parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'false' }).docs.enabled).toBe(false);
+    expect(() => parseEnv({ ...BASE_ENV, DOCS_ENABLED: 'maybe' })).toThrow('布尔环境变量值无效');
+
+    expect(parseEnv({ ...BASE_ENV, LOG_LEVEL: ' DEBUG ' }).log.level).toBe('debug');
+    expect(parseEnv({ ...BASE_ENV, LOG_LEVEL: '   ' }).log.level).toBe('info');
+    expect(() => parseEnv({ ...BASE_ENV, LOG_LEVEL: 'trace' })).toThrow('LOG_LEVEL 必须为');
+
+    expect(parseEnv({ ...BASE_ENV, LOG_FORMAT: ' PRETTY ' }).log.format).toBe('pretty');
+    expect(parseEnv({ ...BASE_ENV, LOG_FORMAT: '   ' }).log.format).toBe('auto');
+    expect(() => parseEnv({ ...BASE_ENV, LOG_FORMAT: 'yaml' })).toThrow('LOG_FORMAT 必须为');
+  });
+
+  it('支持 COS 环境变量与现有 NUXT_STORAGE_COS_* 回退，并规范化 Cookie 域名', () => {
+    const config = parseEnv({
+      ...BASE_ENV,
+      AUTH_COOKIE_DOMAIN: '  .example.com  ',
+      NUXT_STORAGE_COS_BUCKET: 'legacy-bucket',
+      NUXT_STORAGE_COS_REGION: 'ap-guangzhou',
+      NUXT_STORAGE_COS_URL: 'https://cdn.example.com/',
+      COS_BUCKET: 'override-bucket',
+    });
+
+    expect(config.auth.refreshCookieDomain).toBe('.example.com');
+    expect(config.cos.bucket).toBe('override-bucket');
+    expect(config.cos.region).toBe('ap-guangzhou');
+    expect(config.cos.url).toBe('https://cdn.example.com');
+    expect(parseEnv({ ...BASE_ENV, AUTH_COOKIE_DOMAIN: '   ' }).auth.refreshCookieDomain).toBe(
+      undefined,
+    );
+  });
+
+  it('支持 STORAGE_DRIVER（默认 cos、开发态允许 local、生产环境拒绝 local）及本地路径配置', () => {
+    const defaultConfig = parseEnv(BASE_ENV);
+    expect(defaultConfig.storage.driver).toBe('cos');
+    expect(defaultConfig.storage.localPublicBaseUrl).toBe('http://localhost:3001');
+    expect(Object.isFrozen(defaultConfig.storage)).toBe(true);
+
+    const localConfig = parseEnv({
+      ...BASE_ENV,
+      STORAGE_DRIVER: ' LOCAL ',
+      LOCAL_STORAGE_DIR: '/tmp/moelian-local-test',
+      LOCAL_STORAGE_PUBLIC_BASE_URL: 'https://api.moelian.orb.local/',
+    });
+    expect(localConfig.storage).toEqual({
+      driver: 'local',
+      localDir: '/tmp/moelian-local-test',
+      localPublicBaseUrl: 'https://api.moelian.orb.local',
+    });
+
+    const derivedFromPublicUrl = parseEnv({
+      ...BASE_ENV,
+      STORAGE_DRIVER: 'local',
+      LOCAL_STORAGE_DIR: '.local/custom-storage',
+      API_PUBLIC_URL: 'https://api.moelian.orb.local/',
+    });
+    expect(derivedFromPublicUrl.storage.localPublicBaseUrl).toBe('https://api.moelian.orb.local');
+    expect(derivedFromPublicUrl.storage.localDir.endsWith('/.local/custom-storage')).toBe(true);
+    expect(derivedFromPublicUrl.storage.localDir.includes('/apps/api/')).toBe(false);
+
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+        STORAGE_DRIVER: 'local',
+      }),
+    ).toThrow('生产环境禁止启用 STORAGE_DRIVER=local');
+
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        STORAGE_DRIVER: 's3',
+      }),
+    ).toThrow('STORAGE_DRIVER 必须为');
+  });
+
+  it('支持 AUTH_COOKIE_SECURE（生产强制 true 并拒绝 false）与 API_PUBLIC_URL 规范化', () => {
+    expect(parseEnv({ ...BASE_ENV, AUTH_COOKIE_SECURE: 'true' }).auth.refreshCookieSecure).toBe(
+      'true',
+    );
+    expect(parseEnv({ ...BASE_ENV, AUTH_COOKIE_SECURE: 'false' }).auth.refreshCookieSecure).toBe(
+      'false',
+    );
+    expect(parseEnv({ ...BASE_ENV, NODE_ENV: 'production' }).auth.refreshCookieSecure).toBe('true');
+    expect(() =>
+      parseEnv({ ...BASE_ENV, NODE_ENV: 'production', AUTH_COOKIE_SECURE: 'false' }),
+    ).toThrow('生产环境禁止设置 AUTH_COOKIE_SECURE=false');
+    expect(() => parseEnv({ ...BASE_ENV, AUTH_COOKIE_SECURE: 'invalid' })).toThrow(
+      'AUTH_COOKIE_SECURE 必须为',
+    );
+
+    expect(
+      parseEnv({ ...BASE_ENV, API_PUBLIC_URL: 'https://api.moelian.orb.local///' }).api.publicUrl,
+    ).toBe('https://api.moelian.orb.local');
+    expect(parseEnv({ ...BASE_ENV, API_PUBLIC_URL: '   ' }).api.publicUrl).toBeUndefined();
+  });
+});
+
+describe('env-loader & AppConfigModule', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it('resolveLocalEnvCandidates 在源码与 tsdown 产物路径下均解析为 apps/api/.env 与仓库根 .env，绝不向上越界', () => {
+    const apiRoot = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
+    const repoRoot = resolve(apiRoot, '../..');
+    const expected = [join(apiRoot, '.env'), join(repoRoot, '.env')];
+
+    const fromSource = resolveLocalEnvCandidates(
+      pathToFileURL(join(apiRoot, 'src/infra/config/env-loader.ts')).href,
+    );
+    const fromBundle = resolveLocalEnvCandidates(
+      pathToFileURL(join(apiRoot, 'dist/main.mjs')).href,
+    );
+
+    expect(fromSource).toEqual(expected);
+    expect(fromBundle).toEqual(expected);
+  });
+
+  it('loadLocalEnv 在测试环境或显式跳过标志下不触发文件加载', () => {
+    const loadSpy = vi.spyOn(process, 'loadEnvFile').mockImplementation(() => {});
+
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('MOELIAN_SKIP_DOTENV', '');
+    loadLocalEnv();
+    expect(loadSpy).not.toHaveBeenCalled();
+
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('MOELIAN_SKIP_DOTENV', 'true');
+    loadLocalEnv();
+    expect(loadSpy).not.toHaveBeenCalled();
+  });
+
+  it('AppConfigModule.forRoot({ config }) 直接复用已解析实例，不再加载本地 .env', async () => {
+    const loadSpy = vi.spyOn(process, 'loadEnvFile').mockImplementation(() => {});
+    const preParsed = parseEnv({ ...BASE_ENV, LOG_LEVEL: 'warn' });
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppConfigModule.forRoot({ config: preParsed })],
+    }).compile();
+
+    const service = moduleRef.get(AppConfigService);
+    expect(service.value).toBe(preParsed);
+    expect(service.log.level).toBe('warn');
+    expect(service.cron.enabled).toBe(false);
+    expect(loadSpy).not.toHaveBeenCalled();
+
+    await moduleRef.close();
+  });
+});
+
+describe('parseCliArgs', () => {
+  it('解析常用开发覆盖开关，并兼容前导 -- 分隔符', () => {
+    const parsed = parseCliArgs([
+      '--',
+      '--no-docs',
+      '--verbose',
+      '--json-logs',
+      '--cron',
+      '-p',
+      '3005',
+      '--host',
+      '0.0.0.0',
+    ]);
+
+    expect(parsed.help).toBe(false);
+    expect(parsed.envOverrides).toEqual({
+      DOCS_ENABLED: 'false',
+      LOG_LEVEL: 'debug',
+      LOG_FORMAT: 'json',
+      CRON_ENABLED: 'true',
+      API_PORT: '3005',
+      API_HOST: '0.0.0.0',
+    });
+  });
+
+  it('未传选项时保持空覆盖，支持 --docs / --no-json-logs / --help 并拒绝未知参数', () => {
+    expect(parseCliArgs([])).toEqual({ help: false, envOverrides: {} });
+    expect(parseCliArgs(['--docs', '--no-json-logs', '--no-cron'])).toEqual({
+      help: false,
+      envOverrides: {
+        DOCS_ENABLED: 'true',
+        LOG_FORMAT: 'pretty',
+        CRON_ENABLED: 'false',
+      },
+    });
+    expect(parseCliArgs(['--help']).help).toBe(true);
+    expect(formatCliHelp()).toContain('--no-docs');
+    expect(() => parseCliArgs(['--unknown-flag'])).toThrow('Unknown option');
+  });
+});

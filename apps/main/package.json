@@ -1,0 +1,41 @@
+{
+  "name": "@moelian/main",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev",
+    "dev:lan": "nuxt dev --host 0.0.0.0",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "test": "vitest run",
+    "typecheck": "vue-tsc -b --noEmit"
+  },
+  "dependencies": {
+    "@mdi/font": "catalog:ui",
+    "@moelian/contracts": "workspace:*",
+    "@orpc/client": "catalog:orpc",
+    "@orpc/contract": "catalog:orpc",
+    "@orpc/openapi": "catalog:orpc",
+    "@pinia/nuxt": "catalog:nuxt",
+    "nuxt": "catalog:nuxt",
+    "pinia": "catalog:nuxt",
+    "qrcode": "catalog:utils",
+    "uuidv7": "catalog:utils",
+    "vue": "catalog:nuxt",
+    "vue-router": "catalog:nuxt",
+    "vuetify": "catalog:ui",
+    "vuetify-nuxt-module": "catalog:ui",
+    "zod": "catalog:utils"
+  },
+  "devDependencies": {
+    "@nuxt/test-utils": "catalog:test",
+    "@types/node": "catalog:types",
+    "@types/qrcode": "catalog:types",
+    "happy-dom": "catalog:test",
+    "sass-embedded": "catalog:ui",
+    "typescript": "catalog:types",
+    "vue-tsc": "catalog:types"
+  }
+}

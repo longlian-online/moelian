@@ -1,11 +1,13 @@
-# Nuxt dev/build outputs
+# Nuxt & EdgeOne dev/build outputs
 .output
+.edgeone
 .data
 .nuxt
 .nuxtrc
 .nitro
 .cache
 dist
+*.tsbuildinfo
 
 # Node dependencies
 node_modules
@@ -21,9 +23,16 @@ logs
 .idea
 .cspellcache
 
+# Local dev runtime data (local object storage, etc.)
+.local/
+
+# Design workflow scratch & review artifacts
+.impeccable/
+
 # Local env files
 .env
 .env.*
 !.env.example
+!.env.sit.example
 
-/generated/prisma
+**/generated/prisma

@@ -1,0 +1,180 @@
+import type { OxlintRule } from './comment-utils.mts';
+
+const MAIN_APP_FILE_RE = /(?:^|\/)apps\/main\/app\/(.+)$/;
+const DYNAMIC_PAGE_RE = /^pages\/(?:.+\/)?\[[^\]]+\](?:\.vue|\/index\.vue)$/;
+const PARAMS_SCHEMA_RE = /ParamsSchema$/;
+const WIDTH_MEDIA_QUERY_RE = /\(\s*(?:min|max)-width\s*:/i;
+
+const PUBLIC_API_FILE = 'composables/usePublicApi.ts';
+const DEVICE_COMPOSABLE_FILE = 'composables/useDevice.ts';
+const PUBLIC_CONTRACTS_SPECIFIER = '@moelian/contracts/public';
+const FORBIDDEN_ORPC_IMPORTS = new Set(['OpenAPILink', 'createORPCClient']);
+
+const MESSAGES = {
+  noPageMetaValidate:
+    '主站页面禁止使用 definePageMeta({ validate })（Nuxt 4 客户端初始化会触发 [NUXT_E1005] 且丢失导航壳）；请改用 @moelian/contracts/public 的 *ParamsSchema.safeParse 配合 setResponseStatus(..., 404) 与 <NotFoundState /> 统一承接。',
+  dynamicPageMustValidateParams:
+    '动态路由页面必须在入口导入 @moelian/contracts/public 的 *ParamsSchema 并调用 safeParse/parse 校验 route.params，禁止直接假设路由参数合法。',
+  noDirectOrpcClient:
+    "主站前端禁止直接构造 {{symbol}}；请统一使用 usePublicApi() 以保证 SSR/公网地址分流、credentials: 'omit' 与 oRPC 错误 statusCode 序列化保真。",
+  noAdHocViewportMediaQuery:
+    '禁止在脚本中散落 width 类 matchMedia 断点监听；请统一使用 useDevice() 的响应式 isMobile（或纯 CSS @media）以保证 SSR 零水合冲突。',
+};
+
+const getStaticPropertyName = (
+  node: { type: string; name?: unknown; value?: unknown },
+  computed: boolean,
+): string | null => {
+  if (!computed && node.type === 'Identifier' && typeof node.name === 'string') {
+    return node.name;
+  }
+  if (node.type === 'Literal' && typeof node.value === 'string') {
+    return node.value;
+  }
+  return null;
+};
+
+const extractStaticString = (node: {
+  type: string;
+  value?: unknown;
+  quasis?: Array<{ value: { cooked?: string | null; raw: string } }>;
+}): string | null => {
+  if (node.type === 'Literal' && typeof node.value === 'string') {
+    return node.value;
+  }
+  if (node.type === 'TemplateLiteral' && node.quasis !== undefined) {
+    return node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw).join('');
+  }
+  return null;
+};
+
+export const mainSsrSafety: OxlintRule = {
+  meta: {
+    docs: {
+      description:
+        'Enforce @moelian/main SSR error-boundary fidelity, dynamic-route Zod param validation, and single-source viewport reactivity.',
+    },
+    messages: MESSAGES,
+    schema: [],
+    type: 'problem',
+  },
+  create(context) {
+    const normalized = context.filename.replaceAll('\\', '/');
+    const match = MAIN_APP_FILE_RE.exec(normalized);
+    if (!match?.[1]) {
+      return {};
+    }
+
+    const relativePath = match[1];
+    const isPageFile = relativePath.startsWith('pages/');
+    const isDynamicPage = DYNAMIC_PAGE_RE.test(relativePath);
+    const isPublicApiFile = relativePath === PUBLIC_API_FILE;
+    const isDeviceFile = relativePath === DEVICE_COMPOSABLE_FILE;
+
+    const importedParamsSchemas = new Set<string>();
+    let validatedParamsWithSchema = false;
+
+    return {
+      ImportDeclaration(node) {
+        if (node.importKind === 'type') {
+          return;
+        }
+        const source = typeof node.source.value === 'string' ? node.source.value : '';
+
+        if (!isPublicApiFile) {
+          for (const specifier of node.specifiers) {
+            if (specifier.type !== 'ImportSpecifier' || specifier.importKind === 'type') {
+              continue;
+            }
+            const importedName =
+              specifier.imported.type === 'Identifier'
+                ? specifier.imported.name
+                : specifier.imported.value;
+            if (FORBIDDEN_ORPC_IMPORTS.has(importedName)) {
+              context.report({
+                node: specifier,
+                messageId: 'noDirectOrpcClient',
+                data: { symbol: importedName },
+              });
+            }
+          }
+        }
+
+        if (isDynamicPage && source === PUBLIC_CONTRACTS_SPECIFIER) {
+          for (const specifier of node.specifiers) {
+            if (specifier.type !== 'ImportSpecifier' || specifier.importKind === 'type') {
+              continue;
+            }
+            const importedName =
+              specifier.imported.type === 'Identifier'
+                ? specifier.imported.name
+                : specifier.imported.value;
+            if (PARAMS_SCHEMA_RE.test(importedName)) {
+              importedParamsSchemas.add(specifier.local.name);
+            }
+          }
+        }
+      },
+
+      CallExpression(node) {
+        if (
+          isPageFile &&
+          node.callee.type === 'Identifier' &&
+          node.callee.name === 'definePageMeta' &&
+          node.arguments[0]?.type === 'ObjectExpression'
+        ) {
+          for (const prop of node.arguments[0].properties) {
+            if (prop.type !== 'Property') {
+              continue;
+            }
+            const keyName = getStaticPropertyName(prop.key, prop.computed);
+            if (keyName === 'validate') {
+              context.report({
+                node: prop,
+                messageId: 'noPageMetaValidate',
+              });
+            }
+          }
+        }
+
+        if (
+          isDynamicPage &&
+          node.callee.type === 'MemberExpression' &&
+          node.callee.object.type === 'Identifier' &&
+          importedParamsSchemas.has(node.callee.object.name)
+        ) {
+          const methodName = getStaticPropertyName(node.callee.property, node.callee.computed);
+          if (methodName === 'safeParse' || methodName === 'parse') {
+            validatedParamsWithSchema = true;
+          }
+        }
+
+        if (!isDeviceFile) {
+          const isMatchMediaCall =
+            (node.callee.type === 'Identifier' && node.callee.name === 'matchMedia') ||
+            (node.callee.type === 'MemberExpression' &&
+              getStaticPropertyName(node.callee.property, node.callee.computed) === 'matchMedia');
+          const firstArg = node.arguments[0];
+          if (isMatchMediaCall && firstArg) {
+            const query = extractStaticString(firstArg);
+            if (query !== null && WIDTH_MEDIA_QUERY_RE.test(query)) {
+              context.report({
+                node: firstArg,
+                messageId: 'noAdHocViewportMediaQuery',
+              });
+            }
+          }
+        }
+      },
+
+      'Program:exit'(node) {
+        if (isDynamicPage && !validatedParamsWithSchema) {
+          context.report({
+            node,
+            messageId: 'dynamicPageMustValidateParams',
+          });
+        }
+      },
+    };
+  },
+};
