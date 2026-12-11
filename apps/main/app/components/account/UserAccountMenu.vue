@@ -1,11 +1,11 @@
 <script setup lang="ts">
-const { reader, loading, logout } = useReaderAuth();
+const { user, loading, logout } = useUserAuth();
 const { $tip } = useNuxtApp();
 const route = useRoute();
 const busy = ref(false);
 const accountTarget = computed(() => ({
   path: '/account',
-  query: { redirect: readerReturnPath(route.fullPath) },
+  query: { redirect: userReturnPath(route.fullPath) },
 }));
 const signOut = async () => {
   if (busy.value) return;
@@ -14,7 +14,7 @@ const signOut = async () => {
     await logout();
     $tip('已退出登录', { color: 'success' });
   } catch (error: unknown) {
-    $tip(readerErrorMessage(error), { color: 'error' });
+    $tip(userErrorMessage(error), { color: 'error' });
   } finally {
     busy.value = false;
   }
@@ -22,8 +22,8 @@ const signOut = async () => {
 </script>
 
 <template>
-  <div class="reader-account-menu">
-    <v-menu v-if="reader">
+  <div class="user-account-menu">
+    <v-menu v-if="user">
       <template #activator="{ props }">
         <v-btn
           v-bind="props"
@@ -31,11 +31,11 @@ const signOut = async () => {
           color="#996866"
           prepend-icon="mdi-account-circle-outline"
           :loading="busy"
-          :title="reader.username"
-          :aria-label="'用户菜单：' + reader.username"
-          class="reader-account-button"
+          :title="user.username"
+          :aria-label="'用户菜单：' + user.username"
+          class="user-account-button"
         >
-          <span class="reader-account-name">{{ reader.username }}</span>
+          <span class="user-account-name">{{ user.username }}</span>
         </v-btn>
       </template>
       <v-list rounded="lg" min-width="160">
@@ -49,7 +49,7 @@ const signOut = async () => {
       color="#996866"
       prepend-icon="mdi-account-circle-outline"
       :loading
-      class="reader-account-button"
+      class="user-account-button"
     >
       登录
     </v-btn>
@@ -57,15 +57,15 @@ const signOut = async () => {
 </template>
 
 <style scoped>
-.reader-account-menu {
+.user-account-menu {
   flex-shrink: 0;
 }
-.reader-account-button {
+.user-account-button {
   min-height: 44px;
   max-width: 172px;
   text-transform: none;
 }
-.reader-account-name {
+.user-account-name {
   display: block;
   max-width: 108px;
   overflow: hidden;

@@ -2,26 +2,26 @@
 import { z } from 'zod';
 
 import {
-  ReaderEmailSchema,
-  ReaderPasswordSchema,
-  ReaderRegisterBodySchema,
-} from '@moelian/contracts/reader';
-import type { ReaderAuthResponse, ReaderCodeResponse } from '@moelian/contracts/reader';
+  UserEmailSchema,
+  UserPasswordSchema,
+  UserRegisterBodySchema,
+} from '@moelian/contracts/user';
+import type { UserAuthResponse, UserCodeResponse } from '@moelian/contracts/user';
 
-const emit = defineEmits<{ authenticated: [auth: ReaderAuthResponse] }>();
+const emit = defineEmits<{ authenticated: [auth: UserAuthResponse] }>();
 const busy = defineModel<boolean>('busy', { required: true });
-const api = useReaderApi();
-const schema = ReaderRegisterBodySchema.extend({ confirmation: z.string() }).refine(
+const api = useUserApi();
+const schema = UserRegisterBodySchema.extend({ confirmation: z.string() }).refine(
   (value) => value.password === value.confirmation,
   { path: ['confirmation'], message: '两次输入的密码不一致' },
 );
 const fields = reactive({ username: '', email: '', password: '', confirmation: '', code: '' });
-const { conflicts, applyConflict } = useReaderRegistrationChecks(fields, api.checkRegistration);
+const { conflicts, applyConflict } = useUserRegistrationChecks(fields, api.checkRegistration);
 const attempted = ref(false);
 const emailAttempted = ref(false);
 const sending = ref(false);
 const remaining = ref(0);
-const delivery = ref<ReaderCodeResponse['delivery'] | null>(null);
+const delivery = ref<UserCodeResponse['delivery'] | null>(null);
 const codeError = ref('');
 const formError = ref('');
 let active = true;
@@ -34,13 +34,13 @@ const errors = computed(() =>
 );
 const emailError = computed(() => {
   if (conflicts.email) return '该邮箱已注册';
-  const result = ReaderEmailSchema.safeParse(fields.email);
+  const result = UserEmailSchema.safeParse(fields.email);
   return emailAttempted.value && !result.success
     ? result.error.issues[0]?.message
     : errors.value.email;
 });
 const passwordError = computed(() => {
-  const result = ReaderPasswordSchema.safeParse(fields.password);
+  const result = UserPasswordSchema.safeParse(fields.password);
   return fields.password && !result.success
     ? result.error.issues[0]?.message
     : errors.value.password;
@@ -74,7 +74,7 @@ const startCountdown = (seconds: number) => {
 const sendCode = async () => {
   if (sending.value || remaining.value > 0 || busy.value || conflicts.email) return;
   emailAttempted.value = true;
-  const email = ReaderEmailSchema.safeParse(fields.email);
+  const email = UserEmailSchema.safeParse(fields.email);
   if (!email.success) return;
   sending.value = true;
   delivery.value = null;
@@ -86,7 +86,7 @@ const sendCode = async () => {
     startCountdown(result.resendAfterSeconds);
   } catch (error: unknown) {
     if (!applyConflict(error)) {
-      codeError.value = readerErrorMessage(error, '验证码发送失败，请稍后重试。');
+      codeError.value = userErrorMessage(error, '验证码发送失败，请稍后重试。');
     }
   } finally {
     sending.value = false;
@@ -107,7 +107,7 @@ const submit = async () => {
     fields.confirmation = '';
     emit('authenticated', auth);
   } catch (error: unknown) {
-    if (!applyConflict(error)) formError.value = readerErrorMessage(error);
+    if (!applyConflict(error)) formError.value = userErrorMessage(error);
   } finally {
     busy.value = false;
   }
@@ -115,7 +115,7 @@ const submit = async () => {
 </script>
 
 <template>
-  <form class="reader-form" novalidate :aria-busy="busy" @submit.prevent="submit">
+  <form class="user-form" novalidate :aria-busy="busy" @submit.prevent="submit">
     <v-text-field
       v-model="fields.username"
       label="用户名"
@@ -148,7 +148,7 @@ const submit = async () => {
       hide-details="auto"
       required
     />
-    <div class="reader-code-row">
+    <div class="user-code-row">
       <v-text-field
         v-model="fields.code"
         label="邮箱验证码"
@@ -176,27 +176,23 @@ const submit = async () => {
         {{ remaining > 0 ? `${remaining} 秒后重发` : '获取验证码' }}
       </v-btn>
     </div>
-    <p v-if="codeError" class="reader-form-error" role="alert">{{ codeError }}</p>
-    <p v-else-if="delivery === 'file'" class="reader-form-note" role="status">
+    <p v-if="codeError" class="user-form-error" role="alert">{{ codeError }}</p>
+    <p v-else-if="delivery === 'file'" class="user-form-note" role="status">
       验证码在本地收件箱（.local/mail），请打开最新文件查看。
     </p>
-    <p v-else-if="delivery === 'smtp'" class="reader-form-note" role="status">
+    <p v-else-if="delivery === 'smtp'" class="user-form-note" role="status">
       邮件服务已接收验证码邮件，请检查收件箱和垃圾邮件。
     </p>
-    <ReaderPasswordField
-      v-model="fields.password"
-      :disabled="busy"
-      :error-messages="passwordError"
-    />
-    <p class="reader-form-note">密码为 8～64 位，支持英文字母、数字和半角符号。</p>
-    <ReaderPasswordField
+    <UserPasswordField v-model="fields.password" :disabled="busy" :error-messages="passwordError" />
+    <p class="user-form-note">密码为 8～64 位，支持英文字母、数字和半角符号。</p>
+    <UserPasswordField
       v-model="fields.confirmation"
       label="确认密码"
       name="confirm-password"
       :disabled="busy"
       :error-messages="errors.confirmation"
     />
-    <p v-if="formError" class="reader-form-error" role="alert">{{ formError }}</p>
+    <p v-if="formError" class="user-form-error" role="alert">{{ formError }}</p>
     <v-btn
       type="submit"
       color="#996866"

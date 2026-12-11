@@ -1,20 +1,20 @@
 import {
-  ReaderEmailSchema,
-  ReaderRegistrationConflictsSchema,
-  ReaderUsernameSchema,
-} from '@moelian/contracts/reader';
-import type { ReaderRegisterBody } from '@moelian/contracts/reader';
+  UserEmailSchema,
+  UserRegistrationConflictsSchema,
+  UserUsernameSchema,
+} from '@moelian/contracts/user';
+import type { UserRegisterBody } from '@moelian/contracts/user';
 
 const CHECK_DELAY_MS = 500;
 
-export const useReaderRegistrationChecks = (
-  fields: Pick<ReaderRegisterBody, 'email' | 'username'>,
-  checkRegistration: ReturnType<typeof useReaderApi>['checkRegistration'],
+export const useUserRegistrationChecks = (
+  fields: Pick<UserRegisterBody, 'email' | 'username'>,
+  checkRegistration: ReturnType<typeof useUserApi>['checkRegistration'],
 ) => {
   const conflicts = reactive({ email: false, username: false });
 
   const watchField = (field: keyof typeof fields) => {
-    const schema = field === 'email' ? ReaderEmailSchema : ReaderUsernameSchema;
+    const schema = field === 'email' ? UserEmailSchema : UserUsernameSchema;
     watch(
       () => fields[field],
       (value, _, onCleanup) => {
@@ -46,14 +46,14 @@ export const useReaderRegistrationChecks = (
 
   const applyConflict = (error: unknown): boolean => {
     if (
-      extractOrpcErrorCode(error) !== 'READER_ACCOUNT_CONFLICT' ||
+      extractOrpcErrorCode(error) !== 'USER_ACCOUNT_CONFLICT' ||
       typeof error !== 'object' ||
       error === null ||
       !('data' in error)
     ) {
       return false;
     }
-    const parsed = ReaderRegistrationConflictsSchema.safeParse(error.data);
+    const parsed = UserRegistrationConflictsSchema.safeParse(error.data);
     if (!parsed.success) return false;
     conflicts.email ||= parsed.data.email;
     conflicts.username ||= parsed.data.username;

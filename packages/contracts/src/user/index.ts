@@ -5,108 +5,108 @@ import { authBase, publicBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 import {
-  ReaderAuthResponseSchema,
-  ReaderCodeBodySchema,
-  ReaderCodeResponseSchema,
-  ReaderLoginBodySchema,
-  ReaderProfileSchema,
-  ReaderRegisterBodySchema,
-  ReaderRegistrationCheckBodySchema,
-  ReaderRegistrationConflictsSchema,
+  UserAuthResponseSchema,
+  UserCodeBodySchema,
+  UserCodeResponseSchema,
+  UserLoginBodySchema,
+  UserProfileSchema,
+  UserRegisterBodySchema,
+  UserRegistrationCheckBodySchema,
+  UserRegistrationConflictsSchema,
 } from './schemas.ts';
 
 const registrationConflict = {
-  ...DOMAIN_ERRORS.READER_ACCOUNT_CONFLICT,
-  data: ReaderRegistrationConflictsSchema,
+  ...DOMAIN_ERRORS.USER_ACCOUNT_CONFLICT,
+  data: UserRegistrationConflictsSchema,
 };
 
 const checkRegistration = publicBase
   .meta(
     openapi({
       method: 'POST',
-      path: '/reader/auth/register/check',
+      path: '/user/auth/register/check',
       inputStructure: 'detailed',
-      tags: ['Reader'],
+      tags: ['User'],
       summary: '检查用户名和邮箱是否已注册',
     }),
     bodyLimit({ maxBytes: 4 * 1024 }),
   )
-  .input(z.object({ body: ReaderRegistrationCheckBodySchema }))
-  .output(ReaderRegistrationConflictsSchema);
+  .input(z.object({ body: UserRegistrationCheckBodySchema }))
+  .output(UserRegistrationConflictsSchema);
 
 const sendCode = publicBase
   .meta(
     openapi({
       method: 'POST',
-      path: '/reader/auth/code',
+      path: '/user/auth/code',
       inputStructure: 'detailed',
-      tags: ['Reader'],
+      tags: ['User'],
       summary: '发送注册验证码',
     }),
     bodyLimit({ maxBytes: 4 * 1024 }),
   )
-  .errors({ READER_ACCOUNT_CONFLICT: registrationConflict })
-  .input(z.object({ body: ReaderCodeBodySchema }))
-  .output(ReaderCodeResponseSchema);
+  .errors({ USER_ACCOUNT_CONFLICT: registrationConflict })
+  .input(z.object({ body: UserCodeBodySchema }))
+  .output(UserCodeResponseSchema);
 
 const register = publicBase
   .meta(
     openapi({
       method: 'POST',
-      path: '/reader/auth/register',
+      path: '/user/auth/register',
       inputStructure: 'detailed',
-      tags: ['Reader'],
-      summary: '读者注册',
+      tags: ['User'],
+      summary: '用户注册',
       successStatus: 201,
     }),
     bodyLimit({ maxBytes: 4 * 1024 }),
   )
   .errors({
-    READER_CODE_INVALID: DOMAIN_ERRORS.READER_CODE_INVALID,
-    READER_ACCOUNT_CONFLICT: registrationConflict,
+    USER_CODE_INVALID: DOMAIN_ERRORS.USER_CODE_INVALID,
+    USER_ACCOUNT_CONFLICT: registrationConflict,
   })
-  .input(z.object({ body: ReaderRegisterBodySchema }))
-  .output(ReaderAuthResponseSchema);
+  .input(z.object({ body: UserRegisterBodySchema }))
+  .output(UserAuthResponseSchema);
 
 const login = publicBase
   .meta(
     openapi({
       method: 'POST',
-      path: '/reader/auth/login',
+      path: '/user/auth/login',
       inputStructure: 'detailed',
-      tags: ['Reader'],
-      summary: '读者登录',
+      tags: ['User'],
+      summary: '用户登录',
     }),
     bodyLimit({ maxBytes: 4 * 1024 }),
   )
   .errors({ INVALID_CREDENTIALS: DOMAIN_ERRORS.INVALID_CREDENTIALS })
-  .input(z.object({ body: ReaderLoginBodySchema }))
-  .output(ReaderAuthResponseSchema);
+  .input(z.object({ body: UserLoginBodySchema }))
+  .output(UserAuthResponseSchema);
 
 const me = authBase
   .meta(
     openapi({
       method: 'GET',
-      path: '/reader/me',
+      path: '/user/me',
       inputStructure: 'detailed',
-      tags: ['Reader'],
-      summary: '当前读者',
+      tags: ['User'],
+      summary: '当前用户',
       spec: (current) => ({
         ...current,
         security: [{ bearerAuth: [] }],
       }),
     }),
   )
-  .output(ReaderProfileSchema);
+  .output(UserProfileSchema);
 
 const logout = authBase
   .meta(
     openapi({
       method: 'POST',
-      path: '/reader/auth/logout',
+      path: '/user/auth/logout',
       inputStructure: 'detailed',
-      tags: ['Reader'],
-      summary: '读者退出登录',
+      tags: ['User'],
+      summary: '用户退出登录',
       successStatus: 204,
       spec: (current) => ({
         ...current,
@@ -116,6 +116,6 @@ const logout = authBase
   )
   .output(z.void());
 
-export const readerContract = { checkRegistration, sendCode, register, login, me, logout };
+export const userContract = { checkRegistration, sendCode, register, login, me, logout };
 
 export * from './schemas.ts';

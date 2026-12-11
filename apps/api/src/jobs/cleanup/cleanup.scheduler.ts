@@ -3,19 +3,18 @@ import { Cron } from '@nestjs/schedule';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
-import { ReaderCodesService } from '#modules/readers/reader-codes.service.ts';
-import { ReaderSessionsService } from '#modules/readers/reader-sessions.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
+import { UsersService } from '#modules/users/users.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 
-type CleanupFailureTarget = 'resources' | 'sessions' | 'readerSessions' | 'readerCodes';
+type CleanupFailureTarget = 'resources' | 'sessions' | 'userSessions' | 'userCodes';
 
 export interface CleanupRunResult {
   resourcesCleaned: number;
   sessionsCleaned: number;
-  readerSessionsCleaned: number;
-  readerCodesCleaned: number;
+  userSessionsCleaned: number;
+  userCodesCleaned: number;
   failures: Array<CleanupFailureTarget>;
 }
 
@@ -25,8 +24,7 @@ export class CleanupScheduler {
     private readonly config: AppConfigService,
     private readonly resourcesService: ResourcesService,
     private readonly sessionsService: SessionsService,
-    private readonly readerSessionsService: ReaderSessionsService,
-    private readonly readerCodesService: ReaderCodesService,
+    private readonly usersService: UsersService,
     private readonly logger: AppLoggerService,
   ) {}
 
@@ -46,8 +44,8 @@ export class CleanupScheduler {
 
     let resourcesCleaned = 0;
     let sessionsCleaned = 0;
-    let readerSessionsCleaned = 0;
-    let readerCodesCleaned = 0;
+    let userSessionsCleaned = 0;
+    let userCodesCleaned = 0;
     const failures: Array<CleanupFailureTarget> = [];
 
     try {
@@ -65,33 +63,33 @@ export class CleanupScheduler {
     }
 
     try {
-      readerSessionsCleaned = await this.readerSessionsService.cleanExpired();
+      userSessionsCleaned = await this.usersService.cleanExpiredSessions();
     } catch (error: unknown) {
-      failures.push('readerSessions');
-      this.logger.warn('过期读者会话清理失败', { event: 'cleanup.reader_sessions.failed', error });
+      failures.push('userSessions');
+      this.logger.warn('过期用户会话清理失败', { event: 'cleanup.user_sessions.failed', error });
     }
 
     try {
-      readerCodesCleaned = await this.readerCodesService.cleanExpired();
+      userCodesCleaned = await this.usersService.cleanExpiredCodes();
     } catch (error: unknown) {
-      failures.push('readerCodes');
-      this.logger.warn('过期读者验证码清理失败', { event: 'cleanup.reader_codes.failed', error });
+      failures.push('userCodes');
+      this.logger.warn('过期用户验证码清理失败', { event: 'cleanup.user_codes.failed', error });
     }
 
     this.logger.info('定时清理任务执行完成', {
       event: 'cleanup.run.completed',
       resources_cleaned: resourcesCleaned,
       sessions_cleaned: sessionsCleaned,
-      reader_sessions_cleaned: readerSessionsCleaned,
-      reader_codes_cleaned: readerCodesCleaned,
+      user_sessions_cleaned: userSessionsCleaned,
+      user_codes_cleaned: userCodesCleaned,
       failures,
     });
 
     return {
       resourcesCleaned,
       sessionsCleaned,
-      readerSessionsCleaned,
-      readerCodesCleaned,
+      userSessionsCleaned,
+      userCodesCleaned,
       failures,
     };
   }

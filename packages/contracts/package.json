@@ -9,7 +9,7 @@
     "./common": "./src/common/index.ts",
     "./errors": "./src/errors.ts",
     "./public": "./src/public/index.ts",
-    "./reader": "./src/reader/index.ts"
+    "./user": "./src/user/index.ts"
   },
   "scripts": {
     "test": "vitest run --environment node --dir tests"

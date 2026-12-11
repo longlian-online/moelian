@@ -4,9 +4,9 @@ import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
 import { Public } from '#infra/security/auth.decorators.ts';
-import { readerContract } from '@moelian/contracts/reader';
+import { userContract } from '@moelian/contracts/user';
 
-import { ReadersService } from './readers.service.ts';
+import { UsersService } from './users.service.ts';
 
 const BEARER_TOKEN_PATTERN = /^Bearer\s+(\S+)$/i;
 
@@ -18,52 +18,52 @@ const extractBearerToken = (header: string | undefined): string | undefined => {
 
 @Public()
 @Controller()
-export class ReadersController {
-  constructor(private readonly readersService: ReadersService) {}
+export class UsersController {
+  constructor(private readonly usersService: UsersService) {}
 
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @Implement(readerContract.checkRegistration)
+  @Implement(userContract.checkRegistration)
   checkRegistration() {
-    return implement(readerContract.checkRegistration).handler(({ input }) =>
-      this.readersService.checkRegistration(input.body),
+    return implement(userContract.checkRegistration).handler(({ input }) =>
+      this.usersService.checkRegistration(input.body),
     );
   }
 
   @Throttle({ default: { limit: 5, ttl: 10 * 60_000 } })
-  @Implement(readerContract.sendCode)
+  @Implement(userContract.sendCode)
   sendCode() {
-    return implement(readerContract.sendCode).handler(({ input }) =>
-      this.readersService.sendCode(input.body.email),
+    return implement(userContract.sendCode).handler(({ input }) =>
+      this.usersService.sendCode(input.body.email),
     );
   }
 
   @Throttle({ default: { limit: 10, ttl: 10 * 60_000 } })
-  @Implement(readerContract.register)
+  @Implement(userContract.register)
   register(@Headers('authorization') authorization: string | undefined) {
     const previousToken = extractBearerToken(authorization);
-    return implement(readerContract.register).handler(({ input }) =>
-      this.readersService.register(input.body, previousToken),
+    return implement(userContract.register).handler(({ input }) =>
+      this.usersService.register(input.body, previousToken),
     );
   }
 
   @Throttle({ default: { limit: 10, ttl: 10 * 60_000 } })
-  @Implement(readerContract.login)
+  @Implement(userContract.login)
   login(@Headers('authorization') authorization: string | undefined) {
     const previousToken = extractBearerToken(authorization);
-    return implement(readerContract.login).handler(({ input }) =>
-      this.readersService.login(input.body, previousToken),
+    return implement(userContract.login).handler(({ input }) =>
+      this.usersService.login(input.body, previousToken),
     );
   }
 
-  @Implement(readerContract.me)
+  @Implement(userContract.me)
   me(@Headers('authorization') authorization: string | undefined) {
     const token = extractBearerToken(authorization);
-    return implement(readerContract.me).handler(() => this.readersService.me(token));
+    return implement(userContract.me).handler(() => this.usersService.me(token));
   }
 
-  @Implement(readerContract.logout)
+  @Implement(userContract.logout)
   logout(@Headers('authorization') authorization: string | undefined) {
     const token = extractBearerToken(authorization);
-    return implement(readerContract.logout).handler(() => this.readersService.logout(token));
+    return implement(userContract.logout).handler(() => this.usersService.logout(token));
   }
 }

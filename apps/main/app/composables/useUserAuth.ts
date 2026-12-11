@@ -1,30 +1,30 @@
-import type { ReaderAuthResponse, ReaderProfile } from '@moelian/contracts/reader';
+import type { UserAuthResponse, UserProfile } from '@moelian/contracts/user';
 
-export const useReaderAuth = () => {
-  const api = useReaderApi();
-  const reader = useState<ReaderProfile | null>('reader-profile', () => null);
-  const ready = useState('reader-ready', () => false);
-  const loading = useState('reader-loading', () => false);
-  const version = useState('reader-session-version', () => 0);
+export const useUserAuth = () => {
+  const api = useUserApi();
+  const user = useState<UserProfile | null>('user-profile', () => null);
+  const ready = useState('user-ready', () => false);
+  const loading = useState('user-loading', () => false);
+  const version = useState('user-session-version', () => 0);
 
-  const accept = (auth: ReaderAuthResponse | null) => {
+  const accept = (auth: UserAuthResponse | null) => {
     version.value += 1;
-    writeReaderToken(auth?.token ?? null);
-    reader.value = auth?.reader ?? null;
+    writeUserToken(auth?.token ?? null);
+    user.value = auth?.user ?? null;
     ready.value = true;
     loading.value = false;
   };
 
-  const acceptProfile = (profile: ReaderProfile) => {
+  const acceptProfile = (profile: UserProfile) => {
     version.value += 1;
-    reader.value = profile;
+    user.value = profile;
     ready.value = true;
     loading.value = false;
   };
 
   const refresh = async (force = false) => {
     if (!import.meta.client || loading.value || (ready.value && !force)) return;
-    if (!readReaderToken()) {
+    if (!readUserToken()) {
       accept(null);
       return;
     }
@@ -46,7 +46,7 @@ export const useReaderAuth = () => {
   };
 
   return {
-    reader: readonly(reader),
+    user: readonly(user),
     loading: readonly(loading),
     refresh,
     accept,

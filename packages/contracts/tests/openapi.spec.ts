@@ -8,12 +8,12 @@ type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 const HTTP_METHODS: Array<HttpMethod> = ['get', 'post', 'put', 'patch', 'delete'];
 
 const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
-  ['/reader/auth/code', 'post'],
-  ['/reader/auth/register/check', 'post'],
-  ['/reader/auth/register', 'post'],
-  ['/reader/auth/login', 'post'],
-  ['/reader/auth/logout', 'post'],
-  ['/reader/me', 'get'],
+  ['/user/auth/code', 'post'],
+  ['/user/auth/register/check', 'post'],
+  ['/user/auth/register', 'post'],
+  ['/user/auth/login', 'post'],
+  ['/user/auth/logout', 'post'],
+  ['/user/me', 'get'],
   ['/auth/login', 'post'],
   ['/auth/refresh', 'post'],
   ['/auth/logout', 'post'],

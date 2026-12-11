@@ -11,10 +11,10 @@ describe('bodyLimit route metadata', () => {
     expect(routes).toHaveLength(16);
     expect(routes).toEqual(
       expect.arrayContaining([
-        { path: '/reader/auth/code', method: 'POST', maxBytes: 4096, strict: true },
-        { path: '/reader/auth/register/check', method: 'POST', maxBytes: 4096, strict: true },
-        { path: '/reader/auth/register', method: 'POST', maxBytes: 4096, strict: true },
-        { path: '/reader/auth/login', method: 'POST', maxBytes: 4096, strict: true },
+        { path: '/user/auth/code', method: 'POST', maxBytes: 4096, strict: true },
+        { path: '/user/auth/register/check', method: 'POST', maxBytes: 4096, strict: true },
+        { path: '/user/auth/register', method: 'POST', maxBytes: 4096, strict: true },
+        { path: '/user/auth/login', method: 'POST', maxBytes: 4096, strict: true },
         { path: '/public/feedbacks', method: 'POST', maxBytes: 16 * 1024, strict: true },
         {
           path: '/public/reader-classifications',

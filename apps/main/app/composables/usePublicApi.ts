@@ -5,14 +5,14 @@ import { OpenAPILink } from '@orpc/openapi/fetch';
 
 import { resolveErrorStatus } from '@moelian/contracts/errors';
 import { publicContract } from '@moelian/contracts/public';
-import { readerContract } from '@moelian/contracts/reader';
+import { userContract } from '@moelian/contracts/user';
 
 interface PublicApiCallContext {
   keepalive?: boolean;
 }
 
 export type PublicApiClient = ContractRouterClient<typeof publicContract, PublicApiCallContext>;
-type ReaderApiClient = ContractRouterClient<typeof readerContract>;
+type UserApiClient = ContractRouterClient<typeof userContract>;
 
 interface PublicApiRuntimeConfig {
   apiInternalBaseUrl?: string;
@@ -33,7 +33,7 @@ const TRAILING_SLASH_RE = /\/+$/;
 const POSITIVE_INT_STRING_RE = /^\d+$/;
 
 const clientCacheByNuxtApp = new WeakMap<object, PublicApiClient>();
-const readerClientCacheByNuxtApp = new WeakMap<object, ReaderApiClient>();
+const userClientCacheByNuxtApp = new WeakMap<object, UserApiClient>();
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -136,40 +136,40 @@ export const usePublicApi = (): PublicApiClient => {
   return client;
 };
 
-const READER_TOKEN_STORAGE_KEY = 'moelian_reader_token';
+const USER_TOKEN_STORAGE_KEY = 'moelian_user_token';
 
-export const readReaderToken = (): string | null => {
+export const readUserToken = (): string | null => {
   if (!import.meta.client) return null;
   try {
-    const token = window.localStorage.getItem(READER_TOKEN_STORAGE_KEY);
+    const token = window.localStorage.getItem(USER_TOKEN_STORAGE_KEY);
     return token && token.length > 0 ? token : null;
   } catch {
     return null;
   }
 };
 
-export const writeReaderToken = (token: string | null): void => {
+export const writeUserToken = (token: string | null): void => {
   if (!import.meta.client) return;
   try {
     if (token) {
-      window.localStorage.setItem(READER_TOKEN_STORAGE_KEY, token);
+      window.localStorage.setItem(USER_TOKEN_STORAGE_KEY, token);
     } else {
-      window.localStorage.removeItem(READER_TOKEN_STORAGE_KEY);
+      window.localStorage.removeItem(USER_TOKEN_STORAGE_KEY);
     }
   } catch {
     // pass
   }
 };
 
-export const createReaderApiClient = (
+export const createUserApiClient = (
   baseUrl: string,
   baseFetch: typeof fetch = globalThis.fetch,
-): ReaderApiClient => {
-  const link = new OpenAPILink(readerContract, {
+): UserApiClient => {
+  const link = new OpenAPILink(userContract, {
     ...resolvePublicApiEndpoint(baseUrl),
     fetch: (requestUrl, init) => {
       const headers = new Headers(init.headers);
-      const token = readReaderToken();
+      const token = readUserToken();
       if (token && !headers.has('authorization')) {
         headers.set('authorization', `Bearer ${token}`);
       }
@@ -184,12 +184,12 @@ export const createReaderApiClient = (
   return createORPCClient(link);
 };
 
-export const useReaderApi = (): ReaderApiClient => {
+export const useUserApi = (): UserApiClient => {
   const app = useNuxtApp();
-  const cached = readerClientCacheByNuxtApp.get(app);
+  const cached = userClientCacheByNuxtApp.get(app);
   if (cached) return cached;
-  const client = createReaderApiClient(resolvePublicApiBaseUrl(useRuntimeConfig(), false));
-  readerClientCacheByNuxtApp.set(app, client);
+  const client = createUserApiClient(resolvePublicApiBaseUrl(useRuntimeConfig(), false));
+  userClientCacheByNuxtApp.set(app, client);
   return client;
 };
 

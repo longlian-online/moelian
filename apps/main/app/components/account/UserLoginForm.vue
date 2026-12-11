@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { z } from 'zod';
 
-import { ReaderLoginBodySchema } from '@moelian/contracts/reader';
-import type { ReaderAuthResponse } from '@moelian/contracts/reader';
+import { UserLoginBodySchema } from '@moelian/contracts/user';
+import type { UserAuthResponse } from '@moelian/contracts/user';
 
-const emit = defineEmits<{ authenticated: [auth: ReaderAuthResponse] }>();
+const emit = defineEmits<{ authenticated: [auth: UserAuthResponse] }>();
 const busy = defineModel<boolean>('busy', { required: true });
-const api = useReaderApi();
+const api = useUserApi();
 const identifier = ref('');
 const password = ref('');
 const attempted = ref(false);
 const formError = ref('');
 const validation = computed(() =>
-  ReaderLoginBodySchema.safeParse({ identifier: identifier.value, password: password.value }),
+  UserLoginBodySchema.safeParse({ identifier: identifier.value, password: password.value }),
 );
 const errors = computed(() =>
   attempted.value && !validation.value.success
@@ -35,7 +35,7 @@ const submit = async () => {
     password.value = '';
     emit('authenticated', auth);
   } catch (error: unknown) {
-    formError.value = readerErrorMessage(error);
+    formError.value = userErrorMessage(error);
   } finally {
     busy.value = false;
   }
@@ -43,7 +43,7 @@ const submit = async () => {
 </script>
 
 <template>
-  <form class="reader-form" novalidate :aria-busy="busy" @submit.prevent="submit">
+  <form class="user-form" novalidate :aria-busy="busy" @submit.prevent="submit">
     <v-text-field
       v-model="identifier"
       label="用户名或邮箱"
@@ -59,13 +59,13 @@ const submit = async () => {
       hide-details="auto"
       required
     />
-    <ReaderPasswordField
+    <UserPasswordField
       v-model="password"
       autocomplete="current-password"
       :disabled="busy"
       :error-messages="errors.password"
     />
-    <p v-if="formError" class="reader-form-error" role="alert">{{ formError }}</p>
+    <p v-if="formError" class="user-form-error" role="alert">{{ formError }}</p>
     <v-btn
       type="submit"
       color="#996866"

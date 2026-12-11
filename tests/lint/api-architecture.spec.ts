@@ -210,9 +210,9 @@ const flattenPropertyAccess = (expr: ts.Expression): Array<string> | null => {
 const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   admin: ['admins'],
   adminRefreshSession: ['sessions'],
-  user: ['readers'],
-  userSession: ['readers'],
-  userEmailVerification: ['readers'],
+  user: ['users'],
+  userSession: ['users'],
+  userEmailVerification: ['users'],
   work: ['works'],
   tag: ['tags'],
   workTag: ['tags', 'works'],

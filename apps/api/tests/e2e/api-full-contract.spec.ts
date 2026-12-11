@@ -188,7 +188,7 @@ describe('Full AppModule E2E 契约与安全验收（PGlite 真实库）', () =>
       0,
     );
     expect(operationCount).toBe(63);
-    expect(spec.paths['/reader/me']).toHaveProperty('get');
+    expect(spec.paths['/user/me']).toHaveProperty('get');
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);

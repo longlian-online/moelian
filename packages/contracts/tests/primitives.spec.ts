@@ -389,8 +389,8 @@ describe('errors and contract bases', () => {
     expect(Object.keys(DOMAIN_ERROR_STATUS_MAP).toSorted()).toEqual(
       Object.keys(DOMAIN_ERRORS).toSorted(),
     );
-    expect(DOMAIN_ERROR_STATUS_MAP.READER_CODE_INVALID).toBe(400);
-    expect(DOMAIN_ERROR_STATUS_MAP.READER_ACCOUNT_CONFLICT).toBe(409);
+    expect(DOMAIN_ERROR_STATUS_MAP.USER_CODE_INVALID).toBe(400);
+    expect(DOMAIN_ERROR_STATUS_MAP.USER_ACCOUNT_CONFLICT).toBe(409);
     expect(DOMAIN_ERRORS).not.toHaveProperty('USER_DISABLED');
     expect(DOMAIN_ERRORS).not.toHaveProperty('UPLOAD_BATCH_EXPIRED');
     expect(DOMAIN_ERRORS).not.toHaveProperty('CHAPTER_UPLOADING');
