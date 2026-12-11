@@ -30,11 +30,11 @@ import {
   USER_CODE_COOLDOWN_SECONDS,
   USER_CODE_MAX_ATTEMPTS,
   USER_CODE_TTL_MS,
-  USER_PROFILE_SELECT,
   USER_SESSION_REFRESH_THRESHOLD_MS,
   USER_SESSION_RETENTION_MS,
   USER_SESSION_TTL_MS,
 } from './users.constants.ts';
+import { USER_PROFILE_SELECT, UsersMapper } from './users.mapper.ts';
 
 const TOKEN_PATTERN = /^[\w-]{43}$/;
 
@@ -62,6 +62,7 @@ export class UsersService {
     @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly config: AppConfigService,
     private readonly mail: MailService,
+    private readonly mapper: UsersMapper,
   ) {}
 
   async checkRegistration(input: UserRegistrationCheckBody): Promise<UserRegistrationConflicts> {
@@ -73,10 +74,7 @@ export class UsersService {
       where: { OR: conditions },
       select: { username: true, email: true },
     });
-    return {
-      username: users.some((user) => user.username === input.username),
-      email: users.some((user) => user.email === input.email),
-    };
+    return this.mapper.toRegistrationConflicts(users, input);
   }
 
   async sendCode(email: string): Promise<UserCodeResponse> {
@@ -106,11 +104,7 @@ export class UsersService {
     }
 
     try {
-      const delivery = await this.mail.send({
-        to: email,
-        subject: 'moelian 注册验证码',
-        text: `你的 moelian 注册验证码是 ${code}，10 分钟内有效。请勿将验证码告诉他人。如果不是你发起的注册，请忽略此邮件。`,
-      });
+      const delivery = await this.mail.send(this.mapper.toVerificationMail(email, code));
       return { delivery, resendAfterSeconds: USER_CODE_COOLDOWN_SECONDS };
     } catch (error: unknown) {
       await this.db.userEmailVerification.deleteMany({ where: { email, id } });
@@ -135,7 +129,7 @@ export class UsersService {
           select: USER_PROFILE_SELECT,
         });
         const token = await this.createSessionInTx(tx, user.id, previousToken);
-        return { token, user };
+        return this.mapper.toAuthResponse(user, token);
       });
       if (!issued) {
         throw new AppError('USER_CODE_INVALID');
@@ -167,7 +161,7 @@ export class UsersService {
     const token = await this.db.$transaction((tx) =>
       this.createSessionInTx(tx, user.id, previousToken),
     );
-    return { token, user: { id: user.id, username: user.username } };
+    return this.mapper.toAuthResponse(user, token);
   }
 
   async me(token: string | undefined): Promise<UserProfile> {
@@ -197,7 +191,7 @@ export class UsersService {
         data: { expires_at: new Date(now.getTime() + USER_SESSION_TTL_MS) },
       });
     }
-    return session.user;
+    return this.mapper.toProfile(session.user);
   }
 
   async logout(token: string | undefined): Promise<void> {

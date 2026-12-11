@@ -27,7 +27,8 @@
 - 契约与校验：`packages/contracts/src/user/`
 - 后端模块：`apps/api/src/modules/users/`
   - `users.controller.ts`：统一承载全部 6 个用户接口
-  - `users.service.ts`：组合 `DB_CLIENT` 与 `MailService`，统一处理注册、登录、查重、发码核销、Bearer 会话与隐式续期、登出及过期清理
+  - `users.service.ts`：组合 `DB_CLIENT`、`MailService` 与 `UsersMapper`，统一处理注册、登录、查重、发码核销、Bearer 会话与隐式续期、登出及过期清理
+  - `users.mapper.ts`：声明 `USER_PROFILE_SELECT`，负责用户资料、鉴权响应、注册冲突与验证码邮件的纯映射
 - 邮件发送：`apps/api/src/infra/mail/`
 - 主站前端：`apps/main/app/pages/account.vue`、`apps/main/app/components/account/`、`apps/main/app/composables/useUserAuth.ts`
 
