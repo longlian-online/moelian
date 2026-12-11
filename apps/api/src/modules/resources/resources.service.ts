@@ -293,8 +293,8 @@ export class ResourcesService {
     return result.count === 1;
   }
 
-  async cleanExpiredResources(): Promise<number> {
-    const cutoff = new Date(Date.now() - EXPIRED_RESOURCE_THRESHOLD_MS);
+  async cleanExpiredResources(runAt: Date): Promise<number> {
+    const cutoff = new Date(runAt.getTime() - EXPIRED_RESOURCE_THRESHOLD_MS);
     const resources = await this.db.resource.findMany({
       where: {
         status: ResourceStatus.Pending,
@@ -305,9 +305,8 @@ export class ResourcesService {
 
     for (const item of resources) {
       try {
-        const now = new Date();
         // oxlint-disable-next-line eslint/no-await-in-loop -- 按序抢占与清理外部 COS 对象，避免并发冲击连接池与对象存储
-        const claimed = await this.claimExpired(item.id, cutoff, now);
+        const claimed = await this.claimExpired(item.id, cutoff, runAt);
         if (!claimed) continue;
         if (isDirectoryResourceType(item.type)) {
           // oxlint-disable-next-line eslint/no-await-in-loop -- 与抢占严格串行，确保对象存储清理成功后再删 DB

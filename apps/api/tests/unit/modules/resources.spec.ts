@@ -215,8 +215,11 @@ describe('ResourceUrlService & ResourcesService', () => {
       logger as unknown as AppLoggerService,
     );
 
-    const cleaned = await service.cleanExpiredResources();
+    const runAt = new Date();
+    const cleaned = await service.cleanExpiredResources(runAt);
     expect(cleaned).toBe(2);
+    // 相同 runAt 重复执行幂等，不重复删除已处理项
+    await expect(service.cleanExpiredResources(runAt)).resolves.toBe(0);
     expect(storage.deleteObject).toHaveBeenCalledTimes(2);
     expect(storage.deleteObject).toHaveBeenCalledWith('Cover/a.png');
     expect(storage.deleteObject).toHaveBeenCalledWith('Cover/c.png');

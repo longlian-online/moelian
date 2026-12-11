@@ -134,6 +134,8 @@ const AppConfigSchema = z
     API_PUBLIC_URL: z.string().trim().optional(),
     API_TRUST_PROXY: TrustProxySchema,
     DATABASE_URL: z.string().trim().min(1, '必须提供 DATABASE_URL'),
+    REDIS_URL: z.string().trim().optional(),
+    REDIS_KEY_PREFIX: z.string().trim().optional(),
     JWT_SECRET: z.string().optional(),
     NUXT_APP_SECRET: z.string().optional(),
     AUTH_COOKIE_DOMAIN: z.string().trim().optional(),
@@ -190,6 +192,19 @@ const AppConfigSchema = z
       return z.NEVER;
     }
 
+    const cronEnabled = env.CRON_ENABLED ?? false;
+    const redisUrl = env.REDIS_URL && env.REDIS_URL.length > 0 ? env.REDIS_URL : undefined;
+    if (isProduction && cronEnabled && !redisUrl) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['REDIS_URL'],
+        message: '生产环境启用 CRON_ENABLED=true 时必须提供 REDIS_URL 以启用分布式锁',
+      });
+      return z.NEVER;
+    }
+    const redisKeyPrefix =
+      env.REDIS_KEY_PREFIX && env.REDIS_KEY_PREFIX.length > 0 ? env.REDIS_KEY_PREFIX : 'moelian';
+
     const defaultOrigins = isProduction ? [] : DEFAULT_DEV_CORS_ORIGINS;
     const allowedOrigins = parseOriginList(env.CORS_ALLOWED_ORIGINS, defaultOrigins);
     const publicUrl =
@@ -214,6 +229,10 @@ const AppConfigSchema = z
       }),
       database: Object.freeze({
         url: env.DATABASE_URL,
+      }),
+      redis: Object.freeze({
+        url: redisUrl,
+        keyPrefix: redisKeyPrefix,
       }),
       auth: Object.freeze({
         jwtSecret,
@@ -250,7 +269,7 @@ const AppConfigSchema = z
         enabled: env.DOCS_ENABLED ?? env.NODE_ENV === 'development',
       }),
       cron: Object.freeze({
-        enabled: env.CRON_ENABLED ?? false,
+        enabled: cronEnabled,
       }),
     });
   });

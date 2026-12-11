@@ -1,47 +1,44 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 
-import { AppConfigService } from '#infra/config/app-config.service.ts';
-import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { JobRegistryService } from '#infra/scheduler/job-registry.service.ts';
+import type { ScheduledJobSpec } from '#infra/scheduler/job-registry.service.ts';
+import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
+import type { JobExecutionResult } from '#infra/scheduler/job-runner.service.ts';
 import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
 import type { WorkHourlyMetricRefreshResult } from '#modules/analytics/analytics-metrics.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 
-@Injectable()
-export class WorkMetricsScheduler {
-  constructor(
-    private readonly config: AppConfigService,
-    private readonly metricsService: AnalyticsMetricsService,
-    private readonly logger: AppLoggerService,
-  ) {}
+export const WORK_METRICS_HOURLY_JOB = 'work-metrics.hourly';
 
-  @Cron('0 5 * * * *', {
-    name: 'moelian-work-hourly-metrics',
-    timeZone: SITE_TIME_ZONE,
-  })
-  async handleHourlyMetrics(): Promise<WorkHourlyMetricRefreshResult | null> {
-    if (!this.config.cron.enabled) {
-      return null;
-    }
-    try {
-      return await this.runRefresh();
-    } catch (error: unknown) {
-      this.logger.error('作品小时热度汇总任务执行失败', {
-        event: 'work_metrics.run.failed',
-        error,
-      });
-      return null;
-    }
+@Injectable()
+export class WorkMetricsScheduler implements OnModuleInit {
+  private readonly spec: ScheduledJobSpec<WorkHourlyMetricRefreshResult>;
+
+  constructor(
+    private readonly jobRunner: JobRunnerService,
+    private readonly jobRegistry: JobRegistryService,
+    private readonly metricsService: AnalyticsMetricsService,
+  ) {
+    this.spec = {
+      name: WORK_METRICS_HOURLY_JOB,
+      allowManualTrigger: true,
+      run: (runAt) => this.metricsService.refreshHourlyMetrics(runAt),
+    };
   }
 
-  async runRefresh(targetHour?: Date): Promise<WorkHourlyMetricRefreshResult> {
-    this.logger.info('开始执行作品小时热度汇总任务', { event: 'work_metrics.run.started' });
-    const result = await this.metricsService.refreshHourlyMetrics(targetHour);
-    this.logger.info('作品小时热度汇总任务执行完成', {
-      event: 'work_metrics.run.completed',
-      stat_hour: result.statHour.toISOString(),
-      work_count: result.workCount,
+  onModuleInit(): void {
+    this.jobRegistry.register(this.spec);
+  }
+
+  @Cron('0 5 * * * *', {
+    name: WORK_METRICS_HOURLY_JOB,
+    timeZone: SITE_TIME_ZONE,
+  })
+  handleHourlyMetrics(): Promise<JobExecutionResult<WorkHourlyMetricRefreshResult>> {
+    return this.jobRunner.execute(this.spec, {
+      trigger: 'cron',
+      runAt: new Date(),
     });
-    return result;
   }
 }

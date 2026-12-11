@@ -170,7 +170,10 @@ describe('SessionsService', () => {
       ],
     });
 
-    await expect(service.cleanExpired()).resolves.toBe(2);
+    const runAt = new Date();
+    await expect(service.cleanExpired(runAt)).resolves.toBe(2);
+    // 相同 runAt 重复执行幂等，不产生副作用
+    await expect(service.cleanExpired(runAt)).resolves.toBe(0);
     expect(await testDb.db.adminRefreshSession.count()).toBe(1);
     expect(await service.findByTokenHash('active-fresh')).not.toBeNull();
   });

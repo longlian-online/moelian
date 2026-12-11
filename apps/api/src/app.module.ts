@@ -9,10 +9,13 @@ import { DbModule } from '#infra/db/db.module.ts';
 import { DocsModule } from '#infra/docs/docs.module.ts';
 import { ErrorsModule } from '#infra/errors/errors.module.ts';
 import { HealthModule } from '#infra/health/health.module.ts';
+import { LockModule } from '#infra/lock/lock.module.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ObservabilityModule } from '#infra/observability/observability.module.ts';
 import { createRequestTelemetryMiddleware } from '#infra/observability/request-telemetry.middleware.ts';
 import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
+import { RedisModule } from '#infra/redis/redis.module.ts';
+import { SchedulerModule } from '#infra/scheduler/scheduler.module.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
 import { StorageModule } from '#infra/storage/storage.module.ts';
 import { SystemModule } from '#infra/system/system.module.ts';
@@ -23,6 +26,7 @@ import { AnalyticsModule } from '#modules/analytics/analytics.module.ts';
 import { AuthModule } from '#modules/auth/auth.module.ts';
 import { ChaptersModule } from '#modules/chapters/chapters.module.ts';
 import { FeedbacksModule } from '#modules/feedbacks/feedbacks.module.ts';
+import { JobsModule } from '#modules/jobs/jobs.module.ts';
 import { ReaderClassificationsModule } from '#modules/reader-classifications/reader-classifications.module.ts';
 import { ResourcesModule } from '#modules/resources/resources.module.ts';
 import { SessionsModule } from '#modules/sessions/sessions.module.ts';
@@ -36,6 +40,9 @@ import { WorksModule } from '#modules/works/works.module.ts';
     ObservabilityModule,
     ErrorsModule,
     DbModule,
+    RedisModule,
+    LockModule,
+    SchedulerModule,
     StorageModule,
     AppOrpcModule,
     SecurityModule,
@@ -52,6 +59,7 @@ import { WorksModule } from '#modules/works/works.module.ts';
     WorksModule,
     ChaptersModule,
     FeedbacksModule,
+    JobsModule,
     ReaderClassificationsModule,
     CleanupModule,
     WorkMetricsModule,

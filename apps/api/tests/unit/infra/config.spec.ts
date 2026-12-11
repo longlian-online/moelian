@@ -88,16 +88,29 @@ describe('parseEnv', () => {
     });
     expect(testDefaultConfig.docs.enabled).toBe(false);
 
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+        CRON_ENABLED: 'true',
+      }),
+    ).toThrow('REDIS_URL');
+
     const prodConfig = parseEnv({
       ...BASE_ENV,
       NODE_ENV: 'production',
       DOCS_ENABLED: 'true',
       CRON_ENABLED: 'true',
+      REDIS_URL: 'redis://127.0.0.1:6379',
     });
     expect(prodConfig.isProduction).toBe(true);
     expect(prodConfig.cors.allowedOrigins).toEqual([]);
     expect(prodConfig.docs.enabled).toBe(true);
     expect(prodConfig.cron.enabled).toBe(true);
+    expect(prodConfig.redis).toEqual({
+      url: 'redis://127.0.0.1:6379',
+      keyPrefix: 'moelian',
+    });
   });
 
   it('仅识别 CRON_ENABLED（不再回退旧 CLEANUP_CRON_ENABLED），且校验布尔、日志级别与日志格式', () => {

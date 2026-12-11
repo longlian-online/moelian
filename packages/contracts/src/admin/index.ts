@@ -2,6 +2,7 @@ import { adminAdminsContract } from './admins.ts';
 import { adminAnalyticsContract } from './analytics.ts';
 import { adminChaptersContract } from './chapters.ts';
 import { adminFeedbacksContract } from './feedbacks.ts';
+import { adminJobsContract } from './jobs.ts';
 import { adminReaderClassificationsContract } from './reader-classifications.ts';
 import { adminResourcesContract } from './resources.ts';
 import { adminTagsContract } from './tags.ts';
@@ -12,6 +13,7 @@ export const adminContract = {
   analytics: adminAnalyticsContract,
   chapters: adminChaptersContract,
   feedbacks: adminFeedbacksContract,
+  jobs: adminJobsContract,
   readerClassifications: adminReaderClassificationsContract,
   resources: adminResourcesContract,
   tags: adminTagsContract,
@@ -22,6 +24,7 @@ export * from './admins.ts';
 export * from './analytics.ts';
 export * from './chapters.ts';
 export * from './feedbacks.ts';
+export * from './jobs.ts';
 export * from './reader-classifications.ts';
 export * from './resources.ts';
 export * from './tags.ts';

@@ -280,14 +280,21 @@ sequenceDiagram
 
 ## 六、接口契约与代码范式
 
-### 1. 手动触发 API（管理端 JWT 鉴权）
+### 1. 手动触发与列表 API（管理端 JWT 鉴权）
 
-- **端点**：`POST /api/admin/jobs/{name}/trigger`（契约归口 `packages/contracts/src/admin/`）
+- **列表端点**：`GET /api/admin/jobs`（返回已注册任务名、锁 TTL 与 `allowManualTrigger` 状态）
+- **触发端点**：`POST /api/admin/jobs/{name}/trigger`（契约归口 `packages/contracts/src/admin/`）
 - **入参**：`{ runAt?: string }`（可选 ISO 8601 时间字符串，缺省为服务端当前时间）
-- **出参**：`{ jobName, runId, runAt, status: 'completed' | 'skipped', durationMs, result? }`
-- **异常语义**：任务不存在或 `allowManualTrigger !== true` 返回 `404 NOT_FOUND`；`runAt` 非法返回 `400 BAD_REQUEST`。
+- **出参**：`{ jobName, runId, runAt, status: 'completed' | 'skipped', durationMs, reason?, result? }`
+- **审计与异常**：手动触发日志记录 `operator_id`；定时 Service 返回值须为轻量统计摘要；任务不存在或 `allowManualTrigger !== true` 返回 `404 NOT_FOUND`；`runAt` 非法返回 `400 BAD_REQUEST`。
 
-### 2. Scheduler 标准写法
+### 2. 运行时配置、优雅停机与 `/readyz` 边界
+
+- **环境变量**：`REDIS_URL`（非生产可选，未配置时自动回退至进程内 `InMemoryLockService`；生产环境启用 `CRON_ENABLED=true` 时强制必填）、`REDIS_KEY_PREFIX`（默认 `moelian`）；本地 `compose.yaml` 提供 `redis:7-alpine`（默认端口 `56379`）。
+- **优雅停机**：`JobRunnerService` 实现 `BeforeApplicationShutdown`，停机时拒绝新任务并等待运行中任务收尾释放锁（上限 20s）。
+- **`/readyz` 边界**：就绪探针继续以 PostgreSQL 为主判定，Redis 异常仅记录告警并按 Fail-Closed 跳过定时任务，避免 Redis 抖动摘除整个 API 节点。
+
+### 3. Scheduler 标准写法
 
 ```ts
 @Injectable()

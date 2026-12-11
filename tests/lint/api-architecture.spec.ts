@@ -15,6 +15,7 @@ const PROBE_FILE_RE = /^__.*_probe_/;
 const SERVICE_SLOT_RE = /^[a-z0-9-]+\.service\.ts$/;
 const HELPER_SLOT_RE = /^[a-z0-9-]+\.helper\.ts$/;
 const JOB_SLOT_RE = /^[a-z0-9-]+\.job\.ts$/;
+const SCHEDULER_FILE_RE = /^jobs\/[^/]+\/[^/]+\.scheduler\.ts$/;
 const PRISMA_MODEL_RE = /^model\s+(\w+)\s*\{/gm;
 const MODULE_REL_RE = /^modules\/([^/]+)\//;
 const API_SUBPATH_RE = /^#(infra|jobs|modules)\/(.+)$/;
@@ -480,7 +481,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(57);
+    expect(procedures.size).toBe(59);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];
@@ -611,6 +612,43 @@ describe('apps/api architecture fitness checks', () => {
         ts.forEachChild(node, visit);
       };
 
+      visit(sourceFile);
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('定时任务薄壳门禁：@Cron 仅允许出现在 src/jobs/*.scheduler.ts 且禁止直连日志/配置底座', () => {
+    const violations: Array<string> = [];
+
+    for (const filePath of walkTsFiles(API_SRC)) {
+      const relPath = relative(API_SRC, filePath).replaceAll('\\', '/');
+      const isSchedulerFile = SCHEDULER_FILE_RE.test(relPath);
+      const sourceFile = parseSourceFile(filePath);
+
+      if (isSchedulerFile) {
+        for (const specifier of getModuleSpecifiers(sourceFile)) {
+          if (
+            specifier.includes('infra/observability/') ||
+            specifier.includes('infra/config/') ||
+            specifier.includes('infra/lock/') ||
+            specifier.includes('infra/redis/')
+          ) {
+            violations.push(
+              `${relPath} 禁止直接导入 ${specifier}，定时任务开关、锁与日志必须统一交由 JobRunnerService 托管`,
+            );
+          }
+        }
+      }
+
+      const visit = (node: ts.Node): void => {
+        if (ts.isDecorator(node) && getDecoratorIdentifierName(node) === 'Cron') {
+          if (!isSchedulerFile) {
+            violations.push(`${relPath} 禁止在 src/jobs/*/*.scheduler.ts 之外使用 @Cron`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
       visit(sourceFile);
     }
 

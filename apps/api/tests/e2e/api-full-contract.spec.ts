@@ -187,7 +187,7 @@ describe('Full AppModule E2E 契约与安全验收（10 域 57 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(57);
+    expect(operationCount).toBe(59);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);

@@ -40,6 +40,7 @@ ihdr
 indexdef
 inhparent
 inhrelid
+ioredis
 isready
 jfif
 jschardet

@@ -110,8 +110,8 @@ export class SessionsService {
     return result.count;
   }
 
-  async cleanExpired(): Promise<number> {
-    const cutoff = new Date(Date.now() - REFRESH_RETENTION_MS);
+  async cleanExpired(runAt: Date): Promise<number> {
+    const cutoff = new Date(runAt.getTime() - REFRESH_RETENTION_MS);
     const result = await this.db.adminRefreshSession.deleteMany({
       where: {
         OR: [

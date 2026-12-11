@@ -178,8 +178,8 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
     expect(chapterVisits.get(10)).toBe(1);
     expect(chapterVisits.get(11)).toBe(1);
 
-    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T15:00:00.000Z'));
-    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T16:00:00.000Z'));
+    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T16:05:00.000Z'));
+    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T17:05:00.000Z'));
     const hourlyRows = await testDb.db.workHourlyMetric.findMany({
       where: { work_id: 1 },
       orderBy: { stat_hour: 'asc' },
