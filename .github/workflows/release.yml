@@ -18,6 +18,7 @@ env:
   GHCR_IMAGE_PREFIX: ghcr.io/${{ github.repository }}
   CNB_REPO: ${{ vars.CNB_REPO || 'longlian.online/moelian' }}
   CNB_IMAGE_PREFIX: docker.cnb.cool/${{ vars.CNB_REPO || 'longlian.online/moelian' }}
+  CNB_OCI_PREFIX: oci.cnb.cool/${{ vars.CNB_REPO || 'longlian.online/moelian' }}
 
 jobs:
   verify:
@@ -27,9 +28,9 @@ jobs:
     outputs:
       app: ${{ steps.check.outputs.app }}
       version: ${{ steps.check.outputs.version }}
+      major_minor: ${{ steps.check.outputs.major_minor }}
       tag_name: ${{ steps.check.outputs.tag_name }}
       is_stable: ${{ steps.check.outputs.is_stable }}
-      is_prerelease: ${{ steps.check.outputs.is_prerelease }}
       node_version: ${{ steps.check.outputs.node_version }}
 
     steps:
@@ -45,17 +46,16 @@ jobs:
           set -u
 
           TAG_NAME="${GITHUB_REF_NAME}"
-          if [[ ! "${TAG_NAME}" =~ ^(api|main|admin)/v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+          if [[ ! "${TAG_NAME}" =~ ^(api|main|admin)/v(([0-9]+\.[0-9]+)\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
             echo "::error::Invalid app release tag: ${TAG_NAME}. Expected <api|main|admin>/vX.Y.Z"
             exit 1
           fi
 
           APP="${BASH_REMATCH[1]}"
           VERSION="${BASH_REMATCH[2]}"
-          IS_PRERELEASE=false
+          MAJOR_MINOR="${BASH_REMATCH[3]}"
           IS_STABLE=true
           if [[ "${VERSION}" == *-* ]]; then
-            IS_PRERELEASE=true
             IS_STABLE=false
           fi
 
@@ -80,40 +80,15 @@ jobs:
           {
             echo "app=${APP}"
             echo "version=${VERSION}"
+            echo "major_minor=${MAJOR_MINOR}"
             echo "tag_name=${TAG_NAME}"
             echo "is_stable=${IS_STABLE}"
-            echo "is_prerelease=${IS_PRERELEASE}"
             echo "node_version=${NODE_VERSION}"
           } >> "${GITHUB_OUTPUT}"
 
-  sync-cnb-tag:
-    name: Sync Tag to CNB
-    needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Push release tag to CNB
-        shell: bash
-        env:
-          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-          TAG_NAME: ${{ needs.verify.outputs.tag_name }}
-        run: |
-          set -u
-          if [[ -z "${CNB_TOKEN}" ]]; then
-            echo "::error::Missing repository secret CNB_TOKEN"
-            exit 1
-          fi
-          git push "https://cnb:${CNB_TOKEN}@cnb.cool/${CNB_REPO}.git" "refs/tags/${TAG_NAME}:refs/tags/${TAG_NAME}"
-
   release-api:
     name: Build & Push API (${{ matrix.image }})
-    needs: [verify, sync-cnb-tag]
+    needs: verify
     if: ${{ needs.verify.outputs.app == 'api' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -178,8 +153,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=api-${{ matrix.image }}
 
   release-admin:
-    name: Build Admin Static Bundle & Upload to CNB Release
-    needs: [verify, sync-cnb-tag]
+    name: Build Admin Static Bundle & Push to CNB OCI
+    needs: verify
     if: ${{ needs.verify.outputs.app == 'admin' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -211,13 +186,16 @@ jobs:
           sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256"
           ls -lh "${ARCHIVE}" "${ARCHIVE}.sha256"
 
-      - name: Publish CNB Release and upload assets
+      - name: Set up ORAS
+        uses: oras-project/setup-oras@v1
+
+      - name: Push static bundle to CNB OCI Registry
         shell: bash
         env:
           CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-          TAG_NAME: ${{ needs.verify.outputs.tag_name }}
           VERSION: ${{ needs.verify.outputs.version }}
-          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
+          MAJOR_MINOR: ${{ needs.verify.outputs.major_minor }}
+          IS_STABLE: ${{ needs.verify.outputs.is_stable }}
         run: |
           set -u
           if [[ -z "${CNB_TOKEN}" ]]; then
@@ -225,98 +203,23 @@ jobs:
             exit 1
           fi
 
-          API_BASE="https://api.cnb.cool/${CNB_REPO}/-/releases"
-          ENCODED_TAG="$(jq -rn --arg v "${TAG_NAME}" '$v | @uri')"
-
-          RESP_FILE="$(mktemp)"
-          HTTP_CODE="$(curl -sS -o "${RESP_FILE}" -w '%{http_code}' \
-            -H "Authorization: Bearer ${CNB_TOKEN}" \
-            -H "Accept: application/json" \
-            "${API_BASE}/tags/${ENCODED_TAG}")"
-
-          if [[ "${HTTP_CODE}" == "200" ]]; then
-            RELEASE_ID="$(jq -r '.id' "${RESP_FILE}")"
-          elif [[ "${HTTP_CODE}" == "404" ]]; then
-            CREATE_PAYLOAD="$(jq -n \
-              --arg tag_name "${TAG_NAME}" \
-              --arg name "${TAG_NAME}" \
-              --arg body "Moelian Admin static assets release ${TAG_NAME} (commit ${GITHUB_SHA::7})" \
-              --argjson prerelease "${IS_PRERELEASE}" \
-              '{
-                tag_name: $tag_name,
-                name: $name,
-                body: $body,
-                prerelease: $prerelease,
-                make_latest: "false"
-              }')"
-            CREATE_CODE="$(curl -sS -o "${RESP_FILE}" -w '%{http_code}' \
-              -X POST \
-              -H "Authorization: Bearer ${CNB_TOKEN}" \
-              -H "Accept: application/json" \
-              -H "Content-Type: application/json" \
-              -d "${CREATE_PAYLOAD}" \
-              "${API_BASE}")"
-            if [[ "${CREATE_CODE}" != "200" && "${CREATE_CODE}" != "201" ]]; then
-              echo "::error::Failed to create CNB release (HTTP ${CREATE_CODE}): $(cat "${RESP_FILE}")"
-              exit 1
-            fi
-            RELEASE_ID="$(jq -r '.id' "${RESP_FILE}")"
-          else
-            echo "::error::Failed to query CNB release (HTTP ${HTTP_CODE}): $(cat "${RESP_FILE}")"
-            exit 1
-          fi
-
-          if [[ -z "${RELEASE_ID}" || "${RELEASE_ID}" == "null" ]]; then
-            echo "::error::Empty release_id returned by CNB API"
-            exit 1
-          fi
-
-          upload_asset() {
-            local file="$1"
-            local name
-            local size
-            name="$(basename "${file}")"
-            size="$(wc -c < "${file}" | tr -d '[:space:]')"
-
-            local url_payload
-            url_payload="$(jq -n \
-              --arg asset_name "${name}" \
-              --argjson size "${size}" \
-              '{ asset_name: $asset_name, size: $size, overwrite: true }')"
-
-            local url_resp
-            url_resp="$(curl -fsS \
-              -X POST \
-              -H "Authorization: Bearer ${CNB_TOKEN}" \
-              -H "Accept: application/json" \
-              -H "Content-Type: application/json" \
-              -d "${url_payload}" \
-              "${API_BASE}/${RELEASE_ID}/asset-upload-url")"
-
-            local upload_url verify_url
-            upload_url="$(jq -r '.upload_url' <<< "${url_resp}")"
-            verify_url="$(jq -r '.verify_url' <<< "${url_resp}")"
-
-            if [[ -z "${upload_url}" || "${upload_url}" == "null" || -z "${verify_url}" || "${verify_url}" == "null" ]]; then
-              echo "::error::Invalid asset-upload-url response for ${name}: ${url_resp}"
-              exit 1
-            fi
-
-            curl -fsS -X PUT -T "${file}" "${upload_url}"
-            curl -fsS -X POST \
-              -H "Authorization: Bearer ${CNB_TOKEN}" \
-              -H "Accept: application/json" \
-              "${verify_url}" >/dev/null
-            echo "Uploaded ${name} (${size} bytes) to CNB Release ${TAG_NAME}"
-          }
-
           ARCHIVE="moelian-admin-v${VERSION}.tar.gz"
-          upload_asset "${ARCHIVE}"
-          upload_asset "${ARCHIVE}.sha256"
+          TARGET="${CNB_OCI_PREFIX}/admin"
+          TAGS=("${VERSION}" "sha-${GITHUB_SHA::7}")
+          if [[ "${IS_STABLE}" == "true" ]]; then
+            TAGS+=("${MAJOR_MINOR}" "latest")
+          fi
+
+          echo "${CNB_TOKEN}" | oras login oci.cnb.cool -u cnb --password-stdin
+          TAG_LIST="$(IFS=,; echo "${TAGS[*]}")"
+          oras push "${TARGET}:${TAG_LIST}" \
+            --artifact-type application/vnd.moelian.admin.static.v1+tar.gz \
+            "${ARCHIVE}:application/gzip" \
+            "${ARCHIVE}.sha256:text/plain"
 
   release-admin-edgeone:
     name: Deploy Admin to EdgeOne
-    needs: [verify, sync-cnb-tag]
+    needs: verify
     if: ${{ needs.verify.outputs.app == 'admin' }}
     uses: ./.github/workflows/_deploy-edgeone.yml
     with:
@@ -328,7 +231,7 @@ jobs:
 
   release-main:
     name: Deploy Main to EdgeOne
-    needs: [verify, sync-cnb-tag]
+    needs: verify
     if: ${{ needs.verify.outputs.app == 'main' }}
     uses: ./.github/workflows/_deploy-edgeone.yml
     with:
