@@ -28,6 +28,14 @@ const runV2UpgradeMigration = async (db: PGlite) => {
   await db.exec(await readMigrationSql(SCHEMA_V2_UPGRADE_MIGRATION));
 };
 
+const runAllPostUpgradeMigrations = async (db: PGlite) => {
+  const allNames = await listMigrationNames();
+  const upgradeIndex = allNames.indexOf(SCHEMA_V2_UPGRADE_MIGRATION);
+  for (const name of allNames.slice(upgradeIndex + 1)) {
+    await db.exec(await readMigrationSql(name));
+  }
+};
+
 const findCheckRows = (
   results: Array<{ rows: Array<unknown> }>,
   checkId: string,
@@ -241,15 +249,6 @@ describe('packages/db v2 in-place migration regression', () => {
       expect(beforeUpgradeAt).toBeDefined();
 
       await runV2UpgradeMigration(db);
-
-      const postflightResults = await db.exec(await readSqlScript('v2-postflight-verify.sql'));
-      const pendingActiveRows = findCheckRows(
-        postflightResults,
-        '6H_active_entity_pending_resources_should_be_zero',
-      );
-      expect(pendingActiveRows[0]).toEqual(
-        expect.objectContaining({ violating_resource_count: 0 }),
-      );
 
       // 验证 UTC 瞬时无 8 小时漂移，且 NULL updated_at 已回填为 created_at。
       const admins = await db.query<{
@@ -565,6 +564,29 @@ describe('packages/db v2 in-place migration regression', () => {
          WHERE inhparent = '"AnalyticsEvent"'::regclass`,
       );
       expect(partitionCount.rows[0]?.count).toBe(EXPECTED_ANALYTICS_PARTITIONS.length);
+
+      await runAllPostUpgradeMigrations(db);
+
+      const postflightResults = await db.exec(await readSqlScript('v2-postflight-verify.sql'));
+      const expectedTablesRows = findCheckRows(postflightResults, '1A_expected_12_tables');
+      expect(expectedTablesRows).toHaveLength(12);
+      expect(expectedTablesRows.every((row) => row.exists_in_public === true)).toBe(true);
+      expect(
+        findCheckRows(postflightResults, '1B_unexpected_public_tables_should_be_empty'),
+      ).toEqual([]);
+      expect(findCheckRows(postflightResults, '2_retired_tables_should_be_empty')).toEqual([]);
+      expect(findCheckRows(postflightResults, '3A_terminal_enums')).toHaveLength(9);
+      expect(findCheckRows(postflightResults, '3B_retired_enums_should_be_empty')).toEqual([]);
+      expect(findCheckRows(postflightResults, '4A_partial_unique_indexes')).toHaveLength(4);
+      expect(findCheckRows(postflightResults, '4B_check_constraints')).toHaveLength(4);
+      expect(findCheckRows(postflightResults, '4C_resource_key_unique_index')).toHaveLength(1);
+      expect(findCheckRows(postflightResults, '6A_terminal_row_counts')).toHaveLength(12);
+      expect(
+        findCheckRows(postflightResults, '6C_empty_published_works_should_be_zero')[0],
+      ).toEqual(expect.objectContaining({ violating_work_count: 0 }));
+      expect(
+        findCheckRows(postflightResults, '6H_active_entity_pending_resources_should_be_zero')[0],
+      ).toEqual(expect.objectContaining({ violating_resource_count: 0 }));
     });
   }, 30000);
 
