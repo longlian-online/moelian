@@ -211,7 +211,7 @@ const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   admin: ['admins'],
   adminRefreshSession: ['sessions'],
   user: ['users'],
-  userSession: ['users'],
+  userSession: ['sessions'],
   userEmailVerification: ['users'],
   work: ['works'],
   tag: ['tags'],

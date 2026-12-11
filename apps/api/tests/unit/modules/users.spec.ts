@@ -14,7 +14,9 @@ import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
 import { StorageModule } from '#infra/storage/storage.module.ts';
 import { AuthModule } from '#modules/auth/auth.module.ts';
-import { USER_SESSION_TTL_MS } from '#modules/users/users.constants.ts';
+import { USER_SESSION_TTL_MS } from '#modules/sessions/sessions.constants.ts';
+import { SessionsModule } from '#modules/sessions/sessions.module.ts';
+import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import { UsersModule } from '#modules/users/users.module.ts';
 import { UsersService } from '#modules/users/users.service.ts';
 import { AccountStatus } from '@moelian/db';
@@ -36,10 +38,11 @@ const lastCode = (): string => {
   return code;
 };
 
-describe('用户账号与 Bearer 会话', () => {
+describe('用户注册（users）与用户会话（sessions）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication;
   let users: UsersService;
+  let sessions: UserSessionsService;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
@@ -60,6 +63,7 @@ describe('用户账号与 Bearer 会话', () => {
         StorageModule,
         AuthModule,
         UsersModule,
+        SessionsModule,
       ],
     })
       .overrideProvider(DB_CLIENT)
@@ -76,6 +80,7 @@ describe('用户账号与 Bearer 会话', () => {
     await app.init();
 
     users = app.get(UsersService);
+    sessions = app.get(UserSessionsService);
   }, 30_000);
 
   beforeEach(async () => {
@@ -111,7 +116,7 @@ describe('用户账号与 Bearer 会话', () => {
     ).toBeNull();
   });
 
-  it('验证码支持错误次数累加与上限锁定，核销后立即删除不可重放', async () => {
+  it('注册仅创建用户不签发会话，验证码支持错误计数上限且核销后不可重放', async () => {
     await users.sendCode(EMAIL);
     const validCode = lastCode();
     const wrongCode = validCode === '000000' ? '111111' : '000000';
@@ -129,14 +134,14 @@ describe('用户账号与 Bearer 会话', () => {
     await testDb.db.userEmailVerification.delete({ where: { email: EMAIL } });
     await users.sendCode(EMAIL);
     const nextCode = lastCode();
-    const issued = await users.register({
+    const created = await users.register({
       email: EMAIL,
       username: 'user_one',
       password: PASSWORD,
       code: nextCode,
     });
-    expect(issued.user.username).toBe('user_one');
-    expect(issued.token).toHaveLength(43);
+    expect(created.username).toBe('user_one');
+    expect(await testDb.db.userSession.count()).toBe(0);
     expect(
       await testDb.db.userEmailVerification.findUnique({ where: { email: EMAIL } }),
     ).toBeNull();
@@ -181,49 +186,53 @@ describe('用户账号与 Bearer 会话', () => {
     });
   });
 
-  it('支持用户名或邮箱登录，拒绝错误密码和禁用账号，并校验过期/撤销会话', async () => {
-    const registered = await registerUser(EMAIL, 'user_one');
-    expect(await users.me(registered.token)).toEqual(registered.user);
+  it('登录支持用户名或邮箱创建会话，拒绝错误密码和禁用账号，并支持轮换与登出', async () => {
+    const created = await registerUser(EMAIL, 'user_one');
+    const byUsername = await sessions.login({ identifier: 'user_one', password: PASSWORD });
+    expect(byUsername.user).toEqual(created);
+    expect(await sessions.me(byUsername.token)).toEqual(created);
 
-    const byEmail = await users.login({ identifier: EMAIL, password: PASSWORD }, registered.token);
-    expect(byEmail.user).toEqual(registered.user);
-    expect(byEmail.token).not.toBe(registered.token);
-    await expect(users.me(registered.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-    expect(await users.me(byEmail.token)).toEqual(registered.user);
+    const byEmail = await sessions.login(
+      { identifier: EMAIL, password: PASSWORD },
+      byUsername.token,
+    );
+    expect(byEmail.user).toEqual(created);
+    expect(byEmail.token).not.toBe(byUsername.token);
+    await expect(sessions.me(byUsername.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(await sessions.me(byEmail.token)).toEqual(created);
 
     await expect(
-      users.login({ identifier: 'user_one', password: 'WrongPassword!2026' }),
+      sessions.login({ identifier: 'user_one', password: 'WrongPassword!2026' }),
     ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
 
     await testDb.db.user.update({
-      where: { id: registered.user.id },
+      where: { id: created.id },
       data: { status: AccountStatus.Disabled },
     });
-    await expect(users.me(byEmail.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-    await expect(users.login({ identifier: 'user_one', password: PASSWORD })).rejects.toMatchObject(
-      { code: 'INVALID_CREDENTIALS' },
-    );
+    await expect(sessions.me(byEmail.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await expect(
+      sessions.login({ identifier: 'user_one', password: PASSWORD }),
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
 
     await testDb.db.user.update({
-      where: { id: registered.user.id },
+      where: { id: created.id },
       data: { status: AccountStatus.Active },
     });
-    await users.logout(byEmail.token);
-    await expect(users.me(byEmail.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await sessions.logout(byEmail.token);
+    await expect(sessions.me(byEmail.token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
   });
 
   it('会话剩余有效期不足一半时自动隐式续期', async () => {
-    const registered = await registerUser(EMAIL, 'sliding_user');
+    const created = await registerUser(EMAIL, 'sliding_user');
+    const loggedIn = await sessions.login({ identifier: 'sliding_user', password: PASSWORD });
 
-    // 刚签发时剩余接近 7 天，不触发续期写库
     const initial = await testDb.db.userSession.findFirstOrThrow({
-      where: { user_id: registered.user.id },
+      where: { user_id: created.id },
     });
-    await users.me(registered.token);
+    await sessions.me(loggedIn.token);
     const unchanged = await testDb.db.userSession.findUniqueOrThrow({ where: { id: initial.id } });
     expect(unchanged.expires_at.getTime()).toBe(initial.expires_at.getTime());
 
-    // 将过期时间调至 2 天后（低于半程 3.5 天阈值），访问 me 时自动隐式延长至约 7 天后
     const nearExpiry = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
     await testDb.db.userSession.update({
       where: { id: initial.id },
@@ -231,14 +240,14 @@ describe('用户账号与 Bearer 会话', () => {
     });
 
     const beforeRefresh = Date.now();
-    await expect(users.me(registered.token)).resolves.toEqual(registered.user);
+    await expect(sessions.me(loggedIn.token)).resolves.toEqual(created);
     const refreshed = await testDb.db.userSession.findUniqueOrThrow({ where: { id: initial.id } });
     expect(refreshed.expires_at.getTime()).toBeGreaterThanOrEqual(
       beforeRefresh + USER_SESSION_TTL_MS - 5_000,
     );
   });
 
-  it('HTTP 端点通过响应体返回 token 并通过 Authorization Bearer 鉴权', async () => {
+  it('HTTP 注册返回用户资料，登录返回 token 并通过 Authorization Bearer 鉴权', async () => {
     const codeRes = await app.inject({
       method: 'POST',
       url: '/user/auth/code',
@@ -258,20 +267,26 @@ describe('用户账号与 Bearer 会话', () => {
     });
     expect(registerRes.statusCode).toBe(201);
     expect(registerRes.headers['set-cookie']).toBeUndefined();
-    const registered = registerRes.json<{
-      token: string;
-      user: { id: number; username: string };
-    }>();
-    expect(registered.token).toHaveLength(43);
-    expect(registered.user.username).toBe('http_user');
+    const created = registerRes.json<{ id: number; username: string }>();
+    expect(created.username).toBe('http_user');
+
+    const loginRes = await app.inject({
+      method: 'POST',
+      url: '/user/auth/login',
+      payload: { identifier: 'http_user', password: PASSWORD },
+    });
+    expect(loginRes.statusCode).toBe(200);
+    const loggedIn = loginRes.json<{ token: string; user: { id: number; username: string } }>();
+    expect(loggedIn.token).toHaveLength(43);
+    expect(loggedIn.user).toEqual(created);
 
     const meRes = await app.inject({
       method: 'GET',
       url: '/user/me',
-      headers: { authorization: `Bearer ${registered.token}` },
+      headers: { authorization: `Bearer ${loggedIn.token}` },
     });
     expect(meRes.statusCode).toBe(200);
-    expect(meRes.json()).toEqual(registered.user);
+    expect(meRes.json()).toEqual(created);
 
     const unauthRes = await app.inject({ method: 'GET', url: '/user/me' });
     expect(unauthRes.statusCode).toBe(401);
@@ -279,23 +294,24 @@ describe('用户账号与 Bearer 会话', () => {
     const logoutRes = await app.inject({
       method: 'POST',
       url: '/user/auth/logout',
-      headers: { authorization: `Bearer ${registered.token}` },
+      headers: { authorization: `Bearer ${loggedIn.token}` },
     });
     expect(logoutRes.statusCode).toBe(204);
 
     const afterLogoutRes = await app.inject({
       method: 'GET',
       url: '/user/me',
-      headers: { authorization: `Bearer ${registered.token}` },
+      headers: { authorization: `Bearer ${loggedIn.token}` },
     });
     expect(afterLogoutRes.statusCode).toBe(401);
   });
 
   it('过期会话与过期验证码可通过 cleanExpired 清理', async () => {
-    const issued = await registerUser(EMAIL, 'cleanup_user');
+    const created = await registerUser(EMAIL, 'cleanup_user');
+    await sessions.login({ identifier: 'cleanup_user', password: PASSWORD });
     const expiredAt = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
     await testDb.db.userSession.updateMany({
-      where: { user_id: issued.user.id },
+      where: { user_id: created.id },
       data: { expires_at: expiredAt },
     });
 
@@ -305,7 +321,7 @@ describe('用户账号与 Bearer 会话', () => {
       data: { expires_at: expiredAt },
     });
 
-    expect(await users.cleanExpiredSessions()).toBe(1);
+    expect(await sessions.cleanExpired()).toBe(1);
     expect(await users.cleanExpiredCodes()).toBe(1);
   });
 });

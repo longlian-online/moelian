@@ -1,21 +1,27 @@
 <script setup lang="ts">
-import type { UserAuthResponse } from '@moelian/contracts/user';
+import type { UserAuthResponse, UserProfile } from '@moelian/contracts/user';
 
 defineOptions({ name: 'UserAccountPage' });
 const route = useRoute();
 const { user, accept, logout } = useUserAuth();
 const { $tip } = useNuxtApp();
 const mode = ref<'login' | 'register'>(route.query.mode === 'register' ? 'register' : 'login');
+const loginIdentifier = ref('');
 const submitting = ref(false);
 const signingOut = ref(false);
 useHead(() => ({
   title: `${user.value ? '我的账号' : mode.value === 'login' ? '登录' : '注册'} - moelian`,
   meta: [{ name: 'robots', content: 'noindex, nofollow' }],
 }));
-const authenticated = async (auth: UserAuthResponse, kind: 'login' | 'register') => {
+const authenticated = async (auth: UserAuthResponse) => {
   accept(auth);
-  $tip(kind === 'register' ? '注册成功' : '登录成功', { color: 'success' });
+  $tip('登录成功', { color: 'success' });
   await navigateTo(userReturnPath(route.query.redirect));
+};
+const registered = (profile: UserProfile) => {
+  loginIdentifier.value = profile.username;
+  mode.value = 'login';
+  $tip('注册成功，请登录', { color: 'success' });
 };
 const signOut = async () => {
   if (signingOut.value) return;
@@ -86,12 +92,13 @@ const signOut = async () => {
           <UserLoginForm
             v-show="mode === 'login'"
             v-model:busy="submitting"
-            @authenticated="authenticated($event, 'login')"
+            :initial-identifier="loginIdentifier"
+            @authenticated="authenticated($event)"
           />
           <UserRegisterForm
             v-show="mode === 'register'"
             v-model:busy="submitting"
-            @authenticated="authenticated($event, 'register')"
+            @registered="registered($event)"
           />
         </template>
       </v-sheet>

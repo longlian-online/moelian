@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type { UserRegistrationCheckBody } from '@moelian/contracts/user';
-import { AccountStatus } from '@moelian/db';
 import type {
   DbClient,
   DbTransactionClient,
@@ -18,16 +17,6 @@ const USER_PROFILE_SELECT = {
 
 export type UserProfileRow = Prisma.UserGetPayload<{
   select: typeof USER_PROFILE_SELECT;
-}>;
-
-const ACTIVE_SESSION_SELECT = {
-  id: true,
-  expires_at: true,
-  user: { select: USER_PROFILE_SELECT },
-} satisfies Prisma.UserSessionSelect;
-
-type ActiveUserSessionRow = Prisma.UserSessionGetPayload<{
-  select: typeof ACTIVE_SESSION_SELECT;
 }>;
 
 @Injectable()
@@ -115,68 +104,6 @@ export class UsersRepository {
   async deleteExpiredCodes(now: Date): Promise<number> {
     const result = await this.db.userEmailVerification.deleteMany({
       where: { expires_at: { lt: now } },
-    });
-    return result.count;
-  }
-
-  async createSessionInTx(
-    tx: DbTransactionClient,
-    data: { id: string; userId: number; tokenHash: string; expiresAt: Date },
-  ): Promise<void> {
-    await tx.userSession.create({
-      data: {
-        id: data.id,
-        user_id: data.userId,
-        token_hash: data.tokenHash,
-        expires_at: data.expiresAt,
-      },
-    });
-  }
-
-  findActiveSessionByTokenHash(tokenHash: string, now: Date): Promise<ActiveUserSessionRow | null> {
-    return this.db.userSession.findFirst({
-      where: {
-        token_hash: tokenHash,
-        revoked_at: null,
-        expires_at: { gt: now },
-        user: { status: AccountStatus.Active },
-      },
-      select: ACTIVE_SESSION_SELECT,
-    });
-  }
-
-  async extendSessionExpiry(sessionId: string, expiresAt: Date): Promise<void> {
-    await this.db.userSession.updateMany({
-      where: { id: sessionId, revoked_at: null },
-      data: { expires_at: expiresAt },
-    });
-  }
-
-  async revokeSessionByTokenHash(
-    tokenHash: string,
-    now: Date,
-    tx?: DbTransactionClient,
-  ): Promise<void> {
-    const client = tx ?? this.db;
-    await client.userSession.updateMany({
-      where: { token_hash: tokenHash, revoked_at: null },
-      data: { revoked_at: now },
-    });
-  }
-
-  async deleteExpiredSessions(cutoff: Date): Promise<number> {
-    const result = await this.db.userSession.deleteMany({
-      where: {
-        OR: [
-          { expires_at: { lt: cutoff } },
-          {
-            revoked_at: {
-              not: null,
-              lt: cutoff,
-            },
-          },
-        ],
-      },
     });
     return result.count;
   }

@@ -6,9 +6,9 @@ import {
   UserPasswordSchema,
   UserRegisterBodySchema,
 } from '@moelian/contracts/user';
-import type { UserAuthResponse, UserCodeResponse } from '@moelian/contracts/user';
+import type { UserCodeResponse, UserProfile } from '@moelian/contracts/user';
 
-const emit = defineEmits<{ authenticated: [auth: UserAuthResponse] }>();
+const emit = defineEmits<{ registered: [user: UserProfile] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 const api = useUserApi();
 const schema = UserRegisterBodySchema.extend({ confirmation: z.string() }).refine(
@@ -102,10 +102,11 @@ const submit = async () => {
   formError.value = '';
   try {
     const { username, email, password, code } = result.data;
-    const auth = await api.register({ body: { username, email, password, code } });
+    const user = await api.register({ body: { username, email, password, code } });
     fields.password = '';
     fields.confirmation = '';
-    emit('authenticated', auth);
+    fields.code = '';
+    emit('registered', user);
   } catch (error: unknown) {
     if (!applyConflict(error)) formError.value = userErrorMessage(error);
   } finally {
@@ -202,7 +203,7 @@ const submit = async () => {
       :loading="busy"
       :disabled="busy || sending || conflicts.username || conflicts.email"
     >
-      注册并登录
+      注册
     </v-btn>
   </form>
 </template>

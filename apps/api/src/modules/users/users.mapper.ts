@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 
 import type { MailMessage } from '#infra/mail/mail.service.ts';
 import type {
-  UserAuthResponse,
   UserProfile,
   UserRegistrationCheckBody,
   UserRegistrationConflicts,
@@ -17,13 +16,6 @@ export class UsersMapper {
     return {
       id: user.id,
       username: user.username,
-    };
-  }
-
-  toAuthResponse(user: UserProfileRow, token: string): UserAuthResponse {
-    return {
-      token,
-      user: this.toProfile(user),
     };
   }
 

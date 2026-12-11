@@ -5,6 +5,7 @@ import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
+import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import { UsersService } from '#modules/users/users.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 
@@ -24,6 +25,7 @@ export class CleanupScheduler {
     private readonly config: AppConfigService,
     private readonly resourcesService: ResourcesService,
     private readonly sessionsService: SessionsService,
+    private readonly userSessionsService: UserSessionsService,
     private readonly usersService: UsersService,
     private readonly logger: AppLoggerService,
   ) {}
@@ -63,7 +65,7 @@ export class CleanupScheduler {
     }
 
     try {
-      userSessionsCleaned = await this.usersService.cleanExpiredSessions();
+      userSessionsCleaned = await this.userSessionsService.cleanExpired();
     } catch (error: unknown) {
       failures.push('userSessions');
       this.logger.warn('过期用户会话清理失败', { event: 'cleanup.user_sessions.failed', error });

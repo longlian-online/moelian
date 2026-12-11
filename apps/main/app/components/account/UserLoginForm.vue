@@ -4,10 +4,11 @@ import { z } from 'zod';
 import { UserLoginBodySchema } from '@moelian/contracts/user';
 import type { UserAuthResponse } from '@moelian/contracts/user';
 
+const props = defineProps<{ initialIdentifier?: string }>();
 const emit = defineEmits<{ authenticated: [auth: UserAuthResponse] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 const api = useUserApi();
-const identifier = ref('');
+const identifier = ref(props.initialIdentifier ?? '');
 const password = ref('');
 const attempted = ref(false);
 const formError = ref('');
@@ -18,6 +19,12 @@ const errors = computed(() =>
   attempted.value && !validation.value.success
     ? z.flattenError(validation.value.error).fieldErrors
     : {},
+);
+watch(
+  () => props.initialIdentifier,
+  (value) => {
+    if (value) identifier.value = value;
+  },
 );
 watch([identifier, password], () => {
   formError.value = '';

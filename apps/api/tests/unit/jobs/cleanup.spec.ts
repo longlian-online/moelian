@@ -6,6 +6,7 @@ import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { CleanupScheduler } from '#jobs/cleanup/cleanup.scheduler.ts';
 import type { ResourcesService } from '#modules/resources/resources.service.ts';
 import type { SessionsService } from '#modules/sessions/sessions.service.ts';
+import type { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import type { UsersService } from '#modules/users/users.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 
@@ -48,10 +49,8 @@ describe('CleanupScheduler 定时清理调度', () => {
       { cron: { enabled: false } } as unknown as AppConfigService,
       { cleanExpiredResources } as unknown as ResourcesService,
       { cleanExpired } as unknown as SessionsService,
-      {
-        cleanExpiredSessions: cleanUserSessions,
-        cleanExpiredCodes: cleanUserCodes,
-      } as unknown as UsersService,
+      { cleanExpired: cleanUserSessions } as unknown as UserSessionsService,
+      { cleanExpiredCodes: cleanUserCodes } as unknown as UsersService,
       createMockLogger(),
     );
 
@@ -93,10 +92,8 @@ describe('CleanupScheduler 定时清理调度', () => {
       { cron: { enabled: true } } as unknown as AppConfigService,
       { cleanExpiredResources } as unknown as ResourcesService,
       { cleanExpired } as unknown as SessionsService,
-      {
-        cleanExpiredSessions: cleanUserSessions,
-        cleanExpiredCodes: cleanUserCodes,
-      } as unknown as UsersService,
+      { cleanExpired: cleanUserSessions } as unknown as UserSessionsService,
+      { cleanExpiredCodes: cleanUserCodes } as unknown as UsersService,
       logger,
     );
 

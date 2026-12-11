@@ -66,7 +66,7 @@ const register = publicBase
     USER_ACCOUNT_CONFLICT: registrationConflict,
   })
   .input(z.object({ body: UserRegisterBodySchema }))
-  .output(UserAuthResponseSchema);
+  .output(UserProfileSchema);
 
 const login = publicBase
   .meta(
