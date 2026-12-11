@@ -101,8 +101,8 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 | ------------------ | ------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `release.yml`      | `api/v*`、`main/v*`、`admin/v*` | 无路径过滤（全量校验）                                                             | 校验 `main` 祖先与 `package.json#version` 后同步 Tag 至 CNB：`api` 推双镜像至 GHCR + CNB（`:X.Y.Z`、`:X.Y`、`:latest`、`:sha-*`）；`admin` 构建静态包上传至 CNB Release 并部署至 EdgeOne `moelian-admin`；`main` 构建并部署至 EdgeOne `moelian-main` |
 | `deploy-api.yml`   | `v2`、`workflow_dispatch`       | `apps/api/**`、`packages/{contracts,db,upload-engine}/**`、根配置、`.dockerignore` | 并发构建推送 `api` 与 `migrate` 至 GHCR + CNB（`:<branch>` + `:sha-*`），可选触发外部部署仓库                                                                                                                                                        |
-| `deploy-main.yml`  | `v2`、`workflow_dispatch`       | `apps/main/**`、`packages/contracts/**`、根配置、共享工作流                        | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `moelian-main`                                                                                                                                                                              |
-| `deploy-admin.yml` | `v2`、`workflow_dispatch`       | `apps/admin/**`、`packages/{contracts,upload-engine}/**`、根配置、共享工作流       | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `moelian-admin`                                                                                                                                                                             |
+| `deploy-main.yml`  | `v2`、`workflow_dispatch`       | `apps/main/**`、`packages/contracts/**`、根配置、共享工作流                        | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `sit-moelian-main`                                                                                                                                                                          |
+| `deploy-admin.yml` | `v2`、`workflow_dispatch`       | `apps/admin/**`、`packages/{contracts,upload-engine}/**`、根配置、共享工作流       | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `sit-moelian-admin`                                                                                                                                                                         |
 
 ### 所需 GitHub Actions Secrets / Variables
 
@@ -113,8 +113,10 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
   - `DEPLOY_DISPATCH_TOKEN`（可选，向外部私有部署仓库发送 `repository_dispatch` 所需的 Fine-grained PAT，仅需目标仓库 `Contents: Write` 权限；配置 `DEPLOY_REPO` 时必填）
 - **Variables（可选）**：
   - `CNB_REPO`（CNB 目标仓库路径，默认 `longlian.online/moelian`）
-  - `EDGEONE_MAIN_PROJECT_NAME`（默认 `moelian-main`）
-  - `EDGEONE_ADMIN_PROJECT_NAME`（默认 `moelian-admin`）
+  - `EDGEONE_MAIN_PROJECT_NAME`（正式环境主站，默认 `moelian-main`）
+  - `EDGEONE_ADMIN_PROJECT_NAME`（正式环境后台，默认 `moelian-admin`）
+  - `EDGEONE_SIT_MAIN_PROJECT_NAME`（测试环境主站，默认 `sit-moelian-main`）
+  - `EDGEONE_SIT_ADMIN_PROJECT_NAME`（测试环境后台，默认 `sit-moelian-admin`）
   - `VITE_API_BASE_URL` / `VITE_MAIN_SITE_URL`（`release.yml` 构建管理端静态包时可选注入的构建期变量）
   - `DEPLOY_REPO`（外部私有部署仓库，格式 `owner/repo`；未配置时 `deploy-api.yml` 跳过外部触发步骤）
   - `DEPLOY_EVENT_TYPE`（外部触发事件名，默认 `moelian-api-built`）

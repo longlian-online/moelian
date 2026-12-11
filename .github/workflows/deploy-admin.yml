@@ -40,7 +40,7 @@ jobs:
     uses: ./.github/workflows/_deploy-edgeone.yml
     with:
       app: admin
-      project-name: ${{ vars.EDGEONE_ADMIN_PROJECT_NAME || 'moelian-admin' }}
+      project-name: ${{ vars.EDGEONE_SIT_ADMIN_PROJECT_NAME || 'sit-moelian-admin' }}
       environment: ${{ inputs.environment || 'production' }}
     secrets:
       EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
