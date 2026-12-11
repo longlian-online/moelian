@@ -177,57 +177,6 @@ jobs:
           cache-from: type=gha,scope=api-${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=api-${{ matrix.image }}
 
-  notify-api-deploy:
-    name: Trigger External API Deploy
-    needs: [verify, release-api]
-    if: ${{ needs.verify.outputs.app == 'api' && vars.DEPLOY_REPO != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-
-    steps:
-      - name: Dispatch to external deploy repository
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
-          DEPLOY_REPO: ${{ vars.DEPLOY_REPO }}
-          DEPLOY_EVENT_TYPE: ${{ vars.DEPLOY_EVENT_TYPE || 'moelian-api-built' }}
-          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
-        run: |
-          set -u
-          if [[ -z "${GH_TOKEN}" ]]; then
-            echo "::error::DEPLOY_REPO (${DEPLOY_REPO}) is set, but secrets.DEPLOY_DISPATCH_TOKEN is missing."
-            exit 1
-          fi
-
-          SHORT_TAG="sha-${GITHUB_SHA::7}"
-          GHCR_PREFIX_LOWER="${GHCR_IMAGE_PREFIX,,}"
-
-          jq -n \
-            --arg event_type "${DEPLOY_EVENT_TYPE}" \
-            --arg image_tag "${SHORT_TAG}" \
-            --arg release_version "${RELEASE_VERSION}" \
-            --arg ref "${GITHUB_REF}" \
-            --arg ref_name "${GITHUB_REF_NAME}" \
-            --arg sha "${GITHUB_SHA}" \
-            --arg api_image_ghcr "${GHCR_PREFIX_LOWER}/api" \
-            --arg migrate_image_ghcr "${GHCR_PREFIX_LOWER}/migrate" \
-            --arg api_image_cnb "${CNB_IMAGE_PREFIX}/api" \
-            --arg migrate_image_cnb "${CNB_IMAGE_PREFIX}/migrate" \
-            '{
-              event_type: $event_type,
-              client_payload: {
-                image_tag: $image_tag,
-                release_version: $release_version,
-                ref: $ref,
-                ref_name: $ref_name,
-                sha: $sha,
-                api_image_ghcr: $api_image_ghcr,
-                migrate_image_ghcr: $migrate_image_ghcr,
-                api_image_cnb: $api_image_cnb,
-                migrate_image_cnb: $migrate_image_cnb
-              }
-            }' | gh api "repos/${DEPLOY_REPO}/dispatches" --method POST --input -
-
   release-admin:
     name: Build Admin Static Bundle & Upload to CNB Release
     needs: [verify, sync-cnb-tag]
