@@ -229,6 +229,7 @@ const handleSearchSelect = () => {
             @select="handleSearchSelect"
           />
         </form>
+        <ReaderAccountMenu v-if="!compact" />
       </div>
     </div>
   </v-app-bar>

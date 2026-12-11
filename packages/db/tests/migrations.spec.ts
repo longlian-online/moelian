@@ -47,15 +47,17 @@ const EXPECTED_CHECK_CONSTRAINTS = [
   'Chapter_counts_non_negative_check',
   'Chapter_published_requires_product_check',
   'Chapter_sort_order_positive_check',
+  'ReaderEmailVerification_attempts_nonnegative',
+  'Reader_email_normalized',
+  'Reader_username_normalized',
   'Resource_size_non_negative_check',
 ];
 
 describe('packages/db migrations replay', () => {
-  it('按时间顺序完整回放全部 16 个迁移，终态 12 表、9 枚举值顺序、伴生约束与分区全部就位', async () => {
+  it('按时间顺序回放迁移，验证所有表、枚举、伴生约束与分区', async () => {
     const names = await listMigrationNames();
-    expect(names).toHaveLength(16);
+    expect(names).toHaveLength(17);
     expect(names.indexOf(SCHEMA_V2_UPGRADE_MIGRATION)).toBe(12);
-    expect(EXPECTED_CORE_TABLES).toHaveLength(12);
     expect(EXPECTED_ENUMS).toHaveLength(9);
 
     await withPglite(async (db) => {

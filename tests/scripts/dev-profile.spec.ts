@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -172,8 +174,9 @@ describe('resolveDevProfile', () => {
       API_TRUST_PROXY: 'loopback,linklocal,uniquelocal',
       AUTH_COOKIE_SECURE: 'auto',
       JWT_SECRET: DEFAULT_LOCAL_JWT_SECRET,
+      MAIL_DRIVER: 'file',
       STORAGE_DRIVER: 'local',
-      LOCAL_STORAGE_DIR: '/repo/.local/storage',
+      LOCAL_STORAGE_DIR: resolve(REPO_ROOT, '.local', 'storage'),
     });
     expect(profile.adminEnv).toMatchObject({
       ADMIN_DEV_PORT: '5173',
@@ -209,6 +212,20 @@ describe('resolveDevProfile', () => {
     expect(profile.adminEnv.ADMIN_DEV_PORT).toBe('5174');
     expect(profile.adminEnv.ADMIN_DEV_API_PROXY_TARGET).toBe('http://127.0.0.1:3009');
     expect(profile.apiEnv.CORS_ALLOWED_ORIGINS).toContain('http://localhost:5174');
+  });
+
+  it('开发编排只把 REDIS_URL 注入 API', () => {
+    const plan = resolveTargetPlan({ ...BASE_CLI_OPTIONS, main: true, admin: true });
+    const redisUrl = 'redis://127.0.0.1:6379';
+    const profile = resolveDevProfile({
+      repoRoot: REPO_ROOT,
+      plan,
+      containerRuntime: 'docker',
+      localEnvOverrides: { REDIS_URL: redisUrl },
+    });
+    expect(profile.apiEnv.REDIS_URL).toBe(redisUrl);
+    expect(profile.mainEnv.REDIS_URL).toBeUndefined();
+    expect(profile.adminEnv.REDIS_URL).toBeUndefined();
   });
 
   it('OrbStack 关闭 network.https 或显式 --no-gateway 时优雅降级为 localhost 与 Vite /api 代理模式', () => {
@@ -306,6 +323,7 @@ describe('resolveDevProfile', () => {
     expect(sitProfile.needsDockerPostgres).toBe(false);
     expect(sitProfile.useGateway).toBe(true);
     expect(sitProfile.apiEnv.STORAGE_DRIVER).toBe('cos');
+    expect(sitProfile.apiEnv.MAIL_DRIVER).toBe('disabled');
     expect(sitProfile.apiEnv.COS_BUCKET).toBe('moelian-sit-123456');
     expect(sitProfile.adminEnv.VITE_DEV_ENV_BADGE).toBe('sit');
     expect(sitProfile.sitSummary).toEqual({

@@ -155,7 +155,7 @@ describe('parseEnv', () => {
     });
     expect(localConfig.storage).toEqual({
       driver: 'local',
-      localDir: '/tmp/moelian-local-test',
+      localDir: resolve('/tmp/moelian-local-test'),
       localPublicBaseUrl: 'https://api.moelian.orb.local',
     });
 
@@ -166,8 +166,10 @@ describe('parseEnv', () => {
       API_PUBLIC_URL: 'https://api.moelian.orb.local/',
     });
     expect(derivedFromPublicUrl.storage.localPublicBaseUrl).toBe('https://api.moelian.orb.local');
-    expect(derivedFromPublicUrl.storage.localDir.endsWith('/.local/custom-storage')).toBe(true);
-    expect(derivedFromPublicUrl.storage.localDir.includes('/apps/api/')).toBe(false);
+    expect(derivedFromPublicUrl.storage.localDir.endsWith(join('.local', 'custom-storage'))).toBe(
+      true,
+    );
+    expect(derivedFromPublicUrl.storage.localDir).not.toContain(join('apps', 'api', '.local'));
 
     expect(() =>
       parseEnv({
@@ -183,6 +185,15 @@ describe('parseEnv', () => {
         STORAGE_DRIVER: 's3',
       }),
     ).toThrow('STORAGE_DRIVER 必须为');
+  });
+
+  it('文件邮箱仅在非生产环境启用，SMTP 需要完整发件配置', () => {
+    expect(parseEnv(BASE_ENV).mail.driver).toBe('disabled');
+    expect(parseEnv({ ...BASE_ENV, MAIL_DRIVER: 'file' }).mail.driver).toBe('file');
+    expect(() => parseEnv({ ...BASE_ENV, NODE_ENV: 'production', MAIL_DRIVER: 'file' })).toThrow(
+      '生产环境禁止使用文件邮箱',
+    );
+    expect(() => parseEnv({ ...BASE_ENV, MAIL_DRIVER: 'smtp' })).toThrow('SMTP 需要配置');
   });
 
   it('支持 AUTH_COOKIE_SECURE（生产强制 true 并拒绝 false）与 API_PUBLIC_URL 规范化', () => {
@@ -300,4 +311,17 @@ describe('parseCliArgs', () => {
     expect(formatCliHelp()).toContain('--no-docs');
     expect(() => parseCliArgs(['--unknown-flag'])).toThrow('Unknown option');
   });
+});
+
+it('Redis 连接配置允许留空或使用 redis 和 rediss 地址', () => {
+  expect(parseEnv({ ...BASE_ENV, REDIS_URL: ' ' }).redisUrl).toBeUndefined();
+  expect(parseEnv({ ...BASE_ENV, REDIS_URL: 'redis://127.0.0.1:6379' }).redisUrl).toBe(
+    'redis://127.0.0.1:6379',
+  );
+  expect(parseEnv({ ...BASE_ENV, REDIS_URL: 'rediss://redis.example.com:6380' }).redisUrl).toBe(
+    'rediss://redis.example.com:6380',
+  );
+  expect(() => parseEnv({ ...BASE_ENV, REDIS_URL: 'http://redis.example.com' })).toThrow(
+    'REDIS_URL',
+  );
 });

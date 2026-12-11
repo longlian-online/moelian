@@ -14,6 +14,43 @@ enum AccountStatus {
   Disabled
 }
 
+model Reader {
+  id            Int           @id @default(autoincrement())
+  username      String        @unique
+  email         String        @unique
+  password_hash String
+  status        AccountStatus @default(Active)
+  created_at    DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at    DateTime      @updatedAt @db.Timestamptz(3)
+
+  sessions ReaderSession[]
+}
+
+model ReaderSession {
+  id         String    @id @db.Uuid
+  reader_id  Int
+  token_hash String    @unique
+  created_at DateTime  @default(now()) @db.Timestamptz(3)
+  expires_at DateTime  @db.Timestamptz(3)
+  revoked_at DateTime? @db.Timestamptz(3)
+
+  reader Reader @relation(fields: [reader_id], references: [id], onDelete: Cascade)
+
+  @@index([reader_id, revoked_at])
+  @@index([expires_at])
+}
+
+model ReaderEmailVerification {
+  email      String   @id
+  id         String   @unique @db.Uuid
+  code_hash  String
+  attempts   Int      @default(0)
+  sent_at    DateTime @default(now()) @db.Timestamptz(3)
+  expires_at DateTime @db.Timestamptz(3)
+
+  @@index([expires_at])
+}
+
 model Admin {
   id         Int           @id @default(autoincrement())
   username   String

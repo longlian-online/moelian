@@ -42,7 +42,7 @@ const extractRefreshCookie = (headers: {
   return REFRESH_COOKIE_PATTERN.exec(headerStr)?.[1];
 };
 
-describe('Full AppModule E2E 契约与安全验收（10 域 57 端点，PGlite 真实库）', () => {
+describe('Full AppModule E2E 契约与安全验收（PGlite 真实库）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication | undefined;
 
@@ -161,7 +161,7 @@ describe('Full AppModule E2E 契约与安全验收（10 域 57 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部 10 个业务域与 57 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部业务域的 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -187,7 +187,8 @@ describe('Full AppModule E2E 契约与安全验收（10 域 57 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(57);
+    expect(operationCount).toBe(63);
+    expect(spec.paths['/reader/me']).toHaveProperty('get');
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);

@@ -5,6 +5,7 @@ const drawer = inject('drawer-state', ref(false));
 <template>
   <v-navigation-drawer v-model="drawer" temporary location="left" color="#fffaf1" :width="180">
     <div class="drawer-brand"><NavBrand /></div>
+    <div class="pa-2"><ReaderAccountMenu /></div>
     <v-divider />
     <v-tabs direction="vertical" color="#a8786f" slider-color="#a8786f" class="my-drawer-tabs">
       <v-tab value="manga" to="/manga">

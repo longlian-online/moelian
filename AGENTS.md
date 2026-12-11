@@ -6,7 +6,7 @@
 
 Moelian 是面向百合漫画与小说阅读的 Monorepo 仓库，包含三个独立应用与三个内部共享包：
 
-- `apps/main`（`@moelian/main`）：公开阅读主站，基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3，无数据库连接、无登录态，仅消费 `@moelian/contracts/public` 并提供轻量 SEO 路由（`robots.txt`、`sitemap.xml`）。
+- `apps/main`（`@moelian/main`）：阅读主站，基于 Nuxt 4、Vue 3、TypeScript 和 Vuetify 3，无数据库连接；公开阅读消费 `@moelian/contracts/public`，读者账号通过 `@moelian/contracts/reader` 在浏览器恢复登录态，并提供轻量 SEO 路由（`robots.txt`、`sitemap.xml`）。
 - `apps/admin`（`@moelian/admin`）：独立内容管理后台，基于 Vite、React 19、HeroUI v3 与 TanStack，见 [apps/admin/AGENTS.md](apps/admin/AGENTS.md)（如有）与 `_notes/admin/`。
 - `apps/api`（`@moelian/api`）：唯一后端服务，基于 NestJS 12、oRPC v2、PostgreSQL 17、Prisma 7、腾讯云 COS、Winston 与 OpenTelemetry v3，见 [apps/api/AGENTS.md](apps/api/AGENTS.md)。
 - `packages/contracts`（`@moelian/contracts`）：零构建同构接口契约、错误与时区单一真源，见 [packages/contracts/AGENTS.md](packages/contracts/AGENTS.md)。

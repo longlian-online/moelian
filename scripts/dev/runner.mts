@@ -91,6 +91,12 @@ const renderSummaryCard = (profile: ResolvedDevProfile): void => {
   if (profile.plan.apps.includes('api')) {
     const storagePath = relative(profile.repoRoot, profile.localStorageDir) || '.';
     lines.push(`Storage:  local (${storagePath})`);
+    lines.push(`Codes:    ${profile.apiEnv.REDIS_URL ? 'Redis' : 'PostgreSQL'}`);
+    if (profile.apiEnv.MAIL_DRIVER === 'file') {
+      lines.push('Mail:     .local/mail/ (development inbox)');
+    } else if (profile.apiEnv.MAIL_DRIVER === 'smtp') {
+      lines.push('Mail:     SMTP');
+    }
     lines.push(
       `Login:    ${pc.green(`${DEV_SEED_ACCOUNTS.admin.username} / ${DEV_SEED_ACCOUNTS.admin.password}`)}  ${pc.dim(`(${DEV_SEED_ACCOUNTS.editor.username} / ${DEV_SEED_ACCOUNTS.editor.password})`)}`,
     );

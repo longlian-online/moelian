@@ -5,12 +5,14 @@ import { OpenAPILink } from '@orpc/openapi/fetch';
 
 import { resolveErrorStatus } from '@moelian/contracts/errors';
 import { publicContract } from '@moelian/contracts/public';
+import { readerContract } from '@moelian/contracts/reader';
 
 interface PublicApiCallContext {
   keepalive?: boolean;
 }
 
 export type PublicApiClient = ContractRouterClient<typeof publicContract, PublicApiCallContext>;
+type ReaderApiClient = ContractRouterClient<typeof readerContract>;
 
 interface PublicApiRuntimeConfig {
   apiInternalBaseUrl?: string;
@@ -31,6 +33,7 @@ const TRAILING_SLASH_RE = /\/+$/;
 const POSITIVE_INT_STRING_RE = /^\d+$/;
 
 const clientCacheByNuxtApp = new WeakMap<object, PublicApiClient>();
+const readerClientCacheByNuxtApp = new WeakMap<object, ReaderApiClient>();
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -130,6 +133,27 @@ export const usePublicApi = (): PublicApiClient => {
   const baseUrl = resolvePublicApiBaseUrl(config, import.meta.server);
   const client = createPublicApiClient(baseUrl);
   clientCacheByNuxtApp.set(nuxtApp, client);
+  return client;
+};
+
+export const createReaderApiClient = (
+  baseUrl: string,
+  baseFetch: typeof fetch = globalThis.fetch,
+): ReaderApiClient => {
+  const link = new OpenAPILink(readerContract, {
+    ...resolvePublicApiEndpoint(baseUrl),
+    fetch: (requestUrl, init) =>
+      baseFetch(requestUrl, { ...init, credentials: 'include', cache: 'no-store' }),
+  });
+  return createORPCClient(link);
+};
+
+export const useReaderApi = (): ReaderApiClient => {
+  const app = useNuxtApp();
+  const cached = readerClientCacheByNuxtApp.get(app);
+  if (cached) return cached;
+  const client = createReaderApiClient(resolvePublicApiBaseUrl(useRuntimeConfig(), false));
+  readerClientCacheByNuxtApp.set(app, client);
   return client;
 };
 

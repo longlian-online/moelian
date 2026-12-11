@@ -33,7 +33,7 @@ flowchart LR
 
 | 应用          | 部署载体       | 产物与入口                                                           | 状态 / 密钥归属                               |
 | ------------- | -------------- | -------------------------------------------------------------------- | --------------------------------------------- |
-| `apps/main`   | EdgeOne Makers | CLI 自动构建 `.edgeone/`（`assets` + `cloud-functions/ssr-node`）    | 无 DB、无登录态、无密钥                       |
+| `apps/main`   | EdgeOne Makers | CLI 自动构建 `.edgeone/`（`assets` + `cloud-functions/ssr-node`）    | 读者会话由 API 管理，无 DB、无密钥            |
 | `apps/admin`  | EdgeOne Makers | CLI 自动构建 `.edgeone/assets`（纯静态 SPA，自动回退 `index.html`）  | 无 DB、无服务端密钥                           |
 | `apps/api`    | K8s 常驻容器   | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）            | 唯一有状态服务（PG 17、COS 密钥、Cron、OTel） |
 | `packages/db` | K8s 迁移任务   | `apps/api/Dockerfile`（`--target migrate`，`prisma migrate deploy`） | 仅需 `DATABASE_URL`                           |

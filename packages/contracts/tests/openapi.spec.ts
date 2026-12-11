@@ -8,6 +8,12 @@ type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 const HTTP_METHODS: Array<HttpMethod> = ['get', 'post', 'put', 'patch', 'delete'];
 
 const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
+  ['/reader/auth/code', 'post'],
+  ['/reader/auth/register/check', 'post'],
+  ['/reader/auth/register', 'post'],
+  ['/reader/auth/login', 'post'],
+  ['/reader/auth/logout', 'post'],
+  ['/reader/me', 'get'],
   ['/auth/login', 'post'],
   ['/auth/refresh', 'post'],
   ['/auth/logout', 'post'],
@@ -68,7 +74,7 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 57 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 生成合法 OpenAPI JSON 文档并覆盖全部端点', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -97,15 +103,12 @@ describe('OpenAPI generation', () => {
     expect(() => JSON.stringify(document)).not.toThrow();
 
     const paths = document.paths ?? {};
-    let expectedCount = 0;
     for (const [path, method] of EXPECTED_OPERATIONS) {
       const pathItem = paths[path];
       expect(pathItem, `missing path ${path}`).toBeDefined();
       const operation = pathItem?.[method];
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
-      expectedCount += 1;
     }
-    expect(expectedCount).toBe(57);
 
     const httpMethodSet = new Set<string>(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -116,7 +119,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(57);
+    expect(totalGeneratedCount).toBe(EXPECTED_OPERATIONS.length);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();

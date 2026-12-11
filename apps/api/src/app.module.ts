@@ -24,6 +24,7 @@ import { AuthModule } from '#modules/auth/auth.module.ts';
 import { ChaptersModule } from '#modules/chapters/chapters.module.ts';
 import { FeedbacksModule } from '#modules/feedbacks/feedbacks.module.ts';
 import { ReaderClassificationsModule } from '#modules/reader-classifications/reader-classifications.module.ts';
+import { ReadersModule } from '#modules/readers/readers.module.ts';
 import { ResourcesModule } from '#modules/resources/resources.module.ts';
 import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { SitemapModule } from '#modules/sitemap/sitemap.module.ts';
@@ -53,6 +54,7 @@ import { WorksModule } from '#modules/works/works.module.ts';
     ChaptersModule,
     FeedbacksModule,
     ReaderClassificationsModule,
+    ReadersModule,
     CleanupModule,
     WorkMetricsModule,
   ],

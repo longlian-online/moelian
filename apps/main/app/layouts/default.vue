@@ -3,6 +3,16 @@ defineSlots<{ default(): unknown }>();
 defineOptions({ name: 'DefaultLayout' });
 
 const { isMobile } = useDevice();
+const { refresh: refreshReader } = useReaderAuth();
+const syncReader = () => {
+  void refreshReader(true);
+};
+onMounted(() => {
+  void refreshReader();
+  window.addEventListener('focus', syncReader);
+});
+onBeforeUnmount(() => window.removeEventListener('focus', syncReader));
+
 const drawer = ref(false);
 const toggleDrawer = () => {
   drawer.value = !drawer.value;

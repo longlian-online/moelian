@@ -5,12 +5,16 @@ import { describe, expect, it } from 'vitest';
 import { bodyLimit, collectBoundedJsonRoutes, contract, getBodyLimitMeta } from '../src';
 
 describe('bodyLimit route metadata', () => {
-  it('从完整 contract 精确派生全部 12 条受限 JSON 路由及字节上限', () => {
+  it('从完整 contract 精确派生全部受限 JSON 路由及字节上限', () => {
     const routes = collectBoundedJsonRoutes(contract);
 
-    expect(routes).toHaveLength(12);
+    expect(routes).toHaveLength(16);
     expect(routes).toEqual(
       expect.arrayContaining([
+        { path: '/reader/auth/code', method: 'POST', maxBytes: 4096, strict: true },
+        { path: '/reader/auth/register/check', method: 'POST', maxBytes: 4096, strict: true },
+        { path: '/reader/auth/register', method: 'POST', maxBytes: 4096, strict: true },
+        { path: '/reader/auth/login', method: 'POST', maxBytes: 4096, strict: true },
         { path: '/public/feedbacks', method: 'POST', maxBytes: 16 * 1024, strict: true },
         {
           path: '/public/reader-classifications',

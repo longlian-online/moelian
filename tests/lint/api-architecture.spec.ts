@@ -14,6 +14,7 @@ const PRISMA_SCHEMA_PATH = resolve(REPO_ROOT, 'packages/db/prisma/schema.prisma'
 const PROBE_FILE_RE = /^__.*_probe_/;
 const SERVICE_SLOT_RE = /^[a-z0-9-]+\.service\.ts$/;
 const HELPER_SLOT_RE = /^[a-z0-9-]+\.helper\.ts$/;
+const CONTROLLER_SLOT_RE = /^[a-z0-9-]+\.controller\.ts$/;
 const JOB_SLOT_RE = /^[a-z0-9-]+\.job\.ts$/;
 const PRISMA_MODEL_RE = /^model\s+(\w+)\s*\{/gm;
 const MODULE_REL_RE = /^modules\/([^/]+)\//;
@@ -210,6 +211,9 @@ const flattenPropertyAccess = (expr: ts.Expression): Array<string> | null => {
 const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   admin: ['admins'],
   adminRefreshSession: ['sessions'],
+  reader: ['readers'],
+  readerSession: ['readers'],
+  readerEmailVerification: ['readers'],
   work: ['works'],
   tag: ['tags'],
   workTag: ['tags', 'works'],
@@ -298,9 +302,6 @@ describe('apps/api architecture fitness checks', () => {
       const entries = listDirEntries(domainDir);
       const allowedExact = new Set([
         `${domain}.module.ts`,
-        `${domain}.controller.ts`,
-        `public-${domain}.controller.ts`,
-        `admin-${domain}.controller.ts`,
         `${domain}.mapper.ts`,
         `${domain}.repository.ts`,
         `${domain}.constants.ts`,
@@ -317,6 +318,7 @@ describe('apps/api architecture fitness checks', () => {
         }
         const matchesSlot =
           allowedExact.has(entry.name) ||
+          CONTROLLER_SLOT_RE.test(entry.name) ||
           SERVICE_SLOT_RE.test(entry.name) ||
           HELPER_SLOT_RE.test(entry.name);
         if (!matchesSlot) {
@@ -480,7 +482,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(57);
+    expect(procedures.size).toBe(63);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];

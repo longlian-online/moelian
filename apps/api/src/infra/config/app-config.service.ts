@@ -28,12 +28,20 @@ export class AppConfigService {
     return this.config.database;
   }
 
+  get redisUrl(): AppConfig['redisUrl'] {
+    return this.config.redisUrl;
+  }
+
   get auth(): AppConfig['auth'] {
     return this.config.auth;
   }
 
   get cors(): AppConfig['cors'] {
     return this.config.cors;
+  }
+
+  get mail(): AppConfig['mail'] {
+    return this.config.mail;
   }
 
   get storage(): AppConfig['storage'] {
