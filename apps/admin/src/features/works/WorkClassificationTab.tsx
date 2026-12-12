@@ -1,13 +1,14 @@
 import { Button, Skeleton, toast, Tooltip } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Info, Plus, RotateCw, Tag, Vote, X } from 'lucide-react';
+import { Check, Info, RotateCw, Tag, Vote, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { IconBadge } from '@/components/IconBadge';
 import { StatusBadge } from '@/components/StatusBadge';
+import { TableRowActionButton, TableRowActions } from '@/components/TableRowActions';
 import { TruncatedText } from '@/components/TruncatedText';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
@@ -526,7 +527,7 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
                         {genre.completedLastChapter}
                       </td>
                       <td className="px-4 py-2.5 text-right">
-                        <div className="inline-flex items-center justify-end gap-2">
+                        <TableRowActions className="gap-1.5">
                           {genre.adopted ? (
                             <>
                               <StatusBadge
@@ -538,59 +539,29 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
                               >
                                 已采纳
                               </StatusBadge>
-                              <Button
-                                aria-label={`移除题材 ${genre.name}`}
-                                className="whitespace-nowrap"
+                              <TableRowActionButton
+                                ariaLabel={`移除题材 ${genre.name}`}
+                                className="min-w-12"
                                 isDisabled={isLocked && !isBusy}
                                 isPending={isBusy}
-                                size="sm"
-                                type="button"
-                                variant="tertiary"
                                 onPress={() => void handleRemoveGenre(genre.tagId, genre.name)}
                               >
                                 移除
-                              </Button>
+                              </TableRowActionButton>
                             </>
-                          ) : genre.deleted ? (
-                            <Tooltip delay={150}>
-                              <Tooltip.Trigger className="inline-flex" role="presentation">
-                                <Button
-                                  aria-label={`采纳题材 ${genre.name}`}
-                                  className="whitespace-nowrap"
-                                  isDisabled
-                                  size="sm"
-                                  type="button"
-                                  variant="secondary"
-                                >
-                                  <Plus
-                                    aria-hidden="true"
-                                    className="size-3.5"
-                                    strokeWidth={1.75}
-                                  />
-                                  采纳
-                                </Button>
-                              </Tooltip.Trigger>
-                              <Tooltip.Content showArrow>
-                                <Tooltip.Arrow />
-                                <p className="text-xs">该题材标签已删除，不可采纳</p>
-                              </Tooltip.Content>
-                            </Tooltip>
                           ) : (
-                            <Button
-                              aria-label={`采纳题材 ${genre.name}`}
-                              className="whitespace-nowrap"
-                              isDisabled={isLocked && !isBusy}
+                            <TableRowActionButton
+                              ariaLabel={`采纳题材 ${genre.name}`}
+                              className="min-w-12"
+                              isDisabled={genre.deleted || (isLocked && !isBusy)}
                               isPending={isBusy}
-                              size="sm"
-                              type="button"
-                              variant="secondary"
+                              tooltip={genre.deleted ? '该题材标签已删除，不可采纳' : undefined}
                               onPress={() => void handleAddGenre(genre)}
                             >
-                              <Plus aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
                               采纳
-                            </Button>
+                            </TableRowActionButton>
                           )}
-                        </div>
+                        </TableRowActions>
                       </td>
                     </tr>
                   );

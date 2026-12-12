@@ -1,8 +1,8 @@
-import { Button, SearchField, Tabs, toast, Tooltip } from '@heroui/react';
+import { Button, SearchField, Tabs, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { Link2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
@@ -10,6 +10,11 @@ import type { DataTableColumnDef } from '@/components/DataTable';
 import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
 import { StatusBadge } from '@/components/StatusBadge';
+import {
+  TableRowActionButton,
+  TableRowActionMenu,
+  TableRowActions,
+} from '@/components/TableRowActions';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
@@ -152,55 +157,42 @@ const createTagColumns = (
     columnHelper.display({
       id: 'actions',
       header: '操作',
-      meta: { align: 'right', width: '256px', skeleton: 'actions' },
+      meta: { align: 'right', width: '144px', skeleton: 'actions' },
       cell: ({ row }) => {
         const tag = row.original;
         const isInUse = tag.workTotal > 0;
-        const deleteButton = (
-          <Button
-            aria-label={`删除标签 ${tag.name}`}
-            isDisabled={isInUse}
-            size="sm"
-            type="button"
-            variant="danger-soft"
-            onPress={() => actions.onDelete(tag)}
-          >
-            <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            删除
-          </Button>
-        );
 
         return (
-          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-            <Button
-              size="sm"
-              type="button"
-              variant="secondary"
+          <TableRowActions>
+            <TableRowActionButton
+              ariaLabel={`关联标签 ${tag.name} 的作品`}
               onPress={() => actions.onOpenWorks(tag)}
             >
-              <Link2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
               关联作品
-            </Button>
-            <Button size="sm" type="button" variant="secondary" onPress={() => actions.onEdit(tag)}>
-              <Pencil aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              编辑
-            </Button>
-            {isInUse ? (
-              <Tooltip delay={150}>
-                <Tooltip.Trigger className="inline-flex" role="presentation">
-                  {deleteButton}
-                </Tooltip.Trigger>
-                <Tooltip.Content showArrow>
-                  <Tooltip.Arrow />
-                  <p className="max-w-56 text-xs/relaxed">
-                    该标签下仍关联 {tag.workTotal} 部作品，请先在关联作品中解绑
-                  </p>
-                </Tooltip.Content>
-              </Tooltip>
-            ) : (
-              deleteButton
-            )}
-          </div>
+            </TableRowActionButton>
+            <TableRowActionMenu
+              ariaLabel={`标签 ${tag.name} 更多操作`}
+              items={[
+                {
+                  id: 'edit',
+                  label: '编辑标签',
+                  icon: <Pencil strokeWidth={1.75} />,
+                  onAction: () => actions.onEdit(tag),
+                },
+                {
+                  id: 'delete',
+                  label: '删除标签',
+                  description: isInUse ? `仍有 ${tag.workTotal} 部关联作品，请先解绑` : undefined,
+                  icon: <Trash2 strokeWidth={1.75} />,
+                  tone: 'danger',
+                  isDisabled: isInUse,
+                  separatorBefore: true,
+                  onAction: () => actions.onDelete(tag),
+                },
+              ]}
+              popoverClassName="min-w-56"
+            />
+          </TableRowActions>
         );
       },
     }),

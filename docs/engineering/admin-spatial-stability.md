@@ -27,6 +27,7 @@
 - `DataTable` 在任一列提供 `meta.width` 时自动输出 `<colgroup>` 并启用 `table-fixed`；较宽表格通过 `tableClassName="min-w-*"` 保护弹性主列最小可读宽度，窄屏下交由 `DataTable` 横向滚动与左右渐变阴影承接。
 - **列宽分工**：选择框、封面、序号、类型、篇幅、连载、状态、数字指标、时间与操作列必须声明确定宽度；仅 1–2 个主标题列留空 `width` 弹性吸收余量。
 - **列职责边界**：除主实体识别列允许「1 主标题 + 1 辅助副行」（如书名 + 作者/汉化组、昵称 + `@username`）外，独立筛选枚举与状态字段坚持一列一义，不将多个正交维度揉进同一列。
+- **行操作栏单行定轨与分层降噪（`<TableRowActions>`）**：全站表格操作列统一消费 `@/components/TableRowActions` 原语，强制 `flex-nowrap` 单行不折行，所有行内按钮采用无实底 `variant="ghost"`，单行最多外露 1–2 个高频安全主动作加 1 个 `⋯` 更多菜单。图标语义无歧义的高频动作（编辑、预览、上传）用 `<TableRowIconButton>`（纯 Icon + HeroUI `<Tooltip>`），正反双态切换或业务专有动作（上架/下架、发布/下架、关联作品、采纳/移除）用 `<TableRowActionButton>` 保留简短轻文字并锁 `min-w-*`；低频高影响与破坏性操作统一收敛进 `<TableRowActionMenu>`（破坏性项置底以 `<Separator>` 隔离并标 `tone="danger"`，业务护栏禁用原因通过菜单项 `<Description>` 说明，不出现单条目 `⋯` 菜单）。
 
 ### 4. 省略与补充信息的 Tooltip SSOT
 

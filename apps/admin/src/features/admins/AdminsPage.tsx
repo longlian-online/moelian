@@ -1,19 +1,26 @@
-import { Avatar, Button, SearchField, Tabs, toast, Tooltip } from '@heroui/react';
+import { Avatar, Button, SearchField, Tabs, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { KeyRound, Pencil, Power, Trash2, UserPlus } from 'lucide-react';
+import { KeyRound, Pencil, Power, Trash2, UserPlus, UserRound } from 'lucide-react';
 import { useState } from 'react';
-import type { ReactNode } from 'react';
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef } from '@/components/DataTable';
 import { StatusBadge } from '@/components/StatusBadge';
+import {
+  TableRowActionMenu,
+  TableRowActions,
+  TableRowIconButton,
+} from '@/components/TableRowActions';
+import type { TableRowActionMenuItem } from '@/components/TableRowActions';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { resolveAdminAvatarInitial } from '@/features/auth/admin-avatar';
 import { useAuthStore } from '@/features/auth/auth.store';
+import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
+import { ProfileDialog } from '@/features/auth/ProfileDialog';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
@@ -46,27 +53,12 @@ interface AdminColumnsContext {
   currentAdminId: number | null;
   siteActiveAdminCount: number;
   onEditNickname: (admin: AdminListItem) => void;
+  onOpenSelfProfile: () => void;
+  onOpenSelfPassword: () => void;
   onToggleStatus: (admin: AdminListItem) => void;
   onResetPassword: (admin: AdminListItem) => void;
   onDelete: (admin: AdminListItem) => void;
 }
-
-const wrapWithLastActiveTooltip = (button: ReactNode, disabled: boolean): ReactNode => {
-  if (!disabled) {
-    return button;
-  }
-  return (
-    <Tooltip delay={150}>
-      <Tooltip.Trigger className="inline-flex" role="presentation">
-        {button}
-      </Tooltip.Trigger>
-      <Tooltip.Content showArrow>
-        <Tooltip.Arrow />
-        <p className="max-w-56 text-xs/relaxed">{LAST_ACTIVE_TOOLTIP}</p>
-      </Tooltip.Content>
-    </Tooltip>
-  );
-};
 
 const createAdminColumns = (ctx: AdminColumnsContext): Array<DataTableColumnDef<AdminListItem>> =>
   columnHelper.columns([
@@ -133,73 +125,69 @@ const createAdminColumns = (ctx: AdminColumnsContext): Array<DataTableColumnDef<
     columnHelper.display({
       id: 'actions',
       header: '操作',
-      meta: { align: 'right', width: '360px', skeleton: 'actions' },
+      meta: { align: 'right', width: '104px', skeleton: 'actions' },
       cell: ({ row }) => {
         const item = row.original;
         const isSelf = ctx.currentAdminId !== null && item.id === ctx.currentAdminId;
         const isActive = item.status === 'Active';
         const isLastActive = isActive && ctx.siteActiveAdminCount <= 1;
 
-        const toggleButton = (
-          <Button
-            aria-label={`${isActive ? '停用' : '启用'}成员 ${item.nickname}`}
-            isDisabled={isLastActive}
-            size="sm"
-            type="button"
-            variant="secondary"
-            onPress={() => ctx.onToggleStatus(item)}
-          >
-            <Power aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            {isActive ? '停用' : '启用'}
-          </Button>
-        );
-
-        const deleteButton = (
-          <Button
-            aria-label={`删除成员 ${item.nickname}`}
-            isDisabled={isLastActive}
-            size="sm"
-            type="button"
-            variant="danger-soft"
-            onPress={() => ctx.onDelete(item)}
-          >
-            <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            删除
-          </Button>
-        );
+        const menuItems: Array<TableRowActionMenuItem> = isSelf
+          ? [
+              {
+                id: 'profile',
+                label: '个人资料',
+                icon: <UserRound strokeWidth={1.75} />,
+                onAction: ctx.onOpenSelfProfile,
+              },
+              {
+                id: 'password',
+                label: '修改密码',
+                icon: <KeyRound strokeWidth={1.75} />,
+                onAction: ctx.onOpenSelfPassword,
+              },
+            ]
+          : [
+              {
+                id: 'toggle-status',
+                label: isActive ? '停用账号' : '启用账号',
+                description: isLastActive ? LAST_ACTIVE_TOOLTIP : undefined,
+                icon: <Power strokeWidth={1.75} />,
+                isDisabled: isLastActive,
+                onAction: () => ctx.onToggleStatus(item),
+              },
+              {
+                id: 'reset-password',
+                label: '重置密码',
+                icon: <KeyRound strokeWidth={1.75} />,
+                onAction: () => ctx.onResetPassword(item),
+              },
+              {
+                id: 'delete',
+                label: '删除成员',
+                description: isLastActive ? LAST_ACTIVE_TOOLTIP : undefined,
+                icon: <Trash2 strokeWidth={1.75} />,
+                tone: 'danger',
+                isDisabled: isLastActive,
+                separatorBefore: true,
+                onAction: () => ctx.onDelete(item),
+              },
+            ];
 
         return (
-          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-            <Button
-              aria-label={`编辑成员 ${item.nickname} 昵称`}
-              size="sm"
-              type="button"
-              variant="secondary"
+          <TableRowActions>
+            <TableRowIconButton
+              icon={<Pencil strokeWidth={1.75} />}
+              label={`编辑成员 ${item.nickname} 昵称`}
+              tooltip="编辑昵称"
               onPress={() => ctx.onEditNickname(item)}
-            >
-              <Pencil aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              编辑昵称
-            </Button>
-
-            {isSelf ? (
-              <span className="px-1 text-xs text-muted">个人资料与密码请在左下角菜单修改</span>
-            ) : (
-              <>
-                {wrapWithLastActiveTooltip(toggleButton, isLastActive)}
-                <Button
-                  aria-label={`重置成员 ${item.nickname} 密码`}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  onPress={() => ctx.onResetPassword(item)}
-                >
-                  <KeyRound aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                  重置密码
-                </Button>
-                {wrapWithLastActiveTooltip(deleteButton, isLastActive)}
-              </>
-            )}
-          </div>
+            />
+            <TableRowActionMenu
+              ariaLabel={`成员 ${item.nickname} 更多操作`}
+              items={menuItems}
+              popoverClassName={isSelf ? 'min-w-40' : 'min-w-52'}
+            />
+          </TableRowActions>
         );
       },
     }),
@@ -304,6 +292,8 @@ export const AdminsPage = () => {
   const [createOpen, setCreateOpen] = useState(false);
   const [editNicknameOpen, setEditNicknameOpen] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState<AdminListItem | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [oneTimeOpen, setOneTimeOpen] = useState(false);
   const [oneTimePayload, setOneTimePayload] = useState<OneTimePasswordPayload | null>(null);
 
@@ -363,6 +353,8 @@ export const AdminsPage = () => {
       setEditingAdmin(admin);
       setEditNicknameOpen(true);
     },
+    onOpenSelfProfile: () => setProfileOpen(true),
+    onOpenSelfPassword: () => setPasswordOpen(true),
     onToggleStatus: (admin) => {
       void handleToggleAdminStatus(queryClient, admin);
     },
@@ -468,7 +460,7 @@ export const AdminsPage = () => {
         getRowId={(row) => String(row.id)}
         loading={listQuery.isPending || listQuery.isFetching}
         skeletonRows={5}
-        tableClassName="min-w-200"
+        tableClassName="min-w-160"
         onRetry={() => void listQuery.refetch()}
       />
 
@@ -491,6 +483,10 @@ export const AdminsPage = () => {
         isOpen={editNicknameOpen}
         onOpenChange={setEditNicknameOpen}
       />
+
+      <ProfileDialog isOpen={profileOpen} onOpenChange={setProfileOpen} />
+
+      <ChangePasswordDialog isOpen={passwordOpen} onOpenChange={setPasswordOpen} />
 
       <OneTimePasswordDialog
         isOpen={oneTimeOpen}

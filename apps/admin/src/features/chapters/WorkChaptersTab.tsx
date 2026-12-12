@@ -1,14 +1,4 @@
-import {
-  Button,
-  Dropdown,
-  Label,
-  ListBox,
-  SearchField,
-  Select,
-  Separator,
-  toast,
-  Tooltip,
-} from '@heroui/react';
+import { Button, ListBox, SearchField, Select, toast, Tooltip } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -18,11 +8,9 @@ import {
   CloudUpload,
   Copy,
   Eye,
-  EyeOff,
   FilePenLine,
   Images,
   ListOrdered,
-  MoreHorizontal,
   PenLine,
   RefreshCw,
   Sparkles,
@@ -35,6 +23,13 @@ import type { DataTableColumnDef } from '@/components/DataTable';
 import { PublishPulse } from '@/components/motion/PublishPulse';
 import { StatusBadge } from '@/components/StatusBadge';
 import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/studio-select';
+import {
+  TableRowActionButton,
+  TableRowActionMenu,
+  TableRowActions,
+  TableRowIconButton,
+} from '@/components/TableRowActions';
+import type { TableRowActionMenuItem } from '@/components/TableRowActions';
 import { TruncatedText } from '@/components/TruncatedText';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
@@ -229,133 +224,83 @@ const buildChapterColumns = (
     columnHelper.display({
       id: 'actions',
       header: '操作',
-      meta: { align: 'right', width: '196px', skeleton: 'actions' },
+      meta: { align: 'right', width: '148px', skeleton: 'actions' },
       cell: ({ row }) => {
         const chapter = row.original;
         const isPublished = chapter.status === PublishStatus.Published;
         const isRowBusy = ctx.rowPendingId === chapter.id || ctx.batchPending !== null;
+        const isUnreadyDraft = !isPublished && !chapter.productReady;
+
+        const menuItems: Array<TableRowActionMenuItem> = [
+          {
+            id: 'rename',
+            label: '改名',
+            icon: <PenLine strokeWidth={1.75} />,
+            onAction: () => ctx.onRename({ id: chapter.id, title: chapter.title }),
+          },
+          ...(ctx.contentType === ContentType.Manga
+            ? [
+                {
+                  id: 'edit-manga',
+                  label: '整理图片',
+                  description: !chapter.productReady ? '资源尚未就绪' : undefined,
+                  icon: <Images strokeWidth={1.75} />,
+                  isDisabled: !chapter.productReady,
+                  onAction: () => ctx.onEditManga(chapter),
+                },
+              ]
+            : [
+                {
+                  id: 'edit-novel',
+                  label: '编辑正文',
+                  description: !chapter.productReady ? '资源尚未就绪' : undefined,
+                  icon: <FilePenLine strokeWidth={1.75} />,
+                  isDisabled: !chapter.productReady,
+                  onAction: () => ctx.onEditNovel(chapter),
+                },
+              ]),
+          {
+            id: 'replace',
+            label: '替换内容',
+            icon: <RefreshCw strokeWidth={1.75} />,
+            onAction: () => ctx.onReplace(chapter),
+          },
+          {
+            id: 'delete',
+            label: '删除',
+            icon: <Trash2 strokeWidth={1.75} />,
+            tone: 'danger',
+            separatorBefore: true,
+            onAction: () => ctx.onDelete(chapter),
+          },
+        ];
+
         return (
-          <div className="inline-flex items-center justify-end gap-1">
-            <Button
-              aria-label={`预览 ${chapter.title}`}
-              className="whitespace-nowrap"
+          <TableRowActions>
+            <TableRowIconButton
+              icon={<Eye strokeWidth={1.75} />}
               isDisabled={ctx.previewPendingId !== null && ctx.previewPendingId !== chapter.id}
               isPending={ctx.previewPendingId === chapter.id}
-              size="sm"
-              type="button"
-              variant="ghost"
+              label={`预览 ${chapter.title}`}
+              tooltip="预览"
               onPress={() => ctx.onPreview(chapter)}
-            >
-              <Eye aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              预览
-            </Button>
-
-            <Button
-              aria-label={isPublished ? `下架 ${chapter.title}` : `发布 ${chapter.title}`}
-              className="whitespace-nowrap"
-              isDisabled={isRowBusy || (!isPublished && !chapter.productReady)}
-              size="sm"
-              type="button"
-              variant="ghost"
+            />
+            <TableRowActionButton
+              ariaLabel={isPublished ? `下架 ${chapter.title}` : `发布 ${chapter.title}`}
+              className="min-w-12"
+              isDisabled={isRowBusy || isUnreadyDraft}
+              tooltip={isUnreadyDraft ? '章节资源尚未就绪，暂无法发布' : undefined}
               onPress={() => ctx.onToggleStatus(chapter)}
             >
-              {isPublished ? (
-                <>
-                  <EyeOff aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                  下架
-                </>
-              ) : (
-                <>
-                  <Sparkles aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                  发布
-                </>
-              )}
-            </Button>
-
-            <Dropdown>
-              <Button
-                aria-label={`更多操作 ${chapter.title}`}
-                isDisabled={isRowBusy}
-                isIconOnly
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                <MoreHorizontal aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              </Button>
-              <Dropdown.Popover className="min-w-36" placement="bottom end">
-                <Dropdown.Menu
-                  onAction={(actionKey) => {
-                    if (actionKey === 'rename') {
-                      ctx.onRename({ id: chapter.id, title: chapter.title });
-                    } else if (actionKey === 'edit-manga') {
-                      ctx.onEditManga(chapter);
-                    } else if (actionKey === 'edit-novel') {
-                      ctx.onEditNovel(chapter);
-                    } else if (actionKey === 'replace') {
-                      ctx.onReplace(chapter);
-                    } else if (actionKey === 'delete') {
-                      ctx.onDelete(chapter);
-                    }
-                  }}
-                >
-                  <Dropdown.Item id="rename" textValue="改名">
-                    <PenLine
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-muted"
-                      strokeWidth={1.75}
-                    />
-                    <Label>改名</Label>
-                  </Dropdown.Item>
-                  {ctx.contentType === ContentType.Manga ? (
-                    <Dropdown.Item
-                      id="edit-manga"
-                      isDisabled={!chapter.productReady}
-                      textValue="整理图片"
-                    >
-                      <Images
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0 text-muted"
-                        strokeWidth={1.75}
-                      />
-                      <Label>整理图片</Label>
-                    </Dropdown.Item>
-                  ) : null}
-                  {ctx.contentType === ContentType.Novel ? (
-                    <Dropdown.Item
-                      id="edit-novel"
-                      isDisabled={!chapter.productReady}
-                      textValue="编辑正文"
-                    >
-                      <FilePenLine
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0 text-muted"
-                        strokeWidth={1.75}
-                      />
-                      <Label>编辑正文</Label>
-                    </Dropdown.Item>
-                  ) : null}
-                  <Dropdown.Item id="replace" textValue="替换内容">
-                    <RefreshCw
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-muted"
-                      strokeWidth={1.75}
-                    />
-                    <Label>替换内容</Label>
-                  </Dropdown.Item>
-                  <Separator />
-                  <Dropdown.Item id="delete" textValue="删除" variant="danger">
-                    <Trash2
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-danger"
-                      strokeWidth={1.75}
-                    />
-                    <Label>删除</Label>
-                  </Dropdown.Item>
-                </Dropdown.Menu>
-              </Dropdown.Popover>
-            </Dropdown>
-          </div>
+              {isPublished ? '下架' : '发布'}
+            </TableRowActionButton>
+            <TableRowActionMenu
+              ariaLabel={`更多操作 ${chapter.title}`}
+              isDisabled={isRowBusy}
+              items={menuItems}
+              popoverClassName="min-w-40"
+            />
+          </TableRowActions>
         );
       },
     }),

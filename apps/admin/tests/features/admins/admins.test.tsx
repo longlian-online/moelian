@@ -11,6 +11,7 @@ import { resetOrpcAuthForTests } from '@/lib/orpc/client';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import type { AdminListItem } from '@moelian/contracts/admin';
+import { APP_ERRORS } from '@moelian/contracts/errors';
 
 import { renderAdminPage } from '../../router-test-helpers';
 import { jsonResponse, MOCK_ADMIN, setupTestAuthRuntime } from '../auth/auth-test-helpers';
@@ -105,7 +106,8 @@ describe('AdminsSearchSchema', () => {
 });
 
 describe('AdminsPage', () => {
-  it('彻底无 Role/角色展示，并隐藏当前登录账号的停用/重置/删除按钮', async () => {
+  it('彻底无 Role/角色展示；当前账号更多菜单直达个人资料与修改密码，其他成员菜单收敛启停/重置/删除', async () => {
+    const user = userEvent.setup();
     vi.stubGlobal(
       'fetch',
       vi.fn<typeof fetch>(async (input) => {
@@ -124,23 +126,42 @@ describe('AdminsPage', () => {
     expect(await screen.findByText('编辑小莲')).toBeTruthy();
     expect(screen.getByText('编辑小雪')).toBeTruthy();
     expect(screen.getByText('当前账号')).toBeTruthy();
-    expect(screen.getByText('个人资料与密码请在左下角菜单修改')).toBeTruthy();
 
     expect(screen.queryByText('角色')).toBeNull();
     expect(screen.queryByText('SuperAdmin')).toBeNull();
-
-    expect(screen.queryByRole('button', { name: '停用成员 编辑小莲' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '重置成员 编辑小莲 密码' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '删除成员 编辑小莲' })).toBeNull();
     expect(screen.getByRole('button', { name: '编辑成员 编辑小莲 昵称' })).toBeTruthy();
 
-    const disablePeer = screen.getByRole('button', { name: '停用成员 编辑小雪' });
-    const deletePeer = screen.getByRole('button', { name: '删除成员 编辑小雪' });
-    expect(disablePeer.hasAttribute('disabled')).toBe(false);
-    expect(deletePeer.hasAttribute('disabled')).toBe(false);
+    await user.click(screen.getByRole('button', { name: '成员 编辑小莲 更多操作' }));
+    expect(await screen.findByRole('menuitem', { name: '个人资料' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '修改密码' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: '停用账号' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: '重置密码' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: '删除成员' })).toBeNull();
+
+    await user.click(screen.getByRole('menuitem', { name: '个人资料' }));
+    expect(await screen.findByRole('heading', { name: '个人资料' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '取消' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '个人资料' })).toBeNull();
+    });
+
+    await user.click(screen.getByRole('button', { name: '成员 编辑小莲 更多操作' }));
+    await user.click(await screen.findByRole('menuitem', { name: '修改密码' }));
+    expect(await screen.findByRole('heading', { name: '修改密码' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '取消' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '修改密码' })).toBeNull();
+    });
+
+    await user.click(screen.getByRole('button', { name: '成员 编辑小雪 更多操作' }));
+    const disablePeer = await screen.findByRole('menuitem', { name: '停用账号' });
+    const deletePeer = screen.getByRole('menuitem', { name: '删除成员' });
+    expect(disablePeer.getAttribute('aria-disabled')).toBeNull();
+    expect(deletePeer.getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('全站仅剩 1 名 Active 成员时（即使带搜索过滤）准确禁用其停用与删除按钮', async () => {
+  it('全站仅剩 1 名 Active 成员时（即使带搜索过滤）在更多菜单中准确禁用停用与删除并展示护栏说明', async () => {
+    const user = userEvent.setup();
     vi.stubGlobal(
       'fetch',
       vi.fn<typeof fetch>(async (input) => {
@@ -155,10 +176,12 @@ describe('AdminsPage', () => {
     renderAdminsView('/admins?status=Active&q=alice');
     expect(await screen.findByText('编辑小雪')).toBeTruthy();
 
-    const disablePeer = screen.getByRole('button', { name: '停用成员 编辑小雪' });
-    const deletePeer = screen.getByRole('button', { name: '删除成员 编辑小雪' });
-    expect(disablePeer.hasAttribute('disabled')).toBe(true);
-    expect(deletePeer.hasAttribute('disabled')).toBe(true);
+    await user.click(screen.getByRole('button', { name: '成员 编辑小雪 更多操作' }));
+    const disablePeer = await screen.findByRole('menuitem', { name: '停用账号' });
+    const deletePeer = screen.getByRole('menuitem', { name: '删除成员' });
+    expect(disablePeer.getAttribute('aria-disabled')).toBe('true');
+    expect(deletePeer.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getAllByText(APP_ERRORS.LAST_ACTIVE_ADMIN_REQUIRED.message)).toHaveLength(2);
   });
 
   it('新增成员与重置密码弹出防误关的一次性 12 位密码卡片并支持一键复制', async () => {
@@ -214,7 +237,8 @@ describe('AdminsPage', () => {
       expect(screen.queryByTestId('one-time-password-value')).toBeNull();
     });
 
-    await user.click(screen.getByRole('button', { name: '重置成员 编辑小雪 密码' }));
+    await user.click(screen.getByRole('button', { name: '成员 编辑小雪 更多操作' }));
+    await user.click(await screen.findByRole('menuitem', { name: '重置密码' }));
     await user.click(await screen.findByRole('button', { name: '确认重置' }));
     expect(await screen.findByTestId('one-time-password-value')).toBeTruthy();
     expect(screen.getByTestId('one-time-password-value').textContent).toBe('ResetPass987');

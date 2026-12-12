@@ -1,19 +1,17 @@
-import {
-  Button,
-  buttonVariants,
-  Description,
-  Dropdown,
-  Label,
-  Separator,
-  Tooltip,
-} from '@heroui/react';
+import { Tooltip } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
-import { BookOpen, ExternalLink, MoreHorizontal, Trash2, Upload } from 'lucide-react';
+import { BookOpen, ExternalLink, Trash2, Upload } from 'lucide-react';
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTable';
 import { OverflowBadgeList } from '@/components/OverflowBadgeList';
 import { StatusBadge } from '@/components/StatusBadge';
+import {
+  TableRowActionButton,
+  TableRowActionMenu,
+  TableRowActions,
+  TableRowIconButton,
+} from '@/components/TableRowActions';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
 import { resolveMainSiteUrl } from '@/lib/env';
@@ -64,6 +62,7 @@ export interface WorksTableViewProps {
 interface WorkTableColumnActions {
   mainSiteUrl: string;
   pendingWorkId: number | null;
+  onOpenStudio: (workId: number) => void;
   onRequestUpload: (work: AdminWorkListItem) => void;
   onToggleStatus: (work: AdminWorkListItem) => void;
   onDeleteWork: (work: AdminWorkListItem) => void;
@@ -267,7 +266,7 @@ const createWorkTableColumns = (
       id: 'actions',
       header: '操作',
       enableSorting: false,
-      meta: { align: 'right', width: '178px', skeleton: 'actions' },
+      meta: { align: 'right', width: '148px', skeleton: 'actions' },
       cell: ({ row }) => {
         const work = row.original;
         const { isPublished, isZeroPublished, hasChapters } = getWorkActionGuards(work);
@@ -277,135 +276,59 @@ const createWorkTableColumns = (
           work.contentType,
           work.id,
         );
-        const disabledMenuKeys: Array<string> = [];
-        if (hasChapters || isBusy) {
-          disabledMenuKeys.push('delete');
-        }
-
-        const statusButton = (
-          <Button
-            className="min-w-12 px-2.5 whitespace-nowrap"
-            isDisabled={isZeroPublished || isBusy}
-            size="sm"
-            type="button"
-            variant="secondary"
-            onPress={() => actions.onToggleStatus(work)}
-          >
-            {isPublished ? '下架' : '上架'}
-          </Button>
-        );
 
         return (
-          <div className="inline-flex items-center justify-end gap-0.5">
-            <Tooltip delay={150}>
-              <Tooltip.Trigger className="inline-flex" role="presentation" tabIndex={-1}>
-                <Link
-                  aria-label={`进入《${work.title}》工作室`}
-                  className={buttonVariants({
-                    isIconOnly: true,
-                    size: 'sm',
-                    variant: 'ghost',
-                  })}
-                  params={{ workId: String(work.id) }}
-                  to="/works/$workId"
-                >
-                  <BookOpen aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                </Link>
-              </Tooltip.Trigger>
-              <Tooltip.Content showArrow>
-                <Tooltip.Arrow />
-                <p className="text-xs">进工作室</p>
-              </Tooltip.Content>
-            </Tooltip>
-
-            <Tooltip delay={150}>
-              <Button
-                aria-label={`为《${work.title}》上传章节`}
-                isIconOnly
-                size="sm"
-                type="button"
-                variant="ghost"
-                onPress={() => actions.onRequestUpload(work)}
-              >
-                <Upload aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              </Button>
-              <Tooltip.Content showArrow>
-                <Tooltip.Arrow />
-                <p className="text-xs">传章节</p>
-              </Tooltip.Content>
-            </Tooltip>
-
-            {isZeroPublished ? (
-              <Tooltip delay={150}>
-                <Tooltip.Trigger
-                  className="inline-flex"
-                  role="presentation"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  {statusButton}
-                </Tooltip.Trigger>
-                <Tooltip.Content showArrow>
-                  <Tooltip.Arrow />
-                  <p className="max-w-52 text-xs/relaxed">{WORK_PUBLISH_GUARD_TOOLTIP}</p>
-                </Tooltip.Content>
-              </Tooltip>
-            ) : (
-              statusButton
-            )}
-
-            <Dropdown>
-              <Button
-                aria-label={`《${work.title}》更多操作`}
-                isDisabled={isBusy}
-                isIconOnly
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                <MoreHorizontal aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              </Button>
-              <Dropdown.Popover className="min-w-52" placement="bottom end">
-                <Dropdown.Menu
-                  disabledKeys={isPublished ? disabledMenuKeys : ['main-site', ...disabledMenuKeys]}
-                  onAction={(actionKey) => {
-                    if (actionKey === 'main-site' && isPublished) {
-                      window.open(mainSiteWorkUrl, '_blank', 'noopener,noreferrer');
-                    } else if (actionKey === 'delete') {
-                      actions.onDeleteWork(work);
-                    }
-                  }}
-                >
-                  <Dropdown.Item id="main-site" textValue="前往主站查看">
-                    <ExternalLink
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-muted"
-                      strokeWidth={1.75}
-                    />
-                    <div className="flex flex-col">
-                      <Label>去主站查看</Label>
-                      {!isPublished ? (
-                        <Description>{WORK_MAIN_SITE_DRAFT_TOOLTIP}</Description>
-                      ) : null}
-                    </div>
-                  </Dropdown.Item>
-                  <Separator />
-                  <Dropdown.Item id="delete" textValue="删除作品" variant="danger">
-                    <Trash2
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-danger"
-                      strokeWidth={1.75}
-                    />
-                    <div className="flex flex-col">
-                      <Label>删除作品</Label>
-                      {hasChapters ? (
-                        <Description>仍有 {work.totalChapterCount} 话章节，请先清空</Description>
-                      ) : null}
-                    </div>
-                  </Dropdown.Item>
-                </Dropdown.Menu>
-              </Dropdown.Popover>
-            </Dropdown>
-          </div>
+          <TableRowActions>
+            <TableRowIconButton
+              icon={<Upload strokeWidth={1.75} />}
+              label={`为《${work.title}》上传章节`}
+              tooltip="传章节"
+              onPress={() => actions.onRequestUpload(work)}
+            />
+            <TableRowActionButton
+              className="min-w-12"
+              isDisabled={isZeroPublished || isBusy}
+              tooltip={isZeroPublished ? WORK_PUBLISH_GUARD_TOOLTIP : undefined}
+              onPress={() => actions.onToggleStatus(work)}
+            >
+              {isPublished ? '下架' : '上架'}
+            </TableRowActionButton>
+            <TableRowActionMenu
+              ariaLabel={`《${work.title}》更多操作`}
+              isDisabled={isBusy}
+              items={[
+                {
+                  id: 'studio',
+                  label: '进入工作室',
+                  icon: <BookOpen strokeWidth={1.75} />,
+                  onAction: () => actions.onOpenStudio(work.id),
+                },
+                {
+                  id: 'main-site',
+                  label: '去主站查看',
+                  description: !isPublished ? WORK_MAIN_SITE_DRAFT_TOOLTIP : undefined,
+                  icon: <ExternalLink strokeWidth={1.75} />,
+                  isDisabled: !isPublished,
+                  onAction: () => {
+                    window.open(mainSiteWorkUrl, '_blank', 'noopener,noreferrer');
+                  },
+                },
+                {
+                  id: 'delete',
+                  label: '删除作品',
+                  description: hasChapters
+                    ? `仍有 ${work.totalChapterCount} 话章节，请先清空`
+                    : undefined,
+                  icon: <Trash2 strokeWidth={1.75} />,
+                  tone: 'danger',
+                  isDisabled: hasChapters || isBusy,
+                  separatorBefore: true,
+                  onAction: () => actions.onDeleteWork(work),
+                },
+              ]}
+              popoverClassName="min-w-52"
+            />
+          </TableRowActions>
         );
       },
     }),
@@ -431,6 +354,7 @@ export const WorksTableView = ({
   const columns = createWorkTableColumns({
     mainSiteUrl: resolveMainSiteUrl(),
     pendingWorkId,
+    onOpenStudio,
     onRequestUpload,
     onToggleStatus,
     onDeleteWork,

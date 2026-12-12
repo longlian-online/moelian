@@ -208,7 +208,12 @@ const SKELETON_CELL_RENDERERS: Readonly<
   ),
   badge: (alignClass) => <Skeleton className={cn('h-5 w-14 rounded-full', alignClass)} />,
   number: (alignClass) => <Skeleton className={cn('h-4 w-10 rounded-md', alignClass)} />,
-  actions: (alignClass) => <Skeleton className={cn('h-7 w-24 rounded-lg', alignClass)} />,
+  actions: (alignClass) => (
+    <div className={cn('inline-flex items-center gap-1', alignClass)}>
+      <Skeleton className="size-7 rounded-full" />
+      <Skeleton className="size-7 rounded-full" />
+    </div>
+  ),
   text: (alignClass) => <Skeleton className={cn('h-4 w-3/4 max-w-28 rounded-md', alignClass)} />,
 };
 
