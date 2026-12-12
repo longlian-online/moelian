@@ -41,7 +41,7 @@ pnpm build:main
   - 若此前按旧指南手动设置过 `git config core.hooksPath .githooks`，执行 `pnpm install` 会自动平滑迁移至 Lefthook；其他自定义 `core.hooksPath` 会原样保留。
 - 保持改动聚焦，避免夹带无关格式化或重构。
 - 新增或修复业务逻辑时，尽量补充对应测试。
-- Pull Request 请说明改动内容、验证方式，以及尚未执行的检查。
+- Pull Request 请按 [.github/pull_request_template.md](.github/pull_request_template.md) 的五段式结构说明改动内容、验证方式、未执行检查及审阅重点（使用 AI 编码助手时可直接调用仓库内置的 `moelian-pr` 技能起草预览并在确认后更新 PR）。
 - 不要在 Issue、Pull Request 或日志中粘贴密码、token、密钥或用户隐私数据。
 
 ## 分支与发布

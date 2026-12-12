@@ -25,17 +25,23 @@ const normalizeBoundedWidth = (
   return Math.round(Math.min(max, Math.max(min, width)));
 };
 
-export interface UiState {
+interface ShellUiState {
   sidebarCollapsed: boolean;
   sidebarWidth: number;
-  worksViewMode: WorksViewMode;
-  novelEditorMode: NovelEditorMode;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   setSidebarWidth: (width: number) => void;
+}
+
+interface WorkspaceViewUiState {
+  worksViewMode: WorksViewMode;
+  novelEditorMode: NovelEditorMode;
   setWorksViewMode: (mode: WorksViewMode) => void;
   setNovelEditorMode: (mode: NovelEditorMode) => void;
 }
+
+// 统一使用单一持久化 key 避免老用户 localStorage 迁移碎片；超出 2 个业务域或 6 个偏好字段时再拆分独立存储。
+export interface UiState extends ShellUiState, WorkspaceViewUiState {}
 
 export const useUiStore = create<UiState>()(
   persist(

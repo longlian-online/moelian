@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as coverEncode from '@/features/media/cover-encode';
-import { TAGS_PAGE_SIZE, tagsSearchSchema } from '@/features/tags/search';
+import { TAGS_PAGE_SIZE, TagsSearchSchema } from '@/features/tags/search';
 import { TagsPage } from '@/features/tags/TagsPage';
 import { uploadEngine } from '@/features/upload/engine';
 import { queryClient } from '@/lib/query-client';
@@ -126,20 +126,30 @@ afterEach(async () => {
   useConfirmStore.getState().reset();
 });
 
-describe('tagsSearchSchema', () => {
-  it('校验合法参数并将非法 kind、超长 q 或非正整数 page 回退至安全默认值', () => {
+describe('TagsSearchSchema', () => {
+  it('校验合法参数（含数字/布尔 q），并将非法 kind、超长 q 或非正整数 page 回退至安全默认值', () => {
     expect(TAGS_PAGE_SIZE).toBe(20);
-    expect(tagsSearchSchema.parse({ kind: 'Ending', q: '  HE  ', page: '2' })).toEqual({
+    expect(TagsSearchSchema.parse({ kind: 'Ending', q: '  HE  ', page: '2' })).toEqual({
       kind: 'Ending',
       q: 'HE',
       page: 2,
     });
-    expect(tagsSearchSchema.parse({ kind: 'InvalidKind', q: 'a'.repeat(65), page: '-3' })).toEqual({
+    expect(TagsSearchSchema.parse({ q: 123 })).toEqual({
+      kind: 'all',
+      q: '123',
+      page: 1,
+    });
+    expect(TagsSearchSchema.parse({ q: true })).toEqual({
+      kind: 'all',
+      q: 'true',
+      page: 1,
+    });
+    expect(TagsSearchSchema.parse({ kind: 'InvalidKind', q: 'a'.repeat(65), page: '-3' })).toEqual({
       kind: 'all',
       q: undefined,
       page: 1,
     });
-    expect(tagsSearchSchema.parse({ q: '   ' })).toEqual({
+    expect(TagsSearchSchema.parse({ q: '   ' })).toEqual({
       kind: 'all',
       q: undefined,
       page: 1,
@@ -286,25 +296,20 @@ describe('TagsPage', () => {
     renderTagsView();
     expect(await screen.findByText('校园')).toBeTruthy();
 
-    const disabledDeleteBtn = screen.getByRole('button', { name: '删除标签 校园' });
-    expect(disabledDeleteBtn.hasAttribute('disabled')).toBe(true);
+    await user.click(screen.getByRole('button', { name: '标签 校园 更多操作' }));
+    const disabledDeleteItem = await screen.findByRole('menuitem', { name: '删除标签' });
+    expect(disabledDeleteItem.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('仍有 3 部关联作品，请先解绑')).toBeTruthy();
 
-    const firstEditBtn = screen.getAllByRole('button', { name: '编辑' })[0];
-    expect(firstEditBtn).toBeDefined();
-    if (firstEditBtn !== undefined) {
-      await user.click(firstEditBtn);
-    }
+    await user.click(screen.getByRole('menuitem', { name: '编辑标签' }));
     expect(await screen.findByText('已有关联作品（3 部），不可变更分类类型')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '取消' }));
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '编辑标签' })).toBeNull();
     });
 
-    const secondEditBtn = screen.getAllByRole('button', { name: '编辑' })[1];
-    expect(secondEditBtn).toBeDefined();
-    if (secondEditBtn !== undefined) {
-      await user.click(secondEditBtn);
-    }
+    await user.click(screen.getByRole('button', { name: '标签 HE 更多操作' }));
+    await user.click(await screen.findByRole('menuitem', { name: '编辑标签' }));
     await user.click(await screen.findByRole('button', { name: '保存修改' }));
     expect(await screen.findByText(APP_ERRORS.TAG_KIND_LOCKED.message)).toBeTruthy();
     expect(toastWarningSpy).toHaveBeenCalledWith(APP_ERRORS.TAG_KIND_LOCKED.message);
@@ -313,7 +318,8 @@ describe('TagsPage', () => {
       expect(screen.queryByRole('heading', { name: '编辑标签' })).toBeNull();
     });
 
-    await user.click(screen.getByRole('button', { name: '删除标签 HE' }));
+    await user.click(screen.getByRole('button', { name: '标签 HE 更多操作' }));
+    await user.click(await screen.findByRole('menuitem', { name: '删除标签' }));
     await user.click(await screen.findByRole('button', { name: '确认删除' }));
     await waitFor(() => {
       expect(toastWarningSpy).toHaveBeenCalledWith(APP_ERRORS.TAG_IN_USE.message);
@@ -345,12 +351,7 @@ describe('TagsPage', () => {
     renderTagsView();
     expect(await screen.findByText('HE')).toBeTruthy();
 
-    const linkButtons = screen.getAllByRole('button', { name: '关联作品' });
-    const endingLinkBtn = linkButtons[1];
-    expect(endingLinkBtn).toBeDefined();
-    if (endingLinkBtn !== undefined) {
-      await user.click(endingLinkBtn);
-    }
+    await user.click(screen.getByRole('button', { name: '关联标签 HE 的作品' }));
 
     expect(
       await screen.findByText(

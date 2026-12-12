@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react';
-
 import type {
   AdminChapterMangaPageItem,
   AdminChapterPreviewMangaPage,
@@ -10,16 +8,22 @@ import type { ProcessedMangaImage } from '@moelian/upload-engine/client';
 import { formatMangaPageName } from '@moelian/upload-engine/core';
 
 const PAGE_NUMBER_PAD_LENGTH = 3;
-const DEFAULT_CONTAINER_WIDTH = 960;
 const MIN_COLUMN_COUNT = 2;
 const MAX_COLUMN_COUNT = 6;
 const COLUMN_PITCH_PX = 182;
 const COLUMN_GAP_PX = 12;
 
+export const DEFAULT_MANGA_GRID_CONTAINER_WIDTH = 960;
 export const MIN_KEPT_PAGE_MESSAGE = '章节至少须保留 1 页有效图片';
 
 export const formatOutputPageNumber = (pageNumber: number): string =>
   `#${String(pageNumber).padStart(PAGE_NUMBER_PAD_LENGTH, '0')}`;
+
+export const resolveMangaGridColumns = (width: number): number =>
+  Math.max(
+    MIN_COLUMN_COUNT,
+    Math.min(MAX_COLUMN_COUNT, Math.floor((width + COLUMN_GAP_PX) / COLUMN_PITCH_PX)),
+  );
 
 export interface ExistingMangaEditablePage {
   kind: 'existing';
@@ -187,32 +191,4 @@ export const buildMangaPagesSavePlan = (
       requestPages,
     },
   };
-};
-
-const resolveMangaGridColumns = (width: number): number =>
-  Math.max(
-    MIN_COLUMN_COUNT,
-    Math.min(MAX_COLUMN_COUNT, Math.floor((width + COLUMN_GAP_PX) / COLUMN_PITCH_PX)),
-  );
-
-export const useMangaGridColumns = (element: HTMLElement | null): number => {
-  const [columns, setColumns] = useState(() => resolveMangaGridColumns(DEFAULT_CONTAINER_WIDTH));
-
-  useEffect(() => {
-    if (element === null || typeof ResizeObserver !== 'function') {
-      return undefined;
-    }
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width;
-      if (width !== undefined && width > 0) {
-        setColumns(resolveMangaGridColumns(Math.floor(width)));
-      }
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
-  }, [element]);
-
-  return columns;
 };

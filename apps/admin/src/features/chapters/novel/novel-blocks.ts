@@ -1,3 +1,8 @@
+import type { AdminChapterPreviewNovelBlock } from '@moelian/contracts/admin';
+import { NOVEL_IMAGE_NAME_PATTERN } from '@moelian/contracts/common';
+import type { NovelIndexBlock } from '@moelian/contracts/common';
+import { extractFileStem, validateNovelIndexBlocks } from '@moelian/upload-engine/core';
+
 export type NovelEditableBlock =
   | { id: string; type: 'text'; content: string }
   | {
@@ -7,9 +12,94 @@ export type NovelEditableBlock =
       previewUrl: string | null;
     };
 
-const PAPER_PARAGRAPH_SEPARATOR = '\n\n';
+export interface PreviewBlocksBuildResult {
+  items: Array<NovelEditableBlock>;
+  unresolvedImageCount: number;
+}
 
+export type NovelBlocksValidationResult =
+  | {
+      ok: true;
+      blocks: Array<NovelIndexBlock>;
+      wordCount: number;
+      byteLength: number;
+    }
+  | { ok: false; message: string };
+
+const PAPER_PARAGRAPH_SEPARATOR = '\n\n';
 const CR_LINE_BREAK_RE = /\r\n?/g;
+
+const resolveFallbackImageKey = (rawUrl: string): string | null => {
+  try {
+    const pathname = new URL(rawUrl, 'https://moelian.invalid').pathname;
+    const lastSegment = pathname.split('/').findLast((segment) => segment.length > 0);
+    if (lastSegment === undefined) {
+      return null;
+    }
+    const stem = extractFileStem(decodeURIComponent(lastSegment));
+    return NOVEL_IMAGE_NAME_PATTERN.test(stem) ? stem : null;
+  } catch {
+    return null;
+  }
+};
+
+export const buildEditableBlocksFromPreview = (
+  blocks: Array<AdminChapterPreviewNovelBlock>,
+  keyPrefix = 'preview',
+): PreviewBlocksBuildResult => {
+  const items: Array<NovelEditableBlock> = [];
+  let unresolvedImageCount = 0;
+
+  blocks.forEach((block, index) => {
+    const id = `${keyPrefix}-${index}`;
+    if (block.type === 'text') {
+      items.push({ id, type: 'text', content: block.content });
+      return;
+    }
+    const resolvedKey =
+      block.imageKey !== undefined && NOVEL_IMAGE_NAME_PATTERN.test(block.imageKey)
+        ? block.imageKey
+        : resolveFallbackImageKey(block.url);
+    if (resolvedKey === null) {
+      unresolvedImageCount += 1;
+      return;
+    }
+    items.push({
+      id,
+      type: 'img',
+      imageKey: resolvedKey,
+      previewUrl: block.url,
+    });
+  });
+
+  return { items, unresolvedImageCount };
+};
+
+export const toNovelIndexBlocks = (items: Array<NovelEditableBlock>): Array<NovelIndexBlock> =>
+  items.map((item) =>
+    item.type === 'text'
+      ? { type: 'text', content: item.content }
+      : { type: 'img', url: item.imageKey },
+  );
+
+export const validateEditableNovelBlocks = (
+  items: Array<NovelEditableBlock>,
+): NovelBlocksValidationResult => {
+  const blocks = toNovelIndexBlocks(items);
+  const availableImageStems = new Set(
+    items.filter((item) => item.type === 'img').map((item) => item.imageKey),
+  );
+  const result = validateNovelIndexBlocks(blocks, availableImageStems);
+  if (!result.valid) {
+    return { ok: false, message: result.message };
+  }
+  return {
+    ok: true,
+    blocks: result.blocks,
+    wordCount: result.wordCount,
+    byteLength: result.byteLength,
+  };
+};
 
 export const areEditableBlocksEqual = (
   left: Array<NovelEditableBlock>,

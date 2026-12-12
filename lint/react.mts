@@ -108,6 +108,7 @@ export const REACT_OVERRIDES: Array<OxlintOverride> = [
       'moelian/admin-architecture': 'error',
       'moelian/no-flex-scroll-container': 'error',
       'moelian/no-unsafe-dnd': 'error',
+      'moelian/no-unsafe-overlay-close': 'error',
     },
   },
 ];

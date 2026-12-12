@@ -6,12 +6,12 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import * as engineModule from '@/features/upload/engine';
 import { uploadEngine } from '@/features/upload/engine';
 import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import { UploadCapsule } from '@/features/upload/UploadCapsule';
 import { UploadPreFlightDialog } from '@/features/upload/UploadPreFlightDialog';
 import { useUploadBeforeUnloadGuard } from '@/features/upload/useUploadBeforeUnloadGuard';
+import * as uploadSnapshotModule from '@/features/upload/useUploadSnapshot';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
@@ -196,6 +196,8 @@ describe('UploadPreFlightDialog', () => {
       });
     });
     expect(useUploadDialogStore.getState().isOpen).toBe(false);
+    // 关闭时仅切 isOpen: false，保留 context 供退场动画自然完成。
+    expect(useUploadDialogStore.getState().context?.workId).toBe(12);
   });
 
   it('单作上传始终直接入库且无尾页/暂存选项；替换已发布章节固定保持上线，小说单章替换隐藏文件夹按钮', async () => {
@@ -475,7 +477,7 @@ describe('UploadCapsule & useUploadBeforeUnloadGuard', () => {
   it('展示运行、暂停、完成与失败态，支持 Popover 控制与危险取消确认，且无 OPFS/续传横幅', async () => {
     const user = userEvent.setup();
     let currentSnapshot = createEmptySnapshot();
-    vi.spyOn(engineModule, 'useUploadSnapshot').mockImplementation(() => currentSnapshot);
+    vi.spyOn(uploadSnapshotModule, 'useUploadSnapshot').mockImplementation(() => currentSnapshot);
     const controlSpy = vi.spyOn(uploadEngine, 'control').mockResolvedValue();
 
     const { rerender } = renderWithProviders(<UploadCapsule />);
@@ -697,7 +699,7 @@ describe('UploadCapsule & useUploadBeforeUnloadGuard', () => {
 
   it('useUploadBeforeUnloadGuard 严格随 hasActiveUploads 开关 beforeunload 拦截', () => {
     let active = false;
-    vi.spyOn(engineModule, 'useUploadSnapshot').mockImplementation(() =>
+    vi.spyOn(uploadSnapshotModule, 'useUploadSnapshot').mockImplementation(() =>
       createEmptySnapshot({ hasActiveUploads: active }),
     );
 

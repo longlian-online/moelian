@@ -4,12 +4,13 @@ import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
-import { PasswordField } from '@/features/auth/auth-form-ui';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { isSessionInvalidatedError, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { AuthChangePasswordBodySchema } from '@moelian/contracts/auth';
 import type { AppErrorCode } from '@moelian/contracts/errors';
+
+import { PasswordField } from './PasswordField';
 
 const CURRENT_PASSWORD_INVALID_CODE: AppErrorCode = 'CURRENT_PASSWORD_INVALID';
 

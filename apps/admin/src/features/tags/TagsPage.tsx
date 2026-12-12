@@ -1,8 +1,8 @@
-import { Button, SearchField, Tabs, toast, Tooltip } from '@heroui/react';
+import { Button, SearchField, Tabs, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { Link2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
@@ -10,6 +10,11 @@ import type { DataTableColumnDef } from '@/components/DataTable';
 import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
 import { StatusBadge } from '@/components/StatusBadge';
+import {
+  TableRowActionButton,
+  TableRowActionMenu,
+  TableRowActions,
+} from '@/components/TableRowActions';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
@@ -23,12 +28,11 @@ import type { AppErrorCode } from '@moelian/contracts/errors';
 
 import {
   buildTagsListQueryOptions,
-  DEFAULT_TAGS_SEARCH,
   isTagKindFilter,
   TAG_SEARCH_MAX_LENGTH,
   TAGS_PAGE_SIZE,
 } from './search';
-import type { TagsSearch } from './search';
+import type { TagsSearchInput } from './search';
 import { TagFormDialog } from './TagFormDialog';
 import { TagWorksDialog } from './TagWorksDialog';
 
@@ -153,55 +157,42 @@ const createTagColumns = (
     columnHelper.display({
       id: 'actions',
       header: '操作',
-      meta: { align: 'right', width: '256px', skeleton: 'actions' },
+      meta: { align: 'right', width: '144px', skeleton: 'actions' },
       cell: ({ row }) => {
         const tag = row.original;
         const isInUse = tag.workTotal > 0;
-        const deleteButton = (
-          <Button
-            aria-label={`删除标签 ${tag.name}`}
-            isDisabled={isInUse}
-            size="sm"
-            type="button"
-            variant="danger-soft"
-            onPress={() => actions.onDelete(tag)}
-          >
-            <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            删除
-          </Button>
-        );
 
         return (
-          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-            <Button
-              size="sm"
-              type="button"
-              variant="secondary"
+          <TableRowActions>
+            <TableRowActionButton
+              ariaLabel={`关联标签 ${tag.name} 的作品`}
               onPress={() => actions.onOpenWorks(tag)}
             >
-              <Link2 aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
               关联作品
-            </Button>
-            <Button size="sm" type="button" variant="secondary" onPress={() => actions.onEdit(tag)}>
-              <Pencil aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-              编辑
-            </Button>
-            {isInUse ? (
-              <Tooltip delay={150}>
-                <Tooltip.Trigger className="inline-flex" role="presentation">
-                  {deleteButton}
-                </Tooltip.Trigger>
-                <Tooltip.Content showArrow>
-                  <Tooltip.Arrow />
-                  <p className="max-w-56 text-xs/relaxed">
-                    该标签下仍关联 {tag.workTotal} 部作品，请先在关联作品中解绑
-                  </p>
-                </Tooltip.Content>
-              </Tooltip>
-            ) : (
-              deleteButton
-            )}
-          </div>
+            </TableRowActionButton>
+            <TableRowActionMenu
+              ariaLabel={`标签 ${tag.name} 更多操作`}
+              items={[
+                {
+                  id: 'edit',
+                  label: '编辑标签',
+                  icon: <Pencil strokeWidth={1.75} />,
+                  onAction: () => actions.onEdit(tag),
+                },
+                {
+                  id: 'delete',
+                  label: '删除标签',
+                  description: isInUse ? `仍有 ${tag.workTotal} 部关联作品，请先解绑` : undefined,
+                  icon: <Trash2 strokeWidth={1.75} />,
+                  tone: 'danger',
+                  isDisabled: isInUse,
+                  separatorBefore: true,
+                  onAction: () => actions.onDelete(tag),
+                },
+              ]}
+              popoverClassName="min-w-56"
+            />
+          </TableRowActions>
         );
       },
     }),
@@ -212,21 +203,26 @@ export const TagsPage = () => {
   const search = useSearch({ from: '/_authenticated/tags' });
   const navigate = useNavigate({ from: '/tags' });
 
-  const onSearchChange = (next: TagsSearch): void => {
-    void navigate({ search: next });
+  const onSearchChange = (next: TagsSearchInput, options?: { replace?: boolean }): void => {
+    void navigate({ search: next, replace: options?.replace });
   };
 
   const [draftQ, setDraftQ] = useDebouncedSearchValue(search.q, (nextQ) => {
-    onSearchChange({
-      ...search,
-      q: nextQ,
-      page: 1,
-    });
+    onSearchChange(
+      {
+        ...search,
+        q: nextQ,
+        page: 1,
+      },
+      { replace: true },
+    );
   });
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingTag, setEditingTag] = useState<AdminTagListItem | null>(null);
+  const [worksOpen, setWorksOpen] = useState(false);
   const [worksTag, setWorksTag] = useState<AdminTagListItem | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxItem, setLightboxItem] = useState<LightboxImageItem | null>(null);
 
   const tagsQuery = useQuery({
@@ -276,8 +272,14 @@ export const TagsPage = () => {
   };
 
   const columns = createTagColumns({
-    onPreviewCover: setLightboxItem,
-    onOpenWorks: setWorksTag,
+    onPreviewCover: (item) => {
+      setLightboxItem(item);
+      setLightboxOpen(true);
+    },
+    onOpenWorks: (tag) => {
+      setWorksTag(tag);
+      setWorksOpen(true);
+    },
     onEdit: (tag) => {
       setEditingTag(tag);
       setFormOpen(true);
@@ -379,12 +381,7 @@ export const TagsPage = () => {
         density="compact"
         emptyAction={
           hasFilters ? (
-            <Button
-              size="sm"
-              type="button"
-              variant="secondary"
-              onPress={() => onSearchChange(DEFAULT_TAGS_SEARCH)}
-            >
+            <Button size="sm" type="button" variant="secondary" onPress={() => onSearchChange({})}>
               清空筛选
             </Button>
           ) : (
@@ -429,34 +426,21 @@ export const TagsPage = () => {
         defaultKind={search.kind === 'Ending' ? 'Ending' : 'Genre'}
         editingTag={editingTag}
         open={formOpen}
-        onOpenChange={(nextOpen) => {
-          setFormOpen(nextOpen);
-          if (!nextOpen) {
-            setEditingTag(null);
-          }
-        }}
+        onOpenChange={setFormOpen}
       />
 
       <TagWorksDialog
-        open={worksTag !== null}
+        open={worksOpen}
         tag={worksTag !== null ? (items.find((item) => item.id === worksTag.id) ?? worksTag) : null}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) {
-            setWorksTag(null);
-          }
-        }}
+        onOpenChange={setWorksOpen}
       />
 
       <Lightbox
         index={0}
         items={lightboxItem !== null ? [lightboxItem] : []}
-        open={lightboxItem !== null}
+        open={lightboxOpen}
         onIndexChange={() => {}}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) {
-            setLightboxItem(null);
-          }
-        }}
+        onOpenChange={setLightboxOpen}
       />
     </WorkspaceShell>
   );

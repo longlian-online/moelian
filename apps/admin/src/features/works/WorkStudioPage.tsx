@@ -17,14 +17,9 @@ import { cn } from '@/lib/tv';
 import { PositiveIntIdParamSchema, PublishStatus } from '@moelian/contracts/common';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
+import { buildWorkDetailQueryOptions, WorkStudioSearchSchema } from './search';
+import type { WorkStudioSearch, WorkStudioSearchInput, WorkStudioTab } from './search';
 import { toggleWorkPublishStatus } from './work-actions';
-import {
-  buildWorkDetailQueryOptions,
-  DEFAULT_WORK_STUDIO_SEARCH,
-  DEFAULT_WORKS_SEARCH,
-  WorkStudioSearchSchema,
-} from './work-search-params';
-import type { WorkStudioSearch, WorkStudioTab } from './work-search-params';
 import { WorkClassificationTab } from './WorkClassificationTab';
 import { WorkInfoTab } from './WorkInfoTab';
 import { WorkStudioHeader } from './WorkStudioHeader';
@@ -48,7 +43,7 @@ const buildTabNavigationSearch = (nextTab: WorkStudioTab): WorkStudioSearch =>
 interface WorkStudioContentProps {
   workId: number;
   search: WorkStudioSearch;
-  onSearchChange: (nextSearch: WorkStudioSearch) => void;
+  onSearchChange: (nextSearch: WorkStudioSearchInput) => void;
   onDeleted: () => void;
 }
 
@@ -135,11 +130,7 @@ const WorkStudioContent = ({
           {isNotFound ? (
             <EmptyState
               action={
-                <Link
-                  className={buttonVariants({ size: 'sm', variant: 'secondary' })}
-                  search={DEFAULT_WORKS_SEARCH}
-                  to="/works"
-                >
+                <Link className={buttonVariants({ size: 'sm', variant: 'secondary' })} to="/works">
                   返回书库
                 </Link>
               }
@@ -281,7 +272,7 @@ const WorkStudioContent = ({
           <WorkInfoTab
             work={work}
             onDeleted={onDeleted}
-            onNavigateChapters={() => onSearchChange(DEFAULT_WORK_STUDIO_SEARCH)}
+            onNavigateChapters={() => onSearchChange({})}
           />
         </div>
       ) : null}
@@ -318,11 +309,7 @@ export const WorkStudioPage = () => {
         <Card className="border border-border/80 bg-surface">
           <EmptyState
             action={
-              <Link
-                className={buttonVariants({ size: 'sm', variant: 'secondary' })}
-                search={DEFAULT_WORKS_SEARCH}
-                to="/works"
-              >
+              <Link className={buttonVariants({ size: 'sm', variant: 'secondary' })} to="/works">
                 返回书库
               </Link>
             }
@@ -341,7 +328,6 @@ export const WorkStudioPage = () => {
       onDeleted={() =>
         void navigate({
           to: '/works',
-          search: DEFAULT_WORKS_SEARCH,
           replace: true,
         })
       }

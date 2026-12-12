@@ -16,11 +16,10 @@ import { FeedbackCard } from './FeedbackCard';
 import { FeedbackDetailDialog } from './FeedbackDetailDialog';
 import {
   buildFeedbackListQueryOptions,
-  DEFAULT_FEEDBACK_SEARCH,
   FEEDBACK_PAGE_SIZE,
   FEEDBACK_SEARCH_MAX_LENGTH,
 } from './search';
-import type { FeedbackSearch } from './search';
+import type { FeedbackSearchInput } from './search';
 
 const SKELETON_CARD_COUNT = 6;
 
@@ -28,17 +27,21 @@ export const FeedbackPage = () => {
   const search = useSearch({ from: '/_authenticated/feedback' });
   const navigate = useNavigate({ from: '/feedback' });
 
-  const onSearchChange = (next: FeedbackSearch): void => {
-    void navigate({ search: next });
+  const onSearchChange = (next: FeedbackSearchInput, options?: { replace?: boolean }): void => {
+    void navigate({ search: next, replace: options?.replace });
   };
 
+  const [detailOpen, setDetailOpen] = useState(false);
   const [activeFeedbackId, setActiveFeedbackId] = useState<number | null>(null);
   const [draftQ, setDraftQ] = useDebouncedSearchValue(search.q, (nextQ) => {
-    onSearchChange({
-      ...search,
-      q: nextQ,
-      page: 1,
-    });
+    onSearchChange(
+      {
+        ...search,
+        q: nextQ,
+        page: 1,
+      },
+      { replace: true },
+    );
   });
 
   const feedbackQuery = useQuery({
@@ -186,7 +189,7 @@ export const FeedbackPage = () => {
                   size="sm"
                   type="button"
                   variant="secondary"
-                  onPress={() => onSearchChange(DEFAULT_FEEDBACK_SEARCH)}
+                  onPress={() => onSearchChange({})}
                 >
                   清空筛选
                 </Button>
@@ -209,7 +212,10 @@ export const FeedbackPage = () => {
             <FeedbackCard
               key={item.id}
               item={item}
-              onOpenDetail={(selected) => setActiveFeedbackId(selected.id)}
+              onOpenDetail={(selected) => {
+                setActiveFeedbackId(selected.id);
+                setDetailOpen(true);
+              }}
             />
           ))}
         </div>
@@ -218,19 +224,20 @@ export const FeedbackPage = () => {
       <FeedbackDetailDialog
         canNext={activeFeedbackIndex >= 0 && activeFeedbackIndex < items.length - 1}
         canPrev={activeFeedbackIndex > 0}
+        isOpen={detailOpen}
         item={activeFeedback}
         positionLabel={
           activeFeedbackIndex >= 0
             ? `本页第 ${activeFeedbackIndex + 1} / ${items.length} 封`
             : undefined
         }
-        onClose={() => setActiveFeedbackId(null)}
         onNext={() => {
           const next = items[activeFeedbackIndex + 1];
           if (next !== undefined) {
             setActiveFeedbackId(next.id);
           }
         }}
+        onOpenChange={setDetailOpen}
         onPrev={() => {
           const prev = items[activeFeedbackIndex - 1];
           if (prev !== undefined) {

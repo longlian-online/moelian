@@ -65,7 +65,7 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
     await testDb.close();
   });
 
-  it('跨月分区表按北京时间切分总览、热搜词、完读率、排行，并经 WorkHourlyMetric 输出作品计数', async () => {
+  it('跨月分区表按北京时间切分总览、热搜词、完读率、排行，并实时输出作品与章节计数', async () => {
     const partitions = await testDb.pg.query<{ partition_name: string; cnt: number }>(`
       SELECT tableoid::regclass::text AS partition_name, count(*)::integer AS cnt
       FROM "AnalyticsEvent"
@@ -158,15 +158,35 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
       completionRate: 0,
     });
 
-    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T15:00:00.000Z'));
-    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T16:00:00.000Z'));
-
+    // 未汇总小时表前，workVisitCounts 与 rankWorkIdsByMetrics 即应跨月分区实时对齐 chapterVisitCounts
     const workVisits = await queryService.workVisitCounts([1, 2]);
     expect(workVisits.get(1)).toEqual({ viewCount: 1, chapterViewCount: 2 });
     expect(workVisits.get(2)).toEqual({ viewCount: 0, chapterViewCount: 0 });
 
+    const ranked = await queryService.rankWorkIdsByMetrics({
+      candidateIds: [1, 2],
+      metric: 'chapterViewCount',
+      order: 'desc',
+      skip: 0,
+      take: 10,
+    });
+    expect(ranked.ids).toEqual([1, 2]);
+    expect(ranked.visits.get(1)).toEqual({ viewCount: 1, chapterViewCount: 2 });
+    expect(ranked.visits.get(2)).toEqual({ viewCount: 0, chapterViewCount: 0 });
+
     const chapterVisits = await queryService.chapterVisitCounts([10, 11]);
     expect(chapterVisits.get(10)).toBe(1);
     expect(chapterVisits.get(11)).toBe(1);
+
+    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T15:00:00.000Z'));
+    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T16:00:00.000Z'));
+    const hourlyRows = await testDb.db.workHourlyMetric.findMany({
+      where: { work_id: 1 },
+      orderBy: { stat_hour: 'asc' },
+    });
+    expect(hourlyRows).toMatchObject([
+      { detail_views: 1n, chapter_views: 1n, chapter_completions: 1n },
+      { detail_views: 0n, chapter_views: 1n, chapter_completions: 0n },
+    ]);
   });
 });

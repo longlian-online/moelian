@@ -152,7 +152,7 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     });
   });
 
-  it('总览支持 lengthType、hotKeywords、classificationCount、pulse、单作无 averageStayMs 趋势及 WorkHourlyMetric 聚合', async () => {
+  it('总览支持 lengthType、hotKeywords、classificationCount、pulse、单作无 averageStayMs 趋势及实时累计计数', async () => {
     const cover = await testDb.db.resource.create({
       data: {
         type: ResourceType.Cover,
@@ -348,13 +348,29 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     );
     expect(workChapters.items.map((item) => item.sortOrder)).toEqual([1, 2]);
 
-    // 触发小时汇总后 cumulativeWorkVisits 直接命中 WorkHourlyMetric 窄表
+    // 未触发小时汇总时，workVisitCounts 已直接从 AnalyticsEvent 实时统计且与 chapterVisitCounts 一致
+    expect(await testDb.db.workHourlyMetric.count()).toBe(0);
+    const workVisits = await queryService.workVisitCounts([manga.id, novel.id]);
+    expect(workVisits.get(manga.id)).toEqual({ viewCount: 1, chapterViewCount: 1 });
+    expect(workVisits.get(novel.id)).toEqual({ viewCount: 0, chapterViewCount: 0 });
+    expect((await queryService.chapterVisitCounts([ch1.id])).get(ch1.id)).toBe(1);
+
     const refreshed = await metricsService.refreshHourlyMetrics(
       new Date('2026-11-30T10:00:00.000Z'),
     );
     expect(refreshed.workCount).toBe(1);
-    const workVisits = await queryService.workVisitCounts([manga.id, novel.id]);
-    expect(workVisits.get(manga.id)).toEqual({ viewCount: 1, chapterViewCount: 1 });
-    expect(workVisits.get(novel.id)).toEqual({ viewCount: 0, chapterViewCount: 0 });
+    const hourlyRow = await testDb.db.workHourlyMetric.findUnique({
+      where: {
+        stat_hour_work_id: {
+          stat_hour: new Date('2026-11-30T10:00:00.000Z'),
+          work_id: manga.id,
+        },
+      },
+    });
+    expect(hourlyRow).toMatchObject({
+      detail_views: 1n,
+      chapter_views: 1n,
+      chapter_completions: 1n,
+    });
   });
 });

@@ -20,7 +20,11 @@ import type { DbClient } from '@moelian/db';
 import { PublishStatus } from '@moelian/db';
 
 import { AnalyticsMapper } from './analytics.mapper.ts';
-import { ANALYTICS_WORK_SELECT, AnalyticsRepository } from './analytics.repository.ts';
+import {
+  ANALYTICS_WORK_SELECT,
+  AnalyticsRepository,
+  WORK_VISIT_EVENT_TYPES,
+} from './analytics.repository.ts';
 import type { WorkVisitCount } from './analytics.repository.ts';
 
 export type { WorkVisitCount };
@@ -124,24 +128,26 @@ export class AnalyticsQueryService {
 
   async workVisitCounts(workIds: Array<number>): Promise<Map<number, WorkVisitCount>> {
     if (workIds.length === 0) return new Map();
-    const rows = await this.db.workHourlyMetric.groupBy({
-      by: ['work_id'],
+    const rows = await this.db.analyticsEvent.groupBy({
+      by: ['work_id', 'event_type'],
       where: {
         work_id: { in: workIds },
+        event_type: { in: [...WORK_VISIT_EVENT_TYPES] },
       },
-      _sum: {
-        detail_views: true,
-        chapter_views: true,
-      },
+      _count: { _all: true },
     });
     const result = new Map<number, WorkVisitCount>(
       workIds.map((id) => [id, { viewCount: 0, chapterViewCount: 0 }]),
     );
     for (const row of rows) {
-      result.set(row.work_id, {
-        viewCount: Number(row._sum.detail_views ?? 0n),
-        chapterViewCount: Number(row._sum.chapter_views ?? 0n),
-      });
+      if (row.work_id === null) continue;
+      const counts = result.get(row.work_id);
+      if (!counts) continue;
+      if (row.event_type === WORK_ANALYTICS_EVENT_TYPES.chapter) {
+        counts.chapterViewCount = row._count._all;
+      } else if (row.event_type === WORK_ANALYTICS_EVENT_TYPES.detail) {
+        counts.viewCount = row._count._all;
+      }
     }
     return result;
   }

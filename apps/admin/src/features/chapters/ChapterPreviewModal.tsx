@@ -8,8 +8,9 @@ import type { AdminChapterPreviewOutput } from '@moelian/contracts/admin';
 import { ContentType } from '@moelian/contracts/common';
 
 export interface ChapterPreviewModalProps {
+  isOpen: boolean;
   preview: AdminChapterPreviewOutput | null;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
   onEditNovel?: (chapterId: number) => void;
   onEditManga?: (chapterId: number) => void;
 }
@@ -46,8 +47,9 @@ const PreviewNovelImage = ({ url, label }: { url: string; label: string }) => {
 };
 
 export const ChapterPreviewModal = ({
+  isOpen,
   preview,
-  onClose,
+  onOpenChange,
   onEditNovel,
   onEditManga,
 }: ChapterPreviewModalProps) => {
@@ -55,24 +57,14 @@ export const ChapterPreviewModal = ({
     chapterId: number;
     index: number;
   }>({ chapterId: 0, index: 0 });
-  // 退出过渡期保留末次预览快照，避免过早卸载 Modal/Lightbox 打断 HeroUI 退场动画与焦点恢复。
-  const [cachedPreview, setCachedPreview] = useState<AdminChapterPreviewOutput | null>(preview);
-  if (preview !== null && preview !== cachedPreview) {
-    setCachedPreview(preview);
-  }
 
-  const displayPreview = preview ?? cachedPreview;
-  const isMangaOpen = preview !== null && preview.contentType === ContentType.Manga;
-  const isNovelOpen = preview !== null && preview.contentType === ContentType.Novel;
+  const isMangaOpen = isOpen && preview !== null && preview.contentType === ContentType.Manga;
+  const isNovelOpen = isOpen && preview !== null && preview.contentType === ContentType.Novel;
 
   const mangaPreview =
-    displayPreview !== null && displayPreview.contentType === ContentType.Manga
-      ? displayPreview
-      : null;
+    preview !== null && preview.contentType === ContentType.Manga ? preview : null;
   const novelPreview =
-    displayPreview !== null && displayPreview.contentType === ContentType.Novel
-      ? displayPreview
-      : null;
+    preview !== null && preview.contentType === ContentType.Novel ? preview : null;
 
   const mangaItems: Array<LightboxImageItem> =
     mangaPreview !== null
@@ -124,23 +116,10 @@ export const ChapterPreviewModal = ({
             setPageState({ chapterId: mangaPreview.chapterId, index: nextIndex });
           }
         }}
-        onOpenChange={(open) => {
-          if (!open) {
-            onClose();
-          }
-        }}
+        onOpenChange={onOpenChange}
       />
 
-      <Modal.Backdrop
-        isDismissable
-        isOpen={isNovelOpen}
-        variant="blur"
-        onOpenChange={(open) => {
-          if (!open) {
-            onClose();
-          }
-        }}
-      >
+      <Modal.Backdrop isDismissable isOpen={isNovelOpen} variant="blur" onOpenChange={onOpenChange}>
         <Modal.Container placement="center" size="lg">
           <Modal.Dialog
             className="
@@ -200,7 +179,12 @@ export const ChapterPreviewModal = ({
                   编辑正文
                 </Button>
               ) : null}
-              <Button size="sm" type="button" variant="secondary" onPress={onClose}>
+              <Button
+                size="sm"
+                type="button"
+                variant="secondary"
+                onPress={() => onOpenChange(false)}
+              >
                 关闭预览
               </Button>
             </Modal.Footer>

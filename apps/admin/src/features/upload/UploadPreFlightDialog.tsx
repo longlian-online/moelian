@@ -647,14 +647,8 @@ export const UploadPreFlightDialog = () => {
   const context = useUploadDialogStore((state) => state.context);
   const close = useUploadDialogStore((state) => state.close);
   const [busySessionId, setBusySessionId] = useState<number | null>(null);
-  // 退出过渡期保活末次上下文，避免 HeroUI Modal 退场动画期间提前卸载弹窗内容。
-  const [cachedContext, setCachedContext] = useState<WorkUploadDialogContext | null>(context);
-  if (context !== null && context !== cachedContext) {
-    setCachedContext(context);
-  }
 
   const effectiveOpen = isOpen && context !== null;
-  const displayContext = context ?? cachedContext;
   const isBusy = effectiveOpen && busySessionId === sessionId;
 
   const handleOpenChange = (nextOpen: boolean): void => {
@@ -679,10 +673,10 @@ export const UploadPreFlightDialog = () => {
           "
           data-testid="upload-preflight-dialog"
         >
-          {displayContext !== null ? (
+          {context !== null ? (
             <UploadPreFlightBody
               key={sessionId}
-              context={displayContext}
+              context={context}
               isBusy={isBusy}
               onBusyChange={(busy) =>
                 setBusySessionId((prev) => (busy ? sessionId : prev === sessionId ? null : prev))

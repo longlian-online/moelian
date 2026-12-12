@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { orpc } from '@/lib/orpc/client';
+import { createOptionalQueryTextSchema, createPageSearchSchema } from '@/lib/search-params';
 import { AdminTagListQuerySchema } from '@moelian/contracts/admin';
 import { TagKindSchema } from '@moelian/contracts/common';
 
@@ -13,24 +14,22 @@ export type TagKindFilter = z.infer<typeof TagKindFilterSchema>;
 export const isTagKindFilter = (value: unknown): value is TagKindFilter =>
   TagKindFilterSchema.safeParse(value).success;
 
+export const TAGS_SEARCH_DEFAULTS = {
+  kind: 'all',
+  page: 1,
+} as const;
+
 const createTagsSearchSchema = () =>
   z.object({
-    kind: TagKindFilterSchema.catch('all'),
-    q: z
-      .string()
-      .trim()
-      .optional()
-      .transform((value) => (value !== undefined && value.length > 0 ? value : undefined))
-      .pipe(AdminTagListQuerySchema.shape.q)
-      .catch(undefined),
-    page: z.coerce.number().int().min(1).catch(1),
+    kind: TagKindFilterSchema.default(TAGS_SEARCH_DEFAULTS.kind).catch(TAGS_SEARCH_DEFAULTS.kind),
+    q: createOptionalQueryTextSchema(AdminTagListQuerySchema.shape.q),
+    page: createPageSearchSchema(),
   });
 
-export const tagsSearchSchema = createTagsSearchSchema();
+export const TagsSearchSchema = createTagsSearchSchema();
 
-export type TagsSearch = z.infer<typeof tagsSearchSchema>;
-
-export const DEFAULT_TAGS_SEARCH: TagsSearch = tagsSearchSchema.parse({});
+export type TagsSearch = z.infer<typeof TagsSearchSchema>;
+export type TagsSearchInput = z.input<typeof TagsSearchSchema>;
 
 export const buildTagsListQueryOptions = (search: TagsSearch) =>
   orpc.admin.tags.list.queryOptions({

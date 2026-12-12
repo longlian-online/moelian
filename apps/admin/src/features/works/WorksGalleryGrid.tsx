@@ -41,7 +41,6 @@ import {
   LENGTH_TYPE_LABELS,
   SERIAL_STATUS_LABELS,
 } from './work-display';
-import { DEFAULT_WORK_STUDIO_SEARCH } from './work-search-params';
 
 export interface WorksGalleryGridProps {
   works: Array<AdminWorkListItem>;
@@ -153,7 +152,6 @@ export const WorksGalleryGrid = ({
                         focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
                       "
                       params={{ workId: String(work.id) }}
-                      search={DEFAULT_WORK_STUDIO_SEARCH}
                       to="/works/$workId"
                     >
                       <WorkCover
@@ -186,7 +184,6 @@ export const WorksGalleryGrid = ({
                               className: 'size-7 min-w-7 bg-surface/95 shadow-xs',
                             })}
                             params={{ workId: String(work.id) }}
-                            search={DEFAULT_WORK_STUDIO_SEARCH}
                             to="/works/$workId"
                           >
                             <BookOpen aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
@@ -347,7 +344,6 @@ export const WorksGalleryGrid = ({
                           focus-visible:underline focus-visible:outline-none
                         "
                         params={{ workId: String(work.id) }}
-                        search={DEFAULT_WORK_STUDIO_SEARCH}
                         to="/works/$workId"
                       >
                         {work.title}

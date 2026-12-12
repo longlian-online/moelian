@@ -1,20 +1,16 @@
-import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { RuleTester } from 'oxlint/plugins-dev';
 import { describe, expect, it } from 'vitest';
 
 import { adminArchitecture } from '../../lint/rules/admin-architecture.mts';
+import { REPO_ROOT, runOxlint } from './run-oxlint.ts';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
 RuleTester.itOnly = it.only;
-
-const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const OXLINT_BIN = resolve(REPO_ROOT, 'node_modules/oxlint/bin/oxlint');
 
 const ruleTester = new RuleTester({
   languageOptions: {
@@ -97,6 +93,14 @@ ruleTester.run('admin-architecture', adminArchitecture, {
         "import type { StatusBadgeTone } from '@/components/StatusBadge';",
         'export type Tone = StatusBadgeTone;',
       ].join('\n'),
+    },
+    {
+      filename: '/repo/apps/admin/src/features/upload/useUploadSnapshot.ts',
+      code: "import { useSyncExternalStore } from 'react';\nexport const ref = useSyncExternalStore;",
+    },
+    {
+      filename: '/repo/apps/admin/src/features/works/work-display.ts',
+      code: "import type { ReactNode } from 'react';\nexport type Slot = ReactNode;",
     },
   ],
   invalid: [
@@ -216,6 +220,21 @@ ruleTester.run('admin-architecture', adminArchitecture, {
       ].join('\n'),
       errors: [{ messageId: 'routeLoaderForbiddenMethod' }],
     },
+    {
+      filename: '/repo/apps/admin/src/features/chapters/manga/manga-pages.ts',
+      code: "import { useState } from 'react';\nexport const useCols = () => useState(4);",
+      errors: [{ messageId: 'noReactInPlainFeatureTs' }],
+    },
+    {
+      filename: '/repo/apps/admin/src/features/auth/auth-form-ui.tsx',
+      code: 'export const PasswordField = () => <div />;',
+      errors: [{ messageId: 'componentTsxFileNaming' }],
+    },
+    {
+      filename: '/repo/apps/admin/src/components/bad-button.tsx',
+      code: 'export const BadButton = () => <button type="button" />;',
+      errors: [{ messageId: 'componentTsxFileNaming' }],
+    },
   ],
 });
 
@@ -228,14 +247,10 @@ describe('admin-architecture CLI integration', () => {
     );
     writeFileSync(probePath, 'export const SamplePageView = () => <div />;\n', 'utf8');
     try {
-      const result = spawnSync(process.execPath, [OXLINT_BIN, '--deny-warnings', probePath], {
-        cwd: REPO_ROOT,
-        encoding: 'utf8',
-      });
-      const output = `${result.stdout}\n${result.stderr}`;
+      const result = runOxlint(probePath);
       expect(result.status).not.toBe(0);
-      expect(output).toContain('moelian(admin-architecture)');
-      expect(output).toContain('SamplePageView');
+      expect(result.output).toContain('moelian(admin-architecture)');
+      expect(result.output).toContain('SamplePageView');
     } finally {
       rmSync(probePath, { force: true });
     }
@@ -269,40 +284,20 @@ describe('admin-architecture CLI integration', () => {
     );
     writeFileSync(jsxFreeProbePath, "export const PURE_CLASS = 'text-xs';\n", 'utf8');
     try {
-      const tsResult = spawnSync(process.execPath, [OXLINT_BIN, '--deny-warnings', tsProbePath], {
-        cwd: REPO_ROOT,
-        encoding: 'utf8',
-      });
-      const tsOutput = `${tsResult.stdout}\n${tsResult.stderr}`;
+      const tsResult = runOxlint(tsProbePath);
       expect(tsResult.status).not.toBe(0);
-      expect(tsOutput).toContain('moelian(admin-architecture)');
-      expect(tsOutput).toContain('../WorkCoverWorkbench');
+      expect(tsResult.output).toContain('moelian(admin-architecture)');
+      expect(tsResult.output).toContain('../WorkCoverWorkbench');
 
-      const tsxResult = spawnSync(
-        process.execPath,
-        [OXLINT_BIN, '--deny-warnings', tsxHookProbePath],
-        {
-          cwd: REPO_ROOT,
-          encoding: 'utf8',
-        },
-      );
-      const tsxOutput = `${tsxResult.stdout}\n${tsxResult.stderr}`;
+      const tsxResult = runOxlint(tsxHookProbePath);
       expect(tsxResult.status).not.toBe(0);
-      expect(tsxOutput).toContain('moelian(admin-architecture)');
-      expect(tsxOutput).toContain('useLeakyFeatureHook');
+      expect(tsxResult.output).toContain('moelian(admin-architecture)');
+      expect(tsxResult.output).toContain('useLeakyFeatureHook');
 
-      const jsxFreeResult = spawnSync(
-        process.execPath,
-        [OXLINT_BIN, '--deny-warnings', jsxFreeProbePath],
-        {
-          cwd: REPO_ROOT,
-          encoding: 'utf8',
-        },
-      );
-      const jsxFreeOutput = `${jsxFreeResult.stdout}\n${jsxFreeResult.stderr}`;
+      const jsxFreeResult = runOxlint(jsxFreeProbePath);
       expect(jsxFreeResult.status).not.toBe(0);
-      expect(jsxFreeOutput).toContain('moelian(admin-architecture)');
-      expect(jsxFreeOutput).toContain('非路由 .tsx 文件必须包含 JSX 视图语法');
+      expect(jsxFreeResult.output).toContain('moelian(admin-architecture)');
+      expect(jsxFreeResult.output).toContain('非路由 .tsx 文件必须包含 JSX 视图语法');
     } finally {
       rmSync(tsProbePath, { force: true });
       rmSync(tsxHookProbePath, { force: true });

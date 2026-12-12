@@ -1,5 +1,4 @@
 import { toast } from '@heroui/react';
-import { useSyncExternalStore } from 'react';
 
 import { isSessionInvalidatedError } from '@/lib/orpc/client';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
@@ -17,7 +16,6 @@ import type {
   JobCompletedEvent,
   UnitCompletedEvent,
   UploadEngine,
-  UploadEngineSnapshot,
 } from '@moelian/upload-engine/client';
 
 import { createOrpcUploadTransport } from './transport';
@@ -85,6 +83,3 @@ export const uploadEngine: UploadEngine = createUploadEngine({
   onUnitCompleted: handleUploadUnitCompleted,
   onJobCompleted: notifyUploadJobCompleted,
 });
-
-export const useUploadSnapshot = (): UploadEngineSnapshot =>
-  useSyncExternalStore(uploadEngine.subscribe, uploadEngine.getSnapshot, uploadEngine.getSnapshot);

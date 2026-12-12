@@ -13,11 +13,11 @@ import {
   buildMangaPagesSavePlan,
   computeKeptOutputNumbers,
   createLocalMangaPages,
-} from '@/features/chapters/manga-pages';
-import { MangaChapterEditDialog } from '@/features/chapters/MangaChapterEditDialog';
+} from '@/features/chapters/manga/manga-pages';
+import { MangaChapterEditDialog } from '@/features/chapters/manga/MangaChapterEditDialog';
 import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
 import { uploadEngine } from '@/features/upload/engine';
-import { DEFAULT_WORK_STUDIO_SEARCH } from '@/features/works/work-search-params';
+import { WorkStudioSearchSchema } from '@/features/works/search';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import type { AdminChapterListItem } from '@moelian/contracts/admin';
@@ -412,7 +412,7 @@ describe('WorkChaptersTab & ChapterPreviewModal 漫画理图台入口接线', ()
 
     renderWithProviders(
       <WorkChaptersTab
-        search={DEFAULT_WORK_STUDIO_SEARCH}
+        search={WorkStudioSearchSchema.parse({})}
         work={mangaWork}
         onReplaceChapter={() => undefined}
         onRequestUpload={() => undefined}

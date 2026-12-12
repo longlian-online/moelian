@@ -1,6 +1,5 @@
 import { Button, Modal, toast } from '@heroui/react';
 import { Check, ChevronLeft, ChevronRight, Clock, Copy, Mail, UserRound } from 'lucide-react';
-import { useState } from 'react';
 
 import { StatusBadge } from '@/components/StatusBadge';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
@@ -8,8 +7,9 @@ import type { AdminFeedbackListItem } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
 
 export interface FeedbackDetailDialogProps {
+  isOpen: boolean;
   item: AdminFeedbackListItem | null;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
   positionLabel?: string;
   canPrev?: boolean;
   canNext?: boolean;
@@ -26,29 +26,23 @@ const countUnicodeChars = (value: string): number => {
 };
 
 export const FeedbackDetailDialog = ({
+  isOpen,
   item,
-  onClose,
+  onOpenChange,
   positionLabel,
   canPrev = false,
   canNext = false,
   onPrev,
   onNext,
 }: FeedbackDetailDialogProps) => {
-  // 退出过渡期保留末次快照，避免过早卸载内容打断 HeroUI 退场动画与焦点恢复。
-  const [cachedItem, setCachedItem] = useState<AdminFeedbackListItem | null>(item);
-  if (item !== null && item !== cachedItem) {
-    setCachedItem(item);
-  }
-
   const { copiedKey, copy } = useCopyFeedback<string>();
-  const displayItem = item ?? cachedItem;
-  const isOpen = item !== null;
+  const effectiveOpen = isOpen && item !== null;
 
-  const contact = displayItem?.contact?.trim() ?? '';
+  const contact = item?.contact?.trim() ?? '';
   const hasContact = contact.length > 0;
-  const charCount = displayItem !== null ? countUnicodeChars(displayItem.content) : 0;
-  const contactCopyKey = displayItem !== null ? `contact:${displayItem.id}` : '';
-  const contentCopyKey = displayItem !== null ? `content:${displayItem.id}` : '';
+  const charCount = item !== null ? countUnicodeChars(item.content) : 0;
+  const contactCopyKey = item !== null ? `contact:${item.id}` : '';
+  const contentCopyKey = item !== null ? `content:${item.id}` : '';
   const contactCopied = contactCopyKey.length > 0 && copiedKey === contactCopyKey;
   const contentCopied = contentCopyKey.length > 0 && copiedKey === contentCopyKey;
   const showPager = onPrev !== undefined || onNext !== undefined;
@@ -66,10 +60,10 @@ export const FeedbackDetailDialog = ({
   };
 
   const handleCopyContent = async (): Promise<void> => {
-    if (displayItem === null || contentCopyKey.length === 0) {
+    if (item === null || contentCopyKey.length === 0) {
       return;
     }
-    const ok = await copy(contentCopyKey, displayItem.content);
+    const ok = await copy(contentCopyKey, item.content);
     if (!ok) {
       toast.danger('复制失败，请手动复制');
       return;
@@ -78,16 +72,7 @@ export const FeedbackDetailDialog = ({
   };
 
   return (
-    <Modal.Backdrop
-      isDismissable
-      isOpen={isOpen}
-      variant="blur"
-      onOpenChange={(open) => {
-        if (!open) {
-          onClose();
-        }
-      }}
-    >
+    <Modal.Backdrop isDismissable isOpen={effectiveOpen} variant="blur" onOpenChange={onOpenChange}>
       <Modal.Container placement="center" size="lg">
         <Modal.Dialog
           className="
@@ -97,7 +82,7 @@ export const FeedbackDetailDialog = ({
           data-testid="feedback-detail-dialog"
         >
           <Modal.CloseTrigger />
-          {displayItem !== null ? (
+          {item !== null ? (
             <>
               <Modal.Header
                 className="
@@ -110,9 +95,7 @@ export const FeedbackDetailDialog = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Modal.Heading>读者来信</Modal.Heading>
-                    <span className="text-xs font-medium text-muted tabular-nums">
-                      #{displayItem.id}
-                    </span>
+                    <span className="text-xs font-medium text-muted tabular-nums">#{item.id}</span>
                     <StatusBadge tone={hasContact ? 'accent' : 'neutral'}>
                       {hasContact ? '留有联系方式' : '匿名来信'}
                     </StatusBadge>
@@ -125,8 +108,8 @@ export const FeedbackDetailDialog = ({
                   >
                     <span className="inline-flex items-center gap-1">
                       <Clock aria-hidden="true" className="size-3 opacity-75" strokeWidth={1.75} />
-                      <time dateTime={displayItem.createdAt}>
-                        {formatSiteDateTime(displayItem.createdAt, 'second')}
+                      <time dateTime={item.createdAt}>
+                        {formatSiteDateTime(item.createdAt, 'second')}
                       </time>
                     </span>
                     <span>共 {charCount.toLocaleString('zh-CN')} 字</span>
@@ -143,7 +126,7 @@ export const FeedbackDetailDialog = ({
                         text-sm/7 wrap-break-word whitespace-pre-wrap text-foreground select-text
                       "
                     >
-                      {displayItem.content}
+                      {item.content}
                     </p>
                   </article>
 
@@ -265,7 +248,12 @@ export const FeedbackDetailDialog = ({
                       </>
                     )}
                   </Button>
-                  <Button size="sm" type="button" variant="secondary" onPress={onClose}>
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    onPress={() => onOpenChange(false)}
+                  >
                     关闭
                   </Button>
                 </div>

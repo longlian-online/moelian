@@ -14,8 +14,9 @@ import { AdminUpdateBodySchema } from '@moelian/contracts/admin';
 import type { AdminListItem } from '@moelian/contracts/admin';
 
 export interface EditAdminNicknameDialogProps {
+  isOpen: boolean;
   admin: AdminListItem | null;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
 }
 
 interface EditNicknameBodyProps {
@@ -149,9 +150,13 @@ const EditNicknameBody = ({
   );
 };
 
-export const EditAdminNicknameDialog = ({ admin, onClose }: EditAdminNicknameDialogProps) => {
+export const EditAdminNicknameDialog = ({
+  isOpen,
+  admin,
+  onOpenChange,
+}: EditAdminNicknameDialogProps) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const effectiveOpen = admin !== null;
+  const effectiveOpen = isOpen && admin !== null;
   const openSession = useDialogOpenSession(effectiveOpen);
 
   return (
@@ -161,9 +166,10 @@ export const EditAdminNicknameDialog = ({ admin, onClose }: EditAdminNicknameDia
       isOpen={effectiveOpen}
       variant="blur"
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !isSubmitting) {
-          onClose();
+        if (isSubmitting && !nextOpen) {
+          return;
         }
+        onOpenChange(nextOpen);
       }}
     >
       <Modal.Container placement="center" size="sm">
@@ -173,7 +179,7 @@ export const EditAdminNicknameDialog = ({ admin, onClose }: EditAdminNicknameDia
               key={`${openSession}-${admin.id}`}
               admin={admin}
               isSubmitting={isSubmitting}
-              onClose={onClose}
+              onClose={() => onOpenChange(false)}
               onSubmittingChange={setIsSubmitting}
             />
           ) : null}

@@ -1,9 +1,10 @@
 -- 用法：psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/prisma/scripts/v2-postflight-verify.sql（全只读）
+-- 适用于完整执行全部 16 组迁移（含 20261209000000_drop_staging_units）后的 v2 终态 12 表 / 9 枚举核验。
 
 BEGIN READ ONLY;
 
 SELECT
-  '1A_expected_14_tables' AS check_id,
+  '1A_expected_12_tables' AS check_id,
   expected.table_name,
   (t.table_name IS NOT NULL) AS exists_in_public
 FROM (
@@ -17,8 +18,6 @@ FROM (
     ('ReaderClassificationSubmissionTag'),
     ('Resource'),
     ('Tag'),
-    ('UploadBatch'),
-    ('UploadBatchChapter'),
     ('Work'),
     ('WorkHourlyMetric'),
     ('WorkTag')
@@ -27,6 +26,30 @@ LEFT JOIN information_schema.tables t
   ON t.table_schema = 'public'
   AND t.table_name = expected.table_name
 ORDER BY expected.table_name;
+
+SELECT
+  '1B_unexpected_public_tables_should_be_empty' AS check_id,
+  t.table_name
+FROM information_schema.tables t
+WHERE t.table_schema = 'public'
+  AND t.table_type = 'BASE TABLE'
+  AND t.table_name NOT IN (
+    'Admin',
+    'AdminRefreshSession',
+    'AnalyticsEvent',
+    'Chapter',
+    'Feedback',
+    'ReaderClassificationSubmission',
+    'ReaderClassificationSubmissionTag',
+    'Resource',
+    'Tag',
+    'Work',
+    'WorkHourlyMetric',
+    'WorkTag',
+    '_prisma_migrations'
+  )
+  AND t.table_name NOT LIKE 'AnalyticsEvent\_%' ESCAPE '\'
+ORDER BY t.table_name;
 
 SELECT
   '2_retired_tables_should_be_empty' AS check_id,
@@ -41,7 +64,10 @@ WHERE t.table_schema = 'public'
     'DeadMessage',
     'WorkMetricBucket',
     'WorkVisitDaily',
-    'WorkVisitReceipt'
+    'WorkVisitReceipt',
+    'UploadBatch',
+    'UploadBatchChapter',
+    'StagingUnit'
   )
 ORDER BY t.table_name;
 
@@ -63,7 +89,8 @@ SELECT
 FROM pg_type t
 JOIN pg_namespace n ON n.oid = t.typnamespace
 WHERE n.nspname = 'public'
-  AND t.typname IN ('Role', 'Status');
+  AND t.typname IN ('Role', 'Status', 'UploadBatchStatus', 'StagingUnitStatus')
+ORDER BY t.typname;
 
 SELECT
   '4A_partial_unique_indexes' AS check_id,
@@ -98,6 +125,15 @@ WHERE n.nspname = 'public'
 ORDER BY c.conname;
 
 SELECT
+  '4C_resource_key_unique_index' AS check_id,
+  i.indexname,
+  i.tablename,
+  i.indexdef
+FROM pg_indexes i
+WHERE i.schemaname = 'public'
+  AND i.indexname = 'Resource_key_key';
+
+SELECT
   '5A_analytics_partition_summary' AS check_id,
   (SELECT COUNT(*)::integer FROM pg_inherits WHERE inhparent = '"AnalyticsEvent"'::regclass) AS partition_count,
   (SELECT COUNT(*)::integer FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'AnalyticsEvent') AS parent_index_count,
@@ -119,8 +155,6 @@ UNION ALL SELECT '6A_terminal_row_counts', 'Chapter', COUNT(*)::bigint FROM "Cha
 UNION ALL SELECT '6A_terminal_row_counts', 'Tag', COUNT(*)::bigint FROM "Tag"
 UNION ALL SELECT '6A_terminal_row_counts', 'WorkTag', COUNT(*)::bigint FROM "WorkTag"
 UNION ALL SELECT '6A_terminal_row_counts', 'Resource', COUNT(*)::bigint FROM "Resource"
-UNION ALL SELECT '6A_terminal_row_counts', 'UploadBatch', COUNT(*)::bigint FROM "UploadBatch"
-UNION ALL SELECT '6A_terminal_row_counts', 'UploadBatchChapter', COUNT(*)::bigint FROM "UploadBatchChapter"
 UNION ALL SELECT '6A_terminal_row_counts', 'AnalyticsEvent', COUNT(*)::bigint FROM "AnalyticsEvent"
 UNION ALL SELECT '6A_terminal_row_counts', 'WorkHourlyMetric', COUNT(*)::bigint FROM "WorkHourlyMetric"
 UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmission', COUNT(*)::bigint FROM "ReaderClassificationSubmission"
@@ -170,14 +204,6 @@ SELECT
 FROM "Resource"
 GROUP BY "type", "status"
 ORDER BY "type", "status";
-
-SELECT
-  '6F_upload_batch_status_breakdown' AS check_id,
-  "status",
-  COUNT(*)::bigint AS batch_count
-FROM "UploadBatch"
-GROUP BY "status"
-ORDER BY "status";
 
 SELECT
   '6G_novel_chapter_word_count_null_check' AS check_id,

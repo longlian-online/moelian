@@ -25,10 +25,10 @@ import {
   SerialStatusSchema,
   splitClassificationTags,
 } from '@moelian/contracts/common';
-import type { ContentType, LengthType, SerialStatus } from '@moelian/contracts/common';
 
 import type { WorkFormApi } from './hooks/useWorkForm';
-import { CONTENT_TYPE_LABELS, LENGTH_TYPE_LABELS, SERIAL_STATUS_LABELS } from './work-display';
+import { CONTENT_TYPE_OPTIONS, LENGTH_TYPE_OPTIONS, SERIAL_STATUS_OPTIONS } from './work-display';
+import type { EnumOption } from './work-display';
 import {
   resolveFirstFormError,
   WORK_AUTHOR_MAX_LENGTH,
@@ -46,20 +46,11 @@ export interface WorkFormFieldsProps {
   onClearServerError?: () => void;
 }
 
-const CONTENT_TYPE_OPTIONS: ReadonlyArray<ContentType> = ContentTypeSchema.options;
-const LENGTH_TYPE_OPTIONS: ReadonlyArray<LengthType> = LengthTypeSchema.options;
-const SERIAL_STATUS_OPTIONS: ReadonlyArray<SerialStatus> = SerialStatusSchema.options;
-
-interface EnumRadioOption<TValue extends string> {
-  readonly value: TValue;
-  readonly label: string;
-}
-
 interface EnumRadioGroupFieldProps<TValue extends string> {
   label: string;
   name: string;
   value: TValue;
-  options: ReadonlyArray<EnumRadioOption<TValue>>;
+  options: ReadonlyArray<EnumOption<TValue>>;
   isDisabled: boolean;
   errorText: string | null;
   description?: ReactNode;
@@ -111,18 +102,6 @@ const EnumRadioGroupField = <TValue extends string>({
   </RadioGroup>
 );
 
-const CONTENT_TYPE_ITEMS: ReadonlyArray<EnumRadioOption<ContentType>> = CONTENT_TYPE_OPTIONS.map(
-  (value) => ({ value, label: CONTENT_TYPE_LABELS[value] }),
-);
-
-const LENGTH_TYPE_ITEMS: ReadonlyArray<EnumRadioOption<LengthType>> = LENGTH_TYPE_OPTIONS.map(
-  (value) => ({ value, label: LENGTH_TYPE_LABELS[value] }),
-);
-
-const SERIAL_STATUS_ITEMS: ReadonlyArray<EnumRadioOption<SerialStatus>> = SERIAL_STATUS_OPTIONS.map(
-  (value) => ({ value, label: SERIAL_STATUS_LABELS[value] }),
-);
-
 export const WorkFormFields = ({
   form,
   isSubmitting,
@@ -168,7 +147,7 @@ export const WorkFormFields = ({
               isDisabled={isSubmitting || contentTypeLocked}
               label="作品类型"
               name="work-content-type"
-              options={CONTENT_TYPE_ITEMS}
+              options={CONTENT_TYPE_OPTIONS}
               parseValue={(raw) => {
                 const parsed = ContentTypeSchema.safeParse(raw);
                 return parsed.success ? parsed.data : null;
@@ -189,7 +168,7 @@ export const WorkFormFields = ({
               isDisabled={isSubmitting}
               label="篇幅"
               name="work-length-type"
-              options={LENGTH_TYPE_ITEMS}
+              options={LENGTH_TYPE_OPTIONS}
               parseValue={(raw) => {
                 const parsed = LengthTypeSchema.safeParse(raw);
                 return parsed.success ? parsed.data : null;
@@ -210,7 +189,7 @@ export const WorkFormFields = ({
               isDisabled={isSubmitting}
               label="连载态"
               name="work-serial-status"
-              options={SERIAL_STATUS_ITEMS}
+              options={SERIAL_STATUS_OPTIONS}
               parseValue={(raw) => {
                 const parsed = SerialStatusSchema.safeParse(raw);
                 return parsed.success ? parsed.data : null;

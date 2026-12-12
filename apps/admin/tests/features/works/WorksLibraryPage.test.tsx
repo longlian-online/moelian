@@ -113,6 +113,13 @@ describe('WorksLibraryPage', () => {
     }
     expect(router.state.location.pathname).toBe('/works');
 
+    await user.click(screen.getByRole('button', { name: '《已上架小说》更多操作' }));
+    expect(await screen.findByRole('menuitem', { name: '进入工作室' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '去主站查看' })).toBeTruthy();
+    const disabledDeleteItem = screen.getByRole('menuitem', { name: '删除作品' });
+    expect(disabledDeleteItem.getAttribute('aria-disabled')).toBe('true');
+    await user.keyboard('{Escape}');
+
     await user.click(screen.getByText('0/0'));
     await screen.findByTestId('route-stub-work-studio');
     expect(router.state.location.pathname).toBe('/works/11');

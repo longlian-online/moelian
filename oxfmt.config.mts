@@ -47,6 +47,7 @@ export default defineConfig({
     'packages/db/prisma/migrations/**',
     'pnpm-lock.yaml',
     '.agents/**',
+    '.claude/**',
     '_notes/**',
     '**/*.tsbuildinfo',
   ],

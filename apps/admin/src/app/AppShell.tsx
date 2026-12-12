@@ -17,10 +17,6 @@ import type { ComponentType, ReactNode } from 'react';
 
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
 import { ResizeHandle } from '@/components/resize/ResizeHandle';
-import { DEFAULT_ADMINS_SEARCH } from '@/features/admins/search';
-import { DEFAULT_FEEDBACK_SEARCH } from '@/features/feedback/search';
-import { DEFAULT_TAGS_SEARCH } from '@/features/tags/search';
-import { DEFAULT_WORKS_SEARCH } from '@/features/works/work-search-params';
 import { cn, tv } from '@/lib/tv';
 import {
   APP_SIDEBAR_DEFAULT_WIDTH,
@@ -46,10 +42,10 @@ const APP_MAIN_MIN_WIDTH = 720;
 
 const APP_NAV_LINK_CONFIG = {
   '/': { to: '/', activeOptions: { exact: true } },
-  '/works': { to: '/works', search: DEFAULT_WORKS_SEARCH },
-  '/tags': { to: '/tags', search: DEFAULT_TAGS_SEARCH },
-  '/feedback': { to: '/feedback', search: DEFAULT_FEEDBACK_SEARCH },
-  '/admins': { to: '/admins', search: DEFAULT_ADMINS_SEARCH },
+  '/works': { to: '/works' },
+  '/tags': { to: '/tags' },
+  '/feedback': { to: '/feedback' },
+  '/admins': { to: '/admins' },
 } as const;
 
 export const APP_NAV_ITEMS: ReadonlyArray<AppNavItem> = [

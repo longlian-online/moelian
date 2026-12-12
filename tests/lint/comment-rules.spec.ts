@@ -1,14 +1,13 @@
-import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { RuleTester } from 'oxlint/plugins-dev';
 import { describe, expect, it } from 'vitest';
 
 import { maxCommentLines } from '../../lint/rules/max-comment-lines.mts';
 import { singleLineJsdoc } from '../../lint/rules/single-line-jsdoc.mts';
+import { REPO_ROOT, runOxlint } from './run-oxlint.ts';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -82,8 +81,6 @@ ruleTester.run('single-line-jsdoc', singleLineJsdoc, {
   ],
 });
 
-const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const OXLINT_BIN = resolve(REPO_ROOT, 'node_modules/oxlint/bin/oxlint');
 const PROBE_DIR = 'tests/lint';
 
 const lintTemporaryFile = (relativeDir: string, source: string, extension = '.ts') => {
@@ -95,17 +92,7 @@ const lintTemporaryFile = (relativeDir: string, source: string, extension = '.ts
 
   writeFileSync(probePath, source, 'utf8');
   try {
-    const result = spawnSync(process.execPath, [OXLINT_BIN, '--deny-warnings', probePath], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-    });
-    if (result.error) {
-      throw result.error;
-    }
-    return {
-      status: result.status,
-      output: `${result.stdout}\n${result.stderr}`,
-    };
+    return runOxlint(probePath);
   } finally {
     rmSync(probePath, { force: true });
   }

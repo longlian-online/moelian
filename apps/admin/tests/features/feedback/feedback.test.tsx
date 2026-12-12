@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FeedbackPage } from '@/features/feedback/FeedbackPage';
-import { FEEDBACK_PAGE_SIZE, feedbackSearchSchema } from '@/features/feedback/search';
+import { FEEDBACK_PAGE_SIZE, FeedbackSearchSchema } from '@/features/feedback/search';
 import { queryClient } from '@/lib/query-client';
 import type { AdminFeedbackListItem } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
@@ -46,15 +46,25 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('feedbackSearchSchema', () => {
-  it('校验合法参数并兼容布尔与字符串 hasContact，非法值安全回退', () => {
+describe('FeedbackSearchSchema', () => {
+  it('校验合法参数并兼容数字/布尔 q 与 hasContact，非法值安全回退', () => {
     expect(FEEDBACK_PAGE_SIZE).toBe(20);
-    expect(feedbackSearchSchema.parse({ q: '  白夜  ', hasContact: 'true', page: '3' })).toEqual({
+    expect(FeedbackSearchSchema.parse({ q: '  白夜  ', hasContact: 'true', page: '3' })).toEqual({
       q: '白夜',
       hasContact: true,
       page: 3,
     });
-    expect(feedbackSearchSchema.parse({ q: 'x'.repeat(101), hasContact: 'bad', page: 0 })).toEqual({
+    expect(FeedbackSearchSchema.parse({ q: 123 })).toEqual({
+      q: '123',
+      hasContact: undefined,
+      page: 1,
+    });
+    expect(FeedbackSearchSchema.parse({ q: false })).toEqual({
+      q: 'false',
+      hasContact: undefined,
+      page: 1,
+    });
+    expect(FeedbackSearchSchema.parse({ q: 'x'.repeat(101), hasContact: 'bad', page: 0 })).toEqual({
       q: undefined,
       hasContact: undefined,
       page: 1,
@@ -100,7 +110,6 @@ describe('FeedbackPage', () => {
     await waitFor(() => {
       expect(router.state.location.search).toEqual({
         hasContact: true,
-        page: 1,
       });
     });
 
@@ -126,9 +135,7 @@ describe('FeedbackPage', () => {
 
     await user.click(screen.getByRole('button', { name: '清空筛选' }));
     await waitFor(() => {
-      expect(router.state.location.search).toEqual({
-        page: 1,
-      });
+      expect(router.state.location.search).toEqual({});
     });
   });
 

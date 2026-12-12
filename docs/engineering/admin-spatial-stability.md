@@ -6,7 +6,7 @@
 
 后台工作台的**控件坐标、表格列轨道、加载态与实态几何轮廓**属于界面骨架（Chrome）的不变量，必须先于异步业务数据确立，绝不允许数据长度、条目数量或接口返回顺序反向改变页面几何。
 
-## 五项强制契约
+## 六项强制契约
 
 ### 1. 视口锁定与独立滚动容器
 
@@ -27,6 +27,7 @@
 - `DataTable` 在任一列提供 `meta.width` 时自动输出 `<colgroup>` 并启用 `table-fixed`；较宽表格通过 `tableClassName="min-w-*"` 保护弹性主列最小可读宽度，窄屏下交由 `DataTable` 横向滚动与左右渐变阴影承接。
 - **列宽分工**：选择框、封面、序号、类型、篇幅、连载、状态、数字指标、时间与操作列必须声明确定宽度；仅 1–2 个主标题列留空 `width` 弹性吸收余量。
 - **列职责边界**：除主实体识别列允许「1 主标题 + 1 辅助副行」（如书名 + 作者/汉化组、昵称 + `@username`）外，独立筛选枚举与状态字段坚持一列一义，不将多个正交维度揉进同一列。
+- **行操作栏单行定轨与分层降噪（`<TableRowActions>`）**：全站表格操作列统一消费 `@/components/TableRowActions` 原语，强制 `flex-nowrap` 单行不折行，所有行内按钮采用无实底 `variant="ghost"`，单行最多外露 1–2 个高频安全主动作加 1 个 `⋯` 更多菜单。图标语义无歧义的高频动作（编辑、预览、上传）用 `<TableRowIconButton>`（纯 Icon + HeroUI `<Tooltip>`），正反双态切换或业务专有动作（上架/下架、发布/下架、关联作品、采纳/移除）用 `<TableRowActionButton>` 保留简短轻文字并锁 `min-w-*`；低频高影响与破坏性操作统一收敛进 `<TableRowActionMenu>`（破坏性项置底以 `<Separator>` 隔离并标 `tone="danger"`，业务护栏禁用原因通过菜单项 `<Description>` 说明，不出现单条目 `⋯` 菜单）。
 
 ### 4. 省略与补充信息的 Tooltip SSOT
 
@@ -46,6 +47,15 @@
 - **动态区平滑展开**：加载前不确定是否存在的轻量条带（如首页待办胶囊条），须等待相关查询均就绪后通过 `<MotionSize axis="height">` 一次性平滑展开，避免多接口竞态连续下砸主内容区。
 - **硬刷新壳层承接**：认证路由守卫 `AuthenticatedPending` 渲染与当前侧栏折叠状态一致的 `AppShell` 暖调静态轮廓，避免硬刷新全白闪帧。
 - **切换筛选零回退**：所有依赖筛选、搜索、排序、日期或分页参数的 `useQuery` 必须开启 `placeholderData: keepPreviousData`，以柔和 `opacity-60` / `opacity-65` 过渡而非销毁旧数据闪回骨架。
+
+### 6. 受控浮层退场保活（显隐与载荷分离，`moelian/no-unsafe-overlay-close` 强制门禁）
+
+HeroUI v3 浮层（`Modal` / `AlertDialog` / `Drawer`）底层由 React Aria `ModalOverlay` 与 `useOverlayExitHold` 托管：当 `isOpen` 从 `true` 切为 `false` 时，外壳会刻意驻留 DOM 播放 100ms CSS 退场动画，待动画结束后再卸载子树。若业务层把显隐与可空数据耦合，或在关闭回调里同步清空展示载荷，`.modal__dialog` 会在退场第 0 帧因内容被抽空而骤然压扁，或闪出空态/错误态/骨架屏。
+
+- **独立布尔开关**：调用方为受控浮层（含 `Lightbox`）维护独立的 `open: boolean` 状态；浮层组件自身不得仅凭 `target !== null` 派生 `isOpen`（允许组合守卫 `isOpen && target !== null`）。
+- **关闭只切 `false`，不清空数据**：在 `onOpenChange(false)`、Store `close()`（如 `confirm.store.ts`、`upload-dialog.store.ts`）以及 `useStagedMedia` 的 `closeCropSession()` 中，仅将开关置 `false`，不把展示对象、列表、页码索引置空，也不同步 `URL.revokeObjectURL`；旧载荷留待下次打开时覆写（对象 URL 在下次选图或组件卸载时统一回收）。
+- **退场不回退骨架**：弹窗内异步查询（如 `ChapterEditDialogShell`）在已有渲染数据且进入退场期（`!effectiveOpen`）时，不得因保存触发的 `invalidateQueries`（`isFetching: true`）切回加载骨架。
+- **重开复位交由会话计数**：需要重置表单局部状态的弹窗配合 `useDialogOpenSession(effectiveOpen)`，仅在 `false → true` 重开瞬间递增子表单 `key`，退场期保持 `key` 不变。
 
 ## Playwright 零抖动验收标尺
 

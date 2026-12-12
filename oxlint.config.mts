@@ -17,6 +17,7 @@ export default defineConfig({
     '**/routeTree.gen.ts',
     'packages/db/prisma/migrations/**',
     '.agents/**',
+    '.claude/**',
     'oxlint-vize-original-*.mts',
     '**/*.tsbuildinfo',
   ],

@@ -56,6 +56,11 @@ export type WorkVisitCount = Pick<AdminWorkListItem, 'viewCount' | 'chapterViewC
 
 export type RankedWorkMetricRow = Pick<AdminWorkListItem, 'id' | 'viewCount' | 'chapterViewCount'>;
 
+export const WORK_VISIT_EVENT_TYPES: ReadonlyArray<string> = [
+  WORK_ANALYTICS_EVENT_TYPES.detail,
+  WORK_ANALYTICS_EVENT_TYPES.chapter,
+];
+
 const WORK_METRIC_EVENT_TYPES: ReadonlyArray<string> = [
   ...WORK_ANALYTICS_EVENT_TYPE_LIST,
   ...SHARE_ANALYTICS_EVENT_CODES,
@@ -281,7 +286,7 @@ export class AnalyticsRepository {
  `);
   }
 
-  /** 按 WorkHourlyMetric 累计口径对候选作品集单次排序分页，同时带回双计数避免二次聚合。 */
+  /** 按 AnalyticsEvent 实时累计口径对候选作品集单次排序分页，同时带回双计数避免二次聚合。 */
   async rankWorkIdsByMetrics(params: {
     candidateIds: Array<number>;
     metric: 'viewCount' | 'chapterViewCount';
@@ -295,6 +300,7 @@ export class AnalyticsRepository {
         ? Prisma.sql`COALESCE(m.detail_views, 0)`
         : Prisma.sql`COALESCE(m.chapter_views, 0)`;
     const dirSql = params.order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    const visitEvents = [...WORK_VISIT_EVENT_TYPES];
 
     return this.db.$queryRaw<Array<RankedWorkMetricRow>>(Prisma.sql`
       SELECT
@@ -304,10 +310,11 @@ export class AnalyticsRepository {
       FROM unnest(${params.candidateIds}::integer[]) AS c(id)
       LEFT JOIN (
         SELECT "work_id",
-          SUM("detail_views") AS detail_views,
-          SUM("chapter_views") AS chapter_views
-        FROM "WorkHourlyMetric"
+          count(*) FILTER (WHERE "event_type" = ${WORK_ANALYTICS_EVENT_TYPES.detail}) AS detail_views,
+          count(*) FILTER (WHERE "event_type" = ${WORK_ANALYTICS_EVENT_TYPES.chapter}) AS chapter_views
+        FROM "AnalyticsEvent"
         WHERE "work_id" = ANY(${params.candidateIds}::integer[])
+          AND "event_type" = ANY(${visitEvents}::text[])
         GROUP BY "work_id"
       ) m ON m."work_id" = c.id
       ORDER BY ${orderCol} ${dirSql}, c.id DESC

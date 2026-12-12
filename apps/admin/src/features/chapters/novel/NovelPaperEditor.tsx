@@ -1,5 +1,5 @@
 import { Button } from '@heroui/react';
-import { ImageOff, Lock, Plus, Trash2 } from 'lucide-react';
+import { Lock, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { cn } from '@/lib/tv';
@@ -8,14 +8,14 @@ import {
   areEditableBlocksEqual,
   buildNovelPaperSegments,
   replacePaperTextRun,
-} from './novel-paper';
-import type { NovelEditableBlock, NovelPaperTextRunSegment } from './novel-paper';
+} from './novel-blocks';
+import type { NovelEditableBlock, NovelPaperTextRunSegment } from './novel-blocks';
+import { NovelImageThumbnail } from './NovelEditorChrome';
 
 export interface NovelPaperEditorProps {
   items: Array<NovelEditableBlock>;
   isDisabled: boolean;
   canDelete: boolean;
-  formatSignal: number;
   createNextBlockId: () => string;
   onChange: (nextItems: Array<NovelEditableBlock>) => void;
   onRemoveImage: (index: number) => void;
@@ -24,54 +24,16 @@ export interface NovelPaperEditorProps {
 
 interface PaperDraftSnapshot {
   syncedItems: Array<NovelEditableBlock>;
-  formatSignal: number;
   textsByRunKey: Record<string, string>;
 }
 
 const PAPER_TEXT_BASE_CLASS =
   'w-full py-2 font-sans text-base/8 wrap-break-word whitespace-pre-wrap';
 
-export const NovelImageThumbnail = ({
-  previewUrl,
-  imageKey,
-}: {
-  previewUrl: string | null;
-  imageKey: string;
-}) => {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-
-  if (previewUrl === null || failedSrc === previewUrl) {
-    return (
-      <div
-        className="
-          flex size-16 shrink-0 items-center justify-center rounded-lg border border-border/70
-          bg-surface-secondary text-muted
-        "
-      >
-        <ImageOff aria-hidden="true" className="size-4 opacity-75" strokeWidth={1.5} />
-      </div>
-    );
-  }
-
-  return (
-    <img
-      alt={`插图 ${imageKey}`}
-      className="
-        size-16 shrink-0 rounded-lg border border-border/70 bg-surface-secondary object-cover
-      "
-      decoding="async"
-      loading="lazy"
-      src={previewUrl}
-      onError={() => setFailedSrc(previewUrl)}
-    />
-  );
-};
-
 export const NovelPaperEditor = ({
   items,
   isDisabled,
   canDelete,
-  formatSignal,
   createNextBlockId,
   onChange,
   onRemoveImage,
@@ -83,10 +45,9 @@ export const NovelPaperEditor = ({
   const textRunCount = segments.filter((segment) => segment.kind === 'text-run').length;
   const isSingleSheet = segments.length === 1 && textRunCount === 1;
 
-  // 仅当上游 items 与本地上次同步结果等价且未触发外部格式化时保留未落盘换行/空行草稿。
+  // 仅当上游 items 与本地上次同步结果等价时保留未落盘换行/空行草稿。
   const activeTexts =
-    draftSnapshot?.formatSignal === formatSignal &&
-    areEditableBlocksEqual(draftSnapshot.syncedItems, items)
+    draftSnapshot !== null && areEditableBlocksEqual(draftSnapshot.syncedItems, items)
       ? draftSnapshot.textsByRunKey
       : {};
 
@@ -95,7 +56,6 @@ export const NovelPaperEditor = ({
     const blocksChanged = !areEditableBlocksEqual(nextItems, items);
     setDraftSnapshot({
       syncedItems: blocksChanged ? nextItems : items,
-      formatSignal,
       textsByRunKey: {
         ...activeTexts,
         [segment.key]: nextRawText,

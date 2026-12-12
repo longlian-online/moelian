@@ -1,15 +1,19 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, stripSearchParams } from '@tanstack/react-router';
 
 import { AdminsPage } from '@/features/admins/AdminsPage';
 import {
-  adminsSearchSchema,
+  ADMINS_SEARCH_DEFAULTS,
+  AdminsSearchSchema,
   buildActiveAdminsCountQueryOptions,
   buildAdminsListQueryOptions,
 } from '@/features/admins/search';
 import { warmQuery } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_authenticated/admins')({
-  validateSearch: adminsSearchSchema,
+  validateSearch: AdminsSearchSchema,
+  search: {
+    middlewares: [stripSearchParams(ADMINS_SEARCH_DEFAULTS)],
+  },
   staticData: {
     title: '站务成员',
     navPath: '/admins',

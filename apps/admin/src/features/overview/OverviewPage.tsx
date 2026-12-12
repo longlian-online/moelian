@@ -7,9 +7,9 @@ import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/compon
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { AnalyticsDateFilterBar } from '@/features/analytics/AnalyticsDateFilterBar';
 import { toNormalizedDateSearchPatch } from '@/features/analytics/date-range';
+import type { WorkStudioSearch } from '@/features/works/search';
 import { CONTENT_TYPE_OPTIONS, LENGTH_TYPE_OPTIONS } from '@/features/works/work-display';
 import type { EnumOption } from '@/features/works/work-display';
-import type { WorkStudioSearch } from '@/features/works/work-search-params';
 import { ContentTypeSchema, LengthTypeSchema } from '@moelian/contracts/common';
 
 import { HotKeywordsCard } from './HotKeywordsCard';
@@ -17,12 +17,7 @@ import { OverviewMetricBand } from './OverviewMetricBand';
 import { OverviewTrendCard } from './OverviewTrendCard';
 import { OverviewWorkRankingCard } from './OverviewWorkRankingCard';
 import { RecentFeedbackCard } from './RecentFeedbackCard';
-import {
-  buildOverviewPageQueries,
-  DEFAULT_OVERVIEW_ORDER,
-  DEFAULT_OVERVIEW_SORT,
-  OVERVIEW_WORKS_PAGE_SIZE,
-} from './search';
+import { buildOverviewPageQueries, OVERVIEW_WORKS_PAGE_SIZE } from './search';
 import type { OverviewSearch } from './search';
 
 interface OverviewEnumSelectProps<TValue extends string> {
@@ -75,9 +70,6 @@ export const OverviewPage = () => {
 
   const queries = buildOverviewPageQueries(search);
   const { resolvedRange } = queries;
-  const effectiveSort = search.sort ?? DEFAULT_OVERVIEW_SORT;
-  const effectiveOrder = search.order ?? DEFAULT_OVERVIEW_ORDER;
-  const effectivePage = search.page ?? 1;
 
   const overviewQuery = useQuery({
     ...queries.overview,
@@ -138,7 +130,7 @@ export const OverviewPage = () => {
         }}
         placeholder="全部类型"
         value={search.contentType}
-        onSelect={(contentType) => updateOverviewSearch({ contentType, page: undefined })}
+        onSelect={(contentType) => updateOverviewSearch({ contentType, page: 1 })}
       />
 
       <OverviewEnumSelect
@@ -150,7 +142,7 @@ export const OverviewPage = () => {
         }}
         placeholder="全部篇幅"
         value={search.lengthType}
-        onSelect={(lengthType) => updateOverviewSearch({ lengthType, page: undefined })}
+        onSelect={(lengthType) => updateOverviewSearch({ lengthType, page: 1 })}
       />
     </>
   );
@@ -174,7 +166,7 @@ export const OverviewPage = () => {
                 preset: next.preset,
                 start: next.preset === 'custom' ? next.start : undefined,
                 end: next.preset === 'custom' ? next.end : undefined,
-                page: undefined,
+                page: 1,
               },
               replace: true,
             });
@@ -216,26 +208,22 @@ export const OverviewPage = () => {
             error={worksQuery.isError ? worksQuery.error : undefined}
             items={worksQuery.data?.items ?? []}
             loading={worksQuery.isPending || worksQuery.isFetching}
-            order={effectiveOrder}
-            page={effectivePage}
+            order={search.order}
+            page={search.page}
             pageSize={OVERVIEW_WORKS_PAGE_SIZE}
             range={resolvedRange}
-            sort={effectiveSort}
+            sort={search.sort}
             total={worksQuery.data?.total ?? 0}
             onOpenWork={handleOpenWork}
-            onPageChange={(nextPage) =>
-              updateOverviewSearch({ page: nextPage > 1 ? nextPage : undefined })
-            }
+            onPageChange={(nextPage) => updateOverviewSearch({ page: nextPage })}
             onRetry={() => void worksQuery.refetch()}
-            onSortingChange={(nextSort, nextOrder) => {
-              const isDefault =
-                nextSort === DEFAULT_OVERVIEW_SORT && nextOrder === DEFAULT_OVERVIEW_ORDER;
+            onSortingChange={(nextSort, nextOrder) =>
               updateOverviewSearch({
-                sort: isDefault ? undefined : nextSort,
-                order: isDefault ? undefined : nextOrder,
-                page: undefined,
-              });
-            }}
+                sort: nextSort,
+                order: nextOrder,
+                page: 1,
+              })
+            }
           />
         </div>
 

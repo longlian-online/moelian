@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { orpc } from '@/lib/orpc/client';
+import { createOptionalQueryTextSchema } from '@/lib/search-params';
 import { AdminListQuerySchema } from '@moelian/contracts/admin';
 import { AccountStatusSchema } from '@moelian/contracts/common';
 
@@ -13,23 +14,22 @@ export type AdminStatusFilter = z.infer<typeof AdminStatusFilterSchema>;
 export const isAdminStatusFilter = (value: unknown): value is AdminStatusFilter =>
   AdminStatusFilterSchema.safeParse(value).success;
 
+export const ADMINS_SEARCH_DEFAULTS = {
+  status: 'all',
+} as const;
+
 const createAdminsSearchSchema = () =>
   z.object({
-    status: AdminStatusFilterSchema.catch('all'),
-    q: z
-      .string()
-      .trim()
-      .optional()
-      .transform((value) => (value !== undefined && value.length > 0 ? value : undefined))
-      .pipe(AdminListQuerySchema.shape.q)
-      .catch(undefined),
+    status: AdminStatusFilterSchema.default(ADMINS_SEARCH_DEFAULTS.status).catch(
+      ADMINS_SEARCH_DEFAULTS.status,
+    ),
+    q: createOptionalQueryTextSchema(AdminListQuerySchema.shape.q),
   });
 
-export const adminsSearchSchema = createAdminsSearchSchema();
+export const AdminsSearchSchema = createAdminsSearchSchema();
 
-export type AdminsSearch = z.infer<typeof adminsSearchSchema>;
-
-export const DEFAULT_ADMINS_SEARCH: AdminsSearch = adminsSearchSchema.parse({});
+export type AdminsSearch = z.infer<typeof AdminsSearchSchema>;
+export type AdminsSearchInput = z.input<typeof AdminsSearchSchema>;
 
 export const buildAdminsListQueryOptions = (search: AdminsSearch) =>
   orpc.admin.admins.list.queryOptions({

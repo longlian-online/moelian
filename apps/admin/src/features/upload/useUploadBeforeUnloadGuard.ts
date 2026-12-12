@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { useUploadSnapshot } from './engine';
+import { useUploadSnapshot } from './useUploadSnapshot';
 
 export const useUploadBeforeUnloadGuard = (): void => {
   const { hasActiveUploads } = useUploadSnapshot();
