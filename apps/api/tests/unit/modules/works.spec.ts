@@ -30,7 +30,7 @@ import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-st
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
-describe('WorksService & WorksRepository（无环 DAG + 原子建改 + WorkHourlyMetric 排序）', () => {
+describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅读量排序）', () => {
   let testDb: PgliteTestDb;
   let service: WorksService;
 
@@ -256,7 +256,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + WorkHourl
     );
   });
 
-  it('验证公开列表 UPDATE 排序（last_chapter_published_at）与后台多维筛选及 WorkHourlyMetric 排序', async () => {
+  it('验证公开列表 UPDATE 排序（last_chapter_published_at）与后台多维筛选及实时阅读量排序', async () => {
     const tagSchool = await testDb.db.tag.create({ data: { name: '校园', kind: TagKind.Genre } });
     const tagMagic = await testDb.db.tag.create({ data: { name: '奇幻', kind: TagKind.Genre } });
     const prod1 = await testDb.db.resource.create({
@@ -322,7 +322,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + WorkHourl
         published_at: new Date('2026-11-20T00:00:00.000Z'),
       },
     });
-    await testDb.db.chapter.create({
+    const chMid = await testDb.db.chapter.create({
       data: {
         work_id: workMid.id,
         sort_order: 1,
@@ -357,21 +357,53 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + WorkHourl
         request_id: randomUUID(),
       },
     });
+    const eventTime = new Date('2026-12-01T00:15:00.000Z');
+    await testDb.db.analyticsEvent.createMany({
+      data: [
+        ...Array.from({ length: 2 }, () => ({
+          event_id: randomUUID(),
+          event_type: 'work_detail_view',
+          work_id: workOld.id,
+          received_at: eventTime,
+        })),
+        ...Array.from({ length: 5 }, () => ({
+          event_id: randomUUID(),
+          event_type: 'chapter_view',
+          work_id: workOld.id,
+          chapter_id: chOld.id,
+          received_at: eventTime,
+        })),
+        ...Array.from({ length: 4 }, () => ({
+          event_id: randomUUID(),
+          event_type: 'work_detail_view',
+          work_id: workMid.id,
+          received_at: eventTime,
+        })),
+        ...Array.from({ length: 3 }, () => ({
+          event_id: randomUUID(),
+          event_type: 'chapter_view',
+          work_id: workMid.id,
+          chapter_id: chMid.id,
+          received_at: eventTime,
+        })),
+      ],
+    });
+    // 写入与实时事件口径相反的小时表数据，验证后台统计完全以 AnalyticsEvent 为准
     await testDb.db.workHourlyMetric.createMany({
       data: [
         {
           stat_hour: new Date('2026-12-01T00:00:00.000Z'),
           work_id: workOld.id,
-          detail_views: 10n,
-          chapter_views: 50n,
-          chapter_completions: 20n,
+          detail_views: 99n,
+          chapter_views: 1n,
+          chapter_completions: 0n,
         },
         {
           stat_hour: new Date('2026-12-01T00:00:00.000Z'),
           work_id: workMid.id,
-          detail_views: 30n,
-          chapter_views: 25n,
-          chapter_completions: 10n,
+          detail_views: 1n,
+          chapter_views: 99n,
+          chapter_completions: 0n,
         },
       ],
     });
@@ -404,7 +436,8 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + WorkHourl
       order: 'desc',
     });
     expect(byViewCount.items.map((item) => item.id)).toEqual([workMid.id, workOld.id]);
-    expect(byViewCount.items[0]?.viewCount).toBe(30);
+    expect(byViewCount.items[0]).toMatchObject({ viewCount: 4, chapterViewCount: 3 });
+    expect(byViewCount.items[1]).toMatchObject({ viewCount: 2, chapterViewCount: 5 });
 
     const byChapterViews = await service.listAdmin({
       page: 1,
@@ -413,6 +446,12 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + WorkHourl
       order: 'desc',
     });
     expect(byChapterViews.items.map((item) => item.id)).toEqual([workOld.id, workMid.id]);
+    expect(byChapterViews.items[0]).toMatchObject({ viewCount: 2, chapterViewCount: 5 });
+
+    expect(await service.getAdminDetail(workOld.id)).toMatchObject({
+      viewCount: 2,
+      chapterViewCount: 5,
+    });
 
     const readyDraftOnly = await service.listAdmin({
       page: 1,
