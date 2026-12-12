@@ -10,7 +10,12 @@ import { apiReference } from '@scalar/nestjs-api-reference';
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { Public } from '#infra/security/auth.decorators.ts';
-import { contract, ERROR_STATUS_MAP } from '@moelian/contracts';
+import {
+  contract,
+  ERROR_STATUS_MAP,
+  USER_ACCESS_COOKIE,
+  USER_REFRESH_COOKIE,
+} from '@moelian/contracts';
 
 type NodeScalarHandler = (req: unknown, res: ServerResponse) => void;
 
@@ -52,6 +57,8 @@ export class DocsController {
           },
           components: {
             securitySchemes: {
+              userAccessCookie: { type: 'apiKey', in: 'cookie', name: USER_ACCESS_COOKIE },
+              userRefreshCookie: { type: 'apiKey', in: 'cookie', name: USER_REFRESH_COOKIE },
               bearerAuth: {
                 type: 'http',
                 scheme: 'bearer',

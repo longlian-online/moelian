@@ -23,6 +23,8 @@ export const COMMON_ERROR_SPECS = {
 
 export const DOMAIN_ERROR_SPECS = {
   INVALID_CREDENTIALS: { status: 401, message: '账号或密码错误' },
+  USER_CODE_INVALID: { status: 400, message: '验证码错误、已过期或尝试次数过多，请重新获取' },
+  USER_ACCOUNT_CONFLICT: { status: 409, message: '用户名或邮箱已被使用' },
   ADMIN_DISABLED: { status: 403, message: '管理员账号已被禁用' },
   CURRENT_PASSWORD_INVALID: { status: 400, message: '当前密码错误' },
   ADMIN_SELF_ACTION_FORBIDDEN: { status: 403, message: '不能对当前登录账号执行此操作' },

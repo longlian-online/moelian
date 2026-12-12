@@ -15,6 +15,7 @@ import { SecurityModule } from '#infra/security/security.module.ts';
 import { StorageModule } from '#infra/storage/storage.module.ts';
 import { AdminsModule } from '#modules/admins/admins.module.ts';
 import { AuthModule } from '#modules/auth/auth.module.ts';
+import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import type { DbClient } from '@moelian/db';
 import { AccountStatus } from '@moelian/db';
 
@@ -76,6 +77,32 @@ describe.runIf(Boolean(TEST_DB_URL))(
 
     afterAll(async () => {
       await app.close();
+    });
+
+    it('用户多连接并发刷新时，只有一个请求能替换原令牌摘要', async () => {
+      const sessions = app.get(UserSessionsService);
+      const username = 'refresh_user';
+      const password = 'sample-phrase';
+      await db.user.create({
+        data: {
+          username,
+          email: 'user@example.com',
+          password_hash: await bcrypt.hash(password, 4),
+        },
+      });
+      const { refreshToken } = await sessions.login({ identifier: username, password });
+      const attempts = await Promise.allSettled(
+        Array.from({ length: 6 }, () => sessions.refresh(refreshToken)),
+      );
+      const winners = attempts.filter((attempt) => attempt.status === 'fulfilled');
+      expect(winners).toHaveLength(1);
+      const rejected = attempts.filter((attempt) => attempt.status === 'rejected');
+      expect(rejected).toHaveLength(5);
+      for (const attempt of rejected) {
+        expect(attempt.reason).toMatchObject({ code: 'UNAUTHORIZED' });
+      }
+      await expect(sessions.refresh(winners[0]?.value.refreshToken)).resolves.toBeDefined();
+      expect(await db.userSession.count()).toBe(1);
     });
 
     it('登录 → 刷新轮换 → 旧令牌重放触发整 family 链吊销', async () => {

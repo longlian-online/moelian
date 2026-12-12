@@ -141,6 +141,12 @@ const AppConfigSchema = z
     AUTH_COOKIE_DOMAIN: z.string().trim().optional(),
     AUTH_COOKIE_SECURE: AuthCookieSecureSchema,
     CORS_ALLOWED_ORIGINS: z.string().optional(),
+    MAIL_DRIVER: z.enum(['disabled', 'file', 'smtp']).default('disabled'),
+    SMTP_HOST: z.string().trim().optional(),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASSWORD: z.string().optional(),
+    MAIL_FROM: z.string().trim().optional(),
     LOG_LEVEL: LogLevelSchema,
     LOG_FORMAT: LogFormatSchema,
     DOCS_ENABLED: optionalBooleanFlagSchema(),
@@ -206,6 +212,25 @@ const AppConfigSchema = z
       env.REDIS_KEY_PREFIX && env.REDIS_KEY_PREFIX.length > 0 ? env.REDIS_KEY_PREFIX : 'moelian';
 
     const defaultOrigins = isProduction ? [] : DEFAULT_DEV_CORS_ORIGINS;
+    if (env.MAIL_DRIVER === 'file' && isProduction) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_DRIVER'],
+        message: '生产环境禁止使用文件邮箱，请配置 SMTP',
+      });
+      return z.NEVER;
+    }
+    if (
+      env.MAIL_DRIVER === 'smtp' &&
+      (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASSWORD || !env.MAIL_FROM)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_DRIVER'],
+        message: 'SMTP 需要配置 SMTP_HOST、SMTP_USER、SMTP_PASSWORD 和 MAIL_FROM',
+      });
+      return z.NEVER;
+    }
     const allowedOrigins = parseOriginList(env.CORS_ALLOWED_ORIGINS, defaultOrigins);
     const publicUrl =
       env.API_PUBLIC_URL && env.API_PUBLIC_URL.length > 0
@@ -244,6 +269,15 @@ const AppConfigSchema = z
       }),
       cors: Object.freeze({
         allowedOrigins,
+      }),
+      mail: Object.freeze({
+        driver: env.MAIL_DRIVER,
+        directory: resolve(resolveRepoRoot() ?? process.cwd(), '.local', 'mail'),
+        host: env.SMTP_HOST,
+        port: env.SMTP_PORT,
+        user: env.SMTP_USER,
+        password: env.SMTP_PASSWORD,
+        from: env.MAIL_FROM,
       }),
       storage: Object.freeze({
         driver: env.STORAGE_DRIVER,

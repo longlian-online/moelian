@@ -62,6 +62,9 @@ const HOT_KEYWORDS = [
 ] as const;
 
 export const TRUNCATE_TABLES = [
+  'UserSession',
+  'UserEmailVerification',
+  'User',
   'AnalyticsEvent',
   'AnalyticsWorkMetric',
   'AnalyticsKeywordMetric',

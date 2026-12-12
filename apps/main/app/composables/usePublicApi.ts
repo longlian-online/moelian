@@ -5,12 +5,14 @@ import { OpenAPILink } from '@orpc/openapi/fetch';
 
 import { resolveErrorStatus } from '@moelian/contracts/errors';
 import { publicContract } from '@moelian/contracts/public';
+import { userContract } from '@moelian/contracts/user';
 
 interface PublicApiCallContext {
   keepalive?: boolean;
 }
 
 export type PublicApiClient = ContractRouterClient<typeof publicContract, PublicApiCallContext>;
+type UserApiClient = ContractRouterClient<typeof userContract>;
 
 interface PublicApiRuntimeConfig {
   apiInternalBaseUrl?: string;
@@ -31,6 +33,7 @@ const TRAILING_SLASH_RE = /\/+$/;
 const POSITIVE_INT_STRING_RE = /^\d+$/;
 
 const clientCacheByNuxtApp = new WeakMap<object, PublicApiClient>();
+const userClientCacheByNuxtApp = new WeakMap<object, UserApiClient>();
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -130,6 +133,40 @@ export const usePublicApi = (): PublicApiClient => {
   const baseUrl = resolvePublicApiBaseUrl(config, import.meta.server);
   const client = createPublicApiClient(baseUrl);
   clientCacheByNuxtApp.set(nuxtApp, client);
+  return client;
+};
+
+const COOKIE_PROCEDURES = new Set<string>([
+  'login',
+  'refresh',
+  'logout',
+  'me',
+  'session',
+  'changePassword',
+] satisfies Array<keyof typeof userContract>);
+
+export const createUserApiClient = (
+  baseUrl: string,
+  baseFetch: typeof fetch = globalThis.fetch,
+): UserApiClient => {
+  const link = new OpenAPILink(userContract, {
+    ...resolvePublicApiEndpoint(baseUrl),
+    fetch: (requestUrl, init, _options, path) =>
+      baseFetch(requestUrl, {
+        ...init,
+        credentials: COOKIE_PROCEDURES.has(path[0] ?? '') ? 'include' : 'omit',
+        cache: 'no-store',
+      }),
+  });
+  return createORPCClient(link);
+};
+
+export const useUserApi = (): UserApiClient => {
+  const app = useNuxtApp();
+  const cached = userClientCacheByNuxtApp.get(app);
+  if (cached) return cached;
+  const client = createUserApiClient(resolvePublicApiBaseUrl(useRuntimeConfig(), false));
+  userClientCacheByNuxtApp.set(app, client);
   return client;
 };
 

@@ -1,10 +1,10 @@
 -- 用法：psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/prisma/scripts/v2-postflight-verify.sql（全只读）
--- 适用于完整执行全部 17 组迁移（含 20261215103000_add_analytics_rollup_tables）后的 v2 终态 14 表 / 10 枚举核验。
+-- 适用于执行当前全部迁移后的 v2 终态核验。
 
 BEGIN READ ONLY;
 
 SELECT
-  '1A_expected_14_tables' AS check_id,
+  '1A_expected_tables' AS check_id,
   expected.table_name,
   (t.table_name IS NOT NULL) AS exists_in_public
 FROM (
@@ -20,6 +20,9 @@ FROM (
     ('ReaderClassificationSubmissionTag'),
     ('Resource'),
     ('Tag'),
+    ('User'),
+    ('UserSession'),
+    ('UserEmailVerification'),
     ('Work'),
     ('WorkHourlyMetric'),
     ('WorkTag')
@@ -47,6 +50,9 @@ WHERE t.table_schema = 'public'
     'ReaderClassificationSubmissionTag',
     'Resource',
     'Tag',
+    'User',
+    'UserSession',
+    'UserEmailVerification',
     'Work',
     'WorkHourlyMetric',
     'WorkTag',
@@ -61,7 +67,9 @@ SELECT
 FROM information_schema.tables t
 WHERE t.table_schema = 'public'
   AND t.table_name IN (
-    'User',
+    'Reader',
+    'ReaderSession',
+    'ReaderEmailVerification',
     'RefreshSession',
     'WorkTags',
     'WorkType',
@@ -154,6 +162,9 @@ ORDER BY c.relname;
 
 SELECT '6A_terminal_row_counts' AS check_id, 'Admin' AS table_name, COUNT(*)::bigint AS row_count FROM "Admin"
 UNION ALL SELECT '6A_terminal_row_counts', 'AdminRefreshSession', COUNT(*)::bigint FROM "AdminRefreshSession"
+UNION ALL SELECT '6A_terminal_row_counts', 'User', COUNT(*)::bigint FROM "User"
+UNION ALL SELECT '6A_terminal_row_counts', 'UserSession', COUNT(*)::bigint FROM "UserSession"
+UNION ALL SELECT '6A_terminal_row_counts', 'UserEmailVerification', COUNT(*)::bigint FROM "UserEmailVerification"
 UNION ALL SELECT '6A_terminal_row_counts', 'Work', COUNT(*)::bigint FROM "Work"
 UNION ALL SELECT '6A_terminal_row_counts', 'Chapter', COUNT(*)::bigint FROM "Chapter"
 UNION ALL SELECT '6A_terminal_row_counts', 'Tag', COUNT(*)::bigint FROM "Tag"

@@ -32,6 +32,7 @@ import { ResourcesModule } from '#modules/resources/resources.module.ts';
 import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { SitemapModule } from '#modules/sitemap/sitemap.module.ts';
 import { TagsModule } from '#modules/tags/tags.module.ts';
+import { UsersModule } from '#modules/users/users.module.ts';
 import { WorksModule } from '#modules/works/works.module.ts';
 
 @Module({
@@ -61,6 +62,7 @@ import { WorksModule } from '#modules/works/works.module.ts';
     FeedbacksModule,
     JobsModule,
     ReaderClassificationsModule,
+    UsersModule,
     CleanupModule,
     WorkMetricsModule,
   ],

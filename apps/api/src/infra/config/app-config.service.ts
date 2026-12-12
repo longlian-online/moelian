@@ -40,6 +40,10 @@ export class AppConfigService {
     return this.config.cors;
   }
 
+  get mail(): AppConfig['mail'] {
+    return this.config.mail;
+  }
+
   get storage(): AppConfig['storage'] {
     return this.config.storage;
   }
