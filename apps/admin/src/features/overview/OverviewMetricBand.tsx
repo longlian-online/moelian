@@ -1,10 +1,8 @@
 import { Card } from '@heroui/react';
-import { Link } from '@tanstack/react-router';
-import { AlertCircle, ArrowRight, BookOpen, CircleCheck, Clock, Eye, RotateCw } from 'lucide-react';
+import { BookOpen, CircleCheck, Clock, Eye } from 'lucide-react';
 
 import { CHART_COLORS } from '@/components/chart/chart-colors';
 import { ErrorState } from '@/components/ErrorState';
-import { MotionSize } from '@/components/motion/MotionSize';
 import { StatCard, StatCardSkeleton } from '@/components/StatCard';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
@@ -15,20 +13,11 @@ import {
   formatStayDuration,
 } from '@/features/analytics/format';
 import { cn } from '@/lib/tv';
-import type {
-  AnalyticsDay,
-  AnalyticsOverviewOutput,
-  AnalyticsPulseOutput,
-} from '@moelian/contracts/admin';
+import type { AnalyticsDay, AnalyticsOverviewOutput } from '@moelian/contracts/admin';
 
 export interface OverviewMetricBandProps {
   overview?: AnalyticsOverviewOutput['overview'];
   trend?: Array<AnalyticsDay>;
-  classificationCount: number;
-  pulse?: AnalyticsPulseOutput;
-  pulseError?: unknown;
-  pulseLoading?: boolean;
-  onRetryPulse?: () => void;
   loading: boolean;
   isPlaceholderData?: boolean;
   error?: unknown;
@@ -66,21 +55,11 @@ const EMPTY_TREND: Array<AnalyticsDay> = [];
 export const OverviewMetricBand = ({
   overview,
   trend = EMPTY_TREND,
-  classificationCount,
-  pulse,
-  pulseError,
-  pulseLoading = false,
-  onRetryPulse,
   loading,
   isPlaceholderData = false,
   error,
   onRetry,
 }: OverviewMetricBandProps) => {
-  const readyDraftChapterCount = pulse?.readyDraftChapterCount ?? 0;
-  const worksWithReadyDraftCount = pulse?.worksWithReadyDraftCount ?? 0;
-  const hasPulseError = pulseError !== undefined && pulseError !== null && pulse === undefined;
-  const hasTodoCapsules = readyDraftChapterCount > 0 || classificationCount > 0 || hasPulseError;
-  const showTodoCapsules = !loading && !pulseLoading && hasTodoCapsules;
   const hasErrorWithoutData =
     !loading && error !== undefined && error !== null && overview === undefined;
 
@@ -180,12 +159,18 @@ export const OverviewMetricBand = ({
           <StatCard
             footnote={
               <>
-                <StatusBadge tone="neutral">全站口径</StatusBadge>
+                <StatusBadge className="whitespace-nowrap" tone="neutral">
+                  全站口径
+                </StatusBadge>
                 {overview.shareClicks > 0 || overview.quoteClicks > 0 ? (
-                  <span className="truncate">
-                    分享 {formatMetricCount(overview.shareClicks)} · 选段{' '}
-                    {formatMetricCount(overview.quoteClicks)}
-                  </span>
+                  <>
+                    <StatusBadge className="whitespace-nowrap tabular-nums" tone="neutral">
+                      分享 {formatMetricCount(overview.shareClicks)}
+                    </StatusBadge>
+                    <StatusBadge className="whitespace-nowrap tabular-nums" tone="neutral">
+                      选段 {formatMetricCount(overview.quoteClicks)}
+                    </StatusBadge>
+                  </>
                 ) : null}
               </>
             }
@@ -197,69 +182,6 @@ export const OverviewMetricBand = ({
           />
         </div>
       ) : null}
-
-      <MotionSize axis="height">
-        {showTodoCapsules ? (
-          <div
-            aria-label="站务待办"
-            className="flex flex-wrap items-center gap-2 pt-3"
-            data-testid="overview-todo-strip"
-          >
-            {readyDraftChapterCount > 0 ? (
-              <Link
-                className="
-                  inline-flex studio-press items-center gap-2 rounded-full border border-warning/35
-                  bg-warning-soft/55 px-3 py-1 text-xs font-medium text-foreground transition-colors
-                  hover:bg-warning-soft
-                "
-                search={{ hasReadyDraft: true }}
-                to="/works"
-              >
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warning" />
-                <span className="tabular-nums">
-                  当前有 {readyDraftChapterCount} 话已就绪待发布草稿（{worksWithReadyDraftCount}{' '}
-                  部作品）
-                </span>
-                <ArrowRight aria-hidden="true" className="size-3.5 text-muted" strokeWidth={1.75} />
-              </Link>
-            ) : null}
-
-            {hasPulseError ? (
-              <button
-                className="
-                  inline-flex studio-press items-center gap-1.5 rounded-full border border-danger/30
-                  bg-danger-soft/50 px-3 py-1 text-xs font-medium text-danger-soft-foreground
-                  transition-colors
-                  hover:bg-danger-soft
-                  focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
-                "
-                type="button"
-                onClick={onRetryPulse}
-              >
-                <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
-                <span>待发草稿计数加载失败</span>
-                <RotateCw aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
-              </button>
-            ) : null}
-
-            {classificationCount > 0 ? (
-              <Link
-                className="
-                  inline-flex studio-press items-center gap-2 rounded-full border border-accent/25
-                  bg-accent-soft/60 px-3 py-1 text-xs font-medium text-foreground transition-colors
-                  hover:bg-accent-soft
-                "
-                search={{ hasClassification: true }}
-                to="/works"
-              >
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent" />
-                <span className="tabular-nums">近期新增 {classificationCount} 条读者分类票</span>
-                <ArrowRight aria-hidden="true" className="size-3.5 text-muted" strokeWidth={1.75} />
-              </Link>
-            ) : null}
-          </div>
-        ) : null}
-      </MotionSize>
     </section>
   );
 };

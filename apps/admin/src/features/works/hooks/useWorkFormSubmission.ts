@@ -34,6 +34,7 @@ export interface WorkCoverWorkbenchBindings {
   uploadProgress: UploadProgress | null;
   cropDialogProps: StagedCropDialogBindings;
   onFileInputChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  onSelectFile: (file: File) => void;
   onAbortUpload: () => void;
   onClearCover: () => void;
   onResetCover: () => void;
@@ -198,6 +199,10 @@ export const useWorkFormSubmission = (): UseWorkFormSubmissionReturn => {
     uploadProgress: media.uploadProgress,
     cropDialogProps: media.cropDialogProps,
     onFileInputChange: media.handleFileInputChange,
+    onSelectFile: (file) => {
+      clearServerErrors();
+      media.selectFile(file);
+    },
     onAbortUpload: () => {
       media.abortUpload();
     },

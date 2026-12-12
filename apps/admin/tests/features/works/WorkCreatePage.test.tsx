@@ -1,4 +1,5 @@
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { toast } from '@heroui/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -351,5 +352,61 @@ describe('WorkCreatePage', () => {
 
     await user.click(screen.getByRole('button', { name: '放弃并离开' }));
     await screen.findByTestId('route-stub-works');
+  });
+
+  it('支持拖拽图片到封面预览区域或上传裁剪按钮打开裁剪弹窗，并拒绝非图片文件', async () => {
+    const user = userEvent.setup();
+    const toastWarningSpy = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:dragged-cover');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const croppedFile = new File(['cropped-webp'], 'dragged-cropped.webp', { type: 'image/webp' });
+    vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = resolveRequestUrl(input);
+        if (url.includes('/admin/tags/all')) {
+          return jsonResponse(SAMPLE_WORK_TAGS);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderCreatePageWithRouter();
+    await screen.findByLabelText(TITLE_LABEL_RE);
+
+    const previewDropzone = screen.getByTestId('cover-preview-dropzone');
+    const invalidFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    fireEvent.drop(previewDropzone, {
+      dataTransfer: { files: [invalidFile], types: ['Files'] },
+    });
+    expect(toastWarningSpy).toHaveBeenCalledWith('请拖入 WebP、PNG、JPG 或 AVIF 格式的图片');
+    expect(screen.queryByTestId('mock-easy-cropper')).toBeNull();
+
+    const firstImage = new File(['raw-png'], 'preview-drop.png', { type: 'image/png' });
+    fireEvent.dragOver(previewDropzone, {
+      dataTransfer: { files: [firstImage], types: ['Files'], dropEffect: 'none' },
+    });
+    expect(screen.getByText('松手裁剪封面')).toBeTruthy();
+    fireEvent.drop(previewDropzone, {
+      dataTransfer: { files: [firstImage], types: ['Files'] },
+    });
+    await screen.findByTestId('mock-easy-cropper');
+    await user.click(screen.getByRole('button', { name: '确认裁剪' }));
+    await screen.findByText(STAGED_CROP_COVER_RE);
+
+    const uploadButton = screen.getByRole('button', { name: '更换并裁剪封面' });
+    const secondImage = new File(['raw-webp'], 'button-drop.webp', { type: 'image/webp' });
+    fireEvent.drop(uploadButton, {
+      dataTransfer: { files: [secondImage], types: ['Files'] },
+    });
+    await screen.findByTestId('mock-easy-cropper');
+    const cropDialog = screen.getByRole('dialog');
+    await user.click(within(cropDialog).getByRole('button', { name: '取消' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('mock-easy-cropper')).toBeNull();
+    });
   });
 });

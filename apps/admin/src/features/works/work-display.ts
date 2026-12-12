@@ -34,9 +34,9 @@ export const CONTENT_TYPE_LABELS: Readonly<Record<ContentType, string>> = {
   [ContentType.Novel]: '小说',
 };
 
-export const CONTENT_TYPE_SHORT_LABELS: Readonly<Record<ContentType, string>> = {
-  [ContentType.Manga]: '漫',
-  [ContentType.Novel]: '文',
+export const CONTENT_TYPE_BADGE_CLASSES: Readonly<Record<ContentType, string>> = {
+  [ContentType.Manga]: 'border-badge-manga-border bg-badge-manga-bg text-badge-manga-fg',
+  [ContentType.Novel]: 'border-badge-novel-border bg-badge-novel-bg text-badge-novel-fg',
 };
 
 export const LENGTH_TYPE_LABELS: Readonly<Record<LengthType, string>> = {
@@ -48,6 +48,13 @@ export const LENGTH_TYPE_LABELS: Readonly<Record<LengthType, string>> = {
 export const SERIAL_STATUS_LABELS: Readonly<Record<SerialStatus, string>> = {
   [SerialStatus.Serializing]: '连载中',
   [SerialStatus.Completed]: '已完结',
+};
+
+export const SERIAL_STATUS_BADGE_CLASSES: Readonly<Record<SerialStatus, string>> = {
+  [SerialStatus.Serializing]:
+    'border-badge-serializing-border bg-badge-serializing-bg text-badge-serializing-fg',
+  [SerialStatus.Completed]:
+    'border-badge-completed-border bg-badge-completed-bg text-badge-completed-fg',
 };
 
 export const PUBLISH_STATUS_META: Readonly<Record<PublishStatus, PublishStatusMeta>> = {

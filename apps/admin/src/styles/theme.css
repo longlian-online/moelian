@@ -35,6 +35,19 @@
   --scrim: var(--black);
   --on-scrim: var(--white);
 
+  --badge-manga-bg: oklch(0.95 0.018 22);
+  --badge-manga-border: oklch(0.855 0.038 22);
+  --badge-manga-fg: oklch(0.49 0.068 22);
+  --badge-novel-bg: oklch(0.955 0.014 252);
+  --badge-novel-border: oklch(0.865 0.032 252);
+  --badge-novel-fg: oklch(0.47 0.072 252);
+  --badge-serializing-bg: oklch(0.962 0.022 6);
+  --badge-serializing-border: oklch(0.868 0.075 6);
+  --badge-serializing-fg: oklch(0.585 0.165 6);
+  --badge-completed-bg: oklch(0.965 0.02 136);
+  --badge-completed-border: oklch(0.862 0.044 136);
+  --badge-completed-fg: oklch(0.495 0.056 136);
+
   --chart-1: var(--accent);
   --chart-2: oklch(0.6971 0.0711 27.96);
   --chart-3: oklch(0.62 0.078 155);
@@ -66,6 +79,18 @@
 @theme inline {
   --color-scrim: var(--scrim);
   --color-on-scrim: var(--on-scrim);
+  --color-badge-manga-bg: var(--badge-manga-bg);
+  --color-badge-manga-border: var(--badge-manga-border);
+  --color-badge-manga-fg: var(--badge-manga-fg);
+  --color-badge-novel-bg: var(--badge-novel-bg);
+  --color-badge-novel-border: var(--badge-novel-border);
+  --color-badge-novel-fg: var(--badge-novel-fg);
+  --color-badge-serializing-bg: var(--badge-serializing-bg);
+  --color-badge-serializing-border: var(--badge-serializing-border);
+  --color-badge-serializing-fg: var(--badge-serializing-fg);
+  --color-badge-completed-bg: var(--badge-completed-bg);
+  --color-badge-completed-border: var(--badge-completed-border);
+  --color-badge-completed-fg: var(--badge-completed-fg);
 }
 
 @theme {

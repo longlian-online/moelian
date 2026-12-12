@@ -18,6 +18,7 @@ export interface AnalyticsDateFilterBarProps {
   range: ResolvedAnalyticsDateRange;
   onDateRangeChange: (next: AnalyticsDateRangeChange) => void;
   extraFilters?: ReactNode;
+  rightSlot?: ReactNode;
   onRefresh?: () => void;
   refreshing?: boolean;
   bare?: boolean;
@@ -43,6 +44,7 @@ export const AnalyticsDateFilterBar = ({
   range,
   onDateRangeChange,
   extraFilters,
+  rightSlot,
   onRefresh,
   refreshing = false,
   bare = false,
@@ -184,19 +186,24 @@ export const AnalyticsDateFilterBar = ({
         ) : null}
       </div>
 
-      {onRefresh !== undefined ? (
-        <Button
-          aria-label="刷新数据"
-          className="shrink-0 whitespace-nowrap"
-          isPending={refreshing}
-          size="sm"
-          type="button"
-          variant="secondary"
-          onPress={onRefresh}
-        >
-          <RefreshCw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-          刷新
-        </Button>
+      {rightSlot !== undefined || onRefresh !== undefined ? (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {rightSlot}
+          {onRefresh !== undefined ? (
+            <Button
+              aria-label="刷新数据"
+              className="shrink-0 whitespace-nowrap"
+              isPending={refreshing}
+              size="sm"
+              type="button"
+              variant="secondary"
+              onPress={onRefresh}
+            >
+              <RefreshCw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+              刷新
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

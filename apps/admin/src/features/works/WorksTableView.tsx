@@ -15,6 +15,7 @@ import {
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
 import { resolveMainSiteUrl } from '@/lib/env';
+import { cn } from '@/lib/tv';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
 import {
   AdminWorkSortKey,
@@ -32,11 +33,13 @@ import {
 } from './work-actions';
 import {
   buildMainSiteWorkUrl,
+  CONTENT_TYPE_BADGE_CLASSES,
   CONTENT_TYPE_LABELS,
   formatWorkCount,
   isWorkLibrarySortKey,
   LENGTH_TYPE_LABELS,
   PUBLISH_STATUS_META,
+  SERIAL_STATUS_BADGE_CLASSES,
   SERIAL_STATUS_LABELS,
 } from './work-display';
 import type { WorkLibrarySortKey } from './work-display';
@@ -118,11 +121,22 @@ const createWorkTableColumns = (
       header: '类型',
       enableSorting: false,
       meta: { width: '64px', skeleton: 'badge' },
-      cell: ({ getValue }) => (
-        <StatusBadge className="whitespace-nowrap" tone="accent">
-          {CONTENT_TYPE_LABELS[getValue()]}
-        </StatusBadge>
-      ),
+      cell: ({ getValue }) => {
+        const contentType = getValue();
+        return (
+          <span
+            className={cn(
+              `
+                inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium
+                whitespace-nowrap
+              `,
+              CONTENT_TYPE_BADGE_CLASSES[contentType],
+            )}
+          >
+            {CONTENT_TYPE_LABELS[contentType]}
+          </span>
+        );
+      },
     }),
     columnHelper.accessor('lengthType', {
       id: 'lengthType',
@@ -139,12 +153,23 @@ const createWorkTableColumns = (
       id: 'serialStatus',
       header: '连载',
       enableSorting: false,
-      meta: { width: '68px', skeleton: 'text' },
-      cell: ({ getValue }) => (
-        <span className="text-xs whitespace-nowrap text-muted">
-          {SERIAL_STATUS_LABELS[getValue()]}
-        </span>
-      ),
+      meta: { width: '76px', skeleton: 'badge' },
+      cell: ({ getValue }) => {
+        const serialStatus = getValue();
+        return (
+          <span
+            className={cn(
+              `
+                inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium
+                whitespace-nowrap
+              `,
+              SERIAL_STATUS_BADGE_CLASSES[serialStatus],
+            )}
+          >
+            {SERIAL_STATUS_LABELS[serialStatus]}
+          </span>
+        );
+      },
     }),
     columnHelper.display({
       id: 'tags',

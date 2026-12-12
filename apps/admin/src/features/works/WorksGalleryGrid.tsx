@@ -10,11 +10,9 @@ import {
 } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
 import {
-  BookImage,
   BookOpen,
   ExternalLink,
   Eye,
-  Feather,
   Layers,
   MoreHorizontal,
   Sparkles,
@@ -27,7 +25,7 @@ import { WorkCover } from '@/components/WorkCover';
 import { resolveMainSiteUrl } from '@/lib/env';
 import { cn } from '@/lib/tv';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
-import { ContentType, PublishStatus } from '@moelian/contracts/common';
+import { PublishStatus } from '@moelian/contracts/common';
 
 import {
   getWorkActionGuards,
@@ -36,9 +34,11 @@ import {
 } from './work-actions';
 import {
   buildMainSiteWorkUrl,
-  CONTENT_TYPE_SHORT_LABELS,
+  CONTENT_TYPE_BADGE_CLASSES,
+  CONTENT_TYPE_LABELS,
   formatWorkCount,
   LENGTH_TYPE_LABELS,
+  SERIAL_STATUS_BADGE_CLASSES,
   SERIAL_STATUS_LABELS,
 } from './work-display';
 
@@ -55,17 +55,15 @@ const SKELETON_CARD_COUNT = 12;
 
 const renderContentTypePill = (work: AdminWorkListItem) => (
   <span
-    className="
-      inline-flex items-center gap-1 rounded-md bg-foreground/78 px-1.5 py-0.5 text-2xs font-medium
-      text-on-scrim backdrop-blur-xs
-    "
-  >
-    {work.contentType === ContentType.Manga ? (
-      <BookImage aria-hidden="true" className="size-2.5" strokeWidth={2} />
-    ) : (
-      <Feather aria-hidden="true" className="size-2.5" strokeWidth={2} />
+    className={cn(
+      `
+        inline-flex items-center rounded-md border px-1.5 py-0.5 text-2xs font-medium
+        whitespace-nowrap shadow-xs
+      `,
+      CONTENT_TYPE_BADGE_CLASSES[work.contentType],
     )}
-    <span>{CONTENT_TYPE_SHORT_LABELS[work.contentType]}</span>
+  >
+    {CONTENT_TYPE_LABELS[work.contentType]}
   </span>
 );
 
@@ -350,10 +348,23 @@ export const WorksGalleryGrid = ({
                       </Link>
                     </TruncatedText>
 
-                    <TruncatedText
-                      className="text-xs text-muted"
-                      text={`${work.author} · ${LENGTH_TYPE_LABELS[work.lengthType]} · ${SERIAL_STATUS_LABELS[work.serialStatus]}`}
-                    />
+                    <div className="flex min-w-0 items-center justify-between gap-1.5">
+                      <TruncatedText
+                        className="min-w-0 text-xs text-muted"
+                        text={`${work.author} · ${LENGTH_TYPE_LABELS[work.lengthType]}`}
+                      />
+                      <span
+                        className={cn(
+                          `
+                            inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5
+                            text-2xs font-medium whitespace-nowrap
+                          `,
+                          SERIAL_STATUS_BADGE_CLASSES[work.serialStatus],
+                        )}
+                      >
+                        {SERIAL_STATUS_LABELS[work.serialStatus]}
+                      </span>
+                    </div>
 
                     <div
                       className="

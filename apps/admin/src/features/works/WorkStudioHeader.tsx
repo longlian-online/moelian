@@ -15,6 +15,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
 import { resolveMainSiteUrl } from '@/lib/env';
+import { cn } from '@/lib/tv';
 import type { AdminWorkDetail } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
 
@@ -25,10 +26,12 @@ import {
 } from './work-actions';
 import {
   buildMainSiteWorkUrl,
+  CONTENT_TYPE_BADGE_CLASSES,
   CONTENT_TYPE_LABELS,
   formatWorkCount,
   LENGTH_TYPE_LABELS,
   PUBLISH_STATUS_META,
+  SERIAL_STATUS_BADGE_CLASSES,
   SERIAL_STATUS_LABELS,
 } from './work-display';
 
@@ -91,15 +94,31 @@ export const WorkStudioHeader = ({
                 {statusMeta.label}
               </StatusBadge>
             </PublishPulse>
-            <StatusBadge className="whitespace-nowrap" tone="accent">
+            <span
+              className={cn(
+                `
+                  inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium
+                  whitespace-nowrap
+                `,
+                CONTENT_TYPE_BADGE_CLASSES[work.contentType],
+              )}
+            >
               {CONTENT_TYPE_LABELS[work.contentType]}
-            </StatusBadge>
+            </span>
             <StatusBadge className="whitespace-nowrap" tone="neutral">
               {LENGTH_TYPE_LABELS[work.lengthType]}
             </StatusBadge>
-            <StatusBadge className="whitespace-nowrap" tone="neutral">
+            <span
+              className={cn(
+                `
+                  inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium
+                  whitespace-nowrap
+                `,
+                SERIAL_STATUS_BADGE_CLASSES[work.serialStatus],
+              )}
+            >
               {SERIAL_STATUS_LABELS[work.serialStatus]}
-            </StatusBadge>
+            </span>
           </div>
 
           <div
