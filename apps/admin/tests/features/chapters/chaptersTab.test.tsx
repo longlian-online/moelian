@@ -451,6 +451,72 @@ describe('WorkChaptersTab', () => {
     expect(await screen.findByText('请求参数异常')).toBeTruthy();
   });
 
+  it('关闭重命名章节弹窗进入退场动画期间保持表单内容不坍缩，动画结束后正常卸载', async () => {
+    const user = userEvent.setup();
+    const realGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudoElt) => {
+      const base = realGetComputedStyle(element, pseudoElt);
+      if (element.getAttribute('data-exiting') === 'true') {
+        return new Proxy(base, {
+          get(target, prop, receiver) {
+            if (prop === 'animationName') {
+              return 'heroui-overlay-exit';
+            }
+            if (prop === 'animationDuration') {
+              return '100ms';
+            }
+            const value: unknown = Reflect.get(target, prop, receiver);
+            if (typeof value === 'function') {
+              return (...args: Array<unknown>): unknown => Reflect.apply(value, target, args);
+            }
+            return value;
+          },
+        });
+      }
+      return base;
+    });
+
+    const work = createSampleWorkDetail({
+      id: 28,
+      totalChapterCount: 1,
+      publishedChapterCount: 0,
+      readyDraftChapterCount: 1,
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (input) => {
+        const url = resolveRequestUrl(input);
+        if (url.includes('/admin/works/28/chapters')) {
+          return jsonResponse({
+            items: [createChapterItem({ id: 502, title: '退场保活测试话' })],
+            total: 1,
+          });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    render(<ChaptersTabHarness work={work} />);
+    await screen.findByText('退场保活测试话');
+
+    await user.click(screen.getByRole('button', { name: '更多操作 退场保活测试话' }));
+    await user.click(await screen.findByRole('menuitem', { name: '改名' }));
+    expect(await screen.findByDisplayValue('退场保活测试话')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: '取消' }));
+
+    const backdrop = document.querySelector('[data-slot="modal-backdrop"][data-exiting="true"]');
+    expect(backdrop).toBeTruthy();
+    expect(screen.getByText('重命名章节')).toBeTruthy();
+    expect(screen.getByDisplayValue('退场保活测试话')).toBeTruthy();
+
+    backdrop?.dispatchEvent(new Event('animationend', { bubbles: true }));
+    await waitFor(() => {
+      expect(screen.queryByText('重命名章节')).toBeNull();
+    });
+  });
+
   it('支持漫画与小说草稿预览、409 RESOURCE_NOT_READY 提示及单话替换入口接线', async () => {
     const user = userEvent.setup();
     const warningSpy = vi.spyOn(toast, 'warning');

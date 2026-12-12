@@ -302,7 +302,9 @@ export const AdminsPage = () => {
   });
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editNicknameOpen, setEditNicknameOpen] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState<AdminListItem | null>(null);
+  const [oneTimeOpen, setOneTimeOpen] = useState(false);
   const [oneTimePayload, setOneTimePayload] = useState<OneTimePasswordPayload | null>(null);
 
   const listQuery = useQuery({
@@ -351,12 +353,16 @@ export const AdminsPage = () => {
       nickname: target.nickname,
       password: data.newPassword,
     });
+    setOneTimeOpen(true);
   };
 
   const columns = createAdminColumns({
     currentAdminId,
     siteActiveAdminCount,
-    onEditNickname: setEditingAdmin,
+    onEditNickname: (admin) => {
+      setEditingAdmin(admin);
+      setEditNicknameOpen(true);
+    },
     onToggleStatus: (admin) => {
       void handleToggleAdminStatus(queryClient, admin);
     },
@@ -468,20 +474,29 @@ export const AdminsPage = () => {
 
       <CreateAdminDialog
         open={createOpen}
-        onCreated={(created) =>
+        onCreated={(created) => {
           setOneTimePayload({
             mode: 'create',
             username: created.username,
             nickname: created.nickname,
             password: created.password,
-          })
-        }
+          });
+          setOneTimeOpen(true);
+        }}
         onOpenChange={setCreateOpen}
       />
 
-      <EditAdminNicknameDialog admin={editingAdmin} onClose={() => setEditingAdmin(null)} />
+      <EditAdminNicknameDialog
+        admin={editingAdmin}
+        isOpen={editNicknameOpen}
+        onOpenChange={setEditNicknameOpen}
+      />
 
-      <OneTimePasswordDialog payload={oneTimePayload} onClose={() => setOneTimePayload(null)} />
+      <OneTimePasswordDialog
+        isOpen={oneTimeOpen}
+        payload={oneTimePayload}
+        onOpenChange={setOneTimeOpen}
+      />
     </WorkspaceShell>
   );
 };

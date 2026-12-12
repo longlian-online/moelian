@@ -11,13 +11,18 @@ export interface OneTimePasswordPayload {
 }
 
 export interface OneTimePasswordDialogProps {
+  isOpen: boolean;
   payload: OneTimePasswordPayload | null;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
 }
 
 type CopiedTarget = 'all' | 'password';
 
-export const OneTimePasswordDialog = ({ payload, onClose }: OneTimePasswordDialogProps) => {
+export const OneTimePasswordDialog = ({
+  isOpen,
+  payload,
+  onOpenChange,
+}: OneTimePasswordDialogProps) => {
   const { copiedKey, copy, reset } = useCopyFeedback<CopiedTarget>();
 
   const handleCopyAll = async (): Promise<void> => {
@@ -48,7 +53,7 @@ export const OneTimePasswordDialog = ({ payload, onClose }: OneTimePasswordDialo
     <Modal.Backdrop
       isDismissable={false}
       isKeyboardDismissDisabled
-      isOpen={payload !== null}
+      isOpen={isOpen && payload !== null}
       variant="blur"
       onOpenChange={() => {}}
     >
@@ -166,7 +171,7 @@ export const OneTimePasswordDialog = ({ payload, onClose }: OneTimePasswordDialo
                   variant="primary"
                   onPress={() => {
                     reset();
-                    onClose();
+                    onOpenChange(false);
                   }}
                 >
                   我已保存，关闭

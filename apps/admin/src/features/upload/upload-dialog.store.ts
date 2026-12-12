@@ -20,6 +20,7 @@ interface UploadDialogState {
   context: WorkUploadDialogContext | null;
   openForWork: (work: WorkUploadTarget, replaceChapter?: ChapterReplaceTarget) => void;
   close: () => void;
+  reset: () => void;
 }
 
 export const useUploadDialogStore = create<UploadDialogState>()((set) => ({
@@ -47,6 +48,10 @@ export const useUploadDialogStore = create<UploadDialogState>()((set) => ({
       },
     })),
   close: () =>
+    set({
+      isOpen: false,
+    }),
+  reset: () =>
     set({
       isOpen: false,
       context: null,

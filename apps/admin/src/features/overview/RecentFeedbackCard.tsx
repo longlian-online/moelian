@@ -21,6 +21,7 @@ export interface RecentFeedbackCardProps {
 const FEEDBACK_SKELETON_KEYS = ['s1', 's2', 's3', 's4', 's5'] as const;
 
 export const RecentFeedbackCard = ({ items, loading, error, onRetry }: RecentFeedbackCardProps) => {
+  const [detailOpen, setDetailOpen] = useState(false);
   const [activeFeedbackId, setActiveFeedbackId] = useState<number | null>(null);
   const hasErrorWithoutData =
     !loading && error !== undefined && error !== null && items.length === 0;
@@ -85,7 +86,10 @@ export const RecentFeedbackCard = ({ items, loading, error, onRetry }: RecentFee
                   focus-visible:outline-accent
                 "
                 type="button"
-                onClick={() => setActiveFeedbackId(item.id)}
+                onClick={() => {
+                  setActiveFeedbackId(item.id);
+                  setDetailOpen(true);
+                }}
               >
                 <span
                   className="
@@ -123,17 +127,18 @@ export const RecentFeedbackCard = ({ items, loading, error, onRetry }: RecentFee
       <FeedbackDetailDialog
         canNext={activeIndex >= 0 && activeIndex < items.length - 1}
         canPrev={activeIndex > 0}
+        isOpen={detailOpen}
         item={activeFeedback}
         positionLabel={
           activeIndex >= 0 ? `最新第 ${activeIndex + 1} / ${items.length} 封` : undefined
         }
-        onClose={() => setActiveFeedbackId(null)}
         onNext={() => {
           const next = items[activeIndex + 1];
           if (next !== undefined) {
             setActiveFeedbackId(next.id);
           }
         }}
+        onOpenChange={setDetailOpen}
         onPrev={() => {
           const prev = items[activeIndex - 1];
           if (prev !== undefined) {

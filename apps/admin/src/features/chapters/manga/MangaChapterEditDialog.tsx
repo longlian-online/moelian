@@ -131,7 +131,8 @@ const MangaChapterEditForm = ({
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [highlightedPageIds, setHighlightedPageIds] = useState<Set<string> | null>(null);
   const [scrollToEndToken, setScrollToEndToken] = useState(0);
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState(0);
   const [gridContainer, setGridContainer] = useState<HTMLDivElement | null>(null);
 
   const appendInputRef = useRef<HTMLInputElement | null>(null);
@@ -185,11 +186,12 @@ const MangaChapterEditForm = ({
 
   const openLightbox = (index: number): void => {
     setLightboxIndex(index);
+    setLightboxOpen(true);
     onLightboxOpenChange(true);
   };
 
   const closeLightbox = (): void => {
-    setLightboxIndex(null);
+    setLightboxOpen(false);
     onLightboxOpenChange(false);
   };
 
@@ -761,11 +763,11 @@ const MangaChapterEditForm = ({
       </Modal.Footer>
 
       <Lightbox
-        index={lightboxIndex ?? 0}
+        index={lightboxIndex}
         items={lightboxItems}
-        open={lightboxIndex !== null}
+        open={lightboxOpen}
         showVirtualThumbnails
-        onIndexChange={(nextIndex) => setLightboxIndex(nextIndex)}
+        onIndexChange={setLightboxIndex}
         onOpenChange={(open) => {
           if (!open) {
             closeLightbox();

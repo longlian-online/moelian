@@ -196,6 +196,8 @@ describe('UploadPreFlightDialog', () => {
       });
     });
     expect(useUploadDialogStore.getState().isOpen).toBe(false);
+    // 关闭时仅切 isOpen: false，保留 context 供退场动画自然完成。
+    expect(useUploadDialogStore.getState().context?.workId).toBe(12);
   });
 
   it('单作上传始终直接入库且无尾页/暂存选项；替换已发布章节固定保持上线，小说单章替换隐藏文件夹按钮', async () => {

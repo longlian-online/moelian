@@ -107,10 +107,8 @@ export const useStagedMedia = <TMeta = undefined>({
     }
   };
 
+  // 退场过渡期保留 cropSourceUrl，由下次选图或组件卸载时统一 revoke，避免关闭瞬间裁剪弹窗坍缩。
   const closeCropSession = (): void => {
-    revokeCropSource();
-    setCropSourceUrl(null);
-    setSourceFileName('');
     setCropDialogOpen(false);
     if (cropOpenRef.current) {
       cropOpenRef.current = false;
@@ -149,11 +147,11 @@ export const useStagedMedia = <TMeta = undefined>({
   );
 
   const selectFile = (file: File | null): void => {
-    revokeCropSource();
     if (file === null) {
       closeCropSession();
       return;
     }
+    revokeCropSource();
     const nextSourceUrl = URL.createObjectURL(file);
     cropSourceUrlRef.current = nextSourceUrl;
     cropOpenRef.current = true;

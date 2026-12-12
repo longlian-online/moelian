@@ -44,6 +44,40 @@ const SAMPLE_NOVEL_PREVIEW = {
   blocks: [{ type: 'text', content: '示例正文' }],
 };
 
+const buildExitRetentionShell = (isOpen: boolean) => (
+  <QueryClientProvider client={queryClient}>
+    <LazyMotion features={domLayout} strict>
+      <ChapterEditDialogShell
+        chapter={SAMPLE_CHAPTER}
+        contentNoun="测试内容"
+        dialogClassName="flex max-h-[88dvh] flex-col"
+        dialogTestId="shell-exit-dialog"
+        discardConfirm={{
+          title: '放弃未保存的修改？',
+          description: '关闭后将丢失改动。',
+          cancelLabel: '继续编辑',
+        }}
+        errorFallbackMessage="加载失败"
+        errorTitle="无法加载内容"
+        extractPreview={(data) => (data.contentType === ContentType.Novel ? data : null)}
+        icon={<span aria-hidden="true">I</span>}
+        isBusy={false}
+        isOpen={isOpen}
+        renderEditor={({ chapter }) => (
+          <Modal.Body>
+            <div data-testid="shell-editor-body">已加载：{chapter.title}</div>
+          </Modal.Body>
+        )}
+        renderSkeleton={() => <div data-testid="shell-skeleton" />}
+        saveButtonLabel="保存测试"
+        titlePrefix="测试编辑"
+        onOpenChange={() => undefined}
+      />
+      <ConfirmDialog />
+    </LazyMotion>
+  </QueryClientProvider>
+);
+
 beforeEach(() => {
   queryClient.clear();
   useConfirmStore.getState().reset();
@@ -260,5 +294,55 @@ describe('ChapterEditDialogShell', () => {
     expect(screen.getByText('已被其他人更新')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '重新加载最新内容' }));
     expect(onReloadLatest).toHaveBeenCalledTimes(1);
+  });
+
+  it('保存关闭且缓存失效进入退场动画期间保持已渲染编辑器，不闪回骨架屏', async () => {
+    const realGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudoElt) => {
+      const base = realGetComputedStyle(element, pseudoElt);
+      if (element.getAttribute('data-exiting') === 'true') {
+        return new Proxy(base, {
+          get(target, prop, receiver) {
+            if (prop === 'animationName') {
+              return 'heroui-overlay-exit';
+            }
+            if (prop === 'animationDuration') {
+              return '100ms';
+            }
+            const value: unknown = Reflect.get(target, prop, receiver);
+            if (typeof value === 'function') {
+              return (...args: Array<unknown>): unknown => Reflect.apply(value, target, args);
+            }
+            return value;
+          },
+        });
+      }
+      return base;
+    });
+
+    let callCount = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(() => {
+        callCount += 1;
+        if (callCount === 1) {
+          return Promise.resolve(jsonResponse(SAMPLE_NOVEL_PREVIEW));
+        }
+        return new Promise<Response>(() => undefined);
+      }),
+    );
+
+    const { rerender } = render(buildExitRetentionShell(true));
+    expect((await screen.findByTestId('shell-editor-body')).textContent).toBe(
+      '已加载：第一话 初遇',
+    );
+
+    void queryClient.invalidateQueries();
+    rerender(buildExitRetentionShell(false));
+
+    const backdrop = document.querySelector('[data-slot="modal-backdrop"][data-exiting="true"]');
+    expect(backdrop).toBeTruthy();
+    expect(screen.getByTestId('shell-editor-body').textContent).toBe('已加载：第一话 初遇');
+    expect(screen.queryByTestId('shell-skeleton')).toBeNull();
   });
 });

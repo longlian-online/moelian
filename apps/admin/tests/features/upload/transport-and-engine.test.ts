@@ -326,7 +326,7 @@ describe('formatAdminUploadError、缓存失效、通知与登出清理', () => 
 });
 
 describe('useUploadDialogStore', () => {
-  it('支持单作品（含替换）开关切换、递增 sessionId 并在 close 时清空上下文', () => {
+  it('支持单作品（含替换）开关切换、递增 sessionId，close 保留上下文保活退场、reset 彻底清空', () => {
     const expectedWorkContext: WorkUploadDialogContext = {
       workId: 7,
       workTitle: '月夜物语',
@@ -358,6 +358,10 @@ describe('useUploadDialogStore', () => {
     expect(useUploadDialogStore.getState().context).toEqual(expectedWorkContext);
 
     useUploadDialogStore.getState().close();
+    expect(useUploadDialogStore.getState().isOpen).toBe(false);
+    expect(useUploadDialogStore.getState().context).toEqual(expectedWorkContext);
+
+    useUploadDialogStore.getState().reset();
     expect(useUploadDialogStore.getState().isOpen).toBe(false);
     expect(useUploadDialogStore.getState().context).toBeNull();
   });

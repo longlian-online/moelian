@@ -63,7 +63,8 @@ describe('media-presets & useStagedMedia', () => {
       result.current.cropDialogProps.onConfirm(cropped);
     });
     expect(result.current.cropDialogProps.open).toBe(false);
-    expect(result.current.cropDialogProps.imageSrc).toBeNull();
+    // 退场期间保留末次 cropSourceUrl 且不提前 revoke，待下次选图或卸载时统一回收。
+    expect(result.current.cropDialogProps.imageSrc).toBe('blob:media-1');
     expect(result.current.state).toEqual({
       kind: 'staged',
       file: cropped,
@@ -71,20 +72,22 @@ describe('media-presets & useStagedMedia', () => {
       meta: undefined,
     });
     expect(result.current.resolvePreviewUrl('https://cdn.test/old.webp')).toBe('blob:media-2');
-    expect(revokeSpy).toHaveBeenCalledWith('blob:media-1');
+    expect(revokeSpy).not.toHaveBeenCalledWith('blob:media-1');
     expect(onCropOpenChange).toHaveBeenLastCalledWith(false);
     expect(onChange).toHaveBeenCalledTimes(1);
 
     act(() => {
       result.current.selectFile(new File(['raw-2'], 'second.png', { type: 'image/png' }));
     });
+    expect(revokeSpy).toHaveBeenCalledWith('blob:media-1');
     expect(result.current.cropDialogProps.imageSrc).toBe('blob:media-3');
 
     act(() => {
       result.current.cropDialogProps.onCancel();
     });
     expect(result.current.cropDialogProps.open).toBe(false);
-    expect(revokeSpy).toHaveBeenCalledWith('blob:media-3');
+    expect(result.current.cropDialogProps.imageSrc).toBe('blob:media-3');
+    expect(revokeSpy).not.toHaveBeenCalledWith('blob:media-3');
     expect(result.current.state.kind).toBe('staged');
 
     act(() => {
@@ -105,6 +108,7 @@ describe('media-presets & useStagedMedia', () => {
     act(() => {
       result.current.selectFile(new File(['raw-3'], 'third.png', { type: 'image/png' }));
     });
+    expect(revokeSpy).toHaveBeenCalledWith('blob:media-3');
     expect(result.current.cropDialogProps.imageSrc).toBe('blob:media-4');
     expect(createSpy).toHaveBeenCalledTimes(4);
 

@@ -228,7 +228,9 @@ export const TagsPage = () => {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingTag, setEditingTag] = useState<AdminTagListItem | null>(null);
+  const [worksOpen, setWorksOpen] = useState(false);
   const [worksTag, setWorksTag] = useState<AdminTagListItem | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxItem, setLightboxItem] = useState<LightboxImageItem | null>(null);
 
   const tagsQuery = useQuery({
@@ -278,8 +280,14 @@ export const TagsPage = () => {
   };
 
   const columns = createTagColumns({
-    onPreviewCover: setLightboxItem,
-    onOpenWorks: setWorksTag,
+    onPreviewCover: (item) => {
+      setLightboxItem(item);
+      setLightboxOpen(true);
+    },
+    onOpenWorks: (tag) => {
+      setWorksTag(tag);
+      setWorksOpen(true);
+    },
     onEdit: (tag) => {
       setEditingTag(tag);
       setFormOpen(true);
@@ -426,34 +434,21 @@ export const TagsPage = () => {
         defaultKind={search.kind === 'Ending' ? 'Ending' : 'Genre'}
         editingTag={editingTag}
         open={formOpen}
-        onOpenChange={(nextOpen) => {
-          setFormOpen(nextOpen);
-          if (!nextOpen) {
-            setEditingTag(null);
-          }
-        }}
+        onOpenChange={setFormOpen}
       />
 
       <TagWorksDialog
-        open={worksTag !== null}
+        open={worksOpen}
         tag={worksTag !== null ? (items.find((item) => item.id === worksTag.id) ?? worksTag) : null}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) {
-            setWorksTag(null);
-          }
-        }}
+        onOpenChange={setWorksOpen}
       />
 
       <Lightbox
         index={0}
         items={lightboxItem !== null ? [lightboxItem] : []}
-        open={lightboxItem !== null}
+        open={lightboxOpen}
         onIndexChange={() => {}}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) {
-            setLightboxItem(null);
-          }
-        }}
+        onOpenChange={setLightboxOpen}
       />
     </WorkspaceShell>
   );

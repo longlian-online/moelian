@@ -138,7 +138,11 @@ export const ChapterEditDialogShell = <TPreview,>({
   });
 
   const preview = previewQuery.data !== undefined ? extractPreview(previewQuery.data) : null;
-  const isLoadingPreview = previewQuery.isPending || previewQuery.isFetching;
+  // 关闭退场期间保持已渲染的编辑视图，避免保存时失效缓存触发的 isFetching 闪回骨架。
+  const isLoadingPreview =
+    preview === null
+      ? previewQuery.isPending || previewQuery.isFetching
+      : effectiveOpen && previewQuery.isFetching;
   const showPreviewSkeleton = useDelayedPending(
     isLoadingPreview,
     chapter !== null ? `${openSession}-${chapter.id}` : null,

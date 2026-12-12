@@ -377,9 +377,13 @@ export const WorkChaptersTab = ({
   const [rowPendingId, setRowPendingId] = useState<number | null>(null);
   const [previewPendingId, setPreviewPendingId] = useState<number | null>(null);
   const [isPublishingAll, setIsPublishingAll] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<ChapterRenameTarget | null>(null);
+  const [editMangaOpen, setEditMangaOpen] = useState(false);
   const [editMangaTarget, setEditMangaTarget] = useState<ChapterEditTarget | null>(null);
+  const [editNovelOpen, setEditNovelOpen] = useState(false);
   const [editNovelTarget, setEditNovelTarget] = useState<ChapterEditTarget | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [activePreviewState, setActivePreviewState] = useState<{
     preview: AdminChapterPreviewOutput;
     status: PublishStatus;
@@ -673,6 +677,7 @@ export const WorkChaptersTab = ({
       return;
     }
     setActivePreviewState({ preview: data, status: chapter.status });
+    setPreviewOpen(true);
   };
 
   const canReorder = work.totalChapterCount > 1;
@@ -693,11 +698,18 @@ export const WorkChaptersTab = ({
         chapter.status === PublishStatus.Published ? PublishStatus.Draft : PublishStatus.Published,
         'row',
       ),
-    onRename: setRenameTarget,
-    onEditManga: (chapter) =>
-      setEditMangaTarget({ id: chapter.id, title: chapter.title, status: chapter.status }),
-    onEditNovel: (chapter) =>
-      setEditNovelTarget({ id: chapter.id, title: chapter.title, status: chapter.status }),
+    onRename: (target) => {
+      setRenameTarget(target);
+      setRenameOpen(true);
+    },
+    onEditManga: (chapter) => {
+      setEditMangaTarget({ id: chapter.id, title: chapter.title, status: chapter.status });
+      setEditMangaOpen(true);
+    },
+    onEditNovel: (chapter) => {
+      setEditNovelTarget({ id: chapter.id, title: chapter.title, status: chapter.status });
+      setEditNovelOpen(true);
+    },
     onReplace: onReplaceChapter,
     onDelete: (chapter) => void executeDeleteMutation([chapter], 'row'),
   });
@@ -884,53 +896,42 @@ export const WorkChaptersTab = ({
       />
 
       <ChapterRenameDialog
-        isOpen={renameTarget !== null}
+        isOpen={renameOpen}
         target={renameTarget}
         workId={work.id}
-        onOpenChange={(open) => {
-          if (!open) {
-            setRenameTarget(null);
-          }
-        }}
+        onOpenChange={setRenameOpen}
       />
 
       <MangaChapterEditDialog
         chapter={editMangaTarget}
-        isOpen={editMangaTarget !== null}
+        isOpen={editMangaOpen}
         workId={work.id}
-        onOpenChange={(open) => {
-          if (!open) {
-            setEditMangaTarget(null);
-          }
-        }}
+        onOpenChange={setEditMangaOpen}
       />
 
       <NovelChapterEditDialog
         chapter={editNovelTarget}
-        isOpen={editNovelTarget !== null}
+        isOpen={editNovelOpen}
         workId={work.id}
-        onOpenChange={(open) => {
-          if (!open) {
-            setEditNovelTarget(null);
-          }
-        }}
+        onOpenChange={setEditNovelOpen}
       />
 
       <ChapterPreviewModal
+        isOpen={previewOpen}
         preview={activePreviewState?.preview ?? null}
-        onClose={() => setActivePreviewState(null)}
         onEditManga={
           work.contentType === ContentType.Manga
             ? (chapterId) => {
                 const matched = chapters.find((item) => item.id === chapterId);
                 const fallbackStatus = activePreviewState?.status ?? PublishStatus.Draft;
                 const fallbackTitle = activePreviewState?.preview.title ?? '';
-                setActivePreviewState(null);
+                setPreviewOpen(false);
                 setEditMangaTarget({
                   id: matched?.id ?? chapterId,
                   title: matched?.title ?? fallbackTitle,
                   status: matched?.status ?? fallbackStatus,
                 });
+                setEditMangaOpen(true);
               }
             : undefined
         }
@@ -940,15 +941,17 @@ export const WorkChaptersTab = ({
                 const matched = chapters.find((item) => item.id === chapterId);
                 const fallbackStatus = activePreviewState?.status ?? PublishStatus.Draft;
                 const fallbackTitle = activePreviewState?.preview.title ?? '';
-                setActivePreviewState(null);
+                setPreviewOpen(false);
                 setEditNovelTarget({
                   id: matched?.id ?? chapterId,
                   title: matched?.title ?? fallbackTitle,
                   status: matched?.status ?? fallbackStatus,
                 });
+                setEditNovelOpen(true);
               }
             : undefined
         }
+        onOpenChange={setPreviewOpen}
       />
     </div>
   );
