@@ -84,5 +84,5 @@ Moelian 是面向百合漫画与小说阅读的 Monorepo 仓库，包含三个�
 
 - 从最新的 `main` 创建工作分支，命名为 `<type>/<简短英文说明>_<MMDD>`，例如 `feat/add-admin-echarts_0918` 或 `fix/reader-progress_0918`。`MMDD` 是建分支当天的月份和日期。AI 分支沿用该格式，禁用 `codex/` 等工具名前缀。创建分支后，将对应的 Linear Issue 转为「开发中」。
 - Commit 使用 `<type>(<scope>): <中文主题>`，主题最多 50 字符。允许的 type 为 `upd`、`feat`、`fix`、`docs`、`style`、`refactor`、`chore`、`revert`。Merge commit 可保留 Git 默认消息。
-- PR 标题和描述用中文，并写明改动和验证结果。`main` 只通过 PR 合并。`sit` 无需 PR 验证，仅管理员可直接 push。`pnpm install` 会通过 `prepare` 自动激活 Lefthook（`pre-commit` 与中文 `commit-msg`）；钩子配置和贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- PR 标题和描述用中文，按 [.github/pull_request_template.md](.github/pull_request_template.md) 的五段式结构写明改动、验证结果与审阅导航（起草或更新 PR 描述时使用项目技能 `moelian-pr`）。`main` 只通过 PR 合并。`sit` 无需 PR 验证，仅管理员可直接 push。`pnpm install` 会通过 `prepare` 自动激活 Lefthook（`pre-commit` 与中文 `commit-msg`）；钩子配置和贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 - 产品定位见 [PRODUCT.md](PRODUCT.md)，工程经验和排查流程见 [docs/engineering/](docs/engineering/)。修改业务口径时同步更新文档。
