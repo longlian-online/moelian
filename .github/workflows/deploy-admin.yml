@@ -3,7 +3,7 @@ name: Deploy Admin (EdgeOne)
 on:
   push:
     branches:
-      - v2
+      - sit
     paths:
       - 'apps/admin/**'
       - 'packages/contracts/**'
