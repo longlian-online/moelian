@@ -273,7 +273,7 @@ catalogs:
       version: 6.8.0
     '@scalar/nestjs-api-reference':
       specifier: ^1.2.44
-      version: 1.2.44
+      version: 1.2.48
     reflect-metadata:
       specifier: ^0.2.2
       version: 0.2.2
@@ -869,7 +869,7 @@ importers:
         version: 7.10.1(@opentelemetry/api@1.10.0)(supports-color@10.2.2)
       '@scalar/nestjs-api-reference':
         specifier: catalog:nest
-        version: 1.2.44
+        version: 1.2.48
       bcrypt:
         specifier: catalog:utils
         version: 6.0.0
@@ -3975,24 +3975,24 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@scalar/client-side-rendering@0.4.26':
-    resolution: {integrity: sha512-kXiejhQ4lAj5vB51LcbboG1G3mTk1LkzP+3vKYlTqahOKHBT6k6IOCkwM6Skop3luNsJMT00PhQvgZb3LCYsYg==}
+  '@scalar/client-side-rendering@0.4.30':
+    resolution: {integrity: sha512-w0KpU9eXarwGqf6ltC0jWE36O4bty2m4POyFnhNpMKl/OmL6pXjbjEichLMJWOT+7eGEWWF8p1hz71U8ptvSwQ==}
     engines: {node: '>=22'}
 
-  '@scalar/helpers@0.21.0':
-    resolution: {integrity: sha512-nHjnvFOspXPRwxPh7lrykO2PhF1WrCtfPZa6dLqZt55+eIhfuFzacv3K/O1yLipvQ/vUbw0/2x2WXXoMDiCSDg==}
+  '@scalar/helpers@0.21.2':
+    resolution: {integrity: sha512-chB1k4RMUNfZZozfn8tQpgX//s1yKd5rTqBAwdeiAvbqU71mhf6mAGG4o7EFMdy/Fs1/X2yoNF/7Zbc2014UHw==}
     engines: {node: '>=22'}
 
-  '@scalar/nestjs-api-reference@1.2.44':
-    resolution: {integrity: sha512-Tf14KKyNUAjamNGicEpiNwh/z91j9YsXpIF8TCzai1LZeUcmb/6KxsCQDCfc7VTcJPKIqTCkci65rVJPBHPqCw==}
+  '@scalar/nestjs-api-reference@1.2.48':
+    resolution: {integrity: sha512-grtFzadtERUlCZEHaSQ9iRpU0KDSIVtcIgIbCN6Z+gdt7HGUwo5Unz+AH7kiWqzYFXQ7nX4U7sckF3hQI1SRhw==}
     engines: {node: '>=22'}
 
-  '@scalar/schemas@0.22.0':
-    resolution: {integrity: sha512-ir9MK2k+tY/vEtGbRPcLBVR4sXAozOQmGJWTan3nL6g9NPm1h8BPSh+tY3t+Jz1Di/lZ3qb4Sh0Uc1Ft/SESGg==}
+  '@scalar/schemas@0.24.0':
+    resolution: {integrity: sha512-Zbin+0VYAaiXOzhTN7HujMMVIH4chm3SHQ/dcAR9V6on7Ai+NvSisFZgMbUVR3ha/P4SjgCpMqOskLBK4esTqg==}
     engines: {node: '>=22'}
 
-  '@scalar/types@0.34.0':
-    resolution: {integrity: sha512-Je+/3uKnJhGU4p4U0Zg+DmyYoldPhe8jKAlSzMk+lh7cKegV/gkPBfjgtWQ+yXiAfIUBe0vwISUI7aupGxKOIw==}
+  '@scalar/types@0.36.0':
+    resolution: {integrity: sha512-ATCLb3GCpJY7q4ygh4rYUCnS5waz21rafsevAEH96NQlABhTQRnYuZnFRYw8xx7PbcguZyFmNbjUPSM+sat+JA==}
     engines: {node: '>=22'}
 
   '@scalar/validation@0.6.9':
@@ -11799,28 +11799,28 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.68.8':
     optional: true
 
-  '@scalar/client-side-rendering@0.4.26':
+  '@scalar/client-side-rendering@0.4.30':
     dependencies:
-      '@scalar/helpers': 0.21.0
-      '@scalar/schemas': 0.22.0
-      '@scalar/types': 0.34.0
+      '@scalar/helpers': 0.21.2
+      '@scalar/schemas': 0.24.0
+      '@scalar/types': 0.36.0
       '@scalar/validation': 0.6.9
 
-  '@scalar/helpers@0.21.0': {}
+  '@scalar/helpers@0.21.2': {}
 
-  '@scalar/nestjs-api-reference@1.2.44':
+  '@scalar/nestjs-api-reference@1.2.48':
     dependencies:
-      '@scalar/client-side-rendering': 0.4.26
+      '@scalar/client-side-rendering': 0.4.30
 
-  '@scalar/schemas@0.22.0':
+  '@scalar/schemas@0.24.0':
     dependencies:
-      '@scalar/helpers': 0.21.0
-      '@scalar/types': 0.34.0
+      '@scalar/helpers': 0.21.2
+      '@scalar/types': 0.36.0
       '@scalar/validation': 0.6.9
 
-  '@scalar/types@0.34.0':
+  '@scalar/types@0.36.0':
     dependencies:
-      '@scalar/helpers': 0.21.0
+      '@scalar/helpers': 0.21.2
       nanoid: 6.0.2
       type-fest: 5.10.0
       zod: 4.6.7
