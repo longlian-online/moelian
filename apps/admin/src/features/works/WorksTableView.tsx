@@ -1,6 +1,6 @@
 import { Tooltip } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
-import { BookOpen, ExternalLink, Trash2, Upload } from 'lucide-react';
+import { ExternalLink, Trash2, Upload } from 'lucide-react';
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTable';
@@ -316,18 +316,12 @@ const createWorkTableColumns = (
               tooltip={isZeroPublished ? WORK_PUBLISH_GUARD_TOOLTIP : undefined}
               onPress={() => actions.onToggleStatus(work)}
             >
-              {isPublished ? '下架' : '上架'}
+              {isPublished ? '草稿' : '发布'}
             </TableRowActionButton>
             <TableRowActionMenu
               ariaLabel={`《${work.title}》更多操作`}
               isDisabled={isBusy}
               items={[
-                {
-                  id: 'studio',
-                  label: '进入工作室',
-                  icon: <BookOpen strokeWidth={1.75} />,
-                  onAction: () => actions.onOpenStudio(work.id),
-                },
                 {
                   id: 'main-site',
                   label: '去主站查看',

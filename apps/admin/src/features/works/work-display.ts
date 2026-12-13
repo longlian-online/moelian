@@ -58,8 +58,8 @@ export const SERIAL_STATUS_BADGE_CLASSES: Readonly<Record<SerialStatus, string>>
 };
 
 export const PUBLISH_STATUS_META: Readonly<Record<PublishStatus, PublishStatusMeta>> = {
-  [PublishStatus.Draft]: { label: '草稿', tone: 'neutral' },
-  [PublishStatus.Published]: { label: '已上架', tone: 'success' },
+  [PublishStatus.Draft]: { label: '草稿', tone: 'warning' },
+  [PublishStatus.Published]: { label: '已发布', tone: 'success' },
 };
 
 const WORK_SORT_LABELS: Readonly<Record<WorkLibrarySortKey, string>> = {

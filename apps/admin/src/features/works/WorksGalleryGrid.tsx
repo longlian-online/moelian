@@ -10,12 +10,12 @@ import {
 } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
 import {
-  BookOpen,
   ExternalLink,
   Eye,
+  FilePenLine,
   Layers,
   MoreHorizontal,
-  Sparkles,
+  Send,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -171,28 +171,6 @@ export const WorksGalleryGrid = ({
                         mouse:group-hover:opacity-100
                       "
                     >
-                      <Tooltip delay={150}>
-                        <Tooltip.Trigger className="inline-flex" role="presentation" tabIndex={-1}>
-                          <Link
-                            aria-label={`进入《${work.title}》工作室`}
-                            className={buttonVariants({
-                              isIconOnly: true,
-                              size: 'sm',
-                              variant: 'secondary',
-                              className: 'size-7 min-w-7 bg-surface/95 shadow-xs',
-                            })}
-                            params={{ workId: String(work.id) }}
-                            to="/works/$workId"
-                          >
-                            <BookOpen aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                          </Link>
-                        </Tooltip.Trigger>
-                        <Tooltip.Content showArrow>
-                          <Tooltip.Arrow />
-                          <p className="text-xs">进工作室</p>
-                        </Tooltip.Content>
-                      </Tooltip>
-
                       {isPublished ? (
                         <Tooltip delay={150}>
                           <Tooltip.Trigger
@@ -297,15 +275,23 @@ export const WorksGalleryGrid = ({
                           >
                             <Dropdown.Item
                               id="toggle-status"
-                              textValue={isPublished ? '转为草稿' : '上架作品'}
+                              textValue={isPublished ? '草稿' : '发布'}
                             >
-                              <Sparkles
-                                aria-hidden="true"
-                                className="size-4 shrink-0 text-muted"
-                                strokeWidth={1.75}
-                              />
+                              {isPublished ? (
+                                <FilePenLine
+                                  aria-hidden="true"
+                                  className="size-4 shrink-0 text-warning"
+                                  strokeWidth={1.75}
+                                />
+                              ) : (
+                                <Send
+                                  aria-hidden="true"
+                                  className="size-4 shrink-0 text-success"
+                                  strokeWidth={1.75}
+                                />
+                              )}
                               <div className="flex flex-col">
-                                <Label>{isPublished ? '转为草稿' : '点亮上架'}</Label>
+                                <Label>{isPublished ? '草稿' : '发布'}</Label>
                                 {isZeroPublished ? (
                                   <Description>{WORK_PUBLISH_GUARD_TOOLTIP}</Description>
                                 ) : null}

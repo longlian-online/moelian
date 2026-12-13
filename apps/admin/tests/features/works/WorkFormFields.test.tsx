@@ -75,8 +75,10 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+const TAGS_TOGGLE_RE = /作品标签/;
+
 describe('WorkFormFields', () => {
-  it('contentTypeLocked 为 true 时禁用类型单选并展示锁定提示文案', async () => {
+  it('contentTypeLocked 为 true 时禁用类型单选并展示锁定提示文案，标签区默认折叠', () => {
     stubTagsFetch();
 
     render(
@@ -91,7 +93,9 @@ describe('WorkFormFields', () => {
     const novelRadio = screen.getByRole('radio', { name: '小说' });
     expect(mangaRadio).toHaveProperty('disabled', true);
     expect(novelRadio).toHaveProperty('disabled', true);
-    await screen.findByRole('button', { name: 'HE' });
+    const tagsToggle = screen.getByRole('button', { name: TAGS_TOGGLE_RE });
+    expect(tagsToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'HE' })).toBeNull();
   });
 
   it('动态渲染 Ending 结局单选互斥（含非 HE/BE 项）且支持点击取消与不设定清空', async () => {
@@ -112,6 +116,7 @@ describe('WorkFormFields', () => {
       </QueryClientProvider>,
     );
 
+    await user.click(screen.getByRole('button', { name: TAGS_TOGGLE_RE }));
     const heButton = await screen.findByRole('button', { name: 'HE' });
     const oeButton = screen.getByRole('button', { name: 'OE' });
     expect(heButton.getAttribute('aria-pressed')).toBe('false');
@@ -152,6 +157,7 @@ describe('WorkFormFields', () => {
       </QueryClientProvider>,
     );
 
+    await user.click(screen.getByRole('button', { name: TAGS_TOGGLE_RE }));
     await screen.findByRole('button', { name: '校园' });
     await user.type(screen.getByLabelText(TITLE_LABEL_RE), '夏末协奏');
     await user.type(screen.getByLabelText(AUTHOR_LABEL_RE), '花见');
@@ -198,6 +204,7 @@ describe('WorkFormFields', () => {
       </QueryClientProvider>,
     );
 
+    await user.click(screen.getByRole('button', { name: TAGS_TOGGLE_RE }));
     await screen.findByText('标签列表加载失败，暂无法选择或调整标签');
     expect(screen.queryByText('暂无结局标签，可前往标签页创建')).toBeNull();
 

@@ -4,9 +4,10 @@ import {
   CloudUpload,
   ExternalLink,
   Eye,
+  FilePenLine,
   Layers,
   PenLine,
-  Sparkles,
+  Send,
   Users,
 } from 'lucide-react';
 
@@ -59,7 +60,18 @@ export const WorkStudioHeader = ({
 
   const publishButton = (
     <Button
-      className="whitespace-nowrap"
+      className={cn(
+        'border whitespace-nowrap',
+        isPublished
+          ? `
+            border-warning/35 bg-warning-soft/75 text-warning-soft-foreground
+            hover:bg-warning-soft
+          `
+          : `
+            border-success/35 bg-success-soft/75 text-success-soft-foreground
+            hover:bg-success-soft
+          `,
+      )}
       isDisabled={isZeroPublished}
       isPending={isTogglingStatus}
       size="sm"
@@ -67,8 +79,12 @@ export const WorkStudioHeader = ({
       variant="secondary"
       onPress={onToggleStatus}
     >
-      <Sparkles aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-      {isPublished ? '转为草稿' : '点亮上架'}
+      {isPublished ? (
+        <FilePenLine aria-hidden="true" className="size-3.5 text-warning" strokeWidth={1.75} />
+      ) : (
+        <Send aria-hidden="true" className="size-3.5 text-success" strokeWidth={1.75} />
+      )}
+      {isPublished ? '草稿' : '发布'}
     </Button>
   );
 

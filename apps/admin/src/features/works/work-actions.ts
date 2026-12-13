@@ -14,7 +14,7 @@ const WORK_NO_PUBLISHED_CHAPTERS_CODE: AppErrorCode = 'WORK_NO_PUBLISHED_CHAPTER
 const WORK_HAS_CHAPTERS_CODE: AppErrorCode = 'WORK_HAS_CHAPTERS';
 
 export const WORK_PUBLISH_GUARD_TOOLTIP = APP_ERRORS.WORK_NO_PUBLISHED_CHAPTERS.message;
-export const WORK_MAIN_SITE_DRAFT_TOOLTIP = '上架后可在主站查看';
+export const WORK_MAIN_SITE_DRAFT_TOOLTIP = '发布后可在主站查看';
 
 export type WorkActionTarget = Pick<
   AdminWorkListItem,
@@ -55,9 +55,9 @@ export const toggleWorkPublishStatus = async (
 
   if (nextStatus === PublishStatus.Draft) {
     const agreed = await confirm({
-      title: '下架作品？',
-      description: `确认将《${work.title}》转为草稿吗？转为草稿后主站读者将暂时无法访问该作品。`,
-      confirmLabel: '确认转为草稿',
+      title: '设为草稿？',
+      description: `确认将《${work.title}》设为草稿吗？主站读者将暂时无法访问该作品。`,
+      confirmLabel: '确认设为草稿',
       tone: 'warning',
     });
     if (!agreed) {
@@ -90,9 +90,9 @@ export const toggleWorkPublishStatus = async (
 
   void queryClient.invalidateQueries({ queryKey: orpc.admin.works.key() });
   if (nextStatus === PublishStatus.Published) {
-    toast.success(`《${work.title}》已点亮上架`);
+    toast.success(`《${work.title}》已发布`);
   } else {
-    toast.info(`《${work.title}》已转为草稿`);
+    toast.info(`《${work.title}》已设为草稿`);
   }
   return { outcome: 'updated', nextStatus };
 };

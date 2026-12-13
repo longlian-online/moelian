@@ -24,6 +24,7 @@ import { jsonResponse, orpcErrorResponse } from '../auth/auth-test-helpers';
 import { createSampleWorkDetail, resolveRequestUrl, SAMPLE_WORK_TAGS } from './works-test-helpers';
 
 const TITLE_LABEL_RE = /书名/;
+const TAGS_TOGGLE_RE = /作品标签/;
 
 const renderInfoTabWithRouter = ({
   initialWork,
@@ -137,6 +138,7 @@ describe('WorkInfoTab', () => {
     const { updateWorkProp } = renderInfoTabWithRouter({ initialWork });
 
     const titleInput = await screen.findByLabelText(TITLE_LABEL_RE);
+    await user.click(screen.getByRole('button', { name: TAGS_TOGGLE_RE }));
     await screen.findByRole('button', { name: 'OE' });
 
     updateWorkProp({

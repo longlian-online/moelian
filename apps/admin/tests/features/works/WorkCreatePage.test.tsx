@@ -41,6 +41,7 @@ vi.mock('react-easy-crop', () => ({
 
 const TITLE_LABEL_RE = /书名/;
 const AUTHOR_LABEL_RE = /作者/;
+const TAGS_TOGGLE_RE = /作品标签/;
 const STAGED_CROP_COVER_RE = /已暂存裁剪封面/;
 const GENERATED_COVER_RE = /已生成默认 WebP 封面/;
 
@@ -110,6 +111,8 @@ describe('WorkCreatePage', () => {
 
     const { router } = renderCreatePageWithRouter();
 
+    await screen.findByLabelText(TITLE_LABEL_RE);
+    await user.click(screen.getByRole('button', { name: TAGS_TOGGLE_RE }));
     await screen.findByRole('button', { name: '校园' });
 
     await user.type(screen.getByLabelText(TITLE_LABEL_RE), '白夜回声');
