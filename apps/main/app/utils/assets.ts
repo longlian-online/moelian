@@ -4,7 +4,6 @@ export const publicAssets = {
   notFound: '/404-error.webp',
   networkError: '/network-error.webp',
   bookmarkBase: '/bookmarks/base.webp',
-  bookmarkPink: '/bookshelf-bookmark-pink.webp',
   error: '/error.webp',
   shareHands: '/novel-share-yuri-hands.webp',
   logo: '/moelian-logo.png',

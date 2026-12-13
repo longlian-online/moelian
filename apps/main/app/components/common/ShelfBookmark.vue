@@ -144,6 +144,7 @@ onBeforeUnmount(() => motion?.cancel());
   position: absolute;
   inset: 0;
   pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(72, 46, 30, 0.16));
 }
 .bookmark-layer {
   position: absolute;
@@ -197,6 +198,14 @@ onBeforeUnmount(() => motion?.cancel());
   transform: translateX(-50%);
   width: 40%;
   height: 50%;
+  padding: 4px 2px;
+  border-radius: 12px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 247, 238, 0.86) 0%,
+    rgba(255, 247, 238, 0.56) 64%,
+    rgba(255, 247, 238, 0) 100%
+  );
   display: flex;
   flex-direction: row;
   justify-content: center;
@@ -208,16 +217,21 @@ onBeforeUnmount(() => motion?.cancel());
 .bookmark-author {
   font-family: 'Kaiti SC', 'STKaiti', 'KaiTi', 'Yu Mincho', serif;
   font-weight: 500;
-  color: #243247;
-  text-shadow: none;
+  color: #2b1a14;
   writing-mode: vertical-rl;
   text-orientation: mixed;
 }
 .bookmark-title {
   max-height: 100%;
   font-size: 17px;
+  font-weight: 700;
   line-height: 1;
   letter-spacing: 1px;
+  color: #2b1a14;
+  text-shadow:
+    0 0 6px rgba(255, 247, 238, 0.96),
+    0 0 2px rgba(255, 247, 238, 0.98),
+    0 1px 0 rgba(255, 247, 238, 0.9);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -228,15 +242,25 @@ onBeforeUnmount(() => motion?.cancel());
   left: 73%;
   transform: translateX(-50%);
   max-height: 21%;
+  padding: 4px 2px;
+  border-radius: 8px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 247, 238, 0.88) 0%,
+    rgba(255, 247, 238, 0.54) 68%,
+    rgba(255, 247, 238, 0) 100%
+  );
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
   letter-spacing: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #243247;
-  text-shadow: none;
+  color: #4a3228;
+  text-shadow:
+    0 0 6px rgba(255, 247, 238, 0.98),
+    0 0 2px rgba(255, 247, 238, 1);
 }
 .bookmark-image img {
   transition: opacity 200ms ease;
