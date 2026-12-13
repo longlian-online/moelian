@@ -351,7 +351,16 @@ const API_NEST_EXCEPTION_NAMES = [
   'UnsupportedMediaTypeException',
 ];
 
+const API_NO_RAW_LOGGER_PATHS = [
+  {
+    name: '@nestjs/common',
+    importNames: ['Logger'],
+    message: 'apps/api 禁止直接导入或实例化 NestJS Logger，请注入全局 AppLoggerService。',
+  },
+];
+
 const API_NO_RAW_ERROR_PATHS = [
+  ...API_NO_RAW_LOGGER_PATHS,
   {
     name: '@nestjs/common',
     importNames: API_NEST_EXCEPTION_NAMES,
@@ -870,6 +879,7 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
       'no-restricted-imports': [
         'error',
         {
+          paths: API_NO_RAW_LOGGER_PATHS,
           patterns: [
             ...API_BASE_RESTRICTED_PATTERNS,
             ...API_INFRA_NO_UPPER_PATTERNS,
@@ -889,6 +899,7 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
       'no-restricted-imports': [
         'error',
         {
+          paths: API_NO_RAW_LOGGER_PATHS,
           patterns: [...API_BASE_RESTRICTED_PATTERNS, ...API_INFRA_NO_UPPER_PATTERNS],
         },
       ],

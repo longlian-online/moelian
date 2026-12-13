@@ -244,6 +244,18 @@ describe('monorepo cross-package boundary lint rules', () => {
       expectedMessage: '业务模块与后台任务层禁止导入 NestJS Exception，请统一使用 AppError',
     },
     {
+      name: 'apps/api/src/modules/works 导入 NestJS Logger',
+      dir: 'apps/api/src/modules/works',
+      code: "import { Logger } from '@nestjs/common';\nexport const logger = new Logger('Probe');\n",
+      expectedMessage: 'apps/api 禁止直接导入或实例化 NestJS Logger，请注入全局 AppLoggerService',
+    },
+    {
+      name: 'apps/api/src/infra/mail 导入 NestJS Logger',
+      dir: 'apps/api/src/infra/mail',
+      code: "import { Logger } from '@nestjs/common';\nexport const logger = new Logger('Probe');\n",
+      expectedMessage: 'apps/api 禁止直接导入或实例化 NestJS Logger，请注入全局 AppLoggerService',
+    },
+    {
       name: 'apps/api/src/modules/works 导入 ORPCError',
       dir: 'apps/api/src/modules/works',
       code: "import { ORPCError } from '@orpc/server';\nexport const err = ORPCError;\n",
