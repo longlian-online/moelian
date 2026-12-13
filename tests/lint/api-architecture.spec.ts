@@ -618,24 +618,57 @@ describe('apps/api architecture fitness checks', () => {
     expect(violations).toEqual([]);
   });
 
-  it('定时任务薄壳门禁：@Cron 仅允许出现在 src/jobs/*.scheduler.ts 且禁止直连日志/配置底座', () => {
+  it('定时任务与锁底座门禁：@Cron 仅限 src/jobs/*.scheduler.ts，薄壳与调度底座隔离 Redis/DB/直连日志', () => {
     const violations: Array<string> = [];
+    const forbiddenSchedulerPrefixes = [
+      'infra/observability/',
+      'infra/config/',
+      'infra/lock/',
+      'infra/redis/',
+    ];
 
     for (const filePath of walkTsFiles(API_SRC)) {
       const relPath = relative(API_SRC, filePath).replaceAll('\\', '/');
+      const relDir = posix.dirname(relPath);
       const isSchedulerFile = SCHEDULER_FILE_RE.test(relPath);
+      const isInfraSchedulerFile = relPath.startsWith('infra/scheduler/');
       const sourceFile = parseSourceFile(filePath);
 
       if (isSchedulerFile) {
         for (const specifier of getModuleSpecifiers(sourceFile)) {
+          if (specifier === '@nestjs/locks' || specifier === 'ioredis') {
+            violations.push(
+              `${relPath} 禁止直接导入 ${specifier}，锁与执行封装必须统一交由 JobRunnerService 托管`,
+            );
+            continue;
+          }
+          const resolved = resolveApiLocalSpecifier(relDir, specifier);
           if (
-            specifier.includes('infra/observability/') ||
-            specifier.includes('infra/config/') ||
-            specifier.includes('infra/lock/') ||
-            specifier.includes('infra/redis/')
+            resolved &&
+            forbiddenSchedulerPrefixes.some((prefix) => resolved.startsWith(prefix))
           ) {
             violations.push(
               `${relPath} 禁止直接导入 ${specifier}，定时任务开关、锁与日志必须统一交由 JobRunnerService 托管`,
+            );
+          }
+        }
+      }
+
+      if (isInfraSchedulerFile) {
+        for (const specifier of getModuleSpecifiers(sourceFile)) {
+          if (specifier === 'ioredis') {
+            violations.push(
+              `${relPath} 禁止直接依赖 ioredis，调度底座必须经由 @nestjs/locks 抽象锁`,
+            );
+            continue;
+          }
+          const resolved = resolveApiLocalSpecifier(relDir, specifier);
+          if (
+            resolved &&
+            (resolved.startsWith('infra/redis/') || resolved.startsWith('infra/db/'))
+          ) {
+            violations.push(
+              `${relPath} 禁止直接导入 ${specifier}，infra/scheduler 必须保持零 Redis 与 DB 耦合`,
             );
           }
         }

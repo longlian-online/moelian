@@ -1,10 +1,12 @@
-import { Global, Inject, Module, OnModuleDestroy } from '@nestjs/common';
+import { Global, Inject, Module, OnApplicationShutdown } from '@nestjs/common';
 import { Redis } from 'ioredis';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 
 import { REDIS_CLIENT } from './redis.tokens.ts';
+
+const REDIS_QUIT_TIMEOUT_MS = 2_000;
 
 @Global()
 @Module({
@@ -30,17 +32,36 @@ import { REDIS_CLIENT } from './redis.tokens.ts';
   ],
   exports: [REDIS_CLIENT],
 })
-export class RedisModule implements OnModuleDestroy {
+export class RedisModule implements OnApplicationShutdown {
   constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis | null) {}
 
-  async onModuleDestroy(): Promise<void> {
+  // 晚于 onModuleDestroy / beforeApplicationShutdown；仅 ready 连接限时执行 quit，断线/重连态直接 disconnect 防挂起停机。
+  async onApplicationShutdown(): Promise<void> {
     if (!this.redis || this.redis.status === 'end') {
       return;
     }
+    if (this.redis.status !== 'ready') {
+      this.redis.disconnect();
+      return;
+    }
+
+    const { promise: timeoutPromise, resolve: onTimeout } = Promise.withResolvers<'timeout'>();
+    const timer = setTimeout(() => {
+      onTimeout('timeout');
+    }, REDIS_QUIT_TIMEOUT_MS);
     try {
-      await this.redis.quit();
+      const quitOutcome = this.redis.quit().then(
+        () => 'quit' as const,
+        () => 'failed' as const,
+      );
+      const outcome = await Promise.race([quitOutcome, timeoutPromise]);
+      if (outcome !== 'quit') {
+        this.redis.disconnect();
+      }
     } catch {
       this.redis.disconnect();
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

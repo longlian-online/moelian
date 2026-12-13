@@ -9,6 +9,13 @@ export const AdminJobNameParamsSchema = z.object({
 });
 export type AdminJobNameParams = z.infer<typeof AdminJobNameParamsSchema>;
 
+export const AdminJobSkipReasonSchema = z.enum(['locked', 'lock_error', 'shutting_down']);
+export type AdminJobSkipReason = z.infer<typeof AdminJobSkipReasonSchema>;
+
+export const AdminJobResultSummaryValueSchema = z.union([z.string(), z.number(), z.boolean()]);
+export const AdminJobResultSummarySchema = z.record(z.string(), AdminJobResultSummaryValueSchema);
+export type AdminJobResultSummary = z.infer<typeof AdminJobResultSummarySchema>;
+
 export const AdminJobItemSchema = z.object({
   name: z.string(),
   ttlSec: z.number().int().positive(),
@@ -23,15 +30,23 @@ export const AdminJobTriggerBodySchema = z
   .strict();
 export type AdminJobTriggerBody = z.infer<typeof AdminJobTriggerBodySchema>;
 
-export const AdminJobTriggerOutputSchema = z.object({
+const AdminJobTriggerBaseSchema = z.object({
   jobName: z.string(),
   runId: z.string(),
   runAt: IsoDateTimeSchema,
-  status: z.enum(['completed', 'skipped']),
   durationMs: z.number().int().nonnegative(),
-  reason: z.enum(['locked', 'lock_error', 'shutting_down']).optional(),
-  result: z.unknown().optional(),
 });
+
+export const AdminJobTriggerOutputSchema = z.discriminatedUnion('status', [
+  AdminJobTriggerBaseSchema.extend({
+    status: z.literal('completed'),
+    result: AdminJobResultSummarySchema,
+  }),
+  AdminJobTriggerBaseSchema.extend({
+    status: z.literal('skipped'),
+    reason: AdminJobSkipReasonSchema,
+  }),
+]);
 export type AdminJobTriggerOutput = z.infer<typeof AdminJobTriggerOutputSchema>;
 
 const list = adminBase

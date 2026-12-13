@@ -1,5 +1,5 @@
 # 仅限本地开发与集成测试使用，不用于生产部署。
-# 通用 Docker 环境默认仅启动 postgres；OrbStack 环境通过 --profile orbstack 额外启动本地 HTTPS 域名网关。
+# 通用 Docker 环境默认启动 postgres 与 redis；OrbStack 环境通过 --profile orbstack 额外启动本地 HTTPS 域名网关。
 services:
   postgres:
     image: postgres:17-alpine

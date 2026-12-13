@@ -194,11 +194,11 @@ const AppConfigSchema = z
 
     const cronEnabled = env.CRON_ENABLED ?? false;
     const redisUrl = env.REDIS_URL && env.REDIS_URL.length > 0 ? env.REDIS_URL : undefined;
-    if (isProduction && cronEnabled && !redisUrl) {
+    if (isProduction && !redisUrl) {
       ctx.addIssue({
         code: 'custom',
         path: ['REDIS_URL'],
-        message: '生产环境启用 CRON_ENABLED=true 时必须提供 REDIS_URL 以启用分布式锁',
+        message: '生产环境必须提供 REDIS_URL 以启用 Redis 客户端与分布式锁',
       });
       return z.NEVER;
     }

@@ -1,108 +1,129 @@
-import type { Redis } from 'ioredis';
+import { LocksStorage } from '@nestjs/locks';
+import { lockStoreContract } from '@nestjs/locks/testing';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
-import { InMemoryLockService } from '#infra/lock/in-memory-lock.service.ts';
-import { RedisLockService } from '#infra/lock/redis-lock.service.ts';
+import { RedisLockStore } from '#infra/lock/redis-lock.store.ts';
+import type { RedisEvalClient } from '#infra/lock/redis-lock.store.ts';
 
-describe('DistributedLockService (InMemory & Redis)', () => {
-  it('InMemoryLockService 支持互斥抢锁、TTL 过期自动释放及归属校验释放', async () => {
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date('2026-12-11T08:00:00.000Z'));
-      const lock = new InMemoryLockService();
+class FakeRedisEvalClient implements RedisEvalClient {
+  private readonly entries = new Map<string, { owner: string; expiresAt: number }>();
+  private counter = 0;
+  nowMs = 1_000;
 
-      const handleA = await lock.tryAcquire({ key: 'job:demo', ttlSec: 60, ownerId: 'owner-a' });
-      expect(handleA).not.toBeNull();
+  async eval(script: string, numKeys: number, ...args: Array<string | number>): Promise<unknown> {
+    const keys = args.slice(0, numKeys).map(String);
+    const argv = args.slice(numKeys);
+    const lockKey = keys[0] ?? '';
 
-      // 同键互斥
-      await expect(
-        lock.tryAcquire({ key: 'job:demo', ttlSec: 60, ownerId: 'owner-b' }),
-      ).resolves.toBeNull();
-
-      // 非持锁者无法释放
-      await expect(lock.release('job:demo', 'owner-b')).resolves.toBe(false);
-
-      // 持锁者正常释放后可重新抢锁
-      await expect(handleA?.release()).resolves.toBe(true);
-      const handleB = await lock.tryAcquire({ key: 'job:demo', ttlSec: 10, ownerId: 'owner-b' });
-      expect(handleB?.ownerId).toBe('owner-b');
-
-      // 超过 TTL 后自动可被新实例抢占，且旧 owner 无法误删新锁
-      vi.advanceTimersByTime(10_000);
-      const handleC = await lock.tryAcquire({ key: 'job:demo', ttlSec: 60, ownerId: 'owner-c' });
-      expect(handleC?.ownerId).toBe('owner-c');
-      await expect(lock.release('job:demo', 'owner-b')).resolves.toBe(false);
-    } finally {
-      vi.useRealTimers();
+    const current = this.entries.get(lockKey);
+    if (current && current.expiresAt <= this.nowMs) {
+      this.entries.delete(lockKey);
     }
-  });
 
-  it('withLock 在业务成功或抛错时均释放锁，并隔离释放异常', async () => {
-    const lock = new InMemoryLockService();
-    const res = await lock.withLock({ key: 'job:ok', ttlSec: 30 }, async () => 42);
-    expect(res).toEqual({ acquired: true, value: 42 });
+    if (script.includes("'NX', 'PX'")) {
+      const owner = String(argv[0]);
+      const ttlMs = Number(argv[1]);
+      if (this.entries.has(lockKey)) {
+        return 0;
+      }
+      this.entries.set(lockKey, { owner, expiresAt: this.nowMs + ttlMs });
+      this.counter += 1;
+      return this.counter;
+    }
 
-    // 锁已释放，可再次获取
-    const reacquired = await lock.tryAcquire({ key: 'job:ok', ttlSec: 30 });
-    expect(reacquired).not.toBeNull();
-    await reacquired?.release();
+    if (script.includes("'PEXPIRE'")) {
+      const owner = String(argv[0]);
+      const ttlMs = Number(argv[1]);
+      const entry = this.entries.get(lockKey);
+      if (!entry || entry.owner !== owner) {
+        return 0;
+      }
+      entry.expiresAt = this.nowMs + ttlMs;
+      return 1;
+    }
 
-    const releaseBoom = new Error('redis release failed');
-    const onReleaseError = vi.fn<(err: unknown) => void>();
-    vi.spyOn(lock, 'release').mockRejectedValueOnce(releaseBoom);
-    const resWithReleaseErr = await lock.withLock(
-      { key: 'job:release-err', ttlSec: 30 },
-      async () => 'done',
-      onReleaseError,
-    );
-    expect(resWithReleaseErr).toEqual({ acquired: true, value: 'done' });
-    expect(onReleaseError).toHaveBeenCalledWith(releaseBoom, expect.anything());
-  });
+    if (script.includes("'DEL'")) {
+      const owner = String(argv[0]);
+      const entry = this.entries.get(lockKey);
+      if (!entry || entry.owner !== owner) {
+        return 0;
+      }
+      this.entries.delete(lockKey);
+      return 1;
+    }
 
-  it('RedisLockService 使用固定 TTL SET NX EX 加锁并通过 Lua 脚本校验归属释放', async () => {
-    const set = vi.fn<(...args: Array<unknown>) => Promise<string | null>>();
-    const evalFn = vi.fn<(...args: Array<unknown>) => Promise<number>>();
-    const fakeRedis = { set, eval: evalFn } as unknown as Redis;
-    const fakeConfig = { redis: { keyPrefix: 'moelian-test' } } as unknown as AppConfigService;
-    const service = new RedisLockService(fakeRedis, fakeConfig);
+    throw new Error(`Unsupported Lua script: ${script}`);
+  }
+}
 
-    set.mockResolvedValueOnce('OK');
-    const handle = await service.tryAcquire({
-      key: 'job:work-metrics',
-      ttlSec: 300,
-      ownerId: 'run-1',
+describe('RedisLockStore (@nestjs/locks LockStore)', () => {
+  const fakeRedis = new FakeRedisEvalClient();
+  const fakeConfig = { redis: { keyPrefix: 'moelian-test' } } as unknown as AppConfigService;
+
+  const contractCases = lockStoreContract(
+    () => new RedisLockStore(fakeRedis, fakeConfig, new LocksStorage()),
+    {
+      concurrent: true,
+      advanceTime: (ms) => {
+        fakeRedis.nowMs += ms;
+      },
+    },
+  );
+
+  for (const testCase of contractCases) {
+    it(`contract: ${testCase.name}`, async () => {
+      await expect(testCase.run()).resolves.toBeUndefined();
     });
-    expect(handle).not.toBeNull();
-    expect(set).toHaveBeenCalledWith(
-      'moelian-test:lock:job:work-metrics',
-      'run-1',
-      'EX',
-      300,
-      'NX',
+  }
+
+  it('向 LocksStorage 自动注册，并使用带 {locks} Hash Tag 的原子 Lua 键空间', async () => {
+    const evalFn = vi.fn<RedisEvalClient['eval']>();
+    const storage = new LocksStorage();
+    const store = new RedisLockStore({ eval: evalFn }, fakeConfig, storage);
+    expect(storage.source).toBe(store);
+
+    evalFn.mockResolvedValueOnce(7);
+    await expect(store.acquire('job:work-metrics', 'owner-1', 30_000)).resolves.toEqual({
+      acquired: true,
+      fencingToken: 7,
+    });
+    expect(evalFn).toHaveBeenCalledWith(
+      expect.stringContaining("redis.call('SET', KEYS[1], ARGV[1], 'NX', 'PX', ARGV[2])"),
+      2,
+      'moelian-test:{locks}:key:job:work-metrics',
+      'moelian-test:{locks}:fencing-token',
+      'owner-1',
+      30_000,
     );
 
     evalFn.mockResolvedValueOnce(1);
-    await expect(handle?.release()).resolves.toBe(true);
+    await expect(store.renew('job:work-metrics', 'owner-1', 30_000)).resolves.toBe(true);
     expect(evalFn).toHaveBeenCalledWith(
-      expect.stringContaining("redis.call('del', KEYS[1])"),
+      expect.stringContaining("redis.call('PEXPIRE', KEYS[1], ARGV[2])"),
       1,
-      'moelian-test:lock:job:work-metrics',
-      'run-1',
+      'moelian-test:{locks}:key:job:work-metrics',
+      'owner-1',
+      30_000,
     );
 
-    set.mockResolvedValueOnce(null);
-    await expect(
-      service.tryAcquire({ key: 'job:work-metrics', ttlSec: 300, ownerId: 'run-2' }),
-    ).resolves.toBeNull();
+    evalFn.mockResolvedValueOnce(1);
+    await expect(store.release('job:work-metrics', 'owner-1')).resolves.toBe(true);
+    expect(evalFn).toHaveBeenCalledWith(
+      expect.stringContaining("redis.call('DEL', KEYS[1])"),
+      1,
+      'moelian-test:{locks}:key:job:work-metrics',
+      'owner-1',
+    );
   });
 
-  it('RedisLockService 在 Redis 客户端未初始化时抛错', async () => {
-    const fakeConfig = { redis: { keyPrefix: 'moelian' } } as unknown as AppConfigService;
-    const service = new RedisLockService(null, fakeConfig);
-    await expect(service.tryAcquire({ key: 'job:x', ttlSec: 60 })).rejects.toThrow(
-      'Redis 客户端未初始化',
-    );
-    await expect(service.release('job:x', 'owner-1')).resolves.toBe(false);
+  it('拒绝非法非正整数 TTL（acquire / renew）', async () => {
+    const evalFn = vi.fn<RedisEvalClient['eval']>();
+    const store = new RedisLockStore({ eval: evalFn }, fakeConfig, new LocksStorage());
+
+    await expect(store.acquire('job:bad', 'owner-1', 0)).rejects.toThrow(RangeError);
+    await expect(store.acquire('job:bad', 'owner-1', -100)).rejects.toThrow(RangeError);
+    await expect(store.renew('job:bad', 'owner-1', 1.5)).rejects.toThrow(RangeError);
+    expect(evalFn).not.toHaveBeenCalled();
   });
 });

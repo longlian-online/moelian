@@ -8,6 +8,7 @@ import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { sanitizeLogValue } from '#infra/observability/log-sanitizer.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { DEFAULT_JOB_LOCK_TTL_SEC } from '#infra/scheduler/job-registry.service.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import {
@@ -42,7 +43,7 @@ const extractRefreshCookie = (headers: {
   return REFRESH_COOKIE_PATTERN.exec(headerStr)?.[1];
 };
 
-describe('Full AppModule E2E 契约与安全验收（10 域 57 端点，PGlite 真实库）', () => {
+describe('Full AppModule E2E 契约与安全验收（12 域 59 端点，PGlite 真实库）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication | undefined;
 
@@ -161,7 +162,7 @@ describe('Full AppModule E2E 契约与安全验收（10 域 57 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部 10 个业务域与 57 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部 12 个业务域与 59 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -1234,5 +1235,73 @@ describe('Full AppModule E2E 契约与安全验收（10 域 57 端点，PGlite �
     });
     expect(oversizedInitRes.statusCode).toBe(413);
     expect(oversizedInitRes.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
+
+    // 6. 管理端定时任务列表与手动触发（空请求体、指定 runAt、非法 runAt 400、不存在任务 404）
+    const jobsListRes = await instance.inject({
+      method: 'GET',
+      url: '/admin/jobs',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(jobsListRes.statusCode).toBe(200);
+    expect(jobsListRes.json()).toEqual([
+      {
+        name: 'cleanup.expired_resources',
+        ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
+        allowManualTrigger: true,
+      },
+      {
+        name: 'cleanup.expired_sessions',
+        ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
+        allowManualTrigger: true,
+      },
+      { name: 'work-metrics.hourly', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
+    ]);
+
+    const emptyTriggerRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/jobs/work-metrics.hourly/trigger',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(emptyTriggerRes.statusCode).toBe(200);
+    const emptyTriggerBody = emptyTriggerRes.json<{
+      jobName: string;
+      status: string;
+      result: { workCount: number; statHour: string };
+    }>();
+    expect(emptyTriggerBody.jobName).toBe('work-metrics.hourly');
+    expect(emptyTriggerBody.status).toBe('completed');
+    expect(typeof emptyTriggerBody.result.workCount).toBe('number');
+    expect(typeof emptyTriggerBody.result.statHour).toBe('string');
+
+    const explicitRunAt = '2026-11-30T11:05:00.000Z';
+    const explicitTriggerRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/jobs/work-metrics.hourly/trigger',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ runAt: explicitRunAt }),
+    });
+    expect(explicitTriggerRes.statusCode).toBe(200);
+    expect(explicitTriggerRes.json()).toMatchObject({
+      jobName: 'work-metrics.hourly',
+      runAt: explicitRunAt,
+      status: 'completed',
+      result: { statHour: '2026-11-30T10:00:00.000Z' },
+    });
+
+    const invalidRunAtRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/jobs/work-metrics.hourly/trigger',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ runAt: 'not-an-iso-datetime' }),
+    });
+    expect(invalidRunAtRes.statusCode).toBe(400);
+
+    const missingJobRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/jobs/unknown.job/trigger',
+      headers: jsonHeaders,
+      payload: '{}',
+    });
+    expect(missingJobRes.statusCode).toBe(404);
   });
 });

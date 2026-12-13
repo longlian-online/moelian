@@ -54,6 +54,7 @@ const runCase = async ({ docsEnabled, otlp }) => {
         API_PORT: String(port),
         API_TRUST_PROXY: 'loopback',
         DATABASE_URL: 'postgresql://smoke:smoke@127.0.0.1:1/smoke',
+        REDIS_URL: 'redis://127.0.0.1:1',
         JWT_SECRET: 'production-smoke-jwt-secret-at-least-32-characters',
         DOCS_ENABLED: docsEnabled ? 'true' : 'false',
         CRON_ENABLED: 'false',

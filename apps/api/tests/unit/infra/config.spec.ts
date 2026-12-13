@@ -74,9 +74,17 @@ describe('parseEnv', () => {
     });
     expect(devFallback.auth.jwtSecret).toBe('fallback-secret-must-be-at-least-32-characters');
 
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+      }),
+    ).toThrow('REDIS_URL');
+
     const prodDefaultConfig = parseEnv({
       ...BASE_ENV,
       NODE_ENV: 'production',
+      REDIS_URL: 'redis://127.0.0.1:6379',
     });
     expect(prodDefaultConfig.isProduction).toBe(true);
     expect(prodDefaultConfig.cors.allowedOrigins).toEqual([]);
@@ -87,14 +95,6 @@ describe('parseEnv', () => {
       NODE_ENV: 'test',
     });
     expect(testDefaultConfig.docs.enabled).toBe(false);
-
-    expect(() =>
-      parseEnv({
-        ...BASE_ENV,
-        NODE_ENV: 'production',
-        CRON_ENABLED: 'true',
-      }),
-    ).toThrow('REDIS_URL');
 
     const prodConfig = parseEnv({
       ...BASE_ENV,
@@ -186,6 +186,7 @@ describe('parseEnv', () => {
       parseEnv({
         ...BASE_ENV,
         NODE_ENV: 'production',
+        REDIS_URL: 'redis://127.0.0.1:6379',
         STORAGE_DRIVER: 'local',
       }),
     ).toThrow('生产环境禁止启用 STORAGE_DRIVER=local');
@@ -205,9 +206,20 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...BASE_ENV, AUTH_COOKIE_SECURE: 'false' }).auth.refreshCookieSecure).toBe(
       'false',
     );
-    expect(parseEnv({ ...BASE_ENV, NODE_ENV: 'production' }).auth.refreshCookieSecure).toBe('true');
+    expect(
+      parseEnv({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+        REDIS_URL: 'redis://127.0.0.1:6379',
+      }).auth.refreshCookieSecure,
+    ).toBe('true');
     expect(() =>
-      parseEnv({ ...BASE_ENV, NODE_ENV: 'production', AUTH_COOKIE_SECURE: 'false' }),
+      parseEnv({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+        REDIS_URL: 'redis://127.0.0.1:6379',
+        AUTH_COOKIE_SECURE: 'false',
+      }),
     ).toThrow('生产环境禁止设置 AUTH_COOKIE_SECURE=false');
     expect(() => parseEnv({ ...BASE_ENV, AUTH_COOKIE_SECURE: 'invalid' })).toThrow(
       'AUTH_COOKIE_SECURE 必须为',

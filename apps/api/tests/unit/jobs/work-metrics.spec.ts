@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { Reflector } from '@nestjs/core';
+import { Locks, LocksEvents, LocksStorage } from '@nestjs/locks';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
-import { InMemoryLockService } from '#infra/lock/in-memory-lock.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { JobRegistryService } from '#infra/scheduler/job-registry.service.ts';
 import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
@@ -25,6 +25,8 @@ const createMockLogger = (): AppLoggerService =>
     error: vi.fn<(...args: Array<unknown>) => void>(),
     debug: vi.fn<(...args: Array<unknown>) => void>(),
   }) as unknown as AppLoggerService;
+
+const createLocks = (): Locks => new Locks(new LocksStorage(), new LocksEvents());
 
 describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
   let testDb: PgliteTestDb;
@@ -52,9 +54,9 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     if (typeof handler !== 'function') return;
 
     const cronOptions = new Reflector().get<{
-      readonly name?: string;
-      readonly timeZone?: string;
-      readonly cronTime?: string;
+      name?: string;
+      timeZone?: string;
+      cronTime?: string;
     }>('SCHEDULE_CRON_OPTIONS', handler);
     expect(cronOptions).toEqual({
       name: WORK_METRICS_HOURLY_JOB,
@@ -65,7 +67,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     const spy = vi.spyOn(metricsService, 'refreshHourlyMetrics');
     const runner = new JobRunnerService(
       { cron: { enabled: false } } as unknown as AppConfigService,
-      new InMemoryLockService(),
+      createLocks(),
       createMockLogger(),
     );
     const disabledScheduler = new WorkMetricsScheduler(
@@ -73,6 +75,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       new JobRegistryService(),
       metricsService,
     );
+    disabledScheduler.onModuleInit();
     await expect(disabledScheduler.handleHourlyMetrics()).resolves.toEqual({
       status: 'disabled',
     });
@@ -172,7 +175,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       const registry = new JobRegistryService();
       const runner = new JobRunnerService(
         { cron: { enabled: true } } as unknown as AppConfigService,
-        new InMemoryLockService(),
+        createLocks(),
         logger,
       );
       const scheduler = new WorkMetricsScheduler(runner, registry, metricsService);
@@ -184,18 +187,16 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       expect(res).toMatchObject({
         status: 'completed',
         result: {
-          statHour: new Date('2026-12-01T07:00:00.000Z'),
+          statHour: '2026-12-01T07:00:00.000Z',
           workCount: 0,
         },
       });
 
-      const boom = new Error('db transient error');
+      const boom = new Error('db timeout');
       const spy = vi.spyOn(metricsService, 'refreshHourlyMetrics').mockRejectedValueOnce(boom);
-      await expect(scheduler.handleHourlyMetrics()).resolves.toMatchObject({
-        status: 'failed',
-      });
+      await expect(scheduler.handleHourlyMetrics()).resolves.toMatchObject({ status: 'failed' });
       expect(errorMock).toHaveBeenCalledWith(
-        expect.any(String),
+        '定时任务执行失败',
         expect.objectContaining({
           event: 'job.failed',
           job_name: WORK_METRICS_HOURLY_JOB,

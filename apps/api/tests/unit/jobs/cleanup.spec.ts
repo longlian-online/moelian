@@ -1,8 +1,8 @@
 import { Reflector } from '@nestjs/core';
+import { Locks, LocksEvents, LocksStorage } from '@nestjs/locks';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
-import { InMemoryLockService } from '#infra/lock/in-memory-lock.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { JobRegistryService } from '#infra/scheduler/job-registry.service.ts';
 import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
@@ -22,6 +22,8 @@ const createMockLogger = (): AppLoggerService =>
     error: vi.fn<(...args: Array<unknown>) => void>(),
     debug: vi.fn<(...args: Array<unknown>) => void>(),
   }) as unknown as AppLoggerService;
+
+const createLocks = (): Locks => new Locks(new LocksStorage(), new LocksEvents());
 
 describe('CleanupScheduler 定时清理调度', () => {
   it('两个独立清理任务的 Cron 元数据均绑定站点时区真源 SITE_TIME_ZONE', () => {
@@ -58,7 +60,7 @@ describe('CleanupScheduler 定时清理调度', () => {
     const registry = new JobRegistryService();
     const runner = new JobRunnerService(
       { cron: { enabled: true } } as unknown as AppConfigService,
-      new InMemoryLockService(),
+      createLocks(),
       createMockLogger(),
     );
 
@@ -89,7 +91,7 @@ describe('CleanupScheduler 定时清理调度', () => {
     const cleanExpired = vi.fn<(runAt: Date) => Promise<number>>().mockResolvedValue(3);
     const runner = new JobRunnerService(
       { cron: { enabled: false } } as unknown as AppConfigService,
-      new InMemoryLockService(),
+      createLocks(),
       createMockLogger(),
     );
 
@@ -99,6 +101,7 @@ describe('CleanupScheduler 定时清理调度', () => {
       { cleanExpiredResources } as unknown as ResourcesService,
       { cleanExpired } as unknown as SessionsService,
     );
+    scheduler.onModuleInit();
 
     await expect(scheduler.handleExpiredResourcesCleanup()).resolves.toEqual({
       status: 'disabled',
