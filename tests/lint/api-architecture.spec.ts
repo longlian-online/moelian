@@ -15,6 +15,7 @@ const PROBE_FILE_RE = /^__.*_probe_/;
 const SERVICE_SLOT_RE = /^[a-z0-9-]+\.service\.ts$/;
 const HELPER_SLOT_RE = /^[a-z0-9-]+\.helper\.ts$/;
 const JOB_SLOT_RE = /^[a-z0-9-]+\.job\.ts$/;
+const SCHEDULER_FILE_RE = /^jobs\/[^/]+\/[^/]+\.scheduler\.ts$/;
 const PRISMA_MODEL_RE = /^model\s+(\w+)\s*\{/gm;
 const MODULE_REL_RE = /^modules\/([^/]+)\//;
 const API_SUBPATH_RE = /^#(infra|jobs|modules)\/(.+)$/;
@@ -480,7 +481,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(57);
+    expect(procedures.size).toBe(59);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];
@@ -611,6 +612,76 @@ describe('apps/api architecture fitness checks', () => {
         ts.forEachChild(node, visit);
       };
 
+      visit(sourceFile);
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('定时任务与锁底座门禁：@Cron 仅限 src/jobs/*.scheduler.ts，薄壳与调度底座隔离 Redis/DB/直连日志', () => {
+    const violations: Array<string> = [];
+    const forbiddenSchedulerPrefixes = [
+      'infra/observability/',
+      'infra/config/',
+      'infra/lock/',
+      'infra/redis/',
+    ];
+
+    for (const filePath of walkTsFiles(API_SRC)) {
+      const relPath = relative(API_SRC, filePath).replaceAll('\\', '/');
+      const relDir = posix.dirname(relPath);
+      const isSchedulerFile = SCHEDULER_FILE_RE.test(relPath);
+      const isInfraSchedulerFile = relPath.startsWith('infra/scheduler/');
+      const sourceFile = parseSourceFile(filePath);
+
+      if (isSchedulerFile) {
+        for (const specifier of getModuleSpecifiers(sourceFile)) {
+          if (specifier === '@nestjs/locks' || specifier === 'ioredis') {
+            violations.push(
+              `${relPath} 禁止直接导入 ${specifier}，锁与执行封装必须统一交由 JobRunnerService 托管`,
+            );
+            continue;
+          }
+          const resolved = resolveApiLocalSpecifier(relDir, specifier);
+          if (
+            resolved &&
+            forbiddenSchedulerPrefixes.some((prefix) => resolved.startsWith(prefix))
+          ) {
+            violations.push(
+              `${relPath} 禁止直接导入 ${specifier}，定时任务开关、锁与日志必须统一交由 JobRunnerService 托管`,
+            );
+          }
+        }
+      }
+
+      if (isInfraSchedulerFile) {
+        for (const specifier of getModuleSpecifiers(sourceFile)) {
+          if (specifier === 'ioredis') {
+            violations.push(
+              `${relPath} 禁止直接依赖 ioredis，调度底座必须经由 @nestjs/locks 抽象锁`,
+            );
+            continue;
+          }
+          const resolved = resolveApiLocalSpecifier(relDir, specifier);
+          if (
+            resolved &&
+            (resolved.startsWith('infra/redis/') || resolved.startsWith('infra/db/'))
+          ) {
+            violations.push(
+              `${relPath} 禁止直接导入 ${specifier}，infra/scheduler 必须保持零 Redis 与 DB 耦合`,
+            );
+          }
+        }
+      }
+
+      const visit = (node: ts.Node): void => {
+        if (ts.isDecorator(node) && getDecoratorIdentifierName(node) === 'Cron') {
+          if (!isSchedulerFile) {
+            violations.push(`${relPath} 禁止在 src/jobs/*/*.scheduler.ts 之外使用 @Cron`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
       visit(sourceFile);
     }
 

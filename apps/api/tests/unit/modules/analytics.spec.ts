@@ -356,7 +356,7 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     expect((await queryService.chapterVisitCounts([ch1.id])).get(ch1.id)).toBe(1);
 
     const refreshed = await metricsService.refreshHourlyMetrics(
-      new Date('2026-11-30T10:00:00.000Z'),
+      new Date('2026-11-30T11:05:00.000Z'),
     );
     expect(refreshed.workCount).toBe(1);
     const hourlyRow = await testDb.db.workHourlyMetric.findUnique({

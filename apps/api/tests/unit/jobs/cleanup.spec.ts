@@ -1,9 +1,16 @@
 import { Reflector } from '@nestjs/core';
+import { Locks, LocksEvents, LocksStorage } from '@nestjs/locks';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
-import { CleanupScheduler } from '#jobs/cleanup/cleanup.scheduler.ts';
+import { JobRegistryService } from '#infra/scheduler/job-registry.service.ts';
+import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
+import {
+  CLEANUP_EXPIRED_RESOURCES_JOB,
+  CLEANUP_EXPIRED_SESSIONS_JOB,
+  CleanupScheduler,
+} from '#jobs/cleanup/cleanup.scheduler.ts';
 import type { ResourcesService } from '#modules/resources/resources.service.ts';
 import type { SessionsService } from '#modules/sessions/sessions.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
@@ -16,76 +23,93 @@ const createMockLogger = (): AppLoggerService =>
     debug: vi.fn<(...args: Array<unknown>) => void>(),
   }) as unknown as AppLoggerService;
 
-describe('CleanupScheduler 定时清理调度', () => {
-  it('Cron 元数据绑定站点时区真源 SITE_TIME_ZONE', () => {
-    const handler: unknown = Object.getOwnPropertyDescriptor(
-      CleanupScheduler.prototype,
-      'handleDailyCleanup',
-    )?.value;
-    expect(handler).toBeTypeOf('function');
-    if (typeof handler !== 'function') return;
+const createLocks = (): Locks => new Locks(new LocksStorage(), new LocksEvents());
 
-    const cronOptions = new Reflector().get<{
-      name?: string;
-      timeZone?: string;
-      cronTime?: string;
-    }>('SCHEDULE_CRON_OPTIONS', handler);
-    expect(cronOptions).toEqual({
-      name: 'moelian-daily-cleanup',
+describe('CleanupScheduler 定时清理调度', () => {
+  it('两个独立清理任务的 Cron 元数据均绑定站点时区真源 SITE_TIME_ZONE', () => {
+    const reflector = new Reflector();
+
+    const resourcesHandler: unknown = Object.getOwnPropertyDescriptor(
+      CleanupScheduler.prototype,
+      'handleExpiredResourcesCleanup',
+    )?.value;
+    expect(resourcesHandler).toBeTypeOf('function');
+    if (typeof resourcesHandler !== 'function') return;
+    expect(reflector.get('SCHEDULE_CRON_OPTIONS', resourcesHandler)).toEqual({
+      name: CLEANUP_EXPIRED_RESOURCES_JOB,
       timeZone: SITE_TIME_ZONE,
       cronTime: '0 0 1 * * *',
     });
+
+    const sessionsHandler: unknown = Object.getOwnPropertyDescriptor(
+      CleanupScheduler.prototype,
+      'handleExpiredSessionsCleanup',
+    )?.value;
+    expect(sessionsHandler).toBeTypeOf('function');
+    if (typeof sessionsHandler !== 'function') return;
+    expect(reflector.get('SCHEDULE_CRON_OPTIONS', sessionsHandler)).toEqual({
+      name: CLEANUP_EXPIRED_SESSIONS_JOB,
+      timeZone: SITE_TIME_ZONE,
+      cronTime: '0 5 1 * * *',
+    });
   });
 
-  it('cron.enabled 为 false 时跳过定时触发', async () => {
-    const cleanExpiredResources = vi.fn<() => Promise<number>>().mockResolvedValue(2);
-    const cleanExpired = vi.fn<() => Promise<number>>().mockResolvedValue(3);
-
-    const scheduler = new CleanupScheduler(
-      { cron: { enabled: false } } as unknown as AppConfigService,
-      { cleanExpiredResources } as unknown as ResourcesService,
-      { cleanExpired } as unknown as SessionsService,
+  it('onModuleInit 注册两个独立清理任务，并委托 JobRunnerService 传入 runAt 执行', async () => {
+    const cleanExpiredResources = vi.fn<(runAt: Date) => Promise<number>>().mockResolvedValue(2);
+    const cleanExpired = vi.fn<(runAt: Date) => Promise<number>>().mockResolvedValue(5);
+    const registry = new JobRegistryService();
+    const runner = new JobRunnerService(
+      { cron: { enabled: true } } as unknown as AppConfigService,
+      createLocks(),
       createMockLogger(),
     );
 
-    const result = await scheduler.handleDailyCleanup();
-    expect(result).toBeNull();
-    expect(cleanExpiredResources).not.toHaveBeenCalled();
-    expect(cleanExpired).not.toHaveBeenCalled();
-  });
-
-  it('cron.enabled 为 true 时严格串行执行两项清理，并隔离单步异常', async () => {
-    const order: Array<string> = [];
-    const cleanExpiredResources = vi.fn<() => Promise<number>>().mockImplementation(async () => {
-      order.push('resources');
-      throw new Error('resources cleanup boom');
-    });
-    const cleanExpired = vi.fn<() => Promise<number>>().mockImplementation(async () => {
-      order.push('sessions');
-      return 7;
-    });
-    const warn = vi.fn<(...args: Array<unknown>) => void>();
-    const logger = {
-      info: vi.fn<(...args: Array<unknown>) => void>(),
-      warn,
-      error: vi.fn<(...args: Array<unknown>) => void>(),
-      debug: vi.fn<(...args: Array<unknown>) => void>(),
-    } as unknown as AppLoggerService;
-
     const scheduler = new CleanupScheduler(
-      { cron: { enabled: true } } as unknown as AppConfigService,
+      runner,
+      registry,
       { cleanExpiredResources } as unknown as ResourcesService,
       { cleanExpired } as unknown as SessionsService,
-      logger,
+    );
+    scheduler.onModuleInit();
+
+    expect(registry.list().map((item) => item.name)).toEqual([
+      CLEANUP_EXPIRED_RESOURCES_JOB,
+      CLEANUP_EXPIRED_SESSIONS_JOB,
+    ]);
+
+    const resResult = await scheduler.handleExpiredResourcesCleanup();
+    expect(resResult).toMatchObject({ status: 'completed', result: { cleanedCount: 2 } });
+    expect(cleanExpiredResources).toHaveBeenCalledWith(expect.any(Date));
+
+    const sessionsResult = await scheduler.handleExpiredSessionsCleanup();
+    expect(sessionsResult).toMatchObject({ status: 'completed', result: { cleanedCount: 5 } });
+    expect(cleanExpired).toHaveBeenCalledWith(expect.any(Date));
+  });
+
+  it('cron.enabled 为 false 时两个清理任务均跳过且不调用 Service', async () => {
+    const cleanExpiredResources = vi.fn<(runAt: Date) => Promise<number>>().mockResolvedValue(2);
+    const cleanExpired = vi.fn<(runAt: Date) => Promise<number>>().mockResolvedValue(3);
+    const runner = new JobRunnerService(
+      { cron: { enabled: false } } as unknown as AppConfigService,
+      createLocks(),
+      createMockLogger(),
     );
 
-    const result = await scheduler.handleDailyCleanup();
-    expect(order).toEqual(['resources', 'sessions']);
-    expect(result).toEqual({
-      resourcesCleaned: 0,
-      sessionsCleaned: 7,
-      failures: ['resources'],
+    const scheduler = new CleanupScheduler(
+      runner,
+      new JobRegistryService(),
+      { cleanExpiredResources } as unknown as ResourcesService,
+      { cleanExpired } as unknown as SessionsService,
+    );
+    scheduler.onModuleInit();
+
+    await expect(scheduler.handleExpiredResourcesCleanup()).resolves.toEqual({
+      status: 'disabled',
     });
-    expect(warn).toHaveBeenCalledTimes(1);
+    await expect(scheduler.handleExpiredSessionsCleanup()).resolves.toEqual({
+      status: 'disabled',
+    });
+    expect(cleanExpiredResources).not.toHaveBeenCalled();
+    expect(cleanExpired).not.toHaveBeenCalled();
   });
 });

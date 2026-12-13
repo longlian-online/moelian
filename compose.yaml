@@ -1,5 +1,5 @@
 # 仅限本地开发与集成测试使用，不用于生产部署。
-# 通用 Docker 环境默认仅启动 postgres；OrbStack 环境通过 --profile orbstack 额外启动本地 HTTPS 域名网关。
+# 通用 Docker 环境默认启动 postgres 与 redis；OrbStack 环境通过 --profile orbstack 额外启动本地 HTTPS 域名网关。
 services:
   postgres:
     image: postgres:17-alpine
@@ -19,6 +19,18 @@ services:
       timeout: 5s
       retries: 10
       start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${MOELIAN_REDIS_PORT:-56379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 2s
 
   gateway:
     image: caddy:2-alpine

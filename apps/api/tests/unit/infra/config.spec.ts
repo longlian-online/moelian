@@ -74,9 +74,17 @@ describe('parseEnv', () => {
     });
     expect(devFallback.auth.jwtSecret).toBe('fallback-secret-must-be-at-least-32-characters');
 
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+      }),
+    ).toThrow('REDIS_URL');
+
     const prodDefaultConfig = parseEnv({
       ...BASE_ENV,
       NODE_ENV: 'production',
+      REDIS_URL: 'redis://127.0.0.1:6379',
     });
     expect(prodDefaultConfig.isProduction).toBe(true);
     expect(prodDefaultConfig.cors.allowedOrigins).toEqual([]);
@@ -93,11 +101,16 @@ describe('parseEnv', () => {
       NODE_ENV: 'production',
       DOCS_ENABLED: 'true',
       CRON_ENABLED: 'true',
+      REDIS_URL: 'redis://127.0.0.1:6379',
     });
     expect(prodConfig.isProduction).toBe(true);
     expect(prodConfig.cors.allowedOrigins).toEqual([]);
     expect(prodConfig.docs.enabled).toBe(true);
     expect(prodConfig.cron.enabled).toBe(true);
+    expect(prodConfig.redis).toEqual({
+      url: 'redis://127.0.0.1:6379',
+      keyPrefix: 'moelian',
+    });
   });
 
   it('仅识别 CRON_ENABLED（不再回退旧 CLEANUP_CRON_ENABLED），且校验布尔、日志级别与日志格式', () => {
@@ -173,6 +186,7 @@ describe('parseEnv', () => {
       parseEnv({
         ...BASE_ENV,
         NODE_ENV: 'production',
+        REDIS_URL: 'redis://127.0.0.1:6379',
         STORAGE_DRIVER: 'local',
       }),
     ).toThrow('生产环境禁止启用 STORAGE_DRIVER=local');
@@ -192,9 +206,20 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...BASE_ENV, AUTH_COOKIE_SECURE: 'false' }).auth.refreshCookieSecure).toBe(
       'false',
     );
-    expect(parseEnv({ ...BASE_ENV, NODE_ENV: 'production' }).auth.refreshCookieSecure).toBe('true');
+    expect(
+      parseEnv({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+        REDIS_URL: 'redis://127.0.0.1:6379',
+      }).auth.refreshCookieSecure,
+    ).toBe('true');
     expect(() =>
-      parseEnv({ ...BASE_ENV, NODE_ENV: 'production', AUTH_COOKIE_SECURE: 'false' }),
+      parseEnv({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+        REDIS_URL: 'redis://127.0.0.1:6379',
+        AUTH_COOKIE_SECURE: 'false',
+      }),
     ).toThrow('生产环境禁止设置 AUTH_COOKIE_SECURE=false');
     expect(() => parseEnv({ ...BASE_ENV, AUTH_COOKIE_SECURE: 'invalid' })).toThrow(
       'AUTH_COOKIE_SECURE 必须为',

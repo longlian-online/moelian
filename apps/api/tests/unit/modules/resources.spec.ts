@@ -215,8 +215,11 @@ describe('ResourceUrlService & ResourcesService', () => {
       logger as unknown as AppLoggerService,
     );
 
-    const cleaned = await service.cleanExpiredResources();
+    const runAt = new Date();
+    const cleaned = await service.cleanExpiredResources(runAt);
     expect(cleaned).toBe(2);
+    // 相同 runAt 重复执行幂等，不重复删除已处理项
+    await expect(service.cleanExpiredResources(runAt)).resolves.toBe(0);
     expect(storage.deleteObject).toHaveBeenCalledTimes(2);
     expect(storage.deleteObject).toHaveBeenCalledWith('Cover/a.png');
     expect(storage.deleteObject).toHaveBeenCalledWith('Cover/c.png');
@@ -232,6 +235,72 @@ describe('ResourceUrlService & ResourcesService', () => {
     expect(remainingRecent?.cleanup_claimed_at).toBeNull();
     expect(remainingC).toBeNull();
     expect(remainingExtract).toBeNull();
+  });
+
+  it('cleanExpiredResources 历史 runAt 仅收窄 cutoff，COS 失败抢占仍写入当前时刻以保持退避窗口', async () => {
+    const veryOldAt = new Date('2026-10-01T00:00:00.000Z');
+    const newerPendingAt = new Date('2026-10-02T00:00:00.000Z');
+    const historicalRunAt = new Date('2026-10-01T01:00:00.000Z');
+
+    const failItem = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.Cover,
+        key: 'Cover/fail-historical.png',
+        size: 512n,
+        status: ResourceStatus.Pending,
+        updated_at: veryOldAt,
+      },
+    });
+    const okItem = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.Cover,
+        key: 'Cover/ok-historical.png',
+        size: 512n,
+        status: ResourceStatus.Pending,
+        updated_at: veryOldAt,
+      },
+    });
+    const untouchedItem = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.Cover,
+        key: 'Cover/newer-than-cutoff.png',
+        size: 512n,
+        status: ResourceStatus.Pending,
+        updated_at: newerPendingAt,
+      },
+    });
+
+    const storage = createFakeStorage({
+      deleteObject: vi.fn<(key: string) => Promise<void>>(async (key) => {
+        if (key === 'Cover/fail-historical.png') {
+          throw new Error('cos failed');
+        }
+      }),
+    });
+    const service = new ResourcesService(testDb.db, storage, createFakeOrchestrator(), {
+      info: vi.fn<() => void>(),
+      warn: vi.fn<() => void>(),
+    } as unknown as AppLoggerService);
+
+    const beforeCall = Date.now();
+    await expect(service.cleanExpiredResources(historicalRunAt)).resolves.toBe(1);
+    await expect(service.cleanExpiredResources(historicalRunAt)).resolves.toBe(0);
+
+    expect(await testDb.db.resource.findUnique({ where: { id: okItem.id } })).toBeNull();
+    expect(await testDb.db.resource.findUnique({ where: { id: untouchedItem.id } })).not.toBeNull();
+
+    const failedRow = await testDb.db.resource.findUnique({ where: { id: failItem.id } });
+    expect(failedRow?.cleanup_claimed_at?.getTime()).toBeGreaterThanOrEqual(beforeCall - 1000);
+    expect(failedRow?.updated_at.getTime()).toBeGreaterThanOrEqual(beforeCall - 1000);
+
+    // 传入未来 runAt 且 COS 失败时，抢占时间戳不早于 runAt，保证同未来 runAt 重跑幂等不立即重复删除
+    const futureRunAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const futureCallsBefore = vi.mocked(storage.deleteObject).mock.calls.length;
+    await expect(service.cleanExpiredResources(futureRunAt)).resolves.toBe(1);
+    const futureCallsAfterFirst = vi.mocked(storage.deleteObject).mock.calls.length;
+    await expect(service.cleanExpiredResources(futureRunAt)).resolves.toBe(0);
+    expect(vi.mocked(storage.deleteObject).mock.calls.length).toBe(futureCallsAfterFirst);
+    expect(futureCallsAfterFirst).toBeGreaterThan(futureCallsBefore);
   });
 
   it('verify 核验单图存在与尺寸、续租 Pending、幂等放行 Active 并拦截清理中/缺失/目录资源', async () => {

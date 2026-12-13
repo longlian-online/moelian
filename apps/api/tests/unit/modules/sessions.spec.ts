@@ -170,8 +170,42 @@ describe('SessionsService', () => {
       ],
     });
 
-    await expect(service.cleanExpired()).resolves.toBe(2);
+    const runAt = new Date();
+    await expect(service.cleanExpired(runAt)).resolves.toBe(2);
+    // 相同 runAt 重复执行幂等，不产生副作用
+    await expect(service.cleanExpired(runAt)).resolves.toBe(0);
     expect(await testDb.db.adminRefreshSession.count()).toBe(1);
     expect(await service.findByTokenHash('active-fresh')).not.toBeNull();
+  });
+
+  it('cleanExpired 按历史 runAt 计算确定性 7 天保留窗口且不误删边界之后记录', async () => {
+    const admin = await seedAdmin('session_hist_owner');
+    const runAt = new Date('2026-11-20T00:00:00.000Z');
+    const beforeCutoff = new Date('2026-11-12T23:59:59.000Z');
+    const atCutoff = new Date('2026-11-13T00:00:00.000Z');
+
+    await testDb.db.adminRefreshSession.createMany({
+      data: [
+        {
+          id: randomUUID(),
+          admin_id: admin.id,
+          family_id: randomUUID(),
+          token_hash: 'hist-expired',
+          expires_at: beforeCutoff,
+        },
+        {
+          id: randomUUID(),
+          admin_id: admin.id,
+          family_id: randomUUID(),
+          token_hash: 'hist-boundary',
+          expires_at: atCutoff,
+        },
+      ],
+    });
+
+    await expect(service.cleanExpired(runAt)).resolves.toBe(1);
+    await expect(service.cleanExpired(runAt)).resolves.toBe(0);
+    expect(await service.findByTokenHash('hist-expired')).toBeNull();
+    expect(await service.findByTokenHash('hist-boundary')).not.toBeNull();
   });
 });

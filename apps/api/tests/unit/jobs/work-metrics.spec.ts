@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto';
 
 import { Reflector } from '@nestjs/core';
+import { Locks, LocksEvents, LocksStorage } from '@nestjs/locks';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
-import { WorkMetricsScheduler } from '#jobs/work-metrics/work-metrics.scheduler.ts';
+import { JobRegistryService } from '#infra/scheduler/job-registry.service.ts';
+import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
+import {
+  WORK_METRICS_HOURLY_JOB,
+  WorkMetricsScheduler,
+} from '#jobs/work-metrics/work-metrics.scheduler.ts';
 import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 
@@ -19,6 +25,8 @@ const createMockLogger = (): AppLoggerService =>
     error: vi.fn<(...args: Array<unknown>) => void>(),
     debug: vi.fn<(...args: Array<unknown>) => void>(),
   }) as unknown as AppLoggerService;
+
+const createLocks = (): Locks => new Locks(new LocksStorage(), new LocksEvents());
 
 describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
   let testDb: PgliteTestDb;
@@ -51,23 +59,32 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       cronTime?: string;
     }>('SCHEDULE_CRON_OPTIONS', handler);
     expect(cronOptions).toEqual({
-      name: 'moelian-work-hourly-metrics',
+      name: WORK_METRICS_HOURLY_JOB,
       timeZone: SITE_TIME_ZONE,
       cronTime: '0 5 * * * *',
     });
 
     const spy = vi.spyOn(metricsService, 'refreshHourlyMetrics');
-    const disabledScheduler = new WorkMetricsScheduler(
+    const runner = new JobRunnerService(
       { cron: { enabled: false } } as unknown as AppConfigService,
-      metricsService,
+      createLocks(),
       createMockLogger(),
     );
-    await expect(disabledScheduler.handleHourlyMetrics()).resolves.toBeNull();
+    const disabledScheduler = new WorkMetricsScheduler(
+      runner,
+      new JobRegistryService(),
+      metricsService,
+    );
+    disabledScheduler.onModuleInit();
+    await expect(disabledScheduler.handleHourlyMetrics()).resolves.toEqual({
+      status: 'disabled',
+    });
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
 
-  it('refreshHourlyMetrics 单事务幂等重算指定整点小时热度并隔离跨小时事件', async () => {
+  it('refreshHourlyMetrics 单事务幂等重算 runAt 前一整点小时热度并隔离跨小时事件', async () => {
+    const runAt = new Date('2026-12-01T06:05:00.000Z');
     const targetHour = new Date('2026-12-01T05:00:00.000Z');
     await testDb.db.analyticsEvent.createMany({
       data: [
@@ -100,13 +117,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       ],
     });
 
-    const scheduler = new WorkMetricsScheduler(
-      { cron: { enabled: true } } as unknown as AppConfigService,
-      metricsService,
-      createMockLogger(),
-    );
-
-    const first = await scheduler.runRefresh(targetHour);
+    const first = await metricsService.refreshHourlyMetrics(runAt);
     expect(first).toEqual({ statHour: targetHour, workCount: 1 });
     expect(
       await testDb.db.workHourlyMetric.findUnique({
@@ -118,7 +129,11 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       chapter_completions: 1n,
     });
 
-    // 追加事件后重跑同一小时幂等覆盖
+    // 同 runAt 连续调用两次结果完全一致
+    const repeat = await metricsService.refreshHourlyMetrics(runAt);
+    expect(repeat).toEqual(first);
+
+    // 追加事件后重跑同一 runAt 幂等覆盖
     await testDb.db.analyticsEvent.create({
       data: {
         event_id: randomUUID(),
@@ -127,7 +142,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
         received_at: new Date('2026-12-01T05:45:00.000Z'),
       },
     });
-    const second = await scheduler.runRefresh(targetHour);
+    const second = await metricsService.refreshHourlyMetrics(runAt);
     expect(second.workCount).toBe(1);
     expect(
       await testDb.db.workHourlyMetric.findUnique({
@@ -141,12 +156,12 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
 
     // 清空该小时事件后重跑应幂等清空过期汇总行
     await testDb.db.analyticsEvent.deleteMany();
-    const cleared = await scheduler.runRefresh(targetHour);
+    const cleared = await metricsService.refreshHourlyMetrics(runAt);
     expect(cleared).toEqual({ statHour: targetHour, workCount: 0 });
     expect(await testDb.db.workHourlyMetric.count({ where: { stat_hour: targetHour } })).toBe(0);
   });
 
-  it('handleHourlyMetrics 启用时默认计算上一整点小时，并在异常时记录 work_metrics.run.failed 不崩溃', async () => {
+  it('handleHourlyMetrics 委托 JobRunnerService 执行并在异常时记录 job.failed 不崩溃', async () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-12-01T08:05:00.000Z'));
@@ -157,25 +172,34 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
         error: errorMock,
         debug: vi.fn<(...args: Array<unknown>) => void>(),
       } as unknown as AppLoggerService;
-      const scheduler = new WorkMetricsScheduler(
+      const registry = new JobRegistryService();
+      const runner = new JobRunnerService(
         { cron: { enabled: true } } as unknown as AppConfigService,
-        metricsService,
+        createLocks(),
         logger,
       );
+      const scheduler = new WorkMetricsScheduler(runner, registry, metricsService);
+      scheduler.onModuleInit();
+
+      expect(registry.get(WORK_METRICS_HOURLY_JOB)?.allowManualTrigger).toBe(true);
 
       const res = await scheduler.handleHourlyMetrics();
-      expect(res).toEqual({
-        statHour: new Date('2026-12-01T07:00:00.000Z'),
-        workCount: 0,
+      expect(res).toMatchObject({
+        status: 'completed',
+        result: {
+          statHour: '2026-12-01T07:00:00.000Z',
+          workCount: 0,
+        },
       });
 
-      const boom = new Error('db transient error');
+      const boom = new Error('db timeout');
       const spy = vi.spyOn(metricsService, 'refreshHourlyMetrics').mockRejectedValueOnce(boom);
-      await expect(scheduler.handleHourlyMetrics()).resolves.toBeNull();
+      await expect(scheduler.handleHourlyMetrics()).resolves.toMatchObject({ status: 'failed' });
       expect(errorMock).toHaveBeenCalledWith(
-        expect.any(String),
+        '定时任务执行失败',
         expect.objectContaining({
-          event: 'work_metrics.run.failed',
+          event: 'job.failed',
+          job_name: WORK_METRICS_HOURLY_JOB,
           error: boom,
         }),
       );

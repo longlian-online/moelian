@@ -63,12 +63,14 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/admin/tags/{id}/works', 'patch'],
   ['/admin/tags/{id}', 'delete'],
   ['/admin/feedbacks', 'get'],
+  ['/admin/jobs', 'get'],
+  ['/admin/jobs/{name}/trigger', 'post'],
   ['/admin/resources', 'post'],
   ['/admin/resources/{id}/verify', 'post'],
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 57 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 59 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -105,7 +107,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(57);
+    expect(expectedCount).toBe(59);
 
     const httpMethodSet = new Set<string>(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -116,7 +118,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(57);
+    expect(totalGeneratedCount).toBe(59);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();
@@ -144,6 +146,8 @@ describe('OpenAPI generation', () => {
     expect(paths['/public/analytics/events']?.post?.security).toBeUndefined();
     expect(paths['/admin/analytics/overview']?.get?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/admin/analytics/pulse']?.get?.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths['/admin/jobs']?.get?.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths['/admin/jobs/{name}/trigger']?.post?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/admin/resources']?.post?.responses).toHaveProperty('201');
     expect(paths['/admin/resources/{id}/verify']?.post?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/admin/resources/{id}/verify']?.post?.responses).toHaveProperty('400');

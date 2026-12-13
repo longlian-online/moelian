@@ -10,6 +10,7 @@ consola
 constraintdef
 contype
 cpio
+crossslot
 datname
 deepseek
 dismissable
@@ -40,6 +41,7 @@ ihdr
 indexdef
 inhparent
 inhrelid
+ioredis
 isready
 jfif
 jschardet
@@ -53,6 +55,7 @@ linklocal
 longlian
 lucide
 materialdesignicons
+maxmemory
 minmax
 mmdd
 moelian
@@ -60,6 +63,7 @@ mozjpeg
 myqcloud
 nitropack
 nodenv
+noeviction
 nosniff
 nspname
 nums
@@ -78,6 +82,7 @@ orbstack
 oxfmt
 oxlint
 partialize
+pexpire
 pglite
 picocolors
 pinia
@@ -92,6 +97,7 @@ qrcode
 quasis
 radash
 readyz
+rediss
 regclass
 relname
 rels

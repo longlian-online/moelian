@@ -3,8 +3,8 @@ const SENSITIVE_KEY =
 
 export const redactText = (value: string): string =>
   value
-    .replace(/(https?:\/\/)[^\s/@][^\s/:@]*:[^\s/@]+@/gi, '$1[REDACTED]@')
-    .replace(/(https?:\/\/[^\s?#]+)\?\S*/gi, '$1?[REDACTED]')
+    .replace(/((?:https?|rediss?|postgres(?:ql)?):\/\/)[^\s/@]+@/gi, '$1[REDACTED]@')
+    .replace(/((?:https?|rediss?|postgres(?:ql)?):\/\/[^\s?#]+)\?\S*/gi, '$1?[REDACTED]')
     .replace(
       /((?:password|passwd|token|secret|authorization|signature)\s*[=:]\s*)(?:Bearer[ \t]+)?[^\s,;"']+/gi,
       '$1[REDACTED]',
@@ -22,6 +22,9 @@ export const sanitizeLogValue = (
   if (depth >= 6) return '[Truncated]';
   if (seen.has(value)) return '[Circular]';
   seen.add(value);
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? 'Invalid Date' : value.toISOString();
+  }
   if (value instanceof Error) {
     return {
       name: value.name,

@@ -20,11 +20,8 @@ type HourlyMetricAggregateRow = Pick<
   'work_id' | 'detail_views' | 'chapter_views' | 'chapter_completions'
 >;
 
-const resolveTargetStatHour = (targetHour?: Date): Date => {
-  if (targetHour) {
-    return new Date(Math.floor(targetHour.getTime() / HOUR_MS) * HOUR_MS);
-  }
-  const currentHourMs = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
+const resolvePreviousStatHour = (runAt: Date): Date => {
+  const currentHourMs = Math.floor(runAt.getTime() / HOUR_MS) * HOUR_MS;
   return new Date(currentHourMs - HOUR_MS);
 };
 
@@ -32,11 +29,10 @@ const resolveTargetStatHour = (targetHour?: Date): Date => {
 export class AnalyticsMetricsService {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
 
-  /** 单事务 DELETE + INSERT 幂等覆盖目标整点小时 [statHour, statHour + 1h) 的作品热度汇总。 */
-  async refreshHourlyMetrics(targetHour?: Date): Promise<WorkHourlyMetricRefreshResult> {
-    const statHour = resolveTargetStatHour(targetHour);
+  /** 单事务 DELETE + INSERT 幂等覆盖 runAt 前一整点小时 [statHour, statHour + 1h) 的作品热度汇总。 */
+  async refreshHourlyMetrics(runAt: Date): Promise<WorkHourlyMetricRefreshResult> {
+    const statHour = resolvePreviousStatHour(runAt);
     const hourEnd = new Date(statHour.getTime() + HOUR_MS);
-    const now = new Date();
 
     const workCount = await this.db.$transaction(async (tx) => {
       await tx.workHourlyMetric.deleteMany({
@@ -65,7 +61,7 @@ export class AnalyticsMetricsService {
             detail_views: row.detail_views,
             chapter_views: row.chapter_views,
             chapter_completions: row.chapter_completions,
-            updated_at: now,
+            updated_at: runAt,
           })),
         });
       }

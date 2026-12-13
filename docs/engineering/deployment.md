@@ -21,22 +21,24 @@ flowchart LR
 
   subgraph Infra["外部基础设施"]
     PG[("PostgreSQL 17")]
+    Redis[("Redis 7")]
     COS[("腾讯云 COS")]
     OTel["OTLP Collector（可选）"]
   end
 
   Api --> PG
+  Api --> Redis
   Api --> COS
   Api -.->|"可选 OTLP/HTTP"| OTel
   Migrate --> PG
 ```
 
-| 应用          | 部署载体       | 产物与入口                                                           | 状态 / 密钥归属                               |
-| ------------- | -------------- | -------------------------------------------------------------------- | --------------------------------------------- |
-| `apps/main`   | EdgeOne Makers | CLI 自动构建 `.edgeone/`（`assets` + `cloud-functions/ssr-node`）    | 无 DB、无登录态、无密钥                       |
-| `apps/admin`  | EdgeOne Makers | CLI 自动构建 `.edgeone/assets`（纯静态 SPA，自动回退 `index.html`）  | 无 DB、无服务端密钥                           |
-| `apps/api`    | K8s 常驻容器   | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）            | 唯一有状态服务（PG 17、COS 密钥、Cron、OTel） |
-| `packages/db` | K8s 迁移任务   | `apps/api/Dockerfile`（`--target migrate`，`prisma migrate deploy`） | 仅需 `DATABASE_URL`                           |
+| 应用          | 部署载体       | 产物与入口                                                           | 状态 / 密钥归属                                        |
+| ------------- | -------------- | -------------------------------------------------------------------- | ------------------------------------------------------ |
+| `apps/main`   | EdgeOne Makers | CLI 自动构建 `.edgeone/`（`assets` + `cloud-functions/ssr-node`）    | 无 DB、无登录态、无密钥                                |
+| `apps/admin`  | EdgeOne Makers | CLI 自动构建 `.edgeone/assets`（纯静态 SPA，自动回退 `index.html`）  | 无 DB、无服务端密钥                                    |
+| `apps/api`    | K8s 常驻容器   | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）            | 唯一有状态服务（PG 17、Redis 7、COS 密钥、Cron、OTel） |
+| `packages/db` | K8s 迁移任务   | `apps/api/Dockerfile`（`--target migrate`，`prisma migrate deploy`） | 仅需 `DATABASE_URL`                                    |
 
 ## 二、配置单一事实来源（SSOT）总表
 
@@ -49,7 +51,7 @@ flowchart LR
 | 应用环境变量（前端）    | EdgeOne Makers 控制台环境变量                                                         | CLI 无参部署自动拉取控制台变量注入构建期（`apps/admin`）与运行期（`apps/main`），GitHub Actions 不硬编码业务域名                                                                    |
 | 应用环境变量（后端）    | K8s ConfigMap / Secret                                                                | 容器固定 `NODE_ENV=production`、`MOELIAN_SKIP_DOTENV=true`、`API_HOST=0.0.0.0`、`API_PORT=3001`                                                                                     |
 | Docker 构建上下文过滤   | `.dockerignore`（仓库根）                                                             | `apps/api/Dockerfile` 以仓库根目录为 `context: .`，统一排除宿主机产物与敏感文件                                                                                                     |
-| 本地开发基础设施        | `compose.yaml` + `docker/`                                                            | 仅限本地开发（PG 17 与 OrbStack Caddy 网关），不参与生产部署                                                                                                                        |
+| 本地开发基础设施        | `compose.yaml` + `docker/`                                                            | 仅限本地开发（PG 17、Redis 7 与 OrbStack Caddy 网关），不参与生产部署                                                                                                               |
 
 ## 三、后端容器与数据库迁移（`apps/api/Dockerfile`）
 
@@ -66,8 +68,8 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 
 ### 后端核心生产环境变量
 
-- **必填**：`DATABASE_URL`（PostgreSQL 17）、`JWT_SECRET`（>= 32 字符）、`CORS_ALLOWED_ORIGINS`（完整 Origin 逗号列表）、`API_TRUST_PROXY`（`true` / 代理 IP / 集群 CIDR，禁止纯数字）、`STORAGE_DRIVER=cos`、`COS_SECRET_ID` / `COS_SECRET_KEY` / `COS_BUCKET` / `COS_REGION` / `COS_URL`。
-- **可选**：`COS_DOMAIN`、`CRON_ENABLED`（默认 `false`，多副本仅 1 台开启）、`DOCS_ENABLED`（默认 `false`）、`LOG_LEVEL` / `LOG_FORMAT`、`OTEL_*`（默认 `none` 关闭远程导出）。
+- **必填**：`DATABASE_URL`（PostgreSQL 17）、`REDIS_URL`（Redis 7，启用持久化与 `noeviction` 策略供 `@nestjs/locks` 分布式锁与后续缓存/统计共用）、`JWT_SECRET`（>= 32 字符）、`CORS_ALLOWED_ORIGINS`（完整 Origin 逗号列表）、`API_TRUST_PROXY`（`true` / 代理 IP / 集群 CIDR，禁止纯数字）、`STORAGE_DRIVER=cos`、`COS_SECRET_ID` / `COS_SECRET_KEY` / `COS_BUCKET` / `COS_REGION` / `COS_URL`。
+- **可选**：`REDIS_KEY_PREFIX`（默认 `moelian`）、`COS_DOMAIN`、`CRON_ENABLED`（默认 `false`，配合 Redis + `@nestjs/locks` 支持多副本开启）、`DOCS_ENABLED`（默认 `false`）、`LOG_LEVEL` / `LOG_FORMAT`、`OTEL_*`（默认 `none` 关闭远程导出）。
 - **探针**：存活探针 `GET /healthz`，就绪探针 `GET /readyz`（含数据库 `SELECT 1` 探测）。
 
 ## 四、前端 EdgeOne Makers 配置
