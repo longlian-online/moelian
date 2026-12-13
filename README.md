@@ -103,7 +103,7 @@ v2 三端分别独立部署，完整拓扑、环境变量、容器构建与 CI/C
 - **独立管理后台（`apps/admin`）**：通过 `apps/admin/edgeone.json` 与 `.github/workflows/deploy-admin.yml` 部署至 EdgeOne Makers（纯静态 SPA，自动回退 `index.html`），构建期拉取控制台 `VITE_API_BASE_URL` 与 `VITE_MAIN_SITE_URL`。
 - **唯一后端与数据库迁移（`apps/api` + `packages/db`）**：通过多阶段 `apps/api/Dockerfile`（`runtime` 与 `migrate` 双目标）和 `.github/workflows/deploy-api.yml` 构建并推送至 GHCR 与 CNB，部署在 K8s 集群中（连接 PostgreSQL 17 与腾讯云 COS，默认监听 `3001`，探针为 `/healthz` 与 `/readyz`）。
 
-旧版单体根 `Dockerfile`、COS 解压回调入口和 NATS 消息处理均已移除，详见 [管理端章节上传](docs/engineering/admin-upload.md)。
+章节直传、漫画理图、小说改字与双对象存储驱动详见 [上传引擎与对象存储契约](docs/engineering/upload-and-storage.md)。
 
 ## SEO 与站点信息
 

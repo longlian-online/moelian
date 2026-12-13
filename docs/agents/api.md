@@ -1,0 +1,50 @@
+# 后端服务契约（`@moelian/api`）
+
+改动后端服务（NestJS 12 + `@nestjs/platform-node` + `@orpc/nest` v2 + Node 26 纯 ESM）模块、技术底座、接口实现、错误处理或数据访问前读本文件。
+
+## 专题路由
+
+- [scheduled-jobs.md](../engineering/scheduled-jobs.md) — 新增或修改定时任务、Redis 分布式锁或手动触发接口之前
+- [observability.md](../engineering/observability.md) — 改动 Winston 日志、脱敏、请求追踪或 OTel 指标/链路之前
+- [upload-and-storage.md](../engineering/upload-and-storage.md) — 改动对象存储驱动、`UploadStorageOrchestrator` 或章节上传事务之前
+- [database.md](./database.md) — 修改 Prisma Schema、新建迁移或涉及分区表之前
+
+## 四层单向架构与目录槽位
+
+严格单向依赖流：`src/` 引导根 → `src/jobs/` 后台任务编排 → `src/modules/` 业务领域模块（目录级无环 DAG）→ `src/infra/` 纯技术底座（目录级无环 DAG）。所有下层均严禁反向依赖上层或引导文件（`instrumentation.ts`、`main.ts`、`app.module.ts`）。
+
+- **扁平槽位白名单**（单测镜像至 `tests/unit/{infra,modules,jobs}/`）：
+  - `src/` 顶层仅允许 3 个引导文件（`instrumentation.ts`、`main.ts`、`app.module.ts`）与 3 个目录（`infra/`、`modules/`、`jobs/`）。
+  - `src/infra/<cap>/`：横切技术底座；带 `@Injectable()` 且类名以 `Service` 结尾的文件必须以 `.service.ts` 结尾；中间件与拦截器分文件存放。
+  - `src/modules/<domain>/`：按复数业务域平级拆分，目录内仅允许 `<domain>.module.ts`、`*.service.ts`、`[public-|admin-]<domain>.controller.ts`、`<domain>.mapper.ts`、`<domain>.repository.ts`、`<domain>.constants.ts`、`*.helper.ts`。
+  - `src/jobs/<job>/`：仅允许 `<job>.module.ts`、`<job>.scheduler.ts`、`*.job.ts`；全局 `ScheduleModule.forRoot()` 统一注册在 `AppModule`；`*.scheduler.ts` 保持薄壳并委托 `JobRunnerService`。
+- **`@Global()` 与底座纯度**：
+  - 仅技术底座模块允许 `@Global()`（平台端点 `DocsModule`、`HealthModule`、`SystemModule` 及全部 `modules/`、`jobs/` 均禁止 `@Global()`，跨模块依赖显式写入 `imports`）。
+  - 除 `src/infra/db/` 与 `src/infra/health/` 外，整个 `src/infra/` 禁止导入 `@moelian/db` 或 Prisma；`src/modules/` 与 `src/jobs/` 禁止直接读 `process.env`（统一注入 `AppConfigService`）；`*.constants.ts` 与 `*.helper.ts` 禁止 `@Injectable()`。
+- **模块封装与层内流向**：
+  - 跨模块及 `jobs/` 引用 `modules/<B>/*` 时，仅允许导入 `*.module.ts` 或 `*.service.ts`，且 `*.module.ts` 的 `exports` 仅允许导出 `*Service`。
+  - 业务 `*.controller.ts` 禁止跨模块导入、禁止导入 DB/存储/本模块 Repository/Mapper，且禁止使用 `@Get/@Post/@Put/@Patch/@Delete` 等裸路由装饰器，必须全部经 oRPC `@Implement(...)` 覆盖 `@moelian/contracts`。
+  - 模块内维持单向流：`Service → { Repository, Mapper }` 与 `Mapper → Repository(type)`。
+
+## 响应协议与错误处理单一真源（`src/infra/errors/`）
+
+- **契约直出**：业务接口响应体直接按 `@moelian/contracts` 的 `.output(...)` 输出业务载荷，配合标准 HTTP 状态码与追踪头（`X-Request-Id`、`X-Trace-Id`）；不引入 `{ code, message, data }` `TransformInterceptor` 破坏 oRPC 端到端类型、OpenAPI 3.1 与 `204` 语义。基础设施端点（`/`、`/healthz`、`/readyz`）不混入业务异常滤网。
+- **唯一抛错入口**：所有预期内 4xx 业务/鉴权/校验错误一律 `throw new AppError(code, message?, options?)`（`src/infra/errors/app-error.ts`）；预期外系统故障保持原生 `Error`。业务与任务层禁止导入 NestJS `*Exception` / `HttpException`、`ORPCError` 或 `ORPCHttpException`。`AppErrorCode` 编译期排除 `INTERNAL_SERVER_ERROR`，`AppError` 保持零 `@orpc/*` 依赖，不按模块拆分 Error 子类。
+- **唯一处理出口**：`ErrorHandlerService`（`src/infra/errors/error-handler.service.ts`）统一负责异常归类（纯函数 `normalizeForOrpc` / `classifyHttpError`）、全路径 5xx 脱敏、可观测性记账（`requestContext.errorObserved` 幂等防重）与线协议写回，服务于三条路径：`AppOrpcModule.clientInterceptors`（oRPC 路由内）、`GlobalExceptionFilter`（路由外）与 `BoundedJsonMiddleware`（从契约 `bodyLimit` 元数据自动派生的流式 413/415 校验，HTTP/1.1 附 `Connection: close`）。
+- **协议与遥测红线**：
+  - 错误响应体严格复用 4 键 `ORPCErrorJSON`（`{ defined, code, message, data? }`），严禁附加 `status` 等额外键（`@orpc/client` 的 `isORPCErrorJson()` 执行严格键白名单，多键会退化为 `MalformedResponseError`）。
+  - 仅契约建模的预期 4xx 为 `defined: true`；所有 5xx 与未匹配路由 404/405 等框架 `HttpException` 均为 `defined: false`。`observeError` 仅对 `defined: true` 或 5xx 写 `requestContext.errorCode`，避免污染 `business_rejection` 与 `client_error` 指标分桶。
+  - `@orpc/server` 的 `DEFAULT_ERROR_STATUS` 实际为 `400`（非 `500`）；状态码阈值与兜底码统一引用 `ERROR_STATUS_MAP`。
+
+## Prisma 数据访问与类型真源纪律
+
+- **按查询复杂度抽离 Repository（深模块原则）**：常规 CRUD、软删除读写、简单联表、短小 `FOR UPDATE` 行锁与单句 `$queryRaw` 由 `Service` 直接注入 `DB_CLIENT` 调用 Prisma，不为薄转发新建 `Repository`（跨模块行锁如 `ChaptersService.lockInTx` 随表归属暴露）。仅当模块承载重原生 CTE、分区表聚合或多维动态筛选分段排序时（当前仅 `analytics` 与 `works`），抽离纯深度查询 `*.repository.ts`。
+- **表写归属与跨模块读写**：每张活跃主表保持单一模块**写**归属（`AdminRefreshSession` 独属 `modules/sessions/`；唯一多写例外为 `workTag` 由 `tags` 与 `works` 共同维护；跨模块原子写入经归属 `Service` 的 `*InTx` 方法）。跨模块只读优先复用归属 `Service`；轻量存在性查询、悲观读锁或防循环依赖场景允许在 `Service` / `Repository` 直接经 `DB_CLIENT` / `tx` 只读访问。
+- **类型与动态条件真源**：带 `include`/`select` 的查询对象声明为 `satisfies Prisma.XxxInclude / XxxSelect` 并经 `Prisma.XxxGetPayload` 派生返回类型；写参用 `Pick<Model, ...>`（`Json` 列覆写为 `Prisma.InputJsonValue`）；可选标量直接透传 `undefined`；模糊匹配与排除统一复用 `@moelian/db` 导出的 `containsFilter` / `notFilter`。
+- **站点时区真源**：业务层、原生 SQL（`AT TIME ZONE ${SITE_TIME_ZONE}`）与 Cron 统一从 `@moelian/contracts/common` 引用 `SITE_TIME_ZONE` 与 `siteDayRange`，禁止硬编码 `'Asia/Shanghai'`。
+
+## 可执行门禁与运行时约定
+
+- **三道自动门禁**（随 `pnpm check` 与 `pnpm test` 执行）：`lint/boundaries.mts`（跨层导入边界）、`moelian/api-architecture`（模块封装、别名、装饰器与 `process.env` 禁令）、`tests/lint/api-architecture.spec.ts`（槽位白名单、目录级无环 DAG、`exports` 纯度、契约 100% `@Implement` 覆盖与表写归属矩阵）。
+- **Node 原生 Subpath Imports**：跨目录与测试导入使用 `#infra/*`、`#jobs/*`、`#modules/*`，同目录内保持 `./`（根引导文件保持相对路径且不暴露别名）。
+- **ESM 入口与 oRPC 锁定**：`src/main.ts` 使用顶层 `try { await bootstrap(); } catch`（遵守 `unicorn/prefer-top-level-await`）；`@orpc/*` 精确锁死 `2.0.0-beta.53`，`ORPCModule` 必须注入 `errorStatusMap: ERROR_STATUS_MAP`。

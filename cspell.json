@@ -46,7 +46,7 @@
     },
     {
       "filename": ".vscode/**",
-      "words": ["dbaeumer", "esbenp", "streetsidesoftware", "unocss"]
+      "words": ["Anson", "dbaeumer", "esbenp", "streetsidesoftware", "unocss"]
     },
     {
       "filename": "**/tests/**",

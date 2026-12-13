@@ -24,7 +24,7 @@ export const splitClassificationTags = <T extends { kind: TagKind }>(tags: Reado
   };
 };
 
-/** 采集场景判定规则见 docs/engineering/reader-classification.md；单章作品按末章规则处理。 */
+/** 采集场景判定规则见 docs/product/rules.md；单章作品按末章规则处理。 */
 export const resolveReaderClassificationScene = (
   chapters: Array<{ id: number }>,
   chapterId: number,

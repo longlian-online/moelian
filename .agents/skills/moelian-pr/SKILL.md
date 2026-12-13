@@ -12,7 +12,7 @@ description: 起草、总结或更新 Moelian 的 Pull Request 描述（五段�
 起草前直接从 git、GitHub PR 与当前工作区核实事实：
 
 - 检查当前分支是否已有 PR（`gh pr view --json number,title,url,body,baseRefName,headRefName,state,labels`）。严格按 `<baseRefName>..HEAD` 对比差异；新建 PR 时先核实目标 base 分支（Moelian 默认合入 `main`，不凭猜测假定）。
-- 阅读 `<base>..HEAD` 的提交记录与 diff 统计（忽略 `pnpm-lock.yaml` 等锁文件便于审阅），并对照 [AGENTS.md](../../../AGENTS.md)、[CONTRIBUTING.md](../../../CONTRIBUTING.md) 与 [.github/pull_request_template.md](../../../.github/pull_request_template.md) 确认标题格式、中文约定与必填信息。
+- 阅读 `<base>..HEAD` 的提交记录与 diff 统计（忽略 `pnpm-lock.yaml` 等锁文件便于审阅），并对照 [delivery.md](../../../docs/agents/delivery.md)、[CONTRIBUTING.md](../../../CONTRIBUTING.md) 与 [.github/pull_request_template.md](../../../.github/pull_request_template.md) 确认标题格式、中文约定与必填信息。
 - 保留已有的任务追踪关联（如 Linear Issue `Fixes MOE-xxx` 或关联链接），并核对既有 PR 标题是否仍准确覆盖最终范围；标题沿用中文 Conventional Commits 风格（`<type>(<scope>): <中文主题>`）。
 - 对照当前检出代码核验文件路径、数量、模块职责与行为表述，直接采信实时代码而非过时 PR 正文或记忆。
 - 所有验证表述必须对应 `HEAD` 上的真实执行结果（可复用本会话已跑过的检查，或按需补跑轻量只读检查）；对照改动范围如实报告 `pnpm run check`、`pnpm test`（或目标单测）、生产构建、`apps/api` 启动烟测与 `sit` 验收情况，未执行或跳过的项写明范围与原因。排除本地未跟踪文件噪声，正文严禁包含凭据、token、密钥或用户隐私数据。

@@ -2,6 +2,10 @@
   "unocss.disable": true,
   "prettier.enable": false,
   "eslint.enable": false,
+  "markdownlint.config": {
+    "default": false
+  },
+  "markdownlint.lintWorkspaceGlobs": [],
   "oxc.enable": true,
   "oxc.typeAware": true,
   "oxc.fmt.configPath": "oxfmt.config.mts",
