@@ -162,7 +162,7 @@ const signOut = async () => {
   min-height: calc(100svh - 180px);
   background: #fdfaf8;
   color: #48392f;
-  padding: 40px 20px 64px;
+  padding: 88px 20px 64px;
 }
 .user-account-wrap {
   width: 100%;
@@ -263,7 +263,7 @@ const signOut = async () => {
 }
 @media (max-width: 600px) {
   .user-account-page {
-    padding: 16px 16px 40px;
+    padding: 72px 16px 40px;
   }
   .user-account-panel {
     padding: 24px 20px;

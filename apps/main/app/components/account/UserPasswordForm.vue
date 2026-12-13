@@ -60,10 +60,7 @@ const submit = async () => {
       $tip('登录已过期，请重新登录。', { color: 'error' });
       return;
     }
-    formError.value =
-      extractOrpcErrorCode(error) === 'INVALID_CREDENTIALS'
-        ? '原密码错误，请重新输入。'
-        : userErrorMessage(error);
+    formError.value = userErrorMessage(error);
   } finally {
     busy.value = false;
   }

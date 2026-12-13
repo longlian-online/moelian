@@ -33,7 +33,7 @@ export class UserPasswordsService {
     const original = await this.repository.findSessionUser(userId, sessionId);
     if (original?.status !== AccountStatus.Active) throw new AppError('UNAUTHORIZED');
     if (!(await matchesPassword(currentPassword, original.password_hash)))
-      throw new AppError('INVALID_CREDENTIALS');
+      throw new AppError('CURRENT_PASSWORD_INVALID');
     return {
       kind: 'change',
       email: original.email,

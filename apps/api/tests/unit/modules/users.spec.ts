@@ -336,7 +336,7 @@ describe('用户注册（users）与用户会话（sessions）', () => {
     expect((await change(PASSWORD, first.accessToken, 'https://other.example')).statusCode).toBe(
       403,
     );
-    expect((await change('bad')).statusCode).toBe(401);
+    expect((await change('bad')).statusCode).toBe(400);
     expect(await sessions.me(other.accessToken)).toMatchObject({ user });
     const changed = await change(PASSWORD);
     expect(changed.statusCode).toBe(204);

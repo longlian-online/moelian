@@ -115,7 +115,7 @@ const changePassword = authBase
     }),
     bodyLimit({ maxBytes: 4 * 1024 }),
   )
-  .errors({ INVALID_CREDENTIALS: DOMAIN_ERRORS.INVALID_CREDENTIALS })
+  .errors({ CURRENT_PASSWORD_INVALID: DOMAIN_ERRORS.CURRENT_PASSWORD_INVALID })
   .input(z.object({ body: UserChangePasswordBodySchema }))
   .output(z.void());
 
