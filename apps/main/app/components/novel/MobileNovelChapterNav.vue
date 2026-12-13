@@ -33,7 +33,8 @@ defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
         density="compact"
         hide-details
         class="chapter-picker"
-        :list-props="{ class: 'py-0' }"
+        :list-props="{ class: 'novel-chapter-menu py-0' }"
+        :menu-props="{ maxWidth: 'min(420px, calc(100vw - 32px))' }"
         @update:model-value="$emit('update:selectedChapterId', $event)"
       />
       <v-btn
@@ -78,5 +79,10 @@ defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+:global(.novel-chapter-menu .v-list-item-title) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
 </style>

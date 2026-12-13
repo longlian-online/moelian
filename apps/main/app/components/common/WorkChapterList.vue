@@ -50,7 +50,7 @@ watch(
           v-for="(chip, idx) in chapterChips"
           :key="chip.label"
           v-copy="chip.label"
-          v-tooltip="chip.label"
+          v-tooltip="mobile ? undefined : chip.label"
           type="button"
           class="detail-chapter-chip"
           :class="{
@@ -67,7 +67,7 @@ watch(
           v-for="item in filteredChapterList"
           :key="item.id"
           v-copy="item.title"
-          v-tooltip="item.title"
+          v-tooltip="mobile ? undefined : item.title"
           class="chapter-btn"
           :to="`/${contentType}/chapter/${item.id}`"
         >
@@ -201,19 +201,24 @@ watch(
   text-transform: none !important;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   background: transparent !important;
 }
 .chapter-btn-text {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.32;
 }
 .chapter-btn :deep(.v-btn__content) {
   display: block;
@@ -241,6 +246,10 @@ watch(
 }
 .work-chapters--mobile .detail-chapter-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.work-chapters--mobile .detail-chapter-grid .chapter-btn {
+  padding: 0 20px 0 11px !important;
+  font-size: 13px !important;
 }
 .work-chapters--mobile .detail-chapter-chips {
   min-width: 0;
@@ -277,6 +286,7 @@ watch(
   align-items: center;
   gap: 10px;
   width: 100%;
+  white-space: normal;
 }
 .chapter-bookmark-dot {
   width: 10px;

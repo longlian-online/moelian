@@ -55,6 +55,8 @@ const continueProgress = ref<ReadingProgress | null>(null);
 const readCopyrightId = useId();
 
 const showShareDialog = ref(false);
+const showDescriptionSheet = ref(false);
+const descriptionElement = useTemplateRef<HTMLElement>('descriptionElement');
 const requestUrl = useRequestURL();
 const shareUrl = computed(() => `${requestUrl.origin}/${props.contentType}/${workId.value}`);
 
@@ -68,7 +70,19 @@ const isDetailLoading = computed(
   () => validWorkId.value && (pending.value || status.value === 'idle'),
 );
 const workDetail = computed<PublicWorkDetail | undefined>(() => data.value ?? undefined);
+const hasDescription = computed(() => Boolean(workDetail.value?.description.trim()));
 const group = computed(() => workDetail.value?.group?.trim());
+const isDescriptionTruncated = useTextTruncation(
+  descriptionElement,
+  () => props.mobile && hasDescription.value,
+  () => workDetail.value?.description,
+);
+
+watch([() => props.mobile, workId], ([isMobile, currentWorkId], [, prevWorkId]) => {
+  if (!isMobile || currentWorkId !== prevWorkId) {
+    showDescriptionSheet.value = false;
+  }
+});
 const formattedUpdatedAt = computed(() =>
   workDetail.value?.lastChapterPublishedAt
     ? formatSiteDateTime(workDetail.value.lastChapterPublishedAt, 'second')
@@ -345,12 +359,20 @@ useSeoMeta({
             </div>
 
             <div class="detail-description">
-              <p class="line-clamp-4">
+              <p ref="descriptionElement" class="line-clamp-4 detail-description-text">
                 <strong class="description-label">简介：</strong>
-                <span v-tooltip="workDetail.description" v-copy="workDetail.description">
+                <span
+                  v-tooltip="props.mobile ? undefined : workDetail.description"
+                  v-copy="workDetail.description"
+                >
                   {{ workDetail.description }}
                 </span>
               </p>
+              <WorkDescriptionExpand
+                v-if="props.mobile && isDescriptionTruncated"
+                :expanded="showDescriptionSheet"
+                @expand="showDescriptionSheet = true"
+              />
             </div>
 
             <div class="yuri-concentration-box">
@@ -441,6 +463,11 @@ useSeoMeta({
   </div>
 
   <WorkShareDialog v-model="showShareDialog" :work="workDetail" :share-url />
+  <WorkDescriptionSheet
+    v-model="showDescriptionSheet"
+    :title="workDetail?.title"
+    :description="workDetail?.description"
+  />
 </template>
 
 <style scoped>
@@ -712,10 +739,15 @@ useSeoMeta({
   border-color: #e8dfd5;
 }
 .detail-description {
+  position: relative;
   font-size: 14px;
   line-height: 1.6;
   color: #7d5a5a;
   margin-bottom: 24px;
+}
+.detail-description-text {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .description-label {
   color: #9a8471;
@@ -1187,6 +1219,9 @@ useSeoMeta({
 }
 .detail-main-container--mobile .detail-info-content .info-content {
   overflow-wrap: anywhere;
+}
+.detail-main-container--mobile .line-clamp-4 {
+  min-height: 0;
 }
 .detail-main-container--mobile .detail-action-button {
   justify-content: center;

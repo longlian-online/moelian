@@ -1,4 +1,5 @@
 import { render } from 'vue';
+import type { AppContext } from 'vue';
 import { VTooltip } from 'vuetify/components';
 
 interface TooltipElement extends HTMLElement {
@@ -25,60 +26,51 @@ const resolveLocation = (arg: string | undefined): TooltipLocation => {
   return 'bottom';
 };
 
+const renderTooltip = (
+  el: TooltipElement,
+  text: string | undefined,
+  arg: string | undefined,
+  appContext: AppContext,
+) => {
+  if (!text) {
+    if (el._tooltipContainer) {
+      render(null, el._tooltipContainer);
+    }
+    el._tooltipVnode = undefined;
+    return;
+  }
+
+  el._tooltipContainer ??= document.createElement('div');
+
+  const vnode = h(
+    VTooltip,
+    {
+      activator: el,
+      location: resolveLocation(arg),
+      eager: true,
+      maxWidth: '400px',
+      // 须与 app.vue 中的 :global(.custom-tooltip-box) 样式选择器一致。
+      contentClass: 'custom-tooltip-box',
+    },
+    {
+      default: () => text,
+    },
+  );
+
+  vnode.appContext = appContext;
+  render(vnode, el._tooltipContainer);
+  el._tooltipVnode = vnode;
+};
+
 export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.vueApp.directive<TooltipElement, string | undefined, string, string>('tooltip', {
     mounted(el, binding) {
-      const text = binding.value;
-      if (!text) return;
-
-      const container = document.createElement('div');
-
-      const vnode = h(
-        VTooltip,
-        {
-          activator: el,
-          location: resolveLocation(binding.arg),
-          eager: true,
-          maxWidth: '400px',
-          // 须与 app.vue 中的 :global(.custom-tooltip-box) 样式选择器一致。
-          contentClass: 'custom-tooltip-box',
-        },
-        {
-          default: () => text,
-        },
-      );
-
-      vnode.appContext = nuxtApp.vueApp._context;
-      render(vnode, container);
-
-      el._tooltipVnode = vnode;
-      el._tooltipContainer = container;
+      renderTooltip(el, binding.value, binding.arg, nuxtApp.vueApp._context);
     },
 
     updated(el, binding) {
-      if (el._tooltipContainer && binding.value !== binding.oldValue) {
-        const text = binding.value;
-        if (!text) {
-          render(null, el._tooltipContainer);
-          return;
-        }
-
-        const vnode = h(
-          VTooltip,
-          {
-            activator: el,
-            location: resolveLocation(binding.arg),
-            eager: true,
-            maxWidth: '400px',
-            contentClass: 'custom-tooltip-box',
-          },
-          {
-            default: () => text,
-          },
-        );
-        vnode.appContext = nuxtApp.vueApp._context;
-        render(vnode, el._tooltipContainer);
-        el._tooltipVnode = vnode;
+      if (binding.value !== binding.oldValue) {
+        renderTooltip(el, binding.value, binding.arg, nuxtApp.vueApp._context);
       }
     },
 
@@ -86,6 +78,8 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (el._tooltipContainer) {
         render(null, el._tooltipContainer);
         el._tooltipContainer.remove();
+        el._tooltipContainer = undefined;
+        el._tooltipVnode = undefined;
       }
     },
   });

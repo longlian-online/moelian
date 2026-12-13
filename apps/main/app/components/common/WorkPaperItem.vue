@@ -9,10 +9,25 @@ const props = defineProps<{
 const workPath = computed(
   () => `/${props.work.contentType === 'Novel' ? 'novel' : 'manga'}/${props.work.id}`,
 );
+const { isMobile } = useDevice();
+const descriptionElement = useTemplateRef<HTMLElement>('descriptionElement');
+const showDescriptionSheet = ref(false);
+const hasDescription = computed(() => Boolean(props.work.description.trim()));
+const isDescriptionTruncated = useTextTruncation(
+  descriptionElement,
+  () => isMobile.value && hasDescription.value,
+  () => props.work.description,
+);
+
+watch([isMobile, () => props.work.id], ([mobile, currentId], [, prevId]) => {
+  if (!mobile || currentId !== prevId) {
+    showDescriptionSheet.value = false;
+  }
+});
 </script>
 
 <template>
-  <NuxtLink class="work-paper-item" :to="workPath">
+  <article class="work-paper-item">
     <div class="work-paper-content">
       <div class="work-paper-cover">
         <Book3D
@@ -27,7 +42,9 @@ const workPath = computed(
         />
       </div>
       <div class="work-paper-info">
-        <h3 class="work-paper-title">{{ work.title }}</h3>
+        <h3 class="work-paper-title">
+          <NuxtLink class="work-paper-link" :to="workPath">{{ work.title }}</NuxtLink>
+        </h3>
         <div class="work-paper-credits">
           <span class="work-paper-author" :title="work.author">
             {{ work.author || '未知作者' }}
@@ -36,9 +53,17 @@ const workPath = computed(
             {{ work.group.trim() }}
           </span>
         </div>
-        <p class="work-paper-description">
-          {{ work.description || '暂无简介，点击了解作品详情。' }}
-        </p>
+        <div class="work-paper-description-box">
+          <p ref="descriptionElement" class="work-paper-description">
+            {{ work.description || '暂无简介，点击了解作品详情。' }}
+          </p>
+          <WorkDescriptionExpand
+            v-if="isMobile && isDescriptionTruncated"
+            variant="paper"
+            :expanded="showDescriptionSheet"
+            @expand="showDescriptionSheet = true"
+          />
+        </div>
         <div class="work-paper-meta">
           <span
             v-if="showType"
@@ -61,18 +86,24 @@ const workPath = computed(
         </div>
       </div>
     </div>
-  </NuxtLink>
+    <WorkDescriptionSheet
+      v-if="isMobile && hasDescription"
+      v-model="showDescriptionSheet"
+      :title="work.title"
+      :description="work.description"
+    />
+  </article>
 </template>
 
 <style scoped>
 .work-paper-item {
+  position: relative;
   display: block;
   width: 100%;
   min-width: 0;
   padding: 17px 0;
   margin: 0;
   border-bottom: 1px dashed #e5dacb;
-  text-decoration: none;
   color: inherit;
   cursor: pointer;
 }
@@ -81,9 +112,25 @@ const workPath = computed(
   border-bottom: 0;
 }
 
-.work-paper-item:focus-visible {
+.work-paper-item:has(.work-paper-link:focus-visible) {
   outline: 2px solid #c3c6af;
   outline-offset: 3px;
+}
+
+.work-paper-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.work-paper-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.work-paper-link:focus-visible {
+  outline: none;
 }
 
 .work-paper-content {
@@ -97,6 +144,8 @@ const workPath = computed(
 
 .work-paper-cover {
   position: relative;
+  z-index: 0;
+  isolation: isolate;
   width: 104px;
   height: 144px;
   flex-shrink: 0;
@@ -134,7 +183,6 @@ const workPath = computed(
   gap: 6px;
   justify-content: flex-start;
   align-self: stretch;
-  overflow: hidden;
   padding: 4px 0;
 }
 
@@ -184,13 +232,18 @@ const workPath = computed(
   color: #a14d20;
 }
 
+.work-paper-description-box {
+  position: relative;
+  margin: 0 0 auto;
+}
+
 .work-paper-description {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   line-clamp: 3;
   overflow: hidden;
-  margin: 0 0 auto;
+  margin: 0;
   font-size: 12px;
   line-height: 1.7;
   color: #9b8674;
