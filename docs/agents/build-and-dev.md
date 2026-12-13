@@ -8,20 +8,21 @@
 - **安装与准备**：执行 `pnpm install` 会通过 `prepare` 自动激活 Lefthook Git 钩子、生成 Prisma Client 并准备 Nuxt 类型。缺少生成产物时运行 `pnpm prepare`（或单独执行 `pnpm db:generate` 与 `pnpm -F @moelian/main exec nuxt prepare`）。
 - **工具维护的生成产物**：`packages/db/src/generated/prisma/`、`apps/admin/src/routeTree.gen.ts`、`.nuxt/`、`.output/`、`dist/` 与 `node_modules/` 均由工具生成维护，禁止手工编辑。
 
-## 本地与 SIT 开发编排（`pnpm dev`）
+## 本地与多环境开发编排（`pnpm dev`）
 
-统一通过 `pnpm dev`（[scripts/dev.mts](../../scripts/dev.mts)）启动本地栈，常用模式见 `pnpm dev --help`：
+统一通过 `pnpm dev`（[scripts/dev.mts](../../scripts/dev.mts)）启动本地栈，应用选择（`--api` / `--admin` / `--main` / `--all`）与环境来源（`-e mock | env | <name>`）彻底正交，代码不硬编码任何环境名；常用模式见 `pnpm dev --help`：
 
-| 场景                         | 命令                                                             | 关键行为                                                                                                                                                    |
-| ---------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 零配置本地后台 / 主站 / 全栈 | `pnpm dev --admin` / `--main` / `--admin --main`                 | 零 `.env` 启动：拉起本地 PG 17（`:55432`）与 Redis 7（`:56379`）、同步迁移、空库幂等灌入 `admin / admin123` 与样板数据、启用 `.local/storage/` 本地磁盘存储 |
-| 仅启动本地 API               | `pnpm dev --api`                                                 | 本地 PG 17 + API 服务 + Scalar `/docs`                                                                                                                      |
-| 本地后端直连 SIT 库与 COS    | `pnpm dev --admin --env sit`                                     | 读取 `.env.sit.local`，强制 COS 驱动，锁定禁止自动迁移与重置                                                                                                |
-| 纯前端连远端 SIT API         | `pnpm dev --main --api sit` / `--admin --api sit`                | 免 Docker/DB，经前端同源代理转发至 `SIT_API_URL`                                                                                                            |
-| 辅助运维                     | `pnpm dev doctor` / `pnpm dev down` / `--reset` / `--no-gateway` | 环境体检 / 停容器 / 重建本地库（仅 `local` 白名单放行）/ 跳过 OrbStack HTTPS 网关                                                                           |
+| 场景                           | 命令                                                             | 关键行为                                                                                                                                                      |
+| ------------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 交互式两步选择                 | `pnpm dev` / `pnpm dev -e <name>`                                | TTY 下先多选 `api/admin/main`，再从内置 `mock` + 自动扫描到的 `.env` 与 `.env.<name>.local` 中单选（自动记忆到 `.local/dev-state.json`）                      |
+| 零配置本地全栈（默认 mock）    | `pnpm dev --api --admin` / `pnpm dev --all`                      | 默认 `-e mock`，完全忽略所有 `.env*`：拉起本地 PG 17（`:55432`）、同步迁移、空库幂等灌入 `moelian_admin / Moelian.Dev2026` 与样板数据、启用 `.local/storage/` |
+| 按环境文件启动（含 `--api`）   | `pnpm dev --api --admin -e env` / `-e <name>`                    | 严格 SSOT 全量透传 `.env` 或 `.env.<name>.local`（不静默回退）；compose 端口自动起容器，非本地 DB 自动锁死迁移/重置，前端接线至本地 API                       |
+| 纯前端连远端 API（免 `--api`） | `pnpm dev --main -e <name>` / `pnpm dev --admin -e <name>`       | 免 Docker 与 DB/COS 密钥，按 `NUXT_PUBLIC_API_BASE_URL` / `VITE_API_BASE_URL` 经开发态 `/api` 同源代理转发至远端 API                                          |
+| 仅启动本地 API                 | `pnpm dev --api`                                                 | 本地 PG 17 + API 服务 + Scalar `/docs`                                                                                                                        |
+| 辅助运维                       | `pnpm dev doctor` / `pnpm dev down` / `--reset` / `--no-gateway` | 环境体检与发现清单 / 停容器（PG + Redis + Caddy）/ 重建本地库（仅本地 DB + `--api` 允许）/ 跳过 OrbStack HTTPS 网关                                           |
 
-- **OrbStack 网关**：macOS 安装 OrbStack 时自动挂载绿锁 `https://*.moelian.orb.local`，否则优雅降级至 `localhost` 端口。
-- **环境变量红线**：个人本地端口覆写放 `.env.local`；连接远端 SIT 按 `.env.sit.example` 创建 `.env.sit.local`。`compose.yaml` 仅限本地开发。严禁读取、修改或提交本地真实 `.env` 文件。
+- **OrbStack 网关与运行期日志**：macOS 安装 OrbStack 时自动挂载绿锁 `https://*.moelian.orb.local`，否则优雅降级至 `localhost` 端口；运行期采用静默启动 + 源头降噪 + 单键聚焦切换（`a`/`1`/`2`/`3`/`e`/`r`/`u`/`c`/`h`/`q`），完整原始日志同步写入 `.local/logs/{api,admin,main}.log`。
+- **环境变量红线**：自定义环境通过根目录 `.env`（`-e env`）或任意 `.env.<name>.local`（`-e <name>`，如 `.env.sit.local` / `.env.pre.local` / `.env.uat.local`）声明，非 dev 专用文件可通过 `MOELIAN_DEV_IGNORE=true` 跳过交互扫描。`compose.yaml` 仅限本地开发。严禁读取、修改或提交本地真实 `.env` / `.env.*` 文件。
 - **独立数据库命令**：支持 `pnpm db:up`、`pnpm db:down`、`pnpm db:migrate`、`pnpm db:seed`、`pnpm db:reset`、`pnpm db:status`。
 
 ## 静态门禁与生产构建

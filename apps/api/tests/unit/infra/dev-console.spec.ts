@@ -8,6 +8,7 @@ import {
   formatDisplayBaseUrl,
   logStartupError,
   resolveConsoleFormat,
+  shouldSuppressDevHttpLog,
   shouldSuppressNestStartupLog,
 } from '#infra/observability/dev-console.ts';
 
@@ -36,13 +37,48 @@ describe('dev console (consola bridge)', () => {
     expect(resolveConsoleFormat('pretty', 'production', false)).toBe('pretty');
   });
 
-  it('开发态 info 级别默认折叠 NestJS 启动噪音，warn/error 与 debug 正常透出', () => {
+  it('开发态 info 级别默认折叠 NestJS 启动噪音与 LocksModule，warn/error 与 debug 正常透出', () => {
     expect(shouldSuppressNestStartupLog('info', 'RouterExplorer', 'info')).toBe(true);
     expect(shouldSuppressNestStartupLog('info', 'InstanceLoader', 'info')).toBe(true);
+    expect(shouldSuppressNestStartupLog('info', 'LocksModule', 'info')).toBe(true);
     expect(shouldSuppressNestStartupLog('warn', 'RouterExplorer', 'info')).toBe(false);
     expect(shouldSuppressNestStartupLog('error', 'InstanceLoader', 'info')).toBe(false);
     expect(shouldSuppressNestStartupLog('info', 'RouterExplorer', 'debug')).toBe(false);
+    expect(shouldSuppressNestStartupLog('info', 'LocksModule', 'debug')).toBe(false);
     expect(shouldSuppressNestStartupLog('info', 'ChapterUploadService', 'info')).toBe(false);
+  });
+
+  it('开发态默认静默 2xx 本地存储静态资源、CORS 预检与健康探针，4xx/5xx 与 debug 正常保留', () => {
+    expect(
+      shouldSuppressDevHttpLog(
+        { method: 'GET', route: '/__dev/storage/*key', status_code: 200 },
+        'info',
+      ),
+    ).toBe(true);
+    expect(
+      shouldSuppressDevHttpLog({ method: 'OPTIONS', route: 'unmatched', status_code: 204 }, 'info'),
+    ).toBe(true);
+    expect(
+      shouldSuppressDevHttpLog({ method: 'GET', route: '/healthz', status_code: 200 }, 'info'),
+    ).toBe(true);
+    expect(
+      shouldSuppressDevHttpLog({ method: 'GET', route: '/readyz', status_code: 200 }, 'info'),
+    ).toBe(true);
+    expect(
+      shouldSuppressDevHttpLog(
+        { method: 'GET', route: '/__dev/storage/*key', status_code: 404 },
+        'info',
+      ),
+    ).toBe(false);
+    expect(
+      shouldSuppressDevHttpLog(
+        { method: 'GET', route: '/__dev/storage/*key', status_code: 200 },
+        'debug',
+      ),
+    ).toBe(false);
+    expect(
+      shouldSuppressDevHttpLog({ method: 'GET', route: '/public/works', status_code: 200 }, 'info'),
+    ).toBe(false);
   });
 
   it('归一化通配监听地址与 IPv6 为可点击 URL', () => {
@@ -102,6 +138,26 @@ describe('dev console (consola bridge)', () => {
     expect(records).toHaveLength(2);
     expect(records[1]?.args[0]).toContain('Public:   https://api.moelian.orb.local');
     expect(records[1]?.args[0]).toContain('Storage:  local');
+
+    emitDevLog(
+      instance,
+      {
+        event: 'api.started',
+        url: 'http://localhost:3001',
+        public_url: 'https://api.moelian.orb.local',
+        storage_driver: 'local',
+        docs_enabled: true,
+        node_env: 'development',
+        startup_ms: 38,
+      },
+      'info',
+      { suppressStartupBox: true },
+    );
+    expect(records).toHaveLength(3);
+    expect(records[2]?.type).toBe('info');
+    expect(records[2]?.args[0]).toBe(
+      'Moelian API ready in 38ms · https://api.moelian.orb.local storage=local',
+    );
   });
 
   it('按 HTTP 状态码路由请求日志级别，并透传上下文与脱敏错误给 consola', () => {

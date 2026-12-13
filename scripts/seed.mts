@@ -22,17 +22,16 @@ const parsePort = (raw: string | undefined): number | undefined => {
 };
 
 const resolveSeedTarget = (): { databaseUrl: string; storageDir: string } => {
-  const localOverrides = loadEnvFileIfExists(resolve(REPO_ROOT, '.env.local')) ?? {};
-  const explicitUrl =
-    nonEmptyEnv(process.env.DATABASE_URL) ?? nonEmptyEnv(localOverrides.DATABASE_URL);
+  const dotEnvVars = loadEnvFileIfExists(resolve(REPO_ROOT, '.env')) ?? {};
+  const explicitUrl = nonEmptyEnv(process.env.DATABASE_URL) ?? nonEmptyEnv(dotEnvVars.DATABASE_URL);
   const port =
     parsePort(process.env.MOELIAN_DB_PORT) ??
-    parsePort(localOverrides.MOELIAN_DB_PORT) ??
+    parsePort(dotEnvVars.MOELIAN_DB_PORT) ??
     DEFAULT_LOCAL_DB_PORT;
   const databaseUrl = explicitUrl ?? buildDefaultLocalDatabaseUrl(port);
 
   const storageDir = resolveLocalStorageDir(REPO_ROOT, {
-    ...localOverrides,
+    ...dotEnvVars,
     ...(process.env.LOCAL_STORAGE_DIR !== undefined
       ? { LOCAL_STORAGE_DIR: process.env.LOCAL_STORAGE_DIR }
       : {}),

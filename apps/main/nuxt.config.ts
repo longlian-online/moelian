@@ -7,7 +7,13 @@ const parseOptionalPort = (raw: string | undefined): number | undefined => {
   return Number.isInteger(parsed) && parsed > 0 && parsed <= 65_535 ? parsed : undefined;
 };
 
+const nonEmptyEnv = (raw: string | undefined): string | undefined => {
+  const trimmed = raw?.trim();
+  return trimmed !== undefined && trimmed.length > 0 ? trimmed : undefined;
+};
+
 const devHmrClientPort = parseOptionalPort(process.env.MAIN_DEV_HMR_CLIENT_PORT);
+const devApiProxyTarget = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_TARGET);
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-05-15',
@@ -62,6 +68,17 @@ export default defineNuxtConfig({
     experimental: {
       asyncContext: true,
     },
+    ...(devApiProxyTarget !== undefined
+      ? {
+          devProxy: {
+            '/api': {
+              target: devApiProxyTarget,
+              changeOrigin: true,
+              prependPath: true,
+            },
+          },
+        }
+      : {}),
   },
   build: {
     transpile: ['vuetify'],

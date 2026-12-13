@@ -1,21 +1,36 @@
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { cancel, intro, isCancel, log, outro, select } from '@clack/prompts';
+import { cancel, intro, isCancel, log, multiselect, outro, select } from '@clack/prompts';
 import { defineCommand, runCommand } from 'citty';
 import pc from 'picocolors';
+
+import { isLocalDatabaseUrl } from '@moelian/db/local-guard';
 
 import { ensureDevInfrastructure, runDevDoctor, stopDevInfrastructure } from './dev/infra.mts';
 import {
   DevCliError,
+  discoverEnvFiles,
+  hasExplicitAppFlags,
+  isRemoteHttpUrl,
+  isValidDevEnvName,
   normalizeDevArgv,
+  redactUrlHost,
   resolveDevProfile,
+  resolveEnvFileName,
   resolveTargetPlan,
 } from './dev/profile.mts';
-import type { DevEnvName, ParsedDevCliOptions } from './dev/profile.mts';
+import type {
+  DevAppName,
+  DevEnvName,
+  DiscoveredEnvEntry,
+  ParsedDevCliOptions,
+} from './dev/profile.mts';
 import { runDevProcesses } from './dev/runner.mts';
 import { detectRuntime } from './dev/runtime.mts';
-import { loadEnvFileIfExists } from './local-env.mts';
+import { loadDevPromptState, saveDevPromptState } from './dev/state.mts';
+import { loadEnvFileIfExists, nonEmptyEnv } from './local-env.mts';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -23,87 +38,150 @@ const HELP_TEXT = [
   pc.bold('moelian dev'),
   '',
   pc.cyan('Usage:'),
-  '  pnpm dev [options]',
-  '  pnpm dev doctor',
-  '  pnpm dev down',
+  '  pnpm dev                          Interactive (1/2 apps -> 2/2 discovered envs)',
+  '  pnpm dev [apps...] [options]      Direct non-interactive launch',
+  '  pnpm dev doctor                   Check local toolchain, ports & discovered env files',
+  '  pnpm dev down                     Stop local containers (postgres, redis, gateway)',
+  '',
+  pc.cyan('Apps (select one or more):'),
+  '  --api                             Start @moelian/api',
+  '  --admin                           Start @moelian/admin',
+  '  --main                            Start @moelian/main',
+  '  --all                             Shortcut for --api --admin --main',
+  '',
+  pc.cyan('Environment (auto-discovered from .env & .env.<name>.local):'),
+  '  -e, --env <mock|env|name>         Target environment (default: mock)',
+  '                                      mock   -> zero-config Docker + Caddy (ignores .env*)',
+  '                                      env    -> .env',
+  '                                      <name> -> .env.<name>.local (e.g. sit, pre, uat)',
+  '',
+  pc.cyan('Modifiers:'),
+  '  --reset                           Reset local dev seed (local DB + --api only)',
+  '  --no-gateway                      Disable OrbStack Caddy gateway (localhost fallback)',
+  '  -v, --verbose                     Enable API debug logging (disable noise filter)',
+  '  -h, --help                        Show help',
   '',
   pc.cyan('Examples:'),
-  '  pnpm dev --admin              Local stack (PG 17, seed, local storage, API, Admin)',
-  '  pnpm dev --admin --env sit    Local API + Admin against SIT DB & COS',
-  '  pnpm dev --admin --api sit    Local Admin proxied to remote SIT API (no Docker)',
-  '  pnpm dev --api                Local API only',
-  '  pnpm dev --admin --reset      Reset local dev seed before starting',
-  '  pnpm dev --admin --no-gateway Disable OrbStack HTTPS gateway (localhost fallback)',
-  '',
-  pc.cyan('Options:'),
-  '  --admin                       Start @moelian/admin (auto-starts local API)',
-  '  --api [local|sit]             Start local API, or proxy to SIT API with "sit"',
-  '  --main                        Start @moelian/main (phase 4)',
-  '  --no-api                      Skip starting local API',
-  '  --env <local|sit>             Target environment (default: local)',
-  '  --reset                       Reset local dev seed before starting (local only)',
-  '  --no-gateway                  Disable OrbStack Caddy gateway (localhost fallback)',
-  '  --verbose                     Enable API debug logging',
-  '  -h, --help                    Show help',
+  '  pnpm dev --api --admin            Zero-config local mock (Docker PG + Caddy + API + Admin)',
+  '  pnpm dev --all                    Zero-config full stack (API + Admin + Main)',
+  '  pnpm dev --api --admin -e env     Start using .env (full passthrough)',
+  '  pnpm dev --api --admin -e sit     Local API -> .env.sit.local DB & COS + local Admin',
+  '  pnpm dev --main -e pre            Main only -> .env.pre.local API (/api proxy, no Docker)',
 ].join('\n');
 
-const promptInteractiveOptions = async (): Promise<ParsedDevCliOptions | null> => {
+const describeEnvEntryHint = (
+  entry: DiscoveredEnvEntry,
+  selectedApps: Array<DevAppName>,
+): string => {
+  if (selectedApps.includes('api')) {
+    const dbUrl = nonEmptyEnv(entry.vars.DATABASE_URL);
+    if (dbUrl === undefined) {
+      return `${entry.fileName} · missing DATABASE_URL`;
+    }
+    const dbScope = isLocalDatabaseUrl(dbUrl) ? 'local' : 'remote';
+    const driver = nonEmptyEnv(entry.vars.STORAGE_DRIVER);
+    const storageHint = driver ? ` · storage:${driver}` : '';
+    return `${entry.fileName} · db ${redactUrlHost(dbUrl)} (${dbScope})${storageHint}`;
+  }
+
+  const urls: Array<string> = [];
+  const missingKeys: Array<string> = [];
+  if (selectedApps.includes('admin')) {
+    const adminUrl = nonEmptyEnv(entry.vars.VITE_API_BASE_URL);
+    if (adminUrl !== undefined) {
+      if (!urls.includes(adminUrl)) urls.push(adminUrl);
+    } else {
+      missingKeys.push('VITE_API_BASE_URL');
+    }
+  }
+  if (selectedApps.includes('main')) {
+    const mainUrl = nonEmptyEnv(entry.vars.NUXT_PUBLIC_API_BASE_URL);
+    if (mainUrl !== undefined) {
+      if (!urls.includes(mainUrl)) urls.push(mainUrl);
+    } else {
+      missingKeys.push('NUXT_PUBLIC_API_BASE_URL');
+    }
+  }
+
+  if (missingKeys.length > 0) {
+    return `${entry.fileName} · missing ${missingKeys.join(' / ')}`;
+  }
+  const hasRemote = urls.some((url) => isRemoteHttpUrl(url));
+  const targetLabel = urls.join(', ');
+  return hasRemote
+    ? `${entry.fileName} · /api proxy -> ${targetLabel} (no Docker)`
+    : `${entry.fileName} · -> ${targetLabel}`;
+};
+
+const promptInteractiveOptions = async (
+  preset?: Partial<ParsedDevCliOptions>,
+): Promise<ParsedDevCliOptions | null> => {
+  const savedState = loadDevPromptState(REPO_ROOT);
+  const presetEnv =
+    preset?.env !== undefined && isValidDevEnvName(preset.env) ? preset.env : undefined;
+
   intro(pc.cyan('moelian dev'));
 
-  const targetChoice = await select({
-    message: 'Select target',
+  const appsChoice = await multiselect<DevAppName>({
+    message: presetEnv ? `Select apps to start (${presetEnv})` : '1/2 Select apps to start',
+    initialValues: savedState.apps,
+    required: true,
     options: [
-      { value: 'admin', label: 'Admin + API', hint: 'default' },
-      { value: 'api', label: 'API only' },
-      {
-        value: 'admin-sit-api',
-        label: 'Admin -> remote SIT API',
-        hint: 'Vite /api proxy, no Docker',
-      },
-      { value: 'all', label: 'All (Admin + Main + API)' },
+      { value: 'api', label: 'api', hint: 'NestJS backend (:3001)' },
+      { value: 'admin', label: 'admin', hint: 'Admin console (:5173)' },
+      { value: 'main', label: 'main', hint: 'Public reader site (:3000)' },
     ],
   });
-  if (isCancel(targetChoice)) {
+  if (isCancel(appsChoice)) {
     cancel('Cancelled.');
     return null;
   }
 
-  if (targetChoice === 'admin-sit-api') {
-    return {
-      admin: true,
-      api: false,
-      main: false,
-      apiTarget: 'sit',
-      noApi: false,
-      env: 'local',
-      reset: false,
-      noGateway: false,
-      verbose: false,
-    };
+  let chosenEnv: DevEnvName;
+  if (presetEnv !== undefined) {
+    chosenEnv = presetEnv;
+  } else {
+    const discovered = discoverEnvFiles(REPO_ROOT);
+    const hasApi = appsChoice.includes('api');
+    const mockHint = hasApi
+      ? 'zero-config · Docker PG 17 + Caddy HTTPS + local storage (ignores .env*)'
+      : 'zero-config · connect to local API (ignores .env*)';
+
+    const envOptions: Array<{ value: DevEnvName; label: string; hint: string }> = [
+      { value: 'mock', label: 'mock', hint: mockHint },
+      ...discovered.map((entry) => ({
+        value: entry.name,
+        label: entry.name,
+        hint: describeEnvEntryHint(entry, appsChoice),
+      })),
+    ];
+
+    const availableValues = new Set(envOptions.map((item) => item.value));
+    const initialEnv: DevEnvName = availableValues.has(savedState.env) ? savedState.env : 'mock';
+
+    const envChoice = await select<DevEnvName>({
+      message: '2/2 Select environment',
+      initialValue: initialEnv,
+      options: envOptions,
+    });
+    if (isCancel(envChoice)) {
+      cancel('Cancelled.');
+      return null;
+    }
+    chosenEnv = envChoice;
   }
 
-  const envChoice = await select({
-    message: 'Select environment',
-    options: [
-      { value: 'local', label: 'local', hint: 'Docker PG 17 + local storage' },
-      { value: 'sit', label: 'sit', hint: '.env.sit.local -> remote DB & COS' },
-    ],
-  });
-  if (isCancel(envChoice)) {
-    cancel('Cancelled.');
-    return null;
-  }
+  saveDevPromptState(REPO_ROOT, { apps: [...appsChoice], env: chosenEnv });
 
-  const env: DevEnvName = envChoice === 'sit' ? 'sit' : 'local';
   return {
-    admin: targetChoice === 'admin' || targetChoice === 'all',
-    api: targetChoice === 'api',
-    main: targetChoice === 'all',
-    noApi: false,
-    env,
-    reset: false,
-    noGateway: false,
-    verbose: false,
+    api: appsChoice.includes('api'),
+    admin: appsChoice.includes('admin'),
+    main: appsChoice.includes('main'),
+    all: false,
+    env: chosenEnv,
+    reset: preset?.reset ?? false,
+    noGateway: preset?.noGateway ?? false,
+    verbose: preset?.verbose ?? false,
   };
 };
 
@@ -111,8 +189,15 @@ const runDevFlow = async (options: ParsedDevCliOptions): Promise<void> => {
   const plan = resolveTargetPlan(options);
   const runtime = await detectRuntime();
 
-  const localEnvOverrides = loadEnvFileIfExists(resolve(REPO_ROOT, '.env.local'));
-  const sitEnvVars = loadEnvFileIfExists(resolve(REPO_ROOT, '.env.sit.local'));
+  if (existsSync(resolve(REPO_ROOT, '.env.local'))) {
+    log.warn(
+      '.env.local is not auto-discovered; use .env (-e env) or .env.<name>.local (-e <name>).',
+    );
+  }
+
+  const envFileName = resolveEnvFileName(plan.env);
+  const envFileVars =
+    envFileName === null ? null : loadEnvFileIfExists(resolve(REPO_ROOT, envFileName));
 
   const profile = resolveDevProfile({
     repoRoot: REPO_ROOT,
@@ -120,8 +205,7 @@ const runDevFlow = async (options: ParsedDevCliOptions): Promise<void> => {
     containerRuntime: runtime.containerRuntime,
     orbstackHttpsEnabled: runtime.orbstackHttpsEnabled,
     noGateway: options.noGateway,
-    localEnvOverrides,
-    sitEnvVars,
+    envFileVars,
   });
 
   await ensureDevInfrastructure(profile, runtime);
@@ -131,7 +215,7 @@ const runDevFlow = async (options: ParsedDevCliOptions): Promise<void> => {
 const downCommand = defineCommand({
   meta: {
     name: 'down',
-    description: 'Stop local dev containers (postgres, gateway)',
+    description: 'Stop local dev containers (postgres, redis, gateway)',
   },
   async run() {
     await stopDevInfrastructure(REPO_ROOT);
@@ -155,12 +239,11 @@ const mainCommand = defineCommand({
     description: 'Moelian local dev orchestrator',
   },
   args: {
+    api: { type: 'boolean', default: false },
     admin: { type: 'boolean', default: false },
-    'api-app': { type: 'boolean', default: false },
-    'api-target': { type: 'string' },
     main: { type: 'boolean', default: false },
-    'skip-api': { type: 'boolean', default: false },
-    env: { type: 'string', default: 'local' },
+    all: { type: 'boolean', default: false },
+    env: { type: 'string', default: 'mock' },
     reset: { type: 'boolean', default: false },
     'skip-gateway': { type: 'boolean', default: false },
     verbose: { type: 'boolean', default: false },
@@ -175,12 +258,31 @@ const mainCommand = defineCommand({
       return;
     }
 
+    const hasApps = args.api || args.admin || args.main || args.all;
+    if (!hasApps && process.stdin.isTTY && process.stdout.isTTY) {
+      const normalizedEnv = args.env.trim().toLowerCase();
+      if (!isValidDevEnvName(normalizedEnv)) {
+        throw new DevCliError(
+          `Invalid --env value: "${args.env}" (expected lowercase letters, digits, or hyphens)`,
+        );
+      }
+      const interactive = await promptInteractiveOptions({
+        env: normalizedEnv,
+        reset: args.reset,
+        noGateway: args['skip-gateway'],
+        verbose: args.verbose,
+      });
+      if (interactive !== null) {
+        await runDevFlow(interactive);
+      }
+      return;
+    }
+
     await runDevFlow({
+      api: args.api,
       admin: args.admin,
-      api: args['api-app'],
       main: args.main,
-      apiTarget: args['api-target'],
-      noApi: args['skip-api'],
+      all: args.all,
       env: args.env,
       reset: args.reset,
       noGateway: args['skip-gateway'],
@@ -209,8 +311,13 @@ if (rawArgv.length === 0) {
   process.stdout.write(`${HELP_TEXT}\n`);
 } else {
   try {
+    const normalized = normalizeDevArgv(rawArgv);
+    const hasApps = hasExplicitAppFlags(normalized);
+    if (!isSubcommand && !hasApps && !(process.stdin.isTTY && process.stdout.isTTY)) {
+      throw new DevCliError('No app selected (pass --api, --admin, --main, or --all)');
+    }
     await runCommand(mainCommand, {
-      rawArgs: normalizeDevArgv(rawArgv),
+      rawArgs: normalized,
     });
   } catch (error: unknown) {
     if (error instanceof DevCliError) {

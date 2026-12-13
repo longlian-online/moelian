@@ -1,14 +1,16 @@
-import { relative } from 'node:path';
-import { createInterface } from 'node:readline';
+import { relative, resolve } from 'node:path';
+import { createInterface, emitKeypressEvents } from 'node:readline';
+import type { Key } from 'node:readline';
 import type { Readable } from 'node:stream';
 
-import { log, note } from '@clack/prompts';
+import { log, note, spinner } from '@clack/prompts';
 import { execa } from 'execa';
 import type { ResultPromise } from 'execa';
 import pc from 'picocolors';
 
 import { DEV_SEED_ACCOUNTS } from '../seed/accounts.mts';
-import { DevCliError, MANAGED_CHILD_ENV_KEYS } from './profile.mts';
+import { DevLogMultiplexer, formatShortcutLines } from './log-mux.mts';
+import { DevCliError, isManagedChildEnvKey } from './profile.mts';
 import type { DevAppName, ResolvedDevProfile } from './profile.mts';
 import { isPortInUse, waitForHttpReady } from './runtime.mts';
 
@@ -16,32 +18,24 @@ interface ManagedProcess {
   app: DevAppName;
   child: ResultPromise;
   exited: boolean;
+  restarting: boolean;
 }
 
-const APP_TAG_STYLE: Readonly<Record<DevAppName, (label: string) => string>> = {
-  api: (label) => pc.cyan(label),
-  admin: (label) => pc.magenta(label),
-  main: (label) => pc.blue(label),
-};
-
-const pipePrefixedLines = (
-  stream: Readable | null | undefined,
-  app: DevAppName,
-  target: NodeJS.WriteStream,
-): void => {
-  if (!stream) return;
-  const tag = APP_TAG_STYLE[app](`[${app.padEnd(5)}]`);
-  const rl = createInterface({ input: stream, crlfDelay: Infinity });
-  rl.on('line', (line) => {
-    target.write(`${tag} ${line}\n`);
-  });
-};
+interface AppLaunchSpec {
+  args: Array<string>;
+  env: Record<string, string>;
+  probeTarget: string | Array<string>;
+  timeoutMs: number;
+  acceptAnyResponse?: boolean;
+}
 
 const buildCleanChildEnv = (envOverrides: Record<string, string>): NodeJS.ProcessEnv => {
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
-  // 清除宿主 Shell 可能残留的受管环境变量，避免在 --no-gateway 或切换 local/sit 时串味。
-  for (const key of MANAGED_CHILD_ENV_KEYS) {
-    Reflect.deleteProperty(childEnv, key);
+  // 按受管前缀与键集合清除宿主 Shell 残留变量，避免跨环境切换串味。
+  for (const key of Object.keys(childEnv)) {
+    if (isManagedChildEnvKey(key)) {
+      Reflect.deleteProperty(childEnv, key);
+    }
   }
   Object.assign(childEnv, envOverrides);
   if (process.env.NO_COLOR === undefined) {
@@ -50,53 +44,152 @@ const buildCleanChildEnv = (envOverrides: Record<string, string>): NodeJS.Proces
   return childEnv;
 };
 
-const renderSummaryCard = (profile: ResolvedDevProfile): void => {
-  const isSit = profile.plan.env === 'sit' || profile.plan.apiMode === 'sit';
+const getLaunchSpec = (profile: ResolvedDevProfile, app: DevAppName): AppLaunchSpec => {
+  if (app === 'api') {
+    return {
+      args: ['--silent', '-F', '@moelian/api', 'dev'],
+      env: profile.apiEnv,
+      probeTarget: `http://127.0.0.1:${profile.ports.api}/healthz`,
+      timeoutMs: 45_000,
+    };
+  }
+  if (app === 'admin') {
+    return {
+      args: ['--silent', '-F', '@moelian/admin', 'dev', '--', '--clearScreen', 'false'],
+      env: profile.adminEnv,
+      probeTarget: [
+        `http://127.0.0.1:${profile.ports.admin}/`,
+        `http://[::1]:${profile.ports.admin}/`,
+      ],
+      timeoutMs: 30_000,
+      acceptAnyResponse: true,
+    };
+  }
+  return {
+    args: ['--silent', '-F', '@moelian/main', 'dev'],
+    env: profile.mainEnv,
+    // Nuxt 启动期会先返回 503 加载页，探测零 API 依赖的 /robots.txt 200 确保 Nitro 已真实就绪。
+    probeTarget: `http://127.0.0.1:${profile.ports.main}/robots.txt`,
+    timeoutMs: 60_000,
+  };
+};
+
+const pipeLinesToMux = (
+  stream: Readable | null | undefined,
+  app: DevAppName,
+  streamName: 'stdout' | 'stderr',
+  mux: DevLogMultiplexer,
+): void => {
+  if (!stream) return;
+  const rl = createInterface({ input: stream, crlfDelay: Infinity });
+  rl.on('line', (line) => {
+    mux.push(app, streamName, line);
+  });
+};
+
+const renderSummaryCard = (
+  profile: ResolvedDevProfile,
+  options: { externalLocalApiReady?: boolean; interactiveKeys: boolean },
+): void => {
+  const hasApi = profile.plan.apps.includes('api');
+  const hasAdmin = profile.plan.apps.includes('admin');
+  const hasMain = profile.plan.apps.includes('main');
   const lines: Array<string> = [];
 
-  if (profile.plan.apps.includes('admin')) {
-    lines.push(`Admin:    ${pc.bold(profile.urls.admin)}`);
+  lines.push(`Env:      ${pc.cyan(profile.envSourceLabel)}`);
+
+  if (hasAdmin) {
+    const targetNote = profile.proxyTargets.admin
+      ? pc.yellow(` (/api proxy -> ${profile.proxyTargets.admin})`)
+      : hasApi
+        ? pc.dim(' (-> local API)')
+        : '';
+    lines.push(`Admin:    ${pc.bold(profile.urls.admin)}${targetNote}`);
   }
-  if (profile.plan.apps.includes('api') || profile.plan.apiMode === 'sit') {
-    lines.push(`API:      ${pc.bold(profile.urls.api)}`);
+  if (hasMain) {
+    const targetNote = profile.proxyTargets.main
+      ? pc.yellow(` (/api proxy -> ${profile.proxyTargets.main})`)
+      : hasApi
+        ? pc.dim(' (-> local API)')
+        : '';
+    lines.push(`Main:     ${pc.bold(profile.urls.main)}${targetNote}`);
   }
-  if (profile.plan.apps.includes('api')) {
+  if (hasApi) {
+    const apiTarget = profile.remoteSummary?.dbHost
+      ? pc.yellow(` (-> ${profile.remoteSummary.dbHost})`)
+      : '';
+    lines.push(`API:      ${pc.bold(profile.urls.api)}${apiTarget}`);
     lines.push(`Docs:     ${profile.urls.docs}`);
-  }
-  if (profile.plan.apps.includes('main')) {
-    lines.push(`Main:     ${pc.bold(profile.urls.main)}`);
+  } else if (profile.expectsExternalLocalApi) {
+    const statusHint =
+      options.externalLocalApiReady === false
+        ? pc.yellow(' (not listening yet — start api separately or include --api)')
+        : pc.dim(' (external local API)');
+    lines.push(`API:      ${profile.urls.api}${statusHint}`);
   }
 
   lines.push('');
 
-  if (isSit) {
-    if (profile.plan.apiMode === 'sit') {
-      lines.push(`Mode:     ${pc.yellow('Vite /api proxy -> SIT API (no containers)')}`);
+  if (profile.isRemoteMode) {
+    if (profile.remoteSummary?.dbHost) {
+      const cosLabel = profile.remoteSummary.cosBucket
+        ? ` · COS ${pc.yellow(profile.remoteSummary.cosBucket)}`
+        : '';
+      lines.push(`Remote:   ${pc.yellow(profile.remoteSummary.dbHost)}${cosLabel}`);
+      lines.push(`Guards:   ${pc.yellow('remote DB detected · migrate / seed / reset locked')}`);
     } else {
-      lines.push(
-        `Remote:   ${pc.yellow(profile.sitSummary?.dbHost ?? 'SIT')} · COS ${pc.yellow(profile.sitSummary?.cosBucket ?? '-')}`,
-      );
-      lines.push(`Guards:   ${pc.yellow('migrate / seed / reset disabled')}`);
+      lines.push(`Mode:     ${pc.yellow('frontend-only /api proxy (no containers)')}`);
     }
     lines.push(
       `Gateway:  ${profile.useGateway ? 'OrbStack HTTPS (*.moelian.orb.local)' : 'localhost'}`,
     );
-    note(lines.join('\n'), pc.bgYellow(pc.black(' SIT · REMOTE ENVIRONMENT ')));
-    return;
+  } else {
+    lines.push(
+      `Gateway:  ${profile.useGateway ? pc.green('OrbStack HTTPS (*.moelian.orb.local)') : pc.yellow('localhost')}`,
+    );
+    if (hasApi) {
+      if (profile.storageDriver === 'local') {
+        const storagePath = relative(profile.repoRoot, profile.localStorageDir) || '.';
+        lines.push(`Storage:  local (${storagePath})`);
+      } else {
+        lines.push(`Storage:  ${profile.storageDriver}`);
+      }
+      if (profile.canAutoMigrateAndSeed) {
+        lines.push(
+          `Login:    ${pc.green(`${DEV_SEED_ACCOUNTS.admin.username} / ${DEV_SEED_ACCOUNTS.admin.password}`)}`,
+        );
+        lines.push(
+          `          ${pc.dim(`${DEV_SEED_ACCOUNTS.editor.username} / ${DEV_SEED_ACCOUNTS.editor.password} (editor)`)}`,
+        );
+      }
+    }
   }
 
-  lines.push(
-    `Gateway:  ${profile.useGateway ? pc.green('OrbStack HTTPS (*.moelian.orb.local)') : pc.yellow('localhost (Vite /api proxy)')}`,
-  );
-  if (profile.plan.apps.includes('api')) {
-    const storagePath = relative(profile.repoRoot, profile.localStorageDir) || '.';
-    lines.push(`Storage:  local (${storagePath})`);
-    lines.push(
-      `Login:    ${pc.green(`${DEV_SEED_ACCOUNTS.admin.username} / ${DEV_SEED_ACCOUNTS.admin.password}`)}  ${pc.dim(`(${DEV_SEED_ACCOUNTS.editor.username} / ${DEV_SEED_ACCOUNTS.editor.password})`)}`,
-    );
+  lines.push(`Logs:     ${pc.dim('.local/logs/{' + profile.plan.apps.join(',') + '}.log')}`);
+  if (options.interactiveKeys) {
+    const initialView =
+      profile.plan.apps.length === 1 && profile.plan.apps[0] !== undefined
+        ? profile.plan.apps[0]
+        : 'all';
+    const [viewKeys, actionKeys] = formatShortcutLines(profile.plan.apps, initialView);
+    lines.push(`Keys:     ${viewKeys}`);
+    lines.push(`          ${actionKeys}`);
+  } else {
+    lines.push(pc.dim('Ctrl+C to stop · pnpm dev down to stop containers'));
   }
-  lines.push(pc.dim('Ctrl+C to stop · pnpm dev down to stop containers'));
-  note(lines.join('\n'), pc.green('moelian dev ready'));
+
+  const remoteBadge = profile.plan.env === 'env' ? 'REMOTE' : profile.plan.env.toUpperCase();
+  const title = profile.isRemoteMode
+    ? pc.bgYellow(
+        pc.black(
+          hasApi
+            ? ` ${remoteBadge} · LOCAL API -> REMOTE INFRA `
+            : ` ${remoteBadge} · REMOTE API PROXY `,
+        ),
+      )
+    : pc.green('moelian dev ready');
+
+  note(lines.join('\n'), title);
 };
 
 const signalProcessTree = (proc: ManagedProcess, signal: NodeJS.Signals): void => {
@@ -113,14 +206,25 @@ const signalProcessTree = (proc: ManagedProcess, signal: NodeJS.Signals): void =
   proc.child.kill(signal);
 };
 
-const terminateChildren = async (processes: Array<ManagedProcess>): Promise<void> => {
-  for (const proc of processes) {
+const terminateProcess = async (proc: ManagedProcess): Promise<void> => {
+  signalProcessTree(proc, 'SIGTERM');
+  const forceKillTimer = setTimeout(() => {
+    signalProcessTree(proc, 'SIGKILL');
+  }, 5000);
+  forceKillTimer.unref();
+  await Promise.allSettled([proc.child]);
+  clearTimeout(forceKillTimer);
+};
+
+const terminateChildren = async (processes: Iterable<ManagedProcess>): Promise<void> => {
+  const list = [...processes];
+  for (const proc of list) {
     signalProcessTree(proc, 'SIGTERM');
   }
 
-  const waitAll = Promise.allSettled(processes.map((proc) => proc.child));
+  const waitAll = Promise.allSettled(list.map((proc) => proc.child));
   const forceKillTimer = setTimeout(() => {
-    for (const proc of processes) {
+    for (const proc of list) {
       signalProcessTree(proc, 'SIGKILL');
     }
   }, 5000);
@@ -131,15 +235,25 @@ const terminateChildren = async (processes: Array<ManagedProcess>): Promise<void
 };
 
 export const runDevProcesses = async (profile: ResolvedDevProfile): Promise<void> => {
-  const processes: Array<ManagedProcess> = [];
+  const processes = new Map<DevAppName, ManagedProcess>();
   const abortController = new AbortController();
+  const interactiveKeys = process.stdin.isTTY && process.stdout.isTTY;
+  const mux = new DevLogMultiplexer({
+    apps: profile.plan.apps,
+    verbose: profile.plan.verbose,
+    logDir: resolve(profile.repoRoot, '.local', 'logs'),
+  });
+
   let exitCode = 0;
+  let isRestarting = false;
+  let externalLocalApiReady: boolean | undefined;
 
   const isShuttingDown = (): boolean => abortController.signal.aborted;
 
   const requestShutdown = (code: number): void => {
     if (abortController.signal.aborted) return;
     exitCode = code;
+    mux.pauseLive();
     abortController.abort();
   };
 
@@ -151,14 +265,11 @@ export const runDevProcesses = async (profile: ResolvedDevProfile): Promise<void
   process.once('SIGINT', onSignal);
   process.once('SIGTERM', onSignal);
 
-  const spawnManaged = (
-    app: DevAppName,
-    args: Array<string>,
-    envOverrides: Record<string, string>,
-  ): ManagedProcess => {
-    const child = execa('pnpm', args, {
+  const spawnManaged = (app: DevAppName): ManagedProcess => {
+    const spec = getLaunchSpec(profile, app);
+    const child = execa('pnpm', spec.args, {
       cwd: profile.repoRoot,
-      env: buildCleanChildEnv(envOverrides),
+      env: buildCleanChildEnv(spec.env),
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
@@ -166,27 +277,33 @@ export const runDevProcesses = async (profile: ResolvedDevProfile): Promise<void
       detached: process.platform !== 'win32',
       killSignal: 'SIGTERM',
     });
-    pipePrefixedLines(child.stdout, app, process.stdout);
-    pipePrefixedLines(child.stderr, app, process.stderr);
 
-    const managed: ManagedProcess = { app, child, exited: false };
-    void child.finally(() => {
+    pipeLinesToMux(child.stdout, app, 'stdout', mux);
+    pipeLinesToMux(child.stderr, app, 'stderr', mux);
+
+    const managed: ManagedProcess = { app, child, exited: false, restarting: false };
+    processes.set(app, managed);
+
+    const watchExit = async (): Promise<void> => {
+      const res = await child;
       managed.exited = true;
-    });
-    processes.push(managed);
+      if (!managed.restarting && !isShuttingDown() && mux.isLive()) {
+        log.error(`${app} exited unexpectedly (code ${res.exitCode ?? 'unknown'})`);
+        const code = typeof res.exitCode === 'number' && res.exitCode !== 0 ? res.exitCode : 1;
+        requestShutdown(code);
+      }
+    };
+    void watchExit();
+
     return managed;
   };
 
   // 使用局部 probeSettled 标志确保就绪后或终止期间不会因悬空 Promise 抛出未捕获拒绝。
-  const waitForProcessReady = async (
-    proc: ManagedProcess,
-    probeTarget: string | Array<string>,
-    options: { timeoutMs: number; acceptAnyResponse?: boolean },
-  ): Promise<void> => {
+  const waitForProcessReady = async (proc: ManagedProcess, spec: AppLaunchSpec): Promise<void> => {
     let probeSettled = false;
     const watchEarlyExit = async (): Promise<void> => {
       const res = await proc.child;
-      if (probeSettled || isShuttingDown()) {
+      if (probeSettled || isShuttingDown() || proc.restarting) {
         return;
       }
       throw new DevCliError(`${proc.app} exited before ready (code ${res.exitCode ?? 'unknown'})`);
@@ -194,10 +311,10 @@ export const runDevProcesses = async (profile: ResolvedDevProfile): Promise<void
 
     try {
       await Promise.race([
-        waitForHttpReady(probeTarget, {
-          timeoutMs: options.timeoutMs,
+        waitForHttpReady(spec.probeTarget, {
+          timeoutMs: spec.timeoutMs,
           signal: abortController.signal,
-          acceptAnyResponse: options.acceptAnyResponse,
+          acceptAnyResponse: spec.acceptAnyResponse,
         }),
         watchEarlyExit(),
       ]);
@@ -206,14 +323,119 @@ export const runDevProcesses = async (profile: ResolvedDevProfile): Promise<void
     }
   };
 
-  const watchUnexpectedExit = async (proc: ManagedProcess): Promise<void> => {
-    const res = await proc.child;
-    if (!isShuttingDown()) {
-      log.error(`${proc.app} exited unexpectedly (code ${res.exitCode ?? 'unknown'})`);
-      const code = typeof res.exitCode === 'number' && res.exitCode !== 0 ? res.exitCode : 1;
-      requestShutdown(code);
+  const startAppWithSpinner = async (app: DevAppName): Promise<void> => {
+    const spec = getLaunchSpec(profile, app);
+    const startedAt = performance.now();
+    const spin = spinner();
+    spin.start(`Starting ${app}...`);
+    const proc = spawnManaged(app);
+
+    try {
+      await waitForProcessReady(proc, spec);
+      if (isShuttingDown()) {
+        spin.stop(`Stopped ${app}`);
+        return;
+      }
+      const elapsedMs = Math.max(1, Math.round(performance.now() - startedAt));
+      mux.markAppReady(app);
+      spin.stop(`${app} ready in ${elapsedMs}ms`);
+    } catch (error: unknown) {
+      spin.error(`${app} failed to start`);
+      mux.dumpBootBuffer(app);
+      throw error;
     }
   };
+
+  const restartApps = async (targets: Array<DevAppName>): Promise<void> => {
+    if (isRestarting || isShuttingDown()) return;
+    isRestarting = true;
+    try {
+      for (const app of targets) {
+        if (isShuttingDown()) break;
+        mux.writeNotice(`Restarting ${app}...`);
+        const existing = processes.get(app);
+        if (existing) {
+          existing.restarting = true;
+          // oxlint-disable-next-line eslint/no-await-in-loop -- 串行重启目标服务以释放端口并等待就绪
+          await terminateProcess(existing);
+        }
+        mux.markAppBooting(app);
+        const spec = getLaunchSpec(profile, app);
+        const startedAt = performance.now();
+        const nextProc = spawnManaged(app);
+        try {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- 等待重启后服务就绪再继续下一个
+          await waitForProcessReady(nextProc, spec);
+          const elapsedMs = Math.max(1, Math.round(performance.now() - startedAt));
+          mux.markAppReady(app);
+          mux.writeNotice(`${app} restarted in ${elapsedMs}ms`);
+        } catch (error: unknown) {
+          mux.dumpBootBuffer(app);
+          log.error(error instanceof Error ? error.message : String(error));
+        }
+      }
+    } finally {
+      isRestarting = false;
+    }
+  };
+
+  const onKeypress = (_str: string, key: Key | undefined): void => {
+    if (!key || isShuttingDown()) return;
+    if (key.ctrl && key.name === 'c') {
+      log.info('Stopping dev servers...');
+      requestShutdown(0);
+      return;
+    }
+
+    const name = key.name ?? key.sequence;
+    if (name === 'q') {
+      log.info('Stopping dev servers...');
+      requestShutdown(0);
+      return;
+    }
+    if (name === 'a') {
+      mux.switchView('all');
+      return;
+    }
+    if (name === '1') {
+      mux.switchView('api');
+      return;
+    }
+    if (name === '2') {
+      mux.switchView('admin');
+      return;
+    }
+    if (name === '3') {
+      mux.switchView('main');
+      return;
+    }
+    if (name === 'e') {
+      mux.switchView('errors');
+      return;
+    }
+    if (name === 'c') {
+      mux.clearScreen();
+      return;
+    }
+    if (name === 'u') {
+      renderSummaryCard(profile, { externalLocalApiReady, interactiveKeys });
+      return;
+    }
+    if (name === 'h' || key.sequence === '?') {
+      mux.printHelp();
+      return;
+    }
+    if (name === 'r') {
+      const currentView = mux.getView();
+      const targets =
+        currentView === 'api' || currentView === 'admin' || currentView === 'main'
+          ? [currentView]
+          : [...profile.plan.apps];
+      void restartApps(targets);
+    }
+  };
+
+  let rawModeAttached = false;
 
   try {
     for (const app of profile.plan.apps) {
@@ -224,52 +446,49 @@ export const runDevProcesses = async (profile: ResolvedDevProfile): Promise<void
       }
     }
 
-    if (profile.plan.apps.includes('api')) {
-      const apiProc = spawnManaged('api', ['-F', '@moelian/api', 'dev'], profile.apiEnv);
-      await waitForProcessReady(apiProc, `http://127.0.0.1:${profile.ports.api}/healthz`, {
-        timeoutMs: 45_000,
-      });
-    }
-
-    if (!isShuttingDown() && profile.plan.apps.includes('admin')) {
-      const adminProc = spawnManaged(
-        'admin',
-        ['-F', '@moelian/admin', 'dev', '--', '--clearScreen', 'false'],
-        profile.adminEnv,
-      );
-      await waitForProcessReady(
-        adminProc,
-        [`http://127.0.0.1:${profile.ports.admin}/`, `http://[::1]:${profile.ports.admin}/`],
-        {
-          timeoutMs: 30_000,
-          acceptAnyResponse: true,
-        },
-      );
-    }
-
-    if (!isShuttingDown() && profile.plan.apps.includes('main')) {
-      const mainProc = spawnManaged('main', ['-F', '@moelian/main', 'dev'], profile.mainEnv);
-      await waitForProcessReady(mainProc, `http://127.0.0.1:${profile.ports.main}/`, {
-        timeoutMs: 60_000,
-        acceptAnyResponse: true,
-      });
+    for (const app of profile.plan.apps) {
+      if (isShuttingDown()) break;
+      // oxlint-disable-next-line eslint/no-await-in-loop -- 串行启动并展示各服务就绪进度，保证 api 先于前端可用
+      await startAppWithSpinner(app);
     }
 
     if (!isShuttingDown()) {
-      renderSummaryCard(profile);
+      if (profile.expectsExternalLocalApi) {
+        externalLocalApiReady = await isPortInUse(profile.ports.api);
+      }
 
-      await Promise.race([
-        new Promise<void>((resolve) => {
-          abortController.signal.addEventListener('abort', () => resolve(), { once: true });
-        }),
-        ...processes.map((proc) => watchUnexpectedExit(proc)),
-      ]);
+      renderSummaryCard(profile, { externalLocalApiReady, interactiveKeys });
+      mux.enterLiveMode();
+
+      if (interactiveKeys) {
+        emitKeypressEvents(process.stdin);
+        process.stdin.setRawMode(true);
+        process.stdin.resume();
+        process.stdin.on('keypress', onKeypress);
+        rawModeAttached = true;
+      }
+
+      await new Promise<void>((resolvePromise) => {
+        if (abortController.signal.aborted) {
+          resolvePromise();
+          return;
+        }
+        abortController.signal.addEventListener('abort', () => resolvePromise(), { once: true });
+      });
     }
   } finally {
     abortController.abort();
+    if (rawModeAttached) {
+      process.stdin.off('keypress', onKeypress);
+      if (process.stdin.isTTY) {
+        process.stdin.setRawMode(false);
+      }
+      process.stdin.pause();
+    }
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
-    await terminateChildren(processes);
+    await terminateChildren(processes.values());
+    mux.close();
   }
 
   if (exitCode !== 0) {

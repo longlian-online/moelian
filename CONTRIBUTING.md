@@ -6,8 +6,8 @@
 
 1. 安装项目要求的 **Node.js 26.13.1**（见 `.node-version`）和 **pnpm 12.21.0**（见 `package.json#packageManager`）。
 2. 安装依赖：`pnpm install`（安装完成后会通过根目录 `prepare` 自动激活 Lefthook Git 钩子、生成 Prisma Client 并准备 Nuxt 类型，打开 VS Code 或运行 `pnpm run check` 可直接零报错使用）。
-3. 零配置启动本地全栈：`pnpm dev --admin`（自动拉起本地 PostgreSQL 17、同步迁移、空库灌入样板数据与内置账号 `admin / admin123`，并启用 `.local/storage/` 本地磁盘对象存储；OrbStack 下自动挂载绿锁 `https://*.moelian.orb.local`，非 OrbStack 环境自动降级至 `http://localhost:5173`）。
-4. 个人本地端口或已有本机 PostgreSQL 覆写可放在 `.env.local`；如需连接远端 SIT 环境，按 `.env.sit.example` 创建 `.env.sit.local` 后运行 `pnpm dev --admin --env sit` 或 `pnpm dev --admin --api sit`。
+3. 零配置启动本地全栈：`pnpm dev --api --admin`（或直接运行 `pnpm dev` 交互式两步选择应用与自动发现的环境；默认 `-e mock` 忽略所有 `.env*`，自动拉起本地 PostgreSQL 17、同步迁移、空库灌入样板数据与内置账号 `moelian_admin / Moelian.Dev2026`，并启用 `.local/storage/` 本地磁盘对象存储；OrbStack 下自动挂载绿锁 `https://*.moelian.orb.local`，非 OrbStack 环境自动降级至 `http://localhost:5173`）。
+4. 使用自定义或远端环境时，按 `.env.example` 创建根目录 `.env`（`-e env`）或按 `.env.sit.example` 创建任意 `.env.<name>.local`（如 `.env.sit.local` / `.env.pre.local` / `.env.uat.local`，`pnpm dev` 启动时自动扫描发现）：带 `--api` 时本地后端直连对应库与存储，不带 `--api` 时纯前端免 Docker 经同源 `/api` 代理直连远端 API。
 5. 独立数据库命令支持 `pnpm run db:up`、`pnpm run db:down`、`pnpm run db:migrate`、`pnpm run db:seed` 与 `pnpm run db:reset`；执行 `pnpm dev --help` 或 `pnpm dev doctor` 可查看编排器选项与本机环境状态。
 
 请勿提交 `.env`、真实凭据、数据库导出文件、用户数据或运行日志。

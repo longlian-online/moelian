@@ -1,22 +1,28 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import {
-  assertLocalDatabaseUrl,
   buildDefaultLocalDatabaseUrl,
   DEFAULT_LOCAL_DB_PORT,
+  isLocalDatabaseUrl,
 } from '@moelian/db/local-guard';
 
-import { nonEmptyEnv, resolveLocalStorageDir } from '../local-env.mts';
+import { loadEnvFileIfExists, nonEmptyEnv, resolveLocalStorageDir } from '../local-env.mts';
 import type { ContainerRuntime } from './runtime.mts';
 
-export type DevEnvName = 'local' | 'sit';
 export type DevAppName = 'api' | 'admin' | 'main';
-type DevApiMode = 'local' | 'sit' | 'none';
+export type DevEnvName = 'mock' | 'env' | (string & {});
 
+export const DEV_APP_ORDER = ['api', 'admin', 'main'] as const;
 export const DEFAULT_LOCAL_JWT_SECRET = 'moelian-local-dev-jwt-secret-0123456789abcdef';
+
+const DEFAULT_LOCAL_REDIS_PORT = 56_379;
 const DEFAULT_PORTS = Object.freeze({
   api: 3001,
   admin: 5173,
   main: 3000,
   db: DEFAULT_LOCAL_DB_PORT,
+  redis: DEFAULT_LOCAL_REDIS_PORT,
 });
 
 export const ORBSTACK_DOMAINS = Object.freeze({
@@ -25,68 +31,50 @@ export const ORBSTACK_DOMAINS = Object.freeze({
   api: 'https://api.moelian.orb.local',
 });
 
-export const MANAGED_CHILD_ENV_KEYS = [
-  'MOELIAN_SKIP_DOTENV',
-  'API_HOST',
-  'API_PORT',
-  'API_PUBLIC_URL',
-  'API_TRUST_PROXY',
-  'AUTH_COOKIE_DOMAIN',
-  'AUTH_COOKIE_SECURE',
-  'CORS_ALLOWED_ORIGINS',
-  'DATABASE_URL',
-  'JWT_SECRET',
-  'NUXT_APP_SECRET',
-  'STORAGE_DRIVER',
-  'LOCAL_STORAGE_DIR',
-  'LOCAL_STORAGE_PUBLIC_BASE_URL',
-  'COS_SECRET_ID',
-  'COS_SECRET_KEY',
-  'COS_BUCKET',
-  'COS_REGION',
-  'COS_URL',
-  'COS_DOMAIN',
-  'NUXT_STORAGE_COS_SECRET_ID',
-  'NUXT_STORAGE_COS_SECRET_KEY',
-  'NUXT_STORAGE_COS_BUCKET',
-  'NUXT_STORAGE_COS_REGION',
-  'NUXT_STORAGE_COS_URL',
-  'NUXT_STORAGE_COS_DOMAIN',
-  'ADMIN_DEV_HOST',
-  'ADMIN_DEV_PORT',
-  'ADMIN_DEV_HMR_CLIENT_PORT',
-  'ADMIN_DEV_API_PROXY_TARGET',
-  'VITE_API_BASE_URL',
-  'VITE_MAIN_SITE_URL',
-  'VITE_DEV_ENV_BADGE',
-  'NUXT_PUBLIC_SITE_URL',
-  'NUXT_PUBLIC_API_BASE_URL',
-  'NUXT_API_INTERNAL_BASE_URL',
-  'MAIN_DEV_HMR_CLIENT_PORT',
+const MANAGED_ENV_PREFIXES = [
+  'MOELIAN_',
+  'API_',
+  'AUTH_COOKIE_',
+  'CORS_',
+  'REDIS_',
+  'STORAGE_',
+  'LOCAL_STORAGE_',
+  'COS_',
+  'OTEL_',
+  'ADMIN_DEV_',
+  'MAIN_DEV_',
+  'VITE_',
+  'NUXT_',
 ] as const;
 
-const REQUIRED_SIT_DB_ENV_KEYS = [
+const MANAGED_ENV_EXACT_KEYS = new Set([
   'DATABASE_URL',
   'JWT_SECRET',
-  'COS_SECRET_ID',
-  'COS_SECRET_KEY',
-  'COS_BUCKET',
-  'COS_REGION',
-  'COS_URL',
-] as const;
+  'DOCS_ENABLED',
+  'CRON_ENABLED',
+  'LOG_LEVEL',
+  'LOG_FORMAT',
+]);
 
 const KNOWN_BOOLEAN_FLAGS = new Set([
+  '--api',
   '--admin',
   '--main',
-  '--no-api',
+  '--all',
   '--reset',
-  '--no-gateway',
   '--verbose',
+  '-v',
   '-h',
   '--help',
 ]);
 const SUBCOMMANDS = new Set(['down', 'doctor']);
+const RESERVED_DISCOVERED_ENV_NAMES = new Set(['mock', 'env']);
+const ENV_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+const NAMED_ENV_FILE_PATTERN = /^\.env\.([a-z0-9][a-z0-9-]*)\.local$/;
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+const FORBIDDEN_PG_HOST_PARAMS = new Set(['host', 'hostaddr']);
 const TRAILING_SLASHES_PATTERN = /\/+$/;
+const TRUTHY_FLAG_VALUES = new Set(['true', '1', 'yes', 'on']);
 
 export class DevCliError extends Error {
   constructor(message: string) {
@@ -95,12 +83,18 @@ export class DevCliError extends Error {
   }
 }
 
+export interface DiscoveredEnvEntry {
+  name: string;
+  fileName: string;
+  filePath: string;
+  vars: Record<string, string>;
+}
+
 export interface ParsedDevCliOptions {
-  admin: boolean;
   api: boolean;
+  admin: boolean;
   main: boolean;
-  apiTarget?: string;
-  noApi: boolean;
+  all: boolean;
   env: string;
   reset: boolean;
   noGateway: boolean;
@@ -109,9 +103,7 @@ export interface ParsedDevCliOptions {
 
 export interface TargetPlan {
   apps: Array<DevAppName>;
-  apiMode: DevApiMode;
   env: DevEnvName;
-  needsLocalDb: boolean;
   reset: boolean;
   verbose: boolean;
 }
@@ -121,17 +113,24 @@ export interface DevPorts {
   admin: number;
   main: number;
   db: number;
+  redis: number;
 }
 
 export interface ResolvedDevProfile {
   repoRoot: string;
   plan: TargetPlan;
+  envSourceLabel: string;
   useGateway: boolean;
   needsDockerPostgres: boolean;
-  usesExternalLocalDb: boolean;
+  needsDockerRedis: boolean;
+  canAutoMigrateAndSeed: boolean;
+  isLocalDb: boolean;
+  isRemoteMode: boolean;
+  expectsExternalLocalApi: boolean;
   ports: DevPorts;
   databaseUrl?: string;
   localStorageDir: string;
+  storageDriver: string;
   apiEnv: Record<string, string>;
   adminEnv: Record<string, string>;
   mainEnv: Record<string, string>;
@@ -141,10 +140,15 @@ export interface ResolvedDevProfile {
     docs: string;
     main: string;
   };
-  sitSummary?: {
+  proxyTargets: {
+    admin?: string;
+    main?: string;
+  };
+  remoteSummary?: {
     dbHost?: string;
     cosBucket?: string;
-    apiUrl?: string;
+    adminApiUrl?: string;
+    mainApiUrl?: string;
   };
 }
 
@@ -154,9 +158,15 @@ export interface ResolveDevProfileInput {
   containerRuntime: ContainerRuntime;
   orbstackHttpsEnabled?: boolean;
   noGateway?: boolean;
-  localEnvOverrides?: Record<string, string> | null;
-  sitEnvVars?: Record<string, string> | null;
+  envFileVars?: Record<string, string> | null;
 }
+
+const stripTrailingSlashes = (value: string): string => value.replace(TRAILING_SLASHES_PATTERN, '');
+
+const normalizeHostname = (rawHostname: string): string => {
+  const lower = rawHostname.trim().toLowerCase();
+  return lower.startsWith('[') && lower.endsWith(']') ? lower.slice(1, -1) : lower;
+};
 
 const parsePort = (raw: string | undefined, fallback: number): number => {
   const value = nonEmptyEnv(raw);
@@ -168,7 +178,20 @@ const parsePort = (raw: string | undefined, fallback: number): number => {
   return parsed;
 };
 
-const redactHost = (rawUrl: string): string => {
+const parseHttpUrl = (rawUrl: string, keyName: string): string => {
+  const normalized = stripTrailingSlashes(rawUrl.trim());
+  try {
+    const parsed = new URL(normalized);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('invalid protocol');
+    }
+    return normalized;
+  } catch {
+    throw new DevCliError(`Invalid ${keyName}: "${rawUrl}" (expected http:// or https://)`);
+  }
+};
+
+export const redactUrlHost = (rawUrl: string): string => {
   try {
     const parsed = new URL(rawUrl);
     return parsed.port ? `${parsed.hostname}:${parsed.port}` : parsed.hostname;
@@ -177,14 +200,161 @@ const redactHost = (rawUrl: string): string => {
   }
 };
 
-export const resolveConfiguredPorts = (localOverrides: Record<string, string> = {}): DevPorts => ({
-  api: parsePort(localOverrides.API_PORT, DEFAULT_PORTS.api),
-  admin: parsePort(localOverrides.ADMIN_PORT, DEFAULT_PORTS.admin),
-  main: parsePort(localOverrides.MAIN_PORT, DEFAULT_PORTS.main),
-  db: parsePort(localOverrides.MOELIAN_DB_PORT, DEFAULT_PORTS.db),
+const mergeCsvTokens = (existing: string | undefined, additions: ReadonlyArray<string>): string => {
+  const tokens: Array<string> = [];
+  const seen = new Set<string>();
+  const append = (rawToken: string): void => {
+    const trimmed = rawToken.trim();
+    if (trimmed.length === 0 || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    tokens.push(trimmed);
+  };
+  if (existing !== undefined) {
+    for (const part of existing.split(',')) {
+      append(part);
+    }
+  }
+  for (const item of additions) {
+    append(item);
+  }
+  return tokens.join(',');
+};
+
+const pickEnvByPrefixes = (
+  source: Record<string, string>,
+  prefixes: ReadonlyArray<string>,
+): Record<string, string> => {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (prefixes.some((prefix) => key.startsWith(prefix))) {
+      result[key] = value;
+    }
+  }
+  return result;
+};
+
+const isIgnoredByDev = (vars: Record<string, string>): boolean => {
+  const raw = nonEmptyEnv(vars.MOELIAN_DEV_IGNORE)?.toLowerCase();
+  return raw !== undefined && TRUTHY_FLAG_VALUES.has(raw);
+};
+
+export const isManagedChildEnvKey = (key: string): boolean =>
+  MANAGED_ENV_EXACT_KEYS.has(key) || MANAGED_ENV_PREFIXES.some((prefix) => key.startsWith(prefix));
+
+export const isValidDevEnvName = (name: string): boolean => ENV_NAME_PATTERN.test(name);
+
+export const resolveEnvFileName = (envName: DevEnvName): string | null => {
+  if (envName === 'mock') return null;
+  if (envName === 'env') return '.env';
+  return `.env.${envName}.local`;
+};
+
+/** 扫描仓库根 .env 与全部 .env.<name>.local，自动发现可用环境（不含 mock 保留档位）。 */
+export const discoverEnvFiles = (repoRoot: string): Array<DiscoveredEnvEntry> => {
+  const entries: Array<DiscoveredEnvEntry> = [];
+
+  const dotEnvPath = resolve(repoRoot, '.env');
+  if (existsSync(dotEnvPath)) {
+    const vars = loadEnvFileIfExists(dotEnvPath);
+    if (vars !== null && !isIgnoredByDev(vars)) {
+      entries.push({ name: 'env', fileName: '.env', filePath: dotEnvPath, vars });
+    }
+  }
+
+  let fileNames: Array<string>;
+  try {
+    fileNames = readdirSync(repoRoot).toSorted((a, b) => a.localeCompare(b));
+  } catch {
+    return entries;
+  }
+
+  for (const fileName of fileNames) {
+    const match = NAMED_ENV_FILE_PATTERN.exec(fileName);
+    const name = match?.[1];
+    if (name === undefined || RESERVED_DISCOVERED_ENV_NAMES.has(name)) {
+      continue;
+    }
+    const filePath = resolve(repoRoot, fileName);
+    const vars = loadEnvFileIfExists(filePath);
+    if (vars !== null && !isIgnoredByDev(vars)) {
+      entries.push({ name, fileName, filePath, vars });
+    }
+  }
+
+  return entries;
+};
+
+export const isRemoteHttpUrl = (rawUrl: string): boolean => {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    const host = normalizeHostname(parsed.hostname);
+    return host.length > 0 && !LOOPBACK_HOSTS.has(host) && !host.endsWith('.orb.local');
+  } catch {
+    return false;
+  }
+};
+
+export const isComposeManagedPostgresUrl = (
+  rawUrl: string,
+  composePort: number = DEFAULT_LOCAL_DB_PORT,
+): boolean => {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+      return false;
+    }
+    for (const key of parsed.searchParams.keys()) {
+      if (FORBIDDEN_PG_HOST_PARAMS.has(key.trim().toLowerCase())) {
+        return false;
+      }
+    }
+    const host = normalizeHostname(parsed.hostname);
+    const port = parsed.port ? Number(parsed.port) : 5432;
+    return (
+      LOOPBACK_HOSTS.has(host) &&
+      port === composePort &&
+      parsed.username === 'moelian' &&
+      parsed.pathname === '/moelian'
+    );
+  } catch {
+    return false;
+  }
+};
+
+export const isComposeManagedRedisUrl = (
+  rawUrl: string,
+  composePort: number = DEFAULT_LOCAL_REDIS_PORT,
+): boolean => {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'redis:') {
+      return false;
+    }
+    const host = normalizeHostname(parsed.hostname);
+    const port = parsed.port ? Number(parsed.port) : 6379;
+    return LOOPBACK_HOSTS.has(host) && port === composePort;
+  } catch {
+    return false;
+  }
+};
+
+export const resolveConfiguredPorts = (envVars: Record<string, string> = {}): DevPorts => ({
+  api: parsePort(envVars.API_PORT, DEFAULT_PORTS.api),
+  admin: parsePort(envVars.ADMIN_PORT, DEFAULT_PORTS.admin),
+  main: parsePort(envVars.MAIN_PORT, DEFAULT_PORTS.main),
+  db: parsePort(envVars.MOELIAN_DB_PORT, DEFAULT_PORTS.db),
+  redis: parsePort(envVars.MOELIAN_REDIS_PORT, DEFAULT_PORTS.redis),
 });
 
-/** 归一化并校验用户 CLI 参数（含 --api [local|sit]、--no-api、--no-gateway），拒绝未知选项。 */
+export const hasExplicitAppFlags = (rawArgv: Array<string>): boolean =>
+  rawArgv.some(
+    (token) => token === '--api' || token === '--admin' || token === '--main' || token === '--all',
+  );
+
+/** 归一化并校验用户 CLI 参数，拒绝旧版耦合参数与未知选项。 */
 export const normalizeDevArgv = (rawArgv: Array<string>): Array<string> => {
   if (rawArgv.length > 0 && rawArgv[0] !== undefined && SUBCOMMANDS.has(rawArgv[0])) {
     const extra = rawArgv.slice(1).filter((token) => token !== '-h' && token !== '--help');
@@ -202,31 +372,37 @@ export const normalizeDevArgv = (rawArgv: Array<string>): Array<string> => {
     if (token === undefined) continue;
 
     if (token === '--no-api') {
-      normalized.push('--skip-api');
+      throw new DevCliError(
+        'Option "--no-api" was removed: pass only the apps you want (e.g. "pnpm dev --admin" or "pnpm dev --main -e <name>")',
+      );
+    }
+    if (token.startsWith('--api=')) {
+      throw new DevCliError(
+        'Option "--api=<target>" was removed: select apps and env separately (e.g. "pnpm dev --admin -e <name>" or "pnpm dev --api --admin")',
+      );
+    }
+    if (token === '--api') {
+      const next = rawArgv[i + 1];
+      if (next !== undefined && !next.startsWith('-')) {
+        throw new DevCliError(
+          `Option "--api ${next}" was removed: select apps and env separately (e.g. "pnpm dev --admin -e ${next}" or "pnpm dev --api --admin")`,
+        );
+      }
+      normalized.push('--api');
       continue;
     }
     if (token === '--no-gateway') {
       normalized.push('--skip-gateway');
       continue;
     }
-    if (token === '--api') {
-      const next = rawArgv[i + 1];
-      if (next !== undefined && !next.startsWith('-')) {
-        normalized.push(`--api-target=${next}`);
-        i += 1;
-      } else {
-        normalized.push('--api-app');
-      }
+    if (token === '-v') {
+      normalized.push('--verbose');
       continue;
     }
-    if (token.startsWith('--api=')) {
-      normalized.push(`--api-target=${token.slice('--api='.length)}`);
-      continue;
-    }
-    if (token === '--env') {
+    if (token === '--env' || token === '-e') {
       const next = rawArgv[i + 1];
       if (next === undefined || next.startsWith('-')) {
-        throw new DevCliError('Missing value for --env (expected: local | sit)');
+        throw new DevCliError('Missing value for --env (expected: mock, env, or <name>)');
       }
       normalized.push(`--env=${next}`);
       i += 1;
@@ -234,6 +410,10 @@ export const normalizeDevArgv = (rawArgv: Array<string>): Array<string> => {
     }
     if (token.startsWith('--env=')) {
       normalized.push(token);
+      continue;
+    }
+    if (token.startsWith('-e=')) {
+      normalized.push(`--env=${token.slice('-e='.length)}`);
       continue;
     }
     if (KNOWN_BOOLEAN_FLAGS.has(token)) {
@@ -246,62 +426,28 @@ export const normalizeDevArgv = (rawArgv: Array<string>): Array<string> => {
 };
 
 export const resolveTargetPlan = (options: ParsedDevCliOptions): TargetPlan => {
-  if (options.env !== 'local' && options.env !== 'sit') {
-    throw new DevCliError(`Invalid --env value: "${options.env}" (expected: local | sit)`);
-  }
-  const env: DevEnvName = options.env;
-  if (
-    options.apiTarget !== undefined &&
-    options.apiTarget !== 'local' &&
-    options.apiTarget !== 'sit'
-  ) {
-    throw new DevCliError(`Invalid --api target: "${options.apiTarget}" (expected: local | sit)`);
-  }
-  if (options.noApi && (options.api || options.apiTarget !== undefined)) {
-    throw new DevCliError('Conflicting options: --no-api cannot be combined with --api');
-  }
-
-  if (env === 'sit' && options.reset) {
-    throw new DevCliError('Refusing --reset with --env sit (allowed with --env local only)');
-  }
-  if (options.apiTarget === 'sit' && options.reset) {
-    throw new DevCliError('Refusing --reset with --api sit');
-  }
-  if (options.apiTarget === 'sit' && !options.admin && !options.main) {
-    throw new DevCliError('--api sit requires --admin or --main');
-  }
-
-  let apiMode: DevApiMode = 'local';
-  if (options.apiTarget === 'sit') {
-    apiMode = 'sit';
-  } else if (options.noApi) {
-    apiMode = 'none';
+  const normalizedEnv = options.env.trim().toLowerCase();
+  if (!isValidDevEnvName(normalizedEnv)) {
+    throw new DevCliError(
+      `Invalid --env value: "${options.env}" (expected lowercase letters, digits, or hyphens)`,
+    );
   }
 
   const apps: Array<DevAppName> = [];
-  const wantsLocalApi =
-    options.api ||
-    options.apiTarget === 'local' ||
-    ((options.admin || options.main) && apiMode === 'local');
-  if (wantsLocalApi) {
-    apps.push('api');
-  }
-  if (options.admin) {
-    apps.push('admin');
-  }
-  if (options.main) {
-    apps.push('main');
-  }
+  if (options.all || options.api) apps.push('api');
+  if (options.all || options.admin) apps.push('admin');
+  if (options.all || options.main) apps.push('main');
 
   if (apps.length === 0) {
-    throw new DevCliError('No target specified (pass --admin, --api, or --main)');
+    throw new DevCliError('No app selected (pass --api, --admin, --main, or --all)');
+  }
+  if (options.reset && !apps.includes('api')) {
+    throw new DevCliError('--reset requires --api (local database is managed with api)');
   }
 
   return {
     apps,
-    apiMode,
-    env,
-    needsLocalDb: apps.includes('api') && env === 'local',
+    env: normalizedEnv,
     reset: options.reset,
     verbose: options.verbose,
   };
@@ -309,173 +455,249 @@ export const resolveTargetPlan = (options: ParsedDevCliOptions): TargetPlan => {
 
 export const resolveDevProfile = (input: ResolveDevProfileInput): ResolvedDevProfile => {
   const { repoRoot, plan, containerRuntime } = input;
-  const localOverrides = input.localEnvOverrides ?? {};
-  const sitVars = input.sitEnvVars ?? null;
+  const isMock = plan.env === 'mock';
+  const hasLocalApi = plan.apps.includes('api');
+  const envFileName = resolveEnvFileName(plan.env);
 
-  const ports = resolveConfiguredPorts(localOverrides);
-  const localStorageDir = resolveLocalStorageDir(repoRoot, localOverrides);
-
-  // 仅 OrbStack 且启用 HTTPS 且非 --api sit 纯前端模式时挂载绿锁 Caddy 网关。
-  const useGateway =
-    containerRuntime === 'orbstack' &&
-    (input.orbstackHttpsEnabled ?? true) &&
-    !(input.noGateway ?? false) &&
-    plan.apiMode !== 'sit';
-
-  const sitApiUrl = nonEmptyEnv(sitVars?.SIT_API_URL)?.replace(TRAILING_SLASHES_PATTERN, '');
-  if (plan.apiMode === 'sit') {
-    if (sitVars === null || sitApiUrl === undefined) {
-      throw new DevCliError(
-        'Missing SIT_API_URL in .env.sit.local (run: cp .env.sit.example .env.sit.local)',
-      );
+  let envVars: Record<string, string> = {};
+  if (!isMock) {
+    if (input.envFileVars === null || input.envFileVars === undefined) {
+      const hint =
+        envFileName === '.env'
+          ? 'run: cp .env.example .env, or omit -e for zero-config mock'
+          : `create ${envFileName} or run "pnpm dev" to list discovered environments`;
+      throw new DevCliError(`Missing ${envFileName} (${hint})`);
     }
-    try {
-      const parsed = new URL(sitApiUrl);
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        throw new Error('invalid protocol');
-      }
-    } catch {
-      throw new DevCliError(`Invalid SIT_API_URL: "${sitApiUrl}" (expected http:// or https://)`);
-    }
+    envVars = { ...input.envFileVars };
   }
+
+  const envSourceLabel = isMock ? 'mock (ignores .env*)' : (envFileName ?? plan.env);
+  const ports = resolveConfiguredPorts(envVars);
+  const localStorageDir = resolveLocalStorageDir(repoRoot, envVars);
 
   let databaseUrl: string | undefined;
-  let usesExternalLocalDb = false;
   let needsDockerPostgres = false;
-  let sitSummary: ResolvedDevProfile['sitSummary'];
-
-  if (plan.apiMode === 'sit') {
-    sitSummary = { apiUrl: sitApiUrl };
-  } else if (plan.env === 'sit') {
-    if (sitVars === null) {
-      throw new DevCliError('Missing .env.sit.local (run: cp .env.sit.example .env.sit.local)');
-    }
-    const missing = REQUIRED_SIT_DB_ENV_KEYS.filter(
-      (key) => nonEmptyEnv(sitVars[key]) === undefined,
-    );
-    if (missing.length > 0) {
-      throw new DevCliError(`Missing required keys in .env.sit.local: ${missing.join(', ')}`);
-    }
-    databaseUrl = nonEmptyEnv(sitVars.DATABASE_URL);
-    sitSummary = {
-      dbHost: databaseUrl ? redactHost(databaseUrl) : undefined,
-      cosBucket: nonEmptyEnv(sitVars.COS_BUCKET),
-    };
-  } else if (plan.needsLocalDb) {
-    const customLocalDbUrl = nonEmptyEnv(localOverrides.DATABASE_URL);
-    if (customLocalDbUrl !== undefined) {
-      databaseUrl = assertLocalDatabaseUrl(customLocalDbUrl, 'local dev (--env local)');
-      usesExternalLocalDb = true;
-    } else {
-      needsDockerPostgres = true;
-      // 统一走 compose.yaml 发布的 127.0.0.1 IPv4 端口，避免 Prisma 引擎解析 *.orb.local 双栈地址失败。
+  let isLocalDb = isMock;
+  if (hasLocalApi) {
+    if (isMock) {
       databaseUrl = buildDefaultLocalDatabaseUrl(ports.db);
+      needsDockerPostgres = true;
+      isLocalDb = true;
+    } else {
+      const rawDatabaseUrl = nonEmptyEnv(envVars.DATABASE_URL);
+      if (rawDatabaseUrl === undefined) {
+        throw new DevCliError(
+          `Missing DATABASE_URL in ${envSourceLabel} (or omit --api for frontend-only mode)`,
+        );
+      }
+      databaseUrl = rawDatabaseUrl;
+      isLocalDb = isLocalDatabaseUrl(rawDatabaseUrl);
+      needsDockerPostgres = isComposeManagedPostgresUrl(rawDatabaseUrl, ports.db);
     }
   }
 
+  const canAutoMigrateAndSeed = hasLocalApi && isLocalDb;
+  if (plan.reset && !canAutoMigrateAndSeed) {
+    throw new DevCliError('Refusing --reset on non-local database');
+  }
+
+  const rawRedisUrl = hasLocalApi ? nonEmptyEnv(envVars.REDIS_URL) : undefined;
+  const needsDockerRedis =
+    rawRedisUrl !== undefined && isComposeManagedRedisUrl(rawRedisUrl, ports.redis);
+
+  let adminExternalApiUrl: string | undefined;
+  let mainExternalApiUrl: string | undefined;
+  let adminUsesRemoteProxy = false;
+  let mainUsesRemoteProxy = false;
+
+  if (!hasLocalApi) {
+    if (plan.apps.includes('admin')) {
+      const rawAdminApi = nonEmptyEnv(envVars.VITE_API_BASE_URL);
+      if (!isMock && rawAdminApi === undefined) {
+        throw new DevCliError(
+          `Missing VITE_API_BASE_URL in ${envSourceLabel} (or include --api to start local API)`,
+        );
+      }
+      adminExternalApiUrl =
+        rawAdminApi !== undefined
+          ? parseHttpUrl(rawAdminApi, 'VITE_API_BASE_URL')
+          : `http://127.0.0.1:${ports.api}`;
+      adminUsesRemoteProxy = isRemoteHttpUrl(adminExternalApiUrl);
+    }
+
+    if (plan.apps.includes('main')) {
+      const rawMainApi = nonEmptyEnv(envVars.NUXT_PUBLIC_API_BASE_URL);
+      if (!isMock && rawMainApi === undefined) {
+        throw new DevCliError(
+          `Missing NUXT_PUBLIC_API_BASE_URL in ${envSourceLabel} (or include --api to start local API)`,
+        );
+      }
+      mainExternalApiUrl =
+        rawMainApi !== undefined
+          ? parseHttpUrl(rawMainApi, 'NUXT_PUBLIC_API_BASE_URL')
+          : `http://localhost:${ports.api}`;
+      mainUsesRemoteProxy = isRemoteHttpUrl(mainExternalApiUrl);
+    }
+  }
+
+  const anyRemoteFrontendProxy = adminUsesRemoteProxy || mainUsesRemoteProxy;
+  const useGateway =
+    !anyRemoteFrontendProxy &&
+    containerRuntime === 'orbstack' &&
+    (input.orbstackHttpsEnabled ?? true) &&
+    !(input.noGateway ?? false);
+
+  const localApiUrl = useGateway ? ORBSTACK_DOMAINS.api : `http://localhost:${ports.api}`;
   const urls = {
     admin: useGateway ? ORBSTACK_DOMAINS.admin : `http://localhost:${ports.admin}`,
-    api:
-      plan.apiMode === 'sit' && sitApiUrl !== undefined
-        ? sitApiUrl
-        : useGateway
-          ? ORBSTACK_DOMAINS.api
-          : `http://localhost:${ports.api}`,
-    docs: `${useGateway ? ORBSTACK_DOMAINS.api : `http://localhost:${ports.api}`}/docs`,
+    api: hasLocalApi ? localApiUrl : (adminExternalApiUrl ?? mainExternalApiUrl ?? localApiUrl),
+    docs: `${localApiUrl}/docs`,
     main: useGateway ? ORBSTACK_DOMAINS.main : `http://localhost:${ports.main}`,
   };
 
+  const devCorsOrigins = useGateway
+    ? [
+        ORBSTACK_DOMAINS.admin,
+        ORBSTACK_DOMAINS.main,
+        `http://localhost:${ports.admin}`,
+        `http://localhost:${ports.main}`,
+      ]
+    : [`http://localhost:${ports.admin}`, `http://localhost:${ports.main}`];
+
   const apiEnv: Record<string, string> = {
+    ...envVars,
     MOELIAN_SKIP_DOTENV: 'true',
-    NODE_ENV: 'development',
-    API_HOST: useGateway ? '0.0.0.0' : '127.0.0.1',
+    MOELIAN_DEV_ORCHESTRATED: 'true',
+    NODE_ENV: nonEmptyEnv(envVars.NODE_ENV) ?? 'development',
+    API_HOST: useGateway ? '0.0.0.0' : (nonEmptyEnv(envVars.API_HOST) ?? '127.0.0.1'),
     API_PORT: String(ports.api),
-    API_TRUST_PROXY: useGateway ? 'loopback,linklocal,uniquelocal' : 'loopback',
-    AUTH_COOKIE_SECURE: 'auto',
-    CORS_ALLOWED_ORIGINS: useGateway
-      ? [
-          ORBSTACK_DOMAINS.admin,
-          ORBSTACK_DOMAINS.main,
-          `http://localhost:${ports.admin}`,
-          `http://localhost:${ports.main}`,
-        ].join(',')
-      : [`http://localhost:${ports.admin}`, `http://localhost:${ports.main}`].join(','),
-    DOCS_ENABLED: nonEmptyEnv(localOverrides.DOCS_ENABLED) ?? 'true',
-    CRON_ENABLED: nonEmptyEnv(localOverrides.CRON_ENABLED) ?? 'false',
-    LOG_LEVEL: plan.verbose ? 'debug' : (nonEmptyEnv(localOverrides.LOG_LEVEL) ?? 'info'),
-    LOG_FORMAT: nonEmptyEnv(localOverrides.LOG_FORMAT) ?? 'pretty',
+    API_TRUST_PROXY: useGateway
+      ? mergeCsvTokens(envVars.API_TRUST_PROXY, ['loopback', 'linklocal', 'uniquelocal'])
+      : (nonEmptyEnv(envVars.API_TRUST_PROXY) ?? 'loopback'),
+    AUTH_COOKIE_SECURE: nonEmptyEnv(envVars.AUTH_COOKIE_SECURE) ?? 'auto',
+    CORS_ALLOWED_ORIGINS: mergeCsvTokens(envVars.CORS_ALLOWED_ORIGINS, devCorsOrigins),
+    DOCS_ENABLED: nonEmptyEnv(envVars.DOCS_ENABLED) ?? 'true',
+    CRON_ENABLED: nonEmptyEnv(envVars.CRON_ENABLED) ?? 'false',
+    LOG_LEVEL: plan.verbose ? 'debug' : (nonEmptyEnv(envVars.LOG_LEVEL) ?? 'info'),
+    LOG_FORMAT: nonEmptyEnv(envVars.LOG_FORMAT) ?? 'pretty',
   };
 
   if (useGateway) {
     apiEnv.API_PUBLIC_URL = ORBSTACK_DOMAINS.api;
   }
-
-  if (plan.env === 'sit' && sitVars !== null) {
-    apiEnv.STORAGE_DRIVER = 'cos';
-    for (const key of REQUIRED_SIT_DB_ENV_KEYS) {
-      const value = nonEmptyEnv(sitVars[key]);
-      if (value !== undefined) {
-        apiEnv[key] = value;
-      }
-    }
-    const cosDomain = nonEmptyEnv(sitVars.COS_DOMAIN);
-    if (cosDomain !== undefined) {
-      apiEnv.COS_DOMAIN = cosDomain;
-    }
-  } else {
-    if (databaseUrl !== undefined) {
-      apiEnv.DATABASE_URL = databaseUrl;
-    }
-    apiEnv.JWT_SECRET = nonEmptyEnv(localOverrides.JWT_SECRET) ?? DEFAULT_LOCAL_JWT_SECRET;
+  if (databaseUrl !== undefined) {
+    apiEnv.DATABASE_URL = databaseUrl;
+  }
+  if (isMock) {
+    apiEnv.JWT_SECRET = DEFAULT_LOCAL_JWT_SECRET;
     apiEnv.STORAGE_DRIVER = 'local';
+  }
+  if ((apiEnv.STORAGE_DRIVER ?? 'cos').toLowerCase() === 'local') {
     apiEnv.LOCAL_STORAGE_DIR = localStorageDir;
   }
 
-  // --api sit 经 Vite 同源 /api 代理转发，规避跨站 SameSite=Lax Refresh Cookie 丢失与远端 CORS 配置依赖。
+  const isRemoteMode = (hasLocalApi && !isLocalDb) || anyRemoteFrontendProxy;
+  const resolvedBadge =
+    nonEmptyEnv(envVars.VITE_DEV_ENV_BADGE) ??
+    (isRemoteMode ? (plan.env === 'env' ? 'remote' : plan.env) : undefined);
+
   const adminEnv: Record<string, string> = {
+    ...pickEnvByPrefixes(envVars, ['VITE_', 'ADMIN_']),
     ADMIN_DEV_PORT: String(ports.admin),
-    ADMIN_DEV_API_PROXY_TARGET:
-      plan.apiMode === 'sit' && sitApiUrl !== undefined
-        ? sitApiUrl
-        : `http://127.0.0.1:${ports.api}`,
     VITE_MAIN_SITE_URL: urls.main,
   };
-  if (useGateway) {
+  if (hasLocalApi) {
+    adminEnv.ADMIN_DEV_API_PROXY_TARGET = `http://127.0.0.1:${ports.api}`;
+    if (useGateway) {
+      adminEnv.ADMIN_DEV_HOST = '0.0.0.0';
+      adminEnv.ADMIN_DEV_HMR_CLIENT_PORT = '443';
+      adminEnv.VITE_API_BASE_URL = ORBSTACK_DOMAINS.api;
+    } else {
+      delete adminEnv.VITE_API_BASE_URL;
+    }
+  } else if (adminUsesRemoteProxy && adminExternalApiUrl !== undefined) {
+    // 远端 API 经 Vite 同源 /api 代理转发，规避跨站 SameSite=Lax Refresh Cookie 丢失与远端 CORS 配置依赖。
+    adminEnv.ADMIN_DEV_API_PROXY_TARGET = adminExternalApiUrl;
+    delete adminEnv.VITE_API_BASE_URL;
+  } else if (useGateway) {
     adminEnv.ADMIN_DEV_HOST = '0.0.0.0';
     adminEnv.ADMIN_DEV_HMR_CLIENT_PORT = '443';
-    adminEnv.VITE_API_BASE_URL = ORBSTACK_DOMAINS.api;
+    adminEnv.ADMIN_DEV_API_PROXY_TARGET = `http://127.0.0.1:${ports.api}`;
+    adminEnv.VITE_API_BASE_URL = nonEmptyEnv(envVars.VITE_API_BASE_URL) ?? ORBSTACK_DOMAINS.api;
+  } else {
+    adminEnv.ADMIN_DEV_API_PROXY_TARGET = adminExternalApiUrl ?? `http://127.0.0.1:${ports.api}`;
+    delete adminEnv.VITE_API_BASE_URL;
   }
-  if (plan.env === 'sit' || plan.apiMode === 'sit') {
-    adminEnv.VITE_DEV_ENV_BADGE = 'sit';
+  if (resolvedBadge !== undefined) {
+    adminEnv.VITE_DEV_ENV_BADGE = resolvedBadge;
   }
 
   const mainEnv: Record<string, string> = {
+    ...pickEnvByPrefixes(envVars, ['NUXT_', 'MAIN_']),
     PORT: String(ports.main),
     HOST: useGateway ? '0.0.0.0' : '127.0.0.1',
     NUXT_PUBLIC_SITE_URL: urls.main,
-    NUXT_PUBLIC_API_BASE_URL: urls.api,
-    NUXT_API_INTERNAL_BASE_URL:
-      plan.apiMode === 'sit' && sitApiUrl !== undefined
-        ? sitApiUrl
-        : `http://127.0.0.1:${ports.api}`,
   };
+  if (hasLocalApi) {
+    mainEnv.NUXT_PUBLIC_API_BASE_URL = localApiUrl;
+    mainEnv.NUXT_API_INTERNAL_BASE_URL = `http://127.0.0.1:${ports.api}`;
+    delete mainEnv.MAIN_DEV_API_PROXY_TARGET;
+  } else if (mainUsesRemoteProxy && mainExternalApiUrl !== undefined) {
+    // 客户端请求经 Nitro 开发态 /api 同源代理转发，免改远端 CORS 白名单；SSR 直接调用远端地址。
+    mainEnv.MAIN_DEV_API_PROXY_TARGET = mainExternalApiUrl;
+    mainEnv.NUXT_PUBLIC_API_BASE_URL = '/api';
+    mainEnv.NUXT_API_INTERNAL_BASE_URL =
+      nonEmptyEnv(envVars.NUXT_API_INTERNAL_BASE_URL) ?? mainExternalApiUrl;
+  } else {
+    mainEnv.NUXT_PUBLIC_API_BASE_URL = nonEmptyEnv(envVars.NUXT_PUBLIC_API_BASE_URL) ?? localApiUrl;
+    mainEnv.NUXT_API_INTERNAL_BASE_URL =
+      nonEmptyEnv(envVars.NUXT_API_INTERNAL_BASE_URL) ?? `http://127.0.0.1:${ports.api}`;
+    delete mainEnv.MAIN_DEV_API_PROXY_TARGET;
+  }
   if (useGateway) {
     mainEnv.MAIN_DEV_HMR_CLIENT_PORT = '443';
   }
 
+  const proxyTargets = {
+    ...(adminUsesRemoteProxy && adminExternalApiUrl !== undefined
+      ? { admin: adminExternalApiUrl }
+      : {}),
+    ...(mainUsesRemoteProxy && mainExternalApiUrl !== undefined
+      ? { main: mainExternalApiUrl }
+      : {}),
+  };
+
+  const remoteSummary = isRemoteMode
+    ? {
+        ...(hasLocalApi && databaseUrl ? { dbHost: redactUrlHost(databaseUrl) } : {}),
+        ...(hasLocalApi && nonEmptyEnv(apiEnv.COS_BUCKET)
+          ? { cosBucket: nonEmptyEnv(apiEnv.COS_BUCKET) }
+          : {}),
+        ...(proxyTargets.admin ? { adminApiUrl: proxyTargets.admin } : {}),
+        ...(proxyTargets.main ? { mainApiUrl: proxyTargets.main } : {}),
+      }
+    : undefined;
+
   return {
     repoRoot,
     plan,
+    envSourceLabel,
     useGateway,
     needsDockerPostgres,
-    usesExternalLocalDb,
+    needsDockerRedis,
+    canAutoMigrateAndSeed,
+    isLocalDb,
+    isRemoteMode,
+    expectsExternalLocalApi: !hasLocalApi && !anyRemoteFrontendProxy,
     ports,
     databaseUrl,
     localStorageDir,
+    storageDriver: (apiEnv.STORAGE_DRIVER ?? 'cos').toLowerCase(),
     apiEnv,
     adminEnv,
     mainEnv,
     urls,
-    sitSummary,
+    proxyTargets,
+    remoteSummary,
   };
 };
