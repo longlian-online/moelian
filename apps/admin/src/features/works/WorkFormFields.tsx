@@ -17,6 +17,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { StatusBadge } from '@/components/StatusBadge';
+import { useContextCopy } from '@/hooks/useContextCopy';
 import { orpc } from '@/lib/orpc/client';
 import { cn } from '@/lib/tv';
 import {
@@ -117,6 +118,7 @@ export const WorkFormFields = ({
   titleServerError = null,
   onClearServerError,
 }: WorkFormFieldsProps) => {
+  const { createContextCopyHandler } = useContextCopy();
   const [genreQuery, setGenreQuery] = useState('');
   const [tagsExpanded, setTagsExpanded] = useState(false);
 
@@ -240,6 +242,7 @@ export const WorkFormFields = ({
                   maxLength={WORK_TITLE_MAX_LENGTH}
                   placeholder={`输入作品书名（最多 ${WORK_TITLE_MAX_LENGTH} 字）`}
                   variant="secondary"
+                  onContextMenu={createContextCopyHandler(field.state.value, '作品标题')}
                 />
                 {errorText !== null ? <FieldError>{errorText}</FieldError> : null}
               </TextField>
@@ -268,6 +271,7 @@ export const WorkFormFields = ({
                   maxLength={WORK_AUTHOR_MAX_LENGTH}
                   placeholder={`输入作者名（最多 ${WORK_AUTHOR_MAX_LENGTH} 字）`}
                   variant="secondary"
+                  onContextMenu={createContextCopyHandler(field.state.value, '作者')}
                 />
                 {errorText !== null ? <FieldError>{errorText}</FieldError> : null}
               </TextField>
@@ -295,6 +299,7 @@ export const WorkFormFields = ({
                   maxLength={WORK_GROUP_MAX_LENGTH}
                   placeholder={`选填，留空自动清空（最多 ${WORK_GROUP_MAX_LENGTH} 字）`}
                   variant="secondary"
+                  onContextMenu={createContextCopyHandler(field.state.value, '汉化组')}
                 />
                 {errorText !== null ? <FieldError>{errorText}</FieldError> : null}
               </TextField>
@@ -330,6 +335,7 @@ export const WorkFormFields = ({
                 placeholder="选填，可留空直接建档"
                 rows={4}
                 variant="secondary"
+                onContextMenu={createContextCopyHandler(field.state.value, '简介')}
               />
               {errorText !== null ? <FieldError>{errorText}</FieldError> : null}
             </TextField>

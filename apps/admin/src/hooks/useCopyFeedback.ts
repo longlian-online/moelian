@@ -11,7 +11,7 @@ const isClipboardWriter = (value: unknown): value is ClipboardWriter =>
   value !== null &&
   typeof Reflect.get(value, 'writeText') === 'function';
 
-const writeTextToClipboard = async (text: string): Promise<boolean> => {
+export const writeTextToClipboard = async (text: string): Promise<boolean> => {
   if (typeof navigator === 'undefined') {
     return false;
   }

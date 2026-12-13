@@ -22,6 +22,7 @@ import {
 
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
+import { useContextCopy } from '@/hooks/useContextCopy';
 import { resolveMainSiteUrl } from '@/lib/env';
 import { cn } from '@/lib/tv';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
@@ -99,6 +100,7 @@ export const WorksGalleryGrid = ({
   onToggleStatus,
   onDeleteWork,
 }: WorksGalleryGridProps) => {
+  const { createContextCopyHandler } = useContextCopy();
   const mainSiteUrl = resolveMainSiteUrl();
   const isInitialLoading = loading && works.length === 0;
   const isRefetching = loading && works.length > 0;
@@ -329,6 +331,7 @@ export const WorksGalleryGrid = ({
                         "
                         params={{ workId: String(work.id) }}
                         to="/works/$workId"
+                        onContextMenu={createContextCopyHandler(work.title, '作品标题')}
                       >
                         {work.title}
                       </Link>
@@ -338,7 +341,14 @@ export const WorksGalleryGrid = ({
                       <TruncatedText
                         className="min-w-0 text-xs text-muted"
                         text={`${work.author} · ${LENGTH_TYPE_LABELS[work.lengthType]}`}
-                      />
+                      >
+                        <p className="min-w-0 truncate text-xs text-muted">
+                          <span onContextMenu={createContextCopyHandler(work.author, '作者')}>
+                            {work.author}
+                          </span>
+                          <span> · {LENGTH_TYPE_LABELS[work.lengthType]}</span>
+                        </p>
+                      </TruncatedText>
                       <span
                         className={cn(
                           `

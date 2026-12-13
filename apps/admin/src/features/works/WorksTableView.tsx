@@ -14,6 +14,8 @@ import {
 } from '@/components/TableRowActions';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
+import { useContextCopy } from '@/hooks/useContextCopy';
+import type { ContextCopyHandler } from '@/hooks/useContextCopy';
 import { resolveMainSiteUrl } from '@/lib/env';
 import { cn } from '@/lib/tv';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
@@ -65,6 +67,7 @@ export interface WorksTableViewProps {
 interface WorkTableColumnActions {
   mainSiteUrl: string;
   pendingWorkId: number | null;
+  createContextCopyHandler: (text: string | null | undefined, label?: string) => ContextCopyHandler;
   onOpenStudio: (workId: number) => void;
   onRequestUpload: (work: AdminWorkListItem) => void;
   onToggleStatus: (work: AdminWorkListItem) => void;
@@ -100,14 +103,24 @@ const createWorkTableColumns = (
                   "
                   params={{ workId: String(work.id) }}
                   to="/works/$workId"
+                  onContextMenu={actions.createContextCopyHandler(work.title, '作品标题')}
                 >
                   {work.title}
                 </Link>
               </TruncatedText>
               <TruncatedText className="mt-0.5 text-xs text-muted" text={subtitleText}>
                 <p className="mt-0.5 truncate text-xs text-muted">
-                  {work.author}
-                  {work.group !== null ? ` · ${work.group}` : ''}
+                  <span onContextMenu={actions.createContextCopyHandler(work.author, '作者')}>
+                    {work.author}
+                  </span>
+                  {work.group !== null ? (
+                    <>
+                      <span> · </span>
+                      <span onContextMenu={actions.createContextCopyHandler(work.group, '汉化组')}>
+                        {work.group}
+                      </span>
+                    </>
+                  ) : null}
                   <span className="ml-1 opacity-70">#{work.id}</span>
                 </p>
               </TruncatedText>
@@ -370,9 +383,11 @@ export const WorksTableView = ({
   onToggleStatus,
   onDeleteWork,
 }: WorksTableViewProps) => {
+  const { createContextCopyHandler } = useContextCopy();
   const columns = createWorkTableColumns({
     mainSiteUrl: resolveMainSiteUrl(),
     pendingWorkId,
+    createContextCopyHandler,
     onOpenStudio,
     onRequestUpload,
     onToggleStatus,

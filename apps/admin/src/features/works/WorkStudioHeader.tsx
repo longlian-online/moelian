@@ -15,6 +15,7 @@ import { PublishPulse } from '@/components/motion/PublishPulse';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
+import { useContextCopy } from '@/hooks/useContextCopy';
 import { resolveMainSiteUrl } from '@/lib/env';
 import { cn } from '@/lib/tv';
 import type { AdminWorkDetail } from '@moelian/contracts/admin';
@@ -53,6 +54,7 @@ export const WorkStudioHeader = ({
   onToggleStatus,
   onRequestUpload,
 }: WorkStudioHeaderProps) => {
+  const { createContextCopyHandler } = useContextCopy();
   const { isPublished, isZeroPublished } = getWorkActionGuards(work);
   const statusMeta = PUBLISH_STATUS_META[work.status];
   const resolvedMainSiteUrl = mainSiteUrl ?? resolveMainSiteUrl();
@@ -102,7 +104,9 @@ export const WorkStudioHeader = ({
           <div className="flex flex-wrap items-center gap-2">
             <TruncatedText text={work.title} wrapperClassName="max-w-full min-w-0">
               <h2 className="truncate text-base/snug font-semibold tracking-tight text-foreground">
-                {work.title}
+                <span onContextMenu={createContextCopyHandler(work.title, '作品标题')}>
+                  {work.title}
+                </span>
               </h2>
             </TruncatedText>
             <PublishPulse pulseKey={publishPulseKey}>
@@ -142,12 +146,18 @@ export const WorkStudioHeader = ({
               flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-muted tabular-nums
             "
           >
-            <span className="inline-flex items-center gap-1">
+            <span
+              className="inline-flex items-center gap-1"
+              onContextMenu={createContextCopyHandler(work.author, '作者')}
+            >
               <PenLine aria-hidden="true" className="size-3.5 opacity-75" strokeWidth={1.75} />
               <span>{work.author}</span>
             </span>
             {work.group !== null ? (
-              <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-flex items-center gap-1"
+                onContextMenu={createContextCopyHandler(work.group, '汉化组')}
+              >
                 <Users aria-hidden="true" className="size-3.5 opacity-75" strokeWidth={1.75} />
                 <span>{work.group}</span>
               </span>
