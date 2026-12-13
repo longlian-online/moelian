@@ -34,7 +34,7 @@ pnpm build:main
 ## Git 钩子与提交规范
 
 - Git commit message 和 Pull Request 标题、描述必须使用中文。
-- 提交格式为 `<type>(<scope>): <中文主题>`，主题不超过 50 个字符；详细规则见根目录 [AGENTS.md](AGENTS.md)。
+- 提交格式为 `<type>(<scope>): <中文主题>`，主题不超过 50 个字符；详细规则见 [交付流程](docs/agents/delivery.md)。
 - `pnpm install` 会自动通过 [lefthook.yml](lefthook.yml) 激活本地 Git 钩子，无需手动配置：
   - `pre-commit`：对暂存文件并行执行 `oxfmt --check`、Oxlint/Vize（`scripts/lint-staged.mts`）与 `cspell` 只读检查，不修改工作区未暂存改动。
   - `commit-msg`：复用 `.githooks/commit-msg` 校验中文 Conventional Commits 格式。
@@ -46,7 +46,7 @@ pnpm build:main
 
 ## 分支与发布
 
-从最新的 `main` 创建 `feat/<简短英文说明>_<MMDD>` 或 `fix/<简短英文说明>_<MMDD>` 分支，例如 `feat/add-admin-echarts_0918`（9 月 18 日创建）。创建后将对应的 Linear Issue 转为「开发中」，再开始开发。改动在 `sit` 验收，并向 `main` 提交 PR。有对应 Linear Issue 时，建议在 PR 描述里附上链接或编号。测试服部署、迭代和生产发布步骤见 [开发说明](docs/开发说明.md#分支与环境)。
+从最新的 `main` 创建 `feat/<简短英文说明>_<MMDD>` 或 `fix/<简短英文说明>_<MMDD>` 分支，例如 `feat/add-admin-echarts_0918`（9 月 18 日创建）。创建后将对应的 Linear Issue 转为「开发中」，再开始开发。改动在 `sit` 验收，并向 `main` 提交 PR。有对应 Linear Issue 时，建议在 PR 描述里附上链接或编号。测试服验收、迭代与发布步骤见 [交付流程](docs/agents/delivery.md) 与 [部署与 CI/CD 架构](docs/engineering/deployment.md)。
 
 ## 分支权限
 

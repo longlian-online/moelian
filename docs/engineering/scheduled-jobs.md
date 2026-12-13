@@ -26,7 +26,7 @@ flowchart LR
 
 ## 二、分层依赖架构（无环 DAG）
 
-严格遵循 `apps/api/AGENTS.md` 单向依赖边界：`src/jobs → src/modules → src/infra`。`modules/jobs` 通过 `infra/scheduler` 的注册表解耦，**绝不反向导入 `src/jobs/*`**。
+严格遵循 [api.md](../agents/api.md) 单向依赖边界：`src/jobs → src/modules → src/infra`。`modules/jobs` 通过 `infra/scheduler` 的注册表解耦，**绝不反向导入 `src/jobs/*`**。
 
 ```mermaid
 flowchart TB

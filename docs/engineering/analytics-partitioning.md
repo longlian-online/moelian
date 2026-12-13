@@ -29,5 +29,5 @@
 
 ## 验证
 
-- `tests/unit/server/migrations/analyticsPartitions.spec.ts`：在内存 PostgreSQL（PGlite）中验证空表及历史数据迁移、原有数据按月路由、自增序列衔接与不回退、15 个分区与 9 个父索引、月界与默认分区路由以及复合主键约束。
-- `tests/unit/server/service/analytics.spec.ts`：基于真实迁移 SQL 覆盖原有统计口径、北京时间跨月/跨年边界、跨分区完读与停留时长聚合，以及 `EXPLAIN (FORMAT JSON)` 分区裁剪。
+- `packages/db/tests/analyticsPartitions.spec.ts`：在内存 PostgreSQL（PGlite）中验证空表及历史数据迁移、原有数据按月路由、自增序列衔接与不回退、15 个分区与 9 个父索引、月界与默认分区路由以及复合主键约束。
+- `apps/api/tests/unit/modules/analytics.spec.ts` 与 `apps/api/tests/integration/analytics-partitions.spec.ts`：基于真实迁移 SQL 覆盖统计口径、北京时间跨月/跨年边界、跨分区完读与停留时长聚合，以及 `EXPLAIN (FORMAT JSON)` 分区裁剪。

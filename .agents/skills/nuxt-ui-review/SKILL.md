@@ -9,7 +9,7 @@ description: Use when reviewing Nuxt 4 and Vue 3 UI rewrites, duplicated compone
 
 ## 确定审查范围
 
-- 阅读仓库及目标子目录 AGENTS.md、package.json、锁文件、Nuxt 配置、布局、插件和相关测试。依据实际安装版本判断 API，不把最新 Nuxt 文档直接套到旧版本。
+- 阅读仓库 [AGENTS.md](../../../AGENTS.md)、[main.md](../../../docs/agents/main.md)、`package.json`、锁文件、Nuxt 配置、布局、插件和相关测试。依据实际安装版本判断 API，不把最新 Nuxt 文档直接套到旧版本。
 - 检查工作区改动和近期 UI 提交，确定比较基线；不能把 HEAD 的空 diff 当成“没有问题”。若重写起点无法确定，明确当前快照审查范围，并标记无法归因的既有问题。
 - 阅读目标文件、调用方和相邻实现，追踪页面 → 组件 → composable/store → API 数据流。保留已有修改，不为了 review 进行自动格式化或重构。
 
