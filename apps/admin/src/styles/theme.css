@@ -452,3 +452,9 @@ html:active-view-transition-type(page-fade)::view-transition-new(studio-stage) {
     mix-blend-mode: plus-lighter;
   }
 }
+
+.toast-region--top .toast {
+  width: max-content;
+  max-width: min(28rem, calc(100vw - 2rem));
+  margin-inline: auto;
+}
