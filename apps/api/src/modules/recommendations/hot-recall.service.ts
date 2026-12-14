@@ -18,6 +18,7 @@ export class HotRecallService implements RecallChannel {
 
   constructor(private readonly store: RecommendationStoreService) {}
 
+  /** 按放大倍数从分区热榜拉取候选，并在内存中过滤长期排除集与短期已推集。 */
   async recall(ctx: RecallContext, targetCount: number): Promise<RecallChannelResult> {
     if (targetCount <= 0) {
       return { source: this.source, candidates: [] };

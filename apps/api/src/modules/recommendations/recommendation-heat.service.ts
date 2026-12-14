@@ -119,6 +119,7 @@ export class RecommendationHeatService {
 
       const draftRank = items.length + 1;
       const liveInfo = liveRankMap.get(row.workId);
+      // 正数表示草稿排名相比线上上升，负数表示下降，null 表示新上榜。
       items.push({
         draftRank,
         liveRank: liveInfo?.rank ?? null,

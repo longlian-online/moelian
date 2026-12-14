@@ -67,6 +67,7 @@ export class AppConfigsService {
     });
   }
 
+  /** 按 Cache-Aside 读取生效配置：先查 Redis，未命中回源 PG 并回填缓存；空库回落默认值。 */
   async get<T>(key: string, schema: z.ZodType<T>, defaultValue: T): Promise<AppConfigValue<T>> {
     const redisHit = await this.readRedisCache(key);
     if (redisHit) {
@@ -92,6 +93,7 @@ export class AppConfigsService {
     };
   }
 
+  /** 直查 PG 返回当前生效配置的完整元信息（版本号、备注、操作人与更新时间），供后台详情页展示。 */
   async getDetail<T>(
     key: string,
     schema: z.ZodType<T>,
@@ -121,6 +123,7 @@ export class AppConfigsService {
     };
   }
 
+  /** 校验并追加写入新版本配置快照（version + 1），事务提交后主动删除 Redis 缓存防并发乱序覆写。 */
   async set<T>(
     key: string,
     value: T,
@@ -165,6 +168,7 @@ export class AppConfigsService {
     };
   }
 
+  /** 按版本号倒序分页查询指定配置键的历史快照，并标记最新版本为当前生效态。 */
   async listHistory<T>(
     key: string,
     schema: z.ZodType<T>,
@@ -202,6 +206,7 @@ export class AppConfigsService {
     };
   }
 
+  /** 读取目标历史版本并追加发布为最新版本号，保留完整不可变审计链。 */
   async rollback<T>(
     key: string,
     targetVersion: number,

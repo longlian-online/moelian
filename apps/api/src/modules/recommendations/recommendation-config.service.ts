@@ -26,6 +26,7 @@ export class RecommendationConfigService {
     private readonly mapper: RecommendationsMapper,
   ) {}
 
+  /** 读取当前生效的推荐配置（走 Redis Cache-Aside），供在线推荐流与定时任务消费。 */
   async getActiveConfig(): Promise<{ version: number | null; config: RecommendationConfig }> {
     const resolved = await this.appConfigs.get(
       RECOMMENDATION_CONFIG_KEY,
@@ -38,6 +39,7 @@ export class RecommendationConfigService {
     };
   }
 
+  /** 汇总当前生效配置详情与 Redis 中最近一次热度榜重算元信息，供管理端配置页展示。 */
   async getAdminConfigState(): Promise<AdminRecommendationConfigState> {
     const [detail, heatMeta] = await Promise.all([
       this.appConfigs.getDetail(
@@ -50,6 +52,7 @@ export class RecommendationConfigService {
     return this.mapper.toConfigState(detail, heatMeta);
   }
 
+  /** 发布新版推荐配置并刷新缓存，返回最新配置状态与热度榜元信息。 */
   async updateConfig(
     body: AdminRecommendationConfigUpdateBody,
     operatorId: number,
@@ -63,6 +66,7 @@ export class RecommendationConfigService {
     return this.mapper.toConfigState(detail, heatMeta);
   }
 
+  /** 分页查询推荐配置的历史版本快照列表。 */
   async listVersions(
     query: AdminRecommendationVersionsQuery,
   ): Promise<AdminRecommendationVersionsOutput> {
@@ -78,6 +82,7 @@ export class RecommendationConfigService {
     };
   }
 
+  /** 将推荐配置回滚至指定历史版本（追加新版本号以保留审计记录）。 */
   async rollbackToVersion(
     targetVersion: number,
     operatorId: number,

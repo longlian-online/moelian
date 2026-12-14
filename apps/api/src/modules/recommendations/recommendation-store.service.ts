@@ -52,6 +52,7 @@ export class RecommendationStoreService {
     });
   }
 
+  /** 读取最近一次热度榜重算的元信息（计算时间、配置版本与各分区上榜数）。 */
   async getHeatMeta(): Promise<AdminRecommendationHeatMeta | null> {
     if (!this.redis) return null;
     try {
@@ -65,6 +66,7 @@ export class RecommendationStoreService {
     }
   }
 
+  /** 通过临时 Key + RENAME 原子切换分区热榜，避免重算期间线上读到空榜。 */
   async replaceHotLeaderboard(
     scope: RecommendationScope,
     entries: Array<HotLeaderboardEntry>,
@@ -98,6 +100,7 @@ export class RecommendationStoreService {
     }
   }
 
+  /** 写入最近一次热度榜重算元信息，过期时间与热榜保持一致。 */
   async setHeatMeta(meta: AdminRecommendationHeatMeta): Promise<void> {
     if (!this.redis) return;
     try {
@@ -112,6 +115,7 @@ export class RecommendationStoreService {
     }
   }
 
+  /** 按分数倒序拉取分区热榜前 N 条作品及热度分；Redis 不可用时返回空列表触发最新路兜底。 */
   async getHotLeaderboard(
     scope: RecommendationScope,
     limit: number,
@@ -139,6 +143,7 @@ export class RecommendationStoreService {
     }
   }
 
+  /** 读取用户在指定分区下的最新路双指针（head / tail），未命中或数据损坏返回 null。 */
   async getLatestCursor(
     subjectKey: string,
     scope: RecommendationScope,
@@ -163,6 +168,7 @@ export class RecommendationStoreService {
     }
   }
 
+  /** 写入并滑动续期最新路双指针（head / tail）。 */
   async setLatestCursor(
     subjectKey: string,
     scope: RecommendationScope,
@@ -208,6 +214,7 @@ export class RecommendationStoreService {
     }
   }
 
+  /** 写入本轮已下发作品至短期已推集，按单条到期时间戳存储并顺手清理已过期成员。 */
   async addShortTermDedup(
     subjectKey: string,
     scope: RecommendationScope,
@@ -281,6 +288,7 @@ export class RecommendationStoreService {
     return exclusions;
   }
 
+  /** 将作品持久化写入 PG 长期排除表；若该用户 Redis 热缓存已存在则同步追加，避免缓存脏读。 */
   async addLongTermExclusion(
     subjectKey: string,
     workId: number,

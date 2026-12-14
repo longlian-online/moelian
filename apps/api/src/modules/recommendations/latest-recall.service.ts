@@ -38,6 +38,7 @@ export class LatestRecallService implements RecallChannel {
     private readonly store: RecommendationStoreService,
   ) {}
 
+  /** 按双指针窗口召回最新路候选：新作优先左移 head，积压超阈值重置队头，不足右移 tail 并在触底时单次回卷。 */
   async recall(ctx: RecallContext, targetCount: number): Promise<RecallChannelResult> {
     const desiredCount = Math.max(1, targetCount * ctx.config.recall.candidateMultiplier);
     const cursor = ctx.subject
@@ -55,6 +56,7 @@ export class LatestRecallService implements RecallChannel {
       cap: resetThreshold + 1,
     });
 
+    // 积压超过阈值（如长期未访问）时直接重置到队头，避免被大量旧新作卡住。
     if (backlogCount > resetThreshold) {
       return this.scanFromHead(ctx, desiredCount, cursor);
     }
@@ -90,6 +92,7 @@ export class LatestRecallService implements RecallChannel {
       }
       lastDescScannedId = oldScan.minScannedId ?? lastDescScannedId;
 
+      // tail 触底且候选仍不足时，单次请求最多回卷一次至 head 重新向后扫描，防止全库已排除时死循环。
       if (oldScan.exhausted && candidates.length < desiredCount) {
         wrappedToHead = true;
         const wrapHead = exhaustedNewMaxId ?? cursor.head;
@@ -122,6 +125,7 @@ export class LatestRecallService implements RecallChannel {
     };
   }
 
+  /** 混排阶段其他通道不足且初次预捞池耗尽时，顺着上次扫描边界继续补拉兜底候选。 */
   async recallFallback(
     ctx: RecallContext,
     neededCount: number,
@@ -196,6 +200,7 @@ export class LatestRecallService implements RecallChannel {
     };
   }
 
+  /** 仅按本轮最终下发中实际来自最新路的作品精准推进 head/tail；未下发的多余候选不消耗游标。 */
   async commitState(
     ctx: RecallContext,
     consumedItems: Array<MixSlotResult>,
@@ -214,6 +219,7 @@ export class LatestRecallService implements RecallChannel {
 
     const nowIso = new Date().toISOString();
 
+    // 无历史游标或触发队头重置时，直接用本轮实际消费区间初始化 [tail, head]。
     if (!meta || meta.mode === 'init' || !meta.previousCursor) {
       const nextCursor: LatestCursorState = {
         head: Math.max(...consumedLatestIds),
@@ -243,6 +249,7 @@ export class LatestRecallService implements RecallChannel {
       nextHead = Math.max(nextHead, meta.exhaustedNewMaxId);
     }
 
+    // 若已消费到回卷段，tail 重置为回卷段最小 ID；仅触底未消费回卷段则将 tail 对齐回 head。
     let nextTail = prev.tail;
     if (consumedWrap.length > 0) {
       nextTail = Math.min(...consumedWrap);
@@ -259,6 +266,7 @@ export class LatestRecallService implements RecallChannel {
     });
   }
 
+  /** 从队头按 id 倒序扫描初始化候选（用于首次访问或积压超阈值重置）。 */
   private async scanFromHead(
     ctx: RecallContext,
     desiredCount: number,
@@ -289,6 +297,7 @@ export class LatestRecallService implements RecallChannel {
     };
   }
 
+  /** 紧贴 head 向左按 id 升序有界翻页扫描新增作品，在内存中剔除排除集（避免长 SQL NOT IN）。 */
   private async scanNewWorks(
     ctx: RecallContext,
     headId: number,
@@ -339,6 +348,7 @@ export class LatestRecallService implements RecallChannel {
     return { ids: collected, exhausted, maxScannedId };
   }
 
+  /** 按 id 倒序有界翻页扫描指定区间，在内存中剔除排除集与已收集 ID。 */
   private async scanDescRange(
     ctx: RecallContext,
     bounds: { ltId?: number; lteId?: number },

@@ -57,6 +57,7 @@ export class RecommendationsService {
     private readonly mapper: RecommendationsMapper,
   ) {}
 
+  /** 获取公开双路推荐流：执行召回混排与状态推进，并批量补全作品展示信息与归因字段。 */
   async getPublicFeed(
     query: PublicRecommendationFeedQuery,
   ): Promise<PublicRecommendationFeedOutput> {
@@ -93,6 +94,7 @@ export class RecommendationsService {
     };
   }
 
+  /** 校验公开作品存在后，将「不感兴趣」持久化写入长期排除集并同步热缓存。 */
   async dismissWork(body: PublicRecommendationDismissBody): Promise<void> {
     const work = await this.db.work.findFirst({
       where: { id: body.workId, status: PublishStatus.Published, deleted_at: null },
@@ -149,6 +151,7 @@ export class RecommendationsService {
     };
   }
 
+  /** 根据当前配置提取已注册通道的混排权重（后续新增通道可在此扩展映射）。 */
   private resolveChannelWeights(config: RecommendationConfig): Array<ChannelMixEntry> {
     const entries: Array<ChannelMixEntry> = [];
     for (const channel of this.channels) {
@@ -161,6 +164,7 @@ export class RecommendationsService {
     return entries;
   }
 
+  /** 执行单次推荐流水线：加载过滤集 → 并行召回 → 平滑混排与二次兜底 → 非 dryRun 推进状态。 */
   private async executePipeline(options: ExecutePipelineOptions): Promise<Array<MixSlotResult>> {
     const scope = resolveRecommendationScope(options.contentType);
     const [longTermExclusions, shortTermDedup] = options.subject
@@ -196,6 +200,7 @@ export class RecommendationsService {
       throw new Error('推荐引擎缺少兜底召回通道（isFallback = true）');
     }
 
+    // 按权重分配各通道配额；即使兜底通道权重为 0 仍预拉兜底配额，保证其他通道不足时可补位。
     const recallResults = await Promise.all(
       this.channels.map((channel) => {
         const weight = weightBySource.get(channel.source) ?? 0;
@@ -235,6 +240,7 @@ export class RecommendationsService {
       finalSlots = applyFallbackFill(mixed, extraResult.candidates, fallbackChannel.source);
     }
 
+    // 本轮全部下发作品统一写入短期已推集（防新作刚走最新路下一刷又走热度路），再提交各通道私有状态。
     if (!options.dryRun && options.subject && finalSlots.length > 0) {
       const commitTasks: Array<Promise<void>> = [
         this.store.addShortTermDedup(
