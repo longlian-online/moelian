@@ -96,7 +96,7 @@ flowchart TD
 
 由定时任务 `recommendation.heat_refresh`（`apps/api/src/jobs/recommendation-heat/`，每小时第 10 分触发，紧跟 `work-metrics.hourly`，支持管理后台手动触发）按站点时区 `SITE_TIME_ZONE` 汇总近 `windowDays` 天的 `WorkHourlyMetric`：
 
-$$\text{score}(w) = \sum_{d=0}^{\text{windowDays}-1} \Big(\text{detail\_views}_{w,d} \cdot w_{\text{detail}} + \text{chapter\_views}_{w,d} \cdot w_{\text{chapter}} + \text{chapter\_completions}_{w,d} \cdot w_{\text{complete}} + \text{favorites}_{w,d} \cdot w_{\text{favorite}}\Big) \times 0.5^{\frac{d}{\text{halfLifeDays}}}$$
+$$\text{热度分}(w) = \sum_{d=0}^{\text{windowDays}-1} \Big(\text{详情浏览}_{w,d} \cdot w_{\text{detail}} + \text{章节阅读}_{w,d} \cdot w_{\text{chapter}} + \text{章节完读}_{w,d} \cdot w_{\text{complete}} + \text{收藏}_{w,d} \cdot w_{\text{favorite}}\Big) \times 0.5^{\frac{d}{\text{halfLifeDays}}}$$
 
 - 收藏权重位 `favorite` 已在配置模型与公式中预留（当前源数据为 0，待服务端书架/收藏接入后直接生效）。
 - 计算完成后按 `maxRankSize` 截断，分别通过临时 Key + `RENAME` 原子切换写入 `rec:hot:all`、`rec:hot:manga`、`rec:hot:novel`，并记录 `rec:hot:meta` 供后台展示。
