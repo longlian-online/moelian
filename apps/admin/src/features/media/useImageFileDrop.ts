@@ -6,6 +6,7 @@ import { extractFileExtension, isAllowedSingleAssetExt } from '@moelian/contract
 import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
 
 const ACCEPTED_IMAGE_MIMES = new Set(ADMIN_ASSET_ACCEPT.split(','));
+const EXTENSION_FALLBACK_MIMES = new Set(['application/octet-stream', 'image/jpg']);
 const UNSUPPORTED_IMAGE_MESSAGE = '请拖入 WebP、PNG、JPG 或 AVIF 格式的图片';
 
 const hasExternalFiles = (event: DragEvent<HTMLElement>): boolean =>
@@ -13,7 +14,7 @@ const hasExternalFiles = (event: DragEvent<HTMLElement>): boolean =>
 
 const isAcceptedImageFile = (file: File): boolean => {
   const mime = file.type.trim().toLowerCase();
-  if (mime.length > 0) {
+  if (mime.length > 0 && !EXTENSION_FALLBACK_MIMES.has(mime)) {
     return ACCEPTED_IMAGE_MIMES.has(mime);
   }
   return isAllowedSingleAssetExt(extractFileExtension(file.name));
@@ -42,6 +43,10 @@ export const useImageFileDrop = ({
 }: UseImageFileDropOptions): UseImageFileDropReturn => {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
+  if (isDisabled && isDraggingOver) {
+    setIsDraggingOver(false);
+  }
+
   const onDragOver = (event: DragEvent<HTMLElement>): void => {
     if (!hasExternalFiles(event)) {
       return;
@@ -49,6 +54,9 @@ export const useImageFileDrop = ({
     event.preventDefault();
     if (isDisabled) {
       event.dataTransfer.dropEffect = 'none';
+      if (isDraggingOver) {
+        setIsDraggingOver(false);
+      }
       return;
     }
     event.dataTransfer.dropEffect = 'copy';
@@ -86,5 +94,8 @@ export const useImageFileDrop = ({
     onFile(imageFile);
   };
 
-  return { isDraggingOver, dropProps: { onDragOver, onDragLeave, onDrop } };
+  return {
+    isDraggingOver: !isDisabled && isDraggingOver,
+    dropProps: { onDragOver, onDragLeave, onDrop },
+  };
 };

@@ -455,6 +455,11 @@ html:active-view-transition-type(page-fade)::view-transition-new(studio-stage) {
 
 .toast-region--top .toast {
   width: max-content;
-  max-width: min(28rem, calc(100vw - 2rem));
+  max-width: min(28rem, var(--toast-width, 28rem), calc(100vw - 2rem));
   margin-inline: auto;
+}
+
+.toast-region--top .toast:not([data-frontmost='true']):not([data-expanded='true']) {
+  opacity: 0;
+  pointer-events: none;
 }

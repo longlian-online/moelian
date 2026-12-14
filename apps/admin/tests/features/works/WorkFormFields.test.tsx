@@ -181,7 +181,7 @@ describe('WorkFormFields', () => {
     });
   });
 
-  it('标签接口加载失败时自动展开展示明确错态并支持点击重试恢复', async () => {
+  it('标签接口加载失败时直接外露错态并保留已选摘要，点击重试成功后保持展开', async () => {
     const user = userEvent.setup();
     let attempt = 0;
     vi.stubGlobal(
@@ -200,16 +200,66 @@ describe('WorkFormFields', () => {
 
     render(
       <QueryClientProvider client={queryClient}>
-        <WorkFormHarness onSubmit={vi.fn<(values: WorkFormValues) => void>()} />
+        <WorkFormHarness
+          defaultValues={{
+            ...DEFAULT_CREATE_WORK_VALUES,
+            endingTagId: 10,
+            genreTagIds: [1],
+          }}
+          onSubmit={vi.fn<(values: WorkFormValues) => void>()}
+        />
       </QueryClientProvider>,
     );
 
+    expect(screen.getByText('标签加载中…')).toBeTruthy();
     await screen.findByText('标签列表加载失败，暂无法选择或调整标签');
+    expect(screen.getByText('已选结局')).toBeTruthy();
+    expect(screen.getByText('题材 1 个')).toBeTruthy();
     expect(screen.queryByText('暂无结局标签，可前往标签页创建')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: '重试加载' }));
-    await user.click(screen.getByRole('button', { name: TAGS_TOGGLE_RE }));
     await screen.findByRole('button', { name: '校园' });
+    expect(screen.getByRole('button', { name: TAGS_TOGGLE_RE }).getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+  });
+
+  it('标签数量超限校验报错在折叠态直接可见，展开修正后不会自动收起', async () => {
+    const user = userEvent.setup();
+    stubTagsFetch();
+
+    const tooManyGenreIds = Array.from({ length: 51 }, (_, index) => index + 1);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <WorkFormHarness
+          defaultValues={{
+            ...DEFAULT_CREATE_WORK_VALUES,
+            title: '超限标签作品',
+            author: '作者甲',
+            genreTagIds: tooManyGenreIds,
+          }}
+          onSubmit={vi.fn<(values: WorkFormValues) => void>()}
+        />
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: '提交表单' }));
+    await screen.findByText('请检查标签');
+    expect(screen.getByRole('alert').textContent).toContain('标签最多选择50个');
+
+    const toggle = screen.getByRole('button', { name: TAGS_TOGGLE_RE });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    await user.click(toggle);
+    const campusButton = await screen.findByRole('button', { name: '校园' });
+    await user.click(campusButton);
+    await waitFor(() => {
+      expect(screen.queryByText('请检查标签')).toBeNull();
+    });
+    expect(screen.getByRole('button', { name: TAGS_TOGGLE_RE }).getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    expect(screen.getByRole('button', { name: '校园' })).toBeTruthy();
   });
 
   it('assembleWorkTagIds 与 splitWorkTagsToForm 按 TagKind 互转并去重', () => {

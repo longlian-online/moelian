@@ -12,7 +12,8 @@ import { CompletionRateCell } from '@/features/analytics/CompletionRateCell';
 import type { ResolvedAnalyticsDateRange } from '@/features/analytics/date-range';
 import { formatMetricCount } from '@/features/analytics/format';
 import type { WorkStudioSearch } from '@/features/works/search';
-import { CONTENT_TYPE_LABELS, LENGTH_TYPE_LABELS } from '@/features/works/work-display';
+import { LENGTH_TYPE_LABELS } from '@/features/works/work-display';
+import { WorkContentTypeBadge } from '@/features/works/WorkBadges';
 import { useContextCopy } from '@/hooks/useContextCopy';
 import type { ContextCopyHandler } from '@/hooks/useContextCopy';
 import { AnalyticsWorkSortKeySchema } from '@moelian/contracts/admin';
@@ -75,9 +76,7 @@ const createRankingColumns = (
                 </Link>
               </TruncatedText>
               <div className="flex items-center gap-1.5">
-                <StatusBadge className="whitespace-nowrap" tone="accent">
-                  {CONTENT_TYPE_LABELS[work.contentType]}
-                </StatusBadge>
+                <WorkContentTypeBadge contentType={work.contentType} size="xs" />
                 <span className="text-2xs whitespace-nowrap text-muted">
                   {LENGTH_TYPE_LABELS[work.lengthType]}
                 </span>

@@ -19,9 +19,9 @@ import { useRef, useState } from 'react';
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { CoverCropDialog } from '@/features/media/CoverCropDialog';
 import { MediaUploadProgress } from '@/features/media/MediaUploadProgress';
+import { useImageFileDrop } from '@/features/media/useImageFileDrop';
 import { useStagedMedia } from '@/features/media/useStagedMedia';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
-import { useImageFileDrop } from '@/hooks/useImageFileDrop';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { cn } from '@/lib/tv';
@@ -81,8 +81,8 @@ const TagFormBody = ({
   });
   const { uploadProgress } = media;
   const { isDraggingOver, dropProps } = useImageFileDrop({
-    isDisabled: isSubmitting,
-    onFile: media.pickFile,
+    isDisabled: isSubmitting || media.cropDialogProps.open,
+    onFile: media.selectFile,
   });
 
   const existingCoverUrl = editingTag?.coverUrl ?? null;

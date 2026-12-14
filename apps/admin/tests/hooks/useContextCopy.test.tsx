@@ -89,4 +89,27 @@ describe('useContextCopy', () => {
       expect(dangerSpy).toHaveBeenCalledWith('复制失败，请手动复制');
     });
   });
+
+  it('按住 Shift 右键或浏览器无剪贴板能力时放行默认菜单', () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+    stubClipboard(writeText);
+    const successSpy = vi.spyOn(toast, 'success').mockImplementation(() => '');
+
+    render(<ContextCopyHarness description="一段简介" title="白夜回声" />);
+
+    const titleEl = screen.getByText('白夜回声');
+    const shiftEvent = createEvent.contextMenu(titleEl, { shiftKey: true });
+    fireEvent(titleEl, shiftEvent);
+    expect(shiftEvent.defaultPrevented).toBe(false);
+    expect(writeText).not.toHaveBeenCalled();
+
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+    const noClipboardEvent = createEvent.contextMenu(titleEl);
+    fireEvent(titleEl, noClipboardEvent);
+    expect(noClipboardEvent.defaultPrevented).toBe(false);
+    expect(successSpy).not.toHaveBeenCalled();
+  });
 });

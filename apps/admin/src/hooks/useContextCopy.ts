@@ -2,7 +2,7 @@ import { toast } from '@heroui/react';
 import { useCallback } from 'react';
 import type { MouseEvent } from 'react';
 
-import { writeTextToClipboard } from '@/lib/clipboard';
+import { canWriteToClipboard, writeTextToClipboard } from '@/lib/clipboard';
 
 export type ContextCopyHandler = (event: MouseEvent<HTMLElement>) => void;
 
@@ -28,11 +28,14 @@ const resolveTextToCopy = (
   return fallbackText?.trim() ?? '';
 };
 
-/** 为任意元素生成右键快捷复制处理器；内容为空时放行浏览器默认菜单（便于右键粘贴）。 */
+/** 为任意元素生成右键快捷复制处理器；内容为空、按住 Shift 或无剪贴板权限时放行默认菜单。 */
 export const useContextCopy = (): UseContextCopyReturn => {
   const createContextCopyHandler = useCallback(
     (text: string | null | undefined, label?: string): ContextCopyHandler =>
       (event) => {
+        if (event.shiftKey || !canWriteToClipboard()) {
+          return;
+        }
         const value = resolveTextToCopy(event.currentTarget, text);
         if (value.length === 0) {
           return;

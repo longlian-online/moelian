@@ -270,7 +270,7 @@ const createWorkTableColumns = (
       id: 'actions',
       header: '操作',
       enableSorting: false,
-      meta: { align: 'right', width: '148px', skeleton: 'actions' },
+      meta: { align: 'right', width: '176px', skeleton: 'actions' },
       cell: ({ row }) => {
         const work = row.original;
         const { isPublished, isZeroPublished, hasChapters } = getWorkActionGuards(work);
@@ -295,11 +295,11 @@ const createWorkTableColumns = (
                 isPublished
                   ? `
                     border-warning/35 bg-warning-soft/75 text-warning-soft-foreground
-                    hover:bg-warning-soft
+                    hover:bg-warning-soft hover:text-warning-soft-foreground
                   `
                   : `
                     border-success/35 bg-success-soft/75 text-success-soft-foreground
-                    hover:bg-success-soft
+                    hover:bg-success-soft hover:text-success-soft-foreground
                   `,
               )}
               isDisabled={isZeroPublished || isBusy}
@@ -404,7 +404,7 @@ export const WorksTableView = ({
         }}
         skeletonRows={8}
         sorting={tableSorting}
-        tableClassName="min-w-290"
+        tableClassName="min-w-300"
         onRowClick={(work) => onOpenStudio(work.id)}
         onSortingChange={(next) => {
           if (next === null) {

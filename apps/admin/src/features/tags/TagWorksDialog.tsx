@@ -1,7 +1,7 @@
 import { Alert, Button, ListBox, Modal, SearchField, Select, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookImage, Feather, Link2, RotateCcw } from 'lucide-react';
+import { Link2, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { z } from 'zod';
 
@@ -10,6 +10,7 @@ import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTa
 import { StatusBadge } from '@/components/StatusBadge';
 import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/studio-select';
 import { TruncatedText } from '@/components/TruncatedText';
+import { WorkContentTypeBadge } from '@/features/works/WorkBadges';
 import { useContextCopy } from '@/hooks/useContextCopy';
 import type { ContextCopyHandler } from '@/hooks/useContextCopy';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
@@ -133,21 +134,8 @@ const createTagWorksColumns = (
       id: 'contentType',
       header: '类型',
       enableSorting: false,
-      meta: { width: '84px', skeleton: 'badge' },
-      cell: ({ row }) => (
-        <StatusBadge
-          icon={
-            row.original.contentType === 'Manga' ? (
-              <BookImage aria-hidden="true" className="size-3" strokeWidth={1.75} />
-            ) : (
-              <Feather aria-hidden="true" className="size-3" strokeWidth={1.75} />
-            )
-          }
-          tone="neutral"
-        >
-          {row.original.contentType === 'Manga' ? '漫画' : '小说'}
-        </StatusBadge>
-      ),
+      meta: { width: '72px', skeleton: 'badge' },
+      cell: ({ row }) => <WorkContentTypeBadge contentType={row.original.contentType} />,
     }),
     columnHelper.display({
       id: 'bound',
