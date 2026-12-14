@@ -1,7 +1,7 @@
 import { Alert, Button, ListBox, Modal, SearchField, Select, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookImage, Feather, Link2, RotateCcw } from 'lucide-react';
+import { Link2, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { z } from 'zod';
 
@@ -10,6 +10,9 @@ import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTa
 import { StatusBadge } from '@/components/StatusBadge';
 import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/studio-select';
 import { TruncatedText } from '@/components/TruncatedText';
+import { WorkContentTypeBadge } from '@/features/works/WorkBadges';
+import { useContextCopy } from '@/hooks/useContextCopy';
+import type { ContextCopyHandler } from '@/hooks/useContextCopy';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
@@ -71,6 +74,7 @@ const columnHelper = createDataTableColumnHelper<AdminWorkListItem>();
 const createTagWorksColumns = (
   tag: AdminTagListItem,
   pendingChanges: Map<number, boolean>,
+  createContextCopyHandler: (text: string | null | undefined, label?: string) => ContextCopyHandler,
 ): Array<DataTableColumnDef<AdminWorkListItem>> => {
   const isEndingTag = tag.kind === 'Ending';
   return columnHelper.columns([
@@ -96,11 +100,25 @@ const createTagWorksColumns = (
                 className="font-medium text-foreground"
                 text={work.title}
                 wrapperClassName="min-w-0"
-              />
+              >
+                <span
+                  className="block truncate font-medium text-foreground"
+                  onContextMenu={createContextCopyHandler(work.title, '作品标题')}
+                >
+                  {work.title}
+                </span>
+              </TruncatedText>
               <span className="shrink-0 text-xs text-muted">#{work.id}</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-              <TruncatedText text={work.author} wrapperClassName="max-w-32 min-w-0" />
+              <TruncatedText text={work.author} wrapperClassName="max-w-32 min-w-0">
+                <span
+                  className="block truncate"
+                  onContextMenu={createContextCopyHandler(work.author, '作者')}
+                >
+                  {work.author}
+                </span>
+              </TruncatedText>
               {isEndingTag && existingEnding !== undefined ? (
                 <StatusBadge tone="neutral">当前结局：{existingEnding.name}</StatusBadge>
               ) : null}
@@ -116,21 +134,8 @@ const createTagWorksColumns = (
       id: 'contentType',
       header: '类型',
       enableSorting: false,
-      meta: { width: '84px', skeleton: 'badge' },
-      cell: ({ row }) => (
-        <StatusBadge
-          icon={
-            row.original.contentType === 'Manga' ? (
-              <BookImage aria-hidden="true" className="size-3" strokeWidth={1.75} />
-            ) : (
-              <Feather aria-hidden="true" className="size-3" strokeWidth={1.75} />
-            )
-          }
-          tone="neutral"
-        >
-          {row.original.contentType === 'Manga' ? '漫画' : '小说'}
-        </StatusBadge>
-      ),
+      meta: { width: '72px', skeleton: 'badge' },
+      cell: ({ row }) => <WorkContentTypeBadge contentType={row.original.contentType} />,
     }),
     columnHelper.display({
       id: 'bound',
@@ -293,8 +298,9 @@ const TagWorksBody = ({ tag, isSubmitting, onSubmittingChange, onClose }: TagWor
     toast.success(`已同步关联作品：新增 ${data.added} 部，解绑 ${data.removed} 部`);
   };
 
+  const { createContextCopyHandler } = useContextCopy();
   const isEndingTag = tag.kind === 'Ending';
-  const columns = createTagWorksColumns(tag, pendingChanges);
+  const columns = createTagWorksColumns(tag, pendingChanges, createContextCopyHandler);
 
   return (
     <>

@@ -74,7 +74,7 @@ describe('media-presets & useStagedMedia', () => {
     expect(result.current.resolvePreviewUrl('https://cdn.test/old.webp')).toBe('blob:media-2');
     expect(revokeSpy).not.toHaveBeenCalledWith('blob:media-1');
     expect(onCropOpenChange).toHaveBeenLastCalledWith(false);
-    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledTimes(2);
 
     act(() => {
       result.current.selectFile(new File(['raw-2'], 'second.png', { type: 'image/png' }));

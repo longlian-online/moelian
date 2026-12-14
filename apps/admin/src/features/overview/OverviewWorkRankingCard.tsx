@@ -12,7 +12,10 @@ import { CompletionRateCell } from '@/features/analytics/CompletionRateCell';
 import type { ResolvedAnalyticsDateRange } from '@/features/analytics/date-range';
 import { formatMetricCount } from '@/features/analytics/format';
 import type { WorkStudioSearch } from '@/features/works/search';
-import { CONTENT_TYPE_LABELS, LENGTH_TYPE_LABELS } from '@/features/works/work-display';
+import { LENGTH_TYPE_LABELS } from '@/features/works/work-display';
+import { WorkContentTypeBadge } from '@/features/works/WorkBadges';
+import { useContextCopy } from '@/hooks/useContextCopy';
+import type { ContextCopyHandler } from '@/hooks/useContextCopy';
 import { AnalyticsWorkSortKeySchema } from '@moelian/contracts/admin';
 import type { AnalyticsWorkRankItem, AnalyticsWorkSortKey } from '@moelian/contracts/admin';
 import { ContentType, SortOrder } from '@moelian/contracts/common';
@@ -43,6 +46,7 @@ const columnHelper = createDataTableColumnHelper<AnalyticsWorkRankItem>();
 
 const createRankingColumns = (
   linkSearch: WorkStudioSearch,
+  createContextCopyHandler: (text: string | null | undefined, label?: string) => ContextCopyHandler,
 ): Array<DataTableColumnDef<AnalyticsWorkRankItem>> =>
   columnHelper.columns([
     columnHelper.accessor('title', {
@@ -66,14 +70,13 @@ const createRankingColumns = (
                   params={{ workId: String(work.id) }}
                   search={linkSearch}
                   to="/works/$workId"
+                  onContextMenu={createContextCopyHandler(work.title, '作品标题')}
                 >
                   {work.title}
                 </Link>
               </TruncatedText>
               <div className="flex items-center gap-1.5">
-                <StatusBadge className="whitespace-nowrap" tone="accent">
-                  {CONTENT_TYPE_LABELS[work.contentType]}
-                </StatusBadge>
+                <WorkContentTypeBadge contentType={work.contentType} size="xs" />
                 <span className="text-2xs whitespace-nowrap text-muted">
                   {LENGTH_TYPE_LABELS[work.lengthType]}
                 </span>
@@ -144,8 +147,9 @@ export const OverviewWorkRankingCard = ({
   onPageChange,
   onOpenWork,
 }: OverviewWorkRankingCardProps) => {
+  const { createContextCopyHandler } = useContextCopy();
   const linkSearch = buildWorkAnalyticsLinkSearch(range);
-  const columns = createRankingColumns(linkSearch);
+  const columns = createRankingColumns(linkSearch, createContextCopyHandler);
 
   const handleSortingChange = (next: DataTableSortState | null): void => {
     if (next === null) {

@@ -23,7 +23,7 @@ import type {
 import { splitClassificationTags } from '@moelian/contracts/common';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
-import { SERIAL_STATUS_LABELS } from './work-display';
+import { WorkSerialStatusBadge } from './WorkBadges';
 
 const TAG_NOT_FOUND_CODE: AppErrorCode = 'TAG_NOT_FOUND';
 
@@ -197,9 +197,7 @@ export const WorkClassificationTab = ({ workId }: WorkClassificationTabProps) =>
         "
       >
         <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge className="whitespace-nowrap" tone="neutral">
-            {SERIAL_STATUS_LABELS[summary.serialStatus]}
-          </StatusBadge>
+          <WorkSerialStatusBadge serialStatus={summary.serialStatus} />
           <span className="text-xs font-medium text-muted">当前正式标签</span>
           <Tooltip delay={150}>
             <Tooltip.Trigger

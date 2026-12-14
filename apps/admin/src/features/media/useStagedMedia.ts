@@ -151,6 +151,7 @@ export const useStagedMedia = <TMeta = undefined>({
       closeCropSession();
       return;
     }
+    onChange?.();
     revokeCropSource();
     const nextSourceUrl = URL.createObjectURL(file);
     cropSourceUrlRef.current = nextSourceUrl;
@@ -167,7 +168,6 @@ export const useStagedMedia = <TMeta = undefined>({
     if (file === null) {
       return;
     }
-    onChange?.();
     selectFile(file);
   };
 

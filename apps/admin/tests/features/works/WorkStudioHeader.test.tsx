@@ -119,10 +119,10 @@ afterEach(async () => {
 });
 
 describe('WorkStudioHeader', () => {
-  it('0 已发布章节时禁用点亮上架按钮并通过 Tooltip 展示原因，草稿态禁用主站查看', async () => {
+  it('0 已发布章节时禁用发布按钮并通过 Tooltip 展示原因，草稿态禁用主站查看', async () => {
     renderHeaderWithRouter({ initialWork: BASE_WORK });
 
-    const publishButton = await screen.findByRole('button', { name: '点亮上架' });
+    const publishButton = await screen.findByRole('button', { name: '发布' });
     expect(publishButton).toHaveProperty('disabled', true);
 
     const mainSiteButton = screen.getByRole('button', { name: '主站查看' });
@@ -171,27 +171,27 @@ describe('WorkStudioHeader', () => {
       onPulse,
     });
 
-    const publishButton = await screen.findByRole('button', { name: '点亮上架' });
+    const publishButton = await screen.findByRole('button', { name: '发布' });
     expect(publishButton).toHaveProperty('disabled', false);
     expect(onPulse).not.toHaveBeenCalled();
 
     await user.click(publishButton);
 
-    await screen.findByText('已上架');
+    await screen.findByText('已发布');
     expect(statusRequests).toEqual([{ status: 'Published' }]);
     expect(onPulse).toHaveBeenCalledWith(1);
 
-    await user.click(screen.getByRole('button', { name: '转为草稿' }));
-    await screen.findByText('下架作品？');
+    await user.click(screen.getByRole('button', { name: '草稿' }));
+    await screen.findByText('设为草稿？');
     await user.click(screen.getByRole('button', { name: '取消' }));
     await waitFor(() => {
-      expect(screen.queryByText('下架作品？')).toBeNull();
+      expect(screen.queryByText('设为草稿？')).toBeNull();
     });
     expect(statusRequests).toHaveLength(1);
 
-    await user.click(screen.getByRole('button', { name: '转为草稿' }));
-    await screen.findByText('下架作品？');
-    await user.click(screen.getByRole('button', { name: '确认转为草稿' }));
+    await user.click(screen.getByRole('button', { name: '草稿' }));
+    await screen.findByText('设为草稿？');
+    await user.click(screen.getByRole('button', { name: '确认设为草稿' }));
 
     await screen.findByText('草稿');
     expect(statusRequests).toEqual([{ status: 'Published' }, { status: 'Draft' }]);

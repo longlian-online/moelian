@@ -10,37 +10,31 @@ import {
 } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
 import {
-  BookImage,
-  BookOpen,
   ExternalLink,
   Eye,
-  Feather,
+  FilePenLine,
   Layers,
   MoreHorizontal,
-  Sparkles,
+  Send,
   Trash2,
   Upload,
 } from 'lucide-react';
 
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
+import { useContextCopy } from '@/hooks/useContextCopy';
 import { resolveMainSiteUrl } from '@/lib/env';
 import { cn } from '@/lib/tv';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
-import { ContentType, PublishStatus } from '@moelian/contracts/common';
+import { PublishStatus } from '@moelian/contracts/common';
 
 import {
   getWorkActionGuards,
   WORK_MAIN_SITE_DRAFT_TOOLTIP,
   WORK_PUBLISH_GUARD_TOOLTIP,
 } from './work-actions';
-import {
-  buildMainSiteWorkUrl,
-  CONTENT_TYPE_SHORT_LABELS,
-  formatWorkCount,
-  LENGTH_TYPE_LABELS,
-  SERIAL_STATUS_LABELS,
-} from './work-display';
+import { buildMainSiteWorkUrl, formatWorkCount, LENGTH_TYPE_LABELS } from './work-display';
+import { WorkContentTypeBadge, WorkSerialStatusBadge } from './WorkBadges';
 
 export interface WorksGalleryGridProps {
   works: Array<AdminWorkListItem>;
@@ -54,19 +48,7 @@ export interface WorksGalleryGridProps {
 const SKELETON_CARD_COUNT = 12;
 
 const renderContentTypePill = (work: AdminWorkListItem) => (
-  <span
-    className="
-      inline-flex items-center gap-1 rounded-md bg-foreground/78 px-1.5 py-0.5 text-2xs font-medium
-      text-on-scrim backdrop-blur-xs
-    "
-  >
-    {work.contentType === ContentType.Manga ? (
-      <BookImage aria-hidden="true" className="size-2.5" strokeWidth={2} />
-    ) : (
-      <Feather aria-hidden="true" className="size-2.5" strokeWidth={2} />
-    )}
-    <span>{CONTENT_TYPE_SHORT_LABELS[work.contentType]}</span>
-  </span>
+  <WorkContentTypeBadge className="shadow-xs" contentType={work.contentType} size="xs" />
 );
 
 const renderDraftBadge = (work: AdminWorkListItem) =>
@@ -101,6 +83,7 @@ export const WorksGalleryGrid = ({
   onToggleStatus,
   onDeleteWork,
 }: WorksGalleryGridProps) => {
+  const { createContextCopyHandler } = useContextCopy();
   const mainSiteUrl = resolveMainSiteUrl();
   const isInitialLoading = loading && works.length === 0;
   const isRefetching = loading && works.length > 0;
@@ -173,28 +156,6 @@ export const WorksGalleryGrid = ({
                         mouse:group-hover:opacity-100
                       "
                     >
-                      <Tooltip delay={150}>
-                        <Tooltip.Trigger className="inline-flex" role="presentation" tabIndex={-1}>
-                          <Link
-                            aria-label={`进入《${work.title}》工作室`}
-                            className={buttonVariants({
-                              isIconOnly: true,
-                              size: 'sm',
-                              variant: 'secondary',
-                              className: 'size-7 min-w-7 bg-surface/95 shadow-xs',
-                            })}
-                            params={{ workId: String(work.id) }}
-                            to="/works/$workId"
-                          >
-                            <BookOpen aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                          </Link>
-                        </Tooltip.Trigger>
-                        <Tooltip.Content showArrow>
-                          <Tooltip.Arrow />
-                          <p className="text-xs">进工作室</p>
-                        </Tooltip.Content>
-                      </Tooltip>
-
                       {isPublished ? (
                         <Tooltip delay={150}>
                           <Tooltip.Trigger
@@ -230,7 +191,7 @@ export const WorksGalleryGrid = ({
                         <Tooltip delay={150}>
                           <Tooltip.Trigger className="inline-flex" role="presentation">
                             <Button
-                              aria-label={`《${work.title}》尚未上架`}
+                              aria-label={`《${work.title}》尚未发布`}
                               className="size-7 min-w-7 bg-surface/90 shadow-xs"
                               isDisabled
                               isIconOnly
@@ -299,15 +260,23 @@ export const WorksGalleryGrid = ({
                           >
                             <Dropdown.Item
                               id="toggle-status"
-                              textValue={isPublished ? '转为草稿' : '上架作品'}
+                              textValue={isPublished ? '草稿' : '发布'}
                             >
-                              <Sparkles
-                                aria-hidden="true"
-                                className="size-4 shrink-0 text-muted"
-                                strokeWidth={1.75}
-                              />
+                              {isPublished ? (
+                                <FilePenLine
+                                  aria-hidden="true"
+                                  className="size-4 shrink-0 text-warning"
+                                  strokeWidth={1.75}
+                                />
+                              ) : (
+                                <Send
+                                  aria-hidden="true"
+                                  className="size-4 shrink-0 text-success"
+                                  strokeWidth={1.75}
+                                />
+                              )}
                               <div className="flex flex-col">
-                                <Label>{isPublished ? '转为草稿' : '点亮上架'}</Label>
+                                <Label>{isPublished ? '草稿' : '发布'}</Label>
                                 {isZeroPublished ? (
                                   <Description>{WORK_PUBLISH_GUARD_TOOLTIP}</Description>
                                 ) : null}
@@ -345,15 +314,30 @@ export const WorksGalleryGrid = ({
                         "
                         params={{ workId: String(work.id) }}
                         to="/works/$workId"
+                        onContextMenu={createContextCopyHandler(work.title, '作品标题')}
                       >
                         {work.title}
                       </Link>
                     </TruncatedText>
 
-                    <TruncatedText
-                      className="text-xs text-muted"
-                      text={`${work.author} · ${LENGTH_TYPE_LABELS[work.lengthType]} · ${SERIAL_STATUS_LABELS[work.serialStatus]}`}
-                    />
+                    <div className="flex min-w-0 items-center justify-between gap-1.5">
+                      <TruncatedText
+                        className="min-w-0 text-xs text-muted"
+                        text={`${work.author} · ${LENGTH_TYPE_LABELS[work.lengthType]}`}
+                      >
+                        <p className="min-w-0 truncate text-xs text-muted">
+                          <span onContextMenu={createContextCopyHandler(work.author, '作者')}>
+                            {work.author}
+                          </span>
+                          <span> · {LENGTH_TYPE_LABELS[work.lengthType]}</span>
+                        </p>
+                      </TruncatedText>
+                      <WorkSerialStatusBadge
+                        className="shrink-0"
+                        serialStatus={work.serialStatus}
+                        size="xs"
+                      />
+                    </div>
 
                     <div
                       className="

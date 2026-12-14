@@ -30,6 +30,7 @@ execa
 fkey
 flushables
 fontsource
+frontmost
 healthz
 heroui
 hostaddr

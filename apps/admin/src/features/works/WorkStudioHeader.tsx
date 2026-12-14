@@ -4,9 +4,10 @@ import {
   CloudUpload,
   ExternalLink,
   Eye,
+  FilePenLine,
   Layers,
   PenLine,
-  Sparkles,
+  Send,
   Users,
 } from 'lucide-react';
 
@@ -14,7 +15,9 @@ import { PublishPulse } from '@/components/motion/PublishPulse';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
+import { useContextCopy } from '@/hooks/useContextCopy';
 import { resolveMainSiteUrl } from '@/lib/env';
+import { cn } from '@/lib/tv';
 import type { AdminWorkDetail } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
 
@@ -25,12 +28,11 @@ import {
 } from './work-actions';
 import {
   buildMainSiteWorkUrl,
-  CONTENT_TYPE_LABELS,
   formatWorkCount,
   LENGTH_TYPE_LABELS,
   PUBLISH_STATUS_META,
-  SERIAL_STATUS_LABELS,
 } from './work-display';
+import { WorkContentTypeBadge, WorkSerialStatusBadge } from './WorkBadges';
 
 export interface WorkStudioHeaderProps {
   work: AdminWorkDetail;
@@ -49,6 +51,7 @@ export const WorkStudioHeader = ({
   onToggleStatus,
   onRequestUpload,
 }: WorkStudioHeaderProps) => {
+  const { createContextCopyHandler } = useContextCopy();
   const { isPublished, isZeroPublished } = getWorkActionGuards(work);
   const statusMeta = PUBLISH_STATUS_META[work.status];
   const resolvedMainSiteUrl = mainSiteUrl ?? resolveMainSiteUrl();
@@ -56,7 +59,18 @@ export const WorkStudioHeader = ({
 
   const publishButton = (
     <Button
-      className="whitespace-nowrap"
+      className={cn(
+        'border whitespace-nowrap',
+        isPublished
+          ? `
+            border-warning/35 bg-warning-soft/75 text-warning-soft-foreground
+            hover:bg-warning-soft
+          `
+          : `
+            border-success/35 bg-success-soft/75 text-success-soft-foreground
+            hover:bg-success-soft
+          `,
+      )}
       isDisabled={isZeroPublished}
       isPending={isTogglingStatus}
       size="sm"
@@ -64,8 +78,12 @@ export const WorkStudioHeader = ({
       variant="secondary"
       onPress={onToggleStatus}
     >
-      <Sparkles aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-      {isPublished ? '转为草稿' : '点亮上架'}
+      {isPublished ? (
+        <FilePenLine aria-hidden="true" className="size-3.5 text-warning" strokeWidth={1.75} />
+      ) : (
+        <Send aria-hidden="true" className="size-3.5 text-success" strokeWidth={1.75} />
+      )}
+      {isPublished ? '草稿' : '发布'}
     </Button>
   );
 
@@ -83,7 +101,9 @@ export const WorkStudioHeader = ({
           <div className="flex flex-wrap items-center gap-2">
             <TruncatedText text={work.title} wrapperClassName="max-w-full min-w-0">
               <h2 className="truncate text-base/snug font-semibold tracking-tight text-foreground">
-                {work.title}
+                <span onContextMenu={createContextCopyHandler(work.title, '作品标题')}>
+                  {work.title}
+                </span>
               </h2>
             </TruncatedText>
             <PublishPulse pulseKey={publishPulseKey}>
@@ -91,15 +111,11 @@ export const WorkStudioHeader = ({
                 {statusMeta.label}
               </StatusBadge>
             </PublishPulse>
-            <StatusBadge className="whitespace-nowrap" tone="accent">
-              {CONTENT_TYPE_LABELS[work.contentType]}
-            </StatusBadge>
+            <WorkContentTypeBadge contentType={work.contentType} />
             <StatusBadge className="whitespace-nowrap" tone="neutral">
               {LENGTH_TYPE_LABELS[work.lengthType]}
             </StatusBadge>
-            <StatusBadge className="whitespace-nowrap" tone="neutral">
-              {SERIAL_STATUS_LABELS[work.serialStatus]}
-            </StatusBadge>
+            <WorkSerialStatusBadge serialStatus={work.serialStatus} />
           </div>
 
           <div
@@ -107,12 +123,18 @@ export const WorkStudioHeader = ({
               flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-muted tabular-nums
             "
           >
-            <span className="inline-flex items-center gap-1">
+            <span
+              className="inline-flex items-center gap-1"
+              onContextMenu={createContextCopyHandler(work.author, '作者')}
+            >
               <PenLine aria-hidden="true" className="size-3.5 opacity-75" strokeWidth={1.75} />
               <span>{work.author}</span>
             </span>
             {work.group !== null ? (
-              <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-flex items-center gap-1"
+                onContextMenu={createContextCopyHandler(work.group, '汉化组')}
+              >
                 <Users aria-hidden="true" className="size-3.5 opacity-75" strokeWidth={1.75} />
                 <span>{work.group}</span>
               </span>

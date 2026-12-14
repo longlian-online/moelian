@@ -86,17 +86,16 @@ describe('WorksLibraryPage', () => {
     await screen.findByText('零话草稿漫');
     expect(screen.getByTestId('works-gallery-grid')).toBeTruthy();
 
-    const studioLink = screen.getByRole('link', { name: '进入《已上架小说》工作室' });
-    const studioTrigger = studioLink.closest('[data-slot="tooltip-trigger"]');
-    expect(studioTrigger).not.toBeNull();
-    if (studioTrigger instanceof HTMLElement) {
-      fireEvent.pointerMove(document.body, { pointerType: 'mouse' });
-      fireEvent.pointerEnter(studioTrigger, { pointerType: 'mouse' });
-    }
-    await screen.findByText('进工作室');
+    expect(screen.queryByRole('link', { name: '进入《已上架小说》工作室' })).toBeNull();
 
     const mainSiteLink = screen.getByRole('link', { name: '前往主站查看《已上架小说》' });
-    expect(mainSiteLink.closest('[data-slot="tooltip-trigger"]')).not.toBeNull();
+    const mainSiteTrigger = mainSiteLink.closest('[data-slot="tooltip-trigger"]');
+    expect(mainSiteTrigger).not.toBeNull();
+    if (mainSiteTrigger instanceof HTMLElement) {
+      fireEvent.pointerMove(document.body, { pointerType: 'mouse' });
+      fireEvent.pointerEnter(mainSiteTrigger, { pointerType: 'mouse' });
+    }
+    await screen.findByText('去主站');
 
     await user.click(screen.getByRole('tab', { name: '紧凑表' }));
     await screen.findByTestId('works-compact-table');
@@ -104,7 +103,7 @@ describe('WorksLibraryPage', () => {
 
     expect(screen.getByText('+1')).toBeTruthy();
 
-    const disabledPublishButton = screen.getByRole('button', { name: '上架' });
+    const disabledPublishButton = screen.getByRole('button', { name: '发布' });
     expect(disabledPublishButton).toHaveProperty('disabled', true);
     const publishTrigger = disabledPublishButton.closest('[data-slot="tooltip-trigger"]');
     expect(publishTrigger).not.toBeNull();
@@ -114,8 +113,8 @@ describe('WorksLibraryPage', () => {
     expect(router.state.location.pathname).toBe('/works');
 
     await user.click(screen.getByRole('button', { name: '《已上架小说》更多操作' }));
-    expect(await screen.findByRole('menuitem', { name: '进入工作室' })).toBeTruthy();
-    expect(screen.getByRole('menuitem', { name: '去主站查看' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: '进入工作室' })).toBeNull();
+    expect(await screen.findByRole('menuitem', { name: '去主站查看' })).toBeTruthy();
     const disabledDeleteItem = screen.getByRole('menuitem', { name: '删除作品' });
     expect(disabledDeleteItem.getAttribute('aria-disabled')).toBe('true');
     await user.keyboard('{Escape}');

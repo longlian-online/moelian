@@ -1,31 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { writeTextToClipboard } from '@/lib/clipboard';
+
 const DEFAULT_COPIED_RESET_DELAY_MS = 1800;
-
-interface ClipboardWriter {
-  writeText: (text: string) => Promise<void>;
-}
-
-const isClipboardWriter = (value: unknown): value is ClipboardWriter =>
-  typeof value === 'object' &&
-  value !== null &&
-  typeof Reflect.get(value, 'writeText') === 'function';
-
-const writeTextToClipboard = async (text: string): Promise<boolean> => {
-  if (typeof navigator === 'undefined') {
-    return false;
-  }
-  const candidate: unknown = Reflect.get(navigator, 'clipboard');
-  if (!isClipboardWriter(candidate)) {
-    return false;
-  }
-  try {
-    await candidate.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 export interface UseCopyFeedbackReturn<TKey extends string> {
   copiedKey: TKey | null;

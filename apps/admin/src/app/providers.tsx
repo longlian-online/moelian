@@ -14,7 +14,7 @@ export const AppProviders = ({ children }: AppProvidersProps) => (
   <QueryClientProvider client={queryClient}>
     <MotionConfig reducedMotion="user">
       <LazyMotion features={domLayout} strict>
-        <Toast.Provider placement="top end" />
+        <Toast.Provider placement="top" />
         {children}
         <ConfirmDialog />
       </LazyMotion>

@@ -1,6 +1,6 @@
 import { Tooltip } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
-import { BookOpen, ExternalLink, Trash2, Upload } from 'lucide-react';
+import { ExternalLink, FilePenLine, Send, Trash2, Upload } from 'lucide-react';
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTable';
@@ -14,7 +14,10 @@ import {
 } from '@/components/TableRowActions';
 import { TruncatedText } from '@/components/TruncatedText';
 import { WorkCover } from '@/components/WorkCover';
+import { useContextCopy } from '@/hooks/useContextCopy';
+import type { ContextCopyHandler } from '@/hooks/useContextCopy';
 import { resolveMainSiteUrl } from '@/lib/env';
+import { cn } from '@/lib/tv';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
 import {
   AdminWorkSortKey,
@@ -32,14 +35,13 @@ import {
 } from './work-actions';
 import {
   buildMainSiteWorkUrl,
-  CONTENT_TYPE_LABELS,
   formatWorkCount,
   isWorkLibrarySortKey,
   LENGTH_TYPE_LABELS,
   PUBLISH_STATUS_META,
-  SERIAL_STATUS_LABELS,
 } from './work-display';
 import type { WorkLibrarySortKey } from './work-display';
+import { WorkContentTypeBadge, WorkSerialStatusBadge } from './WorkBadges';
 
 export interface WorksTableViewProps {
   works: Array<AdminWorkListItem>;
@@ -62,7 +64,7 @@ export interface WorksTableViewProps {
 interface WorkTableColumnActions {
   mainSiteUrl: string;
   pendingWorkId: number | null;
-  onOpenStudio: (workId: number) => void;
+  createContextCopyHandler: (text: string | null | undefined, label?: string) => ContextCopyHandler;
   onRequestUpload: (work: AdminWorkListItem) => void;
   onToggleStatus: (work: AdminWorkListItem) => void;
   onDeleteWork: (work: AdminWorkListItem) => void;
@@ -97,14 +99,24 @@ const createWorkTableColumns = (
                   "
                   params={{ workId: String(work.id) }}
                   to="/works/$workId"
+                  onContextMenu={actions.createContextCopyHandler(work.title, '作品标题')}
                 >
                   {work.title}
                 </Link>
               </TruncatedText>
               <TruncatedText className="mt-0.5 text-xs text-muted" text={subtitleText}>
                 <p className="mt-0.5 truncate text-xs text-muted">
-                  {work.author}
-                  {work.group !== null ? ` · ${work.group}` : ''}
+                  <span onContextMenu={actions.createContextCopyHandler(work.author, '作者')}>
+                    {work.author}
+                  </span>
+                  {work.group !== null ? (
+                    <>
+                      <span> · </span>
+                      <span onContextMenu={actions.createContextCopyHandler(work.group, '汉化组')}>
+                        {work.group}
+                      </span>
+                    </>
+                  ) : null}
                   <span className="ml-1 opacity-70">#{work.id}</span>
                 </p>
               </TruncatedText>
@@ -118,11 +130,7 @@ const createWorkTableColumns = (
       header: '类型',
       enableSorting: false,
       meta: { width: '64px', skeleton: 'badge' },
-      cell: ({ getValue }) => (
-        <StatusBadge className="whitespace-nowrap" tone="accent">
-          {CONTENT_TYPE_LABELS[getValue()]}
-        </StatusBadge>
-      ),
+      cell: ({ getValue }) => <WorkContentTypeBadge contentType={getValue()} />,
     }),
     columnHelper.accessor('lengthType', {
       id: 'lengthType',
@@ -139,12 +147,8 @@ const createWorkTableColumns = (
       id: 'serialStatus',
       header: '连载',
       enableSorting: false,
-      meta: { width: '68px', skeleton: 'text' },
-      cell: ({ getValue }) => (
-        <span className="text-xs whitespace-nowrap text-muted">
-          {SERIAL_STATUS_LABELS[getValue()]}
-        </span>
-      ),
+      meta: { width: '76px', skeleton: 'badge' },
+      cell: ({ getValue }) => <WorkSerialStatusBadge serialStatus={getValue()} />,
     }),
     columnHelper.display({
       id: 'tags',
@@ -266,7 +270,7 @@ const createWorkTableColumns = (
       id: 'actions',
       header: '操作',
       enableSorting: false,
-      meta: { align: 'right', width: '148px', skeleton: 'actions' },
+      meta: { align: 'right', width: '176px', skeleton: 'actions' },
       cell: ({ row }) => {
         const work = row.original;
         const { isPublished, isZeroPublished, hasChapters } = getWorkActionGuards(work);
@@ -286,23 +290,37 @@ const createWorkTableColumns = (
               onPress={() => actions.onRequestUpload(work)}
             />
             <TableRowActionButton
-              className="min-w-12"
+              className={cn(
+                'min-w-16 gap-1 border',
+                isPublished
+                  ? `
+                    border-warning/35 bg-warning-soft/75 text-warning-soft-foreground
+                    hover:bg-warning-soft hover:text-warning-soft-foreground
+                  `
+                  : `
+                    border-success/35 bg-success-soft/75 text-success-soft-foreground
+                    hover:bg-success-soft hover:text-success-soft-foreground
+                  `,
+              )}
               isDisabled={isZeroPublished || isBusy}
               tooltip={isZeroPublished ? WORK_PUBLISH_GUARD_TOOLTIP : undefined}
               onPress={() => actions.onToggleStatus(work)}
             >
-              {isPublished ? '下架' : '上架'}
+              {isPublished ? (
+                <FilePenLine
+                  aria-hidden="true"
+                  className="size-3.5 text-warning"
+                  strokeWidth={1.75}
+                />
+              ) : (
+                <Send aria-hidden="true" className="size-3.5 text-success" strokeWidth={1.75} />
+              )}
+              {isPublished ? '草稿' : '发布'}
             </TableRowActionButton>
             <TableRowActionMenu
               ariaLabel={`《${work.title}》更多操作`}
               isDisabled={isBusy}
               items={[
-                {
-                  id: 'studio',
-                  label: '进入工作室',
-                  icon: <BookOpen strokeWidth={1.75} />,
-                  onAction: () => actions.onOpenStudio(work.id),
-                },
                 {
                   id: 'main-site',
                   label: '去主站查看',
@@ -351,10 +369,11 @@ export const WorksTableView = ({
   onToggleStatus,
   onDeleteWork,
 }: WorksTableViewProps) => {
+  const { createContextCopyHandler } = useContextCopy();
   const columns = createWorkTableColumns({
     mainSiteUrl: resolveMainSiteUrl(),
     pendingWorkId,
-    onOpenStudio,
+    createContextCopyHandler,
     onRequestUpload,
     onToggleStatus,
     onDeleteWork,
@@ -385,7 +404,7 @@ export const WorksTableView = ({
         }}
         skeletonRows={8}
         sorting={tableSorting}
-        tableClassName="min-w-290"
+        tableClassName="min-w-300"
         onRowClick={(work) => onOpenStudio(work.id)}
         onSortingChange={(next) => {
           if (next === null) {

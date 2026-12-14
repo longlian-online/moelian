@@ -1,4 +1,5 @@
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { toast } from '@heroui/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -40,6 +41,7 @@ vi.mock('react-easy-crop', () => ({
 
 const TITLE_LABEL_RE = /书名/;
 const AUTHOR_LABEL_RE = /作者/;
+const TAGS_TOGGLE_RE = /作品标签/;
 const STAGED_CROP_COVER_RE = /已暂存裁剪封面/;
 const GENERATED_COVER_RE = /已生成默认 WebP 封面/;
 
@@ -109,6 +111,8 @@ describe('WorkCreatePage', () => {
 
     const { router } = renderCreatePageWithRouter();
 
+    await screen.findByLabelText(TITLE_LABEL_RE);
+    await user.click(screen.getByRole('button', { name: TAGS_TOGGLE_RE }));
     await screen.findByRole('button', { name: '校园' });
 
     await user.type(screen.getByLabelText(TITLE_LABEL_RE), '白夜回声');
@@ -351,5 +355,111 @@ describe('WorkCreatePage', () => {
 
     await user.click(screen.getByRole('button', { name: '放弃并离开' }));
     await screen.findByTestId('route-stub-works');
+  });
+
+  it('支持拖拽图片到封面预览区域或上传裁剪按钮打开裁剪弹窗，并拒绝非图片文件', async () => {
+    const user = userEvent.setup();
+    const toastWarningSpy = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:dragged-cover');
+    const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const croppedFile = new File(['cropped-webp'], 'dragged-cropped.webp', { type: 'image/webp' });
+    vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = resolveRequestUrl(input);
+        if (url.includes('/admin/tags/all')) {
+          return jsonResponse(SAMPLE_WORK_TAGS);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderCreatePageWithRouter();
+    await screen.findByLabelText(TITLE_LABEL_RE);
+
+    const previewDropzone = screen.getByTestId('cover-preview-dropzone');
+    const invalidFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    fireEvent.drop(previewDropzone, {
+      dataTransfer: { files: [invalidFile], types: ['Files'] },
+    });
+    expect(toastWarningSpy).toHaveBeenCalledWith('请拖入 WebP、PNG、JPG 或 AVIF 格式的图片');
+    expect(screen.queryByTestId('mock-easy-cropper')).toBeNull();
+
+    const firstImage = new File(['raw-png'], 'preview-drop.png', { type: 'image/png' });
+    fireEvent.dragOver(previewDropzone, {
+      dataTransfer: { files: [firstImage], types: ['Files'], dropEffect: 'none' },
+    });
+    expect(screen.getByText('松手裁剪封面')).toBeTruthy();
+    fireEvent.drop(previewDropzone, {
+      dataTransfer: { files: [firstImage], types: ['Files'] },
+    });
+    await screen.findByTestId('mock-easy-cropper');
+    await user.click(screen.getByRole('button', { name: '确认裁剪' }));
+    await screen.findByText(STAGED_CROP_COVER_RE);
+
+    const uploadButton = screen.getByRole('button', { name: '更换并裁剪封面' });
+    const secondImage = new File(['raw-webp'], 'button-drop.webp', { type: 'image/webp' });
+    fireEvent.drop(uploadButton, {
+      dataTransfer: { files: [secondImage], types: ['Files'] },
+    });
+    await screen.findByTestId('mock-easy-cropper');
+    const cropDialog = screen.getByRole('dialog');
+    const urlCountBeforeModalDrop = createUrlSpy.mock.calls.length;
+    const revokeCountBeforeModalDrop = revokeUrlSpy.mock.calls.length;
+    const thirdImage = new File(['raw-png-3'], 'modal-drop.png', { type: 'image/png' });
+    fireEvent.drop(cropDialog, {
+      dataTransfer: { files: [thirdImage], types: ['Files'] },
+    });
+    expect(createUrlSpy).toHaveBeenCalledTimes(urlCountBeforeModalDrop);
+    expect(revokeUrlSpy).toHaveBeenCalledTimes(revokeCountBeforeModalDrop);
+
+    await user.click(within(cropDialog).getByRole('button', { name: '取消' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('mock-easy-cropper')).toBeNull();
+    });
+  });
+
+  it('已生成默认封面后修改书名并立即拖入图片，不会因自动重绘防抖误关裁剪弹窗', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:generated-or-crop');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const generateSpy = vi
+      .spyOn(coverCanvas, 'generateDefaultCoverFile')
+      .mockResolvedValue(new File(['gen'], 'default-cover.webp', { type: 'image/webp' }));
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = resolveRequestUrl(input);
+        if (url.includes('/admin/tags/all')) {
+          return jsonResponse(SAMPLE_WORK_TAGS);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderCreatePageWithRouter();
+    await screen.findByLabelText(TITLE_LABEL_RE);
+
+    await user.type(screen.getByLabelText(TITLE_LABEL_RE), '原书名');
+    await user.click(screen.getByRole('button', { name: '一键生成默认封面' }));
+    await screen.findByText(GENERATED_COVER_RE);
+    expect(generateSpy).toHaveBeenCalledTimes(1);
+
+    await user.type(screen.getByLabelText(TITLE_LABEL_RE), '续');
+    const droppedImage = new File(['raw-png'], 'custom.png', { type: 'image/png' });
+    fireEvent.drop(screen.getByTestId('cover-preview-dropzone'), {
+      dataTransfer: { files: [droppedImage], types: ['Files'] },
+    });
+    await screen.findByTestId('mock-easy-cropper');
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 400);
+    });
+    expect(screen.getByTestId('mock-easy-cropper')).toBeTruthy();
+    expect(generateSpy).toHaveBeenCalledTimes(1);
   });
 });

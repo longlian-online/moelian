@@ -14,6 +14,7 @@ import { ContentTypeSchema, LengthTypeSchema } from '@moelian/contracts/common';
 
 import { HotKeywordsCard } from './HotKeywordsCard';
 import { OverviewMetricBand } from './OverviewMetricBand';
+import { OverviewTodoStrip } from './OverviewTodoStrip';
 import { OverviewTrendCard } from './OverviewTrendCard';
 import { OverviewWorkRankingCard } from './OverviewWorkRankingCard';
 import { RecentFeedbackCard } from './RecentFeedbackCard';
@@ -159,6 +160,16 @@ export const OverviewPage = () => {
           extraFilters={extraFilters}
           range={resolvedRange}
           refreshing={isRefreshing}
+          rightSlot={
+            <OverviewTodoStrip
+              classificationCount={overviewQuery.data?.classificationCount ?? 0}
+              loading={overviewQuery.isPending}
+              pulse={pulseQuery.data}
+              pulseError={pulseQuery.isError ? pulseQuery.error : undefined}
+              pulseLoading={pulseQuery.isPending}
+              onRetryPulse={() => void pulseQuery.refetch()}
+            />
+          }
           onDateRangeChange={(next) => {
             void navigate({
               search: {
@@ -176,17 +187,12 @@ export const OverviewPage = () => {
       }
     >
       <OverviewMetricBand
-        classificationCount={overviewQuery.data?.classificationCount ?? 0}
         error={overviewQuery.isError ? overviewQuery.error : undefined}
         isPlaceholderData={overviewQuery.isPlaceholderData}
         loading={overviewQuery.isPending}
         overview={overviewQuery.data?.overview}
-        pulse={pulseQuery.data}
-        pulseError={pulseQuery.isError ? pulseQuery.error : undefined}
-        pulseLoading={pulseQuery.isPending}
         trend={overviewQuery.data?.trend}
         onRetry={() => void overviewQuery.refetch()}
-        onRetryPulse={() => void pulseQuery.refetch()}
       />
 
       <div
