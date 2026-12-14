@@ -33,15 +33,8 @@ import {
   WORK_MAIN_SITE_DRAFT_TOOLTIP,
   WORK_PUBLISH_GUARD_TOOLTIP,
 } from './work-actions';
-import {
-  buildMainSiteWorkUrl,
-  CONTENT_TYPE_BADGE_CLASSES,
-  CONTENT_TYPE_LABELS,
-  formatWorkCount,
-  LENGTH_TYPE_LABELS,
-  SERIAL_STATUS_BADGE_CLASSES,
-  SERIAL_STATUS_LABELS,
-} from './work-display';
+import { buildMainSiteWorkUrl, formatWorkCount, LENGTH_TYPE_LABELS } from './work-display';
+import { WorkContentTypeBadge, WorkSerialStatusBadge } from './WorkBadges';
 
 export interface WorksGalleryGridProps {
   works: Array<AdminWorkListItem>;
@@ -55,17 +48,7 @@ export interface WorksGalleryGridProps {
 const SKELETON_CARD_COUNT = 12;
 
 const renderContentTypePill = (work: AdminWorkListItem) => (
-  <span
-    className={cn(
-      `
-        inline-flex items-center rounded-md border px-1.5 py-0.5 text-2xs font-medium
-        whitespace-nowrap shadow-xs
-      `,
-      CONTENT_TYPE_BADGE_CLASSES[work.contentType],
-    )}
-  >
-    {CONTENT_TYPE_LABELS[work.contentType]}
-  </span>
+  <WorkContentTypeBadge className="shadow-xs" contentType={work.contentType} size="xs" />
 );
 
 const renderDraftBadge = (work: AdminWorkListItem) =>
@@ -208,7 +191,7 @@ export const WorksGalleryGrid = ({
                         <Tooltip delay={150}>
                           <Tooltip.Trigger className="inline-flex" role="presentation">
                             <Button
-                              aria-label={`《${work.title}》尚未上架`}
+                              aria-label={`《${work.title}》尚未发布`}
                               className="size-7 min-w-7 bg-surface/90 shadow-xs"
                               isDisabled
                               isIconOnly
@@ -349,17 +332,11 @@ export const WorksGalleryGrid = ({
                           <span> · {LENGTH_TYPE_LABELS[work.lengthType]}</span>
                         </p>
                       </TruncatedText>
-                      <span
-                        className={cn(
-                          `
-                            inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5
-                            text-2xs font-medium whitespace-nowrap
-                          `,
-                          SERIAL_STATUS_BADGE_CLASSES[work.serialStatus],
-                        )}
-                      >
-                        {SERIAL_STATUS_LABELS[work.serialStatus]}
-                      </span>
+                      <WorkSerialStatusBadge
+                        className="shrink-0"
+                        serialStatus={work.serialStatus}
+                        size="xs"
+                      />
                     </div>
 
                     <div

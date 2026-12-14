@@ -8,7 +8,7 @@ import { CoverCropDialog } from '@/features/media/CoverCropDialog';
 import { MEDIA_PRESETS } from '@/features/media/media-presets';
 import { MediaUploadProgress } from '@/features/media/MediaUploadProgress';
 import { cn } from '@/lib/tv';
-import { SINGLE_ASSET_ALLOWED_EXTS } from '@moelian/contracts/common';
+import { extractFileExtension, isAllowedSingleAssetExt } from '@moelian/contracts/common';
 import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
 
 import { generateDefaultCoverFile } from './cover-canvas';
@@ -16,7 +16,6 @@ import type { PendingCoverState, WorkCoverWorkbenchBindings } from './hooks/useW
 
 const AUTO_REDRAW_DEBOUNCE_MS = 300;
 const ACCEPTED_COVER_MIMES = new Set(ADMIN_ASSET_ACCEPT.split(','));
-const ACCEPTED_COVER_EXTS = new Set<string>(SINGLE_ASSET_ALLOWED_EXTS);
 
 const hasExternalFiles = (event: DragEvent<HTMLElement>): boolean =>
   event.dataTransfer.types.includes('Files') || event.dataTransfer.files.length > 0;
@@ -26,11 +25,7 @@ const isAcceptedCoverFile = (file: File): boolean => {
   if (mime.length > 0) {
     return ACCEPTED_COVER_MIMES.has(mime);
   }
-  const dotIndex = file.name.lastIndexOf('.');
-  if (dotIndex === -1) {
-    return false;
-  }
-  return ACCEPTED_COVER_EXTS.has(file.name.slice(dotIndex + 1).toLowerCase());
+  return isAllowedSingleAssetExt(extractFileExtension(file.name));
 };
 
 export interface WorkCoverWorkbenchProps extends WorkCoverWorkbenchBindings {
@@ -196,7 +191,9 @@ export const WorkCoverWorkbench = ({
   };
 
   const handleDragLeave = (event: DragEvent<HTMLDivElement>): void => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+    if (
+      !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
+    ) {
       setIsDraggingOver(false);
     }
   };

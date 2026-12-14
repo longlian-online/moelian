@@ -2,7 +2,7 @@ import { toast } from '@heroui/react';
 import { useCallback } from 'react';
 import type { MouseEvent } from 'react';
 
-import { writeTextToClipboard } from './useCopyFeedback';
+import { writeTextToClipboard } from '@/lib/clipboard';
 
 export type ContextCopyHandler = (event: MouseEvent<HTMLElement>) => void;
 

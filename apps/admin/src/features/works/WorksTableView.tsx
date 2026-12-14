@@ -1,6 +1,6 @@
 import { Tooltip } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
-import { ExternalLink, Trash2, Upload } from 'lucide-react';
+import { ExternalLink, FilePenLine, Send, Trash2, Upload } from 'lucide-react';
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTable';
@@ -35,16 +35,13 @@ import {
 } from './work-actions';
 import {
   buildMainSiteWorkUrl,
-  CONTENT_TYPE_BADGE_CLASSES,
-  CONTENT_TYPE_LABELS,
   formatWorkCount,
   isWorkLibrarySortKey,
   LENGTH_TYPE_LABELS,
   PUBLISH_STATUS_META,
-  SERIAL_STATUS_BADGE_CLASSES,
-  SERIAL_STATUS_LABELS,
 } from './work-display';
 import type { WorkLibrarySortKey } from './work-display';
+import { WorkContentTypeBadge, WorkSerialStatusBadge } from './WorkBadges';
 
 export interface WorksTableViewProps {
   works: Array<AdminWorkListItem>;
@@ -68,7 +65,6 @@ interface WorkTableColumnActions {
   mainSiteUrl: string;
   pendingWorkId: number | null;
   createContextCopyHandler: (text: string | null | undefined, label?: string) => ContextCopyHandler;
-  onOpenStudio: (workId: number) => void;
   onRequestUpload: (work: AdminWorkListItem) => void;
   onToggleStatus: (work: AdminWorkListItem) => void;
   onDeleteWork: (work: AdminWorkListItem) => void;
@@ -134,22 +130,7 @@ const createWorkTableColumns = (
       header: '类型',
       enableSorting: false,
       meta: { width: '64px', skeleton: 'badge' },
-      cell: ({ getValue }) => {
-        const contentType = getValue();
-        return (
-          <span
-            className={cn(
-              `
-                inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium
-                whitespace-nowrap
-              `,
-              CONTENT_TYPE_BADGE_CLASSES[contentType],
-            )}
-          >
-            {CONTENT_TYPE_LABELS[contentType]}
-          </span>
-        );
-      },
+      cell: ({ getValue }) => <WorkContentTypeBadge contentType={getValue()} />,
     }),
     columnHelper.accessor('lengthType', {
       id: 'lengthType',
@@ -167,22 +148,7 @@ const createWorkTableColumns = (
       header: '连载',
       enableSorting: false,
       meta: { width: '76px', skeleton: 'badge' },
-      cell: ({ getValue }) => {
-        const serialStatus = getValue();
-        return (
-          <span
-            className={cn(
-              `
-                inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium
-                whitespace-nowrap
-              `,
-              SERIAL_STATUS_BADGE_CLASSES[serialStatus],
-            )}
-          >
-            {SERIAL_STATUS_LABELS[serialStatus]}
-          </span>
-        );
-      },
+      cell: ({ getValue }) => <WorkSerialStatusBadge serialStatus={getValue()} />,
     }),
     columnHelper.display({
       id: 'tags',
@@ -324,11 +290,31 @@ const createWorkTableColumns = (
               onPress={() => actions.onRequestUpload(work)}
             />
             <TableRowActionButton
-              className="min-w-12"
+              className={cn(
+                'min-w-16 gap-1 border',
+                isPublished
+                  ? `
+                    border-warning/35 bg-warning-soft/75 text-warning-soft-foreground
+                    hover:bg-warning-soft
+                  `
+                  : `
+                    border-success/35 bg-success-soft/75 text-success-soft-foreground
+                    hover:bg-success-soft
+                  `,
+              )}
               isDisabled={isZeroPublished || isBusy}
               tooltip={isZeroPublished ? WORK_PUBLISH_GUARD_TOOLTIP : undefined}
               onPress={() => actions.onToggleStatus(work)}
             >
+              {isPublished ? (
+                <FilePenLine
+                  aria-hidden="true"
+                  className="size-3.5 text-warning"
+                  strokeWidth={1.75}
+                />
+              ) : (
+                <Send aria-hidden="true" className="size-3.5 text-success" strokeWidth={1.75} />
+              )}
               {isPublished ? '草稿' : '发布'}
             </TableRowActionButton>
             <TableRowActionMenu
@@ -388,7 +374,6 @@ export const WorksTableView = ({
     mainSiteUrl: resolveMainSiteUrl(),
     pendingWorkId,
     createContextCopyHandler,
-    onOpenStudio,
     onRequestUpload,
     onToggleStatus,
     onDeleteWork,

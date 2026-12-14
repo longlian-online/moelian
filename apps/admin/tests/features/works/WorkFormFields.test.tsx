@@ -181,7 +181,7 @@ describe('WorkFormFields', () => {
     });
   });
 
-  it('标签接口加载失败时展示明确错态并支持点击重试恢复', async () => {
+  it('标签接口加载失败时自动展开展示明确错态并支持点击重试恢复', async () => {
     const user = userEvent.setup();
     let attempt = 0;
     vi.stubGlobal(
@@ -204,11 +204,11 @@ describe('WorkFormFields', () => {
       </QueryClientProvider>,
     );
 
-    await user.click(screen.getByRole('button', { name: TAGS_TOGGLE_RE }));
     await screen.findByText('标签列表加载失败，暂无法选择或调整标签');
     expect(screen.queryByText('暂无结局标签，可前往标签页创建')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: '重试加载' }));
+    await user.click(screen.getByRole('button', { name: TAGS_TOGGLE_RE }));
     await screen.findByRole('button', { name: '校园' });
   });
 

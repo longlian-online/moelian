@@ -28,14 +28,11 @@ import {
 } from './work-actions';
 import {
   buildMainSiteWorkUrl,
-  CONTENT_TYPE_BADGE_CLASSES,
-  CONTENT_TYPE_LABELS,
   formatWorkCount,
   LENGTH_TYPE_LABELS,
   PUBLISH_STATUS_META,
-  SERIAL_STATUS_BADGE_CLASSES,
-  SERIAL_STATUS_LABELS,
 } from './work-display';
+import { WorkContentTypeBadge, WorkSerialStatusBadge } from './WorkBadges';
 
 export interface WorkStudioHeaderProps {
   work: AdminWorkDetail;
@@ -114,31 +111,11 @@ export const WorkStudioHeader = ({
                 {statusMeta.label}
               </StatusBadge>
             </PublishPulse>
-            <span
-              className={cn(
-                `
-                  inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium
-                  whitespace-nowrap
-                `,
-                CONTENT_TYPE_BADGE_CLASSES[work.contentType],
-              )}
-            >
-              {CONTENT_TYPE_LABELS[work.contentType]}
-            </span>
+            <WorkContentTypeBadge contentType={work.contentType} />
             <StatusBadge className="whitespace-nowrap" tone="neutral">
               {LENGTH_TYPE_LABELS[work.lengthType]}
             </StatusBadge>
-            <span
-              className={cn(
-                `
-                  inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium
-                  whitespace-nowrap
-                `,
-                SERIAL_STATUS_BADGE_CLASSES[work.serialStatus],
-              )}
-            >
-              {SERIAL_STATUS_LABELS[work.serialStatus]}
-            </span>
+            <WorkSerialStatusBadge serialStatus={work.serialStatus} />
           </div>
 
           <div

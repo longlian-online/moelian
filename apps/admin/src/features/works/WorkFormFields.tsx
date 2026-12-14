@@ -44,6 +44,24 @@ const TAG_PILL_BASE_CLASS = `
   focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
   disabled:opacity-50
 `;
+const TAG_LOAD_ERROR_CLASS = `
+  flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/25
+  bg-danger-soft/20 px-3 py-2.5 text-xs text-danger
+`;
+const ENDING_PILL_SELECTED_CLASS = 'border-accent bg-accent text-accent-foreground shadow-xs';
+const ENDING_PILL_IDLE_CLASS = `
+  border-border/80 bg-surface text-foreground
+  hover:border-accent/50
+`;
+const GENRE_PILL_SELECTED_CLASS = 'border-accent/40 bg-accent-soft text-accent-soft-foreground';
+const GENRE_PILL_IDLE_CLASS = `
+  border-border/80 bg-surface text-foreground
+  hover:border-accent/40
+`;
+const GENRE_SEARCH_CLASS = `
+  w-full
+  sm:w-52
+`;
 
 export interface WorkFormFieldsProps {
   form: WorkFormApi;
@@ -343,256 +361,269 @@ export const WorkFormFields = ({
         }}
       </form.Field>
 
-      <div className="rounded-2xl border border-separator bg-surface-secondary/35">
-        <button
-          aria-expanded={tagsExpanded}
-          className="
-            flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left
-            transition-colors
-            hover:bg-surface-secondary/60
-            focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
-          "
-          type="button"
-          onClick={() => setTagsExpanded((prev) => !prev)}
-        >
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Tags aria-hidden="true" className="size-4 shrink-0 text-muted" strokeWidth={1.75} />
-            <span className="text-sm font-medium text-foreground">作品标签</span>
-            <form.Subscribe
-              selector={(state) => ({
-                endingTagId: state.values.endingTagId,
-                genreCount: state.values.genreTagIds.length,
-              })}
-            >
-              {({ endingTagId, genreCount }) => {
-                const selectedEnding =
-                  endingTagId !== null
-                    ? endingTags.find((tag) => tag.id === endingTagId)
-                    : undefined;
-                if (selectedEnding === undefined && genreCount === 0) {
-                  return <span className="text-xs text-muted">未设定</span>;
-                }
-                return (
-                  <>
-                    {selectedEnding !== undefined ? (
-                      <StatusBadge className="whitespace-nowrap" tone="accent">
-                        结局：{selectedEnding.name}
-                      </StatusBadge>
-                    ) : null}
-                    {genreCount > 0 ? (
-                      <StatusBadge className="whitespace-nowrap tabular-nums" tone="neutral">
-                        题材 {genreCount} 个
-                      </StatusBadge>
-                    ) : null}
-                  </>
-                );
-              }}
-            </form.Subscribe>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted">
-            <span>{tagsExpanded ? '收起' : '展开'}</span>
-            <ChevronDown
-              aria-hidden="true"
-              className={cn(
-                'size-4 transition-transform duration-state',
-                tagsExpanded && 'rotate-180',
-              )}
-              strokeWidth={1.75}
-            />
-          </span>
-        </button>
+      <form.Subscribe
+        selector={(state) => ({
+          endingTagId: state.values.endingTagId,
+          genreCount: state.values.genreTagIds.length,
+          hasGenreError: resolveFirstFormError(state.fieldMeta.genreTagIds?.errors ?? []) !== null,
+        })}
+      >
+        {({ endingTagId, genreCount, hasGenreError }) => {
+          const selectedEnding =
+            endingTagId !== null ? endingTags.find((tag) => tag.id === endingTagId) : undefined;
+          const isTagsBodyVisible = tagsExpanded || tagsLoadError || hasGenreError;
 
-        {tagsExpanded ? (
-          <div className="flex flex-col gap-5 border-t border-separator/70 p-4">
-            {tagsLoadError ? (
-              <div
+          return (
+            <div className="rounded-2xl border border-separator bg-surface-secondary/35">
+              <button
+                aria-expanded={isTagsBodyVisible}
                 className="
-                  flex flex-wrap items-center justify-between gap-2 rounded-xl border
-                  border-danger/25 bg-danger-soft/20 px-3 py-2.5 text-xs text-danger
+                  flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left
+                  transition-colors
+                  hover:bg-surface-secondary/60
+                  focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
                 "
+                type="button"
+                onClick={() => setTagsExpanded((prev) => !prev)}
               >
-                <span>标签列表加载失败，暂无法选择或调整标签</span>
-                <Button
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  onPress={() => void tagsQuery.refetch()}
-                >
-                  <RotateCw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                  重试加载
-                </Button>
-              </div>
-            ) : (
-              <>
-                <form.Field name="endingTagId">
-                  {(field) => (
-                    <div className="flex flex-col gap-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-foreground">结局标签</span>
-                          <StatusBadge className="whitespace-nowrap" tone="accent">
-                            单选互斥
-                          </StatusBadge>
-                        </div>
-                        <Button
-                          isDisabled={isSubmitting || field.state.value === null}
-                          size="sm"
-                          type="button"
-                          variant="tertiary"
-                          onPress={() => {
-                            field.handleChange(null);
-                            onClearServerError?.();
-                          }}
-                        >
-                          <X aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                          不设定
-                        </Button>
-                      </div>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Tags
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted"
+                    strokeWidth={1.75}
+                  />
+                  <span className="text-sm font-medium text-foreground">作品标签</span>
+                  {tagsLoadError ? (
+                    <StatusBadge className="whitespace-nowrap" tone="danger">
+                      加载失败
+                    </StatusBadge>
+                  ) : endingTagId === null && genreCount === 0 ? (
+                    <span className="text-xs text-muted">未设定</span>
+                  ) : (
+                    <>
+                      {selectedEnding !== undefined ? (
+                        <StatusBadge className="whitespace-nowrap" tone="accent">
+                          结局：{selectedEnding.name}
+                        </StatusBadge>
+                      ) : endingTagId !== null ? (
+                        <StatusBadge className="whitespace-nowrap" tone="accent">
+                          {tagsLoading ? '标签加载中…' : '已选结局'}
+                        </StatusBadge>
+                      ) : null}
+                      {genreCount > 0 ? (
+                        <StatusBadge className="whitespace-nowrap tabular-nums" tone="neutral">
+                          题材 {genreCount} 个
+                        </StatusBadge>
+                      ) : null}
+                    </>
+                  )}
+                  {hasGenreError ? (
+                    <StatusBadge className="whitespace-nowrap" tone="danger">
+                      请检查标签
+                    </StatusBadge>
+                  ) : null}
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted">
+                  <span>{isTagsBodyVisible ? '收起' : '展开'}</span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={cn(
+                      'size-4 transition-transform duration-state',
+                      isTagsBodyVisible && 'rotate-180',
+                    )}
+                    strokeWidth={1.75}
+                  />
+                </span>
+              </button>
 
-                      {tagsLoading ? (
-                        <div className="flex flex-wrap gap-2">
-                          <Skeleton className="h-8 w-16 rounded-full" />
-                          <Skeleton className="h-8 w-16 rounded-full" />
-                        </div>
-                      ) : endingTags.length === 0 ? (
-                        <p className="text-xs text-muted">暂无结局标签，可前往标签页创建</p>
-                      ) : (
-                        <fieldset
-                          aria-label="结局标签"
-                          className="flex flex-wrap gap-2 border-0 p-0"
-                        >
-                          {endingTags.map((tag) => {
-                            const selected = field.state.value === tag.id;
-                            return (
-                              <button
-                                key={tag.id}
-                                aria-pressed={selected}
-                                className={cn(
-                                  TAG_PILL_BASE_CLASS,
-                                  selected
-                                    ? 'border-accent bg-accent text-accent-foreground shadow-xs'
-                                    : `
-                                      border-border/80 bg-surface text-foreground
-                                      hover:border-accent/50
-                                    `,
-                                )}
-                                disabled={isSubmitting}
+              {isTagsBodyVisible ? (
+                <div className="flex flex-col gap-5 border-t border-separator/70 p-4">
+                  {tagsLoadError ? (
+                    <div className={TAG_LOAD_ERROR_CLASS}>
+                      <span>标签列表加载失败，暂无法选择或调整标签</span>
+                      <Button
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        onPress={() => void tagsQuery.refetch()}
+                      >
+                        <RotateCw aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                        重试加载
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      <form.Field name="endingTagId">
+                        {(field) => (
+                          <div className="flex flex-col gap-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="text-sm font-medium text-foreground">
+                                  结局标签
+                                </span>
+                                <StatusBadge className="whitespace-nowrap" tone="accent">
+                                  单选互斥
+                                </StatusBadge>
+                              </div>
+                              <Button
+                                isDisabled={isSubmitting || field.state.value === null}
+                                size="sm"
                                 type="button"
-                                onClick={() => {
-                                  field.handleChange(selected ? null : tag.id);
+                                variant="tertiary"
+                                onPress={() => {
+                                  field.handleChange(null);
                                   onClearServerError?.();
                                 }}
                               >
-                                {tag.name}
-                              </button>
-                            );
-                          })}
-                        </fieldset>
-                      )}
-                    </div>
-                  )}
-                </form.Field>
+                                <X aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                                不设定
+                              </Button>
+                            </div>
 
-                <form.Field name="genreTagIds">
-                  {(field) => {
-                    const selectedSet = new Set(field.state.value);
-                    const errorText = resolveFirstFormError(field.state.meta.errors);
-                    return (
-                      <div className="flex flex-col gap-2.5 border-t border-separator/70 pt-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-medium text-foreground">题材标签</span>
-                            <StatusBadge className="whitespace-nowrap tabular-nums" tone="neutral">
-                              已选 {field.state.value.length} 个
-                            </StatusBadge>
+                            {tagsLoading ? (
+                              <div className="flex flex-wrap gap-2">
+                                <Skeleton className="h-8 w-16 rounded-full" />
+                                <Skeleton className="h-8 w-16 rounded-full" />
+                              </div>
+                            ) : endingTags.length === 0 ? (
+                              <p className="text-xs text-muted">暂无结局标签，可前往标签页创建</p>
+                            ) : (
+                              <fieldset
+                                aria-label="结局标签"
+                                className="flex flex-wrap gap-2 border-0 p-0"
+                              >
+                                {endingTags.map((tag) => {
+                                  const selected = field.state.value === tag.id;
+                                  return (
+                                    <button
+                                      key={tag.id}
+                                      aria-pressed={selected}
+                                      className={cn(
+                                        TAG_PILL_BASE_CLASS,
+                                        selected
+                                          ? ENDING_PILL_SELECTED_CLASS
+                                          : ENDING_PILL_IDLE_CLASS,
+                                      )}
+                                      disabled={isSubmitting}
+                                      type="button"
+                                      onClick={() => {
+                                        field.handleChange(selected ? null : tag.id);
+                                        onClearServerError?.();
+                                      }}
+                                    >
+                                      {tag.name}
+                                    </button>
+                                  );
+                                })}
+                              </fieldset>
+                            )}
                           </div>
-
-                          {genreTags.length > 0 ? (
-                            <SearchField
-                              aria-label="筛选题材标签"
-                              className="
-                                w-full
-                                sm:w-52
-                              "
-                              name="work-genre-filter"
-                              value={genreQuery}
-                              variant="secondary"
-                              onChange={setGenreQuery}
-                            >
-                              <SearchField.Group className="h-8 min-h-8">
-                                <SearchField.SearchIcon />
-                                <SearchField.Input className="text-xs" placeholder="搜索题材…" />
-                                <SearchField.ClearButton />
-                              </SearchField.Group>
-                            </SearchField>
-                          ) : null}
-                        </div>
-
-                        {tagsLoading ? (
-                          <div className="flex flex-wrap gap-2">
-                            <Skeleton className="h-8 w-20 rounded-full" />
-                            <Skeleton className="h-8 w-24 rounded-full" />
-                            <Skeleton className="h-8 w-16 rounded-full" />
-                          </div>
-                        ) : visibleGenreTags.length === 0 ? (
-                          <p className="text-xs text-muted">
-                            {genreTags.length === 0
-                              ? '暂无题材标签，可前往标签页创建'
-                              : '没有匹配的题材标签'}
-                          </p>
-                        ) : (
-                          <fieldset
-                            aria-label="题材标签"
-                            className="flex flex-wrap gap-2 border-0 p-0"
-                          >
-                            {visibleGenreTags.map((tag) => {
-                              const selected = selectedSet.has(tag.id);
-                              return (
-                                <button
-                                  key={tag.id}
-                                  aria-pressed={selected}
-                                  className={cn(
-                                    TAG_PILL_BASE_CLASS,
-                                    selected
-                                      ? `
-                                        border-accent/40 bg-accent-soft text-accent-soft-foreground
-                                      `
-                                      : `
-                                        border-border/80 bg-surface text-foreground
-                                        hover:border-accent/40
-                                      `,
-                                  )}
-                                  disabled={isSubmitting}
-                                  type="button"
-                                  onClick={() => {
-                                    const nextIds = selected
-                                      ? field.state.value.filter((id) => id !== tag.id)
-                                      : [...field.state.value, tag.id];
-                                    field.handleChange(nextIds);
-                                    onClearServerError?.();
-                                  }}
-                                >
-                                  {tag.name}
-                                </button>
-                              );
-                            })}
-                          </fieldset>
                         )}
+                      </form.Field>
 
-                        {errorText !== null ? (
-                          <p className="text-xs text-danger" role="alert">
-                            {errorText}
-                          </p>
-                        ) : null}
-                      </div>
-                    );
-                  }}
-                </form.Field>
-              </>
-            )}
-          </div>
-        ) : null}
-      </div>
+                      <form.Field name="genreTagIds">
+                        {(field) => {
+                          const selectedSet = new Set(field.state.value);
+                          const errorText = resolveFirstFormError(field.state.meta.errors);
+                          return (
+                            <div className="flex flex-col gap-2.5 border-t border-separator/70 pt-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-sm font-medium text-foreground">
+                                    题材标签
+                                  </span>
+                                  <StatusBadge
+                                    className="whitespace-nowrap tabular-nums"
+                                    tone="neutral"
+                                  >
+                                    已选 {field.state.value.length} 个
+                                  </StatusBadge>
+                                </div>
+
+                                {genreTags.length > 0 ? (
+                                  <SearchField
+                                    aria-label="筛选题材标签"
+                                    className={GENRE_SEARCH_CLASS}
+                                    name="work-genre-filter"
+                                    value={genreQuery}
+                                    variant="secondary"
+                                    onChange={setGenreQuery}
+                                  >
+                                    <SearchField.Group className="h-8 min-h-8">
+                                      <SearchField.SearchIcon />
+                                      <SearchField.Input
+                                        className="text-xs"
+                                        placeholder="搜索题材…"
+                                      />
+                                      <SearchField.ClearButton />
+                                    </SearchField.Group>
+                                  </SearchField>
+                                ) : null}
+                              </div>
+
+                              {tagsLoading ? (
+                                <div className="flex flex-wrap gap-2">
+                                  <Skeleton className="h-8 w-20 rounded-full" />
+                                  <Skeleton className="h-8 w-24 rounded-full" />
+                                  <Skeleton className="h-8 w-16 rounded-full" />
+                                </div>
+                              ) : visibleGenreTags.length === 0 ? (
+                                <p className="text-xs text-muted">
+                                  {genreTags.length === 0
+                                    ? '暂无题材标签，可前往标签页创建'
+                                    : '没有匹配的题材标签'}
+                                </p>
+                              ) : (
+                                <fieldset
+                                  aria-label="题材标签"
+                                  className="flex flex-wrap gap-2 border-0 p-0"
+                                >
+                                  {visibleGenreTags.map((tag) => {
+                                    const selected = selectedSet.has(tag.id);
+                                    return (
+                                      <button
+                                        key={tag.id}
+                                        aria-pressed={selected}
+                                        className={cn(
+                                          TAG_PILL_BASE_CLASS,
+                                          selected
+                                            ? GENRE_PILL_SELECTED_CLASS
+                                            : GENRE_PILL_IDLE_CLASS,
+                                        )}
+                                        disabled={isSubmitting}
+                                        type="button"
+                                        onClick={() => {
+                                          const nextIds = selected
+                                            ? field.state.value.filter((id) => id !== tag.id)
+                                            : [...field.state.value, tag.id];
+                                          field.handleChange(nextIds);
+                                          onClearServerError?.();
+                                        }}
+                                      >
+                                        {tag.name}
+                                      </button>
+                                    );
+                                  })}
+                                </fieldset>
+                              )}
+
+                              {errorText !== null ? (
+                                <p className="text-xs text-danger" role="alert">
+                                  {errorText}
+                                </p>
+                              ) : null}
+                            </div>
+                          );
+                        }}
+                      </form.Field>
+                    </>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          );
+        }}
+      </form.Subscribe>
     </div>
   );
 };
