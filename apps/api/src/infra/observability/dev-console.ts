@@ -2,6 +2,7 @@ import { createConsola, LogLevels } from 'consola';
 import type { ConsolaInstance } from 'consola';
 import { ZodError } from 'zod';
 
+import { LOCAL_STORAGE_DEV_PATH_PREFIX } from '#infra/config/env.schema.ts';
 import type { AppConfig } from '#infra/config/env.schema.ts';
 import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 
@@ -12,6 +13,10 @@ export interface DisplayBaseUrl {
   bindHint?: string;
 }
 
+export interface DevLogEmitOptions {
+  suppressStartupBox?: boolean;
+}
+
 const SHORT_ID_LENGTH = 8;
 
 const QUIET_NEST_CONTEXTS = new Set([
@@ -20,7 +25,10 @@ const QUIET_NEST_CONTEXTS = new Set([
   'RoutesResolver',
   'RouterExplorer',
   'NestApplication',
+  'LocksModule',
 ]);
+
+const QUIET_HEALTH_ROUTES = new Set(['/healthz', '/readyz']);
 
 const VERBOSE_LOG_LEVELS = new Set(['debug', 'verbose', 'silly']);
 const WILDCARD_HOSTS = new Set(['', '0.0.0.0', '::']);
@@ -60,6 +68,21 @@ export const shouldSuppressNestStartupLog = (
   typeof context === 'string' &&
   QUIET_NEST_CONTEXTS.has(context) &&
   !VERBOSE_LOG_LEVELS.has(configuredLevel);
+
+export const shouldSuppressDevHttpLog = (
+  info: Record<string, unknown>,
+  configuredLevel: string,
+): boolean => {
+  if (VERBOSE_LOG_LEVELS.has(configuredLevel)) return false;
+  const statusCode = typeof info.status_code === 'number' ? info.status_code : 0;
+  if (statusCode >= ERROR_STATUS_MAP.BAD_REQUEST) return false;
+
+  const method = typeof info.method === 'string' ? info.method.toUpperCase() : '';
+  if (method === 'OPTIONS') return true;
+
+  const route = typeof info.route === 'string' ? info.route : '';
+  return QUIET_HEALTH_ROUTES.has(route) || route.startsWith(LOCAL_STORAGE_DEV_PATH_PREFIX);
+};
 
 export const formatDisplayBaseUrl = (host: string, port: number): DisplayBaseUrl => {
   const trimmed = host.trim();
@@ -108,6 +131,17 @@ const buildStartupBox = (info: Record<string, unknown>): Parameters<ConsolaInsta
   };
 };
 
+const buildCompactStartupLine = (info: Record<string, unknown>): string => {
+  const startupMs = typeof info.startup_ms === 'number' ? `in ${info.startup_ms}ms` : '';
+  const publicUrl =
+    typeof info.public_url === 'string' && info.public_url.length > 0 ? info.public_url : undefined;
+  const url = publicUrl ?? (typeof info.url === 'string' ? info.url : 'http://127.0.0.1:3001');
+  const storage = typeof info.storage_driver === 'string' ? `storage=${info.storage_driver}` : '';
+  return ['Moelian API ready', startupMs, '·', url, storage]
+    .filter((part) => part.length > 0)
+    .join(' ');
+};
+
 const toSanitizedError = (info: Record<string, unknown>): Error | undefined => {
   const source = isRecord(info.error) ? info.error : info;
   const stack = typeof source.stack === 'string' ? source.stack : undefined;
@@ -125,16 +159,22 @@ export const emitDevLog = (
   devConsole: ConsolaInstance,
   info: Record<string, unknown>,
   configuredLevel: string,
+  options: DevLogEmitOptions = {},
 ): void => {
   const level = typeof info.level === 'string' ? info.level : 'info';
   if (shouldSuppressNestStartupLog(level, info.context, configuredLevel)) return;
 
   if (info.event === 'api.started') {
+    if (options.suppressStartupBox) {
+      devConsole.info(buildCompactStartupLine(info));
+      return;
+    }
     devConsole.box(buildStartupBox(info));
     return;
   }
 
   if (info.event === 'http.request.completed') {
+    if (shouldSuppressDevHttpLog(info, configuredLevel)) return;
     const statusCode = typeof info.status_code === 'number' ? info.status_code : 0;
     const duration = typeof info.duration_ms === 'number' ? `${info.duration_ms.toFixed(1)}ms` : '';
     const summary = [

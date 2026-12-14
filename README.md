@@ -54,27 +54,29 @@
 ```bash
 git clone <repo-url> && cd moelian
 pnpm install
-pnpm dev --admin
+pnpm dev --api --admin
 ```
 
 - `pnpm install` 保持纯静态、零 Docker 依赖，自动激活 Lefthook Git 钩子并准备 Prisma Client。
-- `pnpm dev --admin` 无需手工创建 `.env` 或申请腾讯云 COS 密钥：自动拉起本地 PostgreSQL 17（默认宿主机端口 `55432`）、同步迁移、在空库幂等灌入内置账号（`admin / admin123`）与轻量样板数据、启用本地磁盘对象存储（`.local/storage/`）并并发启动 `api + admin`。
-- 若需连接远端 SIT 环境，先执行 `cp .env.sit.example .env.sit.local` 并填入凭据，再按需切换参数；个人本地端口或已有本机 PG 覆盖可放在 `.env.local`。
+- `pnpm dev --api --admin`（默认 `-e mock`）完全忽略所有 `.env*`，零配置自动拉起本地 PostgreSQL 17（默认宿主机端口 `55432`）、同步迁移、在空库幂等灌入内置账号（`moelian_admin / Moelian.Dev2026`）与样板数据、启用本地磁盘对象存储（`.local/storage/`）并启动 `api + admin`。
+- 启动应用（`--api` / `--admin` / `--main` / `--all`）与环境档位（`-e mock | env | <name>`）彻底正交，**代码中不硬编码任何环境名**：
+  - `mock`（默认）：纯净零配置 Docker + Caddy 本地模拟环境；
+  - `env`（根目录 `.env`）与任意命名环境 `<name>`（自动扫描仓库根所有 `.env.<name>.local`，如 `.env.sit.local`、`.env.pre.local`、`.env.uat.local`）：遵循**同一套严格 SSOT 规则**，所有容器启停、远端库安全锁、前端 `/api` 代理与界面环境徽章均由文件内容自动推导（非 dev 专用文件可写 `MOELIAN_DEV_IGNORE=true` 跳过交互扫描）。
+- 运行期支持静默启动、源头降噪与单键聚焦切换（`a` 全局 / `1` api / `2` admin / `3` main / `e` 告警与错误 / `r` 重启当前聚焦服务 / `u` 重打地址卡片 / `c` 清屏 / `h` 帮助 / `q` 退出），完整原始日志同步落盘至 `.local/logs/*.log`。
 
 ### 环境切换速查表
 
-| 场景                                    | 命令                                | 说明                                                                   |
-| --------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------- |
-| 零配置本地全栈开发（主站 + 后台 + API） | `pnpm dev --admin --main`           | 本地 PG 17 + 幂等 Seed + `.local/storage` + API + Admin + Main         |
-| 零配置本地主站开发                      | `pnpm dev --main`                   | 本地 PG 17 + 幂等 Seed + `.local/storage` + API + Main                 |
-| 零配置本地后台开发                      | `pnpm dev --admin`                  | 本地 PG 17 + 幂等 Seed + `.local/storage` + API + Admin                |
-| 交互式菜单选择服务与环境                | `pnpm dev`                          | TTY 终端两步选择目标应用与 `local` / `sit` 档位                        |
-| 本地后端直连 SIT 数据库与 COS           | `pnpm dev --admin --env sit`        | 读取 `.env.sit.local`，强制 COS 驱动，锁定禁止自动迁移/重置            |
-| 纯前端连远端 SIT API（免 Docker/DB）    | `pnpm dev --main --api sit`         | 读取 `.env.sit.local` 的 `SIT_API_URL`（同样支持 `--admin --api sit`） |
-| 仅启动本地 API                          | `pnpm dev --api`                    | 本地 PG 17 + API 服务 + Scalar `/docs`                                 |
-| 清空并重建本地样板数据                  | `pnpm dev --admin --reset`          | 仅 `--env local` 允许，经白名单护栏保护远端库                          |
-| 跳过 OrbStack HTTPS 网关                | `pnpm dev --admin --no-gateway`     | 强制走 `localhost` 端口开发                                            |
-| 环境体检 / 停止容器                     | `pnpm dev doctor` / `pnpm dev down` | 检查工具链与端口状态 / 关闭本地 PG 与 Caddy 网关容器                   |
+| 场景                                      | 命令                                  | 说明                                                                                |
+| ----------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------- |
+| 交互式两步选择应用与自动发现环境          | `pnpm dev`                            | Step 1 多选 `api/admin/main` → Step 2 单选 `mock` 或自动扫描到的 `.env*` 环境       |
+| 零配置本地后台 / 主站 / 三端全栈          | `pnpm dev --api --admin` / `--all`    | 默认 `-e mock`：本地 PG 17 + 幂等 Seed + `.local/storage` + OrbStack HTTPS 网关     |
+| 按根目录 `.env` 全量启动                  | `pnpm dev --api --admin -e env`       | 严格透传 `.env`（支持 Redis / OTel / COS 等）；compose 端口自动拉起对应容器         |
+| 本地后端直连命名环境设施（`sit/pre/uat`） | `pnpm dev --api --admin -e <name>`    | 读取 `.env.<name>.local`，远端库自动锁死迁移/重置，前端自动接线本地 API             |
+| 纯前端连远端 API（免 Docker/DB）          | `pnpm dev --main -e <name>`           | 仅需 `.env.<name>.local` 中的前端 API URL，经同源 `/api` 代理（同样支持 `--admin`） |
+| 仅启动本地 API                            | `pnpm dev --api`                      | 本地 PG 17 + API 服务 + Scalar `/docs`                                              |
+| 清空并重建本地样板数据                    | `pnpm dev --api --admin --reset`      | 仅本地数据库 + 包含 `--api` 时允许，经白名单护栏保护远端库                          |
+| 跳过 OrbStack HTTPS 网关                  | `pnpm dev --api --admin --no-gateway` | 强制走 `localhost` 端口开发                                                         |
+| 环境体检 / 停止容器                       | `pnpm dev doctor` / `pnpm dev down`   | 检查工具链、端口与自动发现的环境文件 / 关闭本地 PG、Redis 与 Caddy 网关容器         |
 
 | 命令                                            | 用途                                                                  |
 | ----------------------------------------------- | --------------------------------------------------------------------- |

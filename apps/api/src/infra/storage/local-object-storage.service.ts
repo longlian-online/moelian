@@ -96,7 +96,7 @@ export class LocalObjectStorageService extends ObjectStorageService {
   ) {
     super();
     this.rootDir = resolve(this.config.storage.localDir);
-    this.logger.info('本地磁盘对象存储已启用', { dir: this.rootDir });
+    this.logger.debug('本地磁盘对象存储已启用', { dir: this.rootDir });
   }
 
   private resolveSafePath(normalizedRelativePath: string): string {

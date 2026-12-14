@@ -14,7 +14,7 @@
 日志由 `AppLoggerService`（`apps/api/src/infra/observability/logger.service.ts`）统一封装 Winston，同时挂载 `Console` 与 `OpenTelemetryTransportV3` 两个传输层：
 
 - **格式与级别**：`LOG_LEVEL` 默认 `info`；`LOG_FORMAT` 支持 `auto`（默认）、`json`、`pretty`。仅当 `LOG_FORMAT=auto` 且 `NODE_ENV=development` 且 `stdout.isTTY` 时启用 `consola` 美化输出（`dev-console.ts`），其余场景一律输出单行 Console JSON。
-- **美化控制台降噪**：`pretty` 模式下，除非 `LOG_LEVEL` 设为 `debug`/`verbose`/`silly`，自动抑制 Nest 启动框架噪声（`NestFactory`、`InstanceLoader`、`RoutesResolver`、`RouterExplorer`、`NestApplication`）；`api.started` 渲染启动摘要盒，`http.request.completed` 渲染单行请求摘要。
+- **美化控制台降噪**：`pretty` 模式下，除非 `LOG_LEVEL` 设为 `debug`/`verbose`/`silly`，自动抑制 Nest 启动框架噪声（`NestFactory`、`InstanceLoader`、`RoutesResolver`、`RouterExplorer`、`NestApplication`、`LocksModule`）以及 2xx 级别的本地开发存储静态资源（`/__dev/storage/*`）、CORS 预检（`OPTIONS`）与健康探针（`/healthz`、`/readyz`）请求摘要；`api.started` 在独立启动时渲染启动摘要盒（由 `pnpm dev` 编排器注入 `MOELIAN_DEV_ORCHESTRATED=true` 托管时降级为单行摘要，兼顾日志落盘与 `--watch` 重载提示），其余 `http.request.completed` 渲染单行请求摘要。
 - **自动上下文字段**：所有业务与框架日志自动附加 `AsyncLocalStorage`（`request-context.ts`）中的 `request_id`、`method`、`route`；存在有效 OTel Span 时同步附加 `trace_id` 与 `span_id`。
 
 ## 请求追踪、路由归并与错误归因

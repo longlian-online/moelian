@@ -31,10 +31,11 @@ const createWinstonLogger = (config: AppConfigService): Logger => {
     process.stdout.isTTY,
   );
   const devConsole = consoleFormat === 'pretty' ? createDevConsole() : undefined;
+  const suppressStartupBox = process.env.MOELIAN_DEV_ORCHESTRATED === 'true';
 
   const consoleTransportFormat = devConsole
     ? format((info) => {
-        emitDevLog(devConsole, info, config.log.level);
+        emitDevLog(devConsole, info, config.log.level, { suppressStartupBox });
         return false;
       })()
     : format.json();

@@ -8,7 +8,12 @@ import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 import bcrypt from 'bcrypt';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { formatSiteDate, NovelIndexSchema } from '@moelian/contracts/common';
+import {
+  formatSiteDate,
+  NovelIndexSchema,
+  PasswordSchema,
+  UsernameSchema,
+} from '@moelian/contracts/common';
 import { AccountStatus, createPrismaClient, PublishStatus } from '@moelian/db';
 import type { DbClient } from '@moelian/db';
 import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
@@ -113,6 +118,10 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
     const adminRow = await db.admin.findFirstOrThrow({
       where: { username: DEV_SEED_ACCOUNTS.admin.username, deleted_at: null },
     });
+    expect(() => UsernameSchema.parse(DEV_SEED_ACCOUNTS.admin.username)).not.toThrow();
+    expect(() => PasswordSchema.parse(DEV_SEED_ACCOUNTS.admin.password)).not.toThrow();
+    expect(() => UsernameSchema.parse(DEV_SEED_ACCOUNTS.editor.username)).not.toThrow();
+    expect(() => PasswordSchema.parse(DEV_SEED_ACCOUNTS.editor.password)).not.toThrow();
     await expect(bcrypt.compare(DEV_SEED_ACCOUNTS.admin.password, adminRow.password)).resolves.toBe(
       true,
     );
