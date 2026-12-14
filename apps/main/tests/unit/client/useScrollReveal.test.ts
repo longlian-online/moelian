@@ -9,6 +9,7 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   vi.restoreAllMocks();
+  document.documentElement.classList.remove('v-overlay-scroll-blocked');
   document.body.innerHTML = '';
 });
 
@@ -119,5 +120,39 @@ describe('阅读控制栏滚动显隐', () => {
     searching.value = false;
     scroll(320);
     expect(visible.value).toBe(false);
+  });
+
+  it('Vuetify 滚动锁将 scrollY 临时归零并恢复时，不误弹出已隐藏顶栏也不误隐藏已显示顶栏', () => {
+    let y = 0;
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => y);
+    const { visible, unmount } = mountScrollReveal(
+      () => useScrollReveal(true, { showAtTop: 56 }),
+      true,
+    );
+    dispose = unmount;
+    const scroll = (next: number) => {
+      y = next;
+      window.dispatchEvent(new Event('scroll'));
+    };
+
+    // 下滚隐藏顶栏后打开浮层：scrollY 归零与关闭恢复均保持隐藏。
+    scroll(480);
+    expect(visible.value).toBe(false);
+    document.documentElement.classList.add('v-overlay-scroll-blocked');
+    scroll(0);
+    expect(visible.value).toBe(false);
+    document.documentElement.classList.remove('v-overlay-scroll-blocked');
+    scroll(480);
+    expect(visible.value).toBe(false);
+
+    // 上滚恢复顶栏后再打开并关闭浮层：全程保持显示。
+    scroll(440);
+    expect(visible.value).toBe(true);
+    document.documentElement.classList.add('v-overlay-scroll-blocked');
+    scroll(0);
+    expect(visible.value).toBe(true);
+    document.documentElement.classList.remove('v-overlay-scroll-blocked');
+    scroll(440);
+    expect(visible.value).toBe(true);
   });
 });

@@ -1,21 +1,23 @@
 <script setup lang="ts">
-const props = withDefaults(
-  defineProps<{
-    expanded: boolean;
-    variant?: 'detail' | 'paper';
-  }>(),
-  {
-    variant: 'detail',
-  },
-);
+const props = defineProps<{
+  expanded: boolean;
+  compact?: boolean;
+}>();
 
 const emit = defineEmits<{
-  expand: [];
+  expand: [triggerEl: HTMLButtonElement | null];
 }>();
+
+const handleClick = (event: MouseEvent) => {
+  emit('expand', event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null);
+};
 </script>
 
 <template>
-  <span class="description-expand-overlay" :class="`description-expand-overlay--${props.variant}`">
+  <span
+    class="description-expand-overlay"
+    :class="{ 'description-expand-overlay--compact': props.compact }"
+  >
     <span class="description-expand-ellipsis" aria-hidden="true">…</span>
     <button
       type="button"
@@ -23,14 +25,10 @@ const emit = defineEmits<{
       aria-haspopup="dialog"
       :aria-expanded="props.expanded"
       aria-label="展开完整简介"
-      @click="emit('expand')"
+      @click="handleClick"
     >
       <span>展开</span>
-      <v-icon
-        icon="mdi-chevron-down"
-        :size="props.variant === 'paper' ? 13 : 14"
-        aria-hidden="true"
-      />
+      <v-icon icon="mdi-chevron-down" :size="props.compact ? 13 : 14" aria-hidden="true" />
     </button>
   </span>
 </template>
@@ -43,35 +41,26 @@ const emit = defineEmits<{
   z-index: 2;
   display: inline-flex;
   align-items: center;
-}
-
-.description-expand-overlay--detail {
-  height: 1.6em;
   padding-left: 22px;
-  background: linear-gradient(90deg, rgba(255, 249, 239, 0) 0%, #fff9ef 28%, #fff9ef 100%);
+  font: inherit;
+  color: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--description-expand-bg, #fff9ef) 28%,
+    var(--description-expand-bg, #fff9ef) 100%
+  );
 }
 
-.description-expand-overlay--paper {
-  height: 1.7em;
+.description-expand-overlay--compact {
   padding-left: 20px;
-  background: linear-gradient(90deg, rgba(255, 253, 248, 0) 0%, #fffdf8 28%, #fffdf8 100%);
 }
 
 .description-expand-ellipsis {
   margin-right: 4px;
+  font: inherit;
+  color: inherit;
   user-select: none;
-}
-
-.description-expand-overlay--detail .description-expand-ellipsis {
-  color: #7d5a5a;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.description-expand-overlay--paper .description-expand-ellipsis {
-  color: #9b8674;
-  font-size: 12px;
-  line-height: 1.7;
 }
 
 .description-expand-btn {
@@ -79,10 +68,13 @@ const emit = defineEmits<{
   display: inline-flex;
   align-items: center;
   gap: 1px;
+  height: 22px;
+  padding: 0 4px 0 7px;
   border: 1px solid #f7bcc8;
   border-radius: 6px;
   background: #fff0f3;
   color: #e25573;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
   box-shadow: 0 1px 2px rgba(255, 117, 140, 0.16);
@@ -94,13 +86,7 @@ const emit = defineEmits<{
     transform 150ms ease;
 }
 
-.description-expand-overlay--detail .description-expand-btn {
-  height: 22px;
-  padding: 0 4px 0 7px;
-  font-size: 12px;
-}
-
-.description-expand-overlay--paper .description-expand-btn {
+.description-expand-overlay--compact .description-expand-btn {
   height: 20px;
   padding: 0 3px 0 6px;
   font-size: 11px;

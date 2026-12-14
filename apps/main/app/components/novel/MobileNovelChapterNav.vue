@@ -34,7 +34,7 @@ defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
         hide-details
         class="chapter-picker"
         :list-props="{ class: 'novel-chapter-menu py-0' }"
-        :menu-props="{ maxWidth: 'min(420px, calc(100vw - 32px))' }"
+        :menu-props="{ width: 'calc(100vw - 32px)', maxWidth: 420 }"
         @update:model-value="$emit('update:selectedChapterId', $event)"
       />
       <v-btn

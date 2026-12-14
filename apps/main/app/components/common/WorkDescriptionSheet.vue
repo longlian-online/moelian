@@ -2,20 +2,31 @@
 const props = defineProps<{
   title?: string;
   description?: string;
+  returnFocusTo?: HTMLElement | null;
 }>();
 
 const visible = defineModel<boolean>({ default: false });
 const headingId = useId();
+
+watch(visible, async (open, prevOpen) => {
+  if (prevOpen && !open) {
+    const target = props.returnFocusTo;
+    await nextTick();
+    if (target?.isConnected) {
+      target.focus({ preventScroll: true });
+    }
+  }
+});
 </script>
 
 <template>
-  <v-bottom-sheet v-model="visible" content-class="work-description-sheet-content" scrollable>
-    <section
-      class="work-description-sheet"
-      role="dialog"
-      aria-modal="true"
-      :aria-labelledby="headingId"
-    >
+  <v-bottom-sheet
+    v-model="visible"
+    :aria-labelledby="headingId"
+    content-class="work-description-sheet-content"
+    scrollable
+  >
+    <section class="work-description-sheet">
       <div class="sheet-handle-bar" aria-hidden="true">
         <span class="sheet-handle" />
       </div>
@@ -46,7 +57,9 @@ const headingId = useId();
 </template>
 
 <style scoped>
-:global(.v-bottom-sheet > .v-overlay__content.work-description-sheet-content) {
+:global(
+  .v-bottom-sheet > .v-bottom-sheet__content.v-overlay__content.work-description-sheet-content
+) {
   width: 100%;
   max-width: 100%;
   margin: 0;

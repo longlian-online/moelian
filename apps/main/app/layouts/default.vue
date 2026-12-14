@@ -3,6 +3,12 @@ defineSlots<{ default(): unknown }>();
 defineOptions({ name: 'DefaultLayout' });
 
 const { isMobile } = useDevice();
+const {
+  visible: descriptionSheetVisible,
+  title: descriptionSheetTitle,
+  description: descriptionSheetDescription,
+  returnFocusTo: descriptionSheetReturnFocusTo,
+} = provideWorkDescriptionSheet();
 const drawer = ref(false);
 const toggleDrawer = () => {
   drawer.value = !drawer.value;
@@ -54,6 +60,12 @@ watch(
     </v-main>
     <BackToTop v-if="!route.meta.baseNav && !route.meta.readerTheme" />
     <Tip />
+    <WorkDescriptionSheet
+      v-model="descriptionSheetVisible"
+      :title="descriptionSheetTitle"
+      :description="descriptionSheetDescription"
+      :return-focus-to="descriptionSheetReturnFocusTo"
+    />
     <DesktopFooter v-if="!$route.meta.hideFooter" />
   </v-app>
 </template>

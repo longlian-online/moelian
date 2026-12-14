@@ -20,7 +20,7 @@ export const useTextTruncation = (
       ([element, isEnabled], _, onCleanup) => {
         sync();
         if (!element || !isEnabled) return;
-        const abortController = new AbortController();
+        const state = { cancelled: false };
         if (typeof ResizeObserver !== 'undefined') {
           const observer = new ResizeObserver(sync);
           observer.observe(element);
@@ -29,13 +29,13 @@ export const useTextTruncation = (
         void (async () => {
           try {
             await document.fonts.ready;
-            if (!abortController.signal.aborted) sync();
+            if (!state.cancelled) sync();
           } catch {
             // pass
           }
         })();
         onCleanup(() => {
-          abortController.abort();
+          state.cancelled = true;
         });
       },
       { immediate: true, flush: 'post' },

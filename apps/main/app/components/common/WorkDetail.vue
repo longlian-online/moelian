@@ -55,7 +55,6 @@ const continueProgress = ref<ReadingProgress | null>(null);
 const readCopyrightId = useId();
 
 const showShareDialog = ref(false);
-const showDescriptionSheet = ref(false);
 const descriptionElement = useTemplateRef<HTMLElement>('descriptionElement');
 const requestUrl = useRequestURL();
 const shareUrl = computed(() => `${requestUrl.origin}/${props.contentType}/${workId.value}`);
@@ -70,18 +69,17 @@ const isDetailLoading = computed(
   () => validWorkId.value && (pending.value || status.value === 'idle'),
 );
 const workDetail = computed<PublicWorkDetail | undefined>(() => data.value ?? undefined);
-const hasDescription = computed(() => Boolean(workDetail.value?.description.trim()));
 const group = computed(() => workDetail.value?.group?.trim());
-const isDescriptionTruncated = useTextTruncation(
-  descriptionElement,
-  () => props.mobile && hasDescription.value,
-  () => workDetail.value?.description,
-);
-
-watch([() => props.mobile, workId], ([isMobile, currentWorkId], [, prevWorkId]) => {
-  if (!isMobile || currentWorkId !== prevWorkId) {
-    showDescriptionSheet.value = false;
-  }
+const {
+  isTruncated: isDescriptionTruncated,
+  isExpanded: isDescriptionExpanded,
+  openSheet: openDescriptionSheet,
+} = useWorkDescriptionPreview({
+  elementRef: descriptionElement,
+  mobile: () => props.mobile,
+  sourceKey: workId,
+  title: () => workDetail.value?.title,
+  description: () => workDetail.value?.description,
 });
 const formattedUpdatedAt = computed(() =>
   workDetail.value?.lastChapterPublishedAt
@@ -361,17 +359,14 @@ useSeoMeta({
             <div class="detail-description">
               <p ref="descriptionElement" class="line-clamp-4 detail-description-text">
                 <strong class="description-label">简介：</strong>
-                <span
-                  v-tooltip="props.mobile ? undefined : workDetail.description"
-                  v-copy="workDetail.description"
-                >
+                <span v-tooltip="workDetail.description" v-copy="workDetail.description">
                   {{ workDetail.description }}
                 </span>
               </p>
               <WorkDescriptionExpand
                 v-if="props.mobile && isDescriptionTruncated"
-                :expanded="showDescriptionSheet"
-                @expand="showDescriptionSheet = true"
+                :expanded="isDescriptionExpanded"
+                @expand="openDescriptionSheet"
               />
             </div>
 
@@ -463,11 +458,6 @@ useSeoMeta({
   </div>
 
   <WorkShareDialog v-model="showShareDialog" :work="workDetail" :share-url />
-  <WorkDescriptionSheet
-    v-model="showDescriptionSheet"
-    :title="workDetail?.title"
-    :description="workDetail?.description"
-  />
 </template>
 
 <style scoped>
@@ -739,6 +729,7 @@ useSeoMeta({
   border-color: #e8dfd5;
 }
 .detail-description {
+  --description-expand-bg: var(--detail-paper-bg, #fff9ef);
   position: relative;
   font-size: 14px;
   line-height: 1.6;
@@ -929,9 +920,10 @@ useSeoMeta({
 }
 .detail-main-card .detail-cover-wrapper,
 .detail-main-card .detail-info-wrapper {
+  --detail-paper-bg: #fff9ef;
   width: auto;
   min-width: 0;
-  background: #fff9ef;
+  background: var(--detail-paper-bg);
   border: 3px solid #f0e2ce;
   box-shadow: inset 0 0 0 1px rgba(177, 142, 107, 0.12);
 }

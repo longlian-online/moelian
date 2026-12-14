@@ -50,7 +50,7 @@ watch(
           v-for="(chip, idx) in chapterChips"
           :key="chip.label"
           v-copy="chip.label"
-          v-tooltip="mobile ? undefined : chip.label"
+          v-tooltip="chip.label"
           type="button"
           class="detail-chapter-chip"
           :class="{
@@ -67,7 +67,7 @@ watch(
           v-for="item in filteredChapterList"
           :key="item.id"
           v-copy="item.title"
-          v-tooltip="mobile ? undefined : item.title"
+          v-tooltip="item.title"
           class="chapter-btn"
           :to="`/${contentType}/chapter/${item.id}`"
         >

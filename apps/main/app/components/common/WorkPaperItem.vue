@@ -6,28 +6,31 @@ const props = defineProps<{
   showType?: boolean;
 }>();
 
+const NuxtLink = resolveComponent('NuxtLink');
 const workPath = computed(
   () => `/${props.work.contentType === 'Novel' ? 'novel' : 'manga'}/${props.work.id}`,
 );
 const { isMobile } = useDevice();
 const descriptionElement = useTemplateRef<HTMLElement>('descriptionElement');
-const showDescriptionSheet = ref(false);
-const hasDescription = computed(() => Boolean(props.work.description.trim()));
-const isDescriptionTruncated = useTextTruncation(
-  descriptionElement,
-  () => isMobile.value && hasDescription.value,
-  () => props.work.description,
-);
-
-watch([isMobile, () => props.work.id], ([mobile, currentId], [, prevId]) => {
-  if (!mobile || currentId !== prevId) {
-    showDescriptionSheet.value = false;
-  }
+const {
+  isTruncated: isDescriptionTruncated,
+  isExpanded: isDescriptionExpanded,
+  openSheet: openDescriptionSheet,
+} = useWorkDescriptionPreview({
+  elementRef: descriptionElement,
+  mobile: isMobile,
+  sourceKey: () => props.work.id,
+  title: () => props.work.title,
+  description: () => props.work.description,
 });
 </script>
 
 <template>
-  <article class="work-paper-item">
+  <component
+    :is="isMobile ? 'article' : NuxtLink"
+    class="work-paper-item"
+    :to="isMobile ? undefined : workPath"
+  >
     <div class="work-paper-content">
       <div class="work-paper-cover">
         <Book3D
@@ -43,7 +46,10 @@ watch([isMobile, () => props.work.id], ([mobile, currentId], [, prevId]) => {
       </div>
       <div class="work-paper-info">
         <h3 class="work-paper-title">
-          <NuxtLink class="work-paper-link" :to="workPath">{{ work.title }}</NuxtLink>
+          <NuxtLink v-if="isMobile" class="work-paper-link" :to="workPath">
+            {{ work.title }}
+          </NuxtLink>
+          <template v-else>{{ work.title }}</template>
         </h3>
         <div class="work-paper-credits">
           <span class="work-paper-author" :title="work.author">
@@ -59,9 +65,9 @@ watch([isMobile, () => props.work.id], ([mobile, currentId], [, prevId]) => {
           </p>
           <WorkDescriptionExpand
             v-if="isMobile && isDescriptionTruncated"
-            variant="paper"
-            :expanded="showDescriptionSheet"
-            @expand="showDescriptionSheet = true"
+            compact
+            :expanded="isDescriptionExpanded"
+            @expand="openDescriptionSheet"
           />
         </div>
         <div class="work-paper-meta">
@@ -86,13 +92,7 @@ watch([isMobile, () => props.work.id], ([mobile, currentId], [, prevId]) => {
         </div>
       </div>
     </div>
-    <WorkDescriptionSheet
-      v-if="isMobile && hasDescription"
-      v-model="showDescriptionSheet"
-      :title="work.title"
-      :description="work.description"
-    />
-  </article>
+  </component>
 </template>
 
 <style scoped>
@@ -104,6 +104,7 @@ watch([isMobile, () => props.work.id], ([mobile, currentId], [, prevId]) => {
   padding: 17px 0;
   margin: 0;
   border-bottom: 1px dashed #e5dacb;
+  text-decoration: none;
   color: inherit;
   cursor: pointer;
 }
@@ -112,6 +113,7 @@ watch([isMobile, () => props.work.id], ([mobile, currentId], [, prevId]) => {
   border-bottom: 0;
 }
 
+.work-paper-item:focus-visible,
 .work-paper-item:has(.work-paper-link:focus-visible) {
   outline: 2px solid #c3c6af;
   outline-offset: 3px;
@@ -233,8 +235,12 @@ watch([isMobile, () => props.work.id], ([mobile, currentId], [, prevId]) => {
 }
 
 .work-paper-description-box {
+  --description-expand-bg: var(--work-paper-bg, #fffdf8);
   position: relative;
   margin: 0 0 auto;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #9b8674;
 }
 
 .work-paper-description {
@@ -244,9 +250,6 @@ watch([isMobile, () => props.work.id], ([mobile, currentId], [, prevId]) => {
   line-clamp: 3;
   overflow: hidden;
   margin: 0;
-  font-size: 12px;
-  line-height: 1.7;
-  color: #9b8674;
   overflow-wrap: anywhere;
 }
 
