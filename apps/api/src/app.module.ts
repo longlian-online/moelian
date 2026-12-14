@@ -9,6 +9,7 @@ import { DbModule } from '#infra/db/db.module.ts';
 import { DocsModule } from '#infra/docs/docs.module.ts';
 import { ErrorsModule } from '#infra/errors/errors.module.ts';
 import { HealthModule } from '#infra/health/health.module.ts';
+import { KvConfigModule } from '#infra/kv-config/kv-config.module.ts';
 import { LockModule } from '#infra/lock/lock.module.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ObservabilityModule } from '#infra/observability/observability.module.ts';
@@ -20,6 +21,7 @@ import { SecurityModule } from '#infra/security/security.module.ts';
 import { StorageModule } from '#infra/storage/storage.module.ts';
 import { SystemModule } from '#infra/system/system.module.ts';
 import { CleanupModule } from '#jobs/cleanup/cleanup.module.ts';
+import { RecommendationHeatModule } from '#jobs/recommendation-heat/recommendation-heat.module.ts';
 import { WorkMetricsModule } from '#jobs/work-metrics/work-metrics.module.ts';
 import { AdminsModule } from '#modules/admins/admins.module.ts';
 import { AnalyticsModule } from '#modules/analytics/analytics.module.ts';
@@ -28,6 +30,7 @@ import { ChaptersModule } from '#modules/chapters/chapters.module.ts';
 import { FeedbacksModule } from '#modules/feedbacks/feedbacks.module.ts';
 import { JobsModule } from '#modules/jobs/jobs.module.ts';
 import { ReaderClassificationsModule } from '#modules/reader-classifications/reader-classifications.module.ts';
+import { RecommendationsModule } from '#modules/recommendations/recommendations.module.ts';
 import { ResourcesModule } from '#modules/resources/resources.module.ts';
 import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { SitemapModule } from '#modules/sitemap/sitemap.module.ts';
@@ -41,6 +44,7 @@ import { WorksModule } from '#modules/works/works.module.ts';
     ErrorsModule,
     DbModule,
     RedisModule,
+    KvConfigModule,
     LockModule,
     SchedulerModule,
     StorageModule,
@@ -61,7 +65,9 @@ import { WorksModule } from '#modules/works/works.module.ts';
     FeedbacksModule,
     JobsModule,
     ReaderClassificationsModule,
+    RecommendationsModule,
     CleanupModule,
+    RecommendationHeatModule,
     WorkMetricsModule,
   ],
 })

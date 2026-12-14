@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { publicBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
-import { PositiveIntIdSchema } from '../common/index.ts';
+import { PositiveIntIdSchema, RecommendationAttributionSchema } from '../common/index.ts';
 
 const PROPERTY_KEY_PATTERN = /^[a-z]\w{0,31}$/i;
 const CUSTOM_EVENT_CODE_PATTERN = /^moelian\.[a-z0-9_]+$/;
@@ -24,7 +24,14 @@ export const CUSTOM_ANALYTICS_EVENT_CODES = {
   searchSubmit: 'moelian.search_submit',
   workShareClick: 'moelian.work_share_click',
   novelQuoteShareClick: 'moelian.novel_quote_share_click',
+  recImpression: 'moelian.rec_impression',
+  recClick: 'moelian.rec_click',
 } as const;
+
+export const RECOMMENDATION_ANALYTICS_EVENT_CODES = [
+  CUSTOM_ANALYTICS_EVENT_CODES.recImpression,
+  CUSTOM_ANALYTICS_EVENT_CODES.recClick,
+] as const;
 
 export const SHARE_ANALYTICS_EVENT_CODES = [
   CUSTOM_ANALYTICS_EVENT_CODES.workShareClick,
@@ -46,6 +53,7 @@ export const PublicWorkAnalyticsEventBodySchema = z
     kind: z.enum(['detail', 'chapter', 'chapter_complete']),
     id: PositiveIntIdSchema,
     properties: AnalyticsEventPropertiesSchema.optional(),
+    attribution: RecommendationAttributionSchema.optional(),
     readingAttemptId: z.uuid().optional(),
     readingSessionId: z.uuid().optional(),
   })
@@ -88,6 +96,11 @@ export const PublicCustomAnalyticsEventBodySchema = z.union([
     properties: z.strictObject({
       keyword: z.string().trim().min(1).max(100),
     }),
+  }),
+  CustomEventBaseSchema.extend({
+    eventCode: z.enum(RECOMMENDATION_ANALYTICS_EVENT_CODES),
+    workId: PositiveIntIdSchema,
+    properties: RecommendationAttributionSchema,
   }),
 ]);
 export type PublicCustomAnalyticsEventBody = z.infer<typeof PublicCustomAnalyticsEventBodySchema>;

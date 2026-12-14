@@ -28,10 +28,22 @@ const runV2UpgradeMigration = async (db: PGlite) => {
   await db.exec(await readMigrationSql(SCHEMA_V2_UPGRADE_MIGRATION));
 };
 
-const runAllPostUpgradeMigrations = async (db: PGlite) => {
+const V2_POSTFLIGHT_CUTOFF_MIGRATION = '20261209000000_drop_staging_units';
+
+const runV2PostUpgradeMigrations = async (db: PGlite) => {
   const allNames = await listMigrationNames();
   const upgradeIndex = allNames.indexOf(SCHEMA_V2_UPGRADE_MIGRATION);
-  for (const name of allNames.slice(upgradeIndex + 1)) {
+  const cutoffIndex = allNames.indexOf(V2_POSTFLIGHT_CUTOFF_MIGRATION);
+  expect(cutoffIndex).toBeGreaterThan(upgradeIndex);
+  for (const name of allNames.slice(upgradeIndex + 1, cutoffIndex + 1)) {
+    await db.exec(await readMigrationSql(name));
+  }
+};
+
+const runRemainingMigrationsAfterV2Cutoff = async (db: PGlite) => {
+  const allNames = await listMigrationNames();
+  const cutoffIndex = allNames.indexOf(V2_POSTFLIGHT_CUTOFF_MIGRATION);
+  for (const name of allNames.slice(cutoffIndex + 1)) {
     await db.exec(await readMigrationSql(name));
   }
 };
@@ -565,7 +577,7 @@ describe('packages/db v2 in-place migration regression', () => {
       );
       expect(partitionCount.rows[0]?.count).toBe(EXPECTED_ANALYTICS_PARTITIONS.length);
 
-      await runAllPostUpgradeMigrations(db);
+      await runV2PostUpgradeMigrations(db);
 
       const postflightResults = await db.exec(await readSqlScript('v2-postflight-verify.sql'));
       const expectedTablesRows = findCheckRows(postflightResults, '1A_expected_12_tables');
@@ -587,6 +599,8 @@ describe('packages/db v2 in-place migration regression', () => {
       expect(
         findCheckRows(postflightResults, '6H_active_entity_pending_resources_should_be_zero')[0],
       ).toEqual(expect.objectContaining({ violating_resource_count: 0 }));
+
+      await runRemainingMigrationsAfterV2Cutoff(db);
     });
   }, 30000);
 

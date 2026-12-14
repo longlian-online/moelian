@@ -18,6 +18,7 @@ const JOB_SLOT_RE = /^[a-z0-9-]+\.job\.ts$/;
 const SCHEDULER_FILE_RE = /^jobs\/[^/]+\/[^/]+\.scheduler\.ts$/;
 const PRISMA_MODEL_RE = /^model\s+(\w+)\s*\{/gm;
 const MODULE_REL_RE = /^modules\/([^/]+)\//;
+const INFRA_REL_RE = /^infra\/([^/]+)\//;
 const API_SUBPATH_RE = /^#(infra|jobs|modules)\/(.+)$/;
 
 const isIgnoredEntry = (name: string): boolean => PROBE_FILE_RE.test(name);
@@ -211,6 +212,8 @@ const flattenPropertyAccess = (expr: ts.Expression): Array<string> | null => {
 const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   admin: ['admins'],
   adminRefreshSession: ['sessions'],
+  appConfig: ['infra:kv-config'],
+  appConfigHistory: ['infra:kv-config'],
   work: ['works'],
   tag: ['tags'],
   workTag: ['tags', 'works'],
@@ -221,6 +224,7 @@ const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   feedback: ['feedbacks'],
   readerClassificationSubmission: ['reader-classifications'],
   readerClassificationSubmissionTag: ['reader-classifications'],
+  recommendationExclusion: ['recommendations'],
 };
 
 const PRISMA_WRITE_METHODS = new Set([
@@ -481,7 +485,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(59);
+    expect(procedures.size).toBe(67);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];
@@ -589,7 +593,8 @@ describe('apps/api architecture fitness checks', () => {
     for (const filePath of walkTsFiles(API_SRC)) {
       const relPath = relative(API_SRC, filePath).replaceAll('\\', '/');
       const moduleMatch = MODULE_REL_RE.exec(relPath);
-      const currentModule = moduleMatch?.[1] ?? null;
+      const infraMatch = INFRA_REL_RE.exec(relPath);
+      const currentOwner = moduleMatch?.[1] ?? (infraMatch?.[1] ? `infra:${infraMatch[1]}` : null);
       const sourceFile = parseSourceFile(filePath);
 
       const visit = (node: ts.Node): void => {
@@ -601,7 +606,7 @@ describe('apps/api architecture fitness checks', () => {
           ) {
             const delegateName = node.expression.expression.name.text;
             const owners = TABLE_WRITE_OWNERS[delegateName];
-            if (owners !== undefined && (!currentModule || !owners.includes(currentModule))) {
+            if (owners !== undefined && (!currentOwner || !owners.includes(currentOwner))) {
               const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
               violations.push(
                 `${relPath}:${line + 1} 越权写表 ${delegateName}.${methodName}()（允许模块: ${owners.join(', ') || '无'}）`,

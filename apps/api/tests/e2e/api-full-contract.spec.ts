@@ -188,7 +188,7 @@ describe('Full AppModule E2E 契约与安全验收（12 域 59 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(59);
+    expect(operationCount).toBe(67);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -1251,6 +1251,11 @@ describe('Full AppModule E2E 契约与安全验收（12 域 59 端点，PGlite �
       },
       {
         name: 'cleanup.expired_sessions',
+        ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
+        allowManualTrigger: true,
+      },
+      {
+        name: 'recommendation.heat_refresh',
         ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
         allowManualTrigger: true,
       },

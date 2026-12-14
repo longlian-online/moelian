@@ -27,8 +27,10 @@ model Admin {
 
   avatar           Resource?             @relation(fields: [avatar_id], references: [id], onDelete: SetNull)
   refreshSessions  AdminRefreshSession[]
-  createdWorks     Work[]
-  uploadedChapters Chapter[]
+  createdWorks       Work[]
+  uploadedChapters   Chapter[]
+  updatedAppConfigs  AppConfig[]
+  appConfigHistories AppConfigHistory[]
 
   @@index([deleted_at, status])
 }
@@ -101,9 +103,11 @@ model Work {
   chapters                        Chapter[]
   workTags                        WorkTag[]
   readerClassificationSubmissions ReaderClassificationSubmission[]
+  recommendationExclusions        RecommendationExclusion[]
 
   @@index([content_type, status, deleted_at, last_chapter_published_at(sort: Desc)])
   @@index([content_type, status, deleted_at, created_at(sort: Desc)])
+  @@index([status, deleted_at, content_type, id(sort: Desc)])
   @@index([deleted_at, status, content_type, serial_status, length_type])
   @@index([creator_id])
 }
@@ -268,4 +272,53 @@ model Feedback {
   created_at DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([created_at(sort: Desc)])
+}
+
+enum RecommendationExclusionReason {
+  Dismissed
+  Completed
+  Bookshelf
+}
+
+model AppConfig {
+  key         String   @id
+  value       Json
+  version     Int      @default(1)
+  note        String   @default("")
+  operator_id Int?
+  created_at  DateTime @default(now()) @db.Timestamptz(3)
+  updated_at  DateTime @updatedAt @db.Timestamptz(3)
+
+  operator  Admin?             @relation(fields: [operator_id], references: [id], onDelete: SetNull)
+  histories AppConfigHistory[]
+}
+
+model AppConfigHistory {
+  id          Int      @id @default(autoincrement())
+  config_key  String
+  version     Int
+  value       Json
+  note        String   @default("")
+  operator_id Int?
+  created_at  DateTime @default(now()) @db.Timestamptz(3)
+
+  config   AppConfig @relation(fields: [config_key], references: [key], onDelete: Cascade)
+  operator Admin?    @relation(fields: [operator_id], references: [id], onDelete: SetNull)
+
+  @@unique([config_key, version])
+  @@index([config_key, created_at(sort: Desc)])
+}
+
+model RecommendationExclusion {
+  id          Int                           @id @default(autoincrement())
+  subject_key String
+  work_id     Int
+  reason      RecommendationExclusionReason @default(Dismissed)
+  created_at  DateTime                      @default(now()) @db.Timestamptz(3)
+
+  work Work @relation(fields: [work_id], references: [id], onDelete: Cascade)
+
+  @@unique([subject_key, work_id])
+  @@index([subject_key])
+  @@index([work_id, reason])
 }

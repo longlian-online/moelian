@@ -23,13 +23,14 @@ describe('AppShell', () => {
     vi.unstubAllEnvs();
   });
 
-  it('渲染 5 项一级导航 Link、高亮当前项并经 Router 导航切换，activePath 为 null 时不误亮任何项', async () => {
+  it('渲染 6 项一级导航 Link、高亮当前项并经 Router 导航切换，activePath 为 null 时不误亮任何项', async () => {
     const user = userEvent.setup();
 
     expect(APP_NAV_ITEMS.map((item) => item.path)).toEqual([
       '/',
       '/works',
       '/tags',
+      '/recommendations',
       '/feedback',
       '/admins',
     ]);

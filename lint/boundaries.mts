@@ -876,7 +876,7 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
             {
               group: DATABASE_IMPORT_PATTERNS,
               message:
-                'apps/api/src/infra 除 infra/db 与 infra/health 外禁止导入 @moelian/db 或 Prisma。',
+                'apps/api/src/infra 除 infra/db、infra/health 与 infra/kv-config 外禁止导入 @moelian/db 或 Prisma。',
             },
           ],
         },
@@ -884,7 +884,11 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
-    files: ['apps/api/src/infra/db/**/*.ts', 'apps/api/src/infra/health/**/*.ts'],
+    files: [
+      'apps/api/src/infra/db/**/*.ts',
+      'apps/api/src/infra/health/**/*.ts',
+      'apps/api/src/infra/kv-config/**/*.ts',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',

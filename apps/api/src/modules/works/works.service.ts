@@ -61,6 +61,23 @@ export class WorksService {
     };
   }
 
+  async listPublicSummariesByIds(ids: Array<number>): Promise<Map<number, PublicWorkSummary>> {
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) {
+      return new Map();
+    }
+    const works = await this.db.work.findMany({
+      where: {
+        id: { in: uniqueIds },
+        status: PublishStatus.Published,
+        deleted_at: null,
+      },
+      include: WORK_INCLUDE,
+    });
+    const summaries = await this.toPublicSummaries(works);
+    return new Map(summaries.map((item) => [item.id, item]));
+  }
+
   async getPublicDetail(id: number): Promise<PublicWorkDetail> {
     const work = await this.db.work.findFirst({
       where: { id, status: PublishStatus.Published, deleted_at: null },

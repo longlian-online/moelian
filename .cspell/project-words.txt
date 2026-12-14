@@ -12,6 +12,7 @@ contype
 cpio
 crossslot
 datname
+dedup
 deepseek
 dismissable
 dragover
@@ -33,7 +34,9 @@ fontsource
 frontmost
 healthz
 heroui
+hgetall
 hostaddr
+hset
 idat
 idbp
 idref
@@ -105,12 +108,15 @@ rels
 renako
 rootfile
 rootfiles
+sadd
 sameorigin
 schemaname
 setval
+smembers
 songti
 sparkline
 squoosh
+srem
 ssot
 streamable
 tableoid
@@ -133,6 +139,12 @@ vize
 vnode
 vuetify
 waapi
+withscores
 wordprocessingml
 yamibo
+zadd
+zrangebyscore
+zremrangebyscore
+zrevrange
+zset
 zustand

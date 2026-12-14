@@ -20,7 +20,7 @@
   - `src/jobs/<job>/`：仅允许 `<job>.module.ts`、`<job>.scheduler.ts`、`*.job.ts`；全局 `ScheduleModule.forRoot()` 统一注册在 `AppModule`；`*.scheduler.ts` 保持薄壳并委托 `JobRunnerService`。
 - **`@Global()` 与底座纯度**：
   - 仅技术底座模块允许 `@Global()`（平台端点 `DocsModule`、`HealthModule`、`SystemModule` 及全部 `modules/`、`jobs/` 均禁止 `@Global()`，跨模块依赖显式写入 `imports`）。
-  - 除 `src/infra/db/` 与 `src/infra/health/` 外，整个 `src/infra/` 禁止导入 `@moelian/db` 或 Prisma；`src/modules/` 与 `src/jobs/` 禁止直接读 `process.env`（统一注入 `AppConfigService`）；`*.constants.ts` 与 `*.helper.ts` 禁止 `@Injectable()`。
+  - 除 `src/infra/db/`、`src/infra/health/` 与 `src/infra/kv-config/` 外，整个 `src/infra/` 禁止导入 `@moelian/db` 或 Prisma；`src/modules/` 与 `src/jobs/` 禁止直接读 `process.env`（统一注入 `AppConfigService`）；`*.constants.ts` 与 `*.helper.ts` 禁止 `@Injectable()`。
 - **模块封装与层内流向**：
   - 跨模块及 `jobs/` 引用 `modules/<B>/*` 时，仅允许导入 `*.module.ts` 或 `*.service.ts`，且 `*.module.ts` 的 `exports` 仅允许导出 `*Service`。
   - 业务 `*.controller.ts` 禁止跨模块导入、禁止导入 DB/存储/本模块 Repository/Mapper，且禁止使用 `@Get/@Post/@Put/@Patch/@Delete` 等裸路由装饰器，必须全部经 oRPC `@Implement(...)` 覆盖 `@moelian/contracts`。
