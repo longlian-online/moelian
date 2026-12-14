@@ -23,6 +23,10 @@ const theme = useVTheme();
 const route = useRoute();
 const showSiteNav = computed(() => !route.meta.baseNav && isNavbarVisible.value);
 const showBottomNav = computed(() => isMobile.value && showSiteNav.value);
+const isReaderRoute = computed(
+  () => route.meta.readerTheme === 'manga' || route.meta.readerTheme === 'novel',
+);
+const siteThemeName = computed(() => (isReaderRoute.value ? 'default' : ACTIVE_SITE_THEME));
 
 const { applyReaderTheme, themeChoice } = useReaderTheme();
 
@@ -44,8 +48,9 @@ watch(
 <template>
   <v-app
     id="app"
+    :data-site-theme="siteThemeName"
     :class="{
-      'site-page-layout': route.meta.readerTheme !== 'manga' && route.meta.readerTheme !== 'novel',
+      'site-page-layout': !isReaderRoute,
       'with-bottom-nav': showBottomNav,
       'bookshelf-layout': ['manga', 'novel'].includes(String(route.name)),
       'classify-layout': route.path.startsWith('/classify'),
@@ -56,6 +61,7 @@ watch(
       'manga-reader-layout': route.meta.readerTheme === 'manga',
     }"
   >
+    <SiteThemeAmbient v-if="!isReaderRoute && activeSiteTheme.ambientEffect === 'snow'" />
     <AppDrawer />
     <Transition name="fade">
       <BaseNav v-if="showSiteNav" />
@@ -162,5 +168,28 @@ watch(
 .fade-leave-to {
   opacity: 0;
   transform: translateY(20px);
+}
+
+.site-page-layout[data-site-theme='christmas'] .shelf-board::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 0;
+  right: 0;
+  height: 15px;
+  z-index: 5;
+  pointer-events: none;
+  background-repeat: repeat-x;
+  background-size: 360px 15px;
+  background-image: url('/themes/christmas-shelf-snow.svg');
+  filter: drop-shadow(0 2px 2px rgb(96 70 50 / 18%));
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-board:nth-of-type(even)::before {
+  background-position-x: -145px;
+}
+.site-page-layout[data-site-theme='christmas'] .back-to-top {
+  border-color: #dfbeb7;
+  background: #fff9f5;
+  color: #b44b45;
 }
 </style>

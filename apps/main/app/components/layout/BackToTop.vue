@@ -46,7 +46,7 @@ const backToTop = () => {
       title="回到顶部"
       @click="backToTop"
     >
-      <v-icon icon="mdi-arrow-up" size="20" />
+      <v-icon :icon="activeSiteTheme.backToTopIcon" size="20" />
       <span class="back-to-top-label" aria-hidden="true">TOP</span>
     </v-btn>
   </Transition>
