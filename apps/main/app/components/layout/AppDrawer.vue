@@ -5,7 +5,6 @@ const drawer = inject('drawer-state', ref(false));
 <template>
   <v-navigation-drawer v-model="drawer" temporary location="left" color="#fffaf1" :width="180">
     <div class="drawer-brand"><NavBrand /></div>
-    <div class="pa-2"><UserAccountMenu /></div>
     <v-divider />
     <v-tabs direction="vertical" color="#a8786f" slider-color="#a8786f" class="my-drawer-tabs">
       <v-tab value="manga" to="/manga">
@@ -29,6 +28,10 @@ const drawer = inject('drawer-state', ref(false));
         反馈
       </v-tab>
     </v-tabs>
+    <v-divider />
+    <div class="drawer-account">
+      <UserAccountMenu drawer />
+    </div>
   </v-navigation-drawer>
 </template>
 
@@ -44,5 +47,8 @@ const drawer = inject('drawer-state', ref(false));
 .drawer-brand :deep(.brand-moelian) {
   width: 96px;
   height: 32px;
+}
+.drawer-account {
+  padding: 6px 0;
 }
 </style>

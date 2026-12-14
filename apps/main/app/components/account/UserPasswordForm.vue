@@ -67,13 +67,7 @@ const submit = async () => {
 };
 </script>
 <template>
-  <h1>{{ resetting ? '找回密码' : '修改密码' }}</h1>
-  <p class="user-intro">
-    {{
-      resetting ? '请输入注册邮箱，获取 6 位验证码。' : '请先验证原密码。'
-    }}保存后，所有设备都需要重新登录。
-  </p>
-  <form class="user-form" novalidate :aria-busy="busy" @submit.prevent="submit">
+  <form class="account-form" novalidate :aria-busy="busy" @submit.prevent="submit">
     <UserVerificationFields
       v-if="resetting"
       v-model:email="fields.email"
@@ -89,6 +83,7 @@ const submit = async () => {
       v-model="fields.currentPassword"
       label="原密码"
       name="currentPassword"
+      placeholder="请输入原密码"
       autocomplete="current-password"
       :disabled="busy"
       :error-messages="errors.currentPassword"
@@ -97,36 +92,30 @@ const submit = async () => {
       v-model="fields.newPassword"
       label="新密码"
       name="newPassword"
+      placeholder="8～64 位字母、数字或符号"
       :disabled="busy"
       :error-messages="errors.newPassword"
     />
-    <p class="user-form-note">8～64 位，支持英文字母、数字和半角符号。</p>
     <UserPasswordField
       v-model="fields.confirmation"
       label="确认新密码"
       name="confirmation"
+      placeholder="请再次输入新密码"
       :disabled="busy"
       :error-messages="errors.confirmation"
     />
-    <p v-if="formError" role="alert" class="user-form-error">{{ formError }}</p>
+    <p v-if="formError" role="alert" class="account-form-error">{{ formError }}</p>
     <v-btn
       type="submit"
-      color="#996866"
-      block
-      rounded="lg"
+      class="account-submit"
       size="large"
+      rounded="lg"
+      :elevation="0"
+      block
       :disabled="busy || sending"
       :loading="busy"
-      >{{ resetting ? '重置密码' : '保存新密码' }}</v-btn
     >
-    <v-btn
-      type="button"
-      variant="text"
-      color="#996866"
-      block
-      :disabled="busy"
-      @click="emit('cancel')"
-      >{{ resetting ? '返回登录' : '取消' }}</v-btn
-    >
+      {{ resetting ? '重置密码' : '保存新密码' }}
+    </v-btn>
   </form>
 </template>

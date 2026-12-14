@@ -39,8 +39,8 @@
 
 ## 找回和修改密码
 
-- 未登录时从「忘记密码」进入 `/account?mode=reset`。找回码只发给已启用的账号。未注册和已禁用的邮箱保留冷却占位，内部状态为 SKIPPED，不会收到邮件，也不能使用该记录重置密码。前端对已处理的请求统一显示条件提示。投递失败可重新获取。
-- 登录后从用户名菜单进入「我的账号 → 修改密码」。服务端要求可信 Origin、活动会话和正确的原密码。新密码遵循注册规则，主动改密时必须与原密码不同。
+- 未登录时从登录弹窗「忘记密码？」切换进入找回密码视图。找回码只发给已启用的账号。未注册和已禁用的邮箱保留冷却占位，内部状态为 SKIPPED，不会收到邮件，也不能使用该记录重置密码。前端对已处理的请求统一显示条件提示。投递失败可重新获取。
+- 登录后从用户名菜单进入「修改密码」弹窗。服务端要求可信 Origin、活动会话和正确的原密码。新密码遵循注册规则，主动改密时必须与原密码不同。
 - 两条路径都在同一事务内更新密码、删除未使用的找回码并撤销该用户所有会话。主动修改时同时清除当前浏览器的两个登录 Cookie。重置接口无需登录，也不自动签发新会话。
 - `UserEmailVerification` 按邮箱和用途联合定位。默认用途为 `REGISTER`，找回使用 `RESET_PASSWORD`。两者分别计算摘要、冷却与错误次数。升级时旧记录保留为注册用途。仅 SENT 可核销，验证码有效期 10 分钟，最多尝试 5 次。
 
@@ -61,9 +61,9 @@
   - `user-token.service.ts`：签发并校验用户 JWT，生成刷新令牌与摘要
   - `sessions.repository.ts` / `sessions.mapper.ts`：封装 `UserSession` 读写与响应映射
 - 邮件发送：`apps/api/src/infra/mail/`
-- 主站前端：`apps/main/app/pages/account.vue`、`apps/main/app/components/account/`、`apps/main/app/composables/useUserAuth.ts`，续签与并发协调由 `useSessionRefresh.ts` 管理
+- 主站前端：`apps/main/app/components/account/`、`apps/main/app/composables/useUserAccountDialog.ts`、`apps/main/app/composables/useUserAuth.ts`，续签与并发协调由 `useSessionRefresh.ts` 管理
 
-账号页统一使用 `view` 切换登录、注册、找回密码、修改密码和个人账号五个视图。`useUserAuth.ts` 提供页面调用的账号操作，`useSessionRefresh.ts` 负责首次恢复、临期续签、请求合并及跨标签页锁内重查。
+全局弹窗 `UserAccountDialog` 统一使用 `view` 切换登录、注册、找回密码和修改密码四个视图，登录与改密均在当前浏览上下文中完成。`useUserAuth.ts` 提供账号操作，`useSessionRefresh.ts` 负责首次恢复、临期续签、请求合并及跨标签页锁内重查。
 
 ## 验证码异步投递
 
@@ -73,7 +73,7 @@
 
 ## 本地运行与 SMTP
 
-执行 `pnpm dev --main --env local` 启动后打开 `http://localhost:3000/account`。
+执行 `pnpm dev --main --env local` 启动后打开 `http://localhost:3000`（或当前配置的 `MAIN_PORT`），点击导航栏「登录」打开账号弹窗。
 
 - `local` 模式默认 `MAIL_DRIVER=file`，点击「获取验证码」后可在 `.local/mail/` 最新 JSON 文件中查看 6 位验证码。
 - 生产环境禁止使用 `file`，需配置 `MAIL_DRIVER=smtp` 以及 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM`（465 端口使用隐式 TLS，其他端口要求 STARTTLS）。

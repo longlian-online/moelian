@@ -94,6 +94,7 @@ watch(
       :description="descriptionSheetDescription"
       :return-focus-to="descriptionSheetReturnFocusTo"
     />
+    <UserAccountDialog />
     <DesktopFooter v-if="!$route.meta.hideFooter" />
   </v-app>
 </template>

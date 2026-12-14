@@ -7,6 +7,7 @@ import type { UserProfile } from '@moelian/contracts/user';
 const emit = defineEmits<{ registered: [user: UserProfile] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 const api = useUserApi();
+const usernameId = useId();
 const schema = UserRegisterBodySchema.extend({ confirmation: z.string() }).refine(
   (value) => value.password === value.confirmation,
   { path: ['confirmation'], message: '两次输入的密码不一致' },
@@ -54,23 +55,28 @@ const submit = async () => {
 </script>
 
 <template>
-  <form class="user-form" novalidate :aria-busy="busy" @submit.prevent="submit">
-    <v-text-field
-      v-model="fields.username"
-      label="用户名"
-      name="username"
-      hint="3～24 位英文字母、数字或下划线"
-      persistent-hint
-      autocomplete="username"
-      autocapitalize="none"
-      :spellcheck="false"
-      :maxlength="24"
-      :disabled="busy"
-      :error-messages="conflicts.username ? '该用户名已注册' : errors.username"
-      variant="outlined"
-      rounded="lg"
-      required
-    />
+  <form class="account-form" novalidate :aria-busy="busy" @submit.prevent="submit">
+    <div class="account-field">
+      <label class="account-label" :for="usernameId">用户名</label>
+      <v-text-field
+        :id="usernameId"
+        v-model="fields.username"
+        name="username"
+        placeholder="3～24 位字母、数字或下划线"
+        prepend-inner-icon="mdi-account-outline"
+        autocomplete="username"
+        autocapitalize="none"
+        :spellcheck="false"
+        :maxlength="24"
+        :disabled="busy"
+        :error-messages="conflicts.username ? '该用户名已注册' : errors.username"
+        density="comfortable"
+        variant="outlined"
+        rounded="lg"
+        hide-details="auto"
+        required
+      />
+    </div>
     <UserVerificationFields
       v-model:email="fields.email"
       v-model:code="fields.code"
@@ -82,21 +88,27 @@ const submit = async () => {
       :email-errors="errors.email"
       :code-errors="errors.code"
     />
-    <UserPasswordField v-model="fields.password" :disabled="busy" :error-messages="passwordError" />
-    <p class="user-form-note">密码为 8～64 位，支持英文字母、数字和半角符号。</p>
+    <UserPasswordField
+      v-model="fields.password"
+      placeholder="8～64 位字母、数字或符号"
+      :disabled="busy"
+      :error-messages="passwordError"
+    />
     <UserPasswordField
       v-model="fields.confirmation"
       label="确认密码"
       name="confirm-password"
+      placeholder="请再次输入密码"
       :disabled="busy"
       :error-messages="errors.confirmation"
     />
-    <p v-if="formError" class="user-form-error" role="alert">{{ formError }}</p>
+    <p v-if="formError" class="account-form-error" role="alert">{{ formError }}</p>
     <v-btn
       type="submit"
-      color="#996866"
-      rounded="lg"
+      class="account-submit"
       size="large"
+      rounded="lg"
+      :elevation="0"
       block
       :loading="busy"
       :disabled="busy || sending || conflicts.username || conflicts.email"

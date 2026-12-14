@@ -1,9 +1,11 @@
+import { ORPCError } from '@orpc/client';
 import { describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, reactive } from 'vue';
 
+import { APP_ERRORS } from '@moelian/contracts/errors';
 import { createUserApiClient } from '~/composables/usePublicApi';
 import { useUserRegistrationChecks } from '~/composables/useUserRegistrationChecks';
-import { userReturnPath } from '~/utils/userAccount';
+import { userErrorMessage } from '~/utils/userAccount';
 
 it('用户会话检查携带 Cookie 且不读写浏览器缓存', async () => {
   const fetcher = vi
@@ -58,23 +60,12 @@ it('分别显示占用状态，输入改掉后忽略迟到的检查结果', asyn
   }
 });
 
-describe('登录后返回地址', () => {
-  it('保留站内页面、搜索参数和锚点', () => {
-    expect(userReturnPath('/manga/42?from=search#chapters')).toBe('/manga/42?from=search#chapters');
-  });
-
-  it.each([
-    undefined,
-    null,
-    ['/', '//example.com'],
-    'https://example.com',
-    '//example.com',
-    '///example.com',
-    '/a/..//example.com',
-    '/\\example.com',
-    '/account?mode=register',
-    '/\nexample.com',
-  ])('拒绝外部跳转或账号页循环：%s', (value) => {
-    expect(userReturnPath(value)).toBe('/manga');
+describe('账号错误提示映射', () => {
+  it('将合同错误码、限流与未知异常转换为中文提示', () => {
+    expect(userErrorMessage(new ORPCError('INVALID_CREDENTIALS'))).toBe(
+      APP_ERRORS.INVALID_CREDENTIALS.message,
+    );
+    expect(userErrorMessage(new ORPCError('TOO_MANY_REQUESTS'))).toBe('操作过于频繁，请稍后再试');
+    expect(userErrorMessage(new Error('network down'), '默认提示')).toBe('默认提示');
   });
 });

@@ -7,6 +7,7 @@ const props = defineProps<{ initialIdentifier?: string }>();
 const emit = defineEmits<{ authenticated: [] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 const { login } = useUserAuth();
+const identifierId = useId();
 const identifier = ref(props.initialIdentifier ?? '');
 const password = ref('');
 const attempted = ref(false);
@@ -49,34 +50,43 @@ const submit = async () => {
 </script>
 
 <template>
-  <form class="user-form" novalidate :aria-busy="busy" @submit.prevent="submit">
-    <v-text-field
-      v-model="identifier"
-      label="用户名或邮箱"
-      name="username"
-      autocomplete="username"
-      autocapitalize="none"
-      :spellcheck="false"
-      :maxlength="254"
-      :disabled="busy"
-      :error-messages="errors.identifier"
-      variant="outlined"
-      rounded="lg"
-      hide-details="auto"
-      required
-    />
+  <form class="account-form" novalidate :aria-busy="busy" @submit.prevent="submit">
+    <div class="account-field">
+      <label class="account-label" :for="identifierId">账号</label>
+      <v-text-field
+        :id="identifierId"
+        v-model="identifier"
+        name="username"
+        placeholder="请输入用户名或邮箱"
+        prepend-inner-icon="mdi-account-outline"
+        autocomplete="username"
+        autocapitalize="none"
+        :spellcheck="false"
+        :maxlength="254"
+        :disabled="busy"
+        :error-messages="errors.identifier"
+        density="comfortable"
+        variant="outlined"
+        rounded="lg"
+        hide-details="auto"
+        required
+      />
+    </div>
     <UserPasswordField
       v-model="password"
       autocomplete="current-password"
+      placeholder="请输入密码"
+      prepend-inner-icon="mdi-lock-outline"
       :disabled="busy"
       :error-messages="errors.password"
     />
-    <p v-if="formError" class="user-form-error" role="alert">{{ formError }}</p>
+    <p v-if="formError" class="account-form-error" role="alert">{{ formError }}</p>
     <v-btn
       type="submit"
-      color="#996866"
-      rounded="lg"
+      class="account-submit"
       size="large"
+      rounded="lg"
+      :elevation="0"
       block
       :loading="busy"
       :disabled="busy"
