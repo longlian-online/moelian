@@ -207,9 +207,7 @@ onBeforeUnmount(() => motion?.cancel());
 .bookmark-title,
 .bookmark-author {
   font-family: 'Kaiti SC', 'STKaiti', 'KaiTi', 'Yu Mincho', serif;
-  font-weight: 500;
-  color: #243247;
-  text-shadow: none;
+  font-weight: 700;
   writing-mode: vertical-rl;
   text-orientation: mixed;
 }
@@ -218,6 +216,7 @@ onBeforeUnmount(() => motion?.cancel());
   font-size: 17px;
   line-height: 1;
   letter-spacing: 1px;
+  color: #2b1a14;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -229,14 +228,12 @@ onBeforeUnmount(() => motion?.cancel());
   transform: translateX(-50%);
   max-height: 21%;
   font-size: 14px;
-  font-weight: 600;
   line-height: 1;
   letter-spacing: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #243247;
-  text-shadow: none;
+  color: #4a3228;
 }
 .bookmark-image img {
   transition: opacity 200ms ease;
