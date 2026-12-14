@@ -12,6 +12,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 
 const { $tip } = useNuxtApp();
+const { themeConfig } = useSiteTheme();
 const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
 const posterFile = ref<File | null>(null);
@@ -167,7 +168,7 @@ const generateCard = async () => {
     const attributionBaselineY = layout.metadataTop + 26;
     let logoWidth = 120;
     try {
-      const logo = await loadImage(publicAssets.logo);
+      const logo = await loadImage(themeConfig.value.logo);
       const ratio = Math.min(168 / logo.naturalWidth, 44 / logo.naturalHeight);
       logoWidth = logo.naturalWidth * ratio;
       const height = logo.naturalHeight * ratio;

@@ -26,7 +26,8 @@ const showBottomNav = computed(() => isMobile.value && showSiteNav.value);
 const isReaderRoute = computed(
   () => route.meta.readerTheme === 'manga' || route.meta.readerTheme === 'novel',
 );
-const siteThemeName = computed(() => (isReaderRoute.value ? 'default' : ACTIVE_SITE_THEME));
+const { hasSeasonalTheme, themeKey, themeConfig } = useSiteTheme();
+const siteThemeName = computed(() => (isReaderRoute.value ? 'default' : themeKey.value));
 
 const { applyReaderTheme, themeChoice } = useReaderTheme();
 
@@ -61,7 +62,8 @@ watch(
       'manga-reader-layout': route.meta.readerTheme === 'manga',
     }"
   >
-    <SiteThemeAmbient v-if="!isReaderRoute && activeSiteTheme.ambientEffect === 'snow'" />
+    <SiteThemeAmbient v-if="!isReaderRoute && themeConfig.ambientEffect === 'snow'" />
+    <SiteThemePullSwitch v-if="!isReaderRoute && hasSeasonalTheme" />
     <AppDrawer />
     <Transition name="fade">
       <BaseNav v-if="showSiteNav" />

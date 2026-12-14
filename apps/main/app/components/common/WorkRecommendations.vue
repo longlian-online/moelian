@@ -18,6 +18,7 @@ const props = withDefaults(
   },
 );
 const emit = defineEmits<{ retry: [] }>();
+const { themeConfig } = useSiteTheme();
 </script>
 
 <template>
@@ -32,7 +33,7 @@ const emit = defineEmits<{ retry: [] }>();
           <img
             class="recommendation-orange"
             aria-hidden="true"
-            :src="publicAssets.orangeLogo"
+            :src="themeConfig.orangeLogo"
             alt=""
           />
           {{ props.heading }}

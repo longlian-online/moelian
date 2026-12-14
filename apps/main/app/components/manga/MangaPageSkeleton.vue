@@ -1,7 +1,11 @@
+<script setup lang="ts">
+const { themeConfig } = useSiteTheme();
+</script>
+
 <template>
   <div class="manga-page-skeleton" role="status" aria-label="正在加载漫画页面">
     <div class="skeleton-page">
-      <img :src="publicAssets.logo" alt="" aria-hidden="true" />
+      <img :src="themeConfig.logo" alt="" aria-hidden="true" />
       <p class="skeleton-loading-text">正在努力加载中…</p>
     </div>
   </div>

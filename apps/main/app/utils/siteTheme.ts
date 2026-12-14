@@ -1,4 +1,4 @@
-const SITE_THEMES = {
+export const SITE_THEMES = {
   default: {
     logo: '/moelian-logo.png',
     orangeLogo: '/moelian-orange.png',
@@ -13,9 +13,9 @@ const SITE_THEMES = {
   },
 } as const;
 
-type SiteThemeKey = keyof typeof SITE_THEMES;
-type SiteThemeConfig = (typeof SITE_THEMES)[SiteThemeKey];
+export type SiteThemeKey = keyof typeof SITE_THEMES;
+export type SiteThemeConfig = (typeof SITE_THEMES)[SiteThemeKey];
 
-export const ACTIVE_SITE_THEME: SiteThemeKey = 'christmas';
+const configuredSiteTheme = (): SiteThemeKey => 'christmas';
 
-export const activeSiteTheme: SiteThemeConfig = SITE_THEMES[ACTIVE_SITE_THEME];
+export const ACTIVE_SITE_THEME: SiteThemeKey = configuredSiteTheme();

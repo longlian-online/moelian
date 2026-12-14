@@ -2,6 +2,7 @@
 const visible = ref(false);
 const footerOffset = ref(0);
 const route = useRoute();
+const { themeConfig } = useSiteTheme();
 
 const updateVisibility = () => {
   visible.value = window.scrollY > Math.max(480, window.innerHeight);
@@ -46,7 +47,7 @@ const backToTop = () => {
       title="回到顶部"
       @click="backToTop"
     >
-      <v-icon :icon="activeSiteTheme.backToTopIcon" size="20" />
+      <v-icon :icon="themeConfig.backToTopIcon" size="20" />
       <span class="back-to-top-label" aria-hidden="true">TOP</span>
     </v-btn>
   </Transition>

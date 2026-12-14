@@ -21,6 +21,7 @@ const route = useRoute();
 const router = useRouter();
 const publicApi = usePublicApi();
 const { isMobile } = useDevice();
+const { themeConfig } = useSiteTheme();
 
 const activeTab = computed<SearchTab>(() => parseTab(route.query.tab));
 const activeKey = computed(() => {
@@ -181,7 +182,7 @@ useSeoMeta({
               <img
                 class="search-paper-orange"
                 aria-hidden="true"
-                :src="publicAssets.orangeLogo"
+                :src="themeConfig.orangeLogo"
                 alt=""
               />
               <span>搜索「{{ activeKey }}」</span>

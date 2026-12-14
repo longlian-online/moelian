@@ -1,5 +1,6 @@
 <script setup lang="ts">
 defineProps<{ compact?: boolean }>();
+const { themeConfig } = useSiteTheme();
 </script>
 
 <template>
@@ -9,7 +10,7 @@ defineProps<{ compact?: boolean }>();
     to="/manga"
     aria-label="moelian，返回首页"
   >
-    <img class="brand-moelian" :src="publicAssets.logo" width="112" height="38" alt="moelian" />
+    <img class="brand-moelian" :src="themeConfig.logo" width="112" height="38" alt="moelian" />
   </NuxtLink>
 </template>
 
