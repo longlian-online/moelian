@@ -182,6 +182,12 @@ minimumReleaseAgeExclude:
   - motion@15.0.1
 
 permissions:
+  '@tanstack/react-router':
+    skills: [router-query, migrate-from-react-router, react-router]
+  '@tanstack/react-table':
+    skills: [getting-started, migrate-v8-to-v9, table-state]
+  '@tanstack/router-plugin':
+    skills: true
   tsdown:
     skills: true
 

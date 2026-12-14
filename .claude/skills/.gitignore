@@ -1,3 +1,10 @@
 # pnpm
+/getting-started
+/migrate-from-react-router
+/migrate-v8-to-v9
+/react-router
+/router-plugin
+/router-query
+/table-state
 /tsdown
 # pnpm end
