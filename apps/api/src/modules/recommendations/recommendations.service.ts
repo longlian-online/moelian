@@ -235,7 +235,14 @@ export class RecommendationsService {
     }
 
     if (!options.dryRun && options.subject && finalSlots.length > 0) {
-      const commitTasks: Array<Promise<void>> = [];
+      const commitTasks: Array<Promise<void>> = [
+        this.store.addShortTermDedup(
+          options.subject.key,
+          scope,
+          finalSlots.map((slot) => slot.workId),
+          options.config.recall.shortTermDedupTtlSec,
+        ),
+      ];
       for (const channel of this.channels) {
         if (channel.commitState) {
           commitTasks.push(channel.commitState(ctx, finalSlots, metaBySource.get(channel.source)));

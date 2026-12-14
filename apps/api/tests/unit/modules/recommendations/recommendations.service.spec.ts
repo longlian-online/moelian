@@ -107,7 +107,7 @@ describe('RecommendationsService', () => {
     expect(addShortTermDedup).toHaveBeenCalledWith(
       `a:${visitorId}`,
       'ALL',
-      [102, 103],
+      [102, 205, 103, 204],
       DEFAULT_RECOMMENDATION_CONFIG.recall.shortTermDedupTtlSec,
     );
     expect(setLatestCursor).toHaveBeenCalledTimes(1);

@@ -37,14 +37,14 @@ flowchart LR
 
 ### PostgreSQL 与 Redis 分工
 
-| 数据类别                                                                             | 存储位置               | 读写策略与容错                                                                                                                                       |
-| ------------------------------------------------------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 作品主表（含最新路查询）、小时热度汇总 `WorkHourlyMetric`、行为埋点 `AnalyticsEvent` | **PostgreSQL**         | 业务真源；最新路按 `Work.id` 索引范围直查，零双写同步成本                                                                                            |
-| 动态 KV 配置 `AppConfig`                                                             | **PostgreSQL + Redis** | 单表 append-only 快照（`@@unique([key, version])`）；Cache-Aside 模式（写库后 `DEL` 缓存，读未命中回填 Redis，TTL 24 小时），Redis 不可用直接回源 PG |
-| 长期排除集 `RecommendationExclusion`                                                 | **PostgreSQL + Redis** | PG 持久真源（支持 `Dismissed` / `Completed` / 预留 `Bookshelf`）；Redis 仅作 7 天读穿透热缓存（带 `__empty__` 哨兵防穿透），冷访客自动淘汰释放内存   |
-| 分区热度榜（`ALL` / `MANGA` / `NOVEL`）                                              | **Redis ZSET**         | 定时任务按 `WorkHourlyMetric` 周期重算，临时 Key + `RENAME` 原子切换，TTL 48 小时；不可读时热度路返回空，由最新路 100% 兜底                          |
-| 最新路双指针 `head` / `tail`                                                         | **Redis Hash**         | 按 `(subject, scope)` 分区存储，滑动续期 90 天；不可读时降级为按 `id DESC` 拉取最新一批                                                              |
-| 热度路短期已推集                                                                     | **Redis ZSET**         | 按 `(subject, scope)` 存储，以单条独立到期时间戳为 score（避免整 Key 续期导致老作品永不释放）；不可读时跳过短期去重                                  |
+| 数据类别                                                                             | 存储位置               | 读写策略与容错                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 作品主表（含最新路查询）、小时热度汇总 `WorkHourlyMetric`、行为埋点 `AnalyticsEvent` | **PostgreSQL**         | 业务真源；最新路按 `Work.id` 索引范围直查，零双写同步成本                                                                                                                                                |
+| 动态 KV 配置 `AppConfig`                                                             | **PostgreSQL + Redis** | 单表 append-only 快照（`@@unique([key, version])`）；Cache-Aside 模式（写库后 `DEL` 缓存，读未命中回填 Redis，TTL 24 小时），Redis 不可用直接回源 PG                                                     |
+| 长期排除集 `RecommendationExclusion`                                                 | **PostgreSQL + Redis** | PG 持久真源（支持 `Dismissed` / `Completed` / 预留 `Bookshelf`）；Redis 仅作 7 天读穿透热缓存（带 `__empty__` 哨兵防穿透），冷访客自动淘汰释放内存                                                       |
+| 分区热度榜（`ALL` / `MANGA` / `NOVEL`）                                              | **Redis ZSET**         | 定时任务按 `WorkHourlyMetric` 周期重算，临时 Key + `RENAME` 原子切换，TTL 48 小时；不可读时热度路返回空，由最新路 100% 兜底                                                                              |
+| 最新路双指针 `head` / `tail`                                                         | **Redis Hash**         | 按 `(subject, scope)` 分区存储，滑动续期 90 天；不可读时降级为按 `id DESC` 拉取最新一批                                                                                                                  |
+| 短期已推集                                                                           | **Redis ZSET**         | 按 `(subject, scope)` 存储本轮全部下发作品（含最新路与热度路），以单条独立到期时间戳为 score；仅热度路（及未来兴趣路）读取过滤，防止新作刚从最新路推出又立刻从热度路撞脸；最新路仍仅靠双指针保证兜底能力 |
 
 ---
 

@@ -259,7 +259,7 @@ export const RecommendationConfigTab = ({
               }
             >
               <FieldLabel
-                hint="同一部热门作品推给某位读者后，在这段时间内不会再从热度路重复出现。调大可减少连刷看到重复热书，默认 21600 秒即 6 小时。"
+                hint="同一部作品推给某位读者后（无论来自最新路还是热度路），在这段时间内不会再从热度路重复出现。调大可减少连刷看到重复热书，默认 21600 秒即 6 小时。"
                 label="短期已推 TTL（秒）"
               />
               <Input inputMode="numeric" max={604_800} min={60} type="number" />
