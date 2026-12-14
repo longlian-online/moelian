@@ -170,6 +170,31 @@ watch(
   transform: translateY(20px);
 }
 
+.site-page-layout[data-site-theme='christmas'] .bookshelf::after,
+.site-page-layout[data-site-theme='christmas'] .shelf-board::after {
+  content: '';
+  position: absolute;
+  top: 16px;
+  left: 0;
+  right: 0;
+  height: 28px;
+  z-index: 6;
+  pointer-events: none;
+  background-repeat: repeat-x;
+  background-size: 320px 28px;
+  background-image: url('/themes/christmas-fairy-lights.svg');
+  animation: site-theme-lights-twinkle 3.8s ease-in-out infinite;
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-board:nth-of-type(even)::after {
+  background-position-x: -110px;
+  animation-delay: -1.9s;
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-page--mobile .bookshelf::after {
+  top: 38px;
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-page--mobile .shelf-board::after {
+  top: 48px;
+}
 .site-page-layout[data-site-theme='christmas'] .shelf-board::before {
   content: '';
   position: absolute;
@@ -187,9 +212,54 @@ watch(
 .site-page-layout[data-site-theme='christmas'] .shelf-board:nth-of-type(even)::before {
   background-position-x: -145px;
 }
+.site-page-layout[data-site-theme='christmas'] .shelf-bracket::before,
+.site-page-layout[data-site-theme='christmas'] .shelf-bracket::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  width: 30px;
+  height: 25px;
+  pointer-events: none;
+  background: url('/themes/christmas-holly.svg') no-repeat center / contain;
+  filter: drop-shadow(0 1px 2px rgb(89 59 39 / 22%));
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-bracket::before {
+  left: -10px;
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-bracket::after {
+  right: -10px;
+  transform: scaleX(-1);
+}
 .site-page-layout[data-site-theme='christmas'] .back-to-top {
   border-color: #dfbeb7;
   background: #fff9f5;
   color: #b44b45;
+}
+.site-page-layout[data-site-theme='christmas'] .back-to-top .v-icon {
+  transition: transform 0.6s ease;
+}
+.site-page-layout[data-site-theme='christmas'] .back-to-top:hover .v-icon {
+  transform: rotate(90deg);
+}
+@keyframes site-theme-lights-twinkle {
+  0%,
+  100% {
+    opacity: 0.88;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-page-layout[data-site-theme='christmas'] .bookshelf::after,
+  .site-page-layout[data-site-theme='christmas'] .shelf-board::after {
+    animation: none;
+  }
+  .site-page-layout[data-site-theme='christmas'] .back-to-top .v-icon {
+    transition: none;
+  }
+  .site-page-layout[data-site-theme='christmas'] .back-to-top:hover .v-icon {
+    transform: none;
+  }
 }
 </style>

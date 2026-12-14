@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 28" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="bulb-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff4bf" stop-opacity="0.95" />
+      <stop offset="45%" stop-color="#ffd56b" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#ffd56b" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="bulb-core" cx="45%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#fffdf0" />
+      <stop offset="60%" stop-color="#ffe082" />
+      <stop offset="100%" stop-color="#e8a63c" />
+    </radialGradient>
+  </defs>
+  <path
+    d="M0 3 Q40 16 80 5 Q120 17 160 4 Q200 16 240 5 Q280 17 320 3"
+    fill="none"
+    stroke="#6b5342"
+    stroke-width="1.2"
+    stroke-linecap="round"
+    opacity="0.72"
+  />
+  <g>
+    <circle cx="38" cy="14" r="9.5" fill="url(#bulb-glow)" />
+    <rect x="36.6" y="8.2" width="2.8" height="2.4" rx="0.6" fill="#7c6248" />
+    <ellipse cx="38" cy="13.5" rx="2.5" ry="3.4" fill="url(#bulb-core)" />
+  </g>
+  <g>
+    <circle cx="96" cy="12.5" r="8.5" fill="url(#bulb-glow)" />
+    <rect x="94.7" y="7.2" width="2.6" height="2.3" rx="0.6" fill="#7c6248" />
+    <ellipse cx="96" cy="12" rx="2.2" ry="3.1" fill="url(#bulb-core)" />
+  </g>
+  <g>
+    <circle cx="158" cy="10.5" r="9" fill="url(#bulb-glow)" />
+    <rect x="156.6" y="5" width="2.8" height="2.3" rx="0.6" fill="#7c6248" />
+    <ellipse cx="158" cy="10" rx="2.4" ry="3.2" fill="url(#bulb-core)" />
+  </g>
+  <g>
+    <circle cx="218" cy="14" r="9.5" fill="url(#bulb-glow)" />
+    <rect x="216.6" y="8.2" width="2.8" height="2.4" rx="0.6" fill="#7c6248" />
+    <ellipse cx="218" cy="13.5" rx="2.5" ry="3.4" fill="url(#bulb-core)" />
+  </g>
+  <g>
+    <circle cx="282" cy="13.5" r="8.8" fill="url(#bulb-glow)" />
+    <rect x="280.7" y="8" width="2.6" height="2.3" rx="0.6" fill="#7c6248" />
+    <ellipse cx="282" cy="13" rx="2.3" ry="3.2" fill="url(#bulb-core)" />
+  </g>
+</svg>
