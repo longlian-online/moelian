@@ -10,7 +10,6 @@ import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
 import type { DbClient, Prisma } from '@moelian/db';
 
 const KV_REDIS_TTL_SEC = 300;
-const KV_LOCAL_TTL_MS = 10_000;
 
 const CONFIG_WITH_OPERATOR_INCLUDE = {
   operator: {
@@ -40,17 +39,9 @@ export interface KvConfigHistoryItem<T> {
   createdAt: Date;
 }
 
-interface LocalCacheEntry {
-  version: number | null;
-  rawValue: unknown;
-  expiresAtMs: number;
-}
-
-/** 通用动态 KV 配置底座：单表 append-only 快照（AppConfig）+ Redis/进程内双层读缓存与降级。 */
+/** 通用动态 KV 配置底座：单表 append-only 快照（AppConfig）+ Redis 读缓存与回源降级。 */
 @Injectable()
 export class KvConfigService {
-  private readonly localCache = new Map<string, LocalCacheEntry>();
-
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
     @Inject(REDIS_CLIENT) private readonly redis: Redis | null,
@@ -77,25 +68,11 @@ export class KvConfigService {
   }
 
   async get<T>(key: string, schema: z.ZodType<T>, defaultValue: T): Promise<KvConfigValue<T>> {
-    const now = Date.now();
     const redisHit = await this.readRedisCache(key);
     if (redisHit) {
-      this.localCache.set(key, {
-        version: redisHit.version,
-        rawValue: redisHit.rawValue,
-        expiresAtMs: now + KV_LOCAL_TTL_MS,
-      });
       return {
         version: redisHit.version,
         value: this.parseOrDefault(redisHit.rawValue, schema, defaultValue),
-      };
-    }
-
-    const localHit = this.localCache.get(key);
-    if (localHit && localHit.expiresAtMs > now) {
-      return {
-        version: localHit.version,
-        value: this.parseOrDefault(localHit.rawValue, schema, defaultValue),
       };
     }
 
@@ -107,10 +84,6 @@ export class KvConfigService {
       ? { version: row.version, rawValue: row.value }
       : { version: null, rawValue: defaultValue };
 
-    this.localCache.set(key, {
-      ...resolved,
-      expiresAtMs: now + KV_LOCAL_TTL_MS,
-    });
     await this.writeRedisCache(key, resolved);
 
     return {
@@ -181,12 +154,7 @@ export class KvConfigService {
       });
     });
 
-    const cachePayload = { version: created.version, rawValue: validated };
-    this.localCache.set(key, {
-      ...cachePayload,
-      expiresAtMs: Date.now() + KV_LOCAL_TTL_MS,
-    });
-    await this.writeRedisCache(key, cachePayload);
+    await this.writeRedisCache(key, { version: created.version, rawValue: validated });
 
     return {
       version: created.version,
