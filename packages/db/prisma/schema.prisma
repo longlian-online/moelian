@@ -27,10 +27,9 @@ model Admin {
 
   avatar           Resource?             @relation(fields: [avatar_id], references: [id], onDelete: SetNull)
   refreshSessions  AdminRefreshSession[]
-  createdWorks       Work[]
-  uploadedChapters   Chapter[]
-  updatedAppConfigs  AppConfig[]
-  appConfigHistories AppConfigHistory[]
+  createdWorks     Work[]
+  uploadedChapters Chapter[]
+  appConfigs       AppConfig[]
 
   @@index([deleted_at, status])
 }
@@ -281,32 +280,18 @@ enum RecommendationExclusionReason {
 }
 
 model AppConfig {
-  key         String   @id
-  value       Json
-  version     Int      @default(1)
-  note        String   @default("")
-  operator_id Int?
-  created_at  DateTime @default(now()) @db.Timestamptz(3)
-  updated_at  DateTime @updatedAt @db.Timestamptz(3)
-
-  operator  Admin?             @relation(fields: [operator_id], references: [id], onDelete: SetNull)
-  histories AppConfigHistory[]
-}
-
-model AppConfigHistory {
   id          Int      @id @default(autoincrement())
-  config_key  String
-  version     Int
+  key         String
+  version     Int      @default(1)
   value       Json
   note        String   @default("")
   operator_id Int?
   created_at  DateTime @default(now()) @db.Timestamptz(3)
 
-  config   AppConfig @relation(fields: [config_key], references: [key], onDelete: Cascade)
-  operator Admin?    @relation(fields: [operator_id], references: [id], onDelete: SetNull)
+  operator Admin? @relation(fields: [operator_id], references: [id], onDelete: SetNull)
 
-  @@unique([config_key, version])
-  @@index([config_key, created_at(sort: Desc)])
+  @@unique([key, version])
+  @@index([key, version(sort: Desc)])
 }
 
 model RecommendationExclusion {

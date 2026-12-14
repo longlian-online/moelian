@@ -18,12 +18,6 @@ const CONFIG_WITH_OPERATOR_INCLUDE = {
   },
 } satisfies Prisma.AppConfigInclude;
 
-const HISTORY_WITH_OPERATOR_INCLUDE = {
-  operator: {
-    select: { nickname: true },
-  },
-} satisfies Prisma.AppConfigHistoryInclude;
-
 export interface KvConfigValue<T> {
   version: number | null;
   value: T;
@@ -52,7 +46,7 @@ interface LocalCacheEntry {
   expiresAtMs: number;
 }
 
-/** 通用动态 KV 配置底座：PostgreSQL 持久化真源 + 历史快照 + Redis/进程内双层读缓存与降级。 */
+/** 通用动态 KV 配置底座：单表 append-only 快照（AppConfig）+ Redis/进程内双层读缓存与降级。 */
 @Injectable()
 export class KvConfigService {
   private readonly localCache = new Map<string, LocalCacheEntry>();
@@ -105,7 +99,10 @@ export class KvConfigService {
       };
     }
 
-    const row = await this.db.appConfig.findUnique({ where: { key } });
+    const row = await this.db.appConfig.findFirst({
+      where: { key },
+      orderBy: { version: 'desc' },
+    });
     const resolved = row
       ? { version: row.version, rawValue: row.value }
       : { version: null, rawValue: defaultValue };
@@ -127,9 +124,10 @@ export class KvConfigService {
     schema: z.ZodType<T>,
     defaultValue: T,
   ): Promise<KvConfigDetail<T>> {
-    const row = await this.db.appConfig.findUnique({
+    const row = await this.db.appConfig.findFirst({
       where: { key },
       include: CONFIG_WITH_OPERATOR_INCLUDE,
+      orderBy: { version: 'desc' },
     });
     if (!row) {
       return {
@@ -146,7 +144,7 @@ export class KvConfigService {
       value: this.parseOrDefault(row.value, schema, defaultValue),
       note: row.note,
       operatorNickname: row.operator?.nickname ?? null,
-      updatedAt: row.updated_at,
+      updatedAt: row.created_at,
     };
   }
 
@@ -163,45 +161,27 @@ export class KvConfigService {
     const note = options.note ?? '';
     const operatorId = options.operatorId ?? null;
 
-    const updated = await this.db.$transaction(async (tx) => {
-      const existing = await tx.appConfig.findUnique({
+    const created = await this.db.$transaction(async (tx) => {
+      const latest = await tx.appConfig.findFirst({
         where: { key },
         select: { version: true },
+        orderBy: { version: 'desc' },
       });
-      const nextVersion = (existing?.version ?? 0) + 1;
+      const nextVersion = (latest?.version ?? 0) + 1;
 
-      const row = await tx.appConfig.upsert({
-        where: { key },
-        create: {
+      return tx.appConfig.create({
+        data: {
           key,
-          value: validated as Prisma.InputJsonValue,
           version: nextVersion,
-          note,
-          operator_id: operatorId,
-        },
-        update: {
           value: validated as Prisma.InputJsonValue,
-          version: nextVersion,
           note,
           operator_id: operatorId,
         },
         include: CONFIG_WITH_OPERATOR_INCLUDE,
       });
-
-      await tx.appConfigHistory.create({
-        data: {
-          config_key: key,
-          version: nextVersion,
-          value: validated as Prisma.InputJsonValue,
-          note,
-          operator_id: operatorId,
-        },
-      });
-
-      return row;
     });
 
-    const cachePayload = { version: updated.version, rawValue: validated };
+    const cachePayload = { version: created.version, rawValue: validated };
     this.localCache.set(key, {
       ...cachePayload,
       expiresAtMs: Date.now() + KV_LOCAL_TTL_MS,
@@ -209,11 +189,11 @@ export class KvConfigService {
     await this.writeRedisCache(key, cachePayload);
 
     return {
-      version: updated.version,
+      version: created.version,
       value: validated,
-      note: updated.note,
-      operatorNickname: updated.operator?.nickname ?? null,
-      updatedAt: updated.updated_at,
+      note: created.note,
+      operatorNickname: created.operator?.nickname ?? null,
+      updatedAt: created.created_at,
     };
   }
 
@@ -224,22 +204,23 @@ export class KvConfigService {
     pagination: { page: number; limit: number },
   ): Promise<{ items: Array<KvConfigHistoryItem<T>>; total: number }> {
     const skip = (pagination.page - 1) * pagination.limit;
-    const [current, rows, total] = await Promise.all([
-      this.db.appConfig.findUnique({
+    const [latest, rows, total] = await Promise.all([
+      this.db.appConfig.findFirst({
         where: { key },
         select: { version: true },
+        orderBy: { version: 'desc' },
       }),
-      this.db.appConfigHistory.findMany({
-        where: { config_key: key },
-        include: HISTORY_WITH_OPERATOR_INCLUDE,
+      this.db.appConfig.findMany({
+        where: { key },
+        include: CONFIG_WITH_OPERATOR_INCLUDE,
         orderBy: { version: 'desc' },
         skip,
         take: pagination.limit,
       }),
-      this.db.appConfigHistory.count({ where: { config_key: key } }),
+      this.db.appConfig.count({ where: { key } }),
     ]);
 
-    const activeVersion = current?.version ?? null;
+    const activeVersion = latest?.version ?? null;
     return {
       items: rows.map((row) => ({
         version: row.version,
@@ -262,10 +243,10 @@ export class KvConfigService {
       operatorId?: number;
     },
   ): Promise<KvConfigDetail<T>> {
-    const target = await this.db.appConfigHistory.findUnique({
+    const target = await this.db.appConfig.findUnique({
       where: {
-        config_key_version: {
-          config_key: key,
+        key_version: {
+          key,
           version: targetVersion,
         },
       },

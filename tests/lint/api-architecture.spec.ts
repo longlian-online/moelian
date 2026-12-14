@@ -213,7 +213,6 @@ const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   admin: ['admins'],
   adminRefreshSession: ['sessions'],
   appConfig: ['infra:kv-config'],
-  appConfigHistory: ['infra:kv-config'],
   work: ['works'],
   tag: ['tags'],
   workTag: ['tags', 'works'],

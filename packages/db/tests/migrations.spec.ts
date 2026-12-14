@@ -51,11 +51,11 @@ const EXPECTED_CHECK_CONSTRAINTS = [
 ];
 
 describe('packages/db migrations replay', () => {
-  it('按时间顺序完整回放全部 17 个迁移，终态 15 表、10 枚举值顺序、伴生约束与分区全部就位', async () => {
+  it('按时间顺序完整回放全部 17 个迁移，终态 14 表、10 枚举值顺序、伴生约束与分区全部就位', async () => {
     const names = await listMigrationNames();
     expect(names).toHaveLength(17);
     expect(names.indexOf(SCHEMA_V2_UPGRADE_MIGRATION)).toBe(12);
-    expect(EXPECTED_CORE_TABLES).toHaveLength(15);
+    expect(EXPECTED_CORE_TABLES).toHaveLength(14);
     expect(EXPECTED_ENUMS).toHaveLength(10);
 
     await withPglite(async (db) => {

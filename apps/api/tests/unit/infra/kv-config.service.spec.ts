@@ -14,16 +14,8 @@ const SampleConfigSchema = z.strictObject({
 const DEFAULT_SAMPLE = { enabled: true, limit: 10 };
 
 interface ConfigRow {
+  id: number;
   key: string;
-  value: unknown;
-  version: number;
-  note: string;
-  operator_id: number | null;
-  updated_at: Date;
-}
-
-interface HistoryRow {
-  config_key: string;
   version: number;
   value: unknown;
   note: string;
@@ -31,76 +23,63 @@ interface HistoryRow {
   created_at: Date;
 }
 
+const withOperator = (row: ConfigRow) => ({
+  id: row.id,
+  key: row.key,
+  version: row.version,
+  value: row.value,
+  note: row.note,
+  operator_id: row.operator_id,
+  created_at: row.created_at,
+  operator: row.operator_id ? { nickname: '管理员' } : null,
+});
+
 const createMockDeps = () => {
-  const rows = new Map<string, ConfigRow>();
-  const histories: Array<HistoryRow> = [];
+  const rows: Array<ConfigRow> = [];
 
   const db = {
     appConfig: {
-      findUnique: vi.fn<
-        (args: {
-          where: { key: string };
-        }) => Promise<(ConfigRow & { operator: { nickname: string } | null }) | null>
+      findFirst: vi.fn<
+        (args: { where: { key: string } }) => Promise<ReturnType<typeof withOperator> | null>
       >(async ({ where }) => {
-        const row = rows.get(where.key);
-        return row ? { ...row, operator: row.operator_id ? { nickname: '管理员' } : null } : null;
+        const latest = rows
+          .filter((row) => row.key === where.key)
+          .toSorted((a, b) => b.version - a.version)[0];
+        return latest ? withOperator(latest) : null;
       }),
-      upsert: vi.fn<
-        (args: {
-          where: { key: string };
-          create: Omit<ConfigRow, 'updated_at'>;
-          update: Omit<ConfigRow, 'key' | 'updated_at'>;
-        }) => Promise<ConfigRow & { operator: { nickname: string } | null }>
-      >(async ({ where, create, update }) => {
-        const now = new Date();
-        const existing = rows.get(where.key);
-        const next: ConfigRow = existing
-          ? { ...existing, ...update, updated_at: now }
-          : { ...create, updated_at: now };
-        rows.set(where.key, next);
-        return { ...next, operator: next.operator_id ? { nickname: '管理员' } : null };
-      }),
-    },
-    appConfigHistory: {
-      create: vi.fn<(args: { data: Omit<HistoryRow, 'created_at'> }) => Promise<HistoryRow>>(
-        async ({ data }) => {
-          const item: HistoryRow = { ...data, created_at: new Date() };
-          histories.push(item);
-          return item;
-        },
-      ),
       findUnique: vi.fn<
         (args: {
-          where: { config_key_version: { config_key: string; version: number } };
-        }) => Promise<HistoryRow | null>
+          where: { key_version: { key: string; version: number } };
+        }) => Promise<ConfigRow | null>
       >(
         async ({ where }) =>
-          histories.find(
-            (h) =>
-              h.config_key === where.config_key_version.config_key &&
-              h.version === where.config_key_version.version,
+          rows.find(
+            (row) => row.key === where.key_version.key && row.version === where.key_version.version,
           ) ?? null,
       ),
-      findMany: vi.fn<
+      create: vi.fn<
         (args: {
-          where: { config_key: string };
-        }) => Promise<Array<HistoryRow & { operator: { nickname: string } | null }>>
-      >(async ({ where }) => {
-        const matched = histories
-          .filter((h) => h.config_key === where.config_key)
-          .toSorted((a, b) => b.version - a.version);
-        return matched.map((h) => ({
-          config_key: h.config_key,
-          version: h.version,
-          value: h.value,
-          note: h.note,
-          operator_id: h.operator_id,
-          created_at: h.created_at,
-          operator: h.operator_id ? { nickname: '管理员' } : null,
-        }));
+          data: Omit<ConfigRow, 'id' | 'created_at'>;
+        }) => Promise<ReturnType<typeof withOperator>>
+      >(async ({ data }) => {
+        const row: ConfigRow = {
+          id: rows.length + 1,
+          ...data,
+          created_at: new Date(),
+        };
+        rows.push(row);
+        return withOperator(row);
       }),
-      count: vi.fn<(args: { where: { config_key: string } }) => Promise<number>>(
-        async ({ where }) => histories.filter((h) => h.config_key === where.config_key).length,
+      findMany: vi.fn<
+        (args: { where: { key: string } }) => Promise<Array<ReturnType<typeof withOperator>>>
+      >(async ({ where }) =>
+        rows
+          .filter((row) => row.key === where.key)
+          .toSorted((a, b) => b.version - a.version)
+          .map((row) => withOperator(row)),
+      ),
+      count: vi.fn<(args: { where: { key: string } }) => Promise<number>>(
+        async ({ where }) => rows.filter((row) => row.key === where.key).length,
       ),
     },
     $transaction: vi.fn<(fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>>(async (fn) =>
@@ -117,7 +96,7 @@ const createMockDeps = () => {
 };
 
 describe('KvConfigService', () => {
-  it('空库读取返回默认值与 null 版本，写入后版本递增并留存历史', async () => {
+  it('空库读取返回默认值与 null 版本，写入后按单表版本递增追加快照', async () => {
     const { db, appConfig, logger } = createMockDeps();
     const service = new KvConfigService(db, null, appConfig, logger);
 
