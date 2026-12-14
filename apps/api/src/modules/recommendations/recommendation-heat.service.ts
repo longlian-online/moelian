@@ -25,6 +25,7 @@ export interface RecommendationHeatRefreshResult {
 
 const roundScore = (value: number): number => Math.round(value * 1000) / 1000;
 
+/** 热度榜计算服务：负责定时重算分区衰减热度榜与管理端草稿只读试算。 */
 @Injectable()
 export class RecommendationHeatService {
   constructor(

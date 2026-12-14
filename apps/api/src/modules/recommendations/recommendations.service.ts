@@ -45,6 +45,7 @@ interface ExecutePipelineOptions {
   dryRun: boolean;
 }
 
+/** 推荐主编排服务：协调多路并行召回、平滑混排、兜底补齐、不感兴趣写入与沙盒对比预览。 */
 @Injectable()
 export class RecommendationsService {
   constructor(

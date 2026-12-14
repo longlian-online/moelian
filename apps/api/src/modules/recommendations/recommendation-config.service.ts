@@ -17,6 +17,7 @@ import { RecommendationStoreService } from './recommendation-store.service.ts';
 import { RECOMMENDATION_CONFIG_KEY } from './recommendations.constants.ts';
 import { RecommendationsMapper } from './recommendations.mapper.ts';
 
+/** 推荐配置服务：封装推荐参数读写、版本历史查询与一键回滚，并附带热度榜元信息。 */
 @Injectable()
 export class RecommendationConfigService {
   constructor(

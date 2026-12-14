@@ -9,6 +9,7 @@ import type {
   RecallContext,
 } from './recommendations.constants.ts';
 
+/** 热度路召回通道：从 Redis 分区热榜拉取候选并在内存中过滤长期排除与短期已推作品。 */
 @Injectable()
 export class HotRecallService implements RecallChannel {
   readonly source = 'hot' as const;

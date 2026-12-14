@@ -26,6 +26,7 @@ interface LatestScanMeta {
 const clampBatchSize = (desired: number): number =>
   Math.min(RECOMMENDATION_LIMITS.maxLatestBatchSize, Math.max(20, desired));
 
+/** 最新路召回通道：基于作品自增 ID 双指针直查数据库，同时承担全站兜底补齐。 */
 @Injectable()
 export class LatestRecallService implements RecallChannel {
   readonly source = 'latest' as const;

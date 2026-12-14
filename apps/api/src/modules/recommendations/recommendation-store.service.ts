@@ -30,6 +30,7 @@ export interface HotLeaderboardEntry {
   score: number;
 }
 
+/** 推荐状态存储服务：封装热度榜、双指针游标、短期已推集与长期排除集的读写及 Redis 降级。 */
 @Injectable()
 export class RecommendationStoreService {
   constructor(
