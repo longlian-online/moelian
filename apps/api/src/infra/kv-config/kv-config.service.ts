@@ -9,7 +9,7 @@ import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
 import type { DbClient, Prisma } from '@moelian/db';
 
-const KV_REDIS_TTL_SEC = 300;
+const KV_REDIS_TTL_SEC = 24 * 60 * 60;
 
 const CONFIG_WITH_OPERATOR_INCLUDE = {
   operator: {
@@ -154,7 +154,7 @@ export class KvConfigService {
       });
     });
 
-    await this.writeRedisCache(key, { version: created.version, rawValue: validated });
+    await this.deleteRedisCache(key);
 
     return {
       version: created.version,
@@ -263,6 +263,15 @@ export class KvConfigService {
       );
     } catch (error: unknown) {
       this.warnRedis('set', key, error);
+    }
+  }
+
+  private async deleteRedisCache(key: string): Promise<void> {
+    if (!this.redis) return;
+    try {
+      await this.redis.del(this.buildRedisKey(key));
+    } catch (error: unknown) {
+      this.warnRedis('del', key, error);
     }
   }
 }
