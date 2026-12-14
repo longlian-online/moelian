@@ -5,7 +5,8 @@
 ## 专题路由
 
 - [scheduled-jobs.md](../engineering/scheduled-jobs.md) — 新增或修改定时任务、Redis 分布式锁或手动触发接口之前
-- [recommendation-system.md](../engineering/recommendation-system.md) — 改动双路推荐引擎、通用动态配置模块、热度重算或归因埋点之前
+- [app-configs.md](../engineering/app-configs.md) — 新增或复用通用动态 KV 配置（`AppConfigsModule` / `AppConfig` 表）之前
+- [recommendation-system.md](../engineering/recommendation-system.md) — 改动双路推荐引擎、热度重算或归因埋点之前
 - [observability.md](../engineering/observability.md) — 改动 Winston 日志、脱敏、请求追踪或 OTel 指标/链路之前
 - [upload-and-storage.md](../engineering/upload-and-storage.md) — 改动对象存储驱动、`UploadStorageOrchestrator` 或章节上传事务之前
 - [database.md](./database.md) — 修改 Prisma Schema、新建迁移或涉及分区表之前

@@ -113,11 +113,9 @@ $$\text{热度分}(w) = \sum_{d=0}^{\text{windowDays}-1} \Big(\text{详情浏览
 
 ## 4. 通用动态配置模块与后台能力
 
-### 4.1 通用动态配置模块（`apps/api/src/modules/app-configs/`）
+### 4.1 动态配置存储（复用 `modules/app-configs`）
 
-- **单表 append-only 模型**：`AppConfig` 以 `(key, version)` 唯一约束存储不可变快照，每次 `set` 或 `rollback` 均在事务内追加 `version + 1` 新行；读当前配置取 `ORDER BY version DESC LIMIT 1`，查历史版本直接对同表分页。
-- **Cache-Aside 策略**：`AppConfigsService.get()` 优先读 Redis（Key `${prefix}:app-config:${key}`，TTL 24 小时），未命中回源 PostgreSQL 并回填；`set()` 与 `rollback()` 写库后主动 `DEL` 缓存键，避免并发写乱序覆写。
-- 推荐模块通过显式导入 `AppConfigsModule`，在 `RecommendationConfigService` 中以 `key = 'recommendation.config'` 读写配置。
+推荐参数统一依托通用动态配置模块持久化与缓存（单表 append-only 快照 + Cache-Aside 24h Redis 缓存 + 版本历史与一键回滚，详见 [app-configs.md](./app-configs.md)）。推荐模块在 `RecommendationsModule` 中显式导入 `AppConfigsModule`，通过 `RecommendationConfigService` 以 `key = 'recommendation.config'` 读写配置。
 
 ### 4.2 可配置参数清单（`packages/contracts/src/common/recommendation.ts`）
 
