@@ -184,7 +184,7 @@ watch(
   pointer-events: none;
   background-repeat: repeat-x;
   background-size: 320px 28px;
-  background-image: url('/themes/christmas-fairy-lights.svg');
+  background-image: url('/themes/christmas/fairy-lights.svg');
   animation: site-theme-lights-twinkle 3.8s ease-in-out infinite;
 }
 .site-page-layout[data-site-theme='christmas'] .shelf-board:nth-of-type(even)::after {
@@ -208,7 +208,7 @@ watch(
   pointer-events: none;
   background-repeat: repeat-x;
   background-size: 360px 15px;
-  background-image: url('/themes/christmas-shelf-snow.svg');
+  background-image: url('/themes/christmas/shelf-snow.svg');
   filter: drop-shadow(0 2px 2px rgb(96 70 50 / 18%));
 }
 .site-page-layout[data-site-theme='christmas'] .shelf-board:nth-of-type(even)::before {
@@ -222,7 +222,7 @@ watch(
   width: 30px;
   height: 25px;
   pointer-events: none;
-  background: url('/themes/christmas-holly.svg') no-repeat center / contain;
+  background: url('/themes/christmas/holly.svg') no-repeat center / contain;
   filter: drop-shadow(0 1px 2px rgb(89 59 39 / 22%));
 }
 .site-page-layout[data-site-theme='christmas'] .shelf-bracket::before {

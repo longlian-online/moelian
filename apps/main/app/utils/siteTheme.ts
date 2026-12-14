@@ -1,13 +1,13 @@
 export const SITE_THEMES = {
   default: {
-    logo: '/moelian-logo.png',
-    orangeLogo: '/moelian-orange.png',
+    logo: '/themes/default/logo.webp',
+    orangeLogo: '/themes/default/orange.webp',
     ambientEffect: 'none',
     backToTopIcon: 'mdi-arrow-up',
   },
   christmas: {
-    logo: '/moelian-logo-Christmas.png',
-    orangeLogo: '/moelian-orange-Christmas.png',
+    logo: '/themes/christmas/logo.webp',
+    orangeLogo: '/themes/christmas/orange.webp',
     ambientEffect: 'snow',
     backToTopIcon: 'mdi-snowflake',
   },
