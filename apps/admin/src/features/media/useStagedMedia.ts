@@ -52,6 +52,7 @@ interface UseStagedMediaReturn<TMeta = undefined> {
   cropDialogProps: StagedCropDialogBindings;
   resolvePreviewUrl: (existingUrl: string | null | undefined) => string | null;
   selectFile: (file: File | null) => void;
+  pickFile: (file: File) => void;
   handleFileInputChange: (event: ChangeEvent<HTMLInputElement>) => void;
   confirmCrop: (file: File) => void;
   cancelCrop: () => void;
@@ -161,14 +162,18 @@ export const useStagedMedia = <TMeta = undefined>({
     onCropOpenChange?.(true);
   };
 
+  const pickFile = (file: File): void => {
+    onChange?.();
+    selectFile(file);
+  };
+
   const handleFileInputChange = (event: ChangeEvent<HTMLInputElement>): void => {
     const file = event.currentTarget.files?.[0] ?? null;
     event.currentTarget.value = '';
     if (file === null) {
       return;
     }
-    onChange?.();
-    selectFile(file);
+    pickFile(file);
   };
 
   const stageFile = (file: File, meta?: TMeta): void => {
@@ -311,6 +316,7 @@ export const useStagedMedia = <TMeta = undefined>({
     cropDialogProps,
     resolvePreviewUrl,
     selectFile,
+    pickFile,
     handleFileInputChange,
     confirmCrop,
     cancelCrop,

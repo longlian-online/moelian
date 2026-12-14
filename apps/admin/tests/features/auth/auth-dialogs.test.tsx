@@ -1,6 +1,6 @@
 import { toast } from '@heroui/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -242,7 +242,7 @@ describe('ProfileDialog', () => {
     expect(toastSuccessSpy).toHaveBeenCalledWith('个人资料已更新');
   });
 
-  it('支持清除头像与撤销清除，并完成 1:1 头像裁剪取消零上传与提交时直传闭环', async () => {
+  it('支持撤销清除头像，选择或拖入图片后裁剪，仅保存时上传', async () => {
     const user = userEvent.setup();
     const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:avatar-preview');
     const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -299,7 +299,12 @@ describe('ProfileDialog', () => {
     }
     expect(uploadSpy).not.toHaveBeenCalled();
 
-    await user.upload(fileInput, new File(['raw-2'], 'raw2.png', { type: 'image/png' }));
+    fireEvent.drop(screen.getByTestId('profile-avatar-dropzone'), {
+      dataTransfer: {
+        types: ['Files'],
+        files: [new File(['raw-2'], 'raw2.png', { type: 'image/png' })],
+      },
+    });
     expect(await screen.findByRole('heading', { name: '裁剪头像' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '确认裁剪' }));
 

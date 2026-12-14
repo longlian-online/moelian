@@ -22,8 +22,10 @@ import { CoverCropDialog } from '@/features/media/CoverCropDialog';
 import { MediaUploadProgress } from '@/features/media/MediaUploadProgress';
 import { useStagedMedia } from '@/features/media/useStagedMedia';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
+import { useImageFileDrop } from '@/hooks/useImageFileDrop';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
+import { cn } from '@/lib/tv';
 import { AuthUpdateProfileBodySchema } from '@moelian/contracts/auth';
 import type { AuthAdmin, AuthUpdateProfileBody } from '@moelian/contracts/auth';
 import type { AppErrorCode } from '@moelian/contracts/errors';
@@ -63,6 +65,10 @@ const ProfileDialogForm = ({
     onChange: () => setFormError(null),
   });
   const { uploadProgress } = media;
+  const { isDraggingOver, dropProps } = useImageFileDrop({
+    isDisabled: isSubmitting,
+    onFile: media.pickFile,
+  });
 
   const previewAvatarUrl = media.resolvePreviewUrl(admin.avatarUrl);
   const displayNickname = nickname.trim() || admin.nickname;
@@ -176,10 +182,17 @@ const ProfileDialogForm = ({
         <Modal.Body className="studio-scrollbar py-4">
           <div className="flex flex-col gap-5">
             <div
-              className="
-                flex items-center gap-4 rounded-2xl border border-separator bg-surface-secondary/60
-                p-4
-              "
+              className={cn(
+                `
+                  flex items-center gap-4 rounded-2xl border bg-surface-secondary/60 p-4
+                  transition-colors duration-state
+                `,
+                isDraggingOver
+                  ? 'border-dashed border-accent bg-accent-soft/30'
+                  : 'border-separator',
+              )}
+              data-testid="profile-avatar-dropzone"
+              {...dropProps}
             >
               <Avatar
                 className="size-14 shrink-0 text-base"

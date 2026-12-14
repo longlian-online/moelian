@@ -1,5 +1,5 @@
 import { toast } from '@heroui/react';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -158,7 +158,7 @@ describe('TagsSearchSchema', () => {
 });
 
 describe('TagsPage', () => {
-  it('单步新建无封面标签零 COS 调用；带封面标签仅在提交时触发 uploadEngine.uploadAsset("Cover")', async () => {
+  it('新建无封面标签不上传，拖入封面并裁剪后仅在提交时上传', async () => {
     const user = userEvent.setup();
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:tag-cover');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -197,10 +197,12 @@ describe('TagsPage', () => {
 
     await user.click(screen.getByRole('button', { name: '新建标签' }));
     await user.type(screen.getByLabelText('标签名称'), '奇幻');
-    await user.upload(
-      screen.getByLabelText('选择标签封面'),
-      new File(['raw'], 'fantasy.png', { type: 'image/png' }),
-    );
+    fireEvent.drop(screen.getByTestId('tag-cover-dropzone'), {
+      dataTransfer: {
+        types: ['Files'],
+        files: [new File(['raw'], 'fantasy.png', { type: 'image/png' })],
+      },
+    });
     await user.click(await screen.findByRole('button', { name: '确认裁剪' }));
     expect(uploadSpy).not.toHaveBeenCalled();
 

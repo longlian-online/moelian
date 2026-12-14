@@ -1,32 +1,19 @@
 import { Button, Spinner, toast } from '@heroui/react';
 import { ImagePlus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { DragEvent } from 'react';
 
 import { WorkCover } from '@/components/WorkCover';
 import { CoverCropDialog } from '@/features/media/CoverCropDialog';
 import { MEDIA_PRESETS } from '@/features/media/media-presets';
 import { MediaUploadProgress } from '@/features/media/MediaUploadProgress';
+import { useImageFileDrop } from '@/hooks/useImageFileDrop';
 import { cn } from '@/lib/tv';
-import { extractFileExtension, isAllowedSingleAssetExt } from '@moelian/contracts/common';
 import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
 
 import { generateDefaultCoverFile } from './cover-canvas';
 import type { PendingCoverState, WorkCoverWorkbenchBindings } from './hooks/useWorkFormSubmission';
 
 const AUTO_REDRAW_DEBOUNCE_MS = 300;
-const ACCEPTED_COVER_MIMES = new Set(ADMIN_ASSET_ACCEPT.split(','));
-
-const hasExternalFiles = (event: DragEvent<HTMLElement>): boolean =>
-  event.dataTransfer.types.includes('Files') || event.dataTransfer.files.length > 0;
-
-const isAcceptedCoverFile = (file: File): boolean => {
-  const mime = file.type.trim().toLowerCase();
-  if (mime.length > 0) {
-    return ACCEPTED_COVER_MIMES.has(mime);
-  }
-  return isAllowedSingleAssetExt(extractFileExtension(file.name));
-};
 
 export interface WorkCoverWorkbenchProps extends WorkCoverWorkbenchBindings {
   title: string;
@@ -81,7 +68,6 @@ export const WorkCoverWorkbench = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const requestSeqRef = useRef(0);
   const mountedRef = useRef(true);
-  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [activeGeneration, setActiveGeneration] = useState<{
     seq: number;
     title: string;
@@ -174,60 +160,16 @@ export const WorkCoverWorkbench = ({
   const hasLocalStagedCover = pendingCover.kind === 'staged';
   const isUploadDisabled = isSubmitting || isGenerating;
   const caption = resolveStatusCaption(pendingCover, existingCoverUrl, submitActionLabel);
-
-  const handleDragOver = (event: DragEvent<HTMLDivElement>): void => {
-    if (!hasExternalFiles(event)) {
-      return;
-    }
-    event.preventDefault();
-    if (isUploadDisabled) {
-      event.dataTransfer.dropEffect = 'none';
-      return;
-    }
-    event.dataTransfer.dropEffect = 'copy';
-    if (!isDraggingOver) {
-      setIsDraggingOver(true);
-    }
-  };
-
-  const handleDragLeave = (event: DragEvent<HTMLDivElement>): void => {
-    if (
-      !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
-    ) {
-      setIsDraggingOver(false);
-    }
-  };
-
-  const handleDrop = (event: DragEvent<HTMLDivElement>): void => {
-    setIsDraggingOver(false);
-    if (!hasExternalFiles(event)) {
-      return;
-    }
-    event.preventDefault();
-    if (isUploadDisabled) {
-      return;
-    }
-    const droppedFiles = [...event.dataTransfer.files];
-    if (droppedFiles.length === 0) {
-      return;
-    }
-    const imageFile = droppedFiles.find(isAcceptedCoverFile);
-    if (imageFile === undefined) {
-      toast.warning('请拖入 WebP、PNG、JPG 或 AVIF 格式的图片');
-      return;
-    }
-    cancelPendingGeneration();
-    onSelectFile(imageFile);
-  };
+  const { isDraggingOver, dropProps } = useImageFileDrop({
+    isDisabled: isUploadDisabled,
+    onFile: (file) => {
+      cancelPendingGeneration();
+      onSelectFile(file);
+    },
+  });
 
   return (
-    <div
-      className="flex flex-col gap-4"
-      data-testid="cover-workbench-dropzone"
-      onDragLeave={handleDragLeave}
-      onDragOver={handleDragOver}
-      onDrop={handleDrop}
-    >
+    <div className="flex flex-col gap-4" data-testid="cover-workbench-dropzone" {...dropProps}>
       <div className="relative mx-auto w-full max-w-59" data-testid="cover-preview-dropzone">
         {displayCoverUrl !== null ? (
           <>

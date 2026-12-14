@@ -199,10 +199,7 @@ export const useWorkFormSubmission = (): UseWorkFormSubmissionReturn => {
     uploadProgress: media.uploadProgress,
     cropDialogProps: media.cropDialogProps,
     onFileInputChange: media.handleFileInputChange,
-    onSelectFile: (file) => {
-      clearServerErrors();
-      media.selectFile(file);
-    },
+    onSelectFile: media.pickFile,
     onAbortUpload: () => {
       media.abortUpload();
     },

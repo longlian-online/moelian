@@ -21,8 +21,10 @@ import { CoverCropDialog } from '@/features/media/CoverCropDialog';
 import { MediaUploadProgress } from '@/features/media/MediaUploadProgress';
 import { useStagedMedia } from '@/features/media/useStagedMedia';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
+import { useImageFileDrop } from '@/hooks/useImageFileDrop';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
+import { cn } from '@/lib/tv';
 import { AdminTagCreateBodySchema, AdminTagUpdateBodySchema } from '@moelian/contracts/admin';
 import type { AdminTagListItem } from '@moelian/contracts/admin';
 import { TagKindSchema } from '@moelian/contracts/common';
@@ -78,6 +80,10 @@ const TagFormBody = ({
     onChange: () => setFormError(null),
   });
   const { uploadProgress } = media;
+  const { isDraggingOver, dropProps } = useImageFileDrop({
+    isDisabled: isSubmitting,
+    onFile: media.pickFile,
+  });
 
   const existingCoverUrl = editingTag?.coverUrl ?? null;
   const previewCoverUrl = media.resolvePreviewUrl(existingCoverUrl);
@@ -294,10 +300,17 @@ const TagFormBody = ({
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium text-foreground">标签封面（可选，4:3）</span>
               <div
-                className="
-                  flex flex-wrap items-center gap-4 rounded-2xl border border-separator
-                  bg-surface-secondary/50 p-3.5
-                "
+                className={cn(
+                  `
+                    flex flex-wrap items-center gap-4 rounded-2xl border bg-surface-secondary/50
+                    p-3.5 transition-colors duration-state
+                  `,
+                  isDraggingOver
+                    ? 'border-dashed border-accent bg-accent-soft/30'
+                    : 'border-separator',
+                )}
+                data-testid="tag-cover-dropzone"
+                {...dropProps}
               >
                 <div
                   className="
@@ -322,7 +335,8 @@ const TagFormBody = ({
 
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <p className="text-xs/relaxed text-muted">
-                    封面仅在点击保存后才直传对象存储，支持 WebP / PNG / JPG / AVIF（10MB 以内）。
+                    封面仅在点击保存后才直传对象存储，支持点击选择或拖拽图片到此（WebP / PNG / JPG /
+                    AVIF，10MB 以内）。
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <input
