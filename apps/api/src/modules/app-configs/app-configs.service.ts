@@ -9,7 +9,7 @@ import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
 import type { DbClient, Prisma } from '@moelian/db';
 
-const KV_REDIS_TTL_SEC = 24 * 60 * 60;
+const APP_CONFIG_REDIS_TTL_SEC = 24 * 60 * 60;
 
 const CONFIG_WITH_OPERATOR_INCLUDE = {
   operator: {
@@ -17,12 +17,12 @@ const CONFIG_WITH_OPERATOR_INCLUDE = {
   },
 } satisfies Prisma.AppConfigInclude;
 
-export interface KvConfigValue<T> {
+export interface AppConfigValue<T> {
   version: number | null;
   value: T;
 }
 
-export interface KvConfigDetail<T> {
+export interface AppConfigDetail<T> {
   version: number | null;
   value: T;
   note: string;
@@ -30,7 +30,7 @@ export interface KvConfigDetail<T> {
   updatedAt: Date | null;
 }
 
-export interface KvConfigHistoryItem<T> {
+export interface AppConfigHistoryItem<T> {
   version: number;
   isActive: boolean;
   value: T;
@@ -39,18 +39,18 @@ export interface KvConfigHistoryItem<T> {
   createdAt: Date;
 }
 
-/** 通用动态 KV 配置底座：单表 append-only 快照（AppConfig）+ Redis 读缓存与回源降级。 */
+/** 通用动态 KV 配置服务：单表 append-only 快照（AppConfig）+ Redis Cache-Aside 读缓存。 */
 @Injectable()
-export class KvConfigService {
+export class AppConfigsService {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
     @Inject(REDIS_CLIENT) private readonly redis: Redis | null,
-    private readonly appConfig: AppConfigService,
+    private readonly envConfig: AppConfigService,
     private readonly logger: AppLoggerService,
   ) {}
 
   private buildRedisKey(key: string): string {
-    return `${this.appConfig.redis.keyPrefix}:kv-config:${key}`;
+    return `${this.envConfig.redis.keyPrefix}:app-config:${key}`;
   }
 
   private parseOrDefault<T>(raw: unknown, schema: z.ZodType<T>, defaultValue: T): T {
@@ -59,15 +59,15 @@ export class KvConfigService {
   }
 
   private warnRedis(op: string, key: string, error: unknown): void {
-    this.logger.warn('通用 KV 配置 Redis 读写降级', {
-      event: 'kv_config.redis_degraded',
+    this.logger.warn('动态配置 Redis 读写降级', {
+      event: 'app_config.redis_degraded',
       op,
       key,
       error,
     });
   }
 
-  async get<T>(key: string, schema: z.ZodType<T>, defaultValue: T): Promise<KvConfigValue<T>> {
+  async get<T>(key: string, schema: z.ZodType<T>, defaultValue: T): Promise<AppConfigValue<T>> {
     const redisHit = await this.readRedisCache(key);
     if (redisHit) {
       return {
@@ -96,7 +96,7 @@ export class KvConfigService {
     key: string,
     schema: z.ZodType<T>,
     defaultValue: T,
-  ): Promise<KvConfigDetail<T>> {
+  ): Promise<AppConfigDetail<T>> {
     const row = await this.db.appConfig.findFirst({
       where: { key },
       include: CONFIG_WITH_OPERATOR_INCLUDE,
@@ -129,7 +129,7 @@ export class KvConfigService {
       note?: string;
       operatorId?: number;
     },
-  ): Promise<KvConfigDetail<T>> {
+  ): Promise<AppConfigDetail<T>> {
     const validated = options.schema.parse(value);
     const note = options.note ?? '';
     const operatorId = options.operatorId ?? null;
@@ -170,7 +170,7 @@ export class KvConfigService {
     schema: z.ZodType<T>,
     defaultValue: T,
     pagination: { page: number; limit: number },
-  ): Promise<{ items: Array<KvConfigHistoryItem<T>>; total: number }> {
+  ): Promise<{ items: Array<AppConfigHistoryItem<T>>; total: number }> {
     const skip = (pagination.page - 1) * pagination.limit;
     const [latest, rows, total] = await Promise.all([
       this.db.appConfig.findFirst({
@@ -210,7 +210,7 @@ export class KvConfigService {
       defaultValue: T;
       operatorId?: number;
     },
-  ): Promise<KvConfigDetail<T>> {
+  ): Promise<AppConfigDetail<T>> {
     const target = await this.db.appConfig.findUnique({
       where: {
         key_version: {
@@ -259,7 +259,7 @@ export class KvConfigService {
         this.buildRedisKey(key),
         JSON.stringify(payload),
         'EX',
-        KV_REDIS_TTL_SEC,
+        APP_CONFIG_REDIS_TTL_SEC,
       );
     } catch (error: unknown) {
       this.warnRedis('set', key, error);

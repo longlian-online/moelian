@@ -18,7 +18,6 @@ const JOB_SLOT_RE = /^[a-z0-9-]+\.job\.ts$/;
 const SCHEDULER_FILE_RE = /^jobs\/[^/]+\/[^/]+\.scheduler\.ts$/;
 const PRISMA_MODEL_RE = /^model\s+(\w+)\s*\{/gm;
 const MODULE_REL_RE = /^modules\/([^/]+)\//;
-const INFRA_REL_RE = /^infra\/([^/]+)\//;
 const API_SUBPATH_RE = /^#(infra|jobs|modules)\/(.+)$/;
 
 const isIgnoredEntry = (name: string): boolean => PROBE_FILE_RE.test(name);
@@ -212,7 +211,7 @@ const flattenPropertyAccess = (expr: ts.Expression): Array<string> | null => {
 const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   admin: ['admins'],
   adminRefreshSession: ['sessions'],
-  appConfig: ['infra:kv-config'],
+  appConfig: ['app-configs'],
   work: ['works'],
   tag: ['tags'],
   workTag: ['tags', 'works'],
@@ -592,8 +591,7 @@ describe('apps/api architecture fitness checks', () => {
     for (const filePath of walkTsFiles(API_SRC)) {
       const relPath = relative(API_SRC, filePath).replaceAll('\\', '/');
       const moduleMatch = MODULE_REL_RE.exec(relPath);
-      const infraMatch = INFRA_REL_RE.exec(relPath);
-      const currentOwner = moduleMatch?.[1] ?? (infraMatch?.[1] ? `infra:${infraMatch[1]}` : null);
+      const currentModule = moduleMatch?.[1] ?? null;
       const sourceFile = parseSourceFile(filePath);
 
       const visit = (node: ts.Node): void => {
@@ -605,7 +603,7 @@ describe('apps/api architecture fitness checks', () => {
           ) {
             const delegateName = node.expression.expression.name.text;
             const owners = TABLE_WRITE_OWNERS[delegateName];
-            if (owners !== undefined && (!currentOwner || !owners.includes(currentOwner))) {
+            if (owners !== undefined && (!currentModule || !owners.includes(currentModule))) {
               const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
               violations.push(
                 `${relPath}:${line + 1} 越权写表 ${delegateName}.${methodName}()（允许模块: ${owners.join(', ') || '无'}）`,

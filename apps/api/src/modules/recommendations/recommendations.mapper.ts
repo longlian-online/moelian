@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
-import type { KvConfigDetail, KvConfigHistoryItem } from '#infra/kv-config/kv-config.service.ts';
+import type {
+  AppConfigDetail,
+  AppConfigHistoryItem,
+} from '#modules/app-configs/app-configs.service.ts';
 import type {
   AdminRecommendationConfigState,
   AdminRecommendationFeedPreviewItem,
@@ -17,7 +20,7 @@ import type { MixSlotResult } from './recommendations.constants.ts';
 @Injectable()
 export class RecommendationsMapper {
   toConfigState(
-    detail: KvConfigDetail<RecommendationConfig>,
+    detail: AppConfigDetail<RecommendationConfig>,
     heatMeta: AdminRecommendationHeatMeta | null,
   ): AdminRecommendationConfigState {
     return {
@@ -30,7 +33,7 @@ export class RecommendationsMapper {
     };
   }
 
-  toVersionItem(item: KvConfigHistoryItem<RecommendationConfig>): AdminRecommendationVersionItem {
+  toVersionItem(item: AppConfigHistoryItem<RecommendationConfig>): AdminRecommendationVersionItem {
     return {
       version: item.version,
       isActive: item.isActive,

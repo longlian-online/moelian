@@ -1,6 +1,6 @@
-# 推荐系统设计与架构规范（双路召回 + 通用 KV 配置底座）
+# 推荐系统设计与架构规范（双路召回 + 通用动态配置模块）
 
-本文档定义 Moelian 推荐系统的整体架构、数据存储分工、双路召回与混排机制、通用 KV 配置底座、管理后台沙盒预览及归因埋点规范，并为后续接入兴趣路与多路召回保留清晰扩展边界。
+本文档定义 Moelian 推荐系统的整体架构、数据存储分工、双路召回与混排机制、通用动态配置模块（`modules/app-configs`）、管理后台沙盒预览及归因埋点规范，并为后续接入兴趣路与多路召回保留清晰扩展边界。
 
 ---
 
@@ -111,13 +111,13 @@ $$\text{score}(w) = \sum_{d=0}^{\text{windowDays}-1} \Big(\text{detail\_views}_{
 
 ---
 
-## 4. 通用 KV 配置底座与后台能力
+## 4. 通用动态配置模块与后台能力
 
-### 4.1 通用 KV 配置底座（`apps/api/src/infra/kv-config/`）
+### 4.1 通用动态配置模块（`apps/api/src/modules/app-configs/`）
 
 - **单表 append-only 模型**：`AppConfig` 以 `(key, version)` 唯一约束存储不可变快照，每次 `set` 或 `rollback` 均在事务内追加 `version + 1` 新行；读当前配置取 `ORDER BY version DESC LIMIT 1`，查历史版本直接对同表分页。
-- **Cache-Aside 策略**：`get()` 优先读 Redis（Key `${prefix}:kv-config:${key}`，TTL 24 小时），未命中回源 PostgreSQL 并回填；`set()` 与 `rollback()` 写库后主动 `DEL` 缓存键，避免并发写乱序覆写。
-- 推荐模块通过 `RecommendationConfigService` 以 `key = 'recommendation.config'` 复用该底座。
+- **Cache-Aside 策略**：`AppConfigsService.get()` 优先读 Redis（Key `${prefix}:app-config:${key}`，TTL 24 小时），未命中回源 PostgreSQL 并回填；`set()` 与 `rollback()` 写库后主动 `DEL` 缓存键，避免并发写乱序覆写。
+- 推荐模块通过显式导入 `AppConfigsModule`，在 `RecommendationConfigService` 中以 `key = 'recommendation.config'` 读写配置。
 
 ### 4.2 可配置参数清单（`packages/contracts/src/common/recommendation.ts`）
 

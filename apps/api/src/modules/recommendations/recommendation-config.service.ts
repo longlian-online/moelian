@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { KvConfigService } from '#infra/kv-config/kv-config.service.ts';
+import { AppConfigsService } from '#modules/app-configs/app-configs.service.ts';
 import type {
   AdminRecommendationConfigState,
   AdminRecommendationConfigUpdateBody,
@@ -20,13 +20,13 @@ import { RecommendationsMapper } from './recommendations.mapper.ts';
 @Injectable()
 export class RecommendationConfigService {
   constructor(
-    private readonly kvConfig: KvConfigService,
+    private readonly appConfigs: AppConfigsService,
     private readonly store: RecommendationStoreService,
     private readonly mapper: RecommendationsMapper,
   ) {}
 
   async getActiveConfig(): Promise<{ version: number | null; config: RecommendationConfig }> {
-    const resolved = await this.kvConfig.get(
+    const resolved = await this.appConfigs.get(
       RECOMMENDATION_CONFIG_KEY,
       RecommendationConfigSchema,
       DEFAULT_RECOMMENDATION_CONFIG,
@@ -39,7 +39,7 @@ export class RecommendationConfigService {
 
   async getAdminConfigState(): Promise<AdminRecommendationConfigState> {
     const [detail, heatMeta] = await Promise.all([
-      this.kvConfig.getDetail(
+      this.appConfigs.getDetail(
         RECOMMENDATION_CONFIG_KEY,
         RecommendationConfigSchema,
         DEFAULT_RECOMMENDATION_CONFIG,
@@ -53,7 +53,7 @@ export class RecommendationConfigService {
     body: AdminRecommendationConfigUpdateBody,
     operatorId: number,
   ): Promise<AdminRecommendationConfigState> {
-    const detail = await this.kvConfig.set(RECOMMENDATION_CONFIG_KEY, body.config, {
+    const detail = await this.appConfigs.set(RECOMMENDATION_CONFIG_KEY, body.config, {
       schema: RecommendationConfigSchema,
       note: body.note,
       operatorId,
@@ -65,7 +65,7 @@ export class RecommendationConfigService {
   async listVersions(
     query: AdminRecommendationVersionsQuery,
   ): Promise<AdminRecommendationVersionsOutput> {
-    const { items, total } = await this.kvConfig.listHistory(
+    const { items, total } = await this.appConfigs.listHistory(
       RECOMMENDATION_CONFIG_KEY,
       RecommendationConfigSchema,
       DEFAULT_RECOMMENDATION_CONFIG,
@@ -81,7 +81,7 @@ export class RecommendationConfigService {
     targetVersion: number,
     operatorId: number,
   ): Promise<AdminRecommendationConfigState> {
-    const detail = await this.kvConfig.rollback(RECOMMENDATION_CONFIG_KEY, targetVersion, {
+    const detail = await this.appConfigs.rollback(RECOMMENDATION_CONFIG_KEY, targetVersion, {
       schema: RecommendationConfigSchema,
       defaultValue: DEFAULT_RECOMMENDATION_CONFIG,
       operatorId,

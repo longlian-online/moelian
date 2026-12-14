@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
-import { KvConfigService } from '#infra/kv-config/kv-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { AppConfigsService } from '#modules/app-configs/app-configs.service.ts';
 import type { DbClient } from '@moelian/db';
 
 const SampleConfigSchema = z.strictObject({
@@ -87,18 +87,18 @@ const createMockDeps = () => {
     ),
   } as unknown as DbClient;
 
-  const appConfig = { redis: { keyPrefix: 'moelian' } } as AppConfigService;
+  const envConfig = { redis: { keyPrefix: 'moelian' } } as AppConfigService;
   const logger = {
     warn: vi.fn<(...args: Array<unknown>) => void>(),
   } as unknown as AppLoggerService;
 
-  return { db, appConfig, logger };
+  return { db, envConfig, logger };
 };
 
-describe('KvConfigService', () => {
+describe('AppConfigsService', () => {
   it('空库读取返回默认值与 null 版本，写入后按单表版本递增追加快照', async () => {
-    const { db, appConfig, logger } = createMockDeps();
-    const service = new KvConfigService(db, null, appConfig, logger);
+    const { db, envConfig, logger } = createMockDeps();
+    const service = new AppConfigsService(db, null, envConfig, logger);
 
     const initial = await service.get('demo.cfg', SampleConfigSchema, DEFAULT_SAMPLE);
     expect(initial).toEqual({ version: null, value: DEFAULT_SAMPLE });
@@ -140,8 +140,8 @@ describe('KvConfigService', () => {
   });
 
   it('回滚不存在的版本时抛出 NOT_FOUND', async () => {
-    const { db, appConfig, logger } = createMockDeps();
-    const service = new KvConfigService(db, null, appConfig, logger);
+    const { db, envConfig, logger } = createMockDeps();
+    const service = new AppConfigsService(db, null, envConfig, logger);
 
     await expect(
       service.rollback('demo.cfg', 99, {

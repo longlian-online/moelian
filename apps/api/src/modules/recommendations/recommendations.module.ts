@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AppConfigsModule } from '#modules/app-configs/app-configs.module.ts';
 import { WorksModule } from '#modules/works/works.module.ts';
 
 import { AdminRecommendationsController } from './admin-recommendations.controller.ts';
@@ -16,7 +17,7 @@ import { RecommendationsRepository } from './recommendations.repository.ts';
 import { RecommendationsService } from './recommendations.service.ts';
 
 @Module({
-  imports: [WorksModule],
+  imports: [AppConfigsModule, WorksModule],
   controllers: [PublicRecommendationsController, AdminRecommendationsController],
   providers: [
     RecommendationsRepository,
