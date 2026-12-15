@@ -34,10 +34,9 @@ export class AnalyticsQueryService {
 
   async getOverview(query: AdminAnalyticsOverviewQuery): Promise<AnalyticsOverviewOutput> {
     const { start, end } = siteDayRange(query.start, query.end);
-    const covered = await this.repository.loadCoveredBuckets(start, end);
     const [rows, hotKeywords, classificationCount] = await Promise.all([
-      this.repository.queryDailyMetricRows(query, undefined, covered),
-      this.repository.queryHotKeywords(query, covered),
+      this.repository.queryDailyMetricRows(query),
+      this.repository.queryHotKeywords(query),
       this.db.readerClassificationSubmission.count({
         where: {
           created_at: { gte: start, lt: end },

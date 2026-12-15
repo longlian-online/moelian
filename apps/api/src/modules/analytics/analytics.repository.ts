@@ -14,26 +14,10 @@ import type {
   AnalyticsWorkRankItem,
   AnalyticsWorkSortKey,
 } from '@moelian/contracts/admin';
-import { SITE_TIME_ZONE, siteDayRange } from '@moelian/contracts/common';
+import { DAY_MS, SITE_TIME_ZONE, siteDayRange } from '@moelian/contracts/common';
 import type { SortOrder } from '@moelian/contracts/common';
-import { WORK_ANALYTICS_EVENT_TYPES } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
-import { AnalyticsGranularity, Prisma } from '@moelian/db';
-
-import {
-  buildCoveredBuckets,
-  buildRawKeywordRowsSql,
-  buildRawWorkMetricRowsSql,
-  buildSliceTimeWhere,
-  planAllTimeRollup,
-  planRollupWindow,
-  WEEK_MS,
-} from './analytics-rollup.helper.ts';
-import type {
-  CoveredBuckets,
-  RollupBucketRow,
-  RollupQueryPlan,
-} from './analytics-rollup.helper.ts';
+import { Prisma } from '@moelian/db';
 
 export const ANALYTICS_WORK_SELECT = {
   id: true,
@@ -65,11 +49,6 @@ export interface ChapterVisitCountRow {
   chapterViewCount: number;
 }
 
-const WORK_VISIT_EVENT_TYPES: ReadonlyArray<string> = [
-  WORK_ANALYTICS_EVENT_TYPES.detail,
-  WORK_ANALYTICS_EVENT_TYPES.chapter,
-];
-
 const WORK_SORT_COLUMNS: Record<AnalyticsWorkSortKey, Prisma.Sql> = {
   title: Prisma.sql`title`,
   contentType: Prisma.sql`"contentType"`,
@@ -99,231 +78,176 @@ const buildChapterOrderSql = (
   return Prisma.sql`${CHAPTER_SORT_COLUMNS[sort]} ${dirSql} NULLS LAST, "sortOrder" ASC, id ASC`;
 };
 
-const buildUnifiedWorkMetricsSql = (
-  plan: RollupQueryPlan,
-  options?: { workId?: number },
-): Prisma.Sql => {
-  const branches: Array<Prisma.Sql> = [];
-  const workId = options?.workId;
-
-  if (plan.buckets.bucketStarts.length > 0) {
-    branches.push(Prisma.sql`
-      SELECT
-        m.bucket_start AS bucket_time,
-        m.work_id AS wid,
-        m.chapter_id AS cid,
-        m.detail_views,
-        m.chapter_views,
-        m.chapter_completions,
-        m.reading_attempts,
-        m.completed_attempts,
-        m.share_clicks,
-        m.quote_clicks
-      FROM unnest(
-        ${plan.buckets.granularityList}::"AnalyticsGranularity"[],
-        ${plan.buckets.bucketStarts}::timestamptz[]
-      ) AS b(granularity, bucket_start)
-      JOIN "AnalyticsWorkMetric" m
-        ON m.granularity = b.granularity
-       AND m.bucket_start = b.bucket_start
-      ${workId ? Prisma.sql`WHERE m.work_id = ${workId}` : Prisma.empty}
-    `);
-  }
-
-  for (const slice of plan.rawSlices) {
-    branches.push(buildRawWorkMetricRowsSql(slice, { workId }));
-  }
-
-  return Prisma.join(branches, ' UNION ALL ');
+const buildRangeWeekSpanSql = (table: Prisma.Sql, start: Date, end: Date): Prisma.Sql => {
+  const maxWeekStart = new Date(end.getTime() - 7 * DAY_MS);
+  return Prisma.sql`
+    SELECT
+      MIN("bucket_start") AS w_start,
+      MAX("bucket_start") + INTERVAL '7 days' AS w_end
+    FROM ${table}
+    WHERE "granularity" = 'Week'::"AnalyticsGranularity"
+      AND "bucket_start" >= ${start}
+      AND "bucket_start" <= ${maxWeekStart}
+  `;
 };
 
-const buildUnifiedKeywordSql = (plan: RollupQueryPlan): Prisma.Sql => {
-  const branches: Array<Prisma.Sql> = [];
+const buildAllTimeWeekSpanSql = (table: Prisma.Sql): Prisma.Sql => Prisma.sql`
+  SELECT
+    MIN("bucket_start") AS w_start,
+    MAX("bucket_start") + INTERVAL '7 days' AS w_end
+  FROM ${table}
+  WHERE "granularity" = 'Week'::"AnalyticsGranularity"
+`;
 
-  if (plan.buckets.bucketStarts.length > 0) {
-    branches.push(Prisma.sql`
-      SELECT
-        m.bucket_start AS bucket_time,
-        m.norm_keyword,
-        m.display_keyword,
-        m.search_count
-      FROM unnest(
-        ${plan.buckets.granularityList}::"AnalyticsGranularity"[],
-        ${plan.buckets.bucketStarts}::timestamptz[]
-      ) AS b(granularity, bucket_start)
-      JOIN "AnalyticsKeywordMetric" m
-        ON m.granularity = b.granularity
-       AND m.bucket_start = b.bucket_start
-    `);
-  }
-
-  for (const slice of plan.rawSlices) {
-    branches.push(buildRawKeywordRowsSql(slice));
-  }
-
-  return Prisma.join(branches, ' UNION ALL ');
+const buildRangeWorkMetricSlicesSql = (start: Date, end: Date, workId?: number): Prisma.Sql => {
+  const workFilter = workId ? Prisma.sql`AND m."work_id" = ${workId}` : Prisma.empty;
+  return Prisma.sql`
+    SELECT
+      m."work_id" AS wid,
+      m."chapter_id" AS cid,
+      m."detail_views",
+      m."chapter_views",
+      m."chapter_completions",
+      m."reading_attempts",
+      m."completed_attempts",
+      m."share_clicks",
+      m."quote_clicks"
+    FROM "AnalyticsWorkMetric" m
+    CROSS JOIN week_span ws
+    WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
+      AND ws.w_start IS NOT NULL
+      AND m."bucket_start" >= ws.w_start
+      AND m."bucket_start" < ws.w_end
+      ${workFilter}
+    UNION ALL
+    SELECT
+      m."work_id" AS wid,
+      m."chapter_id" AS cid,
+      m."detail_views",
+      m."chapter_views",
+      m."chapter_completions",
+      m."reading_attempts",
+      m."completed_attempts",
+      m."share_clicks",
+      m."quote_clicks"
+    FROM "AnalyticsWorkMetric" m
+    CROSS JOIN week_span ws
+    WHERE m."granularity" IN ('Day'::"AnalyticsGranularity", 'Hour'::"AnalyticsGranularity")
+      AND m."bucket_start" >= ${start}
+      AND m."bucket_start" < ${end}
+      AND (ws.w_start IS NULL OR m."bucket_start" < ws.w_start OR m."bucket_start" >= ws.w_end)
+      ${workFilter}
+  `;
 };
 
-const buildWorkVisitSlicesSql = (workIds: Array<number>, plan: RollupQueryPlan): Prisma.Sql => {
-  const branches: Array<Prisma.Sql> = [];
-  const visitEvents = [...WORK_VISIT_EVENT_TYPES];
-
-  if (plan.buckets.bucketStarts.length > 0) {
-    branches.push(Prisma.sql`
-      SELECT
-        m.work_id,
-        SUM(m.detail_views)::bigint AS detail_views,
-        SUM(m.chapter_views)::bigint AS chapter_views
-      FROM unnest(
-        ${plan.buckets.granularityList}::"AnalyticsGranularity"[],
-        ${plan.buckets.bucketStarts}::timestamptz[]
-      ) AS b(granularity, bucket_start)
-      JOIN "AnalyticsWorkMetric" m
-        ON m.granularity = b.granularity
-       AND m.bucket_start = b.bucket_start
-      WHERE m.work_id = ANY(${workIds}::integer[])
-      GROUP BY m.work_id
-    `);
-  }
-
-  for (const slice of plan.rawSlices) {
-    branches.push(Prisma.sql`
-      SELECT
-        e.work_id,
-        COUNT(*) FILTER (WHERE e.event_type = ${WORK_ANALYTICS_EVENT_TYPES.detail})::bigint AS detail_views,
-        COUNT(*) FILTER (WHERE e.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter})::bigint AS chapter_views
-      FROM "AnalyticsEvent" e
-      WHERE e.work_id = ANY(${workIds}::integer[])
-        AND e.event_type = ANY(${visitEvents}::text[])
-        AND ${buildSliceTimeWhere(Prisma.sql`e.received_at`, slice)}
-      GROUP BY e.work_id
-    `);
-  }
-
-  return Prisma.join(branches, ' UNION ALL ');
-};
+const buildAllTimeWorkVisitSlicesSql = (workIds: Array<number>): Prisma.Sql => Prisma.sql`
+  SELECT
+    m."work_id",
+    SUM(m."detail_views")::bigint AS detail_views,
+    SUM(m."chapter_views")::bigint AS chapter_views
+  FROM "AnalyticsWorkMetric" m
+  CROSS JOIN week_span ws
+  WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
+    AND m."work_id" = ANY(${workIds}::integer[])
+    AND ws.w_start IS NOT NULL
+    AND m."bucket_start" >= ws.w_start
+    AND m."bucket_start" < ws.w_end
+  GROUP BY m."work_id"
+  UNION ALL
+  SELECT
+    m."work_id",
+    SUM(m."detail_views")::bigint AS detail_views,
+    SUM(m."chapter_views")::bigint AS chapter_views
+  FROM "AnalyticsWorkMetric" m
+  CROSS JOIN week_span ws
+  WHERE m."granularity" IN ('Day'::"AnalyticsGranularity", 'Hour'::"AnalyticsGranularity")
+    AND m."work_id" = ANY(${workIds}::integer[])
+    AND (ws.w_start IS NULL OR m."bucket_start" < ws.w_start OR m."bucket_start" >= ws.w_end)
+  GROUP BY m."work_id"
+`;
 
 @Injectable()
 export class AnalyticsRepository {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
 
-  /** 保留周/日桶并裁剪已被自然日桶完整覆盖的历史小时桶，兼顾日趋势与周区间汇总。 */
-  async loadCoveredBuckets(rangeStart?: Date, rangeEnd?: Date): Promise<CoveredBuckets> {
-    const boundFilter =
-      rangeStart && rangeEnd
-        ? Prisma.sql`AND r.bucket_start >= ${new Date(rangeStart.getTime() - WEEK_MS)} AND r.bucket_start < ${rangeEnd}`
-        : Prisma.empty;
-    const dayCoveredByWeekFilter =
-      rangeStart && rangeEnd
-        ? Prisma.empty
-        : Prisma.sql`AND NOT EXISTS (
-            SELECT 1 FROM "AnalyticsRollupBucket" w
-            WHERE w.granularity = 'Week'::"AnalyticsGranularity"
-              AND w.bucket_start <= r.bucket_start
-              AND w.bucket_start + INTERVAL '7 days' > r.bucket_start
-          )`;
-
-    const rows = await this.db.$queryRaw<Array<RollupBucketRow>>(Prisma.sql`
-      SELECT r.granularity, r.bucket_start
-      FROM "AnalyticsRollupBucket" r
-      WHERE (
-        r.granularity = 'Week'::"AnalyticsGranularity"
-        OR (
-          r.granularity = 'Day'::"AnalyticsGranularity"
-          ${dayCoveredByWeekFilter}
-        )
-        OR (
-          r.granularity = 'Hour'::"AnalyticsGranularity"
-          AND NOT EXISTS (
-            SELECT 1 FROM "AnalyticsRollupBucket" d
-            WHERE d.granularity = 'Day'::"AnalyticsGranularity"
-              AND d.bucket_start <= r.bucket_start
-              AND d.bucket_start + INTERVAL '1 day' > r.bucket_start
-              ${rangeStart && rangeEnd ? Prisma.sql`AND d.bucket_start >= ${rangeStart} AND d.bucket_start + INTERVAL '1 day' <= ${rangeEnd}` : Prisma.empty}
-          )
-        )
-      )
-      ${boundFilter}
-    `);
-    return buildCoveredBuckets(rows);
-  }
-
+  /** Day 与未压缩 Hour 时间上严格互斥，直接按自然日聚合即可输出完整趋势。 */
   async queryDailyMetricRows(
     query: AdminAnalyticsOverviewQuery,
     workId?: number,
-    covered?: CoveredBuckets,
   ): Promise<Array<DailyMetricRow>> {
     const { start, end } = siteDayRange(query.start, query.end);
-    const buckets = covered ?? (await this.loadCoveredBuckets(start, end));
-    const plan = planRollupWindow(
-      start.getTime(),
-      end.getTime(),
-      buckets,
-      AnalyticsGranularity.Day,
-    );
 
     return this.db.$queryRaw<Array<DailyMetricRow>>(Prisma.sql`
-      WITH metric_slices AS (${buildUnifiedWorkMetricsSql(plan, { workId })})
       SELECT
-        to_char(u.bucket_time AT TIME ZONE ${SITE_TIME_ZONE}, 'YYYY-MM-DD') AS date,
-        SUM(u.detail_views)::float8 AS "detailViews",
-        SUM(u.chapter_views)::float8 AS "chapterViews",
-        SUM(u.chapter_completions)::float8 AS completions,
-        SUM(u.share_clicks)::float8 AS "shareClicks",
-        SUM(u.quote_clicks)::float8 AS "quoteClicks",
-        SUM(u.reading_attempts)::float8 AS attempts,
-        SUM(u.completed_attempts)::float8 AS "completedAttempts"
-      FROM metric_slices u
-      JOIN "Work" w ON w.id = u.wid
-      WHERE w.deleted_at IS NULL
+        to_char(m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}, 'YYYY-MM-DD') AS date,
+        SUM(m."detail_views")::float8 AS "detailViews",
+        SUM(m."chapter_views")::float8 AS "chapterViews",
+        SUM(m."chapter_completions")::float8 AS completions,
+        SUM(m."share_clicks")::float8 AS "shareClicks",
+        SUM(m."quote_clicks")::float8 AS "quoteClicks",
+        SUM(m."reading_attempts")::float8 AS attempts,
+        SUM(m."completed_attempts")::float8 AS "completedAttempts"
+      FROM "AnalyticsWorkMetric" m
+      JOIN "Work" w ON w.id = m."work_id"
+      WHERE m."granularity" IN ('Day'::"AnalyticsGranularity", 'Hour'::"AnalyticsGranularity")
+        AND m."bucket_start" >= ${start}
+        AND m."bucket_start" < ${end}
+        AND w.deleted_at IS NULL
         ${query.contentType ? Prisma.sql`AND w.content_type = ${query.contentType}::"ContentType"` : Prisma.empty}
         ${query.lengthType ? Prisma.sql`AND w.length_type = ${query.lengthType}::"LengthType"` : Prisma.empty}
-        ${workId ? Prisma.sql`AND w.id = ${workId}` : Prisma.empty}
+        ${workId ? Prisma.sql`AND m."work_id" = ${workId}` : Prisma.empty}
       GROUP BY 1
     `);
   }
 
-  async queryHotKeywords(
-    query: AdminAnalyticsDateRangeQuery,
-    covered?: CoveredBuckets,
-  ): Promise<Array<AnalyticsHotKeyword>> {
+  async queryHotKeywords(query: AdminAnalyticsDateRangeQuery): Promise<Array<AnalyticsHotKeyword>> {
     const { start, end } = siteDayRange(query.start, query.end);
-    const buckets = covered ?? (await this.loadCoveredBuckets(start, end));
-    const plan = planRollupWindow(
-      start.getTime(),
-      end.getTime(),
-      buckets,
-      AnalyticsGranularity.Week,
-    );
 
     return this.db.$queryRaw<Array<AnalyticsHotKeyword>>(Prisma.sql`
-      WITH keyword_slices AS (${buildUnifiedKeywordSql(plan)})
+      WITH week_span AS (
+        ${buildRangeWeekSpanSql(Prisma.sql`"AnalyticsKeywordMetric"`, start, end)}
+      ),
+      keyword_slices AS (
+        SELECT m."norm_keyword", m."display_keyword", m."search_count"
+        FROM "AnalyticsKeywordMetric" m
+        CROSS JOIN week_span ws
+        WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
+          AND ws.w_start IS NOT NULL
+          AND m."bucket_start" >= ws.w_start
+          AND m."bucket_start" < ws.w_end
+        UNION ALL
+        SELECT m."norm_keyword", m."display_keyword", m."search_count"
+        FROM "AnalyticsKeywordMetric" m
+        CROSS JOIN week_span ws
+        WHERE m."granularity" IN ('Day'::"AnalyticsGranularity", 'Hour'::"AnalyticsGranularity")
+          AND m."bucket_start" >= ${start}
+          AND m."bucket_start" < ${end}
+          AND (ws.w_start IS NULL OR m."bucket_start" < ws.w_start OR m."bucket_start" >= ws.w_end)
+      )
       SELECT
-        MIN(display_keyword) AS keyword,
-        SUM(search_count)::integer AS count
+        MIN("display_keyword") AS keyword,
+        SUM("search_count")::integer AS count
       FROM keyword_slices
-      GROUP BY norm_keyword
-      ORDER BY count DESC, norm_keyword ASC
+      GROUP BY "norm_keyword"
+      ORDER BY count DESC, "norm_keyword" ASC
       LIMIT 10
     `);
   }
 
   async queryWorkRankPage(query: AdminAnalyticsWorksQuery): Promise<Array<WorkRankRow>> {
     const { start, end } = siteDayRange(query.start, query.end);
-    const covered = await this.loadCoveredBuckets(start, end);
-    const plan = planRollupWindow(
-      start.getTime(),
-      end.getTime(),
-      covered,
-      AnalyticsGranularity.Week,
-    );
     const limit = query.limit ?? 10;
     const offset = ((query.page ?? 1) - 1) * limit;
     const colSql = WORK_SORT_COLUMNS[query.sort ?? 'chapterViews'];
     const dirSql = query.order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
     return this.db.$queryRaw<Array<WorkRankRow>>(Prisma.sql`
-      WITH metric_slices AS (${buildUnifiedWorkMetricsSql(plan)}),
+      WITH week_span AS (
+        ${buildRangeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`, start, end)}
+      ),
+      metric_slices AS (
+        ${buildRangeWorkMetricSlicesSql(start, end)}
+      ),
       work_metrics AS (
         SELECT
           wid,
@@ -370,19 +294,17 @@ export class AnalyticsRepository {
     workId: number,
   ): Promise<Array<AnalyticsChapterRankItem>> {
     const { start, end } = siteDayRange(query.start, query.end);
-    const covered = await this.loadCoveredBuckets(start, end);
-    const plan = planRollupWindow(
-      start.getTime(),
-      end.getTime(),
-      covered,
-      AnalyticsGranularity.Week,
-    );
     const limit = query.limit ?? 10;
     const offset = ((query.page ?? 1) - 1) * limit;
     const orderSql = buildChapterOrderSql(query.sort, query.order);
 
     return this.db.$queryRaw<Array<AnalyticsChapterRankItem>>(Prisma.sql`
-      WITH metric_slices AS (${buildUnifiedWorkMetricsSql(plan, { workId })}),
+      WITH week_span AS (
+        ${buildRangeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`, start, end)}
+      ),
+      metric_slices AS (
+        ${buildRangeWorkMetricSlicesSql(start, end, workId)}
+      ),
       chapter_metrics AS (
         SELECT
           cid,
@@ -423,21 +345,24 @@ export class AnalyticsRepository {
 
   async queryWorkVisitCounts(workIds: Array<number>): Promise<Array<RankedWorkMetricRow>> {
     if (workIds.length === 0) return [];
-    const covered = await this.loadCoveredBuckets();
-    const plan = planAllTimeRollup(covered);
 
     return this.db.$queryRaw<Array<RankedWorkMetricRow>>(Prisma.sql`
-      WITH visit_slices AS (${buildWorkVisitSlicesSql(workIds, plan)})
+      WITH week_span AS (
+        ${buildAllTimeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+      ),
+      visit_slices AS (
+        ${buildAllTimeWorkVisitSlicesSql(workIds)}
+      )
       SELECT
-        work_id::integer AS id,
+        "work_id"::integer AS id,
         SUM(detail_views)::float8 AS "viewCount",
         SUM(chapter_views)::float8 AS "chapterViewCount"
       FROM visit_slices
-      GROUP BY work_id
+      GROUP BY "work_id"
     `);
   }
 
-  /** 按多粒度预聚合与实时尾部切分对候选作品集单次排序分页，同时带回双计数避免二次聚合。 */
+  /** 基于 Week 主干与 Day/Hour 边缘预聚合对候选作品集单次排序分页，同时带回双计数。 */
   async rankWorkIdsByMetrics(params: {
     candidateIds: Array<number>;
     metric: 'viewCount' | 'chapterViewCount';
@@ -446,8 +371,6 @@ export class AnalyticsRepository {
     take: number;
   }): Promise<Array<RankedWorkMetricRow>> {
     if (params.candidateIds.length === 0) return [];
-    const covered = await this.loadCoveredBuckets();
-    const plan = planAllTimeRollup(covered);
     const orderCol =
       params.metric === 'viewCount'
         ? Prisma.sql`COALESCE(m.detail_views, 0)`
@@ -455,21 +378,26 @@ export class AnalyticsRepository {
     const dirSql = params.order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
     return this.db.$queryRaw<Array<RankedWorkMetricRow>>(Prisma.sql`
-      WITH visit_slices AS (${buildWorkVisitSlicesSql(params.candidateIds, plan)}),
+      WITH week_span AS (
+        ${buildAllTimeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+      ),
+      visit_slices AS (
+        ${buildAllTimeWorkVisitSlicesSql(params.candidateIds)}
+      ),
       totals AS (
         SELECT
-          work_id,
+          "work_id",
           SUM(detail_views)::bigint AS detail_views,
           SUM(chapter_views)::bigint AS chapter_views
         FROM visit_slices
-        GROUP BY work_id
+        GROUP BY "work_id"
       )
       SELECT
         c.id::integer AS id,
         COALESCE(m.detail_views, 0)::float8 AS "viewCount",
         COALESCE(m.chapter_views, 0)::float8 AS "chapterViewCount"
       FROM unnest(${params.candidateIds}::integer[]) AS c(id)
-      LEFT JOIN totals m ON m.work_id = c.id
+      LEFT JOIN totals m ON m."work_id" = c.id
       ORDER BY ${orderCol} ${dirSql}, c.id DESC
       LIMIT ${params.take} OFFSET ${params.skip}
     `);
@@ -477,47 +405,39 @@ export class AnalyticsRepository {
 
   async queryChapterVisitCounts(chapterIds: Array<number>): Promise<Array<ChapterVisitCountRow>> {
     if (chapterIds.length === 0) return [];
-    const covered = await this.loadCoveredBuckets();
-    const plan = planAllTimeRollup(covered);
-    const branches: Array<Prisma.Sql> = [];
-
-    if (plan.buckets.bucketStarts.length > 0) {
-      branches.push(Prisma.sql`
-        SELECT
-          m.chapter_id,
-          SUM(m.chapter_views)::bigint AS chapter_views
-        FROM unnest(
-          ${plan.buckets.granularityList}::"AnalyticsGranularity"[],
-          ${plan.buckets.bucketStarts}::timestamptz[]
-        ) AS b(granularity, bucket_start)
-        JOIN "AnalyticsWorkMetric" m
-          ON m.granularity = b.granularity
-         AND m.bucket_start = b.bucket_start
-        WHERE m.chapter_id = ANY(${chapterIds}::integer[])
-        GROUP BY m.chapter_id
-      `);
-    }
-
-    for (const slice of plan.rawSlices) {
-      branches.push(Prisma.sql`
-        SELECT
-          e.chapter_id,
-          COUNT(*)::bigint AS chapter_views
-        FROM "AnalyticsEvent" e
-        WHERE e.chapter_id = ANY(${chapterIds}::integer[])
-          AND e.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter}
-          AND ${buildSliceTimeWhere(Prisma.sql`e.received_at`, slice)}
-        GROUP BY e.chapter_id
-      `);
-    }
 
     return this.db.$queryRaw<Array<ChapterVisitCountRow>>(Prisma.sql`
-      WITH chapter_slices AS (${Prisma.join(branches, ' UNION ALL ')})
+      WITH week_span AS (
+        ${buildAllTimeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+      ),
+      chapter_slices AS (
+        SELECT
+          m."chapter_id",
+          SUM(m."chapter_views")::bigint AS chapter_views
+        FROM "AnalyticsWorkMetric" m
+        CROSS JOIN week_span ws
+        WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
+          AND m."chapter_id" = ANY(${chapterIds}::integer[])
+          AND ws.w_start IS NOT NULL
+          AND m."bucket_start" >= ws.w_start
+          AND m."bucket_start" < ws.w_end
+        GROUP BY m."chapter_id"
+        UNION ALL
+        SELECT
+          m."chapter_id",
+          SUM(m."chapter_views")::bigint AS chapter_views
+        FROM "AnalyticsWorkMetric" m
+        CROSS JOIN week_span ws
+        WHERE m."granularity" IN ('Day'::"AnalyticsGranularity", 'Hour'::"AnalyticsGranularity")
+          AND m."chapter_id" = ANY(${chapterIds}::integer[])
+          AND (ws.w_start IS NULL OR m."bucket_start" < ws.w_start OR m."bucket_start" >= ws.w_end)
+        GROUP BY m."chapter_id"
+      )
       SELECT
-        chapter_id::integer AS "chapterId",
+        "chapter_id"::integer AS "chapterId",
         SUM(chapter_views)::float8 AS "chapterViewCount"
       FROM chapter_slices
-      GROUP BY chapter_id
+      GROUP BY "chapter_id"
     `);
   }
 }

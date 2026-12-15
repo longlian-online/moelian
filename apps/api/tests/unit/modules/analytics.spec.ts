@@ -152,7 +152,7 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     });
   });
 
-  it('总览支持 lengthType、hotKeywords、classificationCount、pulse、单作趋势及实时累计计数', async () => {
+  it('总览支持 lengthType、hotKeywords、classificationCount、pulse、单作趋势及预聚合累计计数', async () => {
     const cover = await testDb.db.resource.create({
       data: {
         type: ResourceType.Cover,
@@ -282,6 +282,32 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       },
     });
 
+    // 未触发小时预聚合前，查询层不回扫原始事件表（T+1 小时最终一致）
+    expect(await testDb.db.workHourlyMetric.count()).toBe(0);
+    expect((await queryService.workVisitCounts([manga.id])).get(manga.id)).toEqual({
+      viewCount: 0,
+      chapterViewCount: 0,
+    });
+
+    // 触发小时预聚合，按连续水位一次性追平 day1..day3 全部已完成整点小时
+    const refreshed = await metricsService.refreshHourlyMetrics(
+      new Date('2026-12-02T11:05:00.000Z'),
+    );
+    expect(refreshed.workCount).toBe(0);
+    const hourlyRow = await testDb.db.workHourlyMetric.findUnique({
+      where: {
+        stat_hour_work_id: {
+          stat_hour: new Date('2026-11-30T10:00:00.000Z'),
+          work_id: manga.id,
+        },
+      },
+    });
+    expect(hourlyRow).toMatchObject({
+      detail_views: 1n,
+      chapter_views: 1n,
+      chapter_completions: 1n,
+    });
+
     const dashboard = await queryService.getOverview({
       start: '2026-11-30',
       end: '2026-12-02',
@@ -326,33 +352,13 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     );
     expect(workChapters.items.map((item) => item.sortOrder)).toEqual([1, 2]);
 
-    // 未触发小时汇总时，workVisitCounts 已直接从 AnalyticsEvent 实时统计且与 chapterVisitCounts 一致
-    expect(await testDb.db.workHourlyMetric.count()).toBe(0);
     const workVisits = await queryService.workVisitCounts([manga.id, novel.id]);
     expect(workVisits.get(manga.id)).toEqual({ viewCount: 1, chapterViewCount: 1 });
     expect(workVisits.get(novel.id)).toEqual({ viewCount: 0, chapterViewCount: 0 });
     expect((await queryService.chapterVisitCounts([ch1.id])).get(ch1.id)).toBe(1);
-
-    const refreshed = await metricsService.refreshHourlyMetrics(
-      new Date('2026-11-30T11:05:00.000Z'),
-    );
-    expect(refreshed.workCount).toBe(1);
-    const hourlyRow = await testDb.db.workHourlyMetric.findUnique({
-      where: {
-        stat_hour_work_id: {
-          stat_hour: new Date('2026-11-30T10:00:00.000Z'),
-          work_id: manga.id,
-        },
-      },
-    });
-    expect(hourlyRow).toMatchObject({
-      detail_views: 1n,
-      chapter_views: 1n,
-      chapter_completions: 1n,
-    });
   });
 
-  it('周/日/小时三层聚合与未结束当前小时实时尾部拼接查询结果与全量原始扫描完全等价', async () => {
+  it('周/日/小时三层纯预聚合查询在清空原始明细表后仍保持完整精度，且隔离未归档当前小时', async () => {
     const prod = await testDb.db.resource.create({
       data: {
         type: ResourceType.ExtractNovel,
@@ -460,7 +466,10 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     );
 
     const range = { start: '2026-11-30', end: '2026-12-08' };
-    const rawBaseline = {
+
+    // 先仅按小时聚合全量窗口作为精确基线（包含 02:00Z 小时）
+    await metricsService.refreshHourlyMetrics(new Date('2026-12-08T03:05:00.000Z'));
+    const hourlyBaseline = {
       overview: await queryService.getOverview(range),
       works: await queryService.getWorks(range),
       detail: await queryService.getWorkDetail(range, novel.id),
@@ -476,27 +485,29 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       chapterVisits: await queryService.chapterVisitCounts([ch1.id]),
     };
 
-    // 依次生成周桶（11-30..12-06）、日桶（12-07）与当日已完成小时桶（12-08 00:00+08..09:00+08），保留 02:00Z 实时尾部
+    // 清空预聚合表，模拟真实生产按周（11-30..12-06）+ 日（12-07）+ 当日已完成小时（截至 02:00Z，未含 02:20Z）推进
+    await testDb.db.analyticsWorkMetric.deleteMany();
+    await testDb.db.analyticsKeywordMetric.deleteMany();
+    await testDb.db.workHourlyMetric.deleteMany();
+
     await metricsService.refreshWeeklyMetrics(new Date('2026-12-06T16:15:00.000Z'));
     await metricsService.refreshDailyMetrics(new Date('2026-12-07T16:10:00.000Z'));
-    for (
-      let h = new Date('2026-12-07T17:05:00.000Z').getTime();
-      h <= new Date('2026-12-08T02:05:00.000Z').getTime();
-      h += 60 * 60 * 1000
-    ) {
-      await metricsService.refreshHourlyMetrics(new Date(h));
-    }
+    await metricsService.refreshHourlyMetrics(new Date('2026-12-08T02:05:00.000Z'));
 
-    // 删除已归档时段（< 2026-12-08T02:00Z）的全部原始事件，证明历史窗口完全命中预聚合表而非回扫原始分区
-    await testDb.db.analyticsEvent.deleteMany({
-      where: { received_at: { lt: new Date('2026-12-08T02:00:00.000Z') } },
-    });
+    // 02:20Z 当前未完成小时事件在 03:05 小时聚合前不提前计入看板
+    const beforeTailOverview = await queryService.getOverview(range);
+    expect(beforeTailOverview.overview.chapterViews).toBe(1);
+    expect(beforeTailOverview.hotKeywords).toEqual([{ keyword: 'Moonlight', count: 1 }]);
 
-    expect(await queryService.getOverview(range)).toEqual(rawBaseline.overview);
-    expect(await queryService.getWorks(range)).toEqual(rawBaseline.works);
-    expect(await queryService.getWorkDetail(range, novel.id)).toEqual(rawBaseline.detail);
-    expect(await queryService.getWorkChapters(range, novel.id)).toEqual(rawBaseline.chapters);
-    expect(await queryService.workVisitCounts([novel.id])).toEqual(rawBaseline.workVisits);
+    // 03:05 小时聚合归档 02:00Z 小时后，彻底清空全部原始 AnalyticsEvent 行
+    await metricsService.refreshHourlyMetrics(new Date('2026-12-08T03:05:00.000Z'));
+    await testDb.db.analyticsEvent.deleteMany();
+
+    expect(await queryService.getOverview(range)).toEqual(hourlyBaseline.overview);
+    expect(await queryService.getWorks(range)).toEqual(hourlyBaseline.works);
+    expect(await queryService.getWorkDetail(range, novel.id)).toEqual(hourlyBaseline.detail);
+    expect(await queryService.getWorkChapters(range, novel.id)).toEqual(hourlyBaseline.chapters);
+    expect(await queryService.workVisitCounts([novel.id])).toEqual(hourlyBaseline.workVisits);
     expect(
       await queryService.rankWorkIdsByMetrics({
         candidateIds: [novel.id],
@@ -505,7 +516,7 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
         skip: 0,
         take: 10,
       }),
-    ).toEqual(rawBaseline.ranked);
-    expect(await queryService.chapterVisitCounts([ch1.id])).toEqual(rawBaseline.chapterVisits);
+    ).toEqual(hourlyBaseline.ranked);
+    expect(await queryService.chapterVisitCounts([ch1.id])).toEqual(hourlyBaseline.chapterVisits);
   });
 });

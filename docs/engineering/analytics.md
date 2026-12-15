@@ -1,6 +1,6 @@
 # 阅读统计与多粒度聚合架构设计
 
-本文档定义 Moelian 匿名阅读统计子系统的端到端架构：主站埋点采集、跨端契约、明细月度分区落盘、`Hour` / `Day` / `Week` 三层集合化增量预聚合、跨时段延迟完读级联修补，以及贪心时间片混合查询引擎。
+本文档定义 Moelian 匿名阅读统计子系统的端到端架构：主站离散埋点采集、跨端契约、明细月度分区落盘、`Hour` / `Day` / `Week` 三层连续水位预聚合、`Hour` 暂存压缩清理、跨边界延迟完读级联修补，以及纯预聚合查询引擎。
 
 关联专题：
 
@@ -11,9 +11,11 @@
 
 阅读统计模块在不追踪个人身份、不启用轮询心跳的前提下，支撑三类核心业务能力：
 
-1. **公开端实时热榜**：`GET /public/works/popular` 基于过去 24 个已完成整点小时的阅读与完读热度排序。
+1. **公开端实时热榜**：`GET /public/works/popular` 基于 `WorkHourlyMetric` 过去 24 个已完成整点小时的阅读与完读热度排序。
 2. **管理端数据分析看板**：提供全站总览与按日趋势（`GET /admin/analytics/overview`）、实时待发脉冲（`GET /admin/analytics/pulse`）、作品阅读排行（`GET /admin/analytics/works`）、单作品趋势（`GET /admin/analytics/works/{id}`）及章节统计明细（`GET /admin/analytics/works/{id}/chapters`），支持最长 366 天自然日区间查询。
-3. **后台作品库与章节累计计数**：为后台作品列表/详情（`viewCount`、`chapterViewCount` 及按阅读量排序分页）与章节管理列表提供全历史累计加最新实时尾部的阅读计数。
+3. **后台作品库与章节累计计数**：为后台作品列表/详情（`viewCount`、`chapterViewCount` 及按阅读量排序分页）与章节管理列表提供全历史预聚合累计阅读计数。
+
+管理端数据分析与累计计数采用 **T+1 小时最终一致性**设计：查询期 **100% 读取预聚合指标表**，完全不回扫 `AnalyticsEvent` 原始分区表，不维护独立分桶账本表或跨存储水位。
 
 ```mermaid
 flowchart TB
@@ -27,40 +29,37 @@ flowchart TB
   end
 
   subgraph Storage["@moelian/db (PostgreSQL 17)"]
-    AE["AnalyticsEvent (北京时间自然月 RANGE 分区明细表)"]
-    ARB["AnalyticsRollupBucket (Hour / Day / Week 已物化桶账本)"]
-    AWM["AnalyticsWorkMetric (作品与章节 7 项指标三层预聚合)"]
-    AKM["AnalyticsKeywordMetric (按桶与归一化词热搜三层预聚合)"]
-    WHM["WorkHourlyMetric (公开端 24h 热榜轻量小时投影)"]
+    AE["AnalyticsEvent (北京时间自然月 RANGE 分区明细真源)"]
+    AWM["AnalyticsWorkMetric (作品与章节 7 项指标预聚合)"]
+    AKM["AnalyticsKeywordMetric (热搜词词频预聚合)"]
+    WHM["WorkHourlyMetric (公开端 24h 热榜小时投影)"]
   end
 
   subgraph Jobs["apps/api 定时聚合链路"]
     WMS["WorkMetricsScheduler (hourly :05 / daily 00:10 / weekly 周一 00:15)"]
-    AMS["AnalyticsMetricsService (集合化上卷 + 缺桶自愈 + 延迟完读级联修补)"]
+    AMS["AnalyticsMetricsService (连续水位推进 + Hour 压缩清理 + 延迟完读修补)"]
   end
 
-  subgraph Query["apps/api 查询链路"]
+  subgraph Query["apps/api 纯预聚合查询链路"]
     AQS["AnalyticsQueryService + AnalyticsMapper"]
-    AR["AnalyticsRepository + analytics-rollup.helper.ts"]
+    AR["AnalyticsRepository"]
     AAC["AdminAnalyticsController (/admin/analytics/*)"]
-    WS["WorksService / ChaptersService (后台累计阅读计数与热榜)"]
+    WS["WorksService / ChaptersService (后台累计阅读计数与公开端热榜)"]
   end
 
   UA -->|"异步 POST"| PAC --> AIS --> AE
   WMS -->|"JobRunnerService + Redis 锁"| AMS
-  AE -->|"整点小时提取"| AMS
-  AMS -->|"写入 / 级联刷新"| AWM & AKM & ARB & WHM
+  AE -->|"按水位范围提取"| AMS
+  AMS -->|"物化 / 压缩清理 / 级联上卷"| AWM & AKM & WHM
   AAC --> AQS --> AR
   WS --> AQS
   WHM -->|"过去 24 整点小时"| WS
-  ARB -->|"1. 加载有效覆盖桶"| AR
-  AWM & AKM -->|"2. Week -> Day -> Hour 命中"| AR
-  AE -->|"3. 未覆盖实时尾部 (< 1h 分区裁剪)"| AR
+  AWM & AKM -->|"纯预聚合索引读取"| AR
 ```
 
 ## 二、埋点事件模型与采集契约
 
-契约单一真源位于 `packages/contracts/src/public/analytics.ts`（`POST /public/analytics/events`，请求体上限 `64 KiB`，响应 `204 No Content`）。所有事件均按离散用户动作触发（零后台心跳定时器），携带客户端生成的 `eventId`（UUIDv7），服务端按 `event_id` 索引幂等去重。
+契约单一真源位于 `packages/contracts/src/public/analytics.ts`（`POST /public/analytics/events`，请求体上限 `64 KiB`，响应 `204 No Content`）。所有事件均按离散用户动作触发，携带客户端生成的 `eventId`（UUIDv7），服务端按 `event_id` 索引幂等去重。
 
 ### 1. 事件分类与落盘映射
 
@@ -78,9 +77,9 @@ flowchart TB
 - **已发布实体守卫**：`AnalyticsIngestService` 对 `detail`、`chapter`、`chapter_complete` 事件实时校验目标作品及章节处于 `Published` 且未软删除状态，不存在或未发布返回 `404 NOT_FOUND`，防止草稿预览污染线上阅读指标。
 - **最小化采集**：通用自定义扩展字段 `AnalyticsEventPropertiesSchema` 最多允许 16 个键值且仅接受 `number | boolean`，从协议层阻断自由文本隐私落库。
 
-## 三、存储模型与多粒度聚合表设计
+## 三、存储模型与多粒度预聚合表设计
 
-为消除长周期查询对 `AnalyticsEvent` 百万级原始明细行的全表重复扫描，系统在保留 `AnalyticsEvent` 分区明细真源的基础上，构建 `Hour`、`Day`、`Week` 三层同构预聚合模型。
+系统在保留 `AnalyticsEvent` 月度分区明细真源的基础上，仅用两张多粒度业务预聚合表（`AnalyticsWorkMetric`、`AnalyticsKeywordMetric`）与原有的 24h 热榜表（`WorkHourlyMetric`）支撑全站全部统计查询：
 
 ```mermaid
 erDiagram
@@ -94,12 +93,6 @@ erDiagram
     uuid reading_attempt_id
     uuid reading_session_id
     jsonb properties
-  }
-
-  AnalyticsRollupBucket {
-    AnalyticsGranularity granularity PK
-    timestamptz bucket_start PK
-    timestamptz updated_at
   }
 
   AnalyticsWorkMetric {
@@ -140,34 +133,29 @@ erDiagram
 
 | 数据表                   | 主键与二级索引                                                                                                                                    | 核心设计决策                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AnalyticsRollupBucket`  | `PK(granularity, bucket_start)`                                                                                                                   | **空桶显式确权**：即使凌晨某小时全站零事件，物化后仍写入该桶记录，使查询规划器无需为历史零流量时段回查 `AnalyticsEvent`。                                                                                                                                                                                                                                                         |
 | `AnalyticsWorkMetric`    | `PK(granularity, bucket_start, work_id, chapter_id)`<br>`IDX(granularity, work_id, bucket_start)`<br>`IDX(granularity, chapter_id, bucket_start)` | **作品与章节同表建模**：`chapter_id = 0` 哨兵代表无章节归属的作品级事件（详情访问、作品页分享），`chapter_id > 0` 代表章节级事件（自增主键恒 `>= 1`），规避复合主键 `NULL` 语义问题并同时支撑全站、单作与单章三类聚合。<br>**延迟关联作品元数据**：不设 `Work` 外键、不在物化期过滤软删或篇幅类型，查询期再关联 `Work` 表，确保作品后续改分类、改篇幅或软删除后历史报表即时生效。 |
 | `AnalyticsKeywordMetric` | `PK(granularity, bucket_start, norm_keyword)`                                                                                                     | 以 `LOWER(TRIM(kw))` 为归一化分组键，同时维护字典序最小展示词 `MIN(TRIM(kw))` 与搜索次数 `SUM(search_count)`。                                                                                                                                                                                                                                                                    |
-| `WorkHourlyMetric`       | `PK(stat_hour, work_id)`                                                                                                                          | 由 `AnalyticsWorkMetric` 的 `Hour` 层在同事务内汇总派生（仅保留阅读三项计数 `> 0` 的活跃作品行），服务公开端 24h 热榜并保障 `migrate -> api` 滚动升级期新旧实例完全兼容。                                                                                                                                                                                                         |
+| `WorkHourlyMetric`       | `PK(stat_hour, work_id)`                                                                                                                          | 由 `refreshHourlyMetrics` 在同事务内汇总派生（仅保留阅读三项计数 `> 0` 的活跃作品行），服务公开端 24h 热榜并保障滚动升级期新旧实例完全兼容。                                                                                                                                                                                                                                      |
 
-## 四、关键统计口径与数学不变量
+## 四、关键统计口径与生命周期不变量
 
-多粒度预聚合要做到与全量原始事件扫描**逐比特等价**，核心在于确保每个度量在时间轴与实体轴上的可结合性（Associativity）：
-
-### 1. 时区整数小时对齐不变量
+### 1. 时区对齐与三层生命周期（`Hour` 暂存互斥不变量）
 
 站点业务时区固定为 `SITE_TIME_ZONE = 'Asia/Shanghai'`（恒定 `UTC+08:00`，无夏令时跳变）：
 
-- **Hour 桶**：按 UTC 整点对齐 `[HH:00:00Z, +1h)`。
-- **Day 桶**：按北京时间自然日零点对齐 `[YYYY-MM-DD 00:00:00+08, +24h)`（即前一 UTC 日 `16:00:00Z`），**严格等于 24 个连续 `Hour` 桶的并集**。
-- **Week 桶**：按北京时间 ISO 自然周周一零点对齐 `[Monday 00:00:00+08, +7d)`，**严格等于 7 个连续 `Day` 桶的并集**。
-
-因此，`Day` 层无需再扫描 `AnalyticsEvent`，直接由 24 个 `Hour` 桶 `SUM` / `MIN` 上卷；`Week` 层直接由 7 个 `Day` 桶上卷。
+- **Hour 层（当日短期暂存）**：按 UTC 整点对齐 `[HH:00:00Z, +1h)`，**仅保存尚未被自然日任务压缩归档的近期已完成整点小时**（通常仅当日 0 至 23 个整点小时）。
+- **Day 层（长期趋势基石）**：按北京时间自然日零点对齐 `[YYYY-MM-DD 00:00:00+08, +24h)`。每日 `00:10` 压缩完成后，在**同一数据库事务内直接删除 `< todayStart` 的全部 `Hour` 行**，保证任意时刻 `Hour` 与 `Day` 在时间轴上**严格互斥（`Hour ∩ Day = ∅`）**，防止小时行无限堆积。
+- **Week 层（长区间与全历史加速层）**：按北京时间 ISO 自然周周一零点对齐 `[Monday 00:00:00+08, +7d)`，直接由已归档的 7 个 `Day` 桶 `SUM` / `MIN` 上卷生成；`Day` 层同时长期保留（单作品每年仅约 365 行），支撑最长 366 天的按日趋势折线。
 
 ### 2. 完读率（`completionRate`）跨桶可加性与延迟完读修补
 
 完读率定义为 `completedAttempts / attempts`（`attempts = 0` 时为 `null`）：
 
-- **唯一归属起点**：每次阅读尝试 `(reading_attempt_id, reading_session_id, work_id, chapter_id)` 按其**全局首次 `chapter_view` 时间戳**落入唯一一个 `Hour` 桶（通过 `NOT EXISTS` 排除在当前切片起点前已出现过的重复重试上报）。
-- **完读归因不依赖窗口右边界**：只要该阅读尝试在此后任意时刻收到匹配的 `chapter_complete`（`c.received_at >= s.received_at`，经 `reading_attempt_id` 二级索引局部 `EXISTS` 点查），即记入该起点桶的 `completed_attempts`。
-- **可加性结论**：每个阅读尝试在全时间轴仅归属唯一整点小时桶，故 `reading_attempts` 与 `completed_attempts` 在 `Hour → Day → Week` 及 `章节 → 作品 → 全站` 任意组合汇总时均可直接求和，最终再由 `SUM(completed_attempts) / SUM(reading_attempts)` 派生 `completionRate`。
+- **唯一归属起点**：每次阅读尝试 `(reading_attempt_id, reading_session_id, work_id, chapter_id)` 按其**全局首次 `chapter_view` 时间戳**落入唯一时间桶（通过 `NOT EXISTS` 排除在当前聚合区间起点前已出现过的重复进入上报，区间内部由 `DISTINCT ON` 取最早一条）。
+- **完读归因不依赖窗口右边界**：只要该阅读尝试在此后任意时刻收到匹配的 `chapter_complete`（`c.received_at >= s.received_at`），即记入该起点桶的 `completed_attempts`。
+- **可加性结论**：每个阅读尝试在全时间轴仅归属唯一时间点，故 `reading_attempts` 与 `completed_attempts` 在跨时段、跨章节汇总时均可直接求和，最终由 `SUM(completed_attempts) / SUM(reading_attempts)` 派生 `completionRate`。
 
-当读者在跨小时、跨午夜甚至跨周边界（如周日 `23:50` 进入章节、周一 `00:25` 读完，此时周日的 `Hour`、`Day` 与上周 `Week` 桶均已生成）完成阅读时，`refreshHourlyMetrics` 会在单事务内执行**延迟完读级联修补**：
+当读者跨小时、跨午夜甚至跨周边界读完章节（如周日 `23:50` 进入章节、周一 `00:25` 读完，此时周日已压缩为 `Day` 且上周已上卷为 `Week`）时，`refreshHourlyMetrics` 会在单事务内执行**延迟完读级联修补**，且绝不向已归档历史日回写任何冗余 `Hour` 行：
 
 ```mermaid
 sequenceDiagram
@@ -176,83 +164,74 @@ sequenceDiagram
   participant DB as PostgreSQL (单事务)
 
   Cron->>Svc: refreshHourlyMetrics(Monday 01:05+08)
-  Svc->>DB: 1. findLateCompletedHoursInTx([00:00+08, 01:00+08))
-  Note over DB: 发现 00:25 的 chapter_complete 对应首次 chapter_view 在周日 23:50+08
+  Svc->>DB: 1. 物化当日未压缩整点 [00:00+08, 01:00+08) 至 Hour
+  Svc->>DB: 2. findLateCompletedHoursInTx([00:00+08, 01:00+08))
+  Note over DB: 发现 00:25 的 chapter_complete 对应首次 chapter_view 在周日 23:50+08 (< compactedDayEnd)
   DB-->>Svc: touchedHours = [Sunday 23:00+08]
-  Svc->>DB: 2. materializeHoursInTx([Sunday 23:00+08, Monday 00:00+08])
-  Svc->>DB: 3. 检测 Sunday Day 桶已存在 -> 重算 Sunday Day (24 个 Hour 桶汇总)
-  Svc->>DB: 4. 检测上周 Week 桶已存在 -> 重算上周 Week (7 个 Day 桶汇总)
-  DB-->>Svc: 提交事务，Hour / Day / Week 三层完读计数同步更新
+  Svc->>DB: 3. 直接重算周日 [Sunday 00:00+08, Monday 00:00+08) 覆盖 Day (不写 Hour)
+  Svc->>DB: 4. 检测周日 < compactedWeekEnd -> 由 Day 重新上卷刷新上周 Week
+  DB-->>Svc: 提交事务，Day / Week 完读计数同步生效且维持 Hour ∩ Day = ∅
 ```
 
 ### 3. 热搜词（`hotKeywords`）结合律
 
-归一化键 `norm_keyword = LOWER(kw)` 固定不变，展示词取 `MIN(display_keyword)`，次数取 `SUM(search_count)`；因 $\min(\min(A), \min(B)) = \min(A \cup B)$，跨任意层桶合并后的展示词与词频排序（`ORDER BY count DESC, norm_keyword ASC LIMIT 10`）与原始全表聚合完全一致。
+归一化键 `norm_keyword = LOWER(kw)` 固定不变，展示词取 `MIN(display_keyword)`，次数取 `SUM(search_count)`；因 $\min(\min(A), \min(B)) = \min(A \cup B)$，跨 `Week`、`Day`、`Hour` 任意合并后的展示词与词频排序（`ORDER BY count DESC, norm_keyword ASC LIMIT 10`）与原始全表聚合一致。
 
-## 五、分层增量聚合流水线与自愈机制
+## 五、连续水位推进与自愈聚合流水线
 
-定时任务统一注册在 `WorkMetricsScheduler`（`apps/api/src/jobs/work-metrics/work-metrics.scheduler.ts`），委托 `JobRunnerService` 与 `@nestjs/locks` Redis 分布式锁互斥执行，全部支持 `POST /admin/jobs/{name}/trigger` 传入确定性 `{ runAt }` 手动回放：
+定时任务统一注册在 `WorkMetricsScheduler`（`apps/api/src/jobs/work-metrics/work-metrics.scheduler.ts`），委托 `JobRunnerService` 与 `@nestjs/locks` Redis 分布式锁互斥执行，全部支持 `POST /admin/jobs/{name}/trigger` 传入确定性 `{ runAt }` 手动回放。
 
-| 任务名称              | Cron 周期（`Asia/Shanghai`）     | 入口方法                      | 确定性聚合窗口与自愈行为                                                                                                                                          |
-| --------------------- | -------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `work-metrics.hourly` | `0 5 * * * *`（每小时 `:05`）    | `refreshHourlyMetrics(runAt)` | 物化 `floorToUtcHour(runAt) - 1h` 整点小时；反查并级联重算该小时内延迟完读命中的历史 `Hour` / `Day` / `Week` 桶。                                                 |
-| `work-metrics.daily`  | `0 10 0 * * *`（每日 `00:10`）   | `refreshDailyMetrics(runAt)`  | 汇总 `runAt` 前一北京时间自然日；若当日 24 个 `Hour` 桶存在停机漏跑缺口，先以单次集合 SQL 补齐缺失 `Hour` 桶再上卷 `Day` 桶，并在所属 `Week` 桶已存在时联动刷新。 |
-| `work-metrics.weekly` | `0 15 0 * * 1`（每周一 `00:15`） | `refreshWeeklyMetrics(runAt)` | 汇总 `runAt` 前一北京时间自然周（周一 `00:00` 起 7 天）；若 7 个 `Day` 桶（及其底层 `Hour` 桶）存在缺失，先集合化补齐再上卷 `Week` 桶。                           |
+系统直接利用指标表主键前缀索引读取 `MAX(bucket_start)` 作为连续水位（无需独立分桶元数据表或 Redis 水位）：
 
-- **集合化零循环 SQL**：多小时补齐（`mergeHoursToSlices` 合并连续缺口时间片）与多周期上卷（`unnest(periodStarts)` 关联聚合）均在单条 SQL 语句内完成批处理，无循环串行 `await`。
-- **存量迁移即刻生效**：迁移 `20261215103000_add_analytics_rollup_tables` 在建表时对当前 UTC 整点之前的历史事件一次性回填全部已完成 `Hour`、`Day`、`Week` 桶，新版本上线首请求即可命中预聚合。
+| 任务名称              | Cron 周期（`Asia/Shanghai`）     | 入口方法                      | 连续水位推进与原子压缩行为                                                                                                                                                 |
+| --------------------- | -------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `work-metrics.hourly` | `0 5 * * * *`（每小时 `:05`）    | `refreshHourlyMetrics(runAt)` | 从 `GREATEST(compactedDayEnd, lastHourEnd)` 连续追平至 `floorToUtcHour(runAt)`，单条区间 SQL 补齐停机期间所有未归档整点小时，并级联修补跨边界延迟完读命中的 `Day`/`Week`。 |
+| `work-metrics.daily`  | `0 10 0 * * *`（每日 `00:10`）   | `refreshDailyMetrics(runAt)`  | 从 `compactedDayEnd` 连续压缩至 `siteDayStartOf(runAt)` 写入 `Day`，**同事务 `DELETE` `< todayStart` 的全部 `Hour` 暂存行**，并在命中已归档周时级联刷新 `Week`。           |
+| `work-metrics.weekly` | `0 15 0 * * 1`（每周一 `00:15`） | `refreshWeeklyMetrics(runAt)` | 若 `compactedDayEnd < currentWeekStart` 先补齐 `Day` 并清理过期 `Hour`，再从 `compactedWeekEnd` 连续将已完成自然周的 `Day` 行上卷写入 `Week`。                             |
 
-## 六、贪心多粒度 + 实时尾部混合查询引擎
+- **集合化零循环 SQL**：无论是追平多个连续小时、多个自然日还是多个自然周，全部通过单一 `[rangeStart, rangeEnd)` 区间查询一次性集合化写入，无逐桶循环 `await`。
+- **存量迁移与开发种子即刻生效**：迁移 `20261215103000_add_analytics_rollup_tables`（以及本地开发 `scripts/seed/database.mts`）对过去完整北京自然日直接落 `Day`、完整自然周上卷落 `Week`，`Hour` 仅物化当日已完成小时，天然满足 `Hour ∩ Day = ∅`。
 
-查询规划逻辑作为无状态纯函数收敛在 `apps/api/src/modules/analytics/analytics-rollup.helper.ts`，由 `AnalyticsRepository` 统一编排。
+## 六、纯预聚合查询引擎
 
-### 1. 时间窗口贪心切分流程
+所有管理端报表与作品/章节累计计数收敛在 `AnalyticsRepository`（`apps/api/src/modules/analytics/analytics.repository.ts`），根据查询形态采用两类极简纯预聚合 SQL：
 
-对于任意左闭右开目标区间 `[rangeStart, rangeEnd)`，规划器根据查询是否需要保留「按日序列点」选择最大粒度上限 `maxGranularity`：
+### 1. 按日趋势查询（`Day + Hour` 无缝直读）
 
-- **需要按日趋势序列**（`overview.trend`、`workDetail.trend`）：`maxGranularity = 'Day'`（仅使用 `Day` → `Hour` → 原始尾部，确保每周 7 天不会被折叠成单个周点）。
-- **区间总计或全量累计**（`works` 排行、`workChapters` 排行、`hotKeywords`、作品库/章节全量累计阅读数）：`maxGranularity = 'Week'`（优先整周跳跃 `Week` → 边缘散日 `Day` → 当日已完成整点 `Hour` → 原始尾部）。
+由于写入侧严格保证 `Hour ∩ Day = ∅`（历史日仅有 `Day`、今日已完成整点仅有 `Hour`），按日趋势查询（`queryDailyMetricRows`，服务于全站总览趋势与单作品详情趋势）无需任何时间片裁剪逻辑：
+
+- 直接筛选 `granularity IN ('Day', 'Hour') AND bucket_start >= $start AND bucket_start < $end`，按北京时间自然日 `YYYY-MM-DD` 分组求和即可在单次索引扫描内输出历史与今日的完整按日序列。
+
+### 2. 区间总计与全历史累计（`week_span` 周主干 + 日时边缘）
+
+由于 `work-metrics.weekly` 按水位连续推进，`[MIN(Week), MAX(Week) + 7d)` 覆盖的完整周区间恒为连续无洞的整周集合。区间总计（作品排行、章节排行、热搜词）与全历史累计（后台作品列表/详情访问量、按阅读量排序分页、章节列表阅读量）通过轻量 `week_span` CTE（命中主键 `(granularity, bucket_start)` 首尾两次 B-Tree 端点探针）自动二分：
 
 ```mermaid
 flowchart LR
-  S["输入区间 [start, end) 与有效覆盖桶"] --> W{"允许 Week 且整周已物化?"}
-  W -->|"是"| AW["选入 Week 桶, 游标 +7d"] --> N["继续直至 cursor == end"]
-  W -->|"否"| D{"整日已物化?"}
-  D -->|"是"| AD["选入 Day 桶, 游标 +1d"] --> N
-  D -->|"否"| H{"整点小时已物化?"}
-  H -->|"是"| AH["选入 Hour 桶, 游标 +1h"] --> N
-  H -->|"否"| AR["并入相邻连续 rawSlices, 游标 +1h"] --> N
+  Q["查询区间 [start, end) 或全历史"] --> WS["主键端点探针求已物化完整周跨度 [w_start, w_end)"]
+  WS --> B1["主干分支: granularity = 'Week' 且位于 [w_start, w_end)"]
+  WS --> B2["首尾边缘分支: granularity IN ('Day', 'Hour') 且位于 [w_start, w_end) 之外"]
+  B1 & B2 --> U["UNION ALL 汇总排序与分页 (零原始表扫描)"]
 ```
 
-以一次跨 36 天的作品排行查询（如 `2026-11-11` 至 `2026-12-15 18:28`）为例：
+### 3. 查询端点与索引映射矩阵
 
-- 历史完整周命中 **4 个 `Week` 桶**，首尾不足一周的完整日命中 **6 个 `Day` 桶**，今日已过去整点命中 **18 个 `Hour` 桶**；
-- `rawSlices` 仅剩 **`[12-15 18:00, 12-16 00:00)`** 单一区间（实际仅含最近 28 分钟的新增明细），PostgreSQL 自动裁剪掉其余 14 张月度分区。
-- 若在未跑任何定时任务的单测或极端停机场景下，`rawSlices` 自动合并退化为单一 `[start, end)` 区间，保证零静默丢数。
-
-### 2. 分桶元数据裁剪与同构合并
-
-- **元数据防膨胀（`loadCoveredBuckets`）**：读取 `AnalyticsRollupBucket` 时，在 SQL 层自动过滤掉「已被区间内完整 `Day` 桶覆盖的 `Hour` 桶」（全量累计查询中进一步过滤掉「已被 `Week` 桶覆盖的 `Day` 桶」）。即使系统连续运行多年，单次查询加载的分桶元数据也稳定在百行量级。
-- **预聚合与原始尾部同构合并**：预聚合分支通过 `unnest(granularityList, bucketStarts)` 精准驱动索引扫描，原始尾部分支调用与小时物化完全一致的 `buildRaw*RowsSql`，两路输出相同列结构后经 `UNION ALL` 一次性完成汇总排序与分页。
-
-### 3. 查询端点与粒度映射矩阵
-
-| 消费入口 / 接口                              | 服务方法                                   | 最大预聚合粒度                                                                | 实时尾部扫描范围                                         |
-| -------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `GET /admin/analytics/overview`              | `AnalyticsQueryService.getOverview`        | 按日趋势：`Day`<br>热搜词：`Week`                                             | 仅未物化的当前整点小时（共享单次 `loadCoveredBuckets`）  |
-| `GET /admin/analytics/pulse`                 | `AnalyticsQueryService.getPulse`           | 直接查 `Chapter` 主表                                                         | 不涉及 `AnalyticsEvent`                                  |
-| `GET /admin/analytics/works`                 | `AnalyticsQueryService.getWorks`           | `Week`                                                                        | 仅未物化的当前整点小时                                   |
-| `GET /admin/analytics/works/{id}`            | `AnalyticsQueryService.getWorkDetail`      | `Day`（命中 `(granularity, work_id, bucket_start)` 索引）                     | 仅当前整点小时 + 该作品索引过滤                          |
-| `GET /admin/analytics/works/{id}/chapters`   | `AnalyticsQueryService.getWorkChapters`    | `Week`（命中 `(granularity, work_id, bucket_start)` 索引且 `chapter_id > 0`） | 仅当前整点小时 + 该作品索引过滤                          |
-| `GET /admin/works` / `GET /admin/works/{id}` | `workVisitCounts` / `rankWorkIdsByMetrics` | `Week`（全历史 `planAllTimeRollup`）                                          | 仅首尾未物化开放边界（触发 `AnalyticsEvent` 月分区裁剪） |
-| `GET /admin/works/{workId}/chapters`         | `chapterVisitCounts`                       | `Week`（命中 `(granularity, chapter_id, bucket_start)` 索引）                 | 仅首尾未物化开放边界（触发月分区裁剪）                   |
-| `GET /public/works/popular`                  | `WorksRepository.listPopularForPublic`     | `WorkHourlyMetric`（过去 24 整点小时）                                        | 不扫原始表                                               |
+| 消费入口 / 接口                              | 服务方法                                   | 读取粒度与使用索引                                                            |
+| -------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `GET /admin/analytics/overview`              | `AnalyticsQueryService.getOverview`        | 按日趋势：`Day + Hour` 直读<br>热搜词：`Week` 主干 + `Day/Hour` 边缘          |
+| `GET /admin/analytics/pulse`                 | `AnalyticsQueryService.getPulse`           | 直接查 `Chapter` 主表                                                         |
+| `GET /admin/analytics/works`                 | `AnalyticsQueryService.getWorks`           | `Week` 主干 + `Day/Hour` 边缘（主键 `(granularity, bucket_start)` 范围扫描）  |
+| `GET /admin/analytics/works/{id}`            | `AnalyticsQueryService.getWorkDetail`      | `Day + Hour` 直读（命中 `(granularity, work_id, bucket_start)` 二级索引）     |
+| `GET /admin/analytics/works/{id}/chapters`   | `AnalyticsQueryService.getWorkChapters`    | `Week` 主干 + `Day/Hour` 边缘（命中 `(granularity, work_id, bucket_start)`）  |
+| `GET /admin/works` / `GET /admin/works/{id}` | `workVisitCounts` / `rankWorkIdsByMetrics` | 全历史 `Week` 主干 + `Day/Hour` 边缘（命中 `(granularity, work_id, ...)`）    |
+| `GET /admin/works/{workId}/chapters`         | `chapterVisitCounts`                       | 全历史 `Week` 主干 + `Day/Hour` 边缘（命中 `(granularity, chapter_id, ...)`） |
+| `GET /public/works/popular`                  | `WorksRepository.listPopularForPublic`     | `WorkHourlyMetric`（过去 24 整点小时）                                        |
 
 ## 七、代码分层职责与验证清单
 
 ### 1. 目录与职责边界
 
-严格遵循 [api.md](../agents/api.md) 四层单向依赖流（`jobs → modules → infra`）与表写归属矩阵（`AnalyticsEvent`、`AnalyticsRollupBucket`、`AnalyticsWorkMetric`、`AnalyticsKeywordMetric`、`WorkHourlyMetric` 均由 `modules/analytics` 独占写入）：
+严格遵循 [api.md](../agents/api.md) 四层单向依赖流（`jobs → modules → infra`）与表写归属矩阵（`AnalyticsEvent`、`AnalyticsWorkMetric`、`AnalyticsKeywordMetric`、`WorkHourlyMetric` 均由 `modules/analytics` 独占写入）：
 
 ```text
 apps/api/src/
@@ -264,10 +243,10 @@ apps/api/src/
     ├── public-analytics.controller.ts      # POST /public/analytics/events oRPC 入口
     ├── admin-analytics.controller.ts       # /admin/analytics/* 5 个管理端 oRPC 入口
     ├── analytics-ingest.service.ts         # 埋点 event_id 幂等校验、目标实体核验与明细落库
-    ├── analytics-metrics.service.ts        # 小时物化、日/周集合化上卷、缺桶自愈与延迟完读级联修补
+    ├── analytics-metrics.service.ts        # 连续水位推进、Hour 压缩清理、Week 上卷与延迟完读修补
     ├── analytics-query.service.ts          # 管理端分析编排与跨模块作品/章节累计访问计数门面
-    ├── analytics.repository.ts             # 分桶元数据裁剪加载与多粒度 + 实时尾部原生 SQL 查询
-    ├── analytics-rollup.helper.ts          # 纯函数：时间桶边界、贪心窗口规划与同构原始切片 SQL 构造
+    ├── analytics.repository.ts             # 纯预聚合原生 SQL 查询（Day+Hour 直读与 week_span 加速）
+    ├── analytics-rollup.helper.ts          # 纯函数：时间桶边界计算与原始事件聚合 SQL 构造
     └── analytics.mapper.ts                 # 纯转换：补齐空日期趋势点、完读率派生与封面 URL 映射
 ```
 
@@ -275,7 +254,7 @@ apps/api/src/
 
 - **存量迁移回放与分区裁剪测试**：
   `pnpm exec vitest run packages/db/tests/analyticsRollupMigration.spec.ts packages/db/tests/analyticsPartitions.spec.ts apps/api/tests/integration/analytics-partitions.spec.ts`
-- **定时聚合幂等、级联修补与混合查询等价性单测**（含删除已归档原始事件后对比全量原始基线）：
+- **连续水位推进、`Hour` 压缩清理、延迟完读级联修补与纯预聚合等价性单测**：
   `pnpm exec vitest run apps/api/tests/unit/jobs/work-metrics.spec.ts apps/api/tests/unit/modules/analytics.spec.ts`
 - **管理端任务列表与手动触发契约 E2E**：
   `pnpm exec vitest run apps/api/tests/e2e/api-full-contract.spec.ts`

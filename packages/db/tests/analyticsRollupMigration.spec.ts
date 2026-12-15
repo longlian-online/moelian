@@ -6,7 +6,7 @@ import { withPglite } from './migration-test-helpers';
 const ANALYTICS_ROLLUP_MIGRATION = '20261215103000_add_analytics_rollup_tables';
 
 describe('packages/db analytics multi-granularity rollup migration', () => {
-  it('存量历史埋点在执行聚合迁移时自动回填周/日/小时三层快照，且保留当前未结束整点小时为实时尾部', async () => {
+  it('存量历史埋点按自然日与自然周直接回填 Day/Week，历史日不落冗余 Hour 行且隔离未结束当前整点小时', async () => {
     const names = await listMigrationNames();
     const rollupIndex = names.indexOf(ANALYTICS_ROLLUP_MIGRATION);
     expect(rollupIndex).toBe(names.length - 1);
@@ -17,7 +17,7 @@ describe('packages/db analytics multi-granularity rollup migration', () => {
       }
 
       // 2026-11-30（周一）至 2026-12-06（周日）构成完整北京自然周；
-      // 同时写入当前未完成整点小时事件，验证不会被提前冻结进已完成小时桶。
+      // 同时写入当前未完成整点小时事件，验证不会被提前写入已完成小时预聚合。
       await db.exec(`
         INSERT INTO "AnalyticsEvent" (
           "event_id",
@@ -41,13 +41,23 @@ describe('packages/db analytics multi-granularity rollup migration', () => {
 
       await db.exec(await readMigrationSql(ANALYTICS_ROLLUP_MIGRATION));
 
-      const currentHourBucket = await db.query<{ cnt: number }>(
+      const invalidHours = await db.query<{ cnt: number }>(
         `SELECT COUNT(*)::integer AS cnt
-         FROM "AnalyticsRollupBucket"
+         FROM "AnalyticsWorkMetric"
          WHERE "granularity" = 'Hour'
-           AND "bucket_start" >= date_trunc('hour', CURRENT_TIMESTAMP)`,
+           AND (
+             "bucket_start" >= date_trunc('hour', CURRENT_TIMESTAMP)
+             OR "bucket_start" < date_trunc('day', date_trunc('hour', CURRENT_TIMESTAMP) AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai'
+           )`,
       );
-      expect(currentHourBucket.rows[0]?.cnt).toBe(0);
+      expect(invalidHours.rows[0]?.cnt).toBe(0);
+
+      const dayCount = await db.query<{ cnt: number }>(
+        `SELECT COUNT(DISTINCT "bucket_start")::integer AS cnt
+         FROM "AnalyticsWorkMetric"
+         WHERE "granularity" = 'Day'`,
+      );
+      expect(dayCount.rows[0]?.cnt).toBe(2);
 
       const weekMetric = await db.query<{
         detail_views: string;

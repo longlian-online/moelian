@@ -63,7 +63,7 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
     await testDb.close();
   });
 
-  it('跨月分区表按北京时间切分总览、热搜词、完读率、排行，并实时输出作品与章节计数', async () => {
+  it('跨月分区表经预聚合后按北京时间切分总览、热搜词、完读率、排行及作品与章节累计计数', async () => {
     const partitions = await testDb.pg.query<{ partition_name: string; cnt: number }>(`
       SELECT tableoid::regclass::text AS partition_name, count(*)::integer AS cnt
       FROM "AnalyticsEvent"
@@ -74,6 +74,9 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
       { partition_name: '"AnalyticsEvent_202611"', cnt: 3 },
       { partition_name: '"AnalyticsEvent_202612"', cnt: 4 },
     ]);
+
+    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T16:05:00.000Z'));
+    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T17:05:00.000Z'));
 
     const overview = await queryService.getOverview({
       start: '2026-11-30',
@@ -173,8 +176,6 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
     expect(chapterVisits.get(10)).toBe(1);
     expect(chapterVisits.get(11)).toBe(1);
 
-    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T16:05:00.000Z'));
-    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T17:05:00.000Z'));
     const hourlyRows = await testDb.db.workHourlyMetric.findMany({
       where: { work_id: 1 },
       orderBy: { stat_hour: 'asc' },
@@ -183,5 +184,11 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
       { detail_views: 1n, chapter_views: 1n, chapter_completions: 1n },
       { detail_views: 0n, chapter_views: 1n, chapter_completions: 0n },
     ]);
+
+    // 将 11-30 压缩为 Day 并自动清理当日 Hour 暂存行后，与 12-01 Hour 混合读取结果完全不变
+    await metricsService.refreshDailyMetrics(new Date('2026-11-30T16:10:00.000Z'));
+    expect(await queryService.getOverview({ start: '2026-11-30', end: '2026-12-01' })).toEqual(
+      overview,
+    );
   });
 });

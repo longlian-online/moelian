@@ -240,9 +240,15 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     const attemptId = randomUUID();
     const sessionId = randomUUID();
 
-    // 周日 23:50 北京时间（2026-12-06T15:50Z）开始阅读并产生搜索
+    // 周日 23:50 北京时间（2026-12-06T15:50Z）开始阅读并产生搜索，先跑两次小时聚合（含漏跑一小时自动追平）
     await testDb.db.analyticsEvent.createMany({
       data: [
+        {
+          event_id: randomUUID(),
+          event_type: 'work_detail_view',
+          work_id: 20,
+          received_at: new Date('2026-12-06T13:20:00.000Z'),
+        },
         {
           event_id: randomUUID(),
           event_type: 'chapter_view',
@@ -261,11 +267,36 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       ],
     });
 
-    // 周一 00:10 / 00:15 北京时间触发日聚合与周聚合（自动补齐未跑过的整点小时与自然日）
+    // 跳过 14:05 与 15:05，直接运行 16:05 小时聚合：水位连续追平 13:00Z..16:00Z
+    await metricsService.refreshHourlyMetrics(new Date('2026-12-06T16:05:00.000Z'));
+    expect(
+      await testDb.db.analyticsWorkMetric.count({
+        where: { granularity: AnalyticsGranularity.Hour },
+      }),
+    ).toBe(2);
+    expect(
+      await testDb.db.analyticsKeywordMetric.count({
+        where: { granularity: AnalyticsGranularity.Hour },
+      }),
+    ).toBe(1);
+
+    // 周一 00:10 / 00:15 北京时间触发日聚合与周聚合：压缩落 Day 并同事务清理已归档 Hour 暂存行
     const dailyRunAt = new Date('2026-12-06T16:10:00.000Z');
     const dailyFirst = await metricsService.refreshDailyMetrics(dailyRunAt);
     expect(dailyFirst).toMatchObject({ statDate: '2026-12-06', workCount: 1 });
     expect(await metricsService.refreshDailyMetrics(dailyRunAt)).toEqual(dailyFirst);
+    expect(
+      await testDb.db.analyticsWorkMetric.count({
+        where: { granularity: AnalyticsGranularity.Hour },
+      }),
+    ).toBe(0);
+    expect(
+      await testDb.db.analyticsKeywordMetric.count({
+        where: { granularity: AnalyticsGranularity.Hour },
+      }),
+    ).toBe(0);
+    // 公开端 24h 热榜依赖的 WorkHourlyMetric 保持不受影响
+    expect(await testDb.db.workHourlyMetric.count({ where: { work_id: 20 } })).toBe(2);
 
     const weeklyRunAt = new Date('2026-12-06T16:15:00.000Z');
     const weeklyFirst = await metricsService.refreshWeeklyMetrics(weeklyRunAt);
@@ -285,7 +316,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       completed_attempts: 0n,
     });
 
-    // 周一 00:25 北京时间（2026-12-06T16:25Z）读者读完章节，01:05 小时聚合应级联回补周日 Hour/Day 与上周 Week
+    // 周一 00:25 北京时间（2026-12-06T16:25Z）读者读完章节，01:05 小时聚合级联修补周日 Day 与上周 Week 且不回写过期 Hour 行
     await testDb.db.analyticsEvent.create({
       data: {
         event_id: randomUUID(),
@@ -298,6 +329,15 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       },
     });
     await metricsService.refreshHourlyMetrics(new Date('2026-12-06T17:05:00.000Z'));
+
+    expect(
+      await testDb.db.analyticsWorkMetric.count({
+        where: {
+          granularity: AnalyticsGranularity.Hour,
+          bucket_start: { lt: new Date('2026-12-06T16:00:00.000Z') },
+        },
+      }),
+    ).toBe(0);
 
     const afterLateComplete = await testDb.db.analyticsWorkMetric.findFirstOrThrow({
       where: {

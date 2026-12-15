@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
@@ -33,9 +34,11 @@ import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅读量排序）', () => {
   let testDb: PgliteTestDb;
   let service: WorksService;
+  let metricsService: AnalyticsMetricsService;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
+    metricsService = new AnalyticsMetricsService(testDb.db);
     const storage = createFakeStorage();
     const orchestrator = createFakeOrchestrator();
     const logger = {
@@ -388,7 +391,9 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
         })),
       ],
     });
-    // 写入与实时事件口径相反的小时表数据，验证后台统计完全以 AnalyticsEvent 为准
+    // 先生成 AnalyticsWorkMetric 预聚合行，再将 WorkHourlyMetric 篡改为相反口径以验证后台累计计数不读 24h 热榜表
+    await metricsService.refreshHourlyMetrics(new Date('2026-12-01T01:05:00.000Z'));
+    await testDb.db.workHourlyMetric.deleteMany();
     await testDb.db.workHourlyMetric.createMany({
       data: [
         {
