@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { BookOpen, Clock, Eye } from 'lucide-react';
+import { BookOpen, Eye, Share2 } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 
 import { IconBadge } from '@/components/IconBadge';
@@ -35,13 +35,13 @@ describe('IconBadge & StatCard', () => {
           value={20_680}
         />
         <StatCard
-          footnote={<span>有效采样口径</span>}
-          hint="按主站有效活跃时长口径统计"
-          icon={<Clock />}
-          label="活跃停留"
+          footnote={<span>公开页分享口径</span>}
+          hint="按作品分享点击次数统计"
+          icon={<Share2 />}
+          label="作品分享"
           tone="neutral"
           trend={{ direction: 'down', label: '-1.2%' }}
-          value="06:42"
+          value="642"
         />
       </div>,
     );
@@ -50,10 +50,10 @@ describe('IconBadge & StatCard', () => {
     expect(screen.getByText('较上周期 +12.4%')).toBeTruthy();
     expect(screen.getByText('20,680')).toBeTruthy();
     expect(screen.getByText('完读率 75.7%')).toBeTruthy();
-    expect(screen.getByText('06:42')).toBeTruthy();
+    expect(screen.getByText('642')).toBeTruthy();
     expect(screen.getByText('-1.2%')).toBeTruthy();
-    expect(screen.getByText('有效采样口径')).toBeTruthy();
-    expect(screen.getByLabelText('活跃停留口径说明')).toBeTruthy();
+    expect(screen.getByText('公开页分享口径')).toBeTruthy();
+    expect(screen.getByLabelText('作品分享口径说明')).toBeTruthy();
 
     const progressFill = container.querySelector('[style*="scaleX(1)"]');
     expect(progressFill).toBeTruthy();

@@ -258,16 +258,6 @@ model AnalyticsWorkMetric {
   @@index([granularity, chapter_id, bucket_start])
 }
 
-model AnalyticsStayMetric {
-  granularity  AnalyticsGranularity
-  bucket_start DateTime             @db.Timestamptz(0)
-  visit_id     String               @db.Uuid
-  duration_ms  BigInt
-  updated_at   DateTime             @default(now()) @db.Timestamptz(3)
-
-  @@id([granularity, bucket_start, visit_id])
-}
-
 model AnalyticsKeywordMetric {
   granularity     AnalyticsGranularity
   bucket_start    DateTime             @db.Timestamptz(0)

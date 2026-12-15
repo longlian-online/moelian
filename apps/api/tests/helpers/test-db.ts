@@ -17,7 +17,6 @@ export const resetApiTestDatabase = async (db: DbClient): Promise<void> => {
   await db.analyticsEvent.deleteMany();
   await db.analyticsRollupBucket.deleteMany();
   await db.analyticsWorkMetric.deleteMany();
-  await db.analyticsStayMetric.deleteMany();
   await db.analyticsKeywordMetric.deleteMany();
   await db.workHourlyMetric.deleteMany();
   await db.readerClassificationSubmissionTag.deleteMany();

@@ -152,7 +152,7 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     });
   });
 
-  it('总览支持 lengthType、hotKeywords、classificationCount、pulse、单作无 averageStayMs 趋势及实时累计计数', async () => {
+  it('总览支持 lengthType、hotKeywords、classificationCount、pulse、单作趋势及实时累计计数', async () => {
     const cover = await testDb.db.resource.create({
       data: {
         type: ResourceType.Cover,
@@ -232,8 +232,6 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
 
     const day1 = new Date('2026-11-30T10:15:00.000Z');
     const day3 = new Date('2026-12-02T10:00:00.000Z');
-    const visit1 = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1';
-    const visit2 = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2';
 
     await ingestService.recordEvent({ kind: 'detail', eventId: randomUUID(), id: manga.id }, day1);
     await ingestService.recordEvent(
@@ -255,24 +253,6 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
         readingSessionId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
       },
       new Date(day1.getTime() + 5000),
-    );
-    await ingestService.recordEvent(
-      {
-        kind: 'custom',
-        eventId: randomUUID(),
-        eventCode: 'moelian.site_stay',
-        properties: { siteVisitId: visit1, durationMs: 3000 },
-      },
-      day1,
-    );
-    await ingestService.recordEvent(
-      {
-        kind: 'custom',
-        eventId: randomUUID(),
-        eventCode: 'moelian.site_stay',
-        properties: { siteVisitId: visit2, durationMs: 5000 },
-      },
-      day3,
     );
     await ingestService.recordEvent(
       {
@@ -308,7 +288,6 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       lengthType: LengthType.Short,
     });
     expect(dashboard.overview.detailViews).toBe(1);
-    expect(dashboard.overview.averageStayMs).toBe(4000);
     expect(dashboard.classificationCount).toBe(1);
     expect(dashboard.hotKeywords).toEqual([{ keyword: 'Yuri', count: 2 }]);
     expect(dashboard.trend.map((day) => day.date)).toEqual([
@@ -340,7 +319,6 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       manga.id,
     );
     expect(workDetail.work.lengthType).toBe(LengthType.Short);
-    expect(workDetail.trend[0]).not.toHaveProperty('averageStayMs');
 
     const workChapters = await queryService.getWorkChapters(
       { start: '2026-11-30', end: '2026-12-02' },
@@ -410,8 +388,6 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     const dayTime = new Date('2026-12-07T03:10:00.000Z');
     const hourTime = new Date('2026-12-08T01:15:00.000Z');
     const tailTime = new Date('2026-12-08T02:20:00.000Z');
-    const crossDayVisit = randomUUID();
-    const todayVisit = randomUUID();
     const attemptWeek = randomUUID();
     const attemptTail = randomUUID();
     const session = randomUUID();
@@ -461,42 +437,6 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
         id: ch1.id,
         readingAttemptId: attemptTail,
         readingSessionId: session,
-      },
-      tailTime,
-    );
-    await ingestService.recordEvent(
-      {
-        kind: 'custom',
-        eventId: randomUUID(),
-        eventCode: 'moelian.site_stay',
-        properties: { siteVisitId: crossDayVisit, durationMs: 10_000 },
-      },
-      weekTime,
-    );
-    await ingestService.recordEvent(
-      {
-        kind: 'custom',
-        eventId: randomUUID(),
-        eventCode: 'moelian.site_stay',
-        properties: { siteVisitId: crossDayVisit, durationMs: 20_000 },
-      },
-      dayTime,
-    );
-    await ingestService.recordEvent(
-      {
-        kind: 'custom',
-        eventId: randomUUID(),
-        eventCode: 'moelian.site_stay',
-        properties: { siteVisitId: todayVisit, durationMs: 14_000 },
-      },
-      hourTime,
-    );
-    await ingestService.recordEvent(
-      {
-        kind: 'custom',
-        eventId: randomUUID(),
-        eventCode: 'moelian.site_stay',
-        properties: { siteVisitId: todayVisit, durationMs: 6000 },
       },
       tailTime,
     );

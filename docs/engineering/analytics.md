@@ -9,7 +9,7 @@
 
 ## 一、模块定位与端到端拓扑
 
-阅读统计模块在不追踪个人身份的前提下，支撑三类核心业务能力：
+阅读统计模块在不追踪个人身份、不启用轮询心跳的前提下，支撑三类核心业务能力：
 
 1. **公开端实时热榜**：`GET /public/works/popular` 基于过去 24 个已完成整点小时的阅读与完读热度排序。
 2. **管理端数据分析看板**：提供全站总览与按日趋势（`GET /admin/analytics/overview`）、实时待发脉冲（`GET /admin/analytics/pulse`）、作品阅读排行（`GET /admin/analytics/works`）、单作品趋势（`GET /admin/analytics/works/{id}`）及章节统计明细（`GET /admin/analytics/works/{id}/chapters`），支持最长 366 天自然日区间查询。
@@ -18,7 +18,7 @@
 ```mermaid
 flowchart TB
   subgraph Main["apps/main (公开阅读主站)"]
-    UA["useAnalytics.ts (详情 / 章节尝试 / 30s 停留心跳 / 搜索 / 分享)"]
+    UA["useAnalytics.ts (详情 / 章节尝试 / 搜索 / 分享)"]
   end
 
   subgraph ApiIngest["apps/api 写入链路"]
@@ -30,7 +30,6 @@ flowchart TB
     AE["AnalyticsEvent (北京时间自然月 RANGE 分区明细表)"]
     ARB["AnalyticsRollupBucket (Hour / Day / Week 已物化桶账本)"]
     AWM["AnalyticsWorkMetric (作品与章节 7 项指标三层预聚合)"]
-    ASM["AnalyticsStayMetric (按桶与 visit_id 停留时长三层预聚合)"]
     AKM["AnalyticsKeywordMetric (按桶与归一化词热搜三层预聚合)"]
     WHM["WorkHourlyMetric (公开端 24h 热榜轻量小时投影)"]
   end
@@ -50,30 +49,29 @@ flowchart TB
   UA -->|"异步 POST"| PAC --> AIS --> AE
   WMS -->|"JobRunnerService + Redis 锁"| AMS
   AE -->|"整点小时提取"| AMS
-  AMS -->|"写入 / 级联刷新"| AWM & ASM & AKM & ARB & WHM
+  AMS -->|"写入 / 级联刷新"| AWM & AKM & ARB & WHM
   AAC --> AQS --> AR
   WS --> AQS
   WHM -->|"过去 24 整点小时"| WS
   ARB -->|"1. 加载有效覆盖桶"| AR
-  AWM & ASM & AKM -->|"2. Week -> Day -> Hour 命中"| AR
+  AWM & AKM -->|"2. Week -> Day -> Hour 命中"| AR
   AE -->|"3. 未覆盖实时尾部 (< 1h 分区裁剪)"| AR
 ```
 
 ## 二、埋点事件模型与采集契约
 
-契约单一真源位于 `packages/contracts/src/public/analytics.ts`（`POST /public/analytics/events`，请求体上限 `64 KiB`，响应 `204 No Content`）。所有事件均携带客户端生成的 `eventId`（UUIDv7），服务端按 `event_id` 索引幂等去重。
+契约单一真源位于 `packages/contracts/src/public/analytics.ts`（`POST /public/analytics/events`，请求体上限 `64 KiB`，响应 `204 No Content`）。所有事件均按离散用户动作触发（零后台心跳定时器），携带客户端生成的 `eventId`（UUIDv7），服务端按 `event_id` 索引幂等去重。
 
 ### 1. 事件分类与落盘映射
 
-| 类别         | `event_type` 落盘值               | `work_id` / `chapter_id`    | 关联标识与扩展载荷                                          | 采集触发时机（`apps/main/app/composables/useAnalytics.ts`）                                        |
-| ------------ | --------------------------------- | --------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 作品详情访问 | `work_detail_view`                | 必填 / `NULL`               | 禁止携带阅读尝试与会话 ID；`properties` 仅允许数值或布尔    | 作品详情加载成功且匹配当前路由时记录一次                                                           |
-| 章节进入     | `chapter_view`                    | 服务端由章节反查作品 / 必填 | 成对携带 `readingAttemptId` 与 `readingSessionId`           | 章节加载成功时生成新 `readingAttemptId`，同标签页连续切章复用 30 分钟滑动 `readingSessionId`       |
-| 章节读完     | `chapter_complete`                | 服务端由章节反查作品 / 必填 | 必填同一阅读过程的 `readingAttemptId` 与 `readingSessionId` | 阅读进度首次触底时上报，单次挂载最多触发一次                                                       |
-| 作品分享点击 | `moelian.work_share_click`        | 可选 / 可选                 | 正式 ID 落列，同时兼容历史 `properties.workId`              | 点击作品或章节分享按钮                                                                             |
-| 小说选段分享 | `moelian.novel_quote_share_click` | 可选 / 可选                 | 正式 ID 落列，同时兼容历史 `properties.chapterId`           | 生成或复制小说选段分享卡片（不采集正文内容）                                                       |
-| 站点活跃停留 | `moelian.site_stay`               | `NULL` / `NULL`             | `properties: { siteVisitId: uuid, durationMs: int > 0 }`    | 单次页面加载共用一个 `siteVisitId`，仅统计前台可见且有交互的活跃时长，每 30s 及隐藏/离开时分段上报 |
-| 站内搜索提交 | `moelian.search_submit`           | `NULL` / `NULL`             | `properties: { keyword: trim 1..100 }`                      | 用户主动提交非空搜索词                                                                             |
+| 类别         | `event_type` 落盘值               | `work_id` / `chapter_id`    | 关联标识与扩展载荷                                          | 采集触发时机（`apps/main/app/composables/useAnalytics.ts`）                                  |
+| ------------ | --------------------------------- | --------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 作品详情访问 | `work_detail_view`                | 必填 / `NULL`               | 禁止携带阅读尝试与会话 ID；`properties` 仅允许数值或布尔    | 作品详情加载成功且匹配当前路由时记录一次                                                     |
+| 章节进入     | `chapter_view`                    | 服务端由章节反查作品 / 必填 | 成对携带 `readingAttemptId` 与 `readingSessionId`           | 章节加载成功时生成新 `readingAttemptId`，同标签页连续切章复用 30 分钟滑动 `readingSessionId` |
+| 章节读完     | `chapter_complete`                | 服务端由章节反查作品 / 必填 | 必填同一阅读过程的 `readingAttemptId` 与 `readingSessionId` | 阅读进度首次触底时上报，单次挂载最多触发一次                                                 |
+| 作品分享点击 | `moelian.work_share_click`        | 可选 / 可选                 | 正式 ID 落列，同时兼容历史 `properties.workId`              | 点击作品或章节分享按钮                                                                       |
+| 小说选段分享 | `moelian.novel_quote_share_click` | 可选 / 可选                 | 正式 ID 落列，同时兼容历史 `properties.chapterId`           | 生成或复制小说选段分享卡片（不采集正文内容）                                                 |
+| 站内搜索提交 | `moelian.search_submit`           | `NULL` / `NULL`             | `properties: { keyword: trim 1..100 }`                      | 用户主动提交非空搜索词                                                                       |
 
 ### 2. 写入边界与隐私保护
 
@@ -82,7 +80,7 @@ flowchart TB
 
 ## 三、存储模型与多粒度聚合表设计
 
-为消除长周期查询对 `AnalyticsEvent` 百万级原始行与高频 `site_stay` JSONB 心跳的全表扫描，系统在保留 `AnalyticsEvent` 分区明细真源的基础上，构建 `Hour`、`Day`、`Week` 三层同构预聚合模型。
+为消除长周期查询对 `AnalyticsEvent` 百万级原始明细行的全表重复扫描，系统在保留 `AnalyticsEvent` 分区明细真源的基础上，构建 `Hour`、`Day`、`Week` 三层同构预聚合模型。
 
 ```mermaid
 erDiagram
@@ -119,14 +117,6 @@ erDiagram
     timestamptz updated_at
   }
 
-  AnalyticsStayMetric {
-    AnalyticsGranularity granularity PK
-    timestamptz bucket_start PK
-    uuid visit_id PK
-    bigint duration_ms
-    timestamptz updated_at
-  }
-
   AnalyticsKeywordMetric {
     AnalyticsGranularity granularity PK
     timestamptz bucket_start PK
@@ -152,7 +142,6 @@ erDiagram
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AnalyticsRollupBucket`  | `PK(granularity, bucket_start)`                                                                                                                   | **空桶显式确权**：即使凌晨某小时全站零事件，物化后仍写入该桶记录，使查询规划器无需为历史零流量时段回查 `AnalyticsEvent`。                                                                                                                                                                                                                                                         |
 | `AnalyticsWorkMetric`    | `PK(granularity, bucket_start, work_id, chapter_id)`<br>`IDX(granularity, work_id, bucket_start)`<br>`IDX(granularity, chapter_id, bucket_start)` | **作品与章节同表建模**：`chapter_id = 0` 哨兵代表无章节归属的作品级事件（详情访问、作品页分享），`chapter_id > 0` 代表章节级事件（自增主键恒 `>= 1`），规避复合主键 `NULL` 语义问题并同时支撑全站、单作与单章三类聚合。<br>**延迟关联作品元数据**：不设 `Work` 外键、不在物化期过滤软删或篇幅类型，查询期再关联 `Work` 表，确保作品后续改分类、改篇幅或软删除后历史报表即时生效。 |
-| `AnalyticsStayMetric`    | `PK(granularity, bucket_start, visit_id)`                                                                                                         | 将单次访问在窗口内的数十条 30s JSONB 心跳折叠为单行定长 `(UUID, BIGINT)`，同时保留跨小时、跨自然日同 `visit_id` 访问的精确去重分母。                                                                                                                                                                                                                                              |
 | `AnalyticsKeywordMetric` | `PK(granularity, bucket_start, norm_keyword)`                                                                                                     | 以 `LOWER(TRIM(kw))` 为归一化分组键，同时维护字典序最小展示词 `MIN(TRIM(kw))` 与搜索次数 `SUM(search_count)`。                                                                                                                                                                                                                                                                    |
 | `WorkHourlyMetric`       | `PK(stat_hour, work_id)`                                                                                                                          | 由 `AnalyticsWorkMetric` 的 `Hour` 层在同事务内汇总派生（仅保留阅读三项计数 `> 0` 的活跃作品行），服务公开端 24h 热榜并保障 `migrate -> api` 滚动升级期新旧实例完全兼容。                                                                                                                                                                                                         |
 
@@ -196,12 +185,9 @@ sequenceDiagram
   DB-->>Svc: 提交事务，Hour / Day / Week 三层完读计数同步更新
 ```
 
-### 3. 站点停留均值与热搜词结合律
+### 3. 热搜词（`hotKeywords`）结合律
 
-- **站点停留均值（`averageStayMs`）**：
-  - 单次页面访问内每 30s 产生的多条心跳在 `Hour → Day → Week` 上卷时按 `visit_id` 求和折叠。
-  - 查询期在 PostgreSQL 内分两路聚合：**按日趋势均值**对 `Day` 桶 + 当日 `Hour` 桶 + 实时尾部按 `(date, visit_id)` 汇总后求每日 `AVG`；**区间总览均值**对 `Week` 桶 + 边缘 `Day` 桶 + 当日 `Hour` 桶 + 实时尾部按 `visit_id` 跨日归并总时长后再求 `AVG`，跨午夜长会话不会被拆成两次短访问。
-- **热搜词（`hotKeywords`）**：归一化键 `norm_keyword = LOWER(kw)` 固定不变，展示词取 `MIN(display_keyword)`，次数取 `SUM(search_count)`；因 $\min(\min(A), \min(B)) = \min(A \cup B)$，跨任意层桶合并后的展示词与词频排序（`ORDER BY count DESC, norm_keyword ASC LIMIT 10`）与原始全表聚合完全一致。
+归一化键 `norm_keyword = LOWER(kw)` 固定不变，展示词取 `MIN(display_keyword)`，次数取 `SUM(search_count)`；因 $\min(\min(A), \min(B)) = \min(A \cup B)$，跨任意层桶合并后的展示词与词频排序（`ORDER BY count DESC, norm_keyword ASC LIMIT 10`）与原始全表聚合完全一致。
 
 ## 五、分层增量聚合流水线与自愈机制
 
@@ -224,8 +210,8 @@ sequenceDiagram
 
 对于任意左闭右开目标区间 `[rangeStart, rangeEnd)`，规划器根据查询是否需要保留「按日序列点」选择最大粒度上限 `maxGranularity`：
 
-- **需要按日趋势序列**（`overview.trend`、`workDetail.trend` 及每日停留均值）：`maxGranularity = 'Day'`（仅使用 `Day` → `Hour` → 原始尾部，确保每周 7 天不会被折叠成单个周点）。
-- **区间总计或全量累计**（`works` 排行、`workChapters` 排行、`hotKeywords`、`overview.averageStayMs`、作品库/章节全量累计阅读数）：`maxGranularity = 'Week'`（优先整周跳跃 `Week` → 边缘散日 `Day` → 当日已完成整点 `Hour` → 原始尾部）。
+- **需要按日趋势序列**（`overview.trend`、`workDetail.trend`）：`maxGranularity = 'Day'`（仅使用 `Day` → `Hour` → 原始尾部，确保每周 7 天不会被折叠成单个周点）。
+- **区间总计或全量累计**（`works` 排行、`workChapters` 排行、`hotKeywords`、作品库/章节全量累计阅读数）：`maxGranularity = 'Week'`（优先整周跳跃 `Week` → 边缘散日 `Day` → 当日已完成整点 `Hour` → 原始尾部）。
 
 ```mermaid
 flowchart LR
@@ -253,7 +239,7 @@ flowchart LR
 
 | 消费入口 / 接口                              | 服务方法                                   | 最大预聚合粒度                                                                | 实时尾部扫描范围                                         |
 | -------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `GET /admin/analytics/overview`              | `AnalyticsQueryService.getOverview`        | 趋势与日停留：`Day`<br>区间总停留与热搜词：`Week`                             | 仅未物化的当前整点小时（共享单次 `loadCoveredBuckets`）  |
+| `GET /admin/analytics/overview`              | `AnalyticsQueryService.getOverview`        | 按日趋势：`Day`<br>热搜词：`Week`                                             | 仅未物化的当前整点小时（共享单次 `loadCoveredBuckets`）  |
 | `GET /admin/analytics/pulse`                 | `AnalyticsQueryService.getPulse`           | 直接查 `Chapter` 主表                                                         | 不涉及 `AnalyticsEvent`                                  |
 | `GET /admin/analytics/works`                 | `AnalyticsQueryService.getWorks`           | `Week`                                                                        | 仅未物化的当前整点小时                                   |
 | `GET /admin/analytics/works/{id}`            | `AnalyticsQueryService.getWorkDetail`      | `Day`（命中 `(granularity, work_id, bucket_start)` 索引）                     | 仅当前整点小时 + 该作品索引过滤                          |
@@ -266,7 +252,7 @@ flowchart LR
 
 ### 1. 目录与职责边界
 
-严格遵循 [api.md](../agents/api.md) 四层单向依赖流（`jobs → modules → infra`）与表写归属矩阵（`AnalyticsEvent`、`AnalyticsRollupBucket`、`AnalyticsWorkMetric`、`AnalyticsStayMetric`、`AnalyticsKeywordMetric`、`WorkHourlyMetric` 均由 `modules/analytics` 独占写入）：
+严格遵循 [api.md](../agents/api.md) 四层单向依赖流（`jobs → modules → infra`）与表写归属矩阵（`AnalyticsEvent`、`AnalyticsRollupBucket`、`AnalyticsWorkMetric`、`AnalyticsKeywordMetric`、`WorkHourlyMetric` 均由 `modules/analytics` 独占写入）：
 
 ```text
 apps/api/src/

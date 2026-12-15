@@ -163,7 +163,6 @@ describe('WorkAnalyticsTab', () => {
     expect(screen.getByText('读完 5,120 / 尝试 6,400')).toBeTruthy();
     expect(screen.getByText('240')).toBeTruthy();
     expect(screen.queryByText('选段点击')).toBeNull();
-    expect(screen.queryByText('平均活跃停留时长')).toBeNull();
 
     const detailUrl = requestedUrls.find(
       (url) => url.includes('/admin/analytics/works/42') && !url.includes('/chapters'),
@@ -203,7 +202,6 @@ describe('WorkAnalyticsTab', () => {
 
     await screen.findByText('95');
     expect(screen.getAllByText('选段点击').length).toBeGreaterThanOrEqual(2);
-    expect(screen.queryByText('平均活跃停留时长')).toBeNull();
 
     const chapterTable = screen.getByRole('table', { name: '分章阅读明细' });
     expect(within(chapterTable).getByText('45')).toBeTruthy();

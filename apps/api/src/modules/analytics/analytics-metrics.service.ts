@@ -8,7 +8,6 @@ import { AnalyticsGranularity, Prisma } from '@moelian/db';
 
 import {
   buildRawKeywordRowsSql,
-  buildRawStayRowsSql,
   buildRawWorkMetricRowsSql,
   HOUR_MS,
   resolvePreviousStatDay,
@@ -297,9 +296,6 @@ export class AnalyticsMetricsService {
     await tx.analyticsWorkMetric.deleteMany({
       where: { granularity: AnalyticsGranularity.Hour, bucket_start: { in: statHours } },
     });
-    await tx.analyticsStayMetric.deleteMany({
-      where: { granularity: AnalyticsGranularity.Hour, bucket_start: { in: statHours } },
-    });
     await tx.analyticsKeywordMetric.deleteMany({
       where: { granularity: AnalyticsGranularity.Hour, bucket_start: { in: statHours } },
     });
@@ -367,24 +363,6 @@ export class AnalyticsMetricsService {
           OR SUM("chapter_completions") > 0
     `);
 
-    const stayBranches = slices.map((slice) => buildRawStayRowsSql(slice));
-    await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "AnalyticsStayMetric" (
-        "granularity",
-        "bucket_start",
-        "visit_id",
-        "duration_ms",
-        "updated_at"
-      )
-      SELECT
-        'Hour'::"AnalyticsGranularity",
-        raw.bucket_time,
-        raw.visit_id,
-        raw.duration_ms,
-        ${updatedAt}
-      FROM (${Prisma.join(stayBranches, ' UNION ALL ')}) raw
-    `);
-
     const keywordBranches = slices.map((slice) => buildRawKeywordRowsSql(slice));
     await tx.$executeRaw(Prisma.sql`
       INSERT INTO "AnalyticsKeywordMetric" (
@@ -425,9 +403,6 @@ export class AnalyticsMetricsService {
     if (periodStarts.length === 0) return;
 
     await tx.analyticsWorkMetric.deleteMany({
-      where: { granularity: targetGranularity, bucket_start: { in: periodStarts } },
-    });
-    await tx.analyticsStayMetric.deleteMany({
       where: { granularity: targetGranularity, bucket_start: { in: periodStarts } },
     });
     await tx.analyticsKeywordMetric.deleteMany({
@@ -471,28 +446,6 @@ export class AnalyticsMetricsService {
        AND m."bucket_start" >= p.period_start
        AND m."bucket_start" < p.period_start + ${periodIntervalSql}
       GROUP BY p.period_start, m."work_id", m."chapter_id"
-    `);
-
-    await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "AnalyticsStayMetric" (
-        "granularity",
-        "bucket_start",
-        "visit_id",
-        "duration_ms",
-        "updated_at"
-      )
-      SELECT
-        ${targetGranularity}::"AnalyticsGranularity",
-        p.period_start,
-        m."visit_id",
-        SUM(m."duration_ms")::bigint,
-        ${updatedAt}
-      FROM unnest(${periodStarts}::timestamptz[]) AS p(period_start)
-      JOIN "AnalyticsStayMetric" m
-        ON m."granularity" = ${sourceGranularity}::"AnalyticsGranularity"
-       AND m."bucket_start" >= p.period_start
-       AND m."bucket_start" < p.period_start + ${periodIntervalSql}
-      GROUP BY p.period_start, m."visit_id"
     `);
 
     await tx.$executeRaw(Prisma.sql`

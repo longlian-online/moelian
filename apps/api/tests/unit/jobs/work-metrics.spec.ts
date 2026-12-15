@@ -239,9 +239,8 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
 
     const attemptId = randomUUID();
     const sessionId = randomUUID();
-    const visitId = randomUUID();
 
-    // 周日 23:50 北京时间（2026-12-06T15:50Z）开始阅读并产生两段跨小时停留与搜索
+    // 周日 23:50 北京时间（2026-12-06T15:50Z）开始阅读并产生搜索
     await testDb.db.analyticsEvent.createMany({
       data: [
         {
@@ -252,18 +251,6 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
           reading_attempt_id: attemptId,
           reading_session_id: sessionId,
           received_at: new Date('2026-12-06T15:50:00.000Z'),
-        },
-        {
-          event_id: randomUUID(),
-          event_type: 'moelian.site_stay',
-          received_at: new Date('2026-12-06T14:20:00.000Z'),
-          properties: { siteVisitId: visitId, durationMs: 15_000 },
-        },
-        {
-          event_id: randomUUID(),
-          event_type: 'moelian.site_stay',
-          received_at: new Date('2026-12-06T15:20:00.000Z'),
-          properties: { siteVisitId: visitId, durationMs: 25_000 },
         },
         {
           event_id: randomUUID(),
@@ -284,15 +271,6 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     const weeklyFirst = await metricsService.refreshWeeklyMetrics(weeklyRunAt);
     expect(weeklyFirst).toMatchObject({ statWeekDate: '2026-11-30', workCount: 1 });
     expect(await metricsService.refreshWeeklyMetrics(weeklyRunAt)).toEqual(weeklyFirst);
-
-    const sundayStay = await testDb.db.analyticsStayMetric.findMany({
-      where: {
-        granularity: AnalyticsGranularity.Day,
-        bucket_start: new Date('2026-12-05T16:00:00.000Z'),
-      },
-    });
-    expect(sundayStay).toHaveLength(1);
-    expect(sundayStay[0]?.duration_ms).toBe(40_000n);
 
     const beforeLateComplete = await testDb.db.analyticsWorkMetric.findFirstOrThrow({
       where: {

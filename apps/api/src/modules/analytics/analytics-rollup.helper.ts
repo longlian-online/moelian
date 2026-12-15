@@ -317,21 +317,6 @@ export const buildRawWorkMetricRowsSql = (
   `;
 };
 
-export const buildRawStayRowsSql = (slice: RawTimeSlice): Prisma.Sql => Prisma.sql`
-  SELECT
-    date_trunc('hour', e.received_at) AS bucket_time,
-    (e.properties->>'siteVisitId')::uuid AS visit_id,
-    SUM((e.properties->>'durationMs')::bigint)::bigint AS duration_ms
-  FROM "AnalyticsEvent" e
-  WHERE e.event_type = ${CUSTOM_ANALYTICS_EVENT_CODES.siteStay}
-    AND ${buildSliceTimeWhere(Prisma.sql`e.received_at`, slice)}
-    AND jsonb_typeof(e.properties->'durationMs') = 'number'
-    AND e.properties->>'durationMs' ~ '^[0-9]+$'
-    AND (e.properties->>'durationMs')::numeric > 0
-    AND e.properties->>'siteVisitId' ~ '^[0-9a-fA-F-]{36}$'
-  GROUP BY 1, 2
-`;
-
 export const buildRawKeywordRowsSql = (slice: RawTimeSlice): Prisma.Sql => Prisma.sql`
   SELECT
     raw_kw.bucket_time,

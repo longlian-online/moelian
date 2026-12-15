@@ -35,9 +35,8 @@ export class AnalyticsQueryService {
   async getOverview(query: AdminAnalyticsOverviewQuery): Promise<AnalyticsOverviewOutput> {
     const { start, end } = siteDayRange(query.start, query.end);
     const covered = await this.repository.loadCoveredBuckets(start, end);
-    const [rows, staySummary, hotKeywords, classificationCount] = await Promise.all([
+    const [rows, hotKeywords, classificationCount] = await Promise.all([
       this.repository.queryDailyMetricRows(query, undefined, covered),
-      this.repository.queryStaySummary(query, covered),
       this.repository.queryHotKeywords(query, covered),
       this.db.readerClassificationSubmission.count({
         where: {
@@ -50,7 +49,7 @@ export class AnalyticsQueryService {
         },
       }),
     ]);
-    return this.mapper.toOverviewOutput(query, rows, staySummary, hotKeywords, classificationCount);
+    return this.mapper.toOverviewOutput(query, rows, hotKeywords, classificationCount);
   }
 
   async getPulse(): Promise<AnalyticsPulseOutput> {

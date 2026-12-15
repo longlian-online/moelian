@@ -1,7 +1,6 @@
 <script setup lang="ts">
 const TRAILING_SLASH_REGEX = /\/$/;
 
-useSiteStayAnalytics();
 const route = useRoute();
 const requestUrl = useRequestURL();
 const config = useRuntimeConfig();

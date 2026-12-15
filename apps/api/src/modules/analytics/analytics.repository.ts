@@ -23,7 +23,6 @@ import { AnalyticsGranularity, Prisma } from '@moelian/db';
 import {
   buildCoveredBuckets,
   buildRawKeywordRowsSql,
-  buildRawStayRowsSql,
   buildRawWorkMetricRowsSql,
   buildSliceTimeWhere,
   planAllTimeRollup,
@@ -56,11 +55,6 @@ export type DailyMetricRow = MetricRow & {
 export type WorkRankRow = Omit<AnalyticsWorkRankItem, 'coverUrl'> & {
   coverKey: string | null;
 };
-
-export interface StaySummary {
-  averageStayMs: number | null;
-  dailyAverageStayMs: Map<string, number>;
-}
 
 export type WorkVisitCount = Pick<AdminWorkListItem, 'viewCount' | 'chapterViewCount'>;
 
@@ -138,32 +132,6 @@ const buildUnifiedWorkMetricsSql = (
 
   for (const slice of plan.rawSlices) {
     branches.push(buildRawWorkMetricRowsSql(slice, { workId }));
-  }
-
-  return Prisma.join(branches, ' UNION ALL ');
-};
-
-const buildUnifiedStaySql = (plan: RollupQueryPlan): Prisma.Sql => {
-  const branches: Array<Prisma.Sql> = [];
-
-  if (plan.buckets.bucketStarts.length > 0) {
-    branches.push(Prisma.sql`
-      SELECT
-        m.bucket_start AS bucket_time,
-        m.visit_id,
-        m.duration_ms
-      FROM unnest(
-        ${plan.buckets.granularityList}::"AnalyticsGranularity"[],
-        ${plan.buckets.bucketStarts}::timestamptz[]
-      ) AS b(granularity, bucket_start)
-      JOIN "AnalyticsStayMetric" m
-        ON m.granularity = b.granularity
-       AND m.bucket_start = b.bucket_start
-    `);
-  }
-
-  for (const slice of plan.rawSlices) {
-    branches.push(buildRawStayRowsSql(slice));
   }
 
   return Prisma.join(branches, ' UNION ALL ');
@@ -451,63 +419,6 @@ export class AnalyticsRepository {
       ORDER BY ${orderSql}
       LIMIT ${limit} OFFSET ${offset}
     `);
-  }
-
-  async queryStaySummary(
-    query: AdminAnalyticsDateRangeQuery,
-    covered?: CoveredBuckets,
-  ): Promise<StaySummary> {
-    const { start, end } = siteDayRange(query.start, query.end);
-    const buckets = covered ?? (await this.loadCoveredBuckets(start, end));
-    const dailyPlan = planRollupWindow(
-      start.getTime(),
-      end.getTime(),
-      buckets,
-      AnalyticsGranularity.Day,
-    );
-    const rangePlan = planRollupWindow(
-      start.getTime(),
-      end.getTime(),
-      buckets,
-      AnalyticsGranularity.Week,
-    );
-
-    const [dailyRows, totalRows] = await Promise.all([
-      this.db.$queryRaw<Array<{ date: string; averageStayMs: number }>>(Prisma.sql`
-        WITH stay_slices AS (${buildUnifiedStaySql(dailyPlan)}),
-        daily_visits AS (
-          SELECT
-            to_char(bucket_time AT TIME ZONE ${SITE_TIME_ZONE}, 'YYYY-MM-DD') AS date,
-            visit_id,
-            SUM(duration_ms)::float8 AS duration_ms
-          FROM stay_slices
-          GROUP BY 1, 2
-        )
-        SELECT date, AVG(duration_ms)::float8 AS "averageStayMs"
-        FROM daily_visits
-        GROUP BY date
-      `),
-      this.db.$queryRaw<Array<{ averageStayMs: number | null }>>(Prisma.sql`
-        WITH stay_slices AS (${buildUnifiedStaySql(rangePlan)}),
-        range_visits AS (
-          SELECT visit_id, SUM(duration_ms)::float8 AS duration_ms
-          FROM stay_slices
-          GROUP BY visit_id
-        )
-        SELECT AVG(duration_ms)::float8 AS "averageStayMs"
-        FROM range_visits
-      `),
-    ]);
-
-    const dailyAverageStayMs = new Map<string, number>();
-    for (const row of dailyRows) {
-      dailyAverageStayMs.set(row.date, row.averageStayMs);
-    }
-
-    return {
-      averageStayMs: totalRows[0]?.averageStayMs ?? null,
-      dailyAverageStayMs,
-    };
   }
 
   async queryWorkVisitCounts(workIds: Array<number>): Promise<Array<RankedWorkMetricRow>> {

@@ -34,8 +34,6 @@ describe('packages/db analytics multi-granularity rollup migration', () => {
           ('00000000-0000-4000-8000-000000000102', 'chapter_view', 1, 10, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1', '2026-11-30T02:50:00.000Z', '{}'),
           ('00000000-0000-4000-8000-000000000103', 'chapter_complete', 1, 10, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1', '2026-11-30T03:05:00.000Z', '{}'),
           ('00000000-0000-4000-8000-000000000104', 'moelian.work_share_click', NULL, NULL, NULL, NULL, '2026-12-02T04:00:00.000Z', '{"workId": 1}'),
-          ('00000000-0000-4000-8000-000000000105', 'moelian.site_stay', NULL, NULL, NULL, NULL, '2026-11-30T02:15:00.000Z', '{"siteVisitId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1", "durationMs": 10000}'),
-          ('00000000-0000-4000-8000-000000000106', 'moelian.site_stay', NULL, NULL, NULL, NULL, '2026-11-30T03:15:00.000Z', '{"siteVisitId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1", "durationMs": 20000}'),
           ('00000000-0000-4000-8000-000000000107', 'moelian.search_submit', NULL, NULL, NULL, NULL, '2026-11-30T02:20:00.000Z', '{"keyword": "Yuri"}'),
           ('00000000-0000-4000-8000-000000000108', 'moelian.search_submit', NULL, NULL, NULL, NULL, '2026-12-03T05:20:00.000Z', '{"keyword": "  yuri  "}'),
           ('00000000-0000-4000-8000-000000000109', 'work_detail_view', 1, NULL, NULL, NULL, date_trunc('hour', CURRENT_TIMESTAMP) + INTERVAL '10 seconds', '{}');
@@ -78,19 +76,6 @@ describe('packages/db analytics multi-granularity rollup migration', () => {
         reading_attempts: '1',
         completed_attempts: '1',
         share_clicks: '1',
-      });
-
-      const dayStay = await db.query<{ visit_cnt: number; duration_ms: string }>(
-        `SELECT
-           COUNT(*)::integer AS visit_cnt,
-           SUM("duration_ms")::text AS duration_ms
-         FROM "AnalyticsStayMetric"
-         WHERE "granularity" = 'Day'
-           AND "bucket_start" = '2026-11-29T16:00:00.000Z'`,
-      );
-      expect(dayStay.rows[0]).toEqual({
-        visit_cnt: 1,
-        duration_ms: '30000',
       });
 
       const weekKeyword = await db.query<{ display_keyword: string; search_count: string }>(

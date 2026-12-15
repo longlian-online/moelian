@@ -65,7 +65,6 @@ export const TRUNCATE_TABLES = [
   'AnalyticsEvent',
   'AnalyticsRollupBucket',
   'AnalyticsWorkMetric',
-  'AnalyticsStayMetric',
   'AnalyticsKeywordMetric',
   'WorkHourlyMetric',
   'ReaderClassificationSubmissionTag',
@@ -1520,16 +1519,6 @@ export const seedDevDatabase = async (
             }
           }
         }
-
-        analyticsRows.push({
-          event_id: randomUUID(),
-          event_type: CUSTOM_ANALYTICS_EVENT_CODES.siteStay,
-          received_at: clampToWindow(anchorMs + 25 * MINUTE_MS, dayStartMs, dayEndMs),
-          properties: {
-            siteVisitId: randomUUID(),
-            durationMs: 95_000 + (dayOffset % 6) * 26_000,
-          },
-        });
 
         const keyword = HOT_KEYWORDS[dayOffset % HOT_KEYWORDS.length] ?? '治愈';
         analyticsRows.push({

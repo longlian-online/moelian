@@ -219,7 +219,6 @@ const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   analyticsEvent: ['analytics'],
   analyticsKeywordMetric: ['analytics'],
   analyticsRollupBucket: ['analytics'],
-  analyticsStayMetric: ['analytics'],
   analyticsWorkMetric: ['analytics'],
   workHourlyMetric: ['analytics'],
   feedback: ['feedbacks'],

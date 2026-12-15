@@ -1,4 +1,4 @@
-import { BookOpen, CircleCheck, Clock, Eye } from 'lucide-react';
+import { BookOpen, CircleCheck, Eye } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -9,26 +9,21 @@ import { CHART_COLORS } from '@/components/chart/chart-colors';
 import { ChartContainer } from '@/components/chart/ChartContainer';
 import { ChartPortalCard } from '@/components/chart/ChartPortalCard';
 import { ChartTooltip } from '@/components/chart/ChartTooltip';
-import type { ChartTooltipPayloadItem } from '@/components/chart/ChartTooltip';
-import { StatusBadge } from '@/components/StatusBadge';
 import {
   formatCompletionRate,
   formatMetricCount,
   formatShortSiteDate,
-  formatStayAxisTick,
-  formatStayDuration,
-  hasStayActivity,
 } from '@/features/analytics/format';
 import { MOTION_CHART_DURATION_MS } from '@/lib/motion';
-import type { AnalyticsDay, AnalyticsOverviewOutput } from '@moelian/contracts/admin';
+import type { AnalyticsOverviewOutput, AnalyticsWorkDay } from '@moelian/contracts/admin';
 
 export interface OverviewTrendCardProps {
-  trend: Array<AnalyticsDay>;
+  trend: Array<AnalyticsWorkDay>;
   overview?: AnalyticsOverviewOutput['overview'];
   loading: boolean;
 }
 
-type TrendMetricKey = 'detailViews' | 'chapterViews' | 'completions' | 'averageStayMs';
+type TrendMetricKey = 'detailViews' | 'chapterViews' | 'completions';
 
 interface HoveredTrendState {
   sourceKey: TrendMetricKey;
@@ -41,14 +36,14 @@ interface LinkedReadout {
 }
 
 interface TrendMetricPanelProps {
+  className?: string;
   icon: ReactNode;
   title: string;
-  titleSuffix?: ReactNode;
   summaryLabel?: string;
   linkedReadout: LinkedReadout | null;
   showTooltipPopover: boolean;
   portalTestId: string;
-  data: Array<AnalyticsDay>;
+  data: Array<AnalyticsWorkDay>;
   dataKey: TrendMetricKey;
   seriesName: string;
   color: string;
@@ -58,9 +53,6 @@ interface TrendMetricPanelProps {
   emptyTitle: string;
   emptyDescription: string;
   animate: boolean;
-  connectNulls?: boolean;
-  yAxisTickFormatter?: (value: number) => string;
-  valueFormatter: (value: number | string, item: ChartTooltipPayloadItem) => string;
   onHoverDate: (sourceKey: TrendMetricKey, date: string) => void;
   onLeavePanel: (sourceKey: TrendMetricKey) => void;
 }
@@ -74,19 +66,12 @@ const renderNoTooltipContent = (): null => null;
 const formatCountTooltipValue = (value: number | string): string =>
   `${formatMetricCount(Number(value))} 次`;
 
-const formatStayTooltipValue = (value: number | string): string =>
-  formatStayDuration(Number(value));
-
-const formatLinkedMetricValue = (day: AnalyticsDay, key: TrendMetricKey): string => {
-  if (key === 'averageStayMs') {
-    return formatStayDuration(day.averageStayMs);
-  }
-  return `${formatMetricCount(day[key])} 次`;
-};
+const formatLinkedMetricValue = (day: AnalyticsWorkDay, key: TrendMetricKey): string =>
+  `${formatMetricCount(day[key])} 次`;
 
 const computeCountAverage = (
-  trend: Array<AnalyticsDay>,
-  key: 'detailViews' | 'chapterViews' | 'completions',
+  trend: Array<AnalyticsWorkDay>,
+  key: TrendMetricKey,
 ): number | null => {
   if (trend.length === 0) {
     return null;
@@ -95,20 +80,10 @@ const computeCountAverage = (
   return total > 0 ? total / trend.length : null;
 };
 
-const computeStayAverage = (trend: Array<AnalyticsDay>): number | null => {
-  const valid = trend
-    .map((day) => day.averageStayMs)
-    .filter((value): value is number => value !== null);
-  if (valid.length === 0) {
-    return null;
-  }
-  return valid.reduce((sum, value) => sum + value, 0) / valid.length;
-};
-
 const TrendMetricPanel = ({
+  className,
   icon,
   title,
-  titleSuffix,
   summaryLabel,
   linkedReadout,
   showTooltipPopover,
@@ -123,9 +98,6 @@ const TrendMetricPanel = ({
   emptyTitle,
   emptyDescription,
   animate,
-  connectNulls = true,
-  yAxisTickFormatter,
-  valueFormatter,
   onHoverDate,
   onLeavePanel,
 }: TrendMetricPanelProps) => {
@@ -164,106 +136,106 @@ const TrendMetricPanel = ({
     ) : null;
 
   return (
-    <ChartPortalCard
-      compact
-      headerAction={headerAction}
-      icon={icon}
-      portalTestId={portalTestId}
-      title={title}
-      titleSuffix={titleSuffix}
-    >
-      {(portalContainer) => (
-        <ChartContainer
-          empty={empty}
-          emptyDescription={emptyDescription}
-          emptyTitle={emptyTitle}
-          height={PANEL_CHART_HEIGHT}
-          loading={loading}
-        >
-          <AreaChart
-            data={data}
-            margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
-            syncId={OVERVIEW_SYNC_ID}
-            onMouseLeave={handleChartMouseLeave}
-            onMouseMove={handleChartMouseMove}
+    <div className={className}>
+      <ChartPortalCard
+        compact
+        headerAction={headerAction}
+        icon={icon}
+        portalTestId={portalTestId}
+        title={title}
+      >
+        {(portalContainer) => (
+          <ChartContainer
+            empty={empty}
+            emptyDescription={emptyDescription}
+            emptyTitle={emptyTitle}
+            height={PANEL_CHART_HEIGHT}
+            loading={loading}
           >
-            <defs>
-              <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity={0.26} />
-                <stop offset="85%" stopColor={color} stopOpacity={0.03} />
-                <stop offset="100%" stopColor={color} stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
-            <XAxis
-              axisLine={false}
-              dataKey="date"
-              minTickGap={20}
-              stroke="var(--chart-axis)"
-              tick={{ fontSize: 11 }}
-              tickFormatter={formatShortSiteDate}
-              tickLine={false}
-            />
-            <YAxis
-              allowDecimals={false}
-              axisLine={false}
-              stroke="var(--chart-axis)"
-              tick={{ fontSize: 11 }}
-              tickFormatter={yAxisTickFormatter}
-              tickLine={false}
-              width={44}
-            />
-            {averageValue !== null ? (
-              <ReferenceLine
-                stroke={color}
-                strokeDasharray="4 4"
-                strokeOpacity={0.45}
-                y={averageValue}
+            <AreaChart
+              data={data}
+              margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
+              syncId={OVERVIEW_SYNC_ID}
+              onMouseLeave={handleChartMouseLeave}
+              onMouseMove={handleChartMouseMove}
+            >
+              <defs>
+                <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor={color} stopOpacity={0.26} />
+                  <stop offset="85%" stopColor={color} stopOpacity={0.03} />
+                  <stop offset="100%" stopColor={color} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
+              <XAxis
+                axisLine={false}
+                dataKey="date"
+                minTickGap={20}
+                stroke="var(--chart-axis)"
+                tick={{ fontSize: 11 }}
+                tickFormatter={formatShortSiteDate}
+                tickLine={false}
               />
-            ) : null}
-            <Tooltip
-              content={
-                showTooltipPopover ? (
-                  <ChartTooltip valueFormatter={valueFormatter} />
-                ) : (
-                  renderNoTooltipContent
-                )
-              }
-              cursor={{
-                stroke: 'var(--muted)',
-                strokeDasharray: '3 3',
-                strokeOpacity: 0.45,
-                strokeWidth: 1,
-              }}
-              portal={portalContainer}
-            />
-            <Area
-              activeDot={{
-                fill: color,
-                r: 4.5,
-                stroke: 'var(--surface)',
-                strokeWidth: 2,
-              }}
-              animationDuration={MOTION_CHART_DURATION_MS}
-              animationEasing="ease-out"
-              connectNulls={connectNulls}
-              dataKey={dataKey}
-              dot={
-                showPoints
-                  ? { fill: 'var(--surface)', r: 2.5, stroke: color, strokeWidth: 1.75 }
-                  : false
-              }
-              fill={`url(#${gradientId})`}
-              isAnimationActive={animate}
-              name={seriesName}
-              stroke={color}
-              strokeWidth={2}
-              type="monotone"
-            />
-          </AreaChart>
-        </ChartContainer>
-      )}
-    </ChartPortalCard>
+              <YAxis
+                allowDecimals={false}
+                axisLine={false}
+                stroke="var(--chart-axis)"
+                tick={{ fontSize: 11 }}
+                tickLine={false}
+                width={44}
+              />
+              {averageValue !== null ? (
+                <ReferenceLine
+                  stroke={color}
+                  strokeDasharray="4 4"
+                  strokeOpacity={0.45}
+                  y={averageValue}
+                />
+              ) : null}
+              <Tooltip
+                content={
+                  showTooltipPopover ? (
+                    <ChartTooltip valueFormatter={formatCountTooltipValue} />
+                  ) : (
+                    renderNoTooltipContent
+                  )
+                }
+                cursor={{
+                  stroke: 'var(--muted)',
+                  strokeDasharray: '3 3',
+                  strokeOpacity: 0.45,
+                  strokeWidth: 1,
+                }}
+                portal={portalContainer}
+              />
+              <Area
+                activeDot={{
+                  fill: color,
+                  r: 4.5,
+                  stroke: 'var(--surface)',
+                  strokeWidth: 2,
+                }}
+                animationDuration={MOTION_CHART_DURATION_MS}
+                animationEasing="ease-out"
+                connectNulls
+                dataKey={dataKey}
+                dot={
+                  showPoints
+                    ? { fill: 'var(--surface)', r: 2.5, stroke: color, strokeWidth: 1.75 }
+                    : false
+                }
+                fill={`url(#${gradientId})`}
+                isAnimationActive={animate}
+                name={seriesName}
+                stroke={color}
+                strokeWidth={2}
+                type="monotone"
+              />
+            </AreaChart>
+          </ChartContainer>
+        )}
+      </ChartPortalCard>
+    </div>
   );
 };
 
@@ -300,16 +272,14 @@ export const OverviewTrendCard = ({ trend, overview, loading }: OverviewTrendCar
   const detailAvg = computeCountAverage(trend, 'detailViews');
   const chapterAvg = computeCountAverage(trend, 'chapterViews');
   const completionAvg = computeCountAverage(trend, 'completions');
-  const stayAvg = computeStayAverage(trend);
 
   const detailEmpty = !trend.some((day) => day.detailViews > 0);
   const chapterEmpty = !trend.some((day) => day.chapterViews > 0);
   const completionEmpty = !trend.some((day) => day.completions > 0);
-  const stayEmpty = !hasStayActivity(trend);
 
   return (
     <section
-      aria-label="阅读趋势四联图"
+      aria-label="阅读趋势三联图"
       className="
         grid grid-cols-1 gap-4
         @2xl:grid-cols-2
@@ -335,7 +305,6 @@ export const OverviewTrendCard = ({ trend, overview, loading }: OverviewTrendCar
           detailAvg !== null ? `日均 ${formatMetricCount(Math.round(detailAvg))} 次` : undefined
         }
         title="详情访问趋势"
-        valueFormatter={formatCountTooltipValue}
         onHoverDate={handleHoverDate}
         onLeavePanel={handleLeavePanel}
       />
@@ -359,7 +328,6 @@ export const OverviewTrendCard = ({ trend, overview, loading }: OverviewTrendCar
           chapterAvg !== null ? `日均 ${formatMetricCount(Math.round(chapterAvg))} 次` : undefined
         }
         title="章节阅读趋势"
-        valueFormatter={formatCountTooltipValue}
         onHoverDate={handleHoverDate}
         onLeavePanel={handleLeavePanel}
       />
@@ -367,6 +335,7 @@ export const OverviewTrendCard = ({ trend, overview, loading }: OverviewTrendCar
       <TrendMetricPanel
         animate={animateChart}
         averageValue={completionAvg}
+        className="@2xl:col-span-2"
         color={CHART_COLORS[2]}
         data={trend}
         dataKey="completions"
@@ -387,34 +356,6 @@ export const OverviewTrendCard = ({ trend, overview, loading }: OverviewTrendCar
               : undefined
         }
         title="章节读完趋势"
-        valueFormatter={formatCountTooltipValue}
-        onHoverDate={handleHoverDate}
-        onLeavePanel={handleLeavePanel}
-      />
-
-      <TrendMetricPanel
-        animate={animateChart}
-        averageValue={stayAvg}
-        color={CHART_COLORS[3]}
-        connectNulls={false}
-        data={trend}
-        dataKey="averageStayMs"
-        empty={stayEmpty}
-        emptyDescription="等待主站上报新的活跃停留事件后绘制。"
-        emptyTitle="暂无停留时长采样"
-        icon={<Clock strokeWidth={1.75} />}
-        linkedReadout={resolveLinkedReadout('averageStayMs')}
-        loading={loading}
-        portalTestId="overview-stay-tooltip-portal"
-        seriesName="平均停留"
-        showTooltipPopover={hovered === null || hovered.sourceKey === 'averageStayMs'}
-        summaryLabel={
-          stayAvg !== null ? `均值 ${formatStayDuration(Math.round(stayAvg))}` : undefined
-        }
-        title="平均活跃停留"
-        titleSuffix={<StatusBadge tone="neutral">全站</StatusBadge>}
-        valueFormatter={formatStayTooltipValue}
-        yAxisTickFormatter={formatStayAxisTick}
         onHoverDate={handleHoverDate}
         onLeavePanel={handleLeavePanel}
       />

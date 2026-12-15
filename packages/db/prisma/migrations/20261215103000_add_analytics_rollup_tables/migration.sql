@@ -31,16 +31,6 @@ CREATE INDEX "AnalyticsWorkMetric_granularity_work_id_bucket_start_idx"
 CREATE INDEX "AnalyticsWorkMetric_granularity_chapter_id_bucket_start_idx"
     ON "AnalyticsWorkMetric"("granularity", "chapter_id", "bucket_start");
 
-CREATE TABLE "AnalyticsStayMetric" (
-    "granularity" "AnalyticsGranularity" NOT NULL,
-    "bucket_start" TIMESTAMPTZ(0) NOT NULL,
-    "visit_id" UUID NOT NULL,
-    "duration_ms" BIGINT NOT NULL,
-    "updated_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "AnalyticsStayMetric_pkey" PRIMARY KEY ("granularity", "bucket_start", "visit_id")
-);
-
 CREATE TABLE "AnalyticsKeywordMetric" (
     "granularity" "AnalyticsGranularity" NOT NULL,
     "bucket_start" TIMESTAMPTZ(0) NOT NULL,
@@ -237,31 +227,6 @@ WITH bounds AS (
         MAX("bucket_start") + INTERVAL '1 hour' AS cutoff_hour
     FROM "AnalyticsRollupBucket"
     WHERE "granularity" = 'Hour'
-)
-INSERT INTO "AnalyticsStayMetric" ("granularity", "bucket_start", "visit_id", "duration_ms")
-SELECT
-    'Hour'::"AnalyticsGranularity",
-    date_trunc('hour', e."received_at") AS bucket_start,
-    (e."properties"->>'siteVisitId')::uuid AS visit_id,
-    SUM((e."properties"->>'durationMs')::bigint)::bigint AS duration_ms
-FROM "AnalyticsEvent" e
-CROSS JOIN bounds b
-WHERE b.start_hour IS NOT NULL
-  AND e."event_type" = 'moelian.site_stay'
-  AND e."received_at" >= b.start_hour
-  AND e."received_at" < b.cutoff_hour
-  AND jsonb_typeof(e."properties"->'durationMs') = 'number'
-  AND e."properties"->>'durationMs' ~ '^[0-9]+$'
-  AND (e."properties"->>'durationMs')::numeric > 0
-  AND e."properties"->>'siteVisitId' ~ '^[0-9a-fA-F-]{36}$'
-GROUP BY 1, 2, 3;
-
-WITH bounds AS (
-    SELECT
-        MIN("bucket_start") AS start_hour,
-        MAX("bucket_start") + INTERVAL '1 hour' AS cutoff_hour
-    FROM "AnalyticsRollupBucket"
-    WHERE "granularity" = 'Hour'
 ),
 raw_kw AS (
     SELECT
@@ -338,20 +303,6 @@ JOIN "AnalyticsWorkMetric" m
 WHERE d."granularity" = 'Day'
 GROUP BY d."bucket_start", m."work_id", m."chapter_id";
 
-INSERT INTO "AnalyticsStayMetric" ("granularity", "bucket_start", "visit_id", "duration_ms")
-SELECT
-    'Day'::"AnalyticsGranularity",
-    d."bucket_start",
-    m."visit_id",
-    SUM(m."duration_ms")::bigint
-FROM "AnalyticsRollupBucket" d
-JOIN "AnalyticsStayMetric" m
-  ON m."granularity" = 'Hour'
- AND m."bucket_start" >= d."bucket_start"
- AND m."bucket_start" < d."bucket_start" + INTERVAL '1 day'
-WHERE d."granularity" = 'Day'
-GROUP BY d."bucket_start", m."visit_id";
-
 INSERT INTO "AnalyticsKeywordMetric" (
     "granularity",
     "bucket_start",
@@ -419,20 +370,6 @@ JOIN "AnalyticsWorkMetric" m
  AND m."bucket_start" < w."bucket_start" + INTERVAL '7 days'
 WHERE w."granularity" = 'Week'
 GROUP BY w."bucket_start", m."work_id", m."chapter_id";
-
-INSERT INTO "AnalyticsStayMetric" ("granularity", "bucket_start", "visit_id", "duration_ms")
-SELECT
-    'Week'::"AnalyticsGranularity",
-    w."bucket_start",
-    m."visit_id",
-    SUM(m."duration_ms")::bigint
-FROM "AnalyticsRollupBucket" w
-JOIN "AnalyticsStayMetric" m
-  ON m."granularity" = 'Day'
- AND m."bucket_start" >= w."bucket_start"
- AND m."bucket_start" < w."bucket_start" + INTERVAL '7 days'
-WHERE w."granularity" = 'Week'
-GROUP BY w."bucket_start", m."visit_id";
 
 INSERT INTO "AnalyticsKeywordMetric" (
     "granularity",

@@ -3,7 +3,6 @@ import { Injectable } from '@nestjs/common';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type {
   AdminAnalyticsDateRangeQuery,
-  AnalyticsDay,
   AnalyticsHotKeyword,
   AnalyticsMetrics,
   AnalyticsOverviewOutput,
@@ -17,7 +16,6 @@ import type {
   AnalyticsWorkHeader,
   DailyMetricRow,
   MetricRow,
-  StaySummary,
   WorkRankRow,
 } from './analytics.repository.ts';
 
@@ -82,31 +80,15 @@ export class AnalyticsMapper {
     return result;
   }
 
-  buildOverviewTrend(
-    query: AdminAnalyticsDateRangeQuery,
-    rows: Array<DailyMetricRow>,
-    staySummary: StaySummary,
-  ): Array<AnalyticsDay> {
-    return this.buildWorkTrend(query, rows).map((day) =>
-      Object.assign(day, {
-        averageStayMs: staySummary.dailyAverageStayMs.get(day.date) ?? null,
-      }),
-    );
-  }
-
   toOverviewOutput(
     query: AdminAnalyticsDateRangeQuery,
     rows: Array<DailyMetricRow>,
-    staySummary: StaySummary,
     hotKeywords: Array<AnalyticsHotKeyword>,
     classificationCount: number,
   ): AnalyticsOverviewOutput {
     return {
-      overview: {
-        ...this.aggregateMetrics(rows),
-        averageStayMs: staySummary.averageStayMs,
-      },
-      trend: this.buildOverviewTrend(query, rows, staySummary),
+      overview: this.aggregateMetrics(rows),
+      trend: this.buildWorkTrend(query, rows),
       hotKeywords,
       classificationCount,
     };
