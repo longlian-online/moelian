@@ -413,7 +413,7 @@ onBeforeUnmount(clearBounceTimer);
     --string-height: 46px;
     --ornament-size: 52px;
     --hidden-offset: -54px;
-    right: 6px;
+    right: 46px;
     width: 72px;
   }
   .theme-pull-bow {
