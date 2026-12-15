@@ -1540,16 +1540,7 @@ export const seedDevDatabase = async (
             e."reading_attempt_id",
             e."reading_session_id",
             e."received_at",
-            CASE
-              WHEN e."received_at" < ${todaySiteStart} THEN 'Day'::"AnalyticsGranularity"
-              ELSE 'Hour'::"AnalyticsGranularity"
-            END AS granularity,
-            CASE
-              WHEN e."received_at" < ${todaySiteStart} THEN
-                date_trunc('day', e."received_at" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE}
-              ELSE
-                date_trunc('hour', e."received_at")
-            END AS bucket_start,
+            date_trunc('hour', e."received_at") AS bucket_start,
             e."work_id" AS wid,
             COALESCE(e."chapter_id", 0) AS cid
           FROM "AnalyticsEvent" e
@@ -1569,7 +1560,6 @@ export const seedDevDatabase = async (
             wid,
             cid,
             "received_at",
-            granularity,
             bucket_start
           FROM events
           WHERE "event_type" = 'chapter_view'
@@ -1593,7 +1583,6 @@ export const seedDevDatabase = async (
         ),
         work_union AS (
           SELECT
-            granularity,
             bucket_start,
             wid AS work_id,
             cid AS chapter_id,
@@ -1605,10 +1594,9 @@ export const seedDevDatabase = async (
             COUNT(*) FILTER (WHERE "event_type" = 'moelian.work_share_click')::bigint AS share_clicks,
             COUNT(*) FILTER (WHERE "event_type" = 'moelian.novel_quote_share_click')::bigint AS quote_clicks
           FROM events
-          GROUP BY 1, 2, 3, 4
+          GROUP BY 1, 2, 3
           UNION ALL
           SELECT
-            s.granularity,
             s.bucket_start,
             s.wid AS work_id,
             s.cid AS chapter_id,
@@ -1625,7 +1613,7 @@ export const seedDevDatabase = async (
            AND c."reading_session_id" = s."reading_session_id"
            AND c."work_id" = s.wid
            AND c."chapter_id" = s.cid
-          GROUP BY 1, 2, 3, 4
+          GROUP BY 1, 2, 3
         )
         INSERT INTO "AnalyticsWorkMetric" (
           "granularity",
@@ -1641,7 +1629,7 @@ export const seedDevDatabase = async (
           "quote_clicks"
         )
         SELECT
-          granularity,
+          'Hour'::"AnalyticsGranularity",
           bucket_start,
           work_id,
           chapter_id,
@@ -1653,21 +1641,12 @@ export const seedDevDatabase = async (
           SUM(share_clicks)::bigint,
           SUM(quote_clicks)::bigint
         FROM work_union
-        GROUP BY granularity, bucket_start, work_id, chapter_id
+        GROUP BY bucket_start, work_id, chapter_id
       `;
       await tx.$executeRaw`
         WITH raw_kw AS (
           SELECT
-            CASE
-              WHEN e."received_at" < ${todaySiteStart} THEN 'Day'::"AnalyticsGranularity"
-              ELSE 'Hour'::"AnalyticsGranularity"
-            END AS granularity,
-            CASE
-              WHEN e."received_at" < ${todaySiteStart} THEN
-                date_trunc('day', e."received_at" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE}
-              ELSE
-                date_trunc('hour', e."received_at")
-            END AS bucket_start,
+            date_trunc('hour', e."received_at") AS bucket_start,
             TRIM(e."properties"->>'keyword') AS kw
           FROM "AnalyticsEvent" e
           WHERE e."event_type" = 'moelian.search_submit'
@@ -1681,13 +1660,63 @@ export const seedDevDatabase = async (
           "search_count"
         )
         SELECT
-          granularity,
+          'Hour'::"AnalyticsGranularity",
           bucket_start,
           LOWER(kw),
           MIN(kw),
           COUNT(*)::bigint
         FROM raw_kw
-        GROUP BY granularity, bucket_start, LOWER(kw)
+        GROUP BY bucket_start, LOWER(kw)
+      `;
+      await tx.$executeRaw`
+        INSERT INTO "AnalyticsWorkMetric" (
+          "granularity",
+          "bucket_start",
+          "work_id",
+          "chapter_id",
+          "detail_views",
+          "chapter_views",
+          "chapter_completions",
+          "reading_attempts",
+          "completed_attempts",
+          "share_clicks",
+          "quote_clicks"
+        )
+        SELECT
+          'Day'::"AnalyticsGranularity",
+          date_trunc('day', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+          m."work_id",
+          m."chapter_id",
+          SUM(m."detail_views")::bigint,
+          SUM(m."chapter_views")::bigint,
+          SUM(m."chapter_completions")::bigint,
+          SUM(m."reading_attempts")::bigint,
+          SUM(m."completed_attempts")::bigint,
+          SUM(m."share_clicks")::bigint,
+          SUM(m."quote_clicks")::bigint
+        FROM "AnalyticsWorkMetric" m
+        WHERE m."granularity" = 'Hour'
+          AND m."bucket_start" < ${todaySiteStart}
+        GROUP BY 2, 3, 4
+      `;
+      await tx.$executeRaw`
+        INSERT INTO "AnalyticsKeywordMetric" (
+          "granularity",
+          "bucket_start",
+          "norm_keyword",
+          "display_keyword",
+          "search_count"
+        )
+        SELECT
+          'Day'::"AnalyticsGranularity",
+          date_trunc('day', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+          m."norm_keyword",
+          MIN(m."display_keyword"),
+          SUM(m."search_count")::bigint
+        FROM "AnalyticsKeywordMetric" m
+        WHERE m."granularity" = 'Hour'
+          AND m."bucket_start" < ${todaySiteStart}
+        GROUP BY 2, 3
       `;
       await tx.$executeRaw`
         INSERT INTO "AnalyticsWorkMetric" (

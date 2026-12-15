@@ -37,8 +37,8 @@ export interface WorkWeeklyMetricRefreshResult {
 }
 
 interface RollupWatermarks {
-  compactedDayEnd: Date | null;
   lastHourEnd: Date | null;
+  compactedDayEnd: Date | null;
   compactedWeekEnd: Date | null;
 }
 
@@ -48,124 +48,52 @@ const maxDate = (a: Date | null, b: Date | null): Date | null => {
   return a.getTime() >= b.getTime() ? a : b;
 };
 
-const minDate = (a: Date | null, b: Date | null): Date | null => {
-  if (!a) return b;
-  if (!b) return a;
-  return a.getTime() <= b.getTime() ? a : b;
-};
-
 @Injectable()
 export class AnalyticsMetricsService {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
 
-  /** 单事务按水位连续推进整点小时预聚合，并级联修补跨边界延迟完读命中的历史日/周桶。 */
+  /** 单事务按水位连续推进整点小时预聚合，并级联修补跨边界延迟完读命中的历史时/日/周桶。 */
   async refreshHourlyMetrics(runAt: Date): Promise<WorkHourlyMetricRefreshResult> {
     const statHour = resolvePreviousStatHour(runAt);
     const hourEnd = new Date(statHour.getTime() + HOUR_MS);
 
     const workCount = await this.db.$transaction(async (tx) => {
-      const { compactedDayEnd, lastHourEnd, compactedWeekEnd } = await this.loadWatermarksInTx(tx);
-      const frontier = maxDate(compactedDayEnd, lastHourEnd);
-
-      let catchupStart = statHour;
-      if (frontier !== null) {
-        if (frontier.getTime() < statHour.getTime()) {
-          catchupStart = frontier;
-        }
-      } else {
-        const earliestEventAt = await this.findEarliestEventBeforeInTx(tx, hourEnd);
-        if (earliestEventAt !== null) {
-          const firstHour = floorToUtcHour(earliestEventAt);
-          if (firstHour.getTime() < statHour.getTime()) {
-            catchupStart = firstHour;
-          }
-        }
-      }
-
-      const touchedHours = await this.findLateCompletedHoursInTx(tx, catchupStart, hourEnd);
-
-      let activeHourStart =
-        compactedDayEnd !== null && catchupStart.getTime() < compactedDayEnd.getTime()
-          ? compactedDayEnd
-          : catchupStart;
-      for (const hour of touchedHours) {
-        if (
-          (compactedDayEnd === null || hour.getTime() >= compactedDayEnd.getTime()) &&
-          hour.getTime() < activeHourStart.getTime()
-        ) {
-          activeHourStart = hour;
-        }
-      }
-      if (activeHourStart.getTime() < hourEnd.getTime()) {
-        await this.materializeHoursRangeInTx(tx, activeHourStart, hourEnd, runAt);
-      }
-
-      if (compactedDayEnd !== null) {
-        if (catchupStart.getTime() < compactedDayEnd.getTime()) {
-          const replayEnd =
-            hourEnd.getTime() < compactedDayEnd.getTime() ? hourEnd : compactedDayEnd;
-          await this.syncWorkHourlyRangeFromRawInTx(tx, catchupStart, replayEnd, runAt);
-        }
-
-        const compactedTouches: Array<Date> = touchedHours.filter(
-          (hour) => hour.getTime() < compactedDayEnd.getTime(),
-        );
-        if (catchupStart.getTime() < compactedDayEnd.getTime()) {
-          compactedTouches.push(catchupStart);
-          const replayLast = new Date(
-            Math.min(hourEnd.getTime(), compactedDayEnd.getTime()) - HOUR_MS,
-          );
-          if (replayLast.getTime() >= catchupStart.getTime()) {
-            compactedTouches.push(replayLast);
-          }
-        }
-
-        if (compactedTouches.length > 0) {
-          const dayStarts = compactedTouches.map((hour) => siteDayStartOf(hour).getTime());
-          const repairDayStart = new Date(Math.min(...dayStarts));
-          const repairDayEnd = new Date(
-            Math.min(Math.max(...dayStarts) + DAY_MS, compactedDayEnd.getTime()),
-          );
-          await this.materializeDaysRangeInTx(tx, repairDayStart, repairDayEnd, runAt);
-          await this.cascadeCompactedWeeksInTx(
-            tx,
-            repairDayStart,
-            repairDayEnd,
-            compactedWeekEnd,
-            runAt,
-          );
-        }
-      }
-
+      const watermarks = await this.loadWatermarksInTx(tx);
+      await this.advanceHoursInTx(tx, watermarks, statHour, hourEnd, runAt);
       return tx.workHourlyMetric.count({ where: { stat_hour: statHour } });
     });
 
     return { statHour, workCount };
   }
 
-  /** 单事务将已完成站点自然日压缩落入 Day，并在同事务内清理已被消费的 Hour 暂存行。 */
+  /** 单事务按水位将已完成站点自然日由 Hour 上卷落入 Day，保留全部 Hour 明细。 */
   async refreshDailyMetrics(runAt: Date): Promise<WorkDailyMetricRefreshResult> {
     const statDay = resolvePreviousStatDay(runAt);
     const todayStart = new Date(statDay.getTime() + DAY_MS);
     const statDate = formatSiteDate(statDay);
 
     const workCount = await this.db.$transaction(async (tx) => {
-      const { compactedDayEnd, compactedWeekEnd } = await this.loadWatermarksInTx(tx);
+      const watermarks = await this.loadWatermarksInTx(tx);
+      if (
+        watermarks.lastHourEnd === null ||
+        watermarks.lastHourEnd.getTime() < todayStart.getTime()
+      ) {
+        const lastDayHour = new Date(todayStart.getTime() - HOUR_MS);
+        await this.advanceHoursInTx(tx, watermarks, lastDayHour, todayStart, runAt);
+      }
+
       const catchupDayStart = await this.resolveDayCatchupStartInTx(
         tx,
-        compactedDayEnd,
+        watermarks.compactedDayEnd,
         statDay,
         todayStart,
       );
-
-      await this.materializeDaysRangeInTx(tx, catchupDayStart, todayStart, runAt);
-      const pruneBefore = maxDate(compactedDayEnd, todayStart) ?? todayStart;
-      await this.deleteHoursBeforeInTx(tx, pruneBefore);
+      await this.rollupFromLowerInTx(tx, 'Day', catchupDayStart, todayStart, runAt);
       await this.cascadeCompactedWeeksInTx(
         tx,
         catchupDayStart,
         todayStart,
-        compactedWeekEnd,
+        watermarks.compactedWeekEnd,
         runAt,
       );
 
@@ -175,34 +103,47 @@ export class AnalyticsMetricsService {
     return { statDay, statDate, workCount };
   }
 
-  /** 单事务按水位连续推进已完成站点自然周（周一 00:00 起 7 天），上卷 Day 至 Week。 */
+  /** 单事务按水位连续推进已完成站点自然周（周一 00:00 起 7 天），由 Day 上卷落入 Week。 */
   async refreshWeeklyMetrics(runAt: Date): Promise<WorkWeeklyMetricRefreshResult> {
     const statWeek = resolvePreviousStatWeek(runAt);
     const currentWeekStart = new Date(statWeek.getTime() + WEEK_MS);
     const statWeekDate = formatSiteDate(statWeek);
 
     const workCount = await this.db.$transaction(async (tx) => {
-      const { compactedDayEnd, compactedWeekEnd } = await this.loadWatermarksInTx(tx);
+      const watermarks = await this.loadWatermarksInTx(tx);
+      if (
+        watermarks.lastHourEnd === null ||
+        watermarks.lastHourEnd.getTime() < currentWeekStart.getTime()
+      ) {
+        const lastWeekHour = new Date(currentWeekStart.getTime() - HOUR_MS);
+        await this.advanceHoursInTx(tx, watermarks, lastWeekHour, currentWeekStart, runAt);
+      }
 
-      if (compactedDayEnd === null || compactedDayEnd.getTime() < currentWeekStart.getTime()) {
+      if (
+        watermarks.compactedDayEnd === null ||
+        watermarks.compactedDayEnd.getTime() < currentWeekStart.getTime()
+      ) {
         const lastWeekDay = new Date(currentWeekStart.getTime() - DAY_MS);
         const dayCatchupStart = await this.resolveDayCatchupStartInTx(
           tx,
-          compactedDayEnd,
+          watermarks.compactedDayEnd,
           lastWeekDay,
           currentWeekStart,
         );
-        await this.materializeDaysRangeInTx(tx, dayCatchupStart, currentWeekStart, runAt);
-        await this.deleteHoursBeforeInTx(tx, currentWeekStart);
+        await this.rollupFromLowerInTx(tx, 'Day', dayCatchupStart, currentWeekStart, runAt);
       }
 
       let catchupWeekStart = statWeek;
-      if (compactedWeekEnd !== null) {
-        if (compactedWeekEnd.getTime() < statWeek.getTime()) {
-          catchupWeekStart = compactedWeekEnd;
+      if (watermarks.compactedWeekEnd !== null) {
+        if (watermarks.compactedWeekEnd.getTime() < statWeek.getTime()) {
+          catchupWeekStart = watermarks.compactedWeekEnd;
         }
       } else {
-        const earliestDayStart = await this.findEarliestDayBeforeInTx(tx, currentWeekStart);
+        const earliestDayStart = await this.findEarliestBucketBeforeInTx(
+          tx,
+          AnalyticsGranularity.Day,
+          currentWeekStart,
+        );
         if (earliestDayStart !== null) {
           const firstWeek = siteWeekStartOf(earliestDayStart);
           if (firstWeek.getTime() < statWeek.getTime()) {
@@ -211,12 +152,77 @@ export class AnalyticsMetricsService {
         }
       }
 
-      await this.rollupWeeksRangeFromDaysInTx(tx, catchupWeekStart, currentWeekStart, runAt);
+      await this.rollupFromLowerInTx(tx, 'Week', catchupWeekStart, currentWeekStart, runAt);
 
       return this.countDistinctWorksInBucketInTx(tx, AnalyticsGranularity.Week, statWeek);
     });
 
     return { statWeek, statWeekDate, workCount };
+  }
+
+  private async advanceHoursInTx(
+    tx: Prisma.TransactionClient,
+    watermarks: RollupWatermarks,
+    targetHourStart: Date,
+    targetHourEnd: Date,
+    updatedAt: Date,
+  ): Promise<void> {
+    let catchupStart = targetHourStart;
+    if (watermarks.lastHourEnd !== null) {
+      if (watermarks.lastHourEnd.getTime() < targetHourStart.getTime()) {
+        catchupStart = watermarks.lastHourEnd;
+      }
+    } else {
+      const earliestEventAt = await this.findEarliestEventBeforeInTx(tx, targetHourEnd);
+      if (earliestEventAt !== null) {
+        const firstHour = floorToUtcHour(earliestEventAt);
+        if (firstHour.getTime() < targetHourStart.getTime()) {
+          catchupStart = firstHour;
+        }
+      }
+    }
+
+    const touchedHours = await this.findLateCompletedHoursInTx(tx, catchupStart, targetHourEnd);
+    await this.materializeHoursRangeInTx(tx, catchupStart, targetHourEnd, updatedAt);
+
+    if (touchedHours.length > 0) {
+      const touchedTimes = touchedHours.map((hour) => hour.getTime());
+      const repairHourStart = new Date(Math.min(...touchedTimes));
+      const repairHourEnd = new Date(Math.max(...touchedTimes) + HOUR_MS);
+      await this.materializeHoursRangeInTx(tx, repairHourStart, repairHourEnd, updatedAt);
+    }
+
+    const { compactedDayEnd, compactedWeekEnd } = watermarks;
+    if (compactedDayEnd !== null) {
+      const compactedTouches = touchedHours.filter(
+        (hour) => hour.getTime() < compactedDayEnd.getTime(),
+      );
+      if (catchupStart.getTime() < compactedDayEnd.getTime()) {
+        compactedTouches.push(catchupStart);
+        const replayLast = new Date(
+          Math.min(targetHourEnd.getTime(), compactedDayEnd.getTime()) - HOUR_MS,
+        );
+        if (replayLast.getTime() >= catchupStart.getTime()) {
+          compactedTouches.push(replayLast);
+        }
+      }
+
+      if (compactedTouches.length > 0) {
+        const dayStarts = compactedTouches.map((hour) => siteDayStartOf(hour).getTime());
+        const repairDayStart = new Date(Math.min(...dayStarts));
+        const repairDayEnd = new Date(
+          Math.min(Math.max(...dayStarts) + DAY_MS, compactedDayEnd.getTime()),
+        );
+        await this.rollupFromLowerInTx(tx, 'Day', repairDayStart, repairDayEnd, updatedAt);
+        await this.cascadeCompactedWeeksInTx(
+          tx,
+          repairDayStart,
+          repairDayEnd,
+          compactedWeekEnd,
+          updatedAt,
+        );
+      }
+    }
   }
 
   private async loadWatermarksInTx(tx: Prisma.TransactionClient): Promise<RollupWatermarks> {
@@ -242,12 +248,14 @@ export class AnalyticsMetricsService {
         ) AS max_week_start
     `);
     const row = rows[0];
+    const compactedWeekEnd = row?.max_week_start
+      ? new Date(row.max_week_start.getTime() + WEEK_MS)
+      : null;
+    const rawDayEnd = row?.max_day_start ? new Date(row.max_day_start.getTime() + DAY_MS) : null;
     return {
       lastHourEnd: row?.max_hour_start ? new Date(row.max_hour_start.getTime() + HOUR_MS) : null,
-      compactedDayEnd: row?.max_day_start ? new Date(row.max_day_start.getTime() + DAY_MS) : null,
-      compactedWeekEnd: row?.max_week_start
-        ? new Date(row.max_week_start.getTime() + WEEK_MS)
-        : null,
+      compactedDayEnd: maxDate(rawDayEnd, compactedWeekEnd),
+      compactedWeekEnd,
     };
   }
 
@@ -260,11 +268,13 @@ export class AnalyticsMetricsService {
     if (compactedDayEnd !== null) {
       return compactedDayEnd.getTime() < targetDay.getTime() ? compactedDayEnd : targetDay;
     }
-    const earliestHour = await this.findEarliestHourBeforeInTx(tx, beforeEnd);
-    const earliestEvent = await this.findEarliestEventBeforeInTx(tx, beforeEnd);
-    const earliest = minDate(earliestHour, earliestEvent);
-    if (earliest !== null) {
-      const firstDay = siteDayStartOf(earliest);
+    const earliestHour = await this.findEarliestBucketBeforeInTx(
+      tx,
+      AnalyticsGranularity.Hour,
+      beforeEnd,
+    );
+    if (earliestHour !== null) {
+      const firstDay = siteDayStartOf(earliestHour);
       if (firstDay.getTime() < targetDay.getTime()) {
         return firstDay;
       }
@@ -284,27 +294,15 @@ export class AnalyticsMetricsService {
     return rows[0]?.min_at ?? null;
   }
 
-  private async findEarliestHourBeforeInTx(
+  private async findEarliestBucketBeforeInTx(
     tx: Prisma.TransactionClient,
+    granularity: AnalyticsGranularity,
     beforeEnd: Date,
   ): Promise<Date | null> {
     const rows = await tx.$queryRaw<Array<{ min_at: Date | null }>>(Prisma.sql`
       SELECT LEAST(
-        (SELECT MIN("bucket_start") FROM "AnalyticsWorkMetric" WHERE "granularity" = 'Hour' AND "bucket_start" < ${beforeEnd}),
-        (SELECT MIN("bucket_start") FROM "AnalyticsKeywordMetric" WHERE "granularity" = 'Hour' AND "bucket_start" < ${beforeEnd})
-      ) AS min_at
-    `);
-    return rows[0]?.min_at ?? null;
-  }
-
-  private async findEarliestDayBeforeInTx(
-    tx: Prisma.TransactionClient,
-    beforeEnd: Date,
-  ): Promise<Date | null> {
-    const rows = await tx.$queryRaw<Array<{ min_at: Date | null }>>(Prisma.sql`
-      SELECT LEAST(
-        (SELECT MIN("bucket_start") FROM "AnalyticsWorkMetric" WHERE "granularity" = 'Day' AND "bucket_start" < ${beforeEnd}),
-        (SELECT MIN("bucket_start") FROM "AnalyticsKeywordMetric" WHERE "granularity" = 'Day' AND "bucket_start" < ${beforeEnd})
+        (SELECT MIN("bucket_start") FROM "AnalyticsWorkMetric" WHERE "granularity" = ${granularity}::"AnalyticsGranularity" AND "bucket_start" < ${beforeEnd}),
+        (SELECT MIN("bucket_start") FROM "AnalyticsKeywordMetric" WHERE "granularity" = ${granularity}::"AnalyticsGranularity" AND "bucket_start" < ${beforeEnd})
       ) AS min_at
     `);
     return rows[0]?.min_at ?? null;
@@ -409,7 +407,7 @@ export class AnalyticsMetricsService {
         raw.share_clicks,
         raw.quote_clicks,
         ${updatedAt}
-      FROM (${buildRawWorkMetricRowsSql(rangeStart, rangeEnd, 'Hour')}) raw
+      FROM (${buildRawWorkMetricRowsSql(rangeStart, rangeEnd)}) raw
     `);
 
     await tx.$executeRaw(Prisma.sql`
@@ -454,132 +452,8 @@ export class AnalyticsMetricsService {
         raw.display_keyword,
         raw.search_count,
         ${updatedAt}
-      FROM (${buildRawKeywordRowsSql(rangeStart, rangeEnd, 'Hour')}) raw
+      FROM (${buildRawKeywordRowsSql(rangeStart, rangeEnd)}) raw
     `);
-  }
-
-  private async syncWorkHourlyRangeFromRawInTx(
-    tx: Prisma.TransactionClient,
-    rangeStart: Date,
-    rangeEnd: Date,
-    updatedAt: Date,
-  ): Promise<void> {
-    if (rangeStart.getTime() >= rangeEnd.getTime()) return;
-    await tx.workHourlyMetric.deleteMany({
-      where: { stat_hour: { gte: rangeStart, lt: rangeEnd } },
-    });
-    await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "WorkHourlyMetric" (
-        "stat_hour",
-        "work_id",
-        "detail_views",
-        "chapter_views",
-        "chapter_completions",
-        "updated_at"
-      )
-      SELECT
-        raw.bucket_time,
-        raw.wid,
-        SUM(raw.detail_views)::bigint,
-        SUM(raw.chapter_views)::bigint,
-        SUM(raw.chapter_completions)::bigint,
-        ${updatedAt}
-      FROM (${buildRawWorkMetricRowsSql(rangeStart, rangeEnd, 'Hour')}) raw
-      GROUP BY raw.bucket_time, raw.wid
-      HAVING SUM(raw.detail_views) > 0
-          OR SUM(raw.chapter_views) > 0
-          OR SUM(raw.chapter_completions) > 0
-    `);
-  }
-
-  private async materializeDaysRangeInTx(
-    tx: Prisma.TransactionClient,
-    rangeStart: Date,
-    rangeEnd: Date,
-    updatedAt: Date,
-  ): Promise<void> {
-    if (rangeStart.getTime() >= rangeEnd.getTime()) return;
-
-    await tx.analyticsWorkMetric.deleteMany({
-      where: {
-        granularity: AnalyticsGranularity.Day,
-        bucket_start: { gte: rangeStart, lt: rangeEnd },
-      },
-    });
-    await tx.analyticsKeywordMetric.deleteMany({
-      where: {
-        granularity: AnalyticsGranularity.Day,
-        bucket_start: { gte: rangeStart, lt: rangeEnd },
-      },
-    });
-
-    await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "AnalyticsWorkMetric" (
-        "granularity",
-        "bucket_start",
-        "work_id",
-        "chapter_id",
-        "detail_views",
-        "chapter_views",
-        "chapter_completions",
-        "reading_attempts",
-        "completed_attempts",
-        "share_clicks",
-        "quote_clicks",
-        "updated_at"
-      )
-      SELECT
-        'Day'::"AnalyticsGranularity",
-        raw.bucket_time,
-        raw.wid,
-        raw.cid,
-        raw.detail_views,
-        raw.chapter_views,
-        raw.chapter_completions,
-        raw.reading_attempts,
-        raw.completed_attempts,
-        raw.share_clicks,
-        raw.quote_clicks,
-        ${updatedAt}
-      FROM (${buildRawWorkMetricRowsSql(rangeStart, rangeEnd, 'Day')}) raw
-    `);
-
-    await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "AnalyticsKeywordMetric" (
-        "granularity",
-        "bucket_start",
-        "norm_keyword",
-        "display_keyword",
-        "search_count",
-        "updated_at"
-      )
-      SELECT
-        'Day'::"AnalyticsGranularity",
-        raw.bucket_time,
-        raw.norm_keyword,
-        raw.display_keyword,
-        raw.search_count,
-        ${updatedAt}
-      FROM (${buildRawKeywordRowsSql(rangeStart, rangeEnd, 'Day')}) raw
-    `);
-  }
-
-  private async deleteHoursBeforeInTx(
-    tx: Prisma.TransactionClient,
-    beforeEnd: Date,
-  ): Promise<void> {
-    await tx.analyticsWorkMetric.deleteMany({
-      where: {
-        granularity: AnalyticsGranularity.Hour,
-        bucket_start: { lt: beforeEnd },
-      },
-    });
-    await tx.analyticsKeywordMetric.deleteMany({
-      where: {
-        granularity: AnalyticsGranularity.Hour,
-        bucket_start: { lt: beforeEnd },
-      },
-    });
   }
 
   private async cascadeCompactedWeeksInTx(
@@ -597,27 +471,34 @@ export class AnalyticsMetricsService {
     const weekRangeStart = siteWeekStartOf(dayRangeStart);
     const lastTouchedDay = new Date(clampedEnd.getTime() - DAY_MS);
     const weekRangeEnd = new Date(siteWeekStartOf(lastTouchedDay).getTime() + WEEK_MS);
-    await this.rollupWeeksRangeFromDaysInTx(tx, weekRangeStart, weekRangeEnd, updatedAt);
+    await this.rollupFromLowerInTx(tx, 'Week', weekRangeStart, weekRangeEnd, updatedAt);
   }
 
-  private async rollupWeeksRangeFromDaysInTx(
+  private async rollupFromLowerInTx(
     tx: Prisma.TransactionClient,
-    weekRangeStart: Date,
-    weekRangeEnd: Date,
+    target: 'Day' | 'Week',
+    rangeStart: Date,
+    rangeEnd: Date,
     updatedAt: Date,
   ): Promise<void> {
-    if (weekRangeStart.getTime() >= weekRangeEnd.getTime()) return;
+    if (rangeStart.getTime() >= rangeEnd.getTime()) return;
+
+    const targetGranularity =
+      target === 'Day' ? AnalyticsGranularity.Day : AnalyticsGranularity.Week;
+    const sourceGranularity =
+      target === 'Day' ? AnalyticsGranularity.Hour : AnalyticsGranularity.Day;
+    const truncUnit = target === 'Day' ? Prisma.sql`'day'` : Prisma.sql`'week'`;
 
     await tx.analyticsWorkMetric.deleteMany({
       where: {
-        granularity: AnalyticsGranularity.Week,
-        bucket_start: { gte: weekRangeStart, lt: weekRangeEnd },
+        granularity: targetGranularity,
+        bucket_start: { gte: rangeStart, lt: rangeEnd },
       },
     });
     await tx.analyticsKeywordMetric.deleteMany({
       where: {
-        granularity: AnalyticsGranularity.Week,
-        bucket_start: { gte: weekRangeStart, lt: weekRangeEnd },
+        granularity: targetGranularity,
+        bucket_start: { gte: rangeStart, lt: rangeEnd },
       },
     });
 
@@ -637,8 +518,8 @@ export class AnalyticsMetricsService {
         "updated_at"
       )
       SELECT
-        'Week'::"AnalyticsGranularity",
-        date_trunc('week', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+        ${targetGranularity}::"AnalyticsGranularity",
+        date_trunc(${truncUnit}, m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
         m."work_id",
         m."chapter_id",
         SUM(m."detail_views")::bigint,
@@ -650,9 +531,9 @@ export class AnalyticsMetricsService {
         SUM(m."quote_clicks")::bigint,
         ${updatedAt}
       FROM "AnalyticsWorkMetric" m
-      WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
-        AND m."bucket_start" >= ${weekRangeStart}
-        AND m."bucket_start" < ${weekRangeEnd}
+      WHERE m."granularity" = ${sourceGranularity}::"AnalyticsGranularity"
+        AND m."bucket_start" >= ${rangeStart}
+        AND m."bucket_start" < ${rangeEnd}
       GROUP BY 2, 3, 4
     `);
 
@@ -666,16 +547,16 @@ export class AnalyticsMetricsService {
         "updated_at"
       )
       SELECT
-        'Week'::"AnalyticsGranularity",
-        date_trunc('week', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+        ${targetGranularity}::"AnalyticsGranularity",
+        date_trunc(${truncUnit}, m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
         m."norm_keyword",
         MIN(m."display_keyword"),
         SUM(m."search_count")::bigint,
         ${updatedAt}
       FROM "AnalyticsKeywordMetric" m
-      WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
-        AND m."bucket_start" >= ${weekRangeStart}
-        AND m."bucket_start" < ${weekRangeEnd}
+      WHERE m."granularity" = ${sourceGranularity}::"AnalyticsGranularity"
+        AND m."bucket_start" >= ${rangeStart}
+        AND m."bucket_start" < ${rangeEnd}
       GROUP BY 2, 3
     `);
   }

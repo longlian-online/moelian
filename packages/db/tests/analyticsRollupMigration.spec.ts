@@ -6,7 +6,7 @@ import { withPglite } from './migration-test-helpers';
 const ANALYTICS_ROLLUP_MIGRATION = '20261215103000_add_analytics_rollup_tables';
 
 describe('packages/db analytics multi-granularity rollup migration', () => {
-  it('存量历史埋点按自然日与自然周直接回填 Day/Week，历史日不落冗余 Hour 行且隔离未结束当前整点小时', async () => {
+  it('存量历史埋点完整回填 Hour 并逐层上卷 Day/Week，同时隔离未结束当前整点小时', async () => {
     const names = await listMigrationNames();
     const rollupIndex = names.indexOf(ANALYTICS_ROLLUP_MIGRATION);
     expect(rollupIndex).toBe(names.length - 1);
@@ -45,12 +45,16 @@ describe('packages/db analytics multi-granularity rollup migration', () => {
         `SELECT COUNT(*)::integer AS cnt
          FROM "AnalyticsWorkMetric"
          WHERE "granularity" = 'Hour'
-           AND (
-             "bucket_start" >= date_trunc('hour', CURRENT_TIMESTAMP)
-             OR "bucket_start" < date_trunc('day', date_trunc('hour', CURRENT_TIMESTAMP) AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai'
-           )`,
+           AND "bucket_start" >= date_trunc('hour', CURRENT_TIMESTAMP)`,
       );
       expect(invalidHours.rows[0]?.cnt).toBe(0);
+
+      const hourCount = await db.query<{ cnt: number }>(
+        `SELECT COUNT(DISTINCT "bucket_start")::integer AS cnt
+         FROM "AnalyticsWorkMetric"
+         WHERE "granularity" = 'Hour'`,
+      );
+      expect(hourCount.rows[0]?.cnt).toBe(3);
 
       const dayCount = await db.query<{ cnt: number }>(
         `SELECT COUNT(DISTINCT "bucket_start")::integer AS cnt

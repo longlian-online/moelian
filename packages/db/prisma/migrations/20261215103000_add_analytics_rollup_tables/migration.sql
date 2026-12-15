@@ -34,12 +34,9 @@ CREATE TABLE "AnalyticsKeywordMetric" (
     CONSTRAINT "AnalyticsKeywordMetric_pkey" PRIMARY KEY ("granularity", "bucket_start", "norm_keyword")
 );
 
--- 回填存量：过去完整北京自然日直接落 Day、完整自然周上卷落 Week；Hour 仅保留当日已完成整点小时。
+-- 回填存量：先将当前整点前全部事件物化至 Hour，再逐层上卷完整北京自然日（Day）与完整自然周（Week）。
 WITH bounds AS (
-    SELECT
-        date_trunc('hour', CURRENT_TIMESTAMP) AS cutoff_hour,
-        date_trunc('day', date_trunc('hour', CURRENT_TIMESTAMP) AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai' AS today_start,
-        date_trunc('week', date_trunc('hour', CURRENT_TIMESTAMP) AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai' AS current_week_start
+    SELECT date_trunc('hour', CURRENT_TIMESTAMP) AS cutoff_hour
 ),
 events AS (
     SELECT
@@ -48,16 +45,7 @@ events AS (
         e."reading_attempt_id",
         e."reading_session_id",
         e."received_at",
-        CASE
-            WHEN e."received_at" < b.today_start THEN 'Day'::"AnalyticsGranularity"
-            ELSE 'Hour'::"AnalyticsGranularity"
-        END AS granularity,
-        CASE
-            WHEN e."received_at" < b.today_start THEN
-                date_trunc('day', e."received_at" AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai'
-            ELSE
-                date_trunc('hour', e."received_at")
-        END AS bucket_start,
+        date_trunc('hour', e."received_at") AS bucket_start,
         COALESCE(
             e."work_id",
             CASE
@@ -96,7 +84,6 @@ starts AS (
         wid,
         cid,
         "received_at",
-        granularity,
         bucket_start
     FROM valid_events
     WHERE "event_type" = 'chapter_view'
@@ -120,7 +107,6 @@ completions AS (
 ),
 work_union AS (
     SELECT
-        granularity,
         bucket_start,
         wid AS work_id,
         cid AS chapter_id,
@@ -132,10 +118,9 @@ work_union AS (
         COUNT(*) FILTER (WHERE "event_type" = 'moelian.work_share_click')::bigint AS share_clicks,
         COUNT(*) FILTER (WHERE "event_type" = 'moelian.novel_quote_share_click')::bigint AS quote_clicks
     FROM valid_events
-    GROUP BY 1, 2, 3, 4
+    GROUP BY 1, 2, 3
     UNION ALL
     SELECT
-        s.granularity,
         s.bucket_start,
         s.wid AS work_id,
         s.cid AS chapter_id,
@@ -152,7 +137,7 @@ work_union AS (
      AND c."reading_session_id" = s."reading_session_id"
      AND c."work_id" = s.wid
      AND c."chapter_id" = s.cid
-    GROUP BY 1, 2, 3, 4
+    GROUP BY 1, 2, 3
 )
 INSERT INTO "AnalyticsWorkMetric" (
     "granularity",
@@ -168,7 +153,7 @@ INSERT INTO "AnalyticsWorkMetric" (
     "quote_clicks"
 )
 SELECT
-    granularity,
+    'Hour'::"AnalyticsGranularity",
     bucket_start,
     work_id,
     chapter_id,
@@ -180,7 +165,7 @@ SELECT
     SUM(share_clicks)::bigint,
     SUM(quote_clicks)::bigint
 FROM work_union
-GROUP BY granularity, bucket_start, work_id, chapter_id;
+GROUP BY bucket_start, work_id, chapter_id;
 
 INSERT INTO "WorkHourlyMetric" (
     "stat_hour",
@@ -190,45 +175,31 @@ INSERT INTO "WorkHourlyMetric" (
     "chapter_completions"
 )
 SELECT
-    date_trunc('hour', e."received_at") AS stat_hour,
-    e."work_id"::integer AS work_id,
-    COUNT(*) FILTER (WHERE e."event_type" = 'work_detail_view')::bigint AS detail_views,
-    COUNT(*) FILTER (WHERE e."event_type" = 'chapter_view')::bigint AS chapter_views,
-    COUNT(*) FILTER (WHERE e."event_type" = 'chapter_complete')::bigint AS chapter_completions
-FROM "AnalyticsEvent" e
-WHERE e."received_at" >= date_trunc('hour', CURRENT_TIMESTAMP) - INTERVAL '48 hours'
-  AND e."received_at" < date_trunc('hour', CURRENT_TIMESTAMP)
-  AND e."work_id" IS NOT NULL
-  AND e."event_type" IN ('work_detail_view', 'chapter_view', 'chapter_complete')
+    m."bucket_start",
+    m."work_id",
+    SUM(m."detail_views")::bigint,
+    SUM(m."chapter_views")::bigint,
+    SUM(m."chapter_completions")::bigint
+FROM "AnalyticsWorkMetric" m
+WHERE m."granularity" = 'Hour'
+  AND m."bucket_start" >= date_trunc('hour', CURRENT_TIMESTAMP) - INTERVAL '48 hours'
 GROUP BY 1, 2
+HAVING SUM(m."detail_views") > 0
+    OR SUM(m."chapter_views") > 0
+    OR SUM(m."chapter_completions") > 0
 ON CONFLICT ("stat_hour", "work_id") DO UPDATE SET
     "detail_views" = EXCLUDED."detail_views",
     "chapter_views" = EXCLUDED."chapter_views",
     "chapter_completions" = EXCLUDED."chapter_completions",
     "updated_at" = CURRENT_TIMESTAMP;
 
-WITH bounds AS (
+WITH raw_kw AS (
     SELECT
-        date_trunc('hour', CURRENT_TIMESTAMP) AS cutoff_hour,
-        date_trunc('day', date_trunc('hour', CURRENT_TIMESTAMP) AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai' AS today_start
-),
-raw_kw AS (
-    SELECT
-        CASE
-            WHEN e."received_at" < b.today_start THEN 'Day'::"AnalyticsGranularity"
-            ELSE 'Hour'::"AnalyticsGranularity"
-        END AS granularity,
-        CASE
-            WHEN e."received_at" < b.today_start THEN
-                date_trunc('day', e."received_at" AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai'
-            ELSE
-                date_trunc('hour', e."received_at")
-        END AS bucket_start,
+        date_trunc('hour', e."received_at") AS bucket_start,
         TRIM(e."properties"->>'keyword') AS kw
     FROM "AnalyticsEvent" e
-    CROSS JOIN bounds b
     WHERE e."event_type" = 'moelian.search_submit'
-      AND e."received_at" < b.cutoff_hour
+      AND e."received_at" < date_trunc('hour', CURRENT_TIMESTAMP)
       AND NULLIF(TRIM(e."properties"->>'keyword'), '') IS NOT NULL
 )
 INSERT INTO "AnalyticsKeywordMetric" (
@@ -239,13 +210,71 @@ INSERT INTO "AnalyticsKeywordMetric" (
     "search_count"
 )
 SELECT
-    granularity,
+    'Hour'::"AnalyticsGranularity",
     bucket_start,
     LOWER(kw),
     MIN(kw),
     COUNT(*)::bigint
 FROM raw_kw
-GROUP BY granularity, bucket_start, LOWER(kw);
+GROUP BY bucket_start, LOWER(kw);
+
+WITH bounds AS (
+    SELECT
+        date_trunc('day', date_trunc('hour', CURRENT_TIMESTAMP) AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai' AS today_start
+)
+INSERT INTO "AnalyticsWorkMetric" (
+    "granularity",
+    "bucket_start",
+    "work_id",
+    "chapter_id",
+    "detail_views",
+    "chapter_views",
+    "chapter_completions",
+    "reading_attempts",
+    "completed_attempts",
+    "share_clicks",
+    "quote_clicks"
+)
+SELECT
+    'Day'::"AnalyticsGranularity",
+    date_trunc('day', m."bucket_start" AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai' AS day_start,
+    m."work_id",
+    m."chapter_id",
+    SUM(m."detail_views")::bigint,
+    SUM(m."chapter_views")::bigint,
+    SUM(m."chapter_completions")::bigint,
+    SUM(m."reading_attempts")::bigint,
+    SUM(m."completed_attempts")::bigint,
+    SUM(m."share_clicks")::bigint,
+    SUM(m."quote_clicks")::bigint
+FROM "AnalyticsWorkMetric" m
+CROSS JOIN bounds b
+WHERE m."granularity" = 'Hour'
+  AND m."bucket_start" < b.today_start
+GROUP BY 2, 3, 4;
+
+WITH bounds AS (
+    SELECT
+        date_trunc('day', date_trunc('hour', CURRENT_TIMESTAMP) AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai' AS today_start
+)
+INSERT INTO "AnalyticsKeywordMetric" (
+    "granularity",
+    "bucket_start",
+    "norm_keyword",
+    "display_keyword",
+    "search_count"
+)
+SELECT
+    'Day'::"AnalyticsGranularity",
+    date_trunc('day', m."bucket_start" AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai' AS day_start,
+    m."norm_keyword",
+    MIN(m."display_keyword"),
+    SUM(m."search_count")::bigint
+FROM "AnalyticsKeywordMetric" m
+CROSS JOIN bounds b
+WHERE m."granularity" = 'Hour'
+  AND m."bucket_start" < b.today_start
+GROUP BY 2, 3;
 
 WITH bounds AS (
     SELECT

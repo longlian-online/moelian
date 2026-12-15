@@ -91,12 +91,31 @@ const buildRangeWeekSpanSql = (table: Prisma.Sql, start: Date, end: Date): Prism
   `;
 };
 
-const buildAllTimeWeekSpanSql = (table: Prisma.Sql): Prisma.Sql => Prisma.sql`
+const buildDayCutoffSql = (table: Prisma.Sql): Prisma.Sql => Prisma.sql`
+  SELECT GREATEST(
+    (SELECT MAX("bucket_start") + INTERVAL '7 days'
+     FROM ${table}
+     WHERE "granularity" = 'Week'::"AnalyticsGranularity"),
+    (SELECT MAX("bucket_start") + INTERVAL '1 day'
+     FROM ${table}
+     WHERE "granularity" = 'Day'::"AnalyticsGranularity")
+  ) AS d_end
+`;
+
+const buildAllTimeRollBoundsSql = (table: Prisma.Sql): Prisma.Sql => Prisma.sql`
   SELECT
-    MIN("bucket_start") AS w_start,
-    MAX("bucket_start") + INTERVAL '7 days' AS w_end
-  FROM ${table}
-  WHERE "granularity" = 'Week'::"AnalyticsGranularity"
+    w.w_end,
+    GREATEST(w.w_end, d.raw_d_end) AS d_end
+  FROM (
+    SELECT MAX("bucket_start") + INTERVAL '7 days' AS w_end
+    FROM ${table}
+    WHERE "granularity" = 'Week'::"AnalyticsGranularity"
+  ) w
+  CROSS JOIN (
+    SELECT MAX("bucket_start") + INTERVAL '1 day' AS raw_d_end
+    FROM ${table}
+    WHERE "granularity" = 'Day'::"AnalyticsGranularity"
+  ) d
 `;
 
 const buildRangeWorkMetricSlicesSql = (start: Date, end: Date, workId?: number): Prisma.Sql => {
@@ -132,10 +151,27 @@ const buildRangeWorkMetricSlicesSql = (start: Date, end: Date, workId?: number):
       m."quote_clicks"
     FROM "AnalyticsWorkMetric" m
     CROSS JOIN week_span ws
-    WHERE m."granularity" IN ('Day'::"AnalyticsGranularity", 'Hour'::"AnalyticsGranularity")
+    WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
       AND m."bucket_start" >= ${start}
       AND m."bucket_start" < ${end}
       AND (ws.w_start IS NULL OR m."bucket_start" < ws.w_start OR m."bucket_start" >= ws.w_end)
+      ${workFilter}
+    UNION ALL
+    SELECT
+      m."work_id" AS wid,
+      m."chapter_id" AS cid,
+      m."detail_views",
+      m."chapter_views",
+      m."chapter_completions",
+      m."reading_attempts",
+      m."completed_attempts",
+      m."share_clicks",
+      m."quote_clicks"
+    FROM "AnalyticsWorkMetric" m
+    CROSS JOIN day_cutoff dc
+    WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
+      AND m."bucket_start" >= GREATEST(${start}, COALESCE(dc.d_end, ${start}))
+      AND m."bucket_start" < ${end}
       ${workFilter}
   `;
 };
@@ -146,12 +182,8 @@ const buildAllTimeWorkVisitSlicesSql = (workIds: Array<number>): Prisma.Sql => P
     SUM(m."detail_views")::bigint AS detail_views,
     SUM(m."chapter_views")::bigint AS chapter_views
   FROM "AnalyticsWorkMetric" m
-  CROSS JOIN week_span ws
   WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
     AND m."work_id" = ANY(${workIds}::integer[])
-    AND ws.w_start IS NOT NULL
-    AND m."bucket_start" >= ws.w_start
-    AND m."bucket_start" < ws.w_end
   GROUP BY m."work_id"
   UNION ALL
   SELECT
@@ -159,10 +191,21 @@ const buildAllTimeWorkVisitSlicesSql = (workIds: Array<number>): Prisma.Sql => P
     SUM(m."detail_views")::bigint AS detail_views,
     SUM(m."chapter_views")::bigint AS chapter_views
   FROM "AnalyticsWorkMetric" m
-  CROSS JOIN week_span ws
-  WHERE m."granularity" IN ('Day'::"AnalyticsGranularity", 'Hour'::"AnalyticsGranularity")
+  CROSS JOIN roll_bounds rb
+  WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
     AND m."work_id" = ANY(${workIds}::integer[])
-    AND (ws.w_start IS NULL OR m."bucket_start" < ws.w_start OR m."bucket_start" >= ws.w_end)
+    AND (rb.w_end IS NULL OR m."bucket_start" >= rb.w_end)
+  GROUP BY m."work_id"
+  UNION ALL
+  SELECT
+    m."work_id",
+    SUM(m."detail_views")::bigint AS detail_views,
+    SUM(m."chapter_views")::bigint AS chapter_views
+  FROM "AnalyticsWorkMetric" m
+  CROSS JOIN roll_bounds rb
+  WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
+    AND m."work_id" = ANY(${workIds}::integer[])
+    AND (rb.d_end IS NULL OR m."bucket_start" >= rb.d_end)
   GROUP BY m."work_id"
 `;
 
@@ -170,32 +213,66 @@ const buildAllTimeWorkVisitSlicesSql = (workIds: Array<number>): Prisma.Sql => P
 export class AnalyticsRepository {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
 
-  /** Day 与未压缩 Hour 时间上严格互斥，直接按自然日聚合即可输出完整趋势。 */
+  /** 已归档自然日直接读 Day，尚未归档至 Day 的近期整点读 >= d_end 的 Hour，零重叠输出按日趋势。 */
   async queryDailyMetricRows(
     query: AdminAnalyticsOverviewQuery,
     workId?: number,
   ): Promise<Array<DailyMetricRow>> {
     const { start, end } = siteDayRange(query.start, query.end);
+    const workFilter = workId ? Prisma.sql`AND m."work_id" = ${workId}` : Prisma.empty;
 
     return this.db.$queryRaw<Array<DailyMetricRow>>(Prisma.sql`
+      WITH day_cutoff AS (
+        ${buildDayCutoffSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+      ),
+      daily_slices AS (
+        SELECT
+          m."bucket_start",
+          m."work_id",
+          m."detail_views",
+          m."chapter_views",
+          m."chapter_completions",
+          m."share_clicks",
+          m."quote_clicks",
+          m."reading_attempts",
+          m."completed_attempts"
+        FROM "AnalyticsWorkMetric" m
+        WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
+          AND m."bucket_start" >= ${start}
+          AND m."bucket_start" < ${end}
+          ${workFilter}
+        UNION ALL
+        SELECT
+          m."bucket_start",
+          m."work_id",
+          m."detail_views",
+          m."chapter_views",
+          m."chapter_completions",
+          m."share_clicks",
+          m."quote_clicks",
+          m."reading_attempts",
+          m."completed_attempts"
+        FROM "AnalyticsWorkMetric" m
+        CROSS JOIN day_cutoff dc
+        WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
+          AND m."bucket_start" >= GREATEST(${start}, COALESCE(dc.d_end, ${start}))
+          AND m."bucket_start" < ${end}
+          ${workFilter}
+      )
       SELECT
-        to_char(m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}, 'YYYY-MM-DD') AS date,
-        SUM(m."detail_views")::float8 AS "detailViews",
-        SUM(m."chapter_views")::float8 AS "chapterViews",
-        SUM(m."chapter_completions")::float8 AS completions,
-        SUM(m."share_clicks")::float8 AS "shareClicks",
-        SUM(m."quote_clicks")::float8 AS "quoteClicks",
-        SUM(m."reading_attempts")::float8 AS attempts,
-        SUM(m."completed_attempts")::float8 AS "completedAttempts"
-      FROM "AnalyticsWorkMetric" m
-      JOIN "Work" w ON w.id = m."work_id"
-      WHERE m."granularity" IN ('Day'::"AnalyticsGranularity", 'Hour'::"AnalyticsGranularity")
-        AND m."bucket_start" >= ${start}
-        AND m."bucket_start" < ${end}
-        AND w.deleted_at IS NULL
+        to_char(s."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}, 'YYYY-MM-DD') AS date,
+        SUM(s."detail_views")::float8 AS "detailViews",
+        SUM(s."chapter_views")::float8 AS "chapterViews",
+        SUM(s."chapter_completions")::float8 AS completions,
+        SUM(s."share_clicks")::float8 AS "shareClicks",
+        SUM(s."quote_clicks")::float8 AS "quoteClicks",
+        SUM(s."reading_attempts")::float8 AS attempts,
+        SUM(s."completed_attempts")::float8 AS "completedAttempts"
+      FROM daily_slices s
+      JOIN "Work" w ON w.id = s."work_id"
+      WHERE w.deleted_at IS NULL
         ${query.contentType ? Prisma.sql`AND w.content_type = ${query.contentType}::"ContentType"` : Prisma.empty}
         ${query.lengthType ? Prisma.sql`AND w.length_type = ${query.lengthType}::"LengthType"` : Prisma.empty}
-        ${workId ? Prisma.sql`AND m."work_id" = ${workId}` : Prisma.empty}
       GROUP BY 1
     `);
   }
@@ -206,6 +283,9 @@ export class AnalyticsRepository {
     return this.db.$queryRaw<Array<AnalyticsHotKeyword>>(Prisma.sql`
       WITH week_span AS (
         ${buildRangeWeekSpanSql(Prisma.sql`"AnalyticsKeywordMetric"`, start, end)}
+      ),
+      day_cutoff AS (
+        ${buildDayCutoffSql(Prisma.sql`"AnalyticsKeywordMetric"`)}
       ),
       keyword_slices AS (
         SELECT m."norm_keyword", m."display_keyword", m."search_count"
@@ -219,10 +299,17 @@ export class AnalyticsRepository {
         SELECT m."norm_keyword", m."display_keyword", m."search_count"
         FROM "AnalyticsKeywordMetric" m
         CROSS JOIN week_span ws
-        WHERE m."granularity" IN ('Day'::"AnalyticsGranularity", 'Hour'::"AnalyticsGranularity")
+        WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
           AND m."bucket_start" >= ${start}
           AND m."bucket_start" < ${end}
           AND (ws.w_start IS NULL OR m."bucket_start" < ws.w_start OR m."bucket_start" >= ws.w_end)
+        UNION ALL
+        SELECT m."norm_keyword", m."display_keyword", m."search_count"
+        FROM "AnalyticsKeywordMetric" m
+        CROSS JOIN day_cutoff dc
+        WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
+          AND m."bucket_start" >= GREATEST(${start}, COALESCE(dc.d_end, ${start}))
+          AND m."bucket_start" < ${end}
       )
       SELECT
         MIN("display_keyword") AS keyword,
@@ -244,6 +331,9 @@ export class AnalyticsRepository {
     return this.db.$queryRaw<Array<WorkRankRow>>(Prisma.sql`
       WITH week_span AS (
         ${buildRangeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`, start, end)}
+      ),
+      day_cutoff AS (
+        ${buildDayCutoffSql(Prisma.sql`"AnalyticsWorkMetric"`)}
       ),
       metric_slices AS (
         ${buildRangeWorkMetricSlicesSql(start, end)}
@@ -302,6 +392,9 @@ export class AnalyticsRepository {
       WITH week_span AS (
         ${buildRangeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`, start, end)}
       ),
+      day_cutoff AS (
+        ${buildDayCutoffSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+      ),
       metric_slices AS (
         ${buildRangeWorkMetricSlicesSql(start, end, workId)}
       ),
@@ -347,8 +440,8 @@ export class AnalyticsRepository {
     if (workIds.length === 0) return [];
 
     return this.db.$queryRaw<Array<RankedWorkMetricRow>>(Prisma.sql`
-      WITH week_span AS (
-        ${buildAllTimeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+      WITH roll_bounds AS (
+        ${buildAllTimeRollBoundsSql(Prisma.sql`"AnalyticsWorkMetric"`)}
       ),
       visit_slices AS (
         ${buildAllTimeWorkVisitSlicesSql(workIds)}
@@ -362,7 +455,7 @@ export class AnalyticsRepository {
     `);
   }
 
-  /** 基于 Week 主干与 Day/Hour 边缘预聚合对候选作品集单次排序分页，同时带回双计数。 */
+  /** 基于 Week 主干、未成周 Day 与未成日 Hour 边缘对候选作品集单次排序分页，同时带回双计数。 */
   async rankWorkIdsByMetrics(params: {
     candidateIds: Array<number>;
     metric: 'viewCount' | 'chapterViewCount';
@@ -378,8 +471,8 @@ export class AnalyticsRepository {
     const dirSql = params.order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
     return this.db.$queryRaw<Array<RankedWorkMetricRow>>(Prisma.sql`
-      WITH week_span AS (
-        ${buildAllTimeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+      WITH roll_bounds AS (
+        ${buildAllTimeRollBoundsSql(Prisma.sql`"AnalyticsWorkMetric"`)}
       ),
       visit_slices AS (
         ${buildAllTimeWorkVisitSlicesSql(params.candidateIds)}
@@ -407,30 +500,36 @@ export class AnalyticsRepository {
     if (chapterIds.length === 0) return [];
 
     return this.db.$queryRaw<Array<ChapterVisitCountRow>>(Prisma.sql`
-      WITH week_span AS (
-        ${buildAllTimeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+      WITH roll_bounds AS (
+        ${buildAllTimeRollBoundsSql(Prisma.sql`"AnalyticsWorkMetric"`)}
       ),
       chapter_slices AS (
         SELECT
           m."chapter_id",
           SUM(m."chapter_views")::bigint AS chapter_views
         FROM "AnalyticsWorkMetric" m
-        CROSS JOIN week_span ws
         WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
           AND m."chapter_id" = ANY(${chapterIds}::integer[])
-          AND ws.w_start IS NOT NULL
-          AND m."bucket_start" >= ws.w_start
-          AND m."bucket_start" < ws.w_end
         GROUP BY m."chapter_id"
         UNION ALL
         SELECT
           m."chapter_id",
           SUM(m."chapter_views")::bigint AS chapter_views
         FROM "AnalyticsWorkMetric" m
-        CROSS JOIN week_span ws
-        WHERE m."granularity" IN ('Day'::"AnalyticsGranularity", 'Hour'::"AnalyticsGranularity")
+        CROSS JOIN roll_bounds rb
+        WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
           AND m."chapter_id" = ANY(${chapterIds}::integer[])
-          AND (ws.w_start IS NULL OR m."bucket_start" < ws.w_start OR m."bucket_start" >= ws.w_end)
+          AND (rb.w_end IS NULL OR m."bucket_start" >= rb.w_end)
+        GROUP BY m."chapter_id"
+        UNION ALL
+        SELECT
+          m."chapter_id",
+          SUM(m."chapter_views")::bigint AS chapter_views
+        FROM "AnalyticsWorkMetric" m
+        CROSS JOIN roll_bounds rb
+        WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
+          AND m."chapter_id" = ANY(${chapterIds}::integer[])
+          AND (rb.d_end IS NULL OR m."bucket_start" >= rb.d_end)
         GROUP BY m."chapter_id"
       )
       SELECT

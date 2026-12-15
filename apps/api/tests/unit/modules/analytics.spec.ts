@@ -466,12 +466,15 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     );
 
     const range = { start: '2026-11-30', end: '2026-12-08' };
+    const subWeekRange = { start: '2026-12-01', end: '2026-12-08' };
 
     // 先仅按小时聚合全量窗口作为精确基线（包含 02:00Z 小时）
     await metricsService.refreshHourlyMetrics(new Date('2026-12-08T03:05:00.000Z'));
     const hourlyBaseline = {
       overview: await queryService.getOverview(range),
+      subWeekOverview: await queryService.getOverview(subWeekRange),
       works: await queryService.getWorks(range),
+      subWeekWorks: await queryService.getWorks(subWeekRange),
       detail: await queryService.getWorkDetail(range, novel.id),
       chapters: await queryService.getWorkChapters(range, novel.id),
       workVisits: await queryService.workVisitCounts([novel.id]),
@@ -499,12 +502,23 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     expect(beforeTailOverview.overview.chapterViews).toBe(1);
     expect(beforeTailOverview.hotKeywords).toEqual([{ keyword: 'Moonlight', count: 1 }]);
 
-    // 03:05 小时聚合归档 02:00Z 小时后，彻底清空全部原始 AnalyticsEvent 行
+    // 03:05 小时聚合归档 02:00Z 小时后，三层数据同时保留并清空全部原始 AnalyticsEvent 行
     await metricsService.refreshHourlyMetrics(new Date('2026-12-08T03:05:00.000Z'));
+    expect(
+      await testDb.db.analyticsWorkMetric.count({ where: { granularity: 'Hour' } }),
+    ).toBeGreaterThan(0);
+    expect(
+      await testDb.db.analyticsWorkMetric.count({ where: { granularity: 'Day' } }),
+    ).toBeGreaterThan(0);
+    expect(
+      await testDb.db.analyticsWorkMetric.count({ where: { granularity: 'Week' } }),
+    ).toBeGreaterThan(0);
     await testDb.db.analyticsEvent.deleteMany();
 
     expect(await queryService.getOverview(range)).toEqual(hourlyBaseline.overview);
+    expect(await queryService.getOverview(subWeekRange)).toEqual(hourlyBaseline.subWeekOverview);
     expect(await queryService.getWorks(range)).toEqual(hourlyBaseline.works);
+    expect(await queryService.getWorks(subWeekRange)).toEqual(hourlyBaseline.subWeekWorks);
     expect(await queryService.getWorkDetail(range, novel.id)).toEqual(hourlyBaseline.detail);
     expect(await queryService.getWorkChapters(range, novel.id)).toEqual(hourlyBaseline.chapters);
     expect(await queryService.workVisitCounts([novel.id])).toEqual(hourlyBaseline.workVisits);

@@ -280,7 +280,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       }),
     ).toBe(1);
 
-    // 周一 00:10 / 00:15 北京时间触发日聚合与周聚合：压缩落 Day 并同事务清理已归档 Hour 暂存行
+    // 周一 00:10 / 00:15 北京时间触发日聚合与周聚合：由 Hour 上卷落 Day 并保留全部历史 Hour 行
     const dailyRunAt = new Date('2026-12-06T16:10:00.000Z');
     const dailyFirst = await metricsService.refreshDailyMetrics(dailyRunAt);
     expect(dailyFirst).toMatchObject({ statDate: '2026-12-06', workCount: 1 });
@@ -289,13 +289,12 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       await testDb.db.analyticsWorkMetric.count({
         where: { granularity: AnalyticsGranularity.Hour },
       }),
-    ).toBe(0);
+    ).toBe(2);
     expect(
       await testDb.db.analyticsKeywordMetric.count({
         where: { granularity: AnalyticsGranularity.Hour },
       }),
-    ).toBe(0);
-    // 公开端 24h 热榜依赖的 WorkHourlyMetric 保持不受影响
+    ).toBe(1);
     expect(await testDb.db.workHourlyMetric.count({ where: { work_id: 20 } })).toBe(2);
 
     const weeklyRunAt = new Date('2026-12-06T16:15:00.000Z');
@@ -316,7 +315,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
       completed_attempts: 0n,
     });
 
-    // 周一 00:25 北京时间（2026-12-06T16:25Z）读者读完章节，01:05 小时聚合级联修补周日 Day 与上周 Week 且不回写过期 Hour 行
+    // 周一 00:25 北京时间（2026-12-06T16:25Z）读者读完章节，01:05 小时聚合同步修补周日 Hour、Day 与上周 Week
     await testDb.db.analyticsEvent.create({
       data: {
         event_id: randomUUID(),
@@ -330,14 +329,31 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     });
     await metricsService.refreshHourlyMetrics(new Date('2026-12-06T17:05:00.000Z'));
 
-    expect(
-      await testDb.db.analyticsWorkMetric.count({
-        where: {
-          granularity: AnalyticsGranularity.Hour,
-          bucket_start: { lt: new Date('2026-12-06T16:00:00.000Z') },
-        },
-      }),
-    ).toBe(0);
+    const repairedHour = await testDb.db.analyticsWorkMetric.findFirstOrThrow({
+      where: {
+        granularity: AnalyticsGranularity.Hour,
+        bucket_start: new Date('2026-12-06T15:00:00.000Z'),
+        work_id: 20,
+        chapter_id: 201,
+      },
+    });
+    expect(repairedHour).toMatchObject({
+      reading_attempts: 1n,
+      completed_attempts: 1n,
+    });
+
+    const repairedDay = await testDb.db.analyticsWorkMetric.findFirstOrThrow({
+      where: {
+        granularity: AnalyticsGranularity.Day,
+        bucket_start: new Date('2026-12-05T16:00:00.000Z'),
+        work_id: 20,
+        chapter_id: 201,
+      },
+    });
+    expect(repairedDay).toMatchObject({
+      reading_attempts: 1n,
+      completed_attempts: 1n,
+    });
 
     const afterLateComplete = await testDb.db.analyticsWorkMetric.findFirstOrThrow({
       where: {
