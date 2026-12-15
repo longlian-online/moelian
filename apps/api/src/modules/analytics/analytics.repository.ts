@@ -153,8 +153,25 @@ const buildRangeWorkMetricSlicesSql = (start: Date, end: Date, workId?: number):
     CROSS JOIN week_span ws
     WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
       AND m."bucket_start" >= ${start}
+      AND m."bucket_start" < COALESCE(ws.w_start, ${end})
+      ${workFilter}
+    UNION ALL
+    SELECT
+      m."work_id" AS wid,
+      m."chapter_id" AS cid,
+      m."detail_views",
+      m."chapter_views",
+      m."chapter_completions",
+      m."reading_attempts",
+      m."completed_attempts",
+      m."share_clicks",
+      m."quote_clicks"
+    FROM "AnalyticsWorkMetric" m
+    CROSS JOIN week_span ws
+    WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
+      AND ws.w_start IS NOT NULL
+      AND m."bucket_start" >= ws.w_end
       AND m."bucket_start" < ${end}
-      AND (ws.w_start IS NULL OR m."bucket_start" < ws.w_start OR m."bucket_start" >= ws.w_end)
       ${workFilter}
     UNION ALL
     SELECT
@@ -301,8 +318,15 @@ export class AnalyticsRepository {
         CROSS JOIN week_span ws
         WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
           AND m."bucket_start" >= ${start}
+          AND m."bucket_start" < COALESCE(ws.w_start, ${end})
+        UNION ALL
+        SELECT m."norm_keyword", m."display_keyword", m."search_count"
+        FROM "AnalyticsKeywordMetric" m
+        CROSS JOIN week_span ws
+        WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
+          AND ws.w_start IS NOT NULL
+          AND m."bucket_start" >= ws.w_end
           AND m."bucket_start" < ${end}
-          AND (ws.w_start IS NULL OR m."bucket_start" < ws.w_start OR m."bucket_start" >= ws.w_end)
         UNION ALL
         SELECT m."norm_keyword", m."display_keyword", m."search_count"
         FROM "AnalyticsKeywordMetric" m
