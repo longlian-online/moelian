@@ -18,7 +18,7 @@ export const EXPECTED_ANALYTICS_PARTITIONS = [
   'AnalyticsEvent_default',
 ] as const;
 
-export const EXPECTED_ANALYTICS_PARENT_INDEX_COUNT = 9;
+export const EXPECTED_ANALYTICS_PARENT_INDEX_COUNT = 11;
 
 export const PG_ERROR_CODE = {
   RESTRICT_VIOLATION: '23001',

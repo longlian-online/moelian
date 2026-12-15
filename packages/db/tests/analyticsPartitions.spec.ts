@@ -134,3 +134,82 @@ test('按北京时间月界与 DEFAULT 分区路由，复合主键约束生效',
     await db.close();
   }
 }, 30000);
+
+test('新增 visit_id / visitor_id 列与复合索引不破坏 15 个子分区且自动级联至父子表', async () => {
+  const db = new PGlite();
+  try {
+    await setupBaseTable(db);
+    await db.exec(await readMigrationSql(ANALYTICS_MIGRATIONS.partitions));
+    await db.query(
+      `INSERT INTO "AnalyticsEvent" (event_id, event_type, work_id, received_at)
+       VALUES ('00000000-0000-4000-8000-000000000031', 'work_detail_view', 1, '2026-12-15T12:00:00+08:00')`,
+    );
+
+    await db.exec(await readMigrationSql(ANALYTICS_MIGRATIONS.visitColumns));
+
+    const partitions = (
+      await db.query<{ name: string }>(
+        `SELECT c.relname AS name
+         FROM pg_inherits i
+         JOIN pg_class c ON c.oid = i.inhrelid
+         WHERE i.inhparent = '"AnalyticsEvent"'::regclass
+         ORDER BY c.relname`,
+      )
+    ).rows.map((row) => row.name);
+    expect(partitions).toHaveLength(15);
+    expect(partitions).toContain('AnalyticsEvent_202611');
+    expect(partitions).toContain('AnalyticsEvent_202712');
+    expect(partitions).toContain('AnalyticsEvent_default');
+
+    const parentIndexes = (
+      await db.query<{ indexname: string }>(
+        `SELECT indexname FROM pg_indexes WHERE tablename = 'AnalyticsEvent' ORDER BY indexname`,
+      )
+    ).rows.map((row) => row.indexname);
+    expect(parentIndexes).toHaveLength(11);
+    expect(parentIndexes).toContain('AnalyticsEvent_visit_id_received_at_idx');
+    expect(parentIndexes).toContain('AnalyticsEvent_visitor_id_received_at_idx');
+
+    const childVisitIndexes = (
+      await db.query<{ count: number }>(
+        `SELECT count(*)::integer AS count
+         FROM pg_indexes
+         WHERE tablename LIKE 'AnalyticsEvent_%'
+           AND (indexdef LIKE '%(visit_id, received_at)%' OR indexdef LIKE '%(visitor_id, received_at)%')`,
+      )
+    ).rows[0]?.count;
+    expect(childVisitIndexes).toBe(30);
+
+    const legacyRow = (
+      await db.query<{ visit_id: string | null; visitor_id: string | null }>(
+        `SELECT visit_id, visitor_id FROM "AnalyticsEvent" WHERE event_id = '00000000-0000-4000-8000-000000000031'`,
+      )
+    ).rows[0];
+    expect(legacyRow).toEqual({ visit_id: null, visitor_id: null });
+
+    const inserted = (
+      await db.query<{
+        partition: string;
+        visit_id: string | null;
+        visitor_id: string | null;
+      }>(
+        `INSERT INTO "AnalyticsEvent" (event_id, event_type, visit_id, visitor_id, received_at)
+         VALUES (
+           '00000000-0000-4000-8000-000000000032',
+           'moelian.list_view',
+           '00000000-0000-7000-8000-000000000041',
+           '00000000-0000-7000-8000-000000000042',
+           '2026-12-15T12:05:00+08:00'
+         )
+         RETURNING tableoid::regclass::text AS partition, visit_id, visitor_id`,
+      )
+    ).rows[0];
+    expect(inserted).toEqual({
+      partition: '"AnalyticsEvent_202612"',
+      visit_id: '00000000-0000-7000-8000-000000000041',
+      visitor_id: '00000000-0000-7000-8000-000000000042',
+    });
+  } finally {
+    await db.close();
+  }
+}, 30000);

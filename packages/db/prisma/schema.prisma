@@ -196,6 +196,8 @@ model AnalyticsEvent {
   id                 BigInt   @default(autoincrement())
   event_id           String   @db.Uuid
   event_type         String
+  visit_id           String?  @db.Uuid
+  visitor_id         String?  @db.Uuid
   work_id            Int?
   chapter_id         Int?
   reading_attempt_id String?  @db.Uuid
@@ -205,6 +207,8 @@ model AnalyticsEvent {
 
   @@id([id, received_at])
   @@index([event_id])
+  @@index([visit_id, received_at])
+  @@index([visitor_id, received_at])
   @@index([reading_attempt_id])
   @@index([reading_session_id])
   @@index([received_at])
