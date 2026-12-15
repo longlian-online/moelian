@@ -36,6 +36,7 @@ export interface WorkWeeklyMetricRefreshResult {
   workCount: number;
 }
 
+// 各粒度已物化区间的右开边界（MAX(bucket_start) + 单位时长），由指标表主键索引实时探得。
 interface RollupWatermarks {
   lastHourEnd: Date | null;
   compactedDayEnd: Date | null;
@@ -48,6 +49,10 @@ const maxDate = (a: Date | null, b: Date | null): Date | null => {
   return a.getTime() >= b.getTime() ? a : b;
 };
 
+/**
+ * 阅读统计三层预聚合编排（AnalyticsEvent -> Hour -> Day -> Week），全量保留历史 Hour 数据。
+ * 架构与不变量见 docs/engineering/analytics.md。
+ */
 @Injectable()
 export class AnalyticsMetricsService {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
@@ -74,6 +79,7 @@ export class AnalyticsMetricsService {
 
     const workCount = await this.db.$transaction(async (tx) => {
       const watermarks = await this.loadWatermarksInTx(tx);
+      // Day 严格由 Hour 上卷而不回扫明细表；若前置小时任务漏跑或末小时无流量，先将 Hour 追平至 todayStart。
       if (
         watermarks.lastHourEnd === null ||
         watermarks.lastHourEnd.getTime() < todayStart.getTime()
@@ -89,6 +95,7 @@ export class AnalyticsMetricsService {
         todayStart,
       );
       await this.rollupFromLowerInTx(tx, 'Day', catchupDayStart, todayStart, runAt);
+      // 手动回放历史日期或追平跨周缺口时，同步刷新已被命中的已归档 Week 桶。
       await this.cascadeCompactedWeeksInTx(
         tx,
         catchupDayStart,
@@ -111,6 +118,7 @@ export class AnalyticsMetricsService {
 
     const workCount = await this.db.$transaction(async (tx) => {
       const watermarks = await this.loadWatermarksInTx(tx);
+      // 按 Hour -> Day -> Week 顺序自愈补齐前置层级，确保手动早于日/时任务触发时也能生成完整周数据。
       if (
         watermarks.lastHourEnd === null ||
         watermarks.lastHourEnd.getTime() < currentWeekStart.getTime()
@@ -133,6 +141,7 @@ export class AnalyticsMetricsService {
         await this.rollupFromLowerInTx(tx, 'Day', dayCatchupStart, currentWeekStart, runAt);
       }
 
+      // 首次执行周上卷时对齐至最早活跃日所在周一，避免 MIN(Week) 之前残留未成周历史日。
       let catchupWeekStart = statWeek;
       if (watermarks.compactedWeekEnd !== null) {
         if (watermarks.compactedWeekEnd.getTime() < statWeek.getTime()) {
@@ -160,6 +169,7 @@ export class AnalyticsMetricsService {
     return { statWeek, statWeekDate, workCount };
   }
 
+  /** 推进 Hour 水位并处理跨时段延迟完读：先物化目标区间，再精准重算受影响历史小时并级联刷新 Day/Week。 */
   private async advanceHoursInTx(
     tx: Prisma.TransactionClient,
     watermarks: RollupWatermarks,
@@ -167,6 +177,7 @@ export class AnalyticsMetricsService {
     targetHourEnd: Date,
     updatedAt: Date,
   ): Promise<void> {
+    // 常规推进从 lastHourEnd 连续追平；冷启动回溯至最早原始事件所在整点；历史 runAt 回放则仅锚定 targetHourStart。
     let catchupStart = targetHourStart;
     if (watermarks.lastHourEnd !== null) {
       if (watermarks.lastHourEnd.getTime() < targetHourStart.getTime()) {
@@ -185,6 +196,7 @@ export class AnalyticsMetricsService {
     const touchedHours = await this.findLateCompletedHoursInTx(tx, catchupStart, targetHourEnd);
     await this.materializeHoursRangeInTx(tx, catchupStart, targetHourEnd, updatedAt);
 
+    // 仅重算延迟完读命中的历史小时跨度（通常仅 1 小时），避免把中间未受影响的整段历史重复扫一遍。
     if (touchedHours.length > 0) {
       const touchedTimes = touchedHours.map((hour) => hour.getTime());
       const repairHourStart = new Date(Math.min(...touchedTimes));
@@ -192,6 +204,7 @@ export class AnalyticsMetricsService {
       await this.materializeHoursRangeInTx(tx, repairHourStart, repairHourEnd, updatedAt);
     }
 
+    // 若延迟完读或历史回放改动了 < compactedDayEnd 的小时，同事务级联重算对应 Day/Week 以维持三层严格一致。
     const { compactedDayEnd, compactedWeekEnd } = watermarks;
     if (compactedDayEnd !== null) {
       const compactedTouches = touchedHours.filter(
@@ -199,6 +212,7 @@ export class AnalyticsMetricsService {
       );
       if (catchupStart.getTime() < compactedDayEnd.getTime()) {
         compactedTouches.push(catchupStart);
+        // 追加受影响区间的最末整点，确保跨多日历史回放能覆盖整个 [catchupStart, min(targetHourEnd, compactedDayEnd))。
         const replayLast = new Date(
           Math.min(targetHourEnd.getTime(), compactedDayEnd.getTime()) - HOUR_MS,
         );
@@ -225,6 +239,7 @@ export class AnalyticsMetricsService {
     }
   }
 
+  /** 对作品与热搜两张表取 GREATEST 探得统一水位，避免单表空流量导致另一表水位滞后。 */
   private async loadWatermarksInTx(tx: Prisma.TransactionClient): Promise<RollupWatermarks> {
     const rows = await tx.$queryRaw<
       Array<{
@@ -254,11 +269,13 @@ export class AnalyticsMetricsService {
     const rawDayEnd = row?.max_day_start ? new Date(row.max_day_start.getTime() + DAY_MS) : null;
     return {
       lastHourEnd: row?.max_hour_start ? new Date(row.max_hour_start.getTime() + HOUR_MS) : null,
+      // 若已归档自然周末尾几天全零流量，MAX(Day)+1d 会落后于 MAX(Week)+7d，取较大值防重复空扫。
       compactedDayEnd: maxDate(rawDayEnd, compactedWeekEnd),
       compactedWeekEnd,
     };
   }
 
+  /** 计算日上卷起点：已有水位则从 compactedDayEnd 续跑，冷启动则回溯至最早 Hour 所在站点自然日。 */
   private async resolveDayCatchupStartInTx(
     tx: Prisma.TransactionClient,
     compactedDayEnd: Date | null,
@@ -322,6 +339,7 @@ export class AnalyticsMetricsService {
     return rows[0]?.count ?? 0;
   }
 
+  /** 找出区间内 chapter_complete 对应的首次 chapter_view 落在 rangeStart 之前的历史小时，供完读率回补。 */
   private async findLateCompletedHoursInTx(
     tx: Prisma.TransactionClient,
     rangeStart: Date,
@@ -355,6 +373,7 @@ export class AnalyticsMetricsService {
     return rows.map((row) => row.touched_hour);
   }
 
+  /** 在单事务内按 [rangeStart, rangeEnd) 幂等重算 Hour 行，并直接派生公开端 24h 热榜表 WorkHourlyMetric。 */
   private async materializeHoursRangeInTx(
     tx: Prisma.TransactionClient,
     rangeStart: Date,
@@ -456,6 +475,7 @@ export class AnalyticsMetricsService {
     `);
   }
 
+  /** 仅当被更新的日区间落入已归档周（< compactedWeekEnd）时级联重算 Week，绝不提前生成本周未完成桶。 */
   private async cascadeCompactedWeeksInTx(
     tx: Prisma.TransactionClient,
     dayRangeStart: Date,
@@ -474,6 +494,7 @@ export class AnalyticsMetricsService {
     await this.rollupFromLowerInTx(tx, 'Week', weekRangeStart, weekRangeEnd, updatedAt);
   }
 
+  /** 纯预聚合集合化上卷（Hour -> Day 或 Day -> Week），按站点时区对齐桶边界且完全不扫原始明细表。 */
   private async rollupFromLowerInTx(
     tx: Prisma.TransactionClient,
     target: 'Day' | 'Week',
