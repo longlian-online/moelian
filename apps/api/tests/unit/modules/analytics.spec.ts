@@ -373,4 +373,199 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       chapter_completions: 1n,
     });
   });
+
+  it('周/日/小时三层聚合与未结束当前小时实时尾部拼接查询结果与全量原始扫描完全等价', async () => {
+    const prod = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractNovel,
+        key: 'ExtractNovel/n1/c1/',
+        size: 512n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const novel = await testDb.db.work.create({
+      data: {
+        title: '周日小时混合验证小说',
+        content_type: ContentType.Novel,
+        author: '丙',
+        description: '简介',
+        length_type: LengthType.Long,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      },
+    });
+    const ch1 = await testDb.db.chapter.create({
+      data: {
+        work_id: novel.id,
+        sort_order: 1,
+        title: '第一章',
+        status: PublishStatus.Published,
+        product_id: prod.id,
+        published_at: new Date('2026-11-30T00:00:00.000Z'),
+      },
+    });
+
+    // 覆盖完整周（2026-11-30..2026-12-06）+ 独立自然日（2026-12-07）+ 当日已完成小时（12-08 01:00Z）+ 实时尾部（12-08 02:20Z）
+    const weekTime = new Date('2026-12-02T04:10:00.000Z');
+    const dayTime = new Date('2026-12-07T03:10:00.000Z');
+    const hourTime = new Date('2026-12-08T01:15:00.000Z');
+    const tailTime = new Date('2026-12-08T02:20:00.000Z');
+    const crossDayVisit = randomUUID();
+    const todayVisit = randomUUID();
+    const attemptWeek = randomUUID();
+    const attemptTail = randomUUID();
+    const session = randomUUID();
+
+    await ingestService.recordEvent(
+      { kind: 'detail', eventId: randomUUID(), id: novel.id },
+      weekTime,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'chapter',
+        eventId: randomUUID(),
+        id: ch1.id,
+        readingAttemptId: attemptWeek,
+        readingSessionId: session,
+      },
+      weekTime,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'chapter_complete',
+        eventId: randomUUID(),
+        id: ch1.id,
+        readingAttemptId: attemptWeek,
+        readingSessionId: session,
+      },
+      new Date(weekTime.getTime() + 20_000),
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: randomUUID(),
+        eventCode: 'moelian.novel_quote_share_click',
+        workId: novel.id,
+        chapterId: ch1.id,
+      },
+      dayTime,
+    );
+    await ingestService.recordEvent(
+      { kind: 'detail', eventId: randomUUID(), id: novel.id },
+      hourTime,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'chapter',
+        eventId: randomUUID(),
+        id: ch1.id,
+        readingAttemptId: attemptTail,
+        readingSessionId: session,
+      },
+      tailTime,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: randomUUID(),
+        eventCode: 'moelian.site_stay',
+        properties: { siteVisitId: crossDayVisit, durationMs: 10_000 },
+      },
+      weekTime,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: randomUUID(),
+        eventCode: 'moelian.site_stay',
+        properties: { siteVisitId: crossDayVisit, durationMs: 20_000 },
+      },
+      dayTime,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: randomUUID(),
+        eventCode: 'moelian.site_stay',
+        properties: { siteVisitId: todayVisit, durationMs: 14_000 },
+      },
+      hourTime,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: randomUUID(),
+        eventCode: 'moelian.site_stay',
+        properties: { siteVisitId: todayVisit, durationMs: 6000 },
+      },
+      tailTime,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: randomUUID(),
+        eventCode: 'moelian.search_submit',
+        properties: { keyword: 'Moonlight' },
+      },
+      weekTime,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: randomUUID(),
+        eventCode: 'moelian.search_submit',
+        properties: { keyword: 'moonlight' },
+      },
+      tailTime,
+    );
+
+    const range = { start: '2026-11-30', end: '2026-12-08' };
+    const rawBaseline = {
+      overview: await queryService.getOverview(range),
+      works: await queryService.getWorks(range),
+      detail: await queryService.getWorkDetail(range, novel.id),
+      chapters: await queryService.getWorkChapters(range, novel.id),
+      workVisits: await queryService.workVisitCounts([novel.id]),
+      ranked: await queryService.rankWorkIdsByMetrics({
+        candidateIds: [novel.id],
+        metric: 'chapterViewCount',
+        order: 'desc',
+        skip: 0,
+        take: 10,
+      }),
+      chapterVisits: await queryService.chapterVisitCounts([ch1.id]),
+    };
+
+    // 依次生成周桶（11-30..12-06）、日桶（12-07）与当日已完成小时桶（12-08 00:00+08..09:00+08），保留 02:00Z 实时尾部
+    await metricsService.refreshWeeklyMetrics(new Date('2026-12-06T16:15:00.000Z'));
+    await metricsService.refreshDailyMetrics(new Date('2026-12-07T16:10:00.000Z'));
+    for (
+      let h = new Date('2026-12-07T17:05:00.000Z').getTime();
+      h <= new Date('2026-12-08T02:05:00.000Z').getTime();
+      h += 60 * 60 * 1000
+    ) {
+      await metricsService.refreshHourlyMetrics(new Date(h));
+    }
+
+    // 删除已归档时段（< 2026-12-08T02:00Z）的全部原始事件，证明历史窗口完全命中预聚合表而非回扫原始分区
+    await testDb.db.analyticsEvent.deleteMany({
+      where: { received_at: { lt: new Date('2026-12-08T02:00:00.000Z') } },
+    });
+
+    expect(await queryService.getOverview(range)).toEqual(rawBaseline.overview);
+    expect(await queryService.getWorks(range)).toEqual(rawBaseline.works);
+    expect(await queryService.getWorkDetail(range, novel.id)).toEqual(rawBaseline.detail);
+    expect(await queryService.getWorkChapters(range, novel.id)).toEqual(rawBaseline.chapters);
+    expect(await queryService.workVisitCounts([novel.id])).toEqual(rawBaseline.workVisits);
+    expect(
+      await queryService.rankWorkIdsByMetrics({
+        candidateIds: [novel.id],
+        metric: 'chapterViewCount',
+        order: 'desc',
+        skip: 0,
+        take: 10,
+      }),
+    ).toEqual(rawBaseline.ranked);
+    expect(await queryService.chapterVisitCounts([ch1.id])).toEqual(rawBaseline.chapterVisits);
+  });
 });

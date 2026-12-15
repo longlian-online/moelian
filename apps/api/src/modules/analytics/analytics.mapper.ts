@@ -17,7 +17,7 @@ import type {
   AnalyticsWorkHeader,
   DailyMetricRow,
   MetricRow,
-  StayRow,
+  StaySummary,
   WorkRankRow,
 } from './analytics.repository.ts';
 
@@ -65,21 +65,6 @@ export class AnalyticsMapper {
     return total;
   }
 
-  computeAverageStayMs(rows: Array<StayRow>): number | null {
-    const visits = new Map<string, number>();
-    for (const row of rows) {
-      if (row.durationMs > 0) {
-        visits.set(row.visitId, (visits.get(row.visitId) ?? 0) + row.durationMs);
-      }
-    }
-    if (visits.size === 0) return null;
-    let sum = 0;
-    for (const duration of visits.values()) {
-      sum += duration;
-    }
-    return sum / visits.size;
-  }
-
   buildWorkTrend(
     query: AdminAnalyticsDateRangeQuery,
     rows: Array<DailyMetricRow>,
@@ -100,12 +85,11 @@ export class AnalyticsMapper {
   buildOverviewTrend(
     query: AdminAnalyticsDateRangeQuery,
     rows: Array<DailyMetricRow>,
-    stays: Array<StayRow>,
+    staySummary: StaySummary,
   ): Array<AnalyticsDay> {
-    const staysByDate = groupRows(stays, (row) => row.date);
     return this.buildWorkTrend(query, rows).map((day) =>
       Object.assign(day, {
-        averageStayMs: this.computeAverageStayMs(staysByDate.get(day.date) ?? []),
+        averageStayMs: staySummary.dailyAverageStayMs.get(day.date) ?? null,
       }),
     );
   }
@@ -113,16 +97,16 @@ export class AnalyticsMapper {
   toOverviewOutput(
     query: AdminAnalyticsDateRangeQuery,
     rows: Array<DailyMetricRow>,
-    stays: Array<StayRow>,
+    staySummary: StaySummary,
     hotKeywords: Array<AnalyticsHotKeyword>,
     classificationCount: number,
   ): AnalyticsOverviewOutput {
     return {
       overview: {
         ...this.aggregateMetrics(rows),
-        averageStayMs: this.computeAverageStayMs(stays),
+        averageStayMs: staySummary.averageStayMs,
       },
-      trend: this.buildOverviewTrend(query, rows, stays),
+      trend: this.buildOverviewTrend(query, rows, staySummary),
       hotKeywords,
       classificationCount,
     };

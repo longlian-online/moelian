@@ -63,6 +63,10 @@ const HOT_KEYWORDS = [
 
 export const TRUNCATE_TABLES = [
   'AnalyticsEvent',
+  'AnalyticsRollupBucket',
+  'AnalyticsWorkMetric',
+  'AnalyticsStayMetric',
+  'AnalyticsKeywordMetric',
   'WorkHourlyMetric',
   'ReaderClassificationSubmissionTag',
   'ReaderClassificationSubmission',
