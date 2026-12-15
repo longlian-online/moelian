@@ -2,7 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
-import { SHARE_ANALYTICS_EVENT_CODES, WORK_ANALYTICS_EVENT_TYPES } from '@moelian/contracts/public';
+import {
+  WORK_ANALYTICS_EVENT_TYPES,
+  WORK_SCOPED_CUSTOM_ANALYTICS_EVENT_CODES,
+} from '@moelian/contracts/public';
 import type {
   PublicAnalyticsEventBody,
   PublicWorkAnalyticsEventBody,
@@ -10,7 +13,9 @@ import type {
 import type { DbClient, Prisma } from '@moelian/db';
 import { PublishStatus } from '@moelian/db';
 
-const SHARE_EVENT_CODE_SET: ReadonlySet<string> = new Set(SHARE_ANALYTICS_EVENT_CODES);
+const WORK_SCOPED_CUSTOM_EVENT_CODE_SET: ReadonlySet<string> = new Set(
+  WORK_SCOPED_CUSTOM_ANALYTICS_EVENT_CODES,
+);
 
 const PUBLISHED_CHAPTER_SELECT = {
   id: true,
@@ -38,13 +43,18 @@ export class AnalyticsIngestService {
     event: PublicAnalyticsEventBody,
     receivedAt: Date,
   ): Promise<Prisma.AnalyticsEventCreateInput> {
+    const visitId = event.visitId ?? null;
+    const visitorId = event.visitorId ?? null;
+
     if (event.kind === 'custom') {
-      const isShareEvent = SHARE_EVENT_CODE_SET.has(event.eventCode);
-      const workId = isShareEvent && 'workId' in event ? (event.workId ?? null) : null;
-      const chapterId = isShareEvent && 'chapterId' in event ? (event.chapterId ?? null) : null;
+      const hasWorkScope = WORK_SCOPED_CUSTOM_EVENT_CODE_SET.has(event.eventCode);
+      const workId = hasWorkScope && 'workId' in event ? (event.workId ?? null) : null;
+      const chapterId = hasWorkScope && 'chapterId' in event ? (event.chapterId ?? null) : null;
       return {
         event_id: event.eventId,
         event_type: event.eventCode,
+        visit_id: visitId,
+        visitor_id: visitorId,
         work_id: workId,
         chapter_id: chapterId,
         reading_attempt_id: null,
@@ -58,10 +68,12 @@ export class AnalyticsIngestService {
     return {
       event_id: event.eventId,
       event_type: WORK_ANALYTICS_EVENT_TYPES[event.kind],
+      visit_id: visitId,
+      visitor_id: visitorId,
       work_id: target.workId,
       chapter_id: target.chapterId,
-      reading_attempt_id: event.readingAttemptId ?? null,
-      reading_session_id: event.readingSessionId ?? null,
+      reading_attempt_id: event.kind === 'detail' ? null : (event.readingAttemptId ?? null),
+      reading_session_id: event.kind === 'detail' ? null : (event.readingSessionId ?? null),
       properties: event.properties ?? {},
       received_at: receivedAt,
     };

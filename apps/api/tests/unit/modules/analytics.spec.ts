@@ -135,6 +135,8 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       {
         kind: 'chapter_complete',
         eventId: '33333333-3333-4333-8333-333333333333',
+        visitId: '77777777-7777-4777-8777-777777777771',
+        visitorId: '77777777-7777-4777-8777-777777777772',
         id: chapter.id,
         readingAttemptId: '44444444-4444-4444-8444-444444444444',
         readingSessionId: '55555555-5555-4555-8555-555555555555',
@@ -147,6 +149,150 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       }),
     ).toMatchObject({
       event_type: 'chapter_complete',
+      visit_id: '77777777-7777-4777-8777-777777777771',
+      visitor_id: '77777777-7777-4777-8777-777777777772',
+      work_id: work.id,
+      chapter_id: chapter.id,
+    });
+
+    await expect(
+      ingestService.recordEvent(
+        {
+          kind: 'chapter_exit',
+          eventId: '88888888-8888-4888-8888-888888888880',
+          id: 999_999,
+          readingAttemptId: '44444444-4444-4444-8444-444444444444',
+          readingSessionId: '55555555-5555-4555-8555-555555555555',
+          properties: {
+            readerMode: 'manga_vertical',
+            maxProgressPct: 40,
+            exitProgressPct: 40,
+            viewedUnits: 4,
+            totalUnits: 10,
+            activeDurationMs: 12_000,
+            completed: false,
+            exitReason: 'back_detail',
+          },
+        },
+        receivedAt,
+      ),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+
+    await ingestService.recordEvent(
+      {
+        kind: 'chapter_exit',
+        eventId: '88888888-8888-4888-8888-888888888881',
+        visitId: '77777777-7777-4777-8777-777777777771',
+        visitorId: '77777777-7777-4777-8777-777777777772',
+        id: chapter.id,
+        readingAttemptId: '44444444-4444-4444-8444-444444444444',
+        readingSessionId: '55555555-5555-4555-8555-555555555555',
+        properties: {
+          readerMode: 'manga_vertical',
+          maxProgressPct: 100,
+          exitProgressPct: 100,
+          viewedUnits: 10,
+          totalUnits: 10,
+          activeDurationMs: 32_000,
+          completed: true,
+          exitReason: 'next_chapter',
+        },
+      },
+      receivedAt,
+    );
+    expect(
+      await testDb.db.analyticsEvent.findFirst({
+        where: { event_id: '88888888-8888-4888-8888-888888888881' },
+      }),
+    ).toMatchObject({
+      event_type: 'chapter_exit',
+      visit_id: '77777777-7777-4777-8777-777777777771',
+      visitor_id: '77777777-7777-4777-8777-777777777772',
+      work_id: work.id,
+      chapter_id: chapter.id,
+      reading_attempt_id: '44444444-4444-4444-8444-444444444444',
+      reading_session_id: '55555555-5555-4555-8555-555555555555',
+      properties: {
+        readerMode: 'manga_vertical',
+        maxProgressPct: 100,
+        exitReason: 'next_chapter',
+      },
+    });
+
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: '88888888-8888-4888-8888-888888888882',
+        visitId: '77777777-7777-4777-8777-777777777771',
+        visitorId: '77777777-7777-4777-8777-777777777772',
+        eventCode: 'moelian.work_card_click',
+        workId: work.id,
+        properties: {
+          sourceSlot: 'manga_shelf',
+          position: 2,
+          deviceType: 'desktop',
+        },
+      },
+      receivedAt,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: '88888888-8888-4888-8888-888888888883',
+        eventCode: 'moelian.share_complete',
+        workId: work.id,
+        chapterId: chapter.id,
+        properties: {
+          shareKind: 'work_poster',
+          method: 'download',
+          surface: 'manga_reader',
+          deviceType: 'mobile',
+        },
+      },
+      receivedAt,
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: '88888888-8888-4888-8888-888888888884',
+        eventCode: 'moelian.classification_prompt_action',
+        workId: work.id,
+        chapterId: chapter.id,
+        properties: {
+          scene: 'FirstChapter',
+          action: 'impression',
+          compact: false,
+        },
+      },
+      receivedAt,
+    );
+
+    expect(
+      await testDb.db.analyticsEvent.findFirst({
+        where: { event_id: '88888888-8888-4888-8888-888888888882' },
+      }),
+    ).toMatchObject({
+      event_type: 'moelian.work_card_click',
+      visit_id: '77777777-7777-4777-8777-777777777771',
+      visitor_id: '77777777-7777-4777-8777-777777777772',
+      work_id: work.id,
+      chapter_id: null,
+    });
+    expect(
+      await testDb.db.analyticsEvent.findFirst({
+        where: { event_id: '88888888-8888-4888-8888-888888888883' },
+      }),
+    ).toMatchObject({
+      event_type: 'moelian.share_complete',
+      work_id: work.id,
+      chapter_id: chapter.id,
+    });
+    expect(
+      await testDb.db.analyticsEvent.findFirst({
+        where: { event_id: '88888888-8888-4888-8888-888888888884' },
+      }),
+    ).toMatchObject({
+      event_type: 'moelian.classification_prompt_action',
       work_id: work.id,
       chapter_id: chapter.id,
     });
@@ -255,6 +401,26 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
         readingSessionId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
       },
       new Date(day1.getTime() + 5000),
+    );
+    await ingestService.recordEvent(
+      {
+        kind: 'chapter_exit',
+        eventId: randomUUID(),
+        id: ch1.id,
+        readingAttemptId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+        readingSessionId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
+        properties: {
+          readerMode: 'manga_vertical',
+          maxProgressPct: 100,
+          exitProgressPct: 100,
+          viewedUnits: 12,
+          totalUnits: 12,
+          activeDurationMs: 5000,
+          completed: true,
+          exitReason: 'next_chapter',
+        },
+      },
+      new Date(day1.getTime() + 5500),
     );
     await ingestService.recordEvent(
       {
