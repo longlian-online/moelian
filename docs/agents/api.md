@@ -4,6 +4,7 @@
 
 ## 专题路由
 
+- [analytics.md](../engineering/analytics.md) — 改动埋点接收、小时/日/周多粒度预聚合或管理端阅读统计查询之前
 - [scheduled-jobs.md](../engineering/scheduled-jobs.md) — 新增或修改定时任务、Redis 分布式锁或手动触发接口之前
 - [observability.md](../engineering/observability.md) — 改动 Winston 日志、脱敏、请求追踪或 OTel 指标/链路之前
 - [upload-and-storage.md](../engineering/upload-and-storage.md) — 改动对象存储驱动、`UploadStorageOrchestrator` 或章节上传事务之前

@@ -4,6 +4,7 @@
 
 ## 专题路由
 
+- [analytics.md](../engineering/analytics.md) — 改动 `Analytics*Metric` / `AnalyticsRollupBucket` 多粒度聚合表或回填迁移之前
 - [analytics-partitioning.md](../engineering/analytics-partitioning.md) — 改动 `AnalyticsEvent` 表结构、新建或续建月度分区或排查阅读统计分区裁剪之前
 
 ## Schema 与迁移纪律
