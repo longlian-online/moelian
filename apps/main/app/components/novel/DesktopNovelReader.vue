@@ -14,7 +14,7 @@ const props = defineProps<{
   nextChapter: PublicWorkChapterItem | null;
   currentChapter: PublicWorkChapterItem | { id: number; sortOrder: number; title: string };
   breadcrumbItems: Array<{ title: string; disabled: boolean; to: string }>;
-  navigateToChapter: (chapter: PublicWorkChapterItem) => void;
+  navigateToChapter: (chapter: PublicWorkChapterItem, source?: 'prev' | 'next' | 'catalog') => void;
 }>();
 
 defineEmits<{
@@ -70,7 +70,7 @@ watch([catalogVisible, () => props.currentChapter.id, () => props.chapters.lengt
 onBeforeUnmount(cancelCatalogScroll);
 const selectCatalogChapter = (chapter: PublicWorkChapterItem) => {
   catalogVisible.value = false;
-  props.navigateToChapter(chapter);
+  props.navigateToChapter(chapter, 'catalog');
 };
 
 defineSlots<{ afterContent?(): unknown }>();
@@ -113,7 +113,7 @@ defineSlots<{ afterContent?(): unknown }>();
               prepend-icon="mdi-chevron-left"
               :disabled="isFirstChapter"
               variant="text"
-              @click="prevChapter && navigateToChapter(prevChapter)"
+              @click="prevChapter && navigateToChapter(prevChapter, 'prev')"
             >
               上一章
             </v-btn>
@@ -138,6 +138,10 @@ defineSlots<{ afterContent?(): unknown }>();
                   v-bind="itemProps"
                   :to="`/novel/chapter/${item.raw.id}`"
                   :title="`${item.raw.title}`"
+                  @click="
+                    item.raw.id !== currentChapter.id &&
+                    markReaderChapterExit('catalog_jump', { entryAction: 'reader_catalog' })
+                  "
                 />
               </template>
             </v-select>
@@ -147,7 +151,7 @@ defineSlots<{ afterContent?(): unknown }>();
               append-icon="mdi-chevron-right"
               variant="text"
               :disabled="isLastChapter"
-              @click="nextChapter && navigateToChapter(nextChapter)"
+              @click="nextChapter && navigateToChapter(nextChapter, 'next')"
             >
               {{ isLastChapter ? '没有更多了哦' : '下一章' }}
             </v-btn>
@@ -159,6 +163,7 @@ defineSlots<{ afterContent?(): unknown }>();
               prepend-icon="mdi-home"
               variant="text"
               to="/novel"
+              @click="markReaderChapterExit('back_home')"
               >返回主页</v-btn
             >
           </div>
@@ -174,7 +179,7 @@ defineSlots<{ afterContent?(): unknown }>();
       title="上一章"
       aria-label="上一章"
       :disabled="isFirstChapter"
-      @click="prevChapter && navigateToChapter(prevChapter)"
+      @click="prevChapter && navigateToChapter(prevChapter, 'prev')"
       ><v-icon icon="mdi-chevron-left" /><span>上一章</span></v-btn
     >
     <v-menu
@@ -234,7 +239,7 @@ defineSlots<{ afterContent?(): unknown }>();
       title="下一章"
       aria-label="下一章"
       :disabled="isLastChapter"
-      @click="nextChapter && navigateToChapter(nextChapter)"
+      @click="nextChapter && navigateToChapter(nextChapter, 'next')"
       ><v-icon icon="mdi-chevron-right" /><span>下一章</span></v-btn
     >
     <v-btn class="novel-action-button" stacked variant="text" @click="$emit('openThemeSetting')">
@@ -247,6 +252,7 @@ defineSlots<{ afterContent?(): unknown }>();
       to="/novel"
       title="返回主页"
       aria-label="返回小说主页"
+      @click="markReaderChapterExit('back_home')"
       ><v-icon icon="mdi-home-outline" /><span>回主页</span></v-btn
     >
   </nav>

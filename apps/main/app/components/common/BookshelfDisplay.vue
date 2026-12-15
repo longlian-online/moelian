@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { PublicWorkSummary } from '@moelian/contracts/public';
+import type { AnalyticsSourceSlot, PublicWorkSummary } from '@moelian/contracts/public';
 
 interface ShelfRow {
   key: string;
+  startIndex: number;
   items: Array<PublicWorkSummary | null>;
 }
 
@@ -12,8 +13,9 @@ const props = withDefaults(
     loading?: boolean;
     mobile?: boolean;
     contentType?: 'manga' | 'novel';
+    sourceSlot?: AnalyticsSourceSlot;
   }>(),
-  { contentType: 'manga' },
+  { contentType: 'manga', sourceSlot: undefined },
 );
 defineSlots<{ default?(): unknown }>();
 
@@ -22,6 +24,7 @@ const shelves = computed<Array<ShelfRow>>(() => {
   if (props.loading) {
     return Array.from({ length: 2 }, (_, rowIndex) => ({
       key: `loading-row-${rowIndex}`,
+      startIndex: rowIndex * columns,
       items: Array<null>(columns).fill(null),
     }));
   }
@@ -30,6 +33,7 @@ const shelves = computed<Array<ShelfRow>>(() => {
     const items = props.works.slice(i, i + columns);
     rows.push({
       key: items.map((work) => work.id).join('-') || `row-${i}`,
+      startIndex: i,
       items,
     });
   }
@@ -37,6 +41,18 @@ const shelves = computed<Array<ShelfRow>>(() => {
 });
 const bookUrl = (work: PublicWorkSummary) =>
   `/${work.contentType === 'Novel' ? 'novel' : 'manga'}/${work.id}`;
+const effectiveSourceSlot = computed<AnalyticsSourceSlot>(
+  () => props.sourceSlot ?? (props.contentType === 'novel' ? 'novel_shelf' : 'manga_shelf'),
+);
+const handleCardClick = (work: PublicWorkSummary | null, position: number) => {
+  if (!work) return;
+  trackWorkCardClick({
+    workId: work.id,
+    sourceSlot: effectiveSourceSlot.value,
+    position,
+    deviceType: resolveDeviceType(props.mobile),
+  });
+};
 </script>
 
 <template>
@@ -75,6 +91,7 @@ const bookUrl = (work: PublicWorkSummary) =>
                     :height="400"
                     :show-title="false"
                     :to="card ? bookUrl(card) : undefined"
+                    @click="handleCardClick(card, shelf.startIndex + cardIndex)"
                   />
                 </div>
 
@@ -102,6 +119,7 @@ const bookUrl = (work: PublicWorkSummary) =>
                 :to="card ? bookUrl(card) : undefined"
                 :title="card?.title ?? ''"
                 :author="card?.author"
+                @click="handleCardClick(card, shelf.startIndex + cardIndex)"
               />
             </v-col>
           </div>
@@ -114,6 +132,7 @@ const bookUrl = (work: PublicWorkSummary) =>
               :to="card ? bookUrl(card) : undefined"
               class="shelf-title-label"
               :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
+              @click="handleCardClick(card, shelf.startIndex + cardIndex)"
             >
               <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
               <span class="shelf-book-author">{{ card?.author || '未知作者' }}</span>

@@ -106,10 +106,22 @@ onBeforeUnmount(cancelChapterMenuScroll);
           variant="text"
           :disabled="!previousChapter"
           :to="previousChapter && chapterPath(previousChapter.id)"
+          @click="
+            previousChapter &&
+            markReaderChapterExit('prev_chapter', { entryAction: 'prev_chapter' })
+          "
         >
           上一章
         </v-btn>
-        <v-btn stacked prepend-icon="mdi-home-outline" variant="text" to="/manga"> 主页 </v-btn>
+        <v-btn
+          stacked
+          prepend-icon="mdi-home-outline"
+          variant="text"
+          to="/manga"
+          @click="markReaderChapterExit('back_home')"
+        >
+          主页
+        </v-btn>
         <v-menu
           v-model="isSelectActive"
           location="top center"
@@ -136,6 +148,10 @@ onBeforeUnmount(cancelChapterMenuScroll);
               :data-active-chapter="chapter.id === currentChapterId ? 'true' : undefined"
               :title="chapter.title"
               :to="chapterPath(chapter.id)"
+              @click="
+                chapter.id !== currentChapterId &&
+                markReaderChapterExit('catalog_jump', { entryAction: 'reader_catalog' })
+              "
             />
           </v-list>
         </v-menu>
@@ -148,6 +164,9 @@ onBeforeUnmount(cancelChapterMenuScroll);
           variant="text"
           :disabled="!nextChapter"
           :to="nextChapter && chapterPath(nextChapter.id)"
+          @click="
+            nextChapter && markReaderChapterExit('next_chapter', { entryAction: 'next_chapter' })
+          "
         >
           下一章
         </v-btn>

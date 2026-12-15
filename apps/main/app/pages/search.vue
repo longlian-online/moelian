@@ -141,6 +141,44 @@ watch(showPopularNovel, (visible) => {
 const popularMangaWorks = computed(() => popularMangaResponse.value ?? []);
 const popularNovelWorks = computed(() => popularNovelResponse.value ?? []);
 
+const searchHomeReady = computed(() => {
+  if (activeKey.value) return false;
+  const mangaReady =
+    !showPopularManga.value || (popularMangaStatus.value === 'success' && !popularMangaError.value);
+  const novelReady =
+    !showPopularNovel.value || (popularNovelStatus.value === 'success' && !popularNovelError.value);
+  return mangaReady && novelReady;
+});
+
+useListViewAnalytics(() => {
+  if (!searchHomeReady.value) return undefined;
+  return {
+    listType: 'search_home',
+    deviceType: resolveDeviceType(isMobile.value),
+    contentTypeFilter: activeTab.value,
+  };
+});
+
+useSearchResultAnalytics(() => ({
+  keyword: activeKey.value,
+  tab: activeTab.value,
+  resultCount: totalResults.value,
+  ready:
+    Boolean(activeKey.value) &&
+    !searchLoading.value &&
+    !searchError.value &&
+    firstPage.value !== undefined,
+}));
+
+const handleSearchResultSelect = (workId: number, position: number) => {
+  trackWorkCardClick({
+    workId,
+    sourceSlot: 'search_result',
+    position,
+    deviceType: resolveDeviceType(isMobile.value),
+  });
+};
+
 const activeTabLabel = computed(
   () => tabs.find((item) => item.value === activeTab.value)?.label ?? '漫画&小说',
 );
@@ -210,18 +248,20 @@ useSeoMeta({
             @load="loadMore"
           >
             <WorkPaperItem
-              v-for="work in searchWorks"
+              v-for="(work, index) in searchWorks"
               :key="work.id"
               :work
               :show-type="activeTab === 'all'"
+              @select="handleSearchResultSelect(work.id, index)"
             />
           </WorkInfiniteScroll>
           <div v-else-if="searchWorks.length" class="search-paper-list">
             <WorkPaperItem
-              v-for="work in searchWorks"
+              v-for="(work, index) in searchWorks"
               :key="work.id"
               :work
               :show-type="activeTab === 'all'"
+              @select="handleSearchResultSelect(work.id, index)"
             />
           </div>
           <div v-else class="search-empty-view" role="status">
@@ -248,6 +288,7 @@ useSeoMeta({
             v-if="showPopularManga"
             :works="popularMangaWorks"
             content-type="manga"
+            source-slot="search_page_popular"
             title="大家都在看 · 漫画"
             :heading="activeTab === 'all' ? '大家都在看 · 漫画' : '大家都在看'"
             :mobile="isMobile"
@@ -259,6 +300,7 @@ useSeoMeta({
             v-if="showPopularNovel"
             :works="popularNovelWorks"
             content-type="novel"
+            source-slot="search_page_popular"
             title="大家都在看 · 小说"
             :heading="activeTab === 'all' ? '大家都在看 · 小说' : '大家都在看'"
             :mobile="isMobile"

@@ -63,7 +63,7 @@ describe('usePublicApi', () => {
           kind: 'custom',
           eventId: '0195d10e-7b23-7a11-8f55-1234567890ab',
           eventCode: 'moelian.search_submit',
-          properties: { keywordLength: 4 },
+          properties: { keyword: '百合漫画', trigger: 'submit', tab: 'all', resultCount: 3 },
         },
       },
       { context: { keepalive: true } },

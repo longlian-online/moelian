@@ -115,9 +115,28 @@ watch(showPrompt, (visible) => {
 });
 
 onMounted(() => {
+  let lastImpressionKey = '';
   watch([() => props.workId, () => props.chapterId, () => props.scene], syncEntryState, {
     immediate: true,
   });
+  watch(
+    () =>
+      !dismissed.value && !loadingTags.value && !tagsLoadFailed.value && hasEnoughGenres.value
+        ? `${props.workId}:${props.chapterId}:${props.scene}`
+        : '',
+    (readyKey) => {
+      if (!readyKey || readyKey === lastImpressionKey) return;
+      lastImpressionKey = readyKey;
+      trackClassificationPromptAction({
+        workId: props.workId,
+        chapterId: props.chapterId,
+        scene: props.scene,
+        action: 'impression',
+        compact: props.compact,
+      });
+    },
+    { immediate: true, flush: 'post' },
+  );
 });
 
 const toggleGenre = (tagId: number) => {
@@ -144,6 +163,13 @@ const selectEnding = (tagId: number) => {
 };
 
 const handleDismiss = () => {
+  trackClassificationPromptAction({
+    workId: props.workId,
+    chapterId: props.chapterId,
+    scene: props.scene,
+    action: 'skip',
+    compact: props.compact,
+  });
   dismissed.value = true;
   emit('dismiss');
 };
@@ -196,6 +222,13 @@ const handleSubmit = async () => {
     });
     pendingRequest = undefined;
     markReaderClassificationSubmitted(props.workId, props.chapterId, props.scene);
+    trackClassificationPromptAction({
+      workId: props.workId,
+      chapterId: props.chapterId,
+      scene: props.scene,
+      action: 'submit',
+      compact: props.compact,
+    });
     dismissed.value = true;
     emit('dismiss');
     $tip('感谢你的补充！', { color: 'success' });

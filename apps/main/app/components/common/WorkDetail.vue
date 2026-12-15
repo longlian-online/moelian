@@ -91,7 +91,10 @@ const openWorkShare = () => {
   if (!work) return;
 
   showShareDialog.value = true;
-  trackWorkShare(work.id);
+  trackWorkShare(work.id, {
+    surface: 'work_detail',
+    deviceType: resolveDeviceType(props.mobile),
+  });
 };
 
 const responseStatus = computed(() => {
@@ -99,7 +102,21 @@ const responseStatus = computed(() => {
   if (workDetail.value && workDetail.value.contentType !== expectedContentType.value) return 404;
   return getWorkDetailStatus(Boolean(workDetail.value), error.value, isDetailLoading.value);
 });
-useWorkDetailAnalytics(() => (responseStatus.value === 200 ? workDetail.value?.id : undefined));
+useWorkDetailAnalytics(() => {
+  if (responseStatus.value !== 200 || !workDetail.value) return undefined;
+  const progress =
+    continueProgress.value ??
+    findLatestProgress(
+      props.contentType,
+      workDetail.value.chapters.map((chapter) => chapter.id),
+    );
+  return {
+    id: workDetail.value.id,
+    hasContinueProgress: Boolean(progress),
+    publishedChapterCount: workDetail.value.chapters.length,
+    deviceType: resolveDeviceType(props.mobile),
+  };
+});
 const requestEvent = useRequestEvent();
 if (import.meta.server && requestEvent) {
   watch(responseStatus, (code) => setResponseStatus(requestEvent, code), {
@@ -155,6 +172,7 @@ const recommendationsData = computed(() => recommendationList.value ?? []);
 const handleCoverClick = () => {
   const firstChapterId = sortedChapterList.value[0]?.id;
   if (firstChapterId) {
+    markChapterNavigation('cover_click');
     void router.push(`/${props.contentType}/chapter/${firstChapterId}`);
   }
 };
@@ -408,6 +426,7 @@ useSeoMeta({
                 :to="primaryReadTo"
                 :disabled="!primaryReadTo"
                 :aria-describedby="readCopyrightId"
+                @click="markChapterNavigation(continueProgress ? 'continue_btn' : 'start_btn')"
               >
                 <div v-if="continueProgress" class="continue-read-content">
                   <span>继续阅读</span>
@@ -449,6 +468,8 @@ useSeoMeta({
     <WorkRecommendations
       :works="recommendationsData"
       :content-type="props.contentType"
+      source-slot="detail_recommend"
+      :from-work-id="workDetail?.id"
       :title="props.recommendedTitle"
       :mobile="props.mobile"
       :pending="recommendationPending"
@@ -457,7 +478,7 @@ useSeoMeta({
     />
   </div>
 
-  <WorkShareDialog v-model="showShareDialog" :work="workDetail" :share-url />
+  <WorkShareDialog v-model="showShareDialog" :work="workDetail" :share-url surface="work_detail" />
 </template>
 
 <style scoped>

@@ -1,11 +1,29 @@
 <script setup lang="ts">
+import type { AnalyticsSettingSurface } from '@moelian/contracts/public';
+
 defineProps<{ closable?: boolean; embedded?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
+const route = useRoute();
 const { themeChoice, applyReaderTheme, READER_THEME_PRESETS } = useReaderTheme();
+const settingSurface = computed<AnalyticsSettingSurface>(() =>
+  route.path.startsWith('/manga/chapter/')
+    ? 'manga_reader'
+    : route.path.startsWith('/novel/chapter/')
+      ? 'novel_reader'
+      : 'setting_page',
+);
 
 const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
+  const changed = themeChoice.value !== key;
   applyReaderTheme(key);
+  if (changed) {
+    trackReaderSettingChange({
+      settingKey: 'novelTheme',
+      value: key,
+      surface: settingSurface.value,
+    });
+  }
 };
 </script>
 

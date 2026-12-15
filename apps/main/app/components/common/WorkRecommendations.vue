@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PublicWorkSummary } from '@moelian/contracts/public';
+import type { AnalyticsSourceSlot, PublicWorkSummary } from '@moelian/contracts/public';
 
 const props = withDefaults(
   defineProps<{
@@ -12,12 +12,24 @@ const props = withDefaults(
     mobile?: boolean;
     pending: boolean;
     error: unknown;
+    sourceSlot: AnalyticsSourceSlot;
+    fromWorkId?: number;
   }>(),
   {
     heading: '大家都在看',
+    fromWorkId: undefined,
   },
 );
 const emit = defineEmits<{ retry: [] }>();
+const handleCardSelect = (workId: number, position: number) => {
+  trackWorkCardClick({
+    workId,
+    sourceSlot: props.sourceSlot,
+    position,
+    fromWorkId: props.fromWorkId,
+    deviceType: resolveDeviceType(props.mobile),
+  });
+};
 </script>
 
 <template>
@@ -50,10 +62,11 @@ const emit = defineEmits<{ retry: [] }>();
           <v-btn variant="text" @click="emit('retry')">重试加载推荐</v-btn>
         </div>
         <WorkPaperItem
-          v-for="card in pending || error ? [] : works"
+          v-for="(card, index) in pending || error ? [] : works"
           :key="card.id"
           :work="card"
           :show-type
+          @select="handleCardSelect(card.id, index)"
         />
         <p v-if="!pending && !error && !works.length" class="recommendation-empty">
           暂时没有更多推荐

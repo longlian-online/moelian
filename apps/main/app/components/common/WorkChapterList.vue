@@ -70,6 +70,7 @@ watch(
           v-tooltip="item.title"
           class="chapter-btn"
           :to="`/${contentType}/chapter/${item.id}`"
+          @click="markChapterNavigation('chapter_list')"
         >
           <span class="chapter-bookmark-dot" aria-hidden="true" />
           <span class="chapter-btn-text">{{ item.title }}</span>

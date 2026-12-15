@@ -69,7 +69,11 @@ let sharing = false;
 const openShare = async () => {
   if (sharing || !chapterWork.value) return;
   sharing = true;
-  trackWorkShare(chapterWork.value.id, chapterId.value);
+  trackWorkShare(chapterWork.value.id, {
+    chapterId: chapterId.value,
+    surface: 'manga_reader',
+    deviceType: resolveDeviceType(isMobile.value),
+  });
   try {
     shareWork.value = await publicApi.works.get({ params: { id: chapterWork.value.id } });
     shareUrl.value = new URL(workPath.value, window.location.origin).href;
@@ -93,12 +97,6 @@ provide('mangaReaderBoundaryMessage', boundaryMessage);
 provide('mangaReaderFullscreen', toggleFullscreen);
 provide('mangaReaderTopVisible', topVisible);
 provide('mangaReaderChapterId', chapterId);
-
-const { recordProgress } = useChapterAnalytics(() => {
-  const loaded = chapter.value;
-  if (!loaded || !chapterList.value.length) return undefined;
-  return { chapterId: loaded.chapterId, workId: loaded.work.id };
-});
 
 const chapters = computed(() => chapter.value?.chapters ?? []);
 
@@ -167,11 +165,45 @@ const currentChapter = computed(() => chapters.value[currentChapterIndex.value])
 
 const { getProgress, saveMangaProgress } = useReadingProgress();
 const savedProgress = getProgress('manga', chapterId.value);
-const initialPageIndex = ref(
-  savedProgress?.position.kind === 'manga' ? savedProgress.position.pageIndex : 0,
-);
+const resumedMangaPosition =
+  savedProgress?.position.kind === 'manga' ? savedProgress.position : null;
+const hasResumedProgress = resumedMangaPosition !== null;
+const initialPageIndex = ref(resumedMangaPosition?.pageIndex ?? 0);
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const currentPageIndex = ref(initialPageIndex.value);
+
+const readerMode = computed(() =>
+  resolveMangaReaderMode(doublePageActive.value, scrollDirection.value, readingMode.value),
+);
+const deviceType = computed(() => resolveDeviceType(isMobile.value));
+
+const { recordProgress } = useChapterAnalytics(() => {
+  const loaded = chapter.value;
+  const totalPages = sortedUrls.value.length;
+  if (!loaded || chapterStatus.value !== 200 || !totalPages) return undefined;
+  const clampedInitial = Math.min(Math.max(0, initialPageIndex.value), totalPages - 1);
+  const initialAtEnd = isMangaChapterEnd(clampedInitial, totalPages, doublePageActive.value);
+  const idx = currentChapterIndex.value;
+  return {
+    chapterId: loaded.chapterId,
+    workId: loaded.work.id,
+    contentType: 'manga',
+    chapterSortOrder: currentChapter.value?.sortOrder ?? 0,
+    readerMode: readerMode.value,
+    deviceType: deviceType.value,
+    isResumed: hasResumedProgress,
+    initialProgressPct: hasResumedProgress
+      ? initialAtEnd
+        ? 100
+        : computeMangaProgressPct(clampedInitial, totalPages, doublePageActive.value)
+      : 0,
+    initialAtEnd,
+    totalUnits: totalPages,
+    initialViewedUnits: resolveMangaViewedPages(clampedInitial, totalPages, doublePageActive.value),
+    prevChapterId: idx > 0 ? chapters.value[idx - 1]?.id : undefined,
+    nextChapterId: idx >= 0 ? chapters.value[idx + 1]?.id : undefined,
+  };
+});
 
 const persistPageProgress = () => {
   if (!currentChapter.value || !sortedUrls.value.length) return;
@@ -230,7 +262,14 @@ onMounted(() => {
       if (guideSeen && urls.length) {
         const atEnd = isMangaChapterEnd(pageIndex, urls.length, doublePage);
         if (atEnd) reachedChapterEnd.value = true;
-        recordProgress(atEnd);
+        recordProgress({
+          atEnd,
+          progressPct: computeMangaProgressPct(pageIndex, urls.length, doublePage),
+          viewedUnits: resolveMangaViewedPages(pageIndex, urls.length, doublePage),
+          totalUnits: urls.length,
+          readerMode: readerMode.value,
+          deviceType: deviceType.value,
+        });
       }
     },
     { immediate: true, flush: 'post' },
@@ -283,7 +322,13 @@ useSeoMeta({
         :fluid="isMobile"
         :width="readerWidth"
       >
-        <v-btn icon="mdi-chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
+        <v-btn
+          icon="mdi-chevron-left"
+          variant="text"
+          :to="workPath"
+          aria-label="返回作品详情"
+          @click="markReaderChapterExit('back_detail', { returnToWorkId: chapterWork?.id })"
+        />
         <div class="manga-reader-title">{{ chapterWork?.title }}</div>
         <div class="manga-reader-tools">
           <v-btn
@@ -304,7 +349,13 @@ useSeoMeta({
     <v-dialog v-model="settingsOpen" max-width="600" content-class="reader-settings-dialog">
       <ReaderSettings closable @close="settingsOpen = false" />
     </v-dialog>
-    <WorkShareDialog v-model="shareOpen" :work="shareWork" :share-url />
+    <WorkShareDialog
+      v-model="shareOpen"
+      :work="shareWork"
+      :share-url
+      :chapter-id
+      surface="manga_reader"
+    />
     <MangaReadingGuide
       v-model="showReadingGuide"
       :vertical="verticalReader"

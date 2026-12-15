@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { PublicWorkDetail } from '@moelian/contracts/public';
+import type { AnalyticsShareSurface, PublicWorkDetail } from '@moelian/contracts/public';
 
 const props = defineProps<{
-  work?: Pick<PublicWorkDetail, 'coverUrl' | 'title' | 'author' | 'group'> | null;
+  work?: Pick<PublicWorkDetail, 'id' | 'coverUrl' | 'title' | 'author' | 'group'> | null;
   shareUrl: string;
+  chapterId?: number;
+  surface?: AnalyticsShareSurface;
 }>();
 const visible = defineModel<boolean>({ default: false });
 const shareCardRef = useTemplateRef<{ generateCard: () => Promise<void> }>('shareCardRef');
@@ -24,6 +26,9 @@ watch(
       <ShareCard
         ref="shareCardRef"
         closable
+        :work-id="work?.id"
+        :chapter-id
+        :surface
         :cover-url="work?.coverUrl"
         :share-url
         :title="work?.title"

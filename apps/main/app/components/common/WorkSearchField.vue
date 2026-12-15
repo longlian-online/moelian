@@ -33,10 +33,26 @@ const {
   reopen,
   move,
 } = useSearchSuggestions(model);
+const { isMobile } = useDevice();
 const suggestionBgStyle = { '--suggestion-bg': `url('${publicAssets.shareHands}')` };
-const choose = (item: SearchSuggestion) => {
+const choose = (item: SearchSuggestion, index: number) => {
   const keyword = model.value.trim();
-  if (keyword) trackSearchSubmit(keyword);
+  const deviceType = resolveDeviceType(isMobile.value);
+  if (!isRecommendation.value && keyword) {
+    trackSearchSubmit({
+      keyword,
+      trigger: 'suggest_select',
+      tab: 'all',
+      resultCount: items.value.length,
+      selectedWorkId: item.id,
+    });
+  }
+  trackWorkCardClick({
+    workId: item.id,
+    sourceSlot: isRecommendation.value ? 'search_dropdown_popular' : 'search_suggest',
+    position: index,
+    deviceType,
+  });
   close();
   focused.value = false;
   emit('select');
@@ -63,8 +79,9 @@ const keydown = (event: KeyboardEvent) => {
   } else if (event.key === 'Enter') {
     event.preventDefault();
     event.stopPropagation();
-    const selected = open.value ? items.value[activeIndex.value] : undefined;
-    if (selected) choose(selected);
+    const index = activeIndex.value;
+    const selected = open.value && index >= 0 ? items.value[index] : undefined;
+    if (selected) choose(selected, index);
     else search();
   }
 };
@@ -169,9 +186,9 @@ defineExpose({ focus: () => field.value?.focus() });
             class="suggestion-item"
             :class="{ 'suggestion-item--active': activeIndex === index }"
             @mousemove="activeIndex = index"
-            @click="choose(item)"
-            @keydown.enter.prevent="choose(item)"
-            @keydown.space.prevent="choose(item)"
+            @click="choose(item, index)"
+            @keydown.enter.prevent="choose(item, index)"
+            @keydown.space.prevent="choose(item, index)"
           >
             <v-img
               :src="item.coverUrl ?? publicAssets.defaultCover"

@@ -35,7 +35,11 @@ let loadingWorkShare = false;
 const openWorkShare = async () => {
   const work = chapterData.value?.work;
   if (!work || loadingWorkShare) return;
-  trackWorkShare(work.id, chapterId.value);
+  trackWorkShare(work.id, {
+    chapterId: chapterId.value,
+    surface: 'novel_reader',
+    deviceType: resolveDeviceType(isMobile.value),
+  });
   loadingWorkShare = true;
   try {
     workShareDetail.value = await publicApi.works.get({ params: { id: work.id } });
@@ -117,18 +121,11 @@ if (import.meta.server && requestEvent) {
   });
 }
 
-const { recordProgress } = useChapterAnalytics(() => {
-  const chapter = chapterData.value;
-  if (
-    !chapter ||
-    chapterResponseStatus.value !== 200 ||
-    isLoading.value ||
-    loadFailed.value ||
-    !loadedContent.value.length
-  )
-    return undefined;
-  return { chapterId: chapter.chapterId, workId: chapter.work.id };
-});
+const novelAttemptReady = ref(false);
+const novelIsResumed = ref(false);
+const novelInitialAtEnd = ref(false);
+const novelInitialProgressPct = ref(0);
+const novelInitialViewedUnits = ref<Array<number>>([]);
 
 const retryContent = async () => {
   if (isLoading.value) return;
@@ -137,6 +134,7 @@ const retryContent = async () => {
 
 watch(selectedChapterId, (id) => {
   if (id && id !== chapterId.value) {
+    markReaderChapterExit('catalog_jump', { entryAction: 'reader_catalog' });
     void navigateTo(`/novel/chapter/${id}`);
   }
 });
@@ -216,24 +214,56 @@ const classificationScene = computed(() =>
   ),
 );
 
-const recordNovelEnd = () => {
+const getVisibleNovelBottom = () => {
+  const viewportBottom = getMobileScroll()?.getBoundingClientRect().bottom ?? window.innerHeight;
+  const bottomBar = document.querySelector<HTMLElement>('[data-novel-bottom-bar]');
+  return Math.min(viewportBottom, bottomBar?.getBoundingClientRect().top ?? viewportBottom);
+};
+
+const collectVisibleNovelBlocks = (): Array<number> => {
+  const topInset = getNovelTopInset();
+  const visibleBottom = getVisibleNovelBottom();
+  const blocks = document.querySelectorAll<HTMLElement>('[data-reading-block]');
+  const indices: Array<number> = [];
+  for (const element of blocks) {
+    const rect = element.getBoundingClientRect();
+    if (rect.bottom > topInset && rect.top < visibleBottom) {
+      const idx = Number(element.dataset.readingBlock);
+      if (Number.isInteger(idx) && idx >= 0) indices.push(idx);
+    }
+  }
+  return indices.length > 0 ? indices : [pendingNovelPosition.anchorIndex];
+};
+
+const checkNovelAtEnd = (): boolean => {
+  if (!loadedContent.value.length) return false;
   const lastBlock = document.querySelector<HTMLElement>(
     `[data-reading-block="${loadedContent.value.length - 1}"]`,
   );
-  if (lastBlock) {
-    const end = lastBlock.getBoundingClientRect().bottom;
-    const viewportBottom = getMobileScroll()?.getBoundingClientRect().bottom ?? window.innerHeight;
-    const bottomBar = document.querySelector<HTMLElement>('[data-novel-bottom-bar]');
-    const visibleBottom = Math.min(
-      viewportBottom,
-      bottomBar?.getBoundingClientRect().top ?? viewportBottom,
-    );
-    const atEnd = end <= visibleBottom;
-    if (atEnd && !isLoading.value && !loadFailed.value && loadedContent.value.length > 0) {
-      reachedChapterEnd.value = true;
-    }
-    recordProgress(atEnd);
+  return lastBlock ? lastBlock.getBoundingClientRect().bottom <= getVisibleNovelBottom() : false;
+};
+
+const computeNovelProgressPct = (atEnd: boolean): number => {
+  if (atEnd) return 100;
+  const maxScroll = getMaxScroll();
+  const pct = maxScroll > 0 ? (getScrollY() / maxScroll) * 100 : 0;
+  return Math.min(100, Math.max(0, Math.round(pct)));
+};
+
+const recordNovelEnd = () => {
+  if (!loadedContent.value.length) return;
+  const atEnd = checkNovelAtEnd();
+  if (atEnd && !isLoading.value && !loadFailed.value) {
+    reachedChapterEnd.value = true;
   }
+  recordProgress({
+    atEnd,
+    progressPct: computeNovelProgressPct(atEnd),
+    viewedUnits: collectVisibleNovelBlocks(),
+    totalUnits: loadedContent.value.length,
+    readerMode: 'novel_scroll',
+    deviceType: resolveDeviceType(isMobile.value),
+  });
 };
 
 const handleNovelScroll = () => {
@@ -295,6 +325,7 @@ onMounted(() => {
   if (saved?.position.kind === 'novel') {
     initialNovelPosition = saved.position;
     pendingNovelPosition = saved.position;
+    novelIsResumed.value = true;
     isRestoringProgress.value = true;
   }
   watch(
@@ -307,20 +338,29 @@ onMounted(() => {
     { immediate: true },
   );
   watch(
-    () => loadedContent.value.length,
-    async (length) => {
-      if (!length || !initialNovelPosition) return;
-      await nextTick();
-      restoreNovelProgress();
-      clearTimeout(restoreTimer);
-      restoreTimer = setTimeout(restoreNovelProgress, 500);
-    },
-    { immediate: true, flush: 'post' },
-  );
-  watch(
     () => !isLoading.value && !loadFailed.value && loadedContent.value.length > 0,
-    (ready) => {
-      if (ready && !initialNovelPosition) recordNovelEnd();
+    async (ready) => {
+      if (!ready) return;
+      await nextTick();
+      if (initialNovelPosition) {
+        restoreNovelProgress();
+        clearTimeout(restoreTimer);
+        restoreTimer = setTimeout(restoreNovelProgress, 500);
+      }
+      if (!novelAttemptReady.value) {
+        const atEnd =
+          checkNovelAtEnd() ||
+          Boolean(initialNovelPosition && initialNovelPosition.percentage >= 0.99);
+        if (atEnd) reachedChapterEnd.value = true;
+        novelInitialAtEnd.value = atEnd;
+        novelInitialProgressPct.value = novelIsResumed.value
+          ? atEnd
+            ? 100
+            : Math.min(100, Math.max(0, Math.round((initialNovelPosition?.percentage ?? 0) * 100)))
+          : 0;
+        novelInitialViewedUnits.value = collectVisibleNovelBlocks();
+        novelAttemptReady.value = true;
+      }
     },
     { immediate: true, flush: 'post' },
   );
@@ -352,7 +392,48 @@ const nextChapter = computed(() => {
   return chapters.value[currentIndex.value + 1] ?? null;
 });
 
-const navigateToChapter = (chapter: PublicWorkChapterItem) => {
+const { recordProgress } = useChapterAnalytics(() => {
+  const chapter = chapterData.value;
+  if (
+    !novelAttemptReady.value ||
+    !chapter ||
+    chapterResponseStatus.value !== 200 ||
+    isLoading.value ||
+    loadFailed.value ||
+    !loadedContent.value.length
+  ) {
+    return undefined;
+  }
+  return {
+    chapterId: chapter.chapterId,
+    workId: chapter.work.id,
+    contentType: 'novel',
+    chapterSortOrder: currentChapter.value.sortOrder,
+    readerMode: 'novel_scroll',
+    deviceType: resolveDeviceType(isMobile.value),
+    isResumed: novelIsResumed.value,
+    initialProgressPct: novelInitialProgressPct.value,
+    initialAtEnd: novelInitialAtEnd.value,
+    totalUnits: loadedContent.value.length,
+    initialViewedUnits: novelInitialViewedUnits.value,
+    prevChapterId: prevChapter.value?.id,
+    nextChapterId: nextChapter.value?.id,
+  };
+});
+
+const navigateToChapter = (
+  chapter: PublicWorkChapterItem,
+  source?: 'prev' | 'next' | 'catalog',
+) => {
+  if (source === 'catalog') {
+    markReaderChapterExit('catalog_jump', { entryAction: 'reader_catalog' });
+  } else if (source === 'prev' || (source === undefined && chapter.id === prevChapter.value?.id)) {
+    markReaderChapterExit('prev_chapter', { entryAction: 'prev_chapter' });
+  } else if (source === 'next' || chapter.id === nextChapter.value?.id) {
+    markReaderChapterExit('next_chapter', { entryAction: 'next_chapter' });
+  } else {
+    markReaderChapterExit('catalog_jump', { entryAction: 'reader_catalog' });
+  }
   void navigateTo(`/novel/chapter/${chapter.id}`);
 };
 
@@ -370,7 +451,10 @@ const openSharePoster = (quote: string) => {
     shareUrl: `${window.location.origin}${route.fullPath}`,
   });
   isShareDialog.value = true;
-  trackNovelQuoteShare(work.id, chapter.id);
+  trackNovelQuoteShare(work.id, chapter.id, {
+    surface: 'novel_reader',
+    deviceType: resolveDeviceType(isMobile.value),
+  });
 };
 
 watch(isShareDialog, async (visible) => {
@@ -513,12 +597,16 @@ useSeoMeta({
       v-model="isWorkShareDialog"
       :work="workShareDetail"
       :share-url="workShareUrl"
+      :chapter-id
+      surface="novel_reader"
     />
 
     <v-dialog v-model="isShareDialog" max-width="560" scrollable>
       <NovelQuoteShareCard
         v-if="shareData"
         ref="quoteShareCardRef"
+        :work-id="chapterData?.work.id"
+        :chapter-id="currentChapter.id || undefined"
         v-bind="shareData"
         @close="isShareDialog = false"
       />

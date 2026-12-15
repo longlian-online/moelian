@@ -84,7 +84,7 @@ watch([() => route.path, () => route.query.key], ([nextPath, nextKey], [prevPath
 const handleSearchSubmit = () => {
   liveSearch.cancel();
   const keyword = currentInputKey.value.trim();
-  if (keyword) trackSearchSubmit(keyword);
+  if (keyword) markSearchSubmitIntent(keyword);
   mobileSearchInput.value?.blur();
   searchFocused.value = false;
   return navigateToSearch(keyword.length > 0 ? keyword : undefined, route.path === '/search');

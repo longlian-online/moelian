@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import QRCode from 'qrcode';
 
+import type { AnalyticsShareMethod, AnalyticsShareSurface } from '@moelian/contracts/public';
+
 const props = defineProps<{
+  workId?: number;
+  chapterId?: number;
+  surface?: AnalyticsShareSurface;
   coverUrl?: string | null;
   shareUrl: string;
   title?: string;
@@ -13,6 +18,19 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 
 const { $tip } = useNuxtApp();
+const { isMobile } = useDevice();
+
+const reportShareAction = (method: AnalyticsShareMethod) => {
+  if (props.workId === undefined) return;
+  trackShareComplete({
+    workId: props.workId,
+    chapterId: props.chapterId,
+    shareKind: 'work_poster',
+    method,
+    surface: props.surface ?? 'work_detail',
+    deviceType: resolveDeviceType(isMobile.value),
+  });
+};
 const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
 const posterFile = ref<File | null>(null);
@@ -39,7 +57,9 @@ const systemShare = async () => {
   isSharing.value = true;
   try {
     const result = await sharePosterImageFile(file);
-    if (result === 'unsupported') {
+    if (result === 'shared') {
+      reportShareAction('system_share');
+    } else if (result === 'unsupported') {
       $tip('当前浏览器不支持分享图片，请点击上方按钮下载海报', {
         color: 'warning',
         icon: 'mdi-alert-circle',
@@ -345,6 +365,7 @@ const generateCard = async () => {
 const downloadPoster = () => {
   if (!posterImage.value) return;
   downloadPosterImage(posterImage.value, fallbackText(props.title, '作品分享'), '分享海报');
+  reportShareAction('download');
   $tip('分享海报已保存', { color: 'success', icon: 'mdi-download' });
 };
 
@@ -352,6 +373,7 @@ const copyShareLink = async () => {
   const shareText = `这部作品想推荐给喜欢百合的你：\n${props.shareUrl}`;
   try {
     await navigator.clipboard.writeText(shareText);
+    reportShareAction('copy_link');
     $tip('分享链接已复制', {
       color: 'success',
       icon: 'mdi-check-circle',

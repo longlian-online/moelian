@@ -16,7 +16,7 @@ const props = defineProps<{
   isLastChapter: boolean;
   prevChapter: PublicWorkChapterItem | null;
   nextChapter: PublicWorkChapterItem | null;
-  navigateToChapter: (chapter: PublicWorkChapterItem) => void;
+  navigateToChapter: (chapter: PublicWorkChapterItem, source?: 'prev' | 'next' | 'catalog') => void;
 }>();
 
 defineEmits<{
@@ -112,6 +112,11 @@ defineSlots<{ afterContent?(): unknown }>();
               variant="text"
               :to="workId ? `/novel/${workId}` : '/novel'"
               aria-label="返回作品详情"
+              @click="
+                workId
+                  ? markReaderChapterExit('back_detail', { returnToWorkId: workId })
+                  : markReaderChapterExit('back_home')
+              "
             />
           </div>
           <div class="reader-work-title">{{ workTitle || '小说' }}</div>

@@ -21,9 +21,20 @@ useHead({
 });
 
 const publicApi = usePublicApi();
-const { data: tagListData, pending: isPending } = useAsyncData('public-tags', () =>
-  publicApi.tags.listAll(),
-);
+const { isMobile } = useDevice();
+const {
+  data: tagListData,
+  pending: isPending,
+  error: tagError,
+} = useAsyncData('public-tags', () => publicApi.tags.listAll());
+
+useListViewAnalytics(() => {
+  if (isPending.value || tagError.value || tagListData.value === undefined) return undefined;
+  return {
+    listType: 'classify_index',
+    deviceType: resolveDeviceType(isMobile.value),
+  };
+});
 
 const tagList = computed<Array<ClassifyTagCard>>(() =>
   (tagListData.value ?? []).map((tag) => ({

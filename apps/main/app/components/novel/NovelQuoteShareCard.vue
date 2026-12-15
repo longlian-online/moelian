@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import QRCode from 'qrcode';
 
+import type { AnalyticsShareMethod } from '@moelian/contracts/public';
+
 const props = defineProps<{
+  workId?: number;
+  chapterId?: number;
   quote: string;
   title: string;
   author: string;
@@ -12,6 +16,19 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 
 const { $tip } = useNuxtApp();
+const { isMobile } = useDevice();
+
+const reportQuoteShareAction = (method: AnalyticsShareMethod) => {
+  if (props.workId === undefined) return;
+  trackShareComplete({
+    workId: props.workId,
+    chapterId: props.chapterId,
+    shareKind: 'novel_quote',
+    method,
+    surface: 'novel_reader',
+    deviceType: resolveDeviceType(isMobile.value),
+  });
+};
 const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
 const posterFile = ref<File | null>(null);
@@ -275,6 +292,7 @@ const generateCard = async () => {
 const downloadPoster = () => {
   if (!posterImage.value) return;
   downloadPosterImage(posterImage.value, props.title, '选段分享');
+  reportQuoteShareAction('download');
   $tip('分享海报已保存', { color: 'success', icon: 'mdi-download' });
 };
 
@@ -290,7 +308,11 @@ const sharePoster = async () => {
 
   try {
     const result = await sharePosterImageFile(file);
-    if (result === 'unsupported') downloadPoster();
+    if (result === 'shared') {
+      reportQuoteShareAction('system_share');
+    } else if (result === 'unsupported') {
+      downloadPoster();
+    }
   } catch {
     downloadPoster();
   }

@@ -8,7 +8,7 @@ defineProps<{
   isLastChapter: boolean;
   prevChapter: PublicWorkChapterItem | null;
   nextChapter: PublicWorkChapterItem | null;
-  navigateToChapter: (chapter: PublicWorkChapterItem) => void;
+  navigateToChapter: (chapter: PublicWorkChapterItem, source?: 'prev' | 'next' | 'catalog') => void;
 }>();
 defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
 </script>
@@ -20,7 +20,7 @@ defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
         variant="text"
         prepend-icon="mdi-chevron-left"
         :disabled="isFirstChapter"
-        @click="prevChapter && navigateToChapter(prevChapter)"
+        @click="prevChapter && navigateToChapter(prevChapter, 'prev')"
         >上一章</v-btn
       >
       <v-select
@@ -41,11 +41,17 @@ defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
         variant="text"
         append-icon="mdi-chevron-right"
         :disabled="isLastChapter"
-        @click="nextChapter && navigateToChapter(nextChapter)"
+        @click="nextChapter && navigateToChapter(nextChapter, 'next')"
         >下一章</v-btn
       >
     </div>
-    <v-btn variant="text" prepend-icon="mdi-home-outline" to="/novel">返回主页</v-btn>
+    <v-btn
+      variant="text"
+      prepend-icon="mdi-home-outline"
+      to="/novel"
+      @click="markReaderChapterExit('back_home')"
+      >返回主页</v-btn
+    >
   </div>
 </template>
 

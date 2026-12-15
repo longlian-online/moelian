@@ -45,6 +45,30 @@ const { refresh, status: listStatus } = await useAsyncData(
   },
   { lazy: true },
 );
+
+const listReady = computed(
+  () =>
+    !workState.value.isLoading &&
+    listStatus.value === 'success' &&
+    !workState.value.error &&
+    workState.value.data !== null,
+);
+
+useListViewAnalytics(() => {
+  if (!listReady.value || workState.value.searchKey.trim().length > 0) return undefined;
+  return {
+    listType: props.contentType === 'novel' ? 'novel_shelf' : 'manga_shelf',
+    deviceType: resolveDeviceType(props.mobile),
+    ...(workState.value.tags.length > 0 ? { tagCount: workState.value.tags.length } : {}),
+  };
+});
+
+useSearchResultAnalytics(() => ({
+  keyword: workState.value.searchKey,
+  tab: props.contentType,
+  resultCount: totalItems.value,
+  ready: listReady.value,
+}));
 </script>
 
 <template>

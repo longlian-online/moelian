@@ -169,6 +169,34 @@ const retryResults = async () => {
   if (tagError.value) await refreshTags();
   await refresh();
 };
+const analyticsContentTypeFilter = computed<'all' | 'manga' | 'novel'>(() =>
+  selectedType.value === 'Manga' ? 'manga' : selectedType.value === 'Novel' ? 'novel' : 'all',
+);
+const categoryReady = computed(
+  () =>
+    pageStatus.value === 200 &&
+    !loading.value &&
+    !error.value &&
+    !tagError.value &&
+    firstPage.value !== undefined,
+);
+useListViewAnalytics(() => {
+  if (!categoryReady.value || query.value.key.trim().length > 0) return undefined;
+  return {
+    listType: 'classify_tag',
+    deviceType: resolveDeviceType(isMobile.value),
+    ...(routeTagId.value !== null ? { tagId: routeTagId.value } : {}),
+    tagCount: selectedTags.value.length,
+    tagMatchMode: tagMatchMode.value,
+    contentTypeFilter: analyticsContentTypeFilter.value,
+  };
+});
+useSearchResultAnalytics(() => ({
+  keyword: query.value.key,
+  tab: analyticsContentTypeFilter.value,
+  resultCount: firstPage.value?.total ?? 0,
+  ready: categoryReady.value,
+}));
 useSeoMeta({
   robots: () =>
     pageStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
@@ -247,7 +275,7 @@ useSeoMeta({
       class="category-infinite"
       @load="loadMore"
     >
-      <BookshelfDisplay :works :mobile="isMobile" />
+      <BookshelfDisplay :works :mobile="isMobile" source-slot="classify_tag" />
     </WorkInfiniteScroll>
     <div v-else class="category-empty" role="status">
       <img :src="publicAssets.logo" alt="moelian" class="category-empty-logo" />

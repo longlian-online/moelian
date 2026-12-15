@@ -5,6 +5,7 @@ const props = defineProps<{
   work: PublicWorkSummary;
   showType?: boolean;
 }>();
+const emit = defineEmits<{ select: [] }>();
 
 const NuxtLink = resolveComponent('NuxtLink');
 const workPath = computed(
@@ -30,6 +31,7 @@ const {
     :is="isMobile ? 'article' : NuxtLink"
     class="work-paper-item"
     :to="isMobile ? undefined : workPath"
+    @click="!isMobile && emit('select')"
   >
     <div class="work-paper-content">
       <div class="work-paper-cover">
@@ -46,7 +48,7 @@ const {
       </div>
       <div class="work-paper-info">
         <h3 class="work-paper-title">
-          <NuxtLink v-if="isMobile" class="work-paper-link" :to="workPath">
+          <NuxtLink v-if="isMobile" class="work-paper-link" :to="workPath" @click="emit('select')">
             {{ work.title }}
           </NuxtLink>
           <template v-else>{{ work.title }}</template>

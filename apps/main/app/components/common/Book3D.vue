@@ -76,9 +76,7 @@ const handleImageLoad = (src?: string | Event) => {
 
 const handleClick = (event?: Event) => {
   event?.stopPropagation();
-  if (!props.to) {
-    emit('click', event);
-  }
+  emit('click', event);
 };
 </script>
 

@@ -1,13 +1,37 @@
 <script setup lang="ts">
+import type {
+  AnalyticsReaderSettingKey,
+  AnalyticsReaderSettingValue,
+  AnalyticsSettingSurface,
+} from '@moelian/contracts/public';
+
 const props = defineProps<{
   closable?: boolean;
   initialTab?: 'manga' | 'novel' | 'display';
 }>();
 defineEmits<{ close: [] }>();
 
+const route = useRoute();
 const settingsStore = useSettingsStore();
 const { isMobile } = useDevice();
 const { pageLayout, scrollDirection, readingMode, showEndingTags } = storeToRefs(settingsStore);
+const settingSurface = computed<AnalyticsSettingSurface>(() =>
+  route.path.startsWith('/manga/chapter/')
+    ? 'manga_reader'
+    : route.path.startsWith('/novel/chapter/')
+      ? 'novel_reader'
+      : 'setting_page',
+);
+const reportSetting = (
+  settingKey: AnalyticsReaderSettingKey,
+  value: AnalyticsReaderSettingValue,
+) => {
+  trackReaderSettingChange({
+    settingKey,
+    value,
+    surface: settingSurface.value,
+  });
+};
 const effectivePageLayout = computed({
   get: () => !isMobile.value && pageLayout.value,
   set: (value: boolean) => {
@@ -56,6 +80,9 @@ watch(tab, (next, previous) => {
                       { value: false, label: '单页' },
                       { value: true, label: '双页', disabled: isMobile },
                     ]"
+                    @update:model-value="
+                      (value) => reportSetting('pageLayout', value ? 'double' : 'single')
+                    "
                   />
                   <BooleanSettingTabs
                     v-model="scrollDirection"
@@ -65,6 +92,9 @@ watch(tab, (next, previous) => {
                       { value: false, label: '上下滚动', disabled: effectivePageLayout },
                       { value: true, label: '左右滚动' },
                     ]"
+                    @update:model-value="
+                      (value) => reportSetting('scrollDirection', value ? 'horizontal' : 'vertical')
+                    "
                   />
                   <BooleanSettingTabs
                     v-model="readingMode"
@@ -82,6 +112,9 @@ watch(tab, (next, previous) => {
                         disabled: !effectivePageLayout && !scrollDirection,
                       },
                     ]"
+                    @update:model-value="
+                      (value) => reportSetting('readingMode', value ? 'rtl' : 'ltr')
+                    "
                   />
                 </v-card-text>
               </v-card>
@@ -100,6 +133,9 @@ watch(tab, (next, previous) => {
                       { value: true, label: '显示' },
                       { value: false, label: '隐藏' },
                     ]"
+                    @update:model-value="
+                      (value) => reportSetting('showEndingTags', value ? 'show' : 'hide')
+                    "
                   />
                 </v-card-text>
               </v-card>
