@@ -418,20 +418,20 @@ const handleEditItemClick = (workId: number) => {
 }
 
 .shelf-page--mobile .bookshelf {
-  padding-top: 22px !important;
+  padding-top: var(--shelf-header-height, 22px) !important;
   padding-bottom: 48px !important;
 }
 
 .shelf-page--mobile .bookshelf::before {
-  height: 22px;
+  height: var(--shelf-header-height, 22px);
 }
 
 .shelf-display--mobile-tabs .bookshelf {
-  padding-top: 44px !important;
+  padding-top: var(--shelf-header-height, 44px) !important;
 }
 
 .shelf-display--mobile-tabs .bookshelf::before {
-  height: 44px;
+  height: var(--shelf-header-height, 44px);
 }
 
 .shelf-page--mobile .bookshelf .cards-grid {

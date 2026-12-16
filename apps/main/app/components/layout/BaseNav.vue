@@ -2,7 +2,6 @@
 const route = useRoute();
 const router = useRouter();
 const store = useWebWorkStore();
-const authStore = useUserAuthStore();
 const { isMobile: compact } = useDevice();
 const searchFocused = ref(false);
 const accountMenuOpen = ref(false);
@@ -18,14 +17,6 @@ const mobileSearchInput =
   useTemplateRef<Pick<HTMLInputElement, 'focus' | 'blur'>>('mobileSearchInput');
 const currentInputKey = ref(String(route.query.key ?? ''));
 const isMobileSearchPage = computed(() => compact.value && route.path === '/search');
-const links = computed(() => [
-  { to: '/manga', label: '漫画' },
-  { to: '/novel', label: '小说' },
-  { to: '/classify', label: '分类' },
-  ...(authStore.isLoggedIn ? [{ to: '/shelf', label: '书架' }] : []),
-  { to: '/contact', label: '反馈' },
-]);
-const isActive = (path: string) => route.path === path || route.path.startsWith(`${path}/`);
 const barHeight = computed(() => (compact.value ? 56 : 64));
 const currentLoading = computed(() =>
   route.path.startsWith('/novel') ? store.novelIsLoading : store.mangaIsLoading,
@@ -189,17 +180,7 @@ const handleSearchSelect = () => {
           @click="toggleDrawer"
         />
         <NavBrand :compact />
-        <nav v-if="!compact" class="journal-tabs" aria-label="主导航">
-          <NuxtLink
-            v-for="link in links"
-            :key="link.to"
-            :to="link.to"
-            class="journal-tab"
-            :class="{ 'journal-tab--active': isActive(link.to) }"
-            :aria-current="isActive(link.to) ? 'page' : undefined"
-            >{{ link.label }}</NuxtLink
-          >
-        </nav>
+        <SiteSectionNav v-if="!compact" />
         <button
           v-if="compact"
           type="button"
@@ -267,50 +248,6 @@ const handleSearchSelect = () => {
   gap: 28px;
   height: 64px;
   min-width: 0;
-}
-.journal-tabs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.journal-tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 64px;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 7px 7px 3px 3px;
-  color: #88705e;
-  font-size: 14px;
-  text-decoration: none;
-  transition:
-    background-color 150ms,
-    color 150ms;
-}
-.journal-tab:hover {
-  background: #f5ece1;
-  color: #654a3a;
-}
-.journal-tab--active {
-  background: #f5e7e2;
-  color: #996866;
-}
-.journal-tab--active::after {
-  content: '';
-  position: absolute;
-  bottom: 3px;
-  left: calc(50% - 10px);
-  width: 20px;
-  height: 2px;
-  border-radius: 2px;
-  background: #c68d85;
-}
-.journal-tab:focus-visible {
-  outline: 2px solid #b78079;
-  outline-offset: 3px;
 }
 .journal-search {
   flex: 0 1 360px;
@@ -424,18 +361,6 @@ const handleSearchSelect = () => {
   }
   .journal-top {
     gap: 16px;
-  }
-  .journal-tabs {
-    gap: 2px;
-  }
-  .journal-tab {
-    min-width: 54px;
-    padding-inline: 12px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .journal-tab {
-    transition: none;
   }
 }
 </style>

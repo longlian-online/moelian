@@ -1,0 +1,441 @@
+<script setup lang="ts">
+import type { PublicTagItem } from '@moelian/contracts/public';
+
+const props = defineProps<{ selectedTags: Array<string> }>();
+const emit = defineEmits<{ select: [tag: string | undefined] }>();
+
+const publicApi = usePublicApi();
+const { data, status, error, refresh } = useAsyncData(
+  'public-tags',
+  () => publicApi.tags.listAll(),
+  { lazy: true },
+);
+const categories = computed(() => data.value ?? []);
+const { ready, shortcuts, visibleIds, restore, toggle } = useCategoryShortcuts(categories);
+const managing = ref(false);
+const visibleIdSet = computed(() => new Set(visibleIds.value));
+const recommendation: PublicTagItem = {
+  id: 0,
+  kind: 'Genre',
+  name: '推荐',
+  coverUrl: null,
+  workTotal: 0,
+};
+const entries = computed(() => [recommendation, ...(ready.value ? shortcuts.value : [])]);
+const loadingShortcuts = computed(
+  () => !ready.value || (!data.value && (status.value === 'idle' || status.value === 'pending')),
+);
+const shortcutList = useTemplateRef<HTMLDivElement>('shortcutList');
+const managerTitleId = useId();
+const atShortcutEnd = ref(false);
+const showAddTile = computed(
+  () => ready.value && atShortcutEnd.value && status.value === 'success',
+);
+
+const isSelected = (category: PublicTagItem) =>
+  category.id === recommendation.id
+    ? props.selectedTags.length === 0
+    : props.selectedTags.length === 1 && props.selectedTags[0] === category.name;
+
+const centerSelectedShortcut = () => {
+  const list = shortcutList.value;
+  const selected = list?.querySelector('[aria-pressed="true"]');
+  if (!list || !selected) return;
+
+  const listBounds = list.getBoundingClientRect();
+  const selectedBounds = selected.getBoundingClientRect();
+  const listCenter = listBounds.left + listBounds.width / 2;
+  const selectedCenter = selectedBounds.left + selectedBounds.width / 2;
+  list.scrollTo({ left: list.scrollLeft + selectedCenter - listCenter });
+};
+
+const updateShortcutEnd = () => {
+  const list = shortcutList.value;
+  if (!list) return;
+  atShortcutEnd.value = list.scrollWidth - list.clientWidth - list.scrollLeft <= 2;
+};
+
+const selectShortcut = (category: PublicTagItem) => {
+  if (isSelected(category)) centerSelectedShortcut();
+  emit('select', category.id === recommendation.id ? undefined : category.name);
+};
+
+const toggleShortcut = (category: PublicTagItem) => {
+  const removingSelected = visibleIdSet.value.has(category.id) && isSelected(category);
+  toggle(category.id);
+  if (removingSelected) emit('select', undefined);
+};
+
+const hideBrokenCover = (event: Event) => {
+  if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true;
+};
+
+watch([shortcutList, entries, () => props.selectedTags], centerSelectedShortcut, { flush: 'post' });
+watch(entries, updateShortcutEnd, { flush: 'post' });
+watch(
+  shortcutList,
+  (list, _, onCleanup) => {
+    if (!list) return;
+    const observer = new ResizeObserver(updateShortcutEnd);
+    observer.observe(list);
+    onCleanup(() => observer.disconnect());
+  },
+  { flush: 'post' },
+);
+onMounted(restore);
+</script>
+
+<template>
+  <section class="shortcut-bar" aria-label="作品分类" :aria-busy="loadingShortcuts">
+    <v-dialog v-model="managing" fullscreen :aria-labelledby="managerTitleId">
+      <template #activator="{ props: activatorProps }">
+        <div
+          ref="shortcutList"
+          class="shortcut-list"
+          role="group"
+          aria-label="快捷分类"
+          @scroll.passive="updateShortcutEnd"
+        >
+          <button
+            v-for="category in entries"
+            :key="category.id"
+            type="button"
+            class="shortcut"
+            :aria-pressed="isSelected(category)"
+            @click="selectShortcut(category)"
+          >
+            <span class="shortcut-thumbnail" aria-hidden="true">
+              <span class="shortcut-cover">
+                <img
+                  :src="publicAssets.orangeLogo"
+                  alt=""
+                  class="shortcut-mark"
+                  :class="{ 'shortcut-mark--recommendation': category.id === recommendation.id }"
+                />
+                <img
+                  v-if="category.coverUrl"
+                  :key="category.coverUrl"
+                  :src="category.coverUrl"
+                  alt=""
+                  class="shortcut-art"
+                  @error="hideBrokenCover"
+                />
+              </span>
+              <svg v-if="isSelected(category)" class="shortcut-outline" viewBox="0 0 64 64">
+                <path
+                  d="M62 52A10 10 0 0 1 52 62H12A10 10 0 0 1 2 52V12A10 10 0 0 1 12 2H52A10 10 0 0 1 62 12V52"
+                  pathLength="1"
+                />
+              </svg>
+            </span>
+            <span class="shortcut-name">{{ category.name }}</span>
+          </button>
+          <template v-if="loadingShortcuts">
+            <span
+              v-for="slot in 4"
+              :key="slot"
+              class="shortcut shortcut-skeleton"
+              aria-hidden="true"
+            >
+              <span class="shortcut-thumbnail"><span class="shortcut-cover" /></span>
+              <span class="shortcut-name" />
+            </span>
+          </template>
+          <button
+            type="button"
+            class="shortcut shortcut-add-tile"
+            :class="{ 'shortcut-add-tile--visible': showAddTile }"
+            :inert="!showAddTile"
+            :aria-hidden="!showAddTile || undefined"
+            v-bind="activatorProps"
+          >
+            <span class="shortcut-thumbnail" aria-hidden="true">
+              <span class="shortcut-cover shortcut-add-cover">
+                <v-icon icon="mdi-plus" size="24" />
+              </span>
+            </span>
+            <span class="shortcut-name">添加分类</span>
+          </button>
+        </div>
+        <button
+          type="button"
+          class="shortcut shortcut-add"
+          :class="{ 'shortcut-add--hidden': showAddTile }"
+          :inert="showAddTile"
+          :aria-hidden="showAddTile || undefined"
+          aria-label="添加分类"
+          aria-haspopup="dialog"
+          @click="activatorProps.onClick"
+        >
+          <span class="shortcut-add-icon" aria-hidden="true">
+            <v-icon icon="mdi-plus" size="15" />
+          </span>
+        </button>
+      </template>
+      <v-card class="category-manager" color="#fffbf4">
+        <v-toolbar color="#f4e6d3">
+          <v-btn icon="mdi-arrow-left" aria-label="返回书架" @click="managing = false" />
+          <v-toolbar-title :id="managerTitleId">全部分类</v-toolbar-title>
+          <v-btn @click="managing = false">完成</v-btn>
+        </v-toolbar>
+        <div
+          v-if="status === 'idle' || status === 'pending'"
+          class="category-manager-status"
+          role="status"
+        >
+          <v-progress-circular indeterminate aria-label="正在加载分类" />
+        </div>
+        <div v-else-if="error" class="category-manager-status" role="alert">
+          分类加载失败 <v-btn variant="text" @click="refresh()">重试</v-btn>
+        </div>
+        <p v-else-if="categories.length === 0" class="category-manager-status">暂无分类</p>
+        <v-list v-else class="category-manager-list" bg-color="transparent" aria-label="全部分类">
+          <v-list-item v-for="category in categories" :key="category.id">
+            <template #prepend>
+              <span class="shortcut-cover manager-cover" aria-hidden="true">
+                <img :src="publicAssets.orangeLogo" alt="" class="shortcut-mark" />
+                <v-img v-if="category.coverUrl" :src="category.coverUrl" alt="" cover />
+              </span>
+            </template>
+            <v-list-item-title>{{ category.name }}</v-list-item-title>
+            <v-list-item-subtitle>{{ category.workTotal }} 部作品</v-list-item-subtitle>
+            <template #append>
+              <v-btn
+                :icon="visibleIdSet.has(category.id) ? 'mdi-minus' : 'mdi-plus'"
+                :variant="visibleIdSet.has(category.id) ? 'text' : 'tonal'"
+                :aria-label="`${visibleIdSet.has(category.id) ? '移除' : '添加'}${category.name}`"
+                @click="toggleShortcut(category)"
+              />
+            </template>
+          </v-list-item>
+        </v-list>
+      </v-card>
+    </v-dialog>
+  </section>
+</template>
+
+<style scoped>
+.shortcut-bar {
+  --shortcut-cover-size: 56px;
+  --shortcut-cover-offset: 10px;
+  --shortcut-label-height: 1.21875rem;
+  --shortcut-label-gap: 9px;
+  --shortcut-bar-background: #f8efe1;
+  display: grid;
+  padding: 8px 0 5px;
+  background: var(--shortcut-bar-background);
+  color: #594032;
+}
+
+.shortcut-list {
+  grid-area: 1 / 1;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: var(--shortcut-cover-offset) 8px 3px 12px;
+  scrollbar-width: thin;
+}
+
+.shortcut {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: start;
+  gap: var(--shortcut-label-gap);
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: 10px;
+  font-size: 0.8125rem;
+}
+
+.shortcut-list > .shortcut {
+  flex: 0 0 min(74px, calc(100% / 6));
+  padding-inline: 7px;
+}
+
+.shortcut[aria-pressed='true'] .shortcut-name {
+  color: var(--site-navigation-orange);
+  font-weight: 700;
+}
+
+.shortcut:focus-visible {
+  outline: 2px solid var(--site-navigation-orange);
+  outline-offset: 1px;
+}
+
+.shortcut-thumbnail {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: var(--shortcut-cover-size);
+}
+
+.shortcut-outline {
+  position: absolute;
+  inset: -5px;
+  width: calc(100% + 10px);
+  height: calc(100% + 10px);
+  fill: none;
+  stroke: var(--site-navigation-orange);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shortcut-list {
+    scroll-behavior: smooth;
+  }
+
+  .shortcut-outline path {
+    animation: draw-shortcut-outline 700ms linear both;
+  }
+
+  .shortcut-add,
+  .shortcut-add-tile {
+    transition: opacity 180ms ease-out;
+  }
+}
+
+@keyframes draw-shortcut-outline {
+  from {
+    stroke-dashoffset: 0.988;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.shortcut-cover {
+  position: relative;
+  display: block;
+  width: var(--shortcut-cover-size, 56px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #eedcc7;
+}
+
+.shortcut-thumbnail .shortcut-cover {
+  width: 100%;
+}
+
+.shortcut-cover :deep(.v-img) {
+  height: 100%;
+}
+
+.shortcut-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shortcut-mark {
+  position: absolute;
+  inset: 0;
+  width: 20px;
+  height: 20px;
+  margin: auto;
+  object-fit: contain;
+}
+
+.shortcut-mark--recommendation {
+  width: 34px;
+  height: 34px;
+}
+
+.shortcut-name {
+  width: 100%;
+  overflow: hidden;
+  line-height: var(--shortcut-label-height);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut-skeleton .shortcut-cover {
+  background: #e9dbc9;
+}
+
+.shortcut-skeleton .shortcut-name {
+  display: grid;
+  place-items: center;
+  height: var(--shortcut-label-height);
+}
+
+.shortcut-skeleton .shortcut-name::after {
+  content: '';
+  width: 60%;
+  height: 6px;
+  border-radius: 4px;
+  background: #e0cfba;
+}
+
+.shortcut-add {
+  z-index: 1;
+  grid-area: 1 / 1;
+  align-self: stretch;
+  justify-self: end;
+  align-content: end;
+  width: 32px;
+  margin-top: var(--shortcut-cover-offset);
+  padding: 0 0 calc(var(--shortcut-label-height) + var(--shortcut-label-gap) + 3px);
+  border-radius: 0;
+  background: linear-gradient(to right, transparent, var(--shortcut-bar-background) 72%);
+}
+
+.shortcut-add--hidden,
+.shortcut-add-tile {
+  opacity: 0;
+}
+
+.shortcut-add-tile--visible {
+  opacity: 1;
+}
+
+.shortcut-add-cover {
+  display: grid;
+  place-items: center;
+  border: 1px solid #ead4bc;
+  background: #fff8ec;
+  color: var(--site-navigation-orange);
+}
+
+.shortcut-add-tile .shortcut-name {
+  width: calc(100% + 14px);
+  font-size: 0.75rem;
+}
+
+.shortcut-add-icon {
+  display: grid;
+  place-items: center;
+  align-self: end;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: #eedcc7;
+  color: var(--site-navigation-orange);
+}
+
+.category-manager {
+  color: #594032;
+}
+
+.category-manager-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.category-manager-status {
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.manager-cover {
+  margin-inline-end: 12px;
+}
+</style>

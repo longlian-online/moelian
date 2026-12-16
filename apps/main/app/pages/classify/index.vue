@@ -3,15 +3,8 @@ defineOptions({
   name: 'ClassifyIndexPage',
 });
 
-interface ClassifyTagCard {
-  id: number;
-  content: string;
-  cover: string | null;
-  workCount: number;
-}
-
 useHead({
-  title: `作品分类 - ${siteMeta.name}`,
+  title: `分类 - ${siteMeta.name}`,
   meta: [
     {
       name: 'description',
@@ -21,317 +14,262 @@ useHead({
 });
 
 const publicApi = usePublicApi();
-const { data: tagListData, pending: isPending } = useAsyncData('public-tags', () =>
-  publicApi.tags.listAll(),
-);
+const {
+  data,
+  pending: isPending,
+  error,
+  refresh,
+} = useAsyncData('public-tags', () => publicApi.tags.listAll());
 
-const tagList = computed<Array<ClassifyTagCard>>(() =>
-  (tagListData.value ?? []).map((tag) => ({
-    id: tag.id,
-    content: tag.name,
-    cover: tag.coverUrl,
-    workCount: tag.workTotal,
-  })),
-);
-
-const handleTagClick = (tag: ClassifyTagCard) => {
-  void navigateTo(`/classify/${tag.id}`);
-};
+const categories = computed(() => data.value ?? []);
 </script>
 
 <template>
   <div class="category-page">
-    <MobileTopBar />
     <div class="gallery-container">
-      <header class="page-header">
-        <h1 class="page-title">作品分类</h1>
-      </header>
-      <ClientOnly>
-        <div v-if="isPending" class="loading-container">
-          <v-progress-circular indeterminate color="primary" />
-        </div>
+      <div v-if="isPending" class="state-container">
+        <v-progress-circular indeterminate color="primary" />
+      </div>
 
-        <div v-else-if="tagList.length === 0" class="empty-container">
-          <v-icon icon="mdi-tag-off" size="64" color="grey" />
-          <p class="empty-text">暂无分类</p>
-        </div>
+      <NetworkErrorState
+        v-else-if="error"
+        :retrying="isPending"
+        @retry="refresh()"
+        @home="navigateTo('/manga')"
+      />
 
-        <div v-else class="tag-grid">
-          <div
-            v-for="tag in tagList"
-            :key="tag.id"
-            class="tag-card"
-            role="button"
-            tabindex="0"
-            @click="handleTagClick(tag)"
-            @keydown.enter="handleTagClick(tag)"
-            @keydown.space.prevent="handleTagClick(tag)"
-          >
-            <div class="tag-cover-box">
+      <div v-else-if="categories.length === 0" class="state-container">
+        <v-icon icon="mdi-tag-off" size="64" color="grey" />
+        <p class="empty-text">暂无分类</p>
+      </div>
+
+      <ul v-else class="category-grid" role="list" aria-label="分类">
+        <li v-for="category in categories" :key="category.id" class="category-entry">
+          <NuxtLink :to="`/classify/${category.id}`" class="cat-card">
+            <svg class="cat-ears" aria-hidden="true" viewBox="0 0 180 44">
+              <path
+                d="M6 44C9 33 9 13 16 7C22 1 29 5 36 12C45 21 53 34 61 44ZM116 44C125 34 135 19 145 11C152 5 159 5 163 10C169 17 169 33 174 44Z"
+              />
+            </svg>
+            <svg class="cat-tail" aria-hidden="true" viewBox="0 0 92 52">
+              <path d="M8 4C12 26 24 42 45 44C63 46 77 35 80 23C83 12 76 9 71 14" />
+            </svg>
+            <div class="tag-caption">
+              <span class="tag-name" :title="category.name">{{ category.name }}</span>
+              <span class="tag-count">{{ category.workTotal }} 部作品</span>
+            </div>
+            <div class="tag-cover-box" aria-hidden="true">
+              <img :src="publicAssets.orangeLogo" alt="" class="tag-cover-mark" />
               <v-img
-                v-if="tag.cover"
-                :src="tag.cover"
-                :alt="tag.content"
+                v-if="category.coverUrl"
+                :src="category.coverUrl"
+                alt=""
                 class="tag-cover-img"
-                cover
-              >
-                <template #placeholder>
-                  <div class="d-flex align-center justify-center fill-height bg-grey-lighten-2">
-                    <v-progress-circular indeterminate size="24" color="primary" />
-                  </div>
-                </template>
-                <template #error>
-                  <v-img :src="publicAssets.imageError" cover height="100%" width="100%" />
-                </template>
-              </v-img>
-              <div v-else class="tag-cover-placeholder">
-                <v-icon icon="mdi-image-off-outline" size="48" color="grey" />
-              </div>
+              />
             </div>
-            <div class="tag-content-area">
-              <div class="tag-section tag-left">
-                <span class="tag-label">TAG</span>
-                <span class="tag-value">{{ tag.content }}</span>
-                <div class="tag-underline tag-underline-left" />
-              </div>
-              <div class="tag-section tag-right">
-                <span class="tag-label">TOTAL</span>
-                <span class="tag-value">{{ tag.workCount || '0' }}</span>
-                <div class="tag-underline tag-underline-right" />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <template #fallback>
-          <div class="loading-container">
-            <v-progress-circular indeterminate color="primary" />
-          </div>
-        </template>
-      </ClientOnly>
+          </NuxtLink>
+        </li>
+      </ul>
     </div>
   </div>
 </template>
 
 <style scoped>
 .category-page {
-  font-family: 'Noto Sans SC', sans-serif;
-  background-color: #fdfaf8;
-  color: #5a463d;
+  background: #eee3d3;
   min-height: 100vh;
 }
 
 .gallery-container {
-  max-width: 1200px;
+  max-width: 1248px;
   margin: 0 auto;
-  padding: 20px 20px;
+  padding: 32px 24px 64px;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', serif;
 }
 
-.page-header {
-  margin-bottom: 2%;
-  text-align: left;
-  padding-left: 10px;
-}
-
-.page-title {
-  font-size: 2.25rem;
-  font-weight: 900;
-  color: #5a463d;
-  letter-spacing: -0.02em;
-  margin: 0;
-}
-
-.page-subtitle {
-  font-size: 0.8rem;
-  font-weight: 900;
-  color: #ff9a9e;
-  text-transform: uppercase;
-  letter-spacing: 0.2em;
-  margin-bottom: 4px;
-  display: block;
-}
-
-.tag-grid {
+.category-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 100px clamp(34px, 5vw, 64px);
+  margin: 0 auto;
+  padding: 36px 22px 24px;
+  list-style: none;
 }
 
-.tag-card {
-  background: white;
-  border-radius: 24px;
-  overflow: hidden;
-  border: 1px solid #f2ece6;
-  box-shadow: 0 15px 35px -12px rgba(125, 90, 90, 0.1);
-  transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
-  cursor: pointer;
+.category-entry {
+  --paper: #fff9ef;
+  --accent: #e9a879;
+  --wash: #f7e0cc;
+  min-width: 0;
+}
+
+.category-entry:nth-child(3n + 2) {
+  --accent: #c995a4;
+  --wash: #f4e0e5;
+}
+
+.category-entry:nth-child(3n) {
+  --accent: #9da882;
+  --wash: #e8ead9;
+}
+
+.cat-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 9px;
+  border-radius: 14px 14px 20px 20px;
+  background: var(--paper);
+  box-shadow:
+    0 2px 0 #d8c3aa,
+    0 12px 24px -13px #80604478;
+  color: #533b2f;
+  text-decoration: none;
+  transform: rotate(3deg);
+}
+
+.cat-card:focus-visible {
+  outline: 2px solid #9e5736;
+  outline-offset: 4px;
+}
+
+.cat-ears {
+  position: absolute;
+  bottom: calc(100% - 2px);
+  left: 50%;
+  width: min(57%, 204px);
+  height: auto;
+  fill: var(--paper);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.cat-tail {
+  position: absolute;
+  z-index: -1;
+  right: 8%;
+  bottom: -38px;
+  width: 84px;
+  height: 48px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 8;
+  stroke-linecap: round;
+  transform-origin: 8% 10%;
+  pointer-events: none;
 }
 
 .tag-cover-box {
   position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
+  /* 与后台标签封面的裁剪框保持一致。 */
+  aspect-ratio: 3 / 2;
+  border-radius: 8px;
   overflow: hidden;
-  background-color: #f2ece6;
+  background: radial-gradient(ellipse at top left, var(--paper), var(--wash));
 }
 
 .tag-cover-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transition: transform 0.8s ease;
 }
 
-.tag-cover-placeholder {
-  width: 100%;
-  height: 100%;
+.tag-cover-mark {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 24%;
+  height: 48%;
+  object-fit: contain;
+  opacity: 0.65;
+}
+
+.tag-caption {
   display: flex;
   align-items: center;
-  justify-content: center;
-  background-color: #f2ece6;
+  gap: 8px;
+  margin-bottom: 7px;
+  padding: 7px 8px 7px 12px;
+  border-radius: 8px;
+  background: linear-gradient(105deg, var(--wash), var(--paper) 78%);
 }
 
-.tag-content-area {
-  padding: 20px;
-  display: flex;
-  flex-direction: row;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-}
-
-.tag-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
+.tag-name {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #3d2a23;
+  font-size: clamp(1.625rem, 3vw, 2rem);
+  font-weight: 700;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tag-left {
-  align-items: flex-start;
+.tag-count {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 5px 11px 11px 5px;
+  background: var(--wash);
+  font-family: system-ui, sans-serif;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.tag-right {
-  align-items: flex-end;
-  text-align: right;
+@media (prefers-reduced-motion: no-preference) {
+  .cat-card {
+    transition:
+      transform 0.25s ease,
+      filter 0.25s ease;
+  }
+
+  .cat-card:active {
+    transform: translateY(-4px) rotate(4deg) scale(1.01);
+  }
 }
 
-.tag-label {
-  font-size: 10px;
-  font-weight: 900;
-  color: #ff9a9e;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  display: block;
-  line-height: 1;
-  margin-bottom: 4px;
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .category-entry:hover .cat-card {
+    z-index: 1;
+    transform: translateY(-11px) rotate(5deg) scale(1.025);
+    filter: drop-shadow(8px 14px 9px #80604442);
+  }
 }
 
-.tag-value {
-  font-size: 1.5rem;
-  font-weight: 800;
-  color: #5a463d;
-  line-height: 1.2;
-  display: block;
-  margin-top: 0;
-  letter-spacing: 0;
-}
-
-.tag-underline {
-  margin-top: 6px;
-  width: 60px;
-  height: 4px;
-  border-radius: 999px;
-  transition: width 0.4s ease;
-}
-
-.tag-underline-left {
-  background: linear-gradient(to right, #ff9a9e, transparent);
-}
-
-.tag-underline-right {
-  background: linear-gradient(to right, #7ee8fa, #80ff72);
-  margin-left: auto;
-}
-
-.tag-card:hover {
-  transform: translateY(-8px);
-  box-shadow: 0 25px 50px -15px rgba(255, 117, 140, 0.2);
-  border-color: #ffcad4;
-}
-
-.tag-card:hover .tag-cover-img {
-  transform: scale(1.1);
-}
-
-.tag-card:hover .tag-underline {
-  width: 100%;
-}
-
-.tag-card:hover .tag-underline-left {
-  background: linear-gradient(to right, #ff9a9e, #fecfef);
-}
-
-.tag-card:hover .tag-underline-right {
-  background: linear-gradient(to right, #7ee8fa, #80ff72);
-}
-
-.loading-container,
-.empty-container {
+.state-container {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 80px 20px;
   gap: 16px;
+  padding: 80px 20px;
 }
 
 .empty-text {
   font-size: 1.2rem;
-  color: #c9c1ab;
   font-weight: 500;
+  color: #c9c1ab;
 }
 
-.pagination-container {
-  display: flex;
-  justify-content: center;
-  margin-top: 50px;
-  padding: 20px 0;
+@media (width < 1024px) {
+  .category-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 900px;
+  }
 }
 
-@media (max-width: 640px) {
-  .tag-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 16px;
-  }
-
-  .tag-content-area {
-    padding: 16px;
-    gap: 16px;
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: space-between;
-  }
-
-  .tag-section {
-    flex: 1;
-  }
-
-  .tag-right {
-    align-items: flex-end;
-    text-align: right;
-  }
-
-  .tag-value {
-    font-size: 1.2rem;
-  }
-
+@media (width < 640px) {
   .gallery-container {
-    padding: 30px 15px;
+    padding: 12px 15px 48px;
   }
 
-  .page-title {
-    font-size: 1.75rem;
+  .category-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 84px;
+    max-width: 440px;
+    padding-inline: 17px 21px;
   }
 }
 </style>
