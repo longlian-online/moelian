@@ -3,6 +3,7 @@
     "oxc.oxc-vscode",
     "Vue.volar",
     "Prisma.prisma",
+    "bradlc.vscode-tailwindcss",
     "EditorConfig.EditorConfig",
     "streetsidesoftware.code-spell-checker",
     "vitest.explorer"

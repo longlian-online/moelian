@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { relative, resolve } from 'node:path';
 import { createInterface, emitKeypressEvents } from 'node:readline';
 import type { Key } from 'node:readline';
@@ -210,12 +211,22 @@ const renderSummaryCard = (
 const signalProcessTree = (proc: ManagedProcess, signal: NodeJS.Signals): void => {
   if (proc.exited) return;
   const pid = proc.child.pid;
-  if (process.platform !== 'win32' && pid !== undefined) {
-    try {
-      process.kill(-pid, signal);
-      return;
-    } catch {
-      // pass
+  if (pid !== undefined) {
+    if (process.platform === 'win32') {
+      // Windows 下 child.kill 仅结束顶层 pnpm 包装进程，需用 taskkill /T 清理整个子进程树。
+      const result = spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], {
+        stdio: 'ignore',
+      });
+      if (result.status === 0) {
+        return;
+      }
+    } else {
+      try {
+        process.kill(-pid, signal);
+        return;
+      } catch {
+        // pass
+      }
     }
   }
   proc.child.kill(signal);
