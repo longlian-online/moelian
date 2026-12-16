@@ -186,6 +186,10 @@ describe('URL 与受管环境变量判定辅助函数', () => {
     expect(isRemoteHttpUrl('https://api.moelian.orb.local')).toBe(false);
 
     expect(isManagedChildEnvKey('DATABASE_URL')).toBe(true);
+    expect(isManagedChildEnvKey('MAIN_ALLOWED_ORIGINS')).toBe(true);
+    expect(isManagedChildEnvKey('ADMIN_ALLOWED_ORIGINS')).toBe(true);
+    expect(isManagedChildEnvKey('MAIL_DRIVER')).toBe(true);
+    expect(isManagedChildEnvKey('SMTP_HOST')).toBe(true);
     expect(isManagedChildEnvKey('OTEL_TRACES_EXPORTER')).toBe(true);
     expect(isManagedChildEnvKey('VITE_API_BASE_URL')).toBe(true);
     expect(isManagedChildEnvKey('NUXT_PUBLIC_API_BASE_URL')).toBe(true);
@@ -251,13 +255,20 @@ describe('resolveDevProfile', () => {
     expect(profile.databaseUrl).toBe(
       'postgresql://moelian:moelian@127.0.0.1:55432/moelian?schema=public',
     );
+    expect(profile.mailDriver).toBe('file');
+    expect(profile.localMailDir).toBe('/repo/.local/mail');
     expect(profile.apiEnv).toMatchObject({
       MOELIAN_SKIP_DOTENV: 'true',
       MOELIAN_DEV_ORCHESTRATED: 'true',
       JWT_SECRET: DEFAULT_LOCAL_JWT_SECRET,
       STORAGE_DRIVER: 'local',
       LOCAL_STORAGE_DIR: '/repo/.local/storage',
+      MAIL_DRIVER: 'file',
+      MAIL_FILE_DIR: '/repo/.local/mail',
+      MAIN_ALLOWED_ORIGINS: `${ORBSTACK_DOMAINS.main},http://localhost:3000`,
+      ADMIN_ALLOWED_ORIGINS: `${ORBSTACK_DOMAINS.admin},http://localhost:5173`,
     });
+    expect(profile.apiEnv.CORS_ALLOWED_ORIGINS).toBeUndefined();
     expect(profile.apiEnv.OTEL_TRACES_EXPORTER).toBeUndefined();
     expect(profile.adminEnv.VITE_DEV_ENV_BADGE).toBeUndefined();
     expect(profile.mainEnv).toEqual({
@@ -302,7 +313,9 @@ describe('resolveDevProfile', () => {
         COS_BUCKET: 'dev-cos-bucket',
         OTEL_TRACES_EXPORTER: 'console',
         CUSTOM_FEATURE_FLAG: 'enabled',
-        CORS_ALLOWED_ORIGINS: 'https://preview.example.com',
+        MAIN_ALLOWED_ORIGINS: 'https://preview-main.example.com',
+        ADMIN_ALLOWED_ORIGINS: 'https://preview-admin.example.com',
+        CORS_ALLOWED_ORIGINS: 'https://legacy-preview.example.com',
         ADMIN_PORT: '5174',
         API_PORT: '3009',
         NUXT_PUBLIC_UMAMI_WEBSITE_ID: 'umami-123',
@@ -314,6 +327,7 @@ describe('resolveDevProfile', () => {
     expect(localCosProfile.needsDockerRedis).toBe(true);
     expect(localCosProfile.canAutoMigrateAndSeed).toBe(true);
     expect(localCosProfile.isRemoteMode).toBe(false);
+    expect(localCosProfile.mailDriver).toBe('disabled');
     expect(localCosProfile.apiEnv).toMatchObject({
       REDIS_URL: 'redis://127.0.0.1:56379',
       STORAGE_DRIVER: 'cos',
@@ -321,11 +335,36 @@ describe('resolveDevProfile', () => {
       OTEL_TRACES_EXPORTER: 'console',
       CUSTOM_FEATURE_FLAG: 'enabled',
     });
-    expect(localCosProfile.apiEnv.CORS_ALLOWED_ORIGINS).toContain('https://preview.example.com');
-    expect(localCosProfile.apiEnv.CORS_ALLOWED_ORIGINS).toContain('http://localhost:5174');
+    expect(localCosProfile.apiEnv.MAIN_ALLOWED_ORIGINS).toBe(
+      'https://preview-main.example.com,http://localhost:3000',
+    );
+    expect(localCosProfile.apiEnv.ADMIN_ALLOWED_ORIGINS).toBe(
+      'https://preview-admin.example.com,http://localhost:5174',
+    );
+    expect(localCosProfile.apiEnv.CORS_ALLOWED_ORIGINS).toBeUndefined();
+    expect(localCosProfile.mainEnv.MAIN_ALLOWED_ORIGINS).toBeUndefined();
+    expect(localCosProfile.adminEnv.ADMIN_ALLOWED_ORIGINS).toBeUndefined();
     expect(localCosProfile.mainEnv.NUXT_PUBLIC_UMAMI_WEBSITE_ID).toBe('umami-123');
     expect(localCosProfile.mainEnv.DATABASE_URL).toBeUndefined();
     expect(localCosProfile.adminEnv.JWT_SECRET).toBeUndefined();
+
+    const legacyCorsProfile = resolveDevProfile({
+      repoRoot: REPO_ROOT,
+      plan: resolveTargetPlan({ ...BASE_CLI_OPTIONS, api: true, env: 'legacy' }),
+      containerRuntime: 'docker',
+      envFileVars: {
+        DATABASE_URL: 'postgresql://moelian:moelian@127.0.0.1:55432/moelian?schema=public',
+        JWT_SECRET: 'custom-local-jwt-secret-must-be-at-least-32-chars',
+        CORS_ALLOWED_ORIGINS: 'https://preview.example.com',
+      },
+    });
+    expect(legacyCorsProfile.apiEnv.MAIN_ALLOWED_ORIGINS).toBe(
+      'https://preview.example.com,http://localhost:3000',
+    );
+    expect(legacyCorsProfile.apiEnv.ADMIN_ALLOWED_ORIGINS).toBe(
+      'https://preview.example.com,http://localhost:5173',
+    );
+    expect(legacyCorsProfile.apiEnv.CORS_ALLOWED_ORIGINS).toBeUndefined();
   });
 
   it('任意命名环境（如 pre）含远端库时自动锁死迁移/重置、动态注入环境徽章并让前端接本地 API', () => {
@@ -392,6 +431,7 @@ describe('resolveDevProfile', () => {
       envFileVars: {
         VITE_API_BASE_URL: 'https://uat-api.example.com/',
         NUXT_PUBLIC_API_BASE_URL: 'https://uat-api.example.com/',
+        NUXT_PUBLIC_SITE_URL: 'https://uat.example.com/manga',
       },
     });
     expect(profile.envSourceLabel).toBe('.env.uat.local');
@@ -403,6 +443,7 @@ describe('resolveDevProfile', () => {
     expect(profile.adminEnv.VITE_API_BASE_URL).toBeUndefined();
     expect(profile.adminEnv.VITE_DEV_ENV_BADGE).toBe('uat');
     expect(profile.mainEnv.MAIN_DEV_API_PROXY_TARGET).toBe('https://uat-api.example.com');
+    expect(profile.mainEnv.MAIN_DEV_API_PROXY_ORIGIN).toBe('https://uat.example.com');
     expect(profile.mainEnv.NUXT_PUBLIC_API_BASE_URL).toBe('/api');
     expect(profile.mainEnv.NUXT_API_INTERNAL_BASE_URL).toBe('https://uat-api.example.com');
   });

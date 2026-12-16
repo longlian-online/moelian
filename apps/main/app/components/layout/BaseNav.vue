@@ -4,9 +4,11 @@ const router = useRouter();
 const store = useWebWorkStore();
 const { isMobile: compact } = useDevice();
 const searchFocused = ref(false);
+const accountMenuOpen = ref(false);
+const keepHeaderVisible = computed(() => searchFocused.value || accountMenuOpen.value);
 const headerVisible = useScrollReveal(true, {
   showAtTop: () => barHeight.value,
-  alwaysVisible: searchFocused,
+  alwaysVisible: keepHeaderVisible,
   clampToDocument: true,
   animationFrame: true,
 });
@@ -132,8 +134,8 @@ const handleSearchSelect = () => {
     class="journal-bar"
     color="#fffaf1"
     :height="barHeight"
-    :class="{ 'journal-bar--hidden': !headerVisible && !searchFocused }"
-    :inert="!headerVisible && !searchFocused"
+    :class="{ 'journal-bar--hidden': !headerVisible && !keepHeaderVisible }"
+    :inert="!headerVisible && !keepHeaderVisible"
     :elevation="0"
   >
     <div class="journal-header" :class="{ 'journal-header--compact': compact }">
@@ -229,6 +231,7 @@ const handleSearchSelect = () => {
             @select="handleSearchSelect"
           />
         </form>
+        <UserAccountMenu v-model:menu-open="accountMenuOpen" :compact />
       </div>
     </div>
   </v-app-bar>

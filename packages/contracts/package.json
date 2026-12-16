@@ -8,7 +8,8 @@
     "./auth": "./src/auth/index.ts",
     "./common": "./src/common/index.ts",
     "./errors": "./src/errors.ts",
-    "./public": "./src/public/index.ts"
+    "./public": "./src/public/index.ts",
+    "./user": "./src/user/index.ts"
   },
   "scripts": {
     "test": "vitest run --environment node --dir tests"

@@ -211,6 +211,8 @@ const flattenPropertyAccess = (expr: ts.Expression): Array<string> | null => {
 const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   admin: ['admins'],
   adminRefreshSession: ['sessions'],
+  user: ['users'],
+  userSession: ['sessions'],
   work: ['works'],
   tag: ['tags'],
   workTag: ['tags', 'works'],
@@ -483,7 +485,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(59);
+    expect(procedures.size).toBe(70);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];

@@ -11,6 +11,7 @@ import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { Public } from '#infra/security/auth.decorators.ts';
 import { contract, ERROR_STATUS_MAP } from '@moelian/contracts';
+import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 
 type NodeScalarHandler = (req: unknown, res: ServerResponse) => void;
 
@@ -56,6 +57,11 @@ export class DocsController {
                 type: 'http',
                 scheme: 'bearer',
                 bearerFormat: 'JWT',
+              },
+              userSessionCookie: {
+                type: 'apiKey',
+                in: 'cookie',
+                name: USER_SESSION_COOKIE,
               },
             },
           },

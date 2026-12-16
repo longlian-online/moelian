@@ -1,5 +1,4 @@
 import { Controller, Cookies, Req, Res } from '@nestjs/common';
-import type { CookieSerializeOptions } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { NodeRequest, NodeResponse } from '@nestjs/platform-node';
 import { Throttle } from '@nestjs/throttler';
@@ -9,6 +8,10 @@ import { implement } from '@orpc/server';
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { Public, RequiredCurrentAdmin } from '#infra/security/auth.decorators.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
+import {
+  assertTrustedOrigin,
+  buildHttpOnlyCookieOptions,
+} from '#infra/security/cookie-security.ts';
 import { authContract } from '@moelian/contracts/auth';
 
 import {
@@ -32,39 +35,15 @@ export class AuthController {
     private readonly httpAdapterHost: HttpAdapterHost,
   ) {}
 
-  private resolveRefreshCookieSecure(req: NodeRequest): boolean {
-    const mode = this.config.auth.refreshCookieSecure;
-    if (mode === 'true') {
-      return true;
-    }
-    if (mode === 'false') {
-      return false;
-    }
-    return req.secure || req.protocol === 'https';
-  }
-
-  private buildRefreshCookieOptions(
-    req: NodeRequest,
-    includeMaxAge: boolean,
-  ): CookieSerializeOptions {
-    return {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: REFRESH_COOKIE_PATH,
-      secure: this.resolveRefreshCookieSecure(req),
-      ...(includeMaxAge ? { maxAge: REFRESH_TOKEN_TTL_SECONDS } : {}),
-      ...(this.config.auth.refreshCookieDomain !== undefined
-        ? { domain: this.config.auth.refreshCookieDomain }
-        : {}),
-    };
-  }
-
   private setRefreshCookie(req: NodeRequest, res: NodeResponse, rawToken: string): void {
     this.httpAdapterHost.httpAdapter.setCookie(
       res,
       REFRESH_COOKIE_NAME,
       rawToken,
-      this.buildRefreshCookieOptions(req, true),
+      buildHttpOnlyCookieOptions(req, this.config, {
+        path: REFRESH_COOKIE_PATH,
+        maxAgeSeconds: REFRESH_TOKEN_TTL_SECONDS,
+      }),
     );
   }
 
@@ -72,8 +51,13 @@ export class AuthController {
     this.httpAdapterHost.httpAdapter.clearCookie(
       res,
       REFRESH_COOKIE_NAME,
-      this.buildRefreshCookieOptions(req, false),
+      buildHttpOnlyCookieOptions(req, this.config, { path: REFRESH_COOKIE_PATH }),
     );
+  }
+
+  private assertAdminOrigin(req: NodeRequest): void {
+    // 浏览器带 Origin 或 cross-site 写请求须命中管理端白名单，无 Origin 保留服务端与集成测试兼容。
+    assertTrustedOrigin(req, this.config.cors.adminAllowedOrigins, { requireOrigin: false });
   }
 
   @Public()
@@ -81,6 +65,7 @@ export class AuthController {
   @Implement(authContract.login)
   login(@Req() req: NodeRequest, @Res({ passthrough: true }) res: NodeResponse) {
     return implement(authContract.login).handler(async ({ input }) => {
+      this.assertAdminOrigin(req);
       const issued = await this.authService.login(input.body, extractClientMeta(req));
       this.setRefreshCookie(req, res, issued.refreshToken);
       return issued.response;
@@ -96,6 +81,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: NodeResponse,
   ) {
     return implement(authContract.refresh).handler(async () => {
+      this.assertAdminOrigin(req);
       try {
         const issued = await this.authService.refresh(refreshCookie, extractClientMeta(req));
         this.setRefreshCookie(req, res, issued.refreshToken);
@@ -115,6 +101,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: NodeResponse,
   ) {
     return implement(authContract.logout).handler(async () => {
+      this.assertAdminOrigin(req);
       await this.authService.logout(refreshCookie);
       this.clearRefreshCookie(req, res);
     });

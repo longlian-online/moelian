@@ -3,6 +3,7 @@ defineSlots<{ default(): unknown }>();
 defineOptions({ name: 'DefaultLayout' });
 
 const { isMobile } = useDevice();
+const accountDialogStore = useUserAccountDialogStore();
 const {
   visible: descriptionSheetVisible,
   title: descriptionSheetTitle,
@@ -66,6 +67,7 @@ watch(
       :description="descriptionSheetDescription"
       :return-focus-to="descriptionSheetReturnFocusTo"
     />
+    <LazyUserAccountDialog v-if="accountDialogStore.hasOpened" />
     <DesktopFooter v-if="!$route.meta.hideFooter" />
   </v-app>
 </template>

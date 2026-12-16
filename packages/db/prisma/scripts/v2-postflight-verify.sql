@@ -1,10 +1,10 @@
 -- 用法：psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/prisma/scripts/v2-postflight-verify.sql（全只读）
--- 适用于完整执行全部 17 组迁移（含 20261215103000_add_analytics_rollup_tables）后的 v2 终态 14 表 / 10 枚举核验。
+-- 适用于完整执行全部 18 组迁移（含 20261216000000_add_user_accounts）后的 v2 终态 16 表 / 10 枚举核验。
 
 BEGIN READ ONLY;
 
 SELECT
-  '1A_expected_14_tables' AS check_id,
+  '1A_expected_16_tables' AS check_id,
   expected.table_name,
   (t.table_name IS NOT NULL) AS exists_in_public
 FROM (
@@ -20,6 +20,8 @@ FROM (
     ('ReaderClassificationSubmissionTag'),
     ('Resource'),
     ('Tag'),
+    ('User'),
+    ('UserSession'),
     ('Work'),
     ('WorkHourlyMetric'),
     ('WorkTag')
@@ -47,6 +49,8 @@ WHERE t.table_schema = 'public'
     'ReaderClassificationSubmissionTag',
     'Resource',
     'Tag',
+    'User',
+    'UserSession',
     'Work',
     'WorkHourlyMetric',
     'WorkTag',
@@ -61,7 +65,6 @@ SELECT
 FROM information_schema.tables t
 WHERE t.table_schema = 'public'
   AND t.table_name IN (
-    'User',
     'RefreshSession',
     'WorkTags',
     'WorkType',
@@ -107,7 +110,9 @@ WHERE i.schemaname = 'public'
     'Admin_username_active_key',
     'Work_title_active_key',
     'Chapter_work_id_title_active_key',
-    'Tag_name_active_key'
+    'Tag_name_active_key',
+    'User_username_active_key',
+    'User_email_active_key'
   )
 ORDER BY i.indexname;
 
@@ -124,7 +129,9 @@ WHERE n.nspname = 'public'
     'Chapter_published_requires_product_check',
     'Chapter_sort_order_positive_check',
     'Chapter_counts_non_negative_check',
-    'Resource_size_non_negative_check'
+    'Resource_size_non_negative_check',
+    'User_username_normalized',
+    'User_email_normalized'
   )
 ORDER BY c.conname;
 
@@ -166,6 +173,8 @@ UNION ALL SELECT '6A_terminal_row_counts', 'WorkHourlyMetric', COUNT(*)::bigint 
 UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmission', COUNT(*)::bigint FROM "ReaderClassificationSubmission"
 UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmissionTag', COUNT(*)::bigint FROM "ReaderClassificationSubmissionTag"
 UNION ALL SELECT '6A_terminal_row_counts', 'Feedback', COUNT(*)::bigint FROM "Feedback"
+UNION ALL SELECT '6A_terminal_row_counts', 'User', COUNT(*)::bigint FROM "User"
+UNION ALL SELECT '6A_terminal_row_counts', 'UserSession', COUNT(*)::bigint FROM "UserSession"
 ORDER BY table_name;
 
 -- 未软删 Draft 作品若旗下已有已发布章，合法保留 last_chapter_published_at 非空。

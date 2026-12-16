@@ -568,8 +568,8 @@ describe('packages/db v2 in-place migration regression', () => {
       await runAllPostUpgradeMigrations(db);
 
       const postflightResults = await db.exec(await readSqlScript('v2-postflight-verify.sql'));
-      const expectedTablesRows = findCheckRows(postflightResults, '1A_expected_14_tables');
-      expect(expectedTablesRows).toHaveLength(14);
+      const expectedTablesRows = findCheckRows(postflightResults, '1A_expected_16_tables');
+      expect(expectedTablesRows).toHaveLength(16);
       expect(expectedTablesRows.every((row) => row.exists_in_public === true)).toBe(true);
       expect(
         findCheckRows(postflightResults, '1B_unexpected_public_tables_should_be_empty'),
@@ -577,10 +577,10 @@ describe('packages/db v2 in-place migration regression', () => {
       expect(findCheckRows(postflightResults, '2_retired_tables_should_be_empty')).toEqual([]);
       expect(findCheckRows(postflightResults, '3A_terminal_enums')).toHaveLength(10);
       expect(findCheckRows(postflightResults, '3B_retired_enums_should_be_empty')).toEqual([]);
-      expect(findCheckRows(postflightResults, '4A_partial_unique_indexes')).toHaveLength(4);
-      expect(findCheckRows(postflightResults, '4B_check_constraints')).toHaveLength(4);
+      expect(findCheckRows(postflightResults, '4A_partial_unique_indexes')).toHaveLength(6);
+      expect(findCheckRows(postflightResults, '4B_check_constraints')).toHaveLength(6);
       expect(findCheckRows(postflightResults, '4C_resource_key_unique_index')).toHaveLength(1);
-      expect(findCheckRows(postflightResults, '6A_terminal_row_counts')).toHaveLength(14);
+      expect(findCheckRows(postflightResults, '6A_terminal_row_counts')).toHaveLength(16);
       expect(
         findCheckRows(postflightResults, '6C_empty_published_works_should_be_zero')[0],
       ).toEqual(expect.objectContaining({ violating_work_count: 0 }));

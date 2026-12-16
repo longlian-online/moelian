@@ -7,8 +7,8 @@ import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { parsePositiveInt32 } from '@moelian/contracts/common';
 
-import { IS_PUBLIC_KEY, setRequestAdmin } from './auth.decorators.ts';
-import type { AuthAdmin } from './auth.decorators.ts';
+import { AUTH_MODE_KEY, setRequestAdmin } from './auth.decorators.ts';
+import type { AuthAdmin, AuthMode } from './auth.decorators.ts';
 
 const BEARER_HEADER_PATTERN = /^Bearer[ \t]+(\S+)$/i;
 
@@ -48,11 +48,12 @@ export class JwtAuthGuard implements CanActivate {
       return true;
     }
 
-    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-    if (isPublic) {
+    const authMode =
+      this.reflector.getAllAndOverride<AuthMode | undefined>(AUTH_MODE_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]) ?? 'admin';
+    if (authMode !== 'admin') {
       return true;
     }
 

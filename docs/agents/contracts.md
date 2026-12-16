@@ -23,4 +23,5 @@
 ## 契约编写与同构边界
 
 - 本包为纯同构源码包，严禁导入 Node 内置模块、`@moelian/db`、Prisma 或任何前后端运行期框架（由 `lint/boundaries.mts` 强制拦截）。
+- 契约按业务与鉴权域分为 `public`（匿名公开只读）、`user`（读者单 Cookie 会话，使用 `userBase` + `userSessionCookie` 安全方案，严格挂在 `/user/*` 前缀下，见 [user-accounts.md](../engineering/user-accounts.md)）、`auth` 与 `admin`（管理端 JWT + Refresh Cookie）。
 - 全部路由采用 `inputStructure: 'detailed'`，字段严格 `camelCase`，时间戳统一复用 `IsoDateTimeSchema`（`z.iso.datetime()`），列表分页统一复用 `createPaginatedSchema`（`{ items, total }`）；写接口的 `body` 拆分为独立具名导出 Schema，供前端表单直接复用。

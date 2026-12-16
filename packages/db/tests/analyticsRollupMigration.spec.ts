@@ -9,7 +9,7 @@ describe('packages/db analytics multi-granularity rollup migration', () => {
   it('存量历史埋点完整回填 Hour 并逐层上卷 Day/Week，同时隔离未结束当前整点小时', async () => {
     const names = await listMigrationNames();
     const rollupIndex = names.indexOf(ANALYTICS_ROLLUP_MIGRATION);
-    expect(rollupIndex).toBe(names.length - 1);
+    expect(rollupIndex).toBeGreaterThan(0);
 
     await withPglite(async (db) => {
       for (const name of names.slice(0, rollupIndex)) {

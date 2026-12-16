@@ -9,12 +9,18 @@ import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { DbModule } from '#infra/db/db.module.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { ErrorsModule } from '#infra/errors/errors.module.ts';
+import { MailModule } from '#infra/mail/mail.module.ts';
 import { ObservabilityModule } from '#infra/observability/observability.module.ts';
 import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
 import { StorageModule } from '#infra/storage/storage.module.ts';
 import { AdminsModule } from '#modules/admins/admins.module.ts';
 import { AuthModule } from '#modules/auth/auth.module.ts';
+import { SessionsModule } from '#modules/sessions/sessions.module.ts';
+import { UserAuthModule } from '#modules/user-auth/user-auth.module.ts';
+import { UsersModule } from '#modules/users/users.module.ts';
+import { VerificationModule } from '#modules/verification/verification.module.ts';
+import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
 import { AccountStatus } from '@moelian/db';
 
@@ -24,13 +30,21 @@ import { assertIsolatedTestDb, resetApiTestDatabase } from '../helpers/test-db.t
 const TEST_DB_URL = process.env.API_TEST_DATABASE_URL?.trim();
 const TEST_JWT_SECRET = 'integration-test-jwt-secret-at-least-32-characters';
 const REFRESH_COOKIE_PATTERN = /moelian_refresh=([^;]+)/;
+const USER_SESSION_COOKIE_PATTERN = new RegExp(`${USER_SESSION_COOKIE}=([^;]+)`);
+const MAIN_ORIGIN = 'http://localhost:3000';
 
-const extractRefreshCookie = (headers: { 'set-cookie'?: string | number | Array<string> }) => {
+const extractCookie = (
+  headers: { 'set-cookie'?: string | number | Array<string> },
+  pattern: RegExp,
+) => {
   const raw = headers['set-cookie'];
   const headerStr = Array.isArray(raw) ? raw.join('; ') : typeof raw === 'string' ? raw : '';
-  const match = REFRESH_COOKIE_PATTERN.exec(headerStr);
+  const match = pattern.exec(headerStr);
   return { raw: headerStr, token: match?.[1] };
 };
+
+const extractRefreshCookie = (headers: { 'set-cookie'?: string | number | Array<string> }) =>
+  extractCookie(headers, REFRESH_COOKIE_PATTERN);
 
 describe.runIf(Boolean(TEST_DB_URL))(
   'PostgreSQL 17 集成测试：Auth 刷新轮换与管理员联动吊销',
@@ -55,9 +69,14 @@ describe.runIf(Boolean(TEST_DB_URL))(
           ObservabilityModule,
           ErrorsModule,
           DbModule,
+          MailModule,
           StorageModule,
           AppOrpcModule,
           SecurityModule,
+          SessionsModule,
+          VerificationModule,
+          UsersModule,
+          UserAuthModule,
           AdminsModule,
           AuthModule,
         ],
@@ -289,6 +308,64 @@ describe.runIf(Boolean(TEST_DB_URL))(
         payload: JSON.stringify({ username: 'editor_gamma' }),
       });
       expect(dupCreateRes.statusCode).toBe(409);
+    });
+
+    it('读者单 Cookie 会话登录、改昵称与验密注销在真实 PG 17 上全链路生效', async () => {
+      const passwordHash = await bcrypt.hash('ReaderPass1', 4);
+      await db.user.create({
+        data: {
+          username: 'pg_reader',
+          nickname: 'pg_reader',
+          email: 'pg-reader@example.com',
+          password_hash: passwordHash,
+          status: AccountStatus.Active,
+          email_verified_at: new Date(),
+        },
+      });
+
+      const loginRes = await app.inject({
+        method: 'POST',
+        url: '/user/auth/login',
+        headers: { 'content-type': 'application/json', origin: MAIN_ORIGIN },
+        payload: JSON.stringify({ account: 'pg_reader', password: 'ReaderPass1' }),
+      });
+      expect(loginRes.statusCode).toBe(200);
+      const userCookie = extractCookie(loginRes.headers, USER_SESSION_COOKIE_PATTERN);
+      expect(userCookie.token).toBeTruthy();
+      expect(userCookie.raw).toContain('Path=/user');
+
+      const patchRes = await app.inject({
+        method: 'PATCH',
+        url: '/user/me',
+        headers: {
+          'content-type': 'application/json',
+          origin: MAIN_ORIGIN,
+          cookie: `${USER_SESSION_COOKIE}=${userCookie.token}`,
+        },
+        payload: JSON.stringify({ nickname: '真实库读者' }),
+      });
+      expect(patchRes.statusCode).toBe(200);
+      expect(patchRes.json()).toMatchObject({ nickname: '真实库读者' });
+
+      const deleteRes = await app.inject({
+        method: 'POST',
+        url: '/user/me/delete',
+        headers: {
+          'content-type': 'application/json',
+          origin: MAIN_ORIGIN,
+          cookie: `${USER_SESSION_COOKIE}=${userCookie.token}`,
+        },
+        payload: JSON.stringify({ currentPassword: 'ReaderPass1' }),
+      });
+      expect(deleteRes.statusCode).toBe(204);
+
+      const afterDeleteSession = await app.inject({
+        method: 'GET',
+        url: '/user/auth/session',
+        headers: { cookie: `${USER_SESSION_COOKIE}=${userCookie.token}` },
+      });
+      expect(afterDeleteSession.statusCode).toBe(200);
+      expect(afterDeleteSession.json()).toBeNull();
     });
   },
 );

@@ -7,7 +7,12 @@ import {
   isLocalDatabaseUrl,
 } from '@moelian/db/local-guard';
 
-import { loadEnvFileIfExists, nonEmptyEnv, resolveLocalStorageDir } from '../local-env.mts';
+import {
+  loadEnvFileIfExists,
+  nonEmptyEnv,
+  resolveLocalMailDir,
+  resolveLocalStorageDir,
+} from '../local-env.mts';
 import type { ContainerRuntime } from './runtime.mts';
 
 export type DevAppName = 'api' | 'admin' | 'main';
@@ -36,6 +41,8 @@ const MANAGED_ENV_PREFIXES = [
   'API_',
   'AUTH_COOKIE_',
   'CORS_',
+  'MAIL_',
+  'SMTP_',
   'REDIS_',
   'STORAGE_',
   'LOCAL_STORAGE_',
@@ -50,6 +57,8 @@ const MANAGED_ENV_PREFIXES = [
 const MANAGED_ENV_EXACT_KEYS = new Set([
   'DATABASE_URL',
   'JWT_SECRET',
+  'MAIN_ALLOWED_ORIGINS',
+  'ADMIN_ALLOWED_ORIGINS',
   'DOCS_ENABLED',
   'CRON_ENABLED',
   'LOG_LEVEL',
@@ -131,6 +140,8 @@ export interface ResolvedDevProfile {
   databaseUrl?: string;
   localStorageDir: string;
   storageDriver: string;
+  localMailDir: string;
+  mailDriver: string;
   apiEnv: Record<string, string>;
   adminEnv: Record<string, string>;
   mainEnv: Record<string, string>;
@@ -188,6 +199,20 @@ const parseHttpUrl = (rawUrl: string, keyName: string): string => {
     return normalized;
   } catch {
     throw new DevCliError(`Invalid ${keyName}: "${rawUrl}" (expected http:// or https://)`);
+  }
+};
+
+const parseOriginIfHttp = (rawUrl: string | undefined): string | undefined => {
+  const trimmed = nonEmptyEnv(rawUrl);
+  if (trimmed === undefined) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return undefined;
+    }
+    return parsed.origin;
+  } catch {
+    return undefined;
   }
 };
 
@@ -474,6 +499,7 @@ export const resolveDevProfile = (input: ResolveDevProfileInput): ResolvedDevPro
   const envSourceLabel = isMock ? 'mock (ignores .env*)' : (envFileName ?? plan.env);
   const ports = resolveConfiguredPorts(envVars);
   const localStorageDir = resolveLocalStorageDir(repoRoot, envVars);
+  const localMailDir = resolveLocalMailDir(repoRoot, envVars);
 
   let databaseUrl: string | undefined;
   let needsDockerPostgres = false;
@@ -555,14 +581,12 @@ export const resolveDevProfile = (input: ResolveDevProfileInput): ResolvedDevPro
     main: useGateway ? ORBSTACK_DOMAINS.main : `http://localhost:${ports.main}`,
   };
 
-  const devCorsOrigins = useGateway
-    ? [
-        ORBSTACK_DOMAINS.admin,
-        ORBSTACK_DOMAINS.main,
-        `http://localhost:${ports.admin}`,
-        `http://localhost:${ports.main}`,
-      ]
-    : [`http://localhost:${ports.admin}`, `http://localhost:${ports.main}`];
+  const devMainCorsOrigins = useGateway
+    ? [ORBSTACK_DOMAINS.main, `http://localhost:${ports.main}`]
+    : [`http://localhost:${ports.main}`];
+  const devAdminCorsOrigins = useGateway
+    ? [ORBSTACK_DOMAINS.admin, `http://localhost:${ports.admin}`]
+    : [`http://localhost:${ports.admin}`];
 
   const apiEnv: Record<string, string> = {
     ...envVars,
@@ -575,12 +599,20 @@ export const resolveDevProfile = (input: ResolveDevProfileInput): ResolvedDevPro
       ? mergeCsvTokens(envVars.API_TRUST_PROXY, ['loopback', 'linklocal', 'uniquelocal'])
       : (nonEmptyEnv(envVars.API_TRUST_PROXY) ?? 'loopback'),
     AUTH_COOKIE_SECURE: nonEmptyEnv(envVars.AUTH_COOKIE_SECURE) ?? 'auto',
-    CORS_ALLOWED_ORIGINS: mergeCsvTokens(envVars.CORS_ALLOWED_ORIGINS, devCorsOrigins),
+    MAIN_ALLOWED_ORIGINS: mergeCsvTokens(
+      nonEmptyEnv(envVars.MAIN_ALLOWED_ORIGINS) ?? nonEmptyEnv(envVars.CORS_ALLOWED_ORIGINS),
+      devMainCorsOrigins,
+    ),
+    ADMIN_ALLOWED_ORIGINS: mergeCsvTokens(
+      nonEmptyEnv(envVars.ADMIN_ALLOWED_ORIGINS) ?? nonEmptyEnv(envVars.CORS_ALLOWED_ORIGINS),
+      devAdminCorsOrigins,
+    ),
     DOCS_ENABLED: nonEmptyEnv(envVars.DOCS_ENABLED) ?? 'true',
     CRON_ENABLED: nonEmptyEnv(envVars.CRON_ENABLED) ?? 'false',
     LOG_LEVEL: plan.verbose ? 'debug' : (nonEmptyEnv(envVars.LOG_LEVEL) ?? 'info'),
     LOG_FORMAT: nonEmptyEnv(envVars.LOG_FORMAT) ?? 'pretty',
   };
+  delete apiEnv.CORS_ALLOWED_ORIGINS;
 
   if (useGateway) {
     apiEnv.API_PUBLIC_URL = ORBSTACK_DOMAINS.api;
@@ -591,9 +623,13 @@ export const resolveDevProfile = (input: ResolveDevProfileInput): ResolvedDevPro
   if (isMock) {
     apiEnv.JWT_SECRET = DEFAULT_LOCAL_JWT_SECRET;
     apiEnv.STORAGE_DRIVER = 'local';
+    apiEnv.MAIL_DRIVER = 'file';
   }
   if ((apiEnv.STORAGE_DRIVER ?? 'cos').toLowerCase() === 'local') {
     apiEnv.LOCAL_STORAGE_DIR = localStorageDir;
+  }
+  if ((apiEnv.MAIL_DRIVER ?? 'disabled').toLowerCase() === 'file') {
+    apiEnv.MAIL_FILE_DIR = localMailDir;
   }
 
   const isRemoteMode = (hasLocalApi && !isLocalDb) || anyRemoteFrontendProxy;
@@ -606,6 +642,7 @@ export const resolveDevProfile = (input: ResolveDevProfileInput): ResolvedDevPro
     ADMIN_DEV_PORT: String(ports.admin),
     VITE_MAIN_SITE_URL: urls.main,
   };
+  delete adminEnv.ADMIN_ALLOWED_ORIGINS;
   if (hasLocalApi) {
     adminEnv.ADMIN_DEV_API_PROXY_TARGET = `http://127.0.0.1:${ports.api}`;
     if (useGateway) {
@@ -638,21 +675,36 @@ export const resolveDevProfile = (input: ResolveDevProfileInput): ResolvedDevPro
     HOST: useGateway ? '0.0.0.0' : '127.0.0.1',
     NUXT_PUBLIC_SITE_URL: urls.main,
   };
+  delete mainEnv.MAIN_ALLOWED_ORIGINS;
   if (hasLocalApi) {
     mainEnv.NUXT_PUBLIC_API_BASE_URL = localApiUrl;
     mainEnv.NUXT_API_INTERNAL_BASE_URL = `http://127.0.0.1:${ports.api}`;
     delete mainEnv.MAIN_DEV_API_PROXY_TARGET;
+    delete mainEnv.MAIN_DEV_API_PROXY_ORIGIN;
   } else if (mainUsesRemoteProxy && mainExternalApiUrl !== undefined) {
     // 客户端请求经 Nitro 开发态 /api 同源代理转发，免改远端 CORS 白名单；SSR 直接调用远端地址。
     mainEnv.MAIN_DEV_API_PROXY_TARGET = mainExternalApiUrl;
     mainEnv.NUXT_PUBLIC_API_BASE_URL = '/api';
     mainEnv.NUXT_API_INTERNAL_BASE_URL =
       nonEmptyEnv(envVars.NUXT_API_INTERNAL_BASE_URL) ?? mainExternalApiUrl;
+    const explicitProxyOrigin = parseOriginIfHttp(envVars.MAIN_DEV_API_PROXY_ORIGIN);
+    const rawSiteUrl = nonEmptyEnv(envVars.NUXT_PUBLIC_SITE_URL);
+    const derivedSiteOrigin =
+      rawSiteUrl !== undefined && isRemoteHttpUrl(rawSiteUrl)
+        ? parseOriginIfHttp(rawSiteUrl)
+        : undefined;
+    const devApiProxyOrigin = explicitProxyOrigin ?? derivedSiteOrigin;
+    if (devApiProxyOrigin !== undefined) {
+      mainEnv.MAIN_DEV_API_PROXY_ORIGIN = devApiProxyOrigin;
+    } else {
+      delete mainEnv.MAIN_DEV_API_PROXY_ORIGIN;
+    }
   } else {
     mainEnv.NUXT_PUBLIC_API_BASE_URL = nonEmptyEnv(envVars.NUXT_PUBLIC_API_BASE_URL) ?? localApiUrl;
     mainEnv.NUXT_API_INTERNAL_BASE_URL =
       nonEmptyEnv(envVars.NUXT_API_INTERNAL_BASE_URL) ?? `http://127.0.0.1:${ports.api}`;
     delete mainEnv.MAIN_DEV_API_PROXY_TARGET;
+    delete mainEnv.MAIN_DEV_API_PROXY_ORIGIN;
   }
   if (useGateway) {
     mainEnv.MAIN_DEV_HMR_CLIENT_PORT = '443';
@@ -693,6 +745,8 @@ export const resolveDevProfile = (input: ResolveDevProfileInput): ResolvedDevPro
     databaseUrl,
     localStorageDir,
     storageDriver: (apiEnv.STORAGE_DRIVER ?? 'cos').toLowerCase(),
+    localMailDir,
+    mailDriver: (apiEnv.MAIL_DRIVER ?? 'disabled').toLowerCase(),
     apiEnv,
     adminEnv,
     mainEnv,

@@ -73,6 +73,8 @@ export const TRUNCATE_TABLES = [
   'WorkTag',
   'Work',
   'Tag',
+  'UserSession',
+  'User',
   'AdminRefreshSession',
   'Admin',
   'Resource',

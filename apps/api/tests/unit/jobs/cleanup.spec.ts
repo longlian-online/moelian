@@ -9,10 +9,12 @@ import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
 import {
   CLEANUP_EXPIRED_RESOURCES_JOB,
   CLEANUP_EXPIRED_SESSIONS_JOB,
+  CLEANUP_EXPIRED_USER_SESSIONS_JOB,
   CleanupScheduler,
 } from '#jobs/cleanup/cleanup.scheduler.ts';
 import type { ResourcesService } from '#modules/resources/resources.service.ts';
 import type { SessionsService } from '#modules/sessions/sessions.service.ts';
+import type { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 
 const createMockLogger = (): AppLoggerService =>
@@ -26,7 +28,7 @@ const createMockLogger = (): AppLoggerService =>
 const createLocks = (): Locks => new Locks(new LocksStorage(), new LocksEvents());
 
 describe('CleanupScheduler 定时清理调度', () => {
-  it('两个独立清理任务的 Cron 元数据均绑定站点时区真源 SITE_TIME_ZONE', () => {
+  it('三个独立清理任务的 Cron 元数据均绑定站点时区真源 SITE_TIME_ZONE', () => {
     const reflector = new Reflector();
 
     const resourcesHandler: unknown = Object.getOwnPropertyDescriptor(
@@ -52,11 +54,24 @@ describe('CleanupScheduler 定时清理调度', () => {
       timeZone: SITE_TIME_ZONE,
       cronTime: '0 5 1 * * *',
     });
+
+    const userSessionsHandler: unknown = Object.getOwnPropertyDescriptor(
+      CleanupScheduler.prototype,
+      'handleExpiredUserSessionsCleanup',
+    )?.value;
+    expect(userSessionsHandler).toBeTypeOf('function');
+    if (typeof userSessionsHandler !== 'function') return;
+    expect(reflector.get('SCHEDULE_CRON_OPTIONS', userSessionsHandler)).toEqual({
+      name: CLEANUP_EXPIRED_USER_SESSIONS_JOB,
+      timeZone: SITE_TIME_ZONE,
+      cronTime: '0 10 1 * * *',
+    });
   });
 
-  it('onModuleInit 注册两个独立清理任务，并委托 JobRunnerService 传入 runAt 执行', async () => {
+  it('onModuleInit 注册三个独立清理任务，并委托 JobRunnerService 传入 runAt 执行', async () => {
     const cleanExpiredResources = vi.fn<(runAt: Date) => Promise<number>>().mockResolvedValue(2);
     const cleanExpired = vi.fn<(runAt: Date) => Promise<number>>().mockResolvedValue(5);
+    const cleanExpiredUserSessions = vi.fn<(runAt: Date) => Promise<number>>().mockResolvedValue(7);
     const registry = new JobRegistryService();
     const runner = new JobRunnerService(
       { cron: { enabled: true } } as unknown as AppConfigService,
@@ -69,12 +84,14 @@ describe('CleanupScheduler 定时清理调度', () => {
       registry,
       { cleanExpiredResources } as unknown as ResourcesService,
       { cleanExpired } as unknown as SessionsService,
+      { cleanExpired: cleanExpiredUserSessions } as unknown as UserSessionsService,
     );
     scheduler.onModuleInit();
 
     expect(registry.list().map((item) => item.name)).toEqual([
       CLEANUP_EXPIRED_RESOURCES_JOB,
       CLEANUP_EXPIRED_SESSIONS_JOB,
+      CLEANUP_EXPIRED_USER_SESSIONS_JOB,
     ]);
 
     const resResult = await scheduler.handleExpiredResourcesCleanup();
@@ -84,11 +101,16 @@ describe('CleanupScheduler 定时清理调度', () => {
     const sessionsResult = await scheduler.handleExpiredSessionsCleanup();
     expect(sessionsResult).toMatchObject({ status: 'completed', result: { cleanedCount: 5 } });
     expect(cleanExpired).toHaveBeenCalledWith(expect.any(Date));
+
+    const userSessionsResult = await scheduler.handleExpiredUserSessionsCleanup();
+    expect(userSessionsResult).toMatchObject({ status: 'completed', result: { cleanedCount: 7 } });
+    expect(cleanExpiredUserSessions).toHaveBeenCalledWith(expect.any(Date));
   });
 
-  it('cron.enabled 为 false 时两个清理任务均跳过且不调用 Service', async () => {
+  it('cron.enabled 为 false 时三个清理任务均跳过且不调用 Service', async () => {
     const cleanExpiredResources = vi.fn<(runAt: Date) => Promise<number>>().mockResolvedValue(2);
     const cleanExpired = vi.fn<(runAt: Date) => Promise<number>>().mockResolvedValue(3);
+    const cleanExpiredUserSessions = vi.fn<(runAt: Date) => Promise<number>>().mockResolvedValue(4);
     const runner = new JobRunnerService(
       { cron: { enabled: false } } as unknown as AppConfigService,
       createLocks(),
@@ -100,6 +122,7 @@ describe('CleanupScheduler 定时清理调度', () => {
       new JobRegistryService(),
       { cleanExpiredResources } as unknown as ResourcesService,
       { cleanExpired } as unknown as SessionsService,
+      { cleanExpired: cleanExpiredUserSessions } as unknown as UserSessionsService,
     );
     scheduler.onModuleInit();
 
@@ -109,7 +132,11 @@ describe('CleanupScheduler 定时清理调度', () => {
     await expect(scheduler.handleExpiredSessionsCleanup()).resolves.toEqual({
       status: 'disabled',
     });
+    await expect(scheduler.handleExpiredUserSessionsCleanup()).resolves.toEqual({
+      status: 'disabled',
+    });
     expect(cleanExpiredResources).not.toHaveBeenCalled();
     expect(cleanExpired).not.toHaveBeenCalled();
+    expect(cleanExpiredUserSessions).not.toHaveBeenCalled();
   });
 });

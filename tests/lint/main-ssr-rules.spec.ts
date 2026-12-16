@@ -51,6 +51,14 @@ ruleTester.run('main-ssr-safety', mainSsrSafety, {
       ].join('\n'),
     },
     {
+      filename: '/repo/apps/main/app/composables/useUserApi.ts',
+      code: [
+        "import { createORPCClient } from '@orpc/client';",
+        "import { OpenAPILink } from '@orpc/openapi/fetch';",
+        'export const refs = [createORPCClient, OpenAPILink];',
+      ].join('\n'),
+    },
+    {
       filename: '/repo/apps/main/app/composables/useDevice.ts',
       code: ['export const q = window.matchMedia("(max-width: 760px)");'].join('\n'),
     },
