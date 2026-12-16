@@ -51,3 +51,4 @@
 - **三道自动门禁**（随 `pnpm check` 与 `pnpm test` 执行）：`lint/boundaries.mts`（跨层导入边界）、`moelian/api-architecture`（模块封装、别名、装饰器与 `process.env` 禁令）、`tests/lint/api-architecture.spec.ts`（槽位白名单、目录级无环 DAG、`exports` 纯度、契约 100% `@Implement` 覆盖与表写归属矩阵）。
 - **Node 原生 Subpath Imports**：跨目录与测试导入使用 `#infra/*`、`#jobs/*`、`#modules/*`，同目录内保持 `./`（根引导文件保持相对路径且不暴露别名）。
 - **ESM 入口与 oRPC 锁定**：`src/main.ts` 使用顶层 `try { await bootstrap(); } catch`（遵守 `unicorn/prefer-top-level-await`）；`@orpc/*` 精确锁死 `2.0.0-beta.53`，`ORPCModule` 必须注入 `errorStatusMap: ERROR_STATUS_MAP`。
+- **运行时段约定**：站点业务时区（`Asia/Shanghai`）下，**21:00–次日 01:00 为阅读高峰期**，**凌晨 05:00 为全天流量最低时段**；清理类与重后台定时任务统一避开高峰期，优先安排在 `05:00` 附近执行。
