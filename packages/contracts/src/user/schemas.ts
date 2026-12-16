@@ -85,7 +85,7 @@ export const UserSendCodeResponseSchema = z.object({
 export type UserSendCodeResponse = z.infer<typeof UserSendCodeResponseSchema>;
 
 export const UserRegisterBodySchema = z.object({
-  username: UserUsernameSchema,
+  username: UserUsernameSchema.optional(),
   email: UserEmailSchema,
   password: UserPasswordSchema,
   code: UserVerificationCodeSchema,

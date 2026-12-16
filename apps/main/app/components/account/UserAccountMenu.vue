@@ -94,9 +94,6 @@ const handleSignOut = async () => {
           <div class="account-popover-avatar" aria-hidden="true">{{ avatarInitial }}</div>
           <div class="account-popover-identity">
             <div class="account-popover-name" :title="user.nickname">{{ user.nickname }}</div>
-            <div class="account-popover-username" :title="`@${user.username}`">
-              @{{ user.username }}
-            </div>
           </div>
         </div>
 

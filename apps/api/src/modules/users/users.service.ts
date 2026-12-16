@@ -157,13 +157,13 @@ export class UsersService {
   }
 
   async register(input: {
-    username: string;
+    username?: string;
     email: string;
     password: string;
     code: string;
   }): Promise<UserProfileRecord> {
-    const username = normalizeUsername(input.username);
     const email = normalizeEmail(input.email);
+    const username = input.username !== undefined ? normalizeUsername(input.username) : email;
 
     // 先校验验证码与活跃冲突再执行 bcrypt，防止无效验证码或冲突请求打满线程池。
     await this.verificationService.peekVerify(email, input.code, 'register');

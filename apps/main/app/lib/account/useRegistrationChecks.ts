@@ -20,7 +20,7 @@ type CheckRegistrationFn = (
 ) => Promise<UserRegistrationConflicts>;
 
 export const useRegistrationChecks = (
-  fields: Pick<UserRegisterBody, 'email' | 'username'>,
+  fields: Pick<UserRegisterBody, 'email'> & { username?: string },
   checkRegistration: CheckRegistrationFn,
 ) => {
   const conflicts = reactive({ email: false, username: false });
@@ -56,7 +56,9 @@ export const useRegistrationChecks = (
   };
 
   watchField('email');
-  watchField('username');
+  if (fields.username !== undefined) {
+    watchField('username');
+  }
 
   const applyConflict = (error: unknown): boolean => {
     if (

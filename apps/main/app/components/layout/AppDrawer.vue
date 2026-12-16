@@ -60,7 +60,6 @@ const handleSignOut = async () => {
             </span>
             <div class="drawer-account-meta">
               <div class="drawer-account-nick" :title="user.nickname">{{ user.nickname }}</div>
-              <div class="drawer-account-id">@{{ user.username }}</div>
             </div>
           </div>
           <div class="drawer-account-actions">

@@ -18,7 +18,6 @@ const registerFormSchema = UserRegisterBodySchema.extend({
 });
 
 const fields = reactive({
-  username: '',
   email: '',
   password: '',
   confirmation: '',
@@ -36,9 +35,6 @@ const errors = computed(() =>
     ? z.flattenError(validation.value.error).fieldErrors
     : {},
 );
-const usernameError = computed(() =>
-  conflicts.username ? '用户名已被使用' : errors.value.username,
-);
 const passwordError = computed(() => {
   const result = UserPasswordSchema.safeParse(fields.password);
   return fields.password && !result.success
@@ -55,12 +51,12 @@ const submit = async () => {
   attempted.value = true;
   formError.value = '';
   const result = validation.value;
-  if (!result.success || conflicts.username || conflicts.email) return;
+  if (!result.success || conflicts.email) return;
 
   busy.value = true;
   try {
-    const { username, email, password, code } = result.data;
-    const profile = await register({ username, email, password, code });
+    const { email, password, code } = result.data;
+    const profile = await register({ email, password, code });
     fields.password = '';
     fields.confirmation = '';
     fields.code = '';
@@ -77,26 +73,6 @@ const submit = async () => {
 
 <template>
   <form class="account-form" novalidate :aria-busy="busy" @submit.prevent="submit">
-    <v-text-field
-      v-model="fields.username"
-      label="用户名"
-      name="username"
-      placeholder="3-24 位字母、数字或下划线"
-      prepend-inner-icon="mdi-account-outline"
-      autocomplete="username"
-      autocapitalize="none"
-      :spellcheck="false"
-      :maxlength="24"
-      :disabled="busy"
-      :error-messages="usernameError"
-      color="#c47c4e"
-      density="comfortable"
-      variant="outlined"
-      rounded="lg"
-      hide-details="auto"
-      required
-    />
-
     <UserVerificationFields
       v-model:email="fields.email"
       v-model:code="fields.code"
