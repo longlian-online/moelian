@@ -100,14 +100,15 @@ export const WorkspaceShell = ({
         <div
           className={cn(
             `
-              shrink-0 border-t border-separator/80 bg-surface/95 px-4 py-2.5 backdrop-blur-xs
+              flex min-h-16 shrink-0 items-center border-t border-separator bg-surface/95 px-4
+              py-2.5 backdrop-blur-xs
               sm:px-6
               lg:px-7
             `,
             footerClassName,
           )}
         >
-          <div className={widthClass}>{footer}</div>
+          <div className={cn('min-w-0', widthClass)}>{footer}</div>
         </div>
       ) : null}
     </div>

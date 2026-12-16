@@ -185,4 +185,23 @@ describe('AppShell', () => {
     fireEvent.doubleClick(restoredResizer);
     expect(useUiStore.getState().sidebarWidth).toBe(APP_SIDEBAR_DEFAULT_WIDTH);
   });
+
+  it('侧栏品牌标志展示小橙子图标，点击后导航回首页', async () => {
+    const user = userEvent.setup();
+    const { router } = renderWithAppRouter(
+      <AppShell activePath="/feedback" title="读者来信">
+        <div>来信正文</div>
+      </AppShell>,
+      '/feedback',
+    );
+
+    const brandLink = await screen.findByRole('link', { name: 'moelian studio，返回首页' });
+    const brandIcon = brandLink.querySelector('img');
+    expect(brandIcon?.getAttribute('src')).toBe('/favicon-96x96.png');
+
+    await user.click(brandLink);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+  });
 });
