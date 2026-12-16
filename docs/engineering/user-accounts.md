@@ -42,11 +42,11 @@
 
 ### 2. 邮件驱动与 SMTP 配置（`apps/api/src/infra/mail/`）
 
-| `MAIL_DRIVER` | 适用环境     | 行为说明                                                                                                     |
-| ------------- | ------------ | ------------------------------------------------------------------------------------------------------------ |
-| `disabled`    | 默认 / 止损  | 显式关闭邮件投递，调用发码返回 `503 SERVICE_UNAVAILABLE`                                                     |
-| `file`        | 仅非生产环境 | 落盘 JSON 邮件至 `.local/mail/`（可通过 `MAIL_FILE_DIR` 覆写），`pnpm dev` mock 模式默认开启                 |
-| `smtp`        | 生产 / SIT   | 基于 `nodemailer` 连接池投递标准 SMTP 邮件（`pool: true`、`maxConnections: 3`、`maxMessages: 50`、10s 超时） |
+| `MAIL_DRIVER` | 适用环境     | 行为说明                                                                                                                               |
+| ------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `disabled`    | 默认 / 止损  | 显式关闭邮件投递，调用发码返回 `503 SERVICE_UNAVAILABLE`                                                                               |
+| `file`        | 仅非生产环境 | 落盘 JSON 邮件至 `.local/mail/`（可通过 `MAIL_FILE_DIR` 覆写），开发态同时在终端输出单行收件与验证码摘要，`pnpm dev` mock 模式默认开启 |
+| `smtp`        | 生产 / SIT   | 基于 `nodemailer` 连接池投递标准 SMTP 邮件（`pool: true`、`maxConnections: 3`、`maxMessages: 50`、10s 超时）                           |
 
 SMTP 驱动配置与安全约束：
 

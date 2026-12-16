@@ -14,6 +14,7 @@ import { LocalFileMailService } from '#infra/mail/local-file-mail.service.ts';
 import { MailModule } from '#infra/mail/mail.module.ts';
 import { MailService } from '#infra/mail/mail.service.ts';
 import { SmtpMailService } from '#infra/mail/smtp-mail.service.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 
 vi.mock('nodemailer', () => ({
   createTransport: vi.fn<() => unknown>(),
@@ -30,6 +31,7 @@ const createConfigService = (overrides: Record<string, string>): AppConfigServic
   const parsed = parseEnv({ ...BASE_ENV, ...overrides });
   return {
     value: parsed,
+    nodeEnv: parsed.nodeEnv,
     isProduction: parsed.isProduction,
     mail: parsed.mail,
   } as unknown as AppConfigService;
@@ -69,6 +71,46 @@ describe('MailService drivers', () => {
     const info = await stat(filePath);
     const expectedMode = process.platform === 'win32' ? 0o666 : 0o600;
     expect(info.mode & 0o777).toBe(expectedMode);
+  });
+
+  it('LocalFileMailService 仅在 development 模式向开发终端输出 mail.local.sent 摘要', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'moelian-mail-dev-log-'));
+    tempDirs.push(dir);
+
+    const devInfo = vi.fn<(message: string, meta?: Record<string, unknown>) => void>();
+    const devService = new LocalFileMailService(
+      createConfigService({ NODE_ENV: 'development', MAIL_DRIVER: 'file', MAIL_FILE_DIR: dir }),
+      { info: devInfo } as unknown as AppLoggerService,
+    );
+    await devService.send({
+      to: 'reader@example.com',
+      subject: 'moelian 注册验证码',
+      text: 'moelian 注册验证码：482913（10 分钟内有效）。非本人操作请忽略。',
+    });
+
+    expect(devInfo).toHaveBeenCalledTimes(1);
+    expect(devInfo).toHaveBeenCalledWith(
+      '本地邮件已写入',
+      expect.objectContaining({
+        event: 'mail.local.sent',
+        to: 'reader@example.com',
+        subject: 'moelian 注册验证码',
+        text: 'moelian 注册验证码：482913（10 分钟内有效）。非本人操作请忽略。',
+        file: expect.stringContaining(dir) as unknown,
+      }),
+    );
+
+    const testInfo = vi.fn<(message: string, meta?: Record<string, unknown>) => void>();
+    const testService = new LocalFileMailService(
+      createConfigService({ NODE_ENV: 'test', MAIL_DRIVER: 'file', MAIL_FILE_DIR: dir }),
+      { info: testInfo } as unknown as AppLoggerService,
+    );
+    await testService.send({
+      to: 'reader@example.com',
+      subject: 'moelian 注册验证码',
+      text: 'moelian 注册验证码：654321（10 分钟内有效）。非本人操作请忽略。',
+    });
+    expect(testInfo).not.toHaveBeenCalled();
   });
 
   it('DisabledMailService 拒绝发信并抛出明确错误', async () => {
