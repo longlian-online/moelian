@@ -14,8 +14,6 @@ export const normalizeEmail = (raw: string): string => raw.trim().toLowerCase();
 
 export const normalizeNickname = (raw: string): string => raw.trim();
 
-export const normalizeLoginAccount = (raw: string): string => raw.trim().toLowerCase();
-
 // 从邮箱本地部分安全派生默认昵称（截断至 ≤ 24 字符，避免暴露完整邮箱或越界）
 export const deriveDefaultNickname = (email: string): string => {
   const atIndex = email.indexOf('@');

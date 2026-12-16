@@ -39,11 +39,19 @@ const updatePopoverShift = () => {
   popoverShift.value = overflow > 0 ? -Math.ceil(overflow) : 0;
 };
 
+const supportsHoverPointer = (): boolean =>
+  import.meta.client && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
 const openHoverMenu = () => {
   if (signingOut.value) return;
   clearCloseTimer();
   updatePopoverShift();
   menuOpen.value = true;
+};
+
+const handleHoverMouseEnter = () => {
+  if (!supportsHoverPointer()) return;
+  openHoverMenu();
 };
 
 const toggleHoverMenu = () => {
@@ -62,6 +70,11 @@ const scheduleCloseHoverMenu = () => {
   closeTimer = setTimeout(() => {
     menuOpen.value = false;
   }, HOVER_CLOSE_DELAY_MS);
+};
+
+const handleHoverMouseLeave = () => {
+  if (!supportsHoverPointer()) return;
+  scheduleCloseHoverMenu();
 };
 
 const handleHoverFocusOut = (event: FocusEvent) => {
@@ -93,13 +106,16 @@ const handleDocumentKeyDown = (event: KeyboardEvent) => {
 };
 
 watch(hoverWrap, (el, _, onCleanup) => {
-  if (!el) return;
-  el.addEventListener('mouseenter', openHoverMenu);
-  el.addEventListener('mouseleave', scheduleCloseHoverMenu);
+  if (!el || !import.meta.client) return;
+  updatePopoverShift();
+  window.addEventListener('resize', updatePopoverShift, { passive: true });
+  el.addEventListener('mouseenter', handleHoverMouseEnter);
+  el.addEventListener('mouseleave', handleHoverMouseLeave);
   el.addEventListener('focusout', handleHoverFocusOut);
   onCleanup(() => {
-    el.removeEventListener('mouseenter', openHoverMenu);
-    el.removeEventListener('mouseleave', scheduleCloseHoverMenu);
+    window.removeEventListener('resize', updatePopoverShift);
+    el.removeEventListener('mouseenter', handleHoverMouseEnter);
+    el.removeEventListener('mouseleave', handleHoverMouseLeave);
     el.removeEventListener('focusout', handleHoverFocusOut);
   });
 });
@@ -108,20 +124,14 @@ watch(
   () => menuOpen.value && !props.compact && Boolean(user.value),
   (active, _, onCleanup) => {
     if (!active || !import.meta.client) return;
-    window.addEventListener('resize', updatePopoverShift, { passive: true });
     document.addEventListener('pointerdown', handleDocumentPointerDown);
     document.addEventListener('keydown', handleDocumentKeyDown);
     onCleanup(() => {
-      window.removeEventListener('resize', updatePopoverShift);
       document.removeEventListener('pointerdown', handleDocumentPointerDown);
       document.removeEventListener('keydown', handleDocumentKeyDown);
     });
   },
 );
-
-onMounted(() => {
-  updatePopoverShift();
-});
 
 onBeforeUnmount(clearCloseTimer);
 

@@ -15,7 +15,6 @@ import {
   deriveDefaultNickname,
   hashUserPassword,
   normalizeEmail,
-  normalizeLoginAccount,
   normalizeNickname,
   verifyDummyUserPassword,
   verifyUserPassword,
@@ -177,7 +176,7 @@ export class UsersService {
     account: string;
     password: string;
   }): Promise<UserProfileRecord> {
-    const account = normalizeLoginAccount(input.account);
+    const account = normalizeEmail(input.account);
     await this.assertLoginNotLocked(account);
 
     const user = await this.db.user.findFirst({
@@ -203,7 +202,7 @@ export class UsersService {
       throw new AppError('INVALID_CREDENTIALS');
     }
 
-    await this.clearLoginFailures(account, user.email);
+    await this.clearLoginFailures(user.email);
     return {
       id: user.id,
       nickname: user.nickname,
