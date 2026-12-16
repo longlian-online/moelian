@@ -234,7 +234,11 @@ onMounted(restore);
   min-width: 0;
   overflow-x: auto;
   padding: var(--shortcut-cover-offset) 8px 3px 12px;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.shortcut-list::-webkit-scrollbar {
+  display: none;
 }
 
 .shortcut {
