@@ -70,7 +70,7 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 ### 后端核心生产环境变量
 
 - **必填**：`DATABASE_URL`（PostgreSQL 17）、`REDIS_URL`（Redis 7，启用持久化与 `noeviction` 策略供 `@nestjs/locks` 分布式锁、全站限流与邮箱验证码风控共用）、`JWT_SECRET`（>= 32 字符）、`MAIN_ALLOWED_ORIGINS`（主站 `/user/*` 凭据 Origin 逗号列表）、`ADMIN_ALLOWED_ORIGINS`（管理端 `/auth/*` 与 `/admin/*` 凭据 Origin 逗号列表；过渡期未配置时兼容回退旧 `CORS_ALLOWED_ORIGINS` 并打印启动警告）、`API_TRUST_PROXY`（`true` / 代理 IP / 集群 CIDR，禁止纯数字）、`STORAGE_DRIVER=cos`、`COS_SECRET_ID` / `COS_SECRET_KEY` / `COS_BUCKET` / `COS_REGION` / `COS_URL`。
-- **可选**：`REDIS_KEY_PREFIX`（默认 `moelian`）、`AUTH_COOKIE_DOMAIN`、`MAIL_DRIVER`（默认 `disabled`；启用企微邮箱发码时设为 `smtp` 并配置 `SMTP_HOST=smtp.exmail.qq.com`、`SMTP_PORT=465`、`SMTP_USER`、`SMTP_PASSWORD` 与 `MAIL_FROM`，详见 [user-accounts.md](./user-accounts.md)）、`COS_DOMAIN`、`CRON_ENABLED`（默认 `false`，配合 Redis + `@nestjs/locks` 支持多副本开启）、`DOCS_ENABLED`（默认 `false`）、`LOG_LEVEL` / `LOG_FORMAT`、`OTEL_*`（默认 `none` 关闭远程导出）。
+- **可选**：`REDIS_KEY_PREFIX`（默认 `moelian`）、`AUTH_COOKIE_DOMAIN`、`MAIL_DRIVER`（默认 `disabled`；启用邮件发码时设为 `smtp` 并配置 `SMTP_HOST`、`SMTP_PORT`、`SMTP_SECURE`、`SMTP_USER`、`SMTP_PASSWORD` 与 `MAIL_FROM`，详见 [user-accounts.md](./user-accounts.md)）、`COS_DOMAIN`、`CRON_ENABLED`（默认 `false`，配合 Redis + `@nestjs/locks` 支持多副本开启）、`DOCS_ENABLED`（默认 `false`）、`LOG_LEVEL` / `LOG_FORMAT`、`OTEL_*`（默认 `none` 关闭远程导出）。
 - **探针**：存活探针 `GET /healthz`，就绪探针 `GET /readyz`（含数据库 `SELECT 1` 探测）。
 
 ## 四、前端 EdgeOne Makers 配置

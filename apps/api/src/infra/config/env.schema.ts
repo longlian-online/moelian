@@ -16,7 +16,9 @@ const LOG_LEVELS = ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly'
 const LOG_FORMATS = ['auto', 'json', 'pretty'] as const;
 const STORAGE_DRIVERS = ['cos', 'local'] as const;
 const MAIL_DRIVERS = ['disabled', 'file', 'smtp'] as const;
-const AUTH_COOKIE_SECURE_MODES = ['auto', 'true', 'false'] as const;
+const AUTO_BOOLEAN_MODES = ['auto', 'true', 'false'] as const;
+const DEFAULT_SMTP_TLS_PORT = 465;
+const SMTP_SUBMISSION_PORT = 587;
 
 export const LOCAL_STORAGE_DEV_ROUTE = '__dev/storage';
 export const LOCAL_STORAGE_DEV_PATH_PREFIX = `/${LOCAL_STORAGE_DEV_ROUTE}/`;
@@ -98,11 +100,8 @@ const LogLevelSchema = enumEnvSchema('LOG_LEVEL', LOG_LEVELS, 'info');
 const LogFormatSchema = enumEnvSchema('LOG_FORMAT', LOG_FORMATS, 'auto');
 const StorageDriverSchema = enumEnvSchema('STORAGE_DRIVER', STORAGE_DRIVERS, 'cos');
 const MailDriverSchema = enumEnvSchema('MAIL_DRIVER', MAIL_DRIVERS, 'disabled');
-const AuthCookieSecureSchema = enumEnvSchema(
-  'AUTH_COOKIE_SECURE',
-  AUTH_COOKIE_SECURE_MODES,
-  'auto',
-);
+const AuthCookieSecureSchema = enumEnvSchema('AUTH_COOKIE_SECURE', AUTO_BOOLEAN_MODES, 'auto');
+const SmtpSecureSchema = enumEnvSchema('SMTP_SECURE', AUTO_BOOLEAN_MODES, 'auto');
 
 const optionalPortEnvSchema = (defaultPort: number) =>
   z.preprocess(
@@ -165,7 +164,8 @@ const AppConfigSchema = z
     MAIL_FILE_DIR: z.string().trim().optional(),
     MAIL_FROM: z.string().trim().optional(),
     SMTP_HOST: z.string().trim().optional(),
-    SMTP_PORT: optionalPortEnvSchema(465),
+    SMTP_PORT: optionalPortEnvSchema(DEFAULT_SMTP_TLS_PORT),
+    SMTP_SECURE: SmtpSecureSchema,
     SMTP_USER: z.string().trim().optional(),
     SMTP_PASSWORD: z.string().trim().optional(),
     COS_SECRET_ID: z.string().optional(),
@@ -217,6 +217,11 @@ const AppConfigSchema = z
     const smtpUser = env.SMTP_USER && env.SMTP_USER.length > 0 ? env.SMTP_USER : undefined;
     const smtpPassword =
       env.SMTP_PASSWORD && env.SMTP_PASSWORD.length > 0 ? env.SMTP_PASSWORD : undefined;
+    const smtpSecure =
+      env.SMTP_SECURE === 'auto'
+        ? env.SMTP_PORT === DEFAULT_SMTP_TLS_PORT
+        : env.SMTP_SECURE === 'true';
+    const smtpRequireTls = !smtpSecure && (isProduction || env.SMTP_PORT === SMTP_SUBMISSION_PORT);
 
     if (env.MAIL_DRIVER === 'smtp') {
       const missingFields: Array<string> = [];
@@ -320,6 +325,8 @@ const AppConfigSchema = z
         from: mailFrom ?? '',
         host: smtpHost ?? '',
         port: env.SMTP_PORT,
+        secure: smtpSecure,
+        requireTls: smtpRequireTls,
         user: smtpUser ?? '',
         password: smtpPassword ?? '',
       }),

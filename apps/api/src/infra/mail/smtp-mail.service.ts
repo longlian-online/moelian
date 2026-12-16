@@ -10,6 +10,11 @@ import type { MailMessage } from './mail.service.ts';
 
 const SMTP_FAILURE = 'SMTP 邮件发送失败';
 const SMTP_TOTAL_TIMEOUT_MS = 10_000;
+const SMTP_POOL_MAX_CONNECTIONS = 3;
+const SMTP_POOL_MAX_MESSAGES = 50;
+const SMTP_CONNECTION_TIMEOUT_MS = 5_000;
+const SMTP_GREETING_TIMEOUT_MS = 5_000;
+const SMTP_SOCKET_TIMEOUT_MS = 8_000;
 const SMTP_FAILURE_CODES = new Set([
   'EAUTH',
   'EENVELOPE',
@@ -95,19 +100,19 @@ export class SmtpMailService extends MailService implements OnModuleDestroy {
       return this.smtpTransport;
     }
     const { mail } = this.config;
-    // 复用企微 SMTP 长连接池并限制并发与单次超时，避免高并发握手超时或触发服务端限频。
+    // 复用 SMTP 连接池并限制并发与单次超时，避免高并发重复握手或触发上游限频。
     this.smtpTransport = createTransport({
       pool: true,
-      maxConnections: 3,
-      maxMessages: 50,
+      maxConnections: SMTP_POOL_MAX_CONNECTIONS,
+      maxMessages: SMTP_POOL_MAX_MESSAGES,
       host: mail.host,
       port: mail.port,
-      secure: mail.port === 465,
-      requireTLS: mail.port !== 465,
+      secure: mail.secure,
+      requireTLS: mail.requireTls,
       auth: { user: mail.user, pass: mail.password },
-      connectionTimeout: 5_000,
-      greetingTimeout: 5_000,
-      socketTimeout: 8_000,
+      connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
+      greetingTimeout: SMTP_GREETING_TIMEOUT_MS,
+      socketTimeout: SMTP_SOCKET_TIMEOUT_MS,
       disableFileAccess: true,
       disableUrlAccess: true,
     });

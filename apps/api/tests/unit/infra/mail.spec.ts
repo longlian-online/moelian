@@ -67,7 +67,8 @@ describe('MailService drivers', () => {
       text: '123456',
     });
     const info = await stat(filePath);
-    expect(info.mode & 0o777).toBe(0o600);
+    const expectedMode = process.platform === 'win32' ? 0o666 : 0o600;
+    expect(info.mode & 0o777).toBe(expectedMode);
   });
 
   it('DisabledMailService 拒绝发信并抛出明确错误', async () => {
@@ -88,7 +89,7 @@ describe('MailService drivers', () => {
     const service = new SmtpMailService(
       createConfigService({
         MAIL_DRIVER: 'smtp',
-        SMTP_HOST: 'smtp.exmail.qq.com',
+        SMTP_HOST: 'smtp.example.com',
         SMTP_PORT: '465',
         SMTP_USER: 'noreply@moelian.cn',
         SMTP_PASSWORD: 'secret-password',
@@ -107,7 +108,7 @@ describe('MailService drivers', () => {
         pool: true,
         maxConnections: 3,
         maxMessages: 50,
-        host: 'smtp.exmail.qq.com',
+        host: 'smtp.example.com',
         port: 465,
         secure: true,
         requireTLS: false,
@@ -144,6 +145,57 @@ describe('MailService drivers', () => {
 
     service.onModuleDestroy();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('SmtpMailService 按配置透传非默认端口的 TLS 模式（本地明文测试端口与显式 SMTP_SECURE）', async () => {
+    const sendMail = vi.fn<() => Promise<{ accepted: Array<string> }>>().mockResolvedValue({
+      accepted: ['reader@example.com'],
+    });
+    vi.mocked(createTransport).mockReturnValue({
+      sendMail,
+      close: vi.fn<() => void>(),
+    } as unknown as ReturnType<typeof createTransport>);
+
+    const localRelayService = new SmtpMailService(
+      createConfigService({
+        MAIL_DRIVER: 'smtp',
+        SMTP_HOST: '127.0.0.1',
+        SMTP_PORT: '1025',
+        SMTP_USER: 'dev',
+        SMTP_PASSWORD: 'dev',
+        MAIL_FROM: 'Moelian <noreply@example.com>',
+      }),
+    );
+    await localRelayService.send({ to: 'reader@example.com', subject: '验证码', text: '123456' });
+    expect(createTransport).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        host: '127.0.0.1',
+        port: 1025,
+        secure: false,
+        requireTLS: false,
+      }),
+    );
+
+    const customTlsService = new SmtpMailService(
+      createConfigService({
+        MAIL_DRIVER: 'smtp',
+        SMTP_HOST: 'smtp.example.com',
+        SMTP_PORT: '2465',
+        SMTP_SECURE: 'true',
+        SMTP_USER: 'noreply@example.com',
+        SMTP_PASSWORD: 'secret-password',
+        MAIL_FROM: 'Moelian <noreply@example.com>',
+      }),
+    );
+    await customTlsService.send({ to: 'reader@example.com', subject: '验证码', text: '123456' });
+    expect(createTransport).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        host: 'smtp.example.com',
+        port: 2465,
+        secure: true,
+        requireTLS: false,
+      }),
+    );
   });
 
   it('MailModule 按 MAIL_DRIVER 工厂装配对应驱动实现', async () => {

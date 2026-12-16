@@ -21,7 +21,7 @@
 - [contracts.md](./docs/agents/contracts.md) — 改动跨端接口契约、错误表、站点时区或请求体上限元数据之前
 - [database.md](./docs/agents/database.md) — 修改 Prisma Schema、新建迁移、涉及分区表或操作数据库之前
 - [analytics.md](./docs/engineering/analytics.md) — 改动阅读埋点采集、小时/日/周预聚合或管理端统计查询之前
-- [user-accounts.md](./docs/engineering/user-accounts.md) — 改动读者账号、单 Cookie 会话、邮箱验证码、企微 SMTP 或端隔离 CORS 之前
+- [user-accounts.md](./docs/engineering/user-accounts.md) — 改动读者账号、单 Cookie 会话、邮箱验证码、SMTP 邮件驱动或端隔离 CORS 之前
 - [upload-and-storage.md](./docs/engineering/upload-and-storage.md) — 改动 `@moelian/upload-engine`、章节直传、理图/改字或 COS/本地存储之前
 - [deployment.md](./docs/engineering/deployment.md) — 改动 Dockerfile、EdgeOne、CI/CD、环境变量或跨端上线顺序之前
 

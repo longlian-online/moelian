@@ -1,6 +1,6 @@
 # 读者账号与会话体系规范
 
-本文档定义 Moelian 读者账号系统的跨端架构不变量、单 Cookie 会话模型、账号软删除约束、邮箱验证码与企微 SMTP 配置、按路由隔离的 CORS 策略及主站客户端接入规范。
+本文档定义 Moelian 读者账号系统的跨端架构不变量、单 Cookie 会话模型、账号软删除约束、邮箱验证码与 SMTP 邮件驱动、按路由隔离的 CORS 策略及主站客户端接入规范。
 
 ## 一、核心架构不变量（`/public/*` 与 `/user/*` 严格隔离）
 
@@ -30,7 +30,7 @@
 - **部分唯一索引与注销重注册**：`username` 与 `email` 均通过 PostgreSQL 部分唯一索引（`WHERE deleted_at IS NULL`）约束活跃账号唯一性。注销账号须先校验当前密码，随后在同一事务内写入 `deleted_at` 并撤销全部会话，原用户名与邮箱即可重新注册。
 - **登录保护与防枚举**：登录支持用户名或邮箱，受账号维度失败退避保护（15 分钟内连续失败 10 次返回 `429 TOO_MANY_REQUESTS`）；登录密码比对采用恒定时间校验，找回密码对不存在或已禁用邮箱静默返回成功且不发信，避免账号枚举。
 
-## 四、邮箱验证码、Redis 风控与企微 SMTP
+## 四、邮箱验证码、Redis 风控与邮件驱动
 
 ### 1. Redis 统一承载与多级频控
 
@@ -40,20 +40,19 @@
 - **三级发信限频**：单邮箱 `60` 秒重发冷却、单邮箱 `24` 小时上限 `8` 次、全站每小时上限 `200` 次、全站每日上限 `1,000` 次；叠加路由级 `@nestjs/throttler`（`RedisThrottlerStorage`）IP 限流。
 - **同步限时发码**：`POST /user/auth/code` 在请求内同步投递邮件（10 秒硬总超时，无轮询接口）；投递失败时自动回滚刚刚写入的冷却键、验证码与配额计数，并返回 `503 SERVICE_UNAVAILABLE`。
 
-### 2. 邮件驱动与企微 SMTP 配置（`apps/api/src/infra/mail/`）
+### 2. 邮件驱动与 SMTP 配置（`apps/api/src/infra/mail/`）
 
-| `MAIL_DRIVER` | 适用环境     | 行为说明                                                                                               |
-| ------------- | ------------ | ------------------------------------------------------------------------------------------------------ |
-| `disabled`    | 默认 / 止损  | 显式关闭邮件投递，调用发码返回 `503 SERVICE_UNAVAILABLE`                                               |
-| `file`        | 仅非生产环境 | 落盘 JSON 邮件至 `.local/mail/`（可通过 `MAIL_FILE_DIR` 覆写），`pnpm dev` mock 模式默认开启           |
-| `smtp`        | 生产 / SIT   | 基于 `nodemailer` 连接池直连企微邮箱（`pool: true`、`maxConnections: 3`、`maxMessages: 50`、10s 超时） |
+| `MAIL_DRIVER` | 适用环境     | 行为说明                                                                                                     |
+| ------------- | ------------ | ------------------------------------------------------------------------------------------------------------ |
+| `disabled`    | 默认 / 止损  | 显式关闭邮件投递，调用发码返回 `503 SERVICE_UNAVAILABLE`                                                     |
+| `file`        | 仅非生产环境 | 落盘 JSON 邮件至 `.local/mail/`（可通过 `MAIL_FILE_DIR` 覆写），`pnpm dev` mock 模式默认开启                 |
+| `smtp`        | 生产 / SIT   | 基于 `nodemailer` 连接池投递标准 SMTP 邮件（`pool: true`、`maxConnections: 3`、`maxMessages: 50`、10s 超时） |
 
-企微邮箱（WeCom SMTP）生产配置注意事项：
+SMTP 驱动配置与安全约束：
 
-- 必填变量：`MAIL_DRIVER=smtp`、`SMTP_HOST=smtp.exmail.qq.com`、`SMTP_PORT=465`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM`。
-- `SMTP_PASSWORD` **必须使用企微邮箱客户端专用密码**，不可填写账号登录密码。
-- `MAIL_FROM` 中的发件地址**必须与 `SMTP_USER` 严格一致**（如 `moelian <noreply@example.com>`），否则企微 SMTP 会拒收。
-- 发信异常统一输出 `verification.mail.failed` 日志（附 `auth` / `connect` / `timeout` / `envelope` / `tls` / `unknown` 错误类别，脱敏不记录密码与验证码）；若遇上游限频或凭证失效，可立即切换 `MAIL_DRIVER=disabled` 止损。
+- 必填变量：`MAIL_DRIVER=smtp`、`SMTP_HOST`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM`；可选 `SMTP_PORT`（默认 `465`）与 `SMTP_SECURE`（`auto` | `true` | `false`，默认 `auto`：`465` 启用隐式 TLS，生产环境或 `587` 端口对非隐式 TLS 连接强制 `STARTTLS`）。
+- 接入第三方托管邮箱服务时，按服务商规范配置专用密码或 API 凭证，并保持 `MAIL_FROM` 发件地址与认证账号匹配。
+- 发信异常经错误码白名单（`EAUTH`、`ECONNECTION`、`ETIMEDOUT`、`EENVELOPE`、`ETLS` 等）脱敏后输出 `verification.mail.failed` 日志，不记录密码、原始响应或验证码明文；若遇上游故障，可立即切换 `MAIL_DRIVER=disabled` 止损。
 
 ## 五、按路由前缀隔离的 CORS 与 Origin 校验
 

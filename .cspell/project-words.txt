@@ -31,12 +31,12 @@ eocd
 erequiretls
 esbuild
 esocket
+etimedout
 etls
 eucjp
 euckr
 eventloop
 execa
-exmail
 fkey
 flushables
 fontsource
@@ -127,6 +127,7 @@ songti
 sparkline
 squoosh
 ssot
+starttls
 streamable
 tableoid
 tanstack
@@ -148,7 +149,6 @@ vize
 vnode
 vuetify
 waapi
-wecom
 wordprocessingml
 yamibo
 zustand

@@ -280,11 +280,13 @@ describe('parseEnv', () => {
     });
   });
 
-  it('支持 MAIL_DRIVER（默认 disabled、SMTP_PORT 空串默认 465、生产禁 file、smtp 校验必填项）', () => {
+  it('支持 MAIL_DRIVER 与 SMTP_SECURE（默认 disabled、端口与 TLS 自动派生、生产禁 file、smtp 校验必填项）', () => {
     const defaultConfig = parseEnv(BASE_ENV);
     expect(defaultConfig.mail.driver).toBe('disabled');
     expect(defaultConfig.mail.port).toBe(465);
-    expect(defaultConfig.mail.directory.endsWith('/.local/mail')).toBe(true);
+    expect(defaultConfig.mail.secure).toBe(true);
+    expect(defaultConfig.mail.requireTls).toBe(false);
+    expect(defaultConfig.mail.directory.endsWith(join('.local', 'mail'))).toBe(true);
     expect(Object.isFrozen(defaultConfig.mail)).toBe(true);
 
     const blankPort = parseEnv({
@@ -300,7 +302,7 @@ describe('parseEnv', () => {
       NODE_ENV: 'production',
       REDIS_URL: 'redis://127.0.0.1:6379',
       MAIL_DRIVER: 'smtp',
-      SMTP_HOST: 'smtp.exmail.qq.com',
+      SMTP_HOST: 'smtp.example.com',
       SMTP_PORT: '587',
       SMTP_USER: 'noreply@moelian.cn',
       SMTP_PASSWORD: 'app-password',
@@ -308,11 +310,46 @@ describe('parseEnv', () => {
     });
     expect(smtpConfig.mail).toMatchObject({
       driver: 'smtp',
-      host: 'smtp.exmail.qq.com',
+      host: 'smtp.example.com',
       port: 587,
+      secure: false,
+      requireTls: true,
       user: 'noreply@moelian.cn',
       password: 'app-password',
       from: 'Moelian <noreply@moelian.cn>',
+    });
+
+    const customImplicitTls = parseEnv({
+      ...BASE_ENV,
+      SMTP_PORT: '2465',
+      SMTP_SECURE: ' TRUE ',
+    });
+    expect(customImplicitTls.mail).toMatchObject({
+      port: 2465,
+      secure: true,
+      requireTls: false,
+    });
+
+    const devPlainRelay = parseEnv({
+      ...BASE_ENV,
+      SMTP_PORT: '1025',
+    });
+    expect(devPlainRelay.mail).toMatchObject({
+      port: 1025,
+      secure: false,
+      requireTls: false,
+    });
+
+    const prodCustomPort = parseEnv({
+      ...BASE_ENV,
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://127.0.0.1:6379',
+      SMTP_PORT: '1025',
+    });
+    expect(prodCustomPort.mail).toMatchObject({
+      port: 1025,
+      secure: false,
+      requireTls: true,
     });
 
     expect(() =>
@@ -328,7 +365,7 @@ describe('parseEnv', () => {
       parseEnv({
         ...BASE_ENV,
         MAIL_DRIVER: 'smtp',
-        SMTP_HOST: 'smtp.exmail.qq.com',
+        SMTP_HOST: 'smtp.example.com',
       }),
     ).toThrow('启用 MAIL_DRIVER=smtp 必须配置');
 
@@ -338,6 +375,13 @@ describe('parseEnv', () => {
         MAIL_DRIVER: 'invalid',
       }),
     ).toThrow('MAIL_DRIVER 必须为');
+
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        SMTP_SECURE: 'invalid',
+      }),
+    ).toThrow('SMTP_SECURE 必须为');
   });
 });
 
