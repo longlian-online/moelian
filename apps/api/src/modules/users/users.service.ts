@@ -12,11 +12,11 @@ import { AccountStatus, isUniqueConstraintError } from '@moelian/db';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
 
 import {
+  deriveDefaultNickname,
   hashUserPassword,
   normalizeEmail,
   normalizeLoginAccount,
   normalizeNickname,
-  normalizeUsername,
   verifyDummyUserPassword,
   verifyUserPassword,
 } from './user-password.helper.ts';
@@ -26,7 +26,6 @@ const LOGIN_FAIL_MAX_ATTEMPTS = 10;
 
 const USER_PROFILE_SELECT = {
   id: true,
-  username: true,
   nickname: true,
   email: true,
 } as const;
@@ -44,7 +43,6 @@ return count
 
 interface LockedUserRow {
   id: number;
-  username: string;
   email: string;
   password_hash: string;
   status: string;
@@ -57,13 +55,11 @@ interface MemoryLoginFailEntry {
 
 export interface UserProfileRecord {
   id: number;
-  username: string;
   nickname: string;
   email: string;
 }
 
 export interface UserRegistrationConflicts {
-  usernameTaken: boolean;
   emailTaken: boolean;
 }
 
@@ -93,31 +89,14 @@ export class UsersService {
     });
   }
 
-  async checkActiveConflicts(input: {
-    username?: string;
-    email?: string;
-  }): Promise<UserRegistrationConflicts> {
-    const normalizedUsername =
-      input.username !== undefined ? normalizeUsername(input.username) : undefined;
-    const normalizedEmail = input.email !== undefined ? normalizeEmail(input.email) : undefined;
-
-    const [usernameMatch, emailMatch] = await Promise.all([
-      normalizedUsername
-        ? this.db.user.findFirst({
-            where: { username: normalizedUsername, deleted_at: null },
-            select: { id: true },
-          })
-        : Promise.resolve(null),
-      normalizedEmail
-        ? this.db.user.findFirst({
-            where: { email: normalizedEmail, deleted_at: null },
-            select: { id: true },
-          })
-        : Promise.resolve(null),
-    ]);
+  async checkActiveConflicts(input: { email: string }): Promise<UserRegistrationConflicts> {
+    const normalizedEmail = normalizeEmail(input.email);
+    const emailMatch = await this.db.user.findFirst({
+      where: { email: normalizedEmail, deleted_at: null },
+      select: { id: true },
+    });
 
     return {
-      usernameTaken: usernameMatch !== null,
       emailTaken: emailMatch !== null,
     };
   }
@@ -135,7 +114,7 @@ export class UsersService {
       });
       if (existing) {
         throw new AppError('USER_ACCOUNT_CONFLICT', '邮箱已注册', {
-          data: { username: false, email: true },
+          data: { email: true },
         });
       }
       return this.verificationService.sendCode({
@@ -157,18 +136,16 @@ export class UsersService {
   }
 
   async register(input: {
-    username?: string;
     email: string;
     password: string;
     code: string;
   }): Promise<UserProfileRecord> {
     const email = normalizeEmail(input.email);
-    const username = input.username !== undefined ? normalizeUsername(input.username) : email;
 
     // 先校验验证码与活跃冲突再执行 bcrypt，防止无效验证码或冲突请求打满线程池。
     await this.verificationService.peekVerify(email, input.code, 'register');
-    const conflicts = await this.checkActiveConflicts({ username, email });
-    if (conflicts.usernameTaken || conflicts.emailTaken) {
+    const conflicts = await this.checkActiveConflicts({ email });
+    if (conflicts.emailTaken) {
       throw this.createConflictError(conflicts);
     }
 
@@ -179,8 +156,7 @@ export class UsersService {
     try {
       return await this.db.user.create({
         data: {
-          username,
-          nickname: username,
+          nickname: deriveDefaultNickname(email),
           email,
           password_hash: passwordHash,
           status: AccountStatus.Active,
@@ -190,7 +166,7 @@ export class UsersService {
       });
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
-        const latestConflicts = await this.checkActiveConflicts({ username, email });
+        const latestConflicts = await this.checkActiveConflicts({ email });
         throw this.createConflictError(latestConflicts, error);
       }
       throw error;
@@ -205,12 +181,9 @@ export class UsersService {
     await this.assertLoginNotLocked(account);
 
     const user = await this.db.user.findFirst({
-      where: account.includes('@')
-        ? { email: account, deleted_at: null }
-        : { username: account, deleted_at: null },
+      where: { email: account, deleted_at: null },
       select: {
         id: true,
-        username: true,
         nickname: true,
         email: true,
         password_hash: true,
@@ -230,10 +203,9 @@ export class UsersService {
       throw new AppError('INVALID_CREDENTIALS');
     }
 
-    await this.clearLoginFailures(account, user.username, user.email);
+    await this.clearLoginFailures(account, user.email);
     return {
       id: user.id,
-      username: user.username,
       nickname: user.nickname,
       email: user.email,
     };
@@ -266,9 +238,9 @@ export class UsersService {
     const passwordHash = await hashUserPassword(input.newPassword);
     const now = new Date();
 
-    const updatedAccount = await this.db.$transaction(async (tx: DbTransactionClient) => {
+    const updatedEmail = await this.db.$transaction(async (tx: DbTransactionClient) => {
       const rows = await tx.$queryRaw<Array<LockedUserRow>>`
-        SELECT "id", "username", "email", "password_hash", "status"
+        SELECT "id", "email", "password_hash", "status"
         FROM "User"
         WHERE "email" = ${email} AND "deleted_at" IS NULL
         FOR UPDATE
@@ -284,10 +256,10 @@ export class UsersService {
         data: { password_hash: passwordHash },
       });
       await this.userSessionsService.revokeAllForUserInTx(tx, locked.id, now);
-      return { username: locked.username, email: locked.email };
+      return locked.email;
     });
 
-    await this.clearLoginFailures(updatedAccount.username, updatedAccount.email);
+    await this.clearLoginFailures(updatedEmail);
   }
 
   async changePassword(
@@ -302,7 +274,6 @@ export class UsersService {
       },
       select: {
         id: true,
-        username: true,
         email: true,
         password_hash: true,
       },
@@ -321,7 +292,7 @@ export class UsersService {
 
     await this.db.$transaction(async (tx: DbTransactionClient) => {
       const rows = await tx.$queryRaw<Array<LockedUserRow>>`
-        SELECT "id", "username", "email", "password_hash", "status"
+        SELECT "id", "email", "password_hash", "status"
         FROM "User"
         WHERE "id" = ${userId} AND "deleted_at" IS NULL
         FOR UPDATE
@@ -342,7 +313,7 @@ export class UsersService {
     });
 
     await this.verificationService.invalidateReset(existing.email);
-    await this.clearLoginFailures(existing.username, existing.email);
+    await this.clearLoginFailures(existing.email);
   }
 
   async deleteAccount(userId: number, currentPassword: string): Promise<void> {
@@ -354,7 +325,6 @@ export class UsersService {
       },
       select: {
         id: true,
-        username: true,
         email: true,
         password_hash: true,
       },
@@ -371,7 +341,7 @@ export class UsersService {
     const now = new Date();
     await this.db.$transaction(async (tx: DbTransactionClient) => {
       const rows = await tx.$queryRaw<Array<LockedUserRow>>`
-        SELECT "id", "username", "email", "password_hash", "status"
+        SELECT "id", "email", "password_hash", "status"
         FROM "User"
         WHERE "id" = ${userId} AND "deleted_at" IS NULL
         FOR UPDATE
@@ -392,21 +362,13 @@ export class UsersService {
     });
 
     await this.verificationService.invalidateReset(existing.email);
-    await this.clearLoginFailures(existing.username, existing.email);
+    await this.clearLoginFailures(existing.email);
   }
 
   private createConflictError(conflicts: UserRegistrationConflicts, cause?: unknown): AppError {
-    const message =
-      conflicts.usernameTaken && conflicts.emailTaken
-        ? '用户名和邮箱均已注册'
-        : conflicts.usernameTaken
-          ? '用户名已被使用'
-          : conflicts.emailTaken
-            ? '邮箱已注册'
-            : undefined;
+    const message = conflicts.emailTaken ? '邮箱已注册' : undefined;
     return new AppError('USER_ACCOUNT_CONFLICT', message, {
       data: {
-        username: conflicts.usernameTaken,
         email: conflicts.emailTaken,
       },
       ...(cause !== undefined ? { cause } : {}),

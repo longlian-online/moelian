@@ -4,6 +4,10 @@ import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 const props = defineProps<{ compact?: boolean }>();
 const menuOpen = defineModel<boolean>('menuOpen', { default: false });
 
+const POPOVER_WIDTH_PX = 240;
+const VIEWPORT_EDGE_MARGIN_PX = 12;
+const HOVER_CLOSE_DELAY_MS = 150;
+
 const authStore = useUserAuthStore();
 const { user, loading, signingOut, avatarInitial } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
@@ -13,6 +17,11 @@ const triggerRef = useTemplateRef<{ $el?: HTMLElement } | HTMLElement>('triggerR
 const hoverWrap = useTemplateRef<HTMLElement>('hoverWrap');
 const popoverShift = ref(0);
 let closeTimer: ReturnType<typeof setTimeout> | undefined;
+
+const clearCloseTimer = () => {
+  clearTimeout(closeTimer);
+  closeTimer = undefined;
+};
 
 const resolveTriggerElement = (): HTMLElement | null => {
   const refVal = triggerRef.value;
@@ -24,71 +33,113 @@ const resolveTriggerElement = (): HTMLElement | null => {
 const updatePopoverShift = () => {
   const rect = hoverWrap.value?.getBoundingClientRect();
   if (!rect) return;
-  const overflow = rect.left + rect.width / 2 + 120 - (window.innerWidth - 12);
+  const halfWidth = POPOVER_WIDTH_PX / 2;
+  const overflow =
+    rect.left + rect.width / 2 + halfWidth - (window.innerWidth - VIEWPORT_EDGE_MARGIN_PX);
   popoverShift.value = overflow > 0 ? -Math.ceil(overflow) : 0;
 };
 
 const openHoverMenu = () => {
-  clearTimeout(closeTimer);
-  closeTimer = undefined;
+  if (signingOut.value) return;
+  clearCloseTimer();
+  updatePopoverShift();
+  menuOpen.value = true;
+};
+
+const toggleHoverMenu = () => {
+  if (signingOut.value) return;
+  clearCloseTimer();
+  if (menuOpen.value) {
+    menuOpen.value = false;
+    return;
+  }
   updatePopoverShift();
   menuOpen.value = true;
 };
 
 const scheduleCloseHoverMenu = () => {
-  clearTimeout(closeTimer);
+  clearCloseTimer();
   closeTimer = setTimeout(() => {
     menuOpen.value = false;
-  }, 150);
+  }, HOVER_CLOSE_DELAY_MS);
 };
 
 const handleHoverFocusOut = (event: FocusEvent) => {
   const next = event.relatedTarget;
   if (next instanceof Node && hoverWrap.value?.contains(next)) return;
+  clearCloseTimer();
   menuOpen.value = false;
-};
-
-watch(hoverWrap, (el, _, onCleanup) => {
-  if (!el) return;
-  el.addEventListener('mouseenter', openHoverMenu);
-  el.addEventListener('mouseleave', scheduleCloseHoverMenu);
-  el.addEventListener('focusin', openHoverMenu);
-  el.addEventListener('focusout', handleHoverFocusOut);
-  onCleanup(() => {
-    el.removeEventListener('mouseenter', openHoverMenu);
-    el.removeEventListener('mouseleave', scheduleCloseHoverMenu);
-    el.removeEventListener('focusin', openHoverMenu);
-    el.removeEventListener('focusout', handleHoverFocusOut);
-  });
-});
-
-onBeforeUnmount(() => {
-  clearTimeout(closeTimer);
-});
-
-watch([() => props.compact, () => user.value?.id], () => {
-  clearTimeout(closeTimer);
-  menuOpen.value = false;
-});
-
-const openAccountView = (nextView: UserAccountDialogView) => {
-  clearTimeout(closeTimer);
-  const triggerEl = resolveTriggerElement();
-  menuOpen.value = false;
-  openDialog(nextView, triggerEl);
 };
 
 const closeAndRestoreFocus = () => {
-  clearTimeout(closeTimer);
+  clearCloseTimer();
   menuOpen.value = false;
   void nextTick(() => {
     resolveTriggerElement()?.focus();
   });
 };
 
+const handleDocumentPointerDown = (event: PointerEvent) => {
+  if (event.target instanceof Node && hoverWrap.value?.contains(event.target)) return;
+  clearCloseTimer();
+  menuOpen.value = false;
+};
+
+const handleDocumentKeyDown = (event: KeyboardEvent) => {
+  if (event.key !== 'Escape') return;
+  event.stopPropagation();
+  event.preventDefault();
+  closeAndRestoreFocus();
+};
+
+watch(hoverWrap, (el, _, onCleanup) => {
+  if (!el) return;
+  el.addEventListener('mouseenter', openHoverMenu);
+  el.addEventListener('mouseleave', scheduleCloseHoverMenu);
+  el.addEventListener('focusout', handleHoverFocusOut);
+  onCleanup(() => {
+    el.removeEventListener('mouseenter', openHoverMenu);
+    el.removeEventListener('mouseleave', scheduleCloseHoverMenu);
+    el.removeEventListener('focusout', handleHoverFocusOut);
+  });
+});
+
+watch(
+  () => menuOpen.value && !props.compact && Boolean(user.value),
+  (active, _, onCleanup) => {
+    if (!active || !import.meta.client) return;
+    window.addEventListener('resize', updatePopoverShift, { passive: true });
+    document.addEventListener('pointerdown', handleDocumentPointerDown);
+    document.addEventListener('keydown', handleDocumentKeyDown);
+    onCleanup(() => {
+      window.removeEventListener('resize', updatePopoverShift);
+      document.removeEventListener('pointerdown', handleDocumentPointerDown);
+      document.removeEventListener('keydown', handleDocumentKeyDown);
+    });
+  },
+);
+
+onMounted(() => {
+  updatePopoverShift();
+});
+
+onBeforeUnmount(clearCloseTimer);
+
+watch([() => props.compact, () => user.value?.id, signingOut], () => {
+  clearCloseTimer();
+  menuOpen.value = false;
+});
+
+const openAccountView = (nextView: UserAccountDialogView) => {
+  clearCloseTimer();
+  const triggerEl = resolveTriggerElement();
+  menuOpen.value = false;
+  openDialog(nextView, triggerEl);
+};
+
 const handleSignOut = async () => {
   if (signingOut.value) return;
-  clearTimeout(closeTimer);
+  clearCloseTimer();
   menuOpen.value = false;
   try {
     await authStore.logout();
@@ -106,7 +157,10 @@ const handleSignOut = async () => {
       ref="hoverWrap"
       class="account-hover-wrap"
       :class="{ 'account-hover-wrap--open': menuOpen }"
-      :style="{ '--popover-shift': `${popoverShift}px` }"
+      :style="{
+        '--popover-width': `${POPOVER_WIDTH_PX}px`,
+        '--popover-shift': `${popoverShift}px`,
+      }"
     >
       <button
         ref="triggerRef"
@@ -115,8 +169,7 @@ const handleSignOut = async () => {
         :disabled="signingOut"
         :aria-expanded="menuOpen"
         :aria-label="`账号菜单：${user.nickname}`"
-        @click="menuOpen ? (menuOpen = false) : openHoverMenu()"
-        @keydown.esc.stop.prevent="closeAndRestoreFocus"
+        @click="toggleHoverMenu"
       >
         {{ avatarInitial }}
       </button>
@@ -127,52 +180,11 @@ const handleSignOut = async () => {
             <div class="account-popover-name" :title="user.nickname">{{ user.nickname }}</div>
           </div>
 
-          <div class="account-popover-actions">
-            <button
-              type="button"
-              class="account-popover-item"
-              :disabled="signingOut"
-              @click="openAccountView('profile')"
-            >
-              <v-icon icon="mdi-pencil-outline" size="18" class="account-popover-icon" />
-              <span class="account-popover-label">修改昵称</span>
-              <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" />
-            </button>
-            <button
-              type="button"
-              class="account-popover-item"
-              :disabled="signingOut"
-              @click="openAccountView('change')"
-            >
-              <v-icon icon="mdi-lock-outline" size="18" class="account-popover-icon" />
-              <span class="account-popover-label">修改密码</span>
-              <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" />
-            </button>
-            <button
-              type="button"
-              class="account-popover-item account-popover-item--danger"
-              :disabled="signingOut"
-              @click="openAccountView('delete')"
-            >
-              <v-icon icon="mdi-account-remove-outline" size="18" class="account-popover-icon" />
-              <span class="account-popover-label">注销账号</span>
-              <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" />
-            </button>
-          </div>
-
-          <div class="account-popover-divider" />
-
-          <div class="account-popover-actions">
-            <button
-              type="button"
-              class="account-popover-item"
-              :disabled="signingOut"
-              @click="handleSignOut"
-            >
-              <v-icon icon="mdi-logout" size="18" class="account-popover-icon" />
-              <span class="account-popover-label">退出登录</span>
-            </button>
-          </div>
+          <UserAccountMenuActions
+            :disabled="signingOut"
+            @open-view="openAccountView"
+            @sign-out="handleSignOut"
+          />
         </div>
       </div>
     </div>
@@ -211,52 +223,11 @@ const handleSignOut = async () => {
           <div class="account-popover-name" :title="user.nickname">{{ user.nickname }}</div>
         </div>
 
-        <div class="account-popover-actions">
-          <button
-            type="button"
-            class="account-popover-item"
-            :disabled="signingOut"
-            @click="openAccountView('profile')"
-          >
-            <v-icon icon="mdi-pencil-outline" size="18" class="account-popover-icon" />
-            <span class="account-popover-label">修改昵称</span>
-            <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" />
-          </button>
-          <button
-            type="button"
-            class="account-popover-item"
-            :disabled="signingOut"
-            @click="openAccountView('change')"
-          >
-            <v-icon icon="mdi-lock-outline" size="18" class="account-popover-icon" />
-            <span class="account-popover-label">修改密码</span>
-            <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" />
-          </button>
-          <button
-            type="button"
-            class="account-popover-item account-popover-item--danger"
-            :disabled="signingOut"
-            @click="openAccountView('delete')"
-          >
-            <v-icon icon="mdi-account-remove-outline" size="18" class="account-popover-icon" />
-            <span class="account-popover-label">注销账号</span>
-            <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" />
-          </button>
-        </div>
-
-        <div class="account-popover-divider" />
-
-        <div class="account-popover-actions">
-          <button
-            type="button"
-            class="account-popover-item"
-            :disabled="signingOut"
-            @click="handleSignOut"
-          >
-            <v-icon icon="mdi-logout" size="18" class="account-popover-icon" />
-            <span class="account-popover-label">退出登录</span>
-          </button>
-        </div>
+        <UserAccountMenuActions
+          :disabled="signingOut"
+          @open-view="openAccountView"
+          @sign-out="handleSignOut"
+        />
       </v-sheet>
     </v-menu>
 
@@ -339,15 +310,18 @@ const handleSignOut = async () => {
   cursor: pointer;
   transform: translate3d(0, 0, 0) scale(1);
   transform-origin: center center;
-  will-change: transform;
   transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.account-hover-wrap:hover .account-hover-avatar,
+.account-hover-wrap--open .account-hover-avatar {
+  will-change: transform;
 }
 .account-hover-avatar:focus-visible {
   outline: 2px solid #df9462;
   outline-offset: 2px;
 }
 .account-hover-wrap--open .account-hover-avatar {
-  transform: translate3d(var(--popover-shift, 0px), 24px, 0) scale(1.75);
+  transform: translate3d(0, 24px, 0) scale(1.75);
 }
 .account-hover-panel {
   position: absolute;
@@ -393,7 +367,7 @@ const handleSignOut = async () => {
   border-color: #d9c2aa;
 }
 .user-account-trigger:focus-visible {
-  outline: 2px solid #b78079;
+  outline: 2px solid #df9462;
   outline-offset: 2px;
 }
 .user-account-trigger--compact {
@@ -415,7 +389,7 @@ const handleSignOut = async () => {
   font-weight: 600;
 }
 .account-popover {
-  width: 240px;
+  width: var(--popover-width, 240px);
   padding: 18px 14px 12px;
   border-radius: 16px;
   background: #fffcf6;
@@ -457,61 +431,12 @@ const handleSignOut = async () => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.account-popover-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.account-popover-item {
-  width: 100%;
-  min-height: 40px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: #5c493d;
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  transition: background-color 150ms;
-}
-.account-popover-item:hover:not(:disabled) {
-  background: #f5ece1;
-  color: #48392f;
-}
-.account-popover-item:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.account-popover-item:focus-visible {
-  outline: 2px solid #df9462;
-  outline-offset: -2px;
-}
-.account-popover-item--danger {
-  color: #b4433a;
-}
-.account-popover-item--danger:hover:not(:disabled) {
-  background: #faeae8;
-  color: #9c342c;
-}
-.account-popover-icon {
-  color: #8b7561;
-}
-.account-popover-item--danger .account-popover-icon {
-  color: #b4433a;
-}
-.account-popover-label {
-  flex: 1;
-  text-align: left;
-}
-.account-popover-arrow {
-  color: #b49a83;
-}
-.account-popover-divider {
-  height: 1px;
-  margin: 8px 6px;
-  background: #efe4d6;
+@media (prefers-reduced-motion: reduce) {
+  .user-login-circle,
+  .account-hover-avatar,
+  .account-hover-panel,
+  .user-account-trigger {
+    transition: none;
+  }
 }
 </style>

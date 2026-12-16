@@ -153,8 +153,8 @@ const handleSignOut = async () => {
   width: 34px;
   height: 34px;
   border-radius: 999px;
-  background: #df9462;
-  color: #fff;
+  background: linear-gradient(135deg, #f4ddc8, #e9c1a1);
+  color: #7c4d38;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -172,13 +172,6 @@ const handleSignOut = async () => {
   font-size: 13px;
   font-weight: 600;
   color: #48392f;
-}
-.drawer-account-id {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  color: #8b7561;
 }
 .drawer-account-actions {
   display: grid;

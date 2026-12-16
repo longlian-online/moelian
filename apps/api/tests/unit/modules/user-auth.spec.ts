@@ -132,16 +132,16 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
       method: 'POST',
       url: '/user/auth/register/check',
       headers: jsonHeaders,
-      payload: JSON.stringify({ username: 'Reader_A', email: 'ReaderA@example.com' }),
+      payload: JSON.stringify({ email: 'Reader_A@example.com' }),
     });
     expect(checkRes.statusCode).toBe(200);
-    expect(checkRes.json()).toEqual({ username: false, email: false });
+    expect(checkRes.json()).toEqual({ email: false });
 
     const codeRes = await app.inject({
       method: 'POST',
       url: '/user/auth/code',
       headers: jsonHeaders,
-      payload: JSON.stringify({ email: 'ReaderA@example.com', purpose: 'register' }),
+      payload: JSON.stringify({ email: 'Reader_A@example.com', purpose: 'register' }),
     });
     expect(codeRes.statusCode).toBe(200);
     expect(codeRes.json()).toEqual({ resendAfterSeconds: 60 });
@@ -151,8 +151,7 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
       url: '/user/auth/register',
       headers: jsonHeaders,
       payload: JSON.stringify({
-        username: 'Reader_A',
-        email: 'ReaderA@example.com',
+        email: 'Reader_A@example.com',
         password: 'Password123',
         code: lastCode(),
       }),
@@ -160,14 +159,12 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
     expect(registerRes.statusCode).toBe(201);
     const createdProfile = registerRes.json<{
       id: number;
-      username: string;
       nickname: string;
       email: string;
     }>();
     expect(createdProfile).toMatchObject({
-      username: 'reader_a',
       nickname: 'reader_a',
-      email: 'readera@example.com',
+      email: 'reader_a@example.com',
     });
 
     // 3. 登录下发单一 HttpOnly Cookie（Path=/user）
@@ -175,7 +172,7 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
       method: 'POST',
       url: '/user/auth/login',
       headers: jsonHeaders,
-      payload: JSON.stringify({ account: 'ReaderA@example.com', password: 'Password123' }),
+      payload: JSON.stringify({ account: 'Reader_A@example.com', password: 'Password123' }),
     });
     expect(loginRes.statusCode).toBe(200);
     expect(loginRes.headers['cache-control']).toBe('private, no-store');
@@ -259,7 +256,7 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
       method: 'POST',
       url: '/user/auth/login',
       headers: jsonHeaders,
-      payload: JSON.stringify({ account: 'reader_a', password: 'Password123' }),
+      payload: JSON.stringify({ account: 'reader_a@example.com', password: 'Password123' }),
     });
     const secondLoginToken = extractSessionCookie(secondLoginRes.headers).token;
 
@@ -283,7 +280,7 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
       method: 'POST',
       url: '/user/auth/code',
       headers: jsonHeaders,
-      payload: JSON.stringify({ email: 'readera@example.com', purpose: 'reset_password' }),
+      payload: JSON.stringify({ email: 'reader_a@example.com', purpose: 'reset_password' }),
     });
     expect(resetCodeRes.statusCode).toBe(200);
 
@@ -292,7 +289,7 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
       url: '/user/auth/password/reset',
       headers: jsonHeaders,
       payload: JSON.stringify({
-        email: 'readera@example.com',
+        email: 'reader_a@example.com',
         code: lastCode(),
         newPassword: 'Password789',
       }),
@@ -304,7 +301,7 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
       method: 'POST',
       url: '/user/auth/login',
       headers: jsonHeaders,
-      payload: JSON.stringify({ account: 'reader_a', password: 'Password789' }),
+      payload: JSON.stringify({ account: 'reader_a@example.com', password: 'Password789' }),
     });
     expect(finalLogin.statusCode).toBe(200);
     const finalToken = extractSessionCookie(finalLogin.headers).token;
@@ -325,10 +322,10 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
       method: 'POST',
       url: '/user/auth/register/check',
       headers: jsonHeaders,
-      payload: JSON.stringify({ username: 'reader_a', email: 'readera@example.com' }),
+      payload: JSON.stringify({ email: 'reader_a@example.com' }),
     });
     expect(checkAfterDelete.statusCode).toBe(200);
-    expect(checkAfterDelete.json()).toEqual({ username: false, email: false });
+    expect(checkAfterDelete.json()).toEqual({ email: false });
   });
 
   it('4 KiB bodyLimit 拦截超长请求体（413）且管理端 Origin 不可带凭据跨域调用 /user/*', async () => {
@@ -350,7 +347,7 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
         'content-type': 'application/json',
         origin: ADMIN_ORIGIN,
       },
-      payload: JSON.stringify({ username: 'reader_b' }),
+      payload: JSON.stringify({ email: 'readerb@example.com' }),
     });
     expect(adminCrossOrigin.statusCode).toBe(403);
     expect(adminCrossOrigin.headers['access-control-allow-origin']).toBeUndefined();

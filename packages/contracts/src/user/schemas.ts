@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 import { PositiveIntIdSchema } from '../common/index.ts';
 
-const USER_USERNAME_PATTERN = /^[a-z0-9_]+$/;
 const USER_PASSWORD_PATTERN = /^[\x21-\x7e]+$/;
 const USER_VERIFICATION_CODE_PATTERN = /^\d{6}$/;
 // oxlint-disable-next-line eslint/no-control-regex -- 显式拒绝 ASCII 控制字符进入用户昵称
@@ -16,14 +15,6 @@ export const UserEmailSchema = z
   .trim()
   .toLowerCase()
   .pipe(z.email('邮箱格式不正确').max(254, '邮箱过长'));
-
-export const UserUsernameSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .min(3, '用户名至少 3 位')
-  .max(24, '用户名最多 24 位')
-  .regex(USER_USERNAME_PATTERN, '仅支持字母、数字和下划线');
 
 export const UserNicknameSchema = z
   .string()
@@ -50,27 +41,19 @@ export const UserVerificationCodeSchema = z
 
 export const UserProfileSchema = z.object({
   id: PositiveIntIdSchema,
-  username: z.string(),
   nickname: z.string(),
   email: z.string(),
 });
 export type UserProfile = z.infer<typeof UserProfileSchema>;
 
 export const UserRegistrationConflictsSchema = z.object({
-  username: z.boolean(),
   email: z.boolean(),
 });
 export type UserRegistrationConflicts = z.infer<typeof UserRegistrationConflictsSchema>;
 
-export const UserCheckRegistrationBodySchema = z
-  .object({
-    username: UserUsernameSchema.optional(),
-    email: UserEmailSchema.optional(),
-  })
-  .refine(
-    ({ username, email }) => username !== undefined || email !== undefined,
-    '请提供用户名或邮箱',
-  );
+export const UserCheckRegistrationBodySchema = z.object({
+  email: UserEmailSchema,
+});
 export type UserCheckRegistrationBody = z.infer<typeof UserCheckRegistrationBodySchema>;
 
 export const UserSendCodeBodySchema = z.object({
@@ -85,7 +68,6 @@ export const UserSendCodeResponseSchema = z.object({
 export type UserSendCodeResponse = z.infer<typeof UserSendCodeResponseSchema>;
 
 export const UserRegisterBodySchema = z.object({
-  username: UserUsernameSchema.optional(),
   email: UserEmailSchema,
   password: UserPasswordSchema,
   code: UserVerificationCodeSchema,
@@ -93,7 +75,7 @@ export const UserRegisterBodySchema = z.object({
 export type UserRegisterBody = z.infer<typeof UserRegisterBodySchema>;
 
 export const UserLoginBodySchema = z.object({
-  account: z.string().trim().toLowerCase().min(1, '请输入用户名或邮箱').max(254),
+  account: UserEmailSchema,
   password: UserLoginPasswordSchema,
 });
 export type UserLoginBody = z.infer<typeof UserLoginBodySchema>;

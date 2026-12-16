@@ -36,7 +36,6 @@ const ADMIN_ORIGIN = 'https://admin.example.com';
 
 const DEMO_USER: AuthUser = {
   id: 42,
-  username: 'reader_one',
   nickname: '测试读者',
   email: 'reader@example.com',
   sessionId: '00000000-0000-4000-8000-000000000042',
@@ -75,7 +74,7 @@ class SecurityProbeController {
   @UserAuth()
   @Post('user/action')
   userAction(@RequiredCurrentUser() user: AuthUser) {
-    return { actor: user.username };
+    return { actor: user.email };
   }
 }
 
@@ -278,7 +277,7 @@ describe('Route-scoped CORS & UserAuthGuard', () => {
     });
     expect(validWrite.statusCode).toBe(201);
     expect(validWrite.headers['cache-control']).toBe('private, no-store');
-    expect(validWrite.json()).toEqual({ actor: 'reader_one' });
+    expect(validWrite.json()).toEqual({ actor: 'reader@example.com' });
   });
 
   it('UserSessionVerifierRegistry 支持构造期通过 USER_SESSION_VERIFIER 注入，未注册时 fail-closed', async () => {

@@ -54,7 +54,6 @@ model AdminRefreshSession {
 
 model User {
   id                Int           @id @default(autoincrement())
-  username          String
   nickname          String
   email             String
   password_hash     String

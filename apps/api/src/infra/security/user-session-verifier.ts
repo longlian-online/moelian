@@ -4,7 +4,6 @@ export const USER_SESSION_VERIFIER = Symbol('USER_SESSION_VERIFIER');
 
 export interface AuthUser {
   id: number;
-  username: string;
   nickname: string;
   email: string;
   sessionId: string;

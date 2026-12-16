@@ -77,37 +77,39 @@ describe('UsersService', () => {
     await testDb.close();
   });
 
-  it('完成注册（默认 nickname = username）、改昵称、改密全端踢出与找回密码全链路', async () => {
+  it('完成注册（安全派生默认 nickname）、改昵称、改密全端踢出与找回密码全链路', async () => {
     await usersService.sendVerificationCode({ email: 'Reader@Example.com', purpose: 'register' });
     const registerCode = readLastCode();
 
     const created = await usersService.register({
-      username: 'Reader_01',
       email: 'Reader@Example.com',
       password: 'Password123',
       code: registerCode,
     });
     expect(created).toEqual({
       id: created.id,
-      username: 'reader_01',
-      nickname: 'reader_01',
+      nickname: 'reader',
       email: 'reader@example.com',
     });
 
     const dbUser = await testDb.db.user.findUnique({ where: { id: created.id } });
     expect(dbUser?.email_verified_at).toBeInstanceOf(Date);
 
-    // 查重命中活跃账号
+    // 查重命中活跃账号，且重复邮箱冲突仅报邮箱已注册
     await expect(
-      usersService.checkActiveConflicts({ username: 'READER_01', email: 'READER@example.com' }),
-    ).resolves.toEqual({ usernameTaken: true, emailTaken: true });
+      usersService.checkActiveConflicts({ email: 'READER@example.com' }),
+    ).resolves.toEqual({ emailTaken: true });
+    await expect(
+      usersService.sendVerificationCode({ email: 'READER@example.com', purpose: 'register' }),
+    ).rejects.toMatchObject({
+      code: 'USER_ACCOUNT_CONFLICT',
+      message: '邮箱已注册',
+      data: { email: true },
+    });
 
-    // 支持用户名和邮箱登录
+    // 支持邮箱登录
     await expect(
-      usersService.verifyCredentials({ account: 'READER_01', password: 'Password123' }),
-    ).resolves.toEqual(created);
-    await expect(
-      usersService.verifyCredentials({ account: 'reader@example.com', password: 'Password123' }),
+      usersService.verifyCredentials({ account: 'READER@example.com', password: 'Password123' }),
     ).resolves.toEqual(created);
 
     // 修改昵称
@@ -149,14 +151,27 @@ describe('UsersService', () => {
       await testDb.db.userSession.count({ where: { user_id: created.id, revoked_at: null } }),
     ).toBe(0);
     await expect(
-      usersService.verifyCredentials({ account: 'reader_01', password: 'Password789' }),
+      usersService.verifyCredentials({ account: 'reader@example.com', password: 'Password789' }),
     ).resolves.toMatchObject({ id: created.id, nickname: '新昵称花花' });
   });
 
-  it('注销账号需校验原密码、软删除并全端踢出，且注销后允许原用户名和邮箱重新注册', async () => {
+  it('超长邮箱注册时默认昵称安全截断至 24 字符且不暴露完整邮箱', async () => {
+    const longLocal = 'very_long_reader_email_prefix_2026';
+    const longEmail = `${longLocal}@example.com`;
+    await usersService.sendVerificationCode({ email: longEmail, purpose: 'register' });
+    const created = await usersService.register({
+      email: longEmail,
+      password: 'Password123',
+      code: readLastCode(),
+    });
+    expect(created.nickname).toBe(longLocal.slice(0, 24));
+    expect(created.nickname.length).toBe(24);
+    expect(created.nickname).not.toContain('@');
+  });
+
+  it('注销账号需校验原密码、软删除并全端踢出，且注销后允许原邮箱重新注册', async () => {
     await usersService.sendVerificationCode({ email: 'reborn@example.com', purpose: 'register' });
     const firstUser = await usersService.register({
-      username: 'reborn_user',
       email: 'reborn@example.com',
       password: 'Password123',
       code: readLastCode(),
@@ -175,28 +190,25 @@ describe('UsersService', () => {
     });
     await expect(
       usersService.checkActiveConflicts({
-        username: 'reborn_user',
         email: 'reborn@example.com',
       }),
-    ).resolves.toEqual({ usernameTaken: false, emailTaken: false });
+    ).resolves.toEqual({ emailTaken: false });
 
     // 重新建立服务实例避开 60s 同邮箱冷却以验证重注册
     createServices();
     await usersService.sendVerificationCode({ email: 'reborn@example.com', purpose: 'register' });
     const rebornUser = await usersService.register({
-      username: 'reborn_user',
       email: 'reborn@example.com',
       password: 'Password999',
       code: readLastCode(),
     });
     expect(rebornUser.id).not.toBe(firstUser.id);
-    expect(rebornUser.username).toBe('reborn_user');
+    expect(rebornUser.email).toBe('reborn@example.com');
   });
 
   it('登录连续失败达到上限触发按账号退避锁定，禁用账号不泄露差异信息', async () => {
     await usersService.sendVerificationCode({ email: 'lock@example.com', purpose: 'register' });
     const user = await usersService.register({
-      username: 'lock_user',
       email: 'lock@example.com',
       password: 'Password123',
       code: readLastCode(),
@@ -204,19 +216,30 @@ describe('UsersService', () => {
 
     for (let i = 0; i < 10; i += 1) {
       await expect(
-        usersService.verifyCredentials({ account: 'lock_user', password: 'WrongPassword' }),
+        usersService.verifyCredentials({ account: 'lock@example.com', password: 'WrongPassword' }),
       ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS', status: 401 });
     }
     await expect(
-      usersService.verifyCredentials({ account: 'lock_user', password: 'Password123' }),
+      usersService.verifyCredentials({ account: 'lock@example.com', password: 'Password123' }),
     ).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS', status: 429 });
 
+    // 另一未锁定账号验证禁用状态不泄露差异信息
+    await usersService.sendVerificationCode({ email: 'disabled@example.com', purpose: 'register' });
+    const disabledUser = await usersService.register({
+      email: 'disabled@example.com',
+      password: 'Password123',
+      code: readLastCode(),
+    });
     await testDb.db.user.update({
-      where: { id: user.id },
+      where: { id: disabledUser.id },
       data: { status: AccountStatus.Disabled },
     });
     await expect(
-      usersService.verifyCredentials({ account: 'lock@example.com', password: 'Password123' }),
+      usersService.verifyCredentials({
+        account: 'disabled@example.com',
+        password: 'Password123',
+      }),
     ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS', status: 401 });
+    expect(user.id).not.toBe(disabledUser.id);
   });
 });

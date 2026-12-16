@@ -88,7 +88,7 @@ const submit = async () => {
   const parsed = changeFormSchema.safeParse(fields);
   if (!parsed.success) return;
 
-  const account = user.value?.username ?? '';
+  const account = user.value?.email ?? '';
   busy.value = true;
   try {
     const { currentPassword, newPassword } = parsed.data;

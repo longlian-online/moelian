@@ -146,7 +146,6 @@ export class UserSessionsService implements UserSessionVerifier {
         user: {
           select: {
             id: true,
-            username: true,
             nickname: true,
             email: true,
             status: true,
@@ -188,7 +187,6 @@ export class UserSessionsService implements UserSessionVerifier {
       status: 'valid',
       user: {
         id: session.user.id,
-        username: session.user.username,
         nickname: session.user.nickname,
         email: session.user.email,
         sessionId: session.id,

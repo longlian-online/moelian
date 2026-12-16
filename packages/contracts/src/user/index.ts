@@ -34,7 +34,7 @@ const checkRegistration = authBase
       path: '/user/auth/register/check',
       inputStructure: 'detailed',
       tags: ['User'],
-      summary: '检查用户名和邮箱是否已被注册',
+      summary: '检查邮箱是否已被注册',
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
   )

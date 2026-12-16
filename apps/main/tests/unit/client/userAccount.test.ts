@@ -1,8 +1,10 @@
 import { ORPCError, ResponseError } from '@orpc/client';
 import { describe, expect, it, vi } from 'vitest';
+import { nextTick, reactive } from 'vue';
 
 import { createUserApiClient } from '~/composables/useUserApi';
 import { getAccountAvatarInitial } from '~/lib/account/avatar';
+import { useRegistrationChecks } from '~/lib/account/useRegistrationChecks';
 import { resolveOrpcErrorMessage } from '~/utils/orpcError';
 
 describe('orpcError & account avatar helpers', () => {
@@ -30,7 +32,7 @@ describe('orpcError & account avatar helpers', () => {
           defined: true,
           code: 'USER_ACCOUNT_CONFLICT',
           message: '邮箱已注册',
-          data: { username: false, email: true },
+          data: { email: true },
         }),
         {
           status: 409,
@@ -55,10 +57,51 @@ describe('orpcError & account avatar helpers', () => {
     expect(resolveOrpcErrorMessage(new Error('network down'), '默认提示')).toBe('默认提示');
   });
 
-  it('按 nickname 优先提取 Unicode 首字符作为头像缩写并回退 username', () => {
-    expect(getAccountAvatarInitial({ nickname: '花间墨莲', username: 'reader_a' })).toBe('花');
-    expect(getAccountAvatarInitial({ nickname: '  alice ', username: 'reader_a' })).toBe('A');
-    expect(getAccountAvatarInitial({ nickname: '   ', username: 'reader_a' })).toBe('R');
-    expect(getAccountAvatarInitial({ nickname: '🌸百合', username: 'reader_a' })).toBe('🌸');
+  it('按 nickname 提取 Unicode 首字符作为头像缩写并回退问号', () => {
+    expect(getAccountAvatarInitial({ nickname: '花间墨莲' })).toBe('花');
+    expect(getAccountAvatarInitial({ nickname: '  alice ' })).toBe('A');
+    expect(getAccountAvatarInitial({ nickname: '   ' })).toBe('?');
+    expect(getAccountAvatarInitial({ nickname: '🌸百合' })).toBe('🌸');
+  });
+
+  it('useRegistrationChecks 仅按邮箱防抖查重并正确消费邮箱冲突错误', async () => {
+    vi.useFakeTimers();
+    try {
+      const checkRegistration = vi
+        .fn<
+          (
+            body: { email: string },
+            options?: { signal?: AbortSignal },
+          ) => Promise<{
+            email: boolean;
+          }>
+        >()
+        .mockResolvedValue({
+          email: true,
+        });
+      const fields = reactive({ email: '' });
+      const { conflicts, applyConflict } = useRegistrationChecks(fields, checkRegistration);
+
+      fields.email = 'Reader@Example.com';
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(checkRegistration).toHaveBeenCalledTimes(1);
+      const [body, options] = checkRegistration.mock.calls[0] ?? [];
+      expect(body).toEqual({ email: 'reader@example.com' });
+      expect(options?.signal).toBeInstanceOf(AbortSignal);
+      expect(conflicts.email).toBe(true);
+
+      conflicts.email = false;
+      const conflictError = new ORPCError('USER_ACCOUNT_CONFLICT', {
+        message: '邮箱已注册',
+        data: { email: true },
+      });
+      expect(applyConflict(conflictError)).toBe(true);
+      expect(conflicts.email).toBe(true);
+      expect(applyConflict(new Error('other'))).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
