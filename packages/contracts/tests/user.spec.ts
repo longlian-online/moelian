@@ -3,28 +3,37 @@ import { describe, expect, it } from 'vitest';
 import {
   USER_COOKIE_PATH,
   USER_SESSION_COOKIE,
+  USER_SHELF_BATCH_MAX,
+  UserBatchRemoveWorksBodySchema,
   UserChangePasswordBodySchema,
   UserCheckRegistrationBodySchema,
   UserCodePurposeSchema,
   userContract,
   UserDeleteAccountBodySchema,
   UserEmailSchema,
+  UserHistoryListQuerySchema,
   UserLoginBodySchema,
+  UserMergeLocalShelfBodySchema,
   UserNicknameSchema,
   UserPasswordSchema,
   UserProfileSchema,
+  UserReadingPositionSchema,
   UserRegisterBodySchema,
   UserResetPasswordBodySchema,
   UserSendCodeBodySchema,
   UserSendCodeResponseSchema,
   UserSessionResponseSchema,
+  UserShelfListQuerySchema,
+  UserShelfSortSchema,
   UserUpdateProfileBodySchema,
+  UserUpsertHistoryBodySchema,
 } from '../src/user';
 
 describe('@moelian/contracts/user', () => {
-  it('导出单 Cookie 常量与 11 个用户域契约端点', () => {
+  it('导出单 Cookie 常量与 21 个用户域契约端点', () => {
     expect(USER_SESSION_COOKIE).toBe('moelian_user_session');
     expect(USER_COOKIE_PATH).toBe('/user');
+    expect(USER_SHELF_BATCH_MAX).toBe(200);
     expect(Object.keys(userContract.auth).toSorted()).toEqual([
       'changePassword',
       'checkRegistration',
@@ -35,10 +44,26 @@ describe('@moelian/contracts/user', () => {
       'sendCode',
       'session',
     ]);
+    expect(Object.keys(userContract.shelf).toSorted()).toEqual([
+      'add',
+      'batchRemove',
+      'getWorkState',
+      'list',
+      'mergeLocal',
+      'remove',
+    ]);
+    expect(Object.keys(userContract.history).toSorted()).toEqual([
+      'batchRemove',
+      'clear',
+      'list',
+      'upsert',
+    ]);
     expect(Object.keys(userContract).toSorted()).toEqual([
       'auth',
       'deleteAccount',
+      'history',
       'me',
+      'shelf',
       'updateProfile',
     ]);
   });
@@ -128,5 +153,82 @@ describe('@moelian/contracts/user', () => {
     expect(UserDeleteAccountBodySchema.parse({ currentPassword: 'Password123' })).toEqual({
       currentPassword: 'Password123',
     });
+  });
+
+  it('校验书架排序、阅读进度位置、分页默认值与批量删除 200 上限', () => {
+    expect(UserShelfSortSchema.parse('SAVED_AT')).toBe('SAVED_AT');
+    expect(UserShelfSortSchema.parse('LAST_READ')).toBe('LAST_READ');
+    expect(UserShelfSortSchema.safeParse('TITLE').success).toBe(false);
+
+    expect(UserShelfListQuerySchema.parse({})).toEqual({
+      page: 1,
+      limit: 50,
+      sort: 'SAVED_AT',
+    });
+    expect(UserShelfListQuerySchema.parse({ page: '2', limit: '200', sort: 'LAST_READ' })).toEqual({
+      page: 2,
+      limit: 200,
+      sort: 'LAST_READ',
+    });
+    expect(UserShelfListQuerySchema.safeParse({ limit: '201' }).success).toBe(false);
+
+    expect(UserHistoryListQuerySchema.parse({})).toEqual({
+      page: 1,
+      limit: 50,
+    });
+
+    expect(
+      UserReadingPositionSchema.parse({ kind: 'manga', pageIndex: 3, totalPages: 24 }),
+    ).toEqual({ kind: 'manga', pageIndex: 3, totalPages: 24 });
+    expect(
+      UserReadingPositionSchema.parse({
+        kind: 'novel',
+        percentage: 0.62,
+        anchorIndex: 14,
+        offsetRatio: 0.5,
+      }),
+    ).toEqual({ kind: 'novel', percentage: 0.62, anchorIndex: 14, offsetRatio: 0.5 });
+    expect(
+      UserReadingPositionSchema.safeParse({
+        kind: 'novel',
+        percentage: 1.2,
+        anchorIndex: 0,
+        offsetRatio: 0,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      UserUpsertHistoryBodySchema.parse({
+        chapterId: 10,
+        position: { kind: 'manga', pageIndex: 0, totalPages: 12 },
+      }),
+    ).toEqual({
+      chapterId: 10,
+      position: { kind: 'manga', pageIndex: 0, totalPages: 12 },
+    });
+
+    expect(UserBatchRemoveWorksBodySchema.safeParse({ workIds: [] }).success).toBe(false);
+    expect(
+      UserBatchRemoveWorksBodySchema.safeParse({
+        workIds: Array.from({ length: 201 }, (_, index) => index + 1),
+      }).success,
+    ).toBe(false);
+    expect(UserBatchRemoveWorksBodySchema.parse({ workIds: [1, 2] })).toEqual({
+      workIds: [1, 2],
+    });
+
+    expect(
+      UserMergeLocalShelfBodySchema.parse({
+        shelfWorkIds: [1, 2],
+        histories: [
+          {
+            workId: 1,
+            chapterId: 10,
+            position: { kind: 'manga', pageIndex: 1, totalPages: 20 },
+            clientUpdatedAt: '2026-12-17T00:00:00.000Z',
+          },
+        ],
+      }),
+    ).toMatchObject({ shelfWorkIds: [1, 2] });
   });
 });

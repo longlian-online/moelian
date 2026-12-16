@@ -1,10 +1,10 @@
 -- 用法：psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/prisma/scripts/v2-postflight-verify.sql（全只读）
--- 适用于完整执行全部 18 组迁移（含 20261216000000_add_user_accounts）后的 v2 终态 16 表 / 10 枚举核验。
+-- 适用于完整执行全部 19 组迁移（含 20261217000000_add_user_shelf_history）后的 v2 终态 18 表 / 10 枚举核验。
 
 BEGIN READ ONLY;
 
 SELECT
-  '1A_expected_16_tables' AS check_id,
+  '1A_expected_18_tables' AS check_id,
   expected.table_name,
   (t.table_name IS NOT NULL) AS exists_in_public
 FROM (
@@ -21,7 +21,9 @@ FROM (
     ('Resource'),
     ('Tag'),
     ('User'),
+    ('UserReadingHistory'),
     ('UserSession'),
+    ('UserShelfItem'),
     ('Work'),
     ('WorkHourlyMetric'),
     ('WorkTag')
@@ -50,7 +52,9 @@ WHERE t.table_schema = 'public'
     'Resource',
     'Tag',
     'User',
+    'UserReadingHistory',
     'UserSession',
+    'UserShelfItem',
     'Work',
     'WorkHourlyMetric',
     'WorkTag',
@@ -131,7 +135,9 @@ WHERE n.nspname = 'public'
     'Chapter_counts_non_negative_check',
     'Resource_size_non_negative_check',
     'User_username_normalized',
-    'User_email_normalized'
+    'User_email_normalized',
+    'UserReadingHistory_manga_pages_non_negative_check',
+    'UserReadingHistory_novel_position_range_check'
   )
 ORDER BY c.conname;
 
@@ -174,7 +180,9 @@ UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmission', COU
 UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmissionTag', COUNT(*)::bigint FROM "ReaderClassificationSubmissionTag"
 UNION ALL SELECT '6A_terminal_row_counts', 'Feedback', COUNT(*)::bigint FROM "Feedback"
 UNION ALL SELECT '6A_terminal_row_counts', 'User', COUNT(*)::bigint FROM "User"
+UNION ALL SELECT '6A_terminal_row_counts', 'UserReadingHistory', COUNT(*)::bigint FROM "UserReadingHistory"
 UNION ALL SELECT '6A_terminal_row_counts', 'UserSession', COUNT(*)::bigint FROM "UserSession"
+UNION ALL SELECT '6A_terminal_row_counts', 'UserShelfItem', COUNT(*)::bigint FROM "UserShelfItem"
 ORDER BY table_name;
 
 -- 未软删 Draft 作品若旗下已有已发布章，合法保留 last_chapter_published_at 非空。
