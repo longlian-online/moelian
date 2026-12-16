@@ -132,7 +132,7 @@ export const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
                 <span className="text-base font-semibold tracking-tight text-foreground">
                   moelian
                 </span>
-                <span className="text-xs font-medium text-accent">Studio</span>
+                <span className="text-xs font-medium text-accent">studio</span>
               </div>
             </div>
             <DevEnvBadge />
