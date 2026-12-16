@@ -16,7 +16,10 @@ export const PublicRecommendationFeedQuerySchema = z.object({
   contentType: ContentTypeSchema.optional(),
   limit: createPositiveIntParamSchema(50).default(24),
   visitorId: z.uuid().optional(),
-  excludeWorkIds: QueryPositiveIntArraySchema.pipe(z.array(PositiveIntIdSchema).max(50)).optional(),
+  // 临时排除列表（上限 50，仅内存过滤）：用于详情页排除当前作品，或无 visitorId / Redis 降级时前端翻页防重。
+  excludeWorkIds: QueryPositiveIntArraySchema.pipe(z.array(PositiveIntIdSchema).max(50))
+    .describe('临时排除的作品 ID 列表（最多 50 个），用于详情页排除当前作品或无状态翻页防重')
+    .optional(),
 });
 export type PublicRecommendationFeedQuery = z.infer<typeof PublicRecommendationFeedQuerySchema>;
 

@@ -174,6 +174,7 @@ export class RecommendationsService {
         ])
       : [new Set<number>(), new Set<number>()];
 
+    // 合并调用方临时排除 ID（如详情页排除当前作品或无状态翻页防重），仅在内存过滤不进 SQL。
     const exclusions = new Set<number>(longTermExclusions);
     if (options.extraExcludeIds) {
       for (const id of options.extraExcludeIds) {
