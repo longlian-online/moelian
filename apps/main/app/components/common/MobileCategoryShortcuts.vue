@@ -17,7 +17,7 @@ const visibleIdSet = computed(() => new Set(visibleIds.value));
 const recommendation: PublicTagItem = {
   id: 0,
   kind: 'Genre',
-  name: '推荐',
+  name: '最近更新',
   coverUrl: null,
   workTotal: 0,
 };
@@ -128,7 +128,11 @@ onMounted(restore);
                 />
               </svg>
             </span>
-            <span class="shortcut-name">{{ category.name }}</span>
+            <span
+              class="shortcut-name"
+              :class="{ 'shortcut-name--wide': category.id === recommendation.id }"
+              >{{ category.name }}</span
+            >
           </button>
           <template v-if="loadingShortcuts">
             <span
@@ -409,7 +413,8 @@ onMounted(restore);
   color: var(--site-navigation-orange);
 }
 
-.shortcut-add-tile .shortcut-name {
+.shortcut-add-tile .shortcut-name,
+.shortcut-name--wide {
   width: calc(100% + 14px);
   font-size: 0.75rem;
 }
