@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { UserProfile } from '@moelian/contracts/user';
-import type { UserAccountDialogView } from '~/composables/useUserAccountDialog';
+import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
 defineOptions({ name: 'UserAccountDialog' });
 
-const { open, view, closeDialog, restoreFocus } = useUserAccountDialog();
-const { user } = useUserAuth();
+const dialogStore = useUserAccountDialogStore();
+const { open, view } = storeToRefs(dialogStore);
+const { closeDialog, restoreFocus } = dialogStore;
+const { user } = storeToRefs(useUserAuthStore());
 const { $tip } = useNuxtApp();
 
 const titleId = useId();
@@ -45,6 +47,7 @@ watch([user, submitting], ([profile, busy], [previous]) => {
   }
   if (!profile && SIGNED_IN_VIEWS.has(view.value)) {
     view.value = 'login';
+    $tip('登录状态已失效，请重新登录', { color: 'warning' });
   }
 });
 

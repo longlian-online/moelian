@@ -1,42 +1,16 @@
 import { createORPCClient } from '@orpc/client';
-import type { StandardUrl } from '@orpc/client';
 import type { ContractRouterClient } from '@orpc/contract';
 import { OpenAPILink } from '@orpc/openapi/fetch';
 
 import { userContract } from '@moelian/contracts/user';
-
-import { resolvePublicApiBaseUrl } from './usePublicApi';
+import { resolveApiBaseUrl, resolveApiEndpoint } from '~/lib/orpc/endpoint';
 
 export type UserApiClient = ContractRouterClient<typeof userContract>;
 
-const DEFAULT_USER_API_BASE_URL = 'http://localhost:3001';
-const ABSOLUTE_HTTP_URL_RE = /^https?:\/\//i;
-const LEADING_SLASH_RE = /^\/+/;
-const TRAILING_SLASH_RE = /\/+$/;
-
 const userClientCacheByNuxtApp = new WeakMap<object, UserApiClient>();
 
-const normalizePath = (rawPath: string): StandardUrl => {
-  const withoutLeading = rawPath.replace(LEADING_SLASH_RE, '');
-  const withoutTrailing = withoutLeading.replace(TRAILING_SLASH_RE, '');
-  return withoutTrailing.length === 0 ? '/' : `/${withoutTrailing}`;
-};
-
-const resolveUserApiEndpoint = (rawBaseUrl?: string): { origin?: string; url: StandardUrl } => {
-  const trimmed = rawBaseUrl?.trim() ?? '';
-  const target = trimmed.length > 0 ? trimmed : DEFAULT_USER_API_BASE_URL;
-  if (ABSOLUTE_HTTP_URL_RE.test(target)) {
-    const parsed = new URL(target);
-    return {
-      origin: parsed.origin,
-      url: normalizePath(parsed.pathname),
-    };
-  }
-  return { url: normalizePath(target) };
-};
-
 export const createUserApiClient = (baseUrl: string, baseFetch?: typeof fetch): UserApiClient => {
-  const endpoint = resolveUserApiEndpoint(baseUrl);
+  const endpoint = resolveApiEndpoint(baseUrl);
   // 包装调用 globalThis.fetch 保留默认全局 receiver，避免浏览器抛出 Illegal invocation。
   const executeFetch: typeof fetch = (input, init) =>
     baseFetch !== undefined ? baseFetch(input, init) : globalThis.fetch(input, init);
@@ -66,7 +40,7 @@ export const useUserApi = (): UserApiClient => {
     return cached;
   }
   const config = useRuntimeConfig();
-  const baseUrl = resolvePublicApiBaseUrl(config, false);
+  const baseUrl = resolveApiBaseUrl(config, false);
   const client = createUserApiClient(baseUrl);
   userClientCacheByNuxtApp.set(nuxtApp, client);
   return client;

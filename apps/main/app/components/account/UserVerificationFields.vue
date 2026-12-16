@@ -14,6 +14,8 @@ const props = defineProps<{
 const emailValue = defineModel<string>('email', { required: true });
 const code = defineModel<string>('code', { required: true });
 
+const { sendVerificationCode } = useUserAuthStore();
+
 const emailId = useId();
 const codeId = useId();
 
@@ -90,8 +92,8 @@ const sendCode = async () => {
   codeError.value = '';
 
   try {
-    const { resendAfterSeconds } = await useUserApi().auth.sendCode(
-      { body: { email: parsedEmail.data, purpose: props.purpose } },
+    const { resendAfterSeconds } = await sendVerificationCode(
+      { email: parsedEmail.data, purpose: props.purpose },
       { signal: controller.signal },
     );
     if (controller.signal.aborted) return;
@@ -99,7 +101,7 @@ const sendCode = async () => {
     startCountdown(resendAfterSeconds);
   } catch (error: unknown) {
     if (!controller.signal.aborted && !props.applyConflict?.(error)) {
-      codeError.value = resolveUserErrorMessage(error, '验证码发送失败，请稍后重试。');
+      codeError.value = resolveOrpcErrorMessage(error, '验证码发送失败，请稍后重试。');
     }
   } finally {
     if (!controller.signal.aborted) {

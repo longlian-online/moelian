@@ -1,18 +1,27 @@
+import { reactive, watch } from 'vue';
+
 import {
   UserEmailSchema,
   UserRegistrationConflictsSchema,
   UserUsernameSchema,
 } from '@moelian/contracts/user';
-import type { UserRegisterBody } from '@moelian/contracts/user';
-
-import { extractOrpcErrorCode } from './usePublicApi';
-import type { UserApiClient } from './useUserApi';
+import type {
+  UserCheckRegistrationBody,
+  UserRegisterBody,
+  UserRegistrationConflicts,
+} from '@moelian/contracts/user';
+import { extractOrpcErrorCode } from '~/utils/orpcError';
 
 const CHECK_DELAY_MS = 500;
 
-export const useUserRegistrationChecks = (
+type CheckRegistrationFn = (
+  body: UserCheckRegistrationBody,
+  options?: { signal?: AbortSignal },
+) => Promise<UserRegistrationConflicts>;
+
+export const useRegistrationChecks = (
   fields: Pick<UserRegisterBody, 'email' | 'username'>,
-  checkRegistration: UserApiClient['auth']['checkRegistration'],
+  checkRegistration: CheckRegistrationFn,
 ) => {
   const conflicts = reactive({ email: false, username: false });
 
@@ -29,7 +38,7 @@ export const useUserRegistrationChecks = (
         const body = field === 'email' ? { email: parsed.data } : { username: parsed.data };
         const runCheck = async () => {
           try {
-            const result = await checkRegistration({ body }, { signal: controller.signal });
+            const result = await checkRegistration(body, { signal: controller.signal });
             if (!controller.signal.aborted && result[field]) {
               conflicts[field] = true;
             }

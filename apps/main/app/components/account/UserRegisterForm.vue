@@ -3,9 +3,12 @@ import { z } from 'zod';
 
 import { UserPasswordSchema, UserRegisterBodySchema } from '@moelian/contracts/user';
 import type { UserProfile } from '@moelian/contracts/user';
+import { useRegistrationChecks } from '~/lib/account/useRegistrationChecks';
 
 const emit = defineEmits<{ registered: [user: UserProfile] }>();
 const busy = defineModel<boolean>('busy', { required: true });
+
+const { register, checkRegistration } = useUserAuthStore();
 
 const usernameId = useId();
 const registerFormSchema = UserRegisterBodySchema.extend({
@@ -23,9 +26,7 @@ const fields = reactive({
   code: '',
 });
 
-const { conflicts, applyConflict } = useUserRegistrationChecks(fields, (input, options) =>
-  useUserApi().auth.checkRegistration(input, options),
-);
+const { conflicts, applyConflict } = useRegistrationChecks(fields, checkRegistration);
 
 const attempted = ref(false);
 const formError = ref('');
@@ -60,16 +61,14 @@ const submit = async () => {
   busy.value = true;
   try {
     const { username, email, password, code } = result.data;
-    const profile = await useUserApi().auth.register({
-      body: { username, email, password, code },
-    });
+    const profile = await register({ username, email, password, code });
     fields.password = '';
     fields.confirmation = '';
     fields.code = '';
     emit('registered', profile);
   } catch (error: unknown) {
     if (!applyConflict(error)) {
-      formError.value = resolveUserErrorMessage(error, '注册失败，请稍后重试。');
+      formError.value = resolveOrpcErrorMessage(error, '注册失败，请稍后重试。');
     }
   } finally {
     busy.value = false;

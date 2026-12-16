@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createUserApiClient } from '~/composables/useUserApi';
-import { broadcastUserAuthChange, subscribeUserAuthChange } from '~/utils/userAccess';
+import { createUserAuthChannel } from '~/lib/account/auth-channel';
 
-describe('useUserApi & userAccess', () => {
+describe('useUserApi & auth-channel', () => {
   it('createUserApiClient 固定发送 credentials: include 与 cache: no-store，并正确拼装 /user/* 路径', async () => {
     const mockFetch = vi
       .fn<typeof fetch>()
@@ -51,12 +51,44 @@ describe('useUserApi & userAccess', () => {
     });
   });
 
-  it('userAccess BroadcastChannel 按作用域隔离且异常时静默降级不崩溃', () => {
-    const scope = {};
-    const onChange = vi.fn<() => void>();
+  it('createUserAuthChannel 仅派发合法事件、支持 close 释放并在原生构造失败时静默降级', () => {
+    const messageListeners = new Set<(event: MessageEvent<unknown>) => void>();
+    const postMessage = vi.fn<(payload: unknown) => void>();
+    const closeNative = vi.fn<() => void>();
+    const fakeChannel = {
+      postMessage,
+      close: closeNative,
+      addEventListener: (_type: string, listener: (event: MessageEvent<unknown>) => void) => {
+        messageListeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: (event: MessageEvent<unknown>) => void) => {
+        messageListeners.delete(listener);
+      },
+    } as unknown as BroadcastChannel;
 
-    const unsubscribe = subscribeUserAuthChange(scope, onChange);
-    expect(() => broadcastUserAuthChange(scope)).not.toThrow();
-    expect(() => unsubscribe()).not.toThrow();
+    const channel = createUserAuthChannel(() => fakeChannel);
+    const onChange = vi.fn<() => void>();
+    const unsubscribe = channel.subscribe(onChange);
+
+    channel.notify();
+    expect(postMessage).toHaveBeenCalledWith({ type: 'session-changed' });
+
+    for (const listener of messageListeners) {
+      listener(new MessageEvent('message', { data: { type: 'ignored' } }));
+      listener(new MessageEvent('message', { data: { type: 'session-changed' } }));
+    }
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    channel.close();
+    expect(closeNative).toHaveBeenCalledTimes(1);
+    expect(messageListeners.size).toBe(0);
+
+    const brokenChannel = createUserAuthChannel(() => {
+      throw new Error('blocked in private mode');
+    });
+    expect(() => brokenChannel.notify()).not.toThrow();
+    expect(() => brokenChannel.subscribe(() => {})()).not.toThrow();
+    expect(() => brokenChannel.close()).not.toThrow();
   });
 });

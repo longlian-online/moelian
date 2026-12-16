@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import type { UserAccountDialogView } from '~/composables/useUserAccountDialog';
+import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
 const props = defineProps<{ compact?: boolean }>();
 const menuOpen = defineModel<boolean>('menuOpen', { default: false });
 
-const { user, loading, logout } = useUserAuth();
-const { openDialog } = useUserAccountDialog();
+const authStore = useUserAuthStore();
+const { user, loading, signingOut, avatarInitial } = storeToRefs(authStore);
+const { openDialog } = useUserAccountDialogStore();
 const { $tip } = useNuxtApp();
 
-const signingOut = ref(false);
 const triggerRef = useTemplateRef<{ $el?: HTMLElement } | HTMLElement>('triggerRef');
-
-const avatarInitial = computed(() => (user.value ? getAccountAvatarInitial(user.value) : ''));
 
 const resolveTriggerElement = (): HTMLElement | null => {
   const refVal = triggerRef.value;
@@ -39,15 +37,12 @@ const closeAndRestoreFocus = () => {
 
 const handleSignOut = async () => {
   if (signingOut.value) return;
-  signingOut.value = true;
   menuOpen.value = false;
   try {
-    await logout();
+    await authStore.logout();
     $tip('已退出登录', { color: 'info' });
   } catch (error: unknown) {
-    $tip(resolveUserErrorMessage(error, '退出登录失败，请稍后重试。'), { color: 'error' });
-  } finally {
-    signingOut.value = false;
+    $tip(resolveOrpcErrorMessage(error, '退出登录失败，请稍后重试。'), { color: 'error' });
   }
 };
 </script>

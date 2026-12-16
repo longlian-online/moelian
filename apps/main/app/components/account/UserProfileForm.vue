@@ -7,7 +7,9 @@ import type { UserProfile } from '@moelian/contracts/user';
 const emit = defineEmits<{ saved: [profile: UserProfile] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 
-const { user, updateProfile } = useUserAuth();
+const authStore = useUserAuthStore();
+const { user } = storeToRefs(authStore);
+const { updateProfile } = authStore;
 const nicknameId = useId();
 const nickname = ref(user.value?.nickname ?? '');
 const attempted = ref(false);
@@ -47,7 +49,7 @@ const submit = async () => {
     const updated = await updateProfile(result.data);
     emit('saved', updated);
   } catch (error: unknown) {
-    formError.value = resolveUserErrorMessage(error, '修改昵称失败，请稍后重试。');
+    formError.value = resolveOrpcErrorMessage(error, '修改昵称失败，请稍后重试。');
   } finally {
     busy.value = false;
   }

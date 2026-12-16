@@ -1,13 +1,13 @@
 import { ORPCError, ResponseError } from '@orpc/client';
 import { describe, expect, it, vi } from 'vitest';
 
+import { createPublicApiClient } from '~/composables/usePublicApi';
+import { resolveApiBaseUrl } from '~/lib/orpc/endpoint';
 import {
-  createPublicApiClient,
   extractOrpcErrorCode,
   extractOrpcErrorStatus,
   extractRetryAfterSeconds,
-  resolvePublicApiBaseUrl,
-} from '~/composables/usePublicApi';
+} from '~/utils/orpcError';
 import { getWorkDetailStatus } from '~/utils/workDetailStatus';
 
 const simulateNuxtPayloadError = (thrown: unknown) => {
@@ -33,12 +33,12 @@ describe('usePublicApi', () => {
       public: { apiBaseUrl: 'https://api.moelian.orb.local' },
     };
 
-    expect(resolvePublicApiBaseUrl(config, true)).toBe('http://127.0.0.1:3001');
-    expect(resolvePublicApiBaseUrl(config, false)).toBe('https://api.moelian.orb.local');
-    expect(resolvePublicApiBaseUrl({ apiInternalBaseUrl: '  ', public: config.public }, true)).toBe(
+    expect(resolveApiBaseUrl(config, true)).toBe('http://127.0.0.1:3001');
+    expect(resolveApiBaseUrl(config, false)).toBe('https://api.moelian.orb.local');
+    expect(resolveApiBaseUrl({ apiInternalBaseUrl: '  ', public: config.public }, true)).toBe(
       'https://api.moelian.orb.local',
     );
-    expect(resolvePublicApiBaseUrl({ public: {} }, false)).toBe('http://localhost:3001');
+    expect(resolveApiBaseUrl({ public: {} }, false)).toBe('http://localhost:3001');
 
     const guardedClientConfig = {
       get apiInternalBaseUrl(): string {
@@ -46,9 +46,7 @@ describe('usePublicApi', () => {
       },
       public: { apiBaseUrl: 'https://api.moelian.orb.local' },
     };
-    expect(resolvePublicApiBaseUrl(guardedClientConfig, false)).toBe(
-      'https://api.moelian.orb.local',
-    );
+    expect(resolveApiBaseUrl(guardedClientConfig, false)).toBe('https://api.moelian.orb.local');
   });
 
   it('发送请求固定 credentials: omit 并按 context.keepalive 透传 keepalive', async () => {

@@ -1,16 +1,22 @@
-import { ORPCError } from '@orpc/client';
+import { ORPCError, ResponseError } from '@orpc/client';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createUserApiClient } from '~/composables/useUserApi';
-import { getAccountAvatarInitial, resolveUserErrorMessage } from '~/utils/userAccount';
+import { getAccountAvatarInitial } from '~/lib/account/avatar';
+import { resolveOrpcErrorMessage } from '~/utils/orpcError';
 
-describe('userAccount helpers', () => {
+describe('orpcError & account avatar helpers', () => {
   it('直接复用契约 SSOT 错误文案与 Retry-After 格式化，不再维护平行文案表', async () => {
     const rateLimitError = new ORPCError('TOO_MANY_REQUESTS', {
       message: '请求过于频繁，请稍后再试',
       data: { retryAfterSeconds: 45 },
     });
-    expect(resolveUserErrorMessage(rateLimitError)).toBe('提交过于频繁，请45 秒后重试。');
+    expect(resolveOrpcErrorMessage(rateLimitError)).toBe('提交过于频繁，请45 秒后重试。');
+
+    const headerOnly429 = new ResponseError({
+      response: { status: 429, headers: { 'retry-after': '12' }, body: undefined },
+    });
+    expect(resolveOrpcErrorMessage(headerOnly429)).toBe('提交过于频繁，请12 秒后重试。');
 
     const mockFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
       new Response(
@@ -33,14 +39,14 @@ describe('userAccount helpers', () => {
     } catch (error) {
       caughtConflict = error;
     }
-    expect(resolveUserErrorMessage(caughtConflict)).toBe('该邮箱已被注册');
+    expect(resolveOrpcErrorMessage(caughtConflict)).toBe('该邮箱已被注册');
 
     const undefinedCodeError = new ORPCError('USER_CODE_INVALID', {
       message: 'raw server leak',
     });
-    expect(resolveUserErrorMessage(undefinedCodeError)).toBe('验证码无效或已过期');
+    expect(resolveOrpcErrorMessage(undefinedCodeError)).toBe('验证码无效或已过期');
 
-    expect(resolveUserErrorMessage(new Error('network down'), '默认提示')).toBe('默认提示');
+    expect(resolveOrpcErrorMessage(new Error('network down'), '默认提示')).toBe('默认提示');
   });
 
   it('按 nickname 优先提取 Unicode 首字符作为头像缩写并回退 username', () => {

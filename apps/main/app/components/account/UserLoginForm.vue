@@ -7,7 +7,7 @@ const props = defineProps<{ initialAccount?: string }>();
 const emit = defineEmits<{ authenticated: [] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 
-const { login } = useUserAuth();
+const { login } = useUserAuthStore();
 const accountId = useId();
 const account = ref(props.initialAccount ?? '');
 const password = ref('');
@@ -46,7 +46,7 @@ const submit = async () => {
     password.value = '';
     emit('authenticated');
   } catch (error: unknown) {
-    formError.value = resolveUserErrorMessage(error, '登录失败，请稍后重试。');
+    formError.value = resolveOrpcErrorMessage(error, '登录失败，请稍后重试。');
   } finally {
     busy.value = false;
   }

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { UserAccountDialogView } from '~/composables/useUserAccountDialog';
+import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
 const drawer = inject('drawer-state', ref(false));
-const { user, loading, logout } = useUserAuth();
-const { openDialog } = useUserAccountDialog();
+const authStore = useUserAuthStore();
+const { user, loading, signingOut, avatarInitial } = storeToRefs(authStore);
+const { openDialog } = useUserAccountDialogStore();
 const { $tip } = useNuxtApp();
-const signingOut = ref(false);
 
 const openAccountFromDrawer = (view: UserAccountDialogView) => {
   drawer.value = false;
@@ -14,15 +14,12 @@ const openAccountFromDrawer = (view: UserAccountDialogView) => {
 
 const handleSignOut = async () => {
   if (signingOut.value) return;
-  signingOut.value = true;
   drawer.value = false;
   try {
-    await logout();
+    await authStore.logout();
     $tip('已退出登录', { color: 'info' });
   } catch (error: unknown) {
-    $tip(resolveUserErrorMessage(error, '退出登录失败，请稍后重试。'), { color: 'error' });
-  } finally {
-    signingOut.value = false;
+    $tip(resolveOrpcErrorMessage(error, '退出登录失败，请稍后重试。'), { color: 'error' });
   }
 };
 </script>
@@ -59,7 +56,7 @@ const handleSignOut = async () => {
         <template v-if="user">
           <div class="drawer-account-user">
             <span class="drawer-account-avatar" aria-hidden="true">
-              {{ getAccountAvatarInitial(user) }}
+              {{ avatarInitial }}
             </span>
             <div class="drawer-account-meta">
               <div class="drawer-account-nick" :title="user.nickname">{{ user.nickname }}</div>

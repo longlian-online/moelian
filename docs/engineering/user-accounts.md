@@ -70,5 +70,5 @@
 ## 六、主站客户端接入与开发代理（`apps/main`）
 
 - **前后端边界**：`useUserApi()` 仅限浏览器端调用（SSR 阶段调用会立即抛错），访问 `/user/*` 时由客户端按契约自动携带 `credentials: 'include'`；`apps/main/server/` 严禁导入 `@moelian/contracts/user`（由 `lint/boundaries.mts` 强制拦截）。
-- **会话与交互承载**：`plugins/user-auth.client.ts` 在水合完成后调用 `useUserAuth().refresh()`（单飞并发合并）恢复登录态，跨标签页经 `BroadcastChannel` 同步状态；登录、注册、找回密码、修改昵称、修改密码与注销账号统一承载于全局弹窗 `UserAccountDialog.vue`，不新增 `/login` 或 `/account` 页面路由。
+- **会话与交互承载**：读者登录态由 Pinia Store `stores/user-auth.ts`（`useUserAuthStore`）统一管理（含单飞请求合并、代次防竞态与 `401` 本地清理），`plugins/user-auth.client.ts` 在水合完成后调用 `refresh()` 恢复会话并经 `lib/account/auth-channel.ts`（`BroadcastChannel`）跨标签页同步；全局弹窗状态由 `stores/user-account-dialog.ts` 驱动，默认布局通过 `<LazyUserAccountDialog>` 按需加载，不新增 `/login` 或 `/account` 页面路由。
 - **远端联调代理**：执行 `pnpm dev --main -e <env>` 连远端 API 时，`apps/main/nuxt.config.ts` 的 Nitro `devProxy['/api']` 自动重写 Cookie Domain 与 `Path`（`/user` → `/api/user`），并在环境文件配置了远端 `NUXT_PUBLIC_SITE_URL` 时通过 `MAIN_DEV_API_PROXY_ORIGIN` 改写转发 `Origin`，免改远端白名单即可完整体验登录与写操作。

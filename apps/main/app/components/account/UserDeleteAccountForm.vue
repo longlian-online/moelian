@@ -6,7 +6,7 @@ import { UserDeleteAccountBodySchema } from '@moelian/contracts/user';
 const emit = defineEmits<{ deleted: [] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 
-const { deleteAccount } = useUserAuth();
+const { deleteAccount } = useUserAuthStore();
 const currentPassword = ref('');
 const confirmed = ref(false);
 const attempted = ref(false);
@@ -44,7 +44,7 @@ const submit = async () => {
     confirmed.value = false;
     emit('deleted');
   } catch (error: unknown) {
-    formError.value = resolveUserErrorMessage(error, '注销账号失败，请稍后重试。');
+    formError.value = resolveOrpcErrorMessage(error, '注销账号失败，请稍后重试。');
   } finally {
     busy.value = false;
   }

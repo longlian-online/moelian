@@ -6,25 +6,24 @@ export type UserAccountDialogView =
   | 'change'
   | 'delete';
 
-// 将触发焦点元素保存在客户端 WeakMap，避免写入可序列化 useState。
-const returnFocusByNuxtApp = new WeakMap<object, HTMLElement | null>();
-
-export const useUserAccountDialog = () => {
-  const nuxtApp = useNuxtApp();
-  const open = useState<boolean>('user-account-dialog:open', () => false);
-  const view = useState<UserAccountDialogView>('user-account-dialog:view', () => 'login');
+export const useUserAccountDialogStore = defineStore('user-account-dialog', () => {
+  const open = ref(false);
+  const view = ref<UserAccountDialogView>('login');
+  const hasOpened = ref(false);
+  // 触发焦点元素仅保存在客户端闭包，避免暴露为响应式状态或写入 SSR payload。
+  let returnFocusEl: HTMLElement | null = null;
 
   const openDialog = (
     nextView: UserAccountDialogView = 'login',
     triggerEl?: HTMLElement | null,
   ) => {
     if (import.meta.client) {
-      const target =
+      returnFocusEl =
         triggerEl ??
         (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-      returnFocusByNuxtApp.set(nuxtApp, target);
     }
     view.value = nextView;
+    hasOpened.value = true;
     open.value = true;
   };
 
@@ -34,8 +33,8 @@ export const useUserAccountDialog = () => {
 
   const restoreFocus = () => {
     if (!import.meta.client) return;
-    const target = returnFocusByNuxtApp.get(nuxtApp);
-    returnFocusByNuxtApp.delete(nuxtApp);
+    const target = returnFocusEl;
+    returnFocusEl = null;
     if (target?.isConnected) {
       target.focus();
     }
@@ -44,8 +43,9 @@ export const useUserAccountDialog = () => {
   return {
     open,
     view,
+    hasOpened,
     openDialog,
     closeDialog,
     restoreFocus,
   };
-};
+});

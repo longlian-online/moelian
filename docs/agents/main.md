@@ -13,14 +13,14 @@
 - 源码统一位于 `apps/main/app/`（Nuxt 4 `srcDir`，`~` / `@` 指向 `apps/main/app/`，`~~` / `@@` 指向 `apps/main/` 根目录）：
   - `app/pages/`：文件路由入口，负责参数校验、页面元信息、数据组装与布局选择；
   - `app/components/`：复用组件；`nuxt.config.ts` 设置 `components.pathPrefix: false`，新增组件名须在 `apps/main` 全域唯一；
-  - `app/composables/`：组合逻辑；`app/stores/`：跨页 Pinia 状态；`app/layouts/`、`app/plugins/`、`app/types/`、`app/utils/` 分别放布局、插件、纯前端类型与通用辅助函数。
+  - `app/composables/`：组合逻辑；`app/stores/`：跨页 Pinia 状态；`app/layouts/`、`app/plugins/`、`app/types/`、`app/utils/` 分别放布局、插件、纯前端类型与跨全站纯辅助函数；`app/lib/` 放非自动导入的内部基础设施与域私有模块（显式 `import`）。
 - `apps/main/server/` 仅保留无 DB 的轻量 SEO 路由 `routes/robots.txt.ts` 与 `routes/sitemap.xml.ts`（通过 `@moelian/contracts/public` 调用 `apps/api`）。
 - 主站不含 `/admin`、`/login` 或 `/account` 页面路由（直接访问返回 `404`），读者账号交互统一承载于全局弹窗 `UserAccountDialog.vue`。
 
 ## Vue 3、Nuxt 4 自动导入与 SSR 纪律
 
 - **SFC 规范**：使用 Vue Composition API 与 `<script setup lang="ts">`，顶层块顺序统一为 `<script>` → `<template>` → `<style>`。
-- **自动导入边界**：直接使用 Nuxt 4 自动导入——包括 Vue API/内置类型、Nuxt 组合式函数（不手写 `#imports` 或 `#app` 值导入）、Pinia（`@pinia/nuxt`）、Vuetify 模板组件与带前缀组合式函数（`useVDisplay` / `useVTheme` / `useVGoTo`）、`app/components/` 及顶层 `app/{composables,stores,utils}`；第三方依赖与 `import type`（含 `~/types/*` 与 `@moelian/contracts/*`）仍须显式导入。
+- **自动导入边界**：直接使用 Nuxt 4 自动导入——包括 Vue API/内置类型、Nuxt 组合式函数（不手写 `#imports` 或 `#app` 值导入）、Pinia（`@pinia/nuxt`）、Vuetify 模板组件与带前缀组合式函数（`useVDisplay` / `useVTheme` / `useVGoTo`）、`app/components/` 及顶层 `app/{composables,stores,utils}`；`app/lib/` 内部模块、第三方依赖与 `import type`（含 `~/types/*` 与 `@moelian/contracts/*`）均须显式导入。
 - **数据请求唯一入口**：全部公开数据经 `usePublicApi()`（`apps/main/app/composables/usePublicApi.ts`，基于 `@orpc/openapi/fetch` 与 `@moelian/contracts/public`，自动区分 SSR `apiInternalBaseUrl` 与浏览器 `public.apiBaseUrl`，固定 `credentials: 'omit'`）调用 `apps/api`；读者账号与私有数据经 `useUserApi()`（`apps/main/app/composables/useUserApi.ts`，消费 `@moelian/contracts/user`，仅限客户端调用并按端点自动附带 `credentials: 'include'`，严禁在 SSR 阶段调用）。页面首屏与 SSR 数据使用 `useAsyncData` + `usePublicApi()`，用户操作触发的一次性请求直接调用对应 API 客户端。
 - **SSR 确定性**：局部状态留在组件或 composable，避免跨 SSR 请求共享模块顶层可变状态。浏览器专属 API（`window`、`document`、`localStorage`、Canvas 等）放入 `onMounted`、`.client` 文件、`import.meta.client` 分支或 `<ClientOnly>`，并为 SSR 保留稳定占位。
 - **路由与参数校验**：站内跳转使用 `<NuxtLink>` 或 `navigateTo`；动态路由参数必须在入口用 `@moelian/contracts/public` 导出的 `*ParamsSchema` 校验转换（禁用 `definePageMeta({ validate })`，细节见 [main-ssr-and-responsive.md](../engineering/main-ssr-and-responsive.md)）。
