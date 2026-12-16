@@ -36,6 +36,7 @@ import type {
 } from './recommendations.constants.ts';
 import { RecommendationsMapper } from './recommendations.mapper.ts';
 
+/** 推荐流水线入参：dryRun 为 true 时仅模拟召回混排，绝不修改用户游标与短期已推集。 */
 interface ExecutePipelineOptions {
   config: RecommendationConfig;
   contentType?: ContentType;
@@ -177,6 +178,7 @@ export class RecommendationsService {
     // 合并调用方临时排除 ID（如详情页排除当前作品或无状态翻页防重），仅在内存过滤不进 SQL。
     const exclusions = new Set<number>([...longTermExclusions, ...(options.extraExcludeIds ?? [])]);
 
+    // exclusions 全通道生效；shortTermDedup 仅热度/未来兴趣路过滤，保证最新路触底回卷时可兜底。
     const ctx: RecallContext = {
       config: options.config,
       scope,

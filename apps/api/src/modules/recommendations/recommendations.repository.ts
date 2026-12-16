@@ -6,6 +6,7 @@ import { DAY_MS, formatSiteDate, SITE_TIME_ZONE, siteDayStart } from '@moelian/c
 import type { DbClient } from '@moelian/db';
 import { Prisma, PublishStatus } from '@moelian/db';
 
+/** 热度聚合查询输出行（供定时写入分类型热榜与后台试算预览复用）。 */
 export interface HotWorkScoreRow {
   workId: number;
   contentType: ContentType;
@@ -18,10 +19,12 @@ interface RawHotWorkScoreRow {
   score: number;
 }
 
+/** 推荐数据访问仓库：承载最新路双指针索引范围查询与热度窗口衰减聚合 SQL。 */
 @Injectable()
 export class RecommendationsRepository {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
 
+  /** 按作品 ID 倒序范围查询上架作品 ID（用于首次初始化、tail 右移与触底回卷扫描）。 */
   async listPublishedIdsDesc(options: {
     contentType?: ContentType;
     ltId?: number;
@@ -46,6 +49,7 @@ export class RecommendationsRepository {
     return rows.map((row) => row.id);
   }
 
+  /** 按作品 ID 升序查询 head 之后的新上架作品 ID，紧贴队头逐批消费以防漏书。 */
   async listPublishedIdsAscAfter(options: {
     contentType?: ContentType;
     gtId: number;
@@ -92,6 +96,7 @@ export class RecommendationsRepository {
     contentType?: ContentType;
   }): Promise<Array<HotWorkScoreRow>> {
     const { hotConfig, runAt, contentType } = options;
+    // 以站点时区自然日为粒度计算衰减偏移 d，使同一天的各小时汇总共享相同衰减系数。
     const todayStart = siteDayStart(formatSiteDate(runAt));
     const windowStart = new Date(todayStart.getTime() - (hotConfig.windowDays - 1) * DAY_MS);
 

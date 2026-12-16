@@ -2,6 +2,7 @@ import type { RecallSource } from '@moelian/contracts/common';
 
 import type { MixSlotResult, RecallCandidate } from './recommendations.constants.ts';
 
+/** 单条通道配比项（用于平滑加权轮询生成穿插槽位）。 */
 export interface ChannelMixEntry {
   source: RecallSource;
   weight: number;
@@ -14,6 +15,7 @@ export interface MixCandidatesInput {
   fallbackSource: RecallSource;
 }
 
+/** 初次混排输出：missingFallbackSlots 记录兜底预捞池耗尽后的剩余空位，供二次补拉填充。 */
 export interface MixCandidatesOutput {
   items: Array<MixSlotResult>;
   missingFallbackSlots: Array<{ index: number; intendedSource: RecallSource }>;
@@ -38,6 +40,7 @@ export const buildInterleavedSlots = (
     let bestIndex = 0;
     let bestWeight = Number.NEGATIVE_INFINITY;
 
+    // Nginx 平滑加权轮询：每轮累加权重并选中最大值，随后扣除总权重以保证分布均匀。
     for (let j = 0; j < active.length; j += 1) {
       const entry = active[j];
       const current = currentWeights[j];
@@ -62,6 +65,7 @@ export const buildInterleavedSlots = (
   return slots;
 };
 
+/** 从通道候选队列中顺位弹出下一条尚未出现在已选集合中的作品，实现跨路去重。 */
 const popNextUnique = (
   queue: Array<RecallCandidate> | undefined,
   cursor: { index: number },
@@ -95,6 +99,7 @@ export const mixCandidates = (input: MixCandidatesInput): MixCandidatesOutput =>
   const resultSlots: Array<MixSlotResult | null> = slots.map(() => null);
   const pendingFallbackSlots: Array<{ index: number; intendedSource: RecallSource }> = [];
 
+  // 第一轮：优先按槽位原定通道填充，无可用候选的槽位暂存至待兜底列表。
   for (let i = 0; i < slots.length; i += 1) {
     const intendedSource = slots[i];
     if (!intendedSource) continue;
@@ -123,6 +128,7 @@ export const mixCandidates = (input: MixCandidatesInput): MixCandidatesOutput =>
   const fallbackQueue = input.candidateMap.get(input.fallbackSource);
   const fallbackCursor = getCursor(input.fallbackSource);
 
+  // 第二轮：用兜底通道初次预捞池填补空缺，仍不足的槽位交由上层触发 recallFallback。
   for (const slot of pendingFallbackSlots) {
     const candidate = popNextUnique(fallbackQueue, fallbackCursor, selectedIds);
     if (candidate) {

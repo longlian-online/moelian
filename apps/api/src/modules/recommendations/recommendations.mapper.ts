@@ -17,8 +17,10 @@ import type { PublicWorkSummary } from '@moelian/contracts/public';
 
 import type { MixSlotResult } from './recommendations.constants.ts';
 
+/** 推荐数据映射器：将内部配置快照、混排槽位与作品摘要转换为管理端/公开端契约 DTO。 */
 @Injectable()
 export class RecommendationsMapper {
+  /** 组装管理端配置详情状态与最近一次热度榜计算元信息。 */
   toConfigState(
     detail: AppConfigDetail<RecommendationConfig>,
     heatMeta: AdminRecommendationHeatMeta | null,
@@ -33,6 +35,7 @@ export class RecommendationsMapper {
     };
   }
 
+  /** 将单条配置历史记录映射为管理端版本列表项。 */
   toVersionItem(item: AppConfigHistoryItem<RecommendationConfig>): AdminRecommendationVersionItem {
     return {
       version: item.version,
@@ -44,6 +47,7 @@ export class RecommendationsMapper {
     };
   }
 
+  /** 提取推荐流与热度榜预览所需的轻量作品展示字段。 */
   toPreviewWork(work: PublicWorkSummary): AdminRecommendationPreviewWork {
     return {
       id: work.id,
@@ -54,6 +58,7 @@ export class RecommendationsMapper {
     };
   }
 
+  /** 组装沙盒预览单侧结果：剔除已下架作品后重排连续 position，并汇总各通道占比与兜底数。 */
   toPreviewFeedRun(
     slots: Array<MixSlotResult>,
     workMap: ReadonlyMap<number, PublicWorkSummary>,

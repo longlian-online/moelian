@@ -12,8 +12,10 @@ import type {
 } from './recommendations.constants.ts';
 import { RecommendationsRepository } from './recommendations.repository.ts';
 
+/** 标记候选来自双指针窗口的哪一段，供 commitState 精确区分应推进 head 还是 tail。 */
 type LatestSegment = 'init' | 'new' | 'old' | 'wrap';
 
+/** 最新路单次召回的私有扫描上下文，在 recall / recallFallback / commitState 之间传递。 */
 interface LatestScanMeta {
   mode: 'init' | 'window';
   previousCursor: LatestCursorState | null;
@@ -23,6 +25,7 @@ interface LatestScanMeta {
   lastDescScannedId: number | null;
 }
 
+/** 将单次 DB 批量拉取行数限制在 [20, maxLatestBatchSize]，兼顾查询往返次数与过度扫描开销。 */
 const clampBatchSize = (desired: number): number =>
   Math.min(RECOMMENDATION_LIMITS.maxLatestBatchSize, Math.max(20, desired));
 
@@ -402,6 +405,7 @@ export class LatestRecallService implements RecallChannel {
     return { ids: collected, exhausted, minScannedId };
   }
 
+  /** 从通用通道 meta 字典中安全还原最新路私有扫描上下文。 */
   private extractMeta(rawMeta?: Record<string, unknown>): LatestScanMeta | null {
     const value = rawMeta?.latest;
     if (typeof value !== 'object' || value === null || !('mode' in value)) {
