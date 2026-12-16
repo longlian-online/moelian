@@ -19,14 +19,14 @@ const resetFormSchema = UserResetPasswordBodySchema.extend({
   confirmation: z.string(),
 }).refine((value) => value.newPassword === value.confirmation, {
   path: ['confirmation'],
-  message: '两次输入的新密码不一致',
+  message: '两次密码不一致',
 });
 
 const changeFormSchema = UserChangePasswordBodySchema.extend({
   confirmation: z.string(),
 }).refine((value) => value.newPassword === value.confirmation, {
   path: ['confirmation'],
-  message: '两次输入的新密码不一致',
+  message: '两次密码不一致',
 });
 
 const fields = reactive({
@@ -78,7 +78,7 @@ const submit = async () => {
       fields.confirmation = '';
       emit('done', email);
     } catch (error: unknown) {
-      formError.value = resolveOrpcErrorMessage(error, '重置密码失败，请稍后重试。');
+      formError.value = resolveOrpcErrorMessage(error, '重置失败，请重试');
     } finally {
       busy.value = false;
     }
@@ -98,7 +98,7 @@ const submit = async () => {
     fields.confirmation = '';
     emit('done', account);
   } catch (error: unknown) {
-    formError.value = resolveOrpcErrorMessage(error, '修改密码失败，请稍后重试。');
+    formError.value = resolveOrpcErrorMessage(error, '修改失败，请重试');
   } finally {
     busy.value = false;
   }
@@ -122,8 +122,6 @@ const submit = async () => {
       v-model="fields.currentPassword"
       label="当前密码"
       name="currentPassword"
-      placeholder="请输入当前密码"
-      prepend-inner-icon="mdi-lock-outline"
       autocomplete="current-password"
       :disabled="busy"
       :error-messages="errors.currentPassword"
@@ -133,7 +131,7 @@ const submit = async () => {
       v-model="fields.newPassword"
       label="新密码"
       name="newPassword"
-      placeholder="至少 8 位字母、数字或半角符号"
+      placeholder="至少 8 位"
       prepend-inner-icon="mdi-lock-reset"
       autocomplete="new-password"
       :disabled="busy"
@@ -144,7 +142,6 @@ const submit = async () => {
       v-model="fields.confirmation"
       label="确认新密码"
       name="confirmation"
-      placeholder="请再次输入新密码"
       prepend-inner-icon="mdi-lock-check-outline"
       autocomplete="new-password"
       :disabled="busy"
@@ -165,7 +162,7 @@ const submit = async () => {
       :loading="busy"
       :disabled="busy"
     >
-      {{ mode === 'reset' ? '重置密码' : '保存新密码' }}
+      {{ mode === 'reset' ? '重置密码' : '保存' }}
     </v-btn>
   </form>
 </template>

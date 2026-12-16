@@ -10,7 +10,6 @@ const busy = defineModel<boolean>('busy', { required: true });
 const authStore = useUserAuthStore();
 const { user } = storeToRefs(authStore);
 const { updateProfile } = authStore;
-const nicknameId = useId();
 const nickname = ref(user.value?.nickname ?? '');
 const attempted = ref(false);
 const formError = ref('');
@@ -49,7 +48,7 @@ const submit = async () => {
     const updated = await updateProfile(result.data);
     emit('saved', updated);
   } catch (error: unknown) {
-    formError.value = resolveOrpcErrorMessage(error, '修改昵称失败，请稍后重试。');
+    formError.value = resolveOrpcErrorMessage(error, '保存失败，请重试');
   } finally {
     busy.value = false;
   }
@@ -58,28 +57,23 @@ const submit = async () => {
 
 <template>
   <form class="account-form" novalidate :aria-busy="busy" @submit.prevent="submit">
-    <div class="account-field">
-      <label class="account-label" :for="nicknameId">昵称</label>
-      <v-text-field
-        :id="nicknameId"
-        v-model="nickname"
-        name="nickname"
-        placeholder="1-24 个字符"
-        prepend-inner-icon="mdi-badge-account-horizontal-outline"
-        :maxlength="24"
-        :disabled="busy"
-        :error-messages="errors.nickname"
-        density="comfortable"
-        variant="outlined"
-        rounded="lg"
-        hide-details="auto"
-        required
-      />
-    </div>
+    <v-text-field
+      v-model="nickname"
+      label="昵称"
+      name="nickname"
+      placeholder="1-24 个字符"
+      prepend-inner-icon="mdi-badge-account-horizontal-outline"
+      :maxlength="24"
+      :disabled="busy"
+      :error-messages="errors.nickname"
+      color="#c47c4e"
+      density="comfortable"
+      variant="outlined"
+      rounded="lg"
+      hide-details="auto"
+      required
+    />
 
-    <p v-if="user" class="account-form-note">
-      登录用户名 @{{ user.username }} 与绑定邮箱 {{ user.email }} 保持不变。
-    </p>
     <p v-if="formError" class="account-form-error" role="alert">{{ formError }}</p>
 
     <v-btn
@@ -94,7 +88,7 @@ const submit = async () => {
       :loading="busy"
       :disabled="busy || unchanged"
     >
-      保存昵称
+      保存
     </v-btn>
   </form>
 </template>

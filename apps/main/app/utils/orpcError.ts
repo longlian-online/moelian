@@ -105,16 +105,15 @@ export const extractRetryAfterSeconds = (error: unknown): number | null => {
 
 export const formatRetryAfterMessage = (seconds: number | null): string => {
   if (seconds === null) {
-    return '提交过于频繁，请稍后再试。';
+    return '操作过于频繁，请稍后再试';
   }
-  const wait = seconds >= 60 ? `约 ${Math.ceil(seconds / 60)} 分钟` : `${seconds} 秒`;
-  return `提交过于频繁，请${wait}后重试。`;
+  if (seconds >= 60) {
+    return `操作过于频繁，请约 ${Math.ceil(seconds / 60)} 分钟后重试`;
+  }
+  return `操作过于频繁，请 ${seconds} 秒后重试`;
 };
 
-export const resolveOrpcErrorMessage = (
-  error: unknown,
-  fallback = '操作失败，请稍后重试。',
-): string => {
+export const resolveOrpcErrorMessage = (error: unknown, fallback = '操作失败，请重试'): string => {
   const code = extractOrpcErrorCode(error);
   if (code === 'TOO_MANY_REQUESTS' || extractOrpcErrorStatus(error) === 429) {
     return formatRetryAfterMessage(extractRetryAfterSeconds(error));

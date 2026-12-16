@@ -19,7 +19,7 @@ import type { VerificationPurpose } from './verification.constants.ts';
 export type { VerificationPurpose };
 
 const CODE_UPPER_BOUND = 10 ** VERIFICATION_CODE_LENGTH;
-const CODE_VALIDITY_LABEL = ' 10 分钟';
+const CODE_VALIDITY_LABEL = '10 分钟';
 
 export interface SendVerificationCodeInput {
   email: string;
@@ -52,8 +52,8 @@ export class VerificationService {
     const code = this.generateCode();
     const codeHash = this.hashCode(input.purpose, email, code);
     const title = input.purpose === 'register' ? '注册验证码' : '重置密码验证码';
-    const subject = `Moelian ${title}`;
-    const text = `您的 Moelian ${title}为：${code}，请在${CODE_VALIDITY_LABEL}内使用。请勿向他人泄露。`;
+    const subject = `moelian ${title}`;
+    const text = `moelian ${title}：${code}（${CODE_VALIDITY_LABEL}内有效）。非本人操作请忽略。`;
     const html = renderUserCodeMailHtml(code, CODE_VALIDITY_LABEL, title);
 
     try {

@@ -19,7 +19,7 @@ const handleSignOut = async () => {
     await authStore.logout();
     $tip('已退出登录', { color: 'info' });
   } catch (error: unknown) {
-    $tip(resolveOrpcErrorMessage(error, '退出登录失败，请稍后重试。'), { color: 'error' });
+    $tip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
   }
 };
 </script>
@@ -67,34 +67,42 @@ const handleSignOut = async () => {
             <button
               type="button"
               class="drawer-account-btn"
+              aria-label="修改昵称"
               :disabled="signingOut"
               @click="openAccountFromDrawer('profile')"
             >
-              修改昵称
+              <v-icon icon="mdi-pencil-outline" size="15" aria-hidden="true" />
+              <span>昵称</span>
             </button>
             <button
               type="button"
               class="drawer-account-btn"
+              aria-label="修改密码"
               :disabled="signingOut"
               @click="openAccountFromDrawer('change')"
             >
-              修改密码
+              <v-icon icon="mdi-lock-outline" size="15" aria-hidden="true" />
+              <span>密码</span>
             </button>
             <button
               type="button"
               class="drawer-account-btn drawer-account-btn--danger"
+              aria-label="注销账号"
               :disabled="signingOut"
               @click="openAccountFromDrawer('delete')"
             >
-              注销账号
+              <v-icon icon="mdi-account-remove-outline" size="15" aria-hidden="true" />
+              <span>注销</span>
             </button>
             <button
               type="button"
               class="drawer-account-btn"
+              aria-label="退出登录"
               :disabled="signingOut"
               @click="handleSignOut"
             >
-              退出登录
+              <v-icon icon="mdi-logout" size="15" aria-hidden="true" />
+              <span>退出</span>
             </button>
           </div>
         </template>
@@ -110,7 +118,8 @@ const handleSignOut = async () => {
           class="drawer-login-btn"
           @click="openAccountFromDrawer('login')"
         >
-          登录 / 注册
+          <v-icon start icon="mdi-account-circle-outline" size="18" />
+          登录
         </v-btn>
       </div>
     </template>
@@ -178,6 +187,10 @@ const handleSignOut = async () => {
   gap: 6px;
 }
 .drawer-account-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   padding: 7px 6px;
   border: 1px solid #e7d8c7;
   border-radius: 8px;

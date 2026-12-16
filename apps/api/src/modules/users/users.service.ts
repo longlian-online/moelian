@@ -134,7 +134,7 @@ export class UsersService {
         select: { id: true },
       });
       if (existing) {
-        throw new AppError('USER_ACCOUNT_CONFLICT', '该邮箱已被注册', {
+        throw new AppError('USER_ACCOUNT_CONFLICT', '邮箱已注册', {
           data: { username: false, email: true },
         });
       }
@@ -398,11 +398,11 @@ export class UsersService {
   private createConflictError(conflicts: UserRegistrationConflicts, cause?: unknown): AppError {
     const message =
       conflicts.usernameTaken && conflicts.emailTaken
-        ? '用户名和邮箱均已被注册'
+        ? '用户名和邮箱均已注册'
         : conflicts.usernameTaken
-          ? '用户名已被注册'
+          ? '用户名已被使用'
           : conflicts.emailTaken
-            ? '邮箱已被注册'
+            ? '邮箱已注册'
             : undefined;
     return new AppError('USER_ACCOUNT_CONFLICT', message, {
       data: {

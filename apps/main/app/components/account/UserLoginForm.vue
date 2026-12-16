@@ -8,7 +8,6 @@ const emit = defineEmits<{ authenticated: [] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 
 const { login } = useUserAuthStore();
-const accountId = useId();
 const account = ref(props.initialAccount ?? '');
 const password = ref('');
 const attempted = ref(false);
@@ -46,7 +45,7 @@ const submit = async () => {
     password.value = '';
     emit('authenticated');
   } catch (error: unknown) {
-    formError.value = resolveOrpcErrorMessage(error, '登录失败，请稍后重试。');
+    formError.value = resolveOrpcErrorMessage(error, '登录失败，请重试');
   } finally {
     busy.value = false;
   }
@@ -55,32 +54,27 @@ const submit = async () => {
 
 <template>
   <form class="account-form" novalidate :aria-busy="busy" @submit.prevent="submit">
-    <div class="account-field">
-      <label class="account-label" :for="accountId">账号</label>
-      <v-text-field
-        :id="accountId"
-        v-model="account"
-        name="username"
-        placeholder="请输入用户名或邮箱"
-        prepend-inner-icon="mdi-account-outline"
-        autocomplete="username"
-        autocapitalize="none"
-        :spellcheck="false"
-        :maxlength="254"
-        :disabled="busy"
-        :error-messages="errors.account"
-        density="comfortable"
-        variant="outlined"
-        rounded="lg"
-        hide-details="auto"
-        required
-      />
-    </div>
+    <v-text-field
+      v-model="account"
+      label="用户名或邮箱"
+      name="username"
+      prepend-inner-icon="mdi-account-outline"
+      autocomplete="username"
+      autocapitalize="none"
+      :spellcheck="false"
+      :maxlength="254"
+      :disabled="busy"
+      :error-messages="errors.account"
+      color="#c47c4e"
+      density="comfortable"
+      variant="outlined"
+      rounded="lg"
+      hide-details="auto"
+      required
+    />
     <UserPasswordField
       v-model="password"
       autocomplete="current-password"
-      placeholder="请输入密码"
-      prepend-inner-icon="mdi-lock-outline"
       :disabled="busy"
       :error-messages="errors.password"
     />

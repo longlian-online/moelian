@@ -17,9 +17,9 @@ const loginAccount = ref('');
 
 const SIGNED_IN_VIEWS = new Set<UserAccountDialogView>(['profile', 'change', 'delete']);
 const VIEW_TITLES: Record<UserAccountDialogView, string> = {
-  login: '登录账号',
-  register: '注册账号',
-  reset: '找回密码',
+  login: '登录',
+  register: '注册',
+  reset: '重置密码',
   profile: '修改昵称',
   change: '修改密码',
   delete: '注销账号',
@@ -47,7 +47,7 @@ watch([user, submitting], ([profile, busy], [previous]) => {
   }
   if (!profile && SIGNED_IN_VIEWS.has(view.value)) {
     view.value = 'login';
-    $tip('登录状态已失效，请重新登录', { color: 'warning' });
+    $tip('登录已失效，请重新登录', { color: 'warning' });
   }
 });
 
@@ -72,7 +72,7 @@ const handleRegistered = (profile: UserProfile) => {
 const handlePasswordSaved = (account: string) => {
   loginAccount.value = account;
   view.value = 'login';
-  $tip('密码已更新，所有设备已退出，请重新登录。', { color: 'success' });
+  $tip('密码已更新，请重新登录', { color: 'success' });
 };
 
 const handleProfileSaved = () => {
@@ -115,7 +115,7 @@ const handleAccountDeleted = () => {
             class="account-dialog-logo"
             width="156"
             height="52"
-            alt="Moelian"
+            alt="moelian"
           />
           <v-btn
             icon="mdi-close"
@@ -144,16 +144,16 @@ const handleAccountDeleted = () => {
               :disabled="submitting"
               @click="view = 'reset'"
             >
-              忘记密码？
+              忘记密码
             </button>
             <span>
-              还没有账号？<button
+              没有账号？<button
                 type="button"
                 class="account-link-btn"
                 :disabled="submitting"
                 @click="view = 'register'"
               >
-                立即注册
+                注册
               </button>
             </span>
           </div>
@@ -241,20 +241,17 @@ const handleAccountDeleted = () => {
   flex-direction: column;
   gap: 16px;
 }
-.account-dialog-body :deep(.account-field) {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.account-dialog-body :deep(.account-label) {
-  font-size: 13px;
-  font-weight: 500;
-  color: #655043;
-}
-.account-dialog-body :deep(.account-field .v-field) {
+.account-dialog-body :deep(.v-field) {
   background: #fff;
-  overflow: hidden;
   color: #3f3128;
+}
+.account-dialog-body :deep(.v-field__prepend-inner > .v-icon) {
+  color: #8b7561;
+  opacity: 0.9;
+}
+.account-dialog-body :deep(.v-field--focused .v-field__prepend-inner > .v-icon) {
+  color: #c47c4e;
+  opacity: 1;
 }
 .account-dialog-body :deep(input:-webkit-autofill),
 .account-dialog-body :deep(input:-webkit-autofill:hover),
@@ -263,10 +260,21 @@ const handleAccountDeleted = () => {
   box-shadow: 0 0 0 1000px #fff inset;
   -webkit-text-fill-color: #3f3128;
   caret-color: #3f3128;
+  border-radius: 6px;
 }
-.account-dialog-body :deep(.account-field .v-field:not(.v-field--error) .v-field__outline) {
-  --v-field-border-opacity: 0.24;
+.account-dialog-body :deep(.v-field:not(.v-field--error) .v-field__outline) {
+  --v-field-border-opacity: 0.28;
   color: #b49a83;
+}
+.account-dialog-body :deep(.v-field--focused:not(.v-field--error) .v-field__outline) {
+  --v-field-border-opacity: 0.95;
+  color: #c47c4e;
+}
+.account-dialog-body :deep(.v-field-label) {
+  color: #786454;
+}
+.account-dialog-body :deep(.v-field--focused:not(.v-field--error) .v-field-label) {
+  color: #c47c4e;
 }
 .account-dialog-body :deep(.account-code-row) {
   display: flex;
@@ -275,22 +283,6 @@ const handleAccountDeleted = () => {
 }
 .account-dialog-body :deep(.account-code-row .v-text-field) {
   min-width: 0;
-}
-.account-dialog-body :deep(.account-form-note) {
-  margin: -6px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: #786454;
-}
-.account-dialog-body :deep(.account-danger-box) {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: #fdf2f0;
-  border: 1px solid #f2ccc4;
-  font-size: 13px;
-  line-height: 1.6;
-  color: #8f2d1c;
 }
 .account-dialog-body :deep(.account-form-error) {
   margin: 0;

@@ -42,7 +42,7 @@ const handleSignOut = async () => {
     await authStore.logout();
     $tip('已退出登录', { color: 'info' });
   } catch (error: unknown) {
-    $tip(resolveOrpcErrorMessage(error, '退出登录失败，请稍后重试。'), { color: 'error' });
+    $tip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
   }
 };
 </script>
@@ -152,16 +152,15 @@ const handleSignOut = async () => {
     <v-btn
       v-else-if="compact"
       ref="triggerRef"
-      variant="flat"
-      rounded="pill"
-      size="small"
+      icon="mdi-account-circle-outline"
+      variant="text"
       :loading
       :disabled="loading"
-      class="user-login-pill"
+      aria-label="登录"
+      title="登录"
+      class="user-login-icon"
       @click="openAccountView('login')"
-    >
-      登录
-    </v-btn>
+    />
 
     <v-btn
       v-else
@@ -189,16 +188,11 @@ const handleSignOut = async () => {
   text-transform: none;
   font-weight: 500;
 }
-.user-login-pill {
-  min-height: 36px;
-  min-width: 56px;
-  padding-inline: 12px;
-  background: #f5ebe0;
-  border: 1px solid #e4d2bf;
-  color: #8c5c52;
-  font-size: 13px;
-  font-weight: 500;
-  text-transform: none;
+.user-login-icon {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  color: #92755f;
 }
 .user-account-trigger {
   display: inline-flex;

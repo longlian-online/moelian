@@ -11,19 +11,25 @@ describe('orpcError & account avatar helpers', () => {
       message: '请求过于频繁，请稍后再试',
       data: { retryAfterSeconds: 45 },
     });
-    expect(resolveOrpcErrorMessage(rateLimitError)).toBe('提交过于频繁，请45 秒后重试。');
+    expect(resolveOrpcErrorMessage(rateLimitError)).toBe('操作过于频繁，请 45 秒后重试');
+
+    const minuteRateLimitError = new ORPCError('TOO_MANY_REQUESTS', {
+      message: '请求过于频繁，请稍后再试',
+      data: { retryAfterSeconds: 120 },
+    });
+    expect(resolveOrpcErrorMessage(minuteRateLimitError)).toBe('操作过于频繁，请约 2 分钟后重试');
 
     const headerOnly429 = new ResponseError({
       response: { status: 429, headers: { 'retry-after': '12' }, body: undefined },
     });
-    expect(resolveOrpcErrorMessage(headerOnly429)).toBe('提交过于频繁，请12 秒后重试。');
+    expect(resolveOrpcErrorMessage(headerOnly429)).toBe('操作过于频繁，请 12 秒后重试');
 
     const mockFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           defined: true,
           code: 'USER_ACCOUNT_CONFLICT',
-          message: '该邮箱已被注册',
+          message: '邮箱已注册',
           data: { username: false, email: true },
         }),
         {
@@ -39,7 +45,7 @@ describe('orpcError & account avatar helpers', () => {
     } catch (error) {
       caughtConflict = error;
     }
-    expect(resolveOrpcErrorMessage(caughtConflict)).toBe('该邮箱已被注册');
+    expect(resolveOrpcErrorMessage(caughtConflict)).toBe('邮箱已注册');
 
     const undefinedCodeError = new ORPCError('USER_CODE_INVALID', {
       message: 'raw server leak',

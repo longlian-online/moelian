@@ -15,13 +15,10 @@ const emailValue = defineModel<string>('email', { required: true });
 const code = defineModel<string>('code', { required: true });
 
 const { sendVerificationCode } = useUserAuthStore();
-
-const emailId = useId();
-const codeId = useId();
+const { $tip } = useNuxtApp();
 
 const emailAttempted = ref(false);
 const sending = ref(false);
-const sent = ref(false);
 const remaining = ref(0);
 const codeError = ref('');
 
@@ -29,19 +26,11 @@ let currentController: AbortController | undefined;
 let countdownTimer: ReturnType<typeof setInterval> | undefined;
 
 const emailError = computed(() => {
-  if (props.conflict) return '该邮箱已注册';
+  if (props.conflict) return '邮箱已注册';
   const result = UserEmailSchema.safeParse(emailValue.value);
   return emailAttempted.value && !result.success
     ? result.error.issues[0]?.message
     : props.emailErrors;
-});
-
-const statusNote = computed(() => {
-  if (sending.value) return '正在发送验证码，请稍候…';
-  if (!sent.value) return '';
-  return props.purpose === 'reset_password'
-    ? '如果该邮箱已注册且账号可用，验证码已发送至邮箱。'
-    : '验证码已发送，请查收邮箱（若未收到请查看垃圾邮件）。';
 });
 
 const clearCountdown = () => {
@@ -68,9 +57,15 @@ watch(
     clearCountdown();
     remaining.value = 0;
     sending.value = false;
-    sent.value = false;
     codeError.value = '';
     code.value = '';
+  },
+);
+
+watch(
+  () => code.value,
+  () => {
+    codeError.value = '';
   },
 );
 
@@ -88,7 +83,6 @@ const sendCode = async () => {
   const controller = new AbortController();
   currentController = controller;
   sending.value = true;
-  sent.value = false;
   codeError.value = '';
 
   try {
@@ -97,11 +91,13 @@ const sendCode = async () => {
       { signal: controller.signal },
     );
     if (controller.signal.aborted) return;
-    sent.value = true;
     startCountdown(resendAfterSeconds);
+    $tip(props.purpose === 'reset_password' ? '若邮箱已注册，验证码已发送' : '验证码已发送', {
+      color: 'success',
+    });
   } catch (error: unknown) {
     if (!controller.signal.aborted && !props.applyConflict?.(error)) {
-      codeError.value = resolveOrpcErrorMessage(error, '验证码发送失败，请稍后重试。');
+      codeError.value = resolveOrpcErrorMessage(error, '发送失败，请重试');
     }
   } finally {
     if (!controller.signal.aborted) {
@@ -112,63 +108,63 @@ const sendCode = async () => {
 </script>
 
 <template>
-  <div class="account-field">
-    <label class="account-label" :for="emailId">邮箱</label>
+  <v-text-field
+    v-model="emailValue"
+    label="邮箱"
+    name="email"
+    type="email"
+    prepend-inner-icon="mdi-email-outline"
+    autocomplete="email"
+    autocapitalize="none"
+    :spellcheck="false"
+    :maxlength="254"
+    :disabled="busy"
+    :error-messages="emailError"
+    color="#c47c4e"
+    density="comfortable"
+    variant="outlined"
+    rounded="lg"
+    hide-details="auto"
+    required
+  />
+
+  <div class="account-code-row">
     <v-text-field
-      :id="emailId"
-      v-model="emailValue"
-      name="email"
-      type="email"
-      placeholder="请输入邮箱"
-      prepend-inner-icon="mdi-email-outline"
-      autocomplete="email"
-      autocapitalize="none"
-      :spellcheck="false"
-      :maxlength="254"
+      v-model="code"
+      label="验证码"
+      name="code"
+      placeholder="6 位数字"
+      prepend-inner-icon="mdi-shield-key-outline"
+      inputmode="numeric"
+      autocomplete="one-time-code"
+      :maxlength="6"
       :disabled="busy"
-      :error-messages="emailError"
+      :error-messages="props.codeErrors"
+      color="#c47c4e"
       density="comfortable"
       variant="outlined"
       rounded="lg"
       hide-details="auto"
       required
     />
-  </div>
-
-  <div class="account-field">
-    <label class="account-label" :for="codeId">邮箱验证码</label>
-    <div class="account-code-row">
-      <v-text-field
-        :id="codeId"
-        v-model="code"
-        name="code"
-        placeholder="请输入 6 位验证码"
-        inputmode="numeric"
-        autocomplete="one-time-code"
-        :maxlength="6"
-        :disabled="busy"
-        :error-messages="props.codeErrors"
-        density="comfortable"
-        variant="outlined"
-        rounded="lg"
-        hide-details="auto"
-        required
-      />
-      <v-btn
-        type="button"
-        variant="outlined"
-        color="#c47c4e"
-        rounded="lg"
-        height="48"
-        :loading="sending"
-        :disabled="busy || sending || remaining > 0 || props.conflict"
-        @click="sendCode"
-      >
-        {{ remaining > 0 ? `${remaining} 秒后重发` : '获取验证码' }}
-      </v-btn>
-    </div>
+    <v-btn
+      type="button"
+      variant="outlined"
+      color="#c47c4e"
+      rounded="lg"
+      height="48"
+      min-width="108"
+      :loading="sending"
+      :disabled="busy || sending || remaining > 0 || props.conflict"
+      @click="sendCode"
+    >
+      <template v-if="remaining > 0">
+        <v-icon start icon="mdi-check" size="16" />
+        {{ remaining }}s
+      </template>
+      <template v-else>获取验证码</template>
+    </v-btn>
   </div>
 
   <p v-if="codeError" class="account-form-error" role="alert">{{ codeError }}</p>
-  <p v-else-if="statusNote" class="account-form-note" role="status">{{ statusNote }}</p>
 </template>

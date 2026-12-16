@@ -15,13 +15,13 @@ export const renderUserCodeMailHtml = (
           <table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:480px;background:#ffffff;border:1px solid #f0e3d0;border-radius:16px;">
             <tr>
               <td align="center" style="padding:36px 28px;text-align:center;">
-                <p style="margin:0 0 20px;font-size:20px;font-weight:700;letter-spacing:2px;color:#df9462;">Moelian · 墨莲</p>
+                <p style="margin:0 0 20px;font-size:20px;font-weight:700;letter-spacing:2px;color:#df9462;">moelian</p>
                 <h1 style="margin:0 0 20px;font-size:22px;font-weight:600;color:#40362f;">${title}</h1>
                 <div style="margin:0 auto 24px;padding:16px 20px;background:#fffaf1;border-radius:12px;border:1px dashed #e6c6a3;">
                   <span style="font-size:36px;font-weight:700;letter-spacing:10px;color:#40362f;">${code}</span>
                 </div>
-                <p style="margin:0 0 12px;font-size:15px;line-height:1.7;color:#40362f;">请在 ${validity}内使用此验证码。</p>
-                <p style="margin:0;font-size:13px;line-height:1.8;color:#71665d;">请勿将验证码提供给他人。<br>若非本人操作，请忽略此邮件。</p>
+                <p style="margin:0 0 12px;font-size:15px;line-height:1.7;color:#40362f;">${validity}内有效，请勿泄露给他人</p>
+                <p style="margin:0;font-size:13px;line-height:1.8;color:#71665d;">非本人操作请忽略此邮件</p>
               </td>
             </tr>
           </table>
