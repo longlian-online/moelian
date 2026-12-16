@@ -31,10 +31,10 @@ const RAW_HTTP_METHOD_DECORATORS = new Set([
 
 const MESSAGES = {
   crossModuleEncapsulation:
-    '跨模块导入仅允许引用目标模块的 *.module.ts 或 *.service.ts，禁止穿透导入内部实现（{{target}}）。',
+    '跨模块导入仅允许引用目标模块顶层的 *.module.ts 或 *.service.ts，禁止穿透导入内部实现或私有子目录（{{target}}）。',
   controllerNoCrossModule: '业务 Controller 禁止跨模块导入（{{target}}），请仅注入本模块 Service。',
   controllerNoInternalLayer:
-    '业务 Controller 禁止直接导入本模块 Repository 或 Mapper（{{target}}），请经由 Service 编排。',
+    '业务 Controller 禁止直接导入本模块 Repository、Mapper 或私有子目录实现（{{target}}），请经由顶层 Service 编排。',
   repositoryNoCrossModule: 'Repository 禁止跨模块导入（{{target}}），跨模块编排请收口到 Service。',
   repositoryNoUpperLayer:
     'Repository 禁止反向导入本模块 Controller、Service 或 Mapper（{{target}}）。',
@@ -235,7 +235,10 @@ export const apiArchitecture: OxlintRule = {
               return;
             }
           } else {
-            if (isController && CONTROLLER_FORBIDDEN_INTERNAL_RE.test(targetRest)) {
+            if (
+              isController &&
+              (targetRest.includes('/') || CONTROLLER_FORBIDDEN_INTERNAL_RE.test(targetRest))
+            ) {
               context.report({
                 node: sourceNode,
                 messageId: 'controllerNoInternalLayer',
