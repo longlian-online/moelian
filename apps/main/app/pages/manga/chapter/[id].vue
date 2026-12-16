@@ -166,6 +166,7 @@ watch(
 const currentChapter = computed(() => chapters.value[currentChapterIndex.value]);
 
 const { getProgress, saveMangaProgress } = useReadingProgress();
+const shelfStore = useUserShelfStore();
 const savedProgress = getProgress('manga', chapterId.value);
 const initialPageIndex = ref(
   savedProgress?.position.kind === 'manga' ? savedProgress.position.pageIndex : 0,
@@ -173,23 +174,42 @@ const initialPageIndex = ref(
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const currentPageIndex = ref(initialPageIndex.value);
 
-const persistPageProgress = () => {
+const persistPageProgress = (flushCloud = false) => {
   if (!currentChapter.value || !sortedUrls.value.length) return;
+  const workId = chapterWork.value?.id;
+  const totalPages = sortedUrls.value.length;
+  const clampedPage = Math.min(Math.max(0, Math.floor(currentPageIndex.value)), totalPages - 1);
   saveMangaProgress({
+    workId,
     chapterId: chapterId.value,
     chapterNo: currentChapter.value.sortOrder,
-    pageIndex: currentPageIndex.value,
-    totalPages: sortedUrls.value.length,
+    pageIndex: clampedPage,
+    totalPages,
   });
+  if (workId) {
+    const payload = {
+      chapterId: chapterId.value,
+      position: { kind: 'manga' as const, pageIndex: clampedPage, totalPages },
+      clientUpdatedAt: new Date().toISOString(),
+    };
+    if (flushCloud) {
+      void shelfStore.upsertHistory(workId, payload);
+    } else {
+      shelfStore.scheduleHistorySync(workId, payload);
+    }
+  }
 };
 
 const savePageProgress = (pageIndex: number) => {
   currentPageIndex.value = pageIndex;
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(persistPageProgress, 400);
+  saveTimer = setTimeout(persistPageProgress, 400, false);
 };
 
-const handlePageHide = () => persistPageProgress();
+const handlePageHide = () => {
+  persistPageProgress(true);
+  shelfStore.flushHistorySync(chapterWork.value?.id);
+};
 
 const reachedChapterEnd = ref(false);
 const classificationDismissed = ref(false);
@@ -224,6 +244,17 @@ const showFloatingClassification = computed(
 
 onMounted(() => {
   window.addEventListener('pagehide', handlePageHide);
+  let initialSynced = false;
+  watch(
+    [() => sortedUrls.value.length, () => chapterWork.value?.id ?? null],
+    ([len, workId]) => {
+      if (!initialSynced && len > 0 && workId && currentChapter.value) {
+        initialSynced = true;
+        persistPageProgress(false);
+      }
+    },
+    { immediate: true },
+  );
   watch(
     [currentPageIndex, sortedUrls, doublePageActive, hasSeenReadingGuide],
     ([pageIndex, urls, doublePage, guideSeen]) => {
@@ -239,7 +270,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', handlePageHide);
   if (saveTimer) clearTimeout(saveTimer);
-  persistPageProgress();
+  persistPageProgress(true);
+  shelfStore.flushHistorySync(chapterWork.value?.id);
 });
 
 const chapterSeoTitle = computed(() => {

@@ -1,3 +1,4 @@
+import type { UserReadingProgressSummary } from '@moelian/contracts/user';
 import type {
   MangaReadingPosition,
   NovelReadingPosition,
@@ -29,6 +30,7 @@ const isReadingProgress = (value: unknown): value is ReadingProgress => {
   if (
     progress.version !== STORE_VERSION ||
     (progress.contentType !== 'manga' && progress.contentType !== 'novel') ||
+    (progress.workId !== undefined && !isFiniteNonNegative(progress.workId)) ||
     !isFiniteNonNegative(progress.chapterId) ||
     !isFiniteNonNegative(progress.chapterNo) ||
     !isFiniteNonNegative(progress.updatedAt) ||
@@ -93,6 +95,9 @@ const writeStore = (store: ReadingProgressStore) => {
 const getProgress = (contentType: ReadingContentType, chapterId: number): ReadingProgress | null =>
   readStore().records[recordKey(contentType, chapterId)] ?? null;
 
+const listAllProgress = (): Array<ReadingProgress> =>
+  Object.values(readStore().records).toSorted((left, right) => right.updatedAt - left.updatedAt);
+
 const findLatestProgress = (
   contentType: ReadingContentType,
   chapterIds: Array<number>,
@@ -113,6 +118,7 @@ const saveProgress = (progress: ReadingProgress) => {
 };
 
 const saveMangaProgress = (input: {
+  workId?: number;
   chapterId: number;
   chapterNo: number;
   pageIndex: number;
@@ -127,6 +133,7 @@ const saveMangaProgress = (input: {
   saveProgress({
     version: STORE_VERSION,
     contentType: 'manga',
+    workId: input.workId,
     chapterId: input.chapterId,
     chapterNo: input.chapterNo,
     updatedAt: Date.now(),
@@ -135,6 +142,7 @@ const saveMangaProgress = (input: {
 };
 
 const saveNovelProgress = (input: {
+  workId?: number;
   chapterId: number;
   chapterNo: number;
   percentage: number;
@@ -150,6 +158,7 @@ const saveNovelProgress = (input: {
   saveProgress({
     version: STORE_VERSION,
     contentType: 'novel',
+    workId: input.workId,
     chapterId: input.chapterId,
     chapterNo: input.chapterNo,
     updatedAt: Date.now(),
@@ -157,9 +166,52 @@ const saveNovelProgress = (input: {
   });
 };
 
+const seedFromCloudProgress = (
+  workId: number,
+  contentType: ReadingContentType,
+  progress: UserReadingProgressSummary,
+) => {
+  if (!progress.chapterAvailable || progress.chapterId === null) return;
+  const cloudUpdatedAt = Date.parse(progress.lastReadAt);
+  const existing = getProgress(contentType, progress.chapterId);
+  if (existing && Number.isFinite(cloudUpdatedAt) && existing.updatedAt >= cloudUpdatedAt) {
+    return;
+  }
+
+  saveProgress({
+    version: STORE_VERSION,
+    contentType,
+    workId,
+    chapterId: progress.chapterId,
+    chapterNo: progress.chapterIndex ?? 1,
+    updatedAt: Number.isFinite(cloudUpdatedAt) ? cloudUpdatedAt : Date.now(),
+    position: progress.position,
+  });
+};
+
+const removeWorkProgress = (workIds: Array<number>) => {
+  if (workIds.length === 0) return;
+  const targetSet = new Set(workIds);
+  const store = readStore();
+  const nextRecords = Object.fromEntries(
+    Object.entries(store.records).filter(
+      ([, record]) => record.workId === undefined || !targetSet.has(record.workId),
+    ),
+  );
+  writeStore({ version: STORE_VERSION, records: nextRecords });
+};
+
+const clearAllProgress = () => {
+  writeStore(emptyStore());
+};
+
 export const useReadingProgress = () => ({
   getProgress,
+  listAllProgress,
   findLatestProgress,
   saveMangaProgress,
   saveNovelProgress,
+  seedFromCloudProgress,
+  removeWorkProgress,
+  clearAllProgress,
 });

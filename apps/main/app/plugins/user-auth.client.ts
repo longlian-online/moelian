@@ -2,9 +2,21 @@ const VISIBILITY_RESYNC_COOLDOWN_MS = 30_000;
 
 export default defineNuxtPlugin((nuxtApp) => {
   const authStore = useUserAuthStore();
+  const shelfStore = useUserShelfStore();
   let started = false;
   let lastSyncedAt = 0;
   let stopListeners: (() => void) | undefined;
+
+  const stopUserWatch = watch(
+    () => authStore.user?.id ?? null,
+    (nextId, prevId) => {
+      if (nextId !== null) {
+        void shelfStore.mergeLocalProgressIfNeeded();
+      } else if (prevId !== null) {
+        shelfStore.resetState();
+      }
+    },
+  );
 
   const syncSession = (silent: boolean) => {
     lastSyncedAt = Date.now();
@@ -41,6 +53,7 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
+      stopUserWatch();
       stopListeners?.();
     });
   }

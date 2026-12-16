@@ -4,6 +4,7 @@ import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 const props = defineProps<{ compact?: boolean }>();
 const menuOpen = defineModel<boolean>('menuOpen', { default: false });
 
+const router = useRouter();
 const authStore = useUserAuthStore();
 const { user, loading, signingOut, avatarInitial } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
@@ -26,6 +27,11 @@ const openAccountView = (nextView: UserAccountDialogView) => {
   const triggerEl = resolveTriggerElement();
   menuOpen.value = false;
   openDialog(nextView, triggerEl);
+};
+
+const navigateToShelf = (tab?: 'history') => {
+  menuOpen.value = false;
+  void router.push(tab === 'history' ? { path: '/shelf', query: { tab: 'history' } } : '/shelf');
 };
 
 const closeAndRestoreFocus = () => {
@@ -99,6 +105,31 @@ const handleSignOut = async () => {
             </div>
           </div>
         </div>
+
+        <div class="account-popover-actions">
+          <button
+            type="button"
+            class="account-popover-item"
+            :disabled="signingOut"
+            @click="navigateToShelf()"
+          >
+            <v-icon icon="mdi-bookshelf" size="18" class="account-popover-icon" />
+            <span class="account-popover-label">我的书架</span>
+            <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" />
+          </button>
+          <button
+            type="button"
+            class="account-popover-item"
+            :disabled="signingOut"
+            @click="navigateToShelf('history')"
+          >
+            <v-icon icon="mdi-history" size="18" class="account-popover-icon" />
+            <span class="account-popover-label">阅读历史</span>
+            <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" />
+          </button>
+        </div>
+
+        <div class="account-popover-divider" />
 
         <div class="account-popover-actions">
           <button

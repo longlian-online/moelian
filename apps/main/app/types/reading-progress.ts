@@ -18,6 +18,7 @@ type ReadingPosition = MangaReadingPosition | NovelReadingPosition;
 export interface ReadingProgress {
   version: 1;
   contentType: ReadingContentType;
+  workId?: number;
   chapterId: number;
   chapterNo: number;
   updatedAt: number;

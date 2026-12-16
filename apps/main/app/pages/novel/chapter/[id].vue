@@ -53,6 +53,7 @@ const quoteShareCardRef = useTemplateRef<{ generateCard: () => Promise<void> }>(
   'quoteShareCardRef',
 );
 const { getProgress, saveNovelProgress } = useReadingProgress();
+const shelfStore = useUserShelfStore();
 let initialNovelPosition: NovelReadingPosition | null = null;
 const isRestoringProgress = ref(false);
 let progressSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -193,15 +194,29 @@ const measureNovelPosition = () => {
   };
 };
 
-const persistNovelProgress = () => {
+const persistNovelProgress = (flushCloud = false) => {
   if (currentChapter.value.id === 0) return;
+  const workId = chapterData.value?.work.id;
   saveNovelProgress({
+    workId,
     chapterId: chapterId.value,
     chapterNo: currentChapter.value.sortOrder,
     percentage: pendingNovelPosition.percentage,
     anchorIndex: pendingNovelPosition.anchorIndex,
     offsetRatio: pendingNovelPosition.offsetRatio,
   });
+  if (workId) {
+    const payload = {
+      chapterId: chapterId.value,
+      position: { ...pendingNovelPosition },
+      clientUpdatedAt: new Date().toISOString(),
+    };
+    if (flushCloud) {
+      void shelfStore.upsertHistory(workId, payload);
+    } else {
+      shelfStore.scheduleHistorySync(workId, payload);
+    }
+  }
 };
 
 const reachedChapterEnd = ref(false);
@@ -287,7 +302,8 @@ let restoreTimer: ReturnType<typeof setTimeout> | undefined;
 
 const handleNovelPageHide = () => {
   if (!isRestoringProgress.value) measureNovelPosition();
-  persistNovelProgress();
+  persistNovelProgress(true);
+  shelfStore.flushHistorySync(chapterData.value?.work.id);
 };
 
 onMounted(() => {
@@ -317,10 +333,15 @@ onMounted(() => {
     },
     { immediate: true, flush: 'post' },
   );
+  let initialNovelSynced = false;
   watch(
     () => !isLoading.value && !loadFailed.value && loadedContent.value.length > 0,
     (ready) => {
       if (ready && !initialNovelPosition) recordNovelEnd();
+      if (ready && !initialNovelSynced) {
+        initialNovelSynced = true;
+        persistNovelProgress(false);
+      }
     },
     { immediate: true, flush: 'post' },
   );

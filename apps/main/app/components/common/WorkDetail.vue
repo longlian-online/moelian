@@ -50,9 +50,42 @@ onMounted(() => {
   );
 });
 
-const { findLatestProgress } = useReadingProgress();
+const { findLatestProgress, seedFromCloudProgress } = useReadingProgress();
+const authStore = useUserAuthStore();
+const shelfStore = useUserShelfStore();
+const { openDialog: openAccountDialog } = useUserAccountDialogStore();
+const { $tip } = useNuxtApp();
 const continueProgress = ref<ReadingProgress | null>(null);
 const readCopyrightId = useId();
+const inShelf = computed(() => shelfStore.workStates[workId.value]?.inShelf ?? false);
+const shelfToggling = computed(() => Boolean(shelfStore.togglingWorkIds[workId.value]));
+
+const refreshLocalContinueProgress = () => {
+  const chapters = workDetail.value?.chapters;
+  continueProgress.value = chapters
+    ? findLatestProgress(
+        props.contentType,
+        chapters.map((chapter) => chapter.id),
+      )
+    : null;
+};
+
+const handleToggleShelf = async () => {
+  if (!validWorkId.value || shelfToggling.value) return;
+  if (!authStore.isLoggedIn) {
+    $tip('请先登录后加入书架', { color: 'info' });
+    openAccountDialog('login');
+    return;
+  }
+  try {
+    const savedNow = await shelfStore.toggleShelf(workId.value);
+    $tip(savedNow ? '已加入书架' : '已移出书架，阅读记录已保留', {
+      color: savedNow ? 'success' : 'info',
+    });
+  } catch (error: unknown) {
+    $tip(resolveOrpcErrorMessage(error, '操作失败，请重试'), { color: 'error' });
+  }
+};
 
 const showShareDialog = ref(false);
 const descriptionElement = useTemplateRef<HTMLElement>('descriptionElement');
@@ -110,13 +143,20 @@ if (import.meta.server && requestEvent) {
 onMounted(() => {
   watch(
     () => workDetail.value?.chapters,
-    (chapters) => {
-      continueProgress.value = chapters
-        ? findLatestProgress(
-            props.contentType,
-            chapters.map((chapter) => chapter.id),
-          )
-        : null;
+    () => {
+      refreshLocalContinueProgress();
+    },
+    { immediate: true },
+  );
+  watch(
+    [() => authStore.user?.id ?? null, workId],
+    async ([userId, nextWorkId]) => {
+      if (userId === null || nextWorkId <= 0) return;
+      const state = await shelfStore.fetchWorkState(nextWorkId);
+      if (state?.readingProgress) {
+        seedFromCloudProgress(nextWorkId, props.contentType, state.readingProgress);
+        refreshLocalContinueProgress();
+      }
     },
     { immediate: true },
   );
@@ -401,7 +441,7 @@ useSeoMeta({
 
           <v-skeleton-loader v-else type="heading, text, text, paragraph, paragraph, button" />
           <div v-if="workDetail && !pending" class="detail-action-button">
-            <div class="read-action-content">
+            <div class="detail-action-row">
               <v-btn
                 class="start-read-btn"
                 :class="{ 'has-progress': continueProgress }"
@@ -419,19 +459,33 @@ useSeoMeta({
                 </div>
                 <template v-else>开始阅读</template>
               </v-btn>
+              <v-btn
+                class="btn-shelf"
+                :class="{ 'is-saved': inShelf }"
+                variant="flat"
+                :elevation="0"
+                :loading="shelfToggling"
+                :disabled="shelfToggling"
+                @click="handleToggleShelf"
+              >
+                <v-icon start :icon="inShelf ? 'mdi-check' : 'mdi-plus'" size="18" />
+                <span>{{ inShelf ? '已在书架' : '加入书架' }}</span>
+              </v-btn>
+            </div>
+            <div class="detail-action-footer">
               <p :id="readCopyrightId" class="read-copyright">
                 仅个人学习，禁止转载。<br />
                 原作版权归作者，有条件请支持原作者。
               </p>
+              <img
+                class="notebook-doodle notebook-doodle--info"
+                :src="notebookArtwork[1]"
+                alt=""
+                aria-hidden="true"
+                width="600"
+                height="600"
+              />
             </div>
-            <img
-              class="notebook-doodle notebook-doodle--info"
-              :src="notebookArtwork[1]"
-              alt=""
-              aria-hidden="true"
-              width="600"
-              height="600"
-            />
           </div>
         </div>
       </section>
@@ -804,15 +858,15 @@ useSeoMeta({
 .detail-action-button {
   margin-top: 24px;
   display: flex;
-  align-items: center;
-}
-.read-action-content {
-  flex: 1;
-  min-width: 0;
-  display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: stretch;
+  gap: 10px;
+}
+.detail-action-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
 }
 .read-copyright {
   border-inline-start: 2px solid rgb(var(--v-theme-warning));
@@ -821,18 +875,19 @@ useSeoMeta({
   font-size: 13px;
   font-weight: 700;
   line-height: 1.5;
+  margin: 0;
 }
 .continue-read-content {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 .continue-read-progress {
   position: relative;
   display: flex;
   align-items: baseline;
   gap: 7px;
-  padding: 0 0 4px 14px;
+  padding: 0 0 4px 12px;
   border-left: 1px solid rgba(255, 255, 255, 0.35);
   font-size: 12px;
   font-weight: 700;
@@ -847,7 +902,7 @@ useSeoMeta({
   position: absolute;
   right: 0;
   bottom: 0;
-  left: 14px;
+  left: 12px;
   height: 2px;
   border-radius: 9999px;
   background: linear-gradient(to right, rgba(255, 255, 255, 0.9), transparent);
@@ -858,12 +913,12 @@ useSeoMeta({
   background: #ff758c !important;
   color: white !important;
   font-weight: 900 !important;
-  padding: 0 48px !important;
+  padding: 0 40px !important;
   border-radius: 12px !important;
   box-shadow: 0 10px 20px rgba(255, 117, 140, 0.2) !important;
   transition: all 0.2s ease !important;
-  letter-spacing: 0.1em !important;
-  font-size: 16px !important;
+  letter-spacing: 0.08em !important;
+  font-size: 15px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -873,8 +928,44 @@ useSeoMeta({
   transform: scale(0.98);
 }
 .start-read-btn.has-progress {
-  padding-right: 28px !important;
-  padding-left: 28px !important;
+  padding-right: 22px !important;
+  padding-left: 22px !important;
+}
+.detail-action-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+  width: 100%;
+}
+.btn-shelf {
+  height: 48px !important;
+  padding-inline: 18px !important;
+  border-radius: 12px !important;
+  background: #fff7f2 !important;
+  border: 1.5px solid #e7cdc0 !important;
+  color: #9e5c4a !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+  text-transform: none !important;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.btn-shelf:hover {
+  background: #f9ebe2 !important;
+}
+.btn-shelf.is-saved {
+  background: #f5e3da !important;
+  border-color: #dfbfb0 !important;
+  color: #a24d37 !important;
+}
+.detail-main-container--mobile .detail-action-row {
+  flex-wrap: wrap;
+}
+.detail-main-container--mobile .btn-shelf {
+  width: 100%;
+  height: 42px !important;
 }
 @media (max-width: 960px) {
   .detail-main-container {
@@ -1296,13 +1387,11 @@ useSeoMeta({
   height: 80px;
 }
 .detail-action-button {
-  gap: 16px;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  gap: 10px;
 }
 .notebook-doodle--info {
   margin-left: auto;
-  width: clamp(64px, 8vw, 100px);
+  width: clamp(64px, 8vw, 96px);
   height: auto;
   aspect-ratio: 1;
   flex-shrink: 0;

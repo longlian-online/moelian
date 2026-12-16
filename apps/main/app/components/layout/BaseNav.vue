@@ -21,6 +21,7 @@ const links = [
   { to: '/manga', label: '漫画' },
   { to: '/novel', label: '小说' },
   { to: '/classify', label: '分类' },
+  { to: '/shelf', label: '书架' },
   { to: '/contact', label: '反馈' },
 ];
 const isActive = (path: string) => route.path === path || route.path.startsWith(`${path}/`);
