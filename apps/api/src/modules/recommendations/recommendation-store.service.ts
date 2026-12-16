@@ -250,6 +250,7 @@ export class RecommendationStoreService {
         if (members.length > 0) {
           const cached = new Set<number>();
           for (const member of members) {
+            // 跳过空集哨兵占位符（用于缓存「真源为空」防止每次请求穿透查 PG）。
             if (member === EXCLUSION_EMPTY_SENTINEL) continue;
             const id = Number(member);
             if (Number.isInteger(id) && id > 0) {
@@ -317,6 +318,7 @@ export class RecommendationStoreService {
       const exists = await this.redis.exists(cacheKey);
       if (exists === 1) {
         const pipeline = this.redis.pipeline();
+        // 移除此前可能写入的空集哨兵，再追加真实排除作品 ID。
         pipeline.srem(cacheKey, EXCLUSION_EMPTY_SENTINEL);
         pipeline.sadd(cacheKey, String(workId));
         pipeline.expire(cacheKey, RECOMMENDATION_CACHE_TTL.exclusionCacheSec);

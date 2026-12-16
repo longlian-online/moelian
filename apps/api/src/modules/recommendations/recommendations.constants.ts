@@ -20,6 +20,7 @@ export const RECOMMENDATION_LIMITS = {
   maxLatestBatchSize: 100,
 } as const;
 
+// Redis Set 无法保存空集合，写入空集哨兵占位以区分「缓存未命中」与「真源为空」，防缓存穿透。
 export const EXCLUSION_EMPTY_SENTINEL = '__empty__';
 
 export interface RecommendationSubject {
