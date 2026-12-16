@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { HotRecallService } from '#modules/recommendations/hot-recall.service.ts';
-import { LatestRecallService } from '#modules/recommendations/latest-recall.service.ts';
+import { HotRecallService } from '#modules/recommendations/channels/hot-recall.service.ts';
+import { LatestRecallService } from '#modules/recommendations/channels/latest-recall.service.ts';
 import type { RecommendationConfigService } from '#modules/recommendations/recommendation-config.service.ts';
 import type { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
 import { RecommendationsMapper } from '#modules/recommendations/recommendations.mapper.ts';

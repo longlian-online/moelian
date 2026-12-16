@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
-import { RecommendationStoreService } from './recommendation-store.service.ts';
-import { RECOMMENDATION_LIMITS } from './recommendations.constants.ts';
+import { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
+import { RECOMMENDATION_LIMITS } from '#modules/recommendations/recommendations.constants.ts';
 import type {
   LatestCursorState,
   LatestScanMeta,
@@ -12,8 +12,8 @@ import type {
   RecallChannelMeta,
   RecallChannelResult,
   RecallContext,
-} from './recommendations.constants.ts';
-import { RecommendationsRepository } from './recommendations.repository.ts';
+} from '#modules/recommendations/recommendations.constants.ts';
+import { RecommendationsRepository } from '#modules/recommendations/recommendations.repository.ts';
 
 /** 将单次 DB 批量拉取行数限制在 [20, maxLatestBatchSize]，兼顾查询往返次数与过度扫描开销。 */
 const clampBatchSize = (desired: number): number =>

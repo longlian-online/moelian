@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 
 import { AppConfigsModule } from '#modules/app-configs/app-configs.module.ts';
+import { HotRecallService } from '#modules/recommendations/channels/hot-recall.service.ts';
+import { LatestRecallService } from '#modules/recommendations/channels/latest-recall.service.ts';
 import { WorksModule } from '#modules/works/works.module.ts';
 
 import { AdminRecommendationsController } from './admin-recommendations.controller.ts';
-import { HotRecallService } from './hot-recall.service.ts';
-import { LatestRecallService } from './latest-recall.service.ts';
 import { PublicRecommendationsController } from './public-recommendations.controller.ts';
 import { RecommendationConfigService } from './recommendation-config.service.ts';
 import { RecommendationHeatService } from './recommendation-heat.service.ts';

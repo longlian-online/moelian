@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { LatestRecallService } from '#modules/recommendations/latest-recall.service.ts';
+import { LatestRecallService } from '#modules/recommendations/channels/latest-recall.service.ts';
 import type { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
 import { createAnonSubject } from '#modules/recommendations/recommendations.constants.ts';
 import type {

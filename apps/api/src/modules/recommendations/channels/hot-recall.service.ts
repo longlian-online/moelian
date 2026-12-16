@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 
-import { RecommendationStoreService } from './recommendation-store.service.ts';
-import { RECOMMENDATION_LIMITS } from './recommendations.constants.ts';
+import { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
+import { RECOMMENDATION_LIMITS } from '#modules/recommendations/recommendations.constants.ts';
 import type {
   RecallCandidate,
   RecallChannel,
   RecallChannelResult,
   RecallContext,
-} from './recommendations.constants.ts';
+} from '#modules/recommendations/recommendations.constants.ts';
 
 /** 热度路召回通道：从 Redis 分区热榜拉取候选并在内存中过滤长期排除与短期已推作品。 */
 @Injectable()
