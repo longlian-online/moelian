@@ -13,7 +13,7 @@
 
 - Commit 格式：`<type>(<scope>): <中文主题>`，主题最多 50 字符。
 - 允许的 `type`：`upd`、`feat`、`fix`、`docs`、`style`、`refactor`、`chore`、`revert`（Merge commit 可保留 Git 默认消息）。
-- `pnpm install` 自动激活 [lefthook.yml](../../lefthook.yml)：`pre-commit` 对暂存文件并行执行 `oxfmt --check`、Oxlint/Vize 与 `cspell` 只读检查；`commit-msg` 校验中文 Conventional Commits 格式。
+- `pnpm install` 自动激活 [lefthook.yml](../../lefthook.yml)：`pre-commit` 对暂存文件并行执行 `oxfmt --check`、Oxlint/Vize（[scripts/lint-staged.mts](../../scripts/lint-staged.mts)）与 `cspell` 只读检查；`commit-msg` 通过跨平台脚本 [scripts/commit-msg.mts](../../scripts/commit-msg.mts) 校验中文 Conventional Commits 格式（统一经 `pnpm exec node` 调用，无 POSIX `sh`/`grep` 依赖）。
 
 ## PR、测试服验收与 AI 评审
 

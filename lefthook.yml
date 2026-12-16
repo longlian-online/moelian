@@ -5,11 +5,11 @@ pre-commit:
       run: pnpm exec oxfmt --check --no-error-on-unmatched-pattern {staged_files}
     - name: lint
       glob: '*.{js,mjs,cjs,ts,tsx,mts,cts,vue}'
-      run: node scripts/lint-staged.mts {staged_files}
+      run: pnpm exec node scripts/lint-staged.mts {staged_files}
     - name: spell
       run: pnpm exec cspell --dot --no-progress --no-must-find-files {staged_files}
 
 commit-msg:
   jobs:
     - name: conventional-commit
-      run: sh .githooks/commit-msg "{1}"
+      run: pnpm exec node scripts/commit-msg.mts "{1}"

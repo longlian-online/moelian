@@ -4,8 +4,8 @@
 
 ## 运行时与初始化
 
-- **版本强校验**：Node 版本以 [.node-version](../../.node-version) 为准，pnpm 版本以 [package.json](../../package.json) 的 `packageManager` 为准，[pnpm-workspace.yaml](../../pnpm-workspace.yaml) 启用 `engineStrict: true`。
-- **安装与准备**：执行 `pnpm install` 会通过 `prepare` 自动激活 Lefthook Git 钩子、生成 Prisma Client 并准备 Nuxt 类型。缺少生成产物时运行 `pnpm prepare`（或单独执行 `pnpm db:generate` 与 `pnpm -F @moelian/main exec nuxt prepare`）。
+- **版本强校验与跨平台基础**：Node 版本以 [.node-version](../../.node-version) 为准（[package.json](../../package.json) 的 `engines.node` 约束 `>=26.0.0`），pnpm 版本以 `packageManager` 为准（pnpm 12 自动接管），[pnpm-workspace.yaml](../../pnpm-workspace.yaml) 启用 `engineStrict: true`。根目录 [.gitattributes](../../.gitattributes) 统一文本文件 LF 换行；执行 `pnpm dev doctor` 可核对本机 Node / pnpm 与期望版本偏差及 Windows 软链状态。
+- **安装与准备（免 Docker）**：仅改前端、跑 `pnpm check` 与常规 `pnpm test` 无需 Docker。执行 `pnpm install` 会通过 `prepare` 自动激活 Lefthook Git 钩子、生成 Prisma Client 并准备 Nuxt 类型。缺少生成产物时运行 `pnpm prepare`（或单独执行 `pnpm db:generate` 与 `pnpm -F @moelian/main exec nuxt prepare`）。
 - **工具维护的生成产物**：`packages/db/src/generated/prisma/`、`apps/admin/src/routeTree.gen.ts`、`.nuxt/`、`.output/`、`dist/` 与 `node_modules/` 均由工具生成维护，禁止手工编辑。
 
 ## 本地与多环境开发编排（`pnpm dev`）
@@ -21,7 +21,7 @@
 | 仅启动本地 API                 | `pnpm dev --api`                                                 | 本地 PG 17 + API 服务 + Scalar `/docs`                                                                                                                        |
 | 辅助运维                       | `pnpm dev doctor` / `pnpm dev down` / `--reset` / `--no-gateway` | 环境体检与发现清单 / 停容器（PG + Redis + Caddy）/ 重建本地库（仅本地 DB + `--api` 允许）/ 跳过 OrbStack HTTPS 网关                                           |
 
-- **OrbStack 网关与运行期日志**：macOS 安装 OrbStack 时自动挂载绿锁 `https://*.moelian.orb.local`，否则优雅降级至 `localhost` 端口；运行期采用静默启动 + 源头降噪 + 单键聚焦切换（`a`/`1`/`2`/`3`/`e`/`r`/`u`/`c`/`h`/`q`），完整原始日志同步写入 `.local/logs/{api,admin,main}.log`。
+- **OrbStack 网关、跨平台降级与运行期日志**：macOS 安装 OrbStack 时自动挂载绿锁 `https://*.moelian.orb.local`，Linux / Windows（Docker Engine / Docker Desktop）及无 OrbStack 环境优雅降级至 `localhost` 端口并按平台输出容器安装指引；运行期采用静默启动 + 源头降噪 + 单键聚焦切换（`a`/`1`/`2`/`3`/`e`/`r`/`u`/`c`/`h`/`q`），完整原始日志同步写入 `.local/logs/{api,admin,main}.log`。
 - **环境变量红线**：自定义环境通过根目录 `.env`（`-e env`）或任意 `.env.<name>.local`（`-e <name>`，如 `.env.sit.local` / `.env.pre.local` / `.env.uat.local`）声明，非 dev 专用文件可通过 `MOELIAN_DEV_IGNORE=true` 跳过交互扫描。`compose.yaml` 仅限本地开发。严禁读取、修改或提交本地真实 `.env` / `.env.*` 文件。
 - **独立数据库命令**：支持 `pnpm db:up`、`pnpm db:down`、`pnpm db:migrate`、`pnpm db:seed`、`pnpm db:reset`、`pnpm db:status`。
 

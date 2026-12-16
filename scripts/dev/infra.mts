@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 
 import { log, note, spinner } from '@clack/prompts';
@@ -14,9 +14,43 @@ import {
   ORBSTACK_DOMAINS,
   resolveConfiguredPorts,
 } from './profile.mts';
-import type { ResolvedDevProfile } from './profile.mts';
-import { detectRuntime, isHostnameResolvable, isPortInUse } from './runtime.mts';
-import type { RuntimeProbeResult } from './runtime.mts';
+import type { DevPorts, DiscoveredEnvEntry, ResolvedDevProfile } from './profile.mts';
+import {
+  compareToolchainVersion,
+  detectRuntime,
+  isHostnameResolvable,
+  isPortInUse,
+  readExpectedToolchain,
+} from './runtime.mts';
+import type { ExpectedToolchain, RuntimeProbeResult } from './runtime.mts';
+
+interface DevDoctorPortStatus {
+  api: boolean;
+  admin: boolean;
+  main: boolean;
+  db: boolean;
+  redis: boolean;
+}
+
+export interface DevDoctorReportInput {
+  runtime: RuntimeProbeResult;
+  expectedToolchain: ExpectedToolchain;
+  platform: NodeJS.Platform;
+  ports: DevPorts;
+  portStatus: DevDoctorPortStatus;
+  discoveredEnvs: Array<Pick<DiscoveredEnvEntry, 'name' | 'fileName'>>;
+  storageLabel: string;
+  storageExists: boolean;
+  apiHost: string;
+  orbApiDns: boolean;
+  hasLegacyEnvLocal: boolean;
+  windowsSymlinkBroken?: boolean;
+}
+
+export interface DevDoctorReport {
+  lines: Array<string>;
+  tip: string | null;
+}
 
 const formatOk = (text: string): string => `${pc.green('✓')} ${text}`;
 const formatWarn = (text: string): string => `${pc.yellow('!')} ${text}`;
@@ -29,16 +63,55 @@ const commandFailureDetail = (stderr: string, stdout: string, fallback = ''): st
   return outText.length > 0 ? outText : fallback;
 };
 
-const formatNoDockerGuidance = (): string =>
-  [
+export const formatNoDockerGuidance = (platform: NodeJS.Platform = process.platform): string => {
+  const containerOptionLines =
+    platform === 'darwin'
+      ? [
+          `  1. ${pc.cyan('OrbStack (recommended)')} - PG 17 + HTTPS *.moelian.orb.local`,
+          `     ${pc.dim('brew install --cask orbstack')}`,
+        ]
+      : platform === 'win32'
+        ? [
+            `  1. ${pc.cyan('Docker Desktop (WSL2 backend)')} - PG 17 + Redis 7 on localhost`,
+            `     ${pc.dim('winget install Docker.DockerDesktop  (or https://docs.docker.com/desktop/setup/install/windows-install/)')}`,
+          ]
+        : [
+            `  1. ${pc.cyan('Docker Engine + Compose plugin')} - PG 17 + Redis 7 on localhost`,
+            `     ${pc.dim('https://docs.docker.com/engine/install/  (start daemon: sudo systemctl start docker)')}`,
+          ];
+
+  const remoteApiCommand =
+    platform === 'win32'
+      ? 'copy .env.sit.example .env.sit.local  ->  pnpm dev --main -e sit'
+      : 'cp .env.sit.example .env.sit.local && pnpm dev --main -e sit';
+
+  return [
     'Docker engine is not running. Choose one option:',
     '',
-    `  1. ${pc.cyan('OrbStack (recommended)')} - PG 17 + HTTPS *.moelian.orb.local`,
-    `     ${pc.dim('brew install --cask orbstack')}`,
+    ...containerOptionLines,
     `  2. ${pc.cyan('Existing local PostgreSQL')} - set DATABASE_URL in .env and run with -e env`,
     `     ${pc.dim('DATABASE_URL="postgresql://user:pass@127.0.0.1:5432/moelian?schema=public"')}`,
     `  3. ${pc.cyan('Remote API (no Docker)')} - create .env.<name>.local with frontend API URL`,
-    `     ${pc.dim('cp .env.sit.example .env.sit.local && pnpm dev --main -e sit')}`,
+    `     ${pc.dim(remoteApiCommand)}`,
+  ].join('\n');
+};
+
+export const formatNoDockerDoctorTip = (platform: NodeJS.Platform = process.platform): string => {
+  if (platform === 'darwin') {
+    return 'Tip: install OrbStack (brew install --cask orbstack) for local PG + HTTPS domains.';
+  }
+  if (platform === 'win32') {
+    return 'Tip: install Docker Desktop (WSL2 backend) for local PG + Redis, or use a remote API via .env.<name>.local.';
+  }
+  return 'Tip: install and start Docker Engine + Compose plugin for local PG + Redis, or use a remote API via .env.<name>.local.';
+};
+
+export const formatComposeFailureGuidance = (): string =>
+  [
+    'If image pull failed due to network or registry restrictions:',
+    '  1. Configure a Docker registry mirror or HTTP/HTTPS proxy in Docker / OrbStack, then retry.',
+    '  2. For frontend-only work without Docker, point .env.<name>.local to a remote API:',
+    `     ${pc.dim('pnpm dev --main -e <name>  (or --admin)')}`,
   ].join('\n');
 
 export const ensureDevInfrastructure = async (
@@ -84,6 +157,7 @@ export const ensureDevInfrastructure = async (
     if (upResult.exitCode !== 0) {
       spin.error('Container startup failed');
       const detail = commandFailureDetail(upResult.stderr, upResult.stdout);
+      note(formatComposeFailureGuidance(), 'Container startup troubleshooting');
       throw new DevCliError(`docker compose failed:\n${detail}`);
     }
     spin.stop(`Containers ready (${servicesToStart.join(', ')})`);
@@ -114,7 +188,7 @@ export const ensureDevInfrastructure = async (
     seedSpin.start(
       profile.plan.reset ? 'Resetting local dev seed...' : 'Checking local dev seed...',
     );
-    const seedRes = await execa('node', seedArgs, {
+    const seedRes = await execa(process.execPath, seedArgs, {
       cwd: profile.repoRoot,
       env: {
         ...process.env,
@@ -149,6 +223,113 @@ export const stopDevInfrastructure = async (repoRoot: string): Promise<void> => 
   spin.stop('Containers stopped');
 };
 
+const formatNodeDoctorLine = (actual: string, expected: string | null): string => {
+  const status = compareToolchainVersion(actual, expected);
+  if (status === 'match') {
+    return formatOk(`Node       ${actual} (matches .node-version)`);
+  }
+  if (status === 'mismatch' && expected !== null) {
+    return formatWarn(`Node       ${actual} (expected ${expected} from .node-version)`);
+  }
+  return formatOk(`Node       ${actual}`);
+};
+
+const formatPnpmDoctorLine = (actual: string | null, expected: string | null): string => {
+  const status = compareToolchainVersion(actual, expected);
+  if (status === 'missing') {
+    return formatWarn(
+      expected !== null
+        ? `pnpm       not found (expected ${expected} from packageManager)`
+        : 'pnpm       not found',
+    );
+  }
+  if (status === 'match' && actual !== null) {
+    return formatOk(`pnpm       ${actual} (matches packageManager)`);
+  }
+  if (status === 'mismatch' && actual !== null && expected !== null) {
+    return formatWarn(`pnpm       ${actual} (expected ${expected} from packageManager)`);
+  }
+  return formatOk(`pnpm       ${actual ?? 'unknown'}`);
+};
+
+const formatRuntimeDoctorLine = (
+  runtime: RuntimeProbeResult,
+  platform: NodeJS.Platform,
+): string => {
+  if (runtime.containerRuntime === 'orbstack') {
+    return formatOk(
+      `Runtime    OrbStack (HTTPS ${runtime.orbstackHttpsEnabled ? 'on' : 'off; run: orb config set network.https true'})`,
+    );
+  }
+  if (runtime.containerRuntime === 'docker') {
+    return platform === 'darwin'
+      ? formatWarn('Runtime    Docker (localhost fallback)')
+      : formatOk('Runtime    Docker (localhost)');
+  }
+  return formatWarn('Runtime    none (Docker not running)');
+};
+
+export const buildDevDoctorReport = (input: DevDoctorReportInput): DevDoctorReport => {
+  const { runtime, expectedToolchain, platform, ports, portStatus } = input;
+  const envListLabel =
+    input.discoveredEnvs.length > 0
+      ? input.discoveredEnvs.map((entry) => `${entry.name}(${entry.fileName})`).join(' · ')
+      : 'none (mock zero-config ready)';
+
+  const lines = [
+    formatNodeDoctorLine(runtime.nodeVersion, expectedToolchain.nodeVersion),
+    formatPnpmDoctorLine(runtime.pnpmVersion, expectedToolchain.pnpmVersion),
+    formatRuntimeDoctorLine(runtime, platform),
+    runtime.composeAvailable
+      ? formatOk('Compose    available')
+      : formatWarn('Compose    unavailable'),
+    formatInfo(
+      `Ports      api:${ports.api} ${portStatus.api ? 'busy' : 'free'} · admin:${ports.admin} ${portStatus.admin ? 'busy' : 'free'} · main:${ports.main} ${portStatus.main ? 'busy' : 'free'} · pg:${ports.db} ${portStatus.db ? 'up' : 'down'} · redis:${ports.redis} ${portStatus.redis ? 'up' : 'down'}`,
+    ),
+    formatInfo(`Envs       mock (built-in) · ${envListLabel}`),
+    formatInfo(
+      `Storage    ${input.storageLabel}(${input.storageExists ? 'ready' : 'not initialized'})`,
+    ),
+    ...(runtime.containerRuntime === 'orbstack'
+      ? [
+          formatInfo(
+            `DNS        ${input.apiHost}(${input.orbApiDns ? 'resolved' : 'pending gateway'})`,
+          ),
+        ]
+      : []),
+    ...(platform === 'win32' && input.windowsSymlinkBroken
+      ? [
+          formatWarn(
+            'Symlinks   CLAUDE.md is not a symlink (enable Windows Developer Mode & git config core.symlinks true)',
+          ),
+        ]
+      : []),
+    ...(input.hasLegacyEnvLocal
+      ? [
+          formatWarn(
+            'Legacy     .env.local is not auto-discovered; move overrides to .env or .env.<name>.local',
+          ),
+        ]
+      : []),
+  ];
+
+  return {
+    lines,
+    tip: runtime.containerRuntime === 'none' ? formatNoDockerDoctorTip(platform) : null,
+  };
+};
+
+const isWindowsClaudeSymlinkBroken = (repoRoot: string): boolean => {
+  if (process.platform !== 'win32') {
+    return false;
+  }
+  try {
+    return !lstatSync(resolve(repoRoot, 'CLAUDE.md')).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+
 export const runDevDoctor = async (repoRoot: string): Promise<void> => {
   const envVars = loadEnvFileIfExists(resolve(repoRoot, '.env')) ?? {};
   const discoveredEnvs = discoverEnvFiles(repoRoot);
@@ -157,10 +338,7 @@ export const runDevDoctor = async (repoRoot: string): Promise<void> => {
   const storageLabel = relative(repoRoot, storageDir) || '.';
   const apiHost = new URL(ORBSTACK_DOMAINS.api).hostname;
   const hasLegacyEnvLocal = existsSync(resolve(repoRoot, '.env.local'));
-  const envListLabel =
-    discoveredEnvs.length > 0
-      ? discoveredEnvs.map((entry) => `${entry.name}(${entry.fileName})`).join(' · ')
-      : 'none (mock zero-config ready)';
+  const expectedToolchain = readExpectedToolchain(repoRoot);
 
   const runtime = await detectRuntime();
   const [apiBusy, adminBusy, mainBusy, dbBusy, redisBusy, orbApiDns] = await Promise.all([
@@ -172,42 +350,29 @@ export const runDevDoctor = async (repoRoot: string): Promise<void> => {
     isHostnameResolvable(apiHost),
   ]);
 
-  const lines = [
-    formatOk(`Node       ${runtime.nodeVersion}`),
-    runtime.pnpmVersion
-      ? formatOk(`pnpm       ${runtime.pnpmVersion}`)
-      : formatWarn('pnpm       not found'),
-    runtime.containerRuntime === 'orbstack'
-      ? formatOk(
-          `Runtime    OrbStack (HTTPS ${runtime.orbstackHttpsEnabled ? 'on' : 'off; run: orb config set network.https true'})`,
-        )
-      : runtime.containerRuntime === 'docker'
-        ? formatWarn('Runtime    Docker (localhost fallback)')
-        : formatWarn('Runtime    none (Docker not running)'),
-    runtime.composeAvailable
-      ? formatOk('Compose    available')
-      : formatWarn('Compose    unavailable'),
-    formatInfo(
-      `Ports      api:${ports.api} ${apiBusy ? 'busy' : 'free'} · admin:${ports.admin} ${adminBusy ? 'busy' : 'free'} · main:${ports.main} ${mainBusy ? 'busy' : 'free'} · pg:${ports.db} ${dbBusy ? 'up' : 'down'} · redis:${ports.redis} ${redisBusy ? 'up' : 'down'}`,
-    ),
-    formatInfo(`Envs       mock (built-in) · ${envListLabel}`),
-    formatInfo(
-      `Storage    ${storageLabel}(${existsSync(storageDir) ? 'ready' : 'not initialized'})`,
-    ),
-    ...(runtime.containerRuntime === 'orbstack'
-      ? [formatInfo(`DNS        ${apiHost}(${orbApiDns ? 'resolved' : 'pending gateway'})`)]
-      : []),
-    ...(hasLegacyEnvLocal
-      ? [
-          formatWarn(
-            'Legacy     .env.local is not auto-discovered; move overrides to .env or .env.<name>.local',
-          ),
-        ]
-      : []),
-  ];
+  const report = buildDevDoctorReport({
+    runtime,
+    expectedToolchain,
+    platform: process.platform,
+    ports,
+    portStatus: {
+      api: apiBusy,
+      admin: adminBusy,
+      main: mainBusy,
+      db: dbBusy,
+      redis: redisBusy,
+    },
+    discoveredEnvs,
+    storageLabel,
+    storageExists: existsSync(storageDir),
+    apiHost,
+    orbApiDns,
+    hasLegacyEnvLocal,
+    windowsSymlinkBroken: isWindowsClaudeSymlinkBroken(repoRoot),
+  });
 
-  note(lines.join('\n'), 'moelian dev doctor');
-  if (runtime.containerRuntime === 'none') {
-    log.info('Tip: install OrbStack (brew install --cask orbstack) for local PG + HTTPS domains.');
+  note(report.lines.join('\n'), 'moelian dev doctor');
+  if (report.tip !== null) {
+    log.info(report.tip);
   }
 };
