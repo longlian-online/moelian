@@ -1,475 +1,622 @@
-import { Button, Card, Input, Label, Separator, TextField, Tooltip } from '@heroui/react';
-import { Info, RefreshCw, RotateCcw, Save, Sparkles } from 'lucide-react';
+import {
+  Card,
+  FieldError,
+  Label,
+  NumberField,
+  Separator,
+  Skeleton,
+  Slider,
+  Tooltip,
+} from '@heroui/react';
+import { useSelector } from '@tanstack/react-form';
+import { Flame, Info, Layers, SlidersHorizontal } from 'lucide-react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
+import { IconBadge } from '@/components/IconBadge';
+import { StatCard, StatCardSkeleton } from '@/components/StatCard';
 import { StatusBadge } from '@/components/StatusBadge';
 import type { AdminRecommendationConfigState } from '@moelian/contracts/admin';
-import { formatSiteDateTime, RecommendationConfigSchema } from '@moelian/contracts/common';
-import type { RecommendationConfig } from '@moelian/contracts/common';
+import { formatSiteDateTime } from '@moelian/contracts/common';
+
+import { RECOMMENDATION_CONFIG_FORM_ID, resolveFirstFieldError } from './recommendation-form';
+import type { RecommendationFormValues } from './recommendation-form';
+import type { RecommendationFormApi } from './useRecommendationForm';
 
 export interface RecommendationConfigTabProps {
   liveState: AdminRecommendationConfigState;
-  draftConfig: RecommendationConfig;
-  note: string;
-  isDirty: boolean;
-  isSaving: boolean;
-  isRefreshingHeat: boolean;
+  form: RecommendationFormApi;
+  isSubmitting: boolean;
   submitError: string | null;
-  onDraftChange: (next: RecommendationConfig) => void;
-  onNoteChange: (note: string) => void;
-  onResetDraft: () => void;
-  onPublish: () => void;
-  onTriggerHeatRefresh: () => void;
-  onGoPreview: () => void;
+  onClearServerError: () => void;
 }
 
-const toInt = (raw: string, fallback: number): number => {
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isNaN(parsed) ? fallback : parsed;
-};
+const clampPercentWeight = (raw: number): number => Math.min(100, Math.max(0, Math.round(raw)));
 
-const toFloat = (raw: string, fallback: number): number => {
-  const parsed = Number.parseFloat(raw);
-  return Number.isNaN(parsed) ? fallback : parsed;
-};
+const FieldInfoTooltip = ({ label, hint }: { label: string; hint: string }) => (
+  <Tooltip delay={150}>
+    <Tooltip.Trigger
+      aria-label={`${label}说明`}
+      className="
+        inline-flex size-4 shrink-0 items-center justify-center rounded-full text-muted/75
+        transition-colors
+        hover:text-foreground
+      "
+    >
+      <Info aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+    </Tooltip.Trigger>
+    <Tooltip.Content showArrow>
+      <Tooltip.Arrow />
+      <p className="max-w-60 text-xs/relaxed">{hint}</p>
+    </Tooltip.Content>
+  </Tooltip>
+);
 
-const FieldLabel = ({ label, hint }: { label: string; hint: string }) => (
-  <Label className="inline-flex items-center gap-1">
-    <span>{label}</span>
-    <Tooltip delay={150}>
-      <Tooltip.Trigger
-        aria-label={`${label}说明`}
+interface ConfigNumberFieldProps {
+  name: keyof RecommendationFormValues;
+  label: string;
+  hint: string;
+  value: number;
+  minValue: number;
+  maxValue: number;
+  step: number;
+  isDisabled: boolean;
+  errorText: string | null;
+  className?: string;
+  onChange: (nextValue: number) => void;
+}
+
+const ConfigNumberField = ({
+  name,
+  label,
+  hint,
+  value,
+  minValue,
+  maxValue,
+  step,
+  isDisabled,
+  errorText,
+  className,
+  onChange,
+}: ConfigNumberFieldProps) => (
+  <NumberField
+    className={className}
+    formatOptions={{ useGrouping: false }}
+    fullWidth
+    isDisabled={isDisabled}
+    isInvalid={errorText !== null}
+    maxValue={maxValue}
+    minValue={minValue}
+    name={name}
+    step={step}
+    value={value}
+    variant="secondary"
+    onChange={(nextValue) => {
+      if (Number.isFinite(nextValue)) {
+        onChange(nextValue);
+      }
+    }}
+  >
+    <div className="flex items-center gap-1.5">
+      <Label>{label}</Label>
+      <FieldInfoTooltip hint={hint} label={label} />
+    </div>
+    <NumberField.Group>
+      <NumberField.DecrementButton />
+      <NumberField.Input />
+      <NumberField.IncrementButton />
+    </NumberField.Group>
+    {errorText !== null ? <FieldError>{errorText}</FieldError> : null}
+  </NumberField>
+);
+
+const ParameterCardSkeleton = () => (
+  <Card className="border border-border/80 bg-surface p-5">
+    <div className="flex items-center justify-between gap-2.5">
+      <div className="flex items-center gap-2.5">
+        <Skeleton className="size-7 rounded-lg" />
+        <Skeleton className="h-4 w-36 rounded-md" />
+      </div>
+      <Skeleton className="h-5 w-20 rounded-full" />
+    </div>
+    <div className="mt-2 flex flex-col gap-5">
+      <div
         className="
-          inline-flex size-4 shrink-0 items-center justify-center rounded-full text-muted/75
-          transition-colors
-          hover:text-foreground
+          grid grid-cols-1 gap-4
+          sm:grid-cols-2
         "
       >
-        <Info aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-      </Tooltip.Trigger>
-      <Tooltip.Content showArrow>
-        <Tooltip.Arrow />
-        <p className="max-w-60 text-xs/relaxed">{hint}</p>
-      </Tooltip.Content>
-    </Tooltip>
-  </Label>
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-3.5 w-24 rounded-md" />
+          <Skeleton className="h-9 w-full rounded-field" />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-3.5 w-24 rounded-md" />
+          <Skeleton className="h-9 w-full rounded-field" />
+        </div>
+      </div>
+      <Skeleton className="h-px w-full" />
+      <div
+        className="
+          grid grid-cols-1 gap-4
+          sm:grid-cols-2
+        "
+      >
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-3.5 w-28 rounded-md" />
+          <Skeleton className="h-9 w-full rounded-field" />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-3.5 w-28 rounded-md" />
+          <Skeleton className="h-9 w-full rounded-field" />
+        </div>
+        <div
+          className="
+            flex flex-col gap-1.5
+            sm:col-span-2
+          "
+        >
+          <Skeleton className="h-3.5 w-32 rounded-md" />
+          <Skeleton className="h-9 w-full rounded-field" />
+        </div>
+      </div>
+    </div>
+  </Card>
+);
+
+export const RecommendationConfigTabSkeleton = () => (
+  <div
+    className="studio-skeleton-group flex flex-col gap-5"
+    data-testid="recommendation-config-skeleton"
+  >
+    <div
+      className="
+        grid grid-cols-1 gap-4
+        md:grid-cols-3
+      "
+    >
+      <StatCardSkeleton />
+      <StatCardSkeleton />
+      <StatCardSkeleton />
+    </div>
+    <div
+      className="
+        grid grid-cols-1 gap-5
+        lg:grid-cols-2
+      "
+    >
+      <ParameterCardSkeleton />
+      <ParameterCardSkeleton />
+    </div>
+  </div>
 );
 
 export const RecommendationConfigTab = ({
   liveState,
-  draftConfig,
-  note,
-  isDirty,
-  isSaving,
-  isRefreshingHeat,
+  form,
+  isSubmitting,
   submitError,
-  onDraftChange,
-  onNoteChange,
-  onResetDraft,
-  onPublish,
-  onTriggerHeatRefresh,
-  onGoPreview,
+  onClearServerError,
 }: RecommendationConfigTabProps) => {
-  const validation = RecommendationConfigSchema.safeParse(draftConfig);
-  const firstValidationError = validation.success
-    ? null
-    : (validation.error.issues[0]?.message ?? '请检查配置参数范围');
+  const latestWeight = useSelector(form.store, (state) => state.values.latestWeight);
+  const hotWeight = useSelector(form.store, (state) => state.values.hotWeight);
+  const formErrors = useSelector(form.store, (state) => state.errors);
+  const bannerError = submitError ?? resolveFirstFieldError(formErrors);
 
-  const handleLatestWeightChange = (raw: string) => {
-    const latest = Math.min(100, Math.max(0, toInt(raw, draftConfig.weights.latest)));
-    onDraftChange({
-      ...draftConfig,
-      weights: { latest, hot: 100 - latest },
-    });
+  const applyLatestWeight = (raw: number): void => {
+    const latest = clampPercentWeight(raw);
+    form.setFieldValue('latestWeight', latest);
+    form.setFieldValue('hotWeight', 100 - latest);
+    onClearServerError();
   };
 
-  const handleHotWeightChange = (raw: string) => {
-    const hot = Math.min(100, Math.max(0, toInt(raw, draftConfig.weights.hot)));
-    onDraftChange({
-      ...draftConfig,
-      weights: { latest: 100 - hot, hot },
-    });
+  const applyHotWeight = (raw: number): void => {
+    const hot = clampPercentWeight(raw);
+    form.setFieldValue('hotWeight', hot);
+    form.setFieldValue('latestWeight', 100 - hot);
+    onClearServerError();
   };
+
+  const liveWeights = liveState.config.weights;
+  const heatMeta = liveState.heatMeta;
 
   return (
-    <div className="flex flex-col gap-5">
-      <Card className="gap-0 overflow-hidden p-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-          <div className="flex flex-wrap items-center gap-2.5 text-sm">
-            <StatusBadge tone={liveState.activeVersion ? 'success' : 'neutral'} dot>
-              {liveState.activeVersion ? `线上 v${liveState.activeVersion}` : '内置默认配置'}
-            </StatusBadge>
-            {isDirty ? <StatusBadge tone="warning">草稿未发布</StatusBadge> : null}
-            {liveState.updatedAt ? (
-              <span className="text-xs text-muted tabular-nums">
-                最近发布：{formatSiteDateTime(liveState.updatedAt)}
-                {liveState.operatorNickname ? ` · ${liveState.operatorNickname}` : ''}
-              </span>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              isDisabled={isRefreshingHeat}
-              isPending={isRefreshingHeat}
-              size="sm"
-              variant="secondary"
-              onPress={onTriggerHeatRefresh}
-            >
-              <RefreshCw className="size-3.5" strokeWidth={1.75} />
-              手动重算热度榜
-            </Button>
-            <Button size="sm" variant="secondary" onPress={onGoPreview}>
-              <Sparkles className="size-3.5" strokeWidth={1.75} />
-              草稿对比预览
-            </Button>
-          </div>
-        </div>
-
-        <Separator />
-
-        <div
-          className="
-            flex flex-wrap items-center gap-x-6 gap-y-1.5 bg-surface-secondary/50 px-5 py-2.5
-            text-xs text-muted tabular-nums
-          "
-        >
-          <span>
-            热度榜最近计算：
-            {liveState.heatMeta ? formatSiteDateTime(liveState.heatMeta.computedAt) : '尚未计算'}
-          </span>
-          {liveState.heatMeta ? (
-            <>
-              <span>全站 {liveState.heatMeta.counts.all} 部</span>
-              <span>漫画 {liveState.heatMeta.counts.manga} 部</span>
-              <span>小说 {liveState.heatMeta.counts.novel} 部</span>
-            </>
-          ) : null}
-        </div>
-      </Card>
-
-      {submitError ? <FormAlertBanner message={submitError} /> : null}
-      {firstValidationError ? <FormAlertBanner message={firstValidationError} /> : null}
-
+    <div className="flex studio-content-reveal flex-col gap-5">
       <div
+        className="
+          grid grid-cols-1 gap-4
+          md:grid-cols-3
+        "
+      >
+        <StatCard
+          footnote={
+            liveState.updatedAt !== null
+              ? `${formatSiteDateTime(liveState.updatedAt, 'minute')}${
+                  liveState.operatorNickname !== null ? ` · ${liveState.operatorNickname}` : ''
+                }`
+              : '尚未发布自定义版本，当前使用内置默认参数'
+          }
+          hint="线上推荐接口实时读取的配置快照版本；发布新配置或回滚旧版后立即同步刷新缓存。"
+          icon={<Layers strokeWidth={1.75} />}
+          label="当前生效版本"
+          tone="accent"
+          value={liveState.activeVersion !== null ? `v${liveState.activeVersion}` : '默认配置'}
+        />
+
+        <StatCard
+          hint="当前线上已生效的最新路与热度路目标槽位比例；热度候选不足时自动由最新路作品补齐。"
+          icon={<SlidersHorizontal strokeWidth={1.75} />}
+          label="线上双路配比"
+          progress={{
+            percent: liveWeights.latest,
+            label: `最新路 ${liveWeights.latest}% · 热度路 ${liveWeights.hot}%`,
+          }}
+          tone="success"
+          value={`${liveWeights.latest}% : ${liveWeights.hot}%`}
+        />
+
+        <StatCard
+          footnote={
+            heatMeta !== null
+              ? `漫画 ${heatMeta.counts.manga} 部 · 小说 ${heatMeta.counts.novel} 部 · ${formatSiteDateTime(
+                  heatMeta.computedAt,
+                  'minute',
+                )}`
+              : '点击右上角「手动重算热度榜」可立即生成首份榜单'
+          }
+          hint="由后台定时任务或右上角「手动重算热度榜」按线上热度参数聚合近期互动事件并写入 Redis ZSet。"
+          icon={<Flame strokeWidth={1.75} />}
+          label="热度榜在榜作品"
+          tone="warning"
+          value={heatMeta !== null ? `${heatMeta.counts.all} 部` : '尚未计算'}
+        />
+      </div>
+
+      {bannerError !== null ? <FormAlertBanner message={bannerError} /> : null}
+
+      <form
         className="
           grid grid-cols-1 gap-5
           lg:grid-cols-2
         "
+        id={RECOMMENDATION_CONFIG_FORM_ID}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void form.handleSubmit();
+        }}
       >
-        <Card className="p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-foreground">双路配比（实时生效）</h2>
-            <span className="text-xs text-muted tabular-nums">
-              合计 {draftConfig.weights.latest + draftConfig.weights.hot}%
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <TextField
-              value={String(draftConfig.weights.latest)}
-              onChange={handleLatestWeightChange}
-            >
-              <FieldLabel
-                hint="推荐列表里有多少比例展示新上架作品。调高能让新作更快被看到，与热度路占比之和固定为 100%。"
-                label="最新路占比 (%)"
-              />
-              <Input inputMode="numeric" max={100} min={0} type="number" />
-            </TextField>
-
-            <TextField value={String(draftConfig.weights.hot)} onChange={handleHotWeightChange}>
-              <FieldLabel
-                hint="推荐列表里有多少比例展示近期热门作品。当热门候选不足时，空位会自动用最新上架作品补齐。"
-                label="热度路占比 (%)"
-              />
-              <Input inputMode="numeric" max={100} min={0} type="number" />
-            </TextField>
-          </div>
-
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-secondary">
-            <div className="flex size-full">
-              <div
-                className="bg-accent transition-all"
-                style={{ width: `${draftConfig.weights.latest}%` }}
-              />
-              <div
-                className="bg-warning transition-all"
-                style={{ width: `${draftConfig.weights.hot}%` }}
-              />
+        <Card className="border border-border/80 bg-surface p-5">
+          <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <IconBadge icon={<SlidersHorizontal strokeWidth={1.75} />} size="sm" tone="accent" />
+              <Card.Title>实时召回与双路配比</Card.Title>
             </div>
-          </div>
+            <StatusBadge tone="accent">发布即生效</StatusBadge>
+          </Card.Header>
 
-          <Separator className="my-1" />
-
-          <h3 className="text-sm font-semibold text-foreground">最新路与防重参数（实时生效）</h3>
-
-          <div
-            className="
-              grid grid-cols-1 gap-4
-              sm:grid-cols-3
-            "
-          >
-            <TextField
-              value={String(draftConfig.latest.backlogResetThreshold)}
-              onChange={(raw) =>
-                onDraftChange({
-                  ...draftConfig,
-                  latest: {
-                    backlogResetThreshold: toInt(raw, draftConfig.latest.backlogResetThreshold),
-                  },
-                })
-              }
+          <Card.Content className="flex flex-col gap-5 pt-1">
+            <Slider
+              isDisabled={isSubmitting}
+              maxValue={100}
+              minValue={0}
+              step={1}
+              value={latestWeight}
+              onChange={(nextValue) => {
+                const resolved = Array.isArray(nextValue)
+                  ? (nextValue[0] ?? latestWeight)
+                  : nextValue;
+                applyLatestWeight(resolved);
+              }}
             >
-              <FieldLabel
-                hint="读者很久没来期间，如果站里新上架作品超过这个数量，就不从旧进度慢慢补看，直接从最新作品重新开始推。"
-                label="积压重置阈值（部）"
-              />
-              <Input inputMode="numeric" max={5000} min={10} type="number" />
-            </TextField>
+              <Label>双路曝光配比滑块</Label>
+              <Slider.Output className="text-xs text-muted">
+                {() => `最新 ${latestWeight}% · 热度 ${hotWeight}%`}
+              </Slider.Output>
+              <Slider.Track>
+                <Slider.Fill />
+                <Slider.Thumb />
+              </Slider.Track>
+              <Slider.Marks>
+                <Slider.Mark value={0}>0%</Slider.Mark>
+                <Slider.Mark value={50}>50%</Slider.Mark>
+                <Slider.Mark value={100}>100%</Slider.Mark>
+              </Slider.Marks>
+            </Slider>
 
-            <TextField
-              value={String(draftConfig.recall.candidateMultiplier)}
-              onChange={(raw) =>
-                onDraftChange({
-                  ...draftConfig,
-                  recall: {
-                    ...draftConfig.recall,
-                    candidateMultiplier: toInt(raw, draftConfig.recall.candidateMultiplier),
-                  },
-                })
-              }
+            <div
+              className="
+                grid grid-cols-1 gap-4 pt-1
+                sm:grid-cols-2
+              "
             >
-              <FieldLabel
-                hint="推荐前先多挑几倍备选作品，用来抵消被排除或重复的作品。如果列表容易不满，可适当调大（通常 2~4 即可）。"
-                label="候选放大倍数"
-              />
-              <Input inputMode="numeric" max={10} min={1} type="number" />
-            </TextField>
+              <form.Field name="latestWeight">
+                {(field) => (
+                  <ConfigNumberField
+                    errorText={resolveFirstFieldError(field.state.meta.errors)}
+                    hint="推荐流中分配给新上架作品的目标比例。调高可加快新作冷启动曝光，与热度路占比之和固定为 100%。"
+                    isDisabled={isSubmitting}
+                    label="最新路占比 (%)"
+                    maxValue={100}
+                    minValue={0}
+                    name="latestWeight"
+                    step={1}
+                    value={field.state.value}
+                    onChange={applyLatestWeight}
+                  />
+                )}
+              </form.Field>
 
-            <TextField
-              value={String(draftConfig.recall.shortTermDedupTtlSec)}
-              onChange={(raw) =>
-                onDraftChange({
-                  ...draftConfig,
-                  recall: {
-                    ...draftConfig.recall,
-                    shortTermDedupTtlSec: toInt(raw, draftConfig.recall.shortTermDedupTtlSec),
-                  },
-                })
-              }
-            >
-              <FieldLabel
-                hint="同一部作品推给某位读者后（无论来自最新路还是热度路），在这段时间内不会再从热度路重复出现。调大可减少连刷看到重复热书，默认 21600 秒即 6 小时。"
-                label="短期已推 TTL（秒）"
-              />
-              <Input inputMode="numeric" max={604_800} min={60} type="number" />
-            </TextField>
-          </div>
+              <form.Field name="hotWeight">
+                {(field) => (
+                  <ConfigNumberField
+                    errorText={resolveFirstFieldError(field.state.meta.errors)}
+                    hint="推荐流中分配给近期高热度作品的目标比例。当热门候选不足时，剩余槽位会自动由最新上架作品兜底补齐。"
+                    isDisabled={isSubmitting}
+                    label="热度路占比 (%)"
+                    maxValue={100}
+                    minValue={0}
+                    name="hotWeight"
+                    step={1}
+                    value={field.state.value}
+                    onChange={applyHotWeight}
+                  />
+                )}
+              </form.Field>
+            </div>
+
+            <Separator />
+
+            <div className="flex flex-col gap-3.5">
+              <span className="text-xs font-semibold tracking-wide text-muted">
+                最新路游标与短期防重
+              </span>
+
+              <div
+                className="
+                  grid grid-cols-1 gap-4
+                  sm:grid-cols-2
+                "
+              >
+                <form.Field name="backlogResetThreshold">
+                  {(field) => (
+                    <ConfigNumberField
+                      errorText={resolveFirstFieldError(field.state.meta.errors)}
+                      hint="读者长时间未访问期间，若站内新上架作品超过该数量，将不再从旧游标逐部补推，直接重置到最新上架作品开始推荐。"
+                      isDisabled={isSubmitting}
+                      label="积压重置阈值（部）"
+                      maxValue={5000}
+                      minValue={10}
+                      name="backlogResetThreshold"
+                      step={10}
+                      value={field.state.value}
+                      onChange={(nextValue) => {
+                        field.handleChange(Math.round(nextValue));
+                        onClearServerError();
+                      }}
+                    />
+                  )}
+                </form.Field>
+
+                <form.Field name="candidateMultiplier">
+                  {(field) => (
+                    <ConfigNumberField
+                      errorText={resolveFirstFieldError(field.state.meta.errors)}
+                      hint="混排前按请求条数预先放大的候选抽取倍数，用于抵消已读或短期已推过滤带来的损耗（通常设为 2 至 4）。"
+                      isDisabled={isSubmitting}
+                      label="候选放大倍数"
+                      maxValue={10}
+                      minValue={1}
+                      name="candidateMultiplier"
+                      step={1}
+                      value={field.state.value}
+                      onChange={(nextValue) => {
+                        field.handleChange(Math.round(nextValue));
+                        onClearServerError();
+                      }}
+                    />
+                  )}
+                </form.Field>
+
+                <form.Field name="shortTermDedupTtlSec">
+                  {(field) => (
+                    <ConfigNumberField
+                      className="sm:col-span-2"
+                      errorText={resolveFirstFieldError(field.state.meta.errors)}
+                      hint="同一部作品下发给某位读者后（无论来自最新路或热度路），在该秒数内不会再从热度路重复出现。默认 21600 秒（6 小时）。"
+                      isDisabled={isSubmitting}
+                      label="短期已推 TTL（秒）"
+                      maxValue={604_800}
+                      minValue={60}
+                      name="shortTermDedupTtlSec"
+                      step={600}
+                      value={field.state.value}
+                      onChange={(nextValue) => {
+                        field.handleChange(Math.round(nextValue));
+                        onClearServerError();
+                      }}
+                    />
+                  )}
+                </form.Field>
+              </div>
+            </div>
+          </Card.Content>
         </Card>
 
-        <Card className="p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-foreground">
-              热度路参数（下次定时任务 / 手动重算生效）
-            </h2>
-          </div>
+        <Card className="border border-border/80 bg-surface p-5">
+          <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <IconBadge icon={<Flame strokeWidth={1.75} />} size="sm" tone="warning" />
+              <Card.Title>热度榜衰减与互动权重</Card.Title>
+            </div>
+            <StatusBadge tone="warning">定时或手动重算生效</StatusBadge>
+          </Card.Header>
 
-          <div
-            className="
-              grid grid-cols-1 gap-4
-              sm:grid-cols-3
-            "
-          >
-            <TextField
-              value={String(draftConfig.hot.windowDays)}
-              onChange={(raw) =>
-                onDraftChange({
-                  ...draftConfig,
-                  hot: {
-                    ...draftConfig.hot,
-                    windowDays: toInt(raw, draftConfig.hot.windowDays),
-                  },
-                })
-              }
+          <Card.Content className="flex flex-col gap-5 pt-1">
+            <div
+              className="
+                grid grid-cols-1 gap-4
+                sm:grid-cols-2
+              "
             >
-              <FieldLabel
-                hint="计算作品热度时只统计最近多少天内的阅读和完读数据，超过这个天数的老数据不再计入热榜。"
-                label="统计窗口（天）"
-              />
-              <Input inputMode="numeric" max={90} min={1} type="number" />
-            </TextField>
+              <form.Field name="hotWindowDays">
+                {(field) => (
+                  <ConfigNumberField
+                    errorText={resolveFirstFieldError(field.state.meta.errors)}
+                    hint="聚合作品热度时仅纳入最近多少天内的浏览与完读事件，超出窗口期的历史互动不再计入当前热榜。"
+                    isDisabled={isSubmitting}
+                    label="统计窗口（天）"
+                    maxValue={90}
+                    minValue={1}
+                    name="hotWindowDays"
+                    step={1}
+                    value={field.state.value}
+                    onChange={(nextValue) => {
+                      field.handleChange(Math.round(nextValue));
+                      onClearServerError();
+                    }}
+                  />
+                )}
+              </form.Field>
 
-            <TextField
-              value={String(draftConfig.hot.halfLifeDays)}
-              onChange={(raw) =>
-                onDraftChange({
-                  ...draftConfig,
-                  hot: {
-                    ...draftConfig.hot,
-                    halfLifeDays: toFloat(raw, draftConfig.hot.halfLifeDays),
-                  },
-                })
-              }
-            >
-              <FieldLabel
-                hint="控制老热门降温的速度：每过这么多天，旧互动的热度权重减半。数值越小，榜单换血越快、越偏重近一两天的新热作。"
-                label="衰减半衰期（天）"
-              />
-              <Input inputMode="decimal" max={30} min={0.5} step={0.5} type="number" />
-            </TextField>
+              <form.Field name="hotHalfLifeDays">
+                {(field) => (
+                  <ConfigNumberField
+                    errorText={resolveFirstFieldError(field.state.meta.errors)}
+                    hint="控制旧互动自然降温的速度：每经过这么多天，历史互动的热度分折半。数值越小，榜单越偏重近一两日的新热作品。"
+                    isDisabled={isSubmitting}
+                    label="衰减半衰期（天）"
+                    maxValue={30}
+                    minValue={0.5}
+                    name="hotHalfLifeDays"
+                    step={0.5}
+                    value={field.state.value}
+                    onChange={(nextValue) => {
+                      field.handleChange(nextValue);
+                      onClearServerError();
+                    }}
+                  />
+                )}
+              </form.Field>
 
-            <TextField
-              value={String(draftConfig.hot.maxRankSize)}
-              onChange={(raw) =>
-                onDraftChange({
-                  ...draftConfig,
-                  hot: {
-                    ...draftConfig.hot,
-                    maxRankSize: toInt(raw, draftConfig.hot.maxRankSize),
-                  },
-                })
-              }
-            >
-              <FieldLabel
-                hint="热度榜最多保留排名前多少部的作品供推荐抽取。作品较多时可适当调大，避免活跃读者很快刷完整个热榜。"
-                label="热榜容量上限"
-              />
-              <Input inputMode="numeric" max={2000} min={50} type="number" />
-            </TextField>
-          </div>
+              <form.Field name="hotMaxRankSize">
+                {(field) => (
+                  <ConfigNumberField
+                    className="sm:col-span-2"
+                    errorText={resolveFirstFieldError(field.state.meta.errors)}
+                    hint="热度榜 ZSet 最多保留排名前多少部的作品供热度路抽样。站内公开作品较多时可适当调高，避免高频读者迅速刷穿热榜。"
+                    isDisabled={isSubmitting}
+                    label="热榜容量上限（部）"
+                    maxValue={2000}
+                    minValue={50}
+                    name="hotMaxRankSize"
+                    step={50}
+                    value={field.state.value}
+                    onChange={(nextValue) => {
+                      field.handleChange(Math.round(nextValue));
+                      onClearServerError();
+                    }}
+                  />
+                )}
+              </form.Field>
+            </div>
 
-          <Separator className="my-1" />
+            <Separator />
 
-          <h3 className="text-sm font-semibold text-foreground">互动行为权重</h3>
+            <div className="flex flex-col gap-3.5">
+              <span className="text-xs font-semibold tracking-wide text-muted">
+                互动行为加分权重
+              </span>
 
-          <div
-            className="
-              grid grid-cols-2 gap-4
-              sm:grid-cols-4
-            "
-          >
-            <TextField
-              value={String(draftConfig.hot.weights.detailView)}
-              onChange={(raw) =>
-                onDraftChange({
-                  ...draftConfig,
-                  hot: {
-                    ...draftConfig.hot,
-                    weights: {
-                      ...draftConfig.hot.weights,
-                      detailView: toFloat(raw, draftConfig.hot.weights.detailView),
-                    },
-                  },
-                })
-              }
-            >
-              <FieldLabel
-                hint="读者点进作品详情页一次所加的热度分。权重一般设低一些，避免只靠封面吸引点击的作品霸榜。"
-                label="详情浏览"
-              />
-              <Input inputMode="decimal" max={100} min={0} step={0.5} type="number" />
-            </TextField>
+              <div
+                className="
+                  grid grid-cols-1 gap-4
+                  sm:grid-cols-2
+                "
+              >
+                <form.Field name="weightDetailView">
+                  {(field) => (
+                    <ConfigNumberField
+                      errorText={resolveFirstFieldError(field.state.meta.errors)}
+                      hint="读者进入作品详情页一次所计入的基础热度分。通常保持较低权重，防止仅靠封面标题吸引点击的作品长期霸榜。"
+                      isDisabled={isSubmitting}
+                      label="详情浏览"
+                      maxValue={100}
+                      minValue={0}
+                      name="weightDetailView"
+                      step={0.5}
+                      value={field.state.value}
+                      onChange={(nextValue) => {
+                        field.handleChange(nextValue);
+                        onClearServerError();
+                      }}
+                    />
+                  )}
+                </form.Field>
 
-            <TextField
-              value={String(draftConfig.hot.weights.chapterView)}
-              onChange={(raw) =>
-                onDraftChange({
-                  ...draftConfig,
-                  hot: {
-                    ...draftConfig.hot,
-                    weights: {
-                      ...draftConfig.hot.weights,
-                      chapterView: toFloat(raw, draftConfig.hot.weights.chapterView),
-                    },
-                  },
-                })
-              }
-            >
-              <FieldLabel
-                hint="读者真正打开章节阅读一次所加的热度分，体现对正文内容的初步兴趣。"
-                label="章节阅读"
-              />
-              <Input inputMode="decimal" max={100} min={0} step={0.5} type="number" />
-            </TextField>
+                <form.Field name="weightChapterView">
+                  {(field) => (
+                    <ConfigNumberField
+                      errorText={resolveFirstFieldError(field.state.meta.errors)}
+                      hint="读者实际打开章节阅读一次所计入的热度分，体现对作品正文内容的初步阅读意愿。"
+                      isDisabled={isSubmitting}
+                      label="章节阅读"
+                      maxValue={100}
+                      minValue={0}
+                      name="weightChapterView"
+                      step={0.5}
+                      value={field.state.value}
+                      onChange={(nextValue) => {
+                        field.handleChange(nextValue);
+                        onClearServerError();
+                      }}
+                    />
+                  )}
+                </form.Field>
 
-            <TextField
-              value={String(draftConfig.hot.weights.chapterCompletion)}
-              onChange={(raw) =>
-                onDraftChange({
-                  ...draftConfig,
-                  hot: {
-                    ...draftConfig.hot,
-                    weights: {
-                      ...draftConfig.hot.weights,
-                      chapterCompletion: toFloat(raw, draftConfig.hot.weights.chapterCompletion),
-                    },
-                  },
-                })
-              }
-            >
-              <FieldLabel
-                hint="读者完整读完一话所加的热度分。这是衡量内容质量最强的信号，通常设为最高权重。"
-                label="章节完读"
-              />
-              <Input inputMode="decimal" max={100} min={0} step={0.5} type="number" />
-            </TextField>
+                <form.Field name="weightChapterCompletion">
+                  {(field) => (
+                    <ConfigNumberField
+                      errorText={resolveFirstFieldError(field.state.meta.errors)}
+                      hint="读者完整读完一话所计入的热度分，是衡量内容留存与可读性最强的信号，建议保持最高权重。"
+                      isDisabled={isSubmitting}
+                      label="章节完读"
+                      maxValue={100}
+                      minValue={0}
+                      name="weightChapterCompletion"
+                      step={0.5}
+                      value={field.state.value}
+                      onChange={(nextValue) => {
+                        field.handleChange(nextValue);
+                        onClearServerError();
+                      }}
+                    />
+                  )}
+                </form.Field>
 
-            <TextField
-              value={String(draftConfig.hot.weights.favorite)}
-              onChange={(raw) =>
-                onDraftChange({
-                  ...draftConfig,
-                  hot: {
-                    ...draftConfig.hot,
-                    weights: {
-                      ...draftConfig.hot.weights,
-                      favorite: toFloat(raw, draftConfig.hot.weights.favorite),
-                    },
-                  },
-                })
-              }
-            >
-              <FieldLabel
-                hint="读者将作品加入书架或收藏时所加的热度分。当前主站尚未接入服务端书架，暂不生效，预留给后续直接开启。"
-                label="收藏（预留）"
-              />
-              <Input inputMode="decimal" max={100} min={0} step={0.5} type="number" />
-            </TextField>
-          </div>
+                <form.Field name="weightFavorite">
+                  {(field) => (
+                    <ConfigNumberField
+                      errorText={resolveFirstFieldError(field.state.meta.errors)}
+                      hint="读者收藏或追更作品所计入的热度分。当前主站尚未合入服务端书架，暂不产生该事件，预留供书架上线后直接生效。"
+                      isDisabled={isSubmitting}
+                      label="收藏（预留）"
+                      maxValue={100}
+                      minValue={0}
+                      name="weightFavorite"
+                      step={0.5}
+                      value={field.state.value}
+                      onChange={(nextValue) => {
+                        field.handleChange(nextValue);
+                        onClearServerError();
+                      }}
+                    />
+                  )}
+                </form.Field>
+              </div>
+            </div>
+          </Card.Content>
         </Card>
-      </div>
-
-      <Card className="p-5">
-        <div
-          className="
-            flex flex-col gap-4
-            sm:flex-row sm:items-end sm:justify-between
-          "
-        >
-          <div className="min-w-0 flex-1">
-            <TextField value={note} onChange={onNoteChange}>
-              <Label>本次发布备注（选填）</Label>
-              <Input maxLength={200} placeholder="例如：调高最新路占比至 65% 以加强新作曝光" />
-            </TextField>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <Button isDisabled={!isDirty || isSaving} variant="secondary" onPress={onResetDraft}>
-              <RotateCcw className="size-4" strokeWidth={1.75} />
-              还原草稿
-            </Button>
-            <Button
-              isDisabled={!validation.success || isSaving}
-              isPending={isSaving}
-              variant="primary"
-              onPress={onPublish}
-            >
-              <Save className="size-4" strokeWidth={1.75} />
-              保存并发布
-            </Button>
-          </div>
-        </div>
-      </Card>
+      </form>
     </div>
   );
 };
