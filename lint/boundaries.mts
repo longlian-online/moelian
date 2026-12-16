@@ -93,6 +93,7 @@ const DATABASE_IMPORT_PATTERNS = [
 
 const CONTRACTS_IMPORT_PATTERNS = ['@moelian/contracts', '@moelian/contracts/**'];
 const CONTRACTS_PUBLIC_PATTERNS = ['@moelian/contracts/public', '@moelian/contracts/public/**'];
+const CONTRACTS_USER_PATTERNS = ['@moelian/contracts/user', '@moelian/contracts/user/**'];
 const CONTRACTS_ADMIN_AUTH_PATTERNS = [
   '@moelian/contracts/admin',
   '@moelian/contracts/admin/**',
@@ -263,6 +264,11 @@ const MAIN_CLIENT_RESTRICTED_PATTERNS = [
 const MAIN_SERVER_RESTRICTED_PATTERNS = [
   ...MAIN_BASE_RESTRICTED_PATTERNS,
   {
+    group: CONTRACTS_USER_PATTERNS,
+    message:
+      'apps/main/server 仅承担公开 SEO 路由，禁止导入 @moelian/contracts/user 读者认证契约。',
+  },
+  {
     group: CLIENT_IMPORT_PATTERNS,
     message: '服务端代码禁止导入前端模块。',
   },
@@ -351,16 +357,16 @@ const API_NEST_EXCEPTION_NAMES = [
   'UnsupportedMediaTypeException',
 ];
 
-const API_NO_RAW_LOGGER_PATHS = [
+const API_NO_NEST_LOGGER_PATHS = [
   {
     name: '@nestjs/common',
     importNames: ['Logger'],
-    message: 'apps/api 禁止直接导入或实例化 NestJS Logger，请注入全局 AppLoggerService。',
+    message: 'apps/api 禁止直接导入 NestJS Logger，请注入全局 AppLoggerService。',
   },
 ];
 
 const API_NO_RAW_ERROR_PATHS = [
-  ...API_NO_RAW_LOGGER_PATHS,
+  ...API_NO_NEST_LOGGER_PATHS,
   {
     name: '@nestjs/common',
     importNames: API_NEST_EXCEPTION_NAMES,
@@ -466,6 +472,10 @@ const ADMIN_BASE_RESTRICTED_PATTERNS = [
   {
     group: CONTRACTS_PUBLIC_PATTERNS,
     message: 'apps/admin 管理端禁止导入 @moelian/contracts/public 公开站点契约。',
+  },
+  {
+    group: CONTRACTS_USER_PATTERNS,
+    message: 'apps/admin 管理端禁止导入 @moelian/contracts/user 读者认证契约。',
   },
   {
     group: NON_ADMIN_APP_PACKAGE_PATTERNS,
@@ -645,6 +655,10 @@ const UPLOAD_ENGINE_BASE_RESTRICTED_PATTERNS = [
   {
     group: CONTRACTS_PUBLIC_PATTERNS,
     message: 'packages/upload-engine 禁止导入 @moelian/contracts/public 公开站点契约。',
+  },
+  {
+    group: CONTRACTS_USER_PATTERNS,
+    message: 'packages/upload-engine 禁止导入 @moelian/contracts/user 读者认证契约。',
   },
   {
     group: UPLOAD_ENGINE_FORBIDDEN_VENDOR_PATTERNS,
@@ -870,7 +884,10 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     files: ['apps/api/**/*.{ts,mts}'],
     env: { node: true },
     rules: {
-      'no-restricted-imports': ['error', { patterns: API_BASE_RESTRICTED_PATTERNS }],
+      'no-restricted-imports': [
+        'error',
+        { paths: API_NO_NEST_LOGGER_PATHS, patterns: API_BASE_RESTRICTED_PATTERNS },
+      ],
     },
   },
   {
@@ -879,7 +896,7 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
       'no-restricted-imports': [
         'error',
         {
-          paths: API_NO_RAW_LOGGER_PATHS,
+          paths: API_NO_NEST_LOGGER_PATHS,
           patterns: [
             ...API_BASE_RESTRICTED_PATTERNS,
             ...API_INFRA_NO_UPPER_PATTERNS,
@@ -899,7 +916,7 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
       'no-restricted-imports': [
         'error',
         {
-          paths: API_NO_RAW_LOGGER_PATHS,
+          paths: API_NO_NEST_LOGGER_PATHS,
           patterns: [...API_BASE_RESTRICTED_PATTERNS, ...API_INFRA_NO_UPPER_PATTERNS],
         },
       ],

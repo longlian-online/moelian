@@ -1,11 +1,27 @@
 import bcrypt from 'bcrypt';
 
-import { isLegacyReaderHash, verifyLegacyReaderHash } from './legacy-reader-hash.helper.ts';
+const USER_BCRYPT_ROUNDS = 10;
+let cachedDummyHash: string | null = null;
 
-export const hashPassword = async (value: string): Promise<string> =>
-  bcrypt.hash(value, await bcrypt.genSalt());
+const getDummyHash = (): string => {
+  cachedDummyHash ??= bcrypt.hashSync('moelian-user-timing-dummy', USER_BCRYPT_ROUNDS);
+  return cachedDummyHash;
+};
 
-export const matchesPassword = (value: string, digest: string) =>
-  isLegacyReaderHash(digest)
-    ? verifyLegacyReaderHash(value, digest)
-    : bcrypt.compare(value, digest);
+export const normalizeUsername = (raw: string): string => raw.trim().toLowerCase();
+
+export const normalizeEmail = (raw: string): string => raw.trim().toLowerCase();
+
+export const normalizeNickname = (raw: string): string => raw.trim();
+
+export const normalizeLoginAccount = (raw: string): string => raw.trim().toLowerCase();
+
+export const hashUserPassword = (password: string): Promise<string> =>
+  bcrypt.hash(password, USER_BCRYPT_ROUNDS);
+
+export const verifyUserPassword = (password: string, passwordHash: string): Promise<boolean> =>
+  bcrypt.compare(password, passwordHash);
+
+export const verifyDummyUserPassword = async (password: string): Promise<void> => {
+  await bcrypt.compare(password, getDummyHash());
+};

@@ -1,67 +1,107 @@
-import type { UserChangePasswordBody, UserLoginBody, UserProfile } from '@moelian/contracts/user';
+import type {
+  UserChangePasswordBody,
+  UserDeleteAccountBody,
+  UserLoginBody,
+  UserProfile,
+  UserUpdateProfileBody,
+} from '@moelian/contracts/user';
+import { broadcastUserAuthChange } from '~/utils/userAccess';
 
-import { useSessionRefresh } from './useSessionRefresh';
+import { useUserApi } from './useUserApi';
 
-type SessionApi = Pick<
-  ReturnType<typeof useUserApi>,
-  'login' | 'refresh' | 'logout' | 'session' | 'changePassword'
->;
-
-const withUserLock = (task: () => Promise<void>) =>
-  import.meta.client && 'locks' in navigator
-    ? navigator.locks.request(USER_SESSION_CHANNEL, task)
-    : task();
-
-const sessions = new WeakMap<object, ReturnType<typeof createUserSession>>();
-
-export const createUserSession = (api: SessionApi, exclusive = withUserLock) => {
-  const user = shallowRef<UserProfile | null>(null);
-  const { display, refresh, loading, nextCheck } = useSessionRefresh(api, exclusive, (auth) => {
-    user.value = auth?.user ?? null;
-  });
-  const login = (body: UserLoginBody) =>
-    exclusive(async () => {
-      display(await api.login({ body }));
-      notifyUserSessionChange();
-    });
-
-  const changePassword = (body: UserChangePasswordBody) =>
-    exclusive(async () => {
-      try {
-        await api.changePassword({ body });
-      } catch (error: unknown) {
-        if (extractOrpcErrorCode(error) === 'UNAUTHORIZED') {
-          display(null);
-        }
-        throw error;
-      }
-      display(null);
-      notifyUserSessionChange();
-    });
-
-  const logout = () =>
-    exclusive(async () => {
-      await api.logout();
-      display(null);
-      notifyUserSessionChange();
-    });
-
-  return {
-    user: readonly(user),
-    loading,
-    nextCheck,
-    login,
-    changePassword,
-    logout,
-    refresh,
-  };
-};
+const inflightRefreshByNuxtApp = new WeakMap<object, Promise<UserProfile | null>>();
 
 export const useUserAuth = () => {
-  const app = useNuxtApp();
-  const cached = sessions.get(app);
-  if (cached) return cached;
-  const session = createUserSession(useUserApi());
-  sessions.set(app, session);
-  return session;
+  const nuxtApp = useNuxtApp();
+  const user = useState<UserProfile | null>('user-auth:user', () => null);
+  const loading = useState<boolean>('user-auth:loading', () => false);
+  const initialized = useState<boolean>('user-auth:initialized', () => false);
+
+  const refresh = async (options?: { silent?: boolean }): Promise<UserProfile | null> => {
+    if (import.meta.server) {
+      return null;
+    }
+    const existing = inflightRefreshByNuxtApp.get(nuxtApp);
+    if (existing) {
+      return existing;
+    }
+
+    const silent = options?.silent === true;
+    if (!silent) {
+      loading.value = true;
+    }
+
+    const task = (async (): Promise<UserProfile | null> => {
+      try {
+        const profile = await useUserApi().auth.session();
+        user.value = profile;
+        return profile;
+      } catch {
+        return user.value;
+      } finally {
+        initialized.value = true;
+        if (!silent) {
+          loading.value = false;
+        }
+        inflightRefreshByNuxtApp.delete(nuxtApp);
+      }
+    })();
+
+    inflightRefreshByNuxtApp.set(nuxtApp, task);
+    return task;
+  };
+
+  const login = async (body: UserLoginBody): Promise<UserProfile> => {
+    const profile = await useUserApi().auth.login({ body });
+    user.value = profile;
+    initialized.value = true;
+    broadcastUserAuthChange(nuxtApp);
+    return profile;
+  };
+
+  const logout = async (): Promise<void> => {
+    try {
+      await useUserApi().auth.logout();
+    } finally {
+      user.value = null;
+      broadcastUserAuthChange(nuxtApp);
+    }
+  };
+
+  const updateProfile = async (body: UserUpdateProfileBody): Promise<UserProfile> => {
+    const profile = await useUserApi().updateProfile({ body });
+    user.value = profile;
+    broadcastUserAuthChange(nuxtApp);
+    return profile;
+  };
+
+  const changePassword = async (body: UserChangePasswordBody): Promise<void> => {
+    await useUserApi().auth.changePassword({ body });
+    user.value = null;
+    broadcastUserAuthChange(nuxtApp);
+  };
+
+  const deleteAccount = async (body: UserDeleteAccountBody): Promise<void> => {
+    await useUserApi().deleteAccount({ body });
+    user.value = null;
+    broadcastUserAuthChange(nuxtApp);
+  };
+
+  const clearLocalSession = (): void => {
+    user.value = null;
+    broadcastUserAuthChange(nuxtApp);
+  };
+
+  return {
+    user,
+    loading,
+    initialized,
+    refresh,
+    login,
+    logout,
+    updateProfile,
+    changePassword,
+    deleteAccount,
+    clearLocalSession,
+  };
 };

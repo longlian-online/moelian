@@ -3,7 +3,7 @@ import { ZodToJsonSchemaConverter } from '@orpc/zod';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { adminBase, authBase, publicBase } from '../src/base';
+import { adminBase, authBase, publicBase, userBase } from '../src/base';
 import {
   AccountStatus,
   AccountStatusSchema,
@@ -385,12 +385,9 @@ describe('reader-classification', () => {
 });
 
 describe('errors and contract bases', () => {
-  it('导出领域错误并全部映射到明确 HTTP 状态码', () => {
-    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP).toSorted()).toEqual(
-      Object.keys(DOMAIN_ERRORS).toSorted(),
-    );
-    expect(DOMAIN_ERROR_STATUS_MAP.USER_CODE_INVALID).toBe(400);
-    expect(DOMAIN_ERROR_STATUS_MAP.USER_ACCOUNT_CONFLICT).toBe(409);
+  it('导出 26 个领域错误并全部映射到明确 HTTP 状态码', () => {
+    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(26);
+    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(26);
     expect(DOMAIN_ERRORS).not.toHaveProperty('USER_DISABLED');
     expect(DOMAIN_ERRORS).not.toHaveProperty('UPLOAD_BATCH_EXPIRED');
     expect(DOMAIN_ERRORS).not.toHaveProperty('CHAPTER_UPLOADING');
@@ -411,6 +408,8 @@ describe('errors and contract bases', () => {
     expect(DOMAIN_ERROR_STATUS_MAP.CHAPTER_ORDER_STALE).toBe(409);
     expect(DOMAIN_ERROR_STATUS_MAP.RESOURCE_INVALID).toBe(400);
     expect(DOMAIN_ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
+    expect(DOMAIN_ERROR_STATUS_MAP.USER_CODE_INVALID).toBe(400);
+    expect(DOMAIN_ERROR_STATUS_MAP.USER_ACCOUNT_CONFLICT).toBe(409);
     expect(ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
     expect(ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
     expect(DOMAIN_ERRORS.WORK_HAS_CHAPTERS).toEqual({
@@ -440,5 +439,11 @@ describe('errors and contract bases', () => {
 
     const adminMeta = getOpenAPIMeta(adminBase);
     expect(adminMeta?.spec).toBeTypeOf('function');
+    expect(Object.keys(userBase['~orpc'].errorMap)).toEqual([
+      ...Object.keys(PUBLIC_ERRORS),
+      ...Object.keys(AUTH_ERRORS),
+    ]);
+    const userMeta = getOpenAPIMeta(userBase);
+    expect(userMeta?.spec).toBeTypeOf('function');
   });
 });

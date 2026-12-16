@@ -8,6 +8,7 @@ defineProps<{
   disabled?: boolean;
   autocomplete?: 'new-password' | 'current-password';
 }>();
+
 const password = defineModel<string>({ required: true });
 const visible = ref(false);
 const fieldId = useId();

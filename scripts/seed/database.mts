@@ -62,9 +62,6 @@ const HOT_KEYWORDS = [
 ] as const;
 
 export const TRUNCATE_TABLES = [
-  'UserSession',
-  'UserEmailVerification',
-  'User',
   'AnalyticsEvent',
   'AnalyticsWorkMetric',
   'AnalyticsKeywordMetric',
@@ -76,6 +73,8 @@ export const TRUNCATE_TABLES = [
   'WorkTag',
   'Work',
   'Tag',
+  'UserSession',
+  'User',
   'AdminRefreshSession',
   'Admin',
   'Resource',

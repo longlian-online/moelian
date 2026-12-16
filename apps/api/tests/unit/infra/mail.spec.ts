@@ -1,55 +1,172 @@
-import type { SendMailOptions } from 'nodemailer';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { Test } from '@nestjs/testing';
+import { createTransport } from 'nodemailer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { AppConfigModule } from '#infra/config/app-config.module.ts';
+import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import { parseEnv } from '#infra/config/env.schema.ts';
+import { DisabledMailService } from '#infra/mail/disabled-mail.service.ts';
+import { LocalFileMailService } from '#infra/mail/local-file-mail.service.ts';
+import { MailModule } from '#infra/mail/mail.module.ts';
 import { MailService } from '#infra/mail/mail.service.ts';
+import { SmtpMailService } from '#infra/mail/smtp-mail.service.ts';
 
-const { sendMail } = vi.hoisted(() => ({
-  sendMail: vi.fn<(options: SendMailOptions) => Promise<{ accepted: Array<string> }>>(),
+vi.mock('nodemailer', () => ({
+  createTransport: vi.fn<() => unknown>(),
 }));
-vi.mock('nodemailer', () => ({ createTransport: () => ({ sendMail }) }));
 
-const smtpConfig = new AppConfigService(
-  parseEnv({
-    NODE_ENV: 'test',
-    JWT_SECRET: 'verification-mail-test-secret-long-enough',
-    DATABASE_URL: 'postgresql://test:test@127.0.0.1:5432/moelian_api_test',
-    MAIL_DRIVER: 'smtp',
-    SMTP_HOST: 'smtp.example.com',
-    SMTP_PORT: '465',
-    SMTP_USER: 'sender@example.com',
-    SMTP_PASSWORD: 'local-test-only',
-    MAIL_FROM: 'sender@example.com',
-  }),
-);
-const message = {
-  to: 'reader@example.com',
-  subject: 'Verification',
-  text: 'Test message',
-  html: '<p>Test message</p>',
+const EXACT_SMTP_FAILURE_RE = /^SMTP 邮件发送失败$/;
+
+const BASE_ENV = {
+  DATABASE_URL: 'postgresql://moelian:moelian@127.0.0.1:5432/moelian_test',
+  JWT_SECRET: 'mail-unit-test-jwt-secret-at-least-32-characters',
 };
 
-describe('MailService SMTP', () => {
-  beforeEach(() => sendMail.mockReset());
+const createConfigService = (overrides: Record<string, string>): AppConfigService => {
+  const parsed = parseEnv({ ...BASE_ENV, ...overrides });
+  return {
+    value: parsed,
+    isProduction: parsed.isProduction,
+    mail: parsed.mail,
+  } as unknown as AppConfigService;
+};
 
-  it('只有邮件服务接受目标收件人时才返回 SMTP 成功', async () => {
-    const mail = new MailService(smtpConfig);
-    sendMail.mockResolvedValueOnce({ accepted: [] });
-    sendMail.mockResolvedValueOnce({ accepted: ['another@example.com'] });
-    sendMail.mockResolvedValueOnce({ accepted: [message.to] });
+describe('MailService drivers', () => {
+  const tempDirs: Array<string> = [];
 
-    await expect(mail.send(message)).rejects.toThrow('SMTP 服务未接受收件地址');
-    await expect(mail.send(message)).rejects.toThrow('SMTP 服务未接受收件地址');
-    await expect(mail.send(message)).resolves.toBe('smtp');
-    expect(sendMail).toHaveBeenLastCalledWith({ ...message, from: smtpConfig.mail.from });
+  afterEach(async () => {
+    vi.clearAllMocks();
+    vi.useRealTimers();
+    await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
   });
 
-  it('SMTP 失败时保留可查的错误码，不传播原始错误中的邮箱信息', async () => {
-    const error = Object.assign(new Error('Rejected reader@example.com'), { code: 'EAUTH' });
-    sendMail.mockRejectedValueOnce(error);
-    const rejected = new MailService(smtpConfig).send(message);
-    await expect(rejected).rejects.toThrow('SMTP 邮件发送失败（EAUTH）');
-    await expect(rejected).rejects.not.toHaveProperty('cause');
+  it('LocalFileMailService 仅在非生产落盘 JSON 邮件并设置 0600 权限', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'moelian-mail-test-'));
+    tempDirs.push(dir);
+
+    const service = new LocalFileMailService(
+      createConfigService({ MAIL_DRIVER: 'file', MAIL_FILE_DIR: dir }),
+    );
+    await service.send({
+      to: 'reader@example.com',
+      subject: '测试验证码',
+      text: '123456',
+    });
+
+    const files = await readdir(dir);
+    expect(files).toHaveLength(1);
+    const filePath = join(dir, files[0] ?? '');
+    const content = JSON.parse(await readFile(filePath, 'utf8')) as { to: string; text: string };
+    expect(content).toEqual({
+      to: 'reader@example.com',
+      subject: '测试验证码',
+      text: '123456',
+    });
+    const info = await stat(filePath);
+    expect(info.mode & 0o777).toBe(0o600);
+  });
+
+  it('DisabledMailService 拒绝发信并抛出明确错误', async () => {
+    const service = new DisabledMailService();
+    await expect(
+      service.send({ to: 'reader@example.com', subject: 'test', text: 'body' }),
+    ).rejects.toThrow('邮件服务尚未配置');
+  });
+
+  it('SmtpMailService 开启连接池配置、校验 accepted、脱敏错误码并在超时与销毁时收尾', async () => {
+    const sendMail = vi.fn<() => Promise<{ accepted: Array<string> }>>();
+    const close = vi.fn<() => void>();
+    vi.mocked(createTransport).mockReturnValue({
+      sendMail,
+      close,
+    } as unknown as ReturnType<typeof createTransport>);
+
+    const service = new SmtpMailService(
+      createConfigService({
+        MAIL_DRIVER: 'smtp',
+        SMTP_HOST: 'smtp.exmail.qq.com',
+        SMTP_PORT: '465',
+        SMTP_USER: 'noreply@moelian.cn',
+        SMTP_PASSWORD: 'secret-password',
+        MAIL_FROM: 'Moelian <noreply@moelian.cn>',
+      }),
+      50,
+    );
+
+    sendMail.mockResolvedValueOnce({ accepted: ['reader@example.com'] });
+    await expect(
+      service.send({ to: 'reader@example.com', subject: '验证码', text: '654321' }),
+    ).resolves.toBeUndefined();
+
+    expect(createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pool: true,
+        maxConnections: 3,
+        maxMessages: 50,
+        host: 'smtp.exmail.qq.com',
+        port: 465,
+        secure: true,
+        requireTLS: false,
+        disableFileAccess: true,
+        disableUrlAccess: true,
+      }),
+    );
+
+    sendMail.mockResolvedValueOnce({ accepted: [] });
+    await expect(
+      service.send({ to: 'reader@example.com', subject: '验证码', text: '654321' }),
+    ).rejects.toThrow('SMTP 服务未接受收件地址');
+
+    const authErr = Object.assign(new Error('535 invalid secret-password for reader@example.com'), {
+      code: 'EAUTH',
+    });
+    sendMail.mockRejectedValueOnce(authErr);
+    await expect(
+      service.send({ to: 'reader@example.com', subject: '验证码', text: '654321' }),
+    ).rejects.toThrow('SMTP 邮件发送失败（EAUTH）');
+
+    const unknownErr = Object.assign(new Error('raw leak reader@example.com'), {
+      code: 'CUSTOM_ERROR',
+    });
+    sendMail.mockRejectedValueOnce(unknownErr);
+    await expect(
+      service.send({ to: 'reader@example.com', subject: '验证码', text: '654321' }),
+    ).rejects.toThrow(EXACT_SMTP_FAILURE_RE);
+
+    sendMail.mockImplementationOnce(() => new Promise(() => {}));
+    await expect(
+      service.send({ to: 'reader@example.com', subject: '验证码', text: '654321' }),
+    ).rejects.toThrow('SMTP 邮件发送失败（ETIMEDOUT）');
+
+    service.onModuleDestroy();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('MailModule 按 MAIL_DRIVER 工厂装配对应驱动实现', async () => {
+    const fileModule = await Test.createTestingModule({
+      imports: [
+        AppConfigModule.forRoot({
+          env: { ...BASE_ENV, MAIL_DRIVER: 'file' },
+        }),
+        MailModule,
+      ],
+    }).compile();
+    expect(fileModule.get(MailService)).toBeInstanceOf(LocalFileMailService);
+    await fileModule.close();
+
+    const disabledModule = await Test.createTestingModule({
+      imports: [
+        AppConfigModule.forRoot({
+          env: { ...BASE_ENV, MAIL_DRIVER: 'disabled' },
+        }),
+        MailModule,
+      ],
+    }).compile();
+    expect(disabledModule.get(MailService)).toBeInstanceOf(DisabledMailService);
+    await disabledModule.close();
   });
 });

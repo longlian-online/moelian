@@ -126,7 +126,7 @@ v2 三端分别独立部署，完整拓扑、环境变量、容器构建与 CI/C
 
 ```text
 apps/
-  main/             公开阅读主站（Nuxt 4，无 DB、无登录态）
+  main/             公开阅读主站（Nuxt 4，无 DB、读者账号经 /user/* 会话 Cookie 维护）
     app/            页面、组件、组合式函数、Pinia 状态、纯前端类型与工具
     server/routes/  轻量 SEO 路由（robots.txt、sitemap.xml）
     public/         Logo、图标、manifest 等静态资源

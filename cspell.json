@@ -53,19 +53,5 @@
       "words": ["EdgiOS", "KHTML", "testuser", "wrongpassword"]
     }
   ],
-  "words": [
-    "EAUTH",
-    "ECONFIG",
-    "ECONNECTION",
-    "EDNS",
-    "EENVELOPE",
-    "EMESSAGE",
-    "ENOENT",
-    "EREQUIRETLS",
-    "ESOCKET",
-    "ETLS",
-    "HMAC",
-    "Nodemailer",
-    "STARTTLS"
-  ]
+  "words": ["ENOENT"]
 }

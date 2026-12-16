@@ -1,123 +1,79 @@
+// 路由与 Cookie Path 不变量：/public/* 永不读登录态且可缓存，所有读者认证端点统一归口 /user/* 匹配 Path=/user。
 import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
-import { authBase, publicBase } from '../base.ts';
+import { authBase, userBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 import {
-  UserAuthResponseSchema,
   UserChangePasswordBodySchema,
-  UserCodeBodySchema,
-  UserCodeResponseSchema,
-  UserCodeStatusSchema,
+  UserCheckRegistrationBodySchema,
+  UserDeleteAccountBodySchema,
   UserLoginBodySchema,
   UserProfileSchema,
   UserRegisterBodySchema,
-  UserRegistrationCheckBodySchema,
   UserRegistrationConflictsSchema,
   UserResetPasswordBodySchema,
+  UserSendCodeBodySchema,
+  UserSendCodeResponseSchema,
+  UserSessionResponseSchema,
+  UserUpdateProfileBodySchema,
 } from './schemas.ts';
 
-const registrationConflict = {
+const USER_BODY_MAX_BYTES = 4 * 1024;
+
+const registrationConflictError = {
   ...DOMAIN_ERRORS.USER_ACCOUNT_CONFLICT,
   data: UserRegistrationConflictsSchema,
 };
 
-const checkRegistration = publicBase
+const checkRegistration = authBase
   .meta(
     openapi({
       method: 'POST',
       path: '/user/auth/register/check',
       inputStructure: 'detailed',
       tags: ['User'],
-      summary: '检查用户名和邮箱是否已注册',
+      summary: '检查用户名和邮箱是否已被注册',
     }),
-    bodyLimit({ maxBytes: 4 * 1024 }),
+    bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
   )
-  .input(z.object({ body: UserRegistrationCheckBodySchema }))
+  .input(z.object({ body: UserCheckRegistrationBodySchema }))
   .output(UserRegistrationConflictsSchema);
 
-const sendCode = publicBase
+const sendCode = authBase
   .meta(
     openapi({
       method: 'POST',
       path: '/user/auth/code',
       inputStructure: 'detailed',
       tags: ['User'],
-      summary: '提交邮箱验证码发送请求',
-      successStatus: 202,
+      summary: '同步发送邮箱验证码',
     }),
-    bodyLimit({ maxBytes: 4 * 1024 }),
+    bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
   )
-  .errors({ USER_ACCOUNT_CONFLICT: registrationConflict })
-  .input(z.object({ body: UserCodeBodySchema }))
-  .output(UserCodeResponseSchema);
+  .errors({ USER_ACCOUNT_CONFLICT: registrationConflictError })
+  .input(z.object({ body: UserSendCodeBodySchema }))
+  .output(UserSendCodeResponseSchema);
 
-const codeStatus = publicBase
-  .meta(
-    openapi({
-      method: 'POST',
-      path: '/user/auth/code/status',
-      inputStructure: 'detailed',
-      tags: ['User'],
-      summary: '查询邮箱验证码发送状态',
-    }),
-    bodyLimit({ maxBytes: 4 * 1024 }),
-  )
-  .input(z.object({ body: UserCodeResponseSchema.pick({ requestId: true }) }))
-  .output(UserCodeStatusSchema);
-
-const register = publicBase
+const register = authBase
   .meta(
     openapi({
       method: 'POST',
       path: '/user/auth/register',
       inputStructure: 'detailed',
-      tags: ['User'],
-      summary: '用户注册',
       successStatus: 201,
+      tags: ['User'],
+      summary: '读者账号注册',
     }),
-    bodyLimit({ maxBytes: 4 * 1024 }),
+    bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
   )
   .errors({
     USER_CODE_INVALID: DOMAIN_ERRORS.USER_CODE_INVALID,
-    USER_ACCOUNT_CONFLICT: registrationConflict,
+    USER_ACCOUNT_CONFLICT: registrationConflictError,
   })
   .input(z.object({ body: UserRegisterBodySchema }))
   .output(UserProfileSchema);
-
-const resetPassword = publicBase
-  .meta(
-    openapi({
-      method: 'POST',
-      path: '/user/auth/password/reset',
-      inputStructure: 'detailed',
-      tags: ['User'],
-      summary: '使用邮箱验证码重置密码并撤销全部会话',
-      successStatus: 204,
-    }),
-    bodyLimit({ maxBytes: 4 * 1024 }),
-  )
-  .errors({ USER_CODE_INVALID: DOMAIN_ERRORS.USER_CODE_INVALID })
-  .input(z.object({ body: UserResetPasswordBodySchema }))
-  .output(z.void());
-
-const changePassword = authBase
-  .meta(
-    openapi({
-      method: 'POST',
-      path: '/user/auth/password/change',
-      inputStructure: 'detailed',
-      tags: ['User'],
-      summary: '验证原密码后修改密码并撤销全部会话',
-      successStatus: 204,
-      spec: (current) => ({ ...current, security: [{ userAccessCookie: [] }] }),
-    }),
-    bodyLimit({ maxBytes: 4 * 1024 }),
-  )
-  .errors({ CURRENT_PASSWORD_INVALID: DOMAIN_ERRORS.CURRENT_PASSWORD_INVALID })
-  .input(z.object({ body: UserChangePasswordBodySchema }))
-  .output(z.void());
 
 const login = authBase
   .meta(
@@ -126,29 +82,13 @@ const login = authBase
       path: '/user/auth/login',
       inputStructure: 'detailed',
       tags: ['User'],
-      summary: '用户登录',
+      summary: '读者账号登录并下发会话 Cookie',
     }),
-    bodyLimit({ maxBytes: 4 * 1024 }),
+    bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
   )
   .errors({ INVALID_CREDENTIALS: DOMAIN_ERRORS.INVALID_CREDENTIALS })
   .input(z.object({ body: UserLoginBodySchema }))
-  .output(UserAuthResponseSchema);
-
-export const USER_ACCESS_COOKIE = 'moelian_user_access';
-export const USER_REFRESH_COOKIE = 'moelian_user_refresh';
-
-const refresh = authBase
-  .meta(
-    openapi({
-      method: 'POST',
-      path: '/user/auth/refresh',
-      inputStructure: 'detailed',
-      tags: ['User'],
-      summary: '轮换用户刷新令牌并签发访问令牌',
-      spec: (current) => ({ ...current, security: [{ userRefreshCookie: [] }] }),
-    }),
-  )
-  .output(UserAuthResponseSchema);
+  .output(UserProfileSchema);
 
 const session = authBase
   .meta(
@@ -157,57 +97,116 @@ const session = authBase
       path: '/user/auth/session',
       inputStructure: 'detailed',
       tags: ['User'],
-      summary: '恢复用户会话，游客返回空值',
+      summary: '恢复读者会话，游客或失效会话返回 null',
       spec: (current): typeof current => ({
         ...current,
-        security: [{}, { userAccessCookie: [] }, { userRefreshCookie: [] }],
+        security: [{}, { userSessionCookie: [] }],
       }),
     }),
   )
-  .output(UserAuthResponseSchema.nullable());
+  .output(UserSessionResponseSchema);
 
-const me = authBase
+const logout = userBase
+  .meta(
+    openapi({
+      method: 'POST',
+      path: '/user/auth/logout',
+      inputStructure: 'detailed',
+      successStatus: 204,
+      tags: ['User'],
+      summary: '退出当前设备登录并清理会话 Cookie',
+    }),
+  )
+  .output(z.void());
+
+const resetPassword = authBase
+  .meta(
+    openapi({
+      method: 'POST',
+      path: '/user/auth/password/reset',
+      inputStructure: 'detailed',
+      successStatus: 204,
+      tags: ['User'],
+      summary: '通过邮箱验证码重置密码并吊销全部设备会话',
+    }),
+    bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
+  )
+  .errors({ USER_CODE_INVALID: DOMAIN_ERRORS.USER_CODE_INVALID })
+  .input(z.object({ body: UserResetPasswordBodySchema }))
+  .output(z.void());
+
+const changePassword = userBase
+  .meta(
+    openapi({
+      method: 'POST',
+      path: '/user/auth/password/change',
+      inputStructure: 'detailed',
+      successStatus: 204,
+      tags: ['User'],
+      summary: '验证原密码后修改密码并吊销全部设备会话',
+    }),
+    bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
+  )
+  .errors({ CURRENT_PASSWORD_INVALID: DOMAIN_ERRORS.CURRENT_PASSWORD_INVALID })
+  .input(z.object({ body: UserChangePasswordBodySchema }))
+  .output(z.void());
+
+const me = userBase
   .meta(
     openapi({
       method: 'GET',
       path: '/user/me',
       inputStructure: 'detailed',
       tags: ['User'],
-      summary: '当前用户',
-      spec: (current) => ({
-        ...current,
-        security: [{ userAccessCookie: [] }],
-      }),
+      summary: '获取当前登录读者资料',
     }),
   )
-  .output(UserAuthResponseSchema);
+  .output(UserProfileSchema);
 
-const logout = authBase
+const updateProfile = userBase
+  .meta(
+    openapi({
+      method: 'PATCH',
+      path: '/user/me',
+      inputStructure: 'detailed',
+      tags: ['User'],
+      summary: '修改当前登录读者昵称',
+    }),
+    bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
+  )
+  .input(z.object({ body: UserUpdateProfileBodySchema }))
+  .output(UserProfileSchema);
+
+const deleteAccount = userBase
   .meta(
     openapi({
       method: 'POST',
-      path: '/user/auth/logout',
+      path: '/user/me/delete',
       inputStructure: 'detailed',
-      tags: ['User'],
-      summary: '用户退出登录',
       successStatus: 204,
-      spec: (current) => ({ ...current, security: [{ userRefreshCookie: [] }] }),
+      tags: ['User'],
+      summary: '验证原密码后软删除注销当前读者账号并吊销全部会话',
     }),
+    bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
   )
+  .errors({ CURRENT_PASSWORD_INVALID: DOMAIN_ERRORS.CURRENT_PASSWORD_INVALID })
+  .input(z.object({ body: UserDeleteAccountBodySchema }))
   .output(z.void());
 
 export const userContract = {
-  checkRegistration,
-  sendCode,
-  codeStatus,
-  register,
-  resetPassword,
-  changePassword,
-  login,
-  refresh,
-  session,
+  auth: {
+    checkRegistration,
+    sendCode,
+    register,
+    login,
+    session,
+    logout,
+    resetPassword,
+    changePassword,
+  },
   me,
-  logout,
+  updateProfile,
+  deleteAccount,
 };
 
 export * from './schemas.ts';

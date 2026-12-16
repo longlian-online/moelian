@@ -5,19 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { bodyLimit, collectBoundedJsonRoutes, contract, getBodyLimitMeta } from '../src';
 
 describe('bodyLimit route metadata', () => {
-  it('从完整 contract 精确派生全部受限 JSON 路由及字节上限', () => {
+  it('从完整 contract 精确派生全部 20 条受限 JSON 路由及字节上限', () => {
     const routes = collectBoundedJsonRoutes(contract);
 
-    expect(routes).toHaveLength(19);
+    expect(routes).toHaveLength(20);
     expect(routes).toEqual(
       expect.arrayContaining([
-        { path: '/user/auth/password/reset', method: 'POST', maxBytes: 4096, strict: true },
-        { path: '/user/auth/password/change', method: 'POST', maxBytes: 4096, strict: true },
-        { path: '/user/auth/code', method: 'POST', maxBytes: 4096, strict: true },
-        { path: '/user/auth/code/status', method: 'POST', maxBytes: 4096, strict: true },
-        { path: '/user/auth/register/check', method: 'POST', maxBytes: 4096, strict: true },
-        { path: '/user/auth/register', method: 'POST', maxBytes: 4096, strict: true },
-        { path: '/user/auth/login', method: 'POST', maxBytes: 4096, strict: true },
         { path: '/public/feedbacks', method: 'POST', maxBytes: 16 * 1024, strict: true },
         {
           path: '/public/reader-classifications',
@@ -25,6 +18,14 @@ describe('bodyLimit route metadata', () => {
           maxBytes: 4 * 1024,
           strict: true,
         },
+        { path: '/user/auth/register/check', method: 'POST', maxBytes: 4 * 1024, strict: true },
+        { path: '/user/auth/code', method: 'POST', maxBytes: 4 * 1024, strict: true },
+        { path: '/user/auth/register', method: 'POST', maxBytes: 4 * 1024, strict: true },
+        { path: '/user/auth/login', method: 'POST', maxBytes: 4 * 1024, strict: true },
+        { path: '/user/auth/password/reset', method: 'POST', maxBytes: 4 * 1024, strict: true },
+        { path: '/user/auth/password/change', method: 'POST', maxBytes: 4 * 1024, strict: true },
+        { path: '/user/me', method: 'PATCH', maxBytes: 4 * 1024, strict: true },
+        { path: '/user/me/delete', method: 'POST', maxBytes: 4 * 1024, strict: true },
         { path: '/auth/login', method: 'POST', maxBytes: 16 * 1024, strict: true },
         { path: '/auth/password', method: 'PATCH', maxBytes: 16 * 1024, strict: true },
         { path: '/public/analytics/events', method: 'POST', maxBytes: 64 * 1024, strict: true },

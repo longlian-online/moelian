@@ -11,6 +11,7 @@ flowchart LR
   User -->|"HTTPS"| Ingress["K8s Ingress"]
 
   MainEO -->|"SSR 公开只读请求"| Ingress
+  User -->|"浏览器 /user/* 会话 Cookie"| Ingress
   AdminEO -->|"凭据 API 请求"| Ingress
   AdminEO -.->|"预签名直传 PUT"| COS
 
@@ -33,12 +34,12 @@ flowchart LR
   Migrate --> PG
 ```
 
-| 应用          | 部署载体       | 产物与入口                                                           | 状态 / 密钥归属                                        |
-| ------------- | -------------- | -------------------------------------------------------------------- | ------------------------------------------------------ |
-| `apps/main`   | EdgeOne Makers | CLI 自动构建 `.edgeone/`（`assets` + `cloud-functions/ssr-node`）    | 无 DB、无登录态、无密钥                                |
-| `apps/admin`  | EdgeOne Makers | CLI 自动构建 `.edgeone/assets`（纯静态 SPA，自动回退 `index.html`）  | 无 DB、无服务端密钥                                    |
-| `apps/api`    | K8s 常驻容器   | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）            | 唯一有状态服务（PG 17、Redis 7、COS 密钥、Cron、OTel） |
-| `packages/db` | K8s 迁移任务   | `apps/api/Dockerfile`（`--target migrate`，`prisma migrate deploy`） | 仅需 `DATABASE_URL`                                    |
+| 应用          | 部署载体       | 产物与入口                                                           | 状态 / 密钥归属                                                 |
+| ------------- | -------------- | -------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `apps/main`   | EdgeOne Makers | CLI 自动构建 `.edgeone/`（`assets` + `cloud-functions/ssr-node`）    | 无 DB、无服务端密钥（浏览器端经 `/user/*` Cookie 维护读者会话） |
+| `apps/admin`  | EdgeOne Makers | CLI 自动构建 `.edgeone/assets`（纯静态 SPA，自动回退 `index.html`）  | 无 DB、无服务端密钥                                             |
+| `apps/api`    | K8s 常驻容器   | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）            | 唯一有状态服务（PG 17、Redis 7、COS 密钥、Cron、OTel）          |
+| `packages/db` | K8s 迁移任务   | `apps/api/Dockerfile`（`--target migrate`，`prisma migrate deploy`） | 仅需 `DATABASE_URL`                                             |
 
 ## 二、配置单一事实来源（SSOT）总表
 
@@ -68,8 +69,8 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 
 ### 后端核心生产环境变量
 
-- **必填**：`DATABASE_URL`（PostgreSQL 17）、`REDIS_URL`（Redis 7，启用持久化与 `noeviction` 策略供 `@nestjs/locks` 分布式锁与后续缓存/统计共用）、`JWT_SECRET`（>= 32 字符）、`CORS_ALLOWED_ORIGINS`（完整 Origin 逗号列表）、`API_TRUST_PROXY`（`true` / 代理 IP / 集群 CIDR，禁止纯数字）、`STORAGE_DRIVER=cos`、`COS_SECRET_ID` / `COS_SECRET_KEY` / `COS_BUCKET` / `COS_REGION` / `COS_URL`。
-- **可选**：`REDIS_KEY_PREFIX`（默认 `moelian`）、`COS_DOMAIN`、`CRON_ENABLED`（默认 `false`，配合 Redis + `@nestjs/locks` 支持多副本开启）、`DOCS_ENABLED`（默认 `false`）、`LOG_LEVEL` / `LOG_FORMAT`、`OTEL_*`（默认 `none` 关闭远程导出）。
+- **必填**：`DATABASE_URL`（PostgreSQL 17）、`REDIS_URL`（Redis 7，启用持久化与 `noeviction` 策略供 `@nestjs/locks` 分布式锁、全站限流与邮箱验证码风控共用）、`JWT_SECRET`（>= 32 字符）、`MAIN_ALLOWED_ORIGINS`（主站 `/user/*` 凭据 Origin 逗号列表）、`ADMIN_ALLOWED_ORIGINS`（管理端 `/auth/*` 与 `/admin/*` 凭据 Origin 逗号列表；过渡期未配置时兼容回退旧 `CORS_ALLOWED_ORIGINS` 并打印启动警告）、`API_TRUST_PROXY`（`true` / 代理 IP / 集群 CIDR，禁止纯数字）、`STORAGE_DRIVER=cos`、`COS_SECRET_ID` / `COS_SECRET_KEY` / `COS_BUCKET` / `COS_REGION` / `COS_URL`。
+- **可选**：`REDIS_KEY_PREFIX`（默认 `moelian`）、`AUTH_COOKIE_DOMAIN`、`MAIL_DRIVER`（默认 `disabled`；启用企微邮箱发码时设为 `smtp` 并配置 `SMTP_HOST=smtp.exmail.qq.com`、`SMTP_PORT=465`、`SMTP_USER`、`SMTP_PASSWORD` 与 `MAIL_FROM`，详见 [user-accounts.md](./user-accounts.md)）、`COS_DOMAIN`、`CRON_ENABLED`（默认 `false`，配合 Redis + `@nestjs/locks` 支持多副本开启）、`DOCS_ENABLED`（默认 `false`）、`LOG_LEVEL` / `LOG_FORMAT`、`OTEL_*`（默认 `none` 关闭远程导出）。
 - **探针**：存活探针 `GET /healthz`，就绪探针 `GET /readyz`（含数据库 `SELECT 1` 探测）。
 
 ## 四、前端 EdgeOne Makers 配置

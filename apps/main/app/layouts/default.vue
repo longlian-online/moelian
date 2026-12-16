@@ -9,34 +9,6 @@ const {
   description: descriptionSheetDescription,
   returnFocusTo: descriptionSheetReturnFocusTo,
 } = provideWorkDescriptionSheet();
-const { refresh: refreshUser, nextCheck } = useUserAuth();
-const syncUser = () => {
-  if (document.visibilityState === 'visible') void refreshUser();
-};
-let stopSessionListener: (() => void) | undefined;
-watch(
-  nextCheck,
-  (at, _, onCleanup) => {
-    if (!import.meta.client || at === null) return;
-    const timer = setTimeout(syncUser, Math.max(0, at - Date.now()));
-    onCleanup(() => clearTimeout(timer));
-  },
-  { immediate: true },
-);
-onMounted(() => {
-  clearLegacyUserToken();
-  stopSessionListener = listenForSessionChanges(() => {
-    void refreshUser(true);
-  });
-  syncUser();
-  window.addEventListener('focus', syncUser);
-  document.addEventListener('visibilitychange', syncUser);
-});
-onBeforeUnmount(() => {
-  window.removeEventListener('focus', syncUser);
-  stopSessionListener?.();
-  document.removeEventListener('visibilitychange', syncUser);
-});
 const drawer = ref(false);
 const toggleDrawer = () => {
   drawer.value = !drawer.value;

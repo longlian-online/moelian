@@ -1,30 +1,31 @@
 <script setup lang="ts">
 import { UserEmailSchema } from '@moelian/contracts/user';
-import type { UserCodeBody, UserCodeStatus } from '@moelian/contracts/user';
-import { pollUserCode } from '~/utils/userCodePolling';
+import type { UserCodePurpose } from '@moelian/contracts/user';
 
 const props = defineProps<{
-  purpose: UserCodeBody['purpose'];
-  busy: boolean;
+  purpose: UserCodePurpose;
+  busy?: boolean;
   conflict?: boolean;
-  emailErrors?: Array<string>;
-  codeErrors?: Array<string>;
+  emailErrors?: string | Array<string>;
+  codeErrors?: string | Array<string>;
   applyConflict?: (error: unknown) => boolean;
 }>();
+
 const emailValue = defineModel<string>('email', { required: true });
 const code = defineModel<string>('code', { required: true });
-const sending = defineModel<boolean>('sending', { required: true });
-const api = useUserApi();
+
 const emailId = useId();
 const codeId = useId();
-const processed = ref(false);
+
 const emailAttempted = ref(false);
+const sending = ref(false);
+const sent = ref(false);
 const remaining = ref(0);
-let current: AbortController | undefined;
-const delivery = ref<Extract<UserCodeStatus, { status: 'SENT' }>['delivery'] | null>(null);
 const codeError = ref('');
 
-let countdown: ReturnType<typeof setInterval> | undefined;
+let currentController: AbortController | undefined;
+let countdownTimer: ReturnType<typeof setInterval> | undefined;
+
 const emailError = computed(() => {
   if (props.conflict) return '该邮箱已注册';
   const result = UserEmailSchema.safeParse(emailValue.value);
@@ -33,80 +34,81 @@ const emailError = computed(() => {
     : props.emailErrors;
 });
 
+const statusNote = computed(() => {
+  if (sending.value) return '正在发送验证码，请稍候…';
+  if (!sent.value) return '';
+  return props.purpose === 'reset_password'
+    ? '如果该邮箱已注册且账号可用，验证码已发送至邮箱。'
+    : '验证码已发送，请查收邮箱（若未收到请查看垃圾邮件）。';
+});
+
+const clearCountdown = () => {
+  if (countdownTimer !== undefined) {
+    clearInterval(countdownTimer);
+    countdownTimer = undefined;
+  }
+};
+
+const startCountdown = (seconds: number) => {
+  clearCountdown();
+  const deadline = Date.now() + seconds * 1000;
+  remaining.value = seconds;
+  countdownTimer = setInterval(() => {
+    remaining.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    if (remaining.value === 0) clearCountdown();
+  }, 1000);
+};
+
 watch(
   () => emailValue.value,
   () => {
-    current?.abort();
-    clearInterval(countdown);
+    currentController?.abort();
+    clearCountdown();
     remaining.value = 0;
     sending.value = false;
-    processed.value = false;
-    delivery.value = null;
+    sent.value = false;
     codeError.value = '';
     code.value = '';
   },
 );
-onBeforeUnmount(() => {
-  current?.abort();
-  clearInterval(countdown);
-});
 
-const startCountdown = (seconds: number) => {
-  clearInterval(countdown);
-  const deadline = Date.now() + seconds * 1000;
-  remaining.value = seconds;
-  countdown = setInterval(() => {
-    remaining.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    if (remaining.value === 0) clearInterval(countdown);
-  }, 1000);
-};
+onBeforeUnmount(() => {
+  currentController?.abort();
+  clearCountdown();
+});
 
 const sendCode = async () => {
   if (sending.value || remaining.value > 0 || props.busy || props.conflict) return;
   emailAttempted.value = true;
-  const email = UserEmailSchema.safeParse(emailValue.value);
-  if (!email.success) return;
+  const parsedEmail = UserEmailSchema.safeParse(emailValue.value);
+  if (!parsedEmail.success) return;
+
   const controller = new AbortController();
-  current = controller;
-  const { signal } = controller;
+  currentController = controller;
   sending.value = true;
-  processed.value = false;
-  delivery.value = null;
+  sent.value = false;
   codeError.value = '';
-  code.value = '';
+
   try {
-    const { requestId, resendAfterSeconds } = await api.sendCode(
-      { body: { email: email.data, purpose: props.purpose } },
-      { signal },
+    const { resendAfterSeconds } = await useUserApi().auth.sendCode(
+      { body: { email: parsedEmail.data, purpose: props.purpose } },
+      { signal: controller.signal },
     );
-    signal.throwIfAborted();
+    if (controller.signal.aborted) return;
+    sent.value = true;
     startCountdown(resendAfterSeconds);
-    const result = await pollUserCode(
-      (querySignal) => api.codeStatus({ body: { requestId } }, { signal: querySignal }),
-      signal,
-      resendAfterSeconds,
-    );
-    signal.throwIfAborted();
-    if (result?.status === 'SENT') {
-      delivery.value = result.delivery;
-    } else if (result?.status === 'PROCESSED') {
-      processed.value = true;
-    } else if (result?.status === 'FAILED') {
-      clearInterval(countdown);
-      remaining.value = 0;
-      codeError.value = '验证码发送失败，请重新获取。';
-    } else {
-      codeError.value = '暂未确认发送结果，请检查邮箱或重新获取。';
-    }
   } catch (error: unknown) {
-    if (!signal.aborted && !props.applyConflict?.(error)) {
-      codeError.value = userErrorMessage(error, '验证码发送失败，请稍后重试。');
+    if (!controller.signal.aborted && !props.applyConflict?.(error)) {
+      codeError.value = resolveUserErrorMessage(error, '验证码发送失败，请稍后重试。');
     }
   } finally {
-    if (!signal.aborted) sending.value = false;
+    if (!controller.signal.aborted) {
+      sending.value = false;
+    }
   }
 };
 </script>
+
 <template>
   <div class="account-field">
     <label class="account-label" :for="emailId">邮箱</label>
@@ -130,6 +132,7 @@ const sendCode = async () => {
       required
     />
   </div>
+
   <div class="account-field">
     <label class="account-label" :for="codeId">邮箱验证码</label>
     <div class="account-code-row">
@@ -155,7 +158,7 @@ const sendCode = async () => {
         color="#c47c4e"
         rounded="lg"
         height="48"
-        :loading="sending && !remaining"
+        :loading="sending"
         :disabled="busy || sending || remaining > 0 || props.conflict"
         @click="sendCode"
       >
@@ -163,16 +166,7 @@ const sendCode = async () => {
       </v-btn>
     </div>
   </div>
-  <p v-if="codeError" class="account-form-error" role="alert">{{ codeError }}</p>
-  <p v-else-if="sending" class="account-form-note" role="status">验证码正在发送，请稍候。</p>
-  <p v-else-if="delivery === 'file'" class="account-form-note" role="status">
-    验证码在本地收件箱（.local/mail），请打开最新文件查看。
-  </p>
-  <p v-else-if="delivery === 'smtp'" class="account-form-note" role="status">
-    邮件服务已接收验证码邮件，请检查收件箱和垃圾邮件。
-  </p>
 
-  <p v-else-if="processed" class="account-form-note" role="status">
-    如果该邮箱已注册且账号可用，请查收重置密码邮件。
-  </p>
+  <p v-if="codeError" class="account-form-error" role="alert">{{ codeError }}</p>
+  <p v-else-if="statusNote" class="account-form-note" role="status">{{ statusNote }}</p>
 </template>

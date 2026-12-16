@@ -1,26 +1,59 @@
-export const USER_SESSION_CHANNEL = 'moelian-user-session';
-export const USER_RENEW_AHEAD_MS = 30_000;
+const USER_AUTH_CHANNEL_NAME = 'moelian:user-auth';
 
-export const clearLegacyUserToken = () => {
+interface UserAuthSyncEvent {
+  type: 'session-changed';
+}
+
+const channelByNuxtApp = new WeakMap<object, BroadcastChannel | null>();
+
+const getOrCreateChannel = (scope: object): BroadcastChannel | null => {
+  if (channelByNuxtApp.has(scope)) {
+    return channelByNuxtApp.get(scope) ?? null;
+  }
+  if (!import.meta.client || typeof BroadcastChannel === 'undefined') {
+    channelByNuxtApp.set(scope, null);
+    return null;
+  }
   try {
-    window.localStorage.removeItem('moelian_user_token');
+    const channel = new BroadcastChannel(USER_AUTH_CHANNEL_NAME);
+    channelByNuxtApp.set(scope, channel);
+    return channel;
   } catch {
-    // pass
+    channelByNuxtApp.set(scope, null);
+    return null;
   }
 };
 
-let channel: BroadcastChannel | undefined;
-
-export const listenForSessionChanges = (onChange: () => void) => {
-  if (!('BroadcastChannel' in window)) return undefined;
-  const listener = new BroadcastChannel(USER_SESSION_CHANNEL);
-  channel = listener;
-  listener.addEventListener('message', onChange);
-  return () => {
-    listener.close();
-    if (listener === channel) channel = undefined;
-  };
+export const broadcastUserAuthChange = (scope: object): void => {
+  const channel = getOrCreateChannel(scope);
+  if (!channel) return;
+  try {
+    const payload: UserAuthSyncEvent = { type: 'session-changed' };
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel.postMessage 仅接受单参数
+    channel.postMessage(payload);
+  } catch {
+    // 浏览器隐私模式或通道已关闭时静默忽略跨标签页通知。
+  }
 };
 
-// oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel 仅支持同源消息，没有 targetOrigin 参数
-export const notifyUserSessionChange = () => channel?.postMessage('changed');
+export const subscribeUserAuthChange = (scope: object, onChange: () => void): (() => void) => {
+  const channel = getOrCreateChannel(scope);
+  if (!channel) {
+    return () => {};
+  }
+  const listener = (event: MessageEvent<unknown>) => {
+    const data = event.data;
+    if (
+      typeof data === 'object' &&
+      data !== null &&
+      'type' in data &&
+      data.type === 'session-changed'
+    ) {
+      onChange();
+    }
+  };
+  channel.addEventListener('message', listener);
+  return () => {
+    channel.removeEventListener('message', listener);
+  };
+};

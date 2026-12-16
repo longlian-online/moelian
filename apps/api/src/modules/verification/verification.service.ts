@@ -1,130 +1,108 @@
-import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomInt } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
-import type { UserCodeBody, UserCodeResponse, UserCodeStatus } from '@moelian/contracts/user';
-import type { DbTransactionClient } from '@moelian/db';
+import { MailService } from '#infra/mail/mail.service.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
 
-import { VerificationSenderService } from './verification-sender.service.ts';
+import { renderUserCodeMailHtml } from './verification-mail-template.helper.ts';
+import { VerificationStoreService } from './verification-store.service.ts';
 import {
-  USER_CODE_COOLDOWN_SECONDS,
-  USER_CODE_MAX_ATTEMPTS,
-  USER_CODE_TTL_MS,
+  VERIFICATION_CODE_LENGTH,
+  VERIFICATION_CODE_TTL_SECONDS,
+  VERIFICATION_RESEND_COOLDOWN_SECONDS,
 } from './verification.constants.ts';
-import { VerificationRepository } from './verification.repository.ts';
+import type { VerificationPurpose } from './verification.constants.ts';
 
-const digestCode = (
-  secret: string,
-  email: string,
-  id: string,
-  code: string,
-  purpose: UserCodeBody['purpose'],
-): string =>
-  createHmac('sha256', secret)
-    .update(
-      JSON.stringify([
-        purpose === 'REGISTER' ? 'user-register' : 'user-reset-password',
-        email,
-        id,
-        code,
-      ]),
-    )
-    .digest('hex');
+export type { VerificationPurpose };
 
-const codeMatches = (expected: string, received: string): boolean => {
-  const expectedBytes = Buffer.from(expected, 'hex');
-  const receivedBytes = Buffer.from(received, 'hex');
-  return (
-    expectedBytes.length === receivedBytes.length && timingSafeEqual(expectedBytes, receivedBytes)
-  );
-};
+const CODE_UPPER_BOUND = 10 ** VERIFICATION_CODE_LENGTH;
+const CODE_VALIDITY_LABEL = ' 10 分钟';
+
+export interface SendVerificationCodeInput {
+  email: string;
+  purpose: VerificationPurpose;
+  shouldDeliver: boolean;
+}
 
 @Injectable()
 export class VerificationService {
   constructor(
-    private readonly repository: VerificationRepository,
-    private readonly sender: VerificationSenderService,
+    private readonly store: VerificationStoreService,
+    private readonly mail: MailService,
     private readonly config: AppConfigService,
+    private readonly logger: AppLoggerService,
   ) {}
 
-  async sendCode(email: string, purpose: UserCodeBody['purpose']): Promise<UserCodeResponse> {
-    const id = randomUUID();
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    const now = new Date();
-    const reserved = await this.repository.reserveVerificationCode({
-      purpose,
-      email,
-      id,
-      codeHash: digestCode(this.config.auth.jwtSecret, email, id, code, purpose),
-      now,
-      expiresAt: new Date(now.getTime() + USER_CODE_TTL_MS),
-      cooldownCutoff: new Date(now.getTime() - USER_CODE_COOLDOWN_SECONDS * 1000),
-    });
-    if (!reserved) {
-      throw new AppError('TOO_MANY_REQUESTS', '请等待 60 秒后再获取验证码');
+  async sendCode(input: SendVerificationCodeInput): Promise<{ resendAfterSeconds: number }> {
+    const email = input.email.trim().toLowerCase();
+    const slot = await this.store.acquireSendSlot(input.purpose, email, input.shouldDeliver);
+    if (!slot.allowed) {
+      throw new AppError('TOO_MANY_REQUESTS', undefined, {
+        data: { retryAfterSeconds: slot.retryAfterSeconds },
+      });
     }
 
-    if (reserved === 'PENDING' && !this.sender.start(id, email, code, purpose)) {
-      await this.repository.finishVerification(id);
-      throw new AppError('TOO_MANY_REQUESTS', '邮件服务繁忙，请稍后重试');
+    if (!input.shouldDeliver) {
+      return { resendAfterSeconds: VERIFICATION_RESEND_COOLDOWN_SECONDS };
     }
-    return { requestId: id, status: 'PENDING', resendAfterSeconds: USER_CODE_COOLDOWN_SECONDS };
+
+    const code = this.generateCode();
+    const codeHash = this.hashCode(input.purpose, email, code);
+    const title = input.purpose === 'register' ? '注册验证码' : '重置密码验证码';
+    const subject = `Moelian ${title}`;
+    const text = `您的 Moelian ${title}为：${code}，请在${CODE_VALIDITY_LABEL}内使用。请勿向他人泄露。`;
+    const html = renderUserCodeMailHtml(code, CODE_VALIDITY_LABEL, title);
+
+    try {
+      await this.mail.send({ to: email, subject, text, html });
+      await this.store.saveCode(input.purpose, email, codeHash, VERIFICATION_CODE_TTL_SECONDS);
+    } catch (error: unknown) {
+      await this.store.releaseSendSlot(input.purpose, email, true);
+      this.logger.error('验证码邮件发送失败', {
+        event: 'verification.mail.failed',
+        purpose: input.purpose,
+        error,
+      });
+      throw error;
+    }
+
+    return { resendAfterSeconds: VERIFICATION_RESEND_COOLDOWN_SECONDS };
   }
 
-  async codeStatus(id: string): Promise<UserCodeStatus> {
-    let row = await this.repository.verificationStatus(id);
-    if (row?.send_status === 'PENDING') {
-      if (Date.now() - row.requested_at.getTime() < USER_CODE_COOLDOWN_SECONDS * 1000) {
-        return { status: 'PENDING' };
-      }
-      await this.repository.finishVerification(id);
-      row = await this.repository.verificationStatus(id);
+  async peekVerify(email: string, code: string, purpose: VerificationPurpose): Promise<void> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedCode = code.trim();
+    const expectedHash = this.hashCode(purpose, normalizedEmail, normalizedCode);
+    const valid = await this.store.peekVerifyCode(purpose, normalizedEmail, expectedHash);
+    if (!valid) {
+      throw new AppError('USER_CODE_INVALID');
     }
-    if (!row || row.expires_at.getTime() <= Date.now()) return { status: 'FAILED' };
-    if (
-      row.purpose === 'RESET_PASSWORD' &&
-      (row.send_status === 'SENT' || row.send_status === 'SKIPPED')
-    ) {
-      return { status: 'PROCESSED' };
-    }
-    if (row.send_status === 'SENT' && (row.delivery === 'file' || row.delivery === 'smtp')) {
-      return { status: 'SENT', delivery: row.delivery };
-    }
-    return { status: 'FAILED' };
   }
 
-  invalidateResetInTx(tx: DbTransactionClient, email: string) {
-    return this.repository.invalidateResetInTx(tx, email);
+  async verifyAndConsume(email: string, code: string, purpose: VerificationPurpose): Promise<void> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedCode = code.trim();
+    const expectedHash = this.hashCode(purpose, normalizedEmail, normalizedCode);
+    const valid = await this.store.verifyAndConsumeCode(purpose, normalizedEmail, expectedHash);
+    if (!valid) {
+      throw new AppError('USER_CODE_INVALID');
+    }
   }
 
-  cleanExpiredCodes(): Promise<number> {
-    return this.repository.deleteExpiredCodes(new Date());
+  async invalidateReset(email: string): Promise<void> {
+    await this.store.invalidateCode('reset_password', email.trim().toLowerCase());
   }
 
-  async consumeCodeInTx(
-    tx: DbTransactionClient,
-    email: string,
-    code: string,
-    purpose: UserCodeBody['purpose'],
-  ): Promise<boolean> {
-    const record = await this.repository.lockVerificationCodeInTx(tx, email, purpose);
-    if (
-      record?.send_status !== 'SENT' ||
-      record.expires_at <= new Date() ||
-      record.attempts >= USER_CODE_MAX_ATTEMPTS
-    ) {
-      return false;
-    }
+  private generateCode(): string {
+    return String(randomInt(0, CODE_UPPER_BOUND)).padStart(VERIFICATION_CODE_LENGTH, '0');
+  }
 
-    const digest = digestCode(this.config.auth.jwtSecret, email, record.id, code, purpose);
-    if (!codeMatches(record.code_hash, digest)) {
-      await this.repository.incrementVerificationAttemptsInTx(tx, record.id);
-      return false;
-    }
-
-    await this.repository.deleteVerificationCodeInTx(tx, record.id);
-    return true;
+  private hashCode(purpose: VerificationPurpose, email: string, code: string): string {
+    return createHmac('sha256', this.config.auth.jwtSecret)
+      .update(`user-verification:${purpose}:${email}:${code}`)
+      .digest('hex');
   }
 }

@@ -29,3 +29,8 @@ export const resolveLocalStorageDir = (
   repoRoot: string,
   localOverrides: Record<string, string> = {},
 ): string => resolve(repoRoot, nonEmptyEnv(localOverrides.LOCAL_STORAGE_DIR) ?? '.local/storage');
+
+export const resolveLocalMailDir = (
+  repoRoot: string,
+  localOverrides: Record<string, string> = {},
+): string => resolve(repoRoot, nonEmptyEnv(localOverrides.MAIL_FILE_DIR) ?? '.local/mail');

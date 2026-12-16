@@ -15,3 +15,12 @@ export const adminBase = authBase.meta(
     }),
   }),
 );
+
+export const userBase = authBase.meta(
+  openapi({
+    spec: (current) => ({
+      ...current,
+      security: [{ userSessionCookie: [] }],
+    }),
+  }),
+);

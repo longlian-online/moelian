@@ -5,11 +5,14 @@ import {
 } from '@moelian/contracts/user';
 import type { UserRegisterBody } from '@moelian/contracts/user';
 
+import { extractOrpcErrorCode } from './usePublicApi';
+import type { UserApiClient } from './useUserApi';
+
 const CHECK_DELAY_MS = 500;
 
 export const useUserRegistrationChecks = (
   fields: Pick<UserRegisterBody, 'email' | 'username'>,
-  checkRegistration: ReturnType<typeof useUserApi>['checkRegistration'],
+  checkRegistration: UserApiClient['auth']['checkRegistration'],
 ) => {
   const conflicts = reactive({ email: false, username: false });
 
@@ -27,9 +30,11 @@ export const useUserRegistrationChecks = (
         const runCheck = async () => {
           try {
             const result = await checkRegistration({ body }, { signal: controller.signal });
-            if (!controller.signal.aborted && result[field]) conflicts[field] = true;
+            if (!controller.signal.aborted && result[field]) {
+              conflicts[field] = true;
+            }
           } catch {
-            // pass
+            // 查重仅作实时提示，网络抖动不阻断提交。
           }
         };
         const timer = setTimeout(() => void runCheck(), CHECK_DELAY_MS);

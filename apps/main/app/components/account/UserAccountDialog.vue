@@ -1,100 +1,99 @@
 <script setup lang="ts">
 import type { UserProfile } from '@moelian/contracts/user';
+import type { UserAccountDialogView } from '~/composables/useUserAccountDialog';
 
 defineOptions({ name: 'UserAccountDialog' });
 
-const { open, view, closeDialog } = useUserAccountDialog();
+const { open, view, closeDialog, restoreFocus } = useUserAccountDialog();
 const { user } = useUserAuth();
 const { $tip } = useNuxtApp();
 
+const titleId = useId();
 const submitting = ref(false);
-const loginIdentifier = ref('');
-const bodyEl = useTemplateRef<HTMLElement>('bodyEl');
-const viewTitle = computed(() => {
-  if (view.value === 'register') return '注册账号';
-  if (view.value === 'reset') return '找回密码';
-  if (view.value === 'change') return '修改密码';
-  return '';
-});
-const canBackToLogin = computed(() => view.value === 'register' || view.value === 'reset');
+const contentMounted = ref(false);
+const loginAccount = ref('');
 
-const prefersReducedMotion = () =>
-  import.meta.client && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-let heightTimer: ReturnType<typeof setTimeout> | undefined;
-
-const resetBodyHeight = () => {
-  clearTimeout(heightTimer);
-  heightTimer = undefined;
-  const el = bodyEl.value;
-  if (!el) return;
-  el.style.height = '';
-  el.style.overflow = '';
+const SIGNED_IN_VIEWS = new Set<UserAccountDialogView>(['profile', 'change', 'delete']);
+const VIEW_TITLES: Record<UserAccountDialogView, string> = {
+  login: '登录账号',
+  register: '注册账号',
+  reset: '找回密码',
+  profile: '修改昵称',
+  change: '修改密码',
+  delete: '注销账号',
 };
 
-watch(view, async () => {
-  const el = bodyEl.value;
-  if (!el || !open.value || prefersReducedMotion()) return;
-  clearTimeout(heightTimer);
-  const fromHeight = el.offsetHeight;
-  await nextTick();
-  el.style.height = '';
-  const toHeight = el.offsetHeight;
-  if (toHeight === fromHeight) {
-    resetBodyHeight();
+const viewTitle = computed(() => VIEW_TITLES[view.value]);
+
+const canBackToLogin = computed(() => view.value === 'register' || view.value === 'reset');
+
+watch(
+  open,
+  (isOpen) => {
+    if (isOpen) {
+      contentMounted.value = true;
+    }
+  },
+  { immediate: true },
+);
+
+watch([user, submitting], ([profile, busy], [previous]) => {
+  if (busy || !open.value) return;
+  if (profile && (!SIGNED_IN_VIEWS.has(view.value) || profile.id !== previous?.id)) {
+    closeDialog();
     return;
   }
-  el.style.overflow = 'hidden';
-  el.style.height = `${fromHeight}px`;
-  void el.offsetHeight;
-  el.style.height = `${toHeight}px`;
-  heightTimer = setTimeout(resetBodyHeight, 220);
+  if (!profile && SIGNED_IN_VIEWS.has(view.value)) {
+    view.value = 'login';
+  }
 });
 
-onBeforeUnmount(() => {
-  clearTimeout(heightTimer);
-});
+const handleAfterLeave = () => {
+  contentMounted.value = false;
+  loginAccount.value = '';
+  view.value = 'login';
+  restoreFocus();
+};
 
-const authenticated = () => {
+const handleAuthenticated = () => {
   closeDialog();
   $tip('登录成功', { color: 'success' });
 };
 
-const registered = (profile: UserProfile) => {
-  loginIdentifier.value = profile.username;
+const handleRegistered = (profile: UserProfile) => {
+  loginAccount.value = profile.username;
   view.value = 'login';
   $tip('注册成功，请登录', { color: 'success' });
 };
 
-const passwordSaved = (identifier: string) => {
-  loginIdentifier.value = identifier;
+const handlePasswordSaved = (account: string) => {
+  loginAccount.value = account;
   view.value = 'login';
   $tip('密码已更新，所有设备已退出，请重新登录。', { color: 'success' });
 };
 
-watch([user, submitting], ([profile, busy], [previous]) => {
-  if (busy || !open.value) return;
-  if (profile && (view.value !== 'change' || profile.id !== previous?.id)) {
-    closeDialog();
-    return;
-  }
-  if (!profile && view.value === 'change') {
-    view.value = 'login';
-  }
-});
+const handleProfileSaved = () => {
+  closeDialog();
+  $tip('昵称已更新', { color: 'success' });
+};
 
-watch(open, (isOpen) => {
-  if (!isOpen) {
-    resetBodyHeight();
-    loginIdentifier.value = '';
-    view.value = 'login';
-  }
-});
+const handleAccountDeleted = () => {
+  closeDialog();
+  $tip('账号已注销', { color: 'info' });
+};
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="420" :persistent="submitting" scrollable>
-    <v-card class="account-dialog-card" rounded="xl" :elevation="0">
+  <v-dialog
+    v-model="open"
+    max-width="420"
+    :persistent="submitting"
+    scrollable
+    theme="light"
+    :aria-labelledby="titleId"
+    @after-leave="handleAfterLeave"
+  >
+    <v-card class="account-dialog-card" theme="light" rounded="xl" :elevation="0">
       <div class="account-dialog-header">
         <div class="account-dialog-top">
           <v-btn
@@ -113,27 +112,27 @@ watch(open, (isOpen) => {
             class="account-dialog-logo"
             width="156"
             height="52"
-            alt="moelian"
+            alt="Moelian"
           />
           <v-btn
             icon="mdi-close"
             variant="text"
             size="small"
             color="#8b7561"
-            aria-label="关闭"
+            aria-label="关闭弹窗"
             :disabled="submitting"
             @click="closeDialog"
           />
         </div>
-        <h2 v-if="viewTitle" class="account-dialog-title">{{ viewTitle }}</h2>
+        <h2 :id="titleId" class="account-dialog-title">{{ viewTitle }}</h2>
       </div>
 
-      <div v-if="open" ref="bodyEl" class="account-dialog-body">
+      <div v-if="contentMounted" class="account-dialog-body">
         <template v-if="view === 'login'">
           <UserLoginForm
             v-model:busy="submitting"
-            :initial-identifier="loginIdentifier"
-            @authenticated="authenticated"
+            :initial-account="loginAccount"
+            @authenticated="handleAuthenticated"
           />
           <div class="account-footer">
             <button
@@ -160,23 +159,33 @@ watch(open, (isOpen) => {
         <UserRegisterForm
           v-else-if="view === 'register'"
           v-model:busy="submitting"
-          @registered="registered"
+          @registered="handleRegistered"
         />
 
         <UserPasswordForm
           v-else-if="view === 'reset'"
           v-model:busy="submitting"
           mode="reset"
-          @done="passwordSaved"
-          @cancel="view = 'login'"
+          @done="handlePasswordSaved"
+        />
+
+        <UserProfileForm
+          v-else-if="view === 'profile'"
+          v-model:busy="submitting"
+          @saved="handleProfileSaved"
         />
 
         <UserPasswordForm
-          v-else
+          v-else-if="view === 'change'"
           v-model:busy="submitting"
           mode="change"
-          @done="passwordSaved"
-          @cancel="view = 'login'"
+          @done="handlePasswordSaved"
+        />
+
+        <UserDeleteAccountForm
+          v-else-if="view === 'delete'"
+          v-model:busy="submitting"
+          @deleted="handleAccountDeleted"
         />
       </div>
     </v-card>
@@ -270,6 +279,16 @@ watch(open, (isOpen) => {
   line-height: 1.6;
   color: #786454;
 }
+.account-dialog-body :deep(.account-danger-box) {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fdf2f0;
+  border: 1px solid #f2ccc4;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #8f2d1c;
+}
 .account-dialog-body :deep(.account-form-error) {
   margin: 0;
   font-size: 13px;
@@ -278,14 +297,10 @@ watch(open, (isOpen) => {
 }
 .account-dialog-body :deep(.account-submit) {
   margin-top: 4px;
-  background: #df9462 !important;
-  color: #fff !important;
+  color: #fff;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: none;
-}
-.account-dialog-body :deep(.account-submit:hover) {
-  background: #d38450 !important;
 }
 .account-dialog-body :deep(.account-footer) {
   display: flex;
@@ -313,21 +328,13 @@ watch(open, (isOpen) => {
   cursor: default;
 }
 .account-dialog-body :deep(.account-link-btn:focus-visible) {
-  outline: 2px solid #df9462;
+  outline: 2px solid #b78079;
   outline-offset: 2px;
   border-radius: 4px;
-}
-.account-dialog-body {
-  transition: height 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @media (max-width: 480px) {
   .account-dialog-card {
     padding: 20px 20px 22px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .account-dialog-body {
-    transition: none;
   }
 }
 </style>

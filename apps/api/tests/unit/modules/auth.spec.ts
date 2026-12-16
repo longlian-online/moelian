@@ -323,6 +323,42 @@ describe('AuthService', () => {
       });
       expect(httpsLogout.statusCode).toBe(204);
       expect(readSetCookie(httpsLogout.headers)).toContain('Secure');
+
+      const untrustedOriginLogin = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'http://localhost:3000',
+        },
+        payload: JSON.stringify({ username: 'cookie_admin', password: 'Password123' }),
+      });
+      expect(untrustedOriginLogin.statusCode).toBe(403);
+
+      const untrustedOriginRefresh = await app.inject({
+        method: 'POST',
+        url: '/auth/refresh',
+        headers: {
+          origin: 'http://localhost:3000',
+        },
+      });
+      expect(untrustedOriginRefresh.statusCode).toBe(403);
+      expect(readSetCookie(untrustedOriginRefresh.headers)).toBe('');
+
+      const trustedOriginLogin = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'http://localhost:5173',
+        },
+        payload: JSON.stringify({ username: 'cookie_admin', password: 'Password123' }),
+      });
+      expect(trustedOriginLogin.statusCode).toBe(200);
+      expect(trustedOriginLogin.headers['access-control-allow-origin']).toBe(
+        'http://localhost:5173',
+      );
+      expect(trustedOriginLogin.headers['access-control-allow-credentials']).toBe('true');
     } finally {
       await app.close();
     }

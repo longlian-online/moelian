@@ -9,8 +9,12 @@ import {
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { ThrottlerLimitDetail } from '@nestjs/throttler';
+import type { Redis } from 'ioredis';
 
+import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
 
 import {
   BOUNDED_JSON_ROUTES,
@@ -18,6 +22,9 @@ import {
   DEFAULT_BOUNDED_JSON_ROUTES,
 } from './bounded-json.middleware.ts';
 import { JwtAuthGuard } from './jwt-auth.guard.ts';
+import { RedisThrottlerStorage } from './redis-throttler.storage.ts';
+import { UserAuthGuard } from './user-auth.guard.ts';
+import { UserSessionVerifierRegistry } from './user-session-verifier.ts';
 
 @Injectable()
 class AppThrottlerGuard extends ThrottlerGuard {
@@ -35,14 +42,22 @@ class AppThrottlerGuard extends ThrottlerGuard {
 @Global()
 @Module({
   imports: [
-    ThrottlerModule.forRoot({
-      throttlers: [
-        {
-          name: 'default',
-          ttl: 60_000,
-          limit: 300,
-        },
+    ThrottlerModule.forRootAsync({
+      inject: [
+        AppConfigService,
+        { token: REDIS_CLIENT, optional: true },
+        { token: AppLoggerService, optional: true },
       ],
+      useFactory: (config: AppConfigService, redis?: Redis | null, logger?: AppLoggerService) => ({
+        throttlers: [
+          {
+            name: 'default',
+            ttl: 60_000,
+            limit: 300,
+          },
+        ],
+        storage: new RedisThrottlerStorage(redis ?? null, config, logger),
+      }),
     }),
   ],
   providers: [
@@ -51,6 +66,7 @@ class AppThrottlerGuard extends ThrottlerGuard {
       useValue: DEFAULT_BOUNDED_JSON_ROUTES,
     },
     BoundedJsonMiddleware,
+    UserSessionVerifierRegistry,
     {
       provide: APP_GUARD,
       useClass: AppThrottlerGuard,
@@ -59,8 +75,12 @@ class AppThrottlerGuard extends ThrottlerGuard {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
     },
+    {
+      provide: APP_GUARD,
+      useClass: UserAuthGuard,
+    },
   ],
-  exports: [BOUNDED_JSON_ROUTES, BoundedJsonMiddleware],
+  exports: [BOUNDED_JSON_ROUTES, BoundedJsonMiddleware, UserSessionVerifierRegistry],
 })
 export class SecurityModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

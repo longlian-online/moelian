@@ -1,82 +1,132 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  UserAuthResponseSchema,
+  USER_COOKIE_PATH,
+  USER_SESSION_COOKIE,
   UserChangePasswordBodySchema,
-  UserCodeBodySchema,
+  UserCheckRegistrationBodySchema,
+  UserCodePurposeSchema,
+  userContract,
+  UserDeleteAccountBodySchema,
   UserEmailSchema,
   UserLoginBodySchema,
+  UserNicknameSchema,
   UserPasswordSchema,
+  UserProfileSchema,
   UserRegisterBodySchema,
   UserResetPasswordBodySchema,
-  UserUsernameSchema,
+  UserSendCodeBodySchema,
+  UserSendCodeResponseSchema,
+  UserSessionResponseSchema,
+  UserUpdateProfileBodySchema,
 } from '../src/user';
 
-describe('用户账号校验', () => {
-  it('登录与续签只返回有效秒数和公开用户资料', () => {
-    const valid = { expiresIn: 900, user: { id: 1, username: 'user_one' } };
+describe('@moelian/contracts/user', () => {
+  it('导出单 Cookie 常量与 11 个用户域契约端点', () => {
+    expect(USER_SESSION_COOKIE).toBe('moelian_user_session');
+    expect(USER_COOKIE_PATH).toBe('/user');
+    expect(Object.keys(userContract.auth).toSorted()).toEqual([
+      'changePassword',
+      'checkRegistration',
+      'login',
+      'logout',
+      'register',
+      'resetPassword',
+      'sendCode',
+      'session',
+    ]);
+    expect(Object.keys(userContract).toSorted()).toEqual([
+      'auth',
+      'deleteAccount',
+      'me',
+      'updateProfile',
+    ]);
+  });
+
+  it('校验并规范化用户名、邮箱、昵称、密码与各请求体 Schema', () => {
+    expect(UserEmailSchema.parse('  Reader@Example.COM  ')).toBe('reader@example.com');
+    expect(UserEmailSchema.safeParse('not-an-email').success).toBe(false);
+
+    expect(UserNicknameSchema.parse('  墨莲读者_01  ')).toBe('墨莲读者_01');
+    expect(UserNicknameSchema.safeParse('   ').success).toBe(false);
+    expect(UserNicknameSchema.safeParse('a'.repeat(25)).success).toBe(false);
+    expect(UserNicknameSchema.safeParse('bad\u0007nick').success).toBe(false);
+
+    expect(UserPasswordSchema.parse('Password1!@#')).toBe('Password1!@#');
+    expect(UserPasswordSchema.safeParse('short7!').success).toBe(false);
+    expect(UserPasswordSchema.safeParse('with space1').success).toBe(false);
+    expect(UserPasswordSchema.safeParse('中文密码1234').success).toBe(false);
+
+    expect(UserCodePurposeSchema.parse('register')).toBe('register');
+    expect(UserCodePurposeSchema.parse('reset_password')).toBe('reset_password');
+    expect(UserCodePurposeSchema.safeParse('REGISTER').success).toBe(false);
+
+    expect(UserCheckRegistrationBodySchema.parse({ username: 'Reader_1' })).toEqual({
+      username: 'reader_1',
+    });
+    expect(UserCheckRegistrationBodySchema.safeParse({}).success).toBe(false);
+
+    expect(UserSendCodeBodySchema.parse({ email: 'A@Example.com' })).toEqual({
+      email: 'a@example.com',
+      purpose: 'register',
+    });
+    expect(UserSendCodeResponseSchema.parse({ resendAfterSeconds: 60 })).toEqual({
+      resendAfterSeconds: 60,
+    });
+
     expect(
-      UserAuthResponseSchema.parse({ ...valid, accessToken: 'signed', refreshToken: 'private' }),
-    ).toEqual(valid);
-    expect(UserAuthResponseSchema.safeParse({ ...valid, expiresIn: 0 }).success).toBe(false);
-    expect(UserAuthResponseSchema.safeParse({ token: 'old', user: valid.user }).success).toBe(
-      false,
-    );
-  });
+      UserRegisterBodySchema.parse({
+        username: 'Reader_01',
+        email: 'Reader@Example.com',
+        password: 'Password123',
+        code: ' 123456 ',
+      }),
+    ).toEqual({
+      username: 'reader_01',
+      email: 'reader@example.com',
+      password: 'Password123',
+      code: '123456',
+    });
 
-  it('邮箱和用户名统一为小写，限制用户名字符', () => {
-    expect(UserEmailSchema.parse(' User@Example.Com ')).toBe('user@example.com');
-    expect(UserUsernameSchema.parse(' User_2026 ')).toBe('user_2026');
-    expect(UserUsernameSchema.safeParse('中文名').success).toBe(false);
-    expect(UserUsernameSchema.safeParse('user@example').success).toBe(false);
-  });
+    expect(UserLoginBodySchema.parse({ account: '  Reader@Example.com ', password: 'x' })).toEqual({
+      account: 'reader@example.com',
+      password: 'x',
+    });
 
-  it.each([
-    '含中文User2026password',
-    'PasswordWith。Symbol',
-    'aB3!dE5',
-    'A'.repeat(65),
-    'Password With Space',
-  ])('拒绝不合规则的密码：%s', (password) => {
-    expect(UserPasswordSchema.safeParse(password).success).toBe(false);
-  });
-
-  it('允许半角符号、保留密码原文，验证码要求六位', () => {
-    const password = 'User!@#$%^&*()2026';
-    expect(UserPasswordSchema.parse(password)).toBe(password);
-    const body = { username: 'user_one', email: 'user@example.com', password, code: '001234' };
-    expect(UserRegisterBodySchema.parse(body).code).toBe('001234');
-    expect(UserRegisterBodySchema.safeParse({ ...body, code: '12345' }).success).toBe(false);
-  });
-
-  it('登录接受短密码输入，注册要求至少 8 个字符', () => {
-    const login = { identifier: 'user_one', password: 'aB3!dE5' };
-    expect(UserLoginBodySchema.parse(login)).toEqual(login);
-    expect(UserLoginBodySchema.safeParse({ ...login, password: '' }).success).toBe(false);
     expect(
-      UserRegisterBodySchema.safeParse({
-        username: 'user_one',
-        email: 'user@example.com',
-        password: login.password,
-        code: '001234',
+      UserProfileSchema.parse({
+        id: 1,
+        username: 'reader_01',
+        nickname: '墨莲读者',
+        email: 'reader@example.com',
+      }),
+    ).toEqual({
+      id: 1,
+      username: 'reader_01',
+      nickname: '墨莲读者',
+      email: 'reader@example.com',
+    });
+    expect(UserSessionResponseSchema.parse(null)).toBeNull();
+
+    expect(
+      UserChangePasswordBodySchema.safeParse({
+        currentPassword: 'Password123',
+        newPassword: 'Password123',
       }).success,
     ).toBe(false);
-  });
-});
 
-it('验证码默认用于注册，找回和改密沿用新密码校验', () => {
-  const email = 'reader@example.test';
-  expect(UserCodeBodySchema.parse({ email }).purpose).toBe('REGISTER');
-  expect(UserCodeBodySchema.safeParse({ email, purpose: 'OTHER' }).success).toBe(false);
-  const valid = { email, code: '012345', newPassword: 'Demo1234!' };
-  expect(UserResetPasswordBodySchema.parse(valid)).toEqual(valid);
-  expect(
-    UserResetPasswordBodySchema.safeParse({ ...valid, newPassword: '中文Demo1234' }).success,
-  ).toBe(false);
-  expect(
-    UserChangePasswordBodySchema.safeParse({
-      currentPassword: valid.newPassword,
-      newPassword: valid.newPassword,
-    }).success,
-  ).toBe(false);
+    expect(
+      UserResetPasswordBodySchema.parse({
+        email: 'a@example.com',
+        code: '654321',
+        newPassword: 'Password456',
+      }),
+    ).toMatchObject({ code: '654321' });
+    expect(UserUpdateProfileBodySchema.parse({ nickname: '  新名字 ' })).toEqual({
+      nickname: '新名字',
+    });
+    expect(UserDeleteAccountBodySchema.parse({ currentPassword: 'Password123' })).toEqual({
+      currentPassword: 'Password123',
+    });
+  });
 });

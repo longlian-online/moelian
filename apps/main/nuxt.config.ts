@@ -14,6 +14,7 @@ const nonEmptyEnv = (raw: string | undefined): string | undefined => {
 
 const devHmrClientPort = parseOptionalPort(process.env.MAIN_DEV_HMR_CLIENT_PORT);
 const devApiProxyTarget = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_TARGET);
+const devApiProxyOrigin = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_ORIGIN);
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-05-15',
@@ -75,6 +76,14 @@ export default defineNuxtConfig({
               target: devApiProxyTarget,
               changeOrigin: true,
               prependPath: true,
+              // apps/api 固定下发 Path=/user，代理路径与域名须重写为同源 /api/user 浏览器才会回传会话 Cookie。
+              cookieDomainRewrite: '',
+              cookiePathRewrite: {
+                '/user': '/api/user',
+              },
+              ...(devApiProxyOrigin !== undefined
+                ? { headers: { origin: devApiProxyOrigin } }
+                : {}),
             },
           },
         }

@@ -5,7 +5,10 @@ const DYNAMIC_PAGE_RE = /^pages\/(?:.+\/)?\[[^\]]+\](?:\.vue|\/index\.vue)$/;
 const PARAMS_SCHEMA_RE = /ParamsSchema$/;
 const WIDTH_MEDIA_QUERY_RE = /\(\s*(?:min|max)-width\s*:/i;
 
-const PUBLIC_API_FILE = 'composables/usePublicApi.ts';
+const ALLOWED_ORPC_CLIENT_FILES = new Set([
+  'composables/usePublicApi.ts',
+  'composables/useUserApi.ts',
+]);
 const DEVICE_COMPOSABLE_FILE = 'composables/useDevice.ts';
 const PUBLIC_CONTRACTS_SPECIFIER = '@moelian/contracts/public';
 const FORBIDDEN_ORPC_IMPORTS = new Set(['OpenAPILink', 'createORPCClient']);
@@ -16,7 +19,7 @@ const MESSAGES = {
   dynamicPageMustValidateParams:
     '动态路由页面必须在入口导入 @moelian/contracts/public 的 *ParamsSchema 并调用 safeParse/parse 校验 route.params，禁止直接假设路由参数合法。',
   noDirectOrpcClient:
-    "主站前端禁止直接构造 {{symbol}}；请统一使用 usePublicApi() 以保证 SSR/公网地址分流、credentials: 'omit' 与 oRPC 错误 statusCode 序列化保真。",
+    "主站前端禁止直接构造 {{symbol}}；公开数据请使用 usePublicApi()（credentials: 'omit'），读者认证请使用 useUserApi()。",
   noAdHocViewportMediaQuery:
     '禁止在脚本中散落 width 类 matchMedia 断点监听；请统一使用 useDevice() 的响应式 isMobile（或纯 CSS @media）以保证 SSR 零水合冲突。',
 };
@@ -68,7 +71,7 @@ export const mainSsrSafety: OxlintRule = {
     const relativePath = match[1];
     const isPageFile = relativePath.startsWith('pages/');
     const isDynamicPage = DYNAMIC_PAGE_RE.test(relativePath);
-    const isPublicApiFile = relativePath === PUBLIC_API_FILE;
+    const isAllowedOrpcClientFile = ALLOWED_ORPC_CLIENT_FILES.has(relativePath);
     const isDeviceFile = relativePath === DEVICE_COMPOSABLE_FILE;
 
     const importedParamsSchemas = new Set<string>();
@@ -81,7 +84,7 @@ export const mainSsrSafety: OxlintRule = {
         }
         const source = typeof node.source.value === 'string' ? node.source.value : '';
 
-        if (!isPublicApiFile) {
+        if (!isAllowedOrpcClientFile) {
           for (const specifier of node.specifiers) {
             if (specifier.type !== 'ImportSpecifier' || specifier.importKind === 'type') {
               continue;

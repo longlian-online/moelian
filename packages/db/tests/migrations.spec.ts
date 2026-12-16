@@ -39,6 +39,8 @@ const EXPECTED_PARTIAL_UNIQUE_INDEXES = [
   'Admin_username_active_key',
   'Chapter_work_id_title_active_key',
   'Tag_name_active_key',
+  'User_email_active_key',
+  'User_username_active_key',
   'Work_title_active_key',
 ];
 
@@ -47,56 +49,17 @@ const EXPECTED_CHECK_CONSTRAINTS = [
   'Chapter_published_requires_product_check',
   'Chapter_sort_order_positive_check',
   'Resource_size_non_negative_check',
-  'UserEmailVerification_attempts_nonnegative',
   'User_email_normalized',
   'User_username_normalized',
 ];
 
 describe('packages/db migrations replay', () => {
-  it('原地改名后保留已有账号、会话关联和验证码记录', async () => {
-    const renameMigration = '20261212000000_rename_reader_accounts_to_users';
+  it('按时间顺序完整回放全部 18 个迁移，终态 16 表、10 枚举值顺序、伴生约束与分区全部就位', async () => {
     const names = await listMigrationNames();
-    expect(names).toContain(renameMigration);
-
-    await withPglite(async (db) => {
-      for (const name of names.slice(0, names.indexOf(renameMigration))) {
-        await db.exec(await readMigrationSql(name));
-      }
-      await db.exec(`
-        INSERT INTO "Reader" ("username", "email", "password_hash", "updated_at")
-        VALUES ('legacy_reader', 'legacy@example.test', 'legacy-hash', CURRENT_TIMESTAMP);
-        INSERT INTO "ReaderSession" ("id", "reader_id", "token_hash", "expires_at")
-        SELECT '00000000-0000-0000-0000-000000000001', "id", 'session-hash', CURRENT_TIMESTAMP
-        FROM "Reader" WHERE "username" = 'legacy_reader';
-        INSERT INTO "ReaderEmailVerification" ("email", "id", "code_hash", "attempts", "expires_at")
-        VALUES ('pending@example.test', '00000000-0000-0000-0000-000000000002', 'code-hash', 1, CURRENT_TIMESTAMP);
-      `);
-
-      for (const name of names.slice(names.indexOf(renameMigration))) {
-        await db.exec(await readMigrationSql(name));
-      }
-
-      const account = await db.query(`
-        SELECT u."id", u."password_hash", s."user_id"
-        FROM "User" u JOIN "UserSession" s ON s."user_id" = u."id"
-        WHERE u."username" = 'legacy_reader'
-      `);
-      expect(account.rows).toEqual([{ id: 1, password_hash: 'legacy-hash', user_id: 1 }]);
-      const codes = await db.query('SELECT "attempts", "purpose" FROM "UserEmailVerification"');
-      expect(codes.rows).toEqual([{ attempts: 1, purpose: 'REGISTER' }]);
-      const nextUser = await db.query(`
-        INSERT INTO "User" ("username", "email", "password_hash", "updated_at")
-        VALUES ('new_reader', 'new@example.test', 'new-hash', CURRENT_TIMESTAMP) RETURNING "id"
-      `);
-      expect(nextUser.rows).toEqual([{ id: 2 }]);
-    });
-  }, 30000);
-
-  it('按时间顺序回放迁移，验证所有表、枚举、伴生约束与分区', async () => {
-    const names = await listMigrationNames();
-    expect(names).toHaveLength(21);
+    expect(names).toHaveLength(18);
     expect(names.indexOf(SCHEMA_V2_UPGRADE_MIGRATION)).toBe(12);
-    expect(EXPECTED_ENUMS).toHaveLength(12);
+    expect(EXPECTED_CORE_TABLES).toHaveLength(16);
+    expect(EXPECTED_ENUMS).toHaveLength(10);
 
     await withPglite(async (db) => {
       for (const name of names) {

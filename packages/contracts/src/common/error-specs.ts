@@ -23,8 +23,6 @@ export const COMMON_ERROR_SPECS = {
 
 export const DOMAIN_ERROR_SPECS = {
   INVALID_CREDENTIALS: { status: 401, message: '账号或密码错误' },
-  USER_CODE_INVALID: { status: 400, message: '验证码错误、已过期或尝试次数过多，请重新获取' },
-  USER_ACCOUNT_CONFLICT: { status: 409, message: '用户名或邮箱已被使用' },
   ADMIN_DISABLED: { status: 403, message: '管理员账号已被禁用' },
   CURRENT_PASSWORD_INVALID: { status: 400, message: '当前密码错误' },
   ADMIN_SELF_ACTION_FORBIDDEN: { status: 403, message: '不能对当前登录账号执行此操作' },
@@ -48,6 +46,8 @@ export const DOMAIN_ERROR_SPECS = {
   REQUEST_ID_CONFLICT: { status: 409, message: '同一个请求 ID 不能用于不同的提交内容' },
   CLASSIFICATION_TAG_STALE: { status: 409, message: '部分分类已更新，请重新确认后再提交' },
   RESOURCE_NOT_UPLOADED: { status: 400, message: '资源文件尚未完成上传或大小不符' },
+  USER_CODE_INVALID: { status: 400, message: '验证码无效或已过期' },
+  USER_ACCOUNT_CONFLICT: { status: 409, message: '用户名或邮箱已被注册' },
 } as const satisfies Record<string, DomainErrorSpec>;
 
 export type CommonErrorCode = keyof typeof COMMON_ERROR_SPECS;

@@ -1,4 +1,4 @@
-// 伴生约束（4 条部分唯一索引、4 条 CHECK）与 AnalyticsEvent 月分区定义见 prisma/migrations/20261205000000_v2_terminal_schema/migration.sql。
+// 伴生约束（6 条部分唯一索引、6 条 CHECK）与 AnalyticsEvent 月分区见 v2_terminal_schema 与 add_user_accounts 迁移。
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
@@ -12,60 +12,6 @@ datasource db {
 enum AccountStatus {
   Active
   Disabled
-}
-
-model User {
-  id            Int           @id @default(autoincrement())
-  username      String        @unique
-  email         String        @unique
-  password_hash String
-  status        AccountStatus @default(Active)
-  created_at    DateTime      @default(now()) @db.Timestamptz(3)
-  updated_at    DateTime      @updatedAt @db.Timestamptz(3)
-
-  sessions UserSession[]
-}
-
-model UserSession {
-  id         String    @id @db.Uuid
-  user_id    Int
-  token_hash String    @unique
-  created_at DateTime  @default(now()) @db.Timestamptz(3)
-  expires_at DateTime  @db.Timestamptz(3)
-  revoked_at DateTime? @db.Timestamptz(3)
-
-  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
-
-  @@index([user_id, revoked_at])
-  @@index([expires_at])
-}
-
-enum VerificationPurpose {
-  REGISTER
-  RESET_PASSWORD
-}
-
-enum VerificationSendStatus {
-  PENDING
-  SENT
-  FAILED
-  SKIPPED
-}
-
-model UserEmailVerification {
-  email        String
-  purpose      VerificationPurpose    @default(REGISTER)
-  id           String                 @unique @db.Uuid
-  code_hash    String
-  attempts     Int                    @default(0)
-  requested_at DateTime               @default(now()) @db.Timestamptz(3)
-  sent_at      DateTime?              @db.Timestamptz(3)
-  send_status  VerificationSendStatus @default(PENDING)
-  delivery     String?
-  expires_at   DateTime               @db.Timestamptz(3)
-
-  @@id([email, purpose])
-  @@index([expires_at])
 }
 
 model Admin {
@@ -103,6 +49,39 @@ model AdminRefreshSession {
 
   @@index([admin_id, revoked_at])
   @@index([family_id])
+  @@index([expires_at])
+}
+
+model User {
+  id                Int           @id @default(autoincrement())
+  username          String
+  nickname          String
+  email             String
+  password_hash     String
+  status            AccountStatus @default(Active)
+  email_verified_at DateTime?     @db.Timestamptz(3)
+  created_at        DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at        DateTime      @updatedAt @db.Timestamptz(3)
+  deleted_at        DateTime?     @db.Timestamptz(3)
+
+  sessions UserSession[]
+
+  @@index([deleted_at, status])
+}
+
+model UserSession {
+  id         String    @id @db.Uuid
+  user_id    Int
+  token_hash String    @unique
+  expires_at DateTime  @db.Timestamptz(3)
+  revoked_at DateTime? @db.Timestamptz(3)
+  user_agent String?
+  ip_address String?
+  created_at DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, revoked_at])
   @@index([expires_at])
 }
 

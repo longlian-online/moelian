@@ -1,71 +1,52 @@
 import { ORPCError } from '@orpc/client';
 import { describe, expect, it, vi } from 'vitest';
-import { effectScope, nextTick, reactive } from 'vue';
 
-import { APP_ERRORS } from '@moelian/contracts/errors';
-import { createUserApiClient } from '~/composables/usePublicApi';
-import { useUserRegistrationChecks } from '~/composables/useUserRegistrationChecks';
-import { userErrorMessage } from '~/utils/userAccount';
+import { createUserApiClient } from '~/composables/useUserApi';
+import { getAccountAvatarInitial, resolveUserErrorMessage } from '~/utils/userAccount';
 
-it('用户会话检查携带 Cookie 且不读写浏览器缓存', async () => {
-  const fetcher = vi
-    .fn<typeof fetch>()
-    .mockResolvedValue(Response.json({ expiresIn: 900, user: { id: 1, username: 'user_one' } }));
-  const client = createUserApiClient('https://api.example.com', fetcher);
-
-  await expect(client.me()).resolves.toEqual({
-    expiresIn: 900,
-    user: { id: 1, username: 'user_one' },
-  });
-  expect(fetcher).toHaveBeenCalledExactlyOnceWith(
-    'https://api.example.com/user/me',
-    expect.objectContaining({ credentials: 'include', cache: 'no-store' }),
-  );
-});
-
-it('分别显示占用状态，输入改掉后忽略迟到的检查结果', async () => {
-  type CheckRegistration = Parameters<typeof useUserRegistrationChecks>[1];
-  const firstEmail = Promise.withResolvers<Awaited<ReturnType<CheckRegistration>>>();
-  const check = vi.fn<CheckRegistration>(({ body }) => {
-    if (body.email === 'old@example.com') return firstEmail.promise;
-    return Promise.resolve({
-      email: body.email === 'user@example.com',
-      username: body.username === 'user_one',
+describe('userAccount helpers', () => {
+  it('直接复用契约 SSOT 错误文案与 Retry-After 格式化，不再维护平行文案表', async () => {
+    const rateLimitError = new ORPCError('TOO_MANY_REQUESTS', {
+      message: '请求过于频繁，请稍后再试',
+      data: { retryAfterSeconds: 45 },
     });
-  });
-  const scope = effectScope();
-  const fields = reactive({ email: '', username: '' });
-  vi.useFakeTimers();
-  try {
-    const state = scope.run(() => useUserRegistrationChecks(fields, check));
-    fields.email = 'old@example.com';
-    fields.username = ' User_One ';
-    await nextTick();
-    await vi.advanceTimersByTimeAsync(500);
-    expect(state?.conflicts).toEqual({ email: false, username: true });
+    expect(resolveUserErrorMessage(rateLimitError)).toBe('提交过于频繁，请45 秒后重试。');
 
-    fields.email = ' User@Example.Com ';
-    await nextTick();
-    await vi.advanceTimersByTimeAsync(500);
-    expect(state?.conflicts).toEqual({ email: true, username: true });
-
-    fields.email = '';
-    await nextTick();
-    firstEmail.resolve({ email: true, username: false });
-    await firstEmail.promise;
-    expect(state?.conflicts).toEqual({ email: false, username: true });
-  } finally {
-    scope.stop();
-    vi.useRealTimers();
-  }
-});
-
-describe('账号错误提示映射', () => {
-  it('将合同错误码、限流与未知异常转换为中文提示', () => {
-    expect(userErrorMessage(new ORPCError('INVALID_CREDENTIALS'))).toBe(
-      APP_ERRORS.INVALID_CREDENTIALS.message,
+    const mockFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          defined: true,
+          code: 'USER_ACCOUNT_CONFLICT',
+          message: '该邮箱已被注册',
+          data: { username: false, email: true },
+        }),
+        {
+          status: 409,
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
     );
-    expect(userErrorMessage(new ORPCError('TOO_MANY_REQUESTS'))).toBe('操作过于频繁，请稍后再试');
-    expect(userErrorMessage(new Error('network down'), '默认提示')).toBe('默认提示');
+    const client = createUserApiClient('https://api.moelian.orb.local', mockFetch);
+    let caughtConflict: unknown;
+    try {
+      await client.auth.sendCode({ body: { email: 'dup@example.com', purpose: 'register' } });
+    } catch (error) {
+      caughtConflict = error;
+    }
+    expect(resolveUserErrorMessage(caughtConflict)).toBe('该邮箱已被注册');
+
+    const undefinedCodeError = new ORPCError('USER_CODE_INVALID', {
+      message: 'raw server leak',
+    });
+    expect(resolveUserErrorMessage(undefinedCodeError)).toBe('验证码无效或已过期');
+
+    expect(resolveUserErrorMessage(new Error('network down'), '默认提示')).toBe('默认提示');
+  });
+
+  it('按 nickname 优先提取 Unicode 首字符作为头像缩写并回退 username', () => {
+    expect(getAccountAvatarInitial({ nickname: '花间墨莲', username: 'reader_a' })).toBe('花');
+    expect(getAccountAvatarInitial({ nickname: '  alice ', username: 'reader_a' })).toBe('A');
+    expect(getAccountAvatarInitial({ nickname: '   ', username: 'reader_a' })).toBe('R');
+    expect(getAccountAvatarInitial({ nickname: '🌸百合', username: 'reader_a' })).toBe('🌸');
   });
 });

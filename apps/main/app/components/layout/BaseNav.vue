@@ -4,9 +4,11 @@ const router = useRouter();
 const store = useWebWorkStore();
 const { isMobile: compact } = useDevice();
 const searchFocused = ref(false);
+const accountMenuOpen = ref(false);
+const keepHeaderVisible = computed(() => searchFocused.value || accountMenuOpen.value);
 const headerVisible = useScrollReveal(true, {
   showAtTop: () => barHeight.value,
-  alwaysVisible: searchFocused,
+  alwaysVisible: keepHeaderVisible,
   clampToDocument: true,
   animationFrame: true,
 });
@@ -132,8 +134,8 @@ const handleSearchSelect = () => {
     class="journal-bar"
     color="#fffaf1"
     :height="barHeight"
-    :class="{ 'journal-bar--hidden': !headerVisible && !searchFocused }"
-    :inert="!headerVisible && !searchFocused"
+    :class="{ 'journal-bar--hidden': !headerVisible && !keepHeaderVisible }"
+    :inert="!headerVisible && !keepHeaderVisible"
     :elevation="0"
   >
     <div class="journal-header" :class="{ 'journal-header--compact': compact }">
@@ -229,7 +231,7 @@ const handleSearchSelect = () => {
             @select="handleSearchSelect"
           />
         </form>
-        <UserAccountMenu :compact />
+        <UserAccountMenu v-model:menu-open="accountMenuOpen" :compact />
       </div>
     </div>
   </v-app-bar>
@@ -240,10 +242,6 @@ const handleSearchSelect = () => {
   border-bottom: 1px solid #e7d8c7;
   box-shadow: 0 3px 12px rgb(106 77 51 / 5%) !important;
   color: #6f5949 !important;
-  overflow: visible !important;
-}
-.journal-bar :deep(.v-toolbar__content) {
-  overflow: visible;
 }
 /* 保留 Vuetify 的布局占位，只移动页眉，避免滚动方向被布局回弹干扰。 */
 .journal-bar--hidden {
@@ -324,7 +322,7 @@ const handleSearchSelect = () => {
 }
 .journal-header--compact .journal-top {
   height: 56px;
-  gap: 8px;
+  gap: 10px;
 }
 .journal-header--compact .journal-icon {
   flex: 0 0 36px;

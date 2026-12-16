@@ -5,9 +5,9 @@ import { userContract } from './user/index.ts';
 
 export const contract = {
   public: publicContract,
+  user: userContract,
   auth: authContract,
   admin: adminContract,
-  user: userContract,
 };
 
 export type AppContract = typeof contract;

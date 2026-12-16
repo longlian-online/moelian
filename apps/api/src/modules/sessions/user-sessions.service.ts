@@ -1,108 +1,243 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 
-import { AppError } from '#infra/errors/app-error.ts';
-import type { PasswordUpdate } from '#modules/users/user-passwords.service.ts';
-import { UserPasswordsService } from '#modules/users/user-passwords.service.ts';
-import { UsersService } from '#modules/users/users.service.ts';
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { UserSessionVerifierRegistry } from '#infra/security/user-session-verifier.ts';
 import type {
-  UserAuthResponse,
-  UserChangePasswordBody,
-  UserLoginBody,
-  UserProfile,
-  UserResetPasswordBody,
-} from '@moelian/contracts/user';
+  UserSessionVerificationResult,
+  UserSessionVerifier,
+} from '#infra/security/user-session-verifier.ts';
+import { AccountStatus } from '@moelian/db';
+import type { DbClient, DbTransactionClient, UserSession } from '@moelian/db';
 
-import { USER_REFRESH_TTL_MS, USER_SESSION_RETENTION_MS } from './sessions.constants.ts';
-import { SessionsMapper } from './sessions.mapper.ts';
-import { SessionsRepository } from './sessions.repository.ts';
-import { UserTokenService } from './user-token.service.ts';
+import {
+  USER_SESSION_MAX_ACTIVE_PER_USER,
+  USER_SESSION_MAX_LIFETIME_MS,
+  USER_SESSION_RENEW_THRESHOLD_MS,
+  USER_SESSION_RETENTION_MS,
+  USER_SESSION_TOKEN_BYTES,
+  USER_SESSION_TTL_MS,
+  USER_SESSION_TTL_SECONDS,
+} from './sessions.constants.ts';
+
+export type UserSessionClientMeta = Partial<Pick<UserSession, 'user_agent' | 'ip_address'>>;
+
+export interface CreateUserSessionInput extends UserSessionClientMeta {
+  userId: number;
+  previousRawToken?: string;
+  now?: Date;
+}
+
+export interface IssuedUserSession {
+  rawToken: string;
+  sessionId: string;
+  maxAgeSeconds: number;
+}
 
 @Injectable()
-export class UserSessionsService {
+export class UserSessionsService implements UserSessionVerifier {
   constructor(
-    private readonly passwords: UserPasswordsService,
-    private readonly usersService: UsersService,
-    private readonly repository: SessionsRepository,
-    private readonly mapper: SessionsMapper,
-    private readonly tokens: UserTokenService,
-  ) {}
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    @Optional() verifierRegistry?: UserSessionVerifierRegistry,
+  ) {
+    verifierRegistry?.register(this);
+  }
 
-  async login(input: UserLoginBody, previousToken?: string) {
-    const { profile: user, verifiedHash } = await this.usersService.verifyCredentials(input);
+  generateRawToken(): string {
+    return randomBytes(USER_SESSION_TOKEN_BYTES).toString('base64url');
+  }
+
+  hashToken(rawToken: string): string {
+    return createHash('sha256').update(rawToken).digest('hex');
+  }
+
+  async createSession(input: CreateUserSessionInput): Promise<IssuedUserSession> {
+    const now = input.now ?? new Date();
+    const previousTokenHash =
+      input.previousRawToken && input.previousRawToken.length > 0
+        ? this.hashToken(input.previousRawToken)
+        : undefined;
+
+    return this.db.$transaction((tx: DbTransactionClient) =>
+      this.createInTx(tx, {
+        userId: input.userId,
+        user_agent: input.user_agent,
+        ip_address: input.ip_address,
+        previousTokenHash,
+        now,
+      }),
+    );
+  }
+
+  async createInTx(
+    tx: DbTransactionClient,
+    input: UserSessionClientMeta & {
+      userId: number;
+      previousTokenHash?: string;
+      now: Date;
+    },
+  ): Promise<IssuedUserSession> {
+    if (input.previousTokenHash) {
+      await tx.userSession.updateMany({
+        where: { token_hash: input.previousTokenHash, revoked_at: null },
+        data: { revoked_at: input.now },
+      });
+    }
+
+    const rawToken = this.generateRawToken();
     const sessionId = randomUUID();
-    const next = this.tokens.generateRefresh();
-    await this.repository.createUserSession(
-      {
+    const expiresAt = new Date(input.now.getTime() + USER_SESSION_TTL_MS);
+
+    await tx.userSession.create({
+      data: {
         id: sessionId,
-        user_id: user.id,
-        token_hash: next.hash,
-        expires_at: new Date(Date.now() + USER_REFRESH_TTL_MS),
+        user_id: input.userId,
+        token_hash: this.hashToken(rawToken),
+        expires_at: expiresAt,
+        user_agent: input.user_agent ?? null,
+        ip_address: input.ip_address ?? null,
       },
-      verifiedHash,
-      this.tokens.refreshHash(previousToken),
-    );
-    return this.issue(user, sessionId, next.raw);
-  }
-
-  async refresh(token: string | undefined) {
-    const hash = this.tokens.refreshHash(token);
-    if (!hash) throw new AppError('UNAUTHORIZED');
-    const next = this.tokens.generateRefresh();
-    const now = new Date();
-    const session = await this.repository.rotateUserSession(
-      hash,
-      next.hash,
-      now,
-      new Date(now.getTime() + USER_REFRESH_TTL_MS),
-    );
-    if (!session) throw new AppError('UNAUTHORIZED');
-    return this.issue(session, session.sessionId, next.raw);
-  }
-
-  async me(token: string | undefined): Promise<UserAuthResponse> {
-    const { userId, sessionId, expiresIn } = await this.tokens.verify(token);
-    const user = await this.repository.findActiveProfile(sessionId, userId, new Date());
-    if (!user) throw new AppError('UNAUTHORIZED');
-    return this.mapper.toUserAuthResponse(user, expiresIn);
-  }
-
-  async resetPassword(input: UserResetPasswordBody) {
-    const update = await this.passwords.prepareReset(input);
-    await this.commitPassword(update);
-  }
-
-  async changePassword(token: string | undefined, input: UserChangePasswordBody) {
-    const { userId, sessionId } = await this.tokens.verify(token);
-    const update = await this.passwords.prepareChange(userId, sessionId, input);
-    await this.commitPassword(update);
-  }
-
-  private async commitPassword(update: PasswordUpdate) {
-    const changed = await this.repository.transaction(async (tx) => {
-      const userId = await this.passwords.applyInTx(tx, update);
-      // 校验失败也要提交错误次数，事务外再返回错误。
-      if (userId === null) return false;
-      await this.repository.revokeAllInTx(tx, userId);
-      return true;
     });
-    if (!changed) throw new AppError('USER_CODE_INVALID');
+
+    const overflowSessions = await tx.userSession.findMany({
+      where: {
+        user_id: input.userId,
+        revoked_at: null,
+        expires_at: { gt: input.now },
+      },
+      select: { id: true },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      skip: USER_SESSION_MAX_ACTIVE_PER_USER,
+    });
+    if (overflowSessions.length > 0) {
+      await tx.userSession.updateMany({
+        where: {
+          id: { in: overflowSessions.map((item) => item.id) },
+          revoked_at: null,
+        },
+        data: { revoked_at: input.now },
+      });
+    }
+
+    return {
+      rawToken,
+      sessionId,
+      maxAgeSeconds: USER_SESSION_TTL_SECONDS,
+    };
   }
 
-  async logout(token: string | undefined): Promise<void> {
-    const hash = this.tokens.refreshHash(token);
-    if (hash) await this.repository.revokeUserSessionByTokenHash(hash, new Date());
+  async verifySessionCookie(
+    rawToken: string,
+    now: Date = new Date(),
+  ): Promise<UserSessionVerificationResult> {
+    if (rawToken.trim().length === 0) {
+      return { status: 'invalid' };
+    }
+
+    const tokenHash = this.hashToken(rawToken);
+    const session = await this.db.userSession.findUnique({
+      where: { token_hash: tokenHash },
+      select: {
+        id: true,
+        expires_at: true,
+        revoked_at: true,
+        created_at: true,
+        user: {
+          select: {
+            id: true,
+            username: true,
+            nickname: true,
+            email: true,
+            status: true,
+            deleted_at: true,
+          },
+        },
+      },
+    });
+
+    if (session?.revoked_at !== null) {
+      return { status: 'invalid' };
+    }
+
+    const nowMs = now.getTime();
+    const absoluteExpiresAtMs = session.created_at.getTime() + USER_SESSION_MAX_LIFETIME_MS;
+    if (
+      session.expires_at.getTime() <= nowMs ||
+      absoluteExpiresAtMs <= nowMs ||
+      session.user.deleted_at !== null ||
+      session.user.status !== AccountStatus.Active
+    ) {
+      return { status: 'invalid' };
+    }
+
+    let renewedMaxAgeSeconds: number | undefined;
+    const remainingMs = session.expires_at.getTime() - nowMs;
+    if (remainingMs < USER_SESSION_RENEW_THRESHOLD_MS) {
+      const nextExpiresAtMs = Math.min(nowMs + USER_SESSION_TTL_MS, absoluteExpiresAtMs);
+      if (nextExpiresAtMs > session.expires_at.getTime()) {
+        await this.db.userSession.updateMany({
+          where: { id: session.id, revoked_at: null },
+          data: { expires_at: new Date(nextExpiresAtMs) },
+        });
+        renewedMaxAgeSeconds = Math.max(1, Math.floor((nextExpiresAtMs - nowMs) / 1000));
+      }
+    }
+
+    return {
+      status: 'valid',
+      user: {
+        id: session.user.id,
+        username: session.user.username,
+        nickname: session.user.nickname,
+        email: session.user.email,
+        sessionId: session.id,
+      },
+      ...(renewedMaxAgeSeconds !== undefined ? { renewedMaxAgeSeconds } : {}),
+    };
   }
 
-  cleanExpired(): Promise<number> {
-    return this.repository.deleteExpiredUserSessions(
-      new Date(Date.now() - USER_SESSION_RETENTION_MS),
-    );
+  async revokeById(sessionId: string, userId: number, now: Date = new Date()): Promise<void> {
+    await this.db.userSession.updateMany({
+      where: {
+        id: sessionId,
+        user_id: userId,
+        revoked_at: null,
+      },
+      data: { revoked_at: now },
+    });
   }
 
-  private async issue(user: UserProfile, sessionId: string, refreshToken: string) {
-    const accessToken = await this.tokens.sign(user.id, sessionId);
-    return { response: this.mapper.toUserAuthResponse(user), accessToken, refreshToken };
+  async revokeAllForUserInTx(
+    client: DbClient | DbTransactionClient,
+    userId: number,
+    now: Date,
+  ): Promise<number> {
+    const result = await client.userSession.updateMany({
+      where: {
+        user_id: userId,
+        revoked_at: null,
+      },
+      data: { revoked_at: now },
+    });
+    return result.count;
+  }
+
+  async cleanExpired(runAt: Date): Promise<number> {
+    const cutoff = new Date(runAt.getTime() - USER_SESSION_RETENTION_MS);
+    const result = await this.db.userSession.deleteMany({
+      where: {
+        OR: [
+          { expires_at: { lt: cutoff } },
+          {
+            revoked_at: {
+              not: null,
+              lt: cutoff,
+            },
+          },
+        ],
+      },
+    });
+    return result.count;
   }
 }

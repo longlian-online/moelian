@@ -350,13 +350,14 @@ export class WorkMetricsScheduler implements OnModuleInit {
 
 ### 现有任务迁移对照
 
-| 任务名                      | 原 Scheduler           | 目标 Service 方法                                     | `runAt` 确定性窗口                                                  |
-| --------------------------- | ---------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
-| `cleanup.expired_resources` | `CleanupScheduler`     | `ResourcesService.cleanExpiredResources(runAt)`       | `updated_at < runAt - 30m`（逐条以 `max(now, runAt)` 写入抢占租期） |
-| `cleanup.expired_sessions`  | `CleanupScheduler`     | `SessionsService.cleanExpired(runAt)`                 | `expires_at` / `revoked_at < runAt - 7d`                            |
-| `work-metrics.hourly`       | `WorkMetricsScheduler` | `AnalyticsMetricsService.refreshHourlyMetrics(runAt)` | `floorToHour(runAt) - 1h` 整点小时（联动修补跨小时延迟完读桶）      |
-| `work-metrics.daily`        | `WorkMetricsScheduler` | `AnalyticsMetricsService.refreshDailyMetrics(runAt)`  | `runAt` 前一站点自然日 `[00:00, 24:00)`（自动补齐缺失整点小时桶）   |
-| `work-metrics.weekly`       | `WorkMetricsScheduler` | `AnalyticsMetricsService.refreshWeeklyMetrics(runAt)` | `runAt` 前一站点自然周（周一 `00:00` 起 7 天，自动补齐缺失自然日）  |
+| 任务名                          | 原 Scheduler           | 目标 Service 方法                                     | `runAt` 确定性窗口                                                  |
+| ------------------------------- | ---------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
+| `cleanup.expired_resources`     | `CleanupScheduler`     | `ResourcesService.cleanExpiredResources(runAt)`       | `updated_at < runAt - 30m`（逐条以 `max(now, runAt)` 写入抢占租期） |
+| `cleanup.expired_sessions`      | `CleanupScheduler`     | `SessionsService.cleanExpired(runAt)`                 | `expires_at` / `revoked_at < runAt - 7d`                            |
+| `cleanup.expired_user_sessions` | `CleanupScheduler`     | `UserSessionsService.cleanExpired(runAt)`             | `expires_at` / `revoked_at < runAt - 7d`                            |
+| `work-metrics.hourly`           | `WorkMetricsScheduler` | `AnalyticsMetricsService.refreshHourlyMetrics(runAt)` | `floorToHour(runAt) - 1h` 整点小时（联动修补跨小时延迟完读桶）      |
+| `work-metrics.daily`            | `WorkMetricsScheduler` | `AnalyticsMetricsService.refreshDailyMetrics(runAt)`  | `runAt` 前一站点自然日 `[00:00, 24:00)`（自动补齐缺失整点小时桶）   |
+| `work-metrics.weekly`           | `WorkMetricsScheduler` | `AnalyticsMetricsService.refreshWeeklyMetrics(runAt)` | `runAt` 前一站点自然周（周一 `00:00` 起 7 天，自动补齐缺失自然日）  |
 
 ### 落地验证与架构门禁
 

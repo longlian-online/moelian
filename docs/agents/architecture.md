@@ -4,14 +4,14 @@ Moelian 是面向百合漫画与小说阅读的多运行时 Monorepo，由 3 个
 
 ## 工作区职责与专属契约
 
-| 工作区                   | 包名                     | 定位与运行时边界                                                                                                                                                                              | 专属契约                                                      |
-| ------------------------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `apps/main`              | `@moelian/main`          | 公开阅读主站（Nuxt 4 + Vue 3 + Vuetify 3 SSR）；无数据库连接、无登录态、无 `/admin` 或 `/login` 路由，仅消费 `@moelian/contracts/public` 并保留极轻量 SEO 路由（`robots.txt`、`sitemap.xml`） | [main.md](./main.md)                                          |
-| `apps/admin`             | `@moelian/admin`         | 独立内容管理后台（Vite + React 19 + HeroUI v3 + TanStack CSR SPA）；无 SSR、无 DB、无服务端密钥，不自行引入通用角色权限分支（除非需求明确要求）                                               | [admin.md](./admin.md)                                        |
-| `apps/api`               | `@moelian/api`           | 唯一后端服务（NestJS 12 + oRPC v2 + PostgreSQL 17 + Redis 7 + COS + Winston + OTel v3）；承接全部业务接口、鉴权、对象存储签名、定时任务与可观测性                                             | [api.md](./api.md)                                            |
-| `packages/contracts`     | `@moelian/contracts`     | 零构建纯同构接口契约、错误表、站点时区与请求体上限单一真源                                                                                                                                    | [contracts.md](./contracts.md)                                |
-| `packages/db`            | `@moelian/db`            | Prisma 7 Schema、迁移与数据库客户端封装（含 UTC 会话注入与本地护栏）                                                                                                                          | [database.md](./database.md)                                  |
-| `packages/upload-engine` | `@moelian/upload-engine` | 跨端漫画/小说预处理（`client` / `core`）与对象存储编排引擎（`server`）                                                                                                                        | [upload-and-storage.md](../engineering/upload-and-storage.md) |
+| 工作区                   | 包名                     | 定位与运行时边界                                                                                                                                                                                              | 专属契约                                                      |
+| ------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `apps/main`              | `@moelian/main`          | 公开阅读主站（Nuxt 4 + Vue 3 + Vuetify 3 SSR）；无数据库连接、无服务端密钥、无 `/admin` 或 `/login` 路由，公开数据与 SEO 路由消费 `@moelian/contracts/public`，浏览器端读者账号消费 `@moelian/contracts/user` | [main.md](./main.md)                                          |
+| `apps/admin`             | `@moelian/admin`         | 独立内容管理后台（Vite + React 19 + HeroUI v3 + TanStack CSR SPA）；无 SSR、无 DB、无服务端密钥，不自行引入通用角色权限分支（除非需求明确要求）                                                               | [admin.md](./admin.md)                                        |
+| `apps/api`               | `@moelian/api`           | 唯一后端服务（NestJS 12 + oRPC v2 + PostgreSQL 17 + Redis 7 + COS + Winston + OTel v3）；承接全部业务接口、鉴权、对象存储签名、定时任务与可观测性                                                             | [api.md](./api.md)                                            |
+| `packages/contracts`     | `@moelian/contracts`     | 零构建纯同构接口契约、错误表、站点时区与请求体上限单一真源                                                                                                                                                    | [contracts.md](./contracts.md)                                |
+| `packages/db`            | `@moelian/db`            | Prisma 7 Schema、迁移与数据库客户端封装（含 UTC 会话注入与本地护栏）                                                                                                                                          | [database.md](./database.md)                                  |
+| `packages/upload-engine` | `@moelian/upload-engine` | 跨端漫画/小说预处理（`client` / `core`）与对象存储编排引擎（`server`）                                                                                                                                        | [upload-and-storage.md](../engineering/upload-and-storage.md) |
 
 顶层工程目录：`lint/` 承载 Oxlint 分域规则与跨包边界配置；`scripts/` 承载本地开发编排、Seed 与准备脚本；`tests/` 承载跨包边界、规则、脚本与文档完整性测试；`.agents/skills/` 承载可复用的过程式项目 Skill。
 
@@ -20,16 +20,16 @@ Moelian 是面向百合漫画与小说阅读的多运行时 Monorepo，由 3 个
 精确拦截规则以 [lint/boundaries.mts](../../lint/boundaries.mts)（单测见 [tests/lint/boundaries.spec.ts](../../tests/lint/boundaries.spec.ts)）为唯一执行真源。跨工作区导入一律使用工作区包名（`@moelian/*`），禁止跨工作区相对路径：
 
 ```text
-apps/main  ──▶ @moelian/contracts/{public,common,errors}
+apps/main  ──▶ @moelian/contracts/{public,user,common,errors}  （apps/main/server 仅限 public/common/errors）
 apps/admin ──▶ @moelian/contracts/{auth,admin,common,errors}, @moelian/upload-engine/{client,core}
 apps/api   ──▶ @moelian/contracts/*, @moelian/db, @moelian/upload-engine/{core,server}
-packages/upload-engine ──▶ @moelian/contracts/*
+packages/upload-engine ──▶ @moelian/contracts/{admin,auth,common,errors,public}
 ```
 
-- **`apps/main`**：隔离 `@moelian/db` / Prisma、`@moelian/contracts/{admin,auth}`、`@moelian/upload-engine` 及其他应用；`apps/main/app/` 与 `apps/main/server/` 双向隔离。
-- **`apps/admin`**：隔离 `@moelian/db`、`@moelian/contracts/public`、`@moelian/upload-engine/server`、Vue/Nuxt/NestJS 运行时与 `node:*`。
+- **`apps/main`**：隔离 `@moelian/db` / Prisma、`@moelian/contracts/{admin,auth}`、`@moelian/upload-engine` 及其他应用；`apps/main/app/` 与 `apps/main/server/` 双向隔离，且 `apps/main/server/` 禁止导入 `@moelian/contracts/user`。
+- **`apps/admin`**：隔离 `@moelian/db`、`@moelian/contracts/{public,user}`、`@moelian/upload-engine/server`、Vue/Nuxt/NestJS 运行时与 `node:*`。
 - **`packages/contracts` 与 `packages/db`**：二者双向隔离，且均不得反向依赖 `apps/*`。
-- **配置与密钥隔离**：仅可公开值放入 `runtimeConfig.public` 或 `VITE_*`；数据库、Redis、JWT 与 COS 长期密钥严格保留在 `apps/api` 私有环境变量中。
+- **配置与密钥隔离**：仅可公开值放入 `runtimeConfig.public` 或 `VITE_*`；数据库、Redis、JWT、SMTP 与 COS 长期密钥严格保留在 `apps/api` 私有环境变量中。
 
 ## 依赖准入纪律
 
