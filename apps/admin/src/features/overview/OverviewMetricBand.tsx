@@ -1,34 +1,32 @@
 import { Card } from '@heroui/react';
-import { BookOpen, CircleCheck, Clock, Eye } from 'lucide-react';
+import { BookOpen, CircleCheck, Eye } from 'lucide-react';
 
 import { CHART_COLORS } from '@/components/chart/chart-colors';
 import { ErrorState } from '@/components/ErrorState';
 import { StatCard, StatCardSkeleton } from '@/components/StatCard';
-import { StatusBadge } from '@/components/StatusBadge';
 import {
   clampCompletionRatePercent,
   formatCompletionRate,
   formatMetricCount,
   formatShortSiteDate,
-  formatStayDuration,
 } from '@/features/analytics/format';
 import { cn } from '@/lib/tv';
-import type { AnalyticsDay, AnalyticsOverviewOutput } from '@moelian/contracts/admin';
+import type { AnalyticsOverviewOutput, AnalyticsWorkDay } from '@moelian/contracts/admin';
 
 export interface OverviewMetricBandProps {
   overview?: AnalyticsOverviewOutput['overview'];
-  trend?: Array<AnalyticsDay>;
+  trend?: Array<AnalyticsWorkDay>;
   loading: boolean;
   isPlaceholderData?: boolean;
   error?: unknown;
   onRetry?: () => void;
 }
 
-const METRIC_SKELETON_KEYS = ['detail', 'chapter', 'completion', 'stay'] as const;
+const METRIC_SKELETON_KEYS = ['detail', 'chapter', 'completion'] as const;
 
 const summarizeDailyPeak = (
-  trend: Array<AnalyticsDay>,
-  pick: (day: AnalyticsDay) => number,
+  trend: Array<AnalyticsWorkDay>,
+  pick: (day: AnalyticsWorkDay) => number,
 ): { avg: number; peakDate: string | null } => {
   if (trend.length === 0) {
     return { avg: 0, peakDate: null };
@@ -50,7 +48,7 @@ const summarizeDailyPeak = (
   };
 };
 
-const EMPTY_TREND: Array<AnalyticsDay> = [];
+const EMPTY_TREND: Array<AnalyticsWorkDay> = [];
 
 export const OverviewMetricBand = ({
   overview,
@@ -82,8 +80,7 @@ export const OverviewMetricBand = ({
         <div
           className="
             grid grid-cols-1 gap-3.5
-            @xl:grid-cols-2
-            @5xl:grid-cols-4
+            @xl:grid-cols-3
           "
           data-testid="overview-metrics-loading"
         >
@@ -96,8 +93,7 @@ export const OverviewMetricBand = ({
           className={cn(
             `
               grid grid-cols-1 gap-3.5 transition-opacity duration-state
-              @xl:grid-cols-2
-              @5xl:grid-cols-4
+              @xl:grid-cols-3
             `,
             isPlaceholderData ? 'opacity-65' : 'opacity-100',
           )}
@@ -154,31 +150,6 @@ export const OverviewMetricBand = ({
             }
             tone="success"
             value={formatMetricCount(overview.completions)}
-          />
-
-          <StatCard
-            footnote={
-              <>
-                <StatusBadge className="whitespace-nowrap" tone="neutral">
-                  全站口径
-                </StatusBadge>
-                {overview.shareClicks > 0 || overview.quoteClicks > 0 ? (
-                  <>
-                    <StatusBadge className="whitespace-nowrap tabular-nums" tone="neutral">
-                      分享 {formatMetricCount(overview.shareClicks)}
-                    </StatusBadge>
-                    <StatusBadge className="whitespace-nowrap tabular-nums" tone="neutral">
-                      选段 {formatMetricCount(overview.quoteClicks)}
-                    </StatusBadge>
-                  </>
-                ) : null}
-              </>
-            }
-            hint="按主站有效活跃时长口径统计，属全站时间窗维度，不受作品类型与篇幅筛选影响。"
-            icon={<Clock strokeWidth={1.75} />}
-            label="平均活跃停留时长"
-            tone="neutral"
-            value={formatStayDuration(overview.averageStayMs)}
           />
         </div>
       ) : null}

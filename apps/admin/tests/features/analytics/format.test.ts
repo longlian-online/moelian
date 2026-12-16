@@ -5,31 +5,9 @@ import {
   formatCompletionRate,
   formatMetricCount,
   formatShortSiteDate,
-  formatStayAxisTick,
-  formatStayDuration,
   hasEngagementTrendActivity,
   hasReadingTrendActivity,
-  hasStayActivity,
 } from '@/features/analytics/format';
-
-describe('formatStayDuration & formatStayAxisTick', () => {
-  it('按毫秒区间精确格式化 null、秒、分与小时时长及坐标轴刻度', () => {
-    expect(formatStayDuration(null)).toBe('-');
-    expect(formatStayDuration(-100)).toBe('-');
-    expect(formatStayDuration(Number.NaN)).toBe('-');
-    expect(formatStayDuration(0)).toBe('0.0 秒');
-    expect(formatStayDuration(12_340)).toBe('12.3 秒');
-    expect(formatStayDuration(59_999)).toBe('60.0 秒');
-    expect(formatStayDuration(60_000)).toBe('1min0s');
-    expect(formatStayDuration(125_400)).toBe('2min5s');
-    expect(formatStayDuration(3_665_000)).toBe('1h1min5s');
-
-    expect(formatStayAxisTick(0)).toBe('0s');
-    expect(formatStayAxisTick(45_000)).toBe('45s');
-    expect(formatStayAxisTick(90_000)).toBe('1.5m');
-    expect(formatStayAxisTick(120_000)).toBe('2m');
-  });
-});
 
 describe('formatCompletionRate & clampCompletionRatePercent', () => {
   it('处理 null、合法小数与越界数值', () => {
@@ -74,11 +52,5 @@ describe('trend activity predicates', () => {
     expect(hasEngagementTrendActivity([{ ...zeroDay, quoteClicks: 3 }], false)).toBe(false);
     expect(hasEngagementTrendActivity([{ ...zeroDay, quoteClicks: 3 }], true)).toBe(true);
     expect(hasEngagementTrendActivity([{ ...zeroDay, completionRate: 0.5 }], false)).toBe(true);
-  });
-
-  it('按 averageStayMs 是否存在有效正值判定停留趋势活动', () => {
-    expect(hasStayActivity([])).toBe(false);
-    expect(hasStayActivity([{ averageStayMs: null }, { averageStayMs: 0 }])).toBe(false);
-    expect(hasStayActivity([{ averageStayMs: null }, { averageStayMs: 12_000 }])).toBe(true);
   });
 });

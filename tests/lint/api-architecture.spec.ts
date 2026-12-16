@@ -217,6 +217,8 @@ const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   chapter: ['chapters'],
   resource: ['resources'],
   analyticsEvent: ['analytics'],
+  analyticsKeywordMetric: ['analytics'],
+  analyticsWorkMetric: ['analytics'],
   workHourlyMetric: ['analytics'],
   feedback: ['feedbacks'],
   readerClassificationSubmission: ['reader-classifications'],

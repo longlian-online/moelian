@@ -1254,8 +1254,36 @@ describe('Full AppModule E2E 契约与安全验收（12 域 59 端点，PGlite �
         ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
         allowManualTrigger: true,
       },
+      { name: 'work-metrics.daily', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
       { name: 'work-metrics.hourly', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
+      { name: 'work-metrics.weekly', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
     ]);
+
+    const dailyTriggerRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/jobs/work-metrics.daily/trigger',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ runAt: '2026-12-01T16:10:00.000Z' }),
+    });
+    expect(dailyTriggerRes.statusCode).toBe(200);
+    expect(dailyTriggerRes.json()).toMatchObject({
+      jobName: 'work-metrics.daily',
+      status: 'completed',
+      result: { statDate: '2026-12-01' },
+    });
+
+    const weeklyTriggerRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/jobs/work-metrics.weekly/trigger',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ runAt: '2026-12-06T16:15:00.000Z' }),
+    });
+    expect(weeklyTriggerRes.statusCode).toBe(200);
+    expect(weeklyTriggerRes.json()).toMatchObject({
+      jobName: 'work-metrics.weekly',
+      status: 'completed',
+      result: { statWeek: '2026-11-30' },
+    });
 
     const emptyTriggerRes = await instance.inject({
       method: 'POST',

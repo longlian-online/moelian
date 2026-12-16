@@ -105,11 +105,6 @@ export const AnalyticsWorkDaySchema = AnalyticsMetricsSchema.extend({
 });
 export type AnalyticsWorkDay = z.infer<typeof AnalyticsWorkDaySchema>;
 
-export const AnalyticsDaySchema = AnalyticsWorkDaySchema.extend({
-  averageStayMs: z.number().nonnegative().nullable(),
-});
-export type AnalyticsDay = z.infer<typeof AnalyticsDaySchema>;
-
 export const AnalyticsHotKeywordSchema = z.object({
   keyword: z.string(),
   count: z.number().int().nonnegative(),
@@ -117,10 +112,8 @@ export const AnalyticsHotKeywordSchema = z.object({
 export type AnalyticsHotKeyword = z.infer<typeof AnalyticsHotKeywordSchema>;
 
 export const AnalyticsOverviewOutputSchema = z.object({
-  overview: AnalyticsMetricsSchema.extend({
-    averageStayMs: z.number().nonnegative().nullable(),
-  }),
-  trend: z.array(AnalyticsDaySchema),
+  overview: AnalyticsMetricsSchema,
+  trend: z.array(AnalyticsWorkDaySchema),
   hotKeywords: z.array(AnalyticsHotKeywordSchema),
   classificationCount: z.number().int().nonnegative(),
 });

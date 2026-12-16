@@ -15,16 +15,11 @@ import type {
 } from '@moelian/contracts/admin';
 import { siteDayRange } from '@moelian/contracts/common';
 import type { SortOrder } from '@moelian/contracts/common';
-import { WORK_ANALYTICS_EVENT_TYPES } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
 import { PublishStatus } from '@moelian/db';
 
 import { AnalyticsMapper } from './analytics.mapper.ts';
-import {
-  ANALYTICS_WORK_SELECT,
-  AnalyticsRepository,
-  WORK_VISIT_EVENT_TYPES,
-} from './analytics.repository.ts';
+import { ANALYTICS_WORK_SELECT, AnalyticsRepository } from './analytics.repository.ts';
 import type { WorkVisitCount } from './analytics.repository.ts';
 
 export type { WorkVisitCount };
@@ -39,9 +34,8 @@ export class AnalyticsQueryService {
 
   async getOverview(query: AdminAnalyticsOverviewQuery): Promise<AnalyticsOverviewOutput> {
     const { start, end } = siteDayRange(query.start, query.end);
-    const [rows, stays, hotKeywords, classificationCount] = await Promise.all([
+    const [rows, hotKeywords, classificationCount] = await Promise.all([
       this.repository.queryDailyMetricRows(query),
-      this.repository.queryStayRows(query),
       this.repository.queryHotKeywords(query),
       this.db.readerClassificationSubmission.count({
         where: {
@@ -54,7 +48,7 @@ export class AnalyticsQueryService {
         },
       }),
     ]);
-    return this.mapper.toOverviewOutput(query, rows, stays, hotKeywords, classificationCount);
+    return this.mapper.toOverviewOutput(query, rows, hotKeywords, classificationCount);
   }
 
   async getPulse(): Promise<AnalyticsPulseOutput> {
@@ -128,26 +122,15 @@ export class AnalyticsQueryService {
 
   async workVisitCounts(workIds: Array<number>): Promise<Map<number, WorkVisitCount>> {
     if (workIds.length === 0) return new Map();
-    const rows = await this.db.analyticsEvent.groupBy({
-      by: ['work_id', 'event_type'],
-      where: {
-        work_id: { in: workIds },
-        event_type: { in: [...WORK_VISIT_EVENT_TYPES] },
-      },
-      _count: { _all: true },
-    });
+    const rows = await this.repository.queryWorkVisitCounts(workIds);
     const result = new Map<number, WorkVisitCount>(
       workIds.map((id) => [id, { viewCount: 0, chapterViewCount: 0 }]),
     );
     for (const row of rows) {
-      if (row.work_id === null) continue;
-      const counts = result.get(row.work_id);
-      if (!counts) continue;
-      if (row.event_type === WORK_ANALYTICS_EVENT_TYPES.chapter) {
-        counts.chapterViewCount = row._count._all;
-      } else if (row.event_type === WORK_ANALYTICS_EVENT_TYPES.detail) {
-        counts.viewCount = row._count._all;
-      }
+      result.set(row.id, {
+        viewCount: row.viewCount,
+        chapterViewCount: row.chapterViewCount,
+      });
     }
     return result;
   }
@@ -177,19 +160,10 @@ export class AnalyticsQueryService {
 
   async chapterVisitCounts(chapterIds: Array<number>): Promise<Map<number, number>> {
     if (chapterIds.length === 0) return new Map();
-    const rows = await this.db.analyticsEvent.groupBy({
-      by: ['chapter_id'],
-      where: {
-        chapter_id: { in: chapterIds },
-        event_type: WORK_ANALYTICS_EVENT_TYPES.chapter,
-      },
-      _count: { _all: true },
-    });
+    const rows = await this.repository.queryChapterVisitCounts(chapterIds);
     const result = new Map<number, number>();
     for (const row of rows) {
-      if (row.chapter_id !== null) {
-        result.set(row.chapter_id, row._count._all);
-      }
+      result.set(row.chapterId, row.chapterViewCount);
     }
     return result;
   }

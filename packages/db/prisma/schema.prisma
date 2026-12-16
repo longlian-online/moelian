@@ -225,6 +225,42 @@ model WorkHourlyMetric {
   @@id([stat_hour, work_id])
 }
 
+enum AnalyticsGranularity {
+  Hour
+  Day
+  Week
+}
+
+model AnalyticsWorkMetric {
+  granularity         AnalyticsGranularity
+  bucket_start        DateTime             @db.Timestamptz(0)
+  work_id             Int
+  chapter_id          Int
+  detail_views        BigInt
+  chapter_views       BigInt
+  chapter_completions BigInt
+  reading_attempts    BigInt
+  completed_attempts  BigInt
+  share_clicks        BigInt
+  quote_clicks        BigInt
+  updated_at          DateTime             @default(now()) @db.Timestamptz(3)
+
+  @@id([granularity, bucket_start, work_id, chapter_id])
+  @@index([granularity, work_id, bucket_start])
+  @@index([granularity, chapter_id, bucket_start])
+}
+
+model AnalyticsKeywordMetric {
+  granularity     AnalyticsGranularity
+  bucket_start    DateTime             @db.Timestamptz(0)
+  norm_keyword    String
+  display_keyword String
+  search_count    BigInt
+  updated_at      DateTime             @default(now()) @db.Timestamptz(3)
+
+  @@id([granularity, bucket_start, norm_keyword])
+}
+
 enum ReaderClassificationScene {
   FirstChapter
   SerialLatestChapter

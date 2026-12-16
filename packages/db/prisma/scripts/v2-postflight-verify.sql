@@ -1,10 +1,10 @@
 -- 用法：psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/prisma/scripts/v2-postflight-verify.sql（全只读）
--- 适用于完整执行全部 16 组迁移（含 20261209000000_drop_staging_units）后的 v2 终态 12 表 / 9 枚举核验。
+-- 适用于完整执行全部 17 组迁移（含 20261215103000_add_analytics_rollup_tables）后的 v2 终态 14 表 / 10 枚举核验。
 
 BEGIN READ ONLY;
 
 SELECT
-  '1A_expected_12_tables' AS check_id,
+  '1A_expected_14_tables' AS check_id,
   expected.table_name,
   (t.table_name IS NOT NULL) AS exists_in_public
 FROM (
@@ -12,6 +12,8 @@ FROM (
     ('Admin'),
     ('AdminRefreshSession'),
     ('AnalyticsEvent'),
+    ('AnalyticsKeywordMetric'),
+    ('AnalyticsWorkMetric'),
     ('Chapter'),
     ('Feedback'),
     ('ReaderClassificationSubmission'),
@@ -37,6 +39,8 @@ WHERE t.table_schema = 'public'
     'Admin',
     'AdminRefreshSession',
     'AnalyticsEvent',
+    'AnalyticsKeywordMetric',
+    'AnalyticsWorkMetric',
     'Chapter',
     'Feedback',
     'ReaderClassificationSubmission',
@@ -156,6 +160,8 @@ UNION ALL SELECT '6A_terminal_row_counts', 'Tag', COUNT(*)::bigint FROM "Tag"
 UNION ALL SELECT '6A_terminal_row_counts', 'WorkTag', COUNT(*)::bigint FROM "WorkTag"
 UNION ALL SELECT '6A_terminal_row_counts', 'Resource', COUNT(*)::bigint FROM "Resource"
 UNION ALL SELECT '6A_terminal_row_counts', 'AnalyticsEvent', COUNT(*)::bigint FROM "AnalyticsEvent"
+UNION ALL SELECT '6A_terminal_row_counts', 'AnalyticsKeywordMetric', COUNT(*)::bigint FROM "AnalyticsKeywordMetric"
+UNION ALL SELECT '6A_terminal_row_counts', 'AnalyticsWorkMetric', COUNT(*)::bigint FROM "AnalyticsWorkMetric"
 UNION ALL SELECT '6A_terminal_row_counts', 'WorkHourlyMetric', COUNT(*)::bigint FROM "WorkHourlyMetric"
 UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmission', COUNT(*)::bigint FROM "ReaderClassificationSubmission"
 UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmissionTag', COUNT(*)::bigint FROM "ReaderClassificationSubmissionTag"

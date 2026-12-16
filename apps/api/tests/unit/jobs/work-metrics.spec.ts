@@ -9,11 +9,15 @@ import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { JobRegistryService } from '#infra/scheduler/job-registry.service.ts';
 import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
 import {
+  WORK_METRICS_DAILY_JOB,
   WORK_METRICS_HOURLY_JOB,
+  WORK_METRICS_WEEKLY_JOB,
   WorkMetricsScheduler,
 } from '#jobs/work-metrics/work-metrics.scheduler.ts';
 import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
+import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
+import { AnalyticsGranularity } from '@moelian/db';
 
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -34,7 +38,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    metricsService = new AnalyticsMetricsService(testDb.db);
+    metricsService = new AnalyticsMetricsService(testDb.db, new AnalyticsRepository(testDb.db));
   }, 30_000);
 
   beforeEach(async () => {
@@ -207,5 +211,162 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('日聚合与周聚合定时元数据就位，支持自动补齐下层分桶、同 runAt 强幂等及跨周延迟完读级联修补', async () => {
+    const reflector = new Reflector();
+    const dailyHandler: unknown = Object.getOwnPropertyDescriptor(
+      WorkMetricsScheduler.prototype,
+      'handleDailyMetrics',
+    )?.value;
+    const weeklyHandler: unknown = Object.getOwnPropertyDescriptor(
+      WorkMetricsScheduler.prototype,
+      'handleWeeklyMetrics',
+    )?.value;
+    expect(dailyHandler).toBeTypeOf('function');
+    expect(weeklyHandler).toBeTypeOf('function');
+    if (typeof dailyHandler !== 'function' || typeof weeklyHandler !== 'function') return;
+
+    expect(reflector.get('SCHEDULE_CRON_OPTIONS', dailyHandler)).toEqual({
+      name: WORK_METRICS_DAILY_JOB,
+      timeZone: SITE_TIME_ZONE,
+      cronTime: '0 10 0 * * *',
+    });
+    expect(reflector.get('SCHEDULE_CRON_OPTIONS', weeklyHandler)).toEqual({
+      name: WORK_METRICS_WEEKLY_JOB,
+      timeZone: SITE_TIME_ZONE,
+      cronTime: '0 15 0 * * 1',
+    });
+
+    const attemptId = randomUUID();
+    const sessionId = randomUUID();
+
+    // 周日 23:50 北京时间（2026-12-06T15:50Z）开始阅读并产生搜索，先跑两次小时聚合（含漏跑一小时自动追平）
+    await testDb.db.analyticsEvent.createMany({
+      data: [
+        {
+          event_id: randomUUID(),
+          event_type: 'work_detail_view',
+          work_id: 20,
+          received_at: new Date('2026-12-06T13:20:00.000Z'),
+        },
+        {
+          event_id: randomUUID(),
+          event_type: 'chapter_view',
+          work_id: 20,
+          chapter_id: 201,
+          reading_attempt_id: attemptId,
+          reading_session_id: sessionId,
+          received_at: new Date('2026-12-06T15:50:00.000Z'),
+        },
+        {
+          event_id: randomUUID(),
+          event_type: 'moelian.search_submit',
+          received_at: new Date('2026-12-06T15:30:00.000Z'),
+          properties: { keyword: 'Starlight' },
+        },
+      ],
+    });
+
+    // 跳过 14:05 与 15:05，直接运行 16:05 小时聚合：水位连续追平 13:00Z..16:00Z
+    await metricsService.refreshHourlyMetrics(new Date('2026-12-06T16:05:00.000Z'));
+    expect(
+      await testDb.db.analyticsWorkMetric.count({
+        where: { granularity: AnalyticsGranularity.Hour },
+      }),
+    ).toBe(2);
+    expect(
+      await testDb.db.analyticsKeywordMetric.count({
+        where: { granularity: AnalyticsGranularity.Hour },
+      }),
+    ).toBe(1);
+
+    // 周一 00:10 / 00:15 北京时间触发日聚合与周聚合：由 Hour 上卷落 Day 并保留全部历史 Hour 行
+    const dailyRunAt = new Date('2026-12-06T16:10:00.000Z');
+    const dailyFirst = await metricsService.refreshDailyMetrics(dailyRunAt);
+    expect(dailyFirst).toMatchObject({ statDate: '2026-12-06', workCount: 1 });
+    expect(await metricsService.refreshDailyMetrics(dailyRunAt)).toEqual(dailyFirst);
+    expect(
+      await testDb.db.analyticsWorkMetric.count({
+        where: { granularity: AnalyticsGranularity.Hour },
+      }),
+    ).toBe(2);
+    expect(
+      await testDb.db.analyticsKeywordMetric.count({
+        where: { granularity: AnalyticsGranularity.Hour },
+      }),
+    ).toBe(1);
+    expect(await testDb.db.workHourlyMetric.count({ where: { work_id: 20 } })).toBe(2);
+
+    const weeklyRunAt = new Date('2026-12-06T16:15:00.000Z');
+    const weeklyFirst = await metricsService.refreshWeeklyMetrics(weeklyRunAt);
+    expect(weeklyFirst).toMatchObject({ statWeekDate: '2026-11-30', workCount: 1 });
+    expect(await metricsService.refreshWeeklyMetrics(weeklyRunAt)).toEqual(weeklyFirst);
+
+    const beforeLateComplete = await testDb.db.analyticsWorkMetric.findFirstOrThrow({
+      where: {
+        granularity: AnalyticsGranularity.Week,
+        bucket_start: new Date('2026-11-29T16:00:00.000Z'),
+        work_id: 20,
+        chapter_id: 201,
+      },
+    });
+    expect(beforeLateComplete).toMatchObject({
+      reading_attempts: 1n,
+      completed_attempts: 0n,
+    });
+
+    // 周一 00:25 北京时间（2026-12-06T16:25Z）读者读完章节，01:05 小时聚合同步修补周日 Hour、Day 与上周 Week
+    await testDb.db.analyticsEvent.create({
+      data: {
+        event_id: randomUUID(),
+        event_type: 'chapter_complete',
+        work_id: 20,
+        chapter_id: 201,
+        reading_attempt_id: attemptId,
+        reading_session_id: sessionId,
+        received_at: new Date('2026-12-06T16:25:00.000Z'),
+      },
+    });
+    await metricsService.refreshHourlyMetrics(new Date('2026-12-06T17:05:00.000Z'));
+
+    const repairedHour = await testDb.db.analyticsWorkMetric.findFirstOrThrow({
+      where: {
+        granularity: AnalyticsGranularity.Hour,
+        bucket_start: new Date('2026-12-06T15:00:00.000Z'),
+        work_id: 20,
+        chapter_id: 201,
+      },
+    });
+    expect(repairedHour).toMatchObject({
+      reading_attempts: 1n,
+      completed_attempts: 1n,
+    });
+
+    const repairedDay = await testDb.db.analyticsWorkMetric.findFirstOrThrow({
+      where: {
+        granularity: AnalyticsGranularity.Day,
+        bucket_start: new Date('2026-12-05T16:00:00.000Z'),
+        work_id: 20,
+        chapter_id: 201,
+      },
+    });
+    expect(repairedDay).toMatchObject({
+      reading_attempts: 1n,
+      completed_attempts: 1n,
+    });
+
+    const afterLateComplete = await testDb.db.analyticsWorkMetric.findFirstOrThrow({
+      where: {
+        granularity: AnalyticsGranularity.Week,
+        bucket_start: new Date('2026-11-29T16:00:00.000Z'),
+        work_id: 20,
+        chapter_id: 201,
+      },
+    });
+    expect(afterLateComplete).toMatchObject({
+      reading_attempts: 1n,
+      completed_attempts: 1n,
+    });
   });
 });
