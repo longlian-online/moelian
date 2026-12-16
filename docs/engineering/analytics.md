@@ -247,10 +247,10 @@ apps/api/src/
     ├── public-analytics.controller.ts      # POST /public/analytics/events oRPC 入口
     ├── admin-analytics.controller.ts       # /admin/analytics/* 5 个管理端 oRPC 入口
     ├── analytics-ingest.service.ts         # 埋点 event_id 幂等校验、目标实体核验与明细落库
-    ├── analytics-metrics.service.ts        # 连续水位推进、Hour -> Day -> Week 阶梯上卷与延迟完读修补
+    ├── analytics-metrics.service.ts        # 事务编排：连续水位推进、阶梯上卷调度与延迟完读级联修补
     ├── analytics-query.service.ts          # 管理端分析编排与跨模块作品/章节累计访问计数门面
-    ├── analytics.repository.ts             # 纯预聚合原生 SQL 查询（按水位分界点零重叠切分）
-    ├── analytics-rollup.helper.ts          # 纯函数：时间桶边界计算与原始事件小时聚合 SQL 构造
+    ├── analytics.repository.ts             # 全部原生 SQL 落点：纯预聚合查询与事务内小时物化/阶梯上卷
+    ├── analytics-rollup.helper.ts          # 纯函数：UTC 整点与站点自然日/周时间桶边界计算
     └── analytics.mapper.ts                 # 纯转换：补齐空日期趋势点、完读率派生与封面 URL 映射
 ```
 

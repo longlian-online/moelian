@@ -24,7 +24,7 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
     const repository = new AnalyticsRepository(testDb.db);
     const mapper = new AnalyticsMapper(new ResourceUrlService(storage));
     queryService = new AnalyticsQueryService(testDb.db, repository, mapper);
-    metricsService = new AnalyticsMetricsService(testDb.db);
+    metricsService = new AnalyticsMetricsService(testDb.db, repository);
 
     await testDb.pg.exec(`
       INSERT INTO "Resource" (id, type, key, size, status, updated_at)

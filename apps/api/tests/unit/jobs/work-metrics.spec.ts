@@ -15,6 +15,7 @@ import {
   WorkMetricsScheduler,
 } from '#jobs/work-metrics/work-metrics.scheduler.ts';
 import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
+import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 import { AnalyticsGranularity } from '@moelian/db';
 
@@ -37,7 +38,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    metricsService = new AnalyticsMetricsService(testDb.db);
+    metricsService = new AnalyticsMetricsService(testDb.db, new AnalyticsRepository(testDb.db));
   }, 30_000);
 
   beforeEach(async () => {

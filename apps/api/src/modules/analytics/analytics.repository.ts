@@ -14,10 +14,18 @@ import type {
   AnalyticsWorkRankItem,
   AnalyticsWorkSortKey,
 } from '@moelian/contracts/admin';
-import { DAY_MS, SITE_TIME_ZONE, siteDayRange } from '@moelian/contracts/common';
+import { DAY_MS, MAX_INT32, SITE_TIME_ZONE, siteDayRange } from '@moelian/contracts/common';
 import type { SortOrder } from '@moelian/contracts/common';
+import {
+  CUSTOM_ANALYTICS_EVENT_CODES,
+  SHARE_ANALYTICS_EVENT_CODES,
+  WORK_ANALYTICS_EVENT_TYPE_LIST,
+  WORK_ANALYTICS_EVENT_TYPES,
+} from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
-import { Prisma } from '@moelian/db';
+import { AnalyticsGranularity, Prisma } from '@moelian/db';
+
+import { HOUR_MS, WEEK_MS } from './analytics-rollup.helper.ts';
 
 export const ANALYTICS_WORK_SELECT = {
   id: true,
@@ -48,6 +56,143 @@ export interface ChapterVisitCountRow {
   chapterId: number;
   chapterViewCount: number;
 }
+
+// 各粒度已物化区间的右开边界（MAX(bucket_start) + 单位时长），由指标表主键索引实时探得。
+export interface RollupWatermarks {
+  lastHourEnd: Date | null;
+  compactedDayEnd: Date | null;
+  compactedWeekEnd: Date | null;
+}
+
+const WORK_METRIC_EVENT_TYPES: ReadonlyArray<string> = [
+  ...WORK_ANALYTICS_EVENT_TYPE_LIST,
+  ...SHARE_ANALYTICS_EVENT_CODES,
+];
+
+const maxDate = (a: Date | null, b: Date | null): Date | null => {
+  if (!a) return b;
+  if (!b) return a;
+  return a.getTime() >= b.getTime() ? a : b;
+};
+
+// 分享事件兼容 properties 历史 ID；完读判定经 reading_attempt_id 索引点查以避免全表扫描 completions。
+const buildRawWorkMetricRowsSql = (start: Date, end: Date): Prisma.Sql => {
+  const allMetricEvents = [...WORK_METRIC_EVENT_TYPES];
+  const widExpr = Prisma.sql`COALESCE(e.work_id, CASE WHEN e.properties->>'workId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'workId')::bigint <= ${MAX_INT32} THEN (e.properties->>'workId')::integer END END)`;
+  const cidExpr = Prisma.sql`COALESCE(e.chapter_id, CASE WHEN e.properties->>'chapterId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'chapterId')::bigint <= ${MAX_INT32} THEN (e.properties->>'chapterId')::integer END END, 0)`;
+
+  return Prisma.sql`
+    SELECT
+      u.bucket_time,
+      u.wid::integer AS wid,
+      u.cid::integer AS cid,
+      SUM(u.detail_views)::bigint AS detail_views,
+      SUM(u.chapter_views)::bigint AS chapter_views,
+      SUM(u.chapter_completions)::bigint AS chapter_completions,
+      SUM(u.reading_attempts)::bigint AS reading_attempts,
+      SUM(u.completed_attempts)::bigint AS completed_attempts,
+      SUM(u.share_clicks)::bigint AS share_clicks,
+      SUM(u.quote_clicks)::bigint AS quote_clicks
+    FROM (
+      WITH raw_events AS (
+        SELECT
+          e.id,
+          e.event_type,
+          e.reading_attempt_id,
+          e.reading_session_id,
+          e.received_at,
+          ${widExpr} AS wid,
+          ${cidExpr} AS cid
+        FROM "AnalyticsEvent" e
+        WHERE e.received_at >= ${start}
+          AND e.received_at < ${end}
+          AND e.event_type = ANY(${allMetricEvents}::text[])
+      ),
+      valid_events AS (
+        SELECT * FROM raw_events WHERE wid IS NOT NULL
+      ),
+      starts AS (
+        SELECT DISTINCT ON (ve.reading_attempt_id, ve.reading_session_id, ve.wid, ve.cid)
+          ve.reading_attempt_id,
+          ve.reading_session_id,
+          ve.wid,
+          ve.cid,
+          ve.received_at
+        FROM valid_events ve
+        WHERE ve.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter}
+          AND ve.reading_attempt_id IS NOT NULL
+          AND ve.reading_session_id IS NOT NULL
+          AND ve.cid > 0
+          AND NOT EXISTS (
+            SELECT 1 FROM "AnalyticsEvent" prev
+            WHERE prev.reading_attempt_id = ve.reading_attempt_id
+              AND prev.reading_session_id = ve.reading_session_id
+              AND prev.work_id = ve.wid
+              AND prev.chapter_id = ve.cid
+              AND prev.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter}
+              AND prev.received_at < ${start}
+          )
+        ORDER BY ve.reading_attempt_id, ve.reading_session_id, ve.wid, ve.cid, ve.received_at, ve.id
+      )
+      SELECT
+        date_trunc('hour', ve.received_at) AS bucket_time,
+        ve.wid,
+        ve.cid,
+        COUNT(*) FILTER (WHERE ve.event_type = ${WORK_ANALYTICS_EVENT_TYPES.detail})::bigint AS detail_views,
+        COUNT(*) FILTER (WHERE ve.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter})::bigint AS chapter_views,
+        COUNT(*) FILTER (WHERE ve.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter_complete})::bigint AS chapter_completions,
+        0::bigint AS reading_attempts,
+        0::bigint AS completed_attempts,
+        COUNT(*) FILTER (WHERE ve.event_type = ${CUSTOM_ANALYTICS_EVENT_CODES.workShareClick})::bigint AS share_clicks,
+        COUNT(*) FILTER (WHERE ve.event_type = ${CUSTOM_ANALYTICS_EVENT_CODES.novelQuoteShareClick})::bigint AS quote_clicks
+      FROM valid_events ve
+      GROUP BY 1, 2, 3
+      UNION ALL
+      SELECT
+        date_trunc('hour', s.received_at) AS bucket_time,
+        s.wid,
+        s.cid,
+        0::bigint,
+        0::bigint,
+        0::bigint,
+        COUNT(*)::bigint AS reading_attempts,
+        COUNT(*) FILTER (WHERE EXISTS (
+          SELECT 1 FROM "AnalyticsEvent" c
+          WHERE c.reading_attempt_id = s.reading_attempt_id
+            AND c.reading_session_id = s.reading_session_id
+            AND c.work_id = s.wid
+            AND c.chapter_id = s.cid
+            AND c.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter_complete}
+            AND c.received_at >= s.received_at
+            AND c.received_at >= ${start}
+        ))::bigint AS completed_attempts,
+        0::bigint,
+        0::bigint
+      FROM starts s
+      GROUP BY 1, 2, 3
+    ) u
+    GROUP BY u.bucket_time, u.wid, u.cid
+  `;
+};
+
+const buildRawKeywordRowsSql = (start: Date, end: Date): Prisma.Sql => Prisma.sql`
+  SELECT
+    raw_kw.bucket_time,
+    LOWER(raw_kw.kw) AS norm_keyword,
+    MIN(raw_kw.kw) AS display_keyword,
+    COUNT(*)::bigint AS search_count
+  FROM (
+    SELECT
+      date_trunc('hour', e.received_at) AS bucket_time,
+      TRIM(e.properties->>'keyword') AS kw
+    FROM "AnalyticsEvent" e
+    WHERE e.event_type = ${CUSTOM_ANALYTICS_EVENT_CODES.searchSubmit}
+      AND e.received_at >= ${start}
+      AND e.received_at < ${end}
+      AND NULLIF(TRIM(e.properties->>'keyword'), '') IS NOT NULL
+  ) raw_kw
+  GROUP BY raw_kw.bucket_time, LOWER(raw_kw.kw)
+`;
 
 const WORK_SORT_COLUMNS: Record<AnalyticsWorkSortKey, Prisma.Sql> = {
   title: Prisma.sql`title`,
@@ -561,6 +706,306 @@ export class AnalyticsRepository {
         SUM(chapter_views)::float8 AS "chapterViewCount"
       FROM chapter_slices
       GROUP BY "chapter_id"
+    `);
+  }
+
+  /** 对作品与热搜两张表取 GREATEST 探得统一水位，避免单表空流量导致另一表水位滞后。 */
+  async loadRollupWatermarksInTx(tx: Prisma.TransactionClient): Promise<RollupWatermarks> {
+    const rows = await tx.$queryRaw<
+      Array<{
+        max_hour_start: Date | null;
+        max_day_start: Date | null;
+        max_week_start: Date | null;
+      }>
+    >(Prisma.sql`
+      SELECT
+        GREATEST(
+          (SELECT MAX("bucket_start") FROM "AnalyticsWorkMetric" WHERE "granularity" = 'Hour'),
+          (SELECT MAX("bucket_start") FROM "AnalyticsKeywordMetric" WHERE "granularity" = 'Hour')
+        ) AS max_hour_start,
+        GREATEST(
+          (SELECT MAX("bucket_start") FROM "AnalyticsWorkMetric" WHERE "granularity" = 'Day'),
+          (SELECT MAX("bucket_start") FROM "AnalyticsKeywordMetric" WHERE "granularity" = 'Day')
+        ) AS max_day_start,
+        GREATEST(
+          (SELECT MAX("bucket_start") FROM "AnalyticsWorkMetric" WHERE "granularity" = 'Week'),
+          (SELECT MAX("bucket_start") FROM "AnalyticsKeywordMetric" WHERE "granularity" = 'Week')
+        ) AS max_week_start
+    `);
+    const row = rows[0];
+    const compactedWeekEnd = row?.max_week_start
+      ? new Date(row.max_week_start.getTime() + WEEK_MS)
+      : null;
+    const rawDayEnd = row?.max_day_start ? new Date(row.max_day_start.getTime() + DAY_MS) : null;
+    return {
+      lastHourEnd: row?.max_hour_start ? new Date(row.max_hour_start.getTime() + HOUR_MS) : null,
+      // 若已归档自然周末尾几天全零流量，MAX(Day)+1d 会落后于 MAX(Week)+7d，取较大值防重复空扫。
+      compactedDayEnd: maxDate(rawDayEnd, compactedWeekEnd),
+      compactedWeekEnd,
+    };
+  }
+
+  async findEarliestEventBeforeInTx(
+    tx: Prisma.TransactionClient,
+    beforeEnd: Date,
+  ): Promise<Date | null> {
+    const rows = await tx.$queryRaw<Array<{ min_at: Date | null }>>(Prisma.sql`
+      SELECT MIN("received_at") AS min_at
+      FROM "AnalyticsEvent"
+      WHERE "received_at" < ${beforeEnd}
+    `);
+    return rows[0]?.min_at ?? null;
+  }
+
+  async findEarliestBucketBeforeInTx(
+    tx: Prisma.TransactionClient,
+    granularity: AnalyticsGranularity,
+    beforeEnd: Date,
+  ): Promise<Date | null> {
+    const rows = await tx.$queryRaw<Array<{ min_at: Date | null }>>(Prisma.sql`
+      SELECT LEAST(
+        (SELECT MIN("bucket_start") FROM "AnalyticsWorkMetric" WHERE "granularity" = ${granularity}::"AnalyticsGranularity" AND "bucket_start" < ${beforeEnd}),
+        (SELECT MIN("bucket_start") FROM "AnalyticsKeywordMetric" WHERE "granularity" = ${granularity}::"AnalyticsGranularity" AND "bucket_start" < ${beforeEnd})
+      ) AS min_at
+    `);
+    return rows[0]?.min_at ?? null;
+  }
+
+  async countDistinctWorksInBucketInTx(
+    tx: Prisma.TransactionClient,
+    granularity: AnalyticsGranularity,
+    bucketStart: Date,
+  ): Promise<number> {
+    const rows = await tx.$queryRaw<Array<{ count: number }>>(Prisma.sql`
+      SELECT COUNT(DISTINCT "work_id")::integer AS count
+      FROM "AnalyticsWorkMetric"
+      WHERE "granularity" = ${granularity}::"AnalyticsGranularity"
+        AND "bucket_start" = ${bucketStart}
+    `);
+    return rows[0]?.count ?? 0;
+  }
+
+  /** 找出区间内 chapter_complete 对应的首次 chapter_view 落在 rangeStart 之前的历史小时，供完读率回补。 */
+  async findLateCompletedHoursInTx(
+    tx: Prisma.TransactionClient,
+    rangeStart: Date,
+    rangeEnd: Date,
+  ): Promise<Array<Date>> {
+    const rows = await tx.$queryRaw<Array<{ touched_hour: Date }>>(Prisma.sql`
+      SELECT DISTINCT date_trunc('hour', s.first_at) AS touched_hour
+      FROM (
+        SELECT DISTINCT
+          c.reading_attempt_id,
+          c.reading_session_id,
+          c.work_id,
+          c.chapter_id
+        FROM "AnalyticsEvent" c
+        WHERE c.received_at >= ${rangeStart}
+          AND c.received_at < ${rangeEnd}
+          AND c.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter_complete}
+          AND c.reading_attempt_id IS NOT NULL
+          AND c.reading_session_id IS NOT NULL
+      ) late
+      JOIN LATERAL (
+        SELECT MIN(e.received_at) AS first_at
+        FROM "AnalyticsEvent" e
+        WHERE e.reading_attempt_id = late.reading_attempt_id
+          AND e.reading_session_id = late.reading_session_id
+          AND e.work_id = late.work_id
+          AND e.chapter_id = late.chapter_id
+          AND e.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter}
+      ) s ON s.first_at < ${rangeStart}
+    `);
+    return rows.map((row) => row.touched_hour);
+  }
+
+  /** 在单事务内按 [rangeStart, rangeEnd) 幂等重算 Hour 行，并直接派生公开端 24h 热榜表 WorkHourlyMetric。 */
+  async materializeHoursRangeInTx(
+    tx: Prisma.TransactionClient,
+    rangeStart: Date,
+    rangeEnd: Date,
+    updatedAt: Date,
+  ): Promise<void> {
+    if (rangeStart.getTime() >= rangeEnd.getTime()) return;
+
+    await tx.analyticsWorkMetric.deleteMany({
+      where: {
+        granularity: AnalyticsGranularity.Hour,
+        bucket_start: { gte: rangeStart, lt: rangeEnd },
+      },
+    });
+    await tx.analyticsKeywordMetric.deleteMany({
+      where: {
+        granularity: AnalyticsGranularity.Hour,
+        bucket_start: { gte: rangeStart, lt: rangeEnd },
+      },
+    });
+    await tx.workHourlyMetric.deleteMany({
+      where: { stat_hour: { gte: rangeStart, lt: rangeEnd } },
+    });
+
+    await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "AnalyticsWorkMetric" (
+        "granularity",
+        "bucket_start",
+        "work_id",
+        "chapter_id",
+        "detail_views",
+        "chapter_views",
+        "chapter_completions",
+        "reading_attempts",
+        "completed_attempts",
+        "share_clicks",
+        "quote_clicks",
+        "updated_at"
+      )
+      SELECT
+        'Hour'::"AnalyticsGranularity",
+        raw.bucket_time,
+        raw.wid,
+        raw.cid,
+        raw.detail_views,
+        raw.chapter_views,
+        raw.chapter_completions,
+        raw.reading_attempts,
+        raw.completed_attempts,
+        raw.share_clicks,
+        raw.quote_clicks,
+        ${updatedAt}
+      FROM (${buildRawWorkMetricRowsSql(rangeStart, rangeEnd)}) raw
+    `);
+
+    await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "WorkHourlyMetric" (
+        "stat_hour",
+        "work_id",
+        "detail_views",
+        "chapter_views",
+        "chapter_completions",
+        "updated_at"
+      )
+      SELECT
+        "bucket_start",
+        "work_id",
+        SUM("detail_views")::bigint,
+        SUM("chapter_views")::bigint,
+        SUM("chapter_completions")::bigint,
+        ${updatedAt}
+      FROM "AnalyticsWorkMetric"
+      WHERE "granularity" = 'Hour'::"AnalyticsGranularity"
+        AND "bucket_start" >= ${rangeStart}
+        AND "bucket_start" < ${rangeEnd}
+      GROUP BY "bucket_start", "work_id"
+      HAVING SUM("detail_views") > 0
+          OR SUM("chapter_views") > 0
+          OR SUM("chapter_completions") > 0
+    `);
+
+    await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "AnalyticsKeywordMetric" (
+        "granularity",
+        "bucket_start",
+        "norm_keyword",
+        "display_keyword",
+        "search_count",
+        "updated_at"
+      )
+      SELECT
+        'Hour'::"AnalyticsGranularity",
+        raw.bucket_time,
+        raw.norm_keyword,
+        raw.display_keyword,
+        raw.search_count,
+        ${updatedAt}
+      FROM (${buildRawKeywordRowsSql(rangeStart, rangeEnd)}) raw
+    `);
+  }
+
+  /** 纯预聚合集合化上卷（Hour -> Day 或 Day -> Week），按站点时区对齐桶边界且完全不扫原始明细表。 */
+  async rollupFromLowerInTx(
+    tx: Prisma.TransactionClient,
+    target: 'Day' | 'Week',
+    rangeStart: Date,
+    rangeEnd: Date,
+    updatedAt: Date,
+  ): Promise<void> {
+    if (rangeStart.getTime() >= rangeEnd.getTime()) return;
+
+    const targetGranularity =
+      target === 'Day' ? AnalyticsGranularity.Day : AnalyticsGranularity.Week;
+    const sourceGranularity =
+      target === 'Day' ? AnalyticsGranularity.Hour : AnalyticsGranularity.Day;
+    const truncUnit = target === 'Day' ? Prisma.sql`'day'` : Prisma.sql`'week'`;
+
+    await tx.analyticsWorkMetric.deleteMany({
+      where: {
+        granularity: targetGranularity,
+        bucket_start: { gte: rangeStart, lt: rangeEnd },
+      },
+    });
+    await tx.analyticsKeywordMetric.deleteMany({
+      where: {
+        granularity: targetGranularity,
+        bucket_start: { gte: rangeStart, lt: rangeEnd },
+      },
+    });
+
+    await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "AnalyticsWorkMetric" (
+        "granularity",
+        "bucket_start",
+        "work_id",
+        "chapter_id",
+        "detail_views",
+        "chapter_views",
+        "chapter_completions",
+        "reading_attempts",
+        "completed_attempts",
+        "share_clicks",
+        "quote_clicks",
+        "updated_at"
+      )
+      SELECT
+        ${targetGranularity}::"AnalyticsGranularity",
+        date_trunc(${truncUnit}, m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+        m."work_id",
+        m."chapter_id",
+        SUM(m."detail_views")::bigint,
+        SUM(m."chapter_views")::bigint,
+        SUM(m."chapter_completions")::bigint,
+        SUM(m."reading_attempts")::bigint,
+        SUM(m."completed_attempts")::bigint,
+        SUM(m."share_clicks")::bigint,
+        SUM(m."quote_clicks")::bigint,
+        ${updatedAt}
+      FROM "AnalyticsWorkMetric" m
+      WHERE m."granularity" = ${sourceGranularity}::"AnalyticsGranularity"
+        AND m."bucket_start" >= ${rangeStart}
+        AND m."bucket_start" < ${rangeEnd}
+      GROUP BY 2, 3, 4
+    `);
+
+    await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "AnalyticsKeywordMetric" (
+        "granularity",
+        "bucket_start",
+        "norm_keyword",
+        "display_keyword",
+        "search_count",
+        "updated_at"
+      )
+      SELECT
+        ${targetGranularity}::"AnalyticsGranularity",
+        date_trunc(${truncUnit}, m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+        m."norm_keyword",
+        MIN(m."display_keyword"),
+        SUM(m."search_count")::bigint,
+        ${updatedAt}
+      FROM "AnalyticsKeywordMetric" m
+      WHERE m."granularity" = ${sourceGranularity}::"AnalyticsGranularity"
+        AND m."bucket_start" >= ${rangeStart}
+        AND m."bucket_start" < ${rangeEnd}
+      GROUP BY 2, 3
     `);
   }
 }

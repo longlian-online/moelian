@@ -37,7 +37,7 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     const repository = new AnalyticsRepository(testDb.db);
     const mapper = new AnalyticsMapper(new ResourceUrlService(storage));
     ingestService = new AnalyticsIngestService(testDb.db);
-    metricsService = new AnalyticsMetricsService(testDb.db);
+    metricsService = new AnalyticsMetricsService(testDb.db, repository);
     queryService = new AnalyticsQueryService(testDb.db, repository, mapper);
   }, 30_000);
 

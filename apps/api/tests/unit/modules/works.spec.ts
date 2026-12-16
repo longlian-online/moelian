@@ -38,7 +38,8 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    metricsService = new AnalyticsMetricsService(testDb.db);
+    const analyticsRepository = new AnalyticsRepository(testDb.db);
+    metricsService = new AnalyticsMetricsService(testDb.db, analyticsRepository);
     const storage = createFakeStorage();
     const orchestrator = createFakeOrchestrator();
     const logger = {
@@ -50,7 +51,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
     const analyticsQueryService = new AnalyticsQueryService(
       testDb.db,
-      new AnalyticsRepository(testDb.db),
+      analyticsRepository,
       new AnalyticsMapper(resourceUrlService),
     );
     const tagsService = new TagsService(
