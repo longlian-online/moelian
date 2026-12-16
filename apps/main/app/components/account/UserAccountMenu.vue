@@ -147,26 +147,15 @@ const handleSignOut = async () => {
     </v-menu>
 
     <v-btn
-      v-else-if="compact"
+      v-else
       ref="triggerRef"
-      icon="mdi-account-circle-outline"
-      variant="text"
+      variant="flat"
       :loading
       :disabled="loading"
       aria-label="登录"
       title="登录"
-      class="user-login-icon"
-      @click="openAccountView('login')"
-    />
-
-    <v-btn
-      v-else
-      ref="triggerRef"
-      variant="text"
-      color="#996866"
-      :loading
-      :disabled="loading"
-      class="user-login-button"
+      class="user-login-circle"
+      :class="{ 'user-login-circle--compact': compact }"
       @click="openAccountView('login')"
     >
       登录
@@ -180,16 +169,34 @@ const handleSignOut = async () => {
   display: flex;
   align-items: center;
 }
-.user-login-button {
-  min-height: 40px;
+.user-login-circle {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #e7d8c7;
+  background: #f9f2e7;
+  color: #996866;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
   text-transform: none;
-  font-weight: 500;
+  transition:
+    background-color 150ms,
+    border-color 150ms;
 }
-.user-login-icon {
-  flex: 0 0 38px;
-  width: 38px;
-  height: 38px;
-  color: #92755f;
+.user-login-circle:hover:not(:disabled) {
+  background: #f3e6d6;
+  border-color: #d9c2aa;
+}
+.user-login-circle--compact {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  font-size: 11px;
 }
 .user-account-trigger {
   display: inline-flex;
