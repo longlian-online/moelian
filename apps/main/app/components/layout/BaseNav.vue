@@ -242,6 +242,10 @@ const handleSearchSelect = () => {
   border-bottom: 1px solid #e7d8c7;
   box-shadow: 0 3px 12px rgb(106 77 51 / 5%) !important;
   color: #6f5949 !important;
+  overflow: visible !important;
+}
+.journal-bar :deep(.v-toolbar__content) {
+  overflow: visible;
 }
 /* 保留 Vuetify 的布局占位，只移动页眉，避免滚动方向被布局回弹干扰。 */
 .journal-bar--hidden {
