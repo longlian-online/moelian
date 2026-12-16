@@ -181,15 +181,110 @@ sequenceDiagram
 
 ## 五、连续水位推进与阶梯式自愈上卷流水线
 
-定时任务统一注册在 `WorkMetricsScheduler`（`apps/api/src/jobs/work-metrics/work-metrics.scheduler.ts`），委托 `JobRunnerService` 与 `@nestjs/locks` Redis 分布式锁互斥执行，全部支持 `POST /admin/jobs/{name}/trigger` 传入确定性 `{ runAt }` 手动回放。
+本节详细拆解 `AnalyticsMetricsService`（`apps/api/src/modules/analytics/analytics-metrics.service.ts`）的完整实现流程。定时任务统一注册在 `WorkMetricsScheduler`（`apps/api/src/jobs/work-metrics/work-metrics.scheduler.ts`），委托 `JobRunnerService` 与 `@nestjs/locks` Redis 分布式锁互斥执行，全部支持 `POST /admin/jobs/{name}/trigger` 传入确定性 `{ runAt }` 手动回放。
 
-系统直接利用指标表主键前缀索引读取各粒度的 `MAX(bucket_start)` 作为连续水位（无需独立分桶元数据表或 Redis 水位）：
+### 0. 核心术语速查表
+
+阅读下方流程前，先统一本文与代码中的核心概念：
+
+| 术语                           | 直观含义                                                                                                                                                                    | 对应数据库 / 代码位置                                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **数据桶 / 时间桶（Bucket）**  | 按固定时间长度切出来的统计格子：1 个整点小时、1 个北京自然日、1 个自然周各是一个格子；统一用左闭右开区间的**起始时间**唯一标识（`[bucket_start, bucket_start + 单位时长)`） | 字段 `bucket_start`                                          |
+| **粒度（Granularity）**        | 格子的粗细：`Hour`（UTC 整点 1h）、`Day`（北京时间 `00:00` 起 24h）、`Week`（北京时间周一 `00:00` 起 7d）                                                                   | 枚举 `AnalyticsGranularity`                                  |
+| **水位 / 水位线（Watermark）** | 某一层已经算完并落库的最晚进度边界（**右开边界** = `MAX(bucket_start) + 1 个单位`），即下一次任务该接着往后算的起点                                                         | `lastHourEnd`、`compactedDayEnd`、`compactedWeekEnd`         |
+| **物化（Materialize）**        | 直接扫描原始明细表 `AnalyticsEvent`，把事件聚合成 `Hour` 数据桶并派生 `WorkHourlyMetric` 的动作（全链路仅这一步读原始表）                                                   | `AnalyticsRepository.materializeHoursRangeInTx`              |
+| **上卷（Rollup）**             | 不再读原始表，直接把细粒度数据桶 `SUM` / `MIN` 汇总为粗粒度数据桶（`Hour -> Day`、`Day -> Week`）                                                                           | `AnalyticsRepository.rollupFromLowerInTx`                    |
+| **追平 / 补桶（Catch-up）**    | 任务因停机漏跑多轮后，下次运行从水位线连续算到当前目标时间，一次性把空缺格子补齐                                                                                            | 变量 `catchupStart` / `catchupDayStart` / `catchupWeekStart` |
+| **延迟完读与级联修补**         | 读者在 A 小时进入章节、跨过整点/午夜甚至跨周后在 B 小时读完；完读率归属首次进入时的 A 小时，因此需回头重算 A 小时并顺带重算已归档的对应日、周                               | `findLateCompletedHoursInTx` + `cascadeCompactedWeeksInTx`   |
+
+### 1. 一图看懂三条水位线
+
+系统不维护独立元数据表或 Redis 进度，而是在事务开始时通过 `loadRollupWatermarksInTx` 利用两张指标表的主键 B-Tree 端点（`MAX(bucket_start)`）实时探得三条水位线。以 **周三 `12-09 15:05+08`**（假设 `12:00..14:00` 期间任务停机漏跑了两轮）为例：
+
+```text
+北京时间轴:
+... ── 12-06(周日) ──┼── 12-07(周一) ── 12-08(周二) ──┼── 12-09 12:00 ──┼── 12-09 15:00 ──┼── 12-09 15:05
+                     ▲                                ▲                 ▲                 ▲
+             compactedWeekEnd                 compactedDayEnd      lastHourEnd        hourEnd (= floor(runAt))
+            (12-07 00:00+08)                 (12-09 00:00+08)    (12-09 12:00+08)   (12-09 15:00+08)
+
+各段归属:
+[ ... , 12-07 00:00 ) : 已归档 Week（同时完整保留对应 Day 与 Hour）
+[ 12-07 , 12-09 00:00 ): 已归档 Day，待下周一上卷 Week（同时完整保留对应 Hour）
+[ 12-09 00:00 , 12:00 ): 今日已物化 Hour，待明日 00:10 上卷 Day
+[ 12-09 12:00 , 15:00 ): 待追平缺口（本次 15:05 小时任务一次性物化 [12:00, 15:00) 这 3 个小时）
+[ 12-09 15:00 , 16:00 ): 当前未结束小时（本次不动，留待 16:05 物化）
+```
+
+两个设计细节：
+
+- **双表取 `GREATEST`**：作品指标表与热搜词表在某个时间桶可能只有一侧有流量，取两表 `MAX(bucket_start)` 的较大值作为统一水位，防止空流量侧水位滞后。
+- **`compactedDayEnd = maxDate(rawDayEnd, compactedWeekEnd)`**：若某个已归档自然周的最后几天全零流量，`MAX(Day) + 1d` 会停在周中某天，而 `MAX(Week) + 7d` 已推到整周结束；取较大值可避免日任务重复空扫这些零流量日。
+
+### 2. 三入口调度与“向下补齐、向上汇总”总流程
 
 | 任务名称              | Cron 周期（`Asia/Shanghai`）     | 入口方法                      | 连续水位推进与阶梯上卷行为                                                                                                                                        |
 | --------------------- | -------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `work-metrics.hourly` | `0 5 * * * *`（每小时 `:05`）    | `refreshHourlyMetrics(runAt)` | 从 `lastHourEnd` 连续追平至 `floorToUtcHour(runAt)` 物化 `Hour` 与 `WorkHourlyMetric`，若存在跨时段延迟完读则重算对应历史 `Hour` 并级联上卷 `Day`/`Week`。        |
 | `work-metrics.daily`  | `0 10 0 * * *`（每日 `00:10`）   | `refreshDailyMetrics(runAt)`  | 若 `lastHourEnd < todayStart` 先追平 `Hour`，再从 `compactedDayEnd` 连续将已完成自然日的 `Hour` 行集合化上卷写入 `Day`（保留全部 `Hour` 行），必要时级联 `Week`。 |
 | `work-metrics.weekly` | `0 15 0 * * 1`（每周一 `00:15`） | `refreshWeeklyMetrics(runAt)` | 按需先补齐 `< currentWeekStart` 的 `Hour` 与 `Day`，再从 `compactedWeekEnd` 连续将已完成自然周的 `Day` 行集合化上卷写入 `Week`。                                  |
+
+三个入口共用同一套“自顶向下检查缺层、自底向上逐层上卷”的编排结构，即便日/周任务早于小时任务被手动触发也能自动自愈：
+
+```mermaid
+flowchart TB
+  H["refreshHourlyMetrics(runAt)<br/>目标: [statHour, hourEnd)"] --> AH["advanceHoursInTx"]
+  D["refreshDailyMetrics(runAt)<br/>目标: [statDay, todayStart)"] --> DCheck{"lastHourEnd < todayStart ?"}
+  DCheck -->|"是 (补齐前置 Hour)"| AH
+  DCheck -->|"否"| RD["rollupFromLowerInTx('Day')"]
+  AH --> RD
+  RD --> CW["cascadeCompactedWeeksInTx<br/>(若触及已归档周则刷新 Week)"]
+
+  W["refreshWeeklyMetrics(runAt)<br/>目标: [statWeek, currentWeekStart)"] --> WCheckH{"lastHourEnd < currentWeekStart ?"}
+  WCheckH -->|"是 (补齐前置 Hour)"| AH
+  WCheckH -->|"否"| WCheckD{"compactedDayEnd < currentWeekStart ?"}
+  WCheckD -->|"是 (补齐前置 Day)"| RD
+  WCheckD -->|"否"| RW["rollupFromLowerInTx('Week')"]
+```
+
+### 3. `advanceHoursInTx` 四步拆解与 4 场景速查表
+
+`advanceHoursInTx(tx, watermarks, targetHourStart, targetHourEnd, updatedAt)` 是整个服务的核心方法，每次调用严格按 4 步执行：
+
+1. **确定追平起点 `catchupStart`**：默认锚定 `targetHourStart`；若 `lastHourEnd < targetHourStart` 则从 `lastHourEnd` 连续追平；若冷启动（`lastHourEnd === null`）则回溯至最早原始事件所在整点小时。
+2. **物化目标区间 `[catchupStart, targetHourEnd)`**：先扫描该区间内是否存在 `chapter_complete` 对应的首次 `chapter_view` 落在 `catchupStart` 之前（得到 `touchedHours`），再将 `[catchupStart, targetHourEnd)` 幂等覆盖写入 `Hour`（并派生 `WorkHourlyMetric`）。
+3. **精准修补延迟完读命中的历史小时**：若 `touchedHours` 非空，单独对 `[min(touchedHours), max(touchedHours) + 1h)` 调用 `materializeHoursRangeInTx`（通常仅重算 1 个小时，不扫中间未受影响的整段历史）。
+4. **向已归档上层级联刷新**：汇总上述两步中所有 `< compactedDayEnd` 的受影响小时，折算为对应的站点自然日区间 `[repairDayStart, repairDayEnd)`，同事务由 `Hour` 重算 `Day`，并在触及 `< compactedWeekEnd` 时再由 `Day` 重算 `Week`。
+
+不同运行场景下的行为对照：
+
+| 运行场景                    | 入口水位状态                      | 算出的 `catchupStart`           | 实际物化的 `Hour` 区间                        | 是否触发 `Day` / `Week` 级联                                     |
+| --------------------------- | --------------------------------- | ------------------------------- | --------------------------------------------- | ---------------------------------------------------------------- |
+| **正常每小时整点运行**      | `lastHourEnd === targetHourStart` | `targetHourStart`               | 仅最近 1 小时 `[statHour, hourEnd)`           | 仅当本小时出现跨日/跨周延迟完读时触发                            |
+| **停机漏跑 N 小时后恢复**   | `lastHourEnd < targetHourStart`   | `lastHourEnd`                   | `[lastHourEnd, hourEnd)` 一次性补齐全部缺口   | 若缺口或延迟完读落在 `< compactedDayEnd` 则触发                  |
+| **空库冷启动首次运行**      | `lastHourEnd === null`            | `floorToUtcHour(earliestEvent)` | 从全库最早事件整点一路物化至 `hourEnd`        | 尚无已归档 `Day`，不触发                                         |
+| **手动传历史 `runAt` 重跑** | `lastHourEnd >= targetHourEnd`    | `targetHourStart`（保持锚定）   | 仅幂等重算该历史 1 小时 `[statHour, hourEnd)` | 该历史小时 `< compactedDayEnd`，自动级联刷新所属 `Day` 与 `Week` |
+
+### 4. 贯通全链路的真实时间线演练
+
+以一个覆盖**跨午夜 + 跨周边界延迟完读**的完整例子跟踪三层水位与数据变化（均为北京时间 `UTC+08:00`）：
+
+1. **周日 `12-06 23:50`**：读者进入章节（写入 `chapter_view`，`attempt_1`）。此时尚未到整点，三层预聚合暂未包含该事件。
+2. **周一 `12-07 00:05`（小时任务 `work-metrics.hourly`）**：
+   - `targetHourStart = 12-06 23:00`，`targetHourEnd = 12-07 00:00`。
+   - 物化 `Hour[12-06 23:00]`：`reading_attempts = 1, completed_attempts = 0`；水位推进至 `lastHourEnd = 12-07 00:00`。
+3. **周一 `12-07 00:10`（日任务 `work-metrics.daily`）**：
+   - 检查 `lastHourEnd (12-07 00:00) < todayStart (12-07 00:00)` 为假，**不扫原始表**。
+   - 直接由 `Hour` 上卷生成 `Day[12-06]`：`reading_attempts = 1, completed_attempts = 0`；全部 `Hour` 行完整保留；水位推进至 `compactedDayEnd = 12-07 00:00`。
+4. **周一 `12-07 00:15`（周任务 `work-metrics.weekly`）**：
+   - 检查 `lastHourEnd` 与 `compactedDayEnd` 均已到达 `currentWeekStart (12-07 00:00)`，直接由 `Day` 上卷生成 `Week[11-30..12-06]`：`reading_attempts = 1, completed_attempts = 0`；水位推进至 `compactedWeekEnd = 12-07 00:00`。
+5. **周一 `12-07 00:25`**：读者读完章节（写入 `chapter_complete`，`attempt_1`）。
+6. **周一 `12-07 01:05`（小时任务 `work-metrics.hourly`）**：
+   - 步骤 1：物化新整点 `Hour[12-07 00:00]`（记录 `chapter_completions = 1`，水位 `lastHourEnd` 推进至 `12-07 01:00`）。
+   - 步骤 2：`findLateCompletedHoursInTx([12-07 00:00, 01:00))` 查到 `attempt_1` 的首次 `chapter_view` 在 `12-06 23:50`，返回 `touchedHours = [12-06 23:00]`。
+   - 步骤 3：精准重算 `Hour[12-06 23:00]`，将其 `completed_attempts` 更新为 `1`（同时刷新 `WorkHourlyMetric`）。
+   - 步骤 4：发现 `12-06 23:00 < compactedDayEnd (12-07 00:00)`，同事务由 `Hour` 重算 `Day[12-06]`，再发现 `12-06 < compactedWeekEnd (12-07 00:00)`，由 `Day` 重算 `Week[11-30..12-06]`。
+   - 提交后 `Hour[12-06 23:00]`、`Day[12-06]`、`Week[11-30..12-06]` 三层的 `completed_attempts` 全部同步更新为 `1`。
 
 - **集合化零循环 SQL**：无论是追平多个连续小时、上卷多个自然日还是多个自然周，全部通过单一 `[rangeStart, rangeEnd)` 区间查询一次性集合化写入，无逐桶循环 `await`。
 - **存量迁移与开发种子同构**：迁移 `20261215103000_add_analytics_rollup_tables` 与 `scripts/seed/database.mts` 均先将已完成整点物化至 `Hour`，再逐层由 `Hour` 上卷 `Day`、由 `Day` 上卷 `Week`。
@@ -207,7 +302,7 @@ sequenceDiagram
 
 ### 2. 区间总计与全历史累计（`Week` 主干 + 未成周 `Day` + 未成日 `Hour` 三分）
 
-区间总计（作品排行、章节排行、热搜词）与全历史累计（后台作品列表/详情访问量、按阅读量排序分页、章节列表阅读量）按 `Week -> Day -> Hour` 阶梯切分：
+区间总计（作品排行、章节排行、热搜词）与全历史累计（后台作品列表/详情访问量、按阅读量排序分页、章节列表阅读量）按 `Week -> Day -> Hour` 阶梯切分；其中区间查询的 `Day` 边缘进一步拆分为 `[start, COALESCE(ws.w_start, end))` 与 `[ws.w_end, end)` 两段独立 B-Tree 范围，彻底跳过中间已由 `Week` 覆盖的自然日索引：
 
 ```mermaid
 flowchart LR
