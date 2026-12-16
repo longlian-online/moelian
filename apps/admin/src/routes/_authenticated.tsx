@@ -66,8 +66,15 @@ const AuthenticatedPending = () => {
             <Skeleton key={item.path} className="h-9 w-full rounded-xl" />
           ))}
         </div>
-        <div className="border-t border-separator/80 p-3">
-          <Skeleton className="h-10 w-full rounded-xl" />
+        <div
+          className={cn(
+            'flex h-16 shrink-0 items-center border-t border-separator',
+            sidebarCollapsed ? 'px-2' : 'px-3',
+          )}
+        >
+          <Skeleton
+            className={sidebarCollapsed ? 'mx-auto size-10 rounded-xl' : 'h-10 w-full rounded-xl'}
+          />
         </div>
       </aside>
 
