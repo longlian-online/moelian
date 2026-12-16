@@ -7,7 +7,7 @@ import type {
   UserUpsertHistoryBody,
   UserWorkShelfState,
 } from '@moelian/contracts/user';
-import type { ShelfContentFilter, ShelfReadFilter, ShelfSerialFilter } from '~/lib/shelf/format';
+import type { ShelfContentFilter } from '~/lib/shelf/format';
 
 const HISTORY_SYNC_DEBOUNCE_MS = 1500;
 const PAGE_LIMIT = 50;
@@ -20,9 +20,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const shelfLoadingMore = ref(false);
   const shelfError = ref('');
   const shelfFilter = ref<ShelfContentFilter>('all');
-  const shelfSerialFilter = ref<ShelfSerialFilter>('all');
-  const shelfReadFilter = ref<ShelfReadFilter>('all');
-  const shelfKey = ref('');
   const shelfSort = ref<UserShelfSort>('SAVED_AT');
 
   const historyItems = ref<Array<UserHistoryItem>>([]);
@@ -32,8 +29,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const historyLoadingMore = ref(false);
   const historyError = ref('');
   const historyFilter = ref<ShelfContentFilter>('all');
-  const historySerialFilter = ref<ShelfSerialFilter>('all');
-  const historyKey = ref('');
 
   const workStates = ref<Record<number, UserWorkShelfState>>({});
   const togglingWorkIds = ref<Record<number, boolean>>({});
@@ -68,9 +63,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     shelfLoadingMore.value = false;
     shelfError.value = '';
     shelfFilter.value = 'all';
-    shelfSerialFilter.value = 'all';
-    shelfReadFilter.value = 'all';
-    shelfKey.value = '';
     shelfSort.value = 'SAVED_AT';
     historyItems.value = [];
     historyTotal.value = 0;
@@ -79,8 +71,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     historyLoadingMore.value = false;
     historyError.value = '';
     historyFilter.value = 'all';
-    historySerialFilter.value = 'all';
-    historyKey.value = '';
     workStates.value = {};
     togglingWorkIds.value = {};
   };
@@ -106,17 +96,11 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
 
     try {
       const contentType = shelfFilter.value === 'all' ? undefined : shelfFilter.value;
-      const serialStatus = shelfSerialFilter.value === 'all' ? undefined : shelfSerialFilter.value;
-      const readStatus = shelfReadFilter.value === 'all' ? undefined : shelfReadFilter.value;
-      const trimmedKey = shelfKey.value.trim();
       const result = await useUserApi().shelf.list({
         query: {
           page: targetPage,
           limit: PAGE_LIMIT,
           contentType,
-          serialStatus,
-          readStatus,
-          key: trimmedKey || undefined,
           sort: shelfSort.value,
         },
       });
@@ -156,16 +140,11 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
 
     try {
       const contentType = historyFilter.value === 'all' ? undefined : historyFilter.value;
-      const serialStatus =
-        historySerialFilter.value === 'all' ? undefined : historySerialFilter.value;
-      const trimmedKey = historyKey.value.trim();
       const result = await useUserApi().history.list({
         query: {
           page: targetPage,
           limit: PAGE_LIMIT,
           contentType,
-          serialStatus,
-          key: trimmedKey || undefined,
         },
       });
       if (requestEpoch !== historyEpoch) return;
@@ -417,9 +396,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     shelfLoadingMore,
     shelfError,
     shelfFilter,
-    shelfSerialFilter,
-    shelfReadFilter,
-    shelfKey,
     shelfSort,
     shelfHasMore,
     historyItems,
@@ -428,8 +404,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     historyLoadingMore,
     historyError,
     historyFilter,
-    historySerialFilter,
-    historyKey,
     historyHasMore,
     workStates,
     togglingWorkIds,

@@ -3,13 +3,10 @@ import type {
   UserHistoryItem,
   UserReadingProgressSummary,
   UserShelfItem,
-  UserShelfReadStatus,
   UserShelfWork,
 } from '@moelian/contracts/user';
 
 export type ShelfContentFilter = 'all' | 'Manga' | 'Novel';
-export type ShelfSerialFilter = 'all' | UserShelfWork['serialStatus'];
-export type ShelfReadFilter = 'all' | UserShelfReadStatus;
 
 export interface HistoryDayGroup {
   dateKey: string;
