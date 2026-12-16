@@ -69,11 +69,28 @@ export interface RecallContext {
   shortTermDedup: ReadonlySet<number>;
 }
 
-/** 单路召回返回结果；meta 用于承载通道私有上下文（如最新路扫描分段），供后续 commitState 使用。 */
+/** 标记最新路候选来自双指针窗口的哪一段，供 commitState 精确区分推进 head 还是 tail。 */
+export type LatestSegment = 'init' | 'new' | 'old' | 'wrap';
+
+/** 最新路单次召回的私有扫描上下文，在 recall / recallFallback / commitState 之间传递。 */
+export interface LatestScanMeta {
+  readonly kind: 'latest';
+  mode: 'init' | 'window';
+  previousCursor: LatestCursorState | null;
+  segmentsByWorkId: Record<number, LatestSegment>;
+  exhaustedNewMaxId: number | null;
+  wrappedToHead: boolean;
+  lastDescScannedId: number | null;
+}
+
+/** 召回通道私有上下文联合类型（后续新通道如需跨阶段透传状态，按 kind 追加分支即可）。 */
+export type RecallChannelMeta = LatestScanMeta;
+
+/** 单路召回返回结果；meta 用于承载通道私有上下文，供兜底补拉与状态提交阶段复用。 */
 export interface RecallChannelResult {
   source: RecallSource;
   candidates: Array<RecallCandidate>;
-  meta?: Record<string, unknown>;
+  meta?: RecallChannelMeta;
 }
 
 /** 可插拔召回通道契约：isFallback 声明全局兜底通道，commitState 仅在非 dryRun 下按实际下发推进状态。 */
@@ -86,12 +103,12 @@ export interface RecallChannel {
     ctx: RecallContext,
     neededCount: number,
     alreadySelectedIds: ReadonlySet<number>,
-    previousMeta?: Record<string, unknown>,
+    previousMeta?: RecallChannelMeta,
   ): Promise<RecallChannelResult>;
   commitState?(
     ctx: RecallContext,
     consumedItems: Array<MixSlotResult>,
-    meta?: Record<string, unknown>,
+    meta?: RecallChannelMeta,
   ): Promise<void>;
 }
 

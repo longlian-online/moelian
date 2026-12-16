@@ -4,26 +4,16 @@ import { RecommendationStoreService } from './recommendation-store.service.ts';
 import { RECOMMENDATION_LIMITS } from './recommendations.constants.ts';
 import type {
   LatestCursorState,
+  LatestScanMeta,
+  LatestSegment,
   MixSlotResult,
   RecallCandidate,
   RecallChannel,
+  RecallChannelMeta,
   RecallChannelResult,
   RecallContext,
 } from './recommendations.constants.ts';
 import { RecommendationsRepository } from './recommendations.repository.ts';
-
-/** 标记候选来自双指针窗口的哪一段，供 commitState 精确区分应推进 head 还是 tail。 */
-type LatestSegment = 'init' | 'new' | 'old' | 'wrap';
-
-/** 最新路单次召回的私有扫描上下文，在 recall / recallFallback / commitState 之间传递。 */
-interface LatestScanMeta {
-  mode: 'init' | 'window';
-  previousCursor: LatestCursorState | null;
-  segmentsByWorkId: Record<number, LatestSegment>;
-  exhaustedNewMaxId: number | null;
-  wrappedToHead: boolean;
-  lastDescScannedId: number | null;
-}
 
 /** 将单次 DB 批量拉取行数限制在 [20, maxLatestBatchSize]，兼顾查询往返次数与过度扫描开销。 */
 const clampBatchSize = (desired: number): number =>
@@ -114,6 +104,7 @@ export class LatestRecallService implements RecallChannel {
     }
 
     const meta: LatestScanMeta = {
+      kind: 'latest',
       mode: 'window',
       previousCursor: cursor,
       segmentsByWorkId,
@@ -124,7 +115,7 @@ export class LatestRecallService implements RecallChannel {
     return {
       source: this.source,
       candidates,
-      meta: { latest: meta },
+      meta,
     };
   }
 
@@ -133,13 +124,13 @@ export class LatestRecallService implements RecallChannel {
     ctx: RecallContext,
     neededCount: number,
     alreadySelectedIds: ReadonlySet<number>,
-    previousMeta?: Record<string, unknown>,
+    previousMeta?: RecallChannelMeta,
   ): Promise<RecallChannelResult> {
     if (neededCount <= 0) {
       return { source: this.source, candidates: [], meta: previousMeta };
     }
 
-    const existingMeta = this.extractMeta(previousMeta);
+    const existingMeta = previousMeta?.kind === 'latest' ? previousMeta : null;
     const seenIds = new Set<number>(alreadySelectedIds);
     const segmentsByWorkId: Record<number, LatestSegment> = existingMeta
       ? { ...existingMeta.segmentsByWorkId }
@@ -188,6 +179,7 @@ export class LatestRecallService implements RecallChannel {
     }
 
     const updatedMeta: LatestScanMeta = {
+      kind: 'latest',
       mode: existingMeta?.mode ?? 'init',
       previousCursor: existingMeta?.previousCursor ?? null,
       segmentsByWorkId,
@@ -199,7 +191,7 @@ export class LatestRecallService implements RecallChannel {
     return {
       source: this.source,
       candidates,
-      meta: { latest: updatedMeta },
+      meta: updatedMeta,
     };
   }
 
@@ -207,11 +199,11 @@ export class LatestRecallService implements RecallChannel {
   async commitState(
     ctx: RecallContext,
     consumedItems: Array<MixSlotResult>,
-    rawMeta?: Record<string, unknown>,
+    rawMeta?: RecallChannelMeta,
   ): Promise<void> {
     if (ctx.dryRun || !ctx.subject) return;
 
-    const meta = this.extractMeta(rawMeta);
+    const meta = rawMeta?.kind === 'latest' ? rawMeta : null;
     const consumedLatestIds = consumedItems
       .filter((item) => item.recallSource === this.source)
       .map((item) => item.workId);
@@ -286,6 +278,7 @@ export class LatestRecallService implements RecallChannel {
     }
 
     const meta: LatestScanMeta = {
+      kind: 'latest',
       mode: 'init',
       previousCursor,
       segmentsByWorkId,
@@ -296,7 +289,7 @@ export class LatestRecallService implements RecallChannel {
     return {
       source: this.source,
       candidates,
-      meta: { latest: meta },
+      meta,
     };
   }
 
@@ -403,14 +396,5 @@ export class LatestRecallService implements RecallChannel {
     }
 
     return { ids: collected, exhausted, minScannedId };
-  }
-
-  /** 从通用通道 meta 字典中安全还原最新路私有扫描上下文。 */
-  private extractMeta(rawMeta?: Record<string, unknown>): LatestScanMeta | null {
-    const value = rawMeta?.latest;
-    if (typeof value !== 'object' || value === null || !('mode' in value)) {
-      return null;
-    }
-    return value as LatestScanMeta;
   }
 }

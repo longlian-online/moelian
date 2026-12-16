@@ -31,6 +31,7 @@ import type {
   MixSlotResult,
   RecallCandidate,
   RecallChannel,
+  RecallChannelMeta,
   RecallContext,
   RecommendationSubject,
 } from './recommendations.constants.ts';
@@ -225,7 +226,7 @@ export class RecommendationsService {
     channelWeights: Array<ChannelMixEntry>,
   ): Promise<{
     candidateMap: Map<RecallSource, Array<RecallCandidate>>;
-    metaBySource: Map<RecallSource, Record<string, unknown> | undefined>;
+    metaBySource: Map<RecallSource, RecallChannelMeta | undefined>;
   }> {
     const totalWeight = channelWeights.reduce((sum, entry) => sum + entry.weight, 0) || 100;
     const weightBySource = new Map(channelWeights.map((entry) => [entry.source, entry.weight]));
@@ -245,7 +246,7 @@ export class RecommendationsService {
     );
 
     const candidateMap = new Map<RecallSource, Array<RecallCandidate>>();
-    const metaBySource = new Map<RecallSource, Record<string, unknown> | undefined>();
+    const metaBySource = new Map<RecallSource, RecallChannelMeta | undefined>();
     for (const result of recallResults) {
       candidateMap.set(result.source, result.candidates);
       metaBySource.set(result.source, result.meta);
@@ -259,7 +260,7 @@ export class RecommendationsService {
     channelWeights: Array<ChannelMixEntry>,
     fallbackChannel: RecallChannel,
     candidateMap: Map<RecallSource, Array<RecallCandidate>>,
-    metaBySource: Map<RecallSource, Record<string, unknown> | undefined>,
+    metaBySource: Map<RecallSource, RecallChannelMeta | undefined>,
   ): Promise<Array<MixSlotResult>> {
     const mixed = mixCandidates({
       limit: ctx.limit,
@@ -286,7 +287,7 @@ export class RecommendationsService {
   private async commitRecallState(
     ctx: RecallContext,
     finalSlots: Array<MixSlotResult>,
-    metaBySource: Map<RecallSource, Record<string, unknown> | undefined>,
+    metaBySource: Map<RecallSource, RecallChannelMeta | undefined>,
   ): Promise<void> {
     if (ctx.dryRun || !ctx.subject || finalSlots.length === 0) {
       return;
