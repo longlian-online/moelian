@@ -117,6 +117,9 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
     title: string;
     contentType: ContentType;
     status?: PublishStatus;
+    author?: string;
+    serialStatus?: SerialStatus;
+    lastChapterPublishedAt?: Date | null;
     coverKey?: string;
     chapters?: Array<{
       title: string;
@@ -142,10 +145,10 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
     const work = await testDb.db.work.create({
       data: {
         title: options.title,
-        author: '测试作者',
+        author: options.author ?? '测试作者',
         content_type: options.contentType,
         length_type: LengthType.Medium,
-        serial_status: SerialStatus.Serializing,
+        serial_status: options.serialStatus ?? SerialStatus.Serializing,
         status: options.status ?? PublishStatus.Published,
         cover_id: coverId,
         published_at:
@@ -153,9 +156,11 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
             ? new Date('2026-12-01T00:00:00.000Z')
             : null,
         last_chapter_published_at:
-          (options.status ?? PublishStatus.Published) === PublishStatus.Published
-            ? new Date('2026-12-10T00:00:00.000Z')
-            : null,
+          options.lastChapterPublishedAt !== undefined
+            ? options.lastChapterPublishedAt
+            : (options.status ?? PublishStatus.Published) === PublishStatus.Published
+              ? new Date('2026-12-10T00:00:00.000Z')
+              : null,
       },
     });
 
@@ -632,5 +637,145 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
       headers: { cookie: userB.cookie },
     });
     expect(historyB.json()).toEqual({ items: [], total: 0 });
+  });
+
+  it('支持最近更新排序、追更红点、书架与历史搜索及连载/阅读状态筛选', async () => {
+    const { cookie } = await createAuthedUser('filter');
+    const { work: updatedWork, chapters: updatedChapters } = await seedWork({
+      title: '星光咖啡馆 100%',
+      author: '柚子盐',
+      contentType: ContentType.Manga,
+      serialStatus: SerialStatus.Serializing,
+      lastChapterPublishedAt: new Date('2026-12-16T18:00:00.000Z'),
+      chapters: [{ title: '第1话', sortOrder: 10, pageCount: 12 }],
+    });
+    const { work: caughtUpWork, chapters: caughtUpChapters } = await seedWork({
+      title: '晴空下的书信',
+      author: '林雾',
+      contentType: ContentType.Novel,
+      serialStatus: SerialStatus.Completed,
+      lastChapterPublishedAt: new Date('2026-12-15T10:00:00.000Z'),
+      chapters: [{ title: '第1章', sortOrder: 10 }],
+    });
+    const { work: unreadWork } = await seedWork({
+      title: '冬日铁道纪行',
+      author: '北川',
+      contentType: ContentType.Manga,
+      serialStatus: SerialStatus.Serializing,
+      lastChapterPublishedAt: new Date('2026-12-16T20:00:00.000Z'),
+      chapters: [{ title: '第1话', sortOrder: 10, pageCount: 16 }],
+    });
+
+    for (const work of [caughtUpWork, updatedWork, unreadWork]) {
+      await app.inject({
+        method: 'PUT',
+        url: `/user/shelf/${work.id}`,
+        headers: { cookie, origin: MAIN_ORIGIN },
+      });
+    }
+
+    // updatedWork 在更新之前读过（12:00 < 18:00）-> hasNewChapter = true
+    await app.inject({
+      method: 'PUT',
+      url: `/user/history/${updatedWork.id}`,
+      headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
+      payload: {
+        chapterId: updatedChapters[0]?.id,
+        position: { kind: 'manga', pageIndex: 4, totalPages: 12 },
+        clientUpdatedAt: '2026-12-16T12:00:00.000Z',
+      },
+    });
+    // caughtUpWork 在更新之后读过（12-16 > 12-15）-> hasNewChapter = false
+    await app.inject({
+      method: 'PUT',
+      url: `/user/history/${caughtUpWork.id}`,
+      headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
+      payload: {
+        chapterId: caughtUpChapters[0]?.id,
+        position: { kind: 'novel', percentage: 0.8, anchorIndex: 8, offsetRatio: 0.2 },
+        clientUpdatedAt: '2026-12-16T15:00:00.000Z',
+      },
+    });
+
+    // sort=UPDATED 按 last_chapter_published_at DESC 排序：unreadWork (20:00) -> updatedWork (18:00) -> caughtUpWork (12-15)
+    const sortedByUpdated = await app.inject({
+      method: 'GET',
+      url: '/user/shelf?sort=UPDATED',
+      headers: { cookie },
+    });
+    expect(sortedByUpdated.statusCode).toBe(200);
+    const updatedList = sortedByUpdated.json<{
+      items: Array<{ work: { id: number }; hasNewChapter: boolean }>;
+      total: number;
+    }>();
+    expect(updatedList.total).toBe(3);
+    expect(updatedList.items.map((item) => item.work.id)).toEqual([
+      unreadWork.id,
+      updatedWork.id,
+      caughtUpWork.id,
+    ]);
+    expect(updatedList.items.map((item) => item.hasNewChapter)).toEqual([false, true, false]);
+
+    // readStatus 筛选：UPDATED / UNREAD / READING
+    const onlyUpdated = await app.inject({
+      method: 'GET',
+      url: '/user/shelf?readStatus=UPDATED',
+      headers: { cookie },
+    });
+    expect(
+      onlyUpdated.json<{ items: Array<{ work: { id: number } }> }>().items.map((i) => i.work.id),
+    ).toEqual([updatedWork.id]);
+
+    const onlyUnread = await app.inject({
+      method: 'GET',
+      url: '/user/shelf?readStatus=UNREAD',
+      headers: { cookie },
+    });
+    expect(
+      onlyUnread.json<{ items: Array<{ work: { id: number } }> }>().items.map((i) => i.work.id),
+    ).toEqual([unreadWork.id]);
+
+    const onlyReading = await app.inject({
+      method: 'GET',
+      url: '/user/shelf?readStatus=READING',
+      headers: { cookie },
+    });
+    expect(onlyReading.json<{ total: number }>().total).toBe(2);
+
+    // serialStatus + key 搜索（含作者匹配与 % 通配符转义）
+    const searchShelfByPercent = await app.inject({
+      method: 'GET',
+      url: '/user/shelf?key=100%25',
+      headers: { cookie },
+    });
+    expect(
+      searchShelfByPercent
+        .json<{ items: Array<{ work: { id: number } }> }>()
+        .items.map((i) => i.work.id),
+    ).toEqual([updatedWork.id]);
+
+    const searchShelfByAuthor = await app.inject({
+      method: 'GET',
+      url: `/user/shelf?key=${encodeURIComponent('林雾')}&serialStatus=Completed`,
+      headers: { cookie },
+    });
+    expect(
+      searchShelfByAuthor
+        .json<{ items: Array<{ work: { id: number } }> }>()
+        .items.map((i) => i.work.id),
+    ).toEqual([caughtUpWork.id]);
+
+    // 历史列表搜索与连载状态筛选
+    const searchHistoryFinished = await app.inject({
+      method: 'GET',
+      url: `/user/history?serialStatus=Completed&key=${encodeURIComponent('书信')}`,
+      headers: { cookie },
+    });
+    expect(searchHistoryFinished.statusCode).toBe(200);
+    expect(
+      searchHistoryFinished
+        .json<{ items: Array<{ work: { id: number } }> }>()
+        .items.map((i) => i.work.id),
+    ).toEqual([caughtUpWork.id]);
   });
 });

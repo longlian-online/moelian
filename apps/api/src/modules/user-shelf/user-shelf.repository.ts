@@ -99,6 +99,16 @@ interface WorkIdSqlRow {
   work_id: number;
 }
 
+const escapeLikePattern = (value: string): string =>
+  value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
+
+const buildKeywordClause = (rawKey: string | undefined): Prisma.Sql => {
+  const trimmed = rawKey?.trim();
+  if (!trimmed) return Prisma.empty;
+  const pattern = `%${escapeLikePattern(trimmed)}%`;
+  return Prisma.sql`AND (w."title" ILIKE ${pattern} ESCAPE '\\' OR w."author" ILIKE ${pattern} ESCAPE '\\')`;
+};
+
 @Injectable()
 export class UserShelfRepository {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
@@ -266,20 +276,44 @@ export class UserShelfRepository {
     const contentTypeClause = query.contentType
       ? Prisma.sql`AND w."content_type"::text = ${query.contentType}`
       : Prisma.empty;
-    const orderByClause =
-      query.sort === 'LAST_READ'
-        ? Prisma.sql`ORDER BY h."last_read_at" DESC NULLS LAST, s."saved_at" DESC, s."work_id" DESC`
-        : Prisma.sql`ORDER BY s."saved_at" DESC, s."work_id" DESC`;
+    const serialStatusClause = query.serialStatus
+      ? Prisma.sql`AND w."serial_status"::text = ${query.serialStatus}`
+      : Prisma.empty;
+    const keywordClause = buildKeywordClause(query.key);
+    let readStatusClause = Prisma.empty;
+    if (query.readStatus === 'UNREAD') {
+      readStatusClause = Prisma.sql`AND h."work_id" IS NULL`;
+    } else if (query.readStatus === 'READING') {
+      readStatusClause = Prisma.sql`AND h."work_id" IS NOT NULL`;
+    } else if (query.readStatus === 'UPDATED') {
+      readStatusClause = Prisma.sql`
+        AND h."work_id" IS NOT NULL
+        AND w."last_chapter_published_at" IS NOT NULL
+        AND w."last_chapter_published_at" > h."last_read_at"
+      `;
+    }
+    let orderByClause = Prisma.sql`ORDER BY s."saved_at" DESC, s."work_id" DESC`;
+    if (query.sort === 'LAST_READ') {
+      orderByClause = Prisma.sql`ORDER BY h."last_read_at" DESC NULLS LAST, s."saved_at" DESC, s."work_id" DESC`;
+    } else if (query.sort === 'UPDATED') {
+      orderByClause = Prisma.sql`ORDER BY w."last_chapter_published_at" DESC NULLS LAST, s."saved_at" DESC, s."work_id" DESC`;
+    }
 
     const [countRows, rows] = await Promise.all([
       this.db.$queryRaw<Array<CountSqlRow>>(Prisma.sql`
         SELECT COUNT(*)::integer AS total
         FROM "UserShelfItem" s
         INNER JOIN "Work" w ON w."id" = s."work_id"
+        LEFT JOIN "UserReadingHistory" h
+          ON h."user_id" = s."user_id"
+          AND h."work_id" = s."work_id"
         WHERE s."user_id" = ${userId}
           AND w."deleted_at" IS NULL
           AND w."status" = 'Published'
           ${contentTypeClause}
+          ${serialStatusClause}
+          ${keywordClause}
+          ${readStatusClause}
       `),
       this.db.$queryRaw<Array<ShelfListSqlRow>>(Prisma.sql`
         SELECT
@@ -308,6 +342,9 @@ export class UserShelfRepository {
           AND w."deleted_at" IS NULL
           AND w."status" = 'Published'
           ${contentTypeClause}
+          ${serialStatusClause}
+          ${keywordClause}
+          ${readStatusClause}
         ${orderByClause}
         LIMIT ${query.limit}
         OFFSET ${offset}
@@ -328,6 +365,10 @@ export class UserShelfRepository {
     const contentTypeClause = query.contentType
       ? Prisma.sql`AND w."content_type"::text = ${query.contentType}`
       : Prisma.empty;
+    const serialStatusClause = query.serialStatus
+      ? Prisma.sql`AND w."serial_status"::text = ${query.serialStatus}`
+      : Prisma.empty;
+    const keywordClause = buildKeywordClause(query.key);
 
     const [countRows, rows] = await Promise.all([
       this.db.$queryRaw<Array<CountSqlRow>>(Prisma.sql`
@@ -338,6 +379,8 @@ export class UserShelfRepository {
           AND w."deleted_at" IS NULL
           AND w."status" = 'Published'
           ${contentTypeClause}
+          ${serialStatusClause}
+          ${keywordClause}
       `),
       this.db.$queryRaw<Array<HistoryListSqlRow>>(Prisma.sql`
         SELECT
@@ -366,6 +409,8 @@ export class UserShelfRepository {
           AND w."deleted_at" IS NULL
           AND w."status" = 'Published'
           ${contentTypeClause}
+          ${serialStatusClause}
+          ${keywordClause}
         ORDER BY h."last_read_at" DESC, h."work_id" DESC
         LIMIT ${query.limit}
         OFFSET ${offset}

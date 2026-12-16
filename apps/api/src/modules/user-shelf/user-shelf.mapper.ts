@@ -62,10 +62,16 @@ export class UserShelfMapper {
         )
       : null;
 
+    const hasNewChapter =
+      row.last_read_at !== null &&
+      row.last_chapter_published_at !== null &&
+      row.last_chapter_published_at.getTime() > row.last_read_at.getTime();
+
     return {
       work,
       savedAt: row.saved_at.toISOString(),
       readingProgress,
+      hasNewChapter,
     };
   }
 

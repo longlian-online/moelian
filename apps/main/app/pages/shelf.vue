@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { UserShelfSort } from '@moelian/contracts/user';
-import type { ShelfContentFilter } from '~/lib/shelf/format';
+import type { UserShelfReadStatus, UserShelfSort } from '@moelian/contracts/user';
+import type { ShelfContentFilter, ShelfReadFilter, ShelfSerialFilter } from '~/lib/shelf/format';
 
 defineOptions({ name: 'UserShelfPage' });
 
@@ -18,6 +18,9 @@ const {
   shelfLoadingMore,
   shelfError,
   shelfFilter,
+  shelfSerialFilter,
+  shelfReadFilter,
+  shelfKey,
   shelfSort,
   shelfHasMore,
   historyItems,
@@ -26,6 +29,8 @@ const {
   historyLoadingMore,
   historyError,
   historyFilter,
+  historySerialFilter,
+  historyKey,
   historyHasMore,
   mutating,
 } = storeToRefs(shelfStore);
@@ -48,6 +53,17 @@ const filterOptions: Array<{ value: ShelfContentFilter; label: string }> = [
   { value: 'Novel', label: '小说' },
 ];
 
+const readStatusOptions: Array<{ value: UserShelfReadStatus; label: string }> = [
+  { value: 'UPDATED', label: '有更新' },
+  { value: 'UNREAD', label: '未读' },
+  { value: 'READING', label: '在读' },
+];
+
+const serialStatusOptions: Array<{ value: Exclude<ShelfSerialFilter, 'all'>; label: string }> = [
+  { value: 'Serializing', label: '连载中' },
+  { value: 'Completed', label: '已完结' },
+];
+
 const currentFilter = computed<ShelfContentFilter>({
   get: () => (isHistory.value ? historyFilter.value : shelfFilter.value),
   set: (value) => {
@@ -58,6 +74,36 @@ const currentFilter = computed<ShelfContentFilter>({
     }
   },
 });
+
+const currentSerialFilter = computed<ShelfSerialFilter>({
+  get: () => (isHistory.value ? historySerialFilter.value : shelfSerialFilter.value),
+  set: (value) => {
+    if (isHistory.value) {
+      historySerialFilter.value = value;
+    } else {
+      shelfSerialFilter.value = value;
+    }
+  },
+});
+
+const currentKey = computed<string>({
+  get: () => (isHistory.value ? historyKey.value : shelfKey.value),
+  set: (value) => {
+    if (isHistory.value) {
+      historyKey.value = value;
+    } else {
+      shelfKey.value = value;
+    }
+  },
+});
+
+const hasActiveFilters = computed(
+  () =>
+    currentFilter.value !== 'all' ||
+    currentSerialFilter.value !== 'all' ||
+    currentKey.value.trim().length > 0 ||
+    (!isHistory.value && shelfReadFilter.value !== 'all'),
+);
 
 const currentItems = computed(() =>
   isHistory.value
@@ -77,7 +123,11 @@ const currentHasMore = computed(() =>
 );
 const currentTotal = computed(() => (isHistory.value ? historyTotal.value : shelfTotal.value));
 
-const sortLabel = computed(() => (shelfSort.value === 'LAST_READ' ? '最近阅读' : '最近加入'));
+const sortLabel = computed(() => {
+  if (shelfSort.value === 'LAST_READ') return '最近阅读';
+  if (shelfSort.value === 'UPDATED') return '最近更新';
+  return '最近加入';
+});
 
 const allSelected = computed(
   () =>
@@ -96,9 +146,9 @@ const switchTab = (tab: ShelfTab) => {
   void router.replace({ path: '/shelf', query: tab === 'history' ? { tab: 'history' } : {} });
 };
 
-const selectFilter = (filter: ShelfContentFilter) => {
-  if (currentFilter.value === filter) return;
-  currentFilter.value = filter;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+const triggerCurrentFetch = () => {
   selectedIds.value = new Set();
   if (isHistory.value) {
     void shelfStore.fetchHistory();
@@ -106,6 +156,61 @@ const selectFilter = (filter: ShelfContentFilter) => {
     void shelfStore.fetchShelf();
   }
 };
+
+const selectFilter = (filter: ShelfContentFilter) => {
+  if (currentFilter.value === filter) return;
+  currentFilter.value = filter;
+  triggerCurrentFetch();
+};
+
+const toggleReadStatusFilter = (status: Exclude<ShelfReadFilter, 'all'>) => {
+  shelfReadFilter.value = shelfReadFilter.value === status ? 'all' : status;
+  triggerCurrentFetch();
+};
+
+const toggleSerialStatusFilter = (status: Exclude<ShelfSerialFilter, 'all'>) => {
+  currentSerialFilter.value = currentSerialFilter.value === status ? 'all' : status;
+  triggerCurrentFetch();
+};
+
+const handleSearchInput = (event: Event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement)) return;
+  currentKey.value = target.value;
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    searchTimer = undefined;
+    triggerCurrentFetch();
+  }, 260);
+};
+
+const clearSearch = () => {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+    searchTimer = undefined;
+  }
+  if (!currentKey.value) return;
+  currentKey.value = '';
+  triggerCurrentFetch();
+};
+
+const resetAllFilters = () => {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+    searchTimer = undefined;
+  }
+  currentFilter.value = 'all';
+  currentSerialFilter.value = 'all';
+  currentKey.value = '';
+  if (!isHistory.value) {
+    shelfReadFilter.value = 'all';
+  }
+  triggerCurrentFetch();
+};
+
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer);
+});
 
 const handleSelectSort = (sort: UserShelfSort) => {
   if (shelfSort.value === sort) return;
@@ -270,38 +375,99 @@ useSeoMeta({
         </button>
       </div>
 
-      <div class="shelf-actions">
-        <button
-          v-if="isHistory"
-          type="button"
-          class="shelf-action-btn"
-          :disabled="historyTotal === 0 || mutating"
-          @click="openClearHistoryConfirm"
-        >
-          <v-icon icon="mdi-trash-can-outline" size="16" aria-hidden="true" />
-          <span>清空历史</span>
-        </button>
-        <button v-else type="button" class="shelf-action-btn" @click="sortDialogOpen = true">
-          <v-icon icon="mdi-sort" size="17" aria-hidden="true" />
-          <span>{{ sortLabel }}</span>
-          <v-icon icon="mdi-chevron-down" size="16" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          class="shelf-action-btn"
-          :class="{ 'shelf-action-btn--active': editing }"
-          :disabled="currentItems.length === 0 && !editing"
-          :aria-pressed="editing"
-          @click="toggleEditing"
-        >
-          <v-icon
-            :icon="editing ? 'mdi-check' : 'mdi-square-edit-outline'"
-            size="16"
-            aria-hidden="true"
+      <div class="shelf-tools-right">
+        <div class="shelf-search-box">
+          <v-icon icon="mdi-magnify" size="16" class="shelf-search-icon" aria-hidden="true" />
+          <input
+            :value="currentKey"
+            type="search"
+            maxlength="100"
+            class="shelf-search-input"
+            placeholder="搜索书名或作者"
+            aria-label="搜索书名或作者"
+            @input="handleSearchInput"
           />
-          <span>{{ editing ? '完成' : '管理' }}</span>
-        </button>
+          <button
+            v-if="currentKey"
+            type="button"
+            class="shelf-search-clear"
+            aria-label="清空搜索"
+            @click="clearSearch"
+          >
+            <v-icon icon="mdi-close" size="14" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div class="shelf-actions">
+          <button
+            v-if="isHistory"
+            type="button"
+            class="shelf-action-btn"
+            :disabled="historyTotal === 0 || mutating"
+            @click="openClearHistoryConfirm"
+          >
+            <v-icon icon="mdi-trash-can-outline" size="16" aria-hidden="true" />
+            <span>清空历史</span>
+          </button>
+          <button v-else type="button" class="shelf-action-btn" @click="sortDialogOpen = true">
+            <v-icon icon="mdi-sort" size="17" aria-hidden="true" />
+            <span>{{ sortLabel }}</span>
+            <v-icon icon="mdi-chevron-down" size="16" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="shelf-action-btn"
+            :class="{ 'shelf-action-btn--active': editing }"
+            :disabled="currentItems.length === 0 && !editing"
+            :aria-pressed="editing"
+            @click="toggleEditing"
+          >
+            <v-icon
+              :icon="editing ? 'mdi-check' : 'mdi-square-edit-outline'"
+              size="16"
+              aria-hidden="true"
+            />
+            <span>{{ editing ? '完成' : '管理' }}</span>
+          </button>
+        </div>
       </div>
+    </div>
+
+    <div v-if="user" class="shelf-status-filters" role="group" aria-label="按阅读与连载状态筛选">
+      <template v-if="!isHistory">
+        <button
+          v-for="opt in readStatusOptions"
+          :key="opt.value"
+          type="button"
+          class="shelf-status-chip"
+          :class="{ 'shelf-status-chip--active': shelfReadFilter === opt.value }"
+          :aria-pressed="shelfReadFilter === opt.value"
+          @click="toggleReadStatusFilter(opt.value)"
+        >
+          <span v-if="opt.value === 'UPDATED'" class="shelf-status-chip-dot" aria-hidden="true" />
+          <span>{{ opt.label }}</span>
+        </button>
+        <span class="shelf-status-divider" aria-hidden="true" />
+      </template>
+      <button
+        v-for="opt in serialStatusOptions"
+        :key="opt.value"
+        type="button"
+        class="shelf-status-chip"
+        :class="{ 'shelf-status-chip--active': currentSerialFilter === opt.value }"
+        :aria-pressed="currentSerialFilter === opt.value"
+        @click="toggleSerialStatusFilter(opt.value)"
+      >
+        {{ opt.label }}
+      </button>
+      <button
+        v-if="hasActiveFilters"
+        type="button"
+        class="shelf-reset-link"
+        @click="resetAllFilters"
+      >
+        重置筛选
+      </button>
     </div>
 
     <ClientOnly>
@@ -367,17 +533,22 @@ useSeoMeta({
         <img :src="publicAssets.artworks[2]" alt="" class="shelf-empty-art" />
         <h2 class="shelf-empty-title">
           {{
-            isHistory
-              ? `暂无${currentFilter === 'all' ? '' : currentFilter === 'Manga' ? '漫画' : '小说'}阅读记录`
-              : `书架里还没有${currentFilter === 'all' ? '作品' : currentFilter === 'Manga' ? '漫画' : '小说'}`
+            hasActiveFilters
+              ? `没有符合条件的${isHistory ? '阅读记录' : '书架作品'}`
+              : isHistory
+                ? '暂无阅读记录'
+                : '书架里还没有作品'
           }}
         </h2>
-        <NuxtLink v-if="currentFilter === 'all'" to="/manga" class="shelf-primary-btn">
-          去逛逛
-        </NuxtLink>
-        <button v-else type="button" class="shelf-primary-btn" @click="selectFilter('all')">
-          查看全部
+        <button
+          v-if="hasActiveFilters"
+          type="button"
+          class="shelf-primary-btn"
+          @click="resetAllFilters"
+        >
+          重置筛选
         </button>
+        <NuxtLink v-else to="/manga" class="shelf-primary-btn"> 去逛逛 </NuxtLink>
       </section>
 
       <template #fallback>
@@ -478,9 +649,130 @@ useSeoMeta({
 }
 
 .shelf-tools {
-  padding-bottom: 16px;
+  padding-bottom: 10px;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.shelf-tools-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.shelf-search-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 210px;
+  height: 34px;
+  padding: 0 28px 0 30px;
+  border-radius: 17px;
+  border: 1px solid #e6d7c5;
+  background: #fffdf8;
+  transition: border-color 160ms ease;
+}
+
+.shelf-search-box:focus-within {
+  border-color: #c58967;
+}
+
+.shelf-search-icon {
+  position: absolute;
+  left: 10px;
+  color: #9a7e6a;
+  pointer-events: none;
+}
+
+.shelf-search-input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #503a30;
+  font-size: 13px;
+}
+
+.shelf-search-input::placeholder {
+  color: #a68c79;
+}
+
+.shelf-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.shelf-search-clear {
+  position: absolute;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #9a7e6a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.shelf-status-filters {
+  max-width: 1220px;
+  margin-inline: auto;
+  padding: 0 28px 16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shelf-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #e6d8c8;
+  border-radius: 14px;
+  background: #fffdf8;
+  color: #7c6252;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.shelf-status-chip--active {
+  border-color: #d9a794;
+  background: #f5e3da;
+  color: #a24d37;
+  font-weight: 600;
+}
+
+.shelf-status-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d94c4c;
+}
+
+.shelf-status-divider {
+  width: 1px;
+  height: 14px;
+  background: #e2d3c2;
+  margin-inline: 2px;
+}
+
+.shelf-reset-link {
+  border: 0;
+  background: transparent;
+  color: #a24d37;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.shelf-reset-link:hover {
+  text-decoration: underline;
 }
 
 .shelf-chips {
@@ -661,8 +953,18 @@ useSeoMeta({
 
 @media (max-width: 680px) {
   .shelf-head,
-  .shelf-tools {
+  .shelf-tools,
+  .shelf-status-filters {
     padding-inline: 16px;
+  }
+  .shelf-tools-right {
+    width: 100%;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .shelf-search-box {
+    flex: 1 1 160px;
+    width: auto;
   }
   .shelf-head {
     height: 62px;

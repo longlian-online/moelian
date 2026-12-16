@@ -24,6 +24,7 @@ import {
   UserSendCodeResponseSchema,
   UserSessionResponseSchema,
   UserShelfListQuerySchema,
+  UserShelfReadStatusSchema,
   UserShelfSortSchema,
   UserUpdateProfileBodySchema,
   UserUpsertHistoryBodySchema,
@@ -158,23 +159,47 @@ describe('@moelian/contracts/user', () => {
   it('校验书架排序、阅读进度位置、分页默认值与批量删除 200 上限', () => {
     expect(UserShelfSortSchema.parse('SAVED_AT')).toBe('SAVED_AT');
     expect(UserShelfSortSchema.parse('LAST_READ')).toBe('LAST_READ');
+    expect(UserShelfSortSchema.parse('UPDATED')).toBe('UPDATED');
     expect(UserShelfSortSchema.safeParse('TITLE').success).toBe(false);
+
+    expect(UserShelfReadStatusSchema.parse('UNREAD')).toBe('UNREAD');
+    expect(UserShelfReadStatusSchema.parse('READING')).toBe('READING');
+    expect(UserShelfReadStatusSchema.parse('UPDATED')).toBe('UPDATED');
+    expect(UserShelfReadStatusSchema.safeParse('DONE').success).toBe(false);
 
     expect(UserShelfListQuerySchema.parse({})).toEqual({
       page: 1,
       limit: 50,
       sort: 'SAVED_AT',
     });
-    expect(UserShelfListQuerySchema.parse({ page: '2', limit: '200', sort: 'LAST_READ' })).toEqual({
+    expect(
+      UserShelfListQuerySchema.parse({
+        page: '2',
+        limit: '200',
+        sort: 'UPDATED',
+        serialStatus: 'Serializing',
+        readStatus: 'UPDATED',
+        key: '  百合  ',
+      }),
+    ).toEqual({
       page: 2,
       limit: 200,
-      sort: 'LAST_READ',
+      sort: 'UPDATED',
+      serialStatus: 'Serializing',
+      readStatus: 'UPDATED',
+      key: '百合',
     });
     expect(UserShelfListQuerySchema.safeParse({ limit: '201' }).success).toBe(false);
 
     expect(UserHistoryListQuerySchema.parse({})).toEqual({
       page: 1,
       limit: 50,
+    });
+    expect(UserHistoryListQuerySchema.parse({ serialStatus: 'Completed', key: ' 柚子 ' })).toEqual({
+      page: 1,
+      limit: 50,
+      serialStatus: 'Completed',
+      key: '柚子',
     });
 
     expect(

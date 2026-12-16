@@ -20,6 +20,7 @@ const confirmOpen = defineModel<boolean>('confirmOpen', { required: true });
 const sortOptions: Array<{ value: UserShelfSort; label: string }> = [
   { value: 'SAVED_AT', label: '最近加入' },
   { value: 'LAST_READ', label: '最近阅读' },
+  { value: 'UPDATED', label: '最近更新' },
 ];
 </script>
 

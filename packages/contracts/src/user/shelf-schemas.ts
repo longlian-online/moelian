@@ -17,8 +17,11 @@ export const UserWorkIdParamsSchema = z.object({
 });
 export type UserWorkIdParams = z.infer<typeof UserWorkIdParamsSchema>;
 
-export const UserShelfSortSchema = z.enum(['SAVED_AT', 'LAST_READ']);
+export const UserShelfSortSchema = z.enum(['SAVED_AT', 'LAST_READ', 'UPDATED']);
 export type UserShelfSort = z.infer<typeof UserShelfSortSchema>;
+
+export const UserShelfReadStatusSchema = z.enum(['UNREAD', 'READING', 'UPDATED']);
+export type UserShelfReadStatus = z.infer<typeof UserShelfReadStatusSchema>;
 
 export const UserReadingPositionSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -63,6 +66,9 @@ export const UserShelfListQuerySchema = createPaginationQuerySchema({
   maxLimit: USER_SHELF_BATCH_MAX,
 }).extend({
   contentType: ContentTypeSchema.optional(),
+  serialStatus: SerialStatusSchema.optional(),
+  readStatus: UserShelfReadStatusSchema.optional(),
+  key: z.string().trim().max(100).optional(),
   sort: UserShelfSortSchema.default('SAVED_AT'),
 });
 export type UserShelfListQuery = z.infer<typeof UserShelfListQuerySchema>;
@@ -71,6 +77,7 @@ export const UserShelfItemSchema = z.object({
   work: UserShelfWorkSchema,
   savedAt: IsoDateTimeSchema,
   readingProgress: UserReadingProgressSummarySchema.nullable(),
+  hasNewChapter: z.boolean(),
 });
 export type UserShelfItem = z.infer<typeof UserShelfItemSchema>;
 
@@ -97,6 +104,8 @@ export const UserHistoryListQuerySchema = createPaginationQuerySchema({
   maxLimit: USER_SHELF_BATCH_MAX,
 }).extend({
   contentType: ContentTypeSchema.optional(),
+  serialStatus: SerialStatusSchema.optional(),
+  key: z.string().trim().max(100).optional(),
 });
 export type UserHistoryListQuery = z.infer<typeof UserHistoryListQuerySchema>;
 

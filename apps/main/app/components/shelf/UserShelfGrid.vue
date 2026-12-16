@@ -98,6 +98,10 @@ const handleEditLinkClick = (event: MouseEvent, workId: number) => {
                         <v-icon v-if="selectedIds.has(item.work.id)" icon="mdi-check" size="15" />
                       </span>
                       <span v-else-if="!item.readingProgress" class="shelf-unread-badge">未读</span>
+                      <span v-else-if="item.hasNewChapter" class="shelf-update-badge">
+                        <span class="shelf-update-dot" aria-hidden="true" />
+                        更新
+                      </span>
                       <span
                         v-if="editing && selectedIds.has(item.work.id)"
                         class="shelf-selected-ring"
@@ -123,6 +127,7 @@ const handleEditLinkClick = (event: MouseEvent, workId: number) => {
                     {{ item.work.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
                     · {{ formatShelfProgressSubtext(item) }}
                   </div>
+                  <div v-if="item.hasNewChapter" class="shelf-tooltip-update">有新章节更新</div>
                 </v-tooltip>
               </v-card>
 
@@ -314,18 +319,37 @@ const handleEditLinkClick = (event: MouseEvent, workId: number) => {
   max-width: 100%;
 }
 
-.shelf-unread-badge {
+.shelf-unread-badge,
+.shelf-update-badge {
   position: absolute;
   left: 0;
   top: 0;
   z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   font-weight: 600;
   color: #fff;
-  background: #c66961;
   padding: 3px 9px;
   border-radius: 0 0 8px 0;
   pointer-events: none;
+}
+
+.shelf-unread-badge {
+  background: #c66961;
+}
+
+.shelf-update-badge {
+  background: #d94c4c;
+  box-shadow: 0 2px 6px rgb(163 45 45 / 26%);
+}
+
+.shelf-update-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff6d6;
 }
 
 .shelf-check {
@@ -587,5 +611,11 @@ const handleEditLinkClick = (event: MouseEvent, workId: number) => {
   line-height: 1.5;
   margin-bottom: 4px;
   overflow-wrap: anywhere;
+}
+
+:global(.shelf-work-tooltip .shelf-tooltip-update) {
+  margin-top: 2px;
+  color: #c74242;
+  font-weight: 600;
 }
 </style>
