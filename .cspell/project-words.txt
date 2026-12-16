@@ -119,6 +119,7 @@ squoosh
 srem
 ssot
 streamable
+swrr
 tableoid
 tanstack
 tsdown
