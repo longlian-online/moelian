@@ -23,7 +23,8 @@
 - **自动导入边界**：直接使用 Nuxt 4 自动导入——包括 Vue API/内置类型、Nuxt 组合式函数（不手写 `#imports` 或 `#app` 值导入）、Pinia（`@pinia/nuxt`）、Vuetify 模板组件与带前缀组合式函数（`useVDisplay` / `useVTheme` / `useVGoTo`）、`app/components/` 及顶层 `app/{composables,stores,utils}`；`app/lib/` 内部模块、第三方依赖与 `import type`（含 `~/types/*` 与 `@moelian/contracts/*`）均须显式导入。
 - **数据请求唯一入口**：全部公开数据经 `usePublicApi()`（`apps/main/app/composables/usePublicApi.ts`，基于 `@orpc/openapi/fetch` 与 `@moelian/contracts/public`，自动区分 SSR `apiInternalBaseUrl` 与浏览器 `public.apiBaseUrl`，固定 `credentials: 'omit'`）调用 `apps/api`；读者账号与私有数据经 `useUserApi()`（`apps/main/app/composables/useUserApi.ts`，消费 `@moelian/contracts/user`，仅限客户端调用并按端点自动附带 `credentials: 'include'`，严禁在 SSR 阶段调用）。页面首屏与 SSR 数据使用 `useAsyncData` + `usePublicApi()`，用户操作触发的一次性请求直接调用对应 API 客户端。
 - **SSR 确定性**：局部状态留在组件或 composable，避免跨 SSR 请求共享模块顶层可变状态。浏览器专属 API（`window`、`document`、`localStorage`、Canvas 等）放入 `onMounted`、`.client` 文件、`import.meta.client` 分支或 `<ClientOnly>`，并为 SSR 保留稳定占位。
-- **路由与参数校验**：站内跳转使用 `<NuxtLink>` 或 `navigateTo`；动态路由参数必须在入口用 `@moelian/contracts/public` 导出的 `*ParamsSchema` 校验转换（禁用 `definePageMeta({ validate })`，细节见 [main-ssr-and-responsive.md](../engineering/main-ssr-and-responsive.md)）。
+- **路由与参数校验**：动态路由参数必须在入口用 `@moelian/contracts/public` 导出的 `*ParamsSchema` 校验转换（禁用 `definePageMeta({ validate })`，细节见 [main-ssr-and-responsive.md](../engineering/main-ssr-and-responsive.md)）。
+- **站内导航**：页面入口、列表项等用户可见导航优先使用 `<NuxtLink>`，保留真实 `<a>` 语义、SSR 可发现性与新标签页打开能力；命令式跳转统一使用 `navigateTo`。事件回调中允许使用 `router.push` / `router.replace`；但 SSR 阶段会执行的代码（setup 顶层、服务端中间件、SSR 期间立即执行的 watcher）禁止直接调用 `router.push` / `router.replace`——此时没有浏览器路由环境——必须使用 `navigateTo`。`useRoute` / `useRouter` 可在 setup 中安全调用。
 
 ## 界面反馈与阅读器验收
 
