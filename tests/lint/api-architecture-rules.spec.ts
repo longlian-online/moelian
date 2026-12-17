@@ -113,6 +113,25 @@ ruleTester.run('api-architecture', apiArchitecture, {
         '}',
       ].join('\n'),
     },
+    {
+      filename: '/repo/apps/api/src/modules/recommendations/recommendations.service.ts',
+      code: [
+        "import { HotRecallService } from '#modules/recommendations/channels/hot-recall.service.ts';",
+        "import { RECOMMENDATIONS_KEY } from './recommendations.constants.ts';",
+        'export const refs = [HotRecallService, RECOMMENDATIONS_KEY];',
+      ].join('\n'),
+    },
+    {
+      filename: '/repo/apps/api/src/modules/recommendations/channels/hot-recall.service.ts',
+      code: [
+        "import { AppError } from '#infra/errors/app-error.ts';",
+        "import { WorksService } from '#modules/works/works.service.ts';",
+        "import { RECOMMENDATIONS_KEY } from '#modules/recommendations/recommendations.constants.ts';",
+        "import { RecommendationsRepository } from '#modules/recommendations/recommendations.repository.ts';",
+        "import { scoreDecay } from './recall-score.helper.ts';",
+        'export const refs = [AppError, WorksService, RECOMMENDATIONS_KEY, RecommendationsRepository, scoreDecay];',
+      ].join('\n'),
+    },
   ],
   invalid: [
     {
@@ -289,6 +308,51 @@ ruleTester.run('api-architecture', apiArchitecture, {
       filename: '/repo/apps/api/src/jobs/cleanup/cleanup.module.ts',
       code: "import { CleanupScheduler } from '#jobs/cleanup/cleanup.scheduler.ts';\nexport const s = CleanupScheduler;\n",
       errors: [{ messageId: 'preferSiblingRelativeImport' }],
+    },
+    {
+      filename: '/repo/apps/api/src/modules/works/works.service.ts',
+      code: "import { HotRecallService } from '#modules/recommendations/channels/hot-recall.service.ts';\nexport const s = HotRecallService;\n",
+      errors: [{ messageId: 'crossModuleEncapsulation' }],
+    },
+    {
+      filename: '/repo/apps/api/src/jobs/cleanup/cleanup.scheduler.ts',
+      code: "import { HotRecallService } from '#modules/recommendations/channels/hot-recall.service.ts';\nexport const s = HotRecallService;\n",
+      errors: [{ messageId: 'crossModuleEncapsulation' }],
+    },
+    {
+      filename: '/repo/apps/api/src/modules/recommendations/public-recommendations.controller.ts',
+      code: "import { HotRecallService } from '#modules/recommendations/channels/hot-recall.service.ts';\nexport const s = HotRecallService;\n",
+      errors: [{ messageId: 'controllerNoInternalLayer' }],
+    },
+    {
+      filename: '/repo/apps/api/src/modules/recommendations/recommendations.repository.ts',
+      code: "import { HotRecallService } from '#modules/recommendations/channels/hot-recall.service.ts';\nexport const s = HotRecallService;\n",
+      errors: [{ messageId: 'repositoryNoUpperLayer' }],
+    },
+    {
+      filename: '/repo/apps/api/src/modules/recommendations/recommendations.service.ts',
+      code: "import { HotRecallService } from './channels/hot-recall.service.ts';\nexport const s = HotRecallService;\n",
+      errors: [{ messageId: 'preferSubpathImport' }],
+    },
+    {
+      filename: '/repo/apps/api/src/modules/recommendations/channels/hot-recall.service.ts',
+      code: "import { RECOMMENDATIONS_KEY } from '../recommendations.constants.ts';\nexport const k = RECOMMENDATIONS_KEY;\n",
+      errors: [{ messageId: 'preferSubpathImport' }],
+    },
+    {
+      filename: '/repo/apps/api/src/modules/recommendations/channels/hot-recall.service.ts',
+      code: "import { scoreDecay } from '#modules/recommendations/channels/recall-score.helper.ts';\nexport const fn = scoreDecay;\n",
+      errors: [{ messageId: 'preferSiblingRelativeImport' }],
+    },
+    {
+      filename: '/repo/apps/api/src/modules/recommendations/channels/recall-score.helper.ts',
+      code: '@Injectable()\nexport class BadSubdirHelper {}\n',
+      errors: [{ messageId: 'noInjectableInPureSlot' }],
+    },
+    {
+      filename: '/repo/apps/api/src/modules/recommendations/channels/hot-recall.service.ts',
+      code: 'export const secret = process.env.JWT_SECRET;\n',
+      errors: [{ messageId: 'noProcessEnv' }],
     },
   ],
 });
