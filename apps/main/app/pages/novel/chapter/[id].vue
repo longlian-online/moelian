@@ -55,6 +55,8 @@ const quoteShareCardRef = useTemplateRef<{ generateCard: () => Promise<void> }>(
   'quoteShareCardRef',
 );
 let initialNovelPosition: NovelReadingPosition | null = null;
+let hasRestoredNovelPosition = false;
+let hasScrolledAwayFromTop = false;
 const isRestoringProgress = ref(false);
 let pendingNovelPosition: NovelReadingPosition = {
   kind: 'novel',
@@ -264,7 +266,23 @@ const restoreNovelProgress = () => {
 
 let restoreTimer: ReturnType<typeof setTimeout> | undefined;
 
+const isNovelContentReady = computed(
+  () =>
+    !isLoading.value &&
+    !loadFailed.value &&
+    loadedContent.value.length > 0 &&
+    currentChapter.value.id !== 0,
+);
+
+const isSameNovelPosition = (a: NovelReadingPosition | null, b: NovelReadingPosition): boolean =>
+  a !== null &&
+  a.anchorIndex === b.anchorIndex &&
+  Math.abs(a.offsetRatio - b.offsetRatio) < 0.001 &&
+  Math.abs(a.percentage - b.percentage) < 0.001;
+
 const applyCloudNovelRestore = async (position: NovelReadingPosition) => {
+  hasRestoredNovelPosition = true;
+  if (isSameNovelPosition(initialNovelPosition, position)) return;
   initialNovelPosition = { ...position };
   pendingNovelPosition = { ...position };
   isRestoringProgress.value = true;
@@ -279,13 +297,7 @@ const { markUserProgress } = useCloudChapterProgress({
   workId: computed(() => chapterData.value?.work.id ?? null),
   chapterId,
   loadedChapterId: computed(() => chapterData.value?.chapterId ?? null),
-  contentReady: computed(
-    () =>
-      !isLoading.value &&
-      !loadFailed.value &&
-      loadedContent.value.length > 0 &&
-      currentChapter.value.id !== 0,
-  ),
+  contentReady: isNovelContentReady,
   readCurrentPosition: () => {
     if (currentChapter.value.id === 0) return null;
     if (!isRestoringProgress.value) measureNovelPosition();
@@ -294,7 +306,10 @@ const { markUserProgress } = useCloudChapterProgress({
   restorePosition: applyCloudNovelRestore,
   resetLocalPosition: () => {
     clearTimeout(restoreTimer);
+    restoreTimer = undefined;
     initialNovelPosition = null;
+    hasRestoredNovelPosition = false;
+    hasScrolledAwayFromTop = false;
     pendingNovelPosition = {
       kind: 'novel',
       percentage: 0,
@@ -315,7 +330,11 @@ const { markUserProgress } = useCloudChapterProgress({
 });
 
 const handleNovelScroll = () => {
-  if (isRestoringProgress.value) return;
+  if (isRestoringProgress.value || !isNovelContentReady.value) return;
+  const currentY = getScrollY();
+  // 路由切页后 Nuxt 自动回顶会触发 scrollY === 0 的 scroll 事件，正文未曾离开顶部或恢复前忽略该事件。
+  if (currentY <= 0 && !hasScrolledAwayFromTop && !hasRestoredNovelPosition) return;
+  if (currentY > 0) hasScrolledAwayFromTop = true;
   clearTimeout(restoreTimer);
   restoreTimer = undefined;
   initialNovelPosition = null;

@@ -183,24 +183,28 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
         restoredKey = key;
         const cycle = activeCycle;
 
+        // 命中本章缓存时先就地定位首屏，同时始终向远端校验最新进度，防止跨设备续读以旧缓存覆盖云端。
         const cached = shelfStore.getCachedProgress(workId);
-        let remoteProgress: UserReadingProgressSummary | null;
-        if (isMatchingChapterPosition(cached, targetChapterId, options.kind)) {
-          remoteProgress = cached;
-        } else {
-          const state = await shelfStore.fetchWorkState(workId);
-          if (
-            cycle !== activeCycle ||
-            authStore.user?.id !== userId ||
-            options.workId.value !== workId ||
-            options.chapterId.value !== targetChapterId
-          ) {
-            return;
-          }
-          // 网络异常或代次取消时 fetchWorkState 返回 null，保持 cloudSyncReady=false 避免第 0 页/0% 覆盖云端进度。
-          if (!state) return;
-          remoteProgress = state.readingProgress;
+        if (
+          !userHasInteracted &&
+          isMatchingChapterPosition(cached, targetChapterId, options.kind)
+        ) {
+          await options.restorePosition(cached.position);
+          if (cycle !== activeCycle) return;
         }
+
+        const state = await shelfStore.fetchWorkState(workId);
+        if (
+          cycle !== activeCycle ||
+          authStore.user?.id !== userId ||
+          options.workId.value !== workId ||
+          options.chapterId.value !== targetChapterId
+        ) {
+          return;
+        }
+        // 网络异常或代次取消时 fetchWorkState 返回 null，保持 cloudSyncReady=false 避免旧位置覆盖云端进度。
+        if (!state) return;
+        const remoteProgress = state.readingProgress;
 
         if (isMatchingChapterPosition(remoteProgress, targetChapterId, options.kind)) {
           if (!userHasInteracted) {

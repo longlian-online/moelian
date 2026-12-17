@@ -318,4 +318,46 @@ describe('useCloudChapterProgress', () => {
       body: { chapterId: 101, position: { kind: 'manga', pageIndex: 4, totalPages: 20 } },
     });
   });
+
+  it('命中旧缓存先首屏定位并始终校验远端最新进度，跨设备推进后不以旧缓存覆盖云端', async () => {
+    const authStore = useUserAuthStore();
+    const shelfStore = useUserShelfStore();
+    authStore.loading = false;
+    authStore.user = USER_A;
+
+    // 模拟电脑端历史列表旧缓存停在第 6 页
+    shelfStore.workStates[10] = {
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-16T00:00:00.000Z',
+      readingProgress: makeMangaSummary(101, 6, '2026-12-17T01:00:00.000Z'),
+    };
+
+    // 模拟手机端已推进到第 15 页
+    let resolveRemote!: (state: UserWorkShelfState) => void;
+    const remotePromise = new Promise<UserWorkShelfState>((resolve) => {
+      resolveRemote = resolve;
+    });
+    apiMock.shelf.getWorkState.mockReturnValueOnce(remotePromise);
+
+    const reader = mountReader();
+    await flushMicrotasks();
+
+    // 命中缓存立即首屏定位到第 6 页，同时已发起远端校验
+    expect(reader.pageIndex.value).toBe(6);
+    expect(apiMock.shelf.getWorkState).toHaveBeenCalledTimes(1);
+
+    resolveRemote({
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-16T00:00:00.000Z',
+      readingProgress: makeMangaSummary(101, 15, '2026-12-17T02:00:00.000Z'),
+    });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(2000);
+
+    // 远端校验返回后自动推进到第 15 页，且不发出冗余写请求
+    expect(reader.pageIndex.value).toBe(15);
+    expect(apiMock.history.upsert).not.toHaveBeenCalled();
+  });
 });

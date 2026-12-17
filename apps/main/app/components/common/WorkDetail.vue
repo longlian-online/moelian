@@ -447,8 +447,9 @@ useSeoMeta({
               <v-btn
                 class="start-read-btn"
                 :class="{ 'has-progress': continueProgress }"
-                :to="primaryReadTo"
-                :disabled="!primaryReadTo"
+                :to="shelfStatePending ? undefined : primaryReadTo"
+                :loading="shelfStatePending"
+                :disabled="!primaryReadTo || shelfStatePending"
                 :aria-describedby="readCopyrightId"
               >
                 <div v-if="continueProgress" class="continue-read-content">
