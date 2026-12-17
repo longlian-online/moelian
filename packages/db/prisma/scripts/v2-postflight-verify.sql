@@ -1,5 +1,5 @@
 -- 用法：psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/prisma/scripts/v2-postflight-verify.sql（全只读）
--- 适用于完整执行全部 19 组迁移（含 20261217000000_add_user_shelf_history）后的 v2 终态 18 表 / 10 枚举核验。
+-- 适用于完整执行全部 20 组迁移（含 20261217010000_add_user_shelf_history）后的 v2 终态 18 表 / 10 枚举核验。
 
 BEGIN READ ONLY;
 
@@ -115,7 +115,6 @@ WHERE i.schemaname = 'public'
     'Work_title_active_key',
     'Chapter_work_id_title_active_key',
     'Tag_name_active_key',
-    'User_username_active_key',
     'User_email_active_key'
   )
 ORDER BY i.indexname;
@@ -134,7 +133,6 @@ WHERE n.nspname = 'public'
     'Chapter_sort_order_positive_check',
     'Chapter_counts_non_negative_check',
     'Resource_size_non_negative_check',
-    'User_username_normalized',
     'User_email_normalized',
     'UserReadingHistory_manga_pages_non_negative_check',
     'UserReadingHistory_novel_position_range_check'

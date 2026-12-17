@@ -64,7 +64,7 @@ const handleAuthenticated = () => {
 };
 
 const handleRegistered = (profile: UserProfile) => {
-  loginAccount.value = profile.username;
+  loginAccount.value = profile.email;
   view.value = 'login';
   $tip('注册成功，请登录', { color: 'success' });
 };

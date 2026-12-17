@@ -13,7 +13,7 @@
 | `contracts`     | `packages/contracts/tests/`                          | 契约 Schema、错误派生与时区原语单测                        | `pnpm exec vitest run --project contracts`     |
 | `db`            | `packages/db/tests/`                                 | Prisma 迁移回放、分区迁移、过滤器与本地护栏测试            | `pnpm exec vitest run --project db`            |
 | `boundaries`    | `tests/lint/`                                        | 跨包导入边界、自定义 Oxlint 规则、API 架构与文档完整性门禁 | `pnpm exec vitest run --project boundaries`    |
-| `scripts`       | `tests/scripts/`                                     | `scripts/dev.mts` 档位解析与 Seed 逻辑单测                 | `pnpm exec vitest run --project scripts`       |
+| `scripts`       | `tests/scripts/`                                     | `scripts/` 开发编排、钩子、集成测封装与 Seed 逻辑单测      | `pnpm exec vitest run --project scripts`       |
 
 - 定向跑单文件：`pnpm exec vitest run <测试文件路径>`；跨包改动或高风险改动补跑全量 `pnpm test`。
 - 后端生产构建烟测：`pnpm build:api && node apps/api/tests/smoke/production-boot.mjs`（验证 `tsdown` 产物预加载 OTel、Scalar 开关、脱敏与 OTLP 三信号导出）。
@@ -28,15 +28,14 @@
 ### `apps/api`（真实数据库行为优先）
 
 - **PGlite 真实迁移回放**：所有涉及数据库访问的业务单测与 E2E 统一使用 `apps/api/tests/helpers/pglite-db.ts`（`createPgliteTestDb`，基于真实 Prisma 7 客户端 + PGlite 内存 PostgreSQL 回放全量迁移）验证 SQL、CTE、约束与事务；仅 mock 外部基础设施（如 `ObjectStorageService`），禁止 mock `prisma.*` 链式方法或构造伪造 DB 对象。
-- **真实 PG 17 集成测试（默认跳过）**：多连接锁竞争、乐观锁、分区与并发集成测试仅在显式设置 `API_TEST_DATABASE_URL` 时执行（配置该变量时 Vitest 自动关闭文件级并行）。测试会清空目标库，**严禁指向开发库**；使用 `compose.yaml` 自动附建的隔离库 `moelian_api_test`，首次运行前先执行迁移：
+- **真实 PG 17 / Redis 集成测试（常规 `pnpm test` 默认跳过）**：多连接锁竞争、乐观锁、分区、会话并发与 `@nestjs/locks` 8 连接池契约套件位于 `apps/api/tests/integration/`。日常优先通过一键跨平台脚本执行（自动拉起 `compose.yaml` 的 `postgres` + `redis`、按需创建并迁移隔离库 `moelian_api_test`，并强制校验本地主机与 `_test` 库名后缀，**严禁指向开发库**）：
 
 ```bash
-DATABASE_URL="$API_TEST_DATABASE_URL" pnpm -F @moelian/db migrate:deploy
-API_TEST_DATABASE_URL="postgresql://moelian:moelian@127.0.0.1:55432/moelian_api_test?schema=public" \
-  pnpm exec vitest run apps/api/tests/integration/
+pnpm test:integration
+pnpm test:integration apps/api/tests/integration/redis-locks.spec.ts
 ```
 
-- **真实 Redis 锁集成测试（默认跳过）**：设置 `API_TEST_REDIS_URL` 后执行 `apps/api/tests/integration/redis-locks.spec.ts`，以 8 连接池验证 `@nestjs/locks` 并发契约套件。
+- 也可显式传入本地隔离库 `API_TEST_DATABASE_URL` / `API_TEST_REDIS_URL` 并配合 `--no-docker` 跳过容器拉起；设置 `API_TEST_DATABASE_URL` 时 Vitest 自动关闭文件级并行。
 
 ### `apps/admin`（`happy-dom` + Testing Library）
 

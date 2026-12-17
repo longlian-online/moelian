@@ -95,7 +95,6 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
   const createAuthedUser = async (suffix: string) => {
     const user = await testDb.db.user.create({
       data: {
-        username: `reader_${suffix}`,
         nickname: `读者${suffix}`,
         email: `reader_${suffix}@example.com`,
         password_hash: 'scrypt-placeholder',
@@ -406,7 +405,7 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
     expect(historyAfterShelfRemove.json<{ total: number }>().total).toBe(2);
   });
 
-  it('阅读进度校验、未来时间钳制、防旧时间覆盖、章节下架降级与批量删除历史保留书架', async () => {
+  it('阅读进度校验、服务端时间写入、章节下架降级与批量删除历史保留书架', async () => {
     const { cookie } = await createAuthedUser('history');
     const { work: novel, chapters } = await seedWork({
       title: '长篇百合小说',
@@ -467,38 +466,23 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
     });
     expect(crossWork.statusCode).toBe(404);
 
-    // 先写较新进度，再发较旧 clientUpdatedAt 不应覆盖
-    const newerTime = '2026-12-16T10:00:00.000Z';
-    const olderTime = '2026-12-16T09:00:00.000Z';
-    const writeNew = await app.inject({
+    // 写入阅读进度并验证使用服务端当前时间
+    const beforeWriteMs = Date.now();
+    const writeFirst = await app.inject({
       method: 'PUT',
       url: `/user/history/${novel.id}`,
       headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
       payload: {
         chapterId: ch2?.id,
         position: { kind: 'novel', percentage: 0.8, anchorIndex: 20, offsetRatio: 0.2 },
-        clientUpdatedAt: newerTime,
       },
     });
-    expect(writeNew.statusCode).toBe(200);
-    expect(writeNew.json()).toMatchObject({ chapterId: ch2?.id, chapterIndex: 2 });
-
-    const writeOld = await app.inject({
-      method: 'PUT',
-      url: `/user/history/${novel.id}`,
-      headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
-      payload: {
-        chapterId: ch1?.id,
-        position: { kind: 'novel', percentage: 0.1, anchorIndex: 2, offsetRatio: 0.1 },
-        clientUpdatedAt: olderTime,
-      },
-    });
-    expect(writeOld.statusCode).toBe(200);
-    expect(writeOld.json()).toMatchObject({
-      chapterId: ch2?.id,
-      chapterIndex: 2,
-      lastReadAt: newerTime,
-    });
+    const afterWriteMs = Date.now();
+    expect(writeFirst.statusCode).toBe(200);
+    expect(writeFirst.json()).toMatchObject({ chapterId: ch2?.id, chapterIndex: 2 });
+    const firstReadMs = Date.parse(writeFirst.json<{ lastReadAt: string }>().lastReadAt);
+    expect(firstReadMs).toBeGreaterThanOrEqual(beforeWriteMs - 1000);
+    expect(firstReadMs).toBeLessThanOrEqual(afterWriteMs + 1000);
 
     // 若已读章节退回 Draft，历史列表仍保留作品但标记 chapterAvailable=false
     await testDb.db.chapter.update({
@@ -529,24 +513,22 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
       },
     });
 
-    // 传入未来 clientUpdatedAt 时钳制至服务端当前时间，不允许写入未来时间
-    const futureTime = new Date(Date.now() + 3 * 60 * 1000).toISOString();
-    const beforeWriteMs = Date.now();
-    const writeFuture = await app.inject({
+    // 切回可用章节时直接覆写进度并刷新服务端 lastReadAt
+    const writeBack = await app.inject({
       method: 'PUT',
       url: `/user/history/${novel.id}`,
       headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
       payload: {
         chapterId: ch1?.id,
         position: { kind: 'novel', percentage: 0.5, anchorIndex: 10, offsetRatio: 0.3 },
-        clientUpdatedAt: futureTime,
       },
     });
-    const afterWriteMs = Date.now();
-    expect(writeFuture.statusCode).toBe(200);
-    const clampedMs = Date.parse(writeFuture.json<{ lastReadAt: string }>().lastReadAt);
-    expect(clampedMs).toBeGreaterThanOrEqual(beforeWriteMs - 1000);
-    expect(clampedMs).toBeLessThanOrEqual(afterWriteMs + 1000);
+    expect(writeBack.statusCode).toBe(200);
+    expect(writeBack.json()).toMatchObject({
+      chapterId: ch1?.id,
+      chapterIndex: 1,
+      chapterAvailable: true,
+    });
 
     // 批量删除历史后，书架中的作品依然保留
     const batchRemoveRes = await app.inject({
@@ -600,7 +582,6 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
       payload: {
         chapterId: mCh2?.id,
         position: { kind: 'manga', pageIndex: 10, totalPages: 15 },
-        clientUpdatedAt: '2026-12-16T12:00:00.000Z',
       },
     });
 
@@ -642,12 +623,13 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
 
   it('支持最近更新排序、追更红点与历史媒介筛选', async () => {
     const { cookie } = await createAuthedUser('filter');
+    const nowMs = Date.now();
     const { work: updatedWork, chapters: updatedChapters } = await seedWork({
       title: '星光咖啡馆',
       author: '柚子盐',
       contentType: ContentType.Manga,
       serialStatus: SerialStatus.Serializing,
-      lastChapterPublishedAt: new Date('2026-12-16T18:00:00.000Z'),
+      lastChapterPublishedAt: new Date(nowMs + 60_000),
       chapters: [{ title: '第1话', sortOrder: 10, pageCount: 12 }],
     });
     const { work: caughtUpWork, chapters: caughtUpChapters } = await seedWork({
@@ -655,7 +637,7 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
       author: '林雾',
       contentType: ContentType.Novel,
       serialStatus: SerialStatus.Completed,
-      lastChapterPublishedAt: new Date('2026-12-15T10:00:00.000Z'),
+      lastChapterPublishedAt: new Date(nowMs - 60_000),
       chapters: [{ title: '第1章', sortOrder: 10 }],
     });
     const { work: unreadWork } = await seedWork({
@@ -663,7 +645,7 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
       author: '北川',
       contentType: ContentType.Manga,
       serialStatus: SerialStatus.Serializing,
-      lastChapterPublishedAt: new Date('2026-12-16T20:00:00.000Z'),
+      lastChapterPublishedAt: new Date(nowMs + 120_000),
       chapters: [{ title: '第1话', sortOrder: 10, pageCount: 16 }],
     });
 
@@ -675,7 +657,7 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
       });
     }
 
-    // updatedWork 在更新之前读过（12:00 < 18:00）-> hasNewChapter = true
+    // updatedWork 的最新章节发布时间晚于当前阅读时间 -> hasNewChapter = true
     await app.inject({
       method: 'PUT',
       url: `/user/history/${updatedWork.id}`,
@@ -683,10 +665,9 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
       payload: {
         chapterId: updatedChapters[0]?.id,
         position: { kind: 'manga', pageIndex: 4, totalPages: 12 },
-        clientUpdatedAt: '2026-12-16T12:00:00.000Z',
       },
     });
-    // caughtUpWork 在更新之后读过（12-16 > 12-15）-> hasNewChapter = false
+    // caughtUpWork 在更新之后读过 -> hasNewChapter = false
     await app.inject({
       method: 'PUT',
       url: `/user/history/${caughtUpWork.id}`,
@@ -694,11 +675,10 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
       payload: {
         chapterId: caughtUpChapters[0]?.id,
         position: { kind: 'novel', percentage: 0.8, anchorIndex: 8, offsetRatio: 0.2 },
-        clientUpdatedAt: '2026-12-16T15:00:00.000Z',
       },
     });
 
-    // sort=UPDATED 按 last_chapter_published_at DESC 排序：unreadWork (20:00) -> updatedWork (18:00) -> caughtUpWork (12-15)
+    // sort=UPDATED 按 last_chapter_published_at DESC 排序：unreadWork -> updatedWork -> caughtUpWork
     const sortedByUpdated = await app.inject({
       method: 'GET',
       url: '/user/shelf?sort=UPDATED',
@@ -727,5 +707,61 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
     expect(
       novelHistory.json<{ items: Array<{ work: { id: number } }> }>().items.map((i) => i.work.id),
     ).toEqual([caughtUpWork.id]);
+  });
+
+  it('并发首次加入书架与写入阅读历史均成功返回且不报错', async () => {
+    const { cookie } = await createAuthedUser('concurrent');
+    const { work, chapters } = await seedWork({
+      title: '并发测试漫画',
+      contentType: ContentType.Manga,
+      chapters: [
+        { title: '第一话', sortOrder: 10, pageCount: 10 },
+        { title: '第二话', sortOrder: 20, pageCount: 15 },
+      ],
+    });
+    const ch1 = chapters[0];
+    const ch2 = chapters[1];
+    expect(ch1 && ch2).toBeTruthy();
+
+    const [shelfA, shelfB] = await Promise.all([
+      app.inject({
+        method: 'PUT',
+        url: `/user/shelf/${work.id}`,
+        headers: { cookie, origin: MAIN_ORIGIN },
+      }),
+      app.inject({
+        method: 'PUT',
+        url: `/user/shelf/${work.id}`,
+        headers: { cookie, origin: MAIN_ORIGIN },
+      }),
+    ]);
+    expect(shelfA.statusCode).toBe(200);
+    expect(shelfB.statusCode).toBe(200);
+    expect(shelfA.json<{ savedAt: string }>().savedAt).toBe(
+      shelfB.json<{ savedAt: string }>().savedAt,
+    );
+
+    const [historyA, historyB] = await Promise.all([
+      app.inject({
+        method: 'PUT',
+        url: `/user/history/${work.id}`,
+        headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
+        payload: {
+          chapterId: ch1?.id,
+          position: { kind: 'manga', pageIndex: 2, totalPages: 10 },
+        },
+      }),
+      app.inject({
+        method: 'PUT',
+        url: `/user/history/${work.id}`,
+        headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
+        payload: {
+          chapterId: ch2?.id,
+          position: { kind: 'manga', pageIndex: 5, totalPages: 15 },
+        },
+      }),
+    ]);
+    expect(historyA.statusCode).toBe(200);
+    expect(historyB.statusCode).toBe(200);
   });
 });

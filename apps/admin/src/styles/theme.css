@@ -140,6 +140,31 @@
   }
 }
 
+/* 静态短导航栏（如侧栏主导航）无动态筛选抖动风险，不常驻右侧滚动槽以免窄轨图标左偏。 */
+@utility studio-scrollbar-auto {
+  scrollbar-gutter: auto;
+  scrollbar-width: thin;
+  scrollbar-color: oklch(0.76 0.018 55 / 0.55) transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: oklch(0.76 0.018 55 / 0.5);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: oklch(0.64 0.025 55 / 0.72);
+  }
+}
+
 @utility duration-press {
   transition-duration: var(--duration-press);
 }

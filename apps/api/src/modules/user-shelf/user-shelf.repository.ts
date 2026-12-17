@@ -98,7 +98,6 @@ export interface UpsertHistoryInput {
   novelPercentage: number | null;
   novelAnchorIndex: number | null;
   novelOffsetRatio: number | null;
-  lastReadAt: Date;
 }
 
 interface CountSqlRow {
@@ -292,25 +291,25 @@ export class UserShelfRepository {
   }
 
   async upsertShelfItem(userId: number, workId: number): Promise<Date> {
-    const rows = await this.db.$queryRaw<Array<SavedAtSqlRow>>(Prisma.sql`
-      WITH inserted AS (
-        INSERT INTO "UserShelfItem" ("user_id", "work_id")
-        VALUES (${userId}, ${workId})
-        ON CONFLICT ("user_id", "work_id") DO NOTHING
-        RETURNING "saved_at"
-      )
-      SELECT "saved_at" FROM inserted
-      UNION ALL
-      SELECT "saved_at"
-      FROM "UserShelfItem"
-      WHERE "user_id" = ${userId} AND "work_id" = ${workId}
-      LIMIT 1
+    const inserted = await this.db.$queryRaw<Array<SavedAtSqlRow>>(Prisma.sql`
+      INSERT INTO "UserShelfItem" ("user_id", "work_id")
+      VALUES (${userId}, ${workId})
+      ON CONFLICT ("user_id", "work_id") DO NOTHING
+      RETURNING "saved_at"
     `);
-    const savedAt = rows[0]?.saved_at;
-    if (!savedAt) {
+    if (inserted[0]?.saved_at) {
+      return inserted[0].saved_at;
+    }
+
+    // 冲突后改用独立 SELECT 读取最新快照，避免同语句 CTE 快照下看不到并发提交的新行。
+    const existing = await this.db.userShelfItem.findUnique({
+      where: { user_id_work_id: { user_id: userId, work_id: workId } },
+      select: { saved_at: true },
+    });
+    if (!existing) {
       throw new Error(`Failed to upsert shelf item (${userId}, ${workId})`);
     }
-    return savedAt;
+    return existing.saved_at;
   }
 
   async deleteShelfItems(userId: number, workIds: Array<number>): Promise<number> {
@@ -347,52 +346,42 @@ export class UserShelfRepository {
 
   async upsertReadingHistory(input: UpsertHistoryInput): Promise<HistoryProgressRow> {
     // 裸 SQL 插入需显式维护 updated_at（Prisma @updatedAt 不生成列默认值）。
+    // 统一以服务端 CURRENT_TIMESTAMP 记录 last_read_at，无条件 DO UPDATE 必然返回 1 行且无 CTE 快照盲区。
     const rows = await this.db.$queryRaw<Array<HistoryProgressRow>>(Prisma.sql`
-      WITH saved AS (
-        INSERT INTO "UserReadingHistory" (
-          "user_id",
-          "work_id",
-          "chapter_id",
-          "manga_page_index",
-          "manga_total_pages",
-          "novel_percentage",
-          "novel_anchor_index",
-          "novel_offset_ratio",
-          "last_read_at",
-          "updated_at"
-        )
-        VALUES (
-          ${input.userId},
-          ${input.workId},
-          ${input.chapterId},
-          ${input.mangaPageIndex},
-          ${input.mangaTotalPages},
-          ${input.novelPercentage},
-          ${input.novelAnchorIndex},
-          ${input.novelOffsetRatio},
-          ${input.lastReadAt},
-          CURRENT_TIMESTAMP
-        )
-        ON CONFLICT ("user_id", "work_id") DO UPDATE SET
-          "chapter_id" = EXCLUDED."chapter_id",
-          "manga_page_index" = EXCLUDED."manga_page_index",
-          "manga_total_pages" = EXCLUDED."manga_total_pages",
-          "novel_percentage" = EXCLUDED."novel_percentage",
-          "novel_anchor_index" = EXCLUDED."novel_anchor_index",
-          "novel_offset_ratio" = EXCLUDED."novel_offset_ratio",
-          "last_read_at" = EXCLUDED."last_read_at",
-          "updated_at" = CURRENT_TIMESTAMP
-        WHERE EXCLUDED."last_read_at" >= "UserReadingHistory"."last_read_at"
-        RETURNING
-          "chapter_id",
-          "manga_page_index",
-          "manga_total_pages",
-          "novel_percentage",
-          "novel_anchor_index",
-          "novel_offset_ratio",
-          "last_read_at"
+      INSERT INTO "UserReadingHistory" (
+        "user_id",
+        "work_id",
+        "chapter_id",
+        "manga_page_index",
+        "manga_total_pages",
+        "novel_percentage",
+        "novel_anchor_index",
+        "novel_offset_ratio",
+        "last_read_at",
+        "updated_at"
       )
-      SELECT
+      VALUES (
+        ${input.userId},
+        ${input.workId},
+        ${input.chapterId},
+        ${input.mangaPageIndex},
+        ${input.mangaTotalPages},
+        ${input.novelPercentage},
+        ${input.novelAnchorIndex},
+        ${input.novelOffsetRatio},
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP
+      )
+      ON CONFLICT ("user_id", "work_id") DO UPDATE SET
+        "chapter_id" = EXCLUDED."chapter_id",
+        "manga_page_index" = EXCLUDED."manga_page_index",
+        "manga_total_pages" = EXCLUDED."manga_total_pages",
+        "novel_percentage" = EXCLUDED."novel_percentage",
+        "novel_anchor_index" = EXCLUDED."novel_anchor_index",
+        "novel_offset_ratio" = EXCLUDED."novel_offset_ratio",
+        "last_read_at" = CURRENT_TIMESTAMP,
+        "updated_at" = CURRENT_TIMESTAMP
+      RETURNING
         "chapter_id",
         "manga_page_index",
         "manga_total_pages",
@@ -400,19 +389,6 @@ export class UserShelfRepository {
         "novel_anchor_index",
         "novel_offset_ratio",
         "last_read_at"
-      FROM saved
-      UNION ALL
-      SELECT
-        "chapter_id",
-        "manga_page_index",
-        "manga_total_pages",
-        "novel_percentage",
-        "novel_anchor_index",
-        "novel_offset_ratio",
-        "last_read_at"
-      FROM "UserReadingHistory"
-      WHERE "user_id" = ${input.userId} AND "work_id" = ${input.workId}
-      LIMIT 1
     `);
     const row = rows[0];
     if (!row) {

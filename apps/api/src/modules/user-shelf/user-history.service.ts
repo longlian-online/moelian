@@ -15,17 +15,6 @@ import { UserShelfMapper } from './user-shelf.mapper.ts';
 import { UserShelfRepository } from './user-shelf.repository.ts';
 import type { UpsertHistoryInput } from './user-shelf.repository.ts';
 
-const clampClientTimestamp = (iso: string | undefined, nowMs: number): Date => {
-  if (!iso) {
-    return new Date(nowMs);
-  }
-  const parsedMs = Date.parse(iso);
-  if (!Number.isFinite(parsedMs) || parsedMs > nowMs) {
-    return new Date(nowMs);
-  }
-  return new Date(parsedMs);
-};
-
 const positionMatchesContentType = (
   contentType: ContentType,
   position: UserReadingPosition,
@@ -99,26 +88,15 @@ export class UserHistoryService {
     }
 
     const columns = normalizePositionColumns(body.position, chapter.page_count);
-    const lastReadAt = clampClientTimestamp(body.clientUpdatedAt, Date.now());
 
     const stored = await this.repository.upsertReadingHistory({
       userId,
       workId,
       chapterId: chapter.id,
       ...columns,
-      lastReadAt,
     });
 
-    let chapterMeta = stored.chapter_id === chapter.id ? chapter : undefined;
-    if (stored.chapter_id !== null && stored.chapter_id !== chapter.id) {
-      chapterMeta = (
-        await this.repository.findPublishedChapterMetaMap([
-          { workId, chapterId: stored.chapter_id },
-        ])
-      ).get(stored.chapter_id);
-    }
-
-    return this.mapper.toReadingProgressSummary(chapter.work_content_type, stored, chapterMeta);
+    return this.mapper.toReadingProgressSummary(chapter.work_content_type, stored, chapter);
   }
 
   async batchRemove(userId: number, workIds: Array<number>): Promise<UserRemovedCountOutput> {

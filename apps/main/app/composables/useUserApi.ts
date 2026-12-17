@@ -5,7 +5,11 @@ import { OpenAPILink } from '@orpc/openapi/fetch';
 import { userContract } from '@moelian/contracts/user';
 import { resolveApiBaseUrl, resolveApiEndpoint } from '~/lib/orpc/endpoint';
 
-export type UserApiClient = ContractRouterClient<typeof userContract>;
+interface UserApiClientContext {
+  keepalive?: boolean;
+}
+
+export type UserApiClient = ContractRouterClient<typeof userContract, UserApiClientContext>;
 
 const userClientCacheByNuxtApp = new WeakMap<object, UserApiClient>();
 
@@ -16,14 +20,15 @@ export const createUserApiClient = (baseUrl: string, baseFetch?: typeof fetch): 
     baseFetch !== undefined ? baseFetch(input, init) : globalThis.fetch(input, init);
 
   // 所有 /user/* 接口统一携带同源/受信任跨域会话 Cookie 并禁用浏览器缓存。
-  const link = new OpenAPILink(userContract, {
+  const link = new OpenAPILink<UserApiClientContext>(userContract, {
     ...(endpoint.origin !== undefined ? { origin: endpoint.origin } : {}),
     url: endpoint.url,
-    fetch: (requestUrl, init) =>
+    fetch: (requestUrl, init, options) =>
       executeFetch(requestUrl, {
         ...init,
         credentials: 'include',
         cache: 'no-store',
+        ...(options.context.keepalive ? { keepalive: true } : {}),
       }),
   });
 

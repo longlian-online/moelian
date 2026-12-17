@@ -25,7 +25,7 @@ const { apiMock } = vi.hoisted(() => ({
     },
     history: {
       list: vi.fn<(input?: unknown) => Promise<UserHistoryListOutput>>(),
-      upsert: vi.fn<(input?: unknown) => Promise<UserReadingProgressSummary>>(),
+      upsert: vi.fn<(input?: unknown, options?: unknown) => Promise<UserReadingProgressSummary>>(),
       batchRemove: vi.fn<(input?: unknown) => Promise<UserRemovedCountOutput>>(),
     },
   },
@@ -55,7 +55,6 @@ const deferred = <T>() => {
 
 const USER_A: UserProfile = {
   id: 11,
-  username: 'reader_a',
   nickname: '读者甲',
   email: 'a@example.com',
 };
@@ -123,13 +122,11 @@ describe('useUserShelfStore', () => {
     store.scheduleHistorySync(10, {
       chapterId: 101,
       position: { kind: 'manga', pageIndex: 1, totalPages: 20 },
-      clientUpdatedAt: '2026-12-17T00:00:00.000Z',
     });
 
     const latestPayload = {
       chapterId: 101,
       position: { kind: 'manga' as const, pageIndex: 9, totalPages: 20 },
-      clientUpdatedAt: '2026-12-17T00:01:00.000Z',
     };
     await store.upsertHistory(10, latestPayload);
     store.flushHistorySync(10);
@@ -213,5 +210,81 @@ describe('useUserShelfStore', () => {
     });
     expect(store.shelfPage).toBe(1);
     expect(store.shelfTotal).toBe(20);
+  });
+
+  it('upsertHistory 支持 keepalive 透传，继承书架收藏态并同步列表红点且不伪造未收藏状态', async () => {
+    const authStore = useUserAuthStore();
+    authStore.user = USER_A;
+    const store = useUserShelfStore();
+
+    apiMock.shelf.list.mockResolvedValueOnce({
+      total: 1,
+      items: [
+        {
+          work: {
+            id: 10,
+            title: '雪国铁道旅人',
+            author: '北川',
+            contentType: 'Manga',
+            serialStatus: 'Serializing',
+            coverUrl: null,
+            publishedChapterCount: 12,
+            lastChapterPublishedAt: '2026-12-17T00:30:00.000Z',
+          },
+          savedAt: '2026-12-16T00:00:00.000Z',
+          readingProgress: null,
+          hasNewChapter: true,
+        },
+      ],
+    });
+    await store.fetchShelf(1);
+
+    apiMock.history.upsert.mockResolvedValueOnce(SAMPLE_PROGRESS);
+    const payload = {
+      chapterId: 101,
+      position: { kind: 'manga' as const, pageIndex: 5, totalPages: 20 },
+    };
+    await store.upsertHistory(10, payload, { keepalive: true });
+
+    expect(apiMock.history.upsert).toHaveBeenCalledWith(
+      { params: { workId: 10 }, body: payload },
+      { context: { keepalive: true } },
+    );
+    expect(store.workStates[10]).toEqual({
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-16T00:00:00.000Z',
+      readingProgress: SAMPLE_PROGRESS,
+    });
+    expect(store.shelfItems[0]?.readingProgress).toEqual(SAMPLE_PROGRESS);
+    expect(store.shelfItems[0]?.hasNewChapter).toBe(false);
+
+    // 仅命中 historyItems 时同步历史缓存，但不伪造 workStates[20].inShelf = false
+    apiMock.history.list.mockResolvedValueOnce({
+      total: 1,
+      items: [
+        {
+          work: {
+            id: 20,
+            title: '晴空下的书信',
+            author: '林雾',
+            contentType: 'Manga',
+            serialStatus: 'Completed',
+            coverUrl: null,
+            publishedChapterCount: 8,
+            lastChapterPublishedAt: '2026-12-15T00:00:00.000Z',
+          },
+          readingProgress: {
+            ...SAMPLE_PROGRESS,
+            position: { kind: 'manga', pageIndex: 1, totalPages: 20 },
+          },
+        },
+      ],
+    });
+    await store.fetchHistory(1);
+    apiMock.history.upsert.mockResolvedValueOnce(SAMPLE_PROGRESS);
+    await store.upsertHistory(20, payload);
+    expect(store.workStates[20]).toBeUndefined();
+    expect(store.historyItems[0]?.readingProgress).toEqual(SAMPLE_PROGRESS);
   });
 });

@@ -198,7 +198,7 @@ const measureNovelPosition = () => {
   };
 };
 
-const persistNovelProgress = (flushCloud = false) => {
+const persistNovelProgress = (flushCloud = false, keepalive = false) => {
   if (!authStore.isLoggedIn || !cloudSyncReady) return;
   if (currentChapter.value.id === 0) return;
   const workId = chapterData.value?.work.id;
@@ -206,10 +206,9 @@ const persistNovelProgress = (flushCloud = false) => {
   const payload = {
     chapterId: chapterId.value,
     position: { ...pendingNovelPosition },
-    clientUpdatedAt: new Date().toISOString(),
   };
   if (flushCloud) {
-    void shelfStore.upsertHistory(workId, payload);
+    void shelfStore.upsertHistory(workId, payload, keepalive ? { keepalive: true } : undefined);
   } else {
     shelfStore.scheduleHistorySync(workId, payload);
   }
@@ -217,7 +216,22 @@ const persistNovelProgress = (flushCloud = false) => {
 
 const reachedChapterEnd = ref(false);
 watch(chapterId, () => {
+  if (progressSaveTimer) {
+    clearTimeout(progressSaveTimer);
+    progressSaveTimer = null;
+  }
+  clearTimeout(restoreTimer);
   reachedChapterEnd.value = false;
+  isRestoringProgress.value = false;
+  cloudSyncReady = false;
+  userHasScrolled = false;
+  initialNovelPosition = null;
+  pendingNovelPosition = {
+    kind: 'novel',
+    percentage: 0,
+    anchorIndex: 0,
+    offsetRatio: 0,
+  };
 });
 const classificationScene = computed(() =>
   resolveReaderClassificationScene(
@@ -299,9 +313,13 @@ const restoreNovelProgress = () => {
 
 let restoreTimer: ReturnType<typeof setTimeout> | undefined;
 
-const handleNovelPageHide = () => {
+const flushNovelProgress = (keepalive = false) => {
   if (!isRestoringProgress.value) measureNovelPosition();
-  persistNovelProgress(true);
+  persistNovelProgress(true, keepalive);
+};
+
+const handleNovelPageHide = () => {
+  flushNovelProgress(true);
 };
 
 const applyCloudNovelRestore = async (position: NovelReadingPosition) => {
@@ -338,11 +356,21 @@ onMounted(() => {
       () => authStore.loading,
       () => authStore.user?.id ?? null,
       () => chapterData.value?.work.id ?? null,
+      () => chapterId.value,
+      () => chapterData.value?.chapterId ?? null,
       () => !isLoading.value && !loadFailed.value && loadedContent.value.length > 0,
     ],
-    async ([authLoading, userId, workId, contentReady]) => {
-      if (authLoading || userId === null || !workId || !contentReady) return;
-      const key = `${userId}:${workId}:${chapterId.value}`;
+    async ([authLoading, userId, workId, targetChapterId, loadedChapterId, contentReady]) => {
+      if (
+        authLoading ||
+        userId === null ||
+        !workId ||
+        loadedChapterId !== targetChapterId ||
+        !contentReady
+      ) {
+        return;
+      }
+      const key = `${userId}:${workId}:${targetChapterId}`;
       if (restoredKey === key) return;
       restoredKey = key;
 
@@ -351,7 +379,7 @@ onMounted(() => {
         if (
           !userHasScrolled &&
           cached.chapterAvailable &&
-          cached.chapterId === chapterId.value &&
+          cached.chapterId === targetChapterId &&
           cached.position.kind === 'novel'
         ) {
           await applyCloudNovelRestore(cached.position);
@@ -362,11 +390,19 @@ onMounted(() => {
       }
 
       const state = await shelfStore.fetchWorkState(workId);
-      if (authStore.user?.id !== userId || chapterData.value?.work.id !== workId) return;
+      if (
+        authStore.user?.id !== userId ||
+        chapterData.value?.work.id !== workId ||
+        chapterId.value !== targetChapterId
+      ) {
+        return;
+      }
+      // 网络异常或代次取消时 fetchWorkState 返回 null，保持 cloudSyncReady=false 避免 0% 覆盖云端进度。
+      if (!state) return;
       if (
         !userHasScrolled &&
-        state?.readingProgress?.chapterAvailable &&
-        state.readingProgress.chapterId === chapterId.value &&
+        state.readingProgress?.chapterAvailable &&
+        state.readingProgress.chapterId === targetChapterId &&
         state.readingProgress.position.kind === 'novel'
       ) {
         await applyCloudNovelRestore(state.readingProgress.position);
@@ -384,7 +420,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', handleNovelScroll);
   window.removeEventListener('pagehide', handleNovelPageHide);
   if (progressSaveTimer) clearTimeout(progressSaveTimer);
-  handleNovelPageHide();
+  flushNovelProgress(false);
 });
 
 const currentIndex = computed(() =>

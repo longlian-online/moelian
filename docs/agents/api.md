@@ -15,18 +15,19 @@
 
 严格单向依赖流：`src/` 引导根 → `src/jobs/` 后台任务编排 → `src/modules/` 业务领域模块（目录级无环 DAG）→ `src/infra/` 纯技术底座（目录级无环 DAG）。所有下层均严禁反向依赖上层或引导文件（`instrumentation.ts`、`main.ts`、`app.module.ts`）。
 
-- **扁平槽位白名单**（单测镜像至 `tests/unit/{infra,modules,jobs}/`）：
+- **目录与角色槽位白名单**（单测镜像至 `tests/unit/{infra,modules,jobs}/`）：
   - `src/` 顶层仅允许 3 个引导文件（`instrumentation.ts`、`main.ts`、`app.module.ts`）与 3 个目录（`infra/`、`modules/`、`jobs/`）。
-  - `src/infra/<cap>/`：横切技术底座；带 `@Injectable()` 且类名以 `Service` 结尾的文件必须以 `.service.ts` 结尾；中间件与拦截器分文件存放。
-  - `src/modules/<domain>/`：按复数业务域平级拆分，目录内仅允许 `<domain>.module.ts`、`*.service.ts`、`[public-|admin-]<domain>.controller.ts`、`<domain>.mapper.ts`、`<domain>.repository.ts`、`<domain>.constants.ts`、`*.helper.ts`。
-  - `src/jobs/<job>/`：仅允许 `<job>.module.ts`、`<job>.scheduler.ts`、`*.job.ts`；全局 `ScheduleModule.forRoot()` 统一注册在 `AppModule`；`*.scheduler.ts` 保持薄壳并委托 `JobRunnerService`。
+  - `src/infra/<cap>/`：扁平横切技术底座；带 `@Injectable()` 且类名以 `Service` 结尾的文件必须以 `.service.ts` 结尾；中间件与拦截器分文件存放。
+  - `src/modules/<domain>/`：按复数业务域平级拆分，默认保持顶层扁平，顶层仅允许 `<domain>.module.ts`、`*.service.ts`、`[public-|admin-]<domain>.controller.ts`、`<domain>.mapper.ts`、`<domain>.repository.ts`、`<domain>.constants.ts`、`*.helper.ts`。
+  - `src/modules/<domain>/<sub-dir>/`（按需拆分的模块私有子目录）：当存在同一抽象的多种策略/渠道实现或内聚私有子职责（同族内部文件 ≥ 2 个或预留多实现扩展点）时，可按领域子概念拆入**最多 1 层** `kebab-case` 子目录（如 `channels/`），内部仅允许 `*.service.ts`、`*.helper.ts`、`*.constants.ts`；禁止按技术分层词（`services/`、`helpers/` 等）命名，禁止放入 `module` / `controller` / `repository` / `mapper`（需独立 `Controller`、`Module` 或对外暴露 `Service` 时应升格为顶层 `src/modules/<new-domain>/`）。
+  - `src/jobs/<job>/`：扁平目录，仅允许 `<job>.module.ts`、`<job>.scheduler.ts`、`*.job.ts`；全局 `ScheduleModule.forRoot()` 统一注册在 `AppModule`；`*.scheduler.ts` 保持薄壳并委托 `JobRunnerService`。
 - **`@Global()` 与底座纯度**：
   - 仅技术底座模块允许 `@Global()`（平台端点 `DocsModule`、`HealthModule`、`SystemModule` 及全部 `modules/`、`jobs/` 均禁止 `@Global()`，跨模块依赖显式写入 `imports`）。
   - 除 `src/infra/db/` 与 `src/infra/health/` 外，整个 `src/infra/` 禁止导入 `@moelian/db` 或 Prisma；`src/modules/` 与 `src/jobs/` 禁止直接读 `process.env`（统一注入 `AppConfigService`）；`*.constants.ts` 与 `*.helper.ts` 禁止 `@Injectable()`。
 - **模块封装与层内流向**：
-  - 跨模块及 `jobs/` 引用 `modules/<B>/*` 时，仅允许导入 `*.module.ts` 或 `*.service.ts`，且 `*.module.ts` 的 `exports` 仅允许导出 `*Service`。
-  - 业务 `*.controller.ts` 禁止跨模块导入、禁止导入 DB/存储/本模块 Repository/Mapper，且禁止使用 `@Get/@Post/@Put/@Patch/@Delete` 等裸路由装饰器，必须全部经 oRPC `@Implement(...)` 覆盖 `@moelian/contracts`。
-  - 模块内维持单向流：`Service → { Repository, Mapper }` 与 `Mapper → Repository(type)`。
+  - 跨模块及 `jobs/` 引用 `modules/<B>/*` 时，仅允许导入**模块顶层**的 `*.module.ts` 或 `*.service.ts`（严禁穿透导入私有子目录 `modules/<B>/<sub-dir>/*`），且 `*.module.ts` 的 `exports` 仅允许导出本模块顶层 `*Service`。
+  - 业务 `*.controller.ts` 禁止跨模块导入、禁止导入 DB/存储/本模块 Repository/Mapper/私有子目录实现（统一经顶层 Service 编排），且禁止使用 `@Get/@Post/@Put/@Patch/@Delete` 等裸路由装饰器，必须全部经 oRPC `@Implement(...)` 覆盖 `@moelian/contracts`。
+  - 模块内维持单向流：`Service → { Repository, Mapper }` 与 `Mapper → Repository(type)`；模块顶层与私有子目录跨目录引用统一走 `#modules/<domain>/...`，同目录内保持 `./`。
 
 ## 响应协议与错误处理单一真源（`src/infra/errors/`）
 
@@ -51,3 +52,4 @@
 - **三道自动门禁**（随 `pnpm check` 与 `pnpm test` 执行）：`lint/boundaries.mts`（跨层导入边界）、`moelian/api-architecture`（模块封装、别名、装饰器与 `process.env` 禁令）、`tests/lint/api-architecture.spec.ts`（槽位白名单、目录级无环 DAG、`exports` 纯度、契约 100% `@Implement` 覆盖与表写归属矩阵）。
 - **Node 原生 Subpath Imports**：跨目录与测试导入使用 `#infra/*`、`#jobs/*`、`#modules/*`，同目录内保持 `./`（根引导文件保持相对路径且不暴露别名）。
 - **ESM 入口与 oRPC 锁定**：`src/main.ts` 使用顶层 `try { await bootstrap(); } catch`（遵守 `unicorn/prefer-top-level-await`）；`@orpc/*` 精确锁死 `2.0.0-beta.53`，`ORPCModule` 必须注入 `errorStatusMap: ERROR_STATUS_MAP`。
+- **运行时段约定**：站点业务时区（`Asia/Shanghai`）下，**21:00–次日 01:00 为阅读高峰期**，**凌晨 05:00 为全天流量最低时段**；清理类与重后台定时任务统一避开高峰期，优先安排在 `05:00` 附近执行。

@@ -114,7 +114,6 @@ export type UserHistoryListOutput = z.infer<typeof UserHistoryListOutputSchema>;
 export const UserUpsertHistoryBodySchema = z.object({
   chapterId: PositiveIntIdSchema,
   position: UserReadingPositionSchema,
-  clientUpdatedAt: IsoDateTimeSchema.optional(),
 });
 export type UserUpsertHistoryBody = z.infer<typeof UserUpsertHistoryBodySchema>;
 

@@ -1,5 +1,14 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { posix, relative, resolve } from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, posix, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import ts from 'typescript';
@@ -12,9 +21,20 @@ const CONTRACTS_SRC = resolve(REPO_ROOT, 'packages/contracts/src');
 const PRISMA_SCHEMA_PATH = resolve(REPO_ROOT, 'packages/db/prisma/schema.prisma');
 
 const PROBE_FILE_RE = /^__.*_probe_/;
+const KEBAB_SUB_DIR_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const SERVICE_SLOT_RE = /^[a-z0-9-]+\.service\.ts$/;
 const HELPER_SLOT_RE = /^[a-z0-9-]+\.helper\.ts$/;
+const CONSTANTS_SLOT_RE = /^[a-z0-9-]+\.constants\.ts$/;
 const JOB_SLOT_RE = /^[a-z0-9-]+\.job\.ts$/;
+const FORBIDDEN_TECHNICAL_SUB_DIRS = new Set([
+  'services',
+  'helpers',
+  'constants',
+  'controllers',
+  'repositories',
+  'mappers',
+  'modules',
+]);
 const SCHEDULER_FILE_RE = /^jobs\/[^/]+\/[^/]+\.scheduler\.ts$/;
 const PRISMA_MODEL_RE = /^model\s+(\w+)\s*\{/gm;
 const MODULE_REL_RE = /^modules\/([^/]+)\//;
@@ -270,6 +290,202 @@ const buildLayerGraph = (layer: 'infra' | 'modules') => {
   return graph;
 };
 
+const collectBusinessModulesLayoutViolations = (modulesRoot: string): Array<string> => {
+  const violations: Array<string> = [];
+
+  for (const domainEntry of listDirEntries(modulesRoot)) {
+    if (!domainEntry.isDirectory()) {
+      violations.push(`src/modules 顶层禁止散落文件: ${domainEntry.name}`);
+      continue;
+    }
+    const domain = domainEntry.name;
+    const domainDir = resolve(modulesRoot, domain);
+    const entries = listDirEntries(domainDir);
+    const allowedExact = new Set([
+      `${domain}.module.ts`,
+      `${domain}.controller.ts`,
+      `public-${domain}.controller.ts`,
+      `admin-${domain}.controller.ts`,
+      `${domain}.mapper.ts`,
+      `${domain}.repository.ts`,
+      `${domain}.constants.ts`,
+    ]);
+    let hasModuleFile = false;
+
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        const subDir = entry.name;
+        if (!KEBAB_SUB_DIR_RE.test(subDir)) {
+          violations.push(`modules/${domain}/${subDir} 子目录命名必须使用 kebab-case`);
+          continue;
+        }
+        if (FORBIDDEN_TECHNICAL_SUB_DIRS.has(subDir)) {
+          violations.push(
+            `modules/${domain}/${subDir} 禁止按技术分层词命名子目录，请按业务子概念命名或保持顶层扁平`,
+          );
+          continue;
+        }
+        const subEntries = listDirEntries(resolve(domainDir, subDir));
+        if (subEntries.length === 0) {
+          violations.push(`modules/${domain}/${subDir} 禁止保留空子目录`);
+          continue;
+        }
+        for (const subEntry of subEntries) {
+          if (subEntry.isDirectory()) {
+            violations.push(
+              `modules/${domain}/${subDir} 禁止超过 1 层的嵌套子目录: ${subEntry.name}`,
+            );
+            continue;
+          }
+          const matchesSubDirSlot =
+            SERVICE_SLOT_RE.test(subEntry.name) ||
+            HELPER_SLOT_RE.test(subEntry.name) ||
+            CONSTANTS_SLOT_RE.test(subEntry.name);
+          if (!matchesSubDirSlot) {
+            violations.push(
+              `modules/${domain}/${subDir}/${subEntry.name} 不符合模块私有子目录文件槽位白名单`,
+            );
+          }
+        }
+        continue;
+      }
+
+      if (entry.name === `${domain}.module.ts`) {
+        hasModuleFile = true;
+      }
+      const matchesSlot =
+        allowedExact.has(entry.name) ||
+        SERVICE_SLOT_RE.test(entry.name) ||
+        HELPER_SLOT_RE.test(entry.name);
+      if (!matchesSlot) {
+        violations.push(`modules/${domain}/${entry.name} 不符合业务模块文件槽位白名单`);
+      }
+    }
+
+    if (!hasModuleFile) {
+      violations.push(`modules/${domain} 缺少 ${domain}.module.ts`);
+    }
+  }
+
+  return violations;
+};
+
+const collectBusinessModulesMetadataViolations = (modulesRoot: string): Array<string> => {
+  const violations: Array<string> = [];
+
+  for (const domainEntry of listDirEntries(modulesRoot)) {
+    if (!domainEntry.isDirectory()) continue;
+    const domain = domainEntry.name;
+    const moduleFilePath = resolve(modulesRoot, domain, `${domain}.module.ts`);
+    if (!existsSync(moduleFilePath)) continue;
+
+    const relModulePath = `modules/${domain}/${domain}.module.ts`;
+    const sourceFile = parseSourceFile(moduleFilePath);
+    const importedSpecifiers = new Map<string, string>();
+    const localClassNames = new Set<string>();
+    let moduleDecoratorCount = 0;
+
+    for (const stmt of sourceFile.statements) {
+      if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+        const specifier = stmt.moduleSpecifier.text;
+        const clause = stmt.importClause;
+        if (clause?.name) {
+          importedSpecifiers.set(clause.name.text, specifier);
+        }
+        if (clause?.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+          for (const element of clause.namedBindings.elements) {
+            importedSpecifiers.set(element.name.text, specifier);
+          }
+        }
+        continue;
+      }
+      if (ts.isClassDeclaration(stmt) && stmt.name) {
+        localClassNames.add(stmt.name.text);
+      }
+    }
+
+    for (const stmt of sourceFile.statements) {
+      if (!ts.isClassDeclaration(stmt)) continue;
+      const decorators = ts.canHaveDecorators(stmt) ? (ts.getDecorators(stmt) ?? []) : [];
+
+      for (const decorator of decorators) {
+        const name = getDecoratorIdentifierName(decorator);
+        if (name === 'Global') {
+          violations.push(`${relModulePath} 禁止使用 @Global()`);
+        }
+        if (name !== 'Module') continue;
+        moduleDecoratorCount += 1;
+
+        if (
+          !ts.isCallExpression(decorator.expression) ||
+          decorator.expression.arguments.length !== 1
+        ) {
+          violations.push(`${relModulePath} 的 @Module 必须传入单一静态对象字面量`);
+          continue;
+        }
+        const arg = decorator.expression.arguments[0];
+        if (!arg || !ts.isObjectLiteralExpression(arg)) {
+          violations.push(`${relModulePath} 的 @Module 元数据必须为静态对象字面量`);
+          continue;
+        }
+
+        for (const prop of arg.properties) {
+          if (ts.isSpreadAssignment(prop)) {
+            violations.push(`${relModulePath} 的 @Module 元数据禁止展开动态对象`);
+            continue;
+          }
+          if (ts.isShorthandPropertyAssignment(prop)) {
+            if (prop.name.text === 'exports') {
+              violations.push(`${relModulePath} 的 exports 必须为静态数组字面量，禁止简写变量`);
+            }
+            continue;
+          }
+          if (!ts.isPropertyAssignment(prop)) continue;
+          if (getPropertyNameText(prop.name) !== 'exports') continue;
+          if (!ts.isArrayLiteralExpression(prop.initializer)) {
+            violations.push(`${relModulePath} 的 exports 必须为静态数组字面量`);
+            continue;
+          }
+          for (const element of prop.initializer.elements) {
+            if (!ts.isIdentifier(element) || !element.text.endsWith('Service')) {
+              violations.push(
+                `${relModulePath} 的 exports 仅允许导出 *Service，发现: ${element.getText(sourceFile)}`,
+              );
+              continue;
+            }
+            if (localClassNames.has(element.text)) continue;
+
+            const specifier = importedSpecifiers.get(element.text);
+            const resolved = specifier
+              ? resolveApiLocalSpecifier(`modules/${domain}`, specifier)
+              : null;
+            const resolvedBase = resolved ? posix.basename(resolved) : '';
+            const normalizedBase = resolvedBase.endsWith('.ts')
+              ? resolvedBase
+              : `${resolvedBase}.ts`;
+            const isTopLevelOwnService =
+              resolved !== null &&
+              posix.dirname(resolved) === `modules/${domain}` &&
+              SERVICE_SLOT_RE.test(normalizedBase);
+
+            if (!isTopLevelOwnService) {
+              violations.push(
+                `${relModulePath} 的 exports 仅允许导出本模块顶层 *Service，禁止导出私有子目录或跨模块实现: ${element.text}`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    if (moduleDecoratorCount === 0) {
+      violations.push(`${relModulePath} 缺少 @Module(...) 类定义`);
+    }
+  }
+
+  return violations;
+};
+
 describe('apps/api architecture fitness checks', () => {
   it('目录与文件角色槽位白名单严格收敛', () => {
     const topEntries = listDirEntries(API_SRC);
@@ -293,48 +509,7 @@ describe('apps/api architecture fitness checks', () => {
       'modules',
     ]);
 
-    const violations: Array<string> = [];
-
-    for (const domainEntry of listDirEntries(resolve(API_SRC, 'modules'))) {
-      if (!domainEntry.isDirectory()) {
-        violations.push(`src/modules 顶层禁止散落文件: ${domainEntry.name}`);
-        continue;
-      }
-      const domain = domainEntry.name;
-      const domainDir = resolve(API_SRC, 'modules', domain);
-      const entries = listDirEntries(domainDir);
-      const allowedExact = new Set([
-        `${domain}.module.ts`,
-        `${domain}.controller.ts`,
-        `public-${domain}.controller.ts`,
-        `admin-${domain}.controller.ts`,
-        `${domain}.mapper.ts`,
-        `${domain}.repository.ts`,
-        `${domain}.constants.ts`,
-      ]);
-      let hasModuleFile = false;
-
-      for (const entry of entries) {
-        if (entry.isDirectory()) {
-          violations.push(`modules/${domain} 禁止嵌套子目录: ${entry.name}`);
-          continue;
-        }
-        if (entry.name === `${domain}.module.ts`) {
-          hasModuleFile = true;
-        }
-        const matchesSlot =
-          allowedExact.has(entry.name) ||
-          SERVICE_SLOT_RE.test(entry.name) ||
-          HELPER_SLOT_RE.test(entry.name);
-        if (!matchesSlot) {
-          violations.push(`modules/${domain}/${entry.name} 不符合业务模块文件槽位白名单`);
-        }
-      }
-
-      if (!hasModuleFile) {
-        violations.push(`modules/${domain} 缺少 ${domain}.module.ts`);
-      }
-    }
+    const violations = collectBusinessModulesLayoutViolations(resolve(API_SRC, 'modules'));
 
     for (const jobEntry of listDirEntries(resolve(API_SRC, 'jobs'))) {
       if (!jobEntry.isDirectory()) {
@@ -413,76 +588,96 @@ describe('apps/api architecture fitness checks', () => {
     expect(detectGraphCycles(modulesGraph)).toEqual([]);
   });
 
-  it('所有业务模块 *.module.ts 禁止 @Global() 且 exports 仅允许 *Service', () => {
-    const violations: Array<string> = [];
-    const modulesRoot = resolve(API_SRC, 'modules');
-
-    for (const domainEntry of listDirEntries(modulesRoot)) {
-      if (!domainEntry.isDirectory()) continue;
-      const domain = domainEntry.name;
-      const relModulePath = `modules/${domain}/${domain}.module.ts`;
-      const sourceFile = parseSourceFile(resolve(modulesRoot, domain, `${domain}.module.ts`));
-      let moduleDecoratorCount = 0;
-
-      for (const stmt of sourceFile.statements) {
-        if (!ts.isClassDeclaration(stmt)) continue;
-        const decorators = ts.canHaveDecorators(stmt) ? (ts.getDecorators(stmt) ?? []) : [];
-
-        for (const decorator of decorators) {
-          const name = getDecoratorIdentifierName(decorator);
-          if (name === 'Global') {
-            violations.push(`${relModulePath} 禁止使用 @Global()`);
-          }
-          if (name !== 'Module') continue;
-          moduleDecoratorCount += 1;
-
-          if (
-            !ts.isCallExpression(decorator.expression) ||
-            decorator.expression.arguments.length !== 1
-          ) {
-            violations.push(`${relModulePath} 的 @Module 必须传入单一静态对象字面量`);
-            continue;
-          }
-          const arg = decorator.expression.arguments[0];
-          if (!arg || !ts.isObjectLiteralExpression(arg)) {
-            violations.push(`${relModulePath} 的 @Module 元数据必须为静态对象字面量`);
-            continue;
-          }
-
-          for (const prop of arg.properties) {
-            if (ts.isSpreadAssignment(prop)) {
-              violations.push(`${relModulePath} 的 @Module 元数据禁止展开动态对象`);
-              continue;
-            }
-            if (ts.isShorthandPropertyAssignment(prop)) {
-              if (prop.name.text === 'exports') {
-                violations.push(`${relModulePath} 的 exports 必须为静态数组字面量，禁止简写变量`);
-              }
-              continue;
-            }
-            if (!ts.isPropertyAssignment(prop)) continue;
-            if (getPropertyNameText(prop.name) !== 'exports') continue;
-            if (!ts.isArrayLiteralExpression(prop.initializer)) {
-              violations.push(`${relModulePath} 的 exports 必须为静态数组字面量`);
-              continue;
-            }
-            for (const element of prop.initializer.elements) {
-              if (!ts.isIdentifier(element) || !element.text.endsWith('Service')) {
-                violations.push(
-                  `${relModulePath} 的 exports 仅允许导出 *Service，发现: ${element.getText(sourceFile)}`,
-                );
-              }
-            }
-          }
-        }
-      }
-
-      if (moduleDecoratorCount === 0) {
-        violations.push(`${relModulePath} 缺少 @Module(...) 类定义`);
-      }
-    }
-
+  it('所有业务模块 *.module.ts 禁止 @Global() 且 exports 仅允许本模块顶层 *Service', () => {
+    const violations = collectBusinessModulesMetadataViolations(resolve(API_SRC, 'modules'));
     expect(violations).toEqual([]);
+  });
+
+  it('业务模块单层私有子目录槽位与 exports 封装门禁准确拦截违规结构', () => {
+    const fixtureRoot = mkdtempSync(resolve(tmpdir(), 'moelian-api-arch-'));
+    const writeFixture = (relPath: string, content = 'export {};\n') => {
+      const fullPath = resolve(fixtureRoot, relPath);
+      mkdirSync(dirname(fullPath), { recursive: true });
+      writeFileSync(fullPath, content, 'utf8');
+    };
+
+    try {
+      writeFixture(
+        'recommendations/recommendations.module.ts',
+        [
+          "import { Module } from '@nestjs/common';",
+          "import { HotRecallService } from '#modules/recommendations/channels/hot-recall.service.ts';",
+          "import { RecommendationsService } from './recommendations.service.ts';",
+          '@Module({',
+          '  providers: [RecommendationsService, HotRecallService],',
+          '  exports: [RecommendationsService],',
+          '})',
+          'export class RecommendationsModule {}',
+        ].join('\n'),
+      );
+      writeFixture('recommendations/recommendations.service.ts');
+      writeFixture('recommendations/channels/hot-recall.service.ts');
+      writeFixture('recommendations/channels/recall-score.helper.ts');
+      writeFixture('recommendations/channels/recall.constants.ts');
+
+      expect(collectBusinessModulesLayoutViolations(fixtureRoot)).toEqual([]);
+      expect(collectBusinessModulesMetadataViolations(fixtureRoot)).toEqual([]);
+
+      writeFixture('recommendations/services/extra.service.ts');
+      writeFixture('recommendations/BadCase/foo.service.ts');
+      mkdirSync(resolve(fixtureRoot, 'recommendations/empty-dir'));
+      writeFixture('recommendations/channels/nested/deep.service.ts');
+      writeFixture('recommendations/channels/sub.controller.ts');
+      writeFixture('recommendations/channels/sub.repository.ts');
+      writeFixture('recommendations/channels/sub.mapper.ts');
+      writeFixture('recommendations/channels/sub.module.ts');
+      writeFixture(
+        'recommendations/recommendations.module.ts',
+        [
+          "import { Module } from '@nestjs/common';",
+          "import { HotRecallService } from '#modules/recommendations/channels/hot-recall.service.ts';",
+          "import { WorksService } from '#modules/works/works.service.ts';",
+          "import { RecommendationsService } from './recommendations.service.ts';",
+          '@Module({',
+          '  providers: [RecommendationsService, HotRecallService],',
+          '  exports: [RecommendationsService, HotRecallService, WorksService],',
+          '})',
+          'export class RecommendationsModule {}',
+        ].join('\n'),
+      );
+
+      const layoutViolations = collectBusinessModulesLayoutViolations(fixtureRoot);
+      expect(layoutViolations).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining('modules/recommendations/services 禁止按技术分层词命名子目录'),
+          expect.stringContaining('modules/recommendations/BadCase 子目录命名必须使用 kebab-case'),
+          expect.stringContaining('modules/recommendations/empty-dir 禁止保留空子目录'),
+          expect.stringContaining(
+            'modules/recommendations/channels 禁止超过 1 层的嵌套子目录: nested',
+          ),
+          expect.stringContaining(
+            'modules/recommendations/channels/sub.controller.ts 不符合模块私有子目录文件槽位白名单',
+          ),
+          expect.stringContaining(
+            'modules/recommendations/channels/sub.repository.ts 不符合模块私有子目录文件槽位白名单',
+          ),
+          expect.stringContaining(
+            'modules/recommendations/channels/sub.mapper.ts 不符合模块私有子目录文件槽位白名单',
+          ),
+          expect.stringContaining(
+            'modules/recommendations/channels/sub.module.ts 不符合模块私有子目录文件槽位白名单',
+          ),
+        ]),
+      );
+
+      const metadataViolations = collectBusinessModulesMetadataViolations(fixtureRoot);
+      expect(metadataViolations).toEqual([
+        'modules/recommendations/recommendations.module.ts 的 exports 仅允许导出本模块顶层 *Service，禁止导出私有子目录或跨模块实现: HotRecallService',
+        'modules/recommendations/recommendations.module.ts 的 exports 仅允许导出本模块顶层 *Service，禁止导出私有子目录或跨模块实现: WorksService',
+      ]);
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true });
+    }
   });
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {

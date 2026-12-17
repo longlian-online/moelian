@@ -22,5 +22,5 @@
 
 - **UTC 会话一致**：`packages/db/src/client.ts` 的 `createPrismaClient` 默认注入 `-c timezone=UTC`，确保 PostgreSQL 连接会话与 Prisma UTC 语义一致；按北京时间自然日/月分组时在 SQL 层显式 `AT TIME ZONE ${SITE_TIME_ZONE}`。
 - **共享查询过滤器**：模糊匹配与排除条件统一复用 `@moelian/db` 导出的 `containsFilter` 与 `notFilter`，避免产生 `{ contains: undefined }` 空过滤对象或无意义 `LIKE '%%'`。
-- **表写归属矩阵**：每张活跃主表在 `@moelian/api` 内保持单一模块写归属（由 `tests/lint/api-architecture.spec.ts` 强制校验）；新增模型时同步在归属矩阵登记，见 [api.md](./api.md)。软删除可复用唯一标识（如 `User` 的 `username` / `email`）统一采用 PostgreSQL 部分唯一索引（`WHERE deleted_at IS NULL`）表达。
+- **表写归属矩阵**：每张活跃主表在 `@moelian/api` 内保持单一模块写归属（由 `tests/lint/api-architecture.spec.ts` 强制校验）；新增模型时同步在归属矩阵登记，见 [api.md](./api.md)。软删除可复用唯一标识（如 `Admin.username`、`User.email`）统一采用 PostgreSQL 部分唯一索引（`WHERE deleted_at IS NULL`）表达。
 - **迁移单测覆盖**：新增复杂数据迁移或结构变更时，在 `packages/db/tests/` 基于 PGlite 编写迁移回放测试验证空库与存量数据路径。

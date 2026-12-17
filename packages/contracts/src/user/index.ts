@@ -35,7 +35,7 @@ const checkRegistration = authBase
       path: '/user/auth/register/check',
       inputStructure: 'detailed',
       tags: ['User'],
-      summary: '检查用户名和邮箱是否已被注册',
+      summary: '检查邮箱是否已被注册',
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
   )
@@ -53,7 +53,10 @@ const sendCode = authBase
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
   )
-  .errors({ USER_ACCOUNT_CONFLICT: registrationConflictError })
+  .errors({
+    USER_ACCOUNT_CONFLICT: registrationConflictError,
+    USER_MAIL_DAILY_LIMIT: DOMAIN_ERRORS.USER_MAIL_DAILY_LIMIT,
+  })
   .input(z.object({ body: UserSendCodeBodySchema }))
   .output(UserSendCodeResponseSchema);
 

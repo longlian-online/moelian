@@ -25,7 +25,6 @@ import { UserAuthService } from './user-auth.service.ts';
 
 const toUserProfile = (user: AuthUser): UserProfile => ({
   id: user.id,
-  username: user.username,
   nickname: user.nickname,
   email: user.email,
 });

@@ -56,10 +56,11 @@ const submit = async () => {
   <form class="account-form" novalidate :aria-busy="busy" @submit.prevent="submit">
     <v-text-field
       v-model="account"
-      label="用户名或邮箱"
-      name="username"
-      prepend-inner-icon="mdi-account-outline"
-      autocomplete="username"
+      label="邮箱"
+      name="email"
+      type="email"
+      prepend-inner-icon="mdi-email-outline"
+      autocomplete="email"
       autocapitalize="none"
       :spellcheck="false"
       :maxlength="254"

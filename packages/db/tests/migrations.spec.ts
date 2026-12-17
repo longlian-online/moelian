@@ -40,7 +40,6 @@ const EXPECTED_PARTIAL_UNIQUE_INDEXES = [
   'Chapter_work_id_title_active_key',
   'Tag_name_active_key',
   'User_email_active_key',
-  'User_username_active_key',
   'Work_title_active_key',
 ];
 
@@ -52,13 +51,12 @@ const EXPECTED_CHECK_CONSTRAINTS = [
   'UserReadingHistory_manga_pages_non_negative_check',
   'UserReadingHistory_novel_position_range_check',
   'User_email_normalized',
-  'User_username_normalized',
 ];
 
 describe('packages/db migrations replay', () => {
-  it('按时间顺序完整回放全部 19 个迁移，终态 18 表、10 枚举值顺序、伴生约束与分区全部就位', async () => {
+  it('按时间顺序完整回放全部 20 个迁移，终态 18 表、10 枚举值顺序、伴生约束与分区全部就位', async () => {
     const names = await listMigrationNames();
-    expect(names).toHaveLength(19);
+    expect(names).toHaveLength(20);
     expect(names.indexOf(SCHEMA_V2_UPGRADE_MIGRATION)).toBe(12);
     expect(EXPECTED_CORE_TABLES).toHaveLength(18);
     expect(EXPECTED_ENUMS).toHaveLength(10);

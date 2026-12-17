@@ -47,7 +47,8 @@ export const DOMAIN_ERROR_SPECS = {
   CLASSIFICATION_TAG_STALE: { status: 409, message: '部分分类已更新，请重新确认后再提交' },
   RESOURCE_NOT_UPLOADED: { status: 400, message: '资源文件尚未完成上传或大小不符' },
   USER_CODE_INVALID: { status: 400, message: '验证码无效或已过期' },
-  USER_ACCOUNT_CONFLICT: { status: 409, message: '用户名或邮箱已注册' },
+  USER_ACCOUNT_CONFLICT: { status: 409, message: '邮箱已注册' },
+  USER_MAIL_DAILY_LIMIT: { status: 429, message: '今日邮件已达到限额，请明天再试吧～' },
 } as const satisfies Record<string, DomainErrorSpec>;
 
 export type CommonErrorCode = keyof typeof COMMON_ERROR_SPECS;

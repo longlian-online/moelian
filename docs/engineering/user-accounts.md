@@ -22,13 +22,13 @@
 | **鉴权守卫与解耦** | `UserAuthGuard` 响应 `@UserAuth()` / `@OptionalUserAuth()`，通过 `UserSessionVerifierRegistry` 调用 `UserSessionsService`  |
 | **游客与失效语义** | `GET /user/auth/session` 对游客返回 `200 null`；携带已过期、已撤销或禁用账号 Cookie 时自动清 Cookie 并返回 `200 null`      |
 | **全端即时撤销**   | 修改密码、找回密码与注销账号均在同一数据库事务内批量撤销该用户全部活跃会话，并清除当前响应 Cookie                          |
-| **历史会话清理**   | `CleanupScheduler` 每日北京时间 `01:10` 运行 `cleanup.expired_user_sessions`，清理过期或已撤销超 `7` 天的历史会话记录      |
+| **历史会话清理**   | `CleanupScheduler` 每日北京时间 `05:10` 运行 `cleanup.expired_user_sessions`，清理过期或已撤销超 `7` 天的历史会话记录      |
 
 ## 三、账号模型、软删除与安全边界
 
-- **最小字段集（`User` 表）**：包含 `username`、`nickname`（注册默认与 `username` 一致，后续可独立修改）、`email`、`password_hash`（Node 原生 `scrypt` + 随机盐）、`email_verified_at`、`status`（`Active` / `Disabled`）与 `deleted_at`；当前不含读者头像字段。
-- **部分唯一索引与注销重注册**：`username` 与 `email` 均通过 PostgreSQL 部分唯一索引（`WHERE deleted_at IS NULL`）约束活跃账号唯一性。注销账号须先校验当前密码，随后在同一事务内写入 `deleted_at` 并撤销全部会话，原用户名与邮箱即可重新注册。
-- **登录保护与防枚举**：登录支持用户名或邮箱，受账号维度失败退避保护（15 分钟内连续失败 10 次返回 `429 TOO_MANY_REQUESTS`）；登录密码比对采用恒定时间校验，找回密码对不存在或已禁用邮箱静默返回成功且不发信，避免账号枚举。
+- **最小字段集（`User` 表）**：包含 `nickname`（注册时由邮箱本地部分截断至 ≤ 24 字符安全派生，不暴露完整邮箱，后续可独立修改）、`email`、`password_hash`、`email_verified_at`、`status`（`Active` / `Disabled`）与 `deleted_at`；当前不含 `username` 与读者头像字段。
+- **部分唯一索引与注销重注册**：`email` 通过 PostgreSQL 部分唯一索引（`WHERE deleted_at IS NULL`）约束活跃账号唯一性。注销账号须先校验当前密码，随后在同一事务内写入 `deleted_at` 并撤销全部会话，原邮箱即可重新注册。
+- **登录保护与防枚举**：登录使用邮箱与密码，受账号维度失败退避保护（15 分钟内连续失败 10 次返回 `429 TOO_MANY_REQUESTS`）；登录密码比对采用恒定时间校验，找回密码对不存在或已禁用邮箱静默返回成功且不发信，避免账号枚举。
 
 ## 四、邮箱验证码、Redis 风控与邮件驱动
 
@@ -37,7 +37,7 @@
 验证码、风控计数与全站限流统一复用 `REDIS_CLIENT`（非生产环境未配置 `REDIS_URL` 时自动回退进程内内存实现）：
 
 - **验证码生命周期**：6 位数字验证码以哈希形式存入 Redis，TTL `10` 分钟，最多 `5` 次尝试，校验与消费由原子 Lua 脚本一次完成，防止并发重放。
-- **三级发信限频**：单邮箱 `60` 秒重发冷却、单邮箱 `24` 小时上限 `8` 次、全站每小时上限 `200` 次、全站每日上限 `1,000` 次；叠加路由级 `@nestjs/throttler`（`RedisThrottlerStorage`）IP 限流。
+- **三级发信限频**：单邮箱 `60` 秒重发冷却、单邮箱 `24` 小时上限 `8` 次、全站每小时上限 `200` 次、全站每日上限 `400` 次（按 `Asia/Shanghai` 自然日 `00:00` 自动清零，对齐腾讯云 SES 每日 500 封自然日额度；触达上限后对全部请求——含未注册邮箱找回密码——统一拦截返回 `429 USER_MAIL_DAILY_LIMIT`「今日邮件已达到限额，请明天再试吧～」，不再调用外部邮件服务且防止枚举）；叠加路由级 `@nestjs/throttler`（`RedisThrottlerStorage`）IP 限流。
 - **同步限时发码**：`POST /user/auth/code` 在请求内同步投递邮件（10 秒硬总超时，无轮询接口）；投递失败时自动回滚刚刚写入的冷却键、验证码与配额计数，并返回 `503 SERVICE_UNAVAILABLE`。
 
 ### 2. 邮件驱动与 SMTP 配置（`apps/api/src/infra/mail/`）

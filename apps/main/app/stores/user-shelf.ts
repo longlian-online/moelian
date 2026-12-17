@@ -280,6 +280,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const upsertHistory = async (
     workId: number,
     body: UserUpsertHistoryBody,
+    options?: { keepalive?: boolean },
   ): Promise<UserReadingProgressSummary | null> => {
     if (import.meta.server) return null;
     cancelPendingHistorySync(workId);
@@ -287,16 +288,38 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     if (!authStore.isLoggedIn) return null;
     const requestSessionEpoch = sessionEpoch;
     try {
-      const summary = await useUserApi().history.upsert({ params: { workId }, body });
+      const api = useUserApi();
+      const summary = options?.keepalive
+        ? await api.history.upsert({ params: { workId }, body }, { context: { keepalive: true } })
+        : await api.history.upsert({ params: { workId }, body });
       if (requestSessionEpoch !== sessionEpoch) return null;
-      bumpWorkStateEpoch(workId);
       const prev = workStates.value[workId];
-      workStates.value[workId] = {
-        workId,
-        inShelf: prev?.inShelf ?? false,
-        savedAt: prev?.savedAt ?? null,
-        readingProgress: summary,
-      };
+      const shelfMatch = shelfItems.value.find((item) => item.work.id === workId);
+      if (prev) {
+        bumpWorkStateEpoch(workId);
+        workStates.value[workId] = {
+          ...prev,
+          readingProgress: summary,
+        };
+      } else if (shelfMatch) {
+        bumpWorkStateEpoch(workId);
+        workStates.value[workId] = {
+          workId,
+          inShelf: true,
+          savedAt: shelfMatch.savedAt,
+          readingProgress: summary,
+        };
+      }
+      if (shelfMatch) {
+        shelfMatch.readingProgress = summary;
+        shelfMatch.hasNewChapter =
+          shelfMatch.work.lastChapterPublishedAt !== null &&
+          Date.parse(shelfMatch.work.lastChapterPublishedAt) > Date.parse(summary.lastReadAt);
+      }
+      const historyMatch = historyItems.value.find((item) => item.work.id === workId);
+      if (historyMatch) {
+        historyMatch.readingProgress = summary;
+      }
       return summary;
     } catch {
       return null;
