@@ -154,13 +154,47 @@ describe('VerificationService', () => {
     expect(blocked).toMatchObject({ allowed: false, reason: 'quota' });
   });
 
-  it('注入 Redis 客户端时走原子 Lua 脚本与 SET NX EX 冷却锁，全站日上限 400 拦截且不再发信', async () => {
+  it('全站日限额按北京时间自然日 00:00 自动清零，且满载时对未注册找回密码同步拦截防枚举', async () => {
+    const store = new VerificationStoreService(createConfig(), null);
+    const beforeMidnight = new Date('2026-12-16T23:59:50+08:00').getTime();
+
+    // 通过两个早先小时窗口凑满当日 400 封（避开单小时 200 上限干扰跨午夜验证）
+    const windowA = new Date('2026-12-16T20:00:00+08:00').getTime();
+    const windowB = new Date('2026-12-16T22:00:00+08:00').getTime();
+    for (let i = 0; i < 200; i += 1) {
+      expect(await store.acquireSendSlot('register', `u${i}@example.com`, true, windowA)).toEqual({
+        allowed: true,
+      });
+    }
+    for (let i = 200; i < VERIFICATION_GLOBAL_DAILY_LIMIT; i += 1) {
+      expect(await store.acquireSendSlot('register', `u${i}@example.com`, true, windowB)).toEqual({
+        allowed: true,
+      });
+    }
+
+    // 23:59:50 当日满 400 后：已注册与未注册（consumeMailQuota=false）均被 daily_limit 拦截
+    expect(
+      await store.acquireSendSlot('register', 'extra@example.com', true, beforeMidnight),
+    ).toMatchObject({ allowed: false, reason: 'daily_limit' });
+    expect(
+      await store.acquireSendSlot('reset_password', 'ghost@example.com', false, beforeMidnight),
+    ).toMatchObject({ allowed: false, reason: 'daily_limit' });
+
+    // 跨过北京时间 00:00（仅 15 秒后）立即切入次日自然日桶并恢复可用
+    const afterMidnight = new Date('2026-12-17T00:00:05+08:00').getTime();
+    expect(
+      await store.acquireSendSlot('register', 'extra@example.com', true, afterMidnight),
+    ).toEqual({ allowed: true });
+  });
+
+  it('注入 Redis 客户端时走原子 Lua 脚本与 SET NX EX 冷却锁，全站日上限 400 按自然日分桶拦截且防枚举', async () => {
     expect(VERIFICATION_GLOBAL_DAILY_LIMIT).toBe(400);
 
     const set = vi.fn<() => Promise<string | null>>().mockResolvedValue('OK');
+    const get = vi.fn<() => Promise<string | null>>().mockResolvedValue(null);
     const evalMock = vi
-      .fn<() => Promise<unknown>>()
-      .mockResolvedValueOnce([1, 86_400])
+      .fn<(...args: Array<unknown>) => Promise<unknown>>()
+      .mockResolvedValueOnce([1, 90_000])
       .mockResolvedValueOnce([1, 86_400])
       .mockResolvedValueOnce([1, 3_600])
       .mockResolvedValueOnce(1);
@@ -168,12 +202,15 @@ describe('VerificationService', () => {
     const expire = vi.fn<() => Promise<number>>().mockResolvedValue(1);
     const del = vi.fn<() => Promise<number>>().mockResolvedValue(1);
 
-    const fakeRedis = { set, eval: evalMock, hset, expire, del } as unknown as Redis;
+    const fakeRedis = { set, get, eval: evalMock, hset, expire, del } as unknown as Redis;
     const store = new VerificationStoreService(createConfig(), fakeRedis);
+    const fixedNow = new Date('2026-12-16T22:00:00+08:00').getTime();
 
-    expect(await store.acquireSendSlot('register', 'redis@example.com', true)).toEqual({
+    expect(await store.acquireSendSlot('register', 'redis@example.com', true, fixedNow)).toEqual({
       allowed: true,
     });
+    expect(evalMock.mock.calls[0]?.[2]).toBe('test:user:v:quota:global:2026-12-16');
+
     await store.saveCode('register', 'redis@example.com', 'hash-abc', 600);
     expect(await store.verifyAndConsumeCode('register', 'redis@example.com', 'hash-abc')).toBe(
       true,
@@ -218,5 +255,21 @@ describe('VerificationService', () => {
     });
     expect(sendMail).not.toHaveBeenCalled();
     expect(del).toHaveBeenCalledWith('test:user:v:{register:blocked@example.com}:cooldown');
+
+    // 未注册邮箱找回密码（shouldDeliver=false）在全站日限额满载时同样返回 USER_MAIL_DAILY_LIMIT，防枚举
+    get.mockResolvedValueOnce(String(VERIFICATION_GLOBAL_DAILY_LIMIT));
+    await expect(
+      limitedService.sendCode({
+        email: 'ghost@example.com',
+        purpose: 'reset_password',
+        shouldDeliver: false,
+      }),
+    ).rejects.toMatchObject({
+      code: 'USER_MAIL_DAILY_LIMIT',
+      status: 429,
+      message: '今日邮件已达到限额，请明天再试吧～',
+    });
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(del).toHaveBeenCalledWith('test:user:v:{reset_password:ghost@example.com}:cooldown');
   });
 });
