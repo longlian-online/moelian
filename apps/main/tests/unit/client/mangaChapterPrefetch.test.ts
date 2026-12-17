@@ -33,14 +33,18 @@ const createMangaChapterContent = (
 });
 
 describe('createChapterPrefetchStore', () => {
-  it('合并同章节并发单飞请求、预热自然序前 2 页图片，并支持 TTL 过期与强制刷新', async () => {
+  it('合并同章节并发单飞请求、缓存自然序前 2 页图像供单次接管，并支持强制刷新与 TTL 过期', async () => {
     let clock = 1000;
-    const preloadedUrls: Array<string> = [];
+    const preloadedImages = new Map<string, HTMLImageElement>();
     const store = createChapterPrefetchStore({
       maxEntries: 2,
       ttlMs: 10_000,
       now: () => clock,
-      preloadImage: (url) => preloadedUrls.push(url),
+      preloadImage: (url) => {
+        const fakeImg = { src: url } as unknown as HTMLImageElement;
+        preloadedImages.set(url, fakeImg);
+        return fakeImg;
+      },
     });
 
     const pending: { resolve?: (value: PublicChapterContent) => void } = {};
@@ -65,31 +69,37 @@ describe('createChapterPrefetchStore', () => {
 
     const [content] = await Promise.all([activePromise, prefetchPromise]);
     expect(content.chapterId).toBe(2);
-    expect(preloadedUrls).toEqual([
+    expect([...preloadedImages.keys()]).toEqual([
       'https://cdn.example.com/1.webp',
       'https://cdn.example.com/2.webp',
     ]);
 
-    // 命中缓存不重复请求
+    const adoptedFirst = store.consumePrefetchedImage('https://cdn.example.com/1.webp');
+    expect(adoptedFirst).toBe(preloadedImages.get('https://cdn.example.com/1.webp'));
+    expect(store.consumePrefetchedImage('https://cdn.example.com/1.webp')).toBeUndefined();
+
     await store.fetchChapter(2, fetcher);
     expect(fetcher).toHaveBeenCalledTimes(1);
 
-    // bypassCache 强制重新请求
     const freshFetcher = vi.fn<() => Promise<PublicChapterContent>>(async () =>
       createMangaChapterContent(2, [{ url: 'https://cdn.example.com/1.webp' }]),
     );
     await store.fetchChapter(2, freshFetcher, { bypassCache: true });
     expect(freshFetcher).toHaveBeenCalledTimes(1);
 
-    // 超过 TTL 自动失效
     clock += 11_000;
-    expect(store.getCached(2)).toBeUndefined();
+    expect(store.consumePrefetchedImage('https://cdn.example.com/2.webp')).toBeUndefined();
+    await store.fetchChapter(2, freshFetcher);
+    expect(freshFetcher).toHaveBeenCalledTimes(2);
   });
 
-  it('省流/弱网时跳过预取，且静默吞掉预取异常不打断当前阅读', async () => {
+  it('省流与弱网时跳过预取，并静默吞掉预取异常不污染缓存', async () => {
     const preloadedUrls: Array<string> = [];
     const store = createChapterPrefetchStore({
-      preloadImage: (url) => preloadedUrls.push(url),
+      preloadImage: (url) => {
+        preloadedUrls.push(url);
+        return undefined;
+      },
     });
 
     const skippedFetcher = vi.fn<() => Promise<PublicChapterContent>>(async () =>
@@ -102,7 +112,12 @@ describe('createChapterPrefetchStore', () => {
       throw new Error('network down');
     });
     await expect(store.prefetchChapter(4, failingFetcher)).resolves.toBeUndefined();
-    expect(store.getCached(4)).toBeUndefined();
+
+    const recoveryFetcher = vi.fn<() => Promise<PublicChapterContent>>(async () =>
+      createMangaChapterContent(4, [{ url: 'https://cdn.example.com/1.webp' }]),
+    );
+    await store.fetchChapter(4, recoveryFetcher);
+    expect(recoveryFetcher).toHaveBeenCalledTimes(1);
     expect(preloadedUrls).toEqual([]);
   });
 });

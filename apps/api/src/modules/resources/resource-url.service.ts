@@ -21,13 +21,6 @@ export class ResourceUrlService {
     return this.storage.getPublicReadUrl(resource.key);
   }
 
-  async getDirAllObjectUrls(prefix: string): Promise<Array<string>> {
-    const objects = await this.storage.listDirectoryObjects(prefix);
-    return objects
-      .filter((object) => object.size > 0)
-      .map((object) => this.storage.getPublicReadUrl(object.key));
-  }
-
   async getDirAllObjectEntries(prefix: string): Promise<Array<DirectoryObjectUrlEntry>> {
     const normalizedPrefix = normalizeStoragePrefix(prefix);
     const objects = await this.storage.listDirectoryObjects(normalizedPrefix);

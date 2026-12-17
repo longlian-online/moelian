@@ -139,7 +139,6 @@ describe('sortMangaPagesByFilenameNaturalOrder & resolveSortedMangaPages', () =>
       { url: createUrl('2.webp'), width: 800, height: 4000 },
       { url: createUrl('10.webp'), width: 1000, height: 1500 },
     ]);
-    // 确认未原地修改输入数组
     expect(pages[0]?.url).toBe(createUrl('10.webp'));
   });
 

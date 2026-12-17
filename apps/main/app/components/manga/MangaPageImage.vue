@@ -1,42 +1,34 @@
 <script setup lang="ts">
-import type { MangaPageLoadStatus, PreloadPriority } from '~/lib/manga/preload-scheduler';
+import type { MangaPageLoadEntry } from '~/lib/manga/preload-scheduler';
 
 const props = withDefaults(
   defineProps<{
     src: string;
     alt?: string;
-    status: MangaPageLoadStatus;
+    state: Readonly<MangaPageLoadEntry>;
+    imageElement?: HTMLImageElement;
     mounted: boolean;
-    priority?: PreloadPriority;
-    shouldDecode?: boolean;
     aspectRatio?: number;
     fit?: 'width' | 'contain';
   }>(),
   {
     alt: '',
-    priority: 'auto',
+    imageElement: undefined,
     aspectRatio: undefined,
     fit: 'width',
   },
 );
 
 const emit = defineEmits<{
-  loaded: [payload: { width: number; height: number; decoded: boolean }];
-  error: [];
-  cancel: [];
   retry: [];
 }>();
 
-const imgRef = useTemplateRef<HTMLImageElement>('imgRef');
-const wasReadyOnMount = ref(props.status === 'ready');
-let loadToken = 0;
+const slotRef = useTemplateRef<HTMLDivElement>('slotRef');
+let attachedElement: HTMLImageElement | null = null;
+let wasReadyOnMount = props.mounted && props.state.status === 'ready';
+const shouldFadeIn = ref(false);
 
-const shouldRenderImg = computed(
-  () =>
-    props.mounted &&
-    props.src.length > 0 &&
-    (props.status === 'loading' || props.status === 'ready'),
-);
+const isReady = computed(() => props.mounted && props.state.status === 'ready');
 
 const wrapperStyle = computed(() => {
   if (props.fit !== 'width' || !props.aspectRatio || props.aspectRatio <= 0) {
@@ -45,88 +37,83 @@ const wrapperStyle = computed(() => {
   return { aspectRatio: String(props.aspectRatio) };
 });
 
-const finalizeLoad = (img: HTMLImageElement) => {
-  const width = img.naturalWidth;
-  const height = img.naturalHeight;
-  if (width <= 0 || height <= 0) {
-    emit('error');
-    return;
+const imgClassName = computed(() => {
+  const classes = [
+    'manga-page-img',
+    props.fit === 'contain' ? 'manga-page-img--contain' : 'manga-page-img--width',
+  ];
+  if (shouldFadeIn.value) {
+    classes.push('manga-page-img--fade-in');
   }
-  if (props.status !== 'loading') {
-    return;
-  }
+  return classes.join(' ');
+});
 
-  const token = ++loadToken;
-  if (props.shouldDecode && typeof img.decode === 'function') {
-    const finishDecoded = async () => {
-      await img.decode().catch(() => undefined);
-      if (token !== loadToken || !props.mounted || props.status !== 'loading') return;
-      emit('loaded', { width, height, decoded: true });
-    };
-    void finishDecoded();
-    return;
+const detachAttachedElement = () => {
+  const slot = slotRef.value;
+  if (attachedElement && slot && attachedElement.parentNode === slot) {
+    slot.removeChild(attachedElement);
   }
-  emit('loaded', { width, height, decoded: false });
+  attachedElement = null;
 };
 
-const handleImgLoad = (event: Event) => {
-  const target = event.currentTarget;
-  if (!(target instanceof HTMLImageElement)) return;
-  finalizeLoad(target);
-};
+const syncAttachedElement = () => {
+  const slot = slotRef.value;
+  if (!slot || !isReady.value || !props.imageElement) {
+    detachAttachedElement();
+    return;
+  }
 
-const handleImgError = () => {
-  loadToken += 1;
-  emit('error');
-};
+  const nextElement = props.imageElement;
+  nextElement.alt = props.alt;
+  nextElement.draggable = false;
+  nextElement.className = imgClassName.value;
 
-const checkAlreadyComplete = () => {
-  if (!shouldRenderImg.value || props.status !== 'loading') return;
-  void nextTick(() => {
-    const img = imgRef.value;
-    if (img?.complete) {
-      if (img.naturalWidth > 0) {
-        finalizeLoad(img);
-      } else {
-        handleImgError();
-      }
-    }
-  });
+  if (attachedElement !== nextElement || nextElement.parentNode !== slot) {
+    detachAttachedElement();
+    slot.replaceChildren(nextElement);
+    attachedElement = nextElement;
+  }
 };
 
 watch(
   () => props.mounted,
   (mounted, previous) => {
     if (mounted && !previous) {
-      wasReadyOnMount.value = props.status === 'ready';
-      checkAlreadyComplete();
+      wasReadyOnMount = props.state.status === 'ready';
+      shouldFadeIn.value = false;
     } else if (!mounted && previous) {
-      loadToken += 1;
-      if (props.status === 'loading') {
-        emit('cancel');
-      }
+      wasReadyOnMount = false;
+      shouldFadeIn.value = false;
+      detachAttachedElement();
     }
   },
 );
 
 watch(
-  () => [props.status, props.src] as const,
-  ([status]) => {
-    if (status === 'loading') {
-      wasReadyOnMount.value = false;
-      checkAlreadyComplete();
+  () => [props.state.status, props.state.instant, props.mounted] as const,
+  ([status, instant, mounted], previous) => {
+    if (!mounted || status !== 'ready') {
+      if (status !== 'ready') {
+        wasReadyOnMount = false;
+      }
+      shouldFadeIn.value = false;
+      return;
+    }
+    const previousStatus = previous?.[0];
+    if (previousStatus !== 'ready') {
+      shouldFadeIn.value = !wasReadyOnMount && !instant;
     }
   },
+  { immediate: true },
 );
 
-onMounted(checkAlreadyComplete);
+watch(
+  () => [isReady.value, props.imageElement, props.alt, imgClassName.value, slotRef.value] as const,
+  syncAttachedElement,
+  { flush: 'post', immediate: true },
+);
 
-onBeforeUnmount(() => {
-  loadToken += 1;
-  if (props.status === 'loading') {
-    emit('cancel');
-  }
-});
+onBeforeUnmount(detachAttachedElement);
 </script>
 
 <template>
@@ -135,28 +122,24 @@ onBeforeUnmount(() => {
     :class="fit === 'contain' ? 'manga-page-frame--contain' : 'manga-page-frame--width'"
     :style="wrapperStyle"
   >
-    <img
-      v-if="shouldRenderImg"
-      ref="imgRef"
-      :src
-      :alt
-      decoding="async"
-      :fetchpriority="priority"
-      draggable="false"
-      class="manga-page-img"
-      :class="{
-        'manga-page-img--width': fit === 'width',
-        'manga-page-img--contain': fit === 'contain',
-        'manga-page-img--ready': status === 'ready',
-        'manga-page-img--instant': wasReadyOnMount,
-      }"
-      @load="handleImgLoad"
-      @error="handleImgError"
-    />
+    <div
+      ref="slotRef"
+      class="manga-page-slot"
+      :class="fit === 'contain' ? 'manga-page-slot--contain' : 'manga-page-slot--width'"
+    >
+      <img
+        v-if="isReady && !imageElement && src.length > 0"
+        :src
+        :alt
+        decoding="async"
+        draggable="false"
+        :class="imgClassName"
+      />
+    </div>
 
-    <MangaPageSkeleton v-if="mounted && status !== 'ready' && status !== 'error'" />
+    <MangaPageSkeleton v-if="mounted && state.status !== 'ready' && state.status !== 'error'" />
 
-    <div v-else-if="mounted && status === 'error'" class="manga-page-error" role="alert">
+    <div v-else-if="mounted && state.status === 'error'" class="manga-page-error" role="alert">
       <v-icon icon="mdi-image-off-outline" size="44" class="mb-2" />
       <div class="text-subtitle-2 mb-3">图片加载失败</div>
       <v-btn
@@ -176,7 +159,7 @@ onBeforeUnmount(() => {
 .manga-page-frame {
   position: relative;
   overflow: hidden;
-  background: #121212;
+  background: rgb(var(--v-theme-background));
 }
 
 .manga-page-frame--width {
@@ -191,20 +174,29 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
-.manga-page-img {
+.manga-page-slot {
+  width: 100%;
+  height: 100%;
+}
+
+.manga-page-slot--contain {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:deep(.manga-page-img) {
   display: block;
-  opacity: 0;
-  transition: opacity 0.12s ease-out;
   user-select: none;
 }
 
-.manga-page-img--width {
+:deep(.manga-page-img--width) {
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
 
-.manga-page-img--contain {
+:deep(.manga-page-img--contain) {
   max-width: 100%;
   max-height: 100%;
   width: auto;
@@ -212,17 +204,23 @@ onBeforeUnmount(() => {
   object-fit: contain;
 }
 
-.manga-page-img--ready {
-  opacity: 1;
+:deep(.manga-page-img--fade-in) {
+  animation: manga-page-fade-in 0.12s ease-out;
 }
 
-.manga-page-img--instant {
-  transition: none;
+@keyframes manga-page-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .manga-page-img {
-    transition: none;
+  :deep(.manga-page-img--fade-in) {
+    animation: none;
   }
 }
 
@@ -234,8 +232,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: #1c1c1c;
-  color: #e0e0e0;
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
   text-align: center;
 }
 </style>

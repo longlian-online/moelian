@@ -1,25 +1,22 @@
 <script setup lang="ts">
 import type { PublicChapterMangaPage, PublicWorkChapterItem } from '@moelian/contracts/public';
 import { computeMedianAspectRatio } from '~/lib/manga/preload-policy';
+import type { ReadingDirection } from '~/lib/manga/preload-policy';
 import {
   buildVerticalPreloadTargets,
-  computeScrollAnchorDelta,
+  computeAnchoredScrollDelta,
   computeVerticalMountedIndices,
   resolveVerticalActivePage,
 } from '~/lib/manga/vertical-tracking';
 import type { VerticalPageRect } from '~/lib/manga/vertical-tracking';
 
-const propsList = withDefaults(
+const props = withDefaults(
   defineProps<{
-    data: Array<string>;
+    pages: Array<PublicChapterMangaPage>;
     chapters: Array<PublicWorkChapterItem>;
-    sortedUrls?: Array<string>;
-    pages?: Array<PublicChapterMangaPage>;
     initialPageIndex?: number;
   }>(),
   {
-    sortedUrls: () => [],
-    pages: () => [],
     initialPageIndex: 0,
   },
 );
@@ -31,24 +28,17 @@ defineSlots<{ chapterEnd?(): unknown }>();
 
 const BOTTOM_THRESHOLD_PX = 24;
 const SCROLL_DIRECTION_DELTA_PX = 4;
+const FALLBACK_CONTAINER_WIDTH_PX = 720;
+const DESKTOP_CONTAINER_WIDTH_RATIO = 0.5;
+const FALLBACK_VIEWPORT_HEIGHT_PX = 900;
 
 const { isMobile } = useDevice();
 
-const sortedPages = computed<Array<PublicChapterMangaPage>>(() => {
-  if (propsList.pages.length > 0) {
-    return propsList.pages;
-  }
-  return resolveSortedMangaPages(
-    undefined,
-    propsList.sortedUrls.length > 0 ? propsList.sortedUrls : propsList.data,
-  );
-});
-
-const chapterLength = computed(() => sortedPages.value.length);
+const chapterLength = computed(() => props.pages.length);
 
 const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
 const currentIndex = ref(0);
-const scrollDirection = ref<1 | -1>(1);
+const travelDirection = ref<ReadingDirection>(1);
 const sheetRefs = ref<Array<HTMLElement | undefined>>([]);
 const containerRef = useTemplateRef<{ $el?: unknown }>('containerRef');
 const measuredRatios = ref<Record<number, number>>({});
@@ -61,14 +51,51 @@ const intersectingIndices = new Set<number>();
 const elementIndexMap = new WeakMap<Element, number>();
 let observer: IntersectionObserver | null = null;
 let syncFrame = 0;
+let settleFrame = 0;
+let restoreFrame = 0;
 let lastScrollY = 0;
+let disposed = false;
+const isDisposed = (): boolean => disposed;
 
-const loader = useMangaImageLoader(sortedPages);
+const handlePageLoaded = (index: number, dimensions: { width: number; height: number }) => {
+  if (isDisposed()) return;
+  const page = props.pages[index];
+  if (page?.width && page.height) return;
+  if (dimensions.width <= 0 || dimensions.height <= 0) return;
+
+  const activeEl = sheetRefs.value[currentIndex.value];
+  const activeTopBefore = activeEl?.getBoundingClientRect().top;
+
+  measuredRatios.value = {
+    ...measuredRatios.value,
+    [index]: dimensions.width / dimensions.height,
+  };
+
+  if (activeEl && activeTopBefore !== undefined) {
+    void nextTick(() => {
+      if (isDisposed()) return;
+      const delta = computeAnchoredScrollDelta({
+        activeTopBefore,
+        activeTopAfter: activeEl.getBoundingClientRect().top,
+        isUserSliding: isUserSliding.value,
+        isRestoring: isRestoring.value,
+      });
+      if (delta !== 0) {
+        window.scrollBy(0, delta);
+        lastScrollY = Math.max(0, window.scrollY);
+      }
+    });
+  }
+};
+
+const loader = useMangaImageLoader(() => props.pages, {
+  onPageLoaded: handlePageLoaded,
+});
 
 const chapterMedianRatio = computed(() => {
   const ratios: Array<number> = [];
-  for (let index = 0; index < sortedPages.value.length; index += 1) {
-    const page = sortedPages.value[index];
+  for (let index = 0; index < props.pages.length; index += 1) {
+    const page = props.pages[index];
     if (page?.width && page.height) {
       ratios.push(page.width / page.height);
       continue;
@@ -82,7 +109,7 @@ const chapterMedianRatio = computed(() => {
 });
 
 const getPageAspectRatio = (index: number): number => {
-  const page = sortedPages.value[index];
+  const page = props.pages[index];
   if (page?.width && page.height) {
     return page.width / page.height;
   }
@@ -94,8 +121,10 @@ const getContainerWidth = (): number => {
   if (rootEl instanceof HTMLElement && rootEl.clientWidth > 0) {
     return rootEl.clientWidth;
   }
-  if (typeof window === 'undefined') return 720;
-  return isMobile.value ? window.innerWidth : Math.round(window.innerWidth * 0.5);
+  if (typeof window === 'undefined') return FALLBACK_CONTAINER_WIDTH_PX;
+  return isMobile.value
+    ? window.innerWidth
+    : Math.round(window.innerWidth * DESKTOP_CONTAINER_WIDTH_RATIO);
 };
 
 const estimatePageHeight = (index: number): number => {
@@ -107,6 +136,7 @@ const estimatePageHeight = (index: number): number => {
 };
 
 const syncPreloadWindow = (overrideVisible?: Array<number>) => {
+  if (isDisposed()) return;
   const totalPages = chapterLength.value;
   if (totalPages <= 0) {
     mountedIndices.value = new Set();
@@ -117,14 +147,15 @@ const syncPreloadWindow = (overrideVisible?: Array<number>) => {
 
   const visibleIndices =
     overrideVisible ?? [...intersectingIndices].toSorted((left, right) => left - right);
-  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 900;
+  const viewportHeight =
+    typeof window !== 'undefined' ? window.innerHeight : FALLBACK_VIEWPORT_HEIGHT_PX;
   const policy = loader.policy.value;
 
   const targets = buildVerticalPreloadTargets({
     visibleIndices,
     currentIndex: currentIndex.value,
     totalPages,
-    direction: scrollDirection.value,
+    direction: travelDirection.value,
     viewportHeight,
     getPageHeight: estimatePageHeight,
     policy,
@@ -145,13 +176,13 @@ const syncPreloadWindow = (overrideVisible?: Array<number>) => {
 
 const updateActivePageAndWindow = () => {
   syncFrame = 0;
-  if (isUserSliding.value) return;
+  if (isDisposed() || isUserSliding.value || isRestoring.value) return;
 
   const y = Math.max(0, window.scrollY);
   const deltaY = y - lastScrollY;
   lastScrollY = y;
   if (Math.abs(deltaY) >= SCROLL_DIRECTION_DELTA_PX) {
-    scrollDirection.value = deltaY > 0 ? 1 : -1;
+    travelDirection.value = deltaY > 0 ? 1 : -1;
   }
 
   const viewportHeight = window.innerHeight;
@@ -171,22 +202,19 @@ const updateActivePageAndWindow = () => {
     pageRects.push({ index, top: rect.top, bottom: rect.bottom });
   }
 
-  if (!isRestoring.value) {
-    const resolved = resolveVerticalActivePage({
-      pageRects,
-      viewportHeight,
-      totalPages: chapterLength.value,
-      atDocumentBottom,
-      fallbackIndex: currentIndex.value,
-    });
-    currentIndex.value = resolved;
-  }
+  currentIndex.value = resolveVerticalActivePage({
+    pageRects,
+    viewportHeight,
+    totalPages: chapterLength.value,
+    atDocumentBottom,
+    fallbackIndex: currentIndex.value,
+  });
 
   syncPreloadWindow();
 };
 
 const scheduleSync = () => {
-  if (!syncFrame) {
+  if (!syncFrame && !isDisposed()) {
     syncFrame = requestAnimationFrame(updateActivePageAndWindow);
   }
 };
@@ -220,70 +248,44 @@ const setItemRef = (el: Element | ComponentPublicInstance | null, index: number)
   observeElement(domEl, index);
 };
 
-const handlePageLoaded = (
-  index: number,
-  payload: { width: number; height: number; decoded: boolean },
-) => {
-  const page = sortedPages.value[index];
-  const hasKnownApiDimensions = Boolean(page?.width && page.height);
-
-  if (!hasKnownApiDimensions && payload.width > 0 && payload.height > 0) {
-    const el = sheetRefs.value[index];
-    const rectBefore = el?.getBoundingClientRect();
-    const heightBefore = rectBefore?.height ?? 0;
-    const rectTopBefore = rectBefore?.top ?? 0;
-    const nextRatio = payload.width / payload.height;
-
-    measuredRatios.value = { ...measuredRatios.value, [index]: nextRatio };
-
-    if (el) {
-      void nextTick(() => {
-        const heightAfter = el.getBoundingClientRect().height;
-        const delta = computeScrollAnchorDelta({
-          pageIndex: index,
-          activeIndex: currentIndex.value,
-          rectTopBefore,
-          heightBefore,
-          heightAfter,
-          isUserSliding: isUserSliding.value,
-          isRestoring: isRestoring.value,
-        });
-        if (delta !== 0) {
-          window.scrollBy(0, delta);
-          lastScrollY = Math.max(0, window.scrollY);
-        }
-      });
-    }
+const scrollToImage = async (index: number) => {
+  const targetElement = sheetRefs.value[index];
+  if (!targetElement) {
+    isUserSliding.value = false;
+    return;
   }
-
-  loader.markLoaded(index, payload);
+  await goTo(targetElement, {
+    duration: 0,
+    offset: 0,
+  });
+  if (isDisposed()) return;
+  lastScrollY = Math.max(0, window.scrollY);
+  if (settleFrame) {
+    cancelAnimationFrame(settleFrame);
+  }
+  settleFrame = requestAnimationFrame(() => {
+    settleFrame = 0;
+    if (isDisposed()) return;
+    isUserSliding.value = false;
+    syncPreloadWindow([index]);
+  });
 };
 
 const onSliderStart = () => {
   isUserSliding.value = true;
+  loader.setPaused(true);
 };
 
-const onSliderEnd = () => {
-  scrollDirection.value = 1;
-  syncPreloadWindow([currentIndex.value]);
-  void scrollToImage(currentIndex.value);
-};
-
-const scrollToImage = async (index: number) => {
-  const targetElement = sheetRefs.value[index];
-  if (targetElement) {
-    await goTo(targetElement, {
-      duration: 0,
-      offset: 0,
-    });
-    lastScrollY = Math.max(0, window.scrollY);
-    requestAnimationFrame(() => {
-      isUserSliding.value = false;
-      syncPreloadWindow([index]);
-    });
-  } else {
-    isUserSliding.value = false;
-  }
+const onSliderEnd = (finalIndex: number) => {
+  const clamped = Math.min(
+    Math.max(0, Math.floor(finalIndex)),
+    Math.max(0, chapterLength.value - 1),
+  );
+  currentIndex.value = clamped;
+  travelDirection.value = 1;
+  syncPreloadWindow([clamped]);
+  loader.setPaused(false);
+  void scrollToImage(clamped);
 };
 
 watch(currentIndex, (newIndex) => {
@@ -299,7 +301,7 @@ watch(currentIndex, (newIndex) => {
 watch(
   () => loader.policy.value,
   () => {
-    if (!isUserSliding.value) {
+    if (!isUserSliding.value && !isRestoring.value) {
       syncPreloadWindow();
     }
   },
@@ -336,24 +338,31 @@ onMounted(() => {
   window.addEventListener('scroll', scheduleSync, { passive: true });
   window.addEventListener('resize', scheduleSync, { passive: true });
 
-  void nextTick(() => {
+  const restoreInitialPosition = async () => {
+    await nextTick();
+    if (isDisposed()) return;
     const initialIndex = Math.min(
-      Math.max(0, Math.floor(propsList.initialPageIndex)),
+      Math.max(0, Math.floor(props.initialPageIndex)),
       Math.max(0, chapterLength.value - 1),
     );
     currentIndex.value = initialIndex;
     syncPreloadWindow([initialIndex]);
     if (initialIndex > 0) {
-      void scrollToImage(initialIndex);
+      await scrollToImage(initialIndex);
+      if (isDisposed()) return;
     }
-    requestAnimationFrame(() => {
+    restoreFrame = requestAnimationFrame(() => {
+      restoreFrame = 0;
+      if (isDisposed()) return;
       isRestoring.value = false;
       lastScrollY = Math.max(0, window.scrollY);
     });
-  });
+  };
+  void restoreInitialPosition();
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
   observer?.disconnect();
   observer = null;
   window.removeEventListener('scroll', scheduleSync);
@@ -362,6 +371,14 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(syncFrame);
     syncFrame = 0;
   }
+  if (settleFrame) {
+    cancelAnimationFrame(settleFrame);
+    settleFrame = 0;
+  }
+  if (restoreFrame) {
+    cancelAnimationFrame(restoreFrame);
+    restoreFrame = 0;
+  }
 });
 </script>
 
@@ -369,23 +386,19 @@ onBeforeUnmount(() => {
   <v-container ref="containerRef" :style="{ width: !isMobile ? '50%' : '100%' }" class="pa-0">
     <v-sheet color="transparent" @contextmenu.prevent="sheet = !sheet">
       <div
-        v-for="(page, index) in sortedPages"
-        :key="page.url"
+        v-for="(page, index) in props.pages"
+        :key="page.url || `page-${index}`"
         :ref="(el) => setItemRef(el, index)"
         class="manga-page-sheet"
       >
         <MangaPageImage
-          :src="page.url || publicAssets.imageError"
+          :src="page.url"
           :alt="`第 ${index + 1} 页`"
-          :status="loader.getPageState(index).status"
-          :priority="loader.getPageState(index).priority"
-          :should-decode="loader.getPageState(index).shouldDecode"
+          :state="loader.getPageState(index)"
+          :image-element="loader.getImageElement(index)"
           :mounted="mountedIndices.has(index)"
           :aspect-ratio="getPageAspectRatio(index)"
           fit="width"
-          @loaded="handlePageLoaded(index, $event)"
-          @error="loader.markError(index)"
-          @cancel="loader.cancelInFlight(index)"
           @retry="loader.retryPage(index)"
         />
       </div>
@@ -393,7 +406,7 @@ onBeforeUnmount(() => {
 
     <slot name="chapterEnd" />
 
-    <MangaReaderBottomSheet v-model="sheet" :chapters="propsList.chapters">
+    <MangaReaderBottomSheet v-model="sheet" :chapters="props.chapters">
       <template #pageSlider>
         <v-slider
           v-model="currentIndex"
@@ -421,6 +434,6 @@ onBeforeUnmount(() => {
 <style scoped>
 .manga-page-sheet {
   width: 100%;
-  background: #121212;
+  background: rgb(var(--v-theme-background));
 }
 </style>

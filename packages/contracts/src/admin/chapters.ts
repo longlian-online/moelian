@@ -7,6 +7,8 @@ import {
   ChapterUploadFileSchema,
   ChapterUploadFilesSchema,
   createPaginatedSchema,
+  hasIncompleteImageDimensions,
+  INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
   IsoDateTimeSchema,
   MangaPageDimensionValueSchema,
   NOVEL_IMAGE_NAME_PATTERN,
@@ -259,11 +261,11 @@ export const AdminChapterUpdateMangaPagesBodySchema = z
     for (let index = 0; index < data.pages.length; index += 1) {
       const page = data.pages[index];
       if (page?.source !== 'uploaded') continue;
-      if ((page.width === undefined) !== (page.height === undefined)) {
+      if (hasIncompleteImageDimensions(page)) {
         ctx.addIssue({
           code: 'custom',
           path: ['pages', index],
-          message: '图片宽高必须成对提供',
+          message: INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
         });
       }
     }

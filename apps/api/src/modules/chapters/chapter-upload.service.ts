@@ -6,7 +6,6 @@ import { AppError } from '#infra/errors/app-error.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { UPLOAD_STORAGE_ORCHESTRATOR } from '#infra/storage/storage.tokens.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
-import type { ResourceWithMangaMeta } from '#modules/resources/resources.service.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import type {
   AdminChapterInitMangaPagesUploadBody,
@@ -230,8 +229,7 @@ export class ChapterUploadService {
           prefix,
           manifest.totalBytes,
           tx,
-          undefined,
-          mangaPagesMeta,
+          { mangaPagesMeta },
         );
 
         if (target === null || target.title !== resolvedTitle) {
@@ -325,7 +323,7 @@ export class ChapterUploadService {
     body: AdminChapterInitMangaPagesUploadBody,
   ): Promise<AdminChapterInitMangaPagesUploadOutput> {
     const chapter = await this.requireActiveMangaChapter(chapterId);
-    const currentResource = await this.requireActiveProductResource(chapter.product_id);
+    const currentResource = await this.resourcesService.requireActive(chapter.product_id);
     if (currentResource.id !== body.originalProductId) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '章节画页已被其他操作更新，请重新加载后再编辑');
     }
@@ -374,7 +372,9 @@ export class ChapterUploadService {
     uploaderId: number,
   ): Promise<AdminChapterUpdateMangaPagesOutput> {
     const chapter = await this.requireActiveMangaChapter(chapterId);
-    const currentResource = await this.requireActiveProductResourceWithMeta(chapter.product_id);
+    const currentResource = await this.resourcesService.requireActiveWithMangaMeta(
+      chapter.product_id,
+    );
     if (currentResource.id !== body.originalProductId) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '章节画页已被其他操作更新，请重新加载后再编辑');
     }
@@ -512,8 +512,7 @@ export class ChapterUploadService {
         newPrefix,
         expectedCandidateSize,
         tx,
-        totalBytes,
-        nextMangaPagesMeta,
+        { finalSize: totalBytes, mangaPagesMeta: nextMangaPagesMeta },
       );
       await tx.chapter.update({
         where: { id: chapter.id },
@@ -560,33 +559,6 @@ export class ChapterUploadService {
       work_id: chapter.work_id,
       product_id: chapter.product_id,
     };
-  }
-
-  private async requireActiveProductResource(productId: number | null): Promise<Resource> {
-    if (productId === null) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    const resource = await this.resourcesService.findById(productId, ResourceStatus.Active);
-    if (!resource) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    return resource;
-  }
-
-  private async requireActiveProductResourceWithMeta(
-    productId: number | null,
-  ): Promise<ResourceWithMangaMeta> {
-    if (productId === null) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    const resource = await this.resourcesService.findByIdWithMangaMeta(
-      productId,
-      ResourceStatus.Active,
-    );
-    if (!resource) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    return resource;
   }
 
   private async requireOwnedChapterPendingCandidate(

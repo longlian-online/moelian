@@ -55,7 +55,6 @@ export const sortUrlArrayByFilenameNaturalOrder = (
   return urlsArray;
 };
 
-/** 按文件名自然序稳定排序漫画页对象，保持每页 url 与宽高绑定不漂移。 */
 export const sortMangaPagesByFilenameNaturalOrder = (
   pages: Array<PublicChapterMangaPage> | null | undefined,
 ): Array<PublicChapterMangaPage> => {

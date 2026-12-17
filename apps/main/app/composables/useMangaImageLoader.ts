@@ -1,25 +1,14 @@
 import type { PublicChapterMangaPage } from '@moelian/contracts/public';
+import { consumePrefetchedMangaImage } from '~/lib/manga/chapter-prefetch';
 import {
-  getBrowserNetworkConnection,
-  readBrowserNetworkHint,
-  resolvePreloadPolicy,
-} from '~/lib/manga/preload-policy';
-import type { MangaPreloadPolicy, NetworkConnectionHint } from '~/lib/manga/preload-policy';
-import { createMangaPreloadScheduler } from '~/lib/manga/preload-scheduler';
+  createMangaPreloadScheduler,
+  IDLE_MANGA_PAGE_LOAD_ENTRY,
+} from '~/lib/manga/preload-scheduler';
 import type {
   MangaPageLoadEntry,
   MangaPreloadScheduler,
   PreloadTarget,
 } from '~/lib/manga/preload-scheduler';
-
-const IDLE_PAGE_STATE: Readonly<MangaPageLoadEntry> = {
-  status: 'idle',
-  priority: 'auto',
-  shouldDecode: false,
-  attempts: 0,
-  retryCount: 0,
-  decoded: false,
-};
 
 export interface UseMangaImageLoaderOptions {
   onPageLoaded?: (index: number, dimensions: { width: number; height: number }) => void;
@@ -29,18 +18,13 @@ export const useMangaImageLoader = (
   pages: MaybeRefOrGetter<Array<PublicChapterMangaPage>>,
   options: UseMangaImageLoaderOptions = {},
 ) => {
-  const { isMobile } = useDevice();
-  const networkHint = ref<NetworkConnectionHint>(
-    import.meta.client ? readBrowserNetworkHint() : {},
-  );
-  const policy = computed<MangaPreloadPolicy>(() =>
-    resolvePreloadPolicy(isMobile.value, networkHint.value),
-  );
+  const policy = useMangaPreloadPolicy();
 
   const pageStates = shallowRef<Array<MangaPageLoadEntry>>([]);
   let scheduler: MangaPreloadScheduler | null = null;
   let latestMountedIndices: ReadonlySet<number> = new Set();
   let latestTargets: Array<PreloadTarget> = [];
+  let latestPaused = false;
 
   const urlsKey = computed(() =>
     toValue(pages)
@@ -54,12 +38,14 @@ export const useMangaImageLoader = (
     scheduler = createMangaPreloadScheduler({
       urls,
       concurrency: policy.value.concurrency,
+      adoptPrefetchedImage: consumePrefetchedMangaImage,
       onChange: (nextStates) => {
         pageStates.value = nextStates;
       },
       onPageLoaded: options.onPageLoaded,
     });
     pageStates.value = scheduler.getStates();
+    scheduler.setPaused(latestPaused);
     scheduler.setMountedIndices(latestMountedIndices);
     if (latestTargets.length > 0) {
       scheduler.setTargets(latestTargets);
@@ -73,20 +59,10 @@ export const useMangaImageLoader = (
     (nextConcurrency) => {
       scheduler?.setConcurrency(nextConcurrency);
     },
+    { flush: 'sync' },
   );
 
-  const handleConnectionChange = () => {
-    networkHint.value = readBrowserNetworkHint();
-  };
-
-  onMounted(() => {
-    const connection = getBrowserNetworkConnection();
-    connection?.addEventListener?.('change', handleConnectionChange);
-  });
-
   onBeforeUnmount(() => {
-    const connection = getBrowserNetworkConnection();
-    connection?.removeEventListener?.('change', handleConnectionChange);
     scheduler?.dispose();
     scheduler = null;
   });
@@ -101,19 +77,9 @@ export const useMangaImageLoader = (
     scheduler?.setTargets(targets);
   };
 
-  const markLoaded = (
-    index: number,
-    info: { width: number; height: number; decoded?: boolean },
-  ) => {
-    scheduler?.markLoaded(index, info);
-  };
-
-  const markError = (index: number) => {
-    scheduler?.markError(index);
-  };
-
-  const cancelInFlight = (index: number) => {
-    scheduler?.cancelInFlight(index);
+  const setPaused = (paused: boolean) => {
+    latestPaused = paused;
+    scheduler?.setPaused(paused);
   };
 
   const retryPage = (index: number) => {
@@ -121,17 +87,18 @@ export const useMangaImageLoader = (
   };
 
   const getPageState = (index: number): Readonly<MangaPageLoadEntry> =>
-    pageStates.value[index] ?? IDLE_PAGE_STATE;
+    pageStates.value[index] ?? IDLE_MANGA_PAGE_LOAD_ENTRY;
+
+  const getImageElement = (index: number): HTMLImageElement | undefined =>
+    scheduler?.getImageElement(index);
 
   return {
     policy,
-    pageStates,
     getPageState,
+    getImageElement,
     setMountedIndices,
     setTargets,
-    markLoaded,
-    markError,
-    cancelInFlight,
+    setPaused,
     retryPage,
   };
 };

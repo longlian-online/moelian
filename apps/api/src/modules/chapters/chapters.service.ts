@@ -42,7 +42,6 @@ import {
   isUniqueConstraintError,
   Prisma,
   PublishStatus,
-  ResourceStatus,
 } from '@moelian/db';
 import {
   extractChapterPrefix,
@@ -104,7 +103,7 @@ export class ChaptersService {
     const indexChapters = await this.listVisibleForWorkIndex(chapter.work_id);
 
     if (chapter.work.content_type === ContentType.Manga) {
-      const resource = await this.requireActiveProductResourceWithMeta(chapter.product_id);
+      const resource = await this.resourcesService.requireActiveWithMangaMeta(chapter.product_id);
       const entries = await this.resourceUrlService.getDirAllObjectEntries(resource.key);
       const dimensionsByName = parseMangaPagesMeta(resource.mangaMeta?.pages_meta);
       const pages: Array<PublicChapterMangaPage> = entries.map((entry) => {
@@ -116,7 +115,7 @@ export class ChaptersService {
       return this.mapper.toPublicMangaContent(chapter, indexChapters, pages);
     }
 
-    const resource = await this.requireActiveProductResource(chapter.product_id);
+    const resource = await this.resourcesService.requireActive(chapter.product_id);
     const resolvedBlocks = await this.readResolvedNovelBlocks(resource.key);
     const blocks: Array<PublicChapterNovelBlock> = resolvedBlocks.map((block) =>
       block.type === 'text'
@@ -171,12 +170,12 @@ export class ChaptersService {
     }
 
     if (chapter.work.content_type === ContentType.Manga) {
-      const resource = await this.requireActiveProductResourceWithMeta(chapter.product_id);
+      const resource = await this.resourcesService.requireActiveWithMangaMeta(chapter.product_id);
       const pages = await this.readMangaPreviewPages(resource.key, resource.mangaMeta?.pages_meta);
       return this.mapper.toAdminMangaPreview(chapter, resource.id, pages);
     }
 
-    const resource = await this.requireActiveProductResource(chapter.product_id);
+    const resource = await this.resourcesService.requireActive(chapter.product_id);
     const blocks = await this.readResolvedNovelBlocks(resource.key);
     return this.mapper.toAdminNovelPreview(chapter, blocks);
   }
@@ -423,7 +422,7 @@ export class ChaptersService {
       throw new AppError('BAD_REQUEST', '仅小说章节支持在线编辑正文');
     }
 
-    const currentResource = await this.requireActiveProductResource(chapter.product_id);
+    const currentResource = await this.resourcesService.requireActive(chapter.product_id);
     const oldPrefix = normalizeStoragePrefix(currentResource.key);
     const existingObjects = await this.storage.listDirectoryObjects(oldPrefix);
     const imageFiles: Array<{ name: string; size: number }> = [];
@@ -583,31 +582,6 @@ export class ChaptersService {
         word_count: true,
       },
     });
-  }
-
-  private async requireActiveProductResource(productId: number | null) {
-    if (productId === null) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    const resource = await this.resourcesService.findById(productId, ResourceStatus.Active);
-    if (!resource) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    return resource;
-  }
-
-  private async requireActiveProductResourceWithMeta(productId: number | null) {
-    if (productId === null) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    const resource = await this.resourcesService.findByIdWithMangaMeta(
-      productId,
-      ResourceStatus.Active,
-    );
-    if (!resource) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    return resource;
   }
 
   private async readMangaPreviewPages(

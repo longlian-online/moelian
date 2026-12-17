@@ -1,3 +1,5 @@
+export type ReadingDirection = 1 | -1;
+
 export interface NetworkConnectionHint {
   saveData?: boolean;
   effectiveType?: string;
@@ -26,28 +28,100 @@ const MIN_ESTIMATED_ASPECT_RATIO = 0.2;
 const MAX_ESTIMATED_ASPECT_RATIO = 2.0;
 
 const CONSTRAINED_NETWORK_TYPES = new Set(['slow-2g', '2g']);
+const MODERATE_NETWORK_TYPE = '3g';
 
-interface NavigatorWithConnection extends Navigator {
-  connection?: {
-    saveData?: boolean;
-    effectiveType?: string;
-    addEventListener?: (type: 'change', listener: () => void) => void;
-    removeEventListener?: (type: 'change', listener: () => void) => void;
-  };
+const CONSTRAINED_POLICY = {
+  concurrency: 2,
+  verticalAheadScreens: 1,
+  verticalBehindScreens: 0.5,
+  verticalMinAheadPages: 1,
+  verticalMaxAheadPages: 3,
+  verticalMaxBehindPages: 1,
+  singleLookaheadPages: 2,
+  singleLookbehindPages: 1,
+  doubleLookaheadSpreads: 1,
+  doubleLookbehindSpreads: 1,
+  decodeAheadPages: 1,
+  decodeAheadSpreads: 1,
+  recycleThreshold: 36,
+  recycleRadius: 8,
+  allowChapterPrefetch: false,
+} as const satisfies MangaPreloadPolicy;
+
+const MOBILE_POLICY = {
+  concurrency: 3,
+  verticalAheadScreens: 2.5,
+  verticalBehindScreens: 1,
+  verticalMinAheadPages: 2,
+  verticalMaxAheadPages: 6,
+  verticalMaxBehindPages: 2,
+  singleLookaheadPages: 4,
+  singleLookbehindPages: 1,
+  doubleLookaheadSpreads: 2,
+  doubleLookbehindSpreads: 1,
+  decodeAheadPages: 2,
+  decodeAheadSpreads: 1,
+  recycleThreshold: 40,
+  recycleRadius: 10,
+  allowChapterPrefetch: true,
+} as const satisfies MangaPreloadPolicy;
+
+const DESKTOP_POLICY = {
+  concurrency: 4,
+  verticalAheadScreens: 3,
+  verticalBehindScreens: 1,
+  verticalMinAheadPages: 2,
+  verticalMaxAheadPages: 8,
+  verticalMaxBehindPages: 2,
+  singleLookaheadPages: 5,
+  singleLookbehindPages: 2,
+  doubleLookaheadSpreads: 3,
+  doubleLookbehindSpreads: 1,
+  decodeAheadPages: 2,
+  decodeAheadSpreads: 1,
+  recycleThreshold: 60,
+  recycleRadius: 14,
+  allowChapterPrefetch: true,
+} as const satisfies MangaPreloadPolicy;
+
+interface NetworkChangeSource {
+  addEventListener: (type: 'change', listener: () => void) => void;
+  removeEventListener: (type: 'change', listener: () => void) => void;
 }
 
-export const getBrowserNetworkConnection = () => {
-  if (typeof navigator === 'undefined') return undefined;
-  return (navigator as NavigatorWithConnection).connection;
+const getRawNavigatorConnection = (): unknown => {
+  if (typeof navigator === 'undefined' || !('connection' in navigator)) return undefined;
+  return navigator.connection;
 };
 
+const isNetworkChangeSource = (value: unknown): value is NetworkChangeSource =>
+  typeof value === 'object' &&
+  value !== null &&
+  'addEventListener' in value &&
+  typeof value.addEventListener === 'function' &&
+  'removeEventListener' in value &&
+  typeof value.removeEventListener === 'function';
+
 export const readBrowserNetworkHint = (): NetworkConnectionHint => {
-  const connection = getBrowserNetworkConnection();
-  if (!connection) return {};
+  const raw = getRawNavigatorConnection();
+  if (typeof raw !== 'object' || raw === null) return {};
   return {
-    saveData: connection.saveData === true,
+    saveData: 'saveData' in raw && raw.saveData === true,
     effectiveType:
-      typeof connection.effectiveType === 'string' ? connection.effectiveType : undefined,
+      'effectiveType' in raw && typeof raw.effectiveType === 'string'
+        ? raw.effectiveType
+        : undefined,
+  };
+};
+
+export const subscribeBrowserNetworkChange = (listener: () => void): (() => void) => {
+  const raw = getRawNavigatorConnection();
+  if (!isNetworkChangeSource(raw)) {
+    return () => {};
+  }
+  raw.addEventListener('change', listener);
+  return () => {
+    raw.removeEventListener('change', listener);
   };
 };
 
@@ -60,62 +134,12 @@ export const resolvePreloadPolicy = (
   network: NetworkConnectionHint = {},
 ): MangaPreloadPolicy => {
   if (isConstrainedNetwork(network)) {
-    return {
-      concurrency: 2,
-      verticalAheadScreens: 1,
-      verticalBehindScreens: 0.5,
-      verticalMinAheadPages: 1,
-      verticalMaxAheadPages: 3,
-      verticalMaxBehindPages: 1,
-      singleLookaheadPages: 2,
-      singleLookbehindPages: 1,
-      doubleLookaheadSpreads: 1,
-      doubleLookbehindSpreads: 1,
-      decodeAheadPages: 1,
-      decodeAheadSpreads: 1,
-      recycleThreshold: 36,
-      recycleRadius: 8,
-      allowChapterPrefetch: false,
-    };
+    return CONSTRAINED_POLICY;
   }
-
-  if (isMobile || network.effectiveType === '3g') {
-    return {
-      concurrency: 3,
-      verticalAheadScreens: 2.5,
-      verticalBehindScreens: 1,
-      verticalMinAheadPages: 2,
-      verticalMaxAheadPages: 6,
-      verticalMaxBehindPages: 2,
-      singleLookaheadPages: 4,
-      singleLookbehindPages: 1,
-      doubleLookaheadSpreads: 2,
-      doubleLookbehindSpreads: 1,
-      decodeAheadPages: 2,
-      decodeAheadSpreads: 1,
-      recycleThreshold: 40,
-      recycleRadius: 10,
-      allowChapterPrefetch: true,
-    };
+  if (isMobile || network.effectiveType === MODERATE_NETWORK_TYPE) {
+    return MOBILE_POLICY;
   }
-
-  return {
-    concurrency: 4,
-    verticalAheadScreens: 3,
-    verticalBehindScreens: 1,
-    verticalMinAheadPages: 2,
-    verticalMaxAheadPages: 8,
-    verticalMaxBehindPages: 2,
-    singleLookaheadPages: 5,
-    singleLookbehindPages: 2,
-    doubleLookaheadSpreads: 3,
-    doubleLookbehindSpreads: 1,
-    decodeAheadPages: 2,
-    decodeAheadSpreads: 1,
-    recycleThreshold: 60,
-    recycleRadius: 14,
-    allowChapterPrefetch: true,
-  };
+  return DESKTOP_POLICY;
 };
 
 const clampAspectRatio = (ratio: number): number =>

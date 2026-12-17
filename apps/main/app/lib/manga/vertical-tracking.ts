@@ -1,4 +1,4 @@
-import type { MangaPreloadPolicy } from './preload-policy';
+import type { MangaPreloadPolicy, ReadingDirection } from './preload-policy';
 import type { PreloadTarget } from './preload-scheduler';
 
 export interface VerticalPageRect {
@@ -50,7 +50,7 @@ export const buildVerticalPreloadTargets = (options: {
   visibleIndices: Array<number>;
   currentIndex: number;
   totalPages: number;
-  direction: 1 | -1;
+  direction: ReadingDirection;
   viewportHeight: number;
   getPageHeight: (index: number) => number;
   policy: MangaPreloadPolicy;
@@ -168,27 +168,13 @@ export const computeVerticalMountedIndices = (options: {
   return mounted;
 };
 
-export const computeScrollAnchorDelta = (options: {
-  pageIndex: number;
-  activeIndex: number;
-  rectTopBefore: number;
-  heightBefore: number;
-  heightAfter: number;
+export const computeAnchoredScrollDelta = (options: {
+  activeTopBefore: number;
+  activeTopAfter: number;
   isUserSliding: boolean;
   isRestoring: boolean;
 }): number => {
-  const {
-    pageIndex,
-    activeIndex,
-    rectTopBefore,
-    heightBefore,
-    heightAfter,
-    isUserSliding,
-    isRestoring,
-  } = options;
-  if (isUserSliding || isRestoring) return 0;
-  if (pageIndex >= activeIndex) return 0;
-  if (rectTopBefore >= 0 && heightBefore <= 0) return 0;
-  const delta = heightAfter - heightBefore;
+  if (options.isUserSliding || options.isRestoring) return 0;
+  const delta = options.activeTopAfter - options.activeTopBefore;
   return Math.abs(delta) >= 1 ? delta : 0;
 };

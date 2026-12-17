@@ -110,6 +110,13 @@ export const ChapterUploadFileSchema = z.object({
 });
 export type ChapterUploadFile = z.infer<typeof ChapterUploadFileSchema>;
 
+export const INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE = '图片宽高必须成对提供' as const;
+
+export const hasIncompleteImageDimensions = (dimensions: {
+  width?: number;
+  height?: number;
+}): boolean => (dimensions.width === undefined) !== (dimensions.height === undefined);
+
 export const ChapterUploadFilesSchema = z
   .array(ChapterUploadFileSchema)
   .min(1, '上传文件清单不能为空')
@@ -121,11 +128,11 @@ export const ChapterUploadFilesSchema = z
     for (let index = 0; index < files.length; index += 1) {
       const file = files[index];
       if (!file) continue;
-      if ((file.width === undefined) !== (file.height === undefined)) {
+      if (hasIncompleteImageDimensions(file)) {
         ctx.addIssue({
           code: 'custom',
           path: [index],
-          message: '图片宽高必须成对提供',
+          message: INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
         });
       }
     }
@@ -282,11 +289,11 @@ export const validateChapterUploadManifest = (
     }
 
     const file = parsed.data;
-    if ((file.width === undefined) !== (file.height === undefined)) {
+    if (hasIncompleteImageDimensions(file)) {
       issues.push(
         createChapterUploadFileIssue(
           'INCOMPLETE_IMAGE_DIMENSIONS',
-          '图片宽高必须成对提供',
+          INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
           index,
           file.storageName,
         ),

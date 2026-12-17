@@ -6,6 +6,8 @@ import {
   ChapterUploadFileSchema,
   ChapterUploadFilesSchema,
   ContentType,
+  hasIncompleteImageDimensions,
+  INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
   isAllowedMangaExt,
   isAllowedNovelImageExt,
   isAllowedSingleAssetExt,
@@ -203,10 +205,16 @@ describe('upload common SSOT', () => {
         .success,
     ).toBe(false);
 
+    expect(hasIncompleteImageDimensions({ width: 1200, height: 1700 })).toBe(false);
+    expect(hasIncompleteImageDimensions({})).toBe(false);
+    expect(hasIncompleteImageDimensions({ width: 1200 })).toBe(true);
+    expect(hasIncompleteImageDimensions({ height: 1700 })).toBe(true);
+
     const incompleteDims = validateChapterUploadManifest(ContentType.Manga, [
       { storageName: '000001.webp', size: 100, width: 1200 },
     ]);
     expect(incompleteDims.valid).toBe(false);
     expect(incompleteDims.issues[0]?.code).toBe('INCOMPLETE_IMAGE_DIMENSIONS');
+    expect(incompleteDims.issues[0]?.message).toBe(INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE);
   });
 });

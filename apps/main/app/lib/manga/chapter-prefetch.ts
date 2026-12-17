@@ -1,6 +1,8 @@
 import type { PublicChapterContent } from '@moelian/contracts/public';
 import { resolveSortedMangaPages } from '~/utils/parseCosUrl';
 
+import { createConfiguredImage } from './preload-scheduler';
+
 const DEFAULT_MAX_ENTRIES = 3;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_PREFETCH_IMAGE_COUNT = 2;
@@ -15,7 +17,7 @@ export interface ChapterPrefetchStoreOptions {
   maxEntries?: number;
   ttlMs?: number;
   now?: () => number;
-  preloadImage?: (url: string) => void;
+  preloadImage?: (url: string) => HTMLImageElement | undefined;
 }
 
 export interface ChapterPrefetchStore {
@@ -29,17 +31,14 @@ export interface ChapterPrefetchStore {
     fetcher: () => Promise<PublicChapterContent>,
     options?: { allowPrefetch?: boolean; prefetchImageCount?: number },
   ) => Promise<void>;
-  getCached: (chapterId: number) => PublicChapterContent | undefined;
+  consumePrefetchedImage: (url: string) => HTMLImageElement | undefined;
 }
 
-const defaultPreloadLowPriorityImage = (url: string): void => {
-  if (typeof Image === 'undefined') return;
-  const img = new Image();
-  img.decoding = 'async';
-  if ('fetchPriority' in img) {
-    img.fetchPriority = 'low';
-  }
+const defaultPreloadLowPriorityImage = (url: string): HTMLImageElement | undefined => {
+  if (typeof Image === 'undefined') return undefined;
+  const img = createConfiguredImage('low');
   img.src = url;
+  return img;
 };
 
 export const createChapterPrefetchStore = (
@@ -52,21 +51,26 @@ export const createChapterPrefetchStore = (
 
   const entries = new Map<number, CacheEntry>();
   const prefetchedImageChapters = new Set<number>();
+  const prefetchedImagesByChapter = new Map<number, Map<string, HTMLImageElement>>();
 
   const isExpired = (entry: CacheEntry): boolean => now() - entry.cachedAt > ttlMs;
+
+  const evictChapter = (chapterId: number) => {
+    entries.delete(chapterId);
+    prefetchedImageChapters.delete(chapterId);
+    prefetchedImagesByChapter.delete(chapterId);
+  };
 
   const prune = () => {
     for (const [id, entry] of entries) {
       if (entry.promise === undefined && isExpired(entry)) {
-        entries.delete(id);
-        prefetchedImageChapters.delete(id);
+        evictChapter(id);
       }
     }
     while (entries.size > maxEntries) {
       const oldestKey = entries.keys().next().value;
       if (oldestKey === undefined) break;
-      entries.delete(oldestKey);
-      prefetchedImageChapters.delete(oldestKey);
+      evictChapter(oldestKey);
     }
   };
 
@@ -80,8 +84,7 @@ export const createChapterPrefetchStore = (
     const entry = entries.get(chapterId);
     if (!entry?.data) return undefined;
     if (isExpired(entry)) {
-      entries.delete(chapterId);
-      prefetchedImageChapters.delete(chapterId);
+      evictChapter(chapterId);
       return undefined;
     }
     touch(chapterId, entry);
@@ -112,7 +115,7 @@ export const createChapterPrefetchStore = (
       .catch((error: unknown) => {
         const current = entries.get(chapterId);
         if (current?.promise === request) {
-          entries.delete(chapterId);
+          evictChapter(chapterId);
         }
         throw error;
       });
@@ -136,20 +139,40 @@ export const createChapterPrefetchStore = (
 
       const imageCount = prefetchOptions?.prefetchImageCount ?? DEFAULT_PREFETCH_IMAGE_COUNT;
       const pages = resolveSortedMangaPages(content.manga?.pages, content.manga?.urls);
+      const chapterImages = new Map<string, HTMLImageElement>();
       for (const page of pages.slice(0, Math.max(0, imageCount))) {
-        if (page.url) {
-          preloadImage(page.url);
+        if (!page.url) continue;
+        const img = preloadImage(page.url);
+        if (img) {
+          chapterImages.set(page.url, img);
         }
+      }
+      if (chapterImages.size > 0 && entries.has(chapterId)) {
+        prefetchedImagesByChapter.set(chapterId, chapterImages);
       }
     } catch {
       // pass
     }
   };
 
+  const consumePrefetchedImage = (url: string): HTMLImageElement | undefined => {
+    prune();
+    for (const [chapterId, chapterImages] of prefetchedImagesByChapter) {
+      const img = chapterImages.get(url);
+      if (!img) continue;
+      chapterImages.delete(url);
+      if (chapterImages.size === 0) {
+        prefetchedImagesByChapter.delete(chapterId);
+      }
+      return img;
+    }
+    return undefined;
+  };
+
   return {
     fetchChapter,
     prefetchChapter,
-    getCached,
+    consumePrefetchedImage,
   };
 };
 
@@ -176,4 +199,11 @@ export const prefetchNextMangaChapter = (
     return Promise.resolve();
   }
   return clientChapterPrefetchStore.prefetchChapter(chapterId, fetcher, options);
+};
+
+export const consumePrefetchedMangaImage = (url: string): HTMLImageElement | undefined => {
+  if (!import.meta.client) {
+    return undefined;
+  }
+  return clientChapterPrefetchStore.consumePrefetchedImage(url);
 };
