@@ -71,6 +71,30 @@ export const UPLOAD_FILE_NAME_PATTERN = new RegExp(
 );
 const MANGA_PAGE_STEM_PATTERN = new RegExp(`^\\d{${UPLOAD_LIMITS.MANGA_PAGE_PAD_LENGTH}}$`);
 
+export const MangaPageDimensionValueSchema = z
+  .number()
+  .int()
+  .positive('图片尺寸必须为正整数')
+  .max(
+    UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE,
+    `图片单边尺寸不能超过 ${UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE}px`,
+  );
+
+export const MangaPageDimensionsSchema = z.object({
+  width: MangaPageDimensionValueSchema,
+  height: MangaPageDimensionValueSchema,
+});
+export type MangaPageDimensions = z.infer<typeof MangaPageDimensionsSchema>;
+
+export const MangaPageDimensionsMapSchema = z.record(
+  z
+    .string()
+    .max(UPLOAD_LIMITS.MAX_STORAGE_FILE_NAME_LENGTH)
+    .regex(UPLOAD_FILE_NAME_PATTERN, '存储文件名无效'),
+  MangaPageDimensionsSchema,
+);
+export type MangaPageDimensionsMap = z.infer<typeof MangaPageDimensionsMapSchema>;
+
 export const ChapterUploadFileSchema = z.object({
   storageName: z
     .string()
@@ -81,6 +105,8 @@ export const ChapterUploadFileSchema = z.object({
     .int()
     .positive('文件大小必须大于 0')
     .max(UPLOAD_LIMITS.MAX_FILE_BYTES, '单文件不能超过50MB'),
+  width: MangaPageDimensionValueSchema.optional(),
+  height: MangaPageDimensionValueSchema.optional(),
 });
 export type ChapterUploadFile = z.infer<typeof ChapterUploadFileSchema>;
 
@@ -90,7 +116,20 @@ export const ChapterUploadFilesSchema = z
   .max(
     UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER,
     `单章文件数不能超过 ${UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER}`,
-  );
+  )
+  .superRefine((files, ctx) => {
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index];
+      if (!file) continue;
+      if ((file.width === undefined) !== (file.height === undefined)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [index],
+          message: '图片宽高必须成对提供',
+        });
+      }
+    }
+  });
 
 const extractBaseName = (keyOrName: string): string =>
   keyOrName
@@ -136,6 +175,7 @@ export type ChapterUploadManifestIssueCode =
   | 'DISALLOWED_EXTENSION'
   | 'INVALID_MANGA_PAGE_NAME'
   | 'NON_CONSECUTIVE_MANGA_PAGES'
+  | 'INCOMPLETE_IMAGE_DIMENSIONS'
   | 'MISSING_NOVEL_INDEX'
   | 'NOVEL_INDEX_TOO_LARGE'
   | 'EXTRA_JSON_FILE';
@@ -242,6 +282,16 @@ export const validateChapterUploadManifest = (
     }
 
     const file = parsed.data;
+    if ((file.width === undefined) !== (file.height === undefined)) {
+      issues.push(
+        createChapterUploadFileIssue(
+          'INCOMPLETE_IMAGE_DIMENSIONS',
+          '图片宽高必须成对提供',
+          index,
+          file.storageName,
+        ),
+      );
+    }
     const lowerStorageName = file.storageName.toLowerCase();
     const stem = extractFileStem(file.storageName);
     const lowerStem = stem.toLowerCase();

@@ -8,6 +8,7 @@ import type {
 } from '@moelian/contracts/admin';
 import type {
   PublicChapterContent,
+  PublicChapterMangaPage,
   PublicChapterNovelBlock,
   PublicWorkChapterItem,
 } from '@moelian/contracts/public';
@@ -99,7 +100,7 @@ export class ChaptersMapper {
   toPublicMangaContent(
     chapter: ChapterWithWork,
     indexChapters: Array<PublicChapterIndexItemRow>,
-    urls: Array<string>,
+    pages: Array<PublicChapterMangaPage>,
   ): PublicChapterContent {
     return {
       chapterId: chapter.id,
@@ -112,7 +113,10 @@ export class ChaptersMapper {
         author: chapter.work.author,
         serialStatus: chapter.work.serial_status,
       },
-      manga: { urls },
+      manga: {
+        urls: pages.map((page) => page.url),
+        pages,
+      },
       chapters: indexChapters.map((item) => this.toPublicIndexItem(item)),
     };
   }

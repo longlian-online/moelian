@@ -11,6 +11,8 @@ import {
   isAllowedSingleAssetExt,
   isValidChapterUploadStorageName,
   MANGA_ALLOWED_EXTS,
+  MangaPageDimensionsMapSchema,
+  MangaPageDimensionsSchema,
   MAX_INT32,
   NOVEL_IMAGE_ALLOWED_EXTS,
   NOVEL_INDEX_MAX_BYTES,
@@ -163,5 +165,48 @@ describe('upload common SSOT', () => {
     ]);
     expect(oversizedIndex.valid).toBe(false);
     expect(oversizedIndex.issues[0]?.code).toBe('NOVEL_INDEX_TOO_LARGE');
+
+    expect(MangaPageDimensionsSchema.parse({ width: 1200, height: 1700 })).toEqual({
+      width: 1200,
+      height: 1700,
+    });
+    expect(MangaPageDimensionsSchema.safeParse({ width: 0, height: 1700 }).success).toBe(false);
+    expect(
+      MangaPageDimensionsSchema.safeParse({
+        width: UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE + 1,
+        height: 1000,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      MangaPageDimensionsMapSchema.parse({
+        '000001.webp': { width: 1200, height: 1700 },
+        '000002.webp': { width: 800, height: 4000 },
+      }),
+    ).toEqual({
+      '000001.webp': { width: 1200, height: 1700 },
+      '000002.webp': { width: 800, height: 4000 },
+    });
+    expect(
+      MangaPageDimensionsMapSchema.safeParse({
+        '../bad.webp': { width: 100, height: 100 },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      ChapterUploadFilesSchema.safeParse([
+        { storageName: '000001.webp', size: 128, width: 1200, height: 1700 },
+      ]).success,
+    ).toBe(true);
+    expect(
+      ChapterUploadFilesSchema.safeParse([{ storageName: '000001.webp', size: 128, width: 1200 }])
+        .success,
+    ).toBe(false);
+
+    const incompleteDims = validateChapterUploadManifest(ContentType.Manga, [
+      { storageName: '000001.webp', size: 100, width: 1200 },
+    ]);
+    expect(incompleteDims.valid).toBe(false);
+    expect(incompleteDims.issues[0]?.code).toBe('INCOMPLETE_IMAGE_DIMENSIONS');
   });
 });

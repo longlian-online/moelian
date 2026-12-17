@@ -11,7 +11,7 @@ import type {
   AdminResourceCreateOutput,
   AdminResourceVerifyOutput,
 } from '@moelian/contracts/admin';
-import type { DbClient, DbTransactionClient, Resource } from '@moelian/db';
+import type { DbClient, DbTransactionClient, Prisma, Resource } from '@moelian/db';
 import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
 import {
   UPLOAD_ORCHESTRATOR_ERROR_CODES,
@@ -46,6 +46,18 @@ const isDirectoryResourceType = (type: ResourceType): boolean => {
 
 const buildResourceKey = (id: string, type: ResourceType, ext: string): string =>
   `${type}/${id}.${ext}`;
+
+const RESOURCE_WITH_MANGA_META_INCLUDE = {
+  mangaMeta: {
+    select: {
+      pages_meta: true,
+    },
+  },
+} satisfies Prisma.ResourceInclude;
+
+export type ResourceWithMangaMeta = Prisma.ResourceGetPayload<{
+  include: typeof RESOURCE_WITH_MANGA_META_INCLUDE;
+}>;
 
 @Injectable()
 export class ResourcesService {
@@ -128,6 +140,19 @@ export class ResourcesService {
         id,
         status,
       },
+    });
+  }
+
+  async findByIdWithMangaMeta(
+    id: number,
+    status?: ResourceStatus,
+  ): Promise<ResourceWithMangaMeta | null> {
+    return this.db.resource.findFirst({
+      where: {
+        id,
+        status,
+      },
+      include: RESOURCE_WITH_MANGA_META_INCLUDE,
     });
   }
 
@@ -254,6 +279,7 @@ export class ResourcesService {
     expectedSize: number,
     tx: DbTransactionClient,
     finalSize?: number,
+    mangaPagesMeta?: Prisma.InputJsonValue,
   ): Promise<void> {
     const candidate = await tx.resource.findFirst({
       where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
@@ -274,6 +300,15 @@ export class ResourcesService {
     });
     if (activated.count !== 1) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+    }
+
+    if (mangaPagesMeta !== undefined && candidate.type === ResourceType.ExtractManga) {
+      await tx.mangaResourceMeta.create({
+        data: {
+          resource_id: candidateId,
+          pages_meta: mangaPagesMeta,
+        },
+      });
     }
   }
 
@@ -299,6 +334,11 @@ export class ResourcesService {
       where: {
         status: ResourceStatus.Pending,
         updated_at: { lt: cutoff },
+      },
+      select: {
+        id: true,
+        type: true,
+        key: true,
       },
     });
     let cleaned = 0;

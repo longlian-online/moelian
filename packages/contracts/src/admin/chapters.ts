@@ -8,6 +8,7 @@ import {
   ChapterUploadFilesSchema,
   createPaginatedSchema,
   IsoDateTimeSchema,
+  MangaPageDimensionValueSchema,
   NOVEL_IMAGE_NAME_PATTERN,
   NOVEL_INDEX_MAX_BYTES,
   NovelIndexSchema,
@@ -91,6 +92,8 @@ export const AdminChapterPreviewMangaPageSchema = z.object({
   storageName: z.string().min(1).max(UPLOAD_LIMITS.MAX_STORAGE_FILE_NAME_LENGTH),
   url: z.string().min(1),
   size: z.number().int().nonnegative(),
+  width: MangaPageDimensionValueSchema.optional(),
+  height: MangaPageDimensionValueSchema.optional(),
 });
 export type AdminChapterPreviewMangaPage = z.infer<typeof AdminChapterPreviewMangaPageSchema>;
 
@@ -219,6 +222,8 @@ export const AdminChapterMangaPageItemSchema = z.discriminatedUnion('source', [
       .int()
       .positive('文件大小必须大于 0')
       .max(UPLOAD_LIMITS.MAX_FILE_BYTES, '单文件不能超过50MB'),
+    width: MangaPageDimensionValueSchema.optional(),
+    height: MangaPageDimensionValueSchema.optional(),
   }),
 ]);
 export type AdminChapterMangaPageItem = z.infer<typeof AdminChapterMangaPageItemSchema>;
@@ -250,6 +255,17 @@ export const AdminChapterUpdateMangaPagesBodySchema = z
         path: ['resourceId'],
         message: '未包含新增页面时不能指定上传会话 ID',
       });
+    }
+    for (let index = 0; index < data.pages.length; index += 1) {
+      const page = data.pages[index];
+      if (page?.source !== 'uploaded') continue;
+      if ((page.width === undefined) !== (page.height === undefined)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['pages', index],
+          message: '图片宽高必须成对提供',
+        });
+      }
     }
   });
 export type AdminChapterUpdateMangaPagesBody = z.infer<

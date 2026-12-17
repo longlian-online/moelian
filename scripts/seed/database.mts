@@ -77,6 +77,7 @@ export const TRUNCATE_TABLES = [
   'User',
   'AdminRefreshSession',
   'Admin',
+  'MangaResourceMeta',
   'Resource',
 ] as const;
 
