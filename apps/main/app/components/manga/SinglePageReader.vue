@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import type { PublicWorkChapterItem } from '@moelian/contracts/public';
+import type { PublicChapterMangaPage, PublicWorkChapterItem } from '@moelian/contracts/public';
+import { buildSinglePagePreloadTargets } from '~/lib/manga/discrete-window';
 
 const propsList = withDefaults(
   defineProps<{
     data: Array<string>;
     chapters: Array<PublicWorkChapterItem>;
     sortedUrls?: Array<string>;
+    pages?: Array<PublicChapterMangaPage>;
     initialPageIndex?: number;
   }>(),
   {
     sortedUrls: () => [],
+    pages: () => [],
     initialPageIndex: 0,
   },
 );
@@ -24,18 +27,59 @@ const { isMobile } = useDevice();
 const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
 const onboarding = ref(0);
 const displayIndex = ref(1);
+const flipDirection = ref<1 | -1>(1);
+const isUserSliding = ref(false);
 
 const readingMode = inject('readingMode') as Ref<boolean>;
 
-const sortedUrls = computed(() =>
-  propsList.sortedUrls.length > 0
-    ? propsList.sortedUrls
-    : sortUrlArrayByFilenameNaturalOrder(propsList.data),
-);
+const sortedPages = computed<Array<PublicChapterMangaPage>>(() => {
+  if (propsList.pages.length > 0) {
+    return propsList.pages;
+  }
+  return resolveSortedMangaPages(
+    undefined,
+    propsList.sortedUrls.length > 0 ? propsList.sortedUrls : propsList.data,
+  );
+});
 
-const totalPages = computed(() => sortedUrls.value.length);
+const totalPages = computed(() => sortedPages.value.length);
 
-const getPageImage = (pageIndex: number) => sortedUrls.value[pageIndex - 1] ?? '';
+const loader = useMangaImageLoader(sortedPages);
+
+const mountedIndices = computed<Set<number>>(() => {
+  const result = new Set<number>();
+  const total = totalPages.value;
+  if (total <= 0) return result;
+  const center = onboarding.value;
+  for (let offset = -1; offset <= 1; offset += 1) {
+    const candidate = center + offset;
+    if (candidate >= 0 && candidate < total) {
+      result.add(candidate);
+    }
+  }
+  return result;
+});
+
+const syncPreloadWindow = () => {
+  loader.setMountedIndices(mountedIndices.value);
+  loader.setTargets(
+    buildSinglePagePreloadTargets({
+      currentIndex: onboarding.value,
+      totalPages: totalPages.value,
+      direction: flipDirection.value,
+      policy: loader.policy.value,
+    }),
+  );
+};
+
+const onSliderStart = () => {
+  isUserSliding.value = true;
+};
+
+const onSliderEnd = () => {
+  isUserSliding.value = false;
+  syncPreloadWindow();
+};
 
 onMounted(() => {
   const initialIndex = Math.min(
@@ -44,6 +88,7 @@ onMounted(() => {
   );
   onboarding.value = initialIndex;
   displayIndex.value = initialIndex + 1;
+  syncPreloadWindow();
 });
 
 const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavigation(
@@ -53,14 +98,29 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
   (edge) => emit('pageBoundary', edge),
 );
 
-watch(onboarding, (newVal) => {
+watch(onboarding, (newVal, oldVal) => {
+  if (newVal !== oldVal) {
+    flipDirection.value = newVal < oldVal ? -1 : 1;
+  }
   displayIndex.value = newVal + 1;
   emit('progressChange', newVal);
+  if (!isUserSliding.value) {
+    syncPreloadWindow();
+  }
 });
 
 watch(displayIndex, (newVal) => {
   onboarding.value = newVal - 1;
 });
+
+watch(
+  () => [loader.policy.value, totalPages.value] as const,
+  () => {
+    if (!isUserSliding.value) {
+      syncPreloadWindow();
+    }
+  },
+);
 </script>
 
 <template>
@@ -80,27 +140,26 @@ watch(displayIndex, (newVal) => {
         @click="handleClick"
         @mousemove="handleMouseMove"
       >
-        <!--  eager属性加载当前一话所有内容防止翻页卡顿 -->
-        <v-window-item v-for="i in totalPages" :key="`page-${i}`" class="h-100" eager>
-          <div class="d-flex justify-center align-center h-100">
-            <v-img
-              max-width="100%"
-              transition="fade-transition"
-              class="pa-0 h-100 w-100"
-              :src="getPageImage(i) || publicAssets.imageError"
-            >
-              <template #placeholder><MangaPageSkeleton /></template>
-              <template #error>
-                <v-img :src="publicAssets.imageError" width="100%" cover>
-                  <div class="d-flex fill-height align-center justify-center bg-black-alpha-50">
-                    <div class="text-center text-white">
-                      <v-icon icon="mdi-image-off-outline" size="48" class="mb-2" />
-                      <div class="text-subtitle-1">图片加载失败</div>
-                    </div>
-                  </div>
-                </v-img>
-              </template>
-            </v-img>
+        <v-window-item
+          v-for="(page, index) in sortedPages"
+          :key="page.url || `page-${index}`"
+          class="h-100"
+          :eager="mountedIndices.has(index)"
+        >
+          <div class="d-flex justify-center align-center h-100 w-100">
+            <MangaPageImage
+              :src="page.url || publicAssets.imageError"
+              :alt="`第 ${index + 1} 页`"
+              :status="loader.getPageState(index).status"
+              :priority="loader.getPageState(index).priority"
+              :should-decode="loader.getPageState(index).shouldDecode"
+              :mounted="mountedIndices.has(index)"
+              fit="contain"
+              @loaded="loader.markLoaded(index, $event)"
+              @error="loader.markError(index)"
+              @cancel="loader.cancelInFlight(index)"
+              @retry="loader.retryPage(index)"
+            />
           </div>
         </v-window-item>
       </v-window>
@@ -115,6 +174,8 @@ watch(displayIndex, (newVal) => {
             :step="1"
             thumb-label
             show-ticks
+            @start="onSliderStart"
+            @end="onSliderEnd"
           >
             <template #append>
               <div class="ms-2 text-body-2">{{ displayIndex }}/{{ totalPages }}</div>

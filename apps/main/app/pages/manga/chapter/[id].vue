@@ -2,6 +2,11 @@
 import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkDetail } from '@moelian/contracts/public';
+import {
+  fetchChapterContentClientCached,
+  prefetchNextMangaChapter,
+} from '~/lib/manga/chapter-prefetch';
+import { readBrowserNetworkHint, resolvePreloadPolicy } from '~/lib/manga/preload-policy';
 
 defineOptions({
   name: 'MangaChapterReaderPage',
@@ -18,13 +23,29 @@ const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.
 const validChapterId = computed(() => parsedParams.value.success);
 const chapterId = computed(() => (parsedParams.value.success ? parsedParams.value.data.id : 0));
 const publicApi = usePublicApi();
+let bypassChapterCache = false;
 const { data, error, status, refresh } = await useAsyncData(
   () => `manga-chapter:${chapterId.value}`,
-  () => publicApi.chapters.getContent({ params: { id: chapterId.value } }),
+  () => {
+    const bypass = bypassChapterCache;
+    bypassChapterCache = false;
+    return fetchChapterContentClientCached(
+      chapterId.value,
+      () => publicApi.chapters.getContent({ params: { id: chapterId.value } }),
+      { bypassCache: bypass },
+    );
+  },
   { lazy: true, immediate: validChapterId.value },
 );
+const retryChapterLoad = () => {
+  bypassChapterCache = true;
+  void refresh();
+};
 const chapter = computed(() => data.value ?? undefined);
-const chapterList = computed(() => chapter.value?.manga?.urls ?? []);
+const sortedPages = computed(() =>
+  resolveSortedMangaPages(chapter.value?.manga?.pages, chapter.value?.manga?.urls),
+);
+const chapterList = computed(() => sortedPages.value.map((page) => page.url));
 const loading = computed(
   () => validChapterId.value && (status.value === 'idle' || status.value === 'pending'),
 );
@@ -102,10 +123,13 @@ const { recordProgress } = useChapterAnalytics(() => {
 
 const chapters = computed(() => chapter.value?.chapters ?? []);
 
-const sortedUrls = computed(() => sortUrlArrayByFilenameNaturalOrder([...chapterList.value]));
+const sortedUrls = computed(() => chapterList.value);
 
 const currentChapterIndex = computed(() =>
   chapters.value.findIndex((c) => c.id === chapterId.value),
+);
+const nextChapter = computed(() =>
+  currentChapterIndex.value >= 0 ? chapters.value[currentChapterIndex.value + 1] : undefined,
 );
 
 const showPageBoundary = (edge: 'start' | 'end') => {
@@ -235,6 +259,22 @@ onMounted(() => {
     },
     { immediate: true, flush: 'post' },
   );
+  watch(
+    [currentPageIndex, sortedPages, doublePageActive, nextChapter],
+    ([pageIndex, pages, doublePage, upcoming]) => {
+      if (!upcoming || pages.length === 0) return;
+      const prefetchLeadPages = doublePage ? 4 : 3;
+      if (pageIndex < Math.max(0, pages.length - prefetchLeadPages)) return;
+      const preloadPolicy = resolvePreloadPolicy(isMobile.value, readBrowserNetworkHint());
+      if (!preloadPolicy.allowChapterPrefetch) return;
+      void prefetchNextMangaChapter(
+        upcoming.id,
+        () => publicApi.chapters.getContent({ params: { id: upcoming.id } }),
+        { allowPrefetch: true, prefetchImageCount: 2 },
+      );
+    },
+    { immediate: true, flush: 'post' },
+  );
 });
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', handlePageHide);
@@ -253,6 +293,48 @@ const chapterSeoDescription = computed(() => {
   const work = chapterWork.value;
   return work ? `${chapterSeoTitle.value}。作者：${work.author}。` : siteMeta.name;
 });
+const requestUrl = useRequestURL();
+const imageOrigin = computed(() => {
+  const firstUrl = sortedPages.value[0]?.url;
+  if (!firstUrl) return '';
+  try {
+    const parsed = new URL(firstUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.origin !== requestUrl.origin ? parsed.origin : '';
+  } catch {
+    return '';
+  }
+});
+
+useHead(() => {
+  const firstPageUrl = sortedPages.value[0]?.url;
+  return {
+    link: [
+      ...(imageOrigin.value
+        ? [
+            { key: 'manga-img-preconnect', rel: 'preconnect' as const, href: imageOrigin.value },
+            {
+              key: 'manga-img-dns-prefetch',
+              rel: 'dns-prefetch' as const,
+              href: imageOrigin.value,
+            },
+          ]
+        : []),
+      ...(firstPageUrl && initialPageIndex.value === 0
+        ? [
+            {
+              key: 'manga-first-page-preload',
+              rel: 'preload' as const,
+              as: 'image' as const,
+              href: firstPageUrl,
+              fetchpriority: 'high' as const,
+            },
+          ]
+        : []),
+    ],
+  };
+});
+
 useSeoMeta({
   robots: () =>
     chapterStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
@@ -317,6 +399,7 @@ useSeoMeta({
         :data="chapterList"
         :chapters
         :sorted-urls
+        :pages="sortedPages"
         :initial-page-index
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
@@ -326,6 +409,7 @@ useSeoMeta({
         :data="chapterList"
         :chapters
         :sorted-urls
+        :pages="sortedPages"
         :initial-page-index
         @progress-change="savePageProgress"
       >
@@ -350,6 +434,7 @@ useSeoMeta({
         :data="chapterList"
         :chapters
         :sorted-urls
+        :pages="sortedPages"
         :initial-page-index
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
@@ -373,7 +458,7 @@ useSeoMeta({
     v-else
     message="获取章节内容失败，请稍后重试。"
     home-label="返回漫画书架"
-    @retry="refresh()"
+    @retry="retryChapterLoad"
     @home="navigateTo('/manga')"
   />
 </template>
