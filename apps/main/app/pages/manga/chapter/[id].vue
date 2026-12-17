@@ -183,57 +183,53 @@ const resolveCloudMangaPageIndex = (workId: number | undefined): number | null =
 
 const initialPageIndex = ref(resolveCloudMangaPageIndex(chapterWork.value?.id) ?? 0);
 const readerRestoreKey = ref(0);
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const currentPageIndex = ref(initialPageIndex.value);
-let cloudSyncReady = false;
-let userHasNavigated = false;
 
-const persistPageProgress = (flushCloud = false, keepalive = false) => {
-  if (!authStore.isLoggedIn || !cloudSyncReady) return;
-  if (!currentChapter.value || !sortedUrls.value.length) return;
-  const workId = chapterWork.value?.id;
-  if (!workId) return;
-  const totalPages = sortedUrls.value.length;
-  const clampedPage = Math.min(Math.max(0, Math.floor(currentPageIndex.value)), totalPages - 1);
-  const payload = {
-    chapterId: chapterId.value,
-    position: { kind: 'manga' as const, pageIndex: clampedPage, totalPages },
-  };
-  if (flushCloud) {
-    void shelfStore.upsertHistory(workId, payload, keepalive ? { keepalive: true } : undefined);
-  } else {
-    shelfStore.scheduleHistorySync(workId, payload);
-  }
-};
+const { markUserProgress } = useCloudChapterProgress({
+  kind: 'manga',
+  workId: computed(() => chapterWork.value?.id ?? null),
+  chapterId,
+  loadedChapterId: computed(() => chapter.value?.chapterId ?? null),
+  contentReady: computed(() => sortedUrls.value.length > 0 && Boolean(currentChapter.value)),
+  readCurrentPosition: () => {
+    const totalPages = sortedUrls.value.length;
+    if (!currentChapter.value || totalPages === 0) return null;
+    const clampedPage = Math.min(Math.max(0, Math.floor(currentPageIndex.value)), totalPages - 1);
+    return { kind: 'manga', pageIndex: clampedPage, totalPages };
+  },
+  restorePosition: (position) => {
+    const clamped = Math.min(
+      Math.max(0, position.pageIndex),
+      Math.max(0, sortedUrls.value.length - 1),
+    );
+    if (clamped !== currentPageIndex.value) {
+      initialPageIndex.value = clamped;
+      currentPageIndex.value = clamped;
+      readerRestoreKey.value += 1;
+    }
+  },
+  resetLocalPosition: () => {
+    if (initialPageIndex.value !== 0 || currentPageIndex.value !== 0) {
+      initialPageIndex.value = 0;
+      currentPageIndex.value = 0;
+      readerRestoreKey.value += 1;
+    }
+  },
+});
 
 const savePageProgress = (pageIndex: number) => {
-  if (pageIndex !== currentPageIndex.value) {
-    userHasNavigated = true;
-    cloudSyncReady = true;
-  }
+  const changed = pageIndex !== currentPageIndex.value;
   currentPageIndex.value = pageIndex;
-  if (!authStore.isLoggedIn || !cloudSyncReady) return;
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(persistPageProgress, 400, false);
-};
-
-const handlePageHide = () => {
-  persistPageProgress(true, true);
+  if (changed) {
+    markUserProgress();
+  }
 };
 
 const reachedChapterEnd = ref(false);
 const classificationDismissed = ref(false);
 watch(chapterId, () => {
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-  }
   reachedChapterEnd.value = false;
   classificationDismissed.value = false;
-  cloudSyncReady = false;
-  userHasNavigated = false;
-  initialPageIndex.value = 0;
-  currentPageIndex.value = 0;
 });
 const classificationScene = computed(() =>
   resolveReaderClassificationScene(
@@ -261,76 +257,6 @@ const showFloatingClassification = computed(
 );
 
 onMounted(() => {
-  window.addEventListener('pagehide', handlePageHide);
-  let restoredKey = '';
-  watch(
-    [
-      () => authStore.loading,
-      () => authStore.user?.id ?? null,
-      () => chapterWork.value?.id ?? null,
-      () => chapterId.value,
-      () => chapter.value?.chapterId ?? null,
-      () => sortedUrls.value.length,
-    ],
-    async ([authLoading, userId, workId, targetChapterId, loadedChapterId, urlCount]) => {
-      if (
-        authLoading ||
-        userId === null ||
-        !workId ||
-        loadedChapterId !== targetChapterId ||
-        urlCount === 0 ||
-        !currentChapter.value
-      ) {
-        return;
-      }
-      const key = `${userId}:${workId}:${targetChapterId}`;
-      if (restoredKey === key) return;
-      restoredKey = key;
-
-      const cachedPage = resolveCloudMangaPageIndex(workId);
-      if (cachedPage !== null) {
-        const clamped = Math.min(Math.max(0, cachedPage), Math.max(0, urlCount - 1));
-        if (!userHasNavigated && clamped !== currentPageIndex.value) {
-          initialPageIndex.value = clamped;
-          currentPageIndex.value = clamped;
-          readerRestoreKey.value += 1;
-        }
-        cloudSyncReady = true;
-        persistPageProgress(false);
-        return;
-      }
-
-      const state = await shelfStore.fetchWorkState(workId);
-      if (
-        authStore.user?.id !== userId ||
-        chapterWork.value?.id !== workId ||
-        chapterId.value !== targetChapterId
-      ) {
-        return;
-      }
-      // 网络异常或代次取消时 fetchWorkState 返回 null，保持 cloudSyncReady=false 避免第 0 页覆盖云端进度。
-      if (!state) return;
-      if (
-        !userHasNavigated &&
-        state.readingProgress?.chapterAvailable &&
-        state.readingProgress.chapterId === targetChapterId &&
-        state.readingProgress.position.kind === 'manga'
-      ) {
-        const clamped = Math.min(
-          Math.max(0, state.readingProgress.position.pageIndex),
-          Math.max(0, sortedUrls.value.length - 1),
-        );
-        if (clamped !== currentPageIndex.value) {
-          initialPageIndex.value = clamped;
-          currentPageIndex.value = clamped;
-          readerRestoreKey.value += 1;
-        }
-      }
-      cloudSyncReady = true;
-      persistPageProgress(false);
-    },
-    { immediate: true },
-  );
   watch(
     [currentPageIndex, sortedUrls, doublePageActive, hasSeenReadingGuide],
     ([pageIndex, urls, doublePage, guideSeen]) => {
@@ -342,11 +268,6 @@ onMounted(() => {
     },
     { immediate: true, flush: 'post' },
   );
-});
-onBeforeUnmount(() => {
-  window.removeEventListener('pagehide', handlePageHide);
-  if (saveTimer) clearTimeout(saveTimer);
-  persistPageProgress(true);
 });
 
 const chapterSeoTitle = computed(() => {

@@ -287,4 +287,164 @@ describe('useUserShelfStore', () => {
     expect(store.workStates[20]).toBeUndefined();
     expect(store.historyItems[0]?.readingProgress).toEqual(SAMPLE_PROGRESS);
   });
+
+  it('fetchHistory 刷新已存在的旧 workStates 缓存，getCachedProgress 返回最新进度，且远端删史后同步失效', async () => {
+    const authStore = useUserAuthStore();
+    authStore.user = USER_A;
+    const store = useUserShelfStore();
+
+    apiMock.shelf.getWorkState.mockResolvedValueOnce({
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-16T00:00:00.000Z',
+      readingProgress: {
+        ...SAMPLE_PROGRESS,
+        position: { kind: 'manga', pageIndex: 1, totalPages: 20 },
+        lastReadAt: '2026-12-17T01:00:00.000Z',
+      },
+    });
+    await store.fetchWorkState(10);
+
+    const newerProgress: UserReadingProgressSummary = {
+      ...SAMPLE_PROGRESS,
+      position: { kind: 'manga', pageIndex: 12, totalPages: 20 },
+      lastReadAt: '2026-12-17T02:00:00.000Z',
+    };
+    apiMock.history.list.mockResolvedValueOnce({
+      total: 1,
+      items: [
+        {
+          work: {
+            id: 10,
+            title: '雪国铁道旅人',
+            author: '北川',
+            contentType: 'Manga',
+            serialStatus: 'Serializing',
+            coverUrl: null,
+            publishedChapterCount: 12,
+            lastChapterPublishedAt: '2026-12-16T08:00:00.000Z',
+          },
+          readingProgress: newerProgress,
+        },
+      ],
+    });
+    await store.fetchHistory(1);
+
+    expect(store.workStates[10]?.readingProgress).toEqual(newerProgress);
+    expect(store.getCachedProgress(10)).toEqual(newerProgress);
+
+    // 其他设备清空该作品历史后，重新拉取书架应清除本地旧进度缓存
+    apiMock.shelf.list.mockResolvedValueOnce({
+      total: 1,
+      items: [
+        {
+          work: {
+            id: 10,
+            title: '雪国铁道旅人',
+            author: '北川',
+            contentType: 'Manga',
+            serialStatus: 'Serializing',
+            coverUrl: null,
+            publishedChapterCount: 12,
+            lastChapterPublishedAt: '2026-12-16T08:00:00.000Z',
+          },
+          savedAt: '2026-12-16T00:00:00.000Z',
+          readingProgress: null,
+          hasNewChapter: false,
+        },
+      ],
+    });
+    await store.fetchShelf(1);
+    expect(store.workStates[10]?.readingProgress).toBeNull();
+    expect(store.getCachedProgress(10)).toBeNull();
+  });
+
+  it('upsertHistory 单作品串行合并待发进度，且乱序响应不会导致缓存回退', async () => {
+    const authStore = useUserAuthStore();
+    authStore.user = USER_A;
+    const store = useUserShelfStore();
+
+    apiMock.shelf.getWorkState.mockResolvedValueOnce({
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-16T00:00:00.000Z',
+      readingProgress: null,
+    });
+    await store.fetchWorkState(10);
+
+    // 1) 同作品并发非 keepalive 写入：串行发出且中间状态被合并
+    const req1 = deferred<UserReadingProgressSummary>();
+    const req3 = deferred<UserReadingProgressSummary>();
+    apiMock.history.upsert.mockReturnValueOnce(req1.promise).mockReturnValueOnce(req3.promise);
+
+    const p1 = store.upsertHistory(10, {
+      chapterId: 101,
+      position: { kind: 'manga', pageIndex: 3, totalPages: 20 },
+    });
+    const p2 = store.upsertHistory(10, {
+      chapterId: 101,
+      position: { kind: 'manga', pageIndex: 7, totalPages: 20 },
+    });
+    const p3 = store.upsertHistory(10, {
+      chapterId: 101,
+      position: { kind: 'manga', pageIndex: 11, totalPages: 20 },
+    });
+
+    expect(apiMock.history.upsert).toHaveBeenCalledTimes(1);
+    req1.resolve({
+      ...SAMPLE_PROGRESS,
+      position: { kind: 'manga', pageIndex: 3, totalPages: 20 },
+    });
+    await p1;
+    // 旧请求返回时已有新写入排队，不应先写入 pageIndex 3
+    expect(store.workStates[10]?.readingProgress).toBeNull();
+
+    expect(apiMock.history.upsert).toHaveBeenCalledTimes(2);
+    expect(apiMock.history.upsert).toHaveBeenLastCalledWith({
+      params: { workId: 10 },
+      body: { chapterId: 101, position: { kind: 'manga', pageIndex: 11, totalPages: 20 } },
+    });
+    const summary11: UserReadingProgressSummary = {
+      ...SAMPLE_PROGRESS,
+      position: { kind: 'manga', pageIndex: 11, totalPages: 20 },
+      lastReadAt: '2026-12-17T03:00:00.000Z',
+    };
+    req3.resolve(summary11);
+    await Promise.all([p2, p3]);
+    expect(store.workStates[10]?.readingProgress).toEqual(summary11);
+
+    // 2) keepalive 离页写入先于早先在途请求返回，迟到的旧响应不能回退缓存
+    const slowReq = deferred<UserReadingProgressSummary>();
+    const fastKeepalive = deferred<UserReadingProgressSummary>();
+    apiMock.history.upsert
+      .mockReturnValueOnce(slowReq.promise)
+      .mockReturnValueOnce(fastKeepalive.promise);
+
+    const slowTask = store.upsertHistory(10, {
+      chapterId: 101,
+      position: { kind: 'manga', pageIndex: 3, totalPages: 20 },
+    });
+    const keepaliveTask = store.upsertHistory(
+      10,
+      { chapterId: 101, position: { kind: 'manga', pageIndex: 12, totalPages: 20 } },
+      { keepalive: true },
+    );
+
+    const summary12: UserReadingProgressSummary = {
+      ...SAMPLE_PROGRESS,
+      position: { kind: 'manga', pageIndex: 12, totalPages: 20 },
+      lastReadAt: '2026-12-17T04:00:00.000Z',
+    };
+    fastKeepalive.resolve(summary12);
+    await keepaliveTask;
+    expect(store.workStates[10]?.readingProgress).toEqual(summary12);
+
+    slowReq.resolve({
+      ...SAMPLE_PROGRESS,
+      position: { kind: 'manga', pageIndex: 3, totalPages: 20 },
+      lastReadAt: '2026-12-17T03:59:00.000Z',
+    });
+    await slowTask;
+    expect(store.workStates[10]?.readingProgress).toEqual(summary12);
+  });
 });

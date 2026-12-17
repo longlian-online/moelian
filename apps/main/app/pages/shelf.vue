@@ -91,10 +91,12 @@ const sortLabel = computed(() => {
   return '最近加入';
 });
 
+const bulkDisabled = computed(
+  () => currentLoading.value || Boolean(currentError.value) || currentItems.value.length === 0,
+);
+
 const allSelected = computed(
-  () =>
-    currentItems.value.length > 0 &&
-    currentItems.value.every((work) => selectedIds.value.has(work.id)),
+  () => !bulkDisabled.value && currentItems.value.every((work) => selectedIds.value.has(work.id)),
 );
 
 const resetEditing = () => {
@@ -150,6 +152,7 @@ const toggleEditing = () => {
 };
 
 const toggleSelect = (workId: number) => {
+  if (bulkDisabled.value) return;
   const next = new Set(selectedIds.value);
   if (next.has(workId)) {
     next.delete(workId);
@@ -160,6 +163,7 @@ const toggleSelect = (workId: number) => {
 };
 
 const toggleSelectAll = () => {
+  if (bulkDisabled.value) return;
   if (allSelected.value) {
     selectedIds.value = new Set();
     return;
@@ -168,10 +172,32 @@ const toggleSelectAll = () => {
 };
 
 const openBatchConfirm = () => {
-  if (selectedIds.value.size === 0) return;
+  if (bulkDisabled.value) return;
+  const visibleIds = new Set(currentItems.value.map((work) => work.id));
+  const validIds = [...selectedIds.value].filter((id) => visibleIds.has(id));
+  if (validIds.length === 0) {
+    selectedIds.value = new Set();
+    return;
+  }
+  selectedIds.value = new Set(validIds);
   confirmMode.value = isHistory.value ? 'history-batch' : 'shelf-batch';
   confirmDialogOpen.value = true;
 };
+
+watch(currentItems, (items) => {
+  if (selectedIds.value.size === 0) return;
+  const visibleIds = new Set(items.map((work) => work.id));
+  const next = new Set([...selectedIds.value].filter((id) => visibleIds.has(id)));
+  if (next.size !== selectedIds.value.size) {
+    selectedIds.value = next;
+  }
+});
+
+watch(currentError, (error) => {
+  if (error && selectedIds.value.size > 0) {
+    selectedIds.value = new Set();
+  }
+});
 
 const confirmTitle = computed(() =>
   confirmMode.value === 'history-batch' ? '删除阅读记录？' : '移出书架？',
@@ -190,8 +216,14 @@ const confirmMessage = computed(() => {
 });
 
 const handleConfirm = async () => {
-  if (mutating.value) return;
-  const ids = [...selectedIds.value];
+  if (mutating.value || bulkDisabled.value) return;
+  const visibleIds = new Set(currentItems.value.map((work) => work.id));
+  const ids = [...selectedIds.value].filter((id) => visibleIds.has(id));
+  if (ids.length === 0) {
+    confirmDialogOpen.value = false;
+    selectedIds.value = new Set();
+    return;
+  }
   try {
     if (confirmMode.value === 'history-batch') {
       await shelfStore.batchRemoveHistory(ids);
@@ -454,13 +486,18 @@ useSeoMeta({
     </div>
 
     <div v-if="editing && user" class="shelf-bulk-bar">
-      <button type="button" class="shelf-bulk-select" @click="toggleSelectAll">
+      <button
+        type="button"
+        class="shelf-bulk-select"
+        :disabled="bulkDisabled || mutating"
+        @click="toggleSelectAll"
+      >
         {{ allSelected ? '取消全选' : '全选' }}
       </button>
       <button
         type="button"
         class="shelf-bulk-danger"
-        :disabled="selectedIds.size === 0 || mutating"
+        :disabled="bulkDisabled || selectedIds.size === 0 || mutating"
         @click="openBatchConfirm"
       >
         {{ `${isHistory ? '删除' : '移出书架'}（${selectedIds.size}）` }}
@@ -766,6 +803,11 @@ useSeoMeta({
   font-weight: 600;
   cursor: pointer;
   padding: 6px 8px;
+}
+
+.shelf-bulk-select:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .shelf-bulk-danger {
