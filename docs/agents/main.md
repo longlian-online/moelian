@@ -30,7 +30,7 @@
 - **统一即时反馈**：保存成功、操作失败等反馈统一用 `$tip(message, options)`，替代浏览器 `alert()`、Vuetify `v-alert` 或自定义 toast。
 - **低文本密度**：沿用站点主题与 Vuetify 组件，省略重复副标题与说明横幅；单指标口径放在指标旁。
 - **核心功能入口**：
-  - 漫画阅读器：`apps/main/app/pages/manga/chapter/[id].vue` 与 `apps/main/app/components/manga/`；
+  - 漫画阅读器：`apps/main/app/pages/manga/chapter/[id].vue` 与 `apps/main/app/components/manga/`（经 `apps/main/app/lib/manga/`、`useMangaImageLoader` 与 `MangaPageImage.vue` 统一调度上下滚动/左右翻页自适应预加载与宽高比占位，避免依赖 `<v-img>` 零边距懒加载）；
   - 小说阅读器：`apps/main/app/pages/novel/chapter/[id].vue` 与 `apps/main/app/components/novel/`（消费 `novel.blocks` 原生 SSR 输出）；
   - 独立搜索页：`apps/main/app/pages/search.vue`。
 - **页面验收范围**：核对桌面与移动端布局、加载、空数据、异常、刷新、站内导航与控制台水合警告；改动阅读器时按影响范围验证 RTL、单双页、条漫、小说滚动、缩放、键盘与触屏交互及进度恢复。
