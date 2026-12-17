@@ -66,14 +66,16 @@ const handleSignOut = async () => {
         <v-icon start icon="mdi-tag" />
         分类
       </v-tab>
-      <v-tab value="shelf" @click="navigateShelfTab('shelf')">
-        <v-icon start icon="mdi-bookshelf" />
-        书架
-      </v-tab>
-      <v-tab value="history" @click="navigateShelfTab('history')">
-        <v-icon start icon="mdi-history" />
-        历史
-      </v-tab>
+      <template v-if="user">
+        <v-tab value="shelf" @click="navigateShelfTab('shelf')">
+          <v-icon start icon="mdi-bookshelf" />
+          书架
+        </v-tab>
+        <v-tab value="history" @click="navigateShelfTab('history')">
+          <v-icon start icon="mdi-history" />
+          历史
+        </v-tab>
+      </template>
       <v-tab value="setting" to="/setting">
         <v-icon start icon="mdi-cog" />
         设置

@@ -13,12 +13,6 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (prevId !== null && nextId !== prevId) {
         shelfStore.resetState();
       }
-      if (nextId !== null) {
-        useReadingProgress().clearUserProgress(nextId);
-        void shelfStore.mergeLocalProgressIfNeeded();
-      } else if (prevId !== null) {
-        useReadingProgress().clearUserProgress();
-      }
     },
   );
 

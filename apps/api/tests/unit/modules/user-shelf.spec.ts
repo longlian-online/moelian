@@ -36,7 +36,7 @@ const TEST_JWT_SECRET = 'user-shelf-e2e-jwt-secret-must-be-at-least-32-chars';
 const MAIN_ORIGIN = 'http://localhost:3000';
 const ADMIN_ORIGIN = 'http://localhost:5173';
 
-describe('UserShelfController HTTP E2E（书架与阅读历史 9 端点）', () => {
+describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication;
   let userSessions: UserSessionsService;
@@ -573,30 +573,26 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 9 端点）', () 
     expect(shelfAfterRemove.json<{ total: number }>().total).toBe(1);
   });
 
-  it('游客登录后批量合并遵循 LWW、过滤失效记录且严格隔离不同用户', async () => {
-    const userA = await createAuthedUser('merge_a');
-    const userB = await createAuthedUser('merge_b');
+  it('严格隔离不同用户的书架、阅读历史与单作品状态', async () => {
+    const userA = await createAuthedUser('isolate_a');
+    const userB = await createAuthedUser('isolate_b');
 
     const { work: manga, chapters: mangaChapters } = await seedWork({
-      title: '合并测试漫画',
+      title: '隔离测试漫画',
       contentType: ContentType.Manga,
       chapters: [
         { title: '第一话', sortOrder: 1, pageCount: 10 },
         { title: '第二话', sortOrder: 2, pageCount: 15 },
       ],
     });
-    const { work: novel, chapters: novelChapters } = await seedWork({
-      title: '合并测试小说',
-      contentType: ContentType.Novel,
-      chapters: [{ title: '第一章', sortOrder: 1 }],
-    });
-
-    const mCh1 = mangaChapters[0];
     const mCh2 = mangaChapters[1];
-    const nCh1 = novelChapters[0];
-    expect(mCh1 && mCh2 && nCh1).toBeTruthy();
+    expect(mCh2).toBeTruthy();
 
-    // 用户 A 云端已有较新的漫画进度（12:00）
+    await app.inject({
+      method: 'PUT',
+      url: `/user/shelf/${manga.id}`,
+      headers: { cookie: userA.cookie, origin: MAIN_ORIGIN },
+    });
     await app.inject({
       method: 'PUT',
       url: `/user/history/${manga.id}`,
@@ -608,72 +604,14 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 9 端点）', () 
       },
     });
 
-    // 游客合并：漫画本地更旧（11:00 不应覆盖），小说取同批次较新记录，另夹带不存在章节与类型错配记录
-    const mergeRes = await app.inject({
-      method: 'POST',
-      url: '/user/shelf/merge',
-      headers: { cookie: userA.cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
-      payload: {
-        histories: [
-          {
-            workId: manga.id,
-            chapterId: mCh1?.id,
-            position: { kind: 'manga', pageIndex: 2, totalPages: 10 },
-            clientUpdatedAt: '2026-12-16T11:00:00.000Z',
-          },
-          {
-            workId: novel.id,
-            chapterId: nCh1?.id,
-            position: { kind: 'novel', percentage: 0.2, anchorIndex: 2, offsetRatio: 0.1 },
-            clientUpdatedAt: '2026-12-16T10:30:00.000Z',
-          },
-          {
-            workId: novel.id,
-            chapterId: nCh1?.id,
-            position: { kind: 'novel', percentage: 0.45, anchorIndex: 5, offsetRatio: 0.3 },
-            clientUpdatedAt: '2026-12-16T11:30:00.000Z',
-          },
-          {
-            workId: novel.id,
-            chapterId: nCh1?.id,
-            position: { kind: 'manga', pageIndex: 0, totalPages: 10 },
-            clientUpdatedAt: '2026-12-16T13:00:00.000Z',
-          },
-          {
-            workId: 999_999,
-            chapterId: 999_999,
-            position: { kind: 'manga', pageIndex: 0, totalPages: 10 },
-            clientUpdatedAt: '2026-12-16T13:00:00.000Z',
-          },
-        ],
-      },
-    });
-    expect(mergeRes.statusCode).toBe(200);
-    expect(mergeRes.json()).toEqual({
-      mergedHistoryCount: 1,
-      skippedCount: 2,
-    });
-
-    // 验证用户 A 漫画仍保持 12:00 的第二话，小说取同批次较新的 11:30 记录写入成功
     const mangaStateA = await app.inject({
       method: 'GET',
       url: `/user/works/${manga.id}/state`,
       headers: { cookie: userA.cookie },
     });
     expect(mangaStateA.json()).toMatchObject({
-      inShelf: false,
+      inShelf: true,
       readingProgress: { chapterId: mCh2?.id, chapterIndex: 2 },
-    });
-    const novelStateA = await app.inject({
-      method: 'GET',
-      url: `/user/works/${novel.id}/state`,
-      headers: { cookie: userA.cookie },
-    });
-    expect(novelStateA.json()).toMatchObject({
-      readingProgress: {
-        chapterId: nCh1?.id,
-        position: { kind: 'novel', percentage: 0.45, anchorIndex: 5 },
-      },
     });
 
     // 验证用户 B 完全看不到用户 A 的书架与历史
@@ -683,6 +621,17 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 9 端点）', () 
       headers: { cookie: userB.cookie },
     });
     expect(shelfB.json()).toEqual({ items: [], total: 0 });
+    const stateB = await app.inject({
+      method: 'GET',
+      url: `/user/works/${manga.id}/state`,
+      headers: { cookie: userB.cookie },
+    });
+    expect(stateB.json()).toEqual({
+      workId: manga.id,
+      inShelf: false,
+      savedAt: null,
+      readingProgress: null,
+    });
     const historyB = await app.inject({
       method: 'GET',
       url: '/user/history',

@@ -2,8 +2,6 @@ import { Injectable } from '@nestjs/common';
 
 import { AppError } from '#infra/errors/app-error.ts';
 import type {
-  UserMergeLocalShelfBody,
-  UserMergeLocalShelfOutput,
   UserRemovedCountOutput,
   UserShelfAddOutput,
   UserShelfListOutput,
@@ -11,14 +9,8 @@ import type {
   UserWorkShelfState,
 } from '@moelian/contracts/user';
 
-import {
-  clampClientTimestamp,
-  normalizePositionColumns,
-  positionMatchesContentType,
-} from './user-history.service.ts';
 import { UserShelfMapper } from './user-shelf.mapper.ts';
 import { UserShelfRepository } from './user-shelf.repository.ts';
-import type { UpsertHistoryInput } from './user-shelf.repository.ts';
 
 @Injectable()
 export class UserShelfService {
@@ -88,57 +80,5 @@ export class UserShelfService {
       history,
       chapterMeta,
     );
-  }
-
-  async mergeLocal(
-    userId: number,
-    body: UserMergeLocalShelfBody,
-  ): Promise<UserMergeLocalShelfOutput> {
-    const nowMs = Date.now();
-    const rawHistories = body.histories;
-    const uniqueChapterIds = [...new Set(rawHistories.map((item) => item.chapterId))];
-    const publishedChapters = await this.repository.findPublishedChaptersByIds(uniqueChapterIds);
-
-    let skippedCount = 0;
-    const latestByWorkId = new Map<number, UpsertHistoryInput>();
-    for (const item of rawHistories) {
-      const chapter = publishedChapters.get(item.chapterId);
-      if (
-        !chapter ||
-        chapter.work_id !== item.workId ||
-        !positionMatchesContentType(chapter.work.content_type, item.position)
-      ) {
-        skippedCount += 1;
-        continue;
-      }
-
-      const lastReadAt = clampClientTimestamp(item.clientUpdatedAt, nowMs);
-      const existing = latestByWorkId.get(item.workId);
-      if (existing && existing.lastReadAt.getTime() >= lastReadAt.getTime()) {
-        continue;
-      }
-
-      latestByWorkId.set(item.workId, {
-        userId,
-        workId: item.workId,
-        chapterId: chapter.id,
-        ...normalizePositionColumns(item.position, chapter.page_count),
-        lastReadAt,
-      });
-    }
-
-    const validHistories = [...latestByWorkId.values()];
-    if (validHistories.length === 0) {
-      return {
-        mergedHistoryCount: 0,
-        skippedCount,
-      };
-    }
-
-    const mergedHistoryCount = await this.repository.mergeLocalHistories(userId, validHistories);
-    return {
-      mergedHistoryCount,
-      skippedCount,
-    };
   }
 }

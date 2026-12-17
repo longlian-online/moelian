@@ -13,7 +13,6 @@ import {
   UserEmailSchema,
   UserHistoryListQuerySchema,
   UserLoginBodySchema,
-  UserMergeLocalShelfBodySchema,
   UserNicknameSchema,
   UserPasswordSchema,
   UserProfileSchema,
@@ -30,7 +29,7 @@ import {
 } from '../src/user';
 
 describe('@moelian/contracts/user', () => {
-  it('导出单 Cookie 常量与 20 个用户域契约端点', () => {
+  it('导出单 Cookie 常量与 19 个用户域契约端点', () => {
     expect(USER_SESSION_COOKIE).toBe('moelian_user_session');
     expect(USER_COOKIE_PATH).toBe('/user');
     expect(USER_SHELF_BATCH_MAX).toBe(200);
@@ -49,7 +48,6 @@ describe('@moelian/contracts/user', () => {
       'batchRemove',
       'getWorkState',
       'list',
-      'mergeLocal',
       'remove',
     ]);
     expect(Object.keys(userContract.history).toSorted()).toEqual(['batchRemove', 'list', 'upsert']);
@@ -240,18 +238,5 @@ describe('@moelian/contracts/user', () => {
     expect(UserBatchRemoveWorksBodySchema.parse({ workIds: [1, 2] })).toEqual({
       workIds: [1, 2],
     });
-
-    expect(
-      UserMergeLocalShelfBodySchema.parse({
-        histories: [
-          {
-            workId: 1,
-            chapterId: 10,
-            position: { kind: 'manga', pageIndex: 1, totalPages: 20 },
-            clientUpdatedAt: '2026-12-17T00:00:00.000Z',
-          },
-        ],
-      }),
-    ).toMatchObject({ histories: [{ workId: 1, chapterId: 10 }] });
   });
 });

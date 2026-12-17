@@ -127,21 +127,3 @@ export const UserRemovedCountOutputSchema = z.object({
   removedCount: z.number().int().nonnegative(),
 });
 export type UserRemovedCountOutput = z.infer<typeof UserRemovedCountOutputSchema>;
-
-const UserMergeLocalHistoryItemSchema = z.object({
-  workId: PositiveIntIdSchema,
-  chapterId: PositiveIntIdSchema,
-  position: UserReadingPositionSchema,
-  clientUpdatedAt: IsoDateTimeSchema,
-});
-
-export const UserMergeLocalShelfBodySchema = z.object({
-  histories: z.array(UserMergeLocalHistoryItemSchema).max(USER_SHELF_BATCH_MAX),
-});
-export type UserMergeLocalShelfBody = z.infer<typeof UserMergeLocalShelfBodySchema>;
-
-export const UserMergeLocalShelfOutputSchema = z.object({
-  mergedHistoryCount: z.number().int().nonnegative(),
-  skippedCount: z.number().int().nonnegative(),
-});
-export type UserMergeLocalShelfOutput = z.infer<typeof UserMergeLocalShelfOutputSchema>;

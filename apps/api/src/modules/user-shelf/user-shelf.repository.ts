@@ -14,22 +14,6 @@ export type PublishedWorkRow = Prisma.WorkGetPayload<{
   select: typeof PUBLISHED_WORK_SELECT;
 }>;
 
-const PUBLISHED_CHAPTER_SELECT = {
-  id: true,
-  work_id: true,
-  title: true,
-  page_count: true,
-  work: {
-    select: {
-      content_type: true,
-    },
-  },
-} satisfies Prisma.ChapterSelect;
-
-export type PublishedChapterRow = Prisma.ChapterGetPayload<{
-  select: typeof PUBLISHED_CHAPTER_SELECT;
-}>;
-
 const HISTORY_PROGRESS_SELECT = {
   chapter_id: true,
   manga_page_index: true,
@@ -130,10 +114,6 @@ interface SavedAtSqlRow {
   saved_at: Date;
 }
 
-interface WorkIdSqlRow {
-  work_id: number;
-}
-
 @Injectable()
 export class UserShelfRepository {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
@@ -147,25 +127,6 @@ export class UserShelfRepository {
       },
       select: PUBLISHED_WORK_SELECT,
     });
-  }
-
-  async findPublishedChaptersByIds(
-    chapterIds: Array<number>,
-  ): Promise<Map<number, PublishedChapterRow>> {
-    if (chapterIds.length === 0) return new Map();
-    const rows = await this.db.chapter.findMany({
-      where: {
-        id: { in: chapterIds },
-        deleted_at: null,
-        status: PublishStatus.Published,
-        work: {
-          deleted_at: null,
-          status: PublishStatus.Published,
-        },
-      },
-      select: PUBLISHED_CHAPTER_SELECT,
-    });
-    return new Map(rows.map((row) => [row.id, row]));
   }
 
   async findPublishedChapterMetaMap(
@@ -469,74 +430,5 @@ export class UserShelfRepository {
       },
     });
     return result.count;
-  }
-
-  async mergeLocalHistories(userId: number, histories: Array<UpsertHistoryInput>): Promise<number> {
-    if (histories.length === 0) return 0;
-    const workIds = histories.map((item) => item.workId);
-    const chapterIds = histories.map((item) => item.chapterId);
-    const mangaPageIndices = histories.map((item) => item.mangaPageIndex);
-    const mangaTotalPages = histories.map((item) => item.mangaTotalPages);
-    const novelPercentages = histories.map((item) => item.novelPercentage);
-    const novelAnchorIndices = histories.map((item) => item.novelAnchorIndex);
-    const novelOffsetRatios = histories.map((item) => item.novelOffsetRatio);
-    const lastReadAts = histories.map((item) => item.lastReadAt);
-
-    const mergedHistories = await this.db.$queryRaw<Array<WorkIdSqlRow>>(Prisma.sql`
-      INSERT INTO "UserReadingHistory" (
-        "user_id",
-        "work_id",
-        "chapter_id",
-        "manga_page_index",
-        "manga_total_pages",
-        "novel_percentage",
-        "novel_anchor_index",
-        "novel_offset_ratio",
-        "last_read_at",
-        "updated_at"
-      )
-      SELECT
-        ${userId},
-        h.work_id,
-        h.chapter_id,
-        h.manga_page_index,
-        h.manga_total_pages,
-        h.novel_percentage,
-        h.novel_anchor_index,
-        h.novel_offset_ratio,
-        h.last_read_at,
-        CURRENT_TIMESTAMP
-      FROM unnest(
-        ${workIds}::integer[],
-        ${chapterIds}::integer[],
-        ${mangaPageIndices}::integer[],
-        ${mangaTotalPages}::integer[],
-        ${novelPercentages}::double precision[],
-        ${novelAnchorIndices}::integer[],
-        ${novelOffsetRatios}::double precision[],
-        ${lastReadAts}::timestamptz[]
-      ) AS h(
-        work_id,
-        chapter_id,
-        manga_page_index,
-        manga_total_pages,
-        novel_percentage,
-        novel_anchor_index,
-        novel_offset_ratio,
-        last_read_at
-      )
-      ON CONFLICT ("user_id", "work_id") DO UPDATE SET
-        "chapter_id" = EXCLUDED."chapter_id",
-        "manga_page_index" = EXCLUDED."manga_page_index",
-        "manga_total_pages" = EXCLUDED."manga_total_pages",
-        "novel_percentage" = EXCLUDED."novel_percentage",
-        "novel_anchor_index" = EXCLUDED."novel_anchor_index",
-        "novel_offset_ratio" = EXCLUDED."novel_offset_ratio",
-        "last_read_at" = EXCLUDED."last_read_at",
-        "updated_at" = CURRENT_TIMESTAMP
-      WHERE EXCLUDED."last_read_at" > "UserReadingHistory"."last_read_at"
-      RETURNING "work_id"
-    `);
-    return mergedHistories.length;
   }
 }

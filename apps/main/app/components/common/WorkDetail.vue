@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ContentType, formatSiteDateTime } from '@moelian/contracts/common';
 import type { PublicWorkDetail } from '@moelian/contracts/public';
-import type { ReadingProgress } from '~/types/reading-progress';
+import type { UserReadingProgressSummary } from '@moelian/contracts/user';
 
 const props = defineProps<{
   workId: number | null;
@@ -50,25 +50,13 @@ onMounted(() => {
   );
 });
 
-const { findLatestProgress, seedFromCloudProgress } = useReadingProgress();
 const authStore = useUserAuthStore();
 const shelfStore = useUserShelfStore();
 const { openDialog: openAccountDialog } = useUserAccountDialogStore();
 const { $tip } = useNuxtApp();
-const continueProgress = ref<ReadingProgress | null>(null);
 const readCopyrightId = useId();
 const inShelf = computed(() => shelfStore.workStates[workId.value]?.inShelf ?? false);
 const shelfToggling = computed(() => Boolean(shelfStore.togglingWorkIds[workId.value]));
-
-const refreshLocalContinueProgress = () => {
-  const chapters = workDetail.value?.chapters;
-  continueProgress.value = chapters
-    ? findLatestProgress(
-        props.contentType,
-        chapters.map((chapter) => chapter.id),
-      )
-    : null;
-};
 
 const handleToggleShelf = async () => {
   if (!validWorkId.value || shelfToggling.value) return;
@@ -142,28 +130,24 @@ if (import.meta.server && requestEvent) {
 
 onMounted(() => {
   watch(
-    () => workDetail.value?.chapters,
-    () => {
-      refreshLocalContinueProgress();
-    },
-    { immediate: true },
-  );
-  watch(
     [() => authStore.user?.id ?? null, workId],
     async ([userId, nextWorkId]) => {
-      if (userId === null || nextWorkId <= 0) {
-        refreshLocalContinueProgress();
-        return;
-      }
-      const state = await shelfStore.fetchWorkState(nextWorkId);
-      if (authStore.user?.id !== userId || workId.value !== nextWorkId) return;
-      if (state?.readingProgress) {
-        seedFromCloudProgress(nextWorkId, props.contentType, state.readingProgress, userId);
-        refreshLocalContinueProgress();
-      }
+      if (userId === null || nextWorkId <= 0) return;
+      await shelfStore.fetchWorkState(nextWorkId);
     },
     { immediate: true },
   );
+});
+
+const sortedChapterList = computed(() => workDetail.value?.chapters.slice() ?? []);
+
+const continueProgress = computed<UserReadingProgressSummary | null>(() => {
+  if (!authStore.isLoggedIn) return null;
+  const progress = shelfStore.workStates[workId.value]?.readingProgress ?? null;
+  if (!progress?.chapterAvailable || progress.chapterId === null) return null;
+  if (progress.position.kind !== props.contentType) return null;
+  if (!sortedChapterList.value.some((chapter) => chapter.id === progress.chapterId)) return null;
+  return progress;
 });
 
 const continueProgressLabel = computed(() =>
@@ -174,8 +158,6 @@ const primaryReadTo = computed(() => {
   const chapterId = continueProgress.value?.chapterId ?? sortedChapterList.value[0]?.id;
   return chapterId ? `/${props.contentType}/chapter/${chapterId}` : undefined;
 });
-
-const sortedChapterList = computed(() => workDetail.value?.chapters.slice() ?? []);
 
 const {
   data: recommendationList,

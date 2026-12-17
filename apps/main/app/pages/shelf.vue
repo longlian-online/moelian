@@ -229,7 +229,6 @@ onMounted(() => {
     async ([userId]) => {
       resetEditing();
       if (userId === null) return;
-      await shelfStore.mergeLocalProgressIfNeeded();
       await loadCurrentTab();
     },
     { immediate: true },
@@ -255,7 +254,7 @@ useSeoMeta({
 
 <template>
   <div class="shelf-page" :class="{ 'shelf-page--editing': editing }">
-    <section class="shelf-head">
+    <section v-if="user" class="shelf-head">
       <div class="shelf-tabs" role="tablist" aria-label="书架与历史切换">
         <button
           type="button"
@@ -387,7 +386,7 @@ useSeoMeta({
           v-else-if="!user"
           card
           title="登录后开启云端书架与阅读历史"
-          description="收藏喜欢的漫画与小说，跨设备同步阅读进度；本地已读记录登录后会自动合并。"
+          description="收藏喜欢的漫画与小说，登录后即可跨设备保存阅读进度与历史记录。"
           action-label="立即登录"
           @action="openDialog('login')"
         />

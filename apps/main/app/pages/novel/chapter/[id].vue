@@ -2,9 +2,11 @@
 import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkChapterItem, PublicWorkDetail } from '@moelian/contracts/public';
+import type { UserReadingPosition } from '@moelian/contracts/user';
 import type { NovelReadingBlock } from '~/types/novel-content';
-import type { NovelReadingPosition } from '~/types/reading-progress';
 import type { NovelShareData } from '~/utils/novelShare';
+
+type NovelReadingPosition = Extract<UserReadingPosition, { kind: 'novel' }>;
 
 defineOptions({
   name: 'NovelChapterReaderPage',
@@ -52,12 +54,13 @@ const shareData = ref<NovelShareData | null>(null);
 const quoteShareCardRef = useTemplateRef<{ generateCard: () => Promise<void> }>(
   'quoteShareCardRef',
 );
-const { getProgress, saveNovelProgress } = useReadingProgress();
 const authStore = useUserAuthStore();
 const shelfStore = useUserShelfStore();
 let initialNovelPosition: NovelReadingPosition | null = null;
 const isRestoringProgress = ref(false);
 let progressSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let cloudSyncReady = false;
+let userHasScrolled = false;
 let pendingNovelPosition: NovelReadingPosition = {
   kind: 'novel',
   percentage: 0,
@@ -196,28 +199,19 @@ const measureNovelPosition = () => {
 };
 
 const persistNovelProgress = (flushCloud = false) => {
+  if (!authStore.isLoggedIn || !cloudSyncReady) return;
   if (currentChapter.value.id === 0) return;
   const workId = chapterData.value?.work.id;
-  saveNovelProgress({
-    ownerUserId: authStore.user?.id,
-    workId,
+  if (!workId) return;
+  const payload = {
     chapterId: chapterId.value,
-    chapterNo: currentChapter.value.sortOrder,
-    percentage: pendingNovelPosition.percentage,
-    anchorIndex: pendingNovelPosition.anchorIndex,
-    offsetRatio: pendingNovelPosition.offsetRatio,
-  });
-  if (workId) {
-    const payload = {
-      chapterId: chapterId.value,
-      position: { ...pendingNovelPosition },
-      clientUpdatedAt: new Date().toISOString(),
-    };
-    if (flushCloud) {
-      void shelfStore.upsertHistory(workId, payload);
-    } else {
-      shelfStore.scheduleHistorySync(workId, payload);
-    }
+    position: { ...pendingNovelPosition },
+    clientUpdatedAt: new Date().toISOString(),
+  };
+  if (flushCloud) {
+    void shelfStore.upsertHistory(workId, payload);
+  } else {
+    shelfStore.scheduleHistorySync(workId, payload);
   }
 };
 
@@ -255,7 +249,10 @@ const recordNovelEnd = () => {
 
 const handleNovelScroll = () => {
   if (isRestoringProgress.value) return;
+  userHasScrolled = true;
+  cloudSyncReady = true;
   recordNovelEnd();
+  if (!authStore.isLoggedIn) return;
   if (progressSaveTimer) clearTimeout(progressSaveTimer);
   progressSaveTimer = setTimeout(() => {
     measureNovelPosition();
@@ -307,13 +304,17 @@ const handleNovelPageHide = () => {
   persistNovelProgress(true);
 };
 
+const applyCloudNovelRestore = async (position: NovelReadingPosition) => {
+  initialNovelPosition = { ...position };
+  pendingNovelPosition = { ...position };
+  isRestoringProgress.value = true;
+  await nextTick();
+  restoreNovelProgress();
+  clearTimeout(restoreTimer);
+  restoreTimer = setTimeout(restoreNovelProgress, 500);
+};
+
 onMounted(() => {
-  const saved = getProgress('novel', chapterId.value);
-  if (saved?.position.kind === 'novel') {
-    initialNovelPosition = saved.position;
-    pendingNovelPosition = saved.position;
-    isRestoringProgress.value = true;
-  }
   watch(
     isMobile,
     (mobile, _, onCleanup) => {
@@ -324,25 +325,54 @@ onMounted(() => {
     { immediate: true },
   );
   watch(
-    () => loadedContent.value.length,
-    async (length) => {
-      if (!length || !initialNovelPosition) return;
-      await nextTick();
-      restoreNovelProgress();
-      clearTimeout(restoreTimer);
-      restoreTimer = setTimeout(restoreNovelProgress, 500);
-    },
-    { immediate: true, flush: 'post' },
-  );
-  let initialNovelSynced = false;
-  watch(
     () => !isLoading.value && !loadFailed.value && loadedContent.value.length > 0,
     (ready) => {
       if (ready && !initialNovelPosition) recordNovelEnd();
-      if (ready && !initialNovelSynced) {
-        initialNovelSynced = true;
+    },
+    { immediate: true, flush: 'post' },
+  );
+
+  let restoredKey = '';
+  watch(
+    [
+      () => authStore.loading,
+      () => authStore.user?.id ?? null,
+      () => chapterData.value?.work.id ?? null,
+      () => !isLoading.value && !loadFailed.value && loadedContent.value.length > 0,
+    ],
+    async ([authLoading, userId, workId, contentReady]) => {
+      if (authLoading || userId === null || !workId || !contentReady) return;
+      const key = `${userId}:${workId}:${chapterId.value}`;
+      if (restoredKey === key) return;
+      restoredKey = key;
+
+      const cached = shelfStore.getCachedProgress(workId);
+      if (cached) {
+        if (
+          !userHasScrolled &&
+          cached.chapterAvailable &&
+          cached.chapterId === chapterId.value &&
+          cached.position.kind === 'novel'
+        ) {
+          await applyCloudNovelRestore(cached.position);
+        }
+        cloudSyncReady = true;
         persistNovelProgress(false);
+        return;
       }
+
+      const state = await shelfStore.fetchWorkState(workId);
+      if (authStore.user?.id !== userId || chapterData.value?.work.id !== workId) return;
+      if (
+        !userHasScrolled &&
+        state?.readingProgress?.chapterAvailable &&
+        state.readingProgress.chapterId === chapterId.value &&
+        state.readingProgress.position.kind === 'novel'
+      ) {
+        await applyCloudNovelRestore(state.readingProgress.position);
+      }
+      cloudSyncReady = true;
+      persistNovelProgress(false);
     },
     { immediate: true, flush: 'post' },
   );

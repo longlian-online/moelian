@@ -56,14 +56,6 @@ export class UserShelfController {
     );
   }
 
-  @Throttle({ default: { limit: 10, ttl: 10 * 60_000 } })
-  @Implement(userContract.shelf.mergeLocal)
-  mergeLocal(@RequiredCurrentUser() user: AuthUser) {
-    return implement(userContract.shelf.mergeLocal).handler(({ input }) =>
-      this.userShelfService.mergeLocal(user.id, input.body),
-    );
-  }
-
   @Implement(userContract.history.list)
   listHistory(@RequiredCurrentUser() user: AuthUser) {
     return implement(userContract.history.list).handler(({ input }) =>

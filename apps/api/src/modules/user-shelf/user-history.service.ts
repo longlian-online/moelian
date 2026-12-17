@@ -15,7 +15,7 @@ import { UserShelfMapper } from './user-shelf.mapper.ts';
 import { UserShelfRepository } from './user-shelf.repository.ts';
 import type { UpsertHistoryInput } from './user-shelf.repository.ts';
 
-export const clampClientTimestamp = (iso: string | undefined, nowMs: number): Date => {
+const clampClientTimestamp = (iso: string | undefined, nowMs: number): Date => {
   if (!iso) {
     return new Date(nowMs);
   }
@@ -26,14 +26,14 @@ export const clampClientTimestamp = (iso: string | undefined, nowMs: number): Da
   return new Date(parsedMs);
 };
 
-export const positionMatchesContentType = (
+const positionMatchesContentType = (
   contentType: ContentType,
   position: UserReadingPosition,
 ): boolean =>
   (contentType === ContentType.Manga && position.kind === 'manga') ||
   (contentType === ContentType.Novel && position.kind === 'novel');
 
-export const normalizePositionColumns = (
+const normalizePositionColumns = (
   position: UserReadingPosition,
   chapterPageCount: number | null,
 ): Pick<

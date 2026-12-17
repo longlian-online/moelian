@@ -7,8 +7,6 @@ import {
   UserBatchRemoveWorksBodySchema,
   UserHistoryListOutputSchema,
   UserHistoryListQuerySchema,
-  UserMergeLocalShelfBodySchema,
-  UserMergeLocalShelfOutputSchema,
   UserReadingProgressSummarySchema,
   UserRemovedCountOutputSchema,
   UserShelfAddOutputSchema,
@@ -21,7 +19,6 @@ import {
 
 const HISTORY_UPSERT_BODY_MAX_BYTES = 2 * 1024;
 const BATCH_REMOVE_BODY_MAX_BYTES = 8 * 1024;
-const MERGE_LOCAL_BODY_MAX_BYTES = 64 * 1024;
 
 const listShelf = userBase
   .meta(
@@ -90,20 +87,6 @@ const getWorkState = userBase
   .input(z.object({ params: UserWorkIdParamsSchema }))
   .output(UserWorkShelfStateSchema);
 
-const mergeLocal = userBase
-  .meta(
-    openapi({
-      method: 'POST',
-      path: '/user/shelf/merge',
-      inputStructure: 'detailed',
-      tags: ['User / Shelf'],
-      summary: '游客登录后批量合并本地阅读进度',
-    }),
-    bodyLimit({ maxBytes: MERGE_LOCAL_BODY_MAX_BYTES }),
-  )
-  .input(z.object({ body: UserMergeLocalShelfBodySchema }))
-  .output(UserMergeLocalShelfOutputSchema);
-
 const listHistory = userBase
   .meta(
     openapi({
@@ -151,7 +134,6 @@ export const userShelfContract = {
   remove: removeFromShelf,
   batchRemove: batchRemoveShelf,
   getWorkState,
-  mergeLocal,
 };
 
 export const userHistoryContract = {

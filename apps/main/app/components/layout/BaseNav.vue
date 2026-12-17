@@ -2,6 +2,7 @@
 const route = useRoute();
 const router = useRouter();
 const store = useWebWorkStore();
+const authStore = useUserAuthStore();
 const { isMobile: compact } = useDevice();
 const searchFocused = ref(false);
 const accountMenuOpen = ref(false);
@@ -17,13 +18,13 @@ const mobileSearchInput =
   useTemplateRef<Pick<HTMLInputElement, 'focus' | 'blur'>>('mobileSearchInput');
 const currentInputKey = ref(String(route.query.key ?? ''));
 const isMobileSearchPage = computed(() => compact.value && route.path === '/search');
-const links = [
+const links = computed(() => [
   { to: '/manga', label: '漫画' },
   { to: '/novel', label: '小说' },
   { to: '/classify', label: '分类' },
-  { to: '/shelf', label: '书架' },
+  ...(authStore.isLoggedIn ? [{ to: '/shelf', label: '书架' }] : []),
   { to: '/contact', label: '反馈' },
-];
+]);
 const isActive = (path: string) => route.path === path || route.path.startsWith(`${path}/`);
 const barHeight = computed(() => (compact.value ? 56 : 64));
 const currentLoading = computed(() =>

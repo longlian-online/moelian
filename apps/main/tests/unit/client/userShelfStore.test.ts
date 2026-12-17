@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   UserHistoryListOutput,
-  UserMergeLocalShelfOutput,
   UserProfile,
   UserReadingProgressSummary,
   UserRemovedCountOutput,
@@ -12,7 +11,6 @@ import type {
   UserShelfListOutput,
   UserWorkShelfState,
 } from '@moelian/contracts/user';
-import { useReadingProgress } from '~/composables/useReadingProgress';
 import { useUserAuthStore } from '~/stores/user-auth';
 import { useUserShelfStore } from '~/stores/user-shelf';
 
@@ -24,7 +22,6 @@ const { apiMock } = vi.hoisted(() => ({
       remove: vi.fn<(input?: unknown) => Promise<void>>(),
       batchRemove: vi.fn<(input?: unknown) => Promise<UserRemovedCountOutput>>(),
       getWorkState: vi.fn<(input?: unknown) => Promise<UserWorkShelfState>>(),
-      mergeLocal: vi.fn<(input?: unknown) => Promise<UserMergeLocalShelfOutput>>(),
     },
     history: {
       list: vi.fn<(input?: unknown) => Promise<UserHistoryListOutput>>(),
@@ -75,7 +72,6 @@ const SAMPLE_PROGRESS: UserReadingProgressSummary = {
 describe('useUserShelfStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    localStorage.clear();
     vi.clearAllMocks();
     vi.useRealTimers();
   });
@@ -84,44 +80,37 @@ describe('useUserShelfStore', () => {
     vi.useRealTimers();
   });
 
-  it('并发 mergeLocalProgressIfNeeded 共用单飞 Promise，成功后认领游客记录，失败后可重试', async () => {
+  it('getCachedProgress 优先命中 workStates，其次回退 historyItems 与 shelfItems，登出 resetState 清空', async () => {
     const authStore = useUserAuthStore();
     authStore.user = USER_A;
-
-    const { saveMangaProgress, listGuestProgress, getProgress } = useReadingProgress();
-    saveMangaProgress({ workId: 10, chapterId: 101, chapterNo: 1, pageIndex: 3, totalPages: 18 });
-
-    // 首次合并失败后不锁定 mergedForUserId，允许后续重试
-    apiMock.shelf.mergeLocal.mockRejectedValueOnce(new Error('network down'));
     const store = useUserShelfStore();
-    await store.mergeLocalProgressIfNeeded();
-    expect(apiMock.shelf.mergeLocal).toHaveBeenCalledTimes(1);
-    expect(listGuestProgress()).toHaveLength(1);
 
-    // 二次并发调用共用同一个 inflight Promise，仅发一次请求且双方都等待完成
-    const pending = deferred<UserMergeLocalShelfOutput>();
-    apiMock.shelf.mergeLocal.mockReturnValueOnce(pending.promise);
+    apiMock.history.list.mockResolvedValueOnce({
+      total: 1,
+      items: [
+        {
+          work: {
+            id: 10,
+            title: '雪国铁道旅人',
+            author: '北川',
+            contentType: 'Manga',
+            serialStatus: 'Serializing',
+            coverUrl: null,
+            publishedChapterCount: 12,
+            lastChapterPublishedAt: '2026-12-16T08:00:00.000Z',
+          },
+          readingProgress: SAMPLE_PROGRESS,
+        },
+      ],
+    });
 
-    let secondResolved = false;
-    const first = store.mergeLocalProgressIfNeeded();
-    const second = (async () => {
-      await store.mergeLocalProgressIfNeeded();
-      secondResolved = true;
-    })();
+    await store.fetchHistory(1);
+    expect(store.getCachedProgress(10)).toEqual(SAMPLE_PROGRESS);
+    expect(store.getCachedProgress(99)).toBeNull();
 
-    await Promise.resolve();
-    expect(apiMock.shelf.mergeLocal).toHaveBeenCalledTimes(2);
-    expect(secondResolved).toBe(false);
-
-    pending.resolve({ mergedHistoryCount: 1, skippedCount: 0 });
-    await Promise.all([first, second]);
-    expect(secondResolved).toBe(true);
-    expect(listGuestProgress()).toEqual([]);
-    expect(getProgress('manga', 101)?.ownerUserId).toBe(USER_A.id);
-
-    // 成功后再次调用直接短路
-    await store.mergeLocalProgressIfNeeded();
-    expect(apiMock.shelf.mergeLocal).toHaveBeenCalledTimes(2);
+    store.resetState();
+    expect(store.getCachedProgress(10)).toBeNull();
+    expect(store.historyItems).toEqual([]);
   });
 
   it('upsertHistory 取消待防抖任务，后续 flushHistorySync 不重复发送旧快照', async () => {
@@ -168,7 +157,6 @@ describe('useUserShelfStore', () => {
     const fetchTask = store.fetchWorkState(10);
     await store.addToShelf(10);
 
-    // 晚到的 fetchWorkState 返回 inShelf: false，必须被丢弃
     staleState.resolve({
       workId: 10,
       inShelf: false,
@@ -180,7 +168,6 @@ describe('useUserShelfStore', () => {
     expect(fetchResult).toBeNull();
     expect(store.workStates[10]?.inShelf).toBe(true);
 
-    // resetState 之后在途请求返回同样被丢弃
     const beforeLogoutFetch = deferred<UserWorkShelfState>();
     apiMock.shelf.getWorkState.mockReturnValueOnce(beforeLogoutFetch.promise);
     const logoutFetchTask = store.fetchWorkState(20);
@@ -214,11 +201,9 @@ describe('useUserShelfStore', () => {
     page1Pending.resolve({ items: [], total: 99 });
     await p1;
 
-    // 晚到的第 1 页响应不得覆写第 2 页结果
     expect(store.shelfPage).toBe(2);
     expect(store.shelfTotal).toBe(21);
 
-    // 第 2 页仅剩 1 条，批量删除后应自动回退到第 1 页重新拉取
     apiMock.shelf.batchRemove.mockResolvedValueOnce({ removedCount: 1 });
     apiMock.shelf.list.mockResolvedValueOnce({ items: [], total: 20 });
 

@@ -1,6 +1,5 @@
 import type {
   UserHistoryItem,
-  UserMergeLocalShelfBody,
   UserReadingProgressSummary,
   UserShelfItem,
   UserShelfSort,
@@ -32,8 +31,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const togglingWorkIds = ref<Record<number, boolean>>({});
   const mutating = ref(false);
 
-  let mergedForUserId: number | null = null;
-  let inflightMerge: { token: symbol; userId: number; promise: Promise<void> } | null = null;
   let sessionEpoch = 0;
   let shelfEpoch = 0;
   let historyEpoch = 0;
@@ -71,8 +68,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     sessionEpoch += 1;
     shelfEpoch += 1;
     historyEpoch += 1;
-    mergedForUserId = null;
-    inflightMerge = null;
     workStateEpochs.clear();
     clearPendingSyncs();
     shelfItems.value = [];
@@ -167,6 +162,15 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         historyLoading.value = false;
       }
     }
+  };
+
+  const getCachedProgress = (workId: number): UserReadingProgressSummary | null => {
+    const state = workStates.value[workId];
+    if (state) return state.readingProgress;
+    const historyMatch = historyItems.value.find((item) => item.work.id === workId);
+    if (historyMatch) return historyMatch.readingProgress;
+    const shelfMatch = shelfItems.value.find((item) => item.work.id === workId);
+    return shelfMatch?.readingProgress ?? null;
   };
 
   const fetchWorkState = async (workId: number): Promise<UserWorkShelfState | null> => {
@@ -352,7 +356,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
           workStates.value[id] = { ...prev, readingProgress: null };
         }
       }
-      useReadingProgress().removeWorkProgress(workIds);
       const nextTotal = Math.max(0, historyTotal.value - removedCount);
       const nextPage = Math.min(historyPage.value, Math.max(1, Math.ceil(nextTotal / PAGE_LIMIT)));
       await fetchHistory(nextPage);
@@ -360,54 +363,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     } finally {
       mutating.value = false;
     }
-  };
-
-  const mergeLocalProgressIfNeeded = async () => {
-    if (import.meta.server) return;
-    const authStore = useUserAuthStore();
-    const userId = authStore.user?.id;
-    if (!userId || mergedForUserId === userId) return;
-    if (inflightMerge?.userId === userId) {
-      return inflightMerge.promise;
-    }
-
-    const guestRecords = useReadingProgress().listGuestProgress();
-    const histories: NonNullable<UserMergeLocalShelfBody['histories']> = [];
-    for (const record of guestRecords) {
-      if (!record.workId || record.workId <= 0 || record.chapterId <= 0) continue;
-      histories.push({
-        workId: record.workId,
-        chapterId: record.chapterId,
-        position: record.position,
-        clientUpdatedAt: new Date(record.updatedAt).toISOString(),
-      });
-    }
-    if (histories.length === 0) {
-      mergedForUserId = userId;
-      return;
-    }
-
-    const requestSessionEpoch = sessionEpoch;
-    const token = Symbol('shelf-merge');
-    const promise = (async () => {
-      try {
-        await useUserApi().shelf.mergeLocal({ body: { histories: histories.slice(0, 200) } });
-        if (requestSessionEpoch !== sessionEpoch) return;
-        mergedForUserId = userId;
-        useReadingProgress().claimGuestProgress(userId);
-      } catch {
-        if (requestSessionEpoch === sessionEpoch) {
-          mergedForUserId = null;
-        }
-      } finally {
-        if (inflightMerge?.token === token) {
-          inflightMerge = null;
-        }
-      }
-    })();
-
-    inflightMerge = { token, userId, promise };
-    return promise;
   };
 
   onScopeDispose(() => {
@@ -434,6 +389,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     togglingWorkIds,
     mutating,
     resetState,
+    getCachedProgress,
     fetchShelf,
     fetchHistory,
     fetchWorkState,
@@ -445,6 +401,5 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     scheduleHistorySync,
     flushHistorySync,
     batchRemoveHistory,
-    mergeLocalProgressIfNeeded,
   };
 });

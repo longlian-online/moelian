@@ -19,9 +19,8 @@ const parseSiteDateUtcMs = (dateKey: string): number => Date.parse(`${dateKey}T0
 const resolveWorkUnit = (contentType: UserShelfWork['contentType']): string =>
   contentType === 'Manga' ? '话' : '章';
 
-export const resolveWorkRoutePrefix = (
-  contentType: UserShelfWork['contentType'],
-): 'manga' | 'novel' => (contentType === 'Manga' ? 'manga' : 'novel');
+const resolveWorkRoutePrefix = (contentType: UserShelfWork['contentType']): 'manga' | 'novel' =>
+  contentType === 'Manga' ? 'manga' : 'novel';
 
 export const resolveWorkDetailPath = (work: Pick<UserShelfWork, 'id' | 'contentType'>): string =>
   `/${resolveWorkRoutePrefix(work.contentType)}/${work.id}`;

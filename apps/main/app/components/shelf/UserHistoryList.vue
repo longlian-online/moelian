@@ -7,7 +7,6 @@ import {
   resolveContinueReadPath,
   resolveHistoryMeterPercent,
   resolveWorkDetailPath,
-  resolveWorkRoutePrefix,
 } from '~/lib/shelf/format';
 
 const props = defineProps<{
@@ -21,7 +20,6 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
-const { seedFromCloudProgress } = useReadingProgress();
 
 const dayGroups = computed(() => groupHistoryBySiteDay(props.items));
 
@@ -34,11 +32,6 @@ const handleWorkClick = (item: UserHistoryItem) => {
 };
 
 const handleContinueRead = (item: UserHistoryItem) => {
-  seedFromCloudProgress(
-    item.work.id,
-    resolveWorkRoutePrefix(item.work.contentType),
-    item.readingProgress,
-  );
   void router.push(resolveContinueReadPath(item.work, item.readingProgress));
 };
 
