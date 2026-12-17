@@ -20,7 +20,7 @@ import type { VerificationPurpose } from './verification.constants.ts';
 
 export type AcquireSendSlotResult =
   | { allowed: true }
-  | { allowed: false; reason: 'cooldown' | 'quota'; retryAfterSeconds: number };
+  | { allowed: false; reason: 'cooldown' | 'quota' | 'daily_limit'; retryAfterSeconds: number };
 
 interface MemoryCodeEntry {
   hash: string;
@@ -272,6 +272,21 @@ export class VerificationStoreService {
       return { allowed: true };
     }
 
+    const globalDaily = await this.acquireRedisQuota(
+      redis,
+      this.globalDailyQuotaKey(),
+      VERIFICATION_GLOBAL_DAILY_LIMIT,
+      VERIFICATION_GLOBAL_DAILY_WINDOW_SECONDS,
+    );
+    if (!globalDaily.allowed) {
+      await redis.del(cooldownKey);
+      return {
+        allowed: false,
+        reason: 'daily_limit',
+        retryAfterSeconds: globalDaily.retryAfterSeconds,
+      };
+    }
+
     const emailQuota = await this.acquireRedisQuota(
       redis,
       this.emailDailyQuotaKey(email),
@@ -279,7 +294,10 @@ export class VerificationStoreService {
       VERIFICATION_EMAIL_DAILY_WINDOW_SECONDS,
     );
     if (!emailQuota.allowed) {
-      await redis.del(cooldownKey);
+      await Promise.all([
+        redis.del(cooldownKey),
+        redis.eval(RELEASE_QUOTA_LUA, 1, this.globalDailyQuotaKey()),
+      ]);
       return { allowed: false, reason: 'quota', retryAfterSeconds: emailQuota.retryAfterSeconds };
     }
 
@@ -292,31 +310,13 @@ export class VerificationStoreService {
     if (!globalHourly.allowed) {
       await Promise.all([
         redis.del(cooldownKey),
+        redis.eval(RELEASE_QUOTA_LUA, 1, this.globalDailyQuotaKey()),
         redis.eval(RELEASE_QUOTA_LUA, 1, this.emailDailyQuotaKey(email)),
       ]);
       return {
         allowed: false,
         reason: 'quota',
         retryAfterSeconds: globalHourly.retryAfterSeconds,
-      };
-    }
-
-    const globalDaily = await this.acquireRedisQuota(
-      redis,
-      this.globalDailyQuotaKey(),
-      VERIFICATION_GLOBAL_DAILY_LIMIT,
-      VERIFICATION_GLOBAL_DAILY_WINDOW_SECONDS,
-    );
-    if (!globalDaily.allowed) {
-      await Promise.all([
-        redis.del(cooldownKey),
-        redis.eval(RELEASE_QUOTA_LUA, 1, this.emailDailyQuotaKey(email)),
-        redis.eval(RELEASE_QUOTA_LUA, 1, this.globalHourlyQuotaKey()),
-      ]);
-      return {
-        allowed: false,
-        reason: 'quota',
-        retryAfterSeconds: globalDaily.retryAfterSeconds,
       };
     }
 
@@ -355,6 +355,18 @@ export class VerificationStoreService {
     }
 
     if (consumeMailQuota) {
+      const globalDailyCheck = this.checkMemoryQuota(
+        this.globalDailyQuotaKey(),
+        VERIFICATION_GLOBAL_DAILY_LIMIT,
+        nowMs,
+      );
+      if (!globalDailyCheck.allowed) {
+        return {
+          allowed: false,
+          reason: 'daily_limit',
+          retryAfterSeconds: globalDailyCheck.retryAfterSeconds,
+        };
+      }
       const emailCheck = this.checkMemoryQuota(
         this.emailDailyQuotaKey(email),
         VERIFICATION_EMAIL_DAILY_LIMIT,
@@ -373,18 +385,6 @@ export class VerificationStoreService {
           allowed: false,
           reason: 'quota',
           retryAfterSeconds: globalHourlyCheck.retryAfterSeconds,
-        };
-      }
-      const globalDailyCheck = this.checkMemoryQuota(
-        this.globalDailyQuotaKey(),
-        VERIFICATION_GLOBAL_DAILY_LIMIT,
-        nowMs,
-      );
-      if (!globalDailyCheck.allowed) {
-        return {
-          allowed: false,
-          reason: 'quota',
-          retryAfterSeconds: globalDailyCheck.retryAfterSeconds,
         };
       }
 

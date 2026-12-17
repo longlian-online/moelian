@@ -115,7 +115,7 @@ export const formatRetryAfterMessage = (seconds: number | null): string => {
 
 export const resolveOrpcErrorMessage = (error: unknown, fallback = '操作失败，请重试'): string => {
   const code = extractOrpcErrorCode(error);
-  if (code === 'TOO_MANY_REQUESTS' || extractOrpcErrorStatus(error) === 429) {
+  if (code === 'TOO_MANY_REQUESTS' || (!code && extractOrpcErrorStatus(error) === 429)) {
     return formatRetryAfterMessage(extractRetryAfterSeconds(error));
   }
   if (error instanceof ORPCError && error.defined && error.message.trim().length > 0) {

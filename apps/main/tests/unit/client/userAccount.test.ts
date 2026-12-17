@@ -54,6 +54,11 @@ describe('orpcError & account avatar helpers', () => {
     });
     expect(resolveOrpcErrorMessage(undefinedCodeError)).toBe('验证码无效或已过期');
 
+    const dailyLimitError = new ORPCError('USER_MAIL_DAILY_LIMIT', {
+      message: '今日邮件已达到限额，请明天再试吧～',
+    });
+    expect(resolveOrpcErrorMessage(dailyLimitError)).toBe('今日邮件已达到限额，请明天再试吧～');
+
     expect(resolveOrpcErrorMessage(new Error('network down'), '默认提示')).toBe('默认提示');
   });
 

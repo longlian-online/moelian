@@ -40,6 +40,9 @@ export class VerificationService {
     const email = input.email.trim().toLowerCase();
     const slot = await this.store.acquireSendSlot(input.purpose, email, input.shouldDeliver);
     if (!slot.allowed) {
+      if (slot.reason === 'daily_limit') {
+        throw new AppError('USER_MAIL_DAILY_LIMIT');
+      }
       throw new AppError('TOO_MANY_REQUESTS', undefined, {
         data: { retryAfterSeconds: slot.retryAfterSeconds },
       });

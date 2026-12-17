@@ -52,7 +52,10 @@ const sendCode = authBase
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
   )
-  .errors({ USER_ACCOUNT_CONFLICT: registrationConflictError })
+  .errors({
+    USER_ACCOUNT_CONFLICT: registrationConflictError,
+    USER_MAIL_DAILY_LIMIT: DOMAIN_ERRORS.USER_MAIL_DAILY_LIMIT,
+  })
   .input(z.object({ body: UserSendCodeBodySchema }))
   .output(UserSendCodeResponseSchema);
 

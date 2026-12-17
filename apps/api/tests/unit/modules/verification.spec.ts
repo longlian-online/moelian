@@ -7,6 +7,7 @@ import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { VerificationStoreService } from '#modules/verification/verification-store.service.ts';
 import {
   VERIFICATION_EMAIL_DAILY_LIMIT,
+  VERIFICATION_GLOBAL_DAILY_LIMIT,
   VERIFICATION_MAX_ATTEMPTS,
   VERIFICATION_RESEND_COOLDOWN_SECONDS,
 } from '#modules/verification/verification.constants.ts';
@@ -153,13 +154,15 @@ describe('VerificationService', () => {
     expect(blocked).toMatchObject({ allowed: false, reason: 'quota' });
   });
 
-  it('注入 Redis 客户端时走原子 Lua 脚本与 SET NX EX 冷却锁', async () => {
+  it('注入 Redis 客户端时走原子 Lua 脚本与 SET NX EX 冷却锁，全站日上限 400 拦截且不再发信', async () => {
+    expect(VERIFICATION_GLOBAL_DAILY_LIMIT).toBe(400);
+
     const set = vi.fn<() => Promise<string | null>>().mockResolvedValue('OK');
     const evalMock = vi
       .fn<() => Promise<unknown>>()
       .mockResolvedValueOnce([1, 86_400])
-      .mockResolvedValueOnce([1, 3_600])
       .mockResolvedValueOnce([1, 86_400])
+      .mockResolvedValueOnce([1, 3_600])
       .mockResolvedValueOnce(1);
     const hset = vi.fn<() => Promise<number>>().mockResolvedValue(2);
     const expire = vi.fn<() => Promise<number>>().mockResolvedValue(1);
@@ -192,5 +195,28 @@ describe('VerificationService', () => {
       '0',
     );
     expect(del).toHaveBeenCalledWith('test:user:v:{reset_password:redis@example.com}:code');
+
+    // 全站每日 400 封限额已满时：回滚冷却锁、返回 daily_limit、抛 USER_MAIL_DAILY_LIMIT 且不再调 mail.send
+    evalMock.mockResolvedValueOnce([0, 43_200]);
+    const sendMail = vi.fn<(msg: MailMessage) => Promise<void>>().mockResolvedValue(undefined);
+    const limitedService = new VerificationService(
+      store,
+      { send: sendMail },
+      createConfig(),
+      createLogger(),
+    );
+    await expect(
+      limitedService.sendCode({
+        email: 'blocked@example.com',
+        purpose: 'register',
+        shouldDeliver: true,
+      }),
+    ).rejects.toMatchObject({
+      code: 'USER_MAIL_DAILY_LIMIT',
+      status: 429,
+      message: '今日邮件已达到限额，请明天再试吧～',
+    });
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(del).toHaveBeenCalledWith('test:user:v:{register:blocked@example.com}:cooldown');
   });
 });
