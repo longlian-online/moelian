@@ -207,7 +207,6 @@ enum ResourceType {
 enum ResourceStatus {
   Pending
   Active
-  Uploaded
   Deprecated
 }
 

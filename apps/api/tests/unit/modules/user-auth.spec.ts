@@ -17,7 +17,6 @@ import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { StorageModule } from '#infra/storage/storage.module.ts';
-import { AvatarUploadService } from '#modules/resources/avatar-upload.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { UserAuthModule } from '#modules/user-auth/user-auth.module.ts';
@@ -494,56 +493,55 @@ describe('UserAuthController HTTP E2E（14 端点与单 Cookie 生命周期）',
       });
       expect(reLoginRes.json<{ avatarUrl?: string }>().avatarUrl).toBe(url);
 
-      // 重复绑定同一已生效头像幂等，不重复写入对象存储
-      expect((await post(update, { resourceId: first })).statusCode).toBe(200);
-      expect(storage.putObject).toHaveBeenCalledTimes(1);
-      expect(await resources.findById(first)).toMatchObject({
-        creator_id: profile.id,
-        status: 'Active',
-      });
-      await expect(resources.verify(first)).rejects.toMatchObject({ code: 'NOT_FOUND' });
-
-      const old = await testDb.db.resource.findFirstOrThrow({
+      // 正式对象独立落库为 Active，原临时上传对象转为 Deprecated 延迟回收
+      const activeFirst = await testDb.db.resource.findFirstOrThrow({
         where: { user: { id: profile.id } },
       });
+      expect(activeFirst.id).not.toBe(first);
+      expect(activeFirst).toMatchObject({ creator_id: profile.id, status: 'Active' });
+      expect((await resources.findById(first))?.status).toBe('Deprecated');
+      // 重复绑定同一已生效头像幂等，不重复写入对象存储；已消费的临时 ID 不可重放
+      expect((await post(update, { resourceId: activeFirst.id })).statusCode).toBe(200);
+      expect(storage.putObject).toHaveBeenCalledTimes(1);
+      expect((await post(update, { resourceId: first })).statusCode).toBe(400);
+      await expect(resources.verify(activeFirst.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
       const second = await prepare(image);
-      const uploads = app.get(AvatarUploadService);
-      await uploads.prepareAvatar(profile.id, second);
-      expect((await resources.findById(second))?.status).toBe('Uploaded');
-
-      // 模拟资料更新事务失败，旧头像保持 Active、新头像保持 Uploaded 可直接重试
+      // 模拟资料更新事务失败：临时资源维持 Pending 可直接重试，旧头像保持 Active
       await expect(
         testDb.db.$transaction(async (tx) => {
-          await resources.bindBizResourceInTx(tx, {
+          await resources.bindUserResourceInTx(tx, {
             creatorId: profile.id,
-            resourceId: second,
-            replacedResourceId: first,
+            resourceId: null,
+            pendingResourceId: second,
+            replacedResourceId: activeFirst.id,
             type: 'Avatar',
           });
           throw new Error('模拟资料更新失败');
         }),
       ).rejects.toThrow('模拟资料更新失败');
-      expect((await resources.findById(first))?.status).toBe('Active');
-      expect((await resources.findById(second))?.status).toBe('Uploaded');
+      expect((await resources.findById(activeFirst.id))?.status).toBe('Active');
+      expect((await resources.findById(second))?.status).toBe('Pending');
 
       const replaced = await post(update, { resourceId: second });
       expect(storage.putObject).toHaveBeenCalledTimes(2);
       expect(replaced.statusCode).toBe(200);
       expect(replaced.json<{ avatarUrl: string }>().avatarUrl).not.toBe(url);
-      expect(old.id).toBe(first);
-      expect((await resources.findById(old.id))?.status).toBe('Deprecated');
-      expect((await post(update, { resourceId: first })).statusCode).toBe(400);
-      expect((await resources.findById(second))?.status).toBe('Active');
+      expect((await resources.findById(activeFirst.id))?.status).toBe('Deprecated');
+      expect((await resources.findById(second))?.status).toBe('Deprecated');
+      const activeSecond = await testDb.db.resource.findFirstOrThrow({
+        where: { user: { id: profile.id } },
+      });
+      expect(activeSecond.status).toBe('Active');
 
-      // 过期清理回收 Pending / Uploaded / Deprecated，保留 Active
+      // 过期清理回收 Pending / Deprecated，保留 Active
       await testDb.db.resource.updateMany({
-        where: { status: { in: ['Pending', 'Uploaded', 'Deprecated'] } },
+        where: { status: { in: ['Pending', 'Deprecated'] } },
         data: { updated_at: new Date(Date.now() - 3_600_000) },
       });
       await resources.cleanExpiredResources(new Date());
-      expect(storage.deleteObject).toHaveBeenCalledWith(old.key);
-      expect(await resources.findById(old.id)).toBeNull();
+      expect(storage.deleteObject).toHaveBeenCalledWith(activeFirst.key);
+      expect(await resources.findById(activeFirst.id)).toBeNull();
       expect(await testDb.db.resource.count()).toBe(1);
 
       // 删除头像并回收
@@ -556,7 +554,7 @@ describe('UserAuthController HTTP E2E（14 端点与单 Cookie 生命周期）',
       expect(afterRemoveMe.json<{ avatarUrl?: string }>().avatarUrl).toBeUndefined();
 
       await testDb.db.resource.updateMany({
-        where: { status: { in: ['Pending', 'Uploaded', 'Deprecated'] } },
+        where: { status: { in: ['Pending', 'Deprecated'] } },
         data: { updated_at: new Date(Date.now() - 3_600_000) },
       });
       await resources.cleanExpiredResources(new Date());

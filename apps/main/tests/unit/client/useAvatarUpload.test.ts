@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { ORPCError } from '@orpc/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { useAvatarUpload } from '~/composables/useAvatarUpload';
@@ -47,6 +48,7 @@ it('绑定失败后重试相同裁剪只上传一次，成功后刷新头像', a
   );
   expect(update).toHaveBeenLastCalledWith({ body: { resourceId: 8 } });
   expect(session.setAvatar).toHaveBeenCalledWith(3, avatarUrl);
+  expect(session.refresh).not.toHaveBeenCalled();
 });
 
 it('重选图片后重新申请上传，即使上一张图片已经直传成功', async () => {
@@ -69,10 +71,15 @@ it('保存期间切换账号后不回填头像，也不允许旧弹窗删除新�
   expect(remove).not.toHaveBeenCalled();
 });
 
-it('删除成功后恢复默认头像，无需上传', async () => {
+it('删除成功后恢复默认头像，无需上传，且遇 401 时静默刷新会话', async () => {
   const { removeAvatar, remove, session, put } = fixture();
   await expect(removeAvatar()).resolves.toBe(true);
   expect(remove).toHaveBeenCalledOnce();
   expect(put).not.toHaveBeenCalled();
   expect(session.setAvatar).toHaveBeenCalledWith(3, undefined);
+  expect(session.refresh).not.toHaveBeenCalled();
+
+  remove.mockRejectedValueOnce(new ORPCError('UNAUTHORIZED'));
+  await expect(removeAvatar()).rejects.toBeInstanceOf(ORPCError);
+  expect(session.refresh).toHaveBeenCalledExactlyOnceWith({ silent: true });
 });

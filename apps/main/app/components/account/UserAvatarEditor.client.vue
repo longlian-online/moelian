@@ -78,10 +78,11 @@ const save = async () => {
     if (!saved) return;
     emit('done');
     $tip(removing.value ? '已恢复默认头像' : '头像已更新', { color: 'success' });
-  } catch {
-    error.value = removing.value
-      ? '删除失败，请稍后重试。'
-      : '头像保存失败，请检查网络或重新选择图片。';
+  } catch (cause: unknown) {
+    error.value = resolveOrpcErrorMessage(
+      cause,
+      removing.value ? '删除失败，请稍后重试。' : '头像保存失败，请检查网络或重新选择图片。',
+    );
   } finally {
     busy.value = false;
   }
@@ -133,6 +134,7 @@ const save = async () => {
     </template>
     <template v-else>
       <v-dialog
+        v-if="profile.avatarUrl"
         v-model="previewOpen"
         :max-width="USER_AVATAR_SIDE"
         width="min(90vw, 80svh)"
@@ -161,6 +163,9 @@ const save = async () => {
           <v-icon class="preview-icon" icon="mdi-close" size="22" />
         </button>
       </v-dialog>
+      <div v-else class="portrait-preview portrait-preview--static" aria-hidden="true">
+        <UserAvatar :size="112" />
+      </div>
       <p>{{ removing ? '删除当前头像并恢复默认头像？' : 'JPG、PNG 或 WebP，小于 2 MB' }}</p>
       <p v-if="!removing">图片宽高至少为 128 像素</p>
     </template>
@@ -181,15 +186,21 @@ const save = async () => {
       <v-btn
         v-if="!removing"
         :variant="source ? 'text' : 'flat'"
-        :color="source ? undefined : '#91583c'"
+        :color="source ? undefined : '#df9462'"
+        :class="{ 'avatar-primary-btn': !source }"
+        rounded="lg"
+        :elevation="0"
         :disabled="busy"
         @click="picker?.click()"
         >{{ source ? '重选' : '选择图片' }}</v-btn
       >
       <v-btn
         v-if="source || removing"
-        :color="removing ? 'error' : '#91583c'"
+        :color="removing ? 'error' : '#df9462'"
+        :class="{ 'avatar-primary-btn': !removing }"
         variant="flat"
+        rounded="lg"
+        :elevation="0"
         :loading="busy"
         :disabled="!removing && !ready"
         @click="save"
@@ -218,6 +229,9 @@ const save = async () => {
   background: #f4ddc8;
   color: #7c4d38;
   font-size: 42px;
+}
+.portrait-preview--static {
+  cursor: default;
 }
 .preview-icon {
   position: absolute;
@@ -271,5 +285,10 @@ const save = async () => {
 }
 .actions {
   margin-top: 20px;
+}
+.avatar-primary-btn {
+  color: #fff;
+  font-weight: 500;
+  text-transform: none;
 }
 </style>

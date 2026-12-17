@@ -30,7 +30,6 @@ export const useAvatarUpload = (
   const isCurrentUser = () => session.user?.id === userId;
 
   const save = async (change: () => Promise<string | undefined>) => {
-    await session.refresh({ silent: true });
     if (!isCurrentUser()) return false;
     try {
       const avatarUrl = await change();

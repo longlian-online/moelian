@@ -12,7 +12,6 @@ import type {
   UserUpdateProfileBody,
 } from '@moelian/contracts/user';
 import { createUserAuthChannel } from '~/lib/account/auth-channel';
-import { getAccountAvatarInitial } from '~/lib/account/avatar';
 
 const isUnauthorizedError = (error: unknown): boolean =>
   extractOrpcErrorCode(error) === 'UNAUTHORIZED' || extractOrpcErrorStatus(error) === 401;
@@ -36,7 +35,6 @@ export const useUserAuthStore = defineStore('user-auth', () => {
   const signingOut = ref(false);
 
   const isLoggedIn = computed(() => user.value !== null);
-  const avatarInitial = computed(() => (user.value ? getAccountAvatarInitial(user.value) : ''));
 
   // 请求代次、取消句柄与跨标签页通道归属本 Store 实例，避免跨 SSR 请求共享或写入 payload。
   let sessionEpoch = 0;
@@ -203,7 +201,6 @@ export const useUserAuthStore = defineStore('user-auth', () => {
     loading,
     signingOut,
     isLoggedIn,
-    avatarInitial,
     refresh,
     login,
     register,

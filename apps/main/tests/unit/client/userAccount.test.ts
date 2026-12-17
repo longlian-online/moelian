@@ -3,11 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
 
 import { createUserApiClient } from '~/composables/useUserApi';
-import { getAccountAvatarInitial } from '~/lib/account/avatar';
 import { useRegistrationChecks } from '~/lib/account/useRegistrationChecks';
 import { resolveOrpcErrorMessage } from '~/utils/orpcError';
 
-describe('orpcError & account avatar helpers', () => {
+describe('orpcError & account helpers', () => {
   it('直接复用契约 SSOT 错误文案与 Retry-After 格式化，不再维护平行文案表', async () => {
     const rateLimitError = new ORPCError('TOO_MANY_REQUESTS', {
       message: '请求过于频繁，请稍后再试',
@@ -60,13 +59,6 @@ describe('orpcError & account avatar helpers', () => {
     expect(resolveOrpcErrorMessage(dailyLimitError)).toBe('今日邮件已达到限额，请明天再试吧～');
 
     expect(resolveOrpcErrorMessage(new Error('network down'), '默认提示')).toBe('默认提示');
-  });
-
-  it('按 nickname 提取 Unicode 首字符作为头像缩写并回退问号', () => {
-    expect(getAccountAvatarInitial({ nickname: '花间墨莲' })).toBe('花');
-    expect(getAccountAvatarInitial({ nickname: '  alice ' })).toBe('A');
-    expect(getAccountAvatarInitial({ nickname: '   ' })).toBe('?');
-    expect(getAccountAvatarInitial({ nickname: '🌸百合' })).toBe('🌸');
   });
 
   it('useRegistrationChecks 仅按邮箱防抖查重并正确消费邮箱冲突错误', async () => {

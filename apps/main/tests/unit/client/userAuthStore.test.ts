@@ -83,7 +83,6 @@ describe('useUserAuthStore', () => {
     expect(r2).toEqual(READER);
     expect(store.loading).toBe(false);
     expect(store.isLoggedIn).toBe(true);
-    expect(store.avatarInitial).toBe('花');
   });
 
   it('在途后台 refresh 晚到时不会把刚完成的 logout 或 updateProfile 覆写回旧状态', async () => {

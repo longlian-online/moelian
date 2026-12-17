@@ -47,11 +47,7 @@ const isDirectoryResourceType = (type: ResourceType): boolean => {
 const buildResourceKey = (id: string, type: ResourceType, ext: string): string =>
   `${type}/${id}.${ext}`;
 
-const RECLAIMABLE_STATUSES = [
-  ResourceStatus.Pending,
-  ResourceStatus.Uploaded,
-  ResourceStatus.Deprecated,
-];
+const RECLAIMABLE_STATUSES = [ResourceStatus.Pending, ResourceStatus.Deprecated];
 
 @Injectable()
 export class ResourcesService {
@@ -132,33 +128,43 @@ export class ResourcesService {
     };
   }
 
-  /** 只允许创建者绑定已完成校验的资源，业务外键与状态变更由调用方在同一个事务提交。 */
-  async bindBizResourceInTx(
+  /** 在事务内原子绑定/释放用户资源（消费临时上传、激活正式对象、废弃旧资源）。 */
+  async bindUserResourceInTx(
     tx: DbTransactionClient,
     scope: Pick<Resource, 'type'> & {
       creatorId: number;
       resourceId: number | null;
+      pendingResourceId?: number | null;
       replacedResourceId: number | null;
     },
   ): Promise<void> {
-    const { type, creatorId, resourceId, replacedResourceId } = scope;
-    if (resourceId === replacedResourceId) return;
+    const { type, creatorId, resourceId, pendingResourceId, replacedResourceId } = scope;
+    if (resourceId === replacedResourceId && !pendingResourceId) return;
     const owner = { creator_id: creatorId, type, cleanup_claimed_at: null };
-    if (resourceId !== null) {
-      const result = await tx.resource.updateMany({
-        where: { ...owner, id: resourceId, status: ResourceStatus.Uploaded },
-        data: { status: ResourceStatus.Active },
+    if (pendingResourceId) {
+      const consumed = await tx.resource.updateMany({
+        where: { ...owner, id: pendingResourceId, status: ResourceStatus.Pending },
+        data: { status: ResourceStatus.Deprecated },
       });
-      if (result.count !== 1) {
+      if (consumed.count !== 1) {
         throw new AppError('RESOURCE_INVALID');
       }
     }
-    if (replacedResourceId !== null) {
-      const result = await tx.resource.updateMany({
+    if (resourceId !== null && resourceId !== replacedResourceId) {
+      const activated = await tx.resource.updateMany({
+        where: { ...owner, id: resourceId, status: ResourceStatus.Deprecated },
+        data: { status: ResourceStatus.Active },
+      });
+      if (activated.count !== 1) {
+        throw new AppError('RESOURCE_INVALID');
+      }
+    }
+    if (replacedResourceId !== null && replacedResourceId !== resourceId) {
+      const deprecated = await tx.resource.updateMany({
         where: { ...owner, id: replacedResourceId, status: ResourceStatus.Active },
         data: { status: ResourceStatus.Deprecated },
       });
-      if (result.count !== 1) {
+      if (deprecated.count !== 1) {
         throw new AppError('RESOURCE_INVALID');
       }
     }

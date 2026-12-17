@@ -30,6 +30,7 @@ export class UserAvatarService {
     // 图片处理在事务外完成，避免持有用户行锁时等待存储服务。
     const avatar =
       resourceId === null ? null : await this.uploads.prepareAvatar(userId, resourceId);
+    const nextResourceId = avatar?.id ?? null;
     const url = this.urls.resolveOptionalUrl(avatar);
     await this.db.$transaction(async (tx) => {
       // 并发替换时必须在获得行锁之后读取旧头像。
@@ -48,14 +49,15 @@ export class UserAvatarService {
       if (!current) {
         throw new AppError('UNAUTHORIZED');
       }
-      await this.resources.bindBizResourceInTx(tx, {
+      await this.resources.bindUserResourceInTx(tx, {
         type: ResourceType.Avatar,
         creatorId: userId,
-        resourceId,
+        resourceId: nextResourceId,
+        pendingResourceId: avatar?.pendingResourceId ?? null,
         replacedResourceId: current.avatar_id,
       });
-      if (current.avatar_id !== resourceId) {
-        await tx.user.update({ where: { id: userId }, data: { avatar_id: resourceId } });
+      if (current.avatar_id !== nextResourceId) {
+        await tx.user.update({ where: { id: userId }, data: { avatar_id: nextResourceId } });
       }
     });
     return url;

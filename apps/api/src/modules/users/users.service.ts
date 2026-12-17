@@ -6,10 +6,11 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import { VerificationService } from '#modules/verification/verification.service.ts';
 import type { VerificationPurpose } from '#modules/verification/verification.service.ts';
-import { AccountStatus, isUniqueConstraintError } from '@moelian/db';
+import { AccountStatus, isUniqueConstraintError, ResourceType } from '@moelian/db';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
 
 import {
@@ -75,6 +76,7 @@ export class UsersService {
     private readonly userSessionsService: UserSessionsService,
     private readonly verificationService: VerificationService,
     private readonly resourceUrlService: ResourceUrlService,
+    private readonly resourcesService: ResourcesService,
     config: AppConfigService,
     @Optional() @Inject(REDIS_CLIENT) private readonly redis: Redis | null = null,
   ) {
@@ -343,8 +345,8 @@ export class UsersService {
 
     const now = new Date();
     await this.db.$transaction(async (tx: DbTransactionClient) => {
-      const rows = await tx.$queryRaw<Array<LockedUserRow>>`
-        SELECT "id", "email", "password_hash", "status"
+      const rows = await tx.$queryRaw<Array<LockedUserRow & { avatar_id: number | null }>>`
+        SELECT "id", "email", "password_hash", "status", "avatar_id"
         FROM "User"
         WHERE "id" = ${userId} AND "deleted_at" IS NULL
         FOR UPDATE
@@ -357,9 +359,17 @@ export class UsersService {
         throw new AppError('CURRENT_PASSWORD_INVALID');
       }
 
+      if (locked.avatar_id !== null) {
+        await this.resourcesService.bindUserResourceInTx(tx, {
+          type: ResourceType.Avatar,
+          creatorId: userId,
+          resourceId: null,
+          replacedResourceId: locked.avatar_id,
+        });
+      }
       await tx.user.update({
         where: { id: userId },
-        data: { deleted_at: now },
+        data: { deleted_at: now, avatar_id: null },
       });
       await this.userSessionsService.revokeAllForUserInTx(tx, userId, now);
     });
