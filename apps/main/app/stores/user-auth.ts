@@ -149,11 +149,10 @@ export const useUserAuthStore = defineStore('user-auth', () => {
     }
   };
 
-  const setAvatar = (id: number, avatarUrl?: string) => {
+  const setAvatar = (id: number, avatarUrl: string) => {
     if (user.value?.id !== id) return;
     invalidateInflightRefresh();
-    const { avatarUrl: _removed, ...rest } = user.value;
-    user.value = avatarUrl ? { ...rest, avatarUrl } : rest;
+    user.value = { ...user.value, avatarUrl };
     channel.notify();
   };
 

@@ -214,12 +214,4 @@ export class UserAuthController {
       this.userAuthService.updateAvatar(user.id, user.sessionId, input.body.resourceId),
     );
   }
-
-  @UserAuth()
-  @Implement(userContract.removeAvatar)
-  removeAvatar(@RequiredCurrentUser() user: AuthUser) {
-    return implement(userContract.removeAvatar).handler(() =>
-      this.userAuthService.removeAvatar(user.id, user.sessionId),
-    );
-  }
 }

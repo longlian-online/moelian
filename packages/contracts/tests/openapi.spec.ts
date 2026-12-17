@@ -37,7 +37,6 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/user/me/delete', 'post'],
   ['/user/avatar/upload', 'post'],
   ['/user/avatar/update', 'post'],
-  ['/user/avatar/remove', 'post'],
   ['/admin/admins', 'get'],
   ['/admin/admins', 'post'],
   ['/admin/admins/{id}', 'patch'],
@@ -84,7 +83,7 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 73 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 72 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -126,7 +125,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(73);
+    expect(expectedCount).toBe(72);
 
     const httpMethodSet = new Set<string>(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -137,7 +136,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(73);
+    expect(totalGeneratedCount).toBe(72);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();
@@ -240,8 +239,6 @@ describe('OpenAPI generation', () => {
     expect(paths['/user/me/delete']?.post?.responses).toHaveProperty('204');
     expect(paths['/user/avatar/upload']?.post?.security).toEqual([{ userSessionCookie: [] }]);
     expect(paths['/user/avatar/update']?.post?.security).toEqual([{ userSessionCookie: [] }]);
-    expect(paths['/user/avatar/remove']?.post?.security).toEqual([{ userSessionCookie: [] }]);
-    expect(paths['/user/avatar/remove']?.post?.responses).toHaveProperty('204');
 
     const schemas = document.components?.schemas ?? {};
     expect(schemas).toHaveProperty('InvalidCredentials');

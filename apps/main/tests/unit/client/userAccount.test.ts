@@ -102,13 +102,12 @@ describe('orpcError & account helpers', () => {
     }
   });
 
-  it('createUserApiClient 以 credentials: include 调用头像上传、更新与删除接口', async () => {
+  it('createUserApiClient 以 credentials: include 调用头像上传与更新接口', async () => {
     const avatarUrl = 'https://cdn.example.com/Avatar/a.webp';
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ id: 8, url: avatarUrl }))
-      .mockResolvedValueOnce(Response.json({ avatarUrl }))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      .mockResolvedValueOnce(Response.json({ avatarUrl }));
     const client = createUserApiClient('https://api.example.com', fetcher);
 
     await expect(client.createAvatarUpload({ body: { size: 256 } })).resolves.toEqual({
@@ -116,9 +115,8 @@ describe('orpcError & account helpers', () => {
       url: avatarUrl,
     });
     await expect(client.updateAvatar({ body: { resourceId: 8 } })).resolves.toEqual({ avatarUrl });
-    await expect(client.removeAvatar()).resolves.toBeUndefined();
 
-    for (const action of ['upload', 'update', 'remove']) {
+    for (const action of ['upload', 'update']) {
       expect(fetcher).toHaveBeenCalledWith(
         `https://api.example.com/user/avatar/${action}`,
         expect.objectContaining({ credentials: 'include', method: 'POST' }),

@@ -225,19 +225,6 @@ const updateAvatar = avatarRoute('/user/avatar/update', '校验上传并更换�
   .input(z.object({ body: UserAvatarUpdateBodySchema }))
   .output(UserAvatarUpdateOutputSchema);
 
-const removeAvatar = userBase
-  .meta(
-    openapi({
-      method: 'POST',
-      path: '/user/avatar/remove',
-      summary: '移除本人头像',
-      tags: ['User'],
-      inputStructure: 'detailed',
-      successStatus: 204,
-    }),
-  )
-  .output(z.void());
-
 export const userContract = {
   auth: {
     checkRegistration,
@@ -254,7 +241,6 @@ export const userContract = {
   deleteAccount,
   createAvatarUpload,
   updateAvatar,
-  removeAvatar,
 };
 
 export * from './schemas.ts';

@@ -20,14 +20,13 @@ const fixture = () => {
     url: 'https://storage.example.com/Avatar/tmp.webp',
   });
   const update = vi.fn<Api['updateAvatar']>().mockResolvedValue({ avatarUrl });
-  const remove = vi.fn<Api['removeAvatar']>().mockResolvedValue(undefined);
-  const api = { createAvatarUpload: create, updateAvatar: update, removeAvatar: remove };
+  const api = { createAvatarUpload: create, updateAvatar: update };
   const session: Session = {
     user: { id: 3, nickname: 'reader', email: 'reader@example.com' },
     refresh: vi.fn<Session['refresh']>().mockResolvedValue(null),
     setAvatar: vi.fn<Session['setAvatar']>(),
   };
-  return { ...useAvatarUpload(3, api, session), session, canvas, put, create, update, remove };
+  return { ...useAvatarUpload(3, api, session), session, canvas, put, create, update };
 };
 
 afterEach(() => {
@@ -59,27 +58,17 @@ it('重选图片后重新申请上传，即使上一张图片已经直传成功'
   expect(put).toHaveBeenCalledTimes(2);
 });
 
-it('保存期间切换账号后不回填头像，也不允许旧弹窗删除新账号头像', async () => {
-  const { uploadAvatar, canvas, update, session, removeAvatar, remove } = fixture();
+it('保存期间切换账号后不回填头像，且遇 401 时静默刷新会话', async () => {
+  const { uploadAvatar, canvas, update, session } = fixture();
   update.mockImplementationOnce(async () => {
     session.user = { id: 4, nickname: 'other', email: 'other@example.com' };
     return { avatarUrl };
   });
   await expect(uploadAvatar(canvas, 'a')).resolves.toBe(false);
-  await expect(removeAvatar()).resolves.toBe(false);
   expect(session.setAvatar).not.toHaveBeenCalled();
-  expect(remove).not.toHaveBeenCalled();
-});
 
-it('删除成功后恢复默认头像，无需上传，且遇 401 时静默刷新会话', async () => {
-  const { removeAvatar, remove, session, put } = fixture();
-  await expect(removeAvatar()).resolves.toBe(true);
-  expect(remove).toHaveBeenCalledOnce();
-  expect(put).not.toHaveBeenCalled();
-  expect(session.setAvatar).toHaveBeenCalledWith(3, undefined);
-  expect(session.refresh).not.toHaveBeenCalled();
-
-  remove.mockRejectedValueOnce(new ORPCError('UNAUTHORIZED'));
-  await expect(removeAvatar()).rejects.toBeInstanceOf(ORPCError);
+  session.user = { id: 3, nickname: 'reader', email: 'reader@example.com' };
+  update.mockRejectedValueOnce(new ORPCError('UNAUTHORIZED'));
+  await expect(uploadAvatar(canvas, 'b')).rejects.toBeInstanceOf(ORPCError);
   expect(session.refresh).toHaveBeenCalledExactlyOnceWith({ silent: true });
 });

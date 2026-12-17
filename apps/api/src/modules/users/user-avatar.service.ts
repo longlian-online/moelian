@@ -22,16 +22,13 @@ export class UserAvatarService {
     return this.resources.create({ type: ResourceType.Avatar, ext: 'webp', size }, userId);
   }
 
-  async updateAvatar(
-    userId: number,
-    sessionId: string,
-    resourceId: number | null,
-  ): Promise<string | null> {
+  async updateAvatar(userId: number, sessionId: string, resourceId: number): Promise<string> {
     // 图片处理在事务外完成，避免持有用户行锁时等待存储服务。
-    const avatar =
-      resourceId === null ? null : await this.uploads.prepareAvatar(userId, resourceId);
-    const nextResourceId = avatar?.id ?? null;
+    const avatar = await this.uploads.prepareAvatar(userId, resourceId);
     const url = this.urls.resolveOptionalUrl(avatar);
+    if (!url) {
+      throw new AppError('RESOURCE_INVALID');
+    }
     await this.db.$transaction(async (tx) => {
       // 并发替换时必须在获得行锁之后读取旧头像。
       const [current] = await tx.$queryRaw<Array<Pick<User, 'avatar_id'>>>`
@@ -52,12 +49,12 @@ export class UserAvatarService {
       await this.resources.bindUserResourceInTx(tx, {
         type: ResourceType.Avatar,
         creatorId: userId,
-        resourceId: nextResourceId,
-        pendingResourceId: avatar?.pendingResourceId ?? null,
+        resourceId: avatar.id,
+        pendingResourceId: avatar.pendingResourceId,
         replacedResourceId: current.avatar_id,
       });
-      if (current.avatar_id !== nextResourceId) {
-        await tx.user.update({ where: { id: userId }, data: { avatar_id: nextResourceId } });
+      if (current.avatar_id !== avatar.id) {
+        await tx.user.update({ where: { id: userId }, data: { avatar_id: avatar.id } });
       }
     });
     return url;

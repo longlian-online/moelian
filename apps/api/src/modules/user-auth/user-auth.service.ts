@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 
-import { AppError } from '#infra/errors/app-error.ts';
 import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import type { UserSessionClientMeta } from '#modules/sessions/user-sessions.service.ts';
 import { UserAvatarService } from '#modules/users/user-avatar.service.ts';
@@ -99,13 +98,6 @@ export class UserAuthService {
     resourceId: number,
   ): Promise<UserAvatarUpdateOutput> {
     const avatarUrl = await this.userAvatarService.updateAvatar(userId, sessionId, resourceId);
-    if (!avatarUrl) {
-      throw new AppError('RESOURCE_INVALID');
-    }
     return { avatarUrl };
-  }
-
-  async removeAvatar(userId: number, sessionId: string): Promise<void> {
-    await this.userAvatarService.updateAvatar(userId, sessionId, null);
   }
 }

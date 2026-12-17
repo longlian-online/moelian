@@ -1,7 +1,7 @@
 import type { UserApiClient } from '~/composables/useUserApi';
 import { encodeAvatar } from '~/utils/userAvatar';
 
-type AvatarApi = Pick<UserApiClient, 'createAvatarUpload' | 'updateAvatar' | 'removeAvatar'>;
+type AvatarApi = Pick<UserApiClient, 'createAvatarUpload' | 'updateAvatar'>;
 type AvatarSession = Pick<ReturnType<typeof useUserAuthStore>, 'user' | 'refresh' | 'setAvatar'>;
 
 export const useAvatarUpload = (
@@ -29,10 +29,11 @@ export const useAvatarUpload = (
 
   const isCurrentUser = () => session.user?.id === userId;
 
-  const save = async (change: () => Promise<string | undefined>) => {
+  const uploadAvatar = async (canvas: HTMLCanvasElement, cropKey: string) => {
     if (!isCurrentUser()) return false;
     try {
-      const avatarUrl = await change();
+      const resourceId = await uploadCrop(canvas, cropKey);
+      const { avatarUrl } = await api.updateAvatar({ body: { resourceId } });
       pending = undefined;
       if (!isCurrentUser()) return false;
       session.setAvatar(userId, avatarUrl);
@@ -45,18 +46,5 @@ export const useAvatarUpload = (
     }
   };
 
-  const uploadAvatar = (canvas: HTMLCanvasElement, cropKey: string) =>
-    save(async () => {
-      const resourceId = await uploadCrop(canvas, cropKey);
-      const result = await api.updateAvatar({ body: { resourceId } });
-      return result.avatarUrl;
-    });
-
-  const removeAvatar = () =>
-    save(async () => {
-      await api.removeAvatar();
-      return undefined;
-    });
-
-  return { uploadAvatar, removeAvatar };
+  return { uploadAvatar };
 };

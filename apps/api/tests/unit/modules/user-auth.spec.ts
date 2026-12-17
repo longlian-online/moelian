@@ -47,7 +47,7 @@ const extractSessionCookie = (headers: Record<string, unknown>) => {
   return { raw, token: match?.[1] };
 };
 
-describe('UserAuthController HTTP E2E（14 端点与单 Cookie 生命周期）', () => {
+describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication;
   let sentMails: Array<MailMessage>;
@@ -365,7 +365,7 @@ describe('UserAuthController HTTP E2E（14 端点与单 Cookie 生命周期）',
     expect(adminCrossOrigin.headers['access-control-allow-origin']).toBeUndefined();
   });
 
-  it('头像直传校验归属和内容，换图与删除事务释放旧资源，会话始终读取最新头像', async () => {
+  it('头像直传校验归属和内容，换图事务释放旧资源，会话始终读取最新头像', async () => {
     const jsonHeaders = {
       'content-type': 'application/json',
       origin: MAIN_ORIGIN,
@@ -412,19 +412,29 @@ describe('UserAuthController HTTP E2E（14 端点与单 Cookie 生命周期）',
 
     const upload = '/user/avatar/upload';
     const update = '/user/avatar/update';
-    const remove = '/user/avatar/remove';
 
     expect((await post(upload, { size: 2 * 1024 * 1024 })).statusCode).toBe(400);
     expect(
-      (await app.inject({ method: 'POST', url: remove, headers: { origin: MAIN_ORIGIN } }))
-        .statusCode,
+      (
+        await app.inject({
+          method: 'POST',
+          url: upload,
+          headers: { 'content-type': 'application/json', origin: MAIN_ORIGIN },
+          payload: JSON.stringify({ size: 256 }),
+        })
+      ).statusCode,
     ).toBe(401);
     expect(
       (
         await app.inject({
           method: 'POST',
-          url: remove,
-          headers: { origin: ADMIN_ORIGIN, cookie: `${USER_SESSION_COOKIE}=${token}` },
+          url: upload,
+          headers: {
+            'content-type': 'application/json',
+            origin: ADMIN_ORIGIN,
+            cookie: `${USER_SESSION_COOKIE}=${token}`,
+          },
+          payload: JSON.stringify({ size: 256 }),
         })
       ).statusCode,
     ).toBe(403);
@@ -543,22 +553,6 @@ describe('UserAuthController HTTP E2E（14 端点与单 Cookie 生命周期）',
       expect(storage.deleteObject).toHaveBeenCalledWith(activeFirst.key);
       expect(await resources.findById(activeFirst.id)).toBeNull();
       expect(await testDb.db.resource.count()).toBe(1);
-
-      // 删除头像并回收
-      expect((await post(remove)).statusCode).toBe(204);
-      const afterRemoveMe = await app.inject({
-        method: 'GET',
-        url: '/user/me',
-        headers: { cookie: `${USER_SESSION_COOKIE}=${token}` },
-      });
-      expect(afterRemoveMe.json<{ avatarUrl?: string }>().avatarUrl).toBeUndefined();
-
-      await testDb.db.resource.updateMany({
-        where: { status: { in: ['Pending', 'Deprecated'] } },
-        data: { updated_at: new Date(Date.now() - 3_600_000) },
-      });
-      await resources.cleanExpiredResources(new Date());
-      expect(await testDb.db.resource.count()).toBe(0);
     } finally {
       vi.restoreAllMocks();
     }

@@ -10,14 +10,13 @@ const props = defineProps<{ profile: UserProfile }>();
 const emit = defineEmits<{ done: [] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 
-const { uploadAvatar, removeAvatar } = useAvatarUpload(props.profile.id);
+const { uploadAvatar } = useAvatarUpload(props.profile.id);
 const { $tip } = useNuxtApp();
 const picker = useTemplateRef<HTMLInputElement>('picker');
 const crop = useTemplateRef<InstanceType<typeof Cropper>>('crop');
 const source = ref('');
 const ready = ref(false);
 const error = ref('');
-const removing = ref(false);
 const previewOpen = ref(false);
 const output = { width: USER_AVATAR_SIDE, height: USER_AVATAR_SIDE };
 const stencilProps = {
@@ -56,15 +55,7 @@ const select = async () => {
   }
 };
 
-const saveCrop = () => {
-  const result = crop.value?.getResult();
-  if (!result?.canvas) throw new Error('裁剪尚未完成');
-  const cropKey = JSON.stringify([source.value, result.coordinates]);
-  return uploadAvatar(result.canvas, cropKey);
-};
-
 const cancel = () => {
-  removing.value = false;
   clearImage();
   error.value = '';
 };
@@ -74,15 +65,15 @@ const save = async () => {
   busy.value = true;
   error.value = '';
   try {
-    const saved = removing.value ? await removeAvatar() : await saveCrop();
+    const result = crop.value?.getResult();
+    if (!result?.canvas) throw new Error('裁剪尚未完成');
+    const cropKey = JSON.stringify([source.value, result.coordinates]);
+    const saved = await uploadAvatar(result.canvas, cropKey);
     if (!saved) return;
     emit('done');
-    $tip(removing.value ? '已恢复默认头像' : '头像已更新', { color: 'success' });
+    $tip('头像已更新', { color: 'success' });
   } catch (cause: unknown) {
-    error.value = resolveOrpcErrorMessage(
-      cause,
-      removing.value ? '删除失败，请稍后重试。' : '头像保存失败，请检查网络或重新选择图片。',
-    );
+    error.value = resolveOrpcErrorMessage(cause, '头像保存失败，请检查网络或重新选择图片。');
   } finally {
     busy.value = false;
   }
@@ -166,25 +157,13 @@ const save = async () => {
       <div v-else class="portrait-preview portrait-preview--static" aria-hidden="true">
         <UserAvatar :size="112" />
       </div>
-      <p>{{ removing ? '删除当前头像并恢复默认头像？' : 'JPG、PNG 或 WebP，小于 2 MB' }}</p>
-      <p v-if="!removing">图片宽高至少为 128 像素</p>
+      <p>JPG、PNG 或 WebP，小于 2 MB</p>
+      <p>图片宽高至少为 128 像素</p>
     </template>
     <p v-if="error" role="alert" class="text-error">{{ error }}</p>
     <div class="tools actions">
-      <v-btn v-if="removing || source" variant="text" :disabled="busy" @click="cancel">取消</v-btn>
+      <v-btn v-if="source" variant="text" :disabled="busy" @click="cancel">取消</v-btn>
       <v-btn
-        v-else-if="profile.avatarUrl"
-        variant="text"
-        color="error"
-        :disabled="busy"
-        @click="
-          removing = true;
-          error = '';
-        "
-        >删除头像</v-btn
-      >
-      <v-btn
-        v-if="!removing"
         :variant="source ? 'text' : 'flat'"
         :color="source ? undefined : '#df9462'"
         :class="{ 'avatar-primary-btn': !source }"
@@ -195,16 +174,16 @@ const save = async () => {
         >{{ source ? '重选' : '选择图片' }}</v-btn
       >
       <v-btn
-        v-if="source || removing"
-        :color="removing ? 'error' : '#df9462'"
-        :class="{ 'avatar-primary-btn': !removing }"
+        v-if="source"
+        color="#df9462"
+        class="avatar-primary-btn"
         variant="flat"
         rounded="lg"
         :elevation="0"
         :loading="busy"
-        :disabled="!removing && !ready"
+        :disabled="!ready"
         @click="save"
-        >{{ removing ? '确认删除' : '保存' }}</v-btn
+        >保存</v-btn
       >
     </div>
   </div>
