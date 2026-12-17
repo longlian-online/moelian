@@ -112,7 +112,7 @@ export class UsersService {
         select: { id: true },
       });
       if (existing) {
-        throw new AppError('USER_ACCOUNT_CONFLICT', '邮箱已注册', {
+        throw new AppError('USER_ACCOUNT_CONFLICT', undefined, {
           data: { email: true },
         });
       }
@@ -365,8 +365,7 @@ export class UsersService {
   }
 
   private createConflictError(conflicts: UserRegistrationConflicts, cause?: unknown): AppError {
-    const message = conflicts.emailTaken ? '邮箱已注册' : undefined;
-    return new AppError('USER_ACCOUNT_CONFLICT', message, {
+    return new AppError('USER_ACCOUNT_CONFLICT', undefined, {
       data: {
         email: conflicts.emailTaken,
       },

@@ -223,6 +223,7 @@ const handleSignOut = async () => {
 
       <v-sheet
         class="account-popover"
+        :style="{ '--popover-width': `${POPOVER_WIDTH_PX}px` }"
         theme="light"
         rounded="xl"
         :elevation="0"
@@ -445,6 +446,7 @@ const handleSignOut = async () => {
   .user-login-circle,
   .account-hover-avatar,
   .account-hover-panel,
+  .account-hover-wrap--open .account-hover-panel,
   .user-account-trigger {
     transition: none;
   }

@@ -1,4 +1,4 @@
-// 伴生约束（6 条部分唯一索引、6 条 CHECK）与 AnalyticsEvent 月分区见 v2_terminal_schema 与 add_user_accounts 迁移。
+// 伴生约束（5 条部分唯一索引、5 条 CHECK）与 AnalyticsEvent 月分区见 v2_terminal_schema、add_user_accounts 与 drop_user_username 迁移。
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
