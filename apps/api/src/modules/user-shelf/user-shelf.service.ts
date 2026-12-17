@@ -74,8 +74,11 @@ export class UserShelfService {
     const { shelfItem, history } = await this.repository.findWorkState(userId, workId);
     const chapterMeta =
       history && history.chapter_id !== null
-        ? ((await this.repository.findPublishedChapterMeta(workId, history.chapter_id)) ??
-          undefined)
+        ? (
+            await this.repository.findPublishedChapterMetaMap([
+              { workId, chapterId: history.chapter_id },
+            ])
+          ).get(history.chapter_id)
         : undefined;
 
     return this.mapper.toWorkState(
@@ -92,25 +95,11 @@ export class UserShelfService {
     body: UserMergeLocalShelfBody,
   ): Promise<UserMergeLocalShelfOutput> {
     const nowMs = Date.now();
-    const uniqueShelfIds = [...new Set(body.shelfWorkIds ?? [])];
-    const rawHistories = body.histories ?? [];
+    const rawHistories = body.histories;
     const uniqueChapterIds = [...new Set(rawHistories.map((item) => item.chapterId))];
-
-    const [publishedWorkIds, publishedChapters] = await Promise.all([
-      this.repository.findPublishedWorkIds(uniqueShelfIds),
-      this.repository.findPublishedChaptersByIds(uniqueChapterIds),
-    ]);
+    const publishedChapters = await this.repository.findPublishedChaptersByIds(uniqueChapterIds);
 
     let skippedCount = 0;
-    const validShelfWorkIds: Array<number> = [];
-    for (const workId of uniqueShelfIds) {
-      if (publishedWorkIds.has(workId)) {
-        validShelfWorkIds.push(workId);
-      } else {
-        skippedCount += 1;
-      }
-    }
-
     const latestByWorkId = new Map<number, UpsertHistoryInput>();
     for (const item of rawHistories) {
       const chapter = publishedChapters.get(item.chapterId);
@@ -139,22 +128,15 @@ export class UserShelfService {
     }
 
     const validHistories = [...latestByWorkId.values()];
-    if (validShelfWorkIds.length === 0 && validHistories.length === 0) {
+    if (validHistories.length === 0) {
       return {
-        mergedShelfCount: 0,
         mergedHistoryCount: 0,
         skippedCount,
       };
     }
 
-    const { mergedShelfCount, mergedHistoryCount } = await this.repository.mergeLocalInTx(
-      userId,
-      validShelfWorkIds,
-      validHistories,
-    );
-
+    const mergedHistoryCount = await this.repository.mergeLocalHistories(userId, validHistories);
     return {
-      mergedShelfCount,
       mergedHistoryCount,
       skippedCount,
     };

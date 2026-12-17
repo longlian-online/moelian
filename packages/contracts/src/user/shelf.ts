@@ -97,7 +97,7 @@ const mergeLocal = userBase
       path: '/user/shelf/merge',
       inputStructure: 'detailed',
       tags: ['User / Shelf'],
-      summary: '游客登录后批量合并本地书架与阅读进度',
+      summary: '游客登录后批量合并本地阅读进度',
     }),
     bodyLimit({ maxBytes: MERGE_LOCAL_BODY_MAX_BYTES }),
   )

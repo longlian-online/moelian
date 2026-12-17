@@ -92,6 +92,7 @@ export interface PublishedChapterMeta {
   title: string;
   page_count: number | null;
   chapter_index: number;
+  work_content_type: ContentType;
 }
 
 export interface WorkChapterLookupResult {
@@ -148,38 +149,6 @@ export class UserShelfRepository {
     });
   }
 
-  async findPublishedWorkIds(workIds: Array<number>): Promise<Set<number>> {
-    if (workIds.length === 0) return new Set();
-    const rows = await this.db.work.findMany({
-      where: {
-        id: { in: workIds },
-        deleted_at: null,
-        status: PublishStatus.Published,
-      },
-      select: { id: true },
-    });
-    return new Set(rows.map((row) => row.id));
-  }
-
-  async findPublishedChapterForWork(
-    workId: number,
-    chapterId: number,
-  ): Promise<PublishedChapterRow | null> {
-    return this.db.chapter.findFirst({
-      where: {
-        id: chapterId,
-        work_id: workId,
-        deleted_at: null,
-        status: PublishStatus.Published,
-        work: {
-          deleted_at: null,
-          status: PublishStatus.Published,
-        },
-      },
-      select: PUBLISHED_CHAPTER_SELECT,
-    });
-  }
-
   async findPublishedChaptersByIds(
     chapterIds: Array<number>,
   ): Promise<Map<number, PublishedChapterRow>> {
@@ -199,34 +168,42 @@ export class UserShelfRepository {
     return new Map(rows.map((row) => [row.id, row]));
   }
 
-  async findPublishedChapterMeta(
-    workId: number,
-    chapterId: number,
-  ): Promise<PublishedChapterMeta | null> {
+  async findPublishedChapterMetaMap(
+    chapterTargets: Array<ChapterLookupTarget>,
+  ): Promise<Map<number, PublishedChapterMeta>> {
+    if (chapterTargets.length === 0) return new Map();
+    const targetWorkIds = chapterTargets.map((item) => item.workId);
+    const targetChapterIds = chapterTargets.map((item) => item.chapterId);
+    const uniqueWorkIds = [...new Set(targetWorkIds)];
+
     const rows = await this.db.$queryRaw<Array<PublishedChapterMeta>>(Prisma.sql`
-      SELECT
-        c."id",
-        c."work_id",
-        c."title",
-        c."page_count",
-        (
-          SELECT COUNT(*)::integer
-          FROM "Chapter" prev
-          WHERE prev."work_id" = c."work_id"
-            AND prev."deleted_at" IS NULL
-            AND prev."status" = 'Published'
-            AND (
-              prev."sort_order" < c."sort_order"
-              OR (prev."sort_order" = c."sort_order" AND prev."id" <= c."id")
-            )
-        ) AS chapter_index
-      FROM "Chapter" c
-      WHERE c."id" = ${chapterId}
-        AND c."work_id" = ${workId}
-        AND c."deleted_at" IS NULL
-        AND c."status" = 'Published'
+      WITH targets AS (
+        SELECT DISTINCT work_id, chapter_id
+        FROM unnest(${targetWorkIds}::integer[], ${targetChapterIds}::integer[]) AS t(work_id, chapter_id)
+      ),
+      ranked AS (
+        SELECT
+          c."id",
+          c."work_id",
+          c."title",
+          c."page_count",
+          w."content_type" AS work_content_type,
+          ROW_NUMBER() OVER (PARTITION BY c."work_id" ORDER BY c."sort_order" ASC, c."id" ASC)::integer AS chapter_index
+        FROM "Chapter" c
+        INNER JOIN "Work" w ON w."id" = c."work_id"
+        WHERE c."work_id" = ANY(${uniqueWorkIds}::integer[])
+          AND c."deleted_at" IS NULL
+          AND c."status" = 'Published'
+          AND w."deleted_at" IS NULL
+          AND w."status" = 'Published'
+      )
+      SELECT r."id", r."work_id", r."title", r."page_count", r.work_content_type, r.chapter_index
+      FROM ranked r
+      INNER JOIN targets t
+        ON t.work_id = r."work_id"
+        AND t.chapter_id = r."id"
     `);
-    return rows[0] ?? null;
+    return new Map(rows.map((row) => [row.id, row]));
   }
 
   async lookupWorkChapterMeta(
@@ -241,10 +218,7 @@ export class UserShelfRepository {
       };
     }
 
-    const chapterWorkIds = [...new Set(chapterTargets.map((item) => item.workId))];
-    const chapterIds = [...new Set(chapterTargets.map((item) => item.chapterId))];
-
-    const [countRows, chapterRows] = await Promise.all([
+    const [countRows, chapterMetaById] = await Promise.all([
       this.db.$queryRaw<Array<ChapterCountSqlRow>>(Prisma.sql`
         SELECT
           "work_id",
@@ -255,30 +229,12 @@ export class UserShelfRepository {
           AND "status" = 'Published'
         GROUP BY "work_id"
       `),
-      chapterIds.length > 0
-        ? this.db.$queryRaw<Array<PublishedChapterMeta>>(Prisma.sql`
-            WITH ranked AS (
-              SELECT
-                "id",
-                "work_id",
-                "title",
-                "page_count",
-                ROW_NUMBER() OVER (PARTITION BY "work_id" ORDER BY "sort_order" ASC, "id" ASC)::integer AS chapter_index
-              FROM "Chapter"
-              WHERE "work_id" = ANY(${chapterWorkIds}::integer[])
-                AND "deleted_at" IS NULL
-                AND "status" = 'Published'
-            )
-            SELECT "id", "work_id", "title", "page_count", chapter_index
-            FROM ranked
-            WHERE "id" = ANY(${chapterIds}::integer[])
-          `)
-        : Promise.resolve([]),
+      this.findPublishedChapterMetaMap(chapterTargets),
     ]);
 
     return {
       publishedCountByWorkId: new Map(countRows.map((row) => [row.work_id, row.published_count])),
-      chapterMetaById: new Map(chapterRows.map((row) => [row.id, row])),
+      chapterMetaById,
     };
   }
 
@@ -515,94 +471,72 @@ export class UserShelfRepository {
     return result.count;
   }
 
-  async mergeLocalInTx(
-    userId: number,
-    shelfWorkIds: Array<number>,
-    histories: Array<UpsertHistoryInput>,
-  ): Promise<{ mergedShelfCount: number; mergedHistoryCount: number }> {
-    return this.db.$transaction(async (tx) => {
-      let mergedShelfCount = 0;
-      if (shelfWorkIds.length > 0) {
-        const insertedShelf = await tx.$queryRaw<Array<WorkIdSqlRow>>(Prisma.sql`
-          INSERT INTO "UserShelfItem" ("user_id", "work_id")
-          SELECT ${userId}, work_id
-          FROM unnest(${shelfWorkIds}::integer[]) AS work_id
-          ON CONFLICT ("user_id", "work_id") DO NOTHING
-          RETURNING "work_id"
-        `);
-        mergedShelfCount = insertedShelf.length;
-      }
+  async mergeLocalHistories(userId: number, histories: Array<UpsertHistoryInput>): Promise<number> {
+    if (histories.length === 0) return 0;
+    const workIds = histories.map((item) => item.workId);
+    const chapterIds = histories.map((item) => item.chapterId);
+    const mangaPageIndices = histories.map((item) => item.mangaPageIndex);
+    const mangaTotalPages = histories.map((item) => item.mangaTotalPages);
+    const novelPercentages = histories.map((item) => item.novelPercentage);
+    const novelAnchorIndices = histories.map((item) => item.novelAnchorIndex);
+    const novelOffsetRatios = histories.map((item) => item.novelOffsetRatio);
+    const lastReadAts = histories.map((item) => item.lastReadAt);
 
-      let mergedHistoryCount = 0;
-      if (histories.length > 0) {
-        const workIds = histories.map((item) => item.workId);
-        const chapterIds = histories.map((item) => item.chapterId);
-        const mangaPageIndices = histories.map((item) => item.mangaPageIndex);
-        const mangaTotalPages = histories.map((item) => item.mangaTotalPages);
-        const novelPercentages = histories.map((item) => item.novelPercentage);
-        const novelAnchorIndices = histories.map((item) => item.novelAnchorIndex);
-        const novelOffsetRatios = histories.map((item) => item.novelOffsetRatio);
-        const lastReadAts = histories.map((item) => item.lastReadAt);
-
-        const mergedHistories = await tx.$queryRaw<Array<WorkIdSqlRow>>(Prisma.sql`
-          INSERT INTO "UserReadingHistory" (
-            "user_id",
-            "work_id",
-            "chapter_id",
-            "manga_page_index",
-            "manga_total_pages",
-            "novel_percentage",
-            "novel_anchor_index",
-            "novel_offset_ratio",
-            "last_read_at",
-            "updated_at"
-          )
-          SELECT
-            ${userId},
-            h.work_id,
-            h.chapter_id,
-            h.manga_page_index,
-            h.manga_total_pages,
-            h.novel_percentage,
-            h.novel_anchor_index,
-            h.novel_offset_ratio,
-            h.last_read_at,
-            CURRENT_TIMESTAMP
-          FROM unnest(
-            ${workIds}::integer[],
-            ${chapterIds}::integer[],
-            ${mangaPageIndices}::integer[],
-            ${mangaTotalPages}::integer[],
-            ${novelPercentages}::double precision[],
-            ${novelAnchorIndices}::integer[],
-            ${novelOffsetRatios}::double precision[],
-            ${lastReadAts}::timestamptz[]
-          ) AS h(
-            work_id,
-            chapter_id,
-            manga_page_index,
-            manga_total_pages,
-            novel_percentage,
-            novel_anchor_index,
-            novel_offset_ratio,
-            last_read_at
-          )
-          ON CONFLICT ("user_id", "work_id") DO UPDATE SET
-            "chapter_id" = EXCLUDED."chapter_id",
-            "manga_page_index" = EXCLUDED."manga_page_index",
-            "manga_total_pages" = EXCLUDED."manga_total_pages",
-            "novel_percentage" = EXCLUDED."novel_percentage",
-            "novel_anchor_index" = EXCLUDED."novel_anchor_index",
-            "novel_offset_ratio" = EXCLUDED."novel_offset_ratio",
-            "last_read_at" = EXCLUDED."last_read_at",
-            "updated_at" = CURRENT_TIMESTAMP
-          WHERE EXCLUDED."last_read_at" > "UserReadingHistory"."last_read_at"
-          RETURNING "work_id"
-        `);
-        mergedHistoryCount = mergedHistories.length;
-      }
-
-      return { mergedShelfCount, mergedHistoryCount };
-    });
+    const mergedHistories = await this.db.$queryRaw<Array<WorkIdSqlRow>>(Prisma.sql`
+      INSERT INTO "UserReadingHistory" (
+        "user_id",
+        "work_id",
+        "chapter_id",
+        "manga_page_index",
+        "manga_total_pages",
+        "novel_percentage",
+        "novel_anchor_index",
+        "novel_offset_ratio",
+        "last_read_at",
+        "updated_at"
+      )
+      SELECT
+        ${userId},
+        h.work_id,
+        h.chapter_id,
+        h.manga_page_index,
+        h.manga_total_pages,
+        h.novel_percentage,
+        h.novel_anchor_index,
+        h.novel_offset_ratio,
+        h.last_read_at,
+        CURRENT_TIMESTAMP
+      FROM unnest(
+        ${workIds}::integer[],
+        ${chapterIds}::integer[],
+        ${mangaPageIndices}::integer[],
+        ${mangaTotalPages}::integer[],
+        ${novelPercentages}::double precision[],
+        ${novelAnchorIndices}::integer[],
+        ${novelOffsetRatios}::double precision[],
+        ${lastReadAts}::timestamptz[]
+      ) AS h(
+        work_id,
+        chapter_id,
+        manga_page_index,
+        manga_total_pages,
+        novel_percentage,
+        novel_anchor_index,
+        novel_offset_ratio,
+        last_read_at
+      )
+      ON CONFLICT ("user_id", "work_id") DO UPDATE SET
+        "chapter_id" = EXCLUDED."chapter_id",
+        "manga_page_index" = EXCLUDED."manga_page_index",
+        "manga_total_pages" = EXCLUDED."manga_total_pages",
+        "novel_percentage" = EXCLUDED."novel_percentage",
+        "novel_anchor_index" = EXCLUDED."novel_anchor_index",
+        "novel_offset_ratio" = EXCLUDED."novel_offset_ratio",
+        "last_read_at" = EXCLUDED."last_read_at",
+        "updated_at" = CURRENT_TIMESTAMP
+      WHERE EXCLUDED."last_read_at" > "UserReadingHistory"."last_read_at"
+      RETURNING "work_id"
+    `);
+    return mergedHistories.length;
   }
 }

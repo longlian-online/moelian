@@ -136,13 +136,11 @@ const UserMergeLocalHistoryItemSchema = z.object({
 });
 
 export const UserMergeLocalShelfBodySchema = z.object({
-  shelfWorkIds: z.array(PositiveIntIdSchema).max(USER_SHELF_BATCH_MAX).optional(),
-  histories: z.array(UserMergeLocalHistoryItemSchema).max(USER_SHELF_BATCH_MAX).optional(),
+  histories: z.array(UserMergeLocalHistoryItemSchema).max(USER_SHELF_BATCH_MAX),
 });
 export type UserMergeLocalShelfBody = z.infer<typeof UserMergeLocalShelfBodySchema>;
 
 export const UserMergeLocalShelfOutputSchema = z.object({
-  mergedShelfCount: z.number().int().nonnegative(),
   mergedHistoryCount: z.number().int().nonnegative(),
   skippedCount: z.number().int().nonnegative(),
 });

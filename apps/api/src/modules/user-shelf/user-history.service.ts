@@ -87,12 +87,14 @@ export class UserHistoryService {
     workId: number,
     body: UserUpsertHistoryBody,
   ): Promise<UserReadingProgressSummary> {
-    const chapter = await this.repository.findPublishedChapterForWork(workId, body.chapterId);
+    const chapter = (
+      await this.repository.findPublishedChapterMetaMap([{ workId, chapterId: body.chapterId }])
+    ).get(body.chapterId);
     if (!chapter) {
       throw new AppError('NOT_FOUND', '作品或章节不存在');
     }
 
-    if (!positionMatchesContentType(chapter.work.content_type, body.position)) {
+    if (!positionMatchesContentType(chapter.work_content_type, body.position)) {
       throw new AppError('BAD_REQUEST', '阅读位置类型与作品类型不匹配');
     }
 
@@ -107,12 +109,16 @@ export class UserHistoryService {
       lastReadAt,
     });
 
-    const chapterMeta =
-      stored.chapter_id !== null
-        ? ((await this.repository.findPublishedChapterMeta(workId, stored.chapter_id)) ?? undefined)
-        : undefined;
+    let chapterMeta = stored.chapter_id === chapter.id ? chapter : undefined;
+    if (stored.chapter_id !== null && stored.chapter_id !== chapter.id) {
+      chapterMeta = (
+        await this.repository.findPublishedChapterMetaMap([
+          { workId, chapterId: stored.chapter_id },
+        ])
+      ).get(stored.chapter_id);
+    }
 
-    return this.mapper.toReadingProgressSummary(chapter.work.content_type, stored, chapterMeta);
+    return this.mapper.toReadingProgressSummary(chapter.work_content_type, stored, chapterMeta);
   }
 
   async batchRemove(userId: number, workIds: Array<number>): Promise<UserRemovedCountOutput> {

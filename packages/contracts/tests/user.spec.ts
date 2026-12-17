@@ -243,7 +243,6 @@ describe('@moelian/contracts/user', () => {
 
     expect(
       UserMergeLocalShelfBodySchema.parse({
-        shelfWorkIds: [1, 2],
         histories: [
           {
             workId: 1,
@@ -253,6 +252,6 @@ describe('@moelian/contracts/user', () => {
           },
         ],
       }),
-    ).toMatchObject({ shelfWorkIds: [1, 2] });
+    ).toMatchObject({ histories: [{ workId: 1, chapterId: 10 }] });
   });
 });

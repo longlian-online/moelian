@@ -4,6 +4,7 @@ defineProps<{
   description?: string;
   actionLabel?: string;
   actionTo?: string;
+  card?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -16,7 +17,7 @@ defineSlots<{
 </script>
 
 <template>
-  <section class="empty-state" role="status">
+  <section class="empty-state" :class="{ 'empty-state--card': card }" role="status">
     <img :src="publicAssets.logo" alt="moelian" class="empty-state__logo" />
     <h2 class="empty-state__title">{{ title }}</h2>
     <p v-if="description" class="empty-state__desc">{{ description }}</p>
@@ -50,6 +51,18 @@ defineSlots<{
   justify-content: center;
   text-align: center;
   gap: 14px;
+}
+
+.empty-state--card {
+  flex: 0 0 auto;
+  width: calc(100% - 32px);
+  min-height: 0;
+  padding: 36px 24px;
+  transform: translateY(-4vh);
+  background: #fffdf8;
+  border: 1px solid #ece3d5;
+  border-radius: 20px;
+  box-shadow: 0 4px 20px rgb(111 81 55 / 6%);
 }
 
 .empty-state__logo {

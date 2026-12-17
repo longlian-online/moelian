@@ -1,21 +1,43 @@
 <script setup lang="ts">
-import type { PublicWorkSummary } from '@moelian/contracts/public';
+import type { ContentType, SerialStatus } from '@moelian/contracts/common';
+
+interface BookshelfWorkCard {
+  id: number;
+  title: string;
+  author: string;
+  contentType: ContentType;
+  serialStatus: SerialStatus;
+  coverUrl: string | null;
+  publishedChapterCount: number;
+}
 
 interface ShelfRow {
   key: string;
-  items: Array<PublicWorkSummary | null>;
+  items: Array<BookshelfWorkCard | null>;
 }
 
 const props = withDefaults(
   defineProps<{
-    works: Array<PublicWorkSummary>;
+    works: Array<BookshelfWorkCard>;
     loading?: boolean;
     mobile?: boolean;
     contentType?: 'manga' | 'novel';
+    editing?: boolean;
+    selectedIds?: Set<number>;
   }>(),
-  { contentType: 'manga' },
+  { contentType: 'manga', selectedIds: undefined },
 );
-defineSlots<{ default?(): unknown }>();
+
+const emit = defineEmits<{
+  'select:toggle': [workId: number];
+}>();
+
+const slots = defineSlots<{
+  default?(): unknown;
+  bookOverlay?(slotProps: { work: BookshelfWorkCard }): unknown;
+  tooltip?(slotProps: { work: BookshelfWorkCard }): unknown;
+  labelSubtext?(slotProps: { work: BookshelfWorkCard }): unknown;
+}>();
 
 const shelves = computed<Array<ShelfRow>>(() => {
   const columns = props.mobile ? 2 : 4;
@@ -35,15 +57,32 @@ const shelves = computed<Array<ShelfRow>>(() => {
   }
   return rows;
 });
-const bookUrl = (work: PublicWorkSummary) =>
+
+const bookUrl = (work: BookshelfWorkCard) =>
   `/${work.contentType === 'Novel' ? 'novel' : 'manga'}/${work.id}`;
+
+const handleEditItemClick = (workId: number) => {
+  if (!props.editing) return;
+  emit('select:toggle', workId);
+};
+
+const handleEditLinkClick = (event: MouseEvent, workId: number) => {
+  if (!props.editing) return;
+  event.preventDefault();
+  event.stopPropagation();
+  emit('select:toggle', workId);
+};
 </script>
 
 <template>
   <div
     class="shelf-display"
     :aria-busy="props.loading"
-    :class="{ 'shelf-page--mobile': props.mobile }"
+    :class="{
+      'shelf-page--mobile': props.mobile,
+      'shelf-display--mobile-tabs': props.mobile && Boolean(slots.default),
+      'shelf-display--editing': props.editing,
+    }"
   >
     <v-card class="mx-auto my-card-container bookshelf" flat>
       <slot />
@@ -60,9 +99,16 @@ const bookUrl = (work: PublicWorkSummary) =>
               md="3"
               lg="3"
               xl="3"
-              style="padding: 0 2px"
             >
-              <v-card ripple class="my-card">
+              <v-card
+                ripple
+                class="my-card"
+                :class="{
+                  'my-card--selected': Boolean(
+                    card && props.editing && props.selectedIds?.has(card.id),
+                  ),
+                }"
+              >
                 <div class="book-preview">
                   <Book3D
                     homepage
@@ -74,12 +120,17 @@ const bookUrl = (work: PublicWorkSummary) =>
                     :width="260"
                     :height="400"
                     :show-title="false"
-                    :to="card ? bookUrl(card) : undefined"
-                  />
+                    :to="card && !props.editing ? bookUrl(card) : undefined"
+                    @click="card && handleEditItemClick(card.id)"
+                  >
+                    <template v-if="card && slots.bookOverlay" #overlay>
+                      <slot name="bookOverlay" :work="card" />
+                    </template>
+                  </Book3D>
                 </div>
 
                 <v-tooltip
-                  v-if="card && !props.mobile"
+                  v-if="card && !props.mobile && !props.editing"
                   activator="parent"
                   location="bottom"
                   :open-delay="0"
@@ -88,12 +139,14 @@ const bookUrl = (work: PublicWorkSummary) =>
                   :max-width="320"
                   content-class="shelf-work-tooltip"
                 >
-                  <div class="shelf-tooltip-title">{{ card.title }}</div>
-                  <div>作者：{{ card.author || '未知' }}</div>
-                  <div>
-                    {{ card.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
-                    · {{ card.publishedChapterCount }} 章
-                  </div>
+                  <slot name="tooltip" :work="card">
+                    <div class="shelf-tooltip-title">{{ card.title }}</div>
+                    <div>作者：{{ card.author || '未知' }}</div>
+                    <div>
+                      {{ card.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
+                      · {{ card.publishedChapterCount }} 章
+                    </div>
+                  </slot>
                 </v-tooltip>
               </v-card>
               <ShelfBookmark
@@ -102,6 +155,7 @@ const bookUrl = (work: PublicWorkSummary) =>
                 :to="card ? bookUrl(card) : undefined"
                 :title="card?.title ?? ''"
                 :author="card?.author"
+                @click.capture="card && handleEditLinkClick($event, card.id)"
               />
             </v-col>
           </div>
@@ -114,9 +168,14 @@ const bookUrl = (work: PublicWorkSummary) =>
               :to="card ? bookUrl(card) : undefined"
               class="shelf-title-label"
               :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
+              @click.capture="card && handleEditLinkClick($event, card.id)"
             >
               <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
-              <span class="shelf-book-author">{{ card?.author || '未知作者' }}</span>
+              <span class="shelf-book-author">
+                <slot v-if="card" name="labelSubtext" :work="card">
+                  {{ card.author || '未知作者' }}
+                </slot>
+              </span>
             </NuxtLink>
           </div>
 
@@ -141,50 +200,41 @@ const bookUrl = (work: PublicWorkSummary) =>
 }
 
 .my-card {
-  background: white !important;
-  box-shadow: 0 20px 40px -10px rgba(125, 90, 90, 0.15) !important;
-  overflow: hidden !important;
   width: 100%;
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
   transition: all 0.3s ease;
 }
-.book-col {
-  padding: 0 16px !important;
-  margin-bottom: 32px !important;
-}
+
 .my-card .book-preview {
   width: 100% !important;
   display: block;
 }
+
 .my-card :deep(.book-3d-container) {
   width: 100% !important;
-  height: 400px !important;
   display: flex;
   justify-content: center;
   align-items: center;
   padding: 0 !important;
   margin: 0 !important;
-  overflow: hidden;
   box-sizing: border-box;
 }
+
 .my-card :deep(.book-3d-wrapper) {
   height: 100% !important;
 }
 
-.my-card :deep(.book-cover-main) {
-  width: 100% !important;
-  height: 100% !important;
-}
+.my-card :deep(.book-cover-main),
 .my-card :deep(.book-cover-image) {
   width: 100% !important;
   height: 100% !important;
 }
-.my-card:hover {
-  box-shadow: 0 25px 50px -12px rgba(125, 90, 90, 0.25) !important;
-  transform: translateY(-4px);
+
+.shelf-display--editing .my-card :deep(.book-cover-link) {
+  cursor: pointer;
 }
+
 .bookshelf {
   --wood:
     repeating-linear-gradient(
@@ -208,6 +258,7 @@ const bookUrl = (work: PublicWorkSummary) =>
     linear-gradient(#bfa598, #d3bbae 100px, #d1b9ab);
   box-shadow: inset 0 16px 25px rgba(79, 50, 32, 0.12) !important;
 }
+
 .bookshelf::before {
   content: '';
   position: absolute;
@@ -217,6 +268,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   height: 22px;
   background: var(--wood);
 }
+
 .bookshelf .cards-grid {
   position: relative;
   --decoration-width: clamp(100px, 13vw, 190px);
@@ -225,6 +277,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   padding: 32px 40px 0 calc(var(--decoration-width) + 24px);
   margin: 0 auto -14px;
 }
+
 .shelf-books-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 238px));
@@ -233,6 +286,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   align-items: end;
   width: 100%;
 }
+
 .bookshelf .book-col {
   width: 100%;
   min-width: 0;
@@ -240,6 +294,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   padding: 0 !important;
   margin: 0 !important;
 }
+
 .bookshelf .my-card,
 .bookshelf .my-card:hover {
   background: transparent !important;
@@ -248,20 +303,24 @@ const bookUrl = (work: PublicWorkSummary) =>
   border-radius: 0;
   overflow: visible !important;
 }
+
 .bookshelf .my-card .book-preview {
   min-height: 0 !important;
   margin: 0 !important;
 }
+
 .bookshelf .my-card :deep(.book-3d-container) {
   height: var(--shelf-book-height) !important;
   align-items: flex-end;
   overflow: visible;
   background: transparent;
 }
+
 .bookshelf .my-card :deep(.book-3d-container.book-3d-home .book-3d-wrapper) {
   width: calc(var(--shelf-book-height) * 0.72) !important;
   max-width: 100%;
 }
+
 .shelf-board {
   position: relative;
   z-index: 1;
@@ -270,6 +329,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   border-top: 2px solid #f9eed9;
   box-shadow: 0 16px 22px rgba(89, 59, 39, 0.14);
 }
+
 .shelf-labels {
   position: absolute;
   top: 0;
@@ -285,6 +345,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   height: 100%;
   padding: 0 40px 0 calc(var(--decoration-width) + 24px);
 }
+
 .shelf-title-label {
   display: block;
   justify-self: center;
@@ -305,6 +366,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
 .shelf-book-title,
 .shelf-book-author {
   display: block;
@@ -312,6 +374,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .shelf-book-author {
   margin-top: 3px;
   font-size: 12px;
@@ -319,12 +382,14 @@ const bookUrl = (work: PublicWorkSummary) =>
   letter-spacing: 0.5px;
   color: #a17d5d;
 }
+
 .shelf-title-label:hover,
 .shelf-title-label:focus-visible {
   background: #fff8e8;
   outline: 1px solid #c8a276;
   outline-offset: 1px;
 }
+
 .shelf-bracket {
   position: absolute;
   top: 100%;
@@ -335,12 +400,15 @@ const bookUrl = (work: PublicWorkSummary) =>
     linear-gradient(90deg, transparent 13px, #b99681 13px 51px, transparent 51px);
   border-radius: 0 0 4px 4px;
 }
+
 .shelf-bracket--left {
   left: 10%;
 }
+
 .shelf-bracket--right {
   right: 10%;
 }
+
 .shelf-bracket-orange {
   position: absolute;
   width: 15px;
@@ -350,6 +418,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   transform: translateX(-50%);
   overflow: hidden;
 }
+
 @media (max-width: 960px) {
   .bookshelf .cards-grid {
     padding: 28px 24px 0 calc(var(--decoration-width) + 16px);
@@ -358,28 +427,43 @@ const bookUrl = (work: PublicWorkSummary) =>
     padding-inline: calc(var(--decoration-width) + 16px) 24px;
   }
 }
+
 .shelf-page--mobile .bookshelf {
-  padding-top: 44px !important;
+  padding-top: 22px !important;
   padding-bottom: 48px !important;
 }
+
 .shelf-page--mobile .bookshelf::before {
+  height: 22px;
+}
+
+.shelf-display--mobile-tabs .bookshelf {
+  padding-top: 44px !important;
+}
+
+.shelf-display--mobile-tabs .bookshelf::before {
   height: 44px;
 }
+
 .shelf-page--mobile .bookshelf .cards-grid {
   --shelf-book-height: clamp(160px, calc(70vw - 36px), 320px);
   padding: 26px 20px 0;
 }
+
 .shelf-page--mobile .shelf-books-grid,
 .shelf-page--mobile .shelf-labels {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
+
 .shelf-page--mobile .shelf-labels {
   padding: 0 20px;
 }
+
 .shelf-page--mobile .shelf-board {
   height: 54px;
 }
+
 .shelf-page--mobile .shelf-title-label {
   width: 100%;
   max-width: 100%;
@@ -391,6 +475,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   line-height: 17px;
   letter-spacing: 0.5px;
 }
+
 .shelf-page--mobile .shelf-book-title {
   display: -webkit-box;
   line-clamp: 2;
@@ -399,6 +484,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
 .shelf-page--mobile .shelf-book-author {
   font-size: 12px;
   font-weight: 500;
@@ -406,31 +492,39 @@ const bookUrl = (work: PublicWorkSummary) =>
   line-height: 16px;
   margin-top: 1px;
 }
+
 .shelf-page--mobile .shelf-bracket {
   display: none;
 }
+
 .shelf-page--mobile .shelf-title-label:hover {
   background: transparent;
   outline: none;
 }
+
 .shelf-display {
   width: 100%;
   min-width: 0;
   flex-shrink: 0;
 }
+
 .shelf-display:not(.shelf-page--mobile) .cards-grid {
   padding: 32px 112px 0 32px;
 }
+
 .shelf-display:not(.shelf-page--mobile) .shelf-books-grid {
   grid-template-columns: repeat(4, minmax(0, 238px));
   gap: clamp(84px, 7vw, 118px);
 }
+
 .shelf-display:not(.shelf-page--mobile) .book-col {
   position: relative;
 }
+
 .shelf-display:not(.shelf-page--mobile) .shelf-labels {
   display: none;
 }
+
 .shelf-display .shelf-bookmark {
   position: absolute;
   z-index: 3;
@@ -439,10 +533,12 @@ const bookUrl = (work: PublicWorkSummary) =>
   width: 76px;
   height: calc(var(--shelf-book-height) + 60px);
 }
+
 .cards-grid:first-of-type .shelf-bookmark {
   top: -51px;
   height: calc(var(--shelf-book-height) + 51px);
 }
+
 :global(.v-overlay__content.shelf-work-tooltip) {
   background: #fffaf2;
   color: #705247;
@@ -453,6 +549,7 @@ const bookUrl = (work: PublicWorkSummary) =>
   font-size: 13px;
   line-height: 1.8;
 }
+
 :global(.shelf-work-tooltip .shelf-tooltip-title) {
   font-weight: 700;
   font-size: 15px;

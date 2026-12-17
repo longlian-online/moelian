@@ -383,16 +383,14 @@ useSeoMeta({
           <v-progress-circular indeterminate color="#c47c4e" size="32" />
         </div>
 
-        <section v-else-if="!user" class="shelf-guest-card">
-          <img :src="publicAssets.logo" alt="moelian" class="shelf-empty-logo" />
-          <h2 class="shelf-empty-title">登录后开启云端书架与阅读历史</h2>
-          <p class="shelf-empty-desc">
-            收藏喜欢的漫画与小说，跨设备同步阅读进度；本地已读记录登录后会自动合并。
-          </p>
-          <button type="button" class="shelf-primary-btn" @click="openDialog('login')">
-            立即登录
-          </button>
-        </section>
+        <EmptyState
+          v-else-if="!user"
+          card
+          title="登录后开启云端书架与阅读历史"
+          description="收藏喜欢的漫画与小说，跨设备同步阅读进度；本地已读记录登录后会自动合并。"
+          action-label="立即登录"
+          @action="openDialog('login')"
+        />
 
         <div v-else-if="currentLoading" class="shelf-loading-box">
           <v-progress-circular indeterminate color="#c47c4e" size="32" />
@@ -740,66 +738,6 @@ useSeoMeta({
   align-items: center;
   justify-content: center;
   padding: 24px 16px 8vh;
-}
-
-.shelf-guest-card {
-  width: calc(100% - 32px);
-  max-width: 460px;
-  margin: auto;
-  padding: 36px 24px;
-  transform: translateY(-4vh);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 14px;
-  background: #fffdf8;
-  border: 1px solid #ece3d5;
-  border-radius: 20px;
-  box-shadow: 0 4px 20px rgb(111 81 55 / 6%);
-}
-
-.shelf-empty-logo {
-  width: 150px;
-  max-width: 50%;
-  height: auto;
-  margin-bottom: 4px;
-  opacity: 0.8;
-}
-
-.shelf-empty-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  color: #503a30;
-}
-
-.shelf-empty-desc {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.65;
-  color: #856753;
-}
-
-.shelf-primary-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 132px;
-  height: 40px;
-  padding: 0 22px;
-  border: 0;
-  border-radius: 20px;
-  background: #ae604e;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.shelf-primary-btn:hover {
-  filter: brightness(1.06);
 }
 
 .shelf-pagination {

@@ -231,7 +231,7 @@ useSeoMeta({
         :list-props="filterListProps"
       />
     </div>
-    <div v-if="loading" class="category-empty" role="status">
+    <div v-if="loading" class="category-loading" role="status">
       <v-progress-circular indeterminate :size="28" :width="2" />
       <p>正在寻找相关作品…</p>
     </div>
@@ -267,7 +267,7 @@ useSeoMeta({
 .category-infinite {
   --work-status-color: #808773;
 }
-.category-empty {
+.category-loading {
   min-height: 60vh;
   display: flex;
   flex-direction: column;
@@ -278,7 +278,7 @@ useSeoMeta({
   text-align: center;
   color: #858575;
 }
-.category-empty p {
+.category-loading p {
   font-size: 13px;
 }
 .category-filters {

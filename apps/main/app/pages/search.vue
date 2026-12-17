@@ -196,13 +196,12 @@ useSeoMeta({
               type="list-item-avatar-three-line, list-item-avatar-three-line, list-item-avatar-three-line"
             />
           </div>
-          <div v-else-if="searchError" class="search-empty-view">
-            <NetworkErrorState
-              :retrying="searchLoading"
-              @retry="refreshSearch()"
-              @home="clearSearch"
-            />
-          </div>
+          <NetworkErrorState
+            v-else-if="searchError"
+            :retrying="searchLoading"
+            @retry="refreshSearch()"
+            @home="clearSearch"
+          />
           <WorkInfiniteScroll
             v-else-if="searchWorks.length && hasMultiplePages"
             :revision="searchRevision"
@@ -401,18 +400,6 @@ useSeoMeta({
 
 .search-paper-list {
   padding: 0 20px 8px;
-}
-
-.search-empty-view {
-  min-height: 55vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 40px 20px;
-  text-align: center;
-  color: #858575;
 }
 
 .search-trending-grid {

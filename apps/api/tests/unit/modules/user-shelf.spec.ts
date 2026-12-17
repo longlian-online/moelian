@@ -608,13 +608,12 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 9 端点）', () 
       },
     });
 
-    // 游客合并：漫画本地更旧（11:00 不应覆盖），小说为新记录，另夹带不存在作品与类型错配记录
+    // 游客合并：漫画本地更旧（11:00 不应覆盖），小说取同批次较新记录，另夹带不存在章节与类型错配记录
     const mergeRes = await app.inject({
       method: 'POST',
       url: '/user/shelf/merge',
       headers: { cookie: userA.cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
       payload: {
-        shelfWorkIds: [manga.id, 999_999],
         histories: [
           {
             workId: manga.id,
@@ -640,12 +639,17 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 9 端点）', () 
             position: { kind: 'manga', pageIndex: 0, totalPages: 10 },
             clientUpdatedAt: '2026-12-16T13:00:00.000Z',
           },
+          {
+            workId: 999_999,
+            chapterId: 999_999,
+            position: { kind: 'manga', pageIndex: 0, totalPages: 10 },
+            clientUpdatedAt: '2026-12-16T13:00:00.000Z',
+          },
         ],
       },
     });
     expect(mergeRes.statusCode).toBe(200);
     expect(mergeRes.json()).toEqual({
-      mergedShelfCount: 1,
       mergedHistoryCount: 1,
       skippedCount: 2,
     });
@@ -657,7 +661,7 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 9 端点）', () 
       headers: { cookie: userA.cookie },
     });
     expect(mangaStateA.json()).toMatchObject({
-      inShelf: true,
+      inShelf: false,
       readingProgress: { chapterId: mCh2?.id, chapterIndex: 2 },
     });
     const novelStateA = await app.inject({
