@@ -139,7 +139,7 @@ describe('useUserShelfStore', () => {
     });
   });
 
-  it('fetchWorkState 代次保护防止慢响应覆写刚完成的收藏操作或 resetState', async () => {
+  it('fetchWorkState 独立合并收藏态与进度代次：加载期间加入书架不丢弃云端进度，resetState 仍可拦截', async () => {
     const authStore = useUserAuthStore();
     authStore.user = USER_A;
     const store = useUserShelfStore();
@@ -158,12 +158,17 @@ describe('useUserShelfStore', () => {
       workId: 10,
       inShelf: false,
       savedAt: null,
-      readingProgress: null,
+      readingProgress: SAMPLE_PROGRESS,
     });
     const fetchResult = await fetchTask;
 
-    expect(fetchResult).toBeNull();
-    expect(store.workStates[10]?.inShelf).toBe(true);
+    expect(fetchResult).toEqual({
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-17T02:00:00.000Z',
+      readingProgress: SAMPLE_PROGRESS,
+    });
+    expect(store.workStates[10]).toEqual(fetchResult);
 
     const beforeLogoutFetch = deferred<UserWorkShelfState>();
     apiMock.shelf.getWorkState.mockReturnValueOnce(beforeLogoutFetch.promise);
@@ -179,7 +184,7 @@ describe('useUserShelfStore', () => {
     expect(store.workStates[20]).toBeUndefined();
   });
 
-  it('fetchShelf 分页代次忽略旧响应，batchRemoveShelf 删空末页时自动回退上一页', async () => {
+  it('fetchShelf 分页代次忽略旧响应，返回失效高页码或删空末页时自动回退有效页', async () => {
     const authStore = useUserAuthStore();
     authStore.user = USER_A;
     const store = useUserShelfStore();
@@ -200,6 +205,13 @@ describe('useUserShelfStore', () => {
 
     expect(store.shelfPage).toBe(2);
     expect(store.shelfTotal).toBe(21);
+
+    // 模拟恢复第 2 页时总条数已缩减到 15，自动钳制回第 1 页
+    apiMock.shelf.list
+      .mockResolvedValueOnce({ items: [], total: 15 })
+      .mockResolvedValueOnce({ items: [], total: 15 });
+    await store.fetchShelf(2);
+    expect(store.shelfPage).toBe(1);
 
     apiMock.shelf.batchRemove.mockResolvedValueOnce({ removedCount: 1 });
     apiMock.shelf.list.mockResolvedValueOnce({ items: [], total: 20 });

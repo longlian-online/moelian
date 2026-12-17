@@ -55,11 +55,15 @@ const shelfStore = useUserShelfStore();
 const { openDialog: openAccountDialog } = useUserAccountDialogStore();
 const { $tip } = useNuxtApp();
 const readCopyrightId = useId();
+const workStateLoading = ref(false);
 const inShelf = computed(() => shelfStore.workStates[workId.value]?.inShelf ?? false);
 const shelfToggling = computed(() => Boolean(shelfStore.togglingWorkIds[workId.value]));
+const shelfStatePending = computed(
+  () => authStore.isLoggedIn && workStateLoading.value && !shelfStore.workStates[workId.value],
+);
 
 const handleToggleShelf = async () => {
-  if (!validWorkId.value || shelfToggling.value) return;
+  if (!validWorkId.value || shelfToggling.value || shelfStatePending.value) return;
   if (!authStore.isLoggedIn) {
     $tip('请先登录后加入书架', { color: 'info' });
     openAccountDialog('login');
@@ -129,11 +133,23 @@ if (import.meta.server && requestEvent) {
 }
 
 onMounted(() => {
+  let stateRequestSeq = 0;
   watch(
     [() => authStore.user?.id ?? null, workId],
     async ([userId, nextWorkId]) => {
-      if (userId === null || nextWorkId <= 0) return;
-      await shelfStore.fetchWorkState(nextWorkId);
+      const seq = ++stateRequestSeq;
+      if (userId === null || nextWorkId <= 0) {
+        workStateLoading.value = false;
+        return;
+      }
+      workStateLoading.value = true;
+      try {
+        await shelfStore.fetchWorkState(nextWorkId);
+      } finally {
+        if (seq === stateRequestSeq) {
+          workStateLoading.value = false;
+        }
+      }
     },
     { immediate: true },
   );
@@ -143,7 +159,7 @@ const sortedChapterList = computed(() => workDetail.value?.chapters.slice() ?? [
 
 const continueProgress = computed<UserReadingProgressSummary | null>(() => {
   if (!authStore.isLoggedIn) return null;
-  const progress = shelfStore.workStates[workId.value]?.readingProgress ?? null;
+  const progress = shelfStore.getCachedProgress(workId.value);
   if (!progress?.chapterAvailable || progress.chapterId === null) return null;
   if (progress.position.kind !== props.contentType) return null;
   if (!sortedChapterList.value.some((chapter) => chapter.id === progress.chapterId)) return null;
@@ -450,8 +466,8 @@ useSeoMeta({
                 :class="{ 'is-saved': inShelf }"
                 variant="flat"
                 :elevation="0"
-                :loading="shelfToggling"
-                :disabled="shelfToggling"
+                :loading="shelfToggling || shelfStatePending"
+                :disabled="shelfToggling || shelfStatePending"
                 @click="handleToggleShelf"
               >
                 <v-icon start :icon="inShelf ? 'mdi-check' : 'mdi-plus'" size="18" />

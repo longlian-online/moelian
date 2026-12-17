@@ -242,9 +242,9 @@ const handleConfirm = async () => {
 const loadCurrentTab = async () => {
   if (!user.value) return;
   if (isHistory.value) {
-    await shelfStore.fetchHistory(1);
+    await shelfStore.fetchHistory(historyPage.value);
   } else {
-    await shelfStore.fetchShelf(1);
+    await shelfStore.fetchShelf(shelfPage.value);
   }
 };
 

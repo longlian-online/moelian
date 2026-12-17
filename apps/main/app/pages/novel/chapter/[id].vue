@@ -316,6 +316,9 @@ const { markUserProgress } = useCloudChapterProgress({
 
 const handleNovelScroll = () => {
   if (isRestoringProgress.value) return;
+  clearTimeout(restoreTimer);
+  restoreTimer = undefined;
+  initialNovelPosition = null;
   recordNovelEnd();
   markUserProgress();
 };

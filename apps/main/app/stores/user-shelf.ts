@@ -62,7 +62,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   let sessionEpoch = 0;
   let shelfEpoch = 0;
   let historyEpoch = 0;
-  const workStateEpochs = new Map<number, number>();
+  const shelfStatusEpochs = new Map<number, number>();
   const historyWriteEpochs = new Map<number, number>();
   const inFlightHistoryWrites = new Set<number>();
   const queuedHistoryWrites = new Map<number, QueuedHistoryWrite>();
@@ -72,9 +72,9 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const shelfPageCount = computed(() => Math.max(1, Math.ceil(shelfTotal.value / PAGE_LIMIT)));
   const historyPageCount = computed(() => Math.max(1, Math.ceil(historyTotal.value / PAGE_LIMIT)));
 
-  const bumpWorkStateEpoch = (workId: number): number => {
-    const next = (workStateEpochs.get(workId) ?? 0) + 1;
-    workStateEpochs.set(workId, next);
+  const bumpShelfStatusEpoch = (workId: number): number => {
+    const next = (shelfStatusEpochs.get(workId) ?? 0) + 1;
+    shelfStatusEpochs.set(workId, next);
     return next;
   };
 
@@ -117,13 +117,11 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     const prev = workStates.value[workId];
     const shelfMatch = shelfItems.value.find((item) => item.work.id === workId);
     if (prev) {
-      bumpWorkStateEpoch(workId);
       workStates.value[workId] = {
         ...prev,
         readingProgress: summary,
       };
     } else if (shelfMatch) {
-      bumpWorkStateEpoch(workId);
       workStates.value[workId] = {
         workId,
         inShelf: true,
@@ -147,7 +145,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     sessionEpoch += 1;
     shelfEpoch += 1;
     historyEpoch += 1;
-    workStateEpochs.clear();
+    shelfStatusEpochs.clear();
     historyWriteEpochs.clear();
     inFlightHistoryWrites.clear();
     clearPendingSyncs();
@@ -180,7 +178,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
 
     const targetPage = Math.max(1, Math.floor(page));
     const requestEpoch = ++shelfEpoch;
-    const startedWorkEpochs = new Map(workStateEpochs);
+    const startedShelfEpochs = new Map(shelfStatusEpochs);
     const startedWriteEpochs = new Map(historyWriteEpochs);
     shelfError.value = '';
     shelfLoading.value = true;
@@ -196,26 +194,33 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         },
       });
       if (requestEpoch !== shelfEpoch) return;
+      if (targetPage > 1 && result.items.length === 0 && result.total > 0) {
+        const clampedPage = Math.max(1, Math.ceil(result.total / PAGE_LIMIT));
+        if (clampedPage < targetPage) {
+          await fetchShelf(clampedPage);
+          return;
+        }
+      }
       shelfItems.value = result.items;
       shelfTotal.value = result.total;
       shelfPage.value = targetPage;
       for (const item of result.items) {
         const workId = item.work.id;
         const prev = workStates.value[workId];
-        if (
-          prev &&
-          (workStateEpochs.get(workId) ?? 0) === (startedWorkEpochs.get(workId) ?? 0) &&
-          (historyWriteEpochs.get(workId) ?? 0) === (startedWriteEpochs.get(workId) ?? 0)
-        ) {
-          workStates.value[workId] = {
-            workId,
-            inShelf: true,
-            savedAt: item.savedAt,
-            readingProgress: item.readingProgress,
-          };
-          if (item.readingProgress === null) {
-            historyItems.value = historyItems.value.filter((entry) => entry.work.id !== workId);
-          }
+        if (!prev) continue;
+        const shelfFresh =
+          (shelfStatusEpochs.get(workId) ?? 0) === (startedShelfEpochs.get(workId) ?? 0);
+        const progressFresh =
+          (historyWriteEpochs.get(workId) ?? 0) === (startedWriteEpochs.get(workId) ?? 0);
+        if (!shelfFresh && !progressFresh) continue;
+        workStates.value[workId] = {
+          workId,
+          inShelf: shelfFresh ? true : prev.inShelf,
+          savedAt: shelfFresh ? item.savedAt : prev.savedAt,
+          readingProgress: progressFresh ? item.readingProgress : prev.readingProgress,
+        };
+        if (progressFresh && item.readingProgress === null) {
+          historyItems.value = historyItems.value.filter((entry) => entry.work.id !== workId);
         }
       }
     } catch (error: unknown) {
@@ -240,7 +245,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
 
     const targetPage = Math.max(1, Math.floor(page));
     const requestEpoch = ++historyEpoch;
-    const startedWorkEpochs = new Map(workStateEpochs);
     const startedWriteEpochs = new Map(historyWriteEpochs);
     historyError.value = '';
     historyLoading.value = true;
@@ -255,6 +259,13 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         },
       });
       if (requestEpoch !== historyEpoch) return;
+      if (targetPage > 1 && result.items.length === 0 && result.total > 0) {
+        const clampedPage = Math.max(1, Math.ceil(result.total / PAGE_LIMIT));
+        if (clampedPage < targetPage) {
+          await fetchHistory(clampedPage);
+          return;
+        }
+      }
       historyItems.value = result.items;
       historyTotal.value = result.total;
       historyPage.value = targetPage;
@@ -263,7 +274,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         const prev = workStates.value[workId];
         if (
           prev &&
-          (workStateEpochs.get(workId) ?? 0) === (startedWorkEpochs.get(workId) ?? 0) &&
           (historyWriteEpochs.get(workId) ?? 0) === (startedWriteEpochs.get(workId) ?? 0)
         ) {
           workStates.value[workId] = {
@@ -298,34 +308,49 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     const authStore = useUserAuthStore();
     if (!authStore.isLoggedIn) return null;
     const requestSessionEpoch = sessionEpoch;
-    const requestWorkEpoch = bumpWorkStateEpoch(workId);
+    const requestShelfEpoch = bumpShelfStatusEpoch(workId);
+    const startedHistoryWriteEpoch = historyWriteEpochs.get(workId) ?? 0;
     try {
       const state = await useUserApi().shelf.getWorkState({ params: { workId } });
-      if (
-        requestSessionEpoch !== sessionEpoch ||
-        workStateEpochs.get(workId) !== requestWorkEpoch
-      ) {
+      if (requestSessionEpoch !== sessionEpoch) {
         return null;
       }
-      workStates.value[workId] = state;
-      const shelfMatch = shelfItems.value.find((item) => item.work.id === workId);
-      if (shelfMatch) {
-        shelfMatch.readingProgress = state.readingProgress;
-        shelfMatch.hasNewChapter =
-          state.readingProgress !== null &&
-          shelfMatch.work.lastChapterPublishedAt !== null &&
-          Date.parse(shelfMatch.work.lastChapterPublishedAt) >
-            Date.parse(state.readingProgress.lastReadAt);
+      const shelfFresh = shelfStatusEpochs.get(workId) === requestShelfEpoch;
+      const progressFresh = (historyWriteEpochs.get(workId) ?? 0) === startedHistoryWriteEpoch;
+      if (!shelfFresh && !progressFresh) {
+        return null;
       }
-      if (state.readingProgress === null) {
-        historyItems.value = historyItems.value.filter((item) => item.work.id !== workId);
-      } else {
-        const historyMatch = historyItems.value.find((item) => item.work.id === workId);
-        if (historyMatch) {
-          historyMatch.readingProgress = state.readingProgress;
+      // 收藏态与阅读进度按独立代次合并：加载期间点击加入/移出书架不会丢弃刚返回的云端阅读进度。
+      const prev = workStates.value[workId];
+      const merged: UserWorkShelfState = {
+        workId,
+        inShelf: shelfFresh ? state.inShelf : (prev?.inShelf ?? state.inShelf),
+        savedAt: shelfFresh ? state.savedAt : (prev?.savedAt ?? state.savedAt),
+        readingProgress: progressFresh
+          ? state.readingProgress
+          : (prev?.readingProgress ?? state.readingProgress),
+      };
+      workStates.value[workId] = merged;
+      if (progressFresh) {
+        const shelfMatch = shelfItems.value.find((item) => item.work.id === workId);
+        if (shelfMatch) {
+          shelfMatch.readingProgress = state.readingProgress;
+          shelfMatch.hasNewChapter =
+            state.readingProgress !== null &&
+            shelfMatch.work.lastChapterPublishedAt !== null &&
+            Date.parse(shelfMatch.work.lastChapterPublishedAt) >
+              Date.parse(state.readingProgress.lastReadAt);
+        }
+        if (state.readingProgress === null) {
+          historyItems.value = historyItems.value.filter((item) => item.work.id !== workId);
+        } else {
+          const historyMatch = historyItems.value.find((item) => item.work.id === workId);
+          if (historyMatch) {
+            historyMatch.readingProgress = state.readingProgress;
+          }
         }
       }
-      return state;
+      return merged;
     } catch {
       return null;
     }
@@ -334,17 +359,17 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const addToShelf = async (workId: number): Promise<boolean> => {
     togglingWorkIds.value[workId] = true;
     const requestSessionEpoch = sessionEpoch;
-    bumpWorkStateEpoch(workId);
+    bumpShelfStatusEpoch(workId);
     try {
       const result = await useUserApi().shelf.add({ params: { workId } });
       if (requestSessionEpoch !== sessionEpoch) return false;
-      bumpWorkStateEpoch(workId);
+      bumpShelfStatusEpoch(workId);
       const prev = workStates.value[workId];
       workStates.value[workId] = {
         workId,
         inShelf: true,
         savedAt: result.savedAt,
-        readingProgress: prev?.readingProgress ?? null,
+        readingProgress: prev?.readingProgress ?? getCachedProgress(workId),
       };
       return true;
     } finally {
@@ -357,17 +382,17 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const removeFromShelf = async (workId: number): Promise<boolean> => {
     togglingWorkIds.value[workId] = true;
     const requestSessionEpoch = sessionEpoch;
-    bumpWorkStateEpoch(workId);
+    bumpShelfStatusEpoch(workId);
     try {
       await useUserApi().shelf.remove({ params: { workId } });
       if (requestSessionEpoch !== sessionEpoch) return false;
-      bumpWorkStateEpoch(workId);
+      bumpShelfStatusEpoch(workId);
       const prev = workStates.value[workId];
       workStates.value[workId] = {
         workId,
         inShelf: false,
         savedAt: null,
-        readingProgress: prev?.readingProgress ?? null,
+        readingProgress: prev?.readingProgress ?? getCachedProgress(workId),
       };
       const before = shelfItems.value.length;
       shelfItems.value = shelfItems.value.filter((item) => item.work.id !== workId);
@@ -399,7 +424,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
       if (requestSessionEpoch !== sessionEpoch) return removedCount;
       const removedSet = new Set(workIds);
       for (const id of removedSet) {
-        bumpWorkStateEpoch(id);
+        bumpShelfStatusEpoch(id);
         const prev = workStates.value[id];
         if (prev) {
           workStates.value[id] = { ...prev, inShelf: false, savedAt: null };
@@ -590,7 +615,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         cancelPendingHistorySync(id);
         dropQueuedHistoryWrite(id);
         bumpHistoryWriteEpoch(id);
-        bumpWorkStateEpoch(id);
         const prev = workStates.value[id];
         if (prev) {
           workStates.value[id] = { ...prev, readingProgress: null };
