@@ -39,6 +39,7 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
   let cloudSyncReady = false;
   let userHasInteracted = false;
   let dirty = false;
+  let switchedAccount = false;
 
   const clearLocalTimer = () => {
     if (localTimer) {
@@ -47,7 +48,7 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
     }
   };
 
-  const resetCycle = (resetPosition: boolean) => {
+  const resetCycle = (resetPosition: boolean, fromAccountSwitch = false) => {
     activeCycle += 1;
     dirtyGeneration += 1;
     clearLocalTimer();
@@ -55,6 +56,7 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
     cloudSyncReady = false;
     userHasInteracted = false;
     dirty = false;
+    switchedAccount = fromAccountSwitch;
     if (resetPosition) {
       options.resetLocalPosition();
     }
@@ -108,6 +110,7 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
   };
 
   const markUserProgress = () => {
+    switchedAccount = false;
     userHasInteracted = true;
     cloudSyncReady = true;
     dirty = true;
@@ -130,14 +133,14 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
     flushDirtyProgress(true);
   };
 
-  // 切换账号或退出登录时立刻清空旧会话状态与本地进度，避免将旧账号进度写入新账号。
+  // 切换账号、退出登录或游客主动登录时清空旧会话状态与本地进度；首次会话恢复（loading: true -> false）保留用户已产生的阅读操作。
   watch(
-    () => authStore.user?.id ?? null,
-    (nextUserId, prevUserId) => {
+    [() => authStore.user?.id ?? null, () => authStore.loading],
+    ([nextUserId, nextLoading], [prevUserId, prevLoading]) => {
       if (nextUserId === prevUserId) return;
-      if (prevUserId !== null || !authStore.loading) {
-        resetCycle(true);
-      }
+      if (prevUserId === null && prevLoading) return;
+      const fromAccountSwitch = nextUserId !== null && (prevUserId !== null || !nextLoading);
+      resetCycle(true, fromAccountSwitch);
     },
   );
 
@@ -211,6 +214,13 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
           dirty = true;
           dirtyGeneration += 1;
           scheduleCloudSync(workId, targetChapterId, dirtyGeneration, cycle);
+          return;
+        }
+
+        // 切号或主动登录后若新账号进度不在本章，等待用户实际交互再上报，避免自动覆盖新账号历史。
+        if (switchedAccount && !userHasInteracted) {
+          cloudSyncReady = true;
+          dirty = false;
           return;
         }
 

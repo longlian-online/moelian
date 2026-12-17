@@ -239,4 +239,83 @@ describe('useCloudChapterProgress', () => {
 
     expect(apiMock.history.upsert).not.toHaveBeenCalled();
   });
+
+  it('切号后新账号进度在其他章节时禁止自动覆盖历史，直到用户实际交互', async () => {
+    const authStore = useUserAuthStore();
+    const shelfStore = useUserShelfStore();
+    authStore.loading = false;
+    authStore.user = USER_A;
+
+    apiMock.shelf.getWorkState.mockResolvedValueOnce({
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-16T00:00:00.000Z',
+      readingProgress: makeMangaSummary(101, 2),
+    });
+
+    const reader = mountReader();
+    await flushMicrotasks();
+    expect(reader.pageIndex.value).toBe(2);
+
+    // 切号为 B：B 的云端历史停在第 5 章（chapterId: 105），当前旧阅读器停在第 1 章（101）
+    apiMock.shelf.getWorkState.mockResolvedValueOnce({
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-16T00:00:00.000Z',
+      readingProgress: makeMangaSummary(105, 9),
+    });
+
+    shelfStore.resetState();
+    authStore.user = USER_B;
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(3000);
+
+    // B 未操作阅读器：绝不能自动将第 1 章第 0 页上报覆盖 B 的第 5 章
+    expect(reader.pageIndex.value).toBe(0);
+    expect(apiMock.history.upsert).not.toHaveBeenCalled();
+
+    // B 主动翻页后恢复正常上报
+    apiMock.history.upsert.mockResolvedValueOnce(makeMangaSummary(101, 3));
+    reader.turnTo(3);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(apiMock.history.upsert).toHaveBeenCalledTimes(1);
+    expect(apiMock.history.upsert).toHaveBeenLastCalledWith({
+      params: { workId: 10 },
+      body: { chapterId: 101, position: { kind: 'manga', pageIndex: 3, totalPages: 20 } },
+    });
+  });
+
+  it('首屏会话恢复完成时保留用户此前已翻页的位置，不跳回第 0 页', async () => {
+    const authStore = useUserAuthStore();
+    authStore.loading = true;
+    authStore.user = null;
+
+    const reader = mountReader();
+    await flushMicrotasks();
+
+    // 会话接口尚未返回前用户已翻到第 4 页
+    reader.turnTo(4);
+    expect(reader.pageIndex.value).toBe(4);
+
+    // 模拟 authStore.refresh() 同轮同步设置 user 与 loading=false
+    apiMock.shelf.getWorkState.mockResolvedValueOnce({
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-16T00:00:00.000Z',
+      readingProgress: makeMangaSummary(101, 1),
+    });
+    apiMock.history.upsert.mockResolvedValueOnce(makeMangaSummary(101, 4));
+
+    authStore.user = USER_A;
+    authStore.loading = false;
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(reader.pageIndex.value).toBe(4);
+    expect(apiMock.history.upsert).toHaveBeenCalledTimes(1);
+    expect(apiMock.history.upsert).toHaveBeenLastCalledWith({
+      params: { workId: 10 },
+      body: { chapterId: 101, position: { kind: 'manga', pageIndex: 4, totalPages: 20 } },
+    });
+  });
 });

@@ -459,4 +459,74 @@ describe('useUserShelfStore', () => {
     await slowTask;
     expect(store.workStates[10]?.readingProgress).toEqual(summary12);
   });
+
+  it('返回详情页时 fetchWorkState 等待同作品在途写入完成，且迟到的旧查询不会回退刚落库的进度', async () => {
+    const authStore = useUserAuthStore();
+    authStore.user = USER_A;
+    const store = useUserShelfStore();
+
+    // 1) 非 keepalive 离页写入在途时，fetchWorkState 先等待写入完成再发出 GET
+    const unmountWrite = deferred<UserReadingProgressSummary>();
+    const summary8: UserReadingProgressSummary = {
+      ...SAMPLE_PROGRESS,
+      position: { kind: 'manga', pageIndex: 8, totalPages: 20 },
+      lastReadAt: '2026-12-17T05:00:00.000Z',
+    };
+    apiMock.history.upsert.mockReturnValueOnce(unmountWrite.promise);
+    apiMock.shelf.getWorkState.mockResolvedValueOnce({
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-16T00:00:00.000Z',
+      readingProgress: summary8,
+    });
+
+    const writeTask = store.upsertHistory(10, {
+      chapterId: 101,
+      position: { kind: 'manga', pageIndex: 8, totalPages: 20 },
+    });
+    const fetchTask = store.fetchWorkState(10);
+
+    // 写入尚未完成前，不会提前发出 GET
+    expect(apiMock.shelf.getWorkState).not.toHaveBeenCalled();
+
+    unmountWrite.resolve(summary8);
+    await Promise.all([writeTask, fetchTask]);
+    expect(apiMock.shelf.getWorkState).toHaveBeenCalledTimes(1);
+    expect(store.workStates[10]?.readingProgress).toEqual(summary8);
+
+    // 2) keepalive 写入与 GET 并发：即便旧 GET（pageIndex 2）晚于写入（pageIndex 9）返回，也不回退缓存
+    const keepaliveWrite = deferred<UserReadingProgressSummary>();
+    const staleGet = deferred<UserWorkShelfState>();
+    apiMock.history.upsert.mockReturnValueOnce(keepaliveWrite.promise);
+    apiMock.shelf.getWorkState.mockReturnValueOnce(staleGet.promise);
+
+    const keepaliveTask = store.upsertHistory(
+      10,
+      { chapterId: 101, position: { kind: 'manga', pageIndex: 9, totalPages: 20 } },
+      { keepalive: true },
+    );
+    const racingGetTask = store.fetchWorkState(10);
+
+    const summary9: UserReadingProgressSummary = {
+      ...SAMPLE_PROGRESS,
+      position: { kind: 'manga', pageIndex: 9, totalPages: 20 },
+      lastReadAt: '2026-12-17T06:00:00.000Z',
+    };
+    keepaliveWrite.resolve(summary9);
+    await keepaliveTask;
+    expect(store.workStates[10]?.readingProgress).toEqual(summary9);
+
+    staleGet.resolve({
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-16T00:00:00.000Z',
+      readingProgress: {
+        ...SAMPLE_PROGRESS,
+        position: { kind: 'manga', pageIndex: 2, totalPages: 20 },
+        lastReadAt: '2026-12-17T01:00:00.000Z',
+      },
+    });
+    await racingGetTask;
+    expect(store.workStates[10]?.readingProgress).toEqual(summary9);
+  });
 });

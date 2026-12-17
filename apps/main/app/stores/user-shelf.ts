@@ -64,7 +64,9 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   let historyEpoch = 0;
   const shelfStatusEpochs = new Map<number, number>();
   const historyWriteEpochs = new Map<number, number>();
+  const historyAppliedEpochs = new Map<number, number>();
   const inFlightHistoryWrites = new Set<number>();
+  const inFlightHistoryPromises = new Map<number, Promise<unknown>>();
   const queuedHistoryWrites = new Map<number, QueuedHistoryWrite>();
   const pendingHistoryTimers = new Map<number, ReturnType<typeof setTimeout>>();
   const pendingHistoryPayloads = new Map<number, PendingHistoryEntry>();
@@ -81,6 +83,12 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const bumpHistoryWriteEpoch = (workId: number): number => {
     const next = (historyWriteEpochs.get(workId) ?? 0) + 1;
     historyWriteEpochs.set(workId, next);
+    return next;
+  };
+
+  const bumpHistoryAppliedEpoch = (workId: number): number => {
+    const next = (historyAppliedEpochs.get(workId) ?? 0) + 1;
+    historyAppliedEpochs.set(workId, next);
     return next;
   };
 
@@ -114,6 +122,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   };
 
   const applyHistorySummaryToCache = (workId: number, summary: UserReadingProgressSummary) => {
+    bumpHistoryAppliedEpoch(workId);
     const prev = workStates.value[workId];
     const shelfMatch = shelfItems.value.find((item) => item.work.id === workId);
     if (prev) {
@@ -147,7 +156,9 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     historyEpoch += 1;
     shelfStatusEpochs.clear();
     historyWriteEpochs.clear();
+    historyAppliedEpochs.clear();
     inFlightHistoryWrites.clear();
+    inFlightHistoryPromises.clear();
     clearPendingSyncs();
     shelfItems.value = [];
     shelfTotal.value = 0;
@@ -180,6 +191,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     const requestEpoch = ++shelfEpoch;
     const startedShelfEpochs = new Map(shelfStatusEpochs);
     const startedWriteEpochs = new Map(historyWriteEpochs);
+    const startedAppliedEpochs = new Map(historyAppliedEpochs);
     shelfError.value = '';
     shelfLoading.value = true;
 
@@ -211,7 +223,8 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         const shelfFresh =
           (shelfStatusEpochs.get(workId) ?? 0) === (startedShelfEpochs.get(workId) ?? 0);
         const progressFresh =
-          (historyWriteEpochs.get(workId) ?? 0) === (startedWriteEpochs.get(workId) ?? 0);
+          (historyWriteEpochs.get(workId) ?? 0) === (startedWriteEpochs.get(workId) ?? 0) &&
+          (historyAppliedEpochs.get(workId) ?? 0) === (startedAppliedEpochs.get(workId) ?? 0);
         if (!shelfFresh && !progressFresh) continue;
         workStates.value[workId] = {
           workId,
@@ -246,6 +259,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     const targetPage = Math.max(1, Math.floor(page));
     const requestEpoch = ++historyEpoch;
     const startedWriteEpochs = new Map(historyWriteEpochs);
+    const startedAppliedEpochs = new Map(historyAppliedEpochs);
     historyError.value = '';
     historyLoading.value = true;
 
@@ -274,7 +288,8 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         const prev = workStates.value[workId];
         if (
           prev &&
-          (historyWriteEpochs.get(workId) ?? 0) === (startedWriteEpochs.get(workId) ?? 0)
+          (historyWriteEpochs.get(workId) ?? 0) === (startedWriteEpochs.get(workId) ?? 0) &&
+          (historyAppliedEpochs.get(workId) ?? 0) === (startedAppliedEpochs.get(workId) ?? 0)
         ) {
           workStates.value[workId] = {
             ...prev,
@@ -309,14 +324,23 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     if (!authStore.isLoggedIn) return null;
     const requestSessionEpoch = sessionEpoch;
     const requestShelfEpoch = bumpShelfStatusEpoch(workId);
+    // 若同作品有刚触发的离页写入尚未落库，先等待写入完成再查询，避免服务端旧数据覆盖刚保存的进度。
+    const pendingWrite = inFlightHistoryPromises.get(workId);
+    if (pendingWrite) {
+      await pendingWrite;
+      if (requestSessionEpoch !== sessionEpoch) return null;
+    }
     const startedHistoryWriteEpoch = historyWriteEpochs.get(workId) ?? 0;
+    const startedHistoryAppliedEpoch = historyAppliedEpochs.get(workId) ?? 0;
     try {
       const state = await useUserApi().shelf.getWorkState({ params: { workId } });
       if (requestSessionEpoch !== sessionEpoch) {
         return null;
       }
       const shelfFresh = shelfStatusEpochs.get(workId) === requestShelfEpoch;
-      const progressFresh = (historyWriteEpochs.get(workId) ?? 0) === startedHistoryWriteEpoch;
+      const progressFresh =
+        (historyWriteEpochs.get(workId) ?? 0) === startedHistoryWriteEpoch &&
+        (historyAppliedEpochs.get(workId) ?? 0) === startedHistoryAppliedEpoch;
       if (!shelfFresh && !progressFresh) {
         return null;
       }
@@ -487,6 +511,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     } finally {
       if (requestSessionEpoch === sessionEpoch && !queuedHistoryWrites.has(workId)) {
         inFlightHistoryWrites.delete(workId);
+        inFlightHistoryPromises.delete(workId);
       }
       if (requestSessionEpoch !== sessionEpoch) {
         dropQueuedHistoryWrite(workId);
@@ -531,6 +556,12 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     }
 
     inFlightHistoryWrites.add(workId);
+    let releaseTrackedWrite!: () => void;
+    const trackedWrite = new Promise<void>((resolve) => {
+      releaseTrackedWrite = resolve;
+    });
+    inFlightHistoryPromises.set(workId, trackedWrite);
+
     let handedOffToDrain = false;
     try {
       const firstResult = await sendHistoryUpsert(
@@ -542,15 +573,19 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
       );
       if (requestSessionEpoch === sessionEpoch && queuedHistoryWrites.has(workId)) {
         handedOffToDrain = true;
-        void drainQueuedHistoryWrites(workId, requestSessionEpoch);
+        void drainQueuedHistoryWrites(workId, requestSessionEpoch).finally(releaseTrackedWrite);
       }
       return firstResult;
     } finally {
       if (!handedOffToDrain) {
         if (requestSessionEpoch === sessionEpoch) {
           inFlightHistoryWrites.delete(workId);
+          if (inFlightHistoryPromises.get(workId) === trackedWrite) {
+            inFlightHistoryPromises.delete(workId);
+          }
         }
         dropQueuedHistoryWrite(workId);
+        releaseTrackedWrite();
       }
     }
   };
