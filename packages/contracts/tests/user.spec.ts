@@ -43,7 +43,7 @@ describe('@moelian/contracts/user', () => {
     ]);
   });
 
-  it('校验并规范化用户名、邮箱、昵称、密码与各请求体 Schema', () => {
+  it('校验并规范化邮箱、昵称、密码与各请求体 Schema', () => {
     expect(UserEmailSchema.parse('  Reader@Example.COM  ')).toBe('reader@example.com');
     expect(UserEmailSchema.safeParse('not-an-email').success).toBe(false);
 
@@ -61,10 +61,13 @@ describe('@moelian/contracts/user', () => {
     expect(UserCodePurposeSchema.parse('reset_password')).toBe('reset_password');
     expect(UserCodePurposeSchema.safeParse('REGISTER').success).toBe(false);
 
-    expect(UserCheckRegistrationBodySchema.parse({ username: 'Reader_1' })).toEqual({
-      username: 'reader_1',
+    expect(UserCheckRegistrationBodySchema.parse({ email: '  Reader@Example.COM ' })).toEqual({
+      email: 'reader@example.com',
     });
     expect(UserCheckRegistrationBodySchema.safeParse({}).success).toBe(false);
+    expect(UserCheckRegistrationBodySchema.safeParse({ email: 'not-an-email' }).success).toBe(
+      false,
+    );
 
     expect(UserSendCodeBodySchema.parse({ email: 'A@Example.com' })).toEqual({
       email: 'a@example.com',
@@ -76,13 +79,11 @@ describe('@moelian/contracts/user', () => {
 
     expect(
       UserRegisterBodySchema.parse({
-        username: 'Reader_01',
         email: 'Reader@Example.com',
         password: 'Password123',
         code: ' 123456 ',
       }),
     ).toEqual({
-      username: 'reader_01',
       email: 'reader@example.com',
       password: 'Password123',
       code: '123456',
@@ -92,17 +93,18 @@ describe('@moelian/contracts/user', () => {
       account: 'reader@example.com',
       password: 'x',
     });
+    expect(UserLoginBodySchema.safeParse({ account: 'not-an-email', password: 'x' }).success).toBe(
+      false,
+    );
 
     expect(
       UserProfileSchema.parse({
         id: 1,
-        username: 'reader_01',
         nickname: '墨莲读者',
         email: 'reader@example.com',
       }),
     ).toEqual({
       id: 1,
-      username: 'reader_01',
       nickname: '墨莲读者',
       email: 'reader@example.com',
     });

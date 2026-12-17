@@ -18,7 +18,7 @@ const { apiMock, notifyMock, subscribeMock, closeMock } = vi.hoisted(() => ({
       logout: vi.fn<() => Promise<void>>(),
       register: vi.fn<() => Promise<UserProfile>>(),
       sendCode: vi.fn<() => Promise<{ resendAfterSeconds: number }>>(),
-      checkRegistration: vi.fn<() => Promise<{ username: boolean; email: boolean }>>(),
+      checkRegistration: vi.fn<() => Promise<{ email: boolean }>>(),
       changePassword: vi.fn<() => Promise<void>>(),
       resetPassword: vi.fn<() => Promise<void>>(),
     },
@@ -54,7 +54,6 @@ const deferred = <T>() => {
 
 const READER: UserProfile = {
   id: 7,
-  username: 'reader_01',
   nickname: '花间墨莲',
   email: 'reader@example.com',
 };

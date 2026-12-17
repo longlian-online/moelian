@@ -31,7 +31,6 @@ describe('UserSessionsService', () => {
   const seedUser = (overrides?: { status?: AccountStatus; deleted_at?: Date | null }) =>
     testDb.db.user.create({
       data: {
-        username: 'reader_one',
         nickname: '测试读者',
         email: 'reader@example.com',
         password_hash: 'hashed-password',
@@ -62,7 +61,7 @@ describe('UserSessionsService', () => {
       service.verifySessionCookie(second.rawToken, new Date(t0.getTime() + 2_000)),
     ).resolves.toMatchObject({
       status: 'valid',
-      user: { id: user.id, username: 'reader_one', nickname: '测试读者' },
+      user: { id: user.id, nickname: '测试读者', email: 'reader@example.com' },
     });
 
     for (let i = 0; i < USER_SESSION_MAX_ACTIVE_PER_USER + 2; i += 1) {
@@ -92,7 +91,6 @@ describe('UserSessionsService', () => {
       status: 'valid',
       user: {
         id: user.id,
-        username: 'reader_one',
         nickname: '测试读者',
         email: 'reader@example.com',
         sessionId: issued.sessionId,

@@ -314,7 +314,6 @@ describe.runIf(Boolean(TEST_DB_URL))(
       const passwordHash = await bcrypt.hash('ReaderPass1', 4);
       await db.user.create({
         data: {
-          username: 'pg_reader',
           nickname: 'pg_reader',
           email: 'pg-reader@example.com',
           password_hash: passwordHash,
@@ -327,7 +326,7 @@ describe.runIf(Boolean(TEST_DB_URL))(
         method: 'POST',
         url: '/user/auth/login',
         headers: { 'content-type': 'application/json', origin: MAIN_ORIGIN },
-        payload: JSON.stringify({ account: 'pg_reader', password: 'ReaderPass1' }),
+        payload: JSON.stringify({ account: 'pg-reader@example.com', password: 'ReaderPass1' }),
       });
       expect(loginRes.statusCode).toBe(200);
       const userCookie = extractCookie(loginRes.headers, USER_SESSION_COOKIE_PATTERN);

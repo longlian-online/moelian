@@ -385,9 +385,9 @@ describe('reader-classification', () => {
 });
 
 describe('errors and contract bases', () => {
-  it('导出 26 个领域错误并全部映射到明确 HTTP 状态码', () => {
-    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(26);
-    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(26);
+  it('导出 27 个领域错误并全部映射到明确 HTTP 状态码', () => {
+    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(27);
+    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(27);
     expect(DOMAIN_ERRORS).not.toHaveProperty('USER_DISABLED');
     expect(DOMAIN_ERRORS).not.toHaveProperty('UPLOAD_BATCH_EXPIRED');
     expect(DOMAIN_ERRORS).not.toHaveProperty('CHAPTER_UPLOADING');
@@ -410,6 +410,10 @@ describe('errors and contract bases', () => {
     expect(DOMAIN_ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
     expect(DOMAIN_ERROR_STATUS_MAP.USER_CODE_INVALID).toBe(400);
     expect(DOMAIN_ERROR_STATUS_MAP.USER_ACCOUNT_CONFLICT).toBe(409);
+    expect(DOMAIN_ERROR_STATUS_MAP.USER_MAIL_DAILY_LIMIT).toBe(429);
+    expect(DOMAIN_ERRORS.USER_MAIL_DAILY_LIMIT).toEqual({
+      message: '今日邮件已达到限额，请明天再试吧～',
+    });
     expect(ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
     expect(ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
     expect(DOMAIN_ERRORS.WORK_HAS_CHAPTERS).toEqual({

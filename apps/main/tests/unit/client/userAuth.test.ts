@@ -17,7 +17,6 @@ describe('useUserApi & auth-channel', () => {
         new Response(
           JSON.stringify({
             id: 7,
-            username: 'reader_01',
             nickname: '花间读者',
             email: 'reader@example.com',
           }),

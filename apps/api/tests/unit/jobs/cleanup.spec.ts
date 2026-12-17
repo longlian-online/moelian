@@ -40,7 +40,7 @@ describe('CleanupScheduler 定时清理调度', () => {
     expect(reflector.get('SCHEDULE_CRON_OPTIONS', resourcesHandler)).toEqual({
       name: CLEANUP_EXPIRED_RESOURCES_JOB,
       timeZone: SITE_TIME_ZONE,
-      cronTime: '0 0 1 * * *',
+      cronTime: '0 0 5 * * *',
     });
 
     const sessionsHandler: unknown = Object.getOwnPropertyDescriptor(
@@ -52,7 +52,7 @@ describe('CleanupScheduler 定时清理调度', () => {
     expect(reflector.get('SCHEDULE_CRON_OPTIONS', sessionsHandler)).toEqual({
       name: CLEANUP_EXPIRED_SESSIONS_JOB,
       timeZone: SITE_TIME_ZONE,
-      cronTime: '0 5 1 * * *',
+      cronTime: '0 5 5 * * *',
     });
 
     const userSessionsHandler: unknown = Object.getOwnPropertyDescriptor(
@@ -64,7 +64,7 @@ describe('CleanupScheduler 定时清理调度', () => {
     expect(reflector.get('SCHEDULE_CRON_OPTIONS', userSessionsHandler)).toEqual({
       name: CLEANUP_EXPIRED_USER_SESSIONS_JOB,
       timeZone: SITE_TIME_ZONE,
-      cronTime: '0 10 1 * * *',
+      cronTime: '0 10 5 * * *',
     });
   });
 

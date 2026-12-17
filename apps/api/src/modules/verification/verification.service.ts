@@ -38,8 +38,12 @@ export class VerificationService {
 
   async sendCode(input: SendVerificationCodeInput): Promise<{ resendAfterSeconds: number }> {
     const email = input.email.trim().toLowerCase();
-    const slot = await this.store.acquireSendSlot(input.purpose, email, input.shouldDeliver);
+    const nowMs = Date.now();
+    const slot = await this.store.acquireSendSlot(input.purpose, email, input.shouldDeliver, nowMs);
     if (!slot.allowed) {
+      if (slot.reason === 'daily_limit') {
+        throw new AppError('USER_MAIL_DAILY_LIMIT');
+      }
       throw new AppError('TOO_MANY_REQUESTS', undefined, {
         data: { retryAfterSeconds: slot.retryAfterSeconds },
       });
@@ -60,7 +64,7 @@ export class VerificationService {
       await this.mail.send({ to: email, subject, text, html });
       await this.store.saveCode(input.purpose, email, codeHash, VERIFICATION_CODE_TTL_SECONDS);
     } catch (error: unknown) {
-      await this.store.releaseSendSlot(input.purpose, email, true);
+      await this.store.releaseSendSlot(input.purpose, email, true, nowMs);
       this.logger.error('验证码邮件发送失败', {
         event: 'verification.mail.failed',
         purpose: input.purpose,

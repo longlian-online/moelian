@@ -111,7 +111,6 @@ WHERE i.schemaname = 'public'
     'Work_title_active_key',
     'Chapter_work_id_title_active_key',
     'Tag_name_active_key',
-    'User_username_active_key',
     'User_email_active_key'
   )
 ORDER BY i.indexname;
@@ -130,7 +129,6 @@ WHERE n.nspname = 'public'
     'Chapter_sort_order_positive_check',
     'Chapter_counts_non_negative_check',
     'Resource_size_non_negative_check',
-    'User_username_normalized',
     'User_email_normalized'
   )
 ORDER BY c.conname;

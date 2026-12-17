@@ -57,7 +57,7 @@ export class CleanupScheduler implements OnModuleInit {
     });
   }
 
-  @Cron('0 0 1 * * *', {
+  @Cron('0 0 5 * * *', {
     name: CLEANUP_EXPIRED_RESOURCES_JOB,
     timeZone: SITE_TIME_ZONE,
   })
@@ -68,7 +68,7 @@ export class CleanupScheduler implements OnModuleInit {
     });
   }
 
-  @Cron('0 5 1 * * *', {
+  @Cron('0 5 5 * * *', {
     name: CLEANUP_EXPIRED_SESSIONS_JOB,
     timeZone: SITE_TIME_ZONE,
   })
@@ -79,7 +79,7 @@ export class CleanupScheduler implements OnModuleInit {
     });
   }
 
-  @Cron('0 10 1 * * *', {
+  @Cron('0 10 5 * * *', {
     name: CLEANUP_EXPIRED_USER_SESSIONS_JOB,
     timeZone: SITE_TIME_ZONE,
   })

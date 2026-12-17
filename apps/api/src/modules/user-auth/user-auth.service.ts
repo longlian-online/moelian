@@ -33,7 +33,6 @@ export class UserAuthService {
   async checkRegistration(body: UserCheckRegistrationBody): Promise<UserRegistrationConflicts> {
     const conflicts = await this.usersService.checkActiveConflicts(body);
     return {
-      username: conflicts.usernameTaken,
       email: conflicts.emailTaken,
     };
   }
