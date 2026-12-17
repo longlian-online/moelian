@@ -26,7 +26,7 @@
 
 ## 三、账号模型、软删除与安全边界
 
-- **最小字段集（`User` 表）**：包含 `nickname`（注册时由邮箱本地部分截断至 ≤ 24 字符安全派生，不暴露完整邮箱，后续可独立修改）、`email`、`password_hash`、`email_verified_at`、`status`（`Active` / `Disabled`）与 `deleted_at`；当前不含 `username` 与读者头像字段。
+- **最小字段集（`User` 表）**：包含 `nickname`（注册时由邮箱本地部分截断至 ≤ 24 字符安全派生，不暴露完整邮箱，后续可独立修改）、`email`、`password_hash`、`avatar_id`（可选关联 `Resource`）、`email_verified_at`、`status`（`Active` / `Disabled`）与 `deleted_at`；不含 `username` 字段。
 - **部分唯一索引与注销重注册**：`email` 通过 PostgreSQL 部分唯一索引（`WHERE deleted_at IS NULL`）约束活跃账号唯一性。注销账号须先校验当前密码，随后在同一事务内写入 `deleted_at` 并撤销全部会话，原邮箱即可重新注册。
 - **登录保护与防枚举**：登录使用邮箱与密码，受账号维度失败退避保护（15 分钟内连续失败 10 次返回 `429 TOO_MANY_REQUESTS`）；登录密码比对采用恒定时间校验，找回密码对不存在或已禁用邮箱静默返回成功且不发信，避免账号枚举。
 
@@ -71,3 +71,10 @@ SMTP 驱动配置与安全约束：
 - **前后端边界**：`useUserApi()` 仅限浏览器端调用（SSR 阶段调用会立即抛错），访问 `/user/*` 时由客户端按契约自动携带 `credentials: 'include'`；`apps/main/server/` 严禁导入 `@moelian/contracts/user`（由 `lint/boundaries.mts` 强制拦截）。
 - **会话与交互承载**：读者登录态由 Pinia Store `stores/user-auth.ts`（`useUserAuthStore`）统一管理（含单飞请求合并、代次防竞态与 `401` 本地清理），`plugins/user-auth.client.ts` 在水合完成后调用 `refresh()` 恢复会话并经 `lib/account/auth-channel.ts`（`BroadcastChannel`）跨标签页同步；全局弹窗状态由 `stores/user-account-dialog.ts` 驱动，默认布局通过 `<LazyUserAccountDialog>` 按需加载，不新增 `/login` 或 `/account` 页面路由。
 - **远端联调代理**：执行 `pnpm dev --main -e <env>` 连远端 API 时，`apps/main/nuxt.config.ts` 的 Nitro `devProxy['/api']` 自动重写 Cookie Domain 与 `Path`（`/user` → `/api/user`），并在环境文件配置了远端 `NUXT_PUBLIC_SITE_URL` 时通过 `MAIN_DEV_API_PROXY_ORIGIN` 改写转发 `Origin`，免改远端白名单即可完整体验登录与写操作。
+
+## 七、读者头像上传、重编码与资源回收
+
+- **前端裁剪与预览**：执行数据库迁移 `20261217120000_user_avatar` 后，读者可从桌面用户菜单或移动端抽屉打开全局弹窗的「更换头像」视图。原图限 JPG、PNG、WebP，小于 2 MB，宽高至少 128 像素、总像素不超过 2500 万。浏览器本地圆形取景并仅导出 512 × 512 WebP 直传，点击当前头像可查看完整方形大图；未设置头像或加载失败时回退至默认图标 `/favicon.ico`。
+- **直传与绑定接口**：`POST /user/avatar/upload`、`POST /user/avatar/update` 与 `POST /user/avatar/remove` 均受 `@UserAuth()` 单 Cookie 会话与主站可信 `Origin` 保护。客户端先提交裁剪后的字节数 `size` 获取预签名 PUT 地址并匿名直传，再提交 `resourceId` 绑定头像，成功后即时更新 `useUserAuthStore` 并经 `BroadcastChannel` 同步其他标签页。
+- **服务端校验与重编码**：`AvatarUploadService` 基于 `Resource.creator_id` 校验资源归属，核验对象存在与精确字节数后经预签名读地址拉取原对象，使用 `sharp` 校验静态正方形 WebP（边长 128–512 像素）并重编码写入独立正式对象（部署 API 时须携带目标平台 `sharp` 原生依赖，且 API 需能访问存储的预签名读取地址）。
+- **状态流转与延迟回收**：用户头像资源按 `Pending → Uploaded → Active` 推进；更新与删除均在锁定活跃用户行后于同一事务内切换 `User.avatar_id` 并将旧头像置为 `Deprecated`，重复提交当前头像幂等不重写存储。超过 30 分钟的 `Pending`、`Uploaded` 与 `Deprecated` 资源统一由 `CleanupScheduler` 自动回收。

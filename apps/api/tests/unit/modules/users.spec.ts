@@ -3,12 +3,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { MailMessage } from '#infra/mail/mail.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import { UsersService } from '#modules/users/users.service.ts';
 import { VerificationStoreService } from '#modules/verification/verification-store.service.ts';
 import { VerificationService } from '#modules/verification/verification.service.ts';
 import { AccountStatus } from '@moelian/db';
 
+import { createFakeStorage } from '../../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
@@ -43,13 +45,15 @@ describe('UsersService', () => {
         sentMails.push(msg);
       }),
     };
+    const resourceUrlService = new ResourceUrlService(createFakeStorage());
     const store = new VerificationStoreService(config, null);
     verificationService = new VerificationService(store, mail, config, createLogger());
-    userSessionsService = new UserSessionsService(testDb.db);
+    userSessionsService = new UserSessionsService(testDb.db, resourceUrlService);
     usersService = new UsersService(
       testDb.db,
       userSessionsService,
       verificationService,
+      resourceUrlService,
       config,
       null,
     );

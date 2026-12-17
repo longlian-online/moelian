@@ -3,6 +3,7 @@ export type UserAccountDialogView =
   | 'register'
   | 'reset'
   | 'profile'
+  | 'avatar'
   | 'change'
   | 'delete';
 

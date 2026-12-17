@@ -156,6 +156,24 @@ describe('useUserAuthStore', () => {
     expect(store.user).toBeNull();
     expect(notifyMock).toHaveBeenCalledTimes(2);
   });
+
+  it('setAvatar 更新与移除头像会即时同步并广播，忽略不匹配的用户 ID', () => {
+    const store = useUserAuthStore();
+    store.user = READER;
+
+    const avatarUrl = 'https://cdn.example.com/Avatar/a.webp';
+    store.setAvatar(999, avatarUrl);
+    expect(store.user.avatarUrl).toBeUndefined();
+    expect(notifyMock).not.toHaveBeenCalled();
+
+    store.setAvatar(READER.id, avatarUrl);
+    expect(store.user.avatarUrl).toBe(avatarUrl);
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+
+    store.setAvatar(READER.id, undefined);
+    expect(store.user.avatarUrl).toBeUndefined();
+    expect(notifyMock).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('useUserAccountDialogStore', () => {

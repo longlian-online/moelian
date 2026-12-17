@@ -151,6 +151,14 @@ export const useUserAuthStore = defineStore('user-auth', () => {
     }
   };
 
+  const setAvatar = (id: number, avatarUrl?: string) => {
+    if (user.value?.id !== id) return;
+    invalidateInflightRefresh();
+    const { avatarUrl: _removed, ...rest } = user.value;
+    user.value = avatarUrl ? { ...rest, avatarUrl } : rest;
+    channel.notify();
+  };
+
   const changePassword = async (body: UserChangePasswordBody): Promise<void> => {
     invalidateInflightRefresh();
     try {
@@ -203,6 +211,7 @@ export const useUserAuthStore = defineStore('user-auth', () => {
     checkRegistration,
     logout,
     updateProfile,
+    setAvatar,
     changePassword,
     resetPassword,
     deleteAccount,

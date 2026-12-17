@@ -24,6 +24,7 @@
     "qrcode": "catalog:utils",
     "uuidv7": "catalog:utils",
     "vue": "catalog:nuxt",
+    "vue-advanced-cropper": "catalog:ui",
     "vue-router": "catalog:nuxt",
     "vuetify": "catalog:ui",
     "vuetify-nuxt-module": "catalog:ui",

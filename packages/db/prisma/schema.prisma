@@ -57,12 +57,15 @@ model User {
   nickname          String
   email             String
   password_hash     String
+  avatar_id         Int?          @unique
   status            AccountStatus @default(Active)
   email_verified_at DateTime?     @db.Timestamptz(3)
   created_at        DateTime      @default(now()) @db.Timestamptz(3)
   updated_at        DateTime      @updatedAt @db.Timestamptz(3)
   deleted_at        DateTime?     @db.Timestamptz(3)
 
+  avatar   Resource?     @relation("UserAvatar", fields: [avatar_id], references: [id], onDelete: SetNull)
+  uploads  Resource[]    @relation("UserUploads")
   sessions UserSession[]
 
   @@index([deleted_at, status])
@@ -204,6 +207,8 @@ enum ResourceType {
 enum ResourceStatus {
   Pending
   Active
+  Uploaded
+  Deprecated
 }
 
 model Resource {
@@ -212,16 +217,20 @@ model Resource {
   key                String         @unique
   size               BigInt
   status             ResourceStatus @default(Pending)
+  creator_id         Int?
   cleanup_claimed_at DateTime?      @db.Timestamptz(3)
   created_at         DateTime       @default(now()) @db.Timestamptz(3)
   updated_at         DateTime       @updatedAt @db.Timestamptz(3)
 
+  creator User?    @relation("UserUploads", fields: [creator_id], references: [id], onDelete: Restrict)
+  user    User?    @relation("UserAvatar")
   admin   Admin?
   work    Work?
   tag     Tag?
   chapter Chapter?
 
   @@index([status, updated_at])
+  @@index([creator_id])
 }
 
 model AnalyticsEvent {

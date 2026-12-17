@@ -5,6 +5,7 @@ import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import { VerificationService } from '#modules/verification/verification.service.ts';
 import type { VerificationPurpose } from '#modules/verification/verification.service.ts';
@@ -27,6 +28,7 @@ const USER_PROFILE_SELECT = {
   id: true,
   nickname: true,
   email: true,
+  avatar: { select: { key: true } },
 } as const;
 
 const RECORD_LOGIN_FAIL_LUA = `
@@ -56,6 +58,7 @@ export interface UserProfileRecord {
   id: number;
   nickname: string;
   email: string;
+  avatarUrl?: string;
 }
 
 export interface UserRegistrationConflicts {
@@ -71,6 +74,7 @@ export class UsersService {
     @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly userSessionsService: UserSessionsService,
     private readonly verificationService: VerificationService,
+    private readonly resourceUrlService: ResourceUrlService,
     config: AppConfigService,
     @Optional() @Inject(REDIS_CLIENT) private readonly redis: Redis | null = null,
   ) {
@@ -78,7 +82,7 @@ export class UsersService {
   }
 
   async findActiveProfileById(userId: number): Promise<UserProfileRecord | null> {
-    return this.db.user.findFirst({
+    const row = await this.db.user.findFirst({
       where: {
         id: userId,
         deleted_at: null,
@@ -86,6 +90,7 @@ export class UsersService {
       },
       select: USER_PROFILE_SELECT,
     });
+    return row ? this.toProfile(row) : null;
   }
 
   async checkActiveConflicts(input: { email: string }): Promise<UserRegistrationConflicts> {
@@ -153,7 +158,7 @@ export class UsersService {
 
     const now = new Date();
     try {
-      return await this.db.user.create({
+      const created = await this.db.user.create({
         data: {
           nickname: deriveDefaultNickname(email),
           email,
@@ -163,6 +168,7 @@ export class UsersService {
         },
         select: USER_PROFILE_SELECT,
       });
+      return this.toProfile(created);
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
         const latestConflicts = await this.checkActiveConflicts({ email });
@@ -187,6 +193,7 @@ export class UsersService {
         email: true,
         password_hash: true,
         status: true,
+        avatar: { select: { key: true } },
       },
     });
 
@@ -203,11 +210,7 @@ export class UsersService {
     }
 
     await this.clearLoginFailures(user.email);
-    return {
-      id: user.id,
-      nickname: user.nickname,
-      email: user.email,
-    };
+    return this.toProfile(user);
   }
 
   async updateNickname(userId: number, nickname: string): Promise<UserProfileRecord> {
@@ -224,11 +227,12 @@ export class UsersService {
       throw new AppError('UNAUTHORIZED');
     }
 
-    return this.db.user.update({
+    const updated = await this.db.user.update({
       where: { id: userId },
       data: { nickname: trimmed },
       select: USER_PROFILE_SELECT,
     });
+    return this.toProfile(updated);
   }
 
   async resetPassword(input: { email: string; code: string; newPassword: string }): Promise<void> {
@@ -362,6 +366,21 @@ export class UsersService {
 
     await this.verificationService.invalidateReset(existing.email);
     await this.clearLoginFailures(existing.email);
+  }
+
+  private toProfile(row: {
+    id: number;
+    nickname: string;
+    email: string;
+    avatar: { key: string } | null;
+  }): UserProfileRecord {
+    const avatarUrl = this.resourceUrlService.resolveOptionalUrl(row.avatar) ?? undefined;
+    return {
+      id: row.id,
+      nickname: row.nickname,
+      email: row.email,
+      ...(avatarUrl ? { avatarUrl } : {}),
+    };
   }
 
   private createConflictError(conflicts: UserRegistrationConflicts, cause?: unknown): AppError {

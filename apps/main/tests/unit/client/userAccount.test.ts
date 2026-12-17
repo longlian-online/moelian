@@ -109,4 +109,28 @@ describe('orpcError & account avatar helpers', () => {
       vi.useRealTimers();
     }
   });
+
+  it('createUserApiClient 以 credentials: include 调用头像上传、更新与删除接口', async () => {
+    const avatarUrl = 'https://cdn.example.com/Avatar/a.webp';
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ id: 8, url: avatarUrl }))
+      .mockResolvedValueOnce(Response.json({ avatarUrl }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const client = createUserApiClient('https://api.example.com', fetcher);
+
+    await expect(client.createAvatarUpload({ body: { size: 256 } })).resolves.toEqual({
+      id: 8,
+      url: avatarUrl,
+    });
+    await expect(client.updateAvatar({ body: { resourceId: 8 } })).resolves.toEqual({ avatarUrl });
+    await expect(client.removeAvatar()).resolves.toBeUndefined();
+
+    for (const action of ['upload', 'update', 'remove']) {
+      expect(fetcher).toHaveBeenCalledWith(
+        `https://api.example.com/user/avatar/${action}`,
+        expect.objectContaining({ credentials: 'include', method: 'POST' }),
+      );
+    }
+  });
 });

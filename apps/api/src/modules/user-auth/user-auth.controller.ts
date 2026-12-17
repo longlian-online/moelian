@@ -27,6 +27,7 @@ const toUserProfile = (user: AuthUser): UserProfile => ({
   id: user.id,
   nickname: user.nickname,
   email: user.email,
+  ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
 });
 
 const extractClientMeta = (req: NodeRequest) => ({
@@ -194,5 +195,31 @@ export class UserAuthController {
       await this.userAuthService.deleteAccount(user.id, input.body);
       this.clearSessionCookie(req, res);
     });
+  }
+
+  @UserAuth()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @Implement(userContract.createAvatarUpload)
+  createAvatarUpload(@RequiredCurrentUser() user: AuthUser) {
+    return implement(userContract.createAvatarUpload).handler(({ input }) =>
+      this.userAuthService.createAvatarUpload(user.id, input.body.size),
+    );
+  }
+
+  @UserAuth()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @Implement(userContract.updateAvatar)
+  updateAvatar(@RequiredCurrentUser() user: AuthUser) {
+    return implement(userContract.updateAvatar).handler(({ input }) =>
+      this.userAuthService.updateAvatar(user.id, user.sessionId, input.body.resourceId),
+    );
+  }
+
+  @UserAuth()
+  @Implement(userContract.removeAvatar)
+  removeAvatar(@RequiredCurrentUser() user: AuthUser) {
+    return implement(userContract.removeAvatar).handler(() =>
+      this.userAuthService.removeAvatar(user.id, user.sessionId),
+    );
   }
 }

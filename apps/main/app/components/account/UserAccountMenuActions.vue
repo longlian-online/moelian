@@ -15,6 +15,16 @@ const emit = defineEmits<{
       type="button"
       class="account-popover-item"
       :disabled
+      @click="emit('openView', 'avatar')"
+    >
+      <v-icon icon="mdi-camera-outline" size="18" class="account-popover-icon" aria-hidden="true" />
+      <span class="account-popover-label">更换头像</span>
+      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+    </button>
+    <button
+      type="button"
+      class="account-popover-item"
+      :disabled
       @click="emit('openView', 'profile')"
     >
       <v-icon icon="mdi-pencil-outline" size="18" class="account-popover-icon" aria-hidden="true" />

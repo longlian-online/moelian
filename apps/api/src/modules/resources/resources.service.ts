@@ -47,6 +47,12 @@ const isDirectoryResourceType = (type: ResourceType): boolean => {
 const buildResourceKey = (id: string, type: ResourceType, ext: string): string =>
   `${type}/${id}.${ext}`;
 
+const RECLAIMABLE_STATUSES = [
+  ResourceStatus.Pending,
+  ResourceStatus.Uploaded,
+  ResourceStatus.Deprecated,
+];
+
 @Injectable()
 export class ResourcesService {
   constructor(
@@ -57,7 +63,10 @@ export class ResourcesService {
     private readonly logger: AppLoggerService,
   ) {}
 
-  async create(input: AdminResourceCreateBody): Promise<AdminResourceCreateOutput> {
+  async create(
+    input: AdminResourceCreateBody,
+    creatorId?: number,
+  ): Promise<AdminResourceCreateOutput> {
     const key = buildResourceKey(uuidv7(), input.type, input.ext);
     const url = await this.storage.getPresignedUploadUrl(key);
     if (!url) {
@@ -67,6 +76,7 @@ export class ResourcesService {
     const resource = await this.db.resource.create({
       data: {
         type: input.type,
+        creator_id: creatorId,
         key,
         size: BigInt(input.size),
         status: ResourceStatus.Pending,
@@ -81,7 +91,7 @@ export class ResourcesService {
 
   async verify(id: number): Promise<AdminResourceVerifyOutput> {
     const resource = await this.db.resource.findUnique({ where: { id } });
-    if (!resource || isDirectoryResourceType(resource.type)) {
+    if (resource?.creator_id !== null || isDirectoryResourceType(resource.type)) {
       throw new AppError('NOT_FOUND', '资源不存在');
     }
     if (resource.cleanup_claimed_at !== null) {
@@ -122,6 +132,38 @@ export class ResourcesService {
     };
   }
 
+  /** 只允许创建者绑定已完成校验的资源，业务外键与状态变更由调用方在同一个事务提交。 */
+  async bindBizResourceInTx(
+    tx: DbTransactionClient,
+    scope: Pick<Resource, 'type'> & {
+      creatorId: number;
+      resourceId: number | null;
+      replacedResourceId: number | null;
+    },
+  ): Promise<void> {
+    const { type, creatorId, resourceId, replacedResourceId } = scope;
+    if (resourceId === replacedResourceId) return;
+    const owner = { creator_id: creatorId, type, cleanup_claimed_at: null };
+    if (resourceId !== null) {
+      const result = await tx.resource.updateMany({
+        where: { ...owner, id: resourceId, status: ResourceStatus.Uploaded },
+        data: { status: ResourceStatus.Active },
+      });
+      if (result.count !== 1) {
+        throw new AppError('RESOURCE_INVALID');
+      }
+    }
+    if (replacedResourceId !== null) {
+      const result = await tx.resource.updateMany({
+        where: { ...owner, id: replacedResourceId, status: ResourceStatus.Active },
+        data: { status: ResourceStatus.Deprecated },
+      });
+      if (result.count !== 1) {
+        throw new AppError('RESOURCE_INVALID');
+      }
+    }
+  }
+
   async findById(id: number, status?: ResourceStatus): Promise<Resource | null> {
     return this.db.resource.findFirst({
       where: {
@@ -141,6 +183,7 @@ export class ResourcesService {
       where: {
         id,
         type: expectedType,
+        creator_id: null,
         status: ResourceStatus.Pending,
         cleanup_claimed_at: null,
       },
@@ -163,7 +206,7 @@ export class ResourcesService {
     ];
     if (validIds.length === 0) return;
     await tx.resource.updateMany({
-      where: { id: { in: validIds } },
+      where: { id: { in: validIds }, creator_id: null },
       data: {
         status: ResourceStatus.Pending,
         cleanup_claimed_at: null,
@@ -282,7 +325,7 @@ export class ResourcesService {
     const result = await this.db.resource.updateMany({
       where: {
         id,
-        status: ResourceStatus.Pending,
+        status: { in: RECLAIMABLE_STATUSES },
         updated_at: { lt: cutoff },
       },
       data: {
@@ -297,7 +340,7 @@ export class ResourcesService {
     const cutoff = new Date(runAt.getTime() - EXPIRED_RESOURCE_THRESHOLD_MS);
     const resources = await this.db.resource.findMany({
       where: {
-        status: ResourceStatus.Pending,
+        status: { in: RECLAIMABLE_STATUSES },
         updated_at: { lt: cutoff },
       },
     });

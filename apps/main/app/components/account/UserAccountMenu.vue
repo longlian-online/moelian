@@ -9,7 +9,7 @@ const VIEWPORT_EDGE_MARGIN_PX = 12;
 const HOVER_CLOSE_DELAY_MS = 150;
 
 const authStore = useUserAuthStore();
-const { user, loading, signingOut, avatarInitial } = storeToRefs(authStore);
+const { user, loading, signingOut } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
 const { $tip } = useNuxtApp();
 
@@ -181,7 +181,7 @@ const handleSignOut = async () => {
         :aria-label="`账号菜单：${user.nickname}`"
         @click="toggleHoverMenu"
       >
-        {{ avatarInitial }}
+        <UserAvatar :src="user.avatarUrl" :size="34" />
       </button>
 
       <div class="account-hover-panel">
@@ -217,7 +217,9 @@ const handleSignOut = async () => {
           :aria-label="`账号菜单：${user.nickname}`"
           :aria-expanded="menuOpen"
         >
-          <span class="user-account-avatar" aria-hidden="true">{{ avatarInitial }}</span>
+          <span class="user-account-avatar" aria-hidden="true">
+            <UserAvatar :src="user.avatarUrl" :size="32" />
+          </span>
         </button>
       </template>
 
@@ -230,7 +232,9 @@ const handleSignOut = async () => {
         @keydown.esc.stop.prevent="closeAndRestoreFocus"
       >
         <div class="account-popover-head">
-          <div class="account-popover-avatar" aria-hidden="true">{{ avatarInitial }}</div>
+          <div class="account-popover-avatar" aria-hidden="true">
+            <UserAvatar :src="user.avatarUrl" :size="48" />
+          </div>
           <div class="account-popover-name" :title="user.nickname">{{ user.nickname }}</div>
         </div>
 

@@ -1,9 +1,13 @@
 import { Injectable } from '@nestjs/common';
 
+import { AppError } from '#infra/errors/app-error.ts';
 import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import type { UserSessionClientMeta } from '#modules/sessions/user-sessions.service.ts';
+import { UserAvatarService } from '#modules/users/user-avatar.service.ts';
 import { UsersService } from '#modules/users/users.service.ts';
 import type {
+  UserAvatarUpdateOutput,
+  UserAvatarUploadOutput,
   UserChangePasswordBody,
   UserCheckRegistrationBody,
   UserDeleteAccountBody,
@@ -27,6 +31,7 @@ export interface UserLoginOutcome {
 export class UserAuthService {
   constructor(
     private readonly usersService: UsersService,
+    private readonly userAvatarService: UserAvatarService,
     private readonly userSessionsService: UserSessionsService,
   ) {}
 
@@ -82,5 +87,25 @@ export class UserAuthService {
 
   deleteAccount(userId: number, body: UserDeleteAccountBody): Promise<void> {
     return this.usersService.deleteAccount(userId, body.currentPassword);
+  }
+
+  createAvatarUpload(userId: number, size: number): Promise<UserAvatarUploadOutput> {
+    return this.userAvatarService.createUpload(userId, size);
+  }
+
+  async updateAvatar(
+    userId: number,
+    sessionId: string,
+    resourceId: number,
+  ): Promise<UserAvatarUpdateOutput> {
+    const avatarUrl = await this.userAvatarService.updateAvatar(userId, sessionId, resourceId);
+    if (!avatarUrl) {
+      throw new AppError('RESOURCE_INVALID');
+    }
+    return { avatarUrl };
+  }
+
+  async removeAvatar(userId: number, sessionId: string): Promise<void> {
+    await this.userAvatarService.updateAvatar(userId, sessionId, null);
   }
 }

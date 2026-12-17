@@ -9,6 +9,9 @@ const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
 
 export const USER_SESSION_COOKIE = 'moelian_user_session';
 export const USER_COOKIE_PATH = '/user';
+export const USER_AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+export const USER_AVATAR_MIN_SIDE = 128;
+export const USER_AVATAR_SIDE = 512;
 
 export const UserEmailSchema = z
   .string()
@@ -43,6 +46,7 @@ export const UserProfileSchema = z.object({
   id: PositiveIntIdSchema,
   nickname: z.string(),
   email: z.string(),
+  avatarUrl: z.string().min(1).optional(),
 });
 export type UserProfile = z.infer<typeof UserProfileSchema>;
 
@@ -110,3 +114,24 @@ export const UserDeleteAccountBodySchema = z.object({
   currentPassword: UserLoginPasswordSchema,
 });
 export type UserDeleteAccountBody = z.infer<typeof UserDeleteAccountBodySchema>;
+
+export const UserAvatarUploadBodySchema = z.strictObject({
+  size: z.int().positive().lt(USER_AVATAR_MAX_BYTES),
+});
+export type UserAvatarUploadBody = z.infer<typeof UserAvatarUploadBodySchema>;
+
+export const UserAvatarUploadOutputSchema = z.object({
+  id: PositiveIntIdSchema,
+  url: z.string().min(1),
+});
+export type UserAvatarUploadOutput = z.infer<typeof UserAvatarUploadOutputSchema>;
+
+export const UserAvatarUpdateBodySchema = z.strictObject({
+  resourceId: PositiveIntIdSchema,
+});
+export type UserAvatarUpdateBody = z.infer<typeof UserAvatarUpdateBodySchema>;
+
+export const UserAvatarUpdateOutputSchema = z.object({
+  avatarUrl: z.string().min(1),
+});
+export type UserAvatarUpdateOutput = z.infer<typeof UserAvatarUpdateOutputSchema>;
