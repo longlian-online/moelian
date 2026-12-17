@@ -384,7 +384,7 @@ useSeoMeta({
         </div>
 
         <section v-else-if="!user" class="shelf-guest-card">
-          <img :src="publicAssets.artworks[2]" alt="" class="shelf-empty-art" />
+          <img :src="publicAssets.logo" alt="moelian" class="shelf-empty-logo" />
           <h2 class="shelf-empty-title">登录后开启云端书架与阅读历史</h2>
           <p class="shelf-empty-desc">
             收藏喜欢的漫画与小说，跨设备同步阅读进度；本地已读记录登录后会自动合并。
@@ -398,11 +398,12 @@ useSeoMeta({
           <v-progress-circular indeterminate color="#c47c4e" size="32" />
         </div>
 
-        <section v-else-if="currentError" class="shelf-empty-box">
-          <img :src="publicAssets.artworks[2]" alt="" class="shelf-empty-art" />
-          <h2 class="shelf-empty-title">{{ currentError }}</h2>
-          <button type="button" class="shelf-primary-btn" @click="loadCurrentTab">重新加载</button>
-        </section>
+        <EmptyState
+          v-else-if="currentError"
+          :title="currentError"
+          action-label="重新加载"
+          @action="loadCurrentTab"
+        />
 
         <template v-else-if="currentItems.length > 0">
           <UserHistoryList
@@ -435,22 +436,17 @@ useSeoMeta({
           </nav>
         </template>
 
-        <section v-else class="shelf-empty-box">
-          <img :src="publicAssets.artworks[2]" alt="" class="shelf-empty-art" />
-          <h2 class="shelf-empty-title">
-            {{
-              isHistory
-                ? `暂无${currentFilter === 'all' ? '' : currentFilter === 'Manga' ? '漫画' : '小说'}阅读记录`
-                : `书架里还没有${currentFilter === 'all' ? '作品' : currentFilter === 'Manga' ? '漫画' : '小说'}`
-            }}
-          </h2>
-          <NuxtLink v-if="currentFilter === 'all'" to="/manga" class="shelf-primary-btn">
-            去逛逛
-          </NuxtLink>
-          <button v-else type="button" class="shelf-primary-btn" @click="selectFilter('all')">
-            查看全部
-          </button>
-        </section>
+        <EmptyState
+          v-else
+          :title="
+            isHistory
+              ? `暂无${currentFilter === 'all' ? '' : currentFilter === 'Manga' ? '漫画' : '小说'}阅读记录`
+              : `书架里还没有${currentFilter === 'all' ? '作品' : currentFilter === 'Manga' ? '漫画' : '小说'}`
+          "
+          :action-label="currentFilter === 'all' ? '去逛逛' : '查看全部'"
+          :action-to="currentFilter === 'all' ? '/manga' : undefined"
+          @action="selectFilter('all')"
+        />
 
         <template #fallback>
           <div class="shelf-loading-box">
@@ -487,7 +483,9 @@ useSeoMeta({
 
 <style scoped>
 .shelf-page {
-  min-height: calc(100svh - 120px);
+  min-height: calc(100svh - 64px);
+  display: flex;
+  flex-direction: column;
   background: #f9f5ee;
   color: #503a30;
 }
@@ -498,6 +496,7 @@ useSeoMeta({
 
 .shelf-head,
 .shelf-tools {
+  width: 100%;
   max-width: 1220px;
   margin-inline: auto;
   padding-inline: 28px;
@@ -558,7 +557,9 @@ useSeoMeta({
 
 .shelf-body {
   position: relative;
-  min-height: calc(100svh - 240px);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 .shelf-sort-chevron {
@@ -734,35 +735,36 @@ useSeoMeta({
 }
 
 .shelf-loading-box {
+  flex: 1;
   display: flex;
+  align-items: center;
   justify-content: center;
-  padding: 14vh 16px;
+  padding: 24px 16px 8vh;
 }
 
-.shelf-guest-card,
-.shelf-empty-box {
+.shelf-guest-card {
+  width: calc(100% - 32px);
   max-width: 460px;
-  margin: 6vh auto 0;
+  margin: auto;
   padding: 36px 24px;
+  transform: translateY(-4vh);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   gap: 14px;
-}
-
-.shelf-guest-card {
   background: #fffdf8;
   border: 1px solid #ece3d5;
   border-radius: 20px;
   box-shadow: 0 4px 20px rgb(111 81 55 / 6%);
 }
 
-.shelf-empty-art {
-  width: 96px;
-  height: 96px;
-  object-fit: contain;
-  opacity: 0.85;
+.shelf-empty-logo {
+  width: 150px;
+  max-width: 50%;
+  height: auto;
+  margin-bottom: 4px;
+  opacity: 0.8;
 }
 
 .shelf-empty-title {
@@ -846,6 +848,9 @@ useSeoMeta({
 }
 
 @media (max-width: 680px) {
+  .shelf-page {
+    min-height: calc(100svh - 56px);
+  }
   .shelf-head,
   .shelf-tools {
     padding-inline: 16px;

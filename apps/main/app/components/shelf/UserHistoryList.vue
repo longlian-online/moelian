@@ -136,8 +136,8 @@ const handleCoverError = (event: Event) => {
           class="history-continue-btn"
           @click="handleContinueRead(item)"
         >
-          <span>{{ item.readingProgress.chapterAvailable ? '继读' : '目录' }}</span>
-          <v-icon icon="mdi-chevron-right" size="16" aria-hidden="true" />
+          <span>{{ item.readingProgress.chapterAvailable ? '继看' : '目录' }}</span>
+          <v-icon icon="mdi-chevron-right" size="18" aria-hidden="true" />
         </button>
       </article>
     </section>
@@ -358,20 +358,23 @@ const handleCoverError = (event: Event) => {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 6px 12px 6px 14px;
-  border: 0;
-  border-radius: 18px;
-  background: #f7e7dd;
-  color: #a65038;
-  font-size: 13px;
+  padding: 8px 16px 8px 20px;
+  border: 1px solid #e0d0bd;
+  border-radius: 22px;
+  background: transparent;
+  color: #8f4f3c;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease;
 }
 
 .history-continue-btn:hover {
-  background: #f2d9cb;
+  color: #a65038;
+  border-color: #c89b7e;
 }
 
 @media (max-width: 680px) {
@@ -391,8 +394,8 @@ const handleCoverError = (event: Event) => {
     width: 74px;
   }
   .history-continue-btn {
-    padding: 5px 10px 5px 12px;
-    font-size: 12px;
+    padding: 7px 14px 7px 18px;
+    font-size: 14px;
   }
 }
 </style>

@@ -249,12 +249,13 @@ useSeoMeta({
     >
       <BookshelfDisplay :works :mobile="isMobile" />
     </WorkInfiniteScroll>
-    <div v-else class="category-empty" role="status">
-      <img :src="publicAssets.logo" alt="moelian" class="category-empty-logo" />
-      <h2>暂时没有找到相关作品</h2>
-      <p>试试减少标签，或换个关键词吧。</p>
-      <v-btn variant="text" color="primary" @click="clearFilters">查看全部作品</v-btn>
-    </div>
+    <EmptyState
+      v-else
+      title="暂时没有找到相关作品"
+      description="试试减少标签，或换个关键词吧。"
+      action-label="查看全部作品"
+      @action="clearFilters"
+    />
   </div>
 </template>
 
@@ -276,18 +277,6 @@ useSeoMeta({
   padding: 40px 20px;
   text-align: center;
   color: #858575;
-}
-.category-empty-logo {
-  width: 150px;
-  max-width: 50%;
-  margin-bottom: 8px;
-  opacity: 0.8;
-}
-.category-empty h2 {
-  font-family: 'Songti SC', 'SimSun', serif;
-  font-size: 22px;
-  font-weight: 500;
-  color: #70594b;
 }
 .category-empty p {
   font-size: 13px;

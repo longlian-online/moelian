@@ -4,6 +4,7 @@
 
 ## 专题路由
 
+- [main-ui-guidelines.md](../engineering/main-ui-guidelines.md) — 设计或调整主站按钮层级、空态/引导页布局或桌面/移动端选择交互之前
 - [main-ssr-and-responsive.md](../engineering/main-ssr-and-responsive.md) — 改动 SSR 错误状态传递、动态路由 Zod 参数校验、`useDevice` 零水合断点或全局 `$tip` 浮层之前
 - [user-accounts.md](../engineering/user-accounts.md) — 改动主站读者账号弹窗、会话恢复、`useUserApi()` 或开发态 `/api` Cookie 代理之前
 - [nuxt-ui-review](../../.agents/skills/nuxt-ui-review/SKILL.md) — 审查主站 UI 重写、组件/样式复用、composable 抽取或 SSR 水合风险时

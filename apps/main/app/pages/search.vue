@@ -224,18 +224,13 @@ useSeoMeta({
               :show-type="activeTab === 'all'"
             />
           </div>
-          <div v-else class="search-empty-view" role="status">
-            <img :src="publicAssets.logo" alt="moelian" class="search-empty-logo" />
-            <h2>暂时没有找到相关作品</h2>
-            <p class="search-empty-detail">
-              <span>试试换个关键词吧</span>
-            </p>
-            <div v-if="activeTab !== 'all'" class="search-state-actions">
-              <v-btn variant="text" color="primary" @click="selectTab('all')">
-                在漫画&amp;小说中搜索
-              </v-btn>
-            </div>
-          </div>
+          <EmptyState
+            v-else
+            title="暂时没有找到相关作品"
+            description="试试换个关键词吧"
+            :action-label="activeTab !== 'all' ? '在漫画&小说中搜索' : undefined"
+            @action="selectTab('all')"
+          />
         </div>
       </section>
 
@@ -418,37 +413,6 @@ useSeoMeta({
   padding: 40px 20px;
   text-align: center;
   color: #858575;
-}
-
-.search-empty-logo {
-  width: 150px;
-  max-width: 50%;
-  margin-bottom: 8px;
-  opacity: 0.8;
-}
-
-.search-empty-view h2 {
-  margin: 0;
-  font-family: 'Songti SC', 'SimSun', serif;
-  font-size: 22px;
-  font-weight: 500;
-  color: #70594b;
-}
-
-.search-empty-detail {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.search-state-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
 }
 
 .search-trending-grid {
