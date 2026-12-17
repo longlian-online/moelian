@@ -206,8 +206,6 @@ const save = async () => {
   width: 112px;
   margin: 0 auto 20px;
   background: #f4ddc8;
-  color: #7c4d38;
-  font-size: 42px;
 }
 .portrait-preview--static {
   cursor: default;

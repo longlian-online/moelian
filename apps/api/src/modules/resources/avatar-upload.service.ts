@@ -14,7 +14,7 @@ import { renderAvatar } from './avatar.helper.ts';
 export interface PreparedAvatar {
   id: number;
   key: string;
-  pendingResourceId: number | null;
+  pendingResourceId: number;
 }
 
 @Injectable()
@@ -32,15 +32,11 @@ export class AvatarUploadService {
         creator_id: creatorId,
         type: ResourceType.Avatar,
         cleanup_claimed_at: null,
-        status: { in: [ResourceStatus.Pending, ResourceStatus.Active] },
+        status: ResourceStatus.Pending,
       },
     });
     if (!resource) {
       throw new AppError('RESOURCE_INVALID');
-    }
-    // 重复绑定已生效的当前头像时幂等返回，不重复读写存储。
-    if (resource.status === ResourceStatus.Active) {
-      return { id: resource.id, key: resource.key, pendingResourceId: null };
     }
 
     const size = Number(resource.size);

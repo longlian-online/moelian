@@ -510,8 +510,8 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
       expect(activeFirst.id).not.toBe(first);
       expect(activeFirst).toMatchObject({ creator_id: profile.id, status: 'Active' });
       expect((await resources.findById(first))?.status).toBe('Deprecated');
-      // 重复绑定同一已生效头像幂等，不重复写入对象存储；已消费的临时 ID 不可重放
-      expect((await post(update, { resourceId: activeFirst.id })).statusCode).toBe(200);
+      // 已生效正式 ID 与已消费临时 ID 均不可再次提交绑定
+      expect((await post(update, { resourceId: activeFirst.id })).statusCode).toBe(400);
       expect(storage.putObject).toHaveBeenCalledTimes(1);
       expect((await post(update, { resourceId: first })).statusCode).toBe(400);
       await expect(resources.verify(activeFirst.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
