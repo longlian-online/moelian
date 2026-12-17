@@ -24,14 +24,13 @@ import {
   UserSendCodeResponseSchema,
   UserSessionResponseSchema,
   UserShelfListQuerySchema,
-  UserShelfReadStatusSchema,
   UserShelfSortSchema,
   UserUpdateProfileBodySchema,
   UserUpsertHistoryBodySchema,
 } from '../src/user';
 
 describe('@moelian/contracts/user', () => {
-  it('导出单 Cookie 常量与 21 个用户域契约端点', () => {
+  it('导出单 Cookie 常量与 20 个用户域契约端点', () => {
     expect(USER_SESSION_COOKIE).toBe('moelian_user_session');
     expect(USER_COOKIE_PATH).toBe('/user');
     expect(USER_SHELF_BATCH_MAX).toBe(200);
@@ -53,12 +52,7 @@ describe('@moelian/contracts/user', () => {
       'mergeLocal',
       'remove',
     ]);
-    expect(Object.keys(userContract.history).toSorted()).toEqual([
-      'batchRemove',
-      'clear',
-      'list',
-      'upsert',
-    ]);
+    expect(Object.keys(userContract.history).toSorted()).toEqual(['batchRemove', 'list', 'upsert']);
     expect(Object.keys(userContract).toSorted()).toEqual([
       'auth',
       'deleteAccount',
@@ -162,11 +156,6 @@ describe('@moelian/contracts/user', () => {
     expect(UserShelfSortSchema.parse('UPDATED')).toBe('UPDATED');
     expect(UserShelfSortSchema.safeParse('TITLE').success).toBe(false);
 
-    expect(UserShelfReadStatusSchema.parse('UNREAD')).toBe('UNREAD');
-    expect(UserShelfReadStatusSchema.parse('READING')).toBe('READING');
-    expect(UserShelfReadStatusSchema.parse('UPDATED')).toBe('UPDATED');
-    expect(UserShelfReadStatusSchema.safeParse('DONE').success).toBe(false);
-
     expect(UserShelfListQuerySchema.parse({})).toEqual({
       page: 1,
       limit: 50,
@@ -176,18 +165,14 @@ describe('@moelian/contracts/user', () => {
       UserShelfListQuerySchema.parse({
         page: '2',
         limit: '200',
+        contentType: 'Manga',
         sort: 'UPDATED',
-        serialStatus: 'Serializing',
-        readStatus: 'UPDATED',
-        key: '  百合  ',
       }),
     ).toEqual({
       page: 2,
       limit: 200,
+      contentType: 'Manga',
       sort: 'UPDATED',
-      serialStatus: 'Serializing',
-      readStatus: 'UPDATED',
-      key: '百合',
     });
     expect(UserShelfListQuerySchema.safeParse({ limit: '201' }).success).toBe(false);
 
@@ -195,11 +180,10 @@ describe('@moelian/contracts/user', () => {
       page: 1,
       limit: 50,
     });
-    expect(UserHistoryListQuerySchema.parse({ serialStatus: 'Completed', key: ' 柚子 ' })).toEqual({
+    expect(UserHistoryListQuerySchema.parse({ contentType: 'Novel' })).toEqual({
       page: 1,
       limit: 50,
-      serialStatus: 'Completed',
-      key: '柚子',
+      contentType: 'Novel',
     });
 
     expect(
@@ -219,6 +203,21 @@ describe('@moelian/contracts/user', () => {
         percentage: 1.2,
         anchorIndex: 0,
         offsetRatio: 0,
+      }).success,
+    ).toBe(false);
+    expect(
+      UserReadingPositionSchema.safeParse({
+        kind: 'manga',
+        pageIndex: 2_147_483_648,
+        totalPages: 10,
+      }).success,
+    ).toBe(false);
+    expect(
+      UserReadingPositionSchema.safeParse({
+        kind: 'novel',
+        percentage: 0.5,
+        anchorIndex: 2_147_483_648,
+        offsetRatio: 0.5,
       }).success,
     ).toBe(false);
 

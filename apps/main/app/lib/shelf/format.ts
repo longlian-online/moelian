@@ -49,20 +49,15 @@ export const formatShelfProgressSubtext = (item: UserShelfItem): string => {
 };
 
 export const formatHistoryPositionText = (
-  work: Pick<UserShelfWork, 'contentType'>,
+  work: Pick<UserShelfWork, 'contentType' | 'publishedChapterCount'>,
   progress: UserReadingProgressSummary,
 ): string => {
   const unit = resolveWorkUnit(work.contentType);
+  const total = work.publishedChapterCount;
   if (!progress.chapterAvailable || progress.chapterIndex === null) {
-    return '章节已更新，请从目录继续';
+    return `章节已更新/更新至${total}${unit}`;
   }
-  if (progress.position.kind === 'manga') {
-    const pageDisplay = progress.position.pageIndex + 1;
-    return progress.position.totalPages > 0
-      ? `第${progress.chapterIndex}${unit} · 第${pageDisplay}/${progress.position.totalPages}页`
-      : `第${progress.chapterIndex}${unit} · 第${pageDisplay}页`;
-  }
-  return `第${progress.chapterIndex}${unit} · ${Math.round(progress.position.percentage * 100)}%`;
+  return `看到${progress.chapterIndex}${unit}/更新至${total}${unit}`;
 };
 
 export const resolveHistoryMeterPercent = (progress: UserReadingProgressSummary): number => {

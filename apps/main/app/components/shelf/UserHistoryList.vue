@@ -68,60 +68,6 @@ const handleCoverError = (event: Event) => {
         :class="{ 'history-row--selected': editing && selectedIds.has(item.work.id) }"
       >
         <button
-          type="button"
-          class="history-thumb"
-          :aria-label="`${item.work.title}详情`"
-          @click="handleWorkClick(item)"
-        >
-          <span class="history-cover">
-            <img
-              :src="item.work.coverUrl || publicAssets.defaultCover"
-              :alt="item.work.title"
-              class="history-cover-img"
-              loading="lazy"
-              @error="handleCoverError"
-            />
-          </span>
-        </button>
-
-        <div class="history-meta">
-          <button type="button" class="history-work-title" @click="handleWorkClick(item)">
-            {{ item.work.title }}
-          </button>
-
-          <div class="history-by">
-            <span class="history-type">{{
-              item.work.contentType === 'Manga' ? '漫画' : '小说'
-            }}</span>
-            <span>{{ item.work.author || '未知作者' }}</span>
-            <span v-if="item.inShelf" class="history-shelf-pill">已在书架</span>
-          </div>
-
-          <div class="history-pos">
-            读至 {{ formatHistoryPositionText(item.work, item.readingProgress) }}
-          </div>
-
-          <div v-if="item.readingProgress.chapterAvailable" class="history-meter">
-            <i :style="{ width: `${resolveHistoryMeterPercent(item.readingProgress)}%` }" />
-          </div>
-
-          <div class="history-foot">
-            <span class="history-when">
-              {{ formatHistoryReadTime(item.readingProgress.lastReadAt) }} 阅读
-            </span>
-            <button
-              v-if="!editing"
-              type="button"
-              class="history-continue-btn"
-              @click="handleContinueRead(item)"
-            >
-              <span>{{ item.readingProgress.chapterAvailable ? '继续阅读' : '查看目录' }}</span>
-              <v-icon icon="mdi-chevron-right" size="16" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        <button
           v-if="editing"
           type="button"
           class="history-pick-btn"
@@ -136,6 +82,63 @@ const handleCoverError = (event: Event) => {
             <v-icon v-if="selectedIds.has(item.work.id)" icon="mdi-check" size="14" />
           </span>
         </button>
+
+        <button
+          type="button"
+          class="history-thumb"
+          :aria-label="`${item.work.title}详情`"
+          @click="handleWorkClick(item)"
+        >
+          <span class="history-cover">
+            <img
+              :src="item.work.coverUrl || publicAssets.defaultCover"
+              :alt="item.work.title"
+              class="history-cover-img"
+              loading="lazy"
+              @error="handleCoverError"
+            />
+            <span
+              class="history-type-tag"
+              :class="
+                item.work.contentType === 'Manga'
+                  ? 'history-type-tag--manga'
+                  : 'history-type-tag--novel'
+              "
+            >
+              {{ item.work.contentType === 'Manga' ? '漫画' : '小说' }}
+            </span>
+          </span>
+        </button>
+
+        <div class="history-meta">
+          <button type="button" class="history-work-title" @click="handleWorkClick(item)">
+            {{ item.work.title }}
+          </button>
+
+          <div class="history-author">{{ item.work.author || '未知作者' }}</div>
+
+          <div class="history-pos">
+            {{ formatHistoryPositionText(item.work, item.readingProgress) }}
+          </div>
+
+          <div v-if="item.readingProgress.chapterAvailable" class="history-meter">
+            <i :style="{ width: `${resolveHistoryMeterPercent(item.readingProgress)}%` }" />
+          </div>
+
+          <div class="history-when">
+            {{ formatHistoryReadTime(item.readingProgress.lastReadAt) }} 阅读
+          </div>
+        </div>
+
+        <button
+          v-if="!editing"
+          type="button"
+          class="history-continue-btn"
+          @click="handleContinueRead(item)"
+        >
+          <span>{{ item.readingProgress.chapterAvailable ? '继读' : '目录' }}</span>
+          <v-icon icon="mdi-chevron-right" size="16" aria-hidden="true" />
+        </button>
       </article>
     </section>
   </div>
@@ -146,7 +149,7 @@ const handleCoverError = (event: Event) => {
   max-width: 1164px;
   width: calc(100% - 56px);
   margin: 0 auto;
-  padding-bottom: 32px;
+  padding-bottom: 20px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -202,6 +205,37 @@ const handleCoverError = (event: Event) => {
   border-top: 1px dashed #e2d2c0;
 }
 
+.history-pick-btn {
+  flex: none;
+  padding: 6px 2px 6px 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.history-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid #d3bfaa;
+  background: #fffdf6;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.history-check--checked {
+  background: #c5725e;
+  border-color: #c5725e;
+}
+
 .history-thumb {
   flex: none;
   width: 88px;
@@ -212,6 +246,7 @@ const handleCoverError = (event: Event) => {
 }
 
 .history-cover {
+  position: relative;
   display: block;
   width: 100%;
   aspect-ratio: 0.71;
@@ -229,6 +264,28 @@ const handleCoverError = (event: Event) => {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.history-type-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  padding: 2px 7px;
+  border-radius: 0 0 7px 0;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #fff;
+  pointer-events: none;
+}
+
+.history-type-tag--manga {
+  background: rgb(196 105 90 / 92%);
+}
+
+.history-type-tag--novel {
+  background: rgb(125 142 112 / 92%);
 }
 
 .history-meta {
@@ -258,28 +315,13 @@ const handleCoverError = (event: Event) => {
   color: #ab6254;
 }
 
-.history-by {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+.history-author {
   font-size: 13px;
   color: #917866;
-  margin-top: 5px;
-}
-
-.history-type {
-  border-right: 1px solid #dccbbb;
-  padding-right: 8px;
-}
-
-.history-shelf-pill {
-  padding: 0 7px;
-  border-radius: 999px;
-  background: #f6e6df;
-  color: #a24d37;
-  font-size: 11px;
-  font-weight: 600;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .history-pos {
@@ -304,24 +346,19 @@ const handleCoverError = (event: Event) => {
   border-radius: inherit;
 }
 
-.history-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 8px;
-}
-
 .history-when {
-  font-size: 13px;
+  font-size: 12px;
   color: #917866;
+  margin-top: 6px;
 }
 
 .history-continue-btn {
+  flex: none;
+  align-self: center;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 5px 12px 5px 14px;
+  padding: 6px 12px 6px 14px;
   border: 0;
   border-radius: 18px;
   background: #f7e7dd;
@@ -337,31 +374,6 @@ const handleCoverError = (event: Event) => {
   background: #f2d9cb;
 }
 
-.history-pick-btn {
-  flex: none;
-  padding: 8px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.history-check {
-  width: 23px;
-  height: 23px;
-  border-radius: 50%;
-  border: 1.5px solid #d3bfaa;
-  background: #fffdf6;
-  color: #fff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.history-check--checked {
-  background: #c5725e;
-  border-color: #c5725e;
-}
-
 @media (max-width: 680px) {
   .history-groups {
     width: calc(100% - 28px);
@@ -373,10 +385,14 @@ const handleCoverError = (event: Event) => {
   .history-row {
     margin: 0 16px;
     padding: 16px 0;
-    gap: 14px;
+    gap: 12px;
   }
   .history-thumb {
     width: 74px;
+  }
+  .history-continue-btn {
+    padding: 5px 10px 5px 12px;
+    font-size: 12px;
   }
 }
 </style>

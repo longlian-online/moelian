@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import type { UserShelfSort } from '@moelian/contracts/user';
-
 defineProps<{
-  currentSort: UserShelfSort;
   confirmTitle: string;
   confirmMessage: string;
   confirmActionText: string;
@@ -10,53 +7,13 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
-  'sort:select': [sort: UserShelfSort];
   confirm: [];
 }>();
 
-const sortOpen = defineModel<boolean>('sortOpen', { required: true });
 const confirmOpen = defineModel<boolean>('confirmOpen', { required: true });
-
-const sortOptions: Array<{ value: UserShelfSort; label: string }> = [
-  { value: 'SAVED_AT', label: '最近加入' },
-  { value: 'LAST_READ', label: '最近阅读' },
-  { value: 'UPDATED', label: '最近更新' },
-];
 </script>
 
 <template>
-  <v-dialog v-model="sortOpen" max-width="380" theme="light">
-    <v-card class="shelf-dialog-card" rounded="xl" :elevation="0">
-      <div class="shelf-dialog-head">
-        <h2 class="shelf-dialog-title">书架排序</h2>
-        <v-btn
-          icon="mdi-close"
-          variant="text"
-          size="small"
-          color="#916f59"
-          aria-label="关闭"
-          @click="sortOpen = false"
-        />
-      </div>
-      <div class="shelf-sort-list">
-        <button
-          v-for="opt in sortOptions"
-          :key="opt.value"
-          type="button"
-          class="shelf-sort-option"
-          :class="{ 'shelf-sort-option--active': currentSort === opt.value }"
-          @click="
-            emit('sort:select', opt.value);
-            sortOpen = false;
-          "
-        >
-          <span>{{ opt.label }}</span>
-          <v-icon v-if="currentSort === opt.value" icon="mdi-check" size="18" />
-        </button>
-      </div>
-    </v-card>
-  </v-dialog>
-
   <v-dialog v-model="confirmOpen" max-width="400" :persistent="busy" theme="light">
     <v-card class="shelf-dialog-card" rounded="xl" :elevation="0">
       <div class="shelf-dialog-head">
@@ -114,30 +71,6 @@ const sortOptions: Array<{ value: UserShelfSort; label: string }> = [
   font-size: 18px;
   font-weight: 600;
   color: #503a30;
-}
-
-.shelf-sort-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.shelf-sort-option {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 4px;
-  border: 0;
-  border-top: 1px solid #e9dece;
-  background: transparent;
-  color: #503a30;
-  font-size: 15px;
-  cursor: pointer;
-}
-
-.shelf-sort-option--active {
-  color: #ab6254;
-  font-weight: 600;
 }
 
 .shelf-dialog-desc {

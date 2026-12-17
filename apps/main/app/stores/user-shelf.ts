@@ -10,14 +10,13 @@ import type {
 import type { ShelfContentFilter } from '~/lib/shelf/format';
 
 const HISTORY_SYNC_DEBOUNCE_MS = 1500;
-const PAGE_LIMIT = 50;
+const PAGE_LIMIT = 20;
 
 export const useUserShelfStore = defineStore('user-shelf', () => {
   const shelfItems = ref<Array<UserShelfItem>>([]);
   const shelfTotal = ref(0);
   const shelfPage = ref(1);
   const shelfLoading = ref(false);
-  const shelfLoadingMore = ref(false);
   const shelfError = ref('');
   const shelfFilter = ref<ShelfContentFilter>('all');
   const shelfSort = ref<UserShelfSort>('SAVED_AT');
@@ -26,7 +25,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const historyTotal = ref(0);
   const historyPage = ref(1);
   const historyLoading = ref(false);
-  const historyLoadingMore = ref(false);
   const historyError = ref('');
   const historyFilter = ref<ShelfContentFilter>('all');
 
@@ -40,8 +38,8 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const pendingHistoryTimers = new Map<number, ReturnType<typeof setTimeout>>();
   const pendingHistoryPayloads = new Map<number, UserUpsertHistoryBody>();
 
-  const shelfHasMore = computed(() => shelfItems.value.length < shelfTotal.value);
-  const historyHasMore = computed(() => historyItems.value.length < historyTotal.value);
+  const shelfPageCount = computed(() => Math.max(1, Math.ceil(shelfTotal.value / PAGE_LIMIT)));
+  const historyPageCount = computed(() => Math.max(1, Math.ceil(historyTotal.value / PAGE_LIMIT)));
 
   const clearPendingSyncs = () => {
     for (const timer of pendingHistoryTimers.values()) {
@@ -60,7 +58,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     shelfTotal.value = 0;
     shelfPage.value = 1;
     shelfLoading.value = false;
-    shelfLoadingMore.value = false;
     shelfError.value = '';
     shelfFilter.value = 'all';
     shelfSort.value = 'SAVED_AT';
@@ -68,31 +65,26 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     historyTotal.value = 0;
     historyPage.value = 1;
     historyLoading.value = false;
-    historyLoadingMore.value = false;
     historyError.value = '';
     historyFilter.value = 'all';
     workStates.value = {};
     togglingWorkIds.value = {};
   };
 
-  const fetchShelf = async (options?: { append?: boolean }) => {
+  const fetchShelf = async (page = 1) => {
     if (import.meta.server) return;
     const authStore = useUserAuthStore();
     if (!authStore.isLoggedIn) {
       shelfItems.value = [];
       shelfTotal.value = 0;
+      shelfPage.value = 1;
       return;
     }
 
-    const append = options?.append === true;
-    const targetPage = append ? shelfPage.value + 1 : 1;
+    const targetPage = Math.max(1, Math.floor(page));
     const requestEpoch = ++shelfEpoch;
     shelfError.value = '';
-    if (append) {
-      shelfLoadingMore.value = true;
-    } else {
-      shelfLoading.value = true;
-    }
+    shelfLoading.value = true;
 
     try {
       const contentType = shelfFilter.value === 'all' ? undefined : shelfFilter.value;
@@ -105,7 +97,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         },
       });
       if (requestEpoch !== shelfEpoch) return;
-      shelfItems.value = append ? [...shelfItems.value, ...result.items] : result.items;
+      shelfItems.value = result.items;
       shelfTotal.value = result.total;
       shelfPage.value = targetPage;
     } catch (error: unknown) {
@@ -114,29 +106,24 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     } finally {
       if (requestEpoch === shelfEpoch) {
         shelfLoading.value = false;
-        shelfLoadingMore.value = false;
       }
     }
   };
 
-  const fetchHistory = async (options?: { append?: boolean }) => {
+  const fetchHistory = async (page = 1) => {
     if (import.meta.server) return;
     const authStore = useUserAuthStore();
     if (!authStore.isLoggedIn) {
       historyItems.value = [];
       historyTotal.value = 0;
+      historyPage.value = 1;
       return;
     }
 
-    const append = options?.append === true;
-    const targetPage = append ? historyPage.value + 1 : 1;
+    const targetPage = Math.max(1, Math.floor(page));
     const requestEpoch = ++historyEpoch;
     historyError.value = '';
-    if (append) {
-      historyLoadingMore.value = true;
-    } else {
-      historyLoading.value = true;
-    }
+    historyLoading.value = true;
 
     try {
       const contentType = historyFilter.value === 'all' ? undefined : historyFilter.value;
@@ -148,7 +135,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         },
       });
       if (requestEpoch !== historyEpoch) return;
-      historyItems.value = append ? [...historyItems.value, ...result.items] : result.items;
+      historyItems.value = result.items;
       historyTotal.value = result.total;
       historyPage.value = targetPage;
     } catch (error: unknown) {
@@ -157,7 +144,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     } finally {
       if (requestEpoch === historyEpoch) {
         historyLoading.value = false;
-        historyLoadingMore.value = false;
       }
     }
   };
@@ -186,9 +172,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         savedAt: result.savedAt,
         readingProgress: prev?.readingProgress ?? null,
       };
-      for (const item of historyItems.value) {
-        if (item.work.id === workId) item.inShelf = true;
-      }
       return true;
     } finally {
       togglingWorkIds.value[workId] = false;
@@ -211,9 +194,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
       if (shelfItems.value.length < before) {
         shelfTotal.value = Math.max(0, shelfTotal.value - 1);
       }
-      for (const item of historyItems.value) {
-        if (item.work.id === workId) item.inShelf = false;
-      }
       return false;
     } finally {
       togglingWorkIds.value[workId] = false;
@@ -234,17 +214,15 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     try {
       const { removedCount } = await useUserApi().shelf.batchRemove({ body: { workIds } });
       const removedSet = new Set(workIds);
-      shelfItems.value = shelfItems.value.filter((item) => !removedSet.has(item.work.id));
-      shelfTotal.value = Math.max(0, shelfTotal.value - removedCount);
       for (const id of removedSet) {
         const prev = workStates.value[id];
         if (prev) {
           workStates.value[id] = { ...prev, inShelf: false, savedAt: null };
         }
       }
-      for (const item of historyItems.value) {
-        if (removedSet.has(item.work.id)) item.inShelf = false;
-      }
+      const nextTotal = Math.max(0, shelfTotal.value - removedCount);
+      const nextPage = Math.min(shelfPage.value, Math.max(1, Math.ceil(nextTotal / PAGE_LIMIT)));
+      await fetchShelf(nextPage);
       return removedCount;
     } finally {
       mutating.value = false;
@@ -316,8 +294,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     try {
       const { removedCount } = await useUserApi().history.batchRemove({ body: { workIds } });
       const removedSet = new Set(workIds);
-      historyItems.value = historyItems.value.filter((item) => !removedSet.has(item.work.id));
-      historyTotal.value = Math.max(0, historyTotal.value - removedCount);
       for (const item of shelfItems.value) {
         if (removedSet.has(item.work.id)) {
           item.readingProgress = null;
@@ -331,27 +307,9 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         }
       }
       useReadingProgress().removeWorkProgress(workIds);
-      return removedCount;
-    } finally {
-      mutating.value = false;
-    }
-  };
-
-  const clearHistory = async (): Promise<number> => {
-    mutating.value = true;
-    try {
-      const { removedCount } = await useUserApi().history.clear();
-      historyItems.value = [];
-      historyTotal.value = 0;
-      historyPage.value = 1;
-      for (const item of shelfItems.value) {
-        item.readingProgress = null;
-        item.hasNewChapter = false;
-      }
-      for (const state of Object.values(workStates.value)) {
-        state.readingProgress = null;
-      }
-      useReadingProgress().clearAllProgress();
+      const nextTotal = Math.max(0, historyTotal.value - removedCount);
+      const nextPage = Math.min(historyPage.value, Math.max(1, Math.ceil(nextTotal / PAGE_LIMIT)));
+      await fetchHistory(nextPage);
       return removedCount;
     } finally {
       mutating.value = false;
@@ -392,19 +350,19 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   return {
     shelfItems,
     shelfTotal,
+    shelfPage,
+    shelfPageCount,
     shelfLoading,
-    shelfLoadingMore,
     shelfError,
     shelfFilter,
     shelfSort,
-    shelfHasMore,
     historyItems,
     historyTotal,
+    historyPage,
+    historyPageCount,
     historyLoading,
-    historyLoadingMore,
     historyError,
     historyFilter,
-    historyHasMore,
     workStates,
     togglingWorkIds,
     mutating,
@@ -420,7 +378,6 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     scheduleHistorySync,
     flushHistorySync,
     batchRemoveHistory,
-    clearHistory,
     mergeLocalProgressIfNeeded,
   };
 });

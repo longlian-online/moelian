@@ -355,7 +355,7 @@ const handleEditLinkClick = (event: MouseEvent, workId: number) => {
 .shelf-check {
   position: absolute;
   right: 10px;
-  top: 10px;
+  bottom: 10px;
   z-index: 5;
   width: 26px;
   height: 26px;

@@ -36,7 +36,7 @@ const TEST_JWT_SECRET = 'user-shelf-e2e-jwt-secret-must-be-at-least-32-chars';
 const MAIN_ORIGIN = 'http://localhost:3000';
 const ADMIN_ORIGIN = 'http://localhost:5173';
 
-describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', () => {
+describe('UserShelfController HTTP E2E（书架与阅读历史 9 端点）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication;
   let userSessions: UserSessionsService;
@@ -396,7 +396,7 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
     expect(batchRemove.statusCode).toBe(200);
     expect(batchRemove.json()).toEqual({ removedCount: 1 });
 
-    // 阅读历史仍然存在，且 inShelf 已变为 false
+    // 阅读历史仍然存在
     const historyAfterShelfRemove = await app.inject({
       method: 'GET',
       url: '/user/history',
@@ -404,14 +404,9 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
     });
     expect(historyAfterShelfRemove.statusCode).toBe(200);
     expect(historyAfterShelfRemove.json<{ total: number }>().total).toBe(2);
-    expect(
-      historyAfterShelfRemove
-        .json<{ items: Array<{ inShelf: boolean }> }>()
-        .items.every((item) => !item.inShelf),
-    ).toBe(true);
   });
 
-  it('阅读进度校验、防旧时间覆盖、章节下架降级、批量删除与清空历史保留书架', async () => {
+  it('阅读进度校验、未来时间钳制、防旧时间覆盖、章节下架降级与批量删除历史保留书架', async () => {
     const { cookie } = await createAuthedUser('history');
     const { work: novel, chapters } = await seedWork({
       title: '长篇百合小说',
@@ -437,7 +432,7 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
     const ch2 = chapters[1];
     expect(ch1 && ch2).toBeTruthy();
 
-    // 类型不匹配返回 400
+    // 类型不匹配返回 400，超过 Int32 上限也返回 400
     const mismatch = await app.inject({
       method: 'PUT',
       url: `/user/history/${novel.id}`,
@@ -448,6 +443,17 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
       },
     });
     expect(mismatch.statusCode).toBe(400);
+
+    const overflowAnchor = await app.inject({
+      method: 'PUT',
+      url: `/user/history/${novel.id}`,
+      headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
+      payload: {
+        chapterId: ch1?.id,
+        position: { kind: 'novel', percentage: 0.5, anchorIndex: 2_147_483_648, offsetRatio: 0.1 },
+      },
+    });
+    expect(overflowAnchor.statusCode).toBe(400);
 
     // 跨作品章节返回 404
     const crossWork = await app.inject({
@@ -508,7 +514,6 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
     expect(
       listDegraded.json<{
         items: Array<{
-          inShelf: boolean;
           readingProgress: {
             chapterId: number | null;
             chapterAvailable: boolean;
@@ -517,7 +522,6 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
         }>;
       }>().items[0],
     ).toMatchObject({
-      inShelf: true,
       readingProgress: {
         chapterId: null,
         chapterAvailable: false,
@@ -525,21 +529,48 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
       },
     });
 
-    // 清空历史后，书架中的作品依然保留
-    const clearRes = await app.inject({
-      method: 'DELETE',
-      url: '/user/history',
-      headers: { cookie, origin: MAIN_ORIGIN },
+    // 传入未来 clientUpdatedAt 时钳制至服务端当前时间，不允许写入未来时间
+    const futureTime = new Date(Date.now() + 3 * 60 * 1000).toISOString();
+    const beforeWriteMs = Date.now();
+    const writeFuture = await app.inject({
+      method: 'PUT',
+      url: `/user/history/${novel.id}`,
+      headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
+      payload: {
+        chapterId: ch1?.id,
+        position: { kind: 'novel', percentage: 0.5, anchorIndex: 10, offsetRatio: 0.3 },
+        clientUpdatedAt: futureTime,
+      },
     });
-    expect(clearRes.statusCode).toBe(200);
-    expect(clearRes.json()).toEqual({ removedCount: 1 });
+    const afterWriteMs = Date.now();
+    expect(writeFuture.statusCode).toBe(200);
+    const clampedMs = Date.parse(writeFuture.json<{ lastReadAt: string }>().lastReadAt);
+    expect(clampedMs).toBeGreaterThanOrEqual(beforeWriteMs - 1000);
+    expect(clampedMs).toBeLessThanOrEqual(afterWriteMs + 1000);
 
-    const shelfAfterClear = await app.inject({
+    // 批量删除历史后，书架中的作品依然保留
+    const batchRemoveRes = await app.inject({
+      method: 'POST',
+      url: '/user/history/batch-remove',
+      headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
+      payload: { workIds: [novel.id, novel.id] },
+    });
+    expect(batchRemoveRes.statusCode).toBe(200);
+    expect(batchRemoveRes.json()).toEqual({ removedCount: 1 });
+
+    const historyAfterRemove = await app.inject({
+      method: 'GET',
+      url: '/user/history',
+      headers: { cookie },
+    });
+    expect(historyAfterRemove.json<{ total: number }>().total).toBe(0);
+
+    const shelfAfterRemove = await app.inject({
       method: 'GET',
       url: '/user/shelf',
       headers: { cookie },
     });
-    expect(shelfAfterClear.json<{ total: number }>().total).toBe(1);
+    expect(shelfAfterRemove.json<{ total: number }>().total).toBe(1);
   });
 
   it('游客登录后批量合并遵循 LWW、过滤失效记录且严格隔离不同用户', async () => {
@@ -594,6 +625,12 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
           {
             workId: novel.id,
             chapterId: nCh1?.id,
+            position: { kind: 'novel', percentage: 0.2, anchorIndex: 2, offsetRatio: 0.1 },
+            clientUpdatedAt: '2026-12-16T10:30:00.000Z',
+          },
+          {
+            workId: novel.id,
+            chapterId: nCh1?.id,
             position: { kind: 'novel', percentage: 0.45, anchorIndex: 5, offsetRatio: 0.3 },
             clientUpdatedAt: '2026-12-16T11:30:00.000Z',
           },
@@ -613,7 +650,7 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
       skippedCount: 2,
     });
 
-    // 验证用户 A 漫画仍保持 12:00 的第二话，小说写入成功
+    // 验证用户 A 漫画仍保持 12:00 的第二话，小说取同批次较新的 11:30 记录写入成功
     const mangaStateA = await app.inject({
       method: 'GET',
       url: `/user/works/${manga.id}/state`,
@@ -622,6 +659,17 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
     expect(mangaStateA.json()).toMatchObject({
       inShelf: true,
       readingProgress: { chapterId: mCh2?.id, chapterIndex: 2 },
+    });
+    const novelStateA = await app.inject({
+      method: 'GET',
+      url: `/user/works/${novel.id}/state`,
+      headers: { cookie: userA.cookie },
+    });
+    expect(novelStateA.json()).toMatchObject({
+      readingProgress: {
+        chapterId: nCh1?.id,
+        position: { kind: 'novel', percentage: 0.45, anchorIndex: 5 },
+      },
     });
 
     // 验证用户 B 完全看不到用户 A 的书架与历史
@@ -639,10 +687,10 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
     expect(historyB.json()).toEqual({ items: [], total: 0 });
   });
 
-  it('支持最近更新排序、追更红点、书架与历史搜索及连载/阅读状态筛选', async () => {
+  it('支持最近更新排序、追更红点与历史媒介筛选', async () => {
     const { cookie } = await createAuthedUser('filter');
     const { work: updatedWork, chapters: updatedChapters } = await seedWork({
-      title: '星光咖啡馆 100%',
+      title: '星光咖啡馆',
       author: '柚子盐',
       contentType: ContentType.Manga,
       serialStatus: SerialStatus.Serializing,
@@ -716,66 +764,15 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 10 端点）', ()
     ]);
     expect(updatedList.items.map((item) => item.hasNewChapter)).toEqual([false, true, false]);
 
-    // readStatus 筛选：UPDATED / UNREAD / READING
-    const onlyUpdated = await app.inject({
+    // 历史列表按 contentType 筛选
+    const novelHistory = await app.inject({
       method: 'GET',
-      url: '/user/shelf?readStatus=UPDATED',
+      url: '/user/history?contentType=Novel',
       headers: { cookie },
     });
+    expect(novelHistory.statusCode).toBe(200);
     expect(
-      onlyUpdated.json<{ items: Array<{ work: { id: number } }> }>().items.map((i) => i.work.id),
-    ).toEqual([updatedWork.id]);
-
-    const onlyUnread = await app.inject({
-      method: 'GET',
-      url: '/user/shelf?readStatus=UNREAD',
-      headers: { cookie },
-    });
-    expect(
-      onlyUnread.json<{ items: Array<{ work: { id: number } }> }>().items.map((i) => i.work.id),
-    ).toEqual([unreadWork.id]);
-
-    const onlyReading = await app.inject({
-      method: 'GET',
-      url: '/user/shelf?readStatus=READING',
-      headers: { cookie },
-    });
-    expect(onlyReading.json<{ total: number }>().total).toBe(2);
-
-    // serialStatus + key 搜索（含作者匹配与 % 通配符转义）
-    const searchShelfByPercent = await app.inject({
-      method: 'GET',
-      url: '/user/shelf?key=100%25',
-      headers: { cookie },
-    });
-    expect(
-      searchShelfByPercent
-        .json<{ items: Array<{ work: { id: number } }> }>()
-        .items.map((i) => i.work.id),
-    ).toEqual([updatedWork.id]);
-
-    const searchShelfByAuthor = await app.inject({
-      method: 'GET',
-      url: `/user/shelf?key=${encodeURIComponent('林雾')}&serialStatus=Completed`,
-      headers: { cookie },
-    });
-    expect(
-      searchShelfByAuthor
-        .json<{ items: Array<{ work: { id: number } }> }>()
-        .items.map((i) => i.work.id),
-    ).toEqual([caughtUpWork.id]);
-
-    // 历史列表搜索与连载状态筛选
-    const searchHistoryFinished = await app.inject({
-      method: 'GET',
-      url: `/user/history?serialStatus=Completed&key=${encodeURIComponent('书信')}`,
-      headers: { cookie },
-    });
-    expect(searchHistoryFinished.statusCode).toBe(200);
-    expect(
-      searchHistoryFinished
-        .json<{ items: Array<{ work: { id: number } }> }>()
-        .items.map((i) => i.work.id),
+      novelHistory.json<{ items: Array<{ work: { id: number } }> }>().items.map((i) => i.work.id),
     ).toEqual([caughtUpWork.id]);
   });
 });

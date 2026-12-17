@@ -44,6 +44,9 @@ CREATE INDEX "UserShelfItem_work_id_idx" ON "UserShelfItem"("work_id");
 CREATE INDEX "UserReadingHistory_user_id_last_read_at_work_id_idx" ON "UserReadingHistory"("user_id", "last_read_at" DESC, "work_id" DESC);
 
 -- CreateIndex
+CREATE INDEX "UserReadingHistory_work_id_idx" ON "UserReadingHistory"("work_id");
+
+-- CreateIndex
 CREATE INDEX "UserReadingHistory_chapter_id_idx" ON "UserReadingHistory"("chapter_id");
 
 -- AddForeignKey

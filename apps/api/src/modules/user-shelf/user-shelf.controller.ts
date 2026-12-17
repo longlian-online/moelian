@@ -86,12 +86,4 @@ export class UserShelfController {
       this.userHistoryService.batchRemove(user.id, input.body.workIds),
     );
   }
-
-  @Throttle({ default: { limit: 10, ttl: 10 * 60_000 } })
-  @Implement(userContract.history.clear)
-  clearHistory(@RequiredCurrentUser() user: AuthUser) {
-    return implement(userContract.history.clear).handler(() =>
-      this.userHistoryService.clear(user.id),
-    );
-  }
 }

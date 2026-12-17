@@ -201,10 +201,6 @@ const removeWorkProgress = (workIds: Array<number>) => {
   writeStore({ version: STORE_VERSION, records: nextRecords });
 };
 
-const clearAllProgress = () => {
-  writeStore(emptyStore());
-};
-
 export const useReadingProgress = () => ({
   getProgress,
   listAllProgress,
@@ -213,5 +209,4 @@ export const useReadingProgress = () => ({
   saveNovelProgress,
   seedFromCloudProgress,
   removeWorkProgress,
-  clearAllProgress,
 });

@@ -5,6 +5,7 @@ import {
   createPaginatedSchema,
   createPaginationQuerySchema,
   IsoDateTimeSchema,
+  MAX_INT32,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
   SerialStatusSchema,
@@ -20,19 +21,16 @@ export type UserWorkIdParams = z.infer<typeof UserWorkIdParamsSchema>;
 export const UserShelfSortSchema = z.enum(['SAVED_AT', 'LAST_READ', 'UPDATED']);
 export type UserShelfSort = z.infer<typeof UserShelfSortSchema>;
 
-export const UserShelfReadStatusSchema = z.enum(['UNREAD', 'READING', 'UPDATED']);
-export type UserShelfReadStatus = z.infer<typeof UserShelfReadStatusSchema>;
-
 export const UserReadingPositionSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('manga'),
-    pageIndex: z.number().int().nonnegative(),
-    totalPages: z.number().int().nonnegative(),
+    pageIndex: z.number().int().nonnegative().max(MAX_INT32),
+    totalPages: z.number().int().nonnegative().max(MAX_INT32),
   }),
   z.object({
     kind: z.literal('novel'),
     percentage: z.number().min(0).max(1),
-    anchorIndex: z.number().int().nonnegative(),
+    anchorIndex: z.number().int().nonnegative().max(MAX_INT32),
     offsetRatio: z.number().min(0).max(1),
   }),
 ]);
@@ -66,9 +64,6 @@ export const UserShelfListQuerySchema = createPaginationQuerySchema({
   maxLimit: USER_SHELF_BATCH_MAX,
 }).extend({
   contentType: ContentTypeSchema.optional(),
-  serialStatus: SerialStatusSchema.optional(),
-  readStatus: UserShelfReadStatusSchema.optional(),
-  key: z.string().trim().max(100).optional(),
   sort: UserShelfSortSchema.default('SAVED_AT'),
 });
 export type UserShelfListQuery = z.infer<typeof UserShelfListQuerySchema>;
@@ -104,14 +99,11 @@ export const UserHistoryListQuerySchema = createPaginationQuerySchema({
   maxLimit: USER_SHELF_BATCH_MAX,
 }).extend({
   contentType: ContentTypeSchema.optional(),
-  serialStatus: SerialStatusSchema.optional(),
-  key: z.string().trim().max(100).optional(),
 });
 export type UserHistoryListQuery = z.infer<typeof UserHistoryListQuerySchema>;
 
 export const UserHistoryItemSchema = z.object({
   work: UserShelfWorkSchema,
-  inShelf: z.boolean(),
   readingProgress: UserReadingProgressSummarySchema,
 });
 export type UserHistoryItem = z.infer<typeof UserHistoryItemSchema>;

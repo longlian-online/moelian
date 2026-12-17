@@ -118,6 +118,7 @@ model UserReadingHistory {
 
   @@id([user_id, work_id])
   @@index([user_id, last_read_at(sort: Desc), work_id(sort: Desc)])
+  @@index([work_id])
   @@index([chapter_id])
 }
 

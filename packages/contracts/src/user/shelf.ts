@@ -145,18 +145,6 @@ const batchRemoveHistory = userBase
   .input(z.object({ body: UserBatchRemoveWorksBodySchema }))
   .output(UserRemovedCountOutputSchema);
 
-const clearHistory = userBase
-  .meta(
-    openapi({
-      method: 'DELETE',
-      path: '/user/history',
-      inputStructure: 'detailed',
-      tags: ['User / History'],
-      summary: '清空当前读者全部阅读历史（保留书架）',
-    }),
-  )
-  .output(UserRemovedCountOutputSchema);
-
 export const userShelfContract = {
   list: listShelf,
   add: addToShelf,
@@ -170,5 +158,4 @@ export const userHistoryContract = {
   list: listHistory,
   upsert: upsertHistory,
   batchRemove: batchRemoveHistory,
-  clear: clearHistory,
 };

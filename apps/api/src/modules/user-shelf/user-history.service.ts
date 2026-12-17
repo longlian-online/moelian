@@ -15,14 +15,12 @@ import { UserShelfMapper } from './user-shelf.mapper.ts';
 import { UserShelfRepository } from './user-shelf.repository.ts';
 import type { UpsertHistoryInput } from './user-shelf.repository.ts';
 
-const MAX_CLIENT_CLOCK_SKEW_MS = 5 * 60 * 1000;
-
 export const clampClientTimestamp = (iso: string | undefined, nowMs: number): Date => {
   if (!iso) {
     return new Date(nowMs);
   }
   const parsedMs = Date.parse(iso);
-  if (!Number.isFinite(parsedMs) || parsedMs > nowMs + MAX_CLIENT_CLOCK_SKEW_MS) {
+  if (!Number.isFinite(parsedMs) || parsedMs > nowMs) {
     return new Date(nowMs);
   }
   return new Date(parsedMs);
@@ -73,8 +71,10 @@ export class UserHistoryService {
   async list(userId: number, query: UserHistoryListQuery): Promise<UserHistoryListOutput> {
     const { rows, total } = await this.repository.findHistoryPage(userId, query);
     const workIds = rows.map((row) => row.work_id);
-    const chapterIds = rows.map((row) => row.chapter_id).filter((id): id is number => id !== null);
-    const lookup = await this.repository.lookupWorkChapterMeta(workIds, chapterIds);
+    const chapterTargets = rows.flatMap((row) =>
+      row.chapter_id !== null ? [{ workId: row.work_id, chapterId: row.chapter_id }] : [],
+    );
+    const lookup = await this.repository.lookupWorkChapterMeta(workIds, chapterTargets);
 
     return {
       items: rows.map((row) => this.mapper.toHistoryItem(row, lookup)),
@@ -92,7 +92,7 @@ export class UserHistoryService {
       throw new AppError('NOT_FOUND', '作品或章节不存在');
     }
 
-    if (!positionMatchesContentType(chapter.work_content_type, body.position)) {
+    if (!positionMatchesContentType(chapter.work.content_type, body.position)) {
       throw new AppError('BAD_REQUEST', '阅读位置类型与作品类型不匹配');
     }
 
@@ -107,24 +107,17 @@ export class UserHistoryService {
       lastReadAt,
     });
 
-    const lookup = await this.repository.lookupWorkChapterMeta(
-      [workId],
-      stored.chapter_id !== null ? [stored.chapter_id] : [],
-    );
     const chapterMeta =
-      stored.chapter_id !== null ? lookup.chapterMetaById.get(stored.chapter_id) : undefined;
+      stored.chapter_id !== null
+        ? ((await this.repository.findPublishedChapterMeta(workId, stored.chapter_id)) ?? undefined)
+        : undefined;
 
-    return this.mapper.toReadingProgressSummary(chapter.work_content_type, stored, chapterMeta);
+    return this.mapper.toReadingProgressSummary(chapter.work.content_type, stored, chapterMeta);
   }
 
   async batchRemove(userId: number, workIds: Array<number>): Promise<UserRemovedCountOutput> {
     const uniqueWorkIds = [...new Set(workIds)];
     const removedCount = await this.repository.deleteHistoryItems(userId, uniqueWorkIds);
-    return { removedCount };
-  }
-
-  async clear(userId: number): Promise<UserRemovedCountOutput> {
-    const removedCount = await this.repository.clearHistory(userId);
     return { removedCount };
   }
 }

@@ -12,8 +12,8 @@ import type {
 import { ContentType } from '@moelian/db';
 
 import type {
-  HistoryListSqlRow,
-  HistoryProgressColumns,
+  HistoryPageRow,
+  HistoryProgressRow,
   PublishedChapterMeta,
   ShelfListSqlRow,
   WorkChapterLookupResult,
@@ -28,7 +28,7 @@ export class UserShelfMapper {
 
   toReadingProgressSummary(
     contentType: ContentType,
-    row: HistoryProgressColumns,
+    row: HistoryProgressRow,
     chapterMeta: PublishedChapterMeta | undefined,
   ): UserReadingProgressSummary {
     const position = this.resolvePosition(contentType, row, chapterMeta);
@@ -43,7 +43,18 @@ export class UserShelfMapper {
   }
 
   toShelfItem(row: ShelfListSqlRow, lookup: WorkChapterLookupResult): UserShelfItem {
-    const work = this.toShelfWork(row, lookup.publishedCountByWorkId.get(row.work_id) ?? 0);
+    const work = this.toShelfWork(
+      {
+        id: row.work_id,
+        title: row.title,
+        author: row.author,
+        content_type: row.content_type,
+        serial_status: row.serial_status,
+        coverKey: row.cover_key,
+        last_chapter_published_at: row.last_chapter_published_at,
+      },
+      lookup.publishedCountByWorkId.get(row.work_id) ?? 0,
+    );
     const readingProgress = row.last_read_at
       ? this.toReadingProgressSummary(
           row.content_type,
@@ -75,15 +86,25 @@ export class UserShelfMapper {
     };
   }
 
-  toHistoryItem(row: HistoryListSqlRow, lookup: WorkChapterLookupResult): UserHistoryItem {
-    const work = this.toShelfWork(row, lookup.publishedCountByWorkId.get(row.work_id) ?? 0);
+  toHistoryItem(row: HistoryPageRow, lookup: WorkChapterLookupResult): UserHistoryItem {
+    const work = this.toShelfWork(
+      {
+        id: row.work.id,
+        title: row.work.title,
+        author: row.work.author,
+        content_type: row.work.content_type,
+        serial_status: row.work.serial_status,
+        coverKey: row.work.cover?.key ?? null,
+        last_chapter_published_at: row.work.last_chapter_published_at,
+      },
+      lookup.publishedCountByWorkId.get(row.work_id) ?? 0,
+    );
     const chapterMeta =
       row.chapter_id !== null ? lookup.chapterMetaById.get(row.chapter_id) : undefined;
 
     return {
       work,
-      inShelf: row.in_shelf,
-      readingProgress: this.toReadingProgressSummary(row.content_type, row, chapterMeta),
+      readingProgress: this.toReadingProgressSummary(row.work.content_type, row, chapterMeta),
     };
   }
 
@@ -91,7 +112,7 @@ export class UserShelfMapper {
     workId: number,
     contentType: ContentType,
     savedAt: Date | null,
-    history: HistoryProgressColumns | null,
+    history: HistoryProgressRow | null,
     chapterMeta: PublishedChapterMeta | undefined,
   ): UserWorkShelfState {
     return {
@@ -105,37 +126,36 @@ export class UserShelfMapper {
   }
 
   private toShelfWork(
-    row: Pick<
-      ShelfListSqlRow,
-      | 'work_id'
-      | 'title'
-      | 'author'
-      | 'content_type'
-      | 'serial_status'
-      | 'cover_key'
-      | 'last_chapter_published_at'
-    >,
+    work: {
+      id: number;
+      title: string;
+      author: string;
+      content_type: ContentType;
+      serial_status: UserShelfWork['serialStatus'];
+      coverKey: string | null;
+      last_chapter_published_at: Date | null;
+    },
     publishedChapterCount: number,
   ): UserShelfWork {
     return {
-      id: row.work_id,
-      title: row.title,
-      author: row.author,
-      contentType: row.content_type,
-      serialStatus: row.serial_status,
+      id: work.id,
+      title: work.title,
+      author: work.author,
+      contentType: work.content_type,
+      serialStatus: work.serial_status,
       coverUrl: this.resourceUrlService.resolveOptionalUrl(
-        row.cover_key ? { key: row.cover_key } : null,
+        work.coverKey ? { key: work.coverKey } : null,
       ),
       publishedChapterCount,
-      lastChapterPublishedAt: row.last_chapter_published_at
-        ? row.last_chapter_published_at.toISOString()
+      lastChapterPublishedAt: work.last_chapter_published_at
+        ? work.last_chapter_published_at.toISOString()
         : null,
     };
   }
 
   private resolvePosition(
     contentType: ContentType,
-    row: HistoryProgressColumns,
+    row: HistoryProgressRow,
     chapterMeta: PublishedChapterMeta | undefined,
   ): UserReadingPosition {
     if (contentType === ContentType.Manga) {

@@ -30,10 +30,12 @@ export class UserShelfService {
   async list(userId: number, query: UserShelfListQuery): Promise<UserShelfListOutput> {
     const { rows, total } = await this.repository.findShelfPage(userId, query);
     const workIds = rows.map((row) => row.work_id);
-    const chapterIds = rows
-      .map((row) => row.history_chapter_id)
-      .filter((id): id is number => id !== null);
-    const lookup = await this.repository.lookupWorkChapterMeta(workIds, chapterIds);
+    const chapterTargets = rows.flatMap((row) =>
+      row.history_chapter_id !== null
+        ? [{ workId: row.work_id, chapterId: row.history_chapter_id }]
+        : [],
+    );
+    const lookup = await this.repository.lookupWorkChapterMeta(workIds, chapterTargets);
 
     return {
       items: rows.map((row) => this.mapper.toShelfItem(row, lookup)),
@@ -54,7 +56,7 @@ export class UserShelfService {
   }
 
   async remove(userId: number, workId: number): Promise<void> {
-    await this.repository.deleteShelfItem(userId, workId);
+    await this.repository.deleteShelfItems(userId, [workId]);
   }
 
   async batchRemove(userId: number, workIds: Array<number>): Promise<UserRemovedCountOutput> {
@@ -72,9 +74,8 @@ export class UserShelfService {
     const { shelfItem, history } = await this.repository.findWorkState(userId, workId);
     const chapterMeta =
       history && history.chapter_id !== null
-        ? (
-            await this.repository.lookupWorkChapterMeta([workId], [history.chapter_id])
-          ).chapterMetaById.get(history.chapter_id)
+        ? ((await this.repository.findPublishedChapterMeta(workId, history.chapter_id)) ??
+          undefined)
         : undefined;
 
     return this.mapper.toWorkState(
@@ -116,7 +117,7 @@ export class UserShelfService {
       if (
         !chapter ||
         chapter.work_id !== item.workId ||
-        !positionMatchesContentType(chapter.work_content_type, item.position)
+        !positionMatchesContentType(chapter.work.content_type, item.position)
       ) {
         skippedCount += 1;
         continue;
@@ -137,10 +138,19 @@ export class UserShelfService {
       });
     }
 
+    const validHistories = [...latestByWorkId.values()];
+    if (validShelfWorkIds.length === 0 && validHistories.length === 0) {
+      return {
+        mergedShelfCount: 0,
+        mergedHistoryCount: 0,
+        skippedCount,
+      };
+    }
+
     const { mergedShelfCount, mergedHistoryCount } = await this.repository.mergeLocalInTx(
       userId,
       validShelfWorkIds,
-      [...latestByWorkId.values()],
+      validHistories,
     );
 
     return {
