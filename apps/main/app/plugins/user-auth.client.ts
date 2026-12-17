@@ -10,10 +10,14 @@ export default defineNuxtPlugin((nuxtApp) => {
   const stopUserWatch = watch(
     () => authStore.user?.id ?? null,
     (nextId, prevId) => {
+      if (prevId !== null && nextId !== prevId) {
+        shelfStore.resetState();
+      }
       if (nextId !== null) {
+        useReadingProgress().clearUserProgress(nextId);
         void shelfStore.mergeLocalProgressIfNeeded();
       } else if (prevId !== null) {
-        shelfStore.resetState();
+        useReadingProgress().clearUserProgress();
       }
     },
   );

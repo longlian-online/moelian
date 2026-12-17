@@ -58,18 +58,13 @@ const shelves = computed<Array<ShelfRow>>(() => {
   return rows;
 });
 
+const NuxtLink = resolveComponent('NuxtLink');
+
 const bookUrl = (work: BookshelfWorkCard) =>
   `/${work.contentType === 'Novel' ? 'novel' : 'manga'}/${work.id}`;
 
 const handleEditItemClick = (workId: number) => {
   if (!props.editing) return;
-  emit('select:toggle', workId);
-};
-
-const handleEditLinkClick = (event: MouseEvent, workId: number) => {
-  if (!props.editing) return;
-  event.preventDefault();
-  event.stopPropagation();
   emit('select:toggle', workId);
 };
 </script>
@@ -100,15 +95,7 @@ const handleEditLinkClick = (event: MouseEvent, workId: number) => {
               lg="3"
               xl="3"
             >
-              <v-card
-                ripple
-                class="my-card"
-                :class="{
-                  'my-card--selected': Boolean(
-                    card && props.editing && props.selectedIds?.has(card.id),
-                  ),
-                }"
-              >
+              <v-card ripple class="my-card">
                 <div class="book-preview">
                   <Book3D
                     homepage
@@ -121,6 +108,8 @@ const handleEditLinkClick = (event: MouseEvent, workId: number) => {
                     :height="400"
                     :show-title="false"
                     :to="card && !props.editing ? bookUrl(card) : undefined"
+                    :selectable="Boolean(card && props.editing)"
+                    :selected="Boolean(card && props.editing && props.selectedIds?.has(card.id))"
                     @click="card && handleEditItemClick(card.id)"
                   >
                     <template v-if="card && slots.bookOverlay" #overlay>
@@ -153,22 +142,25 @@ const handleEditLinkClick = (event: MouseEvent, workId: number) => {
                 v-if="!props.mobile"
                 class="shelf-bookmark"
                 :to="card ? bookUrl(card) : undefined"
+                :decorative="props.editing"
                 :title="card?.title ?? ''"
                 :author="card?.author"
-                @click.capture="card && handleEditLinkClick($event, card.id)"
+                @click="card && handleEditItemClick(card.id)"
               />
             </v-col>
           </div>
         </v-row>
         <div class="shelf-board">
           <div v-if="!props.loading" class="shelf-labels">
-            <NuxtLink
+            <component
+              :is="props.editing ? 'span' : NuxtLink"
               v-for="(card, cardIndex) in shelf.items"
               :key="card?.id ?? `placeholder-${cardIndex}`"
-              :to="card ? bookUrl(card) : undefined"
+              :to="card && !props.editing ? bookUrl(card) : undefined"
+              :aria-hidden="props.editing ? 'true' : undefined"
               class="shelf-title-label"
               :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
-              @click.capture="card && handleEditLinkClick($event, card.id)"
+              @click="card && handleEditItemClick(card.id)"
             >
               <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
               <span class="shelf-book-author">
@@ -176,7 +168,7 @@ const handleEditLinkClick = (event: MouseEvent, workId: number) => {
                   {{ card.author || '未知作者' }}
                 </slot>
               </span>
-            </NuxtLink>
+            </component>
           </div>
 
           <div
@@ -537,6 +529,11 @@ const handleEditLinkClick = (event: MouseEvent, workId: number) => {
 .cards-grid:first-of-type .shelf-bookmark {
   top: -51px;
   height: calc(var(--shelf-book-height) + 51px);
+}
+
+.shelf-display--editing .shelf-bookmark,
+.shelf-display--editing .shelf-title-label {
+  cursor: pointer;
 }
 
 :global(.v-overlay__content.shelf-work-tooltip) {

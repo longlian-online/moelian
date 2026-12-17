@@ -53,6 +53,7 @@ const quoteShareCardRef = useTemplateRef<{ generateCard: () => Promise<void> }>(
   'quoteShareCardRef',
 );
 const { getProgress, saveNovelProgress } = useReadingProgress();
+const authStore = useUserAuthStore();
 const shelfStore = useUserShelfStore();
 let initialNovelPosition: NovelReadingPosition | null = null;
 const isRestoringProgress = ref(false);
@@ -198,6 +199,7 @@ const persistNovelProgress = (flushCloud = false) => {
   if (currentChapter.value.id === 0) return;
   const workId = chapterData.value?.work.id;
   saveNovelProgress({
+    ownerUserId: authStore.user?.id,
     workId,
     chapterId: chapterId.value,
     chapterNo: currentChapter.value.sortOrder,
@@ -303,7 +305,6 @@ let restoreTimer: ReturnType<typeof setTimeout> | undefined;
 const handleNovelPageHide = () => {
   if (!isRestoringProgress.value) measureNovelPosition();
   persistNovelProgress(true);
-  shelfStore.flushHistorySync(chapterData.value?.work.id);
 };
 
 onMounted(() => {

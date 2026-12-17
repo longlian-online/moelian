@@ -151,10 +151,14 @@ onMounted(() => {
   watch(
     [() => authStore.user?.id ?? null, workId],
     async ([userId, nextWorkId]) => {
-      if (userId === null || nextWorkId <= 0) return;
+      if (userId === null || nextWorkId <= 0) {
+        refreshLocalContinueProgress();
+        return;
+      }
       const state = await shelfStore.fetchWorkState(nextWorkId);
+      if (authStore.user?.id !== userId || workId.value !== nextWorkId) return;
       if (state?.readingProgress) {
-        seedFromCloudProgress(nextWorkId, props.contentType, state.readingProgress);
+        seedFromCloudProgress(nextWorkId, props.contentType, state.readingProgress, userId);
         refreshLocalContinueProgress();
       }
     },

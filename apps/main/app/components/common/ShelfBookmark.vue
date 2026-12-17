@@ -3,8 +3,10 @@ const props = defineProps<{
   title: string;
   author?: string | null;
   to?: string;
+  decorative?: boolean;
 }>();
 const NuxtLink = resolveComponent('NuxtLink');
+const isLink = computed(() => Boolean(props.to && !props.decorative));
 const pickArtwork = useRandomArtwork();
 const artworkSrc = computed(() => (props.to ? pickArtwork(props.to) : undefined));
 const basePending = ref(true);
@@ -60,13 +62,14 @@ onBeforeUnmount(() => motion?.cancel());
 
 <template>
   <component
-    :is="props.to ? NuxtLink : 'span'"
+    :is="isLink ? NuxtLink : 'span'"
     class="bookmark"
     :class="{ 'bookmark--loading': basePending || artworkPending }"
-    :to="props.to"
+    :to="isLink ? props.to : undefined"
     :aria-busy="basePending || artworkPending"
+    :aria-hidden="props.decorative ? 'true' : undefined"
     :title="`${props.title} · ${props.author || '未知作者'}`"
-    :aria-label="`${props.title} · ${props.author || '未知作者'}`"
+    :aria-label="isLink ? `${props.title} · ${props.author || '未知作者'}` : undefined"
     @pointerenter="setFloating(true)"
     @pointerleave="setFloating(false)"
   >

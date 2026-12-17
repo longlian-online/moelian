@@ -166,6 +166,7 @@ watch(
 const currentChapter = computed(() => chapters.value[currentChapterIndex.value]);
 
 const { getProgress, saveMangaProgress } = useReadingProgress();
+const authStore = useUserAuthStore();
 const shelfStore = useUserShelfStore();
 const savedProgress = getProgress('manga', chapterId.value);
 const initialPageIndex = ref(
@@ -180,6 +181,7 @@ const persistPageProgress = (flushCloud = false) => {
   const totalPages = sortedUrls.value.length;
   const clampedPage = Math.min(Math.max(0, Math.floor(currentPageIndex.value)), totalPages - 1);
   saveMangaProgress({
+    ownerUserId: authStore.user?.id,
     workId,
     chapterId: chapterId.value,
     chapterNo: currentChapter.value.sortOrder,
@@ -208,7 +210,6 @@ const savePageProgress = (pageIndex: number) => {
 
 const handlePageHide = () => {
   persistPageProgress(true);
-  shelfStore.flushHistorySync(chapterWork.value?.id);
 };
 
 const reachedChapterEnd = ref(false);
@@ -271,7 +272,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('pagehide', handlePageHide);
   if (saveTimer) clearTimeout(saveTimer);
   persistPageProgress(true);
-  shelfStore.flushHistorySync(chapterWork.value?.id);
 });
 
 const chapterSeoTitle = computed(() => {

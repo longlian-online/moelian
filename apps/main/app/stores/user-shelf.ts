@@ -33,13 +33,31 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const mutating = ref(false);
 
   let mergedForUserId: number | null = null;
+  let inflightMerge: { token: symbol; userId: number; promise: Promise<void> } | null = null;
+  let sessionEpoch = 0;
   let shelfEpoch = 0;
   let historyEpoch = 0;
+  const workStateEpochs = new Map<number, number>();
   const pendingHistoryTimers = new Map<number, ReturnType<typeof setTimeout>>();
   const pendingHistoryPayloads = new Map<number, UserUpsertHistoryBody>();
 
   const shelfPageCount = computed(() => Math.max(1, Math.ceil(shelfTotal.value / PAGE_LIMIT)));
   const historyPageCount = computed(() => Math.max(1, Math.ceil(historyTotal.value / PAGE_LIMIT)));
+
+  const bumpWorkStateEpoch = (workId: number): number => {
+    const next = (workStateEpochs.get(workId) ?? 0) + 1;
+    workStateEpochs.set(workId, next);
+    return next;
+  };
+
+  const cancelPendingHistorySync = (workId: number) => {
+    const timer = pendingHistoryTimers.get(workId);
+    if (timer) {
+      clearTimeout(timer);
+      pendingHistoryTimers.delete(workId);
+    }
+    pendingHistoryPayloads.delete(workId);
+  };
 
   const clearPendingSyncs = () => {
     for (const timer of pendingHistoryTimers.values()) {
@@ -50,9 +68,12 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   };
 
   const resetState = () => {
+    sessionEpoch += 1;
     shelfEpoch += 1;
     historyEpoch += 1;
     mergedForUserId = null;
+    inflightMerge = null;
+    workStateEpochs.clear();
     clearPendingSyncs();
     shelfItems.value = [];
     shelfTotal.value = 0;
@@ -152,8 +173,16 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     if (import.meta.server) return null;
     const authStore = useUserAuthStore();
     if (!authStore.isLoggedIn) return null;
+    const requestSessionEpoch = sessionEpoch;
+    const requestWorkEpoch = bumpWorkStateEpoch(workId);
     try {
       const state = await useUserApi().shelf.getWorkState({ params: { workId } });
+      if (
+        requestSessionEpoch !== sessionEpoch ||
+        workStateEpochs.get(workId) !== requestWorkEpoch
+      ) {
+        return null;
+      }
       workStates.value[workId] = state;
       return state;
     } catch {
@@ -163,8 +192,12 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
 
   const addToShelf = async (workId: number): Promise<boolean> => {
     togglingWorkIds.value[workId] = true;
+    const requestSessionEpoch = sessionEpoch;
+    bumpWorkStateEpoch(workId);
     try {
       const result = await useUserApi().shelf.add({ params: { workId } });
+      if (requestSessionEpoch !== sessionEpoch) return false;
+      bumpWorkStateEpoch(workId);
       const prev = workStates.value[workId];
       workStates.value[workId] = {
         workId,
@@ -174,14 +207,20 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
       };
       return true;
     } finally {
-      togglingWorkIds.value[workId] = false;
+      if (requestSessionEpoch === sessionEpoch) {
+        togglingWorkIds.value[workId] = false;
+      }
     }
   };
 
   const removeFromShelf = async (workId: number): Promise<boolean> => {
     togglingWorkIds.value[workId] = true;
+    const requestSessionEpoch = sessionEpoch;
+    bumpWorkStateEpoch(workId);
     try {
       await useUserApi().shelf.remove({ params: { workId } });
+      if (requestSessionEpoch !== sessionEpoch) return false;
+      bumpWorkStateEpoch(workId);
       const prev = workStates.value[workId];
       workStates.value[workId] = {
         workId,
@@ -196,7 +235,9 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
       }
       return false;
     } finally {
-      togglingWorkIds.value[workId] = false;
+      if (requestSessionEpoch === sessionEpoch) {
+        togglingWorkIds.value[workId] = false;
+      }
     }
   };
 
@@ -211,10 +252,13 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const batchRemoveShelf = async (workIds: Array<number>): Promise<number> => {
     if (workIds.length === 0) return 0;
     mutating.value = true;
+    const requestSessionEpoch = sessionEpoch;
     try {
       const { removedCount } = await useUserApi().shelf.batchRemove({ body: { workIds } });
+      if (requestSessionEpoch !== sessionEpoch) return removedCount;
       const removedSet = new Set(workIds);
       for (const id of removedSet) {
+        bumpWorkStateEpoch(id);
         const prev = workStates.value[id];
         if (prev) {
           workStates.value[id] = { ...prev, inShelf: false, savedAt: null };
@@ -234,10 +278,14 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     body: UserUpsertHistoryBody,
   ): Promise<UserReadingProgressSummary | null> => {
     if (import.meta.server) return null;
+    cancelPendingHistorySync(workId);
     const authStore = useUserAuthStore();
     if (!authStore.isLoggedIn) return null;
+    const requestSessionEpoch = sessionEpoch;
     try {
       const summary = await useUserApi().history.upsert({ params: { workId }, body });
+      if (requestSessionEpoch !== sessionEpoch) return null;
+      bumpWorkStateEpoch(workId);
       const prev = workStates.value[workId];
       workStates.value[workId] = {
         workId,
@@ -275,13 +323,8 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     if (!authStore.isLoggedIn) return;
     const targetIds = workId !== undefined ? [workId] : [...pendingHistoryPayloads.keys()];
     for (const id of targetIds) {
-      const timer = pendingHistoryTimers.get(id);
-      if (timer) {
-        clearTimeout(timer);
-        pendingHistoryTimers.delete(id);
-      }
       const payload = pendingHistoryPayloads.get(id);
-      pendingHistoryPayloads.delete(id);
+      cancelPendingHistorySync(id);
       if (payload) {
         void upsertHistory(id, payload);
       }
@@ -291,8 +334,10 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const batchRemoveHistory = async (workIds: Array<number>): Promise<number> => {
     if (workIds.length === 0) return 0;
     mutating.value = true;
+    const requestSessionEpoch = sessionEpoch;
     try {
       const { removedCount } = await useUserApi().history.batchRemove({ body: { workIds } });
+      if (requestSessionEpoch !== sessionEpoch) return removedCount;
       const removedSet = new Set(workIds);
       for (const item of shelfItems.value) {
         if (removedSet.has(item.work.id)) {
@@ -301,6 +346,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         }
       }
       for (const id of removedSet) {
+        bumpWorkStateEpoch(id);
         const prev = workStates.value[id];
         if (prev) {
           workStates.value[id] = { ...prev, readingProgress: null };
@@ -321,11 +367,13 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     const authStore = useUserAuthStore();
     const userId = authStore.user?.id;
     if (!userId || mergedForUserId === userId) return;
-    mergedForUserId = userId;
+    if (inflightMerge?.userId === userId) {
+      return inflightMerge.promise;
+    }
 
-    const localRecords = useReadingProgress().listAllProgress();
+    const guestRecords = useReadingProgress().listGuestProgress();
     const histories: NonNullable<UserMergeLocalShelfBody['histories']> = [];
-    for (const record of localRecords) {
+    for (const record of guestRecords) {
       if (!record.workId || record.workId <= 0 || record.chapterId <= 0) continue;
       histories.push({
         workId: record.workId,
@@ -334,13 +382,32 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
         clientUpdatedAt: new Date(record.updatedAt).toISOString(),
       });
     }
-    if (histories.length === 0) return;
-
-    try {
-      await useUserApi().shelf.mergeLocal({ body: { histories: histories.slice(0, 200) } });
-    } catch {
-      // pass
+    if (histories.length === 0) {
+      mergedForUserId = userId;
+      return;
     }
+
+    const requestSessionEpoch = sessionEpoch;
+    const token = Symbol('shelf-merge');
+    const promise = (async () => {
+      try {
+        await useUserApi().shelf.mergeLocal({ body: { histories: histories.slice(0, 200) } });
+        if (requestSessionEpoch !== sessionEpoch) return;
+        mergedForUserId = userId;
+        useReadingProgress().claimGuestProgress(userId);
+      } catch {
+        if (requestSessionEpoch === sessionEpoch) {
+          mergedForUserId = null;
+        }
+      } finally {
+        if (inflightMerge?.token === token) {
+          inflightMerge = null;
+        }
+      }
+    })();
+
+    inflightMerge = { token, userId, promise };
+    return promise;
   };
 
   onScopeDispose(() => {
