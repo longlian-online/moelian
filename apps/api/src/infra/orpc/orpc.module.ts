@@ -12,7 +12,7 @@ import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
       inject: [ErrorHandlerService],
       useFactory: (errorHandler: ErrorHandlerService) => ({
         // 必须显式注入 ERROR_STATUS_MAP，否则领域错误（如 WORK_TITLE_CONFLICT）在运行期会退化为 500。
-        errorStatusMap: ERROR_STATUS_MAP,
+        errorStatuses: ERROR_STATUS_MAP,
         routingInterceptors: [
           async (options) => {
             if (getRequestContext()?.emptyBodyConsumed) {

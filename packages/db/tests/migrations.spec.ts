@@ -20,6 +20,7 @@ import {
 } from './migration-test-helpers';
 
 const EXPECTED_CORE_TABLES = Object.values(Prisma.ModelName).toSorted();
+const MANGA_RESOURCE_META_OBJECT_CHECK_RE = /MangaResourceMeta_pages_meta_object_check/;
 
 const EXPECTED_ENUMS = Object.entries($Enums)
   .map(([name, members]) => [name, Object.values(members)] as const)
@@ -47,6 +48,7 @@ const EXPECTED_CHECK_CONSTRAINTS = [
   'Chapter_counts_non_negative_check',
   'Chapter_published_requires_product_check',
   'Chapter_sort_order_positive_check',
+  'MangaResourceMeta_pages_meta_object_check',
   'Resource_size_non_negative_check',
   'UserReadingHistory_manga_pages_non_negative_check',
   'UserReadingHistory_novel_position_range_check',
@@ -54,11 +56,11 @@ const EXPECTED_CHECK_CONSTRAINTS = [
 ];
 
 describe('packages/db migrations replay', () => {
-  it('按时间顺序完整回放全部 20 个迁移，终态 18 表、10 枚举值顺序、伴生约束与分区全部就位', async () => {
+  it('按时间顺序完整回放全部 21 个迁移，终态 19 表、10 枚举值顺序、伴生约束与分区全部就位', async () => {
     const names = await listMigrationNames();
-    expect(names).toHaveLength(20);
+    expect(names).toHaveLength(21);
     expect(names.indexOf(SCHEMA_V2_UPGRADE_MIGRATION)).toBe(12);
-    expect(EXPECTED_CORE_TABLES).toHaveLength(18);
+    expect(EXPECTED_CORE_TABLES).toHaveLength(19);
     expect(EXPECTED_ENUMS).toHaveLength(10);
 
     await withPglite(async (db) => {
@@ -138,6 +140,34 @@ describe('packages/db migrations replay', () => {
         `SELECT count(*)::integer AS count FROM pg_indexes WHERE tablename = 'AnalyticsEvent'`,
       );
       expect(parentIndexesResult.rows[0]?.count).toBe(EXPECTED_ANALYTICS_PARENT_INDEX_COUNT);
+
+      const insertedResource = await db.query<{ id: number }>(
+        `INSERT INTO "Resource" ("type", "key", "size", "status", "updated_at")
+         VALUES ('ExtractManga', 'ExtractManga/work-1/meta-check/', 1024, 'Active', CURRENT_TIMESTAMP)
+         RETURNING "id"`,
+      );
+      const resourceId = insertedResource.rows[0]?.id;
+      expect(resourceId).toBeGreaterThan(0);
+
+      await expect(
+        db.query(
+          `INSERT INTO "MangaResourceMeta" ("resource_id", "pages_meta", "updated_at")
+           VALUES ($1, '[]'::jsonb, CURRENT_TIMESTAMP)`,
+          [resourceId],
+        ),
+      ).rejects.toThrow(MANGA_RESOURCE_META_OBJECT_CHECK_RE);
+
+      await db.query(
+        `INSERT INTO "MangaResourceMeta" ("resource_id", "pages_meta", "updated_at")
+         VALUES ($1, '{"000001.webp":{"width":1200,"height":1700}}'::jsonb, CURRENT_TIMESTAMP)`,
+        [resourceId],
+      );
+      await db.query(`DELETE FROM "Resource" WHERE "id" = $1`, [resourceId]);
+      const cascaded = await db.query<{ count: number }>(
+        `SELECT count(*)::integer AS count FROM "MangaResourceMeta" WHERE "resource_id" = $1`,
+        [resourceId],
+      );
+      expect(cascaded.rows[0]?.count).toBe(0);
     });
   }, 30000);
 });

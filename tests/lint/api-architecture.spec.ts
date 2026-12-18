@@ -240,6 +240,7 @@ const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   workTag: ['tags', 'works'],
   chapter: ['chapters'],
   resource: ['resources'],
+  mangaResourceMeta: ['resources'],
   analyticsEvent: ['analytics'],
   analyticsKeywordMetric: ['analytics'],
   analyticsWorkMetric: ['analytics'],

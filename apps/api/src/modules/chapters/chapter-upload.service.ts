@@ -44,6 +44,11 @@ import type { PromoteFileMapping } from '@moelian/upload-engine/core';
 import type { ExpectedStorageFile, UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 import { ChaptersService } from './chapters.service.ts';
+import {
+  buildMangaPagesMetaFromEditPlan,
+  buildMangaPagesMetaFromUploads,
+  parseMangaPagesMeta,
+} from './manga-pages-meta.helper.ts';
 
 @Injectable()
 export class ChapterUploadService {
@@ -213,12 +218,18 @@ export class ChapterUploadService {
           throw new AppError('BAD_REQUEST', '新建章节必须提供章节标题');
         }
 
+        const mangaPagesMeta =
+          freshWork.content_type === ContentType.Manga
+            ? buildMangaPagesMetaFromUploads(body.files)
+            : undefined;
+
         // 先原子抢占候选产物再查重名，避免同 resourceId 并发提交被前驱建章结果遮蔽为重名冲突。
         await this.resourcesService.validateAndActivateProductCandidateInTx(
           resource.id,
           prefix,
           manifest.totalBytes,
           tx,
+          { mangaPagesMeta },
         );
 
         if (target === null || target.title !== resolvedTitle) {
@@ -312,7 +323,7 @@ export class ChapterUploadService {
     body: AdminChapterInitMangaPagesUploadBody,
   ): Promise<AdminChapterInitMangaPagesUploadOutput> {
     const chapter = await this.requireActiveMangaChapter(chapterId);
-    const currentResource = await this.requireActiveProductResource(chapter.product_id);
+    const currentResource = await this.resourcesService.requireActive(chapter.product_id);
     if (currentResource.id !== body.originalProductId) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '章节画页已被其他操作更新，请重新加载后再编辑');
     }
@@ -361,10 +372,18 @@ export class ChapterUploadService {
     uploaderId: number,
   ): Promise<AdminChapterUpdateMangaPagesOutput> {
     const chapter = await this.requireActiveMangaChapter(chapterId);
-    const currentResource = await this.requireActiveProductResource(chapter.product_id);
+    const currentResource = await this.resourcesService.requireActiveWithMangaMeta(
+      chapter.product_id,
+    );
     if (currentResource.id !== body.originalProductId) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '章节画页已被其他操作更新，请重新加载后再编辑');
     }
+
+    const existingDimensionsByName = parseMangaPagesMeta(currentResource.mangaMeta?.pages_meta);
+    const nextMangaPagesMeta = buildMangaPagesMetaFromEditPlan(
+      body.pages,
+      existingDimensionsByName,
+    );
 
     const oldPrefix = normalizeStoragePrefix(currentResource.key);
     const existingObjects = await this.storage.listDirectoryObjects(oldPrefix);
@@ -493,7 +512,7 @@ export class ChapterUploadService {
         newPrefix,
         expectedCandidateSize,
         tx,
-        totalBytes,
+        { finalSize: totalBytes, mangaPagesMeta: nextMangaPagesMeta },
       );
       await tx.chapter.update({
         where: { id: chapter.id },
@@ -540,17 +559,6 @@ export class ChapterUploadService {
       work_id: chapter.work_id,
       product_id: chapter.product_id,
     };
-  }
-
-  private async requireActiveProductResource(productId: number | null): Promise<Resource> {
-    if (productId === null) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    const resource = await this.resourcesService.findById(productId, ResourceStatus.Active);
-    if (!resource) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    return resource;
   }
 
   private async requireOwnedChapterPendingCandidate(
