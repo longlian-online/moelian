@@ -11,6 +11,8 @@ import {
   SerialStatusSchema,
 } from '../common/index.ts';
 
+export const USER_SHELF_PAGE_LIMIT = 20;
+const USER_SHELF_PAGE_MAX_LIMIT = 200;
 export const USER_SHELF_BATCH_MAX = 200;
 
 export const UserWorkIdParamsSchema = z.object({
@@ -18,8 +20,13 @@ export const UserWorkIdParamsSchema = z.object({
 });
 export type UserWorkIdParams = z.infer<typeof UserWorkIdParamsSchema>;
 
-export const UserShelfSortSchema = z.enum(['SAVED_AT', 'LAST_READ', 'UPDATED']);
-export type UserShelfSort = z.infer<typeof UserShelfSortSchema>;
+export const UserShelfSort = {
+  SAVED_AT: 'SAVED_AT',
+  LAST_READ: 'LAST_READ',
+  UPDATED: 'UPDATED',
+} as const;
+export type UserShelfSort = (typeof UserShelfSort)[keyof typeof UserShelfSort];
+export const UserShelfSortSchema = z.enum(UserShelfSort);
 
 export const UserReadingPositionSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -58,13 +65,26 @@ export const UserReadingProgressSummarySchema = z.object({
 });
 export type UserReadingProgressSummary = z.infer<typeof UserReadingProgressSummarySchema>;
 
+export const computeHasNewChapter = (
+  lastChapterPublishedAt: string | Date | null,
+  lastReadAt: string | Date | null,
+): boolean => {
+  if (lastChapterPublishedAt === null || lastReadAt === null) return false;
+  const publishedMs =
+    lastChapterPublishedAt instanceof Date
+      ? lastChapterPublishedAt.getTime()
+      : Date.parse(lastChapterPublishedAt);
+  const readMs = lastReadAt instanceof Date ? lastReadAt.getTime() : Date.parse(lastReadAt);
+  return Number.isFinite(publishedMs) && Number.isFinite(readMs) && publishedMs > readMs;
+};
+
 export const UserShelfListQuerySchema = createPaginationQuerySchema({
   defaultPage: 1,
-  defaultLimit: 50,
-  maxLimit: USER_SHELF_BATCH_MAX,
+  defaultLimit: USER_SHELF_PAGE_LIMIT,
+  maxLimit: USER_SHELF_PAGE_MAX_LIMIT,
 }).extend({
   contentType: ContentTypeSchema.optional(),
-  sort: UserShelfSortSchema.default('SAVED_AT'),
+  sort: UserShelfSortSchema.default(UserShelfSort.SAVED_AT),
 });
 export type UserShelfListQuery = z.infer<typeof UserShelfListQuerySchema>;
 
@@ -95,8 +115,8 @@ export type UserWorkShelfState = z.infer<typeof UserWorkShelfStateSchema>;
 
 export const UserHistoryListQuerySchema = createPaginationQuerySchema({
   defaultPage: 1,
-  defaultLimit: 50,
-  maxLimit: USER_SHELF_BATCH_MAX,
+  defaultLimit: USER_SHELF_PAGE_LIMIT,
+  maxLimit: USER_SHELF_PAGE_MAX_LIMIT,
 }).extend({
   contentType: ContentTypeSchema.optional(),
 });

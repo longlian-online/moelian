@@ -3,14 +3,15 @@ import { Injectable } from '@nestjs/common';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type {
   UserHistoryItem,
-  UserReadingPosition,
   UserReadingProgressSummary,
   UserShelfItem,
   UserShelfWork,
   UserWorkShelfState,
 } from '@moelian/contracts/user';
-import { ContentType } from '@moelian/db';
+import { computeHasNewChapter } from '@moelian/contracts/user';
+import type { ContentType, Work } from '@moelian/db';
 
+import { resolvePositionFromHistoryRow } from './user-shelf.helper.ts';
 import type {
   HistoryPageRow,
   HistoryProgressRow,
@@ -19,8 +20,12 @@ import type {
   WorkChapterLookupResult,
 } from './user-shelf.repository.ts';
 
-const clamp = (value: number, min: number, max: number): number =>
-  Math.min(max, Math.max(min, value));
+type ShelfWorkSource = Pick<
+  Work,
+  'id' | 'title' | 'author' | 'content_type' | 'serial_status' | 'last_chapter_published_at'
+> & {
+  coverKey: string | null;
+};
 
 @Injectable()
 export class UserShelfMapper {
@@ -29,14 +34,18 @@ export class UserShelfMapper {
   toReadingProgressSummary(
     contentType: ContentType,
     row: HistoryProgressRow,
-    chapterMeta: PublishedChapterMeta | undefined,
+    chapterMeta: PublishedChapterMeta | null | undefined,
   ): UserReadingProgressSummary {
-    const position = this.resolvePosition(contentType, row, chapterMeta);
+    const position = resolvePositionFromHistoryRow(
+      contentType,
+      row,
+      chapterMeta?.page_count ?? null,
+    );
     return {
       chapterId: chapterMeta ? chapterMeta.id : null,
       chapterTitle: chapterMeta ? chapterMeta.title : null,
       chapterIndex: chapterMeta ? chapterMeta.chapter_index : null,
-      chapterAvailable: chapterMeta !== undefined,
+      chapterAvailable: chapterMeta !== undefined && chapterMeta !== null,
       position,
       lastReadAt: row.last_read_at.toISOString(),
     };
@@ -73,16 +82,11 @@ export class UserShelfMapper {
         )
       : null;
 
-    const hasNewChapter =
-      row.last_read_at !== null &&
-      row.last_chapter_published_at !== null &&
-      row.last_chapter_published_at.getTime() > row.last_read_at.getTime();
-
     return {
       work,
       savedAt: row.saved_at.toISOString(),
       readingProgress,
-      hasNewChapter,
+      hasNewChapter: computeHasNewChapter(row.last_chapter_published_at, row.last_read_at),
     };
   }
 
@@ -113,7 +117,7 @@ export class UserShelfMapper {
     contentType: ContentType,
     savedAt: Date | null,
     history: HistoryProgressRow | null,
-    chapterMeta: PublishedChapterMeta | undefined,
+    chapterMeta: PublishedChapterMeta | null | undefined,
   ): UserWorkShelfState {
     return {
       workId,
@@ -125,18 +129,7 @@ export class UserShelfMapper {
     };
   }
 
-  private toShelfWork(
-    work: {
-      id: number;
-      title: string;
-      author: string;
-      content_type: ContentType;
-      serial_status: UserShelfWork['serialStatus'];
-      coverKey: string | null;
-      last_chapter_published_at: Date | null;
-    },
-    publishedChapterCount: number,
-  ): UserShelfWork {
+  private toShelfWork(work: ShelfWorkSource, publishedChapterCount: number): UserShelfWork {
     return {
       id: work.id,
       title: work.title,
@@ -150,30 +143,6 @@ export class UserShelfMapper {
       lastChapterPublishedAt: work.last_chapter_published_at
         ? work.last_chapter_published_at.toISOString()
         : null,
-    };
-  }
-
-  private resolvePosition(
-    contentType: ContentType,
-    row: HistoryProgressRow,
-    chapterMeta: PublishedChapterMeta | undefined,
-  ): UserReadingPosition {
-    if (contentType === ContentType.Manga) {
-      const totalPages = Math.max(0, chapterMeta?.page_count ?? row.manga_total_pages ?? 0);
-      const rawIndex = Math.max(0, row.manga_page_index ?? 0);
-      const pageIndex = totalPages > 0 ? Math.min(rawIndex, totalPages - 1) : 0;
-      return {
-        kind: 'manga',
-        pageIndex,
-        totalPages,
-      };
-    }
-
-    return {
-      kind: 'novel',
-      percentage: clamp(row.novel_percentage ?? 0, 0, 1),
-      anchorIndex: Math.max(0, row.novel_anchor_index ?? 0),
-      offsetRatio: clamp(row.novel_offset_ratio ?? 0, 0, 1),
     };
   }
 }
