@@ -65,6 +65,7 @@ const categories = computed(() => data.value ?? []);
                 v-if="category.coverUrl"
                 :src="category.coverUrl"
                 alt=""
+                cover
                 class="tag-cover-img"
               />
             </div>
@@ -164,8 +165,8 @@ const categories = computed(() => data.value ?? []);
 
 .tag-cover-box {
   position: relative;
-  /* 与后台标签封面的裁剪框保持一致。 */
-  aspect-ratio: 3 / 2;
+  /* 与后台标签封面的 4:3 裁剪框保持一致。 */
+  aspect-ratio: 4 / 3;
   border-radius: 8px;
   overflow: hidden;
   background: radial-gradient(ellipse at top left, var(--paper), var(--wash));

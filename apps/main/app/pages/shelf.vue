@@ -23,6 +23,7 @@ const SORT_MENU_LIST_PROPS = {
   baseColor: '#503a30',
   color: '#ab6254',
   density: 'compact' as const,
+  class: 'shelf-sort-menu-list',
 };
 
 const route = useRoute();
@@ -254,9 +255,7 @@ useSeoMeta({
           历史
         </button>
       </div>
-    </section>
 
-    <div v-if="user" class="shelf-tools">
       <div class="shelf-chips" role="group" aria-label="按媒介筛选">
         <button
           v-for="opt in FILTER_OPTIONS"
@@ -271,60 +270,59 @@ useSeoMeta({
         </button>
       </div>
 
-      <div class="shelf-actions">
-        <template v-if="!isHistory">
-          <button
-            v-if="compact"
-            type="button"
-            class="shelf-action-btn"
-            :class="{ 'shelf-action-btn--active': sortDrawerOpen }"
-            :aria-expanded="sortDrawerOpen"
-            @click="sortDrawerOpen = !sortDrawerOpen"
-          >
-            <v-icon icon="mdi-sort" size="17" aria-hidden="true" />
-            <span>{{ sortLabel }}</span>
-            <v-icon
-              icon="mdi-chevron-down"
-              size="16"
-              aria-hidden="true"
-              class="shelf-sort-chevron"
-              :class="{ 'shelf-sort-chevron--open': sortDrawerOpen }"
-            />
-          </button>
-          <v-select
-            v-else
-            :model-value="shelfSort"
-            :items="SORT_OPTIONS"
-            item-title="title"
-            item-value="value"
-            aria-label="书架排序"
-            variant="outlined"
-            density="compact"
-            hide-details
-            class="shelf-sort-select"
-            :list-props="SORT_MENU_LIST_PROPS"
-            @update:model-value="handleSelectSort"
-          />
-        </template>
+      <div v-if="!isHistory" class="shelf-sort">
         <button
+          v-if="compact"
           type="button"
           class="shelf-action-btn"
-          :class="{ 'shelf-action-btn--active': editing }"
-          :disabled="bulkDisabled && !editing"
-          :aria-pressed="editing"
-          @click="toggleEditing"
+          :class="{ 'shelf-action-btn--active': sortDrawerOpen }"
+          :aria-expanded="sortDrawerOpen"
+          @click="sortDrawerOpen = !sortDrawerOpen"
         >
+          <v-icon icon="mdi-sort" size="17" aria-hidden="true" />
+          <span>{{ sortLabel }}</span>
           <v-icon
-            :icon="editing ? 'mdi-check' : 'mdi-square-edit-outline'"
+            icon="mdi-chevron-down"
             size="16"
             aria-hidden="true"
+            class="shelf-sort-chevron"
+            :class="{ 'shelf-sort-chevron--open': sortDrawerOpen }"
           />
-          <span>{{ editing ? '完成' : '管理' }}</span>
         </button>
+        <v-select
+          v-else
+          :model-value="shelfSort"
+          :items="SORT_OPTIONS"
+          item-title="title"
+          item-value="value"
+          aria-label="书架排序"
+          variant="outlined"
+          density="compact"
+          hide-details
+          class="shelf-sort-select"
+          :list-props="SORT_MENU_LIST_PROPS"
+          @update:model-value="handleSelectSort"
+        />
       </div>
-    </div>
 
-    <div class="shelf-body">
+      <button
+        type="button"
+        class="shelf-action-btn shelf-manage-btn"
+        :class="{ 'shelf-action-btn--active': editing }"
+        :disabled="bulkDisabled && !editing"
+        :aria-pressed="editing"
+        @click="toggleEditing"
+      >
+        <v-icon
+          :icon="editing ? 'mdi-check' : 'mdi-square-edit-outline'"
+          size="16"
+          aria-hidden="true"
+        />
+        <span>{{ editing ? '完成' : '管理' }}</span>
+      </button>
+    </section>
+
+    <div class="shelf-body" :class="{ 'shelf-body--compact': compact }">
       <ShelfSortDrawer
         v-if="!isHistory && user"
         v-model:open="sortDrawerOpen"
@@ -450,25 +448,25 @@ useSeoMeta({
   padding-bottom: 72px;
 }
 
-.shelf-head,
-.shelf-tools {
+.shelf-head {
+  position: relative;
+  z-index: 28;
   width: 100%;
   max-width: 1220px;
   margin-inline: auto;
-  padding-inline: 28px;
+  padding: 14px 28px 16px;
+  background: #f9f5ee;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-}
-
-.shelf-head {
-  height: 76px;
+  gap: 14px 18px;
 }
 
 .shelf-tabs {
   display: flex;
   align-items: center;
   gap: 30px;
+  flex: none;
+  margin-right: auto;
 }
 
 .shelf-tab {
@@ -502,13 +500,10 @@ useSeoMeta({
   background: #ed9363;
 }
 
-.shelf-tools {
-  position: relative;
-  z-index: 28;
-  background: #f9f5ee;
-  padding-bottom: 16px;
-  gap: 12px;
-  flex-wrap: wrap;
+.shelf-sort {
+  display: flex;
+  align-items: center;
+  flex: none;
 }
 
 .shelf-body {
@@ -516,6 +511,21 @@ useSeoMeta({
   flex: 1;
   display: flex;
   flex-direction: column;
+}
+
+.shelf-body--compact {
+  --shelf-header-height: 0px;
+}
+
+.shelf-body :deep(.shelf-display) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.shelf-body :deep(.bookshelf) {
+  flex: 1;
+  width: 100%;
 }
 
 .shelf-sort-chevron {
@@ -555,10 +565,8 @@ useSeoMeta({
   font-weight: 600;
 }
 
-.shelf-actions {
-  display: flex;
-  align-items: center;
-  gap: 16px;
+.shelf-manage-btn {
+  flex: none;
 }
 
 .shelf-sort-select {
@@ -589,6 +597,10 @@ useSeoMeta({
 .shelf-sort-select :deep(.v-select__selection-text) {
   font-size: 13px;
   color: #735545;
+}
+
+:global(.shelf-sort-menu-list.v-list) {
+  padding-block: 0;
 }
 
 .shelf-action-btn {
@@ -676,15 +688,31 @@ useSeoMeta({
   .shelf-page {
     min-height: calc(100svh - 56px);
   }
-  .shelf-head,
-  .shelf-tools {
-    padding-inline: 16px;
-  }
   .shelf-head {
-    height: 62px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'tabs manage'
+      'chips sort';
+    align-items: center;
+    gap: 10px 12px;
+    padding: 10px 16px 14px;
   }
   .shelf-tabs {
+    grid-area: tabs;
+    margin-right: 0;
     gap: 22px;
+  }
+  .shelf-chips {
+    grid-area: chips;
+  }
+  .shelf-sort {
+    grid-area: sort;
+    justify-self: end;
+  }
+  .shelf-manage-btn {
+    grid-area: manage;
+    justify-self: end;
   }
   .shelf-tab {
     font-size: 18px;
@@ -697,9 +725,6 @@ useSeoMeta({
     height: 30px;
     padding: 0 14px;
     font-size: 13px;
-  }
-  .shelf-actions {
-    gap: 12px;
   }
 }
 </style>

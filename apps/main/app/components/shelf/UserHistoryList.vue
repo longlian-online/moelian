@@ -130,7 +130,7 @@ const handleCoverError = (event: Event) => {
           :to="resolveContinueReadPath(item.work, item.readingProgress)"
           class="history-continue-btn"
         >
-          <span>{{ item.readingProgress.chapterAvailable ? '继看' : '目录' }}</span>
+          <span>{{ item.readingProgress.chapterAvailable ? '续看' : '目录' }}</span>
           <v-icon icon="mdi-chevron-right" size="18" aria-hidden="true" />
         </NuxtLink>
       </article>
