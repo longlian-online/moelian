@@ -23,6 +23,7 @@ import {
   UserSessionResponseSchema,
   UserUpdateProfileBodySchema,
 } from './schemas.ts';
+import { userHistoryContract, userShelfContract } from './shelf.ts';
 
 const USER_BODY_MAX_BYTES = 4 * 1024;
 
@@ -241,6 +242,9 @@ export const userContract = {
   deleteAccount,
   createAvatarUpload,
   updateAvatar,
+  shelf: userShelfContract,
+  history: userHistoryContract,
 };
 
 export * from './schemas.ts';
+export * from './shelf-schemas.ts';

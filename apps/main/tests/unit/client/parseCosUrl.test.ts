@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   getBaseFilenameFromCosUrl,
   parseFilenameIndexes,
+  resolveSortedMangaPages,
+  sortMangaPagesByFilenameNaturalOrder,
   sortUrlArrayByFilenameNaturalOrder,
 } from '~/utils/parseCosUrl';
 
@@ -121,5 +123,30 @@ describe('sortUrlArrayByFilenameNaturalOrder', () => {
 
   it('应该返回空数组当传入 null 时', () => {
     expect(sortUrlArrayByFilenameNaturalOrder(null)).toEqual([]);
+  });
+});
+
+describe('sortMangaPagesByFilenameNaturalOrder & resolveSortedMangaPages', () => {
+  it('按自然序排序漫画页对象时保持 url 与宽高绑定不漂移', () => {
+    const pages = [
+      { url: createUrl('10.webp'), width: 1000, height: 1500 },
+      { url: createUrl('2.webp'), width: 800, height: 4000 },
+      { url: createUrl('1.webp') },
+    ];
+    const sorted = sortMangaPagesByFilenameNaturalOrder(pages);
+    expect(sorted).toEqual([
+      { url: createUrl('1.webp') },
+      { url: createUrl('2.webp'), width: 800, height: 4000 },
+      { url: createUrl('10.webp'), width: 1000, height: 1500 },
+    ]);
+    expect(pages[0]?.url).toBe(createUrl('10.webp'));
+  });
+
+  it('缺失 pages 时从 urls 降级派生有序页对象', () => {
+    const resolved = resolveSortedMangaPages(undefined, [
+      createUrl('10.webp'),
+      createUrl('2.webp'),
+    ]);
+    expect(resolved).toEqual([{ url: createUrl('2.webp') }, { url: createUrl('10.webp') }]);
   });
 });

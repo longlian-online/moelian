@@ -66,7 +66,7 @@ export class DocsController {
             },
           },
         },
-        errorStatusMap: ERROR_STATUS_MAP,
+        errorStatuses: ERROR_STATUS_MAP,
       });
     }
     return this.cachedSpec;

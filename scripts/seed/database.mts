@@ -71,12 +71,15 @@ export const TRUNCATE_TABLES = [
   'Feedback',
   'Chapter',
   'WorkTag',
+  'UserReadingHistory',
+  'UserShelfItem',
   'Work',
   'Tag',
   'UserSession',
   'User',
   'AdminRefreshSession',
   'Admin',
+  'MangaResourceMeta',
   'Resource',
 ] as const;
 

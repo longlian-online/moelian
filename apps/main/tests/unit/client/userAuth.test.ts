@@ -25,6 +25,22 @@ describe('useUserApi & auth-channel', () => {
             headers: { 'content-type': 'application/json' },
           },
         ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            chapterId: 101,
+            chapterTitle: '第 1 话',
+            chapterIndex: 1,
+            chapterAvailable: true,
+            position: { kind: 'manga', pageIndex: 3, totalPages: 20 },
+            lastReadAt: '2026-12-17T12:00:00.000Z',
+          }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
       );
 
     const client = createUserApiClient('https://api.moelian.orb.local', mockFetch);
@@ -47,6 +63,22 @@ describe('useUserApi & auth-channel', () => {
       method: 'PATCH',
       credentials: 'include',
       cache: 'no-store',
+    });
+
+    await client.history.upsert(
+      {
+        params: { workId: 10 },
+        body: { chapterId: 101, position: { kind: 'manga', pageIndex: 3, totalPages: 20 } },
+      },
+      { context: { keepalive: true } },
+    );
+    const [historyUrl, historyInit] = mockFetch.mock.calls[2] ?? [];
+    expect(historyUrl).toBe('https://api.moelian.orb.local/user/history/10');
+    expect(historyInit).toMatchObject({
+      method: 'PUT',
+      credentials: 'include',
+      cache: 'no-store',
+      keepalive: true,
     });
   });
 

@@ -11,7 +11,7 @@ import type {
   AdminResourceCreateOutput,
   AdminResourceVerifyOutput,
 } from '@moelian/contracts/admin';
-import type { DbClient, DbTransactionClient, Resource } from '@moelian/db';
+import type { DbClient, DbTransactionClient, Prisma, Resource } from '@moelian/db';
 import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
 import {
   UPLOAD_ORCHESTRATOR_ERROR_CODES,
@@ -48,6 +48,23 @@ const buildResourceKey = (id: string, type: ResourceType, ext: string): string =
   `${type}/${id}.${ext}`;
 
 const RECLAIMABLE_STATUSES = [ResourceStatus.Pending, ResourceStatus.Deprecated];
+
+const RESOURCE_WITH_MANGA_META_INCLUDE = {
+  mangaMeta: {
+    select: {
+      pages_meta: true,
+    },
+  },
+} satisfies Prisma.ResourceInclude;
+
+type ResourceWithMangaMeta = Prisma.ResourceGetPayload<{
+  include: typeof RESOURCE_WITH_MANGA_META_INCLUDE;
+}>;
+
+interface ActivateProductCandidateOptions {
+  finalSize?: number;
+  mangaPagesMeta?: Prisma.InputJsonValue;
+}
 
 @Injectable()
 export class ResourcesService {
@@ -179,6 +196,34 @@ export class ResourcesService {
     });
   }
 
+  async requireActive(id: number | null): Promise<Resource> {
+    if (id === null) {
+      throw new AppError('RESOURCE_NOT_READY');
+    }
+    const resource = await this.findById(id, ResourceStatus.Active);
+    if (!resource) {
+      throw new AppError('RESOURCE_NOT_READY');
+    }
+    return resource;
+  }
+
+  async requireActiveWithMangaMeta(id: number | null): Promise<ResourceWithMangaMeta> {
+    if (id === null) {
+      throw new AppError('RESOURCE_NOT_READY');
+    }
+    const resource = await this.db.resource.findFirst({
+      where: {
+        id,
+        status: ResourceStatus.Active,
+      },
+      include: RESOURCE_WITH_MANGA_META_INCLUDE,
+    });
+    if (!resource) {
+      throw new AppError('RESOURCE_NOT_READY');
+    }
+    return resource;
+  }
+
   /** 原子校验资源存在、类型匹配、处于 Pending 且未被 GC 抢占后置为 Active，否则抛 RESOURCE_INVALID。 */
   async activateInTx(
     id: number,
@@ -302,7 +347,7 @@ export class ResourcesService {
     expectedPrefix: string,
     expectedSize: number,
     tx: DbTransactionClient,
-    finalSize?: number,
+    options?: ActivateProductCandidateOptions,
   ): Promise<void> {
     const candidate = await tx.resource.findFirst({
       where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
@@ -318,11 +363,20 @@ export class ResourcesService {
       where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
       data: {
         status: ResourceStatus.Active,
-        size: finalSize !== undefined ? BigInt(finalSize) : undefined,
+        size: options?.finalSize !== undefined ? BigInt(options.finalSize) : undefined,
       },
     });
     if (activated.count !== 1) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+    }
+
+    if (options?.mangaPagesMeta !== undefined && candidate.type === ResourceType.ExtractManga) {
+      await tx.mangaResourceMeta.create({
+        data: {
+          resource_id: candidateId,
+          pages_meta: options.mangaPagesMeta,
+        },
+      });
     }
   }
 
@@ -348,6 +402,11 @@ export class ResourcesService {
       where: {
         status: { in: RECLAIMABLE_STATUSES },
         updated_at: { lt: cutoff },
+      },
+      select: {
+        id: true,
+        type: true,
+        key: true,
       },
     });
     let cleaned = 0;

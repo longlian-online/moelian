@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { publicBase } from '../base.ts';
 import {
   ContentTypeSchema,
+  MangaPageDimensionValueSchema,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
   SerialStatusSchema,
@@ -28,6 +29,13 @@ export const PublicChapterNovelBlockSchema = z.discriminatedUnion('type', [
 ]);
 export type PublicChapterNovelBlock = z.infer<typeof PublicChapterNovelBlockSchema>;
 
+export const PublicChapterMangaPageSchema = z.object({
+  url: z.string(),
+  width: MangaPageDimensionValueSchema.optional(),
+  height: MangaPageDimensionValueSchema.optional(),
+});
+export type PublicChapterMangaPage = z.infer<typeof PublicChapterMangaPageSchema>;
+
 export const PublicChapterContentSchema = z.object({
   chapterId: PositiveIntIdSchema,
   contentType: ContentTypeSchema,
@@ -42,6 +50,7 @@ export const PublicChapterContentSchema = z.object({
   manga: z
     .object({
       urls: z.array(z.string()),
+      pages: z.array(PublicChapterMangaPageSchema).optional(),
     })
     .optional(),
   novel: z

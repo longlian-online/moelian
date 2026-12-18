@@ -37,6 +37,14 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/user/me/delete', 'post'],
   ['/user/avatar/upload', 'post'],
   ['/user/avatar/update', 'post'],
+  ['/user/shelf', 'get'],
+  ['/user/shelf/{workId}', 'put'],
+  ['/user/shelf/{workId}', 'delete'],
+  ['/user/shelf/batch-remove', 'post'],
+  ['/user/works/{workId}/state', 'get'],
+  ['/user/history', 'get'],
+  ['/user/history/{workId}', 'put'],
+  ['/user/history/batch-remove', 'post'],
   ['/admin/admins', 'get'],
   ['/admin/admins', 'post'],
   ['/admin/admins/{id}', 'patch'],
@@ -83,7 +91,7 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 72 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 80 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -110,7 +118,7 @@ describe('OpenAPI generation', () => {
           },
         },
       },
-      errorStatusMap: ERROR_STATUS_MAP,
+      errorStatuses: ERROR_STATUS_MAP,
     });
 
     expect(document.openapi).toBe('3.1.0');
@@ -125,7 +133,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(72);
+    expect(expectedCount).toBe(80);
 
     const httpMethodSet = new Set<string>(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -136,7 +144,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(72);
+    expect(totalGeneratedCount).toBe(80);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();
@@ -239,6 +247,16 @@ describe('OpenAPI generation', () => {
     expect(paths['/user/me/delete']?.post?.responses).toHaveProperty('204');
     expect(paths['/user/avatar/upload']?.post?.security).toEqual([{ userSessionCookie: [] }]);
     expect(paths['/user/avatar/update']?.post?.security).toEqual([{ userSessionCookie: [] }]);
+    expect(paths['/user/shelf']?.get?.security).toEqual([{ userSessionCookie: [] }]);
+    expect(paths['/user/shelf/{workId}']?.put?.security).toEqual([{ userSessionCookie: [] }]);
+    expect(paths['/user/shelf/{workId}']?.delete?.responses).toHaveProperty('204');
+    expect(paths['/user/shelf/batch-remove']?.post?.security).toEqual([{ userSessionCookie: [] }]);
+    expect(paths['/user/works/{workId}/state']?.get?.security).toEqual([{ userSessionCookie: [] }]);
+    expect(paths['/user/history']?.get?.security).toEqual([{ userSessionCookie: [] }]);
+    expect(paths['/user/history/{workId}']?.put?.security).toEqual([{ userSessionCookie: [] }]);
+    expect(paths['/user/history/batch-remove']?.post?.security).toEqual([
+      { userSessionCookie: [] },
+    ]);
 
     const schemas = document.components?.schemas ?? {};
     expect(schemas).toHaveProperty('InvalidCredentials');

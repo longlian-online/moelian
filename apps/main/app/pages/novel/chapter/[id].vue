@@ -2,9 +2,11 @@
 import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkChapterItem, PublicWorkDetail } from '@moelian/contracts/public';
+import type { UserReadingPosition } from '@moelian/contracts/user';
 import type { NovelReadingBlock } from '~/types/novel-content';
-import type { NovelReadingPosition } from '~/types/reading-progress';
 import type { NovelShareData } from '~/utils/novelShare';
+
+type NovelReadingPosition = Extract<UserReadingPosition, { kind: 'novel' }>;
 
 defineOptions({
   name: 'NovelChapterReaderPage',
@@ -52,10 +54,10 @@ const shareData = ref<NovelShareData | null>(null);
 const quoteShareCardRef = useTemplateRef<{ generateCard: () => Promise<void> }>(
   'quoteShareCardRef',
 );
-const { getProgress, saveNovelProgress } = useReadingProgress();
 let initialNovelPosition: NovelReadingPosition | null = null;
+let hasRestoredNovelPosition = false;
+let hasScrolledAwayFromTop = false;
 const isRestoringProgress = ref(false);
-let progressSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingNovelPosition: NovelReadingPosition = {
   kind: 'novel',
   percentage: 0,
@@ -193,17 +195,6 @@ const measureNovelPosition = () => {
   };
 };
 
-const persistNovelProgress = () => {
-  if (currentChapter.value.id === 0) return;
-  saveNovelProgress({
-    chapterId: chapterId.value,
-    chapterNo: currentChapter.value.sortOrder,
-    percentage: pendingNovelPosition.percentage,
-    anchorIndex: pendingNovelPosition.anchorIndex,
-    offsetRatio: pendingNovelPosition.offsetRatio,
-  });
-};
-
 const reachedChapterEnd = ref(false);
 watch(chapterId, () => {
   reachedChapterEnd.value = false;
@@ -234,16 +225,6 @@ const recordNovelEnd = () => {
     }
     recordProgress(atEnd);
   }
-};
-
-const handleNovelScroll = () => {
-  if (isRestoringProgress.value) return;
-  recordNovelEnd();
-  if (progressSaveTimer) clearTimeout(progressSaveTimer);
-  progressSaveTimer = setTimeout(() => {
-    measureNovelPosition();
-    persistNovelProgress();
-  }, 400);
 };
 
 const restoreNovelProgress = () => {
@@ -285,18 +266,83 @@ const restoreNovelProgress = () => {
 
 let restoreTimer: ReturnType<typeof setTimeout> | undefined;
 
-const handleNovelPageHide = () => {
-  if (!isRestoringProgress.value) measureNovelPosition();
-  persistNovelProgress();
+const isNovelContentReady = computed(
+  () =>
+    !isLoading.value &&
+    !loadFailed.value &&
+    loadedContent.value.length > 0 &&
+    currentChapter.value.id !== 0,
+);
+
+const isSameNovelPosition = (a: NovelReadingPosition | null, b: NovelReadingPosition): boolean =>
+  a !== null &&
+  a.anchorIndex === b.anchorIndex &&
+  Math.abs(a.offsetRatio - b.offsetRatio) < 0.001 &&
+  Math.abs(a.percentage - b.percentage) < 0.001;
+
+const applyCloudNovelRestore = async (position: NovelReadingPosition) => {
+  hasRestoredNovelPosition = true;
+  if (isSameNovelPosition(initialNovelPosition, position)) return;
+  initialNovelPosition = { ...position };
+  pendingNovelPosition = { ...position };
+  isRestoringProgress.value = true;
+  await nextTick();
+  restoreNovelProgress();
+  clearTimeout(restoreTimer);
+  restoreTimer = setTimeout(restoreNovelProgress, 500);
+};
+
+const { markUserProgress } = useCloudChapterProgress({
+  kind: 'novel',
+  workId: computed(() => chapterData.value?.work.id ?? null),
+  chapterId,
+  loadedChapterId: computed(() => chapterData.value?.chapterId ?? null),
+  contentReady: isNovelContentReady,
+  readCurrentPosition: () => {
+    if (currentChapter.value.id === 0) return null;
+    if (!isRestoringProgress.value) measureNovelPosition();
+    return { ...pendingNovelPosition };
+  },
+  restorePosition: applyCloudNovelRestore,
+  resetLocalPosition: () => {
+    clearTimeout(restoreTimer);
+    restoreTimer = undefined;
+    initialNovelPosition = null;
+    hasRestoredNovelPosition = false;
+    hasScrolledAwayFromTop = false;
+    pendingNovelPosition = {
+      kind: 'novel',
+      percentage: 0,
+      anchorIndex: 0,
+      offsetRatio: 0,
+    };
+    if (import.meta.client) {
+      isRestoringProgress.value = true;
+      const scrollTarget = getMobileScroll() ?? window;
+      scrollTarget.scrollTo({ top: 0, behavior: 'auto' });
+      requestAnimationFrame(() => {
+        isRestoringProgress.value = false;
+      });
+    } else {
+      isRestoringProgress.value = false;
+    }
+  },
+});
+
+const handleNovelScroll = () => {
+  if (isRestoringProgress.value || !isNovelContentReady.value) return;
+  const currentY = getScrollY();
+  // 路由切页后 Nuxt 自动回顶会触发 scrollY === 0 的 scroll 事件，正文未曾离开顶部或恢复前忽略该事件。
+  if (currentY <= 0 && !hasScrolledAwayFromTop && !hasRestoredNovelPosition) return;
+  if (currentY > 0) hasScrolledAwayFromTop = true;
+  clearTimeout(restoreTimer);
+  restoreTimer = undefined;
+  initialNovelPosition = null;
+  recordNovelEnd();
+  markUserProgress();
 };
 
 onMounted(() => {
-  const saved = getProgress('novel', chapterId.value);
-  if (saved?.position.kind === 'novel') {
-    initialNovelPosition = saved.position;
-    pendingNovelPosition = saved.position;
-    isRestoringProgress.value = true;
-  }
   watch(
     isMobile,
     (mobile, _, onCleanup) => {
@@ -307,32 +353,17 @@ onMounted(() => {
     { immediate: true },
   );
   watch(
-    () => loadedContent.value.length,
-    async (length) => {
-      if (!length || !initialNovelPosition) return;
-      await nextTick();
-      restoreNovelProgress();
-      clearTimeout(restoreTimer);
-      restoreTimer = setTimeout(restoreNovelProgress, 500);
-    },
-    { immediate: true, flush: 'post' },
-  );
-  watch(
     () => !isLoading.value && !loadFailed.value && loadedContent.value.length > 0,
     (ready) => {
       if (ready && !initialNovelPosition) recordNovelEnd();
     },
     { immediate: true, flush: 'post' },
   );
-  window.addEventListener('pagehide', handleNovelPageHide);
 });
 
 onBeforeUnmount(() => {
   clearTimeout(restoreTimer);
   window.removeEventListener('scroll', handleNovelScroll);
-  window.removeEventListener('pagehide', handleNovelPageHide);
-  if (progressSaveTimer) clearTimeout(progressSaveTimer);
-  handleNovelPageHide();
 });
 
 const currentIndex = computed(() =>

@@ -21,6 +21,8 @@ export const resetApiTestDatabase = async (db: DbClient): Promise<void> => {
   await db.readerClassificationSubmissionTag.deleteMany();
   await db.readerClassificationSubmission.deleteMany();
   await db.feedback.deleteMany();
+  await db.userReadingHistory.deleteMany();
+  await db.userShelfItem.deleteMany();
   await db.chapter.deleteMany();
   await db.workTag.deleteMany();
   await db.work.deleteMany();
@@ -28,6 +30,7 @@ export const resetApiTestDatabase = async (db: DbClient): Promise<void> => {
   await db.userSession.deleteMany();
   await db.adminRefreshSession.deleteMany();
   await db.admin.deleteMany();
+  await db.mangaResourceMeta.deleteMany();
   await db.resource.deleteMany();
   await db.user.deleteMany();
 };

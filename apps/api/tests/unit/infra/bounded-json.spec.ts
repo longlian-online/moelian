@@ -124,9 +124,9 @@ describe('readBoundedJsonStream', () => {
 });
 
 describe('BoundedJsonMiddleware & DEFAULT_BOUNDED_JSON_ROUTES', () => {
-  it('直接从 @moelian/contracts 的 bodyLimit 元数据自动派生 22 条受限路由', () => {
+  it('直接从 @moelian/contracts 的 bodyLimit 元数据自动派生 25 条受限路由', () => {
     const expected = collectBoundedJsonRoutes(contract);
-    expect(expected).toHaveLength(22);
+    expect(expected).toHaveLength(25);
     expect(DEFAULT_BOUNDED_JSON_ROUTES).toEqual(expected);
   });
 

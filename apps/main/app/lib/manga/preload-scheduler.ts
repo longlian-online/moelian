@@ -1,0 +1,559 @@
+export type PreloadPriority = 'high' | 'auto' | 'low';
+
+type MangaPageLoadStatus = 'idle' | 'queued' | 'loading' | 'ready' | 'error';
+
+export interface PreloadTarget {
+  index: number;
+  priority: PreloadPriority;
+  shouldDecode: boolean;
+}
+
+export interface MangaPageLoadEntry {
+  status: MangaPageLoadStatus;
+  priority: PreloadPriority;
+  shouldDecode: boolean;
+  decoded: boolean;
+  retryCount: number;
+  instant: boolean;
+}
+
+export interface PageImageLoadResult {
+  width: number;
+  height: number;
+  decoded: boolean;
+  element?: HTMLImageElement;
+  decode?: () => Promise<void>;
+  fromCache?: boolean;
+}
+
+interface PageImageLoadHandle {
+  promise: Promise<PageImageLoadResult>;
+  cancel: () => void;
+}
+
+export type PageImageLoader = (
+  url: string,
+  options: { priority: PreloadPriority; shouldDecode: boolean },
+) => PageImageLoadHandle;
+
+export interface MangaPreloadSchedulerOptions {
+  urls: Array<string>;
+  concurrency: number;
+  retryDelaysMs?: Array<number>;
+  loadImage?: PageImageLoader;
+  adoptPrefetchedImage?: (url: string) => HTMLImageElement | undefined;
+  onChange?: (states: Array<MangaPageLoadEntry>) => void;
+  onPageLoaded?: (index: number, dimensions: { width: number; height: number }) => void;
+}
+
+export interface MangaPreloadScheduler {
+  getStates: () => Array<MangaPageLoadEntry>;
+  getImageElement: (index: number) => HTMLImageElement | undefined;
+  setConcurrency: (concurrency: number) => void;
+  setPaused: (paused: boolean) => void;
+  setMountedIndices: (indices: ReadonlySet<number>) => void;
+  setTargets: (targets: Array<PreloadTarget>) => void;
+  retryPage: (index: number) => void;
+  dispose: () => void;
+}
+
+const DEFAULT_RETRY_DELAYS_MS = [600, 1500];
+
+export const IDLE_MANGA_PAGE_LOAD_ENTRY: Readonly<MangaPageLoadEntry> = {
+  status: 'idle',
+  priority: 'auto',
+  shouldDecode: false,
+  decoded: false,
+  retryCount: 0,
+  instant: false,
+};
+
+const createInitialEntry = (): MangaPageLoadEntry => ({ ...IDLE_MANGA_PAGE_LOAD_ENTRY });
+
+const decodeImageElement = async (img: HTMLImageElement): Promise<void> => {
+  if (typeof img.decode === 'function') {
+    await img.decode().catch(() => undefined);
+  }
+};
+
+export const createConfiguredImage = (priority: PreloadPriority): HTMLImageElement => {
+  const img = new Image();
+  img.decoding = 'async';
+  if ('fetchPriority' in img) {
+    img.fetchPriority = priority;
+  }
+  return img;
+};
+
+const createBrowserImageLoader =
+  (adoptPrefetchedImage?: (url: string) => HTMLImageElement | undefined): PageImageLoader =>
+  (url, options) => {
+    let settled = false;
+    const controller = new AbortController();
+    const adopted = adoptPrefetchedImage?.(url);
+    const usableAdopted =
+      adopted && !(adopted.complete && adopted.naturalWidth === 0) ? adopted : undefined;
+    const img = usableAdopted ?? createConfiguredImage(options.priority);
+    if (usableAdopted && 'fetchPriority' in usableAdopted) {
+      usableAdopted.fetchPriority = options.priority;
+    }
+
+    let rejectPending: ((reason?: unknown) => void) | null = null;
+
+    const promise = new Promise<PageImageLoadResult>((resolve, reject) => {
+      rejectPending = reject;
+
+      const finish = (fromCache: boolean) => {
+        controller.abort();
+        if (settled) return;
+        const width = img.naturalWidth;
+        const height = img.naturalHeight;
+        if (width <= 0 || height <= 0) {
+          settled = true;
+          reject(new Error(`图片尺寸无效: ${url}`));
+          return;
+        }
+        if (options.shouldDecode) {
+          const finishDecoded = async () => {
+            await decodeImageElement(img);
+            if (settled) return;
+            settled = true;
+            resolve({ width, height, decoded: true, element: img, fromCache });
+          };
+          void finishDecoded();
+          return;
+        }
+        settled = true;
+        resolve({
+          width,
+          height,
+          decoded: false,
+          element: img,
+          decode: () => decodeImageElement(img),
+          fromCache,
+        });
+      };
+
+      const handleError = () => {
+        controller.abort();
+        if (settled) return;
+        settled = true;
+        reject(new Error(`图片加载失败: ${url}`));
+      };
+
+      if (usableAdopted && usableAdopted.complete && usableAdopted.naturalWidth > 0) {
+        finish(true);
+        return;
+      }
+
+      img.addEventListener('load', () => finish(false), { once: true, signal: controller.signal });
+      img.addEventListener('error', handleError, { once: true, signal: controller.signal });
+
+      if (!usableAdopted) {
+        img.src = url;
+        if (img.complete && img.naturalWidth > 0) {
+          finish(true);
+        }
+      }
+    });
+
+    return {
+      promise,
+      cancel: () => {
+        if (settled) return;
+        settled = true;
+        controller.abort();
+        img.src = '';
+        rejectPending?.(new DOMException('预加载已取消', 'AbortError'));
+      },
+    };
+  };
+
+interface ReadyAsset {
+  element?: HTMLImageElement;
+  decode?: () => Promise<void>;
+  decoding: boolean;
+}
+
+export const createMangaPreloadScheduler = (
+  options: MangaPreloadSchedulerOptions,
+): MangaPreloadScheduler => {
+  const urls = options.urls;
+  const retryDelaysMs = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
+  const loadImage = options.loadImage ?? createBrowserImageLoader(options.adoptPrefetchedImage);
+
+  const states: Array<MangaPageLoadEntry> = urls.map(() => createInitialEntry());
+  let concurrency = Math.max(1, Math.floor(options.concurrency));
+  let paused = false;
+  let mountedIndices: ReadonlySet<number> = new Set();
+  let targetOrder: Array<number> = [];
+  let targetMap = new Map<number, PreloadTarget>();
+  let disposed = false;
+
+  const activeLoads = new Map<number, { token: number; handle: PageImageLoadHandle }>();
+  const retryTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  const readyAssets = new Map<number, ReadyAsset>();
+  let nextToken = 1;
+
+  const cloneStates = (): Array<MangaPageLoadEntry> => states.map((entry) => ({ ...entry }));
+
+  const emitChange = () => {
+    if (disposed) return;
+    options.onChange?.(cloneStates());
+  };
+
+  const clearRetryTimer = (index: number) => {
+    const timer = retryTimers.get(index);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      retryTimers.delete(index);
+    }
+  };
+
+  const abortLoad = (index: number) => {
+    const active = activeLoads.get(index);
+    if (!active) return;
+    activeLoads.delete(index);
+    active.handle.cancel();
+  };
+
+  const evictStaleAssets = (): boolean => {
+    let changed = false;
+    for (const cachedIndex of readyAssets.keys()) {
+      if (!mountedIndices.has(cachedIndex) && !targetMap.has(cachedIndex)) {
+        readyAssets.delete(cachedIndex);
+        const entry = states[cachedIndex];
+        if (entry?.status === 'ready') {
+          states[cachedIndex] = createInitialEntry();
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  };
+
+  const promoteReadyDecode = (index: number) => {
+    const entry = states[index];
+    const asset = readyAssets.get(index);
+    if (entry?.status !== 'ready' || entry.decoded || !asset || asset.decoding || !asset.decode) {
+      return;
+    }
+
+    asset.decoding = true;
+    const runDecode = async () => {
+      await asset.decode?.();
+      if (disposed || readyAssets.get(index) !== asset) return;
+      asset.decoding = false;
+      asset.decode = undefined;
+      const current = states[index];
+      if (current?.status !== 'ready') return;
+      current.decoded = true;
+      emitChange();
+    };
+    void runDecode();
+  };
+
+  const handleLoadError = (index: number) => {
+    if (disposed) return;
+    const entry = states[index];
+    if (!entry) return;
+
+    clearRetryTimer(index);
+    readyAssets.delete(index);
+
+    const delayMs = retryDelaysMs[entry.retryCount];
+    if (delayMs !== undefined && targetMap.has(index)) {
+      entry.retryCount += 1;
+      entry.status = 'queued';
+      const timer = setTimeout(() => {
+        retryTimers.delete(index);
+        if (disposed) return;
+        if (!targetMap.has(index)) {
+          const current = states[index];
+          if (current?.status === 'queued') {
+            current.status = 'idle';
+            current.retryCount = 0;
+            emitChange();
+          }
+          return;
+        }
+        pump();
+      }, delayMs);
+      retryTimers.set(index, timer);
+      emitChange();
+      pump();
+      return;
+    }
+
+    entry.status = 'error';
+    emitChange();
+    pump();
+  };
+
+  const handleLoadSuccess = (index: number, result: PageImageLoadResult) => {
+    if (disposed) return;
+    const entry = states[index];
+    if (!entry) return;
+
+    clearRetryTimer(index);
+
+    if (!mountedIndices.has(index) && !targetMap.has(index)) {
+      states[index] = createInitialEntry();
+      emitChange();
+      pump();
+      return;
+    }
+
+    entry.status = 'ready';
+    entry.retryCount = 0;
+    entry.decoded = result.decoded;
+    entry.instant = result.fromCache === true;
+    readyAssets.set(index, {
+      element: result.element,
+      decode: result.decoded ? undefined : result.decode,
+      decoding: false,
+    });
+
+    if (result.width > 0 && result.height > 0) {
+      options.onPageLoaded?.(index, { width: result.width, height: result.height });
+    }
+    if (entry.shouldDecode && !entry.decoded) {
+      promoteReadyDecode(index);
+    }
+    emitChange();
+    pump();
+  };
+
+  const startLoad = (index: number, target: PreloadTarget) => {
+    const url = urls[index];
+    if (!url) {
+      handleLoadError(index);
+      return;
+    }
+    const token = nextToken;
+    nextToken += 1;
+    const handle = loadImage(url, {
+      priority: target.priority,
+      shouldDecode: target.shouldDecode,
+    });
+    activeLoads.set(index, { token, handle });
+
+    const runLoad = async () => {
+      try {
+        const result = await handle.promise;
+        const current = activeLoads.get(index);
+        if (disposed || current?.token !== token) return;
+        activeLoads.delete(index);
+        handleLoadSuccess(index, result);
+      } catch {
+        const current = activeLoads.get(index);
+        if (disposed || current?.token !== token) return;
+        activeLoads.delete(index);
+        handleLoadError(index);
+      }
+    };
+    void runLoad();
+  };
+
+  const pickLowerPriorityActiveIndex = (): number => {
+    for (let cursor = targetOrder.length - 1; cursor >= 0; cursor -= 1) {
+      const index = targetOrder[cursor];
+      if (index === undefined || !activeLoads.has(index)) continue;
+      if (targetMap.get(index)?.priority !== 'high') {
+        return index;
+      }
+    }
+    for (const activeIndex of activeLoads.keys()) {
+      if (targetMap.get(activeIndex)?.priority !== 'high') {
+        return activeIndex;
+      }
+    }
+    return -1;
+  };
+
+  const pump = () => {
+    if (disposed || paused) return;
+    let changed = false;
+
+    for (;;) {
+      let pickedIndex = -1;
+      for (const index of targetOrder) {
+        const entry = states[index];
+        if (entry?.status === 'queued' && !retryTimers.has(index)) {
+          pickedIndex = index;
+          break;
+        }
+      }
+      if (pickedIndex === -1) break;
+
+      const entry = states[pickedIndex];
+      const target = targetMap.get(pickedIndex);
+      if (!entry || !target) break;
+
+      if (activeLoads.size >= concurrency) {
+        if (target.priority !== 'high') break;
+        const victimIndex = pickLowerPriorityActiveIndex();
+        if (victimIndex === -1) break;
+        abortLoad(victimIndex);
+        const victimEntry = states[victimIndex];
+        if (victimEntry) {
+          victimEntry.status = targetMap.has(victimIndex) ? 'queued' : 'idle';
+          changed = true;
+        }
+      }
+
+      entry.status = 'loading';
+      entry.priority = target.priority;
+      entry.shouldDecode = target.shouldDecode;
+      entry.instant = false;
+      changed = true;
+
+      startLoad(pickedIndex, target);
+    }
+
+    if (changed) {
+      emitChange();
+    }
+  };
+
+  const setTargets = (targets: Array<PreloadTarget>) => {
+    if (disposed) return;
+
+    const dedupedOrder: Array<number> = [];
+    const nextMap = new Map<number, PreloadTarget>();
+    for (const target of targets) {
+      if (target.index < 0 || target.index >= urls.length) continue;
+      if (nextMap.has(target.index)) continue;
+      nextMap.set(target.index, target);
+      dedupedOrder.push(target.index);
+    }
+
+    targetOrder = dedupedOrder;
+    targetMap = nextMap;
+
+    let changed = false;
+
+    for (let index = 0; index < states.length; index += 1) {
+      const entry = states[index];
+      if (!entry) continue;
+
+      const target = nextMap.get(index);
+      if (!target) {
+        if (activeLoads.has(index)) {
+          abortLoad(index);
+          states[index] = createInitialEntry();
+          changed = true;
+        }
+        if (retryTimers.has(index)) {
+          clearRetryTimer(index);
+          if (entry.status === 'queued') {
+            states[index] = createInitialEntry();
+            changed = true;
+          }
+        } else if (entry.status === 'queued') {
+          states[index] = createInitialEntry();
+          changed = true;
+        }
+        continue;
+      }
+
+      if (entry.priority !== target.priority || entry.shouldDecode !== target.shouldDecode) {
+        entry.priority = target.priority;
+        entry.shouldDecode = target.shouldDecode;
+        changed = true;
+      }
+
+      if (entry.status === 'idle') {
+        entry.status = 'queued';
+        changed = true;
+      } else if (entry.status === 'ready' && target.shouldDecode && !entry.decoded) {
+        promoteReadyDecode(index);
+      }
+    }
+
+    if (evictStaleAssets()) {
+      changed = true;
+    }
+
+    if (changed) {
+      emitChange();
+    }
+    pump();
+  };
+
+  const setMountedIndices = (indices: ReadonlySet<number>) => {
+    if (disposed) return;
+    mountedIndices = indices;
+    if (evictStaleAssets()) {
+      emitChange();
+    }
+  };
+
+  const setConcurrency = (nextConcurrency: number) => {
+    const normalized = Math.max(1, Math.floor(nextConcurrency));
+    if (normalized === concurrency) return;
+    concurrency = normalized;
+    pump();
+  };
+
+  const setPaused = (nextPaused: boolean) => {
+    if (disposed || paused === nextPaused) return;
+    paused = nextPaused;
+    if (!paused) {
+      pump();
+    }
+  };
+
+  const retryPage = (index: number) => {
+    if (disposed) return;
+    const entry = states[index];
+    if (!entry || entry.status === 'loading') return;
+
+    clearRetryTimer(index);
+    readyAssets.delete(index);
+    entry.retryCount = 0;
+    entry.status = 'queued';
+    entry.priority = 'high';
+    entry.shouldDecode = true;
+    entry.decoded = false;
+    entry.instant = false;
+
+    const forcedTarget: PreloadTarget = {
+      index,
+      priority: 'high',
+      shouldDecode: true,
+    };
+    targetMap.set(index, forcedTarget);
+    targetOrder = [index, ...targetOrder.filter((item) => item !== index)];
+
+    emitChange();
+    pump();
+  };
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const timer of retryTimers.values()) {
+      clearTimeout(timer);
+    }
+    retryTimers.clear();
+    for (const active of activeLoads.values()) {
+      active.handle.cancel();
+    }
+    activeLoads.clear();
+    readyAssets.clear();
+    targetOrder = [];
+    targetMap.clear();
+  };
+
+  return {
+    getStates: cloneStates,
+    getImageElement: (index) => readyAssets.get(index)?.element,
+    setConcurrency,
+    setPaused,
+    setMountedIndices,
+    setTargets,
+    retryPage,
+    dispose,
+  };
+};

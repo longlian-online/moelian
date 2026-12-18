@@ -4,12 +4,33 @@ import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 defineProps<{ disabled?: boolean }>();
 
 const emit = defineEmits<{
+  navigateShelf: [tab?: 'history'];
   openView: [view: UserAccountDialogView];
   signOut: [];
 }>();
 </script>
 
 <template>
+  <div class="account-popover-actions">
+    <button type="button" class="account-popover-item" :disabled @click="emit('navigateShelf')">
+      <v-icon icon="mdi-bookshelf" size="18" class="account-popover-icon" aria-hidden="true" />
+      <span class="account-popover-label">我的书架</span>
+      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+    </button>
+    <button
+      type="button"
+      class="account-popover-item"
+      :disabled
+      @click="emit('navigateShelf', 'history')"
+    >
+      <v-icon icon="mdi-history" size="18" class="account-popover-icon" aria-hidden="true" />
+      <span class="account-popover-label">阅读历史</span>
+      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+    </button>
+  </div>
+
+  <div class="account-popover-divider" />
+
   <div class="account-popover-actions">
     <button
       type="button"

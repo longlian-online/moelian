@@ -1,11 +1,11 @@
-import type { ReadingProgress } from '~/types/reading-progress';
+import type { UserReadingProgressSummary } from '@moelian/contracts/user';
 
 export const formatReadingProgressLabel = (
-  progress: ReadingProgress | null,
+  progress: UserReadingProgressSummary | null,
   chapters: Array<{ id: number }>,
 ): string => {
-  if (!progress) return '';
-  // 历史入库编号及本地缓存可能有空洞，阅读序号以当前公开目录为准。
+  if (!progress?.chapterAvailable || progress.chapterId === null) return '';
+  // 历史入库编号可能有空洞，阅读序号以当前公开目录为准。
   const chapterIndex = chapters.findIndex((chapter) => chapter.id === progress.chapterId);
   if (chapterIndex < 0) return '';
   const chapterNo = chapterIndex + 1;

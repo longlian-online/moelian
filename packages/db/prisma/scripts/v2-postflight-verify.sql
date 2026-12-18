@@ -1,10 +1,10 @@
 -- 用法：psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/prisma/scripts/v2-postflight-verify.sql（全只读）
--- 适用于完整执行全部 18 组迁移（含 20261216000000_add_user_accounts）后的 v2 终态 16 表 / 10 枚举核验。
+-- 适用于完整执行全部 22 组迁移（含 20261218020000_user_avatar）后的 v2 终态 19 表 / 10 枚举核验。
 
 BEGIN READ ONLY;
 
 SELECT
-  '1A_expected_16_tables' AS check_id,
+  '1A_expected_19_tables' AS check_id,
   expected.table_name,
   (t.table_name IS NOT NULL) AS exists_in_public
 FROM (
@@ -16,12 +16,15 @@ FROM (
     ('AnalyticsWorkMetric'),
     ('Chapter'),
     ('Feedback'),
+    ('MangaResourceMeta'),
     ('ReaderClassificationSubmission'),
     ('ReaderClassificationSubmissionTag'),
     ('Resource'),
     ('Tag'),
     ('User'),
+    ('UserReadingHistory'),
     ('UserSession'),
+    ('UserShelfItem'),
     ('Work'),
     ('WorkHourlyMetric'),
     ('WorkTag')
@@ -45,12 +48,15 @@ WHERE t.table_schema = 'public'
     'AnalyticsWorkMetric',
     'Chapter',
     'Feedback',
+    'MangaResourceMeta',
     'ReaderClassificationSubmission',
     'ReaderClassificationSubmissionTag',
     'Resource',
     'Tag',
     'User',
+    'UserReadingHistory',
     'UserSession',
+    'UserShelfItem',
     'Work',
     'WorkHourlyMetric',
     'WorkTag',
@@ -128,8 +134,11 @@ WHERE n.nspname = 'public'
     'Chapter_published_requires_product_check',
     'Chapter_sort_order_positive_check',
     'Chapter_counts_non_negative_check',
+    'MangaResourceMeta_pages_meta_object_check',
     'Resource_size_non_negative_check',
-    'User_email_normalized'
+    'User_email_normalized',
+    'UserReadingHistory_manga_pages_non_negative_check',
+    'UserReadingHistory_novel_position_range_check'
   )
 ORDER BY c.conname;
 
@@ -164,6 +173,7 @@ UNION ALL SELECT '6A_terminal_row_counts', 'Chapter', COUNT(*)::bigint FROM "Cha
 UNION ALL SELECT '6A_terminal_row_counts', 'Tag', COUNT(*)::bigint FROM "Tag"
 UNION ALL SELECT '6A_terminal_row_counts', 'WorkTag', COUNT(*)::bigint FROM "WorkTag"
 UNION ALL SELECT '6A_terminal_row_counts', 'Resource', COUNT(*)::bigint FROM "Resource"
+UNION ALL SELECT '6A_terminal_row_counts', 'MangaResourceMeta', COUNT(*)::bigint FROM "MangaResourceMeta"
 UNION ALL SELECT '6A_terminal_row_counts', 'AnalyticsEvent', COUNT(*)::bigint FROM "AnalyticsEvent"
 UNION ALL SELECT '6A_terminal_row_counts', 'AnalyticsKeywordMetric', COUNT(*)::bigint FROM "AnalyticsKeywordMetric"
 UNION ALL SELECT '6A_terminal_row_counts', 'AnalyticsWorkMetric', COUNT(*)::bigint FROM "AnalyticsWorkMetric"
@@ -172,7 +182,9 @@ UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmission', COU
 UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmissionTag', COUNT(*)::bigint FROM "ReaderClassificationSubmissionTag"
 UNION ALL SELECT '6A_terminal_row_counts', 'Feedback', COUNT(*)::bigint FROM "Feedback"
 UNION ALL SELECT '6A_terminal_row_counts', 'User', COUNT(*)::bigint FROM "User"
+UNION ALL SELECT '6A_terminal_row_counts', 'UserReadingHistory', COUNT(*)::bigint FROM "UserReadingHistory"
 UNION ALL SELECT '6A_terminal_row_counts', 'UserSession', COUNT(*)::bigint FROM "UserSession"
+UNION ALL SELECT '6A_terminal_row_counts', 'UserShelfItem', COUNT(*)::bigint FROM "UserShelfItem"
 ORDER BY table_name;
 
 -- 未软删 Draft 作品若旗下已有已发布章，合法保留 last_chapter_published_at 非空。
