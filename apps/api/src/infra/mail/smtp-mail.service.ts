@@ -68,10 +68,19 @@ export class SmtpMailService extends MailService implements OnModuleDestroy {
 
     try {
       // 将发信异常收敛为脱敏结果，避免超时胜出后底层 Promise 晚到拒绝触发未捕获异常。
-      const sendOutcome = transport.sendMail({ ...message, from: this.config.mail.from }).then(
-        (result) => ({ kind: 'sent' as const, result }),
-        (error: unknown) => ({ kind: 'error' as const, error }),
-      );
+      const sendOutcome = transport
+        .sendMail({
+          to: message.to,
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+          ...(message.attachments ? { attachments: [...message.attachments] } : {}),
+          from: this.config.mail.from,
+        })
+        .then(
+          (result) => ({ kind: 'sent' as const, result }),
+          (error: unknown) => ({ kind: 'error' as const, error }),
+        );
 
       const raceResult = await Promise.race([sendOutcome, timeoutPromise]);
       if (raceResult === 'timeout') {

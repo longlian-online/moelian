@@ -57,10 +57,16 @@ describe('VerificationService', () => {
     expect(sendMail).toHaveBeenCalledTimes(1);
     const sentMail = sendMail.mock.calls[0]?.[0];
     expect(sentMail?.to).toBe('reader@example.com');
-    expect(sentMail?.subject).toBe('moelian 注册验证码');
-    expect(sentMail?.text).toContain('moelian 注册验证码');
-    expect(sentMail?.html).toContain('>moelian<');
+    expect(sentMail?.subject).toBe('【moelian】注册验证码');
+    expect(sentMail?.text).toContain('【moelian】注册验证码');
+    expect(sentMail?.html).toContain('cid:moelian-logo');
+    expect(sentMail?.html).toContain('cid:moelian-mail-bg');
+    expect(sentMail?.html).not.toContain('>moelian<');
     expect(sentMail?.html).not.toContain('myqcloud.com');
+    expect(sentMail?.attachments?.map((item) => item.cid)).toEqual([
+      'moelian-logo',
+      'moelian-mail-bg',
+    ]);
 
     // 60 秒冷却期内拒绝重复发码
     await expect(
