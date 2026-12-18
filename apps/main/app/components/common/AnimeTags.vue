@@ -2,31 +2,34 @@
 import type { WorkTagBadge } from '@moelian/contracts/common';
 
 type TagSize = 'small' | 'medium' | 'large';
-type TagPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 interface Props {
   tags?: Array<WorkTagBadge>;
   size?: TagSize;
-  position?: TagPosition;
+  maxVisible?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   tags: () => [],
   size: 'medium',
-  position: 'top-left',
+  maxVisible: 6,
 });
+
+const STICKER_PALETTE = ['#f08ea2', '#7cb3d1', '#e2a673', '#84bc96', '#ab94c9', '#e69a8d'] as const;
+
+const STICKER_TILTS = ['-2deg', '1.4deg', '-1.2deg', '1.8deg', '-1deg', '1.5deg'] as const;
 
 const settingStore = useSettingsStore();
 
-const visibleTags = computed(() => filterEndingTags(props.tags, settingStore.showEndingTags));
-
-const positionClass = computed(() => `tags-position-${props.position}`);
+const visibleTags = computed(() =>
+  filterEndingTags(props.tags, settingStore.showEndingTags).slice(0, props.maxVisible),
+);
 
 const containerStyle = computed(() => {
-  const gapMap = {
-    small: '5px',
-    medium: '6px',
-    large: '8px',
+  const gapMap: Record<TagSize, string> = {
+    small: '6px 7px',
+    medium: '8px 9px',
+    large: '10px 11px',
   };
   return {
     gap: gapMap[props.size],
@@ -35,205 +38,129 @@ const containerStyle = computed(() => {
 
 const sizeClass = computed(() => `book-tag-${props.size}`);
 
-const tagColorMap: Record<string, { from: string; to: string }> = {
-  百合: { from: '#E8A0BF', to: '#BA68C8' },
-  校园: { from: '#81C784', to: '#66BB6A' },
-  治愈: { from: '#90CAF9', to: '#64B5F6' },
-  恋爱: { from: '#F48FB1', to: '#EC407A' },
-  搞笑: { from: '#FFB74D', to: '#FFA726' },
-  热血: { from: '#EF5350', to: '#E53935' },
-  悬疑: { from: '#9575CD', to: '#7E57C2' },
-  奇幻: { from: '#4DD0E1', to: '#26C6DA' },
-  日常: { from: '#AED581', to: '#9CCC65' },
-  运动: { from: '#FF8A65', to: '#FF7043' },
-  励志: { from: '#FFD54F', to: '#FFCA28' },
-  冒险: { from: '#4FC3F7', to: '#29B6F6' },
-  科幻: { from: '#7986CB', to: '#5C6BC0' },
-  魔法: { from: '#BA68C8', to: '#AB47BC' },
-  推理: { from: '#78909C', to: '#607D8B' },
-};
-
-const getColorFromString = (str: string) => {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
-  }
-
-  const hue = Math.abs(hash % 360);
-  const saturation = 45 + (Math.abs(hash) % 16);
-  const lightness = 50 + (Math.abs(hash >> 8) % 11);
-
-  return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
-};
-
-const getTagStyle = (tag: string) => {
-  if (tagColorMap[tag]) {
-    const { from, to } = tagColorMap[tag];
-    return {
-      background: `linear-gradient(135deg, ${from} 0%, ${to} 100%)`,
-    };
-  }
-
-  const color1 = getColorFromString(tag);
-  const color2 = getColorFromString(tag + tag);
-
-  return {
-    background: `linear-gradient(135deg, ${color1} 0%, ${color2} 100%)`,
-  };
-};
+const getStickerStyle = (index: number) => ({
+  '--sticker-bg': STICKER_PALETTE[index % STICKER_PALETTE.length],
+  '--sticker-rot': STICKER_TILTS[index % STICKER_TILTS.length],
+});
 </script>
 
 <template>
-  <div class="tags-wrapper" :class="positionClass">
-    <div class="book-tags-container" :style="containerStyle">
-      <div
-        v-for="tag in visibleTags"
+  <div class="tags-wrapper">
+    <div v-if="visibleTags.length > 0" class="book-tags-container" :style="containerStyle">
+      <NuxtLink
+        v-for="(tag, index) in visibleTags"
         :key="tag.id"
+        :to="`/classify/${tag.id}`"
         class="book-tag"
         :class="sizeClass"
-        :style="getTagStyle(tag.name)"
+        :style="getStickerStyle(index)"
       >
-        <div class="breathing-light" :class="`breathing-light-${size}`" />
+        <span class="tag-spark" aria-hidden="true">✦</span>
         <span class="tag-text" :class="`tag-text-${size}`">{{ tag.name }}</span>
-      </div>
+      </NuxtLink>
     </div>
   </div>
 </template>
 
 <style scoped>
 .tags-wrapper {
-  position: absolute;
-  z-index: 25;
-  max-width: calc(100% - 16px);
-}
-
-.tags-position-top-left {
-  top: 8px;
-  left: 8px;
-  right: auto;
-  bottom: auto;
-}
-
-.tags-position-top-right {
-  top: 8px;
-  right: 8px;
-  left: auto;
-  bottom: auto;
-}
-
-.tags-position-bottom-left {
-  bottom: 8px;
-  left: 8px;
-  right: auto;
-  top: auto;
-}
-
-.tags-position-bottom-right {
-  bottom: 8px;
-  right: 8px;
-  left: auto;
-  top: auto;
+  width: 100%;
+  max-width: 100%;
 }
 
 .book-tags-container {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
   max-width: 100%;
 }
 
-.tags-position-top-right .book-tags-container,
-.tags-position-bottom-right .book-tags-container {
-  flex-direction: row-reverse;
-}
-
 .book-tag {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-  transition: all 0.3s ease;
-  cursor: default;
+  border-radius: 999px;
+  background: var(--sticker-bg, #f08ea2);
+  border: 2.5px solid #ffffff;
+  box-shadow:
+    0 3px 9px rgba(105, 72, 55, 0.16),
+    0 1px 2px rgba(105, 72, 55, 0.1);
+  text-decoration: none;
+  transform: rotate(var(--sticker-rot, 0deg));
+  transition:
+    transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.2s ease;
+  cursor: pointer;
 }
 
 .book-tag-small {
-  gap: 5px;
-  padding: 2px 8px 2px 6px;
-  border-radius: 3px 8px 3px 8px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  gap: 3px;
+  padding: 2px 8px;
+  border-width: 2px;
 }
 
 .book-tag-medium {
-  gap: 6px;
-  padding: 3px 10px 3px 8px;
-  border-radius: 4px 10px 4px 10px;
+  gap: 4px;
+  padding: 3px 11px;
 }
 
 .book-tag-large {
-  gap: 8px;
-  padding: 4px 14px 4px 10px;
-  border-radius: 5px 12px 5px 12px;
+  gap: 5px;
+  padding: 4px 14px;
 }
 
 .book-tag:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
-  filter: brightness(1.1);
+  transform: rotate(0deg) translateY(-3px) scale(1.06);
+  box-shadow: 0 6px 14px rgba(105, 72, 55, 0.22);
 }
 
-.breathing-light {
-  background-color: #fff;
-  border-radius: 50%;
-  position: relative;
+.book-tag:active {
+  transform: rotate(0deg) translateY(0) scale(0.97);
+}
+
+.book-tag:focus-visible {
+  outline: 2px solid #ff758c;
+  outline-offset: 2px;
+}
+
+.tag-spark {
+  color: #ffffff;
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0.9;
   flex-shrink: 0;
-  animation: breathing 2s ease-in-out infinite;
-}
-
-.breathing-light-small {
-  width: 6px;
-  height: 6px;
-}
-
-.breathing-light-medium {
-  width: 7px;
-  height: 7px;
-}
-
-.breathing-light-large {
-  width: 9px;
-  height: 9px;
-}
-
-@keyframes breathing {
-  0%,
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 3px #fff;
-  }
-  50% {
-    opacity: 0.4;
-    box-shadow: 0 0 1px #fff;
-  }
 }
 
 .tag-text {
-  color: #fff;
-  font-weight: bold;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+  color: #ffffff;
+  font-weight: 700;
+  line-height: 1.3;
   white-space: nowrap;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 1px rgba(90, 52, 52, 0.14);
 }
 
 .tag-text-small {
-  font-size: 10px;
-  letter-spacing: 0.4px;
+  font-size: 11px;
 }
 
 .tag-text-medium {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .tag-text-large {
   font-size: 13px;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.05em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-tag {
+    transition: none;
+  }
+
+  .book-tag:hover,
+  .book-tag:active {
+    transform: rotate(var(--sticker-rot, 0deg));
+  }
 }
 </style>

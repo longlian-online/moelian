@@ -3,7 +3,6 @@ import { resolveShelfTabLocation } from '~/lib/shelf/format';
 import type { ShelfTab } from '~/lib/shelf/format';
 import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
-const props = defineProps<{ compact?: boolean }>();
 const menuOpen = defineModel<boolean>('menuOpen', { default: false });
 
 const POPOVER_WIDTH_PX = 240;
@@ -128,7 +127,7 @@ watch(hoverWrap, (el, _, onCleanup) => {
 });
 
 watch(
-  () => menuOpen.value && !props.compact && Boolean(user.value),
+  () => menuOpen.value && Boolean(user.value),
   (active, _, onCleanup) => {
     if (!active || !import.meta.client) return;
     document.addEventListener('pointerdown', handleDocumentPointerDown);
@@ -142,7 +141,7 @@ watch(
 
 onBeforeUnmount(clearCloseTimer);
 
-watch([() => props.compact, () => user.value?.id, signingOut], () => {
+watch([() => user.value?.id, signingOut], () => {
   clearCloseTimer();
   menuOpen.value = false;
 });
@@ -170,7 +169,7 @@ const handleSignOut = async () => {
 <template>
   <div class="user-account-menu">
     <div
-      v-if="user && !compact"
+      v-if="user"
       ref="hoverWrap"
       class="account-hover-wrap"
       :class="{ 'account-hover-wrap--open': menuOpen }"
@@ -207,64 +206,15 @@ const handleSignOut = async () => {
       </div>
     </div>
 
-    <v-menu
-      v-else-if="user"
-      v-model="menuOpen"
-      location="bottom end"
-      :offset="10"
-      theme="light"
-      :close-on-content-click="false"
-    >
-      <template #activator="{ props: activatorProps }">
-        <button
-          ref="triggerRef"
-          v-bind="activatorProps"
-          type="button"
-          class="user-account-trigger user-account-trigger--compact"
-          :disabled="signingOut"
-          :aria-label="`账号菜单：${user.nickname}`"
-          :aria-expanded="menuOpen"
-        >
-          <span class="user-account-avatar" aria-hidden="true">
-            <UserAvatar :src="user.avatarUrl" :size="32" />
-          </span>
-        </button>
-      </template>
-
-      <v-sheet
-        class="account-popover"
-        :style="{ '--popover-width': `${POPOVER_WIDTH_PX}px` }"
-        theme="light"
-        rounded="xl"
-        :elevation="0"
-        @keydown.esc.stop.prevent="closeAndRestoreFocus"
-      >
-        <div class="account-popover-head">
-          <div class="account-popover-avatar" aria-hidden="true">
-            <UserAvatar :src="user.avatarUrl" :size="48" />
-          </div>
-          <div class="account-popover-name" :title="user.nickname">{{ user.nickname }}</div>
-        </div>
-
-        <UserAccountMenuActions
-          :disabled="signingOut"
-          @navigate-shelf="navigateToShelf"
-          @open-view="openAccountView"
-          @sign-out="handleSignOut"
-        />
-      </v-sheet>
-    </v-menu>
-
     <v-btn
       v-else
       ref="triggerRef"
-      variant="flat"
+      variant="text"
       :loading
       :disabled="loading"
       aria-label="登录"
       title="登录"
-      class="user-login-circle"
-      :class="{ 'user-login-circle--compact': compact }"
+      class="user-login-text"
       @click="openAccountView('login')"
     >
       登录
@@ -278,34 +228,23 @@ const handleSignOut = async () => {
   display: flex;
   align-items: center;
 }
-.user-login-circle {
-  flex: 0 0 40px;
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  padding: 0;
-  border-radius: 999px;
-  border: 1px solid #e7d8c7;
-  background: #f9f2e7;
-  color: #996866;
-  font-size: 12px;
-  font-weight: 600;
+.user-login-text {
+  height: 36px;
+  min-width: auto;
+  padding: 0 12px;
+  border-radius: 7px;
+  color: #88705e;
+  font-size: 14px;
+  font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
   transition:
     background-color 150ms,
-    border-color 150ms;
+    color 150ms;
 }
-.user-login-circle:hover:not(:disabled) {
-  background: #f3e6d6;
-  border-color: #d9c2aa;
-}
-.user-login-circle--compact {
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  font-size: 11px;
+.user-login-text:hover:not(:disabled) {
+  background: #f5ece1;
+  color: #654a3a;
 }
 .account-hover-wrap {
   position: relative;
@@ -373,45 +312,6 @@ const handleSignOut = async () => {
     transform 360ms cubic-bezier(0.22, 1, 0.36, 1) 60ms,
     visibility 0ms;
 }
-.user-account-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  border: 1px solid #e7d8c7;
-  background: #f9f2e7;
-  color: #5a463d;
-  cursor: pointer;
-  transition:
-    background-color 150ms,
-    border-color 150ms;
-}
-.user-account-trigger:hover:not(:disabled) {
-  background: #f3e6d6;
-  border-color: #d9c2aa;
-}
-.user-account-trigger:focus-visible {
-  outline: 2px solid #df9462;
-  outline-offset: 2px;
-}
-.user-account-trigger--compact {
-  width: 38px;
-  height: 38px;
-  padding: 0;
-}
-.user-account-avatar {
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #f4ddc8, #e9c1a1);
-  color: #7c4d38;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 600;
-}
 .account-popover {
   width: var(--popover-width, 240px);
   padding: 18px 14px 12px;
@@ -431,20 +331,6 @@ const handleSignOut = async () => {
   gap: 8px;
   padding: 0 8px 14px;
 }
-.account-popover-avatar {
-  width: 52px;
-  height: 52px;
-  border-radius: 999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #f4ddc8, #e9c1a1);
-  border: 2px solid #fff;
-  box-shadow: 0 4px 12px rgb(140 90 68 / 15%);
-  color: #7c4d38;
-  font-size: 20px;
-  font-weight: 600;
-}
 .account-popover-name {
   max-width: 100%;
   font-size: 16px;
@@ -456,11 +342,10 @@ const handleSignOut = async () => {
   white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
-  .user-login-circle,
+  .user-login-text,
   .account-hover-avatar,
   .account-hover-panel,
-  .account-hover-wrap--open .account-hover-panel,
-  .user-account-trigger {
+  .account-hover-wrap--open .account-hover-panel {
     transition: none;
   }
 }

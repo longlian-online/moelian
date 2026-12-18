@@ -1,9 +1,20 @@
 <script setup lang="ts">
 import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
-defineProps<{ disabled?: boolean }>();
+interface AccountMenuLinkItem {
+  to: string;
+  label: string;
+  icon: string;
+  active?: boolean;
+}
+
+defineProps<{
+  disabled?: boolean;
+  topLinks?: ReadonlyArray<AccountMenuLinkItem>;
+}>();
 
 const emit = defineEmits<{
+  navigateLink: [];
   navigateShelf: [tab?: 'history'];
   openView: [view: UserAccountDialogView];
   signOut: [];
@@ -11,7 +22,21 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="account-popover-actions">
+  <nav v-if="topLinks?.length" class="account-popover-actions" aria-label="功能入口">
+    <NuxtLink
+      v-for="item in topLinks"
+      :key="item.to"
+      :to="item.to"
+      class="account-popover-item"
+      :aria-current="item.active ? 'page' : undefined"
+      @click="emit('navigateLink')"
+    >
+      <v-icon :icon="item.icon" size="18" class="account-popover-icon" aria-hidden="true" />
+      <span class="account-popover-label">{{ item.label }}</span>
+      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+    </NuxtLink>
+  </nav>
+  <div v-else class="account-popover-actions">
     <button type="button" class="account-popover-item" :disabled @click="emit('navigateShelf')">
       <v-icon icon="mdi-bookshelf" size="18" class="account-popover-icon" aria-hidden="true" />
       <span class="account-popover-label">我的书架</span>
@@ -104,15 +129,27 @@ const emit = defineEmits<{
   background: transparent;
   color: #5c493d;
   font-size: 14px;
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 10px;
   cursor: pointer;
-  transition: background-color 150ms;
+  transition:
+    background-color 150ms,
+    color 150ms;
 }
 .account-popover-item:hover:not(:disabled) {
   background: #f5ece1;
   color: #48392f;
+}
+.account-popover-item[aria-current='page'] {
+  background: #f5e7e2;
+  color: var(--site-navigation-orange);
+  font-weight: 600;
+}
+.account-popover-item[aria-current='page'] .account-popover-icon,
+.account-popover-item[aria-current='page'] .account-popover-arrow {
+  color: var(--site-navigation-orange);
 }
 .account-popover-item:disabled {
   opacity: 0.5;

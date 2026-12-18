@@ -3,6 +3,8 @@ const route = useRoute();
 const router = useRouter();
 const store = useWebWorkStore();
 const authStore = useUserAuthStore();
+const { user, loading: authLoading } = storeToRefs(authStore);
+const { openDialog: openAccountDialog } = useUserAccountDialogStore();
 const { isMobile: compact } = useDevice();
 const searchFocused = ref(false);
 const accountMenuOpen = ref(false);
@@ -18,14 +20,6 @@ const mobileSearchInput =
   useTemplateRef<Pick<HTMLInputElement, 'focus' | 'blur'>>('mobileSearchInput');
 const currentInputKey = ref(String(route.query.key ?? ''));
 const isMobileSearchPage = computed(() => compact.value && route.path === '/search');
-const links = computed(() => [
-  { to: '/manga', label: '漫画' },
-  { to: '/novel', label: '小说' },
-  { to: '/classify', label: '分类' },
-  ...(authStore.isLoggedIn ? [{ to: '/shelf', label: '书架' }] : []),
-  { to: '/contact', label: '反馈' },
-]);
-const isActive = (path: string) => route.path === path || route.path.startsWith(`${path}/`);
 const barHeight = computed(() => (compact.value ? 56 : 64));
 const currentLoading = computed(() =>
   route.path.startsWith('/novel') ? store.novelIsLoading : store.mangaIsLoading,
@@ -180,26 +174,33 @@ const handleSearchSelect = () => {
         </form>
       </div>
       <div v-else class="journal-top">
-        <v-btn
-          v-if="compact"
-          class="journal-icon"
-          icon="mdi-menu"
-          variant="text"
-          aria-label="打开菜单"
-          @click="toggleDrawer"
-        />
-        <NavBrand :compact />
-        <nav v-if="!compact" class="journal-tabs" aria-label="主导航">
-          <NuxtLink
-            v-for="link in links"
-            :key="link.to"
-            :to="link.to"
-            class="journal-tab"
-            :class="{ 'journal-tab--active': isActive(link.to) }"
-            :aria-current="isActive(link.to) ? 'page' : undefined"
-            >{{ link.label }}</NuxtLink
+        <template v-if="compact">
+          <button
+            v-if="user"
+            type="button"
+            class="journal-mobile-account"
+            :aria-label="`打开抽屉菜单：${user.nickname}`"
+            @click="toggleDrawer"
           >
-        </nav>
+            <span class="journal-mobile-avatar" aria-hidden="true">
+              <UserAvatar :src="user.avatarUrl" :size="32" />
+            </span>
+          </button>
+          <v-btn
+            v-else
+            variant="flat"
+            :loading="authLoading"
+            :disabled="authLoading"
+            aria-label="登录"
+            title="登录"
+            class="journal-mobile-login"
+            @click="openAccountDialog('login')"
+          >
+            登录
+          </v-btn>
+        </template>
+        <NavBrand :compact />
+        <SiteSectionNav v-if="!compact" />
         <button
           v-if="compact"
           type="button"
@@ -233,7 +234,7 @@ const handleSearchSelect = () => {
             @select="handleSearchSelect"
           />
         </form>
-        <UserAccountMenu v-model:menu-open="accountMenuOpen" :compact />
+        <UserAccountMenu v-if="!compact" v-model:menu-open="accountMenuOpen" />
       </div>
     </div>
   </v-app-bar>
@@ -268,50 +269,6 @@ const handleSearchSelect = () => {
   height: 64px;
   min-width: 0;
 }
-.journal-tabs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.journal-tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 64px;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 7px 7px 3px 3px;
-  color: #88705e;
-  font-size: 14px;
-  text-decoration: none;
-  transition:
-    background-color 150ms,
-    color 150ms;
-}
-.journal-tab:hover {
-  background: #f5ece1;
-  color: #654a3a;
-}
-.journal-tab--active {
-  background: #f5e7e2;
-  color: #996866;
-}
-.journal-tab--active::after {
-  content: '';
-  position: absolute;
-  bottom: 3px;
-  left: calc(50% - 10px);
-  width: 20px;
-  height: 2px;
-  border-radius: 2px;
-  background: #c68d85;
-}
-.journal-tab:focus-visible {
-  outline: 2px solid #b78079;
-  outline-offset: 3px;
-}
 .journal-search {
   flex: 0 1 360px;
   margin-left: auto;
@@ -334,6 +291,51 @@ const handleSearchSelect = () => {
   flex: 0 0 36px;
   width: 36px;
   height: 36px;
+}
+.journal-mobile-login {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #e7d8c7;
+  background: #f9f2e7;
+  color: #996866;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.journal-mobile-login:hover:not(:disabled) {
+  background: #f3e6d6;
+  border-color: #d9c2aa;
+}
+.journal-mobile-account {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid #e7d8c7;
+  background: #f9f2e7;
+  cursor: pointer;
+}
+.journal-mobile-account:focus-visible {
+  outline: 2px solid #df9462;
+  outline-offset: 2px;
+}
+.journal-mobile-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f4ddc8, #e9c1a1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .journal-mobile-search-entry {
   flex: 1 1 0;
@@ -424,18 +426,6 @@ const handleSearchSelect = () => {
   }
   .journal-top {
     gap: 16px;
-  }
-  .journal-tabs {
-    gap: 2px;
-  }
-  .journal-tab {
-    min-width: 54px;
-    padding-inline: 12px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .journal-tab {
-    transition: none;
   }
 }
 </style>

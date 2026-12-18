@@ -286,13 +286,14 @@ useSeoMeta({
               :show-title="false"
               show-spine-text
               @click="handleCoverClick"
-            >
-              <template #overlay>
-                <AnimeTags :tags="workDetail.tags" position="bottom-left" />
-              </template>
-            </Book3D>
+            />
           </div>
           <div v-else class="detail-loading-cover" aria-hidden="true" />
+          <AnimeTags
+            v-if="workDetail && !pending"
+            :tags="workDetail.tags"
+            class="detail-cover-tags"
+          />
           <img
             v-if="workDetail && !pending"
             class="notebook-doodle notebook-doodle--cover"
@@ -453,52 +454,52 @@ useSeoMeta({
 
           <v-skeleton-loader v-else type="heading, text, text, paragraph, paragraph, button" />
           <div v-if="workDetail && !pending" class="detail-action-button">
-            <div class="detail-action-row">
-              <v-btn
-                class="start-read-btn"
-                :class="{ 'has-progress': continueProgress }"
-                :to="readActionPending ? undefined : primaryReadTo"
-                :loading="readActionPending"
-                :disabled="!primaryReadTo || readActionPending"
-                :aria-describedby="readCopyrightId"
-              >
-                <div v-if="continueProgress" class="continue-read-content">
-                  <span>继续阅读</span>
-                  <span class="continue-read-progress">
-                    <span class="continue-read-label">READ</span>
-                    <span>{{ continueProgressLabel }}</span>
-                    <span class="continue-read-underline" />
-                  </span>
-                </div>
-                <template v-else>开始阅读</template>
-              </v-btn>
-              <v-btn
-                class="btn-shelf"
-                :class="{ 'is-saved': inShelf }"
-                variant="flat"
-                :elevation="0"
-                :loading="shelfToggling || shelfActionPending"
-                :disabled="shelfToggling || shelfActionPending"
-                @click="handleToggleShelf"
-              >
-                <v-icon start :icon="inShelf ? 'mdi-check' : 'mdi-plus'" size="18" />
-                <span>{{ inShelf ? '已在书架' : '加入书架' }}</span>
-              </v-btn>
-            </div>
-            <div class="detail-action-footer">
+            <div class="read-action-content">
+              <div class="detail-action-row">
+                <v-btn
+                  class="start-read-btn"
+                  :class="{ 'has-progress': continueProgress }"
+                  :to="readActionPending ? undefined : primaryReadTo"
+                  :loading="readActionPending"
+                  :disabled="!primaryReadTo || readActionPending"
+                  :aria-describedby="readCopyrightId"
+                >
+                  <div v-if="continueProgress" class="continue-read-content">
+                    <span>继续阅读</span>
+                    <span class="continue-read-progress">
+                      <span class="continue-read-label">READ</span>
+                      <span>{{ continueProgressLabel }}</span>
+                      <span class="continue-read-underline" />
+                    </span>
+                  </div>
+                  <template v-else>开始阅读</template>
+                </v-btn>
+                <v-btn
+                  class="btn-shelf"
+                  :class="{ 'is-saved': inShelf }"
+                  variant="flat"
+                  :elevation="0"
+                  :loading="shelfToggling || shelfActionPending"
+                  :disabled="shelfToggling || shelfActionPending"
+                  @click="handleToggleShelf"
+                >
+                  <v-icon start :icon="inShelf ? 'mdi-check' : 'mdi-plus'" size="18" />
+                  <span>{{ inShelf ? '已在书架' : '加入书架' }}</span>
+                </v-btn>
+              </div>
               <p :id="readCopyrightId" class="read-copyright">
                 仅个人学习，禁止转载。<br />
                 原作版权归作者，有条件请支持原作者。
               </p>
-              <img
-                class="notebook-doodle notebook-doodle--info"
-                :src="notebookArtwork[1]"
-                alt=""
-                aria-hidden="true"
-                width="600"
-                height="600"
-              />
             </div>
+            <img
+              class="notebook-doodle notebook-doodle--info"
+              :src="notebookArtwork[1]"
+              alt=""
+              aria-hidden="true"
+              width="600"
+              height="600"
+            />
           </div>
         </div>
       </section>
@@ -625,8 +626,18 @@ useSeoMeta({
   width: 33.333%;
   flex-shrink: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+}
+.detail-cover-tags {
+  position: relative;
+  z-index: 2;
+  max-width: 320px;
+  padding-inline: 8px;
+}
+.detail-cover-tags :deep(.book-tags-container) {
+  margin-top: 28px;
 }
 .detail-cover-inner {
   position: relative;
@@ -871,15 +882,17 @@ useSeoMeta({
 .detail-action-button {
   margin-top: 24px;
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-}
-.detail-action-footer {
-  display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
+}
+.read-action-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
 }
 .read-copyright {
   border-inline-start: 2px solid rgb(var(--v-theme-warning));
@@ -947,9 +960,9 @@ useSeoMeta({
 .detail-action-row {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 12px;
-  width: 100%;
+  max-width: 100%;
 }
 .btn-shelf {
   height: 48px !important;
@@ -974,7 +987,7 @@ useSeoMeta({
   color: #a24d37 !important;
 }
 .detail-main-container--mobile .detail-action-row {
-  flex-wrap: wrap;
+  width: 100%;
 }
 .detail-main-container--mobile .btn-shelf {
   width: 100%;
@@ -1398,9 +1411,6 @@ useSeoMeta({
   bottom: 36px;
   width: 80px;
   height: 80px;
-}
-.detail-action-button {
-  gap: 10px;
 }
 .notebook-doodle--info {
   margin-left: auto;

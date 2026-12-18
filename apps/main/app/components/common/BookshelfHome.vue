@@ -4,6 +4,12 @@ const props = defineProps<{ contentType: 'manga' | 'novel'; mobile?: boolean }>(
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
 const route = useRoute();
+const selectedTags = computed(() => {
+  const tags = route.query.tags;
+  return (Array.isArray(tags) ? tags : [tags]).filter((tag): tag is string => Boolean(tag));
+});
+const selectCategory = (tag: string | undefined) =>
+  navigateTo({ path: route.path, query: { ...route.query, tags: tag } });
 const webWorkStore = useWebWorkStore();
 const workState = computed(() =>
   props.contentType === 'manga' ? webWorkStore.mangaState : webWorkStore.novelState,
@@ -32,10 +38,7 @@ const {
 const { refresh, status: listStatus } = await useAsyncData(
   computed(() => `${props.contentType}-list-data-${JSON.stringify(route.query)}`),
   async () => {
-    const rawTags = route.query.tags;
-    workState.value.tags = (Array.isArray(rawTags) ? rawTags : [rawTags]).filter(
-      (tag): tag is string => Boolean(tag),
-    );
+    workState.value.tags = selectedTags.value;
     workState.value.searchKey = String(route.query.key ?? '');
     workState.value.inputKey = workState.value.searchKey;
     workState.value.page = 1;
@@ -54,6 +57,7 @@ const { refresh, status: listStatus } = await useAsyncData(
       'shelf-page--mobile': props.mobile,
     }"
   >
+    <MobileCategoryShortcuts v-if="props.mobile" :selected-tags @select="selectCategory" />
     <v-row justify="center" class="content-row">
       <v-col>
         <NetworkErrorState
@@ -82,29 +86,8 @@ const { refresh, status: listStatus } = await useAsyncData(
             class="bookshelf-infinite"
             @load="loadMoreWorks"
           >
-            <BookshelfDisplay :works="cards" :mobile="props.mobile">
-              <nav v-if="props.mobile" class="mobile-bookshelf-tabs" aria-label="作品类型">
-                <NuxtLink
-                  to="/manga"
-                  class="mobile-bookshelf-tab"
-                  :class="{
-                    'mobile-bookshelf-tab--active': props.contentType === 'manga',
-                  }"
-                  :aria-current="props.contentType === 'manga' ? 'page' : undefined"
-                  >漫画</NuxtLink
-                >
-                <NuxtLink
-                  to="/novel"
-                  class="mobile-bookshelf-tab"
-                  :class="{
-                    'mobile-bookshelf-tab--active': props.contentType === 'novel',
-                  }"
-                  :aria-current="props.contentType === 'novel' ? 'page' : undefined"
-                  >小说</NuxtLink
-                >
-              </nav>
-            </BookshelfDisplay></WorkInfiniteScroll
-          >
+            <BookshelfDisplay :works="cards" :mobile="props.mobile" />
+          </WorkInfiniteScroll>
         </template>
       </v-col>
     </v-row>
@@ -115,64 +98,14 @@ const { refresh, status: listStatus } = await useAsyncData(
 .shelf-page {
   padding: 0;
 }
+.shelf-page--mobile {
+  --shelf-header-height: 0px;
+}
 .shelf-page > .content-row {
   margin: 0;
 }
 .shelf-page > .content-row > .v-col {
   padding: 0;
-}
-
-.mobile-bookshelf-tabs {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  display: flex;
-  justify-content: center;
-  align-items: stretch;
-  gap: 24px;
-  height: 36px;
-}
-.mobile-bookshelf-tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 74px;
-  padding: 0 16px;
-  color: #705039;
-  font-size: 16px;
-  font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  font-weight: 600;
-  letter-spacing: 2px;
-  text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.mobile-bookshelf-tab--active {
-  color: #705039;
-  font-weight: 700;
-}
-.mobile-bookshelf-tab--active::after {
-  content: '';
-  position: absolute;
-  bottom: 2px;
-  left: calc(50% - 12px);
-  width: 24px;
-  height: 3px;
-  border-radius: 3px;
-  background: #e49c5b;
-}
-.mobile-bookshelf-tab:focus-visible {
-  outline: 2px solid #bd8f5e;
-  outline-offset: -3px;
-}
-
-.shelf-page--mobile .mobile-bookshelf-tabs {
-  height: 44px;
-}
-.shelf-page--mobile .mobile-bookshelf-tab--active::after {
-  bottom: 8px;
 }
 :global(html.bookshelf-page-active),
 :global(html.bookshelf-page-active body) {
