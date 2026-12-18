@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { resolveShelfTabLocation } from '~/lib/shelf/format';
+import type { ShelfTab } from '~/lib/shelf/format';
 import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
 const route = useRoute();
-const router = useRouter();
 const drawer = inject('drawer-state', ref(false));
 const authStore = useUserAuthStore();
 const { user, loading, signingOut } = storeToRefs(authStore);
@@ -21,9 +22,9 @@ const activeDrawerTab = computed<string | undefined>(() => {
   return undefined;
 });
 
-const navigateShelfTab = (tab: 'shelf' | 'history') => {
+const navigateShelfTab = (tab: ShelfTab) => {
   drawer.value = false;
-  void router.push(tab === 'history' ? { path: '/shelf', query: { tab: 'history' } } : '/shelf');
+  void navigateTo(resolveShelfTabLocation(tab));
 };
 
 const openAccountFromDrawer = (view: UserAccountDialogView) => {

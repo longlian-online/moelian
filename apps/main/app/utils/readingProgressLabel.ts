@@ -10,7 +10,10 @@ export const formatReadingProgressLabel = (
   if (chapterIndex < 0) return '';
   const chapterNo = chapterIndex + 1;
   if (progress.position.kind === 'manga') {
-    return `第 ${chapterNo} 章 · ${progress.position.pageIndex + 1}/${progress.position.totalPages} 页`;
+    if (progress.position.totalPages <= 0) {
+      return `第 ${chapterNo} 话`;
+    }
+    return `第 ${chapterNo} 话 · ${progress.position.pageIndex + 1}/${progress.position.totalPages} 页`;
   }
   return `第 ${chapterNo} 章 · ${Math.round(progress.position.percentage * 100)}%`;
 };

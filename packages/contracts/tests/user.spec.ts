@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  computeHasNewChapter,
   USER_AVATAR_MAX_BYTES,
   USER_AVATAR_MIN_SIDE,
   USER_AVATAR_SIDE,
   USER_COOKIE_PATH,
   USER_SESSION_COOKIE,
   USER_SHELF_BATCH_MAX,
+  USER_SHELF_PAGE_LIMIT,
   UserAvatarUpdateBodySchema,
   UserAvatarUploadBodySchema,
   UserBatchRemoveWorksBodySchema,
@@ -28,6 +30,7 @@ import {
   UserSendCodeResponseSchema,
   UserSessionResponseSchema,
   UserShelfListQuerySchema,
+  UserShelfSort,
   UserShelfSortSchema,
   UserUpdateProfileBodySchema,
   UserUpsertHistoryBodySchema,
@@ -40,6 +43,7 @@ describe('@moelian/contracts/user', () => {
     expect(USER_AVATAR_MAX_BYTES).toBe(2 * 1024 * 1024);
     expect(USER_AVATAR_MIN_SIDE).toBe(128);
     expect(USER_AVATAR_SIDE).toBe(512);
+    expect(USER_SHELF_PAGE_LIMIT).toBe(20);
     expect(USER_SHELF_BATCH_MAX).toBe(200);
     expect(Object.keys(userContract.auth).toSorted()).toEqual([
       'changePassword',
@@ -166,15 +170,15 @@ describe('@moelian/contracts/user', () => {
   });
 
   it('校验书架排序、阅读进度位置、分页默认值与批量删除 200 上限', () => {
-    expect(UserShelfSortSchema.parse('SAVED_AT')).toBe('SAVED_AT');
-    expect(UserShelfSortSchema.parse('LAST_READ')).toBe('LAST_READ');
-    expect(UserShelfSortSchema.parse('UPDATED')).toBe('UPDATED');
+    expect(UserShelfSortSchema.parse(UserShelfSort.SAVED_AT)).toBe(UserShelfSort.SAVED_AT);
+    expect(UserShelfSortSchema.parse(UserShelfSort.LAST_READ)).toBe(UserShelfSort.LAST_READ);
+    expect(UserShelfSortSchema.parse(UserShelfSort.UPDATED)).toBe(UserShelfSort.UPDATED);
     expect(UserShelfSortSchema.safeParse('TITLE').success).toBe(false);
 
     expect(UserShelfListQuerySchema.parse({})).toEqual({
       page: 1,
-      limit: 50,
-      sort: 'SAVED_AT',
+      limit: USER_SHELF_PAGE_LIMIT,
+      sort: UserShelfSort.SAVED_AT,
     });
     expect(
       UserShelfListQuerySchema.parse({
@@ -193,13 +197,24 @@ describe('@moelian/contracts/user', () => {
 
     expect(UserHistoryListQuerySchema.parse({})).toEqual({
       page: 1,
-      limit: 50,
+      limit: USER_SHELF_PAGE_LIMIT,
     });
     expect(UserHistoryListQuerySchema.parse({ contentType: 'Novel' })).toEqual({
       page: 1,
-      limit: 50,
+      limit: USER_SHELF_PAGE_LIMIT,
       contentType: 'Novel',
     });
+
+    expect(computeHasNewChapter('2026-12-17T08:00:00.000Z', '2026-12-17T07:00:00.000Z')).toBe(true);
+    expect(
+      computeHasNewChapter(
+        new Date('2026-12-17T08:00:00.000Z'),
+        new Date('2026-12-17T08:00:00.000Z'),
+      ),
+    ).toBe(false);
+    expect(computeHasNewChapter('2026-12-17T08:00:00.000Z', null)).toBe(false);
+    expect(computeHasNewChapter(null, '2026-12-17T07:00:00.000Z')).toBe(false);
+    expect(computeHasNewChapter('invalid', '2026-12-17T07:00:00.000Z')).toBe(false);
 
     expect(
       UserReadingPositionSchema.parse({ kind: 'manga', pageIndex: 3, totalPages: 24 }),

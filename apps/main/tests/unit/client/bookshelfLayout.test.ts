@@ -106,22 +106,21 @@ describe('书架封面尺寸', () => {
   });
 });
 
-describe('Safari 书体补丁的主页作用域', () => {
-  const homeStyles = componentStyles('BookshelfHome.vue', 'data-v-home');
+describe('Safari 书体补丁的书架容器作用域', () => {
   const bookStyles = componentStyles('Book3D.vue', 'data-v-book');
 
   it.each([
-    ['主页样式后加载', [bookStyles, homeStyles], true],
-    ['书体样式后加载', [homeStyles, bookStyles], true],
-    ['未启用补丁且主页样式后加载', [bookStyles, homeStyles], false],
-    ['未启用补丁且书体样式后加载', [homeStyles, bookStyles], false],
-  ] as const)('%s时仅对命中的主页书体覆盖 transform', (_, styles, enabled) => {
+    ['书架样式后加载', [bookStyles, shelfStyles], true],
+    ['书体样式后加载', [shelfStyles, bookStyles], true],
+    ['未启用补丁且书架样式后加载', [bookStyles, shelfStyles], false],
+    ['未启用补丁且书体样式后加载', [shelfStyles, bookStyles], false],
+  ] as const)('%s时仅对命中的书架书体覆盖 transform', (_, styles, enabled) => {
     for (const css of styles) {
       const style = document.createElement('style');
       style.textContent = css;
       document.head.append(style);
     }
-    document.body.innerHTML = `<div class="shelf-page ${enabled ? 'safari-book3d-workaround' : ''}" data-v-home>
+    document.body.innerHTML = `<div class="shelf-display ${enabled ? 'safari-book3d-workaround' : ''}" data-v-shelf>
 			<div class="book-3d-container book-3d-home" data-v-book>
 				<div id="home-book" class="book-body" data-v-book></div>
 			</div>

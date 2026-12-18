@@ -43,7 +43,7 @@ const extractRefreshCookie = (headers: {
   return REFRESH_COOKIE_PATTERN.exec(headerStr)?.[1];
 };
 
-describe('Full AppModule E2E 契约与安全验收（13 域 80 端点，PGlite 真实库）', () => {
+describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite 真实库）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication | undefined;
 

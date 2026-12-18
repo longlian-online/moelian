@@ -1,6 +1,5 @@
 <script setup lang="ts">
 const props = defineProps<{ contentType: 'manga' | 'novel'; mobile?: boolean }>();
-const safariBook3dWorkaround = useSafariBook3dWorkaround();
 // 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
@@ -53,7 +52,6 @@ const { refresh, status: listStatus } = await useAsyncData(
     class="shelf-page"
     :class="{
       'shelf-page--mobile': props.mobile,
-      'safari-book3d-workaround': safariBook3dWorkaround,
     }"
   >
     <v-row justify="center" class="content-row">
@@ -68,7 +66,6 @@ const { refresh, status: listStatus } = await useAsyncData(
           v-else-if="workState.isLoading || listStatus === 'idle' || !workState.data"
           :works="[]"
           :mobile="props.mobile"
-          :content-type="props.contentType"
           loading
         />
 
@@ -85,11 +82,7 @@ const { refresh, status: listStatus } = await useAsyncData(
             class="bookshelf-infinite"
             @load="loadMoreWorks"
           >
-            <BookshelfDisplay
-              :works="cards"
-              :mobile="props.mobile"
-              :content-type="props.contentType"
-            >
+            <BookshelfDisplay :works="cards" :mobile="props.mobile">
               <nav v-if="props.mobile" class="mobile-bookshelf-tabs" aria-label="作品类型">
                 <NuxtLink
                   to="/manga"
@@ -121,10 +114,6 @@ const { refresh, status: listStatus } = await useAsyncData(
 <style scoped>
 .shelf-page {
   padding: 0;
-}
-/* Safari 3D 兼容规则仅限书架主页，避免影响详情、推荐等复用书体。 */
-.safari-book3d-workaround :deep(.book-3d-home .book-body) {
-  transform: translateZ(0);
 }
 .shelf-page > .content-row {
   margin: 0;

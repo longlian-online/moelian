@@ -70,6 +70,7 @@ describe('useUserAuthStore', () => {
     apiMock.auth.session.mockReturnValueOnce(pending.promise);
 
     const store = useUserAuthStore();
+    expect(store.hydrated).toBe(false);
     const first = store.refresh();
     const second = store.refresh();
 
@@ -82,6 +83,7 @@ describe('useUserAuthStore', () => {
     expect(r1).toEqual(READER);
     expect(r2).toEqual(READER);
     expect(store.loading).toBe(false);
+    expect(store.hydrated).toBe(true);
     expect(store.isLoggedIn).toBe(true);
   });
 
@@ -154,6 +156,13 @@ describe('useUserAuthStore', () => {
     });
     expect(store.user).toBeNull();
     expect(notifyMock).toHaveBeenCalledTimes(2);
+
+    store.user = READER;
+    expect(store.invalidateSessionOnUnauthorized(new Error('network'))).toBe(false);
+    expect(store.user).toEqual(READER);
+    expect(store.invalidateSessionOnUnauthorized(new ORPCError('UNAUTHORIZED'))).toBe(true);
+    expect(store.user).toBeNull();
+    expect(notifyMock).toHaveBeenCalledTimes(3);
   });
 
   it('setAvatar 更新头像会即时同步并广播，忽略不匹配的用户 ID', () => {

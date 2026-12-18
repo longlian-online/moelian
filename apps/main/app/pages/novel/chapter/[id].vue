@@ -201,7 +201,7 @@ const getNovelTopInset = () => {
 
 const measureNovelPosition = () => {
   const maxScroll = getMaxScroll();
-  const percentage = maxScroll > 0 ? getScrollY() / maxScroll : 0;
+  const percentage = maxScroll > 0 ? Math.min(1, Math.max(0, getScrollY() / maxScroll)) : 0;
   const blocks = [...document.querySelectorAll<HTMLElement>('[data-reading-block]')];
   const anchor =
     blocks.find((element) => element.getBoundingClientRect().bottom > getNovelTopInset()) ??

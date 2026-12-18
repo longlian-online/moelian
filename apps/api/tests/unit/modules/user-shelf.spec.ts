@@ -340,7 +340,6 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
       listLastRead.json<{ items: Array<{ work: { id: number } }> }>().items.map((i) => i.work.id),
     ).toEqual([manga1.id, novel1.id]);
 
-    // 按 contentType 筛选
     const listNovel = await app.inject({
       method: 'GET',
       url: '/user/shelf?contentType=Novel',
@@ -349,7 +348,6 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
     expect(listNovel.statusCode).toBe(200);
     expect(listNovel.json<{ total: number }>().total).toBe(1);
 
-    // 单作品聚合态查询
     const stateRes = await app.inject({
       method: 'GET',
       url: `/user/works/${manga1.id}/state`,
@@ -395,7 +393,6 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
     expect(batchRemove.statusCode).toBe(200);
     expect(batchRemove.json()).toEqual({ removedCount: 1 });
 
-    // 阅读历史仍然存在
     const historyAfterShelfRemove = await app.inject({
       method: 'GET',
       url: '/user/history',
@@ -697,7 +694,6 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
     ]);
     expect(updatedList.items.map((item) => item.hasNewChapter)).toEqual([false, true, false]);
 
-    // 历史列表按 contentType 筛选
     const novelHistory = await app.inject({
       method: 'GET',
       url: '/user/history?contentType=Novel',
@@ -763,5 +759,122 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
     ]);
     expect(historyA.statusCode).toBe(200);
     expect(historyB.statusCode).toBe(200);
+
+    const [putRace, delRace] = await Promise.all([
+      app.inject({
+        method: 'PUT',
+        url: `/user/shelf/${work.id}`,
+        headers: { cookie, origin: MAIN_ORIGIN },
+      }),
+      app.inject({
+        method: 'DELETE',
+        url: `/user/shelf/${work.id}`,
+        headers: { cookie, origin: MAIN_ORIGIN },
+      }),
+    ]);
+    expect(putRace.statusCode).toBe(200);
+    expect(delRace.statusCode).toBe(204);
+  });
+
+  it('单次窗口查询同时正确返回未读、在读与章节下架降级作品的已发布章数与目录序号', async () => {
+    const { cookie } = await createAuthedUser('single_scan');
+    const { work: unreadWork } = await seedWork({
+      title: '未读书架作品',
+      contentType: ContentType.Manga,
+      chapters: [
+        { title: '第 1 话', sortOrder: 10 },
+        { title: '第 2 话', sortOrder: 20 },
+      ],
+    });
+    const { work: activeWork, chapters: activeChapters } = await seedWork({
+      title: '在读书架作品',
+      contentType: ContentType.Manga,
+      chapters: [
+        { title: '第 1 话', sortOrder: 10 },
+        { title: '第 2 话', sortOrder: 30 },
+        { title: '第 3 话', sortOrder: 50 },
+      ],
+    });
+    const { work: degradedWork, chapters: degradedChapters } = await seedWork({
+      title: '章节下架降级作品',
+      contentType: ContentType.Novel,
+      chapters: [
+        { title: '第一章', sortOrder: 10 },
+        { title: '第二章', sortOrder: 20 },
+      ],
+    });
+
+    for (const work of [unreadWork, activeWork, degradedWork]) {
+      await app.inject({
+        method: 'PUT',
+        url: `/user/shelf/${work.id}`,
+        headers: { cookie, origin: MAIN_ORIGIN },
+      });
+    }
+
+    await app.inject({
+      method: 'PUT',
+      url: `/user/history/${activeWork.id}`,
+      headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
+      payload: {
+        chapterId: activeChapters[2]?.id,
+        position: { kind: 'manga', pageIndex: 3, totalPages: 20 },
+      },
+    });
+    await app.inject({
+      method: 'PUT',
+      url: `/user/history/${degradedWork.id}`,
+      headers: { cookie, origin: MAIN_ORIGIN, 'content-type': 'application/json' },
+      payload: {
+        chapterId: degradedChapters[1]?.id,
+        position: { kind: 'novel', percentage: 0.4, anchorIndex: 3, offsetRatio: 0.2 },
+      },
+    });
+    await testDb.db.chapter.update({
+      where: { id: degradedChapters[1]?.id },
+      data: { status: PublishStatus.Draft },
+    });
+
+    const shelfRes = await app.inject({
+      method: 'GET',
+      url: '/user/shelf',
+      headers: { cookie },
+    });
+    expect(shelfRes.statusCode).toBe(200);
+    const itemsById = new Map(
+      shelfRes
+        .json<{
+          items: Array<{
+            work: { id: number; publishedChapterCount: number };
+            readingProgress: {
+              chapterId: number | null;
+              chapterIndex: number | null;
+              chapterAvailable: boolean;
+            } | null;
+          }>;
+        }>()
+        .items.map((item) => [item.work.id, item]),
+    );
+
+    expect(itemsById.get(unreadWork.id)).toMatchObject({
+      work: { publishedChapterCount: 2 },
+      readingProgress: null,
+    });
+    expect(itemsById.get(activeWork.id)).toMatchObject({
+      work: { publishedChapterCount: 3 },
+      readingProgress: {
+        chapterId: activeChapters[2]?.id,
+        chapterIndex: 3,
+        chapterAvailable: true,
+      },
+    });
+    expect(itemsById.get(degradedWork.id)).toMatchObject({
+      work: { publishedChapterCount: 1 },
+      readingProgress: {
+        chapterId: null,
+        chapterIndex: null,
+        chapterAvailable: false,
+      },
+    });
   });
 });

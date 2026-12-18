@@ -188,6 +188,7 @@ describe('useReaderPreloadPolicy & useReaderImageLoader & useDiscreteMangaReader
     );
 
     expect(reader.currentUnit.value).toBe(9);
+    expect(reportedPages).toEqual([]);
     expect(FakeImage.instances.map((img) => img.src)).toEqual([
       'https://cdn.example.com/9.webp',
       'https://cdn.example.com/10.webp',

@@ -19,20 +19,13 @@ const emit = defineEmits<{
   'select:toggle': [workId: number];
 }>();
 
-const router = useRouter();
+const NuxtLink = resolveComponent('NuxtLink');
 
 const dayGroups = computed(() => groupHistoryBySiteDay(props.items));
 
-const handleWorkClick = (item: UserHistoryItem) => {
-  if (props.editing) {
-    emit('select:toggle', item.work.id);
-    return;
-  }
-  void router.push(resolveWorkDetailPath(item.work));
-};
-
-const handleContinueRead = (item: UserHistoryItem) => {
-  void router.push(resolveContinueReadPath(item.work, item.readingProgress));
+const handleEditClick = (workId: number) => {
+  if (!props.editing) return;
+  emit('select:toggle', workId);
 };
 
 const handleCoverError = (event: Event) => {
@@ -76,11 +69,13 @@ const handleCoverError = (event: Event) => {
           </span>
         </button>
 
-        <button
-          type="button"
+        <component
+          :is="editing ? 'button' : NuxtLink"
+          :type="editing ? 'button' : undefined"
+          :to="editing ? undefined : resolveWorkDetailPath(item.work)"
           class="history-thumb"
           :aria-label="`${item.work.title}详情`"
-          @click="handleWorkClick(item)"
+          @click="handleEditClick(item.work.id)"
         >
           <span class="history-cover">
             <img
@@ -101,12 +96,18 @@ const handleCoverError = (event: Event) => {
               {{ item.work.contentType === 'Manga' ? '漫画' : '小说' }}
             </span>
           </span>
-        </button>
+        </component>
 
         <div class="history-meta">
-          <button type="button" class="history-work-title" @click="handleWorkClick(item)">
+          <component
+            :is="editing ? 'button' : NuxtLink"
+            :type="editing ? 'button' : undefined"
+            :to="editing ? undefined : resolveWorkDetailPath(item.work)"
+            class="history-work-title"
+            @click="handleEditClick(item.work.id)"
+          >
             {{ item.work.title }}
-          </button>
+          </component>
 
           <div class="history-author">{{ item.work.author || '未知作者' }}</div>
 
@@ -123,15 +124,14 @@ const handleCoverError = (event: Event) => {
           </div>
         </div>
 
-        <button
+        <NuxtLink
           v-if="!editing"
-          type="button"
+          :to="resolveContinueReadPath(item.work, item.readingProgress)"
           class="history-continue-btn"
-          @click="handleContinueRead(item)"
         >
           <span>{{ item.readingProgress.chapterAvailable ? '继看' : '目录' }}</span>
           <v-icon icon="mdi-chevron-right" size="18" aria-hidden="true" />
-        </button>
+        </NuxtLink>
       </article>
     </section>
   </div>
@@ -235,6 +235,7 @@ const handleCoverError = (event: Event) => {
   padding: 0;
   border: 0;
   background: transparent;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -292,6 +293,7 @@ const handleCoverError = (event: Event) => {
   border: 0;
   background: transparent;
   text-align: left;
+  text-decoration: none;
   font-size: 16px;
   font-weight: 600;
   color: #503a30;
@@ -358,6 +360,7 @@ const handleCoverError = (event: Event) => {
   color: #8f4f3c;
   font-size: 15px;
   font-weight: 600;
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -370,7 +373,7 @@ const handleCoverError = (event: Event) => {
   border-color: #c89b7e;
 }
 
-@media (max-width: 680px) {
+@media (max-width: 760px) {
   .history-groups {
     width: calc(100% - 28px);
     gap: 14px;

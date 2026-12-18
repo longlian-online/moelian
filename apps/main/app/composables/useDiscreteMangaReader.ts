@@ -17,8 +17,13 @@ export interface UseDiscreteMangaReaderOptions {
 }
 
 export const useDiscreteMangaReader = (options: UseDiscreteMangaReaderOptions) => {
-  const currentUnit = ref(0);
-  const sliderValue = ref(1);
+  const clampUnit = (unit: number): number =>
+    Math.min(Math.max(0, Math.floor(unit)), Math.max(0, options.totalUnits.value - 1));
+
+  // 在 setup 期直接落定初始单元，避免 onMounted 改值触发 watch 误报 progressChange。
+  const initialUnit = clampUnit(options.resolveInitialUnit());
+  const currentUnit = ref(initialUnit);
+  const sliderValue = ref(initialUnit + 1);
   const flipDirection = ref<ReadingDirection>(1);
   const isUserSliding = ref(false);
   let committingFromSlider = false;
@@ -45,9 +50,6 @@ export const useDiscreteMangaReader = (options: UseDiscreteMangaReaderOptions) =
       }),
     );
   };
-
-  const clampUnit = (unit: number): number =>
-    Math.min(Math.max(0, Math.floor(unit)), Math.max(0, options.totalUnits.value - 1));
 
   const commitSliderValue = (value: number, resetDirection: boolean) => {
     const targetUnit = clampUnit(value - 1);
@@ -81,9 +83,6 @@ export const useDiscreteMangaReader = (options: UseDiscreteMangaReaderOptions) =
   };
 
   onMounted(() => {
-    const initial = clampUnit(options.resolveInitialUnit());
-    currentUnit.value = initial;
-    sliderValue.value = initial + 1;
     syncPreloadWindow();
   });
 
