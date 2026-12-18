@@ -108,7 +108,7 @@ describe('OpenAPI generation', () => {
           },
         },
       },
-      errorStatusMap: ERROR_STATUS_MAP,
+      errorStatuses: ERROR_STATUS_MAP,
     });
 
     expect(document.openapi).toBe('3.1.0');
