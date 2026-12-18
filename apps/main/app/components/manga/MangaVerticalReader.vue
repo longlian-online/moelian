@@ -26,43 +26,56 @@ const emit = defineEmits<{
 }>();
 defineSlots<{ chapterEnd?(): unknown }>();
 
+// 末页不足以越过 0.35*vh 重心线时的触底容差；方向阈值用于过滤微抖动防频繁翻转。
 const BOTTOM_THRESHOLD_PX = 24;
 const SCROLL_DIRECTION_DELTA_PX = 4;
 const FALLBACK_CONTAINER_WIDTH_PX = 720;
+// 与模板桌面端 width: 50% 对齐，供首帧 DOM 尚未测量时估算页高。
 const DESKTOP_CONTAINER_WIDTH_RATIO = 0.5;
 const FALLBACK_VIEWPORT_HEIGHT_PX = 900;
 
 const { isMobile } = useDevice();
 
+const containerRef = useTemplateRef<{ $el?: unknown }>('containerRef');
+
+const goTo = useVGoTo();
+
 const chapterLength = computed(() => props.pages.length);
 
 const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
+
 const currentIndex = ref(0);
 const travelDirection = ref<ReadingDirection>(1);
 const sheetRefs = ref<Array<HTMLElement | undefined>>([]);
-const containerRef = useTemplateRef<{ $el?: unknown }>('containerRef');
+// 存量老章节缺省后端尺寸时的客户端实测宽高比缓存，用于动态更新中位数估算。
 const measuredRatios = ref<Record<number, number>>({});
+// 超长章节仅挂载当前与前瞻窗内的 <img>，外层容器保留 aspect-ratio 占位不塌陷。
 const mountedIndices = shallowRef<Set<number>>(new Set());
-const goTo = useVGoTo();
 const isUserSliding = ref(false);
+// 挂载初值即为 true，拦截续读落地前的首帧 IO 回调，防止将目标页覆盖回第 0 页。
 const isRestoring = ref(true);
 
 const intersectingIndices = new Set<number>();
 const elementIndexMap = new WeakMap<Element, number>();
+
 let observer: IntersectionObserver | null = null;
 let syncFrame = 0;
 let settleFrame = 0;
 let restoreFrame = 0;
 let lastScrollY = 0;
 let disposed = false;
+
+// 经函数读取以避开 TS 跨 await 控制流窄化误判 disposed 恒为 false。
 const isDisposed = (): boolean => disposed;
 
 const handlePageLoaded = (index: number, dimensions: { width: number; height: number }) => {
   if (isDisposed()) return;
   const page = props.pages[index];
+  // 后端已下发宽高时首帧即由 CSS aspect-ratio 锁定高度，无需估算回填或滚动补偿。
   if (page?.width && page.height) return;
   if (dimensions.width <= 0 || dimensions.height <= 0) return;
 
+  // 仅测当前锚点页视口 top 差值：一次覆盖上方多页与中位数联动位移，且避免与浏览器 overflow-anchor 叠补。
   const activeEl = sheetRefs.value[currentIndex.value];
   const activeTopBefore = activeEl?.getBoundingClientRect().top;
 
@@ -82,6 +95,7 @@ const handlePageLoaded = (index: number, dimensions: { width: number; height: nu
       });
       if (delta !== 0) {
         window.scrollBy(0, delta);
+        // 同步基准 scrollY，避免程序性补偿滚动被下一帧误判为反向阅读。
         lastScrollY = Math.max(0, window.scrollY);
       }
     });
@@ -108,6 +122,7 @@ const chapterMedianRatio = computed(() => {
   return computeMedianAspectRatio(ratios);
 });
 
+// 占位宽高比优先级：后端持久化宽高 > 客户端已加载实测比 > 章节动态中位数兜底。
 const getPageAspectRatio = (index: number): number => {
   const page = props.pages[index];
   if (page?.width && page.height) {
@@ -135,6 +150,7 @@ const estimatePageHeight = (index: number): number => {
   return getContainerWidth() / getPageAspectRatio(index);
 };
 
+// 按视口空间前瞻预算（配页数上下限护栏）生成预加载队列，并同步离屏 DOM 回收窗。
 const syncPreloadWindow = (overrideVisible?: Array<number>) => {
   if (isDisposed()) return;
   const totalPages = chapterLength.value;
@@ -169,11 +185,13 @@ const syncPreloadWindow = (overrideVisible?: Array<number>) => {
     policy,
   });
 
+  // 先更新挂载窗再下发目标：调度器按 mounted ∪ targets 回收缓存，逆序会误删刚入窗页。
   mountedIndices.value = nextMounted;
   loader.setMountedIndices(nextMounted);
   loader.setTargets(targets);
 };
 
+// rAF 节流收敛滚动/缩放/IO 信号，用 0.35*vh 重心线与触底判定替代 0.5 阈值以适配超长条漫。
 const updateActivePageAndWindow = () => {
   syncFrame = 0;
   if (isDisposed() || isUserSliding.value || isRestoring.value) return;
@@ -189,6 +207,7 @@ const updateActivePageAndWindow = () => {
   const docHeight = document.documentElement.scrollHeight;
   const atDocumentBottom = docHeight > 0 && y + viewportHeight >= docHeight - BOTTOM_THRESHOLD_PX;
 
+  // PERF: 仅测量当前相交页的布局几何，避免长章节每帧全量 getBoundingClientRect()；IO 未就绪时回退全量。
   const candidateIndices =
     intersectingIndices.size > 0
       ? [...intersectingIndices].toSorted((left, right) => left - right)
@@ -228,6 +247,7 @@ const setItemRef = (el: Element | ComponentPublicInstance | null, index: number)
   const previous = sheetRefs.value[index];
   if (!el) {
     if (previous) {
+      // 节点卸载时同步移出 IO 与相交集，防止离屏残留索引污染可见页计算。
       observer?.unobserve(previous);
       intersectingIndices.delete(index);
       sheetRefs.value[index] = undefined;
@@ -263,6 +283,7 @@ const scrollToImage = async (index: number) => {
   if (settleFrame) {
     cancelAnimationFrame(settleFrame);
   }
+  // 跳页落地后延一帧放开 isUserSliding，跳过 goTo 触发的尾随滚动事件并锁定目标页预加载。
   settleFrame = requestAnimationFrame(() => {
     settleFrame = 0;
     if (isDisposed()) return;
@@ -272,6 +293,7 @@ const scrollToImage = async (index: number) => {
 };
 
 const onSliderStart = () => {
+  // 拖动滑块期间暂停调度派发，避免快速扫过中间页浪费带宽与并发槽。
   isUserSliding.value = true;
   loader.setPaused(true);
 };
@@ -281,6 +303,7 @@ const onSliderEnd = (finalIndex: number) => {
     Math.max(0, Math.floor(finalIndex)),
     Math.max(0, chapterLength.value - 1),
   );
+  // 松手重置顺向并先切目标窗再恢复派发，确保立即抢占落点页而非继续拉取旧窗口。
   currentIndex.value = clamped;
   travelDirection.value = 1;
   syncPreloadWindow([clamped]);
@@ -289,6 +312,7 @@ const onSliderEnd = (finalIndex: number) => {
 };
 
 watch(currentIndex, (newIndex) => {
+  // 续读恢复期屏蔽进度写回，避免初始第 0 页覆盖已保存进度；拖动期实时跟随预览定位。
   if (!isRestoring.value) emit('progressChange', newIndex);
   if (isUserSliding.value) {
     const targetElement = sheetRefs.value[newIndex];
@@ -301,6 +325,7 @@ watch(currentIndex, (newIndex) => {
 watch(
   () => loader.policy.value,
   () => {
+    // 网络或省流档位切换时按新预算重算预加载与回收窗，拖动与恢复期延后至结束时同步。
     if (!isUserSliding.value && !isRestoring.value) {
       syncPreloadWindow();
     }
@@ -310,6 +335,7 @@ watch(
 onMounted(() => {
   lastScrollY = Math.max(0, window.scrollY);
 
+  // IO 仅以 threshold: 0 维护视口相交集合，不直接判页；实际当前页交由 rAF 内重心线计算。
   observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
@@ -330,6 +356,7 @@ onMounted(() => {
     },
   );
 
+  // 首轮模板 ref 回调早于 onMounted 触发，此处补注册已收集的画页节点。
   for (let index = 0; index < sheetRefs.value.length; index += 1) {
     const el = sheetRefs.value[index];
     if (el) observeElement(el, index);
@@ -338,6 +365,7 @@ onMounted(() => {
   window.addEventListener('scroll', scheduleSync, { passive: true });
   window.addEventListener('resize', scheduleSync, { passive: true });
 
+  // 续读恢复：先锚定初始页预加载并滚至目标，落地后延一帧放开 isRestoring 防首帧 IO 抢跑。
   const restoreInitialPosition = async () => {
     await nextTick();
     if (isDisposed()) return;
@@ -362,6 +390,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  // 置位 disposed 并取消全部挂起 rAF，拦截卸载后残留的 nextTick 与回调状态写入。
   disposed = true;
   observer?.disconnect();
   observer = null;
