@@ -404,7 +404,7 @@ catalogs:
       version: 1.0.0
     lucide-react:
       specifier: ^1.87.0
-      version: 1.91.0
+      version: 1.92.0
     motion:
       specifier: ^15.0.1
       version: 15.0.2
@@ -724,7 +724,7 @@ importers:
         version: 3.15.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: catalog:react
-        version: 1.91.0(@types/react@19.3.3)(react@19.3.1)
+        version: 1.92.0(@types/react@19.3.3)(react@19.3.1)
       motion:
         specifier: catalog:react
         version: 15.0.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -6816,8 +6816,8 @@ packages:
     resolution: {integrity: sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==}
     engines: {bun: '>=1.0.0', deno: '>=1.30.0', node: '>=8.0.0'}
 
-  lucide-react@1.91.0:
-    resolution: {integrity: sha512-v8ouIvdloBZ/EMVvyCNvQ9wipkMRlo0XKEotm8cQdquuZOwfhUdh8WFSdCJpejPrFGC6Pjv2PbFajRVH8oZ7Ug==}
+  lucide-react@1.92.0:
+    resolution: {integrity: sha512-132BJrvYBJKRNpi7NKbtgc/Lop5ZUIHf4QgbAObkyl3BJm14dozoOuTwxqjOitOqmaPL826wo3705qgeJmbiDQ==}
     peerDependencies:
       '@types/react': '*'
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -14569,7 +14569,7 @@ snapshots:
 
   lru.min@1.1.5: {}
 
-  lucide-react@1.91.0(@types/react@19.3.3)(react@19.3.1):
+  lucide-react@1.92.0(@types/react@19.3.3)(react@19.3.1):
     dependencies:
       react: 19.3.1
     optionalDependencies:
