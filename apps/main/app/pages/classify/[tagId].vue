@@ -231,7 +231,7 @@ useSeoMeta({
         :list-props="filterListProps"
       />
     </div>
-    <div v-if="loading" class="category-empty" role="status">
+    <div v-if="loading" class="category-loading" role="status">
       <v-progress-circular indeterminate :size="28" :width="2" />
       <p>正在寻找相关作品…</p>
     </div>
@@ -249,12 +249,13 @@ useSeoMeta({
     >
       <BookshelfDisplay :works :mobile="isMobile" />
     </WorkInfiniteScroll>
-    <div v-else class="category-empty" role="status">
-      <img :src="publicAssets.logo" alt="moelian" class="category-empty-logo" />
-      <h2>暂时没有找到相关作品</h2>
-      <p>试试减少标签，或换个关键词吧。</p>
-      <v-btn variant="text" color="primary" @click="clearFilters">查看全部作品</v-btn>
-    </div>
+    <EmptyState
+      v-else
+      title="暂时没有找到相关作品"
+      description="试试减少标签，或换个关键词吧。"
+      action-label="查看全部作品"
+      @action="clearFilters"
+    />
   </div>
 </template>
 
@@ -266,7 +267,7 @@ useSeoMeta({
 .category-infinite {
   --work-status-color: #808773;
 }
-.category-empty {
+.category-loading {
   min-height: 60vh;
   display: flex;
   flex-direction: column;
@@ -277,19 +278,7 @@ useSeoMeta({
   text-align: center;
   color: #858575;
 }
-.category-empty-logo {
-  width: 150px;
-  max-width: 50%;
-  margin-bottom: 8px;
-  opacity: 0.8;
-}
-.category-empty h2 {
-  font-family: 'Songti SC', 'SimSun', serif;
-  font-size: 22px;
-  font-weight: 500;
-  color: #70594b;
-}
-.category-empty p {
+.category-loading p {
   font-size: 13px;
 }
 .category-filters {

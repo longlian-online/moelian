@@ -38,6 +38,7 @@ import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { SitemapModule } from '#modules/sitemap/sitemap.module.ts';
 import { TagsModule } from '#modules/tags/tags.module.ts';
 import { UserAuthModule } from '#modules/user-auth/user-auth.module.ts';
+import { UserShelfModule } from '#modules/user-shelf/user-shelf.module.ts';
 import { UsersModule } from '#modules/users/users.module.ts';
 import { VerificationModule } from '#modules/verification/verification.module.ts';
 import { WorksModule } from '#modules/works/works.module.ts';
@@ -63,6 +64,7 @@ import { WorksModule } from '#modules/works/works.module.ts';
     VerificationModule,
     UsersModule,
     UserAuthModule,
+    UserShelfModule,
     SitemapModule,
     TagsModule,
     AdminsModule,

@@ -188,31 +188,65 @@ watch(
 
 const currentChapter = computed(() => chapters.value[currentChapterIndex.value]);
 
-const { getProgress, saveMangaProgress } = useReadingProgress();
-const savedProgress = getProgress('manga', chapterId.value);
-const initialPageIndex = ref(
-  savedProgress?.position.kind === 'manga' ? savedProgress.position.pageIndex : 0,
-);
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
+const authStore = useUserAuthStore();
+const shelfStore = useUserShelfStore();
+
+const resolveCloudMangaPageIndex = (workId: number | undefined): number | null => {
+  if (!authStore.isLoggedIn || !workId) return null;
+  const cached = shelfStore.getCachedProgress(workId);
+  if (
+    cached?.chapterAvailable &&
+    cached.chapterId === chapterId.value &&
+    cached.position.kind === 'manga'
+  ) {
+    return cached.position.pageIndex;
+  }
+  return null;
+};
+
+const initialPageIndex = ref(resolveCloudMangaPageIndex(chapterWork.value?.id) ?? 0);
+const readerRestoreKey = ref(0);
 const currentPageIndex = ref(initialPageIndex.value);
 
-const persistPageProgress = () => {
-  if (!currentChapter.value || !totalPageCount.value) return;
-  saveMangaProgress({
-    chapterId: chapterId.value,
-    chapterNo: currentChapter.value.sortOrder,
-    pageIndex: currentPageIndex.value,
-    totalPages: totalPageCount.value,
-  });
-};
+const { markUserProgress } = useCloudChapterProgress({
+  kind: 'manga',
+  workId: computed(() => chapterWork.value?.id ?? null),
+  chapterId,
+  loadedChapterId: computed(() => chapter.value?.chapterId ?? null),
+  contentReady: computed(() => totalPageCount.value > 0 && Boolean(currentChapter.value)),
+  readCurrentPosition: () => {
+    const totalPages = totalPageCount.value;
+    if (!currentChapter.value || totalPages === 0) return null;
+    const clampedPage = Math.min(Math.max(0, Math.floor(currentPageIndex.value)), totalPages - 1);
+    return { kind: 'manga', pageIndex: clampedPage, totalPages };
+  },
+  restorePosition: (position) => {
+    const clamped = Math.min(
+      Math.max(0, position.pageIndex),
+      Math.max(0, totalPageCount.value - 1),
+    );
+    if (clamped !== currentPageIndex.value) {
+      initialPageIndex.value = clamped;
+      currentPageIndex.value = clamped;
+      readerRestoreKey.value += 1;
+    }
+  },
+  resetLocalPosition: () => {
+    if (initialPageIndex.value !== 0 || currentPageIndex.value !== 0) {
+      initialPageIndex.value = 0;
+      currentPageIndex.value = 0;
+      readerRestoreKey.value += 1;
+    }
+  },
+});
 
 const savePageProgress = (pageIndex: number) => {
+  const changed = pageIndex !== currentPageIndex.value;
   currentPageIndex.value = pageIndex;
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(persistPageProgress, 400);
+  if (changed) {
+    markUserProgress();
+  }
 };
-
-const handlePageHide = () => persistPageProgress();
 
 const reachedChapterEnd = ref(false);
 const classificationDismissed = ref(false);
@@ -246,7 +280,6 @@ const showFloatingClassification = computed(
 );
 
 onMounted(() => {
-  window.addEventListener('pagehide', handlePageHide);
   watch(
     [currentPageIndex, totalPageCount, doublePageActive, hasSeenReadingGuide],
     ([pageIndex, count, doublePage, guideSeen]) => {
@@ -273,11 +306,6 @@ onMounted(() => {
     },
     { immediate: true, flush: 'post' },
   );
-});
-onBeforeUnmount(() => {
-  window.removeEventListener('pagehide', handlePageHide);
-  if (saveTimer) clearTimeout(saveTimer);
-  persistPageProgress();
 });
 
 const chapterSeoTitle = computed(() => {
@@ -391,7 +419,7 @@ useSeoMeta({
       :right-to-left="readingMode"
       :width="readerWidth"
     />
-    <div :key="String($route.params.id)" class="manga-reader-surface">
+    <div :key="`${String($route.params.id)}:${readerRestoreKey}`" class="manga-reader-surface">
       <MangaDoublePageReader
         v-if="doublePageActive"
         :chapters

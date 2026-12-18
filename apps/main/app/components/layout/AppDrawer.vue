@@ -1,11 +1,30 @@
 <script setup lang="ts">
 import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
+const route = useRoute();
+const router = useRouter();
 const drawer = inject('drawer-state', ref(false));
 const authStore = useUserAuthStore();
 const { user, loading, signingOut, avatarInitial } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
 const { $tip } = useNuxtApp();
+
+const activeDrawerTab = computed<string | undefined>(() => {
+  if (route.path === '/shelf') {
+    return route.query.tab === 'history' ? 'history' : 'shelf';
+  }
+  if (route.path.startsWith('/manga')) return 'manga';
+  if (route.path.startsWith('/novel')) return 'novel';
+  if (route.path.startsWith('/classify')) return 'classify';
+  if (route.path.startsWith('/setting')) return 'setting';
+  if (route.path.startsWith('/contact')) return 'contact';
+  return undefined;
+});
+
+const navigateShelfTab = (tab: 'shelf' | 'history') => {
+  drawer.value = false;
+  void router.push(tab === 'history' ? { path: '/shelf', query: { tab: 'history' } } : '/shelf');
+};
 
 const openAccountFromDrawer = (view: UserAccountDialogView) => {
   drawer.value = false;
@@ -28,7 +47,13 @@ const handleSignOut = async () => {
   <v-navigation-drawer v-model="drawer" temporary location="left" color="#fffaf1" :width="210">
     <div class="drawer-brand"><NavBrand /></div>
     <v-divider />
-    <v-tabs direction="vertical" color="#a8786f" slider-color="#a8786f" class="my-drawer-tabs">
+    <v-tabs
+      :model-value="activeDrawerTab"
+      direction="vertical"
+      color="#a8786f"
+      slider-color="#a8786f"
+      class="my-drawer-tabs"
+    >
       <v-tab value="manga" to="/manga">
         <v-icon start icon="mdi-image-multiple" />
         漫画
@@ -41,6 +66,16 @@ const handleSignOut = async () => {
         <v-icon start icon="mdi-tag" />
         分类
       </v-tab>
+      <template v-if="user">
+        <v-tab value="shelf" @click="navigateShelfTab('shelf')">
+          <v-icon start icon="mdi-bookshelf" />
+          书架
+        </v-tab>
+        <v-tab value="history" @click="navigateShelfTab('history')">
+          <v-icon start icon="mdi-history" />
+          历史
+        </v-tab>
+      </template>
       <v-tab value="setting" to="/setting">
         <v-icon start icon="mdi-cog" />
         设置

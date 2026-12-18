@@ -4,10 +4,10 @@ import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 const props = defineProps<{ compact?: boolean }>();
 const menuOpen = defineModel<boolean>('menuOpen', { default: false });
 
+const router = useRouter();
 const POPOVER_WIDTH_PX = 240;
 const VIEWPORT_EDGE_MARGIN_PX = 12;
 const HOVER_CLOSE_DELAY_MS = 150;
-
 const authStore = useUserAuthStore();
 const { user, loading, signingOut, avatarInitial } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
@@ -82,6 +82,12 @@ const handleHoverFocusOut = (event: FocusEvent) => {
   if (next instanceof Node && hoverWrap.value?.contains(next)) return;
   clearCloseTimer();
   menuOpen.value = false;
+};
+
+const navigateToShelf = (tab?: 'history') => {
+  clearCloseTimer();
+  menuOpen.value = false;
+  void router.push(tab === 'history' ? { path: '/shelf', query: { tab: 'history' } } : '/shelf');
 };
 
 const closeAndRestoreFocus = () => {
@@ -192,6 +198,7 @@ const handleSignOut = async () => {
 
           <UserAccountMenuActions
             :disabled="signingOut"
+            @navigate-shelf="navigateToShelf"
             @open-view="openAccountView"
             @sign-out="handleSignOut"
           />
@@ -236,6 +243,7 @@ const handleSignOut = async () => {
 
         <UserAccountMenuActions
           :disabled="signingOut"
+          @navigate-shelf="navigateToShelf"
           @open-view="openAccountView"
           @sign-out="handleSignOut"
         />

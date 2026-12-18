@@ -41,9 +41,9 @@
 
 ## Prisma 数据访问与类型真源纪律
 
-- **按查询复杂度抽离 Repository（深模块原则）**：常规 CRUD、软删除读写、简单联表、短小 `FOR UPDATE` 行锁与单句 `$queryRaw` 由 `Service` 直接注入 `DB_CLIENT` 调用 Prisma，不为薄转发新建 `Repository`（跨模块行锁如 `ChaptersService.lockInTx` 随表归属暴露）。仅当模块承载重原生 CTE、分区表聚合或多维动态筛选分段排序时（当前仅 `analytics` 与 `works`），抽离纯深度查询 `*.repository.ts`。
-- **表写归属与跨模块读写**：每张活跃主表保持单一模块**写**归属（`AdminRefreshSession` 与 `UserSession` 独属 `modules/sessions/`，`User` 独属 `modules/users/`；唯一多写例外为 `workTag` 由 `tags` 与 `works` 共同维护；跨模块原子写入经归属 `Service` 的 `*InTx` 方法）。跨模块只读优先复用归属 `Service`；轻量存在性查询、悲观读锁或防循环依赖场景允许在 `Service` / `Repository` 直接经 `DB_CLIENT` / `tx` 只读访问。
-- **横切底座扩展**：邮件投递抽象位于 `src/infra/mail/`（`disabled` / `file` / `smtp`），读者会话守卫（`UserAuthGuard` + `UserSessionVerifierRegistry`）与分布式限流存储（`RedisThrottlerStorage`）位于 `src/infra/security/`；读者业务模块平级拆分为 `modules/{users,verification,user-auth}`。
+- **按查询复杂度抽离 Repository（深模块原则）**：常规 CRUD、软删除读写、简单联表、短小 `FOR UPDATE` 行锁与单句 `$queryRaw` 由 `Service` 直接注入 `DB_CLIENT` 调用 Prisma，不为薄转发新建 `Repository`（跨模块行锁如 `ChaptersService.lockInTx` 随表归属暴露）。仅当模块承载重原生 CTE、分区表聚合或多维动态筛选分段排序时（当前仅 `analytics`、`works` 与 `user-shelf`），抽离纯深度查询 `*.repository.ts`。
+- **表写归属与跨模块读写**：每张活跃主表保持单一模块**写**归属（`AdminRefreshSession` 与 `UserSession` 独属 `modules/sessions/`，`User` 独属 `modules/users/`，`UserShelfItem` 与 `UserReadingHistory` 独属 `modules/user-shelf/`；唯一多写例外为 `workTag` 由 `tags` 与 `works` 共同维护；跨模块原子写入经归属 `Service` 的 `*InTx` 方法）。跨模块只读优先复用归属 `Service`；轻量存在性查询、悲观读锁或防循环依赖场景允许在 `Service` / `Repository` 直接经 `DB_CLIENT` / `tx` 只读访问。
+- **横切底座扩展**：邮件投递抽象位于 `src/infra/mail/`（`disabled` / `file` / `smtp`），读者会话守卫（`UserAuthGuard` + `UserSessionVerifierRegistry`）与分布式限流存储（`RedisThrottlerStorage`）位于 `src/infra/security/`；读者业务模块平级拆分为 `modules/{users,verification,user-auth,user-shelf}`。
 - **类型与动态条件真源**：带 `include`/`select` 的查询对象声明为 `satisfies Prisma.XxxInclude / XxxSelect` 并经 `Prisma.XxxGetPayload` 派生返回类型；写参用 `Pick<Model, ...>`（`Json` 列覆写为 `Prisma.InputJsonValue`）；可选标量直接透传 `undefined`；模糊匹配与排除统一复用 `@moelian/db` 导出的 `containsFilter` / `notFilter`。
 - **站点时区真源**：业务层、原生 SQL（`AT TIME ZONE ${SITE_TIME_ZONE}`）与 Cron 统一从 `@moelian/contracts/common` 引用 `SITE_TIME_ZONE` 与 `siteDayRange`，禁止硬编码 `'Asia/Shanghai'`。
 

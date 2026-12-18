@@ -11,6 +11,8 @@ interface Props {
   showTitle?: boolean;
   showSpineText?: boolean;
   to?: string;
+  selectable?: boolean;
+  selected?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -27,7 +29,9 @@ const emit = defineEmits<{
 
 defineSlots<{ overlay?(): unknown }>();
 
-const linkComponent = computed(() => (props.to ? resolveComponent('NuxtLink') : 'div'));
+const linkComponent = computed(() =>
+  props.to ? resolveComponent('NuxtLink') : props.selectable ? 'button' : 'div',
+);
 
 const resolvedCoverUrl = computed(() => {
   if (props.loading) return '';
@@ -89,7 +93,9 @@ const handleClick = (event?: Event) => {
         :is="linkComponent"
         class="book-cover-link"
         :to
-        :aria-label="to ? `查看${title}` : undefined"
+        :type="!to && selectable ? 'button' : undefined"
+        :aria-label="to ? `查看${title}` : selectable ? `选择${title}` : undefined"
+        :aria-pressed="!to && selectable ? Boolean(selected) : undefined"
         @click="handleClick($event)"
       >
         <div class="book-body">
@@ -188,9 +194,19 @@ const handleClick = (event?: Event) => {
   display: block;
   width: 100%;
   height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: inherit;
   cursor: pointer;
   color: inherit;
   text-decoration: none;
+}
+
+.book-cover-link:focus-visible {
+  outline: 2px solid #b36550;
+  outline-offset: 4px;
+  border-radius: 6px;
 }
 
 .book-body {

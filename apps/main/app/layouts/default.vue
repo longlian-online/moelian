@@ -48,6 +48,7 @@ watch(
       'classify-layout': route.path.startsWith('/classify'),
       'contact-layout': route.name === 'contact',
       'search-layout': route.name === 'search',
+      'shelf-layout': route.name === 'shelf',
       'mobile-novel-reader-layout': isMobile && route.meta.readerTheme === 'novel',
       'manga-reader-layout': route.meta.readerTheme === 'manga',
     }"
@@ -103,7 +104,8 @@ watch(
   padding-bottom: 0;
   background: #fdfaf8;
 }
-.search-layout .v-main {
+.search-layout .v-main,
+.shelf-layout .v-main {
   padding-bottom: 0;
   background: #f9f5ee;
 }

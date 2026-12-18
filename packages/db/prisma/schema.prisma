@@ -1,4 +1,4 @@
-// 伴生约束（5 条部分唯一索引、6 条 CHECK）与 AnalyticsEvent 月分区见 v2_terminal_schema、add_user_accounts、drop_user_username 与 add_manga_resource_meta 迁移。
+// 伴生约束（5 条部分唯一索引、8 条 CHECK）与 AnalyticsEvent 月分区见 v2_terminal_schema、add_user_accounts、drop_user_username、add_manga_resource_meta 与 add_user_shelf_history 迁移。
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
@@ -63,7 +63,9 @@ model User {
   updated_at        DateTime      @updatedAt @db.Timestamptz(3)
   deleted_at        DateTime?     @db.Timestamptz(3)
 
-  sessions UserSession[]
+  sessions         UserSession[]
+  shelfItems       UserShelfItem[]
+  readingHistories UserReadingHistory[]
 
   @@index([deleted_at, status])
 }
@@ -82,6 +84,41 @@ model UserSession {
 
   @@index([user_id, revoked_at])
   @@index([expires_at])
+}
+
+model UserShelfItem {
+  user_id  Int
+  work_id  Int
+  saved_at DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  work Work @relation(fields: [work_id], references: [id], onDelete: Cascade)
+
+  @@id([user_id, work_id])
+  @@index([user_id, saved_at(sort: Desc), work_id(sort: Desc)])
+  @@index([work_id])
+}
+
+model UserReadingHistory {
+  user_id            Int
+  work_id            Int
+  chapter_id         Int?
+  manga_page_index   Int?
+  manga_total_pages  Int?
+  novel_percentage   Float?
+  novel_anchor_index Int?
+  novel_offset_ratio Float?
+  last_read_at       DateTime @default(now()) @db.Timestamptz(3)
+  updated_at         DateTime @updatedAt @db.Timestamptz(3)
+
+  user    User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  work    Work     @relation(fields: [work_id], references: [id], onDelete: Cascade)
+  chapter Chapter? @relation(fields: [chapter_id], references: [id], onDelete: SetNull)
+
+  @@id([user_id, work_id])
+  @@index([user_id, last_read_at(sort: Desc), work_id(sort: Desc)])
+  @@index([work_id])
+  @@index([chapter_id])
 }
 
 enum ContentType {
@@ -133,6 +170,8 @@ model Work {
   chapters                        Chapter[]
   workTags                        WorkTag[]
   readerClassificationSubmissions ReaderClassificationSubmission[]
+  shelfItems                      UserShelfItem[]
+  readingHistories                UserReadingHistory[]
 
   @@index([content_type, status, deleted_at, last_chapter_published_at(sort: Desc)])
   @@index([content_type, status, deleted_at, created_at(sort: Desc)])
@@ -159,6 +198,7 @@ model Chapter {
   product                         Resource?                        @relation(fields: [product_id], references: [id], onDelete: SetNull)
   uploader                        Admin?                           @relation(fields: [uploader_id], references: [id], onDelete: SetNull)
   readerClassificationSubmissions ReaderClassificationSubmission[]
+  readingHistories                UserReadingHistory[]
 
   @@index([work_id, deleted_at, status, sort_order, id])
   @@index([work_id, deleted_at, published_at(sort: Desc)])
