@@ -392,7 +392,7 @@ useSeoMeta({
       :width="readerWidth"
     />
     <div :key="String($route.params.id)" class="manga-reader-surface">
-      <TwoPageReader
+      <MangaDoublePageReader
         v-if="doublePageActive"
         :chapters
         :pages="sortedPages"
@@ -400,7 +400,7 @@ useSeoMeta({
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
       />
-      <OnePageReader
+      <MangaVerticalReader
         v-if="!doublePageActive && !scrollDirection"
         :chapters
         :pages="sortedPages"
@@ -422,8 +422,8 @@ useSeoMeta({
             />
           </div>
         </template>
-      </OnePageReader>
-      <SinglePageReader
+      </MangaVerticalReader>
+      <MangaSinglePageReader
         v-if="!doublePageActive && scrollDirection"
         :chapters
         :pages="sortedPages"
