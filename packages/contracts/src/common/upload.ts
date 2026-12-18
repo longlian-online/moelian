@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
 import { ContentType } from './enums.ts';
+import {
+  hasIncompleteImageDimensions,
+  ImageDimensionsSchema,
+  ImageDimensionValueSchema,
+  INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
+  MAX_IMAGE_CANVAS_EDGE,
+} from './image-dimensions.ts';
 import { NOVEL_INDEX_FILENAME, NOVEL_INDEX_MAX_BYTES } from './novel.ts';
 import { MAX_INT32 } from './primitives.ts';
 
@@ -18,7 +25,7 @@ export const UPLOAD_LIMITS = {
   MAX_ARCHIVE_NESTING_DEPTH: 2,
   MAX_ARCHIVE_UNCOMPRESSED_BYTES: 2 * 1024 * 1024 * 1024,
   MAX_ARCHIVE_COMPRESSION_RATIO: 100,
-  MAX_IMAGE_CANVAS_EDGE: 16_383,
+  MAX_IMAGE_CANVAS_EDGE,
   MAX_IMAGE_FAST_PATH_PIXELS: 60_000_000,
   MAX_LONG_STRIP_SLICE_HEIGHT: 4000,
   MAX_IN_FLIGHT_DECODE_PIXELS: 80_000_000,
@@ -71,19 +78,9 @@ export const UPLOAD_FILE_NAME_PATTERN = new RegExp(
 );
 const MANGA_PAGE_STEM_PATTERN = new RegExp(`^\\d{${UPLOAD_LIMITS.MANGA_PAGE_PAD_LENGTH}}$`);
 
-export const MangaPageDimensionValueSchema = z
-  .number()
-  .int()
-  .positive('图片尺寸必须为正整数')
-  .max(
-    UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE,
-    `图片单边尺寸不能超过 ${UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE}px`,
-  );
+export const MangaPageDimensionValueSchema = ImageDimensionValueSchema;
 
-export const MangaPageDimensionsSchema = z.object({
-  width: MangaPageDimensionValueSchema,
-  height: MangaPageDimensionValueSchema,
-});
+export const MangaPageDimensionsSchema = ImageDimensionsSchema;
 export type MangaPageDimensions = z.infer<typeof MangaPageDimensionsSchema>;
 
 export const MangaPageDimensionsMapSchema = z.record(
@@ -109,13 +106,6 @@ export const ChapterUploadFileSchema = z.object({
   height: MangaPageDimensionValueSchema.optional(),
 });
 export type ChapterUploadFile = z.infer<typeof ChapterUploadFileSchema>;
-
-export const INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE = '图片宽高必须成对提供' as const;
-
-export const hasIncompleteImageDimensions = (dimensions: {
-  width?: number;
-  height?: number;
-}): boolean => (dimensions.width === undefined) !== (dimensions.height === undefined);
 
 export const ChapterUploadFilesSchema = z
   .array(ChapterUploadFileSchema)

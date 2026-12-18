@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { PublicChapterContent } from '@moelian/contracts/public';
-import { createChapterPrefetchStore } from '~/lib/manga/chapter-prefetch';
+import { createChapterPrefetchStore } from '~/lib/reader/chapter-prefetch';
 
 const createMangaChapterContent = (
   chapterId: number,
@@ -119,5 +119,60 @@ describe('createChapterPrefetchStore', () => {
     await store.fetchChapter(4, recoveryFetcher);
     expect(recoveryFetcher).toHaveBeenCalledTimes(1);
     expect(preloadedUrls).toEqual([]);
+  });
+
+  it('支持小说章节预取前 2 张插画并跳过纯文本块与重复 URL，且支持单次领养', async () => {
+    const preloadedUrls: Array<string> = [];
+    const preloadedImages = new Map<string, HTMLImageElement>();
+    const store = createChapterPrefetchStore({
+      preloadImage: (url) => {
+        preloadedUrls.push(url);
+        const fakeImg = { src: url } as unknown as HTMLImageElement;
+        preloadedImages.set(url, fakeImg);
+        return fakeImg;
+      },
+    });
+
+    const novelChapter: PublicChapterContent = {
+      chapterId: 10,
+      contentType: 'Novel',
+      pageCount: null,
+      wordCount: 500,
+      work: {
+        id: 2,
+        title: '测试小说',
+        author: '作者',
+        serialStatus: 'Serializing',
+      },
+      novel: {
+        blocks: [
+          { type: 'text', content: '第一章正文' },
+          { type: 'img', url: 'https://cdn.example.com/illus-1.webp', width: 900, height: 1200 },
+          { type: 'text', content: '第二段正文' },
+          { type: 'img', url: 'https://cdn.example.com/illus-2.webp', width: 900, height: 1200 },
+          { type: 'img', url: 'https://cdn.example.com/illus-3.webp', width: 900, height: 1200 },
+        ],
+      },
+      chapters: [{ id: 10, title: '第一章', sortOrder: 1, pageCount: null, wordCount: 500 }],
+    };
+
+    const fetcher = vi.fn<() => Promise<PublicChapterContent>>(async () => novelChapter);
+    await store.prefetchChapter(10, fetcher);
+
+    expect(preloadedUrls).toEqual([
+      'https://cdn.example.com/illus-1.webp',
+      'https://cdn.example.com/illus-2.webp',
+    ]);
+    expect(store.consumePrefetchedImage('https://cdn.example.com/illus-1.webp')).toBe(
+      preloadedImages.get('https://cdn.example.com/illus-1.webp'),
+    );
+    expect(store.consumePrefetchedImage('https://cdn.example.com/illus-1.webp')).toBeUndefined();
+    expect(store.consumePrefetchedImage('https://cdn.example.com/illus-2.webp')).toBe(
+      preloadedImages.get('https://cdn.example.com/illus-2.webp'),
+    );
+
+    const fetched = await store.fetchChapter(10, fetcher);
+    expect(fetched).toBe(novelChapter);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

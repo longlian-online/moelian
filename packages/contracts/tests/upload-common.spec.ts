@@ -7,6 +7,8 @@ import {
   ChapterUploadFilesSchema,
   ContentType,
   hasIncompleteImageDimensions,
+  ImageDimensionsSchema,
+  ImageDimensionValueSchema,
   INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
   isAllowedMangaExt,
   isAllowedNovelImageExt,
@@ -15,6 +17,8 @@ import {
   MANGA_ALLOWED_EXTS,
   MangaPageDimensionsMapSchema,
   MangaPageDimensionsSchema,
+  MangaPageDimensionValueSchema,
+  MAX_IMAGE_CANVAS_EDGE,
   MAX_INT32,
   NOVEL_IMAGE_ALLOWED_EXTS,
   NOVEL_INDEX_MAX_BYTES,
@@ -168,6 +172,9 @@ describe('upload common SSOT', () => {
     expect(oversizedIndex.valid).toBe(false);
     expect(oversizedIndex.issues[0]?.code).toBe('NOVEL_INDEX_TOO_LARGE');
 
+    expect(MangaPageDimensionValueSchema).toBe(ImageDimensionValueSchema);
+    expect(MangaPageDimensionsSchema).toBe(ImageDimensionsSchema);
+    expect(UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE).toBe(MAX_IMAGE_CANVAS_EDGE);
     expect(MangaPageDimensionsSchema.parse({ width: 1200, height: 1700 })).toEqual({
       width: 1200,
       height: 1700,

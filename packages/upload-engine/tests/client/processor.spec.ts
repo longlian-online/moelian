@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { countNovelWords, NovelIndexSchema, UPLOAD_LIMITS } from '@moelian/contracts/common';
 
@@ -235,14 +235,21 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
     expect(NovelIndexSchema.parse(docxRes.blocks)).toEqual([
       { type: 'text', content: '001' },
       { type: 'text', content: 'Hello World' },
-      { type: 'img', url: 'placeholder_1' },
+      { type: 'img', url: 'placeholder_1', width: 16, height: 16 },
       { type: 'text', content: '表格段落内容' },
-      { type: 'img', url: 'placeholder_2' },
+      { type: 'img', url: 'placeholder_2', width: 20, height: 12 },
     ]);
-    expect(docxRes.images.map((img) => img.storageName)).toEqual([
-      'placeholder_1.png',
-      'placeholder_2.png',
+    expect(
+      docxRes.images.map((img) => ({
+        storageName: img.storageName,
+        width: img.width,
+        height: img.height,
+      })),
+    ).toEqual([
+      { storageName: 'placeholder_1.png', width: 16, height: 16 },
+      { storageName: 'placeholder_2.png', width: 20, height: 12 },
     ]);
+    expect(JSON.parse(new TextDecoder().decode(docxRes.indexJsonBytes))).toEqual(docxRes.blocks);
     expect(docxRes.wordCount).toBe(countNovelWords(docxRes.blocks));
     expect(new TextDecoder().decode(docxRes.indexJsonBytes)).not.toContain('base64');
 
@@ -279,10 +286,13 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
 
     expect(NovelIndexSchema.parse(epubRes.blocks)).toEqual([
       { type: 'text', content: '第一幕正文段落。' },
-      { type: 'img', url: 'placeholder_1' },
+      { type: 'img', url: 'placeholder_1', width: 24, height: 24 },
       { type: 'text', content: '第二幕收束段落。' },
     ]);
     expect(epubRes.images.map((img) => img.storageName)).toEqual(['placeholder_1.png']);
+    expect(epubRes.images[0]?.width).toBe(24);
+    expect(epubRes.images[0]?.height).toBe(24);
+    expect(JSON.parse(new TextDecoder().decode(epubRes.indexJsonBytes))).toEqual(epubRes.blocks);
     expect(new TextDecoder().decode(epubRes.indexJsonBytes)).not.toContain('不应该进入正文');
     expect(new TextDecoder().decode(epubRes.indexJsonBytes)).not.toContain('base64');
 
@@ -360,5 +370,73 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       { type: 'text', content: '第二段正文。' },
     ]);
     expect(txtRes.images).toEqual([]);
+  });
+
+  it('preserves dimensions for duplicate novel images, uses createImageBitmap for JPEG EXIF, and omits oversized dimensions', async () => {
+    const processor = getNodeTestProcessor();
+    const repeatedPng = createSyntheticPng(30, 45);
+    const oversizedPng = makeHeaderPng(UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE + 1, 800);
+    const jpegBytes = createSyntheticJpeg();
+
+    const repeatedDocxXml = [
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">',
+      '  <w:body>',
+      '    <w:p><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r></w:p>',
+      '    <w:p><w:r><w:t>中间段</w:t></w:r></w:p>',
+      '    <w:p><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r></w:p>',
+      '    <w:p><w:r><w:drawing><a:blip r:embed="rId2"/></w:drawing></w:r></w:p>',
+      '    <w:p><w:r><w:drawing><a:blip r:embed="rId3"/></w:drawing></w:r></w:p>',
+      '  </w:body>',
+      '</w:document>',
+    ].join('\n');
+    const repeatedRelsXml = [
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+      '  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/repeat.png"/>',
+      '  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/huge.png"/>',
+      '  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/rotated.jpg"/>',
+      '</Relationships>',
+    ].join('\n');
+    const docxBytes = buildRawZip([
+      { name: 'word/document.xml', data: new TextEncoder().encode(repeatedDocxXml) },
+      { name: 'word/_rels/document.xml.rels', data: new TextEncoder().encode(repeatedRelsXml) },
+      { name: 'word/media/repeat.png', data: repeatedPng },
+      { name: 'word/media/huge.png', data: oversizedPng },
+      { name: 'word/media/rotated.jpg', data: jpegBytes },
+    ]);
+
+    const closeSpy = vi.fn<() => void>();
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn<() => Promise<{ width: number; height: number; close: () => void }>>(async () => ({
+        width: 640,
+        height: 960,
+        close: closeSpy,
+      })),
+    );
+    try {
+      const res = await processor.processNovelDocument({
+        format: 'docx',
+        bytes: docxBytes,
+        fileName: 'repeated.docx',
+      });
+
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+      expect(NovelIndexSchema.parse(res.blocks)).toEqual([
+        { type: 'img', url: 'placeholder_1', width: 30, height: 45 },
+        { type: 'text', content: '中间段' },
+        { type: 'img', url: 'placeholder_1', width: 30, height: 45 },
+        { type: 'img', url: 'placeholder_2' },
+        { type: 'img', url: 'placeholder_3', width: 640, height: 960 },
+      ]);
+      expect(res.images).toHaveLength(3);
+      expect(res.images[1]?.width).toBeUndefined();
+      expect(res.images[1]?.height).toBeUndefined();
+      expect(res.images[2]?.width).toBe(640);
+      expect(res.images[2]?.height).toBe(960);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

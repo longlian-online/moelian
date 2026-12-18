@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import type { PublicChapterMangaPage, PublicWorkChapterItem } from '@moelian/contracts/public';
-import { computeMedianAspectRatio } from '~/lib/manga/preload-policy';
-import type { ReadingDirection } from '~/lib/manga/preload-policy';
 import {
   buildVerticalPreloadTargets,
-  computeAnchoredScrollDelta,
   computeVerticalMountedIndices,
   resolveVerticalActivePage,
 } from '~/lib/manga/vertical-tracking';
 import type { VerticalPageRect } from '~/lib/manga/vertical-tracking';
+import { computeAnchoredScrollDelta, computeMedianAspectRatio } from '~/lib/reader/preload-policy';
+import type { ReadingDirection } from '~/lib/reader/preload-policy';
 
 const props = withDefaults(
   defineProps<{
@@ -102,7 +101,7 @@ const handlePageLoaded = (index: number, dimensions: { width: number; height: nu
   }
 };
 
-const loader = useMangaImageLoader(() => props.pages, {
+const loader = useReaderImageLoader(() => props.pages, {
   onPageLoaded: handlePageLoaded,
 });
 

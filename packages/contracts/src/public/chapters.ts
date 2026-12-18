@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { publicBase } from '../base.ts';
 import {
   ContentTypeSchema,
+  ImageDimensionValueSchema,
   MangaPageDimensionValueSchema,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
@@ -25,6 +26,8 @@ export const PublicChapterNovelBlockSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('img'),
     url: z.string(),
+    width: ImageDimensionValueSchema.optional(),
+    height: ImageDimensionValueSchema.optional(),
   }),
 ]);
 export type PublicChapterNovelBlock = z.infer<typeof PublicChapterNovelBlockSchema>;

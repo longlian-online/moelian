@@ -1,5 +1,5 @@
-import type { MangaPreloadPolicy, ReadingDirection } from './preload-policy';
-import type { PreloadTarget } from './preload-scheduler';
+import type { ReaderPreloadPolicy, ReadingDirection } from '~/lib/reader/preload-policy';
+import type { PreloadTarget } from '~/lib/reader/preload-scheduler';
 
 const getSpreadPageIndices = (
   spreadIndex: number,
@@ -88,7 +88,7 @@ export const buildSinglePagePreloadTargets = (options: {
   currentIndex: number;
   totalPages: number;
   direction: ReadingDirection;
-  policy: MangaPreloadPolicy;
+  policy: ReaderPreloadPolicy;
 }): Array<PreloadTarget> =>
   buildUnitPreloadTargets({
     currentUnit: options.currentIndex,
@@ -104,7 +104,7 @@ export const buildDoublePagePreloadTargets = (options: {
   currentSpreadIndex: number;
   totalPages: number;
   direction: ReadingDirection;
-  policy: MangaPreloadPolicy;
+  policy: ReaderPreloadPolicy;
 }): Array<PreloadTarget> =>
   buildUnitPreloadTargets({
     currentUnit: options.currentSpreadIndex,

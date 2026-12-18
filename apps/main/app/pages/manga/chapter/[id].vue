@@ -4,8 +4,8 @@ import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkDetail } from '@moelian/contracts/public';
 import {
   fetchChapterContentClientCached,
-  prefetchNextMangaChapter,
-} from '~/lib/manga/chapter-prefetch';
+  prefetchNextChapter,
+} from '~/lib/reader/chapter-prefetch';
 
 defineOptions({
   name: 'MangaChapterReaderPage',
@@ -63,7 +63,7 @@ if (import.meta.server && requestEvent) {
 }
 
 const { isMobile } = useDevice();
-const preloadPolicy = useMangaPreloadPolicy();
+const preloadPolicy = useReaderPreloadPolicy();
 const topVisible = ref(false);
 const readerMenu = ref(false);
 const boundaryMessage = ref('');
@@ -300,7 +300,7 @@ onMounted(() => {
         : SINGLE_PREFETCH_LEAD_PAGES;
       const lastVisiblePageIndex = doublePage ? Math.min(count - 1, pageIndex + 1) : pageIndex;
       if (lastVisiblePageIndex < count - prefetchLeadPages) return;
-      void prefetchNextMangaChapter(upcoming.id, () =>
+      void prefetchNextChapter(upcoming.id, () =>
         publicApi.chapters.getContent({ params: { id: upcoming.id } }),
       );
     },

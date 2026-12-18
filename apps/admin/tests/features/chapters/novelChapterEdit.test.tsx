@@ -82,6 +82,8 @@ describe('NovelBlockEditor 纯函数契约', () => {
         type: 'img',
         url: 'https://cos.example/ExtractNovel/1/placeholder_1.webp?sign=abc',
         imageKey: 'placeholder_1',
+        width: 1080,
+        height: 1520,
       },
       {
         type: 'img',
@@ -97,7 +99,7 @@ describe('NovelBlockEditor 纯函数契约', () => {
     expect(built.items).toHaveLength(3);
     expect(toNovelIndexBlocks(built.items)).toEqual([
       { type: 'text', content: '第一段' },
-      { type: 'img', url: 'placeholder_1' },
+      { type: 'img', url: 'placeholder_1', width: 1080, height: 1520 },
       { type: 'img', url: 'placeholder_2' },
     ]);
 
@@ -272,6 +274,8 @@ describe('NovelChapterEditDialog', () => {
                 type: 'img',
                 url: 'https://cos.example/ExtractNovel/1/placeholder_1.webp?q-signature=secret',
                 imageKey: 'placeholder_1',
+                width: 1080,
+                height: 1520,
               },
             ],
           });
@@ -297,10 +301,11 @@ describe('NovelChapterEditDialog', () => {
     expect(
       await screen.findByText('当前章节已发布上线，保存后读者端将即时呈现最新正文。'),
     ).toBeTruthy();
-    expect(await screen.findByText('插图 · placeholder_1')).toBeTruthy();
+    expect(await screen.findByText('插图 · placeholder_1 · 1080×1520')).toBeTruthy();
     expect(screen.getByTestId('novel-editor-word-count').textContent).toBe('共 6 字');
 
     await user.click(screen.getByRole('tab', { name: '逐段' }));
+    expect(screen.getByText('插图 · placeholder_1 · 1080×1520')).toBeTruthy();
     const firstTextarea = screen.getByLabelText('第 1 段正文');
     await user.clear(firstTextarea);
     await user.type(firstTextarea, '修订后的正文');
@@ -321,7 +326,7 @@ describe('NovelChapterEditDialog', () => {
       blocks: [
         { type: 'text', content: '修订后的正文' },
         { type: 'text', content: '追加段落' },
-        { type: 'img', url: 'placeholder_1' },
+        { type: 'img', url: 'placeholder_1', width: 1080, height: 1520 },
       ],
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
@@ -637,7 +642,16 @@ describe('WorkChaptersTab & ChapterPreviewModal 小说改字入口接线', () =>
             title: '第一章 雨夜',
             contentType: ContentType.Novel,
             wordCount: 5,
-            blocks: [{ type: 'text', content: '预览内正文' }],
+            blocks: [
+              { type: 'text', content: '预览内正文' },
+              {
+                type: 'img',
+                url: 'https://cos.example/ExtractNovel/1/placeholder_1.webp',
+                imageKey: 'placeholder_1',
+                width: 1080,
+                height: 1520,
+              },
+            ],
           });
         }
         return jsonResponse({}, 404);
@@ -670,6 +684,10 @@ describe('WorkChaptersTab & ChapterPreviewModal 小说改字入口接线', () =>
     await user.click(screen.getByRole('button', { name: '预览 第一章 雨夜' }));
     const previewModal = await screen.findByTestId('novel-chapter-preview-modal');
     expect(previewModal.textContent).toContain('预览内正文');
+    const previewImg = previewModal.querySelector('img');
+    expect(previewImg?.getAttribute('width')).toBe('1080');
+    expect(previewImg?.getAttribute('height')).toBe('1520');
+    expect(previewImg?.style.aspectRatio).toBe('1080 / 1520');
 
     await user.click(screen.getByRole('button', { name: '编辑正文' }));
     const editDialog = await screen.findByTestId('novel-chapter-edit-dialog');

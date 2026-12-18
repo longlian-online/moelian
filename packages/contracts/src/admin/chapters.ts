@@ -8,6 +8,7 @@ import {
   ChapterUploadFilesSchema,
   createPaginatedSchema,
   hasIncompleteImageDimensions,
+  ImageDimensionValueSchema,
   INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
   IsoDateTimeSchema,
   MangaPageDimensionValueSchema,
@@ -86,6 +87,8 @@ export const AdminChapterPreviewNovelBlockSchema = z.discriminatedUnion('type', 
     type: z.literal('img'),
     url: z.string().min(1),
     imageKey: z.string().regex(NOVEL_IMAGE_NAME_PATTERN).optional(),
+    width: ImageDimensionValueSchema.optional(),
+    height: ImageDimensionValueSchema.optional(),
   }),
 ]);
 export type AdminChapterPreviewNovelBlock = z.infer<typeof AdminChapterPreviewNovelBlockSchema>;

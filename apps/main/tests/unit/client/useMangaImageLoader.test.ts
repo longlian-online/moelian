@@ -4,10 +4,10 @@ import { computed, createApp, defineComponent, h, nextTick, ref } from 'vue';
 import type { Ref } from 'vue';
 
 import { useDiscreteMangaReader } from '~/composables/useDiscreteMangaReader';
-import { useMangaImageLoader } from '~/composables/useMangaImageLoader';
-import { useMangaPreloadPolicy } from '~/composables/useMangaPreloadPolicy';
+import { useReaderImageLoader } from '~/composables/useReaderImageLoader';
+import { useReaderPreloadPolicy } from '~/composables/useReaderPreloadPolicy';
 import { buildSinglePagePreloadTargets } from '~/lib/manga/discrete-window';
-import { IDLE_MANGA_PAGE_LOAD_ENTRY } from '~/lib/manga/preload-scheduler';
+import { IDLE_IMAGE_LOAD_ENTRY } from '~/lib/reader/preload-scheduler';
 
 const deviceState = vi.hoisted(() => ({
   isMobile: null as Ref<boolean> | null,
@@ -106,7 +106,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('useMangaPreloadPolicy & useMangaImageLoader & useDiscreteMangaReader', () => {
+describe('useReaderPreloadPolicy & useReaderImageLoader & useDiscreteMangaReader', () => {
   it('响应式跟踪网络切档并在卸载时解绑监听', async () => {
     const listeners = new Set<() => void>();
     const connection = {
@@ -117,7 +117,7 @@ describe('useMangaPreloadPolicy & useMangaImageLoader & useDiscreteMangaReader',
     };
     vi.stubGlobal('navigator', { connection });
 
-    const policy = mountComposable(() => useMangaPreloadPolicy());
+    const policy = mountComposable(() => useReaderPreloadPolicy());
     expect(policy.value.concurrency).toBe(2);
     expect(policy.value.allowChapterPrefetch).toBe(false);
 
@@ -138,9 +138,9 @@ describe('useMangaPreloadPolicy & useMangaImageLoader & useDiscreteMangaReader',
       { url: 'https://cdn.example.com/1.webp' },
       { url: 'https://cdn.example.com/2.webp' },
     ]);
-    const loader = mountComposable(() => useMangaImageLoader(pages));
+    const loader = mountComposable(() => useReaderImageLoader(pages));
 
-    expect(loader.getPageState(99)).toBe(IDLE_MANGA_PAGE_LOAD_ENTRY);
+    expect(loader.getPageState(99)).toBe(IDLE_IMAGE_LOAD_ENTRY);
 
     loader.setTargets([{ index: 0, priority: 'high', shouldDecode: true }]);
     expect(FakeImage.instances).toHaveLength(1);
@@ -220,5 +220,33 @@ describe('useMangaPreloadPolicy & useMangaImageLoader & useDiscreteMangaReader',
       expect(reader.loader.getPageState(0).status).toBe('ready');
     });
     expect(FakeImage.instances.at(-1)?.src).toBe('https://cdn.example.com/2.webp');
+  });
+
+  it('同章重复插画 URL 按出现序号独立建槽，不互相抢占活 HTMLImageElement', async () => {
+    const repeatedIllustrations = ref([
+      { url: 'https://cdn.example.com/repeated.webp' },
+      { url: 'https://cdn.example.com/repeated.webp' },
+    ]);
+    const loader = mountComposable(() => useReaderImageLoader(repeatedIllustrations));
+    loader.setMountedIndices(new Set([0, 1]));
+    loader.setTargets([
+      { index: 0, priority: 'high', shouldDecode: true },
+      { index: 1, priority: 'auto', shouldDecode: true },
+    ]);
+
+    expect(FakeImage.instances).toHaveLength(2);
+    FakeImage.instances[0]?.succeed(800, 1200);
+    FakeImage.instances[1]?.succeed(800, 1200);
+
+    await vi.waitFor(() => {
+      expect(loader.getPageState(0).status).toBe('ready');
+      expect(loader.getPageState(1).status).toBe('ready');
+    });
+
+    const firstEl = loader.getImageElement(0);
+    const secondEl = loader.getImageElement(1);
+    expect(firstEl).toBeDefined();
+    expect(secondEl).toBeDefined();
+    expect(firstEl).not.toBe(secondEl);
   });
 });

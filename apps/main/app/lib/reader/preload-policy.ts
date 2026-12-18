@@ -5,7 +5,7 @@ export interface NetworkConnectionHint {
   effectiveType?: string;
 }
 
-export interface MangaPreloadPolicy {
+export interface ReaderPreloadPolicy {
   concurrency: number;
   verticalAheadScreens: number;
   verticalBehindScreens: number;
@@ -46,7 +46,7 @@ const CONSTRAINED_POLICY = {
   recycleThreshold: 36,
   recycleRadius: 8,
   allowChapterPrefetch: false,
-} as const satisfies MangaPreloadPolicy;
+} as const satisfies ReaderPreloadPolicy;
 
 const MOBILE_POLICY = {
   concurrency: 3,
@@ -64,7 +64,7 @@ const MOBILE_POLICY = {
   recycleThreshold: 40,
   recycleRadius: 10,
   allowChapterPrefetch: true,
-} as const satisfies MangaPreloadPolicy;
+} as const satisfies ReaderPreloadPolicy;
 
 const DESKTOP_POLICY = {
   concurrency: 4,
@@ -82,7 +82,7 @@ const DESKTOP_POLICY = {
   recycleThreshold: 60,
   recycleRadius: 14,
   allowChapterPrefetch: true,
-} as const satisfies MangaPreloadPolicy;
+} as const satisfies ReaderPreloadPolicy;
 
 interface NetworkChangeSource {
   addEventListener: (type: 'change', listener: () => void) => void;
@@ -132,7 +132,7 @@ const isConstrainedNetwork = (hint: NetworkConnectionHint): boolean =>
 export const resolvePreloadPolicy = (
   isMobile: boolean,
   network: NetworkConnectionHint = {},
-): MangaPreloadPolicy => {
+): ReaderPreloadPolicy => {
   if (isConstrainedNetwork(network)) {
     return CONSTRAINED_POLICY;
   }
@@ -145,18 +145,30 @@ export const resolvePreloadPolicy = (
 const clampAspectRatio = (ratio: number): number =>
   Math.min(MAX_ESTIMATED_ASPECT_RATIO, Math.max(MIN_ESTIMATED_ASPECT_RATIO, ratio));
 
-export const computeMedianAspectRatio = (ratios: Array<number>): number => {
+export const computeMedianAspectRatio = (
+  ratios: Array<number>,
+  defaultRatio = DEFAULT_MANGA_ASPECT_RATIO,
+): number => {
   const valid = ratios.filter((ratio) => Number.isFinite(ratio) && ratio > 0);
   if (valid.length === 0) {
-    return DEFAULT_MANGA_ASPECT_RATIO;
+    return defaultRatio;
   }
   const sorted = valid.toSorted((left, right) => left - right);
   const middle = Math.floor(sorted.length / 2);
   const median =
     sorted.length % 2 === 1
-      ? (sorted[middle] ?? DEFAULT_MANGA_ASPECT_RATIO)
-      : ((sorted[middle - 1] ?? DEFAULT_MANGA_ASPECT_RATIO) +
-          (sorted[middle] ?? DEFAULT_MANGA_ASPECT_RATIO)) /
-        2;
+      ? (sorted[middle] ?? defaultRatio)
+      : ((sorted[middle - 1] ?? defaultRatio) + (sorted[middle] ?? defaultRatio)) / 2;
   return clampAspectRatio(median);
+};
+
+export const computeAnchoredScrollDelta = (options: {
+  activeTopBefore: number;
+  activeTopAfter: number;
+  isUserSliding: boolean;
+  isRestoring: boolean;
+}): number => {
+  if (options.isUserSliding || options.isRestoring) return 0;
+  const delta = options.activeTopAfter - options.activeTopBefore;
+  return Math.abs(delta) >= 1 ? delta : 0;
 };
