@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { resolveShelfTabLocation } from '~/lib/shelf/format';
+import type { ShelfTab } from '~/lib/shelf/format';
 import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
 const props = defineProps<{ compact?: boolean }>();
 const menuOpen = defineModel<boolean>('menuOpen', { default: false });
 
-const router = useRouter();
 const POPOVER_WIDTH_PX = 240;
 const VIEWPORT_EDGE_MARGIN_PX = 12;
 const HOVER_CLOSE_DELAY_MS = 150;
@@ -84,10 +85,10 @@ const handleHoverFocusOut = (event: FocusEvent) => {
   menuOpen.value = false;
 };
 
-const navigateToShelf = (tab?: 'history') => {
+const navigateToShelf = (tab?: ShelfTab) => {
   clearCloseTimer();
   menuOpen.value = false;
-  void router.push(tab === 'history' ? { path: '/shelf', query: { tab: 'history' } } : '/shelf');
+  void navigateTo(resolveShelfTabLocation(tab ?? 'shelf'));
 };
 
 const closeAndRestoreFocus = () => {

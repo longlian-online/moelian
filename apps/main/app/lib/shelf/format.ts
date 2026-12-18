@@ -28,10 +28,10 @@ export const resolveShelfTabLocation = (
 ): string | { path: '/shelf'; query: { tab: 'history' } } =>
   tab === 'history' ? { path: '/shelf', query: { tab: 'history' } } : '/shelf';
 
-export const resolveWorkUnit = (contentType: ContentType): string =>
+const resolveWorkUnit = (contentType: ContentType): string =>
   contentType === ContentType.Manga ? '话' : '章';
 
-export const resolveWorkRoutePrefix = (contentType: ContentType): 'manga' | 'novel' =>
+const resolveWorkRoutePrefix = (contentType: ContentType): 'manga' | 'novel' =>
   contentType === ContentType.Manga ? 'manga' : 'novel';
 
 export const resolveWorkDetailPath = (work: Pick<UserShelfWork, 'id' | 'contentType'>): string =>
@@ -47,11 +47,13 @@ export const resolveContinueReadPath = (
   return resolveWorkDetailPath(work);
 };
 
-export const isMatchingChapterPosition = <TPosition extends UserReadingPosition>(
+export const isMatchingChapterPosition = <TKind extends UserReadingPosition['kind']>(
   progress: UserReadingProgressSummary | null,
   targetChapterId: number,
-  kind: TPosition['kind'],
-): progress is UserReadingProgressSummary & { position: TPosition } =>
+  kind: TKind,
+): progress is UserReadingProgressSummary & {
+  position: Extract<UserReadingPosition, { kind: TKind }>;
+} =>
   Boolean(
     progress?.chapterAvailable &&
     progress.chapterId === targetChapterId &&

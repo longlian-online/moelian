@@ -13,13 +13,12 @@ const emit = defineEmits<{
   'select:toggle': [workId: number];
 }>();
 
-const safariBook3dWorkaround = useSafariBook3dWorkaround();
-
 const works = computed(() => props.items.map((item) => item.work));
-const itemByWorkId = computed(() => new Map(props.items.map((item) => [item.work.id, item])));
 
-const resolveProgressSubtext = (workId: number, fallbackAuthor: string): string => {
-  const item = itemByWorkId.value.get(workId);
+const itemAt = (index: number): UserShelfItem | undefined => props.items[index];
+
+const resolveProgressSubtext = (index: number, fallbackAuthor: string): string => {
+  const item = itemAt(index);
   return item ? formatShelfProgressSubtext(item) : fallbackAuthor || '未知作者';
 };
 </script>
@@ -30,10 +29,9 @@ const resolveProgressSubtext = (workId: number, fallbackAuthor: string): string 
     :mobile="compact"
     :editing
     :selected-ids
-    :class="{ 'safari-book3d-workaround': safariBook3dWorkaround }"
     @select:toggle="emit('select:toggle', $event)"
   >
-    <template #bookOverlay="{ work }">
+    <template #bookOverlay="{ work, index }">
       <span
         v-if="editing"
         class="shelf-check"
@@ -42,10 +40,8 @@ const resolveProgressSubtext = (workId: number, fallbackAuthor: string): string 
       >
         <v-icon v-if="selectedIds.has(work.id)" icon="mdi-check" size="15" />
       </span>
-      <span v-else-if="!itemByWorkId.get(work.id)?.readingProgress" class="shelf-unread-badge">
-        未读
-      </span>
-      <span v-else-if="itemByWorkId.get(work.id)?.hasNewChapter" class="shelf-update-badge">
+      <span v-else-if="!itemAt(index)?.readingProgress" class="shelf-unread-badge"> 未读 </span>
+      <span v-else-if="itemAt(index)?.hasNewChapter" class="shelf-update-badge">
         <span class="shelf-update-dot" aria-hidden="true" />
         更新
       </span>
@@ -56,29 +52,23 @@ const resolveProgressSubtext = (workId: number, fallbackAuthor: string): string 
       />
     </template>
 
-    <template #tooltip="{ work }">
+    <template #tooltip="{ work, index }">
       <div class="shelf-tooltip-title">{{ work.title }}</div>
       <div>作者：{{ work.author || '未知' }}</div>
       <div>
         {{ work.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
-        · {{ resolveProgressSubtext(work.id, work.author) }}
+        · {{ resolveProgressSubtext(index, work.author) }}
       </div>
-      <div v-if="itemByWorkId.get(work.id)?.hasNewChapter" class="shelf-tooltip-update">
-        有新章节更新
-      </div>
+      <div v-if="itemAt(index)?.hasNewChapter" class="shelf-tooltip-update">有新章节更新</div>
     </template>
 
-    <template #labelSubtext="{ work }">
-      {{ resolveProgressSubtext(work.id, work.author) }}
+    <template #labelSubtext="{ work, index }">
+      {{ resolveProgressSubtext(index, work.author) }}
     </template>
   </BookshelfDisplay>
 </template>
 
 <style scoped>
-.safari-book3d-workaround :deep(.book-3d-home .book-body) {
-  transform: translateZ(0);
-}
-
 .shelf-unread-badge,
 .shelf-update-badge {
   position: absolute;

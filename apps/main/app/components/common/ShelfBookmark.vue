@@ -3,12 +3,13 @@ const props = defineProps<{
   title: string;
   author?: string | null;
   to?: string;
-  decorative?: boolean;
+  artworkKey?: string;
 }>();
 const NuxtLink = resolveComponent('NuxtLink');
-const isLink = computed(() => Boolean(props.to && !props.decorative));
+const isLink = computed(() => Boolean(props.to));
 const pickArtwork = useRandomArtwork();
-const artworkSrc = computed(() => (props.to ? pickArtwork(props.to) : undefined));
+const artworkSeed = computed(() => props.artworkKey ?? props.to);
+const artworkSrc = computed(() => (artworkSeed.value ? pickArtwork(artworkSeed.value) : undefined));
 const basePending = ref(true);
 const artworkPending = ref(true);
 const baseFailed = ref(false);
@@ -67,7 +68,7 @@ onBeforeUnmount(() => motion?.cancel());
     :class="{ 'bookmark--loading': basePending || artworkPending }"
     :to="isLink ? props.to : undefined"
     :aria-busy="basePending || artworkPending"
-    :aria-hidden="props.decorative ? 'true' : undefined"
+    :aria-hidden="isLink ? undefined : 'true'"
     :title="`${props.title} · ${props.author || '未知作者'}`"
     :aria-label="isLink ? `${props.title} · ${props.author || '未知作者'}` : undefined"
     @pointerenter="setFloating(true)"
@@ -92,7 +93,7 @@ onBeforeUnmount(() => motion?.cancel());
             </template>
           </span>
           <span v-if="basePending || artworkPending" class="bookmark-skeleton-hook" />
-          <span v-if="props.to" class="bookmark-art" aria-hidden="true">
+          <span v-if="artworkSeed" class="bookmark-art" aria-hidden="true">
             <span class="bookmark-image">
               <img
                 class="bookmark-base-image"

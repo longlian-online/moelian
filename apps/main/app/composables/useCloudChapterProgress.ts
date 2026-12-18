@@ -1,14 +1,19 @@
 import type { UserReadingPosition } from '@moelian/contracts/user';
 import { isMatchingChapterPosition } from '~/lib/shelf/format';
 
-export interface UseCloudChapterProgressOptions<TPosition extends UserReadingPosition> {
-  kind: TPosition['kind'];
+type ReadingPositionFor<TKind extends UserReadingPosition['kind']> = Extract<
+  UserReadingPosition,
+  { kind: TKind }
+>;
+
+export interface UseCloudChapterProgressOptions<TKind extends UserReadingPosition['kind']> {
+  kind: TKind;
   workId: Readonly<Ref<number | null>>;
   chapterId: Readonly<Ref<number>>;
   loadedChapterId: Readonly<Ref<number | null>>;
   contentReady: Readonly<Ref<boolean>>;
-  readCurrentPosition: () => TPosition | null;
-  restorePosition: (position: TPosition) => void | Promise<void>;
+  readCurrentPosition: () => ReadingPositionFor<TKind> | null;
+  restorePosition: (position: ReadingPositionFor<TKind>) => void | Promise<void>;
   resetLocalPosition: () => void;
 }
 
@@ -18,8 +23,8 @@ type ProgressPhase =
   | { tag: 'standby'; key: string }
   | { tag: 'tracking'; key: string; dirty: boolean; dirtyGen: number };
 
-export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
-  options: UseCloudChapterProgressOptions<TPosition>,
+export const useCloudChapterProgress = <TKind extends UserReadingPosition['kind']>(
+  options: UseCloudChapterProgressOptions<TKind>,
 ) => {
   const authStore = useUserAuthStore();
   const shelfStore = useUserShelfStore();

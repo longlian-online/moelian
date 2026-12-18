@@ -1,32 +1,22 @@
 <script setup lang="ts">
-import type { ContentType, SerialStatus } from '@moelian/contracts/common';
+import type { UserShelfWork } from '@moelian/contracts/user';
+import { resolveWorkDetailPath } from '~/lib/shelf/format';
 
-interface BookshelfWorkCard {
-  id: number;
-  title: string;
-  author: string;
-  contentType: ContentType;
-  serialStatus: SerialStatus;
-  coverUrl: string | null;
-  publishedChapterCount: number;
-}
+type BookshelfWorkCard = Omit<UserShelfWork, 'lastChapterPublishedAt'>;
 
 interface ShelfRow {
   key: string;
+  startIndex: number;
   items: Array<BookshelfWorkCard | null>;
 }
 
-const props = withDefaults(
-  defineProps<{
-    works: Array<BookshelfWorkCard>;
-    loading?: boolean;
-    mobile?: boolean;
-    contentType?: 'manga' | 'novel';
-    editing?: boolean;
-    selectedIds?: Set<number>;
-  }>(),
-  { contentType: 'manga', selectedIds: undefined },
-);
+const props = defineProps<{
+  works: Array<BookshelfWorkCard>;
+  loading?: boolean;
+  mobile?: boolean;
+  editing?: boolean;
+  selectedIds?: Set<number>;
+}>();
 
 const emit = defineEmits<{
   'select:toggle': [workId: number];
@@ -34,16 +24,19 @@ const emit = defineEmits<{
 
 const slots = defineSlots<{
   default?(): unknown;
-  bookOverlay?(slotProps: { work: BookshelfWorkCard }): unknown;
-  tooltip?(slotProps: { work: BookshelfWorkCard }): unknown;
-  labelSubtext?(slotProps: { work: BookshelfWorkCard }): unknown;
+  bookOverlay?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
+  tooltip?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
+  labelSubtext?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
 }>();
+
+const safariBook3dWorkaround = useSafariBook3dWorkaround();
 
 const shelves = computed<Array<ShelfRow>>(() => {
   const columns = props.mobile ? 2 : 4;
   if (props.loading) {
     return Array.from({ length: 2 }, (_, rowIndex) => ({
       key: `loading-row-${rowIndex}`,
+      startIndex: rowIndex * columns,
       items: Array<null>(columns).fill(null),
     }));
   }
@@ -52,6 +45,7 @@ const shelves = computed<Array<ShelfRow>>(() => {
     const items = props.works.slice(i, i + columns);
     rows.push({
       key: items.map((work) => work.id).join('-') || `row-${i}`,
+      startIndex: i,
       items,
     });
   }
@@ -59,9 +53,6 @@ const shelves = computed<Array<ShelfRow>>(() => {
 });
 
 const NuxtLink = resolveComponent('NuxtLink');
-
-const bookUrl = (work: BookshelfWorkCard) =>
-  `/${work.contentType === 'Novel' ? 'novel' : 'manga'}/${work.id}`;
 
 const handleEditItemClick = (workId: number) => {
   if (!props.editing) return;
@@ -77,6 +68,7 @@ const handleEditItemClick = (workId: number) => {
       'shelf-page--mobile': props.mobile,
       'shelf-display--mobile-tabs': props.mobile && Boolean(slots.default),
       'shelf-display--editing': props.editing,
+      'safari-book3d-workaround': safariBook3dWorkaround,
     }"
   >
     <v-card class="mx-auto my-card-container bookshelf" flat>
@@ -107,13 +99,13 @@ const handleEditItemClick = (workId: number) => {
                     :width="260"
                     :height="400"
                     :show-title="false"
-                    :to="card && !props.editing ? bookUrl(card) : undefined"
+                    :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
                     :selectable="Boolean(card && props.editing)"
                     :selected="Boolean(card && props.editing && props.selectedIds?.has(card.id))"
                     @click="card && handleEditItemClick(card.id)"
                   >
                     <template v-if="card && slots.bookOverlay" #overlay>
-                      <slot name="bookOverlay" :work="card" />
+                      <slot name="bookOverlay" :work="card" :index="shelf.startIndex + cardIndex" />
                     </template>
                   </Book3D>
                 </div>
@@ -128,7 +120,7 @@ const handleEditItemClick = (workId: number) => {
                   :max-width="320"
                   content-class="shelf-work-tooltip"
                 >
-                  <slot name="tooltip" :work="card">
+                  <slot name="tooltip" :work="card" :index="shelf.startIndex + cardIndex">
                     <div class="shelf-tooltip-title">{{ card.title }}</div>
                     <div>作者：{{ card.author || '未知' }}</div>
                     <div>
@@ -141,8 +133,8 @@ const handleEditItemClick = (workId: number) => {
               <ShelfBookmark
                 v-if="!props.mobile"
                 class="shelf-bookmark"
-                :to="card ? bookUrl(card) : undefined"
-                :decorative="props.editing"
+                :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
+                :artwork-key="card ? resolveWorkDetailPath(card) : undefined"
                 :title="card?.title ?? ''"
                 :author="card?.author"
                 @click="card && handleEditItemClick(card.id)"
@@ -156,7 +148,7 @@ const handleEditItemClick = (workId: number) => {
               :is="props.editing ? 'span' : NuxtLink"
               v-for="(card, cardIndex) in shelf.items"
               :key="card?.id ?? `placeholder-${cardIndex}`"
-              :to="card && !props.editing ? bookUrl(card) : undefined"
+              :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
               :aria-hidden="props.editing ? 'true' : undefined"
               class="shelf-title-label"
               :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
@@ -164,7 +156,12 @@ const handleEditItemClick = (workId: number) => {
             >
               <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
               <span class="shelf-book-author">
-                <slot v-if="card" name="labelSubtext" :work="card">
+                <slot
+                  v-if="card"
+                  name="labelSubtext"
+                  :work="card"
+                  :index="shelf.startIndex + cardIndex"
+                >
                   {{ card.author || '未知作者' }}
                 </slot>
               </span>
@@ -534,6 +531,11 @@ const handleEditItemClick = (workId: number) => {
 .shelf-display--editing .shelf-bookmark,
 .shelf-display--editing .shelf-title-label {
   cursor: pointer;
+}
+
+/* Safari 3D 兼容规则仅限书架展示容器，避免影响详情、推荐等复用书体。 */
+.safari-book3d-workaround :deep(.book-3d-home .book-body) {
+  transform: translateZ(0);
 }
 
 :global(.v-overlay__content.shelf-work-tooltip) {

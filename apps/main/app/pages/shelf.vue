@@ -1,14 +1,34 @@
 <script setup lang="ts">
-import type { UserShelfSort } from '@moelian/contracts/user';
-import type { ShelfContentFilter } from '~/lib/shelf/format';
+import { ContentType } from '@moelian/contracts/common';
+import { UserShelfSort } from '@moelian/contracts/user';
+import { resolveShelfTabLocation } from '~/lib/shelf/format';
+import type { ShelfContentFilter, ShelfTab } from '~/lib/shelf/format';
 
 defineOptions({ name: 'UserShelfPage' });
 
+const FILTER_OPTIONS: Array<{ value: ShelfContentFilter; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: ContentType.Manga, label: '漫画' },
+  { value: ContentType.Novel, label: '小说' },
+];
+
+const SORT_OPTIONS: Array<{ value: UserShelfSort; title: string }> = [
+  { value: UserShelfSort.SAVED_AT, title: '最近加入' },
+  { value: UserShelfSort.LAST_READ, title: '最近阅读' },
+  { value: UserShelfSort.UPDATED, title: '最近更新' },
+];
+
+const SORT_MENU_LIST_PROPS = {
+  bgColor: '#fffdf8',
+  baseColor: '#503a30',
+  color: '#ab6254',
+  density: 'compact' as const,
+};
+
 const route = useRoute();
-const router = useRouter();
 const { isMobile: compact } = useDevice();
 const authStore = useUserAuthStore();
-const { user, loading: authLoading } = storeToRefs(authStore);
+const { user, loading: authLoading, hydrated: authHydrated } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
 const shelfStore = useUserShelfStore();
 const {
@@ -29,35 +49,37 @@ const {
 } = storeToRefs(shelfStore);
 const { $tip } = useNuxtApp();
 
-type ShelfTab = 'shelf' | 'history';
-
 const activeTab = computed<ShelfTab>(() => (route.query.tab === 'history' ? 'history' : 'shelf'));
 const isHistory = computed(() => activeTab.value === 'history');
 
 const editing = ref(false);
-const selectedIds = ref<Set<number>>(new Set());
 const sortDrawerOpen = ref(false);
 const confirmDialogOpen = ref(false);
-const confirmMode = ref<'shelf-batch' | 'history-batch'>('shelf-batch');
+const confirmTab = ref<ShelfTab>('shelf');
 
-const filterOptions: Array<{ value: ShelfContentFilter; label: string }> = [
-  { value: 'all', label: '全部' },
-  { value: 'Manga', label: '漫画' },
-  { value: 'Novel', label: '小说' },
-];
-
-const sortOptions: Array<{ value: UserShelfSort; title: string }> = [
-  { value: 'SAVED_AT', title: '最近加入' },
-  { value: 'LAST_READ', title: '最近阅读' },
-  { value: 'UPDATED', title: '最近更新' },
-];
-
-const sortMenuListProps = {
-  bgColor: '#fffdf8',
-  baseColor: '#503a30',
-  color: '#ab6254',
-  density: 'compact' as const,
-};
+const tabState = computed(() =>
+  isHistory.value
+    ? {
+        title: '历史',
+        bulkLabel: '删除',
+        workIds: historyItems.value.map((item) => item.work.id),
+        loading: historyLoading.value,
+        error: historyError.value,
+        page: historyPage.value,
+        pageCount: historyPageCount.value,
+        fetch: (page: number) => shelfStore.fetchHistory(page),
+      }
+    : {
+        title: '书架',
+        bulkLabel: '移出书架',
+        workIds: shelfItems.value.map((item) => item.work.id),
+        loading: shelfLoading.value,
+        error: shelfError.value,
+        page: shelfPage.value,
+        pageCount: shelfPageCount.value,
+        fetch: (page: number) => shelfStore.fetchShelf(page),
+      },
+);
 
 const currentFilter = computed<ShelfContentFilter>({
   get: () => (isHistory.value ? historyFilter.value : shelfFilter.value),
@@ -70,169 +92,114 @@ const currentFilter = computed<ShelfContentFilter>({
   },
 });
 
-const currentItems = computed(() =>
-  isHistory.value
-    ? historyItems.value.map((item) => item.work)
-    : shelfItems.value.map((item) => item.work),
+const visibleIds = computed(() => tabState.value.workIds);
+const bulkDisabled = computed(
+  () => tabState.value.loading || Boolean(tabState.value.error) || visibleIds.value.length === 0,
 );
 
-const currentLoading = computed(() =>
-  isHistory.value ? historyLoading.value : shelfLoading.value,
-);
-const currentError = computed(() => (isHistory.value ? historyError.value : shelfError.value));
-const currentPage = computed(() => (isHistory.value ? historyPage.value : shelfPage.value));
-const currentPageCount = computed(() =>
-  isHistory.value ? historyPageCount.value : shelfPageCount.value,
+const {
+  selectedIds,
+  allSelected,
+  toggle: toggleSelect,
+  toggleAll: toggleSelectAll,
+  clear: clearSelection,
+} = useVisibleSelection(visibleIds, bulkDisabled);
+
+const sortLabel = computed(
+  () => SORT_OPTIONS.find((opt) => opt.value === shelfSort.value)?.title ?? '最近加入',
 );
 
-const sortLabel = computed(() => {
-  if (shelfSort.value === 'LAST_READ') return '最近阅读';
-  if (shelfSort.value === 'UPDATED') return '最近更新';
-  return '最近加入';
+const emptyTitle = computed(() => {
+  const filterLabel =
+    currentFilter.value === 'all'
+      ? ''
+      : (FILTER_OPTIONS.find((opt) => opt.value === currentFilter.value)?.label ?? '');
+  return isHistory.value ? `暂无${filterLabel}阅读记录` : `书架里还没有${filterLabel || '作品'}`;
 });
 
-const bulkDisabled = computed(
-  () => currentLoading.value || Boolean(currentError.value) || currentItems.value.length === 0,
-);
-
-const allSelected = computed(
-  () => !bulkDisabled.value && currentItems.value.every((work) => selectedIds.value.has(work.id)),
-);
+const confirmCopy = computed(() => {
+  const count = selectedIds.value.size;
+  if (confirmTab.value === 'history') {
+    return {
+      title: '删除阅读记录？',
+      actionText: '确认删除',
+      message: `将删除已选 ${count} 部作品的阅读记录及进度，书架中的作品会保留。`,
+    };
+  }
+  return {
+    title: '移出书架？',
+    actionText: '确认移出',
+    message: `将已选 ${count} 部作品移出书架，阅读记录和进度会保留。`,
+  };
+});
 
 const resetEditing = () => {
   editing.value = false;
   sortDrawerOpen.value = false;
-  selectedIds.value = new Set();
+  confirmDialogOpen.value = false;
+  clearSelection();
 };
 
 const switchTab = (tab: ShelfTab) => {
   if (activeTab.value === tab) return;
   resetEditing();
-  void router.replace({ path: '/shelf', query: tab === 'history' ? { tab: 'history' } : {} });
+  void navigateTo(resolveShelfTabLocation(tab), { replace: true });
 };
 
 const selectFilter = (filter: ShelfContentFilter) => {
   sortDrawerOpen.value = false;
   if (currentFilter.value === filter) return;
   currentFilter.value = filter;
-  selectedIds.value = new Set();
-  if (isHistory.value) {
-    void shelfStore.fetchHistory(1);
-  } else {
-    void shelfStore.fetchShelf(1);
-  }
+  clearSelection();
+  void tabState.value.fetch(1);
 };
 
 const handleSelectSort = (sort: UserShelfSort) => {
   sortDrawerOpen.value = false;
   if (shelfSort.value === sort) return;
   shelfSort.value = sort;
-  selectedIds.value = new Set();
+  clearSelection();
   void shelfStore.fetchShelf(1);
 };
 
 const handlePageChange = (page: number) => {
   sortDrawerOpen.value = false;
-  if (page === currentPage.value) return;
-  selectedIds.value = new Set();
-  if (isHistory.value) {
-    void shelfStore.fetchHistory(page);
-  } else {
-    void shelfStore.fetchShelf(page);
-  }
+  if (page === tabState.value.page) return;
+  clearSelection();
+  void tabState.value.fetch(page);
   if (import.meta.client) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 };
 
 const toggleEditing = () => {
+  if (!editing.value && bulkDisabled.value) return;
   sortDrawerOpen.value = false;
   editing.value = !editing.value;
-  selectedIds.value = new Set();
-};
-
-const toggleSelect = (workId: number) => {
-  if (bulkDisabled.value) return;
-  const next = new Set(selectedIds.value);
-  if (next.has(workId)) {
-    next.delete(workId);
-  } else {
-    next.add(workId);
-  }
-  selectedIds.value = next;
-};
-
-const toggleSelectAll = () => {
-  if (bulkDisabled.value) return;
-  if (allSelected.value) {
-    selectedIds.value = new Set();
-    return;
-  }
-  selectedIds.value = new Set(currentItems.value.map((work) => work.id));
+  clearSelection();
 };
 
 const openBatchConfirm = () => {
-  if (bulkDisabled.value) return;
-  const visibleIds = new Set(currentItems.value.map((work) => work.id));
-  const validIds = [...selectedIds.value].filter((id) => visibleIds.has(id));
-  if (validIds.length === 0) {
-    selectedIds.value = new Set();
-    return;
-  }
-  selectedIds.value = new Set(validIds);
-  confirmMode.value = isHistory.value ? 'history-batch' : 'shelf-batch';
+  if (bulkDisabled.value || selectedIds.value.size === 0) return;
+  confirmTab.value = activeTab.value;
   confirmDialogOpen.value = true;
 };
 
-watch(currentItems, (items) => {
-  if (selectedIds.value.size === 0) return;
-  const visibleIds = new Set(items.map((work) => work.id));
-  const next = new Set([...selectedIds.value].filter((id) => visibleIds.has(id)));
-  if (next.size !== selectedIds.value.size) {
-    selectedIds.value = next;
-  }
-});
-
-watch(currentError, (error) => {
-  if (error && selectedIds.value.size > 0) {
-    selectedIds.value = new Set();
-  }
-});
-
-const confirmTitle = computed(() =>
-  confirmMode.value === 'history-batch' ? '删除阅读记录？' : '移出书架？',
-);
-
-const confirmActionText = computed(() =>
-  confirmMode.value === 'history-batch' ? '确认删除' : '确认移出',
-);
-
-const confirmMessage = computed(() => {
-  const count = selectedIds.value.size;
-  if (confirmMode.value === 'history-batch') {
-    return `将删除已选 ${count} 部作品的阅读记录及进度，书架中的作品会保留。`;
-  }
-  return `将已选 ${count} 部作品移出书架，阅读记录和进度会保留。`;
-});
-
 const handleConfirm = async () => {
   if (mutating.value || bulkDisabled.value) return;
-  const visibleIds = new Set(currentItems.value.map((work) => work.id));
-  const ids = [...selectedIds.value].filter((id) => visibleIds.has(id));
+  const ids = [...selectedIds.value];
   if (ids.length === 0) {
     confirmDialogOpen.value = false;
-    selectedIds.value = new Set();
     return;
   }
   try {
-    if (confirmMode.value === 'history-batch') {
+    if (confirmTab.value === 'history') {
       await shelfStore.batchRemoveHistory(ids);
       $tip('已删除阅读记录', { color: 'info' });
     } else {
       await shelfStore.batchRemoveShelf(ids);
       $tip('已移出书架，阅读记录已保留', { color: 'info' });
     }
-    confirmDialogOpen.value = false;
     resetEditing();
   } catch (error: unknown) {
     $tip(resolveOrpcErrorMessage(error, '操作失败，请重试'), { color: 'error' });
@@ -241,21 +208,10 @@ const handleConfirm = async () => {
 
 const loadCurrentTab = async () => {
   if (!user.value) return;
-  if (isHistory.value) {
-    await shelfStore.fetchHistory(historyPage.value);
-  } else {
-    await shelfStore.fetchShelf(shelfPage.value);
-  }
-};
-
-const handleWindowKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Escape' && sortDrawerOpen.value) {
-    sortDrawerOpen.value = false;
-  }
+  await tabState.value.fetch(tabState.value.page);
 };
 
 onMounted(() => {
-  window.addEventListener('keydown', handleWindowKeydown);
   watch(
     [() => user.value?.id ?? null, activeTab],
     async ([userId]) => {
@@ -265,21 +221,10 @@ onMounted(() => {
     },
     { immediate: true },
   );
-  watch(compact, (isCompact) => {
-    if (!isCompact) {
-      sortDrawerOpen.value = false;
-    }
-  });
-});
-
-onBeforeUnmount(() => {
-  if (import.meta.client) {
-    window.removeEventListener('keydown', handleWindowKeydown);
-  }
 });
 
 useSeoMeta({
-  title: () => `${isHistory.value ? '历史' : '书架'} - ${siteMeta.name}`,
+  title: () => `${tabState.value.title} - ${siteMeta.name}`,
   robots: 'noindex, follow',
 });
 </script>
@@ -314,7 +259,7 @@ useSeoMeta({
     <div v-if="user" class="shelf-tools">
       <div class="shelf-chips" role="group" aria-label="按媒介筛选">
         <button
-          v-for="opt in filterOptions"
+          v-for="opt in FILTER_OPTIONS"
           :key="opt.value"
           type="button"
           class="shelf-chip"
@@ -349,7 +294,7 @@ useSeoMeta({
           <v-select
             v-else
             :model-value="shelfSort"
-            :items="sortOptions"
+            :items="SORT_OPTIONS"
             item-title="title"
             item-value="value"
             aria-label="书架排序"
@@ -357,7 +302,7 @@ useSeoMeta({
             density="compact"
             hide-details
             class="shelf-sort-select"
-            :list-props="sortMenuListProps"
+            :list-props="SORT_MENU_LIST_PROPS"
             @update:model-value="handleSelectSort"
           />
         </template>
@@ -365,7 +310,7 @@ useSeoMeta({
           type="button"
           class="shelf-action-btn"
           :class="{ 'shelf-action-btn--active': editing }"
-          :disabled="currentItems.length === 0 && !editing"
+          :disabled="bulkDisabled && !editing"
           :aria-pressed="editing"
           @click="toggleEditing"
         >
@@ -380,37 +325,17 @@ useSeoMeta({
     </div>
 
     <div class="shelf-body">
-      <Transition name="shelf-sort-drop">
-        <div
-          v-if="compact && !isHistory && user && sortDrawerOpen"
-          class="shelf-sort-overlay"
-          role="region"
-          aria-label="书架排序选项"
-        >
-          <button
-            type="button"
-            class="shelf-sort-backdrop"
-            aria-label="关闭排序选项"
-            @click="sortDrawerOpen = false"
-          />
-          <div class="shelf-sort-drawer">
-            <button
-              v-for="opt in sortOptions"
-              :key="opt.value"
-              type="button"
-              class="shelf-sort-drawer-item"
-              :class="{ 'shelf-sort-drawer-item--active': shelfSort === opt.value }"
-              @click="handleSelectSort(opt.value)"
-            >
-              <span>{{ opt.title }}</span>
-              <v-icon v-if="shelfSort === opt.value" icon="mdi-check" size="18" />
-            </button>
-          </div>
-        </div>
-      </Transition>
+      <ShelfSortDrawer
+        v-if="!isHistory && user"
+        v-model:open="sortDrawerOpen"
+        :model-value="shelfSort"
+        :options="SORT_OPTIONS"
+        :compact
+        @select="handleSelectSort"
+      />
 
       <ClientOnly>
-        <div v-if="authLoading" class="shelf-loading-box">
+        <div v-if="authLoading || !authHydrated" class="shelf-loading-box">
           <v-progress-circular indeterminate color="#c47c4e" size="32" />
         </div>
 
@@ -423,18 +348,20 @@ useSeoMeta({
           @action="openDialog('login')"
         />
 
-        <div v-else-if="currentLoading" class="shelf-loading-box">
+        <div v-else-if="tabState.loading" class="shelf-loading-box">
           <v-progress-circular indeterminate color="#c47c4e" size="32" />
         </div>
 
-        <EmptyState
-          v-else-if="currentError"
-          :title="currentError"
-          action-label="重新加载"
-          @action="loadCurrentTab"
+        <NetworkErrorState
+          v-else-if="tabState.error"
+          :message="tabState.error"
+          :retrying="tabState.loading"
+          home-label="返回漫画书架"
+          @retry="loadCurrentTab"
+          @home="navigateTo('/manga')"
         />
 
-        <template v-else-if="currentItems.length > 0">
+        <template v-else-if="visibleIds.length > 0">
           <UserHistoryList
             v-if="isHistory"
             :items="historyItems"
@@ -451,10 +378,10 @@ useSeoMeta({
             @select:toggle="toggleSelect"
           />
 
-          <nav v-if="currentPageCount > 1" class="shelf-pagination" aria-label="分页导航">
+          <nav v-if="tabState.pageCount > 1" class="shelf-pagination" aria-label="分页导航">
             <v-pagination
-              :model-value="currentPage"
-              :length="currentPageCount"
+              :model-value="tabState.page"
+              :length="tabState.pageCount"
               :total-visible="compact ? 5 : 7"
               density="comfortable"
               rounded="circle"
@@ -467,11 +394,7 @@ useSeoMeta({
 
         <EmptyState
           v-else
-          :title="
-            isHistory
-              ? `暂无${currentFilter === 'all' ? '' : currentFilter === 'Manga' ? '漫画' : '小说'}阅读记录`
-              : `书架里还没有${currentFilter === 'all' ? '作品' : currentFilter === 'Manga' ? '漫画' : '小说'}`
-          "
+          :title="emptyTitle"
           :action-label="currentFilter === 'all' ? '去逛逛' : '查看全部'"
           :action-to="currentFilter === 'all' ? '/manga' : undefined"
           @action="selectFilter('all')"
@@ -500,15 +423,15 @@ useSeoMeta({
         :disabled="bulkDisabled || selectedIds.size === 0 || mutating"
         @click="openBatchConfirm"
       >
-        {{ `${isHistory ? '删除' : '移出书架'}（${selectedIds.size}）` }}
+        {{ `${tabState.bulkLabel}（${selectedIds.size}）` }}
       </button>
     </div>
 
-    <UserShelfDialogs
-      v-model:confirm-open="confirmDialogOpen"
-      :confirm-title
-      :confirm-message
-      :confirm-action-text
+    <UserShelfConfirmDialog
+      v-model="confirmDialogOpen"
+      :title="confirmCopy.title"
+      :message="confirmCopy.message"
+      :action-text="confirmCopy.actionText"
       :busy="mutating"
       @confirm="handleConfirm"
     />
@@ -604,84 +527,8 @@ useSeoMeta({
   transform: rotate(180deg);
 }
 
-.shelf-sort-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 25;
-  overflow: hidden;
-}
-
-.shelf-sort-backdrop {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  padding: 0;
-  background: rgb(56 36 25 / 32%);
-  cursor: pointer;
-}
-
-.shelf-sort-drawer {
-  position: relative;
-  z-index: 1;
-  background: #fffdf8;
-  border-top: 1px solid #ece3d5;
-  border-radius: 0 0 18px 18px;
-  box-shadow: 0 12px 28px rgb(80 58 48 / 14%);
-  padding: 4px 18px 10px;
-  display: flex;
-  flex-direction: column;
-}
-
-.shelf-sort-drawer-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 4px;
-  border: 0;
-  background: transparent;
-  color: #503a30;
-  font-size: 15px;
-  cursor: pointer;
-}
-
-.shelf-sort-drawer-item + .shelf-sort-drawer-item {
-  border-top: 1px solid #f0e6d8;
-}
-
-.shelf-sort-drawer-item--active {
-  color: #ab6254;
-  font-weight: 600;
-}
-
-.shelf-sort-drop-enter-active,
-.shelf-sort-drop-leave-active {
-  transition: opacity 180ms ease;
-}
-
-.shelf-sort-drop-enter-active .shelf-sort-drawer,
-.shelf-sort-drop-leave-active .shelf-sort-drawer {
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.shelf-sort-drop-enter-from,
-.shelf-sort-drop-leave-to {
-  opacity: 0;
-}
-
-.shelf-sort-drop-enter-from .shelf-sort-drawer,
-.shelf-sort-drop-leave-to .shelf-sort-drawer {
-  transform: translateY(-100%);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .shelf-sort-chevron,
-  .shelf-sort-drop-enter-active,
-  .shelf-sort-drop-leave-active,
-  .shelf-sort-drop-enter-active .shelf-sort-drawer,
-  .shelf-sort-drop-leave-active .shelf-sort-drawer {
+  .shelf-sort-chevron {
     transition: none;
   }
 }
@@ -826,7 +673,7 @@ useSeoMeta({
   cursor: default;
 }
 
-@media (max-width: 680px) {
+@media (max-width: 760px) {
   .shelf-page {
     min-height: calc(100svh - 56px);
   }

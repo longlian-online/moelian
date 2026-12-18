@@ -1,8 +1,8 @@
 <script setup lang="ts">
 defineProps<{
-  confirmTitle: string;
-  confirmMessage: string;
-  confirmActionText: string;
+  title: string;
+  message: string;
+  actionText: string;
   busy: boolean;
 }>();
 
@@ -10,14 +10,14 @@ const emit = defineEmits<{
   confirm: [];
 }>();
 
-const confirmOpen = defineModel<boolean>('confirmOpen', { required: true });
+const open = defineModel<boolean>({ required: true });
 </script>
 
 <template>
-  <v-dialog v-model="confirmOpen" max-width="400" :persistent="busy" theme="light">
+  <v-dialog v-model="open" max-width="400" :persistent="busy" theme="light">
     <v-card class="shelf-dialog-card" rounded="xl" :elevation="0">
       <div class="shelf-dialog-head">
-        <h2 class="shelf-dialog-title">{{ confirmTitle }}</h2>
+        <h2 class="shelf-dialog-title">{{ title }}</h2>
         <v-btn
           icon="mdi-close"
           variant="text"
@@ -25,16 +25,16 @@ const confirmOpen = defineModel<boolean>('confirmOpen', { required: true });
           color="#916f59"
           aria-label="关闭"
           :disabled="busy"
-          @click="confirmOpen = false"
+          @click="open = false"
         />
       </div>
-      <p class="shelf-dialog-desc">{{ confirmMessage }}</p>
+      <p class="shelf-dialog-desc">{{ message }}</p>
       <div class="shelf-dialog-actions">
         <button
           type="button"
           class="shelf-btn shelf-btn--secondary"
           :disabled="busy"
-          @click="confirmOpen = false"
+          @click="open = false"
         >
           取消
         </button>
@@ -44,7 +44,7 @@ const confirmOpen = defineModel<boolean>('confirmOpen', { required: true });
           :disabled="busy"
           @click="emit('confirm')"
         >
-          {{ busy ? '处理中…' : confirmActionText }}
+          {{ busy ? '处理中…' : actionText }}
         </button>
       </div>
     </v-card>
