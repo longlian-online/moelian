@@ -258,13 +258,12 @@ const handleSignOut = async () => {
     <v-btn
       v-else
       ref="triggerRef"
-      variant="flat"
+      :variant="compact ? 'flat' : 'text'"
       :loading
       :disabled="loading"
       aria-label="登录"
       title="登录"
-      class="user-login-circle"
-      :class="{ 'user-login-circle--compact': compact }"
+      :class="compact ? 'user-login-circle user-login-circle--compact' : 'user-login-text'"
       @click="openAccountView('login')"
     >
       登录
@@ -277,6 +276,24 @@ const handleSignOut = async () => {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+}
+.user-login-text {
+  height: 36px;
+  min-width: auto;
+  padding: 0 12px;
+  border-radius: 7px;
+  color: #88705e;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+.user-login-text:hover:not(:disabled) {
+  background: #f5ece1;
+  color: #654a3a;
 }
 .user-login-circle {
   flex: 0 0 40px;
@@ -456,6 +473,7 @@ const handleSignOut = async () => {
   white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
+  .user-login-text,
   .user-login-circle,
   .account-hover-avatar,
   .account-hover-panel,

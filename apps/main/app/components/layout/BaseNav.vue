@@ -2,6 +2,9 @@
 const route = useRoute();
 const router = useRouter();
 const store = useWebWorkStore();
+const authStore = useUserAuthStore();
+const { user, loading: authLoading } = storeToRefs(authStore);
+const { openDialog: openAccountDialog } = useUserAccountDialogStore();
 const { isMobile: compact } = useDevice();
 const searchFocused = ref(false);
 const accountMenuOpen = ref(false);
@@ -171,14 +174,31 @@ const handleSearchSelect = () => {
         </form>
       </div>
       <div v-else class="journal-top">
-        <v-btn
-          v-if="compact"
-          class="journal-icon"
-          icon="mdi-menu"
-          variant="text"
-          aria-label="打开菜单"
-          @click="toggleDrawer"
-        />
+        <template v-if="compact">
+          <button
+            v-if="user"
+            type="button"
+            class="journal-mobile-account"
+            :aria-label="`打开抽屉菜单：${user.nickname}`"
+            @click="toggleDrawer"
+          >
+            <span class="journal-mobile-avatar" aria-hidden="true">
+              <UserAvatar :src="user.avatarUrl" :size="32" />
+            </span>
+          </button>
+          <v-btn
+            v-else
+            variant="flat"
+            :loading="authLoading"
+            :disabled="authLoading"
+            aria-label="登录"
+            title="登录"
+            class="journal-mobile-login"
+            @click="openAccountDialog('login')"
+          >
+            登录
+          </v-btn>
+        </template>
         <NavBrand :compact />
         <SiteSectionNav v-if="!compact" />
         <button
@@ -214,7 +234,7 @@ const handleSearchSelect = () => {
             @select="handleSearchSelect"
           />
         </form>
-        <UserAccountMenu v-model:menu-open="accountMenuOpen" :compact />
+        <UserAccountMenu v-if="!compact" v-model:menu-open="accountMenuOpen" />
       </div>
     </div>
   </v-app-bar>
@@ -271,6 +291,51 @@ const handleSearchSelect = () => {
   flex: 0 0 36px;
   width: 36px;
   height: 36px;
+}
+.journal-mobile-login {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #e7d8c7;
+  background: #f9f2e7;
+  color: #996866;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.journal-mobile-login:hover:not(:disabled) {
+  background: #f3e6d6;
+  border-color: #d9c2aa;
+}
+.journal-mobile-account {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid #e7d8c7;
+  background: #f9f2e7;
+  cursor: pointer;
+}
+.journal-mobile-account:focus-visible {
+  outline: 2px solid #df9462;
+  outline-offset: 2px;
+}
+.journal-mobile-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f4ddc8, #e9c1a1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .journal-mobile-search-entry {
   flex: 1 1 0;

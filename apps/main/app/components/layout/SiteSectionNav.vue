@@ -80,7 +80,7 @@ const sections = computed(() => (props.bottom ? siteSections : desktopNavSection
   z-index: 999;
   inset: auto 0 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: stretch;
   height: var(--site-bottom-nav-offset);
   padding-block: 1px calc(2px + env(safe-area-inset-bottom, 0px));

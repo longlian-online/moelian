@@ -6,6 +6,7 @@ const failed = ref<string>();
 const avatar = computed(() =>
   props.src && failed.value !== props.src ? props.src : publicAssets.orangeLogo,
 );
+const isFallback = computed(() => avatar.value === publicAssets.orangeLogo);
 // 本地存储和主站分属不同端口，使用 API 已允许的匿名跨域请求。
 const crossOrigin = computed(() =>
   avatar.value.includes('/__dev/storage/') ? 'anonymous' : undefined,
@@ -27,7 +28,22 @@ const handleError = () => {
       alt=""
       :width="size"
       :height="size"
+      class="user-avatar-img"
+      :class="{ 'user-avatar-img--fallback': isFallback }"
       @error="handleError"
     />
   </v-avatar>
 </template>
+
+<style scoped>
+.user-avatar-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.user-avatar-img--fallback {
+  object-fit: contain;
+  padding: 12%;
+}
+</style>

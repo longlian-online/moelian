@@ -341,9 +341,8 @@ useSeoMeta({
 
         <EmptyState
           v-else-if="!user"
-          card
-          title="登录后开启云端书架与阅读历史"
-          description="收藏喜欢的漫画与小说，登录后即可跨设备保存阅读进度与历史记录。"
+          :title="isHistory ? '登录后查看历史' : '登录后使用书架'"
+          description="同步收藏与阅读进度"
           action-label="立即登录"
           @action="openDialog('login')"
         />

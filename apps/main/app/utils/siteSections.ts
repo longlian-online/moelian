@@ -9,8 +9,22 @@ export interface SiteSection {
   iconPaths: SiteSectionIconPaths;
 }
 
-export const isSiteSectionActive = (currentPath: string, sectionPath: string) =>
-  currentPath === sectionPath || currentPath.startsWith(`${sectionPath}/`);
+export const isSiteSectionActive = (
+  currentPath: string,
+  sectionTo: string,
+  currentQueryTab?: unknown,
+) => {
+  const queryIndex = sectionTo.indexOf('?');
+  if (queryIndex !== -1) {
+    const sectionPath = sectionTo.slice(0, queryIndex);
+    const targetTab = new URLSearchParams(sectionTo.slice(queryIndex + 1)).get('tab');
+    return currentPath === sectionPath && currentQueryTab === targetTab;
+  }
+  if (sectionTo === '/shelf' && currentQueryTab !== undefined) {
+    return currentPath === '/shelf' && currentQueryTab !== 'history';
+  }
+  return currentPath === sectionTo || currentPath.startsWith(`${sectionTo}/`);
+};
 
 export const siteSections: ReadonlyArray<SiteSection> = [
   {
@@ -37,18 +51,15 @@ export const siteSections: ReadonlyArray<SiteSection> = [
       details: ['M14 20v-6h6', 'M4 14h6v6', 'M10 4v6H4', 'M20 10h-6V4'],
     },
   },
-];
-
-const settingsSection: SiteSection = {
-  to: '/setting',
-  label: '设置',
-  iconPaths: {
-    outline: [
-      'M10 3h4l.5 2.5 1.7 1 2.4-.8 2 3.5-1.9 1.7v2.2l1.9 1.7-2 3.5-2.4-.8-1.7 1L14 21h-4l-.5-2.5-1.7-1-2.4.8-2-3.5 1.9-1.7v-2.2L3.4 9.2l2-3.5 2.4.8 1.7-1L10 3Z',
-    ],
-    details: ['M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'],
+  {
+    to: '/shelf',
+    label: '书架',
+    iconPaths: {
+      outline: ['M5 5v14', 'M9 4v15', 'M13 6v13', 'M16.5 6.5l3 12.5'],
+      details: ['M3 19.5h18'],
+    },
   },
-};
+];
 
 const contactSection: SiteSection = {
   to: '/contact',
@@ -60,8 +71,3 @@ const contactSection: SiteSection = {
 };
 
 export const desktopNavSections: ReadonlyArray<SiteSection> = [...siteSections, contactSection];
-export const drawerNavSections: ReadonlyArray<SiteSection> = [
-  ...siteSections,
-  settingsSection,
-  contactSection,
-];

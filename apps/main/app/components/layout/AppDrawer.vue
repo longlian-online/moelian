@@ -1,7 +1,18 @@
 <script setup lang="ts">
-import { resolveShelfTabLocation } from '~/lib/shelf/format';
-import type { ShelfTab } from '~/lib/shelf/format';
 import type { UserAccountDialogView } from '~/stores/user-account-dialog';
+
+interface DrawerLinkItem {
+  to: string;
+  label: string;
+  icon: string;
+  requiresAuth?: boolean;
+}
+
+const DRAWER_LINKS: ReadonlyArray<DrawerLinkItem> = [
+  { to: '/shelf?tab=history', label: '阅读历史', icon: 'mdi-history', requiresAuth: true },
+  { to: '/setting', label: '设置', icon: 'mdi-cog-outline' },
+  { to: '/contact', label: '反馈', icon: 'mdi-message-text-outline' },
+];
 
 const route = useRoute();
 const drawer = inject('drawer-state', ref(false));
@@ -10,22 +21,11 @@ const { user, loading, signingOut } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
 const { $tip } = useNuxtApp();
 
-const activeDrawerTab = computed<string | undefined>(() => {
-  if (route.path === '/shelf') {
-    return route.query.tab === 'history' ? 'history' : 'shelf';
-  }
-  if (route.path.startsWith('/manga')) return 'manga';
-  if (route.path.startsWith('/novel')) return 'novel';
-  if (route.path.startsWith('/classify')) return 'classify';
-  if (route.path.startsWith('/setting')) return 'setting';
-  if (route.path.startsWith('/contact')) return 'contact';
-  return undefined;
-});
+const visibleLinks = computed(() =>
+  DRAWER_LINKS.filter((item) => !item.requiresAuth || Boolean(user.value)),
+);
 
-const navigateShelfTab = (tab: ShelfTab) => {
-  drawer.value = false;
-  void navigateTo(resolveShelfTabLocation(tab));
-};
+const isLinkActive = (to: string) => isSiteSectionActive(route.path, to, route.query.tab ?? null);
 
 const openAccountFromDrawer = (view: UserAccountDialogView) => {
   drawer.value = false;
@@ -45,112 +45,68 @@ const handleSignOut = async () => {
 </script>
 
 <template>
-  <v-navigation-drawer v-model="drawer" temporary location="left" color="#fffaf1" :width="210">
-    <div class="drawer-brand"><NavBrand /></div>
-    <v-divider />
-    <v-tabs
-      :model-value="activeDrawerTab"
-      direction="vertical"
-      color="#a8786f"
-      slider-color="#a8786f"
-      class="my-drawer-tabs"
-    >
-      <v-tab value="manga" to="/manga">
-        <v-icon start icon="mdi-image-multiple" />
-        漫画
-      </v-tab>
-      <v-tab value="novel" to="/novel">
-        <v-icon start icon="mdi-book" />
-        小说
-      </v-tab>
-      <v-tab value="classify" to="/classify">
-        <v-icon start icon="mdi-tag" />
-        分类
-      </v-tab>
-      <template v-if="user">
-        <v-tab value="shelf" @click="navigateShelfTab('shelf')">
-          <v-icon start icon="mdi-bookshelf" />
-          书架
-        </v-tab>
-        <v-tab value="history" @click="navigateShelfTab('history')">
-          <v-icon start icon="mdi-history" />
-          历史
-        </v-tab>
-      </template>
-      <v-tab value="setting" to="/setting">
-        <v-icon start icon="mdi-cog" />
-        设置
-      </v-tab>
-      <v-tab value="contact" to="/contact">
-        <v-icon start icon="mdi-help-circle" />
-        反馈
-      </v-tab>
-    </v-tabs>
-    <template #append>
-      <v-divider />
-      <div class="drawer-account">
+  <v-navigation-drawer v-model="drawer" temporary location="left" color="#fffaf1" :width="252">
+    <div class="drawer-body">
+      <header v-if="user" class="drawer-profile">
+        <button
+          type="button"
+          class="drawer-profile-avatar-btn"
+          aria-label="更换头像"
+          :disabled="signingOut"
+          @click="openAccountFromDrawer('avatar')"
+        >
+          <UserAvatar :src="user.avatarUrl" :size="48" />
+        </button>
+        <div class="drawer-profile-meta">
+          <div class="drawer-profile-nick" :title="user.nickname">{{ user.nickname }}</div>
+        </div>
+      </header>
+      <div v-else class="drawer-brand"><NavBrand /></div>
+
+      <div class="drawer-content">
+        <nav class="drawer-group" aria-label="功能入口">
+          <NuxtLink
+            v-for="item in visibleLinks"
+            :key="item.to"
+            :to="item.to"
+            class="drawer-menu-item"
+            :aria-current="isLinkActive(item.to) ? 'page' : undefined"
+            @click="drawer = false"
+          >
+            <v-icon :icon="item.icon" size="18" class="drawer-menu-icon" aria-hidden="true" />
+            <span class="drawer-menu-label">{{ item.label }}</span>
+            <v-icon
+              icon="mdi-chevron-right"
+              size="18"
+              class="drawer-menu-arrow"
+              aria-hidden="true"
+            />
+          </NuxtLink>
+        </nav>
+
         <template v-if="user">
-          <div class="drawer-account-user">
-            <span class="drawer-account-avatar" aria-hidden="true">
-              <UserAvatar :src="user.avatarUrl" :size="34" />
-            </span>
-            <div class="drawer-account-meta">
-              <div class="drawer-account-nick" :title="user.nickname">{{ user.nickname }}</div>
-            </div>
-          </div>
-          <div class="drawer-account-actions">
-            <button
-              type="button"
-              class="drawer-account-btn"
-              aria-label="更换头像"
-              :disabled="signingOut"
-              @click="openAccountFromDrawer('avatar')"
-            >
-              <v-icon icon="mdi-camera-outline" size="15" aria-hidden="true" />
-              <span>头像</span>
-            </button>
-            <button
-              type="button"
-              class="drawer-account-btn"
-              aria-label="修改昵称"
-              :disabled="signingOut"
-              @click="openAccountFromDrawer('profile')"
-            >
-              <v-icon icon="mdi-pencil-outline" size="15" aria-hidden="true" />
-              <span>昵称</span>
-            </button>
-            <button
-              type="button"
-              class="drawer-account-btn"
-              aria-label="修改密码"
-              :disabled="signingOut"
-              @click="openAccountFromDrawer('change')"
-            >
-              <v-icon icon="mdi-lock-outline" size="15" aria-hidden="true" />
-              <span>密码</span>
-            </button>
-            <button
-              type="button"
-              class="drawer-account-btn drawer-account-btn--danger"
-              aria-label="注销账号"
-              :disabled="signingOut"
-              @click="openAccountFromDrawer('delete')"
-            >
-              <v-icon icon="mdi-account-remove-outline" size="15" aria-hidden="true" />
-              <span>注销</span>
-            </button>
-            <button
-              type="button"
-              class="drawer-account-btn drawer-account-btn--full"
-              aria-label="退出登录"
-              :disabled="signingOut"
-              @click="handleSignOut"
-            >
-              <v-icon icon="mdi-logout" size="15" aria-hidden="true" />
-              <span>退出登录</span>
-            </button>
-          </div>
+          <div class="drawer-divider" />
+          <UserAccountMenuActions
+            hide-shelf-links
+            hide-sign-out
+            :disabled="signingOut"
+            @open-view="openAccountFromDrawer"
+          />
         </template>
+      </div>
+
+      <footer class="drawer-footer">
+        <div class="drawer-divider drawer-divider--footer" />
+        <button
+          v-if="user"
+          type="button"
+          class="drawer-menu-item drawer-menu-item--signout"
+          :disabled="signingOut"
+          @click="handleSignOut"
+        >
+          <v-icon icon="mdi-logout" size="18" class="drawer-menu-icon" aria-hidden="true" />
+          <span class="drawer-menu-label">退出登录</span>
+        </button>
         <v-btn
           v-else
           block
@@ -166,87 +122,146 @@ const handleSignOut = async () => {
           <v-icon start icon="mdi-account-circle-outline" size="18" />
           登录
         </v-btn>
-      </div>
-    </template>
+      </footer>
+    </div>
   </v-navigation-drawer>
 </template>
 
 <style scoped>
+.drawer-body {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #fffaf1;
+}
+.drawer-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 16px 18px;
+  background: linear-gradient(180deg, #faf0e0 0%, #fffaf1 100%);
+  border-bottom: 1px solid #efe4d6;
+}
+.drawer-profile-avatar-btn {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f4ddc8, #e9c1a1);
+  box-shadow: 0 3px 10px rgb(140 90 68 / 14%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.drawer-profile-avatar-btn:focus-visible {
+  outline: 2px solid #df9462;
+  outline-offset: 2px;
+}
+.drawer-profile-meta {
+  min-width: 0;
+  flex: 1;
+}
+.drawer-profile-nick {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #48392f;
+}
 .drawer-brand {
   display: flex;
   justify-content: center;
   align-items: center;
   min-height: 56px;
   padding: 0 16px;
+  border-bottom: 1px solid #efe4d6;
   background: #fffaf1;
 }
 .drawer-brand :deep(.brand-moelian) {
   width: 96px;
   height: 32px;
 }
-.drawer-account {
-  padding: 14px 12px 16px;
-  background: #fffaf1;
+.drawer-content {
+  padding: 10px 10px 12px;
 }
-.drawer-account-user {
+.drawer-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.drawer-menu-item {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #5c493d;
+  font-size: 14px;
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 10px;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms;
 }
-.drawer-account-avatar {
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #f4ddc8, #e9c1a1);
-  color: #7c4d38;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 600;
-}
-.drawer-account-meta {
-  min-width: 0;
-  flex: 1;
-}
-.drawer-account-nick {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 600;
+.drawer-menu-item:hover:not(:disabled) {
+  background: #f5ece1;
   color: #48392f;
 }
-.drawer-account-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+.drawer-menu-item[aria-current='page'] {
+  background: #f5e7e2;
+  color: var(--site-navigation-orange);
+  font-weight: 600;
 }
-.drawer-account-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 7px 6px;
-  border: 1px solid #e7d8c7;
-  border-radius: 8px;
-  background: #fffcf6;
-  color: #5a463d;
-  font-size: 12px;
-  cursor: pointer;
+.drawer-menu-item[aria-current='page'] .drawer-menu-icon,
+.drawer-menu-item[aria-current='page'] .drawer-menu-arrow {
+  color: var(--site-navigation-orange);
 }
-.drawer-account-btn--danger {
-  color: #b42318;
-  border-color: #f2ccc4;
-  background: #fdf2f0;
+.drawer-menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
-.drawer-account-btn--full {
-  grid-column: 1 / -1;
+.drawer-menu-item:focus-visible {
+  outline: 2px solid #df9462;
+  outline-offset: -2px;
+}
+.drawer-menu-icon {
+  color: #8b7561;
+}
+.drawer-menu-label {
+  flex: 1;
+  text-align: left;
+}
+.drawer-menu-arrow {
+  color: #b49a83;
+}
+.drawer-divider {
+  height: 1px;
+  margin: 8px 6px;
+  background: #efe4d6;
+}
+.drawer-footer {
+  margin-top: auto;
+  padding: 0 10px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+.drawer-divider--footer {
+  margin: 0 6px 8px;
 }
 .drawer-login-btn {
   color: #fff;
   text-transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer-menu-item {
+    transition: none;
+  }
 }
 </style>

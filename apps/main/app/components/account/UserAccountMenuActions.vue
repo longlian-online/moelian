@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
-defineProps<{ disabled?: boolean }>();
+defineProps<{ disabled?: boolean; hideShelfLinks?: boolean; hideSignOut?: boolean }>();
 
 const emit = defineEmits<{
   navigateShelf: [tab?: 'history'];
@@ -11,25 +11,37 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="account-popover-actions">
-    <button type="button" class="account-popover-item" :disabled @click="emit('navigateShelf')">
-      <v-icon icon="mdi-bookshelf" size="18" class="account-popover-icon" aria-hidden="true" />
-      <span class="account-popover-label">我的书架</span>
-      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
-    </button>
-    <button
-      type="button"
-      class="account-popover-item"
-      :disabled
-      @click="emit('navigateShelf', 'history')"
-    >
-      <v-icon icon="mdi-history" size="18" class="account-popover-icon" aria-hidden="true" />
-      <span class="account-popover-label">阅读历史</span>
-      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
-    </button>
-  </div>
+  <template v-if="!hideShelfLinks">
+    <div class="account-popover-actions">
+      <button type="button" class="account-popover-item" :disabled @click="emit('navigateShelf')">
+        <v-icon icon="mdi-bookshelf" size="18" class="account-popover-icon" aria-hidden="true" />
+        <span class="account-popover-label">我的书架</span>
+        <v-icon
+          icon="mdi-chevron-right"
+          size="18"
+          class="account-popover-arrow"
+          aria-hidden="true"
+        />
+      </button>
+      <button
+        type="button"
+        class="account-popover-item"
+        :disabled
+        @click="emit('navigateShelf', 'history')"
+      >
+        <v-icon icon="mdi-history" size="18" class="account-popover-icon" aria-hidden="true" />
+        <span class="account-popover-label">阅读历史</span>
+        <v-icon
+          icon="mdi-chevron-right"
+          size="18"
+          class="account-popover-arrow"
+          aria-hidden="true"
+        />
+      </button>
+    </div>
 
-  <div class="account-popover-divider" />
+    <div class="account-popover-divider" />
+  </template>
 
   <div class="account-popover-actions">
     <button
@@ -79,14 +91,16 @@ const emit = defineEmits<{
     </button>
   </div>
 
-  <div class="account-popover-divider" />
+  <template v-if="!hideSignOut">
+    <div class="account-popover-divider" />
 
-  <div class="account-popover-actions">
-    <button type="button" class="account-popover-item" :disabled @click="emit('signOut')">
-      <v-icon icon="mdi-logout" size="18" class="account-popover-icon" aria-hidden="true" />
-      <span class="account-popover-label">退出登录</span>
-    </button>
-  </div>
+    <div class="account-popover-actions">
+      <button type="button" class="account-popover-item" :disabled @click="emit('signOut')">
+        <v-icon icon="mdi-logout" size="18" class="account-popover-icon" aria-hidden="true" />
+        <span class="account-popover-label">退出登录</span>
+      </button>
+    </div>
+  </template>
 </template>
 
 <style scoped>
