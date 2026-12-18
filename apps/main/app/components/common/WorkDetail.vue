@@ -56,14 +56,24 @@ const { openDialog: openAccountDialog } = useUserAccountDialogStore();
 const { $tip } = useNuxtApp();
 const readCopyrightId = useId();
 const workStateLoading = ref(false);
-const inShelf = computed(() => shelfStore.workStates[workId.value]?.inShelf ?? false);
+const inShelf = computed(() => shelfStore.isInShelf(workId.value));
 const shelfToggling = computed(() => Boolean(shelfStore.togglingWorkIds[workId.value]));
-const shelfStatePending = computed(
-  () => authStore.isLoggedIn && workStateLoading.value && !shelfStore.workStates[workId.value],
+const shelfActionPending = computed(
+  () =>
+    authStore.loading ||
+    (authStore.isLoggedIn && workStateLoading.value && !shelfStore.hasShelfStatus(workId.value)),
+);
+const readActionPending = computed(
+  () =>
+    authStore.loading ||
+    (authStore.isLoggedIn &&
+      workStateLoading.value &&
+      (!shelfStore.hasCachedProgress(workId.value) ||
+        shelfStore.hasInFlightHistoryWrite(workId.value))),
 );
 
 const handleToggleShelf = async () => {
-  if (!validWorkId.value || shelfToggling.value || shelfStatePending.value) return;
+  if (!validWorkId.value || shelfToggling.value || shelfActionPending.value) return;
   if (!authStore.isLoggedIn) {
     $tip('请先登录后加入书架', { color: 'info' });
     openAccountDialog('login');
@@ -447,9 +457,9 @@ useSeoMeta({
               <v-btn
                 class="start-read-btn"
                 :class="{ 'has-progress': continueProgress }"
-                :to="shelfStatePending ? undefined : primaryReadTo"
-                :loading="shelfStatePending"
-                :disabled="!primaryReadTo || shelfStatePending"
+                :to="readActionPending ? undefined : primaryReadTo"
+                :loading="readActionPending"
+                :disabled="!primaryReadTo || readActionPending"
                 :aria-describedby="readCopyrightId"
               >
                 <div v-if="continueProgress" class="continue-read-content">
@@ -467,8 +477,8 @@ useSeoMeta({
                 :class="{ 'is-saved': inShelf }"
                 variant="flat"
                 :elevation="0"
-                :loading="shelfToggling || shelfStatePending"
-                :disabled="shelfToggling || shelfStatePending"
+                :loading="shelfToggling || shelfActionPending"
+                :disabled="shelfToggling || shelfActionPending"
                 @click="handleToggleShelf"
               >
                 <v-icon start :icon="inShelf ? 'mdi-check' : 'mdi-plus'" size="18" />

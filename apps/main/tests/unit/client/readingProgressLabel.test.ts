@@ -15,11 +15,17 @@ describe('formatReadingProgressLabel', () => {
     };
 
     expect(formatReadingProgressLabel(progress, [{ id: 101 }, { id: 102 }])).toBe(
-      '第 2 章 · 3/24 页',
+      '第 2 话 · 3/24 页',
     );
     expect(formatReadingProgressLabel(progress, [{ id: 102 }, { id: 101 }])).toBe(
-      '第 1 章 · 3/24 页',
+      '第 1 话 · 3/24 页',
     );
+    expect(
+      formatReadingProgressLabel(
+        { ...progress, position: { kind: 'manga', pageIndex: 0, totalPages: 0 } },
+        [{ id: 102 }],
+      ),
+    ).toBe('第 1 话');
   });
 
   it('格式化小说阅读百分比', () => {

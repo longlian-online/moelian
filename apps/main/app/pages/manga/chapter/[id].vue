@@ -6,6 +6,7 @@ import {
   fetchChapterContentClientCached,
   prefetchNextChapter,
 } from '~/lib/reader/chapter-prefetch';
+import { isMatchingChapterPosition } from '~/lib/shelf/format';
 
 defineOptions({
   name: 'MangaChapterReaderPage',
@@ -194,14 +195,9 @@ const shelfStore = useUserShelfStore();
 const resolveCloudMangaPageIndex = (workId: number | undefined): number | null => {
   if (!authStore.isLoggedIn || !workId) return null;
   const cached = shelfStore.getCachedProgress(workId);
-  if (
-    cached?.chapterAvailable &&
-    cached.chapterId === chapterId.value &&
-    cached.position.kind === 'manga'
-  ) {
-    return cached.position.pageIndex;
-  }
-  return null;
+  return isMatchingChapterPosition(cached, chapterId.value, 'manga')
+    ? cached.position.pageIndex
+    : null;
 };
 
 const initialPageIndex = ref(resolveCloudMangaPageIndex(chapterWork.value?.id) ?? 0);

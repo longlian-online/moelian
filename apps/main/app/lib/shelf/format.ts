@@ -1,12 +1,19 @@
-import { DAY_MS, formatSiteDate, formatSiteDateTime } from '@moelian/contracts/common';
+import { ContentType, DAY_MS, formatSiteDate, formatSiteDateTime } from '@moelian/contracts/common';
 import type {
   UserHistoryItem,
+  UserReadingPosition,
   UserReadingProgressSummary,
   UserShelfItem,
   UserShelfWork,
 } from '@moelian/contracts/user';
 
-export type ShelfContentFilter = 'all' | 'Manga' | 'Novel';
+const MIN_MANGA_METER_PERCENT = 4;
+const RELATIVE_DAY_CUTOFF = 30;
+const TIME_SLICE_START = 11;
+const TIME_SLICE_END = 16;
+
+export type ShelfContentFilter = 'all' | ContentType;
+export type ShelfTab = 'shelf' | 'history';
 
 export interface HistoryDayGroup {
   dateKey: string;
@@ -16,11 +23,16 @@ export interface HistoryDayGroup {
 
 const parseSiteDateUtcMs = (dateKey: string): number => Date.parse(`${dateKey}T00:00:00Z`);
 
-const resolveWorkUnit = (contentType: UserShelfWork['contentType']): string =>
-  contentType === 'Manga' ? '话' : '章';
+export const resolveShelfTabLocation = (
+  tab: ShelfTab,
+): string | { path: '/shelf'; query: { tab: 'history' } } =>
+  tab === 'history' ? { path: '/shelf', query: { tab: 'history' } } : '/shelf';
 
-const resolveWorkRoutePrefix = (contentType: UserShelfWork['contentType']): 'manga' | 'novel' =>
-  contentType === 'Manga' ? 'manga' : 'novel';
+export const resolveWorkUnit = (contentType: ContentType): string =>
+  contentType === ContentType.Manga ? '话' : '章';
+
+export const resolveWorkRoutePrefix = (contentType: ContentType): 'manga' | 'novel' =>
+  contentType === ContentType.Manga ? 'manga' : 'novel';
 
 export const resolveWorkDetailPath = (work: Pick<UserShelfWork, 'id' | 'contentType'>): string =>
   `/${resolveWorkRoutePrefix(work.contentType)}/${work.id}`;
@@ -34,6 +46,17 @@ export const resolveContinueReadPath = (
   }
   return resolveWorkDetailPath(work);
 };
+
+export const isMatchingChapterPosition = <TPosition extends UserReadingPosition>(
+  progress: UserReadingProgressSummary | null,
+  targetChapterId: number,
+  kind: TPosition['kind'],
+): progress is UserReadingProgressSummary & { position: TPosition } =>
+  Boolean(
+    progress?.chapterAvailable &&
+    progress.chapterId === targetChapterId &&
+    progress.position.kind === kind,
+  );
 
 export const formatShelfProgressSubtext = (item: UserShelfItem): string => {
   const unit = resolveWorkUnit(item.work.contentType);
@@ -66,7 +89,7 @@ export const resolveHistoryMeterPercent = (progress: UserReadingProgressSummary)
     return Math.min(
       100,
       Math.max(
-        4,
+        MIN_MANGA_METER_PERCENT,
         Math.round(((progress.position.pageIndex + 1) / progress.position.totalPages) * 100),
       ),
     );
@@ -75,7 +98,7 @@ export const resolveHistoryMeterPercent = (progress: UserReadingProgressSummary)
 };
 
 export const formatHistoryReadTime = (iso: string): string =>
-  formatSiteDateTime(iso, 'minute').slice(11, 16);
+  formatSiteDateTime(iso, 'minute').slice(TIME_SLICE_START, TIME_SLICE_END);
 
 export const groupHistoryBySiteDay = (
   items: Array<UserHistoryItem>,
@@ -101,7 +124,7 @@ export const groupHistoryBySiteDay = (
     if (diffDays === 0) label = '今天';
     else if (diffDays === 1) label = '昨天';
     else if (diffDays === 2) label = '前天';
-    else if (diffDays > 30) label = dateKey;
+    else if (diffDays > RELATIVE_DAY_CUTOFF) label = dateKey;
     return {
       dateKey,
       label,

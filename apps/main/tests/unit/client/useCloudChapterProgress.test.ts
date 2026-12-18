@@ -18,7 +18,13 @@ const { apiMock } = vi.hoisted(() => ({
       getWorkState: vi.fn<(input?: unknown) => Promise<UserWorkShelfState>>(),
     },
     history: {
-      upsert: vi.fn<(input?: unknown, options?: unknown) => Promise<UserReadingProgressSummary>>(),
+      upsert:
+        vi.fn<
+          (
+            input?: unknown,
+            options?: { signal?: AbortSignal; context?: { keepalive?: boolean } },
+          ) => Promise<UserReadingProgressSummary>
+        >(),
     },
   },
 }));
@@ -52,9 +58,9 @@ const makeMangaSummary = (
 });
 
 const flushMicrotasks = async () => {
-  await Promise.resolve();
-  await nextTick();
-  await Promise.resolve();
+  for (let i = 0; i < 6; i += 1) {
+    await Promise.resolve();
+  }
   await nextTick();
 };
 
@@ -117,6 +123,18 @@ const mountReader = () => {
   };
 };
 
+const expectLastRegularUpsert = (expected: {
+  params: { workId: number };
+  body: {
+    chapterId: number;
+    position: { kind: 'manga'; pageIndex: number; totalPages: number };
+  };
+}) => {
+  const [callInput, callOptions] = apiMock.history.upsert.mock.calls.at(-1) ?? [];
+  expect(callInput).toEqual(expected);
+  expect(callOptions?.signal).toBeInstanceOf(AbortSignal);
+};
+
 describe('useCloudChapterProgress', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -134,6 +152,7 @@ describe('useCloudChapterProgress', () => {
     const authStore = useUserAuthStore();
     const shelfStore = useUserShelfStore();
     authStore.loading = false;
+    authStore.hydrated = true;
     authStore.user = USER_A;
 
     apiMock.shelf.getWorkState.mockResolvedValueOnce({
@@ -148,12 +167,10 @@ describe('useCloudChapterProgress', () => {
     await flushMicrotasks();
     expect(reader.pageIndex.value).toBe(2);
 
-    // 账号 A 翻到第 14 页
     reader.turnTo(14);
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(1600);
     expect(apiMock.history.upsert).toHaveBeenCalledTimes(1);
 
-    // 切号为账号 B（模拟 user-auth.client.ts 清空 Pinia）
     apiMock.history.upsert.mockClear();
     apiMock.shelf.getWorkState.mockResolvedValueOnce({
       workId: 10,
@@ -165,16 +182,16 @@ describe('useCloudChapterProgress', () => {
     shelfStore.resetState();
     authStore.user = USER_B;
     await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(2000);
 
-    // B 账号恢复到自己的第 3 页，且绝不会把 A 的第 14 页写进 B
     expect(reader.pageIndex.value).toBe(3);
     expect(apiMock.history.upsert).not.toHaveBeenCalled();
   });
 
-  it('静止标签页触发 pagehide/unmount 不重复提交，仅在存在未同步脏进度时以 keepalive 离页保存', async () => {
+  it('静止标签页触发 pagehide/unmount 不重复提交，仅在存在未同步脏进度时以 keepalive 离页保存并支持失败重试', async () => {
     const authStore = useUserAuthStore();
     authStore.loading = false;
+    authStore.hydrated = true;
     authStore.user = USER_A;
 
     apiMock.shelf.getWorkState.mockResolvedValueOnce({
@@ -188,23 +205,23 @@ describe('useCloudChapterProgress', () => {
     await flushMicrotasks();
     expect(reader.pageIndex.value).toBe(2);
 
-    // 1) 未翻页直接触发 pagehide：不发任何 PUT，防止旧标签页覆盖其他设备新进度
     window.dispatchEvent(new Event('pagehide'));
     await flushMicrotasks();
     expect(apiMock.history.upsert).not.toHaveBeenCalled();
 
-    // 2) 翻到第 5 页并等待防抖同步落库后，再触发 pagehide 也不重复上报
     apiMock.history.upsert.mockResolvedValueOnce(makeMangaSummary(101, 5));
     reader.turnTo(5);
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(1600);
     expect(apiMock.history.upsert).toHaveBeenCalledTimes(1);
 
     window.dispatchEvent(new Event('pagehide'));
     await flushMicrotasks();
     expect(apiMock.history.upsert).toHaveBeenCalledTimes(1);
 
-    // 3) 翻到第 6 页后立即关闭标签页（未到防抖时间）：应立即以 keepalive: true 上报一次，紧随 unmount 不重复
-    apiMock.history.upsert.mockResolvedValueOnce(makeMangaSummary(101, 6));
+    // 首次 pagehide 失败时应恢复脏标，随后 unmount 补发一次
+    apiMock.history.upsert
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(makeMangaSummary(101, 6));
     reader.turnTo(6);
     window.dispatchEvent(new Event('pagehide'));
     await flushMicrotasks();
@@ -219,12 +236,61 @@ describe('useCloudChapterProgress', () => {
 
     reader.unmount();
     await flushMicrotasks();
-    expect(apiMock.history.upsert).toHaveBeenCalledTimes(2);
+    expect(apiMock.history.upsert).toHaveBeenCalledTimes(3);
+    expectLastRegularUpsert({
+      params: { workId: 10 },
+      body: { chapterId: 101, position: { kind: 'manga', pageIndex: 6, totalPages: 20 } },
+    });
+  });
+
+  it('站内切章时先落盘上一章未同步进度，再复位状态加载新章', async () => {
+    const authStore = useUserAuthStore();
+    authStore.loading = false;
+    authStore.hydrated = true;
+    authStore.user = USER_A;
+
+    apiMock.shelf.getWorkState
+      .mockResolvedValueOnce({
+        workId: 10,
+        inShelf: true,
+        savedAt: '2026-12-16T00:00:00.000Z',
+        readingProgress: makeMangaSummary(101, 2),
+      })
+      .mockResolvedValueOnce({
+        workId: 10,
+        inShelf: true,
+        savedAt: '2026-12-16T00:00:00.000Z',
+        readingProgress: makeMangaSummary(101, 7),
+      });
+    apiMock.history.upsert
+      .mockResolvedValueOnce(makeMangaSummary(101, 7))
+      .mockResolvedValueOnce(makeMangaSummary(102, 0));
+
+    const reader = mountReader();
+    await flushMicrotasks();
+
+    reader.turnTo(7);
+    reader.chapterId.value = 102;
+    reader.loadedChapterId.value = 102;
+    await flushMicrotasks();
+
+    expectLastRegularUpsert({
+      params: { workId: 10 },
+      body: { chapterId: 101, position: { kind: 'manga', pageIndex: 7, totalPages: 20 } },
+    });
+    expect(reader.pageIndex.value).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(1600);
+    expectLastRegularUpsert({
+      params: { workId: 10 },
+      body: { chapterId: 102, position: { kind: 'manga', pageIndex: 0, totalPages: 20 } },
+    });
   });
 
   it('fetchWorkState 失败返回 null 时保持静默，离页不会用第 0 页覆盖云端进度', async () => {
     const authStore = useUserAuthStore();
     authStore.loading = false;
+    authStore.hydrated = true;
     authStore.user = USER_A;
 
     apiMock.shelf.getWorkState.mockRejectedValueOnce(new Error('network error'));
@@ -244,6 +310,7 @@ describe('useCloudChapterProgress', () => {
     const authStore = useUserAuthStore();
     const shelfStore = useUserShelfStore();
     authStore.loading = false;
+    authStore.hydrated = true;
     authStore.user = USER_A;
 
     apiMock.shelf.getWorkState.mockResolvedValueOnce({
@@ -257,7 +324,6 @@ describe('useCloudChapterProgress', () => {
     await flushMicrotasks();
     expect(reader.pageIndex.value).toBe(2);
 
-    // 切号为 B：B 的云端历史停在第 5 章（chapterId: 105），当前旧阅读器停在第 1 章（101）
     apiMock.shelf.getWorkState.mockResolvedValueOnce({
       workId: 10,
       inShelf: true,
@@ -268,18 +334,16 @@ describe('useCloudChapterProgress', () => {
     shelfStore.resetState();
     authStore.user = USER_B;
     await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(2000);
 
-    // B 未操作阅读器：绝不能自动将第 1 章第 0 页上报覆盖 B 的第 5 章
     expect(reader.pageIndex.value).toBe(0);
     expect(apiMock.history.upsert).not.toHaveBeenCalled();
 
-    // B 主动翻页后恢复正常上报
     apiMock.history.upsert.mockResolvedValueOnce(makeMangaSummary(101, 3));
     reader.turnTo(3);
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(1600);
     expect(apiMock.history.upsert).toHaveBeenCalledTimes(1);
-    expect(apiMock.history.upsert).toHaveBeenLastCalledWith({
+    expectLastRegularUpsert({
       params: { workId: 10 },
       body: { chapterId: 101, position: { kind: 'manga', pageIndex: 3, totalPages: 20 } },
     });
@@ -288,16 +352,15 @@ describe('useCloudChapterProgress', () => {
   it('首屏会话恢复完成时保留用户此前已翻页的位置，不跳回第 0 页', async () => {
     const authStore = useUserAuthStore();
     authStore.loading = true;
+    authStore.hydrated = false;
     authStore.user = null;
 
     const reader = mountReader();
     await flushMicrotasks();
 
-    // 会话接口尚未返回前用户已翻到第 4 页
     reader.turnTo(4);
     expect(reader.pageIndex.value).toBe(4);
 
-    // 模拟 authStore.refresh() 同轮同步设置 user 与 loading=false
     apiMock.shelf.getWorkState.mockResolvedValueOnce({
       workId: 10,
       inShelf: true,
@@ -308,44 +371,45 @@ describe('useCloudChapterProgress', () => {
 
     authStore.user = USER_A;
     authStore.loading = false;
+    authStore.hydrated = true;
     await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(1600);
 
     expect(reader.pageIndex.value).toBe(4);
     expect(apiMock.history.upsert).toHaveBeenCalledTimes(1);
-    expect(apiMock.history.upsert).toHaveBeenLastCalledWith({
+    expectLastRegularUpsert({
       params: { workId: 10 },
       body: { chapterId: 101, position: { kind: 'manga', pageIndex: 4, totalPages: 20 } },
     });
   });
 
-  it('命中旧缓存先首屏定位并始终校验远端最新进度，跨设备推进后不以旧缓存覆盖云端', async () => {
+  it('命中旧缓存后若远端已推进则前进，若远端历史已删或已切章则复位第 0 页而不回写旧缓存', async () => {
     const authStore = useUserAuthStore();
     const shelfStore = useUserShelfStore();
     authStore.loading = false;
+    authStore.hydrated = true;
     authStore.user = USER_A;
 
-    // 模拟电脑端历史列表旧缓存停在第 6 页
-    shelfStore.workStates[10] = {
+    // 预热缓存为第 6 页
+    apiMock.shelf.getWorkState.mockResolvedValueOnce({
       workId: 10,
       inShelf: true,
       savedAt: '2026-12-16T00:00:00.000Z',
       readingProgress: makeMangaSummary(101, 6, '2026-12-17T01:00:00.000Z'),
-    };
-
-    // 模拟手机端已推进到第 15 页
-    let resolveRemote!: (state: UserWorkShelfState) => void;
-    const remotePromise = new Promise<UserWorkShelfState>((resolve) => {
-      resolveRemote = resolve;
     });
-    apiMock.shelf.getWorkState.mockReturnValueOnce(remotePromise);
+    await shelfStore.fetchWorkState(10);
+
+    // 场景 1：远端已推进到第 15 页
+    let resolveRemote!: (state: UserWorkShelfState) => void;
+    apiMock.shelf.getWorkState.mockReturnValueOnce(
+      new Promise<UserWorkShelfState>((resolve) => {
+        resolveRemote = resolve;
+      }),
+    );
 
     const reader = mountReader();
     await flushMicrotasks();
-
-    // 命中缓存立即首屏定位到第 6 页，同时已发起远端校验
     expect(reader.pageIndex.value).toBe(6);
-    expect(apiMock.shelf.getWorkState).toHaveBeenCalledTimes(1);
 
     resolveRemote({
       workId: 10,
@@ -355,9 +419,27 @@ describe('useCloudChapterProgress', () => {
     });
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(2000);
-
-    // 远端校验返回后自动推进到第 15 页，且不发出冗余写请求
     expect(reader.pageIndex.value).toBe(15);
     expect(apiMock.history.upsert).not.toHaveBeenCalled();
+    reader.unmount();
+
+    // 场景 2：本地缓存停在第 15 页，但另一设备已删除历史（remoteProgress = null），应复位到第 0 页而非回写第 15 页
+    apiMock.shelf.getWorkState.mockResolvedValueOnce({
+      workId: 10,
+      inShelf: true,
+      savedAt: '2026-12-16T00:00:00.000Z',
+      readingProgress: null,
+    });
+    apiMock.history.upsert.mockResolvedValueOnce(makeMangaSummary(101, 0));
+
+    const reader2 = mountReader();
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(reader2.pageIndex.value).toBe(0);
+    expect(apiMock.history.upsert).toHaveBeenCalledTimes(1);
+    expectLastRegularUpsert({
+      params: { workId: 10 },
+      body: { chapterId: 101, position: { kind: 'manga', pageIndex: 0, totalPages: 20 } },
+    });
   });
 });

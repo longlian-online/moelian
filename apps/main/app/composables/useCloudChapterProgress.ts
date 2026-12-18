@@ -1,6 +1,5 @@
-import type { UserReadingPosition, UserReadingProgressSummary } from '@moelian/contracts/user';
-
-const DEFAULT_LOCAL_DEBOUNCE_MS = 400;
+import type { UserReadingPosition } from '@moelian/contracts/user';
+import { isMatchingChapterPosition } from '~/lib/shelf/format';
 
 export interface UseCloudChapterProgressOptions<TPosition extends UserReadingPosition> {
   kind: TPosition['kind'];
@@ -8,54 +7,33 @@ export interface UseCloudChapterProgressOptions<TPosition extends UserReadingPos
   chapterId: Readonly<Ref<number>>;
   loadedChapterId: Readonly<Ref<number | null>>;
   contentReady: Readonly<Ref<boolean>>;
-  debounceMs?: number;
   readCurrentPosition: () => TPosition | null;
   restorePosition: (position: TPosition) => void | Promise<void>;
   resetLocalPosition: () => void;
 }
 
-const isMatchingChapterPosition = <TPosition extends UserReadingPosition>(
-  progress: UserReadingProgressSummary | null,
-  targetChapterId: number,
-  kind: TPosition['kind'],
-): progress is UserReadingProgressSummary & { position: TPosition } =>
-  Boolean(
-    progress?.chapterAvailable &&
-    progress.chapterId === targetChapterId &&
-    progress.position.kind === kind,
-  );
+type ProgressPhase =
+  | { tag: 'idle'; preHydrateInteracted: boolean }
+  | { tag: 'hydrating'; key: string; userInteracted: boolean; restoredFromCache: boolean }
+  | { tag: 'standby'; key: string }
+  | { tag: 'tracking'; key: string; dirty: boolean; dirtyGen: number };
 
 export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
   options: UseCloudChapterProgressOptions<TPosition>,
 ) => {
   const authStore = useUserAuthStore();
   const shelfStore = useUserShelfStore();
-  const debounceMs = options.debounceMs ?? DEFAULT_LOCAL_DEBOUNCE_MS;
 
-  let localTimer: ReturnType<typeof setTimeout> | null = null;
-  let restoredKey = '';
+  let phase: ProgressPhase = { tag: 'idle', preHydrateInteracted: false };
   let activeCycle = 0;
-  let dirtyGeneration = 0;
-  let cloudSyncReady = false;
-  let userHasInteracted = false;
-  let dirty = false;
   let switchedAccount = false;
 
-  const clearLocalTimer = () => {
-    if (localTimer) {
-      clearTimeout(localTimer);
-      localTimer = null;
-    }
-  };
+  // 经函数读取以避开 TS 跨 await 控制流窄化误判 phase 类型不变。
+  const getPhase = (): ProgressPhase => phase;
 
   const resetCycle = (resetPosition: boolean, fromAccountSwitch = false) => {
     activeCycle += 1;
-    dirtyGeneration += 1;
-    clearLocalTimer();
-    restoredKey = '';
-    cloudSyncReady = false;
-    userHasInteracted = false;
-    dirty = false;
+    phase = { tag: 'idle', preHydrateInteracted: false };
     switchedAccount = fromAccountSwitch;
     if (resetPosition) {
       options.resetLocalPosition();
@@ -65,10 +43,10 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
   const scheduleCloudSync = (
     targetWorkId: number,
     targetChapterId: number,
-    gen: number,
+    dirtyGen: number,
     cycle: number,
   ) => {
-    if (!authStore.isLoggedIn || !cloudSyncReady) return;
+    if (!authStore.isLoggedIn || phase.tag !== 'tracking') return;
     const position = options.readCurrentPosition();
     if (!position) return;
     shelfStore.scheduleHistorySync(
@@ -76,8 +54,8 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
       { chapterId: targetChapterId, position },
       {
         onSynced: () => {
-          if (dirtyGeneration === gen && activeCycle === cycle) {
-            dirty = false;
+          if (activeCycle === cycle && phase.tag === 'tracking' && phase.dirtyGen === dirtyGen) {
+            phase.dirty = false;
           }
         },
       },
@@ -85,60 +63,69 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
   };
 
   const flushDirtyProgress = (keepalive: boolean, overrideChapterId?: number) => {
-    clearLocalTimer();
-    if (!authStore.isLoggedIn || !cloudSyncReady || !dirty) return;
+    if (!authStore.isLoggedIn) return;
+    const currentPhase = phase;
+    const isDirtyTracking = currentPhase.tag === 'tracking' && currentPhase.dirty;
+    const isDirtyHydrating = currentPhase.tag === 'hydrating' && currentPhase.userInteracted;
+    if (!isDirtyTracking && !isDirtyHydrating) return;
+
     const targetWorkId = options.workId.value;
     const targetChapterId = overrideChapterId ?? options.chapterId.value;
     if (!targetWorkId || targetChapterId <= 0) return;
     const position = options.readCurrentPosition();
     if (!position) return;
 
-    const gen = dirtyGeneration;
+    const gen = currentPhase.tag === 'tracking' ? currentPhase.dirtyGen : 1;
     const cycle = activeCycle;
-    // 立即标记为非脏避免 pagehide 后紧跟 unmount 重复提交；若请求失败且期间无新操作再恢复脏标。
-    dirty = false;
+    // 立即清脏避免 pagehide 后紧跟 unmount 重复提交；若请求失败且期间无新操作再恢复脏标。
+    phase = { tag: 'tracking', key: currentPhase.key, dirty: false, dirtyGen: gen };
     void (async () => {
       const summary = await shelfStore.upsertHistory(
         targetWorkId,
         { chapterId: targetChapterId, position },
         keepalive ? { keepalive: true } : undefined,
       );
-      if (!summary && dirtyGeneration === gen && activeCycle === cycle) {
-        dirty = true;
+      const latestPhase = getPhase();
+      if (
+        !summary &&
+        activeCycle === cycle &&
+        latestPhase.tag === 'tracking' &&
+        latestPhase.dirtyGen === gen
+      ) {
+        latestPhase.dirty = true;
       }
     })();
   };
 
   const markUserProgress = () => {
     switchedAccount = false;
-    userHasInteracted = true;
-    cloudSyncReady = true;
-    dirty = true;
-    dirtyGeneration += 1;
+    if (phase.tag === 'idle') {
+      phase.preHydrateInteracted = true;
+      return;
+    }
+    if (phase.tag === 'hydrating') {
+      phase.userInteracted = true;
+      return;
+    }
+    const nextGen = phase.tag === 'tracking' ? phase.dirtyGen + 1 : 1;
+    phase = { tag: 'tracking', key: phase.key, dirty: true, dirtyGen: nextGen };
     if (!authStore.isLoggedIn) return;
-    const gen = dirtyGeneration;
-    const cycle = activeCycle;
-    clearLocalTimer();
-    localTimer = setTimeout(() => {
-      localTimer = null;
-      if (cycle !== activeCycle) return;
-      const targetWorkId = options.workId.value;
-      const targetChapterId = options.chapterId.value;
-      if (!targetWorkId || targetChapterId <= 0) return;
-      scheduleCloudSync(targetWorkId, targetChapterId, gen, cycle);
-    }, debounceMs);
+    const targetWorkId = options.workId.value;
+    const targetChapterId = options.chapterId.value;
+    if (!targetWorkId || targetChapterId <= 0) return;
+    scheduleCloudSync(targetWorkId, targetChapterId, nextGen, activeCycle);
   };
 
   const handlePageHide = () => {
     flushDirtyProgress(true);
   };
 
-  // 切换账号、退出登录或游客主动登录时清空旧会话状态与本地进度；首次会话恢复（loading: true -> false）保留用户已产生的阅读操作。
+  // 切换账号、退出登录或游客主动登录时清空旧会话状态与本地进度；首次会话恢复保留用户已有翻页。
   watch(
-    [() => authStore.user?.id ?? null, () => authStore.loading],
-    ([nextUserId, nextLoading], [prevUserId, prevLoading]) => {
+    [() => authStore.user?.id ?? null, () => authStore.loading, () => authStore.hydrated],
+    ([nextUserId, nextLoading], [prevUserId, prevLoading, prevHydrated]) => {
       if (nextUserId === prevUserId) return;
-      if (prevUserId === null && prevLoading) return;
+      if (prevUserId === null && prevLoading && !prevHydrated) return;
       const fromAccountSwitch = nextUserId !== null && (prevUserId !== null || !nextLoading);
       resetCycle(true, fromAccountSwitch);
     },
@@ -179,16 +166,25 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
           return;
         }
         const key = `${userId}:${workId}:${targetChapterId}`;
-        if (restoredKey === key) return;
-        restoredKey = key;
-        const cycle = activeCycle;
+        if (phase.tag !== 'idle' && phase.key === key) return;
 
-        // 命中本章缓存时先就地定位首屏，同时始终向远端校验最新进度，防止跨设备续读以旧缓存覆盖云端。
+        const preInteracted = phase.tag === 'idle' ? phase.preHydrateInteracted : false;
+        const cycle = activeCycle;
+        const hydratingPhase: Extract<ProgressPhase, { tag: 'hydrating' }> = {
+          tag: 'hydrating',
+          key,
+          userInteracted: preInteracted,
+          restoredFromCache: false,
+        };
+        phase = hydratingPhase;
+
+        // 命中本章缓存时先就地定位首屏，同时始终向远端校验最新进度。
         const cached = shelfStore.getCachedProgress(workId);
         if (
-          !userHasInteracted &&
+          !hydratingPhase.userInteracted &&
           isMatchingChapterPosition(cached, targetChapterId, options.kind)
         ) {
+          hydratingPhase.restoredFromCache = true;
           await options.restorePosition(cached.position);
           if (cycle !== activeCycle) return;
         }
@@ -196,43 +192,43 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
         const state = await shelfStore.fetchWorkState(workId);
         if (
           cycle !== activeCycle ||
+          phase !== hydratingPhase ||
           authStore.user?.id !== userId ||
           options.workId.value !== workId ||
           options.chapterId.value !== targetChapterId
         ) {
           return;
         }
-        // 网络异常或代次取消时 fetchWorkState 返回 null，保持 cloudSyncReady=false 避免旧位置覆盖云端进度。
-        if (!state) return;
-        const remoteProgress = state.readingProgress;
+        // 远端校验失败时进入 standby，避免以第 0 页/0% 覆盖云端进度；用户主动操作后再恢复上报。
+        if (!state) {
+          phase = { tag: 'standby', key };
+          return;
+        }
 
+        const remoteProgress = state.readingProgress;
         if (isMatchingChapterPosition(remoteProgress, targetChapterId, options.kind)) {
-          if (!userHasInteracted) {
+          if (!hydratingPhase.userInteracted) {
+            phase = { tag: 'tracking', key, dirty: false, dirtyGen: 0 };
             await options.restorePosition(remoteProgress.position);
-            if (cycle !== activeCycle) return;
-            cloudSyncReady = true;
-            dirty = false;
             return;
           }
-          cloudSyncReady = true;
-          dirty = true;
-          dirtyGeneration += 1;
-          scheduleCloudSync(workId, targetChapterId, dirtyGeneration, cycle);
+          phase = { tag: 'tracking', key, dirty: true, dirtyGen: 1 };
+          scheduleCloudSync(workId, targetChapterId, 1, cycle);
           return;
         }
 
-        // 切号或主动登录后若新账号进度不在本章，等待用户实际交互再上报，避免自动覆盖新账号历史。
-        if (switchedAccount && !userHasInteracted) {
-          cloudSyncReady = true;
-          dirty = false;
+        // 若此前仅凭本地旧缓存跳转，但远端历史已删除或已切章，先复位本地位置防止回写旧缓存。
+        if (hydratingPhase.restoredFromCache && !hydratingPhase.userInteracted) {
+          options.resetLocalPosition();
+        }
+
+        if (switchedAccount && !hydratingPhase.userInteracted) {
+          phase = { tag: 'standby', key };
           return;
         }
 
-        // 首次阅读该作品或切换到新章节：记入阅读历史，落盘后自动清掉脏标。
-        cloudSyncReady = true;
-        dirty = true;
-        dirtyGeneration += 1;
-        scheduleCloudSync(workId, targetChapterId, dirtyGeneration, cycle);
+        phase = { tag: 'tracking', key, dirty: true, dirtyGen: 1 };
+        scheduleCloudSync(workId, targetChapterId, 1, cycle);
       },
       { immediate: true, flush: 'post' },
     );
@@ -242,7 +238,6 @@ export const useCloudChapterProgress = <TPosition extends UserReadingPosition>(
     window.removeEventListener('pagehide', handlePageHide);
     flushDirtyProgress(false);
     activeCycle += 1;
-    clearLocalTimer();
   });
 
   return {

@@ -32,6 +32,7 @@ const checkRegistration = (
 export const useUserAuthStore = defineStore('user-auth', () => {
   const user = ref<UserProfile | null>(null);
   const loading = ref(false);
+  const hydrated = ref(false);
   const signingOut = ref(false);
 
   const isLoggedIn = computed(() => user.value !== null);
@@ -60,7 +61,16 @@ export const useUserAuthStore = defineStore('user-auth', () => {
   const clearSessionLocally = () => {
     invalidateInflightRefresh();
     user.value = null;
+    hydrated.value = true;
     channel.notify();
+  };
+
+  const invalidateSessionOnUnauthorized = (error: unknown): boolean => {
+    if (!isUnauthorizedError(error)) {
+      return false;
+    }
+    clearSessionLocally();
+    return true;
   };
 
   const refresh = (options?: { silent?: boolean }): Promise<UserProfile | null> => {
@@ -85,9 +95,13 @@ export const useUserAuthStore = defineStore('user-auth', () => {
         const profile = await useUserApi().auth.session(undefined, { signal: controller.signal });
         if (requestEpoch === sessionEpoch && !controller.signal.aborted) {
           user.value = profile;
+          hydrated.value = true;
         }
         return user.value;
       } catch {
+        if (requestEpoch === sessionEpoch && !controller.signal.aborted) {
+          hydrated.value = true;
+        }
         return user.value;
       } finally {
         if (refreshController === controller) {
@@ -110,6 +124,7 @@ export const useUserAuthStore = defineStore('user-auth', () => {
     const profile = await useUserApi().auth.login({ body });
     invalidateInflightRefresh();
     user.value = profile;
+    hydrated.value = true;
     channel.notify();
     return profile;
   };
@@ -198,6 +213,7 @@ export const useUserAuthStore = defineStore('user-auth', () => {
   return {
     user,
     loading,
+    hydrated,
     signingOut,
     isLoggedIn,
     refresh,
@@ -211,6 +227,7 @@ export const useUserAuthStore = defineStore('user-auth', () => {
     changePassword,
     resetPassword,
     deleteAccount,
+    invalidateSessionOnUnauthorized,
     subscribeAuthChange,
   };
 });
