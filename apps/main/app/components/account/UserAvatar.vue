@@ -2,11 +2,12 @@
 const props = defineProps<{ src?: string | undefined; size: number }>();
 
 const failed = ref<string>();
+const { themeConfig } = useSiteTheme();
 
 const avatar = computed(() =>
-  props.src && failed.value !== props.src ? props.src : publicAssets.orangeLogo,
+  props.src && failed.value !== props.src ? props.src : themeConfig.value.orangeLogo,
 );
-const isFallback = computed(() => avatar.value === publicAssets.orangeLogo);
+const isFallback = computed(() => avatar.value === themeConfig.value.orangeLogo);
 // 本地存储和主站分属不同端口，使用 API 已允许的匿名跨域请求。
 const crossOrigin = computed(() =>
   avatar.value.includes('/__dev/storage/') ? 'anonymous' : undefined,

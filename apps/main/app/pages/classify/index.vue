@@ -14,6 +14,7 @@ useHead({
 });
 
 const publicApi = usePublicApi();
+const { themeConfig } = useSiteTheme();
 const {
   data,
   pending: isPending,
@@ -59,7 +60,7 @@ const categories = computed(() => data.value ?? []);
               <span class="tag-count">{{ category.workTotal }} 部作品</span>
             </div>
             <div class="tag-cover-box" aria-hidden="true">
-              <img :src="publicAssets.orangeLogo" alt="" class="tag-cover-mark" />
+              <img :src="themeConfig.orangeLogo" alt="" class="tag-cover-mark" />
               <v-img
                 v-if="category.coverUrl"
                 :src="category.coverUrl"

@@ -16,9 +16,9 @@
 
 ## 空态、未登录态与异常态
 
-- **公用空态组件**：列表无数据与轻量缺省态统一复用 [EmptyState.vue](../../apps/main/app/components/common/EmptyState.vue)（内置 `publicAssets.logo` + 提示文案 + 可选主行动按钮与视觉居中布局），不逐页复制空态 DOM 与样式。
+- **公用空态组件**：列表无数据与轻量缺省态统一复用 [EmptyState.vue](../../apps/main/app/components/common/EmptyState.vue)（内置 `useSiteTheme().themeConfig.logo` + 提示文案 + 可选主行动按钮与视觉居中布局），不逐页复制空态 DOM 与样式。
 - **视觉居中**：空态、加载态与未登录引导卡在页面主体区（扣去顶栏，不考虑页脚）垂直居中，并微微上提视觉重心（略大于底部的留白视觉更稳）。
-- **品牌占位图**：空态与引导态统一展示 `publicAssets.logo`（保持原始横向比例，`width: 150px; max-width: 50%; opacity: 0.8`），不混用随机插画。
+- **品牌占位图**：空态与引导态统一展示 `useSiteTheme().themeConfig.logo`（保持原始横向比例，`width: 150px; max-width: 50%; opacity: 0.8`），不混用随机插画。
 - **公用异常组件**：404 与网络异常优先复用 [NotFoundState.vue](../../apps/main/app/components/common/NotFoundState.vue) 与 [NetworkErrorState.vue](../../apps/main/app/components/common/NetworkErrorState.vue)。
 
 ## 桌面端与移动端选择控件
