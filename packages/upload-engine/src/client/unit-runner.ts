@@ -177,6 +177,9 @@ const prepareUnitBlobs = async (
             manifestFiles.push({
               storageName,
               size: slice.bytes.byteLength,
+              ...(slice.width > 0 && slice.height > 0
+                ? { width: slice.width, height: slice.height }
+                : {}),
             });
             pageIndex += 1;
           }

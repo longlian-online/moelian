@@ -2,6 +2,10 @@
 import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkDetail } from '@moelian/contracts/public';
+import {
+  fetchChapterContentClientCached,
+  prefetchNextMangaChapter,
+} from '~/lib/manga/chapter-prefetch';
 
 defineOptions({
   name: 'MangaChapterReaderPage',
@@ -18,13 +22,32 @@ const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.
 const validChapterId = computed(() => parsedParams.value.success);
 const chapterId = computed(() => (parsedParams.value.success ? parsedParams.value.data.id : 0));
 const publicApi = usePublicApi();
+let bypassChapterCache = false;
 const { data, error, status, refresh } = await useAsyncData(
   () => `manga-chapter:${chapterId.value}`,
-  () => publicApi.chapters.getContent({ params: { id: chapterId.value } }),
+  () => {
+    const bypass = bypassChapterCache;
+    bypassChapterCache = false;
+    return fetchChapterContentClientCached(
+      chapterId.value,
+      () => publicApi.chapters.getContent({ params: { id: chapterId.value } }),
+      { bypassCache: bypass },
+    );
+  },
   { lazy: true, immediate: validChapterId.value },
 );
+const retryChapterLoad = () => {
+  bypassChapterCache = true;
+  void refresh();
+};
+const SINGLE_PREFETCH_LEAD_PAGES = 3;
+const DOUBLE_PREFETCH_LEAD_PAGES = 4;
+
 const chapter = computed(() => data.value ?? undefined);
-const chapterList = computed(() => chapter.value?.manga?.urls ?? []);
+const sortedPages = computed(() =>
+  resolveSortedMangaPages(chapter.value?.manga?.pages, chapter.value?.manga?.urls),
+);
+const totalPageCount = computed(() => sortedPages.value.length);
 const loading = computed(
   () => validChapterId.value && (status.value === 'idle' || status.value === 'pending'),
 );
@@ -32,9 +55,7 @@ const chapterStatus = computed(() => {
   if (!validChapterId.value) return 404;
   if (chapter.value && chapter.value.contentType !== ContentType.Manga) return 404;
   const responseStatus = getWorkDetailStatus(Boolean(chapter.value), error.value, loading.value);
-  return responseStatus === 200 && !loading.value && !chapterList.value.length
-    ? 404
-    : responseStatus;
+  return responseStatus === 200 && !loading.value && !totalPageCount.value ? 404 : responseStatus;
 });
 const requestEvent = useRequestEvent();
 if (import.meta.server && requestEvent) {
@@ -42,6 +63,7 @@ if (import.meta.server && requestEvent) {
 }
 
 const { isMobile } = useDevice();
+const preloadPolicy = useMangaPreloadPolicy();
 const topVisible = ref(false);
 const readerMenu = ref(false);
 const boundaryMessage = ref('');
@@ -96,16 +118,17 @@ provide('mangaReaderChapterId', chapterId);
 
 const { recordProgress } = useChapterAnalytics(() => {
   const loaded = chapter.value;
-  if (!loaded || !chapterList.value.length) return undefined;
+  if (!loaded || !totalPageCount.value) return undefined;
   return { chapterId: loaded.chapterId, workId: loaded.work.id };
 });
 
 const chapters = computed(() => chapter.value?.chapters ?? []);
 
-const sortedUrls = computed(() => sortUrlArrayByFilenameNaturalOrder([...chapterList.value]));
-
 const currentChapterIndex = computed(() =>
   chapters.value.findIndex((c) => c.id === chapterId.value),
+);
+const nextChapter = computed(() =>
+  currentChapterIndex.value >= 0 ? chapters.value[currentChapterIndex.value + 1] : undefined,
 );
 
 const showPageBoundary = (edge: 'start' | 'end') => {
@@ -174,12 +197,12 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const currentPageIndex = ref(initialPageIndex.value);
 
 const persistPageProgress = () => {
-  if (!currentChapter.value || !sortedUrls.value.length) return;
+  if (!currentChapter.value || !totalPageCount.value) return;
   saveMangaProgress({
     chapterId: chapterId.value,
     chapterNo: currentChapter.value.sortOrder,
     pageIndex: currentPageIndex.value,
-    totalPages: sortedUrls.value.length,
+    totalPages: totalPageCount.value,
   });
 };
 
@@ -206,8 +229,8 @@ const classificationScene = computed(() =>
 );
 const isAtChapterEnd = computed(
   () =>
-    sortedUrls.value.length > 0 &&
-    isMangaChapterEnd(currentPageIndex.value, sortedUrls.value.length, doublePageActive.value),
+    totalPageCount.value > 0 &&
+    isMangaChapterEnd(currentPageIndex.value, totalPageCount.value, doublePageActive.value),
 );
 const showFloatingClassification = computed(
   () =>
@@ -225,13 +248,28 @@ const showFloatingClassification = computed(
 onMounted(() => {
   window.addEventListener('pagehide', handlePageHide);
   watch(
-    [currentPageIndex, sortedUrls, doublePageActive, hasSeenReadingGuide],
-    ([pageIndex, urls, doublePage, guideSeen]) => {
-      if (guideSeen && urls.length) {
-        const atEnd = isMangaChapterEnd(pageIndex, urls.length, doublePage);
+    [currentPageIndex, totalPageCount, doublePageActive, hasSeenReadingGuide],
+    ([pageIndex, count, doublePage, guideSeen]) => {
+      if (guideSeen && count) {
+        const atEnd = isMangaChapterEnd(pageIndex, count, doublePage);
         if (atEnd) reachedChapterEnd.value = true;
         recordProgress(atEnd);
       }
+    },
+    { immediate: true, flush: 'post' },
+  );
+  watch(
+    [currentPageIndex, totalPageCount, doublePageActive, nextChapter, preloadPolicy],
+    ([pageIndex, count, doublePage, upcoming, policy]) => {
+      if (!upcoming || count === 0 || !policy.allowChapterPrefetch) return;
+      const prefetchLeadPages = doublePage
+        ? DOUBLE_PREFETCH_LEAD_PAGES
+        : SINGLE_PREFETCH_LEAD_PAGES;
+      const lastVisiblePageIndex = doublePage ? Math.min(count - 1, pageIndex + 1) : pageIndex;
+      if (lastVisiblePageIndex < count - prefetchLeadPages) return;
+      void prefetchNextMangaChapter(upcoming.id, () =>
+        publicApi.chapters.getContent({ params: { id: upcoming.id } }),
+      );
     },
     { immediate: true, flush: 'post' },
   );
@@ -253,6 +291,48 @@ const chapterSeoDescription = computed(() => {
   const work = chapterWork.value;
   return work ? `${chapterSeoTitle.value}。作者：${work.author}。` : siteMeta.name;
 });
+const requestUrl = useRequestURL();
+const imageOrigin = computed(() => {
+  const firstUrl = sortedPages.value[0]?.url;
+  if (!firstUrl) return '';
+  try {
+    const parsed = new URL(firstUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.origin !== requestUrl.origin ? parsed.origin : '';
+  } catch {
+    return '';
+  }
+});
+
+useHead(() => {
+  const targetPageUrl = sortedPages.value[initialPageIndex.value]?.url ?? sortedPages.value[0]?.url;
+  return {
+    link: [
+      ...(imageOrigin.value
+        ? [
+            { key: 'manga-img-preconnect', rel: 'preconnect' as const, href: imageOrigin.value },
+            {
+              key: 'manga-img-dns-prefetch',
+              rel: 'dns-prefetch' as const,
+              href: imageOrigin.value,
+            },
+          ]
+        : []),
+      ...(targetPageUrl
+        ? [
+            {
+              key: 'manga-initial-page-preload',
+              rel: 'preload' as const,
+              as: 'image' as const,
+              href: targetPageUrl,
+              fetchpriority: 'high' as const,
+            },
+          ]
+        : []),
+    ],
+  };
+});
+
 useSeoMeta({
   robots: () =>
     chapterStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
@@ -312,20 +392,18 @@ useSeoMeta({
       :width="readerWidth"
     />
     <div :key="String($route.params.id)" class="manga-reader-surface">
-      <TwoPageReader
+      <MangaDoublePageReader
         v-if="doublePageActive"
-        :data="chapterList"
         :chapters
-        :sorted-urls
+        :pages="sortedPages"
         :initial-page-index
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
       />
-      <OnePageReader
+      <MangaVerticalReader
         v-if="!doublePageActive && !scrollDirection"
-        :data="chapterList"
         :chapters
-        :sorted-urls
+        :pages="sortedPages"
         :initial-page-index
         @progress-change="savePageProgress"
       >
@@ -344,12 +422,11 @@ useSeoMeta({
             />
           </div>
         </template>
-      </OnePageReader>
-      <SinglePageReader
+      </MangaVerticalReader>
+      <MangaSinglePageReader
         v-if="!doublePageActive && scrollDirection"
-        :data="chapterList"
         :chapters
-        :sorted-urls
+        :pages="sortedPages"
         :initial-page-index
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
@@ -373,7 +450,7 @@ useSeoMeta({
     v-else
     message="获取章节内容失败，请稍后重试。"
     home-label="返回漫画书架"
-    @retry="refresh()"
+    @retry="retryChapterLoad"
     @home="navigateTo('/manga')"
   />
 </template>

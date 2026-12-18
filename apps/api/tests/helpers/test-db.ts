@@ -29,5 +29,6 @@ export const resetApiTestDatabase = async (db: DbClient): Promise<void> => {
   await db.user.deleteMany();
   await db.adminRefreshSession.deleteMany();
   await db.admin.deleteMany();
+  await db.mangaResourceMeta.deleteMany();
   await db.resource.deleteMany();
 };

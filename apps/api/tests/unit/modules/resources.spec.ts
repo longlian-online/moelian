@@ -48,9 +48,17 @@ describe('ResourceUrlService & ResourcesService', () => {
       'https://cdn.example.com/Cover/abc.webp',
     );
 
-    await expect(urlService.getDirAllObjectUrls('ExtractManga/w1/c1/')).resolves.toEqual([
-      'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
-      'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
+    await expect(urlService.getDirAllObjectEntries('ExtractManga/w1/c1/')).resolves.toEqual([
+      {
+        storageName: '000001.webp',
+        url: 'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
+        size: 512,
+      },
+      {
+        storageName: '000002.webp',
+        url: 'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
+        size: 1024,
+      },
     ]);
     await expect(urlService.getDirAllObjectUrlMap('ExtractNovel/n1/')).resolves.toEqual([
       { key: 'index', url: 'https://cdn.example.com/ExtractNovel/n1/index.json' },
@@ -142,11 +150,19 @@ describe('ResourceUrlService & ResourcesService', () => {
         'ExtractManga/b1/ch-1/',
         8192,
         tx,
+        {
+          mangaPagesMeta: { '000001.webp': { width: 1200, height: 1700 } },
+        },
       ),
     );
     expect((await testDb.db.resource.findUnique({ where: { id: candidateId } }))?.status).toBe(
       ResourceStatus.Active,
     );
+    await expect(service.requireActive(null)).rejects.toMatchObject({ code: 'RESOURCE_NOT_READY' });
+    const loadedActive = await service.requireActiveWithMangaMeta(candidateId);
+    expect(loadedActive.mangaMeta?.pages_meta).toEqual({
+      '000001.webp': { width: 1200, height: 1700 },
+    });
 
     storage.getPresignedUploadUrl.mockResolvedValueOnce('');
     await expect(

@@ -32,6 +32,8 @@ export interface ExistingMangaEditablePage {
   previewUrl: string;
   displayName: string;
   size: number;
+  width?: number;
+  height?: number;
   kept: boolean;
 }
 
@@ -76,6 +78,8 @@ export const buildInitialMangaPages = (
     previewUrl: page.url,
     displayName: page.storageName,
     size: page.size,
+    width: page.width,
+    height: page.height,
     kept: true,
   }));
 
@@ -174,6 +178,7 @@ export const buildMangaPagesSavePlan = (
         source: 'uploaded',
         storageName: targetName,
         size: page.size,
+        ...(page.width > 0 && page.height > 0 ? { width: page.width, height: page.height } : {}),
       });
     }
   }

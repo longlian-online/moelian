@@ -1,4 +1,4 @@
-// 伴生约束（5 条部分唯一索引、5 条 CHECK）与 AnalyticsEvent 月分区见 v2_terminal_schema、add_user_accounts 与 drop_user_username 迁移。
+// 伴生约束（5 条部分唯一索引、6 条 CHECK）与 AnalyticsEvent 月分区见 v2_terminal_schema、add_user_accounts、drop_user_username 与 add_manga_resource_meta 迁移。
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
@@ -216,12 +216,22 @@ model Resource {
   created_at         DateTime       @default(now()) @db.Timestamptz(3)
   updated_at         DateTime       @updatedAt @db.Timestamptz(3)
 
-  admin   Admin?
-  work    Work?
-  tag     Tag?
-  chapter Chapter?
+  admin     Admin?
+  work      Work?
+  tag       Tag?
+  chapter   Chapter?
+  mangaMeta MangaResourceMeta?
 
   @@index([status, updated_at])
+}
+
+model MangaResourceMeta {
+  resource_id Int      @id
+  pages_meta  Json
+  created_at  DateTime @default(now()) @db.Timestamptz(3)
+  updated_at  DateTime @updatedAt @db.Timestamptz(3)
+
+  resource Resource @relation(fields: [resource_id], references: [id], onDelete: Cascade)
 }
 
 model AnalyticsEvent {

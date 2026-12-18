@@ -115,6 +115,15 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       const workASession = sessions.find((s) => s.title?.includes('作品A') === true);
       expect(workASession).toBeDefined();
       expect(workASession?.files).toHaveLength(4);
+      expect(
+        workASession?.files.every(
+          (file) =>
+            typeof file.width === 'number' &&
+            file.width > 0 &&
+            typeof file.height === 'number' &&
+            file.height > 0,
+        ),
+      ).toBe(true);
       expect(workASession?.objects.size).toBe(4);
       expect(workASession?.status).toBe('Active');
 

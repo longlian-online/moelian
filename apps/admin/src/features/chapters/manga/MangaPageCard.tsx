@@ -45,7 +45,12 @@ export interface MangaPageCardOverlayProps {
 
 const formatPageDimensionMeta = (page: MangaEditablePage): string => {
   const sizeText = formatByteSize(page.size);
-  if (page.kind === 'existing') {
+  if (
+    page.width === undefined ||
+    page.height === undefined ||
+    page.width <= 0 ||
+    page.height <= 0
+  ) {
     return sizeText;
   }
   return `${page.width}×${page.height} · ${sizeText}`;
