@@ -78,6 +78,7 @@ const channels = [
 
       <div class="footer-colophon">
         <span>© {{ year }} <strong>moelian</strong></span>
+        <NuxtLink to="/contact">意见反馈</NuxtLink>
         <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer"
           >粤ICP备2025414593号-1</a
         >

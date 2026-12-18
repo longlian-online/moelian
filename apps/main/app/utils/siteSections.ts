@@ -12,16 +12,16 @@ export interface SiteSection {
 export const isSiteSectionActive = (
   currentPath: string,
   sectionTo: string,
-  currentQueryTab?: unknown,
+  options?: { queryTab?: unknown },
 ) => {
   const queryIndex = sectionTo.indexOf('?');
   if (queryIndex !== -1) {
     const sectionPath = sectionTo.slice(0, queryIndex);
     const targetTab = new URLSearchParams(sectionTo.slice(queryIndex + 1)).get('tab');
-    return currentPath === sectionPath && currentQueryTab === targetTab;
+    return currentPath === sectionPath && options?.queryTab === targetTab;
   }
-  if (sectionTo === '/shelf' && currentQueryTab !== undefined) {
-    return currentPath === '/shelf' && currentQueryTab !== 'history';
+  if (sectionTo === '/shelf' && options !== undefined) {
+    return currentPath === '/shelf' && options.queryTab !== 'history';
   }
   return currentPath === sectionTo || currentPath.startsWith(`${sectionTo}/`);
 };
