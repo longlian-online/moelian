@@ -11,18 +11,15 @@ import {
   readBrowserNetworkHint,
   resolvePreloadPolicy,
   subscribeBrowserNetworkChange,
-} from '~/lib/manga/preload-policy';
-import {
-  createMangaPreloadScheduler,
-  IDLE_MANGA_PAGE_LOAD_ENTRY,
-} from '~/lib/manga/preload-scheduler';
-import type { PageImageLoader, PageImageLoadResult } from '~/lib/manga/preload-scheduler';
+} from '~/lib/reader/preload-policy';
+import { createImagePreloadScheduler, IDLE_IMAGE_LOAD_ENTRY } from '~/lib/reader/preload-scheduler';
+import type { ImageLoader, ImageLoadResult } from '~/lib/reader/preload-scheduler';
 
 interface DeferredLoad {
   url: string;
   priority: string;
   shouldDecode: boolean;
-  resolve: (value: PageImageLoadResult) => void;
+  resolve: (value: ImageLoadResult) => void;
   reject: (reason?: unknown) => void;
   cancelled: boolean;
 }
@@ -31,7 +28,7 @@ const noop = () => {};
 
 const createControlledImageLoader = () => {
   const started: Array<DeferredLoad> = [];
-  const loader: PageImageLoader = (url, options) => {
+  const loader: ImageLoader = (url, options) => {
     let resolveFn: DeferredLoad['resolve'] = noop;
     let rejectFn: DeferredLoad['reject'] = noop;
     const record: DeferredLoad = {
@@ -42,7 +39,7 @@ const createControlledImageLoader = () => {
       reject: (reason) => rejectFn(reason),
       cancelled: false,
     };
-    const promise = new Promise<PageImageLoadResult>((resolve, reject) => {
+    const promise = new Promise<ImageLoadResult>((resolve, reject) => {
       resolveFn = resolve;
       rejectFn = reject;
     });
@@ -162,12 +159,12 @@ describe('preload-policy 与 discrete-window', () => {
   });
 });
 
-describe('createMangaPreloadScheduler', () => {
+describe('createImagePreloadScheduler', () => {
   const urls = Array.from({ length: 10 }, (_, index) => `https://cdn.example.com/${index}.webp`);
 
   it('跳页时立即取消离窗在途请求并让新目标页独占并发槽', async () => {
     const { loader, started } = createControlledImageLoader();
-    const scheduler = createMangaPreloadScheduler({
+    const scheduler = createImagePreloadScheduler({
       urls,
       concurrency: 2,
       loadImage: loader,
@@ -191,7 +188,7 @@ describe('createMangaPreloadScheduler', () => {
 
     expect(started[0]?.cancelled).toBe(true);
     expect(started[1]?.cancelled).toBe(true);
-    expect(scheduler.getStates()[0]).toEqual(IDLE_MANGA_PAGE_LOAD_ENTRY);
+    expect(scheduler.getStates()[0]).toEqual(IDLE_IMAGE_LOAD_ENTRY);
     expect(scheduler.getStates()[2]?.status).toBe('idle');
     expect(started.map((item) => item.url)).toEqual([urls[0], urls[1], urls[8], urls[9]]);
 
@@ -216,7 +213,7 @@ describe('createMangaPreloadScheduler', () => {
 
   it('暂停期间停止派发新任务，恢复后按最新目标立即派发', async () => {
     const { loader, started } = createControlledImageLoader();
-    const scheduler = createMangaPreloadScheduler({
+    const scheduler = createImagePreloadScheduler({
       urls,
       concurrency: 1,
       loadImage: loader,
@@ -248,7 +245,7 @@ describe('createMangaPreloadScheduler', () => {
   it('已下载未解码页进入解码窗口时触发稳态延迟补解码', async () => {
     const { loader, started } = createControlledImageLoader();
     const decodeSpy = vi.fn<() => Promise<void>>(async () => undefined);
-    const scheduler = createMangaPreloadScheduler({
+    const scheduler = createImagePreloadScheduler({
       urls,
       concurrency: 2,
       loadImage: loader,
@@ -283,7 +280,7 @@ describe('createMangaPreloadScheduler', () => {
     const { loader, started } = createControlledImageLoader();
     const loadedEvents: Array<{ index: number; width: number; height: number }> = [];
 
-    const scheduler = createMangaPreloadScheduler({
+    const scheduler = createImagePreloadScheduler({
       urls,
       concurrency: 1,
       retryDelaysMs: [500, 1000],

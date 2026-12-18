@@ -39,6 +39,7 @@ eucjp
 euckr
 eventloop
 execa
+exif
 fkey
 flushables
 fontsource

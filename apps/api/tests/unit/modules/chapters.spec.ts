@@ -220,15 +220,15 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       status: 409,
     });
 
-    // 发布小说章后，公开阅读直出 blocks（剥离 imageKey），同时读侧无损兼容历史完整 http(s):// 插图 URL
+    // 发布小说章后，公开阅读直出 blocks（剥离 imageKey）并透传成对宽高，同时读侧无损兼容历史完整 http(s):// 插图 URL 与单边缺失
     await testDb.db.chapter.update({
       where: { id: novelChapter.id },
       data: { status: PublishStatus.Published, published_at: new Date() },
     });
     const legacyBlocksJson = JSON.stringify([
       { type: 'text', content: '公开首段' },
-      { type: 'img', url: 'pic1' },
-      { type: 'img', url: 'https://legacy.cdn.example.com/old-pic.webp' },
+      { type: 'img', url: 'pic1', width: 1080, height: 1520 },
+      { type: 'img', url: 'https://legacy.cdn.example.com/old-pic.webp', width: 800 },
     ]);
     const novelDirObjects = [
       { key: 'ExtractNovel/w2/c1/index.json', size: 120 },
@@ -240,12 +240,17 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     expect(publicNovel.novel).toEqual({
       blocks: [
         { type: 'text', content: '公开首段' },
-        { type: 'img', url: 'https://cdn.example.com/ExtractNovel/w2/c1/pic1.webp' },
+        {
+          type: 'img',
+          url: 'https://cdn.example.com/ExtractNovel/w2/c1/pic1.webp',
+          width: 1080,
+          height: 1520,
+        },
         { type: 'img', url: 'https://legacy.cdn.example.com/old-pic.webp' },
       ],
     });
 
-    // 后台预览同样兼容历史完整 URL（不输出 imageKey），而短名插图保留 imageKey
+    // 后台预览同样兼容历史完整 URL（不输出 imageKey），短名插图保留 imageKey 与成对宽高
     storage.readTextObject.mockResolvedValueOnce(legacyBlocksJson);
     storage.listDirectoryObjects.mockResolvedValueOnce(novelDirObjects);
     const legacyPreview = await service.preview(novelChapter.id);
@@ -257,6 +262,8 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
           type: 'img',
           url: 'https://cdn.example.com/ExtractNovel/w2/c1/pic1.webp',
           imageKey: 'pic1',
+          width: 1080,
+          height: 1520,
         },
         { type: 'img', url: 'https://legacy.cdn.example.com/old-pic.webp' },
       ],
@@ -476,10 +483,19 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     });
 
     const { storage: memStorage, objects } = createInMemoryFakeStorage([
-      [`${oldPrefix}index.json`, new TextEncoder().encode('[{"type":"text","content":"旧正文"}]')],
+      [
+        `${oldPrefix}index.json`,
+        new TextEncoder().encode(
+          JSON.stringify([
+            { type: 'text', content: '旧正文' },
+            { type: 'img', url: 'placeholder_1', width: 1080, height: 1520 },
+          ]),
+        ),
+      ],
       [`${oldPrefix}placeholder_1.webp`, new Uint8Array(400)],
     ]);
     storage.listDirectoryObjects.mockImplementation(memStorage.listDirectoryObjects);
+    storage.readTextObject.mockImplementation(memStorage.readTextObject);
     storage.copyObject.mockImplementation(memStorage.copyObject);
     storage.putObject.mockImplementation(memStorage.putObject);
 
@@ -492,6 +508,7 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       }),
     ).rejects.toMatchObject({ code: 'UPLOAD_PRODUCT_INVALID', status: 400 });
 
+    // 客户端省略宽高提交时，服务端从旧 index.json 自动回填并保活历史插画尺寸
     const updated = await service.updateNovelIndex(novelChapter.id, {
       blocks: [
         { type: 'text', content: '修改后的 新正文' },
@@ -509,6 +526,11 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     expect(newProd?.key).toMatch(new RegExp(`^ExtractNovel/chapter-${novelChapter.id}/`));
     expect(objects.has(`${newProd?.key}placeholder_1.webp`)).toBe(true);
     expect(objects.has(`${newProd?.key}index.json`)).toBe(true);
+    const savedIndexBytes = objects.get(`${newProd?.key}index.json`);
+    expect(JSON.parse(new TextDecoder().decode(savedIndexBytes))).toEqual([
+      { type: 'text', content: '修改后的 新正文' },
+      { type: 'img', url: 'placeholder_1', width: 1080, height: 1520 },
+    ]);
     expect(releasedOld?.status).toBe(ResourceStatus.Pending);
     expect(freshChapter?.product_id).toBe(updated.productId);
     expect(freshChapter?.word_count).toBe(7);

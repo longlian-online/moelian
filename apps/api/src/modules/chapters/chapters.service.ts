@@ -30,6 +30,7 @@ import {
   NOVEL_LEGACY_IMAGE_URL_PATTERN,
   ReadableNovelIndexSchema,
 } from '@moelian/contracts/common';
+import type { ImageDimensions, NovelIndexBlock } from '@moelian/contracts/common';
 import type {
   PublicChapterContent,
   PublicChapterMangaPage,
@@ -117,11 +118,14 @@ export class ChaptersService {
 
     const resource = await this.resourcesService.requireActive(chapter.product_id);
     const resolvedBlocks = await this.readResolvedNovelBlocks(resource.key);
-    const blocks: Array<PublicChapterNovelBlock> = resolvedBlocks.map((block) =>
-      block.type === 'text'
-        ? { type: 'text', content: block.content }
-        : { type: 'img', url: block.url },
-    );
+    const blocks: Array<PublicChapterNovelBlock> = resolvedBlocks.map((block) => {
+      if (block.type === 'text') {
+        return { type: 'text', content: block.content };
+      }
+      return block.width !== undefined && block.height !== undefined
+        ? { type: 'img', url: block.url, width: block.width, height: block.height }
+        : { type: 'img', url: block.url };
+    });
     return this.mapper.toPublicNovelContent(chapter, indexChapters, blocks);
   }
 
@@ -444,7 +448,26 @@ export class ChaptersService {
       imageBytes += object.size;
     }
 
-    const validated = validateNovelIndexBlocks(input.blocks, existingImageStems);
+    const existingDimensionsByStem = await this.readExistingNovelImageDimensions(oldPrefix);
+    const blocksToPersist: Array<NovelIndexBlock> = input.blocks.map((block) => {
+      if (block.type !== 'img') {
+        return block;
+      }
+      const existingDims = existingDimensionsByStem.get(block.url);
+      if (existingDims !== undefined) {
+        return {
+          type: 'img',
+          url: block.url,
+          width: existingDims.width,
+          height: existingDims.height,
+        };
+      }
+      return block.width !== undefined && block.height !== undefined
+        ? { type: 'img', url: block.url, width: block.width, height: block.height }
+        : { type: 'img', url: block.url };
+    });
+
+    const validated = validateNovelIndexBlocks(blocksToPersist, existingImageStems);
     if (!validated.valid) {
       throw new AppError('UPLOAD_PRODUCT_INVALID', validated.message);
     }
@@ -472,7 +495,7 @@ export class ChaptersService {
 
     const written = await this.orchestrator.writeNovelIndex(
       newPrefix,
-      input.blocks,
+      blocksToPersist,
       existingImageStems,
     );
     if (!written.ok) {
@@ -629,15 +652,58 @@ export class ChaptersService {
       if (block.type === 'text') {
         return { type: 'text', content: block.content };
       }
+      const hasDimensions = block.width !== undefined && block.height !== undefined;
       const resolvedUrl = urlMap.get(block.url);
       if (resolvedUrl) {
-        return { type: 'img', url: resolvedUrl, imageKey: block.url };
+        return hasDimensions
+          ? {
+              type: 'img',
+              url: resolvedUrl,
+              imageKey: block.url,
+              width: block.width,
+              height: block.height,
+            }
+          : { type: 'img', url: resolvedUrl, imageKey: block.url };
       }
       if (NOVEL_LEGACY_IMAGE_URL_PATTERN.test(block.url)) {
-        return { type: 'img', url: block.url };
+        return hasDimensions
+          ? { type: 'img', url: block.url, width: block.width, height: block.height }
+          : { type: 'img', url: block.url };
       }
       throw new AppError('RESOURCE_NOT_READY', '小说插图资源缺失');
     });
+  }
+
+  private async readExistingNovelImageDimensions(
+    prefix: string,
+  ): Promise<Map<string, ImageDimensions>> {
+    const dimensionsByStem = new Map<string, ImageDimensions>();
+    const rawText = await this.storage.readTextObject(
+      `${prefix}${NOVEL_INDEX_FILENAME}`,
+      NOVEL_INDEX_MAX_BYTES,
+    );
+    if (rawText === null) {
+      return dimensionsByStem;
+    }
+    try {
+      const parsed = ReadableNovelIndexSchema.safeParse(JSON.parse(rawText));
+      if (!parsed.success) {
+        return dimensionsByStem;
+      }
+      for (const block of parsed.data) {
+        if (
+          block.type === 'img' &&
+          block.width !== undefined &&
+          block.height !== undefined &&
+          !dimensionsByStem.has(block.url)
+        ) {
+          dimensionsByStem.set(block.url, { width: block.width, height: block.height });
+        }
+      }
+    } catch {
+      // pass
+    }
+    return dimensionsByStem;
   }
 
   private async readNovelIndexText(key: string): Promise<string> {

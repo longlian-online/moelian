@@ -21,7 +21,7 @@ describe('manifest', () => {
   it('parseAndValidateNovelIndex 与 validateNovelIndexBlocks 校验 JSON、Schema、字节上限、插图闭合与字数', () => {
     const blocks = [
       { type: 'text', content: '  第一段\t文字\n  ' },
-      { type: 'img', url: 'placeholder_1' },
+      { type: 'img', url: 'placeholder_1', width: 1080, height: 1520 },
       { type: 'text', content: 'Hi 🌸 12' },
       { type: 'img', url: 'placeholder_1' },
     ] as const;
@@ -35,6 +35,28 @@ describe('manifest', () => {
       referencedImageStems: ['placeholder_1'],
     });
     expect(countNovelWords(blocks)).toBe(10);
+
+    expect(
+      validateNovelIndexBlocks(
+        [{ type: 'img', url: 'placeholder_1', width: 1080 }],
+        new Set(['placeholder_1']),
+      ),
+    ).toEqual({
+      valid: false,
+      code: 'INVALID_SCHEMA',
+      message: '小说索引格式错误',
+    });
+
+    expect(
+      validateNovelIndexBlocks(
+        [{ type: 'img', url: 'placeholder_1', width: 16_384, height: 1000 }],
+        new Set(['placeholder_1']),
+      ),
+    ).toEqual({
+      valid: false,
+      code: 'INVALID_SCHEMA',
+      message: '小说索引格式错误',
+    });
 
     const invalidJson = parseAndValidateNovelIndex('{bad json', new Set());
     expect(invalidJson).toEqual({

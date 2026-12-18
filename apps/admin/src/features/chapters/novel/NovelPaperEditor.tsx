@@ -90,6 +90,9 @@ export const NovelPaperEditor = ({
                   >
                     <Lock aria-hidden="true" className="size-3 text-muted" strokeWidth={1.75} />
                     插图 · {segment.imageKey}
+                    {segment.width !== undefined && segment.height !== undefined
+                      ? ` · ${segment.width}×${segment.height}`
+                      : ''}
                   </span>
                   <p className="text-2xs text-muted">
                     插图标识已锁定以保障阅读端显示，如需调整插图顺序可切换至「逐段」模式。

@@ -1,6 +1,6 @@
 export type PreloadPriority = 'high' | 'auto' | 'low';
 
-type MangaPageLoadStatus = 'idle' | 'queued' | 'loading' | 'ready' | 'error';
+type ImageLoadStatus = 'idle' | 'queued' | 'loading' | 'ready' | 'error';
 
 export interface PreloadTarget {
   index: number;
@@ -8,8 +8,8 @@ export interface PreloadTarget {
   shouldDecode: boolean;
 }
 
-export interface MangaPageLoadEntry {
-  status: MangaPageLoadStatus;
+export interface ImageLoadEntry {
+  status: ImageLoadStatus;
   priority: PreloadPriority;
   shouldDecode: boolean;
   decoded: boolean;
@@ -17,7 +17,7 @@ export interface MangaPageLoadEntry {
   instant: boolean;
 }
 
-export interface PageImageLoadResult {
+export interface ImageLoadResult {
   width: number;
   height: number;
   decoded: boolean;
@@ -26,28 +26,28 @@ export interface PageImageLoadResult {
   fromCache?: boolean;
 }
 
-interface PageImageLoadHandle {
-  promise: Promise<PageImageLoadResult>;
+interface ImageLoadHandle {
+  promise: Promise<ImageLoadResult>;
   cancel: () => void;
 }
 
-export type PageImageLoader = (
+export type ImageLoader = (
   url: string,
   options: { priority: PreloadPriority; shouldDecode: boolean },
-) => PageImageLoadHandle;
+) => ImageLoadHandle;
 
-export interface MangaPreloadSchedulerOptions {
+export interface ImagePreloadSchedulerOptions {
   urls: Array<string>;
   concurrency: number;
   retryDelaysMs?: Array<number>;
-  loadImage?: PageImageLoader;
+  loadImage?: ImageLoader;
   adoptPrefetchedImage?: (url: string) => HTMLImageElement | undefined;
-  onChange?: (states: Array<MangaPageLoadEntry>) => void;
+  onChange?: (states: Array<ImageLoadEntry>) => void;
   onPageLoaded?: (index: number, dimensions: { width: number; height: number }) => void;
 }
 
-export interface MangaPreloadScheduler {
-  getStates: () => Array<MangaPageLoadEntry>;
+export interface ImagePreloadScheduler {
+  getStates: () => Array<ImageLoadEntry>;
   getImageElement: (index: number) => HTMLImageElement | undefined;
   setConcurrency: (concurrency: number) => void;
   setPaused: (paused: boolean) => void;
@@ -59,7 +59,7 @@ export interface MangaPreloadScheduler {
 
 const DEFAULT_RETRY_DELAYS_MS = [600, 1500];
 
-export const IDLE_MANGA_PAGE_LOAD_ENTRY: Readonly<MangaPageLoadEntry> = {
+export const IDLE_IMAGE_LOAD_ENTRY: Readonly<ImageLoadEntry> = {
   status: 'idle',
   priority: 'auto',
   shouldDecode: false,
@@ -68,7 +68,7 @@ export const IDLE_MANGA_PAGE_LOAD_ENTRY: Readonly<MangaPageLoadEntry> = {
   instant: false,
 };
 
-const createInitialEntry = (): MangaPageLoadEntry => ({ ...IDLE_MANGA_PAGE_LOAD_ENTRY });
+const createInitialEntry = (): ImageLoadEntry => ({ ...IDLE_IMAGE_LOAD_ENTRY });
 
 const decodeImageElement = async (img: HTMLImageElement): Promise<void> => {
   if (typeof img.decode === 'function') {
@@ -86,7 +86,7 @@ export const createConfiguredImage = (priority: PreloadPriority): HTMLImageEleme
 };
 
 const createBrowserImageLoader =
-  (adoptPrefetchedImage?: (url: string) => HTMLImageElement | undefined): PageImageLoader =>
+  (adoptPrefetchedImage?: (url: string) => HTMLImageElement | undefined): ImageLoader =>
   (url, options) => {
     let settled = false;
     const controller = new AbortController();
@@ -100,7 +100,7 @@ const createBrowserImageLoader =
 
     let rejectPending: ((reason?: unknown) => void) | null = null;
 
-    const promise = new Promise<PageImageLoadResult>((resolve, reject) => {
+    const promise = new Promise<ImageLoadResult>((resolve, reject) => {
       rejectPending = reject;
 
       const finish = (fromCache: boolean) => {
@@ -175,14 +175,14 @@ interface ReadyAsset {
   decoding: boolean;
 }
 
-export const createMangaPreloadScheduler = (
-  options: MangaPreloadSchedulerOptions,
-): MangaPreloadScheduler => {
+export const createImagePreloadScheduler = (
+  options: ImagePreloadSchedulerOptions,
+): ImagePreloadScheduler => {
   const urls = options.urls;
   const retryDelaysMs = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
   const loadImage = options.loadImage ?? createBrowserImageLoader(options.adoptPrefetchedImage);
 
-  const states: Array<MangaPageLoadEntry> = urls.map(() => createInitialEntry());
+  const states: Array<ImageLoadEntry> = urls.map(() => createInitialEntry());
   let concurrency = Math.max(1, Math.floor(options.concurrency));
   let paused = false;
   let mountedIndices: ReadonlySet<number> = new Set();
@@ -190,12 +190,12 @@ export const createMangaPreloadScheduler = (
   let targetMap = new Map<number, PreloadTarget>();
   let disposed = false;
 
-  const activeLoads = new Map<number, { token: number; handle: PageImageLoadHandle }>();
+  const activeLoads = new Map<number, { token: number; handle: ImageLoadHandle }>();
   const retryTimers = new Map<number, ReturnType<typeof setTimeout>>();
   const readyAssets = new Map<number, ReadyAsset>();
   let nextToken = 1;
 
-  const cloneStates = (): Array<MangaPageLoadEntry> => states.map((entry) => ({ ...entry }));
+  const cloneStates = (): Array<ImageLoadEntry> => states.map((entry) => ({ ...entry }));
 
   const emitChange = () => {
     if (disposed) return;
@@ -290,7 +290,7 @@ export const createMangaPreloadScheduler = (
     pump();
   };
 
-  const handleLoadSuccess = (index: number, result: PageImageLoadResult) => {
+  const handleLoadSuccess = (index: number, result: ImageLoadResult) => {
     if (disposed) return;
     const entry = states[index];
     if (!entry) return;

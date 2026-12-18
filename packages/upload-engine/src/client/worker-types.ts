@@ -45,6 +45,8 @@ export interface ProcessNovelImage {
   mimeType: string;
   bytes: Uint8Array;
   originalName: string;
+  width?: number;
+  height?: number;
 }
 
 export interface ProcessNovelResult {

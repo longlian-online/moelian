@@ -143,6 +143,8 @@ defineSlots<{ afterContent?(): unknown }>();
           :loaded-content
           :loading
           :load-failed
+          :restoring-progress
+          :scroll-container="scrollElement"
           mobile
           @retry="$emit('retry')"
           @share="$emit('shareSelection', $event)"

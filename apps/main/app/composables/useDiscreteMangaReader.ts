@@ -1,7 +1,7 @@
 import type { PublicChapterMangaPage } from '@moelian/contracts/public';
 import { buildCenteredMountedIndices } from '~/lib/manga/discrete-window';
-import type { MangaPreloadPolicy, ReadingDirection } from '~/lib/manga/preload-policy';
-import type { PreloadTarget } from '~/lib/manga/preload-scheduler';
+import type { ReaderPreloadPolicy, ReadingDirection } from '~/lib/reader/preload-policy';
+import type { PreloadTarget } from '~/lib/reader/preload-scheduler';
 
 export interface UseDiscreteMangaReaderOptions {
   pages: MaybeRefOrGetter<Array<PublicChapterMangaPage>>;
@@ -11,7 +11,7 @@ export interface UseDiscreteMangaReaderOptions {
   buildTargets: (params: {
     currentUnit: number;
     direction: ReadingDirection;
-    policy: MangaPreloadPolicy;
+    policy: ReaderPreloadPolicy;
   }) => Array<PreloadTarget>;
   onUnitChange: (unitIndex: number) => void;
 }
@@ -23,7 +23,7 @@ export const useDiscreteMangaReader = (options: UseDiscreteMangaReaderOptions) =
   const isUserSliding = ref(false);
   let committingFromSlider = false;
 
-  const loader = useMangaImageLoader(options.pages);
+  const loader = useReaderImageLoader(options.pages);
 
   const mountedUnits = computed<Set<number>>(() =>
     buildCenteredMountedIndices(currentUnit.value, options.totalUnits.value),

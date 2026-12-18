@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { MangaPageLoadEntry } from '~/lib/manga/preload-scheduler';
+import type { ImageLoadEntry } from '~/lib/reader/preload-scheduler';
+import { useAttachedReaderImage } from '~/lib/reader/useAttachedReaderImage';
 
 const props = withDefaults(
   defineProps<{
     src: string;
     alt?: string;
-    state: Readonly<MangaPageLoadEntry>;
+    state: Readonly<ImageLoadEntry>;
     imageElement?: HTMLImageElement;
     mounted: boolean;
     aspectRatio?: number;
@@ -24,11 +25,6 @@ const emit = defineEmits<{
 }>();
 
 const slotRef = useTemplateRef<HTMLDivElement>('slotRef');
-let attachedElement: HTMLImageElement | null = null;
-let wasReadyOnMount = props.mounted && props.state.status === 'ready';
-const shouldFadeIn = ref(false);
-
-const isReady = computed(() => props.mounted && props.state.status === 'ready');
 
 const wrapperStyle = computed(() => {
   if (props.fit !== 'width' || !props.aspectRatio || props.aspectRatio <= 0) {
@@ -37,83 +33,23 @@ const wrapperStyle = computed(() => {
   return { aspectRatio: String(props.aspectRatio) };
 });
 
-const imgClassName = computed(() => {
-  const classes = [
-    'manga-page-img',
-    props.fit === 'contain' ? 'manga-page-img--contain' : 'manga-page-img--width',
-  ];
-  if (shouldFadeIn.value) {
-    classes.push('manga-page-img--fade-in');
-  }
-  return classes.join(' ');
+const { isReady, imgClassName } = useAttachedReaderImage({
+  slotRef,
+  mounted: () => props.mounted,
+  state: () => props.state,
+  imageElement: () => props.imageElement,
+  alt: () => props.alt,
+  getClassName: (shouldFadeIn) => {
+    const classes = [
+      'manga-page-img',
+      props.fit === 'contain' ? 'manga-page-img--contain' : 'manga-page-img--width',
+    ];
+    if (shouldFadeIn) {
+      classes.push('manga-page-img--fade-in');
+    }
+    return classes.join(' ');
+  },
 });
-
-const detachAttachedElement = () => {
-  const slot = slotRef.value;
-  if (attachedElement && slot && attachedElement.parentNode === slot) {
-    slot.removeChild(attachedElement);
-  }
-  attachedElement = null;
-};
-
-const syncAttachedElement = () => {
-  const slot = slotRef.value;
-  if (!slot || !isReady.value || !props.imageElement) {
-    detachAttachedElement();
-    return;
-  }
-
-  const nextElement = props.imageElement;
-  nextElement.alt = props.alt;
-  nextElement.draggable = false;
-  nextElement.className = imgClassName.value;
-
-  if (attachedElement !== nextElement || nextElement.parentNode !== slot) {
-    detachAttachedElement();
-    slot.replaceChildren(nextElement);
-    attachedElement = nextElement;
-  }
-};
-
-watch(
-  () => props.mounted,
-  (mounted, previous) => {
-    if (mounted && !previous) {
-      wasReadyOnMount = props.state.status === 'ready';
-      shouldFadeIn.value = false;
-    } else if (!mounted && previous) {
-      wasReadyOnMount = false;
-      shouldFadeIn.value = false;
-      detachAttachedElement();
-    }
-  },
-);
-
-watch(
-  () => [props.state.status, props.state.instant, props.mounted] as const,
-  ([status, instant, mounted], previous) => {
-    if (!mounted || status !== 'ready') {
-      if (status !== 'ready') {
-        wasReadyOnMount = false;
-      }
-      shouldFadeIn.value = false;
-      return;
-    }
-    const previousStatus = previous?.[0];
-    if (previousStatus !== 'ready') {
-      shouldFadeIn.value = !wasReadyOnMount && !instant;
-    }
-  },
-  { immediate: true },
-);
-
-watch(
-  () => [isReady.value, props.imageElement, props.alt, imgClassName.value, slotRef.value] as const,
-  syncAttachedElement,
-  { flush: 'post', immediate: true },
-);
-
-onBeforeUnmount(detachAttachedElement);
 </script>
 
 <template>

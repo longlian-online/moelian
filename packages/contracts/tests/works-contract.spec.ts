@@ -241,6 +241,7 @@ describe('public contracts', () => {
           blocks: [
             { type: 'text', content: '第一章正文' },
             { type: 'img', url: 'https://cdn.example.com/pic1.webp' },
+            { type: 'img', url: 'https://cdn.example.com/pic2.webp', width: 1080, height: 1520 },
           ],
         },
         chapters: [{ id: 101, title: '第一章', sortOrder: 1, pageCount: null, wordCount: 3200 }],
@@ -480,6 +481,13 @@ describe('admin.works, admin.chapters and admin.admins contracts', () => {
         blocks: [
           { type: 'text', content: '正文内容' },
           { type: 'img', url: 'https://cdn.example.com/a.webp' },
+          {
+            type: 'img',
+            url: 'https://cdn.example.com/b.webp',
+            imageKey: 'placeholder_1',
+            width: 1080,
+            height: 1520,
+          },
         ],
       }).contentType,
     ).toBe('Novel');

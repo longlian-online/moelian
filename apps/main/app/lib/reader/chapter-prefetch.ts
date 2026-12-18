@@ -1,3 +1,4 @@
+import { ContentType } from '@moelian/contracts/common';
 import type { PublicChapterContent } from '@moelian/contracts/public';
 import { resolveSortedMangaPages } from '~/utils/parseCosUrl';
 
@@ -39,6 +40,21 @@ const defaultPreloadLowPriorityImage = (url: string): HTMLImageElement | undefin
   const img = createConfiguredImage('low');
   img.src = url;
   return img;
+};
+
+const extractPrefetchImageUrls = (content: PublicChapterContent): Array<string> => {
+  if (content.contentType === ContentType.Manga) {
+    return resolveSortedMangaPages(content.manga?.pages, content.manga?.urls)
+      .map((page) => page.url)
+      .filter((url) => url.length > 0);
+  }
+  const urls: Array<string> = [];
+  for (const block of content.novel?.blocks ?? []) {
+    if (block.type === 'img' && block.url.length > 0) {
+      urls.push(block.url);
+    }
+  }
+  return urls;
 };
 
 export const createChapterPrefetchStore = (
@@ -138,13 +154,13 @@ export const createChapterPrefetchStore = (
       prefetchedImageChapters.add(chapterId);
 
       const imageCount = prefetchOptions?.prefetchImageCount ?? DEFAULT_PREFETCH_IMAGE_COUNT;
-      const pages = resolveSortedMangaPages(content.manga?.pages, content.manga?.urls);
+      const urls = extractPrefetchImageUrls(content);
       const chapterImages = new Map<string, HTMLImageElement>();
-      for (const page of pages.slice(0, Math.max(0, imageCount))) {
-        if (!page.url) continue;
-        const img = preloadImage(page.url);
+      for (const url of urls.slice(0, Math.max(0, imageCount))) {
+        if (chapterImages.has(url)) continue;
+        const img = preloadImage(url);
         if (img) {
-          chapterImages.set(page.url, img);
+          chapterImages.set(url, img);
         }
       }
       if (chapterImages.size > 0 && entries.has(chapterId)) {
@@ -190,7 +206,7 @@ export const fetchChapterContentClientCached = (
   return clientChapterPrefetchStore.fetchChapter(chapterId, fetcher, options);
 };
 
-export const prefetchNextMangaChapter = (
+export const prefetchNextChapter = (
   chapterId: number,
   fetcher: () => Promise<PublicChapterContent>,
   options?: { allowPrefetch?: boolean; prefetchImageCount?: number },
@@ -201,7 +217,7 @@ export const prefetchNextMangaChapter = (
   return clientChapterPrefetchStore.prefetchChapter(chapterId, fetcher, options);
 };
 
-export const consumePrefetchedMangaImage = (url: string): HTMLImageElement | undefined => {
+export const consumePrefetchedChapterImage = (url: string): HTMLImageElement | undefined => {
   if (!import.meta.client) {
     return undefined;
   }

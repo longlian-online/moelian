@@ -3,6 +3,10 @@ import { ContentType, resolveReaderClassificationScene } from '@moelian/contract
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkChapterItem, PublicWorkDetail } from '@moelian/contracts/public';
 import type { UserReadingPosition } from '@moelian/contracts/user';
+import {
+  fetchChapterContentClientCached,
+  prefetchNextChapter,
+} from '~/lib/reader/chapter-prefetch';
 import type { NovelReadingBlock } from '~/types/novel-content';
 import type { NovelShareData } from '~/utils/novelShare';
 
@@ -27,6 +31,7 @@ const publicApi = usePublicApi();
 const selectedChapterId = ref<number | null>(validChapterId.value ? chapterId.value : null);
 const isNavbarVisible = inject<Ref<boolean> | undefined>('isNavbarVisible', undefined);
 const { isMobile } = useDevice();
+const preloadPolicy = useReaderPreloadPolicy();
 const isChangeTheme = ref(false);
 const isShareDialog = ref(false);
 const isWorkShareDialog = ref(false);
@@ -65,6 +70,10 @@ let pendingNovelPosition: NovelReadingPosition = {
   offsetRatio: 0,
 };
 
+const NEXT_CHAPTER_PREFETCH_SCROLL_RATIO = 0.8;
+const OPENING_ILLUSTRATION_PRELOAD_MAX_BLOCK_INDEX = 3;
+
+let bypassChapterCache = false;
 const {
   data: chapterResponse,
   error: chapterError,
@@ -73,7 +82,15 @@ const {
   refresh: refreshChapter,
 } = await useAsyncData(
   () => `novel-chapter:${chapterId.value}`,
-  () => publicApi.chapters.getContent({ params: { id: chapterId.value } }),
+  () => {
+    const bypass = bypassChapterCache;
+    bypassChapterCache = false;
+    return fetchChapterContentClientCached(
+      chapterId.value,
+      () => publicApi.chapters.getContent({ params: { id: chapterId.value } }),
+      { bypassCache: bypass },
+    );
+  },
   { lazy: true, immediate: validChapterId.value },
 );
 const isLoading = computed(
@@ -82,16 +99,23 @@ const isLoading = computed(
 const chapterData = computed(() => chapterResponse.value ?? null);
 const loadedContent = computed<Array<NovelReadingBlock>>(() => {
   const rawBlocks = chapterData.value?.novel?.blocks ?? [];
-  let imageCounter = 1;
+  let imageIndex = 0;
   return rawBlocks.map((block, index): NovelReadingBlock => {
     if (block.type === 'img') {
-      const currentImage = imageCounter++;
-      return {
-        id: `img-${currentImage}-${block.url}`,
+      const currentImageIndex = imageIndex;
+      imageIndex += 1;
+      const item: NovelReadingBlock = {
+        id: `img-${currentImageIndex + 1}-${block.url}`,
         type: 'img',
+        imageIndex: currentImageIndex,
         url: block.url,
-        label: `插画1-${currentImage}`,
+        label: `插画1-${currentImageIndex + 1}`,
       };
+      if (block.width !== undefined && block.height !== undefined) {
+        item.width = block.width;
+        item.height = block.height;
+      }
+      return item;
     }
     return {
       id: `text-${index}`,
@@ -134,6 +158,7 @@ const { recordProgress } = useChapterAnalytics(() => {
 
 const retryContent = async () => {
   if (isLoading.value) return;
+  bypassChapterCache = true;
   await refreshChapter();
 };
 
@@ -196,8 +221,10 @@ const measureNovelPosition = () => {
 };
 
 const reachedChapterEnd = ref(false);
+const shouldPrefetchNext = ref(false);
 watch(chapterId, () => {
   reachedChapterEnd.value = false;
+  shouldPrefetchNext.value = false;
 });
 const classificationScene = computed(() =>
   resolveReaderClassificationScene(
@@ -206,6 +233,25 @@ const classificationScene = computed(() =>
     chapterData.value?.work.serialStatus,
   ),
 );
+
+const checkNextChapterPrefetch = () => {
+  if (
+    shouldPrefetchNext.value ||
+    isLoading.value ||
+    loadFailed.value ||
+    loadedContent.value.length === 0
+  ) {
+    return;
+  }
+  const maxScroll = getMaxScroll();
+  if (
+    reachedChapterEnd.value ||
+    maxScroll <= 0 ||
+    getScrollY() / maxScroll >= NEXT_CHAPTER_PREFETCH_SCROLL_RATIO
+  ) {
+    shouldPrefetchNext.value = true;
+  }
+};
 
 const recordNovelEnd = () => {
   const lastBlock = document.querySelector<HTMLElement>(
@@ -225,6 +271,7 @@ const recordNovelEnd = () => {
     }
     recordProgress(atEnd);
   }
+  checkNextChapterPrefetch();
 };
 
 const restoreNovelProgress = () => {
@@ -261,6 +308,7 @@ const restoreNovelProgress = () => {
 
   requestAnimationFrame(() => {
     isRestoringProgress.value = false;
+    checkNextChapterPrefetch();
   });
 };
 
@@ -359,6 +407,16 @@ onMounted(() => {
     },
     { immediate: true, flush: 'post' },
   );
+  watch(
+    [shouldPrefetchNext, reachedChapterEnd, nextChapter, preloadPolicy],
+    ([readyToPrefetch, atEnd, upcoming, policy]) => {
+      if ((!readyToPrefetch && !atEnd) || !upcoming || !policy.allowChapterPrefetch) return;
+      void prefetchNextChapter(upcoming.id, () =>
+        publicApi.chapters.getContent({ params: { id: upcoming.id } }),
+      );
+    },
+    { immediate: true, flush: 'post' },
+  );
 });
 
 onBeforeUnmount(() => {
@@ -452,6 +510,65 @@ const chapterSeoDescription = computed(() => {
   const work = chapterData.value?.work;
   return work ? `${chapterSeoTitle.value}。作者：${work.author}。` : siteMeta.name;
 });
+const requestUrl = useRequestURL();
+const firstIllustrationBlockIndex = computed(() =>
+  loadedContent.value.findIndex((block) => block.type === 'img'),
+);
+const firstIllustrationUrl = computed(() => {
+  const index = firstIllustrationBlockIndex.value;
+  if (index < 0) return '';
+  const block = loadedContent.value[index];
+  return block?.type === 'img' ? block.url : '';
+});
+const illustrationOrigin = computed(() => {
+  const firstUrl = firstIllustrationUrl.value;
+  if (!firstUrl) return '';
+  try {
+    const parsed = new URL(firstUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.origin !== requestUrl.origin ? parsed.origin : '';
+  } catch {
+    return '';
+  }
+});
+
+useHead(() => {
+  const preloadOpeningUrl =
+    firstIllustrationBlockIndex.value >= 0 &&
+    firstIllustrationBlockIndex.value <= OPENING_ILLUSTRATION_PRELOAD_MAX_BLOCK_INDEX
+      ? firstIllustrationUrl.value
+      : '';
+  return {
+    link: [
+      ...(illustrationOrigin.value
+        ? [
+            {
+              key: 'novel-img-preconnect',
+              rel: 'preconnect' as const,
+              href: illustrationOrigin.value,
+            },
+            {
+              key: 'novel-img-dns-prefetch',
+              rel: 'dns-prefetch' as const,
+              href: illustrationOrigin.value,
+            },
+          ]
+        : []),
+      ...(preloadOpeningUrl
+        ? [
+            {
+              key: 'novel-opening-illustration-preload',
+              rel: 'preload' as const,
+              as: 'image' as const,
+              href: preloadOpeningUrl,
+              fetchpriority: 'high' as const,
+            },
+          ]
+        : []),
+    ],
+  };
+});
+
 useSeoMeta({
   robots: () =>
     chapterResponseStatus.value === 200
@@ -504,6 +621,7 @@ useSeoMeta({
     <DesktopNovelReader
       v-else
       v-model:selected-chapter-id="selectedChapterId"
+      :restoring-progress="isRestoringProgress"
       :loaded-content
       :loading="isLoading"
       :load-failed

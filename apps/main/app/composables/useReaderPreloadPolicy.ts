@@ -2,10 +2,10 @@ import {
   readBrowserNetworkHint,
   resolvePreloadPolicy,
   subscribeBrowserNetworkChange,
-} from '~/lib/manga/preload-policy';
-import type { MangaPreloadPolicy, NetworkConnectionHint } from '~/lib/manga/preload-policy';
+} from '~/lib/reader/preload-policy';
+import type { NetworkConnectionHint, ReaderPreloadPolicy } from '~/lib/reader/preload-policy';
 
-export const useMangaPreloadPolicy = (): ComputedRef<MangaPreloadPolicy> => {
+export const useReaderPreloadPolicy = (): ComputedRef<ReaderPreloadPolicy> => {
   const { isMobile } = useDevice();
   const networkHint = ref<NetworkConnectionHint>(
     import.meta.client ? readBrowserNetworkHint() : {},

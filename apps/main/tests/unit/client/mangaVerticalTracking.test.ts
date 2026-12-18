@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolvePreloadPolicy } from '~/lib/manga/preload-policy';
 import {
   buildVerticalPreloadTargets,
-  computeAnchoredScrollDelta,
   computeVerticalMountedIndices,
   resolveVerticalActivePage,
 } from '~/lib/manga/vertical-tracking';
+import { computeAnchoredScrollDelta, resolvePreloadPolicy } from '~/lib/reader/preload-policy';
 
 describe('vertical-tracking 纯函数契约', () => {
   it('按视口重心线识别 4000px 超长条漫切片与章末触底页码', () => {

@@ -5,6 +5,7 @@ import type { NovelReadingBlock } from '~/types/novel-content';
 const props = defineProps<{
   loading?: boolean;
   loadFailed?: boolean;
+  restoringProgress?: boolean;
   loadedContent: Array<NovelReadingBlock>;
   chapters: Array<PublicWorkChapterItem>;
   selectedChapterId: number | null;
@@ -103,6 +104,7 @@ defineSlots<{ afterContent?(): unknown }>();
             :loaded-content
             :loading
             :load-failed
+            :restoring-progress
             @retry="$emit('retry')"
             @share="$emit('shareSelection', $event)"
           />

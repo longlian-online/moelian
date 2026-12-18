@@ -1,44 +1,40 @@
-import type { PublicChapterMangaPage } from '@moelian/contracts/public';
-import { consumePrefetchedMangaImage } from '~/lib/manga/chapter-prefetch';
-import {
-  createMangaPreloadScheduler,
-  IDLE_MANGA_PAGE_LOAD_ENTRY,
-} from '~/lib/manga/preload-scheduler';
+import { consumePrefetchedChapterImage } from '~/lib/reader/chapter-prefetch';
+import { createImagePreloadScheduler, IDLE_IMAGE_LOAD_ENTRY } from '~/lib/reader/preload-scheduler';
 import type {
-  MangaPageLoadEntry,
-  MangaPreloadScheduler,
+  ImageLoadEntry,
+  ImagePreloadScheduler,
   PreloadTarget,
-} from '~/lib/manga/preload-scheduler';
+} from '~/lib/reader/preload-scheduler';
 
-export interface UseMangaImageLoaderOptions {
+export interface UseReaderImageLoaderOptions {
   onPageLoaded?: (index: number, dimensions: { width: number; height: number }) => void;
 }
 
-export const useMangaImageLoader = (
-  pages: MaybeRefOrGetter<Array<PublicChapterMangaPage>>,
-  options: UseMangaImageLoaderOptions = {},
+export const useReaderImageLoader = (
+  items: MaybeRefOrGetter<Array<{ url: string }>>,
+  options: UseReaderImageLoaderOptions = {},
 ) => {
-  const policy = useMangaPreloadPolicy();
+  const policy = useReaderPreloadPolicy();
 
-  const pageStates = shallowRef<Array<MangaPageLoadEntry>>([]);
-  let scheduler: MangaPreloadScheduler | null = null;
+  const pageStates = shallowRef<Array<ImageLoadEntry>>([]);
+  let scheduler: ImagePreloadScheduler | null = null;
   let latestMountedIndices: ReadonlySet<number> = new Set();
   let latestTargets: Array<PreloadTarget> = [];
   let latestPaused = false;
 
   const urlsKey = computed(() =>
-    toValue(pages)
-      .map((page) => page.url)
+    toValue(items)
+      .map((item) => item.url)
       .join('\n'),
   );
 
   const rebuildScheduler = () => {
     scheduler?.dispose();
-    const urls = toValue(pages).map((page) => page.url);
-    scheduler = createMangaPreloadScheduler({
+    const urls = toValue(items).map((item) => item.url);
+    scheduler = createImagePreloadScheduler({
       urls,
       concurrency: policy.value.concurrency,
-      adoptPrefetchedImage: consumePrefetchedMangaImage,
+      adoptPrefetchedImage: consumePrefetchedChapterImage,
       onChange: (nextStates) => {
         pageStates.value = nextStates;
       },
@@ -86,8 +82,8 @@ export const useMangaImageLoader = (
     scheduler?.retryPage(index);
   };
 
-  const getPageState = (index: number): Readonly<MangaPageLoadEntry> =>
-    pageStates.value[index] ?? IDLE_MANGA_PAGE_LOAD_ENTRY;
+  const getPageState = (index: number): Readonly<ImageLoadEntry> =>
+    pageStates.value[index] ?? IDLE_IMAGE_LOAD_ENTRY;
 
   const getImageElement = (index: number): HTMLImageElement | undefined =>
     scheduler?.getImageElement(index);
