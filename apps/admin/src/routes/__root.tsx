@@ -4,6 +4,7 @@ import { createRootRouteWithContext, Link, Outlet, useRouter } from '@tanstack/r
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { Compass } from 'lucide-react';
 
+import { BrandMark } from '@/components/BrandMark';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 
@@ -21,7 +22,8 @@ const RootErrorComponent = ({ error, reset }: ErrorComponentProps) => {
   const router = useRouter();
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background p-6">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background p-6">
+      <BrandMark size="md" />
       <ErrorState
         error={error}
         retryLabel="重新加载"
@@ -36,7 +38,19 @@ const RootErrorComponent = ({ error, reset }: ErrorComponentProps) => {
 };
 
 export const RootNotFound = () => (
-  <main className="flex min-h-dvh items-center justify-center bg-background px-6 py-12">
+  <main className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-background px-6 py-12">
+    <Link
+      aria-label="moelian studio，返回首页"
+      className="
+        inline-flex studio-press items-center rounded-xl px-2 py-1 transition-colors
+        hover:bg-surface-secondary
+        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus
+      "
+      search={{}}
+      to="/"
+    >
+      <BrandMark size="md" />
+    </Link>
     <Card className="w-full max-w-md border border-border/80 bg-surface shadow-xs">
       <Card.Content>
         <EmptyState

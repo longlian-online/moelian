@@ -188,6 +188,16 @@ describe('LoginPage', () => {
     render(<LoginPage onLoginSuccess={vi.fn<(response: AuthTokenResponse) => void>()} />);
     expect(screen.queryByTestId('dev-env-badge')).toBeNull();
   });
+
+  it('登录页品牌区展示小橙子图标而非字母 M 占位', () => {
+    const { container } = render(
+      <LoginPage onLoginSuccess={vi.fn<(response: AuthTokenResponse) => void>()} />,
+    );
+
+    const brandIcon = container.querySelector('img[src="/favicon-96x96.png"]');
+    expect(brandIcon).not.toBeNull();
+    expect(screen.queryByText('M')).toBeNull();
+  });
 });
 
 const renderWithIsolatedQueryClient = (ui: ReactElement) => {

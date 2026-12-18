@@ -434,6 +434,9 @@ describe('OverviewPage', () => {
     render(<RouterProvider router={router} />);
 
     await screen.findByText('页面不存在或已被移除');
+    const brandLink = screen.getByRole('link', { name: 'moelian studio，返回首页' });
+    expect(brandLink.getAttribute('href')).toBe('/');
+    expect(brandLink.querySelector('img')?.getAttribute('src')).toBe('/favicon-96x96.png');
     expect(screen.getByRole('link', { name: '返回概览' }).getAttribute('href')).toBe('/');
     expect(screen.getByRole('link', { name: '前往书库' }).getAttribute('href')).toBe('/works');
   });
