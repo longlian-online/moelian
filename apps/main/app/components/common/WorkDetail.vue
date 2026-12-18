@@ -286,13 +286,14 @@ useSeoMeta({
               :show-title="false"
               show-spine-text
               @click="handleCoverClick"
-            >
-              <template #overlay>
-                <AnimeTags :tags="workDetail.tags" position="bottom-left" />
-              </template>
-            </Book3D>
+            />
           </div>
           <div v-else class="detail-loading-cover" aria-hidden="true" />
+          <AnimeTags
+            v-if="workDetail && !pending"
+            :tags="workDetail.tags"
+            class="detail-cover-tags"
+          />
           <img
             v-if="workDetail && !pending"
             class="notebook-doodle notebook-doodle--cover"
@@ -625,8 +626,18 @@ useSeoMeta({
   width: 33.333%;
   flex-shrink: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+}
+.detail-cover-tags {
+  position: relative;
+  z-index: 2;
+  max-width: 320px;
+  padding-inline: 8px;
+}
+.detail-cover-tags :deep(.book-tags-container) {
+  margin-top: 28px;
 }
 .detail-cover-inner {
   position: relative;
