@@ -192,7 +192,7 @@ watch(
   animation-delay: -1.9s;
 }
 .site-page-layout[data-site-theme='christmas'] .shelf-page--mobile .bookshelf::after {
-  top: 38px;
+  display: none;
 }
 .site-page-layout[data-site-theme='christmas'] .shelf-page--mobile .shelf-board::after {
   top: 48px;

@@ -409,6 +409,55 @@ describe('样式与章节菜单布局回归保护', () => {
     expect(getComputedStyle(paperOverlay).lineHeight).toBe(getComputedStyle(paperText).lineHeight);
   });
 
+  it('WorkDetail 桌面端保持继续阅读与书架按钮左右并排，移动端纵向堆叠并区分书签两态', () => {
+    mountStyles(detailStyles);
+
+    document.body.innerHTML = `<div class="detail-main-container" data-v-work-detail>
+      <div id="desktop-row" class="detail-action-row" data-v-work-detail>
+        <a id="desktop-read" class="start-read-btn has-progress" data-v-work-detail></a>
+        <button id="shelf-unsaved" class="btn-shelf" data-v-work-detail></button>
+        <button id="shelf-saved" class="btn-shelf is-saved" data-v-work-detail></button>
+      </div>
+    </div>
+    <div class="detail-main-container detail-main-container--mobile" data-v-work-detail>
+      <div id="mobile-row" class="detail-action-row" data-v-work-detail>
+        <a id="mobile-read" class="start-read-btn has-progress" data-v-work-detail></a>
+        <button id="mobile-shelf" class="btn-shelf" data-v-work-detail></button>
+      </div>
+    </div>`;
+
+    const desktopRow = document.getElementById('desktop-row');
+    const desktopRead = document.getElementById('desktop-read');
+    const shelfUnsaved = document.getElementById('shelf-unsaved');
+    const shelfSaved = document.getElementById('shelf-saved');
+    const mobileRow = document.getElementById('mobile-row');
+    const mobileRead = document.getElementById('mobile-read');
+    const mobileShelf = document.getElementById('mobile-shelf');
+    if (
+      !desktopRow ||
+      !desktopRead ||
+      !shelfUnsaved ||
+      !shelfSaved ||
+      !mobileRow ||
+      !mobileRead ||
+      !mobileShelf
+    ) {
+      throw new Error('缺少详情页操作区测试元素');
+    }
+
+    expect(getComputedStyle(desktopRow).flexWrap).toBe('nowrap');
+    expect(Number.parseFloat(getComputedStyle(desktopRead).minWidth)).toBe(0);
+    expect(getComputedStyle(shelfUnsaved).flexShrink).toBe('0');
+    expect(getComputedStyle(shelfUnsaved).borderStyle).toBe('solid');
+    expect(getComputedStyle(shelfSaved).borderStyle).toBe('solid');
+    expect(getComputedStyle(shelfSaved).borderColor).not.toBe(
+      getComputedStyle(shelfUnsaved).borderColor,
+    );
+    expect(getComputedStyle(mobileRow).flexDirection).toBe('column');
+    expect(getComputedStyle(mobileRead).width).toBe('100%');
+    expect(getComputedStyle(mobileShelf).width).toBe('100%');
+  });
+
   it('WorkChapterList 支持两行换行且 MobileNovelChapterNav 渲染带有效宽度约束的章节下拉菜单', async () => {
     mountStyles(chapterListStyles, mobileNovelNavStyles);
 

@@ -7,6 +7,7 @@ import { AppError } from '#infra/errors/app-error.ts';
 import { MailService } from '#infra/mail/mail.service.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 
+import { VERIFICATION_MAIL_ATTACHMENTS } from './verification-mail-assets.helper.ts';
 import { renderUserCodeMailHtml } from './verification-mail-template.helper.ts';
 import { VerificationStoreService } from './verification-store.service.ts';
 import {
@@ -56,12 +57,18 @@ export class VerificationService {
     const code = this.generateCode();
     const codeHash = this.hashCode(input.purpose, email, code);
     const title = input.purpose === 'register' ? '注册验证码' : '重置密码验证码';
-    const subject = `moelian ${title}`;
-    const text = `moelian ${title}：${code}（${CODE_VALIDITY_LABEL}内有效）。非本人操作请忽略。`;
+    const subject = `【moelian】${title}`;
+    const text = `【moelian】${title}：${code}（${CODE_VALIDITY_LABEL}内有效）。非本人操作请忽略。`;
     const html = renderUserCodeMailHtml(code, CODE_VALIDITY_LABEL, title);
 
     try {
-      await this.mail.send({ to: email, subject, text, html });
+      await this.mail.send({
+        to: email,
+        subject,
+        text,
+        html,
+        attachments: VERIFICATION_MAIL_ATTACHMENTS,
+      });
       await this.store.saveCode(input.purpose, email, codeHash, VERIFICATION_CODE_TTL_SECONDS);
     } catch (error: unknown) {
       await this.store.releaseSendSlot(input.purpose, email, true, nowMs);

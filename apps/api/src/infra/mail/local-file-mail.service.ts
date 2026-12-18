@@ -26,7 +26,20 @@ export class LocalFileMailService extends MailService {
     const { directory } = this.config.mail;
     const filePath = join(directory, `${Date.now()}-${randomUUID()}.json`);
     await mkdir(directory, { recursive: true });
-    await writeFile(filePath, JSON.stringify(message, null, 2), {
+    const serialized = {
+      ...message,
+      ...(message.attachments
+        ? {
+            attachments: message.attachments.map(({ filename, cid, contentType, content }) => ({
+              filename,
+              cid,
+              contentType,
+              bytes: content.byteLength,
+            })),
+          }
+        : {}),
+    };
+    await writeFile(filePath, JSON.stringify(serialized, null, 2), {
       encoding: 'utf8',
       mode: 0o600,
     });

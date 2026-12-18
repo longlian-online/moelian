@@ -455,52 +455,58 @@ useSeoMeta({
 
           <v-skeleton-loader v-else type="heading, text, text, paragraph, paragraph, button" />
           <div v-if="workDetail && !pending" class="detail-action-button">
-            <div class="read-action-content">
-              <div class="detail-action-row">
-                <v-btn
-                  class="start-read-btn"
-                  :class="{ 'has-progress': continueProgress }"
-                  :to="readActionPending ? undefined : primaryReadTo"
-                  :loading="readActionPending"
-                  :disabled="!primaryReadTo || readActionPending"
-                  :aria-describedby="readCopyrightId"
-                >
-                  <div v-if="continueProgress" class="continue-read-content">
-                    <span>继续阅读</span>
-                    <span class="continue-read-progress">
-                      <span class="continue-read-label">READ</span>
-                      <span>{{ continueProgressLabel }}</span>
-                      <span class="continue-read-underline" />
-                    </span>
-                  </div>
-                  <template v-else>开始阅读</template>
-                </v-btn>
-                <v-btn
-                  class="btn-shelf"
-                  :class="{ 'is-saved': inShelf }"
-                  variant="flat"
-                  :elevation="0"
-                  :loading="shelfToggling || shelfActionPending"
-                  :disabled="shelfToggling || shelfActionPending"
-                  @click="handleToggleShelf"
-                >
-                  <v-icon start :icon="inShelf ? 'mdi-check' : 'mdi-plus'" size="18" />
-                  <span>{{ inShelf ? '已在书架' : '加入书架' }}</span>
-                </v-btn>
-              </div>
+            <div class="detail-action-row">
+              <v-btn
+                class="start-read-btn"
+                :class="{ 'has-progress': continueProgress }"
+                :to="readActionPending ? undefined : primaryReadTo"
+                :loading="readActionPending"
+                :disabled="!primaryReadTo || readActionPending"
+                :aria-describedby="readCopyrightId"
+              >
+                <div v-if="continueProgress" class="continue-read-content">
+                  <span class="continue-read-title">继续阅读</span>
+                  <span class="continue-read-progress">
+                    <span class="continue-read-label">READ</span>
+                    <span class="continue-read-value">{{ continueProgressLabel }}</span>
+                    <span class="continue-read-underline" />
+                  </span>
+                </div>
+                <template v-else>开始阅读</template>
+              </v-btn>
+              <v-btn
+                class="btn-shelf"
+                :class="{ 'is-saved': inShelf }"
+                variant="flat"
+                :elevation="0"
+                :loading="shelfToggling || shelfActionPending"
+                :disabled="shelfToggling || shelfActionPending"
+                :aria-pressed="inShelf"
+                @click="handleToggleShelf"
+              >
+                <v-icon
+                  class="btn-shelf-icon"
+                  start
+                  :icon="inShelf ? 'mdi-star' : 'mdi-star-outline'"
+                  size="19"
+                />
+                <span>{{ inShelf ? '已收藏' : '收藏' }}</span>
+              </v-btn>
+            </div>
+            <div class="detail-action-footer">
               <p :id="readCopyrightId" class="read-copyright">
                 仅个人学习，禁止转载。<br />
                 原作版权归作者，有条件请支持原作者。
               </p>
+              <img
+                class="notebook-doodle notebook-doodle--info"
+                :src="notebookArtwork[1]"
+                alt=""
+                aria-hidden="true"
+                width="600"
+                height="600"
+              />
             </div>
-            <img
-              class="notebook-doodle notebook-doodle--info"
-              :src="notebookArtwork[1]"
-              alt=""
-              aria-hidden="true"
-              width="600"
-              height="600"
-            />
           </div>
         </div>
       </section>
@@ -883,17 +889,16 @@ useSeoMeta({
 .detail-action-button {
   margin-top: 24px;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+.detail-action-footer {
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-}
-.read-action-content {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
+  width: 100%;
 }
 .read-copyright {
   border-inline-start: 2px solid rgb(var(--v-theme-warning));
@@ -908,12 +913,19 @@ useSeoMeta({
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+.continue-read-title {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .continue-read-progress {
   position: relative;
   display: flex;
   align-items: baseline;
   gap: 7px;
+  min-width: 0;
   padding: 0 0 4px 12px;
   border-left: 1px solid rgba(255, 255, 255, 0.35);
   font-size: 12px;
@@ -921,9 +933,16 @@ useSeoMeta({
   letter-spacing: 0.04em;
 }
 .continue-read-label {
+  flex-shrink: 0;
   font-size: 9px;
   font-weight: 900;
   opacity: 0.72;
+}
+.continue-read-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .continue-read-underline {
   position: absolute;
@@ -936,6 +955,8 @@ useSeoMeta({
 }
 .start-read-btn {
   height: 48px !important;
+  min-width: 0;
+  flex: 0 1 auto;
   max-width: 100%;
   background: #ff758c !important;
   color: white !important;
@@ -950,6 +971,10 @@ useSeoMeta({
   align-items: center !important;
   justify-content: center !important;
 }
+.start-read-btn :deep(.v-btn__content) {
+  min-width: 0;
+  max-width: 100%;
+}
 .start-read-btn:hover {
   background: #ff5e78 !important;
   transform: scale(0.98);
@@ -961,38 +986,93 @@ useSeoMeta({
 .detail-action-row {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 12px;
+  width: 100%;
   max-width: 100%;
 }
 .btn-shelf {
+  position: relative;
+  overflow: hidden;
   height: 48px !important;
-  padding-inline: 18px !important;
+  padding-inline: 20px !important;
   border-radius: 12px !important;
-  background: #fff7f2 !important;
-  border: 1.5px solid #e7cdc0 !important;
-  color: #9e5c4a !important;
+  background: #fffdf9 !important;
+  border: 1.5px solid #e4d6c5 !important;
+  color: #5a463d !important;
+  box-shadow: 0 2px 8px rgba(105, 72, 55, 0.06) !important;
   font-size: 14px !important;
   font-weight: 700 !important;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: none !important;
   flex-shrink: 0;
   white-space: nowrap;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease !important;
+}
+.btn-shelf :deep(.v-btn__overlay) {
+  opacity: 0 !important;
+}
+.btn-shelf-icon {
+  color: #8c6b58;
+  transition:
+    color 0.2s ease,
+    transform 0.2s ease;
 }
 .btn-shelf:hover {
-  background: #f9ebe2 !important;
+  border-color: #d3bea6 !important;
+  background: #f8f1e6 !important;
+  box-shadow: 0 4px 12px rgba(105, 72, 55, 0.1) !important;
+  transform: translateY(-1px);
+}
+.btn-shelf:hover .btn-shelf-icon {
+  transform: scale(1.08);
+}
+.btn-shelf:active {
+  transform: scale(0.98);
+}
+.btn-shelf:focus-visible {
+  outline: 2px solid #c4695a;
+  outline-offset: 2px;
 }
 .btn-shelf.is-saved {
-  background: #f5e3da !important;
-  border-color: #dfbfb0 !important;
-  color: #a24d37 !important;
+  background: #f6ede2 !important;
+  border-color: #d8bea2 !important;
+  color: #5a463d !important;
+  box-shadow: 0 2px 8px rgba(105, 72, 55, 0.08) !important;
+}
+.btn-shelf.is-saved .btn-shelf-icon {
+  color: #e59a3a;
+}
+.btn-shelf.is-saved:hover {
+  background: #f1e4d5 !important;
+  border-color: #c8a888 !important;
+  box-shadow: 0 4px 12px rgba(105, 72, 55, 0.12) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-shelf,
+  .btn-shelf-icon {
+    transition: none !important;
+  }
+  .btn-shelf:hover,
+  .btn-shelf:active,
+  .btn-shelf:hover .btn-shelf-icon {
+    transform: none;
+  }
 }
 .detail-main-container--mobile .detail-action-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
   width: 100%;
 }
 .detail-main-container--mobile .btn-shelf {
   width: 100%;
-  height: 42px !important;
+  height: 44px !important;
 }
 @media (max-width: 960px) {
   .detail-main-container {
@@ -1337,6 +1417,7 @@ useSeoMeta({
   justify-content: center;
 }
 .detail-main-container--mobile .start-read-btn {
+  flex: none;
   width: 100%;
   padding-inline: 12px !important;
 }
@@ -1415,10 +1496,11 @@ useSeoMeta({
 }
 .notebook-doodle--info {
   margin-left: auto;
-  width: clamp(64px, 8vw, 96px);
+  width: clamp(56px, 6.5vw, 76px);
   height: auto;
   aspect-ratio: 1;
   flex-shrink: 0;
+  align-self: flex-end;
 }
 .detail-main-container--mobile .detail-main-card .detail-cover-wrapper {
   padding-bottom: 104px;

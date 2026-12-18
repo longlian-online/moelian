@@ -3,18 +3,26 @@ const TOGGLE_TRIGGER_DISTANCE = 40;
 const MAX_DRAG_DISTANCE = 110;
 const CLICK_DRAG_TOLERANCE = 6;
 const CLICK_BOUNCE_DISTANCE = 26;
+const HORIZONTAL_EDGE_MARGIN = 8;
+const POSITION_STORAGE_KEY = 'moelian:theme-pull-switch-x-ratio';
 
 const { isSeasonalActive, toggleSeasonalTheme } = useSiteTheme();
 const { isMobile } = useDevice();
 
+const switchElement = useTemplateRef<HTMLElement>('switchElement');
 const pullOffset = ref(0);
+const rightOffset = ref<number | null>(null);
+const dragAxis = ref<'none' | 'x' | 'y'>('none');
 const isPulling = ref(false);
 const isHovered = ref(false);
 const activePointerId = ref<number | null>(null);
+const startX = ref(0);
 const startY = ref(0);
-const maxDeltaY = ref(0);
+const startRight = ref(0);
+const maxDelta = ref(0);
 let bounceTimer: ReturnType<typeof setTimeout> | undefined;
 
+const isDraggingX = computed(() => isPulling.value && dragAxis.value === 'x');
 const pinnedVisible = computed(() => isPulling.value || isHovered.value);
 const ornamentVisible = useScrollReveal(true, {
   showAtTop: () => (isMobile.value ? 56 : 64),
@@ -25,10 +33,62 @@ const ornamentVisible = useScrollReveal(true, {
 
 const showHint = computed(() => isPulling.value || isHovered.value);
 const hintLabel = computed(() => {
+  if (isDraggingX.value) return '松手固定';
   if (isPulling.value && pullOffset.value >= TOGGLE_TRIGGER_DISTANCE) return '松手切换';
   return isSeasonalActive.value ? '下拉关闭' : '下拉开启';
 });
 const ariaLabel = computed(() => (isSeasonalActive.value ? '关闭圣诞模式' : '开启圣诞模式'));
+
+const resolveHorizontalBounds = () => {
+  const measuredWidth = switchElement.value?.offsetWidth ?? 0;
+  const width = measuredWidth > 0 ? measuredWidth : isMobile.value ? 72 : 92;
+  const maxRight = Math.max(
+    HORIZONTAL_EDGE_MARGIN,
+    window.innerWidth - width - HORIZONTAL_EDGE_MARGIN,
+  );
+  return { minRight: HORIZONTAL_EDGE_MARGIN, maxRight };
+};
+
+const clampRight = (value: number) => {
+  const { minRight, maxRight } = resolveHorizontalBounds();
+  return Math.round(Math.min(maxRight, Math.max(minRight, value)));
+};
+
+const readStoredRatio = (): number | null => {
+  try {
+    const raw = window.localStorage.getItem(POSITION_STORAGE_KEY);
+    if (raw === null) return null;
+    const parsed = Number.parseFloat(raw);
+    return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const persistRightRatio = (value: number) => {
+  try {
+    const { minRight, maxRight } = resolveHorizontalBounds();
+    const span = maxRight - minRight;
+    const ratio = span > 0 ? (value - minRight) / span : 0;
+    window.localStorage.setItem(POSITION_STORAGE_KEY, ratio.toFixed(4));
+  } catch {
+    // 忽略隐私模式或存储受限异常
+  }
+};
+
+const syncRightFromViewport = () => {
+  if (rightOffset.value === null) return;
+  rightOffset.value = clampRight(rightOffset.value);
+};
+
+onMounted(() => {
+  const storedRatio = readStoredRatio();
+  if (storedRatio !== null) {
+    const { minRight, maxRight } = resolveHorizontalBounds();
+    rightOffset.value = clampRight(minRight + (maxRight - minRight) * storedRatio);
+  }
+  window.addEventListener('resize', syncRightFromViewport);
+});
 
 const clearBounceTimer = () => {
   if (bounceTimer !== undefined) {
@@ -51,8 +111,16 @@ const onPointerDown = (event: PointerEvent) => {
   if (event.button !== 0 && event.pointerType === 'mouse') return;
   clearBounceTimer();
   activePointerId.value = event.pointerId;
+  startX.value = event.clientX;
   startY.value = event.clientY;
-  maxDeltaY.value = 0;
+  maxDelta.value = 0;
+  dragAxis.value = 'none';
+  if (switchElement.value) {
+    const rect = switchElement.value.getBoundingClientRect();
+    startRight.value = window.innerWidth - rect.right;
+  } else {
+    startRight.value = rightOffset.value ?? (isMobile.value ? 46 : 16);
+  }
   isPulling.value = true;
   if (event.currentTarget instanceof HTMLElement) {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -61,10 +129,27 @@ const onPointerDown = (event: PointerEvent) => {
 
 const onPointerMove = (event: PointerEvent) => {
   if (!isPulling.value || activePointerId.value !== event.pointerId) return;
-  const deltaY = Math.max(0, event.clientY - startY.value);
-  maxDeltaY.value = Math.max(maxDeltaY.value, deltaY);
+  const deltaX = event.clientX - startX.value;
+  const deltaY = event.clientY - startY.value;
+  const absX = Math.abs(deltaX);
+  const absY = Math.abs(deltaY);
+  maxDelta.value = Math.max(maxDelta.value, absX, absY);
+
+  if (dragAxis.value === 'none' && (absX >= CLICK_DRAG_TOLERANCE || absY >= CLICK_DRAG_TOLERANCE)) {
+    dragAxis.value = absX > absY ? 'x' : 'y';
+  }
+
+  if (dragAxis.value === 'x') {
+    pullOffset.value = 0;
+    rightOffset.value = clampRight(startRight.value - deltaX);
+    return;
+  }
+
+  const positiveY = Math.max(0, deltaY);
   const damped =
-    deltaY <= MAX_DRAG_DISTANCE ? deltaY : MAX_DRAG_DISTANCE + (deltaY - MAX_DRAG_DISTANCE) * 0.2;
+    positiveY <= MAX_DRAG_DISTANCE
+      ? positiveY
+      : MAX_DRAG_DISTANCE + (positiveY - MAX_DRAG_DISTANCE) * 0.2;
   pullOffset.value = Math.min(MAX_DRAG_DISTANCE + 16, Math.round(damped));
 };
 
@@ -76,11 +161,19 @@ const finishPointer = (event: PointerEvent, cancelled: boolean) => {
   ) {
     event.currentTarget.releasePointerCapture(event.pointerId);
   }
-  const pulledEnough = !cancelled && pullOffset.value >= TOGGLE_TRIGGER_DISTANCE;
-  const wasClick = !cancelled && maxDeltaY.value < CLICK_DRAG_TOLERANCE;
+  const axis = dragAxis.value;
+  const pulledEnough = !cancelled && axis !== 'x' && pullOffset.value >= TOGGLE_TRIGGER_DISTANCE;
+  const wasClick = !cancelled && maxDelta.value < CLICK_DRAG_TOLERANCE;
   isPulling.value = false;
+  dragAxis.value = 'none';
   activePointerId.value = null;
 
+  if (axis === 'x') {
+    if (!cancelled && rightOffset.value !== null) {
+      persistRightRatio(rightOffset.value);
+    }
+    return;
+  }
   if (pulledEnough) {
     pullOffset.value = 0;
     toggleSeasonalTheme();
@@ -99,18 +192,28 @@ const onKeyDown = (event: KeyboardEvent) => {
   triggerBounceToggle();
 };
 
-onBeforeUnmount(clearBounceTimer);
+onBeforeUnmount(() => {
+  clearBounceTimer();
+  if (import.meta.client) {
+    window.removeEventListener('resize', syncRightFromViewport);
+  }
+});
 </script>
 
 <template>
   <div
+    ref="switchElement"
     class="theme-pull-switch"
     :class="{
       'theme-pull-switch--pulling': isPulling,
+      'theme-pull-switch--dragging-x': isDraggingX,
       'theme-pull-switch--off': !isSeasonalActive,
       'theme-pull-switch--hidden': !ornamentVisible,
     }"
-    :style="{ '--pull-offset': `${pullOffset}px` }"
+    :style="{
+      '--pull-offset': `${pullOffset}px`,
+      ...(rightOffset !== null ? { right: `${rightOffset}px` } : {}),
+    }"
   >
     <div class="theme-pull-bow" aria-hidden="true">
       <svg width="54" height="45" viewBox="0 0 60 50" class="theme-pull-bow-svg">
@@ -286,6 +389,9 @@ onBeforeUnmount(clearBounceTimer);
   transition:
     opacity 280ms ease,
     transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.theme-pull-switch--dragging-x {
+  transition: none;
 }
 .theme-pull-switch--hidden {
   transform: translate3d(0, var(--hidden-offset), 0);
