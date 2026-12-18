@@ -60,13 +60,9 @@ describe('VerificationService', () => {
     expect(sentMail?.subject).toBe('【moelian】注册验证码');
     expect(sentMail?.text).toContain('【moelian】注册验证码');
     expect(sentMail?.html).toContain('cid:moelian-logo');
-    expect(sentMail?.html).toContain('cid:moelian-mail-bg');
     expect(sentMail?.html).not.toContain('>moelian<');
     expect(sentMail?.html).not.toContain('myqcloud.com');
-    expect(sentMail?.attachments?.map((item) => item.cid)).toEqual([
-      'moelian-logo',
-      'moelian-mail-bg',
-    ]);
+    expect(sentMail?.attachments?.map((item) => item.cid)).toEqual(['moelian-logo']);
 
     // 60 秒冷却期内拒绝重复发码
     await expect(
