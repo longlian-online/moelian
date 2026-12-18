@@ -30,6 +30,7 @@ const slots = defineSlots<{
 }>();
 
 const safariBook3dWorkaround = useSafariBook3dWorkaround();
+const { themeConfig } = useSiteTheme();
 
 const shelves = computed<Array<ShelfRow>>(() => {
   const columns = props.mobile ? 2 : 4;
@@ -175,7 +176,7 @@ const handleEditItemClick = (workId: number) => {
             aria-hidden="true"
             :class="`shelf-bracket--${side}`"
           >
-            <img class="shelf-bracket-orange" :src="publicAssets.orangeLogo" alt="" />
+            <img class="shelf-bracket-orange" :src="themeConfig.orangeLogo" alt="" />
           </div>
         </div>
       </template>

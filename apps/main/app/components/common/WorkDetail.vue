@@ -11,6 +11,7 @@ const props = defineProps<{
 }>();
 
 const router = useRouter();
+const { themeConfig } = useSiteTheme();
 const validWorkId = computed(() => props.workId !== null);
 const workId = computed(() => props.workId ?? 0);
 const expectedContentType = computed(() =>
@@ -304,7 +305,7 @@ useSeoMeta({
             height="600"
           />
           <div v-if="workDetail && !pending" class="notebook-page-footer" aria-hidden="true">
-            <img :src="publicAssets.logo" class="notebook-logo" alt="" />
+            <img :src="themeConfig.logo" class="notebook-logo" alt="" />
             <span class="notebook-page-number">01</span>
           </div>
         </div>

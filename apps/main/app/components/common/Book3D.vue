@@ -28,6 +28,7 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{ overlay?(): unknown }>();
+const { themeConfig } = useSiteTheme();
 
 const linkComponent = computed(() =>
   props.to ? resolveComponent('NuxtLink') : props.selectable ? 'button' : 'div',
@@ -128,7 +129,7 @@ const handleClick = (event?: Event) => {
               >
                 <img
                   class="skeleton-cover-symbol"
-                  :src="publicAssets.logo"
+                  :src="themeConfig.logo"
                   alt=""
                   aria-hidden="true"
                 />

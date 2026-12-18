@@ -6,8 +6,6 @@ export const publicAssets = {
   bookmarkBase: '/bookmarks/base.webp',
   error: '/error.webp',
   shareHands: '/novel-share-yuri-hands.webp',
-  logo: '/moelian-logo.png',
-  orangeLogo: '/moelian-orange.png',
   qqChatQr: '/community/qq-chat.png',
   qqFeedbackQr: '/community/qq-feedback.svg',
   artworks: Array.from(

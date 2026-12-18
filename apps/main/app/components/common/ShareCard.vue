@@ -13,6 +13,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 
 const { $tip } = useNuxtApp();
+const { themeConfig } = useSiteTheme();
 const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
 const posterFile = ref<File | null>(null);
@@ -197,7 +198,7 @@ const generateCard = async () => {
     ctx.fillStyle = '#fffdfc';
     ctx.fillRect(COVER_X, searchY, COVER_WIDTH, searchHeight);
     try {
-      const logo = await loadImage(publicAssets.logo, 'anonymous');
+      const logo = await loadImage(themeConfig.value.logo, 'anonymous');
       ctx.globalCompositeOperation = 'multiply';
       drawImageContain(
         ctx,

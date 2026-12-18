@@ -8,6 +8,7 @@ const dialogStore = useUserAccountDialogStore();
 const { open, view } = storeToRefs(dialogStore);
 const { closeDialog, restoreFocus } = dialogStore;
 const { user } = storeToRefs(useUserAuthStore());
+const { themeConfig } = useSiteTheme();
 const { $tip } = useNuxtApp();
 
 const titleId = useId();
@@ -112,7 +113,7 @@ const handleAccountDeleted = () => {
           />
           <span v-else aria-hidden="true" />
           <img
-            :src="publicAssets.logo"
+            :src="themeConfig.logo"
             class="account-dialog-logo"
             width="156"
             height="52"

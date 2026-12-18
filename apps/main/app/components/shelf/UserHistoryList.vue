@@ -20,6 +20,7 @@ const emit = defineEmits<{
 }>();
 
 const NuxtLink = resolveComponent('NuxtLink');
+const { themeConfig } = useSiteTheme();
 
 const dayGroups = computed(() => groupHistoryBySiteDay(props.items));
 
@@ -41,7 +42,7 @@ const handleCoverError = (event: Event) => {
     <section v-for="group in dayGroups" :key="group.dateKey" class="history-paper">
       <div class="history-bar">
         <h2 class="history-day-title">
-          <img :src="publicAssets.orangeLogo" alt="" class="history-orange" aria-hidden="true" />
+          <img :src="themeConfig.orangeLogo" alt="" class="history-orange" aria-hidden="true" />
           {{ group.label }}
         </h2>
         <span class="history-day-count">{{ group.items.length }} 部</span>

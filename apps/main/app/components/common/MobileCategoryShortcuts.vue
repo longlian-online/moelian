@@ -5,6 +5,7 @@ const props = defineProps<{ selectedTags: Array<string> }>();
 const emit = defineEmits<{ select: [tag: string | undefined] }>();
 
 const publicApi = usePublicApi();
+const { themeConfig } = useSiteTheme();
 const { data, status, error, refresh } = useAsyncData(
   'public-tags',
   () => publicApi.tags.listAll(),
@@ -107,7 +108,7 @@ onMounted(restore);
             <span class="shortcut-thumbnail" aria-hidden="true">
               <span class="shortcut-cover">
                 <img
-                  :src="publicAssets.orangeLogo"
+                  :src="themeConfig.orangeLogo"
                   alt=""
                   class="shortcut-mark"
                   :class="{ 'shortcut-mark--recommendation': category.id === recommendation.id }"
@@ -197,7 +198,7 @@ onMounted(restore);
           <v-list-item v-for="category in categories" :key="category.id">
             <template #prepend>
               <span class="shortcut-cover manager-cover" aria-hidden="true">
-                <img :src="publicAssets.orangeLogo" alt="" class="shortcut-mark" />
+                <img :src="themeConfig.orangeLogo" alt="" class="shortcut-mark" />
                 <v-img v-if="category.coverUrl" :src="category.coverUrl" alt="" cover />
               </span>
             </template>
