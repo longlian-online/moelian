@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import {
   USER_SESSION_MAX_ACTIVE_PER_USER,
   USER_SESSION_TTL_SECONDS,
@@ -8,6 +9,7 @@ import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts'
 import { DAY_MS } from '@moelian/contracts/common';
 import { AccountStatus } from '@moelian/db';
 
+import { createFakeStorage } from '../../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
@@ -17,7 +19,7 @@ describe('UserSessionsService', () => {
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
-    service = new UserSessionsService(testDb.db);
+    service = new UserSessionsService(testDb.db, new ResourceUrlService(createFakeStorage()));
   }, 30_000);
 
   beforeEach(async () => {

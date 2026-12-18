@@ -8,6 +8,7 @@ import type {
   UserSessionVerificationResult,
   UserSessionVerifier,
 } from '#infra/security/user-session-verifier.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { AccountStatus } from '@moelian/db';
 import type { DbClient, DbTransactionClient, UserSession } from '@moelian/db';
 
@@ -39,6 +40,7 @@ export interface IssuedUserSession {
 export class UserSessionsService implements UserSessionVerifier {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
+    private readonly resourceUrlService: ResourceUrlService,
     @Optional() verifierRegistry?: UserSessionVerifierRegistry,
   ) {
     verifierRegistry?.register(this);
@@ -150,6 +152,7 @@ export class UserSessionsService implements UserSessionVerifier {
             email: true,
             status: true,
             deleted_at: true,
+            avatar: { select: { key: true } },
           },
         },
       },
@@ -183,12 +186,15 @@ export class UserSessionsService implements UserSessionVerifier {
       }
     }
 
+    const avatarUrl = this.resourceUrlService.resolveOptionalUrl(session.user.avatar) ?? undefined;
+
     return {
       status: 'valid',
       user: {
         id: session.user.id,
         nickname: session.user.nickname,
         email: session.user.email,
+        ...(avatarUrl ? { avatarUrl } : {}),
         sessionId: session.id,
       },
       ...(renewedMaxAgeSeconds !== undefined ? { renewedMaxAgeSeconds } : {}),

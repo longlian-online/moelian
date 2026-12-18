@@ -6,6 +6,10 @@ import { authBase, userBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 import {
+  UserAvatarUpdateBodySchema,
+  UserAvatarUpdateOutputSchema,
+  UserAvatarUploadBodySchema,
+  UserAvatarUploadOutputSchema,
   UserChangePasswordBodySchema,
   UserCheckRegistrationBodySchema,
   UserDeleteAccountBodySchema,
@@ -197,6 +201,31 @@ const deleteAccount = userBase
   .input(z.object({ body: UserDeleteAccountBodySchema }))
   .output(z.void());
 
+const avatarRoute = (path: `/user/${string}`, summary: string) =>
+  userBase
+    .meta(
+      openapi({
+        method: 'POST',
+        path,
+        summary,
+        inputStructure: 'detailed',
+        tags: ['User'],
+      }),
+      bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
+    )
+    .errors({
+      RESOURCE_INVALID: DOMAIN_ERRORS.RESOURCE_INVALID,
+      RESOURCE_NOT_UPLOADED: DOMAIN_ERRORS.RESOURCE_NOT_UPLOADED,
+    });
+
+const createAvatarUpload = avatarRoute('/user/avatar/upload', '为当前用户签发 WebP 头像上传地址')
+  .input(z.object({ body: UserAvatarUploadBodySchema }))
+  .output(UserAvatarUploadOutputSchema);
+
+const updateAvatar = avatarRoute('/user/avatar/update', '校验上传并更换本人头像')
+  .input(z.object({ body: UserAvatarUpdateBodySchema }))
+  .output(UserAvatarUpdateOutputSchema);
+
 export const userContract = {
   auth: {
     checkRegistration,
@@ -211,6 +240,8 @@ export const userContract = {
   me,
   updateProfile,
   deleteAccount,
+  createAvatarUpload,
+  updateAvatar,
   shelf: userShelfContract,
   history: userHistoryContract,
 };

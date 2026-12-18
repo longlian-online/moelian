@@ -52,6 +52,7 @@
     "nodemailer": "catalog:utils",
     "reflect-metadata": "catalog:nest",
     "rxjs": "catalog:nest",
+    "sharp": "catalog:utils",
     "uuidv7": "catalog:utils",
     "winston": "catalog:utils",
     "zod": "catalog:utils"

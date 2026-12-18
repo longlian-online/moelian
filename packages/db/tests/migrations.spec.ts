@@ -56,9 +56,10 @@ const EXPECTED_CHECK_CONSTRAINTS = [
 ];
 
 describe('packages/db migrations replay', () => {
-  it('按时间顺序完整回放全部 21 个迁移，终态 19 表、10 枚举值顺序、伴生约束与分区全部就位', async () => {
+  it('按时间顺序完整回放全部 22 个迁移，终态 19 表、10 枚举值顺序、伴生约束与分区全部就位', async () => {
     const names = await listMigrationNames();
-    expect(names).toHaveLength(21);
+    expect(names).toHaveLength(22);
+    expect(names).toContain('20261218020000_user_avatar');
     expect(names.indexOf(SCHEMA_V2_UPGRADE_MIGRATION)).toBe(12);
     expect(EXPECTED_CORE_TABLES).toHaveLength(19);
     expect(EXPECTED_ENUMS).toHaveLength(10);

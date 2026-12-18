@@ -3,12 +3,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { MailMessage } from '#infra/mail/mail.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import { UsersService } from '#modules/users/users.service.ts';
 import { VerificationStoreService } from '#modules/verification/verification-store.service.ts';
 import { VerificationService } from '#modules/verification/verification.service.ts';
-import { AccountStatus } from '@moelian/db';
+import { AccountStatus, ResourceStatus, ResourceType } from '@moelian/db';
 
+import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
@@ -43,13 +46,23 @@ describe('UsersService', () => {
         sentMails.push(msg);
       }),
     };
+    const storage = createFakeStorage();
+    const resourceUrlService = new ResourceUrlService(storage);
+    const resourcesService = new ResourcesService(
+      testDb.db,
+      storage,
+      createFakeOrchestrator(),
+      createLogger(),
+    );
     const store = new VerificationStoreService(config, null);
     verificationService = new VerificationService(store, mail, config, createLogger());
-    userSessionsService = new UserSessionsService(testDb.db);
+    userSessionsService = new UserSessionsService(testDb.db, resourceUrlService);
     usersService = new UsersService(
       testDb.db,
       userSessionsService,
       verificationService,
+      resourceUrlService,
+      resourcesService,
       config,
       null,
     );
@@ -177,6 +190,19 @@ describe('UsersService', () => {
       code: readLastCode(),
     });
     const session = await userSessionsService.createSession({ userId: firstUser.id });
+    const avatar = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.Avatar,
+        creator_id: firstUser.id,
+        key: 'Avatar/reborn-active.webp',
+        size: 512n,
+        status: ResourceStatus.Active,
+      },
+    });
+    await testDb.db.user.update({
+      where: { id: firstUser.id },
+      data: { avatar_id: avatar.id },
+    });
 
     await expect(usersService.deleteAccount(firstUser.id, 'WrongPassword1')).rejects.toMatchObject({
       code: 'CURRENT_PASSWORD_INVALID',
@@ -184,6 +210,13 @@ describe('UsersService', () => {
     });
 
     await usersService.deleteAccount(firstUser.id, 'Password123');
+
+    expect(
+      await testDb.db.user.findUnique({ where: { id: firstUser.id }, select: { avatar_id: true } }),
+    ).toEqual({ avatar_id: null });
+    expect(
+      await testDb.db.resource.findUnique({ where: { id: avatar.id }, select: { status: true } }),
+    ).toEqual({ status: ResourceStatus.Deprecated });
 
     await expect(userSessionsService.verifySessionCookie(session.rawToken)).resolves.toEqual({
       status: 'invalid',

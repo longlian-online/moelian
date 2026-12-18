@@ -6,6 +6,7 @@ export interface AuthUser {
   id: number;
   nickname: string;
   email: string;
+  avatarUrl?: string;
   sessionId: string;
 }
 

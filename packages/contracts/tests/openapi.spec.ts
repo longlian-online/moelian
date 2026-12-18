@@ -35,6 +35,8 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/user/me', 'get'],
   ['/user/me', 'patch'],
   ['/user/me/delete', 'post'],
+  ['/user/avatar/upload', 'post'],
+  ['/user/avatar/update', 'post'],
   ['/user/shelf', 'get'],
   ['/user/shelf/{workId}', 'put'],
   ['/user/shelf/{workId}', 'delete'],
@@ -89,7 +91,7 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 78 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 80 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -131,7 +133,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(78);
+    expect(expectedCount).toBe(80);
 
     const httpMethodSet = new Set<string>(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -142,7 +144,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(78);
+    expect(totalGeneratedCount).toBe(80);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();
@@ -243,6 +245,8 @@ describe('OpenAPI generation', () => {
     expect(paths['/user/me']?.patch?.security).toEqual([{ userSessionCookie: [] }]);
     expect(paths['/user/me/delete']?.post?.security).toEqual([{ userSessionCookie: [] }]);
     expect(paths['/user/me/delete']?.post?.responses).toHaveProperty('204');
+    expect(paths['/user/avatar/upload']?.post?.security).toEqual([{ userSessionCookie: [] }]);
+    expect(paths['/user/avatar/update']?.post?.security).toEqual([{ userSessionCookie: [] }]);
     expect(paths['/user/shelf']?.get?.security).toEqual([{ userSessionCookie: [] }]);
     expect(paths['/user/shelf/{workId}']?.put?.security).toEqual([{ userSessionCookie: [] }]);
     expect(paths['/user/shelf/{workId}']?.delete?.responses).toHaveProperty('204');

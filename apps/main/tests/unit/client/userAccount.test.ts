@@ -3,11 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
 
 import { createUserApiClient } from '~/composables/useUserApi';
-import { getAccountAvatarInitial } from '~/lib/account/avatar';
 import { useRegistrationChecks } from '~/lib/account/useRegistrationChecks';
 import { resolveOrpcErrorMessage } from '~/utils/orpcError';
 
-describe('orpcError & account avatar helpers', () => {
+describe('orpcError & account helpers', () => {
   it('直接复用契约 SSOT 错误文案与 Retry-After 格式化，不再维护平行文案表', async () => {
     const rateLimitError = new ORPCError('TOO_MANY_REQUESTS', {
       message: '请求过于频繁，请稍后再试',
@@ -62,13 +61,6 @@ describe('orpcError & account avatar helpers', () => {
     expect(resolveOrpcErrorMessage(new Error('network down'), '默认提示')).toBe('默认提示');
   });
 
-  it('按 nickname 提取 Unicode 首字符作为头像缩写并回退问号', () => {
-    expect(getAccountAvatarInitial({ nickname: '花间墨莲' })).toBe('花');
-    expect(getAccountAvatarInitial({ nickname: '  alice ' })).toBe('A');
-    expect(getAccountAvatarInitial({ nickname: '   ' })).toBe('?');
-    expect(getAccountAvatarInitial({ nickname: '🌸百合' })).toBe('🌸');
-  });
-
   it('useRegistrationChecks 仅按邮箱防抖查重并正确消费邮箱冲突错误', async () => {
     vi.useFakeTimers();
     try {
@@ -107,6 +99,28 @@ describe('orpcError & account avatar helpers', () => {
       expect(applyConflict(new Error('other'))).toBe(false);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('createUserApiClient 以 credentials: include 调用头像上传与更新接口', async () => {
+    const avatarUrl = 'https://cdn.example.com/Avatar/a.webp';
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ id: 8, url: avatarUrl }))
+      .mockResolvedValueOnce(Response.json({ avatarUrl }));
+    const client = createUserApiClient('https://api.example.com', fetcher);
+
+    await expect(client.createAvatarUpload({ body: { size: 256 } })).resolves.toEqual({
+      id: 8,
+      url: avatarUrl,
+    });
+    await expect(client.updateAvatar({ body: { resourceId: 8 } })).resolves.toEqual({ avatarUrl });
+
+    for (const action of ['upload', 'update']) {
+      expect(fetcher).toHaveBeenCalledWith(
+        `https://api.example.com/user/avatar/${action}`,
+        expect.objectContaining({ credentials: 'include', method: 'POST' }),
+      );
     }
   });
 });

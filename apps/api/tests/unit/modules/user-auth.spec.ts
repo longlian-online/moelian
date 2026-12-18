@@ -1,6 +1,7 @@
 import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
+import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppConfigModule } from '#infra/config/app-config.module.ts';
@@ -14,6 +15,9 @@ import type { MailMessage } from '#infra/mail/mail.service.ts';
 import { ObservabilityModule } from '#infra/observability/observability.module.ts';
 import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
+import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import { StorageModule } from '#infra/storage/storage.module.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { UserAuthModule } from '#modules/user-auth/user-auth.module.ts';
 import { UsersModule } from '#modules/users/users.module.ts';
@@ -22,6 +26,7 @@ import { DAY_MS } from '@moelian/contracts/common';
 import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 
 import { configureApiApp } from '../../../src/app.module.ts';
+import { createFakeStorage } from '../../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 
@@ -42,10 +47,11 @@ const extractSessionCookie = (headers: Record<string, unknown>) => {
   return { raw, token: match?.[1] };
 };
 
-describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）', () => {
+describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication;
   let sentMails: Array<MailMessage>;
+  let storage: ReturnType<typeof createFakeStorage>;
 
   const lastCode = (): string => {
     const mail = sentMails.at(-1);
@@ -59,6 +65,7 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
     sentMails = [];
+    storage = createFakeStorage();
 
     const moduleRef = await Test.createTestingModule({
       imports: [
@@ -70,12 +77,14 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
             MAIN_ALLOWED_ORIGINS: MAIN_ORIGIN,
             ADMIN_ALLOWED_ORIGINS: ADMIN_ORIGIN,
             MAIL_DRIVER: 'disabled',
+            COS_URL: 'https://cdn.example.com',
           },
         }),
         ObservabilityModule,
         ErrorsModule,
         DbModule,
         MailModule,
+        StorageModule,
         AppOrpcModule,
         SecurityModule,
         SessionsModule,
@@ -86,6 +95,8 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
     })
       .overrideProvider(DB_CLIENT)
       .useValue(testDb.db)
+      .overrideProvider(ObjectStorageService)
+      .useValue(storage)
       .overrideProvider(MailService)
       .useValue({
         send: vi.fn<(msg: MailMessage) => Promise<void>>().mockImplementation(async (msg) => {
@@ -104,6 +115,7 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
   beforeEach(async () => {
     await testDb.reset();
     sentMails.length = 0;
+    vi.clearAllMocks();
   });
 
   afterAll(async () => {
@@ -351,5 +363,198 @@ describe('UserAuthController HTTP E2E（11 端点与单 Cookie 生命周期）',
     });
     expect(adminCrossOrigin.statusCode).toBe(403);
     expect(adminCrossOrigin.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('头像直传校验归属和内容，换图事务释放旧资源，会话始终读取最新头像', async () => {
+    const jsonHeaders = {
+      'content-type': 'application/json',
+      origin: MAIN_ORIGIN,
+    };
+    const registerAndLogin = async (email: string) => {
+      await app.inject({
+        method: 'POST',
+        url: '/user/auth/code',
+        headers: jsonHeaders,
+        payload: JSON.stringify({ email, purpose: 'register' }),
+      });
+      const regRes = await app.inject({
+        method: 'POST',
+        url: '/user/auth/register',
+        headers: jsonHeaders,
+        payload: JSON.stringify({ email, password: 'Password123', code: lastCode() }),
+      });
+      expect(regRes.statusCode).toBe(201);
+      const profile = regRes.json<{ id: number; nickname: string; email: string }>();
+      const loginRes = await app.inject({
+        method: 'POST',
+        url: '/user/auth/login',
+        headers: jsonHeaders,
+        payload: JSON.stringify({ account: email, password: 'Password123' }),
+      });
+      expect(loginRes.statusCode).toBe(200);
+      const token = extractSessionCookie(loginRes.headers).token;
+      expect(token).toBeTruthy();
+      return { profile, token: token ?? '' };
+    };
+
+    const { profile, token } = await registerAndLogin('avatar_reader@example.com');
+    const authHeaders = {
+      origin: MAIN_ORIGIN,
+      cookie: `${USER_SESSION_COOKIE}=${token}`,
+    };
+    const post = (url: string, payload?: Record<string, number>) =>
+      app.inject({
+        method: 'POST',
+        url,
+        headers: payload ? { ...authHeaders, 'content-type': 'application/json' } : authHeaders,
+        ...(payload ? { payload: JSON.stringify(payload) } : {}),
+      });
+
+    const upload = '/user/avatar/upload';
+    const update = '/user/avatar/update';
+
+    expect((await post(upload, { size: 2 * 1024 * 1024 })).statusCode).toBe(400);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: upload,
+          headers: { 'content-type': 'application/json', origin: MAIN_ORIGIN },
+          payload: JSON.stringify({ size: 256 }),
+        })
+      ).statusCode,
+    ).toBe(401);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: upload,
+          headers: {
+            'content-type': 'application/json',
+            origin: ADMIN_ORIGIN,
+            cookie: `${USER_SESSION_COOKIE}=${token}`,
+          },
+          payload: JSON.stringify({ size: 256 }),
+        })
+      ).statusCode,
+    ).toBe(403);
+
+    const image = await sharp({
+      create: { width: 256, height: 256, channels: 3, background: 'red' },
+    })
+      .webp()
+      .toBuffer();
+
+    const prepare = async (bytes: Buffer) => {
+      storage.headObject.mockResolvedValue({ size: bytes.length });
+      vi.spyOn(globalThis, 'fetch').mockImplementation(
+        async () =>
+          new Response(new Uint8Array(bytes), {
+            headers: { 'content-length': String(bytes.length) },
+          }),
+      );
+      const res = await post(upload, { size: bytes.length });
+      expect(res.statusCode).toBe(200);
+      return res.json<{ id: number }>().id;
+    };
+
+    const resources = app.get(ResourcesService);
+    const { profile: otherUser } = await registerAndLogin('avatar_other@example.com');
+    const other = await resources.create(
+      { type: 'Avatar', ext: 'webp', size: image.length },
+      otherUser.id,
+    );
+
+    try {
+      expect((await post(update, { resourceId: other.id })).statusCode).toBe(400);
+
+      const invalid = await prepare(Buffer.from('invalid'));
+      expect((await post(update, { resourceId: invalid })).statusCode).toBe(400);
+
+      const first = await prepare(image);
+      await expect(
+        testDb.db.$transaction((tx) => resources.activateInTx(first, 'Avatar', tx)),
+      ).rejects.toMatchObject({ code: 'RESOURCE_INVALID' });
+
+      const saved = await post(update, { resourceId: first });
+      expect(saved.statusCode).toBe(200);
+      const url = saved.json<{ avatarUrl: string }>().avatarUrl;
+      expect(url).toContain('https://cdn.example.com/Avatar/');
+
+      const meRes = await app.inject({
+        method: 'GET',
+        url: '/user/me',
+        headers: { cookie: `${USER_SESSION_COOKIE}=${token}` },
+      });
+      expect(meRes.json<{ avatarUrl?: string }>().avatarUrl).toBe(url);
+
+      const sessionRes = await app.inject({
+        method: 'GET',
+        url: '/user/auth/session',
+        headers: { cookie: `${USER_SESSION_COOKIE}=${token}` },
+      });
+      expect(sessionRes.json<{ avatarUrl?: string }>().avatarUrl).toBe(url);
+
+      const reLoginRes = await app.inject({
+        method: 'POST',
+        url: '/user/auth/login',
+        headers: jsonHeaders,
+        payload: JSON.stringify({ account: 'avatar_reader@example.com', password: 'Password123' }),
+      });
+      expect(reLoginRes.json<{ avatarUrl?: string }>().avatarUrl).toBe(url);
+
+      // 正式对象独立落库为 Active，原临时上传对象转为 Deprecated 延迟回收
+      const activeFirst = await testDb.db.resource.findFirstOrThrow({
+        where: { user: { id: profile.id } },
+      });
+      expect(activeFirst.id).not.toBe(first);
+      expect(activeFirst).toMatchObject({ creator_id: profile.id, status: 'Active' });
+      expect((await resources.findById(first))?.status).toBe('Deprecated');
+      // 已生效正式 ID 与已消费临时 ID 均不可再次提交绑定
+      expect((await post(update, { resourceId: activeFirst.id })).statusCode).toBe(400);
+      expect(storage.putObject).toHaveBeenCalledTimes(1);
+      expect((await post(update, { resourceId: first })).statusCode).toBe(400);
+      await expect(resources.verify(activeFirst.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+
+      const second = await prepare(image);
+      // 模拟资料更新事务失败：临时资源维持 Pending 可直接重试，旧头像保持 Active
+      await expect(
+        testDb.db.$transaction(async (tx) => {
+          await resources.bindUserResourceInTx(tx, {
+            creatorId: profile.id,
+            resourceId: null,
+            pendingResourceId: second,
+            replacedResourceId: activeFirst.id,
+            type: 'Avatar',
+          });
+          throw new Error('模拟资料更新失败');
+        }),
+      ).rejects.toThrow('模拟资料更新失败');
+      expect((await resources.findById(activeFirst.id))?.status).toBe('Active');
+      expect((await resources.findById(second))?.status).toBe('Pending');
+
+      const replaced = await post(update, { resourceId: second });
+      expect(storage.putObject).toHaveBeenCalledTimes(2);
+      expect(replaced.statusCode).toBe(200);
+      expect(replaced.json<{ avatarUrl: string }>().avatarUrl).not.toBe(url);
+      expect((await resources.findById(activeFirst.id))?.status).toBe('Deprecated');
+      expect((await resources.findById(second))?.status).toBe('Deprecated');
+      const activeSecond = await testDb.db.resource.findFirstOrThrow({
+        where: { user: { id: profile.id } },
+      });
+      expect(activeSecond.status).toBe('Active');
+
+      // 过期清理回收 Pending / Deprecated，保留 Active
+      await testDb.db.resource.updateMany({
+        where: { status: { in: ['Pending', 'Deprecated'] } },
+        data: { updated_at: new Date(Date.now() - 3_600_000) },
+      });
+      await resources.cleanExpiredResources(new Date());
+      expect(storage.deleteObject).toHaveBeenCalledWith(activeFirst.key);
+      expect(await resources.findById(activeFirst.id)).toBeNull();
+      expect(await testDb.db.resource.count()).toBe(1);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

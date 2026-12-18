@@ -83,7 +83,6 @@ describe('useUserAuthStore', () => {
     expect(r2).toEqual(READER);
     expect(store.loading).toBe(false);
     expect(store.isLoggedIn).toBe(true);
-    expect(store.avatarInitial).toBe('花');
   });
 
   it('在途后台 refresh 晚到时不会把刚完成的 logout 或 updateProfile 覆写回旧状态', async () => {
@@ -155,6 +154,20 @@ describe('useUserAuthStore', () => {
     });
     expect(store.user).toBeNull();
     expect(notifyMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('setAvatar 更新头像会即时同步并广播，忽略不匹配的用户 ID', () => {
+    const store = useUserAuthStore();
+    store.user = READER;
+
+    const avatarUrl = 'https://cdn.example.com/Avatar/a.webp';
+    store.setAvatar(999, avatarUrl);
+    expect(store.user.avatarUrl).toBeUndefined();
+    expect(notifyMock).not.toHaveBeenCalled();
+
+    store.setAvatar(READER.id, avatarUrl);
+    expect(store.user.avatarUrl).toBe(avatarUrl);
+    expect(notifyMock).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -5,7 +5,7 @@ const route = useRoute();
 const router = useRouter();
 const drawer = inject('drawer-state', ref(false));
 const authStore = useUserAuthStore();
-const { user, loading, signingOut, avatarInitial } = storeToRefs(authStore);
+const { user, loading, signingOut } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
 const { $tip } = useNuxtApp();
 
@@ -91,13 +91,23 @@ const handleSignOut = async () => {
         <template v-if="user">
           <div class="drawer-account-user">
             <span class="drawer-account-avatar" aria-hidden="true">
-              {{ avatarInitial }}
+              <UserAvatar :src="user.avatarUrl" :size="34" />
             </span>
             <div class="drawer-account-meta">
               <div class="drawer-account-nick" :title="user.nickname">{{ user.nickname }}</div>
             </div>
           </div>
           <div class="drawer-account-actions">
+            <button
+              type="button"
+              class="drawer-account-btn"
+              aria-label="更换头像"
+              :disabled="signingOut"
+              @click="openAccountFromDrawer('avatar')"
+            >
+              <v-icon icon="mdi-camera-outline" size="15" aria-hidden="true" />
+              <span>头像</span>
+            </button>
             <button
               type="button"
               class="drawer-account-btn"
@@ -130,13 +140,13 @@ const handleSignOut = async () => {
             </button>
             <button
               type="button"
-              class="drawer-account-btn"
+              class="drawer-account-btn drawer-account-btn--full"
               aria-label="退出登录"
               :disabled="signingOut"
               @click="handleSignOut"
             >
               <v-icon icon="mdi-logout" size="15" aria-hidden="true" />
-              <span>退出</span>
+              <span>退出登录</span>
             </button>
           </div>
         </template>
@@ -230,6 +240,9 @@ const handleSignOut = async () => {
   color: #b42318;
   border-color: #f2ccc4;
   background: #fdf2f0;
+}
+.drawer-account-btn--full {
+  grid-column: 1 / -1;
 }
 .drawer-login-btn {
   color: #fff;

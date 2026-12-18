@@ -1,5 +1,5 @@
 -- 用法：psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/prisma/scripts/v2-postflight-verify.sql（全只读）
--- 适用于完整执行全部 21 组迁移（含 20261218010000_add_user_shelf_history）后的 v2 终态 19 表 / 10 枚举核验。
+-- 适用于完整执行全部 22 组迁移（含 20261218020000_user_avatar）后的 v2 终态 19 表 / 10 枚举核验。
 
 BEGIN READ ONLY;
 

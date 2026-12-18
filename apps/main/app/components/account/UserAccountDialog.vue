@@ -15,12 +15,13 @@ const submitting = ref(false);
 const contentMounted = ref(false);
 const loginAccount = ref('');
 
-const SIGNED_IN_VIEWS = new Set<UserAccountDialogView>(['profile', 'change', 'delete']);
+const SIGNED_IN_VIEWS = new Set<UserAccountDialogView>(['profile', 'avatar', 'change', 'delete']);
 const VIEW_TITLES: Record<UserAccountDialogView, string> = {
   login: '登录',
   register: '注册',
   reset: '重置密码',
   profile: '修改昵称',
+  avatar: '更换头像',
   change: '修改密码',
   delete: '注销账号',
 };
@@ -176,6 +177,14 @@ const handleAccountDeleted = () => {
           v-else-if="view === 'profile'"
           v-model:busy="submitting"
           @saved="handleProfileSaved"
+        />
+
+        <LazyUserAvatarEditor
+          v-else-if="view === 'avatar' && user"
+          :key="user.id"
+          v-model:busy="submitting"
+          :profile="user"
+          @done="closeDialog"
         />
 
         <UserPasswordForm

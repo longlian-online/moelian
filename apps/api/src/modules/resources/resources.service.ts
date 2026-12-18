@@ -47,6 +47,8 @@ const isDirectoryResourceType = (type: ResourceType): boolean => {
 const buildResourceKey = (id: string, type: ResourceType, ext: string): string =>
   `${type}/${id}.${ext}`;
 
+const RECLAIMABLE_STATUSES = [ResourceStatus.Pending, ResourceStatus.Deprecated];
+
 const RESOURCE_WITH_MANGA_META_INCLUDE = {
   mangaMeta: {
     select: {
@@ -74,7 +76,10 @@ export class ResourcesService {
     private readonly logger: AppLoggerService,
   ) {}
 
-  async create(input: AdminResourceCreateBody): Promise<AdminResourceCreateOutput> {
+  async create(
+    input: AdminResourceCreateBody,
+    creatorId?: number,
+  ): Promise<AdminResourceCreateOutput> {
     const key = buildResourceKey(uuidv7(), input.type, input.ext);
     const url = await this.storage.getPresignedUploadUrl(key);
     if (!url) {
@@ -84,6 +89,7 @@ export class ResourcesService {
     const resource = await this.db.resource.create({
       data: {
         type: input.type,
+        creator_id: creatorId,
         key,
         size: BigInt(input.size),
         status: ResourceStatus.Pending,
@@ -98,7 +104,7 @@ export class ResourcesService {
 
   async verify(id: number): Promise<AdminResourceVerifyOutput> {
     const resource = await this.db.resource.findUnique({ where: { id } });
-    if (!resource || isDirectoryResourceType(resource.type)) {
+    if (resource?.creator_id !== null || isDirectoryResourceType(resource.type)) {
       throw new AppError('NOT_FOUND', '资源不存在');
     }
     if (resource.cleanup_claimed_at !== null) {
@@ -137,6 +143,48 @@ export class ResourcesService {
       url: this.storage.getPublicReadUrl(resource.key),
       verified: true,
     };
+  }
+
+  /** 在事务内原子绑定/释放用户资源（消费临时上传、激活正式对象、废弃旧资源）。 */
+  async bindUserResourceInTx(
+    tx: DbTransactionClient,
+    scope: Pick<Resource, 'type'> & {
+      creatorId: number;
+      resourceId: number | null;
+      pendingResourceId?: number | null;
+      replacedResourceId: number | null;
+    },
+  ): Promise<void> {
+    const { type, creatorId, resourceId, pendingResourceId, replacedResourceId } = scope;
+    if (resourceId === replacedResourceId && !pendingResourceId) return;
+    const owner = { creator_id: creatorId, type, cleanup_claimed_at: null };
+    if (pendingResourceId) {
+      const consumed = await tx.resource.updateMany({
+        where: { ...owner, id: pendingResourceId, status: ResourceStatus.Pending },
+        data: { status: ResourceStatus.Deprecated },
+      });
+      if (consumed.count !== 1) {
+        throw new AppError('RESOURCE_INVALID');
+      }
+    }
+    if (resourceId !== null && resourceId !== replacedResourceId) {
+      const activated = await tx.resource.updateMany({
+        where: { ...owner, id: resourceId, status: ResourceStatus.Deprecated },
+        data: { status: ResourceStatus.Active },
+      });
+      if (activated.count !== 1) {
+        throw new AppError('RESOURCE_INVALID');
+      }
+    }
+    if (replacedResourceId !== null && replacedResourceId !== resourceId) {
+      const deprecated = await tx.resource.updateMany({
+        where: { ...owner, id: replacedResourceId, status: ResourceStatus.Active },
+        data: { status: ResourceStatus.Deprecated },
+      });
+      if (deprecated.count !== 1) {
+        throw new AppError('RESOURCE_INVALID');
+      }
+    }
   }
 
   async findById(id: number, status?: ResourceStatus): Promise<Resource | null> {
@@ -186,6 +234,7 @@ export class ResourcesService {
       where: {
         id,
         type: expectedType,
+        creator_id: null,
         status: ResourceStatus.Pending,
         cleanup_claimed_at: null,
       },
@@ -208,7 +257,7 @@ export class ResourcesService {
     ];
     if (validIds.length === 0) return;
     await tx.resource.updateMany({
-      where: { id: { in: validIds } },
+      where: { id: { in: validIds }, creator_id: null },
       data: {
         status: ResourceStatus.Pending,
         cleanup_claimed_at: null,
@@ -336,7 +385,7 @@ export class ResourcesService {
     const result = await this.db.resource.updateMany({
       where: {
         id,
-        status: ResourceStatus.Pending,
+        status: { in: RECLAIMABLE_STATUSES },
         updated_at: { lt: cutoff },
       },
       data: {
@@ -351,7 +400,7 @@ export class ResourcesService {
     const cutoff = new Date(runAt.getTime() - EXPIRED_RESOURCE_THRESHOLD_MS);
     const resources = await this.db.resource.findMany({
       where: {
-        status: ResourceStatus.Pending,
+        status: { in: RECLAIMABLE_STATUSES },
         updated_at: { lt: cutoff },
       },
       select: {

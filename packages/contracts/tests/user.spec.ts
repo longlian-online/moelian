@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  USER_AVATAR_MAX_BYTES,
+  USER_AVATAR_MIN_SIDE,
+  USER_AVATAR_SIDE,
   USER_COOKIE_PATH,
   USER_SESSION_COOKIE,
   USER_SHELF_BATCH_MAX,
+  UserAvatarUpdateBodySchema,
+  UserAvatarUploadBodySchema,
   UserBatchRemoveWorksBodySchema,
   UserChangePasswordBodySchema,
   UserCheckRegistrationBodySchema,
@@ -29,9 +34,12 @@ import {
 } from '../src/user';
 
 describe('@moelian/contracts/user', () => {
-  it('导出单 Cookie 常量与 19 个用户域契约端点', () => {
+  it('导出单 Cookie 常量与 21 个用户域契约端点', () => {
     expect(USER_SESSION_COOKIE).toBe('moelian_user_session');
     expect(USER_COOKIE_PATH).toBe('/user');
+    expect(USER_AVATAR_MAX_BYTES).toBe(2 * 1024 * 1024);
+    expect(USER_AVATAR_MIN_SIDE).toBe(128);
+    expect(USER_AVATAR_SIDE).toBe(512);
     expect(USER_SHELF_BATCH_MAX).toBe(200);
     expect(Object.keys(userContract.auth).toSorted()).toEqual([
       'changePassword',
@@ -53,10 +61,12 @@ describe('@moelian/contracts/user', () => {
     expect(Object.keys(userContract.history).toSorted()).toEqual(['batchRemove', 'list', 'upsert']);
     expect(Object.keys(userContract).toSorted()).toEqual([
       'auth',
+      'createAvatarUpload',
       'deleteAccount',
       'history',
       'me',
       'shelf',
+      'updateAvatar',
       'updateProfile',
     ]);
   });
@@ -148,6 +158,11 @@ describe('@moelian/contracts/user', () => {
     expect(UserDeleteAccountBodySchema.parse({ currentPassword: 'Password123' })).toEqual({
       currentPassword: 'Password123',
     });
+    expect(UserAvatarUploadBodySchema.parse({ size: 256 })).toEqual({ size: 256 });
+    expect(UserAvatarUploadBodySchema.safeParse({ size: USER_AVATAR_MAX_BYTES }).success).toBe(
+      false,
+    );
+    expect(UserAvatarUpdateBodySchema.parse({ resourceId: 8 })).toEqual({ resourceId: 8 });
   });
 
   it('校验书架排序、阅读进度位置、分页默认值与批量删除 200 上限', () => {
