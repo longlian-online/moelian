@@ -12,7 +12,6 @@ allowBuilds:
   lefthook: false
   prisma: true
   protobufjs: false
-  sharp: true
   unrs-resolver: true
 
 peerDependencyRules:
@@ -113,7 +112,7 @@ catalogs:
     jose: ^6.2.18
     nodemailer: ^10.6.6
     qrcode: ^1.5.4
-    sharp: ^0.34.5
+    sharp: ^0.35.0
     uuidv7: ^1.2.1
     winston: ^3.19.0
     zod: ^4.6.7
