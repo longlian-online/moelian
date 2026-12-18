@@ -15,6 +15,7 @@ import { LayoutGroup } from 'motion/react';
 import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
+import { BrandMark } from '@/components/BrandMark';
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
 import { ResizeHandle } from '@/components/resize/ResizeHandle';
 import { cn, tv } from '@/lib/tv';
@@ -108,8 +109,7 @@ const BrandLink = ({ onSelect }: BrandLinkProps) => (
   <Link
     aria-label="moelian studio，返回首页"
     className="
-      -ml-1.5 flex min-w-0 studio-press items-center gap-1.5 rounded-lg px-1.5 py-1
-      transition-colors
+      -ml-1.5 inline-flex min-w-0 studio-press items-center rounded-lg px-1.5 py-1 transition-colors
       hover:bg-surface-secondary
       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus
     "
@@ -117,26 +117,7 @@ const BrandLink = ({ onSelect }: BrandLinkProps) => (
     to="/"
     onClick={onSelect}
   >
-    <img
-      alt=""
-      aria-hidden="true"
-      className="size-5 shrink-0 -translate-y-px object-contain select-none"
-      decoding="async"
-      height={20}
-      src="/favicon-96x96.png"
-      width={20}
-    />
-    <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
-      <span className="text-base font-semibold tracking-tight text-foreground">moelian</span>
-      <span
-        className="
-          hidden text-xs font-medium text-accent
-          @[11rem]:inline
-        "
-      >
-        studio
-      </span>
-    </span>
+    <BrandMark responsiveSuffix size="sm" />
   </Link>
 );
 
