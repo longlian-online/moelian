@@ -12,7 +12,7 @@ const drawer = inject('drawer-state', ref(false));
 const authStore = useUserAuthStore();
 const { user, signingOut } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 
 const drawerLinks = computed(() =>
   DRAWER_LINKS.map((item) => ({
@@ -37,9 +37,9 @@ const handleSignOut = async () => {
   drawer.value = false;
   try {
     await authStore.logout();
-    $tip('已退出登录', { color: 'info' });
+    showTip('已退出登录', { color: 'info' });
   } catch (error: unknown) {
-    $tip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
+    showTip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
   }
 };
 </script>

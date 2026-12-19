@@ -6,7 +6,7 @@ import { PublicFeedbackSubmitBodySchema } from '@moelian/contracts/public';
 defineOptions({ name: 'SiteFeedbackPage' });
 useHead({ title: '意见反馈 - moelian' });
 
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 const publicApi = usePublicApi();
 const contentId = `feedback-content-${useId()}`;
 const contactId = `feedback-contact-${useId()}`;
@@ -35,19 +35,19 @@ const submit = async () => {
     attempted.value = false;
     content.value = '';
     contact.value = '';
-    $tip('感谢您提供的意见！', { color: 'success' });
+    showTip('感谢您提供的意见！', { color: 'success' });
   } catch (error: unknown) {
     if (
       extractOrpcErrorCode(error) === 'TOO_MANY_REQUESTS' ||
       extractOrpcErrorStatus(error) === 429
     ) {
-      $tip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
+      showTip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
         color: 'error',
         icon: 'mdi:alert-circle',
       });
       return;
     }
-    $tip('似乎出了些问题...', { color: 'error', icon: 'mdi:alert-circle' });
+    showTip('似乎出了些问题...', { color: 'error', icon: 'mdi:alert-circle' });
   } finally {
     submitting.value = false;
   }

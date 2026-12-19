@@ -15,7 +15,7 @@ const emailValue = defineModel<string>('email', { required: true });
 const code = defineModel<string>('code', { required: true });
 
 const { sendVerificationCode } = useUserAuthStore();
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 
 const emailAttempted = ref(false);
 const sending = ref(false);
@@ -92,7 +92,7 @@ const sendCode = async () => {
     );
     if (controller.signal.aborted) return;
     startCountdown(resendAfterSeconds);
-    $tip(props.purpose === 'reset_password' ? '若邮箱已注册，验证码已发送' : '验证码已发送', {
+    showTip(props.purpose === 'reset_password' ? '若邮箱已注册，验证码已发送' : '验证码已发送', {
       color: 'success',
     });
   } catch (error: unknown) {

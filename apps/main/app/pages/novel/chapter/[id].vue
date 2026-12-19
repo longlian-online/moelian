@@ -37,7 +37,7 @@ const isShareDialog = ref(false);
 const isWorkShareDialog = ref(false);
 const workShareDetail = ref<PublicWorkDetail | null>(null);
 const workShareUrl = ref('');
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 let loadingWorkShare = false;
 const openWorkShare = async () => {
   const work = chapterData.value?.work;
@@ -49,7 +49,7 @@ const openWorkShare = async () => {
     workShareUrl.value = `${window.location.origin}/novel/${work.id}`;
     isWorkShareDialog.value = true;
   } catch {
-    $tip('作品分享加载失败，请重试', { color: 'error' });
+    showTip('作品分享加载失败，请重试', { color: 'error' });
   } finally {
     loadingWorkShare = false;
   }
@@ -658,14 +658,15 @@ useSeoMeta({
       />
     </VDialog>
 
-    <WorkShareDialog
+    <LazyWorkShareDialog
+      v-if="workShareDetail"
       v-model="isWorkShareDialog"
       :work="workShareDetail"
       :share-url="workShareUrl"
     />
 
     <VDialog v-model="isShareDialog" max-width="560" scrollable>
-      <NovelQuoteShareCard
+      <LazyNovelQuoteShareCard
         v-if="shareData"
         ref="quoteShareCardRef"
         v-bind="shareData"

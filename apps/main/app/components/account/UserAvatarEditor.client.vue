@@ -11,7 +11,7 @@ const emit = defineEmits<{ done: [] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 
 const { uploadAvatar } = useAvatarUpload(props.profile.id);
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 const picker = useTemplateRef<HTMLInputElement>('picker');
 const crop = useTemplateRef<InstanceType<typeof Cropper>>('crop');
 const source = ref('');
@@ -71,7 +71,7 @@ const save = async () => {
     const saved = await uploadAvatar(result.canvas, cropKey);
     if (!saved) return;
     emit('done');
-    $tip('头像已更新', { color: 'success' });
+    showTip('头像已更新', { color: 'success' });
   } catch (cause: unknown) {
     error.value = resolveOrpcErrorMessage(cause, '头像保存失败，请检查网络或重新选择图片。');
   } finally {

@@ -11,7 +11,7 @@ const HOVER_CLOSE_DELAY_MS = 150;
 const authStore = useUserAuthStore();
 const { user, loading, signingOut } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 
 const triggerRef = useTemplateRef<{ $el?: HTMLElement } | HTMLElement>('triggerRef');
 const hoverWrap = useTemplateRef<HTMLElement>('hoverWrap');
@@ -159,9 +159,9 @@ const handleSignOut = async () => {
   menuOpen.value = false;
   try {
     await authStore.logout();
-    $tip('已退出登录', { color: 'info' });
+    showTip('已退出登录', { color: 'info' });
   } catch (error: unknown) {
-    $tip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
+    showTip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
   }
 };
 </script>

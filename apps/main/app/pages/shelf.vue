@@ -48,7 +48,7 @@ const {
   historyFilter,
   mutating,
 } = storeToRefs(shelfStore);
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 
 const activeTab = computed<ShelfTab>(() => (route.query.tab === 'history' ? 'history' : 'shelf'));
 const isHistory = computed(() => activeTab.value === 'history');
@@ -196,14 +196,14 @@ const handleConfirm = async () => {
   try {
     if (confirmTab.value === 'history') {
       await shelfStore.batchRemoveHistory(ids);
-      $tip('已删除阅读记录', { color: 'info' });
+      showTip('已删除阅读记录', { color: 'info' });
     } else {
       await shelfStore.batchRemoveShelf(ids);
-      $tip('已移出书架，阅读记录已保留', { color: 'info' });
+      showTip('已移出书架，阅读记录已保留', { color: 'info' });
     }
     resetEditing();
   } catch (error: unknown) {
-    $tip(resolveOrpcErrorMessage(error, '操作失败，请重试'), { color: 'error' });
+    showTip(resolveOrpcErrorMessage(error, '操作失败，请重试'), { color: 'error' });
   }
 };
 

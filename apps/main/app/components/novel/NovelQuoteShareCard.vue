@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import QRCode from 'qrcode';
-
 const props = defineProps<{
   quote: string;
   title: string;
@@ -11,7 +9,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: [] }>();
 
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 const { themeConfig } = useSiteTheme();
 const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
@@ -224,6 +222,7 @@ const generateCard = async () => {
     ctx.font = '500 17px "PingFang SC", sans-serif';
     ctx.fillText('扫码阅读 · 推荐给喜欢百合的你', contentLeft, captionY);
 
+    const { default: QRCode } = await import('qrcode');
     const qrDataUrl = await QRCode.toDataURL(props.shareUrl, {
       width: 180,
       margin: 1,
@@ -267,7 +266,7 @@ const generateCard = async () => {
     posterFile.value = await createPosterImageFile(canvas, props.title, '选段分享');
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : '分享海报生成失败';
-    $tip(message, { color: 'error', icon: 'mdi:alert-circle' });
+    showTip(message, { color: 'error', icon: 'mdi:alert-circle' });
   } finally {
     isGenerating.value = false;
   }
@@ -276,7 +275,7 @@ const generateCard = async () => {
 const downloadPoster = () => {
   if (!posterImage.value) return;
   downloadPosterImage(posterImage.value, props.title, '选段分享');
-  $tip('分享海报已保存', { color: 'success', icon: 'mdi:download' });
+  showTip('分享海报已保存', { color: 'success', icon: 'mdi:download' });
 };
 
 const sharePoster = async () => {

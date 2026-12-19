@@ -87,7 +87,7 @@ const shareWork = ref<PublicWorkDetail | null>(null);
 const shareUrl = ref('');
 const chapterWork = computed(() => chapter.value?.work);
 const workPath = computed(() => (chapterWork.value ? `/manga/${chapterWork.value.id}` : '/manga'));
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 let sharing = false;
 const openShare = async () => {
   if (sharing || !chapterWork.value) return;
@@ -98,7 +98,7 @@ const openShare = async () => {
     shareUrl.value = new URL(workPath.value, window.location.origin).href;
     shareOpen.value = true;
   } catch {
-    $tip('分享信息加载失败，请重试', { color: 'error' });
+    showTip('分享信息加载失败，请重试', { color: 'error' });
   } finally {
     sharing = false;
   }
@@ -408,7 +408,7 @@ useSeoMeta({
     <VDialog v-model="settingsOpen" max-width="600" content-class="reader-settings-dialog">
       <ReaderSettings closable @close="settingsOpen = false" />
     </VDialog>
-    <WorkShareDialog v-model="shareOpen" :work="shareWork" :share-url />
+    <LazyWorkShareDialog v-if="shareWork" v-model="shareOpen" :work="shareWork" :share-url />
     <MangaReadingGuide
       v-model="showReadingGuide"
       :vertical="verticalReader"

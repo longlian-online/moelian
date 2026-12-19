@@ -1,6 +1,13 @@
 import type { Anchor } from 'vuetify';
 
-export const useTipStore = defineStore('toast', () => {
+export interface TipOptions {
+  color?: string;
+  timeout?: number;
+  location?: Anchor;
+  icon?: string;
+}
+
+export const useTipStore = defineStore('tip', () => {
   const isVisible = ref(false);
   const message = ref('');
   const color = ref('success');
@@ -8,15 +15,7 @@ export const useTipStore = defineStore('toast', () => {
   const location = ref<Anchor>('top');
   const icon = ref('');
 
-  const show = (
-    msg: string,
-    options: {
-      color?: string;
-      timeout?: number;
-      location?: Anchor;
-      icon?: string;
-    } = {},
-  ) => {
+  const show = (msg: string, options: TipOptions = {}) => {
     if (import.meta.client) {
       message.value = msg;
       color.value = options.color && options.color.length > 0 ? options.color : 'success';

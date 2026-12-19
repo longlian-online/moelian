@@ -29,6 +29,7 @@ const emit = defineEmits<{
 
 defineSlots<{ overlay?(): unknown }>();
 const { themeConfig } = useSiteTheme();
+const { tooltipListeners } = useGlobalTooltip();
 
 const linkComponent = computed(() =>
   props.to ? resolveComponent('NuxtLink') : props.selectable ? 'button' : 'div',
@@ -163,7 +164,7 @@ const handleClick = (event?: Event) => {
             </VImg>
             <slot name="overlay" />
             <div v-if="showTitle" class="book-title-overlay" @click.stop>
-              <span v-copy="title" v-tooltip="'右键复制标题'">
+              <span v-bind="tooltipListeners('右键复制标题', { copy: title })">
                 {{ title }}
               </span>
             </div>

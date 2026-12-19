@@ -10,6 +10,12 @@ const {
   description: descriptionSheetDescription,
   returnFocusTo: descriptionSheetReturnFocusTo,
 } = provideWorkDescriptionSheet();
+const {
+  visible: tooltipVisible,
+  target: tooltipTarget,
+  text: tooltipText,
+  location: tooltipLocation,
+} = provideGlobalTooltip();
 const drawer = ref(false);
 const toggleDrawer = () => {
   drawer.value = !drawer.value;
@@ -73,6 +79,13 @@ watch(
     </VMain>
     <BackToTop v-if="!route.meta.baseNav && !route.meta.readerTheme" />
     <Tip />
+    <GlobalTooltip
+      v-if="tooltipTarget && tooltipText"
+      v-model="tooltipVisible"
+      :target="tooltipTarget"
+      :text="tooltipText"
+      :location="tooltipLocation"
+    />
     <WorkDescriptionSheet
       v-model="descriptionSheetVisible"
       :title="descriptionSheetTitle"

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 const submissionEmail = 'moelian@mail.longlian.online';
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 const copySubmissionEmail = async () => {
   try {
     await navigator.clipboard.writeText(submissionEmail);
     trackFooterEmailCopy();
-    $tip('投稿邮箱已复制', { color: 'success' });
+    showTip('投稿邮箱已复制', { color: 'success' });
   } catch {
-    $tip('复制失败，请手动复制邮箱地址', { color: 'error' });
+    showTip('复制失败，请手动复制邮箱地址', { color: 'error' });
   }
 };
 
