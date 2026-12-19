@@ -45,7 +45,7 @@ const handleSignOut = async () => {
 </script>
 
 <template>
-  <v-navigation-drawer v-model="drawer" temporary location="left" color="#fffaf1" :width="252">
+  <VNavigationDrawer v-model="drawer" temporary location="left" color="#fffaf1" :width="252">
     <div v-if="user" class="drawer-body">
       <header class="drawer-profile">
         <button
@@ -80,7 +80,7 @@ const handleSignOut = async () => {
       action-label="立即登录"
       @action="openAccountFromDrawer('login')"
     />
-  </v-navigation-drawer>
+  </VNavigationDrawer>
 </template>
 
 <style scoped>

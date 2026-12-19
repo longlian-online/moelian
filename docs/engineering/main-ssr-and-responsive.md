@@ -54,7 +54,7 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 
 ## 四、浮层与元信息契约
 
-- **非阻塞全局 `$tip`**：[Tip.vue](../../apps/main/app/components/common/Tip.vue) 中的 `v-snackbar` 脱离导航栏 `--v-layout-top` 偏移并贴顶显示，正文区域设 `pointer-events: none`（仅关闭按钮保留 `pointer-events: auto`），避免遮挡居中弹窗顶栏按钮，也避免鼠标停留在原点击位导致 Vuetify 悬停暂停倒计时。
+- **非阻塞全局 `$tip`**：[Tip.vue](../../apps/main/app/components/common/Tip.vue) 中的 `<VSnackbar>` 脱离导航栏 `--v-layout-top` 偏移并贴顶显示，正文区域设 `pointer-events: none`（仅关闭按钮保留 `pointer-events: auto`），避免遮挡居中弹窗顶栏按钮，也避免鼠标停留在原点击位导致 Vuetify 悬停暂停倒计时。
 - **站名与 PWA Meta 单一真源**：页面标题后缀统一引用 [siteMeta.ts](../../apps/main/app/utils/siteMeta.ts) 的 `siteMeta.name`（不硬编码旧站名）；[nuxt.config.ts](../../apps/main/nuxt.config.ts) 同时声明 `mobile-web-app-capable` 与 `apple-mobile-web-app-capable`，保证生产控制台零废弃警告。
 
 ## 静态门禁与生产态验收

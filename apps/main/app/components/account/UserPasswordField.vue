@@ -14,7 +14,7 @@ const visible = ref(false);
 </script>
 
 <template>
-  <v-text-field
+  <VTextField
     v-model="password"
     :label="label ?? '密码'"
     :name="name ?? 'password'"
@@ -33,7 +33,7 @@ const visible = ref(false);
     required
   >
     <template #append-inner>
-      <v-btn
+      <VBtn
         :icon="visible ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
         :aria-label="visible ? '隐藏密码' : '显示密码'"
         :disabled
@@ -45,5 +45,5 @@ const visible = ref(false);
         @click="visible = !visible"
       />
     </template>
-  </v-text-field>
+  </VTextField>
 </template>

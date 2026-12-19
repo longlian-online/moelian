@@ -411,8 +411,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <v-container ref="containerRef" :style="{ width: !isMobile ? '50%' : '100%' }" class="pa-0">
-    <v-sheet color="transparent" @contextmenu.prevent="sheet = !sheet">
+  <VContainer ref="containerRef" :style="{ width: !isMobile ? '50%' : '100%' }" class="pa-0">
+    <VSheet color="transparent" @contextmenu.prevent="sheet = !sheet">
       <div
         v-for="(page, index) in props.pages"
         :key="page.url || `page-${index}`"
@@ -430,13 +430,13 @@ onBeforeUnmount(() => {
           @retry="loader.retryPage(index)"
         />
       </div>
-    </v-sheet>
+    </VSheet>
 
     <slot name="chapterEnd" />
 
     <MangaReaderBottomSheet v-model="sheet" :chapters="props.chapters">
       <template #pageSlider>
-        <v-slider
+        <VSlider
           v-model="currentIndex"
           hide-details
           :max="Math.max(0, chapterLength - 1)"
@@ -453,10 +453,10 @@ onBeforeUnmount(() => {
           <template #thumb-label>
             {{ currentIndex + 1 }}
           </template>
-        </v-slider>
+        </VSlider>
       </template>
     </MangaReaderBottomSheet>
-  </v-container>
+  </VContainer>
 </template>
 
 <style scoped>

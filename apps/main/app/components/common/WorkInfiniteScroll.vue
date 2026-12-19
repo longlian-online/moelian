@@ -26,7 +26,7 @@ defineSlots<{ default(): unknown }>();
     <slot />
     <template #loading>
       <div class="work-load-status">
-        <v-progress-circular indeterminate :size="20" :width="2" />{{ loadingText }}
+        <VProgressCircular indeterminate :size="20" :width="2" />{{ loadingText }}
       </div>
     </template>
     <template #empty
@@ -35,8 +35,8 @@ defineSlots<{ default(): unknown }>();
       </div></template
     >
     <template #error="{ props: retryProps }"
-      ><v-btn v-bind="retryProps" variant="text" class="work-load-status"
-        >加载失败，点击重试</v-btn
+      ><VBtn v-bind="retryProps" variant="text" class="work-load-status"
+        >加载失败，点击重试</VBtn
       ></template
     >
   </VInfiniteScroll>

@@ -72,13 +72,13 @@ const handleEditItemClick = (workId: number) => {
       'safari-book3d-workaround': safariBook3dWorkaround,
     }"
   >
-    <v-card class="mx-auto my-card-container bookshelf" flat>
+    <VCard class="mx-auto my-card-container bookshelf" flat>
       <slot />
 
       <template v-for="shelf in shelves" :key="shelf.key">
-        <v-row dense class="cards-grid" no-gutters>
+        <VRow dense class="cards-grid" no-gutters>
           <div class="shelf-books-grid">
-            <v-col
+            <VCol
               v-for="(card, cardIndex) in shelf.items"
               :key="card?.id ?? `placeholder-${cardIndex}`"
               class="mb-4 book-col"
@@ -88,7 +88,7 @@ const handleEditItemClick = (workId: number) => {
               lg="3"
               xl="3"
             >
-              <v-card ripple class="my-card">
+              <VCard ripple class="my-card">
                 <div class="book-preview">
                   <Book3D
                     homepage
@@ -111,7 +111,7 @@ const handleEditItemClick = (workId: number) => {
                   </Book3D>
                 </div>
 
-                <v-tooltip
+                <VTooltip
                   v-if="card && !props.mobile && !props.editing"
                   activator="parent"
                   location="bottom"
@@ -129,8 +129,8 @@ const handleEditItemClick = (workId: number) => {
                       · {{ card.publishedChapterCount }} 章
                     </div>
                   </slot>
-                </v-tooltip>
-              </v-card>
+                </VTooltip>
+              </VCard>
               <ShelfBookmark
                 v-if="!props.mobile"
                 class="shelf-bookmark"
@@ -140,9 +140,9 @@ const handleEditItemClick = (workId: number) => {
                 :author="card?.author"
                 @click="card && handleEditItemClick(card.id)"
               />
-            </v-col>
+            </VCol>
           </div>
-        </v-row>
+        </VRow>
         <div class="shelf-board">
           <div v-if="!props.loading" class="shelf-labels">
             <component
@@ -180,7 +180,7 @@ const handleEditItemClick = (workId: number) => {
           </div>
         </div>
       </template>
-    </v-card>
+    </VCard>
   </div>
 </template>
 

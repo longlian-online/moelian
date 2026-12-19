@@ -412,7 +412,7 @@ onBeforeUnmount(() => {
       >
         <template v-if="block.type === 'img'">
           <div :class="['d-flex flex-column align-center w-100', mobile ? 'my-6' : 'my-8']">
-            <v-card
+            <VCard
               :ref="(el) => setIllustrationRef(el, block.imageIndex)"
               elevation="4"
               :class="['lily-frame', mobile ? 'pa-2 rounded-lg' : 'pa-3 rounded-xl']"
@@ -433,7 +433,7 @@ onBeforeUnmount(() => {
                 :aspect-ratio="getIllustrationAspectRatio(block)"
                 @retry="loader.retryPage(block.imageIndex)"
               />
-            </v-card>
+            </VCard>
             <div :class="['lily-label-container d-flex align-center', mobile ? 'mt-3' : 'mt-4']">
               <svg
                 class="lily-icon"

@@ -140,7 +140,7 @@ const handleClick = (event?: Event) => {
                 />
               </div>
             </Transition>
-            <v-img
+            <VImg
               v-if="resolvedCoverUrl"
               :src="resolvedCoverUrl"
               :alt="title"
@@ -152,7 +152,7 @@ const handleClick = (event?: Event) => {
               @error="imagePending = false"
             >
               <template #error>
-                <v-img
+                <VImg
                   cover
                   :src="publicAssets.imageError"
                   height="100%"
@@ -160,7 +160,7 @@ const handleClick = (event?: Event) => {
                   gradient="to bottom, rgba(0,0,0,.0), rgba(0,0,0,.4)"
                 />
               </template>
-            </v-img>
+            </VImg>
             <slot name="overlay" />
             <div v-if="showTitle" class="book-title-overlay" @click.stop>
               <span v-copy="title" v-tooltip="'右键复制标题'">

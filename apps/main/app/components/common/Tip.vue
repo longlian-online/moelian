@@ -6,18 +6,18 @@ const { isVisible, message, color, timeout, location, icon } = storeToRefs(tipSt
 </script>
 
 <template>
-  <v-snackbar v-model="isVisible" class="global-tip-snackbar" :color :timeout :location>
+  <VSnackbar v-model="isVisible" class="global-tip-snackbar" :color :timeout :location>
     <div class="d-flex align-center w-100">
-      <v-icon v-if="icon" :icon class="me-2" />
+      <VIcon v-if="icon" :icon class="me-2" />
       <div>
         {{ message }}
       </div>
     </div>
 
     <template #actions>
-      <v-btn icon="mdi-close" variant="text" @click="isVisible = false" />
+      <VBtn icon="mdi-close" variant="text" @click="isVisible = false" />
     </template>
-  </v-snackbar>
+  </VSnackbar>
 </template>
 
 <style scoped>

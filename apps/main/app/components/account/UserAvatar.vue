@@ -21,7 +21,7 @@ const handleError = () => {
 </script>
 
 <template>
-  <v-avatar :size color="#f4ddc8">
+  <VAvatar :size color="#f4ddc8">
     <img
       :key="avatar"
       :crossorigin="crossOrigin"
@@ -33,7 +33,7 @@ const handleError = () => {
       :class="{ 'user-avatar-img--fallback': isFallback }"
       @error="handleError"
     />
-  </v-avatar>
+  </VAvatar>
 </template>
 
 <style scoped>

@@ -47,7 +47,7 @@ watch(
 </script>
 
 <template>
-  <v-app
+  <VApp
     id="app"
     :data-site-theme="siteThemeName"
     :class="{
@@ -68,9 +68,9 @@ watch(
     <Transition name="fade">
       <BaseNav v-if="showSiteNav" />
     </Transition>
-    <v-main>
+    <VMain>
       <slot />
-    </v-main>
+    </VMain>
     <BackToTop v-if="!route.meta.baseNav && !route.meta.readerTheme" />
     <Tip />
     <WorkDescriptionSheet
@@ -82,7 +82,7 @@ watch(
     <LazyUserAccountDialog v-if="accountDialogStore.hasOpened" />
     <DesktopFooter v-if="!$route.meta.hideFooter" />
     <SiteSectionNav v-if="showBottomNav" bottom />
-  </v-app>
+  </VApp>
 </template>
 
 <style>

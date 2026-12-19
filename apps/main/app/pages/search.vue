@@ -193,7 +193,7 @@ useSeoMeta({
           </div>
 
           <div v-if="searchLoading" class="search-paper-list">
-            <v-skeleton-loader
+            <VSkeletonLoader
               type="list-item-avatar-three-line, list-item-avatar-three-line, list-item-avatar-three-line"
             />
           </div>

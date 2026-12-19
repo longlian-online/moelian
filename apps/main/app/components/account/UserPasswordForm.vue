@@ -150,7 +150,7 @@ const submit = async () => {
 
     <p v-if="formError" class="account-form-error" role="alert">{{ formError }}</p>
 
-    <v-btn
+    <VBtn
       type="submit"
       class="account-submit"
       color="#df9462"
@@ -163,6 +163,6 @@ const submit = async () => {
       :disabled="busy"
     >
       {{ mode === 'reset' ? '重置密码' : '保存' }}
-    </v-btn>
+    </VBtn>
   </form>
 </template>

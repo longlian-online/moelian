@@ -123,7 +123,7 @@ onBeforeUnmount(() => {
   </div>
   <ClientOnly>
     <Teleport to="body">
-      <v-fade-transition>
+      <VFadeTransition>
         <div
           v-if="isMenuVisible"
           ref="menu"
@@ -136,12 +136,12 @@ onBeforeUnmount(() => {
           @pointerdown.prevent
         >
           <button type="button" class="quote-card-action" @click="shareSelection">
-            <v-icon icon="mdi-card-text-outline" size="18" />
+            <VIcon icon="mdi-card-text-outline" size="18" />
             <span>安利选段</span>
-            <v-icon class="quote-card-action__arrow" icon="mdi-arrow-right" size="16" />
+            <VIcon class="quote-card-action__arrow" icon="mdi-arrow-right" size="16" />
           </button>
         </div>
-      </v-fade-transition>
+      </VFadeTransition>
     </Teleport>
   </ClientOnly>
 </template>

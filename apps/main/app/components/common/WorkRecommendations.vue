@@ -43,12 +43,12 @@ const { themeConfig } = useSiteTheme();
         >
       </div>
       <div class="recommendation-list">
-        <v-skeleton-loader
+        <VSkeletonLoader
           v-if="pending"
           type="list-item-avatar-three-line, list-item-avatar-three-line"
         />
         <div v-else-if="error" class="recommendation-empty">
-          <v-btn variant="text" @click="emit('retry')">重试加载推荐</v-btn>
+          <VBtn variant="text" @click="emit('retry')">重试加载推荐</VBtn>
         </div>
         <WorkPaperItem
           v-for="card in pending || error ? [] : works"

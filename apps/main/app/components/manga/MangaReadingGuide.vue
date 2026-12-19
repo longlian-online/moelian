@@ -9,7 +9,7 @@ const visible = defineModel<boolean>({ required: true });
 </script>
 
 <template>
-  <v-dialog
+  <VDialog
     v-model="visible"
     fullscreen
     persistent
@@ -19,52 +19,52 @@ const visible = defineModel<boolean>({ required: true });
     aria-label="漫画阅读手势"
   >
     <div class="reading-guide">
-      <v-container class="reading-guide-header" :width :fluid="width === '100%'">
+      <VContainer class="reading-guide-header" :width :fluid="width === '100%'">
         <h2>漫画阅读手势</h2>
         <span class="reading-guide-settings-icon" aria-hidden="true">
-          <v-icon icon="mdi-cog-outline" size="24" />
+          <VIcon icon="mdi-cog-outline" size="24" />
         </span>
         <div class="reading-guide-settings-tip">
-          <v-icon icon="mdi-arrow-up" size="20" aria-hidden="true" />
+          <VIcon icon="mdi-arrow-up" size="20" aria-hidden="true" />
           <p>点右上角的设置，可切换纵向单页、横向单页或双页。</p>
           <p>左右滚动或双页时，可在「翻页方向」开启日漫模式。</p>
         </div>
-      </v-container>
-      <v-container
+      </VContainer>
+      <VContainer
         class="reading-guide-map"
         :class="{ 'reading-guide-map--horizontal': !vertical }"
         :width
         :fluid="width === '100%'"
       >
         <div v-if="vertical" class="reading-guide-zone reading-guide-zone--menu">
-          <v-icon icon="mdi-gesture-tap" size="32" />
+          <VIcon icon="mdi-gesture-tap" size="32" />
           <strong>点按画面</strong>
           <span>显示或隐藏菜单</span>
         </div>
         <template v-else>
           <div class="reading-guide-zone">
-            <v-icon icon="mdi-chevron-left" size="32" />
+            <VIcon icon="mdi-chevron-left" size="32" />
             <strong>左侧</strong>
             <span>{{ rightToLeft ? '下一页' : '上一页' }}</span>
           </div>
           <div class="reading-guide-zone reading-guide-zone--menu">
-            <v-icon icon="mdi-gesture-tap" size="32" />
+            <VIcon icon="mdi-gesture-tap" size="32" />
             <strong>中间</strong>
             <span>开关菜单</span>
           </div>
           <div class="reading-guide-zone">
-            <v-icon icon="mdi-chevron-right" size="32" />
+            <VIcon icon="mdi-chevron-right" size="32" />
             <strong>右侧</strong>
             <span>{{ rightToLeft ? '上一页' : '下一页' }}</span>
           </div>
         </template>
-      </v-container>
+      </VContainer>
       <div class="reading-guide-actions">
         <p>{{ vertical ? '上下拖动画面阅读。' : '也可以左右滑动翻页。' }}</p>
-        <v-btn color="white" variant="flat" @click="visible = false"> 知道了 </v-btn>
+        <VBtn color="white" variant="flat" @click="visible = false"> 知道了 </VBtn>
       </div>
     </div>
-  </v-dialog>
+  </VDialog>
 </template>
 
 <style scoped>

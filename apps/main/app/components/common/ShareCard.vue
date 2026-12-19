@@ -373,7 +373,7 @@ defineExpose({ generateCard, downloadPoster });
     <div class="share-poster-header">
       <h3 class="share-poster-title">生成分享海报</h3>
       <div class="share-header-actions">
-        <v-btn
+        <VBtn
           class="share-icon-btn"
           icon="mdi-download"
           color="#7d5a54"
@@ -385,7 +385,7 @@ defineExpose({ generateCard, downloadPoster });
           :loading="isGenerating"
           @click="downloadPoster"
         />
-        <v-btn
+        <VBtn
           class="share-icon-btn"
           icon="mdi-link-variant"
           color="#7d5a54"
@@ -396,7 +396,7 @@ defineExpose({ generateCard, downloadPoster });
           @click="copyShareLink"
         />
         <span v-if="closable" class="share-header-divider" aria-hidden="true" />
-        <v-btn
+        <VBtn
           v-if="closable"
           class="share-icon-btn share-close-btn"
           icon="mdi-close"
@@ -410,7 +410,7 @@ defineExpose({ generateCard, downloadPoster });
       </div>
     </div>
     <div class="share-poster-preview">
-      <v-skeleton-loader v-if="isGenerating" type="image" class="poster-skeleton" />
+      <VSkeletonLoader v-if="isGenerating" type="image" class="poster-skeleton" />
       <img
         v-else-if="posterImage"
         :src="posterImage"
@@ -420,7 +420,7 @@ defineExpose({ generateCard, downloadPoster });
     </div>
     <canvas ref="posterCanvas" class="share-poster-canvas" />
     <div v-if="canSystemShare" class="share-actions">
-      <v-btn
+      <VBtn
         class="share-action-btn share-action-system"
         color="#a77770"
         prepend-icon="mdi-share-variant-outline"
@@ -433,7 +433,7 @@ defineExpose({ generateCard, downloadPoster });
         @click="systemShare"
       >
         系统分享
-      </v-btn>
+      </VBtn>
     </div>
   </div>
 </template>

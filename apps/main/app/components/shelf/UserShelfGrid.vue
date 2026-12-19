@@ -38,7 +38,7 @@ const resolveProgressSubtext = (index: number, fallbackAuthor: string): string =
         :class="{ 'shelf-check--checked': selectedIds.has(work.id) }"
         aria-hidden="true"
       >
-        <v-icon v-if="selectedIds.has(work.id)" icon="mdi-check" size="15" />
+        <VIcon v-if="selectedIds.has(work.id)" icon="mdi-check" size="15" />
       </span>
       <span v-else-if="!itemAt(index)?.readingProgress" class="shelf-unread-badge"> 未读 </span>
       <span v-else-if="itemAt(index)?.hasNewChapter" class="shelf-update-badge">
