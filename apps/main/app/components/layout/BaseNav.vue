@@ -126,7 +126,7 @@ const handleSearchSelect = () => {
 </script>
 
 <template>
-  <v-app-bar
+  <VAppBar
     class="journal-bar"
     color="#fffaf1"
     :height="barHeight"
@@ -136,7 +136,7 @@ const handleSearchSelect = () => {
   >
     <div class="journal-header" :class="{ 'journal-header--compact': compact }">
       <div v-if="isMobileSearchPage" class="journal-top journal-mobile-search-bar">
-        <v-btn
+        <VBtn
           class="journal-icon journal-mobile-back"
           icon="mdi-chevron-left"
           variant="text"
@@ -149,7 +149,7 @@ const handleSearchSelect = () => {
           aria-label="站内搜索"
           @submit.prevent="handleSearchSubmit"
         >
-          <v-text-field
+          <VTextField
             ref="mobileSearchInput"
             v-model="currentInputKey"
             class="journal-mobile-pill-field"
@@ -186,7 +186,7 @@ const handleSearchSelect = () => {
               <UserAvatar :src="user.avatarUrl" :size="32" />
             </span>
           </button>
-          <v-btn
+          <VBtn
             v-else
             variant="flat"
             :loading="authLoading"
@@ -197,7 +197,7 @@ const handleSearchSelect = () => {
             @click="openAccountDialog('login')"
           >
             登录
-          </v-btn>
+          </VBtn>
         </template>
         <NavBrand :compact />
         <SiteSectionNav v-if="!compact" />
@@ -211,7 +211,7 @@ const handleSearchSelect = () => {
           <span class="journal-mobile-search-placeholder">
             {{ currentInputKey.trim() || '搜索漫画、小说' }}
           </span>
-          <v-icon icon="mdi-magnify" size="18" aria-hidden="true" />
+          <VIcon icon="mdi-magnify" size="18" aria-hidden="true" />
         </button>
         <form
           v-else
@@ -237,7 +237,7 @@ const handleSearchSelect = () => {
         <UserAccountMenu v-if="!compact" v-model:menu-open="accountMenuOpen" />
       </div>
     </div>
-  </v-app-bar>
+  </VAppBar>
 </template>
 
 <style scoped>

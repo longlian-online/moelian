@@ -649,14 +649,14 @@ useSeoMeta({
       </template>
     </DesktopNovelReader>
 
-    <v-dialog v-model="isChangeTheme" max-width="600" content-class="reader-settings-dialog">
+    <VDialog v-model="isChangeTheme" max-width="600" content-class="reader-settings-dialog">
       <ReaderSettings
         v-if="isChangeTheme"
         initial-tab="novel"
         closable
         @close="isChangeTheme = false"
       />
-    </v-dialog>
+    </VDialog>
 
     <WorkShareDialog
       v-model="isWorkShareDialog"
@@ -664,13 +664,13 @@ useSeoMeta({
       :share-url="workShareUrl"
     />
 
-    <v-dialog v-model="isShareDialog" max-width="560" scrollable>
+    <VDialog v-model="isShareDialog" max-width="560" scrollable>
       <NovelQuoteShareCard
         v-if="shareData"
         ref="quoteShareCardRef"
         v-bind="shareData"
         @close="isShareDialog = false"
       />
-    </v-dialog>
+    </VDialog>
   </div>
 </template>

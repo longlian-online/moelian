@@ -88,7 +88,7 @@ onMounted(restore);
 
 <template>
   <section class="shortcut-bar" aria-label="作品分类" :aria-busy="loadingShortcuts">
-    <v-dialog v-model="managing" fullscreen :aria-labelledby="managerTitleId">
+    <VDialog v-model="managing" fullscreen :aria-labelledby="managerTitleId">
       <template #activator="{ props: activatorProps }">
         <div
           ref="shortcutList"
@@ -156,7 +156,7 @@ onMounted(restore);
           >
             <span class="shortcut-thumbnail" aria-hidden="true">
               <span class="shortcut-cover shortcut-add-cover">
-                <v-icon icon="mdi-plus" size="24" />
+                <VIcon icon="mdi-plus" size="24" />
               </span>
             </span>
             <span class="shortcut-name">添加分类</span>
@@ -173,49 +173,49 @@ onMounted(restore);
           @click="activatorProps.onClick"
         >
           <span class="shortcut-add-icon" aria-hidden="true">
-            <v-icon icon="mdi-plus" size="15" />
+            <VIcon icon="mdi-plus" size="15" />
           </span>
         </button>
       </template>
-      <v-card class="category-manager" color="#fffbf4">
-        <v-toolbar color="#f4e6d3">
-          <v-btn icon="mdi-arrow-left" aria-label="返回书架" @click="managing = false" />
-          <v-toolbar-title :id="managerTitleId">全部分类</v-toolbar-title>
-          <v-btn @click="managing = false">完成</v-btn>
-        </v-toolbar>
+      <VCard class="category-manager" color="#fffbf4">
+        <VToolbar color="#f4e6d3">
+          <VBtn icon="mdi-arrow-left" aria-label="返回书架" @click="managing = false" />
+          <VToolbarTitle :id="managerTitleId">全部分类</VToolbarTitle>
+          <VBtn @click="managing = false">完成</VBtn>
+        </VToolbar>
         <div
           v-if="status === 'idle' || status === 'pending'"
           class="category-manager-status"
           role="status"
         >
-          <v-progress-circular indeterminate aria-label="正在加载分类" />
+          <VProgressCircular indeterminate aria-label="正在加载分类" />
         </div>
         <div v-else-if="error" class="category-manager-status" role="alert">
-          分类加载失败 <v-btn variant="text" @click="refresh()">重试</v-btn>
+          分类加载失败 <VBtn variant="text" @click="refresh()">重试</VBtn>
         </div>
         <p v-else-if="categories.length === 0" class="category-manager-status">暂无分类</p>
-        <v-list v-else class="category-manager-list" bg-color="transparent" aria-label="全部分类">
-          <v-list-item v-for="category in categories" :key="category.id">
+        <VList v-else class="category-manager-list" bg-color="transparent" aria-label="全部分类">
+          <VListItem v-for="category in categories" :key="category.id">
             <template #prepend>
               <span class="shortcut-cover manager-cover" aria-hidden="true">
                 <img :src="themeConfig.orangeLogo" alt="" class="shortcut-mark" />
-                <v-img v-if="category.coverUrl" :src="category.coverUrl" alt="" cover />
+                <VImg v-if="category.coverUrl" :src="category.coverUrl" alt="" cover />
               </span>
             </template>
-            <v-list-item-title>{{ category.name }}</v-list-item-title>
-            <v-list-item-subtitle>{{ category.workTotal }} 部作品</v-list-item-subtitle>
+            <VListItemTitle>{{ category.name }}</VListItemTitle>
+            <VListItemSubtitle>{{ category.workTotal }} 部作品</VListItemSubtitle>
             <template #append>
-              <v-btn
+              <VBtn
                 :icon="visibleIdSet.has(category.id) ? 'mdi-minus' : 'mdi-plus'"
                 :variant="visibleIdSet.has(category.id) ? 'text' : 'tonal'"
                 :aria-label="`${visibleIdSet.has(category.id) ? '移除' : '添加'}${category.name}`"
                 @click="toggleShortcut(category)"
               />
             </template>
-          </v-list-item>
-        </v-list>
-      </v-card>
-    </v-dialog>
+          </VListItem>
+        </VList>
+      </VCard>
+    </VDialog>
   </section>
 </template>
 

@@ -13,14 +13,14 @@ const titleId = useId();
       <h2 :id="titleId">404 Not Found</h2>
       <p class="not-found-description">抱歉，你访问的页面不存在</p>
       <p class="not-found-hint">可能已被删除、移动或暂时不可用</p>
-      <v-btn
+      <VBtn
         color="pink-accent-2"
         size="large"
         rounded="pill"
         elevation="0"
         class="not-found-home"
         @click="$emit('home')"
-        >返回首页 ↗</v-btn
+        >返回首页 ↗</VBtn
       >
     </section>
   </section>

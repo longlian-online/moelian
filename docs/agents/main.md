@@ -20,7 +20,7 @@
 
 ## Vue 3、Nuxt 4 自动导入与 SSR 纪律
 
-- **SFC 规范**：使用 Vue Composition API 与 `<script setup lang="ts">`，顶层块顺序统一为 `<script>` → `<template>` → `<style>`。
+- **SFC 规范**：使用 Vue Composition API 与 `<script setup lang="ts">`，顶层块顺序统一为 `<script>` → `<template>` → `<style>`；模板中全部 Vue 组件标签（含自研组件、Nuxt/Vue 内置组件与 Vuetify 组件，如 `<VBtn>`、`<VDialog>`、`<NuxtLink>`）全量统一 `PascalCase`（由 [lint/vue.mts](../../lint/vue.mts) 中 `vize/vue/component-name-in-template-casing` 强制门禁），模板 Props 与事件监听统一 `kebab-case`。
 - **自动导入边界**：直接使用 Nuxt 4 自动导入——包括 Vue API/内置类型、Nuxt 组合式函数（不手写 `#imports` 或 `#app` 值导入）、Pinia（`@pinia/nuxt`）、Vuetify 模板组件与带前缀组合式函数（`useVDisplay` / `useVTheme` / `useVGoTo`）、`app/components/` 及顶层 `app/{composables,stores,utils}`；`app/lib/` 内部模块、第三方依赖与 `import type`（含 `~/types/*` 与 `@moelian/contracts/*`）均须显式导入。
 - **数据请求唯一入口**：全部公开数据经 `usePublicApi()`（`apps/main/app/composables/usePublicApi.ts`，基于 `@orpc/openapi/fetch` 与 `@moelian/contracts/public`，自动区分 SSR `apiInternalBaseUrl` 与浏览器 `public.apiBaseUrl`，固定 `credentials: 'omit'`）调用 `apps/api`；读者账号与私有数据经 `useUserApi()`（`apps/main/app/composables/useUserApi.ts`，消费 `@moelian/contracts/user`，仅限客户端调用并按端点自动附带 `credentials: 'include'`，严禁在 SSR 阶段调用）。页面首屏与 SSR 数据使用 `useAsyncData` + `usePublicApi()`，用户操作触发的一次性请求直接调用对应 API 客户端。
 - **SSR 确定性**：局部状态留在组件或 composable，避免跨 SSR 请求共享模块顶层可变状态。浏览器专属 API（`window`、`document`、`localStorage`、Canvas 等）放入 `onMounted`、`.client` 文件、`import.meta.client` 分支或 `<ClientOnly>`，并为 SSR 保留稳定占位。
@@ -28,10 +28,10 @@
 
 ## 界面反馈与阅读器验收
 
-- **统一即时反馈**：保存成功、操作失败等反馈统一用 `$tip(message, options)`，替代浏览器 `alert()`、Vuetify `v-alert` 或自定义 toast。
+- **统一即时反馈**：保存成功、操作失败等反馈统一用 `$tip(message, options)`，替代浏览器 `alert()`、Vuetify `<VAlert>` 或自定义 toast。
 - **低文本密度**：沿用站点主题与 Vuetify 组件，省略重复副标题与说明横幅；单指标口径放在指标旁。
 - **核心功能入口**：
-  - 漫画阅读器：`apps/main/app/pages/manga/chapter/[id].vue` 与 `apps/main/app/components/manga/`（经通用预加载内核 `apps/main/app/lib/reader/`、`useReaderPreloadPolicy`、`useReaderImageLoader` 与 `MangaPageImage.vue` 统一调度上下滚动/左右翻页自适应预加载与宽高比占位，避免依赖 `<v-img>` 零边距懒加载）；
+  - 漫画阅读器：`apps/main/app/pages/manga/chapter/[id].vue` 与 `apps/main/app/components/manga/`（经通用预加载内核 `apps/main/app/lib/reader/`、`useReaderPreloadPolicy`、`useReaderImageLoader` 与 `MangaPageImage.vue` 统一调度上下滚动/左右翻页自适应预加载与宽高比占位，避免依赖 `<VImg>` 零边距懒加载）；
   - 小说阅读器：`apps/main/app/pages/novel/chapter/[id].vue` 与 `apps/main/app/components/novel/`（消费 `novel.blocks` 原生 SSR 输出，复用 `apps/main/app/lib/reader/` 与 `apps/main/app/lib/novel/illustration-tracking.ts`、`NovelIllustrationImage.vue` 实现桌面 `window` / 移动 `[data-novel-scroll]` 双宿主插画空间预加载、0-CLS 占位、老章正文锚点滚动补偿与章末下一话预取）；
   - 独立搜索页：`apps/main/app/pages/search.vue`。
 - **页面验收范围**：核对桌面与移动端布局、加载、空数据、异常、刷新、站内导航与控制台水合警告；改动阅读器时按影响范围验证 RTL、单双页、条漫、小说滚动、缩放、键盘与触屏交互及进度恢复。

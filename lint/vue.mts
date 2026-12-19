@@ -18,6 +18,12 @@ const VIZE_CUSTOM_RULES: DummyRuleMap = {
   // 全局 Nuxt 插件与 Vuetify 已注册 v-copy / v-tooltip / v-ripple / v-touch 指令，仅放行已注册指令
   'vize/vue/warn-custom-directive': ['error', { ignore: ['copy', 'tooltip', 'ripple', 'touch'] }],
   'vize/vue/sfc-element-order': ['error', { order: ['script', 'template', 'style'] }],
+  // 默认 registeredComponentsOnly: true 会放过 Nuxt/Vuetify 自动导入组件，关闭以全量约束 PascalCase
+  'vize/vue/component-name-in-template-casing': [
+    'error',
+    'PascalCase',
+    { registeredComponentsOnly: false },
+  ],
   // 与 oxfmt 保持一致：HTML void 元素（<img>/<input>/<br>）统一使用自闭合语法，避免格式化与 Lint 冲突
   'vize/vue/html-self-closing': [
     'error',
@@ -43,6 +49,8 @@ const VIZE_CUSTOM_RULES: DummyRuleMap = {
   'vize/css/require-font-display': 'off',
   'vize/vue/no-inline-style': 'off',
   'vize/vue/v-on-handler-style': 'off',
+  // Vize 启发式规则会将 PascalCase 组件上的原生 DOM 透传事件（如 @contextmenu）误报为未加作用域事件且无白名单选项
+  'vize/vue/scoped-event-names': 'off',
   'vize/script/define-props-destructuring': 'off',
   // Nuxt 4 默认开启模板自动导入（vueTemplate），Vize 单文件分析不读取 .nuxt/types/imports.d.ts；
   // 模板未定义标识符由 vue-tsc（含 ComponentCustomProperties）严格校验。

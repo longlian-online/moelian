@@ -308,7 +308,7 @@ defineExpose({ generateCard, downloadPoster });
   <div class="novel-quote-share-card">
     <div class="novel-quote-share-card__header">
       <strong>安利选段</strong
-      ><v-btn
+      ><VBtn
         icon="mdi-close"
         color="#5a463d"
         size="44"
@@ -319,11 +319,7 @@ defineExpose({ generateCard, downloadPoster });
       />
     </div>
     <div class="novel-quote-share-card__preview">
-      <v-skeleton-loader
-        v-if="isGenerating"
-        type="image"
-        class="novel-quote-share-card__skeleton"
-      />
+      <VSkeletonLoader v-if="isGenerating" type="image" class="novel-quote-share-card__skeleton" />
       <img
         v-else-if="posterImage"
         :src="posterImage"
@@ -332,9 +328,9 @@ defineExpose({ generateCard, downloadPoster });
       />
     </div>
     <canvas ref="posterCanvas" class="novel-quote-share-card__canvas" />
-    <v-fade-transition>
+    <VFadeTransition>
       <div class="novel-quote-share-card__actions">
-        <v-btn
+        <VBtn
           v-if="canSystemShare"
           :disabled="!posterImage || isGenerating"
           color="#a77770"
@@ -344,8 +340,8 @@ defineExpose({ generateCard, downloadPoster });
           @click="sharePoster"
         >
           系统分享
-        </v-btn>
-        <v-btn
+        </VBtn>
+        <VBtn
           color="#a77770"
           prepend-icon="mdi-download"
           :disabled="!posterImage || isGenerating"
@@ -354,9 +350,9 @@ defineExpose({ generateCard, downloadPoster });
           @click="downloadPoster"
         >
           保存海报
-        </v-btn>
+        </VBtn>
       </div>
-    </v-fade-transition>
+    </VFadeTransition>
   </div>
 </template>
 

@@ -279,9 +279,9 @@ useSeoMeta({
           :aria-expanded="sortDrawerOpen"
           @click="sortDrawerOpen = !sortDrawerOpen"
         >
-          <v-icon icon="mdi-sort" size="17" aria-hidden="true" />
+          <VIcon icon="mdi-sort" size="17" aria-hidden="true" />
           <span>{{ sortLabel }}</span>
-          <v-icon
+          <VIcon
             icon="mdi-chevron-down"
             size="16"
             aria-hidden="true"
@@ -289,7 +289,7 @@ useSeoMeta({
             :class="{ 'shelf-sort-chevron--open': sortDrawerOpen }"
           />
         </button>
-        <v-select
+        <VSelect
           v-else
           :model-value="shelfSort"
           :items="SORT_OPTIONS"
@@ -313,7 +313,7 @@ useSeoMeta({
         :aria-pressed="editing"
         @click="toggleEditing"
       >
-        <v-icon
+        <VIcon
           :icon="editing ? 'mdi-check' : 'mdi-square-edit-outline'"
           size="16"
           aria-hidden="true"
@@ -334,7 +334,7 @@ useSeoMeta({
 
       <ClientOnly>
         <div v-if="authLoading || !authHydrated" class="shelf-loading-box">
-          <v-progress-circular indeterminate color="#c47c4e" size="32" />
+          <VProgressCircular indeterminate color="#c47c4e" size="32" />
         </div>
 
         <EmptyState
@@ -346,7 +346,7 @@ useSeoMeta({
         />
 
         <div v-else-if="tabState.loading" class="shelf-loading-box">
-          <v-progress-circular indeterminate color="#c47c4e" size="32" />
+          <VProgressCircular indeterminate color="#c47c4e" size="32" />
         </div>
 
         <NetworkErrorState
@@ -376,7 +376,7 @@ useSeoMeta({
           />
 
           <nav v-if="tabState.pageCount > 1" class="shelf-pagination" aria-label="分页导航">
-            <v-pagination
+            <VPagination
               :model-value="tabState.page"
               :length="tabState.pageCount"
               :total-visible="compact ? 5 : 7"
@@ -399,7 +399,7 @@ useSeoMeta({
 
         <template #fallback>
           <div class="shelf-loading-box">
-            <v-progress-circular indeterminate color="#c47c4e" size="32" />
+            <VProgressCircular indeterminate color="#c47c4e" size="32" />
           </div>
         </template>
       </ClientOnly>

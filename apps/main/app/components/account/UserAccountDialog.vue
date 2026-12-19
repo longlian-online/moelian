@@ -89,7 +89,7 @@ const handleAccountDeleted = () => {
 </script>
 
 <template>
-  <v-dialog
+  <VDialog
     v-model="open"
     max-width="420"
     :persistent="submitting"
@@ -98,10 +98,10 @@ const handleAccountDeleted = () => {
     :aria-labelledby="titleId"
     @after-leave="handleAfterLeave"
   >
-    <v-card class="account-dialog-card" theme="light" rounded="xl" :elevation="0">
+    <VCard class="account-dialog-card" theme="light" rounded="xl" :elevation="0">
       <div class="account-dialog-header">
         <div class="account-dialog-top">
-          <v-btn
+          <VBtn
             v-if="canBackToLogin"
             icon="mdi-arrow-left"
             variant="text"
@@ -119,7 +119,7 @@ const handleAccountDeleted = () => {
             height="52"
             alt="moelian"
           />
-          <v-btn
+          <VBtn
             icon="mdi-close"
             variant="text"
             size="small"
@@ -201,8 +201,8 @@ const handleAccountDeleted = () => {
           @deleted="handleAccountDeleted"
         />
       </div>
-    </v-card>
-  </v-dialog>
+    </VCard>
+  </VDialog>
 </template>
 
 <style scoped>

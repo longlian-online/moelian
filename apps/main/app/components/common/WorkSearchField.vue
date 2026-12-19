@@ -78,7 +78,7 @@ defineExpose({ focus: () => field.value?.focus() });
 
 <template>
   <div class="work-search-field">
-    <v-menu
+    <VMenu
       :model-value="open"
       :transition="false"
       :open-on-click="false"
@@ -98,7 +98,7 @@ defineExpose({ focus: () => field.value?.focus() });
     >
       <template #activator="{ props: activatorProps }">
         <div v-bind="activatorProps" ref="searchActivator" class="search-activator">
-          <v-text-field
+          <VTextField
             ref="field"
             v-model="model"
             :loading="loading || pending"
@@ -126,7 +126,7 @@ defineExpose({ focus: () => field.value?.focus() });
             @click:clear="handleClear"
           >
             <template #append-inner>
-              <v-btn
+              <VBtn
                 type="button"
                 icon="mdi-magnify"
                 variant="text"
@@ -135,7 +135,7 @@ defineExpose({ focus: () => field.value?.focus() });
                 @click.stop="search"
               />
             </template>
-          </v-text-field>
+          </VTextField>
         </div>
       </template>
       <div class="search-suggestions" :style="suggestionBgStyle" @mousedown.prevent>
@@ -173,7 +173,7 @@ defineExpose({ focus: () => field.value?.focus() });
             @keydown.enter.prevent="choose(item)"
             @keydown.space.prevent="choose(item)"
           >
-            <v-img
+            <VImg
               :src="item.coverUrl ?? publicAssets.defaultCover"
               :alt="`${item.title}封面`"
               width="40"
@@ -182,9 +182,9 @@ defineExpose({ focus: () => field.value?.focus() });
               class="suggestion-cover"
             >
               <template #error
-                ><v-icon icon="mdi-book-open-page-variant-outline" aria-hidden="true"
+                ><VIcon icon="mdi-book-open-page-variant-outline" aria-hidden="true"
               /></template>
-            </v-img>
+            </VImg>
             <span class="suggestion-copy">
               <span class="suggestion-title">{{ item.title }}</span>
               <span class="suggestion-credits">
@@ -212,7 +212,7 @@ defineExpose({ focus: () => field.value?.focus() });
           搜索全部相关作品 <span aria-hidden="true">→</span>
         </button>
       </div>
-    </v-menu>
+    </VMenu>
   </div>
 </template>
 

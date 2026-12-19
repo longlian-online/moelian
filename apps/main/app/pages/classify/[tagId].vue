@@ -285,7 +285,7 @@ useSeoMeta({
           @click="openDrawer"
         >
           <span class="mobile-filter-tab-text">{{ mobileTypeLabel }}</span>
-          <v-icon
+          <VIcon
             :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
             size="16"
             aria-hidden="true"
@@ -301,7 +301,7 @@ useSeoMeta({
           @click="openDrawer"
         >
           <span class="mobile-filter-tab-text">{{ mobileGenreLabel }}</span>
-          <v-icon
+          <VIcon
             :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
             size="16"
             aria-hidden="true"
@@ -317,7 +317,7 @@ useSeoMeta({
           @click="openDrawer"
         >
           <span class="mobile-filter-tab-text">{{ mobileEndingLabel }}</span>
-          <v-icon
+          <VIcon
             :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
             size="16"
             aria-hidden="true"
@@ -386,7 +386,7 @@ useSeoMeta({
       </div>
     </section>
 
-    <v-bottom-sheet
+    <VBottomSheet
       v-if="isMobile"
       v-model="drawerOpen"
       content-class="category-filter-sheet-content"
@@ -401,7 +401,7 @@ useSeoMeta({
             aria-label="关闭筛选"
             @click="drawerOpen = false"
           >
-            <v-icon icon="mdi-close" size="20" aria-hidden="true" />
+            <VIcon icon="mdi-close" size="20" aria-hidden="true" />
           </button>
         </header>
 
@@ -480,10 +480,10 @@ useSeoMeta({
           </div>
         </footer>
       </div>
-    </v-bottom-sheet>
+    </VBottomSheet>
 
     <div v-if="loading" class="category-loading" role="status">
-      <v-progress-circular indeterminate :size="28" :width="2" />
+      <VProgressCircular indeterminate :size="28" :width="2" />
       <p>正在寻找相关作品…</p>
     </div>
     <NetworkErrorState

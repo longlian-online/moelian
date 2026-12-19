@@ -79,8 +79,8 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
 </script>
 
 <template>
-  <v-container width="80%" height="100vh" class="pa-0 relative-container">
-    <v-window
+  <VContainer width="80%" height="100vh" class="pa-0 relative-container">
+    <VWindow
       v-model="onboarding"
       class="h-100 manga-page-window"
       :reverse="readingMode"
@@ -90,7 +90,7 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
       @click="handleClick"
       @mousemove="handleMouseMove"
     >
-      <v-window-item
+      <VWindowItem
         v-for="spreadNumber in totalSpreads"
         :key="`spread-${spreadNumber}`"
         class="h-100"
@@ -113,12 +113,12 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
             />
           </div>
         </div>
-      </v-window-item>
-    </v-window>
+      </VWindowItem>
+    </VWindow>
 
     <MangaReaderBottomSheet v-model="sheet" :chapters="props.chapters">
       <template #pageSlider>
-        <v-slider
+        <VSlider
           :model-value="displayIndex"
           hide-details
           :max="Math.max(1, totalSpreads)"
@@ -133,10 +133,10 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
           <template #append>
             <div class="ms-2 text-body-2">{{ displayIndex }}/{{ totalSpreads }}</div>
           </template>
-        </v-slider>
+        </VSlider>
       </template>
     </MangaReaderBottomSheet>
-  </v-container>
+  </VContainer>
 </template>
 
 <style scoped>

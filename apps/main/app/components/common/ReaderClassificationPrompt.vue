@@ -237,18 +237,18 @@ const handleSubmit = async () => {
       <div class="rcp-body">
         <div class="rcp-header">
           <div class="rcp-title">{{ headingText }}</div>
-          <v-btn size="x-small" variant="text" class="rcp-skip" @click="handleDismiss">跳过</v-btn>
+          <VBtn size="x-small" variant="text" class="rcp-skip" @click="handleDismiss">跳过</VBtn>
         </div>
 
         <div v-if="loadingTags" class="rcp-state">
-          <v-progress-circular indeterminate size="18" width="2" color="primary" />
+          <VProgressCircular indeterminate size="18" width="2" color="primary" />
           <span>正在加载分类选项…</span>
         </div>
 
         <div v-else-if="tagsLoadFailed" class="rcp-state">
           <span>分类加载失败，不影响继续阅读</span>
-          <v-btn size="x-small" variant="outlined" color="primary" @click="loadTags(true)"
-            >重试</v-btn
+          <VBtn size="x-small" variant="outlined" color="primary" @click="loadTags(true)"
+            >重试</VBtn
           >
         </div>
 
@@ -266,7 +266,7 @@ const handleSubmit = async () => {
               >
             </div>
             <div class="rcp-chips" role="group" aria-label="选择题材标签">
-              <v-chip
+              <VChip
                 v-for="tag in genreTags"
                 :key="tag.id"
                 :color="selectedGenreIds.includes(tag.id) ? 'primary' : undefined"
@@ -277,7 +277,7 @@ const handleSubmit = async () => {
                 @click="toggleGenre(tag.id)"
               >
                 {{ tag.name }}
-              </v-chip>
+              </VChip>
             </div>
           </div>
 
@@ -287,7 +287,7 @@ const handleSubmit = async () => {
               <span class="rcp-group-hint">单选</span>
             </div>
             <div class="rcp-chips" role="radiogroup" aria-label="选择作品结局">
-              <v-chip
+              <VChip
                 v-for="tag in endingTags"
                 :key="tag.id"
                 :color="selectedEndingId === tag.id ? 'primary' : undefined"
@@ -299,7 +299,7 @@ const handleSubmit = async () => {
                 @click="selectEnding(tag.id)"
               >
                 {{ tag.name }}
-              </v-chip>
+              </VChip>
             </div>
           </div>
 
@@ -307,7 +307,7 @@ const handleSubmit = async () => {
           <p v-if="validationMessage" class="rcp-error" role="alert">{{ validationMessage }}</p>
 
           <div class="rcp-actions">
-            <v-btn
+            <VBtn
               color="primary"
               variant="flat"
               size="small"
@@ -316,7 +316,7 @@ const handleSubmit = async () => {
               @click="handleSubmit"
             >
               提交
-            </v-btn>
+            </VBtn>
           </div>
         </template>
       </div>

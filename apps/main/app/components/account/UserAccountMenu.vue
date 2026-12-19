@@ -206,7 +206,7 @@ const handleSignOut = async () => {
       </div>
     </div>
 
-    <v-btn
+    <VBtn
       v-else
       ref="triggerRef"
       variant="text"
@@ -218,7 +218,7 @@ const handleSignOut = async () => {
       @click="openAccountView('login')"
     >
       登录
-    </v-btn>
+    </VBtn>
   </div>
 </template>
 

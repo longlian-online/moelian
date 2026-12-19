@@ -63,7 +63,7 @@ watch(
         </button>
       </div>
       <div class="detail-chapter-grid">
-        <v-btn
+        <VBtn
           v-for="item in filteredChapterList"
           :key="item.id"
           v-copy="item.title"
@@ -73,7 +73,7 @@ watch(
         >
           <span class="chapter-bookmark-dot" aria-hidden="true" />
           <span class="chapter-btn-text">{{ item.title }}</span>
-        </v-btn>
+        </VBtn>
       </div>
     </div>
   </section>

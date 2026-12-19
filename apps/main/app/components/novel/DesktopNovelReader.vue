@@ -78,8 +78,8 @@ defineSlots<{ afterContent?(): unknown }>();
 </script>
 
 <template>
-  <v-container width="50%" class="desktop-novel-reader">
-    <v-sheet elevation="0" class="pa-0">
+  <VContainer width="50%" class="desktop-novel-reader">
+    <VSheet elevation="0" class="pa-0">
       <div class="bar">
         <div class="novel-bar-spacer" aria-hidden="true" />
         <div
@@ -88,18 +88,18 @@ defineSlots<{ afterContent?(): unknown }>();
           :inert="!headerVisible"
         >
           <ClientOnly>
-            <v-breadcrumbs :items="breadcrumbItems" class="custom-breadcrumbs">
+            <VBreadcrumbs :items="breadcrumbItems" class="custom-breadcrumbs">
               <template #divider>
-                <v-icon icon="mdi-chevron-right" />
+                <VIcon icon="mdi-chevron-right" />
               </template>
-            </v-breadcrumbs>
+            </VBreadcrumbs>
           </ClientOnly>
-          <v-btn elevation="0" prepend-icon="mdi-cog" @click="$emit('openThemeSetting')"
-            >阅读设置</v-btn
+          <VBtn elevation="0" prepend-icon="mdi-cog" @click="$emit('openThemeSetting')"
+            >阅读设置</VBtn
           >
         </div>
 
-        <v-sheet elevation="1" class="pa-6">
+        <VSheet elevation="1" class="pa-6">
           <NovelReadingContent
             :loaded-content
             :loading
@@ -110,7 +110,7 @@ defineSlots<{ afterContent?(): unknown }>();
           />
           <slot name="afterContent" />
           <div class="d-flex justify-space-between align-center">
-            <v-btn
+            <VBtn
               elevation="0"
               prepend-icon="mdi-chevron-left"
               :disabled="isFirstChapter"
@@ -118,9 +118,9 @@ defineSlots<{ afterContent?(): unknown }>();
               @click="prevChapter && navigateToChapter(prevChapter)"
             >
               上一章
-            </v-btn>
+            </VBtn>
 
-            <v-select
+            <VSelect
               :model-value="selectedChapterId"
               class="pa-2"
               label="选择章节"
@@ -136,15 +136,15 @@ defineSlots<{ afterContent?(): unknown }>();
                 </span>
               </template>
               <template #item="{ props: itemProps, item }">
-                <v-list-item
+                <VListItem
                   v-bind="itemProps"
                   :to="`/novel/chapter/${item.raw.id}`"
                   :title="`${item.raw.title}`"
                 />
               </template>
-            </v-select>
+            </VSelect>
 
-            <v-btn
+            <VBtn
               elevation="0"
               append-icon="mdi-chevron-right"
               variant="text"
@@ -152,24 +152,24 @@ defineSlots<{ afterContent?(): unknown }>();
               @click="nextChapter && navigateToChapter(nextChapter)"
             >
               {{ isLastChapter ? '没有更多了哦' : '下一章' }}
-            </v-btn>
+            </VBtn>
           </div>
           <div>
-            <v-btn
+            <VBtn
               elevation="0"
               class="d-flex justify-center"
               prepend-icon="mdi-home"
               variant="text"
               to="/novel"
-              >返回主页</v-btn
+              >返回主页</VBtn
             >
           </div>
-        </v-sheet>
+        </VSheet>
       </div>
-    </v-sheet>
-  </v-container>
+    </VSheet>
+  </VContainer>
   <nav class="novel-quick-actions" aria-label="小说阅读快捷操作">
-    <v-btn
+    <VBtn
       class="novel-action-button"
       stacked
       variant="text"
@@ -177,29 +177,29 @@ defineSlots<{ afterContent?(): unknown }>();
       aria-label="上一章"
       :disabled="isFirstChapter"
       @click="prevChapter && navigateToChapter(prevChapter)"
-      ><v-icon icon="mdi-chevron-left" /><span>上一章</span></v-btn
+      ><VIcon icon="mdi-chevron-left" /><span>上一章</span></VBtn
     >
-    <v-menu
+    <VMenu
       v-model="catalogVisible"
       location="left center"
       :close-on-content-click="false"
       :offset="12"
     >
       <template #activator="{ props: menuProps }">
-        <v-btn
+        <VBtn
           v-bind="menuProps"
           class="novel-action-button"
           stacked
           variant="text"
           title="目录"
           aria-label="打开章节目录"
-          ><v-icon icon="mdi-format-list-bulleted" /><span>目录</span></v-btn
+          ><VIcon icon="mdi-format-list-bulleted" /><span>目录</span></VBtn
         >
       </template>
-      <v-card class="novel-catalog" width="360" max-width="80vw">
+      <VCard class="novel-catalog" width="360" max-width="80vw">
         <div class="novel-catalog-heading">
           <span>章节目录 · {{ chapters.length }} 章</span
-          ><v-btn
+          ><VBtn
             icon="mdi-close"
             size="small"
             variant="text"
@@ -207,16 +207,16 @@ defineSlots<{ afterContent?(): unknown }>();
             @click="catalogVisible = false"
           />
         </div>
-        <v-divider />
-        <v-list aria-label="章节目录">
-          <v-virtual-scroll
+        <VDivider />
+        <VList aria-label="章节目录">
+          <VVirtualScroll
             ref="catalogScrollRef"
             :items="chapters"
             :height="CATALOG_VIEWPORT_HEIGHT"
             :item-height="CATALOG_ITEM_HEIGHT"
           >
             <template #default="{ item }">
-              <v-list-item
+              <VListItem
                 :title="item.title"
                 :active="item.id === currentChapter.id"
                 color="primary"
@@ -224,12 +224,12 @@ defineSlots<{ afterContent?(): unknown }>();
                 @click="selectCatalogChapter(item)"
               />
             </template>
-          </v-virtual-scroll>
-          <v-list-item v-if="!chapters.length" title="暂无章节" />
-        </v-list>
-      </v-card>
-    </v-menu>
-    <v-btn
+          </VVirtualScroll>
+          <VListItem v-if="!chapters.length" title="暂无章节" />
+        </VList>
+      </VCard>
+    </VMenu>
+    <VBtn
       class="novel-action-button"
       stacked
       variant="text"
@@ -237,19 +237,19 @@ defineSlots<{ afterContent?(): unknown }>();
       aria-label="下一章"
       :disabled="isLastChapter"
       @click="nextChapter && navigateToChapter(nextChapter)"
-      ><v-icon icon="mdi-chevron-right" /><span>下一章</span></v-btn
+      ><VIcon icon="mdi-chevron-right" /><span>下一章</span></VBtn
     >
-    <v-btn class="novel-action-button" stacked variant="text" @click="$emit('openThemeSetting')">
-      <v-icon icon="mdi-cog-outline" /><span>设置</span>
-    </v-btn>
-    <v-btn
+    <VBtn class="novel-action-button" stacked variant="text" @click="$emit('openThemeSetting')">
+      <VIcon icon="mdi-cog-outline" /><span>设置</span>
+    </VBtn>
+    <VBtn
       class="novel-action-button"
       stacked
       variant="text"
       to="/novel"
       title="返回主页"
       aria-label="返回小说主页"
-      ><v-icon icon="mdi-home-outline" /><span>回主页</span></v-btn
+      ><VIcon icon="mdi-home-outline" /><span>回主页</span></VBtn
     >
   </nav>
 </template>

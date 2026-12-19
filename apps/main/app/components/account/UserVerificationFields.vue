@@ -108,7 +108,7 @@ const sendCode = async () => {
 </script>
 
 <template>
-  <v-text-field
+  <VTextField
     v-model="emailValue"
     label="邮箱"
     name="email"
@@ -129,7 +129,7 @@ const sendCode = async () => {
   />
 
   <div class="account-code-row">
-    <v-text-field
+    <VTextField
       v-model="code"
       label="验证码"
       name="code"
@@ -147,7 +147,7 @@ const sendCode = async () => {
       hide-details="auto"
       required
     />
-    <v-btn
+    <VBtn
       type="button"
       variant="outlined"
       color="#c47c4e"
@@ -159,11 +159,11 @@ const sendCode = async () => {
       @click="sendCode"
     >
       <template v-if="remaining > 0">
-        <v-icon start icon="mdi-check" size="16" />
+        <VIcon start icon="mdi-check" size="16" />
         {{ remaining }}s
       </template>
       <template v-else>获取验证码</template>
-    </v-btn>
+    </VBtn>
   </div>
 
   <p v-if="codeError" class="account-form-error" role="alert">{{ codeError }}</p>

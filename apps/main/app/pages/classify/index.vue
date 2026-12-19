@@ -29,7 +29,7 @@ const categories = computed(() => data.value ?? []);
   <div class="category-page">
     <div class="gallery-container">
       <div v-if="isPending" class="state-container">
-        <v-progress-circular indeterminate color="primary" />
+        <VProgressCircular indeterminate color="primary" />
       </div>
 
       <NetworkErrorState
@@ -40,7 +40,7 @@ const categories = computed(() => data.value ?? []);
       />
 
       <div v-else-if="categories.length === 0" class="state-container">
-        <v-icon icon="mdi-tag-off" size="64" color="grey" />
+        <VIcon icon="mdi-tag-off" size="64" color="grey" />
         <p class="empty-text">暂无分类</p>
       </div>
 
@@ -61,7 +61,7 @@ const categories = computed(() => data.value ?? []);
             </div>
             <div class="tag-cover-box" aria-hidden="true">
               <img :src="themeConfig.orangeLogo" alt="" class="tag-cover-mark" />
-              <v-img
+              <VImg
                 v-if="category.coverUrl"
                 :src="category.coverUrl"
                 alt=""

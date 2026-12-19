@@ -19,7 +19,7 @@ watch(
 </script>
 
 <template>
-  <v-dialog v-model="visible" max-width="420">
+  <VDialog v-model="visible" max-width="420">
     <div class="share-dialog-content">
       <ShareCard
         ref="shareCardRef"
@@ -32,7 +32,7 @@ watch(
         @close="visible = false"
       />
     </div>
-  </v-dialog>
+  </VDialog>
 </template>
 
 <style scoped>

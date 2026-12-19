@@ -377,7 +377,7 @@ useSeoMeta({
       <div class="manga-chapter-loading"><MangaPageSkeleton /></div>
     </template>
     <Transition name="reader-top">
-      <v-container
+      <VContainer
         v-if="topVisible || readerMenu || showReadingGuide"
         tag="header"
         class="manga-reader-top"
@@ -387,27 +387,27 @@ useSeoMeta({
         :fluid="isMobile"
         :width="readerWidth"
       >
-        <v-btn icon="mdi-chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
+        <VBtn icon="mdi-chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
         <div class="manga-reader-title">{{ chapterWork?.title }}</div>
         <div class="manga-reader-tools">
-          <v-btn
+          <VBtn
             icon="mdi-cog-outline"
             variant="text"
             aria-label="阅读设置"
             @click="settingsOpen = true"
           />
-          <v-btn
+          <VBtn
             icon="mdi-share-variant-outline"
             variant="text"
             aria-label="分享作品"
             @click="openShare"
           />
         </div>
-      </v-container>
+      </VContainer>
     </Transition>
-    <v-dialog v-model="settingsOpen" max-width="600" content-class="reader-settings-dialog">
+    <VDialog v-model="settingsOpen" max-width="600" content-class="reader-settings-dialog">
       <ReaderSettings closable @close="settingsOpen = false" />
-    </v-dialog>
+    </VDialog>
     <WorkShareDialog v-model="shareOpen" :work="shareWork" :share-url />
     <MangaReadingGuide
       v-model="showReadingGuide"

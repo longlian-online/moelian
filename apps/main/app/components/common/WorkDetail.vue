@@ -343,7 +343,7 @@ useSeoMeta({
               <h1 v-copy="workDetail.title" v-tooltip="workDetail.title" class="yuri-title">
                 {{ workDetail.title }}
               </h1>
-              <v-btn
+              <VBtn
                 prepend-icon="mdi-share"
                 variant="text"
                 size="small"
@@ -351,7 +351,7 @@ useSeoMeta({
                 @click="openWorkShare"
               >
                 分享
-              </v-btn>
+              </VBtn>
             </div>
 
             <div class="detail-info-row">
@@ -453,10 +453,10 @@ useSeoMeta({
             </div>
           </div>
 
-          <v-skeleton-loader v-else type="heading, text, text, paragraph, paragraph, button" />
+          <VSkeletonLoader v-else type="heading, text, text, paragraph, paragraph, button" />
           <div v-if="workDetail && !pending" class="detail-action-button">
             <div class="detail-action-row">
-              <v-btn
+              <VBtn
                 class="start-read-btn"
                 :class="{ 'has-progress': continueProgress }"
                 :to="readActionPending ? undefined : primaryReadTo"
@@ -473,8 +473,8 @@ useSeoMeta({
                   </span>
                 </div>
                 <template v-else>开始阅读</template>
-              </v-btn>
-              <v-btn
+              </VBtn>
+              <VBtn
                 class="btn-shelf"
                 :class="{ 'is-saved': inShelf }"
                 variant="flat"
@@ -484,14 +484,14 @@ useSeoMeta({
                 :aria-pressed="inShelf"
                 @click="handleToggleShelf"
               >
-                <v-icon
+                <VIcon
                   class="btn-shelf-icon"
                   start
                   :icon="inShelf ? 'mdi-star' : 'mdi-star-outline'"
                   size="19"
                 />
                 <span>{{ inShelf ? '已收藏' : '收藏' }}</span>
-              </v-btn>
+              </VBtn>
             </div>
             <div class="detail-action-footer">
               <p :id="readCopyrightId" class="read-copyright">
@@ -518,7 +518,7 @@ useSeoMeta({
         :content-type="props.contentType"
         :mobile="props.mobile"
       />
-      <v-skeleton-loader v-else type="heading, list-item-three-line" />
+      <VSkeletonLoader v-else type="heading, list-item-three-line" />
     </main>
 
     <WorkRecommendations
