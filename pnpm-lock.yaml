@@ -608,6 +608,9 @@ importers:
       '@moelian/db':
         specifier: workspace:*
         version: link:packages/db
+      '@moelian/upload-engine':
+        specifier: workspace:*
+        version: link:packages/upload-engine
       '@types/bcrypt':
         specifier: catalog:types
         version: 6.0.0
@@ -629,6 +632,9 @@ importers:
       citty:
         specifier: catalog:cli
         version: 0.2.2
+      cos-nodejs-sdk-v5:
+        specifier: catalog:utils
+        version: 3.0.0
       cspell:
         specifier: catalog:lint
         version: 10.5.2
@@ -662,6 +668,9 @@ importers:
       picocolors:
         specifier: catalog:cli
         version: 1.1.1
+      sharp:
+        specifier: catalog:utils
+        version: 0.35.6(@types/node@26.6.6)
       typescript:
         specifier: catalog:types
         version: 6.0.3
