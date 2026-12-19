@@ -54,13 +54,13 @@ const { isReady, imgClassName } = useAttachedReaderImage({
     </div>
 
     <div v-if="mounted && state.status === 'error'" class="novel-illustration-error" role="alert">
-      <VIcon icon="mdi-image-off-outline" size="36" class="mb-2" />
-      <div class="text-body-2 mb-3">插画加载失败</div>
+      <VIcon icon="mdi:image-off-outline" size="36" class="mb-2" />
+      <div class="text-body-medium mb-3">插画加载失败</div>
       <VBtn
         size="small"
         variant="tonal"
         color="primary"
-        prepend-icon="mdi-refresh"
+        prepend-icon="mdi:refresh"
         @click.stop="emit('retry')"
       >
         点击重试

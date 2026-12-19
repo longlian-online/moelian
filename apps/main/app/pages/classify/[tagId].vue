@@ -2,9 +2,11 @@
 import { PublicTagIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicTagItem, PublicWorkListOutput } from '@moelian/contracts/public';
 
+definePageMeta({
+  layoutClass: 'classify-layout',
+});
+
 const route = useRoute();
-const router = useRouter();
-const publicApi = usePublicApi();
 const parsedTagParams = computed(() => PublicTagIdParamsSchema.safeParse(route.params));
 const validTagId = computed(() => parsedTagParams.value.success);
 const routeTagId = computed<number | null>(() =>
@@ -17,9 +19,8 @@ const {
   status: tagStatus,
   error: tagError,
   refresh: refreshTags,
-} = await useAsyncData('public-tags', () => publicApi.tags.listAll(), {
-  lazy: true,
-  immediate: validTagId.value,
+} = await usePublicTags({
+  enabled: validTagId,
 });
 const tagPending = computed(
   () => validTagId.value && (tagStatus.value === 'idle' || tagStatus.value === 'pending'),
@@ -88,7 +89,7 @@ const selectedType = computed<TypeFilterValue>(() => {
 });
 
 const pushTagQuery = (nextTags: Array<string>) => {
-  void router.push({
+  void navigateTo({
     path: route.path,
     query: { ...route.query, tags: nextTags.length > 0 ? nextTags : '', tagMatchMode: undefined },
   });
@@ -96,7 +97,7 @@ const pushTagQuery = (nextTags: Array<string>) => {
 
 const selectType = (value: TypeFilterValue) => {
   if (value === selectedType.value) return;
-  void router.push({
+  void navigateTo({
     path: route.path,
     query: { ...route.query, type: value === 'all' ? undefined : value },
   });
@@ -116,7 +117,7 @@ const toggleEndingTag = (tagName: string) => {
 };
 
 const clearFilters = () =>
-  router.push({
+  navigateTo({
     path: route.path,
     query: {
       ...route.query,
@@ -169,7 +170,7 @@ const applyDrawer = () => {
   const nextTags = draftEnding.value
     ? [...draftGenreTags.value, draftEnding.value]
     : [...draftGenreTags.value];
-  void router.push({
+  void navigateTo({
     path: route.path,
     query: {
       ...route.query,
@@ -286,7 +287,7 @@ useSeoMeta({
         >
           <span class="mobile-filter-tab-text">{{ mobileTypeLabel }}</span>
           <VIcon
-            :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+            :icon="drawerOpen ? 'mdi:chevron-up' : 'mdi:chevron-down'"
             size="16"
             aria-hidden="true"
           />
@@ -302,7 +303,7 @@ useSeoMeta({
         >
           <span class="mobile-filter-tab-text">{{ mobileGenreLabel }}</span>
           <VIcon
-            :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+            :icon="drawerOpen ? 'mdi:chevron-up' : 'mdi:chevron-down'"
             size="16"
             aria-hidden="true"
           />
@@ -318,7 +319,7 @@ useSeoMeta({
         >
           <span class="mobile-filter-tab-text">{{ mobileEndingLabel }}</span>
           <VIcon
-            :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+            :icon="drawerOpen ? 'mdi:chevron-up' : 'mdi:chevron-down'"
             size="16"
             aria-hidden="true"
           />
@@ -401,7 +402,7 @@ useSeoMeta({
             aria-label="关闭筛选"
             @click="drawerOpen = false"
           >
-            <VIcon icon="mdi-close" size="20" aria-hidden="true" />
+            <VIcon icon="mdi:close" size="20" aria-hidden="true" />
           </button>
         </header>
 
@@ -490,7 +491,7 @@ useSeoMeta({
       v-else-if="error || tagError"
       :retrying="loading"
       @retry="retryResults"
-      @home="navigateTo('/')"
+      @home="navigateTo('/manga')"
     />
     <WorkInfiniteScroll
       v-else-if="works.length > 0"

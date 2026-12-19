@@ -1,3 +1,5 @@
+import { VUETIFY_ICON_ALIAS_NAMES } from './shared/constants/vuetify-icons.ts';
+
 const parseOptionalPort = (raw: string | undefined): number | undefined => {
   const trimmed = raw?.trim();
   if (!trimmed) {
@@ -17,7 +19,11 @@ const devApiProxyTarget = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_TARGET);
 const devApiProxyOrigin = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_ORIGIN);
 
 export default defineNuxtConfig({
-  compatibilityDate: '2025-05-15',
+  compatibilityDate: '2026-12-19',
+  experimental: {
+    typedPages: true,
+  },
+  css: ['~/assets/css/reset.css', '~/assets/css/layout.css'],
   components: [
     {
       path: '~/components',
@@ -42,11 +48,12 @@ export default defineNuxtConfig({
   },
   modules: [
     '@pinia/nuxt',
+    '@nuxt/icon',
     [
       'vuetify-nuxt-module',
       {
         moduleOptions: {
-          prefixComposables: true,
+          prefixComposables: 'auto',
         },
         vuetifyOptions: {
           theme: {
@@ -57,19 +64,28 @@ export default defineNuxtConfig({
             },
           },
           icons: {
-            defaultSet: 'mdi',
-            sets: 'mdi',
+            defaultSet: 'custom',
           },
         },
       },
     ],
     process.env.VITEST || process.env.NODE_ENV === 'test' ? '@nuxt/test-utils/module' : null,
   ],
-  nitro: {
-    experimental: {
-      asyncContext: true,
+  icon: {
+    mode: 'svg',
+    provider: 'none',
+    serverBundle: false,
+    fallbackToApi: false,
+    collections: ['mdi'],
+    clientBundle: {
+      scan: {
+        globInclude: ['**/*.{vue,ts}'],
+      },
+      icons: VUETIFY_ICON_ALIAS_NAMES,
     },
-    ...(devApiProxyTarget !== undefined
+  },
+  nitro:
+    devApiProxyTarget !== undefined
       ? {
           devProxy: {
             '/api': {
@@ -87,31 +103,36 @@ export default defineNuxtConfig({
             },
           },
         }
-      : {}),
-  },
-  build: {
-    transpile: ['vuetify'],
-  },
+      : {},
 
   vite: {
+    optimizeDeps: {
+      include: [
+        '@orpc/client',
+        '@orpc/contract',
+        '@orpc/openapi',
+        '@orpc/openapi/fetch',
+        'qrcode',
+        'uuidv7',
+        'vue-advanced-cropper',
+        'zod',
+      ],
+    },
     server: {
       allowedHosts: ['.moelian.orb.local'],
       ...(devHmrClientPort !== undefined
-        ? { hmr: { clientPort: devHmrClientPort, protocol: 'wss' } }
+        ? { ws: { clientPort: devHmrClientPort, protocol: 'wss' } }
         : {}),
     },
   },
 
   runtimeConfig: {
-    apiInternalBaseUrl: process.env.NUXT_API_INTERNAL_BASE_URL ?? '',
+    apiInternalBaseUrl: '',
     public: {
       appName: 'moelian',
       umamiWebsiteId: '',
-      siteUrl:
-        process.env.NUXT_PUBLIC_SITE_URL && process.env.NUXT_PUBLIC_SITE_URL.length > 0
-          ? process.env.NUXT_PUBLIC_SITE_URL
-          : 'https://moelian.longlian.online',
-      apiBaseUrl: process.env.NUXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001',
+      siteUrl: 'https://moelian.longlian.online',
+      apiBaseUrl: 'http://localhost:3001',
     },
   },
 
@@ -129,6 +150,7 @@ export default defineNuxtConfig({
       },
       meta: [
         { name: 'theme-color', content: '#ffffff' },
+        { name: 'format-detection', content: 'telephone=no' },
         { name: 'mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-title', content: 'moelian' },
@@ -143,30 +165,6 @@ export default defineNuxtConfig({
           href: '/favicon.ico',
         },
       ],
-    },
-  },
-
-  hooks: {
-    'app:templates': (app) => {
-      const index = app.templates.findIndex(
-        (template) => template.filename === 'types/plugins.d.ts',
-      );
-      const template = app.templates[index];
-      const originalGetContents = template?.getContents;
-      if (!template || !originalGetContents) {
-        return;
-      }
-      app.templates[index] = {
-        ...template,
-        getContents: async (ctx) => {
-          const content = await originalGetContents(ctx);
-          // 0.16.x 的运行时插件以 .mjs 发布，类型声明则使用 .d.ts。
-          return content.replaceAll(
-            /(\/vuetify-nuxt-module\/dist\/runtime\/plugins\/[\w-]+)\.mjs"/g,
-            '$1"',
-          );
-        },
-      };
     },
   },
 });

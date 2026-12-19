@@ -56,10 +56,11 @@ const READER_THEME_PRESETS = {
 };
 
 export const useReaderTheme = () => {
-  const theme = useVTheme();
+  const theme = useTheme();
 
   const themeChoice = useCookie<'green' | keyof typeof READER_THEME_PRESETS>('reader-theme', {
     maxAge: 60 * 60 * 24 * 365,
+    sameSite: 'lax',
     default: () => 'green',
   });
 
@@ -84,7 +85,7 @@ export const useReaderTheme = () => {
         },
       };
     }
-    theme.change(themeName);
+    void theme.change(themeName);
     themeChoice.value = validKey;
   };
 

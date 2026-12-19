@@ -97,7 +97,7 @@ const submit = async () => {
       v-model="fields.confirmation"
       label="确认密码"
       name="confirmation"
-      prepend-inner-icon="mdi-lock-check-outline"
+      prepend-inner-icon="mdi:lock-check-outline"
       autocomplete="new-password"
       :disabled="busy"
       :error-messages="errors.confirmation"

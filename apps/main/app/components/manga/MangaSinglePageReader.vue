@@ -20,8 +20,7 @@ const emit = defineEmits<{
 
 const { isMobile } = useDevice();
 
-const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
-const readingMode = inject('readingMode') as Ref<boolean>;
+const { readerMenu: sheet, readingMode } = useMangaReaderContext();
 
 const totalPages = computed(() => props.pages.length);
 
@@ -107,7 +106,7 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
             @end="onSliderEnd"
           >
             <template #append>
-              <div class="ms-2 text-body-2">{{ displayIndex }}/{{ totalPages }}</div>
+              <div class="ms-2 text-body-medium">{{ displayIndex }}/{{ totalPages }}</div>
             </template>
           </VSlider>
         </template>

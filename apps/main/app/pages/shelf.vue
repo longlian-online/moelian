@@ -5,6 +5,7 @@ import { resolveShelfTabLocation } from '~/lib/shelf/format';
 import type { ShelfContentFilter, ShelfTab } from '~/lib/shelf/format';
 
 defineOptions({ name: 'UserShelfPage' });
+definePageMeta({ layoutClass: 'shelf-layout' });
 
 const FILTER_OPTIONS: Array<{ value: ShelfContentFilter; label: string }> = [
   { value: 'all', label: '全部' },
@@ -48,7 +49,7 @@ const {
   historyFilter,
   mutating,
 } = storeToRefs(shelfStore);
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 
 const activeTab = computed<ShelfTab>(() => (route.query.tab === 'history' ? 'history' : 'shelf'));
 const isHistory = computed(() => activeTab.value === 'history');
@@ -196,14 +197,14 @@ const handleConfirm = async () => {
   try {
     if (confirmTab.value === 'history') {
       await shelfStore.batchRemoveHistory(ids);
-      $tip('已删除阅读记录', { color: 'info' });
+      showTip('已删除阅读记录', { color: 'info' });
     } else {
       await shelfStore.batchRemoveShelf(ids);
-      $tip('已移出书架，阅读记录已保留', { color: 'info' });
+      showTip('已移出书架，阅读记录已保留', { color: 'info' });
     }
     resetEditing();
   } catch (error: unknown) {
-    $tip(resolveOrpcErrorMessage(error, '操作失败，请重试'), { color: 'error' });
+    showTip(resolveOrpcErrorMessage(error, '操作失败，请重试'), { color: 'error' });
   }
 };
 
@@ -279,10 +280,10 @@ useSeoMeta({
           :aria-expanded="sortDrawerOpen"
           @click="sortDrawerOpen = !sortDrawerOpen"
         >
-          <VIcon icon="mdi-sort" size="17" aria-hidden="true" />
+          <VIcon icon="mdi:sort" size="17" aria-hidden="true" />
           <span>{{ sortLabel }}</span>
           <VIcon
-            icon="mdi-chevron-down"
+            icon="mdi:chevron-down"
             size="16"
             aria-hidden="true"
             class="shelf-sort-chevron"
@@ -314,7 +315,7 @@ useSeoMeta({
         @click="toggleEditing"
       >
         <VIcon
-          :icon="editing ? 'mdi-check' : 'mdi-square-edit-outline'"
+          :icon="editing ? 'mdi:check' : 'mdi:square-edit-outline'"
           size="16"
           aria-hidden="true"
         />

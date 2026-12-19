@@ -9,7 +9,7 @@ const { open, view } = storeToRefs(dialogStore);
 const { closeDialog, restoreFocus } = dialogStore;
 const { user } = storeToRefs(useUserAuthStore());
 const { themeConfig } = useSiteTheme();
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 
 const titleId = useId();
 const submitting = ref(false);
@@ -49,7 +49,7 @@ watch([user, submitting], ([profile, busy], [previous]) => {
   }
   if (!profile && SIGNED_IN_VIEWS.has(view.value)) {
     view.value = 'login';
-    $tip('登录已失效，请重新登录', { color: 'warning' });
+    showTip('登录已失效，请重新登录', { color: 'warning' });
   }
 });
 
@@ -62,29 +62,29 @@ const handleAfterLeave = () => {
 
 const handleAuthenticated = () => {
   closeDialog();
-  $tip('登录成功', { color: 'success' });
+  showTip('登录成功', { color: 'success' });
 };
 
 const handleRegistered = (profile: UserProfile) => {
   loginAccount.value = profile.email;
   view.value = 'login';
-  $tip('注册成功，请登录', { color: 'success' });
+  showTip('注册成功，请登录', { color: 'success' });
 };
 
 const handlePasswordSaved = (account: string) => {
   loginAccount.value = account;
   view.value = 'login';
-  $tip('密码已更新，请重新登录', { color: 'success' });
+  showTip('密码已更新，请重新登录', { color: 'success' });
 };
 
 const handleProfileSaved = () => {
   closeDialog();
-  $tip('昵称已更新', { color: 'success' });
+  showTip('昵称已更新', { color: 'success' });
 };
 
 const handleAccountDeleted = () => {
   closeDialog();
-  $tip('账号已注销', { color: 'info' });
+  showTip('账号已注销', { color: 'info' });
 };
 </script>
 
@@ -103,7 +103,7 @@ const handleAccountDeleted = () => {
         <div class="account-dialog-top">
           <VBtn
             v-if="canBackToLogin"
-            icon="mdi-arrow-left"
+            icon="mdi:arrow-left"
             variant="text"
             size="small"
             color="#8b7561"
@@ -120,7 +120,7 @@ const handleAccountDeleted = () => {
             alt="moelian"
           />
           <VBtn
-            icon="mdi-close"
+            icon="mdi:close"
             variant="text"
             size="small"
             color="#8b7561"

@@ -11,12 +11,12 @@ export const VUE_SETTINGS: NonNullable<OxlintConfig['settings']> = {
 };
 
 const VIZE_CUSTOM_RULES: DummyRuleMap = {
-  // Moelian 使用 Vue 3 VDOM + Vuetify 3，不启用 Vapor 模式规则
+  // Moelian 使用 Vue 3 VDOM + Vuetify 4，不启用 Vapor 模式规则
   'vize/vapor/no-inline-template': 'off',
   'vize/vapor/prefer-static-class': 'off',
   'vize/vapor/require-vapor-attribute': 'off',
-  // 全局 Nuxt 插件与 Vuetify 已注册 v-copy / v-tooltip / v-ripple / v-touch 指令，仅放行已注册指令
-  'vize/vue/warn-custom-directive': ['error', { ignore: ['copy', 'tooltip', 'ripple', 'touch'] }],
+  // Vuetify 内置 v-ripple / v-touch 指令，仅放行已注册指令
+  'vize/vue/warn-custom-directive': ['error', { ignore: ['ripple', 'touch'] }],
   'vize/vue/sfc-element-order': ['error', { order: ['script', 'template', 'style'] }],
   // 默认 registeredComponentsOnly: true 会放过 Nuxt/Vuetify 自动导入组件，关闭以全量约束 PascalCase
   'vize/vue/component-name-in-template-casing': [

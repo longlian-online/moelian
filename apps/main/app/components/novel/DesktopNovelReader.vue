@@ -18,7 +18,7 @@ const props = defineProps<{
   navigateToChapter: (chapter: PublicWorkChapterItem) => void;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   retry: [];
   'update:selectedChapterId': [value: number | null];
   openThemeSetting: [];
@@ -79,7 +79,7 @@ defineSlots<{ afterContent?(): unknown }>();
 
 <template>
   <VContainer width="50%" class="desktop-novel-reader">
-    <VSheet elevation="0" class="pa-0">
+    <VSheet elevation="0" color="transparent" class="pa-0">
       <div class="bar">
         <div class="novel-bar-spacer" aria-hidden="true" />
         <div
@@ -90,29 +90,29 @@ defineSlots<{ afterContent?(): unknown }>();
           <ClientOnly>
             <VBreadcrumbs :items="breadcrumbItems" class="custom-breadcrumbs">
               <template #divider>
-                <VIcon icon="mdi-chevron-right" />
+                <VIcon icon="mdi:chevron-right" />
               </template>
             </VBreadcrumbs>
           </ClientOnly>
-          <VBtn elevation="0" prepend-icon="mdi-cog" @click="$emit('openThemeSetting')"
+          <VBtn elevation="0" prepend-icon="mdi:cog" @click="emit('openThemeSetting')"
             >阅读设置</VBtn
           >
         </div>
 
-        <VSheet elevation="1" class="pa-6">
+        <VSheet elevation="0" class="novel-content-sheet pa-6">
           <NovelReadingContent
             :loaded-content
             :loading
             :load-failed
             :restoring-progress
-            @retry="$emit('retry')"
-            @share="$emit('shareSelection', $event)"
+            @retry="emit('retry')"
+            @share="emit('shareSelection', $event)"
           />
           <slot name="afterContent" />
           <div class="d-flex justify-space-between align-center">
             <VBtn
               elevation="0"
-              prepend-icon="mdi-chevron-left"
+              prepend-icon="mdi:chevron-left"
               :disabled="isFirstChapter"
               variant="text"
               @click="prevChapter && navigateToChapter(prevChapter)"
@@ -128,25 +128,25 @@ defineSlots<{ afterContent?(): unknown }>();
               :items="chapters"
               item-value="id"
               item-title="title"
-              @update:model-value="$emit('update:selectedChapterId', $event)"
+              @update:model-value="emit('update:selectedChapterId', $event)"
             >
               <template #selection="{ item }">
                 <span class="selection-text-ellipsis">
-                  {{ item.raw.title ?? '' }}
+                  {{ item.title ?? '' }}
                 </span>
               </template>
               <template #item="{ props: itemProps, item }">
                 <VListItem
                   v-bind="itemProps"
-                  :to="`/novel/chapter/${item.raw.id}`"
-                  :title="`${item.raw.title}`"
+                  :to="`/novel/chapter/${item.id}`"
+                  :title="`${item.title}`"
                 />
               </template>
             </VSelect>
 
             <VBtn
               elevation="0"
-              append-icon="mdi-chevron-right"
+              append-icon="mdi:chevron-right"
               variant="text"
               :disabled="isLastChapter"
               @click="nextChapter && navigateToChapter(nextChapter)"
@@ -158,7 +158,7 @@ defineSlots<{ afterContent?(): unknown }>();
             <VBtn
               elevation="0"
               class="d-flex justify-center"
-              prepend-icon="mdi-home"
+              prepend-icon="mdi:home"
               variant="text"
               to="/novel"
               >返回主页</VBtn
@@ -177,7 +177,7 @@ defineSlots<{ afterContent?(): unknown }>();
       aria-label="上一章"
       :disabled="isFirstChapter"
       @click="prevChapter && navigateToChapter(prevChapter)"
-      ><VIcon icon="mdi-chevron-left" /><span>上一章</span></VBtn
+      ><VIcon icon="mdi:chevron-left" /><span>上一章</span></VBtn
     >
     <VMenu
       v-model="catalogVisible"
@@ -193,14 +193,14 @@ defineSlots<{ afterContent?(): unknown }>();
           variant="text"
           title="目录"
           aria-label="打开章节目录"
-          ><VIcon icon="mdi-format-list-bulleted" /><span>目录</span></VBtn
+          ><VIcon icon="mdi:format-list-bulleted" /><span>目录</span></VBtn
         >
       </template>
       <VCard class="novel-catalog" width="360" max-width="80vw">
         <div class="novel-catalog-heading">
           <span>章节目录 · {{ chapters.length }} 章</span
           ><VBtn
-            icon="mdi-close"
+            icon="mdi:close"
             size="small"
             variant="text"
             aria-label="关闭目录"
@@ -237,10 +237,10 @@ defineSlots<{ afterContent?(): unknown }>();
       aria-label="下一章"
       :disabled="isLastChapter"
       @click="nextChapter && navigateToChapter(nextChapter)"
-      ><VIcon icon="mdi-chevron-right" /><span>下一章</span></VBtn
+      ><VIcon icon="mdi:chevron-right" /><span>下一章</span></VBtn
     >
-    <VBtn class="novel-action-button" stacked variant="text" @click="$emit('openThemeSetting')">
-      <VIcon icon="mdi-cog-outline" /><span>设置</span>
+    <VBtn class="novel-action-button" stacked variant="text" @click="emit('openThemeSetting')">
+      <VIcon icon="mdi:cog-outline" /><span>设置</span>
     </VBtn>
     <VBtn
       class="novel-action-button"
@@ -249,7 +249,7 @@ defineSlots<{ afterContent?(): unknown }>();
       to="/novel"
       title="返回主页"
       aria-label="返回小说主页"
-      ><VIcon icon="mdi-home-outline" /><span>回主页</span></VBtn
+      ><VIcon icon="mdi:home-outline" /><span>回主页</span></VBtn
     >
   </nav>
 </template>
@@ -288,11 +288,19 @@ defineSlots<{ afterContent?(): unknown }>();
   height: 64px;
   z-index: 20;
   transform: translateX(-50%);
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
   background: rgb(var(--v-theme-surface));
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
   transition:
     transform 0.22s ease,
     opacity 0.22s ease;
+}
+.novel-content-sheet {
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
 }
 .novel-bar--hidden {
   transform: translate(-50%, -105%);
@@ -322,7 +330,7 @@ defineSlots<{ afterContent?(): unknown }>();
   border-radius: 14px;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.07);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
 }
 .novel-catalog {
   background: rgb(var(--v-theme-surface));

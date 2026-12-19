@@ -11,7 +11,7 @@ const HOVER_CLOSE_DELAY_MS = 150;
 const authStore = useUserAuthStore();
 const { user, loading, signingOut } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 
 const triggerRef = useTemplateRef<{ $el?: HTMLElement } | HTMLElement>('triggerRef');
 const hoverWrap = useTemplateRef<HTMLElement>('hoverWrap');
@@ -111,14 +111,14 @@ const handleDocumentKeyDown = (event: KeyboardEvent) => {
   closeAndRestoreFocus();
 };
 
-watch(hoverWrap, (el, _, onCleanup) => {
+watch(hoverWrap, (el) => {
   if (!el || !import.meta.client) return;
   updatePopoverShift();
   window.addEventListener('resize', updatePopoverShift, { passive: true });
   el.addEventListener('mouseenter', handleHoverMouseEnter);
   el.addEventListener('mouseleave', handleHoverMouseLeave);
   el.addEventListener('focusout', handleHoverFocusOut);
-  onCleanup(() => {
+  onWatcherCleanup(() => {
     window.removeEventListener('resize', updatePopoverShift);
     el.removeEventListener('mouseenter', handleHoverMouseEnter);
     el.removeEventListener('mouseleave', handleHoverMouseLeave);
@@ -128,11 +128,11 @@ watch(hoverWrap, (el, _, onCleanup) => {
 
 watch(
   () => menuOpen.value && Boolean(user.value),
-  (active, _, onCleanup) => {
+  (active) => {
     if (!active || !import.meta.client) return;
     document.addEventListener('pointerdown', handleDocumentPointerDown);
     document.addEventListener('keydown', handleDocumentKeyDown);
-    onCleanup(() => {
+    onWatcherCleanup(() => {
       document.removeEventListener('pointerdown', handleDocumentPointerDown);
       document.removeEventListener('keydown', handleDocumentKeyDown);
     });
@@ -159,9 +159,9 @@ const handleSignOut = async () => {
   menuOpen.value = false;
   try {
     await authStore.logout();
-    $tip('已退出登录', { color: 'info' });
+    showTip('已退出登录', { color: 'info' });
   } catch (error: unknown) {
-    $tip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
+    showTip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
   }
 };
 </script>

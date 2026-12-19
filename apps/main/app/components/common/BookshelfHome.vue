@@ -1,52 +1,90 @@
 <script setup lang="ts">
+import { ContentType } from '@moelian/contracts/common';
+
 const props = defineProps<{ contentType: 'manga' | 'novel'; mobile?: boolean }>();
 // 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
 const route = useRoute();
+const apiContentType = computed(() =>
+  props.contentType === 'manga' ? ContentType.Manga : ContentType.Novel,
+);
 const selectedTags = computed(() => {
   const tags = route.query.tags;
   return (Array.isArray(tags) ? tags : [tags]).filter((tag): tag is string => Boolean(tag));
 });
+const searchKey = computed(() => String(route.query.key ?? ''));
 const selectCategory = (tag: string | undefined) =>
   navigateTo({ path: route.path, query: { ...route.query, tags: tag } });
-const webWorkStore = useWebWorkStore();
-const workState = computed(() =>
-  props.contentType === 'manga' ? webWorkStore.mangaState : webWorkStore.novelState,
+const clearFilters = () => navigateTo({ path: route.path });
+
+const listKey = computed(() => `${props.contentType}-list-data-${JSON.stringify(route.query)}`);
+const {
+  data: firstPage,
+  pending: listPending,
+  status: listStatus,
+  error: listError,
+  refresh,
+} = await useAsyncData(
+  listKey,
+  (_, { signal }) =>
+    fetchWorkPage(
+      {
+        page: 1,
+        contentType: apiContentType.value,
+        key: searchKey.value,
+        tags: [...selectedTags.value],
+        sortType: 'UPDATE',
+      },
+      signal,
+    ),
+  { lazy: true },
 );
-const totalItems = computed(() => workState.value.data?.total ?? 0);
+
+const workListLoading = useState<boolean>('work-list-loading', () => false);
+if (import.meta.client) {
+  watch(
+    listPending,
+    (loading) => {
+      workListLoading.value = loading;
+    },
+    { immediate: true },
+  );
+  onScopeDispose(() => {
+    workListLoading.value = false;
+  });
+}
+
+const totalItems = computed(() => firstPage.value?.total ?? 0);
+const hasActiveFilter = computed(
+  () => searchKey.value.trim().length > 0 || selectedTags.value.length > 0,
+);
+const emptyDescription = computed(() =>
+  searchKey.value.trim().length > 0
+    ? `请尝试更换关键词「${searchKey.value.trim()}」或清除筛选后再次查找。`
+    : '当前筛选条件下还没有收录作品，试试切换其他分类。',
+);
+
 const {
   works: cards,
   revision: listRevision,
   loadMore: loadMoreWorks,
 } = useWorkPagination({
-  firstPage: () => workState.value.data,
+  firstPage,
   resetKey: () => JSON.stringify([props.contentType, route.query]),
-  pending: () => workState.value.isLoading,
+  pending: listPending,
   requestPage: (page, signal) =>
     fetchWorkPage(
       {
         page,
-        contentType: workState.value.contentType,
-        key: workState.value.searchKey,
-        tags: [...workState.value.tags],
+        contentType: apiContentType.value,
+        key: searchKey.value,
+        tags: [...selectedTags.value],
         sortType: 'UPDATE',
       },
       signal,
     ),
 });
-const { refresh, status: listStatus } = await useAsyncData(
-  computed(() => `${props.contentType}-list-data-${JSON.stringify(route.query)}`),
-  async () => {
-    workState.value.tags = selectedTags.value;
-    workState.value.searchKey = String(route.query.key ?? '');
-    workState.value.inputKey = workState.value.searchKey;
-    workState.value.page = 1;
-    await webWorkStore.fetchWorkList(workState.value);
-    return cards.value;
-  },
-  { lazy: true },
-);
 </script>
 
 <template>
@@ -58,27 +96,28 @@ const { refresh, status: listStatus } = await useAsyncData(
     }"
   >
     <MobileCategoryShortcuts v-if="props.mobile" :selected-tags @select="selectCategory" />
-    <VRow justify="center" class="content-row">
+    <VRow class="justify-center content-row">
       <VCol>
         <NetworkErrorState
-          v-if="workState.error"
-          :retrying="workState.isLoading"
+          v-if="listError"
+          :retrying="listPending"
           @retry="refresh()"
-          @home="navigateTo('/')"
+          @home="navigateTo(`/${props.contentType}`)"
         />
         <BookshelfDisplay
-          v-else-if="workState.isLoading || listStatus === 'idle' || !workState.data"
+          v-else-if="listPending || listStatus === 'idle' || !firstPage"
           :works="[]"
           :mobile="props.mobile"
           loading
         />
 
-        <template v-else-if="totalItems === 0">
-          <VAlert type="info" icon="mdi-magnify-remove-outline" variant="tonal" class="mt-10 pa-6">
-            <h3 class="text-h6 mb-2">抱歉，没有找到相关作品</h3>
-            <p>请尝试更换关键词 **「{{ workState.searchKey }}」** 或清除搜索内容后再次查找。</p>
-          </VAlert>
-        </template>
+        <EmptyState
+          v-else-if="totalItems === 0"
+          title="抱歉，没有找到相关作品"
+          :description="emptyDescription"
+          :action-label="hasActiveFilter ? '查看全部作品' : undefined"
+          @action="clearFilters"
+        />
 
         <template v-else>
           <WorkInfiniteScroll

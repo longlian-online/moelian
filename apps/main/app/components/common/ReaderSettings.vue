@@ -3,7 +3,7 @@ const props = defineProps<{
   closable?: boolean;
   initialTab?: 'manga' | 'novel' | 'display';
 }>();
-defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: [] }>();
 
 const settingsStore = useSettingsStore();
 const { isMobile } = useDevice();
@@ -29,18 +29,18 @@ watch(tab, (next, previous) => {
   <VCard elevation="0" :class="{ 'reader-settings--dialog overflow-hidden': closable }">
     <VToolbar title="设置" color="surface">
       <template v-if="closable" #append>
-        <VBtn icon="mdi-close" aria-label="关闭设置" @click="$emit('close')" />
+        <VBtn icon="mdi:close" aria-label="关闭设置" @click="emit('close')" />
       </template>
       <template #prepend>
-        <VIcon icon="mdi-cog" class="mx-2" />
+        <VIcon icon="mdi:cog" class="mx-2" />
       </template>
     </VToolbar>
 
     <div class="reader-settings-body">
       <VTabs v-model="tab" class="reader-settings-tabs" color="primary" direction="vertical">
-        <VTab prepend-icon="mdi-image-multiple" text="漫画设置" value="manga" />
-        <VTab prepend-icon="mdi-book" text="小说设置" value="novel" />
-        <VTab prepend-icon="mdi-eye-outline" text="显示设置" value="display" />
+        <VTab prepend-icon="mdi:image-multiple" text="漫画设置" value="manga" />
+        <VTab prepend-icon="mdi:book" text="小说设置" value="novel" />
+        <VTab prepend-icon="mdi:eye-outline" text="显示设置" value="display" />
       </VTabs>
       <VDivider vertical />
       <div class="reader-settings-content">
@@ -113,12 +113,18 @@ watch(tab, (next, previous) => {
 
 <style scoped>
 :global(.v-dialog > .v-overlay__content.reader-settings-dialog) {
-  height: 400px;
+  height: min(448px, calc(100dvh - 48px));
+}
+@media (max-width: 959px) {
+  :global(.v-dialog > .v-overlay__content.reader-settings-dialog) {
+    height: min(592px, calc(100dvh - 48px));
+  }
 }
 @media (max-width: 599px) {
   :global(.v-dialog > .v-overlay__content.reader-settings-dialog) {
     width: calc(100% - 32px);
     max-width: 420px;
+    height: min(736px, calc(100dvh - 32px));
     margin: 16px;
   }
 }

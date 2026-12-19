@@ -10,7 +10,7 @@ defineProps<{
   nextChapter: PublicWorkChapterItem | null;
   navigateToChapter: (chapter: PublicWorkChapterItem) => void;
 }>();
-defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
+const emit = defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
 </script>
 
 <template>
@@ -18,7 +18,7 @@ defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
     <div class="chapter-navigation-row">
       <VBtn
         variant="text"
-        prepend-icon="mdi-chevron-left"
+        prepend-icon="mdi:chevron-left"
         :disabled="isFirstChapter"
         @click="prevChapter && navigateToChapter(prevChapter)"
         >上一章</VBtn
@@ -35,17 +35,17 @@ defineEmits<{ 'update:selectedChapterId': [value: number | null] }>();
         class="chapter-picker"
         :list-props="{ class: 'novel-chapter-menu py-0' }"
         :menu-props="{ width: 'calc(100vw - 32px)', maxWidth: 420 }"
-        @update:model-value="$emit('update:selectedChapterId', $event)"
+        @update:model-value="emit('update:selectedChapterId', $event)"
       />
       <VBtn
         variant="text"
-        append-icon="mdi-chevron-right"
+        append-icon="mdi:chevron-right"
         :disabled="isLastChapter"
         @click="nextChapter && navigateToChapter(nextChapter)"
         >下一章</VBtn
       >
     </div>
-    <VBtn variant="text" prepend-icon="mdi-home-outline" to="/novel">返回主页</VBtn>
+    <VBtn variant="text" prepend-icon="mdi:home-outline" to="/novel">返回主页</VBtn>
   </div>
 </template>
 

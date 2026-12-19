@@ -1,13 +1,13 @@
 <script setup lang="ts">
 const submissionEmail = 'moelian@mail.longlian.online';
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 const copySubmissionEmail = async () => {
   try {
     await navigator.clipboard.writeText(submissionEmail);
     trackFooterEmailCopy();
-    $tip('投稿邮箱已复制', { color: 'success' });
+    showTip('投稿邮箱已复制', { color: 'success' });
   } catch {
-    $tip('复制失败，请手动复制邮箱地址', { color: 'error' });
+    showTip('复制失败，请手动复制邮箱地址', { color: 'error' });
   }
 };
 
@@ -52,7 +52,7 @@ const channels = [
                 aria-label="复制投稿邮箱"
                 @click="copySubmissionEmail"
               >
-                <VIcon icon="mdi-content-copy" size="14" />
+                <VIcon icon="mdi:content-copy" size="14" />
               </VBtn>
             </p>
             <p>接受原创小说、原创漫画，以及个人或汉化组汉化的漫画、小说。</p>

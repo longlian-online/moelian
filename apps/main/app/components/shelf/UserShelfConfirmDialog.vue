@@ -19,7 +19,7 @@ const open = defineModel<boolean>({ required: true });
       <div class="shelf-dialog-head">
         <h2 class="shelf-dialog-title">{{ title }}</h2>
         <VBtn
-          icon="mdi-close"
+          icon="mdi:close"
           variant="text"
           size="small"
           color="#916f59"

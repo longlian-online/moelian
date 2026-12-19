@@ -15,7 +15,7 @@ const emailValue = defineModel<string>('email', { required: true });
 const code = defineModel<string>('code', { required: true });
 
 const { sendVerificationCode } = useUserAuthStore();
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 
 const emailAttempted = ref(false);
 const sending = ref(false);
@@ -92,7 +92,7 @@ const sendCode = async () => {
     );
     if (controller.signal.aborted) return;
     startCountdown(resendAfterSeconds);
-    $tip(props.purpose === 'reset_password' ? '若邮箱已注册，验证码已发送' : '验证码已发送', {
+    showTip(props.purpose === 'reset_password' ? '若邮箱已注册，验证码已发送' : '验证码已发送', {
       color: 'success',
     });
   } catch (error: unknown) {
@@ -113,7 +113,7 @@ const sendCode = async () => {
     label="邮箱"
     name="email"
     type="email"
-    prepend-inner-icon="mdi-email-outline"
+    prepend-inner-icon="mdi:email-outline"
     autocomplete="email"
     autocapitalize="none"
     :spellcheck="false"
@@ -134,7 +134,7 @@ const sendCode = async () => {
       label="验证码"
       name="code"
       placeholder="6 位数字"
-      prepend-inner-icon="mdi-shield-key-outline"
+      prepend-inner-icon="mdi:shield-key-outline"
       inputmode="numeric"
       autocomplete="one-time-code"
       :maxlength="6"
@@ -159,7 +159,7 @@ const sendCode = async () => {
       @click="sendCode"
     >
       <template v-if="remaining > 0">
-        <VIcon start icon="mdi-check" size="16" />
+        <VIcon start icon="mdi:check" size="16" />
         {{ remaining }}s
       </template>
       <template v-else>获取验证码</template>

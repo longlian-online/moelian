@@ -3,13 +3,13 @@ export const SITE_THEMES = {
     logo: '/themes/default/logo.webp',
     orangeLogo: '/themes/default/orange.webp',
     ambientEffect: 'none',
-    backToTopIcon: 'mdi-arrow-up',
+    backToTopIcon: 'mdi:arrow-up',
   },
   christmas: {
     logo: '/themes/christmas/logo.webp',
     orangeLogo: '/themes/christmas/orange.webp',
     ambientEffect: 'snow',
-    backToTopIcon: 'mdi-snowflake',
+    backToTopIcon: 'mdi:snowflake',
   },
 } as const;
 

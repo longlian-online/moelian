@@ -12,17 +12,12 @@ withDefaults(
     emptyText: '已经看到最后一本了',
   },
 );
-defineEmits<{ load: [event: WorkLoadEvent] }>();
+const emit = defineEmits<{ load: [event: WorkLoadEvent] }>();
 defineSlots<{ default(): unknown }>();
 </script>
 
 <template>
-  <VInfiniteScroll
-    :key="revision"
-    class="work-infinite"
-    :margin="240"
-    @load="$emit('load', $event)"
-  >
+  <VInfiniteScroll :key="revision" class="work-infinite" :margin="240" @load="emit('load', $event)">
     <slot />
     <template #loading>
       <div class="work-load-status">

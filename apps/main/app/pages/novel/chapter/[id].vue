@@ -17,10 +17,9 @@ defineOptions({
 });
 
 definePageMeta({
+  layout: 'reader',
   key: (route) => route.path,
   readerTheme: 'novel',
-  baseNav: true,
-  hideFooter: true,
 });
 
 const route = useRoute();
@@ -29,7 +28,6 @@ const validChapterId = computed(() => parsedParams.value.success);
 const chapterId = computed(() => (parsedParams.value.success ? parsedParams.value.data.id : 0));
 const publicApi = usePublicApi();
 const selectedChapterId = ref<number | null>(validChapterId.value ? chapterId.value : null);
-const isNavbarVisible = inject<Ref<boolean> | undefined>('isNavbarVisible', undefined);
 const { isMobile } = useDevice();
 const preloadPolicy = useReaderPreloadPolicy();
 const isChangeTheme = ref(false);
@@ -37,7 +35,7 @@ const isShareDialog = ref(false);
 const isWorkShareDialog = ref(false);
 const workShareDetail = ref<PublicWorkDetail | null>(null);
 const workShareUrl = ref('');
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 let loadingWorkShare = false;
 const openWorkShare = async () => {
   const work = chapterData.value?.work;
@@ -49,16 +47,13 @@ const openWorkShare = async () => {
     workShareUrl.value = `${window.location.origin}/novel/${work.id}`;
     isWorkShareDialog.value = true;
   } catch {
-    $tip('作品分享加载失败，请重试', { color: 'error' });
+    showTip('作品分享加载失败，请重试', { color: 'error' });
   } finally {
     loadingWorkShare = false;
   }
 };
 
 const shareData = ref<NovelShareData | null>(null);
-const quoteShareCardRef = useTemplateRef<{ generateCard: () => Promise<void> }>(
-  'quoteShareCardRef',
-);
 let initialNovelPosition: NovelReadingPosition | null = null;
 let hasRestoredNovelPosition = false;
 let hasScrolledAwayFromTop = false;
@@ -393,10 +388,10 @@ const handleNovelScroll = () => {
 onMounted(() => {
   watch(
     isMobile,
-    (mobile, _, onCleanup) => {
+    (mobile) => {
       if (mobile) return;
       window.addEventListener('scroll', handleNovelScroll, { passive: true });
-      onCleanup(() => window.removeEventListener('scroll', handleNovelScroll));
+      onWatcherCleanup(() => window.removeEventListener('scroll', handleNovelScroll));
     },
     { immediate: true },
   );
@@ -461,20 +456,6 @@ const openSharePoster = (quote: string) => {
   isShareDialog.value = true;
   trackNovelQuoteShare(work.id, chapter.id);
 };
-
-watch(isShareDialog, async (visible) => {
-  if (!visible || !shareData.value) return;
-  await nextTick();
-  await quoteShareCardRef.value?.generateCard();
-});
-
-onMounted(() => {
-  if (isNavbarVisible) isNavbarVisible.value = false;
-});
-
-onUnmounted(() => {
-  if (isNavbarVisible) isNavbarVisible.value = true;
-});
 
 const items = computed(() => {
   const breadcrumbItems = [
@@ -582,7 +563,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <div :key="String($route.params.id)">
+  <div :key="String(route.params.id)">
     <NotFoundState v-if="chapterResponseStatus === 404" @home="navigateTo('/novel')" />
     <MobileNovelReader
       v-else-if="isMobile"
@@ -658,19 +639,15 @@ useSeoMeta({
       />
     </VDialog>
 
-    <WorkShareDialog
+    <LazyWorkShareDialog
+      v-if="workShareDetail"
       v-model="isWorkShareDialog"
       :work="workShareDetail"
       :share-url="workShareUrl"
     />
 
     <VDialog v-model="isShareDialog" max-width="560" scrollable>
-      <NovelQuoteShareCard
-        v-if="shareData"
-        ref="quoteShareCardRef"
-        v-bind="shareData"
-        @close="isShareDialog = false"
-      />
+      <LazyNovelQuoteShareCard v-if="shareData" v-bind="shareData" @close="isShareDialog = false" />
     </VDialog>
   </div>
 </template>

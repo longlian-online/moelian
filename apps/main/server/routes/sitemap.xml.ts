@@ -1,15 +1,12 @@
 import { createORPCClient } from '@orpc/client';
-import type { StandardUrl } from '@orpc/client';
 import type { ContractRouterClient } from '@orpc/contract';
 import { OpenAPILink } from '@orpc/openapi/fetch';
 
+import { resolveApiBaseUrl, resolveApiEndpoint } from '#shared/utils/api-endpoint';
 import { ContentType } from '@moelian/contracts/common';
 import { publicSitemapContract } from '@moelian/contracts/public';
 import type { PublicSitemapOutput } from '@moelian/contracts/public';
 
-const DEFAULT_API_BASE_URL = 'http://localhost:3001';
-const ABSOLUTE_HTTP_URL_RE = /^https?:\/\//i;
-const LEADING_SLASH_RE = /^\/+/;
 const TRAILING_SLASH_RE = /\/+$/;
 const XML_ENTITY_MAP: Record<string, string> = {
   '<': '&lt;',
@@ -19,21 +16,10 @@ const XML_ENTITY_MAP: Record<string, string> = {
   '"': '&quot;',
 };
 
-const normalizePath = (rawPath: string): StandardUrl => {
-  const trimmed = rawPath.replace(LEADING_SLASH_RE, '').replace(TRAILING_SLASH_RE, '');
-  return trimmed.length === 0 ? '/' : `/${trimmed}`;
-};
-
 const createSitemapApiClient = (
   rawBaseUrl: string,
 ): ContractRouterClient<typeof publicSitemapContract> => {
-  const target = rawBaseUrl.trim() || DEFAULT_API_BASE_URL;
-  const endpoint: { origin?: string; url: StandardUrl } = ABSOLUTE_HTTP_URL_RE.test(target)
-    ? (() => {
-        const parsed = new URL(target);
-        return { origin: parsed.origin, url: normalizePath(parsed.pathname) };
-      })()
-    : { url: normalizePath(target) };
+  const endpoint = resolveApiEndpoint(rawBaseUrl);
 
   return createORPCClient(
     new OpenAPILink(publicSitemapContract, {
@@ -76,7 +62,7 @@ export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event);
   const configuredUrl = config.public.siteUrl.trim();
   const origin = (configuredUrl || getRequestURL(event).origin).replace(TRAILING_SLASH_RE, '');
-  const apiBaseUrl = config.apiInternalBaseUrl.trim() || config.public.apiBaseUrl.trim();
+  const apiBaseUrl = resolveApiBaseUrl(config, true);
   const sitemapData = await createSitemapApiClient(apiBaseUrl).get();
 
   setResponseHeader(event, 'content-type', 'application/xml; charset=utf-8');

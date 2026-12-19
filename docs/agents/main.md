@@ -1,34 +1,35 @@
 # 公开阅读主站契约（`@moelian/main`）
 
-改动公开阅读主站（Nuxt 4 + Vue 3 + Vuetify 3 + Pinia 4 SSR）页面、组件、阅读器、composable 或 SEO 路由前读本文件。
+改动公开阅读主站（Nuxt 4 + Vue 3 + Vuetify 4 + Pinia 4 + `@nuxt/icon` SSR）页面、组件、阅读器、composable 或 SEO 路由前读本文件。
 
 ## 专题路由
 
 - [main-ui-guidelines.md](../engineering/main-ui-guidelines.md) — 设计或调整主站按钮层级、空态/引导页布局或桌面/移动端选择交互之前
-- [main-ssr-and-responsive.md](../engineering/main-ssr-and-responsive.md) — 改动 SSR 错误状态传递、动态路由 Zod 参数校验、`useDevice` 零水合断点或全局 `$tip` 浮层之前
+- [main-ssr-and-responsive.md](../engineering/main-ssr-and-responsive.md) — 改动 SSR 错误状态传递、动态路由 Zod 参数校验、`useDevice` 零水合断点或全局 `useTip()` 浮层之前
 - [user-accounts.md](../engineering/user-accounts.md) — 改动主站读者账号弹窗、会话恢复、`useUserApi()` 或开发态 `/api` Cookie 代理之前
 - [nuxt-ui-review](../../.agents/skills/nuxt-ui-review/SKILL.md) — 审查主站 UI 重写、组件/样式复用、composable 抽取或 SSR 水合风险时
 
 ## 目录职责与路由边界
 
 - 源码统一位于 `apps/main/app/`（Nuxt 4 `srcDir`，`~` / `@` 指向 `apps/main/app/`，`~~` / `@@` 指向 `apps/main/` 根目录）：
-  - `app/pages/`：文件路由入口，负责参数校验、页面元信息、数据组装与布局选择；
+  - `app/pages/`：文件路由入口（启用 `experimental.typedPages: true`），负责参数校验、页面元信息（`PageMeta` 强类型扩展）、数据组装与布局选择（普通页 `default.vue`、沉浸式阅读页 `reader.vue`）；
   - `app/components/`：复用组件；`nuxt.config.ts` 设置 `components.pathPrefix: false`，新增组件名须在 `apps/main` 全域唯一；
-  - `app/composables/`：组合逻辑；`app/stores/`：跨页 Pinia 状态；`app/layouts/`、`app/plugins/`、`app/types/`、`app/utils/` 分别放布局、插件、纯前端类型与跨全站纯辅助函数；`app/lib/` 放非自动导入的内部基础设施与域私有模块（显式 `import`）。
+  - `app/composables/`：组合逻辑；`app/stores/`：跨页 Pinia 状态；`app/assets/css/`：全局 `@layer vuetify-core.reset` 补丁与布局壳层样式；`app/layouts/`、`app/plugins/`、`app/types/`、`app/utils/` 分别放布局、插件、纯前端类型与跨全站纯辅助函数；`app/lib/` 放非自动导入的内部基础设施与域私有模块（显式 `import`）。
+- `apps/main/shared/`（`#shared/*`）存放 `app/` 与 `server/` 共用的纯同构常量与工具（如 `shared/constants/vuetify-icons.ts` 与 `shared/utils/api-endpoint.ts`），禁止导入前端或服务端模块。
 - `apps/main/server/` 仅保留无 DB 的轻量 SEO 路由 `routes/robots.txt.ts` 与 `routes/sitemap.xml.ts`（通过 `@moelian/contracts/public` 调用 `apps/api`）。
 - 主站不含 `/admin`、`/login` 或 `/account` 页面路由（直接访问返回 `404`），读者账号交互统一承载于全局弹窗 `UserAccountDialog.vue`。
 
 ## Vue 3、Nuxt 4 自动导入与 SSR 纪律
 
 - **SFC 规范**：使用 Vue Composition API 与 `<script setup lang="ts">`，顶层块顺序统一为 `<script>` → `<template>` → `<style>`；模板中全部 Vue 组件标签（含自研组件、Nuxt/Vue 内置组件与 Vuetify 组件，如 `<VBtn>`、`<VDialog>`、`<NuxtLink>`）全量统一 `PascalCase`（由 [lint/vue.mts](../../lint/vue.mts) 中 `vize/vue/component-name-in-template-casing` 强制门禁），模板 Props 与事件监听统一 `kebab-case`。
-- **自动导入边界**：直接使用 Nuxt 4 自动导入——包括 Vue API/内置类型、Nuxt 组合式函数（不手写 `#imports` 或 `#app` 值导入）、Pinia（`@pinia/nuxt`）、Vuetify 模板组件与带前缀组合式函数（`useVDisplay` / `useVTheme` / `useVGoTo`）、`app/components/` 及顶层 `app/{composables,stores,utils}`；`app/lib/` 内部模块、第三方依赖与 `import type`（含 `~/types/*` 与 `@moelian/contracts/*`）均须显式导入。
+- **自动导入边界**：直接使用 Nuxt 4 自动导入——包括 Vue API/内置类型、Nuxt 组合式函数（不手写 `#imports` 或 `#app` 值导入）、Pinia（`@pinia/nuxt`）、Vuetify 模板组件与组合式函数（`prefixComposables: 'auto'`，如 `useTheme` / `useGoTo` / `useDisplay`，仅同名冲突项如 `useVLayout` 带前缀）、`app/components/` 及顶层 `app/{composables,stores,utils}`；图标统一通过 `@nuxt/icon` 静态打包（`mdi:*`）并经 `app/plugins/vuetify-icons.ts` 桥接 Vuetify `IconSet`；`app/lib/` 内部模块、`#shared/*`、`#components` 动态组件引用、第三方依赖与 `import type`（含 `~/types/*` 与 `@moelian/contracts/*`）均须显式导入。
 - **数据请求唯一入口**：全部公开数据经 `usePublicApi()`（`apps/main/app/composables/usePublicApi.ts`，基于 `@orpc/openapi/fetch` 与 `@moelian/contracts/public`，自动区分 SSR `apiInternalBaseUrl` 与浏览器 `public.apiBaseUrl`，固定 `credentials: 'omit'`）调用 `apps/api`；读者账号与私有数据经 `useUserApi()`（`apps/main/app/composables/useUserApi.ts`，消费 `@moelian/contracts/user`，仅限客户端调用并按端点自动附带 `credentials: 'include'`，严禁在 SSR 阶段调用）。页面首屏与 SSR 数据使用 `useAsyncData` + `usePublicApi()`，用户操作触发的一次性请求直接调用对应 API 客户端。
 - **SSR 确定性**：局部状态留在组件或 composable，避免跨 SSR 请求共享模块顶层可变状态。浏览器专属 API（`window`、`document`、`localStorage`、Canvas 等）放入 `onMounted`、`.client` 文件、`import.meta.client` 分支或 `<ClientOnly>`，并为 SSR 保留稳定占位。
 - **路由与参数校验**：站内跳转使用 `<NuxtLink>` 或 `navigateTo`；动态路由参数必须在入口用 `@moelian/contracts/public` 导出的 `*ParamsSchema` 校验转换（禁用 `definePageMeta({ validate })`，细节见 [main-ssr-and-responsive.md](../engineering/main-ssr-and-responsive.md)）。
 
 ## 界面反馈与阅读器验收
 
-- **统一即时反馈**：保存成功、操作失败等反馈统一用 `$tip(message, options)`，替代浏览器 `alert()`、Vuetify `<VAlert>` 或自定义 toast。
+- **统一即时反馈与单例提示**：保存成功、操作失败等反馈统一用 `useTip()`（自动导入 composable），替代浏览器 `alert()`、Vuetify `<VAlert>` 或自定义 toast；桌面端悬浮提示与右键复制统一复用 `useGlobalTooltip()`（全站单例 `<GlobalTooltip />`），禁止使用全局指令创建多实例 `<VTooltip>`。
 - **低文本密度**：沿用站点主题与 Vuetify 组件，省略重复副标题与说明横幅；单指标口径放在指标旁。
 - **核心功能入口**：
   - 漫画阅读器：`apps/main/app/pages/manga/chapter/[id].vue` 与 `apps/main/app/components/manga/`（经通用预加载内核 `apps/main/app/lib/reader/`、`useReaderPreloadPolicy`、`useReaderImageLoader` 与 `MangaPageImage.vue` 统一调度上下滚动/左右翻页自适应预加载与宽高比占位，避免依赖 `<VImg>` 零边距懒加载）；

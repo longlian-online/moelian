@@ -14,7 +14,7 @@ watch(
     await nextTick();
     await shareCardRef.value.generateCard();
   },
-  { flush: 'post' },
+  { immediate: true, flush: 'post' },
 );
 </script>
 

@@ -41,7 +41,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const shelfSavedAtByWorkId = ref<Record<number, string | null>>({});
   const progressByWorkId = ref<Record<number, UserReadingProgressSummary | null>>({});
 
-  const shelfPageEntries = ref<Array<ShelfPageEntry>>([]);
+  const shelfPageEntries = shallowRef<Array<ShelfPageEntry>>([]);
   const shelfTotal = ref(0);
   const shelfPage = ref(1);
   const shelfLoading = ref(false);
@@ -49,7 +49,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const shelfFilter = ref<ShelfContentFilter>('all');
   const shelfSort = ref<UserShelfSort>(UserShelfSort.SAVED_AT);
 
-  const historyPageWorks = ref<Array<UserShelfWork>>([]);
+  const historyPageWorks = shallowRef<Array<UserShelfWork>>([]);
   const historyTotal = ref(0);
   const historyPage = ref(1);
   const historyLoading = ref(false);

@@ -1,4 +1,4 @@
-import { reactive, watch } from 'vue';
+import { onWatcherCleanup, reactive, watch } from 'vue';
 
 import { UserEmailSchema, UserRegistrationConflictsSchema } from '@moelian/contracts/user';
 import type {
@@ -23,7 +23,7 @@ export const useRegistrationChecks = (
 
   watch(
     () => fields.email,
-    (value, _, onCleanup) => {
+    (value) => {
       conflicts.email = false;
       const parsed = UserEmailSchema.safeParse(value);
       if (!parsed.success) return;
@@ -43,7 +43,7 @@ export const useRegistrationChecks = (
         }
       };
       const timer = setTimeout(() => void runCheck(), CHECK_DELAY_MS);
-      onCleanup(() => {
+      onWatcherCleanup(() => {
         clearTimeout(timer);
         controller.abort();
       });

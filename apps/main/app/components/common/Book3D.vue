@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NuxtLink } from '#components';
+
 interface Props {
   homepage?: boolean;
   coverUrl: string | null;
@@ -29,10 +31,10 @@ const emit = defineEmits<{
 
 defineSlots<{ overlay?(): unknown }>();
 const { themeConfig } = useSiteTheme();
+const { tooltipListeners } = useGlobalTooltip();
 
-const linkComponent = computed(() =>
-  props.to ? resolveComponent('NuxtLink') : props.selectable ? 'button' : 'div',
-);
+const linkComponent = computed(() => (props.to ? NuxtLink : props.selectable ? 'button' : 'div'));
+const coverContainer = useTemplateRef<HTMLElement>('coverContainer');
 
 const resolvedCoverUrl = computed(() => {
   if (props.loading) return '';
@@ -62,7 +64,7 @@ const handleImageLoad = (src?: string | Event) => {
   let img: HTMLImageElement | null = null;
 
   if (typeof src === 'string') {
-    img = document.querySelector<HTMLImageElement>(`.book-cover-image img[src="${src}"]`);
+    img = coverContainer.value?.querySelector<HTMLImageElement>('img') ?? null;
   } else if (src instanceof Event) {
     img = src.target instanceof HTMLImageElement ? src.target : null;
   }
@@ -119,7 +121,7 @@ const handleClick = (event?: Event) => {
             <div class="book-stack-layer book-stack-back" aria-hidden="true" />
             <div class="book-stack-layer book-stack-middle" aria-hidden="true" />
           </template>
-          <div class="book-cover-main" :aria-busy="imagePending">
+          <div ref="coverContainer" class="book-cover-main" :aria-busy="imagePending">
             <Transition name="book-cover-reveal">
               <div
                 v-if="imagePending"
@@ -163,7 +165,7 @@ const handleClick = (event?: Event) => {
             </VImg>
             <slot name="overlay" />
             <div v-if="showTitle" class="book-title-overlay" @click.stop>
-              <span v-copy="title" v-tooltip="'右键复制标题'">
+              <span v-bind="tooltipListeners('右键复制标题', { copy: title })">
                 {{ title }}
               </span>
             </div>

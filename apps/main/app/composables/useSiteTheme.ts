@@ -4,6 +4,7 @@ export const useSiteTheme = () => {
   const hasSeasonalTheme = ACTIVE_SITE_THEME !== 'default';
   const seasonalEnabled = useCookie<boolean>('site-theme-seasonal', {
     maxAge: 60 * 60 * 24 * 365,
+    sameSite: 'lax',
     default: () => true,
   });
 

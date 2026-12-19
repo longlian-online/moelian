@@ -10,8 +10,8 @@ const config: KnipConfig = {
     },
     'apps/main': {
       ignoreDependencies: [
-        // 由 vuetify-nuxt-module 按 icons.defaultSet: 'mdi' 配置动态加载
-        '@mdi/font',
+        // 由 @nuxt/icon 构建期按 mdi 图标集静态读取并内联
+        '@iconify-json/mdi',
       ],
     },
     'apps/api': {

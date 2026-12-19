@@ -15,7 +15,7 @@ const { isVisible, message, color, timeout, location, icon } = storeToRefs(tipSt
     </div>
 
     <template #actions>
-      <VBtn icon="mdi-close" variant="text" @click="isVisible = false" />
+      <VBtn icon="mdi:close" variant="text" @click="isVisible = false" />
     </template>
   </VSnackbar>
 </template>

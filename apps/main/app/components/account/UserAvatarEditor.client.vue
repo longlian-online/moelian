@@ -11,7 +11,7 @@ const emit = defineEmits<{ done: [] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 
 const { uploadAvatar } = useAvatarUpload(props.profile.id);
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 const picker = useTemplateRef<HTMLInputElement>('picker');
 const crop = useTemplateRef<InstanceType<typeof Cropper>>('crop');
 const source = ref('');
@@ -71,7 +71,7 @@ const save = async () => {
     const saved = await uploadAvatar(result.canvas, cropKey);
     if (!saved) return;
     emit('done');
-    $tip('头像已更新', { color: 'success' });
+    showTip('头像已更新', { color: 'success' });
   } catch (cause: unknown) {
     error.value = resolveOrpcErrorMessage(cause, '头像保存失败，请检查网络或重新选择图片。');
   } finally {
@@ -107,7 +107,7 @@ const save = async () => {
       />
       <div class="tools">
         <VBtn
-          icon="mdi-minus"
+          icon="mdi:minus"
           variant="text"
           size="small"
           aria-label="缩小"
@@ -115,7 +115,7 @@ const save = async () => {
         />
         <span>拖动图片调整位置</span>
         <VBtn
-          icon="mdi-plus"
+          icon="mdi:plus"
           variant="text"
           size="small"
           aria-label="放大"
@@ -141,7 +141,7 @@ const save = async () => {
             :disabled="busy"
           >
             <UserAvatar :src="profile.avatarUrl" :size="112" />
-            <VIcon class="preview-icon" icon="mdi-magnify-plus-outline" size="18" />
+            <VIcon class="preview-icon" icon="mdi:magnify-plus-outline" size="18" />
           </button>
         </template>
         <button
@@ -151,7 +151,7 @@ const save = async () => {
           @click="previewOpen = false"
         >
           <UserAvatar :src="profile.avatarUrl" :size="USER_AVATAR_SIDE" rounded="0" />
-          <VIcon class="preview-icon" icon="mdi-close" size="22" />
+          <VIcon class="preview-icon" icon="mdi:close" size="22" />
         </button>
       </VDialog>
       <div v-else class="portrait-preview portrait-preview--static" aria-hidden="true">

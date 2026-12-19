@@ -23,7 +23,7 @@ const emit = defineEmits<{
 
 defineOptions({ name: 'ReaderClassificationPrompt' });
 
-const { $tip } = useNuxtApp();
+const showTip = useTip();
 const publicApi = usePublicApi();
 const cachedTags = useState<Array<PublicTagItem> | null>(
   'reader-classification:web-tags',
@@ -198,13 +198,13 @@ const handleSubmit = async () => {
     markReaderClassificationSubmitted(props.workId, props.chapterId, props.scene);
     dismissed.value = true;
     emit('dismiss');
-    $tip('感谢你的补充！', { color: 'success' });
+    showTip('感谢你的补充！', { color: 'success' });
   } catch (error: unknown) {
     const code = extractOrpcErrorCode(error);
     if (code === 'TOO_MANY_REQUESTS' || extractOrpcErrorStatus(error) === 429) {
-      $tip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
+      showTip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
         color: 'error',
-        icon: 'mdi-alert-circle',
+        icon: 'mdi:alert-circle',
       });
       return;
     }
@@ -213,11 +213,11 @@ const handleSubmit = async () => {
       pendingRequest = undefined;
       await loadTags(true);
       staleNotice.value = '部分分类已更新，已为你保留仍有效的选择，请重新确认后再提交。';
-      $tip('部分分类已更新，请重新确认后再提交', { color: 'warning', icon: 'mdi-alert-circle' });
+      showTip('部分分类已更新，请重新确认后再提交', { color: 'warning', icon: 'mdi:alert-circle' });
       return;
     }
 
-    $tip('似乎出了些问题...', { color: 'error', icon: 'mdi-alert-circle' });
+    showTip('似乎出了些问题...', { color: 'error', icon: 'mdi:alert-circle' });
   } finally {
     submitting.value = false;
   }

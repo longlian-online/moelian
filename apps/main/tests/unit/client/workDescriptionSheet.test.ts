@@ -37,16 +37,6 @@ vi.mock('~/composables/useDevice', () => ({
   useDevice: () => ({ isMobile: ref(deviceMock.isMobile) }),
 }));
 
-const StubNuxtLink = defineComponent({
-  name: 'NuxtLink',
-  props: {
-    to: { type: String, default: undefined },
-  },
-  setup(props, { slots }) {
-    return () => h('a', { href: props.to }, slots.default?.());
-  },
-});
-
 const COMPONENTS_DIR = resolve(import.meta.dirname, '../../../app/components');
 
 const compileComponentStyles = (relativePath: string, id: string) => {
@@ -330,9 +320,6 @@ describe('WorkPaperItem 桌面与移动端卡片结构边界', () => {
         }),
       );
       app.use(createVuetify());
-      app.component('NuxtLink', StubNuxtLink);
-      app.directive('copy', {});
-      app.directive('tooltip', {});
       const host = document.createElement('div');
       document.body.append(host);
       app.mount(host);

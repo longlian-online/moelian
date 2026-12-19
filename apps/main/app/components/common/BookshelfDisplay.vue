@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NuxtLink } from '#components';
 import type { UserShelfWork } from '@moelian/contracts/user';
 import { resolveWorkDetailPath } from '~/lib/shelf/format';
 
@@ -53,8 +54,6 @@ const shelves = computed<Array<ShelfRow>>(() => {
   return rows;
 });
 
-const NuxtLink = resolveComponent('NuxtLink');
-
 const handleEditItemClick = (workId: number) => {
   if (!props.editing) return;
   emit('select:toggle', workId);
@@ -76,7 +75,7 @@ const handleEditItemClick = (workId: number) => {
       <slot />
 
       <template v-for="shelf in shelves" :key="shelf.key">
-        <VRow dense class="cards-grid" no-gutters>
+        <VRow density="compact" class="cards-grid" no-gutters>
           <div class="shelf-books-grid">
             <VCol
               v-for="(card, cardIndex) in shelf.items"

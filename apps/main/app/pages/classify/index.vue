@@ -3,24 +3,17 @@ defineOptions({
   name: 'ClassifyIndexPage',
 });
 
-useHead({
-  title: `分类 - ${siteMeta.name}`,
-  meta: [
-    {
-      name: 'description',
-      content: '浏览所有作品分类，发现不同类型的作品。',
-    },
-  ],
+definePageMeta({
+  layoutClass: 'classify-layout',
 });
 
-const publicApi = usePublicApi();
+useSeoMeta({
+  title: `分类 - ${siteMeta.name}`,
+  description: '浏览所有作品分类，发现不同类型的作品。',
+});
+
 const { themeConfig } = useSiteTheme();
-const {
-  data,
-  pending: isPending,
-  error,
-  refresh,
-} = useAsyncData('public-tags', () => publicApi.tags.listAll());
+const { data, pending: isPending, error, refresh } = await usePublicTags();
 
 const categories = computed(() => data.value ?? []);
 </script>
@@ -40,7 +33,7 @@ const categories = computed(() => data.value ?? []);
       />
 
       <div v-else-if="categories.length === 0" class="state-container">
-        <VIcon icon="mdi-tag-off" size="64" color="grey" />
+        <VIcon icon="mdi:tag-off" size="64" color="grey" />
         <p class="empty-text">暂无分类</p>
       </div>
 
