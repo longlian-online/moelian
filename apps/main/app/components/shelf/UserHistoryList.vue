@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NuxtLink } from '#components';
 import type { UserHistoryItem } from '@moelian/contracts/user';
 import {
   formatHistoryPositionText,
@@ -19,7 +20,6 @@ const emit = defineEmits<{
   'select:toggle': [workId: number];
 }>();
 
-const NuxtLink = resolveComponent('NuxtLink');
 const { themeConfig } = useSiteTheme();
 
 const dayGroups = computed(() => groupHistoryBySiteDay(props.items));

@@ -20,6 +20,9 @@ const devApiProxyOrigin = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_ORIGIN);
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-19',
+  experimental: {
+    typedPages: true,
+  },
   css: ['~/assets/css/reset.css', '~/assets/css/layout.css'],
   components: [
     {

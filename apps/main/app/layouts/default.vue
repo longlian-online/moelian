@@ -16,34 +16,18 @@ const {
   text: tooltipText,
   location: tooltipLocation,
 } = provideGlobalTooltip();
-const drawer = ref(false);
-const toggleDrawer = () => {
-  drawer.value = !drawer.value;
-};
-const isNavbarVisible = ref(true);
-provide('isNavbarVisible', isNavbarVisible);
-provide('drawer-state', drawer);
-provide('toggle-drawer-fn', toggleDrawer);
+provideAppDrawer();
 
 const theme = useTheme();
 const route = useRoute();
-const showSiteNav = computed(() => !route.meta.baseNav && isNavbarVisible.value);
-const showBottomNav = computed(() => isMobile.value && showSiteNav.value);
-const isReaderRoute = computed(
-  () => route.meta.readerTheme === 'manga' || route.meta.readerTheme === 'novel',
-);
 const { hasSeasonalTheme, themeKey, themeConfig } = useSiteTheme();
-const siteThemeName = computed(() => (isReaderRoute.value ? 'default' : themeKey.value));
-
 const { applyReaderTheme, themeChoice } = useReaderTheme();
 
 watch(
   () => route.meta.readerTheme,
   (mode) => {
-    if (mode === 'novel' || mode === 'setting') {
+    if (mode === 'setting') {
       applyReaderTheme(themeChoice.value);
-    } else if (mode === 'manga') {
-      void theme.change('dark');
     } else {
       void theme.change('light');
     }
@@ -54,30 +38,25 @@ watch(
 
 <template>
   <VApp
-    id="app"
-    :data-site-theme="siteThemeName"
-    :class="{
-      'site-page-layout': !isReaderRoute,
-      'with-bottom-nav': showBottomNav,
-      'bookshelf-layout': ['manga', 'novel'].includes(String(route.name)),
-      'classify-layout': route.path.startsWith('/classify'),
-      'contact-layout': route.name === 'contact',
-      'search-layout': route.name === 'search',
-      'shelf-layout': route.name === 'shelf',
-      'mobile-novel-reader-layout': isMobile && route.meta.readerTheme === 'novel',
-      'manga-reader-layout': route.meta.readerTheme === 'manga',
-    }"
+    :data-site-theme="themeKey"
+    :class="[
+      'site-page-layout',
+      route.meta.layoutClass,
+      {
+        'with-bottom-nav': isMobile,
+      },
+    ]"
   >
-    <SiteThemeAmbient v-if="!isReaderRoute && themeConfig.ambientEffect === 'snow'" />
-    <SiteThemePullSwitch v-if="!isReaderRoute && hasSeasonalTheme" />
+    <SiteThemeAmbient v-if="themeConfig.ambientEffect === 'snow'" />
+    <SiteThemePullSwitch v-if="hasSeasonalTheme" />
     <AppDrawer />
     <Transition name="fade">
-      <BaseNav v-if="showSiteNav" />
+      <BaseNav />
     </Transition>
     <VMain>
       <slot />
     </VMain>
-    <BackToTop v-if="!route.meta.baseNav && !route.meta.readerTheme" />
+    <BackToTop v-if="!route.meta.readerTheme" />
     <Tip />
     <GlobalTooltip
       v-if="tooltipTarget && tooltipText"
@@ -93,7 +72,7 @@ watch(
       :return-focus-to="descriptionSheetReturnFocusTo"
     />
     <LazyUserAccountDialog v-if="accountDialogStore.hasOpened" />
-    <DesktopFooter v-if="!$route.meta.hideFooter" />
-    <SiteSectionNav v-if="showBottomNav" bottom />
+    <DesktopFooter v-if="!route.meta.hideFooter" />
+    <SiteSectionNav v-if="isMobile" bottom />
   </VApp>
 </template>

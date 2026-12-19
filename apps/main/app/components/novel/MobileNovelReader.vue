@@ -19,7 +19,7 @@ const props = defineProps<{
   navigateToChapter: (chapter: PublicWorkChapterItem) => void;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   openThemeSetting: [];
   shareWork: [];
   retry: [];
@@ -120,13 +120,13 @@ defineSlots<{ afterContent?(): unknown }>();
               icon="mdi:cog-outline"
               variant="text"
               aria-label="阅读设置"
-              @click="$emit('openThemeSetting')"
+              @click="emit('openThemeSetting')"
             />
             <VBtn
               icon="mdi:share-variant-outline"
               variant="text"
               aria-label="分享作品"
-              @click="$emit('shareWork')"
+              @click="emit('shareWork')"
             />
           </div>
         </header>
@@ -136,7 +136,7 @@ defineSlots<{ afterContent?(): unknown }>();
       ref="scrollElement"
       class="mobile-reader-scroll"
       data-novel-scroll
-      @scroll="$emit('readingScroll')"
+      @scroll="emit('readingScroll')"
     >
       <VSheet class="mobile-reader-sheet pa-2">
         <NovelReadingContent
@@ -146,14 +146,14 @@ defineSlots<{ afterContent?(): unknown }>();
           :restoring-progress
           :scroll-container="scrollElement"
           mobile
-          @retry="$emit('retry')"
-          @share="$emit('shareSelection', $event)"
+          @retry="emit('retry')"
+          @share="emit('shareSelection', $event)"
         />
         <slot name="afterContent" />
         <MobileNovelChapterNav
           :class="{ 'mobile-reader-inline-nav--hidden': bottomControlsVisible }"
           v-bind="chapterNavigationProps"
-          @update:selected-chapter-id="$emit('update:selectedChapterId', $event)"
+          @update:selected-chapter-id="emit('update:selectedChapterId', $event)"
         />
       </VSheet>
     </div>
@@ -167,7 +167,7 @@ defineSlots<{ afterContent?(): unknown }>();
     >
       <MobileNovelChapterNav
         v-bind="chapterNavigationProps"
-        @update:selected-chapter-id="$emit('update:selectedChapterId', $event)"
+        @update:selected-chapter-id="emit('update:selectedChapterId', $event)"
       />
     </footer>
   </div>

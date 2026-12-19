@@ -111,14 +111,14 @@ const handleDocumentKeyDown = (event: KeyboardEvent) => {
   closeAndRestoreFocus();
 };
 
-watch(hoverWrap, (el, _, onCleanup) => {
+watch(hoverWrap, (el) => {
   if (!el || !import.meta.client) return;
   updatePopoverShift();
   window.addEventListener('resize', updatePopoverShift, { passive: true });
   el.addEventListener('mouseenter', handleHoverMouseEnter);
   el.addEventListener('mouseleave', handleHoverMouseLeave);
   el.addEventListener('focusout', handleHoverFocusOut);
-  onCleanup(() => {
+  onWatcherCleanup(() => {
     window.removeEventListener('resize', updatePopoverShift);
     el.removeEventListener('mouseenter', handleHoverMouseEnter);
     el.removeEventListener('mouseleave', handleHoverMouseLeave);
@@ -128,11 +128,11 @@ watch(hoverWrap, (el, _, onCleanup) => {
 
 watch(
   () => menuOpen.value && Boolean(user.value),
-  (active, _, onCleanup) => {
+  (active) => {
     if (!active || !import.meta.client) return;
     document.addEventListener('pointerdown', handleDocumentPointerDown);
     document.addEventListener('keydown', handleDocumentKeyDown);
-    onCleanup(() => {
+    onWatcherCleanup(() => {
       document.removeEventListener('pointerdown', handleDocumentPointerDown);
       document.removeEventListener('keydown', handleDocumentKeyDown);
     });

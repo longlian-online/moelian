@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { PublicFeedbackSubmitBodySchema } from '@moelian/contracts/public';
 
 defineOptions({ name: 'SiteFeedbackPage' });
-useHead({ title: '意见反馈 - moelian' });
+definePageMeta({ layoutClass: 'contact-layout' });
+useSeoMeta({ title: `意见反馈 - ${siteMeta.name}` });
 
 const showTip = useTip();
 const publicApi = usePublicApi();

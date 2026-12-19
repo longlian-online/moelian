@@ -1,3 +1,5 @@
+import { onWatcherCleanup } from 'vue';
+
 export const useTextTruncation = (
   elementRef: Ref<HTMLElement | null>,
   enabled: MaybeRefOrGetter<boolean>,
@@ -17,14 +19,14 @@ export const useTextTruncation = (
   onMounted(() => {
     watch(
       [elementRef, () => toValue(enabled), () => toValue(sourceText)],
-      ([element, isEnabled], _, onCleanup) => {
+      ([element, isEnabled]) => {
         sync();
         if (!element || !isEnabled) return;
         const state = { cancelled: false };
         if (typeof ResizeObserver !== 'undefined') {
           const observer = new ResizeObserver(sync);
           observer.observe(element);
-          onCleanup(() => observer.disconnect());
+          onWatcherCleanup(() => observer.disconnect());
         }
         void (async () => {
           try {
@@ -34,7 +36,7 @@ export const useTextTruncation = (
             // pass
           }
         })();
-        onCleanup(() => {
+        onWatcherCleanup(() => {
           state.cancelled = true;
         });
       },

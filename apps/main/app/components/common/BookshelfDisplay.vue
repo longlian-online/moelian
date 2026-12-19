@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NuxtLink } from '#components';
 import type { UserShelfWork } from '@moelian/contracts/user';
 import { resolveWorkDetailPath } from '~/lib/shelf/format';
 
@@ -52,8 +53,6 @@ const shelves = computed<Array<ShelfRow>>(() => {
   }
   return rows;
 });
-
-const NuxtLink = resolveComponent('NuxtLink');
 
 const handleEditItemClick = (workId: number) => {
   if (!props.editing) return;

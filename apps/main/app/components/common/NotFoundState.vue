@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{ fullscreen?: boolean }>();
-defineEmits<{ home: [] }>();
+const emit = defineEmits<{ home: [] }>();
 const titleId = useId();
 </script>
 
@@ -19,7 +19,7 @@ const titleId = useId();
         rounded="pill"
         elevation="0"
         class="not-found-home"
-        @click="$emit('home')"
+        @click="emit('home')"
         >返回首页 ↗</VBtn
       >
     </section>

@@ -3,15 +3,14 @@ defineOptions({
   name: 'NovelListPage',
 });
 
+definePageMeta({
+  layoutClass: 'bookshelf-layout',
+});
+
 const { isMobile } = useDevice();
 
 useHead({
-  title: `${siteMeta.name} - 小说列表`,
   meta: [
-    {
-      name: 'description',
-      content: siteMeta.description,
-    },
     {
       name: 'keywords',
       content:
@@ -20,6 +19,8 @@ useHead({
   ],
 });
 useSeoMeta({
+  title: `${siteMeta.name} - 小说列表`,
+  description: siteMeta.description,
   ogTitle: `${siteMeta.name} - 小说列表`,
   ogDescription: siteMeta.description,
 });

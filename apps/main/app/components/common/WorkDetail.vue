@@ -10,7 +10,6 @@ const props = defineProps<{
   contentType: 'manga' | 'novel';
 }>();
 
-const router = useRouter();
 const { themeConfig } = useSiteTheme();
 const validWorkId = computed(() => props.workId !== null);
 const workId = computed(() => props.workId ?? 0);
@@ -28,7 +27,7 @@ const notebookOpened = ref(false);
 onMounted(() => {
   watch(
     notebookElement,
-    (element, _, onCleanup) => {
+    (element) => {
       notebookOpened.value = false;
       if (!element) return;
       if (typeof IntersectionObserver === 'undefined') {
@@ -45,7 +44,7 @@ onMounted(() => {
         { threshold: 0.15 },
       );
       observer.observe(element);
-      onCleanup(() => observer.disconnect());
+      onWatcherCleanup(() => observer.disconnect());
     },
     { immediate: true, flush: 'post' },
   );
@@ -211,7 +210,7 @@ const recommendationsData = computed(() => recommendationList.value ?? []);
 const handleCoverClick = () => {
   const firstChapterId = sortedChapterList.value[0]?.id;
   if (firstChapterId) {
-    void router.push(`/${props.contentType}/chapter/${firstChapterId}`);
+    void navigateTo(`/${props.contentType}/chapter/${firstChapterId}`);
   }
 };
 

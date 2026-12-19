@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { NuxtLink } from '#components';
+
 const props = defineProps<{
   title: string;
   author?: string | null;
   to?: string;
   artworkKey?: string;
 }>();
-const NuxtLink = resolveComponent('NuxtLink');
 const isLink = computed(() => Boolean(props.to));
 const pickArtwork = useRandomArtwork();
 const artworkSeed = computed(() => props.artworkKey ?? props.to);

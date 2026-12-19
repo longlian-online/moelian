@@ -2,20 +2,23 @@
 import type { PublicWorkChapterItem } from '@moelian/contracts/public';
 
 const props = defineProps<{
-  modelValue: boolean;
   chapters: Array<PublicWorkChapterItem>;
 }>();
 
-const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
-
 defineSlots<{ pageSlider?(): unknown }>();
 
+const sheetModel = defineModel<boolean>({ required: true });
+
 const { isMobile } = useDevice();
-const readerWidth = inject<ComputedRef<string>>('mangaReaderWidth');
-const topVisible = inject<Ref<boolean>>('mangaReaderTopVisible');
-const currentChapterId = inject<ComputedRef<number>>('mangaReaderChapterId');
-const pageLayout = inject('pageLayout') as Ref<boolean>;
-const scrollDirection = inject('scrollDirection') as Ref<boolean>;
+const {
+  readerWidth,
+  topVisible,
+  chapterId: currentChapterId,
+  doublePageActive: pageLayout,
+  scrollDirection,
+  boundaryMessage,
+  toggleFullscreen,
+} = useMangaReaderContext();
 
 const isSelectActive = ref(false);
 const chapterMenuRef = useTemplateRef<{ $el?: unknown }>('chapterMenuRef');
@@ -45,10 +48,8 @@ const syncActiveChapterScroll = async () => {
     chapterMenuFollowupFrame = requestAnimationFrame(scrollCurrentChapterIntoView);
   });
 };
-const boundaryMessage = inject<Ref<string>>('mangaReaderBoundaryMessage');
-const toggleFullscreen = inject<() => void>('mangaReaderFullscreen');
 const chapterIndex = computed(() =>
-  props.chapters.findIndex((chapter) => chapter.id === currentChapterId?.value),
+  props.chapters.findIndex((chapter) => chapter.id === currentChapterId.value),
 );
 const previousChapter = computed(() => props.chapters[chapterIndex.value - 1]);
 const nextChapter = computed(() =>
@@ -56,22 +57,17 @@ const nextChapter = computed(() =>
 );
 const chapterPath = (id: number) => `/manga/chapter/${id}`;
 
-const sheetModel = computed({
-  get: () => props.modelValue,
-  set: (val) => emit('update:modelValue', val),
-});
-
 const isVerticalReader = computed(() => !pageLayout.value && !scrollDirection.value);
 useMangaReaderControls(sheetModel, isVerticalReader, topVisible);
 
 watch(
-  () => props.modelValue,
+  sheetModel,
   (newVal) => {
     if (!newVal) isSelectActive.value = false;
   },
   { immediate: true, flush: 'sync' },
 );
-watch([isSelectActive, () => currentChapterId?.value, () => props.chapters.length], ([open]) => {
+watch([isSelectActive, () => currentChapterId.value, () => props.chapters.length], ([open]) => {
   if (!open) {
     cancelChapterMenuScroll();
     return;
@@ -130,7 +126,7 @@ onBeforeUnmount(cancelChapterMenuScroll);
             />
           </VList>
         </VMenu>
-        <VBtn stacked prepend-icon="mdi:fullscreen" variant="text" @click="toggleFullscreen?.()">
+        <VBtn stacked prepend-icon="mdi:fullscreen" variant="text" @click="toggleFullscreen()">
           全屏
         </VBtn>
         <VBtn

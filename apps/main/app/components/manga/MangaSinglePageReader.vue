@@ -20,8 +20,7 @@ const emit = defineEmits<{
 
 const { isMobile } = useDevice();
 
-const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
-const readingMode = inject('readingMode') as Ref<boolean>;
+const { readerMenu: sheet, readingMode } = useMangaReaderContext();
 
 const totalPages = computed(() => props.pages.length);
 

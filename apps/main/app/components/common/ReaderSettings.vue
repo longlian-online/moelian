@@ -3,7 +3,7 @@ const props = defineProps<{
   closable?: boolean;
   initialTab?: 'manga' | 'novel' | 'display';
 }>();
-defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: [] }>();
 
 const settingsStore = useSettingsStore();
 const { isMobile } = useDevice();
@@ -29,7 +29,7 @@ watch(tab, (next, previous) => {
   <VCard elevation="0" :class="{ 'reader-settings--dialog overflow-hidden': closable }">
     <VToolbar title="设置" color="surface">
       <template v-if="closable" #append>
-        <VBtn icon="mdi:close" aria-label="关闭设置" @click="$emit('close')" />
+        <VBtn icon="mdi:close" aria-label="关闭设置" @click="emit('close')" />
       </template>
       <template #prepend>
         <VIcon icon="mdi:cog" class="mx-2" />

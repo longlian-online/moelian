@@ -8,8 +8,8 @@ definePageMeta({
   hideFooter: true,
 });
 
-useHead({
-  title: '设置 - 阅读器设置',
+useSeoMeta({
+  title: `设置 - 阅读器设置 - ${siteMeta.name}`,
 });
 </script>
 

@@ -17,10 +17,9 @@ defineOptions({
 });
 
 definePageMeta({
+  layout: 'reader',
   key: (route) => route.path,
   readerTheme: 'novel',
-  baseNav: true,
-  hideFooter: true,
 });
 
 const route = useRoute();
@@ -29,7 +28,6 @@ const validChapterId = computed(() => parsedParams.value.success);
 const chapterId = computed(() => (parsedParams.value.success ? parsedParams.value.data.id : 0));
 const publicApi = usePublicApi();
 const selectedChapterId = ref<number | null>(validChapterId.value ? chapterId.value : null);
-const isNavbarVisible = inject<Ref<boolean> | undefined>('isNavbarVisible', undefined);
 const { isMobile } = useDevice();
 const preloadPolicy = useReaderPreloadPolicy();
 const isChangeTheme = ref(false);
@@ -393,10 +391,10 @@ const handleNovelScroll = () => {
 onMounted(() => {
   watch(
     isMobile,
-    (mobile, _, onCleanup) => {
+    (mobile) => {
       if (mobile) return;
       window.addEventListener('scroll', handleNovelScroll, { passive: true });
-      onCleanup(() => window.removeEventListener('scroll', handleNovelScroll));
+      onWatcherCleanup(() => window.removeEventListener('scroll', handleNovelScroll));
     },
     { immediate: true },
   );
@@ -466,14 +464,6 @@ watch(isShareDialog, async (visible) => {
   if (!visible || !shareData.value) return;
   await nextTick();
   await quoteShareCardRef.value?.generateCard();
-});
-
-onMounted(() => {
-  if (isNavbarVisible) isNavbarVisible.value = false;
-});
-
-onUnmounted(() => {
-  if (isNavbarVisible) isNavbarVisible.value = true;
 });
 
 const items = computed(() => {
@@ -582,7 +572,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <div :key="String($route.params.id)">
+  <div :key="String(route.params.id)">
     <NotFoundState v-if="chapterResponseStatus === 404" @home="navigateTo('/novel')" />
     <MobileNovelReader
       v-else-if="isMobile"

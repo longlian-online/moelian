@@ -15,7 +15,7 @@ const headerVisible = useScrollReveal(true, {
   clampToDocument: true,
   animationFrame: true,
 });
-const toggleDrawer = inject<() => void>('toggle-drawer-fn', () => {});
+const { toggleDrawer } = useAppDrawer();
 const mobileSearchInput =
   useTemplateRef<Pick<HTMLInputElement, 'focus' | 'blur'>>('mobileSearchInput');
 const currentInputKey = ref(String(route.query.key ?? ''));
@@ -52,7 +52,7 @@ const navigateToSearch = (keyword?: string, replace = false) => {
     lastSyncedRouteKey = undefined;
   }
   const target = { path, query };
-  return replace ? router.replace(target) : router.push(target);
+  return navigateTo(target, { replace });
 };
 const liveSearch = useLiveSearch((keyword) => {
   if (!isListPage.value) return undefined;
@@ -97,7 +97,7 @@ const handleClearSearch = () => {
 const openMobileSearchPage = () => {
   liveSearch.cancel();
   const keyword = currentInputKey.value.trim();
-  void router.push({
+  void navigateTo({
     path: '/search',
     query: keyword ? { key: keyword } : {},
   });
@@ -108,7 +108,7 @@ const handleMobileSearchBack = () => {
     router.back();
     return;
   }
-  void router.replace('/manga');
+  void navigateTo('/manga', { replace: true });
 };
 watch(
   isMobileSearchPage,

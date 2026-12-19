@@ -41,7 +41,7 @@ const goTo = useGoTo();
 
 const chapterLength = computed(() => props.pages.length);
 
-const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
+const { readerMenu: sheet } = useMangaReaderContext();
 
 const currentIndex = ref(0);
 const travelDirection = ref<ReadingDirection>(1);
@@ -135,7 +135,7 @@ const getContainerWidth = (): number => {
   if (rootEl instanceof HTMLElement && rootEl.clientWidth > 0) {
     return rootEl.clientWidth;
   }
-  if (typeof window === 'undefined') return FALLBACK_CONTAINER_WIDTH_PX;
+  if (!import.meta.client) return FALLBACK_CONTAINER_WIDTH_PX;
   return isMobile.value
     ? window.innerWidth
     : Math.round(window.innerWidth * DESKTOP_CONTAINER_WIDTH_RATIO);
@@ -162,8 +162,7 @@ const syncPreloadWindow = (overrideVisible?: Array<number>) => {
 
   const visibleIndices =
     overrideVisible ?? [...intersectingIndices].toSorted((left, right) => left - right);
-  const viewportHeight =
-    typeof window !== 'undefined' ? window.innerHeight : FALLBACK_VIEWPORT_HEIGHT_PX;
+  const viewportHeight = import.meta.client ? window.innerHeight : FALLBACK_VIEWPORT_HEIGHT_PX;
   const policy = loader.policy.value;
 
   const targets = buildVerticalPreloadTargets({

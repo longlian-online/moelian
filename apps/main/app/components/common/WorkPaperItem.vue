@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NuxtLink } from '#components';
 import type { PublicWorkSummary } from '@moelian/contracts/public';
 
 const props = defineProps<{
@@ -6,7 +7,6 @@ const props = defineProps<{
   showType?: boolean;
 }>();
 
-const NuxtLink = resolveComponent('NuxtLink');
 const workPath = computed(
   () => `/${props.work.contentType === 'Novel' ? 'novel' : 'manga'}/${props.work.id}`,
 );

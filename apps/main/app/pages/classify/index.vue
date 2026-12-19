@@ -3,14 +3,13 @@ defineOptions({
   name: 'ClassifyIndexPage',
 });
 
-useHead({
+definePageMeta({
+  layoutClass: 'classify-layout',
+});
+
+useSeoMeta({
   title: `分类 - ${siteMeta.name}`,
-  meta: [
-    {
-      name: 'description',
-      content: '浏览所有作品分类，发现不同类型的作品。',
-    },
-  ],
+  description: '浏览所有作品分类，发现不同类型的作品。',
 });
 
 const { themeConfig } = useSiteTheme();

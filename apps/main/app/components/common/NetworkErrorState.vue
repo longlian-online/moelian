@@ -6,7 +6,7 @@ withDefaults(
     message: '连接好像断开了……\n检查一下网络，再试一次吧。',
   },
 );
-defineEmits<{ retry: []; home: [] }>();
+const emit = defineEmits<{ retry: []; home: [] }>();
 </script>
 
 <template>
@@ -24,10 +24,10 @@ defineEmits<{ retry: []; home: [] }>();
           rounded="pill"
           elevation="0"
           :loading="retrying"
-          @click="$emit('retry')"
+          @click="emit('retry')"
           >重新加载</VBtn
         >
-        <VBtn variant="text" rounded="pill" class="network-home" @click="$emit('home')">{{
+        <VBtn variant="text" rounded="pill" class="network-home" @click="emit('home')">{{
           homeLabel
         }}</VBtn>
       </div>

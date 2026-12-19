@@ -5,6 +5,7 @@ import { resolveShelfTabLocation } from '~/lib/shelf/format';
 import type { ShelfContentFilter, ShelfTab } from '~/lib/shelf/format';
 
 defineOptions({ name: 'UserShelfPage' });
+definePageMeta({ layoutClass: 'shelf-layout' });
 
 const FILTER_OPTIONS: Array<{ value: ShelfContentFilter; label: string }> = [
   { value: 'all', label: '全部' },

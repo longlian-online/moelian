@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NuxtLink } from '#components';
+
 interface Props {
   homepage?: boolean;
   coverUrl: string | null;
@@ -31,9 +33,8 @@ defineSlots<{ overlay?(): unknown }>();
 const { themeConfig } = useSiteTheme();
 const { tooltipListeners } = useGlobalTooltip();
 
-const linkComponent = computed(() =>
-  props.to ? resolveComponent('NuxtLink') : props.selectable ? 'button' : 'div',
-);
+const linkComponent = computed(() => (props.to ? NuxtLink : props.selectable ? 'button' : 'div'));
+const coverContainer = useTemplateRef<HTMLElement>('coverContainer');
 
 const resolvedCoverUrl = computed(() => {
   if (props.loading) return '';
@@ -63,7 +64,7 @@ const handleImageLoad = (src?: string | Event) => {
   let img: HTMLImageElement | null = null;
 
   if (typeof src === 'string') {
-    img = document.querySelector<HTMLImageElement>(`.book-cover-image img[src="${src}"]`);
+    img = coverContainer.value?.querySelector<HTMLImageElement>('img') ?? null;
   } else if (src instanceof Event) {
     img = src.target instanceof HTMLImageElement ? src.target : null;
   }
@@ -120,7 +121,7 @@ const handleClick = (event?: Event) => {
             <div class="book-stack-layer book-stack-back" aria-hidden="true" />
             <div class="book-stack-layer book-stack-middle" aria-hidden="true" />
           </template>
-          <div class="book-cover-main" :aria-busy="imagePending">
+          <div ref="coverContainer" class="book-cover-main" :aria-busy="imagePending">
             <Transition name="book-cover-reveal">
               <div
                 v-if="imagePending"

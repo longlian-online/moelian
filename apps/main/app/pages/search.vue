@@ -3,6 +3,7 @@ import { ContentType } from '@moelian/contracts/common';
 import type { PublicWorkListOutput } from '@moelian/contracts/public';
 
 defineOptions({ name: 'WorkSearchPage' });
+definePageMeta({ layoutClass: 'search-layout' });
 
 type SearchTab = 'all' | 'manga' | 'novel';
 
@@ -18,7 +19,6 @@ const parseTab = (value: unknown): SearchTab => {
 };
 
 const route = useRoute();
-const router = useRouter();
 const publicApi = usePublicApi();
 const { isMobile } = useDevice();
 const { themeConfig } = useSiteTheme();
@@ -35,18 +35,24 @@ const buildSearchQuery = (keyword: string, tab: SearchTab) => ({
 });
 
 const clearSearch = () => {
-  void router.replace({
-    path: '/search',
-    query: buildSearchQuery('', activeTab.value),
-  });
+  void navigateTo(
+    {
+      path: '/search',
+      query: buildSearchQuery('', activeTab.value),
+    },
+    { replace: true },
+  );
 };
 
 const selectTab = (tab: SearchTab) => {
   if (tab === activeTab.value) return;
-  void router.replace({
-    path: '/search',
-    query: buildSearchQuery(activeKey.value, tab),
-  });
+  void navigateTo(
+    {
+      path: '/search',
+      query: buildSearchQuery(activeKey.value, tab),
+    },
+    { replace: true },
+  );
 };
 
 const selectedContentType = computed<ContentType | undefined>(() =>
@@ -140,11 +146,14 @@ const activeTabLabel = computed(
 );
 
 useSeoMeta({
-  title: () => (activeKey.value ? `搜索「${activeKey.value}」 - moelian` : '站内搜索 - moelian'),
+  title: () =>
+    activeKey.value
+      ? `搜索「${activeKey.value}」 - ${siteMeta.name}`
+      : `站内搜索 - ${siteMeta.name}`,
   description: () =>
     activeKey.value
-      ? `在 moelian 搜索与「${activeKey.value}」相关的${activeTabLabel.value}作品。`
-      : '在 moelian 按书名、作者或汉化组搜索漫画与小说，并浏览大家都在看的热门作品。',
+      ? `在 ${siteMeta.name} 搜索与「${activeKey.value}」相关的${activeTabLabel.value}作品。`
+      : `在 ${siteMeta.name} 按书名、作者或汉化组搜索漫画与小说，并浏览大家都在看的热门作品。`,
 });
 </script>
 

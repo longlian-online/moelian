@@ -13,10 +13,9 @@ defineOptions({
 });
 
 definePageMeta({
+  layout: 'reader',
   key: (route) => route.path,
-  hideFooter: true,
   readerTheme: 'manga',
-  baseNav: true,
 });
 const route = useRoute();
 const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.params));
@@ -111,12 +110,6 @@ const toggleFullscreen = () => {
   }
 };
 
-provide('mangaReaderMenu', readerMenu);
-provide('mangaReaderBoundaryMessage', boundaryMessage);
-provide('mangaReaderFullscreen', toggleFullscreen);
-provide('mangaReaderTopVisible', topVisible);
-provide('mangaReaderChapterId', chapterId);
-
 const { recordProgress } = useChapterAnalytics(() => {
   const loaded = chapter.value;
   if (!loaded || !totalPageCount.value) return undefined;
@@ -173,11 +166,18 @@ const showReadingGuide = computed({
 const readerWidth = computed(() =>
   isMobile.value ? '100%' : doublePageActive.value ? '80%' : '50%',
 );
-provide('mangaReaderWidth', readerWidth);
 
-provide('pageLayout', doublePageActive);
-provide('scrollDirection', scrollDirection);
-provide('readingMode', readingMode);
+provideMangaReaderContext({
+  readerMenu,
+  boundaryMessage,
+  toggleFullscreen,
+  topVisible,
+  chapterId,
+  readerWidth,
+  doublePageActive,
+  scrollDirection,
+  readingMode,
+});
 
 // 双页模式仅支持横向翻页，启用时锁定横向滚动。
 watch(
@@ -416,7 +416,7 @@ useSeoMeta({
       :right-to-left="readingMode"
       :width="readerWidth"
     />
-    <div :key="`${String($route.params.id)}:${readerRestoreKey}`" class="manga-reader-surface">
+    <div :key="`${String(route.params.id)}:${readerRestoreKey}`" class="manga-reader-surface">
       <MangaDoublePageReader
         v-if="doublePageActive"
         :chapters

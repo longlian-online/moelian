@@ -8,7 +8,7 @@ const DRAWER_LINKS = [
 ] as const;
 
 const route = useRoute();
-const drawer = inject('drawer-state', ref(false));
+const { drawer } = useAppDrawer();
 const authStore = useUserAuthStore();
 const { user, signingOut } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();

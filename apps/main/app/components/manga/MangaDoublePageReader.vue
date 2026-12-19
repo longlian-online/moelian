@@ -23,8 +23,7 @@ const emit = defineEmits<{
   pageBoundary: [edge: 'start' | 'end'];
 }>();
 
-const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
-const readingMode = inject('readingMode') as Ref<boolean>;
+const { readerMenu: sheet, readingMode } = useMangaReaderContext();
 
 const totalSpreads = computed(() => Math.ceil(props.pages.length / 2));
 

@@ -18,7 +18,7 @@ const props = defineProps<{
   navigateToChapter: (chapter: PublicWorkChapterItem) => void;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   retry: [];
   'update:selectedChapterId': [value: number | null];
   openThemeSetting: [];
@@ -94,7 +94,7 @@ defineSlots<{ afterContent?(): unknown }>();
               </template>
             </VBreadcrumbs>
           </ClientOnly>
-          <VBtn elevation="0" prepend-icon="mdi:cog" @click="$emit('openThemeSetting')"
+          <VBtn elevation="0" prepend-icon="mdi:cog" @click="emit('openThemeSetting')"
             >阅读设置</VBtn
           >
         </div>
@@ -105,8 +105,8 @@ defineSlots<{ afterContent?(): unknown }>();
             :loading
             :load-failed
             :restoring-progress
-            @retry="$emit('retry')"
-            @share="$emit('shareSelection', $event)"
+            @retry="emit('retry')"
+            @share="emit('shareSelection', $event)"
           />
           <slot name="afterContent" />
           <div class="d-flex justify-space-between align-center">
@@ -128,7 +128,7 @@ defineSlots<{ afterContent?(): unknown }>();
               :items="chapters"
               item-value="id"
               item-title="title"
-              @update:model-value="$emit('update:selectedChapterId', $event)"
+              @update:model-value="emit('update:selectedChapterId', $event)"
             >
               <template #selection="{ item }">
                 <span class="selection-text-ellipsis">
@@ -239,7 +239,7 @@ defineSlots<{ afterContent?(): unknown }>();
       @click="nextChapter && navigateToChapter(nextChapter)"
       ><VIcon icon="mdi:chevron-right" /><span>下一章</span></VBtn
     >
-    <VBtn class="novel-action-button" stacked variant="text" @click="$emit('openThemeSetting')">
+    <VBtn class="novel-action-button" stacked variant="text" @click="emit('openThemeSetting')">
       <VIcon icon="mdi:cog-outline" /><span>设置</span>
     </VBtn>
     <VBtn

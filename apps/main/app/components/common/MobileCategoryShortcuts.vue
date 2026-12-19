@@ -70,11 +70,11 @@ watch([shortcutList, entries, () => props.selectedTags], centerSelectedShortcut,
 watch(entries, updateShortcutEnd, { flush: 'post' });
 watch(
   shortcutList,
-  (list, _, onCleanup) => {
+  (list) => {
     if (!list) return;
     const observer = new ResizeObserver(updateShortcutEnd);
     observer.observe(list);
-    onCleanup(() => observer.disconnect());
+    onWatcherCleanup(() => observer.disconnect());
   },
   { flush: 'post' },
 );

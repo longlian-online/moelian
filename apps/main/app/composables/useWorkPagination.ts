@@ -7,7 +7,7 @@ export const useWorkPagination = (options: {
   pending?: MaybeRefOrGetter<boolean>;
   requestPage: (page: number, signal: AbortSignal) => Promise<PublicWorkListOutput>;
 }) => {
-  const additions = ref<Array<PublicWorkSummary>>([]);
+  const additions = shallowRef<Array<PublicWorkSummary>>([]);
   const revision = ref(0);
   let page = 1;
   let exhausted = false;
@@ -52,7 +52,7 @@ export const useWorkPagination = (options: {
         ids.add(work.id);
         return true;
       });
-      additions.value.push(...next);
+      additions.value = [...additions.value, ...next];
       page++;
       exhausted = result.items.length === 0 || works.value.length >= result.total;
       done(exhausted ? 'empty' : 'ok');
