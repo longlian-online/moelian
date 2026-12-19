@@ -82,7 +82,7 @@ const {
 } = await useAsyncData(
   () => `web-search:${searchResetKey.value}`,
   (_, { signal }) => requestSearchPage(1, signal),
-  { lazy: true },
+  { lazy: true, enabled: () => activeKey.value.length > 0 },
 );
 
 const searchLoading = computed(
@@ -118,7 +118,7 @@ const {
 } = await useAsyncData(
   'search-popular-manga',
   () => publicApi.works.popular({ query: { contentType: ContentType.Manga, limit: 4 } }),
-  { lazy: true, immediate: showPopularManga.value },
+  { lazy: true, enabled: showPopularManga },
 );
 
 const {
@@ -129,15 +129,8 @@ const {
 } = await useAsyncData(
   'search-popular-novel',
   () => publicApi.works.popular({ query: { contentType: ContentType.Novel, limit: 4 } }),
-  { lazy: true, immediate: showPopularNovel.value },
+  { lazy: true, enabled: showPopularNovel },
 );
-
-watch(showPopularManga, (visible) => {
-  if (visible && popularMangaStatus.value === 'idle') void refreshPopularManga();
-});
-watch(showPopularNovel, (visible) => {
-  if (visible && popularNovelStatus.value === 'idle') void refreshPopularNovel();
-});
 
 const popularMangaWorks = computed(() => popularMangaResponse.value ?? []);
 const popularNovelWorks = computed(() => popularNovelResponse.value ?? []);

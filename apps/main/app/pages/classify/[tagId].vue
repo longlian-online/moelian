@@ -4,7 +4,6 @@ import type { PublicTagItem, PublicWorkListOutput } from '@moelian/contracts/pub
 
 const route = useRoute();
 const router = useRouter();
-const publicApi = usePublicApi();
 const parsedTagParams = computed(() => PublicTagIdParamsSchema.safeParse(route.params));
 const validTagId = computed(() => parsedTagParams.value.success);
 const routeTagId = computed<number | null>(() =>
@@ -17,9 +16,8 @@ const {
   status: tagStatus,
   error: tagError,
   refresh: refreshTags,
-} = await useAsyncData('public-tags', () => publicApi.tags.listAll(), {
-  lazy: true,
-  immediate: validTagId.value,
+} = await usePublicTags({
+  enabled: validTagId,
 });
 const tagPending = computed(
   () => validTagId.value && (tagStatus.value === 'idle' || tagStatus.value === 'pending'),

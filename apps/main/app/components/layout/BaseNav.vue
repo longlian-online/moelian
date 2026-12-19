@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const route = useRoute();
 const router = useRouter();
-const store = useWebWorkStore();
+const workListLoading = useState<boolean>('work-list-loading', () => false);
 const authStore = useUserAuthStore();
 const { user, loading: authLoading } = storeToRefs(authStore);
 const { openDialog: openAccountDialog } = useUserAccountDialogStore();
@@ -21,8 +21,8 @@ const mobileSearchInput =
 const currentInputKey = ref(String(route.query.key ?? ''));
 const isMobileSearchPage = computed(() => compact.value && route.path === '/search');
 const barHeight = computed(() => (compact.value ? 56 : 64));
-const currentLoading = computed(() =>
-  route.path.startsWith('/novel') ? store.novelIsLoading : store.mangaIsLoading,
+const currentLoading = computed(
+  () => (route.path === '/manga' || route.path === '/novel') && workListLoading.value,
 );
 
 const isListPage = computed(

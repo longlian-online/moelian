@@ -19,27 +19,30 @@ const createRecommendationCache = (): RecommendationCache => ({
   inflight: undefined,
 });
 
-// 无 Nuxt 实例的单测环境回退缓存；运行期通过 useState 做到请求级隔离与客户端共享。
+// 缓存含不可序列化的 inflight Promise，按 NuxtApp 实例存于 WeakMap，无 Nuxt 实例单测则回退局部缓存。
+const clientCacheByNuxtApp = new WeakMap<object, RecommendationCache>();
 let fallbackClientCache = createRecommendationCache();
 
 export const resetSearchRecommendationCache = () => {
   fallbackClientCache = createRecommendationCache();
-  if (tryUseNuxtApp()) {
-    useState<RecommendationCache>(
-      'search-suggestions:recommendations-cache',
-      createRecommendationCache,
-    ).value = createRecommendationCache();
+  const nuxtApp = tryUseNuxtApp();
+  if (nuxtApp) {
+    clientCacheByNuxtApp.delete(nuxtApp);
   }
 };
 
 const resolveSharedClientCache = (): RecommendationCache => {
-  if (tryUseNuxtApp()) {
-    return useState<RecommendationCache>(
-      'search-suggestions:recommendations-cache',
-      createRecommendationCache,
-    ).value;
+  const nuxtApp = tryUseNuxtApp();
+  if (!nuxtApp) {
+    return fallbackClientCache;
   }
-  return fallbackClientCache;
+  const existing = clientCacheByNuxtApp.get(nuxtApp);
+  if (existing) {
+    return existing;
+  }
+  const created = createRecommendationCache();
+  clientCacheByNuxtApp.set(nuxtApp, created);
+  return created;
 };
 
 const defaultSearchRequest: SearchRequest = (key, signal) =>

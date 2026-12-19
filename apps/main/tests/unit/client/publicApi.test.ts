@@ -1,8 +1,8 @@
 import { ORPCError, ResponseError } from '@orpc/client';
 import { describe, expect, it, vi } from 'vitest';
 
+import { resolveApiBaseUrl } from '#shared/utils/api-endpoint';
 import { createPublicApiClient } from '~/composables/usePublicApi';
-import { resolveApiBaseUrl } from '~/lib/orpc/endpoint';
 import {
   extractOrpcErrorCode,
   extractOrpcErrorStatus,

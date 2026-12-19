@@ -13,14 +13,8 @@ useHead({
   ],
 });
 
-const publicApi = usePublicApi();
 const { themeConfig } = useSiteTheme();
-const {
-  data,
-  pending: isPending,
-  error,
-  refresh,
-} = useAsyncData('public-tags', () => publicApi.tags.listAll());
+const { data, pending: isPending, error, refresh } = await usePublicTags();
 
 const categories = computed(() => data.value ?? []);
 </script>

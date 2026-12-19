@@ -2,8 +2,8 @@ import { createORPCClient } from '@orpc/client';
 import type { ContractRouterClient } from '@orpc/contract';
 import { OpenAPILink } from '@orpc/openapi/fetch';
 
+import { resolveApiBaseUrl, resolveApiEndpoint } from '#shared/utils/api-endpoint';
 import { userContract } from '@moelian/contracts/user';
-import { resolveApiBaseUrl, resolveApiEndpoint } from '~/lib/orpc/endpoint';
 
 interface UserApiClientContext {
   keepalive?: boolean;

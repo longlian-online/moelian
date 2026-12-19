@@ -4,13 +4,8 @@ import type { PublicTagItem } from '@moelian/contracts/public';
 const props = defineProps<{ selectedTags: Array<string> }>();
 const emit = defineEmits<{ select: [tag: string | undefined] }>();
 
-const publicApi = usePublicApi();
 const { themeConfig } = useSiteTheme();
-const { data, status, error, refresh } = useAsyncData(
-  'public-tags',
-  () => publicApi.tags.listAll(),
-  { lazy: true },
-);
+const { data, status, error, refresh } = usePublicTags();
 const categories = computed(() => data.value ?? []);
 const { ready, shortcuts, visibleIds, restore, toggle } = useCategoryShortcuts(categories);
 const managing = ref(false);

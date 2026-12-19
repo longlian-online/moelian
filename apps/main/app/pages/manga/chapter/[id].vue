@@ -156,6 +156,7 @@ const readingGuideMode = computed<ReadingGuideMode>(() => {
 const seenReadingGuides = useCookie<Array<ReadingGuideMode>>('manga-reading-guides', {
   default: () => [],
   maxAge: 60 * 60 * 24 * 365,
+  sameSite: 'lax',
 });
 const hasSeenReadingGuide = computed(() =>
   seenReadingGuides.value.includes(readingGuideMode.value),

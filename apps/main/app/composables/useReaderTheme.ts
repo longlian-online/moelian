@@ -60,6 +60,7 @@ export const useReaderTheme = () => {
 
   const themeChoice = useCookie<'green' | keyof typeof READER_THEME_PRESETS>('reader-theme', {
     maxAge: 60 * 60 * 24 * 365,
+    sameSite: 'lax',
     default: () => 'green',
   });
 
