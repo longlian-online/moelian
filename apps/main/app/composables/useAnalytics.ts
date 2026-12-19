@@ -53,7 +53,8 @@ export const useWorkDetailAnalytics = (
       [() => route.path, getLoadedId],
       ([path, id], previous) => {
         if (path !== previous[0]) reported = false;
-        if (reported || !id || id !== Number(route.params.id)) return;
+        const routeId = 'id' in route.params ? Number(route.params.id) : Number.NaN;
+        if (reported || !id || id !== routeId) return;
         reported = true;
 
         void reportAnalyticsEvent(
@@ -92,7 +93,8 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
 
   const startAttempt = () => {
     const chapter = getLoadedChapter();
-    if (!chapter || chapter.chapterId !== Number(route.params.id)) return undefined;
+    const routeId = 'id' in route.params ? Number(route.params.id) : Number.NaN;
+    if (!chapter || chapter.chapterId !== routeId) return undefined;
     if (attempt) return attempt;
 
     const current = getReadingSession(session.value, chapter.workId);
