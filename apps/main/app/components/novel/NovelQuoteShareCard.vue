@@ -296,6 +296,21 @@ const sharePoster = async () => {
   }
 };
 
+watch(
+  [
+    posterCanvas,
+    () => props.quote,
+    () => props.title,
+    () => props.author,
+    () => props.chapterLabel,
+    () => props.shareUrl,
+  ],
+  () => {
+    void generateCard();
+  },
+  { flush: 'post' },
+);
+
 onMounted(() => {
   canSystemShare.value = canSharePosterImage();
 });

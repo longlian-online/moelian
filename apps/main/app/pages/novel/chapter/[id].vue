@@ -54,9 +54,6 @@ const openWorkShare = async () => {
 };
 
 const shareData = ref<NovelShareData | null>(null);
-const quoteShareCardRef = useTemplateRef<{ generateCard: () => Promise<void> }>(
-  'quoteShareCardRef',
-);
 let initialNovelPosition: NovelReadingPosition | null = null;
 let hasRestoredNovelPosition = false;
 let hasScrolledAwayFromTop = false;
@@ -460,12 +457,6 @@ const openSharePoster = (quote: string) => {
   trackNovelQuoteShare(work.id, chapter.id);
 };
 
-watch(isShareDialog, async (visible) => {
-  if (!visible || !shareData.value) return;
-  await nextTick();
-  await quoteShareCardRef.value?.generateCard();
-});
-
 const items = computed(() => {
   const breadcrumbItems = [
     {
@@ -656,12 +647,7 @@ useSeoMeta({
     />
 
     <VDialog v-model="isShareDialog" max-width="560" scrollable>
-      <LazyNovelQuoteShareCard
-        v-if="shareData"
-        ref="quoteShareCardRef"
-        v-bind="shareData"
-        @close="isShareDialog = false"
-      />
+      <LazyNovelQuoteShareCard v-if="shareData" v-bind="shareData" @close="isShareDialog = false" />
     </VDialog>
   </div>
 </template>
