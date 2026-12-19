@@ -5,7 +5,7 @@ const config: KnipConfig = {
     '.': {
       // 根工作区不再直接托管 Nuxt 应用，显式关闭以避免旧分支残留的根 .nuxt/ 污染全仓自动导入解析
       nuxt: false,
-      entry: ['tests/lint/**/*.spec.ts'],
+      entry: ['tests/lint/**/*.spec.ts', 'scripts/backfill-*.mts'],
       ignoreBinaries: ['orb'],
     },
     'apps/main': {

@@ -36,6 +36,7 @@
     "@electric-sql/pglite": "catalog:test",
     "@moelian/contracts": "workspace:*",
     "@moelian/db": "workspace:*",
+    "@moelian/upload-engine": "workspace:*",
     "@types/bcrypt": "catalog:types",
     "@types/node": "catalog:types",
     "@typescript/native": "catalog:types",
@@ -43,6 +44,7 @@
     "@vitest/ui": "catalog:test",
     "bcrypt": "catalog:utils",
     "citty": "catalog:cli",
+    "cos-nodejs-sdk-v5": "catalog:utils",
     "cspell": "catalog:lint",
     "eslint-plugin-better-tailwindcss": "catalog:lint",
     "eslint-plugin-regexp": "catalog:lint",
@@ -54,6 +56,7 @@
     "oxlint-plugin-vize": "catalog:lint",
     "oxlint-tsgolint": "catalog:lint",
     "picocolors": "catalog:cli",
+    "sharp": "catalog:utils",
     "typescript": "catalog:types",
     "vitest": "catalog:test"
   },
