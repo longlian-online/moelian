@@ -79,7 +79,7 @@ defineSlots<{ afterContent?(): unknown }>();
 
 <template>
   <VContainer width="50%" class="desktop-novel-reader">
-    <VSheet elevation="0" class="pa-0">
+    <VSheet elevation="0" color="transparent" class="pa-0">
       <div class="bar">
         <div class="novel-bar-spacer" aria-hidden="true" />
         <div
@@ -99,7 +99,7 @@ defineSlots<{ afterContent?(): unknown }>();
           >
         </div>
 
-        <VSheet elevation="1" class="pa-6">
+        <VSheet elevation="0" class="novel-content-sheet pa-6">
           <NovelReadingContent
             :loaded-content
             :loading
@@ -288,11 +288,19 @@ defineSlots<{ afterContent?(): unknown }>();
   height: 64px;
   z-index: 20;
   transform: translateX(-50%);
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
   background: rgb(var(--v-theme-surface));
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
   transition:
     transform 0.22s ease,
     opacity 0.22s ease;
+}
+.novel-content-sheet {
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
 }
 .novel-bar--hidden {
   transform: translate(-50%, -105%);
@@ -322,7 +330,7 @@ defineSlots<{ afterContent?(): unknown }>();
   border-radius: 14px;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.07);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
 }
 .novel-catalog {
   background: rgb(var(--v-theme-surface));

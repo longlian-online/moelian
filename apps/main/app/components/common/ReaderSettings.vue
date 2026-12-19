@@ -113,12 +113,18 @@ watch(tab, (next, previous) => {
 
 <style scoped>
 :global(.v-dialog > .v-overlay__content.reader-settings-dialog) {
-  height: 400px;
+  height: min(448px, calc(100dvh - 48px));
+}
+@media (max-width: 959px) {
+  :global(.v-dialog > .v-overlay__content.reader-settings-dialog) {
+    height: min(592px, calc(100dvh - 48px));
+  }
 }
 @media (max-width: 599px) {
   :global(.v-dialog > .v-overlay__content.reader-settings-dialog) {
     width: calc(100% - 32px);
     max-width: 420px;
+    height: min(736px, calc(100dvh - 32px));
     margin: 16px;
   }
 }
