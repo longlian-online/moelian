@@ -11,13 +11,13 @@ describe('useTipStore', () => {
 
   it('保留 timeout: -1 作为持久化提示，不回退到默认 3000ms', () => {
     const store = useTipStore();
-    store.show('正在上传...', { timeout: -1, color: 'info', icon: 'mdi-upload' });
+    store.show('正在上传...', { timeout: -1, color: 'info', icon: 'mdi:upload' });
 
     expect(store.isVisible).toBe(true);
     expect(store.message).toBe('正在上传...');
     expect(store.timeout).toBe(-1);
     expect(store.color).toBe('info');
-    expect(store.icon).toBe('mdi-upload');
+    expect(store.icon).toBe('mdi:upload');
   });
 
   it('未传或传入 0 / 空字符串时回退到默认值', () => {
@@ -27,6 +27,6 @@ describe('useTipStore', () => {
     expect(store.timeout).toBe(3000);
     expect(store.color).toBe('success');
     expect(store.location).toBe('top');
-    expect(store.icon).toBe('mdi-check');
+    expect(store.icon).toBe('mdi:check');
   });
 });

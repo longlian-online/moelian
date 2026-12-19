@@ -286,7 +286,7 @@ useSeoMeta({
         >
           <span class="mobile-filter-tab-text">{{ mobileTypeLabel }}</span>
           <VIcon
-            :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+            :icon="drawerOpen ? 'mdi:chevron-up' : 'mdi:chevron-down'"
             size="16"
             aria-hidden="true"
           />
@@ -302,7 +302,7 @@ useSeoMeta({
         >
           <span class="mobile-filter-tab-text">{{ mobileGenreLabel }}</span>
           <VIcon
-            :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+            :icon="drawerOpen ? 'mdi:chevron-up' : 'mdi:chevron-down'"
             size="16"
             aria-hidden="true"
           />
@@ -318,7 +318,7 @@ useSeoMeta({
         >
           <span class="mobile-filter-tab-text">{{ mobileEndingLabel }}</span>
           <VIcon
-            :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+            :icon="drawerOpen ? 'mdi:chevron-up' : 'mdi:chevron-down'"
             size="16"
             aria-hidden="true"
           />
@@ -401,7 +401,7 @@ useSeoMeta({
             aria-label="关闭筛选"
             @click="drawerOpen = false"
           >
-            <VIcon icon="mdi-close" size="20" aria-hidden="true" />
+            <VIcon icon="mdi:close" size="20" aria-hidden="true" />
           </button>
         </header>
 

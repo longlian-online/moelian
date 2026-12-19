@@ -19,7 +19,7 @@ const visible = ref(false);
     :label="label ?? '密码'"
     :name="name ?? 'password'"
     :placeholder
-    :prepend-inner-icon="prependInnerIcon ?? 'mdi-lock-outline'"
+    :prepend-inner-icon="prependInnerIcon ?? 'mdi:lock-outline'"
     :type="visible ? 'text' : 'password'"
     :autocomplete="autocomplete ?? 'new-password'"
     :disabled
@@ -34,7 +34,7 @@ const visible = ref(false);
   >
     <template #append-inner>
       <VBtn
-        :icon="visible ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
+        :icon="visible ? 'mdi:eye-off-outline' : 'mdi:eye-outline'"
         :aria-label="visible ? '隐藏密码' : '显示密码'"
         :disabled
         density="compact"

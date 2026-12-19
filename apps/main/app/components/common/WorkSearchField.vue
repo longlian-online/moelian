@@ -128,7 +128,7 @@ defineExpose({ focus: () => field.value?.focus() });
             <template #append-inner>
               <VBtn
                 type="button"
-                icon="mdi-magnify"
+                icon="mdi:magnify"
                 variant="text"
                 size="small"
                 aria-label="搜索"
@@ -182,7 +182,7 @@ defineExpose({ focus: () => field.value?.focus() });
               class="suggestion-cover"
             >
               <template #error
-                ><VIcon icon="mdi-book-open-page-variant-outline" aria-hidden="true"
+                ><VIcon icon="mdi:book-open-page-variant-outline" aria-hidden="true"
               /></template>
             </VImg>
             <span class="suggestion-copy">

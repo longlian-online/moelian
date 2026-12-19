@@ -45,7 +45,7 @@ watch(visible, async (open, prevOpen) => {
           aria-label="关闭简介"
           @click="visible = false"
         >
-          <VIcon icon="mdi-close" size="18" />
+          <VIcon icon="mdi:close" size="18" />
         </button>
       </header>
 

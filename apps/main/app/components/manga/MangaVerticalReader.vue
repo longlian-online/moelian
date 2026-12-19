@@ -37,7 +37,7 @@ const { isMobile } = useDevice();
 
 const containerRef = useTemplateRef<{ $el?: unknown }>('containerRef');
 
-const goTo = useVGoTo();
+const goTo = useGoTo();
 
 const chapterLength = computed(() => props.pages.length);
 
@@ -448,7 +448,7 @@ onBeforeUnmount(() => {
           @end="onSliderEnd"
         >
           <template #append>
-            <div class="ms-2 text-body-2">{{ currentIndex + 1 }}/{{ chapterLength }}</div>
+            <div class="ms-2 text-body-medium">{{ currentIndex + 1 }}/{{ chapterLength }}</div>
           </template>
           <template #thumb-label>
             {{ currentIndex + 1 }}

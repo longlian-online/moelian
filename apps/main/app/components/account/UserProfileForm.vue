@@ -62,7 +62,7 @@ const submit = async () => {
       label="昵称"
       name="nickname"
       placeholder="1-24 个字符"
-      prepend-inner-icon="mdi-badge-account-horizontal-outline"
+      prepend-inner-icon="mdi:badge-account-horizontal-outline"
       :maxlength="24"
       :disabled="busy"
       :error-messages="errors.nickname"

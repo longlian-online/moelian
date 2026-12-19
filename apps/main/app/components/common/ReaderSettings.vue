@@ -29,18 +29,18 @@ watch(tab, (next, previous) => {
   <VCard elevation="0" :class="{ 'reader-settings--dialog overflow-hidden': closable }">
     <VToolbar title="设置" color="surface">
       <template v-if="closable" #append>
-        <VBtn icon="mdi-close" aria-label="关闭设置" @click="$emit('close')" />
+        <VBtn icon="mdi:close" aria-label="关闭设置" @click="$emit('close')" />
       </template>
       <template #prepend>
-        <VIcon icon="mdi-cog" class="mx-2" />
+        <VIcon icon="mdi:cog" class="mx-2" />
       </template>
     </VToolbar>
 
     <div class="reader-settings-body">
       <VTabs v-model="tab" class="reader-settings-tabs" color="primary" direction="vertical">
-        <VTab prepend-icon="mdi-image-multiple" text="漫画设置" value="manga" />
-        <VTab prepend-icon="mdi-book" text="小说设置" value="novel" />
-        <VTab prepend-icon="mdi-eye-outline" text="显示设置" value="display" />
+        <VTab prepend-icon="mdi:image-multiple" text="漫画设置" value="manga" />
+        <VTab prepend-icon="mdi:book" text="小说设置" value="novel" />
+        <VTab prepend-icon="mdi:eye-outline" text="显示设置" value="display" />
       </VTabs>
       <VDivider vertical />
       <div class="reader-settings-content">

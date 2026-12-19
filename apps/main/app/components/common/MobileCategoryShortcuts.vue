@@ -156,7 +156,7 @@ onMounted(restore);
           >
             <span class="shortcut-thumbnail" aria-hidden="true">
               <span class="shortcut-cover shortcut-add-cover">
-                <VIcon icon="mdi-plus" size="24" />
+                <VIcon icon="mdi:plus" size="24" />
               </span>
             </span>
             <span class="shortcut-name">添加分类</span>
@@ -173,13 +173,13 @@ onMounted(restore);
           @click="activatorProps.onClick"
         >
           <span class="shortcut-add-icon" aria-hidden="true">
-            <VIcon icon="mdi-plus" size="15" />
+            <VIcon icon="mdi:plus" size="15" />
           </span>
         </button>
       </template>
       <VCard class="category-manager" color="#fffbf4">
         <VToolbar color="#f4e6d3">
-          <VBtn icon="mdi-arrow-left" aria-label="返回书架" @click="managing = false" />
+          <VBtn icon="mdi:arrow-left" aria-label="返回书架" @click="managing = false" />
           <VToolbarTitle :id="managerTitleId">全部分类</VToolbarTitle>
           <VBtn @click="managing = false">完成</VBtn>
         </VToolbar>
@@ -206,7 +206,7 @@ onMounted(restore);
             <VListItemSubtitle>{{ category.workTotal }} 部作品</VListItemSubtitle>
             <template #append>
               <VBtn
-                :icon="visibleIdSet.has(category.id) ? 'mdi-minus' : 'mdi-plus'"
+                :icon="visibleIdSet.has(category.id) ? 'mdi:minus' : 'mdi:plus'"
                 :variant="visibleIdSet.has(category.id) ? 'text' : 'tonal'"
                 :aria-label="`${visibleIdSet.has(category.id) ? '移除' : '添加'}${category.name}`"
                 @click="toggleShortcut(category)"

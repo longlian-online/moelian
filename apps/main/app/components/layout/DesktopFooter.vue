@@ -52,7 +52,7 @@ const channels = [
                 aria-label="复制投稿邮箱"
                 @click="copySubmissionEmail"
               >
-                <VIcon icon="mdi-content-copy" size="14" />
+                <VIcon icon="mdi:content-copy" size="14" />
               </VBtn>
             </p>
             <p>接受原创小说、原创漫画，以及个人或汉化组汉化的漫画、小说。</p>

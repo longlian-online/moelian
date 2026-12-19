@@ -23,7 +23,7 @@ export const useTipStore = defineStore('toast', () => {
       timeout.value =
         options.timeout !== undefined && options.timeout !== 0 ? options.timeout : 3000;
       location.value = options.location ?? 'top';
-      icon.value = options.icon && options.icon.length > 0 ? options.icon : 'mdi-check';
+      icon.value = options.icon && options.icon.length > 0 ? options.icon : 'mdi:check';
       isVisible.value = true;
     }
   };

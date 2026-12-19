@@ -1,0 +1,39 @@
+@layer vuetify-core {
+  @layer reset, base;
+}
+@layer vuetify-components, vuetify-overrides, vuetify-utilities, vuetify-final;
+
+/* 补齐 Vuetify 4 移除的最小块级/原生按钮 reset，固定在最低级联层避免压过组件与业务样式。 */
+@layer vuetify-core.reset {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p,
+  figure,
+  blockquote,
+  dl,
+  dd {
+    margin: 0;
+  }
+
+  ul,
+  ol {
+    margin: 0;
+    padding: 0;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    background-color: transparent;
+    border-style: none;
+  }
+
+  button {
+    padding: 0;
+  }
+}

@@ -204,7 +204,7 @@ const handleSubmit = async () => {
     if (code === 'TOO_MANY_REQUESTS' || extractOrpcErrorStatus(error) === 429) {
       $tip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
         color: 'error',
-        icon: 'mdi-alert-circle',
+        icon: 'mdi:alert-circle',
       });
       return;
     }
@@ -213,11 +213,11 @@ const handleSubmit = async () => {
       pendingRequest = undefined;
       await loadTags(true);
       staleNotice.value = '部分分类已更新，已为你保留仍有效的选择，请重新确认后再提交。';
-      $tip('部分分类已更新，请重新确认后再提交', { color: 'warning', icon: 'mdi-alert-circle' });
+      $tip('部分分类已更新，请重新确认后再提交', { color: 'warning', icon: 'mdi:alert-circle' });
       return;
     }
 
-    $tip('似乎出了些问题...', { color: 'error', icon: 'mdi-alert-circle' });
+    $tip('似乎出了些问题...', { color: 'error', icon: 'mdi:alert-circle' });
   } finally {
     submitting.value = false;
   }

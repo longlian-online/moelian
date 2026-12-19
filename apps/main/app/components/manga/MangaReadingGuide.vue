@@ -22,10 +22,10 @@ const visible = defineModel<boolean>({ required: true });
       <VContainer class="reading-guide-header" :width :fluid="width === '100%'">
         <h2>漫画阅读手势</h2>
         <span class="reading-guide-settings-icon" aria-hidden="true">
-          <VIcon icon="mdi-cog-outline" size="24" />
+          <VIcon icon="mdi:cog-outline" size="24" />
         </span>
         <div class="reading-guide-settings-tip">
-          <VIcon icon="mdi-arrow-up" size="20" aria-hidden="true" />
+          <VIcon icon="mdi:arrow-up" size="20" aria-hidden="true" />
           <p>点右上角的设置，可切换纵向单页、横向单页或双页。</p>
           <p>左右滚动或双页时，可在「翻页方向」开启日漫模式。</p>
         </div>
@@ -37,23 +37,23 @@ const visible = defineModel<boolean>({ required: true });
         :fluid="width === '100%'"
       >
         <div v-if="vertical" class="reading-guide-zone reading-guide-zone--menu">
-          <VIcon icon="mdi-gesture-tap" size="32" />
+          <VIcon icon="mdi:gesture-tap" size="32" />
           <strong>点按画面</strong>
           <span>显示或隐藏菜单</span>
         </div>
         <template v-else>
           <div class="reading-guide-zone">
-            <VIcon icon="mdi-chevron-left" size="32" />
+            <VIcon icon="mdi:chevron-left" size="32" />
             <strong>左侧</strong>
             <span>{{ rightToLeft ? '下一页' : '上一页' }}</span>
           </div>
           <div class="reading-guide-zone reading-guide-zone--menu">
-            <VIcon icon="mdi-gesture-tap" size="32" />
+            <VIcon icon="mdi:gesture-tap" size="32" />
             <strong>中间</strong>
             <span>开关菜单</span>
           </div>
           <div class="reading-guide-zone">
-            <VIcon icon="mdi-chevron-right" size="32" />
+            <VIcon icon="mdi:chevron-right" size="32" />
             <strong>右侧</strong>
             <span>{{ rightToLeft ? '上一页' : '下一页' }}</span>
           </div>

@@ -90,11 +90,11 @@ defineSlots<{ afterContent?(): unknown }>();
           <ClientOnly>
             <VBreadcrumbs :items="breadcrumbItems" class="custom-breadcrumbs">
               <template #divider>
-                <VIcon icon="mdi-chevron-right" />
+                <VIcon icon="mdi:chevron-right" />
               </template>
             </VBreadcrumbs>
           </ClientOnly>
-          <VBtn elevation="0" prepend-icon="mdi-cog" @click="$emit('openThemeSetting')"
+          <VBtn elevation="0" prepend-icon="mdi:cog" @click="$emit('openThemeSetting')"
             >阅读设置</VBtn
           >
         </div>
@@ -112,7 +112,7 @@ defineSlots<{ afterContent?(): unknown }>();
           <div class="d-flex justify-space-between align-center">
             <VBtn
               elevation="0"
-              prepend-icon="mdi-chevron-left"
+              prepend-icon="mdi:chevron-left"
               :disabled="isFirstChapter"
               variant="text"
               @click="prevChapter && navigateToChapter(prevChapter)"
@@ -132,21 +132,21 @@ defineSlots<{ afterContent?(): unknown }>();
             >
               <template #selection="{ item }">
                 <span class="selection-text-ellipsis">
-                  {{ item.raw.title ?? '' }}
+                  {{ item.title ?? '' }}
                 </span>
               </template>
               <template #item="{ props: itemProps, item }">
                 <VListItem
                   v-bind="itemProps"
-                  :to="`/novel/chapter/${item.raw.id}`"
-                  :title="`${item.raw.title}`"
+                  :to="`/novel/chapter/${item.id}`"
+                  :title="`${item.title}`"
                 />
               </template>
             </VSelect>
 
             <VBtn
               elevation="0"
-              append-icon="mdi-chevron-right"
+              append-icon="mdi:chevron-right"
               variant="text"
               :disabled="isLastChapter"
               @click="nextChapter && navigateToChapter(nextChapter)"
@@ -158,7 +158,7 @@ defineSlots<{ afterContent?(): unknown }>();
             <VBtn
               elevation="0"
               class="d-flex justify-center"
-              prepend-icon="mdi-home"
+              prepend-icon="mdi:home"
               variant="text"
               to="/novel"
               >返回主页</VBtn
@@ -177,7 +177,7 @@ defineSlots<{ afterContent?(): unknown }>();
       aria-label="上一章"
       :disabled="isFirstChapter"
       @click="prevChapter && navigateToChapter(prevChapter)"
-      ><VIcon icon="mdi-chevron-left" /><span>上一章</span></VBtn
+      ><VIcon icon="mdi:chevron-left" /><span>上一章</span></VBtn
     >
     <VMenu
       v-model="catalogVisible"
@@ -193,14 +193,14 @@ defineSlots<{ afterContent?(): unknown }>();
           variant="text"
           title="目录"
           aria-label="打开章节目录"
-          ><VIcon icon="mdi-format-list-bulleted" /><span>目录</span></VBtn
+          ><VIcon icon="mdi:format-list-bulleted" /><span>目录</span></VBtn
         >
       </template>
       <VCard class="novel-catalog" width="360" max-width="80vw">
         <div class="novel-catalog-heading">
           <span>章节目录 · {{ chapters.length }} 章</span
           ><VBtn
-            icon="mdi-close"
+            icon="mdi:close"
             size="small"
             variant="text"
             aria-label="关闭目录"
@@ -237,10 +237,10 @@ defineSlots<{ afterContent?(): unknown }>();
       aria-label="下一章"
       :disabled="isLastChapter"
       @click="nextChapter && navigateToChapter(nextChapter)"
-      ><VIcon icon="mdi-chevron-right" /><span>下一章</span></VBtn
+      ><VIcon icon="mdi:chevron-right" /><span>下一章</span></VBtn
     >
     <VBtn class="novel-action-button" stacked variant="text" @click="$emit('openThemeSetting')">
-      <VIcon icon="mdi-cog-outline" /><span>设置</span>
+      <VIcon icon="mdi:cog-outline" /><span>设置</span>
     </VBtn>
     <VBtn
       class="novel-action-button"
@@ -249,7 +249,7 @@ defineSlots<{ afterContent?(): unknown }>();
       to="/novel"
       title="返回主页"
       aria-label="返回小说主页"
-      ><VIcon icon="mdi-home-outline" /><span>回主页</span></VBtn
+      ><VIcon icon="mdi:home-outline" /><span>回主页</span></VBtn
     >
   </nav>
 </template>

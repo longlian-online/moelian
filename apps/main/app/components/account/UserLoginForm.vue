@@ -59,7 +59,7 @@ const submit = async () => {
       label="邮箱"
       name="email"
       type="email"
-      prepend-inner-icon="mdi-email-outline"
+      prepend-inner-icon="mdi:email-outline"
       autocomplete="email"
       autocapitalize="none"
       :spellcheck="false"

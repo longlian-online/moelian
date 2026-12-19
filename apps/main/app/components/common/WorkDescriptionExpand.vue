@@ -28,7 +28,7 @@ const handleClick = (event: MouseEvent) => {
       @click="handleClick"
     >
       <span>展开</span>
-      <VIcon icon="mdi-chevron-down" :size="props.compact ? 13 : 14" aria-hidden="true" />
+      <VIcon icon="mdi:chevron-down" :size="props.compact ? 13 : 14" aria-hidden="true" />
     </button>
   </span>
 </template>

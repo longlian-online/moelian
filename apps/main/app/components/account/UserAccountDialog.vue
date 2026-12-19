@@ -103,7 +103,7 @@ const handleAccountDeleted = () => {
         <div class="account-dialog-top">
           <VBtn
             v-if="canBackToLogin"
-            icon="mdi-arrow-left"
+            icon="mdi:arrow-left"
             variant="text"
             size="small"
             color="#8b7561"
@@ -120,7 +120,7 @@ const handleAccountDeleted = () => {
             alt="moelian"
           />
           <VBtn
-            icon="mdi-close"
+            icon="mdi:close"
             variant="text"
             size="small"
             color="#8b7561"

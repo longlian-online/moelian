@@ -387,17 +387,17 @@ useSeoMeta({
         :fluid="isMobile"
         :width="readerWidth"
       >
-        <VBtn icon="mdi-chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
+        <VBtn icon="mdi:chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
         <div class="manga-reader-title">{{ chapterWork?.title }}</div>
         <div class="manga-reader-tools">
           <VBtn
-            icon="mdi-cog-outline"
+            icon="mdi:cog-outline"
             variant="text"
             aria-label="阅读设置"
             @click="settingsOpen = true"
           />
           <VBtn
-            icon="mdi-share-variant-outline"
+            icon="mdi:share-variant-outline"
             variant="text"
             aria-label="分享作品"
             @click="openShare"

@@ -58,7 +58,7 @@ const { refresh, status: listStatus } = await useAsyncData(
     }"
   >
     <MobileCategoryShortcuts v-if="props.mobile" :selected-tags @select="selectCategory" />
-    <VRow justify="center" class="content-row">
+    <VRow class="justify-center content-row">
       <VCol>
         <NetworkErrorState
           v-if="workState.error"
@@ -74,8 +74,8 @@ const { refresh, status: listStatus } = await useAsyncData(
         />
 
         <template v-else-if="totalItems === 0">
-          <VAlert type="info" icon="mdi-magnify-remove-outline" variant="tonal" class="mt-10 pa-6">
-            <h3 class="text-h6 mb-2">抱歉，没有找到相关作品</h3>
+          <VAlert type="info" icon="mdi:magnify-remove-outline" variant="tonal" class="mt-10 pa-6">
+            <h3 class="text-title-large mb-2">抱歉，没有找到相关作品</h3>
             <p>请尝试更换关键词 **「{{ workState.searchKey }}」** 或清除搜索内容后再次查找。</p>
           </VAlert>
         </template>

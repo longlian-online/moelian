@@ -131,7 +131,7 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
           @end="onSliderEnd"
         >
           <template #append>
-            <div class="ms-2 text-body-2">{{ displayIndex }}/{{ totalSpreads }}</div>
+            <div class="ms-2 text-body-medium">{{ displayIndex }}/{{ totalSpreads }}</div>
           </template>
         </VSlider>
       </template>

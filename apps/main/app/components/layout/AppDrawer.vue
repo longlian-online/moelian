@@ -2,9 +2,9 @@
 import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
 const DRAWER_LINKS = [
-  { to: '/shelf?tab=history', label: '阅读历史', icon: 'mdi-history' },
-  { to: '/setting', label: '设置', icon: 'mdi-cog-outline' },
-  { to: '/contact', label: '反馈', icon: 'mdi-message-text-outline' },
+  { to: '/shelf?tab=history', label: '阅读历史', icon: 'mdi:history' },
+  { to: '/setting', label: '设置', icon: 'mdi:cog-outline' },
+  { to: '/contact', label: '反馈', icon: 'mdi:message-text-outline' },
 ] as const;
 
 const route = useRoute();

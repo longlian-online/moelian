@@ -98,14 +98,14 @@ onBeforeUnmount(cancelChapterMenuScroll);
       <div class="manga-chapter-nav">
         <VBtn
           stacked
-          prepend-icon="mdi-skip-previous-outline"
+          prepend-icon="mdi:skip-previous-outline"
           variant="text"
           :disabled="!previousChapter"
           :to="previousChapter && chapterPath(previousChapter.id)"
         >
           上一章
         </VBtn>
-        <VBtn stacked prepend-icon="mdi-home-outline" variant="text" to="/manga"> 主页 </VBtn>
+        <VBtn stacked prepend-icon="mdi:home-outline" variant="text" to="/manga"> 主页 </VBtn>
         <VMenu
           v-model="isSelectActive"
           location="top center"
@@ -113,7 +113,7 @@ onBeforeUnmount(cancelChapterMenuScroll);
           width="min(420px, calc(100vw - 32px))"
         >
           <template #activator="{ props: menuProps }">
-            <VBtn v-bind="menuProps" stacked prepend-icon="mdi-format-list-bulleted" variant="text">
+            <VBtn v-bind="menuProps" stacked prepend-icon="mdi:format-list-bulleted" variant="text">
               章节
             </VBtn>
           </template>
@@ -130,12 +130,12 @@ onBeforeUnmount(cancelChapterMenuScroll);
             />
           </VList>
         </VMenu>
-        <VBtn stacked prepend-icon="mdi-fullscreen" variant="text" @click="toggleFullscreen?.()">
+        <VBtn stacked prepend-icon="mdi:fullscreen" variant="text" @click="toggleFullscreen?.()">
           全屏
         </VBtn>
         <VBtn
           stacked
-          prepend-icon="mdi-skip-next-outline"
+          prepend-icon="mdi:skip-next-outline"
           variant="text"
           :disabled="!nextChapter"
           :to="nextChapter && chapterPath(nextChapter.id)"

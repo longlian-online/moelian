@@ -76,7 +76,7 @@ const handleEditItemClick = (workId: number) => {
       <slot />
 
       <template v-for="shelf in shelves" :key="shelf.key">
-        <VRow dense class="cards-grid" no-gutters>
+        <VRow density="compact" class="cards-grid" no-gutters>
           <div class="shelf-books-grid">
             <VCol
               v-for="(card, cardIndex) in shelf.items"

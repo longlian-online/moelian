@@ -66,7 +66,7 @@ const handleCoverError = (event: Event) => {
             class="history-check"
             :class="{ 'history-check--checked': selectedIds.has(item.work.id) }"
           >
-            <VIcon v-if="selectedIds.has(item.work.id)" icon="mdi-check" size="14" />
+            <VIcon v-if="selectedIds.has(item.work.id)" icon="mdi:check" size="14" />
           </span>
         </button>
 
@@ -131,7 +131,7 @@ const handleCoverError = (event: Event) => {
           class="history-continue-btn"
         >
           <span>{{ item.readingProgress.chapterAvailable ? '续看' : '目录' }}</span>
-          <VIcon icon="mdi-chevron-right" size="18" aria-hidden="true" />
+          <VIcon icon="mdi:chevron-right" size="18" aria-hidden="true" />
         </NuxtLink>
       </article>
     </section>

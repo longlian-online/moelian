@@ -47,7 +47,7 @@ const submit = async () => {
 <template>
   <form class="account-form" novalidate :aria-busy="busy" @submit.prevent="submit">
     <p class="account-danger-note">
-      <VIcon icon="mdi-alert-circle-outline" size="16" aria-hidden="true" />
+      <VIcon icon="mdi:alert-circle-outline" size="16" aria-hidden="true" />
       <span>注销后无法恢复</span>
     </p>
 

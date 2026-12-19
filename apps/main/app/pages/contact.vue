@@ -43,11 +43,11 @@ const submit = async () => {
     ) {
       $tip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
         color: 'error',
-        icon: 'mdi-alert-circle',
+        icon: 'mdi:alert-circle',
       });
       return;
     }
-    $tip('似乎出了些问题...', { color: 'error', icon: 'mdi-alert-circle' });
+    $tip('似乎出了些问题...', { color: 'error', icon: 'mdi:alert-circle' });
   } finally {
     submitting.value = false;
   }

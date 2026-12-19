@@ -40,7 +40,7 @@ const categories = computed(() => data.value ?? []);
       />
 
       <div v-else-if="categories.length === 0" class="state-container">
-        <VIcon icon="mdi-tag-off" size="64" color="grey" />
+        <VIcon icon="mdi:tag-off" size="64" color="grey" />
         <p class="empty-text">暂无分类</p>
       </div>
 

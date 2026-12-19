@@ -11,13 +11,13 @@ const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
 
 <template>
   <VCard class="pa-4" :rounded="embedded ? 0 : 'xl'" :flat="embedded">
-    <VCardTitle class="text-h5 font-weight-black mb-4 d-flex align-center">
-      <VIcon icon="mdi-theme-light-dark" color="primary" class="mr-3" />
+    <VCardTitle class="text-headline-small font-weight-black mb-4 d-flex align-center">
+      <VIcon icon="mdi:theme-light-dark" color="primary" class="mr-3" />
       主题设置
       <VSpacer />
       <VBtn
         v-if="closable"
-        icon="mdi-close"
+        icon="mdi:close"
         variant="text"
         aria-label="关闭主题设置"
         @click="emit('close')"
@@ -50,7 +50,7 @@ const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
           </button>
 
           <span
-            class="text-caption mt-3 text-center font-weight-medium"
+            class="text-body-small mt-3 text-center font-weight-medium"
             :class="{
               'text-primary font-weight-bold': themeChoice === key,
             }"

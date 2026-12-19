@@ -10,7 +10,7 @@ const menu = useTemplateRef<HTMLElement>('menu');
 const selectedQuote = ref('');
 const isMenuVisible = ref(false);
 const menuPosition = ref({ left: 0, top: 0, above: false });
-const theme = useVTheme();
+const theme = useTheme();
 const isDark = computed(() => theme.current.value.dark);
 
 const menuStyle = computed(() => ({
@@ -136,9 +136,9 @@ onBeforeUnmount(() => {
           @pointerdown.prevent
         >
           <button type="button" class="quote-card-action" @click="shareSelection">
-            <VIcon icon="mdi-card-text-outline" size="18" />
+            <VIcon icon="mdi:card-text-outline" size="18" />
             <span>安利选段</span>
-            <VIcon class="quote-card-action__arrow" icon="mdi-arrow-right" size="16" />
+            <VIcon class="quote-card-action__arrow" icon="mdi:arrow-right" size="16" />
           </button>
         </div>
       </VFadeTransition>

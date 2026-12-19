@@ -279,10 +279,10 @@ useSeoMeta({
           :aria-expanded="sortDrawerOpen"
           @click="sortDrawerOpen = !sortDrawerOpen"
         >
-          <VIcon icon="mdi-sort" size="17" aria-hidden="true" />
+          <VIcon icon="mdi:sort" size="17" aria-hidden="true" />
           <span>{{ sortLabel }}</span>
           <VIcon
-            icon="mdi-chevron-down"
+            icon="mdi:chevron-down"
             size="16"
             aria-hidden="true"
             class="shelf-sort-chevron"
@@ -314,7 +314,7 @@ useSeoMeta({
         @click="toggleEditing"
       >
         <VIcon
-          :icon="editing ? 'mdi-check' : 'mdi-square-edit-outline'"
+          :icon="editing ? 'mdi:check' : 'mdi:square-edit-outline'"
           size="16"
           aria-hidden="true"
         />

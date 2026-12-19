@@ -344,7 +344,7 @@ useSeoMeta({
                 {{ workDetail.title }}
               </h1>
               <VBtn
-                prepend-icon="mdi-share"
+                prepend-icon="mdi:share"
                 variant="text"
                 size="small"
                 class="share-btn"
@@ -487,7 +487,7 @@ useSeoMeta({
                 <VIcon
                   class="btn-shelf-icon"
                   start
-                  :icon="inShelf ? 'mdi-star' : 'mdi-star-outline'"
+                  :icon="inShelf ? 'mdi:star' : 'mdi:star-outline'"
                   size="19"
                 />
                 <span>{{ inShelf ? '已收藏' : '收藏' }}</span>

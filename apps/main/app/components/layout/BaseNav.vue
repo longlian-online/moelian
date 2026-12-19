@@ -138,7 +138,7 @@ const handleSearchSelect = () => {
       <div v-if="isMobileSearchPage" class="journal-top journal-mobile-search-bar">
         <VBtn
           class="journal-icon journal-mobile-back"
-          icon="mdi-chevron-left"
+          icon="mdi:chevron-left"
           variant="text"
           aria-label="返回"
           @click="handleMobileSearchBack"
@@ -153,7 +153,7 @@ const handleSearchSelect = () => {
             ref="mobileSearchInput"
             v-model="currentInputKey"
             class="journal-mobile-pill-field"
-            prepend-inner-icon="mdi-magnify"
+            prepend-inner-icon="mdi:magnify"
             placeholder="搜索书名、作者、汉化组"
             variant="outlined"
             density="compact"
@@ -211,7 +211,7 @@ const handleSearchSelect = () => {
           <span class="journal-mobile-search-placeholder">
             {{ currentInputKey.trim() || '搜索漫画、小说' }}
           </span>
-          <VIcon icon="mdi-magnify" size="18" aria-hidden="true" />
+          <VIcon icon="mdi:magnify" size="18" aria-hidden="true" />
         </button>
         <form
           v-else

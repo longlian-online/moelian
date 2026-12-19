@@ -267,7 +267,7 @@ const generateCard = async () => {
     posterFile.value = await createPosterImageFile(canvas, props.title, '选段分享');
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : '分享海报生成失败';
-    $tip(message, { color: 'error', icon: 'mdi-alert-circle' });
+    $tip(message, { color: 'error', icon: 'mdi:alert-circle' });
   } finally {
     isGenerating.value = false;
   }
@@ -276,7 +276,7 @@ const generateCard = async () => {
 const downloadPoster = () => {
   if (!posterImage.value) return;
   downloadPosterImage(posterImage.value, props.title, '选段分享');
-  $tip('分享海报已保存', { color: 'success', icon: 'mdi-download' });
+  $tip('分享海报已保存', { color: 'success', icon: 'mdi:download' });
 };
 
 const sharePoster = async () => {
@@ -309,7 +309,7 @@ defineExpose({ generateCard, downloadPoster });
     <div class="novel-quote-share-card__header">
       <strong>安利选段</strong
       ><VBtn
-        icon="mdi-close"
+        icon="mdi:close"
         color="#5a463d"
         size="44"
         title="关闭分享海报"
@@ -334,7 +334,7 @@ defineExpose({ generateCard, downloadPoster });
           v-if="canSystemShare"
           :disabled="!posterImage || isGenerating"
           color="#a77770"
-          prepend-icon="mdi-share-variant-outline"
+          prepend-icon="mdi:share-variant-outline"
           aria-label="系统分享"
           title="系统分享"
           @click="sharePoster"
@@ -343,7 +343,7 @@ defineExpose({ generateCard, downloadPoster });
         </VBtn>
         <VBtn
           color="#a77770"
-          prepend-icon="mdi-download"
+          prepend-icon="mdi:download"
           :disabled="!posterImage || isGenerating"
           aria-label="保存海报"
           title="保存海报"
