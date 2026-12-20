@@ -1,3 +1,26 @@
+/* 永久预留经典滚动条槽位并同步根画布底色，避免短/长页切换与浮层锁滚引发横向抖动。 */
+html {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background-color: var(--moelian-root-bg, #f4eee4);
+  color-scheme: var(--moelian-color-scheme, light);
+}
+html.moelian-scroll-locked {
+  overflow-y: hidden;
+  overscroll-behavior: none;
+}
+html.moelian-scroll-locked--scrim {
+  background-color: color-mix(in srgb, var(--moelian-root-bg, #f4eee4) 68%, #000);
+}
+html.moelian-scroll-locked--fallback {
+  --v-scrollbar-offset: var(--moelian-scrollbar-gap, 0px);
+  padding-inline-end: var(--moelian-scrollbar-gap, 0px);
+}
+.v-overlay__scrim {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
 .site-page-layout {
   --site-page-max-width: 1600px;
   --site-navigation-orange: #b84f1a;

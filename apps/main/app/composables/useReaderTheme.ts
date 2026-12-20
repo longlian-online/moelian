@@ -55,16 +55,31 @@ const READER_THEME_PRESETS = {
   },
 };
 
+export type ReaderThemeKey = keyof typeof READER_THEME_PRESETS;
+
+const isReaderThemeKey = (key: string): key is ReaderThemeKey =>
+  Object.hasOwn(READER_THEME_PRESETS, key);
+
+export const resolveReaderThemeSurface = (
+  key: string,
+): { background: string; colorScheme: 'light' | 'dark' } => {
+  const validKey = isReaderThemeKey(key) ? key : 'green';
+  return {
+    background: READER_THEME_PRESETS[validKey].background,
+    colorScheme: validKey === 'night' ? 'dark' : 'light',
+  };
+};
+
 export const useReaderTheme = () => {
   const theme = useTheme();
 
-  const themeChoice = useCookie<'green' | keyof typeof READER_THEME_PRESETS>('reader-theme', {
+  const themeChoice = useCookie<ReaderThemeKey>('reader-theme', {
     maxAge: 60 * 60 * 24 * 365,
     sameSite: 'lax',
     default: () => 'green',
   });
 
-  const applyReaderTheme = (key: keyof typeof READER_THEME_PRESETS) => {
+  const applyReaderTheme = (key: ReaderThemeKey) => {
     const validKey = Object.hasOwn(READER_THEME_PRESETS, key) ? key : 'green';
     const preset = READER_THEME_PRESETS[validKey];
 

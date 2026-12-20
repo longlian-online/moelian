@@ -23,6 +23,18 @@ const route = useRoute();
 const { hasSeasonalTheme, themeKey, themeConfig } = useSiteTheme();
 const { applyReaderTheme, themeChoice } = useReaderTheme();
 
+const rootSurface = computed(() =>
+  route.meta.readerTheme === 'setting'
+    ? resolveReaderThemeSurface(themeChoice.value)
+    : { background: '#f4eee4', colorScheme: 'light' as const },
+);
+
+useHead(() => ({
+  htmlAttrs: {
+    style: `--moelian-root-bg:${rootSurface.value.background};--moelian-color-scheme:${rootSurface.value.colorScheme};`,
+  },
+}));
+
 watch(
   () => route.meta.readerTheme,
   (mode) => {

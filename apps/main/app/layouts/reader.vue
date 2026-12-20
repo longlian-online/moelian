@@ -8,6 +8,22 @@ const theme = useTheme();
 const route = useRoute();
 const { applyReaderTheme, themeChoice } = useReaderTheme();
 
+const rootSurface = computed(() => {
+  if (route.meta.readerTheme === 'manga') {
+    return { background: '#121212', colorScheme: 'dark' as const };
+  }
+  if (route.meta.readerTheme === 'novel') {
+    return resolveReaderThemeSurface(themeChoice.value);
+  }
+  return { background: '#f4eee4', colorScheme: 'light' as const };
+});
+
+useHead(() => ({
+  htmlAttrs: {
+    style: `--moelian-root-bg:${rootSurface.value.background};--moelian-color-scheme:${rootSurface.value.colorScheme};`,
+  },
+}));
+
 watch(
   () => route.meta.readerTheme,
   (mode) => {

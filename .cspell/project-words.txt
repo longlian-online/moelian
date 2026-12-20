@@ -102,6 +102,7 @@ opendocument
 openxmlformats
 opfs
 orbstack
+overscroll
 oxfmt
 oxlint
 partialize
