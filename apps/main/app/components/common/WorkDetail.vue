@@ -53,7 +53,7 @@ onMounted(() => {
 const authStore = useUserAuthStore();
 const shelfStore = useUserShelfStore();
 const { openDialog: openAccountDialog } = useUserAccountDialogStore();
-const showTip = useTip();
+const tip = useTip();
 const { tooltipListeners } = useGlobalTooltip();
 const readCopyrightId = useId();
 const workStateLoading = ref(false);
@@ -76,17 +76,19 @@ const readActionPending = computed(
 const handleToggleShelf = async () => {
   if (!validWorkId.value || shelfToggling.value || shelfActionPending.value) return;
   if (!authStore.isLoggedIn) {
-    showTip('请先登录后加入书架', { color: 'info' });
+    tip.info('请先登录后加入书架');
     openAccountDialog('login');
     return;
   }
   try {
     const savedNow = await shelfStore.toggleShelf(workId.value);
-    showTip(savedNow ? '已加入书架' : '已移出书架，阅读记录已保留', {
-      color: savedNow ? 'success' : 'info',
-    });
+    if (savedNow) {
+      tip.success('已加入书架');
+    } else {
+      tip.info('已移出书架，阅读记录已保留');
+    }
   } catch (error: unknown) {
-    showTip(resolveOrpcErrorMessage(error, '操作失败，请重试'), { color: 'error' });
+    tip.error(resolveOrpcErrorMessage(error, '操作失败，请重试'));
   }
 };
 

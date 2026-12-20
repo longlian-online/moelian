@@ -9,7 +9,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: [] }>();
 
-const showTip = useTip();
+const tip = useTip();
 const { themeConfig } = useSiteTheme();
 const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
@@ -266,7 +266,7 @@ const generateCard = async () => {
     posterFile.value = await createPosterImageFile(canvas, props.title, '选段分享');
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : '分享海报生成失败';
-    showTip(message, { color: 'error', icon: 'mdi:alert-circle' });
+    tip.error(message);
   } finally {
     isGenerating.value = false;
   }
@@ -275,7 +275,7 @@ const generateCard = async () => {
 const downloadPoster = () => {
   if (!posterImage.value) return;
   downloadPosterImage(posterImage.value, props.title, '选段分享');
-  showTip('分享海报已保存', { color: 'success', icon: 'mdi:download' });
+  tip.success('分享海报已保存');
 };
 
 const sharePoster = async () => {

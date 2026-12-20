@@ -13,7 +13,7 @@ const { drawer } = useAppDrawer();
 const authStore = useUserAuthStore();
 const { user, signingOut } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
-const showTip = useTip();
+const tip = useTip();
 
 const drawerLinks = computed(() =>
   DRAWER_LINKS.map((item) => ({
@@ -58,9 +58,9 @@ const handleSignOut = async () => {
   drawer.value = false;
   try {
     await authStore.logout();
-    showTip('已退出登录', { color: 'info' });
+    tip.info('已退出登录');
   } catch (error: unknown) {
-    showTip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
+    tip.error(resolveOrpcErrorMessage(error, '退出失败，请重试'));
   }
 };
 </script>

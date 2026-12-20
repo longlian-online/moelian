@@ -11,7 +11,7 @@ const HOVER_CLOSE_DELAY_MS = 150;
 const authStore = useUserAuthStore();
 const { user, loading, signingOut } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
-const showTip = useTip();
+const tip = useTip();
 
 const triggerRef = useTemplateRef<{ $el?: HTMLElement } | HTMLElement>('triggerRef');
 const hoverWrap = useTemplateRef<HTMLElement>('hoverWrap');
@@ -160,9 +160,9 @@ const handleSignOut = async () => {
   menuOpen.value = false;
   try {
     await authStore.logout();
-    showTip('已退出登录', { color: 'info' });
+    tip.info('已退出登录');
   } catch (error: unknown) {
-    showTip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
+    tip.error(resolveOrpcErrorMessage(error, '退出失败，请重试'));
   }
 };
 </script>

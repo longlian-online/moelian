@@ -7,7 +7,7 @@ defineOptions({ name: 'SiteFeedbackPage' });
 definePageMeta({ layoutClass: 'contact-layout' });
 useSeoMeta({ title: `意见反馈 - ${siteMeta.name}` });
 
-const showTip = useTip();
+const tip = useTip();
 const publicApi = usePublicApi();
 const contentId = `feedback-content-${useId()}`;
 const contactId = `feedback-contact-${useId()}`;
@@ -36,19 +36,16 @@ const submit = async () => {
     attempted.value = false;
     content.value = '';
     contact.value = '';
-    showTip('感谢您提供的意见！', { color: 'success' });
+    tip.success('感谢您提供的意见！');
   } catch (error: unknown) {
     if (
       extractOrpcErrorCode(error) === 'TOO_MANY_REQUESTS' ||
       extractOrpcErrorStatus(error) === 429
     ) {
-      showTip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
-        color: 'error',
-        icon: 'mdi:alert-circle',
-      });
+      tip.error(formatRetryAfterMessage(extractRetryAfterSeconds(error)));
       return;
     }
-    showTip('似乎出了些问题...', { color: 'error', icon: 'mdi:alert-circle' });
+    tip.error('似乎出了些问题...');
   } finally {
     submitting.value = false;
   }

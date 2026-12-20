@@ -1,21 +1,29 @@
 <script setup lang="ts">
+import { VUETIFY_ICON_ALIASES } from '#shared/constants/vuetify-icons';
+
 defineOptions({ name: 'GlobalTip' });
 
 const tipStore = useTipStore();
-const { isVisible, message, color, timeout, location, icon } = storeToRefs(tipStore);
+const { isVisible, message, tone, timeout } = storeToRefs(tipStore);
+const icon = computed(() => VUETIFY_ICON_ALIASES[tone.value]);
 </script>
 
 <template>
-  <VSnackbar v-model="isVisible" class="global-tip-snackbar" :color :timeout :location>
+  <VSnackbar v-model="isVisible" class="global-tip-snackbar" :color="tone" :timeout location="top">
     <div class="d-flex align-center w-100">
-      <VIcon v-if="icon" :icon class="me-2" />
+      <VIcon :icon class="me-2" aria-hidden="true" />
       <div>
         {{ message }}
       </div>
     </div>
 
     <template #actions>
-      <VBtn icon="mdi:close" variant="text" @click="isVisible = false" />
+      <VBtn
+        :icon="VUETIFY_ICON_ALIASES.close"
+        variant="text"
+        aria-label="关闭提示"
+        @click="tipStore.hide()"
+      />
     </template>
   </VSnackbar>
 </template>
