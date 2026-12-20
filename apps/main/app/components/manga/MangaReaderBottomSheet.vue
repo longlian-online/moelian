@@ -106,7 +106,7 @@ onBeforeUnmount(cancelChapterMenuScroll);
           v-model="isSelectActive"
           location="top center"
           origin="bottom center"
-          width="min(420px, calc(100vw - 32px))"
+          width="min(420px, calc(100% - 32px))"
         >
           <template #activator="{ props: menuProps }">
             <VBtn v-bind="menuProps" stacked prepend-icon="mdi:format-list-bulleted" variant="text">

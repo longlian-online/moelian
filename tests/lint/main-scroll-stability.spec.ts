@@ -9,7 +9,8 @@ const MAIN_APP_DIR = resolve(REPO_ROOT, 'apps/main/app');
 const MAIN_LAYOUT_CSS = resolve(MAIN_APP_DIR, 'assets/css/layout.css');
 const MAIN_SCROLL_LOCK_PLUGIN = resolve(MAIN_APP_DIR, 'plugins/vuetify-scroll-lock.ts');
 
-const EXPLICIT_BLOCK_STRATEGY_RE = /(?::?scroll-strategy|scrollStrategy)\s*[=:]\s*['"`]block['"`]/;
+const EXPLICIT_BLOCK_STRATEGY_RE =
+  /:scroll-strategy\s*=\s*["']\s*['"`]block['"`]\s*["']|(?:scroll-strategy|scrollStrategy)\s*[=:]\s*['"`]block['"`]/;
 const VUETIFY_SCROLL_BLOCKED_RE = /\bv-overlay-scroll-blocked\b/;
 const HTML_STABLE_GUTTER_RE = /html\s*\{[^}]*scrollbar-gutter:\s*stable;/;
 const HTML_LOCK_RULE_RE = /html\.moelian-scroll-locked\s*\{([^}]*)\}/;
@@ -22,7 +23,11 @@ const collectSourceFiles = (dir: string): Array<string> => {
     const fullPath = resolve(dir, entry.name);
     if (entry.isDirectory()) {
       results.push(...collectSourceFiles(fullPath));
-    } else if (entry.name.endsWith('.vue') || entry.name.endsWith('.ts')) {
+    } else if (
+      entry.name.endsWith('.vue') ||
+      entry.name.endsWith('.ts') ||
+      entry.name.endsWith('.css')
+    ) {
       results.push(fullPath);
     }
   }
@@ -39,13 +44,10 @@ describe('apps/main 滚动条零抖动与浮层锁滚门禁', () => {
     expect(lockRuleMatch?.[1]).not.toMatch(POSITION_FIXED_RE);
   });
 
-  it('全局 Vuetify 锁滚插件覆盖 VOverlay / VDialog / VBottomSheet 默认策略', () => {
+  it('全局 Vuetify 锁滚插件在 vuetify:configuration 阶段挂载统一锁滚默认策略', () => {
     const pluginSource = readFileSync(MAIN_SCROLL_LOCK_PLUGIN, 'utf8');
     expect(pluginSource).toContain("nuxtApp.hook('vuetify:configuration'");
-    expect(pluginSource).toContain('VOverlay:');
-    expect(pluginSource).toContain('VDialog:');
-    expect(pluginSource).toContain('VBottomSheet:');
-    expect(pluginSource).toContain('createMoelianScrollLockStrategy');
+    expect(pluginSource).toContain('applyMoelianScrollLockDefaults');
   });
 
   it('禁止任何主站源码显式回退 Vuetify 内置 scroll-strategy="block" 或耦合 v-overlay-scroll-blocked', () => {

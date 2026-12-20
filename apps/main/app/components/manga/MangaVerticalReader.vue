@@ -136,9 +136,8 @@ const getContainerWidth = (): number => {
     return rootEl.clientWidth;
   }
   if (!import.meta.client) return FALLBACK_CONTAINER_WIDTH_PX;
-  return isMobile.value
-    ? window.innerWidth
-    : Math.round(window.innerWidth * DESKTOP_CONTAINER_WIDTH_RATIO);
+  const viewportWidth = getLayoutViewportWidth();
+  return isMobile.value ? viewportWidth : Math.round(viewportWidth * DESKTOP_CONTAINER_WIDTH_RATIO);
 };
 
 const estimatePageHeight = (index: number): number => {

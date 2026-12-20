@@ -87,7 +87,7 @@ const tabState = computed(() =>
       },
 );
 
-const showInitialLoading = computed(() => tabState.value.loading && !tabState.value.loaded);
+const showInitialLoading = computed(() => !tabState.value.loaded && !tabState.value.error);
 const isRefreshing = computed(() => tabState.value.loading && tabState.value.loaded);
 
 const currentFilter = computed<ShelfContentFilter>({
@@ -125,6 +125,15 @@ const emptyTitle = computed(() => {
       : (FILTER_OPTIONS.find((opt) => opt.value === currentFilter.value)?.label ?? '');
   return isHistory.value ? `暂无${filterLabel}阅读记录` : `书架里还没有${filterLabel || '作品'}`;
 });
+
+const displayedEmpty = useSettledValue(
+  () => ({
+    tab: activeTab.value,
+    title: emptyTitle.value,
+    filter: currentFilter.value,
+  }),
+  (current) => isRefreshing.value && current.tab === activeTab.value,
+);
 
 const confirmCopy = computed(() => {
   const count = selectedIds.value.size;
@@ -368,8 +377,8 @@ useSeoMeta({
 
         <div
           v-else-if="visibleIds.length > 0"
-          class="shelf-content"
-          :class="{ 'shelf-content--refreshing': isRefreshing }"
+          class="shelf-content moelian-refresh-fade"
+          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
           :aria-busy="isRefreshing"
         >
           <UserHistoryList
@@ -404,11 +413,12 @@ useSeoMeta({
 
         <EmptyState
           v-else
-          :class="{ 'shelf-content--refreshing': isRefreshing }"
+          class="moelian-refresh-fade"
+          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
           :aria-busy="isRefreshing"
-          :title="emptyTitle"
-          :action-label="currentFilter === 'all' ? '去逛逛' : '查看全部'"
-          :action-to="currentFilter === 'all' ? '/manga' : undefined"
+          :title="displayedEmpty.title"
+          :action-label="displayedEmpty.filter === 'all' ? '去逛逛' : '查看全部'"
+          :action-to="displayedEmpty.filter === 'all' ? '/manga' : undefined"
           @action="selectFilter('all')"
         />
 
@@ -547,17 +557,6 @@ useSeoMeta({
   flex: 1;
   display: flex;
   flex-direction: column;
-  transition: opacity 160ms ease;
-}
-
-.shelf-content--refreshing {
-  opacity: 0.6;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shelf-content {
-    transition: none;
-  }
 }
 
 .shelf-sort-chevron {

@@ -34,7 +34,7 @@ const emit = defineEmits<{ 'update:selectedChapterId': [value: number | null] }>
         hide-details
         class="chapter-picker"
         :list-props="{ class: 'novel-chapter-menu py-0' }"
-        :menu-props="{ width: 'calc(100vw - 32px)', maxWidth: 420 }"
+        :menu-props="{ width: 'calc(100% - 32px)', maxWidth: 420 }"
         @update:model-value="emit('update:selectedChapterId', $event)"
       />
       <VBtn
@@ -79,6 +79,9 @@ const emit = defineEmits<{ 'update:selectedChapterId': [value: number | null] }>
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+:global(.novel-chapter-menu) {
+  overscroll-behavior: contain;
 }
 :global(.novel-chapter-menu .v-list-item-title) {
   white-space: normal;

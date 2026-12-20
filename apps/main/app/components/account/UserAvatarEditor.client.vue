@@ -128,7 +128,7 @@ const save = async () => {
         v-if="profile.avatarUrl"
         v-model="previewOpen"
         :max-width="USER_AVATAR_SIDE"
-        width="min(90vw, 80svh)"
+        width="min(90%, 80svh)"
         aria-label="头像原图"
       >
         <template #activator="{ props: trigger }">

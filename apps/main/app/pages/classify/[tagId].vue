@@ -47,6 +47,14 @@ const requestEvent = useRequestEvent();
 if (import.meta.server && requestEvent) {
   watch(pageStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });
 }
+useRootSurfaceOverride(() =>
+  pageStatus.value === 404
+    ? {
+        ...ROOT_SURFACE_PRESETS.siteDefault,
+        pageBackground: ROOT_SURFACE_PRESETS.notFound.background,
+      }
+    : null,
+);
 const waitingForRouteTag = computed(
   () => validTagId.value && route.query.tags === undefined && !tagData.value,
 );
@@ -250,18 +258,18 @@ const {
   works,
   total: totalWorks,
   hasRetained,
+  showInitialLoading,
+  isRefreshing,
   revision: listRevision,
   loadMore,
 } = useWorkPagination({
   firstPage,
   resetKey: filterKey,
-  pending,
+  pending: loading,
   keepPreviousData: true,
   clearPreviousWhen: skipCategoryFetch,
   requestPage,
 });
-const showInitialLoading = computed(() => loading.value && !hasRetained.value);
-const isRefreshing = computed(() => loading.value && hasRetained.value);
 const retryResults = async () => {
   if (tagError.value) await refreshTags();
   await refresh();
@@ -365,8 +373,8 @@ useSeoMeta({
           <div class="filter-meta">
             <span
               v-if="(!loading || hasRetained) && !error && !tagError"
-              class="filter-count"
-              :class="{ 'category-content--refreshing': isRefreshing }"
+              class="filter-count moelian-refresh-fade"
+              :class="{ 'moelian-refresh-fade--active': isRefreshing }"
             >
               {{ totalWorks }} 部作品
             </span>
@@ -505,8 +513,8 @@ useSeoMeta({
     <WorkInfiniteScroll
       v-else-if="works.length > 0"
       :revision="listRevision"
-      class="category-infinite"
-      :class="{ 'category-content--refreshing': isRefreshing }"
+      class="category-infinite moelian-refresh-fade"
+      :class="{ 'moelian-refresh-fade--active': isRefreshing }"
       :aria-busy="isRefreshing"
       @load="loadMore"
     >
@@ -514,7 +522,8 @@ useSeoMeta({
     </WorkInfiniteScroll>
     <EmptyState
       v-else
-      :class="{ 'category-content--refreshing': isRefreshing }"
+      class="moelian-refresh-fade"
+      :class="{ 'moelian-refresh-fade--active': isRefreshing }"
       :aria-busy="isRefreshing"
       title="暂时没有找到相关作品"
       description="试试减少标签，或换个关键词吧。"
@@ -711,15 +720,6 @@ useSeoMeta({
 }
 .category-infinite {
   --work-status-color: #808773;
-  transition: opacity 160ms ease;
-}
-.category-content--refreshing {
-  opacity: 0.6;
-}
-@media (prefers-reduced-motion: reduce) {
-  .category-infinite {
-    transition: none;
-  }
 }
 .category-loading {
   min-height: 60vh;

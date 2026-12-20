@@ -57,6 +57,12 @@ const chapterStatus = computed(() => {
   const responseStatus = getWorkDetailStatus(Boolean(chapter.value), error.value, loading.value);
   return responseStatus === 200 && !loading.value && !totalPageCount.value ? 404 : responseStatus;
 });
+useRootSurfaceOverride(() => {
+  if (loading.value || chapterStatus.value === 200) return null;
+  return chapterStatus.value === 404
+    ? ROOT_SURFACE_PRESETS.notFound
+    : ROOT_SURFACE_PRESETS.networkError;
+});
 const requestEvent = useRequestEvent();
 if (import.meta.server && requestEvent) {
   watch(chapterStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });

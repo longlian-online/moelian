@@ -1,14 +1,23 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { effectScope, ref } from 'vue';
-import type { ScrollStrategyFunction } from 'vuetify';
+import { createApp, defineComponent, effectScope, h, nextTick, provide, ref } from 'vue';
+import type { ScrollStrategyFunction, VuetifyOptions } from 'vuetify';
 
 import {
+  formatRootSurfaceStyle,
+  resolveRouteRootSurface,
+  ROOT_SURFACE_OVERRIDES_KEY,
+  ROOT_SURFACE_PRESETS,
+  useRootSurfaceOverride,
+} from '~/composables/useRootSurface';
+import type { RootSurface } from '~/composables/useRootSurface';
+import {
+  applyMoelianScrollLockDefaults,
   createDocumentScrollLockController,
   createMoelianScrollLockStrategy,
   DOCUMENT_SCROLL_LOCKED_CLASS,
-  DOCUMENT_SCROLL_LOCKED_FALLBACK_CLASS,
   DOCUMENT_SCROLL_LOCKED_SCRIM_CLASS,
+  getDocumentScrollLockController,
   isDocumentScrollLocked,
 } from '~/lib/scroll-lock';
 import { getLayoutViewportWidth } from '~/utils/viewport';
@@ -20,9 +29,7 @@ const resetDocumentRoot = () => {
   document.documentElement.classList.remove(
     DOCUMENT_SCROLL_LOCKED_CLASS,
     DOCUMENT_SCROLL_LOCKED_SCRIM_CLASS,
-    DOCUMENT_SCROLL_LOCKED_FALLBACK_CLASS,
   );
-  document.documentElement.style.removeProperty('--moelian-scrollbar-gap');
   document.documentElement.style.position = '';
   document.body.innerHTML = '';
 };
@@ -32,36 +39,18 @@ afterEach(() => {
   resetDocumentRoot();
 });
 
-const createTouchEvent = (
-  type: 'touchstart' | 'touchmove',
-  target: EventTarget,
-  touchCount = 1,
-) => {
-  const event = new Event(type, { cancelable: true, bubbles: true });
-  Object.defineProperty(event, 'touches', { value: { length: touchCount } });
-  Object.defineProperty(event, 'composedPath', {
-    value: () => {
-      const path: Array<EventTarget> = [];
-      let current: Node | null = target instanceof Node ? target : null;
-      while (current) {
-        path.push(current);
-        current = current.parentNode;
-      }
-      return path;
-    },
-  });
-  target.dispatchEvent(event);
-  return event;
-};
+const createStrategyData = (): ScrollStrategyData => ({
+  root: ref(document.createElement('div')),
+  contentEl: ref(undefined),
+  targetEl: ref(undefined),
+  target: ref(undefined),
+  isActive: ref(true),
+  updateLocation: ref(undefined),
+});
 
 describe('scroll-lock 零抖动文档锁滚', () => {
-  it('支持 scrollbar-gutter 时仅切换锁滚类，不设 position: fixed 且不注入补偿偏移', () => {
-    const controller = createDocumentScrollLockController({
-      window,
-      document,
-      supportsScrollbarGutter: () => true,
-      isIosWebKit: () => false,
-    });
+  it('锁定与释放仅切换根类名，不设 position: fixed 且重复释放幂等', () => {
+    const controller = createDocumentScrollLockController(document);
 
     expect(isDocumentScrollLocked(document)).toBe(false);
     const release = controller.acquire();
@@ -72,14 +61,9 @@ describe('scroll-lock 零抖动文档锁滚', () => {
     expect(document.documentElement.classList.contains(DOCUMENT_SCROLL_LOCKED_SCRIM_CLASS)).toBe(
       true,
     );
-    expect(document.documentElement.classList.contains(DOCUMENT_SCROLL_LOCKED_FALLBACK_CLASS)).toBe(
-      false,
-    );
     expect(document.documentElement.style.position).toBe('');
-    expect(document.documentElement.style.getPropertyValue('--moelian-scrollbar-gap')).toBe('');
 
     release();
-    // 重复释放保持幂等，不破坏计数与类名状态。
     release();
     expect(isDocumentScrollLocked(document)).toBe(false);
     expect(controller.getActiveCount()).toBe(0);
@@ -89,12 +73,7 @@ describe('scroll-lock 零抖动文档锁滚', () => {
   });
 
   it('嵌套弹窗按引用计数管理，乱序关闭与 scrim 组合切换不提前解锁', () => {
-    const controller = createDocumentScrollLockController({
-      window,
-      document,
-      supportsScrollbarGutter: () => true,
-      isIosWebKit: () => false,
-    });
+    const controller = createDocumentScrollLockController(document);
 
     const releaseOuter = controller.acquire({ hasScrim: true });
     const releaseInner = controller.acquire({ hasScrim: false });
@@ -116,28 +95,57 @@ describe('scroll-lock 零抖动文档锁滚', () => {
     expect(isDocumentScrollLocked(document)).toBe(false);
   });
 
-  it('不支持 scrollbar-gutter 时自动降级测量滚动条宽度并在解锁后彻底清理', () => {
-    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1440);
-    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1425);
+  it('Vuetify 策略与抽屉共享按文档隔离的引用计数控制器并随 effectScope 释放', () => {
+    const strategy = createMoelianScrollLockStrategy();
+    const drawerRelease = getDocumentScrollLockController(document).acquire({ hasScrim: true });
+    const dialogScope = effectScope();
+    const noScrimProps: ScrollStrategyProps & { scrim: boolean } = {
+      contained: false,
+      scrollStrategy: strategy,
+      scrim: false,
+    };
 
-    const controller = createDocumentScrollLockController({
-      window,
-      document,
-      supportsScrollbarGutter: () => false,
-      isIosWebKit: () => false,
+    dialogScope.run(() => {
+      strategy(createStrategyData(), noScrimProps, dialogScope);
     });
 
-    const release = controller.acquire();
-    expect(document.documentElement.classList.contains(DOCUMENT_SCROLL_LOCKED_FALLBACK_CLASS)).toBe(
+    expect(getDocumentScrollLockController(document).getActiveCount()).toBe(2);
+    expect(document.documentElement.classList.contains(DOCUMENT_SCROLL_LOCKED_SCRIM_CLASS)).toBe(
       true,
     );
-    expect(document.documentElement.style.getPropertyValue('--moelian-scrollbar-gap')).toBe('15px');
 
-    release();
-    expect(document.documentElement.classList.contains(DOCUMENT_SCROLL_LOCKED_FALLBACK_CLASS)).toBe(
+    drawerRelease();
+    expect(getDocumentScrollLockController(document).getActiveCount()).toBe(1);
+    expect(isDocumentScrollLocked(document)).toBe(true);
+    expect(document.documentElement.classList.contains(DOCUMENT_SCROLL_LOCKED_SCRIM_CLASS)).toBe(
       false,
     );
-    expect(document.documentElement.style.getPropertyValue('--moelian-scrollbar-gap')).toBe('');
+
+    dialogScope.stop();
+    expect(getDocumentScrollLockController(document).getActiveCount()).toBe(0);
+    expect(isDocumentScrollLocked(document)).toBe(false);
+  });
+
+  it('applyMoelianScrollLockDefaults 仅覆盖 VOverlay/VDialog/VBottomSheet 并保留既有默认项', () => {
+    const strategy = createMoelianScrollLockStrategy(createDocumentScrollLockController(document));
+    const vuetifyOptions: Pick<VuetifyOptions, 'defaults'> = {
+      defaults: {
+        VDialog: { maxWidth: 600 },
+        VMenu: { scrollStrategy: 'reposition' },
+      },
+    };
+
+    applyMoelianScrollLockDefaults(vuetifyOptions, strategy);
+
+    expect(vuetifyOptions.defaults?.VOverlay?.scrollStrategy).toBe(strategy);
+    expect(vuetifyOptions.defaults?.VDialog).toEqual({
+      maxWidth: 600,
+      scrollStrategy: strategy,
+    });
+    expect(vuetifyOptions.defaults?.VBottomSheet?.scrollStrategy).toBe(strategy);
+    expect(vuetifyOptions.defaults?.VMenu).toEqual({ scrollStrategy: 'reposition' });
+    expect(vuetifyOptions.defaults?.VTooltip).toBeUndefined();
+    expect(vuetifyOptions.defaults?.VSnackbar).toBeUndefined();
   });
 
   it('getLayoutViewportWidth 在 Blink clientWidth 包含槽位时取 offsetWidth 较小值', () => {
@@ -147,115 +155,92 @@ describe('scroll-lock 零抖动文档锁滚', () => {
     expect(getLayoutViewportWidth(window, document)).toBe(1425);
   });
 
-  it('iOS WebKit 锁滚期间拦截背景与未溢出容器 touchmove，放行可滚弹窗、缩放、滑块与裁剪区', () => {
-    const controller = createDocumentScrollLockController({
-      window,
-      document,
-      supportsScrollbarGutter: () => true,
-      isIosWebKit: () => true,
+  it('resolveRouteRootSurface 按路由布局与阅读主题解析外框与页面贴边底色', () => {
+    expect(resolveRouteRootSurface({ meta: { layoutClass: 'bookshelf-layout' } }, 'green')).toEqual(
+      {
+        background: '#f4eee4',
+        pageBackground: '#eee3d3',
+        colorScheme: 'light',
+      },
+    );
+
+    expect(resolveRouteRootSurface({ meta: { layoutClass: 'classify-layout' } }, 'green')).toEqual({
+      background: '#f4eee4',
+      pageBackground: '#eee3d3',
+      colorScheme: 'light',
     });
 
-    const backdrop = document.createElement('div');
-    const scrollableOverflow = document.createElement('div');
-    scrollableOverflow.style.overflowY = 'auto';
-    Object.defineProperty(scrollableOverflow, 'scrollHeight', { value: 600 });
-    Object.defineProperty(scrollableOverflow, 'clientHeight', { value: 300 });
-    Object.defineProperty(scrollableOverflow, 'scrollWidth', { value: 300 });
-    Object.defineProperty(scrollableOverflow, 'clientWidth', { value: 300 });
-    const innerText = document.createElement('p');
-    scrollableOverflow.append(innerText);
+    expect(resolveRouteRootSurface({ meta: { layoutClass: 'search-layout' } }, 'green')).toEqual({
+      background: '#f4eee4',
+      pageBackground: '#f9f5ee',
+      colorScheme: 'light',
+    });
 
-    const scrollableFlat = document.createElement('div');
-    scrollableFlat.style.overflowY = 'auto';
-    Object.defineProperty(scrollableFlat, 'scrollHeight', { value: 200 });
-    Object.defineProperty(scrollableFlat, 'clientHeight', { value: 200 });
-    Object.defineProperty(scrollableFlat, 'scrollWidth', { value: 300 });
-    Object.defineProperty(scrollableFlat, 'clientWidth', { value: 300 });
+    expect(resolveRouteRootSurface({ meta: { readerTheme: 'setting' } }, 'night')).toEqual({
+      background: '#2B2B2B',
+      pageBackground: '#2B2B2B',
+      colorScheme: 'dark',
+    });
 
-    const slider = document.createElement('input');
-    slider.type = 'range';
-
-    const cropper = document.createElement('div');
-    cropper.className = 'vue-advanced-cropper';
-    const cropperChild = document.createElement('div');
-    cropper.append(cropperChild);
-
-    document.body.append(backdrop, scrollableOverflow, scrollableFlat, slider, cropper);
-
-    const release = controller.acquire();
-
-    createTouchEvent('touchstart', backdrop);
-    expect(createTouchEvent('touchmove', backdrop).defaultPrevented).toBe(true);
-
-    // 双指缩放始终放行。
-    expect(createTouchEvent('touchmove', backdrop, 2).defaultPrevented).toBe(false);
-
-    // 弹窗内真实可滚动区域放行。
-    createTouchEvent('touchstart', innerText);
-    expect(createTouchEvent('touchmove', innerText).defaultPrevented).toBe(false);
-
-    // 未实际溢出的 overflow-y: auto 容器须拦截防 iOS 穿透。
-    createTouchEvent('touchstart', scrollableFlat);
-    expect(createTouchEvent('touchmove', scrollableFlat).defaultPrevented).toBe(true);
-
-    // 滑块与头像裁剪区放行原生手势。
-    createTouchEvent('touchstart', slider);
-    expect(createTouchEvent('touchmove', slider).defaultPrevented).toBe(false);
-    createTouchEvent('touchstart', cropperChild);
-    expect(createTouchEvent('touchmove', cropperChild).defaultPrevented).toBe(false);
-
-    release();
-    // 解锁后不再拦截任何 touchmove。
-    createTouchEvent('touchstart', backdrop);
-    expect(createTouchEvent('touchmove', backdrop).defaultPrevented).toBe(false);
+    const mangaSurface = resolveRouteRootSurface({ meta: { readerTheme: 'manga' } }, 'green');
+    expect(mangaSurface).toEqual({
+      background: '#121212',
+      pageBackground: '#121212',
+      colorScheme: 'dark',
+    });
+    expect(formatRootSurfaceStyle(mangaSurface)).toBe(
+      '--moelian-root-bg:#121212;--moelian-page-bg:#121212;--moelian-color-scheme:dark;',
+    );
   });
 
-  it('Vuetify 策略随 effectScope 自动锁滚释放，并独立处理 contained 容器', () => {
-    const controller = createDocumentScrollLockController({
-      window,
-      document,
-      supportsScrollbarGutter: () => true,
-      isIosWebKit: () => false,
-    });
-    const strategy = createMoelianScrollLockStrategy(controller);
+  it('useRootSurfaceOverride 在异步切页重叠挂载期旧页卸载不清空新页底色覆盖', async () => {
+    const overrides = ref<Array<{ owner: symbol; surface: RootSurface | null }>>([]);
+    const showOldPage = ref(true);
+    const showNewPage = ref(false);
 
-    const rootEl = document.createElement('div');
-    document.body.append(rootEl);
-    const data: ScrollStrategyData = {
-      root: ref(rootEl),
-      contentEl: ref(undefined),
-      targetEl: ref(undefined),
-      target: ref(undefined),
-      isActive: ref(true),
-      updateLocation: ref(undefined),
-    };
-
-    const docScope = effectScope();
-    const noScrimProps: ScrollStrategyProps & { scrim: boolean } = {
-      contained: false,
-      scrollStrategy: strategy,
-      scrim: false,
-    };
-    docScope.run(() => {
-      strategy(data, noScrimProps, docScope);
+    const PageWithOverride = defineComponent({
+      props: {
+        surface: {
+          type: Object as () => RootSurface | null,
+          default: null,
+        },
+      },
+      setup(props) {
+        useRootSurfaceOverride(() => props.surface);
+        return () => h('div');
+      },
     });
-    expect(isDocumentScrollLocked(document)).toBe(true);
-    expect(document.documentElement.classList.contains(DOCUMENT_SCROLL_LOCKED_SCRIM_CLASS)).toBe(
-      false,
+
+    const app = createApp(
+      defineComponent({
+        setup() {
+          provide(ROOT_SURFACE_OVERRIDES_KEY, overrides);
+          return () => [
+            showOldPage.value
+              ? h(PageWithOverride, { key: 'old', surface: ROOT_SURFACE_PRESETS.notFound })
+              : null,
+            showNewPage.value
+              ? h(PageWithOverride, { key: 'new', surface: ROOT_SURFACE_PRESETS.networkError })
+              : null,
+          ];
+        },
+      }),
     );
-    docScope.stop();
-    expect(isDocumentScrollLocked(document)).toBe(false);
 
-    const panel = document.createElement('div');
-    panel.style.overflowY = 'auto';
-    Object.defineProperty(rootEl, 'offsetParent', { value: panel, configurable: true });
-    const containedScope = effectScope();
-    containedScope.run(() => {
-      strategy(data, { contained: true, scrollStrategy: strategy }, containedScope);
-    });
-    expect(isDocumentScrollLocked(document)).toBe(false);
-    expect(panel.style.overflowY).toBe('hidden');
-    containedScope.stop();
-    expect(panel.style.overflowY).toBe('auto');
+    const host = document.createElement('div');
+    document.body.append(host);
+    app.mount(host);
+    expect(overrides.value.at(-1)?.surface).toEqual(ROOT_SURFACE_PRESETS.notFound);
+
+    showNewPage.value = true;
+    await nextTick();
+    expect(overrides.value.at(-1)?.surface).toEqual(ROOT_SURFACE_PRESETS.networkError);
+
+    showOldPage.value = false;
+    await nextTick();
+    expect(overrides.value.at(-1)?.surface).toEqual(ROOT_SURFACE_PRESETS.networkError);
+
+    app.unmount();
+    expect(overrides.value).toEqual([]);
   });
 });

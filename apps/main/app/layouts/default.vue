@@ -18,34 +18,9 @@ const {
 } = provideGlobalTooltip();
 provideAppDrawer();
 
-const theme = useTheme();
 const route = useRoute();
 const { hasSeasonalTheme, themeKey, themeConfig } = useSiteTheme();
-const { applyReaderTheme, themeChoice } = useReaderTheme();
-
-const rootSurface = computed(() =>
-  route.meta.readerTheme === 'setting'
-    ? resolveReaderThemeSurface(themeChoice.value)
-    : { background: '#f4eee4', colorScheme: 'light' as const },
-);
-
-useHead(() => ({
-  htmlAttrs: {
-    style: `--moelian-root-bg:${rootSurface.value.background};--moelian-color-scheme:${rootSurface.value.colorScheme};`,
-  },
-}));
-
-watch(
-  () => route.meta.readerTheme,
-  (mode) => {
-    if (mode === 'setting') {
-      applyReaderTheme(themeChoice.value);
-    } else {
-      void theme.change('light');
-    }
-  },
-  { immediate: true },
-);
+useLayoutRootSurface();
 </script>
 
 <template>

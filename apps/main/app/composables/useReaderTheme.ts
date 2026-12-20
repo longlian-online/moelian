@@ -4,6 +4,7 @@ const READER_THEME_PRESETS = {
     background: '#effbef',
     onBackground: '#1A1A1A',
     primary: '#5c4033',
+    colorScheme: 'light' as const,
   },
 
   white: {
@@ -11,12 +12,14 @@ const READER_THEME_PRESETS = {
     background: '#FFFFFF',
     onBackground: '#212121',
     primary: '#1A1A1A',
+    colorScheme: 'light' as const,
   },
   night: {
     name: '夜间模式',
     background: '#2B2B2B',
     onBackground: '#CCCCCC',
     primary: '#9CCC65',
+    colorScheme: 'dark' as const,
   },
 
   lilyOrange: {
@@ -24,6 +27,7 @@ const READER_THEME_PRESETS = {
     background: '#FFF6E5',
     onBackground: '#4E342E',
     primary: '#FF9800',
+    colorScheme: 'light' as const,
   },
 
   eyeCare: {
@@ -31,6 +35,7 @@ const READER_THEME_PRESETS = {
     background: '#EAF0E0',
     onBackground: '#3A4A3A',
     primary: '#8BC34A',
+    colorScheme: 'light' as const,
   },
 
   sepia: {
@@ -38,6 +43,7 @@ const READER_THEME_PRESETS = {
     background: '#EAE4C8',
     onBackground: '#5B4636',
     primary: '#5B4636',
+    colorScheme: 'light' as const,
   },
 
   cherryPink: {
@@ -45,6 +51,7 @@ const READER_THEME_PRESETS = {
     background: '#FEE6E6',
     onBackground: '#4E342E',
     primary: '#E91E63',
+    colorScheme: 'light' as const,
   },
 
   elegantBlue: {
@@ -52,10 +59,13 @@ const READER_THEME_PRESETS = {
     background: '#E0F7FA',
     onBackground: '#006064',
     primary: '#00BCD4',
+    colorScheme: 'light' as const,
   },
 };
 
 export type ReaderThemeKey = keyof typeof READER_THEME_PRESETS;
+
+const DEFAULT_READER_THEME_KEY: ReaderThemeKey = 'green';
 
 const isReaderThemeKey = (key: string): key is ReaderThemeKey =>
   Object.hasOwn(READER_THEME_PRESETS, key);
@@ -63,10 +73,11 @@ const isReaderThemeKey = (key: string): key is ReaderThemeKey =>
 export const resolveReaderThemeSurface = (
   key: string,
 ): { background: string; colorScheme: 'light' | 'dark' } => {
-  const validKey = isReaderThemeKey(key) ? key : 'green';
+  const validKey = isReaderThemeKey(key) ? key : DEFAULT_READER_THEME_KEY;
+  const preset = READER_THEME_PRESETS[validKey];
   return {
-    background: READER_THEME_PRESETS[validKey].background,
-    colorScheme: validKey === 'night' ? 'dark' : 'light',
+    background: preset.background,
+    colorScheme: preset.colorScheme,
   };
 };
 
@@ -76,11 +87,11 @@ export const useReaderTheme = () => {
   const themeChoice = useCookie<ReaderThemeKey>('reader-theme', {
     maxAge: 60 * 60 * 24 * 365,
     sameSite: 'lax',
-    default: () => 'green',
+    default: () => DEFAULT_READER_THEME_KEY,
   });
 
   const applyReaderTheme = (key: ReaderThemeKey) => {
-    const validKey = Object.hasOwn(READER_THEME_PRESETS, key) ? key : 'green';
+    const validKey = isReaderThemeKey(key) ? key : DEFAULT_READER_THEME_KEY;
     const preset = READER_THEME_PRESETS[validKey];
 
     const themeName = `reader-theme-${validKey}`;
@@ -90,7 +101,7 @@ export const useReaderTheme = () => {
       if (!base) return;
       theme.themes.value[themeName] = {
         ...base,
-        dark: validKey === 'night',
+        dark: preset.colorScheme === 'dark',
         colors: {
           ...base.colors,
           background: preset.background,

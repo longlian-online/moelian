@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import type { ReaderThemeKey } from '~/composables/useReaderTheme';
+
 defineProps<{ closable?: boolean; embedded?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const { themeChoice, applyReaderTheme, READER_THEME_PRESETS } = useReaderTheme();
 
-const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
+const setReaderThemeChoice = (key: ReaderThemeKey) => {
   applyReaderTheme(key);
 };
 </script>

@@ -98,23 +98,22 @@ const searchLoading = computed(
 const {
   works: searchWorks,
   total: totalResults,
+  hasMultiplePages,
   hasRetained: hasRetainedSearch,
+  showInitialLoading: showInitialSearchLoading,
+  isRefreshing: isSearchRefreshing,
   revision: searchRevision,
   loadMore,
 } = useWorkPagination({
   firstPage,
   resetKey: searchResetKey,
-  pending: searchPending,
+  pending: searchLoading,
   keepPreviousData: true,
   clearPreviousWhen: () => !activeKey.value,
   requestPage: requestSearchPage,
 });
 
-const showInitialSearchLoading = computed(() => searchLoading.value && !hasRetainedSearch.value);
-const isSearchRefreshing = computed(() => searchLoading.value && hasRetainedSearch.value);
-const hasMultiplePages = computed(
-  () => totalResults.value > (firstPage.value?.items.length ?? searchWorks.value.length),
-);
+const displayedTab = useSettledValue(() => activeTab.value, isSearchRefreshing);
 
 const showPopularManga = computed(
   () => !activeKey.value && (activeTab.value === 'all' || activeTab.value === 'manga'),
@@ -198,8 +197,8 @@ useSeoMeta({
             </h1>
             <span
               v-if="(!searchLoading || hasRetainedSearch) && !searchError"
-              class="search-paper-count"
-              :class="{ 'search-content--refreshing': isSearchRefreshing }"
+              class="search-paper-count moelian-refresh-fade"
+              :class="{ 'moelian-refresh-fade--active': isSearchRefreshing }"
             >
               共 {{ totalResults }} 部
             </span>
@@ -219,8 +218,8 @@ useSeoMeta({
           <WorkInfiniteScroll
             v-else-if="searchWorks.length && hasMultiplePages"
             :revision="searchRevision"
-            class="search-paper-list"
-            :class="{ 'search-content--refreshing': isSearchRefreshing }"
+            class="search-paper-list moelian-refresh-fade"
+            :class="{ 'moelian-refresh-fade--active': isSearchRefreshing }"
             :aria-busy="isSearchRefreshing"
             @load="loadMore"
           >
@@ -228,29 +227,30 @@ useSeoMeta({
               v-for="work in searchWorks"
               :key="work.id"
               :work
-              :show-type="activeTab === 'all'"
+              :show-type="displayedTab === 'all'"
             />
           </WorkInfiniteScroll>
           <div
             v-else-if="searchWorks.length"
-            class="search-paper-list"
-            :class="{ 'search-content--refreshing': isSearchRefreshing }"
+            class="search-paper-list moelian-refresh-fade"
+            :class="{ 'moelian-refresh-fade--active': isSearchRefreshing }"
             :aria-busy="isSearchRefreshing"
           >
             <WorkPaperItem
               v-for="work in searchWorks"
               :key="work.id"
               :work
-              :show-type="activeTab === 'all'"
+              :show-type="displayedTab === 'all'"
             />
           </div>
           <EmptyState
             v-else
-            :class="{ 'search-content--refreshing': isSearchRefreshing }"
+            class="moelian-refresh-fade"
+            :class="{ 'moelian-refresh-fade--active': isSearchRefreshing }"
             :aria-busy="isSearchRefreshing"
             title="暂时没有找到相关作品"
             description="试试换个关键词吧"
-            :action-label="activeTab !== 'all' ? '在漫画&小说中搜索' : undefined"
+            :action-label="displayedTab !== 'all' ? '在漫画&小说中搜索' : undefined"
             @action="selectTab('all')"
           />
         </div>
@@ -423,17 +423,6 @@ useSeoMeta({
 
 .search-paper-list {
   padding: 0 20px 8px;
-  transition: opacity 160ms ease;
-}
-
-.search-content--refreshing {
-  opacity: 0.6;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .search-paper-list {
-    transition: none;
-  }
 }
 
 .search-trending-grid {

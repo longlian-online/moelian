@@ -64,16 +64,21 @@ const emptyDescription = computed(() =>
     : '当前筛选条件下还没有收录作品，试试切换其他分类。',
 );
 
+const listLoading = computed(
+  () => listPending.value || listStatus.value === 'idle' || (!firstPage.value && !listError.value),
+);
+
 const {
   works: cards,
   total: totalItems,
-  hasRetained,
+  showInitialLoading,
+  isRefreshing,
   revision: listRevision,
   loadMore: loadMoreWorks,
 } = useWorkPagination({
   firstPage,
   resetKey: () => JSON.stringify([props.contentType, route.query]),
-  pending: listPending,
+  pending: listLoading,
   keepPreviousData: true,
   requestPage: (page, signal) =>
     fetchWorkPage(
@@ -87,11 +92,13 @@ const {
       signal,
     ),
 });
-const showInitialLoading = computed(
-  () =>
-    !hasRetained.value && (listPending.value || listStatus.value === 'idle' || !firstPage.value),
+const displayedEmpty = useSettledValue(
+  () => ({
+    description: emptyDescription.value,
+    hasActiveFilter: hasActiveFilter.value,
+  }),
+  isRefreshing,
 );
-const isRefreshing = computed(() => hasRetained.value && listPending.value);
 </script>
 
 <template>
@@ -120,19 +127,20 @@ const isRefreshing = computed(() => hasRetained.value && listPending.value);
 
         <EmptyState
           v-else-if="totalItems === 0"
-          :class="{ 'bookshelf-refreshing': isRefreshing }"
+          class="moelian-refresh-fade"
+          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
           :aria-busy="isRefreshing"
           title="抱歉，没有找到相关作品"
-          :description="emptyDescription"
-          :action-label="hasActiveFilter ? '查看全部作品' : undefined"
+          :description="displayedEmpty.description"
+          :action-label="displayedEmpty.hasActiveFilter ? '查看全部作品' : undefined"
           @action="clearFilters"
         />
 
         <template v-else>
           <WorkInfiniteScroll
             :revision="listRevision"
-            class="bookshelf-infinite"
-            :class="{ 'bookshelf-refreshing': isRefreshing }"
+            class="moelian-refresh-fade"
+            :class="{ 'moelian-refresh-fade--active': isRefreshing }"
             :aria-busy="isRefreshing"
             @load="loadMoreWorks"
           >
@@ -156,17 +164,6 @@ const isRefreshing = computed(() => hasRetained.value && listPending.value);
 }
 .shelf-page > .content-row > .v-col {
   padding: 0;
-}
-.bookshelf-infinite {
-  transition: opacity 160ms ease;
-}
-.bookshelf-refreshing {
-  opacity: 0.62;
-}
-@media (prefers-reduced-motion: reduce) {
-  .bookshelf-infinite {
-    transition: none;
-  }
 }
 :global(html.bookshelf-page-active),
 :global(html.bookshelf-page-active body) {

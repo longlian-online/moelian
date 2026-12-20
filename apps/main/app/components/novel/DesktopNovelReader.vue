@@ -128,6 +128,7 @@ defineSlots<{ afterContent?(): unknown }>();
               :items="chapters"
               item-value="id"
               item-title="title"
+              :list-props="{ class: 'novel-chapter-select-menu' }"
               @update:model-value="emit('update:selectedChapterId', $event)"
             >
               <template #selection="{ item }">
@@ -182,6 +183,7 @@ defineSlots<{ afterContent?(): unknown }>();
     <VMenu
       v-model="catalogVisible"
       location="left center"
+      max-width="80%"
       :close-on-content-click="false"
       :offset="12"
     >
@@ -196,7 +198,7 @@ defineSlots<{ afterContent?(): unknown }>();
           ><VIcon icon="mdi:format-list-bulleted" /><span>目录</span></VBtn
         >
       </template>
-      <VCard class="novel-catalog" width="360" max-width="80vw">
+      <VCard class="novel-catalog" width="360" max-width="100%">
         <div class="novel-catalog-heading">
           <span>章节目录 · {{ chapters.length }} 章</span
           ><VBtn
@@ -344,6 +346,10 @@ defineSlots<{ afterContent?(): unknown }>();
 }
 .novel-catalog :deep(.v-virtual-scroll) {
   max-height: 60vh;
+  overscroll-behavior: contain;
+}
+:global(.novel-chapter-select-menu) {
+  overscroll-behavior: contain;
 }
 @media (prefers-reduced-motion: reduce) {
   .novel-bar {

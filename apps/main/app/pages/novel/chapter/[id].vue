@@ -550,6 +550,10 @@ useHead(() => {
   };
 });
 
+useRootSurfaceOverride(() =>
+  chapterResponseStatus.value === 404 ? ROOT_SURFACE_PRESETS.notFound : null,
+);
+
 useSeoMeta({
   robots: () =>
     chapterResponseStatus.value === 200

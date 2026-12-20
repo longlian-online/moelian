@@ -1,31 +1,61 @@
 /* 永久预留经典滚动条槽位并同步根画布底色，避免短/长页切换与浮层锁滚引发横向抖动。 */
 html {
+  --moelian-root-bg: #f4eee4;
+  --moelian-root-gutter-bg: var(--moelian-root-bg);
+  --moelian-color-scheme: light;
+  --moelian-scrim-opacity: 0.32;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  background-color: var(--moelian-root-bg, #f4eee4);
-  color-scheme: var(--moelian-color-scheme, light);
+  background-color: var(--moelian-root-gutter-bg);
+  color-scheme: var(--moelian-color-scheme);
+}
+@media (max-width: 1600px) {
+  html {
+    --moelian-root-gutter-bg: var(--moelian-page-bg, var(--moelian-root-bg));
+  }
 }
 html.moelian-scroll-locked {
   overflow-y: hidden;
   overscroll-behavior: none;
 }
 html.moelian-scroll-locked--scrim {
-  background-color: color-mix(in srgb, var(--moelian-root-bg, #f4eee4) 68%, #000);
+  background-color: color-mix(
+    in srgb,
+    #000 calc(var(--moelian-scrim-opacity) * 100%),
+    var(--moelian-root-gutter-bg)
+  );
 }
-html.moelian-scroll-locked--fallback {
-  --v-scrollbar-offset: var(--moelian-scrollbar-gap, 0px);
-  padding-inline-end: var(--moelian-scrollbar-gap, 0px);
+.v-overlay {
+  --v-overlay-opacity: var(--moelian-scrim-opacity);
 }
-.v-overlay__scrim {
+.v-overlay__scrim,
+.v-navigation-drawer__scrim {
   touch-action: none;
   overscroll-behavior: none;
+}
+.v-navigation-drawer__scrim {
+  --v-navigation-drawer-scrim-opacity: var(--moelian-scrim-opacity);
+}
+.v-navigation-drawer__content {
+  overscroll-behavior: contain;
+}
+.moelian-refresh-fade {
+  transition: opacity 160ms ease;
+}
+.moelian-refresh-fade--active {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .moelian-refresh-fade {
+    transition: none;
+  }
 }
 
 .site-page-layout {
   --site-page-max-width: 1600px;
   --site-navigation-orange: #b84f1a;
   --site-navigation-muted: #6b6b6b;
-  background: #f4eee4;
+  background: var(--moelian-root-bg);
 }
 .site-page-layout > .v-application__wrap {
   width: 100%;
@@ -55,18 +85,18 @@ html.moelian-scroll-locked--fallback {
   padding: 0 !important;
 }
 .manga-reader-layout .v-application__wrap {
-  background: #121212;
+  background: var(--moelian-root-bg);
 }
 
-.classify-layout .v-main,
-.contact-layout .v-main {
+.classify-layout .v-main {
   padding-bottom: 0;
   background: #fdfaf8;
 }
+.contact-layout .v-main,
 .search-layout .v-main,
 .shelf-layout .v-main {
   padding-bottom: 0;
-  background: #f9f5ee;
+  background: var(--moelian-page-bg);
 }
 .classify-layout .v-application__wrap {
   background: #eef0e9;
@@ -75,7 +105,7 @@ html.moelian-scroll-locked--fallback {
 .bookshelf-layout .v-application__wrap,
 .bookshelf-layout .v-main,
 .bookshelf-layout .v-main > .v-sheet {
-  background: #eee3d3;
+  background: var(--moelian-page-bg);
 }
 .bookshelf-layout .v-main {
   padding-bottom: 0;
