@@ -35,7 +35,7 @@ const isShareDialog = ref(false);
 const isWorkShareDialog = ref(false);
 const workShareDetail = ref<PublicWorkDetail | null>(null);
 const workShareUrl = ref('');
-const showTip = useTip();
+const tip = useTip();
 let loadingWorkShare = false;
 const openWorkShare = async () => {
   const work = chapterData.value?.work;
@@ -47,7 +47,7 @@ const openWorkShare = async () => {
     workShareUrl.value = `${window.location.origin}/novel/${work.id}`;
     isWorkShareDialog.value = true;
   } catch {
-    showTip('作品分享加载失败，请重试', { color: 'error' });
+    tip.error('作品分享加载失败，请重试');
   } finally {
     loadingWorkShare = false;
   }

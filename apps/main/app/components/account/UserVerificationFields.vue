@@ -15,7 +15,7 @@ const emailValue = defineModel<string>('email', { required: true });
 const code = defineModel<string>('code', { required: true });
 
 const { sendVerificationCode } = useUserAuthStore();
-const showTip = useTip();
+const tip = useTip();
 
 const emailAttempted = ref(false);
 const sending = ref(false);
@@ -92,9 +92,7 @@ const sendCode = async () => {
     );
     if (controller.signal.aborted) return;
     startCountdown(resendAfterSeconds);
-    showTip(props.purpose === 'reset_password' ? '若邮箱已注册，验证码已发送' : '验证码已发送', {
-      color: 'success',
-    });
+    tip.success(props.purpose === 'reset_password' ? '若邮箱已注册，验证码已发送' : '验证码已发送');
   } catch (error: unknown) {
     if (!controller.signal.aborted && !props.applyConflict?.(error)) {
       codeError.value = resolveOrpcErrorMessage(error, '发送失败，请重试');

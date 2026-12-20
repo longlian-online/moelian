@@ -51,7 +51,7 @@ const {
   historyFilter,
   mutating,
 } = storeToRefs(shelfStore);
-const showTip = useTip();
+const tip = useTip();
 
 const activeTab = computed<ShelfTab>(() => (route.query.tab === 'history' ? 'history' : 'shelf'));
 const isHistory = computed(() => activeTab.value === 'history');
@@ -213,14 +213,14 @@ const handleConfirm = async () => {
   try {
     if (confirmTab.value === 'history') {
       await shelfStore.batchRemoveHistory(ids);
-      showTip('已删除阅读记录', { color: 'info' });
+      tip.info('已删除阅读记录');
     } else {
       await shelfStore.batchRemoveShelf(ids);
-      showTip('已移出书架，阅读记录已保留', { color: 'info' });
+      tip.info('已移出书架，阅读记录已保留');
     }
     resetEditing();
   } catch (error: unknown) {
-    showTip(resolveOrpcErrorMessage(error, '操作失败，请重试'), { color: 'error' });
+    tip.error(resolveOrpcErrorMessage(error, '操作失败，请重试'));
   }
 };
 

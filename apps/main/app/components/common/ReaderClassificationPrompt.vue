@@ -23,7 +23,7 @@ const emit = defineEmits<{
 
 defineOptions({ name: 'ReaderClassificationPrompt' });
 
-const showTip = useTip();
+const tip = useTip();
 const publicApi = usePublicApi();
 const cachedTags = useState<Array<PublicTagItem> | null>(
   'reader-classification:web-tags',
@@ -198,14 +198,11 @@ const handleSubmit = async () => {
     markReaderClassificationSubmitted(props.workId, props.chapterId, props.scene);
     dismissed.value = true;
     emit('dismiss');
-    showTip('感谢你的补充！', { color: 'success' });
+    tip.success('感谢你的补充！');
   } catch (error: unknown) {
     const code = extractOrpcErrorCode(error);
     if (code === 'TOO_MANY_REQUESTS' || extractOrpcErrorStatus(error) === 429) {
-      showTip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
-        color: 'error',
-        icon: 'mdi:alert-circle',
-      });
+      tip.error(formatRetryAfterMessage(extractRetryAfterSeconds(error)));
       return;
     }
 
@@ -213,11 +210,11 @@ const handleSubmit = async () => {
       pendingRequest = undefined;
       await loadTags(true);
       staleNotice.value = '部分分类已更新，已为你保留仍有效的选择，请重新确认后再提交。';
-      showTip('部分分类已更新，请重新确认后再提交', { color: 'warning', icon: 'mdi:alert-circle' });
+      tip.warning('部分分类已更新，请重新确认后再提交');
       return;
     }
 
-    showTip('似乎出了些问题...', { color: 'error', icon: 'mdi:alert-circle' });
+    tip.error('似乎出了些问题...');
   } finally {
     submitting.value = false;
   }

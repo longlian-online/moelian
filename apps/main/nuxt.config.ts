@@ -1,3 +1,4 @@
+import { TIP_CUSTOM_ICONS } from './shared/constants/tip-icons.ts';
 import { VUETIFY_ICON_ALIAS_NAMES } from './shared/constants/vuetify-icons.ts';
 
 const parseOptionalPort = (raw: string | undefined): number | undefined => {
@@ -81,7 +82,7 @@ export default defineNuxtConfig({
       scan: {
         globInclude: ['**/*.{vue,ts}'],
       },
-      icons: VUETIFY_ICON_ALIAS_NAMES,
+      icons: [...new Set([...VUETIFY_ICON_ALIAS_NAMES, ...Object.values(TIP_CUSTOM_ICONS)])],
     },
   },
   nitro:

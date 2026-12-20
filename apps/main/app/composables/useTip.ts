@@ -1,7 +1,7 @@
 import { getActivePinia, piniaSymbol } from 'pinia';
 import type { Pinia } from 'pinia';
 
-import type { TipOptions } from '~/stores/tips';
+import type { TipOptions, TipTone } from '~/stores/tips';
 
 export const useTip = () => {
   const injectedPinia = getCurrentInstance() ? inject<Pinia | null>(piniaSymbol, null) : null;
@@ -10,7 +10,17 @@ export const useTip = () => {
     return pinia ? useTipStore(pinia) : null;
   };
 
-  return (msg: string, options?: TipOptions) => {
-    resolveStore()?.show(msg, options);
+  const createNotifier = (tone: TipTone) => (msg: string, options?: TipOptions) => {
+    resolveStore()?.show(msg, tone, options);
+  };
+
+  return {
+    success: createNotifier('success'),
+    info: createNotifier('info'),
+    warning: createNotifier('warning'),
+    error: createNotifier('error'),
+    hide: () => {
+      resolveStore()?.hide();
+    },
   };
 };

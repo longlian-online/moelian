@@ -10,7 +10,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: [] }>();
 
-const showTip = useTip();
+const tip = useTip();
 const { themeConfig } = useSiteTheme();
 const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
@@ -32,20 +32,17 @@ const systemShare = async () => {
       ? await createPosterImageFile(canvas, fallbackText(props.title, '作品分享'), '分享海报')
       : null);
   if (!file) {
-    showTip('海报图片暂未就绪，请稍后重试', { color: 'error', icon: 'mdi:alert-circle' });
+    tip.error('海报图片暂未就绪，请稍后重试');
     return;
   }
   isSharing.value = true;
   try {
     const result = await sharePosterImageFile(file);
     if (result === 'unsupported') {
-      showTip('当前浏览器不支持分享图片，请点击上方按钮下载海报', {
-        color: 'warning',
-        icon: 'mdi:alert-circle',
-      });
+      tip.warning('当前浏览器不支持分享图片，请点击上方按钮下载海报');
     }
   } catch {
-    showTip('系统分享失败，可点击上方按钮下载海报', { color: 'error', icon: 'mdi:alert-circle' });
+    tip.error('系统分享失败，可点击上方按钮下载海报');
   } finally {
     isSharing.value = false;
   }
@@ -336,7 +333,7 @@ const generateCard = async () => {
     );
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : '分享海报生成失败';
-    showTip(message, { color: 'error', icon: 'mdi:alert-circle' });
+    tip.error(message);
   } finally {
     isGenerating.value = false;
   }
@@ -345,22 +342,16 @@ const generateCard = async () => {
 const downloadPoster = () => {
   if (!posterImage.value) return;
   downloadPosterImage(posterImage.value, fallbackText(props.title, '作品分享'), '分享海报');
-  showTip('分享海报已保存', { color: 'success', icon: 'mdi:download' });
+  tip.success('分享海报已保存', { icon: 'download' });
 };
 
 const copyShareLink = async () => {
   const shareText = `这部作品想推荐给喜欢百合的你：\n${props.shareUrl}`;
   try {
     await navigator.clipboard.writeText(shareText);
-    showTip('分享链接已复制', {
-      color: 'success',
-      icon: 'mdi:check-circle',
-    });
+    tip.success('分享链接已复制');
   } catch {
-    showTip('复制失败，请稍后重试', {
-      color: 'error',
-      icon: 'mdi:alert-circle',
-    });
+    tip.error('复制失败，请稍后重试');
   }
 };
 

@@ -92,7 +92,7 @@ const shareWork = ref<PublicWorkDetail | null>(null);
 const shareUrl = ref('');
 const chapterWork = computed(() => chapter.value?.work);
 const workPath = computed(() => (chapterWork.value ? `/manga/${chapterWork.value.id}` : '/manga'));
-const showTip = useTip();
+const tip = useTip();
 let sharing = false;
 const openShare = async () => {
   if (sharing || !chapterWork.value) return;
@@ -103,7 +103,7 @@ const openShare = async () => {
     shareUrl.value = new URL(workPath.value, window.location.origin).href;
     shareOpen.value = true;
   } catch {
-    showTip('分享信息加载失败，请重试', { color: 'error' });
+    tip.error('分享信息加载失败，请重试');
   } finally {
     sharing = false;
   }

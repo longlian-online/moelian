@@ -1,13 +1,13 @@
 <script setup lang="ts">
 const submissionEmail = 'moelian@mail.longlian.online';
-const showTip = useTip();
+const tip = useTip();
 const copySubmissionEmail = async () => {
   try {
     await navigator.clipboard.writeText(submissionEmail);
     trackFooterEmailCopy();
-    showTip('投稿邮箱已复制', { color: 'success' });
+    tip.success('投稿邮箱已复制');
   } catch {
-    showTip('复制失败，请手动复制邮箱地址', { color: 'error' });
+    tip.error('复制失败，请手动复制邮箱地址');
   }
 };
 

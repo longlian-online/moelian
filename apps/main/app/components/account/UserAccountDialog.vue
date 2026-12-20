@@ -9,7 +9,7 @@ const { open, view } = storeToRefs(dialogStore);
 const { closeDialog, restoreFocus } = dialogStore;
 const { user } = storeToRefs(useUserAuthStore());
 const { themeConfig } = useSiteTheme();
-const showTip = useTip();
+const tip = useTip();
 
 const titleId = useId();
 const submitting = ref(false);
@@ -49,7 +49,7 @@ watch([user, submitting], ([profile, busy], [previous]) => {
   }
   if (!profile && SIGNED_IN_VIEWS.has(view.value)) {
     view.value = 'login';
-    showTip('登录已失效，请重新登录', { color: 'warning' });
+    tip.warning('登录已失效，请重新登录');
   }
 });
 
@@ -62,29 +62,29 @@ const handleAfterLeave = () => {
 
 const handleAuthenticated = () => {
   closeDialog();
-  showTip('登录成功', { color: 'success' });
+  tip.success('登录成功');
 };
 
 const handleRegistered = (profile: UserProfile) => {
   loginAccount.value = profile.email;
   view.value = 'login';
-  showTip('注册成功，请登录', { color: 'success' });
+  tip.success('注册成功，请登录');
 };
 
 const handlePasswordSaved = (account: string) => {
   loginAccount.value = account;
   view.value = 'login';
-  showTip('密码已更新，请重新登录', { color: 'success' });
+  tip.success('密码已更新，请重新登录');
 };
 
 const handleProfileSaved = () => {
   closeDialog();
-  showTip('昵称已更新', { color: 'success' });
+  tip.success('昵称已更新');
 };
 
 const handleAccountDeleted = () => {
   closeDialog();
-  showTip('账号已注销', { color: 'info' });
+  tip.info('账号已注销');
 };
 </script>
 
