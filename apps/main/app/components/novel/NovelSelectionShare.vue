@@ -48,7 +48,11 @@ const showMenu = (position?: ReturnType<typeof getNovelSelectionMenuPosition>) =
     const selection = window.getSelection();
     const rect = selection?.getRangeAt(0).getBoundingClientRect();
     if (!rect) return;
-    menuPosition.value = getNovelSelectionMenuPosition(rect, window.innerWidth, window.innerHeight);
+    menuPosition.value = getNovelSelectionMenuPosition(
+      rect,
+      getLayoutViewportWidth(),
+      window.innerHeight,
+    );
   }
   isMenuVisible.value = true;
 };
@@ -65,7 +69,7 @@ const openContextMenu = (event: MouseEvent) => {
         top: event.clientY,
         bottom: event.clientY,
       },
-      window.innerWidth,
+      getLayoutViewportWidth(),
       window.innerHeight,
     ),
   );

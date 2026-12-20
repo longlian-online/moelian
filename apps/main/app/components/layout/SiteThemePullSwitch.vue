@@ -44,7 +44,7 @@ const resolveHorizontalBounds = () => {
   const width = measuredWidth > 0 ? measuredWidth : isMobile.value ? 72 : 92;
   const maxRight = Math.max(
     HORIZONTAL_EDGE_MARGIN,
-    window.innerWidth - width - HORIZONTAL_EDGE_MARGIN,
+    getLayoutViewportWidth() - width - HORIZONTAL_EDGE_MARGIN,
   );
   return { minRight: HORIZONTAL_EDGE_MARGIN, maxRight };
 };
@@ -117,7 +117,7 @@ const onPointerDown = (event: PointerEvent) => {
   dragAxis.value = 'none';
   if (switchElement.value) {
     const rect = switchElement.value.getBoundingClientRect();
-    startRight.value = window.innerWidth - rect.right;
+    startRight.value = getLayoutViewportWidth() - rect.right;
   } else {
     startRight.value = rightOffset.value ?? (isMobile.value ? 46 : 16);
   }

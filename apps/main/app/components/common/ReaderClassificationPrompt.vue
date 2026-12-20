@@ -399,6 +399,7 @@ const handleSubmit = async () => {
   gap: 6px;
   max-height: 132px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .rcp-error {

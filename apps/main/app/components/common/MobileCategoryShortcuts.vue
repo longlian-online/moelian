@@ -433,6 +433,7 @@ onMounted(restore);
 .category-manager-list {
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .category-manager-status {

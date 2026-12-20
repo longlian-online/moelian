@@ -507,7 +507,7 @@ describe('样式与章节菜单布局回归保护', () => {
     const menuContent = document.body.querySelector<HTMLElement>('.v-select__content');
     const menuList = document.body.querySelector<HTMLElement>('.novel-chapter-menu');
     expect(menuList).not.toBeNull();
-    expect(menuContent?.style.width).toBe('calc(100vw - 32px)');
+    expect(menuContent?.style.width).toBe('calc(100% - 32px)');
     // Vuetify connectedLocationStrategy 仅能解析数字型 maxWidth，非 NaN 才不会退回 Infinity。
     expect(Number.parseFloat(menuContent?.style.maxWidth ?? '')).toBeLessThanOrEqual(420);
   });

@@ -210,6 +210,8 @@ const handleAccountDeleted = () => {
   width: 100%;
   max-height: calc(100svh - 48px);
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
   padding: 24px 32px 26px;
   background: #fffcf6;
   border: 1px solid #e7d8c7;

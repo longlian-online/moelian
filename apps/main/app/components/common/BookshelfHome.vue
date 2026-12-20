@@ -55,7 +55,6 @@ if (import.meta.client) {
   });
 }
 
-const totalItems = computed(() => firstPage.value?.total ?? 0);
 const hasActiveFilter = computed(
   () => searchKey.value.trim().length > 0 || selectedTags.value.length > 0,
 );
@@ -65,14 +64,22 @@ const emptyDescription = computed(() =>
     : '当前筛选条件下还没有收录作品，试试切换其他分类。',
 );
 
+const listLoading = computed(
+  () => listPending.value || listStatus.value === 'idle' || (!firstPage.value && !listError.value),
+);
+
 const {
   works: cards,
+  total: totalItems,
+  showInitialLoading,
+  isRefreshing,
   revision: listRevision,
   loadMore: loadMoreWorks,
 } = useWorkPagination({
   firstPage,
   resetKey: () => JSON.stringify([props.contentType, route.query]),
-  pending: listPending,
+  pending: listLoading,
+  keepPreviousData: true,
   requestPage: (page, signal) =>
     fetchWorkPage(
       {
@@ -85,6 +92,13 @@ const {
       signal,
     ),
 });
+const displayedEmpty = useSettledValue(
+  () => ({
+    description: emptyDescription.value,
+    hasActiveFilter: hasActiveFilter.value,
+  }),
+  isRefreshing,
+);
 </script>
 
 <template>
@@ -105,7 +119,7 @@ const {
           @home="navigateTo(`/${props.contentType}`)"
         />
         <BookshelfDisplay
-          v-else-if="listPending || listStatus === 'idle' || !firstPage"
+          v-else-if="showInitialLoading"
           :works="[]"
           :mobile="props.mobile"
           loading
@@ -113,16 +127,21 @@ const {
 
         <EmptyState
           v-else-if="totalItems === 0"
+          class="moelian-refresh-fade"
+          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+          :aria-busy="isRefreshing"
           title="抱歉，没有找到相关作品"
-          :description="emptyDescription"
-          :action-label="hasActiveFilter ? '查看全部作品' : undefined"
+          :description="displayedEmpty.description"
+          :action-label="displayedEmpty.hasActiveFilter ? '查看全部作品' : undefined"
           @action="clearFilters"
         />
 
         <template v-else>
           <WorkInfiniteScroll
             :revision="listRevision"
-            class="bookshelf-infinite"
+            class="moelian-refresh-fade"
+            :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+            :aria-busy="isRefreshing"
             @load="loadMoreWorks"
           >
             <BookshelfDisplay :works="cards" :mobile="props.mobile" />

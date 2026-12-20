@@ -47,6 +47,14 @@ const requestEvent = useRequestEvent();
 if (import.meta.server && requestEvent) {
   watch(pageStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });
 }
+useRootSurfaceOverride(() =>
+  pageStatus.value === 404
+    ? {
+        ...ROOT_SURFACE_PRESETS.siteDefault,
+        pageBackground: ROOT_SURFACE_PRESETS.notFound.background,
+      }
+    : null,
+);
 const waitingForRouteTag = computed(
   () => validTagId.value && route.query.tags === undefined && !tagData.value,
 );
@@ -246,15 +254,20 @@ const {
 const loading = computed(
   () => pageStatus.value === 200 && (tagPending.value || pending.value || status.value === 'idle'),
 );
-const totalWorks = computed(() => firstPage.value?.total ?? 0);
 const {
   works,
+  total: totalWorks,
+  hasRetained,
+  showInitialLoading,
+  isRefreshing,
   revision: listRevision,
   loadMore,
 } = useWorkPagination({
   firstPage,
   resetKey: filterKey,
-  pending,
+  pending: loading,
+  keepPreviousData: true,
+  clearPreviousWhen: skipCategoryFetch,
   requestPage,
 });
 const retryResults = async () => {
@@ -358,7 +371,11 @@ useSeoMeta({
           </div>
 
           <div class="filter-meta">
-            <span v-if="!loading && !error && !tagError" class="filter-count">
+            <span
+              v-if="(!loading || hasRetained) && !error && !tagError"
+              class="filter-count moelian-refresh-fade"
+              :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+            >
               {{ totalWorks }} 部作品
             </span>
             <button
@@ -483,7 +500,7 @@ useSeoMeta({
       </div>
     </VBottomSheet>
 
-    <div v-if="loading" class="category-loading" role="status">
+    <div v-if="showInitialLoading" class="category-loading" role="status">
       <VProgressCircular indeterminate :size="28" :width="2" />
       <p>正在寻找相关作品…</p>
     </div>
@@ -496,13 +513,18 @@ useSeoMeta({
     <WorkInfiniteScroll
       v-else-if="works.length > 0"
       :revision="listRevision"
-      class="category-infinite"
+      class="category-infinite moelian-refresh-fade"
+      :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+      :aria-busy="isRefreshing"
       @load="loadMore"
     >
       <BookshelfDisplay :works :mobile="isMobile" />
     </WorkInfiniteScroll>
     <EmptyState
       v-else
+      class="moelian-refresh-fade"
+      :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+      :aria-busy="isRefreshing"
       title="暂时没有找到相关作品"
       description="试试减少标签，或换个关键词吧。"
       action-label="查看全部作品"
@@ -765,6 +787,7 @@ useSeoMeta({
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px 18px 20px;
   display: flex;
   flex-direction: column;

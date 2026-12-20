@@ -34,8 +34,9 @@ const updatePopoverShift = () => {
   const rect = hoverWrap.value?.getBoundingClientRect();
   if (!rect) return;
   const halfWidth = POPOVER_WIDTH_PX / 2;
+  const viewportWidth = getLayoutViewportWidth();
   const overflow =
-    rect.left + rect.width / 2 + halfWidth - (window.innerWidth - VIEWPORT_EDGE_MARGIN_PX);
+    rect.left + rect.width / 2 + halfWidth - (viewportWidth - VIEWPORT_EDGE_MARGIN_PX);
   popoverShift.value = overflow > 0 ? -Math.ceil(overflow) : 0;
 };
 

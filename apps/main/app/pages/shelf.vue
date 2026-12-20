@@ -38,6 +38,7 @@ const {
   shelfPage,
   shelfPageCount,
   shelfLoading,
+  shelfLoaded,
   shelfError,
   shelfFilter,
   shelfSort,
@@ -45,6 +46,7 @@ const {
   historyPage,
   historyPageCount,
   historyLoading,
+  historyLoaded,
   historyError,
   historyFilter,
   mutating,
@@ -66,6 +68,7 @@ const tabState = computed(() =>
         bulkLabel: '删除',
         workIds: historyItems.value.map((item) => item.work.id),
         loading: historyLoading.value,
+        loaded: historyLoaded.value,
         error: historyError.value,
         page: historyPage.value,
         pageCount: historyPageCount.value,
@@ -76,12 +79,16 @@ const tabState = computed(() =>
         bulkLabel: '移出书架',
         workIds: shelfItems.value.map((item) => item.work.id),
         loading: shelfLoading.value,
+        loaded: shelfLoaded.value,
         error: shelfError.value,
         page: shelfPage.value,
         pageCount: shelfPageCount.value,
         fetch: (page: number) => shelfStore.fetchShelf(page),
       },
 );
+
+const showInitialLoading = computed(() => !tabState.value.loaded && !tabState.value.error);
+const isRefreshing = computed(() => tabState.value.loading && tabState.value.loaded);
 
 const currentFilter = computed<ShelfContentFilter>({
   get: () => (isHistory.value ? historyFilter.value : shelfFilter.value),
@@ -118,6 +125,15 @@ const emptyTitle = computed(() => {
       : (FILTER_OPTIONS.find((opt) => opt.value === currentFilter.value)?.label ?? '');
   return isHistory.value ? `暂无${filterLabel}阅读记录` : `书架里还没有${filterLabel || '作品'}`;
 });
+
+const displayedEmpty = useSettledValue(
+  () => ({
+    tab: activeTab.value,
+    title: emptyTitle.value,
+    filter: currentFilter.value,
+  }),
+  (current) => isRefreshing.value && current.tab === activeTab.value,
+);
 
 const confirmCopy = computed(() => {
   const count = selectedIds.value.size;
@@ -346,7 +362,7 @@ useSeoMeta({
           @action="openDialog('login')"
         />
 
-        <div v-else-if="tabState.loading" class="shelf-loading-box">
+        <div v-else-if="showInitialLoading" class="shelf-loading-box">
           <VProgressCircular indeterminate color="#c47c4e" size="32" />
         </div>
 
@@ -359,7 +375,12 @@ useSeoMeta({
           @home="navigateTo('/manga')"
         />
 
-        <template v-else-if="visibleIds.length > 0">
+        <div
+          v-else-if="visibleIds.length > 0"
+          class="shelf-content moelian-refresh-fade"
+          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+          :aria-busy="isRefreshing"
+        >
           <UserHistoryList
             v-if="isHistory"
             :items="historyItems"
@@ -388,13 +409,16 @@ useSeoMeta({
               @update:model-value="handlePageChange"
             />
           </nav>
-        </template>
+        </div>
 
         <EmptyState
           v-else
-          :title="emptyTitle"
-          :action-label="currentFilter === 'all' ? '去逛逛' : '查看全部'"
-          :action-to="currentFilter === 'all' ? '/manga' : undefined"
+          class="moelian-refresh-fade"
+          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+          :aria-busy="isRefreshing"
+          :title="displayedEmpty.title"
+          :action-label="displayedEmpty.filter === 'all' ? '去逛逛' : '查看全部'"
+          :action-to="displayedEmpty.filter === 'all' ? '/manga' : undefined"
           @action="selectFilter('all')"
         />
 
@@ -527,6 +551,12 @@ useSeoMeta({
 .shelf-body :deep(.bookshelf) {
   flex: 1;
   width: 100%;
+}
+
+.shelf-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 .shelf-sort-chevron {

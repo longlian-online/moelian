@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getDocumentScrollLockController } from '~/lib/scroll-lock';
 import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
 const DRAWER_LINKS = [
@@ -26,6 +27,26 @@ const drawerLinks = computed(() =>
 watch(user, (next) => {
   if (!next) drawer.value = false;
 });
+
+if (import.meta.client) {
+  let releaseDrawerLock: (() => void) | null = null;
+  const unlockDrawer = () => {
+    releaseDrawerLock?.();
+    releaseDrawerLock = null;
+  };
+  watch(
+    drawer,
+    (open) => {
+      if (open) {
+        releaseDrawerLock ??= getDocumentScrollLockController().acquire({ hasScrim: true });
+      } else {
+        unlockDrawer();
+      }
+    },
+    { immediate: true },
+  );
+  onScopeDispose(unlockDrawer);
+}
 
 const openAccountFromDrawer = (view: UserAccountDialogView) => {
   drawer.value = false;

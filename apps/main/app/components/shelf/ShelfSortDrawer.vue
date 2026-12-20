@@ -81,6 +81,8 @@ onBeforeUnmount(() => {
   border: 0;
   padding: 0;
   background: rgb(56 36 25 / 32%);
+  touch-action: none;
+  overscroll-behavior: none;
   cursor: pointer;
 }
 
