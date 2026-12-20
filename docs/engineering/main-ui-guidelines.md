@@ -25,3 +25,12 @@
 
 - **简单排序 / 筛选**：桌面端直接在工具栏使用就地 `<VSelect>`；移动端避免用屏幕居中 `<VDialog>` 承载轻量选项，改为紧贴触发栏下方滑出的下拉抽屉（带半透明遮罩覆盖下方内容，支持点遮罩、再点触发按钮与 `Esc` 收起）。
 - **长文本 / 复杂面板**：移动端使用底部抽屉 `<VBottomSheet>`（样式参考 [WorkDescriptionSheet.vue](../../apps/main/app/components/common/WorkDescriptionSheet.vue)）；居中 `<VDialog>` 仅保留给破坏性确认（如批量删除）或登录/账号表单。
+
+## 滚动条稳定性与浮层锁滚契约
+
+为消除经典滚动条显隐引发的横向布局抖动与 Tab/筛选切换时的内容塌陷，主站以 [layout.css](../../apps/main/app/assets/css/layout.css) 与 [vuetify-scroll-lock.ts](../../apps/main/app/plugins/vuetify-scroll-lock.ts) 建立全站统一底座（由 [main-scroll-stability.spec.ts](../../tests/lint/main-scroll-stability.spec.ts) 守卫）：
+
+- **根画布永久稳槽**：`html` 固定声明 `overflow-y: auto; scrollbar-gutter: stable;` 并经布局 [default.vue](../../apps/main/app/layouts/default.vue) / [reader.vue](../../apps/main/app/layouts/reader.vue) 通过 `--moelian-root-bg` 与 `--moelian-color-scheme` 同步当前页画布底色，确保短/长页切换与弹窗锁滚期间初始包含块宽度恒定且右侧槽位无色差。
+- **全局零抖动锁滚**：`VOverlay`、`VDialog` 与 `VBottomSheet` 默认自动继承 [scroll-lock.ts](../../apps/main/app/lib/scroll-lock.ts) 的引用计数锁滚策略（基于 `html.moelian-scroll-locked` + iOS WebKit 触摸拦截，不将 `html` 设为 `position: fixed`）。禁止在组件上显式写 `scroll-strategy="block"` 或耦合 `v-overlay-scroll-blocked`；需要放行文档滚动的浮层（如漫画阅读控制条、阅读手势引导）可显式声明 `scroll-strategy="none"`。
+- **局部滚动与视口基准**：弹窗/抽屉内滚动容器统一声明 `overscroll-behavior: contain;`（存在动态溢出的切换面板补 `scrollbar-gutter: stable;`）；固定定位或边界计算优先使用 `%` 与 [getLayoutViewportWidth()](../../apps/main/app/utils/viewport.ts)，避免混用包含滚动条宽度的 `vw` / `window.innerWidth`。
+- **切 Tab / 筛选防塌陷**：列表与书架筛选切换优先启用 `useWorkPagination({ keepPreviousData: true })` 或保留已加载快照并以轻度透明过渡（`opacity: 0.6`），仅首次加载未落位时展示骨架或居中加载态。
