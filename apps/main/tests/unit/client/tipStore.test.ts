@@ -6,6 +6,7 @@ import type { PropType } from 'vue';
 import { createVuetify } from 'vuetify';
 import type { IconProps } from 'vuetify';
 
+import { TIP_CUSTOM_ICONS } from '#shared/constants/tip-icons';
 import { VUETIFY_ICON_ALIASES } from '#shared/constants/vuetify-icons';
 import Tip from '~/components/common/Tip.vue';
 import { useTip } from '~/composables/useTip';
@@ -47,14 +48,19 @@ describe('useTipStore', () => {
     setActivePinia(createPinia());
   });
 
-  it('保留 timeout: -1 作为持久化提示，不回退到默认 3000ms', () => {
+  it('保留 timeout: -1 与受控 icon，并在后续未传 icon 时清除覆写', () => {
     const store = useTipStore();
-    store.show('正在上传...', 'info', { timeout: -1 });
+    store.show('分享海报已保存', 'success', { timeout: -1, icon: 'download' });
 
     expect(store.isVisible).toBe(true);
-    expect(store.message).toBe('正在上传...');
-    expect(store.tone).toBe('info');
+    expect(store.message).toBe('分享海报已保存');
+    expect(store.tone).toBe('success');
     expect(store.timeout).toBe(-1);
+    expect(store.icon).toBe('download');
+
+    store.show('正在上传...', 'info', { timeout: -1 });
+    expect(store.tone).toBe('info');
+    expect(store.icon).toBeUndefined();
   });
 
   it('未传选项或传入 0 时回退到默认 3000ms，并支持 hide 关闭', () => {
@@ -79,19 +85,21 @@ describe('useTip', () => {
     setActivePinia(createPinia());
   });
 
-  it('通过语义方法写入对应 tone 并透传 timeout 与 hide', () => {
+  it('通过语义方法写入对应 tone 并透传 timeout、受控 icon 与 hide', () => {
     const store = useTipStore();
     const tip = useTip();
 
-    tip.success('操作成功');
+    tip.success('分享海报已保存', { icon: 'download' });
     expect(store.isVisible).toBe(true);
-    expect(store.message).toBe('操作成功');
+    expect(store.message).toBe('分享海报已保存');
     expect(store.tone).toBe('success');
     expect(store.timeout).toBe(3000);
+    expect(store.icon).toBe('download');
 
     tip.info('已退出登录');
     expect(store.message).toBe('已退出登录');
     expect(store.tone).toBe('info');
+    expect(store.icon).toBeUndefined();
 
     tip.warning('登录已失效', { timeout: 5000 });
     expect(store.message).toBe('登录已失效');
@@ -181,6 +189,22 @@ describe('Tip 组件呈现适配', () => {
       expect(icons).toContain(VUETIFY_ICON_ALIASES[tone]);
       expect(icons).toContain(VUETIFY_ICON_ALIASES.close);
     }
+
+    tip.success('分享海报已保存', { icon: 'download' });
+    await nextTick();
+    const downloadIcons = Array.from(document.body.querySelectorAll('[data-test-icon]'), (el) =>
+      el.getAttribute('data-test-icon'),
+    );
+    expect(downloadIcons).toContain(TIP_CUSTOM_ICONS.download);
+    expect(downloadIcons).not.toContain(VUETIFY_ICON_ALIASES.success);
+
+    tip.error('操作失败');
+    await nextTick();
+    const resetIcons = Array.from(document.body.querySelectorAll('[data-test-icon]'), (el) =>
+      el.getAttribute('data-test-icon'),
+    );
+    expect(resetIcons).toContain(VUETIFY_ICON_ALIASES.error);
+    expect(resetIcons).not.toContain(TIP_CUSTOM_ICONS.download);
 
     const closeButton = document.body.querySelector<HTMLButtonElement>(
       'button[aria-label="关闭提示"]',

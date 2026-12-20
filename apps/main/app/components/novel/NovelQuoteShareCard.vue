@@ -275,7 +275,7 @@ const generateCard = async () => {
 const downloadPoster = () => {
   if (!posterImage.value) return;
   downloadPosterImage(posterImage.value, props.title, '选段分享');
-  tip.success('分享海报已保存');
+  tip.success('分享海报已保存', { icon: 'download' });
 };
 
 const sharePoster = async () => {

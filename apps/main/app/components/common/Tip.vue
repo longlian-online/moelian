@@ -1,11 +1,16 @@
 <script setup lang="ts">
+import { TIP_CUSTOM_ICONS } from '#shared/constants/tip-icons';
 import { VUETIFY_ICON_ALIASES } from '#shared/constants/vuetify-icons';
 
 defineOptions({ name: 'GlobalTip' });
 
 const tipStore = useTipStore();
-const { isVisible, message, tone, timeout } = storeToRefs(tipStore);
-const icon = computed(() => VUETIFY_ICON_ALIASES[tone.value]);
+const { isVisible, message, tone, timeout, icon: iconOverride } = storeToRefs(tipStore);
+const icon = computed(() =>
+  iconOverride.value !== undefined
+    ? TIP_CUSTOM_ICONS[iconOverride.value]
+    : VUETIFY_ICON_ALIASES[tone.value],
+);
 </script>
 
 <template>
