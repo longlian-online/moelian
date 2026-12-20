@@ -321,16 +321,18 @@ defineExpose({ generateCard, downloadPoster });
 <template>
   <div class="novel-quote-share-card">
     <div class="novel-quote-share-card__header">
-      <strong>安利选段</strong
-      ><VBtn
-        icon="mdi:close"
+      <strong>安利选段</strong>
+      <VBtn
+        icon
         color="#5a463d"
-        size="44"
+        size="34"
         title="关闭分享海报"
         variant="tonal"
         aria-label="关闭分享海报"
         @click="emit('close')"
-      />
+      >
+        <VIcon icon="mdi:close" size="18" />
+      </VBtn>
     </div>
     <div class="novel-quote-share-card__preview">
       <VSkeletonLoader v-if="isGenerating" type="image" class="novel-quote-share-card__skeleton" />
@@ -387,7 +389,10 @@ defineExpose({ generateCard, downloadPoster });
 .novel-quote-share-card__skeleton,
 .novel-quote-share-card__image {
   width: 100%;
-  border-radius: 16px;
+}
+
+.novel-quote-share-card__skeleton {
+  border-radius: 12px;
 }
 
 .novel-quote-share-card__preview {
@@ -399,7 +404,6 @@ defineExpose({ generateCard, downloadPoster });
 
 .novel-quote-share-card__image {
   display: block;
-  box-shadow: 0 8px 24px rgba(90, 70, 61, 0.08);
 }
 
 .novel-quote-share-card__canvas {
