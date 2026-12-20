@@ -246,17 +246,22 @@ const {
 const loading = computed(
   () => pageStatus.value === 200 && (tagPending.value || pending.value || status.value === 'idle'),
 );
-const totalWorks = computed(() => firstPage.value?.total ?? 0);
 const {
   works,
+  total: totalWorks,
+  hasRetained,
   revision: listRevision,
   loadMore,
 } = useWorkPagination({
   firstPage,
   resetKey: filterKey,
   pending,
+  keepPreviousData: true,
+  clearPreviousWhen: skipCategoryFetch,
   requestPage,
 });
+const showInitialLoading = computed(() => loading.value && !hasRetained.value);
+const isRefreshing = computed(() => loading.value && hasRetained.value);
 const retryResults = async () => {
   if (tagError.value) await refreshTags();
   await refresh();
@@ -358,7 +363,11 @@ useSeoMeta({
           </div>
 
           <div class="filter-meta">
-            <span v-if="!loading && !error && !tagError" class="filter-count">
+            <span
+              v-if="(!loading || hasRetained) && !error && !tagError"
+              class="filter-count"
+              :class="{ 'category-content--refreshing': isRefreshing }"
+            >
               {{ totalWorks }} 部作品
             </span>
             <button
@@ -483,7 +492,7 @@ useSeoMeta({
       </div>
     </VBottomSheet>
 
-    <div v-if="loading" class="category-loading" role="status">
+    <div v-if="showInitialLoading" class="category-loading" role="status">
       <VProgressCircular indeterminate :size="28" :width="2" />
       <p>正在寻找相关作品…</p>
     </div>
@@ -497,12 +506,16 @@ useSeoMeta({
       v-else-if="works.length > 0"
       :revision="listRevision"
       class="category-infinite"
+      :class="{ 'category-content--refreshing': isRefreshing }"
+      :aria-busy="isRefreshing"
       @load="loadMore"
     >
       <BookshelfDisplay :works :mobile="isMobile" />
     </WorkInfiniteScroll>
     <EmptyState
       v-else
+      :class="{ 'category-content--refreshing': isRefreshing }"
+      :aria-busy="isRefreshing"
       title="暂时没有找到相关作品"
       description="试试减少标签，或换个关键词吧。"
       action-label="查看全部作品"
@@ -698,6 +711,15 @@ useSeoMeta({
 }
 .category-infinite {
   --work-status-color: #808773;
+  transition: opacity 160ms ease;
+}
+.category-content--refreshing {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .category-infinite {
+    transition: none;
+  }
 }
 .category-loading {
   min-height: 60vh;
@@ -765,6 +787,7 @@ useSeoMeta({
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px 18px 20px;
   display: flex;
   flex-direction: column;

@@ -5,15 +5,48 @@ export const useWorkPagination = (options: {
   firstPage: MaybeRefOrGetter<PublicWorkListOutput | null | undefined>;
   resetKey: MaybeRefOrGetter<unknown>;
   pending?: MaybeRefOrGetter<boolean>;
+  keepPreviousData?: boolean;
+  clearPreviousWhen?: MaybeRefOrGetter<boolean>;
   requestPage: (page: number, signal: AbortSignal) => Promise<PublicWorkListOutput>;
 }) => {
   const additions = shallowRef<Array<PublicWorkSummary>>([]);
   const revision = ref(0);
+  const retainedWorks = shallowRef<Array<PublicWorkSummary>>([]);
+  const retainedTotal = ref(0);
+  const hasRetained = ref(false);
   let page = 1;
   let exhausted = false;
   let request: AbortController | null = null;
-  const works = computed(() => [...(toValue(options.firstPage)?.items ?? []), ...additions.value]);
-  const reset = () => {
+
+  const isRetaining = computed(
+    () =>
+      Boolean(options.keepPreviousData) && hasRetained.value && Boolean(toValue(options.pending)),
+  );
+
+  const works = computed(() => {
+    if (isRetaining.value) {
+      return retainedWorks.value;
+    }
+    return [...(toValue(options.firstPage)?.items ?? []), ...additions.value];
+  });
+
+  const total = computed(() => {
+    if (isRetaining.value) {
+      return retainedTotal.value;
+    }
+    return toValue(options.firstPage)?.total ?? 0;
+  });
+
+  const captureSettled = (nextFirstPage: PublicWorkListOutput | null | undefined) => {
+    if (!options.keepPreviousData || !nextFirstPage || toValue(options.clearPreviousWhen)) return;
+    retainedWorks.value = [...nextFirstPage.items, ...additions.value];
+    retainedTotal.value = nextFirstPage.total;
+    hasRetained.value = true;
+  };
+
+  captureSettled(toValue(options.firstPage));
+
+  const resetPagination = () => {
     request?.abort();
     request = null;
     additions.value = [];
@@ -21,9 +54,37 @@ export const useWorkPagination = (options: {
     exhausted = false;
     revision.value++;
   };
-  watch([() => toValue(options.firstPage), () => toValue(options.resetKey)], reset, {
-    flush: 'sync',
-  });
+
+  watch(
+    () => toValue(options.resetKey),
+    () => {
+      resetPagination();
+    },
+    { flush: 'sync' },
+  );
+
+  watch(
+    () => toValue(options.firstPage),
+    (nextFirstPage) => {
+      resetPagination();
+      captureSettled(nextFirstPage);
+    },
+    { flush: 'sync' },
+  );
+
+  if (options.clearPreviousWhen) {
+    watch(
+      () => Boolean(toValue(options.clearPreviousWhen)),
+      (shouldClear) => {
+        if (!shouldClear) return;
+        retainedWorks.value = [];
+        retainedTotal.value = 0;
+        hasRetained.value = false;
+      },
+      { immediate: true, flush: 'sync' },
+    );
+  }
+
   onScopeDispose(() => {
     request?.abort();
   });
@@ -55,6 +116,7 @@ export const useWorkPagination = (options: {
       additions.value = [...additions.value, ...next];
       page++;
       exhausted = result.items.length === 0 || works.value.length >= result.total;
+      captureSettled(first);
       done(exhausted ? 'empty' : 'ok');
     } catch {
       done(controller.signal.aborted ? 'empty' : 'error');
@@ -62,5 +124,6 @@ export const useWorkPagination = (options: {
       if (request === controller) request = null;
     }
   };
-  return { works, revision, loadMore };
+
+  return { works, total, hasRetained: readonly(hasRetained), revision, loadMore };
 };

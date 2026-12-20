@@ -87,4 +87,44 @@ describe('作品追加分页', () => {
     context.stop();
     expect(signal.aborted).toBe(true);
   });
+  it('开启 keepPreviousData 时筛选切换保留上一批完整数据直到新结果返回，clearPreviousWhen 可显式清空', async () => {
+    const scope = effectScope();
+    const firstPage = ref<PublicWorkListOutput | undefined>(page([1, 2], 4));
+    const key = ref('tag-a');
+    const pending = ref(false);
+    const shouldClear = ref(false);
+    const pagination = scope.run(() =>
+      useWorkPagination({
+        firstPage,
+        resetKey: key,
+        pending,
+        keepPreviousData: true,
+        clearPreviousWhen: shouldClear,
+        requestPage: async () => page([3, 4], 4),
+      }),
+    );
+    if (!pagination) throw new Error('expected pagination to be initialized');
+
+    await pagination.loadMore({ done: vi.fn<WorkLoadEvent['done']>() });
+    expect(pagination.works.value.map((work) => work.id)).toEqual([1, 2, 3, 4]);
+    expect(pagination.hasRetained.value).toBe(true);
+
+    // 切换筛选并进入 pending：保留已追加的第 1+2 页列表与总数，避免高度塌陷。
+    pending.value = true;
+    key.value = 'tag-b';
+    firstPage.value = undefined;
+    expect(pagination.works.value.map((work) => work.id)).toEqual([1, 2, 3, 4]);
+    expect(pagination.total.value).toBe(4);
+
+    // 新结果为空时无缝切换为空列表。
+    firstPage.value = page([], 0);
+    pending.value = false;
+    expect(pagination.works.value).toEqual([]);
+    expect(pagination.total.value).toBe(0);
+
+    // 显式清空条件触发后重置保留标记。
+    shouldClear.value = true;
+    expect(pagination.hasRetained.value).toBe(false);
+    scope.stop();
+  });
 });

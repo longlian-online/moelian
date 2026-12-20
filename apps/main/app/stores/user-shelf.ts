@@ -23,6 +23,7 @@ interface PagedFetchOptions<TItem> {
   pageRef: Ref<number>;
   totalRef: Ref<number>;
   loadingRef: Ref<boolean>;
+  loadedRef: Ref<boolean>;
   errorRef: Ref<string>;
   fallbackError: string;
   bumpEpoch: () => number;
@@ -45,6 +46,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const shelfTotal = ref(0);
   const shelfPage = ref(1);
   const shelfLoading = ref(false);
+  const shelfLoaded = ref(false);
   const shelfError = ref('');
   const shelfFilter = ref<ShelfContentFilter>('all');
   const shelfSort = ref<UserShelfSort>(UserShelfSort.SAVED_AT);
@@ -53,6 +55,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
   const historyTotal = ref(0);
   const historyPage = ref(1);
   const historyLoading = ref(false);
+  const historyLoaded = ref(false);
   const historyError = ref('');
   const historyFilter = ref<ShelfContentFilter>('all');
 
@@ -149,6 +152,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     shelfTotal.value = 0;
     shelfPage.value = 1;
     shelfLoading.value = false;
+    shelfLoaded.value = false;
     shelfError.value = '';
     shelfFilter.value = 'all';
     shelfSort.value = UserShelfSort.SAVED_AT;
@@ -156,6 +160,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     historyTotal.value = 0;
     historyPage.value = 1;
     historyLoading.value = false;
+    historyLoaded.value = false;
     historyError.value = '';
     historyFilter.value = 'all';
     togglingWorkIds.value = {};
@@ -171,6 +176,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
       options.clearItems();
       options.totalRef.value = 0;
       options.pageRef.value = 1;
+      options.loadedRef.value = false;
       return;
     }
 
@@ -193,12 +199,14 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
           options.clearItems();
           options.totalRef.value = 0;
           options.pageRef.value = 1;
+          options.loadedRef.value = true;
           return;
         }
       }
       options.applyItems(result.items);
       options.totalRef.value = result.total;
       options.pageRef.value = targetPage;
+      options.loadedRef.value = true;
     } catch (error: unknown) {
       if (requestEpoch !== options.getEpoch()) return;
       handleApiError(error);
@@ -219,6 +227,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
       pageRef: shelfPage,
       totalRef: shelfTotal,
       loadingRef: shelfLoading,
+      loadedRef: shelfLoaded,
       errorRef: shelfError,
       fallbackError: '书架加载失败，请重试',
       bumpEpoch: () => ++shelfEpoch,
@@ -266,6 +275,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
       pageRef: historyPage,
       totalRef: historyTotal,
       loadingRef: historyLoading,
+      loadedRef: historyLoaded,
       errorRef: historyError,
       fallbackError: '阅读历史加载失败，请重试',
       bumpEpoch: () => ++historyEpoch,
@@ -504,6 +514,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     shelfPage,
     shelfPageCount,
     shelfLoading,
+    shelfLoaded,
     shelfError,
     shelfFilter,
     shelfSort,
@@ -512,6 +523,7 @@ export const useUserShelfStore = defineStore('user-shelf', () => {
     historyPage,
     historyPageCount,
     historyLoading,
+    historyLoaded,
     historyError,
     historyFilter,
     togglingWorkIds,

@@ -97,17 +97,24 @@ const searchLoading = computed(
 
 const {
   works: searchWorks,
+  total: totalResults,
+  hasRetained: hasRetainedSearch,
   revision: searchRevision,
   loadMore,
 } = useWorkPagination({
   firstPage,
   resetKey: searchResetKey,
   pending: searchPending,
+  keepPreviousData: true,
+  clearPreviousWhen: () => !activeKey.value,
   requestPage: requestSearchPage,
 });
 
-const totalResults = computed(() => firstPage.value?.total ?? 0);
-const hasMultiplePages = computed(() => totalResults.value > (firstPage.value?.items.length ?? 0));
+const showInitialSearchLoading = computed(() => searchLoading.value && !hasRetainedSearch.value);
+const isSearchRefreshing = computed(() => searchLoading.value && hasRetainedSearch.value);
+const hasMultiplePages = computed(
+  () => totalResults.value > (firstPage.value?.items.length ?? searchWorks.value.length),
+);
 
 const showPopularManga = computed(
   () => !activeKey.value && (activeTab.value === 'all' || activeTab.value === 'manga'),
@@ -189,12 +196,16 @@ useSeoMeta({
               />
               <span>搜索「{{ activeKey }}」</span>
             </h1>
-            <span v-if="!searchLoading && !searchError" class="search-paper-count">
+            <span
+              v-if="(!searchLoading || hasRetainedSearch) && !searchError"
+              class="search-paper-count"
+              :class="{ 'search-content--refreshing': isSearchRefreshing }"
+            >
               共 {{ totalResults }} 部
             </span>
           </div>
 
-          <div v-if="searchLoading" class="search-paper-list">
+          <div v-if="showInitialSearchLoading" class="search-paper-list">
             <VSkeletonLoader
               type="list-item-avatar-three-line, list-item-avatar-three-line, list-item-avatar-three-line"
             />
@@ -209,6 +220,8 @@ useSeoMeta({
             v-else-if="searchWorks.length && hasMultiplePages"
             :revision="searchRevision"
             class="search-paper-list"
+            :class="{ 'search-content--refreshing': isSearchRefreshing }"
+            :aria-busy="isSearchRefreshing"
             @load="loadMore"
           >
             <WorkPaperItem
@@ -218,7 +231,12 @@ useSeoMeta({
               :show-type="activeTab === 'all'"
             />
           </WorkInfiniteScroll>
-          <div v-else-if="searchWorks.length" class="search-paper-list">
+          <div
+            v-else-if="searchWorks.length"
+            class="search-paper-list"
+            :class="{ 'search-content--refreshing': isSearchRefreshing }"
+            :aria-busy="isSearchRefreshing"
+          >
             <WorkPaperItem
               v-for="work in searchWorks"
               :key="work.id"
@@ -228,6 +246,8 @@ useSeoMeta({
           </div>
           <EmptyState
             v-else
+            :class="{ 'search-content--refreshing': isSearchRefreshing }"
+            :aria-busy="isSearchRefreshing"
             title="暂时没有找到相关作品"
             description="试试换个关键词吧"
             :action-label="activeTab !== 'all' ? '在漫画&小说中搜索' : undefined"
@@ -403,6 +423,17 @@ useSeoMeta({
 
 .search-paper-list {
   padding: 0 20px 8px;
+  transition: opacity 160ms ease;
+}
+
+.search-content--refreshing {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-paper-list {
+    transition: none;
+  }
 }
 
 .search-trending-grid {

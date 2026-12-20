@@ -55,7 +55,6 @@ if (import.meta.client) {
   });
 }
 
-const totalItems = computed(() => firstPage.value?.total ?? 0);
 const hasActiveFilter = computed(
   () => searchKey.value.trim().length > 0 || selectedTags.value.length > 0,
 );
@@ -67,12 +66,15 @@ const emptyDescription = computed(() =>
 
 const {
   works: cards,
+  total: totalItems,
+  hasRetained,
   revision: listRevision,
   loadMore: loadMoreWorks,
 } = useWorkPagination({
   firstPage,
   resetKey: () => JSON.stringify([props.contentType, route.query]),
   pending: listPending,
+  keepPreviousData: true,
   requestPage: (page, signal) =>
     fetchWorkPage(
       {
@@ -85,6 +87,11 @@ const {
       signal,
     ),
 });
+const showInitialLoading = computed(
+  () =>
+    !hasRetained.value && (listPending.value || listStatus.value === 'idle' || !firstPage.value),
+);
+const isRefreshing = computed(() => hasRetained.value && listPending.value);
 </script>
 
 <template>
@@ -105,7 +112,7 @@ const {
           @home="navigateTo(`/${props.contentType}`)"
         />
         <BookshelfDisplay
-          v-else-if="listPending || listStatus === 'idle' || !firstPage"
+          v-else-if="showInitialLoading"
           :works="[]"
           :mobile="props.mobile"
           loading
@@ -113,6 +120,8 @@ const {
 
         <EmptyState
           v-else-if="totalItems === 0"
+          :class="{ 'bookshelf-refreshing': isRefreshing }"
+          :aria-busy="isRefreshing"
           title="抱歉，没有找到相关作品"
           :description="emptyDescription"
           :action-label="hasActiveFilter ? '查看全部作品' : undefined"
@@ -123,6 +132,8 @@ const {
           <WorkInfiniteScroll
             :revision="listRevision"
             class="bookshelf-infinite"
+            :class="{ 'bookshelf-refreshing': isRefreshing }"
+            :aria-busy="isRefreshing"
             @load="loadMoreWorks"
           >
             <BookshelfDisplay :works="cards" :mobile="props.mobile" />
@@ -145,6 +156,17 @@ const {
 }
 .shelf-page > .content-row > .v-col {
   padding: 0;
+}
+.bookshelf-infinite {
+  transition: opacity 160ms ease;
+}
+.bookshelf-refreshing {
+  opacity: 0.62;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bookshelf-infinite {
+    transition: none;
+  }
 }
 :global(html.bookshelf-page-active),
 :global(html.bookshelf-page-active body) {

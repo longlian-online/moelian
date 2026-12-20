@@ -113,14 +113,27 @@ describe('useUserShelfStore', () => {
       items: [{ work: SAMPLE_WORK, readingProgress: SAMPLE_PROGRESS }],
     });
 
+    expect(store.historyLoaded).toBe(false);
     await store.fetchHistory(1);
+    expect(store.historyLoaded).toBe(true);
     expect(store.getCachedProgress(10)).toEqual(SAMPLE_PROGRESS);
     expect(store.hasCachedProgress(10)).toBe(true);
     expect(store.hasShelfStatus(10)).toBe(false);
     expect(store.isInShelf(10)).toBe(false);
     expect(store.getCachedProgress(99)).toBeNull();
 
+    const refetch = deferred<UserHistoryListOutput>();
+    apiMock.history.list.mockReturnValueOnce(refetch.promise);
+    const refetchTask = store.fetchHistory(1);
+    expect(store.historyLoading).toBe(true);
+    expect(store.historyLoaded).toBe(true);
+    expect(store.historyItems).toHaveLength(1);
+    refetch.resolve({ total: 1, items: [{ work: SAMPLE_WORK, readingProgress: SAMPLE_PROGRESS }] });
+    await refetchTask;
+
     store.resetState();
+    expect(store.historyLoaded).toBe(false);
+    expect(store.shelfLoaded).toBe(false);
     expect(store.getCachedProgress(10)).toBeNull();
     expect(store.hasCachedProgress(10)).toBe(false);
     expect(store.historyItems).toEqual([]);
