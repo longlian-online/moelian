@@ -154,6 +154,8 @@ watch(tab, (next, previous) => {
 .reader-settings--dialog .reader-settings-panel {
   max-height: 100%;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 .reader-settings-tabs :deep(.v-tab--selected) {
   background-color: rgba(var(--v-theme-primary), 0.14);

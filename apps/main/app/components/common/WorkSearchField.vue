@@ -275,6 +275,7 @@ defineExpose({ focus: () => field.value?.focus() });
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   list-style: none;
   padding: 6px;

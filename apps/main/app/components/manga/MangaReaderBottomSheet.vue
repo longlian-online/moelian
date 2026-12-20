@@ -177,6 +177,7 @@ onBeforeUnmount(cancelChapterMenuScroll);
   min-height: min(280px, 45dvh);
   max-height: 60dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .manga-chapter-menu :deep(.v-list-item-title) {
   white-space: normal;

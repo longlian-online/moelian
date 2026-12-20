@@ -538,7 +538,7 @@ useSeoMeta({
   left: 50%;
   bottom: calc(12px + env(safe-area-inset-bottom));
   z-index: 950;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100% - 24px);
   transform: translateX(-50%);
 }
 </style>

@@ -394,6 +394,7 @@ defineExpose({ generateCard, downloadPoster });
   min-height: 0;
   flex: 1 1 auto;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .novel-quote-share-card__image {

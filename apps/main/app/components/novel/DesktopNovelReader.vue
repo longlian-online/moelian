@@ -319,7 +319,7 @@ defineSlots<{ afterContent?(): unknown }>();
 .novel-quick-actions {
   position: fixed;
   top: 50%;
-  right: max(24px, calc(25vw - 76px));
+  right: max(24px, calc(25% - 76px));
   transform: translateY(-50%);
   z-index: 20;
   display: flex;
