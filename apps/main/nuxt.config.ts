@@ -132,6 +132,7 @@ export default defineNuxtConfig({
     public: {
       appName: 'moelian',
       umamiWebsiteId: '',
+      umamiScriptUrl: '',
       siteUrl: 'https://moelian.longlian.online',
       apiBaseUrl: 'http://localhost:3001',
     },

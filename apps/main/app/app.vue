@@ -6,14 +6,15 @@ const requestUrl = useRequestURL();
 const config = useRuntimeConfig();
 
 const umamiWebsiteId = config.public.umamiWebsiteId.trim();
+const umamiScriptUrl = config.public.umamiScriptUrl.trim();
 
-if (umamiWebsiteId) {
+if (umamiWebsiteId && umamiScriptUrl) {
   useHead({
     script: [
       {
         key: 'umami',
         defer: true,
-        src: 'https://umami.longlian.online/script.js',
+        src: umamiScriptUrl,
         'data-website-id': umamiWebsiteId,
       },
     ],

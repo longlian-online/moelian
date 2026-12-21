@@ -152,12 +152,73 @@ jobs:
           cache-from: type=gha,scope=api-${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=api-${{ matrix.image }}
 
+  release-main:
+    name: Build & Push Main Docker Image
+    needs: verify
+    if: ${{ needs.verify.outputs.app == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to CNB Registry
+        uses: docker/login-action@v4
+        with:
+          registry: docker.cnb.cool
+          username: cnb
+          password: ${{ secrets.CNB_TOKEN }}
+
+      - name: Extract metadata (tags/labels)
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: |
+            ${{ env.GHCR_IMAGE_PREFIX }}/main
+            ${{ env.CNB_IMAGE_PREFIX }}/main
+          tags: |
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}},value=${{ needs.verify.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.verify.outputs.version }},enable=${{ needs.verify.outputs.is_stable == 'true' }}
+            type=raw,value=latest,enable=${{ needs.verify.outputs.is_stable == 'true' }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./apps/main/Dockerfile
+          target: runtime
+          build-args: |
+            NODE_VERSION=${{ needs.verify.outputs.node_version }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=main-runtime
+          cache-to: type=gha,mode=max,scope=main-runtime
+
   release-admin:
-    name: Build Admin Static Bundle & Push to CNB OCI
+    name: Build Admin Static Bundle & Push to GHCR + CNB OCI
     needs: verify
     if: ${{ needs.verify.outputs.app == 'admin' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout
@@ -189,9 +250,10 @@ jobs:
       - name: Set up ORAS
         uses: oras-project/setup-oras@v1
 
-      - name: Push static bundle to CNB OCI Registry
+      - name: Push static bundle to GHCR & CNB OCI Registry
         shell: bash
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
           VERSION: ${{ needs.verify.outputs.version }}
           MAJOR_MINOR: ${{ needs.verify.outputs.major_minor }}
@@ -204,39 +266,30 @@ jobs:
           fi
 
           ARCHIVE="moelian-admin-v${VERSION}.tar.gz"
-          TARGET="${CNB_OCI_PREFIX}/admin"
+          GHCR_TARGET="${GHCR_IMAGE_PREFIX,,}/admin"
+          CNB_TARGET="${CNB_OCI_PREFIX}/admin"
           TAGS=("${VERSION}" "sha-${GITHUB_SHA::7}")
           if [[ "${IS_STABLE}" == "true" ]]; then
             TAGS+=("${MAJOR_MINOR}" "latest")
           fi
-
-          echo "${CNB_TOKEN}" | oras login oci.cnb.cool -u cnb --password-stdin
           TAG_LIST="$(IFS=,; echo "${TAGS[*]}")"
-          oras push "${TARGET}:${TAG_LIST}" \
+
+          ANNOTATIONS=(
+            --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
+            --annotation "org.opencontainers.image.revision=${GITHUB_SHA}"
+            --annotation "org.opencontainers.image.version=${VERSION}"
+          )
+
+          echo "${GITHUB_TOKEN}" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          oras push "${GHCR_TARGET}:${TAG_LIST}" \
             --artifact-type application/vnd.moelian.admin.static.v1+tar.gz \
+            "${ANNOTATIONS[@]}" \
             "${ARCHIVE}:application/gzip" \
             "${ARCHIVE}.sha256:text/plain"
 
-  release-admin-edgeone:
-    name: Deploy Admin to EdgeOne
-    needs: verify
-    if: ${{ needs.verify.outputs.app == 'admin' }}
-    uses: ./.github/workflows/_deploy-edgeone.yml
-    with:
-      app: admin
-      project-name: ${{ vars.EDGEONE_ADMIN_PROJECT_NAME || 'moelian-admin' }}
-      environment: production
-    secrets:
-      EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
-
-  release-main:
-    name: Deploy Main to EdgeOne
-    needs: verify
-    if: ${{ needs.verify.outputs.app == 'main' }}
-    uses: ./.github/workflows/_deploy-edgeone.yml
-    with:
-      app: main
-      project-name: ${{ vars.EDGEONE_MAIN_PROJECT_NAME || 'moelian-main' }}
-      environment: production
-    secrets:
-      EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
+          echo "${CNB_TOKEN}" | oras login oci.cnb.cool -u cnb --password-stdin
+          oras push "${CNB_TARGET}:${TAG_LIST}" \
+            --artifact-type application/vnd.moelian.admin.static.v1+tar.gz \
+            "${ANNOTATIONS[@]}" \
+            "${ARCHIVE}:application/gzip" \
+            "${ARCHIVE}.sha256:text/plain"

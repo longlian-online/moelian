@@ -101,6 +101,7 @@ omake
 opendocument
 openxmlformats
 opfs
+oras
 orbstack
 overscroll
 oxfmt
