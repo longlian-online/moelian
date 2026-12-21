@@ -57,12 +57,12 @@ const submit = async () => {
 
 <template>
   <form class="account-form" novalidate :aria-busy="busy" @submit.prevent="submit">
-    <v-text-field
+    <VTextField
       v-model="nickname"
       label="昵称"
       name="nickname"
       placeholder="1-24 个字符"
-      prepend-inner-icon="mdi-badge-account-horizontal-outline"
+      prepend-inner-icon="mdi:badge-account-horizontal-outline"
       :maxlength="24"
       :disabled="busy"
       :error-messages="errors.nickname"
@@ -76,7 +76,7 @@ const submit = async () => {
 
     <p v-if="formError" class="account-form-error" role="alert">{{ formError }}</p>
 
-    <v-btn
+    <VBtn
       type="submit"
       class="account-submit"
       color="#df9462"
@@ -89,6 +89,6 @@ const submit = async () => {
       :disabled="busy || unchanged"
     >
       保存
-    </v-btn>
+    </VBtn>
   </form>
 </template>

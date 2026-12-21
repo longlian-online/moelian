@@ -13,10 +13,9 @@ defineOptions({
 });
 
 definePageMeta({
+  layout: 'reader',
   key: (route) => route.path,
-  hideFooter: true,
   readerTheme: 'manga',
-  baseNav: true,
 });
 const route = useRoute();
 const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.params));
@@ -58,6 +57,12 @@ const chapterStatus = computed(() => {
   const responseStatus = getWorkDetailStatus(Boolean(chapter.value), error.value, loading.value);
   return responseStatus === 200 && !loading.value && !totalPageCount.value ? 404 : responseStatus;
 });
+useRootSurfaceOverride(() => {
+  if (loading.value || chapterStatus.value === 200) return null;
+  return chapterStatus.value === 404
+    ? ROOT_SURFACE_PRESETS.notFound
+    : ROOT_SURFACE_PRESETS.networkError;
+});
 const requestEvent = useRequestEvent();
 if (import.meta.server && requestEvent) {
   watch(chapterStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });
@@ -87,7 +92,7 @@ const shareWork = ref<PublicWorkDetail | null>(null);
 const shareUrl = ref('');
 const chapterWork = computed(() => chapter.value?.work);
 const workPath = computed(() => (chapterWork.value ? `/manga/${chapterWork.value.id}` : '/manga'));
-const { $tip } = useNuxtApp();
+const tip = useTip();
 let sharing = false;
 const openShare = async () => {
   if (sharing || !chapterWork.value) return;
@@ -98,7 +103,7 @@ const openShare = async () => {
     shareUrl.value = new URL(workPath.value, window.location.origin).href;
     shareOpen.value = true;
   } catch {
-    $tip('分享信息加载失败，请重试', { color: 'error' });
+    tip.error('分享信息加载失败，请重试');
   } finally {
     sharing = false;
   }
@@ -110,12 +115,6 @@ const toggleFullscreen = () => {
     void document.exitFullscreen();
   }
 };
-
-provide('mangaReaderMenu', readerMenu);
-provide('mangaReaderBoundaryMessage', boundaryMessage);
-provide('mangaReaderFullscreen', toggleFullscreen);
-provide('mangaReaderTopVisible', topVisible);
-provide('mangaReaderChapterId', chapterId);
 
 const { recordProgress } = useChapterAnalytics(() => {
   const loaded = chapter.value;
@@ -156,6 +155,7 @@ const readingGuideMode = computed<ReadingGuideMode>(() => {
 const seenReadingGuides = useCookie<Array<ReadingGuideMode>>('manga-reading-guides', {
   default: () => [],
   maxAge: 60 * 60 * 24 * 365,
+  sameSite: 'lax',
 });
 const hasSeenReadingGuide = computed(() =>
   seenReadingGuides.value.includes(readingGuideMode.value),
@@ -172,11 +172,18 @@ const showReadingGuide = computed({
 const readerWidth = computed(() =>
   isMobile.value ? '100%' : doublePageActive.value ? '80%' : '50%',
 );
-provide('mangaReaderWidth', readerWidth);
 
-provide('pageLayout', doublePageActive);
-provide('scrollDirection', scrollDirection);
-provide('readingMode', readingMode);
+provideMangaReaderContext({
+  readerMenu,
+  boundaryMessage,
+  toggleFullscreen,
+  topVisible,
+  chapterId,
+  readerWidth,
+  doublePageActive,
+  scrollDirection,
+  readingMode,
+});
 
 // 双页模式仅支持横向翻页，启用时锁定横向滚动。
 watch(
@@ -377,7 +384,7 @@ useSeoMeta({
       <div class="manga-chapter-loading"><MangaPageSkeleton /></div>
     </template>
     <Transition name="reader-top">
-      <v-container
+      <VContainer
         v-if="topVisible || readerMenu || showReadingGuide"
         tag="header"
         class="manga-reader-top"
@@ -387,35 +394,35 @@ useSeoMeta({
         :fluid="isMobile"
         :width="readerWidth"
       >
-        <v-btn icon="mdi-chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
+        <VBtn icon="mdi:chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
         <div class="manga-reader-title">{{ chapterWork?.title }}</div>
         <div class="manga-reader-tools">
-          <v-btn
-            icon="mdi-cog-outline"
+          <VBtn
+            icon="mdi:cog-outline"
             variant="text"
             aria-label="阅读设置"
             @click="settingsOpen = true"
           />
-          <v-btn
-            icon="mdi-share-variant-outline"
+          <VBtn
+            icon="mdi:share-variant-outline"
             variant="text"
             aria-label="分享作品"
             @click="openShare"
           />
         </div>
-      </v-container>
+      </VContainer>
     </Transition>
-    <v-dialog v-model="settingsOpen" max-width="600" content-class="reader-settings-dialog">
+    <VDialog v-model="settingsOpen" max-width="600" content-class="reader-settings-dialog">
       <ReaderSettings closable @close="settingsOpen = false" />
-    </v-dialog>
-    <WorkShareDialog v-model="shareOpen" :work="shareWork" :share-url />
+    </VDialog>
+    <LazyWorkShareDialog v-if="shareWork" v-model="shareOpen" :work="shareWork" :share-url />
     <MangaReadingGuide
       v-model="showReadingGuide"
       :vertical="verticalReader"
       :right-to-left="readingMode"
       :width="readerWidth"
     />
-    <div :key="`${String($route.params.id)}:${readerRestoreKey}`" class="manga-reader-surface">
+    <div :key="`${String(route.params.id)}:${readerRestoreKey}`" class="manga-reader-surface">
       <MangaDoublePageReader
         v-if="doublePageActive"
         :chapters
@@ -537,7 +544,7 @@ useSeoMeta({
   left: 50%;
   bottom: calc(12px + env(safe-area-inset-bottom));
   z-index: 950;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100% - 24px);
   transform: translateX(-50%);
 }
 </style>

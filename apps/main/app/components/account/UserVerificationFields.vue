@@ -15,7 +15,7 @@ const emailValue = defineModel<string>('email', { required: true });
 const code = defineModel<string>('code', { required: true });
 
 const { sendVerificationCode } = useUserAuthStore();
-const { $tip } = useNuxtApp();
+const tip = useTip();
 
 const emailAttempted = ref(false);
 const sending = ref(false);
@@ -92,9 +92,7 @@ const sendCode = async () => {
     );
     if (controller.signal.aborted) return;
     startCountdown(resendAfterSeconds);
-    $tip(props.purpose === 'reset_password' ? '若邮箱已注册，验证码已发送' : '验证码已发送', {
-      color: 'success',
-    });
+    tip.success(props.purpose === 'reset_password' ? '若邮箱已注册，验证码已发送' : '验证码已发送');
   } catch (error: unknown) {
     if (!controller.signal.aborted && !props.applyConflict?.(error)) {
       codeError.value = resolveOrpcErrorMessage(error, '发送失败，请重试');
@@ -108,12 +106,12 @@ const sendCode = async () => {
 </script>
 
 <template>
-  <v-text-field
+  <VTextField
     v-model="emailValue"
     label="邮箱"
     name="email"
     type="email"
-    prepend-inner-icon="mdi-email-outline"
+    prepend-inner-icon="mdi:email-outline"
     autocomplete="email"
     autocapitalize="none"
     :spellcheck="false"
@@ -129,12 +127,12 @@ const sendCode = async () => {
   />
 
   <div class="account-code-row">
-    <v-text-field
+    <VTextField
       v-model="code"
       label="验证码"
       name="code"
       placeholder="6 位数字"
-      prepend-inner-icon="mdi-shield-key-outline"
+      prepend-inner-icon="mdi:shield-key-outline"
       inputmode="numeric"
       autocomplete="one-time-code"
       :maxlength="6"
@@ -147,7 +145,7 @@ const sendCode = async () => {
       hide-details="auto"
       required
     />
-    <v-btn
+    <VBtn
       type="button"
       variant="outlined"
       color="#c47c4e"
@@ -159,11 +157,11 @@ const sendCode = async () => {
       @click="sendCode"
     >
       <template v-if="remaining > 0">
-        <v-icon start icon="mdi-check" size="16" />
+        <VIcon start icon="mdi:check" size="16" />
         {{ remaining }}s
       </template>
       <template v-else>获取验证码</template>
-    </v-btn>
+    </VBtn>
   </div>
 
   <p v-if="codeError" class="account-form-error" role="alert">{{ codeError }}</p>

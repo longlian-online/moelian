@@ -20,8 +20,7 @@ const emit = defineEmits<{
 
 const { isMobile } = useDevice();
 
-const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
-const readingMode = inject('readingMode') as Ref<boolean>;
+const { readerMenu: sheet, readingMode } = useMangaReaderContext();
 
 const totalPages = computed(() => props.pages.length);
 
@@ -57,12 +56,12 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
 
 <template>
   <div class="center-container">
-    <v-container
+    <VContainer
       :width="isMobile ? '100%' : '50%'"
       :fluid="isMobile"
       class="pa-0 h-100 single-page-container"
     >
-      <v-window
+      <VWindow
         v-model="onboarding"
         class="h-100 manga-page-window"
         :reverse="readingMode"
@@ -72,7 +71,7 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
         @click="handleClick"
         @mousemove="handleMouseMove"
       >
-        <v-window-item
+        <VWindowItem
           v-for="(page, index) in props.pages"
           :key="page.url || `page-${index}`"
           class="h-100"
@@ -89,12 +88,12 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
               @retry="loader.retryPage(index)"
             />
           </div>
-        </v-window-item>
-      </v-window>
+        </VWindowItem>
+      </VWindow>
 
       <MangaReaderBottomSheet v-model="sheet" :chapters="props.chapters">
         <template #pageSlider>
-          <v-slider
+          <VSlider
             :model-value="displayIndex"
             hide-details
             :max="Math.max(1, totalPages)"
@@ -107,12 +106,12 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
             @end="onSliderEnd"
           >
             <template #append>
-              <div class="ms-2 text-body-2">{{ displayIndex }}/{{ totalPages }}</div>
+              <div class="ms-2 text-body-medium">{{ displayIndex }}/{{ totalPages }}</div>
             </template>
-          </v-slider>
+          </VSlider>
         </template>
       </MangaReaderBottomSheet>
-    </v-container>
+    </VContainer>
   </div>
 </template>
 

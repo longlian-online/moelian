@@ -14,12 +14,12 @@ const visible = ref(false);
 </script>
 
 <template>
-  <v-text-field
+  <VTextField
     v-model="password"
     :label="label ?? '密码'"
     :name="name ?? 'password'"
     :placeholder
-    :prepend-inner-icon="prependInnerIcon ?? 'mdi-lock-outline'"
+    :prepend-inner-icon="prependInnerIcon ?? 'mdi:lock-outline'"
     :type="visible ? 'text' : 'password'"
     :autocomplete="autocomplete ?? 'new-password'"
     :disabled
@@ -33,8 +33,8 @@ const visible = ref(false);
     required
   >
     <template #append-inner>
-      <v-btn
-        :icon="visible ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
+      <VBtn
+        :icon="visible ? 'mdi:eye-off-outline' : 'mdi:eye-outline'"
         :aria-label="visible ? '隐藏密码' : '显示密码'"
         :disabled
         density="compact"
@@ -45,5 +45,5 @@ const visible = ref(false);
         @click="visible = !visible"
       />
     </template>
-  </v-text-field>
+  </VTextField>
 </template>

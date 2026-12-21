@@ -20,7 +20,7 @@ watch(visible, async (open, prevOpen) => {
 </script>
 
 <template>
-  <v-bottom-sheet
+  <VBottomSheet
     v-model="visible"
     :aria-labelledby="headingId"
     content-class="work-description-sheet-content"
@@ -45,7 +45,7 @@ watch(visible, async (open, prevOpen) => {
           aria-label="关闭简介"
           @click="visible = false"
         >
-          <v-icon icon="mdi-close" size="18" />
+          <VIcon icon="mdi:close" size="18" />
         </button>
       </header>
 
@@ -53,7 +53,7 @@ watch(visible, async (open, prevOpen) => {
         <p class="sheet-description">{{ props.description }}</p>
       </div>
     </section>
-  </v-bottom-sheet>
+  </VBottomSheet>
 </template>
 
 <style scoped>

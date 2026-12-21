@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import QRCode from 'qrcode';
-
 const props = defineProps<{
   quote: string;
   title: string;
@@ -11,7 +9,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: [] }>();
 
-const { $tip } = useNuxtApp();
+const tip = useTip();
 const { themeConfig } = useSiteTheme();
 const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
@@ -224,6 +222,7 @@ const generateCard = async () => {
     ctx.font = '500 17px "PingFang SC", sans-serif';
     ctx.fillText('扫码阅读 · 推荐给喜欢百合的你', contentLeft, captionY);
 
+    const { default: QRCode } = await import('qrcode');
     const qrDataUrl = await QRCode.toDataURL(props.shareUrl, {
       width: 180,
       margin: 1,
@@ -267,7 +266,7 @@ const generateCard = async () => {
     posterFile.value = await createPosterImageFile(canvas, props.title, '选段分享');
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : '分享海报生成失败';
-    $tip(message, { color: 'error', icon: 'mdi-alert-circle' });
+    tip.error(message);
   } finally {
     isGenerating.value = false;
   }
@@ -276,7 +275,7 @@ const generateCard = async () => {
 const downloadPoster = () => {
   if (!posterImage.value) return;
   downloadPosterImage(posterImage.value, props.title, '选段分享');
-  $tip('分享海报已保存', { color: 'success', icon: 'mdi-download' });
+  tip.success('分享海报已保存', { icon: 'download' });
 };
 
 const sharePoster = async () => {
@@ -297,6 +296,21 @@ const sharePoster = async () => {
   }
 };
 
+watch(
+  [
+    posterCanvas,
+    () => props.quote,
+    () => props.title,
+    () => props.author,
+    () => props.chapterLabel,
+    () => props.shareUrl,
+  ],
+  () => {
+    void generateCard();
+  },
+  { flush: 'post' },
+);
+
 onMounted(() => {
   canSystemShare.value = canSharePosterImage();
 });
@@ -307,23 +321,21 @@ defineExpose({ generateCard, downloadPoster });
 <template>
   <div class="novel-quote-share-card">
     <div class="novel-quote-share-card__header">
-      <strong>安利选段</strong
-      ><v-btn
-        icon="mdi-close"
+      <strong>安利选段</strong>
+      <VBtn
+        icon
         color="#5a463d"
-        size="44"
+        size="34"
         title="关闭分享海报"
         variant="tonal"
         aria-label="关闭分享海报"
         @click="emit('close')"
-      />
+      >
+        <VIcon icon="mdi:close" size="18" />
+      </VBtn>
     </div>
     <div class="novel-quote-share-card__preview">
-      <v-skeleton-loader
-        v-if="isGenerating"
-        type="image"
-        class="novel-quote-share-card__skeleton"
-      />
+      <VSkeletonLoader v-if="isGenerating" type="image" class="novel-quote-share-card__skeleton" />
       <img
         v-else-if="posterImage"
         :src="posterImage"
@@ -332,31 +344,31 @@ defineExpose({ generateCard, downloadPoster });
       />
     </div>
     <canvas ref="posterCanvas" class="novel-quote-share-card__canvas" />
-    <v-fade-transition>
+    <VFadeTransition>
       <div class="novel-quote-share-card__actions">
-        <v-btn
+        <VBtn
           v-if="canSystemShare"
           :disabled="!posterImage || isGenerating"
           color="#a77770"
-          prepend-icon="mdi-share-variant-outline"
+          prepend-icon="mdi:share-variant-outline"
           aria-label="系统分享"
           title="系统分享"
           @click="sharePoster"
         >
           系统分享
-        </v-btn>
-        <v-btn
+        </VBtn>
+        <VBtn
           color="#a77770"
-          prepend-icon="mdi-download"
+          prepend-icon="mdi:download"
           :disabled="!posterImage || isGenerating"
           aria-label="保存海报"
           title="保存海报"
           @click="downloadPoster"
         >
           保存海报
-        </v-btn>
+        </VBtn>
       </div>
-    </v-fade-transition>
+    </VFadeTransition>
   </div>
 </template>
 
@@ -377,18 +389,21 @@ defineExpose({ generateCard, downloadPoster });
 .novel-quote-share-card__skeleton,
 .novel-quote-share-card__image {
   width: 100%;
-  border-radius: 16px;
+}
+
+.novel-quote-share-card__skeleton {
+  border-radius: 12px;
 }
 
 .novel-quote-share-card__preview {
   min-height: 0;
   flex: 1 1 auto;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .novel-quote-share-card__image {
   display: block;
-  box-shadow: 0 8px 24px rgba(90, 70, 61, 0.08);
 }
 
 .novel-quote-share-card__canvas {

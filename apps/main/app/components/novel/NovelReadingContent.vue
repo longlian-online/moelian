@@ -18,7 +18,7 @@ const props = defineProps<{
   scrollContainer?: HTMLElement | null;
 }>();
 
-defineEmits<{ retry: []; share: [quote: string] }>();
+const emit = defineEmits<{ retry: []; share: [quote: string] }>();
 
 const SCROLL_DIRECTION_DELTA_PX = 4;
 const FALLBACK_VIEWPORT_HEIGHT_PX = 900;
@@ -58,7 +58,7 @@ const getActiveScrollContainer = (): HTMLElement | null => props.scrollContainer
 const getScrollTop = (): number => {
   const container = getActiveScrollContainer();
   if (container) return Math.max(0, container.scrollTop);
-  if (typeof window === 'undefined') return 0;
+  if (!import.meta.client) return 0;
   return Math.max(0, window.scrollY);
 };
 
@@ -83,7 +83,7 @@ const getViewportBounds = (): { top: number; height: number } => {
   return {
     top: 0,
     height:
-      typeof window !== 'undefined' && window.innerHeight > 0
+      import.meta.client && window.innerHeight > 0
         ? window.innerHeight
         : FALLBACK_VIEWPORT_HEIGHT_PX,
   };
@@ -279,7 +279,7 @@ const teardownTracking = () => {
     boundScrollTarget.removeEventListener('scroll', scheduleSync);
     boundScrollTarget = null;
   }
-  if (typeof window !== 'undefined') {
+  if (import.meta.client) {
     window.removeEventListener('resize', scheduleSync);
   }
   if (syncFrame) {
@@ -388,7 +388,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <NovelSelectionShare @share="$emit('share', $event)">
+  <NovelSelectionShare @share="emit('share', $event)">
     <div
       ref="contentBoxRef"
       class="content-box"
@@ -400,8 +400,8 @@ onBeforeUnmount(() => {
     >
       <NetworkErrorState
         v-if="loadFailed && !loading"
-        @retry="$emit('retry')"
-        @home="navigateTo('/')"
+        @retry="emit('retry')"
+        @home="navigateTo('/novel')"
       />
       <NovelContentSkeleton v-else-if="loading" />
       <div
@@ -412,7 +412,7 @@ onBeforeUnmount(() => {
       >
         <template v-if="block.type === 'img'">
           <div :class="['d-flex flex-column align-center w-100', mobile ? 'my-6' : 'my-8']">
-            <v-card
+            <VCard
               :ref="(el) => setIllustrationRef(el, block.imageIndex)"
               elevation="4"
               :class="['lily-frame', mobile ? 'pa-2 rounded-lg' : 'pa-3 rounded-xl']"
@@ -433,7 +433,7 @@ onBeforeUnmount(() => {
                 :aspect-ratio="getIllustrationAspectRatio(block)"
                 @retry="loader.retryPage(block.imageIndex)"
               />
-            </v-card>
+            </VCard>
             <div :class="['lily-label-container d-flex align-center', mobile ? 'mt-3' : 'mt-4']">
               <svg
                 class="lily-icon"

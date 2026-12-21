@@ -19,7 +19,7 @@ const props = defineProps<{
   navigateToChapter: (chapter: PublicWorkChapterItem) => void;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   openThemeSetting: [];
   shareWork: [];
   retry: [];
@@ -101,14 +101,14 @@ defineSlots<{ afterContent?(): unknown }>();
     <div class="mobile-reader-header">
       <div v-if="!controlsVisible" class="mobile-reader-status">
         <span class="mobile-reader-status-title">{{ chapterTitle }}</span>
-        <v-icon icon="mdi-battery" size="18" />
+        <VIcon icon="mdi:battery" size="18" />
         <ClientOnly><span>{{ formattedTime }}</span></ClientOnly>
       </div>
       <Transition name="reader-top">
         <header v-if="controlsVisible" class="mobile-reader-top" @click.stop @pointerdown.stop>
           <div class="reader-back">
-            <v-btn
-              icon="mdi-chevron-left"
+            <VBtn
+              icon="mdi:chevron-left"
               variant="text"
               :to="workId ? `/novel/${workId}` : '/novel'"
               aria-label="返回作品详情"
@@ -116,17 +116,17 @@ defineSlots<{ afterContent?(): unknown }>();
           </div>
           <div class="reader-work-title">{{ workTitle || '小说' }}</div>
           <div class="reader-tools">
-            <v-btn
-              icon="mdi-cog-outline"
+            <VBtn
+              icon="mdi:cog-outline"
               variant="text"
               aria-label="阅读设置"
-              @click="$emit('openThemeSetting')"
+              @click="emit('openThemeSetting')"
             />
-            <v-btn
-              icon="mdi-share-variant-outline"
+            <VBtn
+              icon="mdi:share-variant-outline"
               variant="text"
               aria-label="分享作品"
-              @click="$emit('shareWork')"
+              @click="emit('shareWork')"
             />
           </div>
         </header>
@@ -136,9 +136,9 @@ defineSlots<{ afterContent?(): unknown }>();
       ref="scrollElement"
       class="mobile-reader-scroll"
       data-novel-scroll
-      @scroll="$emit('readingScroll')"
+      @scroll="emit('readingScroll')"
     >
-      <v-sheet class="mobile-reader-sheet pa-2">
+      <VSheet class="mobile-reader-sheet pa-2">
         <NovelReadingContent
           :loaded-content
           :loading
@@ -146,16 +146,16 @@ defineSlots<{ afterContent?(): unknown }>();
           :restoring-progress
           :scroll-container="scrollElement"
           mobile
-          @retry="$emit('retry')"
-          @share="$emit('shareSelection', $event)"
+          @retry="emit('retry')"
+          @share="emit('shareSelection', $event)"
         />
         <slot name="afterContent" />
         <MobileNovelChapterNav
           :class="{ 'mobile-reader-inline-nav--hidden': bottomControlsVisible }"
           v-bind="chapterNavigationProps"
-          @update:selected-chapter-id="$emit('update:selectedChapterId', $event)"
+          @update:selected-chapter-id="emit('update:selectedChapterId', $event)"
         />
-      </v-sheet>
+      </VSheet>
     </div>
     <footer
       v-if="bottomControlsVisible"
@@ -167,7 +167,7 @@ defineSlots<{ afterContent?(): unknown }>();
     >
       <MobileNovelChapterNav
         v-bind="chapterNavigationProps"
-        @update:selected-chapter-id="$emit('update:selectedChapterId', $event)"
+        @update:selected-chapter-id="emit('update:selectedChapterId', $event)"
       />
     </footer>
   </div>

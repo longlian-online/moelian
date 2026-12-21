@@ -11,7 +11,7 @@ const HOVER_CLOSE_DELAY_MS = 150;
 const authStore = useUserAuthStore();
 const { user, loading, signingOut } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
-const { $tip } = useNuxtApp();
+const tip = useTip();
 
 const triggerRef = useTemplateRef<{ $el?: HTMLElement } | HTMLElement>('triggerRef');
 const hoverWrap = useTemplateRef<HTMLElement>('hoverWrap');
@@ -34,8 +34,9 @@ const updatePopoverShift = () => {
   const rect = hoverWrap.value?.getBoundingClientRect();
   if (!rect) return;
   const halfWidth = POPOVER_WIDTH_PX / 2;
+  const viewportWidth = getLayoutViewportWidth();
   const overflow =
-    rect.left + rect.width / 2 + halfWidth - (window.innerWidth - VIEWPORT_EDGE_MARGIN_PX);
+    rect.left + rect.width / 2 + halfWidth - (viewportWidth - VIEWPORT_EDGE_MARGIN_PX);
   popoverShift.value = overflow > 0 ? -Math.ceil(overflow) : 0;
 };
 
@@ -111,14 +112,14 @@ const handleDocumentKeyDown = (event: KeyboardEvent) => {
   closeAndRestoreFocus();
 };
 
-watch(hoverWrap, (el, _, onCleanup) => {
+watch(hoverWrap, (el) => {
   if (!el || !import.meta.client) return;
   updatePopoverShift();
   window.addEventListener('resize', updatePopoverShift, { passive: true });
   el.addEventListener('mouseenter', handleHoverMouseEnter);
   el.addEventListener('mouseleave', handleHoverMouseLeave);
   el.addEventListener('focusout', handleHoverFocusOut);
-  onCleanup(() => {
+  onWatcherCleanup(() => {
     window.removeEventListener('resize', updatePopoverShift);
     el.removeEventListener('mouseenter', handleHoverMouseEnter);
     el.removeEventListener('mouseleave', handleHoverMouseLeave);
@@ -128,11 +129,11 @@ watch(hoverWrap, (el, _, onCleanup) => {
 
 watch(
   () => menuOpen.value && Boolean(user.value),
-  (active, _, onCleanup) => {
+  (active) => {
     if (!active || !import.meta.client) return;
     document.addEventListener('pointerdown', handleDocumentPointerDown);
     document.addEventListener('keydown', handleDocumentKeyDown);
-    onCleanup(() => {
+    onWatcherCleanup(() => {
       document.removeEventListener('pointerdown', handleDocumentPointerDown);
       document.removeEventListener('keydown', handleDocumentKeyDown);
     });
@@ -159,9 +160,9 @@ const handleSignOut = async () => {
   menuOpen.value = false;
   try {
     await authStore.logout();
-    $tip('已退出登录', { color: 'info' });
+    tip.info('已退出登录');
   } catch (error: unknown) {
-    $tip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
+    tip.error(resolveOrpcErrorMessage(error, '退出失败，请重试'));
   }
 };
 </script>
@@ -206,7 +207,7 @@ const handleSignOut = async () => {
       </div>
     </div>
 
-    <v-btn
+    <VBtn
       v-else
       ref="triggerRef"
       variant="text"
@@ -218,7 +219,7 @@ const handleSignOut = async () => {
       @click="openAccountView('login')"
     >
       登录
-    </v-btn>
+    </VBtn>
   </div>
 </template>
 

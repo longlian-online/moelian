@@ -14,12 +14,12 @@ const open = defineModel<boolean>({ required: true });
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="400" :persistent="busy" theme="light">
-    <v-card class="shelf-dialog-card" rounded="xl" :elevation="0">
+  <VDialog v-model="open" max-width="400" :persistent="busy" theme="light">
+    <VCard class="shelf-dialog-card" rounded="xl" :elevation="0">
       <div class="shelf-dialog-head">
         <h2 class="shelf-dialog-title">{{ title }}</h2>
-        <v-btn
-          icon="mdi-close"
+        <VBtn
+          icon="mdi:close"
           variant="text"
           size="small"
           color="#916f59"
@@ -47,8 +47,8 @@ const open = defineModel<boolean>({ required: true });
           {{ busy ? '处理中…' : actionText }}
         </button>
       </div>
-    </v-card>
-  </v-dialog>
+    </VCard>
+  </VDialog>
 </template>
 
 <style scoped>

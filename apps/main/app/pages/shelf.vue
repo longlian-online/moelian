@@ -5,6 +5,7 @@ import { resolveShelfTabLocation } from '~/lib/shelf/format';
 import type { ShelfContentFilter, ShelfTab } from '~/lib/shelf/format';
 
 defineOptions({ name: 'UserShelfPage' });
+definePageMeta({ layoutClass: 'shelf-layout' });
 
 const FILTER_OPTIONS: Array<{ value: ShelfContentFilter; label: string }> = [
   { value: 'all', label: '全部' },
@@ -37,6 +38,7 @@ const {
   shelfPage,
   shelfPageCount,
   shelfLoading,
+  shelfLoaded,
   shelfError,
   shelfFilter,
   shelfSort,
@@ -44,11 +46,12 @@ const {
   historyPage,
   historyPageCount,
   historyLoading,
+  historyLoaded,
   historyError,
   historyFilter,
   mutating,
 } = storeToRefs(shelfStore);
-const { $tip } = useNuxtApp();
+const tip = useTip();
 
 const activeTab = computed<ShelfTab>(() => (route.query.tab === 'history' ? 'history' : 'shelf'));
 const isHistory = computed(() => activeTab.value === 'history');
@@ -65,6 +68,7 @@ const tabState = computed(() =>
         bulkLabel: '删除',
         workIds: historyItems.value.map((item) => item.work.id),
         loading: historyLoading.value,
+        loaded: historyLoaded.value,
         error: historyError.value,
         page: historyPage.value,
         pageCount: historyPageCount.value,
@@ -75,12 +79,16 @@ const tabState = computed(() =>
         bulkLabel: '移出书架',
         workIds: shelfItems.value.map((item) => item.work.id),
         loading: shelfLoading.value,
+        loaded: shelfLoaded.value,
         error: shelfError.value,
         page: shelfPage.value,
         pageCount: shelfPageCount.value,
         fetch: (page: number) => shelfStore.fetchShelf(page),
       },
 );
+
+const showInitialLoading = computed(() => !tabState.value.loaded && !tabState.value.error);
+const isRefreshing = computed(() => tabState.value.loading && tabState.value.loaded);
 
 const currentFilter = computed<ShelfContentFilter>({
   get: () => (isHistory.value ? historyFilter.value : shelfFilter.value),
@@ -117,6 +125,15 @@ const emptyTitle = computed(() => {
       : (FILTER_OPTIONS.find((opt) => opt.value === currentFilter.value)?.label ?? '');
   return isHistory.value ? `暂无${filterLabel}阅读记录` : `书架里还没有${filterLabel || '作品'}`;
 });
+
+const displayedEmpty = useSettledValue(
+  () => ({
+    tab: activeTab.value,
+    title: emptyTitle.value,
+    filter: currentFilter.value,
+  }),
+  (current) => isRefreshing.value && current.tab === activeTab.value,
+);
 
 const confirmCopy = computed(() => {
   const count = selectedIds.value.size;
@@ -196,14 +213,14 @@ const handleConfirm = async () => {
   try {
     if (confirmTab.value === 'history') {
       await shelfStore.batchRemoveHistory(ids);
-      $tip('已删除阅读记录', { color: 'info' });
+      tip.info('已删除阅读记录');
     } else {
       await shelfStore.batchRemoveShelf(ids);
-      $tip('已移出书架，阅读记录已保留', { color: 'info' });
+      tip.info('已移出书架，阅读记录已保留');
     }
     resetEditing();
   } catch (error: unknown) {
-    $tip(resolveOrpcErrorMessage(error, '操作失败，请重试'), { color: 'error' });
+    tip.error(resolveOrpcErrorMessage(error, '操作失败，请重试'));
   }
 };
 
@@ -279,17 +296,17 @@ useSeoMeta({
           :aria-expanded="sortDrawerOpen"
           @click="sortDrawerOpen = !sortDrawerOpen"
         >
-          <v-icon icon="mdi-sort" size="17" aria-hidden="true" />
+          <VIcon icon="mdi:sort" size="17" aria-hidden="true" />
           <span>{{ sortLabel }}</span>
-          <v-icon
-            icon="mdi-chevron-down"
+          <VIcon
+            icon="mdi:chevron-down"
             size="16"
             aria-hidden="true"
             class="shelf-sort-chevron"
             :class="{ 'shelf-sort-chevron--open': sortDrawerOpen }"
           />
         </button>
-        <v-select
+        <VSelect
           v-else
           :model-value="shelfSort"
           :items="SORT_OPTIONS"
@@ -313,8 +330,8 @@ useSeoMeta({
         :aria-pressed="editing"
         @click="toggleEditing"
       >
-        <v-icon
-          :icon="editing ? 'mdi-check' : 'mdi-square-edit-outline'"
+        <VIcon
+          :icon="editing ? 'mdi:check' : 'mdi:square-edit-outline'"
           size="16"
           aria-hidden="true"
         />
@@ -334,7 +351,7 @@ useSeoMeta({
 
       <ClientOnly>
         <div v-if="authLoading || !authHydrated" class="shelf-loading-box">
-          <v-progress-circular indeterminate color="#c47c4e" size="32" />
+          <VProgressCircular indeterminate color="#c47c4e" size="32" />
         </div>
 
         <EmptyState
@@ -345,8 +362,8 @@ useSeoMeta({
           @action="openDialog('login')"
         />
 
-        <div v-else-if="tabState.loading" class="shelf-loading-box">
-          <v-progress-circular indeterminate color="#c47c4e" size="32" />
+        <div v-else-if="showInitialLoading" class="shelf-loading-box">
+          <VProgressCircular indeterminate color="#c47c4e" size="32" />
         </div>
 
         <NetworkErrorState
@@ -358,7 +375,12 @@ useSeoMeta({
           @home="navigateTo('/manga')"
         />
 
-        <template v-else-if="visibleIds.length > 0">
+        <div
+          v-else-if="visibleIds.length > 0"
+          class="shelf-content moelian-refresh-fade"
+          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+          :aria-busy="isRefreshing"
+        >
           <UserHistoryList
             v-if="isHistory"
             :items="historyItems"
@@ -376,7 +398,7 @@ useSeoMeta({
           />
 
           <nav v-if="tabState.pageCount > 1" class="shelf-pagination" aria-label="分页导航">
-            <v-pagination
+            <VPagination
               :model-value="tabState.page"
               :length="tabState.pageCount"
               :total-visible="compact ? 5 : 7"
@@ -387,19 +409,22 @@ useSeoMeta({
               @update:model-value="handlePageChange"
             />
           </nav>
-        </template>
+        </div>
 
         <EmptyState
           v-else
-          :title="emptyTitle"
-          :action-label="currentFilter === 'all' ? '去逛逛' : '查看全部'"
-          :action-to="currentFilter === 'all' ? '/manga' : undefined"
+          class="moelian-refresh-fade"
+          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+          :aria-busy="isRefreshing"
+          :title="displayedEmpty.title"
+          :action-label="displayedEmpty.filter === 'all' ? '去逛逛' : '查看全部'"
+          :action-to="displayedEmpty.filter === 'all' ? '/manga' : undefined"
           @action="selectFilter('all')"
         />
 
         <template #fallback>
           <div class="shelf-loading-box">
-            <v-progress-circular indeterminate color="#c47c4e" size="32" />
+            <VProgressCircular indeterminate color="#c47c4e" size="32" />
           </div>
         </template>
       </ClientOnly>
@@ -526,6 +551,12 @@ useSeoMeta({
 .shelf-body :deep(.bookshelf) {
   flex: 1;
   width: 100%;
+}
+
+.shelf-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 .shelf-sort-chevron {

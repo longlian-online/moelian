@@ -38,7 +38,7 @@ const backToTop = () => {
 
 <template>
   <Transition name="back-top">
-    <v-btn
+    <VBtn
       v-if="visible"
       class="back-to-top"
       :style="{ '--footer-offset': `${footerOffset}px` }"
@@ -47,9 +47,9 @@ const backToTop = () => {
       title="回到顶部"
       @click="backToTop"
     >
-      <v-icon :icon="themeConfig.backToTopIcon" size="20" />
+      <VIcon :icon="themeConfig.backToTopIcon" size="20" />
       <span class="back-to-top-label" aria-hidden="true">TOP</span>
-    </v-btn>
+    </VBtn>
   </Transition>
 </template>
 

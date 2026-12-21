@@ -3,6 +3,7 @@ import { ContentType } from '@moelian/contracts/common';
 import type { PublicWorkListOutput } from '@moelian/contracts/public';
 
 defineOptions({ name: 'WorkSearchPage' });
+definePageMeta({ layoutClass: 'search-layout' });
 
 type SearchTab = 'all' | 'manga' | 'novel';
 
@@ -18,7 +19,6 @@ const parseTab = (value: unknown): SearchTab => {
 };
 
 const route = useRoute();
-const router = useRouter();
 const publicApi = usePublicApi();
 const { isMobile } = useDevice();
 const { themeConfig } = useSiteTheme();
@@ -35,18 +35,24 @@ const buildSearchQuery = (keyword: string, tab: SearchTab) => ({
 });
 
 const clearSearch = () => {
-  void router.replace({
-    path: '/search',
-    query: buildSearchQuery('', activeTab.value),
-  });
+  void navigateTo(
+    {
+      path: '/search',
+      query: buildSearchQuery('', activeTab.value),
+    },
+    { replace: true },
+  );
 };
 
 const selectTab = (tab: SearchTab) => {
   if (tab === activeTab.value) return;
-  void router.replace({
-    path: '/search',
-    query: buildSearchQuery(activeKey.value, tab),
-  });
+  void navigateTo(
+    {
+      path: '/search',
+      query: buildSearchQuery(activeKey.value, tab),
+    },
+    { replace: true },
+  );
 };
 
 const selectedContentType = computed<ContentType | undefined>(() =>
@@ -82,7 +88,7 @@ const {
 } = await useAsyncData(
   () => `web-search:${searchResetKey.value}`,
   (_, { signal }) => requestSearchPage(1, signal),
-  { lazy: true },
+  { lazy: true, enabled: () => activeKey.value.length > 0 },
 );
 
 const searchLoading = computed(
@@ -91,17 +97,23 @@ const searchLoading = computed(
 
 const {
   works: searchWorks,
+  total: totalResults,
+  hasMultiplePages,
+  hasRetained: hasRetainedSearch,
+  showInitialLoading: showInitialSearchLoading,
+  isRefreshing: isSearchRefreshing,
   revision: searchRevision,
   loadMore,
 } = useWorkPagination({
   firstPage,
   resetKey: searchResetKey,
-  pending: searchPending,
+  pending: searchLoading,
+  keepPreviousData: true,
+  clearPreviousWhen: () => !activeKey.value,
   requestPage: requestSearchPage,
 });
 
-const totalResults = computed(() => firstPage.value?.total ?? 0);
-const hasMultiplePages = computed(() => totalResults.value > (firstPage.value?.items.length ?? 0));
+const displayedTab = useSettledValue(() => activeTab.value, isSearchRefreshing);
 
 const showPopularManga = computed(
   () => !activeKey.value && (activeTab.value === 'all' || activeTab.value === 'manga'),
@@ -118,7 +130,7 @@ const {
 } = await useAsyncData(
   'search-popular-manga',
   () => publicApi.works.popular({ query: { contentType: ContentType.Manga, limit: 4 } }),
-  { lazy: true, immediate: showPopularManga.value },
+  { lazy: true, enabled: showPopularManga },
 );
 
 const {
@@ -129,15 +141,8 @@ const {
 } = await useAsyncData(
   'search-popular-novel',
   () => publicApi.works.popular({ query: { contentType: ContentType.Novel, limit: 4 } }),
-  { lazy: true, immediate: showPopularNovel.value },
+  { lazy: true, enabled: showPopularNovel },
 );
-
-watch(showPopularManga, (visible) => {
-  if (visible && popularMangaStatus.value === 'idle') void refreshPopularManga();
-});
-watch(showPopularNovel, (visible) => {
-  if (visible && popularNovelStatus.value === 'idle') void refreshPopularNovel();
-});
 
 const popularMangaWorks = computed(() => popularMangaResponse.value ?? []);
 const popularNovelWorks = computed(() => popularNovelResponse.value ?? []);
@@ -147,11 +152,14 @@ const activeTabLabel = computed(
 );
 
 useSeoMeta({
-  title: () => (activeKey.value ? `搜索「${activeKey.value}」 - moelian` : '站内搜索 - moelian'),
+  title: () =>
+    activeKey.value
+      ? `搜索「${activeKey.value}」 - ${siteMeta.name}`
+      : `站内搜索 - ${siteMeta.name}`,
   description: () =>
     activeKey.value
-      ? `在 moelian 搜索与「${activeKey.value}」相关的${activeTabLabel.value}作品。`
-      : '在 moelian 按书名、作者或汉化组搜索漫画与小说，并浏览大家都在看的热门作品。',
+      ? `在 ${siteMeta.name} 搜索与「${activeKey.value}」相关的${activeTabLabel.value}作品。`
+      : `在 ${siteMeta.name} 按书名、作者或汉化组搜索漫画与小说，并浏览大家都在看的热门作品。`,
 });
 </script>
 
@@ -187,13 +195,17 @@ useSeoMeta({
               />
               <span>搜索「{{ activeKey }}」</span>
             </h1>
-            <span v-if="!searchLoading && !searchError" class="search-paper-count">
+            <span
+              v-if="(!searchLoading || hasRetainedSearch) && !searchError"
+              class="search-paper-count moelian-refresh-fade"
+              :class="{ 'moelian-refresh-fade--active': isSearchRefreshing }"
+            >
               共 {{ totalResults }} 部
             </span>
           </div>
 
-          <div v-if="searchLoading" class="search-paper-list">
-            <v-skeleton-loader
+          <div v-if="showInitialSearchLoading" class="search-paper-list">
+            <VSkeletonLoader
               type="list-item-avatar-three-line, list-item-avatar-three-line, list-item-avatar-three-line"
             />
           </div>
@@ -206,29 +218,39 @@ useSeoMeta({
           <WorkInfiniteScroll
             v-else-if="searchWorks.length && hasMultiplePages"
             :revision="searchRevision"
-            class="search-paper-list"
+            class="search-paper-list moelian-refresh-fade"
+            :class="{ 'moelian-refresh-fade--active': isSearchRefreshing }"
+            :aria-busy="isSearchRefreshing"
             @load="loadMore"
           >
             <WorkPaperItem
               v-for="work in searchWorks"
               :key="work.id"
               :work
-              :show-type="activeTab === 'all'"
+              :show-type="displayedTab === 'all'"
             />
           </WorkInfiniteScroll>
-          <div v-else-if="searchWorks.length" class="search-paper-list">
+          <div
+            v-else-if="searchWorks.length"
+            class="search-paper-list moelian-refresh-fade"
+            :class="{ 'moelian-refresh-fade--active': isSearchRefreshing }"
+            :aria-busy="isSearchRefreshing"
+          >
             <WorkPaperItem
               v-for="work in searchWorks"
               :key="work.id"
               :work
-              :show-type="activeTab === 'all'"
+              :show-type="displayedTab === 'all'"
             />
           </div>
           <EmptyState
             v-else
+            class="moelian-refresh-fade"
+            :class="{ 'moelian-refresh-fade--active': isSearchRefreshing }"
+            :aria-busy="isSearchRefreshing"
             title="暂时没有找到相关作品"
             description="试试换个关键词吧"
-            :action-label="activeTab !== 'all' ? '在漫画&小说中搜索' : undefined"
+            :action-label="displayedTab !== 'all' ? '在漫画&小说中搜索' : undefined"
             @action="selectTab('all')"
           />
         </div>

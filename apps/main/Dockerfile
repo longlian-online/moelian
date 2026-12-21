@@ -35,6 +35,7 @@ COPY packages/contracts/tsconfig.json ./packages/contracts/
 COPY apps/main/app ./apps/main/app
 COPY apps/main/public ./apps/main/public
 COPY apps/main/server ./apps/main/server
+COPY apps/main/shared ./apps/main/shared
 COPY apps/main/nuxt.config.ts apps/main/tsconfig.json ./apps/main/
 
 RUN pnpm -F @moelian/main build

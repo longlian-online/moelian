@@ -1,13 +1,13 @@
 <script setup lang="ts">
 const submissionEmail = 'moelian@mail.longlian.online';
-const { $tip } = useNuxtApp();
+const tip = useTip();
 const copySubmissionEmail = async () => {
   try {
     await navigator.clipboard.writeText(submissionEmail);
     trackFooterEmailCopy();
-    $tip('投稿邮箱已复制', { color: 'success' });
+    tip.success('投稿邮箱已复制');
   } catch {
-    $tip('复制失败，请手动复制邮箱地址', { color: 'error' });
+    tip.error('复制失败，请手动复制邮箱地址');
   }
 };
 
@@ -43,7 +43,7 @@ const channels = [
           <div class="footer-submission">
             <p>
               <a href="mailto:moelian@mail.longlian.online">{{ submissionEmail }}</a>
-              <v-btn
+              <VBtn
                 icon
                 variant="text"
                 size="small"
@@ -52,8 +52,8 @@ const channels = [
                 aria-label="复制投稿邮箱"
                 @click="copySubmissionEmail"
               >
-                <v-icon icon="mdi-content-copy" size="14" />
-              </v-btn>
+                <VIcon icon="mdi:content-copy" size="14" />
+              </VBtn>
             </p>
             <p>接受原创小说、原创漫画，以及个人或汉化组汉化的漫画、小说。</p>
             <p>作品须为百合相关题材，不收 TS、扶她题材。请避免露骨成人描写。</p>

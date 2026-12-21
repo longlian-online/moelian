@@ -58,7 +58,7 @@ onBeforeUnmount(() => {
           @click="emit('select', opt.value)"
         >
           <span>{{ opt.title }}</span>
-          <v-icon v-if="modelValue === opt.value" icon="mdi-check" size="18" />
+          <VIcon v-if="modelValue === opt.value" icon="mdi:check" size="18" />
         </button>
       </div>
     </div>
@@ -81,6 +81,8 @@ onBeforeUnmount(() => {
   border: 0;
   padding: 0;
   background: rgb(56 36 25 / 32%);
+  touch-action: none;
+  overscroll-behavior: none;
   cursor: pointer;
 }
 

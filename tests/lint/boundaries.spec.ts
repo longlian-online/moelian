@@ -95,8 +95,20 @@ describe('monorepo cross-package boundary lint rules', () => {
     {
       name: 'apps/main/server 导入前端模块',
       dir: 'apps/main/server/routes',
-      code: "import { useWebWorkStore } from '~/stores/web-works';\nexport const store = useWebWorkStore;\n",
+      code: "import { useSettingsStore } from '~/stores/settings';\nexport const store = useSettingsStore;\n",
       expectedMessage: '服务端代码禁止导入前端模块',
+    },
+    {
+      name: 'apps/main/shared 导入前端模块',
+      dir: 'apps/main/shared/utils',
+      code: "import { useSettingsStore } from '~/stores/settings';\nexport const store = useSettingsStore;\n",
+      expectedMessage: 'apps/main/shared 同构代码禁止导入前端模块',
+    },
+    {
+      name: 'apps/main/shared 导入服务端模块',
+      dir: 'apps/main/shared/utils',
+      code: "import { buildSitemapXml } from '../../server/routes/sitemap.xml';\nexport const build = buildSitemapXml;\n",
+      expectedMessage: 'apps/main/shared 同构代码禁止导入服务端模块',
     },
     {
       name: 'apps/main/tests/unit/client 导入 @moelian/db',
@@ -113,7 +125,7 @@ describe('monorepo cross-package boundary lint rules', () => {
     {
       name: 'apps/main/tests/unit/server 导入前端模块',
       dir: 'apps/main/tests/unit/server',
-      code: "import { useWebWorkStore } from '~/stores/web-works';\nexport const store = useWebWorkStore;\n",
+      code: "import { useSettingsStore } from '~/stores/settings';\nexport const store = useSettingsStore;\n",
       expectedMessage: '服务端代码禁止导入前端模块',
     },
   ])('拦截违规场景：$name', (probe) => {

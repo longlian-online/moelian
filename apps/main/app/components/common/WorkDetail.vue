@@ -10,7 +10,6 @@ const props = defineProps<{
   contentType: 'manga' | 'novel';
 }>();
 
-const router = useRouter();
 const { themeConfig } = useSiteTheme();
 const validWorkId = computed(() => props.workId !== null);
 const workId = computed(() => props.workId ?? 0);
@@ -28,7 +27,7 @@ const notebookOpened = ref(false);
 onMounted(() => {
   watch(
     notebookElement,
-    (element, _, onCleanup) => {
+    (element) => {
       notebookOpened.value = false;
       if (!element) return;
       if (typeof IntersectionObserver === 'undefined') {
@@ -45,7 +44,7 @@ onMounted(() => {
         { threshold: 0.15 },
       );
       observer.observe(element);
-      onCleanup(() => observer.disconnect());
+      onWatcherCleanup(() => observer.disconnect());
     },
     { immediate: true, flush: 'post' },
   );
@@ -54,7 +53,8 @@ onMounted(() => {
 const authStore = useUserAuthStore();
 const shelfStore = useUserShelfStore();
 const { openDialog: openAccountDialog } = useUserAccountDialogStore();
-const { $tip } = useNuxtApp();
+const tip = useTip();
+const { tooltipListeners } = useGlobalTooltip();
 const readCopyrightId = useId();
 const workStateLoading = ref(false);
 const inShelf = computed(() => shelfStore.isInShelf(workId.value));
@@ -76,21 +76,24 @@ const readActionPending = computed(
 const handleToggleShelf = async () => {
   if (!validWorkId.value || shelfToggling.value || shelfActionPending.value) return;
   if (!authStore.isLoggedIn) {
-    $tip('请先登录后加入书架', { color: 'info' });
+    tip.info('请先登录后加入书架');
     openAccountDialog('login');
     return;
   }
   try {
     const savedNow = await shelfStore.toggleShelf(workId.value);
-    $tip(savedNow ? '已加入书架' : '已移出书架，阅读记录已保留', {
-      color: savedNow ? 'success' : 'info',
-    });
+    if (savedNow) {
+      tip.success('已加入书架');
+    } else {
+      tip.info('已移出书架，阅读记录已保留');
+    }
   } catch (error: unknown) {
-    $tip(resolveOrpcErrorMessage(error, '操作失败，请重试'), { color: 'error' });
+    tip.error(resolveOrpcErrorMessage(error, '操作失败，请重试'));
   }
 };
 
 const showShareDialog = ref(false);
+const hasOpenedShare = ref(false);
 const descriptionElement = useTemplateRef<HTMLElement>('descriptionElement');
 const requestUrl = useRequestURL();
 const shareUrl = computed(() => `${requestUrl.origin}/${props.contentType}/${workId.value}`);
@@ -126,6 +129,7 @@ const openWorkShare = () => {
   const work = workDetail.value;
   if (!work) return;
 
+  hasOpenedShare.value = true;
   showShareDialog.value = true;
   trackWorkShare(work.id);
 };
@@ -208,7 +212,7 @@ const recommendationsData = computed(() => recommendationList.value ?? []);
 const handleCoverClick = () => {
   const firstChapterId = sortedChapterList.value[0]?.id;
   if (firstChapterId) {
-    void router.push(`/${props.contentType}/chapter/${firstChapterId}`);
+    void navigateTo(`/${props.contentType}/chapter/${firstChapterId}`);
   }
 };
 
@@ -340,25 +344,31 @@ useSeoMeta({
         <div class="detail-info-wrapper">
           <div v-if="workDetail && !pending" class="detail-info-content">
             <div class="detail-title-row">
-              <h1 v-copy="workDetail.title" v-tooltip="workDetail.title" class="yuri-title">
+              <h1
+                v-bind="tooltipListeners(workDetail.title, { copy: workDetail.title })"
+                class="yuri-title"
+              >
                 {{ workDetail.title }}
               </h1>
-              <v-btn
-                prepend-icon="mdi-share"
+              <VBtn
+                prepend-icon="mdi:share"
                 variant="text"
                 size="small"
                 class="share-btn"
                 @click="openWorkShare"
               >
                 分享
-              </v-btn>
+              </VBtn>
             </div>
 
             <div class="detail-info-row">
               <div class="detail-credits">
                 <div class="color-pink detail-info-item">
                   <span class="info-label">BY</span>
-                  <span v-copy="workDetail.author" v-tooltip="'右键复制作者'" class="info-content">
+                  <span
+                    v-bind="tooltipListeners('右键复制作者', { copy: workDetail.author })"
+                    class="info-content"
+                  >
                     {{ workDetail.author }}
                   </span>
                   <div class="info-underline" />
@@ -393,8 +403,11 @@ useSeoMeta({
             <div class="color-purple detail-info-item detail-info-item-full">
               <span class="info-label">LAST</span>
               <span
-                v-copy="workDetail.lastChapterTitle || '暂无'"
-                v-tooltip="workDetail.lastChapterTitle || '暂无'"
+                v-bind="
+                  tooltipListeners(workDetail.lastChapterTitle || '暂无', {
+                    copy: workDetail.lastChapterTitle || '暂无',
+                  })
+                "
                 class="info-content"
               >
                 {{ workDetail.lastChapterTitle || '暂无' }}
@@ -404,7 +417,10 @@ useSeoMeta({
 
             <div class="color-cyan detail-info-item detail-info-item-full">
               <span class="info-label">UPDATE</span>
-              <span v-copy="formattedUpdatedAt" v-tooltip="formattedUpdatedAt" class="info-content">
+              <span
+                v-bind="tooltipListeners(formattedUpdatedAt, { copy: formattedUpdatedAt })"
+                class="info-content"
+              >
                 {{ formattedUpdatedAt }}
               </span>
               <div class="info-underline" />
@@ -413,7 +429,11 @@ useSeoMeta({
             <div class="detail-description">
               <p ref="descriptionElement" class="line-clamp-4 detail-description-text">
                 <strong class="description-label">简介：</strong>
-                <span v-tooltip="workDetail.description" v-copy="workDetail.description">
+                <span
+                  v-bind="
+                    tooltipListeners(workDetail.description, { copy: workDetail.description })
+                  "
+                >
                   {{ workDetail.description }}
                 </span>
               </p>
@@ -453,10 +473,10 @@ useSeoMeta({
             </div>
           </div>
 
-          <v-skeleton-loader v-else type="heading, text, text, paragraph, paragraph, button" />
+          <VSkeletonLoader v-else type="heading, text, text, paragraph, paragraph, button" />
           <div v-if="workDetail && !pending" class="detail-action-button">
             <div class="detail-action-row">
-              <v-btn
+              <VBtn
                 class="start-read-btn"
                 :class="{ 'has-progress': continueProgress }"
                 :to="readActionPending ? undefined : primaryReadTo"
@@ -473,8 +493,8 @@ useSeoMeta({
                   </span>
                 </div>
                 <template v-else>开始阅读</template>
-              </v-btn>
-              <v-btn
+              </VBtn>
+              <VBtn
                 class="btn-shelf"
                 :class="{ 'is-saved': inShelf }"
                 variant="flat"
@@ -484,14 +504,14 @@ useSeoMeta({
                 :aria-pressed="inShelf"
                 @click="handleToggleShelf"
               >
-                <v-icon
+                <VIcon
                   class="btn-shelf-icon"
                   start
-                  :icon="inShelf ? 'mdi-star' : 'mdi-star-outline'"
+                  :icon="inShelf ? 'mdi:star' : 'mdi:star-outline'"
                   size="19"
                 />
                 <span>{{ inShelf ? '已收藏' : '收藏' }}</span>
-              </v-btn>
+              </VBtn>
             </div>
             <div class="detail-action-footer">
               <p :id="readCopyrightId" class="read-copyright">
@@ -518,7 +538,7 @@ useSeoMeta({
         :content-type="props.contentType"
         :mobile="props.mobile"
       />
-      <v-skeleton-loader v-else type="heading, list-item-three-line" />
+      <VSkeletonLoader v-else type="heading, list-item-three-line" />
     </main>
 
     <WorkRecommendations
@@ -532,7 +552,12 @@ useSeoMeta({
     />
   </div>
 
-  <WorkShareDialog v-model="showShareDialog" :work="workDetail" :share-url />
+  <LazyWorkShareDialog
+    v-if="hasOpenedShare"
+    v-model="showShareDialog"
+    :work="workDetail"
+    :share-url
+  />
 </template>
 
 <style scoped>

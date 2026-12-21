@@ -1,6 +1,6 @@
 # 主站 SSR 契约、错误处理与视口响应式规范
 
-本文沉淀 `@moelian/main`（Nuxt 4 + Vue 3 + Vuetify 3 + oRPC v2）在生产态 SSR 与多端适配中的四项底层契约及对应静态门禁，防止 404 错报 503、客户端水合噪声、窄视口塌陷与浮层遮挡在后续迭代中复发。
+本文沉淀 `@moelian/main`（Nuxt 4 + Vue 3 + Vuetify 4 + oRPC v2）在生产态 SSR 与多端适配中的四项底层契约及对应静态门禁，防止 404 错报 503、客户端水合噪声、窄视口塌陷与浮层遮挡在后续迭代中复发。
 
 ## 一、oRPC v2 → Nuxt `useAsyncData` 错误保真边界
 
@@ -54,7 +54,7 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 
 ## 四、浮层与元信息契约
 
-- **非阻塞全局 `$tip`**：[Tip.vue](../../apps/main/app/components/common/Tip.vue) 中的 `v-snackbar` 脱离导航栏 `--v-layout-top` 偏移并贴顶显示，正文区域设 `pointer-events: none`（仅关闭按钮保留 `pointer-events: auto`），避免遮挡居中弹窗顶栏按钮，也避免鼠标停留在原点击位导致 Vuetify 悬停暂停倒计时。
+- **非阻塞全局 `useTip()`**：[Tip.vue](../../apps/main/app/components/common/Tip.vue) 中的 `<VSnackbar>` 脱离导航栏 `--v-layout-top` 偏移并贴顶显示，正文区域设 `pointer-events: none`（仅关闭按钮保留 `pointer-events: auto`），避免遮挡居中弹窗顶栏按钮，也避免鼠标停留在原点击位导致 Vuetify 悬停暂停倒计时。
 - **站名与 PWA Meta 单一真源**：页面标题后缀统一引用 [siteMeta.ts](../../apps/main/app/utils/siteMeta.ts) 的 `siteMeta.name`（不硬编码旧站名）；[nuxt.config.ts](../../apps/main/nuxt.config.ts) 同时声明 `mobile-web-app-capable` 与 `apple-mobile-web-app-capable`，保证生产控制台零废弃警告。
 
 ## 静态门禁与生产态验收
@@ -63,4 +63,4 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 - **生产态验收标尺**：改动 SSR 数据流、路由校验或响应式骨架后，执行 `pnpm build:main` 并以 `NODE_ENV=production node apps/main/.output/server/index.mjs` 启动真实 Node 服务验证：
   1. 非法 ID（`/manga/abc`、`/novel/abc`、`/classify/abc`）、不存在 ID（`/manga/999999`、`/novel/999999`、`/manga/chapter/999999`、`/novel/chapter/999999`、`/classify/999999`）与跨类型 ID（`/manga/<小说ID>`、`/novel/chapter/<漫画章节ID>`）全部返回 `HTTP 404` 且零 `[NUXT_E1005]`；
   2. 桌面宽屏（`1440×900`）、桌面窄屏（`390×844`）与真实移动端 UA（`390×844`）全路由零横向溢出、零水合警告、零浏览器控制台警告；
-  3. 分享弹窗触发 `$tip` 后，顶栏按钮仍可立即连续点击且提示条按时自动消失。
+  3. 分享弹窗触发 `useTip()` 后，顶栏按钮仍可立即连续点击且提示条按时自动消失。

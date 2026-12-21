@@ -97,7 +97,7 @@ const submit = async () => {
       v-model="fields.confirmation"
       label="确认密码"
       name="confirmation"
-      prepend-inner-icon="mdi-lock-check-outline"
+      prepend-inner-icon="mdi:lock-check-outline"
       autocomplete="new-password"
       :disabled="busy"
       :error-messages="errors.confirmation"
@@ -105,7 +105,7 @@ const submit = async () => {
 
     <p v-if="formError" class="account-form-error" role="alert">{{ formError }}</p>
 
-    <v-btn
+    <VBtn
       type="submit"
       class="account-submit"
       color="#df9462"
@@ -118,6 +118,6 @@ const submit = async () => {
       :disabled="busy"
     >
       注册
-    </v-btn>
+    </VBtn>
   </form>
 </template>

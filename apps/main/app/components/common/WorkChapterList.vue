@@ -6,6 +6,7 @@ const props = defineProps<{
   contentType: 'manga' | 'novel';
   mobile?: boolean;
 }>();
+const { tooltipListeners } = useGlobalTooltip();
 const activeChunkIndex = ref(0);
 const chapterChips = computed(() => {
   const chips: Array<{ startIndex: number; endIndex: number; label: string }> = [];
@@ -49,8 +50,7 @@ watch(
         <button
           v-for="(chip, idx) in chapterChips"
           :key="chip.label"
-          v-copy="chip.label"
-          v-tooltip="chip.label"
+          v-bind="tooltipListeners(chip.label, { copy: chip.label })"
           type="button"
           class="detail-chapter-chip"
           :class="{
@@ -63,17 +63,16 @@ watch(
         </button>
       </div>
       <div class="detail-chapter-grid">
-        <v-btn
+        <VBtn
           v-for="item in filteredChapterList"
           :key="item.id"
-          v-copy="item.title"
-          v-tooltip="item.title"
+          v-bind="tooltipListeners(item.title, { copy: item.title })"
           class="chapter-btn"
           :to="`/${contentType}/chapter/${item.id}`"
         >
           <span class="chapter-bookmark-dot" aria-hidden="true" />
           <span class="chapter-btn-text">{{ item.title }}</span>
-        </v-btn>
+        </VBtn>
       </div>
     </div>
   </section>

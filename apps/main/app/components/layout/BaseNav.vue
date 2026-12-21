@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const route = useRoute();
 const router = useRouter();
-const store = useWebWorkStore();
+const workListLoading = useState<boolean>('work-list-loading', () => false);
 const authStore = useUserAuthStore();
 const { user, loading: authLoading } = storeToRefs(authStore);
 const { openDialog: openAccountDialog } = useUserAccountDialogStore();
@@ -15,14 +15,14 @@ const headerVisible = useScrollReveal(true, {
   clampToDocument: true,
   animationFrame: true,
 });
-const toggleDrawer = inject<() => void>('toggle-drawer-fn', () => {});
+const { toggleDrawer } = useAppDrawer();
 const mobileSearchInput =
   useTemplateRef<Pick<HTMLInputElement, 'focus' | 'blur'>>('mobileSearchInput');
 const currentInputKey = ref(String(route.query.key ?? ''));
 const isMobileSearchPage = computed(() => compact.value && route.path === '/search');
 const barHeight = computed(() => (compact.value ? 56 : 64));
-const currentLoading = computed(() =>
-  route.path.startsWith('/novel') ? store.novelIsLoading : store.mangaIsLoading,
+const currentLoading = computed(
+  () => (route.path === '/manga' || route.path === '/novel') && workListLoading.value,
 );
 
 const isListPage = computed(
@@ -52,7 +52,7 @@ const navigateToSearch = (keyword?: string, replace = false) => {
     lastSyncedRouteKey = undefined;
   }
   const target = { path, query };
-  return replace ? router.replace(target) : router.push(target);
+  return navigateTo(target, { replace });
 };
 const liveSearch = useLiveSearch((keyword) => {
   if (!isListPage.value) return undefined;
@@ -97,7 +97,7 @@ const handleClearSearch = () => {
 const openMobileSearchPage = () => {
   liveSearch.cancel();
   const keyword = currentInputKey.value.trim();
-  void router.push({
+  void navigateTo({
     path: '/search',
     query: keyword ? { key: keyword } : {},
   });
@@ -108,7 +108,7 @@ const handleMobileSearchBack = () => {
     router.back();
     return;
   }
-  void router.replace('/manga');
+  void navigateTo('/manga', { replace: true });
 };
 watch(
   isMobileSearchPage,
@@ -126,7 +126,7 @@ const handleSearchSelect = () => {
 </script>
 
 <template>
-  <v-app-bar
+  <VAppBar
     class="journal-bar"
     color="#fffaf1"
     :height="barHeight"
@@ -136,9 +136,9 @@ const handleSearchSelect = () => {
   >
     <div class="journal-header" :class="{ 'journal-header--compact': compact }">
       <div v-if="isMobileSearchPage" class="journal-top journal-mobile-search-bar">
-        <v-btn
+        <VBtn
           class="journal-icon journal-mobile-back"
-          icon="mdi-chevron-left"
+          icon="mdi:chevron-left"
           variant="text"
           aria-label="返回"
           @click="handleMobileSearchBack"
@@ -149,11 +149,11 @@ const handleSearchSelect = () => {
           aria-label="站内搜索"
           @submit.prevent="handleSearchSubmit"
         >
-          <v-text-field
+          <VTextField
             ref="mobileSearchInput"
             v-model="currentInputKey"
             class="journal-mobile-pill-field"
-            prepend-inner-icon="mdi-magnify"
+            prepend-inner-icon="mdi:magnify"
             placeholder="搜索书名、作者、汉化组"
             variant="outlined"
             density="compact"
@@ -186,7 +186,7 @@ const handleSearchSelect = () => {
               <UserAvatar :src="user.avatarUrl" :size="32" />
             </span>
           </button>
-          <v-btn
+          <VBtn
             v-else
             variant="flat"
             :loading="authLoading"
@@ -197,7 +197,7 @@ const handleSearchSelect = () => {
             @click="openAccountDialog('login')"
           >
             登录
-          </v-btn>
+          </VBtn>
         </template>
         <NavBrand :compact />
         <SiteSectionNav v-if="!compact" />
@@ -211,7 +211,7 @@ const handleSearchSelect = () => {
           <span class="journal-mobile-search-placeholder">
             {{ currentInputKey.trim() || '搜索漫画、小说' }}
           </span>
-          <v-icon icon="mdi-magnify" size="18" aria-hidden="true" />
+          <VIcon icon="mdi:magnify" size="18" aria-hidden="true" />
         </button>
         <form
           v-else
@@ -237,7 +237,7 @@ const handleSearchSelect = () => {
         <UserAccountMenu v-if="!compact" v-model:menu-open="accountMenuOpen" />
       </div>
     </div>
-  </v-app-bar>
+  </VAppBar>
 </template>
 
 <style scoped>

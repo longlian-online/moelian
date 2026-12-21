@@ -1,7 +1,9 @@
-export const useSettingsStore = defineStore('settings', () => {
-  const cookieOptions = { maxAge: 60 * 60 * 24 * 365 };
+export type SettingKey = 'pageLayout' | 'scrollDirection' | 'readingMode' | 'showEndingTags';
 
-  const boolCookie = (key: string, defaultValue: boolean) =>
+export const useSettingsStore = defineStore('settings', () => {
+  const cookieOptions = { maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' as const };
+
+  const boolCookie = (key: SettingKey, defaultValue: boolean) =>
     useCookie<boolean>(key, {
       default: () => defaultValue,
       ...cookieOptions,
@@ -14,7 +16,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const readingMode = boolCookie('readingMode', false);
   const showEndingTags = boolCookie('showEndingTags', false);
 
-  const setSetting = (key: string, value: boolean) => {
+  const setSetting = (key: SettingKey, value: boolean) => {
     switch (key) {
       case 'pageLayout':
         pageLayout.value = value;

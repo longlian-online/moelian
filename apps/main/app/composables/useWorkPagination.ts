@@ -1,36 +1,205 @@
+import type { ComputedRef, Ref } from 'vue';
+
 import type { PublicWorkListOutput, PublicWorkSummary } from '@moelian/contracts/public';
 import type { WorkLoadEvent } from '~/types/work-pagination';
+
+export const useSettledValue = <T>(
+  source: () => T,
+  frozen: Ref<boolean> | ((current: T) => boolean),
+): ComputedRef<T> => {
+  const displayed = shallowRef<{ current: T }>({ current: source() });
+  watchEffect(() => {
+    const isFrozen = typeof frozen === 'function' ? frozen(displayed.value.current) : frozen.value;
+    if (isFrozen) return;
+    displayed.value = { current: source() };
+  });
+  return computed(() => displayed.value.current);
+};
+
+interface RetainedPaginationSnapshot {
+  items: Array<PublicWorkSummary>;
+  firstPageSize: number;
+  total: number;
+}
 
 export const useWorkPagination = (options: {
   firstPage: MaybeRefOrGetter<PublicWorkListOutput | null | undefined>;
   resetKey: MaybeRefOrGetter<unknown>;
   pending?: MaybeRefOrGetter<boolean>;
+  keepPreviousData?: boolean;
+  clearPreviousWhen?: MaybeRefOrGetter<boolean>;
   requestPage: (page: number, signal: AbortSignal) => Promise<PublicWorkListOutput>;
 }) => {
-  const additions = ref<Array<PublicWorkSummary>>([]);
+  const additions = shallowRef<Array<PublicWorkSummary>>([]);
   const revision = ref(0);
+  const retained = shallowRef<RetainedPaginationSnapshot | null>(null);
   let page = 1;
   let exhausted = false;
   let request: AbortController | null = null;
-  const works = computed(() => [...(toValue(options.firstPage)?.items ?? []), ...additions.value]);
-  const reset = () => {
+  let pendingWaitCancel: (() => void) | null = null;
+  let committedResetKey = toValue(options.resetKey);
+  let committedFirstPage = toValue(options.firstPage);
+
+  const isPending = () => Boolean(toValue(options.pending));
+  const shouldClearPrevious = () => Boolean(toValue(options.clearPreviousWhen));
+
+  const hasRetained = computed(() => retained.value !== null);
+  const isRefreshing = computed(
+    () => Boolean(options.keepPreviousData) && retained.value !== null && isPending(),
+  );
+  const showInitialLoading = computed(() => isPending() && !hasRetained.value);
+
+  const works = computed(() => {
+    if (isRefreshing.value && retained.value) {
+      return retained.value.items;
+    }
+    return [...(toValue(options.firstPage)?.items ?? []), ...additions.value];
+  });
+
+  const total = computed(() => {
+    if (isRefreshing.value && retained.value) {
+      return retained.value.total;
+    }
+    return toValue(options.firstPage)?.total ?? 0;
+  });
+
+  const hasMultiplePages = computed(() => {
+    if (isRefreshing.value && retained.value) {
+      return retained.value.total > retained.value.firstPageSize;
+    }
+    const first = toValue(options.firstPage);
+    return (first?.total ?? 0) > (first?.items.length ?? 0);
+  });
+
+  const abortPendingWork = () => {
     request?.abort();
     request = null;
+    pendingWaitCancel?.();
+    pendingWaitCancel = null;
+  };
+
+  const captureSnapshot = (sourceFirstPage: PublicWorkListOutput | null | undefined) => {
+    if (!options.keepPreviousData || !sourceFirstPage || shouldClearPrevious()) return;
+    retained.value = {
+      items: [...sourceFirstPage.items, ...additions.value],
+      firstPageSize: sourceFirstPage.items.length,
+      total: sourceFirstPage.total,
+    };
+  };
+
+  const resetPagination = () => {
+    abortPendingWork();
     additions.value = [];
     page = 1;
     exhausted = false;
     revision.value++;
   };
-  watch([() => toValue(options.firstPage), () => toValue(options.resetKey)], reset, {
+
+  const commitSettledIfChanged = () => {
+    const nextResetKey = toValue(options.resetKey);
+    const nextFirstPage = toValue(options.firstPage);
+    if (nextResetKey === committedResetKey && nextFirstPage === committedFirstPage) {
+      return;
+    }
+    const hadCommittedData = committedFirstPage !== undefined && committedFirstPage !== null;
+    committedResetKey = nextResetKey;
+    committedFirstPage = nextFirstPage;
+    if (hadCommittedData || additions.value.length > 0) {
+      resetPagination();
+    } else {
+      abortPendingWork();
+      page = 1;
+      exhausted = false;
+    }
+    captureSnapshot(nextFirstPage);
+  };
+
+  if (!isPending()) {
+    captureSnapshot(committedFirstPage);
+  }
+
+  const handleSourceChange = () => {
+    abortPendingWork();
+    if (!options.keepPreviousData) {
+      committedResetKey = toValue(options.resetKey);
+      committedFirstPage = toValue(options.firstPage);
+      resetPagination();
+      return;
+    }
+    if (!isPending()) {
+      commitSettledIfChanged();
+    }
+  };
+
+  watch([() => toValue(options.resetKey), () => toValue(options.firstPage)], handleSourceChange, {
     flush: 'sync',
   });
-  onScopeDispose(() => {
-    request?.abort();
-  });
+
+  if (options.keepPreviousData && options.pending) {
+    watch(
+      isPending,
+      (loading) => {
+        if (!loading) {
+          commitSettledIfChanged();
+        }
+      },
+      { flush: 'sync' },
+    );
+  }
+
+  if (options.clearPreviousWhen) {
+    watch(
+      shouldClearPrevious,
+      (shouldClear) => {
+        if (!shouldClear) return;
+        retained.value = null;
+        committedResetKey = toValue(options.resetKey);
+        committedFirstPage = null;
+        if (additions.value.length > 0) {
+          resetPagination();
+        } else {
+          abortPendingWork();
+        }
+      },
+      { immediate: true, flush: 'sync' },
+    );
+  }
+
+  onScopeDispose(abortPendingWork);
+
+  const waitForPendingToClear = (): Promise<boolean> =>
+    new Promise((resolve) => {
+      if (!isPending()) {
+        resolve(true);
+        return;
+      }
+      let settled = false;
+      const finish = (canContinue: boolean) => {
+        if (settled) return;
+        settled = true;
+        stop();
+        if (pendingWaitCancel === cancel) pendingWaitCancel = null;
+        resolve(canContinue);
+      };
+      const cancel = () => finish(false);
+      const stop = watch(
+        isPending,
+        (loading) => {
+          if (!loading) finish(true);
+        },
+        { flush: 'sync' },
+      );
+      pendingWaitCancel = cancel;
+    });
 
   const loadMore = async ({ done }: WorkLoadEvent) => {
-    if (toValue(options.pending) || request) {
+    if (request) {
       done('ok');
+      return;
+    }
+    if (isPending()) {
+      const canContinue = await waitForPendingToClear();
+      done(canContinue ? 'ok' : 'empty');
       return;
     }
     const first = toValue(options.firstPage);
@@ -52,9 +221,10 @@ export const useWorkPagination = (options: {
         ids.add(work.id);
         return true;
       });
-      additions.value.push(...next);
+      additions.value = [...additions.value, ...next];
       page++;
       exhausted = result.items.length === 0 || works.value.length >= result.total;
+      captureSnapshot(first);
       done(exhausted ? 'empty' : 'ok');
     } catch {
       done(controller.signal.aborted ? 'empty' : 'error');
@@ -62,5 +232,15 @@ export const useWorkPagination = (options: {
       if (request === controller) request = null;
     }
   };
-  return { works, revision, loadMore };
+
+  return {
+    works,
+    total,
+    hasMultiplePages,
+    hasRetained,
+    showInitialLoading,
+    isRefreshing,
+    revision,
+    loadMore,
+  };
 };

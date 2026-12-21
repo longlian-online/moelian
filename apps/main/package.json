@@ -1,6 +1,6 @@
 {
   "name": "@moelian/main",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,8 +13,8 @@
     "typecheck": "vue-tsc -b --noEmit"
   },
   "dependencies": {
-    "@mdi/font": "catalog:ui",
     "@moelian/contracts": "workspace:*",
+    "@nuxt/icon": "catalog:nuxt",
     "@orpc/client": "catalog:orpc",
     "@orpc/contract": "catalog:orpc",
     "@orpc/openapi": "catalog:orpc",
@@ -31,11 +31,11 @@
     "zod": "catalog:utils"
   },
   "devDependencies": {
+    "@iconify-json/mdi": "catalog:ui",
     "@nuxt/test-utils": "catalog:test",
     "@types/node": "catalog:types",
     "@types/qrcode": "catalog:types",
     "happy-dom": "catalog:test",
-    "sass-embedded": "catalog:ui",
     "typescript": "catalog:types",
     "vue-tsc": "catalog:types"
   }

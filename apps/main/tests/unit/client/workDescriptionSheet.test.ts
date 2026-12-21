@@ -37,16 +37,6 @@ vi.mock('~/composables/useDevice', () => ({
   useDevice: () => ({ isMobile: ref(deviceMock.isMobile) }),
 }));
 
-const StubNuxtLink = defineComponent({
-  name: 'NuxtLink',
-  props: {
-    to: { type: String, default: undefined },
-  },
-  setup(props, { slots }) {
-    return () => h('a', { href: props.to }, slots.default?.());
-  },
-});
-
 const COMPONENTS_DIR = resolve(import.meta.dirname, '../../../app/components');
 
 const compileComponentStyles = (relativePath: string, id: string) => {
@@ -330,9 +320,6 @@ describe('WorkPaperItem 桌面与移动端卡片结构边界', () => {
         }),
       );
       app.use(createVuetify());
-      app.component('NuxtLink', StubNuxtLink);
-      app.directive('copy', {});
-      app.directive('tooltip', {});
       const host = document.createElement('div');
       document.body.append(host);
       app.mount(host);
@@ -520,7 +507,7 @@ describe('样式与章节菜单布局回归保护', () => {
     const menuContent = document.body.querySelector<HTMLElement>('.v-select__content');
     const menuList = document.body.querySelector<HTMLElement>('.novel-chapter-menu');
     expect(menuList).not.toBeNull();
-    expect(menuContent?.style.width).toBe('calc(100vw - 32px)');
+    expect(menuContent?.style.width).toBe('calc(100% - 32px)');
     // Vuetify connectedLocationStrategy 仅能解析数字型 maxWidth，非 NaN 才不会退回 Infinity。
     expect(Number.parseFloat(menuContent?.style.maxWidth ?? '')).toBeLessThanOrEqual(420);
   });

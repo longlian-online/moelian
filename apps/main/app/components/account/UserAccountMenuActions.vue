@@ -31,16 +31,16 @@ const emit = defineEmits<{
       :aria-current="item.active ? 'page' : undefined"
       @click="emit('navigateLink')"
     >
-      <v-icon :icon="item.icon" size="18" class="account-popover-icon" aria-hidden="true" />
+      <VIcon :icon="item.icon" size="18" class="account-popover-icon" aria-hidden="true" />
       <span class="account-popover-label">{{ item.label }}</span>
-      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+      <VIcon icon="mdi:chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
     </NuxtLink>
   </nav>
   <div v-else class="account-popover-actions">
     <button type="button" class="account-popover-item" :disabled @click="emit('navigateShelf')">
-      <v-icon icon="mdi-bookshelf" size="18" class="account-popover-icon" aria-hidden="true" />
+      <VIcon icon="mdi:bookshelf" size="18" class="account-popover-icon" aria-hidden="true" />
       <span class="account-popover-label">我的书架</span>
-      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+      <VIcon icon="mdi:chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
     </button>
     <button
       type="button"
@@ -48,9 +48,9 @@ const emit = defineEmits<{
       :disabled
       @click="emit('navigateShelf', 'history')"
     >
-      <v-icon icon="mdi-history" size="18" class="account-popover-icon" aria-hidden="true" />
+      <VIcon icon="mdi:history" size="18" class="account-popover-icon" aria-hidden="true" />
       <span class="account-popover-label">阅读历史</span>
-      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+      <VIcon icon="mdi:chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
     </button>
   </div>
 
@@ -63,9 +63,9 @@ const emit = defineEmits<{
       :disabled
       @click="emit('openView', 'avatar')"
     >
-      <v-icon icon="mdi-camera-outline" size="18" class="account-popover-icon" aria-hidden="true" />
+      <VIcon icon="mdi:camera-outline" size="18" class="account-popover-icon" aria-hidden="true" />
       <span class="account-popover-label">更换头像</span>
-      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+      <VIcon icon="mdi:chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
     </button>
     <button
       type="button"
@@ -73,9 +73,9 @@ const emit = defineEmits<{
       :disabled
       @click="emit('openView', 'profile')"
     >
-      <v-icon icon="mdi-pencil-outline" size="18" class="account-popover-icon" aria-hidden="true" />
+      <VIcon icon="mdi:pencil-outline" size="18" class="account-popover-icon" aria-hidden="true" />
       <span class="account-popover-label">修改昵称</span>
-      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+      <VIcon icon="mdi:chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
     </button>
     <button
       type="button"
@@ -83,9 +83,9 @@ const emit = defineEmits<{
       :disabled
       @click="emit('openView', 'change')"
     >
-      <v-icon icon="mdi-lock-outline" size="18" class="account-popover-icon" aria-hidden="true" />
+      <VIcon icon="mdi:lock-outline" size="18" class="account-popover-icon" aria-hidden="true" />
       <span class="account-popover-label">修改密码</span>
-      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+      <VIcon icon="mdi:chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
     </button>
     <button
       type="button"
@@ -93,14 +93,14 @@ const emit = defineEmits<{
       :disabled
       @click="emit('openView', 'delete')"
     >
-      <v-icon
-        icon="mdi-account-remove-outline"
+      <VIcon
+        icon="mdi:account-remove-outline"
         size="18"
         class="account-popover-icon"
         aria-hidden="true"
       />
       <span class="account-popover-label">注销账号</span>
-      <v-icon icon="mdi-chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+      <VIcon icon="mdi:chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
     </button>
   </div>
 
@@ -108,7 +108,7 @@ const emit = defineEmits<{
 
   <div class="account-popover-actions">
     <button type="button" class="account-popover-item" :disabled @click="emit('signOut')">
-      <v-icon icon="mdi-logout" size="18" class="account-popover-icon" aria-hidden="true" />
+      <VIcon icon="mdi:logout" size="18" class="account-popover-icon" aria-hidden="true" />
       <span class="account-popover-label">退出登录</span>
     </button>
   </div>

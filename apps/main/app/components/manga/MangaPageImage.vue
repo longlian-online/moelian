@@ -76,17 +76,17 @@ const { isReady, imgClassName } = useAttachedReaderImage({
     <MangaPageSkeleton v-if="mounted && state.status !== 'ready' && state.status !== 'error'" />
 
     <div v-else-if="mounted && state.status === 'error'" class="manga-page-error" role="alert">
-      <v-icon icon="mdi-image-off-outline" size="44" class="mb-2" />
-      <div class="text-subtitle-2 mb-3">图片加载失败</div>
-      <v-btn
+      <VIcon icon="mdi:image-off-outline" size="44" class="mb-2" />
+      <div class="text-title-small mb-3">图片加载失败</div>
+      <VBtn
         size="small"
         variant="tonal"
         color="white"
-        prepend-icon="mdi-refresh"
+        prepend-icon="mdi:refresh"
         @click.stop="emit('retry')"
       >
         点击重试
-      </v-btn>
+      </VBtn>
     </div>
   </div>
 </template>

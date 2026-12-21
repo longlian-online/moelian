@@ -274,6 +274,18 @@ const MAIN_SERVER_RESTRICTED_PATTERNS = [
   },
 ];
 
+const MAIN_SHARED_RESTRICTED_PATTERNS = [
+  ...MAIN_BASE_RESTRICTED_PATTERNS,
+  {
+    group: CLIENT_IMPORT_PATTERNS,
+    message: 'apps/main/shared 同构代码禁止导入前端模块。',
+  },
+  {
+    group: SERVER_IMPORT_PATTERNS,
+    message: 'apps/main/shared 同构代码禁止导入服务端模块。',
+  },
+];
+
 const API_BASE_RESTRICTED_PATTERNS = [
   {
     group: [...CLIENT_IMPORT_PATTERNS, ...FRONTEND_FRAMEWORK_PATTERNS],
@@ -697,6 +709,12 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     env: { node: true },
     rules: {
       'no-restricted-imports': ['error', { patterns: MAIN_SERVER_RESTRICTED_PATTERNS }],
+    },
+  },
+  {
+    files: ['apps/main/shared/**/*.{ts,mts}'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: MAIN_SHARED_RESTRICTED_PATTERNS }],
     },
   },
 

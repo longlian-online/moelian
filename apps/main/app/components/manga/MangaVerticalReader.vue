@@ -37,11 +37,11 @@ const { isMobile } = useDevice();
 
 const containerRef = useTemplateRef<{ $el?: unknown }>('containerRef');
 
-const goTo = useVGoTo();
+const goTo = useGoTo();
 
 const chapterLength = computed(() => props.pages.length);
 
-const sheet = inject<Ref<boolean>>('mangaReaderMenu', ref(false));
+const { readerMenu: sheet } = useMangaReaderContext();
 
 const currentIndex = ref(0);
 const travelDirection = ref<ReadingDirection>(1);
@@ -135,10 +135,9 @@ const getContainerWidth = (): number => {
   if (rootEl instanceof HTMLElement && rootEl.clientWidth > 0) {
     return rootEl.clientWidth;
   }
-  if (typeof window === 'undefined') return FALLBACK_CONTAINER_WIDTH_PX;
-  return isMobile.value
-    ? window.innerWidth
-    : Math.round(window.innerWidth * DESKTOP_CONTAINER_WIDTH_RATIO);
+  if (!import.meta.client) return FALLBACK_CONTAINER_WIDTH_PX;
+  const viewportWidth = getLayoutViewportWidth();
+  return isMobile.value ? viewportWidth : Math.round(viewportWidth * DESKTOP_CONTAINER_WIDTH_RATIO);
 };
 
 const estimatePageHeight = (index: number): number => {
@@ -162,8 +161,7 @@ const syncPreloadWindow = (overrideVisible?: Array<number>) => {
 
   const visibleIndices =
     overrideVisible ?? [...intersectingIndices].toSorted((left, right) => left - right);
-  const viewportHeight =
-    typeof window !== 'undefined' ? window.innerHeight : FALLBACK_VIEWPORT_HEIGHT_PX;
+  const viewportHeight = import.meta.client ? window.innerHeight : FALLBACK_VIEWPORT_HEIGHT_PX;
   const policy = loader.policy.value;
 
   const targets = buildVerticalPreloadTargets({
@@ -411,8 +409,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <v-container ref="containerRef" :style="{ width: !isMobile ? '50%' : '100%' }" class="pa-0">
-    <v-sheet color="transparent" @contextmenu.prevent="sheet = !sheet">
+  <VContainer ref="containerRef" :style="{ width: !isMobile ? '50%' : '100%' }" class="pa-0">
+    <VSheet color="transparent" @contextmenu.prevent="sheet = !sheet">
       <div
         v-for="(page, index) in props.pages"
         :key="page.url || `page-${index}`"
@@ -430,13 +428,13 @@ onBeforeUnmount(() => {
           @retry="loader.retryPage(index)"
         />
       </div>
-    </v-sheet>
+    </VSheet>
 
     <slot name="chapterEnd" />
 
     <MangaReaderBottomSheet v-model="sheet" :chapters="props.chapters">
       <template #pageSlider>
-        <v-slider
+        <VSlider
           v-model="currentIndex"
           hide-details
           :max="Math.max(0, chapterLength - 1)"
@@ -448,15 +446,15 @@ onBeforeUnmount(() => {
           @end="onSliderEnd"
         >
           <template #append>
-            <div class="ms-2 text-body-2">{{ currentIndex + 1 }}/{{ chapterLength }}</div>
+            <div class="ms-2 text-body-medium">{{ currentIndex + 1 }}/{{ chapterLength }}</div>
           </template>
           <template #thumb-label>
             {{ currentIndex + 1 }}
           </template>
-        </v-slider>
+        </VSlider>
       </template>
     </MangaReaderBottomSheet>
-  </v-container>
+  </VContainer>
 </template>
 
 <style scoped>

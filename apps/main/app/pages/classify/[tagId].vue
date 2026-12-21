@@ -2,9 +2,11 @@
 import { PublicTagIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicTagItem, PublicWorkListOutput } from '@moelian/contracts/public';
 
+definePageMeta({
+  layoutClass: 'classify-layout',
+});
+
 const route = useRoute();
-const router = useRouter();
-const publicApi = usePublicApi();
 const parsedTagParams = computed(() => PublicTagIdParamsSchema.safeParse(route.params));
 const validTagId = computed(() => parsedTagParams.value.success);
 const routeTagId = computed<number | null>(() =>
@@ -17,9 +19,8 @@ const {
   status: tagStatus,
   error: tagError,
   refresh: refreshTags,
-} = await useAsyncData('public-tags', () => publicApi.tags.listAll(), {
-  lazy: true,
-  immediate: validTagId.value,
+} = await usePublicTags({
+  enabled: validTagId,
 });
 const tagPending = computed(
   () => validTagId.value && (tagStatus.value === 'idle' || tagStatus.value === 'pending'),
@@ -46,6 +47,14 @@ const requestEvent = useRequestEvent();
 if (import.meta.server && requestEvent) {
   watch(pageStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });
 }
+useRootSurfaceOverride(() =>
+  pageStatus.value === 404
+    ? {
+        ...ROOT_SURFACE_PRESETS.siteDefault,
+        pageBackground: ROOT_SURFACE_PRESETS.notFound.background,
+      }
+    : null,
+);
 const waitingForRouteTag = computed(
   () => validTagId.value && route.query.tags === undefined && !tagData.value,
 );
@@ -88,7 +97,7 @@ const selectedType = computed<TypeFilterValue>(() => {
 });
 
 const pushTagQuery = (nextTags: Array<string>) => {
-  void router.push({
+  void navigateTo({
     path: route.path,
     query: { ...route.query, tags: nextTags.length > 0 ? nextTags : '', tagMatchMode: undefined },
   });
@@ -96,7 +105,7 @@ const pushTagQuery = (nextTags: Array<string>) => {
 
 const selectType = (value: TypeFilterValue) => {
   if (value === selectedType.value) return;
-  void router.push({
+  void navigateTo({
     path: route.path,
     query: { ...route.query, type: value === 'all' ? undefined : value },
   });
@@ -116,7 +125,7 @@ const toggleEndingTag = (tagName: string) => {
 };
 
 const clearFilters = () =>
-  router.push({
+  navigateTo({
     path: route.path,
     query: {
       ...route.query,
@@ -169,7 +178,7 @@ const applyDrawer = () => {
   const nextTags = draftEnding.value
     ? [...draftGenreTags.value, draftEnding.value]
     : [...draftGenreTags.value];
-  void router.push({
+  void navigateTo({
     path: route.path,
     query: {
       ...route.query,
@@ -245,15 +254,20 @@ const {
 const loading = computed(
   () => pageStatus.value === 200 && (tagPending.value || pending.value || status.value === 'idle'),
 );
-const totalWorks = computed(() => firstPage.value?.total ?? 0);
 const {
   works,
+  total: totalWorks,
+  hasRetained,
+  showInitialLoading,
+  isRefreshing,
   revision: listRevision,
   loadMore,
 } = useWorkPagination({
   firstPage,
   resetKey: filterKey,
-  pending,
+  pending: loading,
+  keepPreviousData: true,
+  clearPreviousWhen: skipCategoryFetch,
   requestPage,
 });
 const retryResults = async () => {
@@ -285,8 +299,8 @@ useSeoMeta({
           @click="openDrawer"
         >
           <span class="mobile-filter-tab-text">{{ mobileTypeLabel }}</span>
-          <v-icon
-            :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+          <VIcon
+            :icon="drawerOpen ? 'mdi:chevron-up' : 'mdi:chevron-down'"
             size="16"
             aria-hidden="true"
           />
@@ -301,8 +315,8 @@ useSeoMeta({
           @click="openDrawer"
         >
           <span class="mobile-filter-tab-text">{{ mobileGenreLabel }}</span>
-          <v-icon
-            :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+          <VIcon
+            :icon="drawerOpen ? 'mdi:chevron-up' : 'mdi:chevron-down'"
             size="16"
             aria-hidden="true"
           />
@@ -317,8 +331,8 @@ useSeoMeta({
           @click="openDrawer"
         >
           <span class="mobile-filter-tab-text">{{ mobileEndingLabel }}</span>
-          <v-icon
-            :icon="drawerOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+          <VIcon
+            :icon="drawerOpen ? 'mdi:chevron-up' : 'mdi:chevron-down'"
             size="16"
             aria-hidden="true"
           />
@@ -357,7 +371,11 @@ useSeoMeta({
           </div>
 
           <div class="filter-meta">
-            <span v-if="!loading && !error && !tagError" class="filter-count">
+            <span
+              v-if="(!loading || hasRetained) && !error && !tagError"
+              class="filter-count moelian-refresh-fade"
+              :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+            >
               {{ totalWorks }} 部作品
             </span>
             <button
@@ -386,7 +404,7 @@ useSeoMeta({
       </div>
     </section>
 
-    <v-bottom-sheet
+    <VBottomSheet
       v-if="isMobile"
       v-model="drawerOpen"
       content-class="category-filter-sheet-content"
@@ -401,7 +419,7 @@ useSeoMeta({
             aria-label="关闭筛选"
             @click="drawerOpen = false"
           >
-            <v-icon icon="mdi-close" size="20" aria-hidden="true" />
+            <VIcon icon="mdi:close" size="20" aria-hidden="true" />
           </button>
         </header>
 
@@ -480,28 +498,33 @@ useSeoMeta({
           </div>
         </footer>
       </div>
-    </v-bottom-sheet>
+    </VBottomSheet>
 
-    <div v-if="loading" class="category-loading" role="status">
-      <v-progress-circular indeterminate :size="28" :width="2" />
+    <div v-if="showInitialLoading" class="category-loading" role="status">
+      <VProgressCircular indeterminate :size="28" :width="2" />
       <p>正在寻找相关作品…</p>
     </div>
     <NetworkErrorState
       v-else-if="error || tagError"
       :retrying="loading"
       @retry="retryResults"
-      @home="navigateTo('/')"
+      @home="navigateTo('/manga')"
     />
     <WorkInfiniteScroll
       v-else-if="works.length > 0"
       :revision="listRevision"
-      class="category-infinite"
+      class="category-infinite moelian-refresh-fade"
+      :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+      :aria-busy="isRefreshing"
       @load="loadMore"
     >
       <BookshelfDisplay :works :mobile="isMobile" />
     </WorkInfiniteScroll>
     <EmptyState
       v-else
+      class="moelian-refresh-fade"
+      :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+      :aria-busy="isRefreshing"
       title="暂时没有找到相关作品"
       description="试试减少标签，或换个关键词吧。"
       action-label="查看全部作品"
@@ -764,6 +787,7 @@ useSeoMeta({
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px 18px 20px;
   display: flex;
   flex-direction: column;

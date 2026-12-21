@@ -3,7 +3,7 @@ const props = defineProps<{
   closable?: boolean;
   initialTab?: 'manga' | 'novel' | 'display';
 }>();
-defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: [] }>();
 
 const settingsStore = useSettingsStore();
 const { isMobile } = useDevice();
@@ -26,29 +26,29 @@ watch(tab, (next, previous) => {
 </script>
 
 <template>
-  <v-card elevation="0" :class="{ 'reader-settings--dialog overflow-hidden': closable }">
-    <v-toolbar title="设置" color="surface">
+  <VCard elevation="0" :class="{ 'reader-settings--dialog overflow-hidden': closable }">
+    <VToolbar title="设置" color="surface">
       <template v-if="closable" #append>
-        <v-btn icon="mdi-close" aria-label="关闭设置" @click="$emit('close')" />
+        <VBtn icon="mdi:close" aria-label="关闭设置" @click="emit('close')" />
       </template>
       <template #prepend>
-        <v-icon icon="mdi-cog" class="mx-2" />
+        <VIcon icon="mdi:cog" class="mx-2" />
       </template>
-    </v-toolbar>
+    </VToolbar>
 
     <div class="reader-settings-body">
-      <v-tabs v-model="tab" class="reader-settings-tabs" color="primary" direction="vertical">
-        <v-tab prepend-icon="mdi-image-multiple" text="漫画设置" value="manga" />
-        <v-tab prepend-icon="mdi-book" text="小说设置" value="novel" />
-        <v-tab prepend-icon="mdi-eye-outline" text="显示设置" value="display" />
-      </v-tabs>
-      <v-divider vertical />
+      <VTabs v-model="tab" class="reader-settings-tabs" color="primary" direction="vertical">
+        <VTab prepend-icon="mdi:image-multiple" text="漫画设置" value="manga" />
+        <VTab prepend-icon="mdi:book" text="小说设置" value="novel" />
+        <VTab prepend-icon="mdi:eye-outline" text="显示设置" value="display" />
+      </VTabs>
+      <VDivider vertical />
       <div class="reader-settings-content">
         <Transition :name="tabTransition" mode="out-in">
           <div :key="tab" class="reader-settings-panel" role="tabpanel">
             <template v-if="tab === 'manga'">
-              <v-card flat>
-                <v-card-text>
+              <VCard flat>
+                <VCardText>
                   <BooleanSettingTabs
                     v-model="effectivePageLayout"
                     title="页面设置"
@@ -83,16 +83,16 @@ watch(tab, (next, previous) => {
                       },
                     ]"
                   />
-                </v-card-text>
-              </v-card>
+                </VCardText>
+              </VCard>
             </template>
 
             <template v-else-if="tab === 'novel'">
               <ThemeSetting embedded />
             </template>
             <template v-else>
-              <v-card flat>
-                <v-card-text>
+              <VCard flat>
+                <VCardText>
                   <BooleanSettingTabs
                     v-model="showEndingTags"
                     title="结局标签"
@@ -101,24 +101,30 @@ watch(tab, (next, previous) => {
                       { value: false, label: '隐藏' },
                     ]"
                   />
-                </v-card-text>
-              </v-card>
+                </VCardText>
+              </VCard>
             </template>
           </div>
         </Transition>
       </div>
     </div>
-  </v-card>
+  </VCard>
 </template>
 
 <style scoped>
 :global(.v-dialog > .v-overlay__content.reader-settings-dialog) {
-  height: 400px;
+  height: min(448px, calc(100dvh - 48px));
+}
+@media (max-width: 959px) {
+  :global(.v-dialog > .v-overlay__content.reader-settings-dialog) {
+    height: min(592px, calc(100dvh - 48px));
+  }
 }
 @media (max-width: 599px) {
   :global(.v-dialog > .v-overlay__content.reader-settings-dialog) {
     width: calc(100% - 32px);
     max-width: 420px;
+    height: min(736px, calc(100dvh - 32px));
     margin: 16px;
   }
 }
@@ -148,6 +154,8 @@ watch(tab, (next, previous) => {
 .reader-settings--dialog .reader-settings-panel {
   max-height: 100%;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 .reader-settings-tabs :deep(.v-tab--selected) {
   background-color: rgba(var(--v-theme-primary), 0.14);

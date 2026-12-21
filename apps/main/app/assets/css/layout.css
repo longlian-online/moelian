@@ -1,0 +1,231 @@
+/* 永久预留经典滚动条槽位并同步根画布底色，避免短/长页切换与浮层锁滚引发横向抖动。 */
+html {
+  --moelian-root-bg: #f4eee4;
+  --moelian-root-gutter-bg: var(--moelian-root-bg);
+  --moelian-color-scheme: light;
+  --moelian-scrim-opacity: 0.32;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background-color: var(--moelian-root-gutter-bg);
+  color-scheme: var(--moelian-color-scheme);
+}
+@media (max-width: 1600px) {
+  html {
+    --moelian-root-gutter-bg: var(--moelian-page-bg, var(--moelian-root-bg));
+  }
+}
+html.moelian-scroll-locked {
+  overflow-y: hidden;
+  overscroll-behavior: none;
+}
+html.moelian-scroll-locked--scrim {
+  background-color: color-mix(
+    in srgb,
+    #000 calc(var(--moelian-scrim-opacity) * 100%),
+    var(--moelian-root-gutter-bg)
+  );
+}
+.v-overlay {
+  --v-overlay-opacity: var(--moelian-scrim-opacity);
+}
+.v-overlay__scrim,
+.v-navigation-drawer__scrim {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+.v-navigation-drawer__scrim {
+  --v-navigation-drawer-scrim-opacity: var(--moelian-scrim-opacity);
+}
+.v-navigation-drawer__content {
+  overscroll-behavior: contain;
+}
+.moelian-refresh-fade {
+  transition: opacity 160ms ease;
+}
+.moelian-refresh-fade--active {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .moelian-refresh-fade {
+    transition: none;
+  }
+}
+
+.site-page-layout {
+  --site-page-max-width: 1600px;
+  --site-navigation-orange: #b84f1a;
+  --site-navigation-muted: #6b6b6b;
+  background: var(--moelian-root-bg);
+}
+.site-page-layout > .v-application__wrap {
+  width: 100%;
+  max-width: var(--site-page-max-width);
+  margin-inline: auto;
+  background: rgb(var(--v-theme-background));
+}
+/* 固定导航脱离页面容器，宽度仍需与页面外框一致。 */
+.site-page-layout .journal-bar {
+  inset-inline: 0;
+  max-width: var(--site-page-max-width);
+  margin-inline: auto;
+}
+.with-bottom-nav {
+  --site-bottom-nav-offset: calc(48px + env(safe-area-inset-bottom, 0px));
+}
+.with-bottom-nav > .v-application__wrap {
+  padding-bottom: var(--site-bottom-nav-offset);
+}
+.with-bottom-nav > .v-application__wrap > .v-main {
+  /* Vuetify 在 SSR 首屏尚未计入固定顶栏，先预留手机顶栏的高度和底边线。 */
+  padding-top: calc(max(56px, var(--v-layout-top, 0px)) + 1px);
+}
+
+.mobile-novel-reader-layout .v-main,
+.manga-reader-layout .v-main {
+  padding: 0 !important;
+}
+.manga-reader-layout .v-application__wrap {
+  background: var(--moelian-root-bg);
+}
+
+.classify-layout .v-main {
+  padding-bottom: 0;
+  background: #fdfaf8;
+}
+.contact-layout .v-main,
+.search-layout .v-main,
+.shelf-layout .v-main {
+  padding-bottom: 0;
+  background: var(--moelian-page-bg);
+}
+.classify-layout .v-application__wrap {
+  background: #eef0e9;
+}
+
+.bookshelf-layout .v-application__wrap,
+.bookshelf-layout .v-main,
+.bookshelf-layout .v-main > .v-sheet {
+  background: var(--moelian-page-bg);
+}
+.bookshelf-layout .v-main {
+  padding-bottom: 0;
+}
+.bookshelf-layout .v-pagination {
+  padding: 12px 0;
+  color: #707766;
+}
+.bookshelf-layout .v-pagination .v-pagination__item--is-active {
+  background: #dce2d2;
+  border-radius: 8px;
+}
+
+.v-main {
+  padding-bottom: 56px;
+}
+.fade-enter-active,
+.fade-leave-active {
+  transition: all 0.3s ease;
+}
+
+.fade-enter-from {
+  opacity: 0;
+  transform: translateY(-20px);
+}
+
+.fade-leave-to {
+  opacity: 0;
+  transform: translateY(20px);
+}
+
+.site-page-layout[data-site-theme='christmas'] .bookshelf::after,
+.site-page-layout[data-site-theme='christmas'] .shelf-board::after {
+  content: '';
+  position: absolute;
+  top: 16px;
+  left: 0;
+  right: 0;
+  height: 28px;
+  z-index: 6;
+  pointer-events: none;
+  background-repeat: repeat-x;
+  background-size: 320px 28px;
+  background-image: url('/themes/christmas/fairy-lights.svg');
+  animation: site-theme-lights-twinkle 3.8s ease-in-out infinite;
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-board:nth-of-type(even)::after {
+  background-position-x: -110px;
+  animation-delay: -1.9s;
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-page--mobile .bookshelf::after {
+  display: none;
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-page--mobile .shelf-board::after {
+  top: 48px;
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-board::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 0;
+  right: 0;
+  height: 15px;
+  z-index: 5;
+  pointer-events: none;
+  background-repeat: repeat-x;
+  background-size: 360px 15px;
+  background-image: url('/themes/christmas/shelf-snow.svg');
+  filter: drop-shadow(0 2px 2px rgb(96 70 50 / 18%));
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-board:nth-of-type(even)::before {
+  background-position-x: -145px;
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-bracket::before,
+.site-page-layout[data-site-theme='christmas'] .shelf-bracket::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  width: 30px;
+  height: 25px;
+  pointer-events: none;
+  background: url('/themes/christmas/holly.svg') no-repeat center / contain;
+  filter: drop-shadow(0 1px 2px rgb(89 59 39 / 22%));
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-bracket::before {
+  left: -10px;
+}
+.site-page-layout[data-site-theme='christmas'] .shelf-bracket::after {
+  right: -10px;
+  transform: scaleX(-1);
+}
+.site-page-layout[data-site-theme='christmas'] .back-to-top {
+  border-color: #dfbeb7;
+  background: #fff9f5;
+  color: #b44b45;
+}
+.site-page-layout[data-site-theme='christmas'] .back-to-top .v-icon {
+  transition: transform 0.6s ease;
+}
+.site-page-layout[data-site-theme='christmas'] .back-to-top:hover .v-icon {
+  transform: rotate(90deg);
+}
+@keyframes site-theme-lights-twinkle {
+  0%,
+  100% {
+    opacity: 0.88;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-page-layout[data-site-theme='christmas'] .bookshelf::after,
+  .site-page-layout[data-site-theme='christmas'] .shelf-board::after {
+    animation: none;
+  }
+  .site-page-layout[data-site-theme='christmas'] .back-to-top .v-icon {
+    transition: none;
+  }
+  .site-page-layout[data-site-theme='christmas'] .back-to-top:hover .v-icon {
+    transform: none;
+  }
+}

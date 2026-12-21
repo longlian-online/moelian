@@ -11,7 +11,7 @@ const emit = defineEmits<{ done: [] }>();
 const busy = defineModel<boolean>('busy', { required: true });
 
 const { uploadAvatar } = useAvatarUpload(props.profile.id);
-const { $tip } = useNuxtApp();
+const tip = useTip();
 const picker = useTemplateRef<HTMLInputElement>('picker');
 const crop = useTemplateRef<InstanceType<typeof Cropper>>('crop');
 const source = ref('');
@@ -71,7 +71,7 @@ const save = async () => {
     const saved = await uploadAvatar(result.canvas, cropKey);
     if (!saved) return;
     emit('done');
-    $tip('头像已更新', { color: 'success' });
+    tip.success('头像已更新');
   } catch (cause: unknown) {
     error.value = resolveOrpcErrorMessage(cause, '头像保存失败，请检查网络或重新选择图片。');
   } finally {
@@ -106,16 +106,16 @@ const save = async () => {
         @error="error = '图片加载失败，请重新选择。'"
       />
       <div class="tools">
-        <v-btn
-          icon="mdi-minus"
+        <VBtn
+          icon="mdi:minus"
           variant="text"
           size="small"
           aria-label="缩小"
           @click="crop?.zoom(0.8)"
         />
         <span>拖动图片调整位置</span>
-        <v-btn
-          icon="mdi-plus"
+        <VBtn
+          icon="mdi:plus"
           variant="text"
           size="small"
           aria-label="放大"
@@ -124,11 +124,11 @@ const save = async () => {
       </div>
     </template>
     <template v-else>
-      <v-dialog
+      <VDialog
         v-if="profile.avatarUrl"
         v-model="previewOpen"
         :max-width="USER_AVATAR_SIDE"
-        width="min(90vw, 80svh)"
+        width="min(90%, 80svh)"
         aria-label="头像原图"
       >
         <template #activator="{ props: trigger }">
@@ -141,7 +141,7 @@ const save = async () => {
             :disabled="busy"
           >
             <UserAvatar :src="profile.avatarUrl" :size="112" />
-            <v-icon class="preview-icon" icon="mdi-magnify-plus-outline" size="18" />
+            <VIcon class="preview-icon" icon="mdi:magnify-plus-outline" size="18" />
           </button>
         </template>
         <button
@@ -151,9 +151,9 @@ const save = async () => {
           @click="previewOpen = false"
         >
           <UserAvatar :src="profile.avatarUrl" :size="USER_AVATAR_SIDE" rounded="0" />
-          <v-icon class="preview-icon" icon="mdi-close" size="22" />
+          <VIcon class="preview-icon" icon="mdi:close" size="22" />
         </button>
-      </v-dialog>
+      </VDialog>
       <div v-else class="portrait-preview portrait-preview--static" aria-hidden="true">
         <UserAvatar :size="112" />
       </div>
@@ -162,8 +162,8 @@ const save = async () => {
     </template>
     <p v-if="error" role="alert" class="text-error">{{ error }}</p>
     <div class="tools actions">
-      <v-btn v-if="source" variant="text" :disabled="busy" @click="cancel">取消</v-btn>
-      <v-btn
+      <VBtn v-if="source" variant="text" :disabled="busy" @click="cancel">取消</VBtn>
+      <VBtn
         :variant="source ? 'text' : 'flat'"
         :color="source ? undefined : '#df9462'"
         :class="{ 'avatar-primary-btn': !source }"
@@ -171,9 +171,9 @@ const save = async () => {
         :elevation="0"
         :disabled="busy"
         @click="picker?.click()"
-        >{{ source ? '重选' : '选择图片' }}</v-btn
+        >{{ source ? '重选' : '选择图片' }}</VBtn
       >
-      <v-btn
+      <VBtn
         v-if="source"
         color="#df9462"
         class="avatar-primary-btn"
@@ -183,7 +183,7 @@ const save = async () => {
         :loading="busy"
         :disabled="!ready"
         @click="save"
-        >保存</v-btn
+        >保存</VBtn
       >
     </div>
   </div>

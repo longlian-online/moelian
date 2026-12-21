@@ -1,18 +1,19 @@
 <script setup lang="ts">
+import { getDocumentScrollLockController } from '~/lib/scroll-lock';
 import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
 const DRAWER_LINKS = [
-  { to: '/shelf?tab=history', label: '阅读历史', icon: 'mdi-history' },
-  { to: '/setting', label: '设置', icon: 'mdi-cog-outline' },
-  { to: '/contact', label: '反馈', icon: 'mdi-message-text-outline' },
+  { to: '/shelf?tab=history', label: '阅读历史', icon: 'mdi:history' },
+  { to: '/setting', label: '设置', icon: 'mdi:cog-outline' },
+  { to: '/contact', label: '反馈', icon: 'mdi:message-text-outline' },
 ] as const;
 
 const route = useRoute();
-const drawer = inject('drawer-state', ref(false));
+const { drawer } = useAppDrawer();
 const authStore = useUserAuthStore();
 const { user, signingOut } = storeToRefs(authStore);
 const { openDialog } = useUserAccountDialogStore();
-const { $tip } = useNuxtApp();
+const tip = useTip();
 
 const drawerLinks = computed(() =>
   DRAWER_LINKS.map((item) => ({
@@ -27,6 +28,26 @@ watch(user, (next) => {
   if (!next) drawer.value = false;
 });
 
+if (import.meta.client) {
+  let releaseDrawerLock: (() => void) | null = null;
+  const unlockDrawer = () => {
+    releaseDrawerLock?.();
+    releaseDrawerLock = null;
+  };
+  watch(
+    drawer,
+    (open) => {
+      if (open) {
+        releaseDrawerLock ??= getDocumentScrollLockController().acquire({ hasScrim: true });
+      } else {
+        unlockDrawer();
+      }
+    },
+    { immediate: true },
+  );
+  onScopeDispose(unlockDrawer);
+}
+
 const openAccountFromDrawer = (view: UserAccountDialogView) => {
   drawer.value = false;
   openDialog(view);
@@ -37,15 +58,15 @@ const handleSignOut = async () => {
   drawer.value = false;
   try {
     await authStore.logout();
-    $tip('已退出登录', { color: 'info' });
+    tip.info('已退出登录');
   } catch (error: unknown) {
-    $tip(resolveOrpcErrorMessage(error, '退出失败，请重试'), { color: 'error' });
+    tip.error(resolveOrpcErrorMessage(error, '退出失败，请重试'));
   }
 };
 </script>
 
 <template>
-  <v-navigation-drawer v-model="drawer" temporary location="left" color="#fffaf1" :width="252">
+  <VNavigationDrawer v-model="drawer" temporary location="left" color="#fffaf1" :width="252">
     <div v-if="user" class="drawer-body">
       <header class="drawer-profile">
         <button
@@ -80,7 +101,7 @@ const handleSignOut = async () => {
       action-label="立即登录"
       @action="openAccountFromDrawer('login')"
     />
-  </v-navigation-drawer>
+  </VNavigationDrawer>
 </template>
 
 <style scoped>

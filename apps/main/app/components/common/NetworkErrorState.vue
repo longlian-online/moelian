@@ -6,7 +6,7 @@ withDefaults(
     message: '连接好像断开了……\n检查一下网络，再试一次吧。',
   },
 );
-defineEmits<{ retry: []; home: [] }>();
+const emit = defineEmits<{ retry: []; home: [] }>();
 </script>
 
 <template>
@@ -19,17 +19,17 @@ defineEmits<{ retry: []; home: [] }>();
       <img :src="publicAssets.networkError" alt="网络错误" class="network-image" />
       <h2 class="error-title error-title--network">{{ message }}</h2>
       <div class="network-actions">
-        <v-btn
+        <VBtn
           color="pink-accent-2"
           rounded="pill"
           elevation="0"
           :loading="retrying"
-          @click="$emit('retry')"
-          >重新加载</v-btn
+          @click="emit('retry')"
+          >重新加载</VBtn
         >
-        <v-btn variant="text" rounded="pill" class="network-home" @click="$emit('home')">{{
+        <VBtn variant="text" rounded="pill" class="network-home" @click="emit('home')">{{
           homeLabel
-        }}</v-btn>
+        }}</VBtn>
       </div>
     </div>
   </section>

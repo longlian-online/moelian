@@ -21,11 +21,12 @@ peerDependencyRules:
 
 catalogs:
   nuxt:
-    nuxt: ^4.6.4
-    vue: ^3.5.46
-    vue-router: ^5.5.1
-    pinia: ^4.1.0
-    '@pinia/nuxt': ^1.0.3
+    nuxt: ^4.7.1
+    vue: ^3.5.48
+    vue-router: ^5.7.6
+    pinia: ^4.1.1
+    '@pinia/nuxt': ^1.0.4
+    '@nuxt/icon': ^2.6.5
 
   nest:
     '@nestjs/common': ^12.6.3
@@ -78,11 +79,10 @@ catalogs:
     '@orpc/zod': 2.0.0-beta.55
 
   ui:
-    vuetify: 3.10.0
-    vuetify-nuxt-module: 0.16.1
+    vuetify: ^4.4.1
+    vuetify-nuxt-module: 1.0.0-rc.9
     vue-advanced-cropper: ^2.8.9
-    '@mdi/font': ^7.4.47
-    sass-embedded: ^1.108.2
+    '@iconify-json/mdi': ^1.2.3
 
   prisma:
     prisma: ^7.10.1
@@ -185,6 +185,7 @@ minimumReleaseAgeExclude:
   - motion-dom@15.0.1
   - motion-utils@15.0.0
   - motion@15.0.1
+  - vue-router@5.7.6
 
 permissions:
   '@tanstack/react-router':

@@ -132,7 +132,7 @@ const submit = async () => {
       label="新密码"
       name="newPassword"
       placeholder="至少 8 位"
-      prepend-inner-icon="mdi-lock-reset"
+      prepend-inner-icon="mdi:lock-reset"
       autocomplete="new-password"
       :disabled="busy"
       :error-messages="newPasswordError"
@@ -142,7 +142,7 @@ const submit = async () => {
       v-model="fields.confirmation"
       label="确认新密码"
       name="confirmation"
-      prepend-inner-icon="mdi-lock-check-outline"
+      prepend-inner-icon="mdi:lock-check-outline"
       autocomplete="new-password"
       :disabled="busy"
       :error-messages="errors.confirmation"
@@ -150,7 +150,7 @@ const submit = async () => {
 
     <p v-if="formError" class="account-form-error" role="alert">{{ formError }}</p>
 
-    <v-btn
+    <VBtn
       type="submit"
       class="account-submit"
       color="#df9462"
@@ -163,6 +163,6 @@ const submit = async () => {
       :disabled="busy"
     >
       {{ mode === 'reset' ? '重置密码' : '保存' }}
-    </v-btn>
+    </VBtn>
   </form>
 </template>

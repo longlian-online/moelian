@@ -9,7 +9,7 @@ const { open, view } = storeToRefs(dialogStore);
 const { closeDialog, restoreFocus } = dialogStore;
 const { user } = storeToRefs(useUserAuthStore());
 const { themeConfig } = useSiteTheme();
-const { $tip } = useNuxtApp();
+const tip = useTip();
 
 const titleId = useId();
 const submitting = ref(false);
@@ -49,7 +49,7 @@ watch([user, submitting], ([profile, busy], [previous]) => {
   }
   if (!profile && SIGNED_IN_VIEWS.has(view.value)) {
     view.value = 'login';
-    $tip('登录已失效，请重新登录', { color: 'warning' });
+    tip.warning('登录已失效，请重新登录');
   }
 });
 
@@ -62,34 +62,34 @@ const handleAfterLeave = () => {
 
 const handleAuthenticated = () => {
   closeDialog();
-  $tip('登录成功', { color: 'success' });
+  tip.success('登录成功');
 };
 
 const handleRegistered = (profile: UserProfile) => {
   loginAccount.value = profile.email;
   view.value = 'login';
-  $tip('注册成功，请登录', { color: 'success' });
+  tip.success('注册成功，请登录');
 };
 
 const handlePasswordSaved = (account: string) => {
   loginAccount.value = account;
   view.value = 'login';
-  $tip('密码已更新，请重新登录', { color: 'success' });
+  tip.success('密码已更新，请重新登录');
 };
 
 const handleProfileSaved = () => {
   closeDialog();
-  $tip('昵称已更新', { color: 'success' });
+  tip.success('昵称已更新');
 };
 
 const handleAccountDeleted = () => {
   closeDialog();
-  $tip('账号已注销', { color: 'info' });
+  tip.info('账号已注销');
 };
 </script>
 
 <template>
-  <v-dialog
+  <VDialog
     v-model="open"
     max-width="420"
     :persistent="submitting"
@@ -98,12 +98,12 @@ const handleAccountDeleted = () => {
     :aria-labelledby="titleId"
     @after-leave="handleAfterLeave"
   >
-    <v-card class="account-dialog-card" theme="light" rounded="xl" :elevation="0">
+    <VCard class="account-dialog-card" theme="light" rounded="xl" :elevation="0">
       <div class="account-dialog-header">
         <div class="account-dialog-top">
-          <v-btn
+          <VBtn
             v-if="canBackToLogin"
-            icon="mdi-arrow-left"
+            icon="mdi:arrow-left"
             variant="text"
             size="small"
             color="#8b7561"
@@ -119,8 +119,8 @@ const handleAccountDeleted = () => {
             height="52"
             alt="moelian"
           />
-          <v-btn
-            icon="mdi-close"
+          <VBtn
+            icon="mdi:close"
             variant="text"
             size="small"
             color="#8b7561"
@@ -201,8 +201,8 @@ const handleAccountDeleted = () => {
           @deleted="handleAccountDeleted"
         />
       </div>
-    </v-card>
-  </v-dialog>
+    </VCard>
+  </VDialog>
 </template>
 
 <style scoped>
@@ -210,6 +210,8 @@ const handleAccountDeleted = () => {
   width: 100%;
   max-height: calc(100svh - 48px);
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
   padding: 24px 32px 26px;
   background: #fffcf6;
   border: 1px solid #e7d8c7;

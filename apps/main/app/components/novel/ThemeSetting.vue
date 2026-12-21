@@ -1,32 +1,34 @@
 <script setup lang="ts">
+import type { ReaderThemeKey } from '~/composables/useReaderTheme';
+
 defineProps<{ closable?: boolean; embedded?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const { themeChoice, applyReaderTheme, READER_THEME_PRESETS } = useReaderTheme();
 
-const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
+const setReaderThemeChoice = (key: ReaderThemeKey) => {
   applyReaderTheme(key);
 };
 </script>
 
 <template>
-  <v-card class="pa-4" :rounded="embedded ? 0 : 'xl'" :flat="embedded">
-    <v-card-title class="text-h5 font-weight-black mb-4 d-flex align-center">
-      <v-icon icon="mdi-theme-light-dark" color="primary" class="mr-3" />
+  <VCard class="pa-4" :rounded="embedded ? 0 : 'xl'" :flat="embedded">
+    <VCardTitle class="text-headline-small font-weight-black mb-4 d-flex align-center">
+      <VIcon icon="mdi:theme-light-dark" color="primary" class="mr-3" />
       主题设置
-      <v-spacer />
-      <v-btn
+      <VSpacer />
+      <VBtn
         v-if="closable"
-        icon="mdi-close"
+        icon="mdi:close"
         variant="text"
         aria-label="关闭主题设置"
         @click="emit('close')"
       />
-    </v-card-title>
+    </VCardTitle>
 
-    <v-card-text>
-      <v-row class="px-2">
-        <v-col
+    <VCardText>
+      <VRow class="px-2">
+        <VCol
           v-for="(config, key) in READER_THEME_PRESETS"
           :key
           cols="6"
@@ -50,17 +52,17 @@ const setReaderThemeChoice = (key: keyof typeof READER_THEME_PRESETS) => {
           </button>
 
           <span
-            class="text-caption mt-3 text-center font-weight-medium"
+            class="text-body-small mt-3 text-center font-weight-medium"
             :class="{
               'text-primary font-weight-bold': themeChoice === key,
             }"
           >
             {{ config.name }}
           </span>
-        </v-col>
-      </v-row>
-    </v-card-text>
-  </v-card>
+        </VCol>
+      </VRow>
+    </VCardText>
+  </VCard>
 </template>
 
 <style scoped>
