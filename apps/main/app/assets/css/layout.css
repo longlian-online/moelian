@@ -98,6 +98,12 @@ html.moelian-scroll-locked--scrim {
   padding-bottom: 0;
   background: var(--moelian-page-bg);
 }
+.shelf-layout {
+  --shelf-bulk-bar-space: 72px;
+}
+.shelf-layout:has(.shelf-page--editing) .back-to-top {
+  margin-bottom: var(--shelf-bulk-bar-space);
+}
 .classify-layout .v-application__wrap {
   background: #eef0e9;
 }
