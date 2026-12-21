@@ -1,6 +1,7 @@
 import type { OxlintRule } from './comment-utils.mts';
 
 const MAIN_APP_FILE_RE = /(?:^|\/)apps\/main\/app\/(.+)$/;
+const PAGE_FILE_RE = /^pages\/.+\.vue$/;
 const DYNAMIC_PAGE_RE = /^pages\/(?:.+\/)?\[[^\]]+\](?:\.vue|\/index\.vue)$/;
 const PARAMS_SCHEMA_RE = /ParamsSchema$/;
 const WIDTH_MEDIA_QUERY_RE = /\(\s*(?:min|max)-width\s*:/i;
@@ -8,6 +9,12 @@ const WIDTH_MEDIA_QUERY_RE = /\(\s*(?:min|max)-width\s*:/i;
 const ALLOWED_ORPC_CLIENT_FILES = new Set([
   'composables/usePublicApi.ts',
   'composables/useUserApi.ts',
+]);
+const ALLOWED_COOKIE_FILES = new Set([
+  'pages/manga/chapter/[id].vue',
+  'composables/useSiteTheme.ts',
+  'composables/useReaderTheme.ts',
+  'stores/settings.ts',
 ]);
 const DEVICE_COMPOSABLE_FILE = 'composables/useDevice.ts';
 const PUBLIC_CONTRACTS_SPECIFIER = '@moelian/contracts/public';
@@ -22,7 +29,16 @@ const MESSAGES = {
     "主站前端禁止直接构造 {{symbol}}；公开数据请使用 usePublicApi()（credentials: 'omit'），读者认证请使用 useUserApi()。",
   noAdHocViewportMediaQuery:
     '禁止在脚本中散落 width 类 matchMedia 断点监听；请统一使用 useDevice() 的响应式 isMobile（或纯 CSS @media）以保证 SSR 零水合冲突。',
+  pageMustDefineRouteRules:
+    '主站每个页面必须显式调用静态字面量 defineRouteRules(...)，并声明 L1 SWR（cache / swr）或 L2 CSR（ssr: false），禁止退回隐式全量动态 SSR。',
+  noRequestHeadersInMainApp:
+    '主站前端禁止调用 useRequestHeaders，防止重新引入 UA/Cookie 等请求头依赖破坏 L1 SWR 公共缓存一致性。',
+  noUnboundedCookieInL1:
+    '主站前端禁止在白名单持久化模块外调用 useCookie，防止 SSR 阶段隐式下发 Set-Cookie 导致 Nitro SWR 静默失效。',
 };
+
+const isAstNode = (value: unknown): value is Record<string, unknown> & { type: string } =>
+  typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string';
 
 const getStaticPropertyName = (
   node: { type: string; name?: unknown; value?: unknown },
@@ -51,11 +67,91 @@ const extractStaticString = (node: {
   return null;
 };
 
+const isStaticSerializableNode = (node: unknown): boolean => {
+  if (!isAstNode(node)) {
+    return false;
+  }
+  if (node.type === 'Literal') {
+    return (
+      node.value === null ||
+      typeof node.value === 'string' ||
+      typeof node.value === 'number' ||
+      typeof node.value === 'boolean'
+    );
+  }
+  if (
+    node.type === 'UnaryExpression' &&
+    node.operator === '-' &&
+    isAstNode(node.argument) &&
+    node.argument.type === 'Literal' &&
+    typeof node.argument.value === 'number'
+  ) {
+    return true;
+  }
+  if (node.type === 'ArrayExpression' && Array.isArray(node.elements)) {
+    return node.elements.every(
+      (element) =>
+        isAstNode(element) && element.type !== 'SpreadElement' && isStaticSerializableNode(element),
+    );
+  }
+  if (node.type === 'ObjectExpression' && Array.isArray(node.properties)) {
+    return node.properties.every((prop) => {
+      if (!isAstNode(prop) || prop.type !== 'Property' || !isAstNode(prop.key)) {
+        return false;
+      }
+      const keyName = getStaticPropertyName(prop.key, Boolean(prop.computed));
+      return keyName !== null && isStaticSerializableNode(prop.value);
+    });
+  }
+  return false;
+};
+
+const isValidRouteRulesObject = (arg: unknown): boolean => {
+  if (!isAstNode(arg) || arg.type !== 'ObjectExpression' || !Array.isArray(arg.properties)) {
+    return false;
+  }
+  if (!isStaticSerializableNode(arg)) {
+    return false;
+  }
+  let hasExplicitMode = false;
+  for (const prop of arg.properties) {
+    if (!isAstNode(prop) || prop.type !== 'Property' || !isAstNode(prop.key)) {
+      return false;
+    }
+    const keyName = getStaticPropertyName(prop.key, Boolean(prop.computed));
+    const value = prop.value;
+    if (
+      keyName === 'ssr' &&
+      isAstNode(value) &&
+      value.type === 'Literal' &&
+      value.value === false
+    ) {
+      hasExplicitMode = true;
+    } else if (
+      keyName === 'cache' &&
+      isAstNode(value) &&
+      value.type === 'ObjectExpression' &&
+      Array.isArray(value.properties) &&
+      value.properties.length > 0
+    ) {
+      hasExplicitMode = true;
+    } else if (
+      keyName === 'swr' &&
+      isAstNode(value) &&
+      value.type === 'Literal' &&
+      (value.value === true || (typeof value.value === 'number' && value.value > 0))
+    ) {
+      hasExplicitMode = true;
+    }
+  }
+  return hasExplicitMode;
+};
+
 export const mainSsrSafety: OxlintRule = {
   meta: {
     docs: {
       description:
-        'Enforce @moelian/main SSR error-boundary fidelity, dynamic-route Zod param validation, and single-source viewport reactivity.',
+        'Enforce @moelian/main layered rendering rules, cacheability guards, error-boundary fidelity, and single-source viewport reactivity.',
     },
     messages: MESSAGES,
     schema: [],
@@ -69,13 +165,16 @@ export const mainSsrSafety: OxlintRule = {
     }
 
     const relativePath = match[1];
-    const isPageFile = relativePath.startsWith('pages/');
+    const isPageFile = PAGE_FILE_RE.test(relativePath);
     const isDynamicPage = DYNAMIC_PAGE_RE.test(relativePath);
     const isAllowedOrpcClientFile = ALLOWED_ORPC_CLIENT_FILES.has(relativePath);
+    const isAllowedCookieFile = ALLOWED_COOKIE_FILES.has(relativePath);
     const isDeviceFile = relativePath === DEVICE_COMPOSABLE_FILE;
 
     const importedParamsSchemas = new Set<string>();
     let validatedParamsWithSchema = false;
+    let hasValidRouteRules = false;
+    let reportedRouteRulesError = false;
 
     return {
       ImportDeclaration(node) {
@@ -120,6 +219,40 @@ export const mainSsrSafety: OxlintRule = {
       },
 
       CallExpression(node) {
+        if (node.callee.type === 'Identifier' && node.callee.name === 'useRequestHeaders') {
+          context.report({
+            node,
+            messageId: 'noRequestHeadersInMainApp',
+          });
+        }
+
+        if (
+          !isAllowedCookieFile &&
+          node.callee.type === 'Identifier' &&
+          node.callee.name === 'useCookie'
+        ) {
+          context.report({
+            node,
+            messageId: 'noUnboundedCookieInL1',
+          });
+        }
+
+        if (
+          isPageFile &&
+          node.callee.type === 'Identifier' &&
+          node.callee.name === 'defineRouteRules'
+        ) {
+          if (node.arguments.length === 1 && isValidRouteRulesObject(node.arguments[0])) {
+            hasValidRouteRules = true;
+          } else {
+            reportedRouteRulesError = true;
+            context.report({
+              node,
+              messageId: 'pageMustDefineRouteRules',
+            });
+          }
+        }
+
         if (
           isPageFile &&
           node.callee.type === 'Identifier' &&
@@ -175,6 +308,12 @@ export const mainSsrSafety: OxlintRule = {
           context.report({
             node,
             messageId: 'dynamicPageMustValidateParams',
+          });
+        }
+        if (isPageFile && !hasValidRouteRules && !reportedRouteRulesError) {
+          context.report({
+            node,
+            messageId: 'pageMustDefineRouteRules',
           });
         }
       },
