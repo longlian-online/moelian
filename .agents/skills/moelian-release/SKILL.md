@@ -9,12 +9,12 @@ description: 当用户要求在 PR 合并后发布 Moelian、打分应用版本 
 
 ## 仓库的实际发布方式
 
-每次执行先重读目标提交中的 [docs/engineering/deployment.md](../../../docs/engineering/deployment.md)、`.github/workflows/release.yml`、`.github/workflows/deploy-{api,main,admin}.yml`、`apps/api/Dockerfile` 与 `apps/main/Dockerfile`；若配置改变，以核验后的配置为准。
+每次执行先重读目标提交中的 [docs/engineering/deployment.md](../../../docs/engineering/deployment.md)、`.github/workflows/release.yml`、`.github/workflows/deploy-{api,main,admin}.yml` 与 `apps/{api,main,admin}/Dockerfile`；若配置改变，以核验后的配置为准。
 
 - 采用**分应用前缀 Tag**：`api/vX.Y.Z`、`main/vX.Y.Z`、`admin/vX.Y.Z`，统一由 `.github/workflows/release.yml` 接管（先校验 SemVer 格式、目标提交属于 `origin/main`、且与 `apps/<app>/package.json#version` 一致；只同步构建产物，不同步 Git 代码或标签至 CNB）。
 - `api/vX.Y.Z`：并发构建并推送 `api`（`runtime`）与 `migrate` 双镜像至 `ghcr.io/longlian-online/moelian/{api,migrate}` 与 `docker.cnb.cool/longlian.online/moelian/{api,migrate}`；稳定版产生 `X.Y.Z`、`X.Y`、`latest`、`sha-*` 标签，预发布版不更新 `latest`；工作流只推镜像，不直接触发或操作部署。
 - `main/vX.Y.Z`：基于 `apps/main/Dockerfile` 构建主站容器镜像并推送至 `ghcr.io/longlian-online/moelian/main` 与 `docker.cnb.cool/longlian.online/moelian/main`（稳定版产生 `X.Y.Z`、`X.Y`、`latest`、`sha-*` 标签，预发布版不更新 `latest`）；不再部署至 EdgeOne。
-- `admin/vX.Y.Z`：构建管理端静态文件 `apps/admin/dist`，打包为 `moelian-admin-vX.Y.Z.tar.gz` 与 `.sha256`，通过 ORAS 双推至 GHCR OCI（`ghcr.io/longlian-online/moelian/admin`）与 CNB OCI（`oci.cnb.cool/longlian.online/moelian/admin`）（稳定版产生 `X.Y.Z`、`X.Y`、`latest`、`sha-*`）；不再部署至 EdgeOne。
+- `admin/vX.Y.Z`：基于 `apps/admin/Dockerfile`（Caddy 2 Alpine 托管 Vite SPA）构建管理端容器镜像并推送至 `ghcr.io/longlian-online/moelian/admin` 与 `docker.cnb.cool/longlian.online/moelian/admin`（稳定版产生 `X.Y.Z`、`X.Y`、`latest`、`sha-*` 标签，预发布版不更新 `latest`）；不再部署至 EdgeOne。
 - 正式发布 CI 依赖 `GITHUB_TOKEN` 与 `CNB_TOKEN`。只检查配置或报错状态，不读取、打印或复制密钥。
 
 ## 确认提交、应用与版本
@@ -47,5 +47,5 @@ description: 当用户要求在 PR 合并后发布 Moelian、打分应用版本 
 1. 通过 `gh` 查找该 tag 和 SHA 对应的 `release.yml` run，持续回报有意义的进度，避免高频轮询。
 2. `api` 发布确认 `api` 与 `migrate` 双镜像均完成 GHCR + CNB 双推；若未执行 K8s 升级，明确报告「镜像已发布，K8s 集群更新与迁移尚未验证」。
 3. `main` 发布确认 `main` 镜像已完成 GHCR + CNB 双推；若未执行集群升级，明确报告「镜像已发布，线上部署尚未验证」。
-4. `admin` 发布确认静态包 `.tar.gz` 与 `.sha256` 已完成 GHCR + CNB OCI 双推；若未同步静态托管，明确报告「产物包已发布，线上静态站点更新尚未验证」。
+4. `admin` 发布确认 `admin` 镜像已完成 GHCR + CNB 双推；若未执行集群升级，明确报告「镜像已发布，线上部署尚未验证」。
 5. 失败时读取失败日志定位阶段。临时网络/runner 故障可重跑原 run 一次；代码问题或缺少 secret 时停止并报告。绝不删除或移动已推送 tag。
