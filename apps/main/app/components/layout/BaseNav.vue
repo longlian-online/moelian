@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const route = useRoute();
+const activeQuery = useHydratedRouteQuery();
 const router = useRouter();
 const workListLoading = useState<boolean>('work-list-loading', () => false);
 const authStore = useUserAuthStore();
@@ -18,7 +19,7 @@ const headerVisible = useScrollReveal(true, {
 const { toggleDrawer } = useAppDrawer();
 const mobileSearchInput =
   useTemplateRef<Pick<HTMLInputElement, 'focus' | 'blur'>>('mobileSearchInput');
-const currentInputKey = ref(String(route.query.key ?? ''));
+const currentInputKey = ref(String(activeQuery.value.key ?? ''));
 const isMobileSearchPage = computed(() => compact.value && route.path === '/search');
 const barHeight = computed(() => (compact.value ? 56 : 64));
 const currentLoading = computed(
@@ -65,7 +66,7 @@ const handleInputUpdate = (value: string | null | undefined) => {
 const handleCompositionEnd = () => {
   liveSearch.finishComposition(currentInputKey.value, isListPage.value);
 };
-watch([() => route.path, () => route.query.key], ([nextPath, nextKey], [prevPath]) => {
+watch([() => route.path, () => activeQuery.value.key], ([nextPath, nextKey], [prevPath]) => {
   const routeKey = String(nextKey ?? '');
   if (
     nextPath === prevPath &&

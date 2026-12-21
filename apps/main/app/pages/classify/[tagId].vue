@@ -7,6 +7,7 @@ definePageMeta({
 });
 
 const route = useRoute();
+const activeQuery = useHydratedRouteQuery();
 const parsedTagParams = computed(() => PublicTagIdParamsSchema.safeParse(route.params));
 const validTagId = computed(() => parsedTagParams.value.success);
 const routeTagId = computed<number | null>(() =>
@@ -30,35 +31,20 @@ const routeTag = computed(() =>
     ? undefined
     : tagData.value?.find((item) => item.id === routeTagId.value),
 );
-const pageStatus = computed<200 | 404>(() => {
-  if (!validTagId.value) return 404;
-  if (
-    route.query.tags === undefined &&
+const isNotFound = computed(() => {
+  if (!validTagId.value) return true;
+  return (
+    activeQuery.value.tags === undefined &&
     !tagPending.value &&
     !tagError.value &&
     tagData.value !== undefined &&
     !routeTag.value
-  ) {
-    return 404;
-  }
-  return 200;
+  );
 });
-const requestEvent = useRequestEvent();
-if (import.meta.server && requestEvent) {
-  watch(pageStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });
-}
-useRootSurfaceOverride(() =>
-  pageStatus.value === 404
-    ? {
-        ...ROOT_SURFACE_PRESETS.siteDefault,
-        pageBackground: ROOT_SURFACE_PRESETS.notFound.background,
-      }
-    : null,
-);
 const waitingForRouteTag = computed(
-  () => validTagId.value && route.query.tags === undefined && !tagData.value,
+  () => validTagId.value && activeQuery.value.tags === undefined && !tagData.value,
 );
-const skipCategoryFetch = computed(() => pageStatus.value === 404 || waitingForRouteTag.value);
+const skipCategoryFetch = computed(() => isNotFound.value || waitingForRouteTag.value);
 
 const genreTags = computed<Array<PublicTagItem>>(() =>
   (tagData.value ?? []).filter((tag) => tag.kind === 'Genre'),
@@ -69,8 +55,8 @@ const endingTags = computed<Array<PublicTagItem>>(() =>
 const endingNameSet = computed(() => new Set(endingTags.value.map((tag) => tag.name)));
 
 const selectedTags = computed(() => {
-  if (route.query.tags !== undefined) {
-    const raw = route.query.tags;
+  if (activeQuery.value.tags !== undefined) {
+    const raw = activeQuery.value.tags;
     return (Array.isArray(raw) ? raw : [raw]).filter((tag): tag is string => Boolean(tag));
   }
   return routeTag.value ? [routeTag.value.name] : [];
@@ -91,10 +77,11 @@ const typeOptions = [
 type TypeFilterValue = (typeof typeOptions)[number]['value'];
 
 const selectedType = computed<TypeFilterValue>(() => {
-  if (route.query.type === 'Manga') return 'Manga';
-  if (route.query.type === 'Novel') return 'Novel';
+  if (activeQuery.value.type === 'Manga') return 'Manga';
+  if (activeQuery.value.type === 'Novel') return 'Novel';
   return 'all';
 });
+const searchKey = computed(() => String(activeQuery.value.key ?? ''));
 
 const pushTagQuery = (nextTags: Array<string>) => {
   void navigateTo({
@@ -205,21 +192,28 @@ const mobileGenreLabel = computed(() => {
 
 const mobileEndingLabel = computed(() => selectedEnding.value ?? '结局');
 
+const hasQueryFilter = computed(
+  () =>
+    activeQuery.value.tags !== undefined ||
+    activeQuery.value.type !== undefined ||
+    searchKey.value.trim().length > 0,
+);
+
 const hasActiveFilters = computed(
-  () => selectedTags.value.length > 0 || selectedType.value !== 'all' || Boolean(route.query.key),
+  () => selectedTags.value.length > 0 || selectedType.value !== 'all' || Boolean(searchKey.value),
 );
 
 const filterKey = computed(() =>
   JSON.stringify([
     skipCategoryFetch.value ? null : selectedTags.value,
-    route.query.key,
+    searchKey.value,
     selectedType.value,
   ]),
 );
 const query = computed(() => ({
   page: 1,
   tags: selectedTags.value,
-  key: String(route.query.key ?? ''),
+  key: searchKey.value,
   tagMatchMode: 'ALL' as const,
   sortType: 'UPDATE' as const,
 }));
@@ -251,8 +245,29 @@ const {
     skipCategoryFetch.value ? Promise.resolve({ total: 0, items: [] }) : requestPage(1, signal),
   { lazy: true, immediate: validTagId.value },
 );
+const pageStatus = computed<200 | 404 | 503>(() => {
+  if (isNotFound.value) return 404;
+  if (tagError.value || error.value) return 503;
+  return 200;
+});
+const requestEvent = useRequestEvent();
+if (import.meta.server && requestEvent) {
+  watch(pageStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });
+}
+useRootSurfaceOverride(() =>
+  pageStatus.value === 404
+    ? {
+        ...ROOT_SURFACE_PRESETS.siteDefault,
+        pageBackground: ROOT_SURFACE_PRESETS.notFound.background,
+      }
+    : null,
+);
 const loading = computed(
-  () => pageStatus.value === 200 && (tagPending.value || pending.value || status.value === 'idle'),
+  () =>
+    !isNotFound.value &&
+    !tagError.value &&
+    !error.value &&
+    (tagPending.value || pending.value || status.value === 'idle'),
 );
 const {
   works,
@@ -276,7 +291,9 @@ const retryResults = async () => {
 };
 useSeoMeta({
   robots: () =>
-    pageStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
+    pageStatus.value === 200 && !hasQueryFilter.value
+      ? 'index, follow, max-image-preview:large'
+      : 'noindex, follow',
   title: () =>
     pageStatus.value === 404
       ? `分类不存在 - ${siteMeta.name}`

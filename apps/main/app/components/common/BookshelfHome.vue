@@ -7,19 +7,26 @@ const { isMobile } = useDevice();
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
 const route = useRoute();
+const activeQuery = useHydratedRouteQuery();
 const apiContentType = computed(() =>
   props.contentType === 'manga' ? ContentType.Manga : ContentType.Novel,
 );
 const selectedTags = computed(() => {
-  const tags = route.query.tags;
+  const tags = activeQuery.value.tags;
   return (Array.isArray(tags) ? tags : [tags]).filter((tag): tag is string => Boolean(tag));
 });
-const searchKey = computed(() => String(route.query.key ?? ''));
+const searchKey = computed(() => String(activeQuery.value.key ?? ''));
+const hasQueryFilter = computed(
+  () => searchKey.value.trim().length > 0 || selectedTags.value.length > 0,
+);
 const selectCategory = (tag: string | undefined) =>
   navigateTo({ path: route.path, query: { ...route.query, tags: tag } });
 const clearFilters = () => navigateTo({ path: route.path });
 
-const listKey = computed(() => `${props.contentType}-list-data-${JSON.stringify(route.query)}`);
+const filterSignature = computed(() =>
+  hasQueryFilter.value ? JSON.stringify([selectedTags.value, searchKey.value]) : 'canonical',
+);
+const listKey = computed(() => `${props.contentType}-list-data-${filterSignature.value}`);
 const {
   data: firstPage,
   pending: listPending,
@@ -42,6 +49,24 @@ const {
   { lazy: true },
 );
 
+const requestEvent = useRequestEvent();
+if (import.meta.server && requestEvent) {
+  watch(
+    listError,
+    (err) => {
+      setResponseStatus(requestEvent, err ? 503 : 200);
+    },
+    { immediate: true },
+  );
+}
+
+useSeoMeta({
+  robots: () =>
+    hasQueryFilter.value || listError.value
+      ? 'noindex, follow'
+      : 'index, follow, max-image-preview:large',
+});
+
 const workListLoading = useState<boolean>('work-list-loading', () => false);
 if (import.meta.client) {
   watch(
@@ -56,9 +81,7 @@ if (import.meta.client) {
   });
 }
 
-const hasActiveFilter = computed(
-  () => searchKey.value.trim().length > 0 || selectedTags.value.length > 0,
-);
+const hasActiveFilter = hasQueryFilter;
 const emptyDescription = computed(() =>
   searchKey.value.trim().length > 0
     ? `请尝试更换关键词「${searchKey.value.trim()}」或清除筛选后再次查找。`
@@ -78,7 +101,7 @@ const {
   loadMore: loadMoreWorks,
 } = useWorkPagination({
   firstPage,
-  resetKey: () => JSON.stringify([props.contentType, route.query]),
+  resetKey: () => `${props.contentType}:${filterSignature.value}`,
   pending: listLoading,
   keepPreviousData: true,
   requestPage: (page, signal) =>

@@ -7,13 +7,25 @@ definePageMeta({
   layoutClass: 'classify-layout',
 });
 
+const { themeConfig } = useSiteTheme();
+const { data, pending: isPending, error, refresh } = await usePublicTags();
+
+const requestEvent = useRequestEvent();
+if (import.meta.server && requestEvent) {
+  watch(
+    error,
+    (err) => {
+      setResponseStatus(requestEvent, err ? 503 : 200);
+    },
+    { immediate: true },
+  );
+}
+
 useSeoMeta({
+  robots: () => (error.value ? 'noindex, follow' : 'index, follow, max-image-preview:large'),
   title: `分类 - ${siteMeta.name}`,
   description: '浏览所有作品分类，发现不同类型的作品。',
 });
-
-const { themeConfig } = useSiteTheme();
-const { data, pending: isPending, error, refresh } = await usePublicTags();
 
 const categories = computed(() => data.value ?? []);
 </script>
