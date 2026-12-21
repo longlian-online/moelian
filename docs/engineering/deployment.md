@@ -50,7 +50,7 @@ flowchart LR
 | pnpm 包管理器版本       | `package.json#packageManager`                                                         | `pnpm/action-setup` 自动读取；`apps/api/Dockerfile` 与 `apps/main/Dockerfile` 构建期通过 `--mount=type=bind` 直接解析该字段，零手写重复版本                                                                                    |
 | EdgeOne 构建与响应头    | `apps/main/edgeone.json`、`apps/admin/edgeone.json`                                   | 仅用于 `sit` 环境：EdgeOne CLI 在子目录无参部署时自动校验、读取构建命令并将 `edgeone.json` 打包进 `.edgeone/`                                                                                                                  |
 | CI 工具链与测试部署逻辑 | `.github/actions/setup-toolchain/action.yml`、`.github/workflows/_deploy-edgeone.yml` | `pr-validation.yml`、`release.yml`、`deploy-main.yml`、`deploy-admin.yml` 统一复用                                                                                                                                             |
-| 应用环境变量（主站）    | 容器运行期环境变量 / `sit` EdgeOne 控制台                                             | 正式容器通过运行期环境变量注入 `NUXT_API_INTERNAL_BASE_URL`、`NUXT_PUBLIC_API_BASE_URL`、`NUXT_PUBLIC_SITE_URL`、`NUXT_PUBLIC_UMAMI_WEBSITE_ID`（构建期零业务域名耦合）                                                        |
+| 应用环境变量（主站）    | 容器运行期环境变量 / `sit` EdgeOne 控制台                                             | 正式容器通过运行期环境变量注入 `NUXT_API_INTERNAL_BASE_URL`、`NUXT_PUBLIC_API_BASE_URL`、`NUXT_PUBLIC_SITE_URL`、`NUXT_PUBLIC_UMAMI_WEBSITE_ID`、`NUXT_PUBLIC_UMAMI_SCRIPT_URL`（构建期零业务域名耦合）                        |
 | 应用环境变量（管理端）  | GitHub Actions Variables / `sit` EdgeOne 控制台                                       | `release.yml` 构建期注入 `VITE_API_BASE_URL`、`VITE_MAIN_SITE_URL`；`sit` 由 EdgeOne 控制台注入                                                                                                                                |
 | 应用环境变量（后端）    | K8s ConfigMap / Secret                                                                | 容器固定 `NODE_ENV=production`、`MOELIAN_SKIP_DOTENV=true`、`API_HOST=0.0.0.0`、`API_PORT=3001`                                                                                                                                |
 | Docker 构建上下文过滤   | `.dockerignore`（仓库根）                                                             | `apps/api/Dockerfile` 与 `apps/main/Dockerfile` 均以仓库根目录为 `context: .`，统一排除宿主机产物与敏感文件                                                                                                                    |
@@ -84,7 +84,7 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 docker build --load -f apps/main/Dockerfile --target runtime -t moelian-main:local .
 ```
 
-- **运行期环境变量**：`NUXT_PUBLIC_API_BASE_URL`（公网后端地址）、`NUXT_PUBLIC_SITE_URL`（公开站点地址）、`NUXT_API_INTERNAL_BASE_URL`（可选，SSR 走集群内网调用后端）、`NUXT_PUBLIC_UMAMI_WEBSITE_ID`（可选，Umami 统计 ID）。
+- **运行期环境变量**（均在容器启动时注入，构建镜像无需传参）：`NUXT_PUBLIC_API_BASE_URL`（公网后端地址）、`NUXT_PUBLIC_SITE_URL`（公开站点地址）、`NUXT_API_INTERNAL_BASE_URL`（可选，SSR 走集群内网调用后端）、`NUXT_PUBLIC_UMAMI_WEBSITE_ID` / `NUXT_PUBLIC_UMAMI_SCRIPT_URL`（可选，Umami 统计站点 ID 与脚本地址，任一项留空则关闭上报）。
 
 ## 四、`sit` 测试环境 EdgeOne Makers 配置
 
@@ -98,13 +98,14 @@ docker build --load -f apps/main/Dockerfile --target runtime -t moelian-main:loc
 
 ### EdgeOne 控制台环境变量
 
-| EdgeOne 项目    | 环境变量                       | 生效阶段       | 说明                                                        |
-| --------------- | ------------------------------ | -------------- | ----------------------------------------------------------- |
-| `moelian-main`  | `NUXT_PUBLIC_API_BASE_URL`     | 运行期         | 公开阅读主站调用后端的公网 HTTPS 地址                       |
-| `moelian-main`  | `NUXT_PUBLIC_SITE_URL`         | 运行期         | 站点公开地址，用于 `robots.txt`、`sitemap.xml` 与 canonical |
-| `moelian-main`  | `NUXT_PUBLIC_UMAMI_WEBSITE_ID` | 运行期（可选） | Umami 统计站点 ID，留空关闭                                 |
-| `moelian-admin` | `VITE_API_BASE_URL`            | 构建期         | 站务后台调用后端的公网 HTTPS 地址（修改后需重跑部署）       |
-| `moelian-admin` | `VITE_MAIN_SITE_URL`           | 构建期         | 后台预览跳转主站地址（修改后需重跑部署）                    |
+| EdgeOne 项目        | 环境变量                       | 生效阶段       | 说明                                                           |
+| ------------------- | ------------------------------ | -------------- | -------------------------------------------------------------- |
+| `sit-moelian-main`  | `NUXT_PUBLIC_API_BASE_URL`     | 运行期         | 公开阅读主站调用后端的公网 HTTPS 地址                          |
+| `sit-moelian-main`  | `NUXT_PUBLIC_SITE_URL`         | 运行期         | 站点公开地址，用于 `robots.txt`、`sitemap.xml` 与 canonical    |
+| `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_WEBSITE_ID` | 运行期（可选） | Umami 统计站点 ID，与脚本地址同时配置时开启，留空关闭          |
+| `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_SCRIPT_URL` | 运行期（可选） | Umami 统计脚本完整地址（如 `https://.../script.js`），留空关闭 |
+| `sit-moelian-admin` | `VITE_API_BASE_URL`            | 构建期         | 站务后台调用后端的公网 HTTPS 地址（修改后需重跑部署）          |
+| `sit-moelian-admin` | `VITE_MAIN_SITE_URL`           | 构建期         | 后台预览跳转主站地址（修改后需重跑部署）                       |
 
 ## 五、CI/CD 流水线与路径依赖矩阵
 

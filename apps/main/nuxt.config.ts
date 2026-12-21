@@ -107,6 +107,7 @@ export default defineNuxtConfig({
     public: {
       appName: 'moelian',
       umamiWebsiteId: '',
+      umamiScriptUrl: '',
       siteUrl:
         process.env.NUXT_PUBLIC_SITE_URL && process.env.NUXT_PUBLIC_SITE_URL.length > 0
           ? process.env.NUXT_PUBLIC_SITE_URL
