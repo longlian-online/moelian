@@ -470,7 +470,7 @@ useSeoMeta({
 }
 
 .shelf-page--editing {
-  padding-bottom: 72px;
+  padding-bottom: var(--shelf-bulk-bar-space);
 }
 
 .shelf-head {
@@ -673,12 +673,12 @@ useSeoMeta({
 
 .shelf-bulk-bar {
   position: fixed;
-  inset: auto 0 0;
+  inset: auto 0 var(--site-bottom-nav-offset, env(safe-area-inset-bottom, 0px));
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px max(18px, calc((100% - 1164px) / 2)) calc(12px + env(safe-area-inset-bottom));
+  padding: 12px max(18px, calc((100% - 1164px) / 2));
   background: #fffaf2;
   border-top: 1px solid #e9dece;
   box-shadow: 0 -4px 20px rgb(111 81 55 / 8%);
