@@ -20,10 +20,36 @@ const devHmrClientPort = parseOptionalPort(process.env.MAIN_DEV_HMR_CLIENT_PORT)
 const devApiProxyTarget = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_TARGET);
 const devApiProxyOrigin = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_ORIGIN);
 
+const STATIC_IMMUTABLE_CACHE_HEADERS = {
+  'cache-control': 'public, max-age=31536000, immutable',
+};
+const STATIC_ASSET_CACHE_HEADERS = {
+  'cache-control': 'public, max-age=2592000',
+};
+const DAILY_CACHE_HEADERS = {
+  'cache-control': 'public, max-age=86400',
+};
+// radix3 不支持 /*.webp 等后缀通配，根目录静态文件需精确枚举。
+const ROOT_STATIC_ASSET_PATHS = [
+  '/favicon.ico',
+  '/404-error.webp',
+  '/default.webp',
+  '/error-default.webp',
+  '/error.webp',
+  '/network-error.webp',
+  '/novel-share-yuri-hands.webp',
+  '/left-arrow.png',
+  '/right-arrow.png',
+] as const;
+const ROOT_STATIC_ASSET_ROUTE_RULES = Object.fromEntries(
+  ROOT_STATIC_ASSET_PATHS.map((path) => [path, { headers: STATIC_ASSET_CACHE_HEADERS }]),
+);
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-19',
   experimental: {
     typedPages: true,
+    inlineRouteRules: true,
   },
   css: ['~/assets/css/reset.css', '~/assets/css/layout.css'],
   components: [
@@ -86,8 +112,16 @@ export default defineNuxtConfig({
       icons: [...new Set([...VUETIFY_ICON_ALIAS_NAMES, ...Object.values(TIP_CUSTOM_ICONS)])],
     },
   },
-  nitro:
-    devApiProxyTarget !== undefined
+  nitro: {
+    storage: {
+      cache: {
+        driver: 'lru-cache',
+        max: 500,
+        maxSize: 64 * 1024 * 1024,
+        maxEntrySize: 4 * 1024 * 1024,
+      },
+    },
+    ...(devApiProxyTarget !== undefined
       ? {
           devProxy: {
             '/api': {
@@ -105,7 +139,8 @@ export default defineNuxtConfig({
             },
           },
         }
-      : {},
+      : {}),
+  },
 
   vite: {
     optimizeDeps: {
@@ -141,9 +176,23 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
-    '/': { redirect: { to: '/manga', statusCode: 301 } },
+    '/_nuxt/**': { headers: STATIC_IMMUTABLE_CACHE_HEADERS },
+    '/bookmarks/**': { headers: STATIC_ASSET_CACHE_HEADERS },
+    '/themes/**': { headers: STATIC_ASSET_CACHE_HEADERS },
+    '/icons/**': { headers: STATIC_ASSET_CACHE_HEADERS },
+    '/fonts/**': { headers: STATIC_ASSET_CACHE_HEADERS },
+    '/community/**': { headers: STATIC_ASSET_CACHE_HEADERS },
+    ...ROOT_STATIC_ASSET_ROUTE_RULES,
+    '/manifest.json': { headers: DAILY_CACHE_HEADERS },
+    '/robots.txt': { cache: { swr: true, maxAge: 3600, staleMaxAge: 86400 } },
+    '/sitemap.xml': { cache: { swr: true, maxAge: 3600, staleMaxAge: 86400 } },
+    '/': {
+      redirect: { to: '/manga', statusCode: 301 },
+      headers: DAILY_CACHE_HEADERS,
+    },
     '/apple-touch-icon.png': {
       redirect: { to: '/icons/apple-touch-icon.png', statusCode: 301 },
+      headers: DAILY_CACHE_HEADERS,
     },
   },
 

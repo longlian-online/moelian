@@ -6,6 +6,13 @@ import type { ShelfContentFilter, ShelfTab } from '~/lib/shelf/format';
 
 defineOptions({ name: 'UserShelfPage' });
 definePageMeta({ layoutClass: 'shelf-layout' });
+defineRouteRules({
+  ssr: false,
+  headers: {
+    'cache-control': 'public, max-age=0, s-maxage=300',
+    'x-robots-tag': 'noindex, follow',
+  },
+});
 
 const FILTER_OPTIONS: Array<{ value: ShelfContentFilter; label: string }> = [
   { value: 'all', label: '全部' },

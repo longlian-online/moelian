@@ -6,6 +6,10 @@ definePageMeta({
   layoutClass: 'classify-layout',
 });
 
+defineRouteRules({
+  cache: { swr: true, maxAge: 600, staleMaxAge: 3600 },
+});
+
 const route = useRoute();
 const activeQuery = useHydratedRouteQuery();
 const parsedTagParams = computed(() => PublicTagIdParamsSchema.safeParse(route.params));

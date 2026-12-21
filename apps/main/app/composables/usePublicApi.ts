@@ -13,12 +13,16 @@ export type PublicApiClient = ContractRouterClient<typeof publicContract, Public
 
 const clientCacheByNuxtApp = new WeakMap<object, PublicApiClient>();
 
-const attachHttpStatusCode = (error: unknown): unknown => {
+const attachHttpStatusCode = (error: unknown, isServer = false): unknown => {
   if (!(error instanceof ORPCError) && !(error instanceof ResponseError)) {
     return error;
   }
   const statusCode = extractOrpcErrorStatus(error);
   if (statusCode !== undefined) {
+    // Nuxt 4.7 生产态 SSR 会将非 NuxtError 错误脱敏为 500；404 须显式包装为受信任的 NuxtError。
+    if (isServer && statusCode === 404) {
+      return createError({ statusCode: 404, statusMessage: 'Not Found' });
+    }
     // oRPC v2 错误不含 statusCode，补齐后 Nuxt useAsyncData 经 h3 createError 序列化时可保真 404/429 等状态。
     Object.defineProperty(error, 'statusCode', {
       value: statusCode,
@@ -33,6 +37,7 @@ const attachHttpStatusCode = (error: unknown): unknown => {
 export const createPublicApiClient = (
   baseUrl: string,
   baseFetch?: typeof fetch,
+  isServer = false,
 ): PublicApiClient => {
   const endpoint = resolveApiEndpoint(baseUrl);
   const executeFetch: typeof fetch = (input, init) =>
@@ -46,7 +51,7 @@ export const createPublicApiClient = (
         try {
           return await options.next();
         } catch (error) {
-          throw attachHttpStatusCode(error);
+          throw attachHttpStatusCode(error, isServer);
         }
       },
     ],
@@ -69,7 +74,7 @@ export const usePublicApi = (): PublicApiClient => {
   }
   const config = useRuntimeConfig();
   const baseUrl = resolveApiBaseUrl(config, import.meta.server);
-  const client = createPublicApiClient(baseUrl);
+  const client = createPublicApiClient(baseUrl, undefined, import.meta.server);
   clientCacheByNuxtApp.set(nuxtApp, client);
   return client;
 };

@@ -17,6 +17,14 @@ definePageMeta({
   key: (route) => route.path,
   readerTheme: 'manga',
 });
+
+defineRouteRules({
+  ssr: false,
+  headers: {
+    'cache-control': 'public, max-age=0, s-maxage=300',
+    'x-robots-tag': 'noindex, follow',
+  },
+});
 const route = useRoute();
 const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.params));
 const validChapterId = computed(() => parsedParams.value.success);
@@ -63,10 +71,6 @@ useRootSurfaceOverride(() => {
     ? ROOT_SURFACE_PRESETS.notFound
     : ROOT_SURFACE_PRESETS.networkError;
 });
-const requestEvent = useRequestEvent();
-if (import.meta.server && requestEvent) {
-  watch(chapterStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });
-}
 
 const { isMobile } = useDevice();
 const preloadPolicy = useReaderPreloadPolicy();
@@ -365,8 +369,7 @@ useHead(() => {
 });
 
 useSeoMeta({
-  robots: () =>
-    chapterStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
+  robots: 'noindex, follow',
   title: () => chapterSeoTitle.value,
   description: () => chapterSeoDescription.value,
   ogTitle: () => chapterSeoTitle.value,

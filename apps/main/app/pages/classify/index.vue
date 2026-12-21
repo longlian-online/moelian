@@ -7,6 +7,10 @@ definePageMeta({
   layoutClass: 'classify-layout',
 });
 
+defineRouteRules({
+  cache: { swr: true, maxAge: 600, staleMaxAge: 3600 },
+});
+
 const { themeConfig } = useSiteTheme();
 const { data, pending: isPending, error, refresh } = await usePublicTags();
 

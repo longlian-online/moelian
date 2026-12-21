@@ -178,4 +178,26 @@ describe('usePublicApi', () => {
     expect(serialized409).toEqual({ message: '资源处理中', statusCode: 409 });
     expect(getWorkDetailStatus(false, serialized409, false)).toBe(503);
   });
+
+  it('SSR 服务端模式将上游 404 显式包装为受信任 NuxtError，避免生产态脱敏为 500', async () => {
+    const mockFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(JSON.stringify({ defined: true, code: 'NOT_FOUND', message: '资源不存在' }), {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const serverClient = createPublicApiClient('http://127.0.0.1:3001', mockFetch, true);
+
+    let caught: unknown;
+    try {
+      await serverClient.works.get({ params: { id: 999999 } });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeTruthy();
+    expect(typeof caught === 'object' && caught !== null && '__nuxt_error' in caught).toBe(true);
+    expect(extractOrpcErrorStatus(caught)).toBe(404);
+    expect(getWorkDetailStatus(false, caught, false)).toBe(404);
+  });
 });

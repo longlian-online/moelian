@@ -5,6 +5,10 @@ defineOptions({
   name: 'NovelDetailPage',
 });
 
+defineRouteRules({
+  cache: { swr: true, maxAge: 600, staleMaxAge: 3600 },
+});
+
 const route = useRoute();
 const parsedParams = computed(() => PublicWorkIdParamsSchema.safeParse(route.params));
 const workId = computed<number | null>(() =>

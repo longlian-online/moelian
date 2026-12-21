@@ -22,6 +22,14 @@ definePageMeta({
   readerTheme: 'novel',
 });
 
+defineRouteRules({
+  ssr: false,
+  headers: {
+    'cache-control': 'public, max-age=0, s-maxage=300',
+    'x-robots-tag': 'noindex, follow',
+  },
+});
+
 const route = useRoute();
 const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.params));
 const validChapterId = computed(() => parsedParams.value.success);
@@ -119,7 +127,6 @@ const loadedContent = computed<Array<NovelReadingBlock>>(() => {
     };
   });
 });
-// 区分章节不存在与临时请求失败，便于 SSR 输出正确状态码。
 const chapterResponseStatus = computed(() => {
   if (!validChapterId.value) return 404;
   if (chapterData.value && chapterData.value.contentType !== ContentType.Novel) return 404;
@@ -131,12 +138,6 @@ const loadFailed = computed(
     chapterResponseStatus.value !== 404 &&
     (chapterResponseStatus.value !== 200 || loadedContent.value.length === 0),
 );
-const requestEvent = useRequestEvent();
-if (import.meta.server && requestEvent) {
-  watch(chapterResponseStatus, (code) => setResponseStatus(requestEvent, code), {
-    immediate: true,
-  });
-}
 
 const { recordProgress } = useChapterAnalytics(() => {
   const chapter = chapterData.value;
@@ -555,10 +556,7 @@ useRootSurfaceOverride(() =>
 );
 
 useSeoMeta({
-  robots: () =>
-    chapterResponseStatus.value === 200
-      ? 'index, follow, max-image-preview:large'
-      : 'noindex, follow',
+  robots: 'noindex, follow',
   title: () => chapterSeoTitle.value,
   description: () => chapterSeoDescription.value,
   ogTitle: () => chapterSeoTitle.value,
