@@ -5,6 +5,7 @@ interface Props {
   homepage?: boolean;
   coverUrl: string | null;
   loading?: boolean;
+  eager?: boolean;
   title: string;
   author: string;
   height?: number;
@@ -35,6 +36,7 @@ const { tooltipListeners } = useGlobalTooltip();
 
 const linkComponent = computed(() => (props.to ? NuxtLink : props.selectable ? 'button' : 'div'));
 const coverContainer = useTemplateRef<HTMLElement>('coverContainer');
+const coverVisibilityOptions = { rootMargin: '160px 0px' };
 
 const resolvedCoverUrl = computed(() => {
   if (props.loading) return '';
@@ -43,8 +45,10 @@ const resolvedCoverUrl = computed(() => {
 });
 
 const imagePending = ref(props.loading || Boolean(props.coverUrl?.trim()));
-watch([() => props.loading, () => props.coverUrl], ([loading, coverUrl]) => {
-  imagePending.value = loading || Boolean(coverUrl?.trim());
+const imageRequested = ref(false);
+watch(resolvedCoverUrl, () => {
+  imagePending.value = props.loading || Boolean(props.coverUrl?.trim());
+  imageRequested.value = false;
 });
 
 const calculatedWidth = ref<number>(props.width);
@@ -103,12 +107,16 @@ const handleClick = (event?: Event) => {
       >
         <div class="book-body">
           <div
+            v-if="!homepage"
             class="book-spine"
             :style="{
-              backgroundImage: resolvedCoverUrl ? `url(${resolvedCoverUrl})` : undefined,
+              backgroundImage:
+                resolvedCoverUrl && (eager || imageRequested)
+                  ? `url(${resolvedCoverUrl})`
+                  : undefined,
             }"
           >
-            <div v-if="showSpineText && !homepage" class="book-spine-content">
+            <div v-if="showSpineText" class="book-spine-content">
               <div class="book-spine-title">
                 {{ title }}
               </div>
@@ -121,7 +129,12 @@ const handleClick = (event?: Event) => {
             <div class="book-stack-layer book-stack-back" aria-hidden="true" />
             <div class="book-stack-layer book-stack-middle" aria-hidden="true" />
           </template>
-          <div ref="coverContainer" class="book-cover-main" :aria-busy="imagePending">
+          <div
+            ref="coverContainer"
+            class="book-cover-main"
+            :class="{ 'book-cover-main--loading': imagePending && imageRequested }"
+            :aria-busy="imagePending"
+          >
             <Transition name="book-cover-reveal">
               <div
                 v-if="imagePending"
@@ -144,12 +157,15 @@ const handleClick = (event?: Event) => {
             </Transition>
             <VImg
               v-if="resolvedCoverUrl"
+              :key="resolvedCoverUrl"
               :src="resolvedCoverUrl"
               :alt="title"
               class="book-cover-image"
               :height="height + 'px'"
               cover
-              eager
+              :eager
+              :options="coverVisibilityOptions"
+              @loadstart="imageRequested = true"
               @load="handleImageLoad"
               @error="imagePending = false"
             >
@@ -316,11 +332,6 @@ const handleClick = (event?: Event) => {
   z-index: 1;
   pointer-events: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .book-image-loading {
-    animation: none;
-  }
-}
 .simple-skeleton {
   width: 100%;
   height: 100%;
@@ -334,7 +345,7 @@ const handleClick = (event?: Event) => {
   justify-content: center;
   gap: 12px;
 }
-.book-image-loading::after {
+.book-cover-main--loading .book-image-loading::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -373,7 +384,7 @@ const handleClick = (event?: Event) => {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .book-image-loading::after {
+  .book-cover-main--loading .book-image-loading::after {
     animation: none;
   }
 }
@@ -522,7 +533,6 @@ const handleClick = (event?: Event) => {
   object-fit: cover !important;
   object-position: center !important;
 }
-.book-3d-home .book-spine,
 .book-3d-home .book-cover-main::before,
 .book-3d-home .book-cover-main::after,
 .book-3d-home .book-body::before {
