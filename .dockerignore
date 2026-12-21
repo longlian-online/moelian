@@ -5,6 +5,7 @@ node_modules
 generated
 packages/db/src/generated
 apps/api/dist
+apps/admin/dist
 .vitest
 .git
 .vscode

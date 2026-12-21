@@ -18,7 +18,6 @@ env:
   GHCR_IMAGE_PREFIX: ghcr.io/${{ github.repository }}
   CNB_REPO: ${{ vars.CNB_REPO || 'longlian.online/moelian' }}
   CNB_IMAGE_PREFIX: docker.cnb.cool/${{ vars.CNB_REPO || 'longlian.online/moelian' }}
-  CNB_OCI_PREFIX: oci.cnb.cool/${{ vars.CNB_REPO || 'longlian.online/moelian' }}
 
 jobs:
   verify:
@@ -211,11 +210,11 @@ jobs:
           cache-to: type=gha,mode=max,scope=main-runtime
 
   release-admin:
-    name: Build Admin Static Bundle & Push to GHCR + CNB OCI
+    name: Build & Push Admin Docker Image
     needs: verify
     if: ${{ needs.verify.outputs.app == 'admin' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
       packages: write
@@ -224,72 +223,48 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup toolchain
-        uses: ./.github/actions/setup-toolchain
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build admin static assets
-        env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
-          VITE_MAIN_SITE_URL: ${{ vars.VITE_MAIN_SITE_URL }}
-        run: pnpm build:admin
+      - name: Login to CNB Registry
+        uses: docker/login-action@v4
+        with:
+          registry: docker.cnb.cool
+          username: cnb
+          password: ${{ secrets.CNB_TOKEN }}
 
-      - name: Package static archive
-        shell: bash
-        env:
-          VERSION: ${{ needs.verify.outputs.version }}
-        run: |
-          set -u
-          ARCHIVE="moelian-admin-v${VERSION}.tar.gz"
-          tar -czf "${ARCHIVE}" -C apps/admin/dist .
-          sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256"
-          ls -lh "${ARCHIVE}" "${ARCHIVE}.sha256"
+      - name: Extract metadata (tags/labels)
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: |
+            ${{ env.GHCR_IMAGE_PREFIX }}/admin
+            ${{ env.CNB_IMAGE_PREFIX }}/admin
+          tags: |
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}},value=${{ needs.verify.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.verify.outputs.version }},enable=${{ needs.verify.outputs.is_stable == 'true' }}
+            type=raw,value=latest,enable=${{ needs.verify.outputs.is_stable == 'true' }}
 
-      - name: Set up ORAS
-        uses: oras-project/setup-oras@v1
-
-      - name: Push static bundle to GHCR & CNB OCI Registry
-        shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-          VERSION: ${{ needs.verify.outputs.version }}
-          MAJOR_MINOR: ${{ needs.verify.outputs.major_minor }}
-          IS_STABLE: ${{ needs.verify.outputs.is_stable }}
-        run: |
-          set -u
-          if [[ -z "${CNB_TOKEN}" ]]; then
-            echo "::error::Missing repository secret CNB_TOKEN"
-            exit 1
-          fi
-
-          ARCHIVE="moelian-admin-v${VERSION}.tar.gz"
-          GHCR_TARGET="${GHCR_IMAGE_PREFIX,,}/admin"
-          CNB_TARGET="${CNB_OCI_PREFIX}/admin"
-          TAGS=("${VERSION}" "sha-${GITHUB_SHA::7}")
-          if [[ "${IS_STABLE}" == "true" ]]; then
-            TAGS+=("${MAJOR_MINOR}" "latest")
-          fi
-          TAG_LIST="$(IFS=,; echo "${TAGS[*]}")"
-
-          ANNOTATIONS=(
-            --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
-            --annotation "org.opencontainers.image.revision=${GITHUB_SHA}"
-            --annotation "org.opencontainers.image.version=${VERSION}"
-          )
-
-          echo "${GITHUB_TOKEN}" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
-          oras push "${GHCR_TARGET}:${TAG_LIST}" \
-            --artifact-type application/vnd.moelian.admin.static.v1+tar.gz \
-            "${ANNOTATIONS[@]}" \
-            "${ARCHIVE}:application/gzip" \
-            "${ARCHIVE}.sha256:text/plain"
-
-          echo "${CNB_TOKEN}" | oras login oci.cnb.cool -u cnb --password-stdin
-          oras push "${CNB_TARGET}:${TAG_LIST}" \
-            --artifact-type application/vnd.moelian.admin.static.v1+tar.gz \
-            "${ANNOTATIONS[@]}" \
-            "${ARCHIVE}:application/gzip" \
-            "${ARCHIVE}.sha256:text/plain"
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./apps/admin/Dockerfile
+          target: runtime
+          build-args: |
+            NODE_VERSION=${{ needs.verify.outputs.node_version }}
+            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
+            VITE_MAIN_SITE_URL=${{ vars.VITE_MAIN_SITE_URL }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=admin-runtime
+          cache-to: type=gha,mode=max,scope=admin-runtime
