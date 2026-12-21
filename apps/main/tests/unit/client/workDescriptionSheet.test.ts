@@ -31,6 +31,8 @@ vi.mock('#app/components/nuxt-link', async () => {
         return () => vue.h('a', { href: props.to }, slots.default?.());
       },
     }),
+    createNuxtLinkVNode: vue.createVNode,
+    createNuxtLinkBlock: vue.createBlock,
   };
 });
 vi.mock('~/composables/useDevice', () => ({
@@ -89,9 +91,17 @@ const sampleWork: PublicWorkSummary = {
   tags: [],
 };
 
+const setTestViewportWidth = (width: number) => {
+  const happyWindow = window as unknown as {
+    happyDOM?: { setViewport: (viewport: { width: number; height?: number }) => void };
+  };
+  happyWindow.happyDOM?.setViewport({ width, height: 844 });
+};
+
 let cleanupApp: (() => void) | undefined;
 
 beforeEach(() => {
+  setTestViewportWidth(1024);
   vi.stubGlobal('visualViewport', {
     width: 390,
     height: 844,
@@ -307,8 +317,8 @@ describe('布局级单实例抽屉与共享预览状态机', () => {
   });
 });
 
-describe('WorkPaperItem 桌面与移动端卡片结构边界', () => {
-  it('桌面端保持整卡 NuxtLink 无拉伸遮罩，移动端切换为 article 与拉伸链接', async () => {
+describe('WorkPaperItem 双端统一卡片结构边界', () => {
+  it('桌面端与移动端统一渲染 article 根节点与伸展链接 NuxtLink', async () => {
     const mobile = ref(false);
     const mountCard = () => {
       const app = createApp(
@@ -330,8 +340,8 @@ describe('WorkPaperItem 桌面与移动端卡片结构边界', () => {
     const desktop = mountCard();
     cleanupApp = () => desktop.app.unmount();
     await nextTick();
-    expect(desktop.host.firstElementChild?.tagName).toBe('A');
-    expect(desktop.host.querySelector('.work-paper-link')).toBeNull();
+    expect(desktop.host.firstElementChild?.tagName).toBe('ARTICLE');
+    expect(desktop.host.querySelector('a.work-paper-link')?.getAttribute('href')).toBe('/manga/42');
     desktop.app.unmount();
 
     deviceMock.isMobile = true;
@@ -367,9 +377,10 @@ describe('样式与章节菜单布局回归保护', () => {
   });
 
   it('WorkDescriptionExpand 继承宿主字号与行高，paper 卡片不按 16px 放大遮挡上一行', () => {
+    setTestViewportWidth(390);
     mountStyles(detailStyles, paperItemStyles, expandStyles);
 
-    document.body.innerHTML = `<div class="detail-main-container detail-main-container--mobile" data-v-work-detail>
+    document.body.innerHTML = `<div class="detail-main-container" data-v-work-detail>
       <div class="detail-description" data-v-work-detail>
         <p id="detail-text" class="line-clamp-4 detail-description-text" data-v-work-detail></p>
         <span id="detail-overlay" class="description-expand-overlay" data-v-desc-expand></span>
@@ -397,52 +408,40 @@ describe('样式与章节菜单布局回归保护', () => {
   });
 
   it('WorkDetail 桌面端保持继续阅读与书架按钮左右并排，移动端纵向堆叠并区分书签两态', () => {
+    setTestViewportWidth(1280);
     mountStyles(detailStyles);
 
     document.body.innerHTML = `<div class="detail-main-container" data-v-work-detail>
-      <div id="desktop-row" class="detail-action-row" data-v-work-detail>
-        <a id="desktop-read" class="start-read-btn has-progress" data-v-work-detail></a>
+      <div id="action-row" class="detail-action-row" data-v-work-detail>
+        <a id="read-btn" class="start-read-btn has-progress" data-v-work-detail></a>
         <button id="shelf-unsaved" class="btn-shelf" data-v-work-detail></button>
         <button id="shelf-saved" class="btn-shelf is-saved" data-v-work-detail></button>
       </div>
-    </div>
-    <div class="detail-main-container detail-main-container--mobile" data-v-work-detail>
-      <div id="mobile-row" class="detail-action-row" data-v-work-detail>
-        <a id="mobile-read" class="start-read-btn has-progress" data-v-work-detail></a>
-        <button id="mobile-shelf" class="btn-shelf" data-v-work-detail></button>
-      </div>
     </div>`;
 
-    const desktopRow = document.getElementById('desktop-row');
-    const desktopRead = document.getElementById('desktop-read');
+    const actionRow = document.getElementById('action-row');
+    const readBtn = document.getElementById('read-btn');
     const shelfUnsaved = document.getElementById('shelf-unsaved');
     const shelfSaved = document.getElementById('shelf-saved');
-    const mobileRow = document.getElementById('mobile-row');
-    const mobileRead = document.getElementById('mobile-read');
-    const mobileShelf = document.getElementById('mobile-shelf');
-    if (
-      !desktopRow ||
-      !desktopRead ||
-      !shelfUnsaved ||
-      !shelfSaved ||
-      !mobileRow ||
-      !mobileRead ||
-      !mobileShelf
-    ) {
+    if (!actionRow || !readBtn || !shelfUnsaved || !shelfSaved) {
       throw new Error('缺少详情页操作区测试元素');
     }
 
-    expect(getComputedStyle(desktopRow).flexWrap).toBe('nowrap');
-    expect(Number.parseFloat(getComputedStyle(desktopRead).minWidth)).toBe(0);
+    expect(getComputedStyle(actionRow).flexWrap).toBe('nowrap');
+    expect(Number.parseFloat(getComputedStyle(readBtn).minWidth)).toBe(0);
     expect(getComputedStyle(shelfUnsaved).flexShrink).toBe('0');
     expect(getComputedStyle(shelfUnsaved).borderStyle).toBe('solid');
     expect(getComputedStyle(shelfSaved).borderStyle).toBe('solid');
     expect(getComputedStyle(shelfSaved).borderColor).not.toBe(
       getComputedStyle(shelfUnsaved).borderColor,
     );
-    expect(getComputedStyle(mobileRow).flexDirection).toBe('column');
-    expect(getComputedStyle(mobileRead).width).toBe('100%');
-    expect(getComputedStyle(mobileShelf).width).toBe('100%');
+
+    document.head.innerHTML = '';
+    setTestViewportWidth(390);
+    mountStyles(detailStyles);
+    expect(getComputedStyle(actionRow).flexDirection).toBe('column');
+    expect(getComputedStyle(readBtn).width).toBe('100%');
+    expect(getComputedStyle(shelfUnsaved).width).toBe('100%');
   });
 
   it('WorkChapterList 支持两行换行且 MobileNovelChapterNav 渲染带有效宽度约束的章节下拉菜单', async () => {

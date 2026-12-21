@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ContentType } from '@moelian/contracts/common';
 
-const props = defineProps<{ contentType: 'manga' | 'novel'; mobile?: boolean }>();
+const props = defineProps<{ contentType: 'manga' | 'novel' }>();
+const { isMobile } = useDevice();
 // 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
@@ -102,14 +103,8 @@ const displayedEmpty = useSettledValue(
 </script>
 
 <template>
-  <VContainer
-    fluid
-    class="shelf-page"
-    :class="{
-      'shelf-page--mobile': props.mobile,
-    }"
-  >
-    <MobileCategoryShortcuts v-if="props.mobile" :selected-tags @select="selectCategory" />
+  <VContainer fluid class="shelf-page">
+    <MobileCategoryShortcuts v-if="isMobile" :selected-tags @select="selectCategory" />
     <VRow class="justify-center content-row">
       <VCol>
         <NetworkErrorState
@@ -118,12 +113,7 @@ const displayedEmpty = useSettledValue(
           @retry="refresh()"
           @home="navigateTo(`/${props.contentType}`)"
         />
-        <BookshelfDisplay
-          v-else-if="showInitialLoading"
-          :works="[]"
-          :mobile="props.mobile"
-          loading
-        />
+        <BookshelfDisplay v-else-if="showInitialLoading" :works="[]" :mobile="isMobile" loading />
 
         <EmptyState
           v-else-if="totalItems === 0"
@@ -144,7 +134,7 @@ const displayedEmpty = useSettledValue(
             :aria-busy="isRefreshing"
             @load="loadMoreWorks"
           >
-            <BookshelfDisplay :works="cards" :mobile="props.mobile" />
+            <BookshelfDisplay :works="cards" :mobile="isMobile" />
           </WorkInfiniteScroll>
         </template>
       </VCol>
@@ -156,8 +146,10 @@ const displayedEmpty = useSettledValue(
 .shelf-page {
   padding: 0;
 }
-.shelf-page--mobile {
-  --shelf-header-height: 0px;
+@media (max-width: 760px) {
+  .shelf-page {
+    --shelf-header-height: 0px;
+  }
 }
 .shelf-page > .content-row {
   margin: 0;

@@ -7,8 +7,6 @@ definePageMeta({
   layoutClass: 'bookshelf-layout',
 });
 
-const { isMobile } = useDevice();
-
 useHead({
   meta: [
     {
@@ -27,5 +25,5 @@ useSeoMeta({
 </script>
 
 <template>
-  <BookshelfHome content-type="novel" :mobile="isMobile" />
+  <BookshelfHome content-type="novel" />
 </template>

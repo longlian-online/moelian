@@ -148,6 +148,16 @@ const sections = computed(() => (props.bottom ? siteSections : desktopNavSection
     color: var(--site-navigation-orange);
   }
 }
+@media (min-width: 761px) {
+  .section-nav--bottom {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .section-nav:not(.section-nav--bottom) {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .section-link {
     transition: none;

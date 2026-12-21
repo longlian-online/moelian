@@ -1,18 +1,13 @@
-const MOBILE_UA_REGEX = /mobile|android|iphone|ipad/i;
 const MOBILE_STATE_KEY = 'moelian:device:is-mobile';
 export const MOBILE_VIEWPORT_MEDIA_QUERY = '(max-width: 760px)';
 
-export const isMobileUserAgent = (userAgent: string): boolean => MOBILE_UA_REGEX.test(userAgent);
-
 const detectInitialMobile = (): boolean => {
-  if (import.meta.server) {
-    const headers = useRequestHeaders(['user-agent']);
-    return isMobileUserAgent(headers['user-agent'] ?? '');
-  }
-  if (import.meta.client) {
-    return isMobileUserAgent(navigator.userAgent);
-  }
-  return false;
+  if (!import.meta.client) return false;
+  const nuxtApp = tryUseNuxtApp();
+  if (nuxtApp?.payload.serverRendered) return false;
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(MOBILE_VIEWPORT_MEDIA_QUERY).matches
+    : false;
 };
 
 export const bindDeviceViewport = (): (() => void) => {

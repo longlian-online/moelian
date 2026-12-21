@@ -22,9 +22,8 @@ useSeoMeta({
   ogTitle: `${siteMeta.name} - 漫画列表`,
   ogDescription: siteMeta.description,
 });
-const { isMobile } = useDevice();
 </script>
 
 <template>
-  <BookshelfHome content-type="manga" :mobile="isMobile" />
+  <BookshelfHome content-type="manga" />
 </template>

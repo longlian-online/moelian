@@ -69,15 +69,17 @@ html.moelian-scroll-locked--scrim {
   max-width: var(--site-page-max-width);
   margin-inline: auto;
 }
-.with-bottom-nav {
-  --site-bottom-nav-offset: calc(48px + env(safe-area-inset-bottom, 0px));
-}
-.with-bottom-nav > .v-application__wrap {
-  padding-bottom: var(--site-bottom-nav-offset);
-}
-.with-bottom-nav > .v-application__wrap > .v-main {
-  /* Vuetify 在 SSR 首屏尚未计入固定顶栏，先预留手机顶栏的高度和底边线。 */
-  padding-top: calc(max(56px, var(--v-layout-top, 0px)) + 1px);
+@media (max-width: 760px) {
+  .site-page-layout {
+    --site-bottom-nav-offset: calc(48px + env(safe-area-inset-bottom, 0px));
+  }
+  .site-page-layout > .v-application__wrap {
+    padding-bottom: var(--site-bottom-nav-offset);
+  }
+  .site-page-layout > .v-application__wrap > .v-main {
+    /* 移动端首帧按 56px 顶栏与底边线固定顶距，避免 SSR 64px 高度水合跳动。 */
+    padding-top: 57px;
+  }
 }
 
 .mobile-novel-reader-layout .v-main,
@@ -162,11 +164,13 @@ html.moelian-scroll-locked--scrim {
   background-position-x: -110px;
   animation-delay: -1.9s;
 }
-.site-page-layout[data-site-theme='christmas'] .shelf-page--mobile .bookshelf::after {
-  display: none;
-}
-.site-page-layout[data-site-theme='christmas'] .shelf-page--mobile .shelf-board::after {
-  top: 48px;
+@media (max-width: 760px) {
+  .site-page-layout[data-site-theme='christmas'] .bookshelf::after {
+    display: none;
+  }
+  .site-page-layout[data-site-theme='christmas'] .shelf-board::after {
+    top: 48px;
+  }
 }
 .site-page-layout[data-site-theme='christmas'] .shelf-board::before {
   content: '';

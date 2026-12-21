@@ -287,9 +287,9 @@ useSeoMeta({
 
 <template>
   <NotFoundState v-if="pageStatus === 404" @home="navigateTo('/classify')" />
-  <div v-else class="category-results" :class="{ 'category-results--mobile': isMobile }">
+  <div v-else class="category-results">
     <section class="category-filter-bar" aria-label="作品筛选">
-      <div v-if="isMobile" class="mobile-filter-bar" role="group" aria-label="筛选条件">
+      <div class="mobile-filter-bar" role="group" aria-label="筛选条件">
         <button
           type="button"
           class="mobile-filter-tab"
@@ -339,7 +339,7 @@ useSeoMeta({
         </button>
       </div>
 
-      <div v-else class="filter-inner">
+      <div class="filter-inner">
         <div class="filter-toolbar">
           <div class="filter-toolbar-left">
             <div class="type-segment" role="group" aria-label="内容类型">
@@ -404,101 +404,103 @@ useSeoMeta({
       </div>
     </section>
 
-    <VBottomSheet
-      v-if="isMobile"
-      v-model="drawerOpen"
-      content-class="category-filter-sheet-content"
-    >
-      <div class="filter-sheet" role="dialog" :aria-labelledby="drawerTitleId">
-        <div class="filter-sheet-handle" aria-hidden="true" />
-        <header class="filter-sheet-header">
-          <h2 :id="drawerTitleId" class="filter-sheet-title">筛选作品</h2>
-          <button
-            type="button"
-            class="filter-sheet-close"
-            aria-label="关闭筛选"
-            @click="drawerOpen = false"
-          >
-            <VIcon icon="mdi:close" size="20" aria-hidden="true" />
-          </button>
-        </header>
-
-        <div class="filter-sheet-body">
-          <section class="sheet-section">
-            <h3 class="sheet-section-title">内容类型</h3>
-            <div class="sheet-grid sheet-grid--3">
-              <button
-                v-for="option in typeOptions"
-                :key="option.value"
-                type="button"
-                class="sheet-tile"
-                :aria-pressed="draftType === option.value"
-                @click="draftType = option.value"
-              >
-                {{ option.title }}
-              </button>
-            </div>
-          </section>
-
-          <section v-if="genreTags.length > 0" class="sheet-section">
-            <div class="sheet-section-head">
-              <h3 class="sheet-section-title">分类题材</h3>
-              <span class="sheet-section-hint">可多选</span>
-            </div>
-            <div class="sheet-grid">
-              <button
-                v-for="tag in genreTags"
-                :key="tag.id"
-                type="button"
-                class="sheet-tile"
-                :aria-pressed="draftGenreSet.has(tag.name)"
-                @click="toggleDraftGenre(tag.name)"
-              >
-                {{ tag.name }}
-              </button>
-            </div>
-          </section>
-
-          <section v-if="endingTags.length > 0" class="sheet-section">
-            <div class="sheet-section-head">
-              <h3 class="sheet-section-title">结局</h3>
-              <span class="sheet-section-hint">单选</span>
-            </div>
-            <div class="sheet-grid sheet-grid--3">
-              <button
-                v-for="tag in endingTags"
-                :key="tag.id"
-                type="button"
-                class="sheet-tile"
-                :aria-pressed="draftEnding === tag.name"
-                @click="toggleDraftEnding(tag.name)"
-              >
-                {{ tag.name }}
-              </button>
-            </div>
-          </section>
-        </div>
-
-        <footer class="filter-sheet-footer">
-          <div class="sheet-action-group">
+    <ClientOnly>
+      <VBottomSheet
+        v-if="isMobile"
+        v-model="drawerOpen"
+        content-class="category-filter-sheet-content"
+      >
+        <div class="filter-sheet" role="dialog" :aria-labelledby="drawerTitleId">
+          <div class="filter-sheet-handle" aria-hidden="true" />
+          <header class="filter-sheet-header">
+            <h2 :id="drawerTitleId" class="filter-sheet-title">筛选作品</h2>
             <button
               type="button"
-              class="sheet-action-btn sheet-action-btn--reset"
-              @click="resetDraft"
+              class="filter-sheet-close"
+              aria-label="关闭筛选"
+              @click="drawerOpen = false"
             >
-              重置
+              <VIcon icon="mdi:close" size="20" aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              class="sheet-action-btn sheet-action-btn--confirm"
-              @click="applyDrawer"
-            >
-              确认{{ draftActiveCount > 0 ? ` (${draftActiveCount})` : '' }}
-            </button>
+          </header>
+
+          <div class="filter-sheet-body">
+            <section class="sheet-section">
+              <h3 class="sheet-section-title">内容类型</h3>
+              <div class="sheet-grid sheet-grid--3">
+                <button
+                  v-for="option in typeOptions"
+                  :key="option.value"
+                  type="button"
+                  class="sheet-tile"
+                  :aria-pressed="draftType === option.value"
+                  @click="draftType = option.value"
+                >
+                  {{ option.title }}
+                </button>
+              </div>
+            </section>
+
+            <section v-if="genreTags.length > 0" class="sheet-section">
+              <div class="sheet-section-head">
+                <h3 class="sheet-section-title">分类题材</h3>
+                <span class="sheet-section-hint">可多选</span>
+              </div>
+              <div class="sheet-grid">
+                <button
+                  v-for="tag in genreTags"
+                  :key="tag.id"
+                  type="button"
+                  class="sheet-tile"
+                  :aria-pressed="draftGenreSet.has(tag.name)"
+                  @click="toggleDraftGenre(tag.name)"
+                >
+                  {{ tag.name }}
+                </button>
+              </div>
+            </section>
+
+            <section v-if="endingTags.length > 0" class="sheet-section">
+              <div class="sheet-section-head">
+                <h3 class="sheet-section-title">结局</h3>
+                <span class="sheet-section-hint">单选</span>
+              </div>
+              <div class="sheet-grid sheet-grid--3">
+                <button
+                  v-for="tag in endingTags"
+                  :key="tag.id"
+                  type="button"
+                  class="sheet-tile"
+                  :aria-pressed="draftEnding === tag.name"
+                  @click="toggleDraftEnding(tag.name)"
+                >
+                  {{ tag.name }}
+                </button>
+              </div>
+            </section>
           </div>
-        </footer>
-      </div>
-    </VBottomSheet>
+
+          <footer class="filter-sheet-footer">
+            <div class="sheet-action-group">
+              <button
+                type="button"
+                class="sheet-action-btn sheet-action-btn--reset"
+                @click="resetDraft"
+              >
+                重置
+              </button>
+              <button
+                type="button"
+                class="sheet-action-btn sheet-action-btn--confirm"
+                @click="applyDrawer"
+              >
+                确认{{ draftActiveCount > 0 ? ` (${draftActiveCount})` : '' }}
+              </button>
+            </div>
+          </footer>
+        </div>
+      </VBottomSheet>
+    </ClientOnly>
 
     <div v-if="showInitialLoading" class="category-loading" role="status">
       <VProgressCircular indeterminate :size="28" :width="2" />
@@ -538,8 +540,18 @@ useSeoMeta({
   min-height: 100vh;
   background: #eee3d3;
 }
-.category-results--mobile {
-  --shelf-header-height: 0px;
+@media (max-width: 760px) {
+  .category-results {
+    --shelf-header-height: 0px;
+  }
+  .filter-inner {
+    display: none;
+  }
+}
+@media (min-width: 761px) {
+  .mobile-filter-bar {
+    display: none;
+  }
 }
 .category-filter-bar {
   background: #f8efe1;

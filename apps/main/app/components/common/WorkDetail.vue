@@ -5,11 +5,11 @@ import type { UserReadingProgressSummary } from '@moelian/contracts/user';
 
 const props = defineProps<{
   workId: number | null;
-  mobile?: boolean;
   recommendedTitle: string;
   contentType: 'manga' | 'novel';
 }>();
 
+const { isMobile } = useDevice();
 const { themeConfig } = useSiteTheme();
 const validWorkId = computed(() => props.workId !== null);
 const workId = computed(() => props.workId ?? 0);
@@ -115,7 +115,7 @@ const {
   openSheet: openDescriptionSheet,
 } = useWorkDescriptionPreview({
   elementRef: descriptionElement,
-  mobile: () => props.mobile,
+  mobile: isMobile,
   sourceKey: workId,
   title: () => workDetail.value?.title,
   description: () => workDetail.value?.description,
@@ -243,11 +243,7 @@ useSeoMeta({
     @retry="refresh()"
     @home="navigateTo(`/${props.contentType}`)"
   />
-  <div
-    v-else
-    class="detail-main-container"
-    :class="{ 'detail-main-container--mobile': props.mobile }"
-  >
+  <div v-else class="detail-main-container">
     <main class="detail-left-panel">
       <section
         :key="workId"
@@ -439,7 +435,7 @@ useSeoMeta({
                 </span>
               </p>
               <WorkDescriptionExpand
-                v-if="props.mobile && isDescriptionTruncated"
+                v-if="isMobile && isDescriptionTruncated"
                 :expanded="isDescriptionExpanded"
                 @expand="openDescriptionSheet"
               />
@@ -537,7 +533,6 @@ useSeoMeta({
         :key="workId"
         :chapters="sortedChapterList"
         :content-type="props.contentType"
-        :mobile="props.mobile"
       />
       <VSkeletonLoader v-else type="heading, list-item-three-line" />
     </main>
@@ -546,7 +541,6 @@ useSeoMeta({
       :works="recommendationsData"
       :content-type="props.contentType"
       :title="props.recommendedTitle"
-      :mobile="props.mobile"
       :pending="recommendationPending"
       :error="recommendationError"
       @retry="refreshRecommendations()"
@@ -1090,16 +1084,6 @@ useSeoMeta({
     transform: none;
   }
 }
-.detail-main-container--mobile .detail-action-row {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-  width: 100%;
-}
-.detail-main-container--mobile .btn-shelf {
-  width: 100%;
-  height: 44px !important;
-}
 @media (max-width: 960px) {
   .detail-main-container {
     flex-direction: column;
@@ -1354,108 +1338,6 @@ useSeoMeta({
 .detail-right-panel {
   align-items: flex-start;
 }
-.detail-main-container--mobile {
-  flex-direction: column;
-  padding: 24px 12px;
-  min-height: 0;
-  gap: 24px;
-}
-.detail-main-container--mobile .detail-left-panel {
-  width: 100%;
-  padding-right: 0;
-  gap: 24px;
-}
-.detail-main-container--mobile .detail-main-card {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  padding: 5px;
-  border-width: 4px;
-  border-radius: 9px;
-}
-.detail-main-container--mobile .detail-main-card .detail-cover-wrapper {
-  padding: 32px 30px 62px;
-  min-height: 360px;
-  border-radius: 2px 2px 0 0;
-}
-.detail-main-container--mobile .detail-main-card .detail-cover-inner {
-  width: 80%;
-  max-width: 240px;
-}
-.detail-main-container--mobile .detail-cover-wrapper::after {
-  top: auto;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  width: 100%;
-  height: 28px;
-  background: linear-gradient(transparent, rgba(124, 88, 72, 0.13));
-}
-.detail-main-container--mobile .notebook-binding {
-  position: relative;
-  left: auto;
-  top: auto;
-  bottom: auto;
-  width: 100%;
-  height: 24px;
-  transform: none;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-evenly;
-}
-.detail-main-container--mobile .notebook-ring {
-  width: 39px;
-  height: 24px;
-  transform: rotate(90deg);
-  flex-shrink: 1;
-}
-.detail-main-container--mobile .detail-main-card .detail-info-wrapper {
-  padding: 36px 18px 24px;
-  border-width: 2px;
-  border-radius: 0 0 2px 2px;
-}
-.detail-main-container--mobile .detail-title-row {
-  gap: 8px;
-  margin-bottom: 20px;
-}
-.detail-main-container--mobile .yuri-title {
-  font-size: 24px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.detail-main-container--mobile .share-btn {
-  padding: 0 8px !important;
-  font-size: 12px !important;
-}
-.detail-main-container--mobile .detail-info-item-full {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  margin-bottom: 20px;
-}
-.detail-main-container--mobile .detail-info-content .info-content {
-  overflow-wrap: anywhere;
-}
-.detail-main-container--mobile .line-clamp-4 {
-  min-height: 0;
-}
-.detail-main-container--mobile .detail-action-button {
-  justify-content: center;
-}
-.detail-main-container--mobile .start-read-btn {
-  flex: none;
-  width: 100%;
-  padding-inline: 12px !important;
-}
-.detail-main-container--mobile .notebook-page-footer {
-  left: 18px;
-  right: 18px;
-  bottom: 16px;
-}
-.detail-main-container--mobile .detail-right-panel {
-  width: 100%;
-  padding-left: 0;
-}
 @keyframes notebook-open-top {
   from {
     transform: perspective(1000px) rotateX(-50deg);
@@ -1480,30 +1362,6 @@ useSeoMeta({
     transform: scaleY(1);
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .detail-main-container--mobile .notebook-opening .detail-cover-wrapper {
-    transform-origin: center bottom;
-    animation-name: notebook-open-top;
-  }
-  .detail-main-container--mobile .notebook-opening .detail-info-wrapper {
-    transform-origin: center top;
-    animation-name: notebook-open-bottom;
-  }
-  .detail-main-container--mobile .notebook-opening .notebook-binding {
-    animation-name: notebook-open-rings-mobile;
-  }
-}
-.detail-main-container--mobile {
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: clip;
-}
-.detail-main-container--mobile .detail-left-panel,
-.detail-main-container--mobile .detail-right-panel,
-.detail-main-container--mobile .detail-main-card {
-  min-width: 0;
-  max-width: 100%;
-}
 .notebook-doodle {
   display: block;
   object-fit: contain;
@@ -1527,18 +1385,6 @@ useSeoMeta({
   aspect-ratio: 1;
   flex-shrink: 0;
   align-self: flex-end;
-}
-.detail-main-container--mobile .detail-main-card .detail-cover-wrapper {
-  padding-bottom: 104px;
-}
-.detail-main-container--mobile .notebook-doodle--cover {
-  right: 24px;
-  bottom: 30px;
-  width: 64px;
-  height: 64px;
-}
-.detail-main-container--mobile .notebook-doodle--info {
-  display: none;
 }
 .detail-loading-card {
   min-height: 560px;
@@ -1568,12 +1414,157 @@ useSeoMeta({
 .detail-loading-card :deep(.v-skeleton-loader) {
   background-color: transparent;
 }
-.detail-main-container--mobile .detail-loading-card {
-  min-height: 0;
-}
-.detail-main-card .detail-cover-wrapper,
-.detail-main-container--mobile .detail-main-card .detail-cover-wrapper {
+.detail-main-card .detail-cover-wrapper {
   position: relative;
   padding-top: 60px;
+}
+@media (max-width: 760px) {
+  .detail-main-container {
+    flex-direction: column;
+    padding: 24px 12px;
+    min-height: 0;
+    gap: 24px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  .detail-left-panel {
+    width: 100%;
+    padding-right: 0;
+    gap: 24px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .detail-right-panel {
+    width: 100%;
+    padding-left: 0;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .detail-main-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 5px;
+    border-width: 4px;
+    border-radius: 9px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .detail-main-card .detail-cover-wrapper {
+    position: relative;
+    padding: 60px 30px 104px;
+    min-height: 360px;
+    border-radius: 2px 2px 0 0;
+  }
+  .detail-main-card .detail-cover-inner {
+    width: 80%;
+    max-width: 240px;
+  }
+  .detail-cover-wrapper::after {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: 28px;
+    background: linear-gradient(transparent, rgba(124, 88, 72, 0.13));
+  }
+  .notebook-binding {
+    position: relative;
+    left: auto;
+    top: auto;
+    bottom: auto;
+    width: 100%;
+    height: 24px;
+    transform: none;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-evenly;
+  }
+  .notebook-ring {
+    width: 39px;
+    height: 24px;
+    transform: rotate(90deg);
+    flex-shrink: 1;
+  }
+  .detail-main-card .detail-info-wrapper {
+    padding: 36px 18px 24px;
+    border-width: 2px;
+    border-radius: 0 0 2px 2px;
+  }
+  .detail-title-row {
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+  .yuri-title {
+    font-size: 24px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .share-btn {
+    padding: 0 8px !important;
+    font-size: 12px !important;
+  }
+  .detail-info-item-full {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin-bottom: 20px;
+  }
+  .detail-info-content .info-content {
+    overflow-wrap: anywhere;
+  }
+  .line-clamp-4 {
+    min-height: 0;
+  }
+  .detail-action-button {
+    justify-content: center;
+  }
+  .detail-action-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+  }
+  .start-read-btn {
+    flex: none;
+    width: 100%;
+    padding-inline: 12px !important;
+  }
+  .btn-shelf {
+    width: 100%;
+    height: 44px !important;
+  }
+  .notebook-page-footer {
+    left: 18px;
+    right: 18px;
+    bottom: 16px;
+  }
+  .notebook-doodle--cover {
+    right: 24px;
+    bottom: 30px;
+    width: 64px;
+    height: 64px;
+  }
+  .notebook-doodle--info {
+    display: none;
+  }
+  .detail-loading-card {
+    min-height: 0;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .notebook-opening .detail-cover-wrapper {
+    transform-origin: center bottom;
+    animation-name: notebook-open-top;
+  }
+  .notebook-opening .detail-info-wrapper {
+    transform-origin: center top;
+    animation-name: notebook-open-bottom;
+  }
+  .notebook-opening .notebook-binding {
+    animation-name: notebook-open-rings-mobile;
+  }
 }
 </style>

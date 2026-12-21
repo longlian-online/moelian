@@ -1,15 +1,9 @@
 <script setup lang="ts">
-defineProps<{ compact?: boolean }>();
 const { themeConfig } = useSiteTheme();
 </script>
 
 <template>
-  <NuxtLink
-    class="nav-brand"
-    :class="{ 'nav-brand--compact': compact }"
-    to="/manga"
-    aria-label="moelian，返回首页"
-  >
+  <NuxtLink class="nav-brand" to="/manga" aria-label="moelian，返回首页">
     <img class="brand-moelian" :src="themeConfig.logo" width="112" height="38" alt="moelian" />
   </NuxtLink>
 </template>
@@ -31,9 +25,5 @@ const { themeConfig } = useSiteTheme();
   outline: 2px solid #b78079;
   outline-offset: 4px;
   border-radius: 4px;
-}
-.nav-brand--compact .brand-moelian {
-  width: 86px;
-  height: 34px;
 }
 </style>

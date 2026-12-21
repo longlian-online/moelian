@@ -2,7 +2,6 @@
 defineSlots<{ default(): unknown }>();
 defineOptions({ name: 'DefaultLayout' });
 
-const { isMobile } = useDevice();
 const accountDialogStore = useUserAccountDialogStore();
 const {
   visible: descriptionSheetVisible,
@@ -24,16 +23,7 @@ useLayoutRootSurface();
 </script>
 
 <template>
-  <VApp
-    :data-site-theme="themeKey"
-    :class="[
-      'site-page-layout',
-      route.meta.layoutClass,
-      {
-        'with-bottom-nav': isMobile,
-      },
-    ]"
-  >
+  <VApp :data-site-theme="themeKey" :class="['site-page-layout', route.meta.layoutClass]">
     <ClientOnly>
       <SiteThemeAmbient v-if="themeConfig.ambientEffect === 'snow'" />
     </ClientOnly>
@@ -62,6 +52,6 @@ useLayoutRootSurface();
     />
     <LazyUserAccountDialog v-if="accountDialogStore.hasOpened" />
     <DesktopFooter v-if="!route.meta.hideFooter" />
-    <SiteSectionNav v-if="isMobile" bottom />
+    <SiteSectionNav bottom />
   </VApp>
 </template>

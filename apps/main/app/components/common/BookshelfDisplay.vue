@@ -533,6 +533,43 @@ const handleEditItemClick = (workId: number) => {
   cursor: pointer;
 }
 
+@media (max-width: 760px) {
+  .shelf-display .bookshelf {
+    padding-top: var(--shelf-header-height, 22px) !important;
+    padding-bottom: 48px !important;
+  }
+
+  .shelf-display .bookshelf::before {
+    height: var(--shelf-header-height, 22px);
+  }
+
+  .shelf-display .bookshelf .cards-grid,
+  .shelf-display:not(.shelf-page--mobile) .cards-grid {
+    --shelf-book-height: clamp(160px, calc(70vw - 36px), 320px);
+    padding: 26px 20px 0;
+  }
+
+  .shelf-display .shelf-books-grid,
+  .shelf-display:not(.shelf-page--mobile) .shelf-books-grid,
+  .shelf-display .shelf-labels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .shelf-display .shelf-labels {
+    padding: 0 20px;
+  }
+
+  .shelf-display .shelf-board {
+    height: 54px;
+  }
+
+  .shelf-display .shelf-bracket,
+  .shelf-display .shelf-bookmark {
+    display: none;
+  }
+}
+
 /* Safari 3D 兼容规则仅限书架展示容器，避免影响详情、推荐等复用书体。 */
 .safari-book3d-workaround :deep(.book-3d-home .book-body) {
   transform: translateZ(0);
