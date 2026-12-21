@@ -82,7 +82,7 @@ export const formatRootSurfaceStyle = (surface: RootSurface): string => {
 export const useLayoutRootSurface = () => {
   const theme = useTheme();
   const route = useRoute();
-  const { applyReaderTheme, themeChoice } = useReaderTheme();
+  const { activateReaderTheme, themeChoice } = useReaderTheme();
   const surfaceOverrides = ref<Array<RootSurfaceOverrideEntry>>([]);
   provide(ROOT_SURFACE_OVERRIDES_KEY, surfaceOverrides);
 
@@ -98,10 +98,10 @@ export const useLayoutRootSurface = () => {
   }));
 
   watch(
-    () => route.meta.readerTheme,
-    (mode) => {
+    [() => route.meta.readerTheme, themeChoice],
+    ([mode, choice]) => {
       if (mode === 'novel' || mode === 'setting') {
-        applyReaderTheme(themeChoice.value);
+        activateReaderTheme(choice);
       } else if (mode === 'manga') {
         void theme.change('dark');
       } else {

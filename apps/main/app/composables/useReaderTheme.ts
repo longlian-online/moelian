@@ -66,9 +66,32 @@ const READER_THEME_PRESETS = {
 export type ReaderThemeKey = keyof typeof READER_THEME_PRESETS;
 
 const DEFAULT_READER_THEME_KEY: ReaderThemeKey = 'green';
+const READER_THEME_STATE_KEY = 'moelian:reader-theme';
+const READER_THEME_COOKIE_NAME = 'reader-theme';
+const READER_THEME_COOKIE_OPTIONS = {
+  maxAge: 60 * 60 * 24 * 365,
+  sameSite: 'lax' as const,
+};
 
 const isReaderThemeKey = (key: string): key is ReaderThemeKey =>
   Object.hasOwn(READER_THEME_PRESETS, key);
+
+const useReaderThemeState = () =>
+  tryUseNuxtApp()
+    ? useState<ReaderThemeKey>(READER_THEME_STATE_KEY, () => DEFAULT_READER_THEME_KEY)
+    : ref<ReaderThemeKey>(DEFAULT_READER_THEME_KEY);
+
+export const syncReaderThemeFromCookie = () => {
+  if (!import.meta.client) return;
+  const themeChoice = useReaderThemeState();
+  const cookie = useCookie<string | undefined>(READER_THEME_COOKIE_NAME, {
+    ...READER_THEME_COOKIE_OPTIONS,
+    readonly: true,
+  });
+  if (typeof cookie.value === 'string' && isReaderThemeKey(cookie.value)) {
+    themeChoice.value = cookie.value;
+  }
+};
 
 export const resolveReaderThemeSurface = (
   key: string,
@@ -83,17 +106,12 @@ export const resolveReaderThemeSurface = (
 
 export const useReaderTheme = () => {
   const theme = useTheme();
+  const nuxtApp = tryUseNuxtApp();
+  const themeChoice = useReaderThemeState();
 
-  const themeChoice = useCookie<ReaderThemeKey>('reader-theme', {
-    maxAge: 60 * 60 * 24 * 365,
-    sameSite: 'lax',
-    default: () => DEFAULT_READER_THEME_KEY,
-  });
-
-  const applyReaderTheme = (key: ReaderThemeKey) => {
+  const activateReaderTheme = (key: ReaderThemeKey) => {
     const validKey = isReaderThemeKey(key) ? key : DEFAULT_READER_THEME_KEY;
     const preset = READER_THEME_PRESETS[validKey];
-
     const themeName = `reader-theme-${validKey}`;
 
     if (!theme.themes.value[themeName]) {
@@ -112,8 +130,31 @@ export const useReaderTheme = () => {
       };
     }
     void theme.change(themeName);
-    themeChoice.value = validKey;
   };
 
-  return { themeChoice, applyReaderTheme, READER_THEME_PRESETS };
+  const applyReaderTheme = (key: ReaderThemeKey) => {
+    const validKey = isReaderThemeKey(key) ? key : DEFAULT_READER_THEME_KEY;
+    activateReaderTheme(validKey);
+    themeChoice.value = validKey;
+    if (!import.meta.client) return;
+    const write = () => {
+      const cookie = useCookie<ReaderThemeKey>(
+        READER_THEME_COOKIE_NAME,
+        READER_THEME_COOKIE_OPTIONS,
+      );
+      cookie.value = validKey;
+    };
+    if (nuxtApp) {
+      void nuxtApp.runWithContext(write);
+    } else {
+      write();
+    }
+  };
+
+  return {
+    themeChoice: readonly(themeChoice),
+    activateReaderTheme,
+    applyReaderTheme,
+    READER_THEME_PRESETS,
+  };
 };

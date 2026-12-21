@@ -95,8 +95,8 @@ const handleToggleShelf = async () => {
 const showShareDialog = ref(false);
 const hasOpenedShare = ref(false);
 const descriptionElement = useTemplateRef<HTMLElement>('descriptionElement');
-const requestUrl = useRequestURL();
-const shareUrl = computed(() => `${requestUrl.origin}/${props.contentType}/${workId.value}`);
+const siteOrigin = useSiteOrigin();
+const shareUrl = computed(() => `${siteOrigin.value}/${props.contentType}/${workId.value}`);
 
 const publicApi = usePublicApi();
 const { data, pending, status, error, refresh } = await useAsyncData(
@@ -231,7 +231,7 @@ useSeoMeta({
       : '在线查看作品简介与最新章节。',
   ogTitle: () => workDetail.value?.title,
   ogDescription: () => workDetail.value?.description,
-  ogImage: () => workDetail.value?.coverUrl ?? `${requestUrl.origin}${publicAssets.defaultCover}`,
+  ogImage: () => workDetail.value?.coverUrl ?? `${siteOrigin.value}${publicAssets.defaultCover}`,
 });
 </script>
 

@@ -34,7 +34,9 @@ useLayoutRootSurface();
       },
     ]"
   >
-    <SiteThemeAmbient v-if="themeConfig.ambientEffect === 'snow'" />
+    <ClientOnly>
+      <SiteThemeAmbient v-if="themeConfig.ambientEffect === 'snow'" />
+    </ClientOnly>
     <SiteThemePullSwitch v-if="hasSeasonalTheme" />
     <AppDrawer />
     <Transition name="fade">

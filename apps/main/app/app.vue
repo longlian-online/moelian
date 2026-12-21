@@ -1,9 +1,16 @@
 <script setup lang="ts">
-const TRAILING_SLASH_REGEX = /\/$/;
-
 const route = useRoute();
 const requestUrl = useRequestURL();
 const config = useRuntimeConfig();
+const siteOrigin = useSiteOrigin();
+
+const resolveHostname = (origin: string, fallback: string) => {
+  try {
+    return new URL(origin).hostname || fallback;
+  } catch {
+    return fallback;
+  }
+};
 
 const umamiWebsiteId = config.public.umamiWebsiteId.trim();
 const umamiScriptUrl = config.public.umamiScriptUrl.trim();
@@ -18,7 +25,7 @@ if (umamiWebsiteId && umamiScriptUrl) {
         'data-website-id': umamiWebsiteId,
         'data-errors': 'true',
         'data-release': config.public.appVersion,
-        'data-environment': requestUrl.hostname,
+        'data-environment': resolveHostname(siteOrigin.value, requestUrl.hostname),
       },
     ],
   });
@@ -28,11 +35,6 @@ if (umamiWebsiteId && umamiScriptUrl) {
     });
   }
 }
-
-const siteOrigin = computed(() => {
-  const configuredUrl = config.public.siteUrl.trim();
-  return (configuredUrl || requestUrl.origin).replace(TRAILING_SLASH_REGEX, '');
-});
 
 const canonicalUrl = computed(() => `${siteOrigin.value}${route.path === '/' ? '/' : route.path}`);
 
