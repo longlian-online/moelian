@@ -6,6 +6,7 @@ import { useAvatarUpload } from '~/composables/useAvatarUpload';
 
 type Api = NonNullable<Parameters<typeof useAvatarUpload>[1]>;
 type Session = NonNullable<Parameters<typeof useAvatarUpload>[2]>;
+type CaptureException = NonNullable<NonNullable<Window['umami']>['captureException']>;
 
 const avatarUrl = 'https://cdn.example.com/Avatar/new.webp';
 
@@ -52,6 +53,71 @@ it.each([
   const { uploadAvatar, canvas, create } = fixture(image);
   await expect(uploadAvatar(canvas, 'a')).rejects.toThrow('头像处理失败');
   expect(create).not.toHaveBeenCalled();
+});
+
+it('头像编码失败时在申请上传地址前上报一次', async () => {
+  const { uploadAvatar, canvas, create, toBlob } = fixture();
+  const captureException = vi.fn<CaptureException>();
+  vi.stubGlobal('umami', { captureException });
+  toBlob.mockImplementationOnce((done) => done(null));
+  await expect(uploadAvatar(canvas, 'private-crop')).rejects.toThrow('头像');
+  expect(create).not.toHaveBeenCalled();
+  expect(captureException).toHaveBeenCalledExactlyOnceWith(
+    expect.any(Error),
+    expect.objectContaining({ tags: { feature: 'avatar', stage: 'encode', reason: 'Error' } }),
+  );
+});
+
+it('直传失败只上报阶段和状态，统计脚本故障不影响原有提示', async () => {
+  const { uploadAvatar, canvas, put } = fixture();
+  const captureException = vi.fn<CaptureException>().mockRejectedValue(new Error('统计不可用'));
+  vi.stubGlobal('umami', { captureException });
+  put.mockResolvedValueOnce(new Response(null, { status: 403 }));
+  await expect(uploadAvatar(canvas, 'private-crop')).rejects.toThrow('头像上传失败');
+  expect(captureException).toHaveBeenCalledExactlyOnceWith(
+    expect.any(Error),
+    expect.objectContaining({
+      tags: { feature: 'avatar', stage: 'upload', reason: 'Error', status: 403 },
+    }),
+  );
+});
+
+it('区分签名与绑定失败，过滤会话过期和原始错误中的隐私数据', async () => {
+  const { uploadAvatar, canvas, create, update } = fixture();
+  const captureException = vi.fn<CaptureException>();
+  vi.stubGlobal('umami', { captureException });
+  const failure = new TypeError('https://example.com/file?sign=private');
+  failure.name = 'private';
+  create.mockRejectedValueOnce(failure);
+  await expect(uploadAvatar(canvas, 'a')).rejects.toBe(failure);
+  update.mockRejectedValueOnce(failure).mockRejectedValueOnce(new ORPCError('UNAUTHORIZED'));
+  await expect(uploadAvatar(canvas, 'a')).rejects.toBe(failure);
+  await expect(uploadAvatar(canvas, 'a')).rejects.toBeInstanceOf(ORPCError);
+  expect(captureException.mock.calls.map(([, options]) => options.tags.stage)).toEqual([
+    'sign',
+    'bind',
+  ]);
+  for (const [error, options] of captureException.mock.calls) {
+    expect(error.message).not.toContain('private');
+    expect(JSON.stringify(options)).not.toContain('private');
+  }
+});
+
+it('取消上传时跳过错误上报，超时则记录失败阶段', async () => {
+  const { uploadAvatar, canvas, put } = fixture();
+  const captureException = vi.fn<CaptureException>();
+  vi.stubGlobal('umami', { captureException });
+  const abort = new DOMException('取消', 'AbortError');
+  const timeout = new DOMException('超时', 'TimeoutError');
+  put.mockRejectedValueOnce(abort).mockRejectedValueOnce(timeout);
+  await expect(uploadAvatar(canvas, 'a')).rejects.toBe(abort);
+  await expect(uploadAvatar(canvas, 'a')).rejects.toBe(timeout);
+  expect(captureException).toHaveBeenCalledExactlyOnceWith(
+    expect.any(Error),
+    expect.objectContaining({
+      tags: { feature: 'avatar', stage: 'upload', reason: 'TimeoutError' },
+    }),
+  );
 });
 
 it('绑定失败后重试相同裁剪只上传一次，成功后刷新头像', async () => {

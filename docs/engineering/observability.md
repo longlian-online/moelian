@@ -1,8 +1,28 @@
-# 服务端可观测性架构与规范
+# 主站与 API 可观测性
 
-本文档定义 `@moelian/api`（NestJS 12 + Winston + OpenTelemetry v3）的日志输出、敏感信息脱敏、请求上下文关联、链路追踪与指标采集契约。
+主站通过 Umami 记录浏览器异常，API 通过 Winston 和 OpenTelemetry 记录服务端请求、日志、指标与链路。看板入口见[常用项目工具与环境入口](./environments.md)。
 
-## 初始化与生命周期边界
+## 主站前端异常（Umami Errors）
+
+同时设置 `NUXT_PUBLIC_UMAMI_WEBSITE_ID` 和 `NUXT_PUBLIC_UMAMI_SCRIPT_URL` 后，[app.vue](../../apps/main/app/app.vue) 通过 `data-errors="true"` 开启脚本的异常采集。任一项留空时主站跳过脚本加载，配置位置见[部署文档](./deployment.md)。按 `environment`（访问主机名）区分测试服和正式服，按 `release`（主站包版本）核对受影响的版本。
+
+- **浏览器和 Vue 异常**。脚本加载后自动监听未捕获的脚本异常和未处理的 Promise 拒绝。Nuxt 的 `vue:error` 钩子补充组件异常，标记 `feature=vue`。异常消息和堆栈可能被采集，抛错时避免拼入用户输入、凭据或预签名地址。
+- **已处理的业务异常**。页面捕获错误并提示读者后，需要在能确定失败阶段的位置调用 [`captureClientError`](../../apps/main/app/composables/useAnalytics.ts)。使用固定错误消息和受控标签，保留原有提示与重试流程。统计脚本被拦截或上报失败时，业务操作仍可继续。
+
+### 排查头像保存失败
+
+在 Umami 的 Errors 中查找 `Avatar upload failed`，结合 `feature=avatar`、`stage`、`reason` 和可用的 `status` 定位失败环节。对照[头像上传逻辑](../../apps/main/app/composables/useAvatarUpload.ts)和[读者账号流程](./user-accounts.md)排查。
+
+| `stage`  | 失败环节           | 优先检查                                         |
+| -------- | ------------------ | ------------------------------------------------ |
+| `encode` | Canvas 编码        | 浏览器、操作系统和导出格式。此时尚未请求上传地址 |
+| `sign`   | 申请上传地址       | 同一时间段的 `POST /user/avatar/upload` 日志     |
+| `upload` | 浏览器直传对象存储 | PUT 状态码、跨域配置和超时。请求直接发往存储服务 |
+| `bind`   | 绑定头像           | `POST /user/avatar/update` 的资源校验和转码结果  |
+
+头像上报仅使用固定阶段、已知错误类别和状态码，跳过主动取消、会话过期和选图校验提示。排查时先确认脚本已加载且提供 `captureException`，再在测试环境检查发往 Umami 的 `POST /api/send` 中是否有 `type=error` 的请求。上报内容应排除原图、裁剪参数、用户信息及签名地址。
+
+## API 初始化与生命周期边界
 
 - **预加载入口**：生产容器通过 `node --enable-source-maps --import ./dist/instrumentation.mjs ./dist/main.mjs` 在加载 NestJS 与 Node HTTP 模块前初始化 OpenTelemetry（`apps/api/src/instrumentation.ts`）。`ObservabilityModule`（`@Global()`）在构造期幂等调用 `initializeTelemetry()`，并在 `onApplicationShutdown` 调用 `shutdownTelemetry()` 刷新队列并关闭 SDK。
 - **按信号独立开关**：默认 `OTEL_LOGS_EXPORTER`、`OTEL_TRACES_EXPORTER`、`OTEL_METRICS_EXPORTER` 均为 `none`（`OTEL_SDK_DISABLED=true` 可全局关闭），未开启任何信号时跳过 SDK 初始化。

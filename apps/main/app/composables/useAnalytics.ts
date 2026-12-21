@@ -12,9 +12,22 @@ declare global {
   interface Window {
     umami?: {
       track: (name: string, data?: Record<string, string | number>) => unknown;
+      captureException?: (
+        error: Error,
+        options: { tags: Record<string, string | number> },
+      ) => unknown;
     };
   }
 }
+
+export const captureClientError = async (error: Error, tags: Record<string, string | number>) => {
+  if (import.meta.server || error.name === 'AbortError') return;
+  try {
+    await window.umami?.captureException?.(error, { tags });
+  } catch {
+    // pass
+  }
+};
 
 /** 统计脚本可能延迟载入或被拦截，埋点失败不影响用户操作。 */
 const trackUmami = async (...event: [name: string, data?: Record<string, string | number>]) => {

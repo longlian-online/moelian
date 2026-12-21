@@ -84,7 +84,7 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 docker build --load -f apps/main/Dockerfile --target runtime -t moelian-main:local .
 ```
 
-- **运行期环境变量**（均在容器启动时注入，构建镜像无需传参）：`NUXT_PUBLIC_API_BASE_URL`（公网后端地址）、`NUXT_PUBLIC_SITE_URL`（公开站点地址）、`NUXT_API_INTERNAL_BASE_URL`（可选，SSR 走集群内网调用后端）、`NUXT_PUBLIC_UMAMI_WEBSITE_ID` / `NUXT_PUBLIC_UMAMI_SCRIPT_URL`（可选，Umami 统计站点 ID 与脚本地址，任一项留空则关闭上报）。
+- **运行期环境变量**（均在容器启动时注入，构建镜像无需传参）：`NUXT_PUBLIC_API_BASE_URL`（公网后端地址）、`NUXT_PUBLIC_SITE_URL`（公开站点地址）、`NUXT_API_INTERNAL_BASE_URL`（可选，SSR 走集群内网调用后端）、`NUXT_PUBLIC_UMAMI_WEBSITE_ID` / `NUXT_PUBLIC_UMAMI_SCRIPT_URL`（可选，Umami 站点 ID 与脚本地址，任一项留空则关闭访问统计和[前端异常采集](./observability.md)）。
 
 ## 四、`sit` 测试环境 EdgeOne Makers 配置
 
@@ -102,7 +102,7 @@ docker build --load -f apps/main/Dockerfile --target runtime -t moelian-main:loc
 | ------------------- | ------------------------------ | -------------- | -------------------------------------------------------------- |
 | `sit-moelian-main`  | `NUXT_PUBLIC_API_BASE_URL`     | 运行期         | 公开阅读主站调用后端的公网 HTTPS 地址                          |
 | `sit-moelian-main`  | `NUXT_PUBLIC_SITE_URL`         | 运行期         | 站点公开地址，用于 `robots.txt`、`sitemap.xml` 与 canonical    |
-| `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_WEBSITE_ID` | 运行期（可选） | Umami 统计站点 ID，与脚本地址同时配置时开启，留空关闭          |
+| `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_WEBSITE_ID` | 运行期（可选） | Umami 站点 ID，与脚本地址同时配置时开启统计和异常采集          |
 | `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_SCRIPT_URL` | 运行期（可选） | Umami 统计脚本完整地址（如 `https://.../script.js`），留空关闭 |
 | `sit-moelian-admin` | `VITE_API_BASE_URL`            | 构建期         | 站务后台调用后端的公网 HTTPS 地址（修改后需重跑部署）          |
 | `sit-moelian-admin` | `VITE_MAIN_SITE_URL`           | 构建期         | 后台预览跳转主站地址（修改后需重跑部署）                       |
