@@ -1,3 +1,4 @@
+import manifest from './package.json' with { type: 'json' };
 import { TIP_CUSTOM_ICONS } from './shared/constants/tip-icons.ts';
 import { VUETIFY_ICON_ALIAS_NAMES } from './shared/constants/vuetify-icons.ts';
 
@@ -131,6 +132,7 @@ export default defineNuxtConfig({
     apiInternalBaseUrl: '',
     public: {
       appName: 'moelian',
+      appVersion: manifest.version,
       umamiWebsiteId: '',
       umamiScriptUrl: '',
       siteUrl: 'https://moelian.longlian.online',

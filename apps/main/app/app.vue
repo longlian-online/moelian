@@ -16,9 +16,17 @@ if (umamiWebsiteId && umamiScriptUrl) {
         defer: true,
         src: umamiScriptUrl,
         'data-website-id': umamiWebsiteId,
+        'data-errors': 'true',
+        'data-release': config.public.appVersion,
+        'data-environment': requestUrl.hostname,
       },
     ],
   });
+  if (import.meta.client) {
+    useNuxtApp().hook('vue:error', (error) => {
+      if (error instanceof Error) void captureClientError(error, { feature: 'vue' });
+    });
+  }
 }
 
 const siteOrigin = computed(() => {
