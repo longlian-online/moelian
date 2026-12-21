@@ -96,6 +96,7 @@ omake
 opendocument
 openxmlformats
 opfs
+oras
 orbstack
 oxfmt
 oxlint
