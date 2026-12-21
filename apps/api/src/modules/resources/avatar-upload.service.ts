@@ -47,6 +47,7 @@ export class AvatarUploadService {
     const bytes = await renderAvatar(
       await this.storage.getPresignedReadUrl(resource.key, 60),
       size,
+      resource.key,
     );
     // 正式对象不签发 PUT 地址；以 Deprecated 预登记确保上传或绑定事务失败时可被清理任务回收。
     const finalResource = await this.db.resource.create({

@@ -117,6 +117,7 @@ export type UserDeleteAccountBody = z.infer<typeof UserDeleteAccountBodySchema>;
 
 export const UserAvatarUploadBodySchema = z.strictObject({
   size: z.int().positive().lt(USER_AVATAR_MAX_BYTES),
+  ext: z.enum(['webp', 'png']).optional(),
 });
 export type UserAvatarUploadBody = z.infer<typeof UserAvatarUploadBodySchema>;
 

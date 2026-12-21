@@ -402,7 +402,7 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
       origin: MAIN_ORIGIN,
       cookie: `${USER_SESSION_COOKIE}=${token}`,
     };
-    const post = (url: string, payload?: Record<string, number>) =>
+    const post = (url: string, payload?: Record<string, number | string | undefined>) =>
       app.inject({
         method: 'POST',
         url,
@@ -445,7 +445,7 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
       .webp()
       .toBuffer();
 
-    const prepare = async (bytes: Buffer) => {
+    const prepare = async (bytes: Buffer, ext?: string) => {
       storage.headObject.mockResolvedValue({ size: bytes.length });
       vi.spyOn(globalThis, 'fetch').mockImplementation(
         async () =>
@@ -453,8 +453,9 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
             headers: { 'content-length': String(bytes.length) },
           }),
       );
-      const res = await post(upload, { size: bytes.length });
+      const res = await post(upload, { size: bytes.length, ext });
       expect(res.statusCode).toBe(200);
+      expect(res.json<{ url: string }>().url).toContain(`.${ext ?? 'webp'}?`);
       return res.json<{ id: number }>().id;
     };
 
@@ -516,7 +517,12 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
       expect((await post(update, { resourceId: first })).statusCode).toBe(400);
       await expect(resources.verify(activeFirst.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
-      const second = await prepare(image);
+      const png = await sharp({
+        create: { width: 512, height: 512, channels: 4, background: '#ff000080' },
+      })
+        .png()
+        .toBuffer();
+      const second = await prepare(png, 'png');
       // 模拟资料更新事务失败：临时资源维持 Pending 可直接重试，旧头像保持 Active
       await expect(
         testDb.db.$transaction(async (tx) => {
@@ -536,7 +542,17 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
       const replaced = await post(update, { resourceId: second });
       expect(storage.putObject).toHaveBeenCalledTimes(2);
       expect(replaced.statusCode).toBe(200);
-      expect(replaced.json<{ avatarUrl: string }>().avatarUrl).not.toBe(url);
+      const stored = storage.putObject.mock.calls[1];
+      expect(stored?.[2]).toBe('image/webp');
+      expect(await sharp(stored?.[1]).metadata()).toMatchObject({
+        format: 'webp',
+        width: 512,
+        height: 512,
+        hasAlpha: true,
+      });
+      const replacedUrl = replaced.json<{ avatarUrl: string }>().avatarUrl;
+      expect(replacedUrl.endsWith('.webp')).toBe(true);
+      expect(replacedUrl).not.toBe(url);
       expect((await resources.findById(activeFirst.id))?.status).toBe('Deprecated');
       expect((await resources.findById(second))?.status).toBe('Deprecated');
       const activeSecond = await testDb.db.resource.findFirstOrThrow({

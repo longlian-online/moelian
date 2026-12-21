@@ -5,7 +5,7 @@ import { AppError } from '#infra/errors/app-error.ts';
 import { AvatarUploadService } from '#modules/resources/avatar-upload.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
-import type { UserAvatarUploadOutput } from '@moelian/contracts/user';
+import type { UserAvatarUploadBody, UserAvatarUploadOutput } from '@moelian/contracts/user';
 import { ResourceType } from '@moelian/db';
 import type { DbClient, User } from '@moelian/db';
 
@@ -18,8 +18,11 @@ export class UserAvatarService {
     private readonly urls: ResourceUrlService,
   ) {}
 
-  createUpload(userId: number, size: number): Promise<UserAvatarUploadOutput> {
-    return this.resources.create({ type: ResourceType.Avatar, ext: 'webp', size }, userId);
+  createUpload(
+    userId: number,
+    { size, ext = 'webp' }: UserAvatarUploadBody,
+  ): Promise<UserAvatarUploadOutput> {
+    return this.resources.create({ type: ResourceType.Avatar, ext, size }, userId);
   }
 
   async updateAvatar(userId: number, sessionId: string, resourceId: number): Promise<string> {

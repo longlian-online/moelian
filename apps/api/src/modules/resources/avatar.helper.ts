@@ -7,7 +7,7 @@ import {
   USER_AVATAR_SIDE,
 } from '@moelian/contracts/user';
 
-export const renderAvatar = async (url: string, size: number): Promise<Buffer> => {
+export const renderAvatar = async (url: string, size: number, key: string): Promise<Buffer> => {
   if (size < 1 || size >= USER_AVATAR_MAX_BYTES) {
     throw new AppError('RESOURCE_INVALID');
   }
@@ -32,7 +32,8 @@ export const renderAvatar = async (url: string, size: number): Promise<Buffer> =
     const image = sharp(bytes, { limitInputPixels: USER_AVATAR_SIDE ** 2, failOn: 'warning' });
     const { format, width, height, pages } = await image.metadata();
     if (
-      format !== 'webp' ||
+      (format !== 'webp' && format !== 'png') ||
+      !key.endsWith(`.${format}`) ||
       width !== height ||
       width < USER_AVATAR_MIN_SIDE ||
       width > USER_AVATAR_SIDE ||
@@ -42,8 +43,12 @@ export const renderAvatar = async (url: string, size: number): Promise<Buffer> =
     }
     return await image.resize(USER_AVATAR_SIDE, USER_AVATAR_SIDE).webp({ quality: 90 }).toBuffer();
   } catch (cause) {
-    throw new AppError('RESOURCE_INVALID', '头像须为边长 128 至 512 像素的正方形静态 WebP 图片', {
-      cause,
-    });
+    throw new AppError(
+      'RESOURCE_INVALID',
+      '头像须为边长 128 至 512 像素的正方形静态 WebP 或 PNG 图片',
+      {
+        cause,
+      },
+    );
   }
 };

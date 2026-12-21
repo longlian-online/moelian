@@ -73,7 +73,10 @@ const save = async () => {
     emit('done');
     tip.success('头像已更新');
   } catch (cause: unknown) {
-    error.value = resolveOrpcErrorMessage(cause, '头像保存失败，请检查网络或重新选择图片。');
+    error.value =
+      cause instanceof AvatarEncodingError
+        ? cause.message
+        : resolveOrpcErrorMessage(cause, '头像保存失败，请稍后重试。');
   } finally {
     busy.value = false;
   }

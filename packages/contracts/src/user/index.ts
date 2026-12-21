@@ -218,7 +218,10 @@ const avatarRoute = (path: `/user/${string}`, summary: string) =>
       RESOURCE_NOT_UPLOADED: DOMAIN_ERRORS.RESOURCE_NOT_UPLOADED,
     });
 
-const createAvatarUpload = avatarRoute('/user/avatar/upload', '为当前用户签发 WebP 头像上传地址')
+const createAvatarUpload = avatarRoute(
+  '/user/avatar/upload',
+  '为当前用户签发 WebP 或 PNG 头像上传地址',
+)
   .input(z.object({ body: UserAvatarUploadBodySchema }))
   .output(UserAvatarUploadOutputSchema);
 
