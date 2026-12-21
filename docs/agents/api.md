@@ -47,6 +47,15 @@
 - **类型与动态条件真源**：带 `include`/`select` 的查询对象声明为 `satisfies Prisma.XxxInclude / XxxSelect` 并经 `Prisma.XxxGetPayload` 派生返回类型；写参用 `Pick<Model, ...>`（`Json` 列覆写为 `Prisma.InputJsonValue`）；可选标量直接透传 `undefined`；模糊匹配与排除统一复用 `@moelian/db` 导出的 `containsFilter` / `notFilter`。
 - **站点时区真源**：业务层、原生 SQL（`AT TIME ZONE ${SITE_TIME_ZONE}`）与 Cron 统一从 `@moelian/contracts/common` 引用 `SITE_TIME_ZONE` 与 `siteDayRange`，禁止硬编码 `'Asia/Shanghai'`。
 
+## 资源绑定与回收归属
+
+资源生命周期由后台定时 GC 独占负责；业务代码只维护业务对象自身与其资源引用字段，删除业务对象或替换关联资源时无需、也不得自行承担资源回收逻辑。
+
+- **业务对象必须显式持有资源引用**：任何使用对象存储资源的业务模型都必须声明指向 `Resource.id` 的资源引用外键字段（如 `cover_id`、`product_id`、`avatar_id`），多个资源位按槽位分列；禁止在业务表保存 `Resource.key`、公开 URL 或对象存储元数据副本，确保 GC 可枚举全部持有关系。
+- **业务代码不删除、不解绑资源**：业务模块不得显式删除 `Resource` 记录、直接改写资源状态或清理租期、调用释放辅助方法将旧资源置回 `Pending`，也不得直接清理对象存储对象；资源回收只允许在后台定时 GC 任务内发生。删除业务对象时只处理业务对象自身（如软删除 `deleted_at`），无需顺带处理资源。
+- **替换绑定只改业务外键**：业务对象需要替换绑定资源时，沿用既有核验/激活流程确认新资源可用后，直接改写业务对象的资源引用字段（不再需要该资源时置 `null`）；旧资源保持原样成为孤儿，统一由后台定时 GC 回收。
+- **孤儿资源 GC**：GC 按有效（未软删除）业务对象的资源引用判定存活，回收无人引用的孤儿资源（清理对象存储并删除 `Resource` 记录）；当前 `cleanup.expired_resources` 仅清理超时 `Pending` 上传资源，孤儿资源 GC 待补充，过渡期存量的显式释放调用不得继续扩散到新代码。
+
 ## 可执行门禁与运行时约定
 
 - **三道自动门禁**（随 `pnpm check` 与 `pnpm test` 执行）：`lint/boundaries.mts`（跨层导入边界）、`moelian/api-architecture`（模块封装、别名、装饰器与 `process.env` 禁令）、`tests/lint/api-architecture.spec.ts`（槽位白名单、目录级无环 DAG、`exports` 纯度、契约 100% `@Implement` 覆盖与表写归属矩阵）。
