@@ -41,7 +41,7 @@ COPY tsconfig.base.json ./
 COPY packages/contracts/src ./packages/contracts/src
 COPY packages/contracts/tsconfig.json ./packages/contracts/
 COPY packages/upload-engine/src ./packages/upload-engine/src
-COPY packages/upload-engine/tsconfig.json ./packages/upload-engine/
+COPY packages/upload-engine/tsconfig*.json ./packages/upload-engine/
 COPY apps/admin/index.html apps/admin/vite.config.ts ./apps/admin/
 COPY apps/admin/tsconfig.json apps/admin/tsconfig.app.json apps/admin/tsconfig.node.json ./apps/admin/
 COPY apps/admin/public ./apps/admin/public
