@@ -202,7 +202,7 @@ export class UserAuthController {
   @Implement(userContract.createAvatarUpload)
   createAvatarUpload(@RequiredCurrentUser() user: AuthUser) {
     return implement(userContract.createAvatarUpload).handler(({ input }) =>
-      this.userAuthService.createAvatarUpload(user.id, input.body.size),
+      this.userAuthService.createAvatarUpload(user.id, input.body),
     );
   }
 

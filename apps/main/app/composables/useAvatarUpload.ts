@@ -15,7 +15,10 @@ export const useAvatarUpload = (
   const uploadCrop = async (canvas: HTMLCanvasElement, cropKey: string) => {
     if (pending?.cropKey === cropKey) return pending.resourceId;
     const image = await encodeAvatar(canvas);
-    const { id: resourceId, url } = await api.createAvatarUpload({ body: { size: image.size } });
+    const ext = image.type === 'image/png' ? 'png' : 'webp';
+    const { id: resourceId, url } = await api.createAvatarUpload({
+      body: { size: image.size, ext },
+    });
     const response = await fetch(url, {
       method: 'PUT',
       body: image,

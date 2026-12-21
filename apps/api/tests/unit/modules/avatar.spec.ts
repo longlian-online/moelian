@@ -19,6 +19,6 @@ it.each([
     new Response(new Uint8Array(bytes), { headers: { 'content-length': String(bytes.length) } }),
   );
   await expect(
-    renderAvatar('https://cos.example.com/avatar.webp', bytes.length),
+    renderAvatar('https://cos.example.com/avatar.webp', bytes.length, 'Avatar/avatar.webp'),
   ).rejects.toMatchObject({ code: 'RESOURCE_INVALID' });
 });

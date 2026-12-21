@@ -163,6 +163,11 @@ describe('@moelian/contracts/user', () => {
       currentPassword: 'Password123',
     });
     expect(UserAvatarUploadBodySchema.parse({ size: 256 })).toEqual({ size: 256 });
+    expect(UserAvatarUploadBodySchema.parse({ size: 256, ext: 'png' })).toEqual({
+      size: 256,
+      ext: 'png',
+    });
+    expect(UserAvatarUploadBodySchema.safeParse({ size: 256, ext: 'jpg' }).success).toBe(false);
     expect(UserAvatarUploadBodySchema.safeParse({ size: USER_AVATAR_MAX_BYTES }).success).toBe(
       false,
     );

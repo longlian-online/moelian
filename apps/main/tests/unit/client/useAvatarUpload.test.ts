@@ -9,10 +9,9 @@ type Session = NonNullable<Parameters<typeof useAvatarUpload>[2]>;
 
 const avatarUrl = 'https://cdn.example.com/Avatar/new.webp';
 
-const fixture = () => {
+const fixture = (image: Blob | null = new Blob(['webp'], { type: 'image/webp' })) => {
   const canvas = document.createElement('canvas');
-  const image = new Blob(['webp'], { type: 'image/webp' });
-  vi.spyOn(canvas, 'toBlob').mockImplementation((done) => done(image));
+  const toBlob = vi.spyOn(canvas, 'toBlob').mockImplementation((done) => done(image));
   const put = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
   vi.stubGlobal('fetch', put);
   const create = vi.fn<Api['createAvatarUpload']>().mockResolvedValue({
@@ -26,12 +25,33 @@ const fixture = () => {
     refresh: vi.fn<Session['refresh']>().mockResolvedValue(null),
     setAvatar: vi.fn<Session['setAvatar']>(),
   };
-  return { ...useAvatarUpload(3, api, session), session, canvas, put, create, update };
+  return { ...useAvatarUpload(3, api, session), session, canvas, toBlob, put, create, update };
 };
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it.each(['webp', 'png'])('按画布实际导出的 %s 格式签名并直传裁剪结果', async (ext) => {
+  const image = new Blob(['cropped'], { type: `image/${ext}` });
+  const { uploadAvatar, canvas, toBlob, create, put, session } = fixture(image);
+  await expect(uploadAvatar(canvas, 'a')).resolves.toBe(true);
+  expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/webp', 0.9);
+  expect(create).toHaveBeenCalledWith({ body: { size: image.size, ext } });
+  expect(put.mock.calls[0]?.[1]?.body).toBe(image);
+  expect(session.setAvatar).toHaveBeenCalledWith(3, avatarUrl);
+});
+
+it.each([
+  null,
+  new Blob([], { type: 'image/png' }),
+  new Blob(['unexpected'], { type: 'image/jpeg' }),
+  new Blob([new Uint8Array(2 * 1024 * 1024)], { type: 'image/png' }),
+])('画布输出无效时报告头像处理错误，跳过上传申请', async (image) => {
+  const { uploadAvatar, canvas, create } = fixture(image);
+  await expect(uploadAvatar(canvas, 'a')).rejects.toThrow('头像处理失败');
+  expect(create).not.toHaveBeenCalled();
 });
 
 it('绑定失败后重试相同裁剪只上传一次，成功后刷新头像', async () => {

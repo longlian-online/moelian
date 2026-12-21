@@ -6,6 +6,7 @@ import { UserAvatarService } from '#modules/users/user-avatar.service.ts';
 import { UsersService } from '#modules/users/users.service.ts';
 import type {
   UserAvatarUpdateOutput,
+  UserAvatarUploadBody,
   UserAvatarUploadOutput,
   UserChangePasswordBody,
   UserCheckRegistrationBody,
@@ -88,8 +89,8 @@ export class UserAuthService {
     return this.usersService.deleteAccount(userId, body.currentPassword);
   }
 
-  createAvatarUpload(userId: number, size: number): Promise<UserAvatarUploadOutput> {
-    return this.userAvatarService.createUpload(userId, size);
+  createAvatarUpload(userId: number, body: UserAvatarUploadBody): Promise<UserAvatarUploadOutput> {
+    return this.userAvatarService.createUpload(userId, body);
   }
 
   async updateAvatar(

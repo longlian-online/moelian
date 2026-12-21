@@ -26,17 +26,26 @@ export const validateAvatar = async (file: File): Promise<string> => {
   }
 };
 
-export const encodeAvatar = (canvas: HTMLCanvasElement): Promise<Blob> =>
-  new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob?.type === 'image/webp' && blob.size > 0 && blob.size < USER_AVATAR_MAX_BYTES) {
-          resolve(blob);
-        } else {
-          reject(new Error('无法生成 WebP 头像'));
-        }
-      },
-      'image/webp',
-      0.9,
-    );
+export class AvatarEncodingError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('头像处理失败，请重新选择图片。', options);
+  }
+}
+
+export const encodeAvatar = async (canvas: HTMLCanvasElement): Promise<Blob> => {
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob(resolve, 'image/webp', 0.9);
+  }).catch((cause: unknown) => {
+    throw new AvatarEncodingError({ cause });
   });
+  // WebKit 无法导出 WebP 时会按 Canvas 规范返回 PNG。
+  if (
+    !blob ||
+    (blob.type !== 'image/webp' && blob.type !== 'image/png') ||
+    blob.size === 0 ||
+    blob.size >= USER_AVATAR_MAX_BYTES
+  ) {
+    throw new AvatarEncodingError();
+  }
+  return blob;
+};
