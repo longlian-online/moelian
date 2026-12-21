@@ -261,8 +261,8 @@ jobs:
           target: runtime
           build-args: |
             NODE_VERSION=${{ needs.verify.outputs.node_version }}
-            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
-            VITE_MAIN_SITE_URL=${{ vars.VITE_MAIN_SITE_URL }}
+            VITE_API_BASE_URL=${{ secrets.VITE_API_BASE_URL }}
+            VITE_MAIN_SITE_URL=${{ secrets.VITE_MAIN_SITE_URL }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

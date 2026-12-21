@@ -50,7 +50,7 @@ flowchart LR
 | EdgeOne 构建与响应头    | `apps/main/edgeone.json`、`apps/admin/edgeone.json`                                   | 仅用于 `sit` 环境：EdgeOne CLI 在子目录无参部署时自动校验、读取构建命令并将 `edgeone.json` 打包进 `.edgeone/`                                                                                                     |
 | CI 工具链与测试部署逻辑 | `.github/actions/setup-toolchain/action.yml`、`.github/workflows/_deploy-edgeone.yml` | `pr-validation.yml`、`release.yml`、`deploy-main.yml`、`deploy-admin.yml` 统一复用                                                                                                                                |
 | 应用环境变量（主站）    | 容器运行期环境变量 / `sit` EdgeOne 控制台                                             | 正式容器通过运行期环境变量注入 `NUXT_API_INTERNAL_BASE_URL`、`NUXT_PUBLIC_API_BASE_URL`、`NUXT_PUBLIC_SITE_URL`、`NUXT_PUBLIC_UMAMI_WEBSITE_ID`、`NUXT_PUBLIC_UMAMI_SCRIPT_URL`（构建期零业务域名耦合）           |
-| 应用环境变量（管理端）  | GitHub Actions Variables / `sit` EdgeOne 控制台                                       | `release.yml` 构建镜像时通过 `--build-arg` 注入 `VITE_API_BASE_URL`、`VITE_MAIN_SITE_URL`；`sit` 由 EdgeOne 控制台注入                                                                                            |
+| 应用环境变量（管理端）  | GitHub Actions Secrets / `sit` EdgeOne 控制台                                         | `release.yml` 构建镜像时通过 `--build-arg` 注入 `VITE_API_BASE_URL`、`VITE_MAIN_SITE_URL`；`sit` 由 EdgeOne 控制台注入                                                                                            |
 | 应用环境变量（后端）    | K8s ConfigMap / Secret                                                                | 容器固定 `NODE_ENV=production`、`MOELIAN_SKIP_DOTENV=true`、`API_HOST=0.0.0.0`、`API_PORT=3001`                                                                                                                   |
 | Docker 构建上下文过滤   | `.dockerignore`（仓库根）                                                             | `apps/{api,main,admin}/Dockerfile` 均以仓库根目录为 `context: .`，统一排除宿主机产物与敏感文件                                                                                                                    |
 | 本地开发基础设施        | `compose.yaml` + `docker/`                                                            | 仅限本地开发（PG 17、Redis 7 与 OrbStack Caddy 网关），不参与生产部署                                                                                                                                             |
@@ -140,12 +140,12 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
   - `CNB_TOKEN`（CNB Docker 制品库推送，仅需制品库权限，无需代码仓库写权限）
   - `EDGEONE_API_TOKEN`（仅 `sit` 环境 EdgeOne Makers CLI 部署）
   - `GITHUB_TOKEN`（GHCR Docker 镜像推送自动注入）
+  - `VITE_API_BASE_URL` / `VITE_MAIN_SITE_URL`（`release.yml` 构建管理端镜像时注入的 `--build-arg` 构建期变量）
   - `DEPLOY_DISPATCH_TOKEN`（可选，向外部私有部署仓库发送 `repository_dispatch` 所需的 Fine-grained PAT，仅需目标仓库 `Contents: Write` 权限；配置 `DEPLOY_REPO` 时必填）
 - **Variables（可选）**：
   - `CNB_REPO`（CNB 目标仓库路径，默认 `longlian.online/moelian`）
   - `EDGEONE_SIT_MAIN_PROJECT_NAME`（测试环境主站，默认 `sit-moelian-main`）
   - `EDGEONE_SIT_ADMIN_PROJECT_NAME`（测试环境后台，默认 `sit-moelian-admin`）
-  - `VITE_API_BASE_URL` / `VITE_MAIN_SITE_URL`（`release.yml` 构建管理端镜像时注入的 `--build-arg` 构建期变量）
   - `DEPLOY_REPO`（外部私有部署仓库，格式 `owner/repo`；未配置时 `deploy-api.yml` 跳过外部触发步骤）
   - `DEPLOY_EVENT_TYPE`（外部触发事件名，默认 `moelian-api-built`）
 
