@@ -164,4 +164,5 @@ waapi
 winget
 wordprocessingml
 yamibo
+yuripond
 zustand
