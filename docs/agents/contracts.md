@@ -15,6 +15,10 @@
 - 格式化完全基于标准 `Intl.DateTimeFormat` + `formatToParts()` + `hourCycle: 'h23'`，不引入外部日期库，保证 Node（SSR/API）与浏览器（CSR）输出一致。
 - 本模块仅承载标准时间原语与固定格式 `YYYY-MM-DD` / `YYYY-MM-DD HH:mm(:ss)`，不放相对时间（如「3 分钟前」）或带 UI 文案的本地化逻辑。
 
+## 图片压缩策略单一真源（`src/common/image-compression.ts`）
+
+- 分场景图片像素上限与 WebP 质量统一定义在 `IMAGE_COMPRESSION_PROFILES`（通过 `@moelian/contracts/common` 导出），自动派生 `ImageCompressionProfileKey`、`ImageCompressionProfile`、`AdminSingleAssetProfileKey` 与 `UploadEngineCompressionProfileKey`；`src/user/schemas.ts` 的 `USER_AVATAR_SIDE` 直接从此派生，不散落裸质量数值，也不向 `UPLOAD_LIMITS` 追加键位。
+
 ## 路由请求体上限元数据（`src/body-limit.ts`）
 
 - 需要收紧或显式声明 JSON 请求体字节上限的写接口，直接在契约 `.meta(openapi(...), bodyLimit({ maxBytes, strict? }))` 声明，不把业务路由路径硬编码到服务端中间件。

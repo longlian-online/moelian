@@ -74,7 +74,7 @@ SMTP 驱动配置与安全约束：
 
 ## 七、读者头像上传、重编码与资源回收
 
-- **前端裁剪与预览**：执行数据库迁移 `20261218020000_user_avatar` 后，读者可从桌面用户菜单或移动端抽屉打开全局弹窗的「更换头像」视图。原图限 JPG、PNG、WebP，小于 2 MB，宽高至少 128 像素、总像素不超过 2500 万。浏览器本地固定圆形取景，裁剪为 512 × 512 后优先导出 WebP，Canvas 回退为 PNG 时直接上传 PNG。已设置自定义头像时点击可查看完整方形大图，未设置头像或加载失败时显示默认主题小橘子图标（`useSiteTheme().themeConfig.orangeLogo`，默认 `/themes/default/orange.webp`）。
-- **直传与绑定接口**：`POST /user/avatar/upload` 与 `POST /user/avatar/update` 均受 `@UserAuth()` 单 Cookie 会话与主站可信 `Origin` 保护。客户端按裁剪结果提交字节数 `size` 和扩展名 `ext`（`webp` 或 `png`，省略时按 `webp` 处理），获取预签名 PUT 地址并匿名直传。随后提交 `resourceId` 绑定头像，成功后即时更新 `useUserAuthStore` 并经 `BroadcastChannel` 同步其他标签页。
-- **服务端校验与重编码**：`AvatarUploadService` 基于 `Resource.creator_id` 校验资源归属，核验对象存在与精确字节数后经预签名读地址拉取原对象，使用 `sharp` 校验图片为与扩展名一致的静态正方形 WebP 或 PNG（边长 128–512 像素），统一重编码为 512 × 512 WebP 并写入独立正式对象（部署 API 时须携带目标平台 `sharp` 原生依赖，且 API 需能访问存储的预签名读取地址）。
+- **前端裁剪与预览**：执行数据库迁移 `20261218020000_user_avatar` 后，读者可从桌面用户菜单或移动端抽屉打开全局弹窗的「更换头像」视图。原图限 JPG、PNG、WebP，小于 2 MB，宽高至少 128 像素、总像素不超过 2500 万。浏览器本地固定圆形取景，裁剪为 512 × 512 后统一导出无损 PNG 直传临时对象（消除前后端两段有损压缩）。已设置自定义头像时点击可查看完整方形大图，未设置头像或加载失败时显示默认主题小橘子图标（`useSiteTheme().themeConfig.orangeLogo`，默认 `/themes/default/orange.webp`）。
+- **直传与绑定接口**：`POST /user/avatar/upload` 与 `POST /user/avatar/update` 均受 `@UserAuth()` 单 Cookie 会话与主站可信 `Origin` 保护。客户端按裁剪结果提交字节数 `size` 和扩展名 `ext`（当前主站固定 `png`，接口契约同时保留 `webp` 以兼容灰度期老客户端），获取预签名 PUT 地址并匿名直传。随后提交 `resourceId` 绑定头像，成功后即时更新 `useUserAuthStore` 并经 `BroadcastChannel` 同步其他标签页。
+- **服务端校验与重编码**：`AvatarUploadService` 基于 `Resource.creator_id` 校验资源归属，核验对象存在与精确字节数后经预签名读地址拉取原对象，使用 `sharp` 校验图片为与扩展名一致的静态正方形 WebP 或 PNG（边长 128–512 像素），按 `@moelian/contracts/common` 真源 `IMAGE_COMPRESSION_PROFILES.userAvatar`（`512 × 512`、WebP 质量 `80`）执行唯一有损编码并写入独立正式对象（部署 API 时须携带目标平台 `sharp` 原生依赖，且 API 需能访问存储的预签名读取地址）。
 - **状态流转与延迟回收**：临时上传资源为 `Pending`，重编码正式对象以 `Deprecated` 预登记并在事务内激活为 `Active`，同时消费原 `Pending` 并将旧头像置为 `Deprecated`；注销账号同样在事务内解除 `User.avatar_id` 并将旧头像置为 `Deprecated`。超过 30 分钟的 `Pending` 与 `Deprecated` 资源统一由 `CleanupScheduler` 自动回收。
