@@ -10,35 +10,26 @@ const ALLOWED_ORPC_CLIENT_FILES = new Set([
   'composables/usePublicApi.ts',
   'composables/useUserApi.ts',
 ]);
-const ALLOWED_COOKIE_FILES = new Set([
-  'pages/manga/chapter/[id].vue',
-  'composables/useSiteTheme.ts',
-  'composables/useReaderTheme.ts',
-  'stores/settings.ts',
-]);
+const ALLOWED_COOKIE_FILES = new Set(['lib/client-cookie.ts']);
 const DEVICE_COMPOSABLE_FILE = 'composables/useDevice.ts';
 const PUBLIC_CONTRACTS_SPECIFIER = '@moelian/contracts/public';
 const FORBIDDEN_ORPC_IMPORTS = new Set(['OpenAPILink', 'createORPCClient']);
+const FORBIDDEN_REQUEST_HEADER_CALLS = new Set(['useRequestHeaders', 'useRequestHeader']);
 
 const MESSAGES = {
   noPageMetaValidate:
-    '主站页面禁止使用 definePageMeta({ validate })（Nuxt 4 客户端初始化会触发 [NUXT_E1005] 且丢失导航壳）；请改用 @moelian/contracts/public 的 *ParamsSchema.safeParse 配合 setResponseStatus(..., 404) 与 <NotFoundState /> 统一承接。',
+    '主站页面禁止使用 definePageMeta({ validate })（Nuxt 4 客户端初始化会触发 [NUXT_E1005] 且丢失导航壳）；请改用 @moelian/contracts/public 的 *ParamsSchema.safeParse 配合 syncSsrResponseStatus(404) 与 <NotFoundState /> 统一承接。',
   dynamicPageMustValidateParams:
     '动态路由页面必须在入口导入 @moelian/contracts/public 的 *ParamsSchema 并调用 safeParse/parse 校验 route.params，禁止直接假设路由参数合法。',
   noDirectOrpcClient:
     "主站前端禁止直接构造 {{symbol}}；公开数据请使用 usePublicApi()（credentials: 'omit'），读者认证请使用 useUserApi()。",
   noAdHocViewportMediaQuery:
     '禁止在脚本中散落 width 类 matchMedia 断点监听；请统一使用 useDevice() 的响应式 isMobile（或纯 CSS @media）以保证 SSR 零水合冲突。',
-  pageMustDefineRouteRules:
-    '主站每个页面必须显式调用静态字面量 defineRouteRules(...)，并声明 L1 SWR（cache / swr）或 L2 CSR（ssr: false），禁止退回隐式全量动态 SSR。',
   noRequestHeadersInMainApp:
-    '主站前端禁止调用 useRequestHeaders，防止重新引入 UA/Cookie 等请求头依赖破坏 L1 SWR 公共缓存一致性。',
+    '主站前端禁止调用 {{symbol}}，防止重新引入 UA/Cookie 等请求头依赖破坏 L1 SWR 公共缓存一致性。',
   noUnboundedCookieInL1:
-    '主站前端禁止在白名单持久化模块外调用 useCookie，防止 SSR 阶段隐式下发 Set-Cookie 导致 Nitro SWR 静默失效。',
+    '主站前端禁止在 lib/client-cookie.ts 之外直接调用 useCookie，防止 SSR 阶段隐式下发 Set-Cookie 导致 Nitro SWR 静默失效。',
 };
-
-const isAstNode = (value: unknown): value is Record<string, unknown> & { type: string } =>
-  typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string';
 
 const getStaticPropertyName = (
   node: { type: string; name?: unknown; value?: unknown },
@@ -67,91 +58,11 @@ const extractStaticString = (node: {
   return null;
 };
 
-const isStaticSerializableNode = (node: unknown): boolean => {
-  if (!isAstNode(node)) {
-    return false;
-  }
-  if (node.type === 'Literal') {
-    return (
-      node.value === null ||
-      typeof node.value === 'string' ||
-      typeof node.value === 'number' ||
-      typeof node.value === 'boolean'
-    );
-  }
-  if (
-    node.type === 'UnaryExpression' &&
-    node.operator === '-' &&
-    isAstNode(node.argument) &&
-    node.argument.type === 'Literal' &&
-    typeof node.argument.value === 'number'
-  ) {
-    return true;
-  }
-  if (node.type === 'ArrayExpression' && Array.isArray(node.elements)) {
-    return node.elements.every(
-      (element) =>
-        isAstNode(element) && element.type !== 'SpreadElement' && isStaticSerializableNode(element),
-    );
-  }
-  if (node.type === 'ObjectExpression' && Array.isArray(node.properties)) {
-    return node.properties.every((prop) => {
-      if (!isAstNode(prop) || prop.type !== 'Property' || !isAstNode(prop.key)) {
-        return false;
-      }
-      const keyName = getStaticPropertyName(prop.key, Boolean(prop.computed));
-      return keyName !== null && isStaticSerializableNode(prop.value);
-    });
-  }
-  return false;
-};
-
-const isValidRouteRulesObject = (arg: unknown): boolean => {
-  if (!isAstNode(arg) || arg.type !== 'ObjectExpression' || !Array.isArray(arg.properties)) {
-    return false;
-  }
-  if (!isStaticSerializableNode(arg)) {
-    return false;
-  }
-  let hasExplicitMode = false;
-  for (const prop of arg.properties) {
-    if (!isAstNode(prop) || prop.type !== 'Property' || !isAstNode(prop.key)) {
-      return false;
-    }
-    const keyName = getStaticPropertyName(prop.key, Boolean(prop.computed));
-    const value = prop.value;
-    if (
-      keyName === 'ssr' &&
-      isAstNode(value) &&
-      value.type === 'Literal' &&
-      value.value === false
-    ) {
-      hasExplicitMode = true;
-    } else if (
-      keyName === 'cache' &&
-      isAstNode(value) &&
-      value.type === 'ObjectExpression' &&
-      Array.isArray(value.properties) &&
-      value.properties.length > 0
-    ) {
-      hasExplicitMode = true;
-    } else if (
-      keyName === 'swr' &&
-      isAstNode(value) &&
-      value.type === 'Literal' &&
-      (value.value === true || (typeof value.value === 'number' && value.value > 0))
-    ) {
-      hasExplicitMode = true;
-    }
-  }
-  return hasExplicitMode;
-};
-
 export const mainSsrSafety: OxlintRule = {
   meta: {
     docs: {
       description:
-        'Enforce @moelian/main layered rendering rules, cacheability guards, error-boundary fidelity, and single-source viewport reactivity.',
+        'Enforce @moelian/main SSR cacheability guards, error-boundary fidelity, and single-source viewport reactivity.',
     },
     messages: MESSAGES,
     schema: [],
@@ -173,8 +84,6 @@ export const mainSsrSafety: OxlintRule = {
 
     const importedParamsSchemas = new Set<string>();
     let validatedParamsWithSchema = false;
-    let hasValidRouteRules = false;
-    let reportedRouteRulesError = false;
 
     return {
       ImportDeclaration(node) {
@@ -219,10 +128,14 @@ export const mainSsrSafety: OxlintRule = {
       },
 
       CallExpression(node) {
-        if (node.callee.type === 'Identifier' && node.callee.name === 'useRequestHeaders') {
+        if (
+          node.callee.type === 'Identifier' &&
+          FORBIDDEN_REQUEST_HEADER_CALLS.has(node.callee.name)
+        ) {
           context.report({
             node,
             messageId: 'noRequestHeadersInMainApp',
+            data: { symbol: node.callee.name },
           });
         }
 
@@ -235,22 +148,6 @@ export const mainSsrSafety: OxlintRule = {
             node,
             messageId: 'noUnboundedCookieInL1',
           });
-        }
-
-        if (
-          isPageFile &&
-          node.callee.type === 'Identifier' &&
-          node.callee.name === 'defineRouteRules'
-        ) {
-          if (node.arguments.length === 1 && isValidRouteRulesObject(node.arguments[0])) {
-            hasValidRouteRules = true;
-          } else {
-            reportedRouteRulesError = true;
-            context.report({
-              node,
-              messageId: 'pageMustDefineRouteRules',
-            });
-          }
         }
 
         if (
@@ -308,12 +205,6 @@ export const mainSsrSafety: OxlintRule = {
           context.report({
             node,
             messageId: 'dynamicPageMustValidateParams',
-          });
-        }
-        if (isPageFile && !hasValidRouteRules && !reportedRouteRulesError) {
-          context.report({
-            node,
-            messageId: 'pageMustDefineRouteRules',
           });
         }
       },

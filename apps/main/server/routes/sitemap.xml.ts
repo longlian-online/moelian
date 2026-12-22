@@ -3,11 +3,11 @@ import type { ContractRouterClient } from '@orpc/contract';
 import { OpenAPILink } from '@orpc/openapi/fetch';
 
 import { resolveApiBaseUrl, resolveApiEndpoint } from '#shared/utils/api-endpoint';
+import { resolveSiteOrigin } from '#shared/utils/site-origin';
 import { ContentType } from '@moelian/contracts/common';
 import { publicSitemapContract } from '@moelian/contracts/public';
 import type { PublicSitemapOutput } from '@moelian/contracts/public';
 
-const TRAILING_SLASH_RE = /\/+$/;
 const XML_ENTITY_MAP: Record<string, string> = {
   '<': '&lt;',
   '>': '&gt;',
@@ -34,7 +34,7 @@ export const escapeXml = (value: string): string =>
   value.replace(/[<>&'"]/g, (character) => XML_ENTITY_MAP[character] ?? character);
 
 export const buildSitemapXml = (origin: string, data: PublicSitemapOutput): string => {
-  const normalizedOrigin = origin.trim().replace(TRAILING_SLASH_RE, '');
+  const normalizedOrigin = resolveSiteOrigin(origin, '');
   const staticRoutes = ['/manga', '/novel', '/classify'];
   const entries: Array<{ path: string; lastmod?: string }> = [
     ...staticRoutes.map((path) => ({ path })),
@@ -60,13 +60,20 @@ export const buildSitemapXml = (origin: string, data: PublicSitemapOutput): stri
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event);
-  const configuredUrl = config.public.siteUrl.trim();
-  const origin = (configuredUrl || getRequestURL(event).origin).replace(TRAILING_SLASH_RE, '');
+  const origin = resolveSiteOrigin(config.public.siteUrl, getRequestURL(event).origin);
   const apiBaseUrl = resolveApiBaseUrl(config, true);
-  const sitemapData = await createSitemapApiClient(apiBaseUrl).get();
+
+  let sitemapData: PublicSitemapOutput;
+  try {
+    sitemapData = await createSitemapApiClient(apiBaseUrl).get();
+  } catch {
+    setResponseStatus(event, 503, 'Service Unavailable');
+    setResponseHeader(event, 'content-type', 'text/plain; charset=utf-8');
+    setResponseHeader(event, 'cache-control', 'no-store');
+    return 'Service Unavailable';
+  }
 
   setResponseHeader(event, 'content-type', 'application/xml; charset=utf-8');
-  setResponseHeader(event, 'cache-control', 'public, max-age=3600');
 
   return buildSitemapXml(origin, sitemapData);
 });

@@ -2,6 +2,7 @@
 import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkDetail } from '@moelian/contracts/public';
+import { readClientCookie, writeClientCookie } from '~/lib/client-cookie';
 import {
   fetchChapterContentClientCached,
   prefetchNextChapter,
@@ -16,14 +17,6 @@ definePageMeta({
   layout: 'reader',
   key: (route) => route.path,
   readerTheme: 'manga',
-});
-
-defineRouteRules({
-  ssr: false,
-  headers: {
-    'cache-control': 'public, max-age=0, s-maxage=300',
-    'x-robots-tag': 'noindex, follow',
-  },
 });
 const route = useRoute();
 const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.params));
@@ -156,11 +149,15 @@ const readingGuideMode = computed<ReadingGuideMode>(() => {
   if (doublePageActive.value) return 'double';
   return verticalReader.value ? 'vertical' : 'horizontal';
 });
-const seenReadingGuides = useCookie<Array<ReadingGuideMode>>('manga-reading-guides', {
-  default: () => [],
-  maxAge: 60 * 60 * 24 * 365,
-  sameSite: 'lax',
-});
+const nuxtApp = tryUseNuxtApp();
+const savedReadingGuides = readClientCookie<Array<ReadingGuideMode>>(
+  'manga-reading-guides',
+  undefined,
+  nuxtApp,
+);
+const seenReadingGuides = ref<Array<ReadingGuideMode>>(
+  Array.isArray(savedReadingGuides) ? savedReadingGuides : [],
+);
 const hasSeenReadingGuide = computed(() =>
   seenReadingGuides.value.includes(readingGuideMode.value),
 );
@@ -168,7 +165,9 @@ const showReadingGuide = computed({
   get: () => !settingsOpen.value && !shareOpen.value && !hasSeenReadingGuide.value,
   set: (visible) => {
     if (!visible && !hasSeenReadingGuide.value) {
-      seenReadingGuides.value = [...seenReadingGuides.value, readingGuideMode.value];
+      const next = [...seenReadingGuides.value, readingGuideMode.value];
+      seenReadingGuides.value = next;
+      writeClientCookie('manga-reading-guides', next, undefined, nuxtApp);
     }
   },
 });
@@ -369,7 +368,7 @@ useHead(() => {
 });
 
 useSeoMeta({
-  robots: 'noindex, follow',
+  robots: SEO_ROBOTS.noindex,
   title: () => chapterSeoTitle.value,
   description: () => chapterSeoDescription.value,
   ogTitle: () => chapterSeoTitle.value,
@@ -382,10 +381,7 @@ useSeoMeta({
     <MangaPageSkeleton />
   </div>
   <NotFoundState v-else-if="chapterStatus === 404" @home="navigateTo('/manga')" />
-  <ClientOnly v-else-if="chapterStatus === 200">
-    <template #fallback>
-      <div class="manga-chapter-loading"><MangaPageSkeleton /></div>
-    </template>
+  <template v-else-if="chapterStatus === 200">
     <Transition name="reader-top">
       <VContainer
         v-if="topVisible || readerMenu || showReadingGuide"
@@ -479,7 +475,7 @@ useSeoMeta({
         />
       </div>
     </div>
-  </ClientOnly>
+  </template>
   <NetworkErrorState
     v-else
     message="获取章节内容失败，请稍后重试。"

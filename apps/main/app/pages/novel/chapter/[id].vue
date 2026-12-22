@@ -22,14 +22,6 @@ definePageMeta({
   readerTheme: 'novel',
 });
 
-defineRouteRules({
-  ssr: false,
-  headers: {
-    'cache-control': 'public, max-age=0, s-maxage=300',
-    'x-robots-tag': 'noindex, follow',
-  },
-});
-
 const route = useRoute();
 const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.params));
 const validChapterId = computed(() => parsedParams.value.success);
@@ -556,7 +548,7 @@ useRootSurfaceOverride(() =>
 );
 
 useSeoMeta({
-  robots: 'noindex, follow',
+  robots: SEO_ROBOTS.noindex,
   title: () => chapterSeoTitle.value,
   description: () => chapterSeoDescription.value,
   ogTitle: () => chapterSeoTitle.value,
@@ -590,14 +582,12 @@ useSeoMeta({
       @share-selection="openSharePoster"
     >
       <template #afterContent>
-        <ClientOnly>
-          <ReaderClassificationPrompt
-            v-if="reachedChapterEnd && classificationScene && chapterData?.work"
-            :work-id="chapterData.work.id"
-            :chapter-id
-            :scene="classificationScene"
-          />
-        </ClientOnly>
+        <ReaderClassificationPrompt
+          v-if="reachedChapterEnd && classificationScene && chapterData?.work"
+          :work-id="chapterData.work.id"
+          :chapter-id
+          :scene="classificationScene"
+        />
       </template>
     </MobileNovelReader>
 
@@ -621,14 +611,12 @@ useSeoMeta({
       @share-selection="openSharePoster"
     >
       <template #afterContent>
-        <ClientOnly>
-          <ReaderClassificationPrompt
-            v-if="reachedChapterEnd && classificationScene && chapterData?.work"
-            :work-id="chapterData.work.id"
-            :chapter-id
-            :scene="classificationScene"
-          />
-        </ClientOnly>
+        <ReaderClassificationPrompt
+          v-if="reachedChapterEnd && classificationScene && chapterData?.work"
+          :work-id="chapterData.work.id"
+          :chapter-id
+          :scene="classificationScene"
+        />
       </template>
     </DesktopNovelReader>
 

@@ -16,6 +16,7 @@ import {
   provideWorkDescriptionSheet,
   useWorkDescriptionPreview,
 } from '~/composables/useWorkDescriptionSheet';
+import { SITE_THEMES } from '~/utils/siteTheme';
 
 const deviceMock = vi.hoisted(() => ({ isMobile: false }));
 
@@ -38,18 +39,36 @@ vi.mock('#app/components/nuxt-link', async () => {
 vi.mock('~/composables/useDevice', () => ({
   useDevice: () => ({ isMobile: ref(deviceMock.isMobile) }),
 }));
+vi.mock('~/composables/useSiteTheme', () => ({
+  useSiteTheme: () => ({
+    hasSeasonalTheme: false,
+    isSeasonalActive: ref(false),
+    themeKey: ref('default'),
+    themeConfig: ref(SITE_THEMES.default),
+    toggleSeasonalTheme: () => {},
+  }),
+}));
 
-const COMPONENTS_DIR = resolve(import.meta.dirname, '../../../app/components');
+const APP_DIR = resolve(import.meta.dirname, '../../../app');
+const COMPONENTS_DIR = resolve(APP_DIR, 'components');
 
-const compileComponentStyles = (relativePath: string, id: string) => {
-  const source = readFileSync(resolve(COMPONENTS_DIR, relativePath), 'utf8');
+const compileSfcStyles = (absolutePath: string, filename: string, id: string) => {
+  const source = readFileSync(absolutePath, 'utf8');
   return parse(source)
     .descriptor.styles.map(
-      (style) =>
-        compileStyle({ source: style.content, filename: relativePath, id, scoped: true }).code,
+      (style) => compileStyle({ source: style.content, filename, id, scoped: true }).code,
     )
     .join('\n');
 };
+
+const compileComponentStyles = (relativePath: string, id: string) =>
+  compileSfcStyles(resolve(COMPONENTS_DIR, relativePath), relativePath, id);
+
+const classifyTagStyles = compileSfcStyles(
+  resolve(APP_DIR, 'pages/classify/[tagId].vue'),
+  'pages/classify/[tagId].vue',
+  'data-v-classify-tag',
+);
 
 const sheetStyles = compileComponentStyles('common/WorkDescriptionSheet.vue', 'data-v-desc-sheet');
 const expandStyles = compileComponentStyles(
@@ -441,7 +460,35 @@ describe('样式与章节菜单布局回归保护', () => {
     mountStyles(detailStyles);
     expect(getComputedStyle(actionRow).flexDirection).toBe('column');
     expect(getComputedStyle(readBtn).width).toBe('100%');
+    expect(getComputedStyle(readBtn).paddingLeft).toBe('12px');
+    expect(getComputedStyle(readBtn).paddingRight).toBe('12px');
     expect(getComputedStyle(shelfUnsaved).width).toBe('100%');
+    const mobileBlockIndex = detailStyles.indexOf('@media (max-width: 760px)');
+    expect(mobileBlockIndex).toBeGreaterThan(-1);
+    expect(detailStyles.slice(mobileBlockIndex)).toContain(
+      '.detail-main-card .detail-cover-wrapper[data-v-work-detail]::after',
+    );
+  });
+
+  it('分类标签页筛选栏在桌面端与移动端严格互斥，不同时展示', () => {
+    document.body.innerHTML = `<div class="category-results" data-v-classify-tag>
+      <div id="mobile-bar" class="mobile-filter-bar" data-v-classify-tag></div>
+      <div id="desktop-bar" class="filter-inner" data-v-classify-tag></div>
+    </div>`;
+    const mobileBar = document.getElementById('mobile-bar');
+    const desktopBar = document.getElementById('desktop-bar');
+    if (!mobileBar || !desktopBar) throw new Error('缺少分类筛选栏测试元素');
+
+    setTestViewportWidth(1280);
+    mountStyles(classifyTagStyles);
+    expect(getComputedStyle(mobileBar).display).toBe('none');
+    expect(getComputedStyle(desktopBar).display).toBe('flex');
+
+    document.head.innerHTML = '';
+    setTestViewportWidth(390);
+    mountStyles(classifyTagStyles);
+    expect(getComputedStyle(mobileBar).display).toBe('grid');
+    expect(getComputedStyle(desktopBar).display).toBe('none');
   });
 
   it('WorkChapterList 支持两行换行且 MobileNovelChapterNav 渲染带有效宽度约束的章节下拉菜单', async () => {

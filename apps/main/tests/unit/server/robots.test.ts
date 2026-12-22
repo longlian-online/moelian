@@ -30,7 +30,7 @@ describe('robots.txt', () => {
   });
 
   it('屏蔽交互页与带筛选参数链接，同时保留章节页与反馈页可被抓取识别 noindex', () => {
-    const content = buildRobotsTxt('https://moelian.longlian.online/');
+    const content = buildRobotsTxt('https://moelian.longlian.online///');
 
     expect(content).toContain('User-agent: *\nAllow: /\n');
     for (const disallowed of [
@@ -54,7 +54,7 @@ describe('robots.txt', () => {
     expect(content).toContain('Sitemap: https://moelian.longlian.online/sitemap.xml\n');
   });
 
-  it('路由处理器优先使用 siteUrl 并设置纯文本响应头', () => {
+  it('路由处理器优先使用 siteUrl、设置纯文本响应头并将缓存头完全交由 routeRules 管理', () => {
     useRuntimeConfigMock.mockReturnValue({
       public: {
         siteUrl: 'https://moelian.longlian.online/',
@@ -65,15 +65,11 @@ describe('robots.txt', () => {
     const fakeEvent = {} as Parameters<typeof robotsHandler>[0];
     const body = robotsHandler(fakeEvent);
 
+    expect(setResponseHeaderMock).toHaveBeenCalledTimes(1);
     expect(setResponseHeaderMock).toHaveBeenCalledWith(
       fakeEvent,
       'content-type',
       'text/plain; charset=utf-8',
-    );
-    expect(setResponseHeaderMock).toHaveBeenCalledWith(
-      fakeEvent,
-      'cache-control',
-      'public, max-age=3600',
     );
     expect(body).toContain('Sitemap: https://moelian.longlian.online/sitemap.xml');
   });

@@ -5,15 +5,8 @@ import { PublicFeedbackSubmitBodySchema } from '@moelian/contracts/public';
 
 defineOptions({ name: 'SiteFeedbackPage' });
 definePageMeta({ layoutClass: 'contact-layout' });
-defineRouteRules({
-  ssr: false,
-  headers: {
-    'cache-control': 'public, max-age=0, s-maxage=300',
-    'x-robots-tag': 'noindex, follow',
-  },
-});
 useSeoMeta({
-  robots: 'noindex, follow',
+  robots: SEO_ROBOTS.noindex,
   title: `意见反馈 - ${siteMeta.name}`,
 });
 

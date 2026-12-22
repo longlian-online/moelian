@@ -4,13 +4,6 @@ import type { PublicWorkListOutput } from '@moelian/contracts/public';
 
 defineOptions({ name: 'WorkSearchPage' });
 definePageMeta({ layoutClass: 'search-layout' });
-defineRouteRules({
-  ssr: false,
-  headers: {
-    'cache-control': 'public, max-age=0, s-maxage=300',
-    'x-robots-tag': 'noindex, follow',
-  },
-});
 
 type SearchTab = 'all' | 'manga' | 'novel';
 
@@ -159,7 +152,7 @@ const activeTabLabel = computed(
 );
 
 useSeoMeta({
-  robots: 'noindex, follow',
+  robots: SEO_ROBOTS.noindex,
   title: () =>
     activeKey.value
       ? `搜索「${activeKey.value}」 - ${siteMeta.name}`

@@ -153,11 +153,6 @@ const sections = computed(() => (props.bottom ? siteSections : desktopNavSection
     display: none;
   }
 }
-@media (max-width: 760px) {
-  .section-nav:not(.section-nav--bottom) {
-    display: none;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .section-link {
     transition: none;

@@ -7,10 +7,6 @@ definePageMeta({
   layoutClass: 'bookshelf-layout',
 });
 
-defineRouteRules({
-  cache: { swr: true, maxAge: 180, staleMaxAge: 3600 },
-});
-
 useHead({
   meta: [
     {

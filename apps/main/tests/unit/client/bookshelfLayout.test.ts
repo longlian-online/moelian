@@ -19,7 +19,15 @@ const componentStyles = (file: string, id: string) => {
 const shelfStyles = componentStyles('BookshelfDisplay.vue', 'data-v-shelf');
 const bookmarkStyles = componentStyles('ShelfBookmark.vue', 'data-v-bookmark');
 
+const setTestViewportWidth = (width: number) => {
+  const happyWindow = window as unknown as {
+    happyDOM?: { setViewport: (viewport: { width: number; height?: number }) => void };
+  };
+  happyWindow.happyDOM?.setViewport({ width, height: 844 });
+};
+
 afterEach(() => {
+  setTestViewportWidth(1024);
   document.head.innerHTML = '';
   document.body.innerHTML = '';
 });
@@ -152,5 +160,49 @@ describe('Safari 书体补丁的书架容器作用域', () => {
     expect(getComputedStyle(home).filter).toBe(getComputedStyle(detail).filter);
     expect(getComputedStyle(home).willChange).toBe('auto');
     expect(getComputedStyle(home).transformStyle).toBe('flat');
+  });
+});
+
+describe('书架双端首帧响应式布局', () => {
+  it('桌面端隐藏 shelf-labels；窄屏首帧可见 shelf-labels、隐藏书签与支架并保留 mobile-tabs 顶距', () => {
+    document.body.innerHTML = `<div class="shelf-display" data-v-shelf>
+      <div id="default-shelf" class="bookshelf" data-v-shelf>
+        <div class="shelf-board" data-v-shelf>
+          <div id="labels" class="shelf-labels" data-v-shelf></div>
+          <div id="bracket" class="shelf-bracket" data-v-shelf></div>
+        </div>
+        <a id="bookmark" class="shelf-bookmark" data-v-shelf></a>
+      </div>
+    </div>
+    <div class="shelf-display shelf-display--mobile-tabs" data-v-shelf>
+      <div id="tabs-shelf" class="bookshelf" data-v-shelf></div>
+    </div>`;
+
+    const labels = document.getElementById('labels');
+    const bracket = document.getElementById('bracket');
+    const bookmark = document.getElementById('bookmark');
+    const defaultShelf = document.getElementById('default-shelf');
+    const tabsShelf = document.getElementById('tabs-shelf');
+    if (!labels || !bracket || !bookmark || !defaultShelf || !tabsShelf) {
+      throw new Error('缺少书架响应式测试元素');
+    }
+
+    setTestViewportWidth(1280);
+    const desktopStyle = document.createElement('style');
+    desktopStyle.textContent = shelfStyles;
+    document.head.append(desktopStyle);
+    expect(getComputedStyle(labels).display).toBe('none');
+    expect(getComputedStyle(bookmark).display).not.toBe('none');
+
+    document.head.innerHTML = '';
+    setTestViewportWidth(390);
+    const mobileStyle = document.createElement('style');
+    mobileStyle.textContent = shelfStyles;
+    document.head.append(mobileStyle);
+    expect(getComputedStyle(labels).display).toBe('grid');
+    expect(getComputedStyle(bracket).display).toBe('none');
+    expect(getComputedStyle(bookmark).display).toBe('none');
+    expect(getComputedStyle(defaultShelf).paddingTop).toBe('22px');
+    expect(getComputedStyle(tabsShelf).paddingTop).toBe('44px');
   });
 });

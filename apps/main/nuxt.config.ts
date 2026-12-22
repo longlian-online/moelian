@@ -20,6 +20,23 @@ const devHmrClientPort = parseOptionalPort(process.env.MAIN_DEV_HMR_CLIENT_PORT)
 const devApiProxyTarget = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_TARGET);
 const devApiProxyOrigin = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_ORIGIN);
 
+const L1_LIST_SWR_RULE = {
+  cache: { swr: true, maxAge: 180, staleMaxAge: 3600 },
+};
+const L1_DETAIL_SWR_RULE = {
+  cache: { swr: true, maxAge: 600, staleMaxAge: 3600 },
+};
+const L1_SEO_SWR_RULE = {
+  cache: { swr: true, maxAge: 3600, staleMaxAge: 86400 },
+};
+const L2_CSR_SHELL_RULE = {
+  ssr: false,
+  headers: {
+    'cache-control': 'public, max-age=0, s-maxage=300',
+    'x-robots-tag': 'noindex, follow',
+  },
+};
+
 const STATIC_IMMUTABLE_CACHE_HEADERS = {
   'cache-control': 'public, max-age=31536000, immutable',
 };
@@ -49,7 +66,8 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-12-19',
   experimental: {
     typedPages: true,
-    inlineRouteRules: true,
+    // 不做 SSG；关闭运行时 payloadExtraction，避免 SWR 路由拆分 _payload.json 引发双倍回源与缓存脑裂。
+    payloadExtraction: false,
   },
   css: ['~/assets/css/reset.css', '~/assets/css/layout.css'],
   components: [
@@ -176,6 +194,21 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
+    // L1 SWR 公开页
+    '/manga': L1_LIST_SWR_RULE,
+    '/novel': L1_LIST_SWR_RULE,
+    '/manga/*': L1_DETAIL_SWR_RULE,
+    '/novel/*': L1_DETAIL_SWR_RULE,
+    '/classify': L1_DETAIL_SWR_RULE,
+    '/classify/*': L1_DETAIL_SWR_RULE,
+    // L2 CSR 交互与阅读器壳页
+    '/manga/chapter/*': L2_CSR_SHELL_RULE,
+    '/novel/chapter/*': L2_CSR_SHELL_RULE,
+    '/search': L2_CSR_SHELL_RULE,
+    '/shelf': L2_CSR_SHELL_RULE,
+    '/setting': L2_CSR_SHELL_RULE,
+    '/contact': L2_CSR_SHELL_RULE,
+    // 静态资源、SEO 协议与永久重定向
     '/_nuxt/**': { headers: STATIC_IMMUTABLE_CACHE_HEADERS },
     '/bookmarks/**': { headers: STATIC_ASSET_CACHE_HEADERS },
     '/themes/**': { headers: STATIC_ASSET_CACHE_HEADERS },
@@ -184,8 +217,8 @@ export default defineNuxtConfig({
     '/community/**': { headers: STATIC_ASSET_CACHE_HEADERS },
     ...ROOT_STATIC_ASSET_ROUTE_RULES,
     '/manifest.json': { headers: DAILY_CACHE_HEADERS },
-    '/robots.txt': { cache: { swr: true, maxAge: 3600, staleMaxAge: 86400 } },
-    '/sitemap.xml': { cache: { swr: true, maxAge: 3600, staleMaxAge: 86400 } },
+    '/robots.txt': L1_SEO_SWR_RULE,
+    '/sitemap.xml': L1_SEO_SWR_RULE,
     '/': {
       redirect: { to: '/manga', statusCode: 301 },
       headers: DAILY_CACHE_HEADERS,

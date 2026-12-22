@@ -1,16 +1,10 @@
 <script setup lang="ts">
+import { resolveSiteHostname } from '#shared/utils/site-origin';
+
 const route = useRoute();
 const requestUrl = useRequestURL();
 const config = useRuntimeConfig();
 const siteOrigin = useSiteOrigin();
-
-const resolveHostname = (origin: string, fallback: string) => {
-  try {
-    return new URL(origin).hostname || fallback;
-  } catch {
-    return fallback;
-  }
-};
 
 const umamiWebsiteId = config.public.umamiWebsiteId.trim();
 const umamiScriptUrl = config.public.umamiScriptUrl.trim();
@@ -25,7 +19,7 @@ if (umamiWebsiteId && umamiScriptUrl) {
         'data-website-id': umamiWebsiteId,
         'data-errors': 'true',
         'data-release': config.public.appVersion,
-        'data-environment': resolveHostname(siteOrigin.value, requestUrl.hostname),
+        'data-environment': resolveSiteHostname(siteOrigin.value, requestUrl.hostname),
       },
     ],
   });
@@ -61,7 +55,7 @@ useHead({
 
 useSeoMeta({
   description: siteMeta.description,
-  robots: 'index, follow, max-image-preview:large',
+  robots: SEO_ROBOTS.index,
   ogSiteName: siteMeta.name,
   ogTitle: siteMeta.name,
   ogDescription: siteMeta.description,

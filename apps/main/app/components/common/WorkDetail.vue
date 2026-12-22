@@ -140,12 +140,7 @@ const responseStatus = computed(() => {
   return getWorkDetailStatus(Boolean(workDetail.value), error.value, isDetailLoading.value);
 });
 useWorkDetailAnalytics(() => (responseStatus.value === 200 ? workDetail.value?.id : undefined));
-const requestEvent = useRequestEvent();
-if (import.meta.server && requestEvent) {
-  watch(responseStatus, (code) => setResponseStatus(requestEvent, code), {
-    immediate: true,
-  });
-}
+syncSsrResponseStatus(responseStatus.value);
 
 onMounted(() => {
   let stateRequestSeq = 0;
@@ -217,8 +212,7 @@ const handleCoverClick = () => {
 };
 
 useSeoMeta({
-  robots: () =>
-    responseStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
+  robots: () => (responseStatus.value === 200 ? SEO_ROBOTS.index : SEO_ROBOTS.noindex),
   title: () =>
     responseStatus.value === 404
       ? `作品不存在 - ${siteMeta.name}`
@@ -1460,7 +1454,7 @@ useSeoMeta({
     width: 80%;
     max-width: 240px;
   }
-  .detail-cover-wrapper::after {
+  .detail-main-card .detail-cover-wrapper::after {
     top: auto;
     bottom: 0;
     left: 0;
@@ -1527,10 +1521,11 @@ useSeoMeta({
     gap: 10px;
     width: 100%;
   }
-  .start-read-btn {
+  .detail-action-row .start-read-btn {
     flex: none;
     width: 100%;
-    padding-inline: 12px !important;
+    padding-right: 12px !important;
+    padding-left: 12px !important;
   }
   .btn-shelf {
     width: 100%;

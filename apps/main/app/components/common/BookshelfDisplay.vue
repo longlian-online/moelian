@@ -14,7 +14,6 @@ interface ShelfRow {
 const props = defineProps<{
   works: Array<BookshelfWorkCard>;
   loading?: boolean;
-  mobile?: boolean;
   editing?: boolean;
   selectedIds?: Set<number>;
 }>();
@@ -30,11 +29,12 @@ const slots = defineSlots<{
   labelSubtext?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
 }>();
 
+const { isMobile } = useDevice();
 const safariBook3dWorkaround = useSafariBook3dWorkaround();
 const { themeConfig } = useSiteTheme();
 
 const shelves = computed<Array<ShelfRow>>(() => {
-  const columns = props.mobile ? 2 : 4;
+  const columns = isMobile.value ? 2 : 4;
   if (props.loading) {
     return Array.from({ length: 2 }, (_, rowIndex) => ({
       key: `loading-row-${rowIndex}`,
@@ -65,8 +65,7 @@ const handleEditItemClick = (workId: number) => {
     class="shelf-display"
     :aria-busy="props.loading"
     :class="{
-      'shelf-page--mobile': props.mobile,
-      'shelf-display--mobile-tabs': props.mobile && Boolean(slots.default),
+      'shelf-display--mobile-tabs': isMobile && Boolean(slots.default),
       'shelf-display--editing': props.editing,
       'safari-book3d-workaround': safariBook3dWorkaround,
     }"
@@ -111,7 +110,7 @@ const handleEditItemClick = (workId: number) => {
                 </div>
 
                 <VTooltip
-                  v-if="card && !props.mobile && !props.editing"
+                  v-if="card && !isMobile && !props.editing"
                   activator="parent"
                   location="bottom"
                   :open-delay="0"
@@ -131,7 +130,7 @@ const handleEditItemClick = (workId: number) => {
                 </VTooltip>
               </VCard>
               <ShelfBookmark
-                v-if="!props.mobile"
+                v-if="!isMobile"
                 class="shelf-bookmark"
                 :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
                 :artwork-key="card ? resolveWorkDetailPath(card) : undefined"
@@ -408,110 +407,10 @@ const handleEditItemClick = (workId: number) => {
   overflow: hidden;
 }
 
-@media (max-width: 960px) {
-  .bookshelf .cards-grid {
-    padding: 28px 24px 0 calc(var(--decoration-width) + 16px);
-  }
-  .shelf-labels {
-    padding-inline: calc(var(--decoration-width) + 16px) 24px;
-  }
-}
-
-.shelf-page--mobile .bookshelf {
-  padding-top: var(--shelf-header-height, 22px) !important;
-  padding-bottom: 48px !important;
-}
-
-.shelf-page--mobile .bookshelf::before {
-  height: var(--shelf-header-height, 22px);
-}
-
-.shelf-display--mobile-tabs .bookshelf {
-  padding-top: var(--shelf-header-height, 44px) !important;
-}
-
-.shelf-display--mobile-tabs .bookshelf::before {
-  height: var(--shelf-header-height, 44px);
-}
-
-.shelf-page--mobile .bookshelf .cards-grid {
-  --shelf-book-height: clamp(160px, calc(70vw - 36px), 320px);
-  padding: 26px 20px 0;
-}
-
-.shelf-page--mobile .shelf-books-grid,
-.shelf-page--mobile .shelf-labels {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-
-.shelf-page--mobile .shelf-labels {
-  padding: 0 20px;
-}
-
-.shelf-page--mobile .shelf-board {
-  height: 54px;
-}
-
-.shelf-page--mobile .shelf-title-label {
-  width: 100%;
-  max-width: 100%;
-  padding: 1px 4px;
-  font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-  color: #5a402e;
-  line-height: 17px;
-  letter-spacing: 0.5px;
-}
-
-.shelf-page--mobile .shelf-book-title {
-  display: -webkit-box;
-  line-clamp: 2;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.shelf-page--mobile .shelf-book-author {
-  font-size: 12px;
-  font-weight: 500;
-  color: #705039;
-  line-height: 16px;
-  margin-top: 1px;
-}
-
-.shelf-page--mobile .shelf-bracket {
-  display: none;
-}
-
-.shelf-page--mobile .shelf-title-label:hover {
-  background: transparent;
-  outline: none;
-}
-
 .shelf-display {
   width: 100%;
   min-width: 0;
   flex-shrink: 0;
-}
-
-.shelf-display:not(.shelf-page--mobile) .cards-grid {
-  padding: 32px 112px 0 32px;
-}
-
-.shelf-display:not(.shelf-page--mobile) .shelf-books-grid {
-  grid-template-columns: repeat(4, minmax(0, 238px));
-  gap: clamp(84px, 7vw, 118px);
-}
-
-.shelf-display:not(.shelf-page--mobile) .book-col {
-  position: relative;
-}
-
-.shelf-display:not(.shelf-page--mobile) .shelf-labels {
-  display: none;
 }
 
 .shelf-display .shelf-bookmark {
@@ -533,6 +432,35 @@ const handleEditItemClick = (workId: number) => {
   cursor: pointer;
 }
 
+@media (min-width: 761px) {
+  .shelf-display .cards-grid {
+    padding: 32px 112px 0 32px;
+  }
+
+  .shelf-display .shelf-books-grid {
+    grid-template-columns: repeat(4, minmax(0, 238px));
+    gap: clamp(84px, 7vw, 118px);
+  }
+
+  .shelf-display .book-col {
+    position: relative;
+  }
+
+  .shelf-display .shelf-labels {
+    display: none;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 960px) {
+  .bookshelf .cards-grid {
+    padding: 28px 24px 0 calc(var(--decoration-width) + 16px);
+  }
+
+  .shelf-labels {
+    padding-inline: calc(var(--decoration-width) + 16px) 24px;
+  }
+}
+
 @media (max-width: 760px) {
   .shelf-display .bookshelf {
     padding-top: var(--shelf-header-height, 22px) !important;
@@ -543,14 +471,20 @@ const handleEditItemClick = (workId: number) => {
     height: var(--shelf-header-height, 22px);
   }
 
-  .shelf-display .bookshelf .cards-grid,
-  .shelf-display:not(.shelf-page--mobile) .cards-grid {
+  .shelf-display--mobile-tabs .bookshelf {
+    padding-top: var(--shelf-header-height, 44px) !important;
+  }
+
+  .shelf-display--mobile-tabs .bookshelf::before {
+    height: var(--shelf-header-height, 44px);
+  }
+
+  .shelf-display .bookshelf .cards-grid {
     --shelf-book-height: clamp(160px, calc(70vw - 36px), 320px);
     padding: 26px 20px 0;
   }
 
   .shelf-display .shelf-books-grid,
-  .shelf-display:not(.shelf-page--mobile) .shelf-books-grid,
   .shelf-display .shelf-labels {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
@@ -564,9 +498,43 @@ const handleEditItemClick = (workId: number) => {
     height: 54px;
   }
 
+  .shelf-display .shelf-title-label {
+    width: 100%;
+    max-width: 100%;
+    padding: 1px 4px;
+    font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    color: #5a402e;
+    line-height: 17px;
+    letter-spacing: 0.5px;
+  }
+
+  .shelf-display .shelf-book-title {
+    display: -webkit-box;
+    line-clamp: 2;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .shelf-display .shelf-book-author {
+    font-size: 12px;
+    font-weight: 500;
+    color: #705039;
+    line-height: 16px;
+    margin-top: 1px;
+  }
+
   .shelf-display .shelf-bracket,
   .shelf-display .shelf-bookmark {
     display: none;
+  }
+
+  .shelf-display .shelf-title-label:hover {
+    background: transparent;
+    outline: none;
   }
 }
 

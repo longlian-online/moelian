@@ -8,3 +8,8 @@ export const formatCopyrightYearRange = (
   currentYear: number,
   foundedYear: number = siteMeta.foundedYear,
 ): string => (currentYear > foundedYear ? `${foundedYear}-${currentYear}` : `${foundedYear}`);
+
+export const SEO_ROBOTS = {
+  index: 'index, follow, max-image-preview:large',
+  noindex: 'noindex, follow',
+} as const;

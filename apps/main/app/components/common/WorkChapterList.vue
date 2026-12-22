@@ -294,9 +294,6 @@ watch(
     min-width: 0;
     max-width: 100%;
   }
-  .detail-chapter-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .detail-chapter-grid .chapter-btn {
     padding: 0 20px 0 11px !important;
     font-size: 13px !important;

@@ -1,3 +1,5 @@
+import { readClientCookie, writeClientCookie } from '~/lib/client-cookie';
+
 const READER_THEME_PRESETS = {
   green: {
     name: '清新绿',
@@ -68,28 +70,19 @@ export type ReaderThemeKey = keyof typeof READER_THEME_PRESETS;
 const DEFAULT_READER_THEME_KEY: ReaderThemeKey = 'green';
 const READER_THEME_STATE_KEY = 'moelian:reader-theme';
 const READER_THEME_COOKIE_NAME = 'reader-theme';
-const READER_THEME_COOKIE_OPTIONS = {
-  maxAge: 60 * 60 * 24 * 365,
-  sameSite: 'lax' as const,
-};
 
 const isReaderThemeKey = (key: string): key is ReaderThemeKey =>
   Object.hasOwn(READER_THEME_PRESETS, key);
 
 const useReaderThemeState = () =>
-  tryUseNuxtApp()
-    ? useState<ReaderThemeKey>(READER_THEME_STATE_KEY, () => DEFAULT_READER_THEME_KEY)
-    : ref<ReaderThemeKey>(DEFAULT_READER_THEME_KEY);
+  useState<ReaderThemeKey>(READER_THEME_STATE_KEY, () => DEFAULT_READER_THEME_KEY);
 
 export const syncReaderThemeFromCookie = () => {
   if (!import.meta.client) return;
   const themeChoice = useReaderThemeState();
-  const cookie = useCookie<string | undefined>(READER_THEME_COOKIE_NAME, {
-    ...READER_THEME_COOKIE_OPTIONS,
-    readonly: true,
-  });
-  if (typeof cookie.value === 'string' && isReaderThemeKey(cookie.value)) {
-    themeChoice.value = cookie.value;
+  const saved = readClientCookie<string>(READER_THEME_COOKIE_NAME);
+  if (typeof saved === 'string' && isReaderThemeKey(saved)) {
+    themeChoice.value = saved;
   }
 };
 
@@ -136,19 +129,7 @@ export const useReaderTheme = () => {
     const validKey = isReaderThemeKey(key) ? key : DEFAULT_READER_THEME_KEY;
     activateReaderTheme(validKey);
     themeChoice.value = validKey;
-    if (!import.meta.client) return;
-    const write = () => {
-      const cookie = useCookie<ReaderThemeKey>(
-        READER_THEME_COOKIE_NAME,
-        READER_THEME_COOKIE_OPTIONS,
-      );
-      cookie.value = validKey;
-    };
-    if (nuxtApp) {
-      void nuxtApp.runWithContext(write);
-    } else {
-      write();
-    }
+    writeClientCookie(READER_THEME_COOKIE_NAME, validKey, undefined, nuxtApp);
   };
 
   return {

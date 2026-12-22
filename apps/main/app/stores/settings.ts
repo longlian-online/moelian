@@ -1,12 +1,12 @@
 import type { Ref } from 'vue';
 
+import { readClientCookie, writeClientCookie } from '~/lib/client-cookie';
+
 const SETTING_KEYS = ['pageLayout', 'scrollDirection', 'readingMode', 'showEndingTags'] as const;
 
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
-const SETTINGS_COOKIE_OPTIONS = {
-  maxAge: 60 * 60 * 24 * 365,
-  sameSite: 'lax' as const,
+const BOOLEAN_COOKIE_CODEC = {
   decode: (value: string) => value === 'true',
   encode: (value: boolean) => String(value),
 };
@@ -28,26 +28,13 @@ export const useSettingsStore = defineStore('settings', () => {
   let syncing = false;
   let synced = false;
 
-  const persistSetting = (key: SettingKey, value: boolean) => {
-    if (!import.meta.client) return;
-    const write = () => {
-      const cookie = useCookie<boolean>(key, SETTINGS_COOKIE_OPTIONS);
-      cookie.value = value;
-    };
-    if (nuxtApp) {
-      void nuxtApp.runWithContext(write);
-    } else {
-      write();
-    }
-  };
-
   if (import.meta.client) {
     for (const key of SETTING_KEYS) {
       watch(
         fields[key],
         (value) => {
           if (syncing) return;
-          persistSetting(key, value);
+          writeClientCookie(key, value, BOOLEAN_COOKIE_CODEC, nuxtApp);
         },
         { flush: 'sync' },
       );
@@ -60,12 +47,9 @@ export const useSettingsStore = defineStore('settings', () => {
     syncing = true;
     try {
       for (const key of SETTING_KEYS) {
-        const cookie = useCookie<boolean | undefined>(key, {
-          ...SETTINGS_COOKIE_OPTIONS,
-          readonly: true,
-        });
-        if (typeof cookie.value === 'boolean') {
-          fields[key].value = cookie.value;
+        const saved = readClientCookie<boolean>(key, BOOLEAN_COOKIE_CODEC, nuxtApp);
+        if (typeof saved === 'boolean') {
+          fields[key].value = saved;
         }
       }
     } finally {

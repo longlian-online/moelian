@@ -2,42 +2,44 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import swrCachePlugin, {
   applyErrorNoCacheHeader,
+  enforceErrorEventNoCacheHeader,
   normalizeCachedRequestEvent,
-  stripQueryFromUrl,
+  normalizeCachedUrl,
 } from '../../../server/plugins/swr-cache';
 
 const { getRouteRulesMock } = vi.hoisted(() => {
   const getRouteRules = vi.fn<(event: unknown) => { cache?: unknown }>();
   vi.stubGlobal('defineNitroPlugin', <T>(plugin: T) => plugin);
   vi.stubGlobal('getRouteRules', getRouteRules);
-  return {
-    getRouteRulesMock: getRouteRules,
-  };
+  return { getRouteRulesMock: getRouteRules };
 });
 
 vi.mock('#app/composables/manifest', () => ({
   getRouteRules: getRouteRulesMock,
 }));
 
-describe('swr-cache server plugin', () => {
+describe('swr-cache Nitro plugin', () => {
   afterEach(() => {
     getRouteRulesMock.mockReset();
   });
 
-  it('stripQueryFromUrl 剥离查询串并保底根路径', () => {
-    expect(stripQueryFromUrl('/manga?tags=校园&key=abc')).toBe('/manga');
-    expect(stripQueryFromUrl('/manga')).toBe('/manga');
-    expect(stripQueryFromUrl('?utm_source=1')).toBe('/');
+  it('normalizeCachedUrl 剥离查询参数、去尾斜杠并折叠小写路径', () => {
+    expect(normalizeCachedUrl('/manga')).toBe('/manga');
+    expect(normalizeCachedUrl('/manga/')).toBe('/manga');
+    expect(normalizeCachedUrl('/MANGA///?tags=%E6%A0%A1%E5%9B%AD&utm=1')).toBe('/manga');
+    expect(normalizeCachedUrl('/Manga/123/?ref=home')).toBe('/manga/123');
+    expect(normalizeCachedUrl('/?utm_source=test')).toBe('/');
+    expect(normalizeCachedUrl('?utm_source=test')).toBe('/');
   });
 
-  it('normalizeCachedRequestEvent 仅对命中缓存规则的 GET/HEAD 请求剥离 Query', () => {
+  it('normalizeCachedRequestEvent 仅对命中 cache 规则的 GET/HEAD 请求归一化规范路径', () => {
     const getEvent = {
       method: 'GET',
-      _path: '/manga?tags=校园',
+      _path: '/MANGA/?tags=1&key=abc',
       node: {
         req: {
-          url: '/manga?tags=校园',
-          originalUrl: '/manga?tags=校园',
+          url: '/MANGA/?tags=1&key=abc',
+          originalUrl: '/MANGA/?tags=1&key=abc',
         },
       },
     };
@@ -48,37 +50,38 @@ describe('swr-cache server plugin', () => {
 
     const headEvent = {
       method: 'HEAD',
-      _path: '/classify/1?type=Manga',
-      node: { req: { url: '/classify/1?type=Manga' } },
+      _path: '/Classify/12/?type=Manga',
+      node: {
+        req: {
+          url: '/Classify/12/?type=Manga',
+        },
+      },
     };
     expect(normalizeCachedRequestEvent(headEvent, true)).toBe(true);
-    expect(headEvent._path).toBe('/classify/1');
-    expect(headEvent.node.req.url).toBe('/classify/1');
-
-    const uncachedEvent = {
-      method: 'GET',
-      _path: '/search?key=终将',
-      node: { req: { url: '/search?key=终将', originalUrl: '/search?key=终将' } },
-    };
-    expect(normalizeCachedRequestEvent(uncachedEvent, false)).toBe(false);
-    expect(uncachedEvent.node.req.url).toBe('/search?key=终将');
+    expect(headEvent._path).toBe('/classify/12');
+    expect(headEvent.node.req.url).toBe('/classify/12');
 
     const postEvent = {
       method: 'POST',
-      _path: '/manga?x=1',
-      node: { req: { url: '/manga?x=1' } },
+      _path: '/manga?tags=1',
+      node: { req: { url: '/manga?tags=1' } },
     };
     expect(normalizeCachedRequestEvent(postEvent, true)).toBe(false);
-    expect(postEvent.node.req.url).toBe('/manga?x=1');
+    expect(postEvent.node.req.url).toBe('/manga?tags=1');
+
+    const nonCachedEvent = {
+      method: 'GET',
+      _path: '/search?key=yuri&tab=manga',
+      node: { req: { url: '/search?key=yuri&tab=manga' } },
+    };
+    expect(normalizeCachedRequestEvent(nonCachedEvent, false)).toBe(false);
+    expect(nonCachedEvent.node.req.url).toBe('/search?key=yuri&tab=manga');
   });
 
-  it('applyErrorNoCacheHeader 对 4xx/5xx 强制写入 no-store 且不改写 200 响应', () => {
-    const okResponse: { statusCode: number; headers: Record<string, unknown> } = {
-      statusCode: 200,
-      headers: { 'content-type': 'text/html' },
-    };
+  it('applyErrorNoCacheHeader 仅对 statusCode >= 400 强制写入 no-store 并清理异大小写旧头', () => {
+    const okResponse = { statusCode: 200, headers: { 'Cache-Control': 's-maxage=180' } };
     expect(applyErrorNoCacheHeader(okResponse)).toBe(false);
-    expect(okResponse.headers['cache-control']).toBeUndefined();
+    expect(okResponse.headers['Cache-Control']).toBe('s-maxage=180');
 
     const notFoundResponse: { statusCode: number; headers: Record<string, unknown> } = {
       statusCode: 404,
@@ -88,14 +91,39 @@ describe('swr-cache server plugin', () => {
     expect(notFoundResponse.headers['Cache-Control']).toBeUndefined();
     expect(notFoundResponse.headers['cache-control']).toBe('no-store');
 
-    const errorResponse: { statusCode: number; headers?: Record<string, unknown> } = {
+    const unavailableResponse: { statusCode: number; headers?: Record<string, unknown> } = {
       statusCode: 503,
     };
-    expect(applyErrorNoCacheHeader(errorResponse)).toBe(true);
-    expect(errorResponse.headers?.['cache-control']).toBe('no-store');
+    expect(applyErrorNoCacheHeader(unavailableResponse)).toBe(true);
+    expect(unavailableResponse.headers?.['cache-control']).toBe('no-store');
   });
 
-  it('插件注册 request 与 render:response 钩子并按路由缓存规则协同生效', () => {
+  it('enforceErrorEventNoCacheHeader 在 beforeResponse 兜底覆盖非 2xx 响应的 cache-control', () => {
+    const setHeader = vi.fn<(name: string, value: string) => void>();
+    expect(
+      enforceErrorEventNoCacheHeader({
+        node: { res: { statusCode: 200, headersSent: false, setHeader } },
+      }),
+    ).toBe(false);
+    expect(setHeader).not.toHaveBeenCalled();
+
+    expect(
+      enforceErrorEventNoCacheHeader({
+        node: { res: { statusCode: 500, headersSent: false, setHeader } },
+      }),
+    ).toBe(true);
+    expect(setHeader).toHaveBeenCalledWith('cache-control', 'no-store');
+
+    setHeader.mockReset();
+    expect(
+      enforceErrorEventNoCacheHeader({
+        node: { res: { statusCode: 500, headersSent: true, setHeader } },
+      }),
+    ).toBe(false);
+    expect(setHeader).not.toHaveBeenCalled();
+  });
+
+  it('Nitro 插件正确挂载 request、render:response 与 beforeResponse 钩子', () => {
     const hooks = new Map<string, (...args: Array<unknown>) => void>();
     const fakeNitroApp = {
       hooks: {
@@ -105,24 +133,33 @@ describe('swr-cache server plugin', () => {
       },
     };
 
-    swrCachePlugin(fakeNitroApp as Parameters<typeof swrCachePlugin>[0]);
+    swrCachePlugin(fakeNitroApp as never);
 
-    const requestHook = hooks.get('request');
-    const renderHook = hooks.get('render:response');
-    expect(requestHook).toBeTypeOf('function');
-    expect(renderHook).toBeTypeOf('function');
+    expect(hooks.has('request')).toBe(true);
+    expect(hooks.has('render:response')).toBe(true);
+    expect(hooks.has('beforeResponse')).toBe(true);
 
-    getRouteRulesMock.mockReturnValue({ cache: { swr: true, maxAge: 180, staleMaxAge: 3600 } });
+    getRouteRulesMock.mockReturnValue({ cache: { swr: true, maxAge: 180 } });
     const event = {
       method: 'GET',
-      _path: '/manga?utm_source=test',
-      node: { req: { url: '/manga?utm_source=test', originalUrl: '/manga?utm_source=test' } },
+      _path: '/Manga/?tags=校园',
+      node: { req: { url: '/Manga/?tags=校园', originalUrl: '/Manga/?tags=校园' } },
     };
-    requestHook?.(event);
+    hooks.get('request')?.(event);
     expect(event.node.req.url).toBe('/manga');
+    expect(event.node.req.originalUrl).toBe('/manga');
 
-    const response = { statusCode: 503, headers: {} as Record<string, unknown> };
-    renderHook?.(response);
+    const response: { statusCode: number; headers: Record<string, unknown> } = {
+      statusCode: 503,
+      headers: {},
+    };
+    hooks.get('render:response')?.(response);
     expect(response.headers['cache-control']).toBe('no-store');
+
+    const setHeader = vi.fn<(name: string, value: string) => void>();
+    hooks.get('beforeResponse')?.({
+      node: { res: { statusCode: 503, headersSent: false, setHeader } },
+    });
+    expect(setHeader).toHaveBeenCalledWith('cache-control', 'no-store');
   });
 });

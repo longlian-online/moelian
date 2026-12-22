@@ -49,22 +49,10 @@ const {
   { lazy: true },
 );
 
-const requestEvent = useRequestEvent();
-if (import.meta.server && requestEvent) {
-  watch(
-    listError,
-    (err) => {
-      setResponseStatus(requestEvent, err ? 503 : 200);
-    },
-    { immediate: true },
-  );
-}
+syncSsrResponseStatus(listError.value ? 503 : 200);
 
 useSeoMeta({
-  robots: () =>
-    hasQueryFilter.value || listError.value
-      ? 'noindex, follow'
-      : 'index, follow, max-image-preview:large',
+  robots: () => (hasQueryFilter.value || listError.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),
 });
 
 const workListLoading = useState<boolean>('work-list-loading', () => false);
@@ -81,7 +69,6 @@ if (import.meta.client) {
   });
 }
 
-const hasActiveFilter = hasQueryFilter;
 const emptyDescription = computed(() =>
   searchKey.value.trim().length > 0
     ? `请尝试更换关键词「${searchKey.value.trim()}」或清除筛选后再次查找。`
@@ -119,7 +106,7 @@ const {
 const displayedEmpty = useSettledValue(
   () => ({
     description: emptyDescription.value,
-    hasActiveFilter: hasActiveFilter.value,
+    hasActiveFilter: hasQueryFilter.value,
   }),
   isRefreshing,
 );
@@ -136,7 +123,7 @@ const displayedEmpty = useSettledValue(
           @retry="refresh()"
           @home="navigateTo(`/${props.contentType}`)"
         />
-        <BookshelfDisplay v-else-if="showInitialLoading" :works="[]" :mobile="isMobile" loading />
+        <BookshelfDisplay v-else-if="showInitialLoading" :works="[]" loading />
 
         <EmptyState
           v-else-if="totalItems === 0"
@@ -157,7 +144,7 @@ const displayedEmpty = useSettledValue(
             :aria-busy="isRefreshing"
             @load="loadMoreWorks"
           >
-            <BookshelfDisplay :works="cards" :mobile="isMobile" />
+            <BookshelfDisplay :works="cards" />
           </WorkInfiniteScroll>
         </template>
       </VCol>

@@ -1,0 +1,182 @@
+import { readdirSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { REPO_ROOT } from './run-oxlint.ts';
+
+const MAIN_DIR = resolve(REPO_ROOT, 'apps/main');
+const MAIN_PAGES_DIR = resolve(MAIN_DIR, 'app/pages');
+const MAIN_PUBLIC_DIR = resolve(MAIN_DIR, 'public');
+const DYNAMIC_SEGMENT_RE = /^\[[^\]]+\]$/;
+const VUE_EXT_RE = /\.vue$/;
+const SEO_ROUTES = ['/robots.txt', '/sitemap.xml'] as const;
+const REDIRECT_ROUTES = ['/', '/apple-touch-icon.png'] as const;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const collectVuePages = (dir: string): Array<string> => {
+  const results: Array<string> = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.') || entry.name.startsWith('[.oxlint-probe-')) continue;
+    const fullPath = resolve(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectVuePages(fullPath));
+    } else if (entry.name.endsWith('.vue')) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+};
+
+const pageFileToRoutePattern = (absolutePath: string): string => {
+  const rel = relative(MAIN_PAGES_DIR, absolutePath).replaceAll('\\', '/').replace(VUE_EXT_RE, '');
+  const segments = rel.split('/');
+  if (segments.at(-1) === 'index') {
+    segments.pop();
+  }
+  const normalized = segments.map((segment) => (DYNAMIC_SEGMENT_RE.test(segment) ? '*' : segment));
+  return normalized.length === 0 ? '/' : `/${normalized.join('/')}`;
+};
+
+const collectPublicRuleKeys = (): Array<string> => {
+  const keys: Array<string> = [];
+  for (const entry of readdirSync(MAIN_PUBLIC_DIR, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    keys.push(entry.isDirectory() ? `/${entry.name}/**` : `/${entry.name}`);
+  }
+  return keys;
+};
+
+const getRuleHeader = (rule: Record<string, unknown>, name: string): string | undefined => {
+  const headers = rule.headers;
+  if (!isRecord(headers)) return undefined;
+  const value = headers[name];
+  return typeof value === 'string' ? value : undefined;
+};
+
+const isValidL1SwrRule = (rule: unknown): boolean => {
+  if (!isRecord(rule) || rule.ssr === false || rule.prerender === true) return false;
+  if (!isRecord(rule.cache)) return false;
+  return (
+    rule.cache.swr === true &&
+    typeof rule.cache.maxAge === 'number' &&
+    rule.cache.maxAge > 0 &&
+    typeof rule.cache.staleMaxAge === 'number' &&
+    rule.cache.staleMaxAge > 0
+  );
+};
+
+const isValidL2CsrRule = (rule: unknown): boolean => {
+  if (!isRecord(rule) || rule.ssr !== false || rule.prerender === true) return false;
+  if (rule.cache !== undefined || rule.swr !== undefined) return false;
+  const cacheControl = getRuleHeader(rule, 'cache-control') ?? '';
+  const robotsTag = getRuleHeader(rule, 'x-robots-tag') ?? '';
+  return cacheControl.includes('max-age=0') && robotsTag === 'noindex, follow';
+};
+
+let mainConfig: Record<string, unknown> = {};
+
+const getRouteRules = (): Record<string, unknown> =>
+  isRecord(mainConfig.routeRules) ? mainConfig.routeRules : {};
+
+beforeAll(async () => {
+  vi.stubGlobal('defineNuxtConfig', <T>(config: T) => config);
+  const configUrl = pathToFileURL(resolve(MAIN_DIR, 'nuxt.config.ts')).href;
+  const loaded: unknown = await import(configUrl);
+  if (!isRecord(loaded) || !isRecord(loaded.default)) {
+    throw new Error('无法读取 apps/main/nuxt.config.ts 默认导出');
+  }
+  mainConfig = loaded.default;
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
+  it('显式关闭 payloadExtraction 与 inlineRouteRules，且启用有界 lru-cache 存储', () => {
+    const experimental = isRecord(mainConfig.experimental) ? mainConfig.experimental : {};
+    expect(experimental.payloadExtraction).toBe(false);
+    expect(experimental.inlineRouteRules).not.toBe(true);
+
+    const nitro = isRecord(mainConfig.nitro) ? mainConfig.nitro : {};
+    const storage = isRecord(nitro.storage) ? nitro.storage : {};
+    const cacheStorage = isRecord(storage.cache) ? storage.cache : {};
+    expect(cacheStorage.driver).toBe('lru-cache');
+    expect(cacheStorage.max).toBeGreaterThan(0);
+    expect(cacheStorage.maxSize).toBeGreaterThan(0);
+    expect(cacheStorage.maxEntrySize).toBeGreaterThan(0);
+  });
+
+  it('全站所有页面路由 100% 在 nuxt.config.ts#routeRules 显式归位为 L1 SWR 或 L2 CSR，且零 prerender', () => {
+    const routeRules = getRouteRules();
+    const pagePatterns = collectVuePages(MAIN_PAGES_DIR).map(pageFileToRoutePattern).toSorted();
+    expect(pagePatterns.length).toBeGreaterThan(0);
+
+    for (const [pattern, rule] of Object.entries(routeRules)) {
+      const prerender = isRecord(rule) ? rule.prerender : undefined;
+      expect(prerender, `${pattern} 禁止启用构建期 prerender`).not.toBe(true);
+    }
+
+    for (const pattern of pagePatterns) {
+      const rule = routeRules[pattern];
+      expect(
+        rule,
+        `页面路由 ${pattern} 必须在 apps/main/nuxt.config.ts#routeRules 显式登记`,
+      ).toBeDefined();
+      expect(
+        isValidL1SwrRule(rule) || isValidL2CsrRule(rule),
+        `页面路由 ${pattern} 必须满足 L1 SWR（cache.swr + maxAge + staleMaxAge）或 L2 CSR（ssr: false + max-age=0 + x-robots-tag: noindex, follow）契约`,
+      ).toBe(true);
+    }
+  });
+
+  it('SEO 协议、静态资源、public 根目录全部文件与 301 重定向均有完整缓存头且无孤立死规则', () => {
+    const routeRules = getRouteRules();
+
+    for (const seoRoute of SEO_ROUTES) {
+      expect(isValidL1SwrRule(routeRules[seoRoute]), `${seoRoute} 必须声明有效 SWR 缓存规则`).toBe(
+        true,
+      );
+    }
+
+    const nuxtAssetsRule = routeRules['/_nuxt/**'];
+    expect(
+      isRecord(nuxtAssetsRule) ? getRuleHeader(nuxtAssetsRule, 'cache-control') : '',
+    ).toContain('immutable');
+
+    for (const redirectRoute of REDIRECT_ROUTES) {
+      const rule = routeRules[redirectRoute];
+      expect(
+        isRecord(rule) ? rule.redirect : undefined,
+        `${redirectRoute} 必须声明重定向`,
+      ).toBeDefined();
+      expect(
+        isRecord(rule) ? getRuleHeader(rule, 'cache-control') : undefined,
+        `${redirectRoute} 必须声明 cache-control`,
+      ).toBeTruthy();
+    }
+
+    const publicKeys = collectPublicRuleKeys();
+    for (const ruleKey of publicKeys) {
+      const rule = routeRules[ruleKey];
+      expect(
+        isRecord(rule) ? getRuleHeader(rule, 'cache-control') : undefined,
+        `public 资源规则键 ${ruleKey} 必须在 nuxt.config.ts#routeRules 配置 cache-control`,
+      ).toBeTruthy();
+    }
+
+    const expectedRuleKeys = new Set<string>([
+      ...collectVuePages(MAIN_PAGES_DIR).map(pageFileToRoutePattern),
+      ...SEO_ROUTES,
+      ...REDIRECT_ROUTES,
+      '/_nuxt/**',
+      ...publicKeys,
+    ]);
+    const unexpectedKeys = Object.keys(routeRules).filter((key) => !expectedRuleKeys.has(key));
+    expect(unexpectedKeys).toEqual([]);
+  });
+});

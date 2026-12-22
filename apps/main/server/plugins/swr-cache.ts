@@ -1,6 +1,16 @@
+const ERROR_STATUS_THRESHOLD = 400;
+const NO_STORE_CACHE_CONTROL = 'no-store';
+const TRAILING_SLASHES_RE = /\/+$/;
+
 interface MutableRequestLike {
   url?: string;
   originalUrl?: string;
+}
+
+interface MutableResponseLike {
+  statusCode?: number;
+  headersSent?: boolean;
+  setHeader?: (name: string, value: string) => unknown;
 }
 
 interface CacheableEventLike {
@@ -8,6 +18,7 @@ interface CacheableEventLike {
   _path?: string;
   node?: {
     req?: MutableRequestLike;
+    res?: MutableResponseLike;
   };
 }
 
@@ -16,10 +27,20 @@ interface RenderResponseLike {
   headers?: Record<string, unknown>;
 }
 
-export const stripQueryFromUrl = (raw: string): string => {
+const normalizeUrlField = <T extends object>(target: T, key: keyof T): boolean => {
+  const current = target[key];
+  if (typeof current !== 'string') return false;
+  const normalized = normalizeCachedUrl(current);
+  if (normalized === current) return false;
+  Reflect.set(target, key, normalized);
+  return true;
+};
+
+export const normalizeCachedUrl = (raw: string): string => {
   const queryIndex = raw.indexOf('?');
-  if (queryIndex < 0) return raw;
-  return queryIndex === 0 ? '/' : raw.slice(0, queryIndex);
+  const pathname = queryIndex < 0 ? raw : raw.slice(0, queryIndex);
+  const withoutTrailingSlashes = pathname.replace(TRAILING_SLASHES_RE, '');
+  return withoutTrailingSlashes.length > 0 ? withoutTrailingSlashes.toLowerCase() : '/';
 };
 
 export const normalizeCachedRequestEvent = (
@@ -29,45 +50,34 @@ export const normalizeCachedRequestEvent = (
   if (!hasCacheRule) return false;
   if (event.method !== 'GET' && event.method !== 'HEAD') return false;
 
-  let changed = false;
-  if (typeof event._path === 'string') {
-    const stripped = stripQueryFromUrl(event._path);
-    if (stripped !== event._path) {
-      event._path = stripped;
-      changed = true;
-    }
-  }
-
+  let changed = normalizeUrlField(event, '_path');
   const req = event.node?.req;
   if (req) {
-    if (typeof req.url === 'string') {
-      const stripped = stripQueryFromUrl(req.url);
-      if (stripped !== req.url) {
-        req.url = stripped;
-        changed = true;
-      }
-    }
-    if (typeof req.originalUrl === 'string') {
-      const stripped = stripQueryFromUrl(req.originalUrl);
-      if (stripped !== req.originalUrl) {
-        req.originalUrl = stripped;
-        changed = true;
-      }
-    }
+    changed = normalizeUrlField(req, 'url') || changed;
+    changed = normalizeUrlField(req, 'originalUrl') || changed;
   }
 
   return changed;
 };
 
 export const applyErrorNoCacheHeader = (response: RenderResponseLike): boolean => {
-  if ((response.statusCode ?? 200) < 400) return false;
+  if ((response.statusCode ?? 200) < ERROR_STATUS_THRESHOLD) return false;
   response.headers ??= {};
   for (const key of Object.keys(response.headers)) {
     if (key.toLowerCase() === 'cache-control' && key !== 'cache-control') {
       delete response.headers[key];
     }
   }
-  response.headers['cache-control'] = 'no-store';
+  response.headers['cache-control'] = NO_STORE_CACHE_CONTROL;
+  return true;
+};
+
+export const enforceErrorEventNoCacheHeader = (event: CacheableEventLike): boolean => {
+  const res = event.node?.res;
+  if (!res || res.headersSent || (res.statusCode ?? 200) < ERROR_STATUS_THRESHOLD) {
+    return false;
+  }
+  res.setHeader?.('cache-control', NO_STORE_CACHE_CONTROL);
   return true;
 };
 
@@ -79,5 +89,9 @@ export default defineNitroPlugin((nitroApp) => {
 
   nitroApp.hooks.hook('render:response', (response) => {
     applyErrorNoCacheHeader(response);
+  });
+
+  nitroApp.hooks.hook('beforeResponse', (event) => {
+    enforceErrorEventNoCacheHeader(event);
   });
 });
