@@ -114,15 +114,17 @@ const handleMobileSearchBack = () => {
   }
   void navigateTo('/manga', { replace: true });
 };
-watch(
-  isMobileSearchPage,
-  async (active) => {
-    if (!active || String(route.query.key ?? '').trim()) return;
-    await nextTick();
-    mobileSearchInput.value?.focus();
-  },
-  { immediate: true },
-);
+const focusMobileSearchInput = async () => {
+  if (!isMobileSearchPage.value || String(route.query.key ?? '').trim()) return;
+  await nextTick();
+  mobileSearchInput.value?.focus();
+};
+watch(isMobileSearchPage, () => {
+  void focusMobileSearchInput();
+});
+onMounted(() => {
+  void focusMobileSearchInput();
+});
 const handleSearchSelect = () => {
   liveSearch.cancel();
   searchFocused.value = false;
@@ -289,9 +291,6 @@ const handleSearchSelect = () => {
   .journal-desktop-only {
     display: none !important;
   }
-  .journal-bar {
-    height: 56px !important;
-  }
   .journal-bar :deep(.v-toolbar__content) {
     height: 56px !important;
   }
@@ -382,9 +381,6 @@ const handleSearchSelect = () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.journal-mobile-search-bar {
-  gap: 6px;
 }
 .journal-mobile-back {
   margin-left: -6px;

@@ -48,7 +48,7 @@ describe('书架书签定位与懒加载', () => {
       }
       document.body.innerHTML = `<div class="shelf-display" data-v-shelf>
 			<div class="bookshelf" data-v-shelf>
-				<div class="shelf-group shelf-group--first" data-v-shelf>
+				<div class="shelf-group" data-v-shelf>
 					<div class="cards-grid" data-v-shelf>
 						<div class="shelf-books-grid" data-v-shelf>
 							<div class="shelf-pair" data-v-shelf>
@@ -198,7 +198,7 @@ describe('书架双端首帧纯 CSS 响应式布局', () => {
   it('桌面端通过 display: contents 合并 4 列并隐藏移动木板；窄屏拆为 2 列配对木板且隐藏桌面装饰', () => {
     document.body.innerHTML = `<div class="shelf-display" data-v-shelf>
       <div id="default-shelf" class="bookshelf" data-v-shelf>
-        <div id="first-group" class="shelf-group shelf-group--first" data-v-shelf>
+        <div id="first-group" class="shelf-group" data-v-shelf>
           <div id="cards-grid" class="cards-grid" data-v-shelf>
             <div id="books-grid" class="shelf-books-grid" data-v-shelf>
               <div id="pair" class="shelf-pair" data-v-shelf>

@@ -74,16 +74,18 @@ describe('纯 CSS 响应式布局契约', () => {
     expect(template).not.toContain(':height="barHeight"');
 
     document.body.innerHTML = `<header id="bar" class="journal-bar" data-v-nav>
-      <div class="journal-header" data-v-nav>
-        <div id="mobile-bar" class="journal-top journal-mobile-search-bar journal-mobile-only" data-v-nav></div>
-        <div id="desktop-bar" class="journal-top journal-desktop-only" data-v-nav></div>
+      <div id="bar-content" class="v-toolbar__content">
+        <div class="journal-header" data-v-nav>
+          <div id="mobile-bar" class="journal-top journal-mobile-search-bar journal-mobile-only" data-v-nav></div>
+          <div id="desktop-bar" class="journal-top journal-desktop-only" data-v-nav></div>
+        </div>
       </div>
     </header>`;
 
-    const bar = document.getElementById('bar');
+    const barContent = document.getElementById('bar-content');
     const mobileBar = document.getElementById('mobile-bar');
     const desktopBar = document.getElementById('desktop-bar');
-    if (!bar || !mobileBar || !desktopBar) {
+    if (!barContent || !mobileBar || !desktopBar) {
       throw new Error('缺少顶栏响应式测试元素');
     }
 
@@ -99,7 +101,7 @@ describe('纯 CSS 响应式布局契约', () => {
     const mobileStyle = document.createElement('style');
     mobileStyle.textContent = baseNavStyles;
     document.head.append(mobileStyle);
-    expect(getComputedStyle(bar).height).toBe('56px');
+    expect(getComputedStyle(barContent).height).toBe('56px');
     expect(getComputedStyle(mobileBar).display).toBe('flex');
     expect(getComputedStyle(desktopBar).display).toBe('none');
   });

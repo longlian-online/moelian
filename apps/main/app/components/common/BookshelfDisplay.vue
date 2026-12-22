@@ -102,7 +102,6 @@ const handleEditItemClick = (workId: number) => {
         :key="group.key"
         class="shelf-group"
         :class="{
-          'shelf-group--first': groupIndex === 0,
           'shelf-group--loading-desktop-only': props.loading && groupIndex > 0,
         }"
       >
@@ -475,11 +474,6 @@ const handleEditItemClick = (workId: number) => {
   left: calc(100% + 10px);
   width: 76px;
   height: calc(var(--shelf-book-height) + 60px);
-}
-
-.shelf-group--first .shelf-bookmark {
-  top: -51px;
-  height: calc(var(--shelf-book-height) + 51px);
 }
 
 .shelf-display--editing .shelf-bookmark,
