@@ -4,9 +4,10 @@ import { useState } from 'react';
 import Cropper from 'react-easy-crop';
 import type { Area, Point } from 'react-easy-crop';
 
+import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
+import type { AdminSingleAssetProfileKey } from '@moelian/contracts/common';
 
-import { cropImageToWebpFile } from './cover-encode';
 import type { StagedCropDialogBindings } from './useStagedMedia';
 
 export type CoverCropDialogProps = StagedCropDialogBindings;
@@ -24,7 +25,8 @@ const normalizeRotation = (rotation: number): number => ((rotation % 360) + 360)
 
 interface CoverCropDialogBodyProps {
   imageSrc: string;
-  fileName: string;
+  sourceFile: File;
+  compressionProfile: AdminSingleAssetProfileKey;
   aspect: number;
   cropShape: 'rect' | 'round';
   title: string;
@@ -36,7 +38,8 @@ interface CoverCropDialogBodyProps {
 
 const CoverCropDialogBody = ({
   imageSrc,
-  fileName,
+  sourceFile,
+  compressionProfile,
   aspect,
   cropShape,
   title,
@@ -62,17 +65,16 @@ const CoverCropDialogBody = ({
     }
     onProcessingChange(true);
     try {
-      const croppedFile = await cropImageToWebpFile(
-        imageSrc,
-        croppedAreaPixels,
-        fileName,
+      const prepared = await uploadEngine.prepareAsset(sourceFile, {
+        profile: compressionProfile,
+        crop: croppedAreaPixels,
         rotation,
-      );
+      });
       onProcessingChange(false);
-      onConfirm(croppedFile);
+      onConfirm(prepared.file);
     } catch (error: unknown) {
       onProcessingChange(false);
-      toast.danger(error instanceof Error ? error.message : '图片裁剪失败，请重试');
+      toast.danger(formatAdminUploadError(error, '图片裁剪失败，请重试'));
     }
   };
 
@@ -237,7 +239,8 @@ const CoverCropDialogBody = ({
 export const CoverCropDialog = ({
   open,
   imageSrc,
-  fileName,
+  sourceFile,
+  compressionProfile,
   aspect,
   cropShape,
   title,
@@ -245,7 +248,7 @@ export const CoverCropDialog = ({
   onCancel,
 }: CoverCropDialogProps) => {
   const [processing, setProcessing] = useState(false);
-  const effectiveOpen = open && imageSrc !== null;
+  const effectiveOpen = open && imageSrc !== null && sourceFile !== null;
   const openSession = useDialogOpenSession(effectiveOpen);
 
   return (
@@ -262,14 +265,15 @@ export const CoverCropDialog = ({
     >
       <Modal.Container placement="center" size="md">
         <Modal.Dialog className="sm:max-w-135">
-          {imageSrc !== null ? (
+          {imageSrc !== null && sourceFile !== null ? (
             <CoverCropDialogBody
               key={`${openSession}-${imageSrc}`}
               aspect={aspect}
+              compressionProfile={compressionProfile}
               cropShape={cropShape}
-              fileName={fileName}
               imageSrc={imageSrc}
               processing={processing}
+              sourceFile={sourceFile}
               title={title}
               onCancel={onCancel}
               onConfirm={onConfirm}

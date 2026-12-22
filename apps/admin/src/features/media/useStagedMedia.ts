@@ -4,6 +4,7 @@ import type { ChangeEvent } from 'react';
 
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
 import { isSessionInvalidatedError } from '@/lib/orpc/client';
+import type { AdminSingleAssetProfileKey } from '@moelian/contracts/common';
 import { formatTransferSpeed, isUploadAbortError } from '@moelian/upload-engine/client';
 
 import { MEDIA_PRESETS } from './media-presets';
@@ -30,7 +31,8 @@ type MediaSubmitResolution =
 export interface StagedCropDialogBindings {
   open: boolean;
   imageSrc: string | null;
-  fileName: string;
+  sourceFile: File | null;
+  compressionProfile: AdminSingleAssetProfileKey;
   aspect: number;
   cropShape: 'rect' | 'round';
   title: string;
@@ -83,7 +85,7 @@ export const useStagedMedia = <TMeta = undefined>({
   const [state, setState] = useState<StagedMediaState<TMeta>>({ kind: 'unchanged' });
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
   const [cropSourceUrl, setCropSourceUrl] = useState<string | null>(null);
-  const [sourceFileName, setSourceFileName] = useState('');
+  const [cropSourceFile, setCropSourceFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
 
   const stagedStateRef = useRef<StagedMediaState<TMeta>>({ kind: 'unchanged' });
@@ -157,7 +159,7 @@ export const useStagedMedia = <TMeta = undefined>({
     cropSourceUrlRef.current = nextSourceUrl;
     cropOpenRef.current = true;
     setCropSourceUrl(nextSourceUrl);
-    setSourceFileName(file.name);
+    setCropSourceFile(file);
     setCropDialogOpen(true);
     onCropOpenChange?.(true);
   };
@@ -255,7 +257,7 @@ export const useStagedMedia = <TMeta = undefined>({
     const { data, error } = await safe(
       uploadEngine.uploadAsset(file, {
         kind: presetConfig.bizType,
-        encodeWebp: false,
+        profile: presetConfig.compressionProfile,
         signal: controller.signal,
         onProgress: (percent, detail) => {
           if (uploadAbortRef.current !== controller) {
@@ -296,7 +298,8 @@ export const useStagedMedia = <TMeta = undefined>({
   const cropDialogProps: StagedCropDialogBindings = {
     open: cropDialogOpen,
     imageSrc: cropSourceUrl,
-    fileName: sourceFileName,
+    sourceFile: cropSourceFile,
+    compressionProfile: presetConfig.compressionProfile,
     aspect: presetConfig.aspect,
     cropShape: presetConfig.cropShape,
     title: presetConfig.cropTitle,

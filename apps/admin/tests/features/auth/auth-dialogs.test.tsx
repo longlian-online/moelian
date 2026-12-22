@@ -12,7 +12,6 @@ import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { MemberMenu } from '@/features/auth/MemberMenu';
 import { ProfileDialog } from '@/features/auth/ProfileDialog';
-import * as coverEncode from '@/features/media/cover-encode';
 import { uploadEngine } from '@/features/upload/engine';
 import { resetOrpcAuthForTests } from '@/lib/orpc/client';
 import { createAppQueryClient } from '@/lib/query-client';
@@ -257,7 +256,14 @@ describe('ProfileDialog', () => {
     const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:avatar-preview');
     const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const croppedFile = new File(['webp'], 'avatar-cropped.webp', { type: 'image/webp' });
-    vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
+    vi.spyOn(uploadEngine, 'prepareAsset').mockResolvedValue({
+      file: croppedFile,
+      width: 120,
+      height: 120,
+      ext: 'webp',
+      mimeType: 'image/webp',
+      size: croppedFile.size,
+    });
     const uploadSpy = vi
       .spyOn(uploadEngine, 'uploadAsset')
       .mockResolvedValue({ resourceId: 88, url: 'https://cos.test/avatar-put' });
@@ -329,7 +335,7 @@ describe('ProfileDialog', () => {
     expect(uploadSpy).toHaveBeenCalledTimes(1);
     expect(uploadSpy.mock.calls[0]?.[0]).toBe(croppedFile);
     expect(uploadSpy.mock.calls[0]?.[1]?.kind).toBe('Avatar');
-    expect(uploadSpy.mock.calls[0]?.[1]?.encodeWebp).toBe(false);
+    expect(uploadSpy.mock.calls[0]?.[1]?.profile).toBe('adminAvatar');
     expect(typeof uploadSpy.mock.calls[0]?.[1]?.onProgress).toBe('function');
     expect(uploadSpy.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
     expect(parseJsonBody(fetchMock.mock.calls[1]?.[1])).toEqual({
@@ -345,7 +351,14 @@ describe('ProfileDialog', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:avatar-preview');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const croppedFile = new File(['webp'], 'avatar-cropped.webp', { type: 'image/webp' });
-    vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
+    vi.spyOn(uploadEngine, 'prepareAsset').mockResolvedValue({
+      file: croppedFile,
+      width: 120,
+      height: 120,
+      ext: 'webp',
+      mimeType: 'image/webp',
+      size: croppedFile.size,
+    });
     const uploadSpy = vi
       .spyOn(uploadEngine, 'uploadAsset')
       .mockResolvedValue({ resourceId: 88, url: 'https://cos.test/avatar-put' });

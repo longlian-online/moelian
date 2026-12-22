@@ -1,5 +1,5 @@
-import { encodeCanvasToWebpFile, loadImageElement } from '@/features/media/cover-encode';
 import { WORK_COVER_DIMENSIONS } from '@/features/media/media-presets';
+import { uploadEngine } from '@/features/upload/engine';
 
 export const DEFAULT_COVER_WIDTH = WORK_COVER_DIMENSIONS.width;
 export const DEFAULT_COVER_HEIGHT = WORK_COVER_DIMENSIONS.height;
@@ -23,6 +23,39 @@ const TITLE_LINE_HEIGHT = 36;
 const TITLE_MAX_WIDTH = 218;
 const TITLE_PADDING_Y = 10;
 const INVALID_FILENAME_CHARS = /[\\/:*?"<>|]/g;
+const PNG_MIME_TYPE = 'image/png';
+
+const loadImageElement = (imageSrc: string): Promise<HTMLImageElement> =>
+  new Promise((resolve, reject) => {
+    const image = new Image();
+    if (!imageSrc.startsWith('blob:') && !imageSrc.startsWith('data:')) {
+      image.crossOrigin = 'anonymous';
+    }
+    image.addEventListener('load', () => resolve(image), { once: true });
+    image.addEventListener('error', () => reject(new Error('无法加载默认封面底图')), {
+      once: true,
+    });
+    image.src = imageSrc;
+  });
+
+const exportCanvasToPngFile = async (
+  canvas: Pick<HTMLCanvasElement, 'toBlob'>,
+  fileName: string,
+): Promise<File> => {
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((result) => {
+      if (!result) {
+        reject(new Error('无法生成默认封面'));
+      } else {
+        resolve(result);
+      }
+    }, PNG_MIME_TYPE);
+  });
+  return new File([blob], fileName, {
+    type: PNG_MIME_TYPE,
+    lastModified: Date.now(),
+  });
+};
 
 const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
@@ -187,5 +220,10 @@ export const generateDefaultCoverFile = async ({
   }
 
   drawTexts(ctx, author, title);
-  return encodeCanvasToWebpFile(canvas, resolveOutputFileName(title), '无法生成默认封面');
+  const pngFile = await exportCanvasToPngFile(canvas, 'default-cover.png');
+  const prepared = await uploadEngine.prepareAsset(pngFile, {
+    profile: 'workDefaultCover',
+    outputFileName: resolveOutputFileName(title),
+  });
+  return prepared.file;
 };
