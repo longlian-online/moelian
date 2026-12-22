@@ -7,6 +7,7 @@ import {
   ChapterUploadFilesSchema,
   ContentType,
   hasIncompleteImageDimensions,
+  IMAGE_COMPRESSION_PROFILES,
   ImageDimensionsSchema,
   ImageDimensionValueSchema,
   INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
@@ -29,6 +30,7 @@ import {
   UPLOAD_LIMITS,
   validateChapterUploadManifest,
 } from '../src/common';
+import { USER_AVATAR_SIDE } from '../src/user';
 
 describe('upload common SSOT', () => {
   it('导出全部 17 项精确 UPLOAD_LIMITS 常量并与 MAX_INT32 派生保持一致', () => {
@@ -71,6 +73,26 @@ describe('upload common SSOT', () => {
 
     expect(ADMIN_RESOURCE_ALLOWED_EXTS).toBe(SINGLE_ASSET_ALLOWED_EXTS);
     expect(ADMIN_RESOURCE_MAX_BYTES).toBe(UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES);
+  });
+
+  it('导出全站图片压缩策略真源 IMAGE_COMPRESSION_PROFILES 并派生 USER_AVATAR_SIDE', () => {
+    expect(IMAGE_COMPRESSION_PROFILES).toEqual({
+      workCover: { mode: 'contain', maxWidth: 556, maxHeight: 800, webpQuality: 82 },
+      workDefaultCover: { mode: 'contain', maxWidth: 278, maxHeight: 400, webpQuality: 82 },
+      tagCover: { mode: 'contain', maxWidth: 800, maxHeight: 600, webpQuality: 80 },
+      adminAvatar: { mode: 'contain', maxWidth: 512, maxHeight: 512, webpQuality: 80 },
+      mangaPage: {
+        mode: 'manga',
+        portraitMaxWidth: 1600,
+        landscapeMaxWidth: 2400,
+        landscapeMaxHeight: 1600,
+        webpQuality: 85,
+      },
+      novelImage: { mode: 'long-edge', maxLongEdge: 2048, webpQuality: 85 },
+      userAvatar: { mode: 'contain', maxWidth: 512, maxHeight: 512, webpQuality: 80 },
+    });
+    expect(USER_AVATAR_SIDE).toBe(IMAGE_COMPRESSION_PROFILES.userAvatar.maxWidth);
+    expect(USER_AVATAR_SIDE).toBe(512);
   });
 
   it('校验 UPLOAD_IDENTIFIER_PATTERN 与 UPLOAD_FILE_NAME_PATTERN 边界', () => {

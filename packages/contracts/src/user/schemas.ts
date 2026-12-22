@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { PositiveIntIdSchema } from '../common/index.ts';
+import { IMAGE_COMPRESSION_PROFILES, PositiveIntIdSchema } from '../common/index.ts';
 
 const USER_PASSWORD_PATTERN = /^[\x21-\x7e]+$/;
 const USER_VERIFICATION_CODE_PATTERN = /^\d{6}$/;
@@ -11,7 +11,7 @@ export const USER_SESSION_COOKIE = 'moelian_user_session';
 export const USER_COOKIE_PATH = '/user';
 export const USER_AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 export const USER_AVATAR_MIN_SIDE = 128;
-export const USER_AVATAR_SIDE = 512;
+export const USER_AVATAR_SIDE = IMAGE_COMPRESSION_PROFILES.userAvatar.maxWidth;
 
 export const UserEmailSchema = z
   .string()

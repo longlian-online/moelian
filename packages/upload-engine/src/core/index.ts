@@ -11,6 +11,16 @@ export const UPLOAD_ENGINE_VITE_OPTIMIZE_DEPS_EXCLUDE: ReadonlyArray<string> = [
   '@jsquash/png/decode',
 ];
 
+export { isAnimatedWebp, probeImageDimensions } from './image-dimensions.ts';
+export type { ImageDimensions } from './image-dimensions.ts';
+
+export {
+  normalizePixelCropArea,
+  resolveImageResizeTarget,
+  resolveProfileWebpQuality,
+} from './image-compression.ts';
+export type { ImageResizeTarget, PixelCropArea } from './image-compression.ts';
+
 export {
   extractChapterPrefix,
   extractFileExtension,

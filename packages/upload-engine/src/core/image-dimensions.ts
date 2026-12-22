@@ -76,41 +76,41 @@ const probeBmpDimensions = (bytes: Uint8Array): ImageDimensions | null => {
   return width > 0 && height > 0 ? { width, height } : null;
 };
 
+const isWebpHeader = (bytes: Uint8Array): boolean =>
+  bytes.byteLength >= 30 &&
+  bytes[0] === 0x52 &&
+  bytes[1] === 0x49 &&
+  bytes[2] === 0x46 &&
+  bytes[3] === 0x46 &&
+  bytes[8] === 0x57 &&
+  bytes[9] === 0x45 &&
+  bytes[10] === 0x42 &&
+  bytes[11] === 0x50;
+
+const readWebpChunkFourCc = (bytes: Uint8Array): string =>
+  String.fromCharCode(bytes[12] ?? 0, bytes[13] ?? 0, bytes[14] ?? 0, bytes[15] ?? 0);
+
+/** 检测 WebP 是否携带 VP8X Animation 标志位（RFC 9649 字节 20 bit 1）。 */
+export const isAnimatedWebp = (bytes: Uint8Array): boolean =>
+  isWebpHeader(bytes) && readWebpChunkFourCc(bytes) === 'VP8X' && ((bytes[20] ?? 0) & 0x02) !== 0;
+
 const probeWebpDimensions = (bytes: Uint8Array): ImageDimensions | null => {
-  if (bytes.byteLength < 30) {
+  if (!isWebpHeader(bytes)) {
     return null;
   }
-  if (
-    bytes[0] !== 0x52 ||
-    bytes[1] !== 0x49 ||
-    bytes[2] !== 0x46 ||
-    bytes[3] !== 0x46 ||
-    bytes[8] !== 0x57 ||
-    bytes[9] !== 0x45 ||
-    bytes[10] !== 0x42 ||
-    bytes[11] !== 0x50
-  ) {
-    return null;
-  }
-  const chunk = String.fromCharCode(bytes[12] ?? 0, bytes[13] ?? 0, bytes[14] ?? 0, bytes[15] ?? 0);
+  const chunk = readWebpChunkFourCc(bytes);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (chunk === 'VP8X' && bytes.byteLength >= 30) {
+  if (chunk === 'VP8X') {
     const width = readUint24LE(bytes, 24) + 1;
     const height = readUint24LE(bytes, 27) + 1;
     return width > 0 && height > 0 ? { width, height } : null;
   }
-  if (
-    chunk === 'VP8 ' &&
-    bytes.byteLength >= 30 &&
-    bytes[23] === 0x9d &&
-    bytes[24] === 0x01 &&
-    bytes[25] === 0x2a
-  ) {
+  if (chunk === 'VP8 ' && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
     const width = view.getUint16(26, true) & 0x3fff;
     const height = view.getUint16(28, true) & 0x3fff;
     return width > 0 && height > 0 ? { width, height } : null;
   }
-  if (chunk === 'VP8L' && bytes.byteLength >= 25 && bytes[20] === 0x2f) {
+  if (chunk === 'VP8L' && bytes[20] === 0x2f) {
     const bits = view.getUint32(21, true);
     const width = (bits & 0x3fff) + 1;
     const height = ((bits >> 14) & 0x3fff) + 1;
