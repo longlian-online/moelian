@@ -17,6 +17,7 @@ import type {
   UploadEngine,
   UploadJobSnapshot,
 } from '../../src/client/types.ts';
+import type { ProcessorWorkerApi } from '../../src/client/worker-types.ts';
 import { createAbortError, isUploadAbortError, XhrUploadError } from '../../src/client/xhr-put.ts';
 import { probeImageDimensions } from '../../src/core/image-dimensions.ts';
 import {
@@ -36,7 +37,7 @@ import {
   createZipBombFixture,
 } from '../fixtures/synthetic-builders.ts';
 import { createInMemoryTransport, InMemoryDomainError } from './in-memory-transport.ts';
-import { getNodeTestProcessor } from './setup-wasm.ts';
+import { encodeNodeTestWebp, getNodeTestProcessor } from './setup-wasm.ts';
 
 const waitForJobState = (
   engine: UploadEngine,
@@ -228,8 +229,8 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
 
       const docxSession = transport.getAllSessions().find((s) => s.title === '第一章');
       expect(docxSession?.objects.has(NOVEL_INDEX_FILENAME)).toBe(true);
-      expect(docxSession?.objects.has('placeholder_1.png')).toBe(true);
-      expect(docxSession?.objects.has('placeholder_2.png')).toBe(true);
+      expect(docxSession?.objects.has('placeholder_1.webp')).toBe(true);
+      expect(docxSession?.objects.has('placeholder_2.webp')).toBe(true);
 
       const epubInspection = await engine.inspect([createIllustratedEpubFixture()], {
         mode: 'work',
@@ -243,7 +244,7 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       const epubSession = transport
         .getAllSessions()
         .find((s) => s.title?.includes('轻小说合集') === true);
-      expect(epubSession?.objects.has('placeholder_1.png')).toBe(true);
+      expect(epubSession?.objects.has('placeholder_1.webp')).toBe(true);
 
       const longTxtInspection = await engine.inspect([createLongTxtFixture()], {
         mode: 'work',
@@ -895,6 +896,100 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       });
     } finally {
       await replaceEngine.dispose();
+    }
+  });
+
+  it('Case 11: prepareAsset crops/compresses in Worker and uploadAsset({ profile }) skips compliant WebP while compressing oversized WebP & raw PNG', async () => {
+    const transport = createInMemoryTransport();
+    const baseProcessor = getNodeTestProcessor();
+    const processImageSpy = vi.fn<ProcessorWorkerApi['processImage']>(baseProcessor.processImage);
+    const engine = createUploadEngine({
+      transport,
+      processorOverride: {
+        processImage: processImageSpy,
+        processNovelDocument: baseProcessor.processNovelDocument,
+      },
+      retryMinTimeoutMs: 5,
+    });
+
+    try {
+      // 1. prepareAsset 一步裁切并缩入 workCover 上限 556x800
+      const rawCover = createFileFromBytes(
+        createSyntheticPng(1200, 1200, { pattern: 'gradient' }),
+        'cover.png',
+        { type: 'image/png' },
+      );
+      const prepared = await engine.prepareAsset(rawCover, {
+        profile: 'workCover',
+        crop: { x: 100, y: 0, width: 834, height: 1200 },
+        rotation: 0,
+      });
+      expect(prepared.ext).toBe('webp');
+      expect(prepared.mimeType).toBe('image/webp');
+      expect(prepared.width).toBe(556);
+      expect(prepared.height).toBe(800);
+      expect(prepared.file.name).toBe('cover-cropped.webp');
+      expect(prepared.size).toBe(prepared.file.size);
+      expect(engine.getSnapshot().hasActiveUploads).toBe(false);
+
+      // 2. 将已合规 WebP 交给 uploadAsset({ profile: 'workCover' }) 必须零重编直传（不调用 Worker）
+      processImageSpy.mockClear();
+      const uploadedPrepared = await engine.uploadAsset(prepared.file, {
+        kind: AdminResourceUploadType.Cover,
+        profile: 'workCover',
+      });
+      expect(uploadedPrepared.resourceId).toBe(1);
+      expect(processImageSpy).not.toHaveBeenCalled();
+
+      // 3. 超尺寸 WebP（2400x1800）传 tagCover 必须经 Worker 缩至 800x600 再直传
+      const bigTagRgba = new Uint8ClampedArray(2400 * 1800 * 4);
+      bigTagRgba.fill(180);
+      const oversizedTagWebp = createFileFromBytes(
+        await encodeNodeTestWebp(new ImageData(bigTagRgba, 2400, 1800), 90),
+        'tag.webp',
+        { type: 'image/webp' },
+      );
+      const uploadedTag = await engine.uploadAsset(oversizedTagWebp, {
+        kind: AdminResourceUploadType.Cover,
+        profile: 'tagCover',
+      });
+      expect(uploadedTag.resourceId).toBe(2);
+      expect(processImageSpy).toHaveBeenCalledTimes(1);
+      expect(processImageSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ scope: 'single-asset', profile: 'tagCover' }),
+      );
+
+      // 4. 原始 PNG（1024x1024）传 adminAvatar 必须经 Worker 缩至 512x512 WebP
+      const rawAvatar = createFileFromBytes(
+        createSyntheticPng(1024, 1024, { pattern: 'gradient' }),
+        'avatar.png',
+        { type: 'image/png' },
+      );
+      const uploadedAvatar = await engine.uploadAsset(rawAvatar, {
+        kind: AdminResourceUploadType.Avatar,
+        profile: 'adminAvatar',
+      });
+      expect(uploadedAvatar.resourceId).toBe(3);
+      expect(processImageSpy).toHaveBeenCalledTimes(2);
+      expect(processImageSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ scope: 'single-asset', profile: 'adminAvatar' }),
+      );
+
+      // 5. prepareAsset 自定义输出文件名（默认封面场景）
+      const defaultCoverPng = createFileFromBytes(
+        createSyntheticPng(278, 400, { pattern: 'gradient' }),
+        'default.png',
+        { type: 'image/png' },
+      );
+      const preparedDefault = await engine.prepareAsset(defaultCoverPng, {
+        profile: 'workDefaultCover',
+        outputFileName: '白夜回声.webp',
+      });
+      expect(preparedDefault.file.name).toBe('白夜回声.webp');
+      expect(preparedDefault.width).toBe(278);
+      expect(preparedDefault.height).toBe(400);
+    } finally {
+      await engine.dispose();
     }
   });
 });

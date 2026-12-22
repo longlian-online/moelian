@@ -9,7 +9,7 @@ import {
 } from '@moelian/contracts/common';
 import type { ChapterUploadFile } from '@moelian/contracts/common';
 
-import { extractFileExtension, formatMangaPageName } from '../core/index.ts';
+import { extractFileExtension, formatMangaPageName, isAllowedMangaExt } from '../core/index.ts';
 import { NOVEL_INDEX_CONTENT_TYPE, resolveStorageContentType } from '../core/mime.ts';
 import { isUnitCompleted, toBlobFromBytes } from './engine-state.ts';
 import type { MutableJobState, MutableUnitState } from './engine-state.ts';
@@ -154,6 +154,7 @@ const prepareUnitBlobs = async (
               bytes: rawBytes,
               fileName: entry.name,
               scope: 'manga',
+              profile: 'mangaPage',
               encodeWebp: true,
               allowSlicing: true,
               maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
@@ -172,6 +173,11 @@ const prepareUnitBlobs = async (
             continue;
           }
           for (const slice of processed.slices) {
+            if (!isAllowedMangaExt(slice.ext)) {
+              throw new UploadEngineLocalError(
+                `图片「${sourceEntries[idx]?.name ?? ''}」转码输出格式异常`,
+              );
+            }
             const storageName = formatMangaPageName(pageIndex, slice.ext);
             stagedBlobs.set(storageName, toBlobFromBytes(slice.bytes, slice.mimeType));
             manifestFiles.push({

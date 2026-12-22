@@ -3,7 +3,7 @@ import { uuidv7 } from 'uuidv7';
 
 import { ContentType, UPLOAD_LIMITS } from '@moelian/contracts/common';
 
-import { uploadSingleAsset } from './asset-uploader.ts';
+import { prepareSingleAsset, uploadSingleAsset } from './asset-uploader.ts';
 import {
   buildEngineSnapshot,
   buildJobCompletedEvent,
@@ -26,6 +26,8 @@ import type {
   InspectionContext,
   InspectionResult,
   JobCompletedEvent,
+  PrepareAssetOptions,
+  PrepareAssetResult,
   PresignedUploadObject,
   ProcessedMangaImage,
   ProcessMangaImagesOptions,
@@ -537,6 +539,25 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     });
   };
 
+  const prepareAsset = async (
+    file: File,
+    options: PrepareAssetOptions,
+  ): Promise<PrepareAssetResult> => {
+    activeAssetUploads += 1;
+    emitSnapshot();
+    try {
+      return await prepareSingleAsset(
+        { ensureWorkerPool, now },
+        file,
+        options,
+        sessionAbortController.signal,
+      );
+    } finally {
+      activeAssetUploads = Math.max(0, activeAssetUploads - 1);
+      emitSnapshot();
+    }
+  };
+
   const uploadAsset = async (
     file: File,
     options: UploadAssetOptions,
@@ -639,6 +660,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     previewTxtSplit,
     commit,
     control,
+    prepareAsset,
     uploadAsset,
     processMangaImages,
     uploadPresignedObjects,

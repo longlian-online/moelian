@@ -10,6 +10,6 @@ export const createProcessorApi = (options?: CreateProcessorApiOptions): Process
   const imageProcessor = createImageProcessor(options?.initWasm);
   return {
     processImage: imageProcessor.processImage,
-    processNovelDocument,
+    processNovelDocument: (request) => processNovelDocument(request, imageProcessor),
   };
 };
