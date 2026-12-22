@@ -451,16 +451,6 @@ const handleEditItemClick = (workId: number) => {
   }
 }
 
-@media (min-width: 761px) and (max-width: 960px) {
-  .bookshelf .cards-grid {
-    padding: 28px 24px 0 calc(var(--decoration-width) + 16px);
-  }
-
-  .shelf-labels {
-    padding-inline: calc(var(--decoration-width) + 16px) 24px;
-  }
-}
-
 @media (max-width: 760px) {
   .shelf-display .bookshelf {
     padding-top: var(--shelf-header-height, 22px) !important;
@@ -484,18 +474,25 @@ const handleEditItemClick = (workId: number) => {
     padding: 26px 20px 0;
   }
 
-  .shelf-display .shelf-books-grid,
-  .shelf-display .shelf-labels {
+  .shelf-display .shelf-books-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
   }
 
-  .shelf-display .shelf-labels {
-    padding: 0 20px;
+  .shelf-display .shelf-board {
+    display: flex;
+    align-items: center;
+    min-height: 54px;
+    height: auto;
   }
 
-  .shelf-display .shelf-board {
-    height: 54px;
+  .shelf-display .shelf-labels {
+    position: relative;
+    width: 100%;
+    height: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 20px;
+    padding: 6px 20px;
   }
 
   .shelf-display .shelf-title-label {

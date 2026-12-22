@@ -164,10 +164,11 @@ describe('Safari 书体补丁的书架容器作用域', () => {
 });
 
 describe('书架双端首帧响应式布局', () => {
-  it('桌面端隐藏 shelf-labels；窄屏首帧可见 shelf-labels、隐藏书签与支架并保留 mobile-tabs 顶距', () => {
+  it('桌面端（含 761–960px 区间）保留书签右留白并隐藏标签；窄屏首帧标签自然撑开木板且不覆盖 mobile-tabs 顶距', () => {
     document.body.innerHTML = `<div class="shelf-display" data-v-shelf>
       <div id="default-shelf" class="bookshelf" data-v-shelf>
-        <div class="shelf-board" data-v-shelf>
+        <div id="cards-grid" class="cards-grid" data-v-shelf></div>
+        <div id="board" class="shelf-board" data-v-shelf>
           <div id="labels" class="shelf-labels" data-v-shelf></div>
           <div id="bracket" class="shelf-bracket" data-v-shelf></div>
         </div>
@@ -178,12 +179,14 @@ describe('书架双端首帧响应式布局', () => {
       <div id="tabs-shelf" class="bookshelf" data-v-shelf></div>
     </div>`;
 
+    const cardsGrid = document.getElementById('cards-grid');
+    const board = document.getElementById('board');
     const labels = document.getElementById('labels');
     const bracket = document.getElementById('bracket');
     const bookmark = document.getElementById('bookmark');
     const defaultShelf = document.getElementById('default-shelf');
     const tabsShelf = document.getElementById('tabs-shelf');
-    if (!labels || !bracket || !bookmark || !defaultShelf || !tabsShelf) {
+    if (!cardsGrid || !board || !labels || !bracket || !bookmark || !defaultShelf || !tabsShelf) {
       throw new Error('缺少书架响应式测试元素');
     }
 
@@ -193,6 +196,17 @@ describe('书架双端首帧响应式布局', () => {
     document.head.append(desktopStyle);
     expect(getComputedStyle(labels).display).toBe('none');
     expect(getComputedStyle(bookmark).display).not.toBe('none');
+    expect(getComputedStyle(cardsGrid).paddingRight).toBe('112px');
+    expect(getComputedStyle(cardsGrid).paddingLeft).toBe('32px');
+
+    document.head.innerHTML = '';
+    setTestViewportWidth(840);
+    const tabletStyle = document.createElement('style');
+    tabletStyle.textContent = shelfStyles;
+    document.head.append(tabletStyle);
+    expect(getComputedStyle(labels).display).toBe('none');
+    expect(getComputedStyle(cardsGrid).paddingRight).toBe('112px');
+    expect(getComputedStyle(cardsGrid).paddingLeft).toBe('32px');
 
     document.head.innerHTML = '';
     setTestViewportWidth(390);
@@ -200,6 +214,9 @@ describe('书架双端首帧响应式布局', () => {
     mobileStyle.textContent = shelfStyles;
     document.head.append(mobileStyle);
     expect(getComputedStyle(labels).display).toBe('grid');
+    expect(getComputedStyle(labels).position).toBe('relative');
+    expect(getComputedStyle(board).minHeight).toBe('54px');
+    expect(getComputedStyle(board).height).toBe('auto');
     expect(getComputedStyle(bracket).display).toBe('none');
     expect(getComputedStyle(bookmark).display).toBe('none');
     expect(getComputedStyle(defaultShelf).paddingTop).toBe('22px');

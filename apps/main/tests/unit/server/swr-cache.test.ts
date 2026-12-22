@@ -123,7 +123,7 @@ describe('swr-cache Nitro plugin', () => {
     expect(setHeader).not.toHaveBeenCalled();
   });
 
-  it('Nitro 插件正确挂载 request、render:response 与 beforeResponse 钩子', () => {
+  it('Nitro 插件正确挂载 request、render:before、render:response 与 beforeResponse 钩子', () => {
     const hooks = new Map<string, (...args: Array<unknown>) => void>();
     const fakeNitroApp = {
       hooks: {
@@ -133,9 +133,10 @@ describe('swr-cache Nitro plugin', () => {
       },
     };
 
-    swrCachePlugin(fakeNitroApp as never);
+    swrCachePlugin(fakeNitroApp as Parameters<typeof swrCachePlugin>[0]);
 
     expect(hooks.has('request')).toBe(true);
+    expect(hooks.has('render:before')).toBe(true);
     expect(hooks.has('render:response')).toBe(true);
     expect(hooks.has('beforeResponse')).toBe(true);
 
@@ -148,6 +149,13 @@ describe('swr-cache Nitro plugin', () => {
     hooks.get('request')?.(event);
     expect(event.node.req.url).toBe('/manga');
     expect(event.node.req.originalUrl).toBe('/manga');
+
+    // 模拟 H3 分发阶段按原始路径覆写 event._path 与 req.url 后，render:before 再次归一化。
+    event._path = '/MANGA/?evil=POISON';
+    event.node.req.url = '/MANGA/?evil=POISON';
+    hooks.get('render:before')?.({ event });
+    expect(event._path).toBe('/manga');
+    expect(event.node.req.url).toBe('/manga');
 
     const response: { statusCode: number; headers: Record<string, unknown> } = {
       statusCode: 503,

@@ -81,10 +81,19 @@ export const enforceErrorEventNoCacheHeader = (event: CacheableEventLike): boole
   return true;
 };
 
+const normalizeIfCacheable = (event: Parameters<typeof getRouteRules>[0]) => {
+  const hasCacheRule = Boolean(getRouteRules(event).cache);
+  normalizeCachedRequestEvent(event, hasCacheRule);
+};
+
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('request', (event) => {
-    const hasCacheRule = Boolean(getRouteRules(event).cache);
-    normalizeCachedRequestEvent(event, hasCacheRule);
+    normalizeIfCacheable(event);
+  });
+
+  // H3 路由分发会在 request 钩子后按原始 URL 覆写 event._path 与 req.url，需在 SSR 渲染前再次归一化。
+  nitroApp.hooks.hook('render:before', ({ event }) => {
+    normalizeIfCacheable(event);
   });
 
   nitroApp.hooks.hook('render:response', (response) => {
