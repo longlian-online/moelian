@@ -7,6 +7,8 @@ import type { Area, Point } from 'react-easy-crop';
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import type { AdminSingleAssetProfileKey } from '@moelian/contracts/common';
+import { isUploadAbortError } from '@moelian/upload-engine/client';
+import type { RightAngleRotation } from '@moelian/upload-engine/client';
 
 import type { StagedCropDialogBindings } from './useStagedMedia';
 
@@ -21,7 +23,13 @@ const INITIAL_CROP: Point = { x: 0, y: 0 };
 const clampZoom = (zoom: number): number =>
   Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(zoom.toFixed(2))));
 
-const normalizeRotation = (rotation: number): number => ((rotation % 360) + 360) % 360;
+const normalizeRotation = (rotation: number): RightAngleRotation => {
+  const snapped = (((Math.round(rotation / 90) * 90) % 360) + 360) % 360;
+  if (snapped === 90 || snapped === 180 || snapped === 270) {
+    return snapped;
+  }
+  return 0;
+};
 
 interface CoverCropDialogBodyProps {
   imageSrc: string;
@@ -50,7 +58,7 @@ const CoverCropDialogBody = ({
 }: CoverCropDialogBodyProps) => {
   const [crop, setCrop] = useState<Point>(INITIAL_CROP);
   const [zoom, setZoom] = useState(MIN_ZOOM);
-  const [rotation, setRotation] = useState(0);
+  const [rotation, setRotation] = useState<RightAngleRotation>(0);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
 
   const handleReset = (): void => {
@@ -74,6 +82,9 @@ const CoverCropDialogBody = ({
       onConfirm(prepared.file);
     } catch (error: unknown) {
       onProcessingChange(false);
+      if (isUploadAbortError(error)) {
+        return;
+      }
       toast.danger(formatAdminUploadError(error, '图片裁剪失败，请重试'));
     }
   };
@@ -108,7 +119,7 @@ const CoverCropDialogBody = ({
               zoom={zoom}
               onCropChange={setCrop}
               onCropComplete={(_area, areaPixels) => setCroppedAreaPixels(areaPixels)}
-              onRotationChange={setRotation}
+              onRotationChange={(next) => setRotation(normalizeRotation(next))}
               onZoomChange={setZoom}
             />
           </div>

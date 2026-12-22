@@ -539,43 +539,29 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     });
   };
 
-  const prepareAsset = async (
-    file: File,
-    options: PrepareAssetOptions,
-  ): Promise<PrepareAssetResult> => {
+  const trackActiveAssetUpload = async <T>(work: () => Promise<T>): Promise<T> => {
     activeAssetUploads += 1;
     emitSnapshot();
     try {
-      return await prepareSingleAsset(
-        { ensureWorkerPool, now },
-        file,
-        options,
-        sessionAbortController.signal,
-      );
+      return await work();
     } finally {
       activeAssetUploads = Math.max(0, activeAssetUploads - 1);
       emitSnapshot();
     }
   };
 
-  const uploadAsset = async (
-    file: File,
-    options: UploadAssetOptions,
-  ): Promise<UploadAssetResult> => {
-    activeAssetUploads += 1;
-    emitSnapshot();
-    try {
-      return await uploadSingleAsset(
+  const prepareAsset = (file: File, options: PrepareAssetOptions): Promise<PrepareAssetResult> =>
+    prepareSingleAsset({ ensureWorkerPool, now }, file, options, sessionAbortController.signal);
+
+  const uploadAsset = (file: File, options: UploadAssetOptions): Promise<UploadAssetResult> =>
+    trackActiveAssetUpload(() =>
+      uploadSingleAsset(
         { transport, putObject, retryTransportCall, ensureWorkerPool, now },
         file,
         options,
         sessionAbortController.signal,
-      );
-    } finally {
-      activeAssetUploads = Math.max(0, activeAssetUploads - 1);
-      emitSnapshot();
-    }
-  };
+      ),
+    );
 
   const processMangaImages = (
     files: Array<File>,
@@ -588,24 +574,18 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
       sessionAbortController.signal,
     );
 
-  const uploadPresignedObjects = async (
+  const uploadPresignedObjects = (
     items: Array<PresignedUploadObject>,
     options?: UploadPresignedObjectsOptions,
-  ): Promise<void> => {
-    activeAssetUploads += 1;
-    emitSnapshot();
-    try {
-      await uploadPresignedObjectBatch(
+  ): Promise<void> =>
+    trackActiveAssetUpload(() =>
+      uploadPresignedObjectBatch(
         { putObject, retryTransportCall },
         items,
         options,
         sessionAbortController.signal,
-      );
-    } finally {
-      activeAssetUploads = Math.max(0, activeAssetUploads - 1);
-      emitSnapshot();
-    }
-  };
+      ),
+    );
 
   const resetSession = async (): Promise<void> => {
     sessionAbortController.abort(createAbortError('会话已重置'));

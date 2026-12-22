@@ -6,7 +6,7 @@ import { fileTypeFromBuffer } from 'file-type';
 import { UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type { NovelImageAllowedExt, NovelIndexBlock } from '@moelian/contracts/common';
 
-import { isAnimatedWebp, probeImageDimensions } from '../../core/image-dimensions.ts';
+import { probeImageDimensions } from '../../core/image-dimensions.ts';
 import type { ImageDimensions } from '../../core/image-dimensions.ts';
 import {
   formatNovelImageName,
@@ -24,6 +24,7 @@ import type {
 } from '../worker-types.ts';
 import { inspectZipEntriesSafety, isZipFileEntry, openZipEntries } from '../zip-container.ts';
 import type { ImageProcessor } from './image-processor.ts';
+import { toExactArrayBuffer } from './rgba-transform.ts';
 
 const TEXT_ENCODER = new TextEncoder();
 const LEADING_SLASHES_PATTERN = /^\/+/;
@@ -239,19 +240,6 @@ interface ExtractedNovelImageMeta {
   height?: number;
 }
 
-const toExactArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
-  if (
-    bytes.buffer instanceof ArrayBuffer &&
-    bytes.byteOffset === 0 &&
-    bytes.byteLength === bytes.buffer.byteLength
-  ) {
-    return bytes.buffer;
-  }
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy.buffer;
-};
-
 const normalizeValidDimensions = (
   dims: ImageDimensions | null | undefined,
 ): ImageDimensions | undefined => {
@@ -376,19 +364,13 @@ const createNovelCollector = (imageProcessor?: ImageProcessor): NovelExtractionC
     let finalMime = detectedMime;
     let dims: ImageDimensions | undefined;
 
-    const isAnimatedPassThrough =
-      detectedExt === 'gif' || (detectedExt === 'webp' && isAnimatedWebp(imageBytes));
-
-    if (!isAnimatedPassThrough && imageProcessor !== undefined) {
-      const hasBrowserFastPath =
-        typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function';
+    if (imageProcessor !== undefined) {
       try {
         const processed = await imageProcessor.processImage({
           bytes: imageBytes,
           fileName: originalName,
           scope: 'novel-image',
           profile: 'novelImage',
-          encodeWebp: true,
           allowSlicing: false,
           maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
         });
@@ -397,20 +379,15 @@ const createNovelCollector = (imageProcessor?: ImageProcessor): NovelExtractionC
           finalBytes = slice.bytes;
           finalExt = slice.ext;
           finalMime = slice.mimeType;
-          const wasResized =
-            slice.width !== processed.originalWidth || slice.height !== processed.originalHeight;
-          // 非浏览器快路径未缩放 JPEG/AVIF 时沿用 createImageBitmap 兜底读取 EXIF 渲染宽高。
-          const shouldProbeRendered =
-            !hasBrowserFastPath &&
-            !wasResized &&
-            (detectedExt === 'jpg' || detectedExt === 'jpeg' || detectedExt === 'avif');
-          if (shouldProbeRendered) {
-            dims =
-              (await probeViaImageBitmap(imageBytes, detectedMime)) ??
-              normalizeValidDimensions({ width: slice.width, height: slice.height });
-          } else {
-            dims = normalizeValidDimensions({ width: slice.width, height: slice.height });
-          }
+          const sliceDims = normalizeValidDimensions({
+            width: slice.width,
+            height: slice.height,
+          });
+          // 新编码的无 EXIF WebP 直接信任输出像素尺寸；保留原字节或尺寸缺失时再探测原图渲染宽高。
+          dims =
+            !slice.usedOriginal && sliceDims !== undefined
+              ? sliceDims
+              : ((await probeNovelImageDimensions(finalBytes, finalMime, finalExt)) ?? sliceDims);
         }
       } catch {
         // 超限或损坏/缺解码器格式回退原字节与头探测，避免阻断整章小说导入。

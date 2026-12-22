@@ -182,7 +182,6 @@ describe('media-presets & useStagedMedia', () => {
     expect(uploadSpy.mock.calls[0]?.[0]).toBe(firstFile);
     expect(uploadSpy.mock.calls[0]?.[1]?.kind).toBe('Cover');
     expect(uploadSpy.mock.calls[0]?.[1]?.profile).toBe('workCover');
-    expect(uploadSpy.mock.calls[0]?.[1]?.encodeWebp).toBeUndefined();
 
     await act(async () => {
       deferred.resolve({ resourceId: 101, url: 'https://cos.test/cover-1' });

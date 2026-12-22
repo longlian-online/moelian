@@ -48,6 +48,7 @@ export type {
   ProcessedMangaImage,
   ProcessMangaImagesOptions,
   ProcessMangaImagesProgress,
+  RightAngleRotation,
   TxtSplitChapterPreview,
   TxtSplitPreview,
   UnitCompletedEvent,

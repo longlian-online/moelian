@@ -1,11 +1,12 @@
+import { IMAGE_COMPRESSION_PROFILES } from '@moelian/contracts/common';
 import type {
   AdminResourceUploadType,
   AdminSingleAssetProfileKey,
 } from '@moelian/contracts/common';
 
 export const WORK_COVER_DIMENSIONS = {
-  width: 278,
-  height: 400,
+  width: IMAGE_COMPRESSION_PROFILES.workDefaultCover.maxWidth,
+  height: IMAGE_COMPRESSION_PROFILES.workDefaultCover.maxHeight,
 } as const;
 
 export interface MediaPreset {
@@ -24,7 +25,9 @@ export const MEDIA_PRESETS = {
   avatar: {
     bizType: 'Avatar',
     compressionProfile: 'adminAvatar',
-    aspect: 1,
+    aspect:
+      IMAGE_COMPRESSION_PROFILES.adminAvatar.maxWidth /
+      IMAGE_COMPRESSION_PROFILES.adminAvatar.maxHeight,
     cropShape: 'round',
     cropTitle: '裁剪头像',
     uploadFallbackMessage: '头像上传失败，请稍后重试',
@@ -35,7 +38,8 @@ export const MEDIA_PRESETS = {
   tagCover: {
     bizType: 'Cover',
     compressionProfile: 'tagCover',
-    aspect: 4 / 3,
+    aspect:
+      IMAGE_COMPRESSION_PROFILES.tagCover.maxWidth / IMAGE_COMPRESSION_PROFILES.tagCover.maxHeight,
     cropShape: 'rect',
     cropTitle: '裁剪标签封面',
     uploadFallbackMessage: '封面上传失败，请稍后重试',
@@ -48,7 +52,7 @@ export const MEDIA_PRESETS = {
     compressionProfile: 'workCover',
     aspect: WORK_COVER_DIMENSIONS.width / WORK_COVER_DIMENSIONS.height,
     cropShape: 'rect',
-    cropTitle: '裁剪作品封面（278:400）',
+    cropTitle: `裁剪作品封面（${WORK_COVER_DIMENSIONS.width}:${WORK_COVER_DIMENSIONS.height}）`,
     uploadFallbackMessage: '封面上传失败，请稍后重试',
     uploadCancelledMessage: '已取消封面上传',
     uploadProgressLabel: '正在上传封面',

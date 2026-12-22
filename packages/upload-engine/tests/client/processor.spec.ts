@@ -4,6 +4,7 @@ import { countNovelWords, NovelIndexSchema, UPLOAD_LIMITS } from '@moelian/contr
 
 import { createWorkerPool } from '../../src/client/worker-pool.ts';
 import type { ProcessImageRequest, ProcessorWorkerApi } from '../../src/client/worker-types.ts';
+import { processNovelDocument } from '../../src/client/workers/novel-processor.ts';
 import { isAnimatedWebp, probeImageDimensions } from '../../src/core/image-dimensions.ts';
 import {
   buildRawZip,
@@ -55,6 +56,12 @@ const makeHeaderBmp = (width: number, height: number): Uint8Array => {
   return bytes;
 };
 
+const makeHeaderAvif = (): Uint8Array =>
+  new Uint8Array([
+    0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0x00, 0x00, 0x00, 0x00,
+    0x61, 0x76, 0x69, 0x66, 0x6d, 0x69, 0x66, 0x31,
+  ]);
+
 describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel parser', () => {
   it('encodes regular PNG to smaller WebP q=85 (smaller than q=90) and falls back to original when non-resized WebP is larger', async () => {
     const processor = getNodeTestProcessor();
@@ -65,7 +72,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: '001.png',
       scope: 'manga',
       profile: 'mangaPage',
-      encodeWebp: true,
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -101,7 +107,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'checkerboard.png',
       scope: 'manga',
       profile: 'mangaPage',
-      encodeWebp: true,
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -122,7 +127,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'portrait.png',
       scope: 'manga',
       profile: 'mangaPage',
-      encodeWebp: true,
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -148,7 +152,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'spread.png',
       scope: 'manga',
       profile: 'mangaPage',
-      encodeWebp: true,
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -172,7 +175,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'ultra-wide.png',
       scope: 'manga',
       profile: 'mangaPage',
-      encodeWebp: true,
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -193,7 +195,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'oversized.webp',
       scope: 'manga',
       profile: 'mangaPage',
-      encodeWebp: true,
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -216,7 +217,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'compliant.webp',
       scope: 'manga',
       profile: 'mangaPage',
-      encodeWebp: true,
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -245,7 +245,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'alpha.png',
       scope: 'manga',
       profile: 'mangaPage',
-      encodeWebp: true,
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -270,7 +269,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'wide-strip.png',
       scope: 'manga',
       profile: 'mangaPage',
-      encodeWebp: true,
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -292,7 +290,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'borderline-strip.png',
       scope: 'manga',
       profile: 'mangaPage',
-      encodeWebp: true,
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -316,7 +313,7 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       bytes: longBytes,
       fileName: longFile.name,
       scope: 'manga',
-      encodeWebp: true,
+      profile: 'mangaPage',
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -345,7 +342,7 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
         bytes: tallBmp,
         fileName: 'tall.bmp',
         scope: 'manga',
-        encodeWebp: true,
+        profile: 'mangaPage',
         allowSlicing: true,
         maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
       }),
@@ -361,7 +358,7 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       bytes: jpegBytes,
       fileName: 'sample.jpg',
       scope: 'manga',
-      encodeWebp: true,
+      profile: 'mangaPage',
       allowSlicing: true,
       maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
     });
@@ -418,7 +415,7 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
           bytes: header6k,
           fileName: `big-${index}.png`,
           scope: 'manga',
-          encodeWebp: true,
+          profile: 'mangaPage',
           allowSlicing: true,
           maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
         }),
@@ -630,25 +627,48 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       })),
     );
     try {
-      const res = await processor.processNovelDocument({
+      // 1. CPU 路径把 8x8 JPEG 重编为无 EXIF 的 8x8 WebP（usedOriginal=false），index.json 必须记录真实 WebP 尺寸而非旧 JPEG 的 EXIF 尺寸
+      const transcodedRes = await processor.processNovelDocument({
         format: 'docx',
         bytes: docxBytes,
         fileName: 'repeated.docx',
       });
 
-      expect(closeSpy).toHaveBeenCalledTimes(1);
-      expect(NovelIndexSchema.parse(res.blocks)).toEqual([
+      expect(closeSpy).not.toHaveBeenCalled();
+      expect(NovelIndexSchema.parse(transcodedRes.blocks)).toEqual([
         { type: 'img', url: 'placeholder_1', width: 30, height: 45 },
         { type: 'text', content: '中间段' },
         { type: 'img', url: 'placeholder_1', width: 30, height: 45 },
         { type: 'img', url: 'placeholder_2' },
-        { type: 'img', url: 'placeholder_3', width: 640, height: 960 },
+        { type: 'img', url: 'placeholder_3', width: 8, height: 8 },
       ]);
-      expect(res.images).toHaveLength(3);
-      expect(res.images[1]?.width).toBeUndefined();
-      expect(res.images[1]?.height).toBeUndefined();
-      expect(res.images[2]?.width).toBe(640);
-      expect(res.images[2]?.height).toBe(960);
+      expect(transcodedRes.images).toHaveLength(3);
+      expect(transcodedRes.images[1]?.width).toBeUndefined();
+      expect(transcodedRes.images[1]?.height).toBeUndefined();
+      expect(transcodedRes.images[2]).toMatchObject({
+        ext: 'webp',
+        width: 8,
+        height: 8,
+      });
+
+      // 2. 当未重编（保留原 JPEG 字节）时，通过 createImageBitmap 探测 EXIF 旋转后的渲染宽高
+      const rawRes = await processNovelDocument({
+        format: 'docx',
+        bytes: docxBytes,
+        fileName: 'repeated-raw.docx',
+      });
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+      expect(rawRes.images[2]).toMatchObject({
+        ext: 'jpg',
+        width: 640,
+        height: 960,
+      });
+      expect(NovelIndexSchema.parse(rawRes.blocks)[4]).toEqual({
+        type: 'img',
+        url: 'placeholder_3',
+        width: 640,
+        height: 960,
+      });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -782,7 +802,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'cover.png',
       scope: 'single-asset',
       profile: 'workCover',
-      encodeWebp: true,
       allowSlicing: false,
       maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
     });
@@ -799,7 +818,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       scope: 'single-asset',
       profile: 'workCover',
       transform: { crop: { x: 10, y: 20, width: 200, height: 288 }, rotation: 0 },
-      encodeWebp: true,
       allowSlicing: false,
       maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
     });
@@ -810,7 +828,7 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       height: 288,
     });
 
-    // 2. 顺时针旋转 90° 后裁剪左上象限：原图左下纯蓝应旋转至左上
+    // 2. 顺时针旋转 90° / 180° / 270° 后裁剪左上象限：红(TL) 绿(TR) 蓝(BL) 黄(BR)
     const quadW = 200;
     const quadH = 100;
     const quadRgba = new Uint8ClampedArray(quadW * quadH * 4);
@@ -840,28 +858,51 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       }
     }
     const quadPng = createPngFromRgba(quadW, quadH, quadRgba);
-    // 200x100 顺时针转 90° 为 100x200，原左下（宽 100 高 50）落入旋转后左上 [0..50, 0..100]
-    const rotatedCropRes = await processor.processImage({
+    // 200x100 顺时针转 90° 为 100x200，原左下纯蓝落入旋转后左上 [0..50, 0..100]
+    const rotated90Res = await processor.processImage({
       bytes: quadPng,
-      fileName: 'rotated.png',
+      fileName: 'rotated-90.png',
       scope: 'single-asset',
       profile: 'workCover',
       transform: { crop: { x: 0, y: 0, width: 50, height: 100 }, rotation: 90 },
-      encodeWebp: true,
       allowSlicing: false,
       maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
     });
-    const rotatedSlice = rotatedCropRes.slices[0];
-    expect(rotatedSlice).toMatchObject({
-      ext: 'webp',
-      width: 50,
-      height: 100,
-      usedOriginal: false,
+    const decoded90 = await decodeNodeTestWebp(rotated90Res.slices[0]?.bytes ?? new Uint8Array());
+    const center90 = (50 * 50 + 25) * 4;
+    expect(decoded90.data[center90 + 2] ?? 0).toBeGreaterThan(200);
+    expect(decoded90.data[center90] ?? 255).toBeLessThan(60);
+
+    // 顺时针转 180° 为 200x100，原右下纯黄落入旋转后左上 [0..100, 0..50]
+    const rotated180Res = await processor.processImage({
+      bytes: quadPng,
+      fileName: 'rotated-180.png',
+      scope: 'single-asset',
+      profile: 'workCover',
+      transform: { crop: { x: 0, y: 0, width: 100, height: 50 }, rotation: 180 },
+      allowSlicing: false,
+      maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
     });
-    const decodedRotated = await decodeNodeTestWebp(rotatedSlice?.bytes ?? new Uint8Array());
-    const centerPx = (50 * 50 + 25) * 4;
-    expect(decodedRotated.data[centerPx + 2] ?? 0).toBeGreaterThan(200);
-    expect(decodedRotated.data[centerPx] ?? 255).toBeLessThan(60);
+    const decoded180 = await decodeNodeTestWebp(rotated180Res.slices[0]?.bytes ?? new Uint8Array());
+    const center180 = (25 * 100 + 50) * 4;
+    expect(decoded180.data[center180] ?? 0).toBeGreaterThan(200);
+    expect(decoded180.data[center180 + 1] ?? 0).toBeGreaterThan(180);
+    expect(decoded180.data[center180 + 2] ?? 255).toBeLessThan(60);
+
+    // 顺时针转 270° 为 100x200，原右上纯绿落入旋转后左上 [0..50, 0..100]
+    const rotated270Res = await processor.processImage({
+      bytes: quadPng,
+      fileName: 'rotated-270.png',
+      scope: 'single-asset',
+      profile: 'workCover',
+      transform: { crop: { x: 0, y: 0, width: 50, height: 100 }, rotation: 270 },
+      allowSlicing: false,
+      maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
+    });
+    const decoded270 = await decodeNodeTestWebp(rotated270Res.slices[0]?.bytes ?? new Uint8Array());
+    const center270 = (50 * 50 + 25) * 4;
+    expect(decoded270.data[center270 + 1] ?? 0).toBeGreaterThan(180);
+    expect(decoded270.data[center270] ?? 255).toBeLessThan(60);
 
     // 3. tagCover 2400x1800 -> 800x600
     const tagRes = await processor.processImage({
@@ -869,7 +910,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'tag.png',
       scope: 'single-asset',
       profile: 'tagCover',
-      encodeWebp: true,
       allowSlicing: false,
       maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
     });
@@ -886,7 +926,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'avatar.png',
       scope: 'single-asset',
       profile: 'adminAvatar',
-      encodeWebp: true,
       allowSlicing: false,
       maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
     });
@@ -897,7 +936,7 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       height: 512,
     });
 
-    // 5. workDefaultCover 278x400 保持原尺寸并按 q=82 编码（体积严格小于 q=90）
+    // 5. workDefaultCover 278x400 保持原尺寸并按 q=82 编码（体积严格小于 q=90），关闭原图回退时纯色 PNG 也稳定产出 WebP
     const defaultCoverRgba = new Uint8ClampedArray(278 * 400 * 4);
     for (let y = 0; y < 400; y += 1) {
       for (let x = 0; x < 278; x += 1) {
@@ -914,8 +953,8 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       fileName: 'default-cover.png',
       scope: 'single-asset',
       profile: 'workDefaultCover',
-      encodeWebp: true,
       allowSlicing: false,
+      allowOriginalFallback: false,
       maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
     });
     const defaultSlice = defaultCoverRes.slices[0];
@@ -927,5 +966,218 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
     });
     const q90Default = await encodeNodeTestWebp(new ImageData(defaultCoverRgba, 278, 400), 90);
     expect(defaultSlice?.bytes.byteLength ?? Infinity).toBeLessThan(q90Default.byteLength);
+
+    const solidDefaultRes = await processor.processImage({
+      bytes: createSyntheticPng(278, 400, { pattern: 'solid' }),
+      fileName: 'fallback-solid.png',
+      scope: 'single-asset',
+      profile: 'workDefaultCover',
+      allowSlicing: false,
+      allowOriginalFallback: false,
+      maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
+    });
+    expect(solidDefaultRes.slices[0]).toMatchObject({
+      ext: 'webp',
+      usedOriginal: false,
+      width: 278,
+      height: 400,
+    });
+
+    // 6. 单图与漫画场景拒绝动图 WebP，避免静默突破像素上限
+    const animWebp = createAnimatedWebpFixture(2400, 2400);
+    await expect(
+      processor.processImage({
+        bytes: animWebp,
+        fileName: 'anim-cover.webp',
+        scope: 'single-asset',
+        profile: 'workCover',
+        allowSlicing: false,
+        maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
+      }),
+    ).rejects.toThrow('动图 WebP');
+    await expect(
+      processor.processImage({
+        bytes: animWebp,
+        fileName: 'anim-manga.webp',
+        scope: 'manga',
+        profile: 'mangaPage',
+        allowSlicing: true,
+        maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
+      }),
+    ).rejects.toThrow('动图 WebP');
+  });
+
+  it('uses browser OffscreenCanvas fast path for AVIF crop/scale, EXIF orientation, single-pass rotation, and oversized AVIF rejection', async () => {
+    const processor = getNodeTestProcessor();
+    const avifBytes = makeHeaderAvif();
+    const createdCanvases: Array<{
+      width: number;
+      height: number;
+      ops: Array<string>;
+      smoothingQuality: string;
+    }> = [];
+
+    class StubOffscreenCanvas {
+      readonly width: number;
+      readonly height: number;
+      readonly ops: Array<string> = [];
+      readonly contextState: {
+        imageSmoothingEnabled: boolean;
+        imageSmoothingQuality: string;
+        scale: (x: number, y: number) => void;
+        translate: (x: number, y: number) => void;
+        rotate: (radians: number) => void;
+        drawImage: (...args: ReadonlyArray<unknown>) => void;
+        getImageData: (_x: number, _y: number, width: number, height: number) => ImageData;
+      };
+
+      constructor(width: number, height: number) {
+        this.width = width;
+        this.height = height;
+        const ops = this.ops;
+        const record = {
+          width,
+          height,
+          ops,
+          smoothingQuality: '',
+        };
+        createdCanvases.push(record);
+        this.contextState = {
+          imageSmoothingEnabled: false,
+          get imageSmoothingQuality() {
+            return record.smoothingQuality;
+          },
+          set imageSmoothingQuality(value: string) {
+            record.smoothingQuality = value;
+          },
+          scale: (x, y) => {
+            ops.push(`scale(${x.toFixed(4)},${y.toFixed(4)})`);
+          },
+          translate: (x, y) => {
+            ops.push(`translate(${x},${y})`);
+          },
+          rotate: (radians) => {
+            ops.push(`rotate(${radians.toFixed(4)})`);
+          },
+          drawImage: (...args) => {
+            ops.push(`drawImage(${args.length})`);
+          },
+          getImageData: (_x, _y, imgWidth, imgHeight) => {
+            const data = new Uint8ClampedArray(imgWidth * imgHeight * 4);
+            data.fill(180);
+            return new ImageData(data, imgWidth, imgHeight);
+          },
+        };
+      }
+
+      getContext(type: string) {
+        return type === '2d' ? this.contextState : null;
+      }
+    }
+
+    let nextBitmapDims = { width: 1200, height: 900 };
+    const closeSpy = vi.fn<() => void>();
+    vi.stubGlobal('OffscreenCanvas', StubOffscreenCanvas);
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn<() => Promise<{ width: number; height: number; close: () => void }>>(async () => ({
+        width: nextBitmapDims.width,
+        height: nextBitmapDims.height,
+        close: closeSpy,
+      })),
+    );
+
+    try {
+      // 1. AVIF 旋转 90° 裁剪：允许 probed=null 进入快路径，且只分配一次目标尺寸 OffscreenCanvas（零全尺寸中间旋转画布）
+      nextBitmapDims = { width: 4000, height: 2780 };
+      const avifCropRes = await processor.processImage({
+        bytes: avifBytes,
+        fileName: 'cover.avif',
+        scope: 'single-asset',
+        profile: 'workCover',
+        transform: { crop: { x: 0, y: 0, width: 2780, height: 4000 }, rotation: 90 },
+        allowSlicing: false,
+        allowOriginalFallback: false,
+        maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
+      });
+      expect(avifCropRes.slices[0]).toMatchObject({
+        ext: 'webp',
+        usedOriginal: false,
+        width: 556,
+        height: 800,
+      });
+      expect(createdCanvases).toHaveLength(1);
+      expect(createdCanvases[0]?.width).toBe(556);
+      expect(createdCanvases[0]?.height).toBe(800);
+      expect(createdCanvases[0]?.ops).toContain(`rotate(${(Math.PI / 2).toFixed(4)})`);
+
+      // 2. EXIF 旋转 JPEG（头尺寸 8x8，浏览器按 EXIF 解出 2000x3000 竖页）按竖页缩入 1600x2400
+      createdCanvases.length = 0;
+      nextBitmapDims = { width: 2000, height: 3000 };
+      const exifMangaRes = await processor.processImage({
+        bytes: createSyntheticJpeg(),
+        fileName: 'exif-portrait.jpg',
+        scope: 'manga',
+        profile: 'mangaPage',
+        allowSlicing: true,
+        maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
+      });
+      expect(exifMangaRes.originalWidth).toBe(2000);
+      expect(exifMangaRes.originalHeight).toBe(3000);
+      expect(exifMangaRes.slices[0]).toMatchObject({
+        ext: 'webp',
+        usedOriginal: false,
+        width: 1600,
+        height: 2400,
+      });
+
+      // 3. 小说内嵌 AVIF 插图经快路径压缩并回写准确宽高至 index.json
+      nextBitmapDims = { width: 3000, height: 1500 };
+      const avifDocx = buildRawZip([
+        {
+          name: 'word/document.xml',
+          data: new TextEncoder().encode(
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><w:body><w:p><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r></w:p></w:body></w:document>',
+          ),
+        },
+        {
+          name: 'word/_rels/document.xml.rels',
+          data: new TextEncoder().encode(
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/scene.avif"/></Relationships>',
+          ),
+        },
+        { name: 'word/media/scene.avif', data: avifBytes },
+      ]);
+      const novelAvifRes = await processor.processNovelDocument({
+        format: 'docx',
+        bytes: avifDocx,
+        fileName: 'avif-novel.docx',
+      });
+      expect(novelAvifRes.images[0]).toMatchObject({
+        storageName: 'placeholder_1.webp',
+        ext: 'webp',
+        width: 2048,
+        height: 1024,
+      });
+      expect(NovelIndexSchema.parse(novelAvifRes.blocks)).toEqual([
+        { type: 'img', url: 'placeholder_1', width: 2048, height: 1024 },
+      ]);
+
+      // 4. 超长 AVIF（高度 > 16383）经快路径实测尺寸后由 CPU 路径拒绝，不再静默返回 0x0 原图
+      nextBitmapDims = { width: 1200, height: 20_000 };
+      await expect(
+        processor.processImage({
+          bytes: avifBytes,
+          fileName: 'long-strip.avif',
+          scope: 'manga',
+          profile: 'mangaPage',
+          allowSlicing: true,
+          maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
+        }),
+      ).rejects.toThrow('不支持切片转码');
+      expect(closeSpy).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -7,23 +7,23 @@ import type {
   UploadEngineCompressionProfileKey,
 } from '@moelian/contracts/common';
 
-import type { PixelCropArea } from '../core/image-compression.ts';
+import type { PixelCropArea, RightAngleRotation } from '../core/image-compression.ts';
 
 type ImageTargetScope = 'manga' | 'novel-image' | 'single-asset';
 
 export interface ImageCropTransform {
   crop: PixelCropArea;
-  rotation?: number;
+  rotation?: RightAngleRotation;
 }
 
 export interface ProcessImageRequest {
   bytes: Uint8Array;
   fileName: string;
   scope: ImageTargetScope;
-  profile?: UploadEngineCompressionProfileKey;
+  profile: UploadEngineCompressionProfileKey;
   transform?: ImageCropTransform;
-  encodeWebp: boolean;
   allowSlicing: boolean;
+  allowOriginalFallback?: boolean;
   maxOutputBytes: number;
 }
 

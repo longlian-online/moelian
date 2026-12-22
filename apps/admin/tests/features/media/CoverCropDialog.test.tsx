@@ -116,4 +116,37 @@ describe('CoverCropDialog', () => {
     await user.click(screen.getByRole('button', { name: '取消' }));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+
+  it('prepareAsset 因会话重置被中止时静默恢复状态，不弹出危险提示', async () => {
+    const user = userEvent.setup();
+    const sourceFile = new File(['raw-png'], 'cover.png', { type: 'image/png' });
+    vi.spyOn(uploadEngine, 'prepareAsset').mockRejectedValue(
+      new DOMException('会话已重置', 'AbortError'),
+    );
+    const toastDangerSpy = vi.spyOn(toast, 'danger').mockImplementation(() => '');
+    const onConfirm = vi.fn<(file: File) => void>();
+
+    render(
+      <CoverCropDialog
+        aspect={278 / 400}
+        compressionProfile="workCover"
+        cropShape="rect"
+        imageSrc="blob:abort-preview"
+        open
+        sourceFile={sourceFile}
+        title="裁剪作品封面（278:400）"
+        onCancel={() => {}}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    await screen.findByTestId('mock-easy-cropper');
+    await user.click(screen.getByRole('button', { name: '确认裁剪' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '确认裁剪' })).toHaveProperty('disabled', false);
+    });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(toastDangerSpy).not.toHaveBeenCalled();
+  });
 });

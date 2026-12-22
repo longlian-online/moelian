@@ -22,6 +22,7 @@ import { createAbortError, isUploadAbortError, XhrUploadError } from '../../src/
 import { probeImageDimensions } from '../../src/core/image-dimensions.ts';
 import {
   buildRawZip,
+  createAnimatedWebpFixture,
   createDualFormatConflictFixture,
   createEncryptedZipFixture,
   createFake7zAsZipFixture,
@@ -667,7 +668,10 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     try {
       const spoofed = createFileFromBytes(new TextEncoder().encode('not-an-image'), 'fake.png');
       await expect(
-        engine.uploadAsset(spoofed, { kind: AdminResourceUploadType.Cover }),
+        engine.uploadAsset(spoofed, {
+          kind: AdminResourceUploadType.Cover,
+          profile: 'workCover',
+        }),
       ).rejects.toThrow('魔数校验未通过');
 
       const coverPng = createFileFromBytes(createSyntheticPng(120, 120), 'cover.png', {
@@ -686,7 +690,7 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
 
       const assetRes = await engine.uploadAsset(coverPng, {
         kind: AdminResourceUploadType.Cover,
-        encodeWebp: true,
+        profile: 'workCover',
         onProgress: (pct, detail) => {
           progressPoints.push({ pct, detail });
         },
@@ -712,6 +716,7 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       );
       const abortedPromise = engine.uploadAsset(coverPng, {
         kind: AdminResourceUploadType.Avatar,
+        profile: 'adminAvatar',
         signal: abortController.signal,
       });
       abortController.abort();
@@ -730,6 +735,7 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       );
       const sessionAssetPromise = engine.uploadAsset(coverPng, {
         kind: AdminResourceUploadType.Avatar,
+        profile: 'adminAvatar',
       });
       await inFlightStarted.promise;
       expect(engine.getSnapshot().hasActiveUploads).toBe(true);
@@ -913,17 +919,23 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     });
 
     try {
-      // 1. prepareAsset 一步裁切并缩入 workCover 上限 556x800
+      // 1. prepareAsset 一步裁切并缩入 workCover 上限 556x800，且纯本地预处理不触发 hasActiveUploads
       const rawCover = createFileFromBytes(
         createSyntheticPng(1200, 1200, { pattern: 'gradient' }),
         'cover.png',
         { type: 'image/png' },
       );
+      let sawActiveDuringPrepare = false;
+      processImageSpy.mockImplementationOnce(async (request) => {
+        sawActiveDuringPrepare = engine.getSnapshot().hasActiveUploads;
+        return baseProcessor.processImage(request);
+      });
       const prepared = await engine.prepareAsset(rawCover, {
         profile: 'workCover',
         crop: { x: 100, y: 0, width: 834, height: 1200 },
         rotation: 0,
       });
+      expect(sawActiveDuringPrepare).toBe(false);
       expect(prepared.ext).toBe('webp');
       expect(prepared.mimeType).toBe('image/webp');
       expect(prepared.width).toBe(556);
@@ -975,19 +987,46 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         expect.objectContaining({ scope: 'single-asset', profile: 'adminAvatar' }),
       );
 
-      // 5. prepareAsset 自定义输出文件名（默认封面场景）
-      const defaultCoverPng = createFileFromBytes(
-        createSyntheticPng(278, 400, { pattern: 'gradient' }),
+      // 5. 纯色默认封面 PNG 必须始终产出 WebP（不回退 PNG），且后续提交直传零二次进入 Worker；标题含小数点不误截断
+      const solidDefaultCoverPng = createFileFromBytes(
+        createSyntheticPng(278, 400, { pattern: 'solid' }),
         'default.png',
         { type: 'image/png' },
       );
-      const preparedDefault = await engine.prepareAsset(defaultCoverPng, {
+      const preparedDefault = await engine.prepareAsset(solidDefaultCoverPng, {
         profile: 'workDefaultCover',
-        outputFileName: '白夜回声.webp',
+        outputFileName: 'Dr.STONE',
       });
-      expect(preparedDefault.file.name).toBe('白夜回声.webp');
+      expect(preparedDefault.ext).toBe('webp');
+      expect(preparedDefault.mimeType).toBe('image/webp');
+      expect(preparedDefault.file.name).toBe('Dr.STONE.webp');
       expect(preparedDefault.width).toBe(278);
       expect(preparedDefault.height).toBe(400);
+
+      processImageSpy.mockClear();
+      const uploadedDefault = await engine.uploadAsset(preparedDefault.file, {
+        kind: AdminResourceUploadType.Cover,
+        profile: 'workCover',
+      });
+      expect(uploadedDefault.resourceId).toBe(4);
+      expect(processImageSpy).not.toHaveBeenCalled();
+
+      // 6. 单图资产（封面/头像）前置显式拒绝动图 WebP，零 Worker 派发
+      const animWebp = createFileFromBytes(createAnimatedWebpFixture(800, 800), 'anim.webp', {
+        type: 'image/webp',
+      });
+      await expect(
+        engine.uploadAsset(animWebp, {
+          kind: AdminResourceUploadType.Cover,
+          profile: 'workCover',
+        }),
+      ).rejects.toThrow('动图 WebP');
+      await expect(
+        engine.prepareAsset(animWebp, {
+          profile: 'workCover',
+        }),
+      ).rejects.toThrow('动图 WebP');
+      expect(processImageSpy).not.toHaveBeenCalled();
     } finally {
       await engine.dispose();
     }

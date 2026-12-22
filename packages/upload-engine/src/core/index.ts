@@ -15,11 +15,12 @@ export { isAnimatedWebp, probeImageDimensions } from './image-dimensions.ts';
 export type { ImageDimensions } from './image-dimensions.ts';
 
 export {
+  inspectWebpPassThrough,
   normalizePixelCropArea,
+  normalizeRightAngleRotation,
   resolveImageResizeTarget,
-  resolveProfileWebpQuality,
 } from './image-compression.ts';
-export type { ImageResizeTarget, PixelCropArea } from './image-compression.ts';
+export type { ImageResizeTarget, PixelCropArea, RightAngleRotation } from './image-compression.ts';
 
 export {
   extractChapterPrefix,

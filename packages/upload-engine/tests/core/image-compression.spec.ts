@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { IMAGE_COMPRESSION_PROFILES } from '@moelian/contracts/common';
-
 import {
+  inspectWebpPassThrough,
   isAnimatedWebp,
   normalizePixelCropArea,
+  normalizeRightAngleRotation,
   probeImageDimensions,
   resolveImageResizeTarget,
-  resolveProfileWebpQuality,
 } from '../../src/core/index.ts';
 
 const writeFourCc = (target: Uint8Array, offset: number, fourCc: string): void => {
@@ -64,18 +63,7 @@ const makeVp8lLosslessWebp = (width: number, height: number): Uint8Array => {
 };
 
 describe('image-compression core', () => {
-  it('返回全部 7 组策略对应的 WebP 质量真源', () => {
-    expect(resolveProfileWebpQuality('workCover')).toBe(82);
-    expect(resolveProfileWebpQuality('workDefaultCover')).toBe(82);
-    expect(resolveProfileWebpQuality('tagCover')).toBe(80);
-    expect(resolveProfileWebpQuality('adminAvatar')).toBe(80);
-    expect(resolveProfileWebpQuality('mangaPage')).toBe(85);
-    expect(resolveProfileWebpQuality('novelImage')).toBe(85);
-    expect(resolveProfileWebpQuality('userAvatar')).toBe(80);
-    expect(resolveProfileWebpQuality(IMAGE_COMPRESSION_PROFILES.workCover)).toBe(82);
-  });
-
-  it('contain 模式严格执行等比缩入与只缩不放（workCover / workDefaultCover / tagCover / adminAvatar / userAvatar）', () => {
+  it('contain 模式严格执行等比缩入与只缩不放（workCover / workDefaultCover / tagCover / adminAvatar）', () => {
     expect(resolveImageResizeTarget(2780, 4000, 'workCover')).toEqual({
       width: 556,
       height: 800,
@@ -128,16 +116,6 @@ describe('image-compression core', () => {
       width: 512,
       height: 512,
       resized: false,
-    });
-    expect(resolveImageResizeTarget(256, 256, 'userAvatar')).toEqual({
-      width: 256,
-      height: 256,
-      resized: false,
-    });
-    expect(resolveImageResizeTarget(1024, 512, 'userAvatar')).toEqual({
-      width: 512,
-      height: 256,
-      resized: true,
     });
   });
 
@@ -298,5 +276,90 @@ describe('image-compression core', () => {
 
     expect(isAnimatedWebp(new Uint8Array(10))).toBe(false);
     expect(isAnimatedWebp(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe(false);
+  });
+
+  it('inspectWebpPassThrough 统一判定静态合规放行、超尺寸重编、切片触发与动图场景边界', () => {
+    const compliantCover = makeVp8LossyWebp(556, 800);
+    const oversizedCover = makeVp8LossyWebp(1200, 1600);
+    const tallStripWebp = makeVp8lLosslessWebp(1200, 16_383);
+    const longStripNeedsSlice = makeVp8xWebp(1200, 18_000, 0x00);
+    const animatedWebp = makeVp8xWebp(1200, 1200, 0x02);
+
+    expect(
+      inspectWebpPassThrough(compliantCover, {
+        profile: 'workCover',
+        allowAnimatedPassThrough: false,
+        allowSlicing: false,
+      }),
+    ).toEqual({
+      passThrough: true,
+      animated: false,
+      probed: { width: 556, height: 800 },
+    });
+
+    expect(
+      inspectWebpPassThrough(oversizedCover, {
+        profile: 'workCover',
+        allowAnimatedPassThrough: false,
+        allowSlicing: false,
+      }),
+    ).toEqual({
+      passThrough: false,
+      animated: false,
+      probed: { width: 1200, height: 1600 },
+    });
+
+    expect(
+      inspectWebpPassThrough(tallStripWebp, {
+        profile: 'mangaPage',
+        allowAnimatedPassThrough: false,
+        allowSlicing: true,
+      }).passThrough,
+    ).toBe(true);
+
+    expect(
+      inspectWebpPassThrough(longStripNeedsSlice, {
+        profile: 'mangaPage',
+        allowAnimatedPassThrough: false,
+        allowSlicing: true,
+      }).passThrough,
+    ).toBe(false);
+
+    expect(
+      inspectWebpPassThrough(animatedWebp, {
+        profile: 'novelImage',
+        allowAnimatedPassThrough: true,
+        allowSlicing: false,
+      }),
+    ).toEqual({
+      passThrough: true,
+      animated: true,
+      probed: { width: 1200, height: 1200 },
+    });
+
+    expect(
+      inspectWebpPassThrough(animatedWebp, {
+        profile: 'workCover',
+        allowAnimatedPassThrough: false,
+        allowSlicing: false,
+      }),
+    ).toEqual({
+      passThrough: false,
+      animated: true,
+      probed: { width: 1200, height: 1200 },
+    });
+  });
+
+  it('normalizeRightAngleRotation 仅接受 90° 整数倍并对非法角度显式抛错', () => {
+    expect(normalizeRightAngleRotation()).toBe(0);
+    expect(normalizeRightAngleRotation(0)).toBe(0);
+    expect(normalizeRightAngleRotation(90)).toBe(90);
+    expect(normalizeRightAngleRotation(180)).toBe(180);
+    expect(normalizeRightAngleRotation(270)).toBe(270);
+    expect(normalizeRightAngleRotation(360)).toBe(0);
+    expect(normalizeRightAngleRotation(-90)).toBe(270);
+    expect(normalizeRightAngleRotation(-180)).toBe(180);
+    expect(() => normalizeRightAngleRotation(45)).toThrow(RangeError);
+    expect(() => normalizeRightAngleRotation(Number.NaN)).toThrow(RangeError);
   });
 });

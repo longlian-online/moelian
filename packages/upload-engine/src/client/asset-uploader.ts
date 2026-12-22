@@ -1,8 +1,12 @@
-import { isAllowedSingleAssetExt, UPLOAD_LIMITS } from '@moelian/contracts/common';
+import {
+  extractFileExtension,
+  extractFileStem,
+  isAllowedSingleAssetExt,
+  UPLOAD_LIMITS,
+} from '@moelian/contracts/common';
 import type { AdminSingleAssetProfileKey, SingleAssetAllowedExt } from '@moelian/contracts/common';
 
-import { resolveImageResizeTarget } from '../core/image-compression.ts';
-import { isAnimatedWebp, probeImageDimensions } from '../core/image-dimensions.ts';
+import { inspectWebpPassThrough } from '../core/image-compression.ts';
 import { resolveImageContentType } from '../core/mime.ts';
 import { MAX_PERCENT, toBlobFromBytes } from './engine-state.ts';
 import {
@@ -20,6 +24,7 @@ import type {
 import type { TransportRetrier } from './unit-runner.ts';
 import { detectBlobMagic } from './vfs.ts';
 import type { UploadWorkerPool } from './worker-pool.ts';
+import type { ImageCropTransform } from './worker-types.ts';
 import {
   computeInFlightPercent,
   createAbortError,
@@ -27,7 +32,6 @@ import {
   isUploadAbortError,
 } from './xhr-put.ts';
 
-const FILE_EXT_PATTERN = /\.[^.]+$/;
 const WEBP_HEADER_PROBE_BYTES = 64;
 
 export interface AssetUploaderDeps {
@@ -39,6 +43,14 @@ export interface AssetUploaderDeps {
 }
 
 export type PrepareAssetDeps = Pick<AssetUploaderDeps, 'ensureWorkerPool' | 'now'>;
+
+interface ResolvedSingleAssetPayload {
+  blob: Blob;
+  ext: SingleAssetAllowedExt;
+  mimeType: string;
+  width: number;
+  height: number;
+}
 
 const isSignalAborted = (signal: AbortSignal): boolean => signal.aborted;
 
@@ -55,6 +67,12 @@ const sanitizeThrownAssetError = (error: unknown, signal: AbortSignal): unknown 
   return error;
 };
 
+const stripKnownAssetExtension = (name: string): string => {
+  const trimmed = name.trim();
+  const ext = extractFileExtension(trimmed);
+  return isAllowedSingleAssetExt(ext) ? extractFileStem(trimmed) : trimmed;
+};
+
 const resolvePreparedFileName = (
   inputName: string,
   ext: SingleAssetAllowedExt,
@@ -62,29 +80,104 @@ const resolvePreparedFileName = (
   outputFileName?: string,
 ): string => {
   if (outputFileName !== undefined && outputFileName.trim().length > 0) {
-    const base = outputFileName.trim().replace(FILE_EXT_PATTERN, '') || 'asset';
+    const base = stripKnownAssetExtension(outputFileName) || 'asset';
     return `${base}.${ext}`;
   }
-  const base = inputName.replace(FILE_EXT_PATTERN, '') || 'asset';
+  const base = extractFileStem(inputName.trim()) || 'asset';
   return hasCrop ? `${base}-cropped.${ext}` : `${base}.${ext}`;
 };
 
-const isCompliantStaticWebpForProfile = async (
+const resolveSingleAssetPayload = async (
+  deps: Pick<AssetUploaderDeps, 'ensureWorkerPool'>,
   file: File,
   profile: AdminSingleAssetProfileKey,
-): Promise<boolean> => {
-  if (file.size > UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES) {
-    return false;
+  linkedSignal: AbortSignal,
+  options: {
+    transform?: ImageCropTransform;
+    allowOriginalFallback: boolean;
+  },
+): Promise<ResolvedSingleAssetPayload> => {
+  const maxOutputBytes = UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES;
+  const maxInputLabel = formatByteLimit(UPLOAD_LIMITS.MAX_FILE_BYTES);
+  const maxOutputLabel = formatByteLimit(maxOutputBytes);
+
+  if (file.size <= 0) {
+    throw new UploadEngineLocalError('文件内容不能为空');
   }
-  const headerBytes = new Uint8Array(await file.slice(0, WEBP_HEADER_PROBE_BYTES).arrayBuffer());
-  if (isAnimatedWebp(headerBytes)) {
-    return false;
+  if (file.size > UPLOAD_LIMITS.MAX_FILE_BYTES) {
+    throw new UploadEngineLocalError(`图片不能超过 ${maxInputLabel}`);
   }
-  const probed = probeImageDimensions(headerBytes);
-  if (probed === null) {
-    return false;
+  if (isSignalAborted(linkedSignal)) {
+    throw createAbortError(linkedSignal);
   }
-  return !resolveImageResizeTarget(probed.width, probed.height, profile).resized;
+
+  const magic = await detectBlobMagic(file);
+  if (magic === null || !isAllowedSingleAssetExt(magic.ext)) {
+    throw new UploadEngineLocalError('文件魔数校验未通过，仅支持 WebP、PNG、JPG、AVIF 格式图片');
+  }
+  if (isSignalAborted(linkedSignal)) {
+    throw createAbortError(linkedSignal);
+  }
+
+  const hasTransform = options.transform !== undefined;
+  if (magic.ext === 'webp') {
+    const headerBytes = new Uint8Array(await file.slice(0, WEBP_HEADER_PROBE_BYTES).arrayBuffer());
+    if (isSignalAborted(linkedSignal)) {
+      throw createAbortError(linkedSignal);
+    }
+    const webpCheck = inspectWebpPassThrough(headerBytes, {
+      profile,
+      allowAnimatedPassThrough: false,
+      allowSlicing: false,
+    });
+    if (webpCheck.animated) {
+      throw new UploadEngineLocalError(`图片 ${file.name} 为动图 WebP，当前场景仅支持静态图片`);
+    }
+    if (!hasTransform && webpCheck.passThrough && file.size <= maxOutputBytes) {
+      return {
+        blob: file,
+        ext: 'webp',
+        mimeType: resolveImageContentType('webp'),
+        width: webpCheck.probed?.width ?? 0,
+        height: webpCheck.probed?.height ?? 0,
+      };
+    }
+  }
+
+  const rawBytes = new Uint8Array(await file.arrayBuffer());
+  if (isSignalAborted(linkedSignal)) {
+    throw createAbortError(linkedSignal);
+  }
+
+  const encoded = await deps.ensureWorkerPool().processImage({
+    bytes: rawBytes,
+    fileName: file.name,
+    scope: 'single-asset',
+    profile,
+    transform: options.transform,
+    allowSlicing: false,
+    allowOriginalFallback: options.allowOriginalFallback,
+    maxOutputBytes,
+  });
+  if (isSignalAborted(linkedSignal)) {
+    throw createAbortError(linkedSignal);
+  }
+
+  const slice = encoded.slices[0];
+  if (!slice || !isAllowedSingleAssetExt(slice.ext)) {
+    throw new UploadEngineLocalError('图片转码输出格式异常');
+  }
+  if (slice.bytes.byteLength > maxOutputBytes) {
+    throw new UploadEngineLocalError(`转码后图片仍超过 ${maxOutputLabel} 上限`);
+  }
+
+  return {
+    blob: toBlobFromBytes(slice.bytes, slice.mimeType),
+    ext: slice.ext,
+    mimeType: slice.mimeType,
+    width: slice.width,
+    height: slice.height,
+  };
 };
 
 export const prepareSingleAsset = async (
@@ -93,77 +186,33 @@ export const prepareSingleAsset = async (
   options: PrepareAssetOptions,
   sessionSignal: AbortSignal,
 ): Promise<PrepareAssetResult> => {
-  const maxInputLabel = formatByteLimit(UPLOAD_LIMITS.MAX_FILE_BYTES);
-  const maxOutputLabel = formatByteLimit(UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES);
-  if (file.size <= 0) {
-    throw new UploadEngineLocalError('文件内容不能为空');
-  }
-  if (file.size > UPLOAD_LIMITS.MAX_FILE_BYTES) {
-    throw new UploadEngineLocalError(`图片不能超过 ${maxInputLabel}`);
-  }
-
   const linkedSignal =
     options.signal !== undefined ? AbortSignal.any([sessionSignal, options.signal]) : sessionSignal;
 
-  if (isSignalAborted(linkedSignal)) {
-    throw createAbortError(linkedSignal);
-  }
-
   try {
-    const magic = await detectBlobMagic(file);
-    if (magic === null || !isAllowedSingleAssetExt(magic.ext)) {
-      throw new UploadEngineLocalError('文件魔数校验未通过，仅支持 WebP、PNG、JPG、AVIF 格式图片');
-    }
-    if (isSignalAborted(linkedSignal)) {
-      throw createAbortError(linkedSignal);
-    }
-
-    const rawBytes = new Uint8Array(await file.arrayBuffer());
-    if (isSignalAborted(linkedSignal)) {
-      throw createAbortError(linkedSignal);
-    }
-
-    const encoded = await deps.ensureWorkerPool().processImage({
-      bytes: rawBytes,
-      fileName: file.name,
-      scope: 'single-asset',
-      profile: options.profile,
+    const payload = await resolveSingleAssetPayload(deps, file, options.profile, linkedSignal, {
       transform:
         options.crop !== undefined ? { crop: options.crop, rotation: options.rotation } : undefined,
-      encodeWebp: true,
-      allowSlicing: false,
-      maxOutputBytes: UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES,
+      // 暂存预处理（含默认封面临时 PNG）始终产出 WebP，保证提交期直传零二次进入 Worker。
+      allowOriginalFallback: false,
     });
-    if (isSignalAborted(linkedSignal)) {
-      throw createAbortError(linkedSignal);
-    }
-
-    const slice = encoded.slices[0];
-    if (!slice || !isAllowedSingleAssetExt(slice.ext)) {
-      throw new UploadEngineLocalError('图片转码输出格式异常');
-    }
-    if (slice.bytes.byteLength > UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES) {
-      throw new UploadEngineLocalError(`转码后图片仍超过 ${maxOutputLabel} 上限`);
-    }
-
-    const blob = toBlobFromBytes(slice.bytes, slice.mimeType);
     const fileName = resolvePreparedFileName(
       file.name,
-      slice.ext,
+      payload.ext,
       options.crop !== undefined,
       options.outputFileName,
     );
-    const preparedFile = new File([blob], fileName, {
-      type: slice.mimeType,
+    const preparedFile = new File([payload.blob], fileName, {
+      type: payload.mimeType,
       lastModified: deps.now(),
     });
 
     return {
       file: preparedFile,
-      width: slice.width,
-      height: slice.height,
-      ext: slice.ext,
-      mimeType: slice.mimeType,
+      width: payload.width,
+      height: payload.height,
+      ext: payload.ext,
+      mimeType: payload.mimeType,
       size: preparedFile.size,
     };
   } catch (error: unknown) {
@@ -177,84 +226,19 @@ export const uploadSingleAsset = async (
   options: UploadAssetOptions,
   sessionSignal: AbortSignal,
 ): Promise<UploadAssetResult> => {
-  const maxOutputBytes = UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES;
-  const maxOutputLabel = formatByteLimit(maxOutputBytes);
-  const maxInputBytes =
-    options.profile !== undefined ? UPLOAD_LIMITS.MAX_FILE_BYTES : maxOutputBytes;
-  const maxInputLabel = formatByteLimit(maxInputBytes);
-
-  if (file.size <= 0) {
-    throw new UploadEngineLocalError('文件内容不能为空');
-  }
-  if (file.size > maxInputBytes) {
-    throw new UploadEngineLocalError(`图片不能超过 ${maxInputLabel}`);
-  }
-
   const linkedSignal =
     options.signal !== undefined ? AbortSignal.any([sessionSignal, options.signal]) : sessionSignal;
 
-  if (isSignalAborted(linkedSignal)) {
-    throw createAbortError(linkedSignal);
-  }
-
   try {
-    const magic = await detectBlobMagic(file);
-    if (magic === null || !isAllowedSingleAssetExt(magic.ext)) {
-      throw new UploadEngineLocalError('文件魔数校验未通过，仅支持 WebP、PNG、JPG、AVIF 格式图片');
-    }
-
-    let uploadBlob: Blob = file;
-    let uploadExt: SingleAssetAllowedExt = magic.ext;
-    let uploadContentType = resolveImageContentType(magic.ext);
-
-    let shouldEncodeInWorker = false;
-    if (options.profile !== undefined) {
-      const canPassThrough =
-        magic.ext === 'webp' && (await isCompliantStaticWebpForProfile(file, options.profile));
-      shouldEncodeInWorker = !canPassThrough;
-    } else if (options.encodeWebp === true && magic.ext !== 'webp') {
-      shouldEncodeInWorker = true;
-    }
-
-    if (shouldEncodeInWorker) {
-      const rawBytes = new Uint8Array(await file.arrayBuffer());
-      if (isSignalAborted(linkedSignal)) {
-        throw createAbortError(linkedSignal);
-      }
-      const encoded = await deps.ensureWorkerPool().processImage({
-        bytes: rawBytes,
-        fileName: file.name,
-        scope: 'single-asset',
-        profile: options.profile,
-        encodeWebp: true,
-        allowSlicing: false,
-        maxOutputBytes,
-      });
-      const slice = encoded.slices[0];
-      if (!slice || !isAllowedSingleAssetExt(slice.ext)) {
-        throw new UploadEngineLocalError('图片转码输出格式异常');
-      }
-      uploadBlob = toBlobFromBytes(slice.bytes, slice.mimeType);
-      uploadExt = slice.ext;
-      uploadContentType = slice.mimeType;
-      if (uploadBlob.size > maxOutputBytes) {
-        throw new UploadEngineLocalError(`转码后图片仍超过 ${maxOutputLabel} 上限`);
-      }
-    }
-
-    if (uploadBlob.size > maxOutputBytes) {
-      throw new UploadEngineLocalError(`图片不能超过 ${maxOutputLabel}`);
-    }
-
-    if (isSignalAborted(linkedSignal)) {
-      throw createAbortError(linkedSignal);
-    }
+    const payload = await resolveSingleAssetPayload(deps, file, options.profile, linkedSignal, {
+      allowOriginalFallback: true,
+    });
 
     const created = await deps.transport.createAssetResource(
       {
         type: options.kind,
-        ext: uploadExt,
-        size: uploadBlob.size,
+        ext: payload.ext,
+        size: payload.blob.size,
       },
       linkedSignal,
     );
@@ -266,8 +250,8 @@ export const uploadSingleAsset = async (
       let lastTime = deps.now();
       return deps.putObject({
         url: created.url,
-        blob: uploadBlob,
-        contentType: uploadContentType,
+        blob: payload.blob,
+        contentType: payload.mimeType,
         signal: linkedSignal,
         onProgress: ({ loaded, total }) => {
           const current = deps.now();
@@ -292,8 +276,8 @@ export const uploadSingleAsset = async (
 
     options.onProgress?.(MAX_PERCENT, {
       percent: MAX_PERCENT,
-      loaded: uploadBlob.size,
-      total: uploadBlob.size,
+      loaded: payload.blob.size,
+      total: payload.blob.size,
       bytesPerSecond: lastBytesPerSecond,
     });
 

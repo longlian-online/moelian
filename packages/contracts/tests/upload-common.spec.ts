@@ -89,9 +89,9 @@ describe('upload common SSOT', () => {
         webpQuality: 85,
       },
       novelImage: { mode: 'long-edge', maxLongEdge: 2048, webpQuality: 85 },
-      userAvatar: { mode: 'contain', maxWidth: 512, maxHeight: 512, webpQuality: 80 },
+      userAvatar: { mode: 'fixed', width: 512, height: 512, webpQuality: 80 },
     });
-    expect(USER_AVATAR_SIDE).toBe(IMAGE_COMPRESSION_PROFILES.userAvatar.maxWidth);
+    expect(USER_AVATAR_SIDE).toBe(IMAGE_COMPRESSION_PROFILES.userAvatar.width);
     expect(USER_AVATAR_SIDE).toBe(512);
   });
 

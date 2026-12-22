@@ -1,8 +1,8 @@
-import { IMAGE_COMPRESSION_PROFILES } from '@moelian/contracts/common';
-import type {
-  ImageCompressionProfile,
-  ImageCompressionProfileKey,
-} from '@moelian/contracts/common';
+import { IMAGE_COMPRESSION_PROFILES, UPLOAD_LIMITS } from '@moelian/contracts/common';
+import type { UploadEngineCompressionProfileKey } from '@moelian/contracts/common';
+
+import { isAnimatedWebp, probeImageDimensions } from './image-dimensions.ts';
+import type { ImageDimensions } from './image-dimensions.ts';
 
 export interface ImageResizeTarget {
   width: number;
@@ -17,40 +17,53 @@ export interface PixelCropArea {
   height: number;
 }
 
-const resolveProfileSpec = (
-  profile: ImageCompressionProfileKey | ImageCompressionProfile,
-): ImageCompressionProfile =>
-  typeof profile === 'string' ? IMAGE_COMPRESSION_PROFILES[profile] : profile;
+export type RightAngleRotation = 0 | 90 | 180 | 270;
+
+export interface WebpPassThroughOptions {
+  profile: UploadEngineCompressionProfileKey;
+  allowAnimatedPassThrough: boolean;
+  allowSlicing: boolean;
+}
+
+export interface WebpPassThroughCheck {
+  passThrough: boolean;
+  animated: boolean;
+  probed: ImageDimensions | null;
+}
 
 const clampScaledDimension = (value: number, limit: number): number =>
   Math.min(limit, Math.max(1, Math.round(value)));
 
-export const resolveProfileWebpQuality = (
-  profile: ImageCompressionProfileKey | ImageCompressionProfile,
-): number => resolveProfileSpec(profile).webpQuality;
+const fitWithinBox = (
+  width: number,
+  height: number,
+  maxWidth: number,
+  maxHeight: number,
+): ImageResizeTarget => {
+  if (width <= maxWidth && height <= maxHeight) {
+    return { width, height, resized: false };
+  }
+  const scale = Math.min(maxWidth / width, maxHeight / height);
+  return {
+    width: clampScaledDimension(width * scale, maxWidth),
+    height: clampScaledDimension(height * scale, maxHeight),
+    resized: true,
+  };
+};
 
 export const resolveImageResizeTarget = (
   width: number,
   height: number,
-  profile: ImageCompressionProfileKey | ImageCompressionProfile,
+  profile: UploadEngineCompressionProfileKey,
 ): ImageResizeTarget => {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
     return { width, height, resized: false };
   }
 
-  const spec = resolveProfileSpec(profile);
+  const spec = IMAGE_COMPRESSION_PROFILES[profile];
   switch (spec.mode) {
-    case 'contain': {
-      if (width <= spec.maxWidth && height <= spec.maxHeight) {
-        return { width, height, resized: false };
-      }
-      const scale = Math.min(spec.maxWidth / width, spec.maxHeight / height);
-      return {
-        width: clampScaledDimension(width * scale, spec.maxWidth),
-        height: clampScaledDimension(height * scale, spec.maxHeight),
-        resized: true,
-      };
-    }
+    case 'contain':
+      return fitWithinBox(width, height, spec.maxWidth, spec.maxHeight);
     case 'manga': {
       if (height >= width) {
         if (width <= spec.portraitMaxWidth) {
@@ -63,31 +76,54 @@ export const resolveImageResizeTarget = (
           resized: true,
         };
       }
-      if (width <= spec.landscapeMaxWidth && height <= spec.landscapeMaxHeight) {
-        return { width, height, resized: false };
-      }
-      const scale = Math.min(spec.landscapeMaxWidth / width, spec.landscapeMaxHeight / height);
-      return {
-        width: clampScaledDimension(width * scale, spec.landscapeMaxWidth),
-        height: clampScaledDimension(height * scale, spec.landscapeMaxHeight),
-        resized: true,
-      };
+      return fitWithinBox(width, height, spec.landscapeMaxWidth, spec.landscapeMaxHeight);
     }
-    case 'long-edge': {
-      const longEdge = Math.max(width, height);
-      if (longEdge <= spec.maxLongEdge) {
-        return { width, height, resized: false };
-      }
-      const scale = spec.maxLongEdge / longEdge;
-      return {
-        width: clampScaledDimension(width * scale, spec.maxLongEdge),
-        height: clampScaledDimension(height * scale, spec.maxLongEdge),
-        resized: true,
-      };
+    case 'long-edge':
+      return fitWithinBox(width, height, spec.maxLongEdge, spec.maxLongEdge);
+    default: {
+      const exhaustive: never = spec;
+      throw new RangeError(`不支持的压缩策略模式: ${String(exhaustive)}`);
     }
   }
-  const exhaustive: never = spec;
-  throw new RangeError(`不支持的压缩策略模式: ${String(exhaustive)}`);
+};
+
+export const inspectWebpPassThrough = (
+  bytes: Uint8Array,
+  options: WebpPassThroughOptions,
+): WebpPassThroughCheck => {
+  const animated = isAnimatedWebp(bytes);
+  const probed = probeImageDimensions(bytes);
+  if (animated) {
+    return {
+      passThrough: options.allowAnimatedPassThrough,
+      animated: true,
+      probed,
+    };
+  }
+  if (probed === null) {
+    return { passThrough: false, animated: false, probed: null };
+  }
+  const target = resolveImageResizeTarget(probed.width, probed.height, options.profile);
+  const needsSlicing = options.allowSlicing && target.height > UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE;
+  return {
+    passThrough: !target.resized && !needsSlicing,
+    animated: false,
+    probed,
+  };
+};
+
+export const normalizeRightAngleRotation = (rotation = 0): RightAngleRotation => {
+  if (!Number.isFinite(rotation)) {
+    throw new RangeError('旋转角度必须为有限数值');
+  }
+  const normalized = ((rotation % 360) + 360) % 360;
+  if (normalized === 0 || normalized === 360) {
+    return 0;
+  }
+  if (normalized === 90 || normalized === 180 || normalized === 270) {
+    return normalized;
+  }
+  throw new RangeError(`旋转角度仅支持 90° 整数倍，收到 ${rotation}°`);
 };
 
 const clampCropAxis = (

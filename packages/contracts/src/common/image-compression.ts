@@ -36,9 +36,9 @@ export const IMAGE_COMPRESSION_PROFILES = {
     webpQuality: 85,
   },
   userAvatar: {
-    mode: 'contain',
-    maxWidth: 512,
-    maxHeight: 512,
+    mode: 'fixed',
+    width: 512,
+    height: 512,
     webpQuality: 80,
   },
 } as const;

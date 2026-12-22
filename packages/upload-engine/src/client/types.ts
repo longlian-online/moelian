@@ -6,11 +6,11 @@ import type {
   SingleAssetAllowedExt,
 } from '@moelian/contracts/common';
 
-import type { PixelCropArea } from '../core/image-compression.ts';
+import type { PixelCropArea, RightAngleRotation } from '../core/image-compression.ts';
 import type { UploadTransport } from './transport.ts';
 import type { ProcessorWorkerApi } from './worker-types.ts';
 
-export type { PixelCropArea } from '../core/image-compression.ts';
+export type { PixelCropArea, RightAngleRotation } from '../core/image-compression.ts';
 
 export { ADMIN_ASSET_ACCEPT } from '../core/mime.ts';
 export { DEFAULT_TXT_SPLIT_REGEX_SOURCE } from './txt-split.ts';
@@ -259,7 +259,7 @@ export interface AssetUploadProgressDetail {
 export interface PrepareAssetOptions {
   profile: AdminSingleAssetProfileKey;
   crop?: PixelCropArea;
-  rotation?: number;
+  rotation?: RightAngleRotation;
   outputFileName?: string;
   signal?: AbortSignal;
 }
@@ -275,8 +275,7 @@ export interface PrepareAssetResult {
 
 export interface UploadAssetOptions {
   kind: AdminResourceUploadType;
-  profile?: AdminSingleAssetProfileKey;
-  encodeWebp?: boolean;
+  profile: AdminSingleAssetProfileKey;
   onProgress?: (pct: number, detail: AssetUploadProgressDetail) => void;
   signal?: AbortSignal;
 }

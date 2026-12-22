@@ -58,7 +58,6 @@ describe('UploadEngine 漫画单话补图与预签名批量直传辅助能力', 
         expect.objectContaining({
           scope: 'manga',
           profile: 'mangaPage',
-          encodeWebp: true,
           allowSlicing: true,
         }),
       );
