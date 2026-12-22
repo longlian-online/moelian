@@ -12,6 +12,7 @@ const copySubmissionEmail = async () => {
 };
 
 const year = useState('footer-year', () => new Date().getFullYear());
+const copyrightYears = computed(() => formatCopyrightYearRange(year.value));
 const channels = [
   {
     id: 'chat',
@@ -59,25 +60,62 @@ const channels = [
             <p>作品须为百合相关题材，不收 TS、扶她题材。请避免露骨成人描写。</p>
           </div>
         </section>
-        <nav class="footer-channels" aria-label="社区链接">
-          <NuxtLink
-            v-for="channel in channels"
-            :key="channel.id"
-            class="footer-channel"
-            :to="channel.url"
-            external
-            target="_blank"
-            rel="noopener noreferrer"
-            :aria-label="channel.name"
-          >
-            <img :src="channel.qr" alt="" width="64" height="64" />
-            <span>{{ channel.label }}</span>
-          </NuxtLink>
-        </nav>
+        <div class="footer-aside">
+          <nav class="footer-channels" aria-label="社区链接">
+            <NuxtLink
+              v-for="channel in channels"
+              :key="channel.id"
+              class="footer-channel"
+              :to="channel.url"
+              external
+              target="_blank"
+              rel="noopener noreferrer"
+              :aria-label="channel.name"
+            >
+              <img :src="channel.qr" alt="" width="64" height="64" />
+              <span>{{ channel.label }}</span>
+            </NuxtLink>
+          </nav>
+          <section v-if="friendLinks.length > 0" class="footer-friends" aria-label="友情链接">
+            <h3 class="footer-friends-title">友情链接</h3>
+            <ul class="footer-friends-list">
+              <li v-for="link in friendLinks" :key="link.id">
+                <NuxtLink
+                  class="footer-friend-card"
+                  :to="link.url"
+                  external
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span class="footer-friend-meta">
+                    <span class="footer-friend-name">{{ link.name }}</span>
+                    <span v-if="link.description" class="footer-friend-desc">{{
+                      link.description
+                    }}</span>
+                  </span>
+                  <svg
+                    class="footer-friend-arrow"
+                    aria-hidden="true"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M7 17 17 7M9 7h8v8" />
+                  </svg>
+                </NuxtLink>
+              </li>
+            </ul>
+          </section>
+        </div>
       </div>
 
       <div class="footer-colophon">
-        <span>© {{ year }} <strong>moelian</strong></span>
+        <span>© {{ copyrightYears }} <strong>moelian</strong></span>
         <NuxtLink to="/contact">意见反馈</NuxtLink>
         <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer"
           >粤ICP备2025414593号-1</a
@@ -108,10 +146,9 @@ const channels = [
   border-radius: 0;
 }
 .footer-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(180px, 0.7fr) minmax(260px, 1fr);
-  gap: 28px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
   padding-bottom: 18px;
 }
 .footer-brand {
@@ -144,8 +181,12 @@ const channels = [
   color: inherit;
   text-decoration: none;
 }
+.footer-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 .footer-channels {
-  grid-column: 2 / -1;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 120px));
   justify-content: center;
@@ -187,6 +228,80 @@ const channels = [
   outline-offset: 4px;
   border-radius: 3px;
 }
+.footer-friends {
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid #efe3d2;
+}
+.footer-friends-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #8e7867;
+}
+.footer-friends-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.footer-friend-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px 8px 12px;
+  border: 1px solid #eadbc7;
+  border-left: 3px solid #df9462;
+  border-radius: 6px;
+  background: #faf4ea;
+  text-align: left;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.2s ease;
+}
+.footer-friend-card:hover {
+  border-color: #dec8aa;
+  border-left-color: #c97744;
+  background: #f5ead9;
+  transform: translateY(-1px);
+}
+.footer-friend-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.footer-friend-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #503e35;
+  transition: color 0.2s ease;
+}
+.footer-friend-card:hover .footer-friend-name {
+  color: #945431;
+}
+.footer-friend-desc {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #8e7867;
+}
+.footer-friend-arrow {
+  flex-shrink: 0;
+  color: #b08f75;
+  transition:
+    color 0.2s ease,
+    transform 0.2s ease;
+}
+.footer-friend-card:hover .footer-friend-arrow {
+  color: #945431;
+  transform: translate(1px, -1px);
+}
 .footer-colophon {
   display: flex;
   flex-wrap: wrap;
@@ -212,23 +327,29 @@ const channels = [
     padding-inline: max(36px, calc((100% - 1240px) / 2));
   }
   .footer-main {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 32px;
+    flex-direction: row;
     align-items: center;
+    justify-content: center;
+    gap: clamp(40px, 5vw, 72px);
+  }
+  .footer-brand {
+    flex: 0 1 auto;
+  }
+  .footer-aside {
+    display: contents;
   }
   .footer-channels {
+    flex: 0 0 220px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: min(100%, 240px);
     gap: 16px;
-    justify-self: end;
+  }
+  .footer-friends {
+    flex: 0 0 256px;
+    padding-top: 0;
+    border-top: 0;
   }
   .footer-channel img {
     width: min(72px, 100%);
-  }
-}
-@media (max-width: 1000px) {
-  .footer-channels {
-    grid-column: 1 / -1;
   }
 }
 @media (max-width: 1000px) and (min-width: 701px) {
@@ -236,14 +357,21 @@ const channels = [
     padding-inline: 26px;
   }
   .footer-main {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    gap: 24px 36px;
-  }
-  .footer-brand {
-    grid-column: 1 / -1;
+    gap: 22px;
   }
   .footer-brand h2 {
     margin-top: 12px;
+  }
+  .footer-aside {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 28px;
+  }
+  .footer-friends {
+    flex: 0 1 268px;
+    padding-top: 0;
+    border-top: 0;
   }
 }
 @media (max-width: 700px) {
@@ -255,7 +383,7 @@ const channels = [
     border-radius: 0;
   }
   .footer-main {
-    grid-template-columns: 1fr;
+    align-items: center;
     gap: 18px;
     padding-bottom: 16px;
   }
@@ -264,6 +392,13 @@ const channels = [
   }
   .footer-brand {
     --footer-title-size: clamp(17px, 5vw, 21px);
+    text-align: center;
+  }
+  .footer-aside {
+    width: min(100%, 260px);
+    gap: 14px;
+  }
+  .footer-friends-title {
     text-align: center;
   }
   .footer-colophon {
