@@ -2,6 +2,7 @@
 import { ContentType, formatSiteDateTime } from '@moelian/contracts/common';
 import type { PublicWorkDetail } from '@moelian/contracts/public';
 import type { UserReadingProgressSummary } from '@moelian/contracts/user';
+import defaultCover from '~/assets/images/default.webp';
 
 const props = defineProps<{
   workId: number | null;
@@ -226,7 +227,7 @@ useSeoMeta({
       : '在线查看作品简介与最新章节。',
   ogTitle: () => workDetail.value?.title,
   ogDescription: () => workDetail.value?.description,
-  ogImage: () => workDetail.value?.coverUrl ?? `${siteOrigin.value}${publicAssets.defaultCover}`,
+  ogImage: () => workDetail.value?.coverUrl ?? `${siteOrigin.value}${defaultCover}`,
 });
 </script>
 

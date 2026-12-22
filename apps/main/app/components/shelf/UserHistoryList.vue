@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NuxtLink } from '#components';
 import type { UserHistoryItem } from '@moelian/contracts/user';
+import defaultCover from '~/assets/images/default.webp';
 import {
   formatHistoryPositionText,
   formatHistoryReadTime,
@@ -31,8 +32,8 @@ const handleEditClick = (workId: number) => {
 
 const handleCoverError = (event: Event) => {
   const target = event.target;
-  if (target instanceof HTMLImageElement && !target.src.endsWith(publicAssets.defaultCover)) {
-    target.src = publicAssets.defaultCover;
+  if (target instanceof HTMLImageElement && !target.src.endsWith(defaultCover)) {
+    target.src = defaultCover;
   }
 };
 </script>
@@ -80,7 +81,7 @@ const handleCoverError = (event: Event) => {
         >
           <span class="history-cover">
             <img
-              :src="item.work.coverUrl || publicAssets.defaultCover"
+              :src="item.work.coverUrl || defaultCover"
               :alt="item.work.title"
               class="history-cover-img"
               loading="lazy"

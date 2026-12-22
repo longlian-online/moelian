@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import defaultCover from '~/assets/images/default.webp';
+import shareHands from '~/assets/images/novel-share-yuri-hands.webp';
 import type { SearchSuggestion } from '~/composables/useSearchSuggestions';
 
 defineProps<{ loading?: boolean }>();
@@ -33,7 +35,7 @@ const {
   reopen,
   move,
 } = useSearchSuggestions(model);
-const suggestionBgStyle = { '--suggestion-bg': `url('${publicAssets.shareHands}')` };
+const suggestionBgStyle = { '--suggestion-bg': `url('${shareHands}')` };
 const { trackSearchSubmit } = useAnalytics();
 const choose = (item: SearchSuggestion) => {
   const keyword = model.value.trim();
@@ -175,7 +177,7 @@ defineExpose({ focus: () => field.value?.focus() });
             @keydown.space.prevent="choose(item)"
           >
             <VImg
-              :src="item.coverUrl ?? publicAssets.defaultCover"
+              :src="item.coverUrl ?? defaultCover"
               :alt="`${item.title}封面`"
               width="40"
               height="54"

@@ -37,30 +37,12 @@ const L2_CSR_SHELL_RULE = {
   },
 };
 
-const STATIC_IMMUTABLE_CACHE_HEADERS = {
-  'cache-control': 'public, max-age=31536000, immutable',
-};
 const STATIC_ASSET_CACHE_HEADERS = {
   'cache-control': 'public, max-age=2592000',
 };
 const DAILY_CACHE_HEADERS = {
   'cache-control': 'public, max-age=86400',
 };
-// radix3 不支持 /*.webp 等后缀通配，根目录静态文件需精确枚举。
-const ROOT_STATIC_ASSET_PATHS = [
-  '/favicon.ico',
-  '/404-error.webp',
-  '/default.webp',
-  '/error-default.webp',
-  '/error.webp',
-  '/network-error.webp',
-  '/novel-share-yuri-hands.webp',
-  '/left-arrow.png',
-  '/right-arrow.png',
-] as const;
-const ROOT_STATIC_ASSET_ROUTE_RULES = Object.fromEntries(
-  ROOT_STATIC_ASSET_PATHS.map((path) => [path, { headers: STATIC_ASSET_CACHE_HEADERS }]),
-);
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-19',
@@ -201,6 +183,7 @@ export default defineNuxtConfig({
     '/novel/*': L1_DETAIL_SWR_RULE,
     '/classify': L1_DETAIL_SWR_RULE,
     '/classify/*': L1_DETAIL_SWR_RULE,
+
     // L2 CSR 交互与阅读器壳页
     '/manga/chapter/*': L2_CSR_SHELL_RULE,
     '/novel/chapter/*': L2_CSR_SHELL_RULE,
@@ -208,17 +191,15 @@ export default defineNuxtConfig({
     '/shelf': L2_CSR_SHELL_RULE,
     '/setting': L2_CSR_SHELL_RULE,
     '/contact': L2_CSR_SHELL_RULE,
-    // 静态资源、SEO 协议与永久重定向
-    '/_nuxt/**': { headers: STATIC_IMMUTABLE_CACHE_HEADERS },
-    '/bookmarks/**': { headers: STATIC_ASSET_CACHE_HEADERS },
-    '/themes/**': { headers: STATIC_ASSET_CACHE_HEADERS },
-    '/icons/**': { headers: STATIC_ASSET_CACHE_HEADERS },
-    '/fonts/**': { headers: STATIC_ASSET_CACHE_HEADERS },
-    '/community/**': { headers: STATIC_ASSET_CACHE_HEADERS },
-    ...ROOT_STATIC_ASSET_ROUTE_RULES,
-    '/manifest.json': { headers: DAILY_CACHE_HEADERS },
+
+    // SEO 协议、PWA 固定路径文件与永久重定向（UI 素材归 app/assets/，由 Nuxt 内置 /_nuxt/** 1 年 immutable 托管）
     '/robots.txt': L1_SEO_SWR_RULE,
     '/sitemap.xml': L1_SEO_SWR_RULE,
+
+    '/icons/**': { headers: STATIC_ASSET_CACHE_HEADERS },
+    '/favicon.ico': { headers: DAILY_CACHE_HEADERS },
+    '/manifest.json': { headers: DAILY_CACHE_HEADERS },
+
     '/': {
       redirect: { to: '/manga', statusCode: 301 },
       headers: DAILY_CACHE_HEADERS,

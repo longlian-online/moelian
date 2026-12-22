@@ -16,7 +16,7 @@ const emit = defineEmits<{ retry: []; home: [] }>();
     role="alert"
   >
     <div class="network-content">
-      <img :src="publicAssets.networkError" alt="网络错误" class="network-image" />
+      <img src="~/assets/images/network-error.webp" alt="网络错误" class="network-image" />
       <h2 class="error-title error-title--network">{{ message }}</h2>
       <div class="network-actions">
         <VBtn

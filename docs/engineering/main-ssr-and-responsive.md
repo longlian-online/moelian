@@ -51,7 +51,7 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 
 全站收敛为 **L1 SWR + L2 CSR** 两层渲染架构，不做构建期 SSG，确保 Docker 镜像一次构建后全部业务配置均在运行期注入生效。
 
-- **全站路由与缓存头单一真源（SSOT）**：全部页面路由分层（L1 SWR / L2 CSR）、SEO 协议端点、静态资源与 301 重定向的缓存策略统一集中声明于 [nuxt.config.ts](../../apps/main/nuxt.config.ts) `routeRules`（各具体路径、TTL 与 `Cache-Control` 以该配置文件为准），并由 [main-route-rules.spec.ts](../../tests/lint/main-route-rules.spec.ts) 强制校验全站页面与 `public/` 资源 100% 显式覆盖且零 `prerender`。
+- **全站路由与缓存头单一真源（SSOT）**：全部页面路由分层（L1 SWR / L2 CSR）、SEO 协议端点、`public/` 协议固定文件（`favicon.ico`、`manifest.json`、`icons/**`）与 301 重定向的缓存策略统一集中声明于 [nuxt.config.ts](../../apps/main/nuxt.config.ts) `routeRules`（各具体路径、TTL 与 `Cache-Control` 以该配置文件为准）；应用 UI 素材（图片、书签、主题、二维码、字体）统一归位 `apps/main/app/assets/` 经 Vite 内容哈希构建，自动复用 Nuxt 4 内置的 `/_nuxt/**`（1 年 `immutable`）与 `/_nuxt/builds/**`（1s）缓存头，无需手写规则。由 [main-route-rules.spec.ts](../../tests/lint/main-route-rules.spec.ts) 强制校验全站页面 100% 显式覆盖、`public/` 仅含协议文件且零 `prerender`。
 - **禁用运行时 `payloadExtraction`**：[nuxt.config.ts](../../apps/main/nuxt.config.ts) 显式关闭 `experimental.payloadExtraction: false`，避免开启 SWR 后 Nuxt 4 自动拆分 `/.../_payload.json` 引发浏览器双倍 SSR/API 回源、HTML 与 payload 缓存脑裂及 `<NuxtLink>` 可见预取风暴。
 - **零 `Set-Cookie` 与访客偏好客户端叠加**：L1 公开页 SSR 阶段禁止读写访客 Cookie 且零 `Set-Cookie`。所有客户端 Cookie 持久化统一收口到唯一边界 [client-cookie.ts](../../apps/main/app/lib/client-cookie.ts)，由 [client-preferences.client.ts](../../apps/main/app/plugins/client-preferences.client.ts) 在水合后只读同步；站点公开 Origin 统一经 [site-origin.ts](../../apps/main/shared/utils/site-origin.ts) 与 [useSiteOrigin.ts](../../apps/main/app/composables/useSiteOrigin.ts) 解析，避免内网回源地址固化进公共缓存。
 - **规范缓存键与异常防污染守卫**：

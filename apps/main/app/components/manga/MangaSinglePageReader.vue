@@ -123,10 +123,10 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
 }
 
 .cursor-prev {
-  cursor: url('/left-arrow.png'), auto;
+  cursor: url('~/assets/images/left-arrow.png'), auto;
 }
 
 .cursor-next {
-  cursor: url('/right-arrow.png'), auto;
+  cursor: url('~/assets/images/right-arrow.png'), auto;
 }
 </style>

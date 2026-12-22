@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import shareHands from '~/assets/images/novel-share-yuri-hands.webp';
+
 const props = defineProps<{
   quote: string;
   title: string;
@@ -137,7 +139,7 @@ const generateCard = async () => {
     ctx.fill();
 
     try {
-      const hands = await loadImage(publicAssets.shareHands);
+      const hands = await loadImage(shareHands);
       ctx.save();
       roundedRect(ctx, cardLeft, cardTop, cardWidth, cardHeight, NOVEL_POSTER_METRICS.cardRadius);
       ctx.clip();

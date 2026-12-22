@@ -1,13 +1,18 @@
+import christmasLogo from '~/assets/themes/christmas/logo.webp';
+import christmasOrangeLogo from '~/assets/themes/christmas/orange.webp';
+import defaultLogo from '~/assets/themes/default/logo.webp';
+import defaultOrangeLogo from '~/assets/themes/default/orange.webp';
+
 export const SITE_THEMES = {
   default: {
-    logo: '/themes/default/logo.webp',
-    orangeLogo: '/themes/default/orange.webp',
+    logo: defaultLogo,
+    orangeLogo: defaultOrangeLogo,
     ambientEffect: 'none',
     backToTopIcon: 'mdi:arrow-up',
   },
   christmas: {
-    logo: '/themes/christmas/logo.webp',
-    orangeLogo: '/themes/christmas/orange.webp',
+    logo: christmasLogo,
+    orangeLogo: christmasOrangeLogo,
     ambientEffect: 'snow',
     backToTopIcon: 'mdi:snowflake',
   },

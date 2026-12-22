@@ -14,7 +14,7 @@
 - 源码统一位于 `apps/main/app/`（Nuxt 4 `srcDir`，`~` / `@` 指向 `apps/main/app/`，`~~` / `@@` 指向 `apps/main/` 根目录）：
   - `app/pages/`：文件路由入口（启用 `experimental.typedPages: true`，禁用构建期 `prerender` 与 `payloadExtraction`），全部页面须在 [nuxt.config.ts](../../apps/main/nuxt.config.ts) `routeRules` 中显式归位为 L1 SWR 或 L2 CSR（由 [main-route-rules.spec.ts](../../tests/lint/main-route-rules.spec.ts) 门禁强制全覆盖），负责参数校验、页面元信息（`PageMeta` 强类型扩展）、数据组装与布局选择（普通页 `default.vue`、沉浸式阅读页 `reader.vue`）；
   - `app/components/`：复用组件；`nuxt.config.ts` 设置 `components.pathPrefix: false`，新增组件名须在 `apps/main` 全域唯一；
-  - `app/composables/`：组合逻辑；`app/stores/`：跨页 Pinia 状态；`app/assets/css/`：全局 `@layer vuetify-core.reset` 补丁与布局壳层样式；`app/layouts/`、`app/plugins/`、`app/types/`、`app/utils/` 分别放布局、插件、纯前端类型与跨全站纯辅助函数；`app/lib/` 放非自动导入的内部基础设施与域私有模块（显式 `import`）。
+  - `app/composables/`：组合逻辑；`app/stores/`：跨页 Pinia 状态；`app/assets/`：全站 UI 素材（`css/` 全局 `@layer vuetify-core.reset` 补丁与布局壳层样式，以及 `images/`、`bookmarks/`、`themes/`、`community/`、`fonts/` 等经 Vite 内容哈希打包并走 Nuxt 内置 `/_nuxt/**` 1 年 `immutable` 缓存的应用素材）；`app/layouts/`、`app/plugins/`、`app/types/`、`app/utils/` 分别放布局、插件、纯前端类型与跨全站纯辅助函数；`app/lib/` 放非自动导入的内部基础设施与域私有模块（显式 `import`）；`public/` 仅保留外部协议要求固定 URL 的文件（`favicon.ico`、`manifest.json`、`icons/`）。
 - `apps/main/shared/`（`#shared/*`）存放 `app/` 与 `server/` 共用的纯同构常量与工具（如 `shared/constants/vuetify-icons.ts` 与 `shared/utils/api-endpoint.ts`），禁止导入前端或服务端模块。
 - `apps/main/server/` 仅保留无 DB 的轻量 SEO 路由 `routes/robots.txt.ts`、`routes/sitemap.xml.ts`（通过 `@moelian/contracts/public` 调用 `apps/api`，响应缓存头统一交由 `nuxt.config.ts#routeRules` 输出）及缓存守卫插件 `plugins/swr-cache.ts`（L1 规范路径归一化与 `statusCode >= 400` 强制 `no-store`）。
 - 主站不含 `/admin`、`/login` 或 `/account` 页面路由（直接访问返回 `404`），读者账号交互统一承载于全局弹窗 `UserAccountDialog.vue`。

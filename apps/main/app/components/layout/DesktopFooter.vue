@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import qqChatQr from '~/assets/community/qq-chat.png';
+import qqFeedbackQr from '~/assets/community/qq-feedback.svg';
+
 const submissionEmail = 'moelian@mail.longlian.online';
 const tip = useTip();
 const { trackFooterEmailCopy } = useAnalytics();
@@ -20,14 +23,14 @@ const channels = [
     label: '聊天水群',
     name: 'moelian交流群',
     url: 'https://qm.qq.com/q/7vqfusomsw',
-    qr: publicAssets.qqChatQr,
+    qr: qqChatQr,
   },
   {
     id: 'feedback',
     label: '反馈群',
     name: 'moelian 反馈群',
     url: 'https://qm.qq.com/q/fqB6pF3f6o',
-    qr: publicAssets.qqFeedbackQr,
+    qr: qqFeedbackQr,
   },
 ];
 </script>

@@ -13,6 +13,7 @@ const DYNAMIC_SEGMENT_RE = /^\[[^\]]+\]$/;
 const VUE_EXT_RE = /\.vue$/;
 const SEO_ROUTES = ['/robots.txt', '/sitemap.xml'] as const;
 const REDIRECT_ROUTES = ['/', '/apple-touch-icon.png'] as const;
+const ALLOWED_PUBLIC_RULE_KEYS = new Set<string>(['/favicon.ico', '/manifest.json', '/icons/**']);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -134,7 +135,7 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
     }
   });
 
-  it('SEO 协议、静态资源、public 根目录全部文件与 301 重定向均有完整缓存头且无孤立死规则', () => {
+  it('SEO 协议、public 协议固定文件与 301 重定向均有完整缓存头，且不把 UI 素材堆进 public/ 或手写 /_nuxt/**', () => {
     const routeRules = getRouteRules();
 
     for (const seoRoute of SEO_ROUTES) {
@@ -143,10 +144,10 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
       );
     }
 
-    const nuxtAssetsRule = routeRules['/_nuxt/**'];
     expect(
-      isRecord(nuxtAssetsRule) ? getRuleHeader(nuxtAssetsRule, 'cache-control') : '',
-    ).toContain('immutable');
+      routeRules['/_nuxt/**'],
+      'Nuxt 4 已内置 /_nuxt/**（1 年 immutable）与 /_nuxt/builds/**（1s）缓存头，无需在 routeRules 重复声明',
+    ).toBeUndefined();
 
     for (const redirectRoute of REDIRECT_ROUTES) {
       const rule = routeRules[redirectRoute];
@@ -161,6 +162,12 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
     }
 
     const publicKeys = collectPublicRuleKeys();
+    const disallowedPublicKeys = publicKeys.filter((key) => !ALLOWED_PUBLIC_RULE_KEYS.has(key));
+    expect(
+      disallowedPublicKeys,
+      '应用 UI 素材请放 apps/main/app/assets/ 走 Vite 内容哈希与内置 /_nuxt/** 1 年 immutable 缓存；apps/main/public/ 仅限协议固定路径文件（favicon.ico、manifest.json、icons/）',
+    ).toEqual([]);
+
     for (const ruleKey of publicKeys) {
       const rule = routeRules[ruleKey];
       expect(
@@ -173,7 +180,6 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
       ...collectVuePages(MAIN_PAGES_DIR).map(pageFileToRoutePattern),
       ...SEO_ROUTES,
       ...REDIRECT_ROUTES,
-      '/_nuxt/**',
       ...publicKeys,
     ]);
     const unexpectedKeys = Object.keys(routeRules).filter((key) => !expectedRuleKeys.has(key));

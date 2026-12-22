@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { NuxtLink } from '#components';
+import defaultCover from '~/assets/images/default.webp';
 
 interface Props {
   homepage?: boolean;
@@ -41,7 +42,7 @@ const coverVisibilityOptions = { rootMargin: '160px 0px' };
 const resolvedCoverUrl = computed(() => {
   if (props.loading) return '';
   const trimmed = props.coverUrl?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : publicAssets.defaultCover;
+  return trimmed && trimmed.length > 0 ? trimmed : defaultCover;
 });
 
 const imagePending = ref(props.loading || Boolean(props.coverUrl?.trim()));
@@ -172,7 +173,7 @@ const handleClick = (event?: Event) => {
               <template #error>
                 <VImg
                   cover
-                  :src="publicAssets.imageError"
+                  src="~/assets/images/error-default.webp"
                   height="100%"
                   width="100%"
                   gradient="to bottom, rgba(0,0,0,.0), rgba(0,0,0,.4)"
