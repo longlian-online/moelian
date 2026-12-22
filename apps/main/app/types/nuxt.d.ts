@@ -26,3 +26,15 @@ declare module 'vue-router' {
     layoutClass?: SiteLayoutClass;
   }
 }
+
+declare global {
+  interface Window {
+    umami?: {
+      track: (name: string, data?: Record<string, string | number>) => unknown;
+      captureException?: (
+        error: Error,
+        options: { tags: Record<string, string | number> },
+      ) => unknown;
+    };
+  }
+}

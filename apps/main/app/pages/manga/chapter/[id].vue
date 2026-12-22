@@ -90,6 +90,7 @@ const shareUrl = ref('');
 const chapterWork = computed(() => chapter.value?.work);
 const workPath = computed(() => (chapterWork.value ? `/manga/${chapterWork.value.id}` : '/manga'));
 const tip = useTip();
+const { trackWorkShare } = useAnalytics();
 let sharing = false;
 const openShare = async () => {
   if (sharing || !chapterWork.value) return;

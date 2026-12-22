@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const route = useRoute();
+const { trackSearchSubmit } = useAnalytics();
 const activeQuery = useHydratedRouteQuery();
 const router = useRouter();
 const workListLoading = useState<boolean>('work-list-loading', () => false);

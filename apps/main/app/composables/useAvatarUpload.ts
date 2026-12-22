@@ -1,6 +1,6 @@
 import { APP_ERROR_MESSAGES } from '@moelian/contracts/common';
-import { captureClientError } from '~/composables/useAnalytics';
 import type { UserApiClient } from '~/composables/useUserApi';
+import { captureClientError } from '~/utils/clientError';
 import { encodeAvatar } from '~/utils/userAvatar';
 
 type AvatarApi = Pick<UserApiClient, 'createAvatarUpload' | 'updateAvatar'>;

@@ -7,6 +7,7 @@ const { isMobile } = useDevice();
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
 const route = useRoute();
+const publicApi = usePublicApi();
 const activeQuery = useHydratedRouteQuery();
 const apiContentType = computed(() =>
   props.contentType === 'manga' ? ContentType.Manga : ContentType.Novel,
@@ -37,6 +38,7 @@ const {
   listKey,
   (_, { signal }) =>
     fetchWorkPage(
+      publicApi,
       {
         page: 1,
         contentType: apiContentType.value,
@@ -49,7 +51,7 @@ const {
   { lazy: true },
 );
 
-syncSsrResponseStatus(listError.value ? 503 : 200);
+useSsrStatus(listError.value ? 503 : 200);
 
 useSeoMeta({
   robots: () => (hasQueryFilter.value || listError.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),
@@ -93,6 +95,7 @@ const {
   keepPreviousData: true,
   requestPage: (page, signal) =>
     fetchWorkPage(
+      publicApi,
       {
         page,
         contentType: apiContentType.value,

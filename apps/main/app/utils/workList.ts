@@ -1,5 +1,6 @@
 import type { ContentType, PublicWorkSort, TagMatchMode } from '@moelian/contracts/common';
 import type { PublicWorkListOutput } from '@moelian/contracts/public';
+import type { PublicApiClient } from '~/composables/usePublicApi';
 
 export interface FetchWorkPageQuery {
   page?: number;
@@ -12,12 +13,13 @@ export interface FetchWorkPageQuery {
 }
 
 export const fetchWorkPage = async (
+  client: PublicApiClient,
   query: FetchWorkPageQuery,
   signal?: AbortSignal,
 ): Promise<PublicWorkListOutput> => {
   const trimmedKey = query.key?.trim();
   const filteredTags = query.tags?.map((tag) => tag.trim()).filter((tag) => tag.length > 0);
-  return usePublicApi().works.list(
+  return client.works.list(
     {
       query: {
         page: query.page,

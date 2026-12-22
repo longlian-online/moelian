@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const submissionEmail = 'moelian@mail.longlian.online';
 const tip = useTip();
+const { trackFooterEmailCopy } = useAnalytics();
 const copySubmissionEmail = async () => {
   try {
     await navigator.clipboard.writeText(submissionEmail);

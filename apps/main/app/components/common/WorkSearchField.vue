@@ -34,6 +34,7 @@ const {
   move,
 } = useSearchSuggestions(model);
 const suggestionBgStyle = { '--suggestion-bg': `url('${publicAssets.shareHands}')` };
+const { trackSearchSubmit } = useAnalytics();
 const choose = (item: SearchSuggestion) => {
   const keyword = model.value.trim();
   if (keyword) trackSearchSubmit(keyword);

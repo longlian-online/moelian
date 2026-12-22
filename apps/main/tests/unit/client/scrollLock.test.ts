@@ -3,14 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, effectScope, h, nextTick, provide, ref } from 'vue';
 import type { ScrollStrategyFunction, VuetifyOptions } from 'vuetify';
 
-import {
-  formatRootSurfaceStyle,
-  resolveRouteRootSurface,
-  ROOT_SURFACE_OVERRIDES_KEY,
-  ROOT_SURFACE_PRESETS,
-  useRootSurfaceOverride,
-} from '~/composables/useRootSurface';
-import type { RootSurface } from '~/composables/useRootSurface';
+import { ROOT_SURFACE_OVERRIDES_KEY, useRootSurfaceOverride } from '~/composables/useRootSurface';
 import {
   applyMoelianScrollLockDefaults,
   createDocumentScrollLockController,
@@ -20,6 +13,12 @@ import {
   getDocumentScrollLockController,
   isDocumentScrollLocked,
 } from '~/lib/scroll-lock';
+import {
+  formatRootSurfaceStyle,
+  resolveRouteRootSurface,
+  ROOT_SURFACE_PRESETS,
+} from '~/utils/rootSurface';
+import type { RootSurface } from '~/utils/rootSurface';
 import { getLayoutViewportWidth } from '~/utils/viewport';
 
 type ScrollStrategyData = Parameters<ScrollStrategyFunction>[0];

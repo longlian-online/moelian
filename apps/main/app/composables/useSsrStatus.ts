@@ -1,7 +1,9 @@
-export const syncSsrResponseStatus = (statusCode: number) => {
+import type { MaybeRefOrGetter } from 'vue';
+
+export const useSsrStatus = (statusCode: MaybeRefOrGetter<number>) => {
   if (!import.meta.server) return;
   const requestEvent = useRequestEvent();
   if (requestEvent) {
-    setResponseStatus(requestEvent, statusCode);
+    setResponseStatus(requestEvent, toValue(statusCode));
   }
 };

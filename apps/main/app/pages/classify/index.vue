@@ -10,7 +10,7 @@ definePageMeta({
 const { themeConfig } = useSiteTheme();
 const { data, pending: isPending, error, refresh } = await usePublicTags();
 
-syncSsrResponseStatus(error.value ? 503 : 200);
+useSsrStatus(error.value ? 503 : 200);
 
 useSeoMeta({
   robots: () => (error.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),

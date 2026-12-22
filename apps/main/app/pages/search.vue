@@ -68,6 +68,7 @@ const requestSearchPage = (page: number, signal?: AbortSignal): Promise<PublicWo
   const key = activeKey.value;
   if (!key) return Promise.resolve({ total: 0, items: [] });
   return fetchWorkPage(
+    publicApi,
     {
       page,
       contentType: selectedContentType.value,

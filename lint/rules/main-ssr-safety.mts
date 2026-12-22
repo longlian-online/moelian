@@ -18,7 +18,7 @@ const FORBIDDEN_REQUEST_HEADER_CALLS = new Set(['useRequestHeaders', 'useRequest
 
 const MESSAGES = {
   noPageMetaValidate:
-    '主站页面禁止使用 definePageMeta({ validate })（Nuxt 4 客户端初始化会触发 [NUXT_E1005] 且丢失导航壳）；请改用 @moelian/contracts/public 的 *ParamsSchema.safeParse 配合 syncSsrResponseStatus(404) 与 <NotFoundState /> 统一承接。',
+    '主站页面禁止使用 definePageMeta({ validate })（Nuxt 4 客户端初始化会触发 [NUXT_E1005] 且丢失导航壳）；请改用 @moelian/contracts/public 的 *ParamsSchema.safeParse 配合 useSsrStatus(404) 与 <NotFoundState /> 统一承接。',
   dynamicPageMustValidateParams:
     '动态路由页面必须在入口导入 @moelian/contracts/public 的 *ParamsSchema 并调用 safeParse/parse 校验 route.params，禁止直接假设路由参数合法。',
   noDirectOrpcClient:

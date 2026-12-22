@@ -7,6 +7,7 @@ definePageMeta({
 });
 
 const route = useRoute();
+const publicApi = usePublicApi();
 const activeQuery = useHydratedRouteQuery();
 const parsedTagParams = computed(() => PublicTagIdParamsSchema.safeParse(route.params));
 const validTagId = computed(() => parsedTagParams.value.success);
@@ -223,6 +224,7 @@ const requestPage = async (page: number, signal?: AbortSignal): Promise<PublicWo
       ? selectedType.value
       : undefined;
   return fetchWorkPage(
+    publicApi,
     {
       ...query.value,
       page,
@@ -250,7 +252,7 @@ const pageStatus = computed<200 | 404 | 503>(() => {
   if (tagError.value || error.value) return 503;
   return 200;
 });
-syncSsrResponseStatus(pageStatus.value);
+useSsrStatus(pageStatus);
 useRootSurfaceOverride(() =>
   pageStatus.value === 404
     ? {

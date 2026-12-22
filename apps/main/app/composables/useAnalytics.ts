@@ -8,27 +8,6 @@ import type {
 import type { PublicApiClient } from '~/composables/usePublicApi';
 import type { ReadingSession } from '~/utils/readingAnalytics';
 
-declare global {
-  interface Window {
-    umami?: {
-      track: (name: string, data?: Record<string, string | number>) => unknown;
-      captureException?: (
-        error: Error,
-        options: { tags: Record<string, string | number> },
-      ) => unknown;
-    };
-  }
-}
-
-export const captureClientError = async (error: Error, tags: Record<string, string | number>) => {
-  if (import.meta.server || error.name === 'AbortError') return;
-  try {
-    await window.umami?.captureException?.(error, { tags });
-  } catch {
-    // pass
-  }
-};
-
 /** 统计脚本可能延迟载入或被拦截，埋点失败不影响用户操作。 */
 const trackUmami = async (...event: [name: string, data?: Record<string, string | number>]) => {
   if (import.meta.server) return;
@@ -39,10 +18,7 @@ const trackUmami = async (...event: [name: string, data?: Record<string, string 
   }
 };
 
-const reportAnalyticsEvent = async (
-  body: PublicAnalyticsEventBody,
-  client: PublicApiClient = usePublicApi(),
-) => {
+const reportAnalyticsEvent = async (body: PublicAnalyticsEventBody, client: PublicApiClient) => {
   if (import.meta.server) return;
 
   try {
@@ -50,6 +26,67 @@ const reportAnalyticsEvent = async (
   } catch {
     // pass
   }
+};
+
+const trackFooterEmailCopy = () => {
+  void trackUmami('footer_email_copy');
+};
+
+export const useAnalytics = () => {
+  const publicApi = usePublicApi();
+
+  const trackWorkShare = (workId: number, chapterId?: number) => {
+    void trackUmami('work_share_click', { workId });
+    void reportAnalyticsEvent(
+      {
+        eventId: uuidv7(),
+        kind: 'custom',
+        eventCode: CUSTOM_ANALYTICS_EVENT_CODES.workShareClick,
+        workId,
+        chapterId,
+        properties: chapterId === undefined ? { workId } : { workId, chapterId },
+      },
+      publicApi,
+    );
+  };
+
+  /** 点击小说选段分享时记录作品和章节 ID。采集内容仅限这两个 ID。 */
+  const trackNovelQuoteShare = (workId: number, chapterId: number) => {
+    void trackUmami('novel_quote_share_click', { workId, chapterId });
+    void reportAnalyticsEvent(
+      {
+        eventId: uuidv7(),
+        kind: 'custom',
+        eventCode: CUSTOM_ANALYTICS_EVENT_CODES.novelQuoteShareClick,
+        workId,
+        chapterId,
+        properties: { workId, chapterId },
+      },
+      publicApi,
+    );
+  };
+
+  const trackSearchSubmit = (keyword: string) => {
+    const trimmed = keyword.trim();
+    if (!trimmed) return;
+    void trackUmami('search_submit', { keyword: trimmed });
+    void reportAnalyticsEvent(
+      {
+        eventId: uuidv7(),
+        kind: 'custom',
+        eventCode: CUSTOM_ANALYTICS_EVENT_CODES.searchSubmit,
+        properties: { keyword: trimmed },
+      },
+      publicApi,
+    );
+  };
+
+  return {
+    trackWorkShare,
+    trackNovelQuoteShare,
+    trackFooterEmailCopy,
+    trackSearchSubmit,
+  };
 };
 
 /** 详情加载成功且数据匹配当前路由时记录一次访问，刷新或重新进入会另记一次。 */
@@ -157,45 +194,4 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
   };
 
   return { recordProgress };
-};
-
-export const trackWorkShare = (workId: number, chapterId?: number) => {
-  void trackUmami('work_share_click', { workId });
-  void reportAnalyticsEvent({
-    eventId: uuidv7(),
-    kind: 'custom',
-    eventCode: CUSTOM_ANALYTICS_EVENT_CODES.workShareClick,
-    workId,
-    chapterId,
-    properties: chapterId === undefined ? { workId } : { workId, chapterId },
-  });
-};
-
-/** 点击小说选段分享时记录作品和章节 ID。采集内容仅限这两个 ID。 */
-export const trackNovelQuoteShare = (workId: number, chapterId: number) => {
-  void trackUmami('novel_quote_share_click', { workId, chapterId });
-  void reportAnalyticsEvent({
-    eventId: uuidv7(),
-    kind: 'custom',
-    eventCode: CUSTOM_ANALYTICS_EVENT_CODES.novelQuoteShareClick,
-    workId,
-    chapterId,
-    properties: { workId, chapterId },
-  });
-};
-
-export const trackFooterEmailCopy = () => {
-  void trackUmami('footer_email_copy');
-};
-
-export const trackSearchSubmit = (keyword: string) => {
-  const trimmed = keyword.trim();
-  if (!trimmed) return;
-  void trackUmami('search_submit', { keyword: trimmed });
-  void reportAnalyticsEvent({
-    eventId: uuidv7(),
-    kind: 'custom',
-    eventCode: CUSTOM_ANALYTICS_EVENT_CODES.searchSubmit,
-    properties: { keyword: trimmed },
-  });
 };

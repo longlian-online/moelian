@@ -3,7 +3,7 @@ import { isReadonly, ref } from 'vue';
 import type { Ref } from 'vue';
 
 import { syncReaderThemeFromCookie, useReaderTheme } from '~/composables/useReaderTheme';
-import type { ReaderThemeKey } from '~/composables/useReaderTheme';
+import type { ReaderThemeKey } from '~/utils/readerTheme';
 
 const mocks = vi.hoisted(() => ({
   useState: vi.fn<(key: string, init: () => ReaderThemeKey) => Ref<ReaderThemeKey>>(),

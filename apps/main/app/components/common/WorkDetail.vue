@@ -54,6 +54,7 @@ const authStore = useUserAuthStore();
 const shelfStore = useUserShelfStore();
 const { openDialog: openAccountDialog } = useUserAccountDialogStore();
 const tip = useTip();
+const { trackWorkShare } = useAnalytics();
 const { tooltipListeners } = useGlobalTooltip();
 const readCopyrightId = useId();
 const workStateLoading = ref(false);
@@ -140,7 +141,7 @@ const responseStatus = computed(() => {
   return getWorkDetailStatus(Boolean(workDetail.value), error.value, isDetailLoading.value);
 });
 useWorkDetailAnalytics(() => (responseStatus.value === 200 ? workDetail.value?.id : undefined));
-syncSsrResponseStatus(responseStatus.value);
+useSsrStatus(responseStatus);
 
 onMounted(() => {
   let stateRequestSeq = 0;

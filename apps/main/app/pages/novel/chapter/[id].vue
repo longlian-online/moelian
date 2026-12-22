@@ -36,6 +36,7 @@ const isWorkShareDialog = ref(false);
 const workShareDetail = ref<PublicWorkDetail | null>(null);
 const workShareUrl = ref('');
 const tip = useTip();
+const { trackWorkShare, trackNovelQuoteShare } = useAnalytics();
 let loadingWorkShare = false;
 const openWorkShare = async () => {
   const work = chapterData.value?.work;
