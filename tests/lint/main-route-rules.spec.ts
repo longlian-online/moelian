@@ -110,6 +110,21 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
     expect(cacheStorage.max).toBeGreaterThan(0);
     expect(cacheStorage.maxSize).toBeGreaterThan(0);
     expect(cacheStorage.maxEntrySize).toBeGreaterThan(0);
+
+    const hooks = isRecord(mainConfig.hooks) ? mainConfig.hooks : {};
+    const buildManifestHook = hooks['build:manifest'];
+    if (typeof buildManifestHook !== 'function') {
+      throw new Error(
+        'nuxt.config.ts 必须配置 hooks["build:manifest"] 以禁用图片 prefetch 带宽浪费',
+      );
+    }
+    const sampleManifest: Record<string, { assets?: Array<string>; resourceType?: string }> = {
+      entry: { assets: ['art-01.webp', 'tagline.woff2'] },
+      'art-01.webp': { resourceType: 'image' },
+      'tagline.woff2': { resourceType: 'font' },
+    };
+    (buildManifestHook as (manifest: typeof sampleManifest) => void)(sampleManifest);
+    expect(sampleManifest.entry?.assets).toEqual(['tagline.woff2']);
   });
 
   it('全站所有页面路由 100% 在 nuxt.config.ts#routeRules 显式归位为 L1 SWR 或 L2 CSR，且零 prerender', () => {

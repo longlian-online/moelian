@@ -46,6 +46,18 @@ const DAILY_CACHE_HEADERS = {
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-19',
+  hooks: {
+    'build:manifest'(buildManifest) {
+      // 禁止为 Vite 导入的图片自动注入 <link rel="prefetch" as="image">，避免移动端与正常页预下载隐藏书签、错误态插画与非当前主题图。
+      for (const file of Object.values(buildManifest)) {
+        if (file.assets) {
+          file.assets = file.assets.filter(
+            (asset) => buildManifest[asset]?.resourceType !== 'image',
+          );
+        }
+      }
+    },
+  },
   experimental: {
     typedPages: true,
     // 不做 SSG；关闭运行时 payloadExtraction，避免 SWR 路由拆分 _payload.json 引发双倍回源与缓存脑裂。
