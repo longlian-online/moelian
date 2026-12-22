@@ -339,7 +339,7 @@ useSeoMeta({
       </button>
     </section>
 
-    <div class="shelf-body" :class="{ 'shelf-body--compact': compact }">
+    <div class="shelf-body">
       <ShelfSortDrawer
         v-if="!isHistory && user"
         v-model:open="sortDrawerOpen"
@@ -529,10 +529,6 @@ useSeoMeta({
   flex-direction: column;
 }
 
-.shelf-body--compact {
-  --shelf-header-height: 0px;
-}
-
 .shelf-body :deep(.shelf-display) {
   flex: 1;
   display: flex;
@@ -709,6 +705,9 @@ useSeoMeta({
 @media (max-width: 760px) {
   .shelf-page {
     min-height: calc(100svh - 56px);
+  }
+  .shelf-body {
+    --shelf-header-height: 0px;
   }
   .shelf-head {
     display: grid;

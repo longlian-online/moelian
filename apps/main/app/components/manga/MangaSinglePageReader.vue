@@ -18,8 +18,6 @@ const emit = defineEmits<{
   pageBoundary: [edge: 'start' | 'end'];
 }>();
 
-const { isMobile } = useDevice();
-
 const { readerMenu: sheet, readingMode } = useMangaReaderContext();
 
 const totalPages = computed(() => props.pages.length);
@@ -56,11 +54,7 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
 
 <template>
   <div class="center-container">
-    <VContainer
-      :width="isMobile ? '100%' : '50%'"
-      :fluid="isMobile"
-      class="pa-0 h-100 single-page-container"
-    >
+    <VContainer class="pa-0 h-100 single-page-container manga-reader-frame">
       <VWindow
         v-model="onboarding"
         class="h-100 manga-page-window"

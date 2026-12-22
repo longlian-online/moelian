@@ -2,7 +2,7 @@
 defineProps<{
   vertical: boolean;
   rightToLeft: boolean;
-  width: string;
+  doublePage: boolean;
 }>();
 
 const visible = defineModel<boolean>({ required: true });
@@ -19,7 +19,10 @@ const visible = defineModel<boolean>({ required: true });
     aria-label="漫画阅读手势"
   >
     <div class="reading-guide">
-      <VContainer class="reading-guide-header" :width :fluid="width === '100%'">
+      <VContainer
+        class="reading-guide-header manga-reader-frame"
+        :class="{ 'manga-reader-frame--double': doublePage }"
+      >
         <h2>漫画阅读手势</h2>
         <span class="reading-guide-settings-icon" aria-hidden="true">
           <VIcon icon="mdi:cog-outline" size="24" />
@@ -31,10 +34,11 @@ const visible = defineModel<boolean>({ required: true });
         </div>
       </VContainer>
       <VContainer
-        class="reading-guide-map"
-        :class="{ 'reading-guide-map--horizontal': !vertical }"
-        :width
-        :fluid="width === '100%'"
+        class="reading-guide-map manga-reader-frame"
+        :class="{
+          'reading-guide-map--horizontal': !vertical,
+          'manga-reader-frame--double': doublePage,
+        }"
       >
         <div v-if="vertical" class="reading-guide-zone reading-guide-zone--menu">
           <VIcon icon="mdi:gesture-tap" size="32" />

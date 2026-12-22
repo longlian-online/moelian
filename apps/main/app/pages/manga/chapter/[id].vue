@@ -172,17 +172,12 @@ const showReadingGuide = computed({
   },
 });
 
-const readerWidth = computed(() =>
-  isMobile.value ? '100%' : doublePageActive.value ? '80%' : '50%',
-);
-
 provideMangaReaderContext({
   readerMenu,
   boundaryMessage,
   toggleFullscreen,
   topVisible,
   chapterId,
-  readerWidth,
   doublePageActive,
   scrollDirection,
   readingMode,
@@ -386,12 +381,11 @@ useSeoMeta({
       <VContainer
         v-if="topVisible || readerMenu || showReadingGuide"
         tag="header"
-        class="manga-reader-top"
+        class="manga-reader-top manga-reader-frame"
         :class="{
+          'manga-reader-frame--double': doublePageActive,
           'manga-reader-top--behind-dialog': settingsOpen || shareOpen || showReadingGuide,
         }"
-        :fluid="isMobile"
-        :width="readerWidth"
       >
         <VBtn icon="mdi:chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
         <div class="manga-reader-title">{{ chapterWork?.title }}</div>
@@ -419,7 +413,7 @@ useSeoMeta({
       v-model="showReadingGuide"
       :vertical="verticalReader"
       :right-to-left="readingMode"
-      :width="readerWidth"
+      :double-page="doublePageActive"
     />
     <div :key="`${String(route.params.id)}:${readerRestoreKey}`" class="manga-reader-surface">
       <MangaDoublePageReader
@@ -463,8 +457,8 @@ useSeoMeta({
       />
       <div
         v-if="showFloatingClassification && classificationScene && chapterWork"
-        class="manga-classification-floating"
-        :style="{ width: readerWidth }"
+        class="manga-classification-floating manga-reader-frame"
+        :class="{ 'manga-reader-frame--double': doublePageActive }"
       >
         <ReaderClassificationPrompt
           compact

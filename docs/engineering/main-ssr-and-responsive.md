@@ -28,19 +28,24 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
   - L1 公开动态页遇到参数非法、上游返回 `404` 或 `contentType` 与路由不匹配时，SSR 阶段通过 [useSsrStatus.ts](../../apps/main/app/composables/useSsrStatus.ts) 同步 `404`，SEO 输出 `SEO_ROBOTS.noindex`，并在默认布局内渲染 `<NotFoundState />`；上游超时、`409 RESOURCE_NOT_READY` 或 `5xx` 时全部 L1 页面均返回真实 HTTP `503` 与 `<NetworkErrorState />`。
   - L2 CSR 章节页同样在入口执行 `PublicChapterIdParamsSchema.safeParse`，由客户端识别非法/不存在/跨类型章节并渲染 `<NotFoundState />` 或 `<NetworkErrorState />`。
 
-## 三、设备无关 SSR 与零水合视口响应式契约
+## 三、设备无关 SSR、CSS 驱动布局与 `useDevice` 边界契约
 
 ### 问题机理
 
-「设备能力（UA 特征）」与「视口排版几何（窗口宽度）」是两个正交维度；同时 L1 SWR 缓存面向全站访客共享同一份公共 HTML，服务端不能依据 `User-Agent` 拆分输出不同 DOM，否则会造成桌面与移动端串页、横向溢出或水合冲突。
+浏览器渲染管线天然分为「首帧无脚本布局（HTML + CSS）」与「水合后脚本接管（JS）」两阶段，且「设备能力」与「视口几何」正交；同时 L1 SWR 缓存面向全站访客共享同一份公共 HTML，服务端不能依据 `User-Agent` 拆分 DOM。若在 JS 中通过 `isMobile` 切换首屏布局结构、列数分组、容器尺寸或纯样式类名，同一份 SSR HTML 在窄屏水合后必然发生 DOM 重建、图片重挂、样式覆写与累计布局偏移（CLS）。
 
 ### 强制契约
 
-- 统一使用 [useDevice.ts](../../apps/main/app/composables/useDevice.ts) 暴露的只读响应式 `Ref<boolean>`（`isMobile`），单一断点由 `MOBILE_VIEWPORT_MEDIA_QUERY`（`(max-width: 760px)`）集中定义；主站前端全量禁止调用 `useRequestHeaders` / `useRequestHeader` 及散落 width 类 `matchMedia`。
-- **CSS 优先 + 统一水合后接管**：
-  1. SSR 阶段与客户端首轮水合期间，`isMobile` 与 `useSafariBook3dWorkaround()` 均恒定为 `false`（零 UA 依赖），确保同一份 L1 HTML 可在桌面端与移动端安全共享且零 hydration mismatch；双端视觉排版统一由 `@media (max-width: 760px)` / `@media (min-width: 761px)` 在首帧生效。
-  2. 客户端水合后调度统一收口到 [hydration.ts](../../apps/main/app/lib/hydration.ts)（`onAfterHydration`）：SSR 页面等待 `app:suspense:resolve`（及 `app:mounted && !nuxtApp.isHydrating` 兜底）后再由 [viewport.client.ts](../../apps/main/app/plugins/viewport.client.ts) 绑定单例 `matchMedia` 与 `syncSafariBook3dWorkaround()`；无服务端 payload 的 L2 CSR 页面首帧直接同步接管。
-- 窄视口下漫画阅读器强制按 `doublePageActive = pageLayout && !isMobile` 安全降级为单页阅读，不覆盖用户持久化在 `settingsStore` 中的桌面端偏好；小说阅读器通过 `watch(isMobile, ..., { immediate: true })` 动态装卸桌面端 `window` 滚动监听。
+- **展示几何归 CSS（第一性原理）**：凡与视口宽度相关的列数分组、容器宽度、显隐互斥、间距与纯样式差异，一律通过 CSS（`@media (max-width: 760px)`、`display: contents`、容器查询单位与 CSS 变量）在首帧完成，禁止在 JS 中通过 `isMobile` 驱动布局结构、容器宽度或纯样式类名。
+- **纯 CSS 隐藏节点零带宽浪费**：当桌面/移动专属视觉元素（如桌面端书签 `<ShelfBookmark>`）保留在统一 DOM 中并由 CSS 隐藏时，内含 `<img>` 须声明 `loading="lazy"`，避免窄屏首帧触发无谓下载。
+- **单一断点与零 UA 水合**：`useDevice()`（[useDevice.ts](../../apps/main/app/composables/useDevice.ts)）暴露只读响应式 `Ref<boolean>`（`isMobile`），单一断点由 `MOBILE_VIEWPORT_MEDIA_QUERY`（`(max-width: 760px)`）定义；全站禁止调用 `useRequestHeaders` / `useRequestHeader` 及散落 width 类 `matchMedia`。
+  1. SSR 与首轮水合期间，`isMobile` 与 `useSafariBook3dWorkaround()` 恒为 `false`（零 UA 依赖），确保同一份 L1 HTML 在双端安全共享且零 hydration mismatch；
+  2. 水合后调度统一收口到 [hydration.ts](../../apps/main/app/lib/hydration.ts)（`onAfterHydration`）：SSR 页面待 `app:suspense:resolve`（及 `app:mounted && !nuxtApp.isHydrating` 兜底）后由 [viewport.client.ts](../../apps/main/app/plugins/viewport.client.ts) 绑定单例 `matchMedia` 与 `syncSafariBook3dWorkaround()`；L2 CSR 页面首帧同步接管。
+- **`useDevice().isMobile` 唯一允许的四类边界**：
+  1. **按需数据请求门控**：仅在窄屏拉取数据/建立订阅的组件（如 [BookshelfHome.vue](../../apps/main/app/components/common/BookshelfHome.vue) 中的 `<MobileCategoryShortcuts>`）可用 `v-if="isMobile"` 避免桌面端无谓请求，但首屏可见区必须在 CSS 中预留与渲染态等高的占位槽，保证水合挂载零 CLS；
+  2. **物理能力与运行期策略**：窄屏按 `doublePageActive = pageLayout && !isMobile` 降级双页阅读（不覆写 `settingsStore`）、预加载并发预算、首帧未测容器宽度估算、悬停 Tooltip 禁用、文本溢出测量与浮层视口边界夹紧；
+  3. **L2 CSR 异构交互壳与控件替换**：双端交互模型或滚动宿主完全不同的纯客户端控件（如小说阅读器桌面 `window` vs 移动 `[data-novel-scroll]`、书架桌面 `<VSelect>` vs 移动下拉抽屉、分类页移动端底部抽屉懒挂载）；
+  4. **运行期事件与焦点编排**：滚动显隐阈值（`useScrollReveal`）或窄屏搜索页自动聚焦，不参与首帧盒模型高度计算。
 
 ## 四、页面分层渲染与 SWR 缓存契约
 

@@ -78,7 +78,10 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
 </script>
 
 <template>
-  <VContainer width="80%" height="100vh" class="pa-0 relative-container">
+  <VContainer
+    height="100vh"
+    class="pa-0 relative-container manga-reader-frame manga-reader-frame--double"
+  >
     <VWindow
       v-model="onboarding"
       class="h-100 manga-page-window"

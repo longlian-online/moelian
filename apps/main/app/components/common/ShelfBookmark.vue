@@ -103,6 +103,7 @@ onBeforeUnmount(() => motion?.cancel());
                 alt=""
                 width="820"
                 height="1918"
+                loading="lazy"
                 @load="basePending = false"
                 @error="
                   basePending = false;
@@ -118,6 +119,7 @@ onBeforeUnmount(() => motion?.cancel());
                 alt=""
                 width="600"
                 height="600"
+                loading="lazy"
                 @load="artworkPending = false"
                 @error="
                   artworkPending = false;

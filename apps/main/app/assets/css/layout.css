@@ -82,12 +82,28 @@ html.moelian-scroll-locked--scrim {
   }
 }
 
-.mobile-novel-reader-layout .v-main,
 .manga-reader-layout .v-main {
   padding: 0 !important;
 }
+@media (max-width: 760px) {
+  .novel-reader-layout .v-main {
+    padding: 0 !important;
+  }
+}
 .manga-reader-layout .v-application__wrap {
   background: var(--moelian-root-bg);
+}
+.manga-reader-frame {
+  width: 50%;
+}
+.manga-reader-frame--double {
+  width: 80%;
+}
+@media (max-width: 760px) {
+  .manga-reader-frame,
+  .manga-reader-frame--double {
+    width: 100%;
+  }
 }
 
 .classify-layout .v-main {
@@ -160,7 +176,12 @@ html.moelian-scroll-locked--scrim {
   background-image: url('/themes/christmas/fairy-lights.svg');
   animation: site-theme-lights-twinkle 3.8s ease-in-out infinite;
 }
-.site-page-layout[data-site-theme='christmas'] .shelf-board:nth-of-type(even)::after {
+.site-page-layout[data-site-theme='christmas']
+  .shelf-group:nth-of-type(even)
+  .shelf-board--desktop::after,
+.site-page-layout[data-site-theme='christmas']
+  .shelf-pair:nth-of-type(even)
+  .shelf-board--mobile::after {
   background-position-x: -110px;
   animation-delay: -1.9s;
 }
@@ -169,7 +190,7 @@ html.moelian-scroll-locked--scrim {
     display: none;
   }
   .site-page-layout[data-site-theme='christmas'] .shelf-board::after {
-    top: 48px;
+    top: calc(100% - 6px);
   }
 }
 .site-page-layout[data-site-theme='christmas'] .shelf-board::before {
@@ -186,7 +207,12 @@ html.moelian-scroll-locked--scrim {
   background-image: url('/themes/christmas/shelf-snow.svg');
   filter: drop-shadow(0 2px 2px rgb(96 70 50 / 18%));
 }
-.site-page-layout[data-site-theme='christmas'] .shelf-board:nth-of-type(even)::before {
+.site-page-layout[data-site-theme='christmas']
+  .shelf-group:nth-of-type(even)
+  .shelf-board--desktop::before,
+.site-page-layout[data-site-theme='christmas']
+  .shelf-pair:nth-of-type(even)
+  .shelf-board--mobile::before {
   background-position-x: -145px;
 }
 .site-page-layout[data-site-theme='christmas'] .shelf-bracket::before,

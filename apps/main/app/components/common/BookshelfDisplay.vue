@@ -5,10 +5,15 @@ import { resolveWorkDetailPath } from '~/lib/shelf/format';
 
 type BookshelfWorkCard = Omit<UserShelfWork, 'lastChapterPublishedAt'>;
 
-interface ShelfRow {
+interface ShelfPair {
   key: string;
   startIndex: number;
   items: Array<BookshelfWorkCard | null>;
+}
+
+interface ShelfGroup {
+  key: string;
+  pairs: Array<ShelfPair>;
 }
 
 const props = defineProps<{
@@ -29,29 +34,48 @@ const slots = defineSlots<{
   labelSubtext?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
 }>();
 
+const DESKTOP_SHELF_COLUMNS = 4;
+const MOBILE_SHELF_COLUMNS = 2;
+const LOADING_GROUP_COUNT = 2;
+
 const { isMobile } = useDevice();
 const safariBook3dWorkaround = useSafariBook3dWorkaround();
 const { themeConfig } = useSiteTheme();
 
-const shelves = computed<Array<ShelfRow>>(() => {
-  const columns = isMobile.value ? 2 : 4;
+const shelfGroups = computed<Array<ShelfGroup>>(() => {
   if (props.loading) {
-    return Array.from({ length: 2 }, (_, rowIndex) => ({
-      key: `loading-row-${rowIndex}`,
-      startIndex: rowIndex * columns,
-      items: Array<null>(columns).fill(null),
-    }));
-  }
-  const rows: Array<ShelfRow> = [];
-  for (let i = 0; i < props.works.length; i += columns) {
-    const items = props.works.slice(i, i + columns);
-    rows.push({
-      key: items.map((work) => work.id).join('-') || `row-${i}`,
-      startIndex: i,
-      items,
+    const pairsPerGroup = DESKTOP_SHELF_COLUMNS / MOBILE_SHELF_COLUMNS;
+    return Array.from({ length: LOADING_GROUP_COUNT }, (_group, groupIndex) => {
+      const groupStart = groupIndex * DESKTOP_SHELF_COLUMNS;
+      return {
+        key: `loading-group-${groupIndex}`,
+        pairs: Array.from({ length: pairsPerGroup }, (_pair, pairIndex) => ({
+          key: `loading-pair-${groupIndex}-${pairIndex}`,
+          startIndex: groupStart + pairIndex * MOBILE_SHELF_COLUMNS,
+          items: Array<null>(MOBILE_SHELF_COLUMNS).fill(null),
+        })),
+      };
     });
   }
-  return rows;
+  const groups: Array<ShelfGroup> = [];
+  for (let i = 0; i < props.works.length; i += DESKTOP_SHELF_COLUMNS) {
+    const groupItems = props.works.slice(i, i + DESKTOP_SHELF_COLUMNS);
+    const pairs: Array<ShelfPair> = [];
+    for (let offset = 0; offset < groupItems.length; offset += MOBILE_SHELF_COLUMNS) {
+      const pairItems = groupItems.slice(offset, offset + MOBILE_SHELF_COLUMNS);
+      const startIndex = i + offset;
+      pairs.push({
+        key: pairItems.map((work) => work.id).join('-') || `pair-${startIndex}`,
+        startIndex,
+        items: pairItems,
+      });
+    }
+    groups.push({
+      key: groupItems.map((work) => work.id).join('-') || `group-${i}`,
+      pairs,
+    });
+  }
+  return groups;
 });
 
 const handleEditItemClick = (workId: number) => {
@@ -65,7 +89,7 @@ const handleEditItemClick = (workId: number) => {
     class="shelf-display"
     :aria-busy="props.loading"
     :class="{
-      'shelf-display--mobile-tabs': isMobile && Boolean(slots.default),
+      'shelf-display--mobile-tabs': Boolean(slots.default),
       'shelf-display--editing': props.editing,
       'safari-book3d-workaround': safariBook3dWorkaround,
     }"
@@ -73,100 +97,120 @@ const handleEditItemClick = (workId: number) => {
     <VCard class="mx-auto my-card-container bookshelf" flat>
       <slot />
 
-      <template v-for="shelf in shelves" :key="shelf.key">
+      <div
+        v-for="(group, groupIndex) in shelfGroups"
+        :key="group.key"
+        class="shelf-group"
+        :class="{
+          'shelf-group--first': groupIndex === 0,
+          'shelf-group--loading-desktop-only': props.loading && groupIndex > 0,
+        }"
+      >
         <VRow density="compact" class="cards-grid" no-gutters>
           <div class="shelf-books-grid">
-            <VCol
-              v-for="(card, cardIndex) in shelf.items"
-              :key="card?.id ?? `placeholder-${cardIndex}`"
-              class="mb-4 book-col"
-              cols="12"
-              sm="6"
-              md="3"
-              lg="3"
-              xl="3"
-            >
-              <VCard ripple class="my-card">
-                <div class="book-preview">
-                  <Book3D
-                    homepage
-                    :cover-url="card?.coverUrl ?? null"
-                    :loading="props.loading || !card"
-                    :title="card?.title ?? ''"
-                    :author="card?.author ?? ''"
-                    :spine-width="50"
-                    :width="260"
-                    :height="400"
-                    :show-title="false"
+            <div v-for="pair in group.pairs" :key="pair.key" class="shelf-pair">
+              <div class="shelf-pair-books">
+                <VCol
+                  v-for="(card, cardIndex) in pair.items"
+                  :key="card?.id ?? `placeholder-${pair.startIndex + cardIndex}`"
+                  class="mb-4 book-col"
+                  cols="12"
+                  sm="6"
+                  md="3"
+                  lg="3"
+                  xl="3"
+                >
+                  <VCard ripple class="my-card">
+                    <div class="book-preview">
+                      <Book3D
+                        homepage
+                        :cover-url="card?.coverUrl ?? null"
+                        :loading="props.loading || !card"
+                        :title="card?.title ?? ''"
+                        :author="card?.author ?? ''"
+                        :spine-width="50"
+                        :width="260"
+                        :height="400"
+                        :show-title="false"
+                        :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
+                        :selectable="Boolean(card && props.editing)"
+                        :selected="
+                          Boolean(card && props.editing && props.selectedIds?.has(card.id))
+                        "
+                        @click="card && handleEditItemClick(card.id)"
+                      >
+                        <template v-if="card && slots.bookOverlay" #overlay>
+                          <slot
+                            name="bookOverlay"
+                            :work="card"
+                            :index="pair.startIndex + cardIndex"
+                          />
+                        </template>
+                      </Book3D>
+                    </div>
+
+                    <VTooltip
+                      v-if="card && !isMobile && !props.editing"
+                      activator="parent"
+                      location="bottom"
+                      :open-delay="0"
+                      :close-delay="0"
+                      transition="fade-transition"
+                      :max-width="320"
+                      content-class="shelf-work-tooltip"
+                    >
+                      <slot name="tooltip" :work="card" :index="pair.startIndex + cardIndex">
+                        <div class="shelf-tooltip-title">{{ card.title }}</div>
+                        <div>作者：{{ card.author || '未知' }}</div>
+                        <div>
+                          {{ card.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
+                          · {{ card.publishedChapterCount }} 章
+                        </div>
+                      </slot>
+                    </VTooltip>
+                  </VCard>
+                  <ShelfBookmark
+                    class="shelf-bookmark"
                     :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
-                    :selectable="Boolean(card && props.editing)"
-                    :selected="Boolean(card && props.editing && props.selectedIds?.has(card.id))"
+                    :artwork-key="card ? resolveWorkDetailPath(card) : undefined"
+                    :title="card?.title ?? ''"
+                    :author="card?.author"
+                    @click="card && handleEditItemClick(card.id)"
+                  />
+                </VCol>
+              </div>
+
+              <div class="shelf-board shelf-board--mobile">
+                <div v-if="!props.loading" class="shelf-labels">
+                  <component
+                    :is="props.editing ? 'span' : NuxtLink"
+                    v-for="(card, cardIndex) in pair.items"
+                    :key="card?.id ?? `placeholder-${pair.startIndex + cardIndex}`"
+                    :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
+                    :aria-hidden="props.editing ? 'true' : undefined"
+                    class="shelf-title-label"
+                    :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
                     @click="card && handleEditItemClick(card.id)"
                   >
-                    <template v-if="card && slots.bookOverlay" #overlay>
-                      <slot name="bookOverlay" :work="card" :index="shelf.startIndex + cardIndex" />
-                    </template>
-                  </Book3D>
+                    <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
+                    <span class="shelf-book-author">
+                      <slot
+                        v-if="card"
+                        name="labelSubtext"
+                        :work="card"
+                        :index="pair.startIndex + cardIndex"
+                      >
+                        {{ card.author || '未知作者' }}
+                      </slot>
+                    </span>
+                  </component>
                 </div>
-
-                <VTooltip
-                  v-if="card && !isMobile && !props.editing"
-                  activator="parent"
-                  location="bottom"
-                  :open-delay="0"
-                  :close-delay="0"
-                  transition="fade-transition"
-                  :max-width="320"
-                  content-class="shelf-work-tooltip"
-                >
-                  <slot name="tooltip" :work="card" :index="shelf.startIndex + cardIndex">
-                    <div class="shelf-tooltip-title">{{ card.title }}</div>
-                    <div>作者：{{ card.author || '未知' }}</div>
-                    <div>
-                      {{ card.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
-                      · {{ card.publishedChapterCount }} 章
-                    </div>
-                  </slot>
-                </VTooltip>
-              </VCard>
-              <ShelfBookmark
-                v-if="!isMobile"
-                class="shelf-bookmark"
-                :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
-                :artwork-key="card ? resolveWorkDetailPath(card) : undefined"
-                :title="card?.title ?? ''"
-                :author="card?.author"
-                @click="card && handleEditItemClick(card.id)"
-              />
-            </VCol>
+              </div>
+            </div>
           </div>
         </VRow>
-        <div class="shelf-board">
-          <div v-if="!props.loading" class="shelf-labels">
-            <component
-              :is="props.editing ? 'span' : NuxtLink"
-              v-for="(card, cardIndex) in shelf.items"
-              :key="card?.id ?? `placeholder-${cardIndex}`"
-              :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
-              :aria-hidden="props.editing ? 'true' : undefined"
-              class="shelf-title-label"
-              :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
-              @click="card && handleEditItemClick(card.id)"
-            >
-              <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
-              <span class="shelf-book-author">
-                <slot
-                  v-if="card"
-                  name="labelSubtext"
-                  :work="card"
-                  :index="shelf.startIndex + cardIndex"
-                >
-                  {{ card.author || '未知作者' }}
-                </slot>
-              </span>
-            </component>
-          </div>
 
+        <div class="shelf-board shelf-board--desktop">
           <div
             v-for="side in ['left', 'right']"
             :key="side"
@@ -174,10 +218,10 @@ const handleEditItemClick = (workId: number) => {
             aria-hidden="true"
             :class="`shelf-bracket--${side}`"
           >
-            <img class="shelf-bracket-orange" :src="themeConfig.orangeLogo" alt="" />
+            <img class="shelf-bracket-orange" :src="themeConfig.orangeLogo" alt="" loading="lazy" />
           </div>
         </div>
-      </template>
+      </div>
     </VCard>
   </div>
 </template>
@@ -259,23 +303,29 @@ const handleEditItemClick = (workId: number) => {
 
 .bookshelf .cards-grid {
   position: relative;
-  --decoration-width: clamp(100px, 13vw, 190px);
   --shelf-book-height: clamp(180px, calc(28vw - 55px), 330px);
   display: block;
-  padding: 32px 40px 0 calc(var(--decoration-width) + 24px);
+  padding: 32px 112px 0 32px;
   margin: 0 auto -14px;
 }
 
 .shelf-books-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 238px));
-  gap: clamp(14px, 2.4vw, 34px);
+  gap: clamp(84px, 7vw, 118px);
   justify-content: center;
   align-items: end;
   width: 100%;
 }
 
+/* 桌面端拆掉两本配对包裹盒，让 4 本书直接汇入 4 列网格；窄屏切回独立 2 列层。 */
+.shelf-pair,
+.shelf-pair-books {
+  display: contents;
+}
+
 .bookshelf .book-col {
+  position: relative;
   width: 100%;
   min-width: 0;
   max-width: none;
@@ -318,60 +368,65 @@ const handleEditItemClick = (workId: number) => {
   box-shadow: 0 16px 22px rgba(89, 59, 39, 0.14);
 }
 
+.shelf-board--mobile {
+  display: none;
+}
+
 .shelf-labels {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  position: relative;
   z-index: 20;
-  --decoration-width: clamp(100px, 13vw, 190px);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 238px));
-  gap: clamp(14px, 2.4vw, 34px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 20px;
   justify-content: center;
   align-items: center;
-  height: 100%;
-  padding: 0 40px 0 calc(var(--decoration-width) + 24px);
+  width: 100%;
+  padding: 6px 20px;
 }
 
 .shelf-title-label {
   display: block;
   justify-self: center;
-  max-width: calc(100% - 16px);
-  padding: 2px 16px;
+  width: 100%;
+  max-width: 100%;
+  padding: 1px 4px;
   border: 1px solid transparent;
   background: transparent;
-  color: #78563d;
-  font-family: 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', serif;
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: 1.5px;
+  color: #5a402e;
+  font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
-  line-height: 23px;
+  line-height: 17px;
   text-align: center;
   text-decoration: none;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.shelf-book-title,
+.shelf-book-title {
+  display: -webkit-box;
+  line-clamp: 2;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .shelf-book-author {
   display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.5px;
+  color: #705039;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.shelf-book-author {
-  margin-top: 3px;
-  font-size: 12px;
-  line-height: 16px;
-  letter-spacing: 0.5px;
-  color: #a17d5d;
-}
-
-.shelf-title-label:hover,
 .shelf-title-label:focus-visible {
   background: #fff8e8;
   outline: 1px solid #c8a276;
@@ -422,7 +477,7 @@ const handleEditItemClick = (workId: number) => {
   height: calc(var(--shelf-book-height) + 60px);
 }
 
-.cards-grid:first-of-type .shelf-bookmark {
+.shelf-group--first .shelf-bookmark {
   top: -51px;
   height: calc(var(--shelf-book-height) + 51px);
 }
@@ -430,25 +485,6 @@ const handleEditItemClick = (workId: number) => {
 .shelf-display--editing .shelf-bookmark,
 .shelf-display--editing .shelf-title-label {
   cursor: pointer;
-}
-
-@media (min-width: 761px) {
-  .shelf-display .cards-grid {
-    padding: 32px 112px 0 32px;
-  }
-
-  .shelf-display .shelf-books-grid {
-    grid-template-columns: repeat(4, minmax(0, 238px));
-    gap: clamp(84px, 7vw, 118px);
-  }
-
-  .shelf-display .book-col {
-    position: relative;
-  }
-
-  .shelf-display .shelf-labels {
-    display: none;
-  }
 }
 
 @media (max-width: 760px) {
@@ -469,69 +505,42 @@ const handleEditItemClick = (workId: number) => {
     height: var(--shelf-header-height, 44px);
   }
 
+  .shelf-display .shelf-group--loading-desktop-only {
+    display: none;
+  }
+
   .shelf-display .bookshelf .cards-grid {
     --shelf-book-height: clamp(160px, calc(70vw - 36px), 320px);
-    padding: 26px 20px 0;
+    padding: 0;
+    margin: 0;
   }
 
-  .shelf-display .shelf-books-grid {
+  .shelf-display .shelf-books-grid,
+  .shelf-display .shelf-pair {
+    display: block;
+  }
+
+  .shelf-display .shelf-pair-books {
+    position: relative;
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
-  }
-
-  .shelf-display .shelf-board {
-    display: flex;
-    align-items: center;
-    min-height: 54px;
-    height: auto;
-  }
-
-  .shelf-display .shelf-labels {
-    position: relative;
+    align-items: end;
     width: 100%;
-    height: auto;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 20px;
-    padding: 6px 20px;
+    padding: 26px 20px 0;
+    margin: 0 auto -14px;
   }
 
-  .shelf-display .shelf-title-label {
-    width: 100%;
-    max-width: 100%;
-    padding: 1px 4px;
-    font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-    font-size: 13px;
-    font-weight: 600;
-    color: #5a402e;
-    line-height: 17px;
-    letter-spacing: 0.5px;
-  }
-
-  .shelf-display .shelf-book-title {
-    display: -webkit-box;
-    line-clamp: 2;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .shelf-display .shelf-book-author {
-    font-size: 12px;
-    font-weight: 500;
-    color: #705039;
-    line-height: 16px;
-    margin-top: 1px;
-  }
-
-  .shelf-display .shelf-bracket,
+  .shelf-display .shelf-board--desktop,
   .shelf-display .shelf-bookmark {
     display: none;
   }
 
-  .shelf-display .shelf-title-label:hover {
-    background: transparent;
-    outline: none;
+  .shelf-display .shelf-board--mobile {
+    display: flex;
+    align-items: center;
+    min-height: 54px;
+    height: auto;
   }
 }
 

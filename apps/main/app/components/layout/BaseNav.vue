@@ -10,8 +10,11 @@ const { isMobile: compact } = useDevice();
 const searchFocused = ref(false);
 const accountMenuOpen = ref(false);
 const keepHeaderVisible = computed(() => searchFocused.value || accountMenuOpen.value);
+const DESKTOP_BAR_HEIGHT = 64;
+const MOBILE_BAR_HEIGHT = 56;
+
 const headerVisible = useScrollReveal(true, {
-  showAtTop: () => barHeight.value,
+  showAtTop: () => (compact.value ? MOBILE_BAR_HEIGHT : DESKTOP_BAR_HEIGHT),
   alwaysVisible: keepHeaderVisible,
   clampToDocument: true,
   animationFrame: true,
@@ -20,8 +23,8 @@ const { toggleDrawer } = useAppDrawer();
 const mobileSearchInput =
   useTemplateRef<Pick<HTMLInputElement, 'focus' | 'blur'>>('mobileSearchInput');
 const currentInputKey = ref(String(activeQuery.value.key ?? ''));
-const isMobileSearchPage = computed(() => compact.value && route.path === '/search');
-const barHeight = computed(() => (compact.value ? 56 : 64));
+const isSearchPage = computed(() => route.path === '/search');
+const isMobileSearchPage = computed(() => compact.value && isSearchPage.value);
 const currentLoading = computed(
   () => (route.path === '/manga' || route.path === '/novel') && workListLoading.value,
 );
@@ -130,13 +133,13 @@ const handleSearchSelect = () => {
   <VAppBar
     class="journal-bar"
     color="#fffaf1"
-    :height="barHeight"
+    :height="DESKTOP_BAR_HEIGHT"
     :class="{ 'journal-bar--hidden': !headerVisible && !keepHeaderVisible }"
     :inert="!headerVisible && !keepHeaderVisible"
     :elevation="0"
   >
     <div class="journal-header">
-      <div v-if="isMobileSearchPage" class="journal-top journal-mobile-search-bar">
+      <div v-if="isSearchPage" class="journal-top journal-mobile-search-bar journal-mobile-only">
         <VBtn
           class="journal-icon journal-mobile-back"
           icon="mdi:chevron-left"
@@ -147,7 +150,7 @@ const handleSearchSelect = () => {
         <form
           class="journal-mobile-search-form"
           role="search"
-          aria-label="站内搜索"
+          aria-label="移动端站内搜索"
           @submit.prevent="handleSearchSubmit"
         >
           <VTextField
@@ -174,7 +177,7 @@ const handleSearchSelect = () => {
           <button type="submit" class="journal-mobile-search-submit">搜索</button>
         </form>
       </div>
-      <div v-else class="journal-top">
+      <div class="journal-top" :class="{ 'journal-desktop-only': isSearchPage }">
         <button
           v-if="user"
           type="button"

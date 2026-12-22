@@ -114,7 +114,11 @@ const displayedEmpty = useSettledValue(
 
 <template>
   <VContainer fluid class="shelf-page">
-    <MobileCategoryShortcuts v-if="isMobile" :selected-tags @select="selectCategory" />
+    <div class="shelf-shortcuts-host">
+      <div class="shelf-shortcuts-slot">
+        <MobileCategoryShortcuts v-if="isMobile" :selected-tags @select="selectCategory" />
+      </div>
+    </div>
     <VRow class="justify-center content-row">
       <VCol>
         <NetworkErrorState
@@ -156,9 +160,21 @@ const displayedEmpty = useSettledValue(
 .shelf-page {
   padding: 0;
 }
+.shelf-shortcuts-host {
+  display: none;
+}
 @media (max-width: 760px) {
   .shelf-page {
     --shelf-header-height: 0px;
+  }
+  .shelf-shortcuts-host {
+    display: block;
+    container-type: inline-size;
+  }
+  /* 与 MobileCategoryShortcuts 首行高度公式对齐，保证移动端水合挂载快捷分类零 CLS。 */
+  .shelf-shortcuts-slot {
+    min-height: calc(35px + 1.21875rem + clamp(0px, calc((100cqi - 20px) / 6 - 14px), 56px));
+    background: #f8efe1;
   }
 }
 .shelf-page > .content-row {

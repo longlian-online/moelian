@@ -20,7 +20,6 @@ const parseTab = (value: unknown): SearchTab => {
 
 const route = useRoute();
 const publicApi = usePublicApi();
-const { isMobile } = useDevice();
 const { themeConfig } = useSiteTheme();
 
 const activeTab = computed<SearchTab>(() => parseTab(route.query.tab));
@@ -165,7 +164,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <div class="search-page" :class="{ 'search-page--mobile': isMobile }">
+  <div class="search-page">
     <div class="search-tabs-bar">
       <div class="search-tabs" role="tablist" aria-label="搜索范围">
         <button

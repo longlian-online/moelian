@@ -9,9 +9,7 @@ defineSlots<{ pageSlider?(): unknown }>();
 
 const sheetModel = defineModel<boolean>({ required: true });
 
-const { isMobile } = useDevice();
 const {
-  readerWidth,
   topVisible,
   chapterId: currentChapterId,
   doublePageActive: pageLayout,
@@ -86,7 +84,10 @@ onBeforeUnmount(cancelChapterMenuScroll);
     class="manga-reader-overlay"
     content-class="manga-reader-overlay-content"
   >
-    <VContainer class="manga-reader-bottom-sheet bg-surface" :fluid="isMobile" :width="readerWidth">
+    <VContainer
+      class="manga-reader-bottom-sheet bg-surface manga-reader-frame"
+      :class="{ 'manga-reader-frame--double': pageLayout }"
+    >
       <p v-if="boundaryMessage" class="manga-page-boundary" role="status">{{ boundaryMessage }}</p>
       <div v-if="$slots.pageSlider" class="manga-page-controls">
         <slot name="pageSlider" />

@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { compileStyle, parse } from 'vue/compiler-sfc';
 
 const COMMON_COMPONENTS_DIR = resolve(import.meta.dirname, '../../../app/components/common');
+const IMG_TAG_RE = /<img\b[^>]*>/g;
+const BOOKMARK_V_IF_RE = /<ShelfBookmark[^>]*v-if=/;
 
 const componentStyles = (file: string, id: string) => {
   const source = readFileSync(resolve(COMMON_COMPONENTS_DIR, file), 'utf8');
@@ -18,6 +20,7 @@ const componentStyles = (file: string, id: string) => {
 
 const shelfStyles = componentStyles('BookshelfDisplay.vue', 'data-v-shelf');
 const bookmarkStyles = componentStyles('ShelfBookmark.vue', 'data-v-bookmark');
+const bookshelfHomeStyles = componentStyles('BookshelfHome.vue', 'data-v-home');
 
 const setTestViewportWidth = (width: number) => {
   const happyWindow = window as unknown as {
@@ -32,30 +35,58 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('书架书签定位', () => {
+describe('书架书签定位与懒加载', () => {
   it.each([
     ['书签样式后加载', [shelfStyles, bookmarkStyles]],
     ['书架样式后加载', [bookmarkStyles, shelfStyles]],
-  ])('%s时仍脱离排版流', (_, styles) => {
-    for (const css of styles) {
-      const style = document.createElement('style');
-      style.textContent = css;
-      document.head.append(style);
-    }
-    document.body.innerHTML = `<div class="shelf-display" data-v-shelf>
+  ])('%s时桌面端脱离排版流、移动端隐藏', (_, styles) => {
+    const mountFixture = () => {
+      for (const css of styles) {
+        const style = document.createElement('style');
+        style.textContent = css;
+        document.head.append(style);
+      }
+      document.body.innerHTML = `<div class="shelf-display" data-v-shelf>
 			<div class="bookshelf" data-v-shelf>
-				<div class="cards-grid" data-v-shelf>
-					<div class="shelf-books-grid" data-v-shelf>
-						<div class="book-col" data-v-shelf>
-							<a class="bookmark shelf-bookmark" data-v-shelf data-v-bookmark></a>
+				<div class="shelf-group shelf-group--first" data-v-shelf>
+					<div class="cards-grid" data-v-shelf>
+						<div class="shelf-books-grid" data-v-shelf>
+							<div class="shelf-pair" data-v-shelf>
+								<div class="shelf-pair-books" data-v-shelf>
+									<div class="book-col" data-v-shelf>
+										<a class="bookmark shelf-bookmark" data-v-shelf data-v-bookmark></a>
+									</div>
+								</div>
+							</div>
 						</div>
 					</div>
 				</div>
 			</div>
 		</div>`;
-    const bookmark = document.querySelector('.shelf-bookmark');
-    if (!bookmark) throw new Error('缺少书签测试元素');
-    expect(getComputedStyle(bookmark).position).toBe('absolute');
+      const bookmark = document.querySelector('.shelf-bookmark');
+      if (!bookmark) throw new Error('缺少书签测试元素');
+      return bookmark;
+    };
+
+    setTestViewportWidth(1280);
+    const desktopBookmark = mountFixture();
+    expect(getComputedStyle(desktopBookmark).position).toBe('absolute');
+    expect(getComputedStyle(desktopBookmark).display).not.toBe('none');
+
+    document.head.innerHTML = '';
+    setTestViewportWidth(390);
+    const mobileBookmark = mountFixture();
+    expect(getComputedStyle(mobileBookmark).display).toBe('none');
+  });
+
+  it('书签底图与装饰图均声明 loading="lazy" 以避免窄屏隐藏节点触发下载', () => {
+    const source = readFileSync(resolve(COMMON_COMPONENTS_DIR, 'ShelfBookmark.vue'), 'utf8');
+    const template = parse(source).descriptor.template?.content ?? '';
+    const imgTags = template.match(IMG_TAG_RE) ?? [];
+    expect(imgTags.length).toBeGreaterThanOrEqual(2);
+    for (const tag of imgTags) {
+      expect(tag).toContain('loading="lazy"');
+    }
   });
 });
 
@@ -163,16 +194,30 @@ describe('Safari 书体补丁的书架容器作用域', () => {
   });
 });
 
-describe('书架双端首帧响应式布局', () => {
-  it('桌面端（含 761–960px 区间）保留书签右留白并隐藏标签；窄屏首帧标签自然撑开木板且不覆盖 mobile-tabs 顶距', () => {
+describe('书架双端首帧纯 CSS 响应式布局', () => {
+  it('桌面端通过 display: contents 合并 4 列并隐藏移动木板；窄屏拆为 2 列配对木板且隐藏桌面装饰', () => {
     document.body.innerHTML = `<div class="shelf-display" data-v-shelf>
       <div id="default-shelf" class="bookshelf" data-v-shelf>
-        <div id="cards-grid" class="cards-grid" data-v-shelf></div>
-        <div id="board" class="shelf-board" data-v-shelf>
-          <div id="labels" class="shelf-labels" data-v-shelf></div>
-          <div id="bracket" class="shelf-bracket" data-v-shelf></div>
+        <div id="first-group" class="shelf-group shelf-group--first" data-v-shelf>
+          <div id="cards-grid" class="cards-grid" data-v-shelf>
+            <div id="books-grid" class="shelf-books-grid" data-v-shelf>
+              <div id="pair" class="shelf-pair" data-v-shelf>
+                <div id="pair-books" class="shelf-pair-books" data-v-shelf>
+                  <div class="book-col" data-v-shelf>
+                    <a id="bookmark" class="shelf-bookmark" data-v-shelf></a>
+                  </div>
+                </div>
+                <div id="mobile-board" class="shelf-board shelf-board--mobile" data-v-shelf>
+                  <div id="labels" class="shelf-labels" data-v-shelf></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="desktop-board" class="shelf-board shelf-board--desktop" data-v-shelf>
+            <div id="bracket" class="shelf-bracket" data-v-shelf></div>
+          </div>
         </div>
-        <a id="bookmark" class="shelf-bookmark" data-v-shelf></a>
+        <div id="second-loading-group" class="shelf-group shelf-group--loading-desktop-only" data-v-shelf></div>
       </div>
     </div>
     <div class="shelf-display shelf-display--mobile-tabs" data-v-shelf>
@@ -180,46 +225,113 @@ describe('书架双端首帧响应式布局', () => {
     </div>`;
 
     const cardsGrid = document.getElementById('cards-grid');
-    const board = document.getElementById('board');
+    const booksGrid = document.getElementById('books-grid');
+    const pair = document.getElementById('pair');
+    const pairBooks = document.getElementById('pair-books');
+    const mobileBoard = document.getElementById('mobile-board');
+    const desktopBoard = document.getElementById('desktop-board');
     const labels = document.getElementById('labels');
-    const bracket = document.getElementById('bracket');
     const bookmark = document.getElementById('bookmark');
+    const secondLoadingGroup = document.getElementById('second-loading-group');
     const defaultShelf = document.getElementById('default-shelf');
     const tabsShelf = document.getElementById('tabs-shelf');
-    if (!cardsGrid || !board || !labels || !bracket || !bookmark || !defaultShelf || !tabsShelf) {
+    if (
+      !cardsGrid ||
+      !booksGrid ||
+      !pair ||
+      !pairBooks ||
+      !mobileBoard ||
+      !desktopBoard ||
+      !labels ||
+      !bookmark ||
+      !secondLoadingGroup ||
+      !defaultShelf ||
+      !tabsShelf
+    ) {
       throw new Error('缺少书架响应式测试元素');
     }
 
-    setTestViewportWidth(1280);
-    const desktopStyle = document.createElement('style');
-    desktopStyle.textContent = shelfStyles;
-    document.head.append(desktopStyle);
-    expect(getComputedStyle(labels).display).toBe('none');
-    expect(getComputedStyle(bookmark).display).not.toBe('none');
-    expect(getComputedStyle(cardsGrid).paddingRight).toBe('112px');
-    expect(getComputedStyle(cardsGrid).paddingLeft).toBe('32px');
+    for (const width of [1280, 840]) {
+      document.head.innerHTML = '';
+      setTestViewportWidth(width);
+      const style = document.createElement('style');
+      style.textContent = shelfStyles;
+      document.head.append(style);
 
-    document.head.innerHTML = '';
-    setTestViewportWidth(840);
-    const tabletStyle = document.createElement('style');
-    tabletStyle.textContent = shelfStyles;
-    document.head.append(tabletStyle);
-    expect(getComputedStyle(labels).display).toBe('none');
-    expect(getComputedStyle(cardsGrid).paddingRight).toBe('112px');
-    expect(getComputedStyle(cardsGrid).paddingLeft).toBe('32px');
+      expect(getComputedStyle(booksGrid).display).toBe('grid');
+      expect(getComputedStyle(pair).display).toBe('contents');
+      expect(getComputedStyle(pairBooks).display).toBe('contents');
+      expect(getComputedStyle(mobileBoard).display).toBe('none');
+      expect(getComputedStyle(desktopBoard).display).not.toBe('none');
+      expect(getComputedStyle(bookmark).display).not.toBe('none');
+      expect(getComputedStyle(secondLoadingGroup).display).not.toBe('none');
+      expect(getComputedStyle(cardsGrid).paddingRight).toBe('112px');
+      expect(getComputedStyle(cardsGrid).paddingLeft).toBe('32px');
+    }
 
     document.head.innerHTML = '';
     setTestViewportWidth(390);
     const mobileStyle = document.createElement('style');
     mobileStyle.textContent = shelfStyles;
     document.head.append(mobileStyle);
+
+    expect(getComputedStyle(cardsGrid).paddingLeft).toBe('0px');
+    expect(getComputedStyle(cardsGrid).paddingRight).toBe('0px');
+    expect(getComputedStyle(booksGrid).display).toBe('block');
+    expect(getComputedStyle(pair).display).toBe('block');
+    expect(getComputedStyle(pairBooks).display).toBe('grid');
+    expect(getComputedStyle(pairBooks).paddingLeft).toBe('20px');
+    expect(getComputedStyle(pairBooks).paddingRight).toBe('20px');
+    expect(getComputedStyle(pairBooks).marginBottom).toBe('-14px');
+    expect(getComputedStyle(desktopBoard).display).toBe('none');
+    expect(getComputedStyle(mobileBoard).display).toBe('flex');
+    expect(getComputedStyle(mobileBoard).minHeight).toBe('54px');
+    expect(getComputedStyle(mobileBoard).height).toBe('auto');
     expect(getComputedStyle(labels).display).toBe('grid');
     expect(getComputedStyle(labels).position).toBe('relative');
-    expect(getComputedStyle(board).minHeight).toBe('54px');
-    expect(getComputedStyle(board).height).toBe('auto');
-    expect(getComputedStyle(bracket).display).toBe('none');
     expect(getComputedStyle(bookmark).display).toBe('none');
+    expect(getComputedStyle(secondLoadingGroup).display).toBe('none');
     expect(getComputedStyle(defaultShelf).paddingTop).toBe('22px');
     expect(getComputedStyle(tabsShelf).paddingTop).toBe('44px');
+  });
+
+  it('书架分组与书签显隐不依赖 JS isMobile 分支', () => {
+    const source = readFileSync(resolve(COMMON_COMPONENTS_DIR, 'BookshelfDisplay.vue'), 'utf8');
+    const descriptor = parse(source).descriptor;
+    const script = descriptor.scriptSetup?.content ?? '';
+    const template = descriptor.template?.content ?? '';
+
+    expect(script).not.toContain('isMobile.value');
+    expect(template).not.toMatch(BOOKMARK_V_IF_RE);
+    expect(template).not.toContain('isMobile && Boolean(slots.default)');
+  });
+});
+
+describe('书架主页移动端快捷分类零 CLS 占位槽', () => {
+  it('桌面端隐藏占位槽，移动端首帧启用容器查询与等高占位槽', () => {
+    document.body.innerHTML = `<div class="shelf-page" data-v-home>
+      <div id="shortcuts-host" class="shelf-shortcuts-host" data-v-home>
+        <div id="shortcuts-slot" class="shelf-shortcuts-slot" data-v-home></div>
+      </div>
+    </div>`;
+
+    const host = document.getElementById('shortcuts-host');
+    const slot = document.getElementById('shortcuts-slot');
+    if (!host || !slot) throw new Error('缺少快捷分类占位槽测试元素');
+
+    setTestViewportWidth(1280);
+    const desktopStyle = document.createElement('style');
+    desktopStyle.textContent = bookshelfHomeStyles;
+    document.head.append(desktopStyle);
+    expect(getComputedStyle(host).display).toBe('none');
+
+    document.head.innerHTML = '';
+    setTestViewportWidth(390);
+    const mobileStyle = document.createElement('style');
+    mobileStyle.textContent = bookshelfHomeStyles;
+    document.head.append(mobileStyle);
+    expect(getComputedStyle(host).display).toBe('block');
+    expect(bookshelfHomeStyles).toContain('container-type: inline-size');
+    expect(bookshelfHomeStyles).toContain('100cqi');
   });
 });
