@@ -122,6 +122,13 @@ ruleTester.run('main-ssr-safety', mainSsrSafety, {
       code: ['export const pref = useCookie("showEndingTags");'].join('\n'),
       errors: [{ messageId: 'noUnboundedCookieInL1' }],
     },
+    {
+      filename: '/repo/apps/main/app/pages/manga/index.vue',
+      code: ['const event = useRequestEvent();', 'if (event) setResponseStatus(event, 503);'].join(
+        '\n',
+      ),
+      errors: [{ messageId: 'noManualSsrStatusInApp' }],
+    },
   ],
 });
 

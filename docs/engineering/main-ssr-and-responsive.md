@@ -18,15 +18,16 @@ oRPC v2 的 `ORPCError` 不自带 `.status` 或 `.statusCode`（HTTP 状态仅�
 
 ### 问题机理
 
-Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会返回 `createError({ fatal: import.meta.client, status: 404 })`；客户端水合初始化阶段再次执行路由校验并抛错，会在生产控制台输出两条 `[NUXT_E1005]`，同时将用户切到无顶栏/无搜索框的裸 `error.vue`。若漏做校验（如直接 `Number(route.params.tagId)`），非法路径会静默返回 `HTTP 200`。
+Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会返回 `createError({ fatal: import.meta.client, status: 404 })`；客户端水合初始化阶段再次执行路由校验并抛错，会在生产控制台输出两条 `[NUXT_E1005]`。若漏做校验（如直接 `Number(route.params.tagId)`）或在页面里吞掉主数据错误，非法路径或上游故障页会静默返回 `HTTP 200`，造成 Soft 404 与 SWR 缓存投毒。
 
 ### 强制契约
 
-- **禁用 `definePageMeta({ validate })`**，动态路由页面入口统一导入 `@moelian/contracts/public` 导出的 `*ParamsSchema` 并调用 `safeParse` 校验转换（由 `moelian/main-ssr-safety` 强制拦截）。
-- **语义化状态码与同构 404 承接**：
-  - 参数非法时通过 `immediate: validId.value` 阻断无意义 API 请求。
-  - L1 公开动态页遇到参数非法、上游返回 `404` 或 `contentType` 与路由不匹配时，SSR 阶段通过 [useSsrStatus.ts](../../apps/main/app/composables/useSsrStatus.ts) 同步 `404`，SEO 输出 `SEO_ROBOTS.noindex`，并在默认布局内渲染 `<NotFoundState />`；上游超时、`409 RESOURCE_NOT_READY` 或 `5xx` 时全部 L1 页面均返回真实 HTTP `503` 与 `<NetworkErrorState />`。
-  - L2 CSR 章节页同样在入口执行 `PublicChapterIdParamsSchema.safeParse`，由客户端识别非法/不存在/跨类型章节并渲染 `<NotFoundState />` 或 `<NetworkErrorState />`。
+- **禁用 `definePageMeta({ validate })` 与页面内手写 `setResponseStatus`**：动态路由页面入口统一导入 `@moelian/contracts/public` 导出的 `*ParamsSchema` 并调用 `safeParse` 校验转换（由 `moelian/main-ssr-safety` 强制拦截）。
+- **三层错误归属与 Nuxt 原生错误边界**：
+  - **L1 公开页主数据失败（网页级错误）**：参数非法、`404` 或 `contentType` 与路由不匹配时，以及上游超时、`409 RESOURCE_NOT_READY` 或 `5xx` 时，统一通过 `showError(createError({ status: 404 | 503, statusText, message }))` 交由全站唯一错误边界 [error.vue](../../apps/main/app/error.vue) 原子绑定 HTTP 状态码与错误视图（不传 `fatal: true`，避免普通 `404` 污染服务端错误日志并保留客户端无噪声体验）。[error.vue](../../apps/main/app/error.vue) 包裹 `<NuxtLayout name="default">` 保留顶栏、搜索框与页脚，自动输出 `SEO_ROBOTS.noindex` 与对应底色，客户端路由切换由 Nuxt 自动 `clearError()`。
+  - **L1 附属数据失败（局部降级）**：如详情页相关推荐拉取失败，仅在局部组件内降级处理，页面保持 `HTTP 200`。
+  - **页内用户交互接口失败（交互级错误）**：收藏、头像上传、登录、表单提交、加载更多等操作报错一律留在当前页通过 `useTip()` 或内联态提示，绝不触发 `error.vue`。
+  - **L2 CSR 章节页**：服务端仅吐 `200` + `X-Robots-Tag: noindex, follow` 外壳，入口同样执行 `PublicChapterIdParamsSchema.safeParse`，由客户端识别非法/不存在/跨类型章节并在阅读器内承接 `<NotFoundState />` 或 `<NetworkErrorState />`。
 
 ## 三、设备无关 SSR、CSS 驱动布局与 `useDevice` 边界契约
 
@@ -55,7 +56,7 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 - **禁用运行时 `payloadExtraction`**：[nuxt.config.ts](../../apps/main/nuxt.config.ts) 显式关闭 `experimental.payloadExtraction: false`，避免开启 SWR 后 Nuxt 4 自动拆分 `/.../_payload.json` 引发浏览器双倍 SSR/API 回源、HTML 与 payload 缓存脑裂及 `<NuxtLink>` 可见预取风暴。
 - **零 `Set-Cookie` 与访客偏好客户端叠加**：L1 公开页 SSR 阶段禁止读写访客 Cookie 且零 `Set-Cookie`。所有客户端 Cookie 持久化统一收口到唯一边界 [client-cookie.ts](../../apps/main/app/lib/client-cookie.ts)，由 [client-preferences.client.ts](../../apps/main/app/plugins/client-preferences.client.ts) 在水合后只读同步；站点公开 Origin 统一经 [site-origin.ts](../../apps/main/shared/utils/site-origin.ts) 与 [useSiteOrigin.ts](../../apps/main/app/composables/useSiteOrigin.ts) 解析，避免内网回源地址固化进公共缓存。
 - **规范缓存键与异常防污染守卫**：
-  - [swr-cache.ts](../../apps/main/server/plugins/swr-cache.ts) 在 `request` 与 `render:before` 钩子对命中 `cache` 规则的 `GET`/`HEAD` 请求剥离 Query、去除非根尾斜杠并折为小写，实现规范键与 SSR 渲染路径双归一化；在 `render:response` 与 `beforeResponse` 钩子对所有 `statusCode >= 400` 响应强制写入 `Cache-Control: no-store`，防止 Nitro 对 `404`/`503` 附加 `s-maxage` 或 `no-cache` 污染 CDN。
+  - [swr-cache.ts](../../apps/main/server/plugins/swr-cache.ts) 在 `request` 与 `render:before` 钩子对命中 `cache` 规则的 `GET`/`HEAD` 请求剥离 Query、去除非根尾斜杠并折为小写，实现规范键与 SSR 渲染路径双归一化；在 `render:response`（覆盖 `/__nuxt_error` 与所有 `statusCode >= 400` 渲染）与 `beforeResponse` 钩子对错误响应强制写入 `Cache-Control: no-store`，防止 Nitro 对 `404`/`503` 附加 `s-maxage` 或 `no-cache` 污染 CDN。
   - [robots.txt.ts](../../apps/main/server/routes/robots.txt.ts) 与 [sitemap.xml.ts](../../apps/main/server/routes/sitemap.xml.ts) 不再手写 `Cache-Control`（交由 `nuxt.config.ts#routeRules` 输出），`/sitemap.xml` 上游异常直接返回 `503` + `no-store` 且不泄露内网地址。
   - 聚合页与顶栏搜索框通过 [useHydratedRouteQuery.ts](../../apps/main/app/composables/useHydratedRouteQuery.ts) 在 SSR 与首轮水合期间保持空 Query，挂载后平滑接管筛选并切换 `SEO_ROBOTS.noindex`。
 - **有界内存缓存存储**：[nuxt.config.ts](../../apps/main/nuxt.config.ts) 将 `nitro.storage.cache` 绑定至 `unstorage` 内置纯 JS `lru-cache` 驱动（具体条数与字节上限见配置文件），严禁复用 `apps/api` 的公用业务 Redis，同时保持 `pnpm dev` 开发态与 EdgeOne Makers 运行时兼容。

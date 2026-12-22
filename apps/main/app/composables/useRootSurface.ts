@@ -1,6 +1,10 @@
 import type { InjectionKey, MaybeRefOrGetter, Ref } from 'vue';
 
-import { formatRootSurfaceStyle, resolveRouteRootSurface } from '~/utils/rootSurface';
+import {
+  formatRootSurfaceStyle,
+  resolveRouteRootSurface,
+  ROOT_SURFACE_PRESETS,
+} from '~/utils/rootSurface';
 import type { RootSurface } from '~/utils/rootSurface';
 
 interface RootSurfaceOverrideEntry {
@@ -14,14 +18,25 @@ export const ROOT_SURFACE_OVERRIDES_KEY: InjectionKey<Ref<Array<RootSurfaceOverr
 export const useLayoutRootSurface = () => {
   const theme = useTheme();
   const route = useRoute();
+  const nuxtError = useError();
   const { activateReaderTheme, themeChoice } = useReaderTheme();
   const surfaceOverrides = ref<Array<RootSurfaceOverrideEntry>>([]);
   provide(ROOT_SURFACE_OVERRIDES_KEY, surfaceOverrides);
 
-  const rootSurface = computed(
-    () =>
-      surfaceOverrides.value.at(-1)?.surface ?? resolveRouteRootSurface(route, themeChoice.value),
-  );
+  const rootSurface = computed<RootSurface>(() => {
+    if (nuxtError.value) {
+      return {
+        ...ROOT_SURFACE_PRESETS.siteDefault,
+        pageBackground:
+          nuxtError.value.status === 404
+            ? ROOT_SURFACE_PRESETS.notFound.background
+            : ROOT_SURFACE_PRESETS.networkError.background,
+      };
+    }
+    return (
+      surfaceOverrides.value.at(-1)?.surface ?? resolveRouteRootSurface(route, themeChoice.value)
+    );
+  });
 
   useHead(() => ({
     htmlAttrs: {
@@ -30,7 +45,7 @@ export const useLayoutRootSurface = () => {
   }));
 
   watch(
-    [() => route.meta.readerTheme, themeChoice],
+    [() => (nuxtError.value ? undefined : route.meta.readerTheme), themeChoice],
     ([mode, choice]) => {
       if (mode === 'novel' || mode === 'setting') {
         activateReaderTheme(choice);

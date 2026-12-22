@@ -20,7 +20,6 @@ const {
   data: tagData,
   status: tagStatus,
   error: tagError,
-  refresh: refreshTags,
 } = await usePublicTags({
   enabled: validTagId,
 });
@@ -240,7 +239,6 @@ const {
   pending,
   status,
   error,
-  refresh,
 } = await useAsyncData(
   () => `category-works:${filterKey.value}`,
   (_, { signal }) =>
@@ -252,14 +250,22 @@ const pageStatus = computed<200 | 404 | 503>(() => {
   if (tagError.value || error.value) return 503;
   return 200;
 });
-useSsrStatus(pageStatus);
-useRootSurfaceOverride(() =>
-  pageStatus.value === 404
-    ? {
-        ...ROOT_SURFACE_PRESETS.siteDefault,
-        pageBackground: ROOT_SURFACE_PRESETS.notFound.background,
-      }
-    : null,
+watch(
+  pageStatus,
+  (code) => {
+    if (code === 404) {
+      showError(createError({ status: 404, statusText: 'Not Found', message: '分类不存在' }));
+    } else if (code === 503) {
+      showError(
+        createError({
+          status: 503,
+          statusText: 'Service Unavailable',
+          message: '服务暂时不可用',
+        }),
+      );
+    }
+  },
+  { immediate: true },
 );
 const loading = computed(
   () =>
@@ -284,24 +290,15 @@ const {
   clearPreviousWhen: skipCategoryFetch,
   requestPage,
 });
-const retryResults = async () => {
-  if (tagError.value) await refreshTags();
-  await refresh();
-};
 useSeoMeta({
-  robots: () =>
-    pageStatus.value === 200 && !hasQueryFilter.value ? SEO_ROBOTS.index : SEO_ROBOTS.noindex,
-  title: () =>
-    pageStatus.value === 404
-      ? `分类不存在 - ${siteMeta.name}`
-      : `${selectedTags.value.join('、') || '全部作品'} - ${siteMeta.name}`,
+  robots: () => (hasQueryFilter.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),
+  title: () => `${selectedTags.value.join('、') || '全部作品'} - ${siteMeta.name}`,
   description: () => `浏览${selectedTags.value.join('、') || '全部'}相关的漫画与小说。`,
 });
 </script>
 
 <template>
-  <NotFoundState v-if="pageStatus === 404" @home="navigateTo('/classify')" />
-  <div v-else class="category-results">
+  <div class="category-results">
     <section class="category-filter-bar" aria-label="作品筛选">
       <div class="mobile-filter-bar" role="group" aria-label="筛选条件">
         <button
@@ -518,12 +515,6 @@ useSeoMeta({
       <VProgressCircular indeterminate :size="28" :width="2" />
       <p>正在寻找相关作品…</p>
     </div>
-    <NetworkErrorState
-      v-else-if="error || tagError"
-      :retrying="loading"
-      @retry="retryResults"
-      @home="navigateTo('/manga')"
-    />
     <WorkInfiniteScroll
       v-else-if="works.length > 0"
       :revision="listRevision"

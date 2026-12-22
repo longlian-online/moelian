@@ -33,7 +33,6 @@ const {
   pending: listPending,
   status: listStatus,
   error: listError,
-  refresh,
 } = await useAsyncData(
   listKey,
   (_, { signal }) =>
@@ -51,10 +50,24 @@ const {
   { lazy: true },
 );
 
-useSsrStatus(listError.value ? 503 : 200);
+watch(
+  listError,
+  (err) => {
+    if (err) {
+      showError(
+        createError({
+          status: 503,
+          statusText: 'Service Unavailable',
+          message: '服务暂时不可用',
+        }),
+      );
+    }
+  },
+  { immediate: true },
+);
 
 useSeoMeta({
-  robots: () => (hasQueryFilter.value || listError.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),
+  robots: () => (hasQueryFilter.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),
 });
 
 const workListLoading = useState<boolean>('work-list-loading', () => false);
@@ -124,13 +137,7 @@ const displayedEmpty = useSettledValue(
     </div>
     <VRow class="justify-center content-row">
       <VCol>
-        <NetworkErrorState
-          v-if="listError"
-          :retrying="listPending"
-          @retry="refresh()"
-          @home="navigateTo(`/${props.contentType}`)"
-        />
-        <BookshelfDisplay v-else-if="showInitialLoading" :works="[]" loading />
+        <BookshelfDisplay v-if="showInitialLoading" :works="[]" loading />
 
         <EmptyState
           v-else-if="totalItems === 0"

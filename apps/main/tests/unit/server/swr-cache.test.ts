@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import swrCachePlugin, {
   applyErrorNoCacheHeader,
   enforceErrorEventNoCacheHeader,
+  isNuxtErrorRenderEvent,
   normalizeCachedRequestEvent,
   normalizeCachedUrl,
 } from '../../../server/plugins/swr-cache';
@@ -96,6 +97,16 @@ describe('swr-cache Nitro plugin', () => {
     };
     expect(applyErrorNoCacheHeader(unavailableResponse)).toBe(true);
     expect(unavailableResponse.headers?.['cache-control']).toBe('no-store');
+
+    const nuxtErrorPageResponse: { statusCode: number; headers: Record<string, unknown> } = {
+      statusCode: 200,
+      headers: { 'Cache-Control': 'no-cache' },
+    };
+    expect(isNuxtErrorRenderEvent({ _path: '/__nuxt_error?statusCode=404' })).toBe(true);
+    expect(isNuxtErrorRenderEvent({ context: { nuxt: { '~rendering-error': true } } })).toBe(true);
+    expect(isNuxtErrorRenderEvent({ _path: '/manga' })).toBe(false);
+    expect(applyErrorNoCacheHeader(nuxtErrorPageResponse, true)).toBe(true);
+    expect(nuxtErrorPageResponse.headers['cache-control']).toBe('no-store');
   });
 
   it('enforceErrorEventNoCacheHeader 在 beforeResponse 兜底覆盖非 2xx 响应的 cache-control', () => {
@@ -161,7 +172,7 @@ describe('swr-cache Nitro plugin', () => {
       statusCode: 503,
       headers: {},
     };
-    hooks.get('render:response')?.(response);
+    hooks.get('render:response')?.(response, { event: {} });
     expect(response.headers['cache-control']).toBe('no-store');
 
     const setHeader = vi.fn<(name: string, value: string) => void>();

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const route = useRoute();
+const nuxtError = useError();
 const { trackSearchSubmit } = useAnalytics();
 const activeQuery = useHydratedRouteQuery();
 const router = useRouter();
@@ -32,10 +33,11 @@ const currentLoading = computed(
 
 const isListPage = computed(
   () =>
-    route.path === '/search' ||
-    route.path === '/manga' ||
-    route.path === '/novel' ||
-    route.path.startsWith('/classify/'),
+    !nuxtError.value &&
+    (route.path === '/search' ||
+      route.path === '/manga' ||
+      route.path === '/novel' ||
+      route.path.startsWith('/classify/')),
 );
 let lastSyncedRouteKey: string | undefined;
 const navigateToSearch = (keyword?: string, replace = false) => {

@@ -8,12 +8,26 @@ definePageMeta({
 });
 
 const { themeConfig } = useSiteTheme();
-const { data, pending: isPending, error, refresh } = await usePublicTags();
+const { data, pending: isPending, error } = await usePublicTags();
 
-useSsrStatus(error.value ? 503 : 200);
+watch(
+  error,
+  (err) => {
+    if (err) {
+      showError(
+        createError({
+          status: 503,
+          statusText: 'Service Unavailable',
+          message: '服务暂时不可用',
+        }),
+      );
+    }
+  },
+  { immediate: true },
+);
 
 useSeoMeta({
-  robots: () => (error.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),
+  robots: SEO_ROBOTS.index,
   title: `分类 - ${siteMeta.name}`,
   description: '浏览所有作品分类，发现不同类型的作品。',
 });
@@ -27,13 +41,6 @@ const categories = computed(() => data.value ?? []);
       <div v-if="isPending" class="state-container">
         <VProgressCircular indeterminate color="primary" />
       </div>
-
-      <NetworkErrorState
-        v-else-if="error"
-        :retrying="isPending"
-        @retry="refresh()"
-        @home="navigateTo('/manga')"
-      />
 
       <div v-else-if="categories.length === 0" class="state-container">
         <VIcon icon="mdi:tag-off" size="64" color="grey" />

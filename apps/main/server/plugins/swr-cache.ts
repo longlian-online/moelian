@@ -16,6 +16,11 @@ interface MutableResponseLike {
 interface CacheableEventLike {
   method?: string;
   _path?: string;
+  context?: {
+    nuxt?: {
+      '~rendering-error'?: boolean;
+    };
+  };
   node?: {
     req?: MutableRequestLike;
     res?: MutableResponseLike;
@@ -60,8 +65,17 @@ export const normalizeCachedRequestEvent = (
   return changed;
 };
 
-export const applyErrorNoCacheHeader = (response: RenderResponseLike): boolean => {
-  if ((response.statusCode ?? 200) < ERROR_STATUS_THRESHOLD) return false;
+export const isNuxtErrorRenderEvent = (event: CacheableEventLike | undefined): boolean => {
+  if (!event) return false;
+  if (event.context?.nuxt?.['~rendering-error'] === true) return true;
+  return typeof event._path === 'string' && event._path.startsWith('/__nuxt_error');
+};
+
+export const applyErrorNoCacheHeader = (
+  response: RenderResponseLike,
+  isErrorPage = false,
+): boolean => {
+  if (!isErrorPage && (response.statusCode ?? 200) < ERROR_STATUS_THRESHOLD) return false;
   response.headers ??= {};
   for (const key of Object.keys(response.headers)) {
     if (key.toLowerCase() === 'cache-control' && key !== 'cache-control') {
@@ -96,8 +110,8 @@ export default defineNitroPlugin((nitroApp) => {
     normalizeIfCacheable(event);
   });
 
-  nitroApp.hooks.hook('render:response', (response) => {
-    applyErrorNoCacheHeader(response);
+  nitroApp.hooks.hook('render:response', (response, context) => {
+    applyErrorNoCacheHeader(response, isNuxtErrorRenderEvent(context.event));
   });
 
   nitroApp.hooks.hook('beforeResponse', (event) => {

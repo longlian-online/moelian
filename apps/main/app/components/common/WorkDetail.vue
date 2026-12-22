@@ -101,7 +101,7 @@ const siteOrigin = useSiteOrigin();
 const shareUrl = computed(() => `${siteOrigin.value}/${props.contentType}/${workId.value}`);
 
 const publicApi = usePublicApi();
-const { data, pending, status, error, refresh } = await useAsyncData(
+const { data, pending, status, error } = await useAsyncData(
   () => `work-detail:${workId.value}`,
   () => publicApi.works.get({ params: { id: workId.value } }),
   { lazy: true, immediate: validWorkId.value },
@@ -142,7 +142,23 @@ const responseStatus = computed(() => {
   return getWorkDetailStatus(Boolean(workDetail.value), error.value, isDetailLoading.value);
 });
 useWorkDetailAnalytics(() => (responseStatus.value === 200 ? workDetail.value?.id : undefined));
-useSsrStatus(responseStatus);
+watch(
+  responseStatus,
+  (code) => {
+    if (code === 404) {
+      showError(createError({ status: 404, statusText: 'Not Found', message: '作品不存在' }));
+    } else if (code === 503) {
+      showError(
+        createError({
+          status: 503,
+          statusText: 'Service Unavailable',
+          message: '服务暂时不可用',
+        }),
+      );
+    }
+  },
+  { immediate: true },
+);
 
 onMounted(() => {
   let stateRequestSeq = 0;
@@ -202,7 +218,7 @@ const {
         limit: 4,
       },
     }),
-  { lazy: true, immediate: validWorkId.value },
+  { lazy: true, immediate: validWorkId.value && responseStatus.value === 200 },
 );
 const recommendationsData = computed(() => recommendationList.value ?? []);
 
@@ -214,12 +230,10 @@ const handleCoverClick = () => {
 };
 
 useSeoMeta({
-  robots: () => (responseStatus.value === 200 ? SEO_ROBOTS.index : SEO_ROBOTS.noindex),
+  robots: SEO_ROBOTS.index,
   title: () =>
-    responseStatus.value === 404
-      ? `作品不存在 - ${siteMeta.name}`
-      : [workDetail.value?.title, workDetail.value?.author].filter(Boolean).join(' - ') ||
-        siteMeta.name,
+    [workDetail.value?.title, workDetail.value?.author].filter(Boolean).join(' - ') ||
+    siteMeta.name,
   description: () =>
     workDetail.value
       ? workDetail.value.description ||
@@ -232,14 +246,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <NotFoundState v-if="responseStatus === 404" @home="navigateTo(`/${props.contentType}`)" />
-  <NetworkErrorState
-    v-else-if="responseStatus === 503"
-    :retrying="pending"
-    @retry="refresh()"
-    @home="navigateTo(`/${props.contentType}`)"
-  />
-  <div v-else class="detail-main-container">
+  <div class="detail-main-container">
     <main class="detail-left-panel">
       <section
         :key="workId"
