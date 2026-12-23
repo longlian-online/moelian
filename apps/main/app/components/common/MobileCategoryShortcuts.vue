@@ -137,7 +137,9 @@ onMounted(restore);
               class="shortcut shortcut-skeleton"
               aria-hidden="true"
             >
-              <span class="shortcut-thumbnail"><span class="shortcut-cover" /></span>
+              <span class="shortcut-thumbnail"
+                ><span class="shortcut-cover moelian-skeleton"
+              /></span>
               <span class="shortcut-name" />
             </span>
           </template>
@@ -178,13 +180,29 @@ onMounted(restore);
           <VToolbarTitle :id="managerTitleId">全部分类</VToolbarTitle>
           <VBtn @click="managing = false">完成</VBtn>
         </VToolbar>
-        <div
+        <VList
           v-if="status === 'idle' || status === 'pending'"
-          class="category-manager-status"
+          class="category-manager-list"
+          bg-color="transparent"
           role="status"
+          aria-busy="true"
+          aria-label="正在加载分类"
         >
-          <VProgressCircular indeterminate aria-label="正在加载分类" />
-        </div>
+          <VListItem v-for="slot in 6" :key="slot" aria-hidden="true">
+            <template #prepend>
+              <span class="shortcut-cover manager-cover moelian-skeleton" />
+            </template>
+            <VListItemTitle>
+              <span class="manager-skeleton-title moelian-skeleton" />
+            </VListItemTitle>
+            <VListItemSubtitle>
+              <span class="manager-skeleton-subtitle moelian-skeleton" />
+            </VListItemSubtitle>
+            <template #append>
+              <span class="manager-skeleton-action moelian-skeleton" />
+            </template>
+          </VListItem>
+        </VList>
         <div v-else-if="error" class="category-manager-status" role="alert">
           分类加载失败 <VBtn variant="text" @click="refresh()">重试</VBtn>
         </div>
@@ -362,7 +380,7 @@ onMounted(restore);
 }
 
 .shortcut-skeleton .shortcut-cover {
-  background: #e9dbc9;
+  background: var(--moelian-skeleton-base);
 }
 
 .shortcut-skeleton .shortcut-name {
@@ -443,5 +461,27 @@ onMounted(restore);
 
 .manager-cover {
   margin-inline-end: 12px;
+}
+
+.manager-skeleton-title {
+  display: block;
+  width: 96px;
+  height: 16px;
+  border-radius: 5px;
+}
+
+.manager-skeleton-subtitle {
+  display: block;
+  width: 60px;
+  height: 13px;
+  margin-top: 6px;
+  border-radius: 5px;
+}
+
+.manager-skeleton-action {
+  display: block;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
 }
 </style>

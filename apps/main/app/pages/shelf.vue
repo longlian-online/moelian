@@ -361,9 +361,10 @@ useSeoMeta({
         @action="openDialog('login')"
       />
 
-      <div v-else-if="showInitialLoading" class="shelf-loading-box">
-        <VProgressCircular indeterminate color="#c47c4e" size="32" />
-      </div>
+      <template v-else-if="showInitialLoading">
+        <UserHistoryList v-if="isHistory" :items="[]" loading />
+        <BookshelfDisplay v-else :works="[]" loading />
+      </template>
 
       <NetworkErrorState
         v-else-if="tabState.error"

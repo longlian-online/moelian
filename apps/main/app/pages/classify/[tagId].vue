@@ -69,6 +69,18 @@ const selectedEnding = computed<string | null>(
   () => selectedTags.value.find((name) => endingNameSet.value.has(name)) ?? null,
 );
 
+const FILTER_ENDING_SKELETON_COUNT = 3;
+const FILTER_GENRE_SKELETON_SLOTS = [
+  { id: 1, width: '56px' },
+  { id: 2, width: '70px' },
+  { id: 3, width: '62px' },
+  { id: 4, width: '76px' },
+  { id: 5, width: '58px' },
+  { id: 6, width: '68px' },
+  { id: 7, width: '64px' },
+  { id: 8, width: '74px' },
+] as const;
+
 const typeOptions = [
   { title: '全部', value: 'all' },
   { title: '漫画', value: 'Manga' },
@@ -379,6 +391,14 @@ useSeoMeta({
                 {{ tag.name }}
               </button>
             </div>
+            <div v-else-if="tagPending" class="ending-group" aria-hidden="true">
+              <span class="filter-group-label">结局</span>
+              <span
+                v-for="slot in FILTER_ENDING_SKELETON_COUNT"
+                :key="slot"
+                class="tag-pill-skeleton moelian-skeleton"
+              />
+            </div>
           </div>
 
           <div class="filter-meta">
@@ -411,6 +431,14 @@ useSeoMeta({
           >
             {{ tag.name }}
           </button>
+        </div>
+        <div v-else-if="tagPending" class="filter-tags" aria-hidden="true">
+          <span
+            v-for="slot in FILTER_GENRE_SKELETON_SLOTS"
+            :key="slot.id"
+            class="tag-pill-skeleton moelian-skeleton"
+            :style="{ width: slot.width }"
+          />
         </div>
       </div>
     </section>
@@ -511,10 +539,7 @@ useSeoMeta({
       </div>
     </VBottomSheet>
 
-    <div v-if="showInitialLoading" class="category-loading" role="status">
-      <VProgressCircular indeterminate :size="28" :width="2" />
-      <p>正在寻找相关作品…</p>
-    </div>
+    <BookshelfDisplay v-if="showInitialLoading" :works="[]" loading />
     <WorkInfiniteScroll
       v-else-if="works.length > 0"
       :revision="listRevision"
@@ -720,22 +745,14 @@ useSeoMeta({
   font-weight: 600;
   box-shadow: 0 2px 6px rgb(184 79 26 / 20%);
 }
+.tag-pill-skeleton {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 30px;
+  border-radius: 999px;
+}
 .category-infinite {
   --work-status-color: #808773;
-}
-.category-loading {
-  min-height: 60vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 40px 20px;
-  text-align: center;
-  color: #858575;
-}
-.category-loading p {
-  font-size: 13px;
 }
 
 :global(

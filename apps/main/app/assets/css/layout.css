@@ -4,6 +4,8 @@ html {
   --moelian-root-gutter-bg: var(--moelian-root-bg);
   --moelian-color-scheme: light;
   --moelian-scrim-opacity: 0.32;
+  --moelian-skeleton-base: #eadbc9;
+  --moelian-skeleton-highlight: #f7efe4;
   overflow-y: auto;
   scrollbar-gutter: stable;
   background-color: var(--moelian-root-gutter-bg);
@@ -45,9 +47,36 @@ html.moelian-scroll-locked--scrim {
 .moelian-refresh-fade--active {
   opacity: 0.6;
 }
+.moelian-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--moelian-skeleton-base);
+}
+.moelian-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--moelian-skeleton-highlight) 50%,
+    transparent 100%
+  );
+  animation: moelian-skeleton-shimmer 1.6s ease-in-out infinite;
+}
+@keyframes moelian-skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .moelian-refresh-fade {
     transition: none;
+  }
+  .moelian-skeleton::after {
+    animation: none;
+    display: none;
   }
 }
 
