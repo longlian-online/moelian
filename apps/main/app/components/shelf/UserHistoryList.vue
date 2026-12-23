@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NuxtLink } from '#components';
 import type { UserHistoryItem } from '@moelian/contracts/user';
+import defaultCover from '~/assets/images/default.webp';
 import {
   formatHistoryPositionText,
   formatHistoryReadTime,
@@ -10,16 +11,23 @@ import {
   resolveWorkDetailPath,
 } from '~/lib/shelf/format';
 
-const props = defineProps<{
-  items: Array<UserHistoryItem>;
-  editing: boolean;
-  selectedIds: Set<number>;
-}>();
+const props = withDefaults(
+  defineProps<{
+    items: Array<UserHistoryItem>;
+    editing?: boolean;
+    selectedIds?: Set<number>;
+    loading?: boolean;
+  }>(),
+  {
+    selectedIds: () => new Set<number>(),
+  },
+);
 
 const emit = defineEmits<{
   'select:toggle': [workId: number];
 }>();
 
+const HISTORY_SKELETON_COUNT = 4;
 const { themeConfig } = useSiteTheme();
 
 const dayGroups = computed(() => groupHistoryBySiteDay(props.items));
@@ -31,14 +39,42 @@ const handleEditClick = (workId: number) => {
 
 const handleCoverError = (event: Event) => {
   const target = event.target;
-  if (target instanceof HTMLImageElement && !target.src.endsWith(publicAssets.defaultCover)) {
-    target.src = publicAssets.defaultCover;
+  if (target instanceof HTMLImageElement && !target.src.endsWith(defaultCover)) {
+    target.src = defaultCover;
   }
 };
 </script>
 
 <template>
-  <div class="history-groups">
+  <div
+    v-if="props.loading"
+    class="history-groups"
+    role="status"
+    aria-busy="true"
+    aria-label="正在加载阅读历史"
+  >
+    <section class="history-paper" aria-hidden="true">
+      <div class="history-bar">
+        <span class="history-skeleton-day moelian-skeleton" />
+        <span class="history-skeleton-count moelian-skeleton" />
+      </div>
+      <div v-for="slot in HISTORY_SKELETON_COUNT" :key="slot" class="history-row">
+        <div class="history-thumb">
+          <span class="history-cover moelian-skeleton" />
+        </div>
+        <div class="history-meta">
+          <span class="history-skeleton-line history-skeleton-line--title moelian-skeleton" />
+          <span class="history-skeleton-line history-skeleton-line--author moelian-skeleton" />
+          <span class="history-skeleton-line history-skeleton-line--pos moelian-skeleton" />
+          <span class="history-skeleton-meter moelian-skeleton" />
+          <span class="history-skeleton-line history-skeleton-line--when moelian-skeleton" />
+        </div>
+        <span class="history-skeleton-action moelian-skeleton" />
+      </div>
+    </section>
+  </div>
+
+  <div v-else class="history-groups">
     <section v-for="group in dayGroups" :key="group.dateKey" class="history-paper">
       <div class="history-bar">
         <h2 class="history-day-title">
@@ -80,7 +116,7 @@ const handleCoverError = (event: Event) => {
         >
           <span class="history-cover">
             <img
-              :src="item.work.coverUrl || publicAssets.defaultCover"
+              :src="item.work.coverUrl || defaultCover"
               :alt="item.work.title"
               class="history-cover-img"
               loading="lazy"
@@ -374,6 +410,68 @@ const handleCoverError = (event: Event) => {
   border-color: #c89b7e;
 }
 
+.history-cover.moelian-skeleton {
+  background: var(--moelian-skeleton-base);
+}
+
+.history-skeleton-day {
+  display: block;
+  width: 78px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.history-skeleton-count {
+  display: block;
+  width: 40px;
+  height: 16px;
+  border-radius: 6px;
+}
+
+.history-skeleton-line {
+  display: block;
+  border-radius: 6px;
+}
+
+.history-skeleton-line--title {
+  width: min(56%, 240px);
+  height: 20px;
+}
+
+.history-skeleton-line--author {
+  width: min(32%, 120px);
+  height: 14px;
+  margin-top: 8px;
+}
+
+.history-skeleton-line--pos {
+  width: min(44%, 176px);
+  height: 14px;
+  margin-top: 8px;
+}
+
+.history-skeleton-meter {
+  display: block;
+  width: min(100%, 180px);
+  height: 4px;
+  border-radius: 4px;
+  margin-top: 8px;
+}
+
+.history-skeleton-line--when {
+  width: 84px;
+  height: 12px;
+  margin-top: 8px;
+}
+
+.history-skeleton-action {
+  flex: none;
+  align-self: center;
+  width: 76px;
+  height: 38px;
+  border-radius: 22px;
+}
+
 @media (max-width: 760px) {
   .history-groups {
     width: calc(100% - 28px);
@@ -393,6 +491,10 @@ const handleCoverError = (event: Event) => {
   .history-continue-btn {
     padding: 7px 14px 7px 18px;
     font-size: 14px;
+  }
+  .history-skeleton-action {
+    width: 68px;
+    height: 34px;
   }
 }
 </style>

@@ -9,7 +9,6 @@ const props = withDefaults(
     heading?: string;
     hideMore?: boolean;
     showType?: boolean;
-    mobile?: boolean;
     pending: boolean;
     error: unknown;
   }>(),
@@ -18,24 +17,14 @@ const props = withDefaults(
   },
 );
 const emit = defineEmits<{ retry: [] }>();
-const { themeConfig } = useSiteTheme();
 </script>
 
 <template>
-  <aside
-    class="detail-right-panel"
-    :class="{ 'recommendations--mobile': mobile }"
-    :aria-label="title"
-  >
+  <aside class="detail-right-panel" :aria-label="title">
     <div class="detail-recommend-card recommendation-paper">
       <div class="detail-recommend-header">
         <h2 class="detail-recommend-title">
-          <img
-            class="recommendation-orange"
-            aria-hidden="true"
-            :src="themeConfig.orangeLogo"
-            alt=""
-          />
+          <SiteThemeImage variant="orange" class="recommendation-orange" aria-hidden="true" />
           {{ props.heading }}
         </h2>
         <NuxtLink v-if="!hideMore" class="detail-recommend-more" :to="`/${contentType}`"
@@ -150,9 +139,11 @@ const { themeConfig } = useSiteTheme();
   font-size: 13px;
 }
 
-.recommendations--mobile .recommendation-paper {
-  margin-top: 0;
-  min-width: 0;
-  max-width: 100%;
+@media (max-width: 760px) {
+  .recommendation-paper {
+    margin-top: 0;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 </style>

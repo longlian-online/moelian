@@ -8,7 +8,7 @@ const titleId = useId();
   <section :class="{ 'not-found-page--fullscreen': fullscreen }" class="not-found-page">
     <section class="not-found-content" :aria-labelledby="titleId">
       <div class="not-found-panel">
-        <img :src="publicAssets.notFound" alt="404 Not Found" class="not-found-image" />
+        <img src="~/assets/images/404-error.webp" alt="404 Not Found" class="not-found-image" />
       </div>
       <h2 :id="titleId">404 Not Found</h2>
       <p class="not-found-description">抱歉，你访问的页面不存在</p>

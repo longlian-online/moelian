@@ -2,15 +2,15 @@
 import { ContentType, formatSiteDateTime } from '@moelian/contracts/common';
 import type { PublicWorkDetail } from '@moelian/contracts/public';
 import type { UserReadingProgressSummary } from '@moelian/contracts/user';
+import defaultCover from '~/assets/images/default.webp';
 
 const props = defineProps<{
   workId: number | null;
-  mobile?: boolean;
   recommendedTitle: string;
   contentType: 'manga' | 'novel';
 }>();
 
-const { themeConfig } = useSiteTheme();
+const { isMobile } = useDevice();
 const validWorkId = computed(() => props.workId !== null);
 const workId = computed(() => props.workId ?? 0);
 const expectedContentType = computed(() =>
@@ -54,6 +54,7 @@ const authStore = useUserAuthStore();
 const shelfStore = useUserShelfStore();
 const { openDialog: openAccountDialog } = useUserAccountDialogStore();
 const tip = useTip();
+const { trackWorkShare } = useAnalytics();
 const { tooltipListeners } = useGlobalTooltip();
 const readCopyrightId = useId();
 const workStateLoading = ref(false);
@@ -95,11 +96,11 @@ const handleToggleShelf = async () => {
 const showShareDialog = ref(false);
 const hasOpenedShare = ref(false);
 const descriptionElement = useTemplateRef<HTMLElement>('descriptionElement');
-const requestUrl = useRequestURL();
-const shareUrl = computed(() => `${requestUrl.origin}/${props.contentType}/${workId.value}`);
+const siteOrigin = useSiteOrigin();
+const shareUrl = computed(() => `${siteOrigin.value}/${props.contentType}/${workId.value}`);
 
 const publicApi = usePublicApi();
-const { data, pending, status, error, refresh } = await useAsyncData(
+const { data, pending, status, error } = await useAsyncData(
   () => `work-detail:${workId.value}`,
   () => publicApi.works.get({ params: { id: workId.value } }),
   { lazy: true, immediate: validWorkId.value },
@@ -115,7 +116,7 @@ const {
   openSheet: openDescriptionSheet,
 } = useWorkDescriptionPreview({
   elementRef: descriptionElement,
-  mobile: () => props.mobile,
+  mobile: isMobile,
   sourceKey: workId,
   title: () => workDetail.value?.title,
   description: () => workDetail.value?.description,
@@ -140,12 +141,23 @@ const responseStatus = computed(() => {
   return getWorkDetailStatus(Boolean(workDetail.value), error.value, isDetailLoading.value);
 });
 useWorkDetailAnalytics(() => (responseStatus.value === 200 ? workDetail.value?.id : undefined));
-const requestEvent = useRequestEvent();
-if (import.meta.server && requestEvent) {
-  watch(responseStatus, (code) => setResponseStatus(requestEvent, code), {
-    immediate: true,
-  });
-}
+watch(
+  responseStatus,
+  (code) => {
+    if (code === 404) {
+      showError(createError({ status: 404, statusText: 'Not Found', message: '作品不存在' }));
+    } else if (code === 503) {
+      showError(
+        createError({
+          status: 503,
+          statusText: 'Service Unavailable',
+          message: '服务暂时不可用',
+        }),
+      );
+    }
+  },
+  { immediate: true },
+);
 
 onMounted(() => {
   let stateRequestSeq = 0;
@@ -205,7 +217,7 @@ const {
         limit: 4,
       },
     }),
-  { lazy: true, immediate: validWorkId.value },
+  { lazy: true, immediate: validWorkId.value && responseStatus.value === 200 },
 );
 const recommendationsData = computed(() => recommendationList.value ?? []);
 
@@ -217,13 +229,10 @@ const handleCoverClick = () => {
 };
 
 useSeoMeta({
-  robots: () =>
-    responseStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
+  robots: SEO_ROBOTS.index,
   title: () =>
-    responseStatus.value === 404
-      ? `作品不存在 - ${siteMeta.name}`
-      : [workDetail.value?.title, workDetail.value?.author].filter(Boolean).join(' - ') ||
-        siteMeta.name,
+    [workDetail.value?.title, workDetail.value?.author].filter(Boolean).join(' - ') ||
+    siteMeta.name,
   description: () =>
     workDetail.value
       ? workDetail.value.description ||
@@ -231,23 +240,12 @@ useSeoMeta({
       : '在线查看作品简介与最新章节。',
   ogTitle: () => workDetail.value?.title,
   ogDescription: () => workDetail.value?.description,
-  ogImage: () => workDetail.value?.coverUrl ?? `${requestUrl.origin}${publicAssets.defaultCover}`,
+  ogImage: () => workDetail.value?.coverUrl ?? `${siteOrigin.value}${defaultCover}`,
 });
 </script>
 
 <template>
-  <NotFoundState v-if="responseStatus === 404" @home="navigateTo(`/${props.contentType}`)" />
-  <NetworkErrorState
-    v-else-if="responseStatus === 503"
-    :retrying="pending"
-    @retry="refresh()"
-    @home="navigateTo(`/${props.contentType}`)"
-  />
-  <div
-    v-else
-    class="detail-main-container"
-    :class="{ 'detail-main-container--mobile': props.mobile }"
-  >
+  <div class="detail-main-container">
     <main class="detail-left-panel">
       <section
         :key="workId"
@@ -310,7 +308,7 @@ useSeoMeta({
             height="600"
           />
           <div v-if="workDetail && !pending" class="notebook-page-footer" aria-hidden="true">
-            <img :src="themeConfig.logo" class="notebook-logo" alt="" />
+            <SiteThemeImage variant="logo" class="notebook-logo" />
             <span class="notebook-page-number">01</span>
           </div>
         </div>
@@ -439,7 +437,7 @@ useSeoMeta({
                 </span>
               </p>
               <WorkDescriptionExpand
-                v-if="props.mobile && isDescriptionTruncated"
+                v-if="isMobile && isDescriptionTruncated"
                 :expanded="isDescriptionExpanded"
                 @expand="openDescriptionSheet"
               />
@@ -537,7 +535,6 @@ useSeoMeta({
         :key="workId"
         :chapters="sortedChapterList"
         :content-type="props.contentType"
-        :mobile="props.mobile"
       />
       <VSkeletonLoader v-else type="heading, list-item-three-line" />
     </main>
@@ -546,7 +543,6 @@ useSeoMeta({
       :works="recommendationsData"
       :content-type="props.contentType"
       :title="props.recommendedTitle"
-      :mobile="props.mobile"
       :pending="recommendationPending"
       :error="recommendationError"
       @retry="refreshRecommendations()"
@@ -1090,16 +1086,6 @@ useSeoMeta({
     transform: none;
   }
 }
-.detail-main-container--mobile .detail-action-row {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-  width: 100%;
-}
-.detail-main-container--mobile .btn-shelf {
-  width: 100%;
-  height: 44px !important;
-}
 @media (max-width: 960px) {
   .detail-main-container {
     flex-direction: column;
@@ -1354,108 +1340,6 @@ useSeoMeta({
 .detail-right-panel {
   align-items: flex-start;
 }
-.detail-main-container--mobile {
-  flex-direction: column;
-  padding: 24px 12px;
-  min-height: 0;
-  gap: 24px;
-}
-.detail-main-container--mobile .detail-left-panel {
-  width: 100%;
-  padding-right: 0;
-  gap: 24px;
-}
-.detail-main-container--mobile .detail-main-card {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  padding: 5px;
-  border-width: 4px;
-  border-radius: 9px;
-}
-.detail-main-container--mobile .detail-main-card .detail-cover-wrapper {
-  padding: 32px 30px 62px;
-  min-height: 360px;
-  border-radius: 2px 2px 0 0;
-}
-.detail-main-container--mobile .detail-main-card .detail-cover-inner {
-  width: 80%;
-  max-width: 240px;
-}
-.detail-main-container--mobile .detail-cover-wrapper::after {
-  top: auto;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  width: 100%;
-  height: 28px;
-  background: linear-gradient(transparent, rgba(124, 88, 72, 0.13));
-}
-.detail-main-container--mobile .notebook-binding {
-  position: relative;
-  left: auto;
-  top: auto;
-  bottom: auto;
-  width: 100%;
-  height: 24px;
-  transform: none;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-evenly;
-}
-.detail-main-container--mobile .notebook-ring {
-  width: 39px;
-  height: 24px;
-  transform: rotate(90deg);
-  flex-shrink: 1;
-}
-.detail-main-container--mobile .detail-main-card .detail-info-wrapper {
-  padding: 36px 18px 24px;
-  border-width: 2px;
-  border-radius: 0 0 2px 2px;
-}
-.detail-main-container--mobile .detail-title-row {
-  gap: 8px;
-  margin-bottom: 20px;
-}
-.detail-main-container--mobile .yuri-title {
-  font-size: 24px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.detail-main-container--mobile .share-btn {
-  padding: 0 8px !important;
-  font-size: 12px !important;
-}
-.detail-main-container--mobile .detail-info-item-full {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  margin-bottom: 20px;
-}
-.detail-main-container--mobile .detail-info-content .info-content {
-  overflow-wrap: anywhere;
-}
-.detail-main-container--mobile .line-clamp-4 {
-  min-height: 0;
-}
-.detail-main-container--mobile .detail-action-button {
-  justify-content: center;
-}
-.detail-main-container--mobile .start-read-btn {
-  flex: none;
-  width: 100%;
-  padding-inline: 12px !important;
-}
-.detail-main-container--mobile .notebook-page-footer {
-  left: 18px;
-  right: 18px;
-  bottom: 16px;
-}
-.detail-main-container--mobile .detail-right-panel {
-  width: 100%;
-  padding-left: 0;
-}
 @keyframes notebook-open-top {
   from {
     transform: perspective(1000px) rotateX(-50deg);
@@ -1480,30 +1364,6 @@ useSeoMeta({
     transform: scaleY(1);
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .detail-main-container--mobile .notebook-opening .detail-cover-wrapper {
-    transform-origin: center bottom;
-    animation-name: notebook-open-top;
-  }
-  .detail-main-container--mobile .notebook-opening .detail-info-wrapper {
-    transform-origin: center top;
-    animation-name: notebook-open-bottom;
-  }
-  .detail-main-container--mobile .notebook-opening .notebook-binding {
-    animation-name: notebook-open-rings-mobile;
-  }
-}
-.detail-main-container--mobile {
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: clip;
-}
-.detail-main-container--mobile .detail-left-panel,
-.detail-main-container--mobile .detail-right-panel,
-.detail-main-container--mobile .detail-main-card {
-  min-width: 0;
-  max-width: 100%;
-}
 .notebook-doodle {
   display: block;
   object-fit: contain;
@@ -1527,18 +1387,6 @@ useSeoMeta({
   aspect-ratio: 1;
   flex-shrink: 0;
   align-self: flex-end;
-}
-.detail-main-container--mobile .detail-main-card .detail-cover-wrapper {
-  padding-bottom: 104px;
-}
-.detail-main-container--mobile .notebook-doodle--cover {
-  right: 24px;
-  bottom: 30px;
-  width: 64px;
-  height: 64px;
-}
-.detail-main-container--mobile .notebook-doodle--info {
-  display: none;
 }
 .detail-loading-card {
   min-height: 560px;
@@ -1568,12 +1416,158 @@ useSeoMeta({
 .detail-loading-card :deep(.v-skeleton-loader) {
   background-color: transparent;
 }
-.detail-main-container--mobile .detail-loading-card {
-  min-height: 0;
-}
-.detail-main-card .detail-cover-wrapper,
-.detail-main-container--mobile .detail-main-card .detail-cover-wrapper {
+.detail-main-card .detail-cover-wrapper {
   position: relative;
   padding-top: 60px;
+}
+@media (max-width: 760px) {
+  .detail-main-container {
+    flex-direction: column;
+    padding: 24px 12px;
+    min-height: 0;
+    gap: 24px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  .detail-left-panel {
+    width: 100%;
+    padding-right: 0;
+    gap: 24px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .detail-right-panel {
+    width: 100%;
+    padding-left: 0;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .detail-main-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 5px;
+    border-width: 4px;
+    border-radius: 9px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .detail-main-card .detail-cover-wrapper {
+    position: relative;
+    padding: 60px 30px 104px;
+    min-height: 360px;
+    border-radius: 2px 2px 0 0;
+  }
+  .detail-main-card .detail-cover-inner {
+    width: 80%;
+    max-width: 240px;
+  }
+  .detail-main-card .detail-cover-wrapper::after {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: 28px;
+    background: linear-gradient(transparent, rgba(124, 88, 72, 0.13));
+  }
+  .notebook-binding {
+    position: relative;
+    left: auto;
+    top: auto;
+    bottom: auto;
+    width: 100%;
+    height: 24px;
+    transform: none;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-evenly;
+  }
+  .notebook-ring {
+    width: 39px;
+    height: 24px;
+    transform: rotate(90deg);
+    flex-shrink: 1;
+  }
+  .detail-main-card .detail-info-wrapper {
+    padding: 36px 18px 24px;
+    border-width: 2px;
+    border-radius: 0 0 2px 2px;
+  }
+  .detail-title-row {
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+  .yuri-title {
+    font-size: 24px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .share-btn {
+    padding: 0 8px !important;
+    font-size: 12px !important;
+  }
+  .detail-info-item-full {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin-bottom: 20px;
+  }
+  .detail-info-content .info-content {
+    overflow-wrap: anywhere;
+  }
+  .line-clamp-4 {
+    min-height: 0;
+  }
+  .detail-action-button {
+    justify-content: center;
+  }
+  .detail-action-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+  }
+  .detail-action-row .start-read-btn {
+    flex: none;
+    width: 100%;
+    padding-right: 12px !important;
+    padding-left: 12px !important;
+  }
+  .btn-shelf {
+    width: 100%;
+    height: 44px !important;
+  }
+  .notebook-page-footer {
+    left: 18px;
+    right: 18px;
+    bottom: 16px;
+  }
+  .notebook-doodle--cover {
+    right: 24px;
+    bottom: 30px;
+    width: 64px;
+    height: 64px;
+  }
+  .notebook-doodle--info {
+    display: none;
+  }
+  .detail-loading-card {
+    min-height: 0;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .notebook-opening .detail-cover-wrapper {
+    transform-origin: center bottom;
+    animation-name: notebook-open-top;
+  }
+  .notebook-opening .detail-info-wrapper {
+    transform-origin: center top;
+    animation-name: notebook-open-bottom;
+  }
+  .notebook-opening .notebook-binding {
+    animation-name: notebook-open-rings-mobile;
+  }
 }
 </style>

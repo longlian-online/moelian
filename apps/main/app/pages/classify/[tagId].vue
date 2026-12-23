@@ -7,6 +7,8 @@ definePageMeta({
 });
 
 const route = useRoute();
+const publicApi = usePublicApi();
+const activeQuery = useHydratedRouteQuery();
 const parsedTagParams = computed(() => PublicTagIdParamsSchema.safeParse(route.params));
 const validTagId = computed(() => parsedTagParams.value.success);
 const routeTagId = computed<number | null>(() =>
@@ -18,7 +20,6 @@ const {
   data: tagData,
   status: tagStatus,
   error: tagError,
-  refresh: refreshTags,
 } = await usePublicTags({
   enabled: validTagId,
 });
@@ -30,35 +31,20 @@ const routeTag = computed(() =>
     ? undefined
     : tagData.value?.find((item) => item.id === routeTagId.value),
 );
-const pageStatus = computed<200 | 404>(() => {
-  if (!validTagId.value) return 404;
-  if (
-    route.query.tags === undefined &&
+const isNotFound = computed(() => {
+  if (!validTagId.value) return true;
+  return (
+    activeQuery.value.tags === undefined &&
     !tagPending.value &&
     !tagError.value &&
     tagData.value !== undefined &&
     !routeTag.value
-  ) {
-    return 404;
-  }
-  return 200;
+  );
 });
-const requestEvent = useRequestEvent();
-if (import.meta.server && requestEvent) {
-  watch(pageStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });
-}
-useRootSurfaceOverride(() =>
-  pageStatus.value === 404
-    ? {
-        ...ROOT_SURFACE_PRESETS.siteDefault,
-        pageBackground: ROOT_SURFACE_PRESETS.notFound.background,
-      }
-    : null,
-);
 const waitingForRouteTag = computed(
-  () => validTagId.value && route.query.tags === undefined && !tagData.value,
+  () => validTagId.value && activeQuery.value.tags === undefined && !tagData.value,
 );
-const skipCategoryFetch = computed(() => pageStatus.value === 404 || waitingForRouteTag.value);
+const skipCategoryFetch = computed(() => isNotFound.value || waitingForRouteTag.value);
 
 const genreTags = computed<Array<PublicTagItem>>(() =>
   (tagData.value ?? []).filter((tag) => tag.kind === 'Genre'),
@@ -69,8 +55,8 @@ const endingTags = computed<Array<PublicTagItem>>(() =>
 const endingNameSet = computed(() => new Set(endingTags.value.map((tag) => tag.name)));
 
 const selectedTags = computed(() => {
-  if (route.query.tags !== undefined) {
-    const raw = route.query.tags;
+  if (activeQuery.value.tags !== undefined) {
+    const raw = activeQuery.value.tags;
     return (Array.isArray(raw) ? raw : [raw]).filter((tag): tag is string => Boolean(tag));
   }
   return routeTag.value ? [routeTag.value.name] : [];
@@ -83,6 +69,18 @@ const selectedEnding = computed<string | null>(
   () => selectedTags.value.find((name) => endingNameSet.value.has(name)) ?? null,
 );
 
+const FILTER_ENDING_SKELETON_COUNT = 3;
+const FILTER_GENRE_SKELETON_SLOTS = [
+  { id: 1, width: '56px' },
+  { id: 2, width: '70px' },
+  { id: 3, width: '62px' },
+  { id: 4, width: '76px' },
+  { id: 5, width: '58px' },
+  { id: 6, width: '68px' },
+  { id: 7, width: '64px' },
+  { id: 8, width: '74px' },
+] as const;
+
 const typeOptions = [
   { title: '全部', value: 'all' },
   { title: '漫画', value: 'Manga' },
@@ -91,10 +89,11 @@ const typeOptions = [
 type TypeFilterValue = (typeof typeOptions)[number]['value'];
 
 const selectedType = computed<TypeFilterValue>(() => {
-  if (route.query.type === 'Manga') return 'Manga';
-  if (route.query.type === 'Novel') return 'Novel';
+  if (activeQuery.value.type === 'Manga') return 'Manga';
+  if (activeQuery.value.type === 'Novel') return 'Novel';
   return 'all';
 });
+const searchKey = computed(() => String(activeQuery.value.key ?? ''));
 
 const pushTagQuery = (nextTags: Array<string>) => {
   void navigateTo({
@@ -205,21 +204,28 @@ const mobileGenreLabel = computed(() => {
 
 const mobileEndingLabel = computed(() => selectedEnding.value ?? '结局');
 
+const hasQueryFilter = computed(
+  () =>
+    activeQuery.value.tags !== undefined ||
+    activeQuery.value.type !== undefined ||
+    searchKey.value.trim().length > 0,
+);
+
 const hasActiveFilters = computed(
-  () => selectedTags.value.length > 0 || selectedType.value !== 'all' || Boolean(route.query.key),
+  () => selectedTags.value.length > 0 || selectedType.value !== 'all' || Boolean(searchKey.value),
 );
 
 const filterKey = computed(() =>
   JSON.stringify([
     skipCategoryFetch.value ? null : selectedTags.value,
-    route.query.key,
+    searchKey.value,
     selectedType.value,
   ]),
 );
 const query = computed(() => ({
   page: 1,
   tags: selectedTags.value,
-  key: String(route.query.key ?? ''),
+  key: searchKey.value,
   tagMatchMode: 'ALL' as const,
   sortType: 'UPDATE' as const,
 }));
@@ -229,6 +235,7 @@ const requestPage = async (page: number, signal?: AbortSignal): Promise<PublicWo
       ? selectedType.value
       : undefined;
   return fetchWorkPage(
+    publicApi,
     {
       ...query.value,
       page,
@@ -244,15 +251,40 @@ const {
   pending,
   status,
   error,
-  refresh,
 } = await useAsyncData(
   () => `category-works:${filterKey.value}`,
   (_, { signal }) =>
     skipCategoryFetch.value ? Promise.resolve({ total: 0, items: [] }) : requestPage(1, signal),
   { lazy: true, immediate: validTagId.value },
 );
+const pageStatus = computed<200 | 404 | 503>(() => {
+  if (isNotFound.value) return 404;
+  if (tagError.value || error.value) return 503;
+  return 200;
+});
+watch(
+  pageStatus,
+  (code) => {
+    if (code === 404) {
+      showError(createError({ status: 404, statusText: 'Not Found', message: '分类不存在' }));
+    } else if (code === 503) {
+      showError(
+        createError({
+          status: 503,
+          statusText: 'Service Unavailable',
+          message: '服务暂时不可用',
+        }),
+      );
+    }
+  },
+  { immediate: true },
+);
 const loading = computed(
-  () => pageStatus.value === 200 && (tagPending.value || pending.value || status.value === 'idle'),
+  () =>
+    !isNotFound.value &&
+    !tagError.value &&
+    !error.value &&
+    (tagPending.value || pending.value || status.value === 'idle'),
 );
 const {
   works,
@@ -270,26 +302,17 @@ const {
   clearPreviousWhen: skipCategoryFetch,
   requestPage,
 });
-const retryResults = async () => {
-  if (tagError.value) await refreshTags();
-  await refresh();
-};
 useSeoMeta({
-  robots: () =>
-    pageStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
-  title: () =>
-    pageStatus.value === 404
-      ? `分类不存在 - ${siteMeta.name}`
-      : `${selectedTags.value.join('、') || '全部作品'} - ${siteMeta.name}`,
+  robots: () => (hasQueryFilter.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),
+  title: () => `${selectedTags.value.join('、') || '全部作品'} - ${siteMeta.name}`,
   description: () => `浏览${selectedTags.value.join('、') || '全部'}相关的漫画与小说。`,
 });
 </script>
 
 <template>
-  <NotFoundState v-if="pageStatus === 404" @home="navigateTo('/classify')" />
-  <div v-else class="category-results" :class="{ 'category-results--mobile': isMobile }">
+  <div class="category-results">
     <section class="category-filter-bar" aria-label="作品筛选">
-      <div v-if="isMobile" class="mobile-filter-bar" role="group" aria-label="筛选条件">
+      <div class="mobile-filter-bar" role="group" aria-label="筛选条件">
         <button
           type="button"
           class="mobile-filter-tab"
@@ -339,7 +362,7 @@ useSeoMeta({
         </button>
       </div>
 
-      <div v-else class="filter-inner">
+      <div class="filter-inner">
         <div class="filter-toolbar">
           <div class="filter-toolbar-left">
             <div class="type-segment" role="group" aria-label="内容类型">
@@ -367,6 +390,14 @@ useSeoMeta({
               >
                 {{ tag.name }}
               </button>
+            </div>
+            <div v-else-if="tagPending" class="ending-group" aria-hidden="true">
+              <span class="filter-group-label">结局</span>
+              <span
+                v-for="slot in FILTER_ENDING_SKELETON_COUNT"
+                :key="slot"
+                class="tag-pill-skeleton moelian-skeleton"
+              />
             </div>
           </div>
 
@@ -400,6 +431,14 @@ useSeoMeta({
           >
             {{ tag.name }}
           </button>
+        </div>
+        <div v-else-if="tagPending" class="filter-tags" aria-hidden="true">
+          <span
+            v-for="slot in FILTER_GENRE_SKELETON_SLOTS"
+            :key="slot.id"
+            class="tag-pill-skeleton moelian-skeleton"
+            :style="{ width: slot.width }"
+          />
         </div>
       </div>
     </section>
@@ -500,16 +539,7 @@ useSeoMeta({
       </div>
     </VBottomSheet>
 
-    <div v-if="showInitialLoading" class="category-loading" role="status">
-      <VProgressCircular indeterminate :size="28" :width="2" />
-      <p>正在寻找相关作品…</p>
-    </div>
-    <NetworkErrorState
-      v-else-if="error || tagError"
-      :retrying="loading"
-      @retry="retryResults"
-      @home="navigateTo('/manga')"
-    />
+    <BookshelfDisplay v-if="showInitialLoading" :works="[]" loading />
     <WorkInfiniteScroll
       v-else-if="works.length > 0"
       :revision="listRevision"
@@ -518,7 +548,7 @@ useSeoMeta({
       :aria-busy="isRefreshing"
       @load="loadMore"
     >
-      <BookshelfDisplay :works :mobile="isMobile" />
+      <BookshelfDisplay :works />
     </WorkInfiniteScroll>
     <EmptyState
       v-else
@@ -537,9 +567,6 @@ useSeoMeta({
 .category-results {
   min-height: 100vh;
   background: #eee3d3;
-}
-.category-results--mobile {
-  --shelf-header-height: 0px;
 }
 .category-filter-bar {
   background: #f8efe1;
@@ -718,22 +745,14 @@ useSeoMeta({
   font-weight: 600;
   box-shadow: 0 2px 6px rgb(184 79 26 / 20%);
 }
+.tag-pill-skeleton {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 30px;
+  border-radius: 999px;
+}
 .category-infinite {
   --work-status-color: #808773;
-}
-.category-loading {
-  min-height: 60vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 40px 20px;
-  text-align: center;
-  color: #858575;
-}
-.category-loading p {
-  font-size: 13px;
 }
 
 :global(
@@ -874,6 +893,19 @@ useSeoMeta({
   color: #fffaf1;
 }
 
+@media (max-width: 760px) {
+  .category-results {
+    --shelf-header-height: 0px;
+  }
+  .filter-inner {
+    display: none;
+  }
+}
+@media (min-width: 761px) {
+  .mobile-filter-bar {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .type-segment-btn,
   .tag-pill,

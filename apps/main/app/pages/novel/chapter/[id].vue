@@ -36,6 +36,7 @@ const isWorkShareDialog = ref(false);
 const workShareDetail = ref<PublicWorkDetail | null>(null);
 const workShareUrl = ref('');
 const tip = useTip();
+const { trackWorkShare, trackNovelQuoteShare } = useAnalytics();
 let loadingWorkShare = false;
 const openWorkShare = async () => {
   const work = chapterData.value?.work;
@@ -119,7 +120,6 @@ const loadedContent = computed<Array<NovelReadingBlock>>(() => {
     };
   });
 });
-// 区分章节不存在与临时请求失败，便于 SSR 输出正确状态码。
 const chapterResponseStatus = computed(() => {
   if (!validChapterId.value) return 404;
   if (chapterData.value && chapterData.value.contentType !== ContentType.Novel) return 404;
@@ -131,12 +131,6 @@ const loadFailed = computed(
     chapterResponseStatus.value !== 404 &&
     (chapterResponseStatus.value !== 200 || loadedContent.value.length === 0),
 );
-const requestEvent = useRequestEvent();
-if (import.meta.server && requestEvent) {
-  watch(chapterResponseStatus, (code) => setResponseStatus(requestEvent, code), {
-    immediate: true,
-  });
-}
 
 const { recordProgress } = useChapterAnalytics(() => {
   const chapter = chapterData.value;
@@ -555,10 +549,7 @@ useRootSurfaceOverride(() =>
 );
 
 useSeoMeta({
-  robots: () =>
-    chapterResponseStatus.value === 200
-      ? 'index, follow, max-image-preview:large'
-      : 'noindex, follow',
+  robots: SEO_ROBOTS.noindex,
   title: () => chapterSeoTitle.value,
   description: () => chapterSeoDescription.value,
   ogTitle: () => chapterSeoTitle.value,
@@ -592,14 +583,12 @@ useSeoMeta({
       @share-selection="openSharePoster"
     >
       <template #afterContent>
-        <ClientOnly>
-          <ReaderClassificationPrompt
-            v-if="reachedChapterEnd && classificationScene && chapterData?.work"
-            :work-id="chapterData.work.id"
-            :chapter-id
-            :scene="classificationScene"
-          />
-        </ClientOnly>
+        <ReaderClassificationPrompt
+          v-if="reachedChapterEnd && classificationScene && chapterData?.work"
+          :work-id="chapterData.work.id"
+          :chapter-id
+          :scene="classificationScene"
+        />
       </template>
     </MobileNovelReader>
 
@@ -623,14 +612,12 @@ useSeoMeta({
       @share-selection="openSharePoster"
     >
       <template #afterContent>
-        <ClientOnly>
-          <ReaderClassificationPrompt
-            v-if="reachedChapterEnd && classificationScene && chapterData?.work"
-            :work-id="chapterData.work.id"
-            :chapter-id
-            :scene="classificationScene"
-          />
-        </ClientOnly>
+        <ReaderClassificationPrompt
+          v-if="reachedChapterEnd && classificationScene && chapterData?.work"
+          :work-id="chapterData.work.id"
+          :chapter-id
+          :scene="classificationScene"
+        />
       </template>
     </DesktopNovelReader>
 

@@ -47,6 +47,7 @@ exif
 fkey
 flushables
 fontsource
+fouc
 frontmost
 healthz
 heroui
@@ -77,6 +78,7 @@ linklocal
 longlian
 lucide
 materialdesignicons
+maxage
 maxmemory
 minmax
 mmdd
@@ -115,6 +117,7 @@ pkey
 pointercancel
 plte
 postflight
+prerender
 presign
 protobufjs
 psql
@@ -149,6 +152,7 @@ typname
 typnamespace
 typtype
 umami
+unhead
 uniquelocal
 unrs
 unstub

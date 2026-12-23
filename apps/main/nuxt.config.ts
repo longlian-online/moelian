@@ -1,6 +1,7 @@
 import manifest from './package.json' with { type: 'json' };
 import { TIP_CUSTOM_ICONS } from './shared/constants/tip-icons.ts';
 import { VUETIFY_ICON_ALIAS_NAMES } from './shared/constants/vuetify-icons.ts';
+import { buildThemeBootScript } from './shared/utils/theme-boot.ts';
 
 const parseOptionalPort = (raw: string | undefined): number | undefined => {
   const trimmed = raw?.trim();
@@ -20,10 +21,48 @@ const devHmrClientPort = parseOptionalPort(process.env.MAIN_DEV_HMR_CLIENT_PORT)
 const devApiProxyTarget = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_TARGET);
 const devApiProxyOrigin = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_ORIGIN);
 
+const L1_LIST_SWR_RULE = {
+  cache: { swr: true, maxAge: 180, staleMaxAge: 3600 },
+};
+const L1_DETAIL_SWR_RULE = {
+  cache: { swr: true, maxAge: 600, staleMaxAge: 3600 },
+};
+const L1_SEO_SWR_RULE = {
+  cache: { swr: true, maxAge: 3600, staleMaxAge: 86400 },
+};
+const L2_CSR_SHELL_RULE = {
+  ssr: false,
+  headers: {
+    'cache-control': 'public, max-age=0, s-maxage=300',
+    'x-robots-tag': 'noindex, follow',
+  },
+};
+
+const STATIC_ASSET_CACHE_HEADERS = {
+  'cache-control': 'public, max-age=2592000',
+};
+const DAILY_CACHE_HEADERS = {
+  'cache-control': 'public, max-age=86400',
+};
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-19',
+  hooks: {
+    'build:manifest'(buildManifest) {
+      // 禁止为 Vite 导入的图片自动注入 <link rel="prefetch" as="image">，避免移动端与正常页预下载隐藏书签、错误态插画与非当前主题图。
+      for (const file of Object.values(buildManifest)) {
+        if (file.assets) {
+          file.assets = file.assets.filter(
+            (asset) => buildManifest[asset]?.resourceType !== 'image',
+          );
+        }
+      }
+    },
+  },
   experimental: {
     typedPages: true,
+    // 不做 SSG；关闭运行时 payloadExtraction，避免 SWR 路由拆分 _payload.json 引发双倍回源与缓存脑裂。
+    payloadExtraction: false,
   },
   css: ['~/assets/css/reset.css', '~/assets/css/layout.css'],
   components: [
@@ -86,8 +125,16 @@ export default defineNuxtConfig({
       icons: [...new Set([...VUETIFY_ICON_ALIAS_NAMES, ...Object.values(TIP_CUSTOM_ICONS)])],
     },
   },
-  nitro:
-    devApiProxyTarget !== undefined
+  nitro: {
+    storage: {
+      cache: {
+        driver: 'lru-cache',
+        max: 500,
+        maxSize: 64 * 1024 * 1024,
+        maxEntrySize: 4 * 1024 * 1024,
+      },
+    },
+    ...(devApiProxyTarget !== undefined
       ? {
           devProxy: {
             '/api': {
@@ -105,7 +152,8 @@ export default defineNuxtConfig({
             },
           },
         }
-      : {},
+      : {}),
+  },
 
   vite: {
     optimizeDeps: {
@@ -141,9 +189,37 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
-    '/': { redirect: { to: '/manga', statusCode: 301 } },
+    // L1 SWR 公开页
+    '/manga': L1_LIST_SWR_RULE,
+    '/novel': L1_LIST_SWR_RULE,
+    '/manga/*': L1_DETAIL_SWR_RULE,
+    '/novel/*': L1_DETAIL_SWR_RULE,
+    '/classify': L1_DETAIL_SWR_RULE,
+    '/classify/*': L1_DETAIL_SWR_RULE,
+
+    // L2 CSR 交互与阅读器壳页
+    '/manga/chapter/*': L2_CSR_SHELL_RULE,
+    '/novel/chapter/*': L2_CSR_SHELL_RULE,
+    '/search': L2_CSR_SHELL_RULE,
+    '/shelf': L2_CSR_SHELL_RULE,
+    '/setting': L2_CSR_SHELL_RULE,
+    '/contact': L2_CSR_SHELL_RULE,
+
+    // SEO 协议、PWA 固定路径文件与永久重定向（UI 素材归 app/assets/，由 Nuxt 内置 /_nuxt/** 1 年 immutable 托管）
+    '/robots.txt': L1_SEO_SWR_RULE,
+    '/sitemap.xml': L1_SEO_SWR_RULE,
+
+    '/icons/**': { headers: STATIC_ASSET_CACHE_HEADERS },
+    '/favicon.ico': { headers: DAILY_CACHE_HEADERS },
+    '/manifest.json': { headers: DAILY_CACHE_HEADERS },
+
+    '/': {
+      redirect: { to: '/manga', statusCode: 301 },
+      headers: DAILY_CACHE_HEADERS,
+    },
     '/apple-touch-icon.png': {
       redirect: { to: '/icons/apple-touch-icon.png', statusCode: 301 },
+      headers: DAILY_CACHE_HEADERS,
     },
   },
 
@@ -152,6 +228,13 @@ export default defineNuxtConfig({
       htmlAttrs: {
         lang: 'zh-CN',
       },
+      script: [
+        {
+          key: 'moelian-theme-boot',
+          textContent: buildThemeBootScript(),
+          tagPriority: 'critical',
+        },
+      ],
       meta: [
         { name: 'theme-color', content: '#ffffff' },
         { name: 'format-detection', content: 'telephone=no' },

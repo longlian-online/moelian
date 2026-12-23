@@ -6,7 +6,6 @@ const props = defineProps<{
   items: Array<UserShelfItem>;
   editing: boolean;
   selectedIds: Set<number>;
-  compact: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -24,13 +23,7 @@ const resolveProgressSubtext = (index: number, fallbackAuthor: string): string =
 </script>
 
 <template>
-  <BookshelfDisplay
-    :works
-    :mobile="compact"
-    :editing
-    :selected-ids
-    @select:toggle="emit('select:toggle', $event)"
-  >
+  <BookshelfDisplay :works :editing :selected-ids @select:toggle="emit('select:toggle', $event)">
     <template #bookOverlay="{ work, index }">
       <span
         v-if="editing"

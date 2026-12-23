@@ -5,7 +5,10 @@ import { PublicFeedbackSubmitBodySchema } from '@moelian/contracts/public';
 
 defineOptions({ name: 'SiteFeedbackPage' });
 definePageMeta({ layoutClass: 'contact-layout' });
-useSeoMeta({ title: `意见反馈 - ${siteMeta.name}` });
+useSeoMeta({
+  robots: SEO_ROBOTS.noindex,
+  title: `意见反馈 - ${siteMeta.name}`,
+});
 
 const tip = useTip();
 const publicApi = usePublicApi();

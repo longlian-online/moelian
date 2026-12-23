@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ReaderThemeKey } from '~/composables/useReaderTheme';
+import type { ReaderThemeKey } from '~/utils/readerTheme';
 
 defineProps<{ closable?: boolean; embedded?: boolean }>();
 const emit = defineEmits<{ close: [] }>();

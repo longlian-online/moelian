@@ -1,5 +1,8 @@
 <script setup lang="ts">
 const route = useRoute();
+const nuxtError = useError();
+const { trackSearchSubmit } = useAnalytics();
+const activeQuery = useHydratedRouteQuery();
 const router = useRouter();
 const workListLoading = useState<boolean>('work-list-loading', () => false);
 const authStore = useUserAuthStore();
@@ -9,8 +12,11 @@ const { isMobile: compact } = useDevice();
 const searchFocused = ref(false);
 const accountMenuOpen = ref(false);
 const keepHeaderVisible = computed(() => searchFocused.value || accountMenuOpen.value);
+const DESKTOP_BAR_HEIGHT = 64;
+const MOBILE_BAR_HEIGHT = 56;
+
 const headerVisible = useScrollReveal(true, {
-  showAtTop: () => barHeight.value,
+  showAtTop: () => (compact.value ? MOBILE_BAR_HEIGHT : DESKTOP_BAR_HEIGHT),
   alwaysVisible: keepHeaderVisible,
   clampToDocument: true,
   animationFrame: true,
@@ -18,19 +24,20 @@ const headerVisible = useScrollReveal(true, {
 const { toggleDrawer } = useAppDrawer();
 const mobileSearchInput =
   useTemplateRef<Pick<HTMLInputElement, 'focus' | 'blur'>>('mobileSearchInput');
-const currentInputKey = ref(String(route.query.key ?? ''));
-const isMobileSearchPage = computed(() => compact.value && route.path === '/search');
-const barHeight = computed(() => (compact.value ? 56 : 64));
+const currentInputKey = ref(String(activeQuery.value.key ?? ''));
+const isSearchPage = computed(() => route.path === '/search');
+const isMobileSearchPage = computed(() => compact.value && isSearchPage.value);
 const currentLoading = computed(
   () => (route.path === '/manga' || route.path === '/novel') && workListLoading.value,
 );
 
 const isListPage = computed(
   () =>
-    route.path === '/search' ||
-    route.path === '/manga' ||
-    route.path === '/novel' ||
-    route.path.startsWith('/classify/'),
+    !nuxtError.value &&
+    (route.path === '/search' ||
+      route.path === '/manga' ||
+      route.path === '/novel' ||
+      route.path.startsWith('/classify/')),
 );
 let lastSyncedRouteKey: string | undefined;
 const navigateToSearch = (keyword?: string, replace = false) => {
@@ -65,7 +72,7 @@ const handleInputUpdate = (value: string | null | undefined) => {
 const handleCompositionEnd = () => {
   liveSearch.finishComposition(currentInputKey.value, isListPage.value);
 };
-watch([() => route.path, () => route.query.key], ([nextPath, nextKey], [prevPath]) => {
+watch([() => route.path, () => activeQuery.value.key], ([nextPath, nextKey], [prevPath]) => {
   const routeKey = String(nextKey ?? '');
   if (
     nextPath === prevPath &&
@@ -110,15 +117,17 @@ const handleMobileSearchBack = () => {
   }
   void navigateTo('/manga', { replace: true });
 };
-watch(
-  isMobileSearchPage,
-  async (active) => {
-    if (!active || String(route.query.key ?? '').trim()) return;
-    await nextTick();
-    mobileSearchInput.value?.focus();
-  },
-  { immediate: true },
-);
+const focusMobileSearchInput = async () => {
+  if (!isMobileSearchPage.value || String(route.query.key ?? '').trim()) return;
+  await nextTick();
+  mobileSearchInput.value?.focus();
+};
+watch(isMobileSearchPage, () => {
+  void focusMobileSearchInput();
+});
+onMounted(() => {
+  void focusMobileSearchInput();
+});
 const handleSearchSelect = () => {
   liveSearch.cancel();
   searchFocused.value = false;
@@ -129,13 +138,13 @@ const handleSearchSelect = () => {
   <VAppBar
     class="journal-bar"
     color="#fffaf1"
-    :height="barHeight"
+    :height="DESKTOP_BAR_HEIGHT"
     :class="{ 'journal-bar--hidden': !headerVisible && !keepHeaderVisible }"
     :inert="!headerVisible && !keepHeaderVisible"
     :elevation="0"
   >
-    <div class="journal-header" :class="{ 'journal-header--compact': compact }">
-      <div v-if="isMobileSearchPage" class="journal-top journal-mobile-search-bar">
+    <div class="journal-header">
+      <div v-if="isSearchPage" class="journal-top journal-mobile-search-bar journal-mobile-only">
         <VBtn
           class="journal-icon journal-mobile-back"
           icon="mdi:chevron-left"
@@ -146,7 +155,7 @@ const handleSearchSelect = () => {
         <form
           class="journal-mobile-search-form"
           role="search"
-          aria-label="站内搜索"
+          aria-label="移动端站内搜索"
           @submit.prevent="handleSearchSubmit"
         >
           <VTextField
@@ -173,38 +182,35 @@ const handleSearchSelect = () => {
           <button type="submit" class="journal-mobile-search-submit">搜索</button>
         </form>
       </div>
-      <div v-else class="journal-top">
-        <template v-if="compact">
-          <button
-            v-if="user"
-            type="button"
-            class="journal-mobile-account"
-            :aria-label="`打开抽屉菜单：${user.nickname}`"
-            @click="toggleDrawer"
-          >
-            <span class="journal-mobile-avatar" aria-hidden="true">
-              <UserAvatar :src="user.avatarUrl" :size="32" />
-            </span>
-          </button>
-          <VBtn
-            v-else
-            variant="flat"
-            :loading="authLoading"
-            :disabled="authLoading"
-            aria-label="登录"
-            title="登录"
-            class="journal-mobile-login"
-            @click="openAccountDialog('login')"
-          >
-            登录
-          </VBtn>
-        </template>
-        <NavBrand :compact />
-        <SiteSectionNav v-if="!compact" />
+      <div class="journal-top" :class="{ 'journal-desktop-only': isSearchPage }">
         <button
-          v-if="compact"
+          v-if="user"
           type="button"
-          class="journal-mobile-search-entry"
+          class="journal-mobile-account journal-mobile-only"
+          :aria-label="`打开抽屉菜单：${user.nickname}`"
+          @click="toggleDrawer"
+        >
+          <span class="journal-mobile-avatar" aria-hidden="true">
+            <UserAvatar :src="user.avatarUrl" :size="32" />
+          </span>
+        </button>
+        <VBtn
+          v-else
+          variant="flat"
+          :loading="authLoading"
+          :disabled="authLoading"
+          aria-label="登录"
+          title="登录"
+          class="journal-mobile-login journal-mobile-only"
+          @click="openAccountDialog('login')"
+        >
+          登录
+        </VBtn>
+        <NavBrand />
+        <SiteSectionNav class="journal-desktop-only" />
+        <button
+          type="button"
+          class="journal-mobile-search-entry journal-mobile-only"
           aria-label="前往搜索页"
           @click="openMobileSearchPage"
         >
@@ -214,8 +220,7 @@ const handleSearchSelect = () => {
           <VIcon icon="mdi:magnify" size="18" aria-hidden="true" />
         </button>
         <form
-          v-else
-          class="journal-search"
+          class="journal-search journal-desktop-only"
           role="search"
           aria-label="站内搜索"
           @submit.prevent="handleSearchSubmit"
@@ -234,7 +239,7 @@ const handleSearchSelect = () => {
             @select="handleSearchSelect"
           />
         </form>
-        <UserAccountMenu v-if="!compact" v-model:menu-open="accountMenuOpen" />
+        <UserAccountMenu v-model:menu-open="accountMenuOpen" class="journal-desktop-only" />
       </div>
     </div>
   </VAppBar>
@@ -280,17 +285,34 @@ const handleSearchSelect = () => {
   height: 40px;
   color: #92755f;
 }
-.journal-header--compact {
-  padding-inline: 10px 12px;
+@media (min-width: 761px) {
+  .journal-mobile-only {
+    display: none !important;
+  }
 }
-.journal-header--compact .journal-top {
-  height: 56px;
-  gap: 10px;
-}
-.journal-header--compact .journal-icon {
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
+@media (max-width: 760px) {
+  .journal-desktop-only {
+    display: none !important;
+  }
+  .journal-bar :deep(.v-toolbar__content) {
+    height: 56px !important;
+  }
+  .journal-header {
+    padding-inline: 10px 12px;
+  }
+  .journal-top {
+    height: 56px;
+    gap: 10px;
+  }
+  .journal-icon {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+  }
+  .journal-header :deep(.brand-moelian) {
+    width: 86px;
+    height: 34px;
+  }
 }
 .journal-mobile-login {
   flex: 0 0 36px;
@@ -363,9 +385,6 @@ const handleSearchSelect = () => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.journal-mobile-search-bar {
-  gap: 6px;
-}
 .journal-mobile-back {
   margin-left: -6px;
 }
@@ -415,7 +434,7 @@ const handleSearchSelect = () => {
   border-radius: 4px;
 }
 @media (max-width: 360px) {
-  .journal-header--compact :deep(.brand-moelian) {
+  .journal-header :deep(.brand-moelian) {
     width: 74px;
     height: 28px;
   }

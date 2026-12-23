@@ -99,10 +99,11 @@ onBeforeUnmount(() => motion?.cancel());
               <img
                 class="bookmark-base-image"
                 :class="{ 'bookmark-image-hidden': basePending || baseFailed }"
-                :src="publicAssets.bookmarkBase"
+                src="~/assets/bookmarks/base.webp"
                 alt=""
                 width="820"
                 height="1918"
+                loading="lazy"
                 @load="basePending = false"
                 @error="
                   basePending = false;
@@ -118,6 +119,7 @@ onBeforeUnmount(() => motion?.cancel());
                 alt=""
                 width="600"
                 height="600"
+                loading="lazy"
                 @load="artworkPending = false"
                 @error="
                   artworkPending = false;

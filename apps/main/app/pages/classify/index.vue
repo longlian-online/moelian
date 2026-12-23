@@ -7,30 +7,68 @@ definePageMeta({
   layoutClass: 'classify-layout',
 });
 
+const { data, pending: isPending, error } = await usePublicTags();
+
+watch(
+  error,
+  (err) => {
+    if (err) {
+      showError(
+        createError({
+          status: 503,
+          statusText: 'Service Unavailable',
+          message: '服务暂时不可用',
+        }),
+      );
+    }
+  },
+  { immediate: true },
+);
+
 useSeoMeta({
+  robots: SEO_ROBOTS.index,
   title: `分类 - ${siteMeta.name}`,
   description: '浏览所有作品分类，发现不同类型的作品。',
 });
 
-const { themeConfig } = useSiteTheme();
-const { data, pending: isPending, error, refresh } = await usePublicTags();
-
+const CATEGORY_SKELETON_COUNT = 6;
 const categories = computed(() => data.value ?? []);
 </script>
 
 <template>
   <div class="category-page">
     <div class="gallery-container">
-      <div v-if="isPending" class="state-container">
-        <VProgressCircular indeterminate color="primary" />
-      </div>
-
-      <NetworkErrorState
-        v-else-if="error"
-        :retrying="isPending"
-        @retry="refresh()"
-        @home="navigateTo('/manga')"
-      />
+      <ul
+        v-if="isPending"
+        class="category-grid"
+        role="status"
+        aria-busy="true"
+        aria-label="正在加载分类"
+      >
+        <li
+          v-for="slot in CATEGORY_SKELETON_COUNT"
+          :key="slot"
+          class="category-entry"
+          :class="{ 'category-entry--skeleton-desktop-only': slot > 3 }"
+          aria-hidden="true"
+        >
+          <div class="cat-card cat-card--skeleton">
+            <svg class="cat-ears" aria-hidden="true" viewBox="0 0 180 44">
+              <path
+                d="M6 44C9 33 9 13 16 7C22 1 29 5 36 12C45 21 53 34 61 44ZM116 44C125 34 135 19 145 11C152 5 159 5 163 10C169 17 169 33 174 44Z"
+              />
+            </svg>
+            <svg class="cat-tail" aria-hidden="true" viewBox="0 0 92 52">
+              <path d="M8 4C12 26 24 42 45 44C63 46 77 35 80 23C83 12 76 9 71 14" />
+            </svg>
+            <div class="tag-caption">
+              <span class="tag-skeleton-name moelian-skeleton" />
+              <span class="tag-skeleton-count moelian-skeleton" />
+            </div>
+            <div class="tag-cover-box moelian-skeleton" />
+          </div>
+        </li>
+      </ul>
 
       <div v-else-if="categories.length === 0" class="state-container">
         <VIcon icon="mdi:tag-off" size="64" color="grey" />
@@ -53,7 +91,7 @@ const categories = computed(() => data.value ?? []);
               <span class="tag-count">{{ category.workTotal }} 部作品</span>
             </div>
             <div class="tag-cover-box" aria-hidden="true">
-              <img :src="themeConfig.orangeLogo" alt="" class="tag-cover-mark" />
+              <SiteThemeImage variant="orange" class="tag-cover-mark" />
               <VImg
                 v-if="category.coverUrl"
                 :src="category.coverUrl"
@@ -123,6 +161,29 @@ const categories = computed(() => data.value ?? []);
   color: #533b2f;
   text-decoration: none;
   transform: rotate(3deg);
+}
+
+.cat-card--skeleton {
+  pointer-events: none;
+}
+
+.cat-card--skeleton .tag-cover-box {
+  background: var(--moelian-skeleton-base);
+}
+
+.tag-skeleton-name {
+  flex: 0 1 46%;
+  height: clamp(1.45rem, 2.6vw, 1.8rem);
+  margin-block: 0.25rem;
+  border-radius: 6px;
+}
+
+.tag-skeleton-count {
+  flex: none;
+  width: 64px;
+  height: 24px;
+  margin-inline-start: auto;
+  border-radius: 5px 11px 11px 5px;
 }
 
 .cat-card:focus-visible {
@@ -226,7 +287,7 @@ const categories = computed(() => data.value ?? []);
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .category-entry:hover .cat-card {
+  .category-entry:hover .cat-card:not(.cat-card--skeleton) {
     z-index: 1;
     transform: translateY(-11px) rotate(5deg) scale(1.025);
     filter: drop-shadow(8px 14px 9px #80604442);
@@ -265,6 +326,10 @@ const categories = computed(() => data.value ?? []);
     gap: 84px;
     max-width: 440px;
     padding-inline: 17px 21px;
+  }
+
+  .category-entry--skeleton-desktop-only {
+    display: none;
   }
 }
 </style>

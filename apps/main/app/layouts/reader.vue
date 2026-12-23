@@ -2,7 +2,6 @@
 defineSlots<{ default(): unknown }>();
 defineOptions({ name: 'ReaderLayout' });
 
-const { isMobile } = useDevice();
 const accountDialogStore = useUserAccountDialogStore();
 const route = useRoute();
 useLayoutRootSurface();
@@ -10,9 +9,8 @@ useLayoutRootSurface();
 
 <template>
   <VApp
-    data-site-theme="default"
     :class="{
-      'mobile-novel-reader-layout': isMobile && route.meta.readerTheme === 'novel',
+      'novel-reader-layout': route.meta.readerTheme === 'novel',
       'manga-reader-layout': route.meta.readerTheme === 'manga',
     }"
   >

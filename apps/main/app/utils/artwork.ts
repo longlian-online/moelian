@@ -1,6 +1,15 @@
+const artworkModules = import.meta.glob<string>('../assets/bookmarks/art-*.webp', {
+  eager: true,
+  import: 'default',
+});
+
+export const BOOKMARK_ARTWORKS: ReadonlyArray<string> = Object.entries(artworkModules)
+  .toSorted(([left], [right]) => left.localeCompare(right))
+  .map(([, src]) => src);
+
 export const getRandomArtwork = (): string => {
-  const index = Math.floor(Math.random() * publicAssets.artworks.length);
-  return publicAssets.artworks[index] ?? publicAssets.artworks[0] ?? '';
+  const index = Math.floor(Math.random() * BOOKMARK_ARTWORKS.length);
+  return BOOKMARK_ARTWORKS[index] ?? BOOKMARK_ARTWORKS[0] ?? '';
 };
 
 /** 选图结果写入可序列化状态，同一位置在水合和重渲染时复用。 */

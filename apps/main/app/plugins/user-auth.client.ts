@@ -1,11 +1,11 @@
+import { onAfterHydration } from '~/lib/hydration';
+
 const VISIBILITY_RESYNC_COOLDOWN_MS = 30_000;
 
 export default defineNuxtPlugin((nuxtApp) => {
   const authStore = useUserAuthStore();
   const shelfStore = useUserShelfStore();
-  let started = false;
   let lastSyncedAt = 0;
-  let stopListeners: (() => void) | undefined;
 
   const stopUserWatch = watch(
     () => authStore.user?.id ?? null,
@@ -21,9 +21,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     void nuxtApp.runWithContext(() => authStore.refresh({ silent }));
   };
 
-  const start = () => {
-    if (started) return;
-    started = true;
+  const stopHydrationListeners = onAfterHydration(nuxtApp, () => {
     syncSession(false);
 
     const unsubscribeChannel = authStore.subscribeAuthChange(() => {
@@ -37,22 +35,16 @@ export default defineNuxtPlugin((nuxtApp) => {
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    stopListeners = () => {
+    return () => {
       unsubscribeChannel();
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  };
-
-  // 等首屏水合彻底完成后再拉取会话，避免 SSR 游客态与客户端登录态产生水合冲突。
-  nuxtApp.hooks.hookOnce('app:suspense:resolve', start);
-  nuxtApp.hooks.hookOnce('app:mounted', () => {
-    if (!nuxtApp.isHydrating) start();
   });
 
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
       stopUserWatch();
-      stopListeners?.();
+      stopHydrationListeners();
     });
   }
 });

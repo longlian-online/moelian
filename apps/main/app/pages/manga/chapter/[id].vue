@@ -2,6 +2,7 @@
 import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkDetail } from '@moelian/contracts/public';
+import type { ReadingGuideMode } from '~/lib/preferences';
 import {
   fetchChapterContentClientCached,
   prefetchNextChapter,
@@ -63,10 +64,6 @@ useRootSurfaceOverride(() => {
     ? ROOT_SURFACE_PRESETS.notFound
     : ROOT_SURFACE_PRESETS.networkError;
 });
-const requestEvent = useRequestEvent();
-if (import.meta.server && requestEvent) {
-  watch(chapterStatus, (code) => setResponseStatus(requestEvent, code), { immediate: true });
-}
 
 const { isMobile } = useDevice();
 const preloadPolicy = useReaderPreloadPolicy();
@@ -93,6 +90,7 @@ const shareUrl = ref('');
 const chapterWork = computed(() => chapter.value?.work);
 const workPath = computed(() => (chapterWork.value ? `/manga/${chapterWork.value.id}` : '/manga'));
 const tip = useTip();
+const { trackWorkShare } = useAnalytics();
 let sharing = false;
 const openShare = async () => {
   if (sharing || !chapterWork.value) return;
@@ -143,19 +141,13 @@ const showPageBoundary = (edge: 'start' | 'end') => {
 };
 
 const settingsStore = useSettingsStore();
-const { pageLayout, scrollDirection, readingMode } = storeToRefs(settingsStore);
+const { pageLayout, scrollDirection, readingMode, seenReadingGuides } = storeToRefs(settingsStore);
 
 const doublePageActive = computed(() => pageLayout.value && !isMobile.value);
 const verticalReader = computed(() => !doublePageActive.value && !scrollDirection.value);
-type ReadingGuideMode = 'vertical' | 'horizontal' | 'double';
 const readingGuideMode = computed<ReadingGuideMode>(() => {
   if (doublePageActive.value) return 'double';
   return verticalReader.value ? 'vertical' : 'horizontal';
-});
-const seenReadingGuides = useCookie<Array<ReadingGuideMode>>('manga-reading-guides', {
-  default: () => [],
-  maxAge: 60 * 60 * 24 * 365,
-  sameSite: 'lax',
 });
 const hasSeenReadingGuide = computed(() =>
   seenReadingGuides.value.includes(readingGuideMode.value),
@@ -164,14 +156,10 @@ const showReadingGuide = computed({
   get: () => !settingsOpen.value && !shareOpen.value && !hasSeenReadingGuide.value,
   set: (visible) => {
     if (!visible && !hasSeenReadingGuide.value) {
-      seenReadingGuides.value = [...seenReadingGuides.value, readingGuideMode.value];
+      settingsStore.markReadingGuideSeen(readingGuideMode.value);
     }
   },
 });
-
-const readerWidth = computed(() =>
-  isMobile.value ? '100%' : doublePageActive.value ? '80%' : '50%',
-);
 
 provideMangaReaderContext({
   readerMenu,
@@ -179,7 +167,6 @@ provideMangaReaderContext({
   toggleFullscreen,
   topVisible,
   chapterId,
-  readerWidth,
   doublePageActive,
   scrollDirection,
   readingMode,
@@ -365,8 +352,7 @@ useHead(() => {
 });
 
 useSeoMeta({
-  robots: () =>
-    chapterStatus.value === 200 ? 'index, follow, max-image-preview:large' : 'noindex, follow',
+  robots: SEO_ROBOTS.noindex,
   title: () => chapterSeoTitle.value,
   description: () => chapterSeoDescription.value,
   ogTitle: () => chapterSeoTitle.value,
@@ -379,20 +365,16 @@ useSeoMeta({
     <MangaPageSkeleton />
   </div>
   <NotFoundState v-else-if="chapterStatus === 404" @home="navigateTo('/manga')" />
-  <ClientOnly v-else-if="chapterStatus === 200">
-    <template #fallback>
-      <div class="manga-chapter-loading"><MangaPageSkeleton /></div>
-    </template>
+  <template v-else-if="chapterStatus === 200">
     <Transition name="reader-top">
       <VContainer
         v-if="topVisible || readerMenu || showReadingGuide"
         tag="header"
-        class="manga-reader-top"
+        class="manga-reader-top manga-reader-frame"
         :class="{
+          'manga-reader-frame--double': doublePageActive,
           'manga-reader-top--behind-dialog': settingsOpen || shareOpen || showReadingGuide,
         }"
-        :fluid="isMobile"
-        :width="readerWidth"
       >
         <VBtn icon="mdi:chevron-left" variant="text" :to="workPath" aria-label="返回作品详情" />
         <div class="manga-reader-title">{{ chapterWork?.title }}</div>
@@ -420,7 +402,7 @@ useSeoMeta({
       v-model="showReadingGuide"
       :vertical="verticalReader"
       :right-to-left="readingMode"
-      :width="readerWidth"
+      :double-page="doublePageActive"
     />
     <div :key="`${String(route.params.id)}:${readerRestoreKey}`" class="manga-reader-surface">
       <MangaDoublePageReader
@@ -464,8 +446,8 @@ useSeoMeta({
       />
       <div
         v-if="showFloatingClassification && classificationScene && chapterWork"
-        class="manga-classification-floating"
-        :style="{ width: readerWidth }"
+        class="manga-classification-floating manga-reader-frame"
+        :class="{ 'manga-reader-frame--double': doublePageActive }"
       >
         <ReaderClassificationPrompt
           compact
@@ -476,7 +458,7 @@ useSeoMeta({
         />
       </div>
     </div>
-  </ClientOnly>
+  </template>
   <NetworkErrorState
     v-else
     message="获取章节内容失败，请稍后重试。"

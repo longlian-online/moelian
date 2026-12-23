@@ -20,7 +20,6 @@ const parseTab = (value: unknown): SearchTab => {
 
 const route = useRoute();
 const publicApi = usePublicApi();
-const { isMobile } = useDevice();
 const { themeConfig } = useSiteTheme();
 
 const activeTab = computed<SearchTab>(() => parseTab(route.query.tab));
@@ -69,6 +68,7 @@ const requestSearchPage = (page: number, signal?: AbortSignal): Promise<PublicWo
   const key = activeKey.value;
   if (!key) return Promise.resolve({ total: 0, items: [] });
   return fetchWorkPage(
+    publicApi,
     {
       page,
       contentType: selectedContentType.value,
@@ -152,6 +152,7 @@ const activeTabLabel = computed(
 );
 
 useSeoMeta({
+  robots: SEO_ROBOTS.noindex,
   title: () =>
     activeKey.value
       ? `搜索「${activeKey.value}」 - ${siteMeta.name}`
@@ -164,7 +165,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <div class="search-page" :class="{ 'search-page--mobile': isMobile }">
+  <div class="search-page">
     <div class="search-tabs-bar">
       <div class="search-tabs" role="tablist" aria-label="搜索范围">
         <button
@@ -267,7 +268,6 @@ useSeoMeta({
             content-type="manga"
             title="大家都在看 · 漫画"
             :heading="activeTab === 'all' ? '大家都在看 · 漫画' : '大家都在看'"
-            :mobile="isMobile"
             :pending="popularMangaStatus === 'idle' || popularMangaStatus === 'pending'"
             :error="popularMangaError"
             @retry="refreshPopularManga()"
@@ -278,7 +278,6 @@ useSeoMeta({
             content-type="novel"
             title="大家都在看 · 小说"
             :heading="activeTab === 'all' ? '大家都在看 · 小说' : '大家都在看'"
-            :mobile="isMobile"
             :pending="popularNovelStatus === 'idle' || popularNovelStatus === 'pending'"
             :error="popularNovelError"
             @retry="refreshPopularNovel()"

@@ -29,7 +29,7 @@ defineSlots<{ chapterEnd?(): unknown }>();
 const BOTTOM_THRESHOLD_PX = 24;
 const SCROLL_DIRECTION_DELTA_PX = 4;
 const FALLBACK_CONTAINER_WIDTH_PX = 720;
-// 与模板桌面端 width: 50% 对齐，供首帧 DOM 尚未测量时估算页高。
+// 与 .manga-reader-frame 桌面端 50% 宽度对齐，供首帧 DOM 尚未测量时估算页高。
 const DESKTOP_CONTAINER_WIDTH_RATIO = 0.5;
 const FALLBACK_VIEWPORT_HEIGHT_PX = 900;
 
@@ -409,7 +409,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <VContainer ref="containerRef" :style="{ width: !isMobile ? '50%' : '100%' }" class="pa-0">
+  <VContainer ref="containerRef" class="pa-0 manga-reader-frame">
     <VSheet color="transparent" @contextmenu.prevent="sheet = !sheet">
       <div
         v-for="(page, index) in props.pages"

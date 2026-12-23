@@ -5,7 +5,7 @@
 <style scoped>
 @font-face {
   font-family: 'Moelian Tagline';
-  src: url('/fonts/footer-tagline.woff2') format('woff2');
+  src: url('~/assets/fonts/footer-tagline.woff2') format('woff2');
   font-style: normal;
   font-weight: 400;
   font-display: swap;

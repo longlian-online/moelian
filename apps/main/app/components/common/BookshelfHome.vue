@@ -1,34 +1,43 @@
 <script setup lang="ts">
 import { ContentType } from '@moelian/contracts/common';
 
-const props = defineProps<{ contentType: 'manga' | 'novel'; mobile?: boolean }>();
+const props = defineProps<{ contentType: 'manga' | 'novel' }>();
+const { isMobile } = useDevice();
 // 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
 const route = useRoute();
+const publicApi = usePublicApi();
+const activeQuery = useHydratedRouteQuery();
 const apiContentType = computed(() =>
   props.contentType === 'manga' ? ContentType.Manga : ContentType.Novel,
 );
 const selectedTags = computed(() => {
-  const tags = route.query.tags;
+  const tags = activeQuery.value.tags;
   return (Array.isArray(tags) ? tags : [tags]).filter((tag): tag is string => Boolean(tag));
 });
-const searchKey = computed(() => String(route.query.key ?? ''));
+const searchKey = computed(() => String(activeQuery.value.key ?? ''));
+const hasQueryFilter = computed(
+  () => searchKey.value.trim().length > 0 || selectedTags.value.length > 0,
+);
 const selectCategory = (tag: string | undefined) =>
   navigateTo({ path: route.path, query: { ...route.query, tags: tag } });
 const clearFilters = () => navigateTo({ path: route.path });
 
-const listKey = computed(() => `${props.contentType}-list-data-${JSON.stringify(route.query)}`);
+const filterSignature = computed(() =>
+  hasQueryFilter.value ? JSON.stringify([selectedTags.value, searchKey.value]) : 'canonical',
+);
+const listKey = computed(() => `${props.contentType}-list-data-${filterSignature.value}`);
 const {
   data: firstPage,
   pending: listPending,
   status: listStatus,
   error: listError,
-  refresh,
 } = await useAsyncData(
   listKey,
   (_, { signal }) =>
     fetchWorkPage(
+      publicApi,
       {
         page: 1,
         contentType: apiContentType.value,
@@ -40,6 +49,26 @@ const {
     ),
   { lazy: true },
 );
+
+watch(
+  listError,
+  (err) => {
+    if (err) {
+      showError(
+        createError({
+          status: 503,
+          statusText: 'Service Unavailable',
+          message: '服务暂时不可用',
+        }),
+      );
+    }
+  },
+  { immediate: true },
+);
+
+useSeoMeta({
+  robots: () => (hasQueryFilter.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),
+});
 
 const workListLoading = useState<boolean>('work-list-loading', () => false);
 if (import.meta.client) {
@@ -55,9 +84,6 @@ if (import.meta.client) {
   });
 }
 
-const hasActiveFilter = computed(
-  () => searchKey.value.trim().length > 0 || selectedTags.value.length > 0,
-);
 const emptyDescription = computed(() =>
   searchKey.value.trim().length > 0
     ? `请尝试更换关键词「${searchKey.value.trim()}」或清除筛选后再次查找。`
@@ -77,11 +103,12 @@ const {
   loadMore: loadMoreWorks,
 } = useWorkPagination({
   firstPage,
-  resetKey: () => JSON.stringify([props.contentType, route.query]),
+  resetKey: () => `${props.contentType}:${filterSignature.value}`,
   pending: listLoading,
   keepPreviousData: true,
   requestPage: (page, signal) =>
     fetchWorkPage(
+      publicApi,
       {
         page,
         contentType: apiContentType.value,
@@ -95,35 +122,22 @@ const {
 const displayedEmpty = useSettledValue(
   () => ({
     description: emptyDescription.value,
-    hasActiveFilter: hasActiveFilter.value,
+    hasActiveFilter: hasQueryFilter.value,
   }),
   isRefreshing,
 );
 </script>
 
 <template>
-  <VContainer
-    fluid
-    class="shelf-page"
-    :class="{
-      'shelf-page--mobile': props.mobile,
-    }"
-  >
-    <MobileCategoryShortcuts v-if="props.mobile" :selected-tags @select="selectCategory" />
+  <VContainer fluid class="shelf-page">
+    <div class="shelf-shortcuts-host">
+      <div class="shelf-shortcuts-slot">
+        <MobileCategoryShortcuts v-if="isMobile" :selected-tags @select="selectCategory" />
+      </div>
+    </div>
     <VRow class="justify-center content-row">
       <VCol>
-        <NetworkErrorState
-          v-if="listError"
-          :retrying="listPending"
-          @retry="refresh()"
-          @home="navigateTo(`/${props.contentType}`)"
-        />
-        <BookshelfDisplay
-          v-else-if="showInitialLoading"
-          :works="[]"
-          :mobile="props.mobile"
-          loading
-        />
+        <BookshelfDisplay v-if="showInitialLoading" :works="[]" loading />
 
         <EmptyState
           v-else-if="totalItems === 0"
@@ -144,7 +158,7 @@ const displayedEmpty = useSettledValue(
             :aria-busy="isRefreshing"
             @load="loadMoreWorks"
           >
-            <BookshelfDisplay :works="cards" :mobile="props.mobile" />
+            <BookshelfDisplay :works="cards" />
           </WorkInfiniteScroll>
         </template>
       </VCol>
@@ -156,8 +170,22 @@ const displayedEmpty = useSettledValue(
 .shelf-page {
   padding: 0;
 }
-.shelf-page--mobile {
-  --shelf-header-height: 0px;
+.shelf-shortcuts-host {
+  display: none;
+}
+@media (max-width: 760px) {
+  .shelf-page {
+    --shelf-header-height: 0px;
+  }
+  .shelf-shortcuts-host {
+    display: block;
+    container-type: inline-size;
+  }
+  /* 与 MobileCategoryShortcuts 首行高度公式对齐，保证移动端水合挂载快捷分类零 CLS。 */
+  .shelf-shortcuts-slot {
+    min-height: calc(35px + 1.21875rem + clamp(0px, calc((100cqi - 20px) / 6 - 14px), 56px));
+    background: #f8efe1;
+  }
 }
 .shelf-page > .content-row {
   margin: 0;

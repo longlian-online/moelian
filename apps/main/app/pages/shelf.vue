@@ -243,7 +243,7 @@ onMounted(() => {
 
 useSeoMeta({
   title: () => `${tabState.value.title} - ${siteMeta.name}`,
-  robots: 'noindex, follow',
+  robots: SEO_ROBOTS.noindex,
 });
 </script>
 
@@ -339,7 +339,7 @@ useSeoMeta({
       </button>
     </section>
 
-    <div class="shelf-body" :class="{ 'shelf-body--compact': compact }">
+    <div class="shelf-body">
       <ShelfSortDrawer
         v-if="!isHistory && user"
         v-model:open="sortDrawerOpen"
@@ -349,85 +349,77 @@ useSeoMeta({
         @select="handleSelectSort"
       />
 
-      <ClientOnly>
-        <div v-if="authLoading || !authHydrated" class="shelf-loading-box">
-          <VProgressCircular indeterminate color="#c47c4e" size="32" />
-        </div>
+      <div v-if="authLoading || !authHydrated" class="shelf-loading-box">
+        <VProgressCircular indeterminate color="#c47c4e" size="32" />
+      </div>
 
-        <EmptyState
-          v-else-if="!user"
-          :title="isHistory ? '登录后查看历史' : '登录后使用书架'"
-          description="同步收藏与阅读进度"
-          action-label="立即登录"
-          @action="openDialog('login')"
+      <EmptyState
+        v-else-if="!user"
+        :title="isHistory ? '登录后查看历史' : '登录后使用书架'"
+        description="同步收藏与阅读进度"
+        action-label="立即登录"
+        @action="openDialog('login')"
+      />
+
+      <template v-else-if="showInitialLoading">
+        <UserHistoryList v-if="isHistory" :items="[]" loading />
+        <BookshelfDisplay v-else :works="[]" loading />
+      </template>
+
+      <NetworkErrorState
+        v-else-if="tabState.error"
+        :message="tabState.error"
+        :retrying="tabState.loading"
+        home-label="返回漫画书架"
+        @retry="loadCurrentTab"
+        @home="navigateTo('/manga')"
+      />
+
+      <div
+        v-else-if="visibleIds.length > 0"
+        class="shelf-content moelian-refresh-fade"
+        :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+        :aria-busy="isRefreshing"
+      >
+        <UserHistoryList
+          v-if="isHistory"
+          :items="historyItems"
+          :editing
+          :selected-ids
+          @select:toggle="toggleSelect"
         />
-
-        <div v-else-if="showInitialLoading" class="shelf-loading-box">
-          <VProgressCircular indeterminate color="#c47c4e" size="32" />
-        </div>
-
-        <NetworkErrorState
-          v-else-if="tabState.error"
-          :message="tabState.error"
-          :retrying="tabState.loading"
-          home-label="返回漫画书架"
-          @retry="loadCurrentTab"
-          @home="navigateTo('/manga')"
-        />
-
-        <div
-          v-else-if="visibleIds.length > 0"
-          class="shelf-content moelian-refresh-fade"
-          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
-          :aria-busy="isRefreshing"
-        >
-          <UserHistoryList
-            v-if="isHistory"
-            :items="historyItems"
-            :editing
-            :selected-ids
-            @select:toggle="toggleSelect"
-          />
-          <UserShelfGrid
-            v-else
-            :items="shelfItems"
-            :editing
-            :selected-ids
-            :compact
-            @select:toggle="toggleSelect"
-          />
-
-          <nav v-if="tabState.pageCount > 1" class="shelf-pagination" aria-label="分页导航">
-            <VPagination
-              :model-value="tabState.page"
-              :length="tabState.pageCount"
-              :total-visible="compact ? 5 : 7"
-              density="comfortable"
-              rounded="circle"
-              active-color="#ae604e"
-              color="#7a5c47"
-              @update:model-value="handlePageChange"
-            />
-          </nav>
-        </div>
-
-        <EmptyState
+        <UserShelfGrid
           v-else
-          class="moelian-refresh-fade"
-          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
-          :aria-busy="isRefreshing"
-          :title="displayedEmpty.title"
-          :action-label="displayedEmpty.filter === 'all' ? '去逛逛' : '查看全部'"
-          :action-to="displayedEmpty.filter === 'all' ? '/manga' : undefined"
-          @action="selectFilter('all')"
+          :items="shelfItems"
+          :editing
+          :selected-ids
+          @select:toggle="toggleSelect"
         />
 
-        <template #fallback>
-          <div class="shelf-loading-box">
-            <VProgressCircular indeterminate color="#c47c4e" size="32" />
-          </div>
-        </template>
-      </ClientOnly>
+        <nav v-if="tabState.pageCount > 1" class="shelf-pagination" aria-label="分页导航">
+          <VPagination
+            :model-value="tabState.page"
+            :length="tabState.pageCount"
+            :total-visible="compact ? 5 : 7"
+            density="comfortable"
+            rounded="circle"
+            active-color="#ae604e"
+            color="#7a5c47"
+            @update:model-value="handlePageChange"
+          />
+        </nav>
+      </div>
+
+      <EmptyState
+        v-else
+        class="moelian-refresh-fade"
+        :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+        :aria-busy="isRefreshing"
+        :title="displayedEmpty.title"
+        :action-label="displayedEmpty.filter === 'all' ? '去逛逛' : '查看全部'"
+        :action-to="displayedEmpty.filter === 'all' ? '/manga' : undefined"
+        @action="selectFilter('all')"
+      />
     </div>
 
     <div v-if="editing && user" class="shelf-bulk-bar">
@@ -536,10 +528,6 @@ useSeoMeta({
   flex: 1;
   display: flex;
   flex-direction: column;
-}
-
-.shelf-body--compact {
-  --shelf-header-height: 0px;
 }
 
 .shelf-body :deep(.shelf-display) {
@@ -718,6 +706,9 @@ useSeoMeta({
 @media (max-width: 760px) {
   .shelf-page {
     min-height: calc(100svh - 56px);
+  }
+  .shelf-body {
+    --shelf-header-height: 0px;
   }
   .shelf-head {
     display: grid;

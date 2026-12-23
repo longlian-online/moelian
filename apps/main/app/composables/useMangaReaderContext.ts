@@ -6,7 +6,6 @@ export interface MangaReaderContext {
   toggleFullscreen: () => void;
   topVisible: Ref<boolean>;
   chapterId: ComputedRef<number>;
-  readerWidth: ComputedRef<string>;
   doublePageActive: ComputedRef<boolean>;
   scrollDirection: Ref<boolean>;
   readingMode: Ref<boolean>;
