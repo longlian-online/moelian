@@ -80,6 +80,19 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 - **非全局记录不入 Pinia**：非响应式日志（[readerClassificationStorage.ts](../../apps/main/app/utils/readerClassificationStorage.ts) 最多 200 条提交去重）、单组件几何坐标（[SiteThemePullSwitch.vue](../../apps/main/app/components/layout/SiteThemePullSwitch.vue)）与移动端专属快捷分类（[useCategoryShortcuts.ts](../../apps/main/app/composables/useCategoryShortcuts.ts)）保持独立 `localStorage` 键，避免撑大 SSR Pinia 状态树。
 - **一次性清退历史 `Path=/` Cookie**：[legacy-preference-cookies.ts](../../apps/main/app/lib/legacy-preference-cookies.ts) 仅针对 7 个历史偏好白名单键在客户端水合后迁入缺失字段并立即以 `max-age=0; path=/` 过期删除，确保已访问过的浏览器下一次请求即恢复零 `Cookie` 请求头（`moelian/main-ssr-safety` 将 `document.cookie` 严格锁死在此单一文件）。
 
+### `<head>` 同步首帧引导脚本四道硬闸门（零 FOUC 契约）
+
+> **第一性原理**：`<head>` 同步内联脚本以阻塞首帧解析换取零闪烁首帧，因此**只允许承载「共享 HTML 无法预知、决定首帧可见画布外观、可零异步同步读取、且仅靠写入 `<html>` 属性或 CSS 变量即可生效」的极轻视觉状态**。
+
+任何状态须同时满足以下四条方可进入 [theme-boot.ts](../../apps/main/shared/utils/theme-boot.ts)（由 [nuxt.config.ts](../../apps/main/nuxt.config.ts) 通过 `app.head.script` 以 `textContent` + `tagPriority: 'critical'` 同步注入，L1 SSR 与 L2 CSR 外壳统一生效）：
+
+1. **共享 HTML 与纯 CSS 无法预先决定**（如依赖 `localStorage` 或 `ssr: false` 壳页路径；能用 `@media` 解决的绝不进脚本）；
+2. **决定首帧可见画布外观**（晚到水合后会导致肉眼明显闪白、装饰闪现或挂件瞬移）；
+3. **可零异步同步读取**（`< 0.1ms` 读 `localStorage` / `location.pathname`，严禁涉及网络请求或猜 `HttpOnly` 登录态）；
+4. **仅写 `<html>` CSS 钩子，不碰框架 DOM 且不与 SSR `useHead` 抢写同一属性**（例如 `html[data-site-theme]` 仅由首帧脚本 + 水合后 `onSync` 同步，避免 Unhead 接管时回弹闪烁；拉绳比例写入独立 `<style id="moelian-pull-switch-style">`，避免被 `useHead({ htmlAttrs: { style } })` 覆写）。
+
+- **当前准入清单（仅 3 项状态 + 首屏主题双图）**：季节皮肤（`html[data-site-theme]`，驱动 [layout.css](../../apps/main/app/assets/css/layout.css) 装饰、[SiteThemePullSwitch.vue](../../apps/main/app/components/layout/SiteThemePullSwitch.vue) 红/银挂饰与 [SiteThemeImage.vue](../../apps/main/app/components/common/SiteThemeImage.vue) 纯 CSS 双图显隐）、L2 CSR 根画布底色（漫画黑底、小说/设置页 `readerTheme` 8 套底色、搜索/书架/反馈页底色，单一真源见 [theme.ts](../../apps/main/shared/constants/theme.ts)）、圣诞拉绳自定义水平位置（[SiteThemePullSwitch.vue](../../apps/main/app/components/layout/SiteThemePullSwitch.vue)）。
+
 ## 六、浮层与元信息契约
 
 - **非阻塞全局 `useTip()`**：[Tip.vue](../../apps/main/app/components/common/Tip.vue) 中的 `<VSnackbar>` 脱离导航栏 `--v-layout-top` 偏移并贴顶显示，正文区域设 `pointer-events: none`（仅关闭按钮保留 `pointer-events: auto`），避免遮挡居中弹窗顶栏按钮，也避免鼠标停留在原点击位导致 Vuetify 悬停暂停倒计时。

@@ -190,8 +190,8 @@ html.moelian-scroll-locked--scrim {
   transform: translateY(20px);
 }
 
-.site-page-layout[data-site-theme='christmas'] .bookshelf::after,
-.site-page-layout[data-site-theme='christmas'] .shelf-board::after {
+html[data-site-theme='christmas'] .site-page-layout .bookshelf::after,
+html[data-site-theme='christmas'] .site-page-layout .shelf-board::after {
   content: '';
   position: absolute;
   top: 16px;
@@ -205,24 +205,26 @@ html.moelian-scroll-locked--scrim {
   background-image: url('../themes/christmas/fairy-lights.svg');
   animation: site-theme-lights-twinkle 3.8s ease-in-out infinite;
 }
-.site-page-layout[data-site-theme='christmas']
+html[data-site-theme='christmas']
+  .site-page-layout
   .shelf-group:nth-of-type(even)
   .shelf-board--desktop::after,
-.site-page-layout[data-site-theme='christmas']
+html[data-site-theme='christmas']
+  .site-page-layout
   .shelf-pair:nth-of-type(even)
   .shelf-board--mobile::after {
   background-position-x: -110px;
   animation-delay: -1.9s;
 }
 @media (max-width: 760px) {
-  .site-page-layout[data-site-theme='christmas'] .bookshelf::after {
+  html[data-site-theme='christmas'] .site-page-layout .bookshelf::after {
     display: none;
   }
-  .site-page-layout[data-site-theme='christmas'] .shelf-board::after {
+  html[data-site-theme='christmas'] .site-page-layout .shelf-board::after {
     top: calc(100% - 6px);
   }
 }
-.site-page-layout[data-site-theme='christmas'] .shelf-board::before {
+html[data-site-theme='christmas'] .site-page-layout .shelf-board::before {
   content: '';
   position: absolute;
   top: -5px;
@@ -236,16 +238,18 @@ html.moelian-scroll-locked--scrim {
   background-image: url('../themes/christmas/shelf-snow.svg');
   filter: drop-shadow(0 2px 2px rgb(96 70 50 / 18%));
 }
-.site-page-layout[data-site-theme='christmas']
+html[data-site-theme='christmas']
+  .site-page-layout
   .shelf-group:nth-of-type(even)
   .shelf-board--desktop::before,
-.site-page-layout[data-site-theme='christmas']
+html[data-site-theme='christmas']
+  .site-page-layout
   .shelf-pair:nth-of-type(even)
   .shelf-board--mobile::before {
   background-position-x: -145px;
 }
-.site-page-layout[data-site-theme='christmas'] .shelf-bracket::before,
-.site-page-layout[data-site-theme='christmas'] .shelf-bracket::after {
+html[data-site-theme='christmas'] .site-page-layout .shelf-bracket::before,
+html[data-site-theme='christmas'] .site-page-layout .shelf-bracket::after {
   content: '';
   position: absolute;
   top: -7px;
@@ -255,22 +259,22 @@ html.moelian-scroll-locked--scrim {
   background: url('../themes/christmas/holly.svg') no-repeat center / contain;
   filter: drop-shadow(0 1px 2px rgb(89 59 39 / 22%));
 }
-.site-page-layout[data-site-theme='christmas'] .shelf-bracket::before {
+html[data-site-theme='christmas'] .site-page-layout .shelf-bracket::before {
   left: -10px;
 }
-.site-page-layout[data-site-theme='christmas'] .shelf-bracket::after {
+html[data-site-theme='christmas'] .site-page-layout .shelf-bracket::after {
   right: -10px;
   transform: scaleX(-1);
 }
-.site-page-layout[data-site-theme='christmas'] .back-to-top {
+html[data-site-theme='christmas'] .site-page-layout .back-to-top {
   border-color: #dfbeb7;
   background: #fff9f5;
   color: #b44b45;
 }
-.site-page-layout[data-site-theme='christmas'] .back-to-top .v-icon {
+html[data-site-theme='christmas'] .site-page-layout .back-to-top .v-icon {
   transition: transform 0.6s ease;
 }
-.site-page-layout[data-site-theme='christmas'] .back-to-top:hover .v-icon {
+html[data-site-theme='christmas'] .site-page-layout .back-to-top:hover .v-icon {
   transform: rotate(90deg);
 }
 @keyframes site-theme-lights-twinkle {
@@ -283,14 +287,14 @@ html.moelian-scroll-locked--scrim {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .site-page-layout[data-site-theme='christmas'] .bookshelf::after,
-  .site-page-layout[data-site-theme='christmas'] .shelf-board::after {
+  html[data-site-theme='christmas'] .site-page-layout .bookshelf::after,
+  html[data-site-theme='christmas'] .site-page-layout .shelf-board::after {
     animation: none;
   }
-  .site-page-layout[data-site-theme='christmas'] .back-to-top .v-icon {
+  html[data-site-theme='christmas'] .site-page-layout .back-to-top .v-icon {
     transition: none;
   }
-  .site-page-layout[data-site-theme='christmas'] .back-to-top:hover .v-icon {
+  html[data-site-theme='christmas'] .site-page-layout .back-to-top:hover .v-icon {
     transform: none;
   }
 }

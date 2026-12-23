@@ -10,6 +10,7 @@ interface PiniaPersistOptions<S extends StateTree = StateTree> {
   readonly sanitize: (raw: unknown) => Partial<UnwrappedState<S>>;
   readonly migrateLegacy?: () => Partial<UnwrappedState<S>> | null;
   readonly pick?: ReadonlyArray<keyof S & string>;
+  readonly onSync?: (state: UnwrappedState<S>) => void;
 }
 
 declare module 'pinia' {
@@ -104,12 +105,14 @@ export const createPiniaPersistPlugin = (config: PiniaPersistPluginConfig = {}):
       if (legacyPatch !== null && Object.keys(legacyPatch).length > 0) {
         writeSnapshot(store.$state);
       }
+      persist.onSync?.(store.$state);
     };
 
     store.$subscribe(
       (_mutation, state) => {
         if (hydrating || !hydrated) return;
         writeSnapshot(state);
+        persist.onSync?.(state);
       },
       { flush: 'sync', detached: true },
     );

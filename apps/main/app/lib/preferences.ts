@@ -1,7 +1,8 @@
+import { MAIN_PREFERENCES_STORAGE_KEY } from '#shared/constants/theme';
 import { isReaderThemeKey } from '~/utils/readerTheme';
 import type { ReaderThemeKey } from '~/utils/readerTheme';
 
-export const MAIN_PREFERENCES_STORAGE_KEY = 'moelian:main:preferences';
+export { MAIN_PREFERENCES_STORAGE_KEY };
 
 export const SETTING_KEYS = [
   'pageLayout',

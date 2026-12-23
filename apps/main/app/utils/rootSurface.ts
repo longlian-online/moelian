@@ -1,5 +1,6 @@
 import type { RouteLocationNormalizedLoaded, RouteMeta } from 'vue-router';
 
+import { L2_ROUTE_SURFACES } from '#shared/constants/theme';
 import { resolveReaderThemeSurface } from '~/utils/readerTheme';
 
 type SiteLayoutClass = NonNullable<RouteMeta['layoutClass']>;
@@ -15,11 +16,7 @@ export const ROOT_SURFACE_PRESETS = {
     background: '#f4eee4',
     colorScheme: 'light',
   },
-  mangaReader: {
-    background: '#121212',
-    pageBackground: '#121212',
-    colorScheme: 'dark',
-  },
+  mangaReader: L2_ROUTE_SURFACES.mangaReader,
   notFound: {
     background: '#fdfaf5',
     pageBackground: '#fdfaf5',
@@ -37,9 +34,9 @@ const DEFAULT_PAGE_BG = '#ffffff';
 const LAYOUT_CLASS_PAGE_BG: Record<SiteLayoutClass, string> = {
   'bookshelf-layout': '#eee3d3',
   'classify-layout': '#eee3d3',
-  'contact-layout': '#fdfaf8',
-  'search-layout': '#f9f5ee',
-  'shelf-layout': '#f9f5ee',
+  'contact-layout': L2_ROUTE_SURFACES.contact.pageBackground,
+  'search-layout': L2_ROUTE_SURFACES.search.pageBackground,
+  'shelf-layout': L2_ROUTE_SURFACES.shelf.pageBackground,
 };
 
 export const resolveRouteRootSurface = (

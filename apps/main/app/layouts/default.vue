@@ -22,12 +22,12 @@ const nuxtError = useError();
 const activeLayoutClass = computed(() => (nuxtError.value ? undefined : route.meta.layoutClass));
 const showBackToTop = computed(() => Boolean(nuxtError.value) || !route.meta.readerTheme);
 const showFooter = computed(() => Boolean(nuxtError.value) || !route.meta.hideFooter);
-const { hasSeasonalTheme, themeKey, themeConfig } = useSiteTheme();
+const { hasSeasonalTheme, themeConfig } = useSiteTheme();
 useLayoutRootSurface();
 </script>
 
 <template>
-  <VApp :data-site-theme="themeKey" :class="['site-page-layout', activeLayoutClass]">
+  <VApp :class="['site-page-layout', activeLayoutClass]">
     <ClientOnly>
       <SiteThemeAmbient v-if="themeConfig.ambientEffect === 'snow'" />
     </ClientOnly>

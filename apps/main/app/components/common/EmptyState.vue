@@ -13,13 +13,11 @@ const emit = defineEmits<{
 defineSlots<{
   action?(): unknown;
 }>();
-
-const { themeConfig } = useSiteTheme();
 </script>
 
 <template>
   <section class="empty-state" role="status">
-    <img :src="themeConfig.logo" alt="moelian" class="empty-state__logo" />
+    <SiteThemeImage variant="logo" alt="moelian" class="empty-state__logo" />
     <h2 class="empty-state__title">{{ title }}</h2>
     <p v-if="description" class="empty-state__desc">{{ description }}</p>
     <slot name="action">

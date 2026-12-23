@@ -4,7 +4,6 @@ import type { PublicTagItem } from '@moelian/contracts/public';
 const props = defineProps<{ selectedTags: Array<string> }>();
 const emit = defineEmits<{ select: [tag: string | undefined] }>();
 
-const { themeConfig } = useSiteTheme();
 const { data, status, error, refresh } = usePublicTags();
 const categories = computed(() => data.value ?? []);
 const { ready, shortcuts, visibleIds, restore, toggle } = useCategoryShortcuts(categories);
@@ -102,9 +101,8 @@ onMounted(restore);
           >
             <span class="shortcut-thumbnail" aria-hidden="true">
               <span class="shortcut-cover">
-                <img
-                  :src="themeConfig.orangeLogo"
-                  alt=""
+                <SiteThemeImage
+                  variant="orange"
                   class="shortcut-mark"
                   :class="{ 'shortcut-mark--recommendation': category.id === recommendation.id }"
                 />
@@ -211,7 +209,7 @@ onMounted(restore);
           <VListItem v-for="category in categories" :key="category.id">
             <template #prepend>
               <span class="shortcut-cover manager-cover" aria-hidden="true">
-                <img :src="themeConfig.orangeLogo" alt="" class="shortcut-mark" />
+                <SiteThemeImage variant="orange" class="shortcut-mark" />
                 <VImg v-if="category.coverUrl" :src="category.coverUrl" alt="" cover />
               </span>
             </template>

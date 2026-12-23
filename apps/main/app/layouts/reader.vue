@@ -9,7 +9,6 @@ useLayoutRootSurface();
 
 <template>
   <VApp
-    data-site-theme="default"
     :class="{
       'novel-reader-layout': route.meta.readerTheme === 'novel',
       'manga-reader-layout': route.meta.readerTheme === 'manga',

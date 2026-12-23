@@ -11,7 +11,6 @@ const props = defineProps<{
 }>();
 
 const { isMobile } = useDevice();
-const { themeConfig } = useSiteTheme();
 const validWorkId = computed(() => props.workId !== null);
 const workId = computed(() => props.workId ?? 0);
 const expectedContentType = computed(() =>
@@ -309,7 +308,7 @@ useSeoMeta({
             height="600"
           />
           <div v-if="workDetail && !pending" class="notebook-page-footer" aria-hidden="true">
-            <img :src="themeConfig.logo" class="notebook-logo" alt="" />
+            <SiteThemeImage variant="logo" class="notebook-logo" />
             <span class="notebook-page-number">01</span>
           </div>
         </div>

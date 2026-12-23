@@ -47,6 +47,7 @@ exif
 fkey
 flushables
 fontsource
+fouc
 frontmost
 healthz
 heroui
@@ -151,6 +152,7 @@ typname
 typnamespace
 typtype
 umami
+unhead
 uniquelocal
 unrs
 unstub

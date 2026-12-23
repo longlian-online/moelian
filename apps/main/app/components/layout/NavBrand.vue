@@ -1,10 +1,12 @@
-<script setup lang="ts">
-const { themeConfig } = useSiteTheme();
-</script>
-
 <template>
   <NuxtLink class="nav-brand" to="/manga" aria-label="moelian，返回首页">
-    <img class="brand-moelian" :src="themeConfig.logo" width="112" height="38" alt="moelian" />
+    <SiteThemeImage
+      variant="logo"
+      class="brand-moelian"
+      :img-width="112"
+      :img-height="38"
+      alt="moelian"
+    />
   </NuxtLink>
 </template>
 
@@ -19,7 +21,6 @@ const { themeConfig } = useSiteTheme();
   display: block;
   width: 112px;
   height: 38px;
-  object-fit: contain;
 }
 .nav-brand:focus-visible {
   outline: 2px solid #b78079;

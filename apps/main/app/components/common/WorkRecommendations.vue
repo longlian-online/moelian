@@ -17,7 +17,6 @@ const props = withDefaults(
   },
 );
 const emit = defineEmits<{ retry: [] }>();
-const { themeConfig } = useSiteTheme();
 </script>
 
 <template>
@@ -25,12 +24,7 @@ const { themeConfig } = useSiteTheme();
     <div class="detail-recommend-card recommendation-paper">
       <div class="detail-recommend-header">
         <h2 class="detail-recommend-title">
-          <img
-            class="recommendation-orange"
-            aria-hidden="true"
-            :src="themeConfig.orangeLogo"
-            alt=""
-          />
+          <SiteThemeImage variant="orange" class="recommendation-orange" aria-hidden="true" />
           {{ props.heading }}
         </h2>
         <NuxtLink v-if="!hideMore" class="detail-recommend-more" :to="`/${contentType}`"

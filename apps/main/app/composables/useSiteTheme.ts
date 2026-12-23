@@ -5,14 +5,18 @@ export const useSiteTheme = () => {
   const settingsStore = useSettingsStore();
 
   const themeKey = computed<SiteThemeKey>(() =>
-    hasSeasonalTheme && settingsStore.siteThemeSeasonal ? ACTIVE_SITE_THEME : 'default',
+    resolveSiteThemeKey(settingsStore.siteThemeSeasonal),
   );
   const themeConfig = computed<SiteThemeConfig>(() => SITE_THEMES[themeKey.value]);
   const isSeasonalActive = computed(() => themeKey.value !== 'default');
 
   const toggleSeasonalTheme = () => {
     if (!hasSeasonalTheme) return;
-    settingsStore.setSiteThemeSeasonal(!settingsStore.siteThemeSeasonal);
+    const next = !settingsStore.siteThemeSeasonal;
+    settingsStore.setSiteThemeSeasonal(next);
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.siteTheme = resolveSiteThemeKey(next);
+    }
   };
 
   return {

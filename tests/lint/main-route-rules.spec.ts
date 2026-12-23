@@ -125,6 +125,19 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
     };
     (buildManifestHook as (manifest: typeof sampleManifest) => void)(sampleManifest);
     expect(sampleManifest.entry?.assets).toEqual(['tagline.woff2']);
+
+    const app = isRecord(mainConfig.app) ? mainConfig.app : {};
+    const head = isRecord(app.head) ? app.head : {};
+    const scripts = Array.isArray(head.script) ? head.script : [];
+    const bootScript = scripts.find(
+      (entry): entry is Record<string, unknown> =>
+        isRecord(entry) && entry.key === 'moelian-theme-boot',
+    );
+    expect(bootScript, 'app.head.script 必须注入同步首帧引导脚本 moelian-theme-boot').toBeDefined();
+    expect(bootScript?.tagPriority).toBe('critical');
+    expect(bootScript?.async).toBeUndefined();
+    expect(bootScript?.defer).toBeUndefined();
+    expect(typeof bootScript?.textContent).toBe('string');
   });
 
   it('全站所有页面路由 100% 在 nuxt.config.ts#routeRules 显式归位为 L1 SWR 或 L2 CSR，且零 prerender', () => {

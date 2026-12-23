@@ -5,6 +5,7 @@ import { MAIN_PREFERENCES_STORAGE_KEY, sanitizeMainPreferences } from '~/lib/pre
 import type { ReadingGuideMode, SettingKey } from '~/lib/preferences';
 import { DEFAULT_READER_THEME_KEY, isReaderThemeKey } from '~/utils/readerTheme';
 import type { ReaderThemeKey } from '~/utils/readerTheme';
+import { resolveSiteThemeKey } from '~/utils/siteTheme';
 
 export const useSettingsStore = defineStore(
   'settings',
@@ -60,6 +61,10 @@ export const useSettingsStore = defineStore(
       key: MAIN_PREFERENCES_STORAGE_KEY,
       sanitize: sanitizeMainPreferences,
       migrateLegacy: consumeLegacyPreferenceCookies,
+      onSync: (state) => {
+        if (typeof document === 'undefined') return;
+        document.documentElement.dataset.siteTheme = resolveSiteThemeKey(state.siteThemeSeasonal);
+      },
     },
   },
 );

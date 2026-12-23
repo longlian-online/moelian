@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { THEME_PULL_SWITCH_STORAGE_KEY, THEME_PULL_SWITCH_STYLE_ID } from '#shared/constants/theme';
+
 const TOGGLE_TRIGGER_DISTANCE = 40;
 const MAX_DRAG_DISTANCE = 110;
 const CLICK_DRAG_TOLERANCE = 6;
 const CLICK_BOUNCE_DISTANCE = 26;
 const HORIZONTAL_EDGE_MARGIN = 8;
-const POSITION_STORAGE_KEY = 'moelian:theme-pull-switch-x-ratio';
 
 const { isSeasonalActive, toggleSeasonalTheme } = useSiteTheme();
 const { isMobile } = useDevice();
@@ -54,41 +55,30 @@ const clampRight = (value: number) => {
   return Math.round(Math.min(maxRight, Math.max(minRight, value)));
 };
 
-const readStoredRatio = (): number | null => {
-  try {
-    const raw = window.localStorage.getItem(POSITION_STORAGE_KEY);
-    if (raw === null) return null;
-    const parsed = Number.parseFloat(raw);
-    return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : null;
-  } catch {
-    return null;
+const syncPullSwitchRatioStyle = (ratioText: string) => {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.pullSwitchPositioned = '1';
+  let styleEl = document.getElementById(THEME_PULL_SWITCH_STYLE_ID);
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = THEME_PULL_SWITCH_STYLE_ID;
+    document.head.appendChild(styleEl);
   }
+  styleEl.textContent = `:root{--moelian-pull-switch-x-ratio:${ratioText}}`;
 };
 
 const persistRightRatio = (value: number) => {
+  const { minRight, maxRight } = resolveHorizontalBounds();
+  const span = maxRight - minRight;
+  const ratio = span > 0 ? Math.min(1, Math.max(0, (value - minRight) / span)) : 0;
+  const ratioText = ratio.toFixed(4);
+  syncPullSwitchRatioStyle(ratioText);
   try {
-    const { minRight, maxRight } = resolveHorizontalBounds();
-    const span = maxRight - minRight;
-    const ratio = span > 0 ? (value - minRight) / span : 0;
-    window.localStorage.setItem(POSITION_STORAGE_KEY, ratio.toFixed(4));
+    window.localStorage.setItem(THEME_PULL_SWITCH_STORAGE_KEY, ratioText);
   } catch {
     // 忽略隐私模式或存储受限异常
   }
 };
-
-const syncRightFromViewport = () => {
-  if (rightOffset.value === null) return;
-  rightOffset.value = clampRight(rightOffset.value);
-};
-
-onMounted(() => {
-  const storedRatio = readStoredRatio();
-  if (storedRatio !== null) {
-    const { minRight, maxRight } = resolveHorizontalBounds();
-    rightOffset.value = clampRight(minRight + (maxRight - minRight) * storedRatio);
-  }
-  window.addEventListener('resize', syncRightFromViewport);
-});
 
 const clearBounceTimer = () => {
   if (bounceTimer !== undefined) {
@@ -172,6 +162,7 @@ const finishPointer = (event: PointerEvent, cancelled: boolean) => {
     if (!cancelled && rightOffset.value !== null) {
       persistRightRatio(rightOffset.value);
     }
+    rightOffset.value = null;
     return;
   }
   if (pulledEnough) {
@@ -194,9 +185,6 @@ const onKeyDown = (event: KeyboardEvent) => {
 
 onBeforeUnmount(() => {
   clearBounceTimer();
-  if (import.meta.client) {
-    window.removeEventListener('resize', syncRightFromViewport);
-  }
 });
 </script>
 
@@ -310,25 +298,10 @@ onBeforeUnmount(() => {
         <circle cx="50" cy="6" r="4" fill="none" stroke="#ffd700" stroke-width="2" />
 
         <g>
-          <circle
-            cx="50"
-            cy="60"
-            r="38"
-            :fill="
-              isSeasonalActive ? 'url(#moelian-ornament-red)' : 'url(#moelian-ornament-silver)'
-            "
-            :stroke="isSeasonalActive ? '#b71c1c' : '#757575'"
-            stroke-width="0.5"
-          />
+          <circle class="theme-pull-sphere" cx="50" cy="60" r="38" stroke-width="0.5" />
           <circle cx="50" cy="60" r="38" fill="#000" fill-opacity="0.1" />
 
-          <g
-            class="theme-pull-pattern"
-            :class="{ 'theme-pull-pattern--visible': isSeasonalActive }"
-            fill="none"
-            stroke="#ffd700"
-            stroke-width="1.2"
-          >
+          <g class="theme-pull-pattern" fill="none" stroke="#ffd700" stroke-width="1.2">
             <path d="M50 35 L50 85 M25 60 L75 60" stroke-width="0.5" opacity="0.3" />
             <g transform="translate(50, 60) scale(0.9)">
               <path d="M0 -12 V12 M-10 -6 L10 6 M-10 6 L10 -6" stroke-width="1.5" />
@@ -338,7 +311,7 @@ onBeforeUnmount(() => {
             <circle cx="50" cy="80" r="1.5" fill="#fff" stroke="none" opacity="0.6" />
           </g>
 
-          <g v-if="!isSeasonalActive" opacity="0.55">
+          <g class="theme-pull-off-icon" opacity="0.55">
             <text
               x="50"
               y="70"
@@ -375,6 +348,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .theme-pull-switch {
+  --pull-switch-width: 92px;
   --string-height: 76px;
   --ornament-size: 66px;
   --hidden-offset: -86px;
@@ -384,7 +358,7 @@ onBeforeUnmount(() => {
   z-index: 1010;
   display: flex;
   justify-content: center;
-  width: 92px;
+  width: var(--pull-switch-width);
   pointer-events: none;
   transition:
     opacity 280ms ease,
@@ -396,11 +370,14 @@ onBeforeUnmount(() => {
 .theme-pull-switch--hidden {
   transform: translate3d(0, var(--hidden-offset), 0);
 }
-.theme-pull-switch--off {
+.theme-pull-switch--off,
+:global(html[data-site-theme='default'] .theme-pull-switch) {
   opacity: 0.52;
 }
 .theme-pull-switch--off:hover,
-.theme-pull-switch--pulling {
+.theme-pull-switch--pulling,
+:global(html[data-site-theme='default'] .theme-pull-switch:hover),
+:global(html[data-site-theme='default'] .theme-pull-switch.theme-pull-switch--pulling) {
   opacity: 1;
 }
 .theme-pull-bow {
@@ -469,18 +446,32 @@ onBeforeUnmount(() => {
   overflow: visible;
   filter: drop-shadow(0 8px 14px rgb(0 0 0 / 22%));
 }
+.theme-pull-sphere {
+  fill: url(#moelian-ornament-red);
+  stroke: #b71c1c;
+}
 .theme-pull-pattern {
-  opacity: 0;
-  transform: scale(0.95);
+  opacity: 0.85;
+  transform: scale(1);
   transform-box: fill-box;
   transform-origin: center;
   transition:
     opacity 280ms ease,
     transform 280ms ease;
 }
-.theme-pull-pattern--visible {
-  opacity: 0.85;
-  transform: scale(1);
+.theme-pull-off-icon {
+  display: none;
+}
+:global(html[data-site-theme='default'] .theme-pull-sphere) {
+  fill: url(#moelian-ornament-silver);
+  stroke: #757575;
+}
+:global(html[data-site-theme='default'] .theme-pull-pattern) {
+  opacity: 0;
+  transform: scale(0.95);
+}
+:global(html[data-site-theme='default'] .theme-pull-off-icon) {
+  display: block;
 }
 .theme-pull-hint {
   position: absolute;
@@ -516,11 +507,11 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 760px) {
   .theme-pull-switch {
+    --pull-switch-width: 72px;
     --string-height: 46px;
     --ornament-size: 52px;
     --hidden-offset: -54px;
     right: 46px;
-    width: 72px;
   }
   .theme-pull-bow {
     top: 18px;
@@ -529,6 +520,11 @@ onBeforeUnmount(() => {
     width: 44px;
     height: 36px;
   }
+}
+:global(html[data-pull-switch-positioned='1'] .theme-pull-switch) {
+  right: calc(
+    8px + max(0px, 100% - var(--pull-switch-width) - 16px) * var(--moelian-pull-switch-x-ratio, 0)
+  );
 }
 @media (prefers-reduced-motion: reduce) {
   .theme-pull-switch,

@@ -7,7 +7,6 @@ definePageMeta({
   layoutClass: 'classify-layout',
 });
 
-const { themeConfig } = useSiteTheme();
 const { data, pending: isPending, error } = await usePublicTags();
 
 watch(
@@ -92,7 +91,7 @@ const categories = computed(() => data.value ?? []);
               <span class="tag-count">{{ category.workTotal }} 部作品</span>
             </div>
             <div class="tag-cover-box" aria-hidden="true">
-              <img :src="themeConfig.orangeLogo" alt="" class="tag-cover-mark" />
+              <SiteThemeImage variant="orange" class="tag-cover-mark" />
               <VImg
                 v-if="category.coverUrl"
                 :src="category.coverUrl"

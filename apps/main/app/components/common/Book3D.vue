@@ -32,7 +32,6 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{ overlay?(): unknown }>();
-const { themeConfig } = useSiteTheme();
 const { tooltipListeners } = useGlobalTooltip();
 
 const linkComponent = computed(() => (props.to ? NuxtLink : props.selectable ? 'button' : 'div'));
@@ -143,12 +142,7 @@ const handleClick = (event?: Event) => {
                 role="status"
                 :aria-label="`正在加载${title}封面`"
               >
-                <img
-                  class="skeleton-cover-symbol"
-                  :src="themeConfig.logo"
-                  alt=""
-                  aria-hidden="true"
-                />
+                <SiteThemeImage variant="logo" class="skeleton-cover-symbol" aria-hidden="true" />
                 <span class="skeleton-cover-line skeleton-cover-line--title" aria-hidden="true" />
                 <span
                   class="skeleton-cover-line skeleton-cover-line--subtitle"

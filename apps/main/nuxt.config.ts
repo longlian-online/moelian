@@ -1,6 +1,7 @@
 import manifest from './package.json' with { type: 'json' };
 import { TIP_CUSTOM_ICONS } from './shared/constants/tip-icons.ts';
 import { VUETIFY_ICON_ALIAS_NAMES } from './shared/constants/vuetify-icons.ts';
+import { buildThemeBootScript } from './shared/utils/theme-boot.ts';
 
 const parseOptionalPort = (raw: string | undefined): number | undefined => {
   const trimmed = raw?.trim();
@@ -227,6 +228,13 @@ export default defineNuxtConfig({
       htmlAttrs: {
         lang: 'zh-CN',
       },
+      script: [
+        {
+          key: 'moelian-theme-boot',
+          textContent: buildThemeBootScript(),
+          tagPriority: 'critical',
+        },
+      ],
       meta: [
         { name: 'theme-color', content: '#ffffff' },
         { name: 'format-detection', content: 'telephone=no' },

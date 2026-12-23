@@ -40,7 +40,6 @@ const LOADING_GROUP_COUNT = 2;
 
 const { isMobile } = useDevice();
 const safariBook3dWorkaround = useSafariBook3dWorkaround();
-const { themeConfig } = useSiteTheme();
 
 const shelfGroups = computed<Array<ShelfGroup>>(() => {
   if (props.loading) {
@@ -217,7 +216,7 @@ const handleEditItemClick = (workId: number) => {
             aria-hidden="true"
             :class="`shelf-bracket--${side}`"
           >
-            <img class="shelf-bracket-orange" :src="themeConfig.orangeLogo" alt="" loading="lazy" />
+            <SiteThemeImage variant="orange" class="shelf-bracket-orange" />
           </div>
         </div>
       </div>
