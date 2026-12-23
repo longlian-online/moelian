@@ -1,72 +1,65 @@
 import type { Ref } from 'vue';
 
-import { readClientCookie, writeClientCookie } from '~/lib/client-cookie';
+import { consumeLegacyPreferenceCookies } from '~/lib/legacy-preference-cookies';
+import { MAIN_PREFERENCES_STORAGE_KEY, sanitizeMainPreferences } from '~/lib/preferences';
+import type { ReadingGuideMode, SettingKey } from '~/lib/preferences';
+import { DEFAULT_READER_THEME_KEY, isReaderThemeKey } from '~/utils/readerTheme';
+import type { ReaderThemeKey } from '~/utils/readerTheme';
 
-const SETTING_KEYS = ['pageLayout', 'scrollDirection', 'readingMode', 'showEndingTags'] as const;
+export const useSettingsStore = defineStore(
+  'settings',
+  () => {
+    const pageLayout = ref(false);
+    const scrollDirection = ref(false);
+    const readingMode = ref(false);
+    const showEndingTags = ref(false);
+    const readerTheme = ref<ReaderThemeKey>(DEFAULT_READER_THEME_KEY);
+    const siteThemeSeasonal = ref(true);
+    const seenReadingGuides = ref<Array<ReadingGuideMode>>([]);
 
-export type SettingKey = (typeof SETTING_KEYS)[number];
+    const booleanFields: Record<SettingKey, Ref<boolean>> = {
+      pageLayout,
+      scrollDirection,
+      readingMode,
+      showEndingTags,
+    };
 
-const BOOLEAN_COOKIE_CODEC = {
-  decode: (value: string) => value === 'true',
-  encode: (value: boolean) => String(value),
-};
+    const setSetting = (key: SettingKey, value: boolean) => {
+      booleanFields[key].value = value;
+    };
 
-export const useSettingsStore = defineStore('settings', () => {
-  const nuxtApp = tryUseNuxtApp();
-  const pageLayout = ref(false);
-  const scrollDirection = ref(false);
-  const readingMode = ref(false);
-  const showEndingTags = ref(false);
+    const setReaderTheme = (key: ReaderThemeKey) => {
+      readerTheme.value = isReaderThemeKey(key) ? key : DEFAULT_READER_THEME_KEY;
+    };
 
-  const fields: Record<SettingKey, Ref<boolean>> = {
-    pageLayout,
-    scrollDirection,
-    readingMode,
-    showEndingTags,
-  };
+    const setSiteThemeSeasonal = (enabled: boolean) => {
+      siteThemeSeasonal.value = enabled;
+    };
 
-  let syncing = false;
-  let synced = false;
+    const markReadingGuideSeen = (mode: ReadingGuideMode) => {
+      if (seenReadingGuides.value.includes(mode)) return;
+      seenReadingGuides.value = [...seenReadingGuides.value, mode];
+    };
 
-  if (import.meta.client) {
-    for (const key of SETTING_KEYS) {
-      watch(
-        fields[key],
-        (value) => {
-          if (syncing) return;
-          writeClientCookie(key, value, BOOLEAN_COOKIE_CODEC, nuxtApp);
-        },
-        { flush: 'sync' },
-      );
-    }
-  }
-
-  const syncFromCookies = () => {
-    if (!import.meta.client || synced) return;
-    synced = true;
-    syncing = true;
-    try {
-      for (const key of SETTING_KEYS) {
-        const saved = readClientCookie<boolean>(key, BOOLEAN_COOKIE_CODEC, nuxtApp);
-        if (typeof saved === 'boolean') {
-          fields[key].value = saved;
-        }
-      }
-    } finally {
-      syncing = false;
-    }
-  };
-
-  const setSetting = (key: SettingKey, value: boolean) => {
-    fields[key].value = value;
-  };
-
-  return {
-    pageLayout,
-    scrollDirection,
-    readingMode,
-    showEndingTags,
-    setSetting,
-    syncFromCookies,
-  };
-});
+    return {
+      pageLayout,
+      scrollDirection,
+      readingMode,
+      showEndingTags,
+      readerTheme,
+      siteThemeSeasonal,
+      seenReadingGuides,
+      setSetting,
+      setReaderTheme,
+      setSiteThemeSeasonal,
+      markReadingGuideSeen,
+    };
+  },
+  {
+    persist: {
+      key: MAIN_PREFERENCES_STORAGE_KEY,
+      sanitize: sanitizeMainPreferences,
+      migrateLegacy: consumeLegacyPreferenceCookies,
+    },
+  },
+);

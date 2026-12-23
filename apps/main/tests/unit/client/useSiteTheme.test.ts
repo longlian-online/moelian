@@ -1,82 +1,89 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ref } from 'vue';
-import type { Ref } from 'vue';
+import { createPinia, setActivePinia } from 'pinia';
+import type { PiniaPlugin } from 'pinia';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from 'vue';
 
-import { syncSiteThemeFromCookie, useSiteTheme } from '~/composables/useSiteTheme';
+import { useSiteTheme } from '~/composables/useSiteTheme';
+import { createPiniaPersistPlugin } from '~/lib/pinia-persist';
+import type { PersistStorage } from '~/lib/pinia-persist';
+import { MAIN_PREFERENCES_STORAGE_KEY } from '~/lib/preferences';
 import { ACTIVE_SITE_THEME } from '~/utils/siteTheme';
 
-const nuxt = vi.hoisted(() => ({
-  useState: vi.fn<(key: string, init: () => boolean) => Ref<boolean>>(),
-  useCookie: vi.fn<(name: string, opts?: Record<string, unknown>) => Ref<boolean | undefined>>(),
-  tryUseNuxtApp: vi.fn<() => { runWithContext: <T>(fn: () => T) => T } | null>(),
-}));
+const installPinia = (...plugins: ReadonlyArray<PiniaPlugin>) => {
+  const pinia = createPinia();
+  for (const plugin of plugins) {
+    pinia.use(plugin);
+  }
+  createApp({}).use(pinia);
+  setActivePinia(pinia);
+  return pinia;
+};
 
-vi.mock('#app/composables/state', () => ({ useState: nuxt.useState }));
-vi.mock('#app/composables/cookie', () => ({ useCookie: nuxt.useCookie }));
-vi.mock('#app/nuxt', () => ({ tryUseNuxtApp: nuxt.tryUseNuxtApp }));
+const createMemoryStorage = (): PersistStorage & { data: Map<string, string> } => {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => {
+      data.set(key, value);
+    },
+  };
+};
 
-let stateStore: Map<string, Ref<boolean>>;
-let cookieJar: Map<string, Ref<boolean | undefined>>;
+let storage: PersistStorage & { data: Map<string, string> };
 
 beforeEach(() => {
-  stateStore = new Map();
-  cookieJar = new Map();
-  nuxt.tryUseNuxtApp.mockReset().mockReturnValue({
-    runWithContext: (fn) => fn(),
-  });
-  nuxt.useState.mockReset().mockImplementation((key, init) => {
-    let state = stateStore.get(key);
-    if (!state) {
-      state = ref(init());
-      stateStore.set(key, state);
-    }
-    return state;
-  });
-  nuxt.useCookie.mockReset().mockImplementation((name) => {
-    let cookie = cookieJar.get(name);
-    if (!cookie) {
-      cookie = ref<boolean | undefined>(undefined);
-      cookieJar.set(name, cookie);
-    }
-    return cookie;
-  });
+  storage = createMemoryStorage();
+  installPinia(createPiniaPersistPlugin({ storage }));
 });
 
 describe('useSiteTheme', () => {
-  it('初始化不读取也不写入 Cookie，默认输出激活的季节主题', () => {
+  it('默认输出当前激活的季节主题且初始化不写入 localStorage', () => {
     const { hasSeasonalTheme, isSeasonalActive, themeKey } = useSiteTheme();
 
-    expect(nuxt.useCookie).not.toHaveBeenCalled();
     expect(hasSeasonalTheme).toBe(ACTIVE_SITE_THEME !== 'default');
     expect(themeKey.value).toBe(ACTIVE_SITE_THEME);
     expect(isSeasonalActive.value).toBe(ACTIVE_SITE_THEME !== 'default');
+    expect(storage.data.size).toBe(0);
   });
 
-  it('客户端水合后同步既有 site-theme-seasonal Cookie 且仅只读读取', () => {
-    cookieJar.set('site-theme-seasonal', ref<boolean | undefined>(false));
-    const { isSeasonalActive, themeKey } = useSiteTheme();
+  it('水合后从 localStorage 恢复关闭季节主题的偏好，水合前保持默认主题', () => {
+    storage.data.set(MAIN_PREFERENCES_STORAGE_KEY, JSON.stringify({ siteThemeSeasonal: false }));
 
-    syncSiteThemeFromCookie();
-
-    expect(nuxt.useCookie).toHaveBeenCalledWith(
-      'site-theme-seasonal',
-      expect.objectContaining({ readonly: true }),
+    let flushHydration: (() => void) | undefined;
+    installPinia(
+      createPiniaPersistPlugin({
+        storage,
+        scheduleHydrate: (callback) => {
+          flushHydration = callback;
+        },
+      }),
     );
+
+    const { isSeasonalActive, themeKey } = useSiteTheme();
+    expect(isSeasonalActive.value).toBe(ACTIVE_SITE_THEME !== 'default');
+
+    flushHydration?.();
+
     expect(isSeasonalActive.value).toBe(false);
     expect(themeKey.value).toBe('default');
   });
 
-  it('切换季节主题时更新状态并写回 site-theme-seasonal Cookie', () => {
+  it('切换季节主题时更新状态并持久化至 localStorage', () => {
     const { isSeasonalActive, toggleSeasonalTheme } = useSiteTheme();
 
     toggleSeasonalTheme();
 
     expect(isSeasonalActive.value).toBe(false);
-    expect(cookieJar.get('site-theme-seasonal')?.value).toBe(false);
+    expect(JSON.parse(storage.data.get(MAIN_PREFERENCES_STORAGE_KEY) ?? '{}')).toMatchObject({
+      siteThemeSeasonal: false,
+    });
 
     toggleSeasonalTheme();
 
     expect(isSeasonalActive.value).toBe(true);
-    expect(cookieJar.get('site-theme-seasonal')?.value).toBe(true);
+    expect(JSON.parse(storage.data.get(MAIN_PREFERENCES_STORAGE_KEY) ?? '{}')).toMatchObject({
+      siteThemeSeasonal: true,
+    });
   });
 });

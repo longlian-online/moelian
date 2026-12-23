@@ -15,7 +15,7 @@ export const onAfterHydration = (
     });
   };
 
-  if (!nuxtApp.payload.serverRendered) {
+  if (!nuxtApp.payload.serverRendered || !nuxtApp.isHydrating) {
     start();
   } else {
     // 等 SSR 异步页面水合彻底结束（isHydrating === false）后再接管客户端状态，避免水合冲突。

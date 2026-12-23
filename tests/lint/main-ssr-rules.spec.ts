@@ -63,8 +63,8 @@ ruleTester.run('main-ssr-safety', mainSsrSafety, {
       code: ['export const q = window.matchMedia("(max-width: 760px)");'].join('\n'),
     },
     {
-      filename: '/repo/apps/main/app/lib/client-cookie.ts',
-      code: ['export const cookie = useCookie("site-theme-seasonal");'].join('\n'),
+      filename: '/repo/apps/main/app/lib/legacy-preference-cookies.ts',
+      code: ['export const raw = document.cookie;'].join('\n'),
     },
     {
       filename: '/repo/apps/main/app/components/layout/BackToTop.vue',
@@ -113,14 +113,24 @@ ruleTester.run('main-ssr-safety', mainSsrSafety, {
       errors: [{ messageId: 'noRequestHeadersInMainApp' }],
     },
     {
+      filename: '/repo/apps/main/app/lib/legacy-preference-cookies.ts',
+      code: ['export const pref = useCookie("site-theme-seasonal");'].join('\n'),
+      errors: [{ messageId: 'noCookieInMainApp' }],
+    },
+    {
       filename: '/repo/apps/main/app/composables/useSiteTheme.ts',
       code: ['export const pref = useCookie("site-theme-seasonal");'].join('\n'),
-      errors: [{ messageId: 'noUnboundedCookieInL1' }],
+      errors: [{ messageId: 'noCookieInMainApp' }],
+    },
+    {
+      filename: '/repo/apps/main/app/stores/settings.ts',
+      code: ['export const raw = document.cookie;'].join('\n'),
+      errors: [{ messageId: 'noDocumentCookieInMainApp' }],
     },
     {
       filename: '/repo/apps/main/app/components/common/AnimeTags.vue',
-      code: ['export const pref = useCookie("showEndingTags");'].join('\n'),
-      errors: [{ messageId: 'noUnboundedCookieInL1' }],
+      code: ['window.document.cookie = "showEndingTags=true; path=/";'].join('\n'),
+      errors: [{ messageId: 'noDocumentCookieInMainApp' }],
     },
     {
       filename: '/repo/apps/main/app/pages/manga/index.vue',
@@ -143,7 +153,7 @@ const lintTemporaryMainFile = (relativePath: string, source: string) => {
 };
 
 describe('moelian/main-ssr-safety CLI integration', () => {
-  it('在真实 .vue 页面上拦截 definePageMeta({ validate })、useRequestHeader(s)、非出口 useCookie 与散落 width matchMedia', () => {
+  it('在真实 .vue 页面上拦截 definePageMeta({ validate })、useRequestHeader(s)、useCookie、document.cookie 与散落 width matchMedia', () => {
     const id = `${process.pid}_${randomUUID().slice(0, 8)}`;
     const result = lintTemporaryMainFile(
       `apps/main/app/pages/[.oxlint-probe-${id}].vue`,
@@ -153,9 +163,10 @@ describe('moelian/main-ssr-safety CLI integration', () => {
         'const headers = useRequestHeaders(["user-agent"]);',
         'const singleHeader = useRequestHeader("user-agent");',
         'const pref = useCookie("custom-pref");',
+        'const rawCookie = document.cookie;',
         'const narrow = window.matchMedia("(max-width: 760px)").matches;',
         '</script>',
-        '<template><div>{{ narrow }} {{ headers }} {{ singleHeader }} {{ pref }}</div></template>',
+        '<template><div>{{ narrow }} {{ headers }} {{ singleHeader }} {{ pref }} {{ rawCookie }}</div></template>',
         '',
       ].join('\n'),
     );
@@ -166,6 +177,7 @@ describe('moelian/main-ssr-safety CLI integration', () => {
     expect(result.output).toContain('useRequestHeaders');
     expect(result.output).toContain('useRequestHeader');
     expect(result.output).toContain('useCookie');
+    expect(result.output).toContain('document.cookie');
     expect(result.output).toContain('matchMedia');
     expect(result.output).toContain('*ParamsSchema');
   });

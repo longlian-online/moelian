@@ -2,7 +2,7 @@
 import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkDetail } from '@moelian/contracts/public';
-import { readClientCookie, writeClientCookie } from '~/lib/client-cookie';
+import type { ReadingGuideMode } from '~/lib/preferences';
 import {
   fetchChapterContentClientCached,
   prefetchNextChapter,
@@ -141,24 +141,14 @@ const showPageBoundary = (edge: 'start' | 'end') => {
 };
 
 const settingsStore = useSettingsStore();
-const { pageLayout, scrollDirection, readingMode } = storeToRefs(settingsStore);
+const { pageLayout, scrollDirection, readingMode, seenReadingGuides } = storeToRefs(settingsStore);
 
 const doublePageActive = computed(() => pageLayout.value && !isMobile.value);
 const verticalReader = computed(() => !doublePageActive.value && !scrollDirection.value);
-type ReadingGuideMode = 'vertical' | 'horizontal' | 'double';
 const readingGuideMode = computed<ReadingGuideMode>(() => {
   if (doublePageActive.value) return 'double';
   return verticalReader.value ? 'vertical' : 'horizontal';
 });
-const nuxtApp = tryUseNuxtApp();
-const savedReadingGuides = readClientCookie<Array<ReadingGuideMode>>(
-  'manga-reading-guides',
-  undefined,
-  nuxtApp,
-);
-const seenReadingGuides = ref<Array<ReadingGuideMode>>(
-  Array.isArray(savedReadingGuides) ? savedReadingGuides : [],
-);
 const hasSeenReadingGuide = computed(() =>
   seenReadingGuides.value.includes(readingGuideMode.value),
 );
@@ -166,9 +156,7 @@ const showReadingGuide = computed({
   get: () => !settingsOpen.value && !shareOpen.value && !hasSeenReadingGuide.value,
   set: (visible) => {
     if (!visible && !hasSeenReadingGuide.value) {
-      const next = [...seenReadingGuides.value, readingGuideMode.value];
-      seenReadingGuides.value = next;
-      writeClientCookie('manga-reading-guides', next, undefined, nuxtApp);
+      settingsStore.markReadingGuideSeen(readingGuideMode.value);
     }
   },
 });

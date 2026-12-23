@@ -1,6 +1,6 @@
 # 主站 SSR 契约、分层渲染缓存与视口响应式规范
 
-本文沉淀 `@moelian/main`（Nuxt 4 + Vue 3 + Vuetify 4 + oRPC v2）在生产态分层渲染、SWR 缓存治理、错误处理与多端适配中的五项底层契约及对应静态门禁，防止缓存失效或污染、404 错报 503、客户端水合噪声、窄视口塌陷与浮层遮挡在后续迭代中复发。
+本文沉淀 `@moelian/main`（Nuxt 4 + Vue 3 + Vuetify 4 + oRPC v2）在生产态分层渲染、SWR 缓存治理、错误处理、多端适配与浏览器状态存储中的六项底层契约及对应静态门禁，防止缓存失效或污染、404 错报 503、客户端水合噪声、窄视口塌陷与浮层遮挡在后续迭代中复发。
 
 ## 一、oRPC v2 → Nuxt `useAsyncData` 错误保真边界
 
@@ -54,14 +54,33 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 
 - **全站路由与缓存头单一真源（SSOT）**：全部页面路由分层（L1 SWR / L2 CSR）、SEO 协议端点、`public/` 协议固定文件（`favicon.ico`、`manifest.json`、`icons/**`）与 301 重定向的缓存策略统一集中声明于 [nuxt.config.ts](../../apps/main/nuxt.config.ts) `routeRules`（各具体路径、TTL 与 `Cache-Control` 以该配置文件为准）；应用 UI 素材（图片、书签、主题、二维码、字体）统一归位 `apps/main/app/assets/` 经 Vite 内容哈希构建，自动复用 Nuxt 4 内置的 `/_nuxt/**`（1 年 `immutable`）与 `/_nuxt/builds/**`（1s）缓存头，无需手写规则。由 [main-route-rules.spec.ts](../../tests/lint/main-route-rules.spec.ts) 强制校验全站页面 100% 显式覆盖、`public/` 仅含协议文件且零 `prerender`。
 - **禁用运行时 `payloadExtraction`**：[nuxt.config.ts](../../apps/main/nuxt.config.ts) 显式关闭 `experimental.payloadExtraction: false`，避免开启 SWR 后 Nuxt 4 自动拆分 `/.../_payload.json` 引发浏览器双倍 SSR/API 回源、HTML 与 payload 缓存脑裂及 `<NuxtLink>` 可见预取风暴。
-- **零 `Set-Cookie` 与访客偏好客户端叠加**：L1 公开页 SSR 阶段禁止读写访客 Cookie 且零 `Set-Cookie`。所有客户端 Cookie 持久化统一收口到唯一边界 [client-cookie.ts](../../apps/main/app/lib/client-cookie.ts)，由 [client-preferences.client.ts](../../apps/main/app/plugins/client-preferences.client.ts) 在水合后只读同步；站点公开 Origin 统一经 [site-origin.ts](../../apps/main/shared/utils/site-origin.ts) 与 [useSiteOrigin.ts](../../apps/main/app/composables/useSiteOrigin.ts) 解析，避免内网回源地址固化进公共缓存。
+- **零 Cookie 前端与偏好客户端叠加**：L1 公开页 SSR 与全站前端业务代码严禁调用 `useCookie`、严禁写入 `Path=/` Cookie，确保访客访问公开页与静态资源时零 `Cookie` 请求头、零 `Set-Cookie`，避免触发 CDN 绕过边缘缓存。访客 UI 偏好统一落入 `localStorage` 并经 [pinia-persist.client.ts](../../apps/main/app/plugins/pinia-persist.client.ts) 在水合后恢复；站点公开 Origin 统一经 [site-origin.ts](../../apps/main/shared/utils/site-origin.ts) 与 [useSiteOrigin.ts](../../apps/main/app/composables/useSiteOrigin.ts) 解析，避免内网回源地址固化进公共缓存。
 - **规范缓存键与异常防污染守卫**：
   - [swr-cache.ts](../../apps/main/server/plugins/swr-cache.ts) 在 `request` 与 `render:before` 钩子对命中 `cache` 规则的 `GET`/`HEAD` 请求剥离 Query、去除非根尾斜杠并折为小写，实现规范键与 SSR 渲染路径双归一化；在 `render:response`（覆盖 `/__nuxt_error` 与所有 `statusCode >= 400` 渲染）与 `beforeResponse` 钩子对错误响应强制写入 `Cache-Control: no-store`，防止 Nitro 对 `404`/`503` 附加 `s-maxage` 或 `no-cache` 污染 CDN。
   - [robots.txt.ts](../../apps/main/server/routes/robots.txt.ts) 与 [sitemap.xml.ts](../../apps/main/server/routes/sitemap.xml.ts) 不再手写 `Cache-Control`（交由 `nuxt.config.ts#routeRules` 输出），`/sitemap.xml` 上游异常直接返回 `503` + `no-store` 且不泄露内网地址。
   - 聚合页与顶栏搜索框通过 [useHydratedRouteQuery.ts](../../apps/main/app/composables/useHydratedRouteQuery.ts) 在 SSR 与首轮水合期间保持空 Query，挂载后平滑接管筛选并切换 `SEO_ROBOTS.noindex`。
 - **有界内存缓存存储**：[nuxt.config.ts](../../apps/main/nuxt.config.ts) 将 `nitro.storage.cache` 绑定至 `unstorage` 内置纯 JS `lru-cache` 驱动（具体条数与字节上限见配置文件），严禁复用 `apps/api` 的公用业务 Redis，同时保持 `pnpm dev` 开发态与 EdgeOne Makers 运行时兼容。
 
-## 五、浮层与元信息契约
+## 五、浏览器状态与存储分层契约
+
+浏览器端所有状态按**协议成本、生命周期、可见范围与安全边界**严格划分为六层，禁止混用：
+
+| 介质 / 层级                 | 生命周期与同步范围                                           | 是否随 HTTP 发送                | 唯一适用范围                                                                                 | 红线（铁律）                                                                                           |
+| --------------------------- | ------------------------------------------------------------ | ------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **URL（Path / Query）**     | 随链接持久，跨设备可分享                                     | 是（L1 SWR 缓存键剥离 Query）   | 决定视图内容的定位与筛选条件（作品/标签 ID、`?key=`、`?tags=`）                              | 禁止承载敏感信息或纯视觉偏好                                                                           |
+| **内存（Pinia / Vue Ref）** | 单页运行期，刷新即清空；跨页事件仅经 `BroadcastChannel` 通知 | 否                              | 登录态投影（`useUserAuthStore`）、弹窗/Toast、短期服务端数据缓存、运行期交互态               | 跨页同步仅发无落盘通知，不落本地存储                                                                   |
+| **`sessionStorage`**        | 单标签页会话内（刷新保留、关页销毁，天然页签隔离）           | 否                              | 当前主站无使用场景；未来仅限非敏感单页草稿或一次性回跳标记                                   | 严禁存鉴权凭据、隐私数据或跨页共享偏好                                                                 |
+| **`localStorage`**          | 设备长期持久，同设备跨页可见                                 | **否（对 CDN / SSR 完全透明）** | 纯设备本地、非敏感、丢了可重建的 UI 偏好与轻状态                                             | 严禁存鉴权 Token/隐私/权威业务数据；禁止在 SSR 或首轮水合前同步分支；读写须 `try/catch` 容错与字段校验 |
+| **HTTP Cookie**             | 服务端控制有效期，同设备跨页可见                             | **是（按 `Path` 自动携带）**    | 仅限后端 `apps/api` 签发的 `HttpOnly` 认证会话凭据（`moelian_user_session` 锁 `Path=/user`） | 严禁 `Path=/`；主站前端零豁免禁止 `useCookie`；`document.cookie` 仅豁免单一旧偏好清退模块              |
+| **后端数据库（`/user/*`）** | 随账号长期持久，跨设备一致                                   | 按需经 `/user/*` 携带会话请求   | 账号资料、头像、书架/收藏、阅读历史等权威用户数据                                            | 与 `/public/*` 物理隔离                                                                                |
+
+### 主站 `localStorage` 收口与历史 Cookie 清退
+
+- **全局响应式偏好单一 Store 持久化**：阅读排版、翻页方向、阅读模式、结局标签开关、小说阅读主题、季节皮肤开关与漫画新手引导已读记录统一收口至 [settings.ts](../../apps/main/app/stores/settings.ts)（单一键 `moelian:main:preferences`），通过自研零依赖插件 [pinia-persist.ts](../../apps/main/app/lib/pinia-persist.ts) 与 [pinia-persist.client.ts](../../apps/main/app/plugins/pinia-persist.client.ts) 在 `onAfterHydration` 后完成校验恢复与同步写回（`flush: 'sync'`、`detached: true`），`useSiteTheme()` 与 `useReaderTheme()` 仅派生视图与 Vuetify 副作用。
+- **非全局记录不入 Pinia**：非响应式日志（[readerClassificationStorage.ts](../../apps/main/app/utils/readerClassificationStorage.ts) 最多 200 条提交去重）、单组件几何坐标（[SiteThemePullSwitch.vue](../../apps/main/app/components/layout/SiteThemePullSwitch.vue)）与移动端专属快捷分类（[useCategoryShortcuts.ts](../../apps/main/app/composables/useCategoryShortcuts.ts)）保持独立 `localStorage` 键，避免撑大 SSR Pinia 状态树。
+- **一次性清退历史 `Path=/` Cookie**：[legacy-preference-cookies.ts](../../apps/main/app/lib/legacy-preference-cookies.ts) 仅针对 7 个历史偏好白名单键在客户端水合后迁入缺失字段并立即以 `max-age=0; path=/` 过期删除，确保已访问过的浏览器下一次请求即恢复零 `Cookie` 请求头（`moelian/main-ssr-safety` 将 `document.cookie` 严格锁死在此单一文件）。
+
+## 六、浮层与元信息契约
 
 - **非阻塞全局 `useTip()`**：[Tip.vue](../../apps/main/app/components/common/Tip.vue) 中的 `<VSnackbar>` 脱离导航栏 `--v-layout-top` 偏移并贴顶显示，正文区域设 `pointer-events: none`（仅关闭按钮保留 `pointer-events: auto`），避免遮挡居中弹窗顶栏按钮，也避免鼠标停留在原点击位导致 Vuetify 悬停暂停倒计时。
 - **站名、Robots 与 PWA Meta 单一真源**：页面标题后缀与 `robots` 指令统一引用 [siteMeta.ts](../../apps/main/app/utils/siteMeta.ts) 导出的 `siteMeta.name` 与 `SEO_ROBOTS`；[nuxt.config.ts](../../apps/main/nuxt.config.ts) 同时声明 `mobile-web-app-capable` 与 `apple-mobile-web-app-capable`，保证生产控制台零废弃警告。

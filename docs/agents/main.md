@@ -5,7 +5,7 @@
 ## 专题路由
 
 - [main-ui-guidelines.md](../engineering/main-ui-guidelines.md) — 设计或调整主站按钮层级、空态/引导页、桌面/移动端选择交互或滚动条/浮层锁滚稳定性之前
-- [main-ssr-and-responsive.md](../engineering/main-ssr-and-responsive.md) — 改动页面分层渲染（`routeRules` SWR / CSR）、缓存守卫、SSR 错误状态传递、动态路由 Zod 参数校验、`useDevice` 零水合断点、首屏响应式布局或全局 `useTip()` 浮层之前
+- [main-ssr-and-responsive.md](../engineering/main-ssr-and-responsive.md) — 改动页面分层渲染（`routeRules` SWR / CSR）、缓存守卫、SSR 错误状态传递、动态路由 Zod 参数校验、`useDevice` 零水合断点、首屏响应式布局、浏览器状态与存储分层（Cookie / `localStorage` / `sessionStorage` / Pinia 持久化）或全局 `useTip()` 浮层之前
 - [user-accounts.md](../engineering/user-accounts.md) — 改动主站读者账号弹窗、会话恢复、`useUserApi()` 或开发态 `/api` Cookie 代理之前
 - [nuxt-ui-review](../../.agents/skills/nuxt-ui-review/SKILL.md) — 审查主站 UI 重写、组件/样式复用、composable 抽取或 SSR 水合风险时
 
@@ -24,7 +24,7 @@
 - **SFC 规范**：使用 Vue Composition API 与 `<script setup lang="ts">`，顶层块顺序统一为 `<script>` → `<template>` → `<style>`；模板中全部 Vue 组件标签（含自研组件、Nuxt/Vue 内置组件与 Vuetify 组件，如 `<VBtn>`、`<VDialog>`、`<NuxtLink>`）全量统一 `PascalCase`（由 [lint/vue.mts](../../lint/vue.mts) 中 `vize/vue/component-name-in-template-casing` 强制门禁），模板 Props 与事件监听统一 `kebab-case`。
 - **自动导入边界**：直接使用 Nuxt 4 自动导入——包括 Vue API/内置类型、Nuxt 组合式函数（不手写 `#imports` 或 `#app` 值导入）、Pinia（`@pinia/nuxt`）、Vuetify 模板组件与组合式函数（`prefixComposables: 'auto'`，如 `useTheme` / `useGoTo` / `useDisplay`，仅同名冲突项如 `useVLayout` 带前缀）、`app/components/` 及顶层 `app/{composables,stores,utils}`；图标统一通过 `@nuxt/icon` 静态打包（`mdi:*`）并经 `app/plugins/vuetify-icons.ts` 桥接 Vuetify `IconSet`；`app/lib/` 内部模块、`#shared/*`、`#components` 动态组件引用、第三方依赖与 `import type`（含 `~/types/*` 与 `@moelian/contracts/*`）均须显式导入。
 - **数据请求唯一入口**：全部公开数据经 `usePublicApi()`（`apps/main/app/composables/usePublicApi.ts`，基于 `@orpc/openapi/fetch` 与 `@moelian/contracts/public`，自动区分 SSR `apiInternalBaseUrl` 与浏览器 `public.apiBaseUrl`，固定 `credentials: 'omit'`）调用 `apps/api`；读者账号与私有数据经 `useUserApi()`（`apps/main/app/composables/useUserApi.ts`，消费 `@moelian/contracts/user`，仅限客户端调用并按端点自动附带 `credentials: 'include'`，严禁在 SSR 阶段调用）。页面首屏与 SSR 数据使用 `useAsyncData` + `usePublicApi()`，用户操作触发的一次性请求直接调用对应 API 客户端。
-- **SSR 确定性与可缓存性**：局部状态留在组件或 composable，避免跨 SSR 请求共享模块顶层可变状态。L1 公开页 SSR 不读取 `User-Agent`、不读写访客 Cookie 且零 `Set-Cookie`，访客偏好、登录态与视口状态均在客户端水合后同步；浏览器专属 API（`window`、`document`、`localStorage`、Canvas 等）放入 `onMounted`、`.client` 文件、`import.meta.client` 分支或 `<ClientOnly>`，并为 SSR 保留稳定占位。
+- **SSR 确定性、可缓存性与零 Cookie 前端**：局部状态留在组件或 composable，避免跨 SSR 请求共享模块顶层可变状态。主站前端全面禁止 `useCookie` 与 `Path=/` Cookie（认证会话仅由后端 `apps/api` 签发 `HttpOnly` + `Path=/user`），L1 公开页 SSR 不读取 `User-Agent` 且零 `Set-Cookie`；访客 UI 偏好统一落入 `localStorage`（全局偏好收口至 `useSettingsStore` + `pinia-persist.client.ts`），与登录态、视口状态均在客户端水合后同步；浏览器专属 API（`window`、`document`、`localStorage`、Canvas 等）放入 `onMounted`、`.client` 文件、`import.meta.client` 分支或 `<ClientOnly>`，并为 SSR 保留稳定占位。
 - **路由与参数校验**：动态路由参数必须在入口用 `@moelian/contracts/public` 导出的 `*ParamsSchema` 校验转换（禁用 `definePageMeta({ validate })`，细节见 [main-ssr-and-responsive.md](../engineering/main-ssr-and-responsive.md)）。
 - **站内导航**：页面入口、列表项等用户可见导航优先使用 `<NuxtLink>`，保留真实 `<a>` 语义、SSR 可发现性与新标签页打开能力；命令式跳转统一使用 `navigateTo`。事件回调中允许使用 `router.push` / `router.replace`；但 SSR 阶段会执行的代码（setup 顶层、服务端中间件、SSR 期间立即执行的 watcher）禁止直接调用 `router.push` / `router.replace`——此时没有浏览器路由环境——必须使用 `navigateTo`。`useRoute` / `useRouter` 可在 setup 中安全调用。
 

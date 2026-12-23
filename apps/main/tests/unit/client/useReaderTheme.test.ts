@@ -1,21 +1,30 @@
+import { createPinia, setActivePinia } from 'pinia';
+import type { PiniaPlugin } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { isReadonly, ref } from 'vue';
+import { createApp, isReadonly, ref } from 'vue';
 import type { Ref } from 'vue';
 
-import { syncReaderThemeFromCookie, useReaderTheme } from '~/composables/useReaderTheme';
+import { useReaderTheme } from '~/composables/useReaderTheme';
+import { createPiniaPersistPlugin } from '~/lib/pinia-persist';
+import type { PersistStorage } from '~/lib/pinia-persist';
+import { MAIN_PREFERENCES_STORAGE_KEY } from '~/lib/preferences';
 import type { ReaderThemeKey } from '~/utils/readerTheme';
 
+const installPinia = (...plugins: ReadonlyArray<PiniaPlugin>) => {
+  const pinia = createPinia();
+  for (const plugin of plugins) {
+    pinia.use(plugin);
+  }
+  createApp({}).use(pinia);
+  setActivePinia(pinia);
+  return pinia;
+};
+
 const mocks = vi.hoisted(() => ({
-  useState: vi.fn<(key: string, init: () => ReaderThemeKey) => Ref<ReaderThemeKey>>(),
-  useCookie: vi.fn<(name: string, opts?: Record<string, unknown>) => Ref<string | undefined>>(),
-  tryUseNuxtApp: vi.fn<() => { runWithContext: <T>(fn: () => T) => T } | null>(),
   changeTheme: vi.fn<(name: string) => void>(),
   themes: null as Ref<Record<string, { dark: boolean; colors: Record<string, string> }>> | null,
 }));
 
-vi.mock('#app/composables/state', () => ({ useState: mocks.useState }));
-vi.mock('#app/composables/cookie', () => ({ useCookie: mocks.useCookie }));
-vi.mock('#app/nuxt', () => ({ tryUseNuxtApp: mocks.tryUseNuxtApp }));
 vi.mock('vuetify', () => ({
   useTheme: () => ({
     themes: mocks.themes,
@@ -23,12 +32,23 @@ vi.mock('vuetify', () => ({
   }),
 }));
 
-let stateStore: Map<string, Ref<ReaderThemeKey>>;
-let cookieJar: Map<string, Ref<string | undefined>>;
+const createMemoryStorage = (): PersistStorage & { data: Map<string, string> } => {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => {
+      data.set(key, value);
+    },
+  };
+};
+
+let storage: PersistStorage & { data: Map<string, string> };
 
 beforeEach(() => {
-  stateStore = new Map();
-  cookieJar = new Map();
+  storage = createMemoryStorage();
+  installPinia(createPiniaPersistPlugin({ storage }));
+
   mocks.themes = ref({
     light: {
       dark: false,
@@ -41,63 +61,48 @@ beforeEach(() => {
     },
   });
   mocks.changeTheme.mockReset();
-  mocks.tryUseNuxtApp.mockReset().mockReturnValue({
-    runWithContext: (fn) => fn(),
-  });
-  mocks.useState.mockReset().mockImplementation((key, init) => {
-    let state = stateStore.get(key);
-    if (!state) {
-      state = ref(init());
-      stateStore.set(key, state);
-    }
-    return state;
-  });
-  mocks.useCookie.mockReset().mockImplementation((name) => {
-    let cookie = cookieJar.get(name);
-    if (!cookie) {
-      cookie = ref<string | undefined>(undefined);
-      cookieJar.set(name, cookie);
-    }
-    return cookie;
-  });
 });
 
 describe('useReaderTheme', () => {
-  it('初始化不调用 useCookie，返回只读默认主题 green', () => {
+  it('默认返回只读主题 green，且初始化不写入 localStorage', () => {
     const { themeChoice } = useReaderTheme();
 
-    expect(mocks.useCookie).not.toHaveBeenCalled();
     expect(isReadonly(themeChoice)).toBe(true);
     expect(themeChoice.value).toBe('green');
+    expect(storage.data.size).toBe(0);
   });
 
-  it('syncReaderThemeFromCookie 只读恢复合法预设并忽略非法值', () => {
-    cookieJar.set('reader-theme', ref<string | undefined>('night'));
-    const { themeChoice } = useReaderTheme();
+  it('从持久化偏好恢复合法预设并忽略非法主题值', () => {
+    storage.data.set(MAIN_PREFERENCES_STORAGE_KEY, JSON.stringify({ readerTheme: 'night' }));
+    installPinia(createPiniaPersistPlugin({ storage }));
 
-    syncReaderThemeFromCookie();
-    expect(mocks.useCookie).toHaveBeenCalledWith(
-      'reader-theme',
-      expect.objectContaining({ readonly: true }),
+    expect(useReaderTheme().themeChoice.value).toBe('night');
+
+    storage.data.set(
+      MAIN_PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ readerTheme: 'invalid-theme' }),
     );
-    expect(themeChoice.value).toBe('night');
+    installPinia(createPiniaPersistPlugin({ storage }));
 
-    cookieJar.set('reader-theme', ref<string | undefined>('invalid-theme'));
-    syncReaderThemeFromCookie();
-    expect(themeChoice.value).toBe('night');
+    expect(useReaderTheme().themeChoice.value).toBe('green');
   });
 
-  it('activateReaderTheme 仅切换 Vuetify 主题不写 Cookie，applyReaderTheme 同步写回 Cookie', () => {
+  it('activateReaderTheme 仅切换 Vuetify 主题不持久化，applyReaderTheme 更新 Store 并持久化', () => {
     const { themeChoice, activateReaderTheme, applyReaderTheme } = useReaderTheme();
 
     activateReaderTheme('sepia');
     expect(mocks.changeTheme).toHaveBeenCalledWith('reader-theme-sepia');
-    expect(mocks.useCookie).not.toHaveBeenCalled();
     expect(themeChoice.value).toBe('green');
+    expect(storage.data.size).toBe(0);
 
     applyReaderTheme('night');
     expect(mocks.changeTheme).toHaveBeenCalledWith('reader-theme-night');
     expect(themeChoice.value).toBe('night');
-    expect(cookieJar.get('reader-theme')?.value).toBe('night');
+    expect(JSON.parse(storage.data.get(MAIN_PREFERENCES_STORAGE_KEY) ?? '{}')).toMatchObject({
+      readerTheme: 'night',
+    });
+
+    applyReaderTheme('unknown' as ReaderThemeKey);
+    expect(themeChoice.value).toBe('green');
   });
 });

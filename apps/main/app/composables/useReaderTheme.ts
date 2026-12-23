@@ -1,4 +1,3 @@
-import { readClientCookie, writeClientCookie } from '~/lib/client-cookie';
 import {
   DEFAULT_READER_THEME_KEY,
   isReaderThemeKey,
@@ -6,25 +5,10 @@ import {
 } from '~/utils/readerTheme';
 import type { ReaderThemeKey } from '~/utils/readerTheme';
 
-const READER_THEME_STATE_KEY = 'moelian:reader-theme';
-const READER_THEME_COOKIE_NAME = 'reader-theme';
-
-const useReaderThemeState = () =>
-  useState<ReaderThemeKey>(READER_THEME_STATE_KEY, () => DEFAULT_READER_THEME_KEY);
-
-export const syncReaderThemeFromCookie = () => {
-  if (!import.meta.client) return;
-  const themeChoice = useReaderThemeState();
-  const saved = readClientCookie<string>(READER_THEME_COOKIE_NAME);
-  if (typeof saved === 'string' && isReaderThemeKey(saved)) {
-    themeChoice.value = saved;
-  }
-};
-
 export const useReaderTheme = () => {
   const theme = useTheme();
-  const nuxtApp = tryUseNuxtApp();
-  const themeChoice = useReaderThemeState();
+  const settingsStore = useSettingsStore();
+  const themeChoice = computed(() => settingsStore.readerTheme);
 
   const activateReaderTheme = (key: ReaderThemeKey) => {
     const validKey = isReaderThemeKey(key) ? key : DEFAULT_READER_THEME_KEY;
@@ -52,12 +36,11 @@ export const useReaderTheme = () => {
   const applyReaderTheme = (key: ReaderThemeKey) => {
     const validKey = isReaderThemeKey(key) ? key : DEFAULT_READER_THEME_KEY;
     activateReaderTheme(validKey);
-    themeChoice.value = validKey;
-    writeClientCookie(READER_THEME_COOKIE_NAME, validKey, undefined, nuxtApp);
+    settingsStore.setReaderTheme(validKey);
   };
 
   return {
-    themeChoice: readonly(themeChoice),
+    themeChoice,
     activateReaderTheme,
     applyReaderTheme,
     READER_THEME_PRESETS,
