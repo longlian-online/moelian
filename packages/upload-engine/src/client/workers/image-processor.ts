@@ -4,65 +4,147 @@ import type * as WebpDecodeModule from '@jsquash/webp/decode';
 import type * as WebpEncodeModule from '@jsquash/webp/encode';
 import { fileTypeFromBuffer } from 'file-type';
 
-import { UPLOAD_LIMITS } from '@moelian/contracts/common';
-import type { MangaAllowedExt, SingleAssetAllowedExt } from '@moelian/contracts/common';
+import { IMAGE_COMPRESSION_PROFILES, UPLOAD_LIMITS } from '@moelian/contracts/common';
+import type {
+  MangaAllowedExt,
+  NovelImageAllowedExt,
+  SingleAssetAllowedExt,
+  UploadEngineCompressionProfileKey,
+} from '@moelian/contracts/common';
 
+import {
+  inspectWebpPassThrough,
+  normalizePixelCropArea,
+  normalizeRightAngleRotation,
+  resolveImageResizeTarget,
+} from '../../core/image-compression.ts';
 import { probeImageDimensions } from '../../core/image-dimensions.ts';
-import { isAllowedMangaExt, isAllowedSingleAssetExt } from '../../core/key-layout.ts';
+import {
+  isAllowedMangaExt,
+  isAllowedNovelImageExt,
+  isAllowedSingleAssetExt,
+} from '../../core/key-layout.ts';
 import { resolveImageContentType, WEBP_CONTENT_TYPE } from '../../core/mime.ts';
 import type {
   EmscriptenCodecInitOptions,
   EmscriptenCodecKind,
+  ImageCropTransform,
   ProcessImageRequest,
   ProcessImageResult,
   ProcessImageSlice,
   WasmInitializer,
 } from '../worker-types.ts';
-
-const WEBP_QUALITY = 90;
-const RGBA_CHANNELS = 4;
-
-const toExactArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
-  if (
-    bytes.buffer instanceof ArrayBuffer &&
-    bytes.byteOffset === 0 &&
-    bytes.byteLength === bytes.buffer.byteLength
-  ) {
-    return bytes.buffer;
-  }
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy.buffer;
-};
-
-const createImageDataSafe = (
-  data: Uint8ClampedArray<ArrayBuffer>,
-  width: number,
-  height: number,
-): ImageData => {
-  if (typeof ImageData === 'function') {
-    return new ImageData(data, width, height);
-  }
-  return { data, width, height, colorSpace: 'srgb' };
-};
+import {
+  extractRotatedCropRgba,
+  resizeRgbaImageData,
+  resizeRgbaSlice,
+  resolveRotatedDimensions,
+  toExactArrayBuffer,
+} from './rgba-transform.ts';
 
 const isBrowserFastPathAvailable = (): boolean =>
   typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function';
 
-const decodeViaOffscreenCanvas = async (
+class ImageWidthLimitError extends Error {}
+
+class FastPathExceededError extends Error {
+  readonly width: number;
+  readonly height: number;
+
+  constructor(width: number, height: number) {
+    super('图片尺寸超出浏览器快路径上限');
+    this.width = width;
+    this.height = height;
+  }
+}
+
+const assertWithinCanvasWidth = (width: number, fileName: string): void => {
+  if (width > UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE) {
+    throw new ImageWidthLimitError(
+      `图片 ${fileName} 宽度（${width}px）超过单页上限 ${UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE}px`,
+    );
+  }
+};
+
+interface FastPathDecodeResult {
+  imageData: ImageData;
+  originalWidth: number;
+  originalHeight: number;
+  resized: boolean;
+}
+
+const decodeAndTransformViaOffscreenCanvas = async (
   bytes: Uint8Array,
   mimeType: string,
-): Promise<ImageData> => {
+  fileName: string,
+  profile: UploadEngineCompressionProfileKey,
+  transform?: ImageCropTransform,
+): Promise<FastPathDecodeResult> => {
   const blob = new Blob([toExactArrayBuffer(bytes)], { type: mimeType });
   const bitmap = await createImageBitmap(blob);
   try {
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const srcW = bitmap.width;
+    const srcH = bitmap.height;
+    if (srcW <= 0 || srcH <= 0) {
+      throw new Error(`图片 ${fileName} 解码尺寸无效`);
+    }
+    assertWithinCanvasWidth(srcW, fileName);
+
+    if (
+      srcW > UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE ||
+      srcH > UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE ||
+      srcW * srcH > UPLOAD_LIMITS.MAX_IMAGE_FAST_PATH_PIXELS
+    ) {
+      throw new FastPathExceededError(srcW, srcH);
+    }
+
+    const rotation = transform !== undefined ? normalizeRightAngleRotation(transform.rotation) : 0;
+    const rotated = resolveRotatedDimensions(srcW, srcH, rotation);
+    const crop =
+      transform !== undefined
+        ? normalizePixelCropArea(transform.crop, rotated.width, rotated.height)
+        : { x: 0, y: 0, width: srcW, height: srcH };
+    const target = resolveImageResizeTarget(crop.width, crop.height, profile);
+
+    const canvas = new OffscreenCanvas(target.width, target.height);
     const context = canvas.getContext('2d');
     if (context === null) {
       throw new Error('OffscreenCanvas 2D 上下文不可用');
     }
-    context.drawImage(bitmap, 0, 0);
-    return context.getImageData(0, 0, bitmap.width, bitmap.height);
+    if (target.resized) {
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
+    }
+
+    if (rotation === 0) {
+      context.drawImage(
+        bitmap,
+        crop.x,
+        crop.y,
+        crop.width,
+        crop.height,
+        0,
+        0,
+        target.width,
+        target.height,
+      );
+    } else {
+      // 单次仿射变换直接把旋转裁切结果绘制到目标尺寸画布，避免分配全分辨率中间旋转画布。
+      const radians = (rotation * Math.PI) / 180;
+      context.scale(target.width / crop.width, target.height / crop.height);
+      context.translate(-crop.x, -crop.y);
+      context.translate(rotated.width / 2, rotated.height / 2);
+      context.rotate(radians);
+      context.translate(-srcW / 2, -srcH / 2);
+      context.drawImage(bitmap, 0, 0);
+    }
+
+    return {
+      imageData: context.getImageData(0, 0, target.width, target.height),
+      originalWidth: srcW,
+      originalHeight: srcH,
+      resized: target.resized,
+    };
   } finally {
     bitmap.close();
   }
@@ -166,8 +248,20 @@ const createLazyCodecLoader = (initWasm?: WasmInitializer): CodecLoader => {
 const isExtAllowedForScope = (
   ext: string,
   scope: ProcessImageRequest['scope'],
-): ext is MangaAllowedExt | SingleAssetAllowedExt =>
-  scope === 'single-asset' ? isAllowedSingleAssetExt(ext) : isAllowedMangaExt(ext);
+): ext is MangaAllowedExt | NovelImageAllowedExt | SingleAssetAllowedExt => {
+  switch (scope) {
+    case 'single-asset':
+      return isAllowedSingleAssetExt(ext);
+    case 'novel-image':
+      return isAllowedNovelImageExt(ext);
+    case 'manga':
+      return isAllowedMangaExt(ext);
+    default: {
+      const exhaustive: never = scope;
+      throw new RangeError(`不支持的图片作用域: ${String(exhaustive)}`);
+    }
+  }
+};
 
 const assertOutputSize = (byteLength: number, maxOutputBytes: number, fileName: string): void => {
   if (byteLength <= 0) {
@@ -180,7 +274,7 @@ const assertOutputSize = (byteLength: number, maxOutputBytes: number, fileName: 
 
 const buildOriginalImageResult = (
   request: ProcessImageRequest,
-  ext: MangaAllowedExt | SingleAssetAllowedExt,
+  ext: MangaAllowedExt | NovelImageAllowedExt | SingleAssetAllowedExt,
   mimeType: string,
   width: number,
   height: number,
@@ -200,23 +294,6 @@ const buildOriginalImageResult = (
     originalWidth: width,
     originalHeight: height,
   };
-};
-
-const sliceLongStripRgba = (imageData: ImageData, maxSliceHeight: number): Array<ImageData> => {
-  const { width, height, data } = imageData;
-  const rowBytes = width * RGBA_CHANNELS;
-  const slices: Array<ImageData> = [];
-
-  for (let startY = 0; startY < height; startY += maxSliceHeight) {
-    const sliceHeight = Math.min(maxSliceHeight, height - startY);
-    const startOffset = startY * rowBytes;
-    const sliceLength = sliceHeight * rowBytes;
-    const sliceCopy = new Uint8ClampedArray(sliceLength);
-    sliceCopy.set(data.subarray(startOffset, startOffset + sliceLength));
-    slices.push(createImageDataSafe(sliceCopy, width, sliceHeight));
-  }
-
-  return slices;
 };
 
 export interface ImageProcessor {
@@ -254,78 +331,204 @@ export const createImageProcessor = (initWasm?: WasmInitializer): ImageProcessor
       throw new Error(`文件 ${request.fileName} 魔数校验未通过或格式不受支持`);
     }
     const detectedMime = resolveImageContentType(detectedExt);
-    const probed = probeImageDimensions(request.bytes);
+    const webpQuality = IMAGE_COMPRESSION_PROFILES[request.profile].webpQuality;
+    const hasTransform = request.transform !== undefined;
+    const allowOriginalFallback = request.allowOriginalFallback ?? true;
+    let knownDims = probeImageDimensions(request.bytes);
 
-    if (probed !== null && probed.width > UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE) {
-      throw new Error(
-        `图片 ${request.fileName} 宽度（${probed.width}px）超过单页上限 ${UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE}px`,
-      );
+    if (knownDims !== null) {
+      assertWithinCanvasWidth(knownDims.width, request.fileName);
     }
 
-    const needsSlicing =
-      request.allowSlicing &&
-      probed !== null &&
-      probed.height > UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE;
-
-    // 显式关闭转码或已是合规单页 WebP 时跳过二次有损重编码。
-    if (!request.encodeWebp || (detectedExt === 'webp' && !needsSlicing)) {
+    if (!hasTransform && detectedExt === 'gif') {
       return buildOriginalImageResult(
         request,
         detectedExt,
         detectedMime,
-        probed?.width ?? 0,
-        probed?.height ?? 0,
+        knownDims?.width ?? 0,
+        knownDims?.height ?? 0,
       );
+    }
+
+    if (detectedExt === 'webp') {
+      const webpCheck = inspectWebpPassThrough(request.bytes, {
+        profile: request.profile,
+        allowAnimatedPassThrough: request.scope === 'novel-image',
+        allowSlicing: request.allowSlicing,
+      });
+      if (webpCheck.animated) {
+        if (!hasTransform && webpCheck.passThrough) {
+          return buildOriginalImageResult(
+            request,
+            detectedExt,
+            detectedMime,
+            webpCheck.probed?.width ?? 0,
+            webpCheck.probed?.height ?? 0,
+          );
+        }
+        throw new Error(`图片 ${request.fileName} 为动图 WebP，当前场景仅支持静态图片`);
+      }
+      if (!hasTransform && webpCheck.passThrough) {
+        return buildOriginalImageResult(
+          request,
+          detectedExt,
+          detectedMime,
+          webpCheck.probed?.width ?? 0,
+          webpCheck.probed?.height ?? 0,
+        );
+      }
     }
 
     const canFastPath =
       isBrowserFastPathAvailable() &&
-      probed !== null &&
-      probed.width <= UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE &&
-      probed.height <= UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE &&
-      probed.width * probed.height <= UPLOAD_LIMITS.MAX_IMAGE_FAST_PATH_PIXELS;
+      (knownDims === null ||
+        (knownDims.width <= UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE &&
+          knownDims.height <= UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE &&
+          knownDims.width * knownDims.height <= UPLOAD_LIMITS.MAX_IMAGE_FAST_PATH_PIXELS));
 
-    let decodedImage: ImageData | null = null;
     if (canFastPath) {
+      let fastResult: FastPathDecodeResult | null = null;
       try {
-        decodedImage = await decodeViaOffscreenCanvas(request.bytes, detectedMime);
-      } catch {
-        decodedImage = null;
+        fastResult = await decodeAndTransformViaOffscreenCanvas(
+          request.bytes,
+          detectedMime,
+          request.fileName,
+          request.profile,
+          request.transform,
+        );
+      } catch (error: unknown) {
+        if (error instanceof ImageWidthLimitError || error instanceof RangeError) {
+          throw error;
+        }
+        if (error instanceof FastPathExceededError) {
+          knownDims = { width: error.width, height: error.height };
+        }
+        fastResult = null;
+      }
+
+      if (fastResult !== null) {
+        if (!hasTransform && detectedExt === 'webp' && !fastResult.resized) {
+          return buildOriginalImageResult(
+            request,
+            detectedExt,
+            detectedMime,
+            fastResult.originalWidth,
+            fastResult.originalHeight,
+          );
+        }
+        const webpBytes = await codecs.encodeWebp(fastResult.imageData, webpQuality);
+        if (
+          allowOriginalFallback &&
+          !hasTransform &&
+          !fastResult.resized &&
+          webpBytes.byteLength >= request.bytes.byteLength
+        ) {
+          return buildOriginalImageResult(
+            request,
+            detectedExt,
+            detectedMime,
+            fastResult.originalWidth,
+            fastResult.originalHeight,
+          );
+        }
+        assertOutputSize(webpBytes.byteLength, request.maxOutputBytes, request.fileName);
+        return {
+          slices: [
+            {
+              bytes: webpBytes,
+              ext: 'webp',
+              mimeType: WEBP_CONTENT_TYPE,
+              width: fastResult.imageData.width,
+              height: fastResult.imageData.height,
+              usedOriginal: false,
+            },
+          ],
+          originalWidth: fastResult.originalWidth,
+          originalHeight: fastResult.originalHeight,
+        };
       }
     }
 
-    decodedImage ??= await decodeCpuImageData(request.bytes, detectedExt);
+    const decodedImage = await decodeCpuImageData(request.bytes, detectedExt);
 
     if (decodedImage === null) {
-      if (needsSlicing) {
+      if (hasTransform) {
+        throw new Error(`图片 ${request.fileName} 格式（${detectedExt}）暂不支持本地裁剪处理`);
+      }
+      if (
+        request.allowSlicing &&
+        knownDims !== null &&
+        knownDims.height > UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE
+      ) {
         throw new Error(
           `超长图片 ${request.fileName} 格式（${detectedExt}）不支持切片转码，请先转为 PNG/JPEG/WebP 后重试`,
+        );
+      }
+      if (
+        knownDims !== null &&
+        resolveImageResizeTarget(knownDims.width, knownDims.height, request.profile).resized
+      ) {
+        throw new Error(
+          `图片 ${request.fileName} 格式（${detectedExt}）超出尺寸上限且当前环境不支持本地缩放，请先转为 PNG/JPEG/WebP 后重试`,
         );
       }
       return buildOriginalImageResult(
         request,
         detectedExt,
         detectedMime,
-        probed?.width ?? 0,
-        probed?.height ?? 0,
+        knownDims?.width ?? 0,
+        knownDims?.height ?? 0,
       );
     }
 
-    if (decodedImage.width > UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE) {
-      throw new Error(
-        `图片 ${request.fileName} 宽度（${decodedImage.width}px）超过单页上限 ${UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE}px`,
+    assertWithinCanvasWidth(decodedImage.width, request.fileName);
+
+    let workingImage = decodedImage;
+    if (request.transform !== undefined) {
+      const rotation = normalizeRightAngleRotation(request.transform.rotation);
+      const rotatedBounds = resolveRotatedDimensions(
+        decodedImage.width,
+        decodedImage.height,
+        rotation,
       );
+      const crop = normalizePixelCropArea(
+        request.transform.crop,
+        rotatedBounds.width,
+        rotatedBounds.height,
+      );
+      workingImage = extractRotatedCropRgba(decodedImage, crop, rotation);
     }
 
-    if (request.allowSlicing && decodedImage.height > UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE) {
-      const rgbaSlices = sliceLongStripRgba(
-        decodedImage,
-        UPLOAD_LIMITS.MAX_LONG_STRIP_SLICE_HEIGHT,
-      );
+    const target = resolveImageResizeTarget(
+      workingImage.width,
+      workingImage.height,
+      request.profile,
+    );
+
+    if (
+      !hasTransform &&
+      request.allowSlicing &&
+      target.height > UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE
+    ) {
       const outputSlices: Array<ProcessImageSlice> = [];
-      for (const slice of rgbaSlices) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- 逐段串行编码控制超长条漫峰值内存
-        const webpBytes = await codecs.encodeWebp(slice, WEBP_QUALITY);
+      for (
+        let outStartY = 0;
+        outStartY < target.height;
+        outStartY += UPLOAD_LIMITS.MAX_LONG_STRIP_SLICE_HEIGHT
+      ) {
+        const outSliceHeight = Math.min(
+          UPLOAD_LIMITS.MAX_LONG_STRIP_SLICE_HEIGHT,
+          target.height - outStartY,
+        );
+        const slice = resizeRgbaSlice(
+          workingImage,
+          target.width,
+          target.height,
+          outStartY,
+          outSliceHeight,
+        );
+        // oxlint-disable-next-line eslint/no-await-in-loop -- 逐段串行降采样与编码控制超长条漫峰值内存
+        const webpBytes = await codecs.encodeWebp(slice, webpQuality);
         assertOutputSize(webpBytes.byteLength, request.maxOutputBytes, request.fileName);
         outputSlices.push({
           bytes: webpBytes,
@@ -343,8 +546,26 @@ export const createImageProcessor = (initWasm?: WasmInitializer): ImageProcessor
       };
     }
 
-    const webpBytes = await codecs.encodeWebp(decodedImage, WEBP_QUALITY);
-    if (webpBytes.byteLength >= request.bytes.byteLength) {
+    if (!hasTransform && detectedExt === 'webp' && !target.resized) {
+      return buildOriginalImageResult(
+        request,
+        detectedExt,
+        detectedMime,
+        decodedImage.width,
+        decodedImage.height,
+      );
+    }
+
+    const finalImage = target.resized
+      ? resizeRgbaImageData(workingImage, target.width, target.height)
+      : workingImage;
+    const webpBytes = await codecs.encodeWebp(finalImage, webpQuality);
+    if (
+      allowOriginalFallback &&
+      !hasTransform &&
+      !target.resized &&
+      webpBytes.byteLength >= request.bytes.byteLength
+    ) {
       return buildOriginalImageResult(
         request,
         detectedExt,
@@ -361,8 +582,8 @@ export const createImageProcessor = (initWasm?: WasmInitializer): ImageProcessor
           bytes: webpBytes,
           ext: 'webp',
           mimeType: WEBP_CONTENT_TYPE,
-          width: decodedImage.width,
-          height: decodedImage.height,
+          width: finalImage.width,
+          height: finalImage.height,
           usedOriginal: false,
         },
       ],

@@ -3,7 +3,6 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import * as coverEncode from '@/features/media/cover-encode';
 import { uploadEngine } from '@/features/upload/engine';
 import * as coverCanvas from '@/features/works/cover-canvas';
 import { WorkCreatePage } from '@/features/works/WorkCreatePage';
@@ -80,7 +79,14 @@ describe('WorkCreatePage', () => {
     const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 
     const croppedFile = new File(['cropped-webp'], 'cover-cropped.webp', { type: 'image/webp' });
-    vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
+    vi.spyOn(uploadEngine, 'prepareAsset').mockResolvedValue({
+      file: croppedFile,
+      width: 1112,
+      height: 1600,
+      ext: 'webp',
+      mimeType: 'image/webp',
+      size: croppedFile.size,
+    });
 
     const generatedFile = new File(['default-webp'], '白夜回声.webp', { type: 'image/webp' });
     const generateSpy = vi
@@ -147,7 +153,7 @@ describe('WorkCreatePage', () => {
     expect(uploadSpy).toHaveBeenCalledTimes(1);
     expect(uploadSpy.mock.calls[0]?.[0]).toBe(generatedFile);
     expect(uploadSpy.mock.calls[0]?.[1]?.kind).toBe('Cover');
-    expect(uploadSpy.mock.calls[0]?.[1]?.encodeWebp).toBe(false);
+    expect(uploadSpy.mock.calls[0]?.[1]?.profile).toBe('workCover');
     expect(typeof uploadSpy.mock.calls[0]?.[1]?.onProgress).toBe('function');
     expect(uploadSpy.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
     expect(createdBodies[0]).toEqual({
@@ -173,7 +179,14 @@ describe('WorkCreatePage', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 
     const croppedFile = new File(['cropped-webp'], 'conflict-cropped.webp', { type: 'image/webp' });
-    vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
+    vi.spyOn(uploadEngine, 'prepareAsset').mockResolvedValue({
+      file: croppedFile,
+      width: 1112,
+      height: 1600,
+      ext: 'webp',
+      mimeType: 'image/webp',
+      size: croppedFile.size,
+    });
 
     const uploadSpy = vi
       .spyOn(uploadEngine, 'uploadAsset')
@@ -364,7 +377,14 @@ describe('WorkCreatePage', () => {
     const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 
     const croppedFile = new File(['cropped-webp'], 'dragged-cropped.webp', { type: 'image/webp' });
-    vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
+    vi.spyOn(uploadEngine, 'prepareAsset').mockResolvedValue({
+      file: croppedFile,
+      width: 1112,
+      height: 1600,
+      ext: 'webp',
+      mimeType: 'image/webp',
+      size: croppedFile.size,
+    });
 
     vi.stubGlobal(
       'fetch',

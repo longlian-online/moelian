@@ -18,14 +18,17 @@ describe('media-presets & useStagedMedia', () => {
     expect(MEDIA_PRESETS.avatar.aspect).toBe(1);
     expect(MEDIA_PRESETS.avatar.cropShape).toBe('round');
     expect(MEDIA_PRESETS.avatar.bizType).toBe('Avatar');
+    expect(MEDIA_PRESETS.avatar.compressionProfile).toBe('adminAvatar');
 
     expect(MEDIA_PRESETS.tagCover.aspect).toBeCloseTo(4 / 3);
     expect(MEDIA_PRESETS.tagCover.cropShape).toBe('rect');
     expect(MEDIA_PRESETS.tagCover.bizType).toBe('Cover');
+    expect(MEDIA_PRESETS.tagCover.compressionProfile).toBe('tagCover');
 
-    expect(WORK_COVER_DIMENSIONS).toEqual({ width: 278, height: 400 });
+    expect(WORK_COVER_DIMENSIONS).toEqual({ width: 1112, height: 1600 });
     expect(MEDIA_PRESETS.workCover.aspect).toBeCloseTo(278 / 400);
     expect(MEDIA_PRESETS.workCover.bizType).toBe('Cover');
+    expect(MEDIA_PRESETS.workCover.compressionProfile).toBe('workCover');
   });
 
   it('完整管理选图裁剪、双 ObjectURL 回收、清除/复位与嵌套弹窗开合回调', () => {
@@ -50,12 +53,14 @@ describe('media-presets & useStagedMedia', () => {
       'https://cdn.test/old.webp',
     );
 
+    const firstRawFile = new File(['raw-1'], 'avatar.png', { type: 'image/png' });
     act(() => {
-      result.current.selectFile(new File(['raw-1'], 'avatar.png', { type: 'image/png' }));
+      result.current.selectFile(firstRawFile);
     });
     expect(result.current.cropDialogProps.open).toBe(true);
     expect(result.current.cropDialogProps.imageSrc).toBe('blob:media-1');
-    expect(result.current.cropDialogProps.fileName).toBe('avatar.png');
+    expect(result.current.cropDialogProps.sourceFile).toBe(firstRawFile);
+    expect(result.current.cropDialogProps.compressionProfile).toBe('adminAvatar');
     expect(onCropOpenChange).toHaveBeenLastCalledWith(true);
 
     const cropped = new File(['webp-1'], 'avatar-cropped.webp', { type: 'image/webp' });
@@ -175,7 +180,7 @@ describe('media-presets & useStagedMedia', () => {
     });
     expect(uploadSpy.mock.calls[0]?.[0]).toBe(firstFile);
     expect(uploadSpy.mock.calls[0]?.[1]?.kind).toBe('Cover');
-    expect(uploadSpy.mock.calls[0]?.[1]?.encodeWebp).toBe(false);
+    expect(uploadSpy.mock.calls[0]?.[1]?.profile).toBe('workCover');
 
     await act(async () => {
       deferred.resolve({ resourceId: 101, url: 'https://cos.test/cover-1' });

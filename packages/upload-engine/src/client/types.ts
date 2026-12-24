@@ -1,11 +1,16 @@
 import type {
   AdminResourceUploadType,
+  AdminSingleAssetProfileKey,
   ContentType,
   MangaAllowedExt,
+  SingleAssetAllowedExt,
 } from '@moelian/contracts/common';
 
+import type { PixelCropArea, RightAngleRotation } from '../core/image-compression.ts';
 import type { UploadTransport } from './transport.ts';
 import type { ProcessorWorkerApi } from './worker-types.ts';
+
+export type { PixelCropArea, RightAngleRotation } from '../core/image-compression.ts';
 
 export { ADMIN_ASSET_ACCEPT } from '../core/mime.ts';
 export { DEFAULT_TXT_SPLIT_REGEX_SOURCE } from './txt-split.ts';
@@ -251,9 +256,26 @@ export interface AssetUploadProgressDetail {
   bytesPerSecond: number;
 }
 
+export interface PrepareAssetOptions {
+  profile: AdminSingleAssetProfileKey;
+  crop?: PixelCropArea;
+  rotation?: RightAngleRotation;
+  outputFileName?: string;
+  signal?: AbortSignal;
+}
+
+export interface PrepareAssetResult {
+  file: File;
+  width: number;
+  height: number;
+  ext: SingleAssetAllowedExt;
+  mimeType: string;
+  size: number;
+}
+
 export interface UploadAssetOptions {
   kind: AdminResourceUploadType;
-  encodeWebp?: boolean;
+  profile: AdminSingleAssetProfileKey;
   onProgress?: (pct: number, detail: AssetUploadProgressDetail) => void;
   signal?: AbortSignal;
 }
@@ -342,6 +364,7 @@ export interface UploadEngine {
   previewTxtSplit: (inspectionId: string, pattern: string) => Promise<TxtSplitPreview>;
   commit: (inspectionId: string, selection: CommitSelection) => Promise<string>;
   control: (jobId: string, action: UploadJobControlAction) => Promise<void>;
+  prepareAsset: (file: File, options: PrepareAssetOptions) => Promise<PrepareAssetResult>;
   uploadAsset: (file: File, options: UploadAssetOptions) => Promise<UploadAssetResult>;
   processMangaImages: (
     files: Array<File>,

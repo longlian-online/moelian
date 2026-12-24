@@ -10,7 +10,7 @@
     - `CosObjectStorageService`（生产 / SIT）：仅暴露签名、头检、读写、列举、复制与删除原语，零业务前缀、业务枚举、`AppError` 或重试编排；
     - `LocalObjectStorageService`（仅非生产本地开发，`STORAGE_DRIVER=local`）：与 COS 共享同一纯原语契约，并在 `/__dev/storage/*` 验签与流式读写边界抛 `AppError`，零 COS 密钥即可跑通全链路直传与预览。
 - **服务端编排器（`UploadStorageOrchestrator`）**：由 `@moelian/upload-engine/server` 提供，经 `@Global()` `StorageModule`（令牌 `UPLOAD_STORAGE_ORCHESTRATOR`）注入业务模块，负责章节产物目录核验（`verifyChapterObjects`）、写时复制升级（`promoteChapter`，支持联合核验 `preExistingFiles`）、前缀回收（`deletePrefix`）、小说索引写入（`writeNovelIndex`）与单图核验（`verifySingleAsset`）。
-- **客户端预处理引擎（`@moelian/upload-engine/client`）**：在 WebWorker 中完成 WASM 解码、长条漫切片与 WebP 编码、会话内并发上传队列管理与 `useSyncExternalStore` 状态暴露。
+- **客户端预处理引擎（`@moelian/upload-engine/client`）**：在 WebWorker 中完成 `OffscreenCanvas` / WASM 解码、按场景降采样与裁剪旋转、超长条漫先缩宽再分段切片、WebP 统一编码、会话内并发上传队列管理与 `useSyncExternalStore` 状态暴露。
 
 ## 对象目录布局与四大上传工作流
 
@@ -21,13 +21,30 @@
 | **单作章节直传** | 作品详情「章节」页新增单/多话或单章替换 | 浏览器预处理 → 预检弹窗确认 → `POST /admin/works/{workId}/chapters/uploads` 建 `Pending` 资源（`ExtractManga/work-{workId}/{uuidv7}/` 或 `ExtractNovel/work-{workId}/{uuidv7}/`）→ 预签名 `PUT` 直传 → `commit` 经 `verifyChapterObjects` 核验后在事务内激活 `Pending → Active` 并原子落盘（漫画页宽高同步写入 1:1 扩展表 `MangaResourceMeta`，随 `Resource` 级联删除；小说插画探测真实渲染 `width`/`height` 随 `index.json` 的 `img` 块持久化） |
 | **漫画在线理图** | 已入库漫画调序、剔除、补图与单页替换    | 新增页直传目标槽位（`POST /admin/chapters/{id}/manga-pages/uploads`）→ `PUT /admin/chapters/{id}/manga-pages` 经 `promoteChapter` 写时复制保留页至 `ExtractManga/chapter-{id}/{uuidv7}/`，同步映射保留页与新增页宽高至新 `MangaResourceMeta`，按 `Work → Chapter` 锁序切换 `product_id` 并将旧资源降为 `Pending`                                                                                                                                 |
 | **小说在线改字** | 已入库小说段落与插图编辑                | `PUT /admin/chapters/{id}/novel-index` 经 `promoteChapter` 写时复制保留插图至 `ExtractNovel/chapter-{id}/{uuidv7}/` 并原位切换 `product_id`，落盘新 `index.json` 前由前后端双重保活并从旧 `index.json` 回填保留插图已有 `width`/`height`，旧资源降为 `Pending` 待回收                                                                                                                                                                            |
-| **单图资源核验** | 作品封面、标签封面、个人头像            | `uploadEngine.uploadAsset()`：`POST /admin/resources` → 预签名 `PUT` 直传 → `POST /admin/resources/{id}/verify`（服务端 `headObject` 核验存在与字节数一致）后才允许绑定业务记录                                                                                                                                                                                                                                                                  |
+| **单图资源核验** | 作品封面、默认封面、标签封面、个人头像  | `uploadEngine.prepareAsset()`（Worker 内一步裁切/旋转/等比缩放并编 WebP）→ `uploadEngine.uploadAsset({ kind, profile })`（已合规静态 WebP 零重编直传，超尺寸或非 WebP 自动按策略压缩；输入允许至 `MAX_FILE_BYTES`，输出严控 `MAX_SINGLE_ASSET_BYTES`）：`POST /admin/resources` → 预签名 `PUT` 直传 → `POST /admin/resources/{id}/verify`（服务端 `headObject` 核验存在与字节数一致）后才允许绑定业务记录                                        |
 
 ### 三种单作输入范式
 
 - **`B_MANGA_MULTI`**：多话漫画目录、多压缩包（`.zip` / `.cbz`）或最多 2 层嵌套合集包（懒读目录头、自动过滤 `__MACOSX` 噪音、支持 UTF-8 / `0x7075` / GB18030 文件名解码）。
 - **`C_MANGA_SINGLE`**：单话漫画散图、单话目录或单话压缩包（`webp` / `png` / `jpg` / `jpeg` / `bmp` / `avif`，支持单层包装目录穿透与单章原位替换）。
 - **`D_NOVEL`**：`.docx`（解析正文与内嵌插图）、`.epub`、多 `.txt`、长篇单 `.txt`（自动探测 UTF-8 / UTF-16 LE / GB18030，支持中文数字分章正则与实时预览）或小说 `.zip`；同名 `.txt` + `.docx` 双格式冲突在预检弹窗显式择一。
+
+## 图片压缩策略与执行归属
+
+全站分场景写入端压缩参数唯一声明在 `@moelian/contracts/common` 的 `IMAGE_COMPRESSION_PROFILES`（尺寸计算与动图 WebP 判定纯函数归口 `@moelian/upload-engine/core`），按「高质母版」与「高清成品」分治：
+
+| 策略键             | 适用场景           | 写入定位 | 像素约束（管理端只缩不放）                                 | WebP 质量 | 唯一有损执行端                  |
+| ------------------ | ------------------ | -------- | ---------------------------------------------------------- | --------- | ------------------------------- |
+| `workCover`        | 作品封面（裁剪）   | 高质母版 | 保留裁剪原分辨率，长边超 `4096px` 时等比兜底缩入 `4096`    | `90`      | `@moelian/upload-engine/client` |
+| `workDefaultCover` | 作品默认封面生成   | 高质母版 | 固定 `1112 × 1600` 画布（`contain` 缩入 `1112 × 1600`）    | `90`      | `@moelian/upload-engine/client` |
+| `tagCover`         | 标签 / 分类封面    | 高质母版 | 保留裁剪原分辨率，长边超 `4096px` 时等比兜底缩入 `4096`    | `90`      | `@moelian/upload-engine/client` |
+| `adminAvatar`      | 管理端个人头像     | 高质母版 | 保留裁剪原分辨率，长边超 `4096px` 时等比兜底缩入 `4096`    | `90`      | `@moelian/upload-engine/client` |
+| `novelImage`       | 小说正文插图       | 高质母版 | 保留原分辨率，长边超 `4096px` 兜底缩入；GIF/动图 WebP 放行 | `90`      | `@moelian/upload-engine/client` |
+| `mangaPage`        | 漫画页与在线理图   | 高清成品 | 竖页/方图/条漫宽 `≤ 2000px`；跨页横图 `≤ 3000 × 2000`      | `86`      | `@moelian/upload-engine/client` |
+| `userAvatar`       | 读者端头像（C 端） | 安全母版 | 固定 `512 × 512` 正方形（主站前端仅导无损 PNG）            | `86`      | `apps/api`（`sharp`）           |
+
+- **按信任边界分端一次压缩**：受信任站务后台（`apps/admin`）全部图片收敛至 `@moelian/upload-engine/client` 一次压缩直传 COS，不在后台 UI 层手写 `canvas.toBlob('image/webp')`；不可信公网读者端（`apps/main`）严禁前端有损编码，由后端 `sharp` 完成安全清洗与唯一有损编码。
+- **缩放与回退不变量**：管理端原图或裁剪区小于上限时保持原像素不放大；已合规静态 WebP 零重编直传，超尺寸或需切片的静态 WebP 强制解码重编；仅 `novelImage` 放行动图 WebP，单图资产与漫画页显式拒绝动图 WebP；宽长条漫先缩宽再按 `16,383px` 高度阈值决定是否按 `4,000px` 分段切片；暂存预处理（含默认封面）始终输出 WebP，其余路径仅在未缩放且无裁剪变换时允许按体积回退原图。
 
 ## 闸门上限、续传、并发防护与垃圾回收
 

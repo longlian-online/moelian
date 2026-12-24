@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 
 import { AppError } from '#infra/errors/app-error.ts';
+import { IMAGE_COMPRESSION_PROFILES } from '@moelian/contracts/common';
 import {
   USER_AVATAR_MAX_BYTES,
   USER_AVATAR_MIN_SIDE,
@@ -41,7 +42,10 @@ export const renderAvatar = async (url: string, size: number, key: string): Prom
     ) {
       throw new Error('Invalid avatar');
     }
-    return await image.resize(USER_AVATAR_SIDE, USER_AVATAR_SIDE).webp({ quality: 90 }).toBuffer();
+    return await image
+      .resize(USER_AVATAR_SIDE, USER_AVATAR_SIDE)
+      .webp({ quality: IMAGE_COMPRESSION_PROFILES.userAvatar.webpQuality })
+      .toBuffer();
   } catch (cause) {
     throw new AppError(
       'RESOURCE_INVALID',

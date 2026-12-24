@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
+import type * as WebpDecodeModule from '@jsquash/webp/decode';
+import type * as WebpEncodeModule from '@jsquash/webp/encode';
+
 import type {
   EmscriptenCodecKind,
   ProcessorWorkerApi,
@@ -88,10 +91,57 @@ const createNodeWasmInitializer = (): WasmInitializer => {
 };
 
 let sharedNodeProcessor: ProcessorWorkerApi | null = null;
+let sharedWebpEncodeReady: Promise<typeof WebpEncodeModule> | null = null;
+let sharedWebpDecodeReady: Promise<typeof WebpDecodeModule> | null = null;
 
 export const getNodeTestProcessor = (): ProcessorWorkerApi => {
   sharedNodeProcessor ??= createProcessorApi({
     initWasm: createNodeWasmInitializer(),
   });
   return sharedNodeProcessor;
+};
+
+const toEmscriptenOpts = (
+  opts: Awaited<ReturnType<NonNullable<WasmInitializer['initEmscriptenCodec']>>>,
+): Record<string, unknown> | undefined => {
+  if (opts === undefined) {
+    return undefined;
+  }
+  return {
+    ...(opts.locateFile !== undefined ? { locateFile: opts.locateFile } : {}),
+    ...(opts.instantiateWasm !== undefined ? { instantiateWasm: opts.instantiateWasm } : {}),
+  };
+};
+
+export const encodeNodeTestWebp = async (
+  imageData: ImageData,
+  quality: number,
+): Promise<Uint8Array> => {
+  const initializer = createNodeWasmInitializer();
+  sharedWebpEncodeReady ??= (async () => {
+    const mod = await import('@jsquash/webp/encode');
+    const opts = toEmscriptenOpts(await initializer.initEmscriptenCodec?.('webp-encode'));
+    if (opts !== undefined) {
+      await mod.init(opts);
+    }
+    return mod;
+  })();
+  const mod = await sharedWebpEncodeReady;
+  return new Uint8Array(await mod.default(imageData, { quality }));
+};
+
+export const decodeNodeTestWebp = async (bytes: Uint8Array): Promise<ImageData> => {
+  const initializer = createNodeWasmInitializer();
+  sharedWebpDecodeReady ??= (async () => {
+    const mod = await import('@jsquash/webp/decode');
+    const opts = toEmscriptenOpts(await initializer.initEmscriptenCodec?.('webp-decode'));
+    if (opts !== undefined) {
+      await mod.init(opts);
+    }
+    return mod;
+  })();
+  const mod = await sharedWebpDecodeReady;
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return mod.default(copy.buffer);
 };
