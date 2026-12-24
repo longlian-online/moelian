@@ -53,6 +53,38 @@ export interface SyntheticPngOptions {
   bandHeight?: number;
 }
 
+export const createPngFromRgba = (
+  width: number,
+  height: number,
+  rgba: Uint8ClampedArray | Uint8Array,
+  deflateLevel = 1,
+): Uint8Array => {
+  const signature = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdr = new Uint8Array(13);
+  const ihdrView = new DataView(ihdr.buffer);
+  ihdrView.setUint32(0, width, false);
+  ihdrView.setUint32(4, height, false);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+
+  const rowBytes = width * 4;
+  const stride = 1 + rowBytes;
+  const raw = new Uint8Array(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    const dstStart = y * stride;
+    raw[dstStart] = 0;
+    const srcStart = y * rowBytes;
+    raw.set(rgba.subarray(srcStart, srcStart + rowBytes), dstStart + 1);
+  }
+  const compressed = new Uint8Array(deflateSync(raw, { level: deflateLevel }));
+  return concatBytes([
+    signature,
+    makePngChunk('IHDR', ihdr),
+    makePngChunk('IDAT', compressed),
+    makePngChunk('IEND', new Uint8Array()),
+  ]);
+};
+
 export const createSyntheticPng = (
   width: number,
   height: number,
@@ -172,6 +204,101 @@ const MINIMAL_BASELINE_JPEG_BYTES = new Uint8Array([
 ]);
 
 export const createSyntheticJpeg = (): Uint8Array => new Uint8Array(MINIMAL_BASELINE_JPEG_BYTES);
+
+// 最小合法动图 GIF89a（含 2 帧图形控制扩展），可被 file-type 与 probeImageDimensions 识别
+export const createSyntheticGif = (width = 16, height = 16): Uint8Array => {
+  const bytes = new Uint8Array([
+    0x47,
+    0x49,
+    0x46,
+    0x38,
+    0x39,
+    0x61, // GIF89a
+    width & 0xff,
+    (width >> 8) & 0xff,
+    height & 0xff,
+    (height >> 8) & 0xff,
+    0x80, // GCT flag, 2 colors
+    0x00,
+    0x00,
+    0xff,
+    0x00,
+    0x00, // color 0
+    0x00,
+    0x00,
+    0xff, // color 1
+    // Frame 1 (1x1)
+    0x21,
+    0xf9,
+    0x04,
+    0x04,
+    0x0a,
+    0x00,
+    0x00,
+    0x00,
+    0x2c,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x01,
+    0x00,
+    0x01,
+    0x00,
+    0x00,
+    0x02,
+    0x02,
+    0x44,
+    0x01,
+    0x00,
+    // Frame 2 (1x1)
+    0x21,
+    0xf9,
+    0x04,
+    0x04,
+    0x0a,
+    0x00,
+    0x00,
+    0x00,
+    0x2c,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x01,
+    0x00,
+    0x01,
+    0x00,
+    0x00,
+    0x02,
+    0x02,
+    0x4c,
+    0x01,
+    0x00,
+    0x3b, // trailer
+  ]);
+  return bytes;
+};
+
+// 最小合法动图 WebP（RIFF + WEBP + VP8X，标志位含 0x02 Animation）
+export const createAnimatedWebpFixture = (width = 24, height = 24): Uint8Array => {
+  const bytes = new Uint8Array(30);
+  bytes.set(TEXT_ENCODER.encode('RIFF'), 0);
+  new DataView(bytes.buffer).setUint32(4, 22, true);
+  bytes.set(TEXT_ENCODER.encode('WEBP'), 8);
+  bytes.set(TEXT_ENCODER.encode('VP8X'), 12);
+  new DataView(bytes.buffer).setUint32(16, 10, true);
+  bytes[20] = 0x02;
+  const wMinus1 = width - 1;
+  const hMinus1 = height - 1;
+  bytes[24] = wMinus1 & 0xff;
+  bytes[25] = (wMinus1 >> 8) & 0xff;
+  bytes[26] = (wMinus1 >> 16) & 0xff;
+  bytes[27] = hMinus1 & 0xff;
+  bytes[28] = (hMinus1 >> 8) & 0xff;
+  bytes[29] = (hMinus1 >> 16) & 0xff;
+  return bytes;
+};
 
 export interface RawZipEntrySpec {
   name?: string;

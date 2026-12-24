@@ -336,7 +336,7 @@ const TagFormBody = ({
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <p className="text-xs/relaxed text-muted">
                     封面仅在点击保存后才直传对象存储，支持点击选择或拖拽图片到此（WebP / PNG / JPG /
-                    AVIF，10MB 以内）。
+                    AVIF，原图 50MB 以内，压缩后 10MB 以内）。
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <input

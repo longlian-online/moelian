@@ -1,12 +1,17 @@
-import type { AdminResourceUploadType } from '@moelian/contracts/common';
+import { IMAGE_COMPRESSION_PROFILES } from '@moelian/contracts/common';
+import type {
+  AdminResourceUploadType,
+  AdminSingleAssetProfileKey,
+} from '@moelian/contracts/common';
 
 export const WORK_COVER_DIMENSIONS = {
-  width: 278,
-  height: 400,
+  width: IMAGE_COMPRESSION_PROFILES.workDefaultCover.maxWidth,
+  height: IMAGE_COMPRESSION_PROFILES.workDefaultCover.maxHeight,
 } as const;
 
 export interface MediaPreset {
   readonly bizType: AdminResourceUploadType;
+  readonly compressionProfile: AdminSingleAssetProfileKey;
   readonly aspect: number;
   readonly cropShape: 'rect' | 'round';
   readonly cropTitle: string;
@@ -19,6 +24,7 @@ export interface MediaPreset {
 export const MEDIA_PRESETS = {
   avatar: {
     bizType: 'Avatar',
+    compressionProfile: 'adminAvatar',
     aspect: 1,
     cropShape: 'round',
     cropTitle: '裁剪头像',
@@ -29,6 +35,7 @@ export const MEDIA_PRESETS = {
   },
   tagCover: {
     bizType: 'Cover',
+    compressionProfile: 'tagCover',
     aspect: 4 / 3,
     cropShape: 'rect',
     cropTitle: '裁剪标签封面',
@@ -39,6 +46,7 @@ export const MEDIA_PRESETS = {
   },
   workCover: {
     bizType: 'Cover',
+    compressionProfile: 'workCover',
     aspect: WORK_COVER_DIMENSIONS.width / WORK_COVER_DIMENSIONS.height,
     cropShape: 'rect',
     cropTitle: '裁剪作品封面（278:400）',

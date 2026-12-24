@@ -41,9 +41,10 @@ describe('UploadEngine 漫画单话补图与预签名批量直传辅助能力', 
     const fileLong = createFileFromBytes(pngBytes, '3_long.png', { type: 'image/png' });
 
     const transport = createInMemoryTransport();
+    const stubProcessor = createStubProcessor((name) => (name === '3_long.png' ? 2 : 1));
     const engine = createUploadEngine({
       transport,
-      processorOverride: createStubProcessor((name) => (name === '3_long.png' ? 2 : 1)),
+      processorOverride: stubProcessor,
       retryMinTimeoutMs: 1,
     });
 
@@ -52,6 +53,14 @@ describe('UploadEngine 漫画单话补图与预签名批量直传辅助能力', 
       const results = await engine.processMangaImages([file10, fileLong, file2], {
         onProgress: (progress) => progressEvents.push(progress),
       });
+
+      expect(stubProcessor.processImage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scope: 'manga',
+          profile: 'mangaPage',
+          allowSlicing: true,
+        }),
+      );
 
       expect(results.map((item) => item.originalName)).toEqual([
         '2.png',

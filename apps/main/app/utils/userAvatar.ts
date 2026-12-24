@@ -34,17 +34,12 @@ export class AvatarEncodingError extends Error {
 
 export const encodeAvatar = async (canvas: HTMLCanvasElement): Promise<Blob> => {
   const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, 'image/webp', 0.9);
+    canvas.toBlob(resolve, 'image/png');
   }).catch((cause: unknown) => {
     throw new AvatarEncodingError({ cause });
   });
-  // WebKit 无法导出 WebP 时会按 Canvas 规范返回 PNG。
-  if (
-    !blob ||
-    (blob.type !== 'image/webp' && blob.type !== 'image/png') ||
-    blob.size === 0 ||
-    blob.size >= USER_AVATAR_MAX_BYTES
-  ) {
+  // 前端仅导出无损 PNG，由服务端 sharp 执行唯一有损 WebP 编码以消除两段画质劣化。
+  if (blob?.type !== 'image/png' || blob.size === 0 || blob.size >= USER_AVATAR_MAX_BYTES) {
     throw new AvatarEncodingError();
   }
   return blob;

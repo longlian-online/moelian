@@ -23,6 +23,8 @@ import type {
   ProcessNovelResult,
 } from '../worker-types.ts';
 import { inspectZipEntriesSafety, isZipFileEntry, openZipEntries } from '../zip-container.ts';
+import type { ImageProcessor } from './image-processor.ts';
+import { toExactArrayBuffer } from './rgba-transform.ts';
 
 const TEXT_ENCODER = new TextEncoder();
 const LEADING_SLASHES_PATTERN = /^\/+/;
@@ -238,19 +240,6 @@ interface ExtractedNovelImageMeta {
   height?: number;
 }
 
-const toExactArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
-  if (
-    bytes.buffer instanceof ArrayBuffer &&
-    bytes.byteOffset === 0 &&
-    bytes.byteLength === bytes.buffer.byteLength
-  ) {
-    return bytes.buffer;
-  }
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy.buffer;
-};
-
 const normalizeValidDimensions = (
   dims: ImageDimensions | null | undefined,
 ): ImageDimensions | undefined => {
@@ -328,7 +317,7 @@ interface NovelExtractionCollector {
   ) => Promise<void>;
 }
 
-const createNovelCollector = (): NovelExtractionCollector => {
+const createNovelCollector = (imageProcessor?: ImageProcessor): NovelExtractionCollector => {
   const blocks: Array<NovelIndexBlock> = [];
   const images: Array<ProcessNovelImage> = [];
   const imageMetaByZipPath = new Map<string, ExtractedNovelImageMeta>();
@@ -365,18 +354,56 @@ const createNovelCollector = (): NovelExtractionCollector => {
       throw new Error(`小说插图包含不受支持的图片格式：${zipPath}`);
     }
 
-    const mimeType = resolveImageContentType(detectedExt);
-    const dims = await probeNovelImageDimensions(imageBytes, mimeType, detectedExt);
+    const detectedMime = resolveImageContentType(detectedExt);
     const imageIndex = images.length;
     const stem = formatNovelImageStem(imageIndex);
-    const storageName = formatNovelImageName(imageIndex, detectedExt);
-    const originalName = zipPath.split('/').at(-1) ?? storageName;
+    const originalName = zipPath.split('/').at(-1) ?? formatNovelImageName(imageIndex, detectedExt);
+
+    let finalBytes: Uint8Array = imageBytes;
+    let finalExt: NovelImageAllowedExt = detectedExt;
+    let finalMime = detectedMime;
+    let dims: ImageDimensions | undefined;
+
+    if (imageProcessor !== undefined) {
+      try {
+        const processed = await imageProcessor.processImage({
+          bytes: imageBytes,
+          fileName: originalName,
+          scope: 'novel-image',
+          profile: 'novelImage',
+          allowSlicing: false,
+          maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
+        });
+        const slice = processed.slices[0];
+        if (slice !== undefined && isAllowedNovelImageExt(slice.ext)) {
+          finalBytes = slice.bytes;
+          finalExt = slice.ext;
+          finalMime = slice.mimeType;
+          const sliceDims = normalizeValidDimensions({
+            width: slice.width,
+            height: slice.height,
+          });
+          // 新编码的无 EXIF WebP 直接信任输出像素尺寸；保留原字节或尺寸缺失时再探测原图渲染宽高。
+          dims =
+            !slice.usedOriginal && sliceDims !== undefined
+              ? sliceDims
+              : ((await probeNovelImageDimensions(finalBytes, finalMime, finalExt)) ?? sliceDims);
+        }
+      } catch {
+        // 超限或损坏/缺解码器格式回退原字节与头探测，避免阻断整章小说导入。
+        dims = await probeNovelImageDimensions(imageBytes, detectedMime, detectedExt);
+      }
+    } else {
+      dims = await probeNovelImageDimensions(imageBytes, detectedMime, detectedExt);
+    }
+
+    const storageName = formatNovelImageName(imageIndex, finalExt);
     const imageRecord: ProcessNovelImage = {
       stem,
       storageName,
-      ext: detectedExt,
-      mimeType,
-      bytes: imageBytes,
+      ext: finalExt,
+      mimeType: finalMime,
+      bytes: finalBytes,
       originalName,
     };
     if (dims !== undefined) {
@@ -498,6 +525,7 @@ const collectDocxParagraphTokens = (
 
 const parseDocxBytes = (
   bytes: Uint8Array,
+  imageProcessor?: ImageProcessor,
 ): Promise<{
   blocks: Array<NovelIndexBlock>;
   images: Array<ProcessNovelImage>;
@@ -514,7 +542,7 @@ const parseDocxBytes = (
         ? parseDocxRels(await relsEntry.getData(new TextWriter('utf-8')))
         : new Map<string, string>();
 
-    const collector = createNovelCollector();
+    const collector = createNovelCollector(imageProcessor);
     const walkContainer = async (nodes: Array<OrderedXmlNode>): Promise<void> => {
       for (const node of nodes) {
         const tag = getNodeTagName(node);
@@ -605,6 +633,7 @@ const collectXhtmlInlineTokens = (
 
 const parseEpubBytes = (
   bytes: Uint8Array,
+  imageProcessor?: ImageProcessor,
 ): Promise<{
   blocks: Array<NovelIndexBlock>;
   images: Array<ProcessNovelImage>;
@@ -654,7 +683,7 @@ const parseEpubBytes = (
     };
     walkOpf(opfNodes);
 
-    const collector = createNovelCollector();
+    const collector = createNovelCollector(imageProcessor);
 
     const walkXhtmlBody = async (nodes: Array<OrderedXmlNode>, xhtmlDir: string): Promise<void> => {
       const resolveImg = (src: string): string => resolveRelativeZipPath(xhtmlDir, src);
@@ -744,6 +773,7 @@ const parseEpubBytes = (
 
 export const processNovelDocument = async (
   request: ProcessNovelRequest,
+  imageProcessor?: ImageProcessor,
 ): Promise<ProcessNovelResult> => {
   let rawBlocks: Array<NovelIndexBlock>;
   let images: Array<ProcessNovelImage> = [];
@@ -760,13 +790,13 @@ export const processNovelDocument = async (
       break;
     }
     case 'docx': {
-      const parsed = await parseDocxBytes(request.bytes);
+      const parsed = await parseDocxBytes(request.bytes, imageProcessor);
       rawBlocks = parsed.blocks;
       images = parsed.images;
       break;
     }
     case 'epub': {
-      const parsed = await parseEpubBytes(request.bytes);
+      const parsed = await parseEpubBytes(request.bytes, imageProcessor);
       rawBlocks = parsed.blocks;
       images = parsed.images;
       break;

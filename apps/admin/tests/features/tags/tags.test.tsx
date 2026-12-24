@@ -3,7 +3,6 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import * as coverEncode from '@/features/media/cover-encode';
 import { TAGS_PAGE_SIZE, TagsSearchSchema } from '@/features/tags/search';
 import { TagsPage } from '@/features/tags/TagsPage';
 import { uploadEngine } from '@/features/upload/engine';
@@ -163,7 +162,14 @@ describe('TagsPage', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:tag-cover');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const croppedFile = new File(['webp'], 'tag-cropped.webp', { type: 'image/webp' });
-    vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
+    vi.spyOn(uploadEngine, 'prepareAsset').mockResolvedValue({
+      file: croppedFile,
+      width: 800,
+      height: 600,
+      ext: 'webp',
+      mimeType: 'image/webp',
+      size: croppedFile.size,
+    });
     const uploadSpy = vi
       .spyOn(uploadEngine, 'uploadAsset')
       .mockResolvedValue({ resourceId: 77, url: 'https://cos.test/tag-cover' });
@@ -213,7 +219,7 @@ describe('TagsPage', () => {
     expect(uploadSpy).toHaveBeenCalledTimes(1);
     expect(uploadSpy.mock.calls[0]?.[0]).toBe(croppedFile);
     expect(uploadSpy.mock.calls[0]?.[1]?.kind).toBe('Cover');
-    expect(uploadSpy.mock.calls[0]?.[1]?.encodeWebp).toBe(false);
+    expect(uploadSpy.mock.calls[0]?.[1]?.profile).toBe('tagCover');
     expect(typeof uploadSpy.mock.calls[0]?.[1]?.onProgress).toBe('function');
     expect(uploadSpy.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
     expect(createdPayloads[1]).toEqual({ name: '奇幻', kind: 'Genre', coverId: 77 });
@@ -224,7 +230,14 @@ describe('TagsPage', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:tag-retry-cover');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const croppedFile = new File(['webp'], 'retry-cropped.webp', { type: 'image/webp' });
-    vi.spyOn(coverEncode, 'cropImageToWebpFile').mockResolvedValue(croppedFile);
+    vi.spyOn(uploadEngine, 'prepareAsset').mockResolvedValue({
+      file: croppedFile,
+      width: 800,
+      height: 600,
+      ext: 'webp',
+      mimeType: 'image/webp',
+      size: croppedFile.size,
+    });
     const uploadSpy = vi
       .spyOn(uploadEngine, 'uploadAsset')
       .mockResolvedValue({ resourceId: 88, url: 'https://cos.test/retry-cover' });

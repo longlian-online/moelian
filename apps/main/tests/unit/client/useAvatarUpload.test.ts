@@ -10,14 +10,14 @@ type CaptureException = NonNullable<NonNullable<Window['umami']>['captureExcepti
 
 const avatarUrl = 'https://cdn.example.com/Avatar/new.webp';
 
-const fixture = (image: Blob | null = new Blob(['webp'], { type: 'image/webp' })) => {
+const fixture = (image: Blob | null = new Blob(['png'], { type: 'image/png' })) => {
   const canvas = document.createElement('canvas');
   const toBlob = vi.spyOn(canvas, 'toBlob').mockImplementation((done) => done(image));
   const put = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
   vi.stubGlobal('fetch', put);
   const create = vi.fn<Api['createAvatarUpload']>().mockResolvedValue({
     id: 8,
-    url: 'https://storage.example.com/Avatar/tmp.webp',
+    url: 'https://storage.example.com/Avatar/tmp.png',
   });
   const update = vi.fn<Api['updateAvatar']>().mockResolvedValue({ avatarUrl });
   const api = { createAvatarUpload: create, updateAvatar: update };
@@ -34,12 +34,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(['webp', 'png'])('按画布实际导出的 %s 格式签名并直传裁剪结果', async (ext) => {
-  const image = new Blob(['cropped'], { type: `image/${ext}` });
+it('前端画布统一导出无损 PNG 并申请 png 签名直传', async () => {
+  const image = new Blob(['cropped-png'], { type: 'image/png' });
   const { uploadAvatar, canvas, toBlob, create, put, session } = fixture(image);
   await expect(uploadAvatar(canvas, 'a')).resolves.toBe(true);
-  expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/webp', 0.9);
-  expect(create).toHaveBeenCalledWith({ body: { size: image.size, ext } });
+  expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/png');
+  expect(create).toHaveBeenCalledWith({ body: { size: image.size, ext: 'png' } });
   expect(put.mock.calls[0]?.[1]?.body).toBe(image);
   expect(session.setAvatar).toHaveBeenCalledWith(3, avatarUrl);
 });
@@ -47,6 +47,7 @@ it.each(['webp', 'png'])('按画布实际导出的 %s 格式签名并直传裁�
 it.each([
   null,
   new Blob([], { type: 'image/png' }),
+  new Blob(['lossy-webp'], { type: 'image/webp' }),
   new Blob(['unexpected'], { type: 'image/jpeg' }),
   new Blob([new Uint8Array(2 * 1024 * 1024)], { type: 'image/png' }),
 ])('画布输出无效时报告头像处理错误，跳过上传申请', async (image) => {
@@ -128,7 +129,7 @@ it('绑定失败后重试相同裁剪只上传一次，成功后刷新头像', a
   await expect(uploadAvatar(canvas, 'a')).resolves.toBe(true);
   expect(create).toHaveBeenCalledTimes(1);
   expect(put).toHaveBeenCalledExactlyOnceWith(
-    'https://storage.example.com/Avatar/tmp.webp',
+    'https://storage.example.com/Avatar/tmp.png',
     expect.objectContaining({ method: 'PUT', credentials: 'omit' }),
   );
   expect(update).toHaveBeenLastCalledWith({ body: { resourceId: 8 } });
