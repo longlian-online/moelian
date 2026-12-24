@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/main/public/themes/default/logo.webp" alt="moelian" width="480" />
+  <img src="/apps/main/app/assets/themes/default/logo.webp" alt="moelian" width="480" />
 </p>
 
 <p align="center">
