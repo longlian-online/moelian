@@ -71,7 +71,7 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 ### 后端核心生产环境变量
 
 - **必填**：`DATABASE_URL`（PostgreSQL 17）、`REDIS_URL`（Redis 7，启用持久化与 `noeviction` 策略供 `@nestjs/locks` 分布式锁、全站限流与邮箱验证码风控共用）、`JWT_SECRET`（>= 32 字符）、`MAIN_ALLOWED_ORIGINS`（主站 `/user/*` 凭据 Origin 逗号列表）、`ADMIN_ALLOWED_ORIGINS`（管理端 `/auth/*` 与 `/admin/*` 凭据 Origin 逗号列表；过渡期未配置时兼容回退旧 `CORS_ALLOWED_ORIGINS` 并打印启动警告）、`API_TRUST_PROXY`（`true` / 代理 IP / 集群 CIDR，禁止纯数字）、`STORAGE_DRIVER=cos`、`COS_SECRET_ID` / `COS_SECRET_KEY` / `COS_BUCKET` / `COS_REGION` / `COS_URL`。
-- **可选**：`REDIS_KEY_PREFIX`（默认 `moelian`）、`AUTH_COOKIE_DOMAIN`、`MAIL_DRIVER`（默认 `disabled`；启用邮件发码时设为 `smtp` 并配置 `SMTP_HOST`、`SMTP_PORT`、`SMTP_SECURE`、`SMTP_USER`、`SMTP_PASSWORD` 与 `MAIL_FROM`，详见 [user-accounts.md](./user-accounts.md)）、`COS_DOMAIN`、`CRON_ENABLED`（默认 `false`，配合 Redis + `@nestjs/locks` 支持多副本开启）、`DOCS_ENABLED`（默认 `false`）、`LOG_LEVEL` / `LOG_FORMAT`、`OTEL_*`（默认 `none` 关闭远程导出）。
+- **可选**：`REDIS_KEY_PREFIX`（默认 `moelian`）、`AUTH_COOKIE_DOMAIN`、`MAIL_DRIVER`（默认 `disabled`；启用邮件发码时设为 `smtp` 并配置 `SMTP_HOST`、`SMTP_PORT`、`SMTP_SECURE`、`SMTP_USER`、`SMTP_PASSWORD` 与 `MAIL_FROM`，详见 [user-accounts.md](./user-accounts.md)）、`COS_DOMAIN`、`CDN_ENABLED`（默认 `false`；与 `STORAGE_DRIVER=cos` 同时启用时必须配置无查询串的 `CDN_URL_PREFIX` 与非空 `CDN_AUTH_KEY`，并可选调整 `CDN_AUTH_TTL_SECONDS` 默认 `14400`、`CDN_URL_REUSE_PERCENT` 默认 `50`，详见 [upload-and-storage.md](./upload-and-storage.md)）、`CRON_ENABLED`（默认 `false`，配合 Redis + `@nestjs/locks` 支持多副本开启）、`DOCS_ENABLED`（默认 `false`）、`LOG_LEVEL` / `LOG_FORMAT`、`OTEL_*`（默认 `none` 关闭远程导出）。
 - **探针**：存活探针 `GET /healthz`，就绪探针 `GET /readyz`（含数据库 `SELECT 1` 探测）。
 
 ### 主站生产容器（`apps/main/Dockerfile`）
@@ -158,3 +158,17 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
 3. **前端发布**：再触发或打标签发布 `apps/main`（`main/v*`）与 `apps/admin`（`admin/v*`），拉取新版本主站与管理端容器镜像上线，避免前端提前调用后端尚未上线的新接口。
 
 回滚时，三端均切回上一不可变镜像版本（`sit` 测试前端在 EdgeOne Makers 控制台回滚）。
+
+### CDN 分级鉴权、双层缓存与 `!style` 零停机切换顺序
+
+启用图片读取端分级防线（Tier 1 公开 SEO 缩略图无签名 + Tier 2 EdgeOne `Type D` 鉴权）与数据万象 `!style` 样式时，严格按四步执行，避免出现全站 `403` 窗口：
+
+1. **云端预置样式**：确认目标 COS 桶保持私有读写并已关闭整桶自动极智压缩与原图保护，启用样式分隔符 `!` 并配齐 10 条固定 `!style` 样式，先在测试图片加速域名全链路回归。
+2. **代码默认关闭上线**：保持 `CDN_ENABLED=false`，按 `api → main + admin` 顺序发布三端代码。
+3. **开启后端分级出链**：为 `moelian-api` 注入 `CDN_ENABLED=true`、`CDN_URL_PREFIX`、`CDN_AUTH_KEY`、`CDN_AUTH_TTL_SECONDS=14400`、`CDN_URL_REUSE_PERCENT=50`，确认 `/Cover/*` 5 条公开缩略图输出稳定无签名 `!style` 地址，其余资源均携带合法 `token` / `t`。
+4. **开启 EdgeOne 4 分支规则与限频兜底**：在生产图片加速域名所属 EdgeOne Zone（切勿误改历史残留 Zone）保留外层 `CacheKey`（`FullURLCache: off` + `QueryString: off`）、`Vary: on`（透传 COS CORS 动态源头，保障 `ShareCard.vue` 跨域画布导出不因缓存污染失效）、`StatusCodeCache`（`404 -> 30s`）、边缘缓存 30 天（`Cache.CustomTime: 2592000`）并新增回源去查询串（`UpstreamRequest.QueryString: ignore`，确保客户端查询串永不透传至 COS/CI），再通过 4 分支有序 `SubRules` 配置分级放行（以 `${http.request.full_uri}` 正则 `^https?://[^/?]+/Cover/[^?]+!(cover_sm|cover_md|cover_share|tag_sm|tag_md)$` 同步锁死 `/Cover/` 前缀、5 条样式白名单与空查询串）：
+   - 分支 1：Tier 1 `full_uri` 正则 + 本站 Referer → 无鉴权放行，浏览器 `MaxAge: 2592000`（30 天）；
+   - 分支 2：Tier 1 `full_uri` 正则 + 非空第三方 Referer（`matches '.+'`）→ 回落 `Type D` 鉴权（无 `token` 返边缘 `403`）；
+   - 分支 3：Tier 1 `full_uri` 正则（空查询串 + 空 Referer，放行搜索引擎与社交抓取器）→ 无鉴权放行，浏览器 `MaxAge: 2592000`（30 天）；
+   - 分支 4：兜底全路径（含带任意查询串的 `/Cover/*`、裸原图、`!cover_lg`、`ExtractManga/*`、`ExtractNovel/*`、`Avatar/*`）→ 强制 `Type D` 鉴权（`Timeout: 14400`），浏览器 `MaxAge: 3600`（1 小时）。
+   - 同步为该加速域名配置 EdgeOne **单 IP 请求限频**与腾讯云**日流量/带宽突增告警封顶**；切流异常时在 EdgeOne 关闭鉴权规则即可秒级回滚。
