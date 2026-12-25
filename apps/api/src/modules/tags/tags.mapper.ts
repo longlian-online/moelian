@@ -54,7 +54,7 @@ export class TagsMapper {
       id: tag.id,
       kind: tag.kind,
       name: tag.name,
-      coverUrl: this.resourceUrlService.resolveOptionalUrl(tag.cover),
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(tag.cover, 'tag_md'),
       workTotal: tag._count.workTags,
     };
   }
@@ -65,7 +65,7 @@ export class TagsMapper {
       kind: tag.kind,
       name: tag.name,
       coverId: tag.cover_id,
-      coverUrl: this.resourceUrlService.resolveOptionalUrl(tag.cover),
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(tag.cover, 'tag_md'),
       workTotal: tag._count.workTags,
       createdAt: tag.created_at.toISOString(),
       updatedAt: tag.updated_at.toISOString(),
@@ -77,7 +77,7 @@ export class TagsMapper {
       id: tag.id,
       kind: tag.kind,
       name: tag.name,
-      coverUrl: this.resourceUrlService.resolveOptionalUrl(tag.cover),
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(tag.cover, 'tag_sm'),
       workTotal: tag._count.workTags,
       createdAt: tag.created_at.toISOString(),
     };

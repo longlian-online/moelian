@@ -23,8 +23,16 @@ import type {
   UploadStorageOrchestrator,
 } from '@moelian/upload-engine/server';
 
+import type { ImageDeliveryStyle } from './image-delivery-style.helper.ts';
+import { ResourceUrlService } from './resource-url.service.ts';
+
 const EXPIRED_RESOURCE_THRESHOLD_MS = 30 * 60 * 1000;
 const CANDIDATE_LEASE_REFRESH_INTERVAL_MS = 60_000;
+
+const VERIFY_STYLE_BY_RESOURCE_TYPE: Partial<Record<ResourceType, ImageDeliveryStyle>> = {
+  [ResourceType.Cover]: 'cover_md',
+  [ResourceType.Avatar]: 'avatar_lg',
+};
 
 const EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE = {
   [ContentType.Manga]: ResourceType.ExtractManga,
@@ -74,6 +82,7 @@ export class ResourcesService {
     @Inject(UPLOAD_STORAGE_ORCHESTRATOR)
     private readonly orchestrator: UploadStorageOrchestrator,
     private readonly logger: AppLoggerService,
+    private readonly resourceUrlService: ResourceUrlService,
   ) {}
 
   async create(
@@ -140,7 +149,10 @@ export class ResourcesService {
 
     return {
       id: resource.id,
-      url: this.storage.getPublicReadUrl(resource.key),
+      url: this.resourceUrlService.resolveUrl(
+        resource.key,
+        VERIFY_STYLE_BY_RESOURCE_TYPE[resource.type],
+      ),
       verified: true,
     };
   }

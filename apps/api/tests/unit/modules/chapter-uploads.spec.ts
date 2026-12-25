@@ -57,7 +57,13 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     } as unknown as AppLoggerService;
 
     const resourceUrlService = new ResourceUrlService(storage);
-    resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
+    resourcesService = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      logger,
+      resourceUrlService,
+    );
     const analyticsQueryService = new AnalyticsQueryService(
       testDb.db,
       new AnalyticsRepository(testDb.db),
@@ -834,6 +840,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       {
         storageName: '000001.webp',
         url: `https://cdn.example.com/${prefixV1}000001.webp`,
+        thumbnailUrl: `https://cdn.example.com/${prefixV1}000001.webp`,
         size: 100,
         width: 1200,
         height: 1700,
@@ -841,6 +848,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       {
         storageName: '000002.webp',
         url: `https://cdn.example.com/${prefixV1}000002.webp`,
+        thumbnailUrl: `https://cdn.example.com/${prefixV1}000002.webp`,
         size: 150,
         width: 800,
         height: 4000,
@@ -848,6 +856,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       {
         storageName: '000003.webp',
         url: `https://cdn.example.com/${prefixV1}000003.webp`,
+        thumbnailUrl: `https://cdn.example.com/${prefixV1}000003.webp`,
         size: 120,
       },
     ]);

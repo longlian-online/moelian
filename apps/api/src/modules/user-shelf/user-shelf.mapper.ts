@@ -138,6 +138,7 @@ export class UserShelfMapper {
       serialStatus: work.serial_status,
       coverUrl: this.resourceUrlService.resolveOptionalUrl(
         work.coverKey ? { key: work.coverKey } : null,
+        'cover_sm',
       ),
       publishedChapterCount,
       lastChapterPublishedAt: work.last_chapter_published_at

@@ -22,7 +22,7 @@ export class AdminsMapper {
       username: admin.username,
       nickname: admin.nickname,
       status: admin.status,
-      avatarUrl: this.resourceUrlService.resolveOptionalUrl(admin.avatar),
+      avatarUrl: this.resourceUrlService.resolveOptionalUrl(admin.avatar, 'avatar_sm'),
       createdAt: admin.created_at.toISOString(),
       updatedAt: admin.updated_at.toISOString(),
     };

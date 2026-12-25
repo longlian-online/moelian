@@ -611,23 +611,25 @@ export class ChaptersService {
     resourceKey: string,
     rawPagesMeta: unknown,
   ): Promise<Array<AdminChapterPreviewMangaPage>> {
-    const entries = await this.resourceUrlService.getDirAllObjectEntries(resourceKey);
+    const entries = await this.resourceUrlService.getDirAllObjectEntries(resourceKey, {
+      thumbnailStyle: 'manga_thumb',
+    });
     const dimensionsByName = parseMangaPagesMeta(rawPagesMeta);
     return entries.map((entry) => {
       const dims = dimensionsByName[entry.storageName];
-      return dims
-        ? {
-            storageName: entry.storageName,
-            url: entry.url,
-            size: entry.size,
-            width: dims.width,
-            height: dims.height,
-          }
-        : {
-            storageName: entry.storageName,
-            url: entry.url,
-            size: entry.size,
-          };
+      const page: AdminChapterPreviewMangaPage = {
+        storageName: entry.storageName,
+        url: entry.url,
+        size: entry.size,
+      };
+      if (entry.thumbnailUrl) {
+        page.thumbnailUrl = entry.thumbnailUrl;
+      }
+      if (dims) {
+        page.width = dims.width;
+        page.height = dims.height;
+      }
+      return page;
     });
   }
 
@@ -637,7 +639,7 @@ export class ChaptersService {
     const prefix = normalizeStoragePrefix(resourceKey);
     const [rawText, urlEntries] = await Promise.all([
       this.readNovelIndexText(`${prefix}${NOVEL_INDEX_FILENAME}`),
-      this.resourceUrlService.getDirAllObjectUrlMap(resourceKey),
+      this.resourceUrlService.getDirAllObjectUrlMap(resourceKey, { style: 'novel_img' }),
     ]);
 
     let parsedBlocks;

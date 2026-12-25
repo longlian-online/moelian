@@ -56,6 +56,10 @@ export class AppConfigService {
     return this.config.cos;
   }
 
+  get cdn(): AppConfig['cdn'] {
+    return this.config.cdn;
+  }
+
   get log(): AppConfig['log'] {
     return this.config.log;
   }

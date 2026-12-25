@@ -96,6 +96,8 @@ export type AdminChapterPreviewNovelBlock = z.infer<typeof AdminChapterPreviewNo
 export const AdminChapterPreviewMangaPageSchema = z.object({
   storageName: z.string().min(1).max(UPLOAD_LIMITS.MAX_STORAGE_FILE_NAME_LENGTH),
   url: z.string().min(1),
+  // 可选以兼容滚动发布或 API 回退到旧版本期间的响应契约。
+  thumbnailUrl: z.string().min(1).optional(),
   size: z.number().int().nonnegative(),
   width: MangaPageDimensionValueSchema.optional(),
   height: MangaPageDimensionValueSchema.optional(),

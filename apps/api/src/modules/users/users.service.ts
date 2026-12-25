@@ -384,7 +384,8 @@ export class UsersService {
     email: string;
     avatar: { key: string } | null;
   }): UserProfileRecord {
-    const avatarUrl = this.resourceUrlService.resolveOptionalUrl(row.avatar) ?? undefined;
+    const avatarUrl =
+      this.resourceUrlService.resolveOptionalUrl(row.avatar, 'avatar_lg') ?? undefined;
     return {
       id: row.id,
       nickname: row.nickname,

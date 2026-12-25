@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import type { WorkVisitCount } from '#modules/analytics/analytics-query.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import type { ImageDeliveryStyle } from '#modules/resources/resource-url.service.ts';
 import type { AdminWorkDetail, AdminWorkListItem } from '@moelian/contracts/admin';
 import type {
   PublicWorkDetail,
@@ -34,23 +35,7 @@ export class WorksMapper {
       | Pick<LatestPublishedChapterSummary, 'sort_order' | 'published_count'>
       | undefined,
   ): PublicWorkSummary {
-    return {
-      id: work.id,
-      title: work.title,
-      coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover),
-      author: work.author,
-      group: work.group,
-      contentType: work.content_type,
-      lengthType: work.length_type,
-      serialStatus: work.serial_status,
-      description: work.description,
-      tags: work.workTags.map((wt) => wt.tag),
-      publishedChapterCount: latestChapter?.published_count ?? 0,
-      lastChapterSortOrder: latestChapter?.sort_order ?? null,
-      lastChapterPublishedAt: work.last_chapter_published_at
-        ? work.last_chapter_published_at.toISOString()
-        : null,
-    };
+    return this.buildPublicSummary(work, latestChapter, 'cover_sm');
   }
 
   toPublicDetail(
@@ -59,12 +44,14 @@ export class WorksMapper {
   ): PublicWorkDetail {
     const latestChapter = chapters.at(-1);
     return {
-      ...this.toPublicSummary(
+      ...this.buildPublicSummary(
         work,
         latestChapter
           ? { sort_order: latestChapter.sort_order, published_count: chapters.length }
           : undefined,
+        'cover_md',
       ),
+      shareCoverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover, 'cover_share'),
       lastChapterTitle: latestChapter?.title ?? null,
       chapters: chapters.map((chapter) => ({
         id: chapter.id,
@@ -82,7 +69,7 @@ export class WorksMapper {
       title: work.title,
       author: work.author,
       group: work.group,
-      coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover),
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover, 'cover_sm'),
       contentType: work.content_type,
     };
   }
@@ -91,6 +78,52 @@ export class WorksMapper {
     work: WorkWithCoverAndTags,
     health: WorkHealthCounts = EMPTY_HEALTH,
     visitCount?: WorkVisitCount,
+  ): AdminWorkListItem {
+    return this.buildAdminListItem(work, health, visitCount, 'cover_sm');
+  }
+
+  toAdminDetail(
+    work: WorkWithCoverAndTags,
+    health: WorkHealthCounts = EMPTY_HEALTH,
+    visitCount?: WorkVisitCount,
+  ): AdminWorkDetail {
+    return {
+      ...this.buildAdminListItem(work, health, visitCount, 'cover_md'),
+      coverId: work.cover_id,
+    };
+  }
+
+  private buildPublicSummary(
+    work: WorkWithCoverAndTags,
+    latestChapter:
+      | Pick<LatestPublishedChapterSummary, 'sort_order' | 'published_count'>
+      | undefined,
+    coverStyle: ImageDeliveryStyle,
+  ): PublicWorkSummary {
+    return {
+      id: work.id,
+      title: work.title,
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover, coverStyle),
+      author: work.author,
+      group: work.group,
+      contentType: work.content_type,
+      lengthType: work.length_type,
+      serialStatus: work.serial_status,
+      description: work.description,
+      tags: work.workTags.map((wt) => wt.tag),
+      publishedChapterCount: latestChapter?.published_count ?? 0,
+      lastChapterSortOrder: latestChapter?.sort_order ?? null,
+      lastChapterPublishedAt: work.last_chapter_published_at
+        ? work.last_chapter_published_at.toISOString()
+        : null,
+    };
+  }
+
+  private buildAdminListItem(
+    work: WorkWithCoverAndTags,
+    health: WorkHealthCounts,
+    visitCount: WorkVisitCount | undefined,
+    coverStyle: ImageDeliveryStyle,
   ): AdminWorkListItem {
     return {
       id: work.id,
@@ -102,7 +135,7 @@ export class WorksMapper {
       serialStatus: work.serial_status,
       status: work.status,
       description: work.description,
-      coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover),
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover, coverStyle),
       tags: work.workTags.map((wt) => wt.tag),
       publishedChapterCount: health.publishedChapterCount,
       totalChapterCount: health.totalChapterCount,
@@ -116,17 +149,6 @@ export class WorksMapper {
         : null,
       createdAt: work.created_at.toISOString(),
       updatedAt: work.updated_at.toISOString(),
-    };
-  }
-
-  toAdminDetail(
-    work: WorkWithCoverAndTags,
-    health: WorkHealthCounts = EMPTY_HEALTH,
-    visitCount?: WorkVisitCount,
-  ): AdminWorkDetail {
-    return {
-      ...this.toAdminListItem(work, health, visitCount),
-      coverId: work.cover_id,
     };
   }
 }

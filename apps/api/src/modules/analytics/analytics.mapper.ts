@@ -115,7 +115,10 @@ export class AnalyticsMapper {
     const { coverKey, ...rest } = row;
     return {
       ...rest,
-      coverUrl: this.resourceUrlService.resolveOptionalUrl(coverKey ? { key: coverKey } : null),
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(
+        coverKey ? { key: coverKey } : null,
+        'cover_sm',
+      ),
     };
   }
 }

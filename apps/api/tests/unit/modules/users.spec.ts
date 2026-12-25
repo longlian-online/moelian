@@ -53,6 +53,7 @@ describe('UsersService', () => {
       storage,
       createFakeOrchestrator(),
       createLogger(),
+      resourceUrlService,
     );
     const store = new VerificationStoreService(config, null);
     verificationService = new VerificationService(store, mail, config, createLogger());

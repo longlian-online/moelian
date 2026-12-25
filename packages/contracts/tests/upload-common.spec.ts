@@ -8,6 +8,7 @@ import {
   ContentType,
   hasIncompleteImageDimensions,
   IMAGE_COMPRESSION_PROFILES,
+  IMAGE_DELIVERY_STYLE_SEPARATOR,
   ImageDimensionsSchema,
   ImageDimensionValueSchema,
   INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
@@ -21,10 +22,12 @@ import {
   MangaPageDimensionValueSchema,
   MAX_IMAGE_CANVAS_EDGE,
   MAX_INT32,
+  normalizeImageResourceKey,
   NOVEL_IMAGE_ALLOWED_EXTS,
   NOVEL_INDEX_MAX_BYTES,
   NOVEL_SOURCE_EXTS,
   SINGLE_ASSET_ALLOWED_EXTS,
+  stripImageStyleSuffix,
   UPLOAD_FILE_NAME_PATTERN,
   UPLOAD_IDENTIFIER_PATTERN,
   UPLOAD_LIMITS,
@@ -93,6 +96,43 @@ describe('upload common SSOT', () => {
     });
     expect(USER_AVATAR_SIDE).toBe(IMAGE_COMPRESSION_PROFILES.userAvatar.width);
     expect(USER_AVATAR_SIDE).toBe(512);
+  });
+
+  it('stripImageStyleSuffix 与 normalizeImageResourceKey 正确处理 !style 后缀与临时签名参数', () => {
+    expect(IMAGE_DELIVERY_STYLE_SEPARATOR).toBe('!');
+    expect(stripImageStyleSuffix('placeholder_1.webp!novel_img')).toBe('placeholder_1.webp');
+    expect(stripImageStyleSuffix('000001.webp!manga_thumb')).toBe('000001.webp');
+    expect(stripImageStyleSuffix('no-extension!cover_sm')).toBe('no-extension');
+    expect(stripImageStyleSuffix('非法 名称!.png')).toBe('非法 名称!.png');
+    expect(stripImageStyleSuffix('foo!bar.webp')).toBe('foo!bar.webp');
+
+    expect(
+      normalizeImageResourceKey(
+        'https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm?token=aaa&t=1766592000',
+      ),
+    ).toBe('https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm');
+    expect(
+      normalizeImageResourceKey(
+        'https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm?t=1766599200&token=bbb',
+      ),
+    ).toBe('https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm');
+    expect(
+      normalizeImageResourceKey(
+        'https://storage.moelian.longlian.online/Cover/019a.webp!cover_md?token=bbb&t=1766599200',
+      ),
+    ).toBe('https://storage.moelian.longlian.online/Cover/019a.webp!cover_md');
+    expect(
+      normalizeImageResourceKey(
+        '/__dev/storage/Cover/a.webp?v=2&expires=1766599200&sig=abcdef&token=abc&a=1&q-signature=xyz',
+      ),
+    ).toBe('/__dev/storage/Cover/a.webp?a=1&v=2');
+    expect(normalizeImageResourceKey('blob:https://moelian.test/123')).toBe(
+      'blob:https://moelian.test/123',
+    );
+    expect(normalizeImageResourceKey('data:image/png;base64,AAA')).toBe(
+      'data:image/png;base64,AAA',
+    );
+    expect(normalizeImageResourceKey('')).toBe('');
   });
 
   it('校验 UPLOAD_IDENTIFIER_PATTERN 与 UPLOAD_FILE_NAME_PATTERN 边界', () => {
