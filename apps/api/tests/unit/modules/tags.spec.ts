@@ -35,8 +35,15 @@ describe('TagsService', () => {
       warn: vi.fn<() => void>(),
     } as unknown as AppLoggerService;
 
-    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
-    const mapper = new TagsMapper(new ResourceUrlService(storage));
+    const resourceUrlService = new ResourceUrlService(storage);
+    const resourcesService = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      logger,
+      resourceUrlService,
+    );
+    const mapper = new TagsMapper(resourceUrlService);
     service = new TagsService(testDb.db, mapper, resourcesService);
   }, 30_000);
 

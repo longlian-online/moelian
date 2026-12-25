@@ -11,6 +11,8 @@ import {
 const BASE_URL = 'https://loc-1308050490.cos.ap-guangzhou.myqcloud.com/path/';
 const SIGNATURE = '?q-sign-algorithm=sha1&...';
 const createUrl = (filename: string) => `${BASE_URL}${filename}${SIGNATURE}`;
+const createStyledUrl = (filename: string, style = 'manga_thumb') =>
+  `https://storage.moelian.longlian.online/ExtractManga/w1/c1/${filename}!${style}?token=abc123&t=1766592000`;
 
 describe('getBaseFilenameFromCosUrl', () => {
   it('应该正确提取不带扩展名和签名的文件名', () => {
@@ -35,6 +37,22 @@ describe('getBaseFilenameFromCosUrl', () => {
   it('应该处理没有扩展名的 URL', () => {
     const url = `${BASE_URL}no-extension${SIGNATURE}`;
     expect(getBaseFilenameFromCosUrl(url)).toBe('no-extension');
+  });
+
+  it('应该剥离数据万象 !style 后缀与 EdgeOne 鉴权参数并保持自然排序', () => {
+    expect(getBaseFilenameFromCosUrl(createStyledUrl('01-2.png', 'cover_sm'))).toBe('01-2');
+    expect(getBaseFilenameFromCosUrl(createStyledUrl('000010.webp', 'manga_thumb'))).toBe('000010');
+    expect(getBaseFilenameFromCosUrl(createStyledUrl('no-extension', 'cover_md'))).toBe(
+      'no-extension',
+    );
+
+    const sorted = sortUrlArrayByFilenameNaturalOrder([
+      createStyledUrl('10.webp'),
+      createStyledUrl('2.webp'),
+      createStyledUrl('1-2.webp'),
+      createStyledUrl('1-1.webp'),
+    ]);
+    expect(sorted.map(getBaseFilenameFromCosUrl)).toEqual(['1-1', '1-2', '2', '10']);
   });
 });
 

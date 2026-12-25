@@ -2,6 +2,11 @@ import { resolve } from 'node:path';
 
 import { z } from 'zod';
 
+import {
+  DEFAULT_CDN_AUTH_TTL_SECONDS,
+  DEFAULT_CDN_URL_REUSE_PERCENT,
+  validateCdnSignerConfig,
+} from './cdn-config.ts';
 import { resolveRepoRoot } from './env-loader.ts';
 
 const BOOLEAN_TRUE_VALUES = new Set(['true', '1', 'yes', 'on']);
@@ -109,6 +114,12 @@ const optionalPortEnvSchema = (defaultPort: number) =>
     z.coerce.number().int().min(1).max(65535).default(defaultPort),
   );
 
+const optionalIntEnvSchema = (defaultValue: number) =>
+  z.preprocess(
+    (raw) => (typeof raw === 'string' && raw.trim().length === 0 ? undefined : raw),
+    z.coerce.number().int().default(defaultValue),
+  );
+
 const resolveLocalDirPath = (rawDir: string | undefined, defaultSubdir: string): string => {
   const baseDir = resolveRepoRoot() ?? process.cwd();
   return rawDir && rawDir.length > 0
@@ -174,6 +185,11 @@ const AppConfigSchema = z
     COS_REGION: z.string().optional(),
     COS_URL: z.string().optional(),
     COS_DOMAIN: z.string().optional(),
+    CDN_ENABLED: optionalBooleanFlagSchema(),
+    CDN_URL_PREFIX: z.string().trim().optional(),
+    CDN_AUTH_KEY: z.string().trim().optional(),
+    CDN_AUTH_TTL_SECONDS: optionalIntEnvSchema(DEFAULT_CDN_AUTH_TTL_SECONDS),
+    CDN_URL_REUSE_PERCENT: optionalIntEnvSchema(DEFAULT_CDN_URL_REUSE_PERCENT),
     NUXT_STORAGE_COS_SECRET_ID: z.string().optional(),
     NUXT_STORAGE_COS_SECRET_KEY: z.string().optional(),
     NUXT_STORAGE_COS_BUCKET: z.string().optional(),
@@ -246,6 +262,32 @@ const AppConfigSchema = z
         message: '生产环境禁止设置 AUTH_COOKIE_SECURE=false，Refresh Cookie 必须启用 Secure',
       });
       return z.NEVER;
+    }
+
+    const cdnEnabled = env.CDN_ENABLED ?? false;
+    const rawCdnUrlPrefix = env.CDN_URL_PREFIX ?? '';
+    let cdnUrlPrefix = rawCdnUrlPrefix.replace(TRAILING_SLASHES_PATTERN, '');
+    let cdnAuthKey = env.CDN_AUTH_KEY ?? '';
+    const cdnAuthTtlSeconds = env.CDN_AUTH_TTL_SECONDS;
+    const cdnUrlReusePercent = env.CDN_URL_REUSE_PERCENT;
+
+    if (cdnEnabled && env.STORAGE_DRIVER === 'cos') {
+      const validation = validateCdnSignerConfig({
+        urlPrefix: rawCdnUrlPrefix,
+        authKey: cdnAuthKey,
+        authTtlSeconds: cdnAuthTtlSeconds,
+        urlReusePercent: cdnUrlReusePercent,
+      });
+      if (!validation.ok) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [validation.field],
+          message: validation.message,
+        });
+        return z.NEVER;
+      }
+      cdnUrlPrefix = validation.value.urlPrefix;
+      cdnAuthKey = validation.value.authKey;
     }
 
     const cronEnabled = env.CRON_ENABLED ?? false;
@@ -340,6 +382,13 @@ const AppConfigSchema = z
           '',
         ),
         domain: readWithFallback(env.COS_DOMAIN, env.NUXT_STORAGE_COS_DOMAIN),
+      }),
+      cdn: Object.freeze({
+        enabled: cdnEnabled,
+        urlPrefix: cdnUrlPrefix,
+        authKey: cdnAuthKey,
+        authTtlSeconds: cdnAuthTtlSeconds,
+        urlReusePercent: cdnUrlReusePercent,
       }),
       log: Object.freeze({
         level: env.LOG_LEVEL,

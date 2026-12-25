@@ -61,6 +61,7 @@ idbp
 idref
 iend
 ihdr
+imagemogr2
 indexdef
 inhparent
 inhrelid
@@ -127,6 +128,7 @@ quasis
 radash
 readyz
 rediss
+referer
 regclass
 relname
 rels

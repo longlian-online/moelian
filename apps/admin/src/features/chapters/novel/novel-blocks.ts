@@ -1,5 +1,5 @@
 import type { AdminChapterPreviewNovelBlock } from '@moelian/contracts/admin';
-import { NOVEL_IMAGE_NAME_PATTERN } from '@moelian/contracts/common';
+import { NOVEL_IMAGE_NAME_PATTERN, stripImageStyleSuffix } from '@moelian/contracts/common';
 import type { NovelIndexBlock } from '@moelian/contracts/common';
 import { extractFileStem, validateNovelIndexBlocks } from '@moelian/upload-engine/core';
 
@@ -38,7 +38,8 @@ const resolveFallbackImageKey = (rawUrl: string): string | null => {
     if (lastSegment === undefined) {
       return null;
     }
-    const stem = extractFileStem(decodeURIComponent(lastSegment));
+    const decodedSegment = stripImageStyleSuffix(decodeURIComponent(lastSegment));
+    const stem = extractFileStem(decodedSegment);
     return NOVEL_IMAGE_NAME_PATTERN.test(stem) ? stem : null;
   } catch {
     return null;

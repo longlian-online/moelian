@@ -48,7 +48,13 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     } as unknown as AppLoggerService;
 
     const resourceUrlService = new ResourceUrlService(storage);
-    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
+    const resourcesService = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      logger,
+      resourceUrlService,
+    );
     const analyticsQueryService = new AnalyticsQueryService(
       testDb.db,
       new AnalyticsRepository(testDb.db),
@@ -155,11 +161,13 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
         {
           storageName: '000001.webp',
           url: 'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
+          thumbnailUrl: 'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
           size: 100,
         },
         {
           storageName: '000002.webp',
           url: 'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
+          thumbnailUrl: 'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
           size: 200,
         },
       ],

@@ -29,7 +29,13 @@ describe('AdminsService', () => {
     } as unknown as AppLoggerService;
 
     const resourceUrlService = new ResourceUrlService(storage);
-    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
+    const resourcesService = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      logger,
+      resourceUrlService,
+    );
     const mapper = new AdminsMapper(resourceUrlService);
     service = new AdminsService(
       testDb.db,

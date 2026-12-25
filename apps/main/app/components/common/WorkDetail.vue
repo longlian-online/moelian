@@ -240,7 +240,10 @@ useSeoMeta({
       : '在线查看作品简介与最新章节。',
   ogTitle: () => workDetail.value?.title,
   ogDescription: () => workDetail.value?.description,
-  ogImage: () => workDetail.value?.coverUrl ?? `${siteOrigin.value}${defaultCover}`,
+  ogImage: () =>
+    workDetail.value?.shareCoverUrl ??
+    workDetail.value?.coverUrl ??
+    `${siteOrigin.value}${defaultCover}`,
 });
 </script>
 

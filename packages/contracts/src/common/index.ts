@@ -2,6 +2,7 @@ export * from './enums.ts';
 export * from './error-specs.ts';
 export * from './image-compression.ts';
 export * from './image-dimensions.ts';
+export * from './image-url.ts';
 export * from './novel.ts';
 export * from './pagination.ts';
 export * from './primitives.ts';

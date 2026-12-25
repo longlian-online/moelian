@@ -60,7 +60,13 @@ describe('AuthService', () => {
       error: vi.fn<() => void>(),
     } as unknown as AppLoggerService;
 
-    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
+    const resourcesService = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      logger,
+      resourceUrlService,
+    );
     const adminsService = new AdminsService(
       testDb.db,
       sessionsService,

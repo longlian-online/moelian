@@ -433,9 +433,92 @@ describe('env-loader & AppConfigModule', () => {
     expect(service.value).toBe(preParsed);
     expect(service.log.level).toBe('warn');
     expect(service.cron.enabled).toBe(false);
+    expect(service.cdn.enabled).toBe(false);
     expect(loadSpy).not.toHaveBeenCalled();
 
     await moduleRef.close();
+  });
+
+  it('校验 CDN_ENABLED 与签名参数：默认关闭、COS 开启缺参即抛错、local 开发态免配放行', () => {
+    const defaultCfg = parseEnv(BASE_ENV);
+    expect(defaultCfg.cdn).toEqual({
+      enabled: false,
+      urlPrefix: '',
+      authKey: '',
+      authTtlSeconds: 14_400,
+      urlReusePercent: 50,
+    });
+    expect(Object.isFrozen(defaultCfg.cdn)).toBe(true);
+
+    const enabledCfg = parseEnv({
+      ...BASE_ENV,
+      CDN_ENABLED: 'true',
+      CDN_URL_PREFIX: 'https://storage.moelian.longlian.online/',
+      CDN_AUTH_KEY: 'secret-key',
+      CDN_AUTH_TTL_SECONDS: '7200',
+      CDN_URL_REUSE_PERCENT: '40',
+    });
+    expect(enabledCfg.cdn).toEqual({
+      enabled: true,
+      urlPrefix: 'https://storage.moelian.longlian.online',
+      authKey: 'secret-key',
+      authTtlSeconds: 7200,
+      urlReusePercent: 40,
+    });
+
+    expect(() => parseEnv({ ...BASE_ENV, CDN_ENABLED: 'true', CDN_AUTH_KEY: 'secret' })).toThrow(
+      'CDN_URL_PREFIX',
+    );
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        CDN_ENABLED: 'true',
+        CDN_URL_PREFIX: 'https://storage.moelian.longlian.online?foo=1',
+        CDN_AUTH_KEY: 'secret',
+      }),
+    ).toThrow('CDN_URL_PREFIX');
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        CDN_ENABLED: 'true',
+        CDN_URL_PREFIX: 'https://storage.moelian.longlian.online',
+      }),
+    ).toThrow('CDN_AUTH_KEY');
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        CDN_ENABLED: 'true',
+        CDN_URL_PREFIX: 'https://storage.moelian.longlian.online',
+        CDN_AUTH_KEY: 'secret',
+        CDN_AUTH_TTL_SECONDS: '1',
+      }),
+    ).toThrow('CDN_AUTH_TTL_SECONDS');
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        CDN_ENABLED: 'true',
+        CDN_URL_PREFIX: 'https://storage.moelian.longlian.online',
+        CDN_AUTH_KEY: 'secret',
+        CDN_URL_REUSE_PERCENT: '100',
+      }),
+    ).toThrow('CDN_URL_REUSE_PERCENT');
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        CDN_ENABLED: 'true',
+        CDN_URL_PREFIX: 'https://storage.moelian.longlian.online',
+        CDN_AUTH_KEY: 'secret',
+        CDN_AUTH_TTL_SECONDS: '10',
+        CDN_URL_REUSE_PERCENT: '5',
+      }),
+    ).toThrow('复用窗口');
+
+    const localBypass = parseEnv({
+      ...BASE_ENV,
+      STORAGE_DRIVER: 'local',
+      CDN_ENABLED: 'true',
+    });
+    expect(localBypass.cdn.enabled).toBe(true);
   });
 });
 

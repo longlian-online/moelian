@@ -1,4 +1,4 @@
-import { ContentType } from '@moelian/contracts/common';
+import { ContentType, normalizeImageResourceKey } from '@moelian/contracts/common';
 import type { PublicChapterContent } from '@moelian/contracts/public';
 import { resolveSortedMangaPages } from '~/utils/parseCosUrl';
 
@@ -157,10 +157,11 @@ export const createChapterPrefetchStore = (
       const urls = extractPrefetchImageUrls(content);
       const chapterImages = new Map<string, HTMLImageElement>();
       for (const url of urls.slice(0, Math.max(0, imageCount))) {
-        if (chapterImages.has(url)) continue;
+        const key = normalizeImageResourceKey(url);
+        if (chapterImages.has(key)) continue;
         const img = preloadImage(url);
         if (img) {
-          chapterImages.set(url, img);
+          chapterImages.set(key, img);
         }
       }
       if (chapterImages.size > 0 && entries.has(chapterId)) {
@@ -173,10 +174,11 @@ export const createChapterPrefetchStore = (
 
   const consumePrefetchedImage = (url: string): HTMLImageElement | undefined => {
     prune();
+    const key = normalizeImageResourceKey(url);
     for (const [chapterId, chapterImages] of prefetchedImagesByChapter) {
-      const img = chapterImages.get(url);
+      const img = chapterImages.get(key);
       if (!img) continue;
-      chapterImages.delete(url);
+      chapterImages.delete(key);
       if (chapterImages.size === 0) {
         prefetchedImagesByChapter.delete(chapterId);
       }

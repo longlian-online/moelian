@@ -1,10 +1,13 @@
+import { stripImageStyleSuffix } from '@moelian/contracts/common';
 import type { PublicChapterMangaPage } from '@moelian/contracts/public';
+
+const URL_QUERY_OR_HASH_SPLIT_PATTERN = /[?#]/;
 
 export const getBaseFilenameFromCosUrl = (url: string): string => {
   if (!url) return '';
-  const urlWithoutQuery = url.split('?')[0] ?? '';
+  const urlWithoutQuery = url.split(URL_QUERY_OR_HASH_SPLIT_PATTERN)[0] ?? '';
   const pathParts = urlWithoutQuery.split('/');
-  const filenameWithExt = pathParts.at(-1) ?? '';
+  const filenameWithExt = stripImageStyleSuffix(pathParts.at(-1) ?? '');
   const lastDotIndex = filenameWithExt.lastIndexOf('.');
   return lastDotIndex > 0 ? filenameWithExt.substring(0, lastDotIndex) : filenameWithExt;
 };

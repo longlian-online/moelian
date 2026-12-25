@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
+import {
+  ContentType,
+  normalizeImageResourceKey,
+  resolveReaderClassificationScene,
+} from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkChapterItem, PublicWorkDetail } from '@moelian/contracts/public';
 import type { UserReadingPosition } from '@moelian/contracts/user';
@@ -92,6 +96,13 @@ const {
 const isLoading = computed(
   () => validChapterId.value && (chapterPending.value || chapterRequestStatus.value === 'idle'),
 );
+useChapterUrlRefresh({
+  chapterId,
+  enabled: validChapterId,
+  onRefreshed: (fresh) => {
+    chapterResponse.value = fresh;
+  },
+});
 const chapterData = computed(() => chapterResponse.value ?? null);
 const loadedContent = computed<Array<NovelReadingBlock>>(() => {
   const rawBlocks = chapterData.value?.novel?.blocks ?? [];
@@ -101,7 +112,7 @@ const loadedContent = computed<Array<NovelReadingBlock>>(() => {
       const currentImageIndex = imageIndex;
       imageIndex += 1;
       const item: NovelReadingBlock = {
-        id: `img-${currentImageIndex + 1}-${block.url}`,
+        id: `img-${currentImageIndex + 1}-${normalizeImageResourceKey(block.url)}`,
         type: 'img',
         imageIndex: currentImageIndex,
         url: block.url,
@@ -507,12 +518,27 @@ const illustrationOrigin = computed(() => {
   }
 });
 
-useHead(() => {
-  const preloadOpeningUrl =
+const openingPreloadIllustrationUrl = shallowRef('');
+watch(chapterId, () => {
+  openingPreloadIllustrationUrl.value = '';
+});
+watch(
+  () =>
     firstIllustrationBlockIndex.value >= 0 &&
     firstIllustrationBlockIndex.value <= OPENING_ILLUSTRATION_PRELOAD_MAX_BLOCK_INDEX
       ? firstIllustrationUrl.value
-      : '';
+      : '',
+  (candidateUrl) => {
+    // 仅锁定当前章节首次加载的开篇插画预加载链接，避免续签后高优重拉首图。
+    if (!openingPreloadIllustrationUrl.value && candidateUrl) {
+      openingPreloadIllustrationUrl.value = candidateUrl;
+    }
+  },
+  { immediate: true },
+);
+
+useHead(() => {
+  const preloadOpeningUrl = openingPreloadIllustrationUrl.value;
   return {
     link: [
       ...(illustrationOrigin.value

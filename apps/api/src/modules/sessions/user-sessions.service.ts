@@ -186,7 +186,8 @@ export class UserSessionsService implements UserSessionVerifier {
       }
     }
 
-    const avatarUrl = this.resourceUrlService.resolveOptionalUrl(session.user.avatar) ?? undefined;
+    const avatarUrl =
+      this.resourceUrlService.resolveOptionalUrl(session.user.avatar, 'avatar_sm') ?? undefined;
 
     return {
       status: 'valid',

@@ -28,7 +28,7 @@ export class UserAvatarService {
   async updateAvatar(userId: number, sessionId: string, resourceId: number): Promise<string> {
     // 图片处理在事务外完成，避免持有用户行锁时等待存储服务。
     const avatar = await this.uploads.prepareAvatar(userId, resourceId);
-    const url = this.urls.resolveOptionalUrl(avatar);
+    const url = this.urls.resolveOptionalUrl(avatar, 'avatar_lg');
     if (!url) {
       throw new AppError('RESOURCE_INVALID');
     }

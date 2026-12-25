@@ -333,4 +333,60 @@ describe('createImagePreloadScheduler', () => {
 
     scheduler.dispose();
   });
+
+  it('updateUrls 原位刷新签名链接时不重下已就绪页，并立刻用新签名补载失败/退避页', async () => {
+    vi.useFakeTimers();
+    const { loader, started } = createControlledImageLoader();
+    const failureIndices: Array<number> = [];
+    const oldUrls = [
+      'https://storage.example.com/1.webp?token=old1&t=100',
+      'https://storage.example.com/2.webp?token=old2&t=100',
+      'https://storage.example.com/3.webp?token=old3&t=100',
+    ];
+    const freshUrls = [
+      'https://storage.example.com/1.webp?token=new1&t=200',
+      'https://storage.example.com/2.webp?token=new2&t=200',
+      'https://storage.example.com/3.webp?token=new3&t=200',
+    ];
+
+    const scheduler = createImagePreloadScheduler({
+      urls: oldUrls,
+      concurrency: 2,
+      retryDelaysMs: [500],
+      loadImage: loader,
+      onLoadFailure: (index) => failureIndices.push(index),
+    });
+
+    const readyEl = { id: 'ready-0' } as unknown as HTMLImageElement;
+    scheduler.setMountedIndices(new Set([0, 1]));
+    scheduler.setTargets([
+      { index: 0, priority: 'high', shouldDecode: true },
+      { index: 1, priority: 'high', shouldDecode: true },
+    ]);
+
+    started[0]?.resolve({ width: 800, height: 1200, decoded: true, element: readyEl });
+    started[1]?.reject(new Error('403 expired'));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(scheduler.getStates()[0]?.status).toBe('ready');
+    expect(scheduler.getImageElement(0)).toBe(readyEl);
+    expect(scheduler.getStates()[1]?.status).toBe('queued');
+    expect(failureIndices).toEqual([1]);
+
+    scheduler.updateUrls(freshUrls);
+
+    // 已就绪的第 0 页完全保活且未重复发请求；第 1 页立刻跳过退避用新签名重发
+    expect(scheduler.getStates()[0]?.status).toBe('ready');
+    expect(scheduler.getImageElement(0)).toBe(readyEl);
+    expect(started).toHaveLength(3);
+    expect(started[2]?.url).toBe(freshUrls[1]);
+
+    started[2]?.resolve({ width: 800, height: 1200, decoded: true });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(scheduler.getStates()[1]?.status).toBe('ready');
+
+    scheduler.dispose();
+  });
 });

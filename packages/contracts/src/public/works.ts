@@ -85,6 +85,8 @@ export const PublicWorkChapterItemSchema = z.object({
 export type PublicWorkChapterItem = z.infer<typeof PublicWorkChapterItemSchema>;
 
 export const PublicWorkDetailSchema = PublicWorkSummarySchema.extend({
+  // 可选以兼容滚动发布或 API 回退到旧版本期间的响应契约。
+  shareCoverUrl: z.string().nullable().optional(),
   lastChapterTitle: z.string().nullable(),
   chapters: z.array(PublicWorkChapterItemSchema),
 });

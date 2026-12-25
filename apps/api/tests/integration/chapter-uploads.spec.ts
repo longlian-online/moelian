@@ -66,7 +66,13 @@ describe.runIf(Boolean(TEST_DB_URL))(
       } as unknown as AppLoggerService;
 
       const resourceUrlService = new ResourceUrlService(storage);
-      resourcesService = new ResourcesService(db, storage, orchestrator, logger);
+      resourcesService = new ResourcesService(
+        db,
+        storage,
+        orchestrator,
+        logger,
+        resourceUrlService,
+      );
       const analyticsQueryService = new AnalyticsQueryService(
         db,
         new AnalyticsRepository(db),
