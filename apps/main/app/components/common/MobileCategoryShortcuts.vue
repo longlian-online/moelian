@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeImageResourceKey } from '@moelian/contracts/common';
 import type { PublicTagItem } from '@moelian/contracts/public';
 
 const props = defineProps<{ selectedTags: Array<string> }>();
@@ -65,6 +66,10 @@ const hideBrokenCover = (event: Event) => {
   if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true;
 };
 
+const showLoadedCover = (event: Event) => {
+  if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = false;
+};
+
 watch([shortcutList, entries, () => props.selectedTags], centerSelectedShortcut, { flush: 'post' });
 watch(entries, updateShortcutEnd, { flush: 'post' });
 watch(
@@ -108,10 +113,11 @@ onMounted(restore);
                 />
                 <img
                   v-if="category.coverUrl"
-                  :key="category.coverUrl"
+                  :key="normalizeImageResourceKey(category.coverUrl)"
                   :src="category.coverUrl"
                   alt=""
                   class="shortcut-art"
+                  @load="showLoadedCover"
                   @error="hideBrokenCover"
                 />
               </span>

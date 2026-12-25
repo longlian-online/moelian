@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeImageResourceKey } from '@moelian/contracts/common';
 import type { PublicChapterMangaPage, PublicWorkChapterItem } from '@moelian/contracts/public';
 import {
   buildVerticalPreloadTargets,
@@ -413,7 +414,7 @@ onBeforeUnmount(() => {
     <VSheet color="transparent" @contextmenu.prevent="sheet = !sheet">
       <div
         v-for="(page, index) in props.pages"
-        :key="page.url || `page-${index}`"
+        :key="normalizeImageResourceKey(page.url) || `page-${index}`"
         :ref="(el) => setItemRef(el, index)"
         class="manga-page-sheet"
       >

@@ -175,4 +175,21 @@ describe('createChapterPrefetchStore', () => {
     expect(fetched).toBe(novelChapter);
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+
+  it('跨签名窗口仅 token/t 变化时仍可按稳定资源键领养已预取图像', async () => {
+    const preloaded = new Map<string, HTMLImageElement>();
+    const store = createChapterPrefetchStore({
+      preloadImage: (url) => {
+        const fakeImg = { src: url } as unknown as HTMLImageElement;
+        preloaded.set(url, fakeImg);
+        return fakeImg;
+      },
+    });
+    const oldUrl =
+      'https://storage.moelian.longlian.online/ExtractManga/w1/000001.webp?token=old&t=100';
+    const newUrl =
+      'https://storage.moelian.longlian.online/ExtractManga/w1/000001.webp?token=new&t=200';
+    await store.prefetchChapter(12, async () => createMangaChapterContent(12, [{ url: oldUrl }]));
+    expect(store.consumePrefetchedImage(newUrl)).toBe(preloaded.get(oldUrl));
+  });
 });

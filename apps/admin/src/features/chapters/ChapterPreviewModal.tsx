@@ -82,12 +82,20 @@ export const ChapterPreviewModal = ({
 
   const mangaItems: Array<LightboxImageItem> =
     mangaPreview !== null
-      ? mangaPreview.urls.map((url, index) => ({
-          id: `${mangaPreview.chapterId}-${index}`,
-          src: url,
-          alt: `${mangaPreview.title} 第 ${index + 1} 页`,
-          title: `${mangaPreview.title} · 第 ${index + 1} / ${mangaPreview.urls.length} 页`,
-        }))
+      ? mangaPreview.pages.length > 0
+        ? mangaPreview.pages.map((page, index) => ({
+            id: `${mangaPreview.chapterId}-${index}`,
+            src: page.url,
+            thumbnailSrc: page.thumbnailUrl ?? page.url,
+            alt: `${mangaPreview.title} 第 ${index + 1} 页`,
+            title: `${mangaPreview.title} · 第 ${index + 1} / ${mangaPreview.pages.length} 页`,
+          }))
+        : mangaPreview.urls.map((url, index) => ({
+            id: `${mangaPreview.chapterId}-${index}`,
+            src: url,
+            alt: `${mangaPreview.title} 第 ${index + 1} 页`,
+            title: `${mangaPreview.title} · 第 ${index + 1} / ${mangaPreview.urls.length} 页`,
+          }))
       : [];
   const currentMangaIndex =
     mangaPreview !== null && pageState.chapterId === mangaPreview.chapterId ? pageState.index : 0;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeImageResourceKey } from '@moelian/contracts/common';
 import type { PublicChapterMangaPage, PublicWorkChapterItem } from '@moelian/contracts/public';
 import { buildSinglePagePreloadTargets } from '~/lib/manga/discrete-window';
 
@@ -67,7 +68,7 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
       >
         <VWindowItem
           v-for="(page, index) in props.pages"
-          :key="page.url || `page-${index}`"
+          :key="normalizeImageResourceKey(page.url) || `page-${index}`"
           class="h-100"
           :eager="mountedIndices.has(index)"
         >

@@ -62,12 +62,16 @@ const resolveLocalBadgeLabel = (page: MangaEditablePage): string | null => {
   return null;
 };
 
+const resolveCardImageUrl = (page: MangaEditablePage): string =>
+  page.kind === 'existing' ? page.thumbnailUrl : page.previewUrl;
+
 export const MangaPageCardOverlay = ({
   page,
   index,
   keptOutputNumber,
 }: MangaPageCardOverlayProps) => {
   const badgeLabel = resolveLocalBadgeLabel(page);
+  const cardImageUrl = resolveCardImageUrl(page);
 
   return (
     <div
@@ -86,7 +90,7 @@ export const MangaPageCardOverlay = ({
           className={cn('size-full object-cover', !page.kept ? 'opacity-45 grayscale' : null)}
           decoding="async"
           draggable={false}
-          src={page.previewUrl}
+          src={cardImageUrl}
         />
 
         <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
@@ -161,8 +165,9 @@ export const MangaPageCard = ({
   const isAddedPage = page.kind === 'added';
   const badgeLabel = resolveLocalBadgeLabel(page);
   const isLastKeptPage = page.kept && keptCount <= 1;
-  const previewSrc = failedSrc !== page.previewUrl ? page.previewUrl : null;
-  const isImageLoaded = previewSrc !== null && loadedSrc === previewSrc;
+  const cardImageUrl = resolveCardImageUrl(page);
+  const cardImageSrc = failedSrc !== cardImageUrl ? cardImageUrl : null;
+  const isImageLoaded = cardImageSrc !== null && loadedSrc === cardImageSrc;
 
   const commitJump = (): void => {
     const parsed = Number.parseInt(jumpDraft, 10);
@@ -224,7 +229,7 @@ export const MangaPageCard = ({
               }
             }}
           >
-            {previewSrc !== null ? (
+            {cardImageSrc !== null ? (
               <>
                 {!isImageLoaded ? (
                   <span
@@ -240,9 +245,9 @@ export const MangaPageCard = ({
                       node !== null &&
                       node.complete &&
                       node.naturalWidth > 0 &&
-                      loadedSrc !== previewSrc
+                      loadedSrc !== cardImageSrc
                     ) {
-                      setLoadedSrc(previewSrc);
+                      setLoadedSrc(cardImageSrc);
                     }
                   }}
                   alt={`第 ${index + 1} 页 ${page.displayName}`}
@@ -257,9 +262,9 @@ export const MangaPageCard = ({
                   decoding="async"
                   draggable={false}
                   loading="lazy"
-                  src={previewSrc}
-                  onError={() => setFailedSrc(page.previewUrl)}
-                  onLoad={() => setLoadedSrc(previewSrc)}
+                  src={cardImageSrc}
+                  onError={() => setFailedSrc(cardImageUrl)}
+                  onLoad={() => setLoadedSrc(cardImageSrc)}
                 />
               </>
             ) : (

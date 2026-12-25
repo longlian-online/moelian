@@ -92,11 +92,34 @@ describe('Lightbox', () => {
     expect(screen.queryByTestId('lightbox-virtual-thumbnails')).toBeNull();
   });
 
-  it('开启 showVirtualThumbnails 后展示虚拟缩略图条并支持点击跳转', async () => {
+  it('开启 showVirtualThumbnails 后展示虚拟缩略图条并优先渲染 thumbnailSrc 且支持点击跳转', async () => {
     const user = userEvent.setup();
-    render(<LightboxHarness showVirtualThumbnails />);
+    const itemsWithThumbs: Array<LightboxImageItem> = [
+      {
+        id: 'p1',
+        src: 'https://storage.moelian.longlian.online/ExtractManga/w1/000001.webp?token=raw1&t=100',
+        thumbnailSrc:
+          'https://storage.moelian.longlian.online/ExtractManga/w1/000001.webp!manga_thumb?token=thumb1&t=100',
+        alt: '第 1 页',
+        title: '001.webp',
+      },
+      {
+        id: 'p2',
+        src: 'https://storage.moelian.longlian.online/ExtractManga/w1/000002.webp?token=raw2&t=100',
+        thumbnailSrc:
+          'https://storage.moelian.longlian.online/ExtractManga/w1/000002.webp!manga_thumb?token=thumb2&t=100',
+        alt: '第 2 页',
+        title: '002.webp',
+      },
+    ];
+    render(<LightboxHarness items={itemsWithThumbs} showVirtualThumbnails />);
 
-    expect(await screen.findByTestId('lightbox-virtual-thumbnails')).toBeTruthy();
+    const strip = await screen.findByTestId('lightbox-virtual-thumbnails');
+    const stageImg = screen.getByTestId('lightbox-stage-frame').querySelector('img');
+    const stripImgs = strip.querySelectorAll('img');
+    expect(stageImg?.getAttribute('src')).toBe(itemsWithThumbs[0]?.src);
+    expect(stripImgs[0]?.getAttribute('src')).toBe(itemsWithThumbs[0]?.thumbnailSrc);
+
     await user.click(screen.getByRole('button', { name: '跳转到第 2 页' }));
     expect(screen.getByTestId('lightbox-counter').textContent).toBe('2 / 2');
   });

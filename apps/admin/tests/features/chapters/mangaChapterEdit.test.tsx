@@ -82,7 +82,8 @@ describe('manga-pages 纯函数契约', () => {
       [
         {
           storageName: '000001.webp',
-          url: 'https://cdn/1.webp',
+          url: 'https://cdn/1.webp?token=orig',
+          thumbnailUrl: 'https://cdn/1.webp!manga_thumb?token=thumb',
           size: 100,
           width: 1200,
           height: 1700,
@@ -92,7 +93,13 @@ describe('manga-pages 纯函数契约', () => {
       ],
       'k',
     );
-    expect(initial[0]).toMatchObject({ width: 1200, height: 1700 });
+    expect(initial[0]).toMatchObject({
+      width: 1200,
+      height: 1700,
+      previewUrl: 'https://cdn/1.webp?token=orig',
+      thumbnailUrl: 'https://cdn/1.webp!manga_thumb?token=thumb',
+    });
+    expect(initial[1]?.thumbnailUrl).toBe('https://cdn/2.webp');
     expect(initial[1]?.width).toBeUndefined();
     expect(areMangaPagesEqual(initial, initial)).toBe(true);
     expect(computeKeptOutputNumbers(initial)).toEqual([1, 2, 3]);
@@ -198,7 +205,8 @@ describe('MangaChapterEditDialog', () => {
             pages: [
               {
                 storageName: '000001.webp',
-                url: SAMPLE_SVG_DATA_URL,
+                url: `${SAMPLE_SVG_DATA_URL}#orig-1`,
+                thumbnailUrl: `${SAMPLE_SVG_DATA_URL}#thumb-1`,
                 size: 100,
                 width: 1200,
                 height: 1700,
@@ -231,6 +239,8 @@ describe('MangaChapterEditDialog', () => {
     );
 
     await screen.findByText('000001.webp');
+    const firstCardImg = screen.getByAltText('第 1 页 000001.webp');
+    expect(firstCardImg.getAttribute('src')).toBe(`${SAMPLE_SVG_DATA_URL}#thumb-1`);
     expect(screen.getByText('1200×1700 · 100 B')).toBeTruthy();
     expect(screen.getByText('200 B')).toBeTruthy();
     expect(screen.getByText(PUBLISHED_NOTICE_PATTERN)).toBeTruthy();

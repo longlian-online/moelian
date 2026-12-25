@@ -18,6 +18,7 @@ import { cn } from '@/lib/tv';
 export interface LightboxImageItem {
   id?: string;
   src: string;
+  thumbnailSrc?: string;
   alt: string;
   title?: string;
   subtitle?: string;
@@ -127,6 +128,7 @@ const LightboxThumbnailStrip = ({ items, currentIndex, onSelect }: LightboxThumb
             return null;
           }
           const isCurrent = virtualItem.index === currentIndex;
+          const thumbSrc = (item.thumbnailSrc ?? item.src).trim();
           return (
             <button
               key={item.id ?? `${virtualItem.index}-${item.src}`}
@@ -149,14 +151,14 @@ const LightboxThumbnailStrip = ({ items, currentIndex, onSelect }: LightboxThumb
               type="button"
               onClick={() => onSelect(virtualItem.index)}
             >
-              {item.src.trim().length > 0 ? (
+              {thumbSrc.length > 0 ? (
                 <img
                   alt={item.alt}
                   className="size-full object-cover"
                   decoding="async"
                   draggable={false}
                   loading="lazy"
-                  src={item.src}
+                  src={thumbSrc}
                 />
               ) : (
                 <ImageOff aria-hidden="true" className="size-3.5 text-on-scrim/50" />

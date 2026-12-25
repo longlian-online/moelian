@@ -41,6 +41,13 @@ const retryChapterLoad = () => {
   bypassChapterCache = true;
   void refresh();
 };
+useChapterUrlRefresh({
+  chapterId,
+  enabled: validChapterId,
+  onRefreshed: (fresh) => {
+    data.value = fresh;
+  },
+});
 const SINGLE_PREFETCH_LEAD_PAGES = 3;
 const DOUBLE_PREFETCH_LEAD_PAGES = 4;
 
@@ -322,8 +329,23 @@ const imageOrigin = computed(() => {
   }
 });
 
+const initialPreloadPageUrl = shallowRef('');
+watch(chapterId, () => {
+  initialPreloadPageUrl.value = '';
+});
+watch(
+  () => sortedPages.value[initialPageIndex.value]?.url ?? sortedPages.value[0]?.url ?? '',
+  (candidateUrl) => {
+    // 仅锁定当前章节首次加载的预加载链接，避免长时阅读续签时高优重拉已翻过的首屏页。
+    if (!initialPreloadPageUrl.value && candidateUrl) {
+      initialPreloadPageUrl.value = candidateUrl;
+    }
+  },
+  { immediate: true },
+);
+
 useHead(() => {
-  const targetPageUrl = sortedPages.value[initialPageIndex.value]?.url ?? sortedPages.value[0]?.url;
+  const targetPageUrl = initialPreloadPageUrl.value;
   return {
     link: [
       ...(imageOrigin.value

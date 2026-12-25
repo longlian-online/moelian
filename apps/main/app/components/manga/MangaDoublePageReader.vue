@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeImageResourceKey } from '@moelian/contracts/common';
 import type { PublicChapterMangaPage, PublicWorkChapterItem } from '@moelian/contracts/public';
 import { buildDoublePagePreloadTargets } from '~/lib/manga/discrete-window';
 
@@ -101,7 +102,7 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
         <div class="d-flex justify-center align-center h-100 w-100">
           <div
             v-for="entry in getSpreadEntries(spreadNumber - 1)"
-            :key="entry.page.url || `page-${entry.pageIndex}`"
+            :key="normalizeImageResourceKey(entry.page.url) || `page-${entry.pageIndex}`"
             class="double-page-slot"
           >
             <MangaPageImage

@@ -29,6 +29,7 @@ export interface ExistingMangaEditablePage {
   kind: 'existing';
   pageId: string;
   storageName: string;
+  thumbnailUrl: string;
   previewUrl: string;
   displayName: string;
   size: number;
@@ -75,6 +76,7 @@ export const buildInitialMangaPages = (
     kind: 'existing',
     pageId: `${keyPrefix}:existing:${index}:${page.storageName}`,
     storageName: page.storageName,
+    thumbnailUrl: page.thumbnailUrl ?? page.url,
     previewUrl: page.url,
     displayName: page.storageName,
     size: page.size,

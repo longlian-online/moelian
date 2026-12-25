@@ -91,16 +91,21 @@ describe('NovelBlockEditor 纯函数契约', () => {
       },
       {
         type: 'img',
+        url: 'https://storage.moelian.longlian.online/ExtractNovel/1/placeholder_3.webp!novel_img?token=abc&t=1766592000',
+      },
+      {
+        type: 'img',
         url: 'https://cos.example/ExtractNovel/1/非法 名称!.png',
       },
     ]);
 
     expect(built.unresolvedImageCount).toBe(1);
-    expect(built.items).toHaveLength(3);
+    expect(built.items).toHaveLength(4);
     expect(toNovelIndexBlocks(built.items)).toEqual([
       { type: 'text', content: '第一段' },
       { type: 'img', url: 'placeholder_1', width: 1080, height: 1520 },
       { type: 'img', url: 'placeholder_2' },
+      { type: 'img', url: 'placeholder_3' },
     ]);
 
     const validated = validateEditableNovelBlocks(built.items);

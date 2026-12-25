@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeImageResourceKey } from '@moelian/contracts/common';
 import {
   buildNovelIllustrationPreloadTargets,
   computeNovelIllustrationMountedIndices,
@@ -32,7 +33,9 @@ const illustrations = computed(() =>
 );
 const hasIllustrations = computed(() => illustrations.value.length > 0);
 const illustrationsKey = computed(() =>
-  illustrations.value.map((item) => `${item.imageIndex}:${item.url}`).join('\n'),
+  illustrations.value
+    .map((item) => `${item.imageIndex}:${normalizeImageResourceKey(item.url)}`)
+    .join('\n'),
 );
 
 // 存量老章节缺省后端尺寸时的客户端实测宽高比缓存，用于动态中位数估算与锚点补偿。

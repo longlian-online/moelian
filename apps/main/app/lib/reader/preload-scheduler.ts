@@ -44,6 +44,7 @@ export interface ImagePreloadSchedulerOptions {
   adoptPrefetchedImage?: (url: string) => HTMLImageElement | undefined;
   onChange?: (states: Array<ImageLoadEntry>) => void;
   onPageLoaded?: (index: number, dimensions: { width: number; height: number }) => void;
+  onLoadFailure?: (index: number) => void;
 }
 
 export interface ImagePreloadScheduler {
@@ -53,6 +54,7 @@ export interface ImagePreloadScheduler {
   setPaused: (paused: boolean) => void;
   setMountedIndices: (indices: ReadonlySet<number>) => void;
   setTargets: (targets: Array<PreloadTarget>) => void;
+  updateUrls: (nextUrls: Array<string>) => void;
   retryPage: (index: number) => void;
   dispose: () => void;
 }
@@ -178,7 +180,7 @@ interface ReadyAsset {
 export const createImagePreloadScheduler = (
   options: ImagePreloadSchedulerOptions,
 ): ImagePreloadScheduler => {
-  const urls = options.urls;
+  const urls = [...options.urls];
   const retryDelaysMs = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
   const loadImage = options.loadImage ?? createBrowserImageLoader(options.adoptPrefetchedImage);
 
@@ -261,6 +263,7 @@ export const createImagePreloadScheduler = (
     clearRetryTimer(index);
     readyAssets.delete(index);
 
+    const firstAttemptFailed = entry.retryCount === 0;
     const delayMs = retryDelaysMs[entry.retryCount];
     if (delayMs !== undefined && targetMap.has(index)) {
       entry.retryCount += 1;
@@ -281,12 +284,16 @@ export const createImagePreloadScheduler = (
       }, delayMs);
       retryTimers.set(index, timer);
       emitChange();
+      if (firstAttemptFailed) {
+        options.onLoadFailure?.(index);
+      }
       pump();
       return;
     }
 
     entry.status = 'error';
     emitChange();
+    options.onLoadFailure?.(index);
     pump();
   };
 
@@ -504,6 +511,47 @@ export const createImagePreloadScheduler = (
     }
   };
 
+  const updateUrls = (nextUrls: Array<string>) => {
+    if (disposed || nextUrls.length !== urls.length) return;
+    let changed = false;
+
+    for (let index = 0; index < nextUrls.length; index += 1) {
+      const nextUrl = nextUrls[index];
+      if (nextUrl === undefined || urls[index] === nextUrl) continue;
+      urls[index] = nextUrl;
+
+      const entry = states[index];
+      if (!entry || entry.status === 'ready') continue;
+
+      if (entry.status === 'loading') {
+        abortLoad(index);
+        entry.retryCount = 0;
+        entry.status = targetMap.has(index) ? 'queued' : 'idle';
+        changed = true;
+        continue;
+      }
+
+      if (entry.status === 'error') {
+        clearRetryTimer(index);
+        entry.retryCount = 0;
+        entry.status = targetMap.has(index) ? 'queued' : 'idle';
+        changed = true;
+        continue;
+      }
+
+      if (entry.status === 'queued' && retryTimers.has(index)) {
+        clearRetryTimer(index);
+        entry.retryCount = 0;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      emitChange();
+      pump();
+    }
+  };
+
   const retryPage = (index: number) => {
     if (disposed) return;
     const entry = states[index];
@@ -553,6 +601,7 @@ export const createImagePreloadScheduler = (
     setPaused,
     setMountedIndices,
     setTargets,
+    updateUrls,
     retryPage,
     dispose,
   };
