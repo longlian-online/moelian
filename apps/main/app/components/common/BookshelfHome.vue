@@ -1,5 +1,9 @@
 <script setup lang="ts">
+import { OG_BRAND_COPY } from '#shared/seo/og-card';
 import { ContentType } from '@moelian/contracts/common';
+import { buildListSeoDescription, SEO_SECTION_TITLES } from '~/lib/seo/metadata';
+import { buildCollectionPageGraph } from '~/lib/seo/schema';
+import { resolveWorkCanonicalPath } from '~/lib/seo/url';
 
 const props = defineProps<{ contentType: 'manga' | 'novel' }>();
 const { isMobile } = useDevice();
@@ -7,6 +11,7 @@ const { isMobile } = useDevice();
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
 const route = useRoute();
+const siteOrigin = useSiteOrigin();
 const publicApi = usePublicApi();
 const activeQuery = useHydratedRouteQuery();
 const apiContentType = computed(() =>
@@ -66,8 +71,47 @@ watch(
   { immediate: true },
 );
 
-useSeoMeta({
-  robots: () => (hasQueryFilter.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),
+const sectionTitle = computed(() => SEO_SECTION_TITLES[props.contentType]);
+const sectionDescription = computed(() => buildListSeoDescription(props.contentType));
+const sectionCanonicalPath = computed(() => `/${props.contentType}`);
+
+usePageSeo({
+  title: sectionTitle,
+  description: sectionDescription,
+  indexable: () => !hasQueryFilter.value,
+  canonicalPath: sectionCanonicalPath,
+  ogType: 'website',
+  ogCard: () =>
+    props.contentType === 'manga'
+      ? {
+          // 根域名 / 经 301 落至 /manga，入口页 OG 采用全站品牌主卡覆盖漫画与小说。
+          variant: 'page',
+          title: OG_BRAND_COPY.homeTitle,
+          subtitle: OG_BRAND_COPY.homeSubtitle,
+        }
+      : {
+          variant: 'page',
+          title: sectionTitle.value,
+          subtitle: OG_BRAND_COPY.sectionSubtitle,
+        },
+  jsonLd: () => {
+    if (hasQueryFilter.value) return null;
+    const items = (firstPage.value?.items ?? []).map((work) => ({
+      name: work.title,
+      path: resolveWorkCanonicalPath(work.contentType, work.id),
+      image: work.coverUrl,
+    }));
+    return buildCollectionPageGraph(siteOrigin.value, {
+      name: sectionTitle.value,
+      description: sectionDescription.value,
+      path: sectionCanonicalPath.value,
+      breadcrumbs: [
+        { name: siteMeta.name, path: '/' },
+        { name: sectionTitle.value, path: sectionCanonicalPath.value },
+      ],
+      items,
+    });
+  },
 });
 
 const workListLoading = useState<boolean>('work-list-loading', () => false);
@@ -130,6 +174,7 @@ const displayedEmpty = useSettledValue(
 
 <template>
   <VContainer fluid class="shelf-page">
+    <h1 class="sr-only">{{ siteMeta.name }} {{ sectionTitle }}</h1>
     <div class="shelf-shortcuts-host">
       <div class="shelf-shortcuts-slot">
         <MobileCategoryShortcuts v-if="isMobile" :selected-tags @select="selectCategory" />

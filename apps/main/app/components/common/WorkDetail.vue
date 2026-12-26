@@ -236,22 +236,10 @@ const handleCoverClick = () => {
   }
 };
 
-useSeoMeta({
-  robots: SEO_ROBOTS.index,
-  title: () =>
-    [workDetail.value?.title, workDetail.value?.author].filter(Boolean).join(' - ') ||
-    siteMeta.name,
-  description: () =>
-    workDetail.value
-      ? workDetail.value.description ||
-        `${workDetail.value.title}，作者：${workDetail.value.author}。在线查看作品简介与最新章节。`
-      : '在线查看作品简介与最新章节。',
-  ogTitle: () => workDetail.value?.title,
-  ogDescription: () => workDetail.value?.description,
-  ogImage: () =>
-    workDetail.value?.shareCoverUrl ??
-    workDetail.value?.coverUrl ??
-    `${siteOrigin.value}${defaultCover}`,
+useWorkSeo({
+  work: workDetail,
+  contentType: () => props.contentType,
+  fallbackCoverPath: defaultCover,
 });
 </script>
 
