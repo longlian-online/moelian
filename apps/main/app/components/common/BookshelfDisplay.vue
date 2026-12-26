@@ -93,7 +93,7 @@ const handleEditItemClick = (workId: number) => {
       'safari-book3d-workaround': safariBook3dWorkaround,
     }"
   >
-    <VCard class="mx-auto my-card-container bookshelf" flat>
+    <div class="mx-auto my-card-container bookshelf">
       <slot />
 
       <div
@@ -104,21 +104,16 @@ const handleEditItemClick = (workId: number) => {
           'shelf-group--loading-desktop-only': props.loading && groupIndex > 0,
         }"
       >
-        <VRow density="compact" class="cards-grid" no-gutters>
+        <div class="cards-grid">
           <div class="shelf-books-grid">
             <div v-for="pair in group.pairs" :key="pair.key" class="shelf-pair">
               <div class="shelf-pair-books">
-                <VCol
+                <div
                   v-for="(card, cardIndex) in pair.items"
                   :key="card?.id ?? `placeholder-${pair.startIndex + cardIndex}`"
-                  class="mb-4 book-col"
-                  cols="12"
-                  sm="6"
-                  md="3"
-                  lg="3"
-                  xl="3"
+                  class="book-col"
                 >
-                  <VCard ripple class="my-card">
+                  <div class="my-card">
                     <div class="book-preview">
                       <Book3D
                         homepage
@@ -166,7 +161,7 @@ const handleEditItemClick = (workId: number) => {
                         </div>
                       </slot>
                     </VTooltip>
-                  </VCard>
+                  </div>
                   <ShelfBookmark
                     class="shelf-bookmark"
                     :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
@@ -175,7 +170,7 @@ const handleEditItemClick = (workId: number) => {
                     :author="card?.author"
                     @click="card && handleEditItemClick(card.id)"
                   />
-                </VCol>
+                </div>
               </div>
 
               <div class="shelf-board shelf-board--mobile">
@@ -206,7 +201,7 @@ const handleEditItemClick = (workId: number) => {
               </div>
             </div>
           </div>
-        </VRow>
+        </div>
 
         <div class="shelf-board shelf-board--desktop">
           <div
@@ -220,7 +215,7 @@ const handleEditItemClick = (workId: number) => {
           </div>
         </div>
       </div>
-    </VCard>
+    </div>
   </div>
 </template>
 
@@ -266,6 +261,7 @@ const handleEditItemClick = (workId: number) => {
 }
 
 .bookshelf {
+  position: relative;
   --wood:
     repeating-linear-gradient(
       1deg,
