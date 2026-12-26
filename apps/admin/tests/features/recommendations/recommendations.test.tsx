@@ -310,6 +310,10 @@ describe('RecommendationsPage', () => {
     expect(await screen.findByText('v2')).toBeTruthy();
     expect(screen.getByText('60% : 40%')).toBeTruthy();
     expect(screen.getByText('42 部')).toBeTruthy();
+    expect(screen.getByText('三路召回机制与当前热度计算公式')).toBeTruthy();
+    expect(screen.getByText('兴趣路（interest）')).toBeTruthy();
+    expect(screen.getByText('当前占比 60%')).toBeTruthy();
+    expect(screen.getByText('25%')).toBeTruthy();
 
     const latestInput = screen.getByRole('textbox', { name: '最新路占比 (%)' });
     const hotInput = screen.getByRole('textbox', { name: '热度路占比 (%)' });
@@ -322,6 +326,8 @@ describe('RecommendationsPage', () => {
 
     expect(latestInput).toHaveProperty('value', '65');
     expect(hotInput).toHaveProperty('value', '35');
+    expect(screen.getByText('当前占比 65%')).toBeTruthy();
+    expect(screen.getByText('当前占比 35%')).toBeTruthy();
     expect(screen.getByText('草稿未发布')).toBeTruthy();
 
     const noteInput = screen.getByRole('textbox', { name: '本次发布备注' });
