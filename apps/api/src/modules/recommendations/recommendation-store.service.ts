@@ -52,6 +52,19 @@ export class RecommendationStoreService {
     });
   }
 
+  /** 执行 Redis Pipeline 并显式校验子命令返回元组中的单条错误，避免部分失败被静默吞没。 */
+  private async execPipeline(pipeline: ReturnType<Redis['pipeline']>, op: string): Promise<void> {
+    const results = await pipeline.exec();
+    if (!results) {
+      throw new Error(`Redis pipeline returned null (${op})`);
+    }
+    for (const [err] of results) {
+      if (err) {
+        throw err;
+      }
+    }
+  }
+
   /** 读取最近一次热度榜重算的元信息（计算时间、配置版本与各分区上榜数）。 */
   async getHeatMeta(): Promise<AdminRecommendationHeatMeta | null> {
     if (!this.redis) return null;
@@ -94,7 +107,7 @@ export class RecommendationStoreService {
       pipeline.zadd(tmpKey, ...zaddArgs);
       pipeline.expire(tmpKey, RECOMMENDATION_CACHE_TTL.hotLeaderboardSec);
       pipeline.rename(tmpKey, targetKey);
-      await pipeline.exec();
+      await this.execPipeline(pipeline, 'replaceHotLeaderboard');
     } catch (error: unknown) {
       this.warnRedis('replaceHotLeaderboard', error);
     }
@@ -184,7 +197,7 @@ export class RecommendationStoreService {
         updatedAt: cursor.updatedAt,
       });
       pipeline.expire(key, RECOMMENDATION_CACHE_TTL.latestCursorSec);
-      await pipeline.exec();
+      await this.execPipeline(pipeline, 'setLatestCursor');
     } catch (error: unknown) {
       this.warnRedis('setLatestCursor', error);
     }
@@ -235,7 +248,7 @@ export class RecommendationStoreService {
       pipeline.zremrangebyscore(key, '-inf', nowMs);
       pipeline.zadd(key, ...args);
       pipeline.expire(key, ttlSec + 60);
-      await pipeline.exec();
+      await this.execPipeline(pipeline, 'addShortTermDedup');
     } catch (error: unknown) {
       this.warnRedis('addShortTermDedup', error);
     }
@@ -280,7 +293,7 @@ export class RecommendationStoreService {
         pipeline.del(cacheKey);
         pipeline.sadd(cacheKey, ...cacheMembers);
         pipeline.expire(cacheKey, RECOMMENDATION_CACHE_TTL.exclusionCacheSec);
-        await pipeline.exec();
+        await this.execPipeline(pipeline, 'backfillLongTermExclusions');
       } catch (error: unknown) {
         this.warnRedis('backfillLongTermExclusions', error);
       }
@@ -289,7 +302,7 @@ export class RecommendationStoreService {
     return exclusions;
   }
 
-  /** 将作品持久化写入 PG 长期排除表；若该用户 Redis 热缓存已存在则同步追加，避免缓存脏读。 */
+  /** 将作品持久化写入 PG 长期排除表，并按 Cache-Aside 直接删除 Redis 热缓存以消除 EXISTS/SADD 过期竞态。 */
   async addLongTermExclusion(
     subjectKey: string,
     workId: number,
@@ -313,19 +326,10 @@ export class RecommendationStoreService {
     });
 
     if (!this.redis) return;
-    const cacheKey = buildRecExclusionKey(this.prefix, subjectKey);
     try {
-      const exists = await this.redis.exists(cacheKey);
-      if (exists === 1) {
-        const pipeline = this.redis.pipeline();
-        // 移除此前可能写入的空集哨兵，再追加真实排除作品 ID。
-        pipeline.srem(cacheKey, EXCLUSION_EMPTY_SENTINEL);
-        pipeline.sadd(cacheKey, String(workId));
-        pipeline.expire(cacheKey, RECOMMENDATION_CACHE_TTL.exclusionCacheSec);
-        await pipeline.exec();
-      }
+      await this.redis.del(buildRecExclusionKey(this.prefix, subjectKey));
     } catch (error: unknown) {
-      this.warnRedis('syncLongTermExclusion', error);
+      this.warnRedis('invalidateLongTermExclusion', error);
     }
   }
 }

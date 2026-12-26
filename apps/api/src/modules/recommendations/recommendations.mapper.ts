@@ -61,7 +61,7 @@ export class RecommendationsMapper {
   /** 组装沙盒预览单侧结果：剔除已下架作品后重排连续 position，并汇总各通道占比与兜底数。 */
   toPreviewFeedRun(
     slots: Array<MixSlotResult>,
-    workMap: ReadonlyMap<number, PublicWorkSummary>,
+    workMap: Map<number, PublicWorkSummary>,
   ): AdminRecommendationFeedPreviewRun {
     const items: Array<AdminRecommendationFeedPreviewItem> = [];
     const sourceCounts = { latest: 0, hot: 0, interest: 0 };

@@ -16,6 +16,17 @@ export type RecommendationScope = z.infer<typeof RecommendationScopeSchema>;
 
 export const RECOMMENDATION_HEAT_REFRESH_JOB = 'recommendation.heat_refresh';
 
+export const RECOMMENDATION_CONFIG_BOUNDS = {
+  channelWeight: { min: 0, max: 100, total: 100 },
+  backlogResetThreshold: { min: 10, max: 5000 },
+  candidateMultiplier: { min: 1, max: 10 },
+  shortTermDedupTtlSec: { min: 60, max: 604_800 },
+  hotWindowDays: { min: 1, max: 90 },
+  hotHalfLifeDays: { min: 0.5, max: 30 },
+  hotMaxRankSize: { min: 50, max: 2000 },
+  hotBehaviorWeight: { min: 0, max: 100 },
+} as const;
+
 export const RecommendationAttributionSchema = z.strictObject({
   requestId: z.uuid(),
   recallSource: RecallSourceSchema,
@@ -23,28 +34,50 @@ export const RecommendationAttributionSchema = z.strictObject({
 });
 export type RecommendationAttribution = z.infer<typeof RecommendationAttributionSchema>;
 
+const hotBehaviorWeightField = z
+  .number()
+  .min(RECOMMENDATION_CONFIG_BOUNDS.hotBehaviorWeight.min, '权重不能小于 0')
+  .max(RECOMMENDATION_CONFIG_BOUNDS.hotBehaviorWeight.max, '权重不能大于 100');
+
 export const RecommendationHotWeightsSchema = z.strictObject({
-  detailView: z.number().min(0, '权重不能小于 0').max(100, '权重不能大于 100'),
-  chapterView: z.number().min(0, '权重不能小于 0').max(100, '权重不能大于 100'),
-  chapterCompletion: z.number().min(0, '权重不能小于 0').max(100, '权重不能大于 100'),
-  favorite: z.number().min(0, '权重不能小于 0').max(100, '权重不能大于 100'),
+  detailView: hotBehaviorWeightField,
+  chapterView: hotBehaviorWeightField,
+  chapterCompletion: hotBehaviorWeightField,
+  favorite: hotBehaviorWeightField,
 });
 export type RecommendationHotWeights = z.infer<typeof RecommendationHotWeightsSchema>;
 
 export const RecommendationHotConfigSchema = z.strictObject({
-  windowDays: z.number().int('统计窗口必须为整数').min(1, '最少 1 天').max(90, '最多 90 天'),
-  halfLifeDays: z.number().min(0.5, '半衰期最少 0.5 天').max(30, '半衰期最多 30 天'),
+  windowDays: z
+    .number()
+    .int('统计窗口必须为整数')
+    .min(RECOMMENDATION_CONFIG_BOUNDS.hotWindowDays.min, '最少 1 天')
+    .max(RECOMMENDATION_CONFIG_BOUNDS.hotWindowDays.max, '最多 90 天'),
+  halfLifeDays: z
+    .number()
+    .min(RECOMMENDATION_CONFIG_BOUNDS.hotHalfLifeDays.min, '半衰期最少 0.5 天')
+    .max(RECOMMENDATION_CONFIG_BOUNDS.hotHalfLifeDays.max, '半衰期最多 30 天'),
   weights: RecommendationHotWeightsSchema,
-  maxRankSize: z.number().int('榜单上限必须为整数').min(50, '最少 50 部').max(2000, '最多 2000 部'),
+  maxRankSize: z
+    .number()
+    .int('榜单上限必须为整数')
+    .min(RECOMMENDATION_CONFIG_BOUNDS.hotMaxRankSize.min, '最少 50 部')
+    .max(RECOMMENDATION_CONFIG_BOUNDS.hotMaxRankSize.max, '最多 2000 部'),
 });
 export type RecommendationHotConfig = z.infer<typeof RecommendationHotConfigSchema>;
 
+const channelWeightField = z
+  .number()
+  .int('占比必须为整数')
+  .min(RECOMMENDATION_CONFIG_BOUNDS.channelWeight.min, '占比不能小于 0')
+  .max(RECOMMENDATION_CONFIG_BOUNDS.channelWeight.max, '占比不能大于 100');
+
 export const RecommendationWeightsSchema = z
   .strictObject({
-    latest: z.number().int('占比必须为整数').min(0, '占比不能小于 0').max(100, '占比不能大于 100'),
-    hot: z.number().int('占比必须为整数').min(0, '占比不能小于 0').max(100, '占比不能大于 100'),
+    latest: channelWeightField,
+    hot: channelWeightField,
   })
-  .refine(({ latest, hot }) => latest + hot === 100, {
+  .refine(({ latest, hot }) => latest + hot === RECOMMENDATION_CONFIG_BOUNDS.channelWeight.total, {
     message: '最新路与热度路占比之和必须为 100%',
     path: ['hot'],
   });
@@ -54,8 +87,8 @@ export const RecommendationLatestConfigSchema = z.strictObject({
   backlogResetThreshold: z
     .number()
     .int('积压重置阈值必须为整数')
-    .min(10, '阈值最少 10 部')
-    .max(5000, '阈值最多 5000 部'),
+    .min(RECOMMENDATION_CONFIG_BOUNDS.backlogResetThreshold.min, '阈值最少 10 部')
+    .max(RECOMMENDATION_CONFIG_BOUNDS.backlogResetThreshold.max, '阈值最多 5000 部'),
 });
 export type RecommendationLatestConfig = z.infer<typeof RecommendationLatestConfigSchema>;
 
@@ -63,13 +96,13 @@ export const RecommendationRecallConfigSchema = z.strictObject({
   candidateMultiplier: z
     .number()
     .int('放大倍数必须为整数')
-    .min(1, '放大倍数最少为 1')
-    .max(10, '放大倍数最多为 10'),
+    .min(RECOMMENDATION_CONFIG_BOUNDS.candidateMultiplier.min, '放大倍数最少为 1')
+    .max(RECOMMENDATION_CONFIG_BOUNDS.candidateMultiplier.max, '放大倍数最多为 10'),
   shortTermDedupTtlSec: z
     .number()
     .int('去重时长必须为整数')
-    .min(60, '去重时长最少 60 秒')
-    .max(604_800, '去重时长最多 7 天'),
+    .min(RECOMMENDATION_CONFIG_BOUNDS.shortTermDedupTtlSec.min, '去重时长最少 60 秒')
+    .max(RECOMMENDATION_CONFIG_BOUNDS.shortTermDedupTtlSec.max, '去重时长最多 7 天'),
 });
 export type RecommendationRecallConfig = z.infer<typeof RecommendationRecallConfigSchema>;
 

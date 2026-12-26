@@ -60,11 +60,12 @@ sequenceDiagram
 
     Note over Biz,PG: 写路径 set / rollback
     Biz->>Svc: set(key, value, { schema, note, operatorId })
-    Svc->>PG: 事务内查 max(version) 并 INSERT version + 1
+    Svc->>PG: 事务内按 key 加事务级咨询锁，查 max(version) 并 INSERT version + 1（唯一键冲突有界重试）
     Svc-->>R: DEL {prefix}:app-config:{key} (写后删缓存，防并发乱序覆写)
 ```
 
 - **Redis Key**：`${prefix}:app-config:${key}`，TTL 固定 `24 小时`（`86_400s`）。
+- **并发写一致性**：写事务内通过 `pg_advisory_xact_lock(hashtext('app_config'), hashtext(key))` 串行化同键写入，并对 `@@unique([key, version])` `P2002` 冲突提供最多 3 次有界乐观重试（仍冲突返回 `409 CONFIG_VERSION_CONFLICT`），避免并发发布落为 `500`。
 - **为什么写后删缓存而非写后覆写**：避免并发写入按 `v1 -> v2` 落库但缓存按 `v2 -> v1` 逆序覆盖导致脏数据常驻；缓存回填统一收敛在 `get()` 单一入口。
 - **不引入进程内本地缓存**：多副本部署下避免节点间出现短暂配置视图不一致；配置读取已由 Redis 24h 缓存承接。
 - **容错与 Schema 演进**：

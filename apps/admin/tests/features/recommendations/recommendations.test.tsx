@@ -313,15 +313,15 @@ describe('RecommendationsPage', () => {
 
     const latestInput = screen.getByRole('textbox', { name: '最新路占比 (%)' });
     const hotInput = screen.getByRole('textbox', { name: '热度路占比 (%)' });
-    expect((latestInput as HTMLInputElement).value).toBe('60');
-    expect((hotInput as HTMLInputElement).value).toBe('40');
+    expect(latestInput).toHaveProperty('value', '60');
+    expect(hotInput).toHaveProperty('value', '40');
 
     await user.clear(latestInput);
     await user.type(latestInput, '65');
     await user.tab();
 
-    expect((latestInput as HTMLInputElement).value).toBe('65');
-    expect((hotInput as HTMLInputElement).value).toBe('35');
+    expect(latestInput).toHaveProperty('value', '65');
+    expect(hotInput).toHaveProperty('value', '35');
     expect(screen.getByText('草稿未发布')).toBeTruthy();
 
     const noteInput = screen.getByRole('textbox', { name: '本次发布备注' });

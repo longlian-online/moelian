@@ -24,6 +24,8 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/public/analytics/events', 'post'],
   ['/public/feedbacks', 'post'],
   ['/public/reader-classifications', 'post'],
+  ['/public/recommendations/feed', 'get'],
+  ['/public/recommendations/dismiss', 'post'],
   ['/admin/admins', 'get'],
   ['/admin/admins', 'post'],
   ['/admin/admins/{id}', 'patch'],
@@ -67,10 +69,16 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/admin/jobs/{name}/trigger', 'post'],
   ['/admin/resources', 'post'],
   ['/admin/resources/{id}/verify', 'post'],
+  ['/admin/recommendations/config', 'get'],
+  ['/admin/recommendations/config', 'put'],
+  ['/admin/recommendations/versions', 'get'],
+  ['/admin/recommendations/versions/{version}/rollback', 'post'],
+  ['/admin/recommendations/preview/feed', 'post'],
+  ['/admin/recommendations/preview/hot', 'post'],
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 59 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 67 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -107,7 +115,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(59);
+    expect(expectedCount).toBe(67);
 
     const httpMethodSet = new Set<string>(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -118,7 +126,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(59);
+    expect(totalGeneratedCount).toBe(67);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();

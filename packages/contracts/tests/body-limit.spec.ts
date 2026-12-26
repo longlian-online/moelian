@@ -5,13 +5,19 @@ import { describe, expect, it } from 'vitest';
 import { bodyLimit, collectBoundedJsonRoutes, contract, getBodyLimitMeta } from '../src';
 
 describe('bodyLimit route metadata', () => {
-  it('从完整 contract 精确派生全部 12 条受限 JSON 路由及字节上限', () => {
+  it('从完整 contract 精确派生全部 16 条受限 JSON 路由及字节上限', () => {
     const routes = collectBoundedJsonRoutes(contract);
 
-    expect(routes).toHaveLength(12);
+    expect(routes).toHaveLength(16);
     expect(routes).toEqual(
       expect.arrayContaining([
         { path: '/public/feedbacks', method: 'POST', maxBytes: 16 * 1024, strict: true },
+        {
+          path: '/public/recommendations/dismiss',
+          method: 'POST',
+          maxBytes: 8 * 1024,
+          strict: true,
+        },
         {
           path: '/public/reader-classifications',
           method: 'POST',
@@ -61,6 +67,24 @@ describe('bodyLimit route metadata', () => {
           path: '/admin/works/{workId}/chapters/uploads/{resourceId}/commit',
           method: 'POST',
           maxBytes: 512 * 1024,
+          strict: true,
+        },
+        {
+          path: '/admin/recommendations/config',
+          method: 'PUT',
+          maxBytes: 32 * 1024,
+          strict: true,
+        },
+        {
+          path: '/admin/recommendations/preview/feed',
+          method: 'POST',
+          maxBytes: 32 * 1024,
+          strict: true,
+        },
+        {
+          path: '/admin/recommendations/preview/hot',
+          method: 'POST',
+          maxBytes: 32 * 1024,
           strict: true,
         },
       ]),

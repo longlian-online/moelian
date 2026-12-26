@@ -36,6 +36,7 @@ import type {
   AdminRecommendationFeedPreviewRun,
   AdminRecommendationHotPreviewItem,
   AdminRecommendationPreviewWork,
+  RecommendationPreviewSubjectMode,
 } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
 import type { ContentType, RecallSource, RecommendationConfig } from '@moelian/contracts/common';
@@ -45,7 +46,7 @@ export interface RecommendationPreviewTabProps {
 }
 
 type ScopeFilter = 'ALL' | ContentType;
-type SubjectMode = 'new_visitor' | 'visitor_id';
+type SubjectMode = RecommendationPreviewSubjectMode;
 
 const SOURCE_LABELS: Readonly<Record<RecallSource, string>> = {
   latest: '最新路',

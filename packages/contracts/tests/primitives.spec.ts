@@ -385,9 +385,10 @@ describe('reader-classification', () => {
 });
 
 describe('errors and contract bases', () => {
-  it('导出 24 个领域错误并全部映射到明确 HTTP 状态码', () => {
-    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(24);
-    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(24);
+  it('导出 25 个领域错误并全部映射到明确 HTTP 状态码', () => {
+    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(25);
+    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(25);
+    expect(DOMAIN_ERROR_STATUS_MAP.CONFIG_VERSION_CONFLICT).toBe(409);
     expect(DOMAIN_ERRORS).not.toHaveProperty('USER_DISABLED');
     expect(DOMAIN_ERRORS).not.toHaveProperty('UPLOAD_BATCH_EXPIRED');
     expect(DOMAIN_ERRORS).not.toHaveProperty('CHAPTER_UPLOADING');

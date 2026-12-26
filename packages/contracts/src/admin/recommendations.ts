@@ -10,10 +10,21 @@ import {
   IsoDateTimeSchema,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
+  RECALL_SOURCES,
   RecallSourceSchema,
   RecommendationConfigSchema,
   RecommendationHotConfigSchema,
 } from '../common/index.ts';
+import type { RecallSource } from '../common/index.ts';
+import { DOMAIN_ERRORS } from '../errors.ts';
+
+export const RECOMMENDATION_CONFIG_NOTE_MAX_LENGTH = 200;
+
+export const RECOMMENDATION_PREVIEW_SUBJECT_MODES = ['new_visitor', 'visitor_id'] as const;
+export const RecommendationPreviewSubjectModeSchema = z.enum(RECOMMENDATION_PREVIEW_SUBJECT_MODES);
+export type RecommendationPreviewSubjectMode = z.infer<
+  typeof RecommendationPreviewSubjectModeSchema
+>;
 
 export const AdminRecommendationVersionParamsSchema = z.object({
   version: PositiveIntIdParamSchema,
@@ -56,7 +67,14 @@ export type AdminRecommendationConfigState = z.infer<typeof AdminRecommendationC
 
 export const AdminRecommendationConfigUpdateBodySchema = z.strictObject({
   config: RecommendationConfigSchema,
-  note: z.string().trim().max(200, '备注最多 200 字').default(''),
+  note: z
+    .string()
+    .trim()
+    .max(
+      RECOMMENDATION_CONFIG_NOTE_MAX_LENGTH,
+      `备注最多 ${RECOMMENDATION_CONFIG_NOTE_MAX_LENGTH} 字`,
+    )
+    .default(''),
 });
 export type AdminRecommendationConfigUpdateBody = z.infer<
   typeof AdminRecommendationConfigUpdateBodySchema
@@ -93,7 +111,7 @@ export const AdminRecommendationFeedPreviewBodySchema = z
     draftConfig: RecommendationConfigSchema,
     contentType: ContentTypeSchema.optional(),
     limit: z.number().int().min(1).max(50).default(20),
-    subjectMode: z.enum(['new_visitor', 'visitor_id']).default('new_visitor'),
+    subjectMode: RecommendationPreviewSubjectModeSchema.default('new_visitor'),
     visitorId: z.uuid().optional(),
   })
   .refine(({ subjectMode, visitorId }) => subjectMode !== 'visitor_id' || Boolean(visitorId), {
@@ -116,14 +134,19 @@ export type AdminRecommendationFeedPreviewItem = z.infer<
   typeof AdminRecommendationFeedPreviewItemSchema
 >;
 
+const nonNegativeIntField = z.number().int().nonnegative();
+
+// Object.fromEntries 丢失静态键类型，按同源 RECALL_SOURCES 恢复精确计数结构。
+export const RecommendationSourceCountsSchema = z.object(
+  Object.fromEntries(RECALL_SOURCES.map((source) => [source, nonNegativeIntField])) as {
+    readonly [K in RecallSource]: typeof nonNegativeIntField;
+  },
+);
+
 export const AdminRecommendationFeedPreviewRunSchema = z.object({
   items: z.array(AdminRecommendationFeedPreviewItemSchema),
-  sourceCounts: z.object({
-    latest: z.number().int().nonnegative(),
-    hot: z.number().int().nonnegative(),
-    interest: z.number().int().nonnegative(),
-  }),
-  fallbackCount: z.number().int().nonnegative(),
+  sourceCounts: RecommendationSourceCountsSchema,
+  fallbackCount: nonNegativeIntField,
 });
 export type AdminRecommendationFeedPreviewRun = z.infer<
   typeof AdminRecommendationFeedPreviewRunSchema
@@ -189,6 +212,9 @@ const updateConfig = adminBase
     }),
     bodyLimit({ maxBytes: 32 * 1024 }),
   )
+  .errors({
+    CONFIG_VERSION_CONFLICT: DOMAIN_ERRORS.CONFIG_VERSION_CONFLICT,
+  })
   .input(
     z.object({
       body: AdminRecommendationConfigUpdateBodySchema,
@@ -223,6 +249,9 @@ const rollbackVersion = adminBase
       tags: ['Admin / Recommendations'],
     }),
   )
+  .errors({
+    CONFIG_VERSION_CONFLICT: DOMAIN_ERRORS.CONFIG_VERSION_CONFLICT,
+  })
   .input(
     z.object({
       params: AdminRecommendationVersionParamsSchema,

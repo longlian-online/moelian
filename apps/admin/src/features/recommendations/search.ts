@@ -12,10 +12,13 @@ export type RecommendationTab = z.infer<typeof RecommendationTabSchema>;
 export const isRecommendationTab = (value: unknown): value is RecommendationTab =>
   RecommendationTabSchema.safeParse(value).success;
 
-export const RECOMMENDATION_SEARCH_DEFAULTS = {
-  tab: 'config' as RecommendationTab,
+export const RECOMMENDATION_SEARCH_DEFAULTS: {
+  readonly tab: RecommendationTab;
+  readonly page: number;
+} = {
+  tab: 'config',
   page: 1,
-} as const;
+};
 
 const createRecommendationSearchSchema = () =>
   z.object({

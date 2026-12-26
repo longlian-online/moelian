@@ -16,7 +16,7 @@ import { IconBadge } from '@/components/IconBadge';
 import { StatCard, StatCardSkeleton } from '@/components/StatCard';
 import { StatusBadge } from '@/components/StatusBadge';
 import type { AdminRecommendationConfigState } from '@moelian/contracts/admin';
-import { formatSiteDateTime } from '@moelian/contracts/common';
+import { formatSiteDateTime, RECOMMENDATION_CONFIG_BOUNDS } from '@moelian/contracts/common';
 
 import { RECOMMENDATION_CONFIG_FORM_ID, resolveFirstFieldError } from './recommendation-form';
 import type { RecommendationFormValues } from './recommendation-form';
@@ -30,7 +30,11 @@ export interface RecommendationConfigTabProps {
   onClearServerError: () => void;
 }
 
-const clampPercentWeight = (raw: number): number => Math.min(100, Math.max(0, Math.round(raw)));
+const clampPercentWeight = (raw: number): number =>
+  Math.min(
+    RECOMMENDATION_CONFIG_BOUNDS.channelWeight.max,
+    Math.max(RECOMMENDATION_CONFIG_BOUNDS.channelWeight.min, Math.round(raw)),
+  );
 
 const FieldInfoTooltip = ({ label, hint }: { label: string; hint: string }) => (
   <Tooltip delay={150}>
@@ -297,8 +301,8 @@ export const RecommendationConfigTab = ({
           <Card.Content className="flex flex-col gap-5 pt-1">
             <Slider
               isDisabled={isSubmitting}
-              maxValue={100}
-              minValue={0}
+              maxValue={RECOMMENDATION_CONFIG_BOUNDS.channelWeight.max}
+              minValue={RECOMMENDATION_CONFIG_BOUNDS.channelWeight.min}
               step={1}
               value={latestWeight}
               onChange={(nextValue) => {
@@ -336,8 +340,8 @@ export const RecommendationConfigTab = ({
                     hint="推荐流中分配给新上架作品的目标比例。调高可加快新作冷启动曝光，与热度路占比之和固定为 100%。"
                     isDisabled={isSubmitting}
                     label="最新路占比 (%)"
-                    maxValue={100}
-                    minValue={0}
+                    maxValue={RECOMMENDATION_CONFIG_BOUNDS.channelWeight.max}
+                    minValue={RECOMMENDATION_CONFIG_BOUNDS.channelWeight.min}
                     name="latestWeight"
                     step={1}
                     value={field.state.value}
@@ -353,8 +357,8 @@ export const RecommendationConfigTab = ({
                     hint="推荐流中分配给近期高热度作品的目标比例。当热门候选不足时，剩余槽位会自动由最新上架作品兜底补齐。"
                     isDisabled={isSubmitting}
                     label="热度路占比 (%)"
-                    maxValue={100}
-                    minValue={0}
+                    maxValue={RECOMMENDATION_CONFIG_BOUNDS.channelWeight.max}
+                    minValue={RECOMMENDATION_CONFIG_BOUNDS.channelWeight.min}
                     name="hotWeight"
                     step={1}
                     value={field.state.value}
@@ -384,8 +388,8 @@ export const RecommendationConfigTab = ({
                       hint="读者长时间未访问期间，若站内新上架作品超过该数量，将不再从旧游标逐部补推，直接重置到最新上架作品开始推荐。"
                       isDisabled={isSubmitting}
                       label="积压重置阈值（部）"
-                      maxValue={5000}
-                      minValue={10}
+                      maxValue={RECOMMENDATION_CONFIG_BOUNDS.backlogResetThreshold.max}
+                      minValue={RECOMMENDATION_CONFIG_BOUNDS.backlogResetThreshold.min}
                       name="backlogResetThreshold"
                       step={10}
                       value={field.state.value}
@@ -404,8 +408,8 @@ export const RecommendationConfigTab = ({
                       hint="混排前按请求条数预先放大的候选抽取倍数，用于抵消已读或短期已推过滤带来的损耗（通常设为 2 至 4）。"
                       isDisabled={isSubmitting}
                       label="候选放大倍数"
-                      maxValue={10}
-                      minValue={1}
+                      maxValue={RECOMMENDATION_CONFIG_BOUNDS.candidateMultiplier.max}
+                      minValue={RECOMMENDATION_CONFIG_BOUNDS.candidateMultiplier.min}
                       name="candidateMultiplier"
                       step={1}
                       value={field.state.value}
@@ -425,8 +429,8 @@ export const RecommendationConfigTab = ({
                       hint="同一部作品下发给某位读者后（无论来自最新路或热度路），在该秒数内不会再从热度路重复出现。默认 21600 秒（6 小时）。"
                       isDisabled={isSubmitting}
                       label="短期已推 TTL（秒）"
-                      maxValue={604_800}
-                      minValue={60}
+                      maxValue={RECOMMENDATION_CONFIG_BOUNDS.shortTermDedupTtlSec.max}
+                      minValue={RECOMMENDATION_CONFIG_BOUNDS.shortTermDedupTtlSec.min}
                       name="shortTermDedupTtlSec"
                       step={600}
                       value={field.state.value}
@@ -465,8 +469,8 @@ export const RecommendationConfigTab = ({
                     hint="聚合作品热度时仅纳入最近多少天内的浏览与完读事件，超出窗口期的历史互动不再计入当前热榜。"
                     isDisabled={isSubmitting}
                     label="统计窗口（天）"
-                    maxValue={90}
-                    minValue={1}
+                    maxValue={RECOMMENDATION_CONFIG_BOUNDS.hotWindowDays.max}
+                    minValue={RECOMMENDATION_CONFIG_BOUNDS.hotWindowDays.min}
                     name="hotWindowDays"
                     step={1}
                     value={field.state.value}
@@ -485,8 +489,8 @@ export const RecommendationConfigTab = ({
                     hint="控制旧互动自然降温的速度：每经过这么多天，历史互动的热度分折半。数值越小，榜单越偏重近一两日的新热作品。"
                     isDisabled={isSubmitting}
                     label="衰减半衰期（天）"
-                    maxValue={30}
-                    minValue={0.5}
+                    maxValue={RECOMMENDATION_CONFIG_BOUNDS.hotHalfLifeDays.max}
+                    minValue={RECOMMENDATION_CONFIG_BOUNDS.hotHalfLifeDays.min}
                     name="hotHalfLifeDays"
                     step={0.5}
                     value={field.state.value}
@@ -506,8 +510,8 @@ export const RecommendationConfigTab = ({
                     hint="热度榜 ZSet 最多保留排名前多少部的作品供热度路抽样。站内公开作品较多时可适当调高，避免高频读者迅速刷穿热榜。"
                     isDisabled={isSubmitting}
                     label="热榜容量上限（部）"
-                    maxValue={2000}
-                    minValue={50}
+                    maxValue={RECOMMENDATION_CONFIG_BOUNDS.hotMaxRankSize.max}
+                    minValue={RECOMMENDATION_CONFIG_BOUNDS.hotMaxRankSize.min}
                     name="hotMaxRankSize"
                     step={50}
                     value={field.state.value}
@@ -540,8 +544,8 @@ export const RecommendationConfigTab = ({
                       hint="读者进入作品详情页一次所计入的基础热度分。通常保持较低权重，防止仅靠封面标题吸引点击的作品长期霸榜。"
                       isDisabled={isSubmitting}
                       label="详情浏览"
-                      maxValue={100}
-                      minValue={0}
+                      maxValue={RECOMMENDATION_CONFIG_BOUNDS.hotBehaviorWeight.max}
+                      minValue={RECOMMENDATION_CONFIG_BOUNDS.hotBehaviorWeight.min}
                       name="weightDetailView"
                       step={0.5}
                       value={field.state.value}
@@ -560,8 +564,8 @@ export const RecommendationConfigTab = ({
                       hint="读者实际打开章节阅读一次所计入的热度分，体现对作品正文内容的初步阅读意愿。"
                       isDisabled={isSubmitting}
                       label="章节阅读"
-                      maxValue={100}
-                      minValue={0}
+                      maxValue={RECOMMENDATION_CONFIG_BOUNDS.hotBehaviorWeight.max}
+                      minValue={RECOMMENDATION_CONFIG_BOUNDS.hotBehaviorWeight.min}
                       name="weightChapterView"
                       step={0.5}
                       value={field.state.value}
@@ -580,8 +584,8 @@ export const RecommendationConfigTab = ({
                       hint="读者完整读完一话所计入的热度分，是衡量内容留存与可读性最强的信号，建议保持最高权重。"
                       isDisabled={isSubmitting}
                       label="章节完读"
-                      maxValue={100}
-                      minValue={0}
+                      maxValue={RECOMMENDATION_CONFIG_BOUNDS.hotBehaviorWeight.max}
+                      minValue={RECOMMENDATION_CONFIG_BOUNDS.hotBehaviorWeight.min}
                       name="weightChapterCompletion"
                       step={0.5}
                       value={field.state.value}
@@ -600,8 +604,8 @@ export const RecommendationConfigTab = ({
                       hint="读者收藏或追更作品所计入的热度分。当前主站尚未合入服务端书架，暂不产生该事件，预留供书架上线后直接生效。"
                       isDisabled={isSubmitting}
                       label="收藏（预留）"
-                      maxValue={100}
-                      minValue={0}
+                      maxValue={RECOMMENDATION_CONFIG_BOUNDS.hotBehaviorWeight.max}
+                      minValue={RECOMMENDATION_CONFIG_BOUNDS.hotBehaviorWeight.min}
                       name="weightFavorite"
                       step={0.5}
                       value={field.state.value}

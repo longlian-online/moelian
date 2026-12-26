@@ -46,6 +46,7 @@ export const DOMAIN_ERROR_SPECS = {
   REQUEST_ID_CONFLICT: { status: 409, message: '同一个请求 ID 不能用于不同的提交内容' },
   CLASSIFICATION_TAG_STALE: { status: 409, message: '部分分类已更新，请重新确认后再提交' },
   RESOURCE_NOT_UPLOADED: { status: 400, message: '资源文件尚未完成上传或大小不符' },
+  CONFIG_VERSION_CONFLICT: { status: 409, message: '配置正在并发更新，请稍后重试' },
 } as const satisfies Record<string, DomainErrorSpec>;
 
 export type CommonErrorCode = keyof typeof COMMON_ERROR_SPECS;

@@ -32,6 +32,7 @@ fkey
 flushables
 fontsource
 frontmost
+hashtext
 healthz
 heroui
 hgetall
@@ -142,6 +143,7 @@ vuetify
 waapi
 withscores
 wordprocessingml
+xact
 yamibo
 zadd
 zrangebyscore

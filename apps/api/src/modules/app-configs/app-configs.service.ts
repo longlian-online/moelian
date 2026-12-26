@@ -7,9 +7,11 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
-import type { DbClient, Prisma } from '@moelian/db';
+import { isUniqueConstraintError, Prisma } from '@moelian/db';
+import type { DbClient } from '@moelian/db';
 
 const APP_CONFIG_REDIS_TTL_SEC = 24 * 60 * 60;
+const MAX_VERSION_CONFLICT_RETRIES = 3;
 
 const CONFIG_WITH_OPERATOR_INCLUDE = {
   operator: {
@@ -137,25 +139,50 @@ export class AppConfigsService {
     const note = options.note ?? '';
     const operatorId = options.operatorId ?? null;
 
-    const created = await this.db.$transaction(async (tx) => {
-      const latest = await tx.appConfig.findFirst({
-        where: { key },
-        select: { version: true },
-        orderBy: { version: 'desc' },
-      });
-      const nextVersion = (latest?.version ?? 0) + 1;
+    let created: Prisma.AppConfigGetPayload<{
+      include: typeof CONFIG_WITH_OPERATOR_INCLUDE;
+    }> | null = null;
 
-      return tx.appConfig.create({
-        data: {
-          key,
-          version: nextVersion,
-          value: validated as Prisma.InputJsonValue,
-          note,
-          operator_id: operatorId,
-        },
-        include: CONFIG_WITH_OPERATOR_INCLUDE,
-      });
-    });
+    for (let attempt = 0; attempt < MAX_VERSION_CONFLICT_RETRIES; attempt += 1) {
+      try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- 唯一键并发冲突有界乐观重试
+        created = await this.db.$transaction(async (tx) => {
+          await tx.$executeRaw(
+            Prisma.sql`SELECT pg_advisory_xact_lock(hashtext('app_config'), hashtext(${key}))`,
+          );
+          const latest = await tx.appConfig.findFirst({
+            where: { key },
+            select: { version: true },
+            orderBy: { version: 'desc' },
+          });
+          const nextVersion = (latest?.version ?? 0) + 1;
+
+          return tx.appConfig.create({
+            data: {
+              key,
+              version: nextVersion,
+              value: validated as Prisma.InputJsonValue,
+              note,
+              operator_id: operatorId,
+            },
+            include: CONFIG_WITH_OPERATOR_INCLUDE,
+          });
+        });
+        break;
+      } catch (error: unknown) {
+        if (isUniqueConstraintError(error) && attempt < MAX_VERSION_CONFLICT_RETRIES - 1) {
+          continue;
+        }
+        if (isUniqueConstraintError(error)) {
+          throw new AppError('CONFIG_VERSION_CONFLICT');
+        }
+        throw error;
+      }
+    }
+
+    if (!created) {
+      throw new AppError('CONFIG_VERSION_CONFLICT');
+    }
 
     await this.deleteRedisCache(key);
 

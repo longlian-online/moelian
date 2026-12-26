@@ -12,10 +12,11 @@ export const assertIsolatedTestDb = (connectionString: string): void => {
   }
 };
 
-/** 按外键依赖顺序清空隔离测试库全量 12 张表，避免用例之间互相污染。 */
+/** 按外键依赖顺序清空隔离测试库全量业务表，避免用例之间互相污染。 */
 export const resetApiTestDatabase = async (db: DbClient): Promise<void> => {
   await db.analyticsEvent.deleteMany();
   await db.workHourlyMetric.deleteMany();
+  await db.recommendationExclusion.deleteMany();
   await db.readerClassificationSubmissionTag.deleteMany();
   await db.readerClassificationSubmission.deleteMany();
   await db.feedback.deleteMany();
@@ -23,6 +24,7 @@ export const resetApiTestDatabase = async (db: DbClient): Promise<void> => {
   await db.workTag.deleteMany();
   await db.work.deleteMany();
   await db.tag.deleteMany();
+  await db.appConfig.deleteMany();
   await db.adminRefreshSession.deleteMany();
   await db.admin.deleteMany();
   await db.resource.deleteMany();

@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
+import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
 import { RECOMMENDATION_LIMITS } from '#modules/recommendations/recommendations.constants.ts';
 import type {
@@ -13,7 +14,9 @@ import type {
   RecallChannelResult,
   RecallContext,
 } from '#modules/recommendations/recommendations.constants.ts';
-import { RecommendationsRepository } from '#modules/recommendations/recommendations.repository.ts';
+import type { ContentType } from '@moelian/contracts/common';
+import type { DbClient, Prisma } from '@moelian/db';
+import { PublishStatus } from '@moelian/db';
 
 /** 将单次 DB 批量拉取行数限制在 [20, maxLatestBatchSize]，兼顾查询往返次数与过度扫描开销。 */
 const clampBatchSize = (desired: number): number =>
@@ -27,7 +30,7 @@ export class LatestRecallService implements RecallChannel {
   readonly usesShortTermDedup = false;
 
   constructor(
-    private readonly repository: RecommendationsRepository,
+    @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly store: RecommendationStoreService,
   ) {}
 
@@ -43,7 +46,7 @@ export class LatestRecallService implements RecallChannel {
     }
 
     const resetThreshold = ctx.config.latest.backlogResetThreshold;
-    const backlogCount = await this.repository.countNewPublishedWorksCapped({
+    const backlogCount = await this.countNewPublishedWorksCapped({
       contentType: ctx.contentType,
       gtId: cursor.head,
       cap: resetThreshold + 1,
@@ -67,7 +70,8 @@ export class LatestRecallService implements RecallChannel {
         candidates.push({ workId, source: this.source });
         segmentsByWorkId[workId] = 'new';
       }
-      if (newScan.exhausted && newScan.maxScannedId !== null) {
+      // 仅当 head 之后全部新作均被永久排除（零可用候选）时才允许跨过该死区，避免未消费的可用新作被误跳过。
+      if (newScan.ids.length === 0 && newScan.exhausted && newScan.maxScannedId !== null) {
         exhaustedNewMaxId = newScan.maxScannedId;
       }
     }
@@ -311,7 +315,7 @@ export class LatestRecallService implements RecallChannel {
 
       const batchSize = clampBatchSize(remaining * ctx.config.recall.candidateMultiplier);
       // oxlint-disable-next-line eslint/no-await-in-loop -- 有界顺序游标翻页依赖上一批末位 ID
-      const batch = await this.repository.listPublishedIdsAscAfter({
+      const batch = await this.listPublishedIdsAscAfter({
         contentType: ctx.contentType,
         gtId: cursorGtId,
         limit: batchSize,
@@ -322,20 +326,22 @@ export class LatestRecallService implements RecallChannel {
         break;
       }
 
-      const lastId = batch.at(-1);
-      if (lastId !== undefined) {
-        cursorGtId = lastId;
-        maxScannedId = lastId;
-      }
-
-      for (const workId of batch) {
+      let consumedFullBatch = true;
+      for (let i = 0; i < batch.length; i += 1) {
+        const workId = batch[i];
+        if (workId === undefined) continue;
+        cursorGtId = workId;
+        maxScannedId = workId;
         if (ctx.exclusions.has(workId) || seenIds.has(workId)) continue;
         seenIds.add(workId);
         collected.push(workId);
-        if (collected.length >= desiredCount) break;
+        if (collected.length >= desiredCount) {
+          consumedFullBatch = i === batch.length - 1;
+          break;
+        }
       }
 
-      if (batch.length < batchSize) {
+      if (consumedFullBatch && batch.length < batchSize) {
         exhausted = true;
         break;
       }
@@ -344,7 +350,7 @@ export class LatestRecallService implements RecallChannel {
     return { ids: collected, exhausted, maxScannedId };
   }
 
-  /** 按 id 倒序有界翻页扫描指定区间，在内存中剔除排除集与已收集 ID。 */
+  /** 按 id 倒序有界翻页扫描指定区间，在内存中剔除排除集与已收集 ID，并精确停在实际扫描项边界。 */
   private async scanDescRange(
     ctx: RecallContext,
     bounds: { ltId?: number; lteId?: number },
@@ -363,7 +369,7 @@ export class LatestRecallService implements RecallChannel {
 
       const batchSize = clampBatchSize(remaining * ctx.config.recall.candidateMultiplier);
       // oxlint-disable-next-line eslint/no-await-in-loop -- 有界顺序游标翻页依赖上一批末位 ID
-      const batch = await this.repository.listPublishedIdsDesc({
+      const batch = await this.listPublishedIdsDesc({
         contentType: ctx.contentType,
         ltId: nextLtId,
         lteId: nextLteId,
@@ -375,26 +381,90 @@ export class LatestRecallService implements RecallChannel {
         break;
       }
 
-      const lastId = batch.at(-1);
-      if (lastId !== undefined) {
-        nextLtId = lastId;
+      let consumedFullBatch = true;
+      for (let i = 0; i < batch.length; i += 1) {
+        const workId = batch[i];
+        if (workId === undefined) continue;
+        nextLtId = workId;
         nextLteId = undefined;
-        minScannedId = lastId;
-      }
-
-      for (const workId of batch) {
+        minScannedId = workId;
         if (ctx.exclusions.has(workId) || seenIds.has(workId)) continue;
         seenIds.add(workId);
         collected.push(workId);
-        if (collected.length >= desiredCount) break;
+        if (collected.length >= desiredCount) {
+          consumedFullBatch = i === batch.length - 1;
+          break;
+        }
       }
 
-      if (batch.length < batchSize) {
+      if (consumedFullBatch && batch.length < batchSize) {
         exhausted = true;
         break;
       }
     }
 
     return { ids: collected, exhausted, minScannedId };
+  }
+
+  private async listPublishedIdsDesc(options: {
+    contentType?: ContentType;
+    ltId?: number;
+    lteId?: number;
+    limit: number;
+  }): Promise<Array<number>> {
+    const idFilter: Prisma.IntFilter<'Work'> = {};
+    if (options.ltId !== undefined) idFilter.lt = options.ltId;
+    if (options.lteId !== undefined) idFilter.lte = options.lteId;
+
+    const rows = await this.db.work.findMany({
+      where: {
+        status: PublishStatus.Published,
+        deleted_at: null,
+        content_type: options.contentType,
+        id: options.ltId !== undefined || options.lteId !== undefined ? idFilter : undefined,
+      },
+      select: { id: true },
+      orderBy: { id: 'desc' },
+      take: options.limit,
+    });
+    return rows.map((row) => row.id);
+  }
+
+  private async listPublishedIdsAscAfter(options: {
+    contentType?: ContentType;
+    gtId: number;
+    limit: number;
+  }): Promise<Array<number>> {
+    const rows = await this.db.work.findMany({
+      where: {
+        status: PublishStatus.Published,
+        deleted_at: null,
+        content_type: options.contentType,
+        id: { gt: options.gtId },
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+      take: options.limit,
+    });
+    return rows.map((row) => row.id);
+  }
+
+  private async countNewPublishedWorksCapped(options: {
+    contentType?: ContentType;
+    gtId: number;
+    cap: number;
+  }): Promise<number> {
+    const rows = await this.db.work.findMany({
+      where: {
+        status: PublishStatus.Published,
+        deleted_at: null,
+        content_type: options.contentType,
+        id: { gt: options.gtId },
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+      take: options.cap,
+    });
+    return rows.length;
   }
 }

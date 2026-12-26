@@ -1,19 +1,26 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AppConfigService } from '#infra/config/app-config.service.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { LatestRecallService } from '#modules/recommendations/channels/latest-recall.service.ts';
-import type { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
+import { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
 import { createAnonSubject } from '#modules/recommendations/recommendations.constants.ts';
-import type {
-  LatestCursorState,
-  RecallContext,
-} from '#modules/recommendations/recommendations.constants.ts';
-import type { RecommendationsRepository } from '#modules/recommendations/recommendations.repository.ts';
+import type { RecallContext } from '#modules/recommendations/recommendations.constants.ts';
 import { DEFAULT_RECOMMENDATION_CONFIG } from '@moelian/contracts/common';
+import { ContentType, LengthType, PublishStatus, SerialStatus } from '@moelian/db';
+
+import { createFakeRedis } from '../../../../helpers/fake-redis.ts';
+import type { FakeRedisController } from '../../../../helpers/fake-redis.ts';
+import { createPgliteTestDb } from '../../../../helpers/pglite-db.ts';
+import type { PgliteTestDb } from '../../../../helpers/pglite-db.ts';
+
+const ENV_CONFIG = { redis: { keyPrefix: 'moelian' } } as unknown as AppConfigService;
+const SUBJECT = createAnonSubject('11111111-1111-4111-8111-111111111111');
 
 const createCtx = (overrides: Partial<RecallContext> = {}): RecallContext => ({
   config: DEFAULT_RECOMMENDATION_CONFIG,
   scope: 'ALL',
-  subject: createAnonSubject('11111111-1111-4111-8111-111111111111'),
+  subject: SUBJECT,
   limit: 3,
   dryRun: false,
   exclusions: new Set(),
@@ -21,51 +28,70 @@ const createCtx = (overrides: Partial<RecallContext> = {}): RecallContext => ({
   ...overrides,
 });
 
-const createInMemoryRepo = (allIdsDesc: Array<number>): RecommendationsRepository => {
-  const sortedDesc = [...allIdsDesc].toSorted((a, b) => b - a);
-  const sortedAsc = [...allIdsDesc].toSorted((a, b) => a - b);
+describe('LatestRecallService（PGlite 真实迁移回放与游标边界精度）', () => {
+  let testDb: PgliteTestDb;
+  let fakeRedis: FakeRedisController;
+  let store: RecommendationStoreService;
+  let service: LatestRecallService;
 
-  return {
-    listPublishedIdsDesc: vi.fn<
-      (opts: { ltId?: number; lteId?: number; limit: number }) => Promise<Array<number>>
-    >(async ({ ltId, lteId, limit }) =>
-      sortedDesc
-        .filter((id) => (ltId === undefined || id < ltId) && (lteId === undefined || id <= lteId))
-        .slice(0, limit),
-    ),
-    listPublishedIdsAscAfter: vi.fn<
-      (opts: { gtId: number; limit: number }) => Promise<Array<number>>
-    >(async ({ gtId, limit }) => sortedAsc.filter((id) => id > gtId).slice(0, limit)),
-    countNewPublishedWorksCapped: vi.fn<(opts: { gtId: number; cap: number }) => Promise<number>>(
-      async ({ gtId, cap }) => sortedAsc.filter((id) => id > gtId).slice(0, cap).length,
-    ),
-  } as unknown as RecommendationsRepository;
-};
+  const seedWorksWithIds = async (ids: Array<number>): Promise<void> => {
+    await testDb.db.work.createMany({
+      data: ids.map((id) => ({
+        id,
+        title: `作品 ${id}`,
+        author: '作者',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Medium,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      })),
+    });
+  };
 
-const createMockStore = (initialCursor: LatestCursorState | null = null) => {
-  let cursor = initialCursor;
-  const getLatestCursor = vi.fn<() => Promise<LatestCursorState | null>>(async () => cursor);
-  const setLatestCursor = vi.fn<
-    (sub: string, scope: string, next: LatestCursorState) => Promise<void>
-  >(async (_sub, _scope, next) => {
-    cursor = next;
+  beforeAll(async () => {
+    testDb = await createPgliteTestDb();
+    fakeRedis = createFakeRedis();
+    const logger = { warn: vi.fn<() => void>() } as unknown as AppLoggerService;
+    store = new RecommendationStoreService(testDb.db, fakeRedis.redis, ENV_CONFIG, logger);
+    service = new LatestRecallService(testDb.db, store);
+  }, 30_000);
+
+  beforeEach(async () => {
+    await testDb.reset();
+    fakeRedis.clear();
   });
 
-  const store = {
-    getLatestCursor,
-    setLatestCursor,
-  } as unknown as RecommendationStoreService;
+  afterAll(async () => {
+    await testDb.close();
+  });
 
-  return { store, setLatestCursor, getCursor: () => cursor };
-};
+  it('首次访问按 id 倒序过滤非上架/软删作品，且仅按实际消耗作品推进 head/tail', async () => {
+    await seedWorksWithIds([5, 6, 7, 8, 9, 10]);
+    await testDb.db.work.createMany({
+      data: [
+        {
+          id: 11,
+          title: '草稿作品',
+          author: '作者',
+          content_type: ContentType.Manga,
+          length_type: LengthType.Short,
+          serial_status: SerialStatus.Serializing,
+          status: PublishStatus.Draft,
+        },
+        {
+          id: 12,
+          title: '已删作品',
+          author: '作者',
+          content_type: ContentType.Manga,
+          length_type: LengthType.Short,
+          serial_status: SerialStatus.Serializing,
+          status: PublishStatus.Published,
+          deleted_at: new Date(),
+        },
+      ],
+    });
 
-describe('LatestRecallService', () => {
-  it('首次访问按 id 倒序初始化，且仅按实际消耗作品推进 head/tail（未下发候选不消耗游标）', async () => {
-    const repo = createInMemoryRepo([10, 9, 8, 7, 6, 5]);
-    const { store, getCursor } = createMockStore(null);
-    const service = new LatestRecallService(repo, store);
     const ctx = createCtx({ limit: 2 });
-
     const result = await service.recall(ctx, 2);
     expect(result.candidates.map((c) => c.workId)).toEqual([10, 9, 8, 7, 6, 5]);
 
@@ -92,17 +118,13 @@ describe('LatestRecallService', () => {
       result.meta,
     );
 
-    expect(getCursor()).toMatchObject({ head: 10, tail: 9 });
+    expect(await store.getLatestCursor(SUBJECT.key, 'ALL')).toMatchObject({ head: 10, tail: 9 });
   });
 
-  it('存在少量新作时优先左移 head，不足再右移 tail 补齐', async () => {
-    const repo = createInMemoryRepo([12, 11, 10, 9, 8, 7, 6]);
-    const { store, getCursor } = createMockStore({
-      head: 10,
-      tail: 8,
-      updatedAt: '2026-12-14T00:00:00.000Z',
-    });
-    const service = new LatestRecallService(repo, store);
+  it('批量查询提前截断时精确记录扫描边界，二级兜底 recallFallback 续扫不漏同批剩余作品', async () => {
+    const ids = Array.from({ length: 26 }, (_, idx) => idx + 1);
+    await seedWorksWithIds(ids);
+
     const ctx = createCtx({
       limit: 3,
       config: {
@@ -111,12 +133,56 @@ describe('LatestRecallService', () => {
       },
     });
 
-    const result = await service.recall(ctx, 3);
-    expect(result.candidates.map((c) => c.workId)).toEqual([11, 12, 7]);
+    // 初次只捞 3 部（底层单批查询至少取 20 部 26..7，但必须在收集满 26, 25, 24 时将扫描边界停在 24）。
+    const initial = await service.recall(ctx, 3);
+    expect(initial.candidates.map((c) => c.workId)).toEqual([26, 25, 24]);
 
+    const fallback = await service.recallFallback(ctx, 3, new Set([26, 25, 24]), initial.meta);
+    expect(fallback.candidates.map((c) => c.workId)).toEqual([23, 22, 21]);
+  });
+
+  it('少量新作优先左移 head，未消费的可用新作绝不被跨路跳过；新作积压超阈值则重置队头', async () => {
+    await seedWorksWithIds([6, 7, 8, 9, 10, 11, 12]);
+    await store.setLatestCursor(SUBJECT.key, 'ALL', {
+      head: 10,
+      tail: 8,
+      updatedAt: '2026-12-14T00:00:00.000Z',
+    });
+
+    const ctx = createCtx({
+      limit: 3,
+      config: {
+        ...DEFAULT_RECOMMENDATION_CONFIG,
+        recall: { candidateMultiplier: 1, shortTermDedupTtlSec: 3600 },
+      },
+    });
+
+    const firstRecall = await service.recall(ctx, 3);
+    expect(firstRecall.candidates.map((c) => c.workId)).toEqual([11, 12, 7]);
+
+    // 假设本轮混排后仅旧作 #7 由最新路下发（新作 #11、#12 未被最新路消费），head 必须保持在 10 不能误推到 12。
     await service.commitState(
       ctx,
-      result.candidates.map((c, idx) => ({
+      [
+        {
+          position: 1,
+          workId: 7,
+          recallSource: 'latest',
+          intendedSource: 'latest',
+          isFallback: false,
+          score: null,
+        },
+      ],
+      firstRecall.meta,
+    );
+    expect(await store.getLatestCursor(SUBJECT.key, 'ALL')).toMatchObject({ head: 10, tail: 7 });
+
+    // 下一轮继续请求，#11 与 #12 依然能被正常召回并消费推进 head。
+    const secondRecall = await service.recall(ctx, 2);
+    expect(secondRecall.candidates.map((c) => c.workId)).toEqual([11, 12]);
+    await service.commitState(
+      ctx,
+      secondRecall.candidates.map((c, idx) => ({
         position: idx + 1,
         workId: c.workId,
         recallSource: 'latest',
@@ -124,21 +190,13 @@ describe('LatestRecallService', () => {
         isFallback: false,
         score: null,
       })),
-      result.meta,
+      secondRecall.meta,
     );
+    expect(await store.getLatestCursor(SUBJECT.key, 'ALL')).toMatchObject({ head: 12, tail: 7 });
 
-    expect(getCursor()).toMatchObject({ head: 12, tail: 7 });
-  });
-
-  it('新作积压超过重置阈值时直接重置到队头', async () => {
-    const repo = createInMemoryRepo([30, 29, 28, 27, 26, 25, 10, 9, 8]);
-    const { store, getCursor } = createMockStore({
-      head: 10,
-      tail: 8,
-      updatedAt: '2026-12-14T00:00:00.000Z',
-    });
-    const service = new LatestRecallService(repo, store);
-    const ctx = createCtx({
+    // 再新增 5 部超过阈值 3 时触发重置队头。
+    await seedWorksWithIds([25, 26, 27, 28, 29]);
+    const resetCtx = createCtx({
       limit: 2,
       config: {
         ...DEFAULT_RECOMMENDATION_CONFIG,
@@ -146,33 +204,18 @@ describe('LatestRecallService', () => {
         recall: { candidateMultiplier: 1, shortTermDedupTtlSec: 3600 },
       },
     });
-
-    const result = await service.recall(ctx, 2);
-    expect(result.candidates.map((c) => c.workId)).toEqual([30, 29]);
-
-    await service.commitState(
-      ctx,
-      result.candidates.map((c, idx) => ({
-        position: idx + 1,
-        workId: c.workId,
-        recallSource: 'latest',
-        intendedSource: 'latest',
-        isFallback: false,
-        score: null,
-      })),
-      result.meta,
-    );
-    expect(getCursor()).toMatchObject({ head: 30, tail: 29 });
+    const resetResult = await service.recall(resetCtx, 2);
+    expect(resetResult.candidates.map((c) => c.workId)).toEqual([29, 28]);
   });
 
-  it('tail 触底时单次回卷至 head 循环补齐，且内存过滤长期排除集不拼 NOT IN', async () => {
-    const repo = createInMemoryRepo([10, 9, 8, 7, 6]);
-    const { store, getCursor } = createMockStore({
+  it('tail 触底单次回卷至 head 循环补齐，且 dryRun 预览模式零游标副作用', async () => {
+    await seedWorksWithIds([6, 7, 8, 9, 10]);
+    await store.setLatestCursor(SUBJECT.key, 'ALL', {
       head: 10,
       tail: 7,
       updatedAt: '2026-12-14T00:00:00.000Z',
     });
-    const service = new LatestRecallService(repo, store);
+
     const ctx = createCtx({
       limit: 3,
       exclusions: new Set([9]),
@@ -182,12 +225,11 @@ describe('LatestRecallService', () => {
       },
     });
 
-    const result = await service.recall(ctx, 3);
-    expect(result.candidates.map((c) => c.workId)).toEqual([6, 10, 8]);
-
+    const dryCtx = { ...ctx, dryRun: true };
+    const dryRes = await service.recall(dryCtx, 3);
     await service.commitState(
-      ctx,
-      result.candidates.map((c, idx) => ({
+      dryCtx,
+      dryRes.candidates.map((c, idx) => ({
         position: idx + 1,
         workId: c.workId,
         recallSource: 'latest',
@@ -195,33 +237,24 @@ describe('LatestRecallService', () => {
         isFallback: false,
         score: null,
       })),
-      result.meta,
+      dryRes.meta,
     );
-    expect(getCursor()).toMatchObject({ head: 10, tail: 8 });
-  });
+    expect(await store.getLatestCursor(SUBJECT.key, 'ALL')).toMatchObject({ head: 10, tail: 7 });
 
-  it('dryRun 预览模式绝不推进游标', async () => {
-    const repo = createInMemoryRepo([10, 9, 8]);
-    const { store, setLatestCursor } = createMockStore(null);
-    const service = new LatestRecallService(repo, store);
-    const ctx = createCtx({ dryRun: true, limit: 2 });
-
-    const result = await service.recall(ctx, 2);
+    const realRes = await service.recall(ctx, 3);
+    expect(realRes.candidates.map((c) => c.workId)).toEqual([6, 10, 8]);
     await service.commitState(
       ctx,
-      [
-        {
-          position: 1,
-          workId: 10,
-          recallSource: 'latest',
-          intendedSource: 'latest',
-          isFallback: false,
-          score: null,
-        },
-      ],
-      result.meta,
+      realRes.candidates.map((c, idx) => ({
+        position: idx + 1,
+        workId: c.workId,
+        recallSource: 'latest',
+        intendedSource: 'latest',
+        isFallback: false,
+        score: null,
+      })),
+      realRes.meta,
     );
-
-    expect(setLatestCursor).not.toHaveBeenCalled();
+    expect(await store.getLatestCursor(SUBJECT.key, 'ALL')).toMatchObject({ head: 10, tail: 8 });
   });
 });

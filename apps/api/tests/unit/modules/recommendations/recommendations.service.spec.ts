@@ -1,120 +1,163 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AppConfigService } from '#infra/config/app-config.service.ts';
+import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
+import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
+import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
+import { AppConfigsService } from '#modules/app-configs/app-configs.service.ts';
 import { HotRecallService } from '#modules/recommendations/channels/hot-recall.service.ts';
 import { LatestRecallService } from '#modules/recommendations/channels/latest-recall.service.ts';
-import type { RecommendationConfigService } from '#modules/recommendations/recommendation-config.service.ts';
-import type { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
+import { RecommendationConfigService } from '#modules/recommendations/recommendation-config.service.ts';
+import { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
 import { RecommendationsMapper } from '#modules/recommendations/recommendations.mapper.ts';
-import type { RecommendationsRepository } from '#modules/recommendations/recommendations.repository.ts';
 import { RecommendationsService } from '#modules/recommendations/recommendations.service.ts';
-import type { WorksService } from '#modules/works/works.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { TagsMapper } from '#modules/tags/tags.mapper.ts';
+import { TagsService } from '#modules/tags/tags.service.ts';
+import { WorksMapper } from '#modules/works/works.mapper.ts';
+import { WorksRepository } from '#modules/works/works.repository.ts';
+import { WorksService } from '#modules/works/works.service.ts';
 import { DEFAULT_RECOMMENDATION_CONFIG } from '@moelian/contracts/common';
-import type { PublicWorkSummary } from '@moelian/contracts/public';
-import type { DbClient } from '@moelian/db';
+import { AccountStatus, ContentType, LengthType, PublishStatus, SerialStatus } from '@moelian/db';
 
-const makeWorkSummary = (id: number): PublicWorkSummary => ({
-  id,
-  title: `作品 ${id}`,
-  coverUrl: null,
-  author: '测试作者',
-  group: null,
-  contentType: 'Manga',
-  lengthType: 'Medium',
-  serialStatus: 'Serializing',
-  description: '',
-  tags: [],
-  publishedChapterCount: 3,
-  lastChapterSortOrder: 3,
-  lastChapterPublishedAt: '2026-12-14T00:00:00.000Z',
-});
+import { createFakeRedis } from '../../../helpers/fake-redis.ts';
+import type { FakeRedisController } from '../../../helpers/fake-redis.ts';
+import { createFakeOrchestrator, createFakeStorage } from '../../../helpers/fake-storage.ts';
+import { createPgliteTestDb } from '../../../helpers/pglite-db.ts';
+import type { PgliteTestDb } from '../../../helpers/pglite-db.ts';
 
-describe('RecommendationsService', () => {
-  it('双路混排、热榜短期已推回写与只读沙盒预览零副作用', async () => {
-    const db = {
-      work: {
-        findFirst: vi.fn<(args: { where: { id: number } }) => Promise<{ id: number }>>(
-          async ({ where }) => ({ id: where.id }),
-        ),
-      },
-    } as unknown as DbClient;
+const ENV_CONFIG = { redis: { keyPrefix: 'moelian' } } as unknown as AppConfigService;
 
-    const addShortTermDedup = vi.fn<(...args: Array<unknown>) => Promise<void>>(async () => {});
-    const setLatestCursor = vi.fn<(...args: Array<unknown>) => Promise<void>>(async () => {});
+describe('RecommendationsService（PGlite 真实迁移回放与全链路混排/兜底/沙盒预览）', () => {
+  let testDb: PgliteTestDb;
+  let fakeRedis: FakeRedisController;
+  let store: RecommendationStoreService;
+  let configService: RecommendationConfigService;
+  let service: RecommendationsService;
 
-    const store = {
-      getLongTermExclusions: vi.fn<() => Promise<Set<number>>>(async () => new Set<number>([100])),
-      getShortTermDedup: vi.fn<() => Promise<Set<number>>>(async () => new Set<number>([101])),
-      getHotLeaderboard: vi.fn<() => Promise<Array<{ workId: number; score: number }>>>(
-        async () => [
-          { workId: 100, score: 120 },
-          { workId: 101, score: 110 },
-          { workId: 102, score: 100 },
-          { workId: 103, score: 90 },
-        ],
-      ),
-      getLatestCursor: vi.fn<() => Promise<null>>(async () => null),
-      setLatestCursor,
-      addShortTermDedup,
-      addLongTermExclusion: vi.fn<() => Promise<void>>(async () => {}),
-    } as unknown as RecommendationStoreService;
+  beforeAll(async () => {
+    testDb = await createPgliteTestDb();
+    fakeRedis = createFakeRedis();
+    const logger = {
+      info: vi.fn<() => void>(),
+      warn: vi.fn<() => void>(),
+      error: vi.fn<() => void>(),
+      debug: vi.fn<() => void>(),
+    } as unknown as AppLoggerService;
 
-    const repo = {
-      listPublishedIdsDesc: vi.fn<() => Promise<Array<number>>>(async () => [
-        205, 204, 203, 202, 201,
-      ]),
-      listPublishedIdsAscAfter: vi.fn<() => Promise<Array<number>>>(async () => []),
-      countNewPublishedWorksCapped: vi.fn<() => Promise<number>>(async () => 0),
-    } as unknown as RecommendationsRepository;
+    const storage = createFakeStorage();
+    const orchestrator = createFakeOrchestrator();
+    const resourceUrlService = new ResourceUrlService(storage);
+    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
+    const analyticsQueryService = new AnalyticsQueryService(
+      testDb.db,
+      new AnalyticsRepository(testDb.db),
+      new AnalyticsMapper(resourceUrlService),
+    );
+    const tagsService = new TagsService(
+      testDb.db,
+      new TagsMapper(resourceUrlService),
+      resourcesService,
+    );
+    const worksService = new WorksService(
+      testDb.db,
+      new WorksRepository(testDb.db),
+      new WorksMapper(resourceUrlService),
+      resourcesService,
+      tagsService,
+      analyticsQueryService,
+    );
 
-    const configService = {
-      getActiveConfig: vi.fn<
-        () => Promise<{ version: number; config: typeof DEFAULT_RECOMMENDATION_CONFIG }>
-      >(async () => ({
-        version: 1,
-        config: {
-          ...DEFAULT_RECOMMENDATION_CONFIG,
-          weights: { latest: 50, hot: 50 },
-        },
-      })),
-    } as unknown as RecommendationConfigService;
-
-    const worksService = {
-      listPublicSummariesByIds: vi.fn<
-        (ids: Array<number>) => Promise<Map<number, PublicWorkSummary>>
-      >(async (ids) => {
-        const map = new Map<number, PublicWorkSummary>();
-        for (const id of ids) map.set(id, makeWorkSummary(id));
-        return map;
-      }),
-    } as unknown as WorksService;
+    const mapper = new RecommendationsMapper();
+    const appConfigs = new AppConfigsService(testDb.db, fakeRedis.redis, ENV_CONFIG, logger);
+    store = new RecommendationStoreService(testDb.db, fakeRedis.redis, ENV_CONFIG, logger);
+    configService = new RecommendationConfigService(appConfigs, store, mapper);
 
     const hotRecall = new HotRecallService(store);
-    const latestRecall = new LatestRecallService(repo, store);
-    const service = new RecommendationsService(
-      db,
+    const latestRecall = new LatestRecallService(testDb.db, store);
+    service = new RecommendationsService(
+      testDb.db,
       [hotRecall, latestRecall],
       configService,
       store,
       worksService,
-      new RecommendationsMapper(),
+      mapper,
     );
+  }, 30_000);
+
+  beforeEach(async () => {
+    await testDb.reset();
+    fakeRedis.clear();
+  });
+
+  afterAll(async () => {
+    await testDb.close();
+  });
+
+  it('双路穿插混排、dismiss 长期排除、全量下发写入短期去重与只读沙盒预览零副作用', async () => {
+    const workIds = [100, 101, 102, 103, 201, 202, 203, 204, 205];
+    await testDb.db.work.createMany({
+      data: workIds.map((id) => ({
+        id,
+        title: `作品 ${id}`,
+        author: '测试作者',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Medium,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      })),
+    });
+
+    const admin = await testDb.db.admin.create({
+      data: {
+        username: 'rec_admin',
+        password: 'hashed_password',
+        nickname: '推荐管理员',
+        status: AccountStatus.Active,
+      },
+    });
+
+    await configService.updateConfig(
+      {
+        config: {
+          ...DEFAULT_RECOMMENDATION_CONFIG,
+          weights: { latest: 50, hot: 50 },
+        },
+        note: '测试对半混排',
+      },
+      admin.id,
+    );
+
+    await store.replaceHotLeaderboard('ALL', [
+      { workId: 100, score: 120 },
+      { workId: 101, score: 110 },
+      { workId: 102, score: 100 },
+      { workId: 103, score: 90 },
+    ]);
 
     const visitorId = '22222222-2222-4222-8222-222222222222';
-    const feed = await service.getPublicFeed({ limit: 4, visitorId });
+    const subjectKey = `a:${visitorId}`;
 
+    await expect(service.dismissWork({ visitorId, workId: 9999 })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+
+    await service.dismissWork({ visitorId, workId: 100 });
+    await store.addShortTermDedup(subjectKey, 'ALL', [101], 3600);
+
+    const feed = await service.getPublicFeed({ limit: 4, visitorId });
     expect(feed.items.map((item) => item.work.id)).toEqual([102, 205, 103, 204]);
     expect(feed.items.map((item) => item.recallSource)).toEqual(['hot', 'latest', 'hot', 'latest']);
-    expect(addShortTermDedup).toHaveBeenCalledWith(
-      `a:${visitorId}`,
-      'ALL',
-      [102, 205, 103, 204],
-      DEFAULT_RECOMMENDATION_CONFIG.recall.shortTermDedupTtlSec,
-    );
-    expect(setLatestCursor).toHaveBeenCalledTimes(1);
 
-    addShortTermDedup.mockClear();
-    setLatestCursor.mockClear();
+    // 本轮下发的全部作品（含最新路 205/204）均写入短期去重集，防止后续立刻从热度路撞脸。
+    const dedupAfterFeed = await store.getShortTermDedup(subjectKey, 'ALL');
+    expect([...dedupAfterFeed].toSorted((a, b) => a - b)).toEqual([101, 102, 103, 204, 205]);
+    const cursorBeforePreview = await store.getLatestCursor(subjectKey, 'ALL');
+    expect(cursorBeforePreview).toMatchObject({ head: 205, tail: 204 });
 
+    // 只读沙盒对比预览：热榜候选已全部进入短期去重集，因此线上 50:50 配置会自动由最新路 100% 原位兜底，且不污染游标。
     const preview = await service.previewFeed({
       draftConfig: {
         ...DEFAULT_RECOMMENDATION_CONFIG,
@@ -124,10 +167,14 @@ describe('RecommendationsService', () => {
       subjectMode: 'visitor_id',
       visitorId,
     });
-
-    expect(preview.live.sourceCounts).toEqual({ latest: 2, hot: 2, interest: 0 });
+    expect(preview.live.sourceCounts).toEqual({ latest: 4, hot: 0, interest: 0 });
+    expect(preview.live.fallbackCount).toBe(2);
     expect(preview.draft.sourceCounts).toEqual({ latest: 4, hot: 0, interest: 0 });
-    expect(addShortTermDedup).not.toHaveBeenCalled();
-    expect(setLatestCursor).not.toHaveBeenCalled();
+    expect(preview.draft.fallbackCount).toBe(0);
+
+    expect(await store.getLatestCursor(subjectKey, 'ALL')).toEqual(cursorBeforePreview);
+    expect(
+      [...(await store.getShortTermDedup(subjectKey, 'ALL'))].toSorted((a, b) => a - b),
+    ).toEqual([101, 102, 103, 204, 205]);
   });
 });
