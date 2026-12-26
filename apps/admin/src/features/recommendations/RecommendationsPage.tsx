@@ -4,7 +4,7 @@ import { useSelector } from '@tanstack/react-form';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { RefreshCw, RotateCcw, Save, Sparkles } from 'lucide-react';
+import { BookOpen, RefreshCw, RotateCcw, Save, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { ErrorState } from '@/components/ErrorState';
@@ -31,6 +31,7 @@ import {
   toRecommendationConfig,
   toRecommendationUpdateBody,
 } from './recommendation-form';
+import { RecommendationAlgorithmGuide } from './RecommendationAlgorithmGuide';
 import {
   RecommendationConfigTab,
   RecommendationConfigTabSkeleton,
@@ -52,6 +53,7 @@ interface RecommendationsToolbarProps {
   isRefreshingHeat: boolean;
   onTabChange: (nextTab: RecommendationTab) => void;
   onTriggerHeatRefresh: () => void;
+  onOpenGuide?: () => void;
 }
 
 const RecommendationsToolbar = ({
@@ -61,6 +63,7 @@ const RecommendationsToolbar = ({
   isRefreshingHeat,
   onTabChange,
   onTriggerHeatRefresh,
+  onOpenGuide,
 }: RecommendationsToolbarProps) => (
   <div className="flex flex-wrap items-center justify-between gap-3">
     <Tabs
@@ -116,6 +119,17 @@ const RecommendationsToolbar = ({
       ) : null}
 
       <Button
+        isDisabled={liveState === undefined || onOpenGuide === undefined}
+        size="sm"
+        type="button"
+        variant="ghost"
+        onPress={onOpenGuide}
+      >
+        <BookOpen aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+        <span>算法说明</span>
+      </Button>
+
+      <Button
         isDisabled={liveState === undefined}
         isPending={isRefreshingHeat}
         size="sm"
@@ -161,6 +175,7 @@ const RecommendationsLoadedWorkspace = ({
   const [isSaving, setIsSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [rollingBackVersion, setRollingBackVersion] = useState<number | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const invalidateRecommendationQueries = (): void => {
     void queryClient.invalidateQueries({
@@ -391,6 +406,7 @@ const RecommendationsLoadedWorkspace = ({
           isRefreshingHeat={isRefreshingHeat}
           liveState={liveState}
           tab={search.tab}
+          onOpenGuide={() => setGuideOpen(true)}
           onTabChange={handleTabChange}
           onTriggerHeatRefresh={onTriggerHeatRefresh}
         />
@@ -422,6 +438,13 @@ const RecommendationsLoadedWorkspace = ({
           onRollback={(version) => void handleRollback(version)}
         />
       )}
+
+      <RecommendationAlgorithmGuide
+        config={draftConfig}
+        isDraftDirty={isDirty}
+        isOpen={guideOpen}
+        onOpenChange={setGuideOpen}
+      />
     </WorkspaceShell>
   );
 };

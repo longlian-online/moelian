@@ -20,7 +20,6 @@ import { formatSiteDateTime, RECOMMENDATION_CONFIG_BOUNDS } from '@moelian/contr
 
 import { RECOMMENDATION_CONFIG_FORM_ID, resolveFirstFieldError } from './recommendation-form';
 import type { RecommendationFormValues } from './recommendation-form';
-import { RecommendationAlgorithmGuide } from './RecommendationAlgorithmGuide';
 import type { RecommendationFormApi } from './useRecommendationForm';
 
 export interface RecommendationConfigTabProps {
@@ -202,9 +201,8 @@ export const RecommendationConfigTab = ({
   submitError,
   onClearServerError,
 }: RecommendationConfigTabProps) => {
-  const formValues = useSelector(form.store, (state) => state.values);
-  const latestWeight = formValues.latestWeight;
-  const hotWeight = formValues.hotWeight;
+  const latestWeight = useSelector(form.store, (state) => state.values.latestWeight);
+  const hotWeight = useSelector(form.store, (state) => state.values.hotWeight);
   const formErrors = useSelector(form.store, (state) => state.errors);
   const bannerError = submitError ?? resolveFirstFieldError(formErrors);
 
@@ -623,8 +621,6 @@ export const RecommendationConfigTab = ({
           </Card.Content>
         </Card>
       </form>
-
-      <RecommendationAlgorithmGuide values={formValues} />
     </div>
   );
 };
