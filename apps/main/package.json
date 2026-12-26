@@ -14,12 +14,16 @@
   },
   "dependencies": {
     "@moelian/contracts": "workspace:*",
+    "@nuxt/fonts": "catalog:nuxt",
     "@nuxt/icon": "catalog:nuxt",
     "@orpc/client": "catalog:orpc",
     "@orpc/contract": "catalog:orpc",
     "@orpc/openapi": "catalog:orpc",
     "@pinia/nuxt": "catalog:nuxt",
+    "@takumi-rs/core": "catalog:nuxt",
+    "feedsmith": "catalog:utils",
     "nuxt": "catalog:nuxt",
+    "nuxt-og-image": "catalog:nuxt",
     "pinia": "catalog:nuxt",
     "qrcode": "catalog:utils",
     "uuidv7": "catalog:utils",
@@ -36,6 +40,7 @@
     "@types/node": "catalog:types",
     "@types/qrcode": "catalog:types",
     "happy-dom": "catalog:test",
+    "schema-dts": "catalog:types",
     "typescript": "catalog:types",
     "vue-tsc": "catalog:types"
   }
