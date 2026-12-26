@@ -109,6 +109,7 @@ orbstack
 overscroll
 oxfmt
 oxlint
+pagehide
 partialize
 pexpire
 pglite
@@ -160,6 +161,7 @@ unrs
 unstub
 uuidv7
 vdom
+visibilitychange
 vite
 vitejs
 vitest
