@@ -12,6 +12,7 @@ const MAIN_PUBLIC_DIR = resolve(MAIN_DIR, 'public');
 const DYNAMIC_SEGMENT_RE = /^\[[^\]]+\]$/;
 const VUE_EXT_RE = /\.vue$/;
 const SEO_ROUTES = ['/robots.txt', '/sitemap.xml'] as const;
+const NO_STORE_META_ROUTES = ['/version.json'] as const;
 const REDIRECT_ROUTES = ['/', '/apple-touch-icon.png'] as const;
 const ALLOWED_PUBLIC_RULE_KEYS = new Set<string>(['/favicon.ico', '/manifest.json', '/icons/**']);
 
@@ -102,6 +103,7 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
     const experimental = isRecord(mainConfig.experimental) ? mainConfig.experimental : {};
     expect(experimental.payloadExtraction).toBe(false);
     expect(experimental.inlineRouteRules).not.toBe(true);
+    expect(experimental.checkOutdatedBuildInterval).toBe(false);
 
     const nitro = isRecord(mainConfig.nitro) ? mainConfig.nitro : {};
     const storage = isRecord(nitro.storage) ? nitro.storage : {};
@@ -172,6 +174,18 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
       );
     }
 
+    for (const metaRoute of NO_STORE_META_ROUTES) {
+      const rule = routeRules[metaRoute];
+      const cacheControl = isRecord(rule) ? (getRuleHeader(rule, 'cache-control') ?? '') : '';
+      expect(
+        isRecord(rule) &&
+          rule.cache === undefined &&
+          rule.swr === undefined &&
+          cacheControl.includes('no-store'),
+        `${metaRoute} 必须声明 cache-control: no-store 且禁止启用 SWR 缓存`,
+      ).toBe(true);
+    }
+
     expect(
       routeRules['/_nuxt/**'],
       'Nuxt 4 已内置 /_nuxt/**（1 年 immutable）与 /_nuxt/builds/**（1s）缓存头，无需在 routeRules 重复声明',
@@ -207,6 +221,7 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
     const expectedRuleKeys = new Set<string>([
       ...collectVuePages(MAIN_PAGES_DIR).map(pageFileToRoutePattern),
       ...SEO_ROUTES,
+      ...NO_STORE_META_ROUTES,
       ...REDIRECT_ROUTES,
       ...publicKeys,
     ]);
