@@ -9,8 +9,6 @@ import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
 import { ChaptersService } from '#modules/chapters/chapters.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
-import { TagsMapper } from '#modules/tags/tags.mapper.ts';
-import { TagsService } from '#modules/tags/tags.service.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
@@ -78,13 +76,11 @@ describe.runIf(Boolean(TEST_DB_URL))(
         new AnalyticsRepository(db),
         new AnalyticsMapper(resourceUrlService),
       );
-      const tagsService = new TagsService(db, new TagsMapper(resourceUrlService), resourcesService);
       const worksService = new WorksService(
         db,
         new WorksRepository(db),
         new WorksMapper(resourceUrlService),
         resourcesService,
-        tagsService,
         analyticsQueryService,
       );
       const chaptersService = new ChaptersService(

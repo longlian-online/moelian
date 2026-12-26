@@ -8,6 +8,8 @@ export const PublicSitemapWorkItemSchema = z.object({
   id: PositiveIntIdSchema,
   contentType: ContentTypeSchema,
   updatedAt: IsoDateTimeSchema,
+  // 可选以兼容滚动发布或 API 回退到旧版本期间的响应契约。
+  coverUrl: z.string().nullable().optional(),
 });
 export type PublicSitemapWorkItem = z.infer<typeof PublicSitemapWorkItemSchema>;
 

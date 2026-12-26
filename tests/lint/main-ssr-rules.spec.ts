@@ -73,6 +73,18 @@ ruleTester.run('main-ssr-safety', mainSsrSafety, {
         'export const hover = window.matchMedia("(hover: hover)").matches;',
       ].join('\n'),
     },
+    {
+      filename: '/repo/apps/main/app/composables/usePageSeo.ts',
+      code: ['useSeoMeta({ title: "moelian" });'].join('\n'),
+    },
+    {
+      filename: '/repo/apps/main/app/app.vue',
+      code: ['useSeoMeta({ ogSiteName: "moelian" });'].join('\n'),
+    },
+    {
+      filename: '/repo/apps/main/app/pages/manga/index.vue',
+      code: ['usePageSeo({ title: "百合漫画", description: "漫画列表" });'].join('\n'),
+    },
   ],
   invalid: [
     {
@@ -139,6 +151,39 @@ ruleTester.run('main-ssr-safety', mainSsrSafety, {
       ),
       errors: [{ messageId: 'noManualSsrStatusInApp' }],
     },
+    {
+      filename: '/repo/apps/main/app/pages/manga/index.vue',
+      code: ['useSeoMeta({ title: "百合漫画" });'].join('\n'),
+      errors: [{ messageId: 'noDirectUseSeoMeta' }],
+    },
+    {
+      filename: '/repo/apps/main/app/components/common/WorkDetail.vue',
+      code: ['useSeoMeta({ description: "作品详情" });'].join('\n'),
+      errors: [{ messageId: 'noDirectUseSeoMeta' }],
+    },
+    {
+      filename: '/repo/apps/main/app/error.vue',
+      code: ['useSeoMeta({ robots: "noindex, follow" });'].join('\n'),
+      errors: [{ messageId: 'noDirectUseSeoMeta' }],
+    },
+    {
+      filename: '/repo/apps/main/app/pages/manga/index.vue',
+      code: ['useServerSeoMeta({ title: "百合漫画" });'].join('\n'),
+      errors: [{ messageId: 'noDirectUseSeoMeta' }],
+    },
+    {
+      filename: '/repo/apps/main/app/pages/manga/index.vue',
+      code: [
+        "import { useSeoMeta as setMeta, useServerSeoMeta } from '#imports';",
+        'setMeta({ title: "x" });',
+        'useServerSeoMeta({ title: "y" });',
+      ].join('\n'),
+      errors: [
+        { messageId: 'noDirectUseSeoMeta' },
+        { messageId: 'noDirectUseSeoMeta' },
+        { messageId: 'noDirectUseSeoMeta' },
+      ],
+    },
   ],
 });
 
@@ -153,7 +198,7 @@ const lintTemporaryMainFile = (relativePath: string, source: string) => {
 };
 
 describe('moelian/main-ssr-safety CLI integration', () => {
-  it('在真实 .vue 页面上拦截 definePageMeta({ validate })、useRequestHeader(s)、useCookie、document.cookie 与散落 width matchMedia', () => {
+  it('在真实 .vue 页面上拦截 definePageMeta({ validate })、useRequestHeader(s)、useCookie、document.cookie、散落 width matchMedia 与裸 useSeoMeta', () => {
     const id = `${process.pid}_${randomUUID().slice(0, 8)}`;
     const result = lintTemporaryMainFile(
       `apps/main/app/pages/[.oxlint-probe-${id}].vue`,
@@ -165,6 +210,8 @@ describe('moelian/main-ssr-safety CLI integration', () => {
         'const pref = useCookie("custom-pref");',
         'const rawCookie = document.cookie;',
         'const narrow = window.matchMedia("(max-width: 760px)").matches;',
+        'useSeoMeta({ title: "probe" });',
+        'useServerSeoMeta({ title: "probe-ssr" });',
         '</script>',
         '<template><div>{{ narrow }} {{ headers }} {{ singleHeader }} {{ pref }} {{ rawCookie }}</div></template>',
         '',
@@ -179,6 +226,7 @@ describe('moelian/main-ssr-safety CLI integration', () => {
     expect(result.output).toContain('useCookie');
     expect(result.output).toContain('document.cookie');
     expect(result.output).toContain('matchMedia');
+    expect(result.output).toContain('usePageSeo');
     expect(result.output).toContain('*ParamsSchema');
   });
 });

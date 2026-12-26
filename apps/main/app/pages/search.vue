@@ -151,12 +151,9 @@ const activeTabLabel = computed(
   () => tabs.find((item) => item.value === activeTab.value)?.label ?? '漫画&小说',
 );
 
-useSeoMeta({
-  robots: SEO_ROBOTS.noindex,
-  title: () =>
-    activeKey.value
-      ? `搜索「${activeKey.value}」 - ${siteMeta.name}`
-      : `站内搜索 - ${siteMeta.name}`,
+usePageSeo({
+  indexable: false,
+  title: () => (activeKey.value ? `搜索「${activeKey.value}」` : '站内搜索'),
   description: () =>
     activeKey.value
       ? `在 ${siteMeta.name} 搜索与「${activeKey.value}」相关的${activeTabLabel.value}作品。`

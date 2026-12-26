@@ -11,7 +11,8 @@ const MAIN_PAGES_DIR = resolve(MAIN_DIR, 'app/pages');
 const MAIN_PUBLIC_DIR = resolve(MAIN_DIR, 'public');
 const DYNAMIC_SEGMENT_RE = /^\[[^\]]+\]$/;
 const VUE_EXT_RE = /\.vue$/;
-const SEO_ROUTES = ['/robots.txt', '/sitemap.xml'] as const;
+const SEO_ROUTES = ['/robots.txt', '/sitemap.xml', '/feed.xml'] as const;
+const OG_IMAGE_ROUTE = '/_og/**';
 const REDIRECT_ROUTES = ['/', '/apple-touch-icon.png'] as const;
 const ALLOWED_PUBLIC_RULE_KEYS = new Set<string>(['/favicon.ico', '/manifest.json', '/icons/**']);
 
@@ -172,6 +173,47 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
       );
     }
 
+    const ogRule = routeRules[OG_IMAGE_ROUTE];
+    expect(ogRule, `${OG_IMAGE_ROUTE} 必须在 routeRules 显式登记`).toBeDefined();
+    expect(
+      isRecord(ogRule) ? ogRule.cache : undefined,
+      `${OG_IMAGE_ROUTE} 严禁挂 Nitro cache 小写化规则`,
+    ).toBeUndefined();
+    expect(
+      isRecord(ogRule) ? ogRule.swr : undefined,
+      `${OG_IMAGE_ROUTE} 严禁挂 Nitro swr 规则`,
+    ).toBeUndefined();
+    expect(
+      isRecord(ogRule) ? getRuleHeader(ogRule, 'x-content-type-options') : undefined,
+      `${OG_IMAGE_ROUTE} 必须声明安全响应头`,
+    ).toBe('nosniff');
+
+    // 守卫 OG 专用中文字体绝不在普通 HTML 页全局 preload，且 OG 缓存独立于 L1 SWR 并开启严格签名。
+    const fonts = isRecord(mainConfig.fonts) ? mainConfig.fonts : {};
+    const fontFamilies = Array.isArray(fonts.families) ? fonts.families : [];
+    const ogFont = fontFamilies.find(
+      (entry): entry is Record<string, unknown> =>
+        isRecord(entry) && entry.name === 'MoelianOgSerif',
+    );
+    expect(ogFont, 'fonts.families 必须声明离线 OG 字体 MoelianOgSerif').toBeDefined();
+    expect(ogFont?.preload, 'MoelianOgSerif 仅用于 OG 渲染，严禁在普通 HTML 页全局 preload').toBe(
+      false,
+    );
+
+    const ogImage = isRecord(mainConfig.ogImage) ? mainConfig.ogImage : {};
+    const ogCache = isRecord(ogImage.runtimeCacheStorage) ? ogImage.runtimeCacheStorage : {};
+    expect(
+      ogCache.driver,
+      'ogImage.runtimeCacheStorage 必须使用独立有界 lru-cache 对象，避免挤出 L1 SWR 缓存',
+    ).toBe('lru-cache');
+    expect(ogCache.max).toBeGreaterThan(0);
+    expect(ogCache.maxSize).toBeGreaterThan(0);
+
+    const ogSecurity = isRecord(ogImage.security) ? ogImage.security : {};
+    expect(ogSecurity.secret, '生产 OG 渲染必须启用 NUXT_APP_SECRET URL 签名').not.toBe(false);
+    expect(ogSecurity.strict).toBe(true);
+    expect(ogSecurity.restrictRuntimeImagesToOrigin).toBe(true);
+
     expect(
       routeRules['/_nuxt/**'],
       'Nuxt 4 已内置 /_nuxt/**（1 年 immutable）与 /_nuxt/builds/**（1s）缓存头，无需在 routeRules 重复声明',
@@ -207,6 +249,7 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
     const expectedRuleKeys = new Set<string>([
       ...collectVuePages(MAIN_PAGES_DIR).map(pageFileToRoutePattern),
       ...SEO_ROUTES,
+      OG_IMAGE_ROUTE,
       ...REDIRECT_ROUTES,
       ...publicKeys,
     ]);

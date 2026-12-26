@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { WorksService } from '#modules/works/works.service.ts';
 import type {
   AdminTagAllItem,
   AdminTagCreateBody,
@@ -30,6 +31,7 @@ export class TagsService {
     @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly mapper: TagsMapper,
     private readonly resourcesService: ResourcesService,
+    private readonly worksService: WorksService,
   ) {}
 
   async listAllPublic(): Promise<Array<PublicTagItem>> {
@@ -155,7 +157,7 @@ export class TagsService {
     }
   }
 
-  /** 事务内按 id 升序锁目标 Work 行以对齐全站写锁序，兼校验作品存在且不形成反向模块依赖。 */
+  /** 事务内按 id 升序锁目标 Work 行以对齐全站写锁序，并通过 WorksService 同步公开更新时间。 */
   async syncWorks(
     tagId: number,
     bindings: Array<AdminTagWorkBinding>,
@@ -199,6 +201,12 @@ export class TagsService {
         throw new AppError('BAD_REQUEST', '存在无效或已删除的作品 ID');
       }
 
+      const existingBindings = await tx.workTag.findMany({
+        where: { tag_id: tagId, work_id: { in: sortedWorkIds } },
+        select: { work_id: true },
+      });
+      const existingWorkIdSet = new Set(existingBindings.map((row) => row.work_id));
+
       if (tag.kind === TagKind.Ending && bindWorkIds.length > 0) {
         await tx.workTag.deleteMany({
           where: {
@@ -225,6 +233,14 @@ export class TagsService {
               })
             ).count
           : 0;
+
+      const changedWorkIds = [
+        ...bindWorkIds.filter((workId) => !existingWorkIdSet.has(workId)),
+        ...unbindWorkIds.filter((workId) => existingWorkIdSet.has(workId)),
+      ];
+      if (changedWorkIds.length > 0) {
+        await this.worksService.touchPublishedWorksUpdatedAtInTx(changedWorkIds, tx);
+      }
       return { added, removed };
     });
   }
@@ -269,7 +285,7 @@ export class TagsService {
     });
   }
 
-  async findActiveById(id: number, tx?: DbTransactionClient): Promise<Tag | null> {
+  private async findActiveById(id: number, tx?: DbTransactionClient): Promise<Tag | null> {
     const client = tx ?? this.db;
     return client.tag.findFirst({
       where: { id, deleted_at: null },

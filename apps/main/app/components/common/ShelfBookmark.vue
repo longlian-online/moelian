@@ -7,32 +7,27 @@ const props = defineProps<{
   to?: string;
   artworkKey?: string;
 }>();
+
 const isLink = computed(() => Boolean(props.to));
-const pickArtwork = useRandomArtwork();
 const artworkSeed = computed(() => props.artworkKey ?? props.to);
-const artworkSrc = computed(() => (artworkSeed.value ? pickArtwork(artworkSeed.value) : undefined));
-const basePending = ref(true);
-const artworkPending = ref(true);
-const baseFailed = ref(false);
-const artworkFailed = ref(false);
-watch(artworkSrc, () => {
-  artworkPending.value = true;
-  artworkFailed.value = false;
-});
-// 缓存图片可能早于水合完成，补查 complete，避免占位一直不消失。
-onMounted(() => {
-  for (const img of surface.value?.querySelectorAll<HTMLImageElement>('img') ?? []) {
-    if (!img.complete) continue;
-    if (img.classList.contains('bookmark-character')) {
-      artworkPending.value = false;
-      artworkFailed.value = img.naturalWidth === 0;
-    } else {
-      basePending.value = false;
-      baseFailed.value = img.naturalWidth === 0;
-    }
-  }
-});
+const isLoadingPlaceholder = computed(() => !artworkSeed.value);
+const authorLabel = computed(() =>
+  props.author && props.author.length > 0 ? props.author : '未知作者',
+);
+const clientArtworkSrc = ref<string | undefined>(undefined);
 const surface = useTemplateRef<HTMLElement>('surface');
+
+// 书签装饰插画仅客户端挂载后随机抽取，避免 SSR 源码与 payload 混入随机装饰图 URL。
+onMounted(() => {
+  watch(
+    artworkSeed,
+    (seed) => {
+      clientArtworkSrc.value = seed ? getRandomArtwork() : undefined;
+    },
+    { immediate: true },
+  );
+});
+
 let motion: Animation | undefined;
 const setFloating = (floating: boolean) => {
   const paper = surface.value?.querySelector<HTMLElement>('.bookmark-layer--paper');
@@ -66,72 +61,55 @@ onBeforeUnmount(() => motion?.cancel());
   <component
     :is="isLink ? NuxtLink : 'span'"
     class="bookmark"
-    :class="{ 'bookmark--loading': basePending || artworkPending }"
+    :class="{ 'bookmark--loading': isLoadingPlaceholder }"
     :to="isLink ? props.to : undefined"
-    :aria-busy="basePending || artworkPending"
+    :aria-busy="isLoadingPlaceholder"
     :aria-hidden="isLink ? undefined : 'true'"
-    :title="`${props.title} · ${props.author || '未知作者'}`"
-    :aria-label="isLink ? `${props.title} · ${props.author || '未知作者'}` : undefined"
+    :title="`${props.title} · ${authorLabel}`"
+    :aria-label="isLink ? `${props.title} · ${authorLabel}` : undefined"
     @pointerenter="setFloating(true)"
     @pointerleave="setFloating(false)"
   >
     <span ref="surface" class="bookmark-surface" aria-hidden="true">
-      <span
-        v-for="layer in ['clip', 'paper']"
-        :key="layer"
-        class="bookmark-layer"
-        :class="`bookmark-layer--${layer}`"
-      >
+      <span class="bookmark-layer bookmark-layer--clip">
         <span class="bookmark-body">
-          <span
-            v-if="basePending || artworkPending || baseFailed"
-            class="bookmark-base-placeholder"
-            :class="{ 'bookmark-shimmer': basePending || artworkPending }"
-          >
-            <template v-if="basePending || artworkPending">
-              <span class="bookmark-skeleton-title" />
-              <span class="bookmark-skeleton-author" />
-            </template>
-          </span>
-          <span v-if="basePending || artworkPending" class="bookmark-skeleton-hook" />
-          <span v-if="artworkSeed" class="bookmark-art" aria-hidden="true">
+          <template v-if="isLoadingPlaceholder">
+            <span class="bookmark-base-placeholder bookmark-shimmer" />
+            <span class="bookmark-skeleton-hook" />
+          </template>
+          <span v-else class="bookmark-art">
             <span class="bookmark-image">
-              <img
-                class="bookmark-base-image"
-                :class="{ 'bookmark-image-hidden': basePending || baseFailed }"
-                src="~/assets/bookmarks/base.webp"
-                alt=""
-                width="820"
-                height="1918"
-                loading="lazy"
-                @load="basePending = false"
-                @error="
-                  basePending = false;
-                  baseFailed = true;
-                "
-              />
-              <img
-                class="bookmark-character"
-                :class="{
-                  'bookmark-image-hidden': artworkPending || artworkFailed,
-                }"
-                :src="artworkSrc"
-                alt=""
-                width="600"
-                height="600"
-                loading="lazy"
-                @load="artworkPending = false"
-                @error="
-                  artworkPending = false;
-                  artworkFailed = true;
-                "
-              />
+              <span class="bookmark-base-art" />
             </span>
           </span>
-          <span class="bookmark-title-area">
-            <span class="bookmark-title">{{ props.title }}</span>
-          </span>
-          <span class="bookmark-author">{{ props.author || '未知作者' }}</span>
+        </span>
+      </span>
+
+      <span class="bookmark-layer bookmark-layer--paper">
+        <span class="bookmark-body">
+          <template v-if="isLoadingPlaceholder">
+            <span class="bookmark-base-placeholder bookmark-shimmer">
+              <span class="bookmark-skeleton-title" />
+              <span class="bookmark-skeleton-author" />
+            </span>
+            <span class="bookmark-skeleton-hook" />
+          </template>
+          <template v-else>
+            <span class="bookmark-art">
+              <span class="bookmark-image">
+                <span class="bookmark-base-art" />
+                <span
+                  v-if="clientArtworkSrc"
+                  class="bookmark-character-art"
+                  :style="{ backgroundImage: `url(${clientArtworkSrc})` }"
+                />
+              </span>
+            </span>
+            <span class="bookmark-title-area">
+              <span class="bookmark-title" :data-title="props.title" />
+            </span>
+            <span class="bookmark-author" :data-author="authorLabel" />
+          </template>
         </span>
       </span>
     </span>
@@ -184,18 +162,22 @@ onBeforeUnmount(() => motion?.cancel());
   aspect-ratio: 820 / 1918;
   height: 100%;
 }
-.bookmark-image img {
+.bookmark-base-art {
   display: block;
   width: 100%;
   height: 100%;
-  max-width: none;
+  background: url('~/assets/bookmarks/base.webp') center / 100% 100% no-repeat;
 }
-.bookmark-image .bookmark-character {
+.bookmark-character-art {
   position: absolute;
   left: 31.707317%;
   top: 76.642336%;
   width: 36.585366%;
   height: 15.641293%;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  animation: bookmark-art-fade 220ms ease;
 }
 .bookmark-title-area {
   position: absolute;
@@ -228,6 +210,10 @@ onBeforeUnmount(() => motion?.cancel());
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 桌面书签视觉文字由 CSS attr() 呈现，保证 SSR HTML 每本书仅输出 1 份语义文本节点。 */
+.bookmark-title::before {
+  content: attr(data-title);
+}
 .bookmark-author {
   position: absolute;
   top: 54%;
@@ -242,11 +228,8 @@ onBeforeUnmount(() => motion?.cancel());
   text-overflow: ellipsis;
   color: #4a3228;
 }
-.bookmark-image img {
-  transition: opacity 200ms ease;
-}
-.bookmark-image .bookmark-image-hidden {
-  opacity: 0;
+.bookmark-author::before {
+  content: attr(data-author);
 }
 .bookmark-base-placeholder {
   position: absolute;
@@ -258,16 +241,6 @@ onBeforeUnmount(() => motion?.cancel());
   border-radius: 8px 8px 4px 4px;
   background: #f5e9dc;
   overflow: hidden;
-}
-.bookmark--loading .bookmark-art,
-.bookmark--loading .bookmark-title-area,
-.bookmark--loading .bookmark-author {
-  opacity: 0;
-}
-.bookmark-art,
-.bookmark-title-area,
-.bookmark-author {
-  transition: opacity 200ms ease;
 }
 .bookmark-skeleton-title,
 .bookmark-skeleton-author {
@@ -304,6 +277,14 @@ onBeforeUnmount(() => motion?.cancel());
   background: linear-gradient(105deg, transparent 25%, rgb(255 250 241 / 70%) 50%, transparent 75%);
   animation: bookmark-shimmer 1.5s ease-in-out infinite;
 }
+@keyframes bookmark-art-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @keyframes bookmark-shimmer {
   from {
     transform: translateX(-100%);
@@ -313,11 +294,9 @@ onBeforeUnmount(() => motion?.cancel());
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bookmark-shimmer::after {
+  .bookmark-shimmer::after,
+  .bookmark-character-art {
     animation: none;
-  }
-  .bookmark-image img {
-    transition: none;
   }
 }
 </style>

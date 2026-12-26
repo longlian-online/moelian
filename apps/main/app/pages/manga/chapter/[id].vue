@@ -373,12 +373,10 @@ useHead(() => {
   };
 });
 
-useSeoMeta({
-  robots: SEO_ROBOTS.noindex,
-  title: () => chapterSeoTitle.value,
-  description: () => chapterSeoDescription.value,
-  ogTitle: () => chapterSeoTitle.value,
-  ogDescription: () => chapterSeoDescription.value,
+usePageSeo({
+  indexable: false,
+  title: chapterSeoTitle,
+  description: chapterSeoDescription,
 });
 </script>
 

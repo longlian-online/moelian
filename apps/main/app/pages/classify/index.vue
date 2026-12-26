@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { OG_BRAND_COPY } from '#shared/seo/og-card';
+import { buildClassifyOverviewSeoDescription, SEO_SECTION_TITLES } from '~/lib/seo/metadata';
+import { buildCollectionPageGraph } from '~/lib/seo/schema';
+import { resolveTagCanonicalPath } from '~/lib/seo/url';
+
 defineOptions({
   name: 'ClassifyIndexPage',
 });
@@ -7,6 +12,7 @@ definePageMeta({
   layoutClass: 'classify-layout',
 });
 
+const siteOrigin = useSiteOrigin();
 const { data, pending: isPending, error } = await usePublicTags();
 
 watch(
@@ -25,18 +31,60 @@ watch(
   { immediate: true },
 );
 
-useSeoMeta({
-  robots: SEO_ROBOTS.index,
-  title: `分类 - ${siteMeta.name}`,
-  description: '浏览所有作品分类，发现不同类型的作品。',
+const CATEGORY_SKELETON_COUNT = 6;
+const categories = computed(() => (data.value ?? []).filter((category) => category.workTotal > 0));
+const classifyDescription = buildClassifyOverviewSeoDescription();
+const failedCoverUrls = ref<ReadonlySet<string>>(new Set());
+const coverImageRefs = useTemplateRef<Array<HTMLImageElement>>('coverImages');
+
+const markCoverFailed = (coverUrl: string) => {
+  if (failedCoverUrls.value.has(coverUrl)) return;
+  const next = new Set(failedCoverUrls.value);
+  next.add(coverUrl);
+  failedCoverUrls.value = next;
+};
+
+onMounted(() => {
+  for (const img of coverImageRefs.value ?? []) {
+    const coverUrl = img.dataset.coverUrl;
+    if (coverUrl && img.complete && img.naturalWidth === 0) {
+      markCoverFailed(coverUrl);
+    }
+  }
 });
 
-const CATEGORY_SKELETON_COUNT = 6;
-const categories = computed(() => data.value ?? []);
+usePageSeo({
+  title: SEO_SECTION_TITLES.classify,
+  description: classifyDescription,
+  indexable: true,
+  canonicalPath: '/classify',
+  ogType: 'website',
+  ogCard: {
+    variant: 'page',
+    title: SEO_SECTION_TITLES.classify,
+    subtitle: OG_BRAND_COPY.sectionSubtitle,
+  },
+  jsonLd: () =>
+    buildCollectionPageGraph(siteOrigin.value, {
+      name: SEO_SECTION_TITLES.classify,
+      description: classifyDescription,
+      path: '/classify',
+      breadcrumbs: [
+        { name: siteMeta.name, path: '/' },
+        { name: SEO_SECTION_TITLES.classify, path: '/classify' },
+      ],
+      items: categories.value.map((category) => ({
+        name: category.name,
+        path: resolveTagCanonicalPath(category.id),
+        image: category.coverUrl,
+      })),
+    }),
+});
 </script>
 
 <template>
   <div class="category-page">
+    <h1 class="sr-only">{{ SEO_SECTION_TITLES.classify }}</h1>
     <div class="gallery-container">
       <ul
         v-if="isPending"
@@ -90,14 +138,18 @@ const categories = computed(() => data.value ?? []);
               <span class="tag-name" :title="category.name">{{ category.name }}</span>
               <span class="tag-count">{{ category.workTotal }} 部作品</span>
             </div>
-            <div class="tag-cover-box" aria-hidden="true">
-              <SiteThemeImage variant="orange" class="tag-cover-mark" />
-              <VImg
-                v-if="category.coverUrl"
+            <div class="tag-cover-box">
+              <SiteThemeImage variant="orange" class="tag-cover-mark" aria-hidden="true" />
+              <img
+                v-if="category.coverUrl && !failedCoverUrls.has(category.coverUrl)"
+                ref="coverImages"
                 :src="category.coverUrl"
-                alt=""
-                cover
+                :data-cover-url="category.coverUrl"
+                :alt="`${category.name}分类封面`"
+                loading="lazy"
+                decoding="async"
                 class="tag-cover-img"
+                @error="markCoverFailed(category.coverUrl)"
               />
             </div>
           </NuxtLink>
@@ -227,8 +279,12 @@ const categories = computed(() => data.value ?? []);
 }
 
 .tag-cover-img {
+  position: relative;
+  z-index: 1;
+  display: block;
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
 .tag-cover-mark {

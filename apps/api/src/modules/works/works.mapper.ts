@@ -116,6 +116,8 @@ export class WorksMapper {
       lastChapterPublishedAt: work.last_chapter_published_at
         ? work.last_chapter_published_at.toISOString()
         : null,
+      publishedAt: work.published_at ? work.published_at.toISOString() : null,
+      updatedAt: work.updated_at.toISOString(),
     };
   }
 

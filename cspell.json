@@ -21,7 +21,7 @@
     "cspell.json",
     ".cspellcache",
     "**/public/**",
-    "apps/main/app/assets/fonts/footer-tagline-OFL.txt",
+    "apps/main/app/assets/fonts/*-OFL.txt",
     "*.svg",
     "*.png",
     "*.webp",

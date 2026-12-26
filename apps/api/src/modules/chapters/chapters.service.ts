@@ -202,7 +202,7 @@ export class ChaptersService {
 
         const current = await tx.chapter.findFirst({
           where: { id, deleted_at: null },
-          select: { id: true, title: true },
+          select: { id: true, title: true, status: true },
         });
         if (!current) {
           throw new AppError('NOT_FOUND');
@@ -226,6 +226,10 @@ export class ChaptersService {
           where: { id },
           data: { title: input.title },
         });
+
+        if (current.title !== input.title && current.status === PublishStatus.Published) {
+          await this.worksService.touchPublishedWorksUpdatedAtInTx([chapter.work_id], tx);
+        }
       });
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
@@ -243,7 +247,8 @@ export class ChaptersService {
 
       const activeRows = await tx.chapter.findMany({
         where: { work_id: workId, deleted_at: null },
-        select: { id: true },
+        select: { id: true, status: true },
+        orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
       });
       const expectedSet = new Set(chapterIds);
       if (
@@ -264,6 +269,15 @@ export class ChaptersService {
         FROM (VALUES ${Prisma.join(values)}) AS v(id, ord)
         WHERE c."id" = v.id AND c."work_id" = ${workId} AND c."deleted_at" IS NULL
       `);
+
+      const publishedBefore = activeRows
+        .filter((row) => row.status === PublishStatus.Published)
+        .map((row) => row.id);
+      const publishedIdSet = new Set(publishedBefore);
+      const publishedAfter = chapterIds.filter((chapterId) => publishedIdSet.has(chapterId));
+      if (publishedBefore.some((chapterId, index) => publishedAfter[index] !== chapterId)) {
+        await this.worksService.touchPublishedWorksUpdatedAtInTx([workId], tx, now);
+      }
     });
   }
 

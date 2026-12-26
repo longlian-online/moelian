@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ROBOTS_DISALLOWED_PATHS } from '#shared/seo/indexability';
+
 import robotsHandler, { buildRobotsTxt } from '../../../server/routes/robots.txt';
 
 const { setResponseHeaderMock, useRuntimeConfigMock, getRequestURLMock } = vi.hoisted(() => {
@@ -29,25 +31,19 @@ describe('robots.txt', () => {
     getRequestURLMock.mockReset();
   });
 
-  it('屏蔽交互页与带筛选参数链接，同时保留章节页与反馈页可被抓取识别 noindex', () => {
+  it('仅屏蔽带筛选参数链接，保留固定 noindex 页面、章节页与协议端点可被抓取识别 X-Robots-Tag', () => {
     const content = buildRobotsTxt('https://moelian.longlian.online///');
 
     expect(content).toContain('User-agent: *\nAllow: /\n');
-    for (const disallowed of [
-      '/search',
-      '/shelf',
-      '/setting',
-      '/*?key=',
-      '/*?tags=',
-      '/*?type=',
-      '/*?tab=',
-      '/*&key=',
-      '/*&tags=',
-      '/*&type=',
-      '/*&tab=',
-    ]) {
+    for (const disallowed of ROBOTS_DISALLOWED_PATHS) {
       expect(content).toContain(`Disallow: ${disallowed}\n`);
     }
+    expect(content).not.toContain('Disallow: /search');
+    expect(content).not.toContain('Disallow: /shelf');
+    expect(content).not.toContain('Disallow: /setting');
+    expect(content).not.toContain('Disallow: /_og');
+    expect(content).not.toContain('Disallow: /feed.xml');
+    expect(content).not.toContain('Disallow: /sitemap.xml');
     expect(content).not.toContain('Disallow: /manga/chapter');
     expect(content).not.toContain('Disallow: /novel/chapter');
     expect(content).not.toContain('Disallow: /contact');
@@ -72,5 +68,11 @@ describe('robots.txt', () => {
       'text/plain; charset=utf-8',
     );
     expect(body).toContain('Sitemap: https://moelian.longlian.online/sitemap.xml');
+
+    useRuntimeConfigMock.mockReturnValue({
+      public: { siteUrl: '  ' },
+    });
+    getRequestURLMock.mockReturnValue(new URL('https://preview.moelian.test/robots.txt'));
+    expect(robotsHandler(fakeEvent)).toContain('Sitemap: https://preview.moelian.test/sitemap.xml');
   });
 });

@@ -1,5 +1,8 @@
+import { isOgImagePath } from '#shared/seo/og-card';
+
 const ERROR_STATUS_THRESHOLD = 400;
 const NO_STORE_CACHE_CONTROL = 'no-store';
+const MULTI_SLASH_RE = /\/{2,}/g;
 const TRAILING_SLASHES_RE = /\/+$/;
 
 interface MutableRequestLike {
@@ -15,8 +18,12 @@ interface MutableResponseLike {
 
 interface CacheableEventLike {
   method?: string;
+  path?: string;
   _path?: string;
   context?: {
+    _nitro?: {
+      routeRules?: unknown;
+    };
     nuxt?: {
       '~rendering-error'?: boolean;
     };
@@ -44,7 +51,8 @@ const normalizeUrlField = <T extends object>(target: T, key: keyof T): boolean =
 export const normalizeCachedUrl = (raw: string): string => {
   const queryIndex = raw.indexOf('?');
   const pathname = queryIndex < 0 ? raw : raw.slice(0, queryIndex);
-  const withoutTrailingSlashes = pathname.replace(TRAILING_SLASHES_RE, '');
+  const collapsed = pathname.replace(MULTI_SLASH_RE, '/');
+  const withoutTrailingSlashes = collapsed.replace(TRAILING_SLASHES_RE, '');
   return withoutTrailingSlashes.length > 0 ? withoutTrailingSlashes.toLowerCase() : '/';
 };
 
@@ -54,6 +62,9 @@ export const normalizeCachedRequestEvent = (
 ): boolean => {
   if (!hasCacheRule) return false;
   if (event.method !== 'GET' && event.method !== 'HEAD') return false;
+  const candidatePath = event._path ?? event.node?.req?.url ?? '';
+  // /_og/** 路径含大小写敏感组件名与编码参数，显式豁免路径小写化以防破坏 OG 渲染。
+  if (isOgImagePath(candidatePath)) return false;
 
   let changed = normalizeUrlField(event, '_path');
   const req = event.node?.req;
@@ -96,8 +107,21 @@ export const enforceErrorEventNoCacheHeader = (event: CacheableEventLike): boole
 };
 
 const normalizeIfCacheable = (event: Parameters<typeof getRouteRules>[0]) => {
-  const hasCacheRule = Boolean(getRouteRules(event).cache);
-  normalizeCachedRequestEvent(event, hasCacheRule);
+  if (event.method !== 'GET' && event.method !== 'HEAD') return;
+  const candidatePath = event._path ?? event.node.req.url ?? '';
+  if (isOgImagePath(candidatePath)) return;
+
+  // 先用归一化后的候选路径探测大小写敏感的 Nitro routeRules，避免 /MANGA/ 或 /Feed.xml 绕过 SWR。
+  const normalizedPath = normalizeCachedUrl(candidatePath);
+  const probeEvent = { path: normalizedPath, _path: normalizedPath, context: {} };
+  const resolvedRules = getRouteRules(probeEvent as Parameters<typeof getRouteRules>[0]);
+  if (!resolvedRules.cache) return;
+
+  const changed = normalizeCachedRequestEvent(event, true);
+  if (changed) {
+    const nitroContext = (event.context._nitro ??= {});
+    nitroContext.routeRules = resolvedRules;
+  }
 };
 
 export default defineNitroPlugin((nitroApp) => {

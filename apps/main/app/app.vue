@@ -1,5 +1,12 @@
 <script setup lang="ts">
+import {
+  PAGE_CANONICAL_LINK_KEY,
+  SITE_RSS_LINK_KEY,
+  SITE_SEO_JSONLD_KEY,
+} from '#shared/seo/site-meta';
 import { resolveSiteHostname } from '#shared/utils/site-origin';
+import { buildSiteBaseGraph } from '~/lib/seo/schema';
+import { buildCanonicalUrl } from '~/lib/seo/url';
 
 const route = useRoute();
 const requestUrl = useRequestURL();
@@ -30,25 +37,26 @@ if (umamiWebsiteId && umamiScriptUrl) {
   }
 }
 
-const canonicalUrl = computed(() => `${siteOrigin.value}${route.path === '/' ? '/' : route.path}`);
+const canonicalUrl = computed(() => buildCanonicalUrl(siteOrigin.value, route.path));
+const rssFeedUrl = computed(() => `${siteOrigin.value}${siteMeta.rssPath}`);
 
 useHead({
   titleTemplate: (title) => (title !== undefined && title !== '' ? title : siteMeta.name),
-  meta: [{ name: 'twitter:card', content: 'summary_large_image' }],
-  link: [{ rel: 'canonical', href: canonicalUrl }],
+  link: [
+    { key: PAGE_CANONICAL_LINK_KEY, rel: 'canonical', href: canonicalUrl },
+    {
+      key: SITE_RSS_LINK_KEY,
+      rel: 'alternate',
+      type: 'application/rss+xml',
+      title: siteMeta.rssTitle,
+      href: rssFeedUrl,
+    },
+  ],
   script: [
     {
+      key: SITE_SEO_JSONLD_KEY,
       type: 'application/ld+json',
-      innerHTML: computed(() =>
-        JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'WebSite',
-          name: siteMeta.name,
-          description: siteMeta.description,
-          url: `${siteOrigin.value}/`,
-          inLanguage: 'zh-CN',
-        }),
-      ),
+      innerHTML: computed(() => JSON.stringify(buildSiteBaseGraph(siteOrigin.value))),
     },
   ],
 });
@@ -57,10 +65,7 @@ useSeoMeta({
   description: siteMeta.description,
   robots: SEO_ROBOTS.index,
   ogSiteName: siteMeta.name,
-  ogTitle: siteMeta.name,
-  ogDescription: siteMeta.description,
-  ogType: 'website',
-  ogLocale: 'zh_CN',
+  ogLocale: siteMeta.ogLocale,
   ogUrl: canonicalUrl,
 });
 </script>

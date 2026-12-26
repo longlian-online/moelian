@@ -72,6 +72,9 @@ export const PublicWorkSummarySchema = z.object({
   publishedChapterCount: z.number().int().nonnegative(),
   lastChapterSortOrder: z.number().int().positive().nullable(),
   lastChapterPublishedAt: IsoDateTimeSchema.nullable(),
+  // 可选以兼容滚动发布或 API 回退到旧版本期间的响应契约。
+  publishedAt: IsoDateTimeSchema.nullable().optional(),
+  updatedAt: IsoDateTimeSchema.optional(),
 });
 export type PublicWorkSummary = z.infer<typeof PublicWorkSummarySchema>;
 

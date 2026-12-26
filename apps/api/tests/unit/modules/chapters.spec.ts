@@ -8,8 +8,6 @@ import { ChaptersMapper } from '#modules/chapters/chapters.mapper.ts';
 import { ChaptersService } from '#modules/chapters/chapters.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
-import { TagsMapper } from '#modules/tags/tags.mapper.ts';
-import { TagsService } from '#modules/tags/tags.service.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
@@ -60,17 +58,11 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       new AnalyticsRepository(testDb.db),
       new AnalyticsMapper(resourceUrlService),
     );
-    const tagsService = new TagsService(
-      testDb.db,
-      new TagsMapper(resourceUrlService),
-      resourcesService,
-    );
     const worksService = new WorksService(
       testDb.db,
       new WorksRepository(testDb.db),
       new WorksMapper(resourceUrlService),
       resourcesService,
-      tagsService,
       analyticsQueryService,
     );
 
@@ -567,5 +559,80 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
         blocks: [{ type: 'text', content: '并发编辑正文' }],
       }),
     ).rejects.toMatchObject({ code: 'UPLOAD_STATE_CONFLICT', status: 409 });
+  });
+
+  it('仅在已发布章节改名或公开章节顺序实际变化时刷新已发布作品 updated_at', async () => {
+    const past = new Date('2025-01-01T00:00:00.000Z');
+    const work = await seedWork(ContentType.Manga, '更新时间测试作品', PublishStatus.Published);
+    const prod1 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/updated-at/c1/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const prod2 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/updated-at/c2/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const ch1 = await testDb.db.chapter.create({
+      data: {
+        work_id: work.id,
+        sort_order: 1,
+        title: '第一话',
+        status: PublishStatus.Published,
+        product_id: prod1.id,
+        published_at: past,
+      },
+    });
+    const ch2 = await testDb.db.chapter.create({
+      data: {
+        work_id: work.id,
+        sort_order: 2,
+        title: '第二话',
+        status: PublishStatus.Published,
+        product_id: prod2.id,
+        published_at: past,
+      },
+    });
+    const draftCh = await testDb.db.chapter.create({
+      data: {
+        work_id: work.id,
+        sort_order: 3,
+        title: '草稿第三话',
+        status: PublishStatus.Draft,
+      },
+    });
+
+    const resetWorkUpdatedAt = async () => {
+      await testDb.db.$executeRaw`UPDATE "Work" SET "updated_at" = ${past} WHERE "id" = ${work.id}`;
+    };
+
+    // 草稿改名、同名空操作或仅调整草稿位置均不刷新已发布作品 updated_at
+    await resetWorkUpdatedAt();
+    await service.update(draftCh.id, { title: '草稿第三话改' });
+    await service.update(ch1.id, { title: '第一话' });
+    await service.reorder(work.id, [draftCh.id, ch1.id, ch2.id]);
+    expect(
+      (await testDb.db.work.findUnique({ where: { id: work.id } }))?.updated_at.toISOString(),
+    ).toBe(past.toISOString());
+
+    // 已发布章节改名刷新作品 updated_at
+    await service.update(ch1.id, { title: '第一话（修订）' });
+    expect(
+      (await testDb.db.work.findUnique({ where: { id: work.id } }))?.updated_at.getTime(),
+    ).toBeGreaterThan(past.getTime());
+
+    // 已发布章节相对顺序变化刷新作品 updated_at
+    await resetWorkUpdatedAt();
+    await service.reorder(work.id, [draftCh.id, ch2.id, ch1.id]);
+    expect(
+      (await testDb.db.work.findUnique({ where: { id: work.id } }))?.updated_at.getTime(),
+    ).toBeGreaterThan(past.getTime());
   });
 });

@@ -691,10 +691,21 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     const publicSitemapRes = await instance.inject({ method: 'GET', url: '/public/sitemap' });
     expect(publicSitemapRes.statusCode).toBe(200);
     const sitemapBody = publicSitemapRes.json<{
-      works: Array<{ id: number; contentType: string; updatedAt: string }>;
+      works: Array<{
+        id: number;
+        contentType: string;
+        updatedAt: string;
+        coverUrl?: string | null;
+      }>;
       tags: Array<{ id: number; updatedAt: string }>;
     }>();
-    expect(sitemapBody.works).toMatchObject([{ id: work.id, contentType: ContentType.Manga }]);
+    expect(sitemapBody.works).toMatchObject([
+      {
+        id: work.id,
+        contentType: ContentType.Manga,
+        coverUrl: null,
+      },
+    ]);
     expect(sitemapBody.tags.map((item) => item.id)).toContain(tagDaily.id);
 
     const publicDetailRes = await instance.inject({
@@ -702,7 +713,13 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       url: `/public/works/${work.id}`,
     });
     expect(publicDetailRes.statusCode).toBe(200);
-    expect(publicDetailRes.json()).toMatchObject({
+    const detailBody = publicDetailRes.json<{
+      publishedAt?: string | null;
+      updatedAt?: string;
+    }>();
+    expect(typeof detailBody.publishedAt).toBe('string');
+    expect(typeof detailBody.updatedAt).toBe('string');
+    expect(detailBody).toMatchObject({
       id: work.id,
       publishedChapterCount: 1,
       lastChapterTitle: '第一话',

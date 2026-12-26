@@ -71,9 +71,13 @@ export const VUE_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
-    files: ['apps/main/**/*.client.vue', 'apps/main/**/*.server.vue'],
+    files: [
+      'apps/main/**/*.client.vue',
+      'apps/main/**/*.server.vue',
+      'apps/main/app/components/OgImage/*.takumi.vue',
+    ],
     rules: {
-      // Vize 该规则仅按文件名主干（含 .client/.server 后缀）校验并忽略 defineOptions({ name })
+      // Vize 仅按文件名主干（含 .client/.server/.takumi 后缀）校验并忽略 defineOptions({ name })
       'vize/vue/component-definition-name-casing': 'off',
     },
   },
